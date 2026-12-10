@@ -48,6 +48,10 @@ A test runs a Node program through `runInProcess` from `scripts/lib/run-in-proce
 
 A program reads the time through `now()` from `scripts/lib/clock.js`, so a test pins it with `WFC_NOW`; a guard core passes its injected env, `now(ctx.env)`. The pre-commit's `check-clock-copies.js` refuses any other read of `WFC_NOW` in your `scripts/`. A program times a span on the clock `durationClock()` returns, so a test fixes each span with `WFC_STEP_MS`, every read that many ms past the last; a program that spawns deletes `WFC_STEP_MS` from `process.env` once it has built its clock, so no child inherits it.
 
+## Reading the session id
+
+A program reads the running session's id through `fromEnv()` from `scripts/lib/session-id.js`, a guard core through `fromEnv(ctx.env)`; its `null` means no session, an empty id included. The pre-commit's `check-session-id-reads.js` refuses any other read of `CLAUDE_CODE_SESSION_ID` in your `scripts/` and skill scripts.
+
 ## Failing open in Python
 
 A program-routed `.py` that keeps working past an error it caught hands that error to `fail_open` from `scripts/lib/fail_open.py`, imported from that module, in a statement of the handler itself, with what it does instead: `except OSError as e: fail_open(e, "cache read as empty")`. It prints both to stderr. A drop the program counts into a tally it prints goes to `tallied(e, tally, key)` instead, and a condition that is the program's normal path, such as a process gone between listing and read, to `expected(e, "<outcome>")` under a specific caught type; neither prints. The pre-commit's `check-swallowed-errors.js` refuses any other `except` that neither raises nor exits, and a test pins each site.

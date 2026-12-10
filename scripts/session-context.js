@@ -11,6 +11,7 @@ const {
 } = require("./lib/transcript.js");
 const { errMessage } = require("./lib/check.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args");
+const { fromEnv } = require("./lib/session-id.js");
 
 // lucmoseley/mantahostels#1094 measured a break-even band of 165k-250k; its orientation-turn count is a guess
 const CAP = 200_000;
@@ -46,7 +47,7 @@ function main(argv) {
 	const positional = parsed.positionals;
 	if (!Number.isFinite(cap) || cap <= 0) die("--cap needs a positive number.");
 
-	const sessionId = positional[0] || process.env.CLAUDE_CODE_SESSION_ID;
+	const sessionId = positional[0] || fromEnv();
 	if (!sessionId)
 		die(
 			"No session to read: CLAUDE_CODE_SESSION_ID is unset and no session id was given.",

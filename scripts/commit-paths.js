@@ -121,7 +121,7 @@ function removeHookStamps() {
 		return;
 	}
 	const stamps = [precommitStamp(gitDir)];
-	const review = reviewTierStamp(gitDir, process.env.CLAUDE_CODE_SESSION_ID);
+	const review = reviewTierStamp(gitDir, idSeam.fromEnv());
 	if (review !== null) stamps.push(review);
 	for (const stamp of stamps) {
 		const read = readText(stamp);

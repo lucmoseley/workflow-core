@@ -53,6 +53,7 @@ const {
 	writeSettled,
 } = require("./lib/registry-carry.js");
 const { readStaleAtHead } = require("./lib/stale-at-head.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 let root = worktreeRoot();
 
@@ -2371,7 +2372,7 @@ function claimsByNeighbours(locks, self, wanted, nameFor) {
  * @returns {string | null}
  */
 function sortClaims(found, snap, wanted, ours) {
-	const self = process.env.CLAUDE_CODE_SESSION_ID || "";
+	const self = fromEnv() ?? "";
 	const injected = process.env.WFC_ANCHOR_LOCKS;
 	/** @type {import("./lib/tree-drift.js").Lock[] | null} */
 	const locks = injected
@@ -2496,7 +2497,7 @@ const COMMIT_THEN_REVIEW =
  * @returns {string | null}
  */
 function takingRecordPath() {
-	const self = process.env.CLAUDE_CODE_SESSION_ID;
+	const self = fromEnv();
 	if (!self) return null;
 	const r = spawnGitSync(
 		[

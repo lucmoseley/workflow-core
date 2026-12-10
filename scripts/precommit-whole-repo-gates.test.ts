@@ -135,6 +135,7 @@ const HOOK_ERE: Record<string, string> = {
 	"scripts/check-gh-route.js": String.raw`^(scripts|\.claude/skills|\.husky|hooks)/`,
 	"scripts/check-arbiter-commands.js": String.raw`^scripts/.+\.[cm]?js$`,
 	"scripts/check-clock-copies.js": String.raw`^scripts/.+\.[cm]?js$`,
+	"scripts/check-session-id-reads.js": String.raw`^(scripts|\.claude/skills/[^/]+/scripts)/.+\.[cm]?[jt]s$`,
 	"scripts/check-report-programs.js": String.raw`^scripts/report-[^/]+\.[cm]?js$`,
 	"scripts/check-family-contracts.js": String.raw`^(scripts/[^/]+\.[cm]?js|hooks/hooks\.json|\.claude/settings\.json)$`,
 	"scripts/check-program-output.js": String.raw`^(scripts|\.claude/skills/[^/]+/scripts)/.+\.[cm]?js$`,

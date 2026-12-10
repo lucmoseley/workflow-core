@@ -26,6 +26,7 @@ const {
 	systemdRun,
 } = require("./lib/systemd-bins.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 /**
  * @param {string} proc
@@ -135,7 +136,7 @@ function adopt(env) {
 			: fault(`no session watcher for ${unit} (${watch.err}): ${UNCONTAINED}`);
 	}
 
-	const description = `Claude session ${env.CLAUDE_CODE_SESSION_ID ?? String(leader)}`;
+	const description = `Claude session ${fromEnv(env) ?? String(leader)}`;
 	const started = busCall(sessionUnitArgs(unit, leader, description));
 	if (!started.ok)
 		return fault(

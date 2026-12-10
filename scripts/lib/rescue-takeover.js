@@ -22,6 +22,7 @@ const {
 	sampleHolder,
 } = require("./rescue-probe.js");
 const { foldPostedText, scriptPath } = require("./script-path.js");
+const { fromEnv } = require("./session-id.js");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
 /** @typedef {import("./rescue-jobs.js").RescuePorts} RescuePorts */
@@ -245,7 +246,7 @@ async function takeOver(io, args, ports) {
  * @param {NodeJS.ProcessEnv} env
  */
 function takeoverOptions(args, io, env) {
-	const me = env.CLAUDE_CODE_SESSION_ID;
+	const me = fromEnv(env);
 	if (!me)
 		io.fail(
 			"CLAUDE_CODE_SESSION_ID is unset — a takeover adopts the ticket for this session, and there is none. Run it from inside a Claude session. Nothing written.",

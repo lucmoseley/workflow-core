@@ -34,6 +34,7 @@ const {
 	shaState,
 	waitForLanding,
 } = require("./lib/landing-wait.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 /**
  * @typedef {import("./lib/landing-wait.js").Reading} Reading
@@ -69,8 +70,7 @@ function main(argv = process.argv.slice(2)) {
 		fail("not in a git checkout");
 		return 1;
 	}
-	const sessionId =
-		flagValue(parsed.flags, "--session") || process.env.CLAUDE_CODE_SESSION_ID;
+	const sessionId = flagValue(parsed.flags, "--session") || fromEnv();
 	if (!sessionId) {
 		fail(
 			`no session id: pass --session <id> or run inside a session\n${USAGE}`,

@@ -25,6 +25,7 @@ const { pidAlive } = require("./lib/arbiter-proc.js");
 const { addedCheckVerdict } = require("./lib/gate-check.js");
 const { isReachAdded, reachRefusal } = require("./lib/family-brake.mts");
 const { readSessionCalls } = require("./lib/session-calls.mts");
+const { fromEnv } = require("./lib/session-id.js");
 
 /**
  * @typedef {{command?: string, issue?: string, repo?: string, file?: string,
@@ -844,8 +845,7 @@ function refuseGateFaults(before, after, repo, issue) {
  * @param {string} after
  */
 function recordNewGate(issue, repo, before, after) {
-	if (!process.env.CLAUDE_CODE_SESSION_ID || !isNewlyGated(before, after))
-		return;
+	if (!fromEnv() || !isNewlyGated(before, after)) return;
 	let named = repo;
 	try {
 		named ??= ghDefaultRepo({ timeout: GH_TIMEOUT_MS });
