@@ -3,6 +3,7 @@ const path = require("node:path");
 const { failOpenLogger } = require("./fail-open-logger.js");
 const { asObject } = require("./json-shape.mts");
 const { trimEndRun } = require("./trim-run.mts");
+const { envNumber } = require("./env-number.mts");
 
 // guess, #2268
 const TAKES_GH_TIMEOUT_S = 4;
@@ -23,8 +24,7 @@ function buildHostPorts(log) {
 	return {
 		takesLabel: ({ issue, repo, cwd }) => {
 			if (cwd !== "" && !isDir(cwd)) return "";
-			const giveUp =
-				Number(process.env.WFC_TAKES_GH_TIMEOUT_S) || TAKES_GH_TIMEOUT_S;
+			const giveUp = envNumber("WFC_TAKES_GH_TIMEOUT_S", TAKES_GH_TIMEOUT_S);
 			try {
 				return trimEndRun(
 					require("./gh.js").gh(

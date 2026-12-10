@@ -85,6 +85,7 @@ const {
 	slotsFrom,
 	sweepLedger,
 } = require("./lib/sweep-ledger.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 // guess, lucmoseley/mantahostels#949
 const HATCH_MIN_WAIT_MS = 2 * 60 * 60 * 1000;
@@ -96,7 +97,7 @@ const SWEEP_STALE_MS = 8 * 60 * 60 * 1000;
 const AUTOFIRE_COOLDOWN_MS = 2 * 60 * 1000;
 
 // guess: 8s under the hook's 40s timeout, #2471
-const NOTIFY_BUDGET_MS = Number(process.env.WFC_NOTIFY_BUDGET_MS) || 32_000;
+const NOTIFY_BUDGET_MS = envNumber("WFC_NOTIFY_BUDGET_MS", 32_000);
 
 // guess: less is a near-certain ETIMEDOUT, lucmoseley/mantahostels#2134
 const NOTIFY_BUDGET_FLOOR_MS = 1000;

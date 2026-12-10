@@ -18,6 +18,7 @@ const { INSTALL_TIMEOUT_MS } = require("./npm-ci-staging.js");
 const { HOOK_GRACE_MS } = require("./run-budgeted.js");
 const { FILING_TIMEOUT_MS } = require("./queue-issue.js");
 const { ADOPT_WAIT_MS } = require("./guard-code.js");
+const { envNumber } = require("./env-number.mts");
 const { queueBranch } = require("./landing-refs.js");
 const { readOwedDrops } = require("./lander-records.js");
 const { WAKE, recordWake, upSince } = require("./machine-clock.js");
@@ -197,6 +198,12 @@ const mainMovedAt = (mainAt, rows) =>
 		mainAt,
 	);
 
+// guess: a lander's first beat comes well under a second in, #2406
+const START_GRACE_MS = 15 * 1000;
+
+const startGraceMs = () =>
+	envNumber("WFC_LANDER_START_GRACE_MS", START_GRACE_MS, { allowZero: true });
+
 /**
  * @param {string} root
  * @param {number} now
@@ -211,7 +218,9 @@ function readQueue(root, now) {
 		movedAt: main === null ? null : mainMovedAt(committedAt(root, main), rows),
 		gauge: queueGaugeOf(queue, rows, now),
 		clock: recordWake(path.join(markersDir(root), WAKE), {
-			startedAt: now - Number(process.env.WFC_UPTIME_S ?? os.uptime()) * 1000,
+			startedAt:
+				now -
+				envNumber("WFC_UPTIME_S", os.uptime(), { allowZero: true }) * 1000,
 			now,
 			bootId: readCurrentBootId(),
 		}),
@@ -241,5 +250,6 @@ module.exports = {
 	readHeldExit,
 	readQueue,
 	stallFindings,
+	startGraceMs,
 	supervision,
 };
