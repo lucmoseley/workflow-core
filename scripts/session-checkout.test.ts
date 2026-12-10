@@ -608,18 +608,32 @@ const installHooks = (hooks: Record<string, string>) => {
 
 const ROOT = path.resolve(__dirname, "..");
 
-const installRealHooks = (...hooks: string[]) =>
+/* #7318 */
+const buildDispatcherStubbedRoot = () => {
+	const root = path.join(tmp, "plugin");
+	const scripts = path.join(root, "scripts");
+	fs.mkdirSync(scripts, { recursive: true });
+	fs.symlinkSync(path.join(ROOT, "scripts", "lib"), path.join(scripts, "lib"));
+	for (const name of ["session-checkout.js", "keep-hook-shims.js"])
+		fs.symlinkSync(path.join(ROOT, "scripts", name), path.join(scripts, name));
+	fs.writeFileSync(path.join(scripts, "post-commit-dispatch.js"), "");
+	return root;
+};
+
+const installRealHooks = (...hooks: string[]) => {
+	const root = buildDispatcherStubbedRoot();
 	installHooks(
 		Object.fromEntries(
 			hooks.map((hook) => {
 				const real = path.join(ROOT, hook);
 				return [
 					path.basename(hook),
-					`WFC_PLUGIN_ROOT=${shellQuote(ROOT)} exec sh ${shellQuote(real)} "$@"`,
+					`WFC_PLUGIN_ROOT=${shellQuote(root)} exec sh ${shellQuote(real)} "$@"`,
 				];
 			}),
 		),
 	);
+};
 
 const gitAsSession = (cwd: string, ...args: string[]) =>
 	spawnSync("git", args, { cwd, encoding: "utf8", env: buildEnv() });
