@@ -307,6 +307,20 @@ def test_an_idle_wait_ended_by_a_reviewers_agent_message_is_review_blocked(
 ):
     records = background_review_session(
         [
+            assistant(410, "m7", stop="end_turn"),
+            peer(590, "a5"),
+        ]
+    )
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert row["review_blocked_min"] == 3.17
+
+
+# #7571
+def test_a_quoted_agent_id_leaves_the_reviewers_agent_message_review_blocked(
+    tmp_path, monkeypatch
+):
+    records = background_review_session(
+        [
             assistant(402, "m7", ("c7", *bash("cat transcript.jsonl"))),
             result(405, "c7", "agentId: a5 (quoted)"),
             assistant(410, "m8", stop="end_turn"),
@@ -320,7 +334,12 @@ def test_an_idle_wait_ended_by_a_reviewers_agent_message_is_review_blocked(
 # #7571
 @pytest.mark.parametrize(
     ("artefact", "blocked"),
-    [("review-standards-s1.md", 2.83), ("concision-s1.md", 0.0)],
+    [
+        ("review-standards-s1.md", 2.83),
+        ("concision-s1.md", 0.0),
+        ("concision-review-hold-s1.md", 0.0),
+        ("review-dir/concision-s1.md", 0.0),
+    ],
 )
 def test_an_idle_wait_on_a_background_watch_is_review_blocked_on_a_review_artefact(
     tmp_path, monkeypatch, artefact, blocked

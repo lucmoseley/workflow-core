@@ -117,7 +117,10 @@ ROLL = {
     "tool:founder_tool": "FOUNDER",
 }
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
-REVIEW_WATCH = re.compile(r"watch-artefact\.js[^\n;&|]*review-")
+REVIEW_WATCH = re.compile(
+    r"watch-artefact\.js\s+['\"]?(?:[^\s'\"]*/)?review-[^\s/'\"]*(?:[\s'\"]|$)"
+)
+AGENT_TOOLS = ("Agent", "Task")
 AGENT_ID = re.compile(r"agentId: (\w+)")
 AGENT_MESSAGE = re.compile(r'<agent-message from="([^"]+)"')
 ASYNC_RESULT = re.compile(r"(?i)async|launched|running in the background")
@@ -173,11 +176,11 @@ def text_of(content, sep=" "):
 
 
 def is_reviewer(name, key):
-    return name in ("Agent", "Task") and bool(REVIEWER.match(key))
+    return name in AGENT_TOOLS and bool(REVIEWER.match(key))
 
 
 def review_key(name, inp):
-    if name in ("Agent", "Task"):
+    if name in AGENT_TOOLS:
         return "%s|%s|%s|%s" % (
             inp.get("subagent_type"),
             inp.get("run_in_background"),
@@ -335,7 +338,7 @@ class Session:
                 if tid in self.tools and self.tools[tid]["end"] is None:
                     self.tools[tid]["end"] = ts
                 ma = AGENT_ID.search(text_of(b.get("content")))
-                if ma and (self.tools.get(tid) or {}).get("name") in ("Agent", "Task"):
+                if ma and (self.tools.get(tid) or {}).get("name") in AGENT_TOOLS:
                     self.agent_tools.setdefault(ma.group(1), tid)
                 if tid in self.pending_assign:
                     mm = ISSUE_URL.search(text_of(c))
