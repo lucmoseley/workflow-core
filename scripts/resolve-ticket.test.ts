@@ -834,6 +834,12 @@ describe("refusals, all before any write", () => {
 
 	it.each([
 		["no decision line", [] as string[], "--decision"],
+		// #7471
+		[
+			"a decision line that is only its own #534 prefix",
+			["--decision", "#534 —"],
+			'--decision "<one-line gist>" is required',
+		],
 		[
 			"a multi-line decision line",
 			["--decision", "one\ntwo"],
@@ -855,7 +861,7 @@ describe("refusals, all before any write", () => {
 		const r = run(["--no-such-flag", "one call resolves"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("unexpected argument '--no-such-flag'");
-		expect(r.stderr).toContain('--decision "<one line>"');
+		expect(r.stderr).toContain('--decision "<gist>"');
 		untouched();
 	});
 
