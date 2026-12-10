@@ -20,7 +20,7 @@ const {
  * @returns {CommitCall[]}
  */
 function commitCalls(command) {
-	const parsed = parseCommand(command, [], TEXT_ONLY_PORTS.vars);
+	const parsed = parseCommand(command, {});
 	const { spans } = parsed;
 	/** @type {CommitCall[]} */
 	const out = [];

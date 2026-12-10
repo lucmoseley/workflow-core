@@ -29,9 +29,7 @@ describe("a `function NAME { … }` body's braces pair (#6385)", () => {
 	])(
 		"ends the group around %s's segment %i at its closer",
 		(command, segIdx, tails) => {
-			expect(enclosingTails(parseCommand(command, [], {}), segIdx)).toEqual(
-				tails,
-			);
+			expect(enclosingTails(parseCommand(command, {}), segIdx)).toEqual(tails);
 		},
 	);
 

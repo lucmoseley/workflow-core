@@ -16,8 +16,7 @@ const {
 	readRegistrations,
 	readRegistrationCommonDir,
 } = require("./git-file.js");
-const { fileThrough } = require("./file-through.js");
-const { findFiledLine } = require("./filed-line.js");
+const { fileThrough, readFilerOutcome } = require("./file-through.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { gitCommonDir } = require("./git.js");
@@ -1152,10 +1151,10 @@ function fileIncidentIssue(root, { title, body, why }) {
 		body,
 		root,
 	);
-	const number = findFiledLine(filed.stdout ?? "")?.n;
-	return number === undefined
-		? (filed.stderr || filed.error?.message || "no reason given").trim()
-		: { number, isTakenUp: false };
+	const outcome = readFilerOutcome(filed);
+	return "why" in outcome
+		? outcome.why
+		: { number: outcome.n, isTakenUp: false };
 }
 
 /**

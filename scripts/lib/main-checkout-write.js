@@ -212,7 +212,7 @@ function findWrite(subject, ctx) {
 		const rel = refusedPath(absolute(subject, ctx.fallbackCwd), ctx);
 		return rel === null ? null : { kind: "rel", rel };
 	}
-	const parsed = parseCommand(subject, [], ctx.vars);
+	const parsed = parseCommand(subject, ctx.vars);
 	/** @type {Write | null} */
 	let found = null;
 	/** @param {import("./shell-parse.js").Command} cmd */
