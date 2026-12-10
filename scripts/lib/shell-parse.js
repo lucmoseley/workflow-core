@@ -106,6 +106,7 @@ const {
 	BodyWords,
 	COMMAND_OPENING_WORDS,
 	buildCommandOpenerAlternation,
+	NAMED_COPROC_SOURCE,
 	VARIABLE_LOOPS,
 	LOOP_BODIES,
 	REDIRECT_START,
@@ -8836,7 +8837,7 @@ const isSurelyRunApart = (parsed, end) =>
 	);
 
 const COMMAND_START = new RegExp(
-	`(?:^|[;&|]|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}))$`,
+	`(?:^|[;&|]|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
 );
 
 /**
@@ -11070,8 +11071,11 @@ function exportKind(head, rest) {
 	const declares =
 		(head === "declare" || head === "typeset") &&
 		rest.some((w) => /^-\w*x/.test(w));
-	if (head !== "export" && !declares) return null;
-	return rest.includes("-n") ? "drop" : "export";
+	const undeclares =
+		(head === "declare" || head === "typeset") &&
+		rest.some((w) => /^\+\w*x/.test(w));
+	if (head !== "export" && !declares && !undeclares) return null;
+	return rest.includes("-n") || undeclares ? "drop" : "export";
 }
 
 /** @param {Walk} walk @param {string[]} own @param {number} segIdx */

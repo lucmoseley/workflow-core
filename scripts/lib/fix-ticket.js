@@ -8,7 +8,7 @@ const {
 const { parseFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { FilingRefusedError } = require("./filing-refused.js");
-const { gh, ghIssueListAll, parseErrLine } = require("./gh.js");
+const { gh, ghApiSlurp, ghIssueListAll, parseErrLine } = require("./gh.js");
 const { objectsOrThrow } = require("./json-shape.mts");
 const { spawnGitSync } = require("./git.js");
 const { parseMessageLine } = require("./first-line.js");
@@ -25,6 +25,7 @@ const { tickBeforeClose } = require("./ticket-criteria.js");
 const { fileDistinctFromSimilar } = require("./similar-titles.js");
 const { readOwnFilings } = require("./own-acts.js");
 const { readSubIssues } = require("./issue-tree.js");
+const { runLinkSync } = require("./link-writer.js");
 const { requireKey } = require("./workflow-core-config.js");
 
 /**
@@ -53,6 +54,9 @@ const quoteSubject = (/** @type {string} */ subject) =>
  * @property {(args: string[], input: string) => Ran} fileIssue
  * @property {(n: number) => "open" | "closed"} stateOf
  * @property {(n: number, comment: string) => void} reopen
+ * @property {(n: number, text: string) => void} comment
+ * @property {(n: number, text: string) => boolean} hasComment
+ * @property {(blocked: number, blocker: number) => string|null} linkBlocker
  */
 
 /**
@@ -104,7 +108,7 @@ function dropTicketIssue(d, held, subject) {
 		title: `${dropTicketPrefix(name)} dropped by the queue lander: ${cutSubject(subject)}`,
 		citer: `a commit on ${queued}`,
 		uncited: `No commit on ${queued} cites a ticket of this repo.`,
-		reopenNote: `Reopened by the queue lander: ${queued} at ${sha}, which cites it, was dropped and its owning session was not read as working. Its fix ticket follows as a sub-issue.`,
+		reopenNote: `${CITED_REOPEN}${queued} at ${sha}, which cites it, was dropped and its owning session was not read as working.`,
 		noun: "fix ticket",
 		body: `## What to build
 
@@ -132,9 +136,9 @@ Tip commit: ${quoteSubject(subject)}
  *   bodyOf: (n: number) => string,
  *   openTitled: (prefix: string) => OpenTicket[],
  *   refresh: (n: number, body: string) => void,
- *   comment: (n: number, text: string) => void,
- *   hasComment: (n: number, text: string) => boolean,
- *   close: (n: number, comment: string) => void}} DropFilerDeps
+ *   close: (n: number, comment: string) => void,
+ *   readOpenBlocked: (n: number) => number[],
+ *   readOpenBlockers: (n: number) => number[]}} DropFilerDeps
  */
 
 /**
@@ -188,7 +192,7 @@ function buildDropReopenComment(d, left) {
  * @param {DropFilerDeps} deps
  * @returns {Pick<import("./queue-lander.js").QueueTracker,
  *   "fileDropTicket" | "findDropTicket" | "refreshDropTicket"
- *   | "closeDropTicket" | "reopenDropTicket">}
+ *   | "closeDropTicket" | "reopenDropTicket" | "closeCitedTickets">}
  */
 function dropTicketFiler(deps) {
 	return {
@@ -223,8 +227,35 @@ function dropTicketFiler(deps) {
 		reopenDropTicket(ticket, d, left) {
 			deps.reopen(ticket, buildDropReopenComment(d, left));
 		},
+		closeCitedTickets(ticket, d, landed, { isClaimed, say }) {
+			for (const n of deps.readOpenBlocked(ticket)) {
+				if (!deps.hasComment(n, CITED_REOPEN)) continue;
+				if (isClaimed(n)) {
+					say(`#${n} not closed again: a live session claims it`);
+					continue;
+				}
+				const others = deps.readOpenBlockers(n).filter((b) => b !== ticket);
+				if (others.length > 0) {
+					say(
+						`#${n} not closed again: ${others.map((b) => `#${b}`).join(", ")} still blocks it`,
+					);
+					continue;
+				}
+				const work =
+					landed === null
+						? ""
+						: `, and its work is on \`main\` at ${landed.sha}`;
+				deps.close(
+					n,
+					`Closed again by the queue lander: its fix ticket #${ticket}, for \`${queueBranch(d.name)}\` dropped at ${d.sha}, is closed${work}.`,
+				);
+				say(`closed #${n} again, as its fix ticket #${ticket} is closed`);
+			}
+		},
 	};
 }
+
+const CITED_REOPEN = "Reopened by the queue lander: ";
 
 /**
  * @param {DropFilerDeps} deps
@@ -281,43 +312,118 @@ function fileTicket(deps, t) {
 		return fileDistinctFromSimilar(args, (a) => deps.fileIssue(a, t.body));
 	};
 	const placed = fileUnderCited(t, file, deps);
-	if ("filed" in placed) return placed.filed;
+	if ("filed" in placed) {
+		const { filed } = placed;
+		return placed.reopened
+			? tellCited(
+					deps,
+					t.cited,
+					filed,
+					`Its ${t.noun} #${filed.n} is its sub-issue.`,
+				)
+			: filed;
+	}
 	const ran = file({ standalone: placed.why });
-	if (ran.status === 0) return parseFiledLine(ran.stdout);
+	if (ran.status === 0) {
+		const filed = parseFiledLine(ran.stdout);
+		return placed.refusal === null
+			? filed
+			: linkCitedBlocker(deps, t, placed.refusal, filed);
+	}
 	const why = `${t.noun} for ${t.citer} not filed: ${parseMessageLine(ran.stderr)}`;
 	throw ran.status === 2 ? new FilingRefusedError(why) : new Error(why);
 }
 
 /**
+ * #5915, #7353
+ * @typedef {{line: string, n: number}} Filed
+ * @param {Pick<FilerDeps, "linkBlocker" | "comment">} deps
+ * @param {Ticket} t
+ * @param {string} refusal
+ * @param {Filed} filed
+ * @returns {Filed}
+ */
+function linkCitedBlocker(deps, t, refusal, filed) {
+	const cited = t.cited?.n;
+	if (cited === undefined) return filed;
+	const fix = filed.n;
+	const unlinked = deps.linkBlocker(cited, fix);
+	if (unlinked !== null)
+		return tellCited(
+			deps,
+			t.cited,
+			{
+				...filed,
+				line: `${filed.line}; #${cited} not blocked on it: ${unlinked}`,
+			},
+			`Its ${t.noun} #${fix} is filed standalone with no blocking edge to #${cited}, so nothing closes #${cited} again: ${unlinked}`,
+		);
+	return tellCited(
+		deps,
+		t.cited,
+		filed,
+		`Its ${t.noun} #${fix} blocks it, filed standalone as ${refusal}. The lander closes #${cited} again once #${fix} is closed and its dropped ref is reaped.`,
+	);
+}
+
+/**
+ * @param {Pick<FilerDeps, "comment">} deps
+ * @param {Cite|null} cited
+ * @param {Filed} filed
+ * @param {string} text
+ * @returns {Filed}
+ */
+function tellCited(deps, cited, filed, text) {
+	if (cited === null) return filed;
+	try {
+		deps.comment(cited.n, text);
+		return filed;
+	} catch (err) {
+		return {
+			...filed,
+			line: `${filed.line}; #${cited.n} not told of it: ${parseErrLine(err)}`,
+		};
+	}
+}
+
+/**
+ * @typedef {{state: "reopened" | "open"} | {state: "unread", why: string}} CitedState
  * @param {Ticket} t
  * @param {(placement: Placement) => Ran} file
- * @param {Pick<FilerDeps, "stateOf" | "reopen">} deps
- * @returns {{filed: {line: string, n: number}} | {why: string}}
+ * @param {Pick<FilerDeps, "stateOf" | "reopen" | "hasComment">} deps
+ * @returns {{filed: Filed, reopened: boolean}
+ *   | {why: string, refusal: string|null}}
  */
 function fileUnderCited(t, file, deps) {
-	if (t.cited === null) return { why: t.uncited };
-	const unready = underCited(t.cited, t, deps);
-	if (unready !== null) return { why: unready };
+	if (t.cited === null) return { why: t.uncited, refusal: null };
 	const { n, citer } = t.cited;
+	const ready = underCited(t.cited, t, deps);
+	if (ready.state === "unread") return { why: ready.why, refusal: null };
+	const reopened = ready.state === "reopened";
 	const ran = file({ parent: n });
-	if (ran.status === 0) return { filed: parseFiledLine(ran.stdout) };
-	return {
-		why: `file-issue refused it under #${n}, which ${citer} cites: ${parseMessageLine(ran.stderr)}`,
-	};
+	if (ran.status === 0) return { filed: parseFiledLine(ran.stdout), reopened };
+	const refusal = `file-issue refused it under #${n}, which ${citer} cites: ${parseMessageLine(ran.stderr)}`;
+	return { why: refusal, refusal: reopened ? refusal : null };
 }
 
 /**
  * @param {Cite} cited
  * @param {Pick<Ticket, "reopenNote">} t
- * @param {Pick<FilerDeps, "stateOf" | "reopen">} deps
- * @returns {string|null}
+ * @param {Pick<FilerDeps, "stateOf" | "reopen" | "hasComment">} deps
+ * @returns {CitedState}
  */
-function underCited({ n, citer }, t, { stateOf, reopen }) {
+function underCited({ n, citer }, t, { stateOf, reopen, hasComment }) {
 	try {
-		if (stateOf(n) === "closed") reopen(n, t.reopenNote);
-		return null;
+		if (stateOf(n) === "closed") {
+			reopen(n, t.reopenNote);
+			return { state: "reopened" };
+		}
+		return { state: hasComment(n, t.reopenNote) ? "reopened" : "open" };
 	} catch (err) {
-		return `#${n}, which ${citer} cites, could not be read or reopened: ${parseErrLine(err)}`;
+		return {
+			state: "unread",
+			why: `#${n}, which ${citer} cites, could not be read or reopened: ${parseErrLine(err)}`,
+		};
 	}
 }
 
@@ -338,6 +444,19 @@ function readGitIn(root, args) {
 		);
 	return r.stdout;
 }
+
+/**
+ * @param {string} repo
+ * @param {number} n
+ * @param {"blocking" | "blocked_by"} side
+ * @returns {number[]}
+ */
+const readOpenDependencies = (repo, n, side) =>
+	objectsOrThrow(
+		ghApiSlurp([`repos/${repo}/issues/${n}/dependencies/${side}`]),
+		`#${n}'s ${side} dependencies`,
+		{ number: "number", state: "string" },
+	).flatMap(({ number, state }) => (state === "open" ? [number] : []));
 
 /**
  * @param {string} root
@@ -433,6 +552,14 @@ function liveFilerDeps(root) {
 				comment,
 			]);
 		},
+		linkBlocker: (blocked, blocker) => {
+			const o = runLinkSync("blocker", [String(blocked), String(blocker)], {
+				repo: repo(),
+			});
+			return o.code === 0 ? null : o.err.trim() || o.reason || `exit ${o.code}`;
+		},
+		readOpenBlocked: (n) => readOpenDependencies(repo(), n, "blocking"),
+		readOpenBlockers: (n) => readOpenDependencies(repo(), n, "blocked_by"),
 	};
 }
 

@@ -262,6 +262,7 @@ function readOtherTrackerRemotes(root) {
  * @param {() => void} [options.beat]
  * @param {(api: string) => unknown} [options.readRuleSuite]
  * @param {typeof runHook} [options.runGates]
+ * @param {(sha: string, gateCopy?: (rel: string) => string) => Record<string, unknown> | null} [options.readRegistry]
  * @param {() => string[]} [options.loaded]
  * @returns {QueueGit}
  */
@@ -276,10 +277,12 @@ function queueGit(
 		beat = noop,
 		readRuleSuite = (api) => ghJson(["api", api], { cwd: root }),
 		runGates = runHook,
+		readRegistry: injectedReadRegistry,
 		loaded = () => [],
 	} = {},
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
+	const readRegistry = injectedReadRegistry ?? readCheckerRegistry;
 	const derived = new Set([...regenerated.keys(), ...ANCHOR_FILES]);
 	const carriageOf = carriageReader(root, derived, beat);
 	/** @type {Map<string, string>} #7253 */
@@ -664,7 +667,7 @@ function queueGit(
 	 * @param {(rel: string) => string} [gateCopy]
 	 * @returns {Record<string, unknown> | null}
 	 */
-	function readRegistry(sha, gateCopy) {
+	function readCheckerRegistry(sha, gateCopy) {
 		return withThrowawayTree(
 			root,
 			sha,

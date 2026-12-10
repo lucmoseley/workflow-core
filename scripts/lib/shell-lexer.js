@@ -18,6 +18,7 @@ const { requiredGroup } = require("./regex-group.mts");
 const {
 	BodyWords,
 	buildCommandOpenerAlternation,
+	NAMED_COPROC_SOURCE,
 } = require("./shell-body-words.mts");
 const { TopScopes } = require("./shell-top-scopes.mts");
 
@@ -33,9 +34,7 @@ const UNQUOTED_SUBST_FRAMES = /^C+$/;
 
 const PLAIN_WORD_HEAD = /^[\w.,:/=+@%~-]*$/;
 
-const COPROC_NAME_END = new RegExp(
-	`coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+$`,
-);
+const COPROC_NAME_END = new RegExp(`${NAMED_COPROC_SOURCE}$`);
 
 const COMMAND_STOP = ";&|(\n";
 
