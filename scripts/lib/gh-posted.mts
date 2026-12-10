@@ -19,7 +19,7 @@ const TYPED_FIELD_FLAGS = new Set(["-F", "--field"]);
 const POSTED_FIELD = /^(body|title)=/;
 const ANY_FIELD = /^[\w[\]-]+=/;
 
-export interface PostOpts {
+interface PostOpts {
 	input?: string | NodeJS.ArrayBufferView;
 	cwd?: string | URL;
 	env?: NodeJS.ProcessEnv;
