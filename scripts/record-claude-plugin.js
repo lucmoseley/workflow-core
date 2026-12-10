@@ -7,6 +7,7 @@ const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { cutAt } = require("./lib/cut-at.js");
+const { dataOrThrow, readJson } = require("./lib/file-read.js");
 const { execGit } = require("./lib/git.js");
 const { sessionTree } = require("./lib/host-root.js");
 const { run } = require("./lib/materialise-plugin.js");
@@ -61,12 +62,6 @@ function synthetic(value, swaps) {
 	return swaps.reduce((s, [from, to]) => s.replaceAll(from, to), value);
 }
 
-/**
- * @param {string} file
- * @returns {unknown}
- */
-const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
-
 /** @param {string} what @param {{status: number, stderr: string}} r */
 function mustSucceed(what, r) {
 	if (r.status !== 0)
@@ -93,8 +88,8 @@ function main() {
 			"marketplace add",
 			claude(at, ["plugin", "marketplace", "add", core, "--scope", "project"]),
 		);
-		const settings = readJson(
-			path.join(at.project, ".claude", "settings.json"),
+		const settings = dataOrThrow(
+			readJson(path.join(at.project, ".claude", "settings.json")),
 		);
 		const source = asObject(
 			asObject(asObject(settings)?.extraKnownMarketplaces)?.[MARKETPLACE],
@@ -105,8 +100,8 @@ function main() {
 			"install",
 			claude(at, ["plugin", "install", PLUGIN_ID, "-y", "--scope", "project"]),
 		);
-		const registry = readJson(
-			path.join(at.config, "plugins", "installed_plugins.json"),
+		const registry = dataOrThrow(
+			readJson(path.join(at.config, "plugins", "installed_plugins.json")),
 		);
 		const installed = asObject(registry);
 		const row = objectsIn(asObject(installed?.plugins)?.[PLUGIN_ID]).at(-1);

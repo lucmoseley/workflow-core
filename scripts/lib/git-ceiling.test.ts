@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAt, readSnapshot } from "./census-digest.js";
 import { buildGitCeiling, CeilingPassed } from "./git-ceiling.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
@@ -96,6 +96,36 @@ describe("buildGitCeiling (#2210)", () => {
 		).toThrow(
 			"--touched-by passed its 0.3s ceiling waiting on git diff-tree HEAD, and killed it",
 		);
+	});
+
+	it("times itself on the duration clock WFC_STEP_MS steps, and hands git no test clock (#7498)", () => {
+		vi.stubEnv("WFC_STEP_MS", "1");
+		try {
+			const ceiling = buildGitCeiling({ label: "t", ms: 1000 });
+			expect(ceiling.msLeft()).toBe(999);
+			expect(ceiling.msLeft()).toBe(998);
+			const bin = path.join(dir, "bin");
+			fs.mkdirSync(bin);
+			fs.writeFileSync(
+				path.join(bin, "git"),
+				'#!/bin/sh\necho "[$WFC_STEP_MS]"\n',
+				{ mode: 0o755 },
+			);
+			expect(
+				String(
+					ceiling.git(
+						["status"],
+						{
+							encoding: "utf8",
+							env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+						},
+						"git status",
+					),
+				),
+			).toBe("[]\n");
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("lets a census snapshot read throw a passed ceiling rather than read it as an absent path", () => {

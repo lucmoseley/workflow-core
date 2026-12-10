@@ -927,6 +927,34 @@ describe("append-decision", () => {
 		},
 	);
 
+	it.each([
+		["an em dash", "#531 — keyed append"],
+		["a hyphen", "#531 - keyed append"],
+		["an en dash and no spaces", "#531–keyed append"],
+		["the prefix written twice", "#531 — #531 — keyed append"],
+	])(
+		"drops a leading #<child> prefix written with %s, so the line is not doubled (#7471)",
+		(_, gist) => {
+			fs.writeFileSync(store, mapBody);
+			expect(decide("531", gist).status).toBe(0);
+			expect(readBody()).toContain("\n- #531 — keyed append\n");
+		},
+	);
+
+	it("keeps a leading reference to another issue (#7471)", () => {
+		fs.writeFileSync(store, mapBody);
+		expect(decide("531", "#528 — superseded").status).toBe(0);
+		expect(readBody()).toContain("\n- #531 — #528 — superseded\n");
+	});
+
+	it("refuses a gist that is only the prefix, writing nothing (#7471)", () => {
+		fs.writeFileSync(store, mapBody);
+		const r = decide("531", "#531 —");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("append-decision needs a --gist");
+		expect(readBody()).toBe(mapBody);
+	});
+
 	it("keys on the whole number, so #53 is not mistaken for #531", () => {
 		fs.writeFileSync(store, "## Decisions so far\n\n- #53 — shorter\n");
 		expect(decide("531", "keyed append").status).toBe(0);

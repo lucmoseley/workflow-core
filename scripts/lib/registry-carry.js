@@ -4,6 +4,7 @@ const path = require("node:path");
 const { GIT_TIMEOUT_MS, spawnGitSync, writeMergeTree } = require("./git.js");
 const { parseIndexEntries } = require("./git-objects.js");
 const { caught } = require("./caught.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { readStagedAsMerged } = require("./clean-merge.mts");
 const { githeadShas, readMergeHeadLines } = require("./merge-heads.js");
 const {
@@ -349,7 +350,7 @@ function writeSettled(root, { carried, dropped }) {
 	if (updated.error) return `git update-index failed (${updated.error})`;
 
 	const abs = path.join(root, rel);
-	const disk = fs.existsSync(abs) ? fs.readFileSync(abs, "utf8") : null;
+	const disk = dataOrThrow(readText(abs));
 	const onDisk = disk === null || disk === staged.out ? next : patch(disk);
 	if (onDisk === null)
 		return `the working ${rel} does not parse, so only the index carries the rows`;

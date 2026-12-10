@@ -3,6 +3,7 @@ const { entryAt } = require("./list-entry.mts");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { configDir: runningConfigDir } = require("./config-dir.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const store = require("./arbiter-store.js");
 const { canHoldState } = require("./can-hold-state.js");
 const { orFallback } = require("./caught.js");
@@ -73,21 +74,6 @@ function atomicWriteJSON(file, obj) {
 	}
 }
 
-/** @param {string} file */
-function readJSON(file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch {
-		return null;
-	}
-	try {
-		return asObject(JSON.parse(text));
-	} catch {
-		return null;
-	}
-}
-
 /**
  * @param {string} repo
  * @param {string} tag
@@ -108,7 +94,9 @@ function decline(repo, tag, { configDir } = {}) {
  * @param {{configDir?: string}} [opts]
  */
 function isDeclined(repo, tag, { configDir } = {}) {
-	return readJSON(declineFile(repo, tag, configDir)) !== null;
+	return (
+		asObject(dataOrNull(readJson(declineFile(repo, tag, configDir)))) !== null
+	);
 }
 
 /**
@@ -132,7 +120,9 @@ function setPendingConsent(repo, tag, { configDir } = {}) {
  * @returns {{repo: string, tag: string, acceptedAt: string}|null}
  */
 function readPendingConsent(repo, tag, { configDir } = {}) {
-	const record = readJSON(pendingFile(repo, tag, configDir));
+	const record = asObject(
+		dataOrNull(readJson(pendingFile(repo, tag, configDir))),
+	);
 	if (
 		!record ||
 		typeof record.repo !== "string" ||
@@ -183,7 +173,8 @@ function clearDischargedConsents(root, tag, { configDir } = {}) {
 	for (const name of names) {
 		if (!name.endsWith(".pending.json")) continue;
 		const file = path.join(dir, name);
-		if (!isDischarged(readJSON(file), root, tag)) continue;
+		if (!isDischarged(asObject(dataOrNull(readJson(file))), root, tag))
+			continue;
 		const removed = orFallback(() => {
 			fs.unlinkSync(file);
 			return true;

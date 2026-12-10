@@ -2,7 +2,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const core = require("./arbiter-core.js");
-const { caught, orFallback } = require("./caught.js");
+const { orFallback } = require("./caught.js");
+const { readText } = require("./file-read.js");
 
 // guess, #5529
 const SNAPSHOT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -76,15 +77,11 @@ const HEADER = "#trust-ctime-before ";
  * @returns {Snapshot | null}
  */
 function readSnapshot(sessionId) {
-	let text;
-	try {
-		text = fs.readFileSync(core.paths.snapshot(sessionId), "utf8");
-	} catch (e) {
-		if (caught(e).code !== "ENOENT")
-			core.logError(`snapshot read ${sessionId}`, e);
-		return null;
-	}
-	const lines = text.split("\n");
+	const got = readText(core.paths.snapshot(sessionId));
+	if (got.state === "unreadable")
+		core.logError(`snapshot read ${sessionId}`, got.error);
+	if (got.state !== "read") return null;
+	const lines = got.data.split("\n");
 	const head = lines.shift() ?? "";
 	const trustBefore = orFallback(() => BigInt(head.slice(HEADER.length)), null);
 	const fields = 1 + STAT_FIELDS;

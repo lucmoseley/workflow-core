@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { caught } = require("./caught.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { pidLock } = require("./pid-lock.js");
 
 /**
@@ -7,13 +7,8 @@ const { pidLock } = require("./pid-lock.js");
  * @returns {number | null}
  */
 function readStampedAt(file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		throw e;
-	}
+	const text = dataOrThrow(readText(file));
+	if (text === null) return null;
 	const t = Date.parse(text.trim());
 	return Number.isNaN(t) ? null : t;
 }
