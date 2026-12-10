@@ -74,22 +74,52 @@ function readRefusal(key) {
  * @param {string} key
  * @param {number} [minAt]
  * @param {number} [maxAgeMs]
- * @returns {{raw?: unknown, why?: unknown, at: number} | null}
+ * @returns {RawCacheRecord | null}
  */
 function freshRecord(key, minAt, maxAgeMs = ttlMs()) {
+	const rec = readRecord(key);
+	if (!rec) return null;
+	const age = Date.now() - rec.at;
+	if (age < 0 || age > maxAgeMs) return null;
+	if (minAt !== undefined && rec.at < minAt) return null;
+	return rec;
+}
+
+/** @typedef {{raw?: unknown, why?: unknown, rawAt?: unknown, at: number}} RawCacheRecord */
+
+/**
+ * @param {string} key
+ * @returns {RawCacheRecord | null}
+ */
+function readRecord(key) {
 	if (isDisabled()) return null;
 	try {
 		const rec = asObject(JSON.parse(fs.readFileSync(cachePath(key), "utf8")));
 		if (!rec) return null;
 		const at = Number(rec.at);
-		if (!Number.isFinite(at)) return null;
-		const age = Date.now() - at;
-		if (age < 0 || age > maxAgeMs) return null;
-		if (minAt !== undefined && at < minAt) return null;
-		return { ...rec, at };
+		return Number.isFinite(at) ? { ...rec, at } : null;
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * @param {RawCacheRecord | null} rec
+ * @returns {number | null}
+ */
+function lastRawAt(rec) {
+	if (!rec) return null;
+	if (typeof rec.raw === "string") return rec.at;
+	const { rawAt } = rec;
+	return typeof rawAt === "number" && Number.isFinite(rawAt) ? rawAt : null;
+}
+
+/**
+ * @param {string} key
+ * @returns {number | null}
+ */
+function readLastRawAt(key) {
+	return lastRawAt(readRecord(key));
 }
 
 /**
@@ -103,14 +133,17 @@ function write(key, raw) {
 /**
  * @param {string} key
  * @param {string} why
+ * @returns {number | null}
  */
 function writeRefusal(key, why) {
-	publish(key, { why });
+	const rawAt = lastRawAt(readRecord(key));
+	publish(key, rawAt === null ? { why } : { why, rawAt });
+	return rawAt;
 }
 
 /**
  * @param {string} key
- * @param {{raw: string} | {why: string}} fields
+ * @param {{raw: string} | {why: string, rawAt?: number}} fields
  */
 function publish(key, fields) {
 	if (isDisabled()) return;
@@ -223,6 +256,7 @@ function isHeldByAnother(key) {
 module.exports = {
 	readFresh,
 	readRefusal,
+	readLastRawAt,
 	write,
 	writeRefusal,
 	acquire,

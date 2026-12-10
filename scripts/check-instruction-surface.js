@@ -8,6 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
 const { SURFACE_ANCHORS } = require("./lib/surface-anchors-file.mts");
+const { isUnder } = require("./lib/is-under.mts");
 const {
 	DigestUnavailable,
 	readAt,
@@ -686,6 +687,74 @@ function readCommitInProgress(root) {
 }
 
 /**
+ * @param {Tree} tree
+ * @param {string} anchors
+ * @param {Baseline} baseline
+ * @param {Set<string> | null} only
+ * @returns {string[]}
+ */
+function readUncommittedInputs(tree, anchors, baseline, only) {
+	const { root } = tree;
+	const listed = (/** @type {string[]} */ args) =>
+		readGitOrBroken(root, args)
+			.split("\0")
+			.filter((rel) => rel && rel !== anchors);
+	const changed = listed(["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
+	const untracked = listed([
+		"ls-files",
+		"--others",
+		"--exclude-standard",
+		"-z",
+	]);
+	if (changed.length === 0 && untracked.length === 0) return [];
+	const isNamed = (/** @type {string} */ k) => !only || only.has(k);
+	const readersOf = guardsChangedBy(
+		root,
+		Object.keys(baseline.guards).filter(isNamed),
+	);
+	const pool = new Set(Object.keys(baseline.poolFiles).filter(isNamed));
+	const liveHookCommands = readHookCommandsPlain(tree, "HEAD");
+	const hookNamed =
+		!only ||
+		[...only].some(
+			(k) =>
+				k === "hooks" || k in baseline.hookCommands || k in liveHookCommands,
+		);
+	const hookFiles = new Set(
+		hookNamed
+			? tree.readHookSourcesAt("HEAD").map((s) => path.relative(root, s.file))
+			: [],
+	);
+	const skillsNamed = isNamed("skills");
+	// #7348
+	const isListedAtHead = (/** @type {string} */ rel) =>
+		hookFiles.has(rel) || (skillsNamed && isUnder(rel, [".claude/skills"]));
+	return [
+		...changed.filter(
+			(rel) =>
+				pool.has(rel) || isListedAtHead(rel) || readersOf(rel).length > 0,
+		),
+		...untracked.filter(isListedAtHead),
+	];
+}
+
+/**
+ * @param {Ctx} ctx
+ * @param {Tree} tree
+ * @param {Baseline} baseline
+ * @param {{ file: string, only: Set<string> | null }} scope
+ */
+function refuseUncommittedInputs(ctx, tree, baseline, { file, only }) {
+	if (!tree.isRepo() || ctx.has("--at")) return;
+	const anchors = path.relative(tree.root, file);
+	const uncommitted = readUncommittedInputs(tree, anchors, baseline, only);
+	if (uncommitted.length > 0)
+		ctx.usageError(
+			`${uncommitted.length} file(s) feeding the rows you are re-anchoring differ from HEAD, uncommitted, staged or untracked: ${uncommitted.join(", ")}. A re-anchor records HEAD's tree, so those rows would read stale once that change commits. Commit it first, leaving ${anchors} out, then re-anchor and commit ${anchors} (#7348). To anchor HEAD as it stands on purpose, pass --at HEAD.`,
+		);
+}
+
+/**
  * @param {Ctx} ctx
  * @param {Tree} tree
  * @param {string} file
@@ -712,6 +781,7 @@ function runRebaseline(ctx, tree, file, baseline) {
 	if (tree.isRepo() && readCommitOrBroken(rev, root) === null)
 		ctx.usageError(`--at ${rev} names no commit git can resolve.`);
 	if (only) refuseUnknownOnlyKeys(ctx, tree, baseline, { only, rev });
+	refuseUncommittedInputs(ctx, tree, baseline, { file, only });
 	const { next, anchored, goneNamed } = rebaseline(tree, file, baseline, {
 		claim: !ctx.has("--no-claim"),
 		rev,
@@ -1231,7 +1301,7 @@ function sayReanchors(
 				: "one aimed at every change since its row was anchored, which was already stale before this commit";
 		const via = through.get(rel);
 		ctx.say(
-			`  Once your changes to ${rel}${via ? ` (through ${via.join(", ")})` : ""} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and ${since}; rewrite its row in ${anchors} from what it prints; re-anchor that row alone with  ${reanchor}  and commit ${anchors}.`,
+			`  Once your changes to ${rel}${via ? ` (through ${via.join(", ")})` : ""} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and ${since}; rewrite its row in ${anchors} from what it prints; commit your change without ${anchors}, then re-anchor that row alone with  ${reanchor}  and commit ${anchors}.`,
 		);
 	}
 	for (const rel of Object.keys(moved))

@@ -2,9 +2,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 import { readProgramLibs } from "../lib-closure-fixture.ts";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import {
+	defineTemplate,
+	identityRepoTemplate,
+	mkScratchDir,
+} from "./git-fixture.ts";
 import { coreCall } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
 import {
@@ -117,9 +121,28 @@ export function readAnchors(root: string): Record<string, string> {
 	return JSON.parse(fs.readFileSync(path.join(root, ANCHORS), "utf8"));
 }
 
-export function build(fx: Fixture): string {
+function mintRoot(): string {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-"));
 	temps.push(root);
+	return root;
+}
+
+export function scratchPerCase(prefix: string): () => string {
+	let dir = "";
+	beforeEach(() => {
+		dir = mkScratchDir(prefix);
+	});
+	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+	return () => dir;
+}
+
+export function build(fx: Fixture): string {
+	const root = mintRoot();
+	buildInto(root, fx);
+	return root;
+}
+
+export function buildInto(root: string, fx: Fixture): void {
 	const libs = path.join(root, "scripts", "lib");
 	fs.mkdirSync(libs, { recursive: true });
 	for (const lib of fs.readdirSync(__dirname))
@@ -142,7 +165,6 @@ export function build(fx: Fixture): string {
 		fs.writeFileSync(abs, body);
 	}
 	seatClosureRules(root, files);
-	return root;
 }
 
 export interface Result {
@@ -317,39 +339,35 @@ export function committedRepo(
 	fx: Fixture,
 	prepare?: (root: string) => void,
 ): string {
-	const root = build(fx);
+	const root = mintRoot();
+	commitInto(root, fx, prepare);
+	return root;
+}
+
+export function commitInto(
+	root: string,
+	fx: Fixture,
+	prepare?: (root: string) => void,
+): void {
+	buildInto(root, fx);
 	prepare?.(root);
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: root, encoding: "utf8" });
 	identifiedRepo.instantiate(root);
 	git("add", "-A");
 	git("commit", "-qm", "x");
-	return root;
-}
-
-export function templateOf(make: () => string): () => string {
-	let template = "";
-	beforeAll(() => {
-		template = make();
-		const at = temps.indexOf(template);
-		if (at >= 0) temps.splice(at, 1);
-	});
-	afterAll(() => fs.rmSync(template, { recursive: true, force: true }));
-	return () => {
-		const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-"));
-		temps.push(root);
-		fs.cpSync(template, root, { recursive: true });
-		return root;
-	};
 }
 
 export function anchorExpiryKit() {
-	const copy = templateOf(() =>
-		committedRepo(TWO_GUARDS, (r) => reviewIn(r, [], buildClaimsEnv())),
+	const anchored = defineTemplate(
+		(r) =>
+			commitInto(r, TWO_GUARDS, (at) => reviewIn(at, [], buildClaimsEnv())),
+		{ outsideRepo: true },
 	);
+	const scratch = scratchPerCase("guard-registry-expiry-");
 
 	function stagingRepo() {
-		const root = copy();
+		const root = anchored.instantiate(scratch());
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });
 		const stage = (files: Record<string, string>, also: string[] = []) => {
