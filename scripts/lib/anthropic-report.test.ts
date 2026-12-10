@@ -250,6 +250,54 @@ describe("a write naming no repo, run inside a clone", () => {
 		expect(faults).toEqual([]);
 	});
 
+	it.each([
+		"export GH_REPO=me/x; env -u GH_REPO gh issue create --title x",
+		"export GH_REPO=me/x; env --unset=GH_REPO gh issue create --title x",
+		"export GH_REPO=me/x; env -i gh issue create --title x",
+		"GH_REPO=me/x env -i gh issue create --title x",
+		"env GH_REPO=me/x env -u GH_REPO gh issue create --title x",
+		"export GH_REPO=me/x; env -u GH_REPO bash -c 'gh issue create --title x'",
+	])("refuses it where an env wrapper clears GH_REPO (#7525): %s", (call) => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(readDenyReason(call, at)).toContain("(anthropics/claude-code)");
+	});
+
+	it.each([
+		"env -i GH_REPO=me/x gh issue create --title x",
+		"export GH_REPO=me/x; env -u OTHER gh issue create --title x",
+		"export GH_REPO=me/x; sudo -E gh issue create --title x",
+		"export GH_REPO=me/x; sudo --preserve-env=GH_REPO gh issue create --title x",
+		"sudo GH_REPO=me/x gh issue create --title x",
+	])(
+		"lets a GH_REPO the env wrapper leaves set override the clone (#7525): %s",
+		(call) => {
+			const at = clone("https://github.com/anthropics/claude-code.git");
+			expect(verdict(call, at)).toBe("allow");
+			expect(faults).toEqual([]);
+		},
+	);
+
+	it.each([
+		'export GH_REPO=anthropics/claude-code; env -u "$X" gh issue create --title x',
+		"export GH_REPO=anthropics/claude-code; sudo gh issue create --title x",
+	])(
+		"still reads the shell's GH_REPO past a clear that may not reach it (#7525): %s",
+		(call) => {
+			expect(readDenyReason(call)).toContain("(anthropics/claude-code)");
+		},
+	);
+
+	it.each([
+		'export GH_REPO=me/x; env -u "$X" gh issue create --title x',
+		"export GH_REPO=me/x; sudo gh issue create --title x",
+	])(
+		"checks the clone past a clear that may reach GH_REPO (#7525): %s",
+		(call) => {
+			const at = clone("https://github.com/anthropics/claude-code.git");
+			expect(readDenyReason(call, at)).toContain("(anthropics/claude-code)");
+		},
+	);
+
 	it("follows a cd into the clone", () => {
 		const at = clone("git@github.com:anthropics/claude-code.git");
 		expect(verdict(`cd ${at} && gh issue comment 5 --body "x"`)).toBe("deny");

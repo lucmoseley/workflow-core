@@ -13,7 +13,12 @@ const {
 	walkVerdict,
 } = require("./guard-verdict.js");
 const { parseCommand, runScripts, walkCommands } = require("./shell-parse.js");
-const { literal, oneField, possibleGhCalls } = require("./shell-words.js");
+const {
+	literal,
+	oneField,
+	possibleGhCalls,
+	envReadings,
+} = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -28,6 +33,7 @@ const { trimEndRun } = require("./trim-run.mts");
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./shell-words.js").GhRepo} GhRepo
  * @typedef {import("./shell-words.js").GhCall} GhCall
+ * @typedef {import("./shell-words.js").EnvReading} EnvReading
  * @typedef {import("./guard-entry.js").Decision} Decision
  */
 
@@ -166,13 +172,22 @@ const isJudged = (run, cmd) =>
  */
 function judge(run, cmd) {
 	for (const cmdRun of cmd.runs()) {
-		const { words, wrapperWords, dirs } = cmdRun;
 		if (descendsInto(cmdRun, cmd)) continue;
-		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
-			judgeGh(run, cmd, gh, { wrapperWords, dirs });
+		const at = {
+			ghEnv: envReadings("GH_REPO", cmd.leading, cmdRun),
+			dirs: cmdRun.dirs,
+		};
+		for (const gh of possibleGhCalls(
+			cmdRun.words,
+			run.parsed.spans,
+			cmd.settleWord,
+		))
+			judgeGh(run, cmd, gh, at);
 	}
 	judgeGluedAt(run, cmd);
 }
+
+/** @typedef {Command & { ghEnv: EnvReading[] }} GhAt */
 
 /**
  * #7527
@@ -213,13 +228,14 @@ function judgeGluedAt(run, cmd) {
  * @param {Run} run
  * @param {Command} cmd
  * @param {GhCall} gh
- * @param {{ wrapperWords: string[], dirs: () => import("./shell-dirs.js").Dirs }} at
+ * @param {{ ghEnv: EnvReading[], dirs: () => import("./shell-dirs.js").Dirs }} at
  */
-function judgeGh(run, cmd, gh, { wrapperWords, dirs }) {
+function judgeGh(run, cmd, gh, { ghEnv, dirs }) {
 	const cwds = dirs();
+	/** @type {GhAt} */
 	const at = {
 		...cmd,
-		leading: [...cmd.leading, ...wrapperWords],
+		ghEnv,
 		cwd: cwds[0],
 		cwds,
 	};
@@ -230,7 +246,7 @@ function judgeGh(run, cmd, gh, { wrapperWords, dirs }) {
 
 /**
  * @param {Run} run
- * @param {Command} cmd
+ * @param {GhAt} cmd
  * @param {string} group
  * @param {GhCall} gh
  */
@@ -288,7 +304,7 @@ function judgeUnnamedWrite(scan, { sub, presumed }) {
 /**
  * @typedef {object} Scan
  * @property {Run} run
- * @property {Command} cmd
+ * @property {GhAt} cmd
  * @property {string[]} args
  * @property {Policy} policy
  * @property {boolean} named
@@ -391,18 +407,18 @@ function readRepoFlag(scan, i, word) {
 
 /**
  * @param {Run} run
- * @param {Command} cmd
+ * @param {GhAt} cmd
  * @param {OnRepo} onRepo
  */
 function judgeUnnamed(run, cmd, onRepo) {
-	const env = ghRepoEnv(run, cmd);
-	if (env.kind === "set") {
-		if (anthropicRepo(env.repo)) onRepo(run, cmd, env.repo);
-		if (env.exported) return;
-	}
+	const envs = cmd.ghEnv.map((words) => ghRepoEnv(run, cmd, words));
+	for (const env of envs)
+		if (env.kind === "set" && anthropicRepo(env.repo))
+			onRepo(run, cmd, env.repo);
+	if (envs.every((env) => env.kind === "set" && env.exported)) return;
 	const repo = cloneRepo(run, cmd);
 	if (repo) onRepo(run, cmd, repo);
-	if (env.kind === "unread")
+	if (envs.some((env) => env.kind === "unread"))
 		open(
 			run.ctx,
 			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
@@ -457,12 +473,14 @@ const readGhRepo = (repo, exported) => {
  * #7355
  * @param {Run} run
  * @param {Command} cmd
+ * @param {EnvReading} env
  * @returns {GhRepoEnv}
  */
-function ghRepoEnv(run, cmd) {
-	const set = cmd.leading.findLast((w) => w.startsWith("GH_REPO="));
+function ghRepoEnv(run, cmd, { words, cleared }) {
+	const set = words.findLast((w) => w.startsWith("GH_REPO="));
 	if (set !== undefined)
 		return readGhRepo(captured(run, set.slice("GH_REPO=".length)), true);
+	if (cleared) return UNSET;
 	const { locals, dead, exported } = cmd.evalScope();
 	const value = cmd.settleWord("$GH_REPO");
 	if (value !== null)
@@ -490,7 +508,7 @@ const REPOS_PATH_RE = /^repos\/([^/]+)\/([^/]+)(\/|$)/;
 
 /**
  * @param {Run} run
- * @param {Command} cmd
+ * @param {GhAt} cmd
  * @param {GhCall} gh
  */
 function judgeApi(run, cmd, { args: words, presumed }) {
