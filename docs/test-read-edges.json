@@ -14550,7 +14550,8 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/rule-fallback-template.test.ts",
+			"scripts/session-checkout.test.ts"
 		],
 		"scripts/keep-hook-shims.test.ts": [
 			"scripts/checker-registrations.test.ts",
