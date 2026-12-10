@@ -44,7 +44,7 @@ function recordToLog(row: BiomeWait): string | null {
 	try {
 		file = biomeWaitLogPath(hostRoot());
 		if (file === null || recordBiomeWait(file, row)) return null;
-		return `this wait went unrecorded: ${file} would not take the line`;
+		return `this wait went unrecorded in ${file}`;
 	} catch (e) {
 		return `this wait went unrecorded${file ? ` in ${file}` : ""}: ${caught(e).message}`;
 	}

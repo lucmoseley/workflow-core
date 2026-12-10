@@ -28,7 +28,7 @@ function resetClause(waits: number, highest: BiomeWait): string {
 	if (waits < MAX_BOUNDS_TAIL_RUNS)
 		return `${waits} of the ${MAX_BOUNDS_TAIL_RUNS} waits needed before the highest bounds ${PCT} ${AT}`;
 	if (highest.outcome === "refused")
-		return "the highest wait ran into the bound, so it bounds nothing and the bound stays";
+		return "the highest wait ran into the bound, so the bound stays";
 	return `the highest wait, ${seconds(highest.waitedMs)}, bounds ${PCT} ${AT}: re-set the bound from it, padded`;
 }
 

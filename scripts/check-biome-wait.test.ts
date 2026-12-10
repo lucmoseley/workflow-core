@@ -99,7 +99,7 @@ describe("check-biome-wait (#7307)", () => {
 		const r = await run();
 		expect(parseEnvelope(r).outcome).toBe("OK");
 		expect(r.stdout).toContain(
-			"the highest wait ran into the bound, so it bounds nothing and the bound stays",
+			"the highest wait ran into the bound, so the bound stays",
 		);
 	});
 

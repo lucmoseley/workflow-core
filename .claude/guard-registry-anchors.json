@@ -11,7 +11,7 @@
 	".husky/prepare-commit-msg": "539f075fb4e55f09",
 	"scripts/after-commit-run.mts": "eac7a8a8bb2fa045",
 	"scripts/audit-escape-lines.js": "29a9969bcc3a6c65",
-	"scripts/biome-run.mts": "96ec8423254185c3",
+	"scripts/biome-run.mts": "0bbc6d9c50757f66",
 	"scripts/check-ci-status.js": "5430afd328c3d6d1",
 	"scripts/check-citation-tracker.js": "58f8dca29dd74cff",
 	"scripts/check-digest-version.js": "1ace19041a760361",
