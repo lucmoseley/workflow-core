@@ -6,6 +6,7 @@ const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { runCheck } = require("./lib/check");
 const { spawnRaw } = require("./lib/child-spawn.js");
+const { dmesgBin } = require("./lib/dmesg-bin.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const {
 	COUNTERS,
@@ -60,7 +61,7 @@ function query() {
 }
 
 function readHvsProbeFailures() {
-	const r = spawnRaw(process.env.WFC_DMESG || "dmesg", [], {
+	const r = spawnRaw(dmesgBin(), [], {
 		timeout: DMESG_TIMEOUT_MS,
 		stdio: ["ignore", "pipe", "ignore"],
 	});
