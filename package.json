@@ -26,6 +26,7 @@
 		"check:wsl-disk": "node scripts/check-wsl-disk.js",
 		"check:peak-tripwire": "node scripts/check-peak-tripwire.js",
 		"check:tsc-charge": "node scripts/check-tsc-charge.js",
+		"check:biome-wait": "node scripts/check-biome-wait.mts",
 		"check:citations": "node scripts/check-issue-citations.js",
 		"check:orphans": "node scripts/check-issue-orphans.js",
 		"check:labels": "node scripts/check-issue-labels.js",

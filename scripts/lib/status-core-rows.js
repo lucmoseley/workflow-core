@@ -60,6 +60,7 @@ const CHECKS = [
 	["session-draw", "check-session-draw.js"],
 	["peak-tripwire", "check-peak-tripwire.js"],
 	["tsc-charge", "check-tsc-charge.js"],
+	["biome-wait", "check-biome-wait.mts"],
 	["ts-module-loads", "check-ts-module-loads.mts", "--count", "--warn"],
 ];
 

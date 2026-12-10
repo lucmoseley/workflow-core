@@ -110,6 +110,7 @@ async function checkStaged() {
 		]);
 		const room = await awaitBiomeRoom({
 			onWait: (line) => process.stderr.write(`biome-staged: ${line}\n`),
+			route: "staged",
 			retry: RETRY,
 		});
 		if (!room.ok) throw new Error(room.reason);

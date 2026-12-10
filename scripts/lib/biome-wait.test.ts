@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { awaitBiomeRoom } from "./biome-wait.mts";
+import type { BiomeWait } from "./biome-wait-log.mts";
 import { chargeMb } from "./launch-charge.js";
 import { EARLYOOM_FLOOR_MB, rungMb } from "./suite-ladder.js";
 
@@ -12,10 +13,12 @@ function buildClockedPorts(readings: number[], climb = 0) {
 	let t = 0;
 	const lines: string[] = [];
 	const slept: number[] = [];
+	const recorded: BiomeWait[] = [];
 	let i = 0;
 	return {
 		lines,
 		slept,
+		recorded,
 		ports: {
 			memory: () => ({
 				ok: true as const,
@@ -31,6 +34,11 @@ function buildClockedPorts(readings: number[], climb = 0) {
 				slept.push(ms);
 				t += ms;
 			},
+			record: (row: BiomeWait) => {
+				recorded.push(row);
+				return null;
+			},
+			route: "staged" as const,
 			onWait: (line: string) => lines.push(line),
 			retry: "retry later",
 		},
@@ -99,6 +107,66 @@ describe("the staged Biome check's wait for its rung (#7304)", () => {
 				totalMb: () => 1000 + EARLYOOM_FLOOR_MB,
 			}),
 		).toEqual({ ok: true });
+	});
+});
+
+describe("the record each wait leaves (#7307)", () => {
+	it("records a wait that launched, with the memory and climb at each end", async () => {
+		const c = buildClockedPorts([RUNG - 5, RUNG + 100], 50);
+		await awaitBiomeRoom(c.ports);
+		expect(c.recorded).toEqual([
+			expect.objectContaining({
+				route: "staged",
+				outcome: "launched",
+				waitedMs: 1000,
+				boundMs: 5000,
+				rungMb: RUNG,
+				start: { mb: RUNG - 5, climbMb: 50 },
+				end: { mb: RUNG + 100, climbMb: 50 },
+			}),
+		]);
+	});
+
+	it("records a launch that never waited, so the tail counts it", async () => {
+		const c = buildClockedPorts([RUNG]);
+		await awaitBiomeRoom(c.ports);
+		expect(c.recorded).toEqual([
+			expect.objectContaining({ outcome: "launched", waitedMs: 0 }),
+		]);
+	});
+
+	it("records a refusal at the bound", async () => {
+		const c = buildClockedPorts([RUNG - 1]);
+		await awaitBiomeRoom(c.ports);
+		expect(c.recorded).toEqual([
+			expect.objectContaining({
+				outcome: "refused",
+				waitedMs: 5000,
+				end: { mb: RUNG - 1, climbMb: 0 },
+			}),
+		]);
+	});
+
+	it("records a launch whose MemAvailable would not read", async () => {
+		const c = buildClockedPorts([]);
+		await awaitBiomeRoom({
+			...c.ports,
+			memory: () => ({ ok: false as const, error: "no /proc" }),
+		});
+		expect(c.recorded).toEqual([
+			expect.objectContaining({ outcome: "unread", start: null, end: null }),
+		]);
+	});
+
+	it("still launches where the record will not land, and says so", async () => {
+		const c = buildClockedPorts([RUNG]);
+		expect(
+			await awaitBiomeRoom({
+				...c.ports,
+				record: () => "this wait went unrecorded: disk full",
+			}),
+		).toEqual({ ok: true });
+		expect(c.lines).toEqual(["this wait went unrecorded: disk full"]);
 	});
 });
 

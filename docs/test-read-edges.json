@@ -92,6 +92,7 @@
 			"scripts/release-plugin.test.ts"
 		],
 		".claude-plugin/plugin.json": [
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-host-root.test.ts",
 			"scripts/check-injector-margin.test.ts",
@@ -561,6 +562,7 @@
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
 			"scripts/check-digest-render.test.ts",
@@ -953,6 +955,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -1177,6 +1180,7 @@
 			"scripts/audit-escape-lines.test.ts",
 			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-adopter-boundary.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-ci-status.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
@@ -1404,6 +1408,7 @@
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
 			"scripts/answer-review-reversals.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-injector-margin.test.ts",
@@ -1462,6 +1467,7 @@
 			"scripts/check-workflow-permissions.test.ts"
 		],
 		"docs/agents/dependabot.md": [
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -2717,6 +2723,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"docs/agents/rules/review-dispatch-shape.txt": [
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-injector-margin.test.ts",
@@ -3761,6 +3768,7 @@
 		"docs/effort-guide.md": [
 			".claude/skills/roadmap-edit/scripts/gen-roadmap-digest.test.ts",
 			"scripts/answer-review-reversals.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-cleared-trackers.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-injector-margin.test.ts",
@@ -3920,6 +3928,7 @@
 		"docs/working-contract.md": [
 			"scripts/adopter-rule-copies.test.ts",
 			"scripts/answer-review-reversals.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-injector-margin.test.ts",
@@ -4240,6 +4249,7 @@
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/arm-tasks.test.ts",
 			"scripts/build-arm-sandbox.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-digest-render.test.ts",
 			"scripts/check-format-staged.test.ts",
@@ -5316,6 +5326,7 @@
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-adopter-boundary.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -5441,6 +5452,7 @@
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-arbiter-commands.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -5560,6 +5572,26 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/check-biome-wait.mts": [
+			"scripts/check-biome-wait.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/check-biome-wait.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/check-capture-drain.js": [
 			"scripts/check-capture-drain.test.ts",
 			"scripts/checker-registrations.test.ts",
@@ -5648,6 +5680,7 @@
 		"scripts/check-citation-tracker.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -5776,6 +5809,7 @@
 		"scripts/check-cli-args.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-cli-args.test.ts",
 			"scripts/check-comment-policy.test.ts",
@@ -5900,6 +5934,7 @@
 		"scripts/check-clock-copies.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-comment-policy.test.ts",
@@ -6031,6 +6066,7 @@
 		"scripts/check-comment-policy.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -6217,6 +6253,7 @@
 		"scripts/check-context-budget.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-context-budget-admission.test.ts",
@@ -6472,6 +6509,7 @@
 		"scripts/check-family-contracts.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -6616,6 +6654,7 @@
 		"scripts/check-gate-switches.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -6763,6 +6802,7 @@
 		"scripts/check-gh-route.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -6886,6 +6926,7 @@
 		"scripts/check-git-fixture-identity.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -7109,6 +7150,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -7222,6 +7264,7 @@
 		"scripts/check-guard-test-isolation.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -7326,6 +7369,7 @@
 		"scripts/check-hand-callers.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -7490,6 +7534,7 @@
 		"scripts/check-hook-liveness.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -7594,6 +7639,7 @@
 		"scripts/check-host-root-test-isolation.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -7697,6 +7743,7 @@
 		"scripts/check-host-root.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -7842,6 +7889,7 @@
 		"scripts/check-injector-margin.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -8136,6 +8184,7 @@
 		"scripts/check-jsdoc-any.mts": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -8239,6 +8288,7 @@
 		"scripts/check-jsonl-reads.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -8395,6 +8445,7 @@
 		"scripts/check-lockfile-sync.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -8518,6 +8569,7 @@
 		"scripts/check-main-checkout-commit.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -8846,6 +8898,7 @@
 		"scripts/check-precommit-exit.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -8949,6 +9002,7 @@
 		"scripts/check-primitives.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -9053,6 +9107,7 @@
 		"scripts/check-program-output.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -9176,6 +9231,7 @@
 		"scripts/check-registrations.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -9320,6 +9376,7 @@
 		"scripts/check-report-programs.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -9423,6 +9480,7 @@
 		"scripts/check-research-added.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -9587,6 +9645,7 @@
 		"scripts/check-roadmap-pair.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -9692,6 +9751,7 @@
 		"scripts/check-roadmap-valid.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -9947,6 +10007,7 @@
 		"scripts/check-skill-body-size.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -10052,6 +10113,7 @@
 		"scripts/check-skill-frontmatter.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -10409,6 +10471,7 @@
 		"scripts/check-test-env-writes.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -10512,6 +10575,7 @@
 		"scripts/check-test-spawn.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -10676,6 +10740,7 @@
 		"scripts/check-ts-module-loads.mts": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -10847,6 +10912,7 @@
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/arm-tasks.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -10994,6 +11060,7 @@
 		"scripts/check-website-copy.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -11100,6 +11167,7 @@
 			"scripts/adopter-ci.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -12642,6 +12710,7 @@
 		"scripts/generate-core-docs.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -12773,6 +12842,7 @@
 		"scripts/generate-effort-guide-routing.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -12876,6 +12946,7 @@
 		"scripts/generate-plugin-hooks.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -12999,6 +13070,7 @@
 		"scripts/generate-rule-fragments.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -20162,6 +20234,7 @@
 		],
 		"scripts/lib/baseline-cache.mts": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -20799,6 +20872,35 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/queue-lander-adapters.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/biome-wait-log.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -22487,6 +22589,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -23430,6 +23533,7 @@
 		],
 		"scripts/lib/check-side.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -23492,6 +23596,7 @@
 		],
 		"scripts/lib/check-sink.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -23799,6 +23904,7 @@
 		"scripts/lib/child-buffer.mts": [
 			"scripts/admission.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -26048,6 +26154,7 @@
 		"scripts/lib/clock.js": [
 			"scripts/admission.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -26422,6 +26529,7 @@
 		],
 		"scripts/lib/code-edges.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -26609,6 +26717,7 @@
 		"scripts/lib/comment-policy.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -27267,6 +27376,7 @@
 		],
 		"scripts/lib/commit-sha.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -31643,6 +31753,7 @@
 		"scripts/lib/doc-map-gate-program.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -32799,6 +32910,7 @@
 		],
 		"scripts/lib/envelope-frame-keys.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -33373,6 +33485,7 @@
 		],
 		"scripts/lib/fault-diff.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -33460,6 +33573,7 @@
 		],
 		"scripts/lib/fault-profiles.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -37351,6 +37465,7 @@
 		"scripts/lib/gh-route.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -38309,6 +38424,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -38446,6 +38562,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -38882,6 +38999,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -40297,6 +40415,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/guard-log.sh": [
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -42276,6 +42395,7 @@
 		],
 		"scripts/lib/hook-envelope.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -42567,6 +42687,7 @@
 			"scripts/after-commit-run.test.ts",
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-context-budget-session-cap.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-guard-errors.test.ts",
@@ -44894,6 +45015,7 @@
 		"scripts/lib/is-under.mts": [
 			"scripts/admission.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -46871,6 +46993,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-comment-policy.test.ts",
@@ -51460,6 +51583,7 @@
 		],
 		"scripts/lib/merge-heads.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -52722,6 +52846,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -52911,6 +53036,7 @@
 		],
 		"scripts/lib/notify-report.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -53787,6 +53913,7 @@
 		],
 		"scripts/lib/outcome-error.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -55491,6 +55618,7 @@
 		],
 		"scripts/lib/persist-mode.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -57528,6 +57656,7 @@
 		"scripts/lib/precommit-exit.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -57919,6 +58048,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/precommit-gates.js": [
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -65504,6 +65634,7 @@
 		"scripts/lib/registrations.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -72977,6 +73108,7 @@
 		"scripts/lib/session-id.js": [
 			"scripts/admission.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -79110,6 +79242,7 @@
 			"scripts/after-commit-run.test.ts",
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -80488,6 +80621,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/tracker-inject-text.js": [
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
 			"scripts/check-context-budget.test.ts",
 			"scripts/check-gc-log.test.ts",
@@ -81052,6 +81186,7 @@
 		],
 		"scripts/lib/tree-listing.js": [
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
 			"scripts/check-context-budget-materialise.test.ts",
@@ -81595,6 +81730,7 @@
 		"scripts/lib/ts-module-loads.mts": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -84529,6 +84665,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-comment-policy.test.ts",
@@ -85214,6 +85351,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -89312,6 +89450,7 @@
 		"scripts/review-hold-gate.js": [
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-family-contracts.test.ts",
@@ -91510,6 +91649,7 @@
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/arm-tasks.test.ts",
+			"scripts/check-biome-wait.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-injector-margin.test.ts",

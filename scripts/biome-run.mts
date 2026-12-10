@@ -16,6 +16,7 @@ const RETRY = "not the files' content: run it again once memory recovers";
 export async function main(argv: string[]): Promise<number> {
 	const room = await awaitBiomeRoom({
 		onWait: (line) => process.stderr.write(`biome-run: ${line}\n`),
+		route: "run",
 		retry: RETRY,
 	});
 	if (!room.ok) return reportBroken(room.reason);
