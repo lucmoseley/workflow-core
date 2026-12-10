@@ -74480,6 +74480,7 @@
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/spec-commits.test.ts",
+			"scripts/start-session.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/upgrade.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
