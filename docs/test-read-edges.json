@@ -28013,6 +28013,7 @@
 			"scripts/lib/refill-tick-core.test.ts",
 			"scripts/lib/run-arm.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
+			"scripts/lib/seat-reading.test.ts",
 			"scripts/lib/suite-queue.test.ts",
 			"scripts/lib/suite-reap.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
