@@ -56,7 +56,7 @@ const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
 const {
 	conditionsRefusal,
-	gitTouchReader,
+	buildGitTouchReader,
 } = require("./lib/close-conditions.mts");
 const { fromEnv: sessionFromEnv } = require("./lib/session-id.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
@@ -226,7 +226,7 @@ function checkConditionsOrFail(comment, issue) {
 		issue.number,
 		issue.body,
 		comment,
-		gitTouchReader(worktreeRoot()),
+		buildGitTouchReader(worktreeRoot()),
 	);
 	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
 }

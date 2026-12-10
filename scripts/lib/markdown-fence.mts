@@ -8,17 +8,20 @@ export const isFenceClose = (open: string, line: string): boolean => {
 	return close?.startsWith(open) ?? false;
 };
 
-export function withoutFences(text: string): string {
-	const kept: string[] = [];
+export function* linesOutsideFences(
+	lines: string[],
+): Generator<[number, string]> {
 	let fence = "";
-	for (const line of text.split("\n")) {
+	for (const [i, line] of lines.entries()) {
 		if (fence) {
 			if (isFenceClose(fence, line)) fence = "";
 			continue;
 		}
 		const open = fenceRun(line);
 		if (open) fence = open;
-		else kept.push(line);
+		else yield [i, line];
 	}
-	return kept.join("\n");
 }
+
+export const withoutFences = (text: string): string =>
+	[...linesOutsideFences(text.split("\n"))].map(([, line]) => line).join("\n");

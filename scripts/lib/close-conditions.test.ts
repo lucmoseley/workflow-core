@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { conditionsRefusal, gitTouchReader } from "./close-conditions.mts";
+import { buildGitTouchReader, conditionsRefusal } from "./close-conditions.mts";
 import { defineTemplate } from "./git-fixture.ts";
 
 type ReadTouch = Parameters<typeof conditionsRefusal>[3];
@@ -133,7 +133,7 @@ describe("conditionsRefusal (#7409)", () => {
 	it("refuses a line that opens with no quoted words", () => {
 		expect(
 			refuse(`**Conditions:**\n- the towel — ${SHA} plan.md:3\n`),
-		).toContain("opens with no quoted words");
+		).toContain("opens with none of the founder's words");
 	});
 
 	it("ignores a Conditions marker inside a fence", () => {
@@ -164,7 +164,7 @@ const plan = defineTemplate((dir) => {
 	git("merge", "-q", "--no-ff", "-m", "merge side", "side");
 });
 
-describe("gitTouchReader", () => {
+describe("buildGitTouchReader", () => {
 	let root = "";
 	const rev = (ref: string) =>
 		execFileSync("git", ["rev-parse", "--short", ref], {
@@ -179,7 +179,7 @@ describe("gitTouchReader", () => {
 	afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 	it("reads a changed line, a removal's place, an untouched line and a merge's first-parent diff", () => {
-		const read = gitTouchReader(root);
+		const read = buildGitTouchReader(root);
 		const towel = rev("side");
 		expect(read(towel, "plan.md", 2)).toEqual({ ok: true, touched: true });
 		expect(read(towel, "plan.md", 4)).toEqual({ ok: true, touched: true });
@@ -189,5 +189,54 @@ describe("gitTouchReader", () => {
 			touched: true,
 		});
 		expect(read("abc1234", "plan.md", 3).ok).toBe(false);
+	});
+});
+
+describe("conditionsRefusal edge cases (#7409 review round two)", () => {
+	it("checks every commit on a line, not only the first", () => {
+		expect(refuse(pass(`${SHA} plan.md:3, ${SHA} plan.md:9`))).toContain(
+			`commit ${SHA}'s diff does not add or change plan.md:9`,
+		);
+	});
+
+	it("takes unmet only as the line's own evidence, never a word in its prose", () => {
+		expect(refuse(pass("handles the unmet-need case"))).toContain(
+			"gives no evidence",
+		);
+		expect(refuse(pass(`${SHA} plan.md:9 — rest unmet — later`))).toContain(
+			"does not add or change plan.md:9",
+		);
+	});
+
+	it("reads past a fence in the words section, and never opens one from a fenced example", () => {
+		const body =
+			"## Luc's words\n\n```\n# not a heading\n```\n\n> Please actually fix it this time\n";
+		expect(
+			conditionsRefusal(1, body, "**Conditions:**\n", touches("")),
+		).toContain("has no **Conditions:** block");
+		expect(
+			conditionsRefusal(
+				1,
+				"## Question\n\n```\n## Luc's words\n\n> example\n```\n",
+				"Done.",
+				touches(""),
+			),
+		).toBe("");
+	});
+
+	it("takes neither a file name, a blank span nor an empty fence as output", () => {
+		for (const towel of ["added it to `packing.md`", "` `"])
+			expect(refuse(pass(towel))).toContain("gives no evidence");
+		const comment = `**Conditions:**\n- "Please actually fix it this time" — ran:\n\n\`\`\`\n\n\`\`\`\n- "Add a towel line, and verify it works via computer use" — unmet — not run\n`;
+		expect(refuse(comment)).toContain("gives no evidence");
+	});
+
+	it("reads a run of digits in prose as no sha", () => {
+		expect(refuse(pass("`12 passed` (run 20261211)"))).toBe("");
+	});
+
+	it("reads a quote wrapped onto a continuation line", () => {
+		const comment = `**Conditions:**\n- "Please actually fix it\n  this time" — \`ok\`\n- "Add a towel line, and verify it works via computer use" — unmet — not run\n`;
+		expect(refuse(comment)).toBe("");
 	});
 });
