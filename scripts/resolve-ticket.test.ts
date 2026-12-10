@@ -1521,9 +1521,12 @@ describe("the gated issues a close names (#6539)", () => {
 		]);
 
 	it("prints the gated sibling its parent's body names, with its gate line, and not one left unnamed", () => {
-		setUp({ map: `${MAP}\nThe pages' layout is #385's.\n` });
+		setUp({
+			parentLabels: ["takes:triage"],
+			map: "The pages' layout is #385's.\n",
+		});
 		putOpen();
-		const r = run(DECISION);
+		const r = run([]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("GATES TO RE-JUDGE — #534's close names 1");
 		expect(r.stdout).toContain("#385  Widen two reference pages");
@@ -1539,9 +1542,9 @@ describe("the gated issues a close names (#6539)", () => {
 	});
 
 	it("warns and still closes where the open issues cannot be read", () => {
-		setUp({ map: `${MAP}\n#385\n` });
+		setUp({ parentLabels: ["takes:triage"], map: "#385\n" });
 		put("open-fail", "");
-		const r = run(DECISION);
+		const r = run([]);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
 			"#534 is closed, but the open gated issues it names were not read",
