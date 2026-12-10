@@ -408,7 +408,7 @@ describe("the class sidecar as the register's class source", () => {
 			"| `docs/a.md` (a \\| b) | a doc | `binary-asset` | Direct |",
 		],
 	])(
-		"reads the Class cell of a row whose %s holds an escaped `\\|`, against the plain rows above (#7399 (rows split on every pipe))",
+		"reads the Class cell of a row whose %s holds an escaped `\\|`, against the plain rows above #7399 (rows split on every pipe)",
 		(_, row) => {
 			expect(exemptSet(buildSectionAText([row]), ["docs/a.md"])).toEqual(
 				new Set(["docs/a.md"]),

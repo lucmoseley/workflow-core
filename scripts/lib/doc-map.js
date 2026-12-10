@@ -75,7 +75,12 @@ function citationMatcher(token) {
 
 /** @param {string} line */
 function registerRowPaths(line) {
-	return line.startsWith("|") ? cellPaths(tableRowCells(line)) : [];
+	return cellPaths(registerRowCells(line));
+}
+
+/** @param {string} line */
+function registerRowCells(line) {
+	return line.startsWith("|") ? tableRowCells(line) : [];
 }
 
 /** @param {string[]} cells */
@@ -175,7 +180,7 @@ function registerListRow(line, listClass, sidecar) {
  * @returns {RegisterRow|null}
  */
 function registerTableRow(line, sidecar) {
-	const cells = line.startsWith("|") ? tableRowCells(line) : [];
+	const cells = registerRowCells(line);
 	const paths = cellPaths(cells);
 	const [first] = paths;
 	if (first === undefined) return null;
