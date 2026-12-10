@@ -80,7 +80,6 @@ function fullCauseOf({ argv, scope }) {
 	const flag = argv?.find((a) => a.startsWith("--full="));
 	if (flag) return flag.slice("--full=".length);
 	if (scope?.fullCause) return scope.fullCause;
-	if (scope?.full && scope.full !== "flag") return `escalation:${scope.full}`;
 	return argv?.includes("--full") ? "bare --full" : null;
 }
 
