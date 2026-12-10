@@ -285,6 +285,35 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 
 	it.each([
+		"bash <<END\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		`bash <<END\n${braced("u")} WFC_ALLOW_BRANCH=1 git commit\nEND`,
+		"bash <<END\n$(x) WFC_ALLOW_BRANCH=1 git commit\nEND",
+		"bash <<END\n`x` WFC_ALLOW_BRANCH=1 git commit\nEND",
+		"u=; bash <<END\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		'bash <<END\necho \\"; WFC_ALLOW_BRANCH=1 git commit; \\"\nEND',
+		'bash <<<"$u WFC_ALLOW_BRANCH=1 git commit"',
+		"bash <<<$u' WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose fed text the outer shell expands before bash parses it, is refused (#7362)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it.each([
+		"bash <<'END'\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		'bash <<"END"\n$u WFC_ALLOW_BRANCH=1 git commit\nEND',
+		"bash <<END\n\\$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		"u=x; bash <<END\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		"bash <<<'$u WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose head expands only once bash parses the fed text, sets no escape (#7362)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
+	it.each([
 		"$u WFC_ALLOW_BRANCH=1 git commit",
 		"eval '$u WFC_ALLOW_BRANCH=1 git commit'",
 	])(
