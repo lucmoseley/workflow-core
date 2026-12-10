@@ -20,7 +20,8 @@ const {
 	handOffFaults,
 	parseHandOff,
 } = require("./lib/hand-off");
-const { listIssueClaims } = require("./lib/arbiter-store");
+const { heldIssues, listIssueClaims } = require("./lib/arbiter-store");
+const { listedSessionIds } = require("./lib/agent-liveness");
 const { readOwnJob } = require("./lib/claude-stop");
 const { isBackgroundJob } = require("./lib/job-paths");
 const { readStrandedFiles } = require("./lib/neighbour-dirt");
@@ -234,13 +235,31 @@ function trackerClaims(holders, sessionId) {
 }
 
 /**
- * @param {import("./lib/outstanding-line").Item[]} holders
+ * @param {number[]} numbers
  * @param {string} sessionId
  * @returns {number[]}
  */
+function heldLiveElsewhere(numbers, sessionId) {
+	const { held, why } = heldIssues(listedSessionIds());
+	if (why) return [];
+	return numbers.filter((n) => {
+		const holder = held.get(n);
+		return holder !== undefined && holder !== sessionId;
+	});
+}
+
+/**
+ * @param {import("./lib/outstanding-line").Item[]} holders
+ * @param {string} sessionId
+ * @returns {{owed: number[], collision: boolean}}
+ */
 function claimOwedOn(holders, sessionId) {
 	const claims = trackerClaims(holders, sessionId);
-	return claims && claims.mine.length === 0 ? claims.numbers : [];
+	if (!claims || claims.mine.length > 0 || claims.numbers.length === 0)
+		return { owed: [], collision: false };
+	const elsewhere = heldLiveElsewhere(claims.numbers, sessionId);
+	const owed = claims.numbers.filter((n) => !elsewhere.includes(n));
+	return { owed, collision: owed.length === 0 };
 }
 
 /**
@@ -349,12 +368,10 @@ function buildHandOffVerdict(verdict, payload) {
 }
 
 /**
- * @param {import("./lib/outstanding-line").Verdict} own
- * @param {string} sessionId
+ * @param {number[]} unclaimed
  * @returns {string}
  */
-function holdClaimFault(own, sessionId) {
-	const unclaimed = claimOwedOn(own.items, sessionId);
+function holdClaimFault(unclaimed) {
 	return unclaimed.length === 0
 		? ""
 		: `this \`needs input:\` park on a repo hold cites #${unclaimed.join(", #")}, which this session holds no claim on, so nothing labels it \`parked\` and \`/pick-next\` lists it as free work (#3858) — run \`node ${scriptPath("claim-issue.js")} ${unclaimed[0]}\`, then end again`;
@@ -434,7 +451,9 @@ function roundlessParkFault(verdict, end, sessionId, payload) {
 	const onHold = own !== verdict;
 	/** @type {ParkFault["piece"][]} */
 	const judgedIn = onHold ? ["claimed", "hand-off"] : ["hand-off"];
-	const claim = onHold && holdClaimFault(own, sessionId);
+	const standing = onHold ? claimOwedOn(own.items, sessionId) : null;
+	if (standing?.collision) return { fault: null, judgedIn };
+	const claim = standing && holdClaimFault(standing.owed);
 	if (claim) return { fault: { piece: "claimed", reason: claim }, judgedIn };
 	const handOff = parkFault(own, pointedQuestion(end), sessionId, payload);
 	return {
@@ -454,7 +473,8 @@ function roundFault(verdict, question, sessionId, payload) {
 	const { number, title } = question;
 	const holders = roundHolders(verdict, question);
 	if (holders.length > 0) {
-		const unclaimed = claimOwedOn(holders, sessionId);
+		const { owed: unclaimed, collision } = claimOwedOn(holders, sessionId);
+		if (collision) return null;
 		if (unclaimed.length === 0) {
 			const reason =
 				staleHandOffFault(
