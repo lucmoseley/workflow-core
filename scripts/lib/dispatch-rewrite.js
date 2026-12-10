@@ -4,7 +4,7 @@ const { caught } = require("./caught.js");
 const {
 	agentTypeOf,
 	artefactPath,
-	injectArtefact,
+	missingArtefact,
 	buildWatchNote,
 	JOB_WAIT,
 	SHELL_LESS_TYPES,
@@ -13,12 +13,14 @@ const { now } = require("./clock.js");
 const { isReviewArtefactPath } = require("./review-artefact.js");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
-const { scratchStem, withStem } = require("./scratch-stem.mts");
+const { namedStems, scratchStem, stemLine } = require("./scratch-stem.mts");
 
 /**
  * @typedef {Pick<import("./core-contract.js").CoreContext, "agent" |
  * "corePaths" | "env" | "input" | "isFile" | "log" | "ruleText" | "session"> & {
  * artefactFile: (description: unknown) => string,
+ * stemTaken: (session: string, stem: string) => boolean,
+ * takeStem: (session: string, stem: string) => void,
  * makeDir: (dir: string) => boolean,
  * markReviewInFlight: (session: string, atS: number) => void,
  * sessionModel: (session: string) => string,
@@ -29,15 +31,48 @@ const { scratchStem, withStem } = require("./scratch-stem.mts");
 
 /**
  * @param {Record<string, unknown>} call
- * @param {string | null} stem
- * @param {(text: string) => string} paths
- * @returns {Record<string, unknown>}
+ * @returns {boolean}
  */
-function buildStemmedCall(call, stem, paths) {
-	if (stem === null || typeof call.prompt !== "string" || !call.prompt.trim())
-		return call;
-	if (SHELL_LESS_TYPES.has(agentTypeOf(call))) return call;
-	return { ...call, prompt: withStem(call.prompt, stem, paths) };
+function takesStem(call) {
+	return (
+		typeof call.prompt === "string" &&
+		!!call.prompt.trim() &&
+		!SHELL_LESS_TYPES.has(agentTypeOf(call))
+	);
+}
+
+// #7369
+/**
+ * @param {Record<string, unknown>} call
+ * @param {{file: string, stem: string | null, ownStem: string | null, paths: (text: string) => string}} opts
+ * @returns {null | {deny: string, artefact: string | null}}
+ */
+function buildRefusal(call, { file, stem, ownStem, paths }) {
+	const artefact = missingArtefact(call, file);
+	const needsStem = stem !== null && ownStem === null && takesStem(call);
+	if (!artefact && !needsStem) return null;
+	const lacks = [
+		...(artefact ? ["its `Artefact:` line"] : []),
+		...(needsStem ? ["a scratch stem of its own"] : []),
+	].join(" or ");
+	const lines = [
+		...(artefact ? [artefact.lines] : []),
+		...(needsStem && stem ? [stemLine(stem, paths)] : []),
+	];
+	const where = [
+		...(artefact?.unfilled
+			? [`the \`Artefact:\` line in place of \`${artefact.unfilled}\``]
+			: []),
+		...(needsStem
+			? ["the `Scratch stem:` line in place of any it carries"]
+			: []),
+	]
+		.map((x) => `, ${x}`)
+		.join("");
+	return {
+		artefact: artefact ? file : null,
+		deny: `Refused: this dispatch's prompt lacks ${lacks}. Re-send the same call with ${lines.length > 1 ? "these lines" : "this line"} added to the end of its prompt, as written${where}:\n\n\`\`\`\n${lines.join("\n")}\n\`\`\`\n`,
+	};
 }
 
 const WATCHER = path.resolve(__dirname, "..", "watch-artefact.js");
@@ -67,8 +102,8 @@ const HOLD_TURN = `This session is a background job: hold the turn on \`${watchC
 
 /**
  * @param {unknown} input
- * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, paths?: (text: string) => string, table: ModelTable | null}} opts
- * @returns {null | {artefact: string | null, rules: string[], context: string, updatedInput?: Record<string, unknown>}}
+ * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, ownStem?: string | null, paths?: (text: string) => string, table: ModelTable | null}} opts
+ * @returns {null | {deny: string, artefact: string | null} | {rules: string[], context: string, updatedInput?: Record<string, unknown>}}
  */
 function rewrite(
 	input,
@@ -79,6 +114,7 @@ function rewrite(
 		inherited = "",
 		job = false,
 		stem = null,
+		ownStem = null,
 		paths = (text) => text,
 		table,
 	},
@@ -90,25 +126,18 @@ function rewrite(
 	const notes = [];
 	/** @type {string[]} */
 	const rules = [];
-	let artefact = null;
 
-	const artefacted = injectArtefact(call, file, watchCommand, job);
-	if (artefacted) {
-		call = artefacted.input;
-		notes.push(artefacted.note);
-		artefact = file;
-	} else {
-		notes.push(
-			buildWatchNote(call, watchCommand, home, job) ??
-				(job ? HOLD_TURN : END_TURN),
-		);
-	}
+	const refusal = buildRefusal(asked, { file, stem, ownStem, paths });
+	if (refusal) return refusal;
+	notes.push(
+		buildWatchNote(call, watchCommand, home, job) ??
+			(job ? HOLD_TURN : END_TURN),
+	);
 	const remapped = table ? table.remapModel(call, burn, inherited) : null;
 	if (remapped) {
 		call = remapped.input;
 		notes.push(remapped.note);
 	}
-	call = buildStemmedCall(call, stem, paths);
 
 	const tier = tierDeparture(asked);
 	if (tier) {
@@ -122,7 +151,6 @@ function rewrite(
 	}
 
 	return {
-		artefact,
 		rules,
 		context: notes.join("\n\n"),
 		...(call === asked ? {} : { updatedInput: call }),
@@ -212,6 +240,35 @@ function recordReviewInFlight(ctx) {
 	}
 }
 
+// #7432
+/**
+ * @param {RewriteContext} ctx
+ * @returns {string | null}
+ */
+function untakenStem(ctx) {
+	const prompt = ctx.input.prompt;
+	if (typeof prompt !== "string") return null;
+	return (
+		namedStems(prompt, ctx.session).find(
+			(stem) => !ctx.stemTaken(ctx.session, stem),
+		) ?? null
+	);
+}
+
+/**
+ * @param {RewriteContext} ctx
+ * @param {string} stem
+ */
+function takeStem(ctx, stem) {
+	try {
+		ctx.takeStem(ctx.session, stem);
+	} catch (e) {
+		ctx.log(
+			`scratch stem not recorded — a prompt copied from this dispatch may share its stem: ${caught(e).message}`,
+		);
+	}
+}
+
 /**
  * @param {ModelTable} table
  * @param {string} inherited
@@ -237,7 +294,9 @@ function decide(_prompt, ctx) {
 	if (ctx.agent)
 		return { deny: ctx.corePaths(ctx.ruleText("dispatch-grandchild")) };
 	let out;
+	let ownStem = null;
 	try {
+		ownStem = untakenStem(ctx);
 		const table = loadModelTable(ctx);
 		const burn = table ? isBurnApplied(table, ctx) : false;
 		const inherited = table ? ctx.sessionModel(ctx.session) : "";
@@ -253,6 +312,7 @@ function decide(_prompt, ctx) {
 			inherited,
 			job: isBackgroundJob(ctx.env),
 			stem: scratchStem(ctx.session),
+			ownStem,
 			paths: ctx.corePaths,
 			table,
 		});
@@ -262,12 +322,16 @@ function decide(_prompt, ctx) {
 		);
 		return null;
 	}
-	recordReviewInFlight(ctx);
 	if (!out) return null;
-	if (out.artefact && !ctx.makeDir(path.dirname(out.artefact)))
-		ctx.log(
-			"artefact directory not made — the agent's first shell append will fail",
-		);
+	if ("deny" in out) {
+		if (out.artefact && !ctx.makeDir(path.dirname(out.artefact)))
+			ctx.log(
+				"artefact directory not made — the agent's first shell append will fail",
+			);
+		return { deny: out.deny };
+	}
+	recordReviewInFlight(ctx);
+	if (ownStem) takeStem(ctx, ownStem);
 	const tripped = new Set(out.rules);
 	return {
 		...EMITTED,

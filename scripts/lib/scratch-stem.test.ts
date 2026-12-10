@@ -1,7 +1,12 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { hasStemEnding, scratchStem, withStem } from "./scratch-stem.mts";
+import {
+	hasStemEnding,
+	namedStems,
+	scratchStem,
+	stemLine,
+} from "./scratch-stem.mts";
 
 const SID = "66a5e2ef-1111-2222-3333-444444444444";
 
@@ -26,26 +31,35 @@ describe("the scratch stem (#7432)", () => {
 });
 
 describe("the stem line", () => {
-	it("ends the prompt, naming the stem, the name it shapes and the rule", () => {
-		const out = withStem("Do it.\n", "66a5e2ef-3fa9c1");
-		expect(out.startsWith("Do it.\n\nScratch stem: `66a5e2ef-3fa9c1`.")).toBe(
+	it("names the stem, the name it shapes and the rule", () => {
+		const line = stemLine("66a5e2ef-3fa9c1", (text) => text);
+		expect(line.startsWith("Scratch stem: `66a5e2ef-3fa9c1`.")).toBe(true);
+		expect(line).toContain("`notes-66a5e2ef-3fa9c1.md`");
+		expect(line.endsWith("(`docs/agents/rules/job-dir-scratch.txt`).")).toBe(
 			true,
 		);
-		expect(out).toContain("`notes-66a5e2ef-3fa9c1.md`");
-		expect(
-			out.trimEnd().endsWith("(`docs/agents/rules/job-dir-scratch.txt`)."),
-		).toBe(true);
 	});
 });
 
-describe("a prompt copied from an earlier dispatch", () => {
-	it("keeps only its own stem line, so no agent takes another's stem", () => {
-		const first = withStem("Do it.", "66a5e2ef-aaaaaa");
-		const out = withStem(`${first}Then report.\n`, "66a5e2ef-bbbbbb");
-		expect(out.match(/^Scratch stem: /gm)).toHaveLength(1);
-		expect(out).toContain("`66a5e2ef-bbbbbb`");
-		expect(out).not.toContain("aaaaaa");
-		expect(out).toContain("Do it.\n\nThen report.");
+describe("the stems a prompt names (#7369)", () => {
+	it("reads every stem line of this session's, in order", () => {
+		const prompt = `Do it.\n${stemLine("66a5e2ef-aaaaaa", (t) => t)}\nScratch stem: \`66a5e2ef-bbbbbb\`.`;
+		expect(namedStems(prompt, SID)).toEqual([
+			"66a5e2ef-aaaaaa",
+			"66a5e2ef-bbbbbb",
+		]);
+	});
+
+	it.each([
+		["another session's", "Scratch stem: `bbbbbbbb-aaaaaa`."],
+		["a malformed tag", "Scratch stem: `66a5e2ef-old`."],
+		["one mid-line", "Its Scratch stem: `66a5e2ef-aaaaaa`."],
+	])("skips %s", (_n, prompt) => {
+		expect(namedStems(prompt, SID)).toEqual([]);
+	});
+
+	it("reads none with no session id", () => {
+		expect(namedStems("Scratch stem: `66a5e2ef-aaaaaa`.", "")).toEqual([]);
 	});
 });
 
