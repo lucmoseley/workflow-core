@@ -154,7 +154,8 @@ describe("the Outstanding line", () => {
 			(await shape("**Outstanding:** none\n**Outstanding:** #5 (a)"))
 				.refusals[0].reason,
 		).toMatch(/2 \*\*Outstanding:\*\* lines/);
-		expect((await shape("    **Outstanding:** none")).ok).toBe(true);
+		expect((await shape("   **Outstanding:** none")).ok).toBe(true);
+		expect((await shape("    **Outstanding:** none")).ok).toBe(false);
 		const fenced =
 			"```\n**Outstanding:** none — an example\n```\n**Outstanding:** none";
 		expect((await shape(fenced)).ok).toBe(true);

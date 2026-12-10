@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
+const { buildLineRe } = require("./lib/marker-line.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh");
@@ -30,7 +31,7 @@ const GENERATED = new Set(["generated-only", "derived"]);
 const LOG_MAX_BUFFER = 64e6;
 const HEX_WORDS_RE = new RegExp(HEX_WORD_RE.source, "g");
 const LOG_FORMAT = "--format=%x1e%H%x1f%aI%x1f%B%x1f";
-const DOOR_LINE = /^[ \t]*\*\*Door:\*\*/m;
+const DOOR_LINE = buildLineRe("Door", "");
 
 /** @param {string} sha */
 const short = (sha) => sha.slice(0, WIDE_SHA);
