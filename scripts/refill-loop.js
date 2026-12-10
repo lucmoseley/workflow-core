@@ -11,7 +11,8 @@ if (require.main === module) {
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { buildErrorText, caught } = require("./lib/caught.js");
+const { buildErrorText } = require("./lib/caught.js");
+const { dataOrThrow, readText } = require("./lib/file-read.js");
 const { noop } = require("./lib/noop.js");
 const { readBurnState } = require("./lib/burn-mode.js");
 const { readConcurrencyStatus } = require("./lib/concurrency.js");
@@ -864,13 +865,8 @@ function sayOverflowLines(control, state, budgetOf, at) {
 }
 
 function trimLog() {
-	let text;
-	try {
-		text = fs.readFileSync(files.log, "utf8");
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return;
-		throw err;
-	}
+	const text = dataOrThrow(readText(files.log));
+	if (text === null) return;
 	if (text.length > LOG_MAX_BYTES)
 		fs.writeFileSync(files.log, text.slice(-LOG_MAX_BYTES / 2));
 }

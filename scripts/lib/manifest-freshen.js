@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { claimByArbiter } = require("./script-claim.js");
 const { caught, orFallback } = require("./caught.js");
-const { readText } = require("./file-read.js");
+const { dataOrNull, readText } = require("./file-read.js");
 const { loadedSources } = require("./loaded-graph.js");
 const { coreRoot } = require("./script-path.js");
 const { EDGES_FILE } = require("./test-pass-marker.js");
@@ -67,20 +67,6 @@ function claimWithArbiter(file, session, cwd) {
 }
 
 /**
- * @param {string} dir
- * @returns {string|null|Error}
- */
-function readManifest(dir) {
-	try {
-		return fs.readFileSync(path.join(dir, EDGES_FILE), "utf8");
-	} catch (error) {
-		return caught(error).code === "ENOENT"
-			? null
-			: new Error(caught(error).message);
-	}
-}
-
-/**
  * @param {string} home
  * @param {string} text
  * @param {{ given: string|null, session: string|null, claimFn: ClaimFn,
@@ -88,9 +74,11 @@ function readManifest(dir) {
  * @returns {string|null}
  */
 function writeShared(home, text, { given, session, claimFn, err }) {
-	const shared = readManifest(home);
-	if (shared instanceof Error) return `it would not read (${shared.message})`;
-	if (shared !== given) return "it holds an edit this run was not given";
+	const shared = readText(path.join(home, EDGES_FILE));
+	if (shared.state === "unreadable")
+		return `it would not read (${shared.message})`;
+	if (dataOrNull(shared) !== given)
+		return "it holds an edit this run was not given";
 	const file = path.join(home, EDGES_FILE);
 	const claim = claimFn(file, session, home);
 	if (claim.outcome === "refused") return claim.why;
@@ -145,14 +133,15 @@ function freshenManifest(
 		return;
 	}
 	const text = buildManifestText(rendered);
-	const given = readManifest(root);
-	if (given === text) return;
-	if (given instanceof Error) {
+	const ours = readText(path.join(root, EDGES_FILE));
+	if (ours.state === "unreadable") {
 		err.write(
-			`${EDGES_FILE} not brought up to date before the run (${given.message}). ${buildRefreshHint()} (#1860).\n`,
+			`${EDGES_FILE} not brought up to date before the run (${ours.message}). ${buildRefreshHint()} (#1860).\n`,
 		);
 		return;
 	}
+	const given = dataOrNull(ours);
+	if (given === text) return;
 	try {
 		fs.writeFileSync(path.join(root, EDGES_FILE), text);
 	} catch (error) {
@@ -161,7 +150,11 @@ function freshenManifest(
 		);
 		return;
 	}
-	if (home === root || readManifest(home) === text) return;
+	if (
+		home === root ||
+		dataOrNull(readText(path.join(home, EDGES_FILE))) === text
+	)
+		return;
 	const why = writeShared(home, text, { given, session, claimFn, err });
 	if (why) {
 		err.write(

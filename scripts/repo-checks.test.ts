@@ -564,7 +564,19 @@ describe("repo-checks: the clobbers window", () => {
 		fs.writeFileSync(path.join(f.common, ".repo-checks-rescan.json"), "{");
 		run(f);
 		expect(rescans(f)).toEqual([null]);
-		expect(readGuardErrorsLog(f.config)).toContain(".repo-checks-rescan.json");
+		expect(readGuardErrorsLog(f.config)).toMatch(
+			/\.repo-checks-rescan\.json will not read \(.*\); nothing is re-scanned/,
+		);
+	});
+
+	it("re-scans nothing on a re-scan file holding no JSON object, and logs it", () => {
+		const f = fixture({ config: trackerOnly });
+		fs.writeFileSync(path.join(f.common, ".repo-checks-rescan.json"), "[]");
+		run(f);
+		expect(rescans(f)).toEqual([null]);
+		expect(readGuardErrorsLog(f.config)).toContain(
+			".repo-checks-rescan.json is not a JSON object; nothing is re-scanned",
+		);
 	});
 
 	it("leaves `npm run check:clobbers` scanning --all as the hand route", () => {

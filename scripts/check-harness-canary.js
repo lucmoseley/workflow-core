@@ -9,6 +9,7 @@ const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { runCheck } = require("./lib/check");
 const { caught, ignoreFailure } = require("./lib/caught.js");
 const { clipToSentence } = require("./lib/clip-sentence.mts");
+const { readJson } = require("./lib/file-read.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { parseJsonl } = require("./lib/jsonl.js");
 const { asObject, isStrings } = require("./lib/json-shape.mts");
@@ -78,20 +79,12 @@ function parseState(o) {
 
 /** @returns {{ state: State, fault?: string }} */
 function loadState() {
-	let text;
-	try {
-		text = fs.readFileSync(statePath(), "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return { state: {} };
-		return { state: {}, fault: caught(e).message };
-	}
-	try {
-		const state = asObject(JSON.parse(text));
-		if (state) return { state: parseState(state) };
-		return { state: {}, fault: "it holds no JSON object" };
-	} catch (e) {
-		return { state: {}, fault: caught(e).message };
-	}
+	const got = readJson(statePath());
+	if (got.state === "absent") return { state: {} };
+	if (got.state === "unreadable") return { state: {}, fault: got.message };
+	const state = asObject(got.data);
+	if (state) return { state: parseState(state) };
+	return { state: {}, fault: "it holds no JSON object" };
 }
 
 const readState = () => loadState().state;

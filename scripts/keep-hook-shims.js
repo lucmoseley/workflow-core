@@ -4,6 +4,7 @@ const path = require("node:path");
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ignoreFailure } = require("./lib/caught.js");
+const { dataOrNull, dataOrThrow, readText } = require("./lib/file-read.js");
 const { gitCommonDir, gitOrNull } = require("./lib/git.js");
 const { keepShims } = require("./lib/hook-shims.js");
 const { runProgram } = require("./lib/program-scope.js");
@@ -86,21 +87,11 @@ function buildHostPorts(root) {
 			paths(git(root, ["ls-files", "--others", "-z", "--", "scripts"])),
 		tracked: () =>
 			new Set(paths(git(root, ["ls-files", "-z", "--", "scripts"]))),
-		readFile: (rel) => {
-			try {
-				return fs.readFileSync(path.join(root, rel), "utf8");
-			} catch {
-				return null;
-			}
-		},
+		readFile: (rel) => dataOrNull(readText(path.join(root, rel))),
 		exists: (rel) => fs.existsSync(path.join(root, rel)),
 		deletedSinceLastRun: () => {
-			let seen;
-			try {
-				seen = fs.readFileSync(stamp, "utf8").trim();
-			} catch {
-				return null;
-			}
+			const seen = dataOrNull(readText(stamp))?.trim();
+			if (seen === undefined) return null;
 			const out = git(root, [
 				"diff",
 				"--name-only",
@@ -139,15 +130,7 @@ function buildHostPorts(root) {
 			fs.writeFileSync(full, text, { mode: 0o755 });
 		},
 		removeShim: (rel) => fs.rmSync(path.join(root, rel), { force: true }),
-		readExclude: () => {
-			try {
-				return fs.readFileSync(exclude, "utf8");
-			} catch (e) {
-				if (/** @type {NodeJS.ErrnoException} */ (e).code === "ENOENT")
-					return "";
-				throw e;
-			}
-		},
+		readExclude: () => dataOrThrow(readText(exclude)) ?? "",
 		writeExclude: (text) => {
 			fs.mkdirSync(path.dirname(exclude), { recursive: true });
 			const tmp = `${exclude}.${process.pid}.tmp`;

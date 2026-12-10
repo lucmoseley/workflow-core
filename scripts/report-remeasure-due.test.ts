@@ -484,7 +484,7 @@ describe("the re-measure trigger", () => {
 		["open", null],
 		["closed", "2026-11-10T00:00:00Z"],
 	])(
-		"refreshes an existing %s issue and never files a second",
+		"refreshes an existing %s issue on its own Node, never PATH's, and never files a second",
 		(_, closedAt) => {
 			const fx = fixture({
 				hits: { "o/manta": [buildTicket(2, range(1, 16))] },
@@ -498,7 +498,14 @@ describe("the re-measure trigger", () => {
 					},
 				],
 			});
-			const r = run(fx);
+			const decoy = path.join(fx.root, "decoy-bin");
+			fs.mkdirSync(decoy);
+			fs.writeFileSync(path.join(decoy, "node"), "#!/bin/sh\nexit 1\n", {
+				mode: 0o755,
+			});
+			const r = run(fx, {
+				PATH: `${decoy}${path.delimiter}${process.env.PATH}`,
+			});
 			expect(r.code).toBe(0);
 			expect(r.stdout).toContain("Refreshed #77");
 			expect(creates(fx)).toEqual([]);

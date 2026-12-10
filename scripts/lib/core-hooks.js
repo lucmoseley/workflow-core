@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
 const { caught } = require("./caught.js");
+const { readJson, readText } = require("./file-read.js");
 const {
 	asObject,
 	isOptionalString,
@@ -57,20 +58,17 @@ const CANARY_COMMAND = `${CANARY_MAIN_SCRIPTS}self-plugin-canary.sh`;
  * @returns {{hooks?: Hooks} | null}
  */
 function readHooksFile(p, quiet = false) {
-	/** @type {unknown} */
-	let parsed;
-	try {
-		parsed = JSON.parse(fs.readFileSync(p, "utf8"));
-	} catch (e) {
-		if (caught(e).code === "ENOENT") {
-			if (!quiet) writeFd(2, `⚠ ${p} is absent — it registers no hook here.\n`);
-			return null;
-		}
-		const what =
-			e instanceof SyntaxError ? "is not valid JSON" : "cannot be read";
-		throw new Error(`${p} ${what}: ${caught(e).message}`, { cause: e });
+	const got = readJson(p);
+	if (got.state === "absent") {
+		if (!quiet) writeFd(2, `⚠ ${p} is absent — it registers no hook here.\n`);
+		return null;
 	}
-	const hooks = asObject(parsed)?.hooks;
+	if (got.state === "unreadable") {
+		const what =
+			got.error instanceof SyntaxError ? "is not valid JSON" : "cannot be read";
+		throw new Error(`${p} ${what}: ${got.message}`, { cause: got.error });
+	}
+	const hooks = asObject(got.data)?.hooks;
 	return hooks ? { hooks: parseHookEvents(hooks, p) } : {};
 }
 
@@ -204,17 +202,23 @@ function mergeHooks(sources) {
  * @returns {string | null}
  */
 function readTextAt(root, rel, rev) {
+	if (rev === undefined) {
+		const got = readText(path.join(root, rel));
+		if (got.state === "unreadable")
+			throw new Error(
+				`${rel} cannot be read at ${whereOf(root, rev)}: ${got.message}`,
+				{ cause: got.error },
+			);
+		return got.state === "read" ? got.data : null;
+	}
 	try {
-		return rev === undefined
-			? fs.readFileSync(path.join(root, rel), "utf8")
-			: execGit(["-C", root, "show", `${rev}:./${rel}`], {
-					encoding: "utf8",
-					stdio: ["ignore", "pipe", "pipe"],
-				});
+		return execGit(["-C", root, "show", `${rev}:./${rel}`], {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+		});
 	} catch (e) {
 		const err = caught(e);
 		if (
-			err.code === "ENOENT" ||
 			/does not exist in|exists on disk, but not in/.test(
 				String(err.stderr ?? ""),
 			)
