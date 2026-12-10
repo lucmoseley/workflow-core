@@ -258,6 +258,7 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 			rungMb: 1750,
 			climbMb: 120,
 			samples: 683,
+			perFileMb: 0,
 		} as const;
 		const ladder = {
 			mode: "ladder",

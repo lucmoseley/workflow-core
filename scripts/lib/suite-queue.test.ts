@@ -2699,6 +2699,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 			rungMb: 1750,
 			climbMb: 0,
 			samples: 683,
+			perFileMb: 0,
 		};
 		const ladder = { ...peak, mode: "ladder", cause: "tripped" };
 		const heard: unknown[] = [];
