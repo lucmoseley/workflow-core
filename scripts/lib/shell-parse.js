@@ -5828,7 +5828,7 @@ function walkNest(parsed, fn, ports, within) {
 			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 			: parsed;
 	const keyword =
-		ports.keyword === true || isKeywordMaybeOn(parsed.subject, ports.vars);
+		ports.keyword === true || isKeywordMaybeOn(parsed, ports.vars);
 	const walk = buildWalk(launched, ports.vars, seed, false);
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
@@ -9812,22 +9812,30 @@ function parseShoptAllexport(args) {
 	return flags.includes("u") ? false : null;
 }
 
-const KEYWORD_QUOTE_MARKS = /\\\n|\$(?=['"])|['"\\]/g;
+const KEYWORD_QUOTE_MARKS = /\\\n|\$(?=")|['"\\]/g;
 const KEYWORD_SETTER = new RegExp(
 	[
 		"(^|[^A-Za-z0-9_])(keyword|SHELLOPTS)([^A-Za-z0-9_]|$)",
-		"(^|[\\s=;&|(`])-[A-Za-z]*[k$`]",
-		"(^|[\\s;&|(`])set[ \\t][^;&|\\n)]*[$`]",
-		`(^|[\\s;&|(\`/])(${SHELLS.join("|")})[ \\t]+[$\`]`,
+		"(^|[\\s=;&|(`])-[A-Za-z]*[k$`{]",
+		"(^|[\\s;&|(`/])set[ \\t][^;&|\\n)]*[$`{*?[]",
 	].join("|"),
 );
+const KEYWORD_LAUNCH_UNREAD = new RegExp(
+	`(^|[\\s;&|(\`/])(?:(?:${SHELLS.join("|")})(?:\\s+(?:--[A-Za-z-]+|[-+](?![A-Za-z]*c)[A-Za-z]*))*|env(?:\\s+(?:-\\S*|[A-Za-z_][A-Za-z0-9_]*=\\S*))*)\\s+["']?[$\`{*?[]`,
+);
+const KEYWORD_HEAD_UNREAD =
+	/^\s*(?:(?:[{(!]|then|do|else|elif|time)\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*["']?[$`]/;
 
 /**
  * #7357
- * @param {string} subject @param {Record<string, string | undefined>} vars
+ * @param {Parsed} parsed @param {Record<string, string | undefined>} vars
  */
-const isKeywordMaybeOn = (subject, vars) =>
+const isKeywordMaybeOn = ({ subject, segments, spans }, vars) =>
 	/(^|:)keyword(:|$)/.test(vars.SHELLOPTS ?? "") ||
+	KEYWORD_LAUNCH_UNREAD.test(subject) ||
+	segments
+		.slice(0, -1)
+		.some((segment) => KEYWORD_HEAD_UNREAD.test(asWritten(segment, spans))) ||
 	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
 
 /** @param {(string | null)[]} options */
