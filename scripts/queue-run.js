@@ -288,7 +288,7 @@ const refusedRun = () => SUITE_NOT_RUN_EXIT;
  *   join: NonNullable<Parameters<typeof queueSeat>[0]>["join"],
  *   wait: (stamps: Stamps) => object,
  *   refused: (err: Out) => number,
- *   exitExtra?: { chargeMb: number, warm?: boolean },
+ *   exitExtra?: { chargeMb: number, warm: boolean },
  *   sayPlace: () => void,
  *   start: (words: string[], launch: Launch) => QueueChild,
  *   joining?: Omit<import("./lib/tsc-join.js").Joining, "logExit" | "signals">,

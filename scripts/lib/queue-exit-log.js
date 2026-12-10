@@ -40,7 +40,7 @@ function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
 				empty: reason === "left",
 				pid: process.pid,
 				...(process.env[BACKGROUND_ENV] === "1" ? { background: true } : {}),
-				...seedOf(kind),
+				...seedField(kind),
 				...extra,
 			},
 			QUEUE_EXIT_RETAIN_MS,
@@ -57,7 +57,7 @@ function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
  * @param {string} kind
  * @returns {{ seed?: string }}
  */
-function seedOf(kind) {
+function seedField(kind) {
 	const seed = process.env[SEED_OUTCOME_ENV];
 	return kind === "tsc" && seed ? { seed } : {};
 }
