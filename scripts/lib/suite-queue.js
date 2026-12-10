@@ -254,16 +254,23 @@ function readClimbMb(
 		onUnread,
 		ps,
 		parentOf,
-		directRead: directQueue !== null,
+		directQueue,
 	});
 	const onRung = readRungPids(runners, rungQueue, parentOf);
-	const charges = queueDirs.flatMap((dir) => {
-		const name = path.basename(dir);
+	/** @param {string} dir */
+	const readLive = (dir) => {
 		const { markers, error } = readMarkers(dir, queueFs);
 		if (error) onUnread(dir, error);
-		const live = markers
+		return markers
 			.map((m) => m.record)
 			.filter((r) => !isMarkerStale(r, { alive }));
+	};
+	/** @type {Map<string, QueueRecord[]>} */
+	const liveIn = new Map();
+	const charges = queueDirs.flatMap((dir) => {
+		const name = path.basename(dir);
+		const live = readLive(dir);
+		liveIn.set(dir, live);
 		const offRung = (/** @type {number} */ pid) =>
 			!(name === rungQueue && onRung.has(pid));
 		return live
@@ -281,7 +288,12 @@ function readClimbMb(
 					onUnread,
 					parentOf,
 					self,
-					onRung: rungQueue === QUEUE_NAME ? onRung : new Set(),
+					onRung,
+					held: new Set(
+						(liveIn.get(directQueue) ?? readLive(directQueue)).map(
+							(r) => r.pid,
+						),
+					),
 				});
 	const names = queueDirs.map((dir) => path.basename(dir));
 	const bare = unmarked.flatMap((row) => {
@@ -304,22 +316,16 @@ function readClimbMb(
 
 /**
  * @param {string} suiteDir
- * @param {Required<Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "parentOf" | "self">> & { onRung: Set<number> }} options
+ * @param {Required<Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "parentOf" | "self">> & { onRung: Set<number>, held: Set<number> }} options
  * @returns {{ peakMb: number, pid: number }[]}
  */
 function readDirectCharges(
 	suiteDir,
-	{ queueFs, alive, onUnread, parentOf, self, onRung },
+	{ queueFs, alive, onUnread, parentOf, self, onRung, held },
 ) {
 	const dir = directDirOf(suiteDir);
 	const { markers, error } = readMarkers(dir, queueFs);
 	if (error) onUnread(dir, error);
-	const held = new Set(
-		readMarkers(suiteDir, queueFs)
-			.markers.map((m) => m.record)
-			.filter((r) => !isMarkerStale(r, { alive }))
-			.map((r) => r.pid),
-	);
 	return markers
 		.map((m) => m.record)
 		.filter(
@@ -471,12 +477,12 @@ function queuedRunnerPeakMb(words) {
 
 /**
  * @param {string[]} queueDirs
- * @param {Required<Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "ps" | "parentOf">> & { directRead?: boolean }} options
+ * @param {Required<Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "ps" | "parentOf">> & { directQueue?: string | null }} options
  * @returns {{ runners: { pid: number, args: string }[], unmarked: { pid: number, args: string }[] }}
  */
 function readUnmarkedRunners(
 	queueDirs,
-	{ queueFs, alive, onUnread, ps, parentOf, directRead = false },
+	{ queueFs, alive, onUnread, ps, parentOf, directQueue = null },
 ) {
 	const none = { runners: [], unmarked: [] };
 	const [firstDir] = queueDirs;
@@ -495,10 +501,13 @@ function readUnmarkedRunners(
 	const queues = ADMITTING_QUEUES.map((name) => path.join(tempRoot, name));
 	const markerPids = new Set(
 		[
-			...queues.map((dir) => ({ dir, reported: queueDirs.includes(dir) })),
+			...queues.map((dir) => ({
+				dir,
+				reported: queueDirs.includes(dir) || dir === directQueue,
+			})),
 			{
 				dir: directDirOf(path.join(tempRoot, QUEUE_NAME)),
-				reported: directRead,
+				reported: directQueue !== null,
 			},
 		].flatMap(({ dir, reported }) => {
 			const { markers, error } = readMarkers(dir, queueFs);

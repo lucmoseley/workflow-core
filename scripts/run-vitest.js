@@ -2252,6 +2252,27 @@ function openDirect(argv, options) {
 
 /**
  * @param {string[]} argv
+ * @param {(direct: DirectRun|null) => Promise<number>} held
+ * @param {Parameters<typeof openDirect>[1] & { onExit?: (leave: () => void) => void }} [options]
+ * @returns {Promise<number>}
+ */
+function openBeforeHold(
+	argv,
+	held,
+	{
+		onExit = (leave) => {
+			process.once("exit", leave);
+		},
+		...options
+	} = {},
+) {
+	const direct = argv.includes(QUEUE_FLAG) ? null : openDirect(argv, options);
+	if (direct) onExit(direct.mark.leave);
+	return held(direct);
+}
+
+/**
+ * @param {string[]} argv
  * @param {(extra?: { onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, admission?: PartAdmission }) => Promise<number>} run
  * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null, direct?: DirectRun }} options
  * @returns {Promise<number>}
@@ -2284,26 +2305,28 @@ if (require.main === module) {
 		process.stderr.write(refusal);
 		process.exitCode = 1;
 	} else {
-		const direct = argv.includes(QUEUE_FLAG)
-			? null
-			: openDirect(argv, { readAdmission: readDirectAdmission });
-		if (direct) process.once("exit", direct.mark.leave);
-		sweepAtStart();
-		sweepDeadRunRoots("vitest");
-		readAudit.sweep(os.tmpdir());
-		reapBeforeSuite();
-		openWrapperMemory(argv);
-		const dropRunRecord = openRunRecord(argv);
-		process.once("exit", dropRunRecord);
-		runPastLoadHold(holdForLoad, () =>
-			main(process.argv.slice(2), {
-				loadHold: () => holdForLoad(),
-				readAdmission: readDirectAdmission,
-				...(direct ? { direct } : {}),
-				...(process.env.WFC_RUN_VITEST_BIN
-					? { bin: process.env.WFC_RUN_VITEST_BIN }
-					: {}),
-			}),
+		openBeforeHold(
+			argv,
+			(direct) => {
+				sweepAtStart();
+				sweepDeadRunRoots("vitest");
+				readAudit.sweep(os.tmpdir());
+				reapBeforeSuite();
+				openWrapperMemory(argv);
+				const dropRunRecord = openRunRecord(argv);
+				process.once("exit", dropRunRecord);
+				return runPastLoadHold(holdForLoad, () =>
+					main(process.argv.slice(2), {
+						loadHold: () => holdForLoad(),
+						readAdmission: readDirectAdmission,
+						...(direct ? { direct } : {}),
+						...(process.env.WFC_RUN_VITEST_BIN
+							? { bin: process.env.WFC_RUN_VITEST_BIN }
+							: {}),
+					}),
+				);
+			},
+			{ readAdmission: readDirectAdmission },
 		)
 			// process.exit can cut a pending stdout write on a pipe short: https://nodejs.org/api/process.html#processexit
 			.then((code) => {
@@ -2318,4 +2341,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { main };
+module.exports = { main, openBeforeHold };
