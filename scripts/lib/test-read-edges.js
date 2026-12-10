@@ -344,10 +344,13 @@ const declaredNames = (code) =>
 const isFunctionHead = (code, start) =>
 	ENDS_IN_FUNCTION.test(code.slice(Math.max(0, start - 16), start).trimEnd());
 
-/** @param {string} code @returns {string[]} */
-function paramNames(code) {
-	/** @type {string[]} */
-	const names = [];
+/**
+ * @typedef {{ open: number, close: number, word: string, start: number,
+ *  names: string[] }} ParamGroup
+ */
+
+/** @param {string} code @returns {Generator<ParamGroup>} */
+function* paramGroups(code) {
 	const closes = bracketCloses(code);
 	for (let i = code.indexOf("("); i !== -1; i = code.indexOf("(", i + 1)) {
 		const { word, start } = wordBefore(code, i);
@@ -360,11 +363,18 @@ function paramNames(code) {
 			word !== "function" &&
 			!isFunctionHead(code, start);
 		const group = code.slice(i + 1, close - 1);
-		for (const el of topLevelArgs(group))
-			names.push(...elementNames(el, callLike));
+		const names = topLevelArgs(group).flatMap((el) =>
+			elementNames(el, callLike),
+		);
+		yield { open: i, close, word, start, names };
 	}
-	return names;
 }
+
+/** @param {string} code @returns {string[]} */
+const paramNames = (code) => [...paramGroups(code)].flatMap((g) => g.names);
+
+/** @param {string} name */
+const buildAssignedName = (name) => `(?:^|[^\\w$.])${escapeRe(name)}\\s*`;
 
 // #7239
 /** @param {string} code @returns {Set<string>} */
@@ -374,7 +384,7 @@ const boundNames = (code) =>
 /** @param {string} code @param {string} name @param {Set<string>} bound @returns {boolean} */
 function isRebound(code, name, bound) {
 	const assigned = new RegExp(
-		`(?:^|[^\\w$.])${escapeRe(name)}\\s*(?:=>|=(?![=>]))|\\b(?:function\\s*\\*?|class)\\s*${escapeRe(name)}(?![\\w$])`,
+		`${buildAssignedName(name)}(?:=>|=(?![=>]))|\\b(?:function\\s*\\*?|class)\\s*${escapeRe(name)}(?![\\w$])`,
 	);
 	return assigned.test(code) || bound.has(name);
 }
@@ -1324,7 +1334,7 @@ const SHAPE = {
  * @typedef {{ seen: (p: string) => boolean,
  *  libsOf: (program: string) => string[] | null }} SharedResolvers
  * @typedef {SharedResolvers & { consts: Map<string, string>,
- *  production?: ProductionScan | null }} ScanResolvers
+ *  production?: ProductionScan }} ScanResolvers
  * @typedef {Partial<ScanResolvers>} SiteResolvers
  */
 
@@ -1343,7 +1353,7 @@ const buildSiteScan = (
 		seen = () => true,
 		consts = new Map(),
 		libsOf = () => null,
-		production = null,
+		production,
 	} = {},
 ) => ({
 	source,
@@ -1355,7 +1365,7 @@ const buildSiteScan = (
 	decls: new Map(),
 	consts,
 	libsOf,
-	production,
+	...(production ? { production } : {}),
 });
 
 /** @typedef {{ path: string } | { unseen: string }} Resolution */
@@ -1365,7 +1375,7 @@ const buildSiteScan = (
  *  tracked: TrackedPaths, seen: (p: string) => boolean, site: number,
  *  decls: Map<string, string[]>, consts: Map<string, string>,
  *  libsOf: (program: string) => string[] | null,
- *  production: ProductionScan | null }} SiteScan
+ *  production?: ProductionScan }} SiteScan
  */
 
 const PATH_CALL = /^path\.(?:resolve|join)\(/;
@@ -2047,60 +2057,79 @@ function isCallerPassed(scan, name) {
 	return (
 		fn !== null &&
 		!fn.isCallback &&
+		!fn.isModuleFed &&
 		!isRebound(code, name, new Set(declaredNames(code))) &&
-		!new RegExp(`(?:^|[^\\w$.])${escapeRe(name)}\\s*${COMPOUND_ASSIGN}`).test(
-			code,
-		)
+		!buildUpdated(name).test(code)
 	);
 }
 
 const COMPOUND_ASSIGN = "(?:\\*\\*|<<|>>>?|\\?\\?|&&|\\|\\||[-+*/%&|^])=";
 
+/** @param {string} name */
+const buildUpdated = (name) =>
+	new RegExp(
+		`${buildAssignedName(name)}(?:${COMPOUND_ASSIGN}|\\+\\+|--)|(?:\\+\\+|--)\\s*${escapeRe(name)}(?![\\w$])|\\bfor\\s*\\(\\s*${escapeRe(name)}\\s+(?:of|in)\\b`,
+	);
+
 /**
  * @param {string} code
  * @param {string} name
  * @param {number} site
- * @returns {{ isCallback: boolean } | null}
+ * @returns {{ isCallback: boolean, isModuleFed: boolean } | null}
  */
 function enclosingParamOwner(code, name, site) {
-	const closes = bracketCloses(code);
 	let inner = null;
-	for (
-		let i = code.indexOf("(");
-		i !== -1 && i < site;
-		i = code.indexOf("(", i + 1)
-	) {
-		const owner = paramOwnerAt(
-			code,
-			i,
-			closes.get(i) ?? closeOf(code, i),
-			name,
-		);
-		if (owner && owner.end > site) inner = owner;
+	for (const g of paramGroups(code)) {
+		if (g.open >= site) break;
+		if (g.word === "catch" || !g.names.includes(name)) continue;
+		if (bodyEnd(code, g.close) > site) inner = g;
 	}
-	return inner;
+	if (!inner) return null;
+	const head = functionHead(code, inner);
+	return {
+		isCallback: head.isExpression && "(,?".includes(head.lead),
+		isModuleFed: isModuleFed(code, head.name),
+	};
 }
 
 /**
  * @param {string} code
- * @param {number} open
- * @param {number} close
- * @param {string} name
- * @returns {{ isCallback: boolean, end: number } | null}
+ * @param {ParamGroup} g
+ * @returns {{ name: string, lead: string, isExpression: boolean }}
  */
-function paramOwnerAt(code, open, close, name) {
-	const { word, start } = wordBefore(code, open);
-	if (NOT_PARAMS.has(word) || word === "catch") return null;
-	if (close === -1 || !bodyAfter(code, close)) return null;
-	const params = topLevelArgs(code.slice(open + 1, close - 1));
-	if (!params.some((el) => elementNames(el, false).includes(name))) return null;
-	const isAnonymous = word === "" || word === "async" || word === "function";
-	const head = word === "" ? open : wordBefore(code, start).start;
-	const lead = code.slice(0, head).trimEnd().slice(-1);
-	return {
-		isCallback: isAnonymous && (lead === "(" || lead === ","),
-		end: bodyEnd(code, close),
-	};
+function functionHead(code, { open, word, start }) {
+	const keyword = wordBefore(code, start);
+	const named = word !== "" && word !== "async" && word !== "function";
+	const isExpression = !named || keyword.word === "function";
+	let at = word === "" ? open : start;
+	if (named && keyword.word === "function") at = keyword.start;
+	const before = code.slice(0, at).trimEnd();
+	const lead = before.slice(-1);
+	const bound =
+		lead === ":" || lead === "="
+			? wordBefore(before, before.length - 1).word
+			: "";
+	return { name: named ? word : bound, lead, isExpression };
+}
+
+/** @param {string} code @param {string} name */
+function isModuleFed(code, name) {
+	if (!name) return false;
+	const spans = inertSpans(code);
+	const lists = [...code.matchAll(EXPORT_LIST)].map((m) => ({
+		from: m.index ?? 0,
+		to: (m.index ?? 0) + m[0].length,
+	}));
+	const uses = [
+		...code.matchAll(
+			new RegExp(`(?<![\\w$.])${escapeRe(name)}(?![\\w$])`, "g"),
+		),
+	]
+		.map((m) => m.index ?? 0)
+		.filter(
+			(at) => isCode(spans, at) && !lists.some((l) => l.from < at && at < l.to),
+		);
+	return uses.length > 1;
 }
 
 /** @param {string} code @param {number} close @returns {number} */
@@ -2395,11 +2424,12 @@ function helpersOf(t, source, { tracked, helperScan }) {
 	return [...seen].sort();
 }
 
-const EMPTY_VALUE = "(?:undefined|null|string|\"\"|''|``)(?![\\w$])";
+const NO_FIXTURE_VALUE =
+	"(?:undefined|null|string|void\\s+0|\\(\\s*undefined\\s*\\)|\"\"|''|``)(?![\\w$])";
 
 /** @param {string} name */
 const buildEnvWrite = (name) => {
-	const unset = `(?!\\s*${EMPTY_VALUE})`;
+	const unset = `(?!\\s*${NO_FIXTURE_VALUE})`;
 	const bare = `(?<![?\\w$.]\\s*|\\b(?:const|let|var)\\s+)(?:[\\w$]+\\.)*${name}\\s*(?::|=(?!=))`;
 	const quoted = `(["'\`])${name}\\1\\s*:`;
 	const stub = `stubEnv\\(\\s*(["'\`])${name}\\2\\s*,`;
@@ -2417,9 +2447,25 @@ const ROOT_REDIRECTS = new Map([
 /** @param {string} source @param {RegExp} redirect */
 function hasRedirect(source, redirect) {
 	const spans = inertSpans(source);
-	return [...source.matchAll(redirect)].some((m) =>
-		isCode(spans, (m.index ?? 0) + m[0].length - 1),
+	return [...source.matchAll(redirect)].some(
+		(m) =>
+			isCode(spans, (m.index ?? 0) + m[0].length - 1) &&
+			!isInPattern(source, m.index ?? 0),
 	);
+}
+
+/** @param {string} source @param {number} at */
+function isInPattern(source, at) {
+	let depth = 0;
+	for (let i = at - 1; i >= 0; i--) {
+		const c = source.charAt(i);
+		if (c === "}") depth++;
+		else if (c === "{" && depth-- === 0) {
+			const close = closeOf(source, i);
+			return close !== -1 && /^\s*=(?![=>])/.test(source.slice(close));
+		}
+	}
+	return false;
 }
 
 /**
@@ -2455,17 +2501,17 @@ function helperSites(t, helpers, { tracked, read, helperScan }, known) {
 		]),
 	);
 	const modules = helpers.filter((h) => !isTestKind(h) && loaded.has(h));
-	const production = buildProductionScan([...sources.values()]);
-	/** @param {string} h @param {ProductionScan | null} scan */
-	const sitesIn = (h, scan) =>
+	const moduleScan = buildProductionScan([...sources.values()]);
+	/** @param {string} h @param {ProductionScan} [production] */
+	const sitesIn = (h, production) =>
 		unseenSitesFor(read(h), tracked, h, {
 			...known,
 			consts: helperScan(h).consts,
-			production: scan,
+			...(production ? { production } : {}),
 		}).map((s) => ({ ...s, in: h }));
 	return [
-		...kits.flatMap((h) => sitesIn(h, null)),
-		...modules.flatMap((h) => sitesIn(h, production)),
+		...kits.flatMap((h) => sitesIn(h)),
+		...modules.flatMap((h) => sitesIn(h, moduleScan)),
 	];
 }
 

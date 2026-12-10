@@ -1981,6 +1981,8 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 			"const dir = ok ? env.CLAUDE_PROJECT_DIR : fx;",
 			"const CLAUDE_PROJECT_DIR = fx;",
 			"type E = { CLAUDE_PROJECT_DIR: string };",
+			"const { CLAUDE_PROJECT_DIR: _drop, ...rest } = env;",
+			"run({ CLAUDE_PROJECT_DIR: void 0 });",
 		])
 			it(`still reports hostRoot() where the test only mentions the variable: ${mention}`, () => {
 				expect(
@@ -2042,6 +2044,34 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 				'exports.load = (name) => { name += pick();\nreturn fs.readFileSync(path.join(coreRoot(), "docs", name)); };',
 			],
 			[
+				"a local helper it calls in a loop",
+				'const read = (name) => fs.readFileSync(path.join(coreRoot(), "docs", name));\nexports.load = () => { for (const n of list()) read(n); };',
+			],
+			[
+				"a local helper it passes as a callback",
+				'const read = (name) => fs.readFileSync(path.join(coreRoot(), "docs", name));\nexports.load = () => list().forEach(read);',
+			],
+			[
+				"a named function expression as a callback",
+				'exports.load = () => list().forEach(function each(name) { fs.readFileSync(path.join(coreRoot(), "docs", name)); });',
+			],
+			[
+				"a callback in a ternary argument",
+				'exports.load = (ok) => list().forEach(ok ? (name) => fs.readFileSync(path.join(coreRoot(), "docs", name)) : noop);',
+			],
+			[
+				"an increment of its parameter",
+				'exports.load = (name) => { name++;\nreturn fs.readFileSync(path.join(coreRoot(), "docs", name)); };',
+			],
+			[
+				"a for-of over its parameter",
+				'exports.load = (name) => { for (name of list()) fs.readFileSync(path.join(coreRoot(), "docs", name)); };',
+			],
+			[
+				"a ternary call that reads like a function head",
+				'exports.load = (ok) => ok ? f(name) : { x: fs.readFileSync(path.join(coreRoot(), "docs", name)) };',
+			],
+			[
 				"a same-named parameter of another function",
 				'const g = (name) => 1;\nconst name = pick();\nexports.load = () => fs.readFileSync(path.join(coreRoot(), "docs", name));',
 			],
@@ -2067,6 +2097,16 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 				sitesOf({
 					[T]: imports,
 					[mod]: `exports.load = { skillFile: (name) => fs.readFileSync(path.join(coreRoot(), ".claude", "skills", name, "SKILL.md")) };`,
+				}),
+			).toBeUndefined();
+		});
+
+		it("reports nothing for an exported helper's parameter the module never feeds", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]:
+						'const read = (name) => fs.readFileSync(path.join(coreRoot(), "docs", name));\nmodule.exports = { read };',
 				}),
 			).toBeUndefined();
 		});
