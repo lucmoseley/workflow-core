@@ -105,14 +105,13 @@ describe("once the rule is told", () => {
 		const unread = () => {
 			throw new Error("read after the latch");
 		};
-		const log = noop;
 		const payload = buildToolCall("Write", {
 			file_path: path.join(root, "scripts/guard-x.js"),
 			content: "y\n",
 		});
 		const ctx = {
-			...kitContext({ root, payload, log }, sharedReaders(root, log)),
-			...hostAdapters(root, log),
+			...kitContext({ root, payload, log: noop }, sharedReaders(root, noop)),
+			...hostAdapters(root, noop),
 			session: "",
 			tree: unread,
 			isFile: unread,

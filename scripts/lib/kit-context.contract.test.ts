@@ -12,9 +12,8 @@ import { readRuleText } from "./rule-text.js";
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "kit-contract-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const log = noop;
 const real = (payload: Record<string, unknown>): KitContext =>
-	kitContext({ root, payload, log }, sharedReaders(root, log));
+	kitContext({ root, payload, log: noop }, sharedReaders(root, noop));
 
 const PAYLOAD = {
 	session_id: "s-contract",

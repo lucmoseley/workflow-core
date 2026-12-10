@@ -30,7 +30,6 @@ interface Call {
 }
 
 function ctx({ sessionId = "sess-1", envSessionId = "", tool = "Bash" }: Call) {
-	const log = noop;
 	return fakeKitContext({
 		...buildHostPorts(),
 		root: sb.repo,
@@ -40,7 +39,7 @@ function ctx({ sessionId = "sess-1", envSessionId = "", tool = "Bash" }: Call) {
 		cwd: sb.repo,
 		fallbackCwd: sb.repo,
 		isDir: () => true,
-		log,
+		log: noop,
 	});
 }
 

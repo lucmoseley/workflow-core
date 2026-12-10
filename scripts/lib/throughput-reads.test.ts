@@ -336,7 +336,6 @@ describe("a checkout's loop sessions (#5289)", () => {
 		readThroughputWindow({ roots: ["/srv/dv"], launches, lo: LO, hi: HI })[0];
 	const hoursOf = (launches: SeatedLaunch[] = []) =>
 		windowOf(launches)?.workingHours;
-	const ignore = noop;
 
 	it("counts every finished launch in the window once the state has trimmed it to 50", () => {
 		const seat = path.join(tmp, "seat");
@@ -353,14 +352,14 @@ describe("a checkout's loop sessions (#5289)", () => {
 		const set =
 			(next: SeatedLaunch[]): Transition =>
 			(st) => ({ ...st, launches: next as never });
-		updateState(set(launches), ignore);
+		updateState(set(launches), noop);
 		const finished = launches.map((l) => ({
 			...l,
 			finishedAt: l.launchedAt + 30 * 60_000,
 		}));
-		updateState(set(finished), ignore);
-		updateState(set(finished.slice(-50)), ignore);
-		const kept = readState(ignore).launches as unknown as SeatedLaunch[];
+		updateState(set(finished), noop);
+		updateState(set(finished.slice(-50)), noop);
+		const kept = readState(noop).launches as unknown as SeatedLaunch[];
 		expect(kept).toHaveLength(50);
 		expect(hoursOf(kept)).toBe(30);
 	});
@@ -371,7 +370,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 		const l = buildLaunchOf(seat, "killed", {
 			finishedAt: HI - 3 * HOUR + 10 * 60_000,
 		});
-		recordJobs([], [l], { now: HI, log: ignore });
+		recordJobs([], [l], { now: HI, log: noop });
 		expect(hoursOf()).toBeCloseTo(10 / 60);
 	});
 
@@ -385,8 +384,8 @@ describe("a checkout's loop sessions (#5289)", () => {
 			pastSessionIds: ["orig-session"],
 			finishedAt: null,
 		});
-		recordJobs([], [orig], { now: HI - 2.5 * HOUR, log: ignore });
-		recordJobs([orig], [copy], { now: HI - 2 * HOUR, log: ignore });
+		recordJobs([], [orig], { now: HI - 2.5 * HOUR, log: noop });
+		recordJobs([orig], [copy], { now: HI - 2 * HOUR, log: noop });
 		expect(hoursOf([copy])).toBe(1);
 	});
 
@@ -418,7 +417,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 		recordJobs(
 			[],
 			[l, { root: "/srv/other", seat, jobId: "other", finishedAt: null }],
-			{ now: LO, log: ignore },
+			{ now: LO, log: noop },
 		);
 		expect(hoursOf([l])).toBe(0.5);
 	});

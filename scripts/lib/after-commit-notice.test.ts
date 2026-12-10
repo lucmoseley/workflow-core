@@ -17,7 +17,6 @@ import { noop } from "./noop.js";
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const OTHER = "99999999-2222-3333-4444-555555555555";
-const log = noop;
 const COMMAND = "npm run typecheck";
 
 let root: string;
@@ -119,7 +118,7 @@ describe("a Bash answer to a session in its own worktree (#4242)", () => {
 				{ root: at.main, worktree: at.worktree, event: "PostToolUse" },
 			).output?.additionalContext ?? "";
 		expect(fromWorktree()).toContain("ran RED");
-		expect(takeRed(at.main, SID, log)).toBeNull();
+		expect(takeRed(at.main, SID, noop)).toBeNull();
 		expect(fromWorktree()).toBe("");
 	});
 });
@@ -157,7 +156,7 @@ describe("after-commit notices", () => {
 	});
 
 	it("leaves a notice still being written to its writer, and hands it over once written (#6337)", () => {
-		const takeNotices = buildHostPorts({ root, log }).takeNotices;
+		const takeNotices = buildHostPorts({ root, log: noop }).takeNotices;
 		const rename = fs.renameSync;
 		const mid: string[][] = [];
 		vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
@@ -173,7 +172,7 @@ describe("after-commit notices", () => {
 
 	it("cuts a long notice and says so", () => {
 		recordNotice(root, SID, "y".repeat(20_000));
-		const [said] = buildHostPorts({ root, log }).takeNotices(SID);
+		const [said] = buildHostPorts({ root, log: noop }).takeNotices(SID);
 		expect(said).toContain("cut here");
 		expect(said?.length).toBeLessThan(9000);
 	});
@@ -183,7 +182,7 @@ describe("the store", () => {
 	it("keeps the newer of two tries", () => {
 		recordRed(root, SID, { command: COMMAND, output: "old" });
 		recordRed(root, SID, { command: COMMAND, output: "new" });
-		expect(takeRed(root, SID, log)?.output).toBe("new");
+		expect(takeRed(root, SID, noop)?.output).toBe("new");
 	});
 
 	it("drops a record it cannot read, and leaves nothing behind", () => {
@@ -199,8 +198,10 @@ describe("the store", () => {
 
 	it("returns null outside a repository", () => {
 		const bare = fs.mkdtempSync(path.join(os.tmpdir(), "tc-red-bare-"));
-		expect(takeRed(bare, SID, log)).toBeNull();
-		expect(buildHostPorts({ root: bare, log }).takeNotices(SID)).toEqual([]);
+		expect(takeRed(bare, SID, noop)).toBeNull();
+		expect(buildHostPorts({ root: bare, log: noop }).takeNotices(SID)).toEqual(
+			[],
+		);
 		fs.rmSync(bare, { recursive: true, force: true });
 	});
 });
