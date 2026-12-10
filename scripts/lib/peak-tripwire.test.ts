@@ -11,6 +11,7 @@ import type { RunFile } from "./run-memory.js";
 
 const T0 = Date.parse("2026-11-17T03:00:00Z");
 const CHECK_MS = 30 * 1000;
+const YEAR_MS = 365 * 24 * 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 let dir: string;
@@ -263,6 +264,68 @@ describe("the peak tripwire", () => {
 		gateTripwire({ ...ports, now: T0 + CHECK_MS });
 		expect(readIncidents).toHaveBeenCalledTimes(2);
 		expect(readIncidents).toHaveBeenLastCalledWith(T0);
+	});
+
+	it("checks on the next poll where a clock ahead stamped the state, reading from the file's last real write, where a stamp within 30 s skips (#7332)", () => {
+		const written = T0 - 13 * 24 * 3_600_000;
+		armTripwire({ session: "s0", now: written + YEAR_MS, file });
+		fs.utimesSync(file, written / 1000, written / 1000);
+		const readIncidents = vi.fn(fakeIncidents(buildKill(T0 - 3_600_000)));
+		const got = gateTripwire({
+			file,
+			now: T0,
+			readIncidents,
+			readRunFiles: fakeRunStore(
+				buildRunFile("peak", T0 - 3_700_000, T0 - 3_500_000),
+			),
+		});
+		expect(readIncidents).toHaveBeenCalledWith(written);
+		expect(got).toMatchObject({ cause: "tripped" });
+		expect(readTripwire({ file }).tripwire).toMatchObject({
+			checkedAt: iso(T0),
+			checkedThrough: iso(T0),
+		});
+	});
+
+	it("reads no later than 30 s back where a future cursor's file was written later than that", () => {
+		const gateWrote = T0 - 5000;
+		fs.writeFileSync(
+			file,
+			JSON.stringify({ state: "armed", checkedThrough: iso(T0 + 60_000) }),
+		);
+		fs.utimesSync(file, gateWrote / 1000, gateWrote / 1000);
+		const readIncidents = vi.fn(buildNoIncidents);
+		gateTripwire({
+			file,
+			now: T0,
+			readIncidents,
+			readRunFiles: fakeRunStore(),
+		});
+		expect(readIncidents).toHaveBeenCalledWith(T0 - CHECK_MS);
+	});
+
+	it("keeps the clamped cursor through a blind first check after a future stamp", () => {
+		const written = T0 - 3_600_000;
+		armTripwire({ session: "s0", now: T0 + 60_000, file });
+		fs.utimesSync(file, written / 1000, written / 1000);
+		const buildBlind: IncidentReader = () => ({
+			incidents: [],
+			why: "journal",
+		});
+		gateTripwire({
+			file,
+			now: T0,
+			readIncidents: buildBlind,
+			readRunFiles: fakeRunStore(),
+		});
+		const readIncidents = vi.fn(buildNoIncidents);
+		gateTripwire({
+			file,
+			now: T0 + CHECK_MS,
+			readIncidents,
+			readRunFiles: fakeRunStore(),
+		});
+		expect(readIncidents).toHaveBeenCalledWith(written);
 	});
 
 	it("reports blind on an unreadable journal, keeps the cursor, and clears on a readable check", () => {

@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { noop } = require("./noop.js");
@@ -90,6 +91,13 @@ function isLiveRun(v) {
 	);
 }
 
+const STAMPS = /** @type {const} */ ([
+	"checkedAt",
+	"checkedThrough",
+	"trippedAt",
+	"armedAt",
+]);
+
 /**
  * @param {unknown} v
  * @returns {v is Tripwire}
@@ -103,9 +111,7 @@ function isTripwire(v) {
 		(t.trip === null || isTrip(t.trip)) &&
 		Array.isArray(t.liveRuns) &&
 		t.liveRuns.every(isLiveRun) &&
-		["trippedAt", "checkedThrough", "checkedAt", "armedBy", "armedAt"].every(
-			(k) => isStringOrNull(t[k]),
-		) &&
+		[...STAMPS, "armedBy"].every((k) => isStringOrNull(t[k])) &&
 		(t.unread === null ||
 			(typeof unread?.at === "string" && typeof unread.why === "string"))
 	);
@@ -130,6 +136,30 @@ function readTripwire({ file } = {}) {
 			corrupt: `${TRIPWIRE_FILE} unreadable: ${caught(e).message}`,
 		};
 	}
+}
+
+/**
+ * @param {Tripwire} t
+ * @param {number} now
+ * @returns {{ field: (typeof STAMPS)[number], at: string }[]}
+ */
+const futureStamps = (t, now) =>
+	STAMPS.flatMap((field) => {
+		const at = t[field];
+		return at !== null && Date.parse(at) > now ? [{ field, at }] : [];
+	});
+
+/**
+ * @param {string|null} checkedThrough
+ * @param {number} now
+ * @param {string} file
+ */
+function cursorOf(checkedThrough, now, file) {
+	const through = Date.parse(checkedThrough ?? "");
+	if (through <= now) return through;
+	const fallback = now - CHECK_MS;
+	if (Number.isNaN(through)) return fallback;
+	return Math.min(fs.statSync(file).mtimeMs, fallback);
 }
 
 /** @param {string} file @param {Tripwire} t */
@@ -226,13 +256,19 @@ function findTripOrWhy(since, readers) {
 /**
  * @param {Tripwire} read
  * @param {number} now
+ * @param {number} since
  * @param {ReturnType<typeof findTrip>} found
  * @returns {Tripwire}
  */
-function afterCheck(read, now, found) {
+function afterCheck(read, now, since, found) {
 	const at = new Date(now).toISOString();
 	if (found !== null && "why" in found)
-		return { ...read, checkedAt: at, unread: { at, why: found.why } };
+		return {
+			...read,
+			checkedAt: at,
+			checkedThrough: new Date(since).toISOString(),
+			unread: { at, why: found.why },
+		};
 	const checked = { ...read, checkedAt: at, checkedThrough: at, unread: null };
 	if (found === null || read.state === "tripped") return checked;
 	return {
@@ -260,20 +296,16 @@ function checkTripwire({
 	try {
 		const target = file ?? defaultFile();
 		const read = readTripwire({ file: target });
-		const last = read.tripwire.checkedAt;
-		if (
-			read.corrupt !== null ||
-			(last !== null && now - Date.parse(last) < CHECK_MS)
-		)
+		const last = Date.parse(read.tripwire.checkedAt ?? "");
+		if (read.corrupt !== null || (last <= now && now - last < CHECK_MS))
 			return { ...read, checked: false };
-		const since =
-			Date.parse(read.tripwire.checkedThrough ?? "") || now - CHECK_MS;
+		const since = cursorOf(read.tripwire.checkedThrough, now, target);
 		const found = findTripOrWhy(since, { readIncidents, readRunFiles });
 		const latest = readTripwire({ file: target });
 		if (latest.corrupt !== null) return { ...latest, checked: true };
 		if (latest.tripwire.armedAt !== read.tripwire.armedAt)
 			return { ...latest, checked: false };
-		const next = afterCheck(latest.tripwire, now, found);
+		const next = afterCheck(latest.tripwire, now, since, found);
 		writeTripwire(target, next);
 		if (next.state === "tripped" && latest.tripwire.state === "armed")
 			log(
@@ -341,6 +373,7 @@ function armTripwire({ session, now = Date.now(), file }) {
 module.exports = {
 	armTripwire,
 	describeTrip,
+	futureStamps,
 	gateTripwire,
 	readTripwire,
 	rearmCommands,
