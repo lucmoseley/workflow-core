@@ -243,9 +243,11 @@ function readCodeDiffId(root, sha, of, derived) {
 		...[...derived].map((file) => `:(exclude,top)${file}`),
 	]);
 	if (patch === "") return null;
-	return readGitFed(root, ["patch-id", "--stable"], patch)
+	const id = readGitFed(root, ["patch-id", "--stable"], patch)
 		.split(" ", 1)
 		.join("");
+	if (id === "") throw new Error(`git patch-id printed no id for ${sha}`);
+	return id;
 }
 
 const RELANDS_TRAILER = "Relands";
