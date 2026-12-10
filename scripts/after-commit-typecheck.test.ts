@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
 import { armedRows } from "./lib/after-commit-rows.mts";
 import {
@@ -27,6 +27,7 @@ import {
 import { writePsStub } from "./lib/ps-stub.ts";
 import { queueExitLogPath } from "./lib/queue-exit-log.js";
 import { rungMb } from "./lib/suite-ladder.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { CONFIG_PATH } from "./lib/workflow-core-config.js";
 
 const TSC_HOLDER_PID = 4242;
@@ -162,12 +163,13 @@ describe("the after-commit type-check (#6226)", () => {
 
 			const r = await repo.commitAndStart({ ext: "js" });
 			await repo.started(r.sha);
-			await vi.waitFor(
+			await waitUntil(
+				"the count-cap hold to be said",
 				() =>
 					expect(fs.readFileSync(said, "utf8")).toContain(
 						`held on the count cap, PID ${TSC_HOLDER_PID}`,
 					),
-				{ timeout: SETTLE_MS },
+				{ timeoutMs: SETTLE_MS },
 			);
 
 			expect(fs.existsSync(ran)).toBe(false);

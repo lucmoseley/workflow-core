@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { endedPid, freshSandbox } from "./lib/arbiter-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -10,6 +10,7 @@ import { localDate } from "./lib/local-date.js";
 import { buildReviewTitle } from "./lib/morning-review.js";
 import { morningReviewFixture } from "./lib/morning-review-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.resolve(__dirname, "answer-review-reversals.js");
 const FILING = path.resolve(__dirname, "file-morning-review.js");
@@ -322,9 +323,10 @@ describe("answer-review-reversals.js (#2017)", () => {
 			);
 			const exited = new Promise((done) => holder.on("exit", done));
 			try {
-				await vi.waitFor(
+				await waitUntil(
+					"the holder to start",
 					() => expect(fs.existsSync(stub("holding"))).toBe(true),
-					{ timeout: HOLDER_START_MS },
+					{ timeoutMs: HOLDER_START_MS },
 				);
 				const r = await runOther();
 				expect(r.status).toBe(0);

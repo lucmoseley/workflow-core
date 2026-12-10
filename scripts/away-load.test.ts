@@ -16,14 +16,13 @@ import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { writeSystemctl } from "./lib/systemctl-fake.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 import { writeWevtutil } from "./lib/wevtutil-fake.ts";
 import { writeWindowsTasks } from "./lib/windows-tasks-fake.ts";
 
 const SCRIPT = path.join(__dirname, "away-load.js");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "away-load-"));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
-// guess: many polls of the 100 ms loop on a loaded machine, #5472
-const WAIT_MS = 20_000;
 
 const repoTemplate = defineTemplate((dir) => {
 	const none = path.join(dir, ".git-no-hooks");
@@ -58,14 +57,6 @@ const read = (file: string) =>
 const isGone = (pid: number) => !pidAlive(pid);
 const readPids = (file: string) => read(file).trim().split("\n").map(Number);
 
-async function until(what: string, test: () => boolean) {
-	const deadline = Date.now() + WAIT_MS;
-	while (!test()) {
-		if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
-
 describe("run", () => {
 	it("starts on 15 idle minutes, holds and loads, and stops on input", async () => {
 		const { env, files } = rig("run");
@@ -77,14 +68,14 @@ describe("run", () => {
 		});
 		const exited = new Promise((r) => child.on("exit", r));
 		try {
-			await until("the start", () =>
+			await waitUntil("the start", () =>
 				events(env.WFC_AWAY_LOAD_LOG).some((e) => e.event === "hold"),
 			);
 			fs.writeFileSync(
 				env.MEMWATCH_MINUTE_LOG,
 				`${JSON.stringify({ ts: "2026-11-21T19:00:00+0800", cpu_busy_pct: 300, load1: 6 })}\n`,
 			);
-			await until(
+			await waitUntil(
 				"the workers",
 				() => read(files.workers).trim().split("\n").length === 4,
 			);
@@ -93,7 +84,7 @@ describe("run", () => {
 			);
 
 			writeMemwatchReading(env.MEMWATCH_WIN_OUT, epoch() + 1, 1100, 3);
-			await until("the stop", () =>
+			await waitUntil("the stop", () =>
 				events(env.WFC_AWAY_LOAD_LOG).some((e) => e.event === "stop"),
 			);
 			expect(events(env.WFC_AWAY_LOAD_LOG).map((e) => e.event)).toEqual([
@@ -108,7 +99,9 @@ describe("run", () => {
 				workers: 4,
 			});
 			const pids = [...readPids(files.workers), ...readPids(files.holders)];
-			await until("the workers' and holders' end", () => pids.every(isGone));
+			await waitUntil("the workers' and holders' end", () =>
+				pids.every(isGone),
+			);
 			expect(read(files.calls)).toContain("/IM Testlimit64.exe /F");
 		} finally {
 			child.kill("SIGTERM");
@@ -129,7 +122,7 @@ describe("run, by its readings", () => {
 		});
 		const exited = new Promise((r) => child.on("exit", r));
 		try {
-			await until(what, test);
+			await waitUntil(what, test);
 		} finally {
 			child.kill("SIGTERM");
 			await exited;

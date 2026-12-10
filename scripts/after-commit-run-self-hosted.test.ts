@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	buildHookedRepo,
 	heard,
@@ -12,6 +12,7 @@ import {
 	ONE_RUN_MS,
 	SETTLE_MS,
 } from "./lib/after-commit-testkit.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 describe("the after-commit run in the repo its own code lives in (#6289)", () => {
 	it.each(["committing", "sibling"] as const)(
@@ -43,9 +44,11 @@ describe("the after-commit run in the repo its own code lives in (#6289)", () =>
 			repo.open();
 
 			let said = await heard(repo.bash, "stub faults ran");
-			await vi.waitFor(() => expect(repo.readRun()).toBeNull(), {
-				timeout: SETTLE_MS,
-			});
+			await waitUntil(
+				"the run record to clear",
+				() => expect(repo.readRun()).toBeNull(),
+				{ timeoutMs: SETTLE_MS },
+			);
 			said += repo.bash();
 			expect(said).toContain(`After-commit report on ${r.sha.slice(0, 9)}:`);
 			expect(said).not.toContain("threw");
@@ -65,9 +68,11 @@ describe("the after-commit run in the repo its own code lives in (#6289)", () =>
 			repo.open();
 
 			let said = await heard(repo.bash, "stub faults ran");
-			await vi.waitFor(() => expect(repo.readRun()).toBeNull(), {
-				timeout: SETTLE_MS,
-			});
+			await waitUntil(
+				"the run record to clear",
+				() => expect(repo.readRun()).toBeNull(),
+				{ timeoutMs: SETTLE_MS },
+			);
 			said += repo.bash();
 			expect(said).not.toContain("threw");
 			expect(said).not.toContain("did not run");

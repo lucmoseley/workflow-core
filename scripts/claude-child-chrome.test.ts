@@ -3,7 +3,7 @@
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { chromeStandingLines } from "./lib/chrome-child.js";
 import {
 	buildRunEnv,
@@ -31,6 +31,7 @@ import {
 	buildResultRow,
 } from "./lib/headless-run-fake.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 childDirFixture();
 
@@ -136,12 +137,9 @@ describe("chrome", () => {
 		launcher.stdout.on("data", (d) => {
 			stdout += d;
 		});
-		await vi.waitFor(
-			() => {
-				if (readSentTexts().length === 0) throw new Error("not yet sent");
-			},
-			{ timeout: 5000, interval: 50 },
-		);
+		await waitUntil("the prompt to be sent", () => {
+			if (readSentTexts().length === 0) throw new Error("not yet sent");
+		});
 		launcher.kill("SIGTERM");
 		const [status] = await once(launcher, "exit");
 		expect(status).toBe(1);
@@ -151,12 +149,12 @@ describe("chrome", () => {
 			subtype: "launcher_killed",
 			result: null,
 		});
-		await vi.waitFor(() => {
+		await waitUntil("the child to be signalled", () => {
 			if (readSignals().length === 0) throw new Error("no signal yet");
 		});
 		expect(readSignals()).toEqual(["SIGTERM"]);
 		expect(readRecords()).toEqual([`${row.sessionId}.json`]);
-		await vi.waitFor(() => {
+		await waitUntil("the trap's closer to run", () => {
 			if (!fs.existsSync(trapLog)) throw new Error("no closer yet");
 		});
 		expect(fs.readFileSync(trapLog, "utf8")).toContain(

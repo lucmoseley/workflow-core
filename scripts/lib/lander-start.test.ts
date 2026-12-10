@@ -17,6 +17,7 @@ import {
 } from "./lander-start.js";
 import { noop } from "./noop.js";
 import { spawnOutliving } from "./user-scope.js";
+import { waitUntil } from "./wait-for.ts";
 
 const start = (
 	holder: number | null,
@@ -161,7 +162,7 @@ async function probeRun(
 		const before = performance.now();
 		const pid = spawnDetachedRun({ root: tmp, script, log, wrap, pause });
 		const startMs = performance.now() - before;
-		await vi.waitFor(() => {
+		await waitUntil("the detached run to exit and end its log line", () => {
 			expect(() => process.kill(pid, 0)).toThrow();
 			expect(fs.readFileSync(log, "utf8")).toMatch(/\n$/);
 		});
