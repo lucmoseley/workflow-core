@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
+import { noop } from "./noop.js";
 import { buildHostPorts } from "./push-rules-host.js";
 
 let root: string;
@@ -19,7 +20,7 @@ afterEach(() => {
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
-const ports = () => buildHostPorts({ root, log: () => undefined });
+const ports = () => buildHostPorts({ root, log: noop });
 
 const write = (rel: string, body: string) => {
 	fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });

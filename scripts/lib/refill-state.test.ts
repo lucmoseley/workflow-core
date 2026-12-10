@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { noop } from "./noop.js";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
 import { buildRecord, MIN, NOW } from "./refill-loop-fixture.ts";
 import {
@@ -297,13 +298,12 @@ describe("the state file", () => {
 		vi.unstubAllEnvs();
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
-	const ignore = () => undefined;
 
 	it("applies each write to a fresh read, so a later write keeps an earlier", () => {
 		const a = launch({ jobId: "a" });
-		updateState(launchRecorded(a), ignore);
-		updateState(runHeld(NOW, "boot-a"), ignore);
-		expect(readState(ignore)).toMatchObject({
+		updateState(launchRecorded(a), noop);
+		updateState(runHeld(NOW, "boot-a"), noop);
+		expect(readState(noop)).toMatchObject({
 			launches: [a],
 			heldAt: NOW,
 			bootId: "boot-a",
@@ -312,13 +312,13 @@ describe("the state file", () => {
 
 	it("records each job a write starts, and the job a copy replaces as ended (#5289)", () => {
 		const a = launch({ jobId: "a" });
-		updateState(launchRecorded(a), ignore);
-		updateState(runHeld(NOW, "boot-a"), ignore);
+		updateState(launchRecorded(a), noop);
+		updateState(runHeld(NOW, "boot-a"), noop);
 		const buildToCopy: Transition = (s) => ({
 			...s,
 			launches: s.launches.map((l) => ({ ...l, jobId: "b", copiedFrom: "a" })),
 		});
-		updateState(buildToCopy, ignore);
+		updateState(buildToCopy, noop);
 		const rows = fs
 			.readFileSync(path.join(dir, ".refill-jobs.jsonl"), "utf8")
 			.trim()
@@ -339,7 +339,7 @@ describe("the state file", () => {
 	});
 
 	it("writes nothing for a transition that changes nothing", () => {
-		updateState(runForgotten(), ignore);
+		updateState(runForgotten(), noop);
 		expect(fs.existsSync(path.join(dir, REFILL_STATE_FILE))).toBe(false);
 	});
 

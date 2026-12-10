@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
+import { noop } from "./lib/noop.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { computed, factsAt, load } from "./lib/precommit-dispatch-ports.js";
 import { buildRepoPorts } from "./lib/precommit-gate-testkit.ts";
@@ -61,7 +62,7 @@ async function pass(repo: string) {
 		})),
 		gates: "all",
 		ports: buildRepoPorts(repo, {
-			fact: factsAt(repo, () => undefined),
+			fact: factsAt(repo, noop),
 			computed,
 			load: load as Parameters<typeof dispatch>[0]["ports"]["load"],
 			write: (fd: number, text: string) => {

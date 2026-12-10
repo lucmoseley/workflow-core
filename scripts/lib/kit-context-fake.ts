@@ -1,5 +1,6 @@
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import type { KitContext } from "./kit-context.js";
+import { noop } from "./noop.js";
 import { readRuleText } from "./rule-text.js";
 
 export function fakeKitContext<P extends object = object>(
@@ -13,7 +14,7 @@ export function fakeKitContext<P extends object = object>(
 		statKind: () => "absent",
 		moduleOn: () => false,
 		treeClass: fakeTreeClassifier({}),
-		log: () => undefined,
+		log: noop,
 		told: () => false,
 		readLatch: () => null,
 		input: {},

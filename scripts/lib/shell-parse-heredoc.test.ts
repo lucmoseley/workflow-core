@@ -292,13 +292,23 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		).toEqual(["git a", "cat", "git status"]);
 	});
 
-	it("places the opener's own segment past the lifted body", () => {
+	it("places the lifted body's command in the body, and the opener's own segment on its line (#7455)", () => {
 		const parsed = parseCommand("cat <<EOF\n$(git push)\nEOF", {});
+		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+			null,
+			[12, 20],
+			null,
+			[0, 9],
+		]);
+	});
+
+	it("leaves a body unplaced whose typed text is not its read text (#7455)", () => {
+		const parsed = parseCommand("cat <<-EOF\n\t$(git push)\n\tEOF", {});
 		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
 			null,
 			null,
 			null,
-			[0, 9],
+			[0, 10],
 		]);
 	});
 });
