@@ -148,9 +148,16 @@ function readLocks(pause = settle) {
 	return locks;
 }
 
-/** @param {string|null} sessionId */
-function readHeldBy(sessionId) {
-	return readLocksHeldBy(sessionId)?.map((l) => l.path) ?? null;
+/**
+ * @param {string|null} sessionId
+ * @param {string} [tree]
+ */
+function readHeldBy(sessionId, tree) {
+	return (
+		readLocksHeldBy(sessionId)
+			?.filter((l) => tree === undefined || core.recordTree(l) === tree)
+			.map((l) => l.path) ?? null
+	);
 }
 
 /**

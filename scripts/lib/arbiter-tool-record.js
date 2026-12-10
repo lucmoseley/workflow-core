@@ -26,8 +26,9 @@ function recordFor(rel, me, options) {
 
 /** @param {string} sessionId */
 function refreshAfterBash(sessionId) {
-	const held = store.readHeldBy(sessionId);
-	const observed = store.readObservedBy(sessionId);
+	const tree = store.treeRoot();
+	const held = store.readHeldBy(sessionId, tree);
+	const observed = store.readObservedBy(sessionId, tree);
 	if (held === null && observed === null) return;
 	const me = store.identify(sessionId);
 	const covered = new Set([...(held ?? []), ...(observed ?? [])]);

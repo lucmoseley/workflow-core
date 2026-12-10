@@ -10,8 +10,10 @@ import {
 	listedLocks,
 	live,
 	readLockAt,
+	seededWorktreesRepo,
 	store,
 } from "./arbiter-testkit.ts";
+import { seenFrom } from "./core-path-testkit.ts";
 import { writeFaultyGit } from "./git-fault-fake.ts";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
@@ -259,12 +261,14 @@ describe("the tier scan re-hashes only what moved (#833)", () => {
 });
 
 describe("the snapshot sweep — per-session state goes with the session (mantahostels#419)", () => {
-	const snapshot = (sessionId: string) => store.paths.snapshot(sessionId);
-	const seed = (sessionId: string, ageMs: number) => {
+	const otherTree = "/elsewhere/.claude/worktrees/s1";
+	const snapshot = (sessionId: string, tree?: string) =>
+		store.paths.snapshot(sessionId, tree);
+	const seed = (sessionId: string, ageMs: number, tree?: string) => {
 		fs.mkdirSync(store.paths.snapshotsDir(), { recursive: true });
-		fs.writeFileSync(snapshot(sessionId), "deadbeef scripts/x.py\n");
+		fs.writeFileSync(snapshot(sessionId, tree), "deadbeef scripts/x.py\n");
 		const when = Date.now() - ageMs;
-		fs.utimesSync(snapshot(sessionId), when / 1000, when / 1000);
+		fs.utimesSync(snapshot(sessionId, tree), when / 1000, when / 1000);
 	};
 	const pastWeek = 8 * 24 * 60 * 60 * 1000;
 
@@ -282,5 +286,42 @@ describe("the snapshot sweep — per-session state goes with the session (mantah
 
 		store.pruneAll(buildNoSessions);
 		expect(fs.existsSync(snapshot("bob"))).toBe(false);
+	});
+
+	it("spares a live session's snapshot of another worktree (#7367)", () => {
+		live(sb, "alice");
+		seed("alice", pastWeek, otherTree);
+
+		store.pruneAll(buildNoSessions);
+		expect(fs.existsSync(snapshot("alice", otherTree))).toBe(true);
+	});
+
+	it("still sweeps a finished session's aged snapshot of another worktree (#7367)", () => {
+		finished(sb, "bob");
+		seed("bob", pastWeek, otherTree);
+
+		store.pruneAll(buildNoSessions);
+		expect(fs.existsSync(snapshot("bob", otherTree))).toBe(false);
+	});
+});
+
+describe("the tier scan, one session in two worktrees — a baseline per tree (#7367)", () => {
+	const rel = "scripts/evidence-audit.py";
+	let wt = "";
+	const withWorktree = seededWorktreesRepo({ [rel]: "seeded\n" }, ["s1"]);
+
+	beforeEach(() => {
+		withWorktree.instantiate(sb.repo);
+		wt = fs.realpathSync(path.join(sb.repo, ".claude", "worktrees", "s1"));
+		live(sb, "alice");
+	});
+
+	it("keeps each tree's snapshot apart, so a change in one is no change in the other", () => {
+		seenFrom(sb.repo, () => store.scanChanged("alice"));
+		seenFrom(wt, () => store.scanChanged("alice"));
+		fs.writeFileSync(path.join(wt, rel), "the worktree's sed\n");
+
+		expect(seenFrom(sb.repo, () => store.scanChanged("alice"))).toEqual([]);
+		expect(seenFrom(wt, () => store.scanChanged("alice"))).toEqual([rel]);
 	});
 });
