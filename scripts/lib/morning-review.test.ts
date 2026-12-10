@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { type MinuteLine, readout, type TickRecord } from "./concurrency.js";
+import type { Incident, Kill } from "./earlyoom-kills.js";
 import { incidentTitle } from "./earlyoom-kills.js";
+import type { Idle, TrackerFinding } from "./idle-efforts.js";
 import { basisFaults } from "./issue-gate.js";
+import type {
+	LedgerLine,
+	PrimitivesReading,
+	RepoReading,
+	TableCommit,
+} from "./morning-review.js";
 import {
 	buildReviewTitle,
 	closeEdge,
@@ -15,6 +23,8 @@ import { buildEpisodeTitle } from "./process-runaways.js";
 import { buildAbsentRepos, buildRepoStart } from "./review-carry.js";
 import { titleFirstLinks } from "./title-first-links.js";
 
+type Reading = Parameters<typeof renderReview>[0];
+
 const SINCE = "2026-10-17T07:00:00Z";
 const NOW = "2026-10-18T07:00:00Z";
 const DAY = 24 * 60 * 60 * 1000;
@@ -24,13 +34,18 @@ const buildEntry = (
 	issue: number,
 	stillClose: boolean,
 	q = "Q",
-) => ({
+): LedgerLine => ({
 	at,
+	repo: "acme/a",
 	issue,
 	comment: `https://github.com/acme/a/issues/${issue}#issuecomment-${issue}`,
+	session: null,
 	question: q,
 	taken: { option: "(A) keep", figure: 55 },
+	runnerUp: { option: "(B) drop", figure: 45 },
+	rungs: { rulings: "none", web: "none", subagent: "none" },
 	stillClose,
+	reverse: "revert it",
 });
 
 const buildClosed = (number: number, closedAt: string, door?: string) => ({
@@ -62,10 +77,47 @@ const QUIET_PRIMITIVES = {
 	history: { commits: [], tip: HEAD, whyByTime: null },
 };
 
-const QUIET_KILLS = { incidents: [], tickets: new Map(), why: null };
-const QUIET_RUNAWAYS = { episodes: [], tickets: new Map(), why: null };
+const QUIET_KILLS: Reading["kills"] = {
+	incidents: [],
+	tickets: new Map(),
+	why: null,
+};
+const QUIET_RUNAWAYS: Reading["runaways"] = {
+	episodes: [],
+	tickets: new Map(),
+	why: null,
+};
 
-const renderWith = (overrides: object) =>
+const buildKill = (over: Partial<Kill>): Kill => ({
+	at: SINCE,
+	pid: 1,
+	uid: 1000,
+	name: "2.1.310",
+	kind: "Claude host",
+	jobId: null,
+	testRun: null,
+	gateRun: null,
+	badness: 690,
+	rssMiB: 450,
+	availMiB: 776,
+	swapFreeMiB: 0,
+	signals: 1,
+	...over,
+});
+
+const buildIncident = (
+	kills: Kill[],
+	over: Partial<Incident> = {},
+): Incident => ({
+	first: kills[0]?.at ?? SINCE,
+	last: kills.at(-1)?.at ?? SINCE,
+	kills,
+	unjoined: null,
+	testUnjoined: null,
+	...over,
+});
+
+const renderWith = (overrides: Partial<Reading>) =>
 	renderReview({
 		since: SINCE,
 		now: NOW,
@@ -84,8 +136,12 @@ const renderWith = (overrides: object) =>
 		...overrides,
 	});
 
-const QUIET_READING = {
+const QUIET_READING: RepoReading = {
 	checkout: "wfc",
+	repo: "acme/a",
+	entries: [],
+	closed: [],
+	stalls: [],
 	alarms: [],
 	closesSince: SINCE,
 	decisionsSince: SINCE,
@@ -95,14 +151,14 @@ const QUIET_READING = {
 };
 
 const render = (
-	repos: unknown[],
-	failed: unknown[] = [],
+	repos: Partial<RepoReading>[],
+	failed: Reading["failed"] = [],
 	previous: number | null = 7,
-	kills: unknown = QUIET_KILLS,
+	kills: Reading["kills"] = QUIET_KILLS,
 ) =>
 	renderWith({
 		previous,
-		repos: repos.map((r) => ({ ...QUIET_READING, ...(r as object) })),
+		repos: repos.map((r) => ({ ...QUIET_READING, ...r })),
 		failed,
 		kills,
 	});
@@ -111,7 +167,7 @@ describe("the next run's bookkeeping (#3844, #3934)", () => {
 	const buildReading = (
 		checkout: string,
 		repo: string,
-		primitives: object = QUIET_PRIMITIVES,
+		primitives: PrimitivesReading = QUIET_PRIMITIVES,
 	) => ({ checkout, repo, entries: [], stalls: [], closed: [], primitives });
 	const ReadOneHistory = [
 		buildReading("my wfc", "acme/a"),
@@ -374,42 +430,21 @@ describe("renderReview (#2011)", () => {
 			{ repo: "acme/a", entries: [], stalls: [], closed: [] },
 		]);
 		expect(quiet).toContain("## Memory kills\n\nNone in the window.\n");
-		const buildKilled = (
-			at: string,
-			pid: number,
-			name: string,
-			kind: string,
-		) => ({
-			at,
-			pid,
-			uid: 1000,
-			name,
-			kind,
-			jobId: null as string | null,
-			badness: 741,
-			rssMiB: 983,
-			availMiB: 776,
-			swapFreeMiB: 0,
-			signals: 1,
-		});
-		const incident = {
-			first: "2026-10-17T19:56:56.000Z",
-			last: "2026-10-17T19:57:00.000Z",
-			kills: [
-				buildKilled("2026-10-17T19:56:56.000Z", 1, "dbus-daemon", "other"),
-				{
-					...buildKilled(
-						"2026-10-17T19:57:00.000Z",
-						2,
-						"claude",
-						"headless run",
-					),
-					jobId: "0aaaaaaa",
-				},
-			],
-			unjoined: null,
-			testUnjoined: null,
-		};
+		const incident = buildIncident([
+			buildKill({
+				at: "2026-10-17T19:56:56.000Z",
+				pid: 1,
+				name: "dbus-daemon",
+				kind: "other",
+			}),
+			buildKill({
+				at: "2026-10-17T19:57:00.000Z",
+				pid: 2,
+				name: "claude",
+				kind: "headless run",
+				jobId: "0aaaaaaa",
+			}),
+		]);
 		const body = render(
 			[{ repo: "acme/a", entries: [], stalls: [], closed: [] }],
 			[],
@@ -444,7 +479,7 @@ describe("renderReview (#2011)", () => {
 			"2026-10-16T07:00:00+0000",
 			[3],
 		);
-		const lines = (runaways: object) =>
+		const lines = (runaways: Reading["runaways"]) =>
 			renderWith({ runaways }).split("## Process runaways\n\n")[1];
 		expect(lines(QUIET_RUNAWAYS)).toMatch(/^None in the window\.\n/);
 		const tickets = new Map([[buildEpisodeTitle(inside), 77]]);
@@ -469,33 +504,19 @@ describe("renderReview (#2011)", () => {
 	});
 
 	it("counts only kills inside the window, and says why the journal or the tracker did not read (#3094)", () => {
-		const buildAt = (iso: string, pid: number) => ({
-			at: iso,
-			pid,
-			uid: 1000,
-			name: "2.1.310",
-			kind: "Claude host",
-			jobId: null,
-			badness: 690,
-			rssMiB: 450,
-			availMiB: 776,
-			swapFreeMiB: 0,
-			signals: 1,
-		});
-		const edge = {
-			first: SINCE,
-			last: "2026-10-17T07:10:00Z",
-			kills: [buildAt(SINCE, 1), buildAt("2026-10-17T07:10:00Z", 2)],
-			unjoined: "journalctl --list-boots: denied",
-			testUnjoined: "journalctl --list-boots: denied",
-		};
-		const later = {
-			first: "2026-10-18T07:05:00Z",
-			last: "2026-10-18T07:05:00Z",
-			kills: [buildAt("2026-10-18T07:05:00Z", 3)],
-			unjoined: null,
-			testUnjoined: null,
-		};
+		const edge = buildIncident(
+			[
+				buildKill({ at: SINCE, pid: 1 }),
+				buildKill({ at: "2026-10-17T07:10:00Z", pid: 2 }),
+			],
+			{
+				unjoined: "journalctl --list-boots: denied",
+				testUnjoined: "journalctl --list-boots: denied",
+			},
+		);
+		const later = buildIncident([
+			buildKill({ at: "2026-10-18T07:05:00Z", pid: 3 }),
+		]);
 		const repos = [{ repo: "acme/a", entries: [], stalls: [], closed: [] }];
 		const body = render(repos, [], 7, {
 			incidents: [edge, later],
@@ -906,6 +927,7 @@ describe("stuck urgent (#2693)", () => {
 		number,
 		title: `Urgent ${number}`,
 		appliedAt: daysAgo(days),
+		agedFromCreation: false,
 		why,
 	});
 
@@ -952,7 +974,7 @@ describe("stuck urgent (#2693)", () => {
 describe("parked (#2725)", () => {
 	const at = (hours: number) =>
 		new Date(Date.parse(NOW) - hours * 60 * 60 * 1000).toISOString();
-	const buildParkedReading = (parked: unknown[]) => ({
+	const buildParkedReading = (parked: RepoReading["parked"]) => ({
 		repo: "acme/a",
 		entries: [],
 		stalls: [],
@@ -992,6 +1014,13 @@ describe("parked (#2725)", () => {
 	});
 });
 
+type HistoryInput =
+	| Omit<
+			Extract<PrimitivesReading["history"], { commits: unknown }>,
+			"tip" | "whyByTime"
+	  >
+	| Extract<PrimitivesReading["history"], { why: string }>;
+
 describe("primitives (#3465)", () => {
 	const Header =
 		"| Job | Primitive | Exemplar | Rule | Enforcing check |\n|---|---|---|---|---|";
@@ -1002,12 +1031,15 @@ describe("primitives (#3465)", () => {
 	const buildCommit = (
 		sha: string,
 		[before, after]: [string | null, string | null],
-		side = "local",
-	) => ({ sha, side, mergeBases: [], parents: [before], after });
+		side: TableCommit["side"] = "local",
+	): TableCommit => ({ sha, side, mergeBases: [], parents: [before], after });
 	const buildRepo = (
 		name: string,
-		primitives: { count: unknown; history: object },
-		entries: unknown[] = [],
+		primitives: {
+			count: PrimitivesReading["count"];
+			history: HistoryInput;
+		},
+		entries: LedgerLine[] = [],
 	) => ({
 		repo: name,
 		entries,
@@ -1172,7 +1204,27 @@ describe("the WSL currency section (#4082)", () => {
 });
 
 describe("the idle efforts section (#3644)", () => {
-	const idleRender = (idle: unknown) => renderWith({ idle });
+	const idleRender = (idle: Reading["idle"]) => renderWith({ idle });
+	const buildFinding = (over: Partial<TrackerFinding>): TrackerFinding => ({
+		repo: "acme/a",
+		served: true,
+		scopeChange: null,
+		holdsUnread: false,
+		loopWait: null,
+		error: null,
+		idle: [],
+		...over,
+	});
+	const buildIdle = (over: Partial<Idle>): Idle => ({
+		number: 1,
+		title: "Idle",
+		idleMs: 3 * DAY,
+		urgent: false,
+		heldAtCap: false,
+		heldOnLimit: false,
+		skip: null,
+		...over,
+	});
 	const section = (body: string) =>
 		body.slice(
 			body.indexOf("## Idle efforts"),
@@ -1182,15 +1234,7 @@ describe("the idle efforts section (#3644)", () => {
 	it("renders a damaged file's line above the trackers (#3918)", () => {
 		const body = idleRender({
 			loopRunning: true,
-			trackers: [
-				{
-					repo: "acme/a",
-					served: true,
-					scopeChange: null,
-					error: null,
-					idle: [],
-				},
-			],
+			trackers: [buildFinding({})],
 			damaged: ["/r/state is damaged (x)"],
 		});
 		expect(section(body)).toContain(
@@ -1206,28 +1250,19 @@ describe("the idle efforts section (#3644)", () => {
 			loopRunning: false,
 			damaged: [],
 			trackers: [
-				{
-					repo: "acme/a",
-					served: true,
-					scopeChange: null,
-					error: null,
-					idle: [],
-				},
-				{
+				buildFinding({}),
+				buildFinding({
 					repo: "acme/b",
 					served: false,
-					scopeChange: null,
-					error: null,
 					idle: [
-						{
+						buildIdle({
 							number: 8,
 							title: "Ship it",
 							idleMs: 3 * 24 * 60 * MIN,
 							urgent: true,
-							skip: null,
-						},
+						}),
 					],
-				},
+				}),
 			],
 		});
 		expect(section(body)).toContain(
