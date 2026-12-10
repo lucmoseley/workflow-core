@@ -66,7 +66,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		'while q; do X=/c; done; cd "$X"; gh y',
 		'for i in $L; do X=/c; done; cd "$X"; gh y',
 		'X=/d; for i in $L; do X=/c; done; cd "$X"; gh y',
-	])("doubts an assignment the walk may skip: %s (#6815)", (command) => {
+		'f() { if q; then X=/c; fi; cd "$X"; gh y; }',
+		'f() { case $Y in a) X=/c;; esac; cd "$X"; gh y; }',
+		'f() if q; then X=/c; else cd "$X"; gh y; fi',
+	])("doubts an assignment the walk may skip: %s (#6815, #7259)", (command) => {
 		expect(headCwds(command).at(-1)).toBe("gh=");
 		expect(headCwds(command, "/start", { X: "/e" }).at(-1)).toBe("gh=");
 	});
@@ -79,6 +82,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		['q && (X=/c; cd "$X"; gh y)', "gh=/c"],
 		['for i in $L; do X=/c; cd "$X"; gh y; done', "gh=/c"],
 		['q || true; X=/c; cd "$X"; gh y', "gh=/c"],
+		['f() { X=/c; cd "$X"; gh y; }', "gh=/c"],
 	])("keeps a sure assignment sure: %s (#6815)", (command, cwd) => {
 		expect(headCwds(command).at(-1)).toBe(cwd);
 	});

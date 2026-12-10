@@ -715,14 +715,24 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			).toMatchObject({ calls: [{ tree: SHARED }], logged: [] });
 	});
 
-	it("judges a function body's git once, at its definition, with no replay port, doubting an export there that a top-level one settles while the scope settles an assignment in a like body (#3997, #7259)", () => {
+	it("judges a function body's git once, at its definition, with no replay port, settling a body export as the scope settles a like body assignment (#3997, #7259)", () => {
 		expect(
 			trees(`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`),
-		).toEqual([SHARED]);
+		).toEqual([WORKTREE, SHARED]);
 		expect(
 			trees(`f() { d=${WORKTREE}/.git; GIT_DIR=$d git checkout x; }; f; f`),
 		).toEqual([WORKTREE, SHARED]);
 	});
+
+	it.each([
+		`f() { if c; then export GIT_DIR=${WORKTREE}/.git; fi; git checkout x; }; f`,
+		`f() { case $1 in a) export GIT_DIR=${WORKTREE}/.git;; esac; git checkout x; }; f`,
+	])(
+		"doubts a body export behind the body's leading if or case: %s (#7259)",
+		(command) => {
+			expect(trees(command)).toEqual([SHARED]);
+		},
+	);
 
 	it("settles a function body's or loop's export on each replay as it settles a like assignment there (#7247)", () => {
 		const replayed = (command: string) =>
@@ -733,7 +743,7 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			replayed(
 				`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`,
 			),
-		).toEqual([SHARED, WORKTREE, SHARED, WORKTREE, SHARED]);
+		).toEqual([WORKTREE, SHARED, WORKTREE, SHARED, WORKTREE, SHARED]);
 		expect(
 			replayed(`f() { d=${WORKTREE}/.git; GIT_DIR=$d git checkout x; }; f; f`),
 		).toEqual([WORKTREE, SHARED, WORKTREE, SHARED, WORKTREE, SHARED]);
@@ -776,6 +786,7 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		[`{ c && ${exportGitDir}; }; git checkout x`, doubted],
 		[`export() { :; }; c && ${exportGitDir} && git checkout x`, doubted],
 		[`export() { :; }; ${exportGitDir}; git checkout x`, doubted],
+		[`f() { ${exportGitDir}; git checkout x; }; export() { :; }; f`, doubted],
 		[
 			`f() { c && ${exportGitDir} && git checkout x; }; export() { :; }; f`,
 			doubted,

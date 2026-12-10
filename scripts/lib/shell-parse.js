@@ -10539,24 +10539,27 @@ const isEnclosedSure = (parsed, segIdx, ownRun) =>
 function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 	const groups = compoundSpans(parsed, extglobOn);
 	if (!groups) return false;
-	const enclosing = groups.filter(
-		({ from, to }) => segIdx >= from && segIdx <= to,
-	);
+	const enclosing = spansAround(groups, segIdx);
 	const floor = ownRun
-		? Math.max(
-				-1,
-				...enclosing
-					.filter(
-						({ from, opener, body }) =>
-							opener === "(" ||
-							LOOP_OPENERS.has(opener) ||
-							isDefinedBody(parsed, from, body),
-					)
-					.map(({ from }) => from),
-			)
-		: -1;
+		? enclosing
+				.filter(
+					({ from, opener, body }) =>
+						opener === "(" ||
+						LOOP_OPENERS.has(opener) ||
+						(opener === "{" && isDefinedBody(parsed, from, body)),
+				)
+				.reduce(
+					(/** @type {Compound | null} */ inner, span) =>
+						inner === null ||
+						span.from > inner.from ||
+						(span.from === inner.from && span.to < inner.to)
+							? span
+							: inner,
+					null,
+				)
+		: null;
 	return enclosing.every(({ from, to, opener, body }) => {
-		if (from <= floor) return true;
+		if (floor !== null && from <= floor.from && to >= floor.to) return true;
 		if (opener !== "{") return false;
 		const before = joinAt(parsed.joins, from);
 		return (
@@ -11066,7 +11069,7 @@ function trackExport(walk, own, segIdx) {
 		segIdx,
 		literalTexts(own, walk.scope.spans)[0] ?? head,
 	);
-	const sure = !shadowed && isSureWrite(walk, segIdx, { ownRun: false });
+	const sure = !shadowed && isSureWrite(walk, segIdx, { ownRun: true });
 	const chainEnd = sure || shadowed ? null : andChainEnd(walk, segIdx);
 	const args = exportArgs(rest, walk.scope.spans).filter(({ name }) =>
 		GIT_ENV_NAME.test(name),
