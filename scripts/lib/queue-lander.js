@@ -1582,21 +1582,20 @@ const isSettledOffMain = (d) =>
  * @param {Drop} d
  * @returns {string|null}
  */
-function mainHolding(s, d) {
+function heldOnMainHow(s, d) {
 	const how = s.carriageOnMain(d.sha);
 	if (how !== null) return how;
+	const work = workOf(d.name);
+	const sameWork = s.drops.filter(
+		(x) => x.sha !== d.sha && workOf(x.name) === work,
+	);
+	if (sameWork.length === 0) return null;
 	const id = s.codeDiffOnMain(d.sha);
 	if (id === null) return null;
-	const work = workOf(d.name);
-	const twins = newestFirst(
-		s.drops.filter(
-			(x) =>
-				x.sha !== d.sha &&
-				workOf(x.name) === work &&
-				s.codeDiffOnMain(x.sha) === id,
-		),
+	const sameCode = newestFirst(
+		sameWork.filter((x) => s.codeDiffOnMain(x.sha) === id),
 	);
-	for (const x of twins) {
+	for (const x of sameCode) {
 		const held = s.carriageOnMain(x.sha);
 		if (held !== null)
 			return `its code diff matches \`${x.ref}\` at ${x.sha}, which \`${VERIFIED_BRANCH}\` holds: ${held}`;
@@ -1617,7 +1616,7 @@ function reapCarriage(s, d, main) {
 			d.settled ?? { ref: VERIFIED_BRANCH, sha: main, how: EARLIER_SETTLING }
 		);
 	const how =
-		mainHolding(s, d) ??
+		heldOnMainHow(s, d) ??
 		(s.hasLandedAfter(d.name, d.at) ? landedAfterHow(d) : null);
 	return how === null ? null : { ref: VERIFIED_BRANCH, sha: main, how };
 }
@@ -1645,7 +1644,7 @@ function dropDecision(s, main, skip) {
 		),
 	);
 	for (const d of standing) {
-		const onMain = mainHolding(s, d);
+		const onMain = heldOnMainHow(s, d);
 		if (onMain !== null)
 			return settleAction(s, d, {
 				ref: VERIFIED_BRANCH,
@@ -3246,12 +3245,13 @@ async function step(deps, before, log) {
 		carriageOnMain: (sha) =>
 			refs.main === null ? null : carriage(sha, refs.main),
 		carriageOn: carriage,
-		codeDiffOnMain: (sha) =>
-			refs.main === null
-				? null
-				: readOnce(run.codeDiffs, `${sha}@${refs.main}`, () =>
-						deps.git.codeDiffId(sha, /** @type {string} */ (refs.main)),
-					),
+		codeDiffOnMain: (sha) => {
+			const { main } = refs;
+			if (main === null) return null;
+			return readOnce(run.codeDiffs, `${sha}@${main}`, () =>
+				deps.git.codeDiffId(sha, main),
+			);
+		},
 		isClaimed: (ticket) =>
 			readOnce(run.claimed, `${ticket}`, () => deps.isClaimed(ticket)),
 		hasLanderCode: (sha) =>

@@ -136,18 +136,30 @@ function readLocalCommits(root, shas) {
 	if (shas.length === 0) return [];
 	let printed;
 	try {
-		printed = execGit(["cat-file", "--batch-check=%(objectname)"], {
-			cwd: root,
-			encoding: "utf8",
-			stdio: ["pipe", "pipe", "pipe"],
-			timeout: LANDER_GIT_TIMEOUT_MS,
-			input: shas.map((sha) => `${sha}^{commit}\n`).join(""),
-		});
+		printed = readGitFed(
+			root,
+			["cat-file", "--batch-check=%(objectname)"],
+			shas.map((sha) => `${sha}^{commit}\n`).join(""),
+		);
 	} catch {
 		return [];
 	}
 	return printed.split("\n").filter((line) => shas.includes(line));
 }
+
+/**
+ * @param {string} root
+ * @param {string[]} args
+ * @param {string} input
+ */
+const readGitFed = (root, args, input) =>
+	execGit(args, {
+		cwd: root,
+		encoding: "utf8",
+		stdio: ["pipe", "pipe", "pipe"],
+		timeout: LANDER_GIT_TIMEOUT_MS,
+		input,
+	});
 
 /**
  * @param {string} root
@@ -210,7 +222,7 @@ function isAbsorbedOn(root, sha, of, derived) {
  * @param {ReadonlySet<string>} derived
  * @returns {string|null}
  */
-function codeDiffId(root, sha, of, derived) {
+function readCodeDiffId(root, sha, of, derived) {
 	if (commitSha(root, sha) === null) return null;
 	let base;
 	try {
@@ -222,6 +234,8 @@ function codeDiffId(root, sha, of, derived) {
 	const patch = readGit(root, [
 		"diff",
 		"--no-renames",
+		"--full-index",
+		"--binary",
 		base,
 		sha,
 		"--",
@@ -229,14 +243,9 @@ function codeDiffId(root, sha, of, derived) {
 		...[...derived].map((file) => `:(exclude,top)${file}`),
 	]);
 	if (patch === "") return null;
-	const id = execGit(["patch-id", "--stable"], {
-		cwd: root,
-		encoding: "utf8",
-		stdio: ["pipe", "pipe", "pipe"],
-		timeout: LANDER_GIT_TIMEOUT_MS,
-		input: patch,
-	});
-	return String(id).split(" ")[0] || null;
+	return readGitFed(root, ["patch-id", "--stable"], patch)
+		.split(" ", 1)
+		.join("");
 }
 
 const RELANDS_TRAILER = "Relands";
@@ -472,7 +481,6 @@ function createRemoteRef(root, branch, sha) {
 }
 
 module.exports = {
-	codeDiffId,
 	createRemoteRef,
 	deleteRemoteRef,
 	GATED_COMMIT_TIMEOUT_MS,
@@ -489,6 +497,7 @@ module.exports = {
 	PUSH_TIMEOUT_MS,
 	pushRemote,
 	readConflictedFiles,
+	readCodeDiffId,
 	readGit,
 	readRemoteHeads,
 	remote,
