@@ -13,6 +13,9 @@ const {
 	backgroundPlaces,
 	chainAt,
 	commandFallback,
+	isBareRedirect,
+	isRedirectOpener,
+	isStuckRedirectOpener,
 	joinPlaces,
 	operatorAfter,
 	parseCommand,
@@ -159,10 +162,6 @@ function swap(words, drop, put) {
 	return null;
 }
 
-const REDIRECT_OPENER = /^(?:\d+|\{\w+\}|&)?[<>]/;
-const STUCK_REDIRECT_OPENER = /^&?[<>]/;
-const BARE_REDIRECT = /^(?:\d+|\{\w+\}|&)?(?:[<>]+&?|>\||<<-)$/;
-
 /**
  * #7216
  * @param {string[]} words @param {number} at @param {string[]} drop
@@ -175,14 +174,14 @@ function matchDrop(words, at, drop) {
 	/** @param {string} redirect @returns {number} */
 	const keep = (redirect) => {
 		kept.push(redirect);
-		const target = BARE_REDIRECT.test(redirect) ? words[i] : undefined;
+		const target = isBareRedirect(redirect) ? words[i] : undefined;
 		if (target === undefined) return 0;
 		kept.push(target);
 		return 1;
 	};
 	for (const [j, w] of drop.entries()) {
 		for (let word = words[i]; j > 0 && word !== undefined; word = words[i]) {
-			if (!REDIRECT_OPENER.test(word) || word === w) break;
+			if (!isRedirectOpener(word) || word === w) break;
 			i++;
 			i += keep(word);
 		}
@@ -191,11 +190,7 @@ function matchDrop(words, at, drop) {
 		i++;
 		if (word === w) continue;
 		const rest = word.slice(w.length);
-		if (
-			!word.startsWith(w) ||
-			/^\d+$/.test(w) ||
-			!STUCK_REDIRECT_OPENER.test(rest)
-		)
+		if (!word.startsWith(w) || /^\d+$/.test(w) || !isStuckRedirectOpener(rest))
 			return null;
 		i += keep(rest);
 	}
@@ -430,7 +425,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		if (!at) return null;
 		if (cover.quotedRest.length === 0) return dropWord(at, text);
 		const { from, last } = typedEnds(at);
-		const stuck = STUCK_REDIRECT_OPENER.test(text.slice(last + 1)) ? " " : "";
+		const stuck = isStuckRedirectOpener(text.slice(last + 1)) ? " " : "";
 		return { from, to: last + 1, put: cover.quotedRest.join(" ") + stuck };
 	};
 	/** @param {Judged} cmd @param {number} segIdx */

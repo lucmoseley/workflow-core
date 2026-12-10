@@ -680,6 +680,24 @@ function parseFirstRedirect(word) {
 /** @param {string} word */
 const wordBeforeRedirect = (word) => parseFirstRedirect(word)?.before ?? word;
 
+/** @param {string} text */
+const parseLeadingRedirect = (text) => {
+	const cut = parseFirstRedirect(text);
+	return cut?.before === "" ? cut : null;
+};
+
+/** @param {string} word */
+const isRedirectOpener = (word) => parseLeadingRedirect(word) !== null;
+
+/** #7216 @param {string} text */
+const isStuckRedirectOpener = (text) => {
+	const fd = parseLeadingRedirect(text)?.fd;
+	return fd === "" || fd === "&";
+};
+
+/** @param {string} word */
+const isBareRedirect = (word) => parseLeadingRedirect(word)?.rest === "";
+
 /** @param {string} before @param {string} from */
 function parseOperator(before, from) {
 	let pre = before;
@@ -13151,6 +13169,9 @@ module.exports = {
 	walkGit,
 	unsetText,
 	wordBeforeRedirect,
+	isRedirectOpener,
+	isStuckRedirectOpener,
+	isBareRedirect,
 	isTruncatingRedirect,
 	BASH_SPACE: SPACE,
 };
