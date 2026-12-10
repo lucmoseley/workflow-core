@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const fs = require("node:fs");
 const zlib = require("node:zlib");
 const { runCheck } = require("./lib/check");
@@ -41,9 +41,6 @@ const LEAP_GAP = 0.03;
 
 // measured 0.12 s, 3.9 s on a degraded bridge, #4081
 const WINDOWS_READ_TIMEOUT_MS = 5000;
-
-/** Measured at about 8 KB for the 11 boots retained on 3 Nov 2026; this is ~130x that (#4081). */
-const WINDOWS_MAX_BUFFER = 1024 * 1024;
 
 const UNKNOWN_TIME = "an unknown time";
 
@@ -254,7 +251,7 @@ function readKernelHz() {
  * @returns {number[]}
  */
 function readWindowsBoots() {
-	const res = spawnSync(
+	const res = spawnRaw(
 		process.env.WFC_WEVTUTIL || "wevtutil.exe",
 		[
 			"qe",
@@ -263,11 +260,9 @@ function readWindowsBoots() {
 			"/f:xml",
 		],
 		{
-			encoding: "utf8",
 			timeout: WINDOWS_READ_TIMEOUT_MS,
 			killSignal: "SIGKILL",
 			stdio: ["ignore", "pipe", "ignore"],
-			maxBuffer: WINDOWS_MAX_BUFFER,
 		},
 	);
 	if (res.error || res.status !== 0) return [];

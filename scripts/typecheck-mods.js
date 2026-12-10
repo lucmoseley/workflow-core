@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { compareVersions } = require("./lib/compare-versions.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -104,13 +103,10 @@ function main() {
 			);
 			continue;
 		}
-		const r = spawnSync(
+		const r = spawnRaw(
 			process.execPath,
 			[tsc, "-p", project, ...(checkers ? ["--checkers", checkers] : [])],
-			{
-				encoding: "utf8",
-				maxBuffer: CHILD_MAX_BUFFER,
-			},
+			{ timeout: NO_TIMEOUT },
 		);
 		if (r.error) {
 			writeFd(2, `typecheck-mods: tsc did not run (${r.error.message})\n`);

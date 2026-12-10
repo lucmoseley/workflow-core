@@ -96,7 +96,6 @@
  * which is the answer that would pass the commit. The INDEX side is the
  * exception and deliberately: its SKIP is a SUBJECT skip, above.
  */
-const { spawnSync } = require("node:child_process");
 const { EMPTY_TREE, spawnGitSync } = require("./git.js");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -170,6 +169,7 @@ function exitFinished(code) {
 }
 
 const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.mts");
+const { CHILD_TIMEOUT_MS, NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 const { stripNodeExt } = require("./test-kind.mts");
@@ -524,7 +524,9 @@ function indexTree(privateIndex) {
 function extractTree(rev, dir) {
 	const tar = path.join(dir, "tree.tar");
 	git(["archive", "--format=tar", "-o", tar, rev], `extracting ${rev}`);
-	const x = spawnSync("tar", ["-xf", tar, "-C", dir], { encoding: "utf8" });
+	const x = spawnRaw("tar", ["-xf", tar, "-C", dir], {
+		timeout: CHILD_TIMEOUT_MS,
+	});
 	if (x.error || x.status !== 0)
 		throw brokenError(
 			`could not unpack ${rev}: ${(x.stderr || "").trim() || x.error?.message}`,
@@ -622,12 +624,11 @@ function reread(dir, label, { stream, side, code, sink, env }, args) {
 	if (self === undefined)
 		throw brokenError(`no checker script is named to re-run over ${label}.`);
 	const live = sink === FD_SINK;
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[self, "--root", dir, "--json", ...args],
 		{
-			encoding: "utf8",
-			maxBuffer: MAX_BUFFER,
+			timeout: NO_TIMEOUT,
 			stdio: ["ignore", "pipe", sideStderr(stream, live)],
 			env: {
 				...process.env,

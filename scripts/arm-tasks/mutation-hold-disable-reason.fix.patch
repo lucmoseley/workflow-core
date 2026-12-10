@@ -989,10 +989,9 @@ index bf77dcf42..1993a7b10 100644
 diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
 --- a/scripts/mutation-hold-gate.js
 +++ b/scripts/mutation-hold-gate.js
-@@ -1,32 +1,42 @@
+@@ -1,11 +1,12 @@
  #!/usr/bin/env node
-+const { spawnSync } = require("node:child_process");
-+const { withoutLateEpipe } = require("./lib/child-failure.js");
++const { spawnRaw } = require("./lib/child-spawn.js");
  const {
  	execGit,
  	gitCommonDirOrThrow,
@@ -1004,12 +1003,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  const os = require("node:os");
  const path = require("node:path");
  const { pathToFileURL } = require("node:url");
- const { writeFileAtomic } = require("./lib/atomic-write.js");
- const { parseOrCode } = require("./lib/cli-args.js");
- const { caught } = require("./lib/caught.js");
-+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
- const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
- const { readText } = require("./lib/file-read.js");
+@@ -17,16 +18,23 @@
  const { compareVersions } = require("./lib/compare-versions.js");
  const { shellQuote } = require("./lib/sh-quote.mts");
  const { failOpenLogger } = require("./lib/fail-open-logger.js");
@@ -1035,7 +1029,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  
  const USAGE =
  	"usage: node mutation-hold-gate.js [--due | --pre-lock | --seed]   (from .husky/pre-commit, commit-paths with a flag, or --seed by hand)\n";
-@@ -43,8 +53,13 @@ const isMutable = (p) => MUTABLE.test(p) && !TEST_NAME.test(p);
+@@ -43,8 +51,13 @@
  /* #1901 */
  const RED_INITIAL = "There were failed tests in the initial test run";
  
@@ -1050,7 +1044,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  
  const REFUSING = new Set(["Survived", "NoCoverage"]);
  const PASSING = new Set(["Killed", "Timeout", "Ignored"]);
-@@ -90,7 +105,18 @@ const CORE_DEFAULT = { testRunner: TEST_RUNNER, coverageAnalysis: "perTest" };
+@@ -90,7 +103,18 @@
  const POOL = "forks";
  const DISABLE_TYPE_CHECKS = false;
  
@@ -1069,7 +1063,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  
  const CACHE_NAME = "wfc-mutation-incremental.json";
  
-@@ -244,8 +270,22 @@ const addedRanges = (hunks) =>
+@@ -244,8 +268,22 @@
  		.map((h) => ({ start: h.newStart, end: h.newStart + h.newCount - 1 }));
  
  /**
@@ -1094,7 +1088,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {string} logLine
   */
  function reportFailOpen(stderrLine, logLine) {
-@@ -254,8 +294,365 @@ function reportFailOpen(stderrLine, logLine) {
+@@ -254,8 +292,361 @@
  }
  
  /**
@@ -1179,22 +1173,18 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
 +		"WFC_MUTATION_COMMENTS_TIMEOUT_MS",
 +		COMMENTS_TIMEOUT_MS,
 +	);
-+	const r = withoutLateEpipe(
-+		spawnSync(process.execPath, [STRYKER_COMMENTS], {
-+			input: JSON.stringify({ root, strykerConfig, entries }),
-+			encoding: "utf8",
-+			// #2727
-+			stdio: ["pipe", "ignore", "pipe", "pipe"],
-+			maxBuffer: CHILD_MAX_BUFFER,
-+			timeout,
-+		}),
-+	);
++	const r = spawnRaw(process.execPath, [STRYKER_COMMENTS], {
++		input: JSON.stringify({ root, strykerConfig, entries }),
++		// #2727
++		stdio: ["pipe", "ignore", "pipe", "pipe"],
++		timeout,
++	});
 +	if (caught(r.error).code === "ETIMEDOUT")
 +		return { error: `timed out after ${timeout} ms` };
 +	/** @type {unknown} */
 +	let answer;
 +	try {
-+		answer = JSON.parse(r.output[RESULT_FD] ?? "");
++		answer = JSON.parse(r.output?.[RESULT_FD] ?? "");
 +	} catch {
 +		answer = null;
 +	}
@@ -1462,7 +1452,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {string[]} lines
   * @param {{start: {line: number, column: number}, end: {line: number, column: number}}} loc
   * @param {string} at
-@@ -591,8 +988,6 @@ function judge(report, ranges) {
+@@ -591,8 +982,6 @@
  }
  
  /**
@@ -1471,7 +1461,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {ConfigCopy[]} copies
   * @param {string[]} staged
   */
-@@ -609,11 +1004,16 @@ function readHeldRanges(copies, staged) {
+@@ -609,11 +998,16 @@
  		}
  	/** @type {Map<string, LineRange[]>} */
  	const ranges = new Map();
@@ -1491,7 +1481,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  }
  
  /**
-@@ -727,6 +1127,16 @@ function readRuleOrPointer() {
+@@ -727,6 +1121,16 @@
  	);
  }
  
@@ -1508,7 +1498,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  /**
   * @param {ReturnType<typeof runStryker>} run
   * @param {string[]} areas
-@@ -778,6 +1188,12 @@ function hold(mode) {
+@@ -778,6 +1182,12 @@
  		const missing = missingToolRefusal(root, HOOK_VOICE);
  		if (missing !== null) return refuse(missing);
  		const tree = gitOr(["write-tree"], "could not read the staged tree").trim();

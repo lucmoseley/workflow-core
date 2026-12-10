@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const { entryAt } = require("./list-entry.mts");
 const { noop } = require("./noop.js");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./child-spawn.js");
 const { isBuiltin } = require("node:module");
 const {
 	HASH_COMMENT_LINE,
@@ -200,13 +200,13 @@ let python = null;
  */
 function readPython() {
 	if (python) return python;
-	const r = spawnSync(
+	const r = spawnRaw(
 		"python3",
 		[
 			"-c",
 			"import sys; print('.'.join(map(str, sys.version_info))); print(' '.join(sys.builtin_module_names)); print(' '.join(sys.stdlib_module_names))",
 		],
-		{ encoding: "utf8" },
+		{ timeout: CHILD_TIMEOUT_MS },
 	);
 	const answer = r.status === 0 ? r.stdout.match(PYTHON_ANSWER) : null;
 	if (!answer)

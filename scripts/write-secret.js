@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { pidAlive } = require("./lib/arbiter-proc.js");
+const { CHILD_TIMEOUT_MS, spawnOrThrow } = require("./lib/child-spawn.js");
 const { asidePid, writeFileAtomic } = require("./lib/atomic-write.js");
 const {
 	LOCK_WAIT_MS,
@@ -327,10 +327,10 @@ function trustedLs() {
 function ls(...args) {
 	const bin = trustedLs();
 	if (bin === null) throw new Error("no root-owned ls at a fixed path");
-	return execFileSync(bin, args, {
-		encoding: "utf8",
+	return spawnOrThrow(bin, args, {
 		env: { LC_ALL: "C" },
 		stdio: ["ignore", "pipe", "ignore"],
+		timeout: CHILD_TIMEOUT_MS,
 	});
 }
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { asObject, isNumberOrNull } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { readText } = require("./lib/file-read.js");
@@ -71,9 +72,9 @@ function readResults(dir) {
 }
 
 const harnessVersion = () =>
-	(
-		spawnSync(claudeBin(), ["--version"], { encoding: "utf8" }).stdout ?? ""
-	).trim() || "an unknown harness";
+	spawnRaw(claudeBin(), ["--version"], {
+		timeout: CHILD_TIMEOUT_MS,
+	}).stdout.trim() || "an unknown harness";
 
 /**
  * @param {string} inFile

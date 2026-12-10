@@ -1,8 +1,8 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
 
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./child-spawn.js");
 const { readCommit } = require("./commit-sha.js");
 const { gitReader } = require("./git.js");
 const guardDigest = require("./guard-digest.js");
@@ -47,12 +47,14 @@ function extractHead(git) {
 	const tar = path.join(dir, ".head.tar");
 	const archived = git(["archive", "--format=tar", "-o", tar, "HEAD"], []);
 	if (!archived.ok) return { dir, error: archived.why };
-	const x = spawnSync("tar", ["-xf", tar, "-C", dir], { encoding: "utf8" });
+	const x = spawnRaw("tar", ["-xf", tar, "-C", dir], {
+		timeout: CHILD_TIMEOUT_MS,
+	});
 	fs.rmSync(tar, { force: true });
 	if (x.error || x.status !== 0)
 		return {
 			dir,
-			error: `tar could not unpack HEAD: ${x.error?.message ?? String(x.stderr).trim()}`,
+			error: `tar could not unpack HEAD: ${x.error?.message ?? x.stderr.trim()}`,
 		};
 	return { dir, error: null };
 }

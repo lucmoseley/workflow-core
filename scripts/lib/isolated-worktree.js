@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-const { execFileSync, spawnSync } = require("node:child_process");
 const {
 	execGit,
 	gitBinary,
@@ -13,7 +12,7 @@ const { pidAlive } = require("./arbiter-proc.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { isUnder } = require("./is-under.mts");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { writeFd } = require("./write-fd.js");
 const { readConfig } = require("./workflow-core-config.js");
 const { WORKTREES } = require("./worktree-dirs.js");
@@ -21,6 +20,13 @@ const { withMergeParents } = require("./merge-heads.js");
 const { SUITE_NOT_RUN_EXIT } = require("./suite-output.js");
 
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
+
+/** @type {ExecFn} */
+const execGitFn = (_file, args, options) =>
+	execGit(
+		args,
+		/** @type {import("node:child_process").ExecFileSyncOptions} */ (options),
+	);
 
 const ISOLATED_PREFIX = "isolated-";
 
@@ -105,7 +111,7 @@ function linkedIgnorePatterns(dir) {
 function removeIsolated(
 	root,
 	dir,
-	{ execFn = execFileSync, worktreeFs = fs, err = process.stderr } = {},
+	{ execFn = execGitFn, worktreeFs = fs, err = process.stderr } = {},
 ) {
 	unlinkArtefacts(dir, worktreeFs);
 	try {
@@ -147,7 +153,7 @@ function unlinkArtefacts(dir, worktreeFs = fs) {
 function sweepIsolated(
 	root,
 	{
-		execFn = execFileSync,
+		execFn = execGitFn,
 		worktreeFs = fs,
 		err = process.stderr,
 		alive = pidAlive,
@@ -208,7 +214,7 @@ function pruneWorktreeRegistrations(root, { execFn, err }) {
 function createIsolated(
 	root,
 	{
-		execFn = execFileSync,
+		execFn = execGitFn,
 		worktreeFs = fs,
 		pid = process.pid,
 		err = process.stderr,
@@ -302,8 +308,8 @@ function runInTree(
 	/** @type {NodeJS.ProcessEnv} */
 	const clean = scrubbedGitEnv(withMergeParents(root, env));
 	/** @type {ExecFn} */
-	const execFn = (file, args, options) =>
-		execFileSync(file, args, { ...options, env: clean });
+	const execFn = (_file, args, options) =>
+		execGit(args, { ...options, env: clean });
 	sweepIsolated(root, { execFn });
 	const made = createIsolated(root, { execFn, tree });
 	if (made.dir === null) return { error: made.error };
@@ -312,17 +318,16 @@ function runInTree(
 		const [file, args] = gate
 			? [process.execPath, [QUEUE_RUN, "--gate", "--tree", tree, "--", command]]
 			: ["sh", ["-c", 'sh -c "$1" </dev/null 2>&1', "sh", command]];
-		const r = spawnSync(file, args, {
+		const r = spawnRaw(file, args, {
 			cwd: made.dir,
 			env: clean,
 			stdio: ["ignore", "pipe", "inherit"],
-			encoding: "utf8",
-			maxBuffer: CHILD_MAX_BUFFER,
+			timeout: NO_TIMEOUT,
 		});
 		return {
 			error: null,
 			status: r.status,
-			output: r.stdout ?? "",
+			output: r.stdout,
 			spawnError: r.error,
 		};
 	} finally {

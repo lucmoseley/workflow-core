@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -20,6 +19,7 @@ const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { isRepoChecksReport } = require("./lib/repo-checks-reading.js");
 const { trimEndRun } = require("./lib/trim-run.mts");
 const { envNumber } = require("./lib/env-number.mts");
+const { spawnRaw } = require("./lib/child-spawn.js");
 
 const USAGE =
 	`usage: node ${scriptPath("deliver-to-session.js")} --reports | --ci | --paths\n` +
@@ -27,7 +27,7 @@ const USAGE =
 
 const DELIVERED = ["ci-status", "reap-finished-sessions"];
 
-/** @param {import("node:child_process").SpawnSyncReturns<string>} ran */
+/** @param {ReturnType<typeof spawnRaw>} ran */
 const whyFailed = (ran) =>
 	(ran.error?.message ?? ran.stderr ?? "").trim() || `exit ${ran.status}`;
 
@@ -249,10 +249,10 @@ function gateRuns() {
 
 /** @returns {CiEnvelope | null} */
 function recheckEnvelope() {
-	const ran = spawnSync(
+	const ran = spawnRaw(
 		process.execPath,
 		[CI_CHECK, "--notify", "--recheck", "--write", "--json", "--json-text"],
-		{ encoding: "utf8", timeout: CI_CHECK_TIMEOUT_MS },
+		{ timeout: CI_CHECK_TIMEOUT_MS },
 	);
 	/** @type {CiEnvelope | null} */
 	const envelope = orFallback(

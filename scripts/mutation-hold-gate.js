@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-const { spawnSync } = require("node:child_process");
-const { withoutLateEpipe } = require("./lib/child-failure.js");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const {
 	execGit,
 	gitCommonDirOrThrow,
@@ -14,7 +13,6 @@ const { pathToFileURL } = require("node:url");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { caught } = require("./lib/caught.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
 const { readText } = require("./lib/file-read.js");
 const { compareVersions } = require("./lib/compare-versions.js");
@@ -373,22 +371,18 @@ function readCommentsInChild(root, strykerConfig, entries) {
 		"WFC_MUTATION_COMMENTS_TIMEOUT_MS",
 		COMMENTS_TIMEOUT_MS,
 	);
-	const r = withoutLateEpipe(
-		spawnSync(process.execPath, [STRYKER_COMMENTS], {
-			input: JSON.stringify({ root, strykerConfig, entries }),
-			encoding: "utf8",
-			// #2727
-			stdio: ["pipe", "ignore", "pipe", "pipe"],
-			maxBuffer: CHILD_MAX_BUFFER,
-			timeout,
-		}),
-	);
+	const r = spawnRaw(process.execPath, [STRYKER_COMMENTS], {
+		input: JSON.stringify({ root, strykerConfig, entries }),
+		// #2727
+		stdio: ["pipe", "ignore", "pipe", "pipe"],
+		timeout,
+	});
 	if (caught(r.error).code === "ETIMEDOUT")
 		return { error: `timed out after ${timeout} ms` };
 	/** @type {unknown} */
 	let answer;
 	try {
-		answer = JSON.parse(r.output[RESULT_FD] ?? "");
+		answer = JSON.parse(r.output?.[RESULT_FD] ?? "");
 	} catch {
 		answer = null;
 	}

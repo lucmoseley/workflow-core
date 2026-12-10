@@ -1,18 +1,17 @@
 const { spawnGitSync } = require("./git.js");
-const { CHILD_MAX_BUFFER: MAX_BUFFER } = require("./child-buffer.mts");
 const { brokenError } = require("./outcome-error.js");
 const { GIT_MODE } = require("./git-mode.js");
 
 /**
  * @param {string[]} objects
  * @param {string} what
- * @param {{ cwd?: string, followSymlinks?: boolean, timeout?: number, maxBuffer?: number }} [opts]
+ * @param {{ cwd?: string, followSymlinks?: boolean, timeout?: number }} [opts]
  * @returns {({ type: string, body: Buffer } | null)[]}
  */
 function readObjectBatch(
 	objects,
 	what,
-	{ cwd, followSymlinks = false, timeout, maxBuffer = MAX_BUFFER } = {},
+	{ cwd, followSymlinks = false, timeout } = {},
 ) {
 	if (objects.length === 0) return [];
 	const batch = spawnGitSync(
@@ -21,7 +20,6 @@ function readObjectBatch(
 			cwd,
 			input: Buffer.from(`${objects.join("\n")}\n`, "utf8"),
 			encoding: "buffer",
-			maxBuffer,
 			timeout,
 		},
 	);

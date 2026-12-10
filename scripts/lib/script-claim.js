@@ -1,6 +1,6 @@
-const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { CLAIM_HELD_EXIT } = require("./arbiter-core.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 
 /**
  * @typedef {{ outcome: "claimed", warning?: string } | { outcome: "held", warning: string } | { outcome: "refused", why: string }} ClaimResult
@@ -18,13 +18,16 @@ function runArbiter(verb, args, { cmd, cwd, timeoutMs }) {
 				process.execPath,
 				[path.join(__dirname, "..", "session-arbiter.js"), verb, ...args],
 			];
-	return spawnSync(bin, binArgs, { cwd, encoding: "utf8", timeout: timeoutMs });
+	return spawnRaw(bin, binArgs, {
+		cwd,
+		timeout: timeoutMs ?? NO_TIMEOUT,
+	});
 }
 
-/** @param {import("node:child_process").SpawnSyncReturns<string>} r */
+/** @param {ReturnType<typeof spawnRaw>} r */
 function whyFailed(r) {
 	return (
-		`${r.stderr ?? ""}${r.stdout ?? ""}`.trim() ||
+		`${r.stderr}${r.stdout}`.trim() ||
 		r.error?.message ||
 		`the arbiter exited ${r.status ?? r.signal}`
 	);
@@ -59,7 +62,7 @@ function claimByArbiter(
 		timeoutMs,
 	});
 	if (r.status === 0) {
-		const warning = r.stderr?.trim();
+		const warning = r.stderr.trim();
 		return warning ? { outcome: "claimed", warning } : { outcome: "claimed" };
 	}
 	if (r.status === CLAIM_HELD_EXIT)

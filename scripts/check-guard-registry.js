@@ -14,7 +14,6 @@ const {
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const {
-	MAX_BUFFER,
 	againstRevs,
 	brokenError,
 	envInputs,
@@ -334,7 +333,6 @@ function listGit() {
 		],
 		{
 			encoding: "utf8",
-			maxBuffer: MAX_BUFFER,
 			env: { ...process.env, LC_ALL: "C" },
 		},
 	);
@@ -3414,7 +3412,6 @@ function gitUnder(ctx, ceiling, what, args) {
 			["-C", root, ...args],
 			{
 				encoding: "utf8",
-				maxBuffer: MAX_BUFFER,
 				stdio: ["ignore", "pipe", "pipe"],
 			},
 			`git ${args[0]}`,

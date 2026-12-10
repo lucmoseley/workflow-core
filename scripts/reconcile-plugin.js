@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // #5865
 
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
@@ -34,7 +33,7 @@ const {
 } = require("./lib/plugin-state.js");
 const { asObject } = require("./lib/json-shape.mts");
 const { walkAndCommit } = require("./lib/walk-and-commit.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { caught } = require("./lib/caught.js");
 const { readAncestorsOf } = require("./lib/proc-stat.js");
 const { readEnvironVar } = require("./lib/proc-environ.js");
@@ -47,10 +46,13 @@ const PS_LINE = /^(\d+)\s+(\S+)((?:\s.*)?)$/;
 
 /** @returns {string[][]} */
 function readClaudeSessions() {
-	const out = execFileSync(PS_BIN(), ["-eo", "pid=,args="], {
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
+	const ps = spawnRaw(PS_BIN(), ["-eo", "pid=,args="], {
+		timeout: CHILD_TIMEOUT_MS,
 	});
+	if (ps.error) throw ps.error;
+	if (ps.status !== 0)
+		throw new Error(`ps exited ${ps.status}: ${ps.stderr.trim()}`);
+	const out = ps.stdout;
 	/** @type {{ pid: string, argv0: string, args: string }[]} */
 	const procs = [];
 	for (const line of out.split("\n")) {

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ignoreFailure } = require("./lib/caught.js");
 const { gitCommonDir, gitOrNull } = require("./lib/git.js");
@@ -23,12 +22,10 @@ const CLI = {
  * @returns {string | null}
  */
 const git = (root, args, input) =>
-	gitOrNull(["-C", root, ...args], {
-		maxBuffer: CHILD_MAX_BUFFER,
-		...(input === undefined
-			? {}
-			: { input, stdio: ["pipe", "pipe", "ignore"] }),
-	});
+	gitOrNull(
+		["-C", root, ...args],
+		input === undefined ? {} : { input, stdio: ["pipe", "pipe", "ignore"] },
+	);
 
 /** @param {string | null} out */
 const lines = (out) => (out ?? "").split("\n").filter(Boolean);

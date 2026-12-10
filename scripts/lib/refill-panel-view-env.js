@@ -1,5 +1,5 @@
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./child-spawn.js");
 
 /**
  * @param {number} pid
@@ -32,7 +32,7 @@ function readViewColumns(
 	pid,
 	readLink = fs.readlinkSync,
 	readSize = (tty) =>
-		spawnSync("stty", ["-F", tty, "size"], { encoding: "utf8" }).stdout ?? "",
+		spawnRaw("stty", ["-F", tty, "size"], { timeout: CHILD_TIMEOUT_MS }).stdout,
 ) {
 	let tty;
 	try {

@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const {
 	buildBlockText,
 	buildVerdict,
 	readTicks,
 } = require("./lib/concurrency.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { writeFd } = require("./lib/write-fd.js");
 const {
@@ -19,17 +18,13 @@ const {
 // #3496 guess, over ten times one ~5 s run
 const ADMISSION_TIMEOUT_MS = 60_000;
 
-/** @type {import("node:child_process").SpawnSyncReturns<string> | undefined} */
+/** @type {ReturnType<typeof spawnRaw> | undefined} */
 let liveAdmission;
 const readLiveAdmission = () => {
-	liveAdmission ??= spawnSync(
+	liveAdmission ??= spawnRaw(
 		process.execPath,
 		[path.join(__dirname, "admission.js"), "--json", "--skip-allowance"],
-		{
-			encoding: "utf8",
-			timeout: ADMISSION_TIMEOUT_MS,
-			maxBuffer: CHILD_MAX_BUFFER,
-		},
+		{ timeout: ADMISSION_TIMEOUT_MS },
 	);
 	return liveAdmission;
 };

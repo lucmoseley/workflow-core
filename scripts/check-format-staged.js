@@ -22,7 +22,7 @@ const { scriptPath } = require("./lib/script-path.js");
 /**
  * @typedef {(tag: "UNFORMATTED" | "UNPARSEABLE", p: string, message: string) => void} Refuse
  * @typedef {{ readStagedBlob: (p: string) => string, refuse: Refuse }} Judge
- * @typedef {import("node:child_process").SpawnSyncReturns<string>} RuffRun
+ * @typedef {import("./lib/child-spawn.js").SpawnResult} RuffRun
  */
 
 /**

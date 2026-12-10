@@ -1,6 +1,5 @@
-const { spawnSync } = require("node:child_process");
 const path = require("node:path");
-const { withoutLateEpipe } = require("./child-failure.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { coreRoot } = require("./script-path.js");
 
 // #5383 measured triggers at 0.02-0.11 s
@@ -14,16 +13,13 @@ const TIMEOUT_MS = 9000;
 function buildHostPorts(_env, scripts = path.join(coreRoot(), "scripts")) {
 	return {
 		runShellGuard: (script, payload) => {
-			const r = withoutLateEpipe(
-				spawnSync("bash", [path.join(scripts, script)], {
-					input: JSON.stringify(payload),
-					encoding: "utf8",
-					timeout: TIMEOUT_MS,
-				}),
-			);
+			const r = spawnRaw("bash", [path.join(scripts, script)], {
+				input: JSON.stringify(payload),
+				timeout: TIMEOUT_MS,
+			});
 			if (r.error || r.status !== 0)
 				throw new Error(
-					`${script}: ${r.error?.message ?? `exit ${r.status}`} ${r.stderr ?? ""}`.trim(),
+					`${script}: ${r.error?.message ?? `exit ${r.status}`} ${r.stderr}`.trim(),
 				);
 			return r.stdout;
 		},

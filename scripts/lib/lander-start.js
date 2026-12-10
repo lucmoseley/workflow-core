@@ -1,7 +1,7 @@
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { gitOrNull } = require("./git.js");
 const { rotateOversized } = require("./log-rotate.js");
 const { markersDir } = require("./marker-root.js");
@@ -123,9 +123,8 @@ function runStartLander(
 	root,
 	{ script = path.join(__dirname, "..", "start-lander.js"), args = [] },
 ) {
-	const r = spawnSync(process.execPath, [script, ...args], {
+	const r = spawnRaw(process.execPath, [script, ...args], {
 		cwd: root,
-		encoding: "utf8",
 		timeout: START_TIMEOUT_MS,
 	});
 	if (r.status !== 0)
