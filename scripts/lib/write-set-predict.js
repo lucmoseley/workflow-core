@@ -41,9 +41,13 @@ function predictedSizeOf({ bodyLength, pathCount, sectionCount }) {
 	return "medium";
 }
 
+// #7302
+const PATH_LIKE = /[./]/;
+
 /** @param {string} token @param {string[]} files */
 const resolveToken = (token, files) => {
 	if (files.includes(token)) return token;
+	if (!PATH_LIKE.test(token)) return null;
 	const hits = files.filter((f) => f.endsWith(`/${token}`));
 	return hits.length === 1 ? hits[0] : null;
 };
@@ -63,6 +67,32 @@ function pathsNamedIn(body, files) {
 	return [...found].sort();
 }
 
+const MODULE_NAME = "[a-z0-9]+(?:-[a-z0-9]+)+";
+const MODULE_FILE = new RegExp(
+	`^(?:.*/)?(${MODULE_NAME})\\.(?:[cm]?js|[cm]?ts)$`,
+);
+const MODULE_WORD = new RegExp(
+	`(?<![\\w./-])${MODULE_NAME}(?![\\w/-]|\\.\\w)`,
+	"g",
+);
+
+// #7302
+/** @param {string} text @param {string[]} files */
+function modulesNamedIn(text, files) {
+	/** @type {Map<string, string|null>} */
+	const byName = new Map();
+	for (const f of files) {
+		const name = MODULE_FILE.exec(f)?.[1];
+		if (name) byName.set(name, byName.has(name) ? null : f);
+	}
+	const found = new Set();
+	for (const [word] of text.matchAll(MODULE_WORD)) {
+		const hit = byName.get(word);
+		if (hit) found.add(hit);
+	}
+	return [...found];
+}
+
 /** @param {Issue} issue @param {Tracked} tracked */
 function predict(issue, tracked) {
 	if (!tracked?.ok)
@@ -74,7 +104,13 @@ function predict(issue, tracked) {
 			writeSet: [],
 		};
 
-	const set = new Set(pathsNamedIn(issue?.body, tracked.files));
+	const set = new Set([
+		...pathsNamedIn(issue?.body, tracked.files),
+		...modulesNamedIn(
+			`${issue?.title ?? ""}\n${issue?.body ?? ""}`,
+			tracked.files,
+		),
+	]);
 	if (DOC_MAP_HINT.test(String(issue?.body ?? ""))) set.add(DOC_MAP);
 	if (set.has(ROADMAP) || set.has(DIGEST)) {
 		set.add(ROADMAP);
