@@ -24,6 +24,7 @@ import { readGate } from "./suite-concurrency-host.js";
 import type { GateDenial, MarkerFs } from "./suite-queue.js";
 import {
 	armSeatSignals,
+	directMark,
 	gateDenies,
 	heldMarker,
 	heldSeat,
@@ -2387,6 +2388,152 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 				TSC_PEAK_MB - 400 + SUITE_PEAK_MB - 400,
 			);
 			expect(readQueuesClimbMb("off-rung", m)).toBe(TSC_PEAK_MB - 400);
+		});
+
+		describe("a run started unqueued, from its wrapper's start (#7323)", () => {
+			const Wrapper = "node scripts/run-vitest.js";
+			const partMb = (files: number) =>
+				launchChargeMb({
+					kind: "part",
+					files,
+					workers: Math.min(files, WHOLE_SUITE_WORKERS),
+				});
+			const marked = (suiteDir: string, pid: number, files: number) =>
+				directMark({
+					weight: buildWeighed(files),
+					queueDir: suiteDir,
+					pid,
+					alive,
+				});
+			const setup = () => {
+				const { suiteDir } = queues();
+				vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+				return suiteDir;
+			};
+
+			it("charges two runs admitted back to back each other's undrawn peak while both build their worktrees", () => {
+				const suiteDir = setup();
+				marked(suiteDir, 11, 4);
+				marked(suiteDir, 12, 1);
+				const m = buildMachine({
+					11: `${Wrapper} a.test.ts b.test.ts c.test.ts d.test.ts`,
+					12: `${Wrapper} e.test.ts`,
+				});
+				for (const scope of ["all", "off-rung"] as const) {
+					expect(readQueuesClimbMb(scope, { ...m, self: 12 })).toBe(
+						partMb(4) - 400,
+					);
+					expect(readQueuesClimbMb(scope, { ...m, self: 11 })).toBe(
+						partMb(1) - 400,
+					);
+					expect(readQueuesClimbMb(scope, m)).toBe(
+						partMb(4) - 400 + partMb(1) - 400,
+					);
+				}
+			});
+
+			it("charges a run once its vitest main is on `ps`: on its marker, never also on its line", () => {
+				const suiteDir = setup();
+				marked(suiteDir, 11, 2);
+				const m = buildMachine(
+					{
+						11: `${Wrapper} a.test.ts b.test.ts`,
+						33: `${Vitest} a.test.ts b.test.ts`,
+					},
+					{ 33: 11 },
+				);
+				expect(readQueuesClimbMb("all", m)).toBe(partMb(2) - 400);
+				expect(readQueuesClimbMb("off-rung", m)).toBe(0);
+			});
+
+			it("charges the peak its admission stamps, or its size once weighed", () => {
+				const suiteDir = setup();
+				const run = marked(suiteDir, 11, 1);
+				const m = { ...buildMachine({}), treePssKb: () => 0 };
+				run.spawned({ chargeMb: 940 });
+				expect(readQueuesClimbMb("all", m)).toBe(940);
+				const touched = directMark({
+					weight: buildWeighed(null),
+					queueDir: suiteDir,
+					pid: 12,
+					alive,
+				});
+				expect(readQueuesClimbMb("all", m)).toBe(940 + SUITE_PEAK_MB);
+				touched.spawned({ weight: buildWeighed(3) });
+				expect(readQueuesClimbMb("all", m)).toBe(940 + partMb(3));
+			});
+
+			it("charges a queued suite waiter a direct run until its vitest main is on `ps`, the rung counting it then", () => {
+				const suiteDir = setup();
+				marked(suiteDir, 11, 2);
+				const setupOnly = buildMachine({
+					11: `${Wrapper} a.test.ts b.test.ts`,
+				});
+				expect(climbOn(suiteDir, setupOnly)).toBe(partMb(2) - 400);
+				const running = buildMachine(
+					{
+						11: `${Wrapper} a.test.ts b.test.ts`,
+						33: `${Vitest} a.test.ts b.test.ts`,
+					},
+					{ 33: 11 },
+				);
+				expect(climbOn(suiteDir, running)).toBe(0);
+			});
+
+			it("names a suite queue that will not read on a waiter's climb, its direct runs judged unseated", () => {
+				const suiteDir = setup();
+				marked(suiteDir, 11, 2);
+				const unread: string[] = [];
+				const refusing = {
+					...fs,
+					readdirSync: ((dir: string) => {
+						if (dir === suiteDir) throw new Error("EACCES");
+						return fs.readdirSync(dir);
+					}) as typeof fs.readdirSync,
+				};
+				const climb = seatStamps({
+					queueDir: suiteDir,
+					queueFs: refusing,
+					...buildMachine({}),
+					onUnread: (dir: string) => unread.push(dir),
+				}).climbMb();
+				expect(climb).toBe(partMb(2) - 400);
+				expect(unread).toEqual([suiteDir]);
+			});
+
+			it("sweeps a dead run's marker as the next run writes its own", () => {
+				const suiteDir = setup();
+				marked(suiteDir, 11, 2);
+				directMark({
+					weight: buildWeighed(2),
+					queueDir: suiteDir,
+					pid: 12,
+					alive: (pid: number) => pid !== 11,
+				});
+				expect(
+					fs.readdirSync(path.join(path.dirname(suiteDir), "wfc-suite-direct")),
+				).toEqual(["wfc-suite-queue-12.json"]);
+			});
+
+			it("charges none for a run under a queue seat, a dead or departed run, or the reader's own", () => {
+				const suiteDir = setup();
+				spawnedIn(suiteDir, 50);
+				marked(suiteDir, 11, 2);
+				const m = buildMachine({}, { 11: 50 });
+				expect(readQueuesClimbMb("all", m)).toBe(SUITE_PEAK_MB - 400);
+				const gone = marked(suiteDir, 12, 2);
+				expect(
+					readQueuesClimbMb("all", {
+						...m,
+						alive: (pid: number) => pid !== 12,
+					}),
+				).toBe(SUITE_PEAK_MB - 400);
+				expect(readQueuesClimbMb("all", { ...m, self: 12 })).toBe(
+					SUITE_PEAK_MB - 400,
+				);
+				gone.leave();
+				expect(readQueuesClimbMb("all", m)).toBe(SUITE_PEAK_MB - 400);
+			});
 		});
 
 		it("charges a part-suite its own peak, off its words or its launch record", () => {

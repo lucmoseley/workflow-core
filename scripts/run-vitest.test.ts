@@ -16,6 +16,7 @@ import {
 	firstCall,
 	isolateEach,
 	PACKAGE_JSON,
+	qdir,
 	REPO_ROOT,
 	renderFails,
 	repo,
@@ -329,6 +330,7 @@ describe("vitest's own temp dir (#5108)", () => {
 				},
 				root,
 				killCarrier: () => true,
+				queueDir: path.join(qdir(), "wfc-suite-queue"),
 			});
 		} finally {
 			stdout.mockRestore();
