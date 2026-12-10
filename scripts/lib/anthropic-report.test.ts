@@ -265,6 +265,9 @@ describe("a write naming no repo, run inside a clone", () => {
 	it.each([
 		"env -i GH_REPO=me/x gh issue create --title x",
 		"export GH_REPO=me/x; env -u OTHER gh issue create --title x",
+		"export GH_REPO=me/x; sudo -E gh issue create --title x",
+		"export GH_REPO=me/x; sudo --preserve-env=GH_REPO gh issue create --title x",
+		"sudo GH_REPO=me/x gh issue create --title x",
 	])(
 		"lets a GH_REPO the env wrapper leaves set override the clone (#7525): %s",
 		(call) => {

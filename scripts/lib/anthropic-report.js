@@ -17,7 +17,7 @@ const {
 	literal,
 	oneField,
 	possibleGhCalls,
-	wordsAfterClear,
+	envReadings,
 } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
@@ -33,6 +33,7 @@ const { trimEndRun } = require("./trim-run.mts");
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./shell-words.js").GhRepo} GhRepo
  * @typedef {import("./shell-words.js").GhCall} GhCall
+ * @typedef {import("./shell-words.js").EnvReading} EnvReading
  * @typedef {import("./guard-entry.js").Decision} Decision
  */
 
@@ -173,7 +174,7 @@ function judge(run, cmd) {
 	for (const cmdRun of cmd.runs()) {
 		if (descendsInto(cmdRun, cmd)) continue;
 		const at = {
-			ghEnv: ghEnvReadings(cmd.leading, cmdRun),
+			ghEnv: envReadings("GH_REPO", cmd.leading, cmdRun),
 			dirs: cmdRun.dirs,
 		};
 		for (const gh of possibleGhCalls(
@@ -186,24 +187,7 @@ function judge(run, cmd) {
 	judgeGluedAt(run, cmd);
 }
 
-/**
- * #7525
- * @param {string[]} leading
- * @param {Pick<CommandRun, "wrapperWords" | "envClears">} cmdRun
- * @returns {GhEnvWords[]}
- */
-function ghEnvReadings(leading, cmdRun) {
-	const last = wordsAfterClear("GH_REPO", leading, cmdRun);
-	const sure = wordsAfterClear("GH_REPO", leading, cmdRun, { sure: true });
-	return last.cleared === sure.cleared &&
-		last.words.length === sure.words.length
-		? [sure]
-		: [last, sure];
-}
-
-/** @typedef {{ words: string[], cleared: boolean }} GhEnvWords */
-
-/** @typedef {Command & { ghEnv: GhEnvWords[] }} GhAt */
+/** @typedef {Command & { ghEnv: EnvReading[] }} GhAt */
 
 /**
  * #7527
@@ -244,7 +228,7 @@ function judgeGluedAt(run, cmd) {
  * @param {Run} run
  * @param {Command} cmd
  * @param {GhCall} gh
- * @param {{ ghEnv: GhEnvWords[], dirs: () => import("./shell-dirs.js").Dirs }} at
+ * @param {{ ghEnv: EnvReading[], dirs: () => import("./shell-dirs.js").Dirs }} at
  */
 function judgeGh(run, cmd, gh, { ghEnv, dirs }) {
 	const cwds = dirs();
@@ -489,7 +473,7 @@ const readGhRepo = (repo, exported) => {
  * #7355
  * @param {Run} run
  * @param {Command} cmd
- * @param {GhEnvWords} env
+ * @param {EnvReading} env
  * @returns {GhRepoEnv}
  */
 function ghRepoEnv(run, cmd, { words, cleared }) {

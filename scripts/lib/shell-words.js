@@ -1020,7 +1020,7 @@ const WRAPPERS = new Map([
 
 /** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
 
-/** #7525 @typedef {{ at: number, only: string | null, except: string[], inScript?: true, possible?: true }} EnvClear */
+/** @typedef {{ at: number, only: string | null, except: string[], inScript?: true, possible?: true }} EnvClear */
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
 
@@ -1201,31 +1201,34 @@ function stepEnvEscape(split, next) {
  * @param {RunEnv} run
  */
 function carriesVar(name, leading, run) {
-	const last = wordsAfterClear(name, leading, run).words.findLast((w) =>
+	const last = envReadings(name, leading, run)[0].words.findLast((w) =>
 		w.startsWith(`${name}=`),
 	);
 	return last !== undefined && last.length > name.length + 1;
 }
+
+/** @typedef {{ words: string[], cleared: boolean }} EnvReading */
 
 /**
  * #7525
  * @param {string} name
  * @param {string[]} leading
  * @param {RunEnv} run
- * @param {{ sure?: boolean }} [only]
- * @returns {{ words: string[], cleared: boolean }}
+ * @returns {[EnvReading] | [EnvReading, EnvReading]}
  */
-function wordsAfterClear(name, leading, run, { sure = false } = {}) {
+function envReadings(name, leading, run) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
-	const from = Math.max(
-		-1,
-		...envClears
-			.filter((c) => clearsName(c, name) && !(sure && c.possible))
-			.map((c) => c.at),
-	);
-	return from < 0
-		? { words: wrapperWords, cleared: false }
-		: { words: wrapperWords.slice(from), cleared: true };
+	const clears = envClears.filter((c) => clearsName(c, name));
+	/** @param {EnvClear[]} cs */
+	const lastAt = (cs) => Math.max(-1, ...cs.map((c) => c.at));
+	/** @param {number} at @returns {EnvReading} */
+	const readFrom = (at) =>
+		at < 0
+			? { words: wrapperWords, cleared: false }
+			: { words: wrapperWords.slice(at), cleared: true };
+	const last = lastAt(clears);
+	const sure = lastAt(clears.filter((c) => !c.possible));
+	return last === sure ? [readFrom(sure)] : [readFrom(last), readFrom(sure)];
 }
 
 /**
@@ -1897,5 +1900,5 @@ module.exports = {
 	findStarts,
 	scanFlags,
 	gitValueFlags,
-	wordsAfterClear,
+	envReadings,
 };
