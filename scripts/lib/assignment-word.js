@@ -13,9 +13,38 @@ const isName = (text) => WHOLE_NAME.test(text);
 
 const DOUBLE_QUOTE_OPENER = /\\|`|\$[({]/y;
 
+const COMSUB_OPERATOR = /[\s;&|()<>]/;
+
+const QUOTE_OR_EXPANSION = /[\\'"`$]/;
+
+const CASE_BREAK = /;;&?|;&/y;
+
+const COMMAND_PREFIX_WORDS = new Set([
+	"then",
+	"do",
+	"else",
+	"elif",
+	"if",
+	"while",
+	"until",
+	"!",
+	"{",
+	"time",
+	"coproc",
+	"function",
+]);
+
+const FUNCTION_PARENS = /\(\s*\)/y;
+
 /**
- * @typedef {{ kind: "paired", open: string, close: string, depth: number }
- *   | { kind: "brace" } | { kind: "dquote" }} OpenSpan
+ * @typedef {{ phase: "subject" } | { phase: "in" } | { phase: "body" }
+ *   | { phase: "pattern", patternStart: boolean, depth: number }} CaseFrame
+ * @typedef {{ kind: "comsub", depth: number, parenCounted: boolean,
+ *   countedDepth: number, closedEarly: boolean, pendingWord: string,
+ *   hasQuoteOrExpansion: boolean, cmdStart: boolean, lead: string,
+ *   cases: CaseFrame[] }} Comsub
+ * @typedef {{ kind: "paired", open: string, close: string, depth: number }} Paired
+ * @typedef {Paired | { kind: "brace" } | { kind: "dquote" } | Comsub} OpenSpan
  */
 
 /**
@@ -29,10 +58,9 @@ function spanClose(word, from, open, close) {
 	let i = from;
 	for (let top = openSpans.at(-1); top; top = openSpans.at(-1)) {
 		if (i >= word.length) return -1;
-		i =
-			top.kind === "dquote"
-				? doubleQuoteStep(word, i, openSpans)
-				: spanStep(word, i, top, openSpans);
+		if (top.kind === "dquote") i = doubleQuoteStep(word, i, openSpans);
+		else if (top.kind === "comsub") i = comsubStep(word, i, top, openSpans);
+		else i = spanStep(word, i, top, openSpans);
 		if (i === -1) return -1;
 	}
 	return i;
@@ -40,7 +68,7 @@ function spanClose(word, from, open, close) {
 
 /**
  * @param {string} word @param {number} i
- * @param {Exclude<OpenSpan, { kind: "dquote" }>} top @param {OpenSpan[]} openSpans
+ * @param {Exclude<OpenSpan, { kind: "dquote" } | Comsub>} top @param {OpenSpan[]} openSpans
  */
 function spanStep(word, i, top, openSpans) {
 	const c = word[i];
@@ -50,6 +78,153 @@ function spanStep(word, i, top, openSpans) {
 	}
 	if (top.kind === "paired" && c === top.open) top.depth++;
 	return enterQuoteOrExpansion(word, i, openSpans);
+}
+
+/**
+ * #7582
+ * @param {string} word @param {number} i @param {Comsub} top @param {OpenSpan[]} openSpans
+ */
+function comsubStep(word, i, top, openSpans) {
+	const c = word.charAt(i);
+	if (
+		top.parenCounted &&
+		top.closedEarly &&
+		applySubscriptBracket(c, openSpans)
+	)
+		return i + 1;
+	if (c === "#" && top.pendingWord === "" && !top.hasQuoteOrExpansion) {
+		const end = word.indexOf("\n", i);
+		return end === -1 ? word.length : end;
+	}
+	if (!COMSUB_OPERATOR.test(c)) {
+		if (!QUOTE_OR_EXPANSION.test(c)) {
+			top.pendingWord += c;
+			return i + 1;
+		}
+		top.hasQuoteOrExpansion = true;
+		return enterQuoteOrExpansion(word, i, openSpans);
+	}
+	endComsubWord(top);
+	if (c === "(") return openParen(word, i, top);
+	if (c !== ")") return separatorStep(word, i, top);
+	closeParen(top, openSpans);
+	return i + 1;
+}
+
+/** @param {string} c @param {OpenSpan[]} openSpans
+ */
+function applySubscriptBracket(c, openSpans) {
+	const root = /** @type {Paired} */ (openSpans[0]);
+	if (c === root.open) root.depth++;
+	if (c !== root.close || root.depth-- !== 0) return false;
+	openSpans.length = 0;
+	return true;
+}
+
+/** @param {Comsub} top @param {OpenSpan[]} openSpans */
+function closeParen(top, openSpans) {
+	const frame = top.cases.at(-1);
+	const patternEnd = frame?.phase === "pattern" && top.depth === frame.depth;
+	if (!top.closedEarly && --top.countedDepth < 0) top.closedEarly = true;
+	if (patternEnd) {
+		setPhase(top, { phase: "body" });
+		startCommand(top);
+	} else {
+		top.cmdStart = false;
+		if (top.depth-- === 0) openSpans.pop();
+	}
+}
+
+/** @param {string} word @param {number} i @param {Comsub} top */
+function openParen(word, i, top) {
+	const frame = top.cases.at(-1);
+	if (frame?.phase === "pattern" && frame.patternStart) {
+		frame.patternStart = false;
+		return i + 1;
+	}
+	FUNCTION_PARENS.lastIndex = i;
+	startCommand(top);
+	if (FUNCTION_PARENS.test(word)) return FUNCTION_PARENS.lastIndex;
+	top.depth++;
+	top.countedDepth++;
+	return i + 1;
+}
+
+/** @param {string} word @param {number} i @param {Comsub} top */
+function separatorStep(word, i, top) {
+	const phase = top.cases.at(-1)?.phase;
+	CASE_BREAK.lastIndex = i;
+	if (phase === "body" && CASE_BREAK.test(word)) {
+		setPhase(top, buildPatternPhase(top));
+		return CASE_BREAK.lastIndex;
+	}
+	if (phase !== "pattern" && /[;&|\n]/.test(word.charAt(i))) startCommand(top);
+	return i + 1;
+}
+
+/** @param {Comsub} top */
+function startCommand(top) {
+	top.cmdStart = true;
+	top.lead = "";
+}
+
+/** @param {Comsub} top @returns {CaseFrame} */
+const buildPatternPhase = (top) => ({
+	phase: "pattern",
+	patternStart: true,
+	depth: top.depth,
+});
+
+/** @param {Comsub} top @param {CaseFrame} frame */
+function setPhase(top, frame) {
+	top.cases[top.cases.length - 1] = frame;
+}
+
+/** @param {Comsub} top */
+function endComsubWord(top) {
+	if (top.pendingWord === "" && !top.hasQuoteOrExpansion) return;
+	const bare = top.hasQuoteOrExpansion ? null : top.pendingWord;
+	top.pendingWord = "";
+	top.hasQuoteOrExpansion = false;
+	const frame = top.cases.at(-1);
+	if (frame && frame.phase !== "body") caseWord(top, frame, bare);
+	else commandWord(top, bare);
+}
+
+/**
+ * @param {Comsub} top @param {Exclude<CaseFrame, { phase: "body" }>} frame
+ * @param {string | null} bare
+ */
+function caseWord(top, frame, bare) {
+	if (frame.phase === "subject") setPhase(top, { phase: "in" });
+	else if (frame.phase === "in") {
+		if (bare === "in") setPhase(top, buildPatternPhase(top));
+	} else if (frame.patternStart && bare === "esac") endCase(top);
+	else frame.patternStart = false;
+}
+
+/** @param {Comsub} top @param {string | null} bare */
+function commandWord(top, bare) {
+	const { cmdStart, lead } = top;
+	top.cmdStart = false;
+	top.lead = "";
+	if (!cmdStart || bare === null) return;
+	if (bare === "case") top.cases.push({ phase: "subject" });
+	else if (bare === "esac") top.cases.pop();
+	else if (
+		COMMAND_PREFIX_WORDS.has(bare) ||
+		lead === "function" ||
+		(lead === "time" && bare === "-p")
+	) {
+		top.cmdStart = true;
+		top.lead = bare;
+	}
+}
+
+/** @param {Comsub} top */
+function endCase(top) {
+	top.cases.pop();
+	top.cmdStart = false;
 }
 
 /** @param {string} word @param {number} i @param {OpenSpan[]} openSpans */
@@ -76,11 +251,27 @@ function enterQuoteOrExpansion(word, at, openSpans) {
 		return at + 1;
 	}
 	if (word.startsWith("$(", at))
-		openSpans.push({ kind: "paired", open: "(", close: ")", depth: 0 });
+		openSpans.push({
+			kind: "comsub",
+			depth: 0,
+			parenCounted: openSpans.every(bashRescansAtRoot),
+			countedDepth: 0,
+			closedEarly: false,
+			pendingWord: "",
+			hasQuoteOrExpansion: false,
+			cmdStart: true,
+			lead: "",
+			cases: [],
+		});
 	else if (word.startsWith("${", at)) openSpans.push({ kind: "brace" });
 	else return at + 1;
 	return at + 2;
 }
+
+/** @param {OpenSpan} span @param {number} index */
+const bashRescansAtRoot = (span, index) =>
+	index === 0 ||
+	(span.kind === "comsub" && span.parenCounted && span.closedEarly);
 
 /** @param {string} word @param {number} at @param {boolean} escapes */
 function quoteClose(word, at, escapes) {
