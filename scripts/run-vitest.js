@@ -706,7 +706,7 @@ function runOnce(
 			kind: kindOfLaunch({
 				argv: launch.argv ?? null,
 				touched: launch.touched === true,
-				full: Boolean(weighed.full),
+				full: weighed.full === true,
 				lander: idSeam.isLanderRun(),
 			}),
 			argv: launch.argv ?? [],
@@ -1116,7 +1116,7 @@ const readCommittedBase = (root, execFn) =>
 function readRunBase(launch, plan, root, execFn = execFileSync) {
 	if (launch.base !== undefined) return launch.base;
 	if (plan?.base) return plan.base;
-	if (launch.full === "flag") return readCommittedBase(root, execFn);
+	if (launch.full) return readCommittedBase(root, execFn);
 	return null;
 }
 
@@ -2134,7 +2134,7 @@ function main(argv = process.argv.slice(2), options = {}) {
 		touched: route.kind === "touched",
 		touchedBase: route.kind === "touched" ? readTouchedBase() : null,
 		slotFree: isTouchedRun(route),
-		full: fullFlag ? "flag" : null,
+		full: fullFlag,
 		fullCause: fullCauseOf(fullWord),
 		argv,
 		passStore: isPassStoreLaunch(route, argv),
