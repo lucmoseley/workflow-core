@@ -2,8 +2,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
+import { describe, expect, it } from "vitest";
+import { defineTemplate, scratchPerCase } from "./lib/git-fixture.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
 import { CUT_TITLE } from "./lib/release-due.js";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -14,7 +14,6 @@ const DAY = 86_400;
 const T0 = 1_790_000_000;
 const iso = (s: number) => new Date(s * 1000).toISOString();
 
-let dir: string;
 let repo: string;
 
 const git = (args: string[], at = 0): string => {
@@ -83,24 +82,19 @@ const fixture = defineTemplate({
 	adopter: buildCore("act", "an-adopter"),
 });
 
-beforeEach(() => {
-	dir = mkScratchDir("release-due-");
-});
-afterEach(() => {
-	fs.rmSync(dir, { recursive: true, force: true });
-});
+const scratch = scratchPerCase("release-due-");
 
 function clone(variant: "act" | "choice" | "notice" | "none" | "adopter") {
-	fixture.instantiate(dir, variant);
-	repo = path.join(dir, "repo");
+	fixture.instantiate(scratch(), variant);
+	repo = path.join(scratch(), "repo");
 }
 
 function stubs(issues: unknown[] = [], existingBody = "") {
-	const issueBody = fakeIssueBody(dir, existingBody);
-	const list = path.join(dir, "issues.json");
+	const issueBody = fakeIssueBody(scratch(), existingBody);
+	const list = path.join(scratch(), "issues.json");
 	fs.writeFileSync(list, JSON.stringify(issues));
-	const argvLog = path.join(dir, "gh-argv.log");
-	const ghStub = path.join(dir, "gh");
+	const argvLog = path.join(scratch(), "gh-argv.log");
+	const ghStub = path.join(scratch(), "gh");
 	fs.writeFileSync(
 		ghStub,
 		[
