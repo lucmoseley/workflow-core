@@ -22,7 +22,7 @@ import {
 import { admittedCores } from "./guard-dispatch.js";
 import { readGuardErrorsLog } from "./guard-errors-log-testkit.ts";
 import { hostAdapters } from "./guard-host-ports.js";
-import { dispatch } from "./guard-judge.js";
+import { CHAIN_NOTICE, dispatch } from "./guard-judge.js";
 import { writeLatches } from "./guard-render.js";
 import { readHookPersistChars } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process.js";
@@ -158,6 +158,55 @@ describe("the merge (vendor §PreToolUse decision control)", () => {
 			updatedInput: { command: "ls -a" },
 			additionalContext: "note\n\nr says",
 		});
+	});
+});
+
+describe("a refused Bash call that chains several commands (#7513)", () => {
+	const refusing = [buildCore("a", answers({ deny: "why a" }))];
+	const pre = (command: string, over: Record<string, unknown> = {}) =>
+		buildPayload({
+			hook_event_name: "PreToolUse",
+			tool_input: { command },
+			...over,
+		});
+
+	it.each([
+		["an && chain", "python3 edit.py && npx biome check --write a.ts"],
+		["a ; list", "cd x; git commit -m m"],
+		["a pipeline", "git log | head"],
+	])("says nothing in %s ran", (_, command) => {
+		expect(run(refusing, { p: pre(command) })?.permissionDecisionReason).toBe(
+			`why a\n\n${CHAIN_NOTICE}`,
+		);
+	});
+
+	it("adds it once beneath every core's refusal", () => {
+		expect(
+			run([...refusing, buildCore("b", answers({ deny: "why b" }))], {
+				p: pre("a && b"),
+			})?.permissionDecisionReason,
+		).toBe(`why a\n\nwhy b\n\n${CHAIN_NOTICE}`);
+	});
+
+	it.each([
+		["a lone command", pre("npx biome check a.ts"), "Bash"],
+		[
+			"a PostToolUse block",
+			pre("a && b", { hook_event_name: "PostToolUse" }),
+			"Bash",
+		],
+		["a tool other than Bash", pre("a && b", { tool_name: "Write" }), "Write"],
+	])("leaves %s's refusal as written", (_, p, tools) => {
+		const core = buildCore("a", answers({ deny: "why a" }), { tools });
+		expect(run([core], { p })?.permissionDecisionReason).toBe("why a");
+	});
+
+	it("leaves a chained call no core refused alone", () => {
+		expect(
+			run([buildCore("a", answers({ context: "note" }))], {
+				p: pre("a && b"),
+			}),
+		).toEqual({ additionalContext: "note" });
 	});
 });
 

@@ -117,7 +117,42 @@ function judgeAndMerge(cores, env) {
 				writeOverflow(overflow(), dropped, env.logFor("guard-dispatch")),
 			),
 		});
-	return { output: merge(parts), latches };
+	return { output: withChainNotice(merge(parts), payload), latches };
+}
+
+const CHAIN_NOTICE =
+	"Nothing in this command ran: the refusal dropped all of it, the steps no guard named included. Rerun those too, not just the corrected step.";
+
+/**
+ * #7513
+ * @param {Output | null} output
+ * @param {Record<string, unknown>} payload
+ * @returns {Output | null}
+ */
+function withChainNotice(output, payload) {
+	if (
+		output?.permissionDecision !== "deny" ||
+		payload.hook_event_name !== "PreToolUse" ||
+		payload.tool_name !== "Bash"
+	)
+		return output;
+	const command = subjectFor(payload, { field: "command" });
+	if (command === null || !holdsSeveral(command)) return output;
+	return {
+		...output,
+		permissionDecisionReason: `${output.permissionDecisionReason}${JOIN}${CHAIN_NOTICE}`,
+	};
+}
+
+/**
+ * @param {string} command
+ */
+function holdsSeveral(command) {
+	try {
+		return require("./shell-parse.js").parseCommandWords(command).length > 1;
+	} catch {
+		return true;
+	}
 }
 
 /**
@@ -360,4 +395,4 @@ function thrown(core, msg, log) {
 	};
 }
 
-module.exports = { coreContext, dispatch, lazyTree };
+module.exports = { CHAIN_NOTICE, coreContext, dispatch, lazyTree };
