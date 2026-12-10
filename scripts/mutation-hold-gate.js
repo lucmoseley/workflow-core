@@ -743,7 +743,15 @@ function seedCache(cache, copy, voice) {
 			`${voice.prefix}: the mutation hold could not read its cache at ${cache} (${got.message}), so Stryker runs cold.\n`,
 		);
 	if (got.state !== "read") return null;
-	fs.writeFileSync(copy, got.data);
+	try {
+		fs.writeFileSync(copy, got.data);
+	} catch (e) {
+		writeFd(
+			2,
+			`${voice.prefix}: the mutation hold could not copy its cache to ${copy} (${caught(e).message}), so Stryker runs cold.\n`,
+		);
+		return null;
+	}
 	return got.data;
 }
 
