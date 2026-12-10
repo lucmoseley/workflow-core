@@ -27,10 +27,8 @@ const HUNK = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm;
 // guess, #7409: fewer words than this match too many paragraphs by accident
 const MIN_QUOTE_WORDS = 3;
 
-export type TouchRead =
-	| { ok: true; touched: boolean }
-	| { ok: false; why: string };
-export type ReadTouch = (sha: string, file: string, line: number) => TouchRead;
+type TouchRead = { ok: true; touched: boolean } | { ok: false; why: string };
+type ReadTouch = (sha: string, file: string, line: number) => TouchRead;
 
 interface Item {
 	raw: string;

@@ -4,12 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	conditionsRefusal,
-	gitTouchReader,
-	type ReadTouch,
-} from "./close-conditions.mts";
+import { conditionsRefusal, gitTouchReader } from "./close-conditions.mts";
 import { defineTemplate } from "./git-fixture.ts";
+
+type ReadTouch = Parameters<typeof conditionsRefusal>[3];
 
 const BODY = `## Question
 
