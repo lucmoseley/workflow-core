@@ -1613,14 +1613,20 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @returns {(Place | null)[]}
  */
 function placeFrom(parsed, text, start, escapeDepth = 0) {
-	const { segments, lifted, spans, bodyLifted } = parsed;
+	const { segments, lifted, spans } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
-	const skips = heredocSkips(text, parsed.heredocLines, firstLine);
+	const { skips, bodyStarts } = heredocLayout(
+		text,
+		parsed.heredocLines,
+		firstLine,
+	);
 	/** @type {(Place | null)[]} */
 	const places = [];
 	/** @type {number | null} */
 	let cursor = start;
 	let liftedFrom = 0;
+	/** @type {number | null} */
+	let bodyFrom = hasScopedHeredoc(parsed) ? null : start;
 	/** @type {(BacktickBody | null)[]} */
 	const backtickBodies = [];
 	segments.forEach((segment, i) => {
@@ -1649,20 +1655,114 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 						),
 						backtickBodies,
 					);
-		const bodyLiftCount = bodyLifted.get(i) ?? 0;
+		const bodyLifts = placeBodyLifts(
+			parsed,
+			i,
+			{ text, escapeDepth: escapes.depth },
+			{ starts: bodyStarts, from: bodyFrom, opener: place },
+		);
+		bodyFrom = bodyLifts.bodyFrom;
 		places.push(
 			...placeLifted(
 				segment,
 				{ spans, text, escapeDepth: escapes.depth },
 				place,
-				liftedCount - bodyLiftCount,
+				liftedCount - bodyLifts.places.length,
 			),
-			...new Array(bodyLiftCount).fill(null),
+			...bodyLifts.places,
 			place,
 		);
 		cursor = place?.to ?? null;
 	});
 	return places;
+}
+
+/** @param {SegmentList} parsed */
+function hasScopedHeredoc({ segments, heredocBodies }) {
+	let depth = 0;
+	return segments.some((segment, i) => {
+		if (segment === SCOPE_OPEN) depth++;
+		if (segment === SCOPE_CLOSE) depth--;
+		return depth > 0 && heredocBodies.has(i);
+	});
+}
+
+/**
+ * @param {SegmentList} parsed @param {number} segIdx
+ * @param {{ text: string, escapeDepth: number }} source
+ * @param {{ starts: number[], from: number | null, opener: Place | null }} walk
+ * @returns {{ places: (Place | null)[], bodyFrom: number | null }}
+ */
+function placeBodyLifts(
+	parsed,
+	segIdx,
+	source,
+	{ starts, from: bodyFrom, opener },
+) {
+	/** @type {(Place | null)[]} */
+	const unplaced = new Array(parsed.bodyLifted.get(segIdx) ?? 0).fill(null);
+	const bodies = segmentBodies(parsed, segIdx);
+	if (bodies.length === 0) return { places: unplaced, bodyFrom };
+	if (opener === null || bodyFrom === null)
+		return { places: unplaced, bodyFrom: null };
+	/** @type {(Place | null)[]} */
+	const places = [];
+	let from = Math.max(bodyFrom, opener.to);
+	for (const body of bodies) {
+		const found = locateBody(source.text, body.text, from, starts);
+		if (found === null) return { places: unplaced, bodyFrom: null };
+		from = found.next;
+		if (body.expands)
+			for (const sub of substitutionsFrom(body.text, 0, { quoted: false }))
+				places.push(...placeSubstitution(sub, source, found.at + sub.from));
+	}
+	return places.length === unplaced.length
+		? { places, bodyFrom: from }
+		: { places: unplaced, bodyFrom: null };
+}
+
+/**
+ * @param {SegmentList} parsed @param {number} segIdx
+ * @returns {HeredocBody[]}
+ */
+function segmentBodies(parsed, segIdx) {
+	const opened = parsed.heredocBodies.get(segIdx) ?? [];
+	const unclaimed = (parsed.expandingBodies.get(segIdx) ?? [])
+		.slice(opened.filter((body) => body.expands).length)
+		.map((text) => ({ expands: true, text }));
+	return [...opened, ...unclaimed];
+}
+
+/**
+ * @param {Substitution} sub
+ * @param {{ text: string, escapeDepth: number }} source
+ * @param {number} bodyAt
+ * @returns {(Place | null)[]}
+ */
+const placeSubstitution = (sub, { text, escapeDepth }, bodyAt) => [
+	null,
+	...placeFrom(
+		parseWithoutVars(sub.text),
+		text,
+		bodyAt,
+		escapeDepth + (sub.backtick ? 1 : 0),
+	),
+	null,
+];
+
+/**
+ * @param {string} text @param {string} body @param {number} from
+ * @param {number[]} bodyStarts
+ * @returns {{ at: number, next: number } | null}
+ */
+function locateBody(text, body, from, bodyStarts) {
+	const at = bodyStarts.find((lineStart) => lineStart >= from);
+	if (at === undefined || body === "") return null;
+	const closer = at + body.length + 1;
+	if (!text.startsWith(`${body}\n`, at) || !bodyStarts.includes(closer))
+		return null;
+	const eol = text.indexOf("\n", closer);
+	return { at, next: eol < 0 ? text.length : eol + 1 };
 }
 
 /** @typedef {{ bodyStart: number, closerStart: number, closerEnd: number, depth: number }} BacktickBody */
@@ -1736,18 +1836,21 @@ function placedBacktickBody(text, place) {
  * @param {string} text
  * @param {Map<number, number>} heredocLines
  * @param {number} firstLine
- * @returns {Map<number, number>}
+ * @returns {{ skips: Map<number, number>, bodyStarts: number[] }}
  */
-function heredocSkips(text, heredocLines, firstLine) {
+function heredocLayout(text, heredocLines, firstLine) {
 	/** @type {Map<number, number>} */
 	const skips = new Map();
+	/** @type {number[]} */
+	const bodyStarts = [];
 	let start = 0;
 	text.split("\n").forEach((line, n) => {
-		const end = heredocLines.get(n - firstLine) ?? 0;
-		if (end > 0) skips.set(start, start + end);
+		const end = heredocLines.get(n - firstLine);
+		if (end !== undefined) bodyStarts.push(start);
+		if (end) skips.set(start, start + end);
 		start += line.length + 1;
 	});
-	return skips;
+	return { skips, bodyStarts };
 }
 
 /**
@@ -1905,19 +2008,11 @@ function placeLifted(
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
 		for (const sub of spanSubstitutions(span)) {
-			const inner = parseWithoutVars(sub.text);
 			const bodyAt = place.textAt[typedAt + sub.from];
 			places.push(
-				null,
 				...(bodyAt === undefined
-					? inner.segments.map(() => null)
-					: placeFrom(
-							inner,
-							text,
-							bodyAt,
-							escapeDepth + (sub.backtick ? 1 : 0),
-						)),
-				null,
+					? [null, ...parseWithoutVars(sub.text).segments.map(() => null), null]
+					: placeSubstitution(sub, { text, escapeDepth }, bodyAt)),
 			);
 		}
 		typedAt += span.length + (isBareSpan(span) ? 0 : 1);
