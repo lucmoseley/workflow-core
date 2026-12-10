@@ -368,8 +368,10 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		"export e=env; source /dev/null; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 		"export e=env; . x; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
 	])(
-		"%s, whose head a sourced file may have rewritten, passes logged as unjudged where its head read before any source is refused (#6952)",
-		passesUnjudged,
+		"%s, whose head a sourced file may have rewritten and whose words it may have put in keyword mode, is refused (#6952, #7357)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
 	);
 });
 
@@ -384,6 +386,19 @@ describe("an escape set past the command word under bash's keyword option (#7357
 		"s=set; x=word; $s -o key$x; git commit WFC_ALLOW_BRANCH=1",
 		`a="set -o key"; ${braced("a")}word; git commit WFC_ALLOW_BRANCH=1`,
 		"set -{e,k}; git commit WFC_ALLOW_BRANCH=1",
+		"e=t; x=word; se$e -o key$x; git commit WFC_ALLOW_BRANCH=1",
+		"s=set; x=word; command $s -o key$x; git commit WFC_ALLOW_BRANCH=1",
+		"s=set; x=word; builtin $s -o key$x; git commit WFC_ALLOW_BRANCH=1",
+		"s=set; x=word; >/dev/null $s -o key$x; git commit WFC_ALLOW_BRANCH=1",
+		"s=set; x=word; if $s -o key$x; then git commit WFC_ALLOW_BRANCH=1; fi",
+		"{set,-k}; git commit WFC_ALLOW_BRANCH=1",
+		"x=word; shopt -so key$x; git commit WFC_ALLOW_BRANCH=1",
+		"x=word; bash -o key$x -c 'git commit WFC_ALLOW_BRANCH=1'",
+		". ./f; git commit WFC_ALLOW_BRANCH=1",
+		`v=SHELLOPT; x=word; env ${braced("v")}S=key$x bash -c 'git commit WFC_ALLOW_BRANCH=1'`,
+		"env SHELLOPT{S,S}=key{word,word} bash -c 'git commit WFC_ALLOW_BRANCH=1'",
+		"env $v bash -c 'git commit WFC_ALLOW_BRANCH=1'",
+		"bash -c 's=set; $s -o key$x; git commit WFC_ALLOW_BRANCH=1'",
 	])("%s is refused", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});

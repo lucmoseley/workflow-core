@@ -44,6 +44,8 @@ const {
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
 	allexportFlagged,
+	keywordFlagged,
+	UNREAD_EXPANSION,
 	SHELLS,
 	programSource,
 	SCOPE_MARK,
@@ -5837,8 +5839,10 @@ function walkNest(parsed, fn, ports, within) {
 		ports.launch?.lastpipe || inheritsLastpipeEnv
 			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 			: parsed;
-	const keyword =
-		ports.keyword === true || isKeywordMaybeOn(parsed, ports.vars);
+	let keyword =
+		ports.keyword === true ||
+		ports.launch?.keyword === true ||
+		isKeywordMaybeOn(parsed, ports.vars);
 	const walk = buildWalk(launched, ports.vars, seed, false);
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
@@ -5858,6 +5862,7 @@ function walkNest(parsed, fn, ports, within) {
 			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
+			const atCommand = keyword;
 			const isLastpipeEnvOn = () =>
 				ports.launch?.lastpipeEnv === true ||
 				inheritsLastpipeEnv ||
@@ -5881,7 +5886,7 @@ function walkNest(parsed, fn, ports, within) {
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
 					isLastpipeEnvOn,
-					keyword,
+					keyword: atCommand,
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -5907,6 +5912,7 @@ function walkNest(parsed, fn, ports, within) {
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
 					lastpipeEnv: isLastpipeEnvOn(),
+					keyword: atCommand,
 				}),
 				childScope: (run) =>
 					buildChildScope(
@@ -5923,11 +5929,13 @@ function walkNest(parsed, fn, ports, within) {
 				chained: () =>
 					chainAt(parsed, segIdx).members.map((m) => parsed.segments[m] ?? ""),
 				nest: nestOf(within, own, scope.spans),
-				keyword,
+				keyword: atCommand,
 			};
 			refused = visitDescending(cmd, fn, ports);
 			if (refused !== null) return;
-			if (ran) stepRunCwd(walk, own, segIdx, ports.isDir);
+			if (!ran) return;
+			keyword ||= mayTurnKeywordOn(cmd);
+			stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
 	return refused;
@@ -9827,28 +9835,47 @@ function parseShoptAllexport(args) {
 const KEYWORD_QUOTE_MARKS = /\\\n|\$(?=")|['"\\]/g;
 const KEYWORD_SETTER = new RegExp(
 	[
-		"(^|[^A-Za-z0-9_])(keyword|SHELLOPTS)([^A-Za-z0-9_]|$)",
+		"(^|[^A-Za-z0-9_])(keyword|SHELLOPTS|trap)([^A-Za-z0-9_]|$)",
 		"(^|[\\s=;&|(`])-[A-Za-z]*[k$`{]",
 		"(^|[\\s;&|(`/])set[ \\t][^;&|\\n)]*[$`{*?[]",
 	].join("|"),
 );
-const KEYWORD_LAUNCH_UNREAD = new RegExp(
-	`(^|[\\s;&|(\`/])(?:(?:${SHELLS.join("|")})(?:\\s+(?:--[A-Za-z-]+|[-+](?![A-Za-z]*c)[A-Za-z]*))*|env(?:\\s+(?:-\\S*|[A-Za-z_][A-Za-z0-9_]*=\\S*))*)\\s+["']?[$\`{*?[]`,
-);
-const KEYWORD_HEAD_UNREAD =
-	/^\s*(?:(?:[{(!]|then|do|else|elif|time)\s+)*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*["']?[$`]/;
-
 /**
  * #7357
  * @param {Parsed} parsed @param {Record<string, string | undefined>} vars
  */
-const isKeywordMaybeOn = ({ subject, segments, spans }, vars) =>
+const isKeywordMaybeOn = ({ subject }, vars) =>
 	/(^|:)keyword(:|$)/.test(vars.SHELLOPTS ?? "") ||
-	KEYWORD_LAUNCH_UNREAD.test(subject) ||
-	segments
-		.slice(0, -1)
-		.some((segment) => KEYWORD_HEAD_UNREAD.test(asWritten(segment, spans))) ||
 	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
+
+const KEYWORD_OPTION_SETTERS = new Set(["set", "shopt"]);
+const SAME_SHELL_RUNNERS = new Set([".", "source", "eval"]);
+
+/**
+ * #7357
+ * @param {Command} cmd
+ */
+const mayTurnKeywordOn = (cmd) =>
+	cmd.runs().some(({ words, launched }) => {
+		if (launched !== null) return false;
+		const [head, ...args] = words.map((w) =>
+			settledWordText(w, cmd.spans, cmd.settleWord),
+		);
+		if (head === undefined) return false;
+		if (head === null || UNREAD_EXPANSION.test(head)) return true;
+		const name = afterSlash(head);
+		if (SAME_SHELL_RUNNERS.has(name)) return true;
+		return (
+			KEYWORD_OPTION_SETTERS.has(name) &&
+			args.some(
+				(arg) =>
+					arg === null ||
+					UNREAD_EXPANSION.test(arg) ||
+					arg === "keyword" ||
+					/^-[A-Za-z]*k/.test(arg),
+			)
+		);
+	});
 
 /** @param {(string | null)[]} options */
 const isXtraceMaybeSet = (options) =>
@@ -12100,7 +12127,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").ScriptLaunch} ScriptLaunch
  */
 
-/** @typedef {Unwrapped & { stdin: string | null, wordAt?: (number | null)[] }} PendingRun */
+/** @typedef {Unwrapped & { stdin: string | null, wordAt?: (number | null)[], keyword?: true }} PendingRun */
 
 /**
  * @param {string[]} words
@@ -12156,7 +12183,7 @@ function unwrapArgv(argv) {
 }
 
 /**
- * @param {Unwrapped & Pick<PendingRun, "wordAt">} run
+ * @param {Unwrapped & Pick<PendingRun, "wordAt" | "keyword">} run
  * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null, fromArgv: boolean, keyword: boolean }} with
  * @returns {Unwrapped}
  */
@@ -12256,7 +12283,7 @@ const buildBareRun = (words) => ({
 });
 
 /**
- * @param {Unwrapped & Pick<PendingRun, "wordAt">} run
+ * @param {Unwrapped & Pick<PendingRun, "wordAt" | "keyword">} run
  * @param {string[]} judged
  * @param {PendingRun[]} pending
  * @param {{ stdin?: string | null, fromArgv?: boolean, keyword?: boolean }} [launch]
@@ -12269,10 +12296,10 @@ const buildStrip = (
 	{ stdin = null, fromArgv = false, keyword = false } = {},
 ) => ({
 	ws: [...run.words],
+	keyword: keyword || run.keyword === true,
 	wordAt:
 		run.wordAt ?? run.words.map((_, i) => (run.launched === null ? i : null)),
 	fromArgv,
-	keyword,
 	judged,
 	inEnv: false,
 	unplacedReset: run.unplacedReset ?? false,
@@ -12430,8 +12457,8 @@ function queuePastVanishableHead(st, first, spans) {
 		isSetInScript(st.scriptVars, first)
 	)
 		return "done";
-	st.pending.unshift(
-		buildPendingRun(st, {
+	st.pending.unshift({
+		...buildPendingRun(st, {
 			words: st.ws.slice(1),
 			wordAt: st.wordAt.slice(1),
 			leading: [],
@@ -12443,7 +12470,8 @@ function queuePastVanishableHead(st, first, spans) {
 			envClears: [],
 			vars: st.scriptVars,
 		}),
-	);
+		keyword: true,
+	});
 	return "done";
 }
 
@@ -12617,6 +12645,7 @@ const buildPendingRun = (
 	stdin,
 	...(st.unplacedReset && { unplacedReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
+	...(st.keyword && { keyword: /** @type {const} */ (true) }),
 	scriptVars: vars,
 	scriptEnv: st.scriptEnv,
 	fallback: likelierFallback(st.fallback, fallback),
@@ -12844,6 +12873,17 @@ const isUnexport = (head, flags) =>
 		flags.some((f) => /^\+\w*x/.test(f)));
 
 /**
+ * #7357
+ * @param {string} w @param {string[]} spans
+ */
+function passesShellopts(w, spans) {
+	const at = parseAssignment(w);
+	if (at !== null) return w.slice(0, at.nameEnd) === "SHELLOPTS";
+	const { text, known } = literal(w, spans);
+	return !known || UNREAD_EXPANSION.test(text) || text.startsWith("SHELLOPTS=");
+}
+
+/**
  * @param {Strip} st
  * @param {ReceivedScript & { from: number[], flags: (string | null)[] }} source
  * @param {string[]} spans
@@ -12856,11 +12896,19 @@ function runScript(st, { script, marked, from, flags }, spans) {
 		isLastpipeMaybeFlagged(flags) ||
 		st.lastpipeEnv ||
 		hasLastpipeAssignment(st.wrapperWords, spans);
+	const launchedKeyword =
+		st.keyword ||
+		keywordFlagged(flags) ||
+		st.wrapperWords.some((w) => passesShellopts(w, spans));
 	const entry = outer?.entry ?? {
 		wrapperWords: [...st.wrapperWords],
 		envClears: [...st.envClears],
 		chdirs: [...st.chdirs],
-		launch: { lastpipe: launchedLastpipe, lastpipeEnv: st.lastpipeEnv },
+		launch: {
+			lastpipe: launchedLastpipe,
+			lastpipeEnv: st.lastpipeEnv,
+			keyword: launchedKeyword,
+		},
 		allexport: allexportFlagged(flags),
 	};
 	noteWrapper(st, []);
@@ -12879,6 +12927,7 @@ function runScript(st, { script, marked, from, flags }, spans) {
 		innermost: {
 			lastpipe: parsedScript.lastpipe,
 			lastpipeEnv,
+			keyword: launchedKeyword,
 			ownEnvFrom: st.wrapperWords.length,
 		},
 	};
