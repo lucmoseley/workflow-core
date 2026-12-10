@@ -431,9 +431,24 @@ describe("every enabled core runs, none stopping the rest", () => {
 });
 
 describe("the persist cap (#2733)", () => {
-	const notice = (...names: string[]) =>
+	const scratch = () => path.join(dir, ".claude", "tmp");
+	const overflowFile = () => {
+		const files = fs
+			.readdirSync(scratch())
+			.filter((f) => f.startsWith("hook-overflow-"));
+		expect(files).toHaveLength(1);
+		return path.join(scratch(), String(files[0]));
+	};
+	const bare = (...names: string[]) =>
 		`Over the hook context cap, these guards' advice was dropped unread: ${names.join(", ")}.`;
-	const said = (cores: Core[], persistChars = tightCap) =>
+	const notice = (...names: string[]) =>
+		`${bare(...names)}${readIn(overflowFile())}`;
+	const readIn = (file: string) => ` Read it in full in ${file}.`;
+	// #7368
+	const room = () =>
+		tightCap +
+		readIn(path.join(scratch(), "hook-overflow-s1-000000.md")).length;
+	const said = (cores: Core[], persistChars = room()) =>
 		String(run(cores, { persistChars })?.additionalContext ?? "");
 	const context = (name: string, size: number) =>
 		buildCore(name, answers({ context: name.repeat(size) }));
@@ -447,7 +462,7 @@ describe("the persist cap (#2733)", () => {
 			context("huge", 1000),
 		]);
 		expect(out).toBe(`${"kept".repeat(10)}\n\n${notice("big", "huge")}`);
-		expect(out.length).toBeLessThanOrEqual(tightCap);
+		expect(out.length).toBeLessThanOrEqual(room());
 	});
 
 	it("drops a context whole, never cutting it to the room", () => {
@@ -457,7 +472,7 @@ describe("the persist cap (#2733)", () => {
 	it("holds the total to the cap with a fitting prelude and an oversized context", () => {
 		const out = said([prelude("p", 150), context("big", 280)]);
 		expect(out).toBe(`${"p".repeat(150)}\n\n${notice("big")}`);
-		expect(out.length).toBeLessThanOrEqual(tightCap);
+		expect(out.length).toBeLessThanOrEqual(room());
 	});
 
 	it("names a prelude that did not fit, and its fragments still get their say", () => {
@@ -465,11 +480,11 @@ describe("the persist cap (#2733)", () => {
 		const out = said([
 			buildCore(
 				"a",
-				answers({ injectRules: ["alpha"], prelude: "p".repeat(400) }),
+				answers({ injectRules: ["alpha"], prelude: "p".repeat(600) }),
 			),
 		]);
 		expect(out).toBe(`${readText("alpha")}\n\n${notice("a")}`);
-		expect(out.length).toBeLessThanOrEqual(tightCap);
+		expect(out.length).toBeLessThanOrEqual(room());
 	});
 
 	it("names a prelude that did not fit when the payload carries no session", () => {
@@ -477,7 +492,31 @@ describe("the persist cap (#2733)", () => {
 			p: buildPayload({ session_id: undefined }),
 			persistChars: tightCap,
 		});
-		expect(out?.additionalContext).toBe(notice("a"));
+		expect(out?.additionalContext).toBe(bare("a"));
+		expect(fs.existsSync(scratch())).toBe(false);
+		expect(logs).toContain(
+			"guard-dispatch\tno session_id in payload — dropped advice unsaved",
+		);
+	});
+
+	it("saves each dropped core's advice under its name, and none that fitted (#7368)", () => {
+		said([context("big", 400), context("kept", 10), prelude("p", 300)]);
+		expect(path.basename(overflowFile())).toMatch(
+			/^hook-overflow-s1-[0-9a-f]{6}\.md$/,
+		);
+		expect(fs.readFileSync(overflowFile(), "utf8")).toBe(
+			`## big\n\n${"big".repeat(400)}\n\n## p\n\n${"p".repeat(300)}\n`,
+		);
+	});
+
+	it("keeps the pathless cap line, logged, where the scratch write fails (#7368)", () => {
+		fs.writeFileSync(path.join(dir, ".claude"), "");
+		expect(said([context("big", 400)])).toBe(bare("big"));
+		expect(logs).toContainEqual(
+			expect.stringMatching(
+				/^guard-dispatch\tdropped advice unsaved, the cap line names no file: /,
+			),
+		);
 	});
 
 	it("holds a later core's rules to the room the notice leaves", () => {
@@ -487,13 +526,13 @@ describe("the persist cap (#2733)", () => {
 			buildCore("b", answers({ injectRules: ["alpha"] })),
 		]);
 		expect(out).toBe(`${readText("alpha")}\n\n${notice("big")}`);
-		expect(out.length).toBeLessThanOrEqual(tightCap);
+		expect(out.length).toBeLessThanOrEqual(room());
 	});
 
 	it("names a dropped core beside a deny, which it does not soften", () => {
 		expect(
 			run([context("big", 400), buildCore("b", answers({ deny: "no" }))], {
-				persistChars: tightCap,
+				persistChars: room(),
 			}),
 		).toEqual({
 			permissionDecision: "deny",
@@ -503,7 +542,7 @@ describe("the persist cap (#2733)", () => {
 	});
 
 	it("defers a later core's rules that would fit but for the notice", () => {
-		fragment("alpha", tightCap - 20);
+		fragment("alpha", room() - 20);
 		expect(
 			said([
 				context("big", 400),
@@ -515,7 +554,7 @@ describe("the persist cap (#2733)", () => {
 	it("names a core the notice's own room pushes out", () => {
 		const out = said([context("big", 400), context("snug", 70)]);
 		expect(out).toBe(notice("big", "snug"));
-		expect(out.length).toBeLessThanOrEqual(tightCap);
+		expect(out.length).toBeLessThanOrEqual(room());
 	});
 
 	it("carries text that fits, setting no room aside where nothing drops", () => {
@@ -552,7 +591,7 @@ describe("the persist cap (#2733)", () => {
 	});
 
 	it("sets no room aside on a call whose cores carry only rules", () => {
-		fragment("alpha", tightCap - 1);
+		fragment("alpha", room() - 1);
 		expect(said([buildCore("a", answers({ injectRules: ["alpha"] }))])).toBe(
 			readText("alpha"),
 		);
