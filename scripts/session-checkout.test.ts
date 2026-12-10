@@ -19,6 +19,7 @@ import {
 	seedCanary,
 } from "./lib/settings-lockout-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.resolve(__dirname, "session-checkout.js");
 
@@ -509,8 +510,7 @@ it("waits on a live builder of the same store and reuses what it built, running 
 		],
 		{ stdio: "ignore" },
 	);
-	while (!fs.existsSync(lock))
-		await new Promise((done) => setTimeout(done, 20));
+	await waitUntil("the holder to take the lock", () => fs.existsSync(lock));
 	fs.writeFileSync(npmCalls, "");
 	fs.writeFileSync(path.join(worktree("one"), "package-lock.json"), "lock-1\n");
 

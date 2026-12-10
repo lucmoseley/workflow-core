@@ -8,6 +8,7 @@ import { keptSpawn } from "./kept-spawn.js";
 import { readRuleCap } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
+import { waitUntil } from "./wait-for.ts";
 
 const RULE_CAP = readRuleCap();
 
@@ -581,8 +582,7 @@ describe("a PostToolUse guard (#2785)", () => {
 		const r = call({ launch: { script, log: ".launch.log" } }, post);
 		expect(r.status).toBe(0);
 		expect(r.out).toBeNull();
-		for (let waited = 0; waited < 10_000 && !fs.existsSync(done); waited += 50)
-			await new Promise((resolve) => setTimeout(resolve, 50));
+		await waitUntil("the launch to finish", () => fs.existsSync(done));
 		expect(
 			fs.readFileSync(
 				path.join(dir, ".claude/tmp/markers/.launch.log"),

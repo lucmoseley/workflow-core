@@ -4,11 +4,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CORE_FAULT_TEXT } from "./core-fault.js";
 import { defineTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { gitTrimmedIn } from "./repo-tree-testkit.ts";
+import { waitUntil } from "./wait-for.ts";
 
 const CODE_LIB = path.resolve(__dirname, "guard-code.js");
 const HOOKS = "self-plugin/hooks/hooks.json";
@@ -223,10 +224,11 @@ describe("adoption", () => {
 					child.on("close", (code) => resolve({ code, out }));
 				});
 			const x = run();
-			await vi.waitFor(() => expect(fs.existsSync(probing)).toBe(true), {
-				timeout: probeWaitMs,
-				interval: 20,
-			});
+			await waitUntil(
+				"the first adopter to start probing",
+				() => expect(fs.existsSync(probing)).toBe(true),
+				{ timeoutMs: probeWaitMs },
+			);
 			const second = land(`${OK}// two\n`);
 			const y = await run();
 			expect((await x).code).toBe(0);
