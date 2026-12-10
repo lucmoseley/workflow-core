@@ -22,6 +22,7 @@ import {
 	literal,
 	literalPlaces,
 	programSource,
+	redirectOperatorAt,
 	scanFlags,
 	shellStringAt,
 	stepGitOptions,
@@ -907,10 +908,15 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 						wrapperWords: ["A=1"],
 						envClears: [],
 						chdirs: [{ dir: "/d", read: true, holds: "always" }],
-						launch: { lastpipe: false, lastpipeEnv: false },
+						launch: { lastpipe: false, lastpipeEnv: false, keyword: false },
 						allexport: null,
 					},
-					innermost: { lastpipe: false, lastpipeEnv: false, ownEnvFrom: 1 },
+					innermost: {
+						lastpipe: false,
+						lastpipeEnv: false,
+						keyword: false,
+						ownEnvFrom: 1,
+					},
 				},
 				scriptVars: new Map(),
 				scriptEnv: { wrapperWords: ["A=1"], envClears: [], outermost: true },
@@ -1517,5 +1523,28 @@ describe("literal and literalPlaces (#6786)", () => {
 				[10, 11],
 			],
 		});
+	});
+});
+
+describe("redirectOperatorAt", () => {
+	it.each([
+		["&>>x", "&>>"],
+		["&>x", "&>"],
+		[">>x", ">>"],
+		[">|x", ">|"],
+		[">&2", ">&"],
+		["<<<x", "<<<"],
+		["<<-EOF", "<<-"],
+		["<<EOF", "<<"],
+		["<>x", "<>"],
+		["<&0", "<&"],
+		[">x", ">"],
+		["<x", "<"],
+	])("reads %s as the whole operator %s", (text, op) => {
+		expect(redirectOperatorAt(text)).toBe(op);
+	});
+
+	it("reads no operator from text no redirect opens", () => {
+		expect(redirectOperatorAt("&x")).toBeUndefined();
 	});
 });
