@@ -327,6 +327,58 @@ describe("pathsNamedIn", () => {
 			pathsNamedIn("run `node scripts/a.js --json`", ["scripts/a.js"]),
 		).toEqual(["scripts/a.js"]);
 	});
+
+	it("reads a bare command word as a command, never the one shim of that name (#7302)", () => {
+		const files = ["tools/belt/gh", "tools/shim/run"];
+		expect(pathsNamedIn("`x=pr; gh $x create`", files)).toEqual([]);
+		expect(pathsNamedIn("`belt/gh`", files)).toEqual(["tools/belt/gh"]);
+	});
+});
+
+describe("predict's bare module names", () => {
+	const libFiles = [
+		"lib/word-parse.js",
+		"lib/escape-guard.js",
+		"lib/escape-guard.test.ts",
+		"lib/dup-name.js",
+		"other/dup-name.mts",
+	];
+
+	it("names the library a guard-only body's title cites bare (#7302)", () => {
+		expect(
+			predict(
+				{
+					number: 1,
+					title: "word-parse settles no word through a default",
+					body: "Pin the row in `escape-guard.test.ts`.",
+				},
+				buildTracked(libFiles),
+			),
+		).toMatchObject({
+			writeSet: ["lib/escape-guard.test.ts", "lib/word-parse.js"],
+		});
+	});
+
+	it("names a library the body cites bare as well as the title", () => {
+		expect(
+			predict(
+				{ number: 1, body: "word-parse misreads it; pin it in a test" },
+				buildTracked(libFiles),
+			),
+		).toMatchObject({ writeSet: ["lib/word-parse.js"] });
+	});
+
+	it("skips a name two modules share, and a name glued to an extension or path", () => {
+		expect(
+			predict(
+				{
+					number: 1,
+					body: "dup-name, see docs/escape-guard and word-parse.test, re-land",
+				},
+				buildTracked(libFiles),
+			),
+		).toMatchObject({ writeSet: [] });
+	});
 });
 
 describe("DOC_MAP_HINT", () => {
