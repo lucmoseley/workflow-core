@@ -609,7 +609,7 @@ const installHooks = (hooks: Record<string, string>) => {
 const ROOT = path.resolve(__dirname, "..");
 
 /* #7318 */
-const buildRelinkOnlyRoot = () => {
+const buildDispatcherStubbedRoot = () => {
 	const root = path.join(tmp, "plugin");
 	const scripts = path.join(root, "scripts");
 	fs.mkdirSync(scripts, { recursive: true });
@@ -621,7 +621,7 @@ const buildRelinkOnlyRoot = () => {
 };
 
 const installRealHooks = (...hooks: string[]) => {
-	const root = buildRelinkOnlyRoot();
+	const root = buildDispatcherStubbedRoot();
 	installHooks(
 		Object.fromEntries(
 			hooks.map((hook) => {
