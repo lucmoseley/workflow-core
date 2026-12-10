@@ -33,6 +33,7 @@ const {
 	suiteLaunchKind,
 } = require("./suite-launch.js");
 const { vitestLineSize, weighCarried } = require("./suite-bounded.js");
+const { hostRoot } = require("./host-root.js");
 const { chargeMb: launchChargeMb } = require("./launch-charge.js");
 const {
 	TSC_QUEUE_NAME,
@@ -131,10 +132,10 @@ const DIRECT_NAME = "wfc-suite-direct";
 const directDirOf = (queueDir) =>
 	path.join(path.dirname(queueDir), DIRECT_NAME);
 
-/** @type {Record<string, number>} */
+/** @type {Record<string, () => number>} */
 const PEAK_MB = {
-	[QUEUE_NAME]: launchChargeMb({ kind: "suite" }),
-	[TSC_QUEUE_NAME]: launchChargeMb({ kind: "tsc" }),
+	[QUEUE_NAME]: () => launchChargeMb({ kind: "suite" }),
+	[TSC_QUEUE_NAME]: () => launchChargeMb({ kind: "tsc", root: hostRoot() }),
 };
 const ADMITTING_QUEUES = Object.keys(PEAK_MB);
 
@@ -147,7 +148,7 @@ function peakMbOf(name, record) {
 	if (Number.isFinite(record.chargeMb)) return Number(record.chargeMb);
 	const { part, files } = record;
 	if (name !== QUEUE_NAME || part !== true || files === undefined)
-		return PEAK_MB[name] ?? 0;
+		return PEAK_MB[name]?.() ?? 0;
 	const { workers } = weighCarried({ resolvedFiles: files, wholeSlot: false });
 	return launchChargeMb({ kind: "part", files, workers });
 }

@@ -54,8 +54,8 @@ const {
 	oomKillsOf,
 	peakMbOf,
 	recordTscPeak,
-	tscPeakLogPath,
 } = require("./lib/tsc-peak.js");
+const { tscPeakLogPath } = require("./lib/tsc-charge.mts");
 const { rungMb } = require("./lib/suite-ladder.js");
 const { readWindowsRecorded } = require("./lib/windows-memory.js");
 const { writeFd } = require("./lib/write-fd.js");

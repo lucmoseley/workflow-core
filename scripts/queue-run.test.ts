@@ -24,7 +24,7 @@ import { rungMb, suiteRungMb } from "./lib/suite-ladder.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import type { GateDenial } from "./lib/suite-queue.js";
 import { readStartTimeOf } from "./lib/suite-queue.js";
-import { readTscPeaks } from "./lib/tsc-peak.js";
+import { readTscPeaks } from "./lib/tsc-charge.mts";
 import { managerAnswersOnce } from "./lib/user-scope.js";
 import { main } from "./queue-run.js";
 
@@ -36,12 +36,14 @@ const buildColdTsc = (chargeMb: number, major: number | null = null) => ({
 	warm: false,
 	chargeMb,
 	capMb: null,
+	coldMb: chargeMb,
 });
 const WARM_TSC = {
 	major: 7,
 	warm: true,
 	chargeMb: TSC7_WARM_MB,
 	capMb: TSC7_WARM_MB,
+	coldMb: TSC7_PEAK_MB,
 };
 
 const tscRung = rungMb(TSC_PEAK_MB);

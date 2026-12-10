@@ -170,6 +170,9 @@ const isMb = (mb) => typeof mb === "number" && Number.isFinite(mb);
 /** @param {number[]} values */
 const median = (values) => nearestRank(values, 0.5);
 
+/** @param {number[]} peaks */
+const p99Of = (peaks) => nearestRank(peaks, PERCENTILE);
+
 /**
  * @param {PartKind} kind
  * @param {PartKind} sizedBy
@@ -180,12 +183,14 @@ const median = (values) => nearestRank(values, 0.5);
 const buildPartPeak = (kind, sizedBy, peaks, bucket) => ({
 	kind,
 	sizedBy,
-	p99Mb: Math.max(nearestRank(peaks, PERCENTILE), ...peaks.slice(-RECENT_RUNS)),
+	p99Mb: Math.max(p99Of(peaks), ...peaks.slice(-RECENT_RUNS)),
 	samples: peaks.length,
 	bucket,
 });
 
 module.exports = {
+	MIN_SAMPLES,
+	WINDOW_MS,
 	isCapped,
 	bucketOf,
 	partKindOf,
@@ -193,4 +198,5 @@ module.exports = {
 	partSuitePeak,
 	peakChargeOfAdmission,
 	peakClause,
+	p99Of,
 };

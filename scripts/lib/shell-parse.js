@@ -4126,6 +4126,20 @@ function settleWord(word, scope, mode = "split") {
  * @property {(run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars} childScope
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
+ * @property {() => string[]} chained
+ * @property {ScriptNest | null} nest
+ */
+
+/**
+ * #7344
+ * @typedef {object} ScriptNest
+ * @property {Command} outer
+ * @property {RunEnv} env
+ */
+
+/**
+ * #7344
+ * @typedef {{ onUnread?: (cmd: Command) => void }} Descend
  */
 
 /** @typedef {{ name: string, list: string[] }} ForLoop */
@@ -4146,9 +4160,9 @@ function settleWord(word, scope, mode = "split") {
  * @property {boolean} [typedArgs] - #6827
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
- * @property {ScriptLaunch} [launch]
  * @property {{ onSpent: () => void }} [everyPass]
  * @property {FallbackPath | null} [fallback]
+ * @property {Descend} [descend]
  */
 
 /**
@@ -4159,6 +4173,11 @@ function settleWord(word, scope, mode = "split") {
  */
 
 /** @typedef {WalkBase & Judging<Command>} WalkPorts */
+
+/**
+ * #7344
+ * @typedef {WalkPorts & { launch?: ScriptLaunch }} NestPorts
+ */
 
 /** @type {WalkPorts} */
 const TEXT_ONLY_PORTS = Object.freeze({
@@ -5755,6 +5774,22 @@ const buildReplay = ({ everyPass }) =>
  * @returns {RefusedCommand | null}
  */
 function walkCommands(parsed, fn, ports) {
+	return walkNest(parsed, fn, ports, null);
+}
+
+/**
+ * #7344
+ * @typedef {{ outer: Command, wrapperWords: string[], clearsBefore: ReturnType<typeof buildStatementClears> }} Within
+ */
+
+/**
+ * @param {Parsed} parsed
+ * @param {(cmd: Command) => void} fn
+ * @param {NestPorts} ports
+ * @param {Within | null} within
+ * @returns {RefusedCommand | null}
+ */
+function walkNest(parsed, fn, ports, within) {
 	/** @type {RefusedCommand | null} */
 	let refused = null;
 	const seed = walkStart(ports);
@@ -5845,13 +5880,84 @@ function walkCommands(parsed, fn, ports) {
 					),
 				loops: () => forLoopsAround(parsed, segIdx),
 				callers: [...(walk.replay?.callers ?? [])],
+				chained: () =>
+					chainAt(parsed, segIdx).members.map((m) => parsed.segments[m] ?? ""),
+				nest: nestOf(within, own, scope.spans),
 			};
-			refused = visitGated(cmd, fn, ports, refusalOf);
+			refused = visitDescending(cmd, fn, ports);
 			if (refused !== null) return;
 			if (ran) stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
 	return refused;
+}
+
+/**
+ * @param {Command} cmd
+ * @param {(cmd: Command) => void} fn
+ * @param {WalkPorts} ports
+ * @returns {RefusedCommand | null}
+ */
+const visitDescending = (cmd, fn, ports) =>
+	visitGated(cmd, fn, ports, refusalOf) ??
+	(ports.descend ? descendScripts(cmd, fn, ports, ports.descend) : null);
+
+/**
+ * @param {Within | null} within
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @returns {ScriptNest | null}
+ */
+const nestOf = (within, words, spans) =>
+	within && {
+		outer: within.outer,
+		env: {
+			wrapperWords: within.wrapperWords,
+			envClears: within.clearsBefore(words, spans),
+		},
+	};
+
+/**
+ * #7344
+ * @param {Command} cmd
+ * @param {(cmd: Command) => void} fn
+ * @param {WalkPorts} ports
+ * @param {Descend} descend
+ * @returns {RefusedCommand | null}
+ */
+function descendScripts(cmd, fn, ports, descend) {
+	const scripts = cmd.runs().flatMap((run) => runScripts(run, cmd));
+	if (scripts.length === 0) return null;
+	if (cmd.fallback !== null && ports.judged !== null)
+		return /** @type {RefusedCommand} */ (cmd);
+	const unread = scripts.some((script) => script.unread);
+	if (unread) descend.onUnread?.(cmd);
+	for (const script of scripts) {
+		if (script.text === null) continue;
+		const env = nestRun(cmd.nest?.env ?? NO_RUN_ENV, [], script);
+		const refused = walkNest(
+			parseCommand(script.text, cmd.spans, ports.vars),
+			fn,
+			{
+				...ports,
+				callerScope: script.callerScope,
+				cwds: script.cwds,
+				launch: script.launch,
+				fallback: script.fallback,
+				descend: unread ? {} : descend,
+			},
+			{
+				outer: cmd.nest?.outer ?? cmd,
+				wrapperWords: env.wrapperWords,
+				clearsBefore: buildStatementClears(
+					env.envClears,
+					env.wrapperWords.length,
+				),
+			},
+		);
+		if (refused !== null) return refused;
+	}
+	return null;
 }
 
 /**
@@ -13047,7 +13153,7 @@ function firstRunScript(launched, run, cmd) {
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
-	const evaled = evalText(run, cmd.spans, cmd);
+	const evaled = evalText(run, cmd.spans, cmd, { keepUnsettled: true });
 	const context = buildRunContext(run, cmd);
 	const shellLaunch = () => run.launched?.innermost ?? cmd.shellLaunch();
 	return [
@@ -13144,7 +13250,6 @@ module.exports = {
 	gitWords,
 	ghWords,
 	runScripts,
-	shellScripts,
 	settledWordText,
 	evalText,
 	commandEvalText,
@@ -13165,7 +13270,6 @@ module.exports = {
 	commandFallback,
 	walkCommands,
 	walkStart,
-	buildStatementClears,
 	TEXT_ONLY_PORTS,
 	unmask,
 	asWritten,
@@ -13177,5 +13281,6 @@ module.exports = {
 	isStuckRedirectOpener,
 	isBareRedirect,
 	isTruncatingRedirect,
+	isWriteRedirect,
 	BASH_SPACE: SPACE,
 };

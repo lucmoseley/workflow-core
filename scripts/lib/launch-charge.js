@@ -1,3 +1,5 @@
+const { coldTscMb, warmTscMb } = require("./tsc-charge.mts");
+
 // measured 1,929 MB, the highest of six shard runs, #4592
 const SUITE_PEAK_MB = 1929;
 
@@ -21,15 +23,6 @@ const PRECOMMIT_DISPATCH_PEAK_MB = 500;
 // measured 1,137 MiB, the highest cgroup memory.peak of 9 staged checks at 1-20 staged files, rounded up, #7304
 const BIOME_PEAK_MB = 1150;
 
-// measured 2,045 MB (TypeScript 5) and 2,034 MB (7, the highest of 1,122 cold runs in .tsc-peaks.jsonl, rounded up) cgroup memory.peak, #4849 #6353 #6377
-const TSC_PEAKS_MB = new Map([
-	[5, 2045],
-	[7, 2050],
-]);
-const TSC_PEAK_MB = Math.max(...TSC_PEAKS_MB.values());
-// measured 1,585 MB warm max (#6080) plus the 150 MB the cold p90 grew to 1,957 MB in .tsc-peaks.jsonl, rounded up, #6353 #6377
-const TSC_WARM_PEAKS_MB = new Map([[7, 1750]]);
-
 // measured 937 MB, the highest of 341 named runs, #3973
 const LANDER_CHARGE_MB = { whole: SUITE_PEAK_MB, named: 940 };
 // measured 6 files the largest named run sampled, #3973
@@ -43,20 +36,13 @@ const NAMED_MEASURED_FILES = 6;
  *   | { kind: "next-build" }
  *   | { kind: "precommit-dispatch" }
  *   | { kind: "biome" }
- *   | { kind: "tsc", major?: number | null, warm?: boolean }
+ *   | { kind: "tsc", major?: number | null, warm?: boolean, root?: string }
  *   | { kind: "lander", files: readonly string[], wholeMb?: number }} Launch
  */
 
 /** @param {readonly string[]} files */
 const isWholeLanderRun = (files) =>
 	files.length === 0 || files.length > NAMED_MEASURED_FILES;
-
-/**
- * @param {number | null | undefined} major
- * @returns {number | null}
- */
-const warmTscMb = (major) =>
-	(major == null ? undefined : TSC_WARM_PEAKS_MB.get(major)) ?? null;
 
 /**
  * @param {Launch} launch
@@ -85,9 +71,8 @@ function chargeMb(launch) {
 			return BIOME_PEAK_MB;
 		case "tsc":
 			return (
-				(launch.warm ? warmTscMb(launch.major) : null) ??
-				(launch.major == null ? undefined : TSC_PEAKS_MB.get(launch.major)) ??
-				TSC_PEAK_MB
+				(launch.warm ? warmTscMb(launch.major, launch.root) : null) ??
+				coldTscMb(launch.major, launch.root)
 			);
 		case "lander":
 			return isWholeLanderRun(launch.files)
@@ -96,4 +81,4 @@ function chargeMb(launch) {
 	}
 }
 
-module.exports = { chargeMb, isWholeLanderRun, warmTscMb };
+module.exports = { chargeMb, isWholeLanderRun };
