@@ -102,7 +102,7 @@ Outside it: code that judges the status before `.error`; an async `spawn`; and a
 
 ### §LG11 · A numeric tunable read from the environment goes through the one reader — **hard**
 
-**Every code kind but shell and Python.** Code that reads a number from an environment variable to override a default calls `envNumber` in `scripts/lib/env-number.mts`, its floor picked from how the value is used: `allowZero` where 0 means none, as a test's sleep does. A hand-written `Number(process.env.X)` with `||`, `??` or its own range test is the breach (#7386).
+**Every code kind but shell and Python.** Code that reads a number from an environment variable to override a default calls `envNumber` in `scripts/lib/env-number.mts`, its floor picked from how the value is used: `allowZero` where 0 means none, as a test's sleep does. It reads a plain decimal only, so `1e3` or `0x10` keeps the default. A hand-written `Number(process.env.X)` with `||`, `??` or its own range test is the breach (#7386).
 
 Outside it: a variable that is no tunable, such as a pid, an issue number or a file descriptor; and a read that refuses a bad value aloud rather than falling back, such as `scripts/lib/clock.js`'s `WFC_STEP_MS`.
 
