@@ -247,7 +247,27 @@ function readNewestConfigMs(dir) {
  */
 function isWarm(dir, words, version) {
 	const infos = buildInfosOf(dir, words);
-	if (infos === null) return false;
+	return infos !== null && infosCurrent(dir, infos, version);
+}
+
+/**
+ * #7499
+ * @param {string} dir
+ * @param {readonly string[]} infos
+ * @returns {boolean}
+ */
+function buildInfosCurrent(dir, infos) {
+	const bin = findBin(dir, "tsc");
+	const version = bin === null ? null : readTscVersion(bin);
+	return version !== null && infosCurrent(dir, infos, version);
+}
+
+/**
+ * @param {string} dir
+ * @param {readonly string[]} infos
+ * @param {string} version
+ */
+function infosCurrent(dir, infos, version) {
 	return orFallback(() => {
 		const newestConfigMs = readNewestConfigMs(dir);
 		return infos.every(
@@ -373,6 +393,7 @@ function tscLaunchBin(words) {
 }
 
 module.exports = {
+	buildInfosCurrent,
 	CAP_KILL_SAID,
 	CHECKOUT_TSCONFIGS,
 	TSC_QUEUE_NAME,
