@@ -1919,13 +1919,150 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 		expect(build(files).edges[docIn]).toEqual([T]);
 	});
 
-	it("leaves a production module's untraceable read unlisted, a gap #7426 owns", () => {
-		expect(
-			sitesOf({
-				[T]: `import { load } from "../lib/reader.js";`,
-				"scripts/lib/reader.js": `${anchored}exports.load = () => fs.readFileSync(path.join(ROOT, pick()));`,
-			}),
-		).toBeUndefined();
+	describe("a production module the test imports (#7426)", () => {
+		const mod = "scripts/lib/reader.js";
+		const imports = `import { load } from "../lib/reader.js";\n`;
+		const at = (line: number) => [
+			{ line, shape: "a computed path argument", in: mod },
+		];
+
+		it("reports an untraceable read on a root the module builds from __dirname", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]: `${anchored}exports.load = () => fs.readFileSync(path.join(ROOT, pick()));`,
+				}),
+			).toEqual(at(2));
+		});
+
+		for (const call of ["hostRoot()", "worktreeRoot()", "coreRoot()"])
+			it(`reports an untraceable read on ${call}`, () => {
+				expect(
+					sitesOf({
+						[T]: imports,
+						[mod]: `exports.load = () => fs.readFileSync(path.join(${call}, pick()));`,
+					}),
+				).toEqual(at(1));
+			});
+
+		for (const [call, env, where] of [
+			["hostRoot()", "env.CLAUDE_PROJECT_DIR = fx;", "the test"],
+			["worktreeRoot()", "run({ CLAUDE_PROJECT_DIR: fx });", "the test"],
+			["coreRoot()", "env.WFC_SCRIPT_ROOT = fx;", "the test"],
+			["process.cwd()", "process.chdir(fx);", "the test"],
+			["hostRoot()", 'vi.stubEnv("CLAUDE_PROJECT_DIR", fx);', "the test"],
+			["hostRoot()", "env.CLAUDE_PROJECT_DIR = fx;", "a testkit"],
+		])
+			it(`reports nothing on ${call} where ${where} points it at a fixture`, () => {
+				const files: Record<string, string> =
+					where === "the test"
+						? { [T]: `${imports}${env}` }
+						: {
+								[T]: `${imports}import { fixture } from "./read-testkit";`,
+								[kit]: `export const fixture = (fx) => { ${env} };`,
+							};
+				expect(
+					sitesOf({
+						...files,
+						[mod]: `exports.load = () => fs.readFileSync(path.join(${call}, pick()));`,
+					}),
+				).toBeUndefined();
+			});
+
+		for (const mention of [
+			"delete env.CLAUDE_PROJECT_DIR;",
+			'it("ignores CLAUDE_PROJECT_DIR", () => {});',
+		])
+			it(`still reports hostRoot() where the test only mentions the variable: ${mention}`, () => {
+				expect(
+					sitesOf({
+						[T]: `${imports}${mention}`,
+						[mod]:
+							"exports.load = () => fs.readFileSync(path.join(hostRoot(), pick()));",
+					}),
+				).toEqual(at(1));
+			});
+
+		it("reports an untraceable read on a root the module imports", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]:
+						'const { REPO_ROOT } = require("./paths.js");\nexports.load = () => fs.readFileSync(path.join(REPO_ROOT, pick()));',
+				}),
+			).toEqual(at(2));
+		});
+
+		for (const [how, body] of [
+			[
+				"a bare let it assigns later",
+				'let name;\nname = pick();\nexports.load = () => fs.readFileSync(path.join(coreRoot(), "docs", name));',
+			],
+			[
+				"a destructure",
+				'exports.load = () => { const { name } = pick();\nreturn fs.readFileSync(path.join(coreRoot(), "docs", name)); };',
+			],
+			[
+				"a parameter it reassigns",
+				'exports.load = (name) => { name = pick();\nreturn fs.readFileSync(path.join(coreRoot(), "docs", name)); };',
+			],
+			[
+				"no binding at all",
+				'exports.load = () => fs.readFileSync(path.join(coreRoot(), "docs", name));',
+			],
+		])
+			it(`reports a segment the module binds through ${how}`, () => {
+				expect(
+					sitesOf({ [T]: imports, [mod]: body })?.map((x) => x.shape),
+				).toEqual(["a path segment held in `name`"]);
+			});
+
+		it("reports nothing where the caller passes the root", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]:
+						"exports.load = ({ root }) => fs.readFileSync(path.join(root, pick()));",
+				}),
+			).toBeUndefined();
+		});
+
+		it("reports nothing for a segment the caller passes, as founder-wording-host's skill name", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]: `exports.load = { skillFile: (name) => fs.readFileSync(path.join(coreRoot(), ".claude", "skills", name, "SKILL.md")) };`,
+				}),
+			).toBeUndefined();
+		});
+
+		it("reports a segment the module declares and cannot trace", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]: `const name = pick();\nexports.load = () => fs.readFileSync(path.join(coreRoot(), "docs", name));`,
+				}),
+			).toEqual([{ line: 2, shape: "a path segment held in `name`", in: mod }]);
+		});
+
+		it("reports a segment a loop binds and cannot trace", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]: `exports.load = () => { for (const name of pick()) fs.readFileSync(path.join(coreRoot(), "docs", name)); };`,
+				}),
+			).toEqual([{ line: 1, shape: "a path segment held in `name`", in: mod }]);
+		});
+
+		it("scans no module the test names only in a type query", () => {
+			expect(
+				sitesOf({
+					[T]: `type M = typeof import("../lib/reader.js");\n`,
+					[mod]:
+						"exports.load = () => fs.readFileSync(path.join(hostRoot(), pick()));",
+				}),
+			).toBeUndefined();
+		});
 	});
 
 	it("traces a testkit's loop over a program's libs to the libs readProgramLibs names", () => {
