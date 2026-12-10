@@ -7,7 +7,7 @@ import {
 	parseProgramVars,
 	segmentTailMatches,
 } from "./line-scan.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { PROGRAM_EXT_SOURCE } from "./test-kind.mts";
 
 interface Match {

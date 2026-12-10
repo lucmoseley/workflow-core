@@ -1,5 +1,6 @@
 const { posix } = require("node:path");
 const { entryAt, lastEntry } = require("./list-entry.mts");
+const { braced } = require("./shell-braced.mts");
 const {
 	QUOTED,
 	SENTINEL_BYTE,
@@ -1032,7 +1033,7 @@ const SPLICE_RE = markRe(SPLICE_MARK);
 const PROBE_RE = markRe(PROBE_MARK);
 
 /** @param {string} mark @param {number} n */
-const markText = (mark, n) => `\${${mark}${n}}`;
+const markText = (mark, n) => braced(`${mark}${n}`);
 const UNREAD_SPLICE = markText(SPLICE_MARK, 0);
 
 /**
@@ -3613,7 +3614,7 @@ function closedPiecesValue(word, spans, splice, substitutes = false) {
  */
 const joinAtName = (text, openName, next) =>
 	openName !== null && NAME_CHAR.test(next.charAt(0))
-		? `${text.slice(0, -openName.length - 1)}\${${openName}}${next}`
+		? `${text.slice(0, -openName.length - 1)}${braced(openName)}${next}`
 		: text + next;
 
 /** @param {string} text */
@@ -3669,7 +3670,7 @@ const EMPTY_SUBSTITUTION = "$()";
  * @param {{ double: boolean, splice: SpliceWord | null }} how
  */
 function expandedName(raw, end, name, { double, splice }) {
-	const written = `\${${name}}`;
+	const written = braced(name);
 	if (splice)
 		return { text: splice({ name, written, double }), end, runs: null };
 	const escaped =
@@ -3723,8 +3724,9 @@ function expandedAt(raw, at, { double, splice, substitutes = false }) {
 			end,
 			runs: expansion,
 		};
-	const braced = BRACED_NAME_RE.exec(expansion);
-	const bracedName = braced && requiredGroup(braced, 1, BRACED_NAME_RE);
+	const bracedMatch = BRACED_NAME_RE.exec(expansion);
+	const bracedName =
+		bracedMatch && requiredGroup(bracedMatch, 1, BRACED_NAME_RE);
 	return {
 		text: splice
 			? splice({ name: bracedName, written: expansion, double })
@@ -9524,8 +9526,8 @@ const ARITHMETIC_TOKEN =
 
 /** @param {string} text @param {IsNumberName} isNumberName */
 function isInertArithmetic(text, isNumberName) {
-	for (const [token, braced, bare, name] of text.matchAll(ARITHMETIC_TOKEN)) {
-		const read = braced ?? bare ?? name;
+	for (const [token, inBraces, bare, name] of text.matchAll(ARITHMETIC_TOKEN)) {
+		const read = inBraces ?? bare ?? name;
 		if (read === undefined ? /^[$`]$/.test(token) : !isNumberName(read))
 			return false;
 	}
@@ -12838,8 +12840,8 @@ const PLAIN_VALUE = /^[A-Za-z0-9_./:@%+,-]+$/;
 function isSetInScript(vars, head) {
 	const m = LONE_PARAM.exec(head);
 	if (m === null) return false;
-	const braced = requiredGroup(m, 1, LONE_PARAM) === "{";
-	if (braced !== (requiredGroup(m, 3, LONE_PARAM) === "}")) return false;
+	const opensBrace = requiredGroup(m, 1, LONE_PARAM) === "{";
+	if (opensBrace !== (requiredGroup(m, 3, LONE_PARAM) === "}")) return false;
 	const assigned = vars?.get(requiredGroup(m, 2, LONE_PARAM));
 	if (typeof assigned !== "string") return false;
 	const at = parseAssignment(assigned);
