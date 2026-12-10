@@ -215,6 +215,9 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 		[`D=${WORKTREE}; bash -c '${dashC}'`, "logged"],
 		[`${exportD} bash -c 'D=${SHARED}; ${dashC}'`, SHARED],
 		[`${exportD} bash -c 'unset D; ${dashC}'`, "logged"],
+		[`${exportD} bash -c '${dashC}; D=${SHARED}'`, WORKTREE],
+		[`${exportD} bash -c 'cd "$D"; git push; D=${SHARED}'`, WORKTREE],
+		[`${exportD} bash -c 'D=${SHARED} ${dashC}'`, WORKTREE],
 		[`${exportGitDir} bash -c 'GIT_DIR=/z; git push'`, "logged"],
 		[`${exportGitDir} bash -c 'unset GIT_DIR; git push'`, "logged"],
 		[`${exportGitDir} bash -c 'f() { unset GIT_DIR; }; git push'`, "logged"],
@@ -230,6 +233,35 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 		],
 	])(
 		"reads a launched script's names as that script holds them: %s",
+		(command, tree) => {
+			expect(pushTreeOrLogged(command)).toBe(tree);
+		},
+	);
+
+	it.each([
+		[
+			`${exportD} bash -c 'while true; do ${dashC}; D=${SHARED}; done'`,
+			"logged",
+		],
+		[`${exportD} bash -c 'while ${dashC}; do D=${SHARED}; done'`, "logged"],
+		[`${exportD} bash -c 'f() { ${dashC}; }; D=${SHARED}; f'`, "logged"],
+		[`${exportD} bash -c 'D=${SHARED} GIT_DIR=$D/.git git push'`, "logged"],
+		[
+			`${exportD} bash -c 'D=${SHARED} bash -c "git -C \\"\\$D\\" push"'`,
+			SHARED,
+		],
+		[`${exportD} bash -c 'read D; bash -c "git -C \\"\\$D\\" push"'`, "logged"],
+		[
+			`${exportD} bash -c 'f() { D=${SHARED}; }; f; bash -c "git -C \\"\\$D\\" push"'`,
+			"logged",
+		],
+		[`${exportD} bash -c "git -C \\"\\$D\\" push; echo $((D=7))"`, "logged"],
+		[
+			`${exportD} bash -c 'for D in ${SHARED}; do bash -c "git -C \\"\\$D\\" push"; done'`,
+			"logged",
+		],
+	])(
+		"never reads the outer value where a script write may reach the read (#7494): %s",
 		(command, tree) => {
 			expect(pushTreeOrLogged(command)).toBe(tree);
 		},

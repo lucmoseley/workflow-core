@@ -918,8 +918,17 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 						ownEnvFrom: 1,
 					},
 				},
-				scriptVars: new Map(),
-				scriptEnv: { wrapperWords: ["A=1"], envClears: [], outermost: true },
+				scriptVars: new Map([
+					["true", null],
+					["git", null],
+					["push", null],
+				]),
+				scriptEnv: {
+					wrapperWords: ["A=1"],
+					envClears: [],
+					outermost: true,
+					typedWords: ['"true; git push"'],
+				},
 			}),
 		);
 	});
