@@ -1606,7 +1606,7 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @returns {(Place | null)[]}
  */
 function placeFrom(parsed, text, start, escapeDepth = 0) {
-	const { segments, lifted, spans, bodyLifted } = parsed;
+	const { segments, lifted, spans } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
 	const { skips, bodyStarts } = heredocLayout(
 		text,
@@ -1648,12 +1648,11 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 						),
 						backtickBodies,
 					);
-		const bodyLiftCount = bodyLifted.get(i) ?? 0;
 		const bodyLifts = placeBodyLifts(
 			parsed,
 			i,
-			{ text, escapeDepth: escapes.depth, bodyStarts, bodyFrom },
-			place,
+			{ text, escapeDepth: escapes.depth },
+			{ starts: bodyStarts, from: bodyFrom, opener: place },
 		);
 		bodyFrom = bodyLifts.bodyFrom;
 		places.push(
@@ -1661,7 +1660,7 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 				segment,
 				{ spans, text, escapeDepth: escapes.depth },
 				place,
-				liftedCount - bodyLiftCount,
+				liftedCount - bodyLifts.places.length,
 			),
 			...bodyLifts.places,
 			place,
@@ -1683,27 +1682,27 @@ function hasScopedHeredoc({ segments, heredocBodies }) {
 
 /**
  * @param {SegmentList} parsed @param {number} segIdx
- * @param {{ text: string, escapeDepth: number, bodyStarts: number[], bodyFrom: number | null }} source
- * @param {Place | null} place
+ * @param {{ text: string, escapeDepth: number }} source
+ * @param {{ starts: number[], from: number | null, opener: Place | null }} walk
  * @returns {{ places: (Place | null)[], bodyFrom: number | null }}
  */
 function placeBodyLifts(
 	parsed,
 	segIdx,
-	{ bodyStarts, bodyFrom, ...source },
-	place,
+	source,
+	{ starts, from: bodyFrom, opener },
 ) {
 	/** @type {(Place | null)[]} */
 	const unplaced = new Array(parsed.bodyLifted.get(segIdx) ?? 0).fill(null);
 	const bodies = segmentBodies(parsed, segIdx);
 	if (bodies.length === 0) return { places: unplaced, bodyFrom };
-	if (place === null || bodyFrom === null)
+	if (opener === null || bodyFrom === null)
 		return { places: unplaced, bodyFrom: null };
 	/** @type {(Place | null)[]} */
 	const places = [];
-	let from = Math.max(bodyFrom, place.to);
+	let from = Math.max(bodyFrom, opener.to);
 	for (const body of bodies) {
-		const found = locateBody(source.text, body.text, from, bodyStarts);
+		const found = locateBody(source.text, body.text, from, starts);
 		if (found === null) return { places: unplaced, bodyFrom: null };
 		from = found.next;
 		if (body.expands)
