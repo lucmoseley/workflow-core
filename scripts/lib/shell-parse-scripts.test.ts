@@ -476,6 +476,21 @@ describe("the first command of a function f { body reads as in the body (#7254)"
 	);
 });
 
+describe("a definition sharing its defining segment with another's replays as in the f() { form (#7493)", () => {
+	const innerCall = ["cd /p", "h", "x", "f", "cd /p", "h", "cd /p", "x", "y"];
+	const afterInner = [":", "x", "f", ":", "x", "y"];
+	it.each([
+		["f() { function h { cd /p; }; h; x; }; f; y", innerCall],
+		["function f { function h { cd /p; }; h; x; }; f; y", innerCall],
+		["f()\n{ function g { :; }; x; }; f; y", afterInner],
+		["function f\n{ function g { :; }; x; }; f; y", afterInner],
+	])("walks %j", (command, walk) => {
+		expect(
+			walkMap(command, (c) => c.words.join(" "), replayPorts(true)),
+		).toEqual(walk);
+	});
+});
+
 describe("a head behind a wrapper expands as the bare head does, its arguments typed (#7191)", () => {
 	it.each([
 		["x=rm; $x -rf $d", ["rm", "-rf", "$d"]],
