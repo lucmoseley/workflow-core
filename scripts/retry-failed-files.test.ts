@@ -23,6 +23,7 @@ fs.appendFileSync("ran.log", files.join(" ") + "\\n");
 const out = process.env.WFC_VITEST_JSON;
 if (out) fs.writeFileSync(out, JSON.stringify({ testResults: files.map((f) => ({
 	name: path.resolve(f), status: failing.includes(f) ? "failed" : "passed" })) }));
+if (process.env.STUB_EXIT === "kill") process.kill(process.pid, "SIGKILL");
 if (process.env.STUB_EXIT) process.exit(Number(process.env.STUB_EXIT));
 process.exit(files.some((f) => failing.includes(f)) ? 1 : 0);
 `;
@@ -103,6 +104,16 @@ it("names the first run's files still failing where the re-run fails naming no f
 	expect(r.stdout).toContain(
 		"retry-failed-files: still failing after one retry: a.test.ts",
 	);
+});
+
+it("judges no file where the re-run is killed, exiting with its 128+n code (#7383)", () => {
+	const { root, report } = repo(["a.test.ts"]);
+	const r = run(root, report, "", "kill");
+	expect(r.status).toBe(137);
+	expect(r.stderr).toContain(
+		"retry-failed-files: the retry ended on signal 9 (exit 137), so it judged no file.",
+	);
+	expect(r.stdout).not.toContain("still failing after one retry");
 });
 
 it("re-runs nothing where the report marks no file failed, saying so", () => {

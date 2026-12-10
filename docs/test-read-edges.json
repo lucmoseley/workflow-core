@@ -75636,6 +75636,7 @@
 			"scripts/install-refill-boot-unit.test.ts",
 			"scripts/landing-quiet-workflow.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/ci-runs.test.ts",
 			"scripts/lib/commit-route.test.ts",
 			"scripts/lib/dispatch-sessions-host.contract.test.ts",
@@ -75655,6 +75656,7 @@
 			"scripts/mutation-hold-gate-disable-comment.test.ts",
 			"scripts/mutation-hold-gate.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/post-commit-release-claims.test.ts",
 			"scripts/pre-applypatch-gate.test.ts",
@@ -75692,7 +75694,9 @@
 			"scripts/refill-loop-status-load.test.ts",
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/warm-caches-workflow.test.ts"
+			"scripts/start-session.test.ts",
+			"scripts/warm-caches-workflow.test.ts",
+			"scripts/windows-script-tooling-declined.test.ts"
 		],
 		"scripts/lib/signal-status.test.ts": [
 			"scripts/check-guard-errors.test.ts",
