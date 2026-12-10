@@ -44,6 +44,17 @@ export const commitAt = (name: string, from: string, write?: () => void) => {
 	return commit(name);
 };
 
+// #7522
+export const commitOff = (name: string, from: string) => {
+	const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}`;
+	const ref = "refs/fixture/commit-off";
+	return execFileSync("git", ["fast-import", "--quiet", "--date-format=now"], {
+		cwd: work,
+		encoding: "utf8",
+		input: `commit ${ref}\nmark :1\ncommitter t <t@t> now\n${data(`${name}\n`)}from ${from}\nM 100644 inline ${name}.txt\n${data(name)}\nget-mark :1\nreset ${ref}\n\n`,
+	}).trim();
+};
+
 export const pushQueue = (name: string, from: string, write?: () => void) => {
 	const sha = commitAt(name, from, write);
 	git(work, "push", "-q", "origin", `${sha}:refs/heads/queue/${name}`);
@@ -155,7 +166,13 @@ export function landerSandbox({ coreHost = false } = {}): void {
 		fs.cpSync(template, tmp, { recursive: true });
 		remote = path.join(tmp, "remote.git");
 		work = path.join(tmp, "work");
-		git(work, "remote", "set-url", "origin", remote);
+		const config = path.join(work, ".git", "config");
+		fs.writeFileSync(
+			config,
+			fs
+				.readFileSync(config, "utf8")
+				.replace(path.join(template, "remote.git"), remote),
+		);
 		vi.stubEnv("WORKFLOW_CORE_DIR", OWN_CORE);
 		vi.stubEnv("WORKFLOW_CORE_CHECKOUT", undefined);
 	});
