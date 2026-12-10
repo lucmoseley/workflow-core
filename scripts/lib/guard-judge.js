@@ -5,7 +5,7 @@ const path = require("node:path");
 
 const { CORE_FAULT_TEXT } = require("./core-fault.js");
 const { noop } = require("./noop.js");
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { watchRepoFault } = require("./refuse-on-throw.js");
 const { withGitReadMemo, withoutGitReadMemo } = require("./git-read-memo.js");
 const { withScriptParseMemo } = require("./script-parse-memo.mts");
@@ -148,11 +148,10 @@ function withChainNotice(output, payload) {
  * @param {string} command
  */
 function holdsSeveral(command) {
-	try {
-		return require("./shell-parse.js").parseCommandWords(command).length > 1;
-	} catch {
-		return true;
-	}
+	return orFallback(
+		() => require("./shell-parse.js").countSteps(command) > 1,
+		true,
+	);
 }
 
 /**
@@ -395,4 +394,4 @@ function thrown(core, msg, log) {
 	};
 }
 
-module.exports = { CHAIN_NOTICE, coreContext, dispatch, lazyTree };
+module.exports = { coreContext, dispatch, lazyTree };
