@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import {
+	noVerdictWhy,
 	parseFailingTests,
 	runPastLoadHold,
 	SUITE_NOT_RUN_EXIT,
@@ -182,5 +183,15 @@ describe("the entry's load hold (#5983)", () => {
 		);
 		expect(start).not.toHaveBeenCalled();
 		expect(await runPastLoadHold(() => Promise.resolve(true), start)).toBe(0);
+	});
+});
+
+describe("an ending with no verdict (#7383)", () => {
+	it("reads 128+n for a signal n as no verdict", () => {
+		expect(noVerdictWhy(137)).toBe("ended on signal 9 (exit 137)");
+	});
+
+	it("reads an exit whose n names no signal, such as 255, as an ordinary red", () => {
+		expect(noVerdictWhy(255)).toBeNull();
 	});
 });

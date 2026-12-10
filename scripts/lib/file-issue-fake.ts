@@ -1,18 +1,12 @@
+import type { FilerRun } from "./file-through.js";
 import { buildFiledLine } from "./filed-line.js";
 import type { gh as realGh } from "./gh.js";
-
-export interface FiledAnswer {
-	status: number | null;
-	signal: NodeJS.Signals | null;
-	stdout: string;
-	stderr: string;
-}
 
 const valuesOf = (argv: string[], flag: string) =>
 	argv.flatMap((x, i) => (argv[i - 1] === flag ? [x] : []));
 
 export function fileIssueFake(gh: typeof realGh, repo: string) {
-	return (argv: string[], body: string): FiledAnswer => {
+	return (argv: string[], body: string): FilerRun => {
 		const [title = ""] = valuesOf(argv, "--title");
 		const labels = [
 			...valuesOf(argv, "--label"),

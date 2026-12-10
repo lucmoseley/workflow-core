@@ -39,11 +39,12 @@ function step(title, file, args, { cwd, env = {} }) {
  * @param {Parameters<typeof step>} run
  */
 function runStep(failed, ...run) {
+	const [title] = run;
 	const code = step(...run);
 	if (code === 0) return;
 	const signal = statusSignal(code);
 	failed.push(
-		signal === null ? run[0] : `${run[0]} (killed by signal ${signal})`,
+		signal === null ? title : `${title} (killed by signal ${signal})`,
 	);
 }
 
