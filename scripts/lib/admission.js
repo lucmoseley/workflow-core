@@ -964,7 +964,7 @@ function configDirLabel(pair, configDir, home) {
 		return pair.dir === null
 			? pair.socket
 			: nodePath.basename(nodePath.dirname(pair.dir));
-	const dir = configDirFrom(configDir.value) || ".";
+	const dir = configDirFrom(configDir.value);
 	return home && isUnder(dir, [home]) ? `~${dir.slice(home.length)}` : dir;
 }
 

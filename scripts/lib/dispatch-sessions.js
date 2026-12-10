@@ -1,8 +1,10 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { bgLaunchId } = require("./bg-launch-id.js");
 const { claudeBin } = require("./claude-bin.js");
+const { configDirFrom } = require("./config-dir.js");
 const { readText } = require("./file-read.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -201,7 +203,7 @@ class Dispatch {
 		delete e.WFC_SEAT_KEY;
 		delete e.WFC_DISPATCH_NO_BUILD;
 		delete e.WFC_DISPATCH_LOOP_CONTROL;
-		this.seatDir = e.CLAUDE_CONFIG_DIR || `${e.HOME || ""}/.claude`;
+		this.seatDir = configDirFrom(e.CLAUDE_CONFIG_DIR, e.HOME ?? os.homedir());
 		this.seatLabel = "";
 		this.overflow = false;
 		/** @type {string[]} */

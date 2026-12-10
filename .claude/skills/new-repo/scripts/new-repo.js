@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { GIT_MODE } = require("../../../../scripts/lib/git-mode.js");
 const { childStatus } = require("../../../../scripts/lib/signal-status.js");
+const { configDir } = require("../../../../scripts/lib/config-dir.js");
 const os = require("node:os");
 const path = require("node:path");
 const {
@@ -2151,7 +2152,7 @@ function launchAliases(inp, dryRun) {
 }
 
 function planDigit() {
-	const dir = path.basename(process.env.CLAUDE_CONFIG_DIR ?? ".claude");
+	const dir = path.basename(configDir());
 	return /^\.claude([23])$/.exec(dir)?.[1] ?? "1";
 }
 

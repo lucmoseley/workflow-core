@@ -179,7 +179,7 @@ describe("what it declines to flag", () => {
 		);
 		track(
 			"scripts/thing.sh",
-			'source "$here/lib/guard-root.sh"\n# not gr_root\ngr_config_dir d\n',
+			'source "$here/lib/guard-root.sh"\n# not gr_root\ngr_physical d\n',
 		);
 		track(
 			"scripts/thing.test.ts",
@@ -192,7 +192,7 @@ describe("what it declines to flag", () => {
 		track("scripts/lib/guard-root.sh", SEAM_WITH_WRAPPER);
 		track(
 			"scripts/thing.sh",
-			'source "$here/lib/guard-root.sh"\ngr_config_dir d\n',
+			'source "$here/lib/guard-root.sh"\ngr_physical d\n',
 		);
 		track(
 			"scripts/thing.test.ts",

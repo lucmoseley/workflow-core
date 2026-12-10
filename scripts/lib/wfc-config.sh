@@ -5,6 +5,8 @@ if ! declare -F gr_root >/dev/null 2>&1; then
   # shellcheck source=scripts/lib/guard-root.sh
   source "$_wc_here/guard-root.sh"
 fi
+# shellcheck source=scripts/lib/config-dir.sh
+source "$_wc_here/config-dir.sh"
 unset _wc_here
 
 WFC_KNOWN_CONTRACTS="1"
@@ -172,7 +174,7 @@ wfc_output_style() {
 wfc_core_voice_loaded() {
   local root style cfg
   root="$(gr_root)"
-  gr_config_dir cfg
+  config_dir cfg
   style="$(jq -rn 'first(inputs | objects | .outputStyle | strings) // ""' \
     "$root/.claude/settings.local.json" "$root/.claude/settings.json" \
     "$cfg/settings.json" 2>/dev/null)"
