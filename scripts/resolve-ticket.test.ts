@@ -1522,7 +1522,7 @@ describe("the gated issues a close names (#6539)", () => {
 
 	it("prints the gated sibling its parent's body names, with its gate line, and not one left unnamed", () => {
 		setUp({
-			parentLabels: ["takes:triage"],
+			parentLabels: ["kind:spec"],
 			map: "The pages' layout is #385's.\n",
 		});
 		putOpen();
@@ -1534,6 +1534,15 @@ describe("the gated issues a close names (#6539)", () => {
 		expect(r.stdout).not.toContain("#400");
 	});
 
+	it("prints no gate a wayfinder:map parent's body names, whose list names most of its children (#7473)", () => {
+		setUp({ map: `${MAP}\nThe pages' layout is #385's.\n` });
+		putOpen();
+		const r = run(DECISION);
+		expect(r.status).toBe(0);
+		expect(r.stdout).not.toContain("GATES TO RE-JUDGE");
+		expect(r.stdout).not.toContain("#385");
+	});
+
 	it("prints the gated issue its resolution comment names", () => {
 		setUp({ parentLabels: null });
 		putOpen();
@@ -1542,7 +1551,7 @@ describe("the gated issues a close names (#6539)", () => {
 	});
 
 	it("warns and still closes where the open issues cannot be read", () => {
-		setUp({ parentLabels: ["takes:triage"], map: "#385\n" });
+		setUp({ parentLabels: ["kind:spec"], map: "#385\n" });
 		put("open-fail", "");
 		const r = run([]);
 		expect(r.status).toBe(0);
