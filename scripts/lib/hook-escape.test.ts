@@ -323,6 +323,17 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		},
 	);
 
+	it.each([
+		"$$ WFC_ALLOW_BRANCH=1 git commit",
+		"eval '$$ WFC_ALLOW_BRANCH=1 git commit'",
+		"bash -c '$$ WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose head is the shell's never-empty process ID, sets no escape, where #7349's unset $u head is refused (#7361)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
 	it("names the eval segment in the refusal", () => {
 		expect(
 			denial("git status; eval 'WFC_ALLOW_BRANCH=1 git commit -m x'"),

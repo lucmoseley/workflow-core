@@ -283,7 +283,7 @@ npm run gen:doc-map-section-a
 | `docs/data/session-memory-2026-11-29/w2/sessions.csv.gz` | #5962's session-memory sample, its own session left out — recompute with `python3 scripts/sample_session_memory.py analyse docs/data/session-memory-2026-11-29/w2` | `source-of-truth` | Direct | — |
 | `docs/data/suite-file-timings-2026-10-24.csv` | The guard port programme's baseline suite timings (#2733, #2783): per-file seconds of one full suite run in 4 shards, read before and after the programme by `node scripts/suite-timings.js shares`. | `source-of-truth` | Never edited; a re-measure lands its own dated file | — |
 | `docs/data/test-loss-baseline-2026-10-24/daily.csv` | #2821's test-loss base (#2823): per UTC day 10-19 Oct 2026, WFC main sessions' blocked and active hours and their share (median 19.9%). | `generated-only` | `python3 -I scripts/measure-test-loss/report.py --start 2026-10-10T04:10:00Z --end 2026-10-20T00:00:00Z --csv <path>`; never hand-edited, a re-measure lands its own dated file | — |
-| `docs/data/ticket-kinds.json` | The kept list of ticket kinds the weekly ticket-mix review assigns titles to (#4796). scripts/measure-ticket-mix.js reads it. | `source-of-truth` | Appended by retro-sweep's ticket-mix step, a new kind in the same commit as its run line. | — |
+| `docs/data/ticket-kinds.json` | The kept list of ticket kinds the on-demand ticket-mix step assigns titles to (#4796). scripts/measure-ticket-mix.js reads it. | `source-of-truth` | Appended by retro-sweep's ticket-mix step, a new kind in the same commit as its run line. | — |
 
 ## Section B — load-bearing figure registry
 
