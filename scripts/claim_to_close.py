@@ -335,8 +335,8 @@ class Session:
                 if tid in self.tools and self.tools[tid]["end"] is None:
                     self.tools[tid]["end"] = ts
                 ma = AGENT_ID.search(text_of(b.get("content")))
-                if ma:
-                    self.agent_tools[ma.group(1)] = tid
+                if ma and (self.tools.get(tid) or {}).get("name") in ("Agent", "Task"):
+                    self.agent_tools.setdefault(ma.group(1), tid)
                 if tid in self.pending_assign:
                     mm = ISSUE_URL.search(text_of(c))
                     if mm:

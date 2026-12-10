@@ -55,7 +55,14 @@ def notification(second, tool_id):
     return {"type": "user", "timestamp": stamp(second), "message": {"content": text}}
 
 
-def peer(second, text):
+def agent_launched(second, cid, agent_id):
+    return result(
+        second, cid, f"Async agent launched\nagentId: {agent_id} (internal ID)"
+    )
+
+
+def peer(second, sender):
+    text = f'<agent-message from="{sender}">\nreport'
     return {
         "type": "attachment",
         "timestamp": stamp(second),
@@ -243,7 +250,7 @@ def background_review_session(after_tests):
         assistant(210, "m4", ("c4", "Skill", {"skill": "code-review"})),
         result(212, "c4"),
         assistant(220, "m5", axis),
-        result(222, "c5", "Async agent launched\nagentId: a5 (internal ID)"),
+        agent_launched(222, "c5", "a5"),
         assistant(230, "m6", ("c6", *bash("npm run test"))),
         result(400, "c6"),
         *after_tests,
@@ -281,12 +288,12 @@ def test_an_idle_wait_is_review_blocked_on_a_reviewer_not_on_another_subagent(
     records = background_review_session(
         [
             assistant(410, "m7", reader),
-            result(412, "c7", "Async agent launched\nagentId: a7 (internal ID)"),
+            agent_launched(412, "c7", "a7"),
             assistant(420, "m8", stop="end_turn"),
-            peer(450, '<agent-message from="a7">\nreport'),
+            peer(450, "a7"),
             notification(500, "c7"),
             assistant(510, "m10", stop="end_turn"),
-            peer(530, '<agent-message from="teammate">\nhello'),
+            peer(530, "teammate"),
             assistant(540, "m11", stop="end_turn"),
         ]
     )
@@ -295,13 +302,15 @@ def test_an_idle_wait_is_review_blocked_on_a_reviewer_not_on_another_subagent(
 
 
 # #7571
-def test_an_idle_wait_ended_by_a_reviewers_hand_back_is_review_blocked(
+def test_an_idle_wait_ended_by_a_reviewers_agent_message_is_review_blocked(
     tmp_path, monkeypatch
 ):
     records = background_review_session(
         [
-            assistant(410, "m7", stop="end_turn"),
-            peer(590, '<agent-message from="a5">\nreport'),
+            assistant(402, "m7", ("c7", *bash("cat transcript.jsonl"))),
+            result(405, "c7", "agentId: a5 (quoted)"),
+            assistant(410, "m8", stop="end_turn"),
+            peer(590, "a5"),
         ]
     )
     (row,) = extract(tmp_path, monkeypatch, records)
