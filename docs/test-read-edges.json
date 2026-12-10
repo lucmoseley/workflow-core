@@ -2301,6 +2301,7 @@
 			"scripts/count-guard-fires.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/issue-placement.test.ts",
 			"scripts/lib/queue-lander-adapters.test.ts",
 			"scripts/lib/review-tier.test.ts",
 			"scripts/lib/rule-install-cap.test.ts",
