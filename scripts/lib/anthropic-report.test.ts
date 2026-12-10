@@ -274,6 +274,27 @@ describe("a write naming no repo, run inside a clone", () => {
 		},
 	);
 
+	it.each([
+		'export GH_REPO=anthropics/claude-code; env -u "$X" gh issue create --title x',
+		"export GH_REPO=anthropics/claude-code; sudo gh issue create --title x",
+	])(
+		"still reads the shell's GH_REPO past a clear that may not reach it (#7525): %s",
+		(call) => {
+			expect(readDenyReason(call)).toContain("(anthropics/claude-code)");
+		},
+	);
+
+	it.each([
+		'export GH_REPO=me/x; env -u "$X" gh issue create --title x',
+		"export GH_REPO=me/x; sudo gh issue create --title x",
+	])(
+		"checks the clone past a clear that may reach GH_REPO (#7525): %s",
+		(call) => {
+			const at = clone("https://github.com/anthropics/claude-code.git");
+			expect(readDenyReason(call, at)).toContain("(anthropics/claude-code)");
+		},
+	);
+
 	it("follows a cd into the clone", () => {
 		const at = clone("git@github.com:anthropics/claude-code.git");
 		expect(verdict(`cd ${at} && gh issue comment 5 --body "x"`)).toBe("deny");

@@ -1020,7 +1020,7 @@ const WRAPPERS = new Map([
 
 /** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
 
-/** @typedef {{ at: number, only: string | null, except: string[], inScript?: true }} EnvClear */
+/** #7525 @typedef {{ at: number, only: string | null, except: string[], inScript?: true, possible?: true }} EnvClear */
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
 
@@ -1212,13 +1212,16 @@ function carriesVar(name, leading, run) {
  * @param {string} name
  * @param {string[]} leading
  * @param {RunEnv} run
+ * @param {{ sure?: boolean }} [only]
  * @returns {{ words: string[], cleared: boolean }}
  */
-function wordsAfterClear(name, leading, run) {
+function wordsAfterClear(name, leading, run, { sure = false } = {}) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
 	const from = Math.max(
 		-1,
-		...envClears.filter((c) => clearsName(c, name)).map((c) => c.at),
+		...envClears
+			.filter((c) => clearsName(c, name) && !(sure && c.possible))
+			.map((c) => c.at),
 	);
 	return from < 0
 		? { words: wrapperWords, cleared: false }

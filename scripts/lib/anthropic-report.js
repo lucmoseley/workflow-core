@@ -172,7 +172,10 @@ const isJudged = (run, cmd) =>
 function judge(run, cmd) {
 	for (const cmdRun of cmd.runs()) {
 		if (descendsInto(cmdRun, cmd)) continue;
-		const at = { envWords: ghEnvWords(cmd.leading, cmdRun), dirs: cmdRun.dirs };
+		const at = {
+			ghEnv: ghEnvReadings(cmd.leading, cmdRun),
+			dirs: cmdRun.dirs,
+		};
 		for (const gh of possibleGhCalls(
 			cmdRun.words,
 			run.parsed.spans,
@@ -183,17 +186,24 @@ function judge(run, cmd) {
 	judgeGluedAt(run, cmd);
 }
 
-const GH_REPO_CLEARED = "GH_REPO=";
-
 /**
  * #7525
  * @param {string[]} leading
  * @param {Pick<CommandRun, "wrapperWords" | "envClears">} cmdRun
+ * @returns {GhEnvWords[]}
  */
-function ghEnvWords(leading, cmdRun) {
-	const { words, cleared } = wordsAfterClear("GH_REPO", leading, cmdRun);
-	return cleared ? [GH_REPO_CLEARED, ...words] : words;
+function ghEnvReadings(leading, cmdRun) {
+	const last = wordsAfterClear("GH_REPO", leading, cmdRun);
+	const sure = wordsAfterClear("GH_REPO", leading, cmdRun, { sure: true });
+	return last.cleared === sure.cleared &&
+		last.words.length === sure.words.length
+		? [sure]
+		: [last, sure];
 }
+
+/** @typedef {{ words: string[], cleared: boolean }} GhEnvWords */
+
+/** @typedef {Command & { ghEnv: GhEnvWords[] }} GhAt */
 
 /**
  * #7527
@@ -234,13 +244,14 @@ function judgeGluedAt(run, cmd) {
  * @param {Run} run
  * @param {Command} cmd
  * @param {GhCall} gh
- * @param {{ envWords: string[], dirs: () => import("./shell-dirs.js").Dirs }} at
+ * @param {{ ghEnv: GhEnvWords[], dirs: () => import("./shell-dirs.js").Dirs }} at
  */
-function judgeGh(run, cmd, gh, { envWords, dirs }) {
+function judgeGh(run, cmd, gh, { ghEnv, dirs }) {
 	const cwds = dirs();
+	/** @type {GhAt} */
 	const at = {
 		...cmd,
-		leading: envWords,
+		ghEnv,
 		cwd: cwds[0],
 		cwds,
 	};
@@ -251,7 +262,7 @@ function judgeGh(run, cmd, gh, { envWords, dirs }) {
 
 /**
  * @param {Run} run
- * @param {Command} cmd
+ * @param {GhAt} cmd
  * @param {string} group
  * @param {GhCall} gh
  */
@@ -309,7 +320,7 @@ function judgeUnnamedWrite(scan, { sub, presumed }) {
 /**
  * @typedef {object} Scan
  * @property {Run} run
- * @property {Command} cmd
+ * @property {GhAt} cmd
  * @property {string[]} args
  * @property {Policy} policy
  * @property {boolean} named
@@ -412,18 +423,18 @@ function readRepoFlag(scan, i, word) {
 
 /**
  * @param {Run} run
- * @param {Command} cmd
+ * @param {GhAt} cmd
  * @param {OnRepo} onRepo
  */
 function judgeUnnamed(run, cmd, onRepo) {
-	const env = ghRepoEnv(run, cmd);
-	if (env.kind === "set") {
-		if (anthropicRepo(env.repo)) onRepo(run, cmd, env.repo);
-		if (env.exported) return;
-	}
+	const envs = cmd.ghEnv.map((words) => ghRepoEnv(run, cmd, words));
+	for (const env of envs)
+		if (env.kind === "set" && anthropicRepo(env.repo))
+			onRepo(run, cmd, env.repo);
+	if (envs.every((env) => env.kind === "set" && env.exported)) return;
 	const repo = cloneRepo(run, cmd);
 	if (repo) onRepo(run, cmd, repo);
-	if (env.kind === "unread")
+	if (envs.some((env) => env.kind === "unread"))
 		open(
 			run.ctx,
 			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
@@ -478,12 +489,14 @@ const readGhRepo = (repo, exported) => {
  * #7355
  * @param {Run} run
  * @param {Command} cmd
+ * @param {GhEnvWords} env
  * @returns {GhRepoEnv}
  */
-function ghRepoEnv(run, cmd) {
-	const set = cmd.leading.findLast((w) => w.startsWith("GH_REPO="));
+function ghRepoEnv(run, cmd, { words, cleared }) {
+	const set = words.findLast((w) => w.startsWith("GH_REPO="));
 	if (set !== undefined)
 		return readGhRepo(captured(run, set.slice("GH_REPO=".length)), true);
+	if (cleared) return UNSET;
 	const { locals, dead, exported } = cmd.evalScope();
 	const value = cmd.settleWord("$GH_REPO");
 	if (value !== null)
@@ -511,7 +524,7 @@ const REPOS_PATH_RE = /^repos\/([^/]+)\/([^/]+)(\/|$)/;
 
 /**
  * @param {Run} run
- * @param {Command} cmd
+ * @param {GhAt} cmd
  * @param {GhCall} gh
  */
 function judgeApi(run, cmd, { args: words, presumed }) {
