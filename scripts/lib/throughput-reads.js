@@ -26,8 +26,7 @@ const {
 const GIT_LOG_TIMEOUT_MS = 20_000;
 
 /**
- * @typedef {import("./refill-breaker.js").BreakerLaunch & {seat: string,
- *  copiedFrom?: string}} SeatedLaunch
+ * @typedef {import("./refill-breaker.js").BreakerLaunch & {copiedFrom?: string}} SeatedLaunch
  * @typedef {import("./refill-breaker.js").SessionTimeline} SessionTimeline
  * @typedef {import("./loop-jobs.js").TimedJob} TimedJob
  * @typedef {import("./refill-breaker.js").BreakerEvent} BreakerEvent

@@ -33,10 +33,9 @@ const WORKING_STATES = new Set(["working", "running"]);
  * @typedef {{state: "closed", since: number|null}
  *   | {state: "open", since: number}
  *   | {state: "trial", since: number, session: string, ticket: number|null}} BreakerState
- * @typedef {import("./launch-marks.mts").LaunchMarks & {root: string,
- *   seat: string, issues: number[], jobId: string|null, prompt: string,
- *   sessionId?: string, pastSessionIds?: string[], launchedAt: number,
- *   finishedAt: number|null}} BreakerLaunch
+ * @typedef {Pick<import("./refill-loop.js").LoopLaunch,
+ *   "root"|"seat"|"issues"|"jobId"|"prompt"|"sessionId"|"pastSessionIds"
+ *   |"launchedAt"|"finishedAt"|keyof import("./launch-marks.mts").LaunchMarks>} BreakerLaunch
  * @typedef {{state: "landed"|"waiting"|"gone"}
  *   | {state: "unread", why: string}} TrialQueue
  * @typedef {object} ThroughputRead
