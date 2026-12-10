@@ -12,6 +12,7 @@ import {
 	isAbsorbedOn,
 	isAncestor,
 	isTwinnedOn,
+	readCodeDiffId,
 	relandedBy,
 	relandsGraph,
 } from "./lander-git.js";
@@ -19,7 +20,11 @@ import { queueGit } from "./queue-lander-adapters.js";
 
 const run = (at: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd: at, encoding: "utf8" }).trim();
-const commit = (at: string, file: string, text = `${file}\n`) => {
+const commit = (
+	at: string,
+	file: string,
+	text: string | Buffer = `${file}\n`,
+) => {
 	writeFileSync(path.join(at, file), text);
 	run(at, "add", file);
 	run(at, "commit", "-qm", `write ${file}`);
@@ -146,6 +151,72 @@ const relandChanged = (message: string) => {
 	git("commit", "-qm", `Re-land the dropped work, changed\n\n${message}`);
 };
 const tip = () => git("rev-parse", "dropped");
+
+const rebuild = (code: string | Buffer, derivedText?: string) => {
+	git("checkout", "-qb", "rebuilt", "main");
+	commit(root, "a.txt");
+	commit(root, "b.txt", code);
+	if (derivedText !== undefined) commit(root, "derived.json", derivedText);
+	git("checkout", "-q", "main");
+};
+
+it("gives a drop rebuilt from a later main the code diff id of the first, though their derived files differ (#7330)", () => {
+	git("checkout", "-q", "dropped");
+	commit(root, "derived.json", "first\n");
+	git("checkout", "-q", "main");
+	rebuild("b.txt\n", "second\n");
+
+	const first = readCodeDiffId(root, "dropped", "main", derived);
+	expect(first).toMatch(/^[0-9a-f]{40}$/);
+	expect(readCodeDiffId(root, "rebuilt", "main", derived)).toBe(first);
+});
+
+it("gives the lander's own reader one code diff id for a drop and its rebuild (#7330)", () => {
+	rebuild("b.txt\n");
+
+	const id = queueGit(root).codeDiffId("dropped", "main");
+	expect(id).toMatch(/^[0-9a-f]{40}$/);
+	expect(queueGit(root).codeDiffId("rebuilt", "main")).toBe(id);
+});
+
+it("gives drops whose code differs different code diff ids (#7330)", () => {
+	rebuild("b changed\n");
+
+	expect(readCodeDiffId(root, "rebuilt", "main", derived)).not.toBe(
+		readCodeDiffId(root, "dropped", "main", derived),
+	);
+});
+
+it("gives drops whose binary files differ different code diff ids (#7330)", () => {
+	git("checkout", "-q", "dropped");
+	commit(root, "b.txt", Buffer.from([0, 1, 2, 3]));
+	git("checkout", "-q", "main");
+	rebuild(Buffer.from([0, 1, 2, 4]));
+
+	expect(readCodeDiffId(root, "rebuilt", "main", derived)).not.toBe(
+		readCodeDiffId(root, "dropped", "main", derived),
+	);
+});
+
+it("gives a drop changing only derived files no code diff id (#7330)", () => {
+	git("checkout", "-qb", "derived-only", "main");
+	commit(root, "derived.json");
+
+	expect(readCodeDiffId(root, "derived-only", "main", derived)).toBeNull();
+});
+
+it("gives a sha git cannot find no code diff id (#7330)", () => {
+	expect(readCodeDiffId(root, "f".repeat(40), "main", derived)).toBeNull();
+});
+
+it("gives a drop sharing no history with main no code diff id (#7330)", () => {
+	git("checkout", "-q", "--orphan", "unrelated");
+	git("rm", "-rqf", ".");
+	commit(root, "a.txt");
+	git("checkout", "-q", "main");
+
+	expect(readCodeDiffId(root, "unrelated", "main", derived)).toBeNull();
+});
 
 it("reads a drop re-landed with changes as landed once a commit on main names its tip in a Relands line, naming that commit (#6879, #6908)", () => {
 	relandChanged(`Relands: ${tip().slice(0, 9)}`);
