@@ -1961,7 +1961,10 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 					ps: buildNoRunners,
 					treePssKb: () => 500 * 1024,
 				}),
-				gate: (climbMb: number) => tscDenial([], 4000, climbMb),
+				gate: (climbMb: number) =>
+					tscDenial([], 4000, climbMb, {
+						peakMb: launchChargeMb({ kind: "tsc" }),
+					}),
 				sleepFn: () => Promise.resolve(),
 				out: { write: () => true },
 				onExit: (...args: unknown[]) => exits.push(args),

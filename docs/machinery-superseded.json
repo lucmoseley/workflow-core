@@ -1856,15 +1856,6 @@
 						"needle": "400 B"
 					}
 				]
-			},
-			{
-				"path": "scripts/instruction-surface-anchors.json",
-				"anchors": [
-					{
-						"anchor": "at 9000 MB 401 to 400 B",
-						"needle": "400 B"
-					}
-				]
 			}
 		]
 	},
