@@ -1,7 +1,10 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { expect, vi } from "vitest";
+import { ignoreFailure, orFallback } from "./caught.js";
 import { defineTemplate, mkDirOutsideRepo } from "./git-fixture.ts";
+import { isUnder } from "./is-under.mts";
 import { shellQuote } from "./sh-quote.mts";
 
 const CHECKOUT = path.resolve(__dirname, "..", "..");
@@ -80,6 +83,26 @@ const wtGitDir = (repo: string) =>
 
 const SESSION = "sess-5338";
 
+// guess, #7411: a killed group is gone within a few polls
+const WRITER_GONE_MS = 5000;
+
+const pidsWorkingIn = (dir: string): number[] =>
+	fs
+		.readdirSync("/proc")
+		.filter((pid) => /^\d+$/.test(pid))
+		.filter((pid) =>
+			orFallback(
+				() => isUnder(fs.readlinkSync(`/proc/${pid}/cwd`), [dir]),
+				false,
+			),
+		)
+		.map(Number);
+
+const killGroupOrPid = (pid: number): void => {
+	if (!orFallback(() => process.kill(-pid, "SIGKILL"), false))
+		ignoreFailure(() => process.kill(pid, "SIGKILL"));
+};
+
 export interface SessionWorktree {
 	wt: string;
 	gitDir: string;
@@ -93,6 +116,7 @@ export interface CommitFixture {
 	message: string;
 	stamped: () => void;
 	committed: () => void;
+	remove: () => Promise<void>;
 }
 
 function buildCommit(dir: string): void {
@@ -148,6 +172,18 @@ export function defineCommitFixture(): (prefix: string) => CommitFixture {
 				),
 			committed: () => {
 				wt.git("commit", "-q", "-F", message);
+			},
+			// #7411
+			remove: async () => {
+				await vi.waitFor(
+					() => {
+						const left = pidsWorkingIn(dir);
+						for (const pid of left) killGroupOrPid(pid);
+						expect(left).toEqual([]);
+					},
+					{ timeout: WRITER_GONE_MS },
+				);
+				fs.rmSync(dir, { recursive: true, force: true });
 			},
 		};
 	};
