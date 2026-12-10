@@ -2,18 +2,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { caught } = require("./caught.js");
-const { readText } = require("./file-read.js");
+const { dataOrNull, readText } = require("./file-read.js");
 
 const ABSENT_CODES = new Set(["ENOENT", "ENOTDIR", "EISDIR"]);
 
+/** @param {import("./file-read.js").FileRead<string>} got */
+const isDirRead = (got) =>
+	got.state === "unreadable" && caught(got.error).code === "EISDIR";
+
 /** @param {string} file */
 function readTextOrNull(file) {
-	try {
-		return fs.readFileSync(file, "utf8");
-	} catch (err) {
-		if (ABSENT_CODES.has(caught(err).code ?? "")) return null;
-		throw err;
-	}
+	const got = readText(file);
+	if (got.state === "unreadable" && !isDirRead(got)) throw got.error;
+	return dataOrNull(got);
 }
 
 /**
@@ -67,15 +68,14 @@ function findDotGit(start) {
  */
 function readDotGitAt(dir) {
 	const dotGit = path.join(dir, ".git");
-	try {
-		const text = fs.readFileSync(dotGit, "utf8");
-		return { top: dir, gitDir: parseGitFileTarget(dir, text) };
-	} catch (err) {
-		const { code } = caught(err);
-		if (code === "EISDIR") return { top: dir, gitDir: dotGit };
-		if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
-		return isGitDir(dir) ? { top: dir, gitDir: dir } : undefined;
+	const got = readText(dotGit);
+	if (got.state === "read")
+		return { top: dir, gitDir: parseGitFileTarget(dir, got.data) };
+	if (got.state === "unreadable") {
+		if (isDirRead(got)) return { top: dir, gitDir: dotGit };
+		throw got.error;
 	}
+	return isGitDir(dir) ? { top: dir, gitDir: dir } : undefined;
 }
 
 /**
@@ -131,14 +131,13 @@ function readRegisteredTree(registration) {
  */
 function readGitFile(start) {
 	for (let dir = start; ; dir = path.dirname(dir)) {
-		try {
-			return { dir, text: fs.readFileSync(path.join(dir, ".git"), "utf8") };
-		} catch (err) {
-			const { code } = caught(err);
-			if (code === "EISDIR") return null;
-			if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
-			if (path.dirname(dir) === dir) return null;
+		const got = readText(path.join(dir, ".git"));
+		if (got.state === "read") return { dir, text: got.data };
+		if (got.state === "unreadable") {
+			if (isDirRead(got)) return null;
+			throw got.error;
 		}
+		if (path.dirname(dir) === dir) return null;
 	}
 }
 

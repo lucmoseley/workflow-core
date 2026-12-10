@@ -17,6 +17,7 @@ const {
 const { CLOSE_GAP, LOW_TOP, rivalPair, topOf } = require("./lib/close-rivals");
 const { splitQuestions } = require("./lib/round-marker");
 const { caught } = require("./lib/caught.js");
+const { dataOrNull, readText } = require("./lib/file-read.js");
 const { takesLabel } = require("./lib/takes-label");
 
 // guess, #472
@@ -138,18 +139,21 @@ function measure({ days = DEFAULT_DAYS, at = now() } = {}) {
  * @returns {string | null}
  */
 function readWindowFile(file, cutoff, r) {
+	let st;
 	try {
-		const st = fs.statSync(file);
-		if (!st.isFile() || st.mtimeMs < cutoff) return null;
-		if (st.size > FILE_LIMIT) {
-			r.skippedFiles++;
-			return null;
-		}
-		return fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code !== "ENOENT") r.skippedFiles++;
+		st = fs.statSync(file, { throwIfNoEntry: false });
+	} catch {
+		r.skippedFiles++;
 		return null;
 	}
+	if (!st?.isFile() || st.mtimeMs < cutoff) return null;
+	if (st.size > FILE_LIMIT) {
+		r.skippedFiles++;
+		return null;
+	}
+	const got = readText(file);
+	if (got.state === "unreadable") r.skippedFiles++;
+	return dataOrNull(got);
 }
 
 /**
