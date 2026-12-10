@@ -11177,8 +11177,11 @@ function exportKind(head, rest) {
 	const declares =
 		(head === "declare" || head === "typeset") &&
 		rest.some((w) => /^-\w*x/.test(w));
-	if (head !== "export" && !declares) return null;
-	return rest.includes("-n") ? "drop" : "export";
+	const undeclares =
+		(head === "declare" || head === "typeset") &&
+		rest.some((w) => /^\+\w*x/.test(w));
+	if (head !== "export" && !declares && !undeclares) return null;
+	return rest.includes("-n") || undeclares ? "drop" : "export";
 }
 
 /** @param {Walk} walk @param {string[]} own @param {number} segIdx */

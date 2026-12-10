@@ -109,6 +109,7 @@ describe("a write it refuses", () => {
 		'flock /l -c "GH_REPO=anthropics/claude-code gh issue create --title x --body y"',
 		'flock /l -c "export GH_REPO=anthropics/claude-code; export GH_REPO; gh issue create --title x --body y"',
 		'flock /l -c "GH_REPO=anthropics/claude-code; export GH_REPO; gh issue create --title x --body y"',
+		"GH_REPO=anthropics/claude-code; gh issue create --title x",
 		'gh -R anthropics/claude-code issue create --title "x" --body "y"',
 		'gh --repo=anthropics/claude-code pr create --title "x" --body "y"',
 		'gh "--repo=anthropics/claude-code" issue create --title "x" --body "y"',
@@ -222,6 +223,31 @@ describe("a write naming no repo, run inside a clone", () => {
 	])("refuses it where GH_REPO is unset or unreadable: %s", (call) => {
 		const at = clone("https://github.com/anthropics/claude-code.git");
 		expect(verdict(call, at)).toBe("deny");
+	});
+
+	it("refuses it where GH_REPO is assigned but never exported (#7355)", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(
+			readDenyReason("GH_REPO=me/x; gh issue create --title x", at),
+		).toContain("(anthropics/claude-code)");
+	});
+
+	it("refuses it where GH_REPO's export is taken back by declare +x (#7355)", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(
+			verdict(
+				"export GH_REPO=me/x; declare +x GH_REPO; gh issue create --title x",
+				at,
+			),
+		).toBe("deny");
+	});
+
+	it("lets an exported GH_REPO override the clone (#7355)", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(verdict("export GH_REPO=me/x; gh issue create --title x", at)).toBe(
+			"allow",
+		);
+		expect(faults).toEqual([]);
 	});
 
 	it("follows a cd into the clone", () => {

@@ -396,13 +396,13 @@ function readRepoFlag(scan, i, word) {
  */
 function judgeUnnamed(run, cmd, onRepo) {
 	const env = ghRepoEnv(run, cmd);
-	if (env !== null && env !== "") {
-		if (anthropicRepo(env)) onRepo(run, cmd, env);
-		return;
+	if (env.kind === "set") {
+		if (anthropicRepo(env.repo)) onRepo(run, cmd, env.repo);
+		if (env.exported) return;
 	}
 	const repo = cloneRepo(run, cmd);
 	if (repo) onRepo(run, cmd, repo);
-	if (env === null)
+	if (env.kind === "unread")
 		open(
 			run.ctx,
 			"could not read GH_REPO on a gh write — allowed unchecked for an Anthropic repo",
@@ -436,17 +436,38 @@ const POLICIES = {
 	"after-gh": PRESUMED_WRITE,
 };
 
+/** @typedef {{ kind: "unset" } | { kind: "unread" } | { kind: "set", repo: string, exported: boolean }} GhRepoEnv */
+
+/** @type {GhRepoEnv} */
+const UNSET = { kind: "unset" };
+/** @type {GhRepoEnv} */
+const UNREAD = { kind: "unread" };
+
 /**
+ * @param {string | null} repo
+ * @param {boolean} exported
+ * @returns {GhRepoEnv}
+ */
+const readGhRepo = (repo, exported) => {
+	if (repo === null) return UNREAD;
+	return repo === "" ? UNSET : { kind: "set", repo, exported };
+};
+
+/**
+ * #7355
  * @param {Run} run
  * @param {Command} cmd
+ * @returns {GhRepoEnv}
  */
 function ghRepoEnv(run, cmd) {
 	const set = cmd.leading.findLast((w) => w.startsWith("GH_REPO="));
-	if (set !== undefined) return captured(run, set.slice("GH_REPO=".length));
+	if (set !== undefined)
+		return readGhRepo(captured(run, set.slice("GH_REPO=".length)), true);
+	const { locals, dead, exported } = cmd.evalScope();
 	const value = cmd.settleWord("$GH_REPO");
-	if (value !== null) return value;
-	const { locals, dead } = cmd.evalScope();
-	return locals.has("GH_REPO") || dead.has("GH_REPO") ? null : "";
+	if (value !== null)
+		return readGhRepo(value, exported.has("GH_REPO") || !locals.has("GH_REPO"));
+	return locals.has("GH_REPO") || dead.has("GH_REPO") ? UNREAD : UNSET;
 }
 
 /**
