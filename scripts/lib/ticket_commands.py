@@ -1,6 +1,6 @@
 import re
 
-from shell_words import from_program, script_args
+from shell_words import from_program, git_subcommand, script_args
 
 ISSUE_NUMBER = re.compile(r"#?\d+")
 VALUE_FLAGS = ("--comment-file", "--decision", "--reason")
@@ -39,20 +39,10 @@ def close_of(words):
     return None if args is None else _issue_arg(args)
 
 
-def _git_subcommand(words):
-    words = from_program(words)
-    if words[:1] != ["git"]:
-        return None
-    rest = words[1:]
-    while rest and rest[0].startswith("-"):
-        rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
-    return rest[0] if rest else None
-
-
 def lands(words):
     checkout = script_args(words, "session-checkout.js")
     return (
         (checkout is not None and checkout[:1] == ["land"])
         or script_args(words, "lander.js") is not None
-        or _git_subcommand(words) == "push"
+        or git_subcommand(words)[:1] == ["push"]
     )

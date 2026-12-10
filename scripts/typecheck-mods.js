@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { compareVersions } = require("./lib/compare-versions.js");
+const { dataOrThrow, readText } = require("./lib/file-read.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const ROOT = process.cwd();
@@ -69,8 +70,9 @@ function newestSkillTypes(skillsDir) {
  */
 function syncEngineTypes(mod, source) {
 	const dest = path.join(ROOT, mod, ENGINE_TYPES);
-	if (fs.existsSync(dest)) {
-		const have = WRITTEN_BY.exec(fs.readFileSync(dest, "utf8"))?.[1];
+	const written = dataOrThrow(readText(dest));
+	if (written !== null) {
+		const have = WRITTEN_BY.exec(written)?.[1];
 		if (!source || (have && compareVersionText(have, source.version) >= 0))
 			return true;
 	} else if (!source) return false;

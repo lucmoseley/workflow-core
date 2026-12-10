@@ -84,7 +84,7 @@ const UNSETTLED =
 function decide(command, ctx) {
 	/** @type {Run} */
 	const run = {
-		parsed: parseCommand(command, [], ctx.vars),
+		parsed: parseCommand(command, ctx.vars),
 		ctx,
 		unsettled: false,
 		fell: null,
@@ -196,8 +196,8 @@ function judgeGluedAt(run, cmd) {
 	if (members.length < 2) return;
 	const parsed = parseCommand(
 		members.join(EMPTYABLE_EXPANSION),
-		run.parsed.spans,
 		run.ctx.vars,
+		run.parsed.spans,
 	);
 	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner), {
 		...run.ctx,

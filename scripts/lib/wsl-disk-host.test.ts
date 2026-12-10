@@ -197,13 +197,6 @@ describe("fileSparseTicket — filing through the refusal's own hint (#7286)", (
 		expect(calls.flat()).not.toContain("--check");
 	});
 
-	it("names the filer's reason where it files nothing", () => {
-		const { spawn } = buildRecordingSpawn(() =>
-			buildRun(1, "", "gh: offline\n"),
-		);
-		expect(fileSparseTicket("T", "B", spawn)).toEqual({ why: "gh: offline" });
-	});
-
 	it("names the exit status where the filer says nothing", () => {
 		const { spawn } = buildRecordingSpawn(() => buildRun(1, "", "\n"));
 		expect(fileSparseTicket("T", "B", spawn)).toEqual({

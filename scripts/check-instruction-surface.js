@@ -5,6 +5,7 @@ const { ignoreFailure } = require("./lib/caught.js");
 const { asObject } = require("./lib/json-shape.mts");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
+const { dataOrNull, dataOrThrow, readText } = require("./lib/file-read.js");
 const path = require("node:path");
 const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
 const { SURFACE_ANCHORS } = require("./lib/surface-anchors-file.mts");
@@ -83,18 +84,6 @@ const REQUIRED_SECTIONS = [
 	"skills",
 	"guards",
 ];
-
-/**
- * @param {string} file
- * @returns {string | null}
- */
-function readIfPresent(file) {
-	try {
-		return fs.readFileSync(file, "utf8");
-	} catch {
-		return null;
-	}
-}
 
 // measured, #6878: verdicts' median 4,855 characters, re-feed passages' p90 1,578
 const VERDICT_CAP = 8000;
@@ -305,7 +294,8 @@ function followedTexts(root, rev, rels) {
 	return rels.map((rel, i) => {
 		const object = objects[i];
 		if (object?.type === "blob") return object.body.toString("utf8");
-		if (object?.type === "symlink") return readIfPresent(path.join(root, rel));
+		if (object?.type === "symlink")
+			return dataOrNull(readText(path.join(root, rel)));
 		return null;
 	});
 }
@@ -336,7 +326,7 @@ function diskSkillCounts(root) {
 		ignoreFailure(() =>
 			entries.push({
 				link: fs.lstatSync(at).isSymbolicLink(),
-				text: readIfPresent(path.join(at, "SKILL.md")),
+				text: dataOrNull(readText(path.join(at, "SKILL.md"))),
 			}),
 		);
 	}
@@ -415,15 +405,17 @@ function perEvent(live, was = {}) {
  * @returns {Baseline}
  */
 function readBaseline(ctx, file) {
-	const text = readIfPresent(file);
-	if (text === null)
+	const read = readText(file);
+	if (read.state === "unreadable")
+		return ctx.broken(`cannot read the baseline ${file}: ${read.message}`);
+	if (read.state === "absent")
 		return ctx.broken(
 			`no baseline at ${file}. Write one with --rebaseline, or point --baseline at it.`,
 		);
 	/** @type {unknown} */
 	let parsed;
 	try {
-		parsed = JSON.parse(text);
+		parsed = JSON.parse(read.data);
 	} catch (e) {
 		return ctx.broken(`${file} will not parse: ${errMessage(e)}`);
 	}
@@ -645,8 +637,9 @@ function isEditStop(root) {
 		"--git-path",
 		"rebase-merge/done",
 	]);
-	if (!fs.existsSync(done)) return false;
-	const last = fs.readFileSync(done, "utf8").trim().split("\n").pop() || "";
+	const text = dataOrThrow(readText(done));
+	if (text === null) return false;
+	const last = text.trim().split("\n").pop() || "";
 	return /^(edit|e)\s/.test(last);
 }
 

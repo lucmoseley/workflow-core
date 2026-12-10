@@ -3,8 +3,9 @@
 const fs = require("node:fs");
 const { asObject } = require("./lib/json-shape.mts");
 const path = require("node:path");
-const { buildErrorText, caught } = require("./lib/caught.js");
+const { buildErrorText } = require("./lib/caught.js");
 const { now } = require("./lib/check.js");
+const { dataOrThrow, readJson } = require("./lib/file-read.js");
 const { gh } = require("./lib/gh.js");
 const { gitCommonDir } = require("./lib/git.js");
 const { hostRoot } = require("./lib/host-root.js");
@@ -33,13 +34,8 @@ function dueSlot(t) {
  * @returns {string|null}
  */
 function readSettled(marker) {
-	try {
-		const slot = asObject(JSON.parse(fs.readFileSync(marker, "utf8")))?.slot;
-		return typeof slot === "string" ? slot : null;
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		throw e;
-	}
+	const slot = asObject(dataOrThrow(readJson(marker)))?.slot;
+	return typeof slot === "string" ? slot : null;
 }
 
 /**

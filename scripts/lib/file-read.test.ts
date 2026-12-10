@@ -3,7 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { dataOrThrow, readBytes, readTail, readText } from "./file-read.js";
+import {
+	dataOrThrow,
+	readBytes,
+	readJson,
+	readTail,
+	readText,
+} from "./file-read.js";
 
 let dir: string;
 beforeEach(() => {
@@ -31,6 +37,12 @@ describe("readText", () => {
 		expect(readText(link)).toEqual({ state: "absent" });
 	});
 
+	it("reads a path under a file, as existsSync does, as absent", () => {
+		const file = path.join(dir, "a");
+		fs.writeFileSync(file, "");
+		expect(readText(path.join(file, "b"))).toEqual({ state: "absent" });
+	});
+
 	it("reads any other fault as unreadable, carrying the error", () => {
 		const got = readText(dir);
 		expect(got.state).toBe("unreadable");
@@ -52,6 +64,32 @@ describe("readBytes", () => {
 
 	it("reads a missing file as absent", () => {
 		expect(readBytes(path.join(dir, "nope"))).toEqual({ state: "absent" });
+	});
+});
+
+describe("readJson", () => {
+	it("parses a present file", () => {
+		const file = path.join(dir, "a.json");
+		fs.writeFileSync(file, '{"n": 1}');
+		expect(readJson(file)).toEqual({ state: "read", data: { n: 1 } });
+	});
+
+	it("reads a missing file as absent", () => {
+		expect(readJson(path.join(dir, "nope"))).toEqual({ state: "absent" });
+	});
+
+	it("reads a directory as unreadable", () => {
+		expect(readJson(dir).state).toBe("unreadable");
+	});
+
+	it("reads malformed JSON as unreadable, naming the parse error", () => {
+		const file = path.join(dir, "a.json");
+		fs.writeFileSync(file, "{not json");
+		const got = readJson(file);
+		expect(got.state).toBe("unreadable");
+		if (got.state !== "unreadable") return;
+		expect(got.error).toBeInstanceOf(SyntaxError);
+		expect(got.message).toMatch(/JSON/);
 	});
 });
 

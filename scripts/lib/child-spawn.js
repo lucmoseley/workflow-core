@@ -21,16 +21,34 @@ const CHROME_TIMEOUT_MS_A_PAGE = 300_000;
  * @param {import("node:child_process").SpawnSyncOptions & {timeout: number}} opts
  * @returns {SpawnResult}
  */
+function spawnUncaught(file, args, opts) {
+	const r = withoutLateEpipe(
+		spawnSync(file, args, {
+			encoding: "utf8",
+			maxBuffer: CHILD_MAX_BUFFER,
+			...opts,
+		}),
+	);
+	return {
+		status: r.status,
+		signal: r.signal,
+		pid: r.pid,
+		output: (r.output ?? []).map((o) => (o == null ? null : String(o))),
+		stdout: String(r.stdout ?? ""),
+		stderr: String(r.stderr ?? ""),
+		error: r.error,
+	};
+}
+
+/**
+ * @param {string} file
+ * @param {string[]} args
+ * @param {import("node:child_process").SpawnSyncOptions & {timeout: number}} opts
+ * @returns {SpawnResult}
+ */
 function spawnRaw(file, args, opts) {
-	let r;
 	try {
-		r = withoutLateEpipe(
-			spawnSync(file, args, {
-				encoding: "utf8",
-				maxBuffer: CHILD_MAX_BUFFER,
-				...opts,
-			}),
-		);
+		return spawnUncaught(file, args, opts);
 	} catch (e) {
 		const error = e instanceof Error ? e : new Error(String(e));
 		return {
@@ -41,15 +59,6 @@ function spawnRaw(file, args, opts) {
 			error,
 		};
 	}
-	return {
-		status: r.status,
-		signal: r.signal,
-		pid: r.pid,
-		output: (r.output ?? []).map((o) => (o == null ? null : String(o))),
-		stdout: String(r.stdout ?? ""),
-		stderr: String(r.stderr ?? ""),
-		error: r.error,
-	};
 }
 
 /**
@@ -69,7 +78,7 @@ function spawnChild(file, args, opts) {
  * @returns {string}
  */
 function spawnOrThrow(file, args, opts) {
-	const { error, ...r } = spawnRaw(file, args, opts);
+	const { error, ...r } = spawnUncaught(file, args, opts);
 	if (error) throw Object.assign(error, r);
 	if (r.status !== 0)
 		throw Object.assign(

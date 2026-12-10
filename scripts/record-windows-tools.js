@@ -19,7 +19,7 @@ const { powershellBin, toWin } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE =
-	"usage: record-windows-tools.js cdb|powershell|wslpath|desktop-helper";
+	"usage: record-windows-tools.js cdb [<dump>]|powershell|wslpath|desktop-helper";
 // guess, #5813: a few entries show a whole write and keep the fixture short
 const READ_ENTRIES = 4;
 
@@ -57,8 +57,9 @@ function readNewestDump() {
 	return dumps[0];
 }
 
-function recordCdb() {
-	const dump = readNewestDump();
+/** @param {string} [given] */
+function recordCdb(given) {
+	const dump = given ?? readNewestDump();
 	const work = path.join(diagDir(), `record-${process.pid}`);
 	fs.mkdirSync(work, { recursive: true });
 	/** @param {string} d @param {string} sym @param {string[]} commands */
@@ -251,7 +252,7 @@ async function recordDesktopHelper() {
 	}
 }
 
-/** @type {Record<string, () => object | Promise<object>>} */
+/** @type {Record<string, (arg?: string) => object | Promise<object>>} */
 const RECORDERS = {
 	cdb: recordCdb,
 	powershell: recordPowershell,
@@ -279,14 +280,14 @@ async function main() {
 	}
 	const tool = positionals[0] ?? "";
 	const record = RECORDERS[tool];
-	if (!record || positionals.length !== 1) {
+	if (!record || positionals.length > (tool === "cdb" ? 2 : 1)) {
 		writeFd(2, `${USAGE}\n`);
 		return 2;
 	}
 	const fixture = path.join(__dirname, "fixtures", `${tool}.json`);
 	const recorded = {
 		recordedBy: `node scripts/record-windows-tools.js ${tool}`,
-		responses: await record(),
+		responses: await record(positionals[1]),
 	};
 	fs.writeFileSync(fixture, `${JSON.stringify(recorded, null, "\t")}\n`);
 	writeFd(1, `recorded ${fixture}\n`);

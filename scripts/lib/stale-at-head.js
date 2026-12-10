@@ -4,6 +4,7 @@ const path = require("node:path");
 
 const { CHILD_TIMEOUT_MS, spawnRaw } = require("./child-spawn.js");
 const { readCommit } = require("./commit-sha.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { gitReader } = require("./git.js");
 const guardDigest = require("./guard-digest.js");
 const { ANCHORS, parseRows } = require("./registry-anchors-file.js");
@@ -76,8 +77,9 @@ function readShallow(root, git) {
 	const p = git(["rev-parse", "--git-path", "shallow"], []);
 	if (!p.ok) return new Set();
 	const file = path.resolve(root, p.out.trim());
-	if (!fs.existsSync(file)) return new Set();
-	return new Set(fs.readFileSync(file, "utf8").split("\n").filter(Boolean));
+	const text = dataOrThrow(readText(file));
+	if (text === null) return new Set();
+	return new Set(text.split("\n").filter(Boolean));
 }
 
 /**

@@ -63,7 +63,7 @@ export class Session {
 	}
 
 	arbiter(...args: string[]): GuardResult {
-		const r = spawnRaw("node", [guardPath(GUARDS.arbiter), ...args], {
+		const r = spawnRaw(process.execPath, [guardPath(GUARDS.arbiter), ...args], {
 			cwd: this.arena.repo,
 			env: this.env,
 			timeout: CHILD_TIMEOUT_MS,
@@ -190,7 +190,7 @@ export class Session {
 	}
 
 	issueBody(...args: string[]): Promise<GuardResult> {
-		return this.spawnCollect("issue-body.js", "node", [
+		return this.spawnCollect("issue-body.js", process.execPath, [
 			path.join(__dirname, "issue-body.js"),
 			...args,
 		]);

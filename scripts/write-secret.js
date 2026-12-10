@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { dataOrNull, readText } = require("./lib/file-read.js");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { CHILD_TIMEOUT_MS, spawnOrThrow } = require("./lib/child-spawn.js");
 const { asidePid, writeFileAtomic } = require("./lib/atomic-write.js");
@@ -363,23 +364,11 @@ function isAclUnmarked(d) {
 /** @returns {import("./lib/private-group.js").UserDb} */
 function readUserDb() {
 	return {
-		passwd: readText("/etc/passwd"),
-		group: readText("/etc/group"),
-		nsswitch: readText("/etc/nsswitch.conf"),
+		passwd: dataOrNull(readText("/etc/passwd")),
+		group: dataOrNull(readText("/etc/group")),
+		nsswitch: dataOrNull(readText("/etc/nsswitch.conf")),
 		userdb: Object.fromEntries(USERDB_DIRS.map((d) => [d, readDirEntries(d)])),
 	};
-}
-
-/**
- * @param {string} file
- * @returns {string | null}
- */
-function readText(file) {
-	try {
-		return fs.readFileSync(file, "utf8");
-	} catch {
-		return null;
-	}
 }
 
 /**

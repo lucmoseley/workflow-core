@@ -5,7 +5,7 @@ const { spawnRaw } = require("./child-spawn.js");
 const { gitOrNull } = require("./git.js");
 const { rotateOversized } = require("./log-rotate.js");
 const { markersDir } = require("./marker-root.js");
-const { readJsonSafe } = require("./plugin-state.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const { buildCheckoutEnv } = require("./refill-repos.js");
 const { coreRoot } = require("./script-path.js");
 const { reportOwner } = require("./session-id.js");
@@ -50,7 +50,7 @@ function readCodeRef(root = coreRoot()) {
 	if (fs.existsSync(path.join(root, ".git")))
 		return gitOrNull(["rev-parse", "HEAD"], { cwd: root })?.trim() || "unread";
 	const manifest = /** @type {{version?: unknown}|null} */ (
-		readJsonSafe(path.join(root, ".claude-plugin", "plugin.json"))
+		dataOrNull(readJson(path.join(root, ".claude-plugin", "plugin.json")))
 	);
 	return typeof manifest?.version === "string"
 		? `v${manifest.version}`

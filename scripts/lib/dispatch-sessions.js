@@ -888,9 +888,11 @@ class Dispatch {
 		const { buildControlBarText } = require("./refill-decide.js");
 		const { now } = require("./clock.js");
 		const { parseControl } = require("./refill-loop.js");
-		const { readJsonOutcome } = require("./refill-json.js");
-		const { value } = readJsonOutcome(this.loopControl);
-		const bar = buildControlBarText(parseControl(value), now(this.env));
+		const { dataOrNull, readJson } = require("./file-read.js");
+		const bar = buildControlBarText(
+			parseControl(dataOrNull(readJson(this.loopControl))),
+			now(this.env),
+		);
 		if (bar === null) return false;
 		this.err(`${memberRefused(prompt)}\n  ${LOOP_BARRED}${bar}\n`);
 		return true;
@@ -990,7 +992,7 @@ class Dispatch {
 				launcher: "the headless launcher",
 				cmd: [
 					...this.launchEnv,
-					"node",
+					process.execPath,
 					`${SCRIPTS}/lib/headless-sessions.js`,
 					"launch",
 					"--key",

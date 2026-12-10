@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const { sessionDirs } = require("./arbiter-core.js");
 const { caught } = require("./caught.js");
 const { realKey } = require("./deref.js");
+const { readText } = require("./file-read.js");
 const { configDir, seatDir } = require("./config-dir.js");
 const { foldHome, homeDir } = require("./home-path.js");
 
@@ -144,17 +145,11 @@ function parseSeats(text, { home, file }) {
  */
 function readDeclaredSeats(home = homeDir()) {
 	const file = seatsFile(home);
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return { seats: [], errors: [] };
-		return {
-			seats: [],
-			errors: [`${file}: ${caught(err).message}`],
-		};
-	}
-	return parseSeats(text, { home, file });
+	const got = readText(file);
+	if (got.state === "absent") return { seats: [], errors: [] };
+	if (got.state === "unreadable")
+		return { seats: [], errors: [`${file}: ${got.message}`] };
+	return parseSeats(got.data, { home, file });
 }
 
 /**

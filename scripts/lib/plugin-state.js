@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const { gitOrNull } = require("./git.js");
 const { asObject, isOptionalString } = require("./json-shape.mts");
 
@@ -16,18 +17,6 @@ const { asObject, isOptionalString } = require("./json-shape.mts");
  */
 
 /**
- * @param {string} at
- * @returns {unknown}
- */
-function readJsonSafe(at) {
-	try {
-		return JSON.parse(fs.readFileSync(at, "utf8"));
-	} catch {
-		return null;
-	}
-}
-
-/**
  * @param {string} root
  * @returns {boolean}
  */
@@ -40,7 +29,7 @@ const shipsPlugin = (root) =>
  */
 function isCoreHost(root) {
 	const manifest = /** @type {PluginManifest|null} */ (
-		readJsonSafe(path.join(root, ".claude-plugin", "plugin.json"))
+		dataOrNull(readJson(path.join(root, ".claude-plugin", "plugin.json")))
 	);
 	return manifest?.name === "workflow-core";
 }
@@ -110,7 +99,7 @@ function resolveMarketplace(pluginsDir, marketplace) {
 	if (!marketplace) return { dir: null, sourceType: "unknown" };
 	const fallback = path.join(pluginsDir, "marketplaces", marketplace);
 	const doc = /** @type {KnownMarketplaces|null} */ (
-		readJsonSafe(path.join(pluginsDir, "known_marketplaces.json"))
+		dataOrNull(readJson(path.join(pluginsDir, "known_marketplaces.json")))
 	);
 	const entry = doc?.[marketplace];
 	const src = entry?.source;
@@ -148,7 +137,7 @@ function readGitRef(dir) {
 function installRows(pluginsDir, pluginName, marketplace) {
 	if (!pluginName || !marketplace) return [];
 	const doc = /** @type {InstalledPlugins|null} */ (
-		readJsonSafe(path.join(pluginsDir, "installed_plugins.json"))
+		dataOrNull(readJson(path.join(pluginsDir, "installed_plugins.json")))
 	);
 	const entries = doc?.plugins?.[`${pluginName}@${marketplace}`];
 	return Array.isArray(entries) ? entries : [];
@@ -198,7 +187,9 @@ function releaseSha(pluginsDir, pluginName, marketplace, version) {
 function readRunningPlugin(installPath) {
 	if (!installPath) return null;
 	const doc = /** @type {PluginManifest|null} */ (
-		readJsonSafe(path.join(installPath, ".claude-plugin", "plugin.json"))
+		dataOrNull(
+			readJson(path.join(installPath, ".claude-plugin", "plugin.json")),
+		)
 	);
 	return typeof doc?.version === "string" ? { version: doc.version } : null;
 }
@@ -219,7 +210,7 @@ function readPin(root, pluginName) {
 		ref: pinRef,
 		source: pinSource,
 	} = findPin(
-		readJsonSafe(path.join(root, ".claude", "settings.json")),
+		dataOrNull(readJson(path.join(root, ".claude", "settings.json"))),
 		pluginName,
 	);
 	const directorySourced = pinSource?.source === "directory";
@@ -258,7 +249,7 @@ function readPluginState({ root, pluginRoot, configDir }) {
 	const pluginsDir = path.join(cfg, "plugins");
 
 	const plugin = /** @type {PluginManifest|null} */ (
-		readJsonSafe(path.join(pluginRoot, ".claude-plugin", "plugin.json"))
+		dataOrNull(readJson(path.join(pluginRoot, ".claude-plugin", "plugin.json")))
 	);
 	const pluginName = plugin?.name ?? null;
 	const loadedVersion =
@@ -353,7 +344,6 @@ function installPathFor(configDir, marketplace, pluginName, version) {
 
 module.exports = {
 	readPluginState,
-	readJsonSafe,
 	isCoreHost,
 	shipsPlugin,
 	findPin,

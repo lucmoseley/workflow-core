@@ -136,7 +136,7 @@ function findStray(subject, ctx) {
 		const name = readStrayName(subject, ctx);
 		return name === null ? null : { shown: subject, name };
 	}
-	const parsed = parseCommand(subject, [], ctx.vars);
+	const parsed = parseCommand(subject, ctx.vars);
 	const strayOf = perCommand(
 		/** @param {import("./shell-parse.js").Command} cmd @returns {Stray | null} */
 		(cmd) => {

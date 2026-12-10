@@ -114,4 +114,16 @@ describe("spawnOrThrow (#7396)", () => {
 			}),
 		).toThrow(expect.objectContaining({ code: "ETIMEDOUT" }));
 	});
+
+	it('rethrows what spawnSync threw before any child launched, unwrapped and with no status, where "throws the spawn error of a child that never ran" keeps the error spawnSync returned (#7609)', () => {
+		let thrown: unknown;
+		try {
+			spawnOrThrow("sh", ["a\0b"], { timeout: AMPLE_MS });
+		} catch (e) {
+			thrown = e;
+		}
+		expect(thrown).toBeInstanceOf(TypeError);
+		expect(thrown).toMatchObject({ code: "ERR_INVALID_ARG_VALUE" });
+		expect(thrown).not.toHaveProperty("status");
+	});
 });

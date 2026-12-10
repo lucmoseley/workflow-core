@@ -39,6 +39,8 @@ export const SAVED_FLAGS = [
 const buildChildRun = (stdout: string, stderr = ""): ChildRun => ({
 	status: 0,
 	signal: null,
+	pid: 4343,
+	output: [null, stdout, stderr],
 	stdout,
 	stderr,
 	error: undefined,

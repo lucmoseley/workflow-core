@@ -26,7 +26,8 @@ const { refKey } = require("./lib/issue-ref.mts");
 const { readLinksMany } = require("./lib/link-batch.js");
 const { ORIGIN_LABELS, originLabel } = require("./lib/issue-origin.js");
 const { readParkMarkers } = require("./lib/parked.js");
-const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state.js");
+const { findPin, isCoreHost } = require("./lib/plugin-state.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { readShortlist } = require("./lib/refill-frontier.js");
 const { readControlChecked, loopFiles } = require("./lib/refill-files.js");
 const { scopeRoots } = require("./lib/refill-loop.js");
@@ -364,7 +365,10 @@ function readGateRows(root, tracker, run) {
 function readPin(root) {
 	if (isCoreHost(root)) return null;
 	return labelPin(
-		findPin(readJsonSafe(path.join(root, ".claude", "settings.json")), PLUGIN),
+		findPin(
+			dataOrNull(readJson(path.join(root, ".claude", "settings.json"))),
+			PLUGIN,
+		),
 	);
 }
 
