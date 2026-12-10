@@ -1229,6 +1229,26 @@ describe("what status --json carries for the panel (#4062)", () => {
 		expect(statusOf(unreadListing).listingReadAt).toBeNull();
 	});
 
+	it("dates a refused listing by the later of its own last read and the tick's (#7359)", () => {
+		writeTicks(line({}, 4 * MIN));
+		const refusedAt = (lastReadAt: number) =>
+			readConcurrencyStatus(T0, {
+				...Refused,
+				listing: { why: "no daemon", lastReadAt },
+			}).listingReadAt;
+		expect(refusedAt(T0 - MIN)).toBe(T0 - MIN);
+		expect(refusedAt(T0 - 9 * MIN)).toBe(T0 - 4 * MIN);
+	});
+
+	it("dates a refused listing by its own last read where no tick read one (#7359)", () => {
+		expect(
+			readConcurrencyStatus(T0, {
+				...Refused,
+				listing: { why: "no daemon", lastReadAt: T0 - 9 * MIN },
+			}).listingReadAt,
+		).toBe(T0 - 9 * MIN);
+	});
+
 	it("reads an unreadable record as no room", () => {
 		fs.mkdirSync(path.join(dir, "concurrency.jsonl"));
 		expect(readConcurrencyStatus(T0, Refused)).toEqual(Unread);
