@@ -132,6 +132,25 @@ describe("a named dispatch, routed by the mode's row", () => {
 		},
 	);
 
+	it("leaves a dispatch unmoved where its definition names a model it does not know (#7391)", async () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-def-"));
+		try {
+			fs.mkdirSync(path.join(root, ".claude", "agents"), { recursive: true });
+			fs.writeFileSync(
+				path.join(root, ".claude", "agents", "foreign.md"),
+				'---\nmodel: "gpt-4"\n---\n',
+			);
+			vi.stubEnv("WFC_SCRIPT_ROOT", root);
+			vi.resetModules();
+			const fresh = await import("./model-table.js");
+			for (const burn of [false, true])
+				expect(fresh.remapModel({ subagent_type: "foreign" }, burn)).toBeNull();
+		} finally {
+			vi.resetModules();
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("reads a call's model by the one spelling rule, and never guesses at one it does not know", () => {
 		expect(dispatched({ model: "test-opus-1[1m]" }, false)).toBe("opus · high");
 		expect(remapModel({ model: "gpt-4" }, true)).toBeNull();

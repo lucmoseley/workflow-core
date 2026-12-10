@@ -10,7 +10,7 @@ type Frontmatter =
 const isFence = (line: string): boolean => line.trimEnd() === "---";
 
 export function splitFrontmatter(source: string): Frontmatter {
-	const unmarked = source.replace(/^﻿/, "");
+	const unmarked = source.replace(/^\uFEFF/, "");
 	const lines = unmarked.split(/\r?\n/);
 	if (!isFence(entryAt(lines, 0, "the first line")))
 		return { state: "none", body: unmarked };
@@ -23,7 +23,7 @@ export function splitFrontmatter(source: string): Frontmatter {
 	};
 }
 
-const isComment = (rest: string): boolean =>
+const isBlankOrComment = (rest: string): boolean =>
 	rest === "" || rest.startsWith("#");
 
 function stripComment(plain: string): string {
@@ -36,7 +36,8 @@ function parseScalar(raw: string): string {
 	const quote = raw[0];
 	if (quote !== '"' && quote !== "'") return stripComment(raw);
 	const close = raw.indexOf(quote, 1);
-	if (close === -1 || !isComment(raw.slice(close + 1).trim())) return raw;
+	if (close === -1 || !isBlankOrComment(raw.slice(close + 1).trim()))
+		return raw;
 	return raw.slice(1, close);
 }
 
