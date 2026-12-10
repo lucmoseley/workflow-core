@@ -50,6 +50,22 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		["a substitution", 'echo "x $[ 1 + $(gh search issues y) ]"'],
+		["a quote, then a command", `echo "x $[ ' ]" ' ]"; gh search issues y`],
+	])(
+		"hands over the command from a double-quoted $[ … ] holding %s (#7456)",
+		(_name, command) => {
+			expect(walkedRuns(command)).toContain("gh search issues y");
+		},
+	);
+
+	it("runs nothing from a quote nested in a double-quoted $[ … ] (#7456)", () => {
+		expect(
+			walkedRuns(`true || echo "x $[ ' ]"; gh search issues y; echo ' ]"`),
+		).not.toContain("gh search issues y");
+	});
+
+	it.each([
 		[
 			"a git line in its body",
 			'echo "$(cat <<EOF\nhi\nEOF\ngit x)"',
