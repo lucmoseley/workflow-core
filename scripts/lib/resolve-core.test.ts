@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { HOOK_GIT_TIMEOUT_MS } from "./git.js";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
@@ -209,7 +209,7 @@ describe("resolveCore's lookup order (#461)", () => {
 		expect(fs.existsSync(called)).toBe(false);
 	});
 
-	it("throws naming the limit where git hangs (#7394)", () => {
+	it("throws naming the limit, with the ETIMEDOUT cause guard-plugin-gap reads, where git hangs (#7394)", () => {
 		const { root, configDir } = fixture({ pinRef: "v1.1.8" });
 		fs.writeFileSync(
 			path.join(configDir, "plugins", "installed_plugins.json"),
@@ -219,13 +219,20 @@ describe("resolveCore's lookup order (#461)", () => {
 		fs.writeFileSync(path.join(bin, "git"), "#!/bin/sh\nexec sleep 30\n", {
 			mode: 0o755,
 		});
-		expect(() =>
-			resolveInPlainShell(root, configDir, {
-				env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` },
-			}),
-		).toThrow(
-			`resolve-core: git rev-parse did not finish within ${HOOK_GIT_TIMEOUT_MS} ms`,
-		);
+		vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
+		onTestFinished(() => vi.unstubAllEnvs());
+		const thrown = (() => {
+			try {
+				resolve(root, { CLAUDE_CONFIG_DIR: configDir });
+			} catch (err) {
+				return err;
+			}
+			return null;
+		})();
+		expect(thrown).toMatchObject({
+			message: `resolve-core: git rev-parse did not finish within ${HOOK_GIT_TIMEOUT_MS} ms`,
+			cause: { code: "ETIMEDOUT" },
+		});
 	});
 
 	it.each([
