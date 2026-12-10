@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from shell_words import commands, from_program, heredocs, script_args
+from shell_words import commands, from_program, git_subcommand, heredocs, script_args
 
 
 # #7443
@@ -102,6 +102,9 @@ def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
             ["b\n", "c"],
             id="nested-and-unclosed",
         ),
+        pytest.param(
+            "bash -c 'python3 - <<P\nb\nP'", ["b\n"], id="inside-bash-c-payload"
+        ),
         pytest.param("echo b <<< c", [], id="here-string"),
         pytest.param("cat <<E\nb\nE\necho 'open", [], id="unterminated-quote"),
     ],
@@ -128,6 +131,7 @@ def test_heredoc_bodies_are_handed_back_in_order(cmd, want):
             ["scripts/bg-run.sh", "wait", "n"],
             id="bg-run-wait",
         ),
+        pytest.param(["sudo", "-u", "x", "-E", "a"], ["a"], id="sudo"),
         pytest.param(["setsid", "nohup"], [], id="wrappers-only"),
     ],
 )
@@ -156,3 +160,19 @@ def test_the_program_starts_past_assignments_wrappers_and_keywords(words, want):
 )
 def test_a_scripts_arguments_are_read_past_its_interpreter_and_launcher(words, want):
     assert script_args(words, "x.js") == want
+
+
+# #7449
+@pytest.mark.parametrize(
+    ("words", "want"),
+    [
+        pytest.param(["git", "-C", "/w", "-c", "a=b", "log"], "log", id="valued"),
+        pytest.param(["git", "--git-dir", "/w/.git", "push"], "push", id="git-dir"),
+        pytest.param(["git", "--no-pager", "diff"], "diff", id="flag"),
+        pytest.param(["X=1", "/usr/bin/git", "show"], "show", id="by-path"),
+        pytest.param(["git"], None, id="bare"),
+        pytest.param(["gh", "log"], None, id="not-git"),
+    ],
+)
+def test_the_git_subcommand_is_read_past_global_options(words, want):
+    assert git_subcommand(words) == want

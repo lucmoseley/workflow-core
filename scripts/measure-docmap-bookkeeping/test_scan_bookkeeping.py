@@ -42,6 +42,10 @@ def test_pipeline_stage_reading_a_script_is_not_a_file_read():
         route("node scripts/check-doc-map.js docs/doc-map.md | tail -10")
         == "script_read"
     )
+    assert classify("npm run check:docs -- docs/doc-map.md", DOCMAP) == (
+        "script_read",
+        "run check:docs",
+    )
 
 
 def test_bookkeeping_routes_stay_separated():
@@ -49,6 +53,10 @@ def test_bookkeeping_routes_stay_separated():
     assert route("git diff -- docs/doc-map.md") == "git_history"
     assert route("node scripts/session-arbiter.js claim docs/doc-map.md") == "arbiter"
     assert route("wc -l docs/doc-map.md") == "size"
+    assert classify("git -C /w log -- docs/doc-map.md", DOCMAP) == (
+        "git_history",
+        "log",
+    )
 
 
 def test_path_only_inside_a_heredoc_body_is_not_a_read():
@@ -57,6 +65,8 @@ def test_path_only_inside_a_heredoc_body_is_not_a_read():
     )
     assert route(cmd) == "other"
     assert classify(cmd, DOCMAP)[1] == "heredoc"
+    inline = "bash -c 'python3 - <<P\nopen(\"docs/doc-map.md\")\nP'"
+    assert classify(inline, DOCMAP) == ("other", "heredoc")
 
 
 # #7449
@@ -64,14 +74,7 @@ def test_wrappers_redirections_and_inline_scripts_reach_the_reading_verb():
     assert route("timeout 9 nice -n 5 cat docs/doc-map.md 2>&1 | head") == "read"
     assert route("bash -lc 'grep -n x docs/doc-map.md'") == "read"
     assert route("echo $(wc -l < docs/doc-map.md)") == "size"
-
-
-# #7449
-def test_a_git_option_value_is_not_the_subcommand():
-    assert classify("git -C /w log -- docs/doc-map.md", DOCMAP) == (
-        "git_history",
-        "log",
-    )
+    assert route("sudo -u x cat docs/doc-map.md") == "read"
 
 
 # #7449

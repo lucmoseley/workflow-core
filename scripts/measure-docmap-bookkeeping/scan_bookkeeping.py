@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
-from shell_words import commands, from_program, heredocs, script_args
+from shell_words import commands, from_program, git_subcommand, heredocs, script_args
 
 OUTDIR = os.environ.get("CLAUDE_JOB_DIR", "/tmp") + "/tmp"
 
@@ -50,12 +50,12 @@ READ_VERBS = {
 SIZE_VERBS = {"wc", "ls", "stat", "du", "file", "find"}
 
 
-GIT_VALUED_OPTIONS = ("-C", "-c")
 HISTORY_SUBCOMMANDS = ("log", "show", "diff", "blame")
 SCRIPT_RUNNERS = ("node", "npm", "npx", "bash", "sh")
 WRITE_VERBS = ("tee", "cp", "mv", "rm", "touch", "mkdir", "echo", "printf")
 ARBITER = "session-arbiter.js"
-SCRIPT_NAMED = re.compile(r"(scripts/[\w.-]+|run\s+[\w:-]+)")
+SCRIPT_PATH = re.compile(r"scripts/[\w.-]+")
+NPM_SCRIPT = re.compile(r"[\w:-]+")
 PRIORITY = {
     "read": 0,
     "git_history": 1,
@@ -69,10 +69,13 @@ PRIORITY = {
 }
 
 
-def git_subcommand(args):
-    while args and args[0].startswith("-"):
-        args = args[2:] if args[0] in GIT_VALUED_OPTIONS else args[1:]
-    return args[0] if args else "?"
+def script_named(run):
+    for word, after in zip(run, [*run[1:], ""], strict=True):
+        if path := SCRIPT_PATH.search(word):
+            return path.group(0)
+        if word == "run" and (name := NPM_SCRIPT.match(after)):
+            return "run " + name.group(0)
+    return None
 
 
 def route_of(words):
@@ -83,14 +86,13 @@ def route_of(words):
     if verb in SIZE_VERBS:
         return ("size", verb)
     if verb == "git":
-        sub = git_subcommand(run[1:])
+        sub = git_subcommand(run) or "?"
         return ("git_history" if sub in HISTORY_SUBCOMMANDS else "git_plumbing", sub)
     if verb in SCRIPT_RUNNERS:
         arbiter_args = script_args(run, ARBITER)
         if arbiter_args:
             return ("arbiter", arbiter_args[0])
-        named = SCRIPT_NAMED.search(" ".join(run))
-        return ("script_read", named.group(1) if named else verb)
+        return ("script_read", script_named(run) or verb)
     if verb == "gh":
         return ("gh", run[1] if run[1:] else "?")
     if verb in WRITE_VERBS:

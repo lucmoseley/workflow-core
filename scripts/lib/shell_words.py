@@ -12,12 +12,14 @@ VALUED_FLAGS_OF_WRAPPER = {
     "timeout": ("-k", "-s"),
     "nice": ("-n",),
     "ionice": ("-c", "-n", "-p"),
+    "sudo": ("-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U"),
 }
 WRAPPERS_WITH_OPERAND = ("timeout",)
 SHELLS = ("bash", "sh")
 VALUED_SHELL_OPTIONS = ("-o", "+o", "-O", "+O", "--rcfile", "--init-file")
 INLINE_FLAG = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
 INTERPRETERS = ("node", "bash")
+GIT_VALUED_OPTIONS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace")
 BG_RUN = "bg-run.sh"
 LAUNCHER = "resolve-core.js"
 HEREDOC = re.compile(r"<<-?[ \t]*\\?(['\"]?)([^\s'\"\\;&|()<>]+)\1")
@@ -38,7 +40,14 @@ def commands(cmd):
 
 def heredocs(cmd):
     lexer = _lexed(cmd)
-    return [] if lexer is None else [body for _, _, body in lexer.bodies]
+    if lexer is None:
+        return []
+    bodies = [body for _, _, body in lexer.bodies]
+    for words in lexer.out:
+        payload = _inline_payload(words)
+        if payload is not None:
+            bodies += heredocs(payload)
+    return bodies
 
 
 def _lexed(cmd):
@@ -52,14 +61,19 @@ def _lexed(cmd):
 
 
 def _inline_scripts(words):
+    payload = _inline_payload(words)
+    return [words] if payload is None else commands(payload)
+
+
+def _inline_payload(words):
     run = from_program(words)
     if run[:1] and os.path.basename(run[0]) in SHELLS:
         options = run[1:]
         while options[1:] and options[0].startswith(("-", "+")):
             if INLINE_FLAG.fullmatch(options[0]):
-                return commands(options[1])
+                return options[1]
             options = options[2:] if options[0] in VALUED_SHELL_OPTIONS else options[1:]
-    return [words]
+    return None
 
 
 def from_program(words):
@@ -85,6 +99,16 @@ def from_program(words):
         else:
             break
     return words
+
+
+def git_subcommand(words):
+    words = from_program(words)
+    if not words or os.path.basename(words[0]) != "git":
+        return None
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:] if rest[0] in GIT_VALUED_OPTIONS else rest[1:]
+    return rest[0] if rest else None
 
 
 def script_args(words, name):
