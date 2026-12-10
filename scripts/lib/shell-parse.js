@@ -59,7 +59,8 @@ const {
 	NO_RUN_ENV,
 	clearsName,
 	PARALLEL_NAMES,
-	REDIRECT_OPS,
+	REDIRECT_OPERATORS,
+	REDIRECT_OPERATOR_KINDS,
 	REDIRECT_FD,
 	redirectOperatorAt,
 	operatorAt,
@@ -591,9 +592,14 @@ const isChainEnd = (joins, segIdx) =>
  */
 
 /**
+ * @typedef {import("./shell-words.js").RedirectOperator} RedirectOperator
+ * @typedef {import("./shell-words.js").OperatorKind} OperatorKind
+ */
+
+/**
  * @typedef {object} RedirectEntry
  * @property {string} fd
- * @property {string} op
+ * @property {RedirectOperator} op
  * @property {string} target
  */
 
@@ -714,6 +720,7 @@ function parseOperator(before, from) {
 		pre = "";
 	}
 	const op = redirectOperatorAt(rest);
+	if (!op) throw new Error(`no redirect operator opens ${rest}`);
 	return { fd, op, rest: rest.slice(op.length), before: pre };
 }
 
@@ -4103,7 +4110,7 @@ function settleWord(word, scope, mode = "split") {
 }
 
 /**
- * @typedef {"truncate" | "clobber" | "append" | "read" | "read-write" | "here-string" | "heredoc" | "copy" | "close" | "pipe"} RedirectKind
+ * @typedef {OperatorKind | "copy" | "close" | "pipe"} RedirectKind
  * @typedef {object} Redirect
  * @property {string} fd
  * @property {RedirectKind} kind
@@ -10474,7 +10481,7 @@ function isSubstitutionOpener(segment) {
 	return (dollars - (escaped ? 1 : 0)) % 2 === 1;
 }
 
-const OPERATOR_PREFIXES = [...REDIRECT_OPS, ...LIST_OPERATORS];
+const OPERATOR_PREFIXES = [...REDIRECT_OPERATORS, ...LIST_OPERATORS];
 
 /** @param {string} segment */
 function isLastTokenStart(segment) {
@@ -11581,40 +11588,18 @@ function parseRedirects(redirs, scope, resolveAbs) {
  * @returns {Redirect}
  */
 function parseRedirect({ fd: written, op, target }, scope, resolveAbs) {
-	const copy =
-		op === ">&" || op === "<&"
+	const operatorKind = REDIRECT_OPERATOR_KINDS[op];
+	const { kind, fd: given } =
+		operatorKind === "descriptor-copy"
 			? parseDescriptorCopy(op, written, target, scope)
-			: null;
-	const kind = copy ? copy.kind : kindOfOperator(op);
-	let fd = copy ? copy.fd : written;
-	if (!fd) fd = op.startsWith("<") ? "0" : "1";
+			: { kind: operatorKind, fd: written };
+	const fd = given || (op.startsWith("<") ? "0" : "1");
 	if (kind !== "read" && !isWriteRedirect(kind))
 		return { fd, kind, target, path: "" };
 	const held = heldSpan(target, scope.spans);
 	if (held !== undefined && isProcessSubstitution(held))
 		return { fd, kind: "pipe", target, path: "" };
 	return { fd, kind, target, path: resolveAbs(target) };
-}
-
-/** @type {ReadonlyMap<string, RedirectKind>} */
-const REDIRECT_KINDS = new Map([
-	[">", "truncate"],
-	["&>", "truncate"],
-	[">|", "clobber"],
-	[">>", "append"],
-	["&>>", "append"],
-	["<", "read"],
-	["<>", "read-write"],
-	["<<<", "here-string"],
-	["<<", "heredoc"],
-	["<<-", "heredoc"],
-]);
-
-/** @param {string} op */
-function kindOfOperator(op) {
-	const kind = REDIRECT_KINDS.get(op);
-	if (kind === undefined) throw new Error(`no redirect kind for ${op}`);
-	return kind;
 }
 
 /**
