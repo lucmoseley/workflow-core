@@ -18,6 +18,19 @@ describe("envNumber", () => {
 		},
 	);
 
+	it.each(["1e3", "0x10", "0b11", "1."])(
+		"keeps the fallback for %j, a spelling Number reads but no plain decimal is (#7386)",
+		(value) => {
+			vi.stubEnv(KNOB, value);
+			expect(envNumber(KNOB, 6000)).toBe(6000);
+		},
+	);
+
+	it("takes a decimal with a fraction or a sign, and trims whitespace", () => {
+		vi.stubEnv(KNOB, " +2.5 ");
+		expect(envNumber(KNOB, 6000)).toBe(2.5);
+	});
+
 	it("takes 0 where zero is allowed, but still refuses a negative", () => {
 		vi.stubEnv(KNOB, "0");
 		expect(envNumber(KNOB, 6000, { allowZero: true })).toBe(0);

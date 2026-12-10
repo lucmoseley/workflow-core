@@ -16,7 +16,8 @@ export function envNumber(
 	}: EnvNumberOpts = {},
 ): number {
 	const raw = env[name]?.trim();
-	if (!raw) return fallback;
+	// #7386
+	if (!raw || !/^[+-]?(\d+|\d*\.\d+)$/.test(raw)) return fallback;
 	const n = Number(raw);
 	const fits =
 		Number.isFinite(n) &&
