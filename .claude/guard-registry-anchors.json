@@ -45,7 +45,7 @@
 	"scripts/claim-issue.js": "a2a993be6cb48cba",
 	"scripts/clear-rule-latch.sh": "2c9839bc9faaee04",
 	"scripts/commit-msg-dispatch.js": "a8701ce7bef84c8a",
-	"scripts/commit-paths.js": "d5ea095f5f991747",
+	"scripts/commit-paths.js": "b1cfa390cd56ef9d",
 	"scripts/concision-backstop.sh": "d12b877413b9025c",
 	"scripts/cutover-main-checkout.js": "21952c434ea442a0",
 	"scripts/export-compile-cache.sh": "51cbcdef8630b606",
@@ -98,7 +98,7 @@
 	"scripts/self-plugin-canary.sh": "dfa6572f63e88930",
 	"scripts/session-arbiter.js": "1d53de28fd1fb113",
 	"scripts/session-checkout.js": "eca6ee2abca3c963",
-	"scripts/session-start-sweeps.sh": "8906e1b9d0011603",
+	"scripts/session-start-sweeps.sh": "5d7f67071499b4df",
 	"scripts/start-lander-on-push.js": "1932eaa9ad9177c6",
 	"scripts/unpark-on-prompt.js": "c6c4206c7e834516",
 	"scripts/vitest-inflight-reporter.ts": "26abe50dc44ce587",
@@ -106,6 +106,6 @@
 	"scripts/vitest-pass-reporter.ts": "3604516e8b9d54b9",
 	"scripts/vitest-temp-root.ts": "93c3c8b256d9843b",
 	"scripts/vitest-tree-watch.ts": "782cf4055a02b67d",
-	"scripts/watch-artefact.js": "f4bfe0f2163074db",
+	"scripts/watch-artefact.js": "fb12d3db66869682",
 	"scripts/write-self-plugin-marker.sh": "6b4f2057725054dd"
 }

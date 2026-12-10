@@ -14,7 +14,12 @@ const {
 	oneCopyEach,
 	projectDirs,
 } = require("./lib/project-dirs.js");
-const { CliExit, exitWith, flagValue, parseOrExit } = require("./lib/cli-args");
+const {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 
 const COMMAND = "implement";
 
@@ -30,9 +35,9 @@ const USAGE =
 function refuseUnparseable(flag, raw) {
 	if (!Number.isNaN(Date.parse(raw))) return;
 	exitWith(
-		new CliExit(
-			2,
-			`${flag} needs an ISO date or timestamp, not ${JSON.stringify(raw)}.\n\n${USAGE}\n`,
+		usageRefusal(
+			USAGE,
+			`${flag} needs an ISO date or timestamp, not ${JSON.stringify(raw)}.`,
 		),
 	);
 }

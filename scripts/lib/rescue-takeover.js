@@ -7,16 +7,17 @@ const { jobStatePath, shortJobId } = require("./job-paths.js");
 const { orFallback } = require("./caught.js");
 const {
 	configDir,
-	die,
 	entry,
 	modelOf,
 	readJobs,
 	readTranscriptRecords,
+	refuseUsage,
 	snapshotJob,
 } = require("./rescue-jobs.js");
 const {
 	INTENT_ISSUES,
 	PROBE_EXIT,
+	TAKEOVER_USAGE,
 	buildVerdictText,
 	readTranscriptOf,
 	sampleHolder,
@@ -135,7 +136,12 @@ async function takeOver(io, args, ports) {
 	const { despite, reason } = args;
 	const repo = io.trackerOrFail();
 
-	const v = await sampleHolder(io, args, "take over", ports);
+	const v = await sampleHolder(
+		io,
+		args,
+		{ cmd: "take over", usage: TAKEOVER_USAGE },
+		ports,
+	);
 	const { who, after } = v;
 	io.out(buildVerdictText(v));
 	if (v.verdict === "GHOST")
@@ -256,7 +262,11 @@ function takeoverOptions(args, io, env) {
 			? STOP_CONFIRM_CEILING_S
 			: Number(args["confirm-within"]);
 	if (!(Number.isFinite(ceiling) && ceiling > 0))
-		io.fail("--confirm-within takes a positive number of seconds", 2);
+		refuseUsage(
+			io,
+			TAKEOVER_USAGE,
+			"--confirm-within takes a positive number of seconds",
+		);
 	checkDespite(args, io);
 	return { me, ceiling };
 }
@@ -269,16 +279,22 @@ function checkDespite(args, io) {
 	const { despite, reason } = args;
 	if (despite === undefined) {
 		if (reason !== undefined)
-			io.fail("--reason goes with --despite SLOW|ASKING. Nothing written.", 2);
+			refuseUsage(
+				io,
+				TAKEOVER_USAGE,
+				"--reason goes with --despite SLOW|ASKING. Nothing written.",
+			);
 	} else if (despite !== "SLOW" && despite !== "ASKING")
-		io.fail(
+		refuseUsage(
+			io,
+			TAKEOVER_USAGE,
 			`--despite takes SLOW or ASKING, not ${despite}. ${despite === "UNKNOWN" || despite === "DONE" ? VERDICT_REFUSAL[despite](args.issue ? `#${args.issue}` : "its ticket") : "Nothing written."}`,
-			2,
 		);
 	else if (!(typeof reason === "string" && reason.trim()))
-		io.fail(
+		refuseUsage(
+			io,
+			TAKEOVER_USAGE,
 			`--despite needs --reason "<the founder's ruling that it is stuck>". Nothing written.`,
-			2,
 		);
 }
 
@@ -717,9 +733,13 @@ function parseHandOffArgs(args, io, env) {
 	const issues = (Array.isArray(args.issue) ? args.issue : []).map(Number);
 	const [first] = issues;
 	if (!short || first === undefined || !issues.every((n) => n > 0))
-		return die(io, HAND_OFF_USAGE);
+		return refuseUsage(
+			io,
+			HAND_OFF_USAGE,
+			"hand-off needs --job <short id> and one or more positive --issue <n>",
+		);
 	return {
-		dir: configDir(args, io, env),
+		dir: configDir(args, io, env, HAND_OFF_USAGE),
 		short,
 		issues,
 		first,

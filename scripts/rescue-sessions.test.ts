@@ -108,8 +108,10 @@ describe("argument parsing", () => {
 				env: { ...process.env, HOME: "rel/home" },
 			},
 		);
-		expect(res.status).toBe(2);
-		expect(res.stderr).toContain("unset or not absolute");
+		expect(res.status).toBe(1);
+		expect(res.stderr).toContain(
+			"rescue-sessions: cannot expand ~/.claude3: the home directory is unset or not absolute\n",
+		);
 	});
 
 	it("refuses a value flag with nothing after it, naming the flag", async () => {

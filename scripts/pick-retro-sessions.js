@@ -8,7 +8,13 @@ const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { listedSessionIds, isListedLive } = require("./lib/agent-liveness");
 const { readLiveSessionIds } = require("./lib/arbiter-core");
-const { parseOrExit, exitWith, flagValue, CliExit } = require("./lib/cli-args");
+const {
+	parseOrExit,
+	exitWith,
+	flagValue,
+	CliExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { streamRecords } = require("./lib/encoding-use");
 const { readSessionHead, repoRootOf } = require("./lib/session-head.js");
 const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state");
@@ -203,7 +209,7 @@ function parseArgs(argv) {
 		},
 	});
 	const refuse = (/** @type {string} */ why) =>
-		exitWith(new CliExit(2, `${why}\n\n${USAGE}\n`));
+		exitWith(usageRefusal(USAGE, why));
 
 	const t = now();
 	const start = weekStart(flagValue(flags, "--week"), t, refuse);

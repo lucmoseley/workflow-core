@@ -389,7 +389,14 @@ describe("a bad invocation", () => {
 		const r = await runInProcessAsync(SCRIPT, args);
 		expect(r.status).toBe(EXIT.USAGE);
 		expect(r.stdout).toBe("");
-		expect(r.stderr).toMatch(/^watch-artefact: .*\nusage: /);
+		expect(r.stderr).toMatch(/^watch-artefact: .*\n\nusage: /);
+	});
+
+	it("fails with exit 1 where the artefact path is a directory", async () => {
+		const r = await runInProcessAsync(SCRIPT, [tmpdir(), "1"]);
+		expect(r.status).toBe(1);
+		expect(r.stdout).toBe("");
+		expect(r.stderr).toContain("is not a regular file");
 	});
 
 	it.each([
@@ -416,7 +423,7 @@ describe("a bad invocation", () => {
 			expect(r.status).toBe(EXIT.USAGE);
 			expect(r.stdout).toBe("");
 			expect(r.stderr).toMatch(
-				new RegExp(`^watch-artefact: ${escapeRe(why)}\n`),
+				new RegExp(`^watch-artefact: ${escapeRe(why)}\n\nusage: `),
 			);
 		},
 	);

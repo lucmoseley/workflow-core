@@ -12,7 +12,12 @@ const {
 	pidLock,
 	waitForLock,
 } = require("./lib/pid-lock.js");
-const { HELP, parseOrCode } = require("./lib/cli-args");
+const {
+	HELP,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { isPrivateGroup, USERDB_DIRS } = require("./lib/private-group.js");
 const { readFdAll } = require("./lib/read-fd.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -741,13 +746,12 @@ function main(argv) {
 		!(VAR_NAME.test(only) || HELP.has(only)) ||
 		maskTokens(only).count > 0
 	) {
-		const status = refuse(
-			file,
-			"it takes one argument, a shell variable name (letters, digits and underscores, not starting with a digit), and shows none it is given, as one may be the secret. The value is asked for afterwards, never given on the command line.",
-			2,
+		return printExit(
+			usageRefusal(
+				USAGE,
+				`write-secret: refused, ${file} untouched — it takes one argument, a shell variable name (letters, digits and underscores, not starting with a digit), and shows none it is given, as one may be the secret. The value is asked for afterwards, never given on the command line.`,
+			),
 		);
-		writeFd(2, `${USAGE}\n`);
-		return status;
 	}
 	const parsed = parseOrCode(argv, { usage: USAGE, min: 1 });
 	if (typeof parsed === "number") return parsed;
@@ -776,13 +780,13 @@ function main(argv) {
 			return refuse(
 				file,
 				`stdin could not be read (${caught(e).code ?? "error"}). Re-run in your own terminal.`,
-				2,
+				1,
 			);
 		}
 		return upsertEnv(file, name, piped, false);
 	}
 	if (!writeFd(2, `Value for ${name} (typing hidden, Enter to finish): `))
-		return refuse(file, "its prompt could not be shown (EPIPE).", 2);
+		return refuse(file, "its prompt could not be shown (EPIPE).", 1);
 	return readHidden(process.stdin).then(
 		(raw) => {
 			writeFd(2, "\n");

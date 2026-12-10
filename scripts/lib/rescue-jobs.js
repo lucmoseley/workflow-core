@@ -4,6 +4,7 @@ const path = require("node:path");
 const { readSeatListing } = require("./agent-liveness");
 const { envNumber } = require("./env-number.mts");
 const { caught } = require("./caught.js");
+const { usageRefusal } = require("./cli-args.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
 const { stopOn } = require("./claude-stop.js");
 const { expandHome } = require("./home-path.js");
@@ -64,38 +65,50 @@ const OTHER_INPUT_CHARS = 100;
  * @typedef {import("./transcript.js").TranscriptBlock} TranscriptBlock
  */
 
+const LIST_USAGE =
+	"usage: rescue-sessions.js list [--from <config-dir>] [--state S]";
+const SNAPSHOT_USAGE =
+	"usage: rescue-sessions.js snapshot [--from <config-dir>] --out DIR [--ids a,b,c]";
+const STOP_USAGE =
+	"usage: rescue-sessions.js stop [--from <config-dir>] --ids a,b,c";
+
 /**
  * @param {BufferedIo} io
+ * @param {string} usage
  * @param {string} msg
  * @returns {never}
  */
-function die(io, msg) {
-	io.err(`rescue-sessions: ${msg}\n`);
-	return io.exit(2);
+function refuseUsage(io, usage, msg) {
+	const e = usageRefusal(usage, `rescue-sessions: ${msg}`);
+	io.err(e.text);
+	return io.exit(e.code);
 }
 
 /**
  * @param {ParsedArgs} args
  * @param {BufferedIo} io
  * @param {NodeJS.ProcessEnv} env
+ * @param {string} usage
  */
-function configDir(args, io, env) {
+function configDir(args, io, env, usage) {
 	const d = args.from || env.CLAUDE_CONFIG_DIR;
-	if (typeof d !== "string" || !d) {
-		die(
+	if (typeof d !== "string" || !d)
+		refuseUsage(
 			io,
+			usage,
 			"--from needs a config dir, e.g. --from ~/.claude3 (or set $CLAUDE_CONFIG_DIR)",
 		);
-	}
 	const resolved = expandHome(d, os.homedir());
 	if (resolved === null)
-		die(io, `cannot expand ${d}: the home directory is unset or not absolute`);
-	if (!fs.existsSync(jobStorePath(resolved))) {
-		die(
-			io,
-			`${resolved} has no jobs/ directory — is that a Claude config dir?`,
+		io.fail(
+			`cannot expand ${d}: the home directory is unset or not absolute`,
+			1,
 		);
-	}
+	if (!fs.existsSync(jobStorePath(resolved)))
+		io.fail(
+			`${resolved} has no jobs/ directory — is that a Claude config dir?`,
+			1,
+		);
 	return resolved;
 }
 
@@ -420,16 +433,17 @@ function liveSessions(dir, oracle) {
 /**
  * @param {ParsedArgs} args
  * @param {BufferedIo} io
+ * @param {string} usage
  * @returns {string[] | null}
  */
-function readIds(args, io) {
+function readIds(args, io, usage) {
 	if (args.ids === undefined) return null;
 	const ids = String(args.ids)
 		.split(",")
 		.map((s) => s.trim());
 	const bad = ids.find((id) => !id || id.startsWith("-"));
 	if (bad !== undefined)
-		die(io, `--ids takes job ids, not a flag — got "${bad}"`);
+		refuseUsage(io, usage, `--ids takes job ids, not a flag — got "${bad}"`);
 	return ids;
 }
 
@@ -439,7 +453,7 @@ function readIds(args, io) {
  * @param {RescuePorts} ports
  */
 function listJobs(io, args, ports) {
-	const dir = configDir(args, io, ports.env);
+	const dir = configDir(args, io, ports.env, LIST_USAGE);
 	const want = args.state
 		? new Set(String(args.state).split(","))
 		: STUCK_STATES;
@@ -518,12 +532,13 @@ function snapshotJob(io, dir, out, j) {
  * @param {RescuePorts} ports
  */
 function snapshotJobs(io, args, ports) {
-	const dir = configDir(args, io, ports.env);
+	const dir = configDir(args, io, ports.env, SNAPSHOT_USAGE);
 	const out = args.out;
-	if (typeof out !== "string" || !out) die(io, "snapshot needs --out <dir>");
+	if (typeof out !== "string" || !out)
+		refuseUsage(io, SNAPSHOT_USAGE, "snapshot needs --out <dir>");
 	fs.mkdirSync(out, { recursive: true });
 
-	const ids = readIds(args, io);
+	const ids = readIds(args, io, SNAPSHOT_USAGE);
 	const only = ids ? new Set(ids) : null;
 	const { jobs: all, unreadable } = readJobs(dir);
 	const jobs = all.filter((j) =>
@@ -534,7 +549,7 @@ function snapshotJobs(io, args, ports) {
 			`warning: ${unreadable} state file(s) would not parse and are not in this snapshot.\n`,
 		);
 	}
-	if (jobs.length === 0) die(io, "nothing to snapshot — check `list` first");
+	if (jobs.length === 0) io.fail("nothing to snapshot — check `list` first", 1);
 
 	/** @type {Job[]} */
 	const index = [];
@@ -583,9 +598,10 @@ function writeDeathReport(io, j) {
  * @param {RescuePorts} ports
  */
 function stopJobs(io, args, ports) {
-	const dir = configDir(args, io, ports.env);
-	const ids = readIds(args, io);
-	if (!ids) die(io, "stop needs --ids <a,b,c> — it will not guess");
+	const dir = configDir(args, io, ports.env, STOP_USAGE);
+	const ids = readIds(args, io, STOP_USAGE);
+	if (!ids)
+		refuseUsage(io, STOP_USAGE, "stop needs --ids <a,b,c> — it will not guess");
 	for (const id of ids) {
 		const r = stopOn(dir, id, undefined, { spawn: ports.claude });
 		io.out(`  ${id} -> ${r.ok ? r.said : `FAILED: ${r.why}`}\n`);
@@ -606,9 +622,12 @@ const entry =
 
 module.exports = {
 	LIMIT_MESSAGE,
+	LIST_USAGE,
+	SNAPSHOT_USAGE,
+	STOP_USAGE,
 	STUCK_STATES,
 	configDir,
-	die,
+	refuseUsage,
 	entry,
 	list: entry(listJobs),
 	modelOf,

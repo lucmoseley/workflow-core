@@ -108,3 +108,12 @@ describe("hand-off (#2659)", () => {
 		).toBe(true);
 	});
 });
+
+describe("hand-off: a malformed command line", () => {
+	it("refuses a non-positive --issue with exit 2 and the hand-off usage", async () => {
+		const r = await handOff([], [0]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("one or more positive --issue <n>");
+		expect(r.stderr).toContain("usage: rescue-sessions.js hand-off");
+	});
+});
