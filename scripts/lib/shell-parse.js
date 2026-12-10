@@ -6304,6 +6304,29 @@ function parseCommandWords(text) {
 }
 
 /**
+ * #7513
+ * @param {string} text
+ */
+function countSteps(text) {
+	const parsed = parseCommand(text, {});
+	let steps = 0;
+	walkCommands(
+		parsed,
+		({ segIdx }) => {
+			if (!inSubstitution(parsed, segIdx)) steps++;
+		},
+		TEXT_ONLY_PORTS,
+	);
+	return steps;
+}
+
+/** @param {Parsed} parsed @param {number} segIdx */
+const inSubstitution = (parsed, segIdx) =>
+	enclosingOpens(parsed, segIdx).some((open) =>
+		SUBSTITUTION_SIGIL.test(textBefore(parsed.segments, open)),
+	);
+
+/**
  * @param {string} text
  * @param {(word: string) => boolean} isWord
  * @returns {{ words: string[], at: number }}
@@ -13673,6 +13696,7 @@ module.exports = {
 	commitPathsArgs,
 	parseCommand,
 	parseCommandWords,
+	countSteps,
 	parseCommandNaming,
 	placeSegments,
 	typedPlaces,

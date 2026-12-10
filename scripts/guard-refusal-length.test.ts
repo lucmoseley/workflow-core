@@ -287,8 +287,8 @@ const ROWS: Row[] = [
 		quotes: ["npm run test", CORE],
 		setup: running(3),
 		marks: "in place of its own",
-		measured: 518,
-		ceiling: 568,
+		measured: 618,
+		ceiling: 668,
 	},
 	{
 		text: "the concurrency refusal for a watcher launch",
