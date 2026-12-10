@@ -10,11 +10,11 @@ import {
 } from "./lib/git-fixture.ts";
 import { buildBashPayload, spawnGuard } from "./lib/pretool-guard-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const HOOK = path.resolve(__dirname, "start-lander-on-push.js");
 // guess: far above the hook's sub-second run, #2405
 const HOOK_TIMEOUT_MS = 20_000;
-const LAUNCH_WAIT_MS = 10_000;
 // guess, #2675
 const STUB_POLL_S = 0.05;
 const STUB_POLLS = 60 / STUB_POLL_S;
@@ -43,12 +43,7 @@ const readLaunches = () =>
 		: [];
 
 const launchRecorded = async () => {
-	for (
-		let waited = 0;
-		waited < LAUNCH_WAIT_MS && readLaunches().length === 0;
-		waited += 50
-	)
-		await new Promise((resolve) => setTimeout(resolve, 50));
+	await waitUntil("a lander launch", () => readLaunches().length > 0);
 	return readLaunches();
 };
 

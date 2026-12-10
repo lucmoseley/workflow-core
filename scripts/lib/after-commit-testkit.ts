@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { startAfterCommit } from "./after-commit-start.mts";
 import { readText } from "./file-read.js";
 import { runCore } from "./guard-core-testkit.ts";
@@ -13,6 +13,7 @@ import {
 } from "./precommit-gate-harness.js";
 import { copyRequireClosure } from "./require-closure-testkit.ts";
 import { readStopGuardBlock, spawnStopGuard } from "./stop-guard-testkit.ts";
+import { waitUntil } from "./wait-for.ts";
 import { CONFIG_PATH } from "./workflow-core-config.js";
 
 const temps = registerTempCleanup(afterEach);
@@ -219,16 +220,20 @@ export function buildHookedRepo({
 		).output?.additionalContext ?? "";
 	const open = () => fs.writeFileSync(gate, "");
 	const started = async (sha: string) => {
-		await vi.waitFor(() => expect(readRun()?.commit).toBe(sha), {
-			timeout: SETTLE_MS,
-		});
+		await waitUntil(
+			"the run record to name the commit",
+			() => expect(readRun()?.commit).toBe(sha),
+			{ timeoutMs: SETTLE_MS },
+		);
 		runners.push(readRun()?.pid ?? 0);
 	};
 	const finished = async (sha: string) => {
 		await started(sha);
-		await vi.waitFor(() => expect(readRun()).toBeNull(), {
-			timeout: SETTLE_MS,
-		});
+		await waitUntil(
+			"the run record to clear",
+			() => expect(readRun()).toBeNull(),
+			{ timeoutMs: SETTLE_MS },
+		);
 	};
 	const redFile = path.join(repo.root, MARKERS_REL, `.typecheck-red-${SID}`);
 	const ledgerDir = path.join(repo.root, MARKERS_REL, "after-commit-runs");
@@ -286,12 +291,13 @@ export function brokenRunnerPluginPerFile(): () => string {
 
 export async function heard(bash: () => string, ...needles: string[]) {
 	let said = "";
-	await vi.waitFor(
+	await waitUntil(
+		`the session to hear ${needles.join(", ")}`,
 		() => {
 			said += bash();
 			for (const needle of needles) expect(said).toContain(needle);
 		},
-		{ timeout: SETTLE_MS, interval: HEAR_POLL_MS },
+		{ timeoutMs: SETTLE_MS, intervalMs: HEAR_POLL_MS },
 	);
 	return said;
 }

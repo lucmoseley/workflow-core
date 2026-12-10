@@ -2,15 +2,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 import {
 	makeRunRoot,
 	removeRunRoot,
 	sweepDeadRunRoots,
 } from "./run-temp-root.js";
+import { waitUntil } from "./wait-for.ts";
 
 const STALE_MS = 60 * 60 * 1000;
+// guess: a loaded machine's worst for run-vitest.js to start and sweep, #7389
+const SWEEP_WAIT_MS = 30_000;
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -121,10 +124,11 @@ describe("sweepDeadRunRoots", () => {
 		);
 		const closed = new Promise((resolve) => child.on("close", resolve));
 		try {
-			await vi.waitFor(() => expect(fs.existsSync(dead)).toBe(false), {
-				timeout: 30_000,
-				interval: 50,
-			});
+			await waitUntil(
+				"the dead pid's root to be removed",
+				() => expect(fs.existsSync(dead)).toBe(false),
+				{ timeoutMs: SWEEP_WAIT_MS },
+			);
 		} finally {
 			child.kill("SIGKILL");
 			await closed;
