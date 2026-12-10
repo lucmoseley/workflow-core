@@ -11,9 +11,6 @@ const { readLastModel, resolve } = require("./session-transcript.js");
  * @param {{ root: string, log?: (what: string) => void }} env
  */
 function buildHostPorts({ root, log = noop }) {
-	/** @param {string} session */
-	const stemsFile = (session) =>
-		path.join(markersDir(root), `.dispatch-stems-${session}`);
 	return {
 		/** @param {unknown} description */
 		artefactFile: (description) => artefactFile(root, description),
@@ -27,31 +24,20 @@ function buildHostPorts({ root, log = noop }) {
 				path.join(markersDir(root), `${REVIEW_IN_FLIGHT_PREFIX}${session}`),
 				`${atS}\n`,
 			),
-		/**
-		 * @param {string} session
-		 * @param {string} stem
-		 */
-		stemTaken: (session, stem) => {
+		/** @param {string} stem */
+		claimStem: (stem) => {
 			try {
-				return fs
-					.readFileSync(stemsFile(session), "utf8")
-					.split("\n")
-					.includes(stem);
+				fs.writeFileSync(
+					path.join(markersDir(root), `.dispatch-stem-${stem}`),
+					"",
+					{ flag: "wx" },
+				);
+				return true;
 			} catch (e) {
-				const err = caught(e);
-				if (err.code !== "ENOENT")
-					log(
-						`scratch stems unread — this stem counted untaken: ${err.message}`,
-					);
-				return false;
+				if (caught(e).code === "EEXIST") return false;
+				throw e;
 			}
 		},
-		/**
-		 * @param {string} session
-		 * @param {string} stem
-		 */
-		takeStem: (session, stem) =>
-			fs.appendFileSync(stemsFile(session), `${stem}\n`),
 		/** @param {string} session */
 		sessionModel: (session) => {
 			if (!session) return "";
