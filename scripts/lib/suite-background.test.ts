@@ -1180,7 +1180,7 @@ describe("lib/suite-background.js", () => {
 		}
 	});
 
-	it("drops a detacher inside an unquoted heredoc body's substitution (#7091, #7455)", () => {
+	it("drops a detacher or a shell timeout inside an unquoted heredoc body's substitution (#7091, #7455)", () => {
 		for (const [command, fix] of [
 			[
 				"cat <<EOF\n$(nohup npm run test)\nEOF",
@@ -1222,13 +1222,20 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
-	it("re-issues as typed, and logs it, a detacher in a heredoc body whose typed text is not its read text (#7455)", () => {
-		const command = "cat <<-EOF\n\t$(nohup npm run test)\n\tEOF";
-		const { reason, logs } = readLoggedDeny(command);
-		expect(logs).toContain(
-			"suite-background: the detacher `nohup` sits where the re-issue cannot place it — it is re-issued as typed",
-		);
-		expect(reissueIn(cutFixLine(reason))).toBe(command);
+	it("re-issues as typed, and logs it, a detacher in a heredoc body the walk cannot place in typed order (#7455)", () => {
+		const live = "$(nohup npm run test)";
+		for (const command of [
+			`cat <<-EOF\n\t${live}\n\tEOF`,
+			`cat <<-A; cat <<'B'\n\t${live}\n\tA\n${live}\nB`,
+			`echo \`cat <<A\n${live}\nA\n\`; cat <<'B'\n${live}\nB`,
+			`cat <<A; echo $(cat <<'B'\n${live}\nB\n)\n${live}\nA`,
+		]) {
+			const { reason, logs } = readLoggedDeny(command);
+			expect(logs, command).toContain(
+				"suite-background: the detacher `nohup` sits where the re-issue cannot place it — it is re-issued as typed",
+			);
+			expect(reissueIn(cutFixLine(reason)), command).toBe(command);
+		}
 	});
 
 	it("allows a timeout over an expanded command word whose words make no unbounded launch (#5917)", () => {
