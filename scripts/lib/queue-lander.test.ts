@@ -135,6 +135,7 @@ interface Options {
 	twinned?: readonly string[];
 	twinAsks?: string[];
 	carried?: Readonly<Record<string, string>>;
+	codeDiffs?: Readonly<Record<string, string>>;
 	claimed?: readonly number[] | ((ticket: number) => boolean);
 	landerCode?: readonly string[];
 	acquired?: boolean;
@@ -307,6 +308,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				if ((o.twinned ?? []).includes(sha)) return "twinned";
 				return o.carried?.[`${sha}@${of}`] ?? null;
 			},
+			codeDiffId: (sha) => o.codeDiffs?.[sha] ?? null,
 			createRef: (branch, sha) => {
 				call("createRef");
 				const held = remote.dropped.get(branch);
@@ -2825,6 +2827,109 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(remote.dropped.size).toBe(3);
 	});
 
+	const buildRelandedTwin = () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/implement-50-a1": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.tickets.set(8, "closed");
+		disk.drops = [chain("a1", 7, NOW - 2 * DAY), chain("b1", 8, NOW - DAY)];
+		return { remote, disk };
+	};
+	const relandedB1 = { "b1@m0": "a Relands line in r9 names the dropped tip" };
+
+	it("closes and reaps an earlier same-ticket drop whose code diff matches a later drop a Relands line on main names, though main holds neither its commits nor a merge of it (#7330)", async () => {
+		const { remote, disk } = buildRelandedTwin();
+		disk.drops = [
+			disk.drops[0],
+			{
+				...disk.drops[1],
+				state: "settled",
+				settled: { ref: "main", sha: "m0", how: relandedB1["b1@m0"] },
+				reapedAt: NOW - DAY,
+			},
+		];
+
+		await land(remote, disk, {
+			carried: relandedB1,
+			codeDiffs: { a1: "p1", b1: "p1" },
+		});
+
+		expect(disk.closedBy).toEqual([
+			{
+				ticket: 7,
+				ref: "main",
+				sha: "m0",
+				how: "its code diff matches `dropped/implement-50-b1` at b1, which `main` holds: a Relands line in r9 names the dropped tip",
+			},
+		]);
+		expect(remote.dropped.size).toBe(0);
+	});
+
+	it("reaps a drop settled in a since-withdrawn queue ref, reopening nothing, once main holds a same-ticket drop of equal code diff (#7330)", async () => {
+		const { remote, disk } = buildRelandedTwin();
+		disk.tickets.set(7, "closed");
+		const [a1, b1] = disk.drops;
+		disk.drops = [
+			{
+				...a1,
+				state: "settled",
+				settled: {
+					ref: "queue/implement-50-d",
+					sha: "d1",
+					how: "the dropped tip is in its history",
+				},
+			},
+			{
+				...b1,
+				state: "settled",
+				settled: { ref: "main", sha: "m0", how: relandedB1["b1@m0"] },
+				reapedAt: NOW - DAY,
+			},
+		];
+
+		await land(remote, disk, {
+			carried: relandedB1,
+			codeDiffs: { a1: "p1", b1: "p1" },
+		});
+
+		expect(remote.dropped.size).toBe(0);
+		expect(disk.reopened).toEqual([]);
+		expect(disk.drops[0]?.settled?.ref).toBe("main");
+		expect(disk.drops[0]?.reapedAt).toBe(NOW);
+	});
+
+	it("leaves open an earlier same-ticket drop whose code diff differs from the drop a Relands line on main names (#7330)", async () => {
+		const { remote, disk } = buildRelandedTwin();
+
+		await land(remote, disk, {
+			carried: relandedB1,
+			codeDiffs: { a1: "p1", b1: "p2" },
+		});
+
+		expect(disk.tickets.get(7)).toBe("open");
+		expect(remote.dropped.get("dropped/implement-50-a1")).toBe("a1");
+	});
+
+	it("leaves open a drop whose code diff matches another ticket's drop that main holds (#7330)", async () => {
+		const { remote, disk } = buildRelandedTwin();
+		disk.drops = [
+			disk.drops[0],
+			ticketed("b1", 8, {
+				name: "implement-51-b1",
+				ref: "dropped/implement-51-b1",
+				at: NOW - DAY,
+			}),
+		];
+
+		await land(remote, disk, {
+			carried: relandedB1,
+			codeDiffs: { a1: "p1", b1: "p1" },
+		});
+
+		expect(disk.tickets.get(7)).toBe("open");
+		expect(remote.dropped.get("dropped/implement-50-a1")).toBe("a1");
+	});
+
 	it("leaves open a carried drop's ticket a live session claims (#7117)", async () => {
 		const remote = buildRemoteOf(
 			"m0",
@@ -3187,7 +3292,7 @@ describe("the reap", () => {
 		]);
 	});
 
-	it("waits for a batch in flight before it reaps", async () => {
+	it("reaps a hand-closed drop's ref before stepping a batch in flight (#7335)", async () => {
 		const remote = buildRemoteOf(
 			"m0",
 			{ x: { sha: "x1", pushedAt: 1, onMain: true } },
@@ -3209,13 +3314,16 @@ describe("the reap", () => {
 		const { actions } = await land(remote, disk);
 
 		expect(kinds(actions)).toEqual([
+			"delete-dropped-ref",
 			"test-sha",
 			"fast-forward-main",
 			"delete-landed-ref",
-			"delete-dropped-ref",
 			"exit",
 		]);
 		expect(remote.dropped.size).toBe(0);
+		expect(disk.drops.map((d) => [d.ref, d.reapedAt])).toEqual([
+			["dropped/a", NOW],
+		]);
 	});
 });
 
