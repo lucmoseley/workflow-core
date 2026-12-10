@@ -66,8 +66,20 @@ function readSharesCoreRepo(core, cwd, env) {
  * @returns {string}
  */
 function scriptPath(name, env = process.env) {
-	return isCoreRepo(env) ? coreScriptPath(name) : absoluteScriptPath(name, env);
+	return isCoreRepo(env) && treeHas(`scripts/${name}`, env)
+		? coreScriptPath(name)
+		: absoluteScriptPath(name, env);
 }
+
+/**
+ * #7327
+ * @param {string} rel
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {boolean}
+ */
+const treeHas = (rel, env) =>
+	fs.existsSync(path.resolve(rel)) ||
+	!fs.existsSync(path.join(coreRoot(env), rel));
 
 /**
  * #6004
@@ -82,7 +94,7 @@ const coreScriptPath = (name) => `scripts/${name}`;
  * @returns {string}
  */
 function docPath(name, env = process.env) {
-	return isCoreRepo(env)
+	return isCoreRepo(env) && treeHas(`docs/${name}`, env)
 		? `docs/${name}`
 		: absoluteCorePath(`docs/${name}`, env);
 }
@@ -202,12 +214,13 @@ function withCoreListing(listing, read) {
  * @returns {string}
  */
 function resolveScriptPaths(text, env = process.env) {
-	if (isCoreRepo(env)) return text;
+	const core = isCoreRepo(env);
 	return text.replace(CORE_PATH, (whole, dir, rest, at) => {
 		const name = trimEndRun(rest, ".");
 		const file = `${coreRoot(env)}/${dir}/${name}`;
 		if (
 			!name ||
+			(core && fs.existsSync(path.resolve(dir, name))) ||
 			RUNNER_PREFIX.test(text.slice(0, at)) ||
 			readHostOwnedPaths().has(`${dir}/${name}`) ||
 			!(listedCore
