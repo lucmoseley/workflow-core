@@ -87,11 +87,16 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(headCwds(command).at(-1)).toBe(cwd);
 	});
 
+	const walkFromCd = <T>(
+		command: string,
+		isDir: (p: string) => boolean,
+		fn: Parameters<typeof walkMap<T>>[1],
+	) => walkMap(command, fn, { vars: { PWD: "/p", OLDPWD: "/o" }, isDir });
 	const headsAtCwd = (command: string, isDir: (p: string) => boolean) =>
-		walkMap(
+		walkFromCd(
 			command,
+			isDir,
 			(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
-			{ vars: { PWD: "/p", OLDPWD: "/o" }, isDir },
 		);
 	const lastHeadAtCwd = (command: string, isDir: (p: string) => boolean) =>
 		headsAtCwd(command, isDir).at(-1);
@@ -206,6 +211,25 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			"gh=",
 		);
 	});
+
+	it.each([
+		["eval 'c && cd /x' && echo", true, [null, null]],
+		["eval 'c && cd /x' && echo", false, [null, null]],
+		["eval 'c && cd /x'; echo", true, [null, null]],
+		["eval 'c && cd /x'; echo", false, [null, null]],
+		["eval 'c' && echo", true, ["/p", "/o"]],
+	])(
+		"keeps PWD and OLDPWD unknown after an eval's chained cd, through the outer chain or past it, which an eval with no cd keeps (#7343): %s, isDir %s",
+		(command, isDir, settled) => {
+			expect(
+				walkFromCd(
+					command,
+					() => isDir,
+					(c) => [c.settleWord("$PWD"), c.settleWord("$OLDPWD")],
+				).at(-1),
+			).toEqual(settled);
+		},
+	);
 
 	it("forgets every variable after a source it cannot read, which an unsourced walk keeps (#6952)", () => {
 		expect(headCwds("X=/a; cd $X; gh y").at(-1)).toBe("gh=/a");
