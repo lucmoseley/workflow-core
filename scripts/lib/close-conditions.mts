@@ -215,11 +215,11 @@ function evidenceFault(item: Item, readTouch: ReadTouch): string {
 			.filter(Boolean)
 			.join("; ");
 	if (hasShape(rest, SHA))
-		return "it names a commit with no `<path>:<line>` after it — write `<sha> <path>:<line>`";
+		return "it names a commit with no `<path>:<line>` after it";
 	if (hasShape(rest, PATH_LINE))
-		return "it names a path:line with no commit sha before it — write `<sha> <path>:<line>`";
+		return "it names a path:line with no commit sha before it";
 	if (item.fenced || hasOutputSpan(rest)) return "";
-	return "it gives no evidence — a `<sha> <path>:<line>` the commit's diff adds or changes, a check's printed output in a code span or fence (a file name alone is not output), or `unmet — <why>`";
+	return "it gives no evidence (a file name alone is not output)";
 }
 
 export function buildGitTouchReader(root: string): ReadTouch {
@@ -252,7 +252,7 @@ export function buildGitTouchReader(root: string): ReadTouch {
 	};
 }
 
-const FORMS = `Write it under the comment as:\n**Conditions:**\n- "<the founder's words this line answers>" — <sha> <path>:<line>\n- "<words>" — \`<a check's printed output>\`\n- "<words>" — unmet — <why>\nOne line per condition, quoting at least ${MIN_QUOTE_WORDS} of his words; quote a part of a paragraph, "…" marking a gap, where one paragraph holds several. Only a --reason "not planned" close is exempt.`;
+const FORMS = `Write it under the comment as:\n**Conditions:**\n- "<the founder's words this line answers>" — <sha> <path>:<line>\n- "<words>" — \`<a check's printed output>\`\n- "<words>" — unmet — <why>\nOne line per condition, quoting at least ${MIN_QUOTE_WORDS} of his words; quote a part of a paragraph, "…" marking a gap, where one paragraph holds several.`;
 
 function itemFault(
 	n: number,
