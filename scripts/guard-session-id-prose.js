@@ -4,9 +4,9 @@ const stopGuard = require("./lib/stop-guard");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { CODE_SPAN } = require("./lib/secret-ask");
+const { UUID_SOURCE } = require("./lib/session-uuid.js");
 
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const ID = `(${UUID}|[0-9a-f]{8})`;
+const ID = `(${UUID_SOURCE}|[0-9a-f]{8})`;
 const SESSION_WORD = new RegExp(
 	String.raw`\bsession\s+(?:id\s+)?${ID}(?![\w-])`,
 	"gi",
