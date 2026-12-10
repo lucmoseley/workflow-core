@@ -56,7 +56,7 @@ def test_bookkeeping_routes_stay_separated():
 
 
 # #7449
-def test_git_with_a_dir_option_routes_as_routes_stay_separated_plain_git_does():
+def test_git_with_a_dir_option_routes_as_plain_git_does():
     assert classify("git -C /w log -- docs/doc-map.md", DOCMAP) == (
         "git_history",
         "log",

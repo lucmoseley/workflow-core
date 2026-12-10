@@ -20,10 +20,10 @@ WRAPPERS_WITH_OPERAND = ("timeout",)
 SHELLS = ("bash", "sh")
 VALUED_SHELL_OPTIONS = ("-o", "+o", "-O", "+O", "--rcfile", "--init-file")
 INTERPRETERS = ("node", "bash")
-GIT_VALUED_OPTIONS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace") + (
+VALUED_GIT_OPTIONS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace") + (
     "--config-env",
     "--attr-source",
-    "--super-prefix",
+    "--shallow-file",
 )
 BG_RUN = "bg-run.sh"
 LAUNCHER = "resolve-core.js"
@@ -116,7 +116,7 @@ def git_subcommand(words):
         return []
     rest = words[1:]
     while rest and rest[0].startswith("-"):
-        rest = rest[2:] if rest[0] in GIT_VALUED_OPTIONS else rest[1:]
+        rest = rest[2:] if rest[0] in VALUED_GIT_OPTIONS else rest[1:]
     return rest
 
 

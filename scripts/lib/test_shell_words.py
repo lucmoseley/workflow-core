@@ -1,11 +1,19 @@
 import os
+import re
 import sys
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from shell_words import commands, from_program, git_subcommand, heredocs, script_args
+from shell_words import (
+    VALUED_GIT_OPTIONS,
+    commands,
+    from_program,
+    git_subcommand,
+    heredocs,
+    script_args,
+)
 
 
 # #7443
@@ -183,3 +191,9 @@ def test_a_scripts_arguments_are_read_past_its_interpreter_and_launcher(words, w
 )
 def test_the_git_subcommand_starts_past_gits_own_options(words, want):
     assert git_subcommand(words) == want
+
+
+def test_gits_valued_options_are_the_set_the_js_guards_step():
+    with open(os.path.join(os.path.dirname(__file__), "git-options.js")) as f:
+        js = re.findall(r'^\t"(-[^"]+)",$', f.read(), re.M)
+    assert sorted(VALUED_GIT_OPTIONS) == sorted(js)
