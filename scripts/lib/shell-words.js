@@ -1596,14 +1596,22 @@ function takeCommitValue(out, opt, value) {
 const FIND_EXPRESSION_OPENERS = ["(", "\\(", "!", "\\!", ","];
 
 /** @param {string[]} words @param {string[]} spans @returns {string[]} */
-function findStarts(words, spans) {
+const findStarts = (words, spans) =>
+	words.slice(...findStartRange(words, spans));
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @returns {[number, number]}
+ */
+function findStartRange(words, spans) {
 	const texts = decodedWords(words, spans);
 	const from = skipFindOptions(texts);
 	const end = texts.findIndex(
 		(w, i) =>
 			i >= from && (w.startsWith("-") || FIND_EXPRESSION_OPENERS.includes(w)),
 	);
-	return words.slice(from, end === -1 ? undefined : end);
+	return [from, end === -1 ? words.length : end];
 }
 
 /** @param {string[]} texts */
@@ -1833,6 +1841,7 @@ module.exports = {
 	valueAfter,
 	commitPathsParse,
 	nodeScriptArgs,
+	findStartRange,
 	findStarts,
 	scanFlags,
 	gitValueFlags,

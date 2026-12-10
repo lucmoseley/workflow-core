@@ -5982,6 +5982,27 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		},
 	);
 
+	it.each([
+		[["sh", "-c", "find . -exec tsc ';'"]],
+		[["env", "sh", "-c", "find . -exec tsc ';'"]],
+		[["find", ".", "-exec", "sh", "-c", "find . -exec tsc ';'", ";"]],
+	])("reads a find in an argv's script as shell text, %j (#7256)", (argv) => {
+		expect(unwrapArgv(argv).map((r) => r.words)).toContainEqual(["tsc"]);
+	});
+
+	it("keeps a script's find -exec ending where a $X may expand to ; (#7256)", () => {
+		const runs = unwrapArgv(["sh", "-c", "find . -exec echo $X ';'"]);
+		expect(runs.slice(1).map((r) => r.words)).toEqual([
+			["echo"],
+			["echo", "$X"],
+		]);
+	});
+
+	it("moves an argv's find -execdir to the parent of a $ start dir (#7256)", () => {
+		const runs = unwrapArgv(["find", "$D/y", "-execdir", "tsc", ";"]);
+		expect(tscDirs(runs)).toContainEqual(["$D"]);
+	});
+
 	it("loses the cwd past the same $C where an outer shell wrote the script (#7250)", () => {
 		expect(ghFirstDirs(`bash -c "cd /b; echo $C; gh y"`)).toEqual(["gh="]);
 	});
