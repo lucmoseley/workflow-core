@@ -1392,6 +1392,15 @@ describe("measure-outcome-review.js", () => {
 			]);
 		});
 
+		it("takes the second repo's code fix over a later test-only commit in the first that cites it (#7532)", () => {
+			const { f, sha } = adopterFinding();
+			f.commit(`Assert the adopter's boom wording (${ref(5)})`, FIXED + 5, [
+				"scripts/boom.test.ts",
+			]);
+			const { out } = f.run();
+			expect(outcomeOf(out, 5)).toMatchObject({ fixSha: sha });
+		});
+
 		it("keeps the first log's line for a ref two logs hold, with a note", () => {
 			const { f } = adopterFinding();
 			f.signatureLine(5, { issue: ref(5), signature: null, why: "x" });

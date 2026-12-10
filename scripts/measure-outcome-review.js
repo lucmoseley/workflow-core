@@ -120,7 +120,9 @@ const USAGE = `usage: node ${scriptPath("measure-outcome-review.js")} [--now <is
  * @typedef {{tracker: string, codeRepo: string, root: string,
  *   sigRows: Row[] | string, dirs: string[]}} Tracker
  * @typedef {"record" | "test" | "code"} PathsKind
- * @typedef {(c: Commit) => PathsKind | {unread: string}} ReadPathsKind
+ * @typedef {PathsKind | {unread: string}} PathsRead
+ * @typedef {(c: Commit) => PathsRead} ReadPathsKind
+ * @typedef {{fix: Commit, testOnly: boolean}} FixFound
  * @typedef {Tracker & {main: string | null, commits: Commit[] | string,
  *   readPathsKind: ReadPathsKind}} Repo
  * @typedef {{commits: Commit[], tracker: string,
@@ -256,9 +258,9 @@ const RECORD_FILE = new RegExp(
  * @returns {PathsKind}
  */
 function kindOf(paths) {
-	const code = paths.filter((p) => !RECORD_FILE.test(p));
-	if (paths.length > 0 && code.length === 0) return "record";
-	if (code.length > 0 && code.every(isTestKind)) return "test";
+	const nonRecord = paths.filter((p) => !RECORD_FILE.test(p));
+	if (paths.length > 0 && nonRecord.length === 0) return "record";
+	if (nonRecord.length > 0 && nonRecord.every(isTestKind)) return "test";
 	return "code";
 }
 
@@ -268,7 +270,7 @@ function kindOf(paths) {
  * @returns {ReadPathsKind}
  */
 function buildReadPathsKind(codeRepo, failures) {
-	/** @type {Map<string, PathsKind | {unread: string}>} */
+	/** @type {Map<string, PathsRead>} */
 	const seen = new Map();
 	return (c) => {
 		const known = seen.get(c.sha);
@@ -548,17 +550,17 @@ const REVERTED_SHAS = new RegExp(REVERTS_COMMIT, "g");
 /**
  * @param {MainRead} read
  * @param {{repo: string, number: number}} ref
- * @returns {Commit | string | null}
+ * @returns {FixFound | string | null}
  */
 function fixOf({ commits, tracker, readPathsKind }, ref) {
-	/** @type {Commit | null} */
+	/** @type {FixFound | null} */
 	let testOnly = null;
 	for (const c of commits) {
 		if (REVERT.test(c.message) || !cites(c.message, ref, tracker)) continue;
 		const kind = readPathsKind(c);
 		if (typeof kind === "object") return kind.unread;
-		if (kind === "code") return c;
-		if (kind === "test") testOnly ??= c;
+		if (kind === "code") return { fix: c, testOnly: false };
+		if (kind === "test") testOnly ??= { fix: c, testOnly: true };
 	}
 	return testOnly;
 }
@@ -760,21 +762,30 @@ function judge({ observed, expected, harm, extendedBefore }) {
  */
 
 /**
+ * @param {FixFound} a
+ * @param {FixFound} b
+ */
+function outranks(a, b) {
+	if (a.testOnly !== b.testOnly) return b.testOnly;
+	return a.fix.at > b.fix.at;
+}
+
+/**
  * @param {Map<string, Repo>} repos
  * @param {{repo: string, number: number}} ref
  * @returns {{fix: Commit, commits: Commit[]} | string | null}
  */
 function latestFix(repos, ref) {
-	/** @type {{fix: Commit, commits: Commit[]} | null} */
+	/** @type {(FixFound & {commits: Commit[]}) | null} */
 	let best = null;
 	for (const repo of repos.values()) {
 		const { commits } = repo;
 		if (typeof commits === "string") continue;
-		const fix = fixOf({ ...repo, commits }, ref);
-		if (typeof fix === "string") return fix;
-		if (fix && (!best || fix.at > best.fix.at)) best = { fix, commits };
+		const found = fixOf({ ...repo, commits }, ref);
+		if (typeof found === "string") return found;
+		if (found && (!best || outranks(found, best))) best = { ...found, commits };
 	}
-	return best;
+	return best && { fix: best.fix, commits: best.commits };
 }
 
 /**
@@ -1128,9 +1139,10 @@ function missesOf(candidates, read) {
 	const out = [];
 	for (const i of candidates) {
 		const ref = `${tracker}#${i.number}`;
-		const fix = fixOf(read, { repo: tracker, number: i.number });
-		if (typeof fix === "string") return null;
-		if (!fix) continue;
+		const found = fixOf(read, { repo: tracker, number: i.number });
+		if (typeof found === "string") return null;
+		if (!found) continue;
+		const { fix } = found;
 		const why = [
 			labelsOf(i).includes("bug") && "bug",
 			FAULT_SHAPE.test(i.title) && "fault-shaped title",
