@@ -950,7 +950,7 @@ const parseWithoutVars = (subject, spans = []) =>
 	parseCommand(subject, spans, {}, splicePass?.holdable === true);
 
 /**
- * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
+ * @typedef {{ name: string | null, written: string, double: boolean, runs?: true }} SplicedWord
  * @typedef {SplicedWord & { key: string }} Splice
  * @typedef {{ kind: "env" } | { kind: "local", value: string } | { kind: "unread" }} Probed
  * @typedef {{ found: Splice[], textOf: (s: Splice, n: number) => string, outerOf: (n: number) => string[], holdable: boolean }} SplicePass
@@ -3428,6 +3428,7 @@ function recordScriptSplices(tracker, wordFrom) {
 	const probes = [];
 	let k = 0;
 	const value = scriptWordValue(tracker, wordFrom, (word) => {
+		if (word.runs) return EMPTY_SUBSTITUTION;
 		const splice = { ...word, key: `${plain}\0${k++}` };
 		const n = pass.found.push(splice) - 1;
 		probes.push(...pass.outerOf(n));
@@ -3583,7 +3584,7 @@ function expandedAt(raw, at, double, splice) {
 	if (runs)
 		return {
 			text: splice
-				? splice({ name: null, written: expansion, double })
+				? splice({ name: null, written: expansion, double, runs: true })
 				: EMPTY_SUBSTITUTION,
 			end,
 			runs: expansion,
@@ -12491,7 +12492,9 @@ function receivedScript(st, start, end, spans) {
 			.join(" ");
 	return {
 		script: scriptText(null),
-		marked: scriptText(() => UNREAD_SPLICE),
+		marked: scriptText(({ runs }) =>
+			runs ? EMPTY_SUBSTITUTION : UNREAD_SPLICE,
+		),
 	};
 }
 
