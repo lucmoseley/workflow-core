@@ -78,7 +78,7 @@ describe("the bare run takes only the touched tests (#2930)", () => {
 		expect(readLaunch(env)).toMatchObject({
 			touched: true,
 			admissible: false,
-			full: null,
+			full: false,
 		});
 		expect(out).toContain("TOUCHED TESTS ONLY");
 		expect(out).not.toContain("ESCALATED");

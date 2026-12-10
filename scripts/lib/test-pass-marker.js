@@ -25,7 +25,7 @@ const { readTreeIds, isSameContent } = require("./content-ids.js");
  *   fileFilters?: string[], changed?: string|boolean|null, admissible?: boolean,
  *   viaChanged?: boolean, touched?: boolean, resolvedFiles?: number,
  *   leftOut?: string[], boundedFrom?: number, touchedBase?: TouchedBase,
- *   wholeSlot?: boolean, full?: "flag",
+ *   wholeSlot?: boolean, full?: true,
  *   fullCause?: "push-gate"|"coverage"|"empty-diff"|"sha-moved"|"rule-edit"|"other"|null,
  *   shard?: {index: number, count: number},
  *   failures?: {file: string, tests: string[]}[], errors?: number}} Scope
@@ -70,8 +70,6 @@ const EDGES_FILE = "docs/test-read-edges.json";
 const IMPORTABLE = /\.(?:[cm]?[jt]sx?|json)$/;
 
 const RETEST_FLAG = "--retest";
-
-const FULL_REASONS = ["flag"];
 
 const TOUCHED_BASES = /** @type {const} */ (["merge-base", "head"]);
 /** @typedef {(typeof TOUCHED_BASES)[number]} TouchedBase */
@@ -1298,7 +1296,6 @@ module.exports = {
 	attestationOf,
 	RETEST_FLAG,
 	attestedReading,
-	FULL_REASONS,
 	FULL_CAUSES,
 	TOUCHED_BASES,
 	shortSha,

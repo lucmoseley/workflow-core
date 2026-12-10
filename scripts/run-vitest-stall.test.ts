@@ -241,7 +241,7 @@ describe("the stall watchdog", () => {
 			finished: [done],
 		});
 		expect(reds[0].scope).toEqual({
-			full: "flag",
+			full: true,
 			fullCause: "coverage",
 			resolvedFiles: 0,
 		});

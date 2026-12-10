@@ -206,7 +206,7 @@ describe("a line's kind, cause and verdict (#2812 runs.py rules)", () => {
 
 	it.each([
 		["coverage", { argv: ["--full=coverage"] }],
-		["rule-edit", { scope: { full: "flag", fullCause: "rule-edit" } }],
+		["rule-edit", { scope: { full: true, fullCause: "rule-edit" } }],
 		["bare --full", { argv: ["--full"] }],
 	])("carries the full cause %s from %j", (cause, over) => {
 		expect(lineFor(over).fullCause).toBe(cause);
