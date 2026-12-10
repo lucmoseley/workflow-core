@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { escapeRe } from "./regex-group.mts";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import {
 	asWritten,
 	backgroundPlaces,

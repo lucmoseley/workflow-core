@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
 import { escapeRe } from "./regex-group.mts";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import type { GitWalkPorts, WalkPorts } from "./shell-parse.js";
 import {
 	asWritten,

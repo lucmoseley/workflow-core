@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileAliases } from "./git-alias.js";
 import { noop } from "./noop.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import type { GitWalkOpts, GitWalkPorts } from "./shell-parse.js";
 import { parseCommand, walkCommands, walkGit } from "./shell-parse.js";
 import type { GitWalkRun } from "./shell-parse-testkit.ts";

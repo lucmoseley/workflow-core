@@ -14,7 +14,7 @@ import {
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
 import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 
 let dir: string;
 

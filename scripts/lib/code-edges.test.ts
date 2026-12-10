@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readRunReach } from "./code-edges.js";
 import { fileReach } from "./file-reach.js";
 import { keptSpawn } from "./kept-spawn.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 
 const require = createRequire(import.meta.url);
 

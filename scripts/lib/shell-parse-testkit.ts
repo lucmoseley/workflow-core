@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { noop } from "./noop.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import type {
 	Command,
 	GitCall,

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { parseCommand, walkCommands } from "./shell-parse.js";
 import {
 	buildPorts,

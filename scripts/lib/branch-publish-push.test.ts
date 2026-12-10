@@ -11,7 +11,7 @@ import {
 	worktree,
 } from "./branch-publish-testkit.ts";
 import { readRuleText } from "./rule-text.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 
 branchPublishFixture();
 
