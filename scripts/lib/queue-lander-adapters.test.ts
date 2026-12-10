@@ -18,7 +18,7 @@ import {
 	asAdopter,
 	commit,
 	commitAt,
-	commitOff,
+	commitWithoutCheckout,
 	git,
 	landerSandbox,
 	markers,
@@ -86,12 +86,12 @@ const runHookUnbudgeted = (
 	});
 };
 
-const checkedGatedGit = (options: Parameters<typeof queueGit>[1] = {}) =>
+const realRegistryGit = (options: Parameters<typeof queueGit>[1] = {}) =>
 	queueGit(work, { runGates: runHookUnbudgeted, ...options });
 
 // #7522
 const stubGatedGit = (options: Parameters<typeof queueGit>[1] = {}) =>
-	checkedGatedGit({
+	realRegistryGit({
 		readRegistry: () => ({ outcome: "PASS", findings: [] }),
 		...options,
 	});
@@ -107,7 +107,7 @@ describe("reading a ref's lander code (#7134)", () => {
 			fs.writeFileSync(path.join(work, rel), `${rel}\n`);
 		};
 		const own = commitAt("own", seed, writeLander("scripts/lib/lander-x.js"));
-		const plain = commitOff("plain", seed);
+		const plain = commitWithoutCheckout("plain", seed);
 		git(work, "checkout", "-q", "--detach", seed);
 		writeLander("scripts/queue-lander.js")();
 		const main = commit("main");
@@ -126,7 +126,7 @@ describe("merging a batch", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = ["a", "b"].map((name, i) => ({
 			name,
-			sha: commitOff(name, seed),
+			sha: commitWithoutCheckout(name, seed),
 			pushedAt: i,
 		}));
 		stubHooks(["pre-commit"], "exit 1\n");
@@ -154,7 +154,7 @@ describe("merging a batch", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = ["a", "b"].map((name, i) => ({
 			name,
-			sha: commitOff(name, seed),
+			sha: commitWithoutCheckout(name, seed),
 			pushedAt: i,
 		}));
 		const calls = stubHooks(["pre-commit"]);
@@ -179,8 +179,8 @@ describe("merging a batch", () => {
 	it("runs the batch gate set where the Actions run repeats the rest, the tested set where the local tester repeats the suite, and every gate where neither does (#4545, #5308)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [
-			{ name: "a", sha: commitOff("a", seed), pushedAt: 1 },
-			{ name: "b", sha: commitOff("b", seed), pushedAt: 2 },
+			{ name: "a", sha: commitWithoutCheckout("a", seed), pushedAt: 1 },
+			{ name: "b", sha: commitWithoutCheckout("b", seed), pushedAt: 2 },
 		];
 		const calls = stubHooks(["pre-commit"]);
 
@@ -194,7 +194,11 @@ describe("merging a batch", () => {
 
 	it("ends gates that trap SIGTERM at their limit, the processes they started with them, and refuses the merge with that reason rather than retrying it (#5308)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
-		const lone = { name: "a", sha: commitOff("a", seed), pushedAt: 1 };
+		const lone = {
+			name: "a",
+			sha: commitWithoutCheckout("a", seed),
+			pushedAt: 1,
+		};
 		const pids = path.join(tmp, "gate.pids");
 		stubHooks(
 			["pre-commit"],
@@ -231,8 +235,8 @@ describe("merging a batch", () => {
 	it("gives the merges to `started` before the batch's gates where the Actions run repeats the rest, and never where it does not (#4573)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [
-			{ name: "a", sha: commitOff("a", seed), pushedAt: 1 },
-			{ name: "b", sha: commitOff("b", seed), pushedAt: 2 },
+			{ name: "a", sha: commitWithoutCheckout("a", seed), pushedAt: 1 },
+			{ name: "b", sha: commitWithoutCheckout("b", seed), pushedAt: 2 },
 		];
 		const calls = stubHooks(
 			["pre-commit"],
@@ -260,8 +264,8 @@ describe("merging a batch", () => {
 	it("gives `started` only the whole batch's merges, not each member's re-merge after its gates refuse (#4573)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [
-			{ name: "b", sha: commitOff("b", seed), pushedAt: 1 },
-			{ name: "a", sha: commitOff("a", seed), pushedAt: 2 },
+			{ name: "b", sha: commitWithoutCheckout("b", seed), pushedAt: 1 },
+			{ name: "a", sha: commitWithoutCheckout("a", seed), pushedAt: 2 },
 		];
 		stubHooks(
 			["pre-commit"],
@@ -280,8 +284,8 @@ describe("merging a batch", () => {
 	it("names the member the batch's gates refuse alone, not the last one the refusal fell on (#4545)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [
-			{ name: "b", sha: commitOff("b", seed), pushedAt: 1 },
-			{ name: "a", sha: commitOff("a", seed), pushedAt: 2 },
+			{ name: "b", sha: commitWithoutCheckout("b", seed), pushedAt: 1 },
+			{ name: "a", sha: commitWithoutCheckout("a", seed), pushedAt: 2 },
 		];
 		stubHooks(["pre-commit"], onBatchPass("[ -f b.txt ] && exit 1"));
 
@@ -295,7 +299,7 @@ describe("merging a batch", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = ["p", "q", "r"].map((name, i) => ({
 			name,
-			sha: commitOff(name, seed),
+			sha: commitWithoutCheckout(name, seed),
 			pushedAt: i,
 		}));
 		const calls = stubHooks(
@@ -315,10 +319,10 @@ describe("merging a batch", () => {
 
 	it("leaves out each member its own gates refuse on the stack but pass alone, merging the rest in the same pass (#7080)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
-		const main = commitOff("main", seed);
+		const main = commitWithoutCheckout("main", seed);
 		const members = ["p", "q", "r", "s"].map((name, i) => ({
 			name,
-			sha: commitOff(name, seed),
+			sha: commitWithoutCheckout(name, seed),
 			pushedAt: i,
 		}));
 		stubHooks(
@@ -342,10 +346,10 @@ describe("merging a batch", () => {
 
 	it("returns the refusal of a member that fails alone as well, carrying the members left out before it (#7080)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
-		const main = commitOff("main", seed);
+		const main = commitWithoutCheckout("main", seed);
 		const members = ["p", "q", "r"].map((name, i) => ({
 			name,
-			sha: commitOff(name, seed),
+			sha: commitWithoutCheckout(name, seed),
 			pushedAt: i,
 		}));
 		stubHooks(
@@ -366,11 +370,11 @@ describe("merging a batch", () => {
 
 	it("returns the first member's refusal, with its merge alone, where every member is left out, deferring the rest (#7080)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
-		const base = commitOff("x", seed);
-		const main = commitOff("main", seed);
+		const base = commitWithoutCheckout("x", seed);
+		const main = commitWithoutCheckout("main", seed);
 		const members = ["p", "q"].map((name, i) => ({
 			name,
-			sha: commitOff(name, seed),
+			sha: commitWithoutCheckout(name, seed),
 			pushedAt: i,
 		}));
 		stubHooks(
@@ -396,7 +400,7 @@ describe("merging a batch", () => {
 		);
 		const members = ["p", "q", "r"].map((name, i) => ({
 			name,
-			sha: commitOff(name, seed),
+			sha: commitWithoutCheckout(name, seed),
 			pushedAt: i,
 		}));
 		fs.mkdirSync(path.join(work, "node_modules"));
@@ -426,7 +430,7 @@ describe("merging a batch", () => {
 			const seed = git(work, "rev-parse", "HEAD");
 			const [a, b, c] = ["a", "b", "c"].map((name, i) => ({
 				name,
-				sha: commitOff(name, seed),
+				sha: commitWithoutCheckout(name, seed),
 				pushedAt: i,
 			}));
 			if (!a || !b || !c) throw new Error("three members");
@@ -471,7 +475,11 @@ describe("merging a batch", () => {
 				sha: commitAt("b", seed, clash("two")),
 				pushedAt: 2,
 			};
-			const c = { name: "c", sha: commitOff("c", seed), pushedAt: 3 };
+			const c = {
+				name: "c",
+				sha: commitWithoutCheckout("c", seed),
+				pushedAt: 3,
+			};
 			const calls = stubHooks(["pre-commit"]);
 			const g = stubGatedGit();
 			expect(g.mergeMembers(seed, [a, b, c]).result).toMatchObject({
@@ -492,9 +500,17 @@ describe("merging a batch", () => {
 
 		it("defers a member after a kept prefix as it would after that prefix merged anew", () => {
 			const seed = git(work, "rev-parse", "HEAD");
-			const main = commitOff("main", seed);
-			const p = { name: "p", sha: commitOff("p", seed), pushedAt: 1 };
-			const q = { name: "q", sha: commitOff("q", seed), pushedAt: 2 };
+			const main = commitWithoutCheckout("main", seed);
+			const p = {
+				name: "p",
+				sha: commitWithoutCheckout("p", seed),
+				pushedAt: 1,
+			};
+			const q = {
+				name: "q",
+				sha: commitWithoutCheckout("q", seed),
+				pushedAt: 2,
+			};
 			stubHooks(
 				["pre-commit"],
 				'case "$*" in --gates=merge) [ -f p.txt ] && [ -f q.txt ] && exit 1 ;; esac\nexit 0\n',
@@ -514,8 +530,8 @@ describe("merging a batch", () => {
 	it("commits what the batch's gates stage on top of the merges, as a member's commit took its hook's edits (#4545)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [
-			{ name: "a", sha: commitOff("a", seed), pushedAt: 1 },
-			{ name: "b", sha: commitOff("b", seed), pushedAt: 2 },
+			{ name: "a", sha: commitWithoutCheckout("a", seed), pushedAt: 1 },
+			{ name: "b", sha: commitWithoutCheckout("b", seed), pushedAt: 2 },
 		];
 		stubHooks(
 			["pre-commit"],
@@ -563,7 +579,7 @@ describe("merging a batch", () => {
 				),
 				pushedAt: 1,
 			},
-			{ name: "b", sha: commitOff("b", seed), pushedAt: 2 },
+			{ name: "b", sha: commitWithoutCheckout("b", seed), pushedAt: 2 },
 		];
 		vi.stubEnv("WFC_SHFMT", undefined);
 		stubHooks(
@@ -584,8 +600,8 @@ describe("merging a batch", () => {
 		fs.writeFileSync(path.join(work, "node_modules", "tracked.js"), "");
 		const seed = commit("track node_modules");
 		const members = [
-			{ name: "a", sha: commitOff("a", seed), pushedAt: 1 },
-			{ name: "b", sha: commitOff("b", seed), pushedAt: 2 },
+			{ name: "a", sha: commitWithoutCheckout("a", seed), pushedAt: 1 },
+			{ name: "b", sha: commitWithoutCheckout("b", seed), pushedAt: 2 },
 		];
 
 		expect(() => stubGatedGit().mergeMembers(seed, members)).toThrow(
@@ -627,9 +643,9 @@ describe("merging a batch", () => {
 
 		it("holds a lone member whose only stale row main holds too as stale-base, naming the row, off the real checker", () => {
 			const main = staleMain();
-			const a = commitOff("a", main);
+			const a = commitWithoutCheckout("a", main);
 
-			const r = checkedGatedGit().mergeMembers(main, [
+			const r = realRegistryGit().mergeMembers(main, [
 				buildMember("a", a),
 			]).result;
 			expect(r.kind).toBe("stale-base");
@@ -660,8 +676,8 @@ describe("merging a batch", () => {
 
 			it("holds a merged batch whose only stale row main holds too as stale-base, naming the row", () => {
 				const main = seededMain();
-				const a = commitOff("a", main);
-				const b = commitOff("b", main);
+				const a = commitWithoutCheckout("a", main);
+				const b = commitWithoutCheckout("b", main);
 
 				const r = stubGatedGit({ readRegistry }).mergeMembers(main, [
 					buildMember("a", a),
@@ -714,14 +730,14 @@ describe("merging a batch", () => {
 
 			it("merges a batch whose stale row its checker SKIPped, saying so, as a SKIP gates nothing (mantahostels#155)", () => {
 				const main = git(work, "rev-parse", "HEAD");
-				const a = commitOff("a", main);
+				const a = commitWithoutCheckout("a", main);
 				checker(
 					`process.stdout.write(${JSON.stringify(JSON.stringify({ outcome: "SKIP", summary: "SKIP: stub", findings: [staleRow] }))});\n`,
 				);
 				const stderr = spyStderr();
 				try {
 					expect(
-						checkedGatedGit().mergeMembers(main, [buildMember("a", a)]).result,
+						realRegistryGit().mergeMembers(main, [buildMember("a", a)]).result,
 					).toEqual({
 						kind: "merged",
 						sha: a,
@@ -738,8 +754,8 @@ describe("merging a batch", () => {
 
 			it("throws a plain error, naming the commit, on a BROKEN envelope and on output that is no envelope", () => {
 				const main = git(work, "rev-parse", "HEAD");
-				const a = commitOff("a", main);
-				const g = checkedGatedGit();
+				const a = commitWithoutCheckout("a", main);
+				const g = realRegistryGit();
 				const fault = () => {
 					try {
 						g.mergeMembers(main, [buildMember("a", a)]);
@@ -762,13 +778,13 @@ describe("merging a batch", () => {
 
 			it("throws a TransientFault where the checker outruns the merge timeout", () => {
 				const main = git(work, "rev-parse", "HEAD");
-				const a = commitOff("a", main);
+				const a = commitWithoutCheckout("a", main);
 				checker("setTimeout(() => {}, 60_000);\n");
 
 				// #4485 guess
 				let thrown: unknown;
 				try {
-					checkedGatedGit({ mergeTimeoutMs: 3000 }).mergeMembers(main, [
+					realRegistryGit({ mergeTimeoutMs: 3000 }).mergeMembers(main, [
 						buildMember("a", a),
 					]);
 				} catch (err) {
@@ -999,7 +1015,7 @@ describe("the adapters", () => {
 
 	it("merges a lone member descending from main as a new commit where asked fresh, never its own sha", () => {
 		const seed = git(work, "rev-parse", "HEAD");
-		const a = commitOff("a", seed);
+		const a = commitWithoutCheckout("a", seed);
 		const g = stubGatedGit();
 		g.refs();
 		const member = { name: "a", sha: a, pushedAt: 1 };
@@ -1252,7 +1268,7 @@ describe("the adapters", () => {
 			const { seed, members } = twoMembers();
 			vi.stubEnv("WORKFLOW_CORE_DIR", core);
 
-			const r = checkedGatedGit().mergeMembers(seed, members).result;
+			const r = realRegistryGit().mergeMembers(seed, members).result;
 
 			expect(r.kind).toBe("merged");
 			const lines = fs.readFileSync(ran, "utf8").split("\n");
@@ -1276,8 +1292,8 @@ describe("the adapters", () => {
 
 	it("throws a merge that times out as a transient fault, for the run to retry, never a refusal that drops it", () => {
 		const seed = git(work, "rev-parse", "HEAD");
-		const a = commitOff("a", seed);
-		const b = commitOff("b", seed);
+		const a = commitWithoutCheckout("a", seed);
+		const b = commitWithoutCheckout("b", seed);
 		const g = stubGatedGit({ mergeTimeoutMs: 1 });
 		g.refs();
 
