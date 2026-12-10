@@ -154,3 +154,30 @@ describe("queueExitLogger's background field (#6384)", () => {
 		expect(logged()).not.toHaveProperty("background");
 	});
 });
+
+describe("queueExitLogger's seed field (#7297)", () => {
+	afterEach(() => vi.unstubAllEnvs());
+	const logged = (kind: string) => {
+		const file = path.join(tmp(), "log.jsonl");
+		queueExitLogger({
+			file,
+			kind,
+			session: "s",
+			label: "t",
+			err: { write: () => true },
+		})("opened", 1000);
+		return read(file)[0];
+	};
+
+	it("writes the after-commit run's seed outcome on a tsc row", () => {
+		vi.stubEnv("WFC_TSC_SEED", "too many typed files");
+		expect(logged("tsc")).toMatchObject({ seed: "too many typed files" });
+	});
+
+	it("writes none on another kind's row, nor without the outcome", () => {
+		vi.stubEnv("WFC_TSC_SEED", "seeded");
+		expect(logged("bare")).not.toHaveProperty("seed");
+		vi.stubEnv("WFC_TSC_SEED", undefined);
+		expect(logged("tsc")).not.toHaveProperty("seed");
+	});
+});

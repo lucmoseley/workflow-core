@@ -3,7 +3,13 @@
 import { describe, expect, it } from "vitest";
 import { braced } from "./shell-expansion-testkit.ts";
 import type { Command } from "./shell-parse.js";
-import { parseCommand, walkCommands } from "./shell-parse.js";
+import {
+	isBareRedirect,
+	isRedirectOpener,
+	isStuckRedirectOpener,
+	parseCommand,
+	walkCommands,
+} from "./shell-parse.js";
 import {
 	bracket,
 	buildPorts,
@@ -652,5 +658,26 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 		expect(targets(`cp -t ${WORKTREE} 'a b'`)).toEqual([
 			[`write:${WORKTREE}/a b`],
 		]);
+	});
+});
+
+describe("redirect-opener predicates (#7292)", () => {
+	it.each([
+		[">x", true, true, false],
+		["2>&1", true, false, false],
+		["{fd}>", true, false, true],
+		["&>>", true, true, true],
+		[">|", true, true, true],
+		["<<<", true, true, true],
+		["&<x", false, false, false],
+		["{1a}>", false, false, false],
+		[">>&", true, true, false],
+		["a>x", false, false, false],
+	])("%s opens %s, stuck %s, bare %s", (word, opens, stuck, bare) => {
+		expect([
+			isRedirectOpener(word),
+			isStuckRedirectOpener(word),
+			isBareRedirect(word),
+		]).toEqual([opens, stuck, bare]);
 	});
 });

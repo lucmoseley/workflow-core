@@ -177,7 +177,7 @@ describe("the after-commit type-check (#6226)", () => {
 	);
 
 	it(
-		"marks its queued type-check's exit row background (#6384)",
+		"marks its queued type-check's exit row background, with its seed outcome (#6384, #7297)",
 		async () => {
 			const queue = path.join(ROOT, "scripts", "queue-run.js");
 			const holder = tmp("after-commit-background-");
@@ -196,7 +196,11 @@ describe("the after-commit type-check (#6226)", () => {
 			const log = queueExitLogPath(repo.root);
 			if (log === null) throw new Error("no canonical checkout for the log");
 			expect(readJsonl(log)?.rows).toEqual([
-				expect.objectContaining({ kind: "tsc", background: true }),
+				expect.objectContaining({
+					kind: "tsc",
+					background: true,
+					seed: "no entry",
+				}),
 			]);
 		},
 		ONE_RUN_MS,
