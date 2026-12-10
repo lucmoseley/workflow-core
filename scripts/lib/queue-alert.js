@@ -1,7 +1,7 @@
 const path = require("node:path");
 const { scriptCommand } = require("./script-path.js");
 const { queueBranch } = require("./landing-refs.js");
-const { buildCrossingLines, formatHoursMin } = require("./queue-gauge.js");
+const { buildCrossingLines, buildWaitedText } = require("./queue-gauge.js");
 const { QUEUE_ALERT_TITLES: TITLES } = require("./queue-tickets.js");
 const { recordTicket } = require("./record-ticket.js");
 
@@ -59,15 +59,15 @@ ${kind === "age" ? "The queue lander takes every waiting ref" : "Each ref waits 
 /**
  * @param {Crossing} kind
  * @param {import("./queue-gauge.js").QueueGauge} g
+ * @param {import("./queue-gauge.js").QueueCrossings} c
  */
-function buildRearmComment(kind, g) {
+function buildRearmComment(kind, g, c) {
 	const at = new Date(g.now).toISOString();
 	if (kind === "depth")
 		return `${g.waiting.length} queue refs wait at ${at}, within the limit again.`;
-	const waited = g.waiting.map((w) => g.now - w.since);
-	return waited.length === 0
+	return c.oldest === null
 		? `No queue ref waits at ${at}.`
-		: `The oldest queue ref has waited ${formatHoursMin(Math.max(...waited))} at ${at}, within its limit again.`;
+		: `The oldest queue ref has waited ${buildWaitedText(c.oldest)} at ${at}, within its limit again.`;
 }
 
 /**
@@ -92,8 +92,13 @@ function queueAlertTender(deps, markers) {
 		let record =
 			read === null || read === "torn" ? { age: false, depth: false } : read;
 		const lines = buildCrossingLines(c, g.baseline);
+		// #7481
 		const { fire, rearm } = alertStep(record, {
-			age: c.age !== null,
+			age:
+				c.age !== null ||
+				(record.age &&
+					c.oldest !== null &&
+					g.now - c.oldest.since > c.limits.ageMs),
 			depth: c.depth !== null,
 		});
 		for (const kind of fire) {
@@ -109,7 +114,7 @@ function queueAlertTender(deps, markers) {
 			record = { ...record, [kind]: false };
 			ticket.close(
 				TITLES[kind],
-				() => buildRearmComment(kind, g),
+				() => buildRearmComment(kind, g, c),
 				record,
 				said,
 			);
