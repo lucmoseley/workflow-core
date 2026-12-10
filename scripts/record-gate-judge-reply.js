@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const { asObject } = require("./lib/json-shape.mts");
 const os = require("node:os");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
 const { caught } = require("./lib/caught.js");
+const {
+	CHILD_TIMEOUT_MS,
+	NO_TIMEOUT,
+	spawnRaw,
+} = require("./lib/child-spawn.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { configDir } = require("./lib/config-dir.js");
 const { buildPrompt } = require("./lib/gate-judge.js");
@@ -39,7 +43,7 @@ function readEntries(dir) {
 }
 
 function recordResult() {
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[
 			LAUNCHER,
@@ -49,7 +53,7 @@ function recordResult() {
 			"--timeout-ms",
 			String(WAIT_MS),
 		],
-		{ input: buildPrompt(BODY), encoding: "utf8" },
+		{ input: buildPrompt(BODY), timeout: NO_TIMEOUT },
 	);
 	if (r.status !== 0)
 		throw new Error(`the judge mode exited ${r.status}: ${r.stderr}`);
@@ -68,9 +72,8 @@ function recordObserved() {
 		const refusal = launchAuthRefusal({ bin, env, cwd, bg: false });
 		if (refusal) throw new Error(`REFUSED: ${refusal}`);
 		const args = JUDGE_ARGS.map((a) => (a === "json" ? "stream-json" : a));
-		const r = spawnSync(bin, [...args, "--verbose", "--include-hook-events"], {
+		const r = spawnRaw(bin, [...args, "--verbose", "--include-hook-events"], {
 			input: buildPrompt(BODY),
-			encoding: "utf8",
 			env,
 			cwd,
 			timeout: WAIT_MS,
@@ -116,7 +119,9 @@ function main() {
 		writeFd(2, USAGE);
 		process.exit(2);
 	}
-	const version = spawnSync(claudeBin(), ["--version"], { encoding: "utf8" });
+	const version = spawnRaw(claudeBin(), ["--version"], {
+		timeout: CHILD_TIMEOUT_MS,
+	});
 	if (version.status !== 0)
 		throw new Error(`${claudeBin()} --version did not run.`);
 	const harness = version.stdout.trim();

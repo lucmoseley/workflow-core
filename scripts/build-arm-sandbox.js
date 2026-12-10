@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { NO_TIMEOUT, spawnOrThrow, spawnRaw } = require("./lib/child-spawn.js");
 const { readCommit } = require("./lib/commit-sha.js");
 const { execGit, gitReader, spawnGitSync } = require("./lib/git.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
@@ -453,9 +453,8 @@ function armSelfPlugin(configDir, clone) {
 function regenerateStart(clone, at, identity) {
 	for (const [file, { generator }] of REGENERATED_FILES) {
 		if (!fs.existsSync(path.join(clone, file))) continue;
-		const r = spawnSync(process.execPath, [path.join(clone, generator)], {
+		const r = spawnRaw(process.execPath, [path.join(clone, generator)], {
 			cwd: clone,
-			encoding: "utf8",
 			timeout: GENERATOR_TIMEOUT_MS,
 		});
 		if (r.status !== 0)
@@ -530,6 +529,14 @@ function taskRefusal({ repo, at, to, reverts, unapplied }) {
 	return null;
 }
 
+/** @param {string} clone */
+function runPrepare(clone) {
+	spawnOrThrow("npm", ["run", "--silent", "--if-present", "prepare"], {
+		cwd: clone,
+		timeout: NO_TIMEOUT,
+	});
+}
+
 /**
  * @param {import("./lib/cli-args").Parsed} parsed
  * @returns {number}
@@ -570,10 +577,7 @@ function buildTask({ flags, lists }) {
 		"unarmed: no --node-modules, so the clone's prepare cannot run";
 	if (nodeModules) {
 		fs.symlinkSync(path.resolve(nodeModules), path.join(clone, "node_modules"));
-		execFileSync("npm", ["run", "--silent", "--if-present", "prepare"], {
-			cwd: clone,
-			stdio: "pipe",
-		});
+		runPrepare(clone);
 		hooksPath = readHooksPath(clone);
 	}
 

@@ -1,7 +1,7 @@
-const { spawnSync } = require("node:child_process");
 const dns = require("node:dns");
 const net = require("node:net");
 const { caught } = require("./caught.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { writeFd } = require("./write-fd.js");
 
 const HOST = "api.anthropic.com";
@@ -19,8 +19,7 @@ function probeNetwork(env = process.env) {
 	const [file, args] = env.WFC_NET_PROBE
 		? [env.WFC_NET_PROBE, []]
 		: [process.execPath, [__filename]];
-	const r = spawnSync(file, args, {
-		encoding: "utf8",
+	const r = spawnRaw(file, args, {
 		timeout: CHILD_TIMEOUT_MS,
 		env,
 	});

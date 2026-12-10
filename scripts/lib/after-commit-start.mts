@@ -10,7 +10,7 @@ import {
 } from "./after-commit-ledger.mts";
 import { armedRows } from "./after-commit-rows.mts";
 import { ignoreFailure } from "./caught.js";
-import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
+import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { scrubbedGitEnv } from "./git.js";
 import { fromEnv } from "./session-id.js";
 
@@ -73,17 +73,12 @@ export async function startAfterCommit(io: StartIo): Promise<string> {
 		}
 		return "";
 	}
-	const run = childProcess.spawnSync(
-		process.execPath,
-		[RUNNER, io.commit, ledger],
-		{
-			cwd: io.cwd,
-			env: scrubbedGitEnv(io.env),
-			stdio: ["ignore", "inherit", "pipe"],
-			encoding: "utf8",
-			maxBuffer: CHILD_MAX_BUFFER,
-		},
-	);
+	const run = spawnRaw(process.execPath, [RUNNER, io.commit, ledger], {
+		cwd: io.cwd,
+		env: scrubbedGitEnv(io.env),
+		stdio: ["ignore", "inherit", "pipe"],
+		timeout: NO_TIMEOUT,
+	});
 	if (run.error) {
 		dropLedger(ledger);
 		throw run.error;
@@ -92,5 +87,5 @@ export async function startAfterCommit(io: StartIo): Promise<string> {
 		ledger,
 		run.signal ? `the signal ${run.signal} stopped it` : undefined,
 	);
-	return `${run.stderr ?? ""}${left ? `${left.text}\n` : ""}`;
+	return `${run.stderr}${left ? `${left.text}\n` : ""}`;
 }

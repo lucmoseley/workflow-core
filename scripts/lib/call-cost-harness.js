@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
-const { withoutLateEpipe } = require("./child-failure.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { loadedUnder } = require("./esm-closure.mts");
 const { relativeUnder } = require("./is-under.mts");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
@@ -323,14 +323,12 @@ function shellCallCost(scriptPath, args, options) {
 				{ mode: 0o755 },
 			);
 		}
-		const r = withoutLateEpipe(
-			childProcess.spawnSync("sh", [script, ...args], {
-				cwd,
-				env: { ...env, PATH: `${shims}${path.delimiter}${realPath}` },
-				input: options.stdin ?? "",
-				encoding: "utf8",
-			}),
-		);
+		const r = spawnRaw("sh", [script, ...args], {
+			cwd,
+			env: { ...env, PATH: `${shims}${path.delimiter}${realPath}` },
+			input: options.stdin ?? "",
+			timeout: NO_TIMEOUT,
+		});
 		if (r.error) throw r.error;
 		const result = {
 			status: childStatus(r.status, r.signal, 1),

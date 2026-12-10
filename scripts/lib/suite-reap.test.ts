@@ -106,7 +106,7 @@ describe("reapBeforeSuite", () => {
 	it("runs the suite anyway when the reaper throws", () => {
 		const r = run({ mbs: [R1 - 1500], reaper: "throws" });
 		expect(r.reaps).toBe(1);
-		expect(r.text).toContain("reap: did not run — Command failed");
+		expect(r.text).toContain("reap: did not run — exit 1");
 		expect(r.text).not.toContain("boom");
 	});
 

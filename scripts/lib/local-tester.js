@@ -1,4 +1,4 @@
-const { execFileSync, spawn } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { execGit, gitBinary, gitSpawnOptions } = require("./git.js");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -6,6 +6,7 @@ const path = require("node:path");
 const { noop } = require("./noop.js");
 const { readPsRows, readTreePssKb, sampleTreePeak } = require("./admission.js");
 const { caught } = require("./caught.js");
+const { spawnOrThrow } = require("./child-spawn.js");
 const { readBytes, readText } = require("./file-read.js");
 const { MARKERS_REL, markersDir } = require("./marker-root.js");
 const { appendRetained } = require("./retained-jsonl.js");
@@ -148,7 +149,7 @@ const shellRun = ({ command, args, env }, cwd, onSpawn, treePss) =>
 
 /** @type {Exec} */
 const execOrThrow = (bin, args, cwd, opts) => {
-	execFileSync(bin, args, {
+	spawnOrThrow(bin, args, {
 		timeout: CHECKOUT_TIMEOUT_MS,
 		...opts,
 		cwd,

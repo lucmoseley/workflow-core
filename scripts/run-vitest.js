@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // cli-args-exempt: #5540
 
-const { execFileSync } = require("node:child_process");
 const {
 	execGit,
+	execProgram,
 	gitBinary,
 	gitSpawnOptions,
 	GIT_TIMEOUT_MS,
@@ -25,7 +25,6 @@ const {
 	buildLaunchScope,
 	readLaunch,
 } = require("./lib/suite-handoff.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { childProber, unprobedLine } = require("./lib/queue-prober.mts");
 const { markStart, START_MARK_ENV } = require("./lib/tree-drift.js");
 const {
@@ -483,7 +482,7 @@ function readRunCostLines(root, file, err) {
 function launchWeight(
 	argv,
 	plan,
-	{ root, execFn = execFileSync, slotFree = false, err = process.stderr },
+	{ root, execFn = execProgram, slotFree = false, err = process.stderr },
 ) {
 	const resolvedFiles = plan
 		? plan.files.length
@@ -541,7 +540,6 @@ function readSuiteFiles(root, execFn, err) {
 					encoding: "utf8",
 					stdio: ["ignore", "pipe", "ignore"],
 					timeout: GIT_TIMEOUT_MS,
-					maxBuffer: CHILD_MAX_BUFFER,
 				},
 				args,
 			),
@@ -1113,7 +1111,7 @@ const readCommittedBase = (root, execFn) =>
  * @param {ExecFn} [execFn]
  * @returns {string|null}
  */
-function readRunBase(launch, plan, root, execFn = execFileSync) {
+function readRunBase(launch, plan, root, execFn = execProgram) {
 	if (launch.base !== undefined) return launch.base;
 	if (plan?.base) return plan.base;
 	if (launch.full === "flag") return readCommittedBase(root, execFn);
@@ -1179,7 +1177,7 @@ function readOwnPathsAt(at, base, options) {
 function ownOptions(options) {
 	return {
 		sessionId: options.sessionId || idSeam.fromEnv(),
-		execFn: options.execFn ?? execFileSync,
+		execFn: options.execFn ?? execProgram,
 		...(options.commitLedger ? { ledger: options.commitLedger } : {}),
 	};
 }
@@ -1306,7 +1304,7 @@ function isolatedArgvRefusal(argv, root) {
 function sweepAndAttribute(
 	root,
 	{
-		execFn = execFileSync,
+		execFn = execProgram,
 		worktreeFs = fs,
 		err = process.stderr,
 		sessionId,
@@ -1349,7 +1347,7 @@ function sweptStatus(root, { execFn, worktreeFs, err, alive }) {
  */
 function openWorktree({
 	root = TREE_ROOT,
-	execFn = execFileSync,
+	execFn = execProgram,
 	worktreeFs = fs,
 	err = process.stderr,
 	pid = process.pid,
@@ -1509,7 +1507,7 @@ const inSnapshot = (words, root) =>
  */
 function buildSnapshot(root, options) {
 	const {
-		execFn = execFileSync,
+		execFn = execProgram,
 		worktreeFs = fs,
 		err = process.stderr,
 	} = options;
@@ -1544,7 +1542,7 @@ function buildSnapshot(root, options) {
 function neighbourHeld(root, uncommitted, options) {
 	const sessionId = options.sessionId || idSeam.fromEnv();
 	if (!sessionId || uncommitted.size === 0) return [];
-	if (isLinkedWorktree(root, options.execFn ?? execFileSync)) return [];
+	if (isLinkedWorktree(root, options.execFn ?? execProgram)) return [];
 	const held = readClaimedElsewhere(sessionId, {
 		tree: root,
 		...(options.ledger ? { source: options.ledger } : {}),
@@ -1767,7 +1765,7 @@ const MAY_SELECT =
 function buildQueueRecheck(route, options, emptied) {
 	const {
 		root = TREE_ROOT,
-		execFn = execFileSync,
+		execFn = execProgram,
 		err = process.stderr,
 	} = options;
 	const readTip = (/** @type {string} */ ref) => {
@@ -1820,7 +1818,7 @@ function buildQueueRecheck(route, options, emptied) {
  * @returns {string|null}
  */
 function emptiedSince(route, options) {
-	const { root = TREE_ROOT, execFn = execFileSync } = options;
+	const { root = TREE_ROOT, execFn = execProgram } = options;
 	const own = ownProbeSet(route, options);
 	const ref =
 		route.kind === "touched"
@@ -1934,7 +1932,7 @@ const isBareChanged = (route) =>
  */
 function withChangedBase(route, opts) {
 	if (!isBareChanged(route)) return opts;
-	const { root = TREE_ROOT, execFn = execFileSync } = opts;
+	const { root = TREE_ROOT, execFn = execProgram } = opts;
 	return withLaunch(opts, {
 		base: readCommittedBase(root, execFn),
 	});
@@ -1990,7 +1988,7 @@ function withCommittedNote(route, opts) {
  * @returns {string|null}
  */
 function buildCommittedNote(route, opts) {
-	const { root = TREE_ROOT, execFn = execFileSync } = opts;
+	const { root = TREE_ROOT, execFn = execProgram } = opts;
 	const base = readDefaultChangedBase(root, execFn);
 	const own = readOwnPathsAt(root, base, withSession(route, opts));
 	if (!own || own.kept.length === 0) return null;
