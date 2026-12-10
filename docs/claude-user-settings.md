@@ -209,7 +209,8 @@ Restoring is a copy-paste of that block into `~/.claude/settings.json`.
 `~/.claude/hooks/practice-guard.sh`, machine copies of this repo's
 `scripts/browser-profile-guard.sh` and `scripts/practice-guard.sh`, which reach
 the repos outside the adopter channel; a restore without them leaves each entry
-calling a missing file (#1426). `npm run check:settings` holds each, and
+calling a missing file (#1426). Both source `~/.claude/hooks/lib/config-dir.sh`,
+a copy of `scripts/lib/config-dir.sh`, and judge nothing without it (#7387). `npm run check:settings` holds each, and
 `~/.claude/practice-crafts.md`, equal to its repo source, `docs/practice-crafts.md`.
 `~/.claude2/settings.json` and `~/.claude3/settings.json` are symlinks to this
 one, so each entry wires its guard in all three config dirs.
