@@ -102,7 +102,7 @@ Outside it: code that judges the status before `.error`; an async `spawn`; and a
 
 ### §LG11 · A `#N` citation in prose is found through the one extractor — **hard**
 
-**Every code kind but shell and Python.** Code that pulls the issue numbers cited as `#N` out of free prose calls `citedIssues`, `parseBareCitations` or `parseCitations` in `scripts/lib/cited-issues.js`, and a `git log --grep` for one builds its pattern with `buildBareCitationGrep` there; one grammar decides that `&#12;`, `{#12}`, `$#12` and `#12a` cite nothing, that `repo#12` is not bare, and that `#10-#12` cites both. A hand-written `#(\d+)` regex over prose is the breach (#7392).
+**Every code kind but shell and Python.** Code that pulls the issue numbers cited as `#N` out of free prose calls `citedIssues`, `parseBareCitations` or `parseCitations` in `scripts/lib/cited-issues.js`, and a `git log --grep` for one builds its pattern with `buildBareCitationGrep` there. A hand-written `#(\d+)` regex over prose is the breach (#7392).
 
 Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line or a commit subject's `(#N)` tail.
 
