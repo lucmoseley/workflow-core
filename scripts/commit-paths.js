@@ -7,6 +7,7 @@ const { spawnGitSync } = require("./lib/git.js");
 const { childStatus } = require("./lib/signal-status.js");
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
+const { printExit, usageRefusal } = require("./lib/cli-args.js");
 const path = require("node:path");
 
 const core = require("./lib/arbiter-core.js");
@@ -179,6 +180,14 @@ const fail = (text, code) => {
 	return finish(code);
 };
 
+/**
+ * @param {string} text
+ * @returns {never}
+ */
+function refuseUsage(text) {
+	return finish(printExit(usageRefusal(USAGE, `${NAME}: ${text}`)));
+}
+
 let owedPostCommit = false;
 const owePostCommit = () => {
 	owedPostCommit = true;
@@ -263,15 +272,14 @@ function parseArgs(argv) {
 		}
 		refuseOption(opt, { patch, message });
 		const value = argv[++i];
-		if (value === undefined) fail(`${opt} needs a value.\n${USAGE}`, 2);
+		if (value === undefined) refuseUsage(`${opt} needs a value.`);
 		if (opt === "--patch") patch = readArgFile(value, value, "patch");
 		else message = readMessageOf(opt, value);
 	}
 	const paths = dash === -1 ? [] : argv.slice(dash + 1);
 	if (tree && check)
-		fail(
-			`give --tree or --check, not both: one prints the tree, the other runs its gates. Nothing written.\n${USAGE}`,
-			2,
+		refuseUsage(
+			"give --tree or --check, not both: one prints the tree, the other runs its gates. Nothing written.",
 		);
 	const given = requireMessage(message, { tree, check });
 	refuseNoPaths({ patch, dash, paths });
@@ -295,12 +303,12 @@ const readMessageOf = (opt, value) =>
 function requireMessage(message, { tree, check }) {
 	if (tree) {
 		if (message !== null)
-			fail(`--tree commits nothing, so it takes no message.\n${USAGE}`, 2);
+			refuseUsage("--tree commits nothing, so it takes no message.");
 		return "";
 	}
 	if (check && message === null) return "";
 	if (message === null || !message.trim())
-		fail(`no commit message. Nothing written.\n${USAGE}`, 2);
+		refuseUsage("no commit message. Nothing written.");
 	return message;
 }
 
@@ -309,9 +317,8 @@ function requireMessage(message, { tree, check }) {
  */
 function refuseNoPaths({ patch, dash, paths }) {
 	if (patch === null && (dash === -1 || paths.length === 0))
-		fail(
-			`no paths after \`--\`. A commit with none would take whatever the index holds. Nothing written.\n${USAGE}`,
-			2,
+		refuseUsage(
+			"no paths after `--`. A commit with none would take whatever the index holds. Nothing written.",
 		);
 }
 
@@ -321,14 +328,13 @@ function refuseNoPaths({ patch, dash, paths }) {
  */
 function refuseOption(opt, { patch, message }) {
 	if (opt !== "-m" && opt !== "-F" && opt !== "--patch")
-		fail(`unknown option ${opt}. Nothing written.\n${USAGE}`, 2);
+		refuseUsage(`unknown option ${opt}. Nothing written.`);
 	if (opt === "--patch" && patch !== null)
-		fail(
-			`give --patch once; one patch may cover several files. Nothing written.\n${USAGE}`,
-			2,
+		refuseUsage(
+			"give --patch once; one patch may cover several files. Nothing written.",
 		);
 	if (opt !== "--patch" && message !== null)
-		fail(`give the message once, by -m or -F. Nothing written.\n${USAGE}`, 2);
+		refuseUsage("give the message once, by -m or -F. Nothing written.");
 }
 
 /**

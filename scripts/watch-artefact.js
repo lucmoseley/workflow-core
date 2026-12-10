@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
 const { caught } = require("./lib/caught.js");
-const { parseOrExit } = require("./lib/cli-args.js");
+const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const { readSubagentLogState } = require("./lib/subagent-log-state.js");
 
 // guess (#539): above the ~18-minute median wait in the waiting-stall forensics note
@@ -12,7 +12,7 @@ const DEFAULT_FIRST_WRITE_S = 600;
 // #5496: guess
 const LOG_POLL_MS = 5000;
 
-const EXIT = { USAGE: 2, STALLED: 3, MISSING: 4, CEILING: 5, DONE: 6 };
+const EXIT = { STALLED: 3, MISSING: 4, CEILING: 5, DONE: 6 };
 
 const ADVICE = {
 	STALLED:
@@ -38,8 +38,16 @@ const USAGE = `usage: node ${__filename} <path> <interval-seconds> [ceiling-seco
  * @returns {never}
  */
 function refuse(message) {
-	writeFd(2, `watch-artefact: ${message}\n${USAGE}\n`);
-	process.exit(EXIT.USAGE);
+	return exitWith(usageRefusal(USAGE, `watch-artefact: ${message}`));
+}
+
+/**
+ * @param {string} message
+ * @returns {never}
+ */
+function fail(message) {
+	writeFd(2, `watch-artefact: ${message}\n`);
+	process.exit(1);
 }
 
 /**
@@ -65,9 +73,9 @@ function readSizeOf(file) {
 	} catch (e) {
 		const { code, message } = caught(e);
 		if (code === "ENOENT" || code === "ENOTDIR") return null;
-		refuse(`cannot stat ${file}: ${code ?? message}`);
+		fail(`cannot stat ${file}: ${code ?? message}`);
 	}
-	if (!stat.isFile()) refuse(`${file} is not a regular file`);
+	if (!stat.isFile()) fail(`${file} is not a regular file`);
 	return stat.size;
 }
 

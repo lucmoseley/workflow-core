@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { parseArgs } = require("node:util");
+const { flagValue, parseOrExit } = require("./lib/cli-args.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -119,25 +119,18 @@ function render(frag) {
 }
 
 /** @param {string} why */
-function refuse(why) {
+function fail(why) {
 	writeFd(2, `disk-frag: ${why}\n`);
-	process.exit(2);
+	process.exit(1);
 }
 
 function main() {
-	const { values } = parseArgs({
-		options: {
-			mount: { type: "string", default: "/" },
-			table: { type: "string" },
-			json: { type: "boolean", default: false },
-			help: { type: "boolean", short: "h", default: false },
-		},
+	const { flags } = parseOrExit(process.argv.slice(2), {
+		usage: USAGE,
+		flags: { "--mount": "value", "--table": "value", "--json": "boolean" },
 	});
-	if (values.help) {
-		writeFd(1, `${USAGE}\n`);
-		return;
-	}
-	const { table, mount } = values;
+	const table = flagValue(flags, "--table");
+	const mount = flagValue(flags, "--mount") ?? "/";
 	let text;
 	let blockBytes = TABLE_BLOCK_BYTES;
 	let fsBlocks = null;
@@ -145,18 +138,21 @@ function main() {
 		text = fs.readFileSync(table, "utf8");
 	} else {
 		const dev = readExt4Device(mount);
-		if (!dev) return refuse(`no ext4 filesystem is mounted at ${mount}`);
+		if (!dev) return fail(`no ext4 filesystem is mounted at ${mount}`);
 		text = fs.readFileSync(`/proc/fs/ext4/${dev}/mb_groups`, "utf8");
 		({ bsize: blockBytes, blocks: fsBlocks } = fs.statfsSync(mount));
 	}
 	const frag = summarise(text, blockBytes);
-	if (frag.groups === 0) return refuse("the table holds no group row");
+	if (frag.groups === 0) return fail("the table holds no group row");
 	if (fsBlocks !== null && frag.groups * 8 * blockBytes < fsBlocks) {
-		return refuse(
+		return fail(
 			`${frag.groups} groups of ${8 * blockBytes} blocks do not cover the filesystem's ${fsBlocks}`,
 		);
 	}
-	writeFd(1, values.json ? `${JSON.stringify(frag)}\n` : `${render(frag)}\n`);
+	writeFd(
+		1,
+		flags["--json"] ? `${JSON.stringify(frag)}\n` : `${render(frag)}\n`,
+	);
 }
 
 if (require.main === module) main();

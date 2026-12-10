@@ -5,6 +5,7 @@ import os
 import re
 from collections import defaultdict
 
+from config_dir import config_dir
 from fail_open import expected, fail_open, tallied
 from host_root import host_root
 from is_under import relative_under
@@ -29,7 +30,7 @@ def _resolved(path):
 
 
 def seats():
-    config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    config = config_dir()
     parent = os.path.dirname(config)
     knobs = [
         (

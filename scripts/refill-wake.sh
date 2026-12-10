@@ -4,6 +4,7 @@ set -uo pipefail
 dir=${WFC_REFILL_DIR:-}
 if [[ -z $dir ]]; then
   [[ ${HOME:-} == /* ]] || exit 0
+  # #7387
   dir=$HOME/.claude
 fi
 [[ -f $dir/.refill-loop.pid ]] || exit 0

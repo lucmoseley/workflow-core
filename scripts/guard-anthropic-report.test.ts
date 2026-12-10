@@ -12,7 +12,7 @@ import {
 	guardDirs,
 } from "./lib/pretool-guard-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
-import { braced } from "./lib/shell-expansion-testkit.ts";
+import { braced } from "./lib/shell-braced.mts";
 
 const CORE = "guard-anthropic-report";
 

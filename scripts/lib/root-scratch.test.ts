@@ -14,7 +14,7 @@ import {
 	splitCheckout,
 } from "./guard-core-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 
 let dir: string;
 let repo: string;

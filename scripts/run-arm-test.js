@@ -24,8 +24,7 @@ function main(argv) {
 	if (parsed.command === "plan") return arm.plan(p, parsed);
 	if (parsed.command === "launch") return arm.launch(p, parsed);
 	if (parsed.command === "run") return arm.run(p, parsed);
-	if (parsed.command === "report") return arm.report(p, parsed);
-	return arm.refuse(p, arm.CLI.usage);
+	return arm.report(p, parsed);
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

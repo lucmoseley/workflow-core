@@ -24,7 +24,8 @@ const ESCAPE_NAMES = ESCAPES.map(escapeRe).join("|");
 const MENTION_RE = new RegExp(
 	`(^|[^A-Za-z0-9_])(${ESCAPE_NAMES})([^A-Za-z0-9_]|$)`,
 );
-const EVAL_RE = /(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)/;
+const SAME_SHELL_RUNNER_RE =
+	/(^|[^A-Za-z0-9_])(eval|mapfile|readarray)([^A-Za-z0-9_]|$)/;
 const SCRIPT_WRAPPERS = [...WRAPPERS]
 	.filter(([, grammar]) => "command" in grammar)
 	.map(([name]) => name);
@@ -60,7 +61,9 @@ const isNamed = (text) =>
 function isTrigger(text) {
 	const unmarked = text.replace(QUOTE_MARKS_RE, "");
 	return (
-		isNamed(text) || EVAL_RE.test(unmarked) || SCRIPT_RUNNER_RE.test(unmarked)
+		isNamed(text) ||
+		SAME_SHELL_RUNNER_RE.test(unmarked) ||
+		SCRIPT_RUNNER_RE.test(unmarked)
 	);
 }
 

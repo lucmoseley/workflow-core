@@ -10,6 +10,7 @@ const { readHookCode } = require("./lib/hook-code.js");
 const { isJsExt, isJsPath } = require("./lib/test-kind.mts");
 const { isApparatus } = require("./lib/suite-apparatus.js");
 const { segmentTailMatches } = require("./lib/line-scan.js");
+const { braced } = require("./lib/shell-braced.mts");
 const { blankComments } = require("./lib/strip-comments.js");
 const { shipsPlugin } = require("./lib/plugin-state.js");
 const { ignoreFailure } = require("./lib/caught.js");
@@ -212,14 +213,11 @@ const JS_SECOND_SEAM = [
 
 const PY_PARENTS = /Path\(\s*__file__\s*\)\.resolve\(\)\.parents\[(\d+)\]/g;
 
-/** @param {string} body */
-const shellParam = (body) => `\${${body}}`;
-
 /** @type {{re: RegExp, what: string}[]} */
 const SH_PATTERNS = [
 	{
 		re: /\$\{CLAUDE_PROJECT_DIR:-\$\(cd "\$here\/\.\." && pwd\)\}/,
-		what: `${shellParam('CLAUDE_PROJECT_DIR:-$(cd "$here/.." && pwd)')} — a second spelling of the seam`,
+		what: `${braced('CLAUDE_PROJECT_DIR:-$(cd "$here/.." && pwd)')} — a second spelling of the seam`,
 	},
 	{
 		re: /git -C "\$here"/,
@@ -231,7 +229,7 @@ const SH_PATTERNS = [
 	},
 	{
 		re: /\$\{CLAUDE_PROJECT_DIR:-\.\}/,
-		what: `${shellParam("CLAUDE_PROJECT_DIR:-.")} — the cwd is not the host root off a wired path`,
+		what: `${braced("CLAUDE_PROJECT_DIR:-.")} — the cwd is not the host root off a wired path`,
 	},
 ];
 

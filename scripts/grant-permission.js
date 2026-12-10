@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
-const { parseOrExit } = require("./lib/cli-args");
+const { parseOrExit, printExit, usageRefusal } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
@@ -48,16 +48,15 @@ function isGitIgnored(root, rel) {
 	}
 }
 
+const REFUSED = "grant-permission: refused, settings untouched —";
+
 /**
  * @param {string} why
- * @param {number} status
- * @returns {number}
+ * @returns {1}
  */
-function refuse(why, status) {
-	process.stderr.write(
-		`grant-permission: refused, settings untouched — ${why}\n`,
-	);
-	return status;
+function fail(why) {
+	process.stderr.write(`${REFUSED} ${why}\n`);
+	return 1;
 }
 
 /**
@@ -74,15 +73,14 @@ function readSettings(file) {
 		parsed = JSON.parse(text);
 	} catch (e) {
 		return {
-			exit: refuse(
+			exit: fail(
 				`${file} will not parse as JSON (${caught(e).message}). Fix it by hand, then re-run.`,
-				1,
 			),
 		};
 	}
 	if (!isObject(parsed)) {
 		return {
-			exit: refuse(`${file} holds no JSON object at its top level.`, 1),
+			exit: fail(`${file} holds no JSON object at its top level.`),
 		};
 	}
 	return {
@@ -107,9 +105,11 @@ function main(argv) {
 	if (rule === undefined)
 		throw new Error("parseOrExit's min: 1 let a missing <rule> through");
 	if (!RULE.test(rule)) {
-		return refuse(
-			`${JSON.stringify(rule)} is not a permission rule. Give a tool name, optionally with a non-empty parenthesised specifier, e.g. 'Bash(git status *)'.`,
-			2,
+		return printExit(
+			usageRefusal(
+				USAGE,
+				`${REFUSED} ${JSON.stringify(rule)} is not a permission rule. Give a tool name, optionally with a non-empty parenthesised specifier, e.g. 'Bash(git status *)'.`,
+			),
 		);
 	}
 
@@ -123,11 +123,11 @@ function main(argv) {
 
 	const permissions = settings.permissions ?? {};
 	if (!isObject(permissions)) {
-		return refuse(`"permissions" in ${file} is not an object.`, 1);
+		return fail(`"permissions" in ${file} is not an object.`);
 	}
 	const allow = permissions.allow ?? [];
 	if (!Array.isArray(allow)) {
-		return refuse(`"permissions.allow" in ${file} is not a list.`, 1);
+		return fail(`"permissions.allow" in ${file} is not a list.`);
 	}
 
 	if (allow.includes(rule)) {

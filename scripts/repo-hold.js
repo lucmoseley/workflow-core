@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const { buildErrorText, caught } = require("./lib/caught.js");
-const { parseOrCode } = require("./lib/cli-args.js");
+const { parseOrCode, printExit, usageRefusal } = require("./lib/cli-args.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { parseIssueNumbers } = require("./lib/issue-number.js");
 const { readJobRef } = require("./lib/job-paths.js");
@@ -29,12 +29,15 @@ const say = (line) => writeFd(1, `${line}\n`);
 
 /**
  * @param {string} line
- * @returns {1|2}
+ * @returns {1}
  */
-const refuse = (line, code = /** @type {1|2} */ (2)) => {
+const fail = (line) => {
 	writeFd(2, `${line}\n`);
-	return code;
+	return 1;
 };
+
+/** @param {string} message */
+const refuseUsage = (message) => printExit(usageRefusal(USAGE, message));
 
 /** @param {string} line */
 function logLine(line) {
@@ -57,27 +60,23 @@ function parseSoleIssue(text) {
 /** @param {import("./lib/cli-args").Parsed} parsed */
 function raise({ flags }) {
 	const act = String(flags["--act"] ?? "").trim();
-	if (act === "") return refuse(`--act is required\n\n${USAGE}`);
+	if (act === "") return refuseUsage("--act is required");
 	const issue = parseSoleIssue(flags["--issue"]);
-	if (issue === null)
-		return refuse(`--issue takes one issue number\n\n${USAGE}`);
+	if (issue === null) return refuseUsage("--issue takes one issue number");
 	const command = flags["--clear-command"];
 	const closed = flags["--clear-issue"];
 	if ((command === undefined) === (closed === undefined))
-		return refuse(
-			`one of --clear-command and --clear-issue is required\n\n${USAGE}`,
-		);
+		return refuseUsage("one of --clear-command and --clear-issue is required");
 	if (command !== undefined && isSession(process.env))
-		return refuse(
+		return refuseUsage(
 			`--clear-command is refused from a session: the loop would run it outside your guards. Use --clear-issue ${issue}, or have the founder raise it from a terminal`,
 		);
 	if (typeof command === "string" && command.trim() === "")
-		return refuse(`--clear-command takes a command\n\n${USAGE}`);
+		return refuseUsage("--clear-command takes a command");
 	const issueClosed = parseSoleIssue(closed);
 	const clearCheck =
 		typeof command === "string" ? { command } : issueClosed && { issueClosed };
-	if (!clearCheck)
-		return refuse(`--clear-issue takes one issue number\n\n${USAGE}`);
+	if (!clearCheck) return refuseUsage("--clear-issue takes one issue number");
 	const hold = holds.raiseHold(holds.readCheckout(hostRoot()), {
 		kind: "park",
 		act,
@@ -109,17 +108,16 @@ function attach({ positionals: [id] }) {
 	if (id === undefined) throw new Error("cli-args' min let no id through");
 	const job = readJobRef(process.env)?.jobId;
 	if (!job)
-		return refuse(
+		return fail(
 			"attach parks a background job, and this is none: ask the founder here",
 		);
 	const root = holds.readCheckout(hostRoot());
 	const attached = holds.attachHold(root, id, job);
 	if (attached === null)
-		return refuse(`no open repo hold ${id} in ${root}; \`list\` names them`, 1);
+		return fail(`no open repo hold ${id} in ${root}; \`list\` names them`);
 	if (attached.hold.issue === null)
-		return refuse(
+		return fail(
 			`repo hold ${id} has no issue yet, so a park has none to name: the loop files it on a coming tick. Run this again then`,
-			1,
 		);
 	const line = holds.buildAttachedLine(attached.hold, job);
 	if (attached.isNew) logLine(line);
@@ -140,7 +138,7 @@ function lift({ positionals: [id] }) {
 	const root = holds.readCheckout(hostRoot());
 	const line = holds.liftHold(root, id);
 	if (line === null)
-		return refuse(`no open repo hold ${id} in ${root}; \`list\` names them`, 1);
+		return fail(`no open repo hold ${id} in ${root}; \`list\` names them`);
 	logLine(line);
 	say(line);
 	return 0;
