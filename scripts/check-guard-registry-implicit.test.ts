@@ -2,25 +2,24 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import {
 	ACTING_ROW,
 	ANCHORS,
-	build,
 	buildEventWiring,
 	buildImplicitRows,
 	IMPLICIT_MANIFEST,
+	perCaseRoots,
 	type Result,
 	region,
-	removeTemps,
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
 } from "./lib/guard-registry-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
-afterEach(removeTemps);
+const { build } = perCaseRoots("guard-registry-implicit-");
 
 describe("implicit behaviours — the second assertion (mantahostels#1261)", () => {
 	const script = "#!/bin/sh\n# Does a thing.\nexit 0\n";

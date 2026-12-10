@@ -4,13 +4,20 @@
 
 const { gh } = require("./gh.js");
 const { objectsOrThrow } = require("./json-shape.mts");
+const { envNumber } = require("./env-number.mts");
 
 const SWEEP_WORKFLOW = "scheduled-checks.yml";
 
 const SWEEP_BRANCH = "main";
 
 // guess: a per-call gh cap in a sweep, lucmoseley/mantahostels#2134
-const SWEEP_GH_TIMEOUT_MS = 8000;
+const SWEEP_GH_TIMEOUT_CAP_MS = 8000;
+
+const SWEEP_GH_TIMEOUT_MS = envNumber(
+	"WFC_SWEEP_GH_TIMEOUT_MS",
+	SWEEP_GH_TIMEOUT_CAP_MS,
+	{ below: SWEEP_GH_TIMEOUT_CAP_MS },
+);
 
 // guess: four runs a day plus repairs, well past 24 h, #4447
 const LEDGER_RUN_LIMIT = 50;

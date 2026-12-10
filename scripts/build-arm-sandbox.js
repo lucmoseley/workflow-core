@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { NO_TIMEOUT, spawnOrThrow, spawnRaw } = require("./lib/child-spawn.js");
 const { readCommit } = require("./lib/commit-sha.js");
 const { execGit, gitReader, spawnGitSync } = require("./lib/git.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
@@ -27,6 +27,7 @@ const {
 } = require("./lib/core-hooks.js");
 const { selfPluginRoot } = require("./lib/hook-env.js");
 const { asObject, objectsIn } = require("./lib/json-shape.mts");
+const { dataOrThrow, readJson, readText } = require("./lib/file-read.js");
 
 const CONFIG_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} config --from <config dir> --to <new dir> [--override <path>=<file>]...`;
 const TASK_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} task --repo <repo> --at <rev> --to <new dir> [--revert <sha>]... [--unapply <patch>]... [--issue <n>=<file>]... [--node-modules <dir>] [--config-dir <arm config dir>]`;
@@ -219,10 +220,9 @@ function rewriteLivePaths(dest, aliases, home) {
 		: [];
 	for (const rel of [...PATH_FILES, ...hookFiles]) {
 		const p = path.join(dest, rel);
-		if (!fs.existsSync(p)) continue;
-		const text = fs
-			.readFileSync(p, "utf8")
-			.replace(liveSpelling, (m) => String(aliases.get(m)));
+		const held = dataOrThrow(readText(p));
+		if (held === null) continue;
+		const text = held.replace(liveSpelling, (m) => String(aliases.get(m)));
 		fs.writeFileSync(p, text);
 		for (const [ref] of text.matchAll(leftoverRef))
 			if (!ref.startsWith(dest)) liveRefs.push(`${rel}: ${ref}`);
@@ -365,9 +365,8 @@ function refuseMissing(repo, missing) {
 /** @param {string} clone */
 function isSelfPluginEnabled(clone) {
 	const p = path.join(clone, ".claude", "settings.json");
-	if (!fs.existsSync(p)) return false;
-	/** @type {unknown} */
-	const raw = JSON.parse(fs.readFileSync(p, "utf8"));
+	const raw = dataOrThrow(readJson(p));
+	if (raw === null) return false;
 	return asObject(asObject(raw)?.enabledPlugins)?.[SELF_PLUGIN_ID] === true;
 }
 
@@ -376,9 +375,8 @@ function isSelfPluginEnabled(clone) {
  * @param {string} dir
  */
 function pointDeclaredSelfMarketplace(settingsFile, dir) {
-	if (!fs.existsSync(settingsFile)) return;
-	/** @type {unknown} */
-	const settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+	const settings = dataOrThrow(readJson(settingsFile));
+	if (settings === null) return;
 	const declared = asObject(
 		asObject(asObject(settings)?.extraKnownMarketplaces)?.[
 			SELF_PLUGIN_MARKETPLACE
@@ -400,11 +398,7 @@ function pointSelfPlugin(configDir, clone) {
 		return { unpointed: `the revision has no ${SELF_PLUGIN_DIR}/` };
 	pointDeclaredSelfMarketplace(path.join(configDir, "settings.json"), dir);
 	const knownFile = path.join(configDir, "plugins", "known_marketplaces.json");
-	/** @type {unknown} */
-	let knownRaw = {};
-	if (fs.existsSync(knownFile))
-		knownRaw = JSON.parse(fs.readFileSync(knownFile, "utf8"));
-	const known = asObject(knownRaw);
+	const known = asObject(dataOrThrow(readJson(knownFile)) ?? {});
 	const entry = asObject(known?.[SELF_PLUGIN_MARKETPLACE]);
 	if (!known || !entry)
 		return {
@@ -423,9 +417,8 @@ function pointSelfPlugin(configDir, clone) {
 		"plugins",
 		"installed_plugins.json",
 	);
-	if (!fs.existsSync(installedFile)) return { dir };
-	/** @type {unknown} */
-	const installedRaw = JSON.parse(fs.readFileSync(installedFile, "utf8"));
+	const installedRaw = dataOrThrow(readJson(installedFile));
+	if (installedRaw === null) return { dir };
 	const installed = asObject(installedRaw);
 	const records = asObject(installed?.plugins)?.[SELF_PLUGIN_ID];
 	if (Array.isArray(records)) {
@@ -460,9 +453,8 @@ function armSelfPlugin(configDir, clone) {
 function regenerateStart(clone, at, identity) {
 	for (const [file, { generator }] of REGENERATED_FILES) {
 		if (!fs.existsSync(path.join(clone, file))) continue;
-		const r = spawnSync(process.execPath, [path.join(clone, generator)], {
+		const r = spawnRaw(process.execPath, [path.join(clone, generator)], {
 			cwd: clone,
-			encoding: "utf8",
 			timeout: GENERATOR_TIMEOUT_MS,
 		});
 		if (r.status !== 0)
@@ -537,6 +529,14 @@ function taskRefusal({ repo, at, to, reverts, unapplied }) {
 	return null;
 }
 
+/** @param {string} clone */
+function runPrepare(clone) {
+	spawnOrThrow("npm", ["run", "--silent", "--if-present", "prepare"], {
+		cwd: clone,
+		timeout: NO_TIMEOUT,
+	});
+}
+
 /**
  * @param {import("./lib/cli-args").Parsed} parsed
  * @returns {number}
@@ -577,10 +577,7 @@ function buildTask({ flags, lists }) {
 		"unarmed: no --node-modules, so the clone's prepare cannot run";
 	if (nodeModules) {
 		fs.symlinkSync(path.resolve(nodeModules), path.join(clone, "node_modules"));
-		execFileSync("npm", ["run", "--silent", "--if-present", "prepare"], {
-			cwd: clone,
-			stdio: "pipe",
-		});
+		runPrepare(clone);
 		hooksPath = readHooksPath(clone);
 	}
 

@@ -63,6 +63,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/caught.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
+			"lib/child-spawn.js",
 			"lib/claim-warning.js",
 			"lib/claimed-bash-write-host.js",
 			"lib/claimed-bash-write.js",
@@ -183,6 +184,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/caught.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
+			"lib/child-spawn.js",
 			"lib/citation-tracker.js",
 			"lib/citation-write.js",
 			"lib/cli-args.js",
@@ -292,6 +294,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/caught.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
+			"lib/child-spawn.js",
 			"lib/citation-tracker.js",
 			"lib/citation-write.js",
 			"lib/cli-args.js",
@@ -429,7 +432,6 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/backtick-run.js",
 			"lib/build-arbiter-command.js",
 			"lib/by-code-unit.js",
-			"lib/child-spawn.js",
 			"lib/claude-bin.js",
 			"lib/clock.js",
 			"lib/closing-keyword.js",
@@ -503,6 +505,35 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/ugrep-pattern.js",
 		]);
 		expect(r.children).toEqual(["git rev-parse"]);
+	});
+	it("costs a code-review Skill call these modules beyond a plain Bash one, and starts", () => {
+		const plain = dispatch({ hook_event_name: "PreToolUse", ...ls });
+		const r = dispatch({
+			hook_event_name: "PreToolUse",
+			tool_name: "Skill",
+			tool_input: { skill: "code-review" },
+		});
+		expect(r.modules.filter((m) => !plain.modules.includes(m))).toEqual([
+			"lib/background-start.js",
+			"lib/founder-typing.js",
+			"lib/founder-wording-host.js",
+			"lib/founder-wording.js",
+			"lib/git-file.js",
+			"lib/hook-envelope.js",
+			"lib/loop-prompts.js",
+			"lib/marker-root.js",
+			"lib/pathspec-glob.js",
+			"lib/review-agent-type.js",
+			"lib/review-rules-host.js",
+			"lib/review-rules.js",
+			"lib/review-standards.js",
+			"lib/review-tier-host.js",
+			"lib/review-tier.js",
+			"lib/self-plugin-paths.mts",
+			"lib/sensitive-paths.js",
+			"lib/subagent-payload.js",
+		]);
+		expect(r.children).toEqual([]);
 	});
 });
 

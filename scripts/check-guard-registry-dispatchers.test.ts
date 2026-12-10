@@ -2,16 +2,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import {
-	build,
-	region,
-	removeTemps,
-	run,
-} from "./lib/guard-registry-testkit.ts";
+import { describe, expect, it } from "vitest";
+import { perCaseRoots, region, run } from "./lib/guard-registry-testkit.ts";
 import { copyLibs, readProgramLibs } from "./lib-closure-fixture.ts";
 
-afterEach(removeTemps);
+const { build } = perCaseRoots("guard-registry-dispatchers-");
 
 type Rows = { script: unknown }[];
 

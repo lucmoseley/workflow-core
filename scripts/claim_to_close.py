@@ -117,7 +117,9 @@ ROLL = {
     "tool:founder_tool": "FOUNDER",
 }
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
-REVIEW_WATCH = re.compile(r"watch-artefact\.js[^\n;&|]*review-")
+AGENT_TOOLS = ("Agent", "Task")
+AGENT_ID = re.compile(r"agentId: (\w+)")
+AGENT_MESSAGE = re.compile(r'<agent-message from="([^"]+)"')
 ASYNC_RESULT = re.compile(r"(?i)async|launched|running in the background")
 JOB_DIR_SCRATCH = "job directory's own tmp folder"
 
@@ -135,6 +137,14 @@ def repo_flag(words):
         if flag in ("-R", "--repo") and REPO_NAME.fullmatch(value):
             return value
     return None
+
+
+def is_review_watch(cmd):
+    for words in commands(cmd):
+        args = script_args(words, "watch-artefact.js")
+        if args and os.path.basename(args[0]).startswith("review-"):
+            return True
+    return False
 
 
 def assigns_self(words):
@@ -171,11 +181,11 @@ def text_of(content, sep=" "):
 
 
 def is_reviewer(name, key):
-    return name in ("Agent", "Task") and bool(REVIEWER.match(key))
+    return name in AGENT_TOOLS and bool(REVIEWER.match(key))
 
 
 def review_key(name, inp):
-    if name in ("Agent", "Task"):
+    if name in AGENT_TOOLS:
         return "%s|%s|%s|%s" % (
             inp.get("subagent_type"),
             inp.get("run_in_background"),
@@ -221,7 +231,7 @@ class Session:
         self.uses = []
         self.results = {}
         self.notifs = []
-        self.review_waits = set()
+        self.agent_tools = {}
 
     def feed(self, line, r):
         if line.startswith(SKIP_PREFIXES) or r.get("isSidechain"):
@@ -288,10 +298,6 @@ class Session:
                 cls = self.bgruns.get(mw.group(1), "waits")
             elif "landing-status.js" in cmd and cls == "repo_scripts_other":
                 cls = "commit_landing"
-        if (is_reviewer(name, key) and not inp.get("run_in_background")) or (
-            name == "Bash" and REVIEW_WATCH.search(cmd)
-        ):
-            self.review_waits.add(b["id"])
         self.tools[b["id"]] = {
             "cls": cls,
             "start": ts,
@@ -299,6 +305,8 @@ class Session:
             "bg": bool(inp.get("run_in_background")),
             "name": name,
             "mid": mid,
+            "review": is_reviewer(name, key)
+            or (name == "Bash" and is_review_watch(cmd)),
         }
         if name != "Bash":
             return
@@ -334,6 +342,9 @@ class Session:
                 )
                 if tid in self.tools and self.tools[tid]["end"] is None:
                     self.tools[tid]["end"] = ts
+                ma = AGENT_ID.search(text_of(b.get("content")))
+                if ma and (self.tools.get(tid) or {}).get("name") in AGENT_TOOLS:
+                    self.agent_tools.setdefault(ma.group(1), tid)
                 if tid in self.pending_assign:
                     mm = ISSUE_URL.search(text_of(c))
                     if mm:
@@ -374,7 +385,10 @@ class Session:
             if origin == "task-notification" or "<task-notification>" in txt:
                 self._notif(ts, txt)
             elif origin == "peer":
-                self.ev.append((ts, "P", None))
+                mm = AGENT_MESSAGE.match(txt.lstrip())
+                self.ev.append(
+                    (ts, "P", self.agent_tools.get(mm.group(1)) if mm else None)
+                )
             elif origin == "human":
                 self.ev.append((ts, "H", None))
             else:
@@ -481,7 +495,7 @@ def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
     return None, None
 
 
-def attribute(ev, tools, msgs, review_waits):
+def attribute(ev, tools, msgs):
     outstanding = set()
     pending_start = None
     idle = False
@@ -509,7 +523,7 @@ def attribute(ev, tools, msgs, review_waits):
                     _binding(outstanding, tools),
                     ts,
                     nts,
-                    outstanding <= review_waits,
+                    all(tools[t]["review"] and not tools[t]["bg"] for t in outstanding),
                 )
             )
             continue
@@ -524,7 +538,14 @@ def attribute(ev, tools, msgs, review_waits):
             tools=tools,
         )
         if decided:
-            segs.append(Segment(pending_start, nts, decided, mid))
+            review_wait = (
+                idle
+                and nkind in ("N", "P")
+                and (tools.get(ndata) or {}).get("review", False)
+            )
+            segs.append(
+                Segment(pending_start, nts, decided, mid, review_wait=review_wait)
+            )
             pending_start = None
     return segs
 
@@ -580,7 +601,7 @@ def review_rounds(s, t0, t1):
 def review_blocked(segs, rounds):
     tot = 0.0
     for g in segs:
-        if g.review_wait or g.cls == "bgwait:subagent":
+        if g.review_wait:
             for st, en in rounds:
                 tot += max(0.0, min(g.end, en) - max(g.start, st))
     return tot
@@ -666,7 +687,7 @@ def session_rows(path, *, since, until, home, tally):
     claims = [c for c in s.claims if c[0] >= since]
     if not s.ev or not claims:
         return [], []
-    segs = attribute(s.ev, s.tools, s.msgs, s.review_waits)
+    segs = attribute(s.ev, s.tools, s.msgs)
     repo = repo_of(s.meta["cwd"], home)
     rows = []
     wins = windows_for(claims, s.closes, s.lands)

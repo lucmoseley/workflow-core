@@ -1,8 +1,9 @@
 const fs = require("node:fs");
 
 const hookBlock = require("./hook-block");
-const { caught, orFallback } = require("./caught.js");
+const { orFallback } = require("./caught.js");
 const { failOpenLogger } = require("./fail-open-logger");
+const { readText } = require("./file-read.js");
 const { isObject } = require("./json-shape.mts");
 
 /** @typedef {{ number: string, passedAt: number }} Passed */
@@ -74,14 +75,15 @@ function refusalLimb({ prefix, limb, skipped, parseQuestion, log }) {
 	 * @returns {{ at: number, questions: (Q | Passed)[] } | null | "unreadable"}
 	 */
 	function read(sessionId) {
-		let text;
-		try {
-			text = fs.readFileSync(recordPath(sessionId), "utf8");
-		} catch (e) {
-			if (caught(e).code === "ENOENT") return null;
-			logFailOpen(`refusal record would not be read: ${e} — ${skipped}`);
+		const got = readText(recordPath(sessionId));
+		if (got.state === "absent") return null;
+		if (got.state === "unreadable") {
+			logFailOpen(
+				`refusal record would not be read: ${got.error} — ${skipped}`,
+			);
 			return "unreadable";
 		}
+		const text = got.data;
 		const record = orFallback(() => parseRecord(JSON.parse(text)), null);
 		if (record !== null) return record;
 		logFailOpen(`refusal record is malformed — ${skipped}`);

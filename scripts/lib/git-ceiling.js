@@ -1,5 +1,6 @@
 const { execGit } = require("./git.js");
 const { caught } = require("./caught.js");
+const { durationClock, withoutTestClocks } = require("./clock.js");
 const { writeFd } = require("./write-fd.js");
 
 // guess, #2210
@@ -28,7 +29,7 @@ const NO_CEILING = {
 function buildGitCeiling({
 	label,
 	ms,
-	now = Date.now,
+	now = durationClock(),
 	say = (line) => writeFd(2, `${line}\n`),
 }) {
 	const start = now();
@@ -49,6 +50,7 @@ function buildGitCeiling({
 			try {
 				return execGit(args, {
 					...opts,
+					env: withoutTestClocks(opts.env ?? process.env),
 					timeout: left,
 					killSignal: "SIGKILL",
 				});

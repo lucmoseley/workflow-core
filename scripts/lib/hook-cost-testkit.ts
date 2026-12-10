@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { vi } from "vitest";
 import { defineTemplate, mkDirOutsideRepo } from "./git-fixture.ts";
+import { killGroupIfLeader, readPidsWorkingIn } from "./process-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 const CHECKOUT = path.resolve(__dirname, "..", "..");
@@ -80,6 +82,9 @@ const wtGitDir = (repo: string) =>
 
 const SESSION = "sess-5338";
 
+// guess, #7411: a killed group is gone within a few polls
+const AFTER_COMMIT_RUN_GONE_MS = 5000;
+
 export interface SessionWorktree {
 	wt: string;
 	gitDir: string;
@@ -93,6 +98,7 @@ export interface CommitFixture {
 	message: string;
 	stamped: () => void;
 	committed: () => void;
+	remove: () => Promise<void>;
 }
 
 function buildCommit(dir: string): void {
@@ -148,6 +154,22 @@ export function defineCommitFixture(): (prefix: string) => CommitFixture {
 				),
 			committed: () => {
 				wt.git("commit", "-q", "-F", message);
+			},
+			// #7411
+			remove: async () => {
+				try {
+					await vi.waitFor(
+						() => {
+							const left = readPidsWorkingIn(dir);
+							for (const pid of left) killGroupIfLeader(pid);
+							if (left.length > 0)
+								throw new Error(`still working in ${dir}: ${left.join(", ")}`);
+						},
+						{ timeout: AFTER_COMMIT_RUN_GONE_MS },
+					);
+				} finally {
+					fs.rmSync(dir, { recursive: true, force: true });
+				}
 			},
 		};
 	};

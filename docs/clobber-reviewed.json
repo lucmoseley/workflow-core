@@ -128,5 +128,6 @@
 	"#5509\t2026-11-24T06:54:00Z": "The session reworded its own new gate, \"7 days have passed\" to \"one week has passed\", rewriting the Gated on line 36 seconds after adding it; the 06:54:25Z window-not-started comment records the gate.",
 	"#5734\t2026-11-25T04:42:15Z": "Rewrote the gate's Gate basis: deleted the named-cycle basis (1 to 2 runs a day, up to 3 days) and, 88 seconds later at 04:43:43Z, wrote one deriving about 31 h from 20 measured scheduled runs, trimming the trailing check-file-ci-time call from the check. No human text lost.",
 	"#6912\t2026-12-05T23:09:47Z": "The gate-read session deleted its own Gated on line on finding the check read `met` blind (stderr unread), meaning to write a repaired one (its 23:10:02Z comment); the repaired line never landed, but the gate was read by hand and met on 7 Dec and the issue closed, so nothing waits on it.",
-	"#7108\t2026-12-06T15:39:48Z": "The stall ticket's own status line, `- Batch under test: <sha>`, refreshed by its filer when the queue lander's heartbeat named a sha (#5360). No human text lost."
+	"#7108\t2026-12-06T15:39:48Z": "The stall ticket's own status line, `- Batch under test: <sha>`, refreshed by its filer when the queue lander's heartbeat named a sha (#5360). No human text lost.",
+	"#7429\t2026-12-09T11:16:02Z": "Reworded the urgent note from 'Every ticket on this map carries `urgent`, as he asked' to '`urgent` sits on this map and covers every child (`rule:urgent-label`)', 4.7 minutes after the earlier edit; the founder's quoted instruction stayed. No human text lost."
 }

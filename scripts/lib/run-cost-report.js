@@ -6,11 +6,9 @@
  * absolute, to its seconds. It exits 0 on every path, malformed input included.
  */
 
-const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
-const { WIDE_SHA } = require("./git.js");
+const { WIDE_SHA, execProgram } = require("./git.js");
 const { readDefaultChangedBase } = require("./changed-selection.js");
 const { gitRead, readUntrackedFiles } = require("./dirty-tree.js");
 const { ghJson, parseErrLine } = require("./gh.js");
@@ -19,7 +17,7 @@ const { hostRoot } = require("./host-root.js");
 const { scriptPath } = require("./script-path.js");
 const { escapeRe } = require("./regex-group.mts");
 const { latestTimings } = require("./latest-timings.js");
-const { readText } = require("./file-read.js");
+const { readJson, readText } = require("./file-read.js");
 const { parseCsv } = require("./suite-timings.js");
 const { writeFd } = require("./write-fd.js");
 const { ignoreFailure } = require("./caught.js");
@@ -396,7 +394,7 @@ function reportForRun(
 			is: isStrings,
 		});
 		if ("bad" in notRun) return [buildFailOpenLine(notRun.bad)];
-		const base = readDefaultChangedBase(root, execFileSync);
+		const base = readDefaultChangedBase(root, execProgram);
 		const { record, stale } = readCiRecord(root, timings);
 		const ci = Boolean(process.env.CI);
 		const changed = ci
@@ -428,27 +426,21 @@ function reportForRun(
  * @param {string} file
  * @returns {{ parsed: unknown } | { failed: string[] }}
  */
-function readTimingsJson(file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (error) {
-		return { failed: [buildFailOpenLine(error)] };
-	}
-	try {
-		return { parsed: JSON.parse(text) };
-	} catch (error) {
-		return {
-			failed: [
-				buildFailOpenLine(`the timings are not JSON (${String(error)})`),
-			],
-		};
-	}
+function timingsAt(file) {
+	const got = readJson(file);
+	if (got.state === "read") return { parsed: got.data };
+	if (got.state === "absent")
+		return { failed: [buildFailOpenLine(`the timings at ${file} are absent`)] };
+	const why =
+		got.error instanceof SyntaxError
+			? `the timings are not JSON (${String(got.error)})`
+			: got.error;
+	return { failed: [buildFailOpenLine(why)] };
 }
 
 /** @param {string} root @param {string} file @returns {string[]} */
 function reportForFile(root, file) {
-	const read = readTimingsJson(file);
+	const read = timingsAt(file);
 	return "failed" in read ? read.failed : reportForRun(root, read.parsed);
 }
 
@@ -458,7 +450,7 @@ function reportForFile(root, file) {
  * @returns {string[]}
  */
 function reportForVitestTimings(root, file) {
-	const read = readTimingsJson(file);
+	const read = timingsAt(file);
 	if ("failed" in read) return read.failed;
 	const vitestRecord = asObject(read.parsed);
 	if (vitestRecord === null)

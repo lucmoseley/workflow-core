@@ -362,17 +362,17 @@ describe("--isolated's env flag on the spawned child (mantahostels#2187)", () =>
 });
 
 describe("--full's reason on the spawned child (mantahostels#3207)", () => {
-	it("sets flag where the session typed --full itself", async () => {
+	it("sets full where the session typed --full itself", async () => {
 		expect(
 			readLaunch(await childEnv([SHARED_FLAG, "--full=coverage"])).full,
-		).toBe("flag");
+		).toBe(true);
 	});
 
 	it("clears it rather than omitting it on a run that is not full", async () => {
-		const env = await underOuterLaunch({ full: "flag" }, () =>
+		const env = await underOuterLaunch({ full: true }, () =>
 			childEnv([SHARED_FLAG, "-t", "x"]),
 		);
-		expect(readLaunch(env).full).toBeNull();
+		expect(readLaunch(env).full).toBe(false);
 	});
 });
 

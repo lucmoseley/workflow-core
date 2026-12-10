@@ -49,6 +49,7 @@ describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", (
 			"lib/child-failure.js",
 			"lib/deref.js",
 			"lib/entry-input.js",
+			"lib/file-read.js",
 			"lib/git-alias.js",
 			"lib/git-options.js",
 			"lib/git-read-memo.js",

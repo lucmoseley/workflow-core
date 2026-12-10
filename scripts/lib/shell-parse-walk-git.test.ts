@@ -388,11 +388,7 @@ describe('walkGit, scope "shared"', () => {
 	});
 
 	it("agrees with walkCommands over one parse", () => {
-		const parsed = parseCommand(
-			"git checkout x && gh issue list && ls",
-			[],
-			{},
-		);
+		const parsed = parseCommand("git checkout x && gh issue list && ls", {});
 		const calls: string[] = [];
 		walkGit(
 			parsed,
@@ -421,7 +417,7 @@ describe('walkGit, scope "shared"', () => {
 	});
 
 	it("records what joins each segment, a blank line handing its operator on (#4009)", () => {
-		expect(parseCommand("a && b || c; d | e & f\ng", [], {}).joins).toEqual([
+		expect(parseCommand("a && b || c; d | e & f\ng", {}).joins).toEqual([
 			"",
 			"a",
 			"o",
@@ -430,27 +426,19 @@ describe('walkGit, scope "shared"', () => {
 			"b",
 			"",
 		]);
-		expect(parseCommand("a &&\n b", [], {}).joins).toEqual(["", "a", "a"]);
-		const { segments, joins } = parseCommand("(a) && (b)", [], {});
+		expect(parseCommand("a &&\n b", {}).joins).toEqual(["", "a", "a"]);
+		const { segments, joins } = parseCommand("(a) && (b)", {});
 		expect(joins).toHaveLength(segments.length);
 	});
 
 	it("hands a carried operator across a blank line, and none where nothing is carried (#5099)", () => {
-		expect(parseCommand("a &&\n\n b", [], {}).joins).toEqual([
-			"",
-			"a",
-			"a",
-			"a",
-		]);
-		expect(parseCommand("a\n\n b", [], {}).joins).toEqual(["", "", ""]);
+		expect(parseCommand("a &&\n\n b", {}).joins).toEqual(["", "a", "a", "a"]);
+		expect(parseCommand("a\n\n b", {}).joins).toEqual(["", "", ""]);
 	});
 
 	it('codes the rest of a line a `)` closed as ")" (#5093)', () => {
-		expect(parseCommand("(a) >o && b", [], {}).joins.slice(-2)).toEqual([
-			")",
-			"a",
-		]);
-		expect(parseCommand("(a)\nb", [], {}).joins.slice(-2)).toEqual([")", ""]);
+		expect(parseCommand("(a) >o && b", {}).joins.slice(-2)).toEqual([")", "a"]);
+		expect(parseCommand("(a)\nb", {}).joins.slice(-2)).toEqual([")", ""]);
 	});
 
 	it("hands the arguments over raw, still masked", () => {
@@ -922,7 +910,7 @@ describe("path resolution through the git walk", () => {
 				const command = 'git -C "$UNSET_311" checkout x';
 				let inner: GitWalkRun | undefined;
 				walkGit(
-					parseCommand(command, [], {}),
+					parseCommand(command, {}),
 					() => {
 						inner = walkGitRun(command, { scope });
 					},

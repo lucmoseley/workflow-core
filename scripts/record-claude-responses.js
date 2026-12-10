@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const { asObject, isStrings } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { parseResumed } = require("./lib/bg-resume.js");
 const { caught } = require("./lib/caught.js");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const {
 	ATTACH_TIMEOUT_MS,
 	buildTypedAttach,
@@ -53,7 +53,7 @@ const POLL_MS = 1000;
  * @param {number} [timeout]
  */
 function claude(args, timeout) {
-	const r = spawnSync(claudeBin(), args, { encoding: "utf8", timeout });
+	const r = spawnRaw(claudeBin(), args, { timeout: timeout ?? NO_TIMEOUT });
 	if (r.error) throw r.error;
 	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
@@ -278,7 +278,7 @@ function resume(sessionId, original, copy, flags = []) {
 function attachExits(id) {
 	const offTerminal = claude(["attach", id], ATTACH_TIMEOUT_MS);
 	const [file, args, opts] = buildTypedAttach(id, SCRIPTED_PROMPT);
-	const onTerminal = spawnSync(file, args, { ...opts, encoding: "utf8" });
+	const onTerminal = spawnRaw(file, args, opts);
 	if (onTerminal.error) throw onTerminal.error;
 	return {
 		offTerminal: { status: offTerminal.status },
@@ -379,9 +379,8 @@ async function recordUsage() {
 	)
 		await new Promise((done) => setTimeout(done, USAGE_REFRESH_AGE_MS - ageMs));
 	const startMs = Date.now();
-	const r = spawnSync(claudeBin(), PROBE_ARGV, {
+	const r = spawnRaw(claudeBin(), PROBE_ARGV, {
 		cwd: PROBE_CWD,
-		encoding: "utf8",
 		stdio: ["ignore", "pipe", "pipe"],
 		timeout: PROBE_TIMEOUT_MS,
 	});

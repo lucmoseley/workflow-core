@@ -628,7 +628,7 @@ function scanCommand(st, command, idx) {
  * @returns {Verdict | null}
  */
 function scanSubject(text, depth, file, scan) {
-	const parsed = parseCommand(text, [], scan.ctx.vars);
+	const parsed = parseCommand(text, scan.ctx.vars);
 	/** @type {ScanState} */
 	const st = {
 		commands: listCommands(parsed),

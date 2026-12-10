@@ -1,7 +1,8 @@
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { childFailure } = require("./child-failure.js");
+const { runTickChild } = require("./child-spawn.js");
 const { procRoot } = require("./proc-root.mts");
 const { readProcTable } = require("./proc-table.js");
 const { buildScreenLines } = require("./screen-lines.js");
@@ -25,8 +26,12 @@ const PANEL_SCRIPT = "refill-panel.js";
  */
 function findPanelSizes({
 	root = procRoot(),
-	readSize = (tty) =>
-		execFileSync("stty", ["-F", tty, "size"], { encoding: "utf8" }),
+	readSize = (tty) => {
+		const r = runTickChild("stty", ["-F", tty, "size"]);
+		const failed = childFailure(r);
+		if (failed) throw new Error(failed);
+		return r.stdout;
+	},
 } = {}) {
 	/** @type {PanelSize[]} */
 	const sizes = [];

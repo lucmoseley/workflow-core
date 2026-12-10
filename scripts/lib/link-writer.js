@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { parseArgs } = require("node:util");
 const { ghAsync, parseErrLine } = require("./gh");
 const { pathTo, linkText } = require("./wait-graph.js");
@@ -572,12 +572,12 @@ function runCli(kind, argv) {
  * @returns {Outcome}
  */
 function runLinkSync(kind, args, { repo } = {}) {
-	const r = spawnSync(process.execPath, [__filename, kind, ...args, "--json"], {
-		encoding: "utf8",
+	const r = spawnRaw(process.execPath, [__filename, kind, ...args, "--json"], {
+		timeout: NO_TIMEOUT,
 		env: repo ? { ...process.env, WFC_LINK_REPO: repo } : process.env,
 	});
 	return (
-		parseOutcome(r.stdout ?? "") ??
+		parseOutcome(r.stdout) ??
 		otherFailure(
 			(r.stderr || r.error?.message || "")
 				.trim()

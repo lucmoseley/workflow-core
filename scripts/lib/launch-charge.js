@@ -1,14 +1,14 @@
 const { coldTscMb, warmTscMb } = require("./tsc-charge.mts");
 
-// measured 1,929 MB, the highest of six shard runs, #4592
-const SUITE_PEAK_MB = 1929;
+// measured 2,935 MiB, the highest RSS sum of 80 5-worker runs, rounded up, #7516
+const SUITE_PEAK_MB = 2950;
 
-// measured 543-1,539 MB over 33 part-suites at 1-5 workers, #3806
-const PART_BASE_MB = 380;
-// measured 543-1,539 MB over 33 part-suites at 1-5 workers, #3806
-const PART_WORKER_MB = 175;
-// measured 543-1,539 MB over 33 part-suites at 1-5 workers, #3806
-const PART_FILE_MB = 3;
+// measured 466-2,935 MiB over 912 part-suites at 1-5 workers, #7516
+const PART_BASE_MB = 860;
+// measured 466-2,935 MiB over 912 part-suites at 1-5 workers, #7516
+const PART_WORKER_MB = 300;
+// measured 466-2,935 MiB over 912 part-suites at 1-5 workers, #7516
+const PART_FILE_MB = 20;
 
 // measured 144-724 MB at 0-8 xdist workers, #4112
 const PYTEST_BASE_MB = 150;

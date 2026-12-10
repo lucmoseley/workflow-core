@@ -251,7 +251,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 
 	it("walks a -c string's moves when its word starts unquoted (#6530)", () => {
 		const command = `flock /l -c cd' /a; '"x\ngh x"`;
-		expect(parseCommand(command, [], {}).segments).toHaveLength(1);
+		expect(parseCommand(command, {}).segments).toHaveLength(1);
 		expect(runDirs(command)?.at(-1)).toEqual(["/a"]);
 	});
 
@@ -840,7 +840,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	});
 
 	it("unwraps the words once, however often it is asked", () => {
-		const parsed = parseCommand(`flock /l -c 'cd /a; gh x'`, [], {});
+		const parsed = parseCommand(`flock /l -c 'cd /a; gh x'`, {});
 		walkCommands(
 			parsed,
 			(cmd) => {
@@ -857,7 +857,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 describe("Command.runs — a -c string's cds stand its commands where the walk would (#5082)", () => {
 	const isDir = (p: string) => p === "/h" || p === "/a";
 	const eachRun = (command: string) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		const out: string[][] = [];
 		walkCommands(
 			parsed,
@@ -905,7 +905,7 @@ describe("Command.runs — a -c string's cds stand its commands where the walk w
 
 describe("ghRuns — each gh call a command runs, its echoed text and cwd (#6663)", () => {
 	const eachGh = (command: string) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		const out: {
 			args: string[];
 			repo: string | null;

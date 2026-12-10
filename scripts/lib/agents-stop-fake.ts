@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { buildJobIdWord } from "./claude-stub.ts";
+import { buildJobIdWord, writeClaudeStub } from "./claude-stub.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 export type StopKind = "ok" | "noJob";
@@ -161,3 +161,11 @@ export function buildStopBranch(
 		.filter(Boolean)
 		.join("\n");
 }
+
+export const buildLiveEnv = (dir: string, ...sessions: string[]) => ({
+	WFC_CLAUDE_BIN: writeClaudeStub(path.join(dir, "claude"), [
+		buildAgentsBranch(
+			sessions.map((sessionId) => buildListedRow({ sessionId })),
+		),
+	]),
+});

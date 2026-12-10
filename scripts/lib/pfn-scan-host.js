@@ -1,11 +1,12 @@
 // #5804
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { asObject } = require("./json-shape.mts");
 const { curlBin } = require("./registry-call.js");
 const { readSize } = require("./file-size.js");
+const { openBitmapDump } = require("./kernel-dump.mts");
 const { runCommand } = require("./run-command.js");
 const scan = require("./pfn-scan.js");
 const { writeFd } = require("./write-fd.js");
@@ -13,9 +14,6 @@ const { powershellBin, toWin } = require("./windows-host.js");
 
 const diagDir = () => process.env.WFC_DIAG_DIR || "/mnt/c/diag/5743";
 const SYMBOL_SERVER = "https://msdl.microsoft.com/download/symbols";
-// guess, #5804
-const MAX_OUT = 64 * 1024 * 1024;
-
 /**
  * @param {string} dump
  * @param {string} symbolDir
@@ -26,20 +24,20 @@ function spawnCdb(dump, symbolDir, commands, work) {
 	const file = path.join(work, "commands.txt");
 	fs.writeFileSync(file, `${commands.join("\r\n")}\r\n`);
 	const cdb = process.env.WFC_CDB || "cdbARM64.exe";
-	const r = spawnSync(
+	const r = spawnRaw(
 		powershellBin(),
 		[
 			"-NoProfile",
 			"-Command",
 			`& '${cdb}' -z '${toWin(dump)}' -y '${toWin(symbolDir)}' -cf '${toWin(file)}'`,
 		],
-		{ encoding: "utf8", maxBuffer: MAX_OUT },
+		{ timeout: NO_TIMEOUT },
 	);
 	if (r.error) throw new Error(`cdb: ${r.error.message}`);
 	return {
 		status: r.status,
-		stdout: (r.stdout ?? "").replace(/\r/g, ""),
-		stderr: (r.stderr ?? "").replace(/\r/g, ""),
+		stdout: r.stdout.replace(/\r/g, ""),
+		stderr: r.stderr.replace(/\r/g, ""),
 	};
 }
 
@@ -119,12 +117,18 @@ function scanDump(dump) {
 			],
 			work,
 		);
-		const result = scan.emptyScan(layout);
 		const read = parts.filter((p) => readSize(p.file) === p.bytes);
-		for (const p of read)
-			scan.scanInto(result, layout, p.first, fs.readFileSync(p.file));
-		for (const p of read)
-			scan.flagRareInto(result, layout, p.first, fs.readFileSync(p.file));
+		const physical = openBitmapDump(dump);
+		const result = scan.emptyScan(layout, physical);
+		try {
+			for (const p of read)
+				scan.scanInto(result, layout, p.first, fs.readFileSync(p.file));
+			for (const p of read)
+				scan.revisitInto(result, layout, p.first, fs.readFileSync(p.file));
+			if (!("why" in physical)) scan.checkPtes(result, layout, physical);
+		} finally {
+			if (!("why" in physical)) physical.close();
+		}
 		if (result.read === BigInt(0))
 			throw new Error("no PFN entry could be read from the dump");
 		return result;

@@ -48,7 +48,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			expect(args).not.toContain(FULL_WITH_CAUSE);
 		});
 
-		it('writes the certificate\'s scope carrying full: "flag" (mantahostels#3207)', async () => {
+		it("writes the certificate's scope carrying full: true (mantahostels#3207)", async () => {
 			const dir = repoWithDeps();
 			let env: Record<string, string> = {};
 			await main([FULL_WITH_CAUSE], {
@@ -67,7 +67,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					return fakeChild({ code: 0 });
 				},
 			});
-			expect(readLaunch(env).full).toBe("flag");
+			expect(readLaunch(env).full).toBe(true);
 			expect(readLaunch(env).fullCause).toBe("coverage");
 		});
 

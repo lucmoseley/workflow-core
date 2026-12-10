@@ -5,6 +5,7 @@ const { noop } = require("./noop.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
 const { hostRoot } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
+const { readText } = require("./file-read.js");
 const { isObject, isStringRecord, isStrings } = require("./json-shape.mts");
 
 /** @type {typeof import("./write-fd.js").writeFd} */
@@ -409,14 +410,11 @@ function parseConfigText(text, file) {
  * @returns {Record<string, unknown>}
  */
 function parseConfigFile(file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return {};
-		throw configError(file, "does not parse", err);
-	}
-	return parseConfigText(text, file);
+	const got = readText(file);
+	if (got.state === "absent") return {};
+	if (got.state === "unreadable")
+		throw configError(file, "does not parse", got.error);
+	return parseConfigText(got.data, file);
 }
 
 /**

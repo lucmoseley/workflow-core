@@ -7,6 +7,7 @@ import type {
 	GitCall,
 	GitWalkOpts,
 	GitWalkPorts,
+	ParseEnv,
 	RunScript,
 	WalkBase,
 	WalkPorts,
@@ -26,11 +27,11 @@ export const textIfRead = (script: RunScript | undefined) =>
 export const FIRST_QUOTED = `${QUOTED}0${SENTINEL_BYTE}`;
 export const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
 export const placedTexts = (command: string) =>
-	placeSegments(parseCommand(command, [], {})).map(
+	placeSegments(parseCommand(command, {})).map(
 		(p) => p && command.slice(p.from, p.to),
 	);
 export const writtenSegments = (command: string) => {
-	const { segments, spans } = parseCommand(command, [], {});
+	const { segments, spans } = parseCommand(command, {});
 	return segments.map((s) => asWritten(s, spans));
 };
 export const INTEGER_WRITES = [
@@ -63,10 +64,11 @@ export const ENV = { CLAUDE_PROJECT_DIR: SHARED };
 export const buildBase = (over: Partial<WalkBase> = {}): WalkBase => ({
 	cwd: "/start",
 	fallbackCwd: SHARED,
-	vars: {},
 	isDir: () => false,
 	...over,
 });
+
+export type WalkOver = Partial<WalkPorts> & Partial<ParseEnv>;
 
 export const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
 	...buildBase(),
@@ -80,14 +82,13 @@ export const replayPorts = (everyPass: boolean): Partial<WalkBase> =>
 export const walkMap = <T>(
 	command: string,
 	fn: (cmd: Command) => T,
-	over: Partial<WalkPorts> = {},
+	{ vars = {}, ...over }: WalkOver = {},
 ): T[] => {
 	const out: T[] = [];
-	const ports = buildPorts(over);
 	walkCommands(
-		parseCommand(command, [], ports.vars),
+		parseCommand(command, vars),
 		(cmd) => out.push(fn(cmd)),
-		ports,
+		buildPorts(over),
 	);
 	return out;
 };
@@ -98,7 +99,7 @@ export const scriptTexts = (command: string) =>
 	);
 
 export const walkWritten = (command: string): string[] => {
-	const parsed = parseCommand(command, [], {});
+	const parsed = parseCommand(command, {});
 	const out: string[] = [];
 	walkCommands(
 		parsed,
@@ -109,7 +110,7 @@ export const walkWritten = (command: string): string[] => {
 };
 
 export const walkLeadingAndWords = (command: string) => {
-	const { spans } = parseCommand(command, [], {});
+	const { spans } = parseCommand(command, {});
 	const written = (ws: string[]) => ws.map((w) => asWritten(w, spans));
 	return walkMap(command, (c) => [written(c.leading), written(c.words)]);
 };
@@ -128,7 +129,7 @@ export const substitutionRuns = (command: string) =>
 export const bracket = (words: string[]) =>
 	words.length > 0 ? words.map((w) => `[${w}]`).join("") : "[]";
 
-export const shown = (command: string, over: Partial<WalkPorts> = {}) =>
+export const shown = (command: string, over: WalkOver = {}) =>
 	walkMap(command, (c) => `${bracket([c.segment, ...c.words])}\n`, over).join(
 		"",
 	);
@@ -168,17 +169,17 @@ export interface GitWalkRun {
 export const walkGitWith = (
 	command: string,
 	opts: Partial<GitWalkOpts>,
-	over: Partial<GitWalkPorts>,
+	{ vars = ENV, ...over }: Partial<GitWalkPorts> & Partial<ParseEnv>,
 ): GitWalkRun => {
 	const run: GitWalkRun = { out: "", calls: [], logged: [], details: [] };
 	walkGit(
-		parseCommand(command, [], {}),
+		parseCommand(command, vars),
 		(call) => {
 			run.calls.push(call);
 			run.out += `${bracket([call.segment, call.sub, call.tree, ...call.args])}\n`;
 		},
 		{
-			...buildBase({ fallbackCwd: SHARED, vars: ENV }),
+			...buildBase({ fallbackCwd: SHARED }),
 			judged: null,
 			treeClass,
 			log: (what, detail) => {
@@ -209,7 +210,7 @@ export const repoWalk = (command: string, cwd?: string) =>
 
 export const wordsOf = (command: string) => walkMap(command, (c) => c.words);
 
-export const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
+export const lastRun = (command: string, over: WalkOver = {}) =>
 	walkMap(
 		command,
 		(c) => c.words.map((w) => literal(w, c.spans).text),

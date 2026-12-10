@@ -1,9 +1,10 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
 
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./child-spawn.js");
 const { readCommit } = require("./commit-sha.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { gitReader } = require("./git.js");
 const guardDigest = require("./guard-digest.js");
 const { ANCHORS, parseRows } = require("./registry-anchors-file.js");
@@ -47,12 +48,14 @@ function extractHead(git) {
 	const tar = path.join(dir, ".head.tar");
 	const archived = git(["archive", "--format=tar", "-o", tar, "HEAD"], []);
 	if (!archived.ok) return { dir, error: archived.why };
-	const x = spawnSync("tar", ["-xf", tar, "-C", dir], { encoding: "utf8" });
+	const x = spawnRaw("tar", ["-xf", tar, "-C", dir], {
+		timeout: CHILD_TIMEOUT_MS,
+	});
 	fs.rmSync(tar, { force: true });
 	if (x.error || x.status !== 0)
 		return {
 			dir,
-			error: `tar could not unpack HEAD: ${x.error?.message ?? String(x.stderr).trim()}`,
+			error: `tar could not unpack HEAD: ${x.error?.message ?? x.stderr.trim()}`,
 		};
 	return { dir, error: null };
 }
@@ -74,8 +77,9 @@ function readShallow(root, git) {
 	const p = git(["rev-parse", "--git-path", "shallow"], []);
 	if (!p.ok) return new Set();
 	const file = path.resolve(root, p.out.trim());
-	if (!fs.existsSync(file)) return new Set();
-	return new Set(fs.readFileSync(file, "utf8").split("\n").filter(Boolean));
+	const text = dataOrThrow(readText(file));
+	if (text === null) return new Set();
+	return new Set(text.split("\n").filter(Boolean));
 }
 
 /**
