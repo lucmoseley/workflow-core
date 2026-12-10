@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const { spawnSync } = require("node:child_process");
+const { withoutLateEpipe } = require("./lib/child-failure.js");
 const {
 	execGit,
 	gitCommonDirOrThrow,
@@ -35,6 +36,7 @@ const {
 } = require("./lib/stryker-directive.js");
 const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 const USAGE =
 	"usage: node mutation-hold-gate.js [--due | --pre-lock | --seed]   (from .husky/pre-commit, commit-paths with a flag, or --seed by hand)\n";
@@ -367,16 +369,20 @@ function scriptsOf(file, source) {
  * @returns {{files: ReadComments} | {error: string}}
  */
 function readCommentsInChild(root, strykerConfig, entries) {
-	const timeout =
-		Number(process.env.WFC_MUTATION_COMMENTS_TIMEOUT_MS) || COMMENTS_TIMEOUT_MS;
-	const r = spawnSync(process.execPath, [STRYKER_COMMENTS], {
-		input: JSON.stringify({ root, strykerConfig, entries }),
-		encoding: "utf8",
-		// #2727
-		stdio: ["pipe", "ignore", "pipe", "pipe"],
-		maxBuffer: CHILD_MAX_BUFFER,
-		timeout,
-	});
+	const timeout = envNumber(
+		"WFC_MUTATION_COMMENTS_TIMEOUT_MS",
+		COMMENTS_TIMEOUT_MS,
+	);
+	const r = withoutLateEpipe(
+		spawnSync(process.execPath, [STRYKER_COMMENTS], {
+			input: JSON.stringify({ root, strykerConfig, entries }),
+			encoding: "utf8",
+			// #2727
+			stdio: ["pipe", "ignore", "pipe", "pipe"],
+			maxBuffer: CHILD_MAX_BUFFER,
+			timeout,
+		}),
+	);
 	if (caught(r.error).code === "ETIMEDOUT")
 		return { error: `timed out after ${timeout} ms` };
 	/** @type {unknown} */

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	holderAlive,
 	readCurrentBootId,
@@ -16,7 +16,12 @@ import {
 	LANDER_GIT_TIMEOUT_MS,
 	PUSH_TIMEOUT_MS,
 } from "./lander-git.js";
-import { readHeldExit, stallFindings, supervision } from "./landing-stall.js";
+import {
+	readHeldExit,
+	stallFindings,
+	startGraceMs,
+	supervision,
+} from "./landing-stall.js";
 import { recordWake } from "./machine-clock.js";
 import { INSTALL_TIMEOUT_MS } from "./npm-ci-staging.js";
 import { FILING_TIMEOUT_MS } from "./queue-issue.js";
@@ -483,5 +488,14 @@ describe("supervision", () => {
 		expect(
 			supervision(reading({ heartbeat: live, movedAt: stale(1) })),
 		).toEqual({ start: true, ticket: null });
+	});
+});
+
+describe("the landing-stall start grace (#7386)", () => {
+	it("keeps the 15 s grace under a garbled override, and takes 0", () => {
+		vi.stubEnv("WFC_LANDER_START_GRACE_MS", "soon");
+		expect(startGraceMs()).toBe(15_000);
+		vi.stubEnv("WFC_LANDER_START_GRACE_MS", "0");
+		expect(startGraceMs()).toBe(0);
 	});
 });

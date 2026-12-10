@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { braced } from "./shell-expansion-testkit.ts";
 import { walkMap } from "./shell-parse-testkit.ts";
 
 const runWords = (command: string) =>
@@ -20,11 +21,61 @@ describe("bash's keyword option, which makes every NAME=value word an assignment
 		"set -$o; git commit",
 		"set -e $o; git commit",
 		"eval 'set -k'; git commit",
-		"bash $flags -c 'git commit'",
 		"env SHELLOPTS=$v bash -c 'git commit'",
-		"bash -k -c 'git commit'",
-	])("reads keyword mode as maybe on for every command of %s", (command) => {
-		expect(keywords(command).every(Boolean)).toBe(true);
+		"set -{e,k}; git commit",
+		"set -o key{word,}; git commit",
+		"set $'-\\x6b'; git commit",
+		"set -o key*; git commit",
+		"s=set; $s -o key$x; git commit",
+		`a="set -o key"; ${braced("a")}word; git commit`,
+		"if x; then $s -k; fi; git commit",
+	])("reads keyword mode as maybe on by the last command of %s", (command) => {
+		expect(keywords(command).at(-1)).toBe(true);
+	});
+
+	it("reads keyword mode as off before the command that may turn it on", () => {
+		expect(keywords("git status; $s -o key$x; git commit")).toEqual([
+			false,
+			false,
+			true,
+		]);
+	});
+
+	it.each([
+		"curl -k https://example.com; git commit",
+		"git commit -m 'fix keyword'",
+		"trap 'rm -f x' EXIT; git commit",
+		"$EDITOR f; git commit",
+		"set -- $args; git commit",
+	])(
+		"over-reads keyword mode as maybe on, failing closed, for %s",
+		(command) => {
+			expect(keywords(command).at(-1)).toBe(true);
+		},
+	);
+
+	it.each([
+		["bash -k -c 'git commit'", true],
+		["bash -o keyword -c 'git commit'", true],
+		["x=word; bash -o key$x -c 'git commit'", true],
+		["env $v bash -c 'git commit'", true],
+		["env -u X $v bash -c 'git commit'", true],
+		["env A=$x bash -c 'git commit'", false],
+		["bash -e -c 'git commit'", false],
+		["bash -o pipefail -c 'git commit'", false],
+	])("reads keyword mode for the -c script of %s as %s", (command, on) => {
+		expect(
+			walkMap(command, (c) => c.runs().at(-1)?.launched?.innermost.keyword).at(
+				-1,
+			),
+		).toBe(on);
+	});
+
+	it("leaves the outer shell's keyword mode off after a child shell launched with keyword mode", () => {
+		expect(keywords("x=word; bash -o key$x -c 'true'; git commit")).toEqual([
+			false,
+			false,
+		]);
 	});
 
 	it("reads keyword mode on from an inherited SHELLOPTS holding it", () => {
@@ -38,6 +89,9 @@ describe("bash's keyword option, which makes every NAME=value word an assignment
 		"set -e; git commit",
 		"set -o pipefail; git commit",
 		"git commit --keep",
+		"$u FOO=1 git commit",
+		"bash <<'END'\n$u FOO=1 git commit\nEND",
+		"bash -c '$e FOO=1 git commit'",
 	])("reads keyword mode as off for %s", (command) => {
 		expect(keywords(command).some(Boolean)).toBe(false);
 	});

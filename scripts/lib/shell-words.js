@@ -823,6 +823,25 @@ function allexportFlagged(flags) {
 	return on;
 }
 
+const UNREAD_EXPANSION = /[{*?[]/;
+
+/** #7357 @param {(string | null)[]} flags */
+function keywordFlagged(flags) {
+	const { options, unknown } = parseShellOptions(flags);
+	return (
+		unknown ||
+		options.some(
+			(o) =>
+				o.on &&
+				(o.name === "-k" ||
+					(o.name === "-o" &&
+						(typeof o.value !== "string" ||
+							o.value === "keyword" ||
+							UNREAD_EXPANSION.test(o.value)))),
+		)
+	);
+}
+
 /** #6737 */
 const SHELL_STARTUP_SOURCING = new Set([
 	"-i",
@@ -996,6 +1015,7 @@ const WRAPPERS = new Map([
  * @typedef {object} ScriptLaunch
  * @property {boolean} lastpipe
  * @property {boolean} lastpipeEnv
+ * @property {boolean} keyword #7357
  */
 
 /** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
@@ -1240,28 +1260,41 @@ const SPACE = " \t\n\v\f\r";
 
 const WORD_START_AFTER = `${SPACE};&|()`;
 
-const REDIRECT_OPS = [
-	"&>>",
-	"&>",
-	">>",
-	">|",
-	">&",
-	"<<<",
-	"<<-",
-	"<<",
-	"<>",
-	"<&",
-];
+const REDIRECT_OPERATOR_KINDS = /** @type {const} */ ({
+	"&>>": "append",
+	"&>": "truncate",
+	">>": "append",
+	">|": "clobber",
+	">&": "descriptor-copy",
+	"<<<": "here-string",
+	"<<-": "heredoc",
+	"<<": "heredoc",
+	"<>": "read-write",
+	"<&": "descriptor-copy",
+	">": "truncate",
+	"<": "read",
+});
+
+/**
+ * @typedef {keyof typeof REDIRECT_OPERATOR_KINDS} RedirectOperator
+ * @typedef {Exclude<(typeof REDIRECT_OPERATOR_KINDS)[RedirectOperator], "descriptor-copy">} OperatorKind
+ */
+
+const REDIRECT_OPERATORS = /** @type {RedirectOperator[]} */ (
+	Object.keys(REDIRECT_OPERATOR_KINDS)
+);
 
 const REDIRECT_FD = `(?:[0-9]+|\\{${NAME}\\})`;
 
-/** @param {readonly string[]} table @param {string} text @param {number} at */
+/**
+ * @template {string} T
+ * @param {readonly T[]} table @param {string} text @param {number} at
+ */
 const operatorAt = (table, text, at) =>
 	table.find((op) => text.startsWith(op, at));
 
 /** @param {string} text */
-const redirectOperatorAt = (text) =>
-	operatorAt(REDIRECT_OPS, text, 0) ?? text.charAt(0);
+const redirectOperatorAt = (text) => operatorAt(REDIRECT_OPERATORS, text, 0);
 
 const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
@@ -1765,7 +1798,8 @@ module.exports = {
 	EXPANSION_PAIRS,
 	SPACE,
 	WORD_START_AFTER,
-	REDIRECT_OPS,
+	REDIRECT_OPERATORS,
+	REDIRECT_OPERATOR_KINDS,
 	REDIRECT_FD,
 	redirectOperatorAt,
 	operatorAt,
@@ -1829,6 +1863,8 @@ module.exports = {
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
 	allexportFlagged,
+	keywordFlagged,
+	UNREAD_EXPANSION,
 	SHELLS,
 	stepGitOptions,
 	ghCall,

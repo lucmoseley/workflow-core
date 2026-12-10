@@ -2,7 +2,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	buildHookedRepo,
 	heard,
@@ -11,6 +11,7 @@ import {
 	UNTIL_GATE,
 } from "./lib/after-commit-testkit.ts";
 import { readText } from "./lib/file-read.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 describe("the after-commit run a signal ends", () => {
 	it(
@@ -44,7 +45,7 @@ describe("the after-commit run a signal ends", () => {
 			await repo.started(first.sha);
 			const pid = repo.readRun()?.pid ?? 0;
 			spawnSync("kill", ["-KILL", "--", `-${pid}`]);
-			await vi.waitFor(() => {
+			await waitUntil("the killed run's process to be gone", () => {
 				const cmdline = readText(`/proc/${pid}/cmdline`);
 				expect(
 					cmdline.state === "read" && cmdline.data.includes("after-commit-run"),

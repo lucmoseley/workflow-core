@@ -11,7 +11,7 @@ if ! declare -F sp_core_root >/dev/null 2>&1; then
 fi
 
 review_standards_base() {
-  local root
+  local root=""
   if declare -F gr_root >/dev/null 2>&1; then
     root="$(gr_root)"
     [[ -n "$root" && -f "$root/self-plugin/hooks/hooks.json" ]] || root=""

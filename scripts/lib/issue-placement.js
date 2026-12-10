@@ -8,7 +8,7 @@ const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
  *   sessionName: (session: string) => string,
  *   claimFirstInPrompt: (promptId: string) => boolean,
  * }} PlacementPorts
- * @typedef {{ orphanWhy: string, takesChoices: string }} PlacementRules
+ * @typedef {{ orphanWhy: string, options: string, takesChoices: string }} PlacementRules
  * @typedef {import("./kit-context.js").KitContext & PlacementPorts & { session: string }} PlacementContext
  */
 
@@ -52,7 +52,7 @@ const createdIn = (out) => [
 ];
 
 /** @param {string} line */
-function takesChoice(line) {
+function parseTakesChoice(line) {
 	const [, label, meaning, command] = line
 		.split("|")
 		.map((c) => c.trim().replaceAll("`", ""));
@@ -63,6 +63,18 @@ function takesChoice(line) {
 	);
 	const slash = command?.startsWith("/") ? command.split(" ")[0] : "";
 	return slash ? `${label} (${slash} — ${what})` : `${label} (${what})`;
+}
+
+/** @param {string} rule */
+function parsePlacementOptions(rule) {
+	const paras = rule.split("\n\n");
+	const list = paras.findIndex((p) =>
+		p.split("\n").every((l) => l.startsWith("- ")),
+	);
+	const lead = paras[list - 1];
+	if (lead === undefined) return "";
+	const cut = lead.lastIndexOf(". ");
+	return `${cut < 0 ? lead : lead.slice(cut + 2)}\n${paras[list]}`;
 }
 
 /**
@@ -93,9 +105,14 @@ function readRules(ctx) {
 		orphanWhy:
 			(unplacedRead && unplaced.slice(0, unplaced.indexOf(". ") + 1)) ||
 			unplaced,
+		options: unplacedRead ? parsePlacementOptions(unplaced) : "",
 		takesChoices:
 			(vocabularyRead &&
-				vocabulary.split("\n").map(takesChoice).filter(Boolean).join(", ")) ||
+				vocabulary
+					.split("\n")
+					.map(parseTakesChoice)
+					.filter(Boolean)
+					.join(", ")) ||
 			vocabulary.replace(/\.$/, ""),
 	};
 }
@@ -106,9 +123,6 @@ function readRules(ctx) {
  */
 const linkLine = (parent, child) =>
 	`scripts/link-sub-issue.sh ${parent} ${child} — it resolves the database id, POSTs it as a number and verifies from the parent side.`;
-
-const CARD_OR_CROSS_CUTTING =
-	'carries a roadmap card (a "<card-id> — …" title) or is cross-cutting work with no single originator';
 
 /** @param {string} name */
 const issueOfName = (name) => /^[A-Za-z]+ +(\d+):/.exec(name)?.[1] ?? "";
@@ -132,13 +146,20 @@ function createsIssue(subject, ctx) {
 }
 
 /**
+ * @param {PlacementRules} rules
+ * @param {string} legend
+ */
+const optionsFor = (rules, legend) =>
+	`${rules.options ? `\n\n${rules.options}\n\n` : " "}Here ${legend}; B already exists, so standalone means saying so in its body.`;
+
+/**
  * @param {boolean} place
  * @param {PlacementRules} rules
  */
 function backgroundedAsk(place, rules) {
 	const ask = `You ran \`gh issue create\`, but this hook cannot see which issue it made: the call was backgrounded, so its output is the job stub rather than the issue URL. Read the number from the job's output file, then give it a takes: label — ${TAKES_FIELD}. Pick one: ${rules.takesChoices}.`;
 	const placing = place
-		? ` Place it too: ${rules.orphanWhy} Make it a sub-issue of whichever issue spawned it, or say in its body that it is deliberately standalone. To link once you have the number: ${linkLine("<parent>", "<child>")}`
+		? ` Place it too: ${rules.orphanWhy}${optionsFor(rules, "B is the issue it made, and A whichever issue spawned it, if any")} To link once you have the number: ${linkLine("<parent>", "<child>")}`
 		: "";
 	return `${ask}${placing} Rules: docs/agents/triage-labels.md and docs/agents/issue-tracker.md, "Placing a new issue".`;
 }
@@ -188,8 +209,8 @@ function placeAsk(created, sessionIssue, rules) {
 	const link = `To link: ${linkLine("<parent>", created)} Rules: docs/agents/issue-tracker.md, "Placing a new issue".`;
 	const opening = `Place it before anything else: ${rules.orphanWhy}`;
 	if (!sessionIssue)
-		return `You created #${created}. ${opening} If it was spawned by another issue — split out of it, or surfaced while implementing it — make it that issue's sub-issue, or that issue's own parent's where it is takes:implement, takes:human or a map question (#5915). If it ${CARD_OR_CROSS_CUTTING}, leave it standalone and say so in its body. ${link}`;
-	return `You created #${created} while working #${sessionIssue}. ${opening} Choose one — (a) #${created} exists because of #${sessionIssue} (split out of it, surfaced while implementing it) → make it a sub-issue of #${sessionIssue} where #${sessionIssue} takes children (a spec, map, brief or takes:children), else give it #${sessionIssue}'s own parent — a takes:implement, takes:human or map question with a child is held back as a container (#5915); (b) #${created} is peer work that #${sessionIssue}'s own parent owns, not caused by #${sessionIssue} → give it that same parent (gh api repos/{owner}/{repo}/issues/${sessionIssue} --jq .parent_issue_url); (c) #${created} ${CARD_OR_CROSS_CUTTING} → leave it standalone and say so in its body. ${link}`;
+		return `You created #${created}. ${opening}${optionsFor(rules, `B is #${created}, and A whichever issue spawned it, if any`)} ${link}`;
+	return `You created #${created} while working #${sessionIssue}. ${opening}${optionsFor(rules, `A is #${sessionIssue} and B is #${created}; A's own parent is gh api repos/{owner}/{repo}/issues/${sessionIssue} --jq .parent_issue_url`)} ${link}`;
 }
 
 /**

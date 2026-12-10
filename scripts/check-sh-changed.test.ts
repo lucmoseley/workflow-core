@@ -147,7 +147,7 @@ it("waits on the shellcheck lock a neighbour holds, and says so (#2627)", async 
 	stub(root, bin);
 	fs.appendFileSync(path.join(root, "scripts", "a.sh"), "echo more\n");
 	const lock = path.join(gateTmpdir(root), "wfc-shellcheck.lock");
-	const held = holdLock(lock);
+	const held = await holdLock(lock);
 	try {
 		const child = spawn(commandPath("bash"), [SCRIPT], {
 			cwd: root,

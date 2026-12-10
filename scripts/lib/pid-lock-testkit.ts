@@ -1,11 +1,12 @@
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, onTestFinished, vi } from "vitest";
+import { expect, onTestFinished } from "vitest";
 import { endedPid } from "./arbiter-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
 import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
+import { waitUntil } from "./wait-for.ts";
 
 const YEAR_MS = 365 * 24 * 3_600_000;
 
@@ -41,14 +42,15 @@ export async function liveScriptProcess(script: string) {
 	died.catch(noop);
 	await Promise.race([
 		died,
-		vi.waitFor(
+		waitUntil(
+			"the holder to exec its script",
 			() => {
 				if (proc.exitCode !== null || proc.signalCode !== null) return;
 				expect(
 					fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0"),
 				).toContain(script);
 			},
-			{ timeout: EXEC_WAIT_MS, interval: EXEC_POLL_MS },
+			{ timeoutMs: EXEC_WAIT_MS, intervalMs: EXEC_POLL_MS },
 		),
 	]);
 	return pid;

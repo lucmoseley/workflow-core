@@ -23,6 +23,7 @@ import { writeClaudeStub } from "./claude-stub.ts";
 import { readText } from "./file-read.js";
 import { writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { withStopClockLeft } from "./hook-deadline-testkit.ts";
+import { waitUntil } from "./wait-for.ts";
 
 const liveness: typeof import("./agent-liveness.js") = createRequire(
 	__filename,
@@ -231,12 +232,12 @@ describe("the oracle times out (mantahostels#1900)", () => {
 			expect(liveness.listedAgents().why).toContain("ETIMEDOUT");
 			const log = readText(pids);
 			if (log.state === "unreadable") throw log.error;
-			children =
+			const read =
 				log.state === "read" ? log.data.trim().split("\n").filter(Boolean) : [];
-			// guess, #5529
-			for (let i = 0; i < 20 && children.some(running); i++)
-				await new Promise((r) => setTimeout(r, 50));
-			expect(children.filter(running)).toEqual([]);
+			children = read;
+			await waitUntil("the children to die", () =>
+				expect(read.filter(running)).toEqual([]),
+			);
 		}
 		expect(children).toHaveLength(childrenOfAllReads);
 	});

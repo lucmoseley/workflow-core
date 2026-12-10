@@ -4,7 +4,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { withoutGitRedirects } from "./lib/git-local-env.js";
 import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
@@ -22,6 +22,7 @@ import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { stripNodeExt } from "./lib/test-kind.mts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const temps = registerTempCleanup();
 
@@ -200,9 +201,6 @@ function hook(staged: Record<string, string>, opts: HookOpts = {}) {
 	};
 }
 
-// guess: a loaded machine's worst for the rows before it, #5188
-const READY_MS = 20_000;
-
 async function hookSignalled(id: string, signal: NodeJS.Signals) {
 	const { root, log, args, options } = hookCall(SCRIPT, {
 		act: `${id}:scratch`,
@@ -221,17 +219,15 @@ async function hookSignalled(id: string, signal: NodeJS.Signals) {
 		(resolve) => sh.on("exit", (code, sig) => resolve({ code, signal: sig })),
 	);
 	const ready = path.join(root, "ready");
-	await vi.waitFor(() => expect(fs.existsSync(ready)).toBe(true), {
-		timeout: READY_MS,
-		interval: 50,
-	});
+	await waitUntil("the dispatcher to be ready", () =>
+		expect(fs.existsSync(ready)).toBe(true),
+	);
 	const dispatcher = Number(fs.readFileSync(ready, "utf8"));
 	process.kill(-(sh.pid ?? 0), signal);
 	const shell = await ended;
-	await vi.waitFor(() => expect(isDead(dispatcher)).toBe(true), {
-		timeout: 10_000,
-		interval: 50,
-	});
+	await waitUntil("the dispatcher to die", () =>
+		expect(isDead(dispatcher)).toBe(true),
+	);
 	await closed;
 	return { shell, err, ...left(root, log) };
 }

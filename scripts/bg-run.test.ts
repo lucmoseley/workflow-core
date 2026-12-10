@@ -16,7 +16,6 @@ import {
 	BOUNDED,
 	bgRunRoot,
 	buildEnv,
-	CEILING_MS,
 	check,
 	createDirLate,
 	expectMidCommand,
@@ -24,7 +23,6 @@ import {
 	KILLED_LIFETIME_S,
 	parseFirstLine,
 	pastStale,
-	poll,
 	QUICK_BEAT,
 	readKillLines,
 	readWatcherPids,
@@ -41,13 +39,13 @@ import {
 	untilPublished,
 	untilVerdict,
 	WIDE_MISSING,
-	waitFor,
 } from "./lib/bg-run-testkit.ts";
 import { ignoreFailure } from "./lib/caught.js";
 import { commandPath } from "./lib/command-path-testkit.ts";
 import type { GateDenial } from "./lib/gate-wait.js";
 import { waitForGate } from "./lib/gate-wait.js";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { WAIT_CEILING_MS, waitUntil } from "./lib/wait-for.ts";
 
 bgRunRoot();
 
@@ -231,7 +229,7 @@ describe("wait", () => {
 		);
 		await untilPublished("midfinish");
 		const waiting = spawnWait("midfinish", "60");
-		await waitFor("wait to poll the run RUNNING", () =>
+		await waitUntil("wait to poll the run RUNNING", () =>
 			readPolls().wait.includes("2"),
 		);
 		writeFileSync(go, "");
@@ -263,7 +261,7 @@ describe("wait", () => {
 		);
 		await untilPublished("midkill");
 		const waiting = spawnWait("midkill", "60");
-		await waitFor("wait to poll the run RUNNING", () =>
+		await waitUntil("wait to poll the run RUNNING", () =>
 			readPolls().wait.includes("2"),
 		);
 		expectMidCommand("midkill", runChild.pid);
@@ -330,7 +328,7 @@ describe("the run-directory creation race", () => {
 			buildEnv({ WFC_BG_WATCH_FORK_DELAY_S: "3" }),
 		);
 		try {
-			await waitFor(
+			await waitUntil(
 				"the re-run to move the first run aside",
 				() => !existsSync(join(root, "moved", "status")),
 			);
@@ -439,7 +437,7 @@ describe("a check overlapping a same-name re-run (#3097)", () => {
 	const gate = () => join(root, "gate");
 	const openGate = (point: string) => writeFileSync(`${gate()}.${point}`, "");
 	const atGate = (point: string) =>
-		waitFor(`the check to hold at ${point}`, () =>
+		waitUntil(`the check to hold at ${point}`, () =>
 			existsSync(`${gate()}.${point}.waiting`),
 		);
 
@@ -478,7 +476,7 @@ describe("a check overlapping a same-name re-run (#3097)", () => {
 			await atGate("1");
 			toGrave("regraved", 1);
 			openGate("1");
-			await waitFor("the check to look again", () => readPolls().missing > 0);
+			await waitUntil("the check to look again", () => readPolls().missing > 0);
 			expect(
 				run(["run", "regraved", "sh", "-c", "echo second-output"]).status,
 			).toBe(0);
@@ -507,7 +505,7 @@ describe("a check overlapping a same-name re-run (#3097)", () => {
 			await atGate("1");
 			toGrave("twice", 1);
 			openGate("1");
-			await waitFor("the check to look again", () => readPolls().missing > 0);
+			await waitUntil("the check to look again", () => readPolls().missing > 0);
 			expect(run(["run", "twice", "true"]).status).toBe(0);
 			await atGate("2");
 			toGrave("twice", 2);
@@ -549,7 +547,7 @@ describe("a check overlapping a same-name re-run (#3097)", () => {
 				["run", "rerecorded", "sleep", KILLED_LIFETIME_S],
 				buildEnv(),
 			).pid;
-			await waitFor(
+			await waitUntil(
 				"the re-run to publish",
 				republished("rerecorded", firstToken),
 			);
@@ -589,7 +587,7 @@ describe("the beat-write race (mantahostels#2666)", () => {
 			out += d;
 		});
 		const exited = new Promise<number | null>((r) => straddler.on("close", r));
-		await waitFor("the check's first miss", () => readPolls().missing > 0);
+		await waitUntil("the check's first miss", () => readPolls().missing > 0);
 		const child = spawn(
 			SCRIPT,
 			["run", "beat-race", "sleep", KILLED_LIFETIME_S],
@@ -624,7 +622,7 @@ describe("what the toucher must not change about the command (mantahostels#2662)
 		const got = spawnSync(SCRIPT, ["run", "piped", "true"], {
 			env: buildEnv({ WFC_BG_HEARTBEAT_S: "600" }),
 			encoding: "utf8",
-			timeout: CEILING_MS,
+			timeout: WAIT_CEILING_MS,
 			killSignal: "SIGKILL",
 		});
 		expect(got.error).toBeUndefined();
@@ -651,17 +649,16 @@ describe("the memory sample's descendant walk (mantahostels#2683)", () => {
 				{ env: buildEnv(QUICK_BEAT) },
 			);
 
-			let rssKb = 0;
 			let memContent = "";
-			await poll(() => {
-				memContent = runFile(name, "mem");
-				rssKb = Number(memContent.match(/rss_kb=(\d+)/)?.[1] ?? 0);
-				return rssKb > 15_000;
-			});
+			try {
+				await waitUntil("the sampled rss to pass 15 MB", () => {
+					memContent = runFile(name, "mem");
+					return Number(memContent.match(/rss_kb=(\d+)/)?.[1] ?? 0) > 15_000;
+				});
+			} finally {
+				proc.kill("SIGKILL");
+			}
 
-			proc.kill("SIGKILL");
-
-			expect(rssKb).toBeGreaterThan(15_000);
 			expect(memContent).toMatch(/rss_truncated=false/);
 		},
 	);
@@ -696,12 +693,14 @@ describe("the memory sample's descendant walk (mantahostels#2683)", () => {
 		);
 
 		let memContent = "";
-		await poll(() => {
-			memContent = runFile(name, "mem");
-			return memContent !== "";
-		});
-
-		proc.kill("SIGKILL");
+		try {
+			await waitUntil("a memory sample", () => {
+				memContent = runFile(name, "mem");
+				return memContent !== "";
+			});
+		} finally {
+			proc.kill("SIGKILL");
+		}
 
 		expect(memContent).toMatch(/rss_truncated=true/);
 	});
@@ -722,7 +721,7 @@ describe("the kill record (mantahostels#2662)", () => {
 				env: buildEnv(QUICK_BEAT),
 			},
 		);
-		await waitFor(
+		await waitUntil(
 			"the first memory sample",
 			() => runFile("recorded", "mem") !== "",
 		);

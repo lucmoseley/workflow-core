@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // #5866
 
-const { spawnSync } = require("node:child_process");
 const { buildScriptFilerArgv } = require("./lib/script-filer-argv.js");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -43,7 +43,7 @@ const { pidAlive } = require("./lib/arbiter-proc.js");
 const { findFiledLine } = require("./lib/filed-line.js");
 const { isListedLive } = require("./lib/agent-liveness");
 const { ownedKey, readOwnedByLive } = require("./lib/orphan-owners.js");
-const { capMs } = require("./lib/cap-ms.js");
+const { envNumber } = require("./lib/env-number.mts");
 const store = require("./lib/arbiter-store");
 const { caught } = require("./lib/caught.js");
 const { isCutOver } = require("./lib/cutover.js");
@@ -64,7 +64,7 @@ const FILER_TIMEOUT_MS = 20_000;
 
 const HOOK_TIMEOUT_MS = 60_000;
 const hookTimeoutMs = () =>
-	capMs("WFC_ORPHAN_HOOK_TIMEOUT_MS", HOOK_TIMEOUT_MS);
+	envNumber("WFC_ORPHAN_HOOK_TIMEOUT_MS", HOOK_TIMEOUT_MS);
 const EXIT_MARGIN_MS = 2000;
 
 const hasFilingTime = () =>
@@ -385,10 +385,9 @@ function fileOne(f, root, supersedes) {
 	];
 	const deadline = Date.now() + FILER_TIMEOUT_MS;
 	const spawnFiler = (/** @type {string[]} */ a) =>
-		spawnSync(process.execPath, a, {
+		spawnRaw(process.execPath, a, {
 			cwd: root,
 			input: body,
-			encoding: "utf8",
 			timeout: Math.max(1, deadline - Date.now()),
 		});
 	const res = fileDistinctFromSimilar(args, spawnFiler);

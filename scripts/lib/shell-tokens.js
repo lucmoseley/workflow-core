@@ -1,7 +1,7 @@
 const { decodeAnsiC } = require("./ansi-c.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { NAME: NAME_PATTERN } = require("./assignment-word.js");
-const { REDIRECT_OPS } = require("./shell-words.js");
+const { REDIRECT_OPERATORS } = require("./shell-words.js");
 
 /**
  * @typedef {{type: "word", value: string, raw: string, quoted: boolean,
@@ -16,7 +16,6 @@ const BLANKS = " \t";
 // #6823
 const META = " \t\n;&|<>()";
 const OPS = ["&&", "||", ";;", "|&", ";", "|", "&", "(", ")", "\n"];
-const REDIRECTS = [...REDIRECT_OPS, "<", ">"];
 const FD = /\d+(?=[<>])/y;
 const NAME = new RegExp(NAME_PATTERN, "y");
 const SPECIAL_PARAMS = "0123456789@*#?!$-";
@@ -90,7 +89,7 @@ function lexToken(src, i) {
 	FD.lastIndex = i;
 	const at = i + (FD.exec(src)?.[0].length ?? 0);
 	const redirect =
-		src[at + 1] === "(" ? undefined : startsAt(src, at, REDIRECTS);
+		src[at + 1] === "(" ? undefined : startsAt(src, at, REDIRECT_OPERATORS);
 	if (redirect) {
 		let k = at + redirect.length;
 		while (isOneOf(BLANKS, src, k)) k++;

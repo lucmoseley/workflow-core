@@ -53,6 +53,7 @@ import {
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>
@@ -1913,10 +1914,9 @@ describe("prune-markers --detach, the SessionStart form", () => {
 
 		expect(cli(["prune-markers", "--detach"]).status).toBe(0);
 
-		const deadline = Date.now() + 20_000;
-		while (readRefs().length > 0 && Date.now() < deadline)
-			await new Promise((r) => setTimeout(r, 100));
-		expect(readRefs()).toEqual([]);
+		await waitUntil("the detached sweep to clear the refs", () =>
+			expect(readRefs()).toEqual([]),
+		);
 	}, 30_000);
 
 	it("launches its sweep outside the session's scope, as no session, owned by the starter, capped", async () => {
@@ -1927,7 +1927,9 @@ describe("prune-markers --detach, the SessionStart form", () => {
 			CLAUDE_JOB_DIR: "/the/job",
 		});
 		expect(r.status).toBe(0);
-		await vi.waitFor(() => expect(fake.calls()).toHaveLength(1));
+		await waitUntil("one systemd-run call", () =>
+			expect(fake.calls()).toHaveLength(1),
+		);
 		expect(fake.calls()[0]).toMatchObject({
 			words: "--user --scope --quiet -p RuntimeMaxSec=2700 --",
 			command: expect.stringMatching(
@@ -4053,11 +4055,8 @@ describe("wait: one call waits on an issue claim (#540)", () => {
 			.stdout.split("\n")
 			.find((l) => l.startsWith(`WAITING  ${sid} wants `)) ?? null;
 
-	const started = async (sid: string) => {
-		for (let i = 0; i < 200 && wantOf(sid) === null; i++)
-			await new Promise((r) => setTimeout(r, 25));
-		expect(wantOf(sid)).not.toBeNull();
-	};
+	const started = (sid: string) =>
+		waitUntil(`${sid}'s wait to be listed`, () => wantOf(sid));
 
 	const aliceHolds = () => {
 		const alice = live(sb, "alice");
@@ -4189,9 +4188,7 @@ describe("wait: one call waits on an issue claim (#540)", () => {
 			const first = waitAs("bob", ["540", "2"], env);
 			const published = () =>
 				readFresh(buildOracleKey(env.WFC_CLAUDE_BIN)) !== null;
-			for (let i = 0; i < 200 && !published(); i++)
-				await new Promise((r) => setTimeout(r, 25));
-			expect(published()).toBe(true);
+			await waitUntil("the oracle listing to publish", () => published());
 			const later = ["carol", "dave"].map(
 				(sid) => waitAs(sid, ["540", "1"], env).done,
 			);

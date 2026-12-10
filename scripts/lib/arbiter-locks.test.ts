@@ -29,7 +29,7 @@ import {
 import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
 import { writeIn } from "./repo-tree-testkit.ts";
-import { sleepSync } from "./sleep-sync.mts";
+import { waitUntil } from "./wait-for.ts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {
@@ -940,7 +940,7 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 		).toEqual([]);
 	});
 
-	it("still refuses the file when the unparseable record was a TORN write, recording no break and leaving the live lock in place", () => {
+	it("still refuses the file when the unparseable record was a TORN write, recording no break and leaving the live lock in place", async () => {
 		registerSession(sb, "a", process.pid);
 		const p = corrupt("");
 		const good = JSON.stringify(
@@ -965,9 +965,7 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 			{ stdio: "ignore" },
 		);
 		try {
-			const deadline = Date.now() + 10_000;
-			while (!fs.existsSync(ready) && Date.now() < deadline) sleepSync(1);
-			expect(fs.existsSync(ready)).toBe(true);
+			await waitUntil("the child to be ready", () => fs.existsSync(ready));
 			fs.writeFileSync(go, "1");
 
 			const began = Date.now();
