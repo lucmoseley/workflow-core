@@ -2,6 +2,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { outlivingEnv, REPORT_OWNER, reportOwner } = require("./session-id.js");
 const { REAL_PROC } = require("./proc-root.mts");
 const { RUN_MS } = require("./repo-checks-run.js");
@@ -249,12 +250,12 @@ function armExitKill() {
 
 /** @param {string} unit @returns {string|null} */
 function dirOfUnit(unit) {
-	const { stdout } = spawnSync(
+	const { stdout } = spawnRaw(
 		systemctl(),
 		["--user", "show", "-p", "ControlGroup", "--value", `${unit}.scope`],
-		{ encoding: "utf8", timeout: MANAGER_TIMEOUT_MS },
+		{ timeout: MANAGER_TIMEOUT_MS },
 	);
-	const cgroup = (stdout ?? "").trim();
+	const cgroup = stdout.trim();
 	return cgroup ? path.join(CGROUP_ROOT, cgroup) : null;
 }
 

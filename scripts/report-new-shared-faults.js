@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-const { execFileSync, spawnSync } = require("node:child_process");
 const { execGit, gitCommonDirOrThrow, spawnGitSync } = require("./lib/git.js");
 const fs = require("node:fs");
 const { asObject, stringRecord } = require("./lib/json-shape.mts");
@@ -14,6 +13,7 @@ const { newFaults } = require("./lib/fault-diff");
 const { hostRoot } = require("./lib/host-root.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught, ignoreFailure } = require("./lib/caught.js");
+const { NO_TIMEOUT, spawnOrThrow, spawnRaw } = require("./lib/child-spawn.js");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { SIDE_ENV, SIDE_REV_ENV } = require("./lib/check-side.js");
 const { spawnAllSync } = require("./lib/spawn-all.js");
@@ -52,9 +52,6 @@ const checkersInForce = (cwd) => {
 	const raw = process.env[CHECKERS_ENV];
 	return raw ? stringRecord(JSON.parse(raw)) : checkersAt(cwd);
 };
-
-// Node's spawn maxBuffer defaults to 1 MiB: https://nodejs.org/api/child_process.html#child_processspawnsynccommand-args-options
-const MAX_BUFFER = 64 * 1024 * 1024;
 
 const LEFTOVER_ROOT_ENV = "WFC_SHARED_FAULT_TMP";
 
@@ -151,7 +148,7 @@ function materialise(/** @type {string} */ sha, /** @type {string} */ cwd) {
 	const dir = fs.mkdtempSync(path.join(leftoverRoot(), leftoverStem("tree")));
 	const tar = path.join(dir, "tree.tar");
 	execGit(["archive", "--format=tar", "-o", tar, sha], { cwd });
-	execFileSync("tar", ["-xf", tar, "-C", dir]);
+	spawnOrThrow("tar", ["-xf", tar, "-C", dir], { timeout: NO_TIMEOUT });
 	fs.rmSync(tar);
 	return dir;
 }
@@ -203,7 +200,7 @@ function readDocMapEnvelope(
 	});
 	try {
 		const envelope = parseEnvelope(
-			spawnSync(
+			spawnRaw(
 				process.execPath,
 				[
 					CHECK_DOC_MAP,
@@ -212,7 +209,7 @@ function readDocMapEnvelope(
 					path.join(dir, "docs"),
 					"--json",
 				],
-				{ cwd: dir, encoding: "utf8", maxBuffer: MAX_BUFFER },
+				{ cwd: dir, timeout: NO_TIMEOUT },
 			),
 		);
 		if (envelope.outcome === "BROKEN")

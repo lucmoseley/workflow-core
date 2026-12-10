@@ -1,11 +1,10 @@
-const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { newFaultItems } = require("./fault-diff.js");
 const { PROFILES } = require("./fault-profiles.js");
 const { now } = require("./check.js");
 const { caught, parseErrorText } = require("./caught.js");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+const { spawnOrThrow, spawnRaw } = require("./child-spawn.js");
 const { gitCommonDirOrThrow } = require("./git.js");
 const { asObject, isStrings } = require("./json-shape.mts");
 const { readJsonl } = require("./jsonl.js");
@@ -122,7 +121,7 @@ class GateTimeout extends Error {}
  */
 
 /**
- * @param {import("node:child_process").SpawnSyncReturns<string>} r
+ * @param {ReturnType<typeof spawnRaw>} r
  * @param {string} sha
  * @param {number} timeoutMs
  * @returns {Record<string, unknown> | null}
@@ -140,10 +139,7 @@ function readEnvelope(r, sha, timeoutMs) {
 		if (parsed === null) throw new Error("its envelope is not a JSON object");
 		envelope = parsed;
 	} catch (err) {
-		const last = String(r.stderr ?? r.error?.message ?? "")
-			.trim()
-			.split("\n")
-			.at(-1);
+		const last = (r.stderr || r.error?.message || "").trim().split("\n").at(-1);
 		throw new Error(
 			`${over} gave no --json envelope (exit ${r.status}): ${last}`,
 			{
@@ -678,15 +674,13 @@ function queueGit(
 				);
 				if (!fs.existsSync(checker)) return null;
 				beat();
-				const r = spawnSync(
+				const r = spawnRaw(
 					process.execPath,
 					[checker, "--root", dir, "--json"],
 					{
 						cwd: dir,
-						encoding: "utf8",
 						stdio: ["ignore", "pipe", "pipe"],
 						timeout: mergeTimeoutMs,
-						maxBuffer: CHILD_MAX_BUFFER,
 					},
 				);
 				return readEnvelope(r, sha, mergeTimeoutMs);
@@ -811,9 +805,9 @@ function queueGit(
 		for (const [file, { generator }] of regenerated) {
 			if (!fs.existsSync(path.join(dir, file))) continue;
 			beat();
-			execFileSync(process.execPath, [gateCopy(generator)], {
+			const argv = [gateCopy(generator)];
+			spawnOrThrow(process.execPath, argv, {
 				cwd: dir,
-				encoding: "utf8",
 				stdio: ["ignore", "pipe", "pipe"],
 				timeout: mergeTimeoutMs,
 			});
@@ -910,23 +904,18 @@ function runHook(hook, set, { dir, limitMs, graceMs }) {
 	const gates = set === "all" ? "" : `${set} `;
 	const began = performance.now();
 	try {
-		execFileSync(
-			process.execPath,
-			[
-				RUN_BUDGETED,
-				String(limitMs),
-				String(graceMs),
-				hook,
-				...(gates === "" ? [] : [`--gates=${set}`]),
-			],
-			{
-				cwd: dir,
-				encoding: "utf8",
-				stdio: ["ignore", "pipe", "pipe"],
-				maxBuffer: CHILD_MAX_BUFFER,
-				timeout: limitMs + graceMs + PIPE_CLOSE_MARGIN_MS,
-			},
-		);
+		const argv = [
+			RUN_BUDGETED,
+			String(limitMs),
+			String(graceMs),
+			hook,
+			...(gates === "" ? [] : [`--gates=${set}`]),
+		];
+		spawnOrThrow(process.execPath, argv, {
+			cwd: dir,
+			stdio: ["ignore", "pipe", "pipe"],
+			timeout: limitMs + graceMs + PIPE_CLOSE_MARGIN_MS,
+		});
 	} catch (err) {
 		const e = caught(err);
 		const r = { status: e.status ?? null, stderr: String(e.stderr ?? "") };

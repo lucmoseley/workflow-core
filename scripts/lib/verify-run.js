@@ -1,12 +1,11 @@
-const { execSync } = require("node:child_process");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+const { NO_TIMEOUT, spawnOrThrow } = require("./child-spawn.js");
 
 // #1268 guess
 const TAIL_LINES = 80;
 
-/** @param {Buffer | string | undefined} stream */
+/** @param {string | undefined} stream */
 function tail(stream) {
-	const lines = (stream ?? "").toString().trimEnd().split("\n");
+	const lines = (stream ?? "").trimEnd().split("\n");
 	if (lines.length <= TAIL_LINES) return lines.join("\n");
 	const cut = lines.length - TAIL_LINES;
 	return [`… ${cut} earlier lines cut`, ...lines.slice(cut)].join("\n");
@@ -20,16 +19,15 @@ function tail(stream) {
  */
 function runVerify(command, { cwd, env, timeout }) {
 	try {
-		execSync(command, {
+		spawnOrThrow("/bin/sh", ["-c", command], {
 			cwd,
 			stdio: "pipe",
-			maxBuffer: CHILD_MAX_BUFFER,
 			env,
-			timeout,
+			timeout: timeout ?? NO_TIMEOUT,
 		});
 		return { ok: true };
 	} catch (err) {
-		const e = /** @type {{status?: unknown, stdout?: Buffer, stderr?: Buffer,
+		const e = /** @type {{status?: unknown, stdout?: string, stderr?: string,
 				code?: string, message?: string}} */ (err);
 		const timedOut = e.code === "ETIMEDOUT";
 		return {

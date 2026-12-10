@@ -1,8 +1,8 @@
-const { spawnSync } = require("node:child_process");
 const { lastEntry } = require("./list-entry.mts");
 const path = require("node:path");
 
 const { brokenError } = require("./check");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const {
 	RUN_BUDGETED,
 	TIMEOUT_EXIT,
@@ -92,7 +92,7 @@ function unwrap(raw) {
  */
 function runCheckCommand(command, timeoutMs, cwd, env) {
 	const startedMs = performance.now();
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[
 			RUN_BUDGETED,
@@ -105,13 +105,13 @@ function runCheckCommand(command, timeoutMs, cwd, env) {
 		{
 			cwd,
 			env,
-			encoding: "utf8",
 			maxBuffer: MAX_BUFFER,
 			stdio: ["ignore", "pipe", "pipe"],
+			timeout: NO_TIMEOUT,
 		},
 	);
-	const out = (r.stdout || "").trim();
-	const err = (r.stderr || "").trim();
+	const out = r.stdout.trim();
+	const err = r.stderr.trim();
 	const code = /** @type {{code?: string} | undefined} */ (r.error)?.code;
 	if (isRunnerFailure(r))
 		throw brokenError(
@@ -143,7 +143,7 @@ function parseLastErrLine(err) {
 }
 
 /**
- * @param {import("node:child_process").SpawnSyncReturns<string>} r
+ * @param {ReturnType<typeof spawnRaw>} r
  * @param {{ out: string, err: string, timeoutMs: number, elapsedMs: number }} run
  * @returns {Reading}
  */
