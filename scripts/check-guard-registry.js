@@ -17,6 +17,7 @@ const {
 	MAX_BUFFER,
 	againstRevs,
 	brokenError,
+	envInputs,
 	runCheck,
 } = require("./lib/check");
 const { CeilingPassed } = require("./lib/git-ceiling.js");
@@ -3838,6 +3839,14 @@ function sayFindings(
 		);
 }
 
+const UNKEYED_ENV = ["WFC_RULES_DIR", "WFC_RULES_FALLBACK_DIR"];
+
+const KEYED_ENV = ["WFC_GIT", "WFC_SCRIPT_ROOT", "GITHUB_ACTIONS"];
+
+// #7315
+const baselineInputs = (/** @type {Ctx} */ ctx) =>
+	envInputs(ctx, { unkeyed: UNKEYED_ENV, keyed: KEYED_ENV });
+
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "guard-registry",
@@ -3847,6 +3856,7 @@ const SPEC = {
 		profile: "guard-registry",
 		materialise: "tree",
 		baselineCode: "rev",
+		baselineInputs,
 		refuse(ctx) {
 			if (ctx.has("--review"))
 				ctx.usageError(
