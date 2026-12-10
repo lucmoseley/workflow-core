@@ -1680,6 +1680,20 @@ function owedAction(s) {
 			const by = reapCarriage(s, d, main);
 			if (by !== null) return settleAction(s, d, by);
 		}
+	const reaped = s.drops.find(
+		(d) =>
+			d.reapedAt === undefined &&
+			d.ticket !== null &&
+			s.isClosed(d.ticket) &&
+			(!isSettledOffMain(d) || isAbandoned(s, d)),
+	);
+	if (reaped)
+		return {
+			kind: "delete-dropped-ref",
+			ref: reaped.ref,
+			sha: reaped.sha,
+			remote: holderOf(s, reaped),
+		};
 	const unsettled = main === null ? null : unsettleAction(s);
 	if (unsettled) return unsettled;
 	const cut = s.drops.find(
@@ -1873,20 +1887,6 @@ function waitingOf(s, { line, search }) {
  * @returns {QueueAction}
  */
 function idleAction(s, main, search, waiting) {
-	const reaped = s.drops.find(
-		(d) =>
-			d.reapedAt === undefined &&
-			d.ticket !== null &&
-			s.isClosed(d.ticket) &&
-			(!isSettledOffMain(d) || isAbandoned(s, d)),
-	);
-	if (reaped)
-		return {
-			kind: "delete-dropped-ref",
-			ref: reaped.ref,
-			sha: reaped.sha,
-			remote: holderOf(s, reaped),
-		};
 	if (waiting.length === 0) return exit("no queue ref waits");
 	if (s.superseded)
 		return {
