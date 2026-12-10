@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { type MinuteLine, readout, type TickRecord } from "./concurrency.js";
+import type { Incident, Kill } from "./earlyoom-kills.js";
 import { incidentTitle } from "./earlyoom-kills.js";
+import type { Idle, TrackerFinding } from "./idle-efforts.js";
 import { basisFaults } from "./issue-gate.js";
+import type {
+	LedgerLine,
+	PrimitivesReading,
+	RepoReading,
+	TableCommit,
+} from "./morning-review.js";
 import {
 	buildReviewTitle,
 	closeEdge,
@@ -16,19 +24,6 @@ import { buildAbsentRepos, buildRepoStart } from "./review-carry.js";
 import { titleFirstLinks } from "./title-first-links.js";
 
 type Reading = Parameters<typeof renderReview>[0];
-type RepoReading = Reading["repos"][number];
-type LedgerLine = NonNullable<RepoReading["entries"]>[number];
-type Kill = Reading["kills"]["incidents"][number]["kills"][number];
-type TrackerFinding = Extract<
-	Reading["idle"],
-	{ trackers: unknown }
->["trackers"][number];
-type Idle = TrackerFinding["idle"][number];
-type PrimitivesReading = RepoReading["primitives"];
-type TableCommit = Extract<
-	PrimitivesReading["history"],
-	{ commits: unknown }
->["commits"][number];
 
 const SINCE = "2026-10-17T07:00:00Z";
 const NOW = "2026-10-18T07:00:00Z";
@@ -82,8 +77,45 @@ const QUIET_PRIMITIVES = {
 	history: { commits: [], tip: HEAD, whyByTime: null },
 };
 
-const QUIET_KILLS = { incidents: [], tickets: new Map(), why: null };
-const QUIET_RUNAWAYS = { episodes: [], tickets: new Map(), why: null };
+const QUIET_KILLS: Reading["kills"] = {
+	incidents: [],
+	tickets: new Map(),
+	why: null,
+};
+const QUIET_RUNAWAYS: Reading["runaways"] = {
+	episodes: [],
+	tickets: new Map(),
+	why: null,
+};
+
+const buildKill = (over: Partial<Kill>): Kill => ({
+	at: SINCE,
+	pid: 1,
+	uid: 1000,
+	name: "2.1.310",
+	kind: "Claude host",
+	jobId: null,
+	testRun: null,
+	gateRun: null,
+	badness: 690,
+	rssMiB: 450,
+	availMiB: 776,
+	swapFreeMiB: 0,
+	signals: 1,
+	...over,
+});
+
+const buildIncident = (
+	kills: Kill[],
+	over: Partial<Incident> = {},
+): Incident => ({
+	first: kills[0]?.at ?? SINCE,
+	last: kills.at(-1)?.at ?? SINCE,
+	kills,
+	unjoined: null,
+	testUnjoined: null,
+	...over,
+});
 
 const renderWith = (overrides: Partial<Reading>) =>
 	renderReview({
@@ -135,7 +167,7 @@ describe("the next run's bookkeeping (#3844, #3934)", () => {
 	const buildReading = (
 		checkout: string,
 		repo: string,
-		primitives: RepoReading["primitives"] = QUIET_PRIMITIVES,
+		primitives: PrimitivesReading = QUIET_PRIMITIVES,
 	) => ({ checkout, repo, entries: [], stalls: [], closed: [], primitives });
 	const ReadOneHistory = [
 		buildReading("my wfc", "acme/a"),
@@ -398,44 +430,21 @@ describe("renderReview (#2011)", () => {
 			{ repo: "acme/a", entries: [], stalls: [], closed: [] },
 		]);
 		expect(quiet).toContain("## Memory kills\n\nNone in the window.\n");
-		const buildKilled = (
-			at: string,
-			pid: number,
-			name: string,
-			kind: Kill["kind"],
-		): Kill => ({
-			at,
-			pid,
-			uid: 1000,
-			name,
-			kind,
-			jobId: null,
-			testRun: null,
-			gateRun: null,
-			badness: 741,
-			rssMiB: 983,
-			availMiB: 776,
-			swapFreeMiB: 0,
-			signals: 1,
-		});
-		const incident = {
-			first: "2026-10-17T19:56:56.000Z",
-			last: "2026-10-17T19:57:00.000Z",
-			kills: [
-				buildKilled("2026-10-17T19:56:56.000Z", 1, "dbus-daemon", "other"),
-				{
-					...buildKilled(
-						"2026-10-17T19:57:00.000Z",
-						2,
-						"claude",
-						"headless run",
-					),
-					jobId: "0aaaaaaa",
-				},
-			],
-			unjoined: null,
-			testUnjoined: null,
-		};
+		const incident = buildIncident([
+			buildKill({
+				at: "2026-10-17T19:56:56.000Z",
+				pid: 1,
+				name: "dbus-daemon",
+				kind: "other",
+			}),
+			buildKill({
+				at: "2026-10-17T19:57:00.000Z",
+				pid: 2,
+				name: "claude",
+				kind: "headless run",
+				jobId: "0aaaaaaa",
+			}),
+		]);
 		const body = render(
 			[{ repo: "acme/a", entries: [], stalls: [], closed: [] }],
 			[],
@@ -495,35 +504,19 @@ describe("renderReview (#2011)", () => {
 	});
 
 	it("counts only kills inside the window, and says why the journal or the tracker did not read (#3094)", () => {
-		const buildAt = (iso: string, pid: number): Kill => ({
-			at: iso,
-			pid,
-			uid: 1000,
-			name: "2.1.310",
-			kind: "Claude host",
-			jobId: null,
-			testRun: null,
-			gateRun: null,
-			badness: 690,
-			rssMiB: 450,
-			availMiB: 776,
-			swapFreeMiB: 0,
-			signals: 1,
-		});
-		const edge = {
-			first: SINCE,
-			last: "2026-10-17T07:10:00Z",
-			kills: [buildAt(SINCE, 1), buildAt("2026-10-17T07:10:00Z", 2)],
-			unjoined: "journalctl --list-boots: denied",
-			testUnjoined: "journalctl --list-boots: denied",
-		};
-		const later = {
-			first: "2026-10-18T07:05:00Z",
-			last: "2026-10-18T07:05:00Z",
-			kills: [buildAt("2026-10-18T07:05:00Z", 3)],
-			unjoined: null,
-			testUnjoined: null,
-		};
+		const edge = buildIncident(
+			[
+				buildKill({ at: SINCE, pid: 1 }),
+				buildKill({ at: "2026-10-17T07:10:00Z", pid: 2 }),
+			],
+			{
+				unjoined: "journalctl --list-boots: denied",
+				testUnjoined: "journalctl --list-boots: denied",
+			},
+		);
+		const later = buildIncident([
+			buildKill({ at: "2026-10-18T07:05:00Z", pid: 3 }),
+		]);
 		const repos = [{ repo: "acme/a", entries: [], stalls: [], closed: [] }];
 		const body = render(repos, [], 7, {
 			incidents: [edge, later],
@@ -1037,7 +1030,12 @@ describe("primitives (#3465)", () => {
 		name: string,
 		primitives: {
 			count: PrimitivesReading["count"];
-			history: { commits: TableCommit[] } | { why: string };
+			history:
+				| Omit<
+						Extract<PrimitivesReading["history"], { commits: unknown }>,
+						"tip" | "whyByTime"
+				  >
+				| Extract<PrimitivesReading["history"], { why: string }>;
 		},
 		entries: LedgerLine[] = [],
 	) => ({
