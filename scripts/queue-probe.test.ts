@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { launchRoute } from "./lib/launch-route.js";
-import { childProber, parseQueuePlan } from "./lib/queue-prober.mts";
+import { childProber } from "./lib/queue-prober.mts";
 import {
 	dirs,
 	isolateEach,
@@ -38,6 +38,9 @@ ${reply}`,
 	return { script, seen };
 }
 
+const replyWith = (value: unknown) =>
+	`fs.writeSync(3, JSON.stringify({ value: ${JSON.stringify(value)} }));`;
+
 const argv = ["scripts/lib/clock.test.ts", "--queue"];
 const route = launchRoute(argv, null);
 const launch = { argv, passStore: false, slotFree: true };
@@ -50,9 +53,7 @@ const plan = {
 
 describe("childProber, the queue's probe and re-check out of process (#7328)", () => {
 	it("runs the probe in another process and hands its plan back unchanged", () => {
-		const child = fakeChild(
-			`fs.writeSync(3, JSON.stringify({ value: ${JSON.stringify(plan)} }));`,
-		);
+		const child = fakeChild(replyWith(plan));
 		expect(childProber(child.script).probe(route, { launch })).toEqual(plan);
 		const { pid, request } = child.seen();
 		expect(pid).not.toBe(process.pid);
@@ -60,9 +61,7 @@ describe("childProber, the queue's probe and re-check out of process (#7328)", (
 	});
 
 	it("runs the re-check in another process and hands its source back", () => {
-		const child = fakeChild(
-			`fs.writeSync(3, JSON.stringify({ value: "the diff against origin/main" }));`,
-		);
+		const child = fakeChild(replyWith("the diff against origin/main"));
 		expect(childProber(child.script).emptied(route, { launch })).toBe(
 			"the diff against origin/main",
 		);
@@ -84,26 +83,25 @@ describe("childProber, the queue's probe and re-check out of process (#7328)", (
 		);
 	});
 
-	it("leaves the run unprobed where the child answers no queue plan", () => {
-		const child = fakeChild(
-			"fs.writeSync(3, JSON.stringify({ value: { source: 3 } }));",
-		);
+	it.each([
+		["a non-plan", { source: 3 }],
+		["a non-string source", { ...plan, source: 3 }],
+		["non-string argv", { ...plan, argv: [1] }],
+		[
+			"a fractional file count",
+			{ ...plan, weight: { resolvedFiles: 1.5, wholeSlot: false } },
+		],
+		["a non-boolean allCached", { ...plan, allCached: "no" }],
+		[
+			"a non-boolean wholeSlot",
+			{ ...plan, weight: { resolvedFiles: 1, wholeSlot: "no" } },
+		],
+	])("leaves the run unprobed where the child answers %s", (_, value) => {
+		const child = fakeChild(replyWith(value));
 		const said: string[] = [];
 		const err = { write: (s: string) => said.push(s) };
 		expect(childProber(child.script).probe(route, { launch, err })).toBeNull();
 		expect(said.join("")).toMatch(/answered no queue plan/);
-	});
-
-	it("reads a plan only in its own shape", () => {
-		expect(parseQueuePlan(plan)).toEqual(plan);
-		expect(parseQueuePlan({ ...plan, argv: [1] })).toBeNull();
-		expect(
-			parseQueuePlan({
-				...plan,
-				weight: { resolvedFiles: 1.5, wholeSlot: false },
-			}),
-		).toBeNull();
-		expect(parseQueuePlan({ ...plan, allCached: "no" })).toBeNull();
 	});
 
 	describe("through queue-probe.mts itself", () => {
