@@ -683,6 +683,17 @@ describe("reopen", () => {
 		expect(attached()).toBe(`${seat} attach def456`);
 	});
 
+	it('passes on a killed attach\'s ending as 128+n, beside "only attaches where the worktree still stands" (#7383)', () => {
+		const tree = cut("killed-attach");
+		recordJob("kil137", tree, "done", Date.now());
+		fs.writeFileSync(claudeStub, "#!/bin/sh\nkill -9 $$\n");
+
+		const r = reopen("kil137");
+
+		expect(r.status).toBe(137);
+		expect(r.stderr).toContain(`${tree} is still there`);
+	});
+
 	it("refuses to attach a job whose worktree's own canary line cannot start, naming the line and its restore (#4752)", () => {
 		git(main, "add", ...seedCanary(main));
 		commitIn(main, "canary.txt", "canary");
