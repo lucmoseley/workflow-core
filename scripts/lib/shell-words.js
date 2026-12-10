@@ -707,7 +707,7 @@ function programSource(interpreter, words) {
 		const word = words[i];
 		if (word === undefined) break;
 		if (word === "--") return scriptAt(words, i + 1);
-		if (!isOption(flags, word)) return { source: "script", script: word };
+		if (!isOption(flags, word)) return operandSource(word);
 		const option = parseOption(flags, word);
 		if ("source" in option) return { source: option.source };
 		if (option.takesNext) i++;
@@ -874,8 +874,17 @@ function scriptAt(words, at) {
 	const script = words[at];
 	return script === undefined
 		? { source: /** @type {const} */ ("stdin") }
-		: { source: /** @type {const} */ ("script"), script };
+		: operandSource(script);
 }
+
+const STDIN_PATHS = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
+
+/**
+ * @param {string} script
+ * @returns {{ source: "stdin" } | { source: "script", script: string }}
+ */
+const operandSource = (script) =>
+	STDIN_PATHS.has(script) ? { source: "stdin" } : { source: "script", script };
 
 /**
  * @typedef {object} WrapperGrammar
@@ -1859,6 +1868,7 @@ module.exports = {
 	commandName,
 	typedWord,
 	programSource,
+	STDIN_PATHS,
 	shellStringAt,
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
