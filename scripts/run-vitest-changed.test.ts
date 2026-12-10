@@ -763,6 +763,77 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				return { said: out.join(""), listings: w.listed.length };
 			};
 
+			it("takes the probe and the re-check from the prober it is handed (#7328)", async () => {
+				const w = world(
+					{ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] },
+					{ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] },
+				);
+				const probe = vi.fn(() => ({
+					source: null,
+					argv: ["--changed"],
+					allCached: false,
+					weight: { resolvedFiles: null, wholeSlot: true },
+				}));
+				const emptied = vi.fn(() => "the prober's own source");
+				const out: string[] = [];
+				let polls = 0;
+				const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+				try {
+					await main(["--queue", "--changed"], {
+						spawnFn: spawnReturning({ code: 0 }).spawnFn,
+						root: repo(),
+						fs: fakeFs(),
+						execFn: w.fn,
+						out: { write: (line: string) => out.push(line) },
+						err: { write: () => true },
+						queueDir: qdir(),
+						prober: { probe, emptied },
+						gate: () => (polls < 2 ? { limb: "count" } : null),
+						sleepFn: () => {
+							polls += 1;
+							w.move();
+							return Promise.resolve();
+						},
+					});
+				} finally {
+					stdout.mockRestore();
+				}
+				expect(probe).toHaveBeenCalledTimes(1);
+				expect(emptied).toHaveBeenCalled();
+				expect(out.join("")).toMatch(
+					/the prober's own source reaches no test file, so this run leaves the queue/,
+				);
+			});
+
+			it("waits unprobed and still runs where its prober answers no plan (#7328)", async () => {
+				const w = world(
+					{ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] },
+					{ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] },
+				);
+				const { spawnFn, calls } = spawnReturning({ code: 0 });
+				const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+				let code: number;
+				try {
+					code = await main(["--queue", "--changed"], {
+						spawnFn,
+						root: repo(),
+						fs: fakeFs(),
+						execFn: w.fn,
+						loadEdges: () => ({}),
+						renderEdges: () => ({}),
+						out: { write: () => true },
+						err: { write: () => true },
+						queueDir: qdir(),
+						prober: { probe: () => null, emptied: () => null },
+						gate: () => null,
+					});
+				} finally {
+					stdout.mockRestore();
+				}
+				expect(code).toBe(0);
+				expect(calls).toHaveLength(1);
+			});
+
 			it("runs no probe while HEAD and origin/main stand still", async () => {
 				const w = world(
 					{ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] },
