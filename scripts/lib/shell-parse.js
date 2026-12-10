@@ -8839,6 +8839,12 @@ const COMMAND_START = new RegExp(
 	`(?:^|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}))$`,
 );
 
+const SUBSTITUTION_SIGIL_END = /[$<>]$/;
+
+/** @param {string} before */
+const isSubshellOpen = (before) =>
+	SUBSTITUTION_SIGIL_END.test(before) || COMMAND_START.test(before.trimEnd());
+
 /**
  * @param {Parsed} parsed
  * @param {Definition} owner
@@ -8848,7 +8854,7 @@ function isInSubshell(parsed, owner, at) {
 	const { segments } = parsed;
 	return scopeMarks(parsed).some((mark, i) => {
 		if (i <= owner.at || i >= at || mark !== "open") return false;
-		if (!COMMAND_START.test(textBefore(segments, i).trimEnd())) return false;
+		if (!isSubshellOpen(textBefore(segments, i))) return false;
 		const close = closingBracket(parsed, i);
 		return close >= at && close <= owner.end;
 	});
