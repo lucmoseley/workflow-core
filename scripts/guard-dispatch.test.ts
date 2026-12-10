@@ -782,24 +782,26 @@ describe("the dot-read and wide-read cores through the hook line (#2791)", () =>
 		);
 	});
 
-	it("names the prompt only where the payload's permission_mode can show one (#1731)", () => {
+	it("passes rg at the root silent and warns on grep there, in default, acceptEdits and auto mode alike (#7229)", () => {
 		repoAtDir(emptyRepo);
 		const git = (...args: string[]) => gitIn(dir, ...args);
 		fs.writeFileSync(path.join(dir, "a.ts"), "x\n");
 		git("add", "a.ts");
-		const rg = (mode?: string) =>
+		const run = (command: string, mode?: string) =>
 			emission({
-				...buildBash({ command: "rg PAT ." }),
+				...buildBash({ command }),
 				cwd: dir,
 				...(mode ? { permission_mode: mode } : {}),
 			});
-		expect(rg()?.additionalContext).toContain(
-			"this session's `default` permission mode",
-		);
-		expect(rg("acceptEdits")?.additionalContext).toContain(
-			"this session's `acceptEdits` permission mode",
-		);
-		expect(rg("auto")).toBeNull();
+		for (const mode of [undefined, "acceptEdits", "auto"]) {
+			expect(run("rg PAT .", mode), `rg in ${mode ?? "default"}`).toBeNull();
+			expect(
+				run("grep -rn PAT .", mode)?.additionalContext,
+				`grep in ${mode ?? "default"}`,
+			).toMatch(
+				/^grep -rn PAT a\.ts[^\n]*\n\nThat is your search with its root expanded/,
+			);
+		}
 	});
 
 	it("warns once on a whole-file Read, measured on disk against the env's threshold and latched under the project", () => {
