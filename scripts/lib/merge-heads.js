@@ -1,5 +1,5 @@
-const fs = require("node:fs");
 const { caught } = require("./caught.js");
+const { readText } = require("./file-read.js");
 const { execGit } = require("./git.js");
 const { brokenError } = require("./outcome-error.js");
 
@@ -29,16 +29,11 @@ function readMergeHeadLines(cwd) {
 		throw brokenError(
 			"git rev-parse --git-path MERGE_HEAD printed no path — run it to see git's own answer",
 		);
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return [];
-		throw brokenError(
-			`could not read MERGE_HEAD at ${file}: ${caught(e).message}`,
-		);
-	}
-	return text
+	const got = readText(file);
+	if (got.state === "absent") return [];
+	if (got.state === "unreadable")
+		throw brokenError(`could not read MERGE_HEAD at ${file}: ${got.message}`);
+	return got.data
 		.split("\n")
 		.map((l) => l.trim())
 		.filter(Boolean);

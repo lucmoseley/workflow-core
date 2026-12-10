@@ -3,6 +3,7 @@ const path = require("node:path");
 const core = require("./arbiter-core.js");
 const { ACT_LINE, buildCommitAct } = require("./act-line.js");
 const { caught } = require("./caught.js");
+const { readText } = require("./file-read.js");
 const { mainCheckout } = require("./main-checkout.js");
 
 // guess, lucmoseley/mantahostels#114
@@ -201,13 +202,13 @@ function readLedger(file, what) {
  * @returns {string[]|null}
  */
 function readLines(file, what) {
-	try {
-		return fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return [];
-		core.logError(what, e);
+	const got = readText(file);
+	if (got.state === "absent") return [];
+	if (got.state === "unreadable") {
+		core.logError(what, got.error);
 		return null;
 	}
+	return got.data.split("\n").filter(Boolean);
 }
 
 /**

@@ -21,7 +21,7 @@ const STUB_POLLS = 60 / STUB_POLL_S;
 
 let dir: string;
 let repo: string;
-let stubs: string;
+let node: string;
 let gate: string;
 let launches: string;
 
@@ -33,7 +33,7 @@ const run = (command: string) =>
 		project: repo,
 		config: path.join(dir, "config"),
 		cwd: repo,
-		env: { PATH: `${stubs}:${process.env.PATH}`, WFC_MODULES: "" },
+		env: { WFC_NODE: node, WFC_MODULES: "" },
 		timeout: HOOK_TIMEOUT_MS,
 	});
 
@@ -69,17 +69,16 @@ const template = defineTemplate((at) => {
 beforeEach(() => {
 	dir = mkScratchDir("start-lander-on-push-");
 	repo = path.join(dir, "repo");
-	stubs = path.join(dir, "stubs");
+	node = path.join(dir, "node");
 	gate = path.join(dir, "gate");
 	launches = path.join(dir, "launches");
-	fs.mkdirSync(stubs);
 	fs.mkdirSync(path.join(dir, "config"));
 	template.instantiate(repo);
 	fs.writeFileSync(
-		path.join(stubs, "node"),
-		`#!/bin/sh\ncase "$1" in\n  */start-lander.js)\n    i=0\n    while [ ! -e ${shellQuote(gate)} ] && [ -d ${shellQuote(dir)} ] && [ $i -lt ${STUB_POLLS} ]; do sleep ${STUB_POLL_S}; i=$((i+1)); done\n    [ -e ${shellQuote(gate)} ] && echo "$*" >> ${shellQuote(launches)} ;;\n  *) exec ${shellQuote(process.execPath)} "$@" ;;\nesac\n`,
+		node,
+		`#!/bin/sh\ni=0\nwhile [ ! -e ${shellQuote(gate)} ] && [ -d ${shellQuote(dir)} ] && [ $i -lt ${STUB_POLLS} ]; do sleep ${STUB_POLL_S}; i=$((i+1)); done\n[ -e ${shellQuote(gate)} ] && echo "$*" >> ${shellQuote(launches)}\n`,
+		{ mode: 0o755 },
 	);
-	fs.chmodSync(path.join(stubs, "node"), 0o755);
 });
 
 afterEach(() => {
@@ -138,7 +137,7 @@ it("reads a bare push's branch in the payload's linked worktree, not the main ch
 			project: repo,
 			config: path.join(dir, "config"),
 			cwd: repo,
-			env: { PATH: `${stubs}:${process.env.PATH}`, WFC_MODULES: "" },
+			env: { WFC_NODE: node, WFC_MODULES: "" },
 			timeout: HOOK_TIMEOUT_MS,
 		},
 	);

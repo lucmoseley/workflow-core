@@ -65,7 +65,7 @@ const {
 	readNamedGates,
 } = require("./lib/named-gates.mts");
 
-const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<one line>"] [--reason completed|"not planned"]`;
+const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<gist>"] [--reason completed|"not planned"]`;
 
 const REASONS = ["completed", "not planned"];
 
@@ -422,7 +422,7 @@ function checkMapOrFail(parent, n, decision) {
 	if (!map) return map;
 	if (!decision)
 		io.fail(
-			`#${n}'s parent #${map.number} is a map, so --decision "<one line>" is required for its Decisions so far. Nothing written.`,
+			`#${n}'s parent #${map.number} is a map, so --decision "<one-line gist>" is required for its Decisions so far. Nothing written.`,
 			2,
 		);
 	if (decision.includes("\n"))
@@ -592,7 +592,7 @@ function main() {
 	if (!notPlanned && issue.state !== "closed")
 		checkOutstandingOrFail(comment, repo, n);
 
-	const decision = a.decision?.trim();
+	const decision = a.decision && issueBody.decisionGist(n, a.decision);
 	const parent = readParentOrFail(issue, n);
 	const map = checkMapOrFail(parent, n, decision);
 

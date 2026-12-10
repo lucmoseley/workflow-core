@@ -39,11 +39,15 @@ describe("scanDump", () => {
 		vi.stubEnv("WFC_WSLPATH", writeWslpath(path.join(dir, "bin")));
 		vi.stubEnv("WFC_CDB", writeCdb(path.join(dir, "bin"), cdb));
 		vi.stubEnv("WFC_POWERSHELL", writePowershell(path.join(dir, "bin")).bin);
-		return () => scanDump(path.join(dir, "live.dmp"));
+		const dump = path.join(dir, "live.dmp");
+		fs.writeFileSync(dump, "");
+		return () => scanDump(dump);
 	};
 
 	it("reads every entry the dump's RAM run holds, then clears its work directory", () => {
-		expect(scanWith({})().read).toBe(BigInt(0x10));
+		const scan = scanWith({})();
+		expect(scan.read).toBe(BigInt(0x10));
+		expect(scan.ptes.unread).toBe("the dump is not a bitmap dump");
 		expect(fs.readdirSync(path.join(dir, "diag"))).toEqual(["sym"]);
 	});
 

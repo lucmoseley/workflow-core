@@ -43,6 +43,7 @@ const GUARD_MODULES = [
 	"lib/deref.js",
 	"lib/entry-input.js",
 	"lib/failed-call-rules.js",
+	"lib/file-read.js",
 	"lib/git-read-memo.js",
 	"lib/git.js",
 	"lib/guard-cores.js",

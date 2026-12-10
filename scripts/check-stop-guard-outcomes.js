@@ -7,6 +7,7 @@ const deliveryStamp = require("./lib/delivery-stamp");
 const hookRecord = require("./lib/hook-record");
 const { hostRoot } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
+const { readText } = require("./lib/file-read.js");
 const { parseJsonl } = require("./lib/jsonl.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
@@ -83,15 +84,11 @@ function readBreadcrumbs(root) {
 	for (const name of names) {
 		if (!name.startsWith(hookRecord.PREFIX)) continue;
 		files++;
-		let raw;
-		try {
-			raw = fs.readFileSync(path.join(dir, name), "utf8");
-		} catch (e) {
-			if (caught(e).code === "ENOENT") vanished++;
-			else unreadable.push(name);
-			continue;
-		}
-		const parsed = parseCrumbLines(raw);
+		const read = readText(path.join(dir, name));
+		if (read.state === "absent") vanished++;
+		if (read.state === "unreadable") unreadable.push(name);
+		if (read.state !== "read") continue;
+		const parsed = parseCrumbLines(read.data);
 		for (const crumb of parsed.crumbs) lines.push(crumb);
 		torn += parsed.torn;
 		zeroed += parsed.zeroed;

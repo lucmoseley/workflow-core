@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { readCurrentBootId, holderAlive } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
-const { readText } = require("./file-read.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { endGroup, isGroupAlive } = require("./grouped-child.js");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
@@ -164,13 +164,8 @@ function readRun(jobId) {
 function readRawRun(jobId) {
 	if (!JOB_ID.test(jobId)) return null;
 	const file = path.join(storeDir(), jobId, "run.json");
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return null;
-		throw err;
-	}
+	const text = dataOrThrow(readText(file));
+	if (text === null) return null;
 	try {
 		return { file, run: JSON.parse(text) };
 	} catch (err) {
