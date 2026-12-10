@@ -10,6 +10,8 @@ delete process.env.WFC_NOTIFY_PERSIST;
 
 const { now, runCheck } = require("./lib/check");
 const notify = require("./lib/notify-report.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { delivered, recordDelivery } = require("./lib/delivery-stamp.js");
 const {
 	readSessionStartRoster: rosterOf,
@@ -92,7 +94,7 @@ const startsFile = () => path.join(notify.base(), "replay-starts.json");
  * @returns {Shown|null}
  */
 function readShown(checker) {
-	const raw = notify.readJSON(shownFile(checker));
+	const raw = asObject(dataOrNull(readJson(shownFile(checker))));
 	if (!raw || typeof raw.at !== "string") return null;
 	return {
 		at: raw.at,
@@ -103,7 +105,7 @@ function readShown(checker) {
 
 // lucmoseley/mantahostels#1976
 function readStarts() {
-	const raw = notify.readJSON(startsFile());
+	const raw = asObject(dataOrNull(readJson(startsFile())));
 	const starts = raw?.starts;
 	return typeof starts === "number" && Number.isFinite(starts) ? starts : 0;
 }

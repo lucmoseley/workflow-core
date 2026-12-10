@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.mts");
 const { isCollectedTestOrConftest } = require("./test-kind.mts");
@@ -89,11 +90,8 @@ function isLinkedFile(p) {
 function readCorpusFile(root, p, out) {
 	const rel = path.relative(root, p);
 	if (rel === REGISTRY_REL || isTestAtPlatformPath(rel)) return;
-	try {
-		out.set(rel, fs.readFileSync(p, "utf8"));
-	} catch (e) {
-		if (caught(e).code !== "ENOENT") throw e;
-	}
+	const text = dataOrThrow(readText(p));
+	if (text !== null) out.set(rel, text);
 }
 
 /**

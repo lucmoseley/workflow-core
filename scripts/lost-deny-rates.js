@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const fs = require("node:fs");
+const { readJson, readText } = require("./lib/file-read.js");
 const {
 	asObject,
 	isOptionalString,
@@ -518,14 +518,12 @@ function scan(files, triggers, needles, options) {
 	const unreadable = [];
 	let scanned = 0;
 	for (const { file, tier } of files) {
-		let text;
-		try {
-			text = fs.readFileSync(file, "utf8");
-		} catch {
+		const got = readText(file);
+		if (got.state !== "read") {
 			unreadable.push(file);
 			continue;
 		}
-		scanTranscript(text, acc, { ...options, tier, triggers, needles });
+		scanTranscript(got.data, acc, { ...options, tier, triggers, needles });
 		scanned++;
 	}
 	return { acc, unreadable, scanned };
@@ -917,32 +915,6 @@ function corpusWarnings(corpus) {
 }
 
 /**
- * @param {string} file
- * @returns {{ok: true, value: unknown} | {ok: false, error: string}}
- */
-function readJson(file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		return {
-			ok: false,
-			error: `cannot read ${file}: ${e instanceof Error ? e.message : e}`,
-		};
-	}
-	try {
-		/** @type {unknown} */
-		const value = JSON.parse(text);
-		return { ok: true, value };
-	} catch (e) {
-		return {
-			ok: false,
-			error: `${file} is not valid JSON: ${e instanceof Error ? e.message : e}`,
-		};
-	}
-}
-
-/**
  * @param {string[]} argv
  * @returns {number}
  */
@@ -982,14 +954,21 @@ function main(argv) {
 		return 0;
 	}
 
-	const needlesRead = readJson(
-		path.join(scriptsDir, "guard-fire-needles.json"),
-	);
-	if (!needlesRead.ok) {
-		err(needlesRead.error);
+	const needlesFile = path.join(scriptsDir, "guard-fire-needles.json");
+	const needlesRead = readJson(needlesFile);
+	if (needlesRead.state === "absent") {
+		err(`cannot read ${needlesFile}: it is absent`);
 		return 2;
 	}
-	const needles = denyNeedlesByGuard(needlesRead.value, triggers);
+	if (needlesRead.state === "unreadable") {
+		err(
+			needlesRead.error instanceof SyntaxError
+				? `${needlesFile} is not valid JSON: ${needlesRead.message}`
+				: `cannot read ${needlesFile}: ${needlesRead.message}`,
+		);
+		return 2;
+	}
+	const needles = denyNeedlesByGuard(needlesRead.data, triggers);
 
 	const { files, unreadable: unlisted } = readTranscriptCorpus(corpusDirs);
 	if (unlisted.length > 0) {
