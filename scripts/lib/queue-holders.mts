@@ -3,7 +3,7 @@ import type { Git } from "./queued-citations.js";
 import { firstErrLine, liveGit, readFetchedHeads } from "./queued-citations.js";
 import { withoutStamps } from "./stamp-paths.js";
 
-export interface QueueHeldFile {
+interface QueueHeldFile {
 	path: string;
 	sessionId: null;
 	session: string;
