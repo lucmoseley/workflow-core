@@ -4961,7 +4961,7 @@ function harvestSegment(walk, cw, segIdx) {
 	const command = buildReadCommand(cw.words.slice(cw.wi), parsed.spans, (w) =>
 		headText(w, scope),
 	);
-	const sureAlready = scope.replaying === true || isSureWrite(walk, segIdx);
+	const sureAlready = isSureWrite(walk, segIdx, true);
 	if (cw.ran)
 		scope.allexport = allexportAfter(scope.allexport, command, {
 			sure: sureAlready,
@@ -6566,11 +6566,12 @@ const changedNames = (inner, outer) => [
 const isSureAssignment = ({ parsed, segIdx }, coprocRedefinable) =>
 	isSureMove(parsed, segIdx, { coprocRedefinable, ownRun: false });
 
-/** @param {Walk} walk @param {number} segIdx */
-const isSureWrite = ({ parsed, bindings }, segIdx) =>
+/** @param {Walk} walk @param {number} segIdx @param {boolean} ownRun */
+const isSureWrite = ({ parsed, bindings, scope }, segIdx, ownRun) =>
+	scope.replaying === true ||
 	isSureMove(parsed, segIdx, {
 		coprocRedefinable: bindings.coprocRedefinable,
-		ownRun: true,
+		ownRun,
 	});
 
 /** @param {string[]} lost @param {string[]} names @param {boolean} sure */
@@ -10897,13 +10898,7 @@ function trackExport(walk, own, segIdx) {
 		segIdx,
 		literalTexts(own, walk.scope.spans)[0] ?? head,
 	);
-	const sure =
-		!shadowed &&
-		(walk.scope.replaying === true ||
-			isSureAssignment(
-				{ parsed: walk.parsed, segIdx },
-				walk.bindings.coprocRedefinable,
-			));
+	const sure = !shadowed && isSureWrite(walk, segIdx, false);
 	const chainEnd = sure || shadowed ? null : andChainEnd(walk, segIdx);
 	const args = exportArgs(rest, walk.scope.spans).filter(({ name }) =>
 		GIT_ENV_NAME.test(name),
