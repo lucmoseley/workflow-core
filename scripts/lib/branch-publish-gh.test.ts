@@ -158,6 +158,8 @@ describe("a pull request is denied", () => {
 		"true && eval 'true && x=gh' && $x pr create --fill",
 		"eval 'c && x=gh' && $x pr create --fill",
 		"{ c && x=gh; } && $x pr create --fill",
+		"{ c && x=gh; } && $x pr create --fill &",
+		"eval 'c && x=gh' && $x pr create --fill &",
 	])(
 		"%s, a word assigned in an eval or group whose status an outer && chain reads (#7228)",
 		(command) => {

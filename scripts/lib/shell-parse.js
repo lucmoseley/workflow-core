@@ -4304,14 +4304,17 @@ function movesOver(walk, from, end, act) {
 }
 
 /**
- * #7040
- * @param {Parsed} parsed @param {number} segIdx
+ * #7040, #7228
+ * @param {Pick<Walk, "parsed" | "bindings">} walk @param {number} segIdx
  * @returns {number | null}
  */
-function andChainEnd(parsed, segIdx) {
-	return joinAt(parsed.joins, segIdx) === JOIN.AND
-		? successEnd(parsed, segIdx)
-		: null;
+function andChainEnd({ parsed, bindings }, segIdx) {
+	const held =
+		joinAt(parsed.joins, segIdx) === JOIN.AND ||
+		(joinAfter(parsed, segIdx) === JOIN.AND &&
+			isSurelyReached(parsed, segIdx, bindings.coprocRedefinable) &&
+			isSureInOwnList(parsed, segIdx, [], true));
+	return held ? successEnd(parsed, segIdx) : null;
 }
 
 /** @type {readonly (Join | null)[]} */
@@ -4352,8 +4355,7 @@ function isStatusGroupClose(parsed, close) {
 		) ||
 		joinAt(parsed.joins, from) === JOIN.OR ||
 		joinAt(parsed.joins, from) === JOIN.PIPE ||
-		joinAfter(parsed, close) === JOIN.PIPE ||
-		isBackgroundedUnderSomeReading(parsed, close)
+		joinAfter(parsed, close) === JOIN.PIPE
 	)
 		return false;
 	const words = leadWords(parsed.segments, from);
@@ -4834,8 +4836,8 @@ function leaveApartAndHolds(walk, segIdx) {
 	let holds = popEndingAt(walk.andHolds, segIdx);
 	/** @param {number} from */
 	const endHolds = (from) => {
-		const inner = holds.filter((hold) => hold.from > from);
-		holds = holds.filter((hold) => hold.from <= from);
+		const inner = holds.filter((hold) => hold.from >= from);
+		holds = holds.filter((hold) => hold.from < from);
 		for (const { moves } of inner) doubtMoves(walk, moves);
 	};
 	for (const span of popEndingAt(walk.apart, segIdx)) {
@@ -4959,7 +4961,7 @@ function harvestSegment(walk, cw, segIdx) {
 			sure: sureAlready,
 			functions: walk.bindings.functions,
 		});
-	const chainEnd = sureAlready ? null : andChainEnd(parsed, segIdx);
+	const chainEnd = sureAlready ? null : andChainEnd(walk, segIdx);
 	const sureHere = sureAlready || chainEnd !== null;
 	const head = command.texts[command.at];
 	const write = () => {
@@ -10411,8 +10413,14 @@ function isDefinedBody(parsed, from, body) {
  */
 const isSureOnceReached = (parsed, segIdx, own, ownRun) =>
 	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
-	own.length <= 2 &&
-	isEnclosedSure(parsed, segIdx, ownRun);
+	isSureInOwnList(parsed, segIdx, own, ownRun);
+
+/**
+ * @param {Parsed} parsed @param {number} segIdx @param {string[]} own
+ * @param {boolean} ownRun
+ */
+const isSureInOwnList = (parsed, segIdx, own, ownRun) =>
+	own.length <= 2 && isEnclosedSure(parsed, segIdx, ownRun);
 
 /**
  * @param {Parsed} parsed @param {number} segIdx
@@ -10503,7 +10511,7 @@ function stepCwd(walk, own, segIdx, isDir) {
 	walk.cdAt = cdAt;
 	const { parsed } = walk;
 	const sure = isSureStep(before, step, isDir);
-	const chainEnd = sure || !move.chained ? null : andChainEnd(parsed, segIdx);
+	const chainEnd = sure || !move.chained ? null : andChainEnd(walk, segIdx);
 	if (
 		resolved &&
 		(sure || chainEnd !== null) &&
@@ -10884,7 +10892,7 @@ function trackExport(walk, own, segIdx) {
 			{ parsed: walk.parsed, segIdx },
 			walk.bindings.coprocRedefinable,
 		);
-	const chainEnd = sure || shadowed ? null : andChainEnd(walk.parsed, segIdx);
+	const chainEnd = sure || shadowed ? null : andChainEnd(walk, segIdx);
 	const args = exportArgs(rest, walk.scope.spans).filter(({ name }) =>
 		GIT_ENV_NAME.test(name),
 	);

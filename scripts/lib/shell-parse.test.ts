@@ -1953,6 +1953,13 @@ describe("walkCommands", () => {
 		["x=git; (c && x=gh && d) & $x", "git"],
 		["x=git; c && x=gh && d | e & $x", "git"],
 		["x=git; c && x=gh && d || e & $x", "git"],
+		["x=gh && $x &", "gh"],
+		["export x=gh && $x &", "gh"],
+		["x=git; x=gh && d & $x", "git"],
+		["x=git; eval 'c && x=gh' && d & $x", "git"],
+		["x=git; eval 'c && x=gh' && $x & wait; $x", "git"],
+		["x=git; { c && x=gh; } && d & $x", "git"],
+		["c || x=gh && $x &", null],
 	])(
 		"holds an && head in a backgrounded chain, and gives the outer scope back its own value: %s (#7138)",
 		(command, head) => {
@@ -1976,6 +1983,8 @@ describe("walkCommands", () => {
 		["eval '{ c && x=gh; }' && $x"],
 		["if :; then { c && x=gh; } && $x; fi"],
 		["c || d && { e && x=gh; } && $x"],
+		["{ c && x=gh; } && $x &"],
+		["eval 'c && x=gh' && $x &"],
 	])(
 		"holds an && write in a group or eval for the outer chain that reads its status: %s (#7228)",
 		(command) => {
