@@ -31,6 +31,7 @@ const {
 	parseGateRefusal,
 	parseRefusal,
 	pushRemote,
+	readCodeDiffId,
 	readConflictedFiles,
 	readGit,
 	readRemoteHeads,
@@ -471,6 +472,7 @@ function queueGit(
 			return hasLanderCode(root, sha, of, loaded());
 		},
 		carriageOf,
+		codeDiffId: (sha, of) => readCodeDiffId(root, sha, of, derived),
 		deleteRef: (branch, sha, remote) => {
 			const outcome = deleteRemoteRef(root, branch, sha, remote);
 			if (outcome !== "moved" && trackerDropped !== null)
