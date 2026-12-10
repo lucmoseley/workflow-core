@@ -106,6 +106,15 @@ Researched: 2026-12-04 for this section.
 - By default a sample report keeps only objects alive when it is read; `includeObjectsCollectedByMajorGC` and `includeObjectsCollectedByMinorGC` add the collected ones. `--heap-prof` sets neither, so churn needs `HeapProfiler.startSampling` through `node:inspector`. chromedevtools.github.io/devtools-protocol/v8/HeapProfiler [standard or field body]
 - Thus: find the allocating functions with collected objects included, cut the allocation there, and measure peak RSS (`/usr/bin/time -f %M`) in interleaved before/after pairs. A heap cap only bounds a live set that is itself bounded. #6786, so it sets no default [unverified]
 
+## Trimming a log that live processes append to
+
+Researched: 2026-12-11 for this section.
+
+- Where a writer cannot be told to close and reopen its log, trim in place: logrotate's `copytruncate` truncates "the original log file ... in place after creating a copy" and "can be used when some program cannot be told to close its logfile"; renaming leaves such a writer "writing (appending) to the previous log file forever". Its cost: "a very small time slice between copying the file and truncating it, so some logging data might be lost." man7.org/linux/man-pages/man8/logrotate.8.html [standard or field body]
+- In-place trimming is safe only for writers holding `O_APPEND`: "the file offset shall be set to the end of the file prior to each write", atomically. pubs.opengroup.org/onlinepubs/9799919799/functions/write.html [standard or field body]; man7.org/linux/man-pages/man2/open.2.html [standard or field body]
+- A writer without `O_APPEND` keeps its old offset across a truncate ("The file offset is not changed"), and its next write leaves a gap that "reads as null bytes". man7.org/linux/man-pages/man2/truncate.2.html [standard or field body]
+- Thus: keep the newest bytes, cut at a newline, rewrite them at offset 0 and `ftruncate` to their length, on the same inode; stat first and read only an over-cap file. `scripts/lib/log-trim.mts`, #7438.
+
 ## A caught condition on the normal path versus a fault
 
 - Python style catches the expected case: EAFP "assumes the existence of valid keys or attributes and catches exceptions if the assumption proves false". docs.python.org/3/glossary.html §EAFP [standard or field body]

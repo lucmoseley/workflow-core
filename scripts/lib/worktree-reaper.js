@@ -8,7 +8,7 @@ const {
 } = require("./arbiter-core.js");
 const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, stringRecord } = require("./json-shape.mts");
 const {
 	adminDirOf,
 	fetchShared,
@@ -25,6 +25,7 @@ const {
 	YOUNG_MS,
 } = require("./dep-store.js");
 const { deref } = require("./deref.js");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { readText } = require("./file-read.js");
 const {
 	GIT_TIMEOUT_MS,
@@ -53,6 +54,7 @@ const {
 // #4366 guess
 const KEEP_MS = 3 * 24 * 60 * 60_000;
 const REAPED_RECORD = "wfc-reaped-worktrees.jsonl";
+const REPORTED_RECORD = "wfc-reap-reported.json";
 const HOLDER_RECORD = "wfc-holder.json";
 const ISOLATED = /^isolated-/;
 const ENDED = new Set(["done", "failed"]);
@@ -357,7 +359,10 @@ function prune(root) {
 	);
 }
 
-/** @param {string} cwd @returns {Reaped | { busy: number | null }} */
+/**
+ * @param {string} cwd
+ * @returns {Reaped | { busy: number | null }}
+ */
 function reap(cwd) {
 	const now = Date.now();
 	const root = rootOf(cwd);
@@ -400,10 +405,59 @@ function reap(cwd) {
 	}
 }
 
+/** @param {UnfinishedTree} t */
+const reportOf = (t) => JSON.stringify([t.dirty, t.unlanded, t.last, t.filed]);
+
+// #7438
+/**
+ * @param {UnfinishedTree[]} unfinished
+ * @param {Record<string, string>} reported
+ */
+function selectChanged(unfinished, reported) {
+	/** @type {Record<string, string>} */
+	const next = {};
+	for (const t of unfinished) next[t.dir] = reportOf(t);
+	return {
+		unfinished: unfinished.filter((t) => reported[t.dir] !== next[t.dir]),
+		cleared: Object.keys(reported).filter((dir) => !(dir in next)),
+		reported: next,
+	};
+}
+
+/** @param {string} cwd */
+const reportedRecordOf = (cwd) =>
+	path.join(
+		gitCommonDirOrThrow(rootOf(cwd), { timeout: GIT_TIMEOUT_MS }),
+		REPORTED_RECORD,
+	);
+
+/**
+ * @param {string} file
+ * @returns {{ reported: Record<string, string>, unreadable: string | null }}
+ */
+function readReported(file) {
+	const read = readText(file);
+	if (read.state === "absent") return { reported: {}, unreadable: null };
+	try {
+		if (read.state === "unreadable") throw read.error;
+		return { reported: stringRecord(JSON.parse(read.data)), unreadable: null };
+	} catch (err) {
+		return { reported: {}, unreadable: caught(err).message };
+	}
+}
+
+/** @param {string} file @param {Record<string, string>} reported */
+const writeReported = (file, reported) =>
+	writeFileAtomic(file, `${JSON.stringify(reported)}\n`);
+
 module.exports = {
 	prune,
 	reap,
 	readReaped,
+	readReported,
+	reportedRecordOf,
+	selectChanged,
+	writeReported,
 	REAPED_RECORD,
 	writeHolder,
 };
