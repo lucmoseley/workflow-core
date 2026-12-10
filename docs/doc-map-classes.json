@@ -1790,7 +1790,7 @@
 		"class": "generated-only",
 		"classQualifier": null,
 		"role": "#7563's claim-to-close base; `docs/data/claim-to-close-baseline-2026-12-11b/windows.jsonl` replaces it as the base (#7571).",
-		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-11/labels.json --out <path>`, run from `scripts/claim_to_close.py` at caf120380, reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); a rule change re-reads it into a new folder, never edits it",
+		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-11/labels.json --out <path>`, run from `scripts/claim_to_close.py` at caf120380, reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); never edited",
 		"consumes": null
 	},
 	"docs/data/claim-to-close-baseline-2026-12-11b/labels.json": {
