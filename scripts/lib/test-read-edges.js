@@ -165,12 +165,11 @@ function importedHelpers(source, self, tracked, re = IMPORT) {
  * @returns {Set<string>}
  */
 const vitestImports = (source, self, tracked) =>
-	importedHelpers(
-		stripTypeOnly(source).replace(TYPE_QUERY, ""),
-		self,
-		tracked,
-		ESM_IMPORT,
-	);
+	importedHelpers(runtimeImportText(source), self, tracked, ESM_IMPORT);
+
+/** @param {string} source */
+const runtimeImportText = (source) =>
+	stripTypeOnly(source).replace(TYPE_QUERY, "");
 
 const NAMED_IMPORT =
 	/^[ \t]*import\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](\.\.?\/[^"']+)["']/gm;
@@ -1321,10 +1320,12 @@ const SHAPE = {
  */
 
 /**
- * @typedef {{ seen?: (p: string) => boolean, consts?: Map<string, string>,
- *  libsOf?: (program: string) => string[] | null,
- *  callerHeld?: (expr: string) => boolean }} SiteResolvers
- * @typedef {Omit<Required<SiteResolvers>, "callerHeld">} BoundResolvers
+ * @typedef {{ isRedirected: (root: string) => boolean }} ProductionScan
+ * @typedef {{ seen: (p: string) => boolean,
+ *  libsOf: (program: string) => string[] | null }} SharedResolvers
+ * @typedef {SharedResolvers & { consts: Map<string, string>,
+ *  production?: ProductionScan | null }} ScanResolvers
+ * @typedef {Partial<ScanResolvers>} SiteResolvers
  */
 
 /**
@@ -1342,7 +1343,7 @@ const buildSiteScan = (
 		seen = () => true,
 		consts = new Map(),
 		libsOf = () => null,
-		callerHeld = () => false,
+		production = null,
 	} = {},
 ) => ({
 	source,
@@ -1354,7 +1355,7 @@ const buildSiteScan = (
 	decls: new Map(),
 	consts,
 	libsOf,
-	callerHeld,
+	production,
 });
 
 /** @typedef {{ path: string } | { unseen: string }} Resolution */
@@ -1364,7 +1365,7 @@ const buildSiteScan = (
  *  tracked: TrackedPaths, seen: (p: string) => boolean, site: number,
  *  decls: Map<string, string[]>, consts: Map<string, string>,
  *  libsOf: (program: string) => string[] | null,
- *  callerHeld: (expr: string) => boolean }} SiteScan
+ *  production: ProductionScan | null }} SiteScan
  */
 
 const PATH_CALL = /^path\.(?:resolve|join)\(/;
@@ -2030,15 +2031,93 @@ function segmentsOf(scan, arg, hops) {
 	if (declared) return declared;
 	const bound = boundValues(scan, arg);
 	if (!bound)
-		return isCallerHeld(scan, arg) ? [] : { unseen: SHAPE.variable(arg) };
+		return isCallerPassed(scan, arg) ? [] : { unseen: SHAPE.variable(arg) };
 	return "lits" in bound ? bound.lits : { listed: bound.listed, name: arg };
 }
 
-/** @param {SiteScan} scan @param {string} name */
-const isCallerHeld = (scan, name) =>
-	scan.callerHeld(name) &&
-	paramNames(scan.source).includes(name) &&
-	!isRebound(scan.source, name, new Set(declaredNames(scan.source)));
+/**
+ * #7426
+ * @param {SiteScan} scan
+ * @param {string} name
+ */
+function isCallerPassed(scan, name) {
+	if (!scan.production) return false;
+	const code = scan.source;
+	const fn = enclosingParamOwner(code, name, scan.site);
+	return (
+		fn !== null &&
+		!fn.isCallback &&
+		!isRebound(code, name, new Set(declaredNames(code))) &&
+		!new RegExp(`(?:^|[^\\w$.])${escapeRe(name)}\\s*${COMPOUND_ASSIGN}`).test(
+			code,
+		)
+	);
+}
+
+const COMPOUND_ASSIGN = "(?:\\*\\*|<<|>>>?|\\?\\?|&&|\\|\\||[-+*/%&|^])=";
+
+/**
+ * @param {string} code
+ * @param {string} name
+ * @param {number} site
+ * @returns {{ isCallback: boolean } | null}
+ */
+function enclosingParamOwner(code, name, site) {
+	const closes = bracketCloses(code);
+	let inner = null;
+	for (
+		let i = code.indexOf("(");
+		i !== -1 && i < site;
+		i = code.indexOf("(", i + 1)
+	) {
+		const owner = paramOwnerAt(
+			code,
+			i,
+			closes.get(i) ?? closeOf(code, i),
+			name,
+		);
+		if (owner && owner.end > site) inner = owner;
+	}
+	return inner;
+}
+
+/**
+ * @param {string} code
+ * @param {number} open
+ * @param {number} close
+ * @param {string} name
+ * @returns {{ isCallback: boolean, end: number } | null}
+ */
+function paramOwnerAt(code, open, close, name) {
+	const { word, start } = wordBefore(code, open);
+	if (NOT_PARAMS.has(word) || word === "catch") return null;
+	if (close === -1 || !bodyAfter(code, close)) return null;
+	const params = topLevelArgs(code.slice(open + 1, close - 1));
+	if (!params.some((el) => elementNames(el, false).includes(name))) return null;
+	const isAnonymous = word === "" || word === "async" || word === "function";
+	const head = word === "" ? open : wordBefore(code, start).start;
+	const lead = code.slice(0, head).trimEnd().slice(-1);
+	return {
+		isCallback: isAnonymous && (lead === "(" || lead === ","),
+		end: bodyEnd(code, close),
+	};
+}
+
+/** @param {string} code @param {number} close @returns {number} */
+function bodyEnd(code, close) {
+	const arrow = code.indexOf("=>", close);
+	const brace = code.indexOf("{", close);
+	const isBlock =
+		brace !== -1 &&
+		(arrow === -1 || brace < arrow || /^\s*\{/.test(code.slice(arrow + 2)));
+	if (isBlock) {
+		const open =
+			arrow !== -1 && arrow < brace ? code.indexOf("{", arrow) : brace;
+		const end = closeOf(code, open);
+		return end === -1 ? code.length : end;
+	}
+	return declarationEnd(code, arrow + 2);
+}
 
 /** @param {Resolution[]} bases @param {string[]} tails @returns {Resolution[]} */
 function joinAll(bases, tails) {
@@ -2113,7 +2192,8 @@ function resolveExpr(scan, expr, hops = TRACE_HOPS) {
 	if (PATH_CALL.test(e)) return resolveJoin(scan, e, hops);
 	if (e.startsWith("`")) return resolveTemplate(scan, e, hops);
 	if (DIRNAME_ANCHORS.has(e)) return [{ path: scan.dir }];
-	if (ROOT_CALL.test(e)) return scan.callerHeld(e) ? [] : [{ path: "" }];
+	if (ROOT_CALL.test(e))
+		return scan.production?.isRedirected(e) ? [] : [{ path: "" }];
 	const run = spreadRunHead(e);
 	if (run !== null)
 		return resolveExpr(scan, run, hops).length > 0
@@ -2122,7 +2202,7 @@ function resolveExpr(scan, expr, hops = TRACE_HOPS) {
 	if (!IDENT.test(e)) return [];
 	const inits = declInits(scan, e);
 	if (inits.length === 0)
-		return ROOT_NAME.test(e) && !isCallerHeld(scan, e) ? [{ path: "" }] : [];
+		return ROOT_NAME.test(e) && !isCallerPassed(scan, e) ? [{ path: "" }] : [];
 	return hops > 0 ? inits.flatMap((i) => resolveExpr(scan, i, hops - 1)) : [];
 }
 
@@ -2249,7 +2329,7 @@ function listingCallShape(test, m) {
  * @param {string} source
  * @param {TrackedPaths} tracked
  * @param {string} self
- * @param {BoundResolvers & SiteResolvers} known
+ * @param {ScanResolvers} known
  * @returns {Site[]}
  */
 function unseenSitesFor(source, tracked, self, known) {
@@ -2315,42 +2395,52 @@ function helpersOf(t, source, { tracked, helperScan }) {
 	return [...seen].sort();
 }
 
+const EMPTY_VALUE = "(?:undefined|null|string|\"\"|''|``)(?![\\w$])";
+
 /** @param {string} name */
-const envWrite = (name) =>
-	new RegExp(
-		`\\b${name}\\b["'\`]?\\s*(?::|=(?!=))|stubEnv\\(\\s*["'\`]${name}\\b`,
-	);
+const buildEnvWrite = (name) => {
+	const unset = `(?!\\s*${EMPTY_VALUE})`;
+	const bare = `(?<![?\\w$.]\\s*|\\b(?:const|let|var)\\s+)(?:[\\w$]+\\.)*${name}\\s*(?::|=(?!=))`;
+	const quoted = `(["'\`])${name}\\1\\s*:`;
+	const stub = `stubEnv\\(\\s*(["'\`])${name}\\2\\s*,`;
+	return new RegExp(`(?:${bare}|${quoted}|${stub})${unset}`, "g");
+};
 
 /** @type {Map<string, RegExp>} */
 const ROOT_REDIRECTS = new Map([
-	["hostRoot()", envWrite("CLAUDE_PROJECT_DIR")],
-	["worktreeRoot()", envWrite("CLAUDE_PROJECT_DIR")],
-	["coreRoot()", envWrite("WFC_SCRIPT_ROOT")],
-	["process.cwd()", /\bprocess\.chdir\(/],
+	["hostRoot()", buildEnvWrite("CLAUDE_PROJECT_DIR")],
+	["worktreeRoot()", buildEnvWrite("CLAUDE_PROJECT_DIR")],
+	["coreRoot()", buildEnvWrite("WFC_SCRIPT_ROOT")],
+	["process.cwd()", /\bprocess\.chdir\(/g],
 ]);
+
+/** @param {string} source @param {RegExp} redirect */
+function hasRedirect(source, redirect) {
+	const spans = inertSpans(source);
+	return [...source.matchAll(redirect)].some((m) =>
+		isCode(spans, (m.index ?? 0) + m[0].length - 1),
+	);
+}
 
 /**
  * #7426
  * @param {string[]} testAndKitSources
- * @returns {(expr: string) => boolean}
+ * @returns {ProductionScan}
  */
-function buildCallerHeld(testAndKitSources) {
-	/** @param {string} root */
-	const isRedirected = (root) => {
+const buildProductionScan = (testAndKitSources) => ({
+	isRedirected: (root) => {
 		const redirect = ROOT_REDIRECTS.get(root);
-		return !!redirect && testAndKitSources.some((s) => redirect.test(s));
-	};
-	return (expr) => {
-		const isOwnRoot = ROOT_CALL.test(expr);
-		return !isOwnRoot || isRedirected(expr);
-	};
-}
+		return (
+			!!redirect && testAndKitSources.some((s) => hasRedirect(s, redirect))
+		);
+	},
+});
 
 /**
  * @param {string} t
  * @param {string[]} helpers
  * @param {TestScan} ctx
- * @param {Omit<BoundResolvers, "consts">} known
+ * @param {SharedResolvers} known
  * @returns {HelperSite[]}
  */
 function helperSites(t, helpers, { tracked, read, helperScan }, known) {
@@ -2358,21 +2448,25 @@ function helperSites(t, helpers, { tracked, read, helperScan }, known) {
 	const kits = helpers.filter(
 		(h) => isTestSupport(h) && h !== PROGRAM_LIBS_HOME,
 	);
-	const sources = new Map([t, ...kits].map((p) => [p, blankComments(read(p))]));
+	const sources = new Map([t, ...kits].map((p) => [p, read(p)]));
 	const loaded = new Set(
 		[...sources].flatMap(([p, s]) => [
-			...importedHelpers(stripTypeOnly(s).replace(TYPE_QUERY, ""), p, tracked),
+			...importedHelpers(runtimeImportText(blankComments(s)), p, tracked),
 		]),
 	);
 	const modules = helpers.filter((h) => !isTestKind(h) && loaded.has(h));
-	const callerHeld = buildCallerHeld([...sources.values()]);
-	return [...kits, ...modules].flatMap((h) =>
+	const production = buildProductionScan([...sources.values()]);
+	/** @param {string} h @param {ProductionScan | null} scan */
+	const sitesIn = (h, scan) =>
 		unseenSitesFor(read(h), tracked, h, {
 			...known,
 			consts: helperScan(h).consts,
-			...(isTestSupport(h) ? {} : { callerHeld }),
-		}).map((s) => ({ ...s, in: h })),
-	);
+			production: scan,
+		}).map((s) => ({ ...s, in: h }));
+	return [
+		...kits.flatMap((h) => sitesIn(h, null)),
+		...modules.flatMap((h) => sitesIn(h, production)),
+	];
 }
 
 /**

@@ -1945,21 +1945,22 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 				).toEqual(at(1));
 			});
 
-		for (const [call, env, where] of [
+		for (const [call, redirect, where] of [
 			["hostRoot()", "env.CLAUDE_PROJECT_DIR = fx;", "the test"],
 			["worktreeRoot()", "run({ CLAUDE_PROJECT_DIR: fx });", "the test"],
 			["coreRoot()", "env.WFC_SCRIPT_ROOT = fx;", "the test"],
 			["process.cwd()", "process.chdir(fx);", "the test"],
 			["hostRoot()", 'vi.stubEnv("CLAUDE_PROJECT_DIR", fx);', "the test"],
+			["hostRoot()", 'run({ "CLAUDE_PROJECT_DIR": fx });', "the test"],
 			["hostRoot()", "env.CLAUDE_PROJECT_DIR = fx;", "a testkit"],
 		])
 			it(`reports nothing on ${call} where ${where} points it at a fixture`, () => {
 				const files: Record<string, string> =
 					where === "the test"
-						? { [T]: `${imports}${env}` }
+						? { [T]: `${imports}${redirect}` }
 						: {
 								[T]: `${imports}import { fixture } from "./read-testkit";`,
-								[kit]: `export const fixture = (fx) => { ${env} };`,
+								[kit]: `export const fixture = (fx) => { ${redirect} };`,
 							};
 				expect(
 					sitesOf({
@@ -1972,6 +1973,14 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 		for (const mention of [
 			"delete env.CLAUDE_PROJECT_DIR;",
 			'it("ignores CLAUDE_PROJECT_DIR", () => {});',
+			'it("CLAUDE_PROJECT_DIR: ignored", () => {});',
+			"run({ ...env, CLAUDE_PROJECT_DIR: undefined });",
+			'run({ ...env, CLAUDE_PROJECT_DIR: "" });',
+			'vi.stubEnv("CLAUDE_PROJECT_DIR", undefined);',
+			"if (env.CLAUDE_PROJECT_DIR === fx) skip();",
+			"const dir = ok ? env.CLAUDE_PROJECT_DIR : fx;",
+			"const CLAUDE_PROJECT_DIR = fx;",
+			"type E = { CLAUDE_PROJECT_DIR: string };",
 		])
 			it(`still reports hostRoot() where the test only mentions the variable: ${mention}`, () => {
 				expect(
@@ -1982,6 +1991,16 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 					}),
 				).toEqual(at(1));
 			});
+
+		it("reports a root the module imports, though another function names it as a parameter", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]:
+						'import { REPO_ROOT } from "./paths.js";\nconst g = (REPO_ROOT) => 1;\nexport const load = () => fs.readFileSync(path.join(REPO_ROOT, pick()));',
+				}),
+			).toEqual(at(3));
+		});
 
 		it("reports an untraceable read on a root the module imports", () => {
 			expect(
@@ -2009,6 +2028,22 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 			[
 				"no binding at all",
 				'exports.load = () => fs.readFileSync(path.join(coreRoot(), "docs", name));',
+			],
+			[
+				"a callback's parameter",
+				'exports.load = () => list().forEach((name) => fs.readFileSync(path.join(coreRoot(), "docs", name)));',
+			],
+			[
+				"a catch binding",
+				'exports.load = () => { try { go(); } catch (name) { fs.readFileSync(path.join(coreRoot(), "docs", name)); } };',
+			],
+			[
+				"a compound assignment to its parameter",
+				'exports.load = (name) => { name += pick();\nreturn fs.readFileSync(path.join(coreRoot(), "docs", name)); };',
+			],
+			[
+				"a same-named parameter of another function",
+				'const g = (name) => 1;\nconst name = pick();\nexports.load = () => fs.readFileSync(path.join(coreRoot(), "docs", name));',
 			],
 		])
 			it(`reports a segment the module binds through ${how}`, () => {
