@@ -117,7 +117,7 @@ Outside it: a busy-spin waiting for the clock to tick, not for a condition, such
 
 ### §LG13 · A child whose output is read spawns through the one primitive — **hard**
 
-**Every code kind but test, shell and Python.** A synchronous child's piped output past Node's 1 MiB `maxBuffer` default kills it with `ENOBUFS` and loses what it printed; #1440 measured 1.2 MB once. Code that reads a synchronous child's stdout, stderr or a further descriptor spawns through `spawnRaw`, `spawnChild` or `spawnOrThrow` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, or `execProgram` there behind the `ExecFn` port, which set `CHILD_MAX_BUFFER`. A direct `spawnSync`, `execFileSync` or `execSync` with piped output, or one given a hand-spelled `maxBuffer: CHILD_MAX_BUFFER`, is the breach (#7396).
+**Every code kind but test, shell and Python.** A synchronous child's piped output past Node's 1 MiB `maxBuffer` default kills it with `ENOBUFS` and loses what it printed (#1440). Code that reads a synchronous child's stdout, stderr or a further descriptor spawns through `spawnRaw`, `spawnChild` or `spawnOrThrow` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, or `execProgram` there behind the `ExecFn` port, which set `CHILD_MAX_BUFFER`. A direct `spawnSync`, `execFileSync` or `execSync` with piped output is the breach (#7396).
 
 Outside it: an async `spawn` or `execFile`, which sets its own buffer; a child whose output is inherited or ignored, nothing read; the git primitive's own memo, `scripts/lib/git-read-memo.js`; `scripts/lib/resolve-core.js`, which adopters copy and which loads Node built-ins alone; and `scripts/lib/wsl-version.js`, which decodes bytes in whichever encoding WSL chose.
 
