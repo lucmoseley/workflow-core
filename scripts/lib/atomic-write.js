@@ -153,7 +153,6 @@ function sweepDeadAsides(dir, pidAlive) {
 }
 
 module.exports = {
-	asidePath,
 	asidePid,
 	createFileExclusive,
 	isAside,
