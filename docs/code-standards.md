@@ -109,7 +109,7 @@ Outside it: a variable that is no tunable, such as a pid, an issue number or a f
 
 ### §LG12 · A test waits for a condition through the one waiter — **hard**
 
-**Every code kind's tests.** A test that waits for a condition calls `waitUntil` in `scripts/lib/wait-for.ts`, which rejects on timeout naming what it waited for, so a timeout never surfaces later as a misleading assertion. It takes the file's ceiling unless the case needs another limit, passed through a named constant carrying its derivation (§G2). A hand-written poll loop on `Date.now()` or a retry count, a direct `vi.waitFor`, or a timeout literal at the call is the breach: each picks its own limit (#7389).
+**Every code kind's tests.** A test that waits for a condition calls `waitUntil` in `scripts/lib/wait-for.ts`, which rejects on timeout naming what it waited for. It takes the file's ceiling unless the case needs another limit, passed through a named constant carrying its derivation (§G2). A hand-written poll loop on `Date.now()` or a retry count, a direct `vi.waitFor`, or a timeout literal at the call is the breach (#7389).
 
 Outside it: a busy-spin waiting for the clock to tick, not for a condition, such as `scripts/lib/cpu-sample.test.ts`'s; a wait inside a child process's script string or shell text, such as the child in `scripts/lib/arbiter-locks.test.ts` or a `shWaitFor` command; and a test asserting that something does not happen within a window.
 
