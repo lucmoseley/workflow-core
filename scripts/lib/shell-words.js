@@ -1064,7 +1064,7 @@ function nestRun(outer, leading, run) {
 
 /**
  * #6995
- * @typedef {RunEnv & { outermost: boolean }} ChdirLaunch
+ * @typedef {RunEnv & { outermost: boolean, typedWords: string[] | null }} ChdirLaunch
  */
 
 /**

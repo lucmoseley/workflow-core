@@ -18,7 +18,7 @@ function attempt(read) {
 		return { state: "read", data: read() };
 	} catch (error) {
 		const { code, message } = caught(error);
-		return code === "ENOENT"
+		return code === "ENOENT" || code === "ENOTDIR"
 			? { state: "absent" }
 			: { state: "unreadable", error, message };
 	}
@@ -35,6 +35,15 @@ const readText = (file) => attempt(() => fs.readFileSync(file, "utf8"));
  * @returns {FileRead<Buffer>}
  */
 const readBytes = (file) => attempt(() => fs.readFileSync(file));
+
+/**
+ * @param {string} file
+ * @returns {FileRead<unknown>}
+ */
+const readJson = (file) =>
+	attempt(
+		() => /** @type {unknown} */ (JSON.parse(fs.readFileSync(file, "utf8"))),
+	);
 
 /**
  * @param {string} file
@@ -65,4 +74,18 @@ function dataOrThrow(got) {
 	return got.state === "read" ? got.data : null;
 }
 
-module.exports = { readBytes, readTail, readText, dataOrThrow };
+/**
+ * @template T
+ * @param {FileRead<T>} got
+ * @returns {T | null}
+ */
+const dataOrNull = (got) => (got.state === "read" ? got.data : null);
+
+module.exports = {
+	readBytes,
+	readJson,
+	readTail,
+	readText,
+	dataOrNull,
+	dataOrThrow,
+};

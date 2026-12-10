@@ -112,7 +112,7 @@ function startDetached({ script, log: logName }, root, log) {
 	const { markersDir } = require("./marker-root.js");
 	const fd = fs.openSync(path.join(markersDir(root), logName), "a");
 	try {
-		const child = spawn("node", [script], {
+		const child = spawn(process.env.WFC_NODE || process.execPath, [script], {
 			detached: true,
 			stdio: ["ignore", fd, fd],
 		});

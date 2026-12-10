@@ -17,7 +17,7 @@ const { buildStateFile } = require("./lib/build-state");
 const { readClaimedIssues } = require("./lib/arbiter-issue-claims");
 const { isSubagentPayload } = require("./lib/subagent-payload");
 const { autocompactions } = require("./lib/transcript");
-const { caught } = require("./lib/caught.js");
+const { readText } = require("./lib/file-read.js");
 const { envelope } = require("./lib/hook-envelope.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { prefixedFailOpenLogger } = require("./lib/fail-open-logger.js");
@@ -36,14 +36,11 @@ const triggerFile = (sid) =>
  */
 function takeTrigger(sid) {
 	const file = triggerFile(sid);
-	let trigger;
-	try {
-		trigger = fs.readFileSync(file, "utf8").trim();
-	} catch (err) {
-		if (caught(err).code !== "ENOENT")
-			logFailOpen("trigger marker unreadable", err);
-		return null;
-	}
+	const got = readText(file);
+	if (got.state === "unreadable")
+		logFailOpen("trigger marker unreadable", got.error);
+	if (got.state !== "read") return null;
+	const trigger = got.data.trim();
 	try {
 		fs.unlinkSync(file);
 	} catch (err) {

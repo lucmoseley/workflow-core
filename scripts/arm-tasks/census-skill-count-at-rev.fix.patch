@@ -1,8 +1,8 @@
 diff --git a/scripts/check-instruction-surface.js b/scripts/check-instruction-surface.js
-index 4823550fe955dddd1c9dbe7134dd3283517e9aa2..1ca85566d58947fe4ea5a3c86bbfc118d082ab60 100644
+index 792861e952..24480125b2 100644
 --- a/scripts/check-instruction-surface.js
 +++ b/scripts/check-instruction-surface.js
-@@ -19,6 +19,8 @@ const {
+@@ -21,6 +21,8 @@ const {
  } = require("./lib/census-digest");
  const { brokenError, runCheck, errMessage } = require("./lib/check");
  const { readCommitOrBroken } = require("./lib/commit-sha.js");
@@ -11,7 +11,7 @@ index 4823550fe955dddd1c9dbe7134dd3283517e9aa2..1ca85566d58947fe4ea5a3c86bbfc118
  const { claimDataFile } = require("./lib/doc-map-generator");
  const {
  	readOwnHookSources,
-@@ -67,7 +69,7 @@ const DEFAULT_THRESHOLD_PCT = 10;
+@@ -71,7 +73,7 @@ const DEFAULT_THRESHOLD_PCT = 10;
  /** @type {Record<string, (tree: Tree, rev: string | undefined) => object>} */
  const COUNTERS = {
  	hooks: (tree, rev) => hookCountsPlain(tree, rev),
@@ -20,7 +20,7 @@ index 4823550fe955dddd1c9dbe7134dd3283517e9aa2..1ca85566d58947fe4ea5a3c86bbfc118
  };
  
  const REQUIRED_SECTIONS = [
-@@ -242,6 +244,50 @@ function buildHookKey(event, hook, line) {
+@@ -253,6 +255,51 @@ function buildHookKey(event, hook, line) {
  	return `${event} ${m[0]}${cond}`;
  }
  
@@ -63,7 +63,8 @@ index 4823550fe955dddd1c9dbe7134dd3283517e9aa2..1ca85566d58947fe4ea5a3c86bbfc118
 +	return rels.map((rel, i) => {
 +		const object = objects[i];
 +		if (object?.type === "blob") return object.body.toString("utf8");
-+		if (object?.type === "symlink") return readIfPresent(path.join(root, rel));
++		if (object?.type === "symlink")
++			return dataOrNull(readText(path.join(root, rel)));
 +		return null;
 +	});
 +}
@@ -71,7 +72,7 @@ index 4823550fe955dddd1c9dbe7134dd3283517e9aa2..1ca85566d58947fe4ea5a3c86bbfc118
  /** @param {string} root */
  function isGitRepo(root) {
  	const r = gitOutcome(["-C", root, "rev-parse", "--git-dir"], [128]);
-@@ -250,10 +296,10 @@ function isGitRepo(root) {
+@@ -261,10 +308,10 @@ function isGitRepo(root) {
  }
  
  /**

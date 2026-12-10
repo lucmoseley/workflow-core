@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { caught } = require("./caught.js");
+const { dataOrNull, readJson, readText } = require("./file-read.js");
 const { isCoreHost } = require("./plugin-state");
 const { gitCommonDirOrThrow } = require("./git.js");
 const { asObject, objectsIn } = require("./json-shape.mts");
@@ -24,16 +25,11 @@ const LAUNCH_COOLDOWN_MS = 3_600_000;
  * @returns {string | null}
  */
 function unfiledBecause(dir, nowMs) {
-	/** @type {unknown} */
-	let parsed;
-	try {
-		parsed = JSON.parse(fs.readFileSync(resultFile(dir), "utf8"));
-	} catch (e) {
-		return caught(e).code === "ENOENT"
-			? "no daily repo-checks reading exists"
-			: "the daily repo-checks reading will not read";
-	}
-	const reading = asObject(parsed);
+	const got = readJson(resultFile(dir));
+	if (got.state === "absent") return "no daily repo-checks reading exists";
+	if (got.state === "unreadable")
+		return "the daily repo-checks reading will not read";
+	const reading = asObject(got.data);
 	if (!reading || !Array.isArray(reading.jobs))
 		return "the daily repo-checks reading carries no jobs list";
 	const collectedAt =
@@ -49,14 +45,9 @@ function unfiledBecause(dir, nowMs) {
 
 /** @param {string} file */
 function readLastLine(file) {
-	try {
-		return (
-			fs.readFileSync(file, "utf8").trim().split("\n").pop() ||
-			"(it printed nothing)"
-		);
-	} catch {
-		return "(its log will not read)";
-	}
+	const text = dataOrNull(readText(file));
+	if (text === null) return "(its log will not read)";
+	return text.trim().split("\n").pop() || "(it printed nothing)";
 }
 
 /**
@@ -68,13 +59,11 @@ function readLastLine(file) {
 function launchFiler(root, dir, nowMs) {
 	const stamp = path.join(dir, STAMP);
 	const log = path.join(dir, LOG);
-	let last = Number.NaN;
-	try {
-		last = Date.parse(fs.readFileSync(stamp, "utf8").trim());
-	} catch (e) {
-		if (caught(e).code !== "ENOENT")
-			return `the fallback's launch stamp ${stamp} will not read: ${caught(e).message}`;
-	}
+	const stamped = readText(stamp);
+	if (stamped.state === "unreadable")
+		return `the fallback's launch stamp ${stamp} will not read: ${stamped.message}`;
+	const last =
+		stamped.state === "read" ? Date.parse(stamped.data.trim()) : Number.NaN;
 	if (Number.isFinite(last) && nowMs - last < LAUNCH_COOLDOWN_MS)
 		return `the filer launched from here at ${new Date(last).toISOString()} left no open issue; its last line: ${readLastLine(log)} (${log})`;
 	const filer = path.join(coreRoot(), "scripts", FILER);
