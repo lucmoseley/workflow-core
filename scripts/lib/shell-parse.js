@@ -8277,6 +8277,7 @@ const scopeStep = (mark) => SCOPE_STEPS[mark];
  * @property {number} depth
  * @property {boolean} commandNext
  * @property {boolean} extglobOn
+ * @property {number | null} liftFloor
  */
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
@@ -8335,6 +8336,7 @@ function scanCaseWords(parsed, extglobOn) {
 		depth: 0,
 		commandNext: false,
 		extglobOn,
+		liftFloor: null,
 	};
 	return parsed.segments.map((segment, i) =>
 		markCaseWord(scan, parsed, segment, i),
@@ -8349,7 +8351,11 @@ function markCaseWord(scan, { segments, joins, lifted }, segment, i) {
 	const startsCommand = scan.commandNext;
 	scan.commandNext = false;
 	if (segment === SCOPE_OPEN)
-		return patternOpen(scan, textBefore(segments, i), isLifted(lifted, i));
+		return patternOpen(
+			scan,
+			textBefore(segments, i),
+			isLiftOpen(scan, lifted, i),
+		);
 	if (segment === SCOPE_CLOSE) {
 		const { kind } = functionParens(segments, i);
 		return patternClose(scan, isFunctionDefinition(kind, scan.extglobOn));
@@ -8374,10 +8380,17 @@ function ownCase({ cases, depth }) {
 	return top?.depth === depth ? top : undefined;
 }
 
-/** #7358 @param {CaseScan} scan @param {string} before @param {boolean} lifted */
-function patternOpen(scan, before, lifted) {
+/** #7358 @param {CaseScan} scan @param {readonly boolean[]} lifted @param {number} at */
+function isLiftOpen(scan, lifted, at) {
+	if (!isLifted(lifted, at) || scan.liftFloor !== null) return false;
+	scan.liftFloor = scan.depth;
+	return true;
+}
+
+/** @param {CaseScan} scan @param {string} before @param {boolean} liftOpen */
+function patternOpen(scan, before, liftOpen) {
 	const own = ownCase(scan);
-	if (own?.at !== "pattern" || lifted || SUBSTITUTION_SIGIL.test(before)) {
+	if (own?.at !== "pattern" || liftOpen || SUBSTITUTION_SIGIL.test(before)) {
 		scan.depth++;
 		return false;
 	}
@@ -8398,6 +8411,7 @@ function patternClose(scan, closesFunctionParens) {
 		return true;
 	}
 	scan.depth = Math.max(0, scan.depth - 1);
+	if (scan.depth === scan.liftFloor) scan.liftFloor = null;
 	scan.commandNext = closesFunctionParens;
 	while (scan.cases.some(({ depth }) => depth > scan.depth)) scan.cases.pop();
 	return false;

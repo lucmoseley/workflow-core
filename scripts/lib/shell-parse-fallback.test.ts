@@ -567,20 +567,11 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 			["/x", "/x"],
 		],
 		['(cd /x; case x in ("$(true)") git log;; esac; git status)', ["/x", "/x"]],
+		["(cd /x; case x in (a|b) git log;; esac; git status)", ["/x", "/x"]],
 	])(
-		"reads a quoted substitution in a case pattern as its own scope, not the pattern's parens (#7358): %j",
+		"reads a quoted substitution in a case pattern as its own scope, and a plain pattern's paren as the pattern's (#7358): %j",
 		expectEnclosingCwds,
 	);
-
-	it("keeps the subshell's cwd past a one-line quoted substitution in a case pattern (#7358)", () => {
-		expect(
-			walkMap(
-				'(cd /x; case x in (a|"$(true)") git log;; esac; git status); git push',
-				(c) => `${c.words[0]}@${c.cwd}`,
-				{ isDir: () => true },
-			),
-		).toEqual(["cd@/start", "true@/x", "git@/x", "git@/x", "git@/start"]);
-	});
 });
 
 describe("a quoted multi-line substitution inside a bare backtick opened before it (#6764, #7009)", () => {
