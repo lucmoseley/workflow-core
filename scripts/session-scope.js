@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { logError } = require("./lib/arbiter-core.js");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { readEnvironVar } = require("./lib/proc-environ.js");
 const { procRoot } = require("./lib/proc-root.mts");
 const { readProcTable } = require("./lib/proc-table.js");
@@ -53,10 +53,7 @@ function readCgroup(proc, pid) {
  * @param {string} cmd @param {string[]} args
  */
 function run(cmd, args) {
-	const r = spawnSync(cmd, args, {
-		encoding: "utf8",
-		timeout: MANAGER_TIMEOUT_MS,
-	});
+	const r = spawnRaw(cmd, args, { timeout: MANAGER_TIMEOUT_MS });
 	return {
 		ok: r.status === 0,
 		err: (r.stderr || r.error?.message || "").trim(),

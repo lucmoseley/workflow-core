@@ -1,6 +1,5 @@
-const { spawnSync } = require("node:child_process");
 const path = require("node:path");
-const { caught } = require("./caught.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { budgetMs } = require("./hook-deadline.js");
 
 const ARBITER = path.join(__dirname, "..", "session-arbiter.js");
@@ -16,19 +15,13 @@ const ARBITER_TIMEOUT_MS = 5000;
 function buildHostPorts(_env, { arbiter = ARBITER } = {}) {
 	return {
 		arbiterCheck: (args, cwd) => {
-			let r;
-			try {
-				r = spawnSync(process.execPath, [arbiter, ...args], {
-					cwd,
-					encoding: "utf8",
-					stdio: ["ignore", "pipe", "ignore"],
-					timeout: budgetMs(ARBITER_TIMEOUT_MS),
-					killSignal: "SIGKILL",
-				});
-			} catch (e) {
-				return { ok: false, why: caught(e).message, stdout: "" };
-			}
-			const stdout = r.stdout ?? "";
+			const r = spawnRaw(process.execPath, [arbiter, ...args], {
+				cwd,
+				stdio: ["ignore", "pipe", "ignore"],
+				timeout: budgetMs(ARBITER_TIMEOUT_MS),
+				killSignal: "SIGKILL",
+			});
+			const stdout = r.stdout;
 			if (
 				r.error &&
 				/** @type {NodeJS.ErrnoException} */ (r.error).code === "ETIMEDOUT"

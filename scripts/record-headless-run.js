@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { scriptPath } = require("./lib/script-path.js");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -55,8 +55,7 @@ function readOverflowKey(key) {
 }
 
 function readOptions() {
-	const help = spawnSync(claudeBin(), ["--help"], {
-		encoding: "utf8",
+	const help = spawnRaw(claudeBin(), ["--help"], {
 		timeout: LIVE_CALL_TIMEOUT_MS,
 	});
 	if (help.status !== 0)
@@ -66,12 +65,11 @@ function readOptions() {
 
 function readHiddenOptions() {
 	return HIDDEN_FLAGS.map((flag) => {
-		const refused = spawnSync(claudeBin(), ["-p", flag], {
-			encoding: "utf8",
+		const refused = spawnRaw(claudeBin(), ["-p", flag], {
 			stdio: ["ignore", "pipe", "pipe"],
 			timeout: LIVE_CALL_TIMEOUT_MS,
 		});
-		const option = parseMissingValueRefusal(refused.stderr ?? "");
+		const option = parseMissingValueRefusal(refused.stderr);
 		if (!option)
 			throw new Error(
 				`claude -p ${flag} did not refuse a missing value: ${refused.stderr}`,
@@ -186,9 +184,11 @@ async function main() {
 		writeFd(2, USAGE);
 		process.exit(2);
 	}
-	const harness = spawnSync(claudeBin(), ["--version"], {
-		encoding: "utf8",
-	}).stdout.trim();
+	const version = spawnRaw(claudeBin(), ["--version"], {
+		timeout: CHILD_TIMEOUT_MS,
+	});
+	if (version.error) throw version.error;
+	const harness = version.stdout.trim();
 	const options = readOptions();
 	const hidden = readHiddenOptions();
 	const result = await recordResult(readOverflowKey(key));

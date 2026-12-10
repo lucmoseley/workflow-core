@@ -1,6 +1,5 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
 const { isDeepStrictEqual } = require("node:util");
 const {
 	renderSessionRules,
@@ -24,6 +23,7 @@ const {
 	COPIES_IF_HELD,
 } = require("./adopter-skeleton.js");
 const { isHookShim } = require("./hook-shim.js");
+const { spawnRaw } = require("./child-spawn.js");
 const {
 	readConfig,
 	resolveKey,
@@ -429,10 +429,9 @@ function bringSessionCostTable({ root, pluginRoot, dryRun, out }) {
 		out(`would   build ${SESSION_COST_TABLE} (${command})`);
 		return [];
 	}
-	const r = spawnSync(process.execPath, [script, "--write"], {
+	const r = spawnRaw(process.execPath, [script, "--write"], {
 		cwd: root,
 		env: { ...process.env, CLAUDE_PROJECT_DIR: root, WFC_DISPATCH_ROOT: root },
-		encoding: "utf8",
 		timeout: SESSION_COST_TIMEOUT_MS,
 	});
 	if (r.status !== 0 || !readCostTableIn(root)) {

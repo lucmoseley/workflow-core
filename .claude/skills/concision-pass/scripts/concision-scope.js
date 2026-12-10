@@ -8,9 +8,6 @@ const { shellQuote } = require("../../../../scripts/lib/sh-quote.mts");
 // guess, lucmoseley/mantahostels#1147
 const FLOOR = 150;
 
-// guess: sized for a whole-file roadmap diff, lucmoseley/mantahostels#1147
-const MAX_BUFFER = 64e6;
-
 // measured 13.7 B per changed word, #573
 const DIFF_CAP = 24_000;
 
@@ -29,7 +26,6 @@ function run(args) {
 			status: 0,
 			stdout: execGit(args, {
 				encoding: "utf8",
-				maxBuffer: MAX_BUFFER,
 				stdio: ["ignore", "pipe", "pipe"],
 			}),
 			stderr: "",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -19,6 +19,7 @@ const {
 	parseReading,
 	workersFor,
 } = require("./lib/away-load.js");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { gitBinary, gitDirs, gitSpawnOptions } = require("./lib/git.js");
 const { runCommand } = require("./lib/run-command.js");
@@ -424,12 +425,12 @@ function reposUnder(p, root) {
 /** @param {ReturnType<typeof paths>} p @param {string} repo */
 function fsck(p, repo) {
 	const args = ["-C", repo, "fsck", "--no-progress", "--no-dangling"];
-	const r = spawnSync(
+	const r = spawnRaw(
 		"nice",
 		["-n", "19", gitBinary(), ...args],
-		gitSpawnOptions({ encoding: "utf8", timeout: FSCK_TIMEOUT_MS }, args),
+		gitSpawnOptions({ timeout: FSCK_TIMEOUT_MS }, args),
 	);
-	const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+	const out = `${r.stdout}${r.stderr}`.trim();
 	logEvent(p, "fsck", {
 		repo,
 		ok: r.status === 0,

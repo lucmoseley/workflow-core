@@ -1,5 +1,4 @@
 const { caught } = require("./caught.js");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const { execGit, GIT_TIMEOUT_MS } = require("./git.js");
 const { isUnder } = require("./is-under.mts");
 const {
@@ -123,7 +122,6 @@ function readIgnored(root, paths) {
 					encoding: "utf8",
 					stdio: ["pipe", "pipe", "ignore"],
 					timeout: GIT_TIMEOUT_MS,
-					maxBuffer: CHILD_MAX_BUFFER,
 				}),
 			)
 				.split("\0")
