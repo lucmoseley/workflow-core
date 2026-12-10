@@ -16,9 +16,9 @@ import {
 	killGroup,
 	orphansReapToInit,
 	startOrphan,
-	waitFor,
 } from "./lib/process-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "reap-orphan-hooks.js");
 const emptyRepo = defineTemplate(emptyRepoTemplate);
@@ -202,7 +202,10 @@ describe("a real orphaned guard", () => {
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
 
-	function sweepOrphanHook(args = ["--json"], prepare: () => void = noop) {
+	async function sweepOrphanHook(
+		args = ["--json"],
+		prepare: () => void = noop,
+	) {
 		dir = emptyRepo.instantiate(
 			fs.mkdtempSync(path.join(os.tmpdir(), "reap-orphan-hooks-real-")),
 		);
@@ -223,9 +226,10 @@ describe("a real orphaned guard", () => {
 		fs.mkdirSync(path.dirname(script));
 		fs.writeFileSync(script, "sleep 300\n");
 		pid = startOrphan("bash", script);
-		expect(
-			waitFor(() => readProcTable("/proc")?.procs.get(pid)?.argv[1] === script),
-		).toBe(true);
+		await waitUntil(
+			"the orphan to exec its script",
+			() => readProcTable("/proc")?.procs.get(pid)?.argv[1] === script,
+		);
 
 		const live = readProcTable("/proc")?.procs ?? new Map();
 		const start = live.get(pid)?.startTicks ?? 0;
@@ -247,7 +251,7 @@ describe("a real orphaned guard", () => {
 			);
 
 			expect(res.status).toBe(0);
-			expect(waitFor(() => isGroupDead(pid))).toBe(true);
+			await waitUntil("the group to die", () => isGroupDead(pid));
 			return res;
 		} finally {
 			fake.remove();
@@ -256,8 +260,8 @@ describe("a real orphaned guard", () => {
 
 	it.runIf(orphansReapToInit())(
 		"is killed with its group and logged in the canonical checkout's markers",
-		() => {
-			sweepOrphanHook();
+		async () => {
+			await sweepOrphanHook();
 			const log = path.join(
 				dir,
 				".claude/tmp/markers/.orphan-hook-reaps.jsonl",
@@ -281,8 +285,8 @@ describe("a real orphaned guard", () => {
 
 	it.runIf(orphansReapToInit())(
 		"says the log write failed, naming the file, and never 'logged', where the markers log cannot be written",
-		() => {
-			const res = sweepOrphanHook(["--notify"], () =>
+		async () => {
+			const res = await sweepOrphanHook(["--notify"], () =>
 				fs.mkdirSync(
 					path.join(dir, ".claude/tmp/markers/.orphan-hook-reaps.jsonl"),
 					{
@@ -310,7 +314,7 @@ describe("a real process of an ended session", () => {
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
 
-	function sweepEndedSession(log: string, args = ["--json"]) {
+	async function sweepEndedSession(log: string, args = ["--json"]) {
 		dir = emptyRepo.instantiate(
 			fs.mkdtempSync(path.join(os.tmpdir(), "reap-ended-session-")),
 		);
@@ -331,13 +335,11 @@ describe("a real process of an ended session", () => {
 		);
 		pid = Number(res0.stdout.trim());
 		expect(pid).toBeGreaterThan(1);
-		expect(
-			waitFor(() =>
-				[...(readProcTable("/proc")?.procs.values() ?? [])].some(
-					(p) => p.ppid === pid && p.argv[0] === "sleep",
-				),
+		await waitUntil("the session's sleep child", () =>
+			[...(readProcTable("/proc")?.procs.values() ?? [])].some(
+				(p) => p.ppid === pid && p.argv[0] === "sleep",
 			),
-		).toBe(true);
+		);
 		const live = readProcTable("/proc")?.procs ?? new Map();
 		const fake = makeProcRoot();
 		try {
@@ -358,7 +360,7 @@ describe("a real process of an ended session", () => {
 			);
 
 			expect(res.status).toBe(0);
-			expect(waitFor(() => isGroupDead(pid))).toBe(true);
+			await waitUntil("the group to die", () => isGroupDead(pid));
 			return res;
 		} finally {
 			fake.remove();
@@ -374,8 +376,8 @@ describe("a real process of an ended session", () => {
 
 	it.runIf(orphansReapToInit())(
 		"is killed with its tree and logged naming its session (#4342)",
-		() => {
-			sweepEndedSession("<dir>/session-reaps.jsonl");
+		async () => {
+			await sweepEndedSession("<dir>/session-reaps.jsonl");
 			const lines = logLines(path.join(dir, "session-reaps.jsonl"));
 			expect(lines).toEqual([
 				expect.objectContaining({
@@ -391,10 +393,11 @@ describe("a real process of an ended session", () => {
 
 	it.runIf(orphansReapToInit())(
 		"makes a missing log directory and writes the line there",
-		() => {
-			const res = sweepEndedSession("<dir>/state/workflow-core/reaps.jsonl", [
-				"--notify",
-			]);
+		async () => {
+			const res = await sweepEndedSession(
+				"<dir>/state/workflow-core/reaps.jsonl",
+				["--notify"],
+			);
 			const log = path.join(dir, "state/workflow-core/reaps.jsonl");
 			expect(logLines(log)).toEqual([expect.objectContaining({ pid })]);
 			expect(res.stdout).toContain(`Killed, and logged to ${log}.`);
@@ -403,8 +406,8 @@ describe("a real process of an ended session", () => {
 
 	it.runIf(orphansReapToInit())(
 		"says the log write failed, naming the file, and never 'logged', where the line cannot be written",
-		() => {
-			const res = sweepEndedSession("<dir>/.git/HEAD/reaps.jsonl", [
+		async () => {
+			const res = await sweepEndedSession("<dir>/.git/HEAD/reaps.jsonl", [
 				"--notify",
 			]);
 			const log = path.join(dir, ".git/HEAD/reaps.jsonl");

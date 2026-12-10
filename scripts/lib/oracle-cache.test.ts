@@ -19,6 +19,7 @@ import { withStopClockLeft } from "./hook-deadline-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { acquire, release, waitForLeader, write } from "./oracle-cache.js";
 import { shellQuote } from "./sh-quote.mts";
+import { waitUntil } from "./wait-for.ts";
 
 const hashOf = (key: string) =>
 	crypto.createHash("sha1").update(key).digest("hex").slice(0, 12);
@@ -28,6 +29,8 @@ const lockPath = (key: string) =>
 	path.join(dir, `wfc-oracle-cache-${hashOf(key)}.lock`);
 const live = (bin: string): string =>
 	JSON.stringify([bin, fs.realpathSync(dir)]);
+// guess: far past one node start taking the lock on a loaded machine, #7389
+const LEADER_WAIT = { timeoutMs: 5000 };
 
 function idsOf(r: { ids?: Set<string>; why?: string }) {
 	if (!r.ids) throw new Error(r.why);
@@ -305,11 +308,11 @@ describe("a cached record that does not answer THIS caller", () => {
 			stdio: "ignore",
 		});
 		const held = lockPath(live(bin));
-		const deadline = Date.now() + 5000;
-		while (!fs.existsSync(held) && Date.now() < deadline) {
-			await new Promise((r) => setTimeout(r, 10));
-		}
-		expect(fs.existsSync(held)).toBe(true);
+		await waitUntil(
+			"the leader to take the lock",
+			() => fs.existsSync(held),
+			LEADER_WAIT,
+		);
 		const follower = keptSpawn("concurrent").spawn(process.execPath, [reader], {
 			env: { ...baseEnv, CLAUDE_CODE_SESSION_ID: "me", EXPECT_ME: "1" },
 			stdio: "ignore",
@@ -358,11 +361,11 @@ describe("a cached record that does not answer THIS caller", () => {
 			stdio: "ignore",
 		});
 		const held = lockPath(live(bin));
-		const deadline = Date.now() + 5000;
-		while (!fs.existsSync(held) && Date.now() < deadline) {
-			await new Promise((r) => setTimeout(r, 10));
-		}
-		expect(fs.existsSync(held)).toBe(true);
+		await waitUntil(
+			"the leader to take the lock",
+			() => fs.existsSync(held),
+			LEADER_WAIT,
+		);
 		const follower = keptSpawn("concurrent").spawn(process.execPath, [reader], {
 			env: baseEnv,
 			stdio: "ignore",

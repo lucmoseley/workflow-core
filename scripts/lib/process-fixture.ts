@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { ignoreFailure } from "./caught.js";
+import { ignoreFailure, orFallback } from "./caught.js";
+import { isUnder } from "./is-under.mts";
 import { isInit } from "./orphan-hooks.js";
 import { REAL_PROC } from "./proc-root.mts";
 import { FIELD, readStatFields } from "./proc-stat.js";
@@ -30,12 +31,6 @@ export function isGroupDead(pgid: number) {
 	});
 }
 
-export function waitFor(done: () => boolean) {
-	// guess, #2922
-	for (let i = 0; i < 50 && !done(); i++) spawnSync("sleep", ["0.1"]);
-	return done();
-}
-
 export function startOrphan(...argv: string[]) {
 	const inner = `echo $$; exec ${argv.map(shellQuote).join(" ")} </dev/null >/dev/null 2>&1`;
 	const res = spawnSync(
@@ -58,6 +53,23 @@ export function startOrphan(...argv: string[]) {
 export function killGroup(pgid: number) {
 	ignoreFailure(() => process.kill(-pgid, "SIGKILL"));
 }
+
+export function killGroupIfLeader(pid: number) {
+	if (readStat(pid)?.pgrp === pid) killGroup(pid);
+	else ignoreFailure(() => process.kill(pid, "SIGKILL"));
+}
+
+export const readPidsWorkingIn = (dir: string): number[] =>
+	fs
+		.readdirSync(REAL_PROC)
+		.filter((pid) => /^\d+$/.test(pid))
+		.filter((pid) =>
+			orFallback(
+				() => isUnder(fs.readlinkSync(`${REAL_PROC}/${pid}/cwd`), [dir]),
+				false,
+			),
+		)
+		.map(Number);
 
 let reapsToInit: boolean | undefined;
 

@@ -2,7 +2,6 @@
 // #5865
 
 const { spawnSync } = require("node:child_process");
-const fs = require("node:fs");
 const { asObject, stringMembers } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
@@ -22,6 +21,7 @@ const {
 const notify = require("./lib/notify-report");
 const { periodicReading, buildSkipLine } = require("./lib/periodic-reading");
 const { projectSlug } = require("./lib/project-slug");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const {
 	FIRST_SINCE_DAYS,
 	carriedArgs,
@@ -47,10 +47,11 @@ const {
 	resultFile,
 } = require("./lib/repo-checks-reading");
 const { gitCommonDirOrThrow } = require("./lib/git.js");
-const { caught, orFallback } = require("./lib/caught.js");
+const { caught } = require("./lib/caught.js");
 const { originLabel } = require("./lib/issue-origin");
 const { takesLabel } = require("./lib/takes-label");
 const { RUN_MS } = require("./lib/repo-checks-run");
+const { envNumber } = require("./lib/env-number.mts");
 
 const STAMP = ".repo-checks-read";
 const LOCK = ".repo-checks-read.lock";
@@ -94,12 +95,6 @@ function unsettledKeys(id, job) {
 /** @param {Job} j */
 const isJudgedCheck = (j) =>
 	entryOf(j.job).kind === "check" && isJudged(j.outcome);
-
-/** @param {string} name @param {number} fallback */
-function parseCeiling(name, fallback) {
-	const n = Number(process.env[name]);
-	return Number.isInteger(n) && n > 0 ? n : fallback;
-}
 
 /**
  * @param {Pick<Job, "job" | "outcome" | "summary">} job
@@ -256,17 +251,16 @@ function launch(entry, { root, spawn }, limit, extra) {
  * @param {string} consequence
  * @returns {Record<string, unknown> | null}
  */
-function readJsonObject(file, consequence) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code !== "ENOENT") logError(WHERE, e);
-		return null;
-	}
-	const value = orFallback(() => asObject(JSON.parse(text)), null);
+function storedObject(file, consequence) {
+	const got = readJson(file);
+	if (got.state === "absent") return null;
+	const value = asObject(dataOrNull(got));
 	if (value !== null) return value;
-	logError(WHERE, `${file} is not a JSON object; ${consequence}`);
+	const fault =
+		got.state === "unreadable"
+			? `will not read (${got.message})`
+			: "is not a JSON object";
+	logError(WHERE, `${file} ${fault}; ${consequence}`);
 	return null;
 }
 
@@ -276,14 +270,13 @@ function readJsonObject(file, consequence) {
  * @returns {Record<string, unknown>}
  */
 const readLastStarts = (file) =>
-	readJsonObject(file, `windows restart at ${FIRST_SINCE_DAYS} days`) ?? {};
+	storedObject(file, `windows restart at ${FIRST_SINCE_DAYS} days`) ?? {};
 
 /**
  * @param {string} file
  * @returns {Record<string, unknown>}
  */
-const readRescans = (file) =>
-	readJsonObject(file, "nothing is re-scanned") ?? {};
+const readRescans = (file) => storedObject(file, "nothing is re-scanned") ?? {};
 
 /**
  * @param {Host} host
@@ -292,8 +285,11 @@ const readRescans = (file) =>
  * @returns {Job[]}
  */
 function runAll(host, kept, spawn) {
-	const checkMs = parseCeiling("WFC_REPO_CHECKS_CHECK_MS", CHECK_MS);
-	const deadline = Date.now() + parseCeiling("WFC_REPO_CHECKS_RUN_MS", RUN_MS);
+	const checkMs = envNumber("WFC_REPO_CHECKS_CHECK_MS", CHECK_MS, {
+		integer: true,
+	});
+	const deadline =
+		Date.now() + envNumber("WFC_REPO_CHECKS_RUN_MS", RUN_MS, { integer: true });
 	return REPO_CHECKS.map((entry) => {
 		const fault = gateFault(entry, host);
 		if (fault)
@@ -452,7 +448,7 @@ function writeNotifyReport(host, jobs, { startMs, result }) {
  * @returns {Record<string, unknown> | null}
  */
 const readIssueSets = (file) =>
-	readJsonObject(file, "the standing issue is rewritten");
+	storedObject(file, "the standing issue is rewritten");
 
 /**
  * @param {Job[]} jobs

@@ -9,7 +9,8 @@ const { SHORT_SHA, execGit, gitCommonDir, gitOrNull } = require("./lib/git.js");
 const { readJsonl } = require("./lib/jsonl.js");
 const { isAncestor } = require("./lib/lander-git.js");
 const { landerLog, parseStartedCode } = require("./lib/lander-start.js");
-const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state.js");
+const { findPin, isCoreHost } = require("./lib/plugin-state.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { queueLogFile, readQueueRows } = require("./lib/queue-log.js");
 const { readAdopterCheckouts } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
@@ -135,7 +136,7 @@ function parseJsonOrNull(text) {
  */
 function readCarriedSince(root, carry) {
 	const file = path.join(root, SETTINGS);
-	const pin = pinRef(readJsonSafe(file));
+	const pin = pinRef(dataOrNull(readJson(file)));
 	if (pin === null) return { why: "it has no workflow-core pin" };
 	const current = carry(pin);
 	if ("unread" in current)

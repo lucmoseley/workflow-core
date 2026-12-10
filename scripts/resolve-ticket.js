@@ -54,6 +54,10 @@ const {
 const { caught } = require("./lib/caught.js");
 const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
+const {
+	conditionsRefusal,
+	buildGitTouchReader,
+} = require("./lib/close-conditions.mts");
 const { fromEnv: sessionFromEnv } = require("./lib/session-id.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
 const {
@@ -61,7 +65,7 @@ const {
 	readNamedGates,
 } = require("./lib/named-gates.mts");
 
-const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<one line>"] [--reason completed|"not planned"]`;
+const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<gist>"] [--reason completed|"not planned"]`;
 
 const REASONS = ["completed", "not planned"];
 
@@ -210,6 +214,20 @@ function checkPracticeKindOrFail(comment, issue) {
  */
 function checkValuesGuessesOrFail(comment, issue) {
 	const refusal = guessRefusal(issue.number, issue.labels, comment);
+	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
+}
+
+/**
+ * @param {string} comment
+ * @param {Issue} issue
+ */
+function checkConditionsOrFail(comment, issue) {
+	const refusal = conditionsRefusal(
+		issue.number,
+		issue.body,
+		comment,
+		buildGitTouchReader(worktreeRoot()),
+	);
 	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
 }
 
@@ -404,7 +422,7 @@ function checkMapOrFail(parent, n, decision) {
 	if (!map) return map;
 	if (!decision)
 		io.fail(
-			`#${n}'s parent #${map.number} is a map, so --decision "<one line>" is required for its Decisions so far. Nothing written.`,
+			`#${n}'s parent #${map.number} is a map, so --decision "<one-line gist>" is required for its Decisions so far. Nothing written.`,
 			2,
 		);
 	if (decision.includes("\n"))
@@ -566,6 +584,7 @@ function main() {
 		checkPracticeKindOrFail(comment, issue);
 		checkValuesGuessesOrFail(comment, issue);
 		checkCompletableOrFail(issue, n);
+		checkConditionsOrFail(comment, issue);
 		checkCensusOrFail(comment, issue, n);
 		checkLandedOrFail(comment, n);
 	}
@@ -573,7 +592,7 @@ function main() {
 	if (!notPlanned && issue.state !== "closed")
 		checkOutstandingOrFail(comment, repo, n);
 
-	const decision = a.decision?.trim();
+	const decision = a.decision && issueBody.decisionGist(n, a.decision);
 	const parent = readParentOrFail(issue, n);
 	const map = checkMapOrFail(parent, n, decision);
 

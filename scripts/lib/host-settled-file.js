@@ -1,6 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
-const { caught } = require("./caught");
+const { readJson } = require("./file-read.js");
 const { hostRoot } = require("./host-root");
 const { asObject } = require("./json-shape.mts");
 
@@ -10,18 +9,13 @@ const { asObject } = require("./json-shape.mts");
  * @returns {Record<string, unknown>}
  */
 function loadSettledFile(ctx, { file, keyedBy, entryFault }) {
-	/** @type {unknown} */
-	let data;
-	try {
-		data = JSON.parse(fs.readFileSync(path.join(hostRoot(), file), "utf8"));
-	} catch (e) {
-		const err = caught(e);
-		if (err.code === "ENOENT") return {};
-		ctx.broken(
-			`${file} unparseable — ${err.message}. Fix its JSON, or delete it to accept nothing.`,
+	const got = readJson(path.join(hostRoot(), file));
+	if (got.state === "absent") return {};
+	if (got.state === "unreadable")
+		return ctx.broken(
+			`${file} unparseable — ${got.message}. Fix its JSON, or delete it to accept nothing.`,
 		);
-	}
-	const settled = asObject(data);
+	const settled = asObject(got.data);
 	if (settled === null)
 		return ctx.broken(`${file} malformed — not an object keyed by ${keyedBy}`);
 	for (const [key, entry] of Object.entries(settled)) {

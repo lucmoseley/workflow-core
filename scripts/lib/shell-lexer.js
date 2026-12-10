@@ -50,8 +50,6 @@ const SUBSCRIPT_STOPS = `'"\\{[]\`${MARK_BYTES}${METACHARACTERS}`;
 
 const FD_PREFIX = new RegExp(`^${REDIRECT_FD}`);
 
-const REDIRECT_START = /^(?:[<>]|&>)/;
-
 /** @param {string} text @param {string} chars @param {number} from */
 function indexOfAny(text, chars, from) {
 	for (let j = from; j < text.length; j++)
@@ -321,8 +319,8 @@ function wordStartBefore(lexed, end) {
 /** #6664 @param {string} word @returns {"operator" | "joined" | null} */
 function redirectKind(word) {
 	const rest = word.replace(FD_PREFIX, "");
-	if (!REDIRECT_START.test(rest)) return null;
 	const op = redirectOperatorAt(rest);
+	if (!op) return null;
 	const after = rest.slice(op.length);
 	if (after.startsWith("(")) return null;
 	if (op.endsWith("&") && after.startsWith("-") && after.length > 1)
@@ -1163,7 +1161,7 @@ class Lexer {
 			this.escaped = true;
 		} else if (c === "$") {
 			this.span += c;
-			const nested = { "(": "C", "{": "P" }[text.charAt(k)];
+			const nested = DOLLAR_FRAMES[text.charAt(k)];
 			if (nested) {
 				this.span += text.charAt(k);
 				this.push(nested);

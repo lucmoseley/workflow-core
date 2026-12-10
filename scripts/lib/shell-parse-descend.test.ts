@@ -93,7 +93,7 @@ describe("the walk descends into the scripts a command runs (#7344)", () => {
 	])(
 		"refuses %j's guessed command that opens a script, judged or not",
 		(command, outer) => {
-			const refused = walkCommands(parseCommand(command, [], {}), noop, {
+			const refused = walkCommands(parseCommand(command, {}), noop, {
 				...buildPorts({ judged: () => false }),
 				...descend,
 			});

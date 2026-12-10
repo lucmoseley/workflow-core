@@ -11,6 +11,7 @@ import {
 } from "./lib/auth-status-fake.ts";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "check-harness-canary.js");
 const FIXTURE = path.join(
@@ -93,17 +94,9 @@ function seedUnprobed(agoMs: number) {
 	);
 }
 
-// guess, #2819
-const CEILING_MS = 10_000;
-// guess, #2819
-const POLL_MS = 100;
-const POLLS = CEILING_MS / POLL_MS;
-async function until(done: () => boolean) {
-	for (let i = 0; i < POLLS && !done(); i++)
-		await new Promise((res) => setTimeout(res, POLL_MS));
-}
 const untilProbed = (version: string) =>
-	until(
+	waitUntil(
+		`a probe of ${version}`,
 		() => fs.existsSync(statePath()) && readState().last?.version === version,
 	);
 
@@ -300,7 +293,7 @@ describe("at session start (--notify)", () => {
 		seedUnprobed(7 * HOUR);
 		const r = run(["--notify"]);
 		expect(r.stdout).toBe("");
-		await until(() => readState().last.verdict !== "unprobed");
+		await waitUntil("a verdict", () => readState().last.verdict !== "unprobed");
 		expect(readState().passed).toBe("2.1.302");
 	});
 });

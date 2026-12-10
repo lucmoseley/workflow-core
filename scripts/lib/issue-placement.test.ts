@@ -374,7 +374,10 @@ describe("a backgrounded create, whose output carries no issue number", () => {
 		expect(text).toContain("link-sub-issue.sh");
 		expect(text).toContain("sits outside every map");
 		for (const v of SEVEN) expect(text).toContain(v);
-		expect(text).not.toMatch(/#\d+/);
+		const cited = readRuleText("issue-parent-unplaced").match(/#\d+/g) ?? [];
+		expect(
+			cited.reduce((t, n) => t.replaceAll(`(${n})`, ""), text),
+		).not.toMatch(/#\d+/);
 	});
 
 	it("reads a response that carries only the background task id", () => {
@@ -421,8 +424,35 @@ describe("a rule fragment it reads, and one it cannot (#6704)", () => {
 
 	it("cuts a readable placement rule to its first sentence", () => {
 		const text = place({ views: { 137: {} } });
-		expect(text).toContain("the work it describes is never scheduled. ");
+		expect(text).toContain("the work it describes is never scheduled.\n\n");
 		expect(text).not.toContain("Every issue created mid-session");
+	});
+
+	it("prints the placement options from the fragment, naming A and B (#7408)", () => {
+		const bullets = readRuleText("issue-parent-unplaced")
+			.split("\n")
+			.filter((l) => l.startsWith("- "));
+		expect(bullets).toHaveLength(3);
+		const text = place({ promptId: "options-session", views: { 137: {} } });
+		for (const b of bullets) expect(text).toContain(b);
+		expect(text).toContain("a new issue B is one of three things:\n- ");
+		expect(text).toContain(
+			"Here A is #130 and B is #137; A's own parent is gh api repos/{owner}/{repo}/issues/130 --jq .parent_issue_url; B already exists",
+		);
+		const alone = place({
+			promptId: "options-alone",
+			sessionIssue: null,
+			views: { 137: {} },
+		});
+		for (const b of bullets) expect(alone).toContain(b);
+		expect(alone).toContain(
+			"Here B is #137, and A whichever issue spawned it, if any;",
+		);
+		const bg = place({
+			promptId: "options-bg",
+			response: { stdout: "", backgroundTaskId: "b1" },
+		});
+		for (const b of bullets) expect(bg).toContain(b);
 	});
 
 	it("keeps the restore line in the placement and takes: asks", () => {
@@ -433,6 +463,7 @@ describe("a rule fragment it reads, and one it cannot (#6704)", () => {
 		expect(text).toContain(
 			"Pick one — Every issue carries one takes: label; the rule could not be read from docs/agents/rules/takes-value-vocabulary.txt. Restore",
 		);
+		expect(text).toContain("Here A is #130 and B is #137;");
 		expect(text).not.toContain("..");
 	});
 

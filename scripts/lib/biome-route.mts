@@ -48,7 +48,7 @@ function scanningArgs(words: string[], spans: string[]): string[] | null {
 
 export function decide(command: string, ctx: KitContext): Decision | null {
 	if (!command.includes("biome")) return null;
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	const hits: { echoed: Echoed; args: string[] }[] = [];
 	const fell = walkCommands(
 		parsed,

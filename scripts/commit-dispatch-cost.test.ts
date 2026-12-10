@@ -1,5 +1,4 @@
 // @vitest-environment node
-import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { callCostAsync } from "./lib/call-cost-harness.js";
@@ -18,9 +17,7 @@ beforeEach(() => {
 	c = commitFixture("commit-dispatch-cost-");
 });
 
-afterEach(() => {
-	fs.rmSync(c.fx.dir, { recursive: true, force: true });
-});
+afterEach(() => c.remove());
 
 const dispatcher = (name: string, args: string[] = []) =>
 	callCostAsync(path.join(__dirname, name), args, {
@@ -237,6 +234,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/commit-sha.js",
 			"lib/cut-at.js",
 			"lib/deref.js",
+			"lib/env-number.mts",
 			"lib/envelope-frame-keys.js",
 			"lib/exempt-markers.js",
 			"lib/file-read.js",
@@ -394,7 +392,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/backtick-run.js",
 			"lib/build-arbiter-command.js",
 			"lib/by-code-unit.js",
-			"lib/cap-ms.js",
 			"lib/caught.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
@@ -416,6 +413,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/dirty-tree.js",
 			"lib/doc-map-regions.js",
 			"lib/doc-map.js",
+			"lib/env-number.mts",
 			"lib/file-read.js",
 			"lib/gh-binary.js",
 			"lib/gh.js",

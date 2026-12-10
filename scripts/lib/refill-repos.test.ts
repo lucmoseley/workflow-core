@@ -12,6 +12,7 @@ import {
 	readExclusionWhy,
 	startDetachedIn,
 } from "./refill-repos.js";
+import { waitUntil } from "./wait-for.ts";
 
 let home: string;
 beforeEach(() => {
@@ -260,8 +261,10 @@ describe("startDetachedIn (#5615)", () => {
 		);
 		const failed: unknown[] = [];
 		startDetachedIn(home, [job], (e: unknown) => failed.push(e));
-		await vi.waitFor(() => expect(fs.existsSync(out)).toBe(true));
-		await vi.waitFor(() =>
+		await waitUntil("the output file to appear", () =>
+			expect(fs.existsSync(out)).toBe(true),
+		);
+		await waitUntil("the output to list the home repo", () =>
 			expect(JSON.parse(fs.readFileSync(out, "utf8"))).toEqual([
 				null,
 				null,

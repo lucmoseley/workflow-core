@@ -8,6 +8,7 @@ const core = require("./lib/arbiter-core.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const notify = require("./lib/notify-report.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { newestVerdictRuns } = require("./lib/ci-verdict.js");
 const {
 	asObject,
@@ -19,6 +20,7 @@ const { fromEnv } = require("./lib/session-id.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { isRepoChecksReport } = require("./lib/repo-checks-reading.js");
 const { trimEndRun } = require("./lib/trim-run.mts");
+const { envNumber } = require("./lib/env-number.mts");
 
 const USAGE =
 	`usage: node ${scriptPath("deliver-to-session.js")} --reports | --ci | --paths\n` +
@@ -36,8 +38,7 @@ const CI_BRANCH = "main";
 const CI_GATE_WINDOW = 20;
 const CI_GATE_TIMEOUT_MS = 8000;
 // #856 guess
-const CI_CHECK_TIMEOUT_MS =
-	Number(process.env.WFC_RECHECK_TIMEOUT_MS) || 15_000;
+const CI_CHECK_TIMEOUT_MS = envNumber("WFC_RECHECK_TIMEOUT_MS", 15_000);
 
 // #853 guess
 const LEDGER_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -72,7 +73,7 @@ const digestOf = (text) =>
  * @returns {Ledger}
  */
 function readLedger(session) {
-	const raw = notify.readJSON(ledgerFile(session));
+	const raw = asObject(dataOrNull(readJson(ledgerFile(session))));
 	return {
 		given: new Set(
 			Array.isArray(raw?.given)

@@ -43,7 +43,6 @@ import {
 	untilPublished,
 	untilVerdict,
 	WIDE_MISSING,
-	waitFor,
 } from "./lib/bg-run-testkit.ts";
 import { ignoreFailure } from "./lib/caught.js";
 import { monotonicMs } from "./lib/clock.js";
@@ -52,6 +51,7 @@ import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { isDead } from "./lib/process-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 bgRunRoot();
 
@@ -65,14 +65,17 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 	async function killedOnce(name: string) {
 		const readOwnKillLines = () =>
 			readKillLines().filter((l) => l.name === name);
-		await waitFor(`${name}'s kill record`, () => readOwnKillLines().length > 0);
+		await waitUntil(
+			`${name}'s kill record`,
+			() => readOwnKillLines().length > 0,
+		);
 		return readOwnKillLines();
 	}
 
 	async function untilWatched(name: string) {
 		await untilPublished(name);
 		const token = runFile(name, "token");
-		await waitFor(`${name}'s watcher to start`, () => watcherAlive(token));
+		await waitUntil(`${name}'s watcher to start`, () => watcherAlive(token));
 		return token;
 	}
 
@@ -114,12 +117,12 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 				env: buildEnv(),
 			},
 		);
-		await waitFor(
+		await waitUntil(
 			"the relaunch to republish",
 			republished("reused", firstToken),
 		);
 
-		await waitFor("the old watcher to exit", () => !watcherAlive(firstToken));
+		await waitUntil("the old watcher to exit", () => !watcherAlive(firstToken));
 
 		const secondStarted = startedEpoch("reused");
 		if (secondStarted === "" || secondStarted === firstStarted) {
@@ -159,7 +162,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 				["run", "samesec", "sh", "-c", runsUntilFile(go)],
 				{ env: pinnedClockEnv },
 			);
-			await waitFor(
+			await waitUntil(
 				"the relaunch to republish",
 				republished("samesec", firstToken),
 			);
@@ -167,7 +170,10 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 			expectMidCommand("samesec", firstPid);
 			process.kill(-firstPid, "SIGKILL");
 
-			await waitFor("the old watcher to exit", () => !watcherAlive(firstToken));
+			await waitUntil(
+				"the old watcher to exit",
+				() => !watcherAlive(firstToken),
+			);
 			expect(existsSync(join(root, "samesec", "status"))).toBe(false);
 			expect(readKillLines().filter((l) => l.name === "samesec")).toHaveLength(
 				0,
@@ -193,7 +199,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 			const firstToken = await untilWatched("gapped");
 			expectMidCommand("gapped", firstPid);
 			process.kill(-firstPid, "SIGKILL");
-			await waitFor("the old watcher to pass its token check", () =>
+			await waitUntil("the old watcher to pass its token check", () =>
 				existsSync(`${gate}.waiting`),
 			);
 
@@ -201,13 +207,16 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 				["run", "gapped", "sleep", KILLED_LIFETIME_S],
 				buildEnv(QUICK_BEAT),
 			).pid;
-			await waitFor(
+			await waitUntil(
 				"the relaunch to republish",
 				republished("gapped", firstToken),
 			);
 			const secondStarted = startedEpoch("gapped");
 			writeFileSync(gate, "");
-			await waitFor("the old watcher to exit", () => !watcherAlive(firstToken));
+			await waitUntil(
+				"the old watcher to exit",
+				() => !watcherAlive(firstToken),
+			);
 
 			expect(readKillLines().filter((l) => l.name === "gapped")).toHaveLength(
 				0,
@@ -217,7 +226,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 			await untilWatched("gapped");
 			expectMidCommand("gapped", secondPid);
 			process.kill(-secondPid, "SIGKILL");
-			await waitFor("the relaunch's own kill to be recorded", () =>
+			await waitUntil("the relaunch's own kill to be recorded", () =>
 				readKillLines().some((l) => l.name === "gapped"),
 			);
 			const lines = readKillLines().filter((l) => l.name === "gapped");
@@ -346,14 +355,14 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 			["run", "late", "sleep", KILLED_LIFETIME_S],
 			buildEnv({ ...QUICK_BEAT, WFC_BG_WATCH_FORK_DELAY_S: "1" }),
 		);
-		await waitFor(
+		await waitUntil(
 			"late's run to publish",
 			() => runFile("late", "token") !== "",
 		);
 		expectMidCommand("late", pid);
 		process.kill(-pid, "SIGKILL");
 
-		await waitFor("late's kill record", () =>
+		await waitUntil("late's kill record", () =>
 			readKillLines().some((l) => l.name === "late"),
 		);
 		const kills = readKillLines().filter((l) => l.name === "late");
@@ -615,7 +624,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 		});
 		try {
 			await untilPrinted("wedged", "runner report");
-			await waitFor(
+			await waitUntil(
 				"the run's status",
 				() => runFile("wedged", "status") !== "",
 			);
@@ -630,7 +639,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 			);
 			expect(got.stdout).toContain("SUITE CEILING — the runner report");
 		}
-		await waitFor(
+		await waitUntil(
 			"the group and the tree to die",
 			() => isDead(readPid("group")) && isDead(readPid("child")),
 		);
@@ -644,7 +653,10 @@ describe("the suite ceiling's backstop (#2704)", () => {
 			env: buildEnv({ ...QUICK_BEAT, WFC_BG_CEILING_GRACE_S: "0" }),
 		});
 		try {
-			await waitFor("the run's status", () => runFile("late", "status") !== "");
+			await waitUntil(
+				"the run's status",
+				() => runFile("late", "status") !== "",
+			);
 		} finally {
 			child.kill("SIGKILL");
 		}
@@ -653,7 +665,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 			/^DONE exit=137 ceiling-kill: bg-run killed it 0s past its suite deadline$/m,
 		);
 		const kills = join(root, "kills.jsonl");
-		await waitFor(
+		await waitUntil(
 			"the kill record",
 			() => existsSync(kills) && readFileSync(kills, "utf8").endsWith("\n"),
 		);
@@ -686,7 +698,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 				},
 			);
 			try {
-				await waitFor(
+				await waitUntil(
 					"the run's status",
 					() => runFile("recycled", "status") !== "",
 				);
@@ -710,7 +722,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 			}),
 		});
 		try {
-			await waitFor(
+			await waitUntil(
 				"the run's status",
 				() => runFile("stretched", "status") !== "",
 			);
@@ -726,7 +738,7 @@ describe("the suite ceiling's backstop (#2704)", () => {
 			env: buildEnv({ WFC_BG_CEILING_GRACE_S: "0", WFC_BG_HEARTBEAT_S: "600" }),
 		});
 		try {
-			await waitFor(
+			await waitUntil(
 				"the run's status",
 				() => runFile("slowbeat", "status") !== "",
 			);
@@ -836,7 +848,7 @@ describe("what it refuses to answer", () => {
 		const child = spawn(SCRIPT, ["run", "reused", "sleep", KILLED_LIFETIME_S], {
 			env: buildEnv(),
 		});
-		await waitFor("the re-run to publish", republished("reused", oldToken));
+		await waitUntil("the re-run to publish", republished("reused", oldToken));
 		expect(check("reused").stdout).toContain("RUNNING");
 		child.kill("SIGKILL");
 	});

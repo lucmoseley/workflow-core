@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
+const { dataOrThrow, readText } = require("./lib/file-read.js");
 const path = require("node:path");
 
 const { runCheck } = require("./lib/check");
@@ -156,8 +156,10 @@ function readTrackedPython(ctx) {
  */
 function worktreeSources(paths, isProgram) {
 	const now = paths
-		.filter((p) => fs.existsSync(p))
-		.map((p) => ({ name: p, text: fs.readFileSync(p, "utf8") }))
+		.flatMap((p) => {
+			const text = dataOrThrow(readText(p));
+			return text === null ? [] : [{ name: p, text }];
+		})
 		.filter(({ name, text }) => isProgram(name, text));
 	return { now, before: [] };
 }

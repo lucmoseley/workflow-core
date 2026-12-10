@@ -1,4 +1,4 @@
-const { fenceFor } = require("./md-fence.mts");
+const { inlineOrFenced } = require("./md-fence.mts");
 const {
 	carriesVar,
 	isBareSpan,
@@ -200,18 +200,6 @@ function matchDrop(words, at, drop) {
 /** @param {boolean} snapshot */
 const fixOpener = (snapshot) =>
 	`Run instead, in the foreground with the Bash tool's \`timeout: ${snapshot ? SNAPSHOT_RUN_TIMEOUT_MS : 600_000}\`: `;
-
-/**
- * #6705
- * @param {string} opener
- * @param {string} fix
- */
-function renderReissue(opener, fix) {
-	if (!/[\r\n]/.test(fix.trimEnd()) && !fix.includes("\\\n"))
-		return `${opener}${fix}`;
-	const fence = fenceFor(fix);
-	return `${opener.trimEnd()}\n${fence}\n${fix}\n${fence}`;
-}
 
 const DETACHED_TEXT = `This suite is DETACHED INSIDE THE SHELL — \`&\`, \`nohup\`, \`setsid\` or \`disown\` — so the call registers no job for the run and nothing will ever tell you it ended. \`run_in_background\` with a detachment does not help: the job is then the wrapper shell, which exits at once. An overrun is moved to the background and notifies: then ${WAIT_SLOT} A \`--full=<cause>\` or \`--queue\` run may overrun, so wrap it in \`scripts/bg-run.sh run <name>\` in the same call: a \`killed\` notification often lies, so before relaunching read \`scripts/bg-run.sh check <name>\`, which tells KILLED from DONE. If guard-suite-concurrency refuses the re-issue, no job exists: take its corrected command rather than reporting \`waiting:\`. Genuinely need the detachment? Prefix the command with \`WFC_SUITE_DETACH=1\`.`;
 
@@ -491,7 +479,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		const words = wordIndices.flatMap((i) => cmd.words.slice(i, i + 1));
 		const literals = words.map((w) => literal(w, spans));
 		const body = literals.map((l) => l.text).join(" ");
-		const parsedBody = parseCommand(body, [], ctx.vars);
+		const parsedBody = parseCommand(body, ctx.vars);
 		const inner = findLaunches(
 			parsedBody,
 			{ ...ctx, cwds: run.entryDirs(), fallback: cmd.fallback },
@@ -980,7 +968,7 @@ function reissued({ command, parsed, timed, detach }, ctx, portsOf) {
 			timed.length === 0
 				? detach
 				: findLaunches(
-						parseCommand(fix, [], ctx.vars),
+						parseCommand(fix, ctx.vars),
 						{ ...ctx, log: noop },
 						portsOf,
 					).detach;
@@ -1004,7 +992,7 @@ function reissued({ command, parsed, timed, detach }, ctx, portsOf) {
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
 	const { fell, foundSuite, escaped, snapshot, timed, detach } = findLaunches(
 		parsed,
@@ -1020,7 +1008,7 @@ function decide(command, ctx) {
 		ctx,
 		portsOf,
 	);
-	let reason = renderReissue(fixOpener(snapshot), fix);
+	let reason = inlineOrFenced(fixOpener(snapshot), fix);
 	if (snapshot && ctx.agent)
 		reason += `\nPast ${SNAPSHOT_RUN_TIMEOUT_MS / 1000} s the run moves to the background; then ${SUBAGENT_WAIT}`;
 	const subagentOverrun = snapshot

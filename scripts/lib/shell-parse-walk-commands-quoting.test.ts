@@ -50,6 +50,22 @@ describe("walkCommands", () => {
 	});
 
 	it.each([
+		["a substitution", 'echo "x $[ 1 + $(gh search issues y) ]"'],
+		["a quote, then a command", `echo "x $[ ' ]" ' ]"; gh search issues y`],
+	])(
+		"hands over the command from a double-quoted $[ … ] holding %s (#7456)",
+		(_name, command) => {
+			expect(walkedRuns(command)).toContain("gh search issues y");
+		},
+	);
+
+	it("runs nothing from a quote nested in a double-quoted $[ … ] (#7456)", () => {
+		expect(
+			walkedRuns(`true || echo "x $[ ' ]"; gh search issues y; echo ' ]"`),
+		).not.toContain("gh search issues y");
+	});
+
+	it.each([
 		[
 			"a git line in its body",
 			'echo "$(cat <<EOF\nhi\nEOF\ngit x)"',
@@ -292,7 +308,7 @@ describe("walkCommands", () => {
 	])(
 		"ends a heredoc where bash does, at %s (#6439)",
 		(_name, command, runs) => {
-			const { spans } = parseCommand(command, [], {});
+			const { spans } = parseCommand(command, {});
 			const head = (argv: string[]) =>
 				argv
 					.slice(0, ["git", "gh"].includes(argv[0] ?? "") ? 2 : 1)
@@ -396,14 +412,14 @@ describe("walkCommands", () => {
 	);
 
 	it("keeps backticks as typed in the masked text (#3375)", () => {
-		const parsed = parseCommand("echo `gh x` && echo `gh y", [], {});
+		const parsed = parseCommand("echo `gh x` && echo `gh y", {});
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(
 			"echo `gh x` && echo `gh y",
 		);
 	});
 
 	it("moves the conditional past a quoted $(…)'s segments (#3375)", () => {
-		expect(parseCommand('a || x="$(gh y)" && b', [], {}).conditional).toBe(1);
+		expect(parseCommand('a || x="$(gh y)" && b', {}).conditional).toBe(1);
 	});
 
 	it("treats a heredoc body as data, not as commands", () => {
@@ -695,7 +711,7 @@ describe("walkCommands", () => {
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
-			parseCommand("a && b && c", [], {}),
+			parseCommand("a && b && c", {}),
 			() => {
 				n++;
 			},

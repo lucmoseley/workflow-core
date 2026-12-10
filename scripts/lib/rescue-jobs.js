@@ -2,10 +2,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { readSeatListing } = require("./agent-liveness");
-const { capMs } = require("./cap-ms.js");
+const { envNumber } = require("./env-number.mts");
 const { caught } = require("./caught.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
 const { stopOn } = require("./claude-stop.js");
+const { dataOrNull, readJson, readText } = require("./file-read.js");
 const { expandHome } = require("./home-path.js");
 const { jobStatePath, jobStorePath } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
@@ -117,15 +118,10 @@ function readJobs(dir) {
 	let unreadable = 0;
 	for (const short of fs.readdirSync(jobsDir)) {
 		const statePath = jobStatePath(dir, short);
-		/** @type {unknown} */
-		let parsed;
-		try {
-			parsed = JSON.parse(fs.readFileSync(statePath, "utf8"));
-		} catch (e) {
-			if (caught(e).code !== "ENOENT") unreadable++;
-			continue;
-		}
-		const j = asObject(parsed);
+		const got = readJson(statePath);
+		if (got.state === "unreadable") unreadable++;
+		if (got.state !== "read") continue;
+		const j = asObject(got.data);
 		if (!j) {
 			unreadable++;
 			continue;
@@ -295,13 +291,8 @@ const COMMIT_LOOKBACK_MS = 6 * 60 * 60 * 1000;
  */
 function commitSubjectOf({ call, flag, word }, command, cwd) {
 	if (flag === "F") {
-		try {
-			return (
-				subjectOf(fs.readFileSync(path.resolve(cwd, word), "utf8")) || null
-			);
-		} catch {
-			return null;
-		}
+		const text = dataOrNull(readText(path.resolve(cwd, word)));
+		return text === null ? null : subjectOf(text) || null;
 	}
 	if (flag !== "m") return null;
 	const body = /^"\$(?:\(cat\s|$)/.test(word) ? heredocOf(command, call) : null;
@@ -407,7 +398,7 @@ function liveSessions(dir, oracle) {
 		const listing = readSeatListing(
 			dir,
 			// guess, lucmoseley/mantahostels#2605
-			capMs("WFC_RESCUE_ORACLE_TIMEOUT_MS", 45_000),
+			envNumber("WFC_RESCUE_ORACLE_TIMEOUT_MS", 45_000),
 			oracle,
 		);
 		if ("why" in listing) return null;

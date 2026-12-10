@@ -1,6 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
-const { caught } = require("./caught.js");
+const { readJson } = require("./file-read.js");
 const { asObject, isNumberOrNull, isStrings } = require("./json-shape.mts");
 const { markersDir } = require("./marker-root.js");
 
@@ -63,15 +62,10 @@ const snapshotFile = (root) =>
  * @returns {{snapshot: Snapshot | null, why: string | null}}
  */
 function readSnapshot(root, repo) {
-	/** @type {unknown} */
-	let snapshot;
-	try {
-		snapshot = JSON.parse(fs.readFileSync(snapshotFile(root), "utf8"));
-	} catch (e) {
-		return caught(e).code === "ENOENT"
-			? { snapshot: null, why: null }
-			: { snapshot: null, why: caught(e).message };
-	}
+	const got = readJson(snapshotFile(root));
+	if (got.state === "absent") return { snapshot: null, why: null };
+	if (got.state === "unreadable") return { snapshot: null, why: got.message };
+	const snapshot = got.data;
 	if (!isSnapshot(snapshot))
 		return { snapshot: null, why: "it holds no pick-next snapshot" };
 	const otherTracker =

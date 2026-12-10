@@ -834,6 +834,12 @@ describe("refusals, all before any write", () => {
 
 	it.each([
 		["no decision line", [] as string[], "--decision"],
+		// #7471
+		[
+			"a decision line that is only its own #534 prefix",
+			["--decision", "#534 —"],
+			'--decision "<one-line gist>" is required',
+		],
 		[
 			"a multi-line decision line",
 			["--decision", "one\ntwo"],
@@ -855,7 +861,7 @@ describe("refusals, all before any write", () => {
 		const r = run(["--no-such-flag", "one call resolves"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("unexpected argument '--no-such-flag'");
-		expect(r.stderr).toContain('--decision "<one line>"');
+		expect(r.stderr).toContain('--decision "<gist>"');
 		untouched();
 	});
 
@@ -1640,5 +1646,27 @@ describe("the **Compactions:** line", () => {
 		expect(lastPosted()).toBe(
 			`${quoted.trimEnd()}\n\n**Compactions:** 1 (session ${ME})\n`,
 		);
+	});
+});
+
+describe("the founder's-words conditions (#7409)", () => {
+	const wordsBody = `${BODY}\n## T's words\n\n> Make it blue\n`;
+
+	it("refuses a close of a ticket quoting the founder with no Conditions block, writing nothing", () => {
+		setUp({ body: wordsBody, parentLabels: null });
+		const r = run([]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("has no **Conditions:** block");
+		untouched();
+	});
+
+	it("closes one whose Conditions block gives each condition its evidence", () => {
+		setUp({ body: wordsBody, parentLabels: null });
+		const r = run(
+			[],
+			`${COMMENT}\n**Conditions:**\n- "Make it blue" — \`colour: blue\`\n`,
+		);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
 	});
 });

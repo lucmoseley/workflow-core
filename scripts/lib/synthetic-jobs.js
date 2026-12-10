@@ -10,7 +10,7 @@ const {
 	REFILL_STATE_FILE,
 	refillPath,
 } = require("./refill-dir.js");
-const { readJsonOutcome } = require("./refill-json.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const { FALLBACK_MS } = require("./refill-wake.js");
 const { readTail } = require("./file-read.js");
 const { read: readTranscript } = require("./session-transcript.js");
@@ -57,12 +57,12 @@ function stopAtOf(rec) {
 const listOrNone = (list) => (Array.isArray(list) ? list : []);
 
 function readLaunchRecords() {
-	const { value } = readJsonOutcome(refillPath(REFILL_STATE_FILE));
+	const value = dataOrNull(readJson(refillPath(REFILL_STATE_FILE)));
 	return listOrNone(isObject(value) ? value.launches : null);
 }
 
 const readOutsideRecords = () =>
-	listOrNone(readJsonOutcome(refillPath(OUTSIDE_FILE)).value);
+	listOrNone(dataOrNull(readJson(refillPath(OUTSIDE_FILE))));
 
 /**
  * @param {string} job

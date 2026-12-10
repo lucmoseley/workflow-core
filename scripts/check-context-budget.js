@@ -91,7 +91,7 @@ const {
 	mirroredBytes,
 	pooledSize,
 } = require("./lib/machine-mirrored-rules.js");
-const { readText } = require("./lib/file-read.js");
+const { dataOrThrow, readText } = require("./lib/file-read.js");
 
 const STYLE_NOT_POOLED = "STYLE-NOT-POOLED";
 
@@ -232,21 +232,16 @@ function parsePluginCostRow(v) {
  * @returns {Record<string, PluginCostRow>}
  */
 function readPluginCostTable(ctx, root) {
-	/** @type {string | null} */
-	let text = null;
-	try {
-		text = fs.readFileSync(path.join(root, PLUGIN_COST_TABLE), "utf8");
-	} catch (e) {
-		if (caught(e).code !== "ENOENT")
-			return ctx.broken(`cannot read ${PLUGIN_COST_TABLE}: ${errMessage(e)}`);
-	}
+	const read = readText(path.join(root, PLUGIN_COST_TABLE));
+	if (read.state === "unreadable")
+		return ctx.broken(`cannot read ${PLUGIN_COST_TABLE}: ${read.message}`);
 	/** @type {Record<string, PluginCostRow>} */
 	let table = {};
-	if (text !== null) {
+	if (read.state === "read") {
 		/** @type {unknown} */
 		let raw;
 		try {
-			raw = JSON.parse(text);
+			raw = JSON.parse(read.data);
 		} catch (e) {
 			return ctx.broken(
 				`${PLUGIN_COST_TABLE} will not parse: ${errMessage(e)}`,
@@ -353,14 +348,23 @@ function readDescriptions(ctx, root) {
 			continue;
 		}
 		const file = path.join(at, "SKILL.md");
-		if (!fs.existsSync(file)) continue;
-		out.push(readDescribedFile(root, file, vendored, overrides));
+		const text = dataOrThrow(readText(file));
+		if (text === null) continue;
+		out.push(
+			describedEntry(path.relative(root, file), text, vendored, overrides),
+		);
 	}
 
 	for (const name of readDir(commandsDir)) {
 		if (!name.endsWith(".md")) continue;
+		const file = path.join(commandsDir, name);
 		out.push(
-			readDescribedFile(root, path.join(commandsDir, name), false, overrides),
+			describedEntry(
+				path.relative(root, file),
+				fs.readFileSync(file, "utf8"),
+				false,
+				overrides,
+			),
 		);
 	}
 
@@ -392,23 +396,16 @@ function readAgentDefinitions(root) {
  * @returns {{ files: FileEntry[], fromCore: boolean, text: TextModule }}
  */
 function readInjection(ctx, root) {
-	/** @type {string} */
-	let source;
-	let fromCore = false;
-	try {
-		source = fs.readFileSync(path.join(root, TRACKER_TEXT), "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") {
-			try {
-				source = fs.readFileSync(TRACKER_TEXT_FILE, "utf8");
-				fromCore = true;
-			} catch (e2) {
-				return ctx.broken(
-					`cannot read ${TRACKER_TEXT_FILE}: ${errMessage(e2)}`,
-				);
-			}
-		} else return ctx.broken(`cannot read ${TRACKER_TEXT}: ${errMessage(e)}`);
-	}
+	const own = readText(path.join(root, TRACKER_TEXT));
+	if (own.state === "unreadable")
+		return ctx.broken(`cannot read ${TRACKER_TEXT}: ${own.message}`);
+	const fromCore = own.state === "absent";
+	const read = fromCore ? readText(TRACKER_TEXT_FILE) : own;
+	if (read.state !== "read")
+		return ctx.broken(
+			`cannot read ${TRACKER_TEXT_FILE}: ${read.state === "unreadable" ? read.message : "absent"}`,
+		);
+	const source = read.data;
 	/** @type {TextModule} */
 	let text;
 	try {
@@ -551,15 +548,13 @@ function readDir(dir) {
 }
 
 /**
- * @param {string} root
- * @param {string} file
+ * @param {string} rel
+ * @param {string} text
  * @param {boolean} vendored
  * @param {Record<string, string>} overrides
  * @returns {DescEntry}
  */
-function readDescribedFile(root, file, vendored, overrides) {
-	const text = fs.readFileSync(file, "utf8");
-	const rel = path.relative(root, file);
+function describedEntry(rel, text, vendored, overrides) {
 	const value = deliveredDescriptionOf(text, overrides[overrideKeyFor(rel)]);
 	return {
 		path: rel,
