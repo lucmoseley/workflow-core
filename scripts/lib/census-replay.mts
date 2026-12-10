@@ -67,7 +67,6 @@ function masksOf(raw: unknown, where: string): RegExp[] | undefined {
 const NODE = "node";
 const EVAL_FLAGS = new Set(["-e", "--eval", "-p", "--print"]);
 
-// #7479
 export function entryProgramsOf(raw: unknown): string[] {
 	if (!Array.isArray(raw)) return [];
 	return raw.flatMap((item) => {

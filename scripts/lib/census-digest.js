@@ -703,7 +703,6 @@ function inputReaders(snap, rels, entriesOf) {
 }
 
 /**
- * #7479
  * @param {Snapshot} snap
  * @param {string[]} entries
  * @returns {string[]}
