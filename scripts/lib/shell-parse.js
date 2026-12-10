@@ -4543,7 +4543,7 @@ function substitutionHostAt(parsed, scopeOpenAt) {
 
 /** @typedef {(segment: string, cw: CommandWords, segIdx: number) => void} SegmentFn */
 
-/** @typedef {{ left: number, calling: Set<number>, callers: number[], onSpent: () => void }} Replay */
+/** @typedef {{ left: number, calling: Set<Definition>, callers: number[], onSpent: () => void }} Replay */
 
 // guess, #7046
 const REPLAY_STEPS = 2000;
@@ -4592,20 +4592,21 @@ function replayLoop(walk, { from, to }, fn, replay) {
 	}
 }
 
-/** @typedef {Definition & { leading: string[], site: number }} Call */
+/** @typedef {{ def: Definition, leading: string[], site: number }} Call */
 
 /**
  * @param {Walk} walk @param {Call} called
  * @param {SegmentFn} fn @param {Replay} replay
  */
 function replayCall(walk, called, fn, replay) {
-	if (replay.calling.has(called.at)) return;
-	replay.calling.add(called.at);
+	const { def } = called;
+	if (replay.calling.has(def)) return;
+	replay.calling.add(def);
 	replay.callers.push(called.site);
 	harvest(walk.scope, called.leading, true);
-	replayRange(walk, { from: called.at, to: called.end }, fn, replay);
+	replayRange(walk, { from: def.at, to: def.end }, fn, replay);
 	replay.callers.pop();
-	replay.calling.delete(called.at);
+	replay.calling.delete(def);
 }
 
 /**
@@ -4639,7 +4640,7 @@ function calledDefinition(walk, cw, segIdx) {
 	);
 	const def = named.findLast(({ at }) => at < segIdx) ?? named.at(-1);
 	return def
-		? { ...def, leading: cw.words.slice(0, cw.assignEnd), site: segIdx }
+		? { def, leading: cw.words.slice(0, cw.assignEnd), site: segIdx }
 		: null;
 }
 
@@ -10597,10 +10598,7 @@ const commandEnd = (parsed, segIdx, extglobOn) =>
 function definitionEnd(parsed, at, definition) {
 	if (definition.form === "parens") return extendEnd(parsed, at, EXTGLOB_OFF);
 	const spans = compoundSpans(parsed, EXTGLOB_OFF) ?? [];
-	const atDepth = spans
-		.filter(({ from }) => from === at)
-		.map(({ to }) => to)
-		.sort((a, b) => b - a)[definition.opensBefore];
+	const atDepth = outermostFirst(spans, at)[definition.opensBefore]?.to;
 	const body =
 		atDepth === undefined ? nextLineBodyEnd(parsed, spans, at) : atDepth;
 	return body === undefined
@@ -10616,8 +10614,13 @@ function nextLineBodyEnd(parsed, spans, at) {
 		!segmentAt(parsed.segments, next).trim()
 	)
 		next++;
-	return spans.find(({ from, body }) => from === next && body)?.to;
+	const [outermost] = outermostFirst(spans, next);
+	return outermost?.body ? outermost.to : undefined;
 }
+
+/** @param {Compound[]} spans @param {number} at */
+const outermostFirst = (spans, at) =>
+	spans.filter(({ from }) => from === at).sort((a, b) => b.to - a.to);
 
 /** @param {Parsed} parsed @param {number} from @param {boolean} extglobOn */
 function extendEnd(parsed, from, extglobOn) {
