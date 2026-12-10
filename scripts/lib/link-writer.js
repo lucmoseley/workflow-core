@@ -21,6 +21,7 @@ const {
 	selfWorkedRefusal,
 	selfWorkedTakes,
 } = require("./self-worked-parent.js");
+const { envNumber } = require("./env-number.mts");
 
 /** @typedef {import("./wait-graph.js").Ref} Ref */
 /** @typedef {import("./wait-graph.js").Link} Link */
@@ -68,8 +69,8 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // guess, #5086
 const timing = () => ({
-	retries: Number(process.env.WFC_LINK_RETRIES ?? 4),
-	sleepMs: Number(process.env.WFC_LINK_SLEEP ?? 2) * 1000,
+	retries: envNumber("WFC_LINK_RETRIES", 4, { integer: true }),
+	sleepMs: envNumber("WFC_LINK_SLEEP", 2, { allowZero: true }) * 1000,
 });
 
 /**

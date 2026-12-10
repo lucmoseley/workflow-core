@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const { readSecretKeepingIgnore } = require("./env-file.js");
+const { envNumber } = require("./env-number.mts");
 
 const REFUSED_STATUSES = new Set([401, 403]);
 
@@ -62,9 +63,7 @@ const SWEEP_MS = 5000;
  * @returns {number}
  */
 function budgetFromEnv(name, ceiling) {
-	const raw = process.env[name]?.trim() ?? "";
-	const ms = /^[1-9]\d*$/.test(raw) ? Number(raw) : ceiling;
-	return Math.min(ms, ceiling);
+	return Math.min(envNumber(name, ceiling, { integer: true }), ceiling);
 }
 
 /** @returns {number} */

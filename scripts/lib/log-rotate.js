@@ -1,15 +1,11 @@
 const nodeFs = require("node:fs");
 const { caught } = require("./caught.js");
+const { envNumber } = require("./env-number.mts");
 
 // measured 105 MB read peaked at 710 MB resident, lucmoseley/mantahostels#181
 const DEFAULT_ROTATE_AT = 8 * 1024 * 1024;
 
-function rotateAt() {
-	const override = Number(process.env.WFC_ROTATE_AT);
-	return Number.isFinite(override) && override > 0
-		? override
-		: DEFAULT_ROTATE_AT;
-}
+const rotateAt = () => envNumber("WFC_ROTATE_AT", DEFAULT_ROTATE_AT);
 
 /**
  * @typedef {{ statSync: (p: string) => { size: number },

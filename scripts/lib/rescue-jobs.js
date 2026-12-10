@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { readSeatListing } = require("./agent-liveness");
-const { capMs } = require("./cap-ms.js");
+const { envNumber } = require("./env-number.mts");
 const { caught } = require("./caught.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
 const { stopOn } = require("./claude-stop.js");
@@ -407,7 +407,7 @@ function liveSessions(dir, oracle) {
 		const listing = readSeatListing(
 			dir,
 			// guess, lucmoseley/mantahostels#2605
-			capMs("WFC_RESCUE_ORACLE_TIMEOUT_MS", 45_000),
+			envNumber("WFC_RESCUE_ORACLE_TIMEOUT_MS", 45_000),
 			oracle,
 		);
 		if ("why" in listing) return null;

@@ -11,6 +11,7 @@ const {
 } = require("./lib/after-commit-notice-host.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { repoRoot } = require("./lib/test-pass-marker.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 const RED_PREFIX = ".typecheck-owed-nagged-";
 const LIVE_PREFIX = ".typecheck-live-nagged-";
@@ -21,11 +22,8 @@ const WAIT_CHECK_MS = 1000;
 const RESEND =
 	"Then re-send the message this turn was going to end on, its status marker included — this block discarded it.";
 
-/** @returns {number} */
-function waitMs() {
-	const set = Number(process.env.WFC_TYPECHECK_WAIT_MS);
-	return Number.isFinite(set) && set >= 0 ? set : TYPECHECK_WAIT_MS;
-}
+const waitMs = () =>
+	envNumber("WFC_TYPECHECK_WAIT_MS", TYPECHECK_WAIT_MS, { allowZero: true });
 
 /**
  * @param {string} root
