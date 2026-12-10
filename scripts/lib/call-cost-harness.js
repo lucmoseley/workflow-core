@@ -10,6 +10,7 @@ const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { childStatus } = require("./signal-status.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
 const { shellQuote } = require("./sh-quote.mts");
+const { braced } = require("./shell-braced.mts");
 const { parseCommandWords } = require("./shell-parse.js");
 
 /** @typedef {import("./run-in-process.js").RunOptions} RunOptions */
@@ -312,7 +313,7 @@ function shellCallCost(scriptPath, args, options) {
 				path.join(shims, name),
 				[
 					"#!/bin/sh",
-					`if [ -z "\${${INNER}:-}" ]; then`,
+					`if [ -z "${braced(`${INNER}:-`)}" ]; then`,
 					`  printf '%s\\0' "$#" ${shellQuote(name)} "$@" >>${shellQuote(log)}`,
 					`  ${INNER}=1`,
 					`  export ${INNER}`,

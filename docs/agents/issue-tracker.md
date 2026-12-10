@@ -54,7 +54,7 @@ A hand `gh issue close` on a card's own issue is **denied** by the `guard-issue-
 | A wait that **fires when a roadmap card is taken** (the `roadmap` module on) | Close it, having first applied the `card:<card-id>` label naming that card |
 | A gate you cannot state as a date or a condition | Rewrite it until it reads as one |
 
-**A close re-judges each gate it names** (#6539). `scripts/resolve-ticket.js` prints every open gated issue that the closing issue's body, comments or parent's body cites; the closing session re-reads each gate against what the close did and, overtaken, comments the evidence and strips the line. The refill loop's gate sweep reads closes made by any route and launches `/triage <n>` once per close and gated issue named.
+**A close re-judges each gate it names** (#6539). `scripts/resolve-ticket.js` prints every open gated issue that the closing issue's body, comments or non-`wayfinder:map` parent's body cites; the closing session re-reads each gate against what the close did and, overtaken, comments the evidence and strips the line. The refill loop's gate sweep reads closes made by any route and launches `/triage <n>` once per close and gated issue named, except a `Gated on:` check whose reading has not moved since its last queued judgement, which the reading sweep queues once it moves (#7473).
 
 **The founder typing a `/`-command is never a condition** — a dispatched session types it too, so the gate only stops dispatch. Relabel to that command's `takes:` value instead; `scripts/check-issue-labels.js` reports the shape as COMMAND-GATE (#411).
 

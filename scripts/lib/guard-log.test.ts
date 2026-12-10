@@ -83,6 +83,10 @@ const readRootlessLogDirs = (): string[] => {
 	try {
 		const lone = path.join(libDir, "guard-log.sh");
 		fs.copyFileSync(GUARD_LOG, lone);
+		fs.copyFileSync(
+			path.join(__dirname, "config-dir.sh"),
+			path.join(libDir, "config-dir.sh"),
+		);
 		execFileSync(
 			"bash",
 			["-c", `source ${shellQuote(lone)} && gl_log "rootless probe"`],
