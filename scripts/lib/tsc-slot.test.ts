@@ -525,6 +525,7 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		["npx -p @typescript/native-preview@7.0.0-dev.1 tsgo", 7],
 		["npx --cache /tmp/c -p typescript@5 tsc", 5],
 		["npx -p ts-node@10 -p typescript@5 tsc", 5],
+		["npx -p @typescript/vfs@1 -p typescript@5 tsc", 5],
 	])(
 		"charges `%s` as the major its compiler package pins, where `npx tsc` reads the checkout's (#7534)",
 		(command, major) => packageLaunch(command, major),
@@ -537,8 +538,9 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		"npx -p @typescript/native tsc",
 		"npx -p typescript@5 -p typescript@7 tsc",
 		"npx -p ts-node@10 tsc",
+		"npx -p @typescript/vfs@1 tsc",
 	])(
-		"logs `%s` with no major, its compiler unread before launch (#7534)",
+		"charges `%s` at no major, its compiler unread before launch, where `npx tsc` reads the checkout's (#7534)",
 		(command) => packageLaunch(command, null),
 	);
 

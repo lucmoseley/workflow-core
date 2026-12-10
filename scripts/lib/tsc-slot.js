@@ -367,10 +367,13 @@ function memoryShortfall(mb, climbMb, peakMb) {
 
 const TSC_WORD = /(?:^|\/)(tsc6?)$/;
 const SPEC_MAJOR = /^[\^~=v]?(\d+)(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.]+)?$/;
-const COMPILER_PACKAGE = /^(?:typescript|@typescript\/[^@]+)$/;
+const COMPILER_PACKAGES = new Set([
+	"typescript",
+	"@typescript/native-preview",
+	"@typescript/typescript6",
+]);
 const PACKAGE_JOINED = "--package=";
 const VALUED_OPTIONS = new Set([
-	"--package",
 	"-c",
 	"--call",
 	"-w",
@@ -381,33 +384,42 @@ const VALUED_OPTIONS = new Set([
 	"--userconfig",
 	"--loglevel",
 ]);
+const NPX_PACKAGE_FLAGS = new Set(["-p", "--package"]);
+const NPM_EXEC_PACKAGE_FLAGS = new Set(["--package"]);
 
-/** @param {string} word @param {boolean} npx @returns {0 | 1 | 2} */
-function optionWidth(word, npx) {
-	if (VALUED_OPTIONS.has(word) || (npx && word === "-p")) return 2;
-	return word.startsWith("-") ? 1 : 0;
+/** @param {readonly string[]} words @returns {{ start: number, packageFlags: Set<string> } | null} */
+function launcherOf(words) {
+	const [w0 = "", w1 = ""] = words;
+	if (w0 === "npx") return { start: 1, packageFlags: NPX_PACKAGE_FLAGS };
+	return w0 === "npm" && w1 === "exec"
+		? { start: 2, packageFlags: NPM_EXEC_PACKAGE_FLAGS }
+		: null;
 }
 
-/** @param {readonly string[]} words @param {number} i @param {boolean} npx */
-function packageAt(words, i, npx) {
+/**
+ * @param {readonly string[]} words
+ * @param {number} i
+ * @param {Set<string>} packageFlags
+ * @returns {{ width: number, spec: string | undefined }}
+ */
+function optionAt(words, i, packageFlags) {
 	const word = words[i] ?? "";
-	if (word.startsWith(PACKAGE_JOINED)) return word.slice(PACKAGE_JOINED.length);
-	return word === "--package" || (npx && word === "-p")
-		? words[i + 1]
-		: undefined;
+	if (word.startsWith(PACKAGE_JOINED))
+		return { width: 1, spec: word.slice(PACKAGE_JOINED.length) };
+	if (packageFlags.has(word)) return { width: 2, spec: words[i + 1] };
+	if (VALUED_OPTIONS.has(word)) return { width: 2, spec: undefined };
+	return { width: word.startsWith("-") ? 1 : 0, spec: undefined };
 }
 
 /** @param {readonly string[]} words @returns {string[]} */
 function launchPackages(words) {
-	const [w0 = "", w1 = ""] = words;
-	const npx = w0 === "npx";
-	if (!npx && !(w0 === "npm" && w1 === "exec")) return [];
+	const launcher = launcherOf(words);
+	if (launcher === null) return [];
 	/** @type {string[]} */
 	const packages = [];
-	for (let i = npx ? 1 : 2; i < words.length; ) {
-		const width = optionWidth(words[i] ?? "", npx);
+	for (let i = launcher.start; i < words.length; ) {
+		const { width, spec } = optionAt(words, i, launcher.packageFlags);
 		if (width === 0) break;
-		const spec = packageAt(words, i, npx);
 		if (spec !== undefined) packages.push(spec);
 		i += width;
 	}
@@ -426,7 +438,7 @@ function splitSpec(spec) {
 function compilerMajor(packages) {
 	const compilers = packages
 		.map(splitSpec)
-		.filter(({ name }) => COMPILER_PACKAGE.test(name));
+		.filter(({ name }) => COMPILER_PACKAGES.has(name));
 	const [only, ...more] = compilers;
 	if (only === undefined || more.length > 0) return null;
 	const m = SPEC_MAJOR.exec(only.range);
