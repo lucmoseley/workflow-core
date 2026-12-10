@@ -688,6 +688,27 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		["a newline", "f() { :\n( cd() { :; } ); }; f; cd /tmp"],
+		["&&", "f() { : && ( cd() { :; } ); }; f; cd /tmp"],
+		["||", "f() { : || ( cd() { :; } ); }; f; cd /tmp"],
+		["|", "f() { : | ( cd() { :; } ); }; f; cd /tmp"],
+		["|&", "f() { : |& ( cd() { :; } ); }; f; cd /tmp"],
+		["&", "f() { : & ( cd() { :; } ); }; f; cd /tmp"],
+		["(", "f() { ( ( cd() { :; } ) ); }; f; cd /tmp"],
+		[
+			"a case pattern's )",
+			"f() { case x in x) ( cd() { :; } );; esac; }; f; cd /tmp",
+		],
+		["a backtick", "f() { x=`( cd() { :; } )`; }; f; cd /tmp"],
+		["!", "f() { ! ( cd() { :; } ); }; f; cd /tmp"],
+	])(
+		"reads a ( after %s as a subshell, as the lexer's stop set does: the parser's segments end at every operator, newline and bracket, so a command starts at a segment's start, %s (#7352)",
+		(_, lead) => {
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
 		"cd() { :; } & cd /tmp",
 		"function cd { :; } & cd /tmp",
 		"cd() { :; } | cat; cd /tmp",

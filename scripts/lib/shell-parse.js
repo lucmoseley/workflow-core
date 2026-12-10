@@ -8836,7 +8836,7 @@ const isSurelyRunApart = (parsed, end) =>
 	);
 
 const COMMAND_START = new RegExp(
-	`(?:^|[;&|]|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}))$`,
+	`(?:^|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}))$`,
 );
 
 /**
