@@ -314,6 +314,22 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 
 	it.each([
+		'bash -c "$(x) WFC_ALLOW_BRANCH=1 git commit"',
+		'bash -c "`x` WFC_ALLOW_BRANCH=1 git commit"',
+		'eval "$(x) WFC_ALLOW_BRANCH=1 git commit"',
+		"eval $(x) WFC_ALLOW_BRANCH=1 git commit",
+	])(
+		"%s, whose head substitution runs before the text is parsed again, is refused (#7529)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it("passes bash -c '$(x) WFC_ALLOW_BRANCH=1 git commit', whose substitution runs only once bash parses the text (#7529)", () => {
+		expect(denial("bash -c '$(x) WFC_ALLOW_BRANCH=1 git commit'")).toBeNull();
+	});
+
+	it.each([
 		"$u WFC_ALLOW_BRANCH=1 git commit",
 		"eval '$u WFC_ALLOW_BRANCH=1 git commit'",
 	])(

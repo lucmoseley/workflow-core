@@ -3730,8 +3730,9 @@ function asWritten(text, spans) {
  * @returns {string | null}
  */
 function expandVars(text, scope, mode = "strict", readLiteral = (lit) => lit) {
-	if (text.includes("$(") || text.includes("`")) return null;
-	let s = text;
+	const read = substitutionFree(text, mode);
+	if (read === null) return null;
+	let s = read;
 	let out = "";
 	while (true) {
 		const at = s.indexOf("$");
@@ -3749,6 +3750,37 @@ function expandVars(text, scope, mode = "strict", readLiteral = (lit) => lit) {
 		s = ref.rest;
 	}
 }
+
+/** @param {string} text @param {ExpandMode} mode */
+function substitutionFree(text, mode) {
+	const read = isScript(mode) ? outerUnknownSubstitutions(text) : text;
+	return read === null || COMMAND_SUBSTITUTION_RE.test(read) ? null : read;
+}
+
+/**
+ * #7529
+ * @param {string} text
+ */
+function outerUnknownSubstitutions(text) {
+	let out = "";
+	let i = 0;
+	for (
+		let at = specialFrom(text, 0, COMMAND_SUBSTITUTION_RE);
+		at >= 0;
+		at = specialFrom(text, i, COMMAND_SUBSTITUTION_RE)
+	) {
+		const end =
+			text.charAt(at) === "`"
+				? backtickEnd(text, at + 1)
+				: Lexer.substitutionEnd(text, at + 2);
+		if (end < 0) return null;
+		out += text.slice(i, at) + UNKNOWN_IN_SCRIPT;
+		i = end;
+	}
+	return out + text.slice(i);
+}
+
+const COMMAND_SUBSTITUTION_RE = /\$\(|`/;
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function valueWord(val, scope, mode) {
@@ -4055,6 +4087,8 @@ function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
 	if (isBareSpan(recorded)) {
 		if (isProcessSubstitution(recorded)) return null;
+		if (isScript(mode) && COMMAND_SUBSTITUTION_RE.test(recorded.slice(0, 2)))
+			return expandVars(recorded, scope, mode);
 		const { text, known } = literal(recorded, []);
 		return known ? text : null;
 	}
