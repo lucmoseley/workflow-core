@@ -18,7 +18,7 @@ function isMemoryRead(words) {
 function decide(command, ctx) {
 	let reads = false;
 	const refused = walkCommands(
-		parseCommand(command, [], ctx.vars),
+		parseCommand(command, ctx.vars),
 		() => {
 			reads = true;
 		},

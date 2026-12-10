@@ -76,7 +76,7 @@ function decide(command, ctx) {
  */
 function escapeSetter(command, ctx) {
 	const bare = MENTION_RE.test(unquotedText(command));
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	const firstUnbalanced = parsed.segments.findIndex(
 		(s, i) => parsed.fallbacks[i] === "line-split" && RAW_QUOTE_RE.test(s),
 	);

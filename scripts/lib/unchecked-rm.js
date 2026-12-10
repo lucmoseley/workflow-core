@@ -58,7 +58,7 @@ function decide(command, ctx) {
  * @returns {Scan | import("./shell-parse.js").Fell}
  */
 function scan(subject, ctx) {
-	const parsed = parseCommand(subject, [], ctx.vars);
+	const parsed = parseCommand(subject, ctx.vars);
 	/** @type {Scan} */
 	const seen = {
 		varSlash: "",

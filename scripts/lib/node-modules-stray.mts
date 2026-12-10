@@ -62,7 +62,7 @@ function straySpelling(cmd: Command, ctx: CoreContext): string | null {
 
 export function decide(command: string, ctx: CoreContext): Decision | null {
 	if (!MAY_CREATE.test(command)) return null;
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	const strayIn = perCommand((cmd: Command) => straySpelling(cmd, ctx));
 	let stray: string | null = null;
 	const fell = walkCommands(
