@@ -53,7 +53,7 @@ const WSL_CURRENCY_SCRIPT = "check-wsl-currency.js";
  *   out: (text: string) => void,
  *   err: (text: string) => void,
  *   gh: typeof import("./gh.js").gh,
- *   file: (argv: string[], body: string) => {status: number | null, signal?: NodeJS.Signals | null, stdout?: string | null, stderr?: string | null, error?: Error},
+ *   file: (argv: string[], body: string) => import("./file-through.js").FilerRun,
  *   runChecker: (script: string, args: string[], cwd: string) => CheckerRun,
  *   startChecker: (script: string) => Started,
  *   answer: (tracker: string, dryRun: boolean) => number,

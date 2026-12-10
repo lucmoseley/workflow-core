@@ -178,7 +178,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		expect(body).toContain("the latest release: ");
 	});
 
-	it("passes on a filer killed by a signal as 128+n, not 1 (#7383)", async () => {
+	it("passes on a filer killed by a signal as 128+n, beside the case that exits 1 when the filing fails (#7383)", async () => {
 		seed([]);
 		const r = await file({
 			filer: () => ({

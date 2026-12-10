@@ -35,4 +35,8 @@ describe("statusSignal", () => {
 		expect(statusSignal(128)).toBeNull();
 		expect(statusSignal(1)).toBeNull();
 	});
+
+	it("reads a status whose n names no signal, such as 255, as no signal (#7383)", () => {
+		expect(statusSignal(255)).toBeNull();
+	});
 });

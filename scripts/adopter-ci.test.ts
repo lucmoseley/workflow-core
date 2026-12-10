@@ -85,7 +85,7 @@ describe("the declared commands", () => {
 		expect(fs.existsSync(path.join(root, "test.ran"))).toBe(true);
 	});
 
-	it("names a step killed by a signal as killed, not as an ordinary failure (#7383)", () => {
+	it("names a step killed by a signal as killed, beside the case that fails naming the red one (#7383)", () => {
 		config({ commands: { lint: "kill -9 $$" } });
 		const r = run();
 		expect(r.status).toBe(1);

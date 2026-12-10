@@ -126,6 +126,15 @@ describe("readPinnedCopyOrSay (#7110)", () => {
 
 describe("handOff (#7383)", () => {
 	let refillDir: string;
+	const handOffTo = (program: string) => {
+		const pinned = path.join(refillDir, ".refill-loop-code", "a".repeat(40));
+		fs.mkdirSync(path.join(pinned, "scripts"), { recursive: true });
+		fs.writeFileSync(path.join(pinned, "scripts", "refill-loop.js"), program);
+		fs.symlinkSync(pinned, path.join(refillDir, ".refill-loop-code.current"));
+		const self = path.join(refillDir, "checkout-refill-loop.js");
+		fs.writeFileSync(self, "");
+		return handOff(["status"], self);
+	};
 
 	beforeEach(() => {
 		refillDir = fs.mkdtempSync(path.join(os.tmpdir(), "hand-off-"));
@@ -136,17 +145,11 @@ describe("handOff (#7383)", () => {
 		fs.rmSync(refillDir, { recursive: true, force: true });
 	});
 
-	it("passes on a live program killed by a signal as 128+n, not 1", () => {
-		const pinned = path.join(refillDir, ".refill-loop-code", "a".repeat(40));
-		fs.mkdirSync(path.join(pinned, "scripts"), { recursive: true });
-		fs.writeFileSync(
-			path.join(pinned, "scripts", "refill-loop.js"),
-			'process.kill(process.pid, "SIGKILL");\n',
-		);
-		fs.symlinkSync(pinned, path.join(refillDir, ".refill-loop-code.current"));
-		const self = path.join(refillDir, "checkout-refill-loop.js");
-		fs.writeFileSync(self, "");
+	it("passes on the live program's own exit code", () => {
+		expect(handOffTo("process.exit(3);\n")).toBe(3);
+	});
 
-		expect(handOff(["status"], self)).toBe(137);
+	it("passes on a live program killed by a signal as 128+n, not 1, beside its own exit code's case", () => {
+		expect(handOffTo('process.kill(process.pid, "SIGKILL");\n')).toBe(137);
 	});
 });

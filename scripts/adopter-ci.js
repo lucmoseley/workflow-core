@@ -35,14 +35,16 @@ function step(title, file, args, { cwd, env = {} }) {
 }
 
 /**
- * @param {string} title
- * @param {number} code
- * @returns {string | null}
+ * @param {string[]} failed
+ * @param {Parameters<typeof step>} run
  */
-function describeFailure(title, code) {
-	if (code === 0) return null;
+function runStep(failed, ...run) {
+	const code = step(...run);
+	if (code === 0) return;
 	const signal = statusSignal(code);
-	return signal === null ? title : `${title} (killed by signal ${signal})`;
+	failed.push(
+		signal === null ? run[0] : `${run[0]} (killed by signal ${signal})`,
+	);
 }
 
 /**
@@ -76,11 +78,7 @@ function runCommands(root, cfg) {
 			});
 	for (const { title, command, args, env } of runs) {
 		const argv = ["-c", `${command} "$@"`, "adopter-ci", ...args];
-		const why = describeFailure(
-			title,
-			step(title, "sh", argv, { cwd: root, env }),
-		);
-		if (why !== null) failed.push(why);
+		runStep(failed, title, "sh", argv, { cwd: root, env });
 	}
 	return failed;
 }
@@ -103,11 +101,7 @@ function runChecks(root) {
 		const script = path.join(coreRoot(), "scripts", entry.script);
 		const title = `check ${entry.id}`;
 		const args = [script, ...(entry.args ?? [])];
-		const why = describeFailure(
-			title,
-			step(title, process.execPath, args, { cwd: root }),
-		);
-		if (why !== null) failed.push(why);
+		runStep(failed, title, process.execPath, args, { cwd: root });
 	}
 	return failed;
 }

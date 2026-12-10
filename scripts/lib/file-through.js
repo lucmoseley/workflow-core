@@ -5,7 +5,7 @@ const { buildCheckoutEnv } = require("./refill-repos.js");
 const { fileDistinctFromSimilar } = require("./similar-titles.js");
 
 /**
- * @typedef {{status: number|null, signal?: NodeJS.Signals | null, stdout: string, stderr: string, error?: Error}} FilerRun
+ * @typedef {{status: number|null, signal: NodeJS.Signals | null, stdout: string, stderr: string, error?: Error}} FilerRun
  */
 
 /**
