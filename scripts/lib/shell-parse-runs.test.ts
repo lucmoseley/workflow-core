@@ -721,6 +721,8 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 			["sh", "-c", "find . -exec tsc \\; -exec rm {} \\;"],
 			[["tsc"], ["rm", "{}"]],
 		],
+		[["flock", "l", "-c", "find . -exec tsc \\;"], [["tsc"]]],
+		[["watch", "find . -exec tsc \\;"], [["tsc"]]],
 	])(
 		"ends an argv's script find -exec at its \\;, %j (#7495)",
 		(argv, runs) => {
