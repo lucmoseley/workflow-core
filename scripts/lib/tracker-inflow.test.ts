@@ -1,13 +1,10 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import {
-	DAY_MS,
-	HOUR_MS,
-	type InflowPorts,
-	inflowOutcome,
-} from "./tracker-inflow.mts";
+import { type InflowPorts, inflowOutcome } from "./tracker-inflow.mts";
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 
 function ports(

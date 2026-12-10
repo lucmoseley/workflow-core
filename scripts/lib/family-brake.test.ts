@@ -10,8 +10,8 @@ import {
 	heldBehind,
 	isRankedBug,
 	isReachAdded,
-	parseFilings,
 	reachRefusal,
+	readFilings,
 	replay as replayFilings,
 	routeFinding,
 } from "./family-brake.mts";
@@ -122,10 +122,13 @@ describe("the area a title names", () => {
 });
 
 const replay = (issues: object[]) =>
-	replayFilings(parseFilings(JSON.stringify(issues)), {
-		from: NOW - 3 * DAY,
-		to: NOW,
-	});
+	replayFilings(
+		readFilings(() => JSON.stringify(issues), "", [], ""),
+		{
+			from: NOW - 3 * DAY,
+			to: NOW,
+		},
+	);
 
 describe("isRankedBug", () => {
 	it("ranks a found-in-passing or code-review bug only with a well-formed Reached by line", () => {
