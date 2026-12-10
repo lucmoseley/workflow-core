@@ -26,6 +26,7 @@ import type { GateDenial } from "./lib/suite-queue.js";
 import { readStartTimeOf } from "./lib/suite-queue.js";
 import { readTscPeaks } from "./lib/tsc-charge.mts";
 import { managerAnswersOnce } from "./lib/user-scope.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./queue-run.js";
 
 const TSC_PEAK_MB = launchChargeMb({ kind: "tsc" });
@@ -1243,7 +1244,9 @@ describe("queue-run.js", () => {
 			await tick();
 			Object.assign(f.spawned[0].child, { pid: 1 });
 			f.spawned[0].child.emit("spawn");
-			await vi.waitFor(() => expect(samples).toHaveLength(0));
+			await waitUntil("the samples to drain", () =>
+				expect(samples).toHaveLength(0),
+			);
 			f.spawned[0].child.emit("exit", 0, null);
 			await done;
 			expect(g.readGates()[0].peakTreeMb).toBe(900);
@@ -1264,7 +1267,9 @@ describe("queue-run.js", () => {
 			await tick();
 			Object.assign(f.spawned[0].child, { pid: 1 });
 			f.spawned[0].child.emit("spawn");
-			await vi.waitFor(() => expect(reads).toBeGreaterThan(1));
+			await waitUntil("a second tree sample", () =>
+				expect(reads).toBeGreaterThan(1),
+			);
 			f.spawned[0].child.emit("exit", 0, null);
 			await done;
 			expect(g.readGates()[0].peakTreeMb).toBe(0);
@@ -1289,7 +1294,9 @@ describe("queue-run.js", () => {
 			await tick();
 			Object.assign(f.spawned[0].child, { pid: 1 });
 			f.spawned[0].child.emit("spawn");
-			await vi.waitFor(() => expect(reads).toBeGreaterThan(1));
+			await waitUntil("a second tree sample", () =>
+				expect(reads).toBeGreaterThan(1),
+			);
 			f.spawned[0].child.emit("exit", 0, null);
 			await done;
 			const { seats } = readGatePids(gatePidsDir);

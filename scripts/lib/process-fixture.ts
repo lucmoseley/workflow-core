@@ -30,12 +30,6 @@ export function isGroupDead(pgid: number) {
 	});
 }
 
-export function waitFor(done: () => boolean) {
-	// guess, #2922
-	for (let i = 0; i < 50 && !done(); i++) spawnSync("sleep", ["0.1"]);
-	return done();
-}
-
 export function startOrphan(...argv: string[]) {
 	const inner = `echo $$; exec ${argv.map(shellQuote).join(" ")} </dev/null >/dev/null 2>&1`;
 	const res = spawnSync(

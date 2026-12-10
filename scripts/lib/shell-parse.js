@@ -12054,39 +12054,77 @@ function copyTargets(prog, args, add, ctx) {
 	if (!into) add("write", dest.text, dpath);
 }
 
-const TARGET_DIRECTORY = "--target-directory=";
-
 const EXPANDS = /[$~`\\'"*?[{\s]/;
 
-const COPY_VALUE_FLAGS = new Map([
-	["-t", 1],
-	["--target-directory", 1],
-	["-S", 2],
-	["--suffix", 2],
+/** @typedef {"target" | "skip"} CopyValue */
+
+/** @type {{ name: string, min: number, value: CopyValue }[]} */
+const COPY_LONG_VALUE_FLAGS = [
+	{ name: "--target-directory", min: 3, value: "target" },
+	{ name: "--suffix", min: 4, value: "skip" },
+];
+
+/** @type {Map<string, CopyValue>} */
+const COPY_SHORT_VALUE_FLAGS = new Map([
+	["t", "target"],
+	["S", "skip"],
 ]);
+
+/**
+ * @param {string} text
+ * @returns {{ value: CopyValue | null, attached: string | null }}
+ */
+function parseCopyOption(text) {
+	if (text.startsWith("--")) {
+		const eq = text.indexOf("=");
+		const name = eq < 0 ? text : text.slice(0, eq);
+		const flag = COPY_LONG_VALUE_FLAGS.find(
+			(f) => name.length >= f.min && f.name.startsWith(name),
+		);
+		return {
+			value: flag ? flag.value : null,
+			attached: eq < 0 ? null : text.slice(eq + 1),
+		};
+	}
+	for (let i = 1; i < text.length; i++) {
+		const value = COPY_SHORT_VALUE_FLAGS.get(text.charAt(i));
+		if (value) return { value, attached: text.slice(i + 1) || null };
+	}
+	return { value: null, attached: null };
+}
 
 /** @param {string[]} args @param {TargetCtx} ctx */
 function parseCopyArgs(args, ctx) {
-	let dest = "";
-	let typed = false;
+	let target = { dest: "", typed: false };
 	/** @type {string[]} */
 	const srcs = [];
-	let value = 0;
+	/** @type {CopyValue | null} */
+	let pending = null;
+	let operands = false;
 	for (const w of args) {
-		if (value) {
-			if (value === 1) [dest, typed] = [w, false];
-			value = 0;
+		if (pending) {
+			if (pending === "target") target = { dest: w, typed: false };
+			pending = null;
 			continue;
 		}
 		const text = typedText(w, ctx);
-		const takes = COPY_VALUE_FLAGS.get(text);
-		if (takes) value = takes;
-		else if (text.startsWith(TARGET_DIRECTORY)) {
-			typed = !w.startsWith(TARGET_DIRECTORY);
-			dest = (typed ? text : w).slice(TARGET_DIRECTORY.length);
-		} else if (!text.startsWith("-")) srcs.push(w);
+		if (operands || !text.startsWith("-")) {
+			srcs.push(w);
+			continue;
+		}
+		if (text === "--") operands = true;
+		const { value, attached } = parseCopyOption(text);
+		if (attached === null) pending = value;
+		else if (value === "target") target = attachedTarget(w, text, attached);
 	}
-	return { dest, typed, srcs };
+	return { ...target, srcs };
+}
+
+/** @param {string} w @param {string} text @param {string} attached */
+function attachedTarget(w, text, attached) {
+	const at = text.length - attached.length;
+	const typed = !w.startsWith(text.slice(0, at));
+	return { dest: typed ? attached : w.slice(at), typed };
 }
 
 /** @param {{ dest: string, typed: boolean, srcs: string[] }} parsed */

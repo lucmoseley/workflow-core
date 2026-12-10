@@ -12,8 +12,8 @@ import {
 	killGroup,
 	orphansReapToInit,
 	startOrphan,
-	waitFor,
 } from "./process-fixture.ts";
+import { waitUntil } from "./wait-for.ts";
 
 const BOOT_AGO = 100_000;
 const GUARD = "/repo/scripts/guard-cpu-load.sh";
@@ -287,7 +287,7 @@ describe("a real orphaned guard", () => {
 
 	it.runIf(orphansReapToInit())(
 		"is killed with the subshell it forked (#2922)",
-		() => {
+		async () => {
 			dir = fs.mkdtempSync(path.join(os.tmpdir(), "orphan-hooks-real-"));
 			const name = `guard-reap-fixture-${process.pid}.sh`;
 			const script = path.join(dir, "scripts", name);
@@ -298,7 +298,7 @@ describe("a real orphaned guard", () => {
 				[...(readProcTable("/proc")?.procs.values() ?? [])].some(
 					(p) => p.pgid === pid && p.pid !== pid && p.argv[0] === "bash",
 				);
-			expect(waitFor(forked)).toBe(true);
+			await waitUntil("the script's forked loop", forked);
 
 			const { reaps } = findOrphanHooks(
 				readProcTable("/proc")?.procs ?? new Map(),
@@ -319,7 +319,7 @@ describe("a real orphaned guard", () => {
 				kill: (p, s) => process.kill(p, s),
 				log: () => true,
 			});
-			expect(waitFor(() => isGroupDead(pid))).toBe(true);
+			await waitUntil("the group to die", () => isGroupDead(pid));
 		},
 	);
 });

@@ -22,6 +22,7 @@ import {
 import { sendReply, stopRun } from "./lib/overflow-actions.js";
 import { openViewer } from "./lib/overflow-viewer.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "overflow-view.js");
 const KEY = "sk-fake-overflow-0123456789";
@@ -221,7 +222,9 @@ describe("the list", () => {
 			live: false,
 			prompt: "/implement 8",
 		});
-		await vi.waitFor(() => expect(t.frame()).toContain("AWAITING INPUT · 2"));
+		await waitUntil("the frame to count two awaiting input", () =>
+			expect(t.frame()).toContain("AWAITING INPUT · 2"),
+		);
 		t.close();
 		expect(t.frame()).toContain("WORKING · 0");
 	});
@@ -264,7 +267,9 @@ describe("the keys", () => {
 		const t = openTerminal({ pollMs: 20 });
 		t.type(DOWN, ENTER);
 		fs.appendFileSync(runOf(WORKING).log, `${says("suite green")}\n`);
-		await vi.waitFor(() => expect(t.frame()).toContain("suite green"));
+		await waitUntil("the frame to show the reply", () =>
+			expect(t.frame()).toContain("suite green"),
+		);
 		t.close();
 	});
 
@@ -329,11 +334,8 @@ describe("a reply", () => {
 				),
 			).founderReply,
 		).toBe(true);
-		await vi.waitFor(
-			() => expect(readHeadlessCalls(callsLog())).toHaveLength(1),
-			{
-				timeout: 10_000,
-			},
+		await waitUntil("one headless call", () =>
+			expect(readHeadlessCalls(callsLog())).toHaveLength(1),
 		);
 		const [seen] = readHeadlessCalls(callsLog());
 		if (!seen) throw new Error("fake never ran");

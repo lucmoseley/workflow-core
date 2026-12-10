@@ -9,6 +9,7 @@ import { tmpRootWithMarkers } from "./lib/admission-testkit.ts";
 import { freshSandbox, ledger } from "./lib/arbiter-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { isDead } from "./lib/process-fixture.ts";
 import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
 import { pythonSpawnRemedy } from "./lib/python-bin.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
@@ -16,6 +17,7 @@ import { shellQuote } from "./lib/sh-quote.mts";
 import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
 import { readFailures, readMarkers } from "./lib/test-pass-marker.js";
 import { probeUserScope } from "./lib/user-scope.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { restoreStderr, spyStderr } from "./lib/write-fd-testkit.ts";
 
 const CEILING_ENV = "WFC_SUITE_CEILING_MS";
@@ -27,6 +29,8 @@ const dirs: string[] = [];
 // #3520 guess: 100 polls span half the 10 s test timeout
 const POLL_MS = 50;
 const POLL_TRIES = 100;
+// #3520 guess: half the 10 s test timeout
+const GONE_WAIT_MS = 5000;
 
 function hasPytest(): boolean {
 	return (
@@ -884,17 +888,10 @@ describe("the suite ceiling (#2702)", () => {
 		[DEADLINE_ENV]: path.join(dir, "deadline"),
 	});
 
-	async function gone(pid: number): Promise<boolean> {
-		for (let i = 0; i < POLL_TRIES; i++) {
-			try {
-				process.kill(pid, 0);
-			} catch {
-				return true;
-			}
-			await new Promise((r) => setTimeout(r, POLL_MS));
-		}
-		return false;
-	}
+	const untilGone = (pid: number) =>
+		waitUntil(`pid ${pid} to exit`, () => isDead(pid), {
+			timeoutMs: GONE_WAIT_MS,
+		});
 
 	async function killedOnceRecorded(
 		python: string,
@@ -956,8 +953,8 @@ describe("the suite ceiling (#2702)", () => {
 		const [call] = readCalls();
 		expect(call?.pid).toBeTypeOf("number");
 		expect(call?.grandchild).toBeTypeOf("number");
-		expect(await gone(call?.pid as number)).toBe(true);
-		expect(await gone(call?.grandchild as number)).toBe(true);
+		await untilGone(call?.pid as number);
+		await untilGone(call?.grandchild as number);
 	});
 
 	it("names the tests pytest reported in flight with their stage, how many never started and how many finished", async () => {
@@ -1193,10 +1190,10 @@ describe("the task cap (#3401)", () => {
 			expect(r.stderr).toContain("TASK CAP");
 			expect(r.stderr).toContain("cap at 16 tasks");
 			expect(readMarkers({ root })).toHaveLength(0);
-			for (let i = 0; i < 50 && (running(dir).length > 0 || units()); i++)
-				await new Promise((done) => setTimeout(done, 100));
-			expect(running(dir)).toEqual([]);
-			expect(units()).toBe("");
+			await waitUntil("the scope to empty", () => {
+				expect(running(dir)).toEqual([]);
+				expect(units()).toBe("");
+			});
 		},
 	);
 });
