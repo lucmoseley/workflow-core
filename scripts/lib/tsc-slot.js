@@ -3,16 +3,16 @@ const os = require("node:os");
 const path = require("node:path");
 const { orFallback } = require("./caught.js");
 const { asObject, stringOrNull } = require("./json-shape.mts");
-const { chargeMb, warmTscMb } = require("./launch-charge.js");
+const { chargeMb } = require("./launch-charge.js");
+const { hostRoot } = require("./host-root.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { unwrapArgv } = require("./shell-parse.js");
 const { rungMb } = require("./suite-ladder.js");
+const { warmTscMb } = require("./tsc-charge.mts");
 const { windowsShortfall } = require("./windows-memory.js");
 
-/** @param {number | null} major */
-const tscPeakMb = (major) => chargeMb({ kind: "tsc", major });
-
-const TSC_PEAK_MB = chargeMb({ kind: "tsc" });
+/** @param {number | null} major @param {string} root */
+const tscPeakMb = (major, root) => chargeMb({ kind: "tsc", major, root });
 
 // #3163 guess
 const TSC_MAX = 1;
@@ -148,11 +148,11 @@ const readTscMajor = (binTsc) => majorOf(readTscVersion(binTsc));
  * @param {(binTsc: string) => number | null} [readMajor]
  */
 function runnerPeakMb(row, readMajor = readTscMajor) {
-	if (TSC_NATIVE.test(row.args)) return tscPeakMb(7);
+	if (TSC_NATIVE.test(row.args)) return tscPeakMb(7, hostRoot());
 	const m = TSC_LAUNCHER.exec(row.args);
 	const script =
 		m === null ? null : scriptOf(row, requiredGroup(m, 1, TSC_LAUNCHER));
-	return tscPeakMb(script === null ? null : readMajor(script));
+	return tscPeakMb(script === null ? null : readMajor(script), hostRoot());
 }
 
 /** @param {string} dir @param {string} name */
@@ -259,7 +259,7 @@ function isWarm(dir, words, version) {
 }
 
 /**
- * @typedef {{ major: number | null, warm: boolean, chargeMb: number, capMb: number | null }} TscLaunch
+ * @typedef {{ major: number | null, warm: boolean, chargeMb: number, capMb: number | null, coldMb: number }} TscLaunch
  */
 
 /**
@@ -272,23 +272,28 @@ function tscLaunch(dir, words, { scoped }) {
 	const bin = findBin(dir, tscLaunchBin([...words]) ?? "tsc");
 	const version = bin === null ? null : readTscVersion(bin);
 	const major = majorOf(version);
+	const coldMb = chargeMb({ kind: "tsc", major, root: dir });
 	const capMb =
 		scoped && version !== null && isWarm(dir, words, version)
-			? warmTscMb(major)
+			? warmTscMb(major, dir)
 			: null;
-	return buildTscLaunch(major, capMb);
+	return {
+		major,
+		warm: capMb !== null,
+		chargeMb: capMb ?? coldMb,
+		capMb,
+		coldMb,
+	};
 }
 
-/** @param {number | null} major @param {number | null} capMb @returns {TscLaunch} */
-const buildTscLaunch = (major, capMb) => ({
-	major,
-	warm: capMb !== null,
-	chargeMb: chargeMb({ kind: "tsc", major, warm: capMb !== null }),
-	capMb,
-});
-
 /** @param {TscLaunch} launch @returns {TscLaunch} */
-const coldLaunch = ({ major }) => buildTscLaunch(major, null);
+const coldLaunch = ({ major, coldMb }) => ({
+	major,
+	warm: false,
+	chargeMb: coldMb,
+	capMb: null,
+	coldMb,
+});
 
 const CAP_KILL_LEAD = "this warm type-check passed its ";
 const CAP_KILL_TAIL = " MB cap and was killed inside its own scope";
@@ -303,21 +308,21 @@ const CAP_KILL_SAID = new RegExp(
 /** @param {string} dir */
 function checkoutPeakMb(dir) {
 	const bin = findBin(dir, "tsc");
-	return bin === null ? 0 : tscPeakMb(readTscMajor(bin));
+	return bin === null ? 0 : tscPeakMb(readTscMajor(bin), dir);
 }
 
 /**
  * @param {import("./suite-ladder.js").PsRow[] | null} rows
  * @param {number | null} mb
- * @param {number} [climbMb]
- * @param {{ windows?: import("./windows-memory.js").WindowsRead, peakMb?: number }} [limbs]
+ * @param {number} climbMb
+ * @param {{ windows?: import("./windows-memory.js").WindowsRead, peakMb: number }} limbs
  * @returns {import("./gate-wait.js").GateDenial | null}
  */
 function tscDenial(
 	rows,
 	mb,
-	climbMb = 0,
-	{ windows = { state: "absent" }, peakMb = TSC_PEAK_MB } = {},
+	climbMb,
+	{ windows = { state: "absent" }, peakMb },
 ) {
 	const running = rows === null ? [] : runningTsc(rows);
 	if (running.length >= TSC_MAX) {
