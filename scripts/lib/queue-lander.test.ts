@@ -3187,7 +3187,7 @@ describe("the reap", () => {
 		]);
 	});
 
-	it("waits for a batch in flight before it reaps", async () => {
+	it("reaps a hand-closed drop's ref before stepping a batch in flight (#7335)", async () => {
 		const remote = buildRemoteOf(
 			"m0",
 			{ x: { sha: "x1", pushedAt: 1, onMain: true } },
@@ -3209,10 +3209,10 @@ describe("the reap", () => {
 		const { actions } = await land(remote, disk);
 
 		expect(kinds(actions)).toEqual([
+			"delete-dropped-ref",
 			"test-sha",
 			"fast-forward-main",
 			"delete-landed-ref",
-			"delete-dropped-ref",
 			"exit",
 		]);
 		expect(remote.dropped.size).toBe(0);
