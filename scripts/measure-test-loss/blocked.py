@@ -9,7 +9,13 @@ sys.path.insert(
 )
 import corpus
 from corpus import epoch
-from shell_words import commands, from_program, git_subcommand, script_args
+from shell_words import (
+    commands,
+    from_program,
+    git_subcommand,
+    script_args,
+    short_flag_cluster,
+)
 
 # guess, #2812
 CMD_CHARS = 160
@@ -18,8 +24,7 @@ NPM_TEST_SCRIPT = re.compile(r"test(?::[\w-]+)?")
 PYTHONS = ("python", "python3")
 TEST_SCRIPTS = ("run-vitest.js", "run-pytest.js", "queue-run.js")
 WAITERS = ("in-flight-runs.js", "bg-run.sh")
-NO_GATE_CLUSTER = re.compile(r"-[a-zA-Z]*n[a-zA-Z]*")
-HOOKS_OFF = "core.hooksPath="
+HOOKS_PATH_PREFIX = "core.hooksPath="
 TEST_FILE = re.compile(r"\.test\.[jt]s")
 REFUSED = re.compile(r"^PreToolUse:\w+ hook error:")
 COMMIT_CLASS = "commit"
@@ -73,18 +78,18 @@ def is_test(words):
     )
 
 
-def runs_no_gate(words):
-    return any(w.startswith(HOOKS_OFF) for w in words) or any(
-        w == "--no-verify" or NO_GATE_CLUSTER.fullmatch(w)
-        for w in git_subcommand(words)[1:]
-    )
+def commit_args(words):
+    sub = git_subcommand(words)
+    return sub[1:] if sub[:1] == ["commit"] else script_args(words, "commit-paths.js")
 
 
 def is_gated_commit(words):
-    commits = git_subcommand(words)[:1] == ["commit"] or runs_script(
-        words, ("commit-paths.js",)
+    args = commit_args(words)
+    return not (
+        args is None
+        or any(w.startswith(HOOKS_PATH_PREFIX) for w in words)
+        or any(w == "--no-verify" or short_flag_cluster(w, "n") for w in args)
     )
-    return commits and not runs_no_gate(words)
 
 
 def is_wait(cmd):
@@ -95,8 +100,12 @@ def is_wait(cmd):
     )
 
 
+def test_segments(segs):
+    return [words for words in segs if is_test(words)]
+
+
 def is_direct_vitest(cmd):
-    tests = [words for words in segments(cmd) if is_test(words)]
+    tests = test_segments(segments(cmd))
     return bool(tests) and all(is_vitest(words) for words in tests)
 
 
@@ -119,7 +128,7 @@ def kind_of(words):
 
 def test_kind(cmd):
     segs = segments(cmd)
-    tests = [words for words in segs if is_test(words)]
+    tests = test_segments(segs)
     if not tests:
         return None
     scratch = any(git_subcommand(words)[:1] == ["init"] for words in segs)

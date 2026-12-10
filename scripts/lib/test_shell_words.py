@@ -137,7 +137,6 @@ def test_a_scripts_arguments_are_read_past_its_interpreter_and_launcher(words, w
     assert script_args(words, "x.js") == want
 
 
-# #7450
 @pytest.mark.parametrize(
     ("words", "want"),
     [
