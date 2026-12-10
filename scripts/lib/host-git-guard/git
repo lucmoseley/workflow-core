@@ -39,11 +39,11 @@ done
 i=0
 sub=
 takes=
-moves=()
+chdirs=()
 for a in "$@"; do
   i=$((i + 1))
   if [[ -n "$takes" ]]; then
-    [[ "$takes" == -C ]] && moves+=("$a")
+    [[ "$takes" == -C ]] && chdirs+=("$a")
     takes=
     continue
   fi
@@ -71,7 +71,7 @@ read_host() {
 }
 
 find_common_from_files() {
-  local d g rel
+  local d g rel head
   [[ -z "${GIT_CEILING_DIRECTORIES+1}${GIT_DISCOVERY_ACROSS_FILESYSTEM+1}${GIT_OBJECT_DIRECTORY+1}" ]] || return 1
   d=$(cd -P -- "$1" 2>/dev/null && pwd -P) || return 1
   until [[ -e "$d/.git" ]]; do
@@ -89,7 +89,9 @@ find_common_from_files() {
     g=$d/.git
   fi
   g=$(cd -P -- "$g" 2>/dev/null && pwd -P) || return 1
-  [[ -e "$g/HEAD" ]] || return 1
+  [[ -f "$g/HEAD" && ! -L "$g/HEAD" ]] || return 1
+  IFS= read -r head <"$g/HEAD"
+  [[ "$head" == "ref: refs/"* || "$head" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || return 1
   if [[ -f "$g/commondir" ]]; then
     IFS= read -r -d '' rel <"$g/commondir"
     rel=${rel%$'\n'}
@@ -128,26 +130,26 @@ if ((depth == 1)) && [[ -n "$WFC_READ_AUDIT" && -n "$WFC_READ_AUDIT_OWNER" && "$
   under=
   [[ -n "$GIT_DIR$GIT_WORK_TREE$GIT_COMMON_DIR" ]] && under=1
   for a in "${lead[@]}"; do [[ "$a" == --git-dir* || "$a" == --work-tree* ]] && under=1; done
-  here=$PWD
-  for a in "${moves[@]}"; do
+  run_dir=$PWD
+  for a in "${chdirs[@]}"; do
     case "$a" in
       "") ;;
-      /*) here=$a ;;
-      *) here=$here/$a ;;
+      /*) run_dir=$a ;;
+      *) run_dir=$run_dir/$a ;;
     esac
   done
   host_dir="${WFC_HOST_GIT_DIR%/.git}"
   for top in "$WFC_READ_AUDIT_ROOT" "$host_dir"; do
-    [[ -n "$top" && ("$here" == "$top" || "$here" == "$top"/*) ]] && under=1
+    [[ -n "$top" && ("$run_dir" == "$top" || "$run_dir" == "$top"/*) ]] && under=1
   done
-  if [[ -z "$under" && ${#moves[@]} -gt 0 ]]; then
+  if [[ -z "$under" && ${#chdirs[@]} -gt 0 ]]; then
     host_found=
     if [[ -n "$WFC_HOST_GIT_DIR" ]]; then
       host_found=$(cd -P -- "$WFC_HOST_GIT_DIR" 2>/dev/null && pwd -P)
     elif find_common_from_files "${BASH_SOURCE[0]%/*}"; then
       host_found=$hgg_found
     fi
-    if ! find_common_from_files "$here" || [[ -z "$host_found" || "$hgg_found" == "$host_found" ]]; then
+    if ! find_common_from_files "$run_dir" || [[ -z "$host_found" || "$hgg_found" == "$host_found" ]]; then
       under=1
     fi
   fi

@@ -203,13 +203,22 @@ describe("the guard's lookup for a call moved by -C (#7326)", () => {
 	it("logs a host call through a linked worktree outside the host's directory", () => {
 		const wt = path.join(scratch("rag-wt-"), "wt");
 		execFileSync("git", ["-C", repo, "worktree", "add", "-q", "--detach", wt]);
-		const args = ["-C", wt, "ls-files", "-z", "sub/a.txt"];
-		const through = audited(args, { cwd: elsewhere });
-		expect(through.records.map((r: { args: string[] }) => r.args)).toEqual([
-			args,
-			args,
-		]);
-		execFileSync("git", ["-C", repo, "worktree", "prune"]);
+		try {
+			const args = ["-C", wt, "ls-files", "-z", "sub/a.txt"];
+			const through = audited(args, { cwd: elsewhere });
+			expect(through.records.map((r: { args: string[] }) => r.args)).toEqual([
+				args,
+				args,
+			]);
+			const decoy = path.join(wt, "sub", "n", ".git");
+			for (const d of ["objects", "refs"])
+				fs.mkdirSync(path.join(decoy, d), { recursive: true });
+			fs.writeFileSync(path.join(decoy, "HEAD"), "garbage\n");
+			const nested = ["-C", path.join(wt, "sub", "n"), "ls-files", "-z"];
+			expect(audited(nested, { cwd: elsewhere }).records).toHaveLength(2);
+		} finally {
+			execFileSync("git", ["-C", repo, "worktree", "remove", "--force", wt]);
+		}
 	});
 
 	it("takes the host from the shim's own checkout when none is named", () => {
