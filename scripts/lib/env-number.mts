@@ -1,4 +1,4 @@
-export interface EnvNumberOpts {
+interface EnvNumberOpts {
 	allowZero?: boolean;
 	integer?: boolean;
 	below?: number;
