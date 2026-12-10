@@ -83,10 +83,13 @@ describe("clausesAdmit", () => {
 		);
 	});
 
-	it("reads a subscript nesting 20000 expansions deep without overflowing the stack (#6670)", () => {
-		const command = `a[${"${".repeat(20_000)}; gh issue edit 5 --body x`;
-		expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(true);
-	});
+	it.each(["${", "$(", '"$('])(
+		"reads a subscript nesting %s 20000 deep without overflowing the stack (#6670)",
+		(opener) => {
+			const command = `a[${opener.repeat(20_000)}; gh issue edit 5 --body x`;
+			expect(clausesAdmit(["Bash(gh *)"], "Bash", command)).toBe(true);
+		},
+	);
 
 	it.each([
 		['""', "#2188"],

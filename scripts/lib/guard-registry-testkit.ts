@@ -1,13 +1,11 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach } from "vitest";
 import { readProgramLibs } from "../lib-closure-fixture.ts";
 import {
 	defineTemplate,
 	identityRepoTemplate,
-	mkScratchDir,
+	scratchPerCase,
 } from "./git-fixture.ts";
 import { coreCall } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
@@ -28,13 +26,6 @@ export const SELF_PLUGIN_HOOKS = "self-plugin/hooks/hooks.json";
 
 export const asRoot =
 	typeof process.getuid === "function" && process.getuid() === 0;
-
-export const temps: string[] = [];
-
-export function removeTemps(): void {
-	for (const t of temps.splice(0))
-		fs.rmSync(t, { recursive: true, force: true });
-}
 
 export interface Fixture {
 	claude?: string;
@@ -121,25 +112,25 @@ export function readAnchors(root: string): Record<string, string> {
 	return JSON.parse(fs.readFileSync(path.join(root, ANCHORS), "utf8"));
 }
 
-function mintRoot(): string {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-"));
-	temps.push(root);
-	return root;
-}
-
-export function scratchPerCase(prefix: string): () => string {
-	let dir = "";
-	beforeEach(() => {
-		dir = mkScratchDir(prefix);
-	});
-	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
-	return () => dir;
-}
-
-export function build(fx: Fixture): string {
-	const root = mintRoot();
-	buildInto(root, fx);
-	return root;
+// #7517
+export function perCaseRoots(prefix: string) {
+	const scratch = scratchPerCase(prefix, { outsideRepo: true });
+	const mint = (name: string): string =>
+		fs.mkdtempSync(path.join(scratch(), name));
+	const build = (fx: Fixture): string => {
+		const root = mint("root-");
+		buildInto(root, fx);
+		return root;
+	};
+	const committedRepo = (
+		fx: Fixture,
+		prepare?: (root: string) => void,
+	): string => {
+		const root = mint("root-");
+		commitInto(root, fx, prepare);
+		return root;
+	};
+	return { mint, build, committedRepo };
 }
 
 export function buildInto(root: string, fx: Fixture): void {
@@ -335,15 +326,6 @@ export const TWO_GUARDS: Fixture = {
 
 const identifiedRepo = defineTemplate(identityRepoTemplate);
 
-export function committedRepo(
-	fx: Fixture,
-	prepare?: (root: string) => void,
-): string {
-	const root = mintRoot();
-	commitInto(root, fx, prepare);
-	return root;
-}
-
 export function commitInto(
 	root: string,
 	fx: Fixture,
@@ -364,10 +346,10 @@ export function anchorExpiryKit() {
 			commitInto(r, TWO_GUARDS, (at) => reviewIn(at, [], buildClaimsEnv())),
 		{ outsideRepo: true },
 	);
-	const scratch = scratchPerCase("guard-registry-expiry-");
+	const { mint, committedRepo } = perCaseRoots("guard-registry-expiry-");
 
 	function stagingRepo() {
-		const root = anchored.instantiate(scratch());
+		const root = anchored.instantiate(mint("repo-"));
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });
 		const stage = (files: Record<string, string>, also: string[] = []) => {
@@ -398,5 +380,14 @@ export function anchorExpiryKit() {
 		r.json.findings
 			.filter((f) => (f as { tag?: string }).tag === "NEW-FAULT")
 			.map((f) => f.message);
-	return { stagingRepo, buildClaimsEnv, gate, review, readHookLine, added };
+	return {
+		committedRepo,
+		mint,
+		stagingRepo,
+		buildClaimsEnv,
+		gate,
+		review,
+		readHookLine,
+		added,
+	};
 }

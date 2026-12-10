@@ -2323,6 +2323,53 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toContain("no re-anchor is owed");
 			});
 
+			it("names a row whose payload prints differently through a root file a lib reads root-relative (#7479)", () => {
+				startFrom(libCoreRepo);
+				write(
+					"scripts/lib/shell-parse.js",
+					'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).name };\n',
+				);
+				write("package.json", '{ "name": "one" }\n');
+				anchorPayloads([
+					{
+						name: "named",
+						...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
+					},
+				]);
+				write("package.json", '{ "name": "two" }\n');
+				commit("rename the package");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
+					"payload named prints differently at HEAD than at its parent, through package.json",
+				);
+			});
+
+			it("names a row whose payload prints differently through the program its argv runs (#7479)", () => {
+				startFrom(libCoreRepo);
+				write(
+					"scripts/run-payload.js",
+					'const { say } = require("./lib/run-kit.js");\nprocess.stdout.write(say());\n',
+				);
+				write(
+					"scripts/lib/run-kit.js",
+					'module.exports = { say: () => "one" };\n',
+				);
+				anchorPayloads([
+					{ name: "ran", argv: ["node", "scripts/run-payload.js"], stdin: "" },
+				]);
+				write(
+					"scripts/lib/run-kit.js",
+					'module.exports = { say: () => "two" };\n',
+				);
+				commit("change the payload's program kit");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
+					"payload ran prints differently at HEAD than at its parent, through scripts/lib/run-kit.js",
+				);
+			});
+
 			it("names a reached row with no payloads beside an expired one (#7476)", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(undefined);
