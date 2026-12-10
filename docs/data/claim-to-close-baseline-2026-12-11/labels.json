@@ -1,0 +1,7985 @@
+{
+"lucmoseley/design-vault-tracker#154": [
+"takes:triage",
+"kind:spec"
+],
+"lucmoseley/design-vault-tracker#317": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#318": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#324": [
+"takes:triage",
+"kind:spec"
+],
+"lucmoseley/design-vault-tracker#341": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#342": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#344": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#353": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#357": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#358": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#360": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#367": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#368": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#369": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#370": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#371": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#372": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#373": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#374": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#376": [],
+"lucmoseley/design-vault-tracker#378": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#379": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#380": [
+"takes:implement"
+],
+"lucmoseley/design-vault-tracker#381": [
+"takes:implement"
+],
+"lucmoseley/design-vault-tracker#382": [
+"takes:implement"
+],
+"lucmoseley/design-vault-tracker#383": [
+"takes:implement"
+],
+"lucmoseley/design-vault-tracker#384": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#385": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#386": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#387": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#389": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#390": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#391": [
+"takes:triage"
+],
+"lucmoseley/design-vault-tracker#392": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#395": [
+"takes:implement"
+],
+"lucmoseley/design-vault-tracker#405": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#406": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#407": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#408": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#409": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#410": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#411": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/design-vault-tracker#413": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#415": [
+"takes:implement",
+"kind:ticket",
+"origin:ruling-impl"
+],
+"lucmoseley/design-vault-tracker#416": [
+"takes:implement",
+"kind:ticket",
+"origin:ruling-impl"
+],
+"lucmoseley/design-vault-tracker#417": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:ruling-impl"
+],
+"lucmoseley/design-vault-tracker#419": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#420": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#422": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#423": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#425": [
+"accessibility",
+"enhancement",
+"takes:triage",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#427": [
+"accessibility",
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#428": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#429": [
+"bug",
+"accessibility",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#432": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#434": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#435": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#437": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#438": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#439": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#442": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#443": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#444": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#445": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#446": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#447": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#448": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#449": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#450": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#451": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#453": [
+"bug",
+"accessibility",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#454": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#455": [
+"takes:wayfinder"
+],
+"lucmoseley/design-vault-tracker#457": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#458": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#459": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#460": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#461": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#462": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#463": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#464": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#465": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#466": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#467": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#468": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#469": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#470": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#472": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#473": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#474": [
+"takes:wayfinder"
+],
+"lucmoseley/design-vault-tracker#476": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#477": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#478": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#479": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#481": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#483": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/design-vault-tracker#484": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/design-vault-tracker#485": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#486": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#487": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#488": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#489": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#490": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/design-vault-tracker#491": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/design-vault-tracker#492": [
+"takes:implement"
+],
+"lucmoseley/design-vault-tracker#493": [
+"takes:implement"
+],
+"lucmoseley/design-vault-tracker#494": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#496": [
+"takes:wayfinder",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#497": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#498": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#499": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#501": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#502": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#503": [
+"accessibility",
+"enhancement",
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/design-vault-tracker#504": [
+"accessibility",
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/design-vault-tracker#506": [
+"takes:wayfinder"
+],
+"lucmoseley/design-vault-tracker#507": [
+"accessibility",
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/design-vault-tracker#508": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#509": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"waiting:external",
+"urgent",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#510": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#511": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#512": [
+"accessibility",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#514": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#515": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#516": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#518": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#519": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#520": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#521": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#522": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#523": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#524": [
+"takes:implement",
+"kind:ticket",
+"waiting:external",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#525": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#526": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#527": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#528": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#529": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#530": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#531": [
+"takes:implement",
+"urgent",
+"origin:ruling-impl"
+],
+"lucmoseley/design-vault-tracker#532": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#533": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#534": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:ci-red"
+],
+"lucmoseley/design-vault-tracker#535": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#536": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#537": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#538": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#539": [
+"takes:wayfinder"
+],
+"lucmoseley/design-vault-tracker#540": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#541": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#542": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#543": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#544": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#545": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#546": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#547": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#548": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#549": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#550": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#551": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#552": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#553": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#554": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#555": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#556": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#557": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#558": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#559": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#560": [
+"takes:human",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#561": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#562": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#563": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#564": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#565": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:ci-red"
+],
+"lucmoseley/design-vault-tracker#566": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#568": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#569": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#570": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#571": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#572": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#573": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#574": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#575": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#576": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#577": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#578": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#579": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#580": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#581": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#582": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#583": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#584": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#585": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#586": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#587": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#588": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#589": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#590": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#591": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#592": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#593": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#594": [
+"enhancement",
+"takes:implement",
+"origin:heresy-sweep"
+],
+"lucmoseley/design-vault-tracker#596": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/design-vault-tracker#597": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#598": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/design-vault-tracker#599": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#601": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#602": [
+"takes:wayfinder"
+],
+"lucmoseley/design-vault-tracker#603": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#604": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#606": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:heresy-sweep"
+],
+"lucmoseley/design-vault-tracker#607": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#608": [
+"takes:human",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#609": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#610": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#611": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#612": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#613": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#614": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#615": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#616": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#617": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#618": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#619": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#620": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#621": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#622": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#623": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#624": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#625": [
+"takes:triage",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#626": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#627": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#628": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#629": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#631": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#632": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#633": [
+"takes:implement",
+"wayfinder:map",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#634": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#635": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#636": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#637": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#638": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#639": [
+"bug",
+"takes:implement",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#640": [
+"takes:implement",
+"kind:ticket",
+"wayfinder:task",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#641": [
+"takes:implement",
+"kind:ticket",
+"wayfinder:task",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#642": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#643": [
+"takes:implement",
+"kind:ticket",
+"wayfinder:task",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#644": [
+"takes:implement",
+"kind:ticket",
+"wayfinder:task",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#645": [
+"takes:implement",
+"kind:ticket",
+"wayfinder:task",
+"origin:architecture-scan"
+],
+"lucmoseley/design-vault-tracker#646": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#647": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#648": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#649": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#650": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#651": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#652": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#653": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#654": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#655": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#656": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#657": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#658": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#659": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#660": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#661": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#662": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#663": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#664": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#665": [
+"bug",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#666": [
+"bug",
+"takes:triage",
+"kind:spec",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#667": [
+"takes:wayfinder",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#668": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/design-vault-tracker#669": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#670": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#671": [
+"takes:wayfinder"
+],
+"lucmoseley/design-vault-tracker#672": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#673": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#674": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#675": [
+"takes:triage",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#676": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#679": [
+"takes:triage",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#680": [
+"accessibility",
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#681": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/design-vault-tracker#682": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#683": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#684": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#685": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#686": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#687": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#688": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#689": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#690": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/design-vault-tracker#691": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#692": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#693": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/design-vault-tracker#694": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#695": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#696": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#697": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#698": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/design-vault-tracker#699": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#700": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#701": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#702": [
+"takes:wayfinder"
+],
+"lucmoseley/design-vault-tracker#703": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#704": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#705": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#706": [
+"accessibility",
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#707": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#708": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#709": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#710": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#711": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#712": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#713": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#714": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#715": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#717": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#718": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#720": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#721": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#722": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#723": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#724": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#725": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#726": [
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#727": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#728": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/design-vault-tracker#729": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#730": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#731": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#732": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#733": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#734": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#735": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#736": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#737": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#738": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#739": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#740": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#741": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#742": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#743": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#744": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#745": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/design-vault-tracker#747": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#748": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#749": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#750": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#751": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#752": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#754": [
+"takes:wayfinder"
+],
+"lucmoseley/design-vault-tracker#755": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#756": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#758": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#771": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#772": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#782": [
+"takes:implement",
+"kind:ticket",
+"origin:ruling-impl"
+],
+"lucmoseley/design-vault-tracker#797": [
+"takes:human",
+"origin:found-in-passing"
+],
+"lucmoseley/design-vault-tracker#798": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/design-vault-tracker#96": [
+"takes:wayfinder",
+"wayfinder:map"
+],
+"lucmoseley/fantasy-books#2208": [
+"takes:wayfinder",
+"parked",
+"origin:wayfinder"
+],
+"lucmoseley/fantasy-books#2216": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/fantasy-books#2223": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2228": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:ci-red"
+],
+"lucmoseley/fantasy-books#2229": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2233": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2235": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2237": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2238": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2239": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2240": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2241": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/fantasy-books#2243": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#111": [
+"takes:implement",
+"kind:ticket",
+"waiting:external"
+],
+"lucmoseley/health-and-fitness#112": [
+"takes:wayfinder",
+"wayfinder:task"
+],
+"lucmoseley/health-and-fitness#128": [
+"takes:human",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#133": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#143": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#145": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#151": [
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#152": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#153": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#154": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#155": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#156": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#158": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#159": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#160": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#161": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#164": [
+"takes:triage",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#165": [
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#166": [
+"takes:triage",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#167": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/health-and-fitness#168": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#169": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#170": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#172": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#173": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#174": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#175": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#176": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#177": [
+"takes:implement",
+"wayfinder:task",
+"origin:ruling-impl"
+],
+"lucmoseley/health-and-fitness#178": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#180": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#181": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#182": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#183": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#184": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#185": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#186": [
+"takes:human",
+"wayfinder:task",
+"origin:ruling-impl"
+],
+"lucmoseley/health-and-fitness#187": [
+"takes:implement",
+"wayfinder:task",
+"origin:ruling-impl"
+],
+"lucmoseley/health-and-fitness#188": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#189": [
+"takes:implement",
+"wayfinder:task",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#190": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#191": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#192": [
+"takes:wayfinder",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#193": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#195": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/health-and-fitness#196": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/health-and-fitness#198": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#199": [
+"takes:wayfinder",
+"origin:triage"
+],
+"lucmoseley/health-and-fitness#200": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#202": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#203": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#204": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:incident"
+],
+"lucmoseley/health-and-fitness#205": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:incident"
+],
+"lucmoseley/health-and-fitness#206": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:incident"
+],
+"lucmoseley/health-and-fitness#207": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#208": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#209": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#210": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#211": [
+"takes:wayfinder"
+],
+"lucmoseley/health-and-fitness#212": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#213": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#214": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#215": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#216": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#217": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#218": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#219": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#220": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#221": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#222": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#223": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#224": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#226": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#227": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#228": [
+"takes:wayfinder"
+],
+"lucmoseley/health-and-fitness#229": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#230": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#231": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#232": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/health-and-fitness#233": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#234": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#235": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#236": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#238": [
+"takes:wayfinder"
+],
+"lucmoseley/health-and-fitness#239": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#240": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#241": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#242": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#243": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#244": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#245": [
+"bug",
+"takes:human",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#247": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#249": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#250": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#251": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#252": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#253": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#254": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:lander-script"
+],
+"lucmoseley/health-and-fitness#255": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#256": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#257": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#258": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#259": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#260": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#261": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#262": [
+"takes:human",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#263": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#264": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#265": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#266": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#268": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/health-and-fitness#269": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#270": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#271": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#272": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#273": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#274": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#275": [
+"takes:human",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#277": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#278": [
+"takes:implement",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#279": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#280": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#282": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#283": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#284": [
+"takes:wayfinder",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#285": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/health-and-fitness#287": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#288": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#289": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#291": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#292": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:ruling-impl"
+],
+"lucmoseley/health-and-fitness#293": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#294": [
+"takes:human",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#295": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#296": [
+"takes:wayfinder"
+],
+"lucmoseley/health-and-fitness#297": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#298": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#299": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#300": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#301": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#302": [
+"takes:triage",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#303": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#304": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#305": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#306": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#307": [
+"takes:implement",
+"kind:ticket",
+"origin:ruling-impl"
+],
+"lucmoseley/health-and-fitness#308": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#309": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#310": [
+"takes:wayfinder",
+"wayfinder:prototype",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#311": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#312": [
+"takes:implement",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#313": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#315": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#316": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#317": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#318": [
+"takes:wayfinder"
+],
+"lucmoseley/health-and-fitness#319": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#320": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#323": [
+"takes:wayfinder",
+"wayfinder:prototype",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#324": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#325": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#326": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#327": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#328": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#329": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#330": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#331": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#332": [
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#333": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#335": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#336": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#337": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#338": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#339": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#340": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#341": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#342": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#344": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#345": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#346": [
+"takes:implement",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#347": [
+"takes:implement",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#348": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#349": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#350": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#351": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#352": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#353": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#354": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#356": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#357": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#358": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#359": [
+"takes:wayfinder"
+],
+"lucmoseley/health-and-fitness#360": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#361": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#362": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#363": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#364": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#365": [
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#369": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#371": [
+"takes:wayfinder",
+"wayfinder:prototype",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#375": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#376": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#377": [
+"takes:implement",
+"kind:ticket",
+"origin:ruling-impl"
+],
+"lucmoseley/health-and-fitness#378": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#379": [
+"takes:implement",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#383": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#384": [
+"takes:wayfinder",
+"wayfinder:prototype",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#385": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#392": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#394": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#395": [
+"takes:implement",
+"wayfinder:task",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#396": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#398": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#400": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#401": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#402": [
+"takes:wayfinder",
+"wayfinder:prototype",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#403": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#404": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#405": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:founder"
+],
+"lucmoseley/health-and-fitness#407": [
+"takes:human",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#408": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/health-and-fitness#409": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#410": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#411": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#412": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#413": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#414": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#417": [
+"takes:wayfinder"
+],
+"lucmoseley/health-and-fitness#418": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/health-and-fitness#419": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#420": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#421": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#422": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#425": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#426": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#427": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#428": [
+"takes:wayfinder",
+"wayfinder:prototype",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#429": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#430": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#431": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#432": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#433": [
+"takes:human",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/health-and-fitness#434": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#436": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#437": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#438": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:code-review"
+],
+"lucmoseley/health-and-fitness#441": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#442": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/health-and-fitness#443": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/health-and-fitness#5350": null,
+"lucmoseley/health-and-fitness#5351": null,
+"lucmoseley/health-and-fitness#88": [
+"takes:human",
+"wayfinder:task"
+],
+"lucmoseley/mantahostels#3": null,
+"lucmoseley/mantahostels#3765": [
+"Tech & Stack",
+"wayfinder:map",
+"takes:triage"
+],
+"lucmoseley/mantahostels#3786": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3787": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3788": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3789": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3791": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3794": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3797": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3799": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3800": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3802": [
+"manual-finding",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3803": [
+"Tech & Stack",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3815": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3816": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3817": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3819": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3820": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3821": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3822": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3823": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3824": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3825": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3826": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3827": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3828": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3829": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3830": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3831": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3832": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3834": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3835": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3836": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3837": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3838": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3840": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3841": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3847": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3848": [
+"takes:triage"
+],
+"lucmoseley/mantahostels#3849": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3851": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3852": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3856": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3857": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3858": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3860": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3862": [
+"takes:triage"
+],
+"lucmoseley/mantahostels#3868": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3869": [
+"takes:implement"
+],
+"lucmoseley/mantahostels#3874": [
+"kind:ticket",
+"takes:implement",
+"origin:ruling-impl"
+],
+"lucmoseley/mantahostels#3876": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#3877": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3878": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3880": [
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3881": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3883": [
+"Tech & Stack",
+"wayfinder:grilling",
+"takes:wayfinder",
+"origin:wayfinder"
+],
+"lucmoseley/mantahostels#3884": [
+"Tech & Stack",
+"wayfinder:grilling",
+"takes:wayfinder",
+"origin:wayfinder"
+],
+"lucmoseley/mantahostels#3885": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3886": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3887": [
+"Tech & Stack",
+"kind:spec",
+"takes:triage",
+"origin:to-spec"
+],
+"lucmoseley/mantahostels#3888": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3889": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3890": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3891": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3892": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/mantahostels#3893": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/mantahostels#3894": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/mantahostels#3895": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/mantahostels#3896": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/mantahostels#3897": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/mantahostels#3898": [
+"kind:ticket",
+"takes:implement",
+"origin:lander-script"
+],
+"lucmoseley/mantahostels#3899": [
+"Tech & Stack",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3900": [
+"Tech & Stack",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3901": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3902": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3904": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3905": [
+"kind:ticket",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3906": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/mantahostels#3907": [
+"kind:ticket",
+"takes:implement",
+"origin:to-tickets-child"
+],
+"lucmoseley/mantahostels#3908": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#3909": [
+"Legal & Ops",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3911": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3912": [
+"bug",
+"kind:ticket",
+"urgent",
+"takes:implement",
+"origin:lander-script"
+],
+"lucmoseley/mantahostels#3913": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#3914": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3915": [
+"bug",
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3916": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3917": [
+"Tech & Stack",
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3918": [
+"Tech & Stack",
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3919": [
+"Data & Analytics",
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3920": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3921": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3922": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3923": [
+"takes:wayfinder",
+"origin:follow-up"
+],
+"lucmoseley/mantahostels#3924": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3925": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3926": [
+"Legal & Ops",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3927": [
+"Tech & Stack",
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3928": [
+"Legal & Ops",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3929": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3930": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3931": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3932": [
+"takes:implement",
+"origin:ruling-impl"
+],
+"lucmoseley/mantahostels#3933": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3934": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3935": [
+"kind:ticket",
+"takes:implement",
+"origin:to-tickets-child"
+],
+"lucmoseley/mantahostels#3936": [
+"takes:triage",
+"origin:follow-up"
+],
+"lucmoseley/mantahostels#3937": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3938": [
+"kind:ticket",
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/mantahostels#3939": [
+"takes:wayfinder"
+],
+"lucmoseley/mantahostels#3940": [
+"kind:ticket",
+"takes:triage",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3941": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3942": [
+"kind:ticket",
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/mantahostels#3943": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3944": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#3945": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3946": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3947": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3948": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3949": [
+"takes:implement",
+"origin:heresy-sweep"
+],
+"lucmoseley/mantahostels#3950": [
+"enhancement",
+"takes:implement",
+"origin:heresy-sweep"
+],
+"lucmoseley/mantahostels#3951": [
+"enhancement",
+"takes:implement",
+"origin:heresy-sweep"
+],
+"lucmoseley/mantahostels#3952": [
+"enhancement",
+"takes:implement",
+"origin:heresy-sweep"
+],
+"lucmoseley/mantahostels#3953": [
+"enhancement",
+"takes:implement",
+"origin:heresy-sweep"
+],
+"lucmoseley/mantahostels#3954": [
+"kind:ticket",
+"takes:implement",
+"origin:concision-pass"
+],
+"lucmoseley/mantahostels#3955": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3956": [
+"Tech & Stack",
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3957": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3958": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#3959": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3960": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3961": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/mantahostels#3963": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3964": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3965": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3966": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3967": [
+"kind:ticket",
+"takes:implement",
+"origin:lander-script"
+],
+"lucmoseley/mantahostels#3968": [
+"Tech & Stack",
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3969": [
+"takes:wayfinder",
+"origin:founder"
+],
+"lucmoseley/mantahostels#3971": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#3972": [
+"manual-finding",
+"takes:implement"
+],
+"lucmoseley/mantahostels#3973": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#3974": [
+"kind:ticket",
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/mantahostels#3975": [
+"kind:ticket",
+"takes:triage",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3976": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3977": [
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/mantahostels#3978": [
+"takes:implement",
+"parked",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3979": [
+"bug",
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3980": [
+"kind:spec",
+"takes:triage",
+"origin:to-spec"
+],
+"lucmoseley/mantahostels#3981": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3982": [
+"kind:ticket",
+"takes:implement",
+"origin:to-tickets-child"
+],
+"lucmoseley/mantahostels#3983": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3984": [
+"kind:ticket",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3985": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3986": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3987": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/mantahostels#3988": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3989": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3990": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#3991": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3993": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3994": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3995": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3996": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3997": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3998": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#3999": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#4000": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4001": [
+"kind:ticket",
+"takes:implement",
+"origin:lander-script"
+],
+"lucmoseley/mantahostels#4002": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4003": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4004": [
+"kind:ticket",
+"takes:implement",
+"origin:lander-script"
+],
+"lucmoseley/mantahostels#4005": [
+"bug",
+"kind:ticket",
+"urgent",
+"takes:implement",
+"origin:ci-red"
+],
+"lucmoseley/mantahostels#4006": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4007": [
+"kind:ticket",
+"takes:implement",
+"origin:lander-script"
+],
+"lucmoseley/mantahostels#4008": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4009": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4010": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/mantahostels#4011": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4012": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4013": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4014": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4015": [
+"kind:ticket",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4016": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4017": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4018": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4019": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#4020": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#4021": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4022": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4023": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4024": [
+"manual-finding",
+"takes:implement"
+],
+"lucmoseley/mantahostels#4025": [
+"Strategy & Brand",
+"takes:wayfinder"
+],
+"lucmoseley/mantahostels#4027": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4029": [
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/mantahostels#4031": [
+"urgent",
+"takes:implement",
+"origin:release-bump"
+],
+"lucmoseley/mantahostels#5681": null,
+"lucmoseley/mmm-infra#84": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/mmm-infra#86": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/mmm-infra#88": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/mmm-infra#89": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/mmm-infra#90": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/mmm-infra#92": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/mmm-infra#93": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/watch-digest#12": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/watch-digest#15": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/watch-digest#16": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/watch-digest#18": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/watch-digest#19": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/watch-digest#20": [
+"takes:implement",
+"urgent",
+"origin:release-bump"
+],
+"lucmoseley/workflow-core-tracker#1497": [
+"enhancement",
+"takes:wayfinder",
+"kind:ticket"
+],
+"lucmoseley/workflow-core-tracker#2679": [
+"takes:triage"
+],
+"lucmoseley/workflow-core-tracker#2726": [
+"takes:children",
+"kind:ticket",
+"urgent"
+],
+"lucmoseley/workflow-core-tracker#275": [
+"takes:wayfinder",
+"wayfinder:map"
+],
+"lucmoseley/workflow-core-tracker#2809": [
+"takes:wayfinder",
+"wayfinder:map",
+"urgent"
+],
+"lucmoseley/workflow-core-tracker#2827": [
+"takes:wayfinder",
+"wayfinder:research"
+],
+"lucmoseley/workflow-core-tracker#4967": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#4972": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5024": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5030": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5054": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5262": [
+"takes:triage",
+"wayfinder:map",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5294": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5296": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5301": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5302": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5303": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5304": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5305": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5306": [
+"takes:implement",
+"kind:ticket",
+"origin:measure-census"
+],
+"lucmoseley/workflow-core-tracker#5307": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5308": [
+"bug",
+"takes:implement",
+"origin:incident",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5309": [
+"bug",
+"takes:implement",
+"origin:incident",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5310": [
+"bug",
+"takes:implement",
+"origin:incident",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5311": [
+"bug",
+"takes:implement",
+"origin:incident",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5313": [
+"takes:wayfinder",
+"origin:incident"
+],
+"lucmoseley/workflow-core-tracker#5314": [
+"bug",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5315": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5316": [
+"bug",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5317": [
+"bug",
+"takes:triage",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5318": [
+"bug",
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5319": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5320": [
+"bug",
+"takes:triage",
+"wayfinder:task",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5321": [
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5322": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5323": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5324": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5325": [
+"bug",
+"takes:triage",
+"origin:incident",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5326": [
+"bug",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5327": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5328": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5329": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5330": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5331": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5332": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5333": [
+"takes:triage",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5334": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5335": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5336": [
+"takes:triage",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5337": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5338": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5339": [
+"takes:wayfinder",
+"kind:ticket",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5340": [
+"takes:wayfinder",
+"kind:ticket",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5341": [
+"takes:wayfinder",
+"kind:ticket",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5342": [
+"takes:wayfinder",
+"kind:ticket",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5343": [
+"takes:wayfinder",
+"kind:ticket",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5344": [
+"takes:wayfinder",
+"kind:ticket",
+"wayfinder:grilling",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5345": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5346": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5347": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5348": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5349": [
+"takes:triage",
+"wayfinder:map",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5352": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5353": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5354": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5355": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5356": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5357": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5358": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5359": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5360": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5361": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5362": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5363": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5364": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5366": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5367": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5368": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5369": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5370": [
+"takes:human",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5371": [
+"takes:implement",
+"kind:ticket",
+"origin:measure-census"
+],
+"lucmoseley/workflow-core-tracker#5372": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5373": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5374": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5375": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5376": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5377": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5378": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5379": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5381": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5382": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5383": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5384": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5385": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5386": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5387": [
+"bug",
+"takes:implement",
+"origin:incident",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5388": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5389": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5390": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5391": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5392": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5393": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5394": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5395": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:founder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5396": [
+"takes:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5397": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/workflow-core-tracker#5398": [
+"takes:triage",
+"origin:incident"
+],
+"lucmoseley/workflow-core-tracker#5399": [
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5400": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5401": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:founder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5402": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:ci-red"
+],
+"lucmoseley/workflow-core-tracker#5403": [
+"takes:to-spec",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5404": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5405": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5406": [
+"takes:implement",
+"origin:ruling-impl"
+],
+"lucmoseley/workflow-core-tracker#5407": [
+"takes:implement",
+"origin:ruling-impl"
+],
+"lucmoseley/workflow-core-tracker#5408": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5409": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5410": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5411": [
+"takes:implement",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5412": [
+"enhancement",
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/workflow-core-tracker#5413": [
+"bug",
+"takes:triage",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5414": [
+"enhancement",
+"takes:wayfinder",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5415": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5416": [
+"bug",
+"takes:implement",
+"urgent",
+"ci-red"
+],
+"lucmoseley/workflow-core-tracker#5417": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5418": [
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5419": [
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5420": [
+"takes:implement",
+"origin:retro",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5421": [
+"takes:implement",
+"origin:retro",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5422": [
+"takes:implement",
+"origin:retro",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5423": [
+"takes:implement",
+"origin:retro",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5424": [
+"takes:implement",
+"origin:retro",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5425": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5426": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5427": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5428": [
+"takes:wayfinder",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5429": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5430": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5431": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5432": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5433": [
+"bug",
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5434": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5435": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5436": [
+"takes:implement",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5437": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5438": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5439": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5440": [
+"bug",
+"takes:triage",
+"urgent",
+"ci-red"
+],
+"lucmoseley/workflow-core-tracker#5441": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5442": [
+"takes:wayfinder",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5443": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5444": [
+"bug",
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5445": [
+"bug",
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5446": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5447": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5448": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5449": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5450": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5451": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5452": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5453": [
+"takes:wayfinder",
+"wayfinder:map",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5455": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5457": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5459": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5462": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5465": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5468": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5469": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5470": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5471": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5472": [
+"takes:implement",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5473": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5474": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5475": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5476": [
+"takes:wayfinder",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5477": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5478": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5479": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5480": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5481": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5482": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5483": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5484": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5485": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5486": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5487": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5488": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5489": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5490": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5491": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5492": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5493": [
+"takes:triage",
+"kind:spec",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5494": [
+"takes:triage",
+"kind:spec",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5495": [
+"takes:triage",
+"kind:spec",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5496": [
+"takes:implement",
+"kind:ticket",
+"origin:founder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5497": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5498": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5499": [
+"takes:implement",
+"origin:concision-pass"
+],
+"lucmoseley/workflow-core-tracker#5500": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5501": [
+"takes:wayfinder",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5502": [
+"takes:implement",
+"origin:ruling-impl"
+],
+"lucmoseley/workflow-core-tracker#5503": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5504": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5505": [
+"takes:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5506": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5507": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5508": [
+"takes:triage",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5510": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5511": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5512": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5513": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5514": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5515": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5516": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5517": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5518": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5519": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5520": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5521": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5522": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5523": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5524": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5525": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5526": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5527": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5528": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5529": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5530": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5531": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5532": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5533": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5534": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5535": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5536": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5537": [
+"takes:implement",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5538": [
+"takes:implement",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5539": [
+"takes:implement",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5540": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5541": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5542": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5543": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5544": [
+"documentation",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5545": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5546": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5547": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5548": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5549": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5550": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5551": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5552": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5553": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5554": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5555": [
+"takes:implement",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5556": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5557": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5558": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5559": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5560": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5561": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5562": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5563": [
+"takes:triage",
+"urgent",
+"ci-red"
+],
+"lucmoseley/workflow-core-tracker#5564": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5565": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5566": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5567": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5568": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5569": [
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5570": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5571": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5572": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5573": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5574": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5575": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5576": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5577": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5578": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:founder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5579": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5580": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5581": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5582": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5583": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5584": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5585": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5586": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5587": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/workflow-core-tracker#5588": [
+"takes:wayfinder",
+"kind:brief",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5589": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5590": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5591": [
+"takes:implement",
+"wayfinder:task",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5592": [
+"takes:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5593": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5594": [
+"takes:wayfinder",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5595": [
+"takes:implement",
+"origin:ruling-impl"
+],
+"lucmoseley/workflow-core-tracker#5596": [
+"takes:triage",
+"origin:ruling-impl"
+],
+"lucmoseley/workflow-core-tracker#5597": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5598": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5599": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5600": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5601": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5602": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5603": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5604": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5605": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5606": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5607": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5608": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5609": [
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5610": [
+"takes:triage",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5611": [
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5612": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5613": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5614": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5615": [
+"bug",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5616": [
+"takes:implement",
+"kind:ticket",
+"origin:measure-census"
+],
+"lucmoseley/workflow-core-tracker#5617": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5618": [
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5619": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5620": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5621": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5622": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5623": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5624": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5625": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5626": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5627": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5628": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5629": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5630": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5631": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5632": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5633": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5634": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5635": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5636": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5637": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5638": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5639": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5640": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5641": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5642": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5643": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5644": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5645": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5646": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5647": [
+"takes:implement",
+"origin:ruling-impl"
+],
+"lucmoseley/workflow-core-tracker#5648": [
+"bug",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5649": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5650": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5651": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5652": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5653": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5654": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5655": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5656": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5657": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5658": [
+"takes:triage",
+"origin:incident"
+],
+"lucmoseley/workflow-core-tracker#5659": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5660": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5661": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5662": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5663": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5664": [
+"takes:triage",
+"origin:incident"
+],
+"lucmoseley/workflow-core-tracker#5665": [
+"takes:triage",
+"urgent",
+"ci-red"
+],
+"lucmoseley/workflow-core-tracker#5666": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5667": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5668": [
+"bug",
+"takes:implement",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5669": [
+"bug",
+"takes:implement",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5670": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5671": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5672": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5673": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5674": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5675": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5676": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5677": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5678": [
+"takes:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5679": [
+"takes:wayfinder",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5680": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5682": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5683": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5684": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5685": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5686": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5687": [
+"takes:wayfinder",
+"wayfinder:map",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5693": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5694": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5695": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5696": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5697": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5698": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5699": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5700": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5701": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5702": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5703": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5704": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5705": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5706": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5707": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5708": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5709": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5710": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5711": [
+"enhancement",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5712": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5713": [
+"takes:implement",
+"kind:ticket",
+"origin:measure-census"
+],
+"lucmoseley/workflow-core-tracker#5715": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5716": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5717": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5718": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5719": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5720": [
+"takes:implement",
+"kind:ticket",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5721": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5722": [
+"bug",
+"takes:implement",
+"urgent",
+"ci-red",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5723": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5724": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5725": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5726": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5727": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5728": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5729": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5730": [
+"takes:wayfinder",
+"wayfinder:grilling"
+],
+"lucmoseley/workflow-core-tracker#5731": [
+"takes:implement",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5732": [
+"takes:human",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5733": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5734": [
+"takes:implement",
+"wayfinder:task",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5735": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5736": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5737": [
+"takes:implement",
+"wayfinder:task",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5738": [
+"takes:wayfinder",
+"wayfinder:task",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5739": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5740": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5741": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5742": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5744": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5745": [
+"bug",
+"takes:implement",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5746": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5747": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5748": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5749": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5750": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5751": [
+"bug",
+"takes:implement",
+"urgent",
+"ci-red",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5753": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5754": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5755": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5756": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5757": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5758": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5759": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5760": [
+"enhancement",
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5761": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5762": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5763": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5764": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5765": [
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5766": [
+"bug",
+"takes:implement",
+"origin:incident"
+],
+"lucmoseley/workflow-core-tracker#5767": [
+"takes:implement",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5768": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5769": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5770": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5771": [
+"enhancement",
+"takes:implement",
+"origin:retro"
+],
+"lucmoseley/workflow-core-tracker#5772": [
+"takes:implement",
+"origin:retro"
+],
+"lucmoseley/workflow-core-tracker#5773": [
+"takes:implement",
+"origin:retro"
+],
+"lucmoseley/workflow-core-tracker#5774": [
+"bug",
+"takes:implement",
+"origin:retro",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5775": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5776": [
+"enhancement",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5777": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5778": [
+"takes:implement",
+"origin:retro",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5779": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5780": [
+"bug",
+"takes:triage",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5781": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5782": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5783": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5784": [
+"takes:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5785": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5786": [
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5787": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5788": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5789": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5790": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5791": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5792": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5793": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5794": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5795": [
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5800": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5801": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5802": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5804": [
+"takes:implement",
+"kind:ticket",
+"urgent",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5805": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5806": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5807": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5808": [
+"takes:implement",
+"origin:triage"
+],
+"lucmoseley/workflow-core-tracker#5809": [
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5811": [
+"takes:triage",
+"origin:orphaned-edit-script"
+],
+"lucmoseley/workflow-core-tracker#5812": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5813": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5814": [
+"takes:wayfinder",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5815": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5816": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5817": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5818": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5820": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5821": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5822": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5823": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5824": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5825": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5826": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5827": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5828": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5829": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5830": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5831": [
+"bug",
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5832": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5833": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5835": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5839": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5840": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5841": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5842": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5843": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5844": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5845": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5846": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5847": [
+"takes:implement",
+"urgent",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5848": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5849": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5850": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5851": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5852": [
+"takes:triage",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5853": [
+"takes:triage",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5854": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5855": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5856": [
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5858": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5859": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5861": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5863": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5864": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5865": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5866": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5867": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5868": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5869": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5870": [
+"takes:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5871": [
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5872": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5873": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5874": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5875": [
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5876": [
+"takes:wayfinder",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5877": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5878": [
+"takes:triage",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5879": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5880": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5881": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5882": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5883": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5884": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5885": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5886": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5887": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5888": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5889": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5890": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5891": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5892": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5893": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5894": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#5895": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#5896": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5897": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5898": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5899": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5900": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5901": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5902": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5903": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5904": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5905": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5906": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5907": [
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5908": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5909": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#5910": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5911": [
+"bug",
+"takes:implement",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5912": [
+"takes:implement",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5913": [
+"bug",
+"takes:implement",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5914": [
+"takes:implement",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5915": [
+"bug",
+"takes:implement",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5916": [
+"takes:triage",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5917": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5918": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5919": [
+"takes:human",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5920": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5921": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5922": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5923": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5924": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5925": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5926": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5927": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5928": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5929": [
+"takes:triage",
+"origin:incident"
+],
+"lucmoseley/workflow-core-tracker#5930": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5931": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5932": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5933": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5934": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5935": [
+"bug",
+"takes:implement",
+"fault-signature",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5936": [
+"enhancement",
+"takes:implement",
+"origin:incident",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5937": [
+"bug",
+"takes:human",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5938": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5939": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5940": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5941": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5942": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5943": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5944": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5945": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5946": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5947": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5948": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5949": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5950": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5951": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5952": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5953": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5954": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#5955": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5956": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#5957": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5958": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5959": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5960": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5961": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5962": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5963": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5964": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5965": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5966": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#5967": [
+"enhancement",
+"takes:implement",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5968": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5969": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5970": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5972": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5973": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#5974": [
+"takes:wayfinder",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5975": [
+"takes:implement",
+"kind:ticket",
+"origin:ruling-impl",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5976": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5977": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5979": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#5980": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5981": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5982": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5983": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5984": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5985": [
+"takes:implement",
+"kind:ticket",
+"origin:follow-up"
+],
+"lucmoseley/workflow-core-tracker#5986": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5987": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5988": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#5989": [
+"takes:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#5990": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5991": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5992": [
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5993": [
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5994": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5995": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5996": [
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5997": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#5998": [
+"takes:implement",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#5999": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6000": [
+"takes:triage",
+"origin:repo-checks-script"
+],
+"lucmoseley/workflow-core-tracker#6001": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6002": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6003": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6004": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6005": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#6006": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6007": [
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6008": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6009": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6010": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6011": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6012": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6013": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#6014": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6015": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6016": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6017": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6018": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#6019": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#6020": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6021": [
+"takes:implement",
+"kind:ticket"
+],
+"lucmoseley/workflow-core-tracker#6022": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6023": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6024": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6025": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6026": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6027": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6028": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6029": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6030": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6031": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#6032": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6033": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6034": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6035": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6036": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#6037": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#6038": [
+"bug",
+"takes:implement",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#6040": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6042": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#6043": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6044": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6045": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6046": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6047": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6048": [
+"bug",
+"takes:triage",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6049": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#6050": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6051": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6052": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#6053": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6054": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#6055": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6056": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6057": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6058": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#6059": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6060": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#6061": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6062": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6063": [
+"takes:implement",
+"kind:ticket",
+"origin:wayfinder",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#6064": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6065": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6066": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6071": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6072": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6073": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6074": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6075": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6076": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6077": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6078": [
+"takes:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6079": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6080": [
+"takes:wayfinder",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6081": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6082": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6083": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6084": [
+"takes:triage",
+"wayfinder:map",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#6085": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6086": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6087": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6088": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6089": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6090": [
+"takes:implement",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6091": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6092": [
+"takes:to-spec",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6093": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#6094": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#6095": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#6096": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6097": [
+"takes:wayfinder",
+"wayfinder:grilling",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6098": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6099": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6100": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6101": [
+"takes:triage",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#6102": [
+"takes:triage",
+"origin:stale-run"
+],
+"lucmoseley/workflow-core-tracker#6103": [
+"takes:triage",
+"kind:spec",
+"origin:to-spec"
+],
+"lucmoseley/workflow-core-tracker#6104": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#6105": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6106": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6107": [
+"enhancement",
+"takes:to-spec",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6108": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6110": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6111": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6112": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#6113": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6114": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6116": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6117": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:triage",
+"fault-signature"
+],
+"lucmoseley/workflow-core-tracker#6118": [
+"enhancement",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6119": [
+"takes:wayfinder",
+"origin:morning-review-script"
+],
+"lucmoseley/workflow-core-tracker#6120": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#6121": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6122": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#6123": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#6124": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6125": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6126": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6127": [
+"takes:implement"
+],
+"lucmoseley/workflow-core-tracker#6128": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:founder"
+],
+"lucmoseley/workflow-core-tracker#6129": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6130": [
+"takes:implement",
+"kind:ticket",
+"origin:lander-script"
+],
+"lucmoseley/workflow-core-tracker#6131": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6132": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#6133": [
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6134": [
+"takes:implement",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#6138": [
+"takes:implement",
+"kind:ticket",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6139": [
+"takes:implement",
+"origin:architecture-scan"
+],
+"lucmoseley/workflow-core-tracker#6144": [
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#6145": [
+"bug",
+"takes:implement",
+"kind:ticket",
+"origin:code-review"
+],
+"lucmoseley/workflow-core-tracker#6146": [
+"bug",
+"takes:implement",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6148": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#6160": [
+"takes:implement",
+"kind:ticket",
+"origin:to-tickets-child"
+],
+"lucmoseley/workflow-core-tracker#6164": [
+"takes:wayfinder",
+"wayfinder:map",
+"origin:found-in-passing"
+],
+"lucmoseley/workflow-core-tracker#6165": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+],
+"lucmoseley/workflow-core-tracker#6166": [
+"takes:wayfinder",
+"wayfinder:research",
+"origin:wayfinder"
+]
+}
