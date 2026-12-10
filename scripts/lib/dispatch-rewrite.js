@@ -13,14 +13,18 @@ const { now } = require("./clock.js");
 const { isReviewArtefactPath } = require("./review-artefact.js");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
-const { namedStems, scratchStem, stemLine } = require("./scratch-stem.mts");
+const {
+	carriesStemLine,
+	namedStem,
+	scratchStem,
+	stemLine,
+} = require("./scratch-stem.mts");
 
 /**
  * @typedef {Pick<import("./core-contract.js").CoreContext, "agent" |
  * "corePaths" | "env" | "input" | "isFile" | "log" | "ruleText" | "session"> & {
  * artefactFile: (description: unknown) => string,
- * stemTaken: (session: string, stem: string) => boolean,
- * takeStem: (session: string, stem: string) => void,
+ * claimStem: (stem: string) => boolean,
  * makeDir: (dir: string) => boolean,
  * markReviewInFlight: (session: string, atS: number) => void,
  * sessionModel: (session: string) => string,
@@ -41,37 +45,55 @@ function takesStem(call) {
 	);
 }
 
+/**
+ * @typedef {{kind: "deny", deny: string, artefact: string | null}} Refusal
+ * @typedef {{kind: "pass", rules: string[], context: string, updatedInput?: Record<string, unknown>}} Passed
+ */
+
 // #7369
 /**
  * @param {Record<string, unknown>} call
  * @param {{file: string, stem: string | null, ownStem: string | null, paths: (text: string) => string}} opts
- * @returns {null | {deny: string, artefact: string | null}}
+ * @returns {Refusal | null}
  */
 function buildRefusal(call, { file, stem, ownStem, paths }) {
 	const artefact = missingArtefact(call, file);
-	const needsStem = stem !== null && ownStem === null && takesStem(call);
-	if (!artefact && !needsStem) return null;
-	const lacks = [
-		...(artefact ? ["its `Artefact:` line"] : []),
-		...(needsStem ? ["a scratch stem of its own"] : []),
-	].join(" or ");
-	const lines = [
-		...(artefact ? [artefact.lines] : []),
-		...(needsStem && stem ? [stemLine(stem, paths)] : []),
+	const stemText =
+		stem !== null && ownStem === null && takesStem(call)
+			? stemLine(stem, paths)
+			: null;
+	const missing = [
+		...(artefact
+			? [
+					{
+						lacks: "its `Artefact:` line",
+						text: artefact.lines,
+						placed: artefact.unfilled
+							? `the \`Artefact:\` block in place of \`${artefact.unfilled}\``
+							: "the `Artefact:` block at the end",
+					},
+				]
+			: []),
+		...(stemText
+			? [
+					{
+						lacks: "a scratch stem of its own",
+						text: stemText,
+						placed: carriesStemLine(String(call.prompt))
+							? "the `Scratch stem:` line in place of the one it carries"
+							: "the `Scratch stem:` line at the end",
+					},
+				]
+			: []),
 	];
-	const where = [
-		...(artefact?.unfilled
-			? [`the \`Artefact:\` line in place of \`${artefact.unfilled}\``]
-			: []),
-		...(needsStem
-			? ["the `Scratch stem:` line in place of any it carries"]
-			: []),
-	]
-		.map((x) => `, ${x}`)
-		.join("");
+	if (missing.length === 0) return null;
+	const lacks = missing.map((m) => m.lacks).join(" or ");
+	const placed = missing.map((m) => m.placed).join("; ");
+	const text = missing.map((m) => m.text).join("\n");
 	return {
+		kind: "deny",
 		artefact: artefact ? file : null,
-		deny: `Refused: this dispatch's prompt lacks ${lacks}. Re-send the same call with ${lines.length > 1 ? "these lines" : "this line"} added to the end of its prompt, as written${where}:\n\n\`\`\`\n${lines.join("\n")}\n\`\`\`\n`,
+		deny: `Refused: this dispatch's prompt lacks ${lacks}. Re-send the same call with ${text.includes("\n") ? "these lines" : "this line"} in its prompt, as written — ${placed}:\n\n\`\`\`\n${text}\n\`\`\`\n`,
 	};
 }
 
@@ -102,8 +124,8 @@ const HOLD_TURN = `This session is a background job: hold the turn on \`${watchC
 
 /**
  * @param {unknown} input
- * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, ownStem?: string | null, paths?: (text: string) => string, table: ModelTable | null}} opts
- * @returns {null | {deny: string, artefact: string | null} | {rules: string[], context: string, updatedInput?: Record<string, unknown>}}
+ * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, ownStem?: string | null, claim?: (stem: string) => boolean, paths?: (text: string) => string, table: ModelTable | null}} opts
+ * @returns {null | Refusal | Passed}
  */
 function rewrite(
 	input,
@@ -115,6 +137,7 @@ function rewrite(
 		job = false,
 		stem = null,
 		ownStem = null,
+		claim = () => true,
 		paths = (text) => text,
 		table,
 	},
@@ -129,6 +152,11 @@ function rewrite(
 
 	const refusal = buildRefusal(asked, { file, stem, ownStem, paths });
 	if (refusal) return refusal;
+	const taken =
+		ownStem !== null && takesStem(asked) && !claim(ownStem)
+			? buildRefusal(asked, { file, stem, ownStem: null, paths })
+			: null;
+	if (taken) return taken;
 	notes.push(
 		buildWatchNote(call, watchCommand, home, job) ??
 			(job ? HOLD_TURN : END_TURN),
@@ -151,6 +179,7 @@ function rewrite(
 	}
 
 	return {
+		kind: "pass",
 		rules,
 		context: notes.join("\n\n"),
 		...(call === asked ? {} : { updatedInput: call }),
@@ -243,29 +272,17 @@ function recordReviewInFlight(ctx) {
 // #7432
 /**
  * @param {RewriteContext} ctx
- * @returns {string | null}
- */
-function untakenStem(ctx) {
-	const prompt = ctx.input.prompt;
-	if (typeof prompt !== "string") return null;
-	return (
-		namedStems(prompt, ctx.session).find(
-			(stem) => !ctx.stemTaken(ctx.session, stem),
-		) ?? null
-	);
-}
-
-/**
- * @param {RewriteContext} ctx
  * @param {string} stem
+ * @returns {boolean}
  */
-function takeStem(ctx, stem) {
+function claimStem(ctx, stem) {
 	try {
-		ctx.takeStem(ctx.session, stem);
+		return ctx.claimStem(stem);
 	} catch (e) {
 		ctx.log(
 			`scratch stem not recorded — a prompt copied from this dispatch may share its stem: ${caught(e).message}`,
 		);
+		return true;
 	}
 }
 
@@ -294,9 +311,7 @@ function decide(_prompt, ctx) {
 	if (ctx.agent)
 		return { deny: ctx.corePaths(ctx.ruleText("dispatch-grandchild")) };
 	let out;
-	let ownStem = null;
 	try {
-		ownStem = untakenStem(ctx);
 		const table = loadModelTable(ctx);
 		const burn = table ? isBurnApplied(table, ctx) : false;
 		const inherited = table ? ctx.sessionModel(ctx.session) : "";
@@ -312,7 +327,11 @@ function decide(_prompt, ctx) {
 			inherited,
 			job: isBackgroundJob(ctx.env),
 			stem: scratchStem(ctx.session),
-			ownStem,
+			ownStem:
+				typeof ctx.input.prompt === "string"
+					? namedStem(ctx.input.prompt, ctx.session)
+					: null,
+			claim: (stem) => claimStem(ctx, stem),
 			paths: ctx.corePaths,
 			table,
 		});
@@ -323,7 +342,7 @@ function decide(_prompt, ctx) {
 		return null;
 	}
 	if (!out) return null;
-	if ("deny" in out) {
+	if (out.kind === "deny") {
 		if (out.artefact && !ctx.makeDir(path.dirname(out.artefact)))
 			ctx.log(
 				"artefact directory not made — the agent's first shell append will fail",
@@ -331,7 +350,6 @@ function decide(_prompt, ctx) {
 		return { deny: out.deny };
 	}
 	recordReviewInFlight(ctx);
-	if (ownStem) takeStem(ctx, ownStem);
 	const tripped = new Set(out.rules);
 	return {
 		...EMITTED,

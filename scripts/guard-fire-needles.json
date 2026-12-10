@@ -679,7 +679,7 @@
 					"id": "dispatch-lines-missing",
 					"core": "guard-dispatch-rewrite",
 					"kind": "deny",
-					"text": "added to the end of its prompt, as written"
+					"text": "in its prompt, as written —"
 				},
 				{
 					"id": "burn-remap",

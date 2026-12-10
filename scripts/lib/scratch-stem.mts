@@ -20,15 +20,19 @@ export const stemLine = (stem: string, paths: (text: string) => string) =>
 		`Scratch stem: \`${stem}\`. End every scratch file name you choose in \`-${stem}\` before the extension — \`notes-${stem}.md\` — whatever writes it: Write, a shell redirect, a script (\`docs/agents/rules/job-dir-scratch.txt\`).`,
 	);
 
-export function namedStems(prompt: string, session: string): string[] {
-	if (!session) return [];
+export function namedStem(prompt: string, session: string): string | null {
+	if (!session) return null;
 	const own = reviewSuffix(session).slice(1);
-	return [...prompt.matchAll(STEM_LINE_RE)]
-		.map((m) => requiredGroup(m, 1, STEM_LINE_RE))
-		.filter(
-			(stem) => stem.startsWith(own) && TAG_RE.test(stem.slice(own.length)),
-		);
+	for (const m of prompt.matchAll(STEM_LINE_RE)) {
+		const stem = requiredGroup(m, 1, STEM_LINE_RE);
+		if (stem.startsWith(own) && TAG_RE.test(stem.slice(own.length)))
+			return stem;
+	}
+	return null;
 }
+
+export const carriesStemLine = (prompt: string) =>
+	/^Scratch stem: `/m.test(prompt);
 
 export function hasStemEnding(name: string, session: string): boolean {
 	const suffix = reviewSuffix(session);

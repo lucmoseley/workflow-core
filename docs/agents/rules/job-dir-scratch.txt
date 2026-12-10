@@ -16,7 +16,9 @@ A SUBAGENT ENDS ITS NAMES IN THE SCRATCH STEM ITS PROMPT NAMES — `c1167-66a5e2
 Every agent of one session shares its id, so the eight characters alone collide
 between parallel agents, and that refusal watches only `Write`, never a shell
 or a script (#7432). `scripts/guard-dispatch.js` refuses a
-dispatch whose agent has a shell until its prompt names a stem of its own.
+dispatch whose agent has a shell until its prompt names a stem of its own: a
+line `Scratch stem: `<the session id's first eight characters>-<six hex digits>`.`
+no earlier dispatch of the session used.
 
 ONE THING BREAKS UNDER THE JOB DIR, and it is not `gh`'s fault — falsified at
 mantahostels#2688: `gh` reads a resolved job-dir path fine, piped stdin
