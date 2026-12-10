@@ -10899,10 +10899,11 @@ function trackExport(walk, own, segIdx) {
 	);
 	const sure =
 		!shadowed &&
-		isSureAssignment(
-			{ parsed: walk.parsed, segIdx },
-			walk.bindings.coprocRedefinable,
-		);
+		(walk.scope.replaying === true ||
+			isSureAssignment(
+				{ parsed: walk.parsed, segIdx },
+				walk.bindings.coprocRedefinable,
+			));
 	const chainEnd = sure || shadowed ? null : andChainEnd(walk, segIdx);
 	const args = exportArgs(rest, walk.scope.spans).filter(({ name }) =>
 		GIT_ENV_NAME.test(name),

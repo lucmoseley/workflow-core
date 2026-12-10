@@ -10190,6 +10190,23 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		).toEqual([WORKTREE, SHARED]);
 	});
 
+	it("settles a function body's export on each replay as it settles a like assignment there (#7247)", () => {
+		const replayed = (command: string) =>
+			walkGitWith(
+				command,
+				{ scope: "repo" },
+				{ everyPass: { onSpent: noop } },
+			).calls.map((c) => c.tree);
+		expect(
+			replayed(
+				`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`,
+			),
+		).toEqual([SHARED, WORKTREE, SHARED, WORKTREE, SHARED]);
+		expect(
+			replayed(`f() { d=${WORKTREE}/.git; GIT_DIR=$d git checkout x; }; f; f`),
+		).toEqual([WORKTREE, SHARED, WORKTREE, SHARED, WORKTREE, SHARED]);
+	});
+
 	const judgedBareAndInC = (command: string) =>
 		[command, `bash -c '${command}'`].map((run) =>
 			walkGitRun(run, { scope: "repo", strict: true, unwrap: true }).calls.map(
