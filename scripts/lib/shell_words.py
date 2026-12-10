@@ -12,14 +12,20 @@ VALUED_FLAGS_OF_WRAPPER = {
     "timeout": ("-k", "-s"),
     "nice": ("-n",),
     "ionice": ("-c", "-n", "-p"),
-    "sudo": ("-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U"),
+    "sudo": ("-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U", "-R", "-T")
+    + ("--user", "--group", "--close-from", "--chdir", "--host", "--prompt")
+    + ("--role", "--type", "--other-user", "--chroot", "--command-timeout"),
 }
 WRAPPERS_WITH_OPERAND = ("timeout",)
 SHELLS = ("bash", "sh")
 VALUED_SHELL_OPTIONS = ("-o", "+o", "-O", "+O", "--rcfile", "--init-file")
 INLINE_FLAG = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
 INTERPRETERS = ("node", "bash")
-GIT_VALUED_OPTIONS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace")
+GIT_VALUED_OPTIONS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace") + (
+    "--config-env",
+    "--attr-source",
+    "--super-prefix",
+)
 BG_RUN = "bg-run.sh"
 LAUNCHER = "resolve-core.js"
 HEREDOC = re.compile(r"<<-?[ \t]*\\?(['\"]?)([^\s'\"\\;&|()<>]+)\1")

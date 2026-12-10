@@ -132,6 +132,7 @@ def test_heredoc_bodies_are_handed_back_in_order(cmd, want):
             id="bg-run-wait",
         ),
         pytest.param(["sudo", "-u", "x", "-E", "a"], ["a"], id="sudo"),
+        pytest.param(["sudo", "--user", "x", "-T", "9", "a"], ["a"], id="sudo-long"),
         pytest.param(["setsid", "nohup"], [], id="wrappers-only"),
     ],
 )
@@ -168,6 +169,7 @@ def test_a_scripts_arguments_are_read_past_its_interpreter_and_launcher(words, w
     [
         pytest.param(["git", "-C", "/w", "-c", "a=b", "log"], "log", id="valued"),
         pytest.param(["git", "--git-dir", "/w/.git", "push"], "push", id="git-dir"),
+        pytest.param(["git", "--attr-source", "t", "log"], "log", id="attr-source"),
         pytest.param(["git", "--no-pager", "diff"], "diff", id="flag"),
         pytest.param(["X=1", "/usr/bin/git", "show"], "show", id="by-path"),
         pytest.param(["git"], None, id="bare"),

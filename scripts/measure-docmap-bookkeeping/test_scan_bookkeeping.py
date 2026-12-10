@@ -53,6 +53,10 @@ def test_bookkeeping_routes_stay_separated():
     assert route("git diff -- docs/doc-map.md") == "git_history"
     assert route("node scripts/session-arbiter.js claim docs/doc-map.md") == "arbiter"
     assert route("wc -l docs/doc-map.md") == "size"
+
+
+# #7449
+def test_git_with_a_dir_option_routes_as_routes_stay_separated_plain_git_does():
     assert classify("git -C /w log -- docs/doc-map.md", DOCMAP) == (
         "git_history",
         "log",
