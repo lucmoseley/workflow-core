@@ -3,6 +3,7 @@ const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { requiredGroup } = require("./regex-group.mts");
+const { citedIssues } = require("./cited-issues.js");
 const { caught } = require("./caught.js");
 const { readJsonl } = require("./jsonl.js");
 const { shortJobId } = require("./job-paths.js");
@@ -36,8 +37,6 @@ const NAME_WORD_RE = /^[A-Za-z]\S*(?=\s)/;
 
 const SLOT_RE = /^[\s,]*((?:#?\d+(?!\w)[\s,]*)*)/;
 
-const HASH_ISSUE_RE = /(?<![\w&#])#(\d+)\b/g;
-
 /**
  * @param {string} prompt
  * @returns {number[]}
@@ -49,8 +48,7 @@ function issuesIn(prompt) {
 	const slot = (rest.match(SLOT_RE)?.[1]?.match(/\d+/g) || []).map(Number);
 	const args =
 		commandOf(body) === "wayfinder" && slot.length > 1 ? slot.slice(1) : slot;
-	const named = [...prompt.matchAll(HASH_ISSUE_RE)].map((m) => Number(m[1]));
-	return [...new Set([...args, ...named])];
+	return [...new Set([...args, ...citedIssues(prompt)])];
 }
 
 /**
