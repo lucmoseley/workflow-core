@@ -52,15 +52,23 @@ describe("bucketOf", () => {
 describe("partSuitePeak", () => {
 	const named1 = { kind: "named", files: 1, now: NOW } as const;
 
-	it("is the nearest-rank p99 of the bucket's peaks", () => {
-		expect(partSuitePeak(lines(200), named1)).toEqual({
+	it("is the nearest-rank p99 of the bucket's peaks where that tops its last 200", () => {
+		const newestSmallest = lines(300).reverse();
+		expect(partSuitePeak(newestSmallest, named1)).toEqual({
 			kind: "named",
 			sizedBy: "named",
-			p99Mb: 198,
-			samples: 200,
+			p99Mb: 297,
+			samples: 300,
 			bucket: "1",
 		});
-		expect(partSuitePeak(lines(30), named1)?.p99Mb).toBe(30);
+	});
+
+	it("follows a step up to the highest of its last 200 runs, until 200 more pass (#7333)", () => {
+		const before = lines(1000, { sum: 1000 });
+		const stepped = [...before, line({ sum: 1500 })];
+		expect(partSuitePeak(stepped, named1)?.p99Mb).toBe(1500);
+		const passed = [...stepped, ...lines(200, { sum: 1000 })];
+		expect(partSuitePeak(passed, named1)?.p99Mb).toBe(1000);
 	});
 
 	it("is none under the minimum sample count", () => {
