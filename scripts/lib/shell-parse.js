@@ -45,6 +45,7 @@ const {
 	isLastpipeMaybeFlagged,
 	allexportFlagged,
 	keywordFlagged,
+	UNREAD_EXPANSION,
 	SHELLS,
 	programSource,
 	SCOPE_MARK,
@@ -9829,7 +9830,6 @@ const isKeywordMaybeOn = ({ subject }, vars) =>
 	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
 
 const KEYWORD_OPTION_SETTERS = new Set(["set", "shopt"]);
-const UNREAD_EXPANSION = /[{*?[]/;
 const SAME_SHELL_RUNNERS = new Set([".", "source", "eval"]);
 
 /**
@@ -12133,7 +12133,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").ScriptLaunch} ScriptLaunch
  */
 
-/** @typedef {Unwrapped & { stdin: string | null, wordAt?: (number | null)[] }} PendingRun */
+/** @typedef {Unwrapped & { stdin: string | null, wordAt?: (number | null)[], keyword?: true }} PendingRun */
 
 /**
  * @param {string[]} words
@@ -12189,7 +12189,7 @@ function unwrapArgv(argv) {
 }
 
 /**
- * @param {Unwrapped & Pick<PendingRun, "wordAt">} run
+ * @param {Unwrapped & Pick<PendingRun, "wordAt" | "keyword">} run
  * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null, fromArgv: boolean, keyword: boolean }} with
  * @returns {Unwrapped}
  */
@@ -12289,7 +12289,7 @@ const buildBareRun = (words) => ({
 });
 
 /**
- * @param {Unwrapped & Pick<PendingRun, "wordAt">} run
+ * @param {Unwrapped & Pick<PendingRun, "wordAt" | "keyword">} run
  * @param {string[]} judged
  * @param {PendingRun[]} pending
  * @param {{ stdin?: string | null, fromArgv?: boolean, keyword?: boolean }} [launch]
@@ -12302,10 +12302,10 @@ const buildStrip = (
 	{ stdin = null, fromArgv = false, keyword = false } = {},
 ) => ({
 	ws: [...run.words],
+	keyword: keyword || run.keyword === true,
 	wordAt:
 		run.wordAt ?? run.words.map((_, i) => (run.launched === null ? i : null)),
 	fromArgv,
-	keyword,
 	judged,
 	inEnv: false,
 	unplacedReset: run.unplacedReset ?? false,
@@ -12463,8 +12463,8 @@ function queuePastVanishableHead(st, first, spans) {
 		isSetInScript(st.scriptVars, first)
 	)
 		return "done";
-	st.pending.unshift(
-		buildPendingRun(st, {
+	st.pending.unshift({
+		...buildPendingRun(st, {
 			words: st.ws.slice(1),
 			wordAt: st.wordAt.slice(1),
 			leading: [],
@@ -12476,7 +12476,8 @@ function queuePastVanishableHead(st, first, spans) {
 			envClears: [],
 			vars: st.scriptVars,
 		}),
-	);
+		keyword: true,
+	});
 	return "done";
 }
 
@@ -12650,6 +12651,7 @@ const buildPendingRun = (
 	stdin,
 	...(st.unplacedReset && { unplacedReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
+	...(st.keyword && { keyword: /** @type {const} */ (true) }),
 	scriptVars: vars,
 	scriptEnv: st.scriptEnv,
 	fallback: likelierFallback(st.fallback, fallback),
@@ -12877,6 +12879,17 @@ const isUnexport = (head, flags) =>
 		flags.some((f) => /^\+\w*x/.test(f)));
 
 /**
+ * #7357
+ * @param {string} w @param {string[]} spans
+ */
+function passesShellopts(w, spans) {
+	const at = parseAssignment(w);
+	if (at !== null) return w.slice(0, at.nameEnd) === "SHELLOPTS";
+	const { text, known } = literal(w, spans);
+	return !known || UNREAD_EXPANSION.test(text) || text.startsWith("SHELLOPTS=");
+}
+
+/**
  * @param {Strip} st
  * @param {ReceivedScript & { from: number[], flags: (string | null)[] }} source
  * @param {string[]} spans
@@ -12889,7 +12902,10 @@ function runScript(st, { script, marked, from, flags }, spans) {
 		isLastpipeMaybeFlagged(flags) ||
 		st.lastpipeEnv ||
 		hasLastpipeAssignment(st.wrapperWords, spans);
-	const launchedKeyword = st.keyword || keywordFlagged(flags);
+	const launchedKeyword =
+		st.keyword ||
+		keywordFlagged(flags) ||
+		st.wrapperWords.some((w) => passesShellopts(w, spans));
 	const entry = outer?.entry ?? {
 		wrapperWords: [...st.wrapperWords],
 		envClears: [...st.envClears],

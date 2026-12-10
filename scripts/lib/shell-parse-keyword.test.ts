@@ -58,6 +58,9 @@ describe("bash's keyword option, which makes every NAME=value word an assignment
 		["bash -k -c 'git commit'", true],
 		["bash -o keyword -c 'git commit'", true],
 		["x=word; bash -o key$x -c 'git commit'", true],
+		["env $v bash -c 'git commit'", true],
+		["env -u X $v bash -c 'git commit'", true],
+		["env A=$x bash -c 'git commit'", false],
 		["bash -e -c 'git commit'", false],
 		["bash -o pipefail -c 'git commit'", false],
 	])("reads keyword mode for the -c script of %s as %s", (command, on) => {

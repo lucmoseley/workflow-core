@@ -823,6 +823,8 @@ function allexportFlagged(flags) {
 	return on;
 }
 
+const UNREAD_EXPANSION = /[{*?[]/;
+
 /** #7357 @param {(string | null)[]} flags */
 function keywordFlagged(flags) {
 	const { options, unknown } = parseShellOptions(flags);
@@ -835,7 +837,7 @@ function keywordFlagged(flags) {
 					(o.name === "-o" &&
 						(typeof o.value !== "string" ||
 							o.value === "keyword" ||
-							/[{*?[]/.test(o.value)))),
+							UNREAD_EXPANSION.test(o.value)))),
 		)
 	);
 }
@@ -1848,6 +1850,7 @@ module.exports = {
 	isLastpipeMaybeFlagged,
 	allexportFlagged,
 	keywordFlagged,
+	UNREAD_EXPANSION,
 	SHELLS,
 	stepGitOptions,
 	ghCall,

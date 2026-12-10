@@ -395,6 +395,9 @@ describe("an escape set past the command word under bash's keyword option (#7357
 		"x=word; shopt -so key$x; git commit WFC_ALLOW_BRANCH=1",
 		"x=word; bash -o key$x -c 'git commit WFC_ALLOW_BRANCH=1'",
 		". ./f; git commit WFC_ALLOW_BRANCH=1",
+		`v=SHELLOPT; x=word; env ${braced("v")}S=key$x bash -c 'git commit WFC_ALLOW_BRANCH=1'`,
+		"env SHELLOPT{S,S}=key{word,word} bash -c 'git commit WFC_ALLOW_BRANCH=1'",
+		"env $v bash -c 'git commit WFC_ALLOW_BRANCH=1'",
 		"bash -c 's=set; $s -o key$x; git commit WFC_ALLOW_BRANCH=1'",
 	])("%s is refused", (command) => {
 		expect(denial(command)).toContain(FRAMING);
