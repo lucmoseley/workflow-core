@@ -4134,10 +4134,11 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 	const isDir = (p: string) => !p.startsWith("/missing");
 	const last = (command: string, from = "/start") =>
 		walkMap(command, (c) => c.cwds, { cwd: from, isDir }).at(-1);
-	const ghCwds = (command: string) =>
+	const ghCwds = (command: string, vars: Record<string, string> = {}) =>
 		walkMap(command, (c) => ({ head: c.words[0], cwds: c.cwds }), {
 			cwd: "/start",
 			isDir,
+			vars,
 		}).find((r) => r.head === "gh")?.cwds;
 
 	it("keeps where a cd that may not have run or failed left it", () => {
@@ -4875,12 +4876,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"widens a loop entry at an unread splice nested in its body, %s (#7258)",
 		(body, value) => {
 			const command = `bash -c "cd /y; for i in a b; do gh y; ${body}; done\n:"`;
-			const dirs = walkMap(
-				command,
-				(c) => ({ head: c.words[0], cwds: c.cwds }),
-				{ cwd: "/start", isDir, vars: { X: value } },
-			).find((r) => r.head === "gh")?.cwds;
-			expect(dirs).toEqual(["/y", ""]);
+			expect(ghCwds(command, { X: value })).toEqual(["/y", ""]);
 		},
 	);
 	it.each([
@@ -4890,16 +4886,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"judges an env splice in a loop body by the word it makes, X=%s (#7270)",
 		(value, cwds) => {
 			const command = `bash -c "cd /y; for i in a b; do gh y; echo $X; done\n:"`;
-			const dirs = walkMap(
-				command,
-				(c) => ({ head: c.words[0], cwds: c.cwds }),
-				{
-					cwd: "/start",
-					isDir,
-					vars: { X: value },
-				},
-			).find((r) => r.head === "gh")?.cwds;
-			expect(dirs).toEqual(cwds);
+			expect(ghCwds(command, { X: value })).toEqual(cwds);
 		},
 	);
 	it.each([

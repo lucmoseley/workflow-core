@@ -6189,6 +6189,11 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 	const stack = [];
 	/** @type {(ScriptSnapshot & ApartSpan)[]} */
 	const apart = [];
+	const escapeEnclosing = () => {
+		const escaped = escapedEnclosing(stack, apart);
+		stack.splice(0, stack.length, ...escaped.stack);
+		apart.splice(0, apart.length, ...escaped.apart);
+	};
 	/** @param {string} typed @param {number} segIdx */
 	const stepScriptSegment = (typed, segIdx) => {
 		const mark = scopeMarkAt(parsed, segIdx);
@@ -6214,11 +6219,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 			stack.length,
 			...withEnclosingRebinding(stack, step.rebinding),
 		);
-		if (step.rebinding.movesCwd) {
-			const escaped = escapedEnclosing(stack, apart);
-			stack.splice(0, stack.length, ...escaped.stack);
-			apart.splice(0, apart.length, ...escaped.apart);
-		}
+		if (step.rebinding.movesCwd) escapeEnclosing();
 	};
 	/** @type {ScriptMoves[]} */
 	const bodyMoves = [];
@@ -6238,11 +6239,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 		});
 		if (segIdx < doubtUntil)
 			state = { ...state, chdirs: [...state.chdirs, LOST_CHDIR] };
-		if (isSpliceUnread(parsed, segIdx, scriptScope)) {
-			const escaped = escapedEnclosing(stack, apart);
-			stack.splice(0, stack.length, ...escaped.stack);
-			apart.splice(0, apart.length, ...escaped.apart);
-		}
+		if (isSpliceUnread(parsed, segIdx, scriptScope)) escapeEnclosing();
 		if (call && before) {
 			const where = { parsed, segIdx: call.head, spans };
 			state = doubtScriptCall(state, bodyMoves, before, where);
