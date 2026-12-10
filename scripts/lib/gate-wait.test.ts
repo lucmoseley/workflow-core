@@ -492,7 +492,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 			out: { write: (text: string) => said.push(text) },
 		});
 		expect(said.join("")).toContain(
-			"against ~1750 MB, the rung of a named part-suite of 1 file(s), whose p99 peak over 683 runs in 7 days is 609 MB",
+			"against ~1750 MB, the rung of a named part-suite of 1 file(s), whose 683 runs in 7 days peak at 609 MB",
 		);
 	});
 

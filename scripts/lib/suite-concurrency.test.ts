@@ -2967,7 +2967,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 		});
 		for (const figure of [
 			"named part-suite of 1 file(s)",
-			"p99 peak over 683 runs in 7 days is 609 MB",
+			"683 runs in 7 days peak at 609 MB",
 			`~${PeakRung} MB`,
 			"less 300 MB",
 		])
@@ -2992,7 +2992,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 			peak: { sizedBy: "named", wrapperGapMb: 180 },
 		});
 		expect(text).toContain(
-			"charged 609 MB: the p99 peak of 683 named runs of that size in 7 days, plus 180 MB its wrapper's median peak runs above theirs",
+			"charged 609 MB: the peak of 683 named runs of that size in 7 days, the higher of their p99 peak and the highest of the last 200, plus 180 MB its wrapper's median peak runs above theirs",
 		);
 	});
 
