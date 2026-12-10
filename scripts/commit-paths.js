@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // cli-args-exempt: #1161
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const { spawnGitSync } = require("./lib/git.js");
 const { childStatus } = require("./lib/signal-status.js");
@@ -17,7 +17,7 @@ const { isUnder } = require("./lib/is-under.mts");
 const { numstatPaths } = require("./lib/patch-files.js");
 const { notInTree } = require("./lib/patch-in-tree.js");
 const { formatHeader, parseHeader } = require("./lib/hunk-header.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { caught, ignoreFailure } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const {
@@ -1081,12 +1081,11 @@ function isHoldArmed() {
  * @param {"--due"|"--pre-lock"} mode
  */
 const runHold = (root, env, mode) =>
-	spawnSync(process.execPath, [MUTATION_HOLD, mode], {
+	spawnRaw(process.execPath, [MUTATION_HOLD, mode], {
 		cwd: root,
 		env,
 		stdio: ["ignore", "pipe", "pipe"],
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
+		timeout: NO_TIMEOUT,
 	});
 
 /**
@@ -1397,12 +1396,11 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 	err(
 		`${NAME}: running the pre-commit hook's gates but its slow ones, before ${slowLabel}.\n`,
 	);
-	const r = spawnSync("sh", ["-c", 'sh -e "$1" </dev/null 2>&1', "sh", gates], {
+	const r = spawnRaw("sh", ["-c", 'sh -e "$1" </dev/null 2>&1', "sh", gates], {
 		cwd: root,
 		env: { ...gatesEnv, GIT_INDEX_FILE: index, WFC_GATE_RECORD: record },
 		stdio: ["ignore", "pipe", "inherit"],
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
+		timeout: NO_TIMEOUT,
 	});
 	fs.rmSync(gates, { force: true });
 	if (r.status === 0) return promoteGateRecord(record);

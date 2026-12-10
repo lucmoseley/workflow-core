@@ -66,7 +66,7 @@ function writeStubChecker(file, spec) {
  * @param {string} _file
  * @param {string[]} args
  * @param {{ timeout?: number }} [options]
- * @returns {import("node:child_process").SpawnSyncReturns<string>}
+ * @returns {ReturnType<typeof import("./child-spawn.js").spawnRaw>}
  */
 function inProcessSpawn(_file, args, options = {}) {
 	const [shim = "", ...argv] = args;
@@ -74,8 +74,6 @@ function inProcessSpawn(_file, args, options = {}) {
 	const r = require(shim).answer(argv, options.timeout);
 	if ("timedOut" in r)
 		return {
-			pid: 0,
-			output: [null, "", ""],
 			stdout: "",
 			stderr: "",
 			status: null,
@@ -85,12 +83,11 @@ function inProcessSpawn(_file, args, options = {}) {
 			}),
 		};
 	return {
-		pid: 0,
-		output: [null, r.stdout, r.stderr],
 		stdout: r.stdout,
 		stderr: r.stderr,
 		status: r.status,
 		signal: null,
+		error: undefined,
 	};
 }
 

@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
+const {
+	NO_TIMEOUT,
+	spawnRaw,
+} = require("../../../../scripts/lib/child-spawn.js");
 const { findFiledLine } = require("../../../../scripts/lib/filed-line.js");
 const {
 	buildScriptFilerArgv,
@@ -422,7 +425,7 @@ const runChild = (cwd, args, env, timeout) => {
 	const [command, ...rest] = args;
 	if (command === undefined) throw new Error("runChild was given no command");
 	return reported(
-		spawnSync(command, rest, { cwd, encoding: "utf8", env, timeout }),
+		spawnRaw(command, rest, { cwd, env, timeout: timeout ?? NO_TIMEOUT }),
 	);
 };
 
@@ -434,7 +437,7 @@ const runChild = (cwd, args, env, timeout) => {
 const runGit = (cwd, args, env) =>
 	reported(spawnGitSync(args, { cwd, encoding: "utf8", env }));
 
-/** @param {import("node:child_process").SpawnSyncReturns<string>} r */
+/** @param {{ status: number | null, signal?: NodeJS.Signals | null, stdout?: string, stderr?: string, error?: Error }} r */
 const reported = (r) => ({
 	status: childStatus(r.status, r.signal, 1),
 	output: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? String(r.error) : ""}`,

@@ -52,7 +52,11 @@ const SPAWNS = new Set([
 	"execFile",
 	"execFileSync",
 	"execSync",
+	"runTickChild",
 	"spawn",
+	"spawnChild",
+	"spawnOrThrow",
+	"spawnRaw",
 	"spawnSync",
 ]);
 const WRAPPER = /^(?:git|gh|sh)(?:[A-Z]\w*)?$|^(?:exec|spawn)Git\w*$/;

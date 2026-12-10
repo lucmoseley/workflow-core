@@ -1,4 +1,4 @@
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./child-spawn.js");
 
 const RESOLVE_CORE_SCRIPT = `
 try {
@@ -12,9 +12,8 @@ class CoreUnresolved extends Error {}
 
 /** @param {string} dir @param {number} timeoutMs @returns {string} */
 function resolveTreeCore(dir, timeoutMs) {
-	const r = spawnSync(process.execPath, ["-e", RESOLVE_CORE_SCRIPT], {
+	const r = spawnRaw(process.execPath, ["-e", RESOLVE_CORE_SCRIPT], {
 		cwd: dir,
-		encoding: "utf8",
 		stdio: ["ignore", "pipe", "pipe"],
 		timeout: timeoutMs,
 	});
