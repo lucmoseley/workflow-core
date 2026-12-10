@@ -81,10 +81,17 @@ sp_in_core_repo() {
   [[ "${own#*$'\n'}" == "$here" ]]
 }
 
+# #7327
+_sp_only_in_core() {
+  local top
+  top="$(_sp_repo_common "$PWD")" && top="${top%%$'\n'*}" || top="$PWD"
+  [[ ! -e "$top/$1" && -e "$2/$1" ]]
+}
+
 script_path() {
   local root
   _sp_root_into root
-  if sp_in_core_repo; then
+  if sp_in_core_repo && ! _sp_only_in_core "scripts/$1" "$root"; then
     printf 'scripts/%s' "$1"
   else
     sp_shell_word "$root/scripts/$1"
@@ -94,7 +101,7 @@ script_path() {
 doc_path() {
   local root
   _sp_root_into root
-  if sp_in_core_repo; then
+  if sp_in_core_repo && ! _sp_only_in_core "docs/$1" "$root"; then
     printf 'docs/%s' "$1"
   else
     sp_shell_word "$root/docs/$1"
@@ -102,13 +109,10 @@ doc_path() {
 }
 
 resolve_script_paths() {
-  local LC_ALL=C text root out='' seen='' whole pre edge dot dir rest name
+  local LC_ALL=C text root out='' seen='' whole pre edge dot dir rest name core=''
   _sp_read_stdin text
   _sp_root_into root
-  if sp_in_core_repo; then
-    printf '%s' "$text"
-    return 0
-  fi
+  sp_in_core_repo && core=1
   local re='(^|[^A-Za-z0-9_./$}-])(\./)?(scripts|docs)/([A-Za-z0-9_*.-][A-Za-z0-9_*./-]*)'
   # #6028
   while [[ "$text" =~ $re ]]; do
@@ -121,6 +125,7 @@ resolve_script_paths() {
     name="${rest%"${rest##*[!.]}"}"
     out+="$pre$edge"
     if [[ -n "$name" && "$_SP_HOST_OWNED" != *$'\n'"$dir/$name"$'\n'* && -e "$root/$dir/$name" ]] &&
+      ! { [[ -n "$core" ]] && ! _sp_only_in_core "$dir/$name" "$root"; } &&
       ! [[ "$seen$pre$edge" =~ resolve-core\.js[[:blank:]]+$ ]]; then
       out+="$(sp_shell_word "$root/$dir/$name")${rest:${#name}}"
     else

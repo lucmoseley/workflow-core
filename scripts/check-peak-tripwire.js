@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check");
+const { now } = require("./lib/clock.js");
 const {
 	describeTrip,
+	futureStamps,
 	readTripwire,
 	rearmCommands,
 } = require("./lib/peak-tripwire.js");
@@ -30,6 +32,12 @@ runCheck({
 			warnings.push({
 				tag: "JOURNAL-BLIND",
 				line: `the peak tripwire is blind, so part-suites are judged on the ladder: ${t.unread.why}; \`${status}\` shows the last check.`,
+			});
+		const ahead = futureStamps(t, now());
+		if (ahead.length > 0)
+			warnings.push({
+				tag: "FUTURE-STAMP",
+				line: `the peak tripwire's state carries ${ahead.map((s) => `${s.field} ${s.at}`).join(", ")}, later than now: a process with its clock ahead wrote it against this host's markers; \`${status}\` shows the state, and \`${arm}\` rewrites a future armedAt or trippedAt.`,
 			});
 		if (warnings.length === 0) {
 			const okLine = "peak tripwire armed";

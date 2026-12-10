@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { openBeforeHold } from "./lib/direct-run.js";
 import {
 	dirs,
 	fakeFs,
@@ -20,7 +21,7 @@ import {
 	wholeRepo,
 } from "./lib/run-vitest-testkit.ts";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
-import { queueSeat } from "./lib/suite-queue.js";
+import { directMark, queueSeat } from "./lib/suite-queue.js";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -525,5 +526,120 @@ describe("a waiter that is KILLED, not resolved (mantahostels#2034)", {
 				pid: child.pid,
 			},
 		]);
+	});
+});
+
+describe("an unqueued run's direct marker, from its start to its exit (#7323)", () => {
+	it("holds its admitted peak while it runs, read before the marker is written, and drops it on exit", async () => {
+		const queueDir = path.join(qdir(), "wfc-suite-queue");
+		const directDir = path.join(path.dirname(queueDir), "wfc-suite-direct");
+		const marker = path.join(directDir, `wfc-suite-queue-${process.pid}.json`);
+		const markedAtAdmission: boolean[] = [];
+		let held: unknown;
+		const { spawnFn, calls } = spawnReturning({ code: 0 });
+		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+		try {
+			await main([SHARED_FLAG, "scripts/a.test.ts"], {
+				spawnFn: (...args: Parameters<typeof spawnFn>) => {
+					held = JSON.parse(fs.readFileSync(marker, "utf8"));
+					return spawnFn(...args);
+				},
+				readAdmission: () => {
+					markedAtAdmission.push(fs.existsSync(marker));
+					return {
+						mode: "peak",
+						kind: "named",
+						sizedBy: "named",
+						bucket: "1",
+						p99Mb: 900,
+						rungMb: 2200,
+						climbMb: 0,
+						samples: 30,
+					};
+				},
+				root: repo(),
+				fs: fakeFs(),
+				out: { write: () => true },
+				queueDir,
+			});
+		} finally {
+			stdout.mockRestore();
+		}
+		expect(calls).toHaveLength(1);
+		expect(markedAtAdmission).toEqual([false]);
+		expect(held).toMatchObject({
+			pid: process.pid,
+			spawned: true,
+			part: true,
+			files: 1,
+			chargeMb: 900,
+		});
+		expect(fs.existsSync(marker)).toBe(false);
+	});
+
+	it("holds the marker its entry opened before the load hold, and drops that one on exit", async () => {
+		const queueDir = path.join(qdir(), "wfc-suite-queue");
+		const marker = path.join(
+			path.dirname(queueDir),
+			"wfc-suite-direct",
+			`wfc-suite-queue-${process.pid}.json`,
+		);
+		const opened = directMark({
+			weight: { resolvedFiles: 1, wholeSlot: false },
+			queueDir,
+		});
+		let held = false;
+		const { spawnFn } = spawnReturning({ code: 0 });
+		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+		try {
+			await main([SHARED_FLAG, "scripts/a.test.ts"], {
+				spawnFn: (...args: Parameters<typeof spawnFn>) => {
+					held = fs.existsSync(marker);
+					return spawnFn(...args);
+				},
+				direct: { mark: opened, admission: null },
+				root: repo(),
+				fs: fakeFs(),
+				out: { write: () => true },
+				queueDir,
+			});
+		} finally {
+			stdout.mockRestore();
+		}
+		expect(held).toBe(true);
+		expect(fs.existsSync(marker)).toBe(false);
+	});
+
+	it("opens the marker before the reap and load hold, keeps it through a refused hold, and leaves it on exit", async () => {
+		const queueDir = path.join(qdir(), "wfc-suite-queue");
+		const marker = path.join(
+			path.dirname(queueDir),
+			"wfc-suite-direct",
+			`wfc-suite-queue-${process.pid}.json`,
+		);
+		const exits: (() => void)[] = [];
+		const heldWith: boolean[] = [];
+		const code = await openBeforeHold(
+			["scripts/a.test.ts"],
+			() => {
+				heldWith.push(fs.existsSync(marker));
+				return Promise.resolve(1);
+			},
+			{ queueDir, onExit: (leave) => exits.push(leave) },
+		);
+		expect(code).toBe(1);
+		expect(heldWith).toEqual([true]);
+		expect(fs.existsSync(marker)).toBe(true);
+		for (const leave of exits) leave();
+		expect(fs.existsSync(marker)).toBe(false);
+		await openBeforeHold(
+			["--queue", "scripts/a.test.ts"],
+			() => {
+				heldWith.push(fs.existsSync(marker));
+				return Promise.resolve(0);
+			},
+			{ queueDir },
+		);
+		expect(heldWith).toEqual([true, false]);
 	});
 });

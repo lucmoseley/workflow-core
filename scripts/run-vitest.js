@@ -62,6 +62,11 @@ const {
 const { partKindOfRoute } = require("./lib/part-suite-peak.js");
 const { readOwnPaths, readOwnWork } = require("./lib/own-work.js");
 const idSeam = require("./lib/session-id.js");
+const {
+	admissionOf,
+	openBeforeHold,
+	openDirect,
+} = require("./lib/direct-run.js");
 const { monotonicMs } = require("./lib/clock.js");
 const {
 	queueExitLogPath,
@@ -742,7 +747,13 @@ function runOnce(
 		const spawnedAt = Date.now();
 		const spawnedAtMono = performance.now();
 		const machineStart = sampleCpu();
-		onSpawn(admission?.mode === "peak" ? { chargeMb: admission.p99Mb } : {});
+		onSpawn({
+			...(admission?.mode === "peak" ? { chargeMb: admission.p99Mb } : {}),
+			weight: {
+				resolvedFiles: weighed.resolvedFiles ?? null,
+				wholeSlot: weighed.wholeSlot === true,
+			},
+		});
 
 		child.on("error", (error) => {
 			err.write(spawnFault(bin, error, depsRoot));
@@ -931,19 +942,6 @@ const admissionFields = (admission) =>
 
 /** @param {PartAdmission|null} admission */
 const markerAdmission = (admission) => (admission ? { admission } : {});
-
-/**
- * @param {PartAdmission|null} admitted
- * @param {((words: string[]) => PartAdmission|null)|null} readAdmission
- * @param {{ wholeSlot?: boolean }} weighed
- * @param {string[]|null|undefined} words
- * @returns {PartAdmission|null}
- */
-function admissionOf(admitted, readAdmission, weighed, words) {
-	if (admitted) return admitted;
-	if (!readAdmission || weighed.wholeSlot || idSeam.isLanderRun()) return null;
-	return readAdmission(words ?? []);
-}
 
 /**
  * @param {string[]} words
@@ -2124,7 +2122,7 @@ async function runSeated({
  * @param {string[]} [argv]
  * `queueLog` overrides where queue exits are logged (#1215); null logs none.
  *
- * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, prober?: Prober }} [options]
+ * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.js").DirectRun, prober?: Prober }} [options]
  * @returns {Promise<number>}
  */
 function main(argv = process.argv.slice(2), options = {}) {
@@ -2149,7 +2147,7 @@ function main(argv = process.argv.slice(2), options = {}) {
 	const ranged = buildNeighbourRangeNote(route, runOptions);
 	if (ranged) (options.out ?? process.stdout).write(ranged);
 	const run = (extra = {}) => runByRoute(route, { ...runOptions, ...extra });
-	if (!argv.includes(QUEUE_FLAG)) return run();
+	if (!argv.includes(QUEUE_FLAG)) return runDirect(argv, run, options);
 	const prober = options.prober ?? IN_PROCESS_PROBER;
 	const recheck = fullFlag
 		? () => null
@@ -2270,6 +2268,20 @@ function main(argv = process.argv.slice(2), options = {}) {
 
 /**
  * @param {string[]} argv
+ * @param {(extra?: { onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, admission?: PartAdmission }) => Promise<number>} run
+ * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null, direct?: import("./lib/direct-run.js").DirectRun }} options
+ * @returns {Promise<number>}
+ */
+function runDirect(argv, run, options) {
+	const { mark, admission } = options.direct ?? openDirect(argv, options);
+	return run({
+		onSpawn: mark.spawned,
+		...(admission ? { admission } : {}),
+	}).finally(mark.leave);
+}
+
+/**
+ * @param {string[]} argv
  * @returns {() => void}
  */
 function openRunRecord(argv) {
@@ -2288,22 +2300,29 @@ if (require.main === module) {
 		process.stderr.write(refusal);
 		process.exitCode = 1;
 	} else {
-		sweepAtStart();
-		sweepDeadRunRoots("vitest");
-		readAudit.sweep(os.tmpdir());
-		reapBeforeSuite();
-		openWrapperMemory(argv);
-		const dropRunRecord = openRunRecord(argv);
-		process.once("exit", dropRunRecord);
-		runPastLoadHold(holdForLoad, () =>
-			main(process.argv.slice(2), {
-				loadHold: () => holdForLoad(),
-				readAdmission: readDirectAdmission,
-				prober: childProber({ onFailure: unprobedLook }),
-				...(process.env.WFC_RUN_VITEST_BIN
-					? { bin: process.env.WFC_RUN_VITEST_BIN }
-					: {}),
-			}),
+		openBeforeHold(
+			argv,
+			(direct) => {
+				sweepAtStart();
+				sweepDeadRunRoots("vitest");
+				readAudit.sweep(os.tmpdir());
+				reapBeforeSuite();
+				openWrapperMemory(argv);
+				const dropRunRecord = openRunRecord(argv);
+				process.once("exit", dropRunRecord);
+				return runPastLoadHold(holdForLoad, () =>
+					main(process.argv.slice(2), {
+						loadHold: () => holdForLoad(),
+						readAdmission: readDirectAdmission,
+						prober: childProber({ onFailure: unprobedLook }),
+						...(direct ? { direct } : {}),
+						...(process.env.WFC_RUN_VITEST_BIN
+							? { bin: process.env.WFC_RUN_VITEST_BIN }
+							: {}),
+					}),
+				);
+			},
+			{ readAdmission: readDirectAdmission },
 		)
 			// process.exit can cut a pending stdout write on a pipe short: https://nodejs.org/api/process.html#processexit
 			.then((code) => {

@@ -42,7 +42,12 @@ function run(state?: object | string) {
 	}
 	return runInProcess(SCRIPT, ["--json"], {
 		cwd: host,
-		env: { ...process.env, GITHUB_ACTIONS: "", CLAUDE_PROJECT_DIR: host },
+		env: {
+			...process.env,
+			GITHUB_ACTIONS: "",
+			CLAUDE_PROJECT_DIR: host,
+			WFC_NOW: "2026-11-17T03:01:00.000Z",
+		},
 	});
 }
 const envelope = (r: { stdout: string }) => JSON.parse(r.stdout);
@@ -54,6 +59,19 @@ describe("check-peak-tripwire", () => {
 			expect(envelope(r).outcome).toBe("OK");
 			expect(r.stdout).not.toContain("ladder");
 		}
+	});
+
+	it("WARNs on a stamp later than now, naming the field, where the armed state's past stamps pass OK (#7332)", () => {
+		const r = run({
+			...ARMED,
+			checkedAt: "2026-11-17T03:02:00.000Z",
+			armedAt: "2026-11-17T03:02:00.000Z",
+		});
+		expect(r.status).toBe(0);
+		expect(envelope(r).outcome).toBe("WARN");
+		expect(r.stdout).toContain("checkedAt 2026-11-17T03:02:00.000Z");
+		expect(r.stdout).toContain("armedAt 2026-11-17T03:02:00.000Z");
+		expect(r.stdout).not.toContain("checkedThrough");
 	});
 
 	it("WARNs on a tripped wire, naming the re-arm route", () => {
