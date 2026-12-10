@@ -21,7 +21,7 @@ import {
 } from "./lib/run-vitest-testkit.ts";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { directMark, queueSeat } from "./lib/suite-queue.js";
-import { main } from "./run-vitest.js";
+import { main, openBeforeHold } from "./run-vitest.js";
 
 isolateEach();
 
@@ -607,5 +607,38 @@ describe("an unqueued run's direct marker, from its start to its exit (#7323)", 
 		}
 		expect(held).toBe(true);
 		expect(fs.existsSync(marker)).toBe(false);
+	});
+
+	it("opens the marker before the reap and load hold, keeps it through a refused hold, and leaves it on exit", async () => {
+		const queueDir = path.join(qdir(), "wfc-suite-queue");
+		const marker = path.join(
+			path.dirname(queueDir),
+			"wfc-suite-direct",
+			`wfc-suite-queue-${process.pid}.json`,
+		);
+		const exits: (() => void)[] = [];
+		const heldWith: boolean[] = [];
+		const code = await openBeforeHold(
+			["scripts/a.test.ts"],
+			() => {
+				heldWith.push(fs.existsSync(marker));
+				return Promise.resolve(1);
+			},
+			{ queueDir, onExit: (leave) => exits.push(leave) },
+		);
+		expect(code).toBe(1);
+		expect(heldWith).toEqual([true]);
+		expect(fs.existsSync(marker)).toBe(true);
+		for (const leave of exits) leave();
+		expect(fs.existsSync(marker)).toBe(false);
+		await openBeforeHold(
+			["--queue", "scripts/a.test.ts"],
+			() => {
+				heldWith.push(fs.existsSync(marker));
+				return Promise.resolve(0);
+			},
+			{ queueDir },
+		);
+		expect(heldWith).toEqual([true, false]);
 	});
 });
