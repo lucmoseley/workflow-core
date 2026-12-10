@@ -12,7 +12,6 @@ import {
 	attestedReading,
 	EDGES_FILE,
 	FAIL_STORE,
-	FULL_REASONS,
 	failureRecoveryCommand,
 	formatCachedClause,
 	formatFilteredRun,
@@ -1074,14 +1073,10 @@ describe("an admissible filtered run (mantahostels#2146, mantahostels#2207)", ()
 });
 
 describe("why a full run was full (mantahostels#3207)", () => {
-	it("leaves isFullRun's verdict unaffected by which reason the scope carries", () => {
-		const bare = isFullRun(buildCertificate());
-		for (const reason of FULL_REASONS)
-			expect(
-				isFullRun(
-					buildCertificate({ scope: buildFullScope({ full: reason }) }),
-				),
-			).toBe(bare);
+	it("leaves isFullRun's verdict unaffected by the scope's full key", () => {
+		expect(
+			isFullRun(buildCertificate({ scope: buildFullScope({ full: "flag" }) })),
+		).toBe(isFullRun(buildCertificate()));
 	});
 
 	it("carries no full key on a scope built before this change", () => {

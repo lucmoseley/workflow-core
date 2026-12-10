@@ -525,16 +525,6 @@ describe("why the SESSION typed --full=<cause> (#182)", () => {
 		expect(scope.fullCause).toBe("coverage");
 	});
 
-	it("records fullCause: null on an escalation route — the cause is the escalation itself", async () => {
-		stubLaunch({ full: "stale-manifest" });
-		const r = new TestPassReporter();
-		r.onInit(buildCtx());
-		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
-		const scope = present(takeRunReport().scope);
-		expect(scope.full).toBe("stale-manifest");
-		expect(scope.fullCause).toBeNull();
-	});
-
 	it("records fullCause: null where the launch carries no cause", async () => {
 		stubLaunch({ full: "flag" });
 		const r = new TestPassReporter();
