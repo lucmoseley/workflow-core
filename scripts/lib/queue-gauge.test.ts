@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildCrossingLines,
 	buildQueueLine,
+	buildWaitedText,
 	queueCrossings,
 } from "./queue-gauge.js";
 import { queueBaseline } from "./queue-log.js";
@@ -122,13 +123,17 @@ describe("the age crossing on a machine that was off", () => {
 		const booted = { floor: NOW - 30 * MIN, wakes: [] };
 		expect(queueCrossings(g, booted)).toEqual(
 			expect.objectContaining({
-				oldest: { waitedMs: 30 * MIN, offMs: 390 * MIN },
+				oldest: expect.objectContaining({
+					waitedMs: 30 * MIN,
+					frozenMs: 0,
+					beforeClockMs: 390 * MIN,
+				}),
 				age: null,
 			}),
 		);
 		const late = queueCrossings(g, { floor: NOW - 61 * MIN, wakes: [] });
 		expect(buildCrossingLines(late, EMPTY).age).toBe(
-			`queue/w0 has waited 1 h 1 min of up time, not counting 5 h 59 min the machine was off or frozen, since ${new Date(NOW - 420 * MIN).toISOString()}, past its limit of 1 h 0 min, the larger of 2 × the 7-day p90 time in queue (none) and 60 min`,
+			`queue/w0 has waited 1 h 1 min of up time, not counting 5 h 59 min before the machine clock last restarted, at boot or on a lost marker, since ${new Date(NOW - 420 * MIN).toISOString()}, past its limit of 1 h 0 min, the larger of 2 × the 7-day p90 time in queue (none) and 60 min`,
 		);
 	});
 
@@ -138,10 +143,11 @@ describe("the age crossing on a machine that was off", () => {
 			floor: 0,
 			wakes: [{ from: NOW - 60 * MIN, to: NOW - 10 * MIN, frozen: 40 * MIN }],
 		};
-		expect(queueCrossings(g, froze).oldest).toEqual({
-			waitedMs: 50 * MIN,
-			offMs: 40 * MIN,
-		});
+		const w = { waitedMs: 50 * MIN, frozenMs: 40 * MIN, beforeClockMs: 0 };
+		expect(queueCrossings(g, froze).oldest).toEqual(expect.objectContaining(w));
+		expect(buildWaitedText(w)).toBe(
+			"0 h 50 min of up time, not counting 0 h 40 min the machine was frozen",
+		);
 	});
 });
 

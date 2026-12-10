@@ -17,10 +17,10 @@ const BASELINE_FACTOR = 2;
  * @property {Waiting[]} waiting
  * @property {import("./queue-log.js").QueueBaseline} baseline
  * @typedef {{ageMs: number, depth: number}} QueueLimits
- * @typedef {{waitedMs: number, offMs: number}} UpWait
+ * @typedef {{waitedMs: number, frozenMs: number, beforeClockMs: number}} UpWait
  * @typedef {object} QueueCrossings
  * @property {QueueLimits} limits
- * @property {UpWait|null} oldest
+ * @property {(Waiting & UpWait)|null} oldest
  * @property {(Waiting & UpWait)|null} age
  * @property {number|null} depth
  */
@@ -52,8 +52,12 @@ const oldestWaiting = (waiting) =>
  * @returns {UpWait}
  */
 function upWaitOf(clock, since, now) {
-	const waitedMs = upSince(clock, since, now).ms;
-	return { waitedMs, offMs: now - since - waitedMs };
+	const up = upSince(clock, since, now);
+	return {
+		waitedMs: up.ms,
+		frozenMs: up.frozen,
+		beforeClockMs: Math.max(0, clock.floor - since),
+	};
 }
 
 /**
@@ -63,21 +67,32 @@ function upWaitOf(clock, since, now) {
  */
 function queueCrossings({ now, waiting, baseline }, clock) {
 	const limits = queueLimits(baseline);
-	const first = oldestWaiting(waiting);
-	const age = first && { ...first, ...upWaitOf(clock, first.since, now) };
+	const ref = oldestWaiting(waiting);
+	const oldest = ref && { ...ref, ...upWaitOf(clock, ref.since, now) };
 	return {
 		limits,
-		oldest: age && { waitedMs: age.waitedMs, offMs: age.offMs },
-		age: age && age.waitedMs > limits.ageMs ? age : null,
+		oldest,
+		age: oldest && oldest.waitedMs > limits.ageMs ? oldest : null,
 		depth: waiting.length > limits.depth ? waiting.length : null,
 	};
 }
 
 /** @param {UpWait} w */
-const buildWaitedText = (w) =>
-	w.offMs > 0
-		? `${formatHoursMin(w.waitedMs)} of up time, not counting ${formatHoursMin(w.offMs)} the machine was off or frozen`
-		: formatHoursMin(w.waitedMs);
+function buildWaitedText(w) {
+	const left = [
+		...(w.beforeClockMs > 0
+			? [
+					`${formatHoursMin(w.beforeClockMs)} before the machine clock last restarted, at boot or on a lost marker`,
+				]
+			: []),
+		...(w.frozenMs > 0
+			? [`${formatHoursMin(w.frozenMs)} the machine was frozen`]
+			: []),
+	];
+	return left.length === 0
+		? formatHoursMin(w.waitedMs)
+		: `${formatHoursMin(w.waitedMs)} of up time, not counting ${left.join(" or ")}`;
+}
 
 /** @param {number|null} ms */
 const span = (ms) => (ms === null ? "none" : formatHoursMin(ms));

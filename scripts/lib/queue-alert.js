@@ -92,8 +92,13 @@ function queueAlertTender(deps, markers) {
 		let record =
 			read === null || read === "torn" ? { age: false, depth: false } : read;
 		const lines = buildCrossingLines(c, g.baseline);
+		// #7481
 		const { fire, rearm } = alertStep(record, {
-			age: c.age !== null,
+			age:
+				c.age !== null ||
+				(record.age &&
+					c.oldest !== null &&
+					g.now - c.oldest.since > c.limits.ageMs),
 			depth: c.depth !== null,
 		});
 		for (const kind of fire) {

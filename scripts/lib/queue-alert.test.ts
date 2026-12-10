@@ -99,15 +99,15 @@ describe("queueAlertTender", () => {
 		expect(pass(buildGauge(70))).toEqual(["Filed #2: https://x/2"]);
 	});
 
-	it("files nothing for a wait the machine spent off, and closes on the up-time wait (#7481)", () => {
+	it("files nothing for a wait the machine spent off, and holds an open alert until the wall-clock wait is within the limit (#7481)", () => {
 		const booted = { floor: NOW - 5 * MIN, wakes: [] };
 		expect(pass(buildGauge(7 * 60), booted)).toEqual([]);
-		pass(buildGauge(7 * 60));
-		expect(pass(buildGauge(7 * 60), booted)).toEqual([
-			"queue alert: closed #1.",
-		]);
+		expect(pass(buildGauge(7 * 60))).toEqual(["Filed #1: https://x/1"]);
+		expect(pass(buildGauge(7 * 60), booted)).toEqual([]);
+		expect(open.size).toBe(1);
+		expect(pass(buildGauge(30), booted)).toEqual(["queue alert: closed #1."]);
 		expect(comments[0]).toContain(
-			"has waited 0 h 5 min of up time, not counting 6 h 55 min the machine was off or frozen at",
+			"has waited 0 h 5 min of up time, not counting 0 h 25 min before the machine clock last restarted, at boot or on a lost marker at",
 		);
 	});
 
