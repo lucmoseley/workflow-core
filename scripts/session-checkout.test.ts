@@ -609,18 +609,19 @@ const installHooks = (hooks: Record<string, string>) => {
 const ROOT = path.resolve(__dirname, "..");
 
 /* #7318 */
-const relinkOnlyRoot = () => {
+const buildRelinkOnlyRoot = () => {
 	const root = path.join(tmp, "plugin");
 	const scripts = path.join(root, "scripts");
 	fs.mkdirSync(scripts, { recursive: true });
 	fs.symlinkSync(path.join(ROOT, "scripts", "lib"), path.join(scripts, "lib"));
-	fs.symlinkSync(SCRIPT, path.join(scripts, "session-checkout.js"));
+	for (const name of ["session-checkout.js", "keep-hook-shims.js"])
+		fs.symlinkSync(path.join(ROOT, "scripts", name), path.join(scripts, name));
 	fs.writeFileSync(path.join(scripts, "post-commit-dispatch.js"), "");
 	return root;
 };
 
 const installRealHooks = (...hooks: string[]) => {
-	const root = relinkOnlyRoot();
+	const root = buildRelinkOnlyRoot();
 	installHooks(
 		Object.fromEntries(
 			hooks.map((hook) => {
