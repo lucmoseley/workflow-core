@@ -117,6 +117,7 @@ ROLL = {
     "tool:founder_tool": "FOUNDER",
 }
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
+REVIEW_WATCH = re.compile(r"watch-artefact\.js[^\n;&|]*review-")
 ASYNC_RESULT = re.compile(r"(?i)async|launched|running in the background")
 JOB_DIR_SCRATCH = "job directory's own tmp folder"
 
@@ -208,6 +209,7 @@ class Session:
         self.uses = []
         self.results = {}
         self.notifs = []
+        self.review_waits = set()
 
     def feed(self, line, r):
         if line.startswith(SKIP_PREFIXES) or r.get("isSidechain"):
@@ -273,6 +275,12 @@ class Session:
                 cls = self.bgruns.get(mw.group(1), "waits")
             elif "landing-status.js" in cmd and cls == "repo_scripts_other":
                 cls = "commit_landing"
+        if (
+            name in ("Agent", "Task")
+            and REVIEWER.match(review_key(name, inp))
+            and not inp.get("run_in_background")
+        ) or (name == "Bash" and REVIEW_WATCH.search(cmd)):
+            self.review_waits.add(b["id"])
         self.tools[b["id"]] = {
             "cls": cls,
             "start": ts,
@@ -417,19 +425,19 @@ def _binding(outstanding, tools):
         e = tools[tid]["end"] or 9e18
         if e > bend:
             best, bend = tid, e
-    return tools[best]
+    return best
 
 
-def _tool_segments(tb, ts, nts):
+def _tool_segments(tid, tb, ts, nts):
     cap = None
     if tb["name"] in ("Bash", "TaskOutput", "BashOutput") and not tb["bg"]:
         cap = tb["start"] + TOOL_CAP_S
     elif tb["cls"] == "read_edit":
         cap = tb["start"] + READ_CAP_S
     if cap is not None and nts > cap:
-        out = [(ts, cap, "tool:" + tb["cls"], None)] if cap > ts else []
-        return out + [(max(ts, cap), nts, "stall:" + tb["cls"], None)]
-    return [(ts, nts, "tool:" + tb["cls"], None)]
+        out = [(ts, cap, "tool:" + tb["cls"], tid)] if cap > ts else []
+        return out + [(max(ts, cap), nts, "stall:" + tb["cls"], tid)]
+    return [(ts, nts, "tool:" + tb["cls"], tid)]
 
 
 def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
@@ -448,7 +456,7 @@ def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
         return "model", None
     if nkind == "N":
         t = tools.get(ndata)
-        return ("bgwait:" + t["cls"]) if t else "bgwait:unknown", None
+        return ("bgwait:" + t["cls"]) if t else "bgwait:unknown", ndata
     if nkind == "P":
         return "bgwait:subagent", None
     if nkind in ("S", "SF") or (nkind == "K" and ndata.get("event") == "Stop"):
@@ -481,11 +489,12 @@ def attribute(ev, tools, msgs):
             if pending_start is not None:
                 segs.append((pending_start, ts, "model", None))
                 pending_start = None
-            segs.extend(_tool_segments(_binding(outstanding, tools), ts, nts))
+            tid = _binding(outstanding, tools)
+            segs.extend(_tool_segments(tid, tools[tid], ts, nts))
             continue
         if pending_start is None:
             pending_start = ts
-        decided, mid = _decided(
+        decided, ref = _decided(
             nkind,
             ndata,
             idle=idle,
@@ -494,7 +503,7 @@ def attribute(ev, tools, msgs):
             tools=tools,
         )
         if decided:
-            segs.append((pending_start, nts, decided, mid))
+            segs.append((pending_start, nts, decided, ref))
             pending_start = None
     return segs
 
@@ -545,8 +554,17 @@ def review_rounds(s, t0, t1):
     out = []
     for j, (st, en) in enumerate(clusters):
         nxt = clusters[j + 1][0] if j + 1 < len(clusters) else t1
-        out.append((min(en, nxt) - st) / 60)
+        out.append((st, min(en, nxt)))
     return out
+
+
+def review_blocked(s, segs, rounds):
+    tot = 0.0
+    for s0, s1, c, ref in segs:
+        if c == "bgwait:subagent" or (c == "tool:subagent" and ref in s.review_waits):
+            for st, en in rounds:
+                tot += max(0.0, min(s1, en) - max(s0, st))
+    return tot
 
 
 def job_dir_denies(s, t0, t1):
@@ -569,12 +587,12 @@ def window_row(s, w, segs):
     a, b = w["start"], w["end"]
     cls = defaultdict(float)
     mids = set()
-    for s0, s1, c, mid in segs:
+    for s0, s1, c, ref in segs:
         lo, hi = max(s0, a), min(s1, b)
         if hi > lo:
             cls[roll(c)] += hi - lo
-            if mid and c == "model":
-                mids.add(mid)
+            if ref and c == "model":
+                mids.add(ref)
     calls = [t for t in s.tools.values() if a <= t["start"] <= b]
     per_msg = Counter(t["mid"] for t in calls)
     founder, stall = cls.pop("FOUNDER", 0.0), cls.pop("stall_over_cap", 0.0)
@@ -598,7 +616,8 @@ def window_row(s, w, segs):
         "tool_responses": len(per_msg),
         "multi_call_responses": sum(1 for v in per_msg.values() if v > 1),
         "review_rounds": len(rounds),
-        "review_wait_min": round(sum(rounds), 2),
+        "review_span_min": round(sum(en - st for st, en in rounds) / 60, 2),
+        "review_blocked_min": round(review_blocked(s, segs, rounds) / 60, 2),
         "job_dir_scratch_denies": job_dir_denies(s, a, b),
     }
 
@@ -824,7 +843,8 @@ FIELDS = (
     "tool_responses",
     "multi_call_responses",
     "review_rounds",
-    "review_wait_min",
+    "review_span_min",
+    "review_blocked_min",
     "job_dir_scratch_denies",
 )
 
@@ -929,7 +949,7 @@ LIVE_LEVERS = ("A", "B", "E")
 LIVE_FROM = re.compile(rf"([{''.join(LIVE_LEVERS)}]):([^=]+)=(.+)")
 LEVERS = (
     ("A", "tool calls per tool-calling response", "rose", 0),
-    ("B", "review-wait minutes per reviewed ticket", "fell", REVIEWED_MIN),
+    ("B", "review-blocked minutes per reviewed ticket", "fell", REVIEWED_MIN),
 )
 
 
@@ -941,7 +961,9 @@ def ratio_parts(lever, r):
     if lever == "A":
         return r["tool_calls"], r["tool_responses"]
     if lever == "B":
-        return r["review_wait_min"], 1 if r["review_rounds"] else 0
+        return r["review_blocked_min"], 1 if r["review_rounds"] else 0
+    if lever == "span":
+        return r["review_span_min"], 1 if r["review_rounds"] else 0
     if lever == "rounds":
         return r["review_rounds"], 1 if r["review_rounds"] else 0
     if lever == "batch":
@@ -1264,6 +1286,10 @@ def compare(base, after, live, open_doc):
             )
         if key == "B" and rd:
             print_reading(
+                "   context: review-span minutes per reviewed ticket",
+                reading(base, rows, "span", rng),
+            )
+            print_reading(
                 "   context: review rounds per reviewed ticket",
                 reading(base, rows, "rounds", rng),
             )
@@ -1388,6 +1414,9 @@ def main(argv=None):
         base, after = (load_rows(p) for p in args.compare)
         if not base or not after:
             sys.exit("compare: both row files must hold rows")
+        for path, rows in zip(args.compare, (base, after), strict=True):
+            if "review_blocked_min" not in rows[0]:
+                sys.exit(f"compare: {path} has no review_blocked_min; re-extract it")
         try:
             with open(open_path(args.compare[1])) as fh:
                 open_doc = json.load(fh)
