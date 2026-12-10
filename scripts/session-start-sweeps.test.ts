@@ -155,6 +155,14 @@ describe("the SessionStart housekeeping launcher", () => {
 		expect(await reached(test.log, "report-suite-queue-wait.js")).toBe(false);
 	});
 
+	it("launches the tracker inflow alarm, and never under VITEST (#7298)", async () => {
+		const live = launcherReach({ VITEST: undefined });
+		expect(await reached(live.log, "report-tracker-inflow.mts")).toBe(true);
+		const test = launcherReach({ VITEST: "1" });
+		expect(await reached(test.log, "check-self-throttling.js")).toBe(true);
+		expect(await reached(test.log, "report-tracker-inflow.mts")).toBe(false);
+	});
+
 	it("launches the architecture-scan counter, and never under VITEST (#1378)", async () => {
 		const live = launcherReach({ VITEST: undefined });
 		expect(await reached(live.log, "report-arch-scan-due.js")).toBe(true);
@@ -209,6 +217,7 @@ describe("the SessionStart housekeeping launcher", () => {
 		"sweep-scratch.js",
 		"report-close-check-reading.js",
 		"report-suite-queue-wait.js",
+		"report-tracker-inflow.mts",
 		"report-arch-scan-due.js",
 		"repo-checks.js",
 		"report-round-check-reading.js",
