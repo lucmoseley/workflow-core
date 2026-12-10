@@ -8,7 +8,7 @@ describe("tableRowCells", () => {
 		expect(tableRowCells("| a | `b` | c |")).toEqual(["a", "`b`", "c"]);
 	});
 
-	it("keeps an escaped pipe inside its cell, unescaped", () => {
+	it("keeps an escaped pipe inside its cell, unescaped, against the plain row above (#7399 (rows split on every pipe))", () => {
 		expect(tableRowCells("| a | `Bash\\|Read` | c |")).toEqual([
 			"a",
 			"`Bash|Read`",

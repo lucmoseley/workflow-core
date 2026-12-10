@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { tableRowCells } from "./markdown-table.mts";
 import { retroLaunches } from "./retro-bundles.js";
 import { braced } from "./shell-expansion-testkit.ts";
 
@@ -37,8 +38,8 @@ const readTableRows = (file: string, anchor: string): [string, string][] => {
 	const rows: [string, string][] = [];
 	for (const line of lines.slice(first + 2)) {
 		if (!line.startsWith("|")) break;
-		const cells = line.split("|").map((c) => c.trim());
-		rows.push([cells[1], cells[2]]);
+		const [model = "", effort = ""] = tableRowCells(line);
+		rows.push([model, effort]);
 	}
 	return rows;
 };

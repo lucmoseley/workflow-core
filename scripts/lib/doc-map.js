@@ -75,8 +75,12 @@ function citationMatcher(token) {
 
 /** @param {string} line */
 function registerRowPaths(line) {
-	if (!line.startsWith("|")) return [];
-	return [...(tableRowCells(line)[PATH_CELL] || "").matchAll(BACKTICKED)]
+	return line.startsWith("|") ? cellPaths(tableRowCells(line)) : [];
+}
+
+/** @param {string[]} cells */
+function cellPaths(cells) {
+	return [...(cells[PATH_CELL] || "").matchAll(BACKTICKED)]
 		.map((m) => requiredGroup(m, 1, BACKTICKED).trim())
 		.filter((p) => p.includes("/") || p.endsWith(".md"));
 }
@@ -171,15 +175,14 @@ function registerListRow(line, listClass, sidecar) {
  * @returns {RegisterRow|null}
  */
 function registerTableRow(line, sidecar) {
-	const paths = registerRowPaths(line);
+	const cells = line.startsWith("|") ? tableRowCells(line) : [];
+	const paths = cellPaths(cells);
 	const [first] = paths;
 	if (first === undefined) return null;
 	const keyed = sidecar ? sidecar[first] : null;
 	return {
 		paths,
-		cls: keyed
-			? buildSidecarClassText(keyed)
-			: tableRowCells(line)[CLASS_CELL] || "",
+		cls: keyed ? buildSidecarClassText(keyed) : cells[CLASS_CELL] || "",
 	};
 }
 
