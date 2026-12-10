@@ -2,14 +2,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { caught, orFallback } = require("./caught.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const { asObject, objectsIn } = require("./json-shape.mts");
-
-/**
- * @param {string} file
- * @returns {Record<string, unknown> | null}
- */
-const readJsonObject = (file) =>
-	asObject(orFallback(() => JSON.parse(fs.readFileSync(file, "utf8")), null));
 
 /** @param {Record<string, unknown> | null} v */
 const nameOf = (v) => (typeof v?.name === "string" ? v.name : "");
@@ -18,7 +12,7 @@ const nameOf = (v) => (typeof v?.name === "string" ? v.name : "");
 function readSessionName(session) {
 	const jobDir = process.env.CLAUDE_JOB_DIR;
 	const job = jobDir
-		? nameOf(readJsonObject(path.join(jobDir, "state.json")))
+		? nameOf(asObject(dataOrNull(readJson(path.join(jobDir, "state.json")))))
 		: "";
 	if (job || !session) return job;
 	// #2095
@@ -29,7 +23,7 @@ function readSessionName(session) {
 	);
 	for (const f of files) {
 		if (!f.endsWith(".json")) continue;
-		const entry = readJsonObject(path.join(dir, f));
+		const entry = asObject(dataOrNull(readJson(path.join(dir, f))));
 		if (entry?.sessionId === session && nameOf(entry)) return nameOf(entry);
 	}
 	return "";

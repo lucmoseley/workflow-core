@@ -28,10 +28,10 @@ const { writeReport } = require("./lib/notify-report.js");
 const {
 	findInstallRecord,
 	findPin,
-	readJsonSafe,
 	readPluginState,
 	resolveConfigDir,
 } = require("./lib/plugin-state.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { asObject } = require("./lib/json-shape.mts");
 const { walkAndCommit } = require("./lib/walk-and-commit.js");
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
@@ -171,7 +171,9 @@ function reconcile({ root, pluginRoot, emit }) {
 		emit(line);
 	};
 	const pluginName = asObject(
-		readJsonSafe(path.join(pluginRoot, ".claude-plugin", "plugin.json")),
+		dataOrNull(
+			readJson(path.join(pluginRoot, ".claude-plugin", "plugin.json")),
+		),
 	)?.name;
 	if (typeof pluginName !== "string" || pluginName === "")
 		return { action: "no-plugin", lines };
@@ -210,7 +212,7 @@ function reconcile({ root, pluginRoot, emit }) {
 		);
 
 	const { source } = findPin(
-		readJsonSafe(path.join(root, ".claude", "settings.json")),
+		dataOrNull(readJson(path.join(root, ".claude", "settings.json"))),
 		plugin.name,
 	);
 	if (!source?.url) {

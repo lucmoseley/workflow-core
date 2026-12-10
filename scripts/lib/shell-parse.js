@@ -3980,21 +3980,7 @@ function isProvablyEmpty(name, allowed, scope) {
 }
 
 /** @param {string} name @param {string} subject */
-function bareMentions(name, subject) {
-	let mentions = 0;
-	for (
-		let at = subject.indexOf(name);
-		at >= 0;
-		at = subject.indexOf(name, at + name.length)
-	) {
-		const before = subject.slice(0, at);
-		const after = subject.slice(at + name.length);
-		if (/[A-Za-z0-9_]$/.test(before) || /^[A-Za-z0-9_]/.test(after)) continue;
-		if (before.endsWith("$") || before.endsWith("${")) continue;
-		mentions++;
-	}
-	return mentions;
-}
+const bareMentions = (name, subject) => bareNameCounts(subject).get(name) ?? 0;
 
 /**
  * @param {string} word
@@ -4763,7 +4749,7 @@ function wordFields(word, scope, declares) {
 /**
  * @typedef {Pick<Walk, "dirs" | "cdAt" | "cwdNames" | "cwdLost" | "gitEnv">
  *   & { vars: ScopeVars }} ApartSnapshot
- * @typedef {ApartSnapshot & ApartSpan} ApartSaved
+ * @typedef {ApartSnapshot & ApartSpan & { bodyGitEnv?: GitEnv }} ApartSaved
  */
 
 /** @param {Walk} walk @returns {ApartSnapshot} */
@@ -4925,16 +4911,30 @@ function leaveApartAndHolds(walk, segIdx) {
 	for (const span of popEndingAt(walk.apart, segIdx)) {
 		endHolds(span.from);
 		const moves = walkMoves(walk, span);
+		const { bodyGitEnv } = span;
+		if (span.body)
+			walk.bodyMoves.push(
+				bodyGitEnv
+					? { ...moves, gitEnv: differing(bodyGitEnv, walk.gitEnv) }
+					: moves,
+			);
 		if (span.last) doubtMoves(walk, moves);
 		else restoreApart(walk, span);
-		if (span.body) walk.bodyMoves.push(moves);
 	}
 	endHolds(-1);
 }
 
 /** @param {Walk} walk @param {ApartSaved} saved */
 function restoreApart(walk, saved) {
-	const { from: _f, end: _e, last: _l, body: _b, vars, ...rest } = saved;
+	const {
+		from: _f,
+		end: _e,
+		last: _l,
+		body: _b,
+		bodyGitEnv: _g,
+		vars,
+		...rest
+	} = saved;
 	Object.assign(walk, rest);
 	Object.assign(walk.scope, copyVars(vars));
 }
@@ -5217,6 +5217,7 @@ function forgetNames(scope, names) {
 function doubtBodyWrites(walk, segIdx) {
 	const names = bodyWrites(walk.parsed, walk.replay !== null).get(segIdx);
 	if (!names) return;
+	doubtGitEnv(walk, segIdx);
 	const { scope } = walk;
 	forgetNames(
 		scope,
@@ -5229,20 +5230,51 @@ function doubtBodyWrites(walk, segIdx) {
 	);
 }
 
+/**
+ * #7496
+ * @param {Walk} walk @param {number} segIdx
+ */
+function doubtGitEnv(walk, segIdx) {
+	const names = bodyWrites(
+		walk.parsed,
+		walk.replay !== null,
+		segmentGitWrites,
+	).get(segIdx);
+	const doubted = new Set(
+		(names ?? []).filter(
+			/** @returns {name is string} */
+			(name) => name !== null && GIT_ENV_NAME.test(name),
+		),
+	);
+	if (doubted.size === 0) return;
+	walk.gitEnv = new Map(walk.gitEnv);
+	for (const name of doubted) walk.gitEnv.set(name, null);
+	for (const span of walk.apart)
+		if (span.body && span.from === segIdx) span.bodyGitEnv = walk.gitEnv;
+}
+
 /** @param {number} from @param {number} to @param {number} i */
 const isWithin = (from, to, i) => from <= i && i <= to;
 
-/** @type {Record<"doubt" | "everyPass", WeakMap<Parsed, Map<number, (string | null)[]>>>} */
-const bodyWritesMemo = { doubt: new WeakMap(), everyPass: new WeakMap() };
+/** @typedef {(parsed: Parsed, i: number) => (string | null)[]} SegmentWriter */
+
+/** @type {Map<SegmentWriter, Record<"doubt" | "everyPass", WeakMap<Parsed, Map<number, (string | null)[]>>>>} */
+const bodyWritesMemo = new Map();
 
 /**
  * #6773
  * @param {Parsed} parsed
  * @param {boolean} [everyPass]
+ * @param {SegmentWriter} [writesOf] - #7496
  * @returns {Map<number, (string | null)[]>}
  */
-function bodyWrites(parsed, everyPass = false) {
-	const memo = bodyWritesMemo[everyPass ? "everyPass" : "doubt"];
+function bodyWrites(parsed, everyPass = false, writesOf = segmentWrites) {
+	let memos = bodyWritesMemo.get(writesOf);
+	if (!memos) {
+		memos = { doubt: new WeakMap(), everyPass: new WeakMap() };
+		bodyWritesMemo.set(writesOf, memos);
+	}
+	const memo = memos[everyPass ? "everyPass" : "doubt"];
 	const known = memo.get(parsed);
 	if (known) return known;
 	const { definitions } = shellDefinitions(parsed);
@@ -5253,7 +5285,7 @@ function bodyWrites(parsed, everyPass = false) {
 	const out = new Map();
 	memo.set(parsed, out);
 	if (loops.length === 0 && definitions.length === 0) return out;
-	const writes = parsed.segments.map((_, i) => segmentWrites(parsed, i));
+	const writes = parsed.segments.map((_, i) => writesOf(parsed, i));
 	const inDefinition = (/** @type {number} */ i) =>
 		definitions.some(({ at, end }) => isWithin(at, end, i));
 	/** @param {number} from @param {(i: number) => boolean} writer */
@@ -5281,6 +5313,31 @@ function segmentWrites(parsed, i) {
 	const command = literalCommand(cw, parsed.spans);
 	const { harvested, unmodelled } = writtenNames(cw, command);
 	return [...harvested, ...unmodelled];
+}
+
+/**
+ * #7496
+ * @type {SegmentWriter}
+ */
+function segmentGitWrites(parsed, i) {
+	const segment = segmentAt(parsed.segments, i);
+	if (isMarkSegment(segment)) return [];
+	const cw = segmentWords(parsed, i);
+	const command = literalCommand(cw, parsed.spans);
+	const { harvested, unmodelled } = writtenNames(cw, command);
+	const names = [...harvested, ...unmodelled];
+	const head = command.texts[command.at];
+	const unknown =
+		names.includes(null) ||
+		(cw.ran && typeof head === "string" && SAME_SHELL_RUNNERS.has(head));
+	const prefixed = cw.ran
+		? cw.words.slice(cw.assignStart, cw.assignEnd).flatMap(parseGitEnvWord)
+		: [];
+	return [
+		...names.filter((name) => name !== null && GIT_ENV_NAME.test(name)),
+		...prefixed.map(([name]) => name),
+		...(unknown ? REPO_VARS : []),
+	];
 }
 
 /**
@@ -5327,10 +5384,11 @@ function evalScopeAt(walk, leading, segIdx) {
  * #6995 #7038
  * @param {Scope} outer @param {LaunchEnv} launch
  * @param {InheritedReading} reading
+ * @param {string[]} [typedWords]
  * @returns {ScopeVars}
  */
-function buildChildScope(outer, launch, reading) {
-	const env = buildInheritedEnv(outer, launch, reading);
+function buildChildScope(outer, launch, reading, typedWords = []) {
+	const env = buildInheritedEnv(outer, launch, reading, typedWords);
 	const known = new Set([
 		...outer.locals.keys(),
 		...Object.keys(outer.vars),
@@ -6632,7 +6690,7 @@ function stepScriptCommand(
 			leading: [...exportedWords(next.exports), ...assigned],
 			chdirs: next.chdirs,
 			unread: unreadExports(next),
-			vars: scriptVars(next),
+			vars: scriptVars(next, { parsed, segIdx: head }),
 			stdin: commandStdin(parsed, scope, {
 				redirs: cw.redirs,
 				segIdx: head,
@@ -7026,12 +7084,103 @@ const exportedWord = (lost, locals, { w, text, name, appends }) => {
 	return lost.includes(name) ? null : locals.get(name);
 };
 
-/** @param {ScriptState} state @returns {Map<string, string | null>} */
-function scriptVars(state) {
+/**
+ * #7494
+ * @param {ScriptState} state @param {Pick<ScriptAt, "parsed" | "segIdx">} where
+ * @returns {Map<string, string | null>}
+ */
+function scriptVars(state, { parsed, segIdx }) {
 	/** @type {Map<string, string | null>} */
 	const vars = new Map(state.locals);
 	for (const name of state.lost) vars.set(name, null);
+	const { total, bySegment, rerun } = scriptMentions(parsed);
+	const own = ownPrefixNames(parsed, segIdx);
+	const names = new Set([
+		...total.keys(),
+		...bySegment.flatMap((c) => [...c.keys()]),
+	]);
+	for (const name of names) {
+		if (vars.has(name)) continue;
+		let attributed = 0;
+		let mayBeWritten = entryAt(rerun, segIdx, "rerun mark");
+		bySegment.forEach((counts, i) => {
+			const n = counts.get(name) ?? 0;
+			attributed += n;
+			if (n > 0 && (i < segIdx || (i === segIdx && own.get(name) !== n)))
+				mayBeWritten = true;
+		});
+		if (mayBeWritten || attributed < (total.get(name) ?? 0))
+			vars.set(name, null);
+	}
 	return vars;
+}
+
+const BARE_NAME = /(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*/g;
+
+/** #7494 @param {string} text @returns {Map<string, number>} */
+function bareNameCounts(text) {
+	/** @type {Map<string, number>} */
+	const counts = new Map();
+	for (const m of text.matchAll(BARE_NAME)) {
+		const before = text.slice(0, m.index);
+		if (before.endsWith("$") || before.endsWith("${")) continue;
+		counts.set(m[0], (counts.get(m[0]) ?? 0) + 1);
+	}
+	return counts;
+}
+
+/** @typedef {{ total: Map<string, number>, bySegment: Map<string, number>[], rerun: boolean[] }} ScriptMentions */
+
+/** @type {WeakMap<Parsed, ScriptMentions>} */
+const scriptMentionsMemo = new WeakMap();
+
+/** #7494 @param {Parsed} parsed @returns {ScriptMentions} */
+function scriptMentions(parsed) {
+	const known = scriptMentionsMemo.get(parsed);
+	if (known) return known;
+	const readings = extglobReadings(parsed).map((on) =>
+		compoundSpans(parsed, on),
+	);
+	const loops = readings.includes(null)
+		? null
+		: readings
+				.flatMap((r) => r ?? [])
+				.filter((c) => LOOP_OPENERS.has(c.opener));
+	const { definitions } = shellDefinitions(parsed);
+	const mentions = {
+		total: bareNameCounts(parsed.subject),
+		bySegment: parsed.segments.map((segment) =>
+			bareNameCounts(asWritten(segment, parsed.spans)),
+		),
+		rerun: parsed.segments.map(
+			(_, i) =>
+				loops === null ||
+				loops.some(({ from, to }) => isWithin(from, to, i)) ||
+				definitions.some(({ at, end }) => isWithin(at, end, i)),
+		),
+	};
+	scriptMentionsMemo.set(parsed, mentions);
+	return mentions;
+}
+
+/** #7494 @param {Parsed} parsed @param {number} segIdx @returns {Map<string, number>} */
+function ownPrefixNames(parsed, segIdx) {
+	const cw = segmentWords(parsed, segIdx);
+	/** @type {Map<string, number>} */
+	const names = new Map();
+	if (!cw.ran) return names;
+	const prefix = cw.words
+		.slice(cw.assignStart, cw.assignEnd)
+		.map((w) => asWritten(w, parsed.spans));
+	const values = prefix.map((w) => {
+		const at = parseAssignment(w);
+		if (at === null) return w;
+		const name = w.slice(0, at.nameEnd);
+		names.set(name, (names.get(name) ?? 0) + 1);
+		return w.slice(at.nameEnd);
+	});
+	for (const [name] of values.join(" ").matchAll(BARE_NAME)) names.delete(name);
+	return names;
 }
 
 /**
@@ -7067,7 +7216,7 @@ function cdInScript(state, own, where, mayMove) {
 		dir,
 		read: false,
 		holds: mayMove ? "maybe" : holds,
-		vars: scriptVars(state),
+		vars: scriptVars(state, where),
 		depth,
 	};
 	if (afterFailed) cd.afterFailed = true;
@@ -11533,6 +11682,7 @@ function buildScriptScope(
 			allexport: null,
 		}),
 		"whole-command",
+		launch?.typedWords ?? [],
 	);
 	/** @type {Scope} */
 	const scope = {
@@ -11561,14 +11711,18 @@ function buildScriptScope(
  * #6814, #6995
  * @param {Scope} outer @param {LaunchEnv} launch
  * @param {InheritedReading} reading
+ * @param {string[]} typedWords
  * @returns {Map<string, string | null>}
  */
-function buildInheritedEnv(outer, launch, reading) {
+function buildInheritedEnv(outer, launch, reading, typedWords) {
 	/** @type {Map<string, string | null>} */
 	const env = new Map();
 	const wholeCommand = reading === "whole-command";
 	if (wholeCommand && SOURCING_RE.test(outer.subject)) return env;
-	const childValue = wholeCommand ? inheritedValue : atLaunchValue;
+	const childValue = wholeCommand
+		? (/** @type {Scope} */ o, /** @type {string} */ name) =>
+				inheritedValue(o, name, typedWords)
+		: atLaunchValue;
 	const isPort = (/** @type {string} */ name) =>
 		outer.vars[name] !== undefined && !outer.dead.has(name);
 	const crosses = crossesChildShell(
@@ -11589,12 +11743,17 @@ function atLaunchValue(outer, name) {
 		: lookupVar(name, outer, "verbatim");
 }
 
-/** #6814 @param {Scope} outer @param {string} name @returns {string | null} */
-function inheritedValue(outer, name) {
+/**
+ * #6814 #7494
+ * @param {Scope} outer @param {string} name @param {string[]} typedWords
+ * @returns {string | null}
+ */
+function inheritedValue(outer, name, typedWords) {
 	const unharvested = outer.exported.has(name)
 		? (outer.harvested.get(name) ?? 0)
 		: 0;
-	return bareMentions(name, outer.subject) === unharvested
+	const typed = typedWords.reduce((n, w) => n + bareMentions(name, w), 0);
+	return bareMentions(name, outer.subject) - typed === unharvested
 		? atLaunchValue(outer, name)
 		: null;
 }
@@ -12700,7 +12859,7 @@ const shellStringIn = (st, w, spans) =>
  * @param {number} start
  * @param {number | undefined} end
  * @param {string[]} spans
- * @returns {ReceivedScript}
+ * @returns {TypedScript}
  */
 function receivedScript(st, start, end, spans) {
 	const words = st.ws.slice(start, end);
@@ -12718,10 +12877,16 @@ function receivedScript(st, start, end, spans) {
 	return {
 		script: scriptText(null),
 		marked: scriptText(() => UNREAD_SPLICE),
+		typedWords:
+			outerWrote.every(Boolean) && words.every((w) => literal(w, spans).known)
+				? words.map((w) => asWritten(w, spans))
+				: null,
 	};
 }
 
 /** @typedef {{ script: string, marked: string }} ReceivedScript */
+
+/** #7494 @typedef {ReceivedScript & { typedWords: string[] | null }} TypedScript */
 
 /**
  * #6047
@@ -12808,6 +12973,7 @@ function stripStdinShell(st, stdin, spans) {
 		{
 			script: stdin,
 			marked: stdin,
+			typedWords: null,
 			from: [],
 			flags: st.ws.slice(1).map(unglobbedText(spans)),
 		},
@@ -12923,10 +13089,10 @@ function passesShellopts(w, spans) {
 
 /**
  * @param {Strip} st
- * @param {ReceivedScript & { from: number[], flags: (string | null)[] }} source
+ * @param {TypedScript & { from: number[], flags: (string | null)[] }} source
  * @param {string[]} spans
  */
-function runScript(st, { script, marked, from, flags }, spans) {
+function runScript(st, { script, marked, typedWords, from, flags }, spans) {
 	st.script = script;
 	const outer = st.launched;
 	if (outer === null) st.opensScript = true;
@@ -12956,7 +13122,7 @@ function runScript(st, { script, marked, from, flags }, spans) {
 	});
 	const lastpipeEnv = st.lastpipeEnv || parsedScript.lastpipeEnv;
 	const clearsBefore = buildStatementClears([], st.wrapperWords.length);
-	const scriptEnv = buildScriptEnv(st);
+	const scriptEnv = buildScriptEnv(st, typedWords);
 	const launchedChdir = buildLaunchedChdirs(scriptEnv, st.unread);
 	st.launched = {
 		wordIndices: outer?.wordIndices ?? from,
@@ -12997,14 +13163,16 @@ function runScript(st, { script, marked, from, flags }, spans) {
 /**
  * #7214 #6995
  * @param {Pick<Strip, "wrapperWords" | "envClears" | "launched">} st
+ * @param {string[] | null} typedWords
  * @returns {ChdirLaunch}
  */
-function buildScriptEnv({ wrapperWords, envClears, launched }) {
+function buildScriptEnv({ wrapperWords, envClears, launched }, typedWords) {
 	const from = launched?.innermost.ownEnvFrom ?? 0;
 	return {
 		wrapperWords: wrapperWords.slice(from),
 		envClears: envClears.map((c) => ({ ...c, at: Math.max(0, c.at - from) })),
 		outermost: launched === null,
+		typedWords: launched === null ? typedWords : null,
 	};
 }
 

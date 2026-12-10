@@ -2482,6 +2482,7 @@ describe("reading git rather than the working tree", () => {
 								GITHUB_ACTIONS: "",
 								WFC_GIT: hung.git,
 								WFC_TOUCHED_BY_CEILING_MS: "1500",
+								WFC_STEP_MS: "1",
 							},
 						},
 					);

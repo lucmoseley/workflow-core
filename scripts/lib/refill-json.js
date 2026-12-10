@@ -1,29 +1,5 @@
-const fs = require("node:fs");
-const { caught } = require("./caught.js");
+const { dataOrNull, readJson: readJsonFile } = require("./file-read.js");
 const { writeFileAtomic } = require("./atomic-write.js");
-
-/**
- * @param {string} file
- * @returns {{found: boolean, value: unknown, damage: string|null}}
- */
-function readJsonOutcome(file) {
-	try {
-		/** @type {unknown} */
-		const value = JSON.parse(fs.readFileSync(file, "utf8"));
-		return { found: true, value, damage: null };
-	} catch (err) {
-		const { code, message } = caught(err);
-		return code === "ENOENT"
-			? { found: false, value: null, damage: null }
-			: {
-					found: true,
-					value: null,
-					damage: message.replace(/\s+/g, (run) =>
-						run.includes("\n") ? " " : run,
-					),
-				};
-	}
-}
 
 /**
  * @param {string} file
@@ -31,13 +7,17 @@ function readJsonOutcome(file) {
  * @returns {unknown}
  */
 function readJson(file, log) {
-	const { value, damage } = readJsonOutcome(file);
-	if (damage !== null)
+	const got = readJsonFile(file);
+	if (got.state === "unreadable")
 		log(
-			`${file} is damaged (${damage}); read as absent, so its defaults stand until its next write replaces it`,
+			`${file} is damaged (${oneLine(got.message)}); read as absent, so its defaults stand until its next write replaces it`,
 		);
-	return value;
+	return dataOrNull(got);
 }
+
+/** @param {string} message */
+const oneLine = (message) =>
+	message.replace(/\s+/g, (run) => (run.includes("\n") ? " " : run));
 
 /**
  * @param {string} file
@@ -49,4 +29,4 @@ function writeJson(file, value) {
 	});
 }
 
-module.exports = { readJson, readJsonOutcome, writeJson };
+module.exports = { oneLine, readJson, writeJson };

@@ -1,5 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
+const { dataOrThrow, readText } = require("./file-read.js");
 
 const HUSKY_LOOKUP = 's=$(dirname "$(dirname "$0")")/$n';
 const OWN_LOOKUP = `t=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f "$t/.husky/$n" ] && s="$t/.husky/$n" || ${HUSKY_LOOKUP}`;
@@ -18,8 +18,8 @@ function shimPaths(commonDir) {
  * @returns {{ state: "absent" } | { state: "own" | "stock" | "unknown", body: string }}
  */
 function readShim(shim) {
-	if (!fs.existsSync(shim)) return { state: "absent" };
-	const body = fs.readFileSync(shim, "utf8");
+	const body = dataOrThrow(readText(shim));
+	if (body === null) return { state: "absent" };
 	if (body.includes(OWN_LOOKUP)) return { state: "own", body };
 	return { state: body.includes(HUSKY_LOOKUP) ? "stock" : "unknown", body };
 }

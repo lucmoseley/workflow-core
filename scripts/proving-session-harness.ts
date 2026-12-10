@@ -62,11 +62,15 @@ export class Session {
 	}
 
 	arbiter(...args: string[]): GuardResult {
-		const r = spawnSync("node", [guardPath(GUARDS.arbiter), ...args], {
-			cwd: this.arena.repo,
-			encoding: "utf8",
-			env: this.env,
-		});
+		const r = spawnSync(
+			process.execPath,
+			[guardPath(GUARDS.arbiter), ...args],
+			{
+				cwd: this.arena.repo,
+				encoding: "utf8",
+				env: this.env,
+			},
+		);
 		return this.result(GUARDS.arbiter, {
 			status: r.status,
 			stdout: r.stdout ?? "",
