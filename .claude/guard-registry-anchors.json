@@ -12,7 +12,7 @@
 	"scripts/after-commit-run.mts": "718deb4280b8c6e3",
 	"scripts/audit-escape-lines.js": "579aa64f74acfa94",
 	"scripts/biome-run.mts": "99c7639826022caa",
-	"scripts/check-ci-status.js": "887b4495b3204992",
+	"scripts/check-ci-status.js": "0d17e7363a8cca37",
 	"scripts/check-citation-tracker.js": "10d1b36e6b5fc156",
 	"scripts/check-digest-version.js": "6128d5fd802eb41f",
 	"scripts/check-doc-map.js": "fdd6cc9f553f9001",
