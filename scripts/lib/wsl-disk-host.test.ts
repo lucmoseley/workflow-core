@@ -161,6 +161,7 @@ describe("fileSparseTicket — filing through the refusal's own hint (#7286)", (
 	const filedOut = "Filed #9: https://github.com/x/y/issues/9\n";
 	const buildRun = (status: number, stdout: string, stderr = ""): FilerRun => ({
 		status,
+		signal: null,
 		stdout,
 		stderr,
 	});

@@ -33,6 +33,8 @@ The core's own primitives, beside the base's table.
 | A callback with nothing to do | `noop` in `scripts/lib/noop.js` | `scripts/queue-run.js` | §LG6 | Standards axis criterion |
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Checking the shape of an untyped value read from JSON | `isObject`, `isStrings` and `isStringRecord` in `scripts/lib/json-shape.mts`; a reader there such as `asObject`, `objectsIn`, `stringMembers` or `stringRecord` to keep what fits, `objectOrThrow` or `objectsOrThrow` to refuse what does not | `scripts/lib/arbiter-records.js` | §LG7 | Standards axis criterion |
+| Passing a child's ending on as an exit status | `childStatus` in `scripts/lib/signal-status.js`, 128+n for a signal; `statusSignal` there to read one back | `scripts/queue-run.js` | §LG8 | Standards axis criterion |
+| Reading a `**Label:**` marker line in an issue, comment, commit message or tracked file | `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js`, passing the marker's value grammar, its flags and any bullet `lead` | `scripts/resolve-ticket.js` | §LG9 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 
@@ -77,6 +79,18 @@ Outside it: escaping for another syntax or a narrower slot — a POSIX ERE (`scr
 **Every code kind but shell and Python.** Code that tests whether an untyped value is a plain object (neither `null` nor an array), a list of strings or a record of strings, or reads one as such, calls `isObject`, `isStrings`, `isStringRecord` or a reader in `scripts/lib/json-shape.mts`; a stricter test, such as non-empty strings, runs after one of them. A hand-written `typeof v === "object"` test carrying its `null` and `Array.isArray` clauses, or an `every` or `filter` keeping `typeof x === "string"` over an untyped list or record's values, or a loop copying a record's string values, is the breach (#6383).
 
 Outside it: a test for any non-null object, arrays included, such as reading a field off a caught error; a filter over a list the code builds itself, such as one field projected from each of several objects; a walker that branches on each JSON type in turn rather than testing for one shape, such as `scripts/lib/canonical-json.js`; `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504); and a mod's hooks module, such as `.claude/skills/wfc-liveness/hooks/register.tsx`, which loads no core library.
+
+### §LG8 · A child's ending passed on as a status goes through the one converter — **hard**
+
+**Every code kind but shell and Python.** Code that passes on a `spawnSync` or `spawn` child's ending as its own status calls `childStatus` in `scripts/lib/signal-status.js`. A hand-written `.status ?? <n>` is the breach (#7383).
+
+Outside it: a child whose kill is the caller's own ending, such as `scripts/lib/chrome-child.js`'s; code that reads `signal` before the fallback; and `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504).
+
+### §LG9 · A marker line is read through the one reader — **hard**
+
+**Every code kind but shell.** Code that reads a `**Label:**` marker line in an issue, comment, commit message or tracked file builds its regex with `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js`, which anchors it at a line head indented 0–3 (CommonMark §4.4). A hand-written `\*\*Label:\*\*` reader regex is the breach (#7385).
+
+Outside it: a pattern that finds mentions mid-line or in a quoted span, such as `scripts/lib/review-findings.js`'s record heads, read after `maskMentions`, and `scripts/lib/ticketed-tags.js`'s `HEADS`; a grammar where the bold is optional, such as `scripts/lib/hand-off.js`'s fields; and `docs/doc-map.md`'s bullet grammar (`scripts/check-doc-map.js`, `scripts/lib/doc-map.js`).
 
 ---
 

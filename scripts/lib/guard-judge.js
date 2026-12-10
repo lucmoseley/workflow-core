@@ -1,5 +1,8 @@
 // code-edges loads: guard-cores.json host
 
+const fs = require("node:fs");
+const path = require("node:path");
+
 const { CORE_FAULT_TEXT } = require("./core-fault.js");
 const { noop } = require("./noop.js");
 const { caught } = require("./caught.js");
@@ -13,6 +16,7 @@ const { sessionDir, sessionTree } = require("./host-root.js");
 const { TreeUnresolved } = require("./tree-or.js");
 const { corePath, isEnabledOn } = require("./guard-cores.js");
 const { treePorts } = require("./guard-host-ports.js");
+const { SCRATCH_DIR } = require("./scratch-dir.js");
 
 /**
  * @typedef {import("./guard-render.js").Latch} Latch
@@ -64,8 +68,9 @@ function merge(parts) {
  * @typedef {{ decision: CoreDecision, name: string,
  *   env: import("./kit-context.js").PortEnv }} Answer
  * @typedef {{ part?: Part, answer?: Answer }} Judgement
- * @typedef {{ part?: Part, latchSet?: LatchSet, overRoom?: boolean }} Outcome
- * @typedef {{ parts: Part[], latches: LatchSet[], dropped: string[] }} Fitted
+ * @typedef {{ part?: Part, latchSet?: LatchSet, droppedText?: string }} Outcome
+ * @typedef {{ name: string, text: string }} Dropped
+ * @typedef {{ parts: Part[], latches: LatchSet[], dropped: Dropped[] }} Fitted
  */
 
 /**
@@ -94,20 +99,72 @@ function judgeAndMerge(cores, env) {
 	const judged = cores
 		.filter((core) => isEnabledOn(core, host))
 		.map((core) => runCore(core, env, tree));
-	const reserve = noticeRoom(judged, env.persistChars);
+	/** @type {{ file: string | null } | undefined} */
+	let resolved;
+	const overflow = () => {
+		resolved ??= { file: overflowPath(payload, env.root) };
+		return resolved.file;
+	};
+	const reserve = noticeRoom(judged, env.persistChars, overflow);
 	const { parts, latches, dropped } = fitToCap(
 		judged,
 		() => env.persistChars() - reserve,
 	);
-	if (dropped.length > 0) parts.push({ context: overRoomNotice(dropped) });
+	if (dropped.length > 0)
+		parts.push({
+			context: overRoomNotice(
+				dropped.map((d) => d.name),
+				writeOverflow(overflow(), dropped, env.logFor("guard-dispatch")),
+			),
+		});
 	return { output: merge(parts), latches };
+}
+
+/**
+ * @param {Record<string, unknown>} payload
+ * @param {string} root
+ * @returns {string | null}
+ */
+function overflowPath(payload, root) {
+	const { scratchStem } = require("./scratch-stem.mts");
+	const stem = scratchStem(
+		typeof payload.session_id === "string" ? payload.session_id : "",
+	);
+	return stem && path.join(root, SCRATCH_DIR, `hook-overflow-${stem}.md`);
+}
+
+/**
+ * @param {string | null} file
+ * @param {Dropped[]} dropped
+ * @param {(what: string) => void} log
+ * @returns {string | null}
+ */
+function writeOverflow(file, dropped, log) {
+	if (!file) {
+		log("no session_id in payload — dropped advice unsaved");
+		return null;
+	}
+	try {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(
+			file,
+			`${dropped.map((d) => `## ${d.name}\n\n${d.text}`).join(JOIN)}\n`,
+		);
+		return file;
+	} catch (e) {
+		log(
+			`dropped advice unsaved, the cap line names no file: ${caught(e).message}`,
+		);
+		return null;
+	}
 }
 
 /**
  * @param {Judgement[]} judged
  * @param {() => number} cap
+ * @param {() => string | null} overflow
  */
-function noticeRoom(judged, cap) {
+function noticeRoom(judged, cap, overflow) {
 	const names = judged.flatMap(({ answer }) =>
 		answer && hasOwnText(answer.decision) ? [answer.name] : [],
 	);
@@ -120,7 +177,7 @@ function noticeRoom(judged, cap) {
 		},
 	}));
 	return fitToCap(silent, cap).dropped.length > 0
-		? overRoomNotice(names).length + JOIN.length
+		? overRoomNotice(names, overflow()).length + JOIN.length
 		: 0;
 }
 
@@ -139,7 +196,8 @@ function fitToCap(judged, cap) {
 		const outcome = answer
 			? answered(answer, () => persistRoom(cap(), spent))
 			: { part };
-		if (answer && outcome.overRoom) fitted.dropped.push(answer.name);
+		if (answer && outcome.droppedText)
+			fitted.dropped.push({ name: answer.name, text: outcome.droppedText });
 		if (outcome.latchSet) fitted.latches.push(outcome.latchSet);
 		if (!outcome.part) continue;
 		fitted.parts.push(outcome.part);
@@ -163,9 +221,10 @@ const persistUsed = (used, context) =>
 
 /**
  * @param {string[]} names
+ * @param {string | null} file
  */
-const overRoomNotice = (names) =>
-	`Over the hook context cap, these guards' advice was dropped unread: ${names.join(", ")}.`;
+const overRoomNotice = (names, file) =>
+	`Over the hook context cap, these guards' advice was dropped unread: ${names.join(", ")}.${file ? ` Read it in full in ${file}.` : ""}`;
 
 /**
  * @param {Record<string, unknown>} payload
@@ -268,13 +327,11 @@ function answered({ decision, name, env }, room) {
 		return {};
 	}
 	const latchSet = { latches: r.latches, log: env.log };
-	const { overRoom } = r;
+	const base = r.droppedText
+		? { latchSet, droppedText: r.droppedText }
+		: { latchSet };
 	if (r.deny)
-		return {
-			part: { permissionDecision: "deny", reason: r.deny },
-			latchSet,
-			overRoom,
-		};
+		return { ...base, part: { permissionDecision: "deny", reason: r.deny } };
 	const rewrite = decision.updatedInput
 		? {
 				permissionDecision: /** @type {const} */ ("allow"),
@@ -282,9 +339,7 @@ function answered({ decision, name, env }, room) {
 			}
 		: {};
 	const part = { ...(r.context ? { context: r.context } : {}), ...rewrite };
-	return Object.keys(part).length > 0
-		? { part, latchSet, overRoom }
-		: { latchSet, overRoom };
+	return Object.keys(part).length > 0 ? { ...base, part } : base;
 }
 
 /**

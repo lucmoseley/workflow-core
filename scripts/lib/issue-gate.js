@@ -5,6 +5,7 @@ const { witaDay, witaDayStart } = require("./wita");
 const { caught } = require("./caught.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
+const { buildLineRe } = require("./marker-line.js");
 const {
 	REF_FORMS,
 	refKey,
@@ -12,14 +13,14 @@ const {
 	scanIssueRefs,
 } = require("./issue-ref.mts");
 
-const AT_LINE_HEAD = "^[ \\t]{0,3}";
-
 const EDGE = "[^ \\t\\n\\r\\u2028\\u2029]";
 const TAIL = `${EDGE}(?:.*${EDGE})?`;
-const BLANKS = "[ \\t]*(?![ \\t])";
+const PAST_BLANKS = "(?![ \\t])";
+const BASIS_LABEL = "Gate basis";
 
-const GATE_RE = new RegExp(
-	`${AT_LINE_HEAD}\\*\\*Gated until:\\*\\*${BLANKS}(${TAIL}|(?<=[ \\t]))[ \\t]*$`,
+const GATE_RE = buildLineRe(
+	"Gated until",
+	`${PAST_BLANKS}(${TAIL}|(?<=[ \\t]))[ \\t]*$`,
 	"gim",
 );
 
@@ -47,8 +48,9 @@ function gateOf(body, at = Date.now()) {
 	return { iso: raw, reason, active: daysLeft > 0, daysLeft };
 }
 
-const GATE_ON_RE = new RegExp(
-	`${AT_LINE_HEAD}\\*\\*Gated on:\\*\\*${BLANKS}((?:${TAIL})?)[ \\t]*$`,
+const GATE_ON_RE = buildLineRe(
+	"Gated on",
+	`${PAST_BLANKS}((?:${TAIL})?)[ \\t]*$`,
 	"gim",
 );
 
@@ -193,8 +195,9 @@ function gateRefsOf(body, self) {
 	return [...out.values()];
 }
 
-const BASIS_RE = new RegExp(
-	`${AT_LINE_HEAD}\\*\\*Gate basis:\\*\\*${BLANKS}((?:${TAIL})?)[ \\t]*$`,
+const BASIS_RE = buildLineRe(
+	BASIS_LABEL,
+	`${PAST_BLANKS}((?:${TAIL})?)[ \\t]*$`,
 	"gim",
 );
 
@@ -206,8 +209,9 @@ function basisOf(body) {
 	return firstLiveMatch(BASIS_RE, String(body || ""))?.[1] || null;
 }
 
-const OVERRIDE_RE = new RegExp(
-	`${AT_LINE_HEAD}\\*\\*Gate judge override:\\*\\*${BLANKS}((?:${TAIL})?)[ \\t]*$`,
+const OVERRIDE_RE = buildLineRe(
+	"Gate judge override",
+	`${PAST_BLANKS}((?:${TAIL})?)[ \\t]*$`,
 	"gim",
 );
 
@@ -223,8 +227,9 @@ function judgeOverrideOf(body) {
 const OVERRIDE_REVIEWED_LEAD = "**Gate judge override reviewed:**";
 // guess, #5673
 const OVERRIDE_KEY_LENGTH = 8;
-const OVERRIDE_REVIEWED_RE = new RegExp(
-	`${AT_LINE_HEAD}\\*\\*Gate judge override reviewed:\\*\\*${BLANKS}([0-9a-f]{${OVERRIDE_KEY_LENGTH}})[ \\t]+—[ \\t]*\\S.*—[ \\t]*\\S`,
+const OVERRIDE_REVIEWED_RE = buildLineRe(
+	"Gate judge override reviewed",
+	`${PAST_BLANKS}([0-9a-f]{${OVERRIDE_KEY_LENGTH}})[ \\t]+—[ \\t]*\\S.*—[ \\t]*\\S`,
 	"gim",
 );
 
@@ -1394,6 +1399,7 @@ function secondMapVerdict(labels, readMaps) {
 }
 
 module.exports = {
+	BASIS_LABEL,
 	MISMATCH_FIX,
 	basisOf,
 	gateOf,

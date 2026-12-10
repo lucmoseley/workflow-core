@@ -1,6 +1,7 @@
 const { AGE_UNIT_DAYS, WAITING_LABEL } = require("./frontier-order.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
 const { PARKED_LABEL } = require("./parked.js");
+const { buildLineRe } = require("./marker-line.js");
 const { takesLabel } = require("./takes-label.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
 const { NOT_STATED, parseVerdict } = require("./gate-check.js");
@@ -13,7 +14,7 @@ const {
 	parseCounts,
 	project,
 } = require("./gate-projection.js");
-const { gateRefsOf, resolveGate } = require("./issue-gate.js");
+const { BASIS_LABEL, gateRefsOf, resolveGate } = require("./issue-gate.js");
 const { refKey } = require("./issue-ref.mts");
 const { isTagRef, sameRelease } = require("./plugin-state.js");
 const { DAY_MS } = require("./retained-jsonl.js");
@@ -217,6 +218,9 @@ function labelledAt(timeline, label) {
 	return at.at(-1) ?? null;
 }
 
+const GATE_ON_OR_BASIS = buildLineRe(`(?:Gated on|${BASIS_LABEL})`, "", "im");
+const WAITING_ON = buildLineRe("Waiting on", "(.+)");
+
 /**
  * @param {string} body
  * @returns {string}
@@ -224,13 +228,13 @@ function labelledAt(timeline, label) {
 function withoutGate(body) {
 	return body
 		.split("\n")
-		.filter((l) => !/\*\*Gated on:\*\*|\*\*Gate basis:\*\*/.test(l))
+		.filter((l) => !GATE_ON_OR_BASIS.test(l))
 		.join("\n");
 }
 
 /** @param {string} body */
 const partyOf = (body) =>
-	/\*\*Waiting on:\*\*\s*(.+)/.exec(body)?.[1]?.trim() ?? "an outside party";
+	WAITING_ON.exec(body)?.[1]?.trim() ?? "an outside party";
 
 /**
  * @typedef {object} Ctx

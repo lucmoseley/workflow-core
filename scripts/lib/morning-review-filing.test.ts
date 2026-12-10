@@ -41,13 +41,13 @@ const file = async ({
 	at,
 	envelopes = {},
 	answer = () => 0,
-	fileFails,
+	filer,
 }: {
 	dryRun?: boolean;
 	at?: string;
 	envelopes?: Record<string, object>;
 	answer?: (tracker: string, dryRun: boolean) => number;
-	fileFails?: (argv: string[], body: string) => never;
+	filer?: Parameters<typeof fileMorningReview>[0]["ports"]["file"];
 } = {}) => {
 	if (at) vi.useFakeTimers({ toFake: ["Date"], now: new Date(at) });
 	const gh = ghPort();
@@ -65,7 +65,7 @@ const file = async ({
 					streams.stderr += text;
 				},
 				gh,
-				file: fileFails ?? fileIssueFake(gh, "acme/wfc"),
+				file: filer ?? fileIssueFake(gh, "acme/wfc"),
 				...checkerFake(envelopes),
 				answer,
 			},
@@ -176,6 +176,19 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		expect(body).toContain("## WSL currency");
 		expect(body).toContain("WSL currency not read");
 		expect(body).toContain("the latest release: ");
+	});
+
+	it("passes on a filer killed by a signal as 128+n, beside the case that exits 1 when the filing fails (#7383)", async () => {
+		seed([]);
+		const r = await file({
+			filer: () => ({
+				status: null,
+				signal: "SIGKILL",
+				stdout: "",
+				stderr: "",
+			}),
+		});
+		expect(r.status).toBe(137);
 	});
 
 	it("files nothing and exits 1 where the review issues will not list", async () => {
@@ -1519,7 +1532,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 		it("answers reversals and exits 1 with the stack when the filing throws", async () => {
 			seed([buildReviewWithRequest()]);
 			const r = await fileAnswering({
-				fileFails: () => {
+				filer: () => {
 					throw new Error("filer gone");
 				},
 			});

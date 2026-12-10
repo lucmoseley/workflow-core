@@ -19,6 +19,7 @@ const {
 	unreadNote,
 } = require("./basis-cited-read.js");
 const {
+	BASIS_LABEL,
 	basisRefusal,
 	basisRule,
 	faultsAdded,
@@ -29,6 +30,7 @@ const {
 	wordedBasisFaults,
 } = require("./issue-gate.js");
 const { isObject } = require("./json-shape.mts");
+const { buildLineRe } = require("./marker-line.js");
 
 const LAUNCHER = path.join(__dirname, "..", "claude-child.js");
 
@@ -202,7 +204,7 @@ function readJudge(body, { boundMs, env = process.env, judge = launchJudge }) {
 		: { why: "the judge's reply did not fit its schema" };
 }
 
-const BASIS_MARKER = /^\s*\*\*Gate basis:\*\*\s*/i;
+const BASIS_MARKER = buildLineRe(BASIS_LABEL, "", "i");
 
 /**
  * @param {string} body
@@ -214,7 +216,7 @@ function liveQuotes(body, reading, facts) {
 		isLiveQuote(body, w.sentence, w.window.trim(), facts.isLiveAt),
 	);
 	const bases = reading.bases.flatMap((b) => {
-		const quote = b.basis.replace(BASIS_MARKER, "").trim();
+		const quote = b.basis.trim().replace(BASIS_MARKER, "").trim();
 		if (!quote) return [];
 		const same = facts.bases.filter((t) => t.trim() === quote);
 		const holding = new Set(

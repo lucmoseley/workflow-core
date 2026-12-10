@@ -13,6 +13,7 @@ const kills = require("./earlyoom-kills.js");
 const runaways = require("./process-runaways.js");
 const { localDate } = require("./local-date.js");
 const review = require("./morning-review.js");
+const { childStatus } = require("./signal-status.js");
 const carry = require("./review-carry.js");
 const { readAbsence, discoverRepos } = require("./refill-repos.js");
 const { foldHome, homeDir } = require("./home-path.js");
@@ -52,7 +53,7 @@ const WSL_CURRENCY_SCRIPT = "check-wsl-currency.js";
  *   out: (text: string) => void,
  *   err: (text: string) => void,
  *   gh: typeof import("./gh.js").gh,
- *   file: (argv: string[], body: string) => {status: number | null, stdout?: string | null, stderr?: string | null, error?: Error},
+ *   file: (argv: string[], body: string) => import("./file-through.js").FilerRun,
  *   runChecker: (script: string, args: string[], cwd: string) => CheckerRun,
  *   startChecker: (script: string) => Started,
  *   answer: (tracker: string, dryRun: boolean) => number,
@@ -898,7 +899,7 @@ async function fileUnlessFiledToday(ctx) {
 	);
 	ports.out(filed.stdout ?? "");
 	ports.err(filed.stderr || (filed.error ? `${filed.error.message}\n` : ""));
-	return filed.status ?? 1;
+	return childStatus(filed.status, filed.signal, 1);
 }
 
 module.exports = { buildCrashLine, fileMorningReview };
