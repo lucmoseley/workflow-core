@@ -61,6 +61,10 @@ describe("check-session-id-reads", () => {
 		],
 		["a destructuring read", "const { CLAUDE_CODE_SESSION_ID: me } = env;\n"],
 		[
+			"a destructuring read beside a nested pattern",
+			"const { CLAUDE_CODE_SESSION_ID, x: { y } } = process.env;\n",
+		],
+		[
 			"a destructuring read wrapped over lines",
 			"const {\n\tCLAUDE_CODE_SESSION_ID,\n\tHOME,\n} = process.env;\n",
 		],

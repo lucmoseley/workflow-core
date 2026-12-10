@@ -40,4 +40,8 @@ function repoOf(text) {
 	return m ? `${m[1]}/${m[2]}` : "";
 }
 
-module.exports = { ISSUE_VALUE_FLAGS, issueWord, repoOf };
+/** @param {{ session: string, env: Record<string, string | undefined> }} ctx */
+const sessionOf = (ctx) =>
+	ctx.session || require("./session-id.js").fromEnv(ctx.env);
+
+module.exports = { ISSUE_VALUE_FLAGS, issueWord, repoOf, sessionOf };

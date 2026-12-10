@@ -1,4 +1,9 @@
-const { ISSUE_VALUE_FLAGS, issueWord, repoOf } = require("./gh-issue-ref.js");
+const {
+	ISSUE_VALUE_FLAGS,
+	issueWord,
+	repoOf,
+	sessionOf,
+} = require("./gh-issue-ref.js");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 
@@ -85,7 +90,7 @@ function recordCall(gh, spans, recorders, { sessionId, origin }) {
  */
 function decide(subject, ctx) {
 	if ((ctx.tool ?? "Bash") !== "Bash") return null;
-	const sessionId = require("./session-id.js").fromContext(ctx);
+	const sessionId = sessionOf(ctx);
 	if (!sessionId) return null;
 	/** @type {string | undefined} */
 	let own;

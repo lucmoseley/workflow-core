@@ -14,13 +14,14 @@ const READ_SHAPES = [
 	new RegExp(`\\.${VAR}\\b${NOT_WRITE}`),
 	new RegExp(`\\[\\s*(["'\`])${VAR}\\1\\s*\\]${NOT_WRITE}`),
 ];
+const PATTERN_BODY = String.raw`(?:[^{}]|\{[^{}]*\})*`;
 const DESTRUCTURE = new RegExp(
-	`\\{[^{}]*\\b${VAR}\\b(?!\\s*:\\s*_\\b)[^{}]*\\}\\s*=(?![=>])`,
+	`\\{${PATTERN_BODY}\\b${VAR}\\b(?!\\s*:\\s*_\\b)${PATTERN_BODY}\\}\\s*=(?![=>])`,
 	"g",
 );
 const SESSION_ID_LIB = "scripts/lib/session-id.js";
 
-const FIX = `call fromEnv() from ${SESSION_ID_LIB}, as scripts/session-arbiter.js does, or reportOwner() where the program reports for a session; in a guard core call fromContext(ctx) as scripts/lib/post-write.js does. Its null is the one "no session" (#7393).`;
+const FIX = `call fromEnv() from ${SESSION_ID_LIB}, as scripts/session-arbiter.js does, or reportOwner() where the program reports for a session; pass a port's env as scripts/lib/post-commit-steps.js's fromEnv(io.env) does. Its null is the one "no session" (#7393).`;
 
 export const SPEC: CheckSpec = heresySpec({
 	name: "session-id-reads",
