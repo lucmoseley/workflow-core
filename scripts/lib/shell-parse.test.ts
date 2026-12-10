@@ -3101,6 +3101,17 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
+		`X=$(f); bash -c "cd /b; echo $X | gh y\n:"`,
+		`X=$(f); bash -c "cd /b; echo $X & gh y\n:"`,
+		`X=$(f); bash -c 'cd /b; (echo '"$X"'); gh y\n:'`,
+	])(
+		"loses the cwd past an unread splice nested in a split shell script's pipeline, list or subshell, %s (#7258)",
+		(command) => {
+			expect(lastGh(command, {})).toBe("gh=");
+		},
+	);
+
+	it.each([
 		[`bash -c "cd /b; echo $X; cd /c\ngh y"`, { X: "#" }],
 		[`bash -c "cd $X\ngh y"`, { X: "~", HOME: "/home/u" }],
 		[`bash -c "cd /b; $X true; then cd /c; fi\ngh y"`, { X: "if" }],
@@ -4858,6 +4869,21 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		},
 	);
 	it.each([
+		["(echo $X)", "); cd /x; (:"],
+		["echo $X | cat", "a | cat; cd /x; echo"],
+	])(
+		"widens a loop entry at an unread splice nested in its body, %s (#7258)",
+		(body, value) => {
+			const command = `bash -c "cd /y; for i in a b; do gh y; ${body}; done\n:"`;
+			const dirs = walkMap(
+				command,
+				(c) => ({ head: c.words[0], cwds: c.cwds }),
+				{ cwd: "/start", isDir, vars: { X: value } },
+			).find((r) => r.head === "gh")?.cwds;
+			expect(dirs).toEqual(["/y", ""]);
+		},
+	);
+	it.each([
 		["a;cd /x", ["/y", ""]],
 		["a", ["/y"]],
 	])(
@@ -5938,6 +5964,24 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"loses the cwd at a splice a one-line -c string cannot read, %s (#7136)",
 		(command, vars) => {
 			expect(ghFirstDirs(command, vars)).toEqual(["gh="]);
+		},
+	);
+
+	it.each([
+		`X=$(f); bash -c "cd /b; echo $X | cat; gh y"`,
+		`X=$(f); bash -c 'cd /b; echo '"$X"' | cat; gh y'`,
+		`X=$(f); bash -c "cd /b; echo $X & gh y"`,
+		`X=$(f); bash -c 'cd /b; echo '"$X"' & gh y'`,
+		`X=$(f); bash -c "cd /b; (echo $X); gh y"`,
+		`X=$(f); bash -c 'cd /b; (echo '"$X"'); gh y'`,
+		`X=$(f); bash -c "cd /b; : \\\`echo $X\\\`; gh y"`,
+		`X=$(f); bash -c 'cd /b; : \`echo '"$X"'\`; gh y'`,
+		`X=$(f); bash -c "cd /b; : \\$(echo $X); gh y"`,
+		`X=$(f); bash -c 'cd /b; : $(echo '"$X"'); gh y'`,
+	])(
+		"loses the cwd at an unread splice nested in a -c string's pipeline, list or subshell, %s (#7258)",
+		(command) => {
+			expect(ghFirstDirs(command)).toEqual(["gh="]);
 		},
 	);
 

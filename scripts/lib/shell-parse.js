@@ -4421,7 +4421,7 @@ function stepSegment(walk, typed, segIdx, fn) {
 			integers: walk.integers,
 		},
 	);
-	if (rebinding.movesCwd) doubtAliasCall(walk, head, segment);
+	if (rebinding.movesCwd) doubtEscapingMove(walk, head, segment);
 	fn(segment, cw, head);
 	harvestSegment(walk, cw, head);
 	Object.assign(walk, withRebound(walk, rebinding));
@@ -4755,6 +4755,7 @@ function loopCwdTargets(walk, from, end) {
 	for (let i = from; i <= end; i++) {
 		const segment = segmentAt(parsed.segments, i);
 		depth += scopeStep(scopeMarkAt(parsed, i));
+		if (isSpliceUnread(parsed, i, pass.scope)) targets.push("");
 		if (depth > 0 || isMarkSegment(segment)) continue;
 		const target = scanPassSegment(pass, spans, i);
 		if (target !== null) targets.push(target);
@@ -4817,7 +4818,6 @@ function passCwdTarget(walk, cw, segIdx) {
 		...command.texts.slice(0, command.at + 1),
 	].filter((word) => word !== null);
 	const mayMove =
-		isSpliceUnread(parsed, segIdx, scope) ||
 		isCwdLosingCommand(texts) ||
 		(cw.ran && isMaybeCd(own, codeReading(walk, segIdx))) ||
 		isAliasCallMovingCwd(called, walk.bindings);
@@ -6215,7 +6215,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 			...withEnclosingRebinding(stack, step.rebinding),
 		);
 		if (step.rebinding.movesCwd) {
-			const escaped = escapedAliasCall(stack, apart);
+			const escaped = escapedEnclosing(stack, apart);
 			stack.splice(0, stack.length, ...escaped.stack);
 			apart.splice(0, apart.length, ...escaped.apart);
 		}
@@ -6238,6 +6238,11 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 		});
 		if (segIdx < doubtUntil)
 			state = { ...state, chdirs: [...state.chdirs, LOST_CHDIR] };
+		if (isSpliceUnread(parsed, segIdx, scriptScope)) {
+			const escaped = escapedEnclosing(stack, apart);
+			stack.splice(0, stack.length, ...escaped.stack);
+			apart.splice(0, apart.length, ...escaped.apart);
+		}
 		if (call && before) {
 			const where = { parsed, segIdx: call.head, spans };
 			state = doubtScriptCall(state, bodyMoves, before, where);
@@ -6365,10 +6370,10 @@ function withUnread(state, names) {
 const LOST_CHDIR = { dir: "-", read: true, holds: "maybe" };
 
 /**
- * #6753
+ * #6753, #7258
  * @param {ScriptState[]} stack @param {(ScriptSnapshot & ApartSpan)[]} apart
  */
-const escapedAliasCall = (stack, apart) => ({
+const escapedEnclosing = (stack, apart) => ({
 	stack: stack.map((frame) => ({
 		...frame,
 		chdirs: [...frame.chdirs, LOST_CHDIR],
@@ -10921,13 +10926,16 @@ const RESERVED_WORDS = new Set(
 function doubtSplicedCwd(walk, segIdx, segment) {
 	const { parsed } = walk;
 	const launchAt = parsed.unreadSplices.get(segIdx)?.launchAt ?? -1;
+	const scopes = { scope: walk.scope, launch: walk.launchScopes.get(launchAt) };
 	walk.spliceDoubtUntil = widenSpliceDoubt(
 		walk.spliceDoubtUntil,
 		parsed,
 		segIdx,
-		{ scope: walk.scope, launch: walk.launchScopes.get(launchAt) },
+		scopes,
 	);
-	if (segIdx < walk.spliceDoubtUntil) doubtCwdAt(walk, segIdx, segment);
+	if (isSpliceUnread(parsed, segIdx, scopes.scope, scopes.launch))
+		doubtEscapingMove(walk, segIdx, segment);
+	else if (segIdx < walk.spliceDoubtUntil) doubtCwdAt(walk, segIdx, segment);
 }
 
 /** @param {Walk} walk @param {number} segIdx @param {string} segment */
@@ -10946,10 +10954,10 @@ function doubtCwdAt(walk, segIdx, segment) {
 }
 
 /**
- * #6753
+ * #6753, #7258
  * @param {Walk} walk @param {number} segIdx @param {string} segment
  */
-function doubtAliasCall(walk, segIdx, segment) {
+function doubtEscapingMove(walk, segIdx, segment) {
 	doubtCwdAt(walk, segIdx, segment);
 	walk.stack = walk.stack.map((frame) => ({
 		...frame,
