@@ -24,6 +24,12 @@ const markDir = () => {
 
 // guess: far past a node start, #4297
 const WAIT_CEILING_MS = 20_000;
+// guess, #7020: a hang far past the kill below
+const HANG_MS = 60_000;
+// guess, #7020: far past a node start, so the kill meets a running child
+const KILL_AFTER_MS = 200;
+// guess, #7020: past a pipe buffer, so the write meets EPIPE
+const PAST_PIPE_BUFFER_BYTES = 1024 * 1024;
 const markThenWait = (dir: string, mine: string, count: number) => `
 const fs = require("node:fs");
 fs.writeFileSync(${JSON.stringify(path.join(dir, mine))}, "");
@@ -91,18 +97,22 @@ describe("spawnAllSync (#4297)", () => {
 	});
 
 	it("kills a job past its timeout and reports the signal (#7020)", () => {
-		// guess, #7020: a hang far past a timeout far past a node start
 		const [r] = spawnAllSync([
-			{ ...buildNode("setTimeout(() => {}, 60_000)"), timeoutMs: 200 },
+			{
+				...buildNode(`setTimeout(() => {}, ${HANG_MS})`),
+				timeoutMs: KILL_AFTER_MS,
+			},
 		]);
 		expect(r?.status).toBeNull();
 		expect(r?.signal).toBe("SIGKILL");
 	});
 
 	it("takes a child that never reads its input as finished, not failed (#7020)", () => {
-		// guess, #7020: past a pipe buffer, so the write meets EPIPE
 		const [r] = spawnAllSync([
-			{ ...buildNode("process.exit(0)"), input: "x".repeat(1024 * 1024) },
+			{
+				...buildNode("process.exit(0)"),
+				input: "x".repeat(PAST_PIPE_BUFFER_BYTES),
+			},
 		]);
 		expect(r).toEqual({ status: 0, signal: null, stdout: "", stderr: "" });
 	});

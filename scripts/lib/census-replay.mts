@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pidAlive } from "./arbiter-proc.js";
-import { caught, ignoreFailure } from "./caught.js";
+import { ignoreFailure } from "./caught.js";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
 import { asObject, isStringRecord, isStrings } from "./json-shape.mts";
@@ -24,6 +24,10 @@ export class PayloadFault extends Error {}
 
 // guess, #7020: the 10s most hook entries in hooks/hooks.json carry
 const PAYLOAD_TIMEOUT_MS = 10_000;
+const SHAPE =
+	"a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }: argv runs from the tree's root, a leading node as node itself; $TREE and $STATE in stdin, env and files name the tree and the payload's own fresh state directory, which holds HOME, TMPDIR, CLAUDE_CONFIG_DIR and the files; each mask regex blanks a per-call tag in stdout";
+const shapeFault = (fault: string, options?: ErrorOptions) =>
+	new PayloadFault(`${fault} (${SHAPE})`, options);
 const LEFTOVER_PREFIX = "census-replay-";
 const LEFTOVER_NAME = new RegExp(`^${escapeRe(LEFTOVER_PREFIX)}(\\d+)-`);
 
@@ -34,50 +38,45 @@ function recordOf(
 ): Record<string, string> | undefined {
 	if (value === undefined) return undefined;
 	if (!isStringRecord(value))
-		throw new PayloadFault(`${where} has ${field} of non-strings`);
+		throw shapeFault(`${where} has ${field} of non-strings`);
 	return value;
 }
 
 function argvOf(value: unknown, where: string): [string, ...string[]] {
 	if (!isStrings(value) || value.length === 0)
-		throw new PayloadFault(`${where} has no argv of strings`);
+		throw shapeFault(`${where} has no argv of strings`);
 	return [entryAt(value, 0, "argv"), ...value.slice(1)];
 }
 
 function masksOf(raw: unknown, where: string): RegExp[] | undefined {
 	if (raw === undefined) return undefined;
 	if (!isStrings(raw))
-		throw new PayloadFault(`${where} has a mask that is not a list of strings`);
+		throw shapeFault(`${where} has a mask that is not a list of strings`);
 	return raw.map((source) => {
 		try {
 			return new RegExp(source, "g");
 		} catch (e) {
-			throw new PayloadFault(
-				`${where} has a mask that is no regex: ${source}`,
-				{
-					cause: e,
-				},
-			);
+			throw shapeFault(`${where} has a mask that is no regex: ${source}`, {
+				cause: e,
+			});
 		}
 	});
 }
 
 export function payloadsOf(rel: string, raw: unknown): Payload[] {
 	if (raw === undefined) return [];
-	if (!Array.isArray(raw))
-		throw new PayloadFault(`${rel}'s payloads is not a list`);
+	if (!Array.isArray(raw)) throw shapeFault(`${rel}'s payloads is not a list`);
 	const names = new Set<string>();
 	return raw.map((item, i) => {
 		const p = asObject(item);
 		const at = `${rel}'s payload ${i + 1}`;
 		if (p === null || typeof p.name !== "string" || p.name === "")
-			throw new PayloadFault(`${at} has no name`);
-		if (names.has(p.name))
-			throw new PayloadFault(`${at} repeats the name ${p.name}`);
+			throw shapeFault(`${at} has no name`);
+		if (names.has(p.name)) throw shapeFault(`${at} repeats the name ${p.name}`);
 		names.add(p.name);
 		const where = `${at} (${p.name})`;
 		const argv = argvOf(p.argv, where);
-		if (!("stdin" in p)) throw new PayloadFault(`${where} has no stdin`);
+		if (!("stdin" in p)) throw shapeFault(`${where} has no stdin`);
 		const env = recordOf(p.env, where, "an env");
 		const files = recordOf(p.files, where, "files");
 		const mask = masksOf(p.mask, where);
@@ -238,14 +237,6 @@ export function replayMoved(
 				moved[rel] = [...(moved[rel] ?? []), payload.name];
 		});
 		return moved;
-	} catch (e) {
-		if (e instanceof PayloadFault || e instanceof CeilingPassed) throw e;
-		throw new PayloadFault(
-			`replaying census payloads failed: ${caught(e).message}`,
-			{
-				cause: e,
-			},
-		);
 	} finally {
 		fs.rmSync(scratch, { recursive: true, force: true });
 	}
