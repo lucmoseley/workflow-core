@@ -54,7 +54,7 @@
 	"scripts/guard-exhausted-map.js": "9567cf5ba4768370",
 	"scripts/guard-failed-call-rules.js": "b7abcc67fd4a48c7",
 	"scripts/guard-held-ticket.js": "34b6a18af1702b93",
-	"scripts/guard-inventory.js": "1e0288129f21578d",
+	"scripts/guard-inventory.js": "5caea85f1ada9000",
 	"scripts/guard-jev-advisory.js": "043bbbcc3df4309e",
 	"scripts/guard-lost-deny.js": "b636c42dae0e7404",
 	"scripts/guard-lost-verdict.js": "0d7652e95a25720b",
