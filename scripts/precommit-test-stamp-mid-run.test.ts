@@ -3,7 +3,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { ignoreFailure } from "./lib/caught.js";
 import {
 	buildOtherCommit,
@@ -12,6 +12,7 @@ import {
 	reason,
 	STUB,
 } from "./lib/precommit-test-stamp-testkit.ts";
+import { WAIT_POLL_MS, waitFor } from "./lib/wait-for.ts";
 
 it("writes no stamp where a named file is edited while the pre-lock run goes, saying so, and the hook runs the test in the lock", () => {
 	const f = fixture();
@@ -124,10 +125,11 @@ function signalIfAlive(pid: number, signal: NodeJS.Signals) {
 }
 
 const UNTIL_MS = 5000; // guess: a bound on a hold starting and its leftovers clearing (#5574)
-async function until(ok: () => boolean, ms = UNTIL_MS) {
-	for (const end = Date.now() + ms; !ok() && Date.now() < end; )
-		await new Promise((r) => setTimeout(r, 20));
-}
+const leftCleared = (readLeft: () => string[]) =>
+	vi.waitFor(() => expect(readLeft()).toEqual([]), {
+		timeout: UNTIL_MS,
+		interval: WAIT_POLL_MS,
+	});
 
 it.each([
 	["SIGINT", "group", "the pre-lock suite", "stub-mid.sh"],
@@ -147,7 +149,11 @@ it.each([
 		);
 		const run = f.spawnCommitPaths();
 		try {
-			await until(() => fs.existsSync(path.join(f.root, "held")));
+			await waitFor(
+				"the hold to start",
+				() => fs.existsSync(path.join(f.root, "held")),
+				{ timeout: UNTIL_MS },
+			);
 			const mine = `commit-paths-${run.pid}`;
 			expect(f.readLeftInGitDir()).toEqual(
 				hold === "stub-in-hook.sh"
@@ -158,8 +164,7 @@ it.each([
 			else if (to === "process") process.kill(run.pid, signal);
 			else for (const p of readProcessTree(run.pid)) signalIfAlive(p, signal);
 			expect(await run.exited).toEqual({ code: null, signal });
-			await until(() => f.readLeftInGitDir().length === 0);
-			expect(f.readLeftInGitDir()).toEqual([]);
+			await leftCleared(() => f.readLeftInGitDir());
 		} finally {
 			ignoreFailure(() => process.kill(-run.pid, "SIGKILL"));
 		}
@@ -196,7 +201,6 @@ cp.spawnSync = (cmd, args, opts) => {
 		const out = await run.closed;
 		expect(await run.exited, out).toEqual({ code: 1, signal: null });
 		expect(out).toContain("thrown after the commit, its stamp written");
-		await until(() => f.readLeftInGitDir().length === 0);
-		expect(f.readLeftInGitDir()).toEqual([]);
+		await leftCleared(() => f.readLeftInGitDir());
 	},
 );

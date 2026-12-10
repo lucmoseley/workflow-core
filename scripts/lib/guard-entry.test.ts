@@ -8,6 +8,7 @@ import { keptSpawn } from "./kept-spawn.js";
 import { readRuleCap } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
+import { WAIT_OPTIONS } from "./wait-for.ts";
 
 const RULE_CAP = readRuleCap();
 
@@ -581,11 +582,10 @@ describe("a PostToolUse guard (#2785)", () => {
 		const r = call({ launch: { script, log: ".launch.log" } }, post);
 		expect(r.status).toBe(0);
 		expect(r.out).toBeNull();
-		// guess: far past one detached node start on a loaded machine, #7389
-		await vi.waitFor(() => expect(fs.existsSync(done)).toBe(true), {
-			timeout: 10_000,
-			interval: 50,
-		});
+		await vi.waitFor(
+			() => expect(fs.existsSync(done)).toBe(true),
+			WAIT_OPTIONS,
+		);
 		expect(
 			fs.readFileSync(
 				path.join(dir, ".claude/tmp/markers/.launch.log"),

@@ -8,6 +8,7 @@ import { isDead } from "./lib/process-fixture.ts";
 import {
 	isolateEach,
 	REAL_CHILD_TIMEOUT_MS,
+	REAL_CHILD_WAIT,
 	repo,
 	WHOLE,
 } from "./lib/run-vitest-testkit.ts";
@@ -16,9 +17,6 @@ import { sweepAtStart } from "./lib/suite-ceiling.js";
 import { main } from "./run-vitest.js";
 
 isolateEach();
-
-// guess: far past a worker's start or death on a loaded machine, #7389
-const WAIT = { timeout: 10_000, interval: 50 };
 
 describe("a reparented worker with no user scope", {
 	timeout: REAL_CHILD_TIMEOUT_MS,
@@ -45,7 +43,7 @@ describe("a reparented worker with no user scope", {
 
 	async function expectDies(pid: number) {
 		try {
-			await vi.waitFor(() => expect(isDead(pid)).toBe(true), WAIT);
+			await vi.waitFor(() => expect(isDead(pid)).toBe(true), REAL_CHILD_WAIT);
 		} finally {
 			if (!isDead(pid)) process.kill(pid, "SIGKILL");
 		}
@@ -112,7 +110,10 @@ describe("a reparented worker with no user scope", {
 		});
 		const ready = path.join(root, "worker");
 		try {
-			await vi.waitFor(() => expect(fs.existsSync(ready)).toBe(true), WAIT);
+			await vi.waitFor(
+				() => expect(fs.existsSync(ready)).toBe(true),
+				REAL_CHILD_WAIT,
+			);
 		} catch (e) {
 			wrapper.kill("SIGKILL");
 			throw e;

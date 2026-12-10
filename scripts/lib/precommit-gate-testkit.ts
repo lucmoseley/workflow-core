@@ -4,6 +4,7 @@ import path from "node:path";
 import { dispatch } from "./precommit-dispatch.js";
 import { existsUnder, readStaged } from "./precommit-dispatch-ports.js";
 import { GATES } from "./precommit-gates.js";
+import { waitFor } from "./process-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 export const ROOT = path.join(__dirname, "..", "..");
@@ -109,11 +110,7 @@ export function holdLock(lock: string): { release: () => void } {
 		fs.writeFileSync(stop, "");
 		holder.kill();
 	};
-	const deadline = Date.now() + HOLD_DEADLINE_MS;
-	while (!fs.existsSync(ready) && Date.now() < deadline) {
-		execFileSync("sleep", ["0.05"]);
-	}
-	if (!fs.existsSync(ready)) {
+	if (!waitFor(() => fs.existsSync(ready), HOLD_DEADLINE_MS)) {
 		release();
 		throw new Error(`the holder never took ${lock}`);
 	}

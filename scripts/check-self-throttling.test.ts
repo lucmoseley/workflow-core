@@ -9,6 +9,7 @@ import { hookIsWired, registrationsOf } from "./lib/hook-wiring-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
+import { WAIT_OPTIONS } from "./lib/wait-for.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-self-throttling.js");
 const HOUR = 36e5;
@@ -45,11 +46,7 @@ const run = (args: string[], env: Record<string, string> = {}) =>
 	runInProcess(SCRIPT, args, { env: buildRunEnv(env) });
 
 const waitForFile = (file: string) =>
-	// guess: far past one detached refresh on a loaded machine, #7389
-	vi.waitFor(() => expect(fs.existsSync(file)).toBe(true), {
-		timeout: 10_000,
-		interval: 100,
-	});
+	vi.waitFor(() => expect(fs.existsSync(file)).toBe(true), WAIT_OPTIONS);
 
 const LOUD = { WFC_THROTTLE_NOTICE: "1" };
 

@@ -53,6 +53,7 @@ import {
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
+import { WAIT_OPTIONS, WAIT_POLL_MS } from "./lib/wait-for.ts";
 
 const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>
@@ -1916,7 +1917,7 @@ describe("prune-markers --detach, the SessionStart form", () => {
 		// guess: far past one detached sweep on a loaded machine, #7389
 		await vi.waitFor(() => expect(readRefs()).toEqual([]), {
 			timeout: 20_000,
-			interval: 100,
+			interval: WAIT_POLL_MS,
 		});
 	}, 30_000);
 
@@ -4190,11 +4191,7 @@ describe("wait: one call waits on an issue claim (#540)", () => {
 			const first = waitAs("bob", ["540", "2"], env);
 			const published = () =>
 				readFresh(buildOracleKey(env.WFC_CLAUDE_BIN)) !== null;
-			// guess: far past one oracle listing on a loaded machine, #7389
-			await vi.waitFor(() => expect(published()).toBe(true), {
-				timeout: 5000,
-				interval: 25,
-			});
+			await vi.waitFor(() => expect(published()).toBe(true), WAIT_OPTIONS);
 			const later = ["carol", "dave"].map(
 				(sid) => waitAs(sid, ["540", "1"], env).done,
 			);

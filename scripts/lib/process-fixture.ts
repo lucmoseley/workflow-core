@@ -30,9 +30,10 @@ export function isGroupDead(pgid: number) {
 	});
 }
 
-export function waitFor(done: () => boolean) {
-	// guess, #2922
-	for (let i = 0; i < 50 && !done(); i++) spawnSync("sleep", ["0.1"]);
+// guess, #2922
+export function waitFor(done: () => boolean, timeoutMs = 5000) {
+	for (const by = Date.now() + timeoutMs; !done() && Date.now() < by; )
+		spawnSync("sleep", ["0.1"]);
 	return done();
 }
 

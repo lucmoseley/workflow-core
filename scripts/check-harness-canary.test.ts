@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	ADMITTED_AUTH,
 	buildAuthStatusNodeBranch,
@@ -11,6 +11,7 @@ import {
 } from "./lib/auth-status-fake.ts";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
+import { waitFor } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "check-harness-canary.js");
 const FIXTURE = path.join(
@@ -93,17 +94,9 @@ function seedUnprobed(agoMs: number) {
 	);
 }
 
-// guess, #2819
-const CEILING_MS = 10_000;
-// guess, #2819
-const POLL_MS = 100;
-const until = (done: () => boolean) =>
-	vi.waitFor(() => expect(done()).toBe(true), {
-		timeout: CEILING_MS,
-		interval: POLL_MS,
-	});
 const untilProbed = (version: string) =>
-	until(
+	waitFor(
+		`a probe of ${version}`,
 		() => fs.existsSync(statePath()) && readState().last?.version === version,
 	);
 
@@ -300,7 +293,7 @@ describe("at session start (--notify)", () => {
 		seedUnprobed(7 * HOUR);
 		const r = run(["--notify"]);
 		expect(r.stdout).toBe("");
-		await until(() => readState().last.verdict !== "unprobed");
+		await waitFor("a verdict", () => readState().last.verdict !== "unprobed");
 		expect(readState().passed).toBe("2.1.302");
 	});
 });

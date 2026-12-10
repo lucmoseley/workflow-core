@@ -18,8 +18,8 @@ import {
 } from "./lib/dispatch-sessions-testkit.ts";
 import type { HeadlessCall } from "./lib/headless-run-fake.ts";
 import { readRun, readStoredRuns, stop } from "./lib/headless-runs.js";
+import { waitFor } from "./lib/process-fixture.ts";
 import { dispatchCall, launchBatch } from "./lib/refill-batch.js";
-import { sleepSync } from "./lib/sleep-sync.mts";
 import { isTestKind } from "./lib/test-kind.mts";
 
 const fx = dispatchFixture();
@@ -177,10 +177,10 @@ const readStoredJobIds = () => {
 };
 
 function readHeadlessLaunches(expected = readStoredJobIds().length) {
-	for (const end = Date.now() + 10_000; Date.now() < end; ) {
-		if (readFakeCalls().length >= expected) break;
-		sleepSync(50);
-	}
+	expect(
+		waitFor(() => readFakeCalls().length >= expected),
+		`${expected} headless launches`,
+	).toBe(true);
 	return readFakeCalls();
 }
 const budgetsOf = (calls: HeadlessCall[]) =>

@@ -28,6 +28,7 @@ import {
 	breakCanaryPath,
 	buildLockoutRepo,
 } from "./settings-lockout-testkit.ts";
+import { WAIT_POLL_MS } from "./wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "headless-sessions.js");
 const KEY = "sk-fake-overflow-0123456789";
@@ -121,13 +122,11 @@ const readSeenOrNull = () =>
 	readHeadlessCalls(path.join(fakeOut, "calls.jsonl")).at(-1) ?? null;
 
 // guess, #2607
-async function until(test: () => boolean | Promise<boolean>, ms = 10_000) {
-	for (const end = Date.now() + ms; Date.now() < end; ) {
-		if (await test()) return;
-		await new Promise((r) => setTimeout(r, 50));
-	}
-	throw new Error("condition not met in time");
-}
+const until = (test: () => boolean | Promise<boolean>, ms = 10_000) =>
+	vi.waitFor(async () => expect(await test()).toBe(true), {
+		timeout: ms,
+		interval: WAIT_POLL_MS,
+	});
 
 const isAlive = (pid: number) => readProcStartOf(pid) !== null;
 const listed = async () => JSON.parse((await cli(["list"])).stdout);

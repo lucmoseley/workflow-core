@@ -29,6 +29,7 @@ import {
 import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
 import { writeIn } from "./repo-tree-testkit.ts";
+import { WAIT_OPTIONS } from "./wait-for.ts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {
@@ -964,11 +965,10 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 			{ stdio: "ignore" },
 		);
 		try {
-			// guess: far past one node start on a loaded machine, #7389
-			await vi.waitFor(() => expect(fs.existsSync(ready)).toBe(true), {
-				timeout: 10_000,
-				interval: 1,
-			});
+			await vi.waitFor(
+				() => expect(fs.existsSync(ready)).toBe(true),
+				WAIT_OPTIONS,
+			);
 			fs.writeFileSync(go, "1");
 
 			const began = Date.now();

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import { readProgramLibs } from "../lib-closure-fixture.ts";
 import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
 import {
@@ -289,13 +289,11 @@ export const settled = async <T>(
 // guess, #3814
 export const POLL_MS = 50;
 
-export const polled = async (isDone: () => boolean, neverMessage: string) => {
-	const deadline = Date.now() + SETTLE_MS;
-	while (!isDone()) {
-		if (Date.now() > deadline) throw new Error(neverMessage);
-		await new Promise((r) => setTimeout(r, POLL_MS));
-	}
-};
+export const polled = (isDone: () => boolean, neverMessage: string) =>
+	vi.waitFor(() => expect(isDone(), neverMessage).toBe(true), {
+		timeout: SETTLE_MS,
+		interval: POLL_MS,
+	});
 
 export const ticked = (n: number) =>
 	polled(() => readLines(at("ticks")).length >= n, `tick ${n} never ran`);

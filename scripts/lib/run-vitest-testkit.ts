@@ -21,6 +21,7 @@ import {
 import type { createIsolated } from "./isolated-worktree.js";
 import { shellQuote } from "./sh-quote.mts";
 import { stubLaunch } from "./suite-handoff-testkit.ts";
+import { WAIT_POLL_MS } from "./wait-for.ts";
 import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture.ts";
 
 export type Expand = NonNullable<
@@ -36,6 +37,11 @@ export const FULL_FLAG = "--full";
 export const REPO_ROOT = path.resolve(__dirname, "..", "..");
 // guess: well past a real child's few seconds, #2284
 export const REAL_CHILD_TIMEOUT_MS = 20_000;
+// guess: half the case's ceiling, leaving the other half for the rest of it, #7389
+export const REAL_CHILD_WAIT = {
+	timeout: REAL_CHILD_TIMEOUT_MS / 2,
+	interval: WAIT_POLL_MS,
+};
 
 export const dirs: string[] = [];
 

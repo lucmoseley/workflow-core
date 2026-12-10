@@ -8,12 +8,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { ignoreFailure } from "./caught.js";
 import { REAL_PROC } from "./proc-root.mts";
 import { isDead } from "./process-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
+import { waitFor } from "./wait-for.ts";
 
 export const SCRIPT = join(__dirname, "..", "bg-run.sh");
 
@@ -111,16 +112,6 @@ export const CEILING_MS = 20_000;
 // guess, #5529
 export const POLL_MS = 50;
 
-export const waitFor = (
-	what: string,
-	ready: () => boolean,
-	everyMs = POLL_MS,
-) =>
-	vi.waitFor(
-		() => expect(ready(), `timed out waiting for ${what}`).toBe(true),
-		{ timeout: CEILING_MS, interval: everyMs },
-	);
-
 export function shWaitFor(cond: string) {
 	const tries = CEILING_MS / POLL_MS;
 	return `i=0; until ${cond} || [ $i -ge ${tries} ]; do sleep ${POLL_MS / 1000}; i=$((i+1)); done`;
@@ -177,7 +168,7 @@ export async function untilVerdict(name: string) {
 			got = check(name);
 			return got.status !== 2;
 		},
-		250, // guess, #5529
+		{ interval: 250 }, // guess, #5529
 	);
 	return got as ReturnType<typeof check>;
 }

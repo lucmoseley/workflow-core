@@ -27,6 +27,7 @@ import {
 	sink,
 	worktreeOf,
 } from "./lib/run-vitest-testkit.ts";
+import { WAIT_OPTIONS } from "./lib/wait-for.ts";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -262,11 +263,10 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					],
 					{ stdio: "ignore" },
 				);
-				// guess: far past one node start on a loaded machine, #7389
-				await vi.waitFor(() => expect(fs.existsSync(ready)).toBe(true), {
-					timeout: 10_000,
-					interval: 50,
-				});
+				await vi.waitFor(
+					() => expect(fs.existsSync(ready)).toBe(true),
+					WAIT_OPTIONS,
+				);
 				expect(fs.existsSync(worktreeOf(wt, 5424))).toBe(true);
 				await new Promise<void>((resolve) => {
 					wrapper.on("close", () => resolve());

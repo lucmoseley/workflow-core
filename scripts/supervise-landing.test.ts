@@ -10,11 +10,10 @@ import { defineTemplate } from "./lib/git-fixture.ts";
 import { heartbeatWriter } from "./lib/lander-files.js";
 import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
+import { WAIT_OPTIONS } from "./lib/wait-for.ts";
 
 const SUPERVISE = path.resolve(__dirname, "supervise-landing.js");
 const MIN = 60 * 1000;
-// guess: a lander run here takes well under a second, #2692
-const WAIT_MS = 30_000;
 
 let tmp: string;
 let work: string;
@@ -88,12 +87,6 @@ const readIssues = () => JSON.parse(fs.readFileSync(store, "utf8"));
 const STALL = "Landing queue stalled: main has not moved for 2 h";
 const stallTickets = () =>
 	readIssues().filter((i: { title: string }) => i.title === STALL);
-
-const until = (done: () => boolean, what?: string) =>
-	vi.waitFor(() => expect(done(), what).toBe(true), {
-		timeout: WAIT_MS,
-		interval: 100,
-	});
 
 const template = defineTemplate((dir) => {
 	const bare = path.join(dir, "remote.git");
@@ -179,7 +172,10 @@ it("starts the queue lander where a queue ref waits and none runs, naming the re
 	expect(r.stdout).toMatch(
 		/^\S+Z started the queue lander, 1 queue ref\(s\) waiting: queue\/work, 0 drop\(s\) owed a decision \(launched by the refill loop; pid \d+; code [0-9a-f]{40}\); its output: /,
 	);
-	await until(() => git(remote, ["rev-parse", "main"]) === sha);
+	await vi.waitFor(
+		() => expect(git(remote, ["rev-parse", "main"])).toBe(sha),
+		WAIT_OPTIONS,
+	);
 	expect(
 		fs.readFileSync(path.join(markers(), ".lander.log"), "utf8"),
 	).toContain("launched by the refill loop");

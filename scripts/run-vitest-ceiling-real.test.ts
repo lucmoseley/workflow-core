@@ -7,6 +7,7 @@ import { isDead } from "./lib/process-fixture.ts";
 import {
 	isolateEach,
 	REAL_CHILD_TIMEOUT_MS,
+	REAL_CHILD_WAIT,
 	repo,
 	WHOLE,
 } from "./lib/run-vitest-testkit.ts";
@@ -73,10 +74,9 @@ describe("the suite ceiling", () => {
 			expect(pgid).toBe(child);
 			expect(Number.isInteger(deadline)).toBe(true);
 			expect(fs.existsSync(deadlineFile)).toBe(false);
-			// guess: far past a killed group's reaping on a loaded machine, #7389
 			await vi.waitFor(
 				() => expect([isDead(child), isDead(grandchild)]).toEqual([true, true]),
-				{ timeout: 10_000, interval: 50 },
+				REAL_CHILD_WAIT,
 			);
 		});
 	});

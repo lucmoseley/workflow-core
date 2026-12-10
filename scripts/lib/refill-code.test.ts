@@ -18,6 +18,7 @@ import {
 	readRunningCode,
 } from "./refill-code.js";
 import { runInProcessAsync } from "./run-in-process.js";
+import { WAIT_OPTIONS } from "./wait-for.ts";
 
 const CODE_LIB = path.resolve(__dirname, "refill-code.js");
 const LOOP = path.resolve(__dirname, "..", "refill-loop.js");
@@ -140,14 +141,15 @@ const readLogLines = () => {
 	}
 };
 
-async function until(test: () => boolean, what: string) {
-	const end = Date.now() + 20_000;
-	while (!test()) {
-		if (Date.now() > end)
-			throw new Error(`timed out on ${what}:\n${readLogLines().join("\n")}`);
-		await new Promise((r) => setTimeout(r, 50));
-	}
-}
+const until = (test: () => boolean, what: string) =>
+	vi.waitFor(
+		() =>
+			expect(
+				test(),
+				`timed out on ${what}:\n${readLogLines().join("\n")}`,
+			).toBe(true),
+		WAIT_OPTIONS,
+	);
 
 const readTicks = () => readLogLines().filter((l) => l.startsWith("tick "));
 

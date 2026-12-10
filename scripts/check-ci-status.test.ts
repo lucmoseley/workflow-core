@@ -17,9 +17,9 @@ import { freshSandbox } from "./lib/arbiter-testkit.ts";
 import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
+import { waitFor } from "./lib/process-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { sleepSync } from "./lib/sleep-sync.mts";
 import { SWEEP_GH_TIMEOUT_MS } from "./lib/sweep-ledger.js";
 import { LABEL, SUITE_JOB, SWEEP_NAME, TITLE } from "./report-red-suite.js";
 
@@ -786,18 +786,11 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 						: [],
 				}),
 			);
-		const filerRan = () => {
-			// guess, #2480
-			const until = Date.now() + 5000;
-			while (
-				!fs.existsSync(log) ||
-				!fs.readFileSync(log, "utf8").includes("Filed")
-			) {
-				if (Date.now() > until) return false;
-				sleepSync(50);
-			}
-			return fs.existsSync(launchedFile());
-		};
+		const filerRan = () =>
+			waitFor(
+				() =>
+					fs.existsSync(log) && fs.readFileSync(log, "utf8").includes("Filed"),
+			) && fs.existsSync(launchedFile());
 		const checkAt = (iso: string) => {
 			fs.rmSync(stampPath(), { force: true });
 			return check(["--notify"], { ...buildAt(iso), WFC_SCRIPT_ROOT: core() });

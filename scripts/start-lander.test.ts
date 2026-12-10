@@ -9,10 +9,9 @@ import { defineTemplate } from "./lib/git-fixture.ts";
 import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { WAIT_OPTIONS, waitFor } from "./lib/wait-for.ts";
 
 const START = path.resolve(__dirname, "../scripts/start-lander.js");
-// guess: a lander run here takes well under a second, #2405
-const WAIT_MS = 30_000;
 
 let tmp: string;
 let work: string;
@@ -79,12 +78,6 @@ const start = (args: string[]) => {
 	return r;
 };
 
-const until = (done: () => boolean, what?: string) =>
-	vi.waitFor(() => expect(done(), what).toBe(true), {
-		timeout: WAIT_MS,
-		interval: 100,
-	});
-
 const hasEveryLanderExited = () =>
 	landers.every((pid) => !pidAlive(pid)) && !fs.existsSync(landerPidFile());
 
@@ -102,7 +95,7 @@ beforeEach(() => {
 
 afterEach(async () => {
 	fs.writeFileSync(path.join(tmp, "release"), "");
-	await until(hasEveryLanderExited, `landers still alive: ${landers}`);
+	await waitFor(`landers ${landers} to exit`, hasEveryLanderExited);
 	fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -116,7 +109,7 @@ it("starts one detached queue lander that lands the queue ref, and none beside i
 	expect(first.stdout).toMatch(
 		/^\S+Z started the queue lander, 1 queue ref\(s\) waiting: queue\/work, 0 drop\(s\) owed a decision \(launched by no session; pid \d+; code [0-9a-f]{40}\); its output: /,
 	);
-	await until(() => fs.existsSync(landerPidFile()));
+	await waitFor("the lander's pid file", () => fs.existsSync(landerPidFile()));
 	vi.stubEnv("WFC_ROTATE_AT", "1");
 
 	const second = start(["--tester", tester]);
@@ -126,8 +119,11 @@ it("starts one detached queue lander that lands the queue ref, and none beside i
 	expect(fs.existsSync(path.join(markers(), ".lander.log.1"))).toBe(false);
 
 	fs.writeFileSync(release, "");
-	await until(() => git(remote, "rev-parse", "main") === sha);
-	await until(hasEveryLanderExited);
+	await vi.waitFor(
+		() => expect(git(remote, "rev-parse", "main")).toBe(sha),
+		WAIT_OPTIONS,
+	);
+	await waitFor("every lander to exit", hasEveryLanderExited);
 	expect(fs.statSync(path.join(markers(), ".lander.log")).size).toBeGreaterThan(
 		0,
 	);
@@ -147,7 +143,7 @@ it("starts the lander unwrapped where the user scope is refused after the probe 
 	const r = start(["--tester", tester]);
 	expect(r.status, r.stderr).toBe(0);
 	const pid = Number(/; pid (\d+);/.exec(r.stdout)?.[1]);
-	await until(() => fs.existsSync(landerPidFile()));
+	await waitFor("the lander's pid file", () => fs.existsSync(landerPidFile()));
 	expect(fs.readFileSync(landerPidFile(), "utf8")).toContain(String(pid));
 	expect(fs.readFileSync(path.join(markers(), ".lander.log"), "utf8")).toMatch(
 		/Failed to start transient scope unit\n.*the user scope was refused: systemd-run it ended 1 \(#5613\)\n.*no user scope/,
@@ -186,8 +182,11 @@ it("starts a lander with no queue ref waiting where a drop is owed a decision, w
 	expect(r.stdout).toMatch(
 		/^\S+Z started the queue lander, 0 queue ref\(s\) waiting, 1 drop\(s\) owed a decision: dropped\/gone \(launched by no session; pid \d+; code [0-9a-f]{40}\); its output: /,
 	);
-	await until(() => git(remote, "branch", "--list", "dropped/gone") === "");
-	await until(hasEveryLanderExited);
+	await vi.waitFor(
+		() => expect(git(remote, "branch", "--list", "dropped/gone")).toBe(""),
+		WAIT_OPTIONS,
+	);
+	await waitFor("every lander to exit", hasEveryLanderExited);
 });
 
 it("starts none where no queue ref waits and every drop is settled or ticketed", () => {
@@ -219,5 +218,5 @@ it("starts the lander though its log cannot be rotated, saying why on stderr (#6
 	expect(r.stderr).toMatch(
 		/^start-lander: \S+\.lander\.log is 13 bytes and could not be rotated \(\w+\), so nothing is bounding its growth$/m,
 	);
-	await until(hasEveryLanderExited);
+	await waitFor("every lander to exit", hasEveryLanderExited);
 });

@@ -19,6 +19,7 @@ import { withStopClockLeft } from "./hook-deadline-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { acquire, release, waitForLeader, write } from "./oracle-cache.js";
 import { shellQuote } from "./sh-quote.mts";
+import { WAIT_POLL_MS } from "./wait-for.ts";
 
 const hashOf = (key: string) =>
 	crypto.createHash("sha1").update(key).digest("hex").slice(0, 12);
@@ -29,7 +30,7 @@ const lockPath = (key: string) =>
 const live = (bin: string): string =>
 	JSON.stringify([bin, fs.realpathSync(dir)]);
 // guess: far past one node start taking the lock on a loaded machine, #7389
-const LEADER_WAIT = { timeout: 5000, interval: 10 };
+const LEADER_WAIT = { timeout: 5000, interval: WAIT_POLL_MS };
 
 function idsOf(r: { ids?: Set<string>; why?: string }) {
 	if (!r.ids) throw new Error(r.why);
