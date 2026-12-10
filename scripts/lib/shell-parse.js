@@ -950,7 +950,7 @@ const parseWithoutVars = (subject, spans = []) =>
 	parseCommand(subject, spans, {}, splicePass?.holdable === true);
 
 /**
- * @typedef {{ name: string | null, written: string, double: boolean, runs?: true }} SplicedWord
+ * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
  * @typedef {SplicedWord & { key: string }} Splice
  * @typedef {{ kind: "env" } | { kind: "local", value: string } | { kind: "unread" }} Probed
  * @typedef {{ found: Splice[], textOf: (s: Splice, n: number) => string, outerOf: (n: number) => string[], holdable: boolean }} SplicePass
@@ -3428,7 +3428,6 @@ function recordScriptSplices(tracker, wordFrom) {
 	const probes = [];
 	let k = 0;
 	const value = scriptWordValue(tracker, wordFrom, (word) => {
-		if (word.runs) return EMPTY_SUBSTITUTION;
 		const splice = { ...word, key: `${plain}\0${k++}` };
 		const n = pass.found.push(splice) - 1;
 		probes.push(...pass.outerOf(n));
@@ -3437,8 +3436,12 @@ function recordScriptSplices(tracker, wordFrom) {
 	return { text: value.text, outer: [...value.outer, ...probes] };
 }
 
-/** @param {string} word @param {string[]} spans @param {SpliceWord | null} splice */
-function closedPiecesValue(word, spans, splice) {
+/**
+ * #7362
+ * @param {string} word @param {string[]} spans @param {SpliceWord | null} splice
+ * @param {boolean} [substitutes]
+ */
+function closedPiecesValue(word, spans, splice, substitutes = false) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
@@ -3452,7 +3455,7 @@ function closedPiecesValue(word, spans, splice) {
 	};
 	/** @param {string} raw @param {boolean} double */
 	const add = (raw, double) => {
-		const expanded = expandWordText(raw, double, splice);
+		const expanded = expandWordText(raw, double, splice, substitutes);
 		append(expanded.text, expanded.openName);
 		outer.push(...expanded.outer);
 	};
@@ -3496,8 +3499,11 @@ function isInOpenScope(text) {
 	return walk.isInScope();
 }
 
-/** @param {string} raw @param {boolean} double @param {SpliceWord | null} splice */
-function expandWordText(raw, double, splice) {
+/**
+ * @param {string} raw @param {boolean} double @param {SpliceWord | null} splice
+ * @param {boolean} [substitutes]
+ */
+function expandWordText(raw, double, splice, substitutes = false) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
@@ -3510,7 +3516,7 @@ function expandWordText(raw, double, splice) {
 		at >= 0;
 		at = specialFrom(raw, i, special)
 	) {
-		const step = expandedAt(raw, at, double, splice);
+		const step = expandedAt(raw, at, { double, splice, substitutes });
 		text += raw.slice(i, at) + step.text;
 		if (step.runs !== null) outer.push(step.runs);
 		i = step.end;
@@ -3543,18 +3549,20 @@ function expandedName(raw, end, name, { double, splice }) {
 	if (splice)
 		return { text: splice({ name, written, double }), end, runs: null };
 	const escaped =
-		raw.charAt(end) === "\\" ? expandedAt(raw, end, double, null).text : null;
+		raw.charAt(end) === "\\"
+			? expandedAt(raw, end, { double, splice: null }).text
+			: null;
 	return escaped === "" || NAME_CHAR.test(escaped?.charAt(0) ?? "")
 		? { text: written, end, runs: null }
 		: { text: `$${name}`, end, runs: null, name };
 }
 
 /**
- * @param {string} raw @param {number} at @param {boolean} double
- * @param {SpliceWord | null} splice
+ * @param {string} raw @param {number} at
+ * @param {{ double: boolean, splice: SpliceWord | null, substitutes?: boolean }} how
  * @returns {{ text: string, end: number, runs: string | null, name?: string }}
  */
-function expandedAt(raw, at, double, splice) {
+function expandedAt(raw, at, { double, splice, substitutes = false }) {
 	const c = raw.charAt(at);
 	const next = raw.charAt(at + 1);
 	if (c === "\\")
@@ -3583,9 +3591,10 @@ function expandedAt(raw, at, double, splice) {
 	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
 	if (runs)
 		return {
-			text: splice
-				? splice({ name: null, written: expansion, double, runs: true })
-				: EMPTY_SUBSTITUTION,
+			text:
+				splice && substitutes
+					? splice({ name: null, written: expansion, double })
+					: EMPTY_SUBSTITUTION,
 			end,
 			runs: expansion,
 		};
@@ -5960,7 +5969,9 @@ function fedText(parsed, scope, { redirs, segIdx }) {
 	if (fed === undefined) return null;
 	const splice = outerUnknownSplice(scope);
 	if (fed.kind === "here-string")
-		return { text: closedPiecesValue(fed.target, parsed.spans, splice).text };
+		return {
+			text: closedPiecesValue(fed.target, parsed.spans, splice, true).text,
+		};
 	if (fed.kind !== "heredoc") return { text: null };
 	const nth = redirects
 		.slice(0, redirects.indexOf(fed))
@@ -5981,11 +5992,11 @@ const outerUnknownSplice =
 
 /** #7362 @param {string} text @param {SpliceWord} splice */
 const outerExpandedBody = (text, splice) =>
-	expandWordText(
-		text.replace(/\\([\s\S])/g, (pair, c) => (c === '"' ? '\\\\"' : pair)),
-		true,
-		splice,
-	).text;
+	expandWordText(keepBackslashQuote(text), true, splice, true).text;
+
+/** #7362 @param {string} text */
+const keepBackslashQuote = (text) =>
+	text.replace(/\\([\s\S])/g, (pair, c) => (c === '"' ? '\\\\"' : pair));
 
 const STDIN_PATHS = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
 
@@ -12492,9 +12503,7 @@ function receivedScript(st, start, end, spans) {
 			.join(" ");
 	return {
 		script: scriptText(null),
-		marked: scriptText(({ runs }) =>
-			runs ? EMPTY_SUBSTITUTION : UNREAD_SPLICE,
-		),
+		marked: scriptText(() => UNREAD_SPLICE),
 	};
 }
 
