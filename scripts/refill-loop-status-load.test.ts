@@ -101,6 +101,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/first-line.js",
 			"lib/founder-typing.js",
 			"lib/frontier-order.js",
+			"lib/frontmatter.mts",
 			"lib/gate-check.js",
 			"lib/gate-projection.js",
 			"lib/gate-sweep.js",
