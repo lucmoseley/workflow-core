@@ -16,7 +16,7 @@ const {
 const KILL_SHARE_MIN_RUNS = 59;
 // guess, #6090
 const KILL_SHARE_WARN = 0.05;
-// guess, five times the 0.18% #7296's backtest left over the derived charge, #7340
+// guess, #7340
 const OUTGROWN_SHARE_WARN = 0.01;
 // guess, the fewest runs in which one overrun is not past 1%, #7340
 const OUTGROWN_MIN_RUNS = 100;

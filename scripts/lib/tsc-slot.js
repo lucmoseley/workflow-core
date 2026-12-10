@@ -287,12 +287,11 @@ function tscLaunch(dir, words, { scoped }) {
 }
 
 /** @param {TscLaunch} launch @returns {TscLaunch} */
-const coldLaunch = ({ major, coldMb }) => ({
-	major,
+const coldLaunch = (launch) => ({
+	...launch,
 	warm: false,
-	chargeMb: coldMb,
+	chargeMb: launch.coldMb,
 	capMb: null,
-	coldMb,
 });
 
 const CAP_KILL_LEAD = "this warm type-check passed its ";

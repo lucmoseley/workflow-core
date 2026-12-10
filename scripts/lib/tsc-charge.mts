@@ -35,9 +35,17 @@ export interface TscPeak {
 	command: string;
 }
 
+const logPaths = new Map<string, string | null>();
+
 export function tscPeakLogPath(root: string): string | null {
+	const known = logPaths.get(root);
+	if (known !== undefined) return known;
 	const canonical = repoRoot(root);
-	return canonical ? path.join(markersDir(canonical), TSC_PEAK_LOG) : null;
+	const file = canonical
+		? path.join(markersDir(canonical), TSC_PEAK_LOG)
+		: null;
+	logPaths.set(root, file);
+	return file;
 }
 
 export function readTscPeaks(
@@ -65,9 +73,8 @@ const pricedRows = (rows: readonly TscPeak[]) =>
 /** #7340 */
 function derivedColdMb(
 	rows: readonly TscPeak[],
-	{ major, now }: { major: number; now: number },
+	{ major, seedMb, now }: { major: number; seedMb: number; now: number },
 ): number {
-	const seedMb = TSC_PEAKS_MB.get(major) as number;
 	const peaks = pricedRows(windowRows(rows, now))
 		.filter((r) => r.major === major)
 		.map((r) => r.peakMb);
@@ -96,13 +103,16 @@ export function coldTscMb(
 	major: number | null | undefined,
 	root: string | undefined,
 ): number {
-	const majors =
-		major != null && TSC_PEAKS_MB.has(major)
-			? [major]
-			: [...TSC_PEAKS_MB.keys()];
+	const seeds = [...TSC_PEAKS_MB].filter(
+		([m]) => major == null || !TSC_PEAKS_MB.has(major) || m === major,
+	);
 	const rows = root === undefined ? [] : readTscPeakRows(root);
 	const now = Date.now();
-	return Math.max(...majors.map((m) => derivedColdMb(rows, { major: m, now })));
+	return Math.max(
+		...seeds.map(([m, seedMb]) =>
+			derivedColdMb(rows, { major: m, seedMb, now }),
+		),
+	);
 }
 
 export const warmTscMb = (
@@ -119,13 +129,14 @@ export function outgrown(
 ): { cold: number; over: (TscPeak & { derivedMb: number })[] } {
 	const over: (TscPeak & { derivedMb: number })[] = [];
 	let cold = 0;
-	for (const major of TSC_PEAKS_MB.keys()) {
+	for (const [major, seedMb] of TSC_PEAKS_MB) {
 		const priced = pricedRows(rows).filter((r) => r.major === major);
 		for (const [i, row] of priced.entries()) {
 			if (!inWindow(row, now)) continue;
 			cold += 1;
 			const derivedMb = derivedColdMb(priced.slice(0, i), {
 				major,
+				seedMb,
 				now: Date.parse(row.at),
 			});
 			if (row.peakMb > derivedMb) over.push({ ...row, derivedMb });
