@@ -12,7 +12,6 @@ import {
 	describe,
 	expect,
 	it,
-	vi,
 } from "vitest";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import {
@@ -2473,8 +2472,6 @@ describe("reading git rather than the working tree", () => {
 				write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
 				commit("reword");
 				const hung = writeFaultyGit({ words: [word] }, { sleep: 30 });
-				// #7498
-				const frozen = vi.spyOn(Date, "now").mockReturnValue(Date.now());
 				try {
 					const r = runInProcess(
 						SCRIPT,
@@ -2485,6 +2482,7 @@ describe("reading git rather than the working tree", () => {
 								GITHUB_ACTIONS: "",
 								WFC_GIT: hung.git,
 								WFC_TOUCHED_BY_CEILING_MS: "1500",
+								WFC_STEP_MS: "1",
 							},
 						},
 					);
@@ -2493,7 +2491,6 @@ describe("reading git rather than the working tree", () => {
 						`--touched-by passed its 1.5s ceiling waiting on ${read}, and killed it`,
 					);
 				} finally {
-					frozen.mockRestore();
 					fs.rmSync(hung.dir, { recursive: true, force: true });
 				}
 			},
