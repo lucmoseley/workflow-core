@@ -883,7 +883,7 @@ const isWriteRedirect = (kind) =>
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
  * @typedef {{ kind: "unread" } | { kind: "env", name: string, before: string, after: string }} EnvSplice
  * @typedef {{ splices: EnvSplice[], scriptEnd: number, launchAt: number | null }} UnreadSplices
- * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
+ * @typedef {Pick<SegmentList, "segments" | "joins" | "lifted">} SegmentRead
  */
 
 /**
@@ -3226,7 +3226,10 @@ function openScopeCount(masked) {
 /** #6649, #6681 @param {string} masked @returns {number[]} */
 function scopeSteps(masked) {
 	const segments = flatSegments(masked);
-	return scopeMarks({ segments, joins: parseJoins(masked) }).map(scopeStep);
+	const lifted = segments.map(() => false);
+	return scopeMarks({ segments, joins: parseJoins(masked), lifted }).map(
+		scopeStep,
+	);
 }
 
 /** @param {string} line @param {number} backtickPasses */
@@ -8313,6 +8316,7 @@ const scopeStep = (mark) => SCOPE_STEPS[mark];
  * @property {number} depth
  * @property {boolean} commandNext
  * @property {boolean} extglobOn
+ * @property {number | null} liftFloor
  */
 
 const SUBSTITUTION_SIGIL = /[$<>]$/;
@@ -8371,6 +8375,7 @@ function scanCaseWords(parsed, extglobOn) {
 		depth: 0,
 		commandNext: false,
 		extglobOn,
+		liftFloor: null,
 	};
 	return parsed.segments.map((segment, i) =>
 		markCaseWord(scan, parsed, segment, i),
@@ -8381,10 +8386,15 @@ function scanCaseWords(parsed, extglobOn) {
  * @param {CaseScan} scan @param {SegmentRead} parsed
  * @param {string} segment @param {number} i
  */
-function markCaseWord(scan, { segments, joins }, segment, i) {
+function markCaseWord(scan, { segments, joins, lifted }, segment, i) {
 	const startsCommand = scan.commandNext;
 	scan.commandNext = false;
-	if (segment === SCOPE_OPEN) return patternOpen(scan, textBefore(segments, i));
+	if (segment === SCOPE_OPEN)
+		return patternOpen(
+			scan,
+			textBefore(segments, i),
+			isLiftOpen(scan, lifted, i),
+		);
 	if (segment === SCOPE_CLOSE) {
 		const { kind } = functionParens(segments, i);
 		return patternClose(scan, isFunctionDefinition(kind, scan.extglobOn));
@@ -8409,10 +8419,17 @@ function ownCase({ cases, depth }) {
 	return top?.depth === depth ? top : undefined;
 }
 
-/** @param {CaseScan} scan @param {string} before */
-function patternOpen(scan, before) {
+/** #7358 @param {CaseScan} scan @param {readonly boolean[]} lifted @param {number} at */
+function isLiftOpen(scan, lifted, at) {
+	if (!isLifted(lifted, at) || scan.liftFloor !== null) return false;
+	scan.liftFloor = scan.depth;
+	return true;
+}
+
+/** @param {CaseScan} scan @param {string} before @param {boolean} liftOpen */
+function patternOpen(scan, before, liftOpen) {
 	const own = ownCase(scan);
-	if (own?.at !== "pattern" || SUBSTITUTION_SIGIL.test(before)) {
+	if (own?.at !== "pattern" || liftOpen || SUBSTITUTION_SIGIL.test(before)) {
 		scan.depth++;
 		return false;
 	}
@@ -8433,6 +8450,7 @@ function patternClose(scan, closesFunctionParens) {
 		return true;
 	}
 	scan.depth = Math.max(0, scan.depth - 1);
+	if (scan.depth === scan.liftFloor) scan.liftFloor = null;
 	scan.commandNext = closesFunctionParens;
 	while (scan.cases.some(({ depth }) => depth > scan.depth)) scan.cases.pop();
 	return false;
