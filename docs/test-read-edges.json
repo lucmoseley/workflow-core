@@ -87612,6 +87612,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/rule-fallback-template.test.ts",
+			"scripts/session-checkout.test.ts",
 			"scripts/tooling-matrix.test.ts"
 		],
 		"scripts/post-commit-dispatch.test.ts": [
