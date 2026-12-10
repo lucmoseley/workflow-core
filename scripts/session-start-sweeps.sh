@@ -32,6 +32,8 @@ outlive_live node "$here/report-close-check-reading.js"
 
 outlive_live node "$here/report-suite-queue-wait.js"
 
+outlive_live node "$here/report-tracker-inflow.mts"
+
 outlive_live node "$here/report-arch-scan-due.js"
 
 outlive_live node "$here/repo-checks.js"

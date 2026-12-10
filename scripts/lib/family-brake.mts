@@ -88,7 +88,7 @@ const isIdentifier = (word: string) =>
 const titleAreas = (title: string) =>
 	title.split(/\s+/).map(bare).filter(isIdentifier).map(normalised);
 
-function areaOf(title: string): string | null {
+export function areaOf(title: string): string | null {
 	const token = title.trim().split(/\s+/)[0] ?? "";
 	const word = bare(token);
 	if (!token.includes("`") && !/^[a-z]/.test(word)) return null;
