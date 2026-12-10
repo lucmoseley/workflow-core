@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { shellCallCost } from "./lib/call-cost-harness.js";
@@ -19,9 +18,7 @@ beforeEach(() => {
 	c = commitFixture("husky-cost-");
 });
 
-afterEach(() => {
-	fs.rmSync(c.fx.dir, { recursive: true, force: true });
-});
+afterEach(() => c.remove());
 
 const hook = (name: string, args: string[] = []) =>
 	shellCallCost(path.join(HUSKY, name), args, {

@@ -68,7 +68,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a loop's whole word list past a substitution in its header: %s (#6381)",
 		(command, held) => {
-			const parsed = parseCommand(command, [], {});
+			const parsed = parseCommand(command, {});
 			const loops: { name: string; list: string[] }[][] = [];
 			walkCommands(
 				parsed,
@@ -94,7 +94,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a loop's whole word list past a process substitution in its header: %s (#6509)",
 		(command, list) => {
-			const parsed = parseCommand(command, [], {});
+			const parsed = parseCommand(command, {});
 			const lists = gitLoops(command).flatMap(([, around]) =>
 				around.map((loop) => loop.list),
 			);
@@ -301,6 +301,13 @@ describe("walkCommands", () => {
 				c.resolveWord("$FOO") === null ? "UNSET" : "SET",
 			),
 		).toEqual(["UNSET"]);
+	});
+
+	it("reads the environment the command was parsed under (#7458)", () => {
+		const parsed = parseCommand('echo "$X"', { X: "v" });
+		const settled: (string | null)[] = [];
+		walkCommands(parsed, (c) => settled.push(c.settleWord("$X")), buildPorts());
+		expect(settled).toEqual(["v"]);
 	});
 
 	it("settles a blank-holding value into the fields bash splits it into, and none in quotes or holding a glob (#6006)", () => {

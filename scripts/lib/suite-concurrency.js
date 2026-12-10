@@ -91,7 +91,7 @@ const { treeOrHost } = require("./tree-or.js");
  * @property {(tree: string) => boolean} testProven
  * @property {(argv: string[], tree: string) => { plain: boolean } | { fault: string }} fullLaunchPlain
  * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
- * @typedef {import("./shell-parse.js").WalkBase & SuitePorts &
+ * @typedef {import("./shell-parse.js").WalkBase & import("./shell-parse.js").ParseEnv & SuitePorts &
  *   Pick<import("./kit-context.js").KitContext, "scriptPath" | "corePaths" | "ruleText" | "docPath"> & {
  *   log: (what: string, detail?: string) => void,
  *   told: (id: string) => boolean,
@@ -1053,7 +1053,7 @@ function injectionOf(st, whole) {
  * @returns {Verdict | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	const st = buildState(command, parsed, ctx);
 	prePass(st, parsed);
 	const whole = wholeSuiteLaunch(st, parsed);

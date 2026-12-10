@@ -159,7 +159,7 @@ function readCommand(cmd, rd) {
  * @returns {Writes | Fell}
  */
 function writes(subject, ctx, tree) {
-	const parsed = parseCommand(subject, [], ctx.vars);
+	const parsed = parseCommand(subject, ctx.vars);
 	/** @type {Reading} */
 	const rd = { spans: parsed.spans, tree, out: noWrites() };
 	/** @type {Set<string>} */

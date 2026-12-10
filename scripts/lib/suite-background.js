@@ -479,7 +479,7 @@ function findLaunches(parsed, ctx, portsOf) {
 		const words = wordIndices.flatMap((i) => cmd.words.slice(i, i + 1));
 		const literals = words.map((w) => literal(w, spans));
 		const body = literals.map((l) => l.text).join(" ");
-		const parsedBody = parseCommand(body, [], ctx.vars);
+		const parsedBody = parseCommand(body, ctx.vars);
 		const inner = findLaunches(
 			parsedBody,
 			{ ...ctx, cwds: run.entryDirs(), fallback: cmd.fallback },
@@ -968,7 +968,7 @@ function reissued({ command, parsed, timed, detach }, ctx, portsOf) {
 			timed.length === 0
 				? detach
 				: findLaunches(
-						parseCommand(fix, [], ctx.vars),
+						parseCommand(fix, ctx.vars),
 						{ ...ctx, log: noop },
 						portsOf,
 					).detach;
@@ -992,7 +992,7 @@ function reissued({ command, parsed, timed, detach }, ctx, portsOf) {
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
 	const { fell, foundSuite, escaped, snapshot, timed, detach } = findLaunches(
 		parsed,

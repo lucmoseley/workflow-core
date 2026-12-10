@@ -26,7 +26,7 @@ function decide(command, ctx) {
 	let subject = false;
 	let fullRun = false;
 	const refused = walkCommands(
-		parseCommand(command, [], ctx.vars),
+		parseCommand(command, ctx.vars),
 		({ words }) => {
 			subject = true;
 			if (npmScript(words) === "check:sh") fullRun = true;
