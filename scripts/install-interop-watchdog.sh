@@ -63,55 +63,47 @@ repo="${repo%/.git}"
 registered_args() {
   "$PS" -NoProfile -Command "\$t = Get-ScheduledTask -TaskName '$COMPACT_TASK' -ErrorAction SilentlyContinue; if (\$t) { \$t.Actions[0].Arguments }; exit 0" | tr -d '\r'
 }
-compact_ps1="${install_win}\\compact-disk.ps1"
-compact_args=(-WslUser "$USER" -Repo "$repo")
-want="$("$PS" -NoProfile -ExecutionPolicy Bypass -File "$compact_ps1" -PrintArgs "${compact_args[@]}" | tr -d '\r')"
-have="$(registered_args)"
-if [[ "$have" != "$want" ]]; then
-  echo "Registering '$COMPACT_TASK' elevated: accept the UAC prompt on the Windows desktop."
-  "$PS" -NoProfile -Command "Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','${compact_ps1}','-Register','-WslUser','$USER','-Repo','$repo'" || true
-  have="$(registered_args)"
-  [[ "$have" == "$want" ]] || {
-    echo "error: '$COMPACT_TASK' is not registered - was the UAC prompt declined?" >&2
+ensure_elevated() {
+  local label="$1" probe="$2" want="$3" cmd="$4" b64
+  [[ "$("$probe")" == "$want" ]] && return
+  echo "$label elevated: accept the UAC prompt on the Windows desktop."
+  b64="$(printf '%s' "$cmd" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)"
+  "$PS" -NoProfile -Command "Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','$b64'" || true
+  [[ "$("$probe")" == "$want" ]] || {
+    echo "error: $label: read '$("$probe")', not '$want' - was the UAC prompt declined?" >&2
     exit 1
   }
-fi
-
-run_elevated() {
-  local b64
-  b64="$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)"
-  "$PS" -NoProfile -Command "Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '-NoProfile','-EncodedCommand','$b64'" || true
 }
 
-# #7482
+compact_ps1="${install_win}\\compact-disk.ps1"
+compact_want="$("$PS" -NoProfile -ExecutionPolicy Bypass -File "$compact_ps1" -PrintArgs -WslUser "$USER" -Repo "$repo" | tr -d '\r')"
+ensure_elevated "Registering '$COMPACT_TASK'" registered_args "$compact_want" \
+  "& '$compact_ps1' -Register -WslUser '$USER' -Repo '$repo'"
+
+# ruled, #7482 Q1
+ACTIVE_START=14
+ACTIVE_END=8
+# SmartActiveHoursState 0 turns automatic adjustment off:
+# https://wisechecker.com/schedule-active-hours-beyond-18-hours-windows/
 UX_KEY='HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
 active_hours() {
   "$PS" -NoProfile -Command "\$s = Get-ItemProperty '$UX_KEY' -ErrorAction SilentlyContinue; '' + \$s.ActiveHoursStart + '-' + \$s.ActiveHoursEnd + '-' + \$s.SmartActiveHoursState" | tr -d '\r'
 }
-if [[ "$(active_hours)" != "14-8-0" ]]; then
-  echo "Setting Windows Update active hours to 14:00-08:00 elevated: accept the UAC prompt on the Windows desktop."
-  run_elevated "foreach (\$p in @(@('ActiveHoursStart',14),@('ActiveHoursEnd',8),@('SmartActiveHoursState',0))) { Set-ItemProperty -Path '$UX_KEY' -Name \$p[0] -Value \$p[1] -Type DWord }"
-  [[ "$(active_hours)" == "14-8-0" ]] || {
-    echo "error: active hours read '$(active_hours)', not 14-8-0 - was the UAC prompt declined?" >&2
-    exit 1
-  }
-fi
+ensure_elevated "Setting Windows Update active hours to $ACTIVE_START:00-$ACTIVE_END:00" active_hours "$ACTIVE_START-$ACTIVE_END-0" \
+  "foreach (\$p in @(@('ActiveHoursStart',$ACTIVE_START),@('ActiveHoursEnd',$ACTIVE_END),@('SmartActiveHoursState',0))) { Set-ItemProperty -Path '$UX_KEY' -Name \$p[0] -Value \$p[1] -Type DWord }"
 
-# #7487
 BOOT_TASK='WSL Boot Start'
 WSL_EXE='C:\Program Files\WSL\wsl.exe'
+wslconfig="${install_wsl%/*}/.wslconfig"
+grep -qE '^[[:space:]]*guiApplications[[:space:]]*=[[:space:]]*false' "$wslconfig" || {
+  echo "error: $wslconfig lacks guiApplications=false; WSLg crash-loops under '$BOOT_TASK' (docs/environment.md section 1)." >&2
+  exit 1
+}
 boot_task() {
   "$PS" -NoProfile -Command "\$t = Get-ScheduledTask -TaskName '$BOOT_TASK' -ErrorAction SilentlyContinue; if (\$t) { \$t.Principal.LogonType.ToString() + '|' + \$t.Principal.RunLevel + '|' + \$t.Actions[0].Execute + ' ' + \$t.Actions[0].Arguments + '|' + \$t.Triggers[0].CimClass.CimClassName }; exit 0" | tr -d '\r'
 }
-boot_want="S4U|Limited|$WSL_EXE --exec /bin/true|MSFT_TaskBootTrigger"
-if [[ "$(boot_task)" != "$boot_want" ]]; then
-  echo "Registering '$BOOT_TASK' elevated: accept the UAC prompt on the Windows desktop."
-  run_elevated "\$a = New-ScheduledTaskAction -Execute '$WSL_EXE' -Argument '--exec /bin/true'; \$p = New-ScheduledTaskPrincipal -UserId '$win_sid' -LogonType S4U -RunLevel Limited; \$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden; Register-ScheduledTask -TaskName '$BOOT_TASK' -Description 'Starts WSL at Windows boot, before any sign-in, with no stored password (workflow-core#7487).' -Action \$a -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal \$p -Settings \$s -Force"
-  [[ "$(boot_task)" == "$boot_want" ]] || {
-    echo "error: '$BOOT_TASK' reads '$(boot_task)', not '$boot_want' - was the UAC prompt declined?" >&2
-    exit 1
-  }
-fi
+ensure_elevated "Registering '$BOOT_TASK'" boot_task "S4U|Limited|$WSL_EXE --exec /bin/true|MSFT_TaskBootTrigger" \
+  "\$a = New-ScheduledTaskAction -Execute '$WSL_EXE' -Argument '--exec /bin/true'; \$p = New-ScheduledTaskPrincipal -UserId '$win_sid' -LogonType S4U -RunLevel Limited; \$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden; Register-ScheduledTask -TaskName '$BOOT_TASK' -Description 'Starts WSL at Windows boot, before any sign-in, with no stored password (workflow-core#7487).' -Action \$a -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal \$p -Settings \$s -Force"
 
 node_bin="$(command -v node)"
 unit_path=""
