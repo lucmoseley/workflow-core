@@ -17,6 +17,7 @@ const {
 	materialisePathspecs,
 } = require("./lib/context-budget-pathspecs");
 const { readOwnHooks } = require("./lib/core-hooks.js");
+const { frontmatterValue, splitFrontmatter } = require("./lib/frontmatter.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 
@@ -123,47 +124,6 @@ function readPoolSize(ctx, root, rel) {
 	}
 }
 
-/**
- * @param {string} text
- * @returns {{ lines: string[], end: number }}
- */
-function splitFrontmatter(text) {
-	const lines = text.split("\n");
-	const [first] = lines;
-	if (first === undefined)
-		throw new Error("splitFrontmatter: splitting the text yielded no line");
-	return {
-		lines,
-		end: first.trim() === "---" ? lines.indexOf("---", 1) : -1,
-	};
-}
-
-/**
- * @param {string} text
- * @param {string} key
- * @returns {string | null}
- */
-function frontmatterValue(text, key) {
-	const { lines, end } = splitFrontmatter(text);
-	if (end === -1) return null;
-
-	const front = lines.slice(1, end);
-	const at = front.findIndex((l) => new RegExp(`^${key}:`).test(l));
-	const line = front[at];
-	if (line === undefined) return null;
-
-	let value = line.replace(new RegExp(`^${key}:\\s*`), "").trim();
-	if (value === ">" || value === "|" || value === ">-" || value === "|-") {
-		const body = [];
-		for (const l of front.slice(at + 1)) {
-			if (/^\S/.test(l)) break;
-			body.push(l.trim());
-		}
-		value = body.join(" ");
-	}
-	return value.replace(/^["']|["']$/g, "").trim();
-}
-
 const descriptionOf = (/** @type {string} */ text) =>
 	frontmatterValue(text, "description");
 
@@ -175,9 +135,8 @@ const DERIVED_LINE_CHARS = 100;
  * @returns {string}
  */
 function derivedLineOf(text) {
-	const { lines, end } = splitFrontmatter(text);
-	const first = lines
-		.slice(end + 1)
+	const first = splitFrontmatter(text)
+		.body.split("\n")
 		.map((l) => l.trim())
 		.find((l) => l !== "");
 	const line = (first ?? "").replace(/^#+\s+/, "");

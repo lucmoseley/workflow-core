@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
-const { requiredGroup } = require("./regex-group.mts");
+const { frontmatterValue } = require("./frontmatter.mts");
 
 const CORE_STYLE = "Core voice";
 
@@ -13,23 +13,6 @@ const BUILT_IN_STYLES = [
 	"Explanatory",
 	"Learning",
 ];
-
-const OPEN_RE = /^---\r?\n/m;
-const NAME_LINE_RE =
-	/^name:(?:[ \t]*(?=[^ \t\n\r\u2028\u2029])|[ \t]*(?=[ \t]$))((?:[ \t]*[^ \t\n\r\u2028\u2029])+|[ \t])[ \t]*\r?$/m;
-const CLOSE_RE = /^---/m;
-
-/** @param {string} text */
-function frontmatterName(text) {
-	const open = OPEN_RE.exec(text);
-	if (!open) return "";
-	const rest = text.slice(open.index + open[0].length);
-	const m = NAME_LINE_RE.exec(rest);
-	if (!m) return "";
-	return CLOSE_RE.test(rest.slice(m.index + m[0].length))
-		? requiredGroup(m, 1, NAME_LINE_RE)
-		: "";
-}
 
 /**
  * @param {string} dir
@@ -47,8 +30,7 @@ function readStylesIn(dir) {
 		.filter((n) => n.endsWith(".md"))
 		.map((n) => {
 			const text = fs.readFileSync(path.join(dir, n), "utf8");
-			const name = frontmatterName(text);
-			return name.replace(/^(["'])(.*)\1$/, "$2") || n.slice(0, -3);
+			return frontmatterValue(text, "name") || n.slice(0, -3);
 		});
 }
 

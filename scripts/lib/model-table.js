@@ -5,6 +5,7 @@ const { caught } = require("./caught.js");
 const { coreRoot, docPath, scriptPath } = require("./script-path.js");
 const { trimmed } = require("./trimmed.js");
 const { readText } = require("./file-read.js");
+const { frontmatterValue } = require("./frontmatter.mts");
 const { writeFd } = require("./write-fd.js");
 const { isObject, isStrings } = require("./json-shape.mts");
 
@@ -374,8 +375,7 @@ function readDefinitionModel(type) {
 	const file = definitionPath(bareType(type));
 	const read = file === null ? null : readText(file);
 	if (read?.state !== "read") return "";
-	const front = /^---\n([\s\S]*?)\n---/.exec(read.data)?.[1] ?? "";
-	return /^model:\s*([\w-]+)\s*$/m.exec(front)?.[1] ?? "";
+	return frontmatterValue(read.data, "model") ?? "";
 }
 
 /**

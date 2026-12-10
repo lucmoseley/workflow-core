@@ -12,6 +12,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { frontmatterValue } from "./frontmatter.mts";
 import {
 	buildPlanSettings,
 	isOverflowSession,
@@ -102,6 +103,34 @@ describe("a named dispatch, routed by the mode's row", () => {
 			"sonnet",
 		);
 	});
+
+	it.each([
+		["double-quoted", '---\nmodel: "opus"\n---\n'],
+		["CRLF", "---\r\nmodel: opus\r\n---\r\n"],
+	])(
+		"reads a %s definition's model as written unquoted (#7391)",
+		async (name, text) => {
+			const root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-def-"));
+			try {
+				fs.mkdirSync(path.join(root, ".claude", "agents"), { recursive: true });
+				fs.writeFileSync(
+					path.join(root, ".claude", "agents", `${name}.md`),
+					text,
+				);
+				vi.stubEnv("WFC_SCRIPT_ROOT", root);
+				vi.resetModules();
+				const fresh = await import("./model-table.js");
+				expect(fresh.remapModel({ subagent_type: name }, false)?.input).toEqual(
+					fresh.remapModel({ subagent_type: name, model: "opus" }, false)
+						?.input,
+				);
+				expect(fresh.remapModel({ subagent_type: name }, false)).not.toBeNull();
+			} finally {
+				vi.resetModules();
+				fs.rmSync(root, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("reads a call's model by the one spelling rule, and never guesses at one it does not know", () => {
 		expect(dispatched({ model: "test-opus-1[1m]" }, false)).toBe("opus · high");
@@ -591,8 +620,8 @@ describe("the concision reader's live class (#6229)", () => {
 			path.resolve(__dirname, "../../.claude/agents/concision-reader.md"),
 			"utf8",
 		);
-		const front = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
-		expect(front).toMatch(/^model: haiku$/m);
-		expect(front).not.toMatch(/^(?:effort|tools):/m);
+		expect(frontmatterValue(text, "model")).toBe("haiku");
+		expect(frontmatterValue(text, "effort")).toBeNull();
+		expect(frontmatterValue(text, "tools")).toBeNull();
 	});
 });

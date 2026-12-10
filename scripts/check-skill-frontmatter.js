@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { hostPackage } = require("./lib/host-package.js");
 const { worktreeRoot } = require("./lib/host-root.js");
+const { splitFrontmatter } = require("./lib/frontmatter.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");
@@ -12,27 +13,13 @@ const SKILLS_DIR = path.join(".claude", "skills");
 
 /**
  * @param {string} body
- * @returns {{ text: string, unclosed: boolean } | null}
- */
-function parseFrontmatter(body) {
-	const lines = body.replace(/^\uFEFF/, "").split(/\r?\n/);
-	const fence = (/** @type {string} */ line) => line.trimEnd() === "---";
-	const [first] = lines;
-	if (first === undefined || !fence(first)) return null;
-	const end = lines.findIndex((line, i) => i > 0 && fence(line));
-	if (end === -1) return { text: "", unclosed: true };
-	return { text: lines.slice(1, end).join("\n"), unclosed: false };
-}
-
-/**
- * @param {string} body
  * @param {any} yaml
  * @returns {{ at: string, reason: string, fix: string } | null}
  */
 function rejection(body, yaml) {
-	const fm = parseFrontmatter(body);
-	if (fm === null) return null;
-	if (fm.unclosed)
+	const fm = splitFrontmatter(body);
+	if (fm.state === "none") return null;
+	if (fm.state === "unclosed")
 		return {
 			at: "1:1",
 			reason: "the frontmatter opens with --- and never closes",
