@@ -37,12 +37,16 @@ function newObservation({
 function probeObservation(rel, sessionId) {
 	rel = core.subjectPath(rel);
 	if (!sessionId) return null;
-	return core.readRecordOrFlag(
+	const read = core.readRecordOrFlag(
 		core.paths.observation(rel, sessionId),
 		`observation read ${rel}`,
 		lockFiles.settle,
 		isObservationRecord,
 	);
+	if (read.unreadable || !read.record) return read;
+	return core.recordTree(read.record) === core.treeRoot()
+		? read
+		: { record: null };
 }
 
 /**
@@ -66,7 +70,12 @@ function recordObservation(rel, me, { viaBash = false } = {}) {
 	rel = core.subjectPath(rel);
 
 	const lock = lockFiles.readOwnLockOnFile(rel, me.sessionId);
-	if (lock && lock.sessionId === me.sessionId) return null;
+	if (
+		lock &&
+		lock.sessionId === me.sessionId &&
+		core.recordTree(lock) === core.treeRoot()
+	)
+		return null;
 
 	const existing = readObservation(rel, me.sessionId);
 	const record = newObservation({

@@ -103,7 +103,7 @@ function clearStaleRefLocks() {
 	return locked;
 }
 
-/** @type {{name: string, dir: () => string, ageMs: number, nameFor?: (id: string) => string}[]} */
+/** @type {{name: string, dir: () => string, ageMs: number, sparedBy?: (live: Set<string>) => (file: string) => boolean}[]} */
 const SWEPT_FAMILIES = [
 	{
 		name: "pruneObservations",
@@ -115,7 +115,14 @@ const SWEPT_FAMILIES = [
 		name: "pruneSnapshots",
 		dir: core.paths.snapshotsDir,
 		ageMs: snapshots.SNAPSHOT_AGE_MS,
-		nameFor: (id) => path.basename(core.paths.snapshot(id)),
+		sparedBy: (live) => {
+			const spared = new Set(
+				[...live].map((id) =>
+					path.basename(core.paths.snapshot(id, core.repoRoot())),
+				),
+			);
+			return (f) => spared.has(core.dropTreeTag(f));
+		},
 	},
 ];
 
@@ -124,12 +131,12 @@ function pruneAll(liveness) {
 	markers.pruneMarkers();
 	breaks.pruneBreaks();
 	for (const family of SWEPT_FAMILIES) {
-		if (family.nameFor)
-			core.sweepSparingLive(
+		if (family.sparedBy)
+			core.sweepSparing(
 				family.name,
 				family.dir(),
 				family.ageMs,
-				family.nameFor,
+				family.sparedBy,
 			);
 		else core.sweepAged(family.dir(), family.ageMs, () => false);
 	}
