@@ -2,10 +2,16 @@ const { caught } = require("./caught.js");
 const { isInOtherRepo } = require("./issue-ref.mts");
 const { citedIssues } = require("./cited-issues.js");
 const { execGit } = require("./git.js");
-const { QUEUE_HEADS, REMOTE, VERIFIED_BRANCH } = require("./landing-refs.js");
+const {
+	QUEUE_HEADS,
+	REMOTE,
+	VERIFIED_BRANCH,
+	queueNameOf,
+} = require("./landing-refs.js");
 const { unlandedOf } = require("./unlanded-commits.js");
 
 /** @typedef {(args: string[]) => string} Git */
+/** @typedef {{main: string, queued: {name: string, sha: string}[]}} QueueHeads */
 /** @typedef {{ok: true, issues: ReadonlySet<number>} | {ok: false, why: string}} QueuedRead */
 
 // guess, #5965
@@ -15,7 +21,7 @@ const RECORD = "\x1e";
 
 /**
  * @param {Git} git
- * @returns {{main: string, queued: string[]}|null}
+ * @returns {QueueHeads|null}
  */
 function readQueueHeads(git) {
 	const heads = git(["ls-remote", REMOTE, MAIN_HEAD, `${QUEUE_HEADS}*`])
@@ -23,7 +29,9 @@ function readQueueHeads(git) {
 		.map((line) => line.split("\t"))
 		.filter(([sha, ref]) => sha && ref);
 	const queued = heads.flatMap(([sha, ref]) =>
-		sha && ref?.startsWith(QUEUE_HEADS) ? [sha] : [],
+		sha && ref?.startsWith(QUEUE_HEADS)
+			? [{ name: queueNameOf(ref), sha }]
+			: [],
 	);
 	if (queued.length === 0) return null;
 	const main = heads.find(([, ref]) => ref === MAIN_HEAD)?.[0];
@@ -33,7 +41,7 @@ function readQueueHeads(git) {
 
 /**
  * @param {Git} git
- * @param {{main: string, queued: string[]}} heads
+ * @param {QueueHeads} heads
  */
 const fetchHeads = (git, { main, queued }) =>
 	git([
@@ -43,12 +51,12 @@ const fetchHeads = (git, { main, queued }) =>
 		"--no-write-fetch-head",
 		REMOTE,
 		main,
-		...queued,
+		...queued.map((q) => q.sha),
 	]);
 
 /**
  * @param {Git} git
- * @returns {{main: string, queued: string[]}|null}
+ * @returns {QueueHeads|null}
  */
 function readFetchedHeads(git) {
 	const heads = readQueueHeads(git);
@@ -78,7 +86,7 @@ function readQueuedCitedIssues(git) {
 	const log = git([
 		"log",
 		`--format=%H%x00%at%x00%s%x00%B${RECORD}`,
-		...queued,
+		...queued.map((q) => q.sha),
 		"--not",
 		main,
 	]);
@@ -152,4 +160,10 @@ function buildIsQueued(read, ownRepo, warn) {
 	return () => false;
 }
 
-module.exports = { buildIsQueued, readQueuedCitations };
+module.exports = {
+	buildIsQueued,
+	firstErrLine,
+	liveGit,
+	readFetchedHeads,
+	readQueuedCitations,
+};

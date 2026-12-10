@@ -868,7 +868,8 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 	const buildClashWhy = (row, next) => {
 		const resumer = resumeOf(next)?.sessionId ?? null;
 		const by = row.heldBy;
-		const [held] = by && by.sessionId !== resumer ? by.paths : [];
+		const resumesHolder = by?.sessionId != null && by.sessionId === resumer;
+		const [held] = by && !resumesHolder ? by.paths : [];
 		if (held !== undefined)
 			return `${CLASH_PREFIX}${held} held by ${by?.session}`;
 		for (const p of substrateOf(row)) {
