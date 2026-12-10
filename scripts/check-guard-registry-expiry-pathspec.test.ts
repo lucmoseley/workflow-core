@@ -3,18 +3,15 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	ANCHORS,
 	anchorExpiryKit,
 	buildLock,
 	readAnchors,
-	removeTemps,
 	reviewEnv,
 	reviewIn,
 } from "./lib/guard-registry-testkit.ts";
-
-afterEach(removeTemps);
 
 describe("--against HEAD refuses the commit that expires an anchor (#2617)", () => {
 	const { stagingRepo, buildClaimsEnv, gate, review, readHookLine } =

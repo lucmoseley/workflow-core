@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildDropEvidence } from "./lib/drop-evidence.js";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import { defineTemplate, type TemplateHandle } from "./lib/git-fixture.ts";
@@ -16,7 +16,6 @@ import {
 	hooksWiring,
 	readAnchors,
 	region,
-	removeTemps,
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
@@ -24,8 +23,6 @@ import {
 } from "./lib/guard-registry-testkit.ts";
 import { parseGateRefusal } from "./lib/lander-git.js";
 import { runInProcess } from "./lib/run-in-process.js";
-
-afterEach(removeTemps);
 
 const GUARD = "scripts/guard-pair.sh";
 const REMEDY = Array.from({ length: 100 }, (_, i) => `remedy ${i}`);
@@ -94,10 +91,10 @@ const base = defineTemplate(
 	{ outsideRepo: true },
 );
 
-const open = (template: TemplateHandle) =>
+const repoFrom = (template: TemplateHandle) =>
 	repoAt(template.instantiate(scratch()));
 
-const mergeRepo = () => open(base);
+const mergeRepo = () => repoFrom(base);
 
 type Repo = ReturnType<typeof repoAt>;
 
@@ -264,7 +261,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("commits the merge with the row fresh, no --review run, where each side changed a different library", () => {
-		const { root, git, tryGit, hooks, fresh } = open(eachSideChanged);
+		const { root, git, tryGit, hooks, fresh } = repoFrom(eachSideChanged);
 		const before = readAnchors(root)[GUARD];
 		hooks();
 
@@ -281,7 +278,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("refuses a plain `git merge` at pre-merge-commit, whose tree is already written, and `git commit --no-edit` finishes it carried", () => {
-		const { git, tryGit, hooks, fresh } = open(eachSideChanged);
+		const { git, tryGit, hooks, fresh } = repoFrom(eachSideChanged);
 		hooks();
 
 		const merged = tryGit("merge", "--no-ff", "--no-edit", "side");
@@ -296,7 +293,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("stages nothing under a hook whose index git has already read, as prepare-commit-msg's under --no-verify, and still refuses", () => {
-		const { root, git } = open(eachSideChanged);
+		const { root, git } = repoFrom(eachSideChanged);
 		git("merge", "--no-ff", "--no-commit", "side");
 		const staged = git("show", `:${ANCHORS}`);
 
@@ -311,7 +308,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("archives only the index on a second gate over an unchanged HEAD and merged-in head, every other side read from the baseline cache", () => {
-		const { root, git, isolateCache } = open(eachSideChanged);
+		const { root, git, isolateCache } = repoFrom(eachSideChanged);
 		isolateCache();
 		git("merge", "--no-ff", "--no-commit", "side");
 		const gate = (trace: string) =>
@@ -338,7 +335,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("commits the merge with the row fresh, no --review run, where both sides changed different hunks of one library and git merged it cleanly (#6784)", () => {
-		const { root, git, tryGit, hooks, fresh } = open(hunksChanged);
+		const { root, git, tryGit, hooks, fresh } = repoFrom(hunksChanged);
 		const before = readAnchors(root)[GUARD];
 		hooks();
 
@@ -355,7 +352,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("carries the row where git merged its library cleanly, though a file outside its closure conflicted and was resolved by hand (#6784)", () => {
-		const repo = open(hunksChangedBesideAConflict);
+		const repo = repoFrom(hunksChangedBesideAConflict);
 		repo.hooks();
 
 		mergeBesideAConflict(repo);
@@ -367,7 +364,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("refuses a merge where both sides changed one library and git conflicted on it, resolved by hand, naming the row and the file, in lines the queue lander's fix ticket keeps (#4800)", () => {
-		const repo = open(firstLineChangedOnMain);
+		const repo = repoFrom(firstLineChangedOnMain);
 		const { root, git, tryGit, change, hooks } = repo;
 		changeSideSameLine(change);
 		const before = readAnchors(root)[GUARD];
@@ -399,7 +396,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("refuses a merge where git merged one library both sides changed cleanly, but the merge edited it further, naming the row and the file", () => {
-		const { root, git, tryGit, hooks } = open(hunksChanged);
+		const { root, git, tryGit, hooks } = repoFrom(hunksChanged);
 		hooks();
 
 		git("merge", "--no-ff", "--no-commit", "side");
@@ -427,7 +424,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	])(
 		"refuses a merge whose index entry for a library both sides changed %s, naming the failure — the pair of 'commits the merge with the row fresh … git merged it cleanly (#6784)' (#7131)",
 		(_, action, failure) => {
-			const { root, git } = open(hunksChanged);
+			const { root, git } = repoFrom(hunksChanged);
 			git("merge", "--no-ff", "--no-commit", "side");
 			const faulty = writeFaultyGit(
 				{ words: ["ls-files", "-s", "-z", "--", LIB_A] },
@@ -448,7 +445,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	);
 
 	it("refuses a merge whose clean-merge read of a library both sides changed fails, naming the failure — the pair of 'commits the merge with the row fresh … git merged it cleanly (#6784)' (#7287)", () => {
-		const { root, git } = open(hunksChanged);
+		const { root, git } = repoFrom(hunksChanged);
 		git("merge", "--no-ff", "--no-commit", "side");
 		const faulty = writeFaultyGit(
 			{ words: MERGE_TREE_OF_HEAD },
@@ -486,7 +483,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("never carries a row whose library the merge commit itself changes, matching neither parent", () => {
-		const { root, git, tryGit, hooks } = open(eachSideChanged);
+		const { root, git, tryGit, hooks } = repoFrom(eachSideChanged);
 		hooks();
 
 		git("merge", "--no-ff", "--no-commit", "side");
@@ -501,7 +498,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("never carries a row the merged-in side left stale", () => {
-		const { root, git, tryGit, change, hooks } = open(mainChangedA);
+		const { root, git, tryGit, change, hooks } = repoFrom(mainChangedA);
 		change("side", { [LIB_B]: lines("b() { exit 1; }") }, { stale: true });
 		const before = readAnchors(root)[GUARD];
 		hooks();
@@ -517,7 +514,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("passes a merge of main into a branch, carrying nothing, where main already holds the row stale (#4582)", () => {
-		const { git, tryGit, hooks } = open(sideChangedOnStaleMain);
+		const { git, tryGit, hooks } = repoFrom(sideChangedOnStaleMain);
 		hooks();
 		git("checkout", "-q", "side");
 
@@ -532,7 +529,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("passes a plain `git merge` of main at pre-merge-commit where main already holds the row stale (#4582)", () => {
-		const { git, tryGit, hooks } = open(sideChangedOnStaleMain);
+		const { git, tryGit, hooks } = repoFrom(sideChangedOnStaleMain);
 		hooks();
 		git("checkout", "-q", "side");
 
@@ -558,7 +555,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("carries a row HEAD holds none of, a guard the merged-in side added, where only HEAD changed its library (#4801)", () => {
-		const repo = open(firstLineChangedOnMain);
+		const repo = repoFrom(firstLineChangedOnMain);
 		const { root, git } = repo;
 		sideAddsGuard(repo);
 
@@ -571,7 +568,7 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("never carries a row the merged-in side added where both sides changed its library and the merge resolved it by hand, naming the file (#4801)", () => {
-		const repo = open(firstLineChangedOnMain);
+		const repo = repoFrom(firstLineChangedOnMain);
 		const { root } = repo;
 		const [, ...rest] = LIB_A_BODY;
 		sideAddsGuard(repo, lines("a1() { exit 2; }", ...rest));
@@ -604,7 +601,7 @@ describe("a criss-cross merge with two merge bases is judged against ort's virtu
 	const crissCrossed = stateOf(crissCross);
 
 	it("carries the row where each side changed a different library since the virtual base, though both heads hold a change to one of them past the bases", () => {
-		const repo = open(crissCrossed);
+		const repo = repoFrom(crissCrossed);
 		repo.change("main", { [LIB_A]: lines("a() { exit 1; }") });
 		repo.change("side", { [LIB_B]: lines("b() { exit 2; }") });
 		repo.hooks();
@@ -620,7 +617,7 @@ describe("a criss-cross merge with two merge bases is judged against ort's virtu
 	});
 
 	it("still refuses where both sides changed one library and the merge resolved it by hand", () => {
-		const repo = open(crissCrossed);
+		const repo = repoFrom(crissCrossed);
 		bothChangeLine(repo.change);
 		repo.hooks();
 
@@ -634,7 +631,7 @@ describe("a criss-cross merge with two merge bases is judged against ort's virtu
 	});
 
 	it("refuses where HEAD reverted a library to one merge base's copy and the side changed it again, both changes only against the virtual base", () => {
-		const repo = open(crissCrossed);
+		const repo = repoFrom(crissCrossed);
 		repo.change("main", { [LIB_B]: lines("b() { :; }") });
 		repo.change("side", { [LIB_B]: lines("b() { exit 2; }") });
 		repo.hooks();
@@ -666,7 +663,7 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 	const sideDeletedMainChanged = stateOf(sideDeletesGuard, mainChangedA);
 
 	it("commits the merge with the row gone, where the anchors driver kept HEAD's re-anchor", () => {
-		const { root, git, tryGit, hooks } = open(sideDeletedMainChanged);
+		const { root, git, tryGit, hooks } = repoFrom(sideDeletedMainChanged);
 		hooks();
 
 		git("merge", "--no-ff", "--no-commit", "side");
@@ -682,7 +679,7 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 	});
 
 	it("refuses a plain `git merge` at pre-merge-commit, and `git commit --no-edit` finishes it with the row dropped", () => {
-		const { git, tryGit, hooks } = open(sideDeletedMainChanged);
+		const { git, tryGit, hooks } = repoFrom(sideDeletedMainChanged);
 		hooks();
 
 		const merged = tryGit("merge", "--no-ff", "--no-edit", "side");
@@ -698,7 +695,7 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 	});
 
 	it("keeps refusing an orphaned row both parents hold, its pair", () => {
-		const { root, git } = open(mainChangedA);
+		const { root, git } = repoFrom(mainChangedA);
 		git("checkout", "-q", "side");
 		fs.rmSync(path.join(root, GUARD));
 		fs.writeFileSync(path.join(root, "CLAUDE.md"), region());
@@ -737,7 +734,7 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 
 describe("a named --review inside a merge of two changes to one library (#6504)", () => {
 	const bothChanged = () => {
-		const repo = open(hunksChanged);
+		const repo = repoFrom(hunksChanged);
 		repo.git("merge", "--no-ff", "--no-commit", "side");
 		return repo;
 	};
@@ -763,7 +760,7 @@ describe("a named --review inside a merge of two changes to one library (#6504)"
 	});
 
 	it("anchors the row with no claim where a file outside its closure conflicted, the library staged as git merged it cleanly", () => {
-		const repo = open(hunksChangedBesideAConflict);
+		const repo = repoFrom(hunksChangedBesideAConflict);
 		mergeBesideAConflict(repo);
 
 		const r = review(repo.root);

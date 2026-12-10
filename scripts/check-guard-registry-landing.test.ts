@@ -34,7 +34,7 @@ afterEach(removeTemps);
 
 const scratch = scratchPerCase("guard-registry-landing-");
 
-const claims = {
+const CLAIMS = {
 	CLAUDE_CODE_SESSION_ID: "self-session",
 	WFC_ANCHOR_LOCKS: "[]",
 };
@@ -42,7 +42,7 @@ const claims = {
 const gateRepo = defineTemplate(
 	(root) =>
 		commitInto(root, TWO_GUARDS, (r) => {
-			reviewIn(r, [], claims);
+			reviewIn(r, [], CLAIMS);
 			fs.copyFileSync(
 				path.join(__dirname, "landing-registry-gate.js"),
 				path.join(r, "scripts", "landing-registry-gate.js"),
@@ -551,7 +551,7 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 				input: `HEAD ${sha} refs/heads/queue/wt-a ${"0".repeat(40)}\n`,
 				env: {
 					...process.env,
-					...claims,
+					...CLAIMS,
 					WFC_ANCHOR_LOCKS: JSON.stringify(locks),
 					CLAUDE_PROJECT_DIR: root,
 					WFC_RULES_DIR: "",
@@ -562,7 +562,7 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 		);
 	};
 	const preCommit = (root: string) =>
-		run(root, ["--against", "HEAD"], { env: claims });
+		run(root, ["--against", "HEAD"], { env: CLAIMS });
 
 	it("refuses an anchors write computed on base A and committed onto base B, which A's pre-commit passes, naming the row and the re-anchor command", () => {
 		const { root, git, commit, read } = repo();
@@ -577,7 +577,7 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 		const anchorsOnA = read(ANCHORS);
 		git("reset", "-q", "--hard", x);
 		commit({ "scripts/guard-amend.sh": "#!/bin/sh\nexit 1\n" }, "amend");
-		reviewIn(root, ["scripts/guard-amend.sh"], claims);
+		reviewIn(root, ["scripts/guard-amend.sh"], CLAIMS);
 		const tip = commit({}, "re-anchor amend");
 		const sha = commit(
 			{
@@ -685,7 +685,7 @@ describe("scripts/landing-registry-gate.js judges a push to a queue ref on main'
 		inherited: Record<string, string> = {},
 	) => ({
 		...process.env,
-		...claims,
+		...CLAIMS,
 		CLAUDE_PROJECT_DIR: root,
 		WFC_RULES_DIR: "",
 		WFC_RULES_FALLBACK_DIR: "",
