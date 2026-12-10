@@ -1,0 +1,290 @@
+import { gitOutcome, SHA_SHAPE } from "./git.js";
+import {
+	fenceRun,
+	isFenceClose,
+	linesOutsideFences,
+} from "./markdown-fence.mts";
+import { buildLineRe } from "./marker-line.js";
+import { escapeRe, requiredGroup } from "./regex-group.mts";
+
+const WORDS_HEADING = /^##[ \t]+\S.*?['’]s words\b.*$/i;
+const ANY_HEADING = /^#{1,6}[ \t]+\S/;
+const MARKER = buildLineRe("Conditions", "(.*)$", "");
+const ITEM = /^[ \t]{0,3}[-*+][ \t](.*)$/;
+const CONTINUATION = /^[ \t]{2,}\S/;
+const QUOTED = /^(?:"(.+?)"|“(.+?)”)(?=[ \t]+[—–]|[ \t]*$)/;
+const UNMET = /^[ \t]*[—–][ \t]*unmet[ \t]*[—–][ \t]+\S/i;
+const COMMIT = new RegExp(
+	`(?<![\\w-])(${SHA_SHAPE})(?![\\w-])[\\s\`,]+(?:at[ \\t]+\`?)?([^\\s\`:,]+):(\\d+)\\b`,
+	"gi",
+);
+const SHA = new RegExp(
+	`(?<![\\w-])(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])${SHA_SHAPE}(?![\\w-])`,
+	"i",
+);
+const PATH_LINE = /(?<![^\s`,])[^\s`:,]+\.[\w-]+:\d+\b/;
+const CODE_SPAN = /`([^`\n]+)`/g;
+const BARE_PATH = /^[^\s`:,]+\.[\w-]+$/;
+const ELLIPSIS = /…|\.{3}/;
+const HUNK = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm;
+// guess, #7409
+const MIN_QUOTE_WORDS = 3;
+
+type TouchRead = { ok: true; touched: boolean } | { ok: false; why: string };
+type ReadTouch = (sha: string, file: string, line: number) => TouchRead;
+
+interface Item {
+	raw: string;
+	words: string | null;
+	pieces: string[];
+	rest: string;
+	fenced: boolean;
+}
+
+const normalise = (text: string): string =>
+	text
+		.replace(/[’‘]/g, "'")
+		.replace(/[“”]/g, '"')
+		.replace(/[*_]/g, "")
+		.replace(/\s+/g, " ")
+		.trim()
+		.toLowerCase();
+
+const countWords = (text: string): number =>
+	text.split(" ").filter(Boolean).length;
+
+function parseParagraphs(
+	lines: string[],
+	keep: (line: string) => boolean,
+	strip: (line: string) => string,
+): string[] {
+	const found: string[] = [];
+	let open: string[] = [];
+	const flush = () => {
+		const text = open.join(" ").trim();
+		if (text) found.push(text);
+		open = [];
+	};
+	for (const line of lines) {
+		const text = keep(line) ? strip(line) : "";
+		if (text.trim()) open.push(text);
+		else flush();
+	}
+	flush();
+	return found;
+}
+
+function parseQuote(body: string): string[] | null {
+	const lines = body.split("\n");
+	const outside = [...linesOutsideFences(lines)];
+	const start = outside.find(([, l]) => WORDS_HEADING.test(l))?.[0];
+	if (start === undefined) return null;
+	const end = outside.find(([i, l]) => i > start && ANY_HEADING.test(l))?.[0];
+	const section = lines.slice(start + 1, end);
+	const quoted = parseParagraphs(
+		section,
+		(l) => /^[ \t]{0,3}>/.test(l),
+		(l) => l.replace(/^[ \t]{0,3}>[ \t]?/, ""),
+	);
+	return quoted.length > 0
+		? quoted
+		: parseParagraphs(
+				section,
+				() => true,
+				(l) => l,
+			);
+}
+
+function findMarker(lines: string[]): number {
+	for (const [i, line] of linesOutsideFences(lines))
+		if (MARKER.test(line)) return i;
+	return -1;
+}
+
+interface Draft {
+	text: string;
+	fenced: boolean;
+}
+
+function buildItem({ text, fenced }: Draft): Item {
+	const q = QUOTED.exec(text);
+	const words = q ? (q[1] ?? q[2] ?? null) : null;
+	return {
+		raw: text,
+		words,
+		pieces:
+			words === null
+				? []
+				: words.split(ELLIPSIS).map(normalise).filter(Boolean),
+		rest: q ? text.slice(q[0].length) : text,
+		fenced,
+	};
+}
+
+function appendContinuation(last: Draft | undefined, line: string): boolean {
+	if (CONTINUATION.test(line) && last) {
+		last.text = `${last.text} ${line.trim()}`;
+		return true;
+	}
+	return line.trim() === "";
+}
+
+function readFenceLine(fence: string, line: string, last?: Draft): string {
+	if (isFenceClose(fence, line)) return "";
+	if (line.trim() && last) last.fenced = true;
+	return fence;
+}
+
+function collectDrafts(lines: string[]): Draft[] {
+	const drafts: Draft[] = [];
+	let fence = "";
+	for (const line of lines) {
+		const last = drafts.at(-1);
+		if (fence) {
+			fence = readFenceLine(fence, line, last);
+			continue;
+		}
+		const item = ITEM.exec(line)?.[1];
+		const open = fenceRun(line);
+		if (item !== undefined) drafts.push({ text: item.trim(), fenced: false });
+		else if (open && last) fence = open;
+		else if (!appendContinuation(last, line)) break;
+	}
+	return drafts;
+}
+
+function parseItems(comment: string): Item[] | null {
+	const lines = comment.split("\n");
+	const at = findMarker(lines);
+	return at < 0 ? null : collectDrafts(lines.slice(at + 1)).map(buildItem);
+}
+
+function isQuotedIn(item: Item, paragraph: string): boolean {
+	const hay = normalise(paragraph);
+	const words = item.pieces.reduce((sum, p) => sum + countWords(p), 0);
+	if (words === 0 || words < Math.min(MIN_QUOTE_WORDS, countWords(hay)))
+		return false;
+	let from = 0;
+	for (const piece of item.pieces) {
+		const re = new RegExp(
+			`(?<![\\p{L}\\p{N}])${escapeRe(piece)}(?![\\p{L}\\p{N}])`,
+			"gu",
+		);
+		re.lastIndex = from;
+		const m = re.exec(hay);
+		if (!m) return false;
+		from = m.index + piece.length;
+	}
+	return true;
+}
+
+const outsideSpans = (text: string): string => text.replace(CODE_SPAN, " ");
+
+const spanTexts = (text: string): string[] =>
+	[...text.matchAll(CODE_SPAN)].map((m) =>
+		requiredGroup(m, 1, CODE_SPAN).trim(),
+	);
+
+const hasOutputSpan = (text: string): boolean =>
+	spanTexts(text).some((span) => span !== "" && !BARE_PATH.test(span));
+
+const hasSpanMatching = (text: string, re: RegExp): boolean =>
+	spanTexts(text).some((span) => re.exec(span)?.[0] === span);
+
+const hasShape = (text: string, re: RegExp): boolean =>
+	re.test(outsideSpans(text)) || hasSpanMatching(text, re);
+
+function commitFault(commit: RegExpExecArray, readTouch: ReadTouch): string {
+	const sha = requiredGroup(commit, 1, COMMIT);
+	const file = requiredGroup(commit, 2, COMMIT);
+	const line = requiredGroup(commit, 3, COMMIT);
+	const t = readTouch(sha, file, Number(line));
+	if (!t.ok) return `commit ${sha} could not be read here (${t.why})`;
+	return t.touched
+		? ""
+		: `commit ${sha}'s diff does not add or change ${file}:${line}`;
+}
+
+function evidenceFault(item: Item, readTouch: ReadTouch): string {
+	const { rest } = item;
+	if (UNMET.test(rest)) return "";
+	const commits = [...rest.matchAll(COMMIT)];
+	if (commits.length > 0)
+		return commits
+			.map((c) => commitFault(c, readTouch))
+			.filter(Boolean)
+			.join("; ");
+	if (hasShape(rest, SHA))
+		return "it names a commit with no `<path>:<line>` after it";
+	if (hasShape(rest, PATH_LINE))
+		return "it names a path:line with no commit sha before it";
+	if (item.fenced || hasOutputSpan(rest)) return "";
+	return "it gives no evidence (a file name alone is not output)";
+}
+
+export function buildGitTouchReader(root: string): ReadTouch {
+	return (sha, file, line) => {
+		const r = gitOutcome(
+			[
+				"show",
+				"--format=",
+				"--no-color",
+				"--unified=0",
+				"--diff-merges=first-parent",
+				sha,
+				"--",
+				file,
+			],
+			[],
+			root,
+		);
+		if (!r.ok) return { ok: false, why: r.why };
+		for (const m of r.out.matchAll(HUNK)) {
+			const first = Number(requiredGroup(m, 1, HUNK));
+			const count = m[2] === undefined ? 1 : Number(m[2]);
+			const touched =
+				count === 0
+					? line === first + 1
+					: line >= first && line < first + count;
+			if (touched) return { ok: true, touched: true };
+		}
+		return { ok: true, touched: false };
+	};
+}
+
+const FORMS = `Write it under the comment as:\n**Conditions:**\n- "<the founder's words this line answers>" — <sha> <path>:<line>\n- "<words>" — \`<a check's printed output>\`\n- "<words>" — unmet — <why>\nOne line per condition, quoting at least ${MIN_QUOTE_WORDS} of his words; quote a part of a paragraph, "…" marking a gap, where one paragraph holds several.`;
+
+function itemFault(
+	n: number,
+	item: Item,
+	quote: string[],
+	readTouch: ReadTouch,
+): string {
+	if (item.words === null)
+		return `  - ${item.raw}\n    opens with none of the founder's words in double quotes followed by —`;
+	if (!quote.some((p) => isQuotedIn(item, p)))
+		return `  - "${item.words}"\n    is not in #${n}'s founder's-words section, or quotes too few of its words`;
+	const fault = evidenceFault(item, readTouch);
+	return fault ? `  - "${item.words}"\n    ${fault}` : "";
+}
+
+export function conditionsRefusal(
+	n: number,
+	body: string,
+	comment: string,
+	readTouch: ReadTouch,
+): string {
+	const quote = parseQuote(body);
+	if (quote === null || quote.length === 0) return "";
+	const items = parseItems(comment);
+	if (items === null || items.length === 0)
+		return `#${n} quotes the founder's words, and the comment has no **Conditions:** block giving each condition in them its evidence.\n${FORMS}`;
+	const faults = items
+		.map((item) => itemFault(n, item, quote, readTouch))
+		.filter(Boolean);
+	for (const p of quote)
+		if (!items.some((i) => isQuotedIn(i, p)))
+			faults.push(`  - > ${p}\n    has no line`);
+	if (faults.length === 0) return "";
+	return `#${n}'s **Conditions:** block does not pass:\n${faults.join("\n")}\n${FORMS}`;
+}
