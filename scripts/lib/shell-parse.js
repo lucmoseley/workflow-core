@@ -5334,17 +5334,24 @@ function segmentWrites(parsed, i) {
  * @type {SegmentWriter}
  */
 function segmentGitWrites(parsed, i) {
-	const named = segmentWrites(parsed, i).filter(
-		(name) => name !== null && GIT_ENV_NAME.test(name),
-	);
 	const segment = segmentAt(parsed.segments, i);
-	if (isMarkSegment(segment)) return named;
+	if (isMarkSegment(segment)) return [];
 	const cw = segmentWords(parsed, i);
-	const { texts, at } = literalCommand(cw, parsed.spans);
-	const head = texts[at];
-	return cw.ran && typeof head === "string" && SAME_SHELL_RUNNERS.has(head)
-		? [...named, ...REPO_VARS]
-		: named;
+	const command = literalCommand(cw, parsed.spans);
+	const { harvested, unmodelled } = writtenNames(cw, command);
+	const names = [...harvested, ...unmodelled];
+	const head = command.texts[command.at];
+	const unknown =
+		names.includes(null) ||
+		(cw.ran && typeof head === "string" && SAME_SHELL_RUNNERS.has(head));
+	const prefixed = cw.ran
+		? cw.words.slice(cw.assignStart, cw.assignEnd).flatMap(parseGitEnvWord)
+		: [];
+	return [
+		...names.filter((name) => name !== null && GIT_ENV_NAME.test(name)),
+		...prefixed.map(([name]) => name),
+		...(unknown ? REPO_VARS : []),
+	];
 }
 
 /**

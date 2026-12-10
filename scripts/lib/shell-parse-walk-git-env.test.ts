@@ -740,6 +740,9 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		"g() { git checkout x; }; read GIT_DIR; g",
 		"g() { git checkout x; }; . f; g",
 		`g() { git checkout x; }; eval "$X"; g`,
+		`g() { git checkout x; }; export "$N=${WORKTREE}/.git"; g`,
+		"g() { git checkout x; }; read $V; g",
+		`g() { git checkout x; }; GIT_DIR=${WORKTREE}/.git g`,
 		`for i in 1 2; do git checkout x; export GIT_DIR=${WORKTREE}/.git; done`,
 	])(
 		"doubts a body's git env, with no replay port, where it may change before a call: %s (#7496)",
