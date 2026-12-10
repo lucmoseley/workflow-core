@@ -14,7 +14,7 @@ const isName = (text) => WHOLE_NAME.test(text);
 /**
  * #6583
  * @param {string} word @param {number} from
- * @param {string} open @param {string} close
+ * @param {string | null} open @param {string} close
  */
 function spanClose(word, from, open, close) {
 	let depth = 0;
@@ -22,7 +22,7 @@ function spanClose(word, from, open, close) {
 		const c = word[i];
 		if (c === close && depth-- === 0) return i + 1;
 		if (c === open) depth++;
-		const next = unitEnd(word, i);
+		const next = quotedOrExpandedEnd(word, i);
 		if (next === -1) return -1;
 		i = next - 1;
 	}
@@ -30,14 +30,15 @@ function spanClose(word, from, open, close) {
 }
 
 /** @param {string} word @param {number} at */
-function unitEnd(word, at) {
+function quotedOrExpandedEnd(word, at) {
 	const c = word[at];
 	if (c === "\\") return at + 2;
-	if (c === "'") return quoteClose(word, at, word[at - 1] === "$");
+	if (c === "'") return quoteClose(word, at, false);
 	if (c === '"') return doubleQuoteClose(word, at + 1);
 	if (c === "`") return quoteClose(word, at, true);
+	if (word.startsWith("$'", at)) return quoteClose(word, at + 1, true);
 	if (word.startsWith("$(", at)) return spanClose(word, at + 2, "(", ")");
-	if (word.startsWith("${", at)) return spanClose(word, at + 2, "", "}");
+	if (word.startsWith("${", at)) return spanClose(word, at + 2, null, "}");
 	return at + 1;
 }
 
@@ -55,8 +56,11 @@ function doubleQuoteClose(word, from) {
 	for (let i = from; i < word.length; i++) {
 		if (word[i] === '"') return i + 1;
 		const next =
-			word[i] === "\\" || word[i] === "`" || word.startsWith("$", i)
-				? unitEnd(word, i)
+			word[i] === "\\" ||
+			word[i] === "`" ||
+			word.startsWith("$(", i) ||
+			word.startsWith("${", i)
+				? quotedOrExpandedEnd(word, i)
 				: i + 1;
 		if (next === -1) return -1;
 		i = next - 1;

@@ -36,6 +36,8 @@ describe("isArrayAssignEnd (#6823)", () => {
 		"a[$'x\\'']=",
 		"a[$(echo ])]=",
 		"a[`echo ]`]=",
+		"a[\\$'x\\']=",
+		'a["$\'x"]=',
 	])(
 		"reads %j, a bracket nested in its subscript, as an assignment end (#7424)",
 		(before) => {
