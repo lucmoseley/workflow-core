@@ -571,14 +571,25 @@ describe("a PostToolUse guard (#2785)", () => {
 		);
 	});
 
-	it("starts a launch detached, its output appended to its log under the markers dir", async () => {
+	it("starts a launch detached on its own Node, never PATH's, its output appended to its log under the markers dir", async () => {
 		const done = path.join(dir, "launched");
 		const script = path.join(dir, "launch.js");
 		fs.writeFileSync(
 			script,
 			`console.log("ran"); require("fs").writeFileSync(${JSON.stringify(done)}, "");\n`,
 		);
-		const r = call({ launch: { script, log: ".launch.log" } }, post);
+		const decoy = path.join(dir, "decoy-bin");
+		fs.mkdirSync(decoy);
+		fs.writeFileSync(path.join(decoy, "node"), "#!/bin/sh\nexit 1\n", {
+			mode: 0o755,
+		});
+		const r = call(
+			{ launch: { script, log: ".launch.log" } },
+			{
+				...post,
+				env: { PATH: `${decoy}${path.delimiter}${process.env.PATH}` },
+			},
+		);
 		expect(r.status).toBe(0);
 		expect(r.out).toBeNull();
 		for (let waited = 0; waited < 10_000 && !fs.existsSync(done); waited += 50)
