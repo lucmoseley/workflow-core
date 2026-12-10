@@ -100,6 +100,8 @@ def test_a_wait_on_a_run_is_named_by_either_waiter():
         "git commit --no-verify -m x && npm run test -- a.test.ts",
         "git commit -qn -m x && npm run test -- a.test.ts",
         "git -c core.hooksPath=/dev/null commit -m x && npm run test -- a.test.ts",
+        "git -C /tmp/t init && git commit -m x && npm run test -- a.test.ts",
+        "node scripts/commit-paths.js --no-verify -m x a.py && npm run test -- a.test.ts",
     ],
 )
 def test_a_commit_that_runs_no_gate_leaves_a_test_unlike_test_a_call_that_commits_is_the_commit_class(
@@ -134,3 +136,18 @@ def test_a_tsc_flag_past_the_command_separator_is_the_wrapped_commands_own():
         blocked.test_kind("node scripts/queue-run.js -- npx vitest run --tsc a.test.ts")
         == "named"
     )
+
+
+@pytest.mark.parametrize(
+    ("cmd", "kind"),
+    [
+        (".venv/bin/pytest x_test.py", "pytest"),
+        ("python3 -X dev -m pytest", None),
+        ("node scripts/lib/resolve-core.js scripts/run-vitest.js", "bare"),
+        ("node scripts/my-run-vitest.js", None),
+        ("npm run test:changed", "changed"),
+        ("npm run t", None),
+    ],
+)
+def test_a_test_runs_by_its_program_word_not_a_substring_of_it(cmd, kind):
+    assert blocked.test_kind(cmd) == kind
