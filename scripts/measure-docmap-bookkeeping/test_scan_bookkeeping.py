@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from scan_bookkeeping import classify, strip_heredocs, split_unquoted
+from scan_bookkeeping import classify
 
 DOCMAP = re.compile(r"doc-map\.md(?!\.\w)")
 
@@ -59,17 +59,25 @@ def test_path_only_inside_a_heredoc_body_is_not_a_read():
     assert classify(cmd, DOCMAP)[1] == "heredoc"
 
 
-def test_split_unquoted_ignores_separators_inside_quotes():
-    assert split_unquoted("a; b", [";"]) == ["a", " b"]
-    assert split_unquoted("echo 'a; b'; c", [";"]) == ["echo 'a; b'", " c"]
+# #7449
+def test_wrappers_redirections_and_inline_scripts_reach_the_reading_verb():
+    assert route("timeout 9 nice -n 5 cat docs/doc-map.md 2>&1 | head") == "read"
+    assert route("bash -lc 'grep -n x docs/doc-map.md'") == "read"
+    assert route("echo $(wc -l < docs/doc-map.md)") == "size"
 
 
-def test_strip_heredocs_removes_the_body_only():
-    cmd = "cat <<'EOF' > f\nbody line\nEOF\necho done"
-    stripped, body = strip_heredocs(cmd)
-    assert "body line" not in stripped
-    assert "body line" in body
-    assert "echo done" in stripped
+# #7449
+def test_a_git_option_value_is_not_the_subcommand():
+    assert classify("git -C /w log -- docs/doc-map.md", DOCMAP) == (
+        "git_history",
+        "log",
+    )
+
+
+# #7449
+def test_a_heredoc_body_is_cut_only_at_its_heredoc():
+    cmd = "cat <<EOF\ndocs/doc-map.md\nEOF\nwc -l \\\ndocs/doc-map.md"
+    assert route(cmd) == "size"
 
 
 def test_main_transcripts_span_both_seat_roots(seat_roots):

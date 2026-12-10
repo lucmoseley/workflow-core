@@ -30,13 +30,25 @@ class _UnterminatedError(Exception):
 
 
 def commands(cmd):
+    lexer = _lexed(cmd)
+    if lexer is None:
+        return []
+    return [inner for words in lexer.out for inner in _inline_scripts(words)]
+
+
+def heredocs(cmd):
+    lexer = _lexed(cmd)
+    return [] if lexer is None else [body for _, _, body in lexer.bodies]
+
+
+def _lexed(cmd):
     lexer = _Lexer(cmd)
     try:
         lexer.parse(0, inner=False)
     except _UnterminatedError as error:
         expected(error, "an unterminated quote or substitution runs no command")
-        return []
-    return [inner for words in lexer.out for inner in _inline_scripts(words)]
+        return None
+    return lexer
 
 
 def _inline_scripts(words):
@@ -91,6 +103,7 @@ class _Lexer:
         self.cmd = cmd
         self.out = []
         self.delims = []
+        self.bodies = []
 
     def parse(self, i, *, inner):
         cmd = self.cmd
@@ -161,7 +174,7 @@ class _Lexer:
                 text, i = self.ansi_quoted(i + 2)
                 word = (word or "") + text
             elif ch == "$" and (j := self.expansion_end(i)) is not None:
-                word = (word or "") + cmd[i:j]
+                word = (word or "") + self.without_bodies(i, j)
                 i = j
             else:
                 word = (word or "") + ch
@@ -183,7 +196,7 @@ class _Lexer:
                     text.append(nxt if nxt in '$`"\\' else ch + nxt)
                 i += 2
             elif ch == "$" and (j := self.expansion_end(i)) is not None:
-                text.append(cmd[i:j])
+                text.append(self.without_bodies(i, j))
                 i = j
             else:
                 text.append(ch)
@@ -226,13 +239,27 @@ class _Lexer:
             i += 1
         return i
 
+    def without_bodies(self, i, j):
+        pieces = []
+        for start, end, _ in self.bodies:
+            if i <= start and end <= j:
+                pieces.append(self.cmd[i:start])
+                i = end
+        pieces.append(self.cmd[i:j])
+        return "".join(pieces)
+
     def past_heredocs(self, i):
         cmd = self.cmd
         for delim in self.delims:
+            start = body_end = i
             while i < len(cmd):
                 nl = cmd.find("\n", i)
+                body_end = i
                 line, i = (cmd[i:], len(cmd)) if nl < 0 else (cmd[i:nl], nl + 1)
                 if line.strip() == delim:
                     break
+            else:
+                body_end = i
+            self.bodies.append((start, i, cmd[start:body_end]))
         self.delims = []
         return i

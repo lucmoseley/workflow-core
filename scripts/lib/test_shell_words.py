@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from shell_words import commands, from_program, script_args
+from shell_words import commands, from_program, heredocs, script_args
 
 
 # #7443
@@ -54,7 +54,7 @@ from shell_words import commands, from_program, script_args
             'git commit -m "$(cat <<\'EOF\'\nsays "hi; b\nEOF\n)"\nd',
             [
                 ["cat"],
-                ["git", "commit", "-m", "$(cat <<'EOF'\nsays \"hi; b\nEOF\n)"],
+                ["git", "commit", "-m", "$(cat <<'EOF'\n)"],
                 ["d"],
             ],
             id="heredoc-in-quoted-substitution",
@@ -87,6 +87,27 @@ from shell_words import commands, from_program, script_args
 )
 def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
     assert commands(cmd) == want
+
+
+# #7449
+@pytest.mark.parametrize(
+    ("cmd", "want"),
+    [
+        pytest.param("cat <<EOF > x\nb; c\n  d\nEOF\ne", ["b; c\n  d\n"], id="body"),
+        pytest.param(
+            "cat <<'E' <<-\"F\"\nb\nE\n\tc\n\tF\nd", ["b\n", "\tc\n"], id="two"
+        ),
+        pytest.param(
+            "x \"$(cat <<'E'\nb\nE\n)\"; cat <<F\nc",
+            ["b\n", "c"],
+            id="nested-and-unclosed",
+        ),
+        pytest.param("echo b <<< c", [], id="here-string"),
+        pytest.param("cat <<E\nb\nE\necho 'open", [], id="unterminated-quote"),
+    ],
+)
+def test_heredoc_bodies_are_handed_back_in_order(cmd, want):
+    assert heredocs(cmd) == want
 
 
 # #7443
