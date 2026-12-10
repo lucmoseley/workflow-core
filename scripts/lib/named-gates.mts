@@ -58,10 +58,9 @@ export function readNamedGates(
 	open: OpenIssue[] = readOpenIssues(repo),
 ): NamedGate[] {
 	const comments = readTicketComments(repo, issue.number).map((c) => c.body);
-	const named = sameTrackerRefs(
-		[issue.body, ...comments, parent?.body ?? ""],
-		repo,
-	);
+	const parentBody =
+		parent && !parent.labels.includes("wayfinder:map") ? parent.body : "";
+	const named = sameTrackerRefs([issue.body, ...comments, parentBody], repo);
 	named.delete(issue.number);
 	if (parent) named.delete(parent.number);
 	return open

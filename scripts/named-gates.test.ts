@@ -123,6 +123,34 @@ describe("named-gates.mts on a tracker", () => {
 		});
 	});
 
+	it("reads no names from a wayfinder:map parent's body, whose list names most of its children (#7473)", () => {
+		const r = run(
+			["--since", SINCE],
+			routes({
+				[`${API}/514`]: {
+					kind: "issue",
+					value: { ...PARENT, labels: [{ name: "wayfinder:map" }] },
+				},
+				[`${API}/516/comments*`]: buildPage("commentsPage", [
+					{
+						id: 1,
+						body: "Evidence sits in #388.",
+						user: { login: "x" },
+						created_at: "2026-12-03T08:00:00Z",
+					},
+				]),
+			}),
+		);
+		expect(r.status).toBe(0);
+		expect(r.json.closes).toEqual([
+			{
+				closing: 516,
+				closedAt: "2026-12-03T09:00:00Z",
+				gated: [{ number: 388, title: "issue 388", gateLine: GATED_ON }],
+			},
+		]);
+	});
+
 	it("reports a close it cannot read and exits 0", () => {
 		const r = run(
 			["--since", SINCE],
