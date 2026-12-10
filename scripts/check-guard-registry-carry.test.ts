@@ -3,8 +3,9 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildDropEvidence } from "./lib/drop-evidence.js";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import {
@@ -41,6 +42,12 @@ const buildEnv = (root: string) => ({
 	CLAUDE_CODE_SESSION_ID: "self-session",
 	WFC_ANCHOR_LOCKS: "[]",
 });
+
+let sharedCache = "";
+beforeAll(() => {
+	sharedCache = fs.mkdtempSync(path.join(os.tmpdir(), "carry-baseline-cache-"));
+});
+afterAll(() => fs.rmSync(sharedCache, { recursive: true, force: true }));
 
 const base = templateOf(() => {
 	const root = committedRepo(
@@ -94,7 +101,23 @@ const stateOf = (reach: (repo: Repo) => void, from: () => Repo = mergeRepo) => {
 	return () => repoAt(copy());
 };
 
+const baselineCacheOf = (root: string) =>
+	path.join(root, ".git", "workflow-core", "baseline-cache");
+
+function linkSharedCache(root: string) {
+	const cache = baselineCacheOf(root);
+	if (fs.existsSync(cache)) return;
+	fs.mkdirSync(path.dirname(cache), { recursive: true });
+	fs.symlinkSync(sharedCache, cache);
+}
+
 function repoAt(root: string) {
+	linkSharedCache(root);
+	const isolateCache = () => {
+		const cache = baselineCacheOf(root);
+		fs.rmSync(cache, { recursive: true, force: true });
+		fs.mkdirSync(cache);
+	};
 	const git = (...args: string[]) =>
 		execFileSync("git", args, {
 			cwd: root,
@@ -131,7 +154,7 @@ function repoAt(root: string) {
 		!run(root).json.warnings.some(
 			(w) => w.guard === GUARD && w.kind === "STALE-PROSE",
 		);
-	return { root, git, tryGit, change, hooks, fresh };
+	return { root, git, tryGit, change, hooks, fresh, isolateCache };
 }
 
 const sideAddsGuard = ({ root, git }: Repo, libA?: string) => {
@@ -285,7 +308,8 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("archives only the index on a second gate over an unchanged HEAD and merged-in head, every other side read from the baseline cache", () => {
-		const { root, git } = eachSideChanged();
+		const { root, git, isolateCache } = eachSideChanged();
+		isolateCache();
 		git("merge", "--no-ff", "--no-commit", "side");
 		const gate = (trace: string) =>
 			run(root, ["--against", "HEAD"], {
