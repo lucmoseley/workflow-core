@@ -322,7 +322,7 @@ const BRAKE_LABELS = [
 	originLabel("family-brake-script"),
 ];
 
-export function parseFilings(text: string): Filing[] {
+function parseFilings(text: string): Filing[] {
 	return objectsOrThrow(JSON.parse(text || "[]"), "gh issue list", {
 		number: "number",
 	}).map((r) => ({

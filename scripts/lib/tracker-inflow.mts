@@ -2,14 +2,14 @@ import { areaOf } from "./family-brake.mts";
 import { minute as utcMinuteBare } from "./log-reading.js";
 
 export const TITLE = "Tracker inflow is far above its rate";
-export const HOUR_MS = 3_600_000;
-export const DAY_MS = 24 * HOUR_MS;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 // measured, #7261: 60 and 100 fire identically on 10-13..12-07; 150 misses 11-28
-export const FLOOR = 100;
+const FLOOR = 100;
 // measured, #7261: 2.0 also fires on 7 ordinary October days; 3.0 misses 11-28 until 11-29T01Z
-export const MULTIPLE = 2.5;
+const MULTIPLE = 2.5;
 // guess, #7261: the queue-wait alarm's SERIES_DAYS likewise
-export const TRAILING_DAYS = 14;
+const TRAILING_DAYS = 14;
 // guess, #7261: 2 search calls a reading, against the API's 30 a minute
 export const EVERY_MS = HOUR_MS;
 
@@ -26,7 +26,7 @@ export interface InflowPorts {
 	fileOrRefresh: (body: string) => string;
 }
 
-export interface Reading {
+interface Reading {
 	repo: string;
 	day: number;
 	trailing: number;
@@ -47,7 +47,7 @@ export const createdRange = (from: number, to: number) =>
 const createdQuery = (repo: string, from: number, to: number) =>
 	`repo:${repo} is:issue ${createdRange(from, to)}`;
 
-export function readInflow(ports: InflowPorts, nowMs: number): Reading {
+function readInflow(ports: InflowPorts, nowMs: number): Reading {
 	const from = nowMs - DAY_MS;
 	const day = ports.count(createdQuery(ports.repo, from, nowMs));
 	const trailing = ports.count(
@@ -67,7 +67,7 @@ export function readInflow(ports: InflowPorts, nowMs: number): Reading {
 	};
 }
 
-export function verdictLine(r: Reading): string {
+function verdictLine(r: Reading): string {
 	const multiple = Number.isFinite(r.multiple)
 		? `${r.multiple.toFixed(1)} ×`
 		: "no trailing issues, so no multiple";
@@ -85,7 +85,7 @@ const table = (counts: Map<string, number>, heading: string) => [
 		.map(([k, n]) => `| ${k} | ${n} |`),
 ];
 
-export function buildBody(r: Reading, created: Created[]): string {
+function buildBody(r: Reading, created: Created[]): string {
 	const byOrigin = new Map<string, number>();
 	const byArea = new Map<string, number>();
 	for (const i of created) {
