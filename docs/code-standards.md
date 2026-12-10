@@ -117,7 +117,7 @@ Outside it: a busy-spin waiting for the clock to tick, not for a condition, such
 
 ### §LG13 · A bash command line is split, in Python, through the one splitter — **hard**
 
-**Every code kind, in Python.** Code that reads the commands inside a bash command line calls `commands` in `scripts/lib/shell_words.py`, with `from_program`, `script_args`, `git_subcommand` and `heredocs` there for the program, a script's arguments, git's subcommand and heredoc bodies. Its own split on `;`, `&&` or `|`, its own quote or heredoc tracking, or its own wrapper-stepping or git-global-option-stepping list is the breach (#7449).
+**Every code kind, in Python.** Code that reads the commands inside a bash command line calls `commands` in `scripts/lib/shell_words.py` or a helper the Primitives row names there. Its own split on `;`, `&&` or `|`, its own quote or heredoc tracking, or its own wrapper-stepping or git-global-option-stepping list is the breach (#7449).
 
 Outside it: a regex searched over the whole command text that splits nothing, such as `scripts/measure-docmap-bookkeeping/scan_arbiter.py`'s.
 
