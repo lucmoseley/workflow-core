@@ -4,14 +4,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareRepoTemplate, defineTemplate } from "./git-fixture.ts";
 import {
-	build,
+	buildInto,
 	buildOwnClaimsEnv,
 	hooksWiring,
 	region,
-	removeTemps,
 	reviewIn,
 	SELF_PLUGIN_HOOKS,
 } from "./guard-registry-testkit.ts";
@@ -51,7 +50,6 @@ const {
 }: typeof import("./network-fault.js") = require("./network-fault.js");
 
 landerSandbox({ coreHost: true });
-afterEach(removeTemps);
 
 const bareRepo = defineTemplate(bareRepoTemplate);
 
@@ -590,7 +588,7 @@ describe("merging a batch", () => {
 	describe("a batch tree judged whole on its guard-registry faults (#4807)", () => {
 		const guard = "scripts/guard-pair.sh";
 		const staleMain = () => {
-			const fixture = build({
+			buildInto(work, {
 				claude: region(
 					"- Pairs hold. **Enforced** (#4807): `scripts/guard-pair.sh` denies it.",
 				),
@@ -599,7 +597,6 @@ describe("merging a batch", () => {
 					[SELF_PLUGIN_HOOKS]: hooksWiring(guard),
 				},
 			});
-			fs.cpSync(fixture, work, { recursive: true });
 			reviewIn(work, [guard], buildOwnClaimsEnv(work));
 			commit("registry");
 			fs.writeFileSync(path.join(work, guard), "#!/bin/sh\nexit 3\n");

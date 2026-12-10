@@ -1,14 +1,13 @@
 // @vitest-environment node
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import {
 	ANCHORS,
-	build,
+	buildInto,
 	buildOwnClaimsEnv,
 	hooksWiring,
 	region,
-	removeTemps,
 	reviewIn,
 	run as runRegistry,
 	SELF_PLUGIN_HOOKS,
@@ -27,13 +26,12 @@ import {
 } from "./lib/lander-testkit.ts";
 
 landerSandbox({ coreHost: true });
-afterEach(removeTemps);
 
 const GUARD = "scripts/guard-pair.sh";
 const LIB_A_HUNKS = "a1() { :; }\n\n\n\n\n\na2() { :; }\n";
 
 it("lands three refs in one batch, the guard-registry row carried through a merge of different libraries (#4514) and one of different hunks of one library git merges cleanly (#6784)", async () => {
-	const fixture = build({
+	buildInto(work, {
 		claude: region(
 			"- Pairs hold. **Enforced** (#4514): `scripts/guard-pair.sh` denies it.",
 		),
@@ -45,7 +43,6 @@ it("lands three refs in one batch, the guard-registry row carried through a merg
 			[SELF_PLUGIN_HOOKS]: hooksWiring(GUARD),
 		},
 	});
-	fs.cpSync(fixture, work, { recursive: true });
 	const review = () => reviewIn(work, [GUARD], buildOwnClaimsEnv(work));
 	review();
 	const base = commit("registry");

@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { defineTemplate, type TemplateHandle } from "./lib/git-fixture.ts";
 import {
 	ACTING_ROW,
 	ANCHORS,
@@ -12,6 +13,7 @@ import {
 	buildEventWiring,
 	buildImplicitRows,
 	buildOwnClaimsEnv,
+	commitInto,
 	committedRepo,
 	hooksWiring,
 	IMPLICIT_MANIFEST,
@@ -21,14 +23,33 @@ import {
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
+	scratchPerCase,
 	TWO_GUARDS,
-	templateOf,
 	temps,
 } from "./lib/guard-registry-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 afterEach(removeTemps);
+
+const scratch = scratchPerCase("guard-registry-landing-");
+
+const claims = {
+	CLAUDE_CODE_SESSION_ID: "self-session",
+	WFC_ANCHOR_LOCKS: "[]",
+};
+
+const gateRepo = defineTemplate(
+	(root) =>
+		commitInto(root, TWO_GUARDS, (r) => {
+			reviewIn(r, [], claims);
+			fs.copyFileSync(
+				path.join(__dirname, "landing-registry-gate.js"),
+				path.join(r, "scripts", "landing-registry-gate.js"),
+			);
+		}),
+	{ outsideRepo: true },
+);
 
 describe("--against HEAD, the shape .husky/pre-commit's guard-registry gate runs (mantahostels#2077)", () => {
 	const kept =
@@ -106,15 +127,17 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		},
 	};
 
-	const twoGuardsRepo = templateOf(() =>
-		committedRepo(TWO_GUARDS, (r) => reviewIn(r)),
+	const twoGuardsRepo = defineTemplate(
+		(root) => commitInto(root, TWO_GUARDS, (r) => reviewIn(r)),
+		{ outsideRepo: true },
 	);
-	const sharedLibRepo = templateOf(() =>
-		committedRepo(SharedLib, (r) => reviewIn(r)),
+	const sharedLibRepo = defineTemplate(
+		(root) => commitInto(root, SharedLib, (r) => reviewIn(r)),
+		{ outsideRepo: true },
 	);
 
-	function anchoredRepo(make = twoGuardsRepo) {
-		const root = make();
+	function anchoredRepo(template: TemplateHandle = twoGuardsRepo) {
+		const root = template.instantiate(scratch());
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });
 		const commit = (rel: string, body: string | null, also: string[] = []) => {
@@ -384,35 +407,40 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 			"scripts/other.sh": buildRow("acts on another session."),
 		};
 
-		const otherStaleRepo = templateOf(() => {
-			const root = committedRepo(
-				{
-					claude: region("- A rule. **Unenforceable**: nothing can check it."),
-					files: {
-						"scripts/act.sh": "#!/bin/sh\nexit 0\n",
-						"scripts/other.sh": "#!/bin/sh\nexit 0\n",
-						...buildImplicitRows(rows),
-						[SELF_PLUGIN_HOOKS]: buildEventWiring(
-							"PostToolUse",
-							"scripts/act.sh",
-							"scripts/other.sh",
+		const otherStaleRepo = defineTemplate(
+			(root) => {
+				commitInto(
+					root,
+					{
+						claude: region(
+							"- A rule. **Unenforceable**: nothing can check it.",
 						),
+						files: {
+							"scripts/act.sh": "#!/bin/sh\nexit 0\n",
+							"scripts/other.sh": "#!/bin/sh\nexit 0\n",
+							...buildImplicitRows(rows),
+							[SELF_PLUGIN_HOOKS]: buildEventWiring(
+								"PostToolUse",
+								"scripts/act.sh",
+								"scripts/other.sh",
+							),
+						},
 					},
-				},
-				(r) => reviewIn(r),
-			);
-			fs.writeFileSync(
-				path.join(root, "scripts/other.sh"),
-				"#!/bin/sh\nexit 1\n",
-			);
-			execFileSync("git", ["commit", "-qam", "unanchored other.sh"], {
-				cwd: root,
-			});
-			return root;
-		});
+					(r) => reviewIn(r),
+				);
+				fs.writeFileSync(
+					path.join(root, "scripts/other.sh"),
+					"#!/bin/sh\nexit 1\n",
+				);
+				execFileSync("git", ["commit", "-qam", "unanchored other.sh"], {
+					cwd: root,
+				});
+			},
+			{ outsideRepo: true },
+		);
 
 		function editRepo() {
-			const root = otherStaleRepo();
+			const root = otherStaleRepo.instantiate(scratch());
 			const git = (...args: string[]) =>
 				execFileSync("git", args, { cwd: root, encoding: "utf8" });
 			const write = (rel: string, body: string) =>
@@ -491,28 +519,8 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 });
 
 describe("scripts/landing-registry-gate.js refuses only the faults a queue push adds to main's tree (#3074)", () => {
-	let template = "";
-	const claims = {
-		CLAUDE_CODE_SESSION_ID: "self-session",
-		WFC_ANCHOR_LOCKS: "[]",
-	};
-	beforeAll(() => {
-		const built = committedRepo(TWO_GUARDS, (r) => {
-			reviewIn(r, [], claims);
-			fs.copyFileSync(
-				path.join(__dirname, "landing-registry-gate.js"),
-				path.join(r, "scripts", "landing-registry-gate.js"),
-			);
-		});
-		temps.splice(temps.indexOf(built), 1);
-		template = built;
-	});
-	afterAll(() => fs.rmSync(template, { recursive: true, force: true }));
-
 	function repo() {
-		const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-"));
-		temps.push(root);
-		fs.cpSync(template, root, { recursive: true });
+		const root = gateRepo.instantiate(scratch());
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 		const commit = (files: Record<string, string>, msg: string) => {
@@ -655,23 +663,10 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 });
 
 describe("scripts/landing-registry-gate.js judges a push to a queue ref on main's tree (#4458)", () => {
-	const claims = {
-		CLAUDE_CODE_SESSION_ID: "self-session",
-		WFC_ANCHOR_LOCKS: "[]",
-	};
-	const repo = templateOf(() =>
-		committedRepo(TWO_GUARDS, (r) => {
-			reviewIn(r, [], claims);
-			fs.copyFileSync(
-				path.join(__dirname, "landing-registry-gate.js"),
-				path.join(r, "scripts", "landing-registry-gate.js"),
-			);
-		}),
-	);
 	const Zero = "0".repeat(40);
 
 	function staleOnTip({ main = true } = {}) {
-		const root = repo();
+		const root = gateRepo.instantiate(scratch());
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 		const tip = git("rev-parse", "HEAD");
