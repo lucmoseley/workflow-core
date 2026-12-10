@@ -1,5 +1,5 @@
 // @vitest-environment node
-// measured 44.8-48.1 s alone at load 10-11, #7334
+// measured 32.8 s alone at load 7-9, #7522
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -609,26 +609,74 @@ describe("merging a batch", () => {
 			sha,
 			pushedAt: 1,
 		});
+		const staleRow = {
+			severity: "FAIL",
+			tag: "stale",
+			file: guard,
+			match: guard,
+			message: `${guard}'s row is stale`,
+		};
 
-		it("holds a batch whose only stale row main holds too as stale-base, naming the row, for a lone member and a merged batch alike", () => {
-			const main = staleMain();
-			const a = commitAt("a", main);
-			const b = commitAt("b", main);
-			const g = stubGatedGit();
+		// #7334
+		describe("off a seeded reading of each tree's faults", () => {
+			const faultsFile = "registry-faults.json";
+			const readRegistry = (sha: string) => {
+				try {
+					return JSON.parse(
+						execFileSync("git", ["show", `${sha}:${faultsFile}`], {
+							cwd: work,
+							encoding: "utf8",
+							stdio: ["ignore", "pipe", "ignore"],
+						}),
+					);
+				} catch {
+					return { outcome: "PASS", findings: [] };
+				}
+			};
+			const seededMain = () =>
+				commitAt("expire the row", git(work, "rev-parse", "HEAD"), () =>
+					fs.writeFileSync(
+						path.join(work, faultsFile),
+						JSON.stringify({ outcome: "FAIL", findings: [staleRow] }),
+					),
+				);
 
-			for (const members of [
-				[buildMember("a", a)],
-				[buildMember("a", a), buildMember("b", b)],
-			]) {
-				const r = g.mergeMembers(main, members).result;
-				expect(r.kind).toBe("stale-base");
-				if (r.kind !== "stale-base") continue;
-				expect(r.onto).toBe(main);
-				expect(r.rows).toEqual([expect.stringContaining(guard)]);
-			}
+			it("holds a batch whose only stale row main holds too as stale-base, naming the row, for a lone member and a merged batch alike", () => {
+				const main = seededMain();
+				const a = commitAt("a", main);
+				const b = commitAt("b", main);
+				const g = stubGatedGit({ readRegistry });
+
+				for (const members of [
+					[buildMember("a", a)],
+					[buildMember("a", a), buildMember("b", b)],
+				]) {
+					const r = g.mergeMembers(main, members).result;
+					expect(r.kind).toBe("stale-base");
+					if (r.kind !== "stale-base") continue;
+					expect(r.onto).toBe(main);
+					expect(r.rows).toEqual([expect.stringContaining(guard)]);
+				}
+			});
+
+			it("merges a batch carrying the re-anchor", () => {
+				const main = seededMain();
+				const fix = commitAt("fix", main, () =>
+					fs.rmSync(path.join(work, faultsFile)),
+				);
+
+				expect(
+					stubGatedGit({ readRegistry }).mergeMembers(main, [
+						buildMember("fix", fix),
+					]).result,
+				).toEqual({
+					kind: "merged",
+					sha: fix,
+				});
+			});
 		});
 
-		it("refuses a batch adding a stale row a clean main lacks, naming its member", () => {
+		it("refuses a batch adding a stale row a clean main lacks, naming its member, off the real checker", () => {
 			const main = staleMain();
 			const clean = commitAt("fix", main, () =>
 				reviewIn(work, [guard], buildOwnClaimsEnv(work)),
@@ -645,20 +693,6 @@ describe("merging a batch", () => {
 			expect(r.kind === "refused" && r.reason).toContain(guard);
 		});
 
-		it("merges a batch carrying the re-anchor", () => {
-			const main = staleMain();
-			const fix = commitAt("fix", main, () =>
-				reviewIn(work, [guard], buildOwnClaimsEnv(work)),
-			);
-
-			expect(
-				stubGatedGit().mergeMembers(main, [buildMember("fix", fix)]).result,
-			).toEqual({
-				kind: "merged",
-				sha: fix,
-			});
-		});
-
 		describe("off a checker that gives no reading (#4904)", () => {
 			const core = () => path.join(tmp, "plugin");
 			const checker = (body: string) =>
@@ -671,13 +705,10 @@ describe("merging a batch", () => {
 			});
 
 			it("merges a batch whose stale row its checker SKIPped, saying so, as a SKIP gates nothing (mantahostels#155)", () => {
-				const main = staleMain();
+				const main = git(work, "rev-parse", "HEAD");
 				const a = commitAt("a", main);
 				checker(
-					`const { spawnSync } = require("node:child_process");
-const r = spawnSync(process.execPath, [${JSON.stringify(path.resolve(__dirname, "../check-guard-registry.js"))}, ...process.argv.slice(2)], { encoding: "utf8" });
-process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", summary: "SKIP: stub" }));
-`,
+					`process.stdout.write(${JSON.stringify(JSON.stringify({ outcome: "SKIP", summary: "SKIP: stub", findings: [staleRow] }))});\n`,
 				);
 				const stderr = spyStderr();
 				try {
@@ -698,7 +729,7 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 			});
 
 			it("throws a plain error, naming the commit, on a BROKEN envelope and on output that is no envelope", () => {
-				const main = staleMain();
+				const main = git(work, "rev-parse", "HEAD");
 				const a = commitAt("a", main);
 				const g = stubGatedGit();
 				const fault = () => {
@@ -722,7 +753,7 @@ process.stdout.write(JSON.stringify({ ...JSON.parse(r.stdout), outcome: "SKIP", 
 			});
 
 			it("throws a TransientFault where the checker outruns the merge timeout", () => {
-				const main = staleMain();
+				const main = git(work, "rev-parse", "HEAD");
 				const a = commitAt("a", main);
 				checker("setTimeout(() => {}, 60_000);\n");
 
