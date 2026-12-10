@@ -76,7 +76,6 @@ const {
 } = require("./assignment-word.js");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
-const { noop } = require("./noop.js");
 const { memoScriptParse } = require("./script-parse-memo.mts");
 const {
 	dirsAfter,
@@ -5030,9 +5029,13 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 		scope.emptyUnset,
 	);
 	Object.assign(inner.scope, evalScopeAt(walk, leading, segIdx));
+	inner.bindings = walk.bindings;
+	inner.gitEnv = walk.gitEnv;
 	inner.heldPastEnd = [];
 	const before = copyVars(inner.scope);
-	eachSegment(inner, noop);
+	eachSegment(inner, (_segment, innerCw, innerAt) =>
+		trackGitEnv(inner, innerCw, innerAt),
+	);
 	const after = inner.scope;
 	const wrapper = command.texts
 		.slice(0, command.at)
@@ -5051,23 +5054,60 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 		!isNegated(walk.parsed.segments, segIdx) &&
 		(heldTo > end ||
 			(walk.heldPastEnd !== null && isPastEnd(walk.parsed, end)));
-	const isKept = (/** @type {string} */ name) =>
-		sure && !read.unread && (holds || !passed.has(name));
+	/** @param {Set<string>} passedOn @param {string} name */
+	const isKept = (passedOn, name) =>
+		sure && !read.unread && (holds || !passedOn.has(name));
 	for (const name of new Set(written))
 		recordAssignment(
 			scope,
 			name,
-			isKept(name) ? (after.locals.get(name) ?? null) : null,
+			isKept(passed, name) ? (after.locals.get(name) ?? null) : null,
 		);
 	for (const name of after.exported.difference(before.exported))
 		scope.exported.add(name);
+	const prefixed = [...harvested, ...unmodelled];
+	const gitWritten = differing(walk.gitEnv, inner.gitEnv).filter(
+		(name) => !prefixed.includes(name),
+	);
+	const gitPassed = new Set(inner.heldPastEnd.flatMap((m) => m.gitEnv));
+	walk.gitEnv = settledGitEnv(walk.gitEnv, inner.gitEnv, gitWritten, (name) =>
+		isKept(gitPassed, name),
+	);
+	const heldGit = gitWritten.filter((name) => gitPassed.has(name));
 	const held = written.filter((name) => passed.has(name));
-	if (heldTo !== null && holds && held.length > 0)
+	if (heldTo !== null && holds && held.length + heldGit.length > 0)
 		holdOver(walk, {
 			from: segIdx,
 			end: heldTo,
-			moves: { ...NO_MOVES, vars: held },
+			moves: { ...NO_MOVES, vars: held, gitEnv: heldGit },
 		});
+}
+
+/**
+ * #7249
+ * @param {GitEnv} outer @param {GitEnv} inner @param {string[]} written
+ * @param {(name: string) => boolean} keeps
+ * @returns {GitEnv}
+ */
+function settledGitEnv(outer, inner, written, keeps) {
+	const env = new Map(outer);
+	for (const name of written) {
+		const value = inner.get(name);
+		if (!keeps(name)) env.set(name, null);
+		else if (value === undefined) env.delete(name);
+		else env.set(name, value);
+	}
+	return env;
+}
+
+/**
+ * #7249
+ * @param {Walk} walk @param {CommandWords} cw @param {number} segIdx
+ */
+function trackGitEnv(walk, { words, wi, ran }, segIdx) {
+	if (!ran) markRepoVarsUnread(walk, words, true);
+	else if (!trackExport(walk, words.slice(wi), segIdx))
+		markRepoVarsUnread(walk, words, false);
 }
 
 /** @typedef {Pick<Command, "settleWord" | "settleScriptWord">} Settlers */
@@ -10603,7 +10643,7 @@ function stepCwd(walk, own, segIdx, isDir) {
 	) {
 		setCdSets(walk.scope, before.dirs, walk.dirs.dirs);
 		if (chainEnd !== null)
-			walk.andHolds.push({
+			holdOver(walk, {
 				from: segIdx,
 				end: chainEnd,
 				moves: { ...NO_MOVES, vars: CD_SETS },

@@ -8910,7 +8910,6 @@ describe('walkGit, scope "shared"', () => {
 			[`GIT_DIR=${SHARED}/.git git checkout x`, WORKTREE],
 			[`GIT_DIR=${SHARED}/.git; export GIT_DIR; git checkout x`, WORKTREE],
 			[`GIT_DIR=${SHARED}/.git; git checkout x`, WORKTREE],
-			[`eval export GIT_DIR=${SHARED}/.git; git checkout x`, WORKTREE],
 			[`set -a; GIT_DIR=${SHARED}/.git; git checkout x`, WORKTREE],
 		])("%s, from %s", (bare, cwd) => {
 			for (const isDir of [true, false]) {
@@ -10248,6 +10247,26 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		],
 	])(
 		"holds an && export or unset of a git variable for its own chain alone: %s (#7218)",
+		(command, expected) => {
+			expect(strictTrees(command)).toEqual(expected);
+		},
+	);
+
+	it.each([
+		[`eval '${exportGitDir}'; git checkout x`, held],
+		[`eval 'c && ${exportGitDir}' && git checkout x`, held],
+		[`eval 'c && ${exportGitDir}'; git checkout x`, doubted],
+		[`eval "eval '${exportGitDir}'"; git checkout x`, held],
+		[`eval "c && eval '${exportGitDir}'" && git checkout x`, held],
+		[`eval 'c && ${exportGitDir}' || git checkout x`, doubted],
+		[`! eval 'c && ${exportGitDir}' && git checkout x`, doubted],
+		[`eval 'c && ${exportGitDir}; :' && git checkout x`, doubted],
+		[`eval 'c && ${exportGitDir}' && d; git checkout x`, doubted],
+		[`${exportGitDir}; eval 'unset GIT_DIR'; git checkout x`, [SHARED]],
+		[`GIT_DIR=/y eval '${exportGitDir}'; git checkout x`, doubted],
+		[`export() { :; }; eval '${exportGitDir}'; git checkout x`, doubted],
+	])(
+		"follows an eval's export or unset of a git variable as the scope follows its names, holding an && one for the outer chain alone: %s (#7249)",
 		(command, expected) => {
 			expect(strictTrees(command)).toEqual(expected);
 		},
