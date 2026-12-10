@@ -13298,13 +13298,22 @@ function sweepWrapperFlags(st, wrapper, spans) {
 	if (!sweepFlags(st, wrapper, spans)) return false;
 	if (wrapper !== WRAPPERS.get("sudo")) return true;
 	if (st.keepsEnv) st.unplacedReset = true;
-	else clearEnv(st, null, st.preserved);
+	else clearEnv(st, null, { except: st.preserved, possible: true });
 	return true;
 }
 
-/** @param {Strip} st @param {string | null} only @param {string[]} [except] */
-function clearEnv(st, only, except = []) {
-	st.envClears.push({ at: st.wrapperWords.length, only, except });
+/**
+ * @param {Strip} st
+ * @param {string | null} only
+ * @param {{ except?: string[], possible?: boolean }} [how]
+ */
+function clearEnv(st, only, { except = [], possible = false } = {}) {
+	st.envClears.push({
+		at: st.wrapperWords.length,
+		only,
+		except,
+		...(possible ? { possible: true } : {}),
+	});
 }
 
 /** @param {Strip} st @param {WrapperGrammar} wrapper @param {WrapperOption} option @param {boolean} read */
@@ -13313,7 +13322,8 @@ function noteEnvOption(st, wrapper, option, read) {
 	if (wrapper === WRAPPERS.get("exec")) noteExecOption(st, option);
 	if (wrapper === WRAPPERS.get("env")) {
 		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
-		if (name === "-u" || name === "--unset") clearEnv(st, read ? value : null);
+		if (name === "-u" || name === "--unset")
+			clearEnv(st, read ? value : null, { possible: !read });
 	}
 	if (wrapper !== WRAPPERS.get("sudo")) return;
 	if (name === "-E" || (name === "--preserve-env" && value === ""))
