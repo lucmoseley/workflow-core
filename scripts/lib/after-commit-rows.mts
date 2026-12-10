@@ -35,7 +35,6 @@ import { fromEnv } from "./session-id.js";
 import { statusSignal } from "./signal-status.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import type { SeedOutcome } from "./tsc-seed.mts";
-import { buildInfosCurrent } from "./tsc-slot.js";
 import { readCommandFor } from "./workflow-core-config.js";
 
 type AfterIo = RunIo & {
@@ -84,6 +83,7 @@ const buildNotice = (text: string): AfterResult => ({
 async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 	const { capKilledIn, NO_STORE, seedStoreOf, seedTree, storeTree } =
 		await import("./tsc-seed.mts");
+	const { buildInfosCurrent } = await import("./tsc-slot.js");
 	const tree = io.committedTree();
 	const commit = io.readCommitted();
 	const store = seedStoreOf(io);

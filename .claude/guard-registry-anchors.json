@@ -1,7 +1,7 @@
 {
 	".husky/commit-msg": "afc15232a5f77ecd",
 	".husky/post-checkout": "f62f9f5c063434d6",
-	".husky/post-commit": "b921afccc7194e01",
+	".husky/post-commit": "0e2972e8f06f807a",
 	".husky/post-merge": "daabd32c08365bb5",
 	".husky/pre-applypatch": "69f7b0be69f1a1a2",
 	".husky/pre-auto-gc": "fdde45fd24655fbf",
@@ -9,7 +9,7 @@
 	".husky/pre-merge-commit": "4f0618a0be38c68d",
 	".husky/pre-push": "57bf0ffb51ab1555",
 	".husky/prepare-commit-msg": "340264f76d342caa",
-	"scripts/after-commit-run.mts": "66b8992b19a9e0b9",
+	"scripts/after-commit-run.mts": "15cb5952d26d9f15",
 	"scripts/audit-escape-lines.js": "1c5ac54a967f57a1",
 	"scripts/biome-run.mts": "34b090813bf917bd",
 	"scripts/check-ci-status.js": "7f2dfbd60c2e4d71",
