@@ -3300,6 +3300,12 @@ function parseChildEnv(tracker, run, spans) {
 }
 
 const COMMAND_SUBSTITUTION_RE = /\$\(|`/;
+const COMMAND_SUBSTITUTION_HEAD_RE = new RegExp(
+	`^(?:${COMMAND_SUBSTITUTION_RE.source})`,
+);
+const ESCAPE_OR_SUBSTITUTION_RE = new RegExp(
+	`\\\\|${COMMAND_SUBSTITUTION_RE.source}`,
+);
 const SUBSTITUTION_RE = new RegExp(`${COMMAND_SUBSTITUTION_RE.source}|[<>]\\(`);
 const BARE_ASSIGNMENT_RE = new RegExp(`^${NAME}=\\S*$`);
 
@@ -3780,19 +3786,31 @@ function outerUnknownSubstitutions(text) {
 		at >= 0;
 		at = specialFrom(text, i, ESCAPE_OR_SUBSTITUTION_RE)
 	) {
-		const end =
-			text.charAt(at) === "\\" ? at + 2 : commandSubstitutionEnd(text, at);
-		if (end < 0 || text.startsWith("$((", at)) return null;
-		out += text.slice(i, at);
-		out += text.charAt(at) === "\\" ? text.slice(at, end) : UNKNOWN_IN_SCRIPT;
-		i = end;
+		const read = outerReadAt(text, at);
+		if (read === null) return null;
+		out += text.slice(i, at) + read.text;
+		i = read.end;
 	}
 	return out + text.slice(i);
 }
 
-const ESCAPE_OR_SUBSTITUTION_RE = new RegExp(
-	`\\\\|${COMMAND_SUBSTITUTION_RE.source}`,
-);
+/**
+ * @param {string} text @param {number} at
+ * @returns {{ text: string, end: number } | null}
+ */
+function outerReadAt(text, at) {
+	if (text.charAt(at) === "\\")
+		return { text: text.slice(at, at + 2), end: at + 2 };
+	const inner = text.startsWith("$((", at)
+		? Lexer.arithmeticBodyEnd(text, at + 3)
+		: -1;
+	if (inner >= 0 && text.charAt(inner) === ")")
+		return { text: ARITHMETIC_VALUE, end: inner + 1 };
+	const end = commandSubstitutionEnd(text, at);
+	return end < 0 ? null : { text: UNKNOWN_IN_SCRIPT, end };
+}
+
+const ARITHMETIC_VALUE = "0";
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function valueWord(val, scope, mode) {
@@ -4099,7 +4117,7 @@ function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
 	if (isBareSpan(recorded)) {
 		if (isProcessSubstitution(recorded)) return null;
-		if (isScript(mode) && /^(?:\$\(|`)/.test(recorded))
+		if (isScript(mode) && COMMAND_SUBSTITUTION_HEAD_RE.test(recorded))
 			return expandVars(recorded, scope, mode);
 		const { text, known } = literal(recorded, []);
 		return known ? text : null;

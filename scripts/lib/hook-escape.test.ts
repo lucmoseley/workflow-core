@@ -322,6 +322,8 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		'bash -c "$(echo \\"a\\") WFC_ALLOW_BRANCH=1 git commit"',
 		'bash -c "`x \\$y` WFC_ALLOW_BRANCH=1 git commit"',
 		'sh -c "echo hi; $(x) WFC_ALLOW_BRANCH=1 git commit"',
+		'bash -c "$(x) WFC_ALLOW_BRANCH=1 git commit $((1))"',
+		'bash -c "$((x); y) WFC_ALLOW_BRANCH=1 git commit"',
 	])(
 		"%s, whose head substitution runs before the text is parsed again, is refused (#7529)",
 		(command) => {
