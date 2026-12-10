@@ -39,6 +39,7 @@ The core's own primitives, beside the base's table.
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
 | Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `spawnOrThrow` there where a failure should throw as `execFileSync` does, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git, `execProgram` there for the `ExecFn` port | `scripts/check-always-loaded-pass.js` | §LG13 | Standards axis criterion |
 | Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
+| Pulling `#N` issue citations out of prose | `citedIssues` in `scripts/lib/cited-issues.js` for the bare issues a text names; `parseBareCitations` or `parseCitations` there for each one's span, the latter repo-qualified ones included, and `replaceCitations` to rewrite those spans; `buildBareCitationGrep` there for `git log --grep` | `scripts/lib/dispatch-ledger.js` | §LG14 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 | Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
@@ -120,6 +121,12 @@ Outside it: a busy-spin waiting for the clock to tick, not for a condition, such
 **Every code kind but test, shell and Python.** A synchronous child's piped output past Node's 1 MiB `maxBuffer` default kills it with `ENOBUFS` and loses what it printed (#1440). Code that reads a synchronous child's stdout, stderr or a further descriptor spawns through `spawnRaw`, `spawnChild` or `spawnOrThrow` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, or `execProgram` there behind the `ExecFn` port, which set `CHILD_MAX_BUFFER`. A direct `spawnSync`, `execFileSync` or `execSync` with piped output is the breach (#7396).
 
 Outside it: an async `spawn` or `execFile`, which sets its own buffer; a child whose output is inherited or ignored, nothing read; the git primitive's own memo, `scripts/lib/git-read-memo.js`; `scripts/lib/resolve-core.js`, which adopters copy and which loads Node built-ins alone; and `scripts/lib/wsl-version.js`, which decodes bytes in whichever encoding WSL chose.
+
+### §LG14 · A `#N` citation in prose is found through the one extractor — **hard**
+
+**Every code kind but shell and Python.** Code that pulls the issue numbers cited as `#N` out of free prose calls `citedIssues`, `parseBareCitations` or `parseCitations` in `scripts/lib/cited-issues.js`, and a `git log --grep` for one builds its pattern with `buildBareCitationGrep` there. A hand-written `#(\d+)` regex over prose is the breach (#7392).
+
+Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line or a commit subject's `(#N)` tail.
 
 ---
 
