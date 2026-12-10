@@ -1,4 +1,3 @@
-const { execFileSync } = require("node:child_process");
 const path = require("node:path");
 const {
 	DEFAULT_SUITE,
@@ -11,7 +10,7 @@ const {
 	shortSha,
 	suiteOf,
 } = require("./test-pass-marker.js");
-const { GIT_TIMEOUT_MS } = require("./git.js");
+const { GIT_TIMEOUT_MS, execProgram } = require("./git.js");
 const { caught } = require("./caught.js");
 const { relativeUnder } = require("./is-under.mts");
 const { heldAtSha } = require("./pass-store.js");
@@ -45,7 +44,7 @@ function toRepoPath(file, root) {
 /**
  * @param {Marker} run
  * @param {OnRecord} evidence
- * @param {{root: string, execFn?: typeof execFileSync}} options
+ * @param {{root: string, execFn?: typeof execProgram}} options
  * @returns {Classing|null}
  */
 function classifyFailures(run, { reds, certificates, storeRoot }, options) {
@@ -121,11 +120,9 @@ const hasFailed = (m, test, root) =>
 const hasRun = (m, test) =>
 	m.closure === "*" || (m.selected ?? []).includes(test);
 
-/** @type {typeof execFileSync} */
-const boundedExec = /** @type {typeof execFileSync} */ (
-	(file, args, opts) =>
-		execFileSync(file, args, { ...opts, timeout: GIT_TIMEOUT_MS })
-);
+/** @type {typeof execProgram} */
+const boundedExec = (file, args, opts) =>
+	execProgram(file, args, { ...opts, timeout: GIT_TIMEOUT_MS });
 
 /**
  * @param {string} root

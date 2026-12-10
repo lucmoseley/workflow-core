@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 
-const { withoutLateEpipe } = require("./lib/child-failure.js");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { guardDirs, guardPath, isDenyCapableIn } = require("./lib/deny-capable");
 const { DISPATCH_ENTRY, denyingCoresOn } = require("./lib/guard-cores.js");
 const denyRates = require("./lib/guard-deny-rates");
@@ -314,9 +313,10 @@ function replayGuard(guard, payload, dirs) {
 		? [process.execPath, [script, ...args]]
 		: [script, args];
 	// #3794
-	const run = withoutLateEpipe(
-		spawnSync(bin, argv, { input: payload, encoding: "utf8" }),
-	);
+	const run = spawnRaw(bin, argv, {
+		input: payload,
+		timeout: NO_TIMEOUT,
+	});
 	if (run.error) {
 		process.stdout.write(`could not run it: ${run.error.message}\n`);
 		return false;

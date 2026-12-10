@@ -1,7 +1,5 @@
-const { spawnSync } = require("node:child_process");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
-const { withoutLateEpipe } = require("./child-failure.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { findFiledLine } = require("./filed-line.js");
 const { buildCheckoutEnv } = require("./refill-repos.js");
 const { fileDistinctFromSimilar } = require("./similar-titles.js");
@@ -16,18 +14,15 @@ const { fileDistinctFromSimilar } = require("./similar-titles.js");
  * @returns {(args: string[]) => FilerRun}
  */
 const buildFilerSpawn = (body, root) => (a) =>
-	withoutLateEpipe(
-		spawnSync(
-			process.execPath,
-			[path.join(__dirname, "..", "file-issue.js"), ...a],
-			{
-				input: body,
-				encoding: "utf8",
-				maxBuffer: CHILD_MAX_BUFFER,
-				cwd: root,
-				env: buildCheckoutEnv(root),
-			},
-		),
+	spawnRaw(
+		process.execPath,
+		[path.join(__dirname, "..", "file-issue.js"), ...a],
+		{
+			input: body,
+			cwd: root,
+			env: buildCheckoutEnv(root),
+			timeout: NO_TIMEOUT,
+		},
 	);
 
 /**

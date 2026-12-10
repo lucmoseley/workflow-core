@@ -1,7 +1,6 @@
-const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const path = require("node:path");
-const { SHORT_SHA, gitBinary, gitSpawnOptions } = require("./git.js");
+const { SHORT_SHA, spawnGitSync } = require("./git.js");
 const {
 	LANDER_GIT_TIMEOUT_MS,
 	createRemoteRef,
@@ -737,19 +736,18 @@ function liveReads(root) {
 		presentAt: (sha, files) => {
 			if (files.length === 0) return [];
 			const args = ["ls-tree", "--name-only", sha, "--", ...files];
-			const listed = execFileSync(
-				gitBinary(),
-				args,
-				gitSpawnOptions(
-					{
-						cwd: root,
-						encoding: /** @type {const} */ ("utf8"),
-						timeout: LANDER_GIT_TIMEOUT_MS,
-					},
-					args,
-				),
-			);
-			const present = new Set(listed.split("\n"));
+			const r = spawnGitSync(args, {
+				cwd: root,
+				encoding: "utf8",
+				timeout: LANDER_GIT_TIMEOUT_MS,
+			});
+			if (r.error) throw r.error;
+			if (r.status !== 0)
+				throw Object.assign(
+					new Error(`git ${args.join(" ")} exited ${r.status ?? r.signal}`),
+					{ stderr: r.stderr },
+				);
+			const present = new Set(r.stdout.split("\n"));
 			return files.filter((f) => present.has(f));
 		},
 		rerun: (run) => {

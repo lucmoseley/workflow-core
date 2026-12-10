@@ -1,5 +1,5 @@
 // @vitest-environment node
-import cp, { type ExecFileSyncOptions } from "node:child_process";
+import cp, { type SpawnSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -362,17 +362,20 @@ exec ${shellQuote(routed)} "$@"
 	it("rolls back a dispatch that threw a null, and retries it next tick (#4192)", () => {
 		raiseProbe();
 		serve();
-		const libs = ["./gh-binary.js", "./gh.js", "./repo-hold-notices.js"].map(
-			(l) => require.resolve(l),
-		);
-		const real = cp.execFileSync;
+		const libs = [
+			"./child-spawn.js",
+			"./gh-binary.js",
+			"./gh.js",
+			"./repo-hold-notices.js",
+		].map((l) => require.resolve(l));
+		const real = cp.spawnSync;
 		const spy = vi
-			.spyOn(cp, "execFileSync")
+			.spyOn(cp, "spawnSync")
 			.mockImplementation(
 				(
 					file: string,
 					args?: readonly string[],
-					options?: ExecFileSyncOptions,
+					options?: SpawnSyncOptions,
 				) => {
 					// biome-ignore lint/style/useThrowOnlyError: the null throw is the case under test
 					if (args?.includes("workflow") && args.includes("run")) throw null;

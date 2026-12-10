@@ -1,6 +1,4 @@
-const { spawnSync } = require("node:child_process");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
-const { withoutLateEpipe } = require("./child-failure.js");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./child-spawn.js");
 const { spawnGitSync } = require("./git.js");
 
 /** @typedef {import("./check").Ctx} Ctx */
@@ -11,13 +9,7 @@ const { spawnGitSync } = require("./git.js");
  * @param {string} input
  */
 function spawn(cmd, args, input) {
-	return withoutLateEpipe(
-		spawnSync(cmd, args, {
-			input,
-			encoding: "utf8",
-			maxBuffer: CHILD_MAX_BUFFER,
-		}),
-	);
+	return spawnRaw(cmd, args, { input, timeout: CHILD_TIMEOUT_MS });
 }
 
 /** @param {Ctx} ctx @param {string[]} args @returns {string[]} */

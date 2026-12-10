@@ -1,12 +1,12 @@
 diff --git a/docs/agents/rules/mutation-hold.txt b/docs/agents/rules/mutation-hold.txt
-index fa23d0776..3fe88f554 100644
+index fa23d07763..3fe88f5546 100644
 --- a/docs/agents/rules/mutation-hold.txt
 +++ b/docs/agents/rules/mutation-hold.txt
 @@ -1 +1 @@
 -A COMMIT CHANGING A LINE ON A DECLARED SENSITIVE PATH IS HELD WHILE A PLANTED BUG ON THAT LINE SURVIVES EVERY TEST. StrykerJS plants the bugs, its mutants, on the lines the commit adds or changes there, and the hold refuses while it cannot judge them too: tests red on HEAD plus the commit's changes, Stryker or vitest not installed, or Stryker not finishing — fix what the refusal names and commit again. Where it lists mutants, `Survived` means every test still passed with that one in place, `NoCoverage` that no test ran the line at all. Clear each one of two ways. Write a test that fails with that mutant in place — its line names the file, line, column, mutator and what the source was changed to, so no run by hand is needed. Or, where the mutant cannot change behaviour (an unreachable guard, a sort tie-break, display text), put `// Stryker disable next-line <mutator>: <why it cannot change behaviour>` above its line, or wrap a message table in `// Stryker disable <mutators>: <why>` … `// Stryker restore <mutators>`. Mutants on lines this commit did not change are never charged to it, and there is no score to meet (#1851).
 +A COMMIT CHANGING A LINE ON A DECLARED SENSITIVE PATH IS HELD WHILE A PLANTED BUG ON THAT LINE SURVIVES EVERY TEST. StrykerJS plants the bugs, its mutants, on the lines the commit adds or changes there, and the hold refuses while it cannot judge them too: tests red on HEAD plus the commit's changes, Stryker or vitest not installed, or Stryker not finishing — fix what the refusal names and commit again. Where it lists mutants, `Survived` means every test still passed with that one in place, `NoCoverage` that no test ran the line at all. Clear each one of two ways. Write a test that fails with that mutant in place — its line names the file, line, column, mutator and what the source was changed to, so no run by hand is needed. Or, where the mutant cannot change behaviour (an unreachable guard, a sort tie-break, display text), put `// Stryker disable next-line <mutator>: <why it cannot change behaviour>` above its line, or wrap a message table in `// Stryker disable <mutators>: <why>` … `// Stryker restore <mutators>`. A disable comment with no reason after its colon is refused, naming its line, where this commit adds it, turns old text into it, or widens its reach over a line it adds. Mutants on lines this commit did not change are never charged to it, and there is no score to meet (#1851).
 diff --git a/scripts/lib/stryker-comments.js b/scripts/lib/stryker-comments.js
-index 435c230..788c3e0 100644
+index 435c2308c4..788c3e0ff0 100644
 --- a/scripts/lib/stryker-comments.js
 +++ b/scripts/lib/stryker-comments.js
 @@ -1,21 +1,63 @@
@@ -233,7 +233,7 @@ index 435c230..788c3e0 100644
 +// Node finds a CommonJS module's named exports for an ESM import only in a literal `module.exports` object: https://nodejs.org/api/esm.html#commonjs-namespaces
 +module.exports = { HOST_CONFIG_FAULT, RESULT_FD, loadStrykerConfig };
 diff --git a/scripts/mutation-hold-gate-disable-comment.test.ts b/scripts/mutation-hold-gate-disable-comment.test.ts
-index bf77dcf42..1993a7b10 100644
+index bf77dcf425..1993a7b101 100644
 --- a/scripts/mutation-hold-gate-disable-comment.test.ts
 +++ b/scripts/mutation-hold-gate-disable-comment.test.ts
 @@ -1,36 +1,379 @@
@@ -987,12 +987,12 @@ index bf77dcf42..1993a7b10 100644
  		changeLine2();
  		report([]);
 diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
+index ec45b3b93a..60d1ec8a71 100644
 --- a/scripts/mutation-hold-gate.js
 +++ b/scripts/mutation-hold-gate.js
-@@ -1,32 +1,42 @@
+@@ -1,11 +1,12 @@
  #!/usr/bin/env node
-+const { spawnSync } = require("node:child_process");
-+const { withoutLateEpipe } = require("./lib/child-failure.js");
++const { spawnRaw } = require("./lib/child-spawn.js");
  const {
  	execGit,
  	gitCommonDirOrThrow,
@@ -1004,12 +1004,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  const os = require("node:os");
  const path = require("node:path");
  const { pathToFileURL } = require("node:url");
- const { writeFileAtomic } = require("./lib/atomic-write.js");
- const { parseOrCode } = require("./lib/cli-args.js");
- const { caught } = require("./lib/caught.js");
-+const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
- const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
- const { readBytes, readText } = require("./lib/file-read.js");
+@@ -17,16 +18,23 @@ const { readBytes, readText } = require("./lib/file-read.js");
  const { compareVersions } = require("./lib/compare-versions.js");
  const { shellQuote } = require("./lib/sh-quote.mts");
  const { failOpenLogger } = require("./lib/fail-open-logger.js");
@@ -1035,7 +1030,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  
  const USAGE =
  	"usage: node mutation-hold-gate.js [--due | --pre-lock | --seed]   (from .husky/pre-commit, commit-paths with a flag, or --seed by hand)\n";
-@@ -43,8 +53,13 @@ const isMutable = (p) => MUTABLE.test(p) && !TEST_NAME.test(p);
+@@ -43,8 +51,13 @@ const isMutable = (p) => MUTABLE.test(p) && !TEST_NAME.test(p);
  /* #1901 */
  const RED_INITIAL = "There were failed tests in the initial test run";
  
@@ -1050,7 +1045,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  
  const REFUSING = new Set(["Survived", "NoCoverage"]);
  const PASSING = new Set(["Killed", "Timeout", "Ignored"]);
-@@ -90,7 +105,18 @@ const CORE_DEFAULT = { testRunner: TEST_RUNNER, coverageAnalysis: "perTest" };
+@@ -90,7 +103,18 @@ const CORE_DEFAULT = { testRunner: TEST_RUNNER, coverageAnalysis: "perTest" };
  const POOL = "forks";
  const DISABLE_TYPE_CHECKS = false;
  
@@ -1069,7 +1064,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  
  const CACHE_NAME = "wfc-mutation-incremental.json";
  
-@@ -244,8 +270,22 @@ const addedRanges = (hunks) =>
+@@ -244,8 +268,22 @@ const addedRanges = (hunks) =>
  		.map((h) => ({ start: h.newStart, end: h.newStart + h.newCount - 1 }));
  
  /**
@@ -1094,7 +1089,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {string} logLine
   */
  function reportFailOpen(stderrLine, logLine) {
-@@ -254,8 +294,365 @@ function reportFailOpen(stderrLine, logLine) {
+@@ -254,8 +292,361 @@ function reportFailOpen(stderrLine, logLine) {
  }
  
  /**
@@ -1179,22 +1174,18 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
 +		"WFC_MUTATION_COMMENTS_TIMEOUT_MS",
 +		COMMENTS_TIMEOUT_MS,
 +	);
-+	const r = withoutLateEpipe(
-+		spawnSync(process.execPath, [STRYKER_COMMENTS], {
-+			input: JSON.stringify({ root, strykerConfig, entries }),
-+			encoding: "utf8",
-+			// #2727
-+			stdio: ["pipe", "ignore", "pipe", "pipe"],
-+			maxBuffer: CHILD_MAX_BUFFER,
-+			timeout,
-+		}),
-+	);
++	const r = spawnRaw(process.execPath, [STRYKER_COMMENTS], {
++		input: JSON.stringify({ root, strykerConfig, entries }),
++		// #2727
++		stdio: ["pipe", "ignore", "pipe", "pipe"],
++		timeout,
++	});
 +	if (caught(r.error).code === "ETIMEDOUT")
 +		return { error: `timed out after ${timeout} ms` };
 +	/** @type {unknown} */
 +	let answer;
 +	try {
-+		answer = JSON.parse(r.output[RESULT_FD] ?? "");
++		answer = JSON.parse(r.output?.[RESULT_FD] ?? "");
 +	} catch {
 +		answer = null;
 +	}
@@ -1462,7 +1453,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {string[]} lines
   * @param {{start: {line: number, column: number}, end: {line: number, column: number}}} loc
   * @param {string} at
-@@ -585,8 +982,6 @@ function judge(report, ranges) {
+@@ -593,8 +984,6 @@ function judge(report, ranges) {
  }
  
  /**
@@ -1471,7 +1462,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
   * @param {ConfigCopy[]} copies
   * @param {string[]} staged
   */
-@@ -603,11 +998,16 @@ function readHeldRanges(copies, staged) {
+@@ -611,11 +1000,16 @@ function readHeldRanges(copies, staged) {
  		}
  	/** @type {Map<string, LineRange[]>} */
  	const ranges = new Map();
@@ -1491,7 +1482,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  }
  
  /**
-@@ -721,6 +1121,16 @@ function readRuleOrPointer() {
+@@ -729,6 +1123,16 @@ function readRuleOrPointer() {
  	);
  }
  
@@ -1508,7 +1499,7 @@ diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
  /**
   * @param {ReturnType<typeof runStryker>} run
   * @param {string[]} areas
-@@ -772,6 +1182,12 @@ function hold(mode) {
+@@ -780,6 +1184,12 @@ function hold(mode) {
  		const missing = missingToolRefusal(root, HOOK_VOICE);
  		if (missing !== null) return refuse(missing);
  		const tree = gitOr(["write-tree"], "could not read the staged tree").trim();
