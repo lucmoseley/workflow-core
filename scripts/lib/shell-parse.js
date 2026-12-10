@@ -883,7 +883,7 @@ const isWriteRedirect = (kind) =>
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
  * @typedef {{ kind: "unread" } | { kind: "env", name: string, before: string, after: string }} EnvSplice
  * @typedef {{ splices: EnvSplice[], scriptEnd: number, launchAt: number | null }} UnreadSplices
- * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
+ * @typedef {Pick<SegmentList, "segments" | "joins" | "lifted">} SegmentRead
  */
 
 /**
@@ -3226,7 +3226,10 @@ function openScopeCount(masked) {
 /** #6649, #6681 @param {string} masked @returns {number[]} */
 function scopeSteps(masked) {
 	const segments = flatSegments(masked);
-	return scopeMarks({ segments, joins: parseJoins(masked) }).map(scopeStep);
+	const lifted = segments.map(() => false);
+	return scopeMarks({ segments, joins: parseJoins(masked), lifted }).map(
+		scopeStep,
+	);
 }
 
 /** @param {string} line @param {number} backtickPasses */
@@ -8342,10 +8345,11 @@ function scanCaseWords(parsed, extglobOn) {
  * @param {CaseScan} scan @param {SegmentRead} parsed
  * @param {string} segment @param {number} i
  */
-function markCaseWord(scan, { segments, joins }, segment, i) {
+function markCaseWord(scan, { segments, joins, lifted }, segment, i) {
 	const startsCommand = scan.commandNext;
 	scan.commandNext = false;
-	if (segment === SCOPE_OPEN) return patternOpen(scan, textBefore(segments, i));
+	if (segment === SCOPE_OPEN)
+		return patternOpen(scan, textBefore(segments, i), isLifted(lifted, i));
 	if (segment === SCOPE_CLOSE) {
 		const { kind } = functionParens(segments, i);
 		return patternClose(scan, isFunctionDefinition(kind, scan.extglobOn));
@@ -8370,10 +8374,10 @@ function ownCase({ cases, depth }) {
 	return top?.depth === depth ? top : undefined;
 }
 
-/** @param {CaseScan} scan @param {string} before */
-function patternOpen(scan, before) {
+/** #7358 @param {CaseScan} scan @param {string} before @param {boolean} lifted */
+function patternOpen(scan, before, lifted) {
 	const own = ownCase(scan);
-	if (own?.at !== "pattern" || SUBSTITUTION_SIGIL.test(before)) {
+	if (own?.at !== "pattern" || lifted || SUBSTITUTION_SIGIL.test(before)) {
 		scan.depth++;
 		return false;
 	}
