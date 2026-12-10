@@ -825,7 +825,10 @@ function watcherFix(st, j, watchLever) {
 			? "re-run"
 			: "re-run the command with this launch in place of its own";
 	return {
-		line: `${watchLever}, then ${how}: ${launch} — a watcher never finishes, so no queue takes it.`,
+		line: inlineOrFenced(
+			`${watchLever}, then ${how} — a watcher never finishes, so no queue takes it: `,
+			launch,
+		),
 		more: "",
 	};
 }
