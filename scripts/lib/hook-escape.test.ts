@@ -381,6 +381,9 @@ describe("an escape set past the command word under bash's keyword option (#7357
 		"set -k; e=; $e WFC_ALLOW_BRANCH=1 git commit",
 		"set -o keyword; git commit -m x WFC_ALLOW_GATE_INPUT_DELETE=1",
 		"o=-k; set $o; git commit WFC_ALLOW_BRANCH=1",
+		"s=set; x=word; $s -o key$x; git commit WFC_ALLOW_BRANCH=1",
+		`a="set -o key"; ${braced("a")}word; git commit WFC_ALLOW_BRANCH=1`,
+		"set -{e,k}; git commit WFC_ALLOW_BRANCH=1",
 	])("%s is refused", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
