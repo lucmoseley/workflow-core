@@ -12,6 +12,7 @@ const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { relativeUnder } = require("./is-under.mts");
 const { isObject } = require("./json-shape.mts");
+const { dataOrNull, dataOrThrow, readText } = require("./file-read.js");
 
 /** @typedef {import("./arbiter-records.js").LockRecord} LockRecord */
 /** @typedef {import("./arbiter-records.js").Identity} Identity */
@@ -222,13 +223,8 @@ const paths = {
  * @returns {unknown}
  */
 function readRecord(file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		throw e;
-	}
+	const text = dataOrThrow(readText(file));
+	if (text === null) return null;
 	try {
 		/** @type {unknown} */
 		const record = JSON.parse(text);
@@ -245,13 +241,8 @@ function readRecord(file) {
  * @returns {{state: "ok", record: T}|{state: "absent"|"unparseable", record: null}}
  */
 function probeRecord(file, guard) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return { state: "absent", record: null };
-		throw e;
-	}
+	const text = dataOrThrow(readText(file));
+	if (text === null) return { state: "absent", record: null };
 	try {
 		/** @type {unknown} */
 		const record = JSON.parse(text);
@@ -647,12 +638,8 @@ function subjectDirty(subject) {
 	const head = gitRaw(["show", `HEAD:${rel}`]);
 	const staged = gitRaw(["show", `:${rel}`]);
 	if (head === null || staged === null) return gitDirty(rel);
-	let worktree;
-	try {
-		worktree = fs.readFileSync(path.join(treeRoot(), rel), "utf8");
-	} catch {
-		return gitDirty(rel);
-	}
+	const worktree = dataOrNull(readText(path.join(treeRoot(), rel)));
+	if (worktree === null) return gitDirty(rel);
 	const committed = regions.parseRegionText(head, region, rel);
 	for (const revision of [worktree, staged]) {
 		const mine = regions.parseRegionText(revision, region, rel);

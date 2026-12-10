@@ -1,5 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
+const { dataOrThrow, readText } = require("./file-read.js");
 const {
 	flattenHooks,
 	HOST_SETTINGS,
@@ -28,9 +28,9 @@ function readEntryScripts(root, event) {
 	/** @type {string[]} */
 	const out = [];
 	for (const rel of REGISTRATIONS) {
-		const file = path.join(root, rel);
-		if (!fs.existsSync(file)) continue;
-		const hooks = parseHooks(fs.readFileSync(file, "utf8"), {
+		const text = dataOrThrow(readText(path.join(root, rel)));
+		if (text === null) continue;
+		const hooks = parseHooks(text, {
 			rel,
 			where: root,
 			optional: true,

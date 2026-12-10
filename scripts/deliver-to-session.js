@@ -8,6 +8,7 @@ const core = require("./lib/arbiter-core.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const notify = require("./lib/notify-report.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { newestVerdictRuns } = require("./lib/ci-verdict.js");
 const {
 	asObject,
@@ -72,7 +73,7 @@ const digestOf = (text) =>
  * @returns {Ledger}
  */
 function readLedger(session) {
-	const raw = notify.readJSON(ledgerFile(session));
+	const raw = asObject(dataOrNull(readJson(ledgerFile(session))));
 	return {
 		given: new Set(
 			Array.isArray(raw?.given)

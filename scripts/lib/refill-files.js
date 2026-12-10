@@ -4,7 +4,8 @@ const { readCurrentBootId } = require("./arbiter-proc.js");
 const { pidLock, waitForLock } = require("./pid-lock.js");
 const { CODE_DIR, PID_FILE } = require("./refill-control-code.js");
 const { refillPath } = require("./refill-dir.js");
-const { readJson, readJsonOutcome, writeJson } = require("./refill-json.js");
+const { dataOrNull, readJson: readJsonFile } = require("./file-read.js");
+const { oneLine, readJson, writeJson } = require("./refill-json.js");
 const { parseControl } = require("./refill-loop.js");
 const scopeRecord = require("./refill-scope-record.mts");
 const { isObject } = require("./json-shape.mts");
@@ -45,11 +46,13 @@ const REVIEW_RUNNER = "refill-review-run.js";
  */
 function readControlChecked(log) {
 	const file = loopFiles().control;
-	const { found, value, damage } = readJsonOutcome(file);
+	const got = readJsonFile(file);
+	const value = dataOrNull(got);
 	const control = parseControl(value);
-	const why =
-		damage ??
-		(found && control === null ? "not a control: not a JSON object" : null);
+	let why = null;
+	if (got.state === "unreadable") why = oneLine(got.message);
+	else if (got.state === "read" && control === null)
+		why = "not a control: not a JSON object";
 	if (why === null) {
 		const rawGoal =
 			isObject(value) && isObject(value.scope) ? value.scope.goal : null;
@@ -73,10 +76,11 @@ const readControlFile = (log) => readControlChecked(log).control;
  */
 function writeControlFile(control, { source, log, now }) {
 	const file = loopFiles().control;
-	const read = readJsonOutcome(file);
-	const before = read.found
-		? (parseControl(read.value)?.scope.repos ?? null)
-		: [];
+	const read = readJsonFile(file);
+	const before =
+		read.state === "absent"
+			? []
+			: (parseControl(dataOrNull(read))?.scope.repos ?? null);
 	writeJson(file, control);
 	const change = scopeRecord.buildScopeChange(
 		before,

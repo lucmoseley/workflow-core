@@ -1,5 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
+const { dataOrThrow, readJson, readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.mts");
 
 const NOTICES = ".claude/skills/THIRD-PARTY-NOTICES.md";
@@ -8,8 +8,9 @@ const LOCK = "skills-lock.json";
 /** @param {string} root @returns {Map<string, string[]> | null} */
 function readLockedSources(root) {
 	const file = path.join(root, LOCK);
-	if (!fs.existsSync(file)) return null;
-	const lock = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
+	const parsed = dataOrThrow(readJson(file));
+	if (parsed === null) return null;
+	const lock = asObject(parsed);
 	if (!lock) throw new Error(`${LOCK} is not a JSON object`);
 	/** @type {Map<string, string[]>} */
 	const bySource = new Map();
@@ -61,7 +62,7 @@ function noticeSections(text, sources) {
 /** @param {string} root */
 function readNoticesText(root) {
 	const file = path.join(root, NOTICES);
-	return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+	return dataOrThrow(readText(file)) ?? "";
 }
 
 /** @param {string} text @param {Map<string, string[]>} sources */

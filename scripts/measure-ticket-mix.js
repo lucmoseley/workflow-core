@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { parseOrCode } = require("./lib/cli-args");
 const { errMessage } = require("./lib/check");
 const { worktreeRoot } = require("./lib/host-root");
+const { readJson } = require("./lib/file-read.js");
 const { readJsonl } = require("./lib/jsonl.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { asObject, isStringRecord } = require("./lib/json-shape.mts");
@@ -70,14 +70,14 @@ class ReadFailure extends Error {}
  * @param {string} what
  * @returns {unknown}
  */
-function readJson(file, what) {
-	try {
-		return JSON.parse(fs.readFileSync(file, "utf8"));
-	} catch (e) {
-		throw new ReadFailure(`${what} ${file} will not read: ${errMessage(e)}`, {
-			cause: e,
-		});
-	}
+function jsonOrFail(file, what) {
+	const got = readJson(file);
+	if (got.state === "read") return got.data;
+	if (got.state === "absent")
+		throw new ReadFailure(`${what} will not read: absent`);
+	throw new ReadFailure(`${what} will not read: ${got.message}`, {
+		cause: got.error,
+	});
 }
 
 /**
@@ -178,6 +178,28 @@ const isoMs = (s) =>
 	/^\d{4}-\d{2}-\d{2}/.test(s) ? Date.parse(s) : Number.NaN;
 
 /**
+ * @param {string} repo
+ * @param {string} file
+ * @returns {Issue[]}
+ */
+function readSnapshot(repo, file) {
+	const data = jsonOrFail(file, `the ${repo} snapshot ${file}`);
+	if (!Array.isArray(data))
+		throw new ReadFailure(
+			`the ${repo} snapshot ${file} is not a JSON array of issues`,
+		);
+	const issues = /** @type {Issue[]} */ (data);
+	const undated = issues.filter(
+		(i) => typeof i.createdAt !== "string" || Number.isNaN(isoMs(i.createdAt)),
+	);
+	if (undated.length > 0)
+		throw new ReadFailure(
+			`the ${repo} snapshot ${file} has ${undated.length} issue(s) with no readable createdAt (first #${undated[0]?.number}); re-take it with createdAt in --json`,
+		);
+	return issues;
+}
+
+/**
  * @param {Snapshot[]} snapshots
  * @param {{start: number, end: number}} week
  * @returns {{ref: string, repo: string, issue: Issue}[]}
@@ -185,27 +207,12 @@ const isoMs = (s) =>
 function readWeek(snapshots, week) {
 	/** @type {{ref: string, repo: string, issue: Issue}[]} */
 	const out = [];
-	for (const { repo, file } of snapshots) {
-		const data = readJson(file, `the ${repo} snapshot`);
-		if (!Array.isArray(data))
-			throw new ReadFailure(
-				`the ${repo} snapshot ${file} is not a JSON array of issues`,
-			);
-		const issues = /** @type {Issue[]} */ (data);
-		const undated = issues.filter(
-			(i) =>
-				typeof i.createdAt !== "string" || Number.isNaN(isoMs(i.createdAt)),
-		);
-		if (undated.length > 0)
-			throw new ReadFailure(
-				`the ${repo} snapshot ${file} has ${undated.length} issue(s) with no readable createdAt (first #${undated[0]?.number}); re-take it with createdAt in --json`,
-			);
-		for (const issue of issues) {
+	for (const { repo, file } of snapshots)
+		for (const issue of readSnapshot(repo, file)) {
 			const at = isoMs(/** @type {string} */ (issue.createdAt));
 			if (at >= week.start && at < week.end)
 				out.push({ ref: `${repo}#${issue.number}`, repo, issue });
 		}
-	}
 	return out;
 }
 
@@ -285,7 +292,7 @@ function parsePointKinds(v) {
  * @returns {Kind[]}
  */
 function readKinds(file) {
-	const data = readJson(file, "the kept list of kinds");
+	const data = jsonOrFail(file, `the kept list of kinds ${file}`);
 	if (
 		!Array.isArray(data) ||
 		data.some((k) => typeof k?.id !== "string" || !k.id)
@@ -301,7 +308,7 @@ function readKinds(file) {
  * @returns {Record<string, string>}
  */
 function readAssigned(file) {
-	const data = readJson(file, "the assignment");
+	const data = jsonOrFail(file, `the assignment ${file}`);
 	if (!isStringRecord(data))
 		throw new ReadFailure(
 			`the assignment ${file} is not an object of "<owner/name>#<n>": "<kind id>"`,

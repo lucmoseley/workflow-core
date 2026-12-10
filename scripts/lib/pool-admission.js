@@ -1,6 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
-const { caught } = require("./caught.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.mts");
 const { requiredGroup } = require("./regex-group.mts");
 
@@ -108,27 +107,13 @@ function poolItems(markdown) {
 
 /**
  * @param {string} root
- * @param {string} file
- * @returns {string | undefined}
- */
-function readIfPresent(root, file) {
-	try {
-		return fs.readFileSync(path.join(root, file), "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return;
-		throw e;
-	}
-}
-
-/**
- * @param {string} root
  * @param {string[]} files
  * @returns {{ file: string, line: number, headline: string }[]}
  */
 function readPoolItems(root, files) {
 	return files.flatMap((file) => {
-		const text = readIfPresent(root, file);
-		if (text === undefined) return [];
+		const text = dataOrThrow(readText(path.join(root, file)));
+		if (text === null) return [];
 		return poolItems(text).map((item) => ({ file, ...item }));
 	});
 }
@@ -143,8 +128,8 @@ function readPoolItems(root, files) {
  * @returns {LedgerEntry[]}
  */
 function readLedger(root) {
-	const raw = readIfPresent(root, LEDGER_PATH);
-	if (raw === undefined) return [];
+	const raw = dataOrThrow(readText(path.join(root, LEDGER_PATH)));
+	if (raw === null) return [];
 	const entries = asObject(JSON.parse(raw))?.entries;
 	if (!Array.isArray(entries))
 		throw new Error(`${LEDGER_PATH} carries no "entries" array`);
