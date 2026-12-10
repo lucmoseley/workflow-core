@@ -15,6 +15,7 @@ const {
 	memberDropped,
 	memberRefused,
 } = require("./dispatch-sessions.js");
+const { envNumber } = require("./env-number.mts");
 
 // guess, #2315
 const DISPATCH_FIXED_MS = 10 * 60 * 1000;
@@ -25,10 +26,12 @@ const LEDGER_SLACK_MS = 1000;
 
 /** @param {NodeJS.ProcessEnv} [env] */
 function readStaggerMs(env = process.env) {
-	const seconds = Number(
-		env.WFC_DISPATCH_STAGGER_SECONDS || DEFAULT_STAGGER_SECONDS,
+	return (
+		envNumber("WFC_DISPATCH_STAGGER_SECONDS", DEFAULT_STAGGER_SECONDS, {
+			allowZero: true,
+			env,
+		}) * 1000
 	);
-	return (Number.isNaN(seconds) ? DEFAULT_STAGGER_SECONDS : seconds) * 1000;
 }
 
 /**

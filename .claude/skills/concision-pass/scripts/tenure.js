@@ -5,7 +5,7 @@ const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { execFileSync, spawnSync } = require("node:child_process");
 const { execGit } = require("../../../../scripts/lib/git.js");
 const { gh: runGh, GH_TIMEOUT_MS } = require("../../../../scripts/lib/gh.js");
-const { capMs } = require("../../../../scripts/lib/cap-ms.js");
+const { envNumber } = require("../../../../scripts/lib/env-number.mts");
 const {
 	escapeRe,
 	requiredGroup,
@@ -30,9 +30,12 @@ const MAX_BUFFER = 64e6;
 
 const GREP_TARGETS = ["scripts", "docs/doc-map.md"];
 
-const LOOKUP_TIMEOUT_MS = capMs("WFC_TENURE_LOOKUP_TIMEOUT_MS", GH_TIMEOUT_MS);
+const LOOKUP_TIMEOUT_MS = envNumber(
+	"WFC_TENURE_LOOKUP_TIMEOUT_MS",
+	GH_TIMEOUT_MS,
+);
 // guess: two slow lookups, #5311
-const CEILING_MS = capMs("WFC_TENURE_CEILING_MS", 600e3);
+const CEILING_MS = envNumber("WFC_TENURE_CEILING_MS", 600e3);
 const WORKER_ENV = "TENURE_WORKER";
 
 let readerGone = false;

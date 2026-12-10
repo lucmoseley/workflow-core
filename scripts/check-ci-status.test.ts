@@ -2806,9 +2806,10 @@ describe("aggregate gh() latency under --notify is budgeted (mantahostels#2177)"
 			"no check-ci-status.js SessionStart hook in self-plugin/hooks/hooks.json",
 		).not.toBeNull();
 
-		const declared = /const NOTIFY_BUDGET_MS =[\s\S]*?\|\|\s*(\d[\d_]*);/.exec(
-			fs.readFileSync(SCRIPT, "utf8"),
-		);
+		const declared =
+			/const NOTIFY_BUDGET_MS = envNumber\(\s*"WFC_NOTIFY_BUDGET_MS",\s*(\d[\d_]*)/.exec(
+				fs.readFileSync(SCRIPT, "utf8"),
+			);
 		expect(
 			declared,
 			"no NOTIFY_BUDGET_MS in check-ci-status.js",

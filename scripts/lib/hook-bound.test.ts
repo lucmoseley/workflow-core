@@ -40,13 +40,13 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const buildBoundEnv = (pluginRoot: string) => ({
+const buildBoundEnv = (pluginRoot: string, limitS = "1") => ({
 	...process.env,
 	WFC_PLUGIN_ROOT: pluginRoot,
-	WFC_HOOK_LIMIT_S: "1",
+	WFC_HOOK_LIMIT_S: limitS,
 });
 
-function runHook(name: string, body: string, prelude = "") {
+function runHook(name: string, body: string, prelude = "", limitS = "1") {
 	const hook = path.join(dir, name);
 	fs.writeFileSync(
 		hook,
@@ -54,7 +54,7 @@ function runHook(name: string, body: string, prelude = "") {
 	);
 	return spawnSync("sh", ["-e", hook], {
 		encoding: "utf8",
-		env: buildBoundEnv(ROOT),
+		env: buildBoundEnv(ROOT, limitS),
 		timeout: HOOK_RUN_TIMEOUT_MS,
 	});
 }
@@ -269,5 +269,18 @@ describe("the hooks (#4187)", () => {
 	it.each(HOOKS)("%s starts no node or bash through env", (name) => {
 		const hook = fs.readFileSync(path.join(ROOT, name), "utf8");
 		expect(hook).not.toMatch(/\benv\b[^\n#]*(\\\n[^\n]*)*\b(node|bash) /);
+	});
+});
+
+describe("a garbled WFC_HOOK_LIMIT_S (#7386)", () => {
+	it("bounds the checker by the default limit, never a NaN one that kills it at once", () => {
+		const r = runHook(
+			"pre-commit",
+			`node -e "setTimeout(() => {}, 300)" || exit "$?"\necho PASSED`,
+			"",
+			"soon",
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain("PASSED");
 	});
 });

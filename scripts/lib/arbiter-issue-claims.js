@@ -6,6 +6,7 @@ const { holderAlive, readOwnIdentity } = require("./arbiter-proc.js");
 const { isIssueClaimRecord, isMutexRecord } = require("./arbiter-records.js");
 const { sleepSync } = require("./sleep-sync.mts");
 const { caught, ignoreFailure } = require("./caught.js");
+const { envNumber } = require("./env-number.mts");
 
 /** @typedef {import("./arbiter-records.js").IssueClaimRecord} IssueClaimRecord */
 /** @typedef {import("./arbiter-records.js").Identity} Identity */
@@ -118,7 +119,7 @@ function releaseIssue(issue, me, root) {
 }
 
 // guess, #5529
-const mutexWaitMs = () => Number(process.env.WFC_CLAIM_WAIT_MS) || 5000;
+const mutexWaitMs = () => envNumber("WFC_CLAIM_WAIT_MS", 5000);
 const MUTEX_POLL_MS = 10;
 
 /**
@@ -203,7 +204,7 @@ function claimIssueExclusive(issue, me, listed, listedAt) {
 					};
 				records.push(record);
 			}
-			const holdMs = Number(process.env.WFC_CLAIM_HOLD_MS);
+			const holdMs = envNumber("WFC_CLAIM_HOLD_MS", 0, { allowZero: true });
 			if (holdMs > 0) sleepSync(holdMs);
 			const holder = records
 				.filter(

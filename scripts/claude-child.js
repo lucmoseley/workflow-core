@@ -63,6 +63,7 @@ const {
 const { buildChildLaunch, readJobSeatKey } = require("./lib/overflow-key.js");
 const { spawnOutliving } = require("./lib/user-scope.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 const USAGE = [
 	`usage: node ${scriptPath("claude-child.js")} usage --config-dir <dir>`,
@@ -603,9 +604,10 @@ async function launchChrome(seat, flags) {
 			env,
 			seat,
 			prompt,
-			limitMs:
-				Number(process.env.WFC_CHROME_CHILD_LIMIT_MS) ||
+			limitMs: envNumber(
+				"WFC_CHROME_CHILD_LIMIT_MS",
 				CHROME_TIMEOUT_MS_A_PAGE * pages,
+			),
 			handOver,
 			notes: note ? [note] : [],
 		}),
@@ -701,7 +703,7 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 			cwd: runDir,
 		},
 		prompt,
-		limitMs: Number(process.env.WFC_DESKTOP_CHILD_LIMIT_MS) || limitMs,
+		limitMs: envNumber("WFC_DESKTOP_CHILD_LIMIT_MS", limitMs),
 		onRow: noop,
 		async setup() {
 			try {

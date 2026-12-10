@@ -171,17 +171,13 @@ const {
 	noCacheRefusal,
 	npmSwallowedRefusal,
 } = require("./lib/launch-route.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 // #1115 guess: about 6x the longest test measured there
 const STALL_MS = 300_000;
 const STALL_ENV = "WFC_TEST_STALL_MS";
 
-function stallMs() {
-	const raw = process.env[STALL_ENV];
-	if (raw === undefined || raw === "") return STALL_MS;
-	const n = Number(raw);
-	return Number.isFinite(n) && n >= 0 ? n : STALL_MS;
-}
+const stallMs = () => envNumber(STALL_ENV, STALL_MS, { allowZero: true });
 
 const TREE_ROOT = worktreeRoot();
 
