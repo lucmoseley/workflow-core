@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
 const path = require("node:path");
-const { caught } = require("./lib/caught.js");
+const { dataOrNull, readText } = require("./lib/file-read.js");
 const { runCheck } = require("./lib/check");
 const { ghJson, parseErrLine } = require("./lib/gh");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
@@ -18,15 +17,9 @@ const {
 const GH_BUDGET_MS = 80_000;
 
 function readKernelRelease() {
-	try {
-		return fs.readFileSync(
-			path.join(procRoot(), "sys/kernel/osrelease"),
-			"utf8",
-		);
-	} catch (e) {
-		const { code, message } = caught(e);
-		return code === "ENOENT" ? "" : { why: message };
-	}
+	const got = readText(path.join(procRoot(), "sys/kernel/osrelease"));
+	if (got.state === "unreadable") return { why: got.message };
+	return dataOrNull(got) ?? "";
 }
 
 /**

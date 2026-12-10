@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { readText } = require("./file-read.js");
 const { asObject, stringMembers, stringRecord } = require("./json-shape.mts");
 
 class PackageReadError extends Error {
@@ -65,11 +66,9 @@ function nameFromFolder(dir) {
 /** @param {string} root */
 function readPackage(root) {
 	const file = path.join(root, "package.json");
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (err) {
-		throwUnlessAbsent(file, err);
+	const got = readText(file);
+	if (got.state === "unreadable") throwUnlessAbsent(file, got.error);
+	if (got.state !== "read")
 		return {
 			name: nameFromFolder(root),
 			scripts: {},
@@ -77,7 +76,7 @@ function readPackage(root) {
 			biome: false,
 			biomeEvident: false,
 		};
-	}
+	const text = got.data;
 	/** @type {unknown} */
 	let parsed;
 	try {

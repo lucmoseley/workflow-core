@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { runEnd } = require("./backtick-run.js");
 const { caught } = require("./caught.js");
+const { dataOrNull, readText } = require("./file-read.js");
 const { relativeUnder } = require("./is-under.mts");
 const { requiredGroup } = require("./regex-group.mts");
 
@@ -81,12 +82,13 @@ function resolveImport(root, fromRel, token) {
  * @returns {string}
  */
 function readMember(root, rel) {
-	try {
-		return fs.readFileSync(path.join(root, rel), "utf8");
-	} catch (e) {
-		if (NOT_A_FILE.has(String(caught(e).code))) return "";
-		throw e;
-	}
+	const got = readText(path.join(root, rel));
+	if (
+		got.state === "unreadable" &&
+		!NOT_A_FILE.has(String(caught(got.error).code))
+	)
+		throw got.error;
+	return dataOrNull(got) ?? "";
 }
 
 /**
