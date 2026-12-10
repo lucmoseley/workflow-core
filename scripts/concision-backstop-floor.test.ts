@@ -29,6 +29,15 @@ import { shellQuote } from "./lib/sh-quote.mts";
 
 backstopFixture();
 
+const fromRepo = <T>(read: () => T) => seenFrom(repo, read);
+const closingSteps = () =>
+	fromRepo(() => readRuleText("implement-closing-steps"));
+const dispatchShape = () =>
+	fromRepo(() => readRuleText("review-dispatch-shape"));
+const readerDispatch = () =>
+	fromRepo(() => readRuleText("concision-reader-dispatch"));
+const timesIn = (text: string, part: string) => text.split(part).length - 1;
+
 describe("the /implement floor — mantahostels#2769", () => {
 	const tinyCode = (sid = ME) => {
 		write("scripts/tiny.ts", "export const x = 1;\n");
@@ -177,6 +186,9 @@ describe("the pass runs in this session — mantahostels#1143, mantahostels#1099
 		expect(reason).toContain(
 			"here in this session and not in a subagent (mantahostels#1143)",
 		);
+		expect(timesIn(reason, readerDispatch()), "the reader clause (#7416)").toBe(
+			1,
+		);
 	});
 
 	it("accepts a marker carrying route=, and one still missing it", () => {
@@ -257,12 +269,6 @@ describe("the Husky hooks are code — mantahostels#2779", () => {
 	});
 });
 
-const fromRepo = <T>(read: () => T) => seenFrom(repo, read);
-const closingSteps = () =>
-	fromRepo(() => readRuleText("implement-closing-steps"));
-const dispatchShape = () =>
-	fromRepo(() => readRuleText("review-dispatch-shape"));
-
 describe("the /implement closing steps — #2031", () => {
 	it("prints them whole on the prose nag of an /implement session", () => {
 		implementRan();
@@ -279,7 +285,11 @@ describe("the /implement closing steps — #2031", () => {
 		write("scripts/tiny.ts", "export const x = 1;\n");
 		record("scripts/tiny.ts", ME);
 
-		expect(run("stop") ?? "").toContain(closingSteps());
+		const reason = run("stop") ?? "";
+		expect(reason).toContain(closingSteps());
+		expect(timesIn(reason, readerDispatch()), "the reader clause (#7416)").toBe(
+			1,
+		);
 	});
 
 	it("leaves them off the nag of a session that never ran /implement", () => {
@@ -333,6 +343,9 @@ describe("a rule store that cannot supply the fragments (#3439)", () => {
 		);
 		expect(readGuardErrorsLog(cfg)).toContain(
 			"rule:review-dispatch-shape unreadable",
+		);
+		expect(reason).toContain(
+			`dispatching its fresh readers as ${fromRepo(() => docPath("agents/rules/concision-reader-dispatch.txt"))} says. Then record it`,
 		);
 	});
 });

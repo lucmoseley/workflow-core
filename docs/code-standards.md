@@ -34,12 +34,14 @@ The core's own primitives, beside the base's table.
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Checking the shape of an untyped value read from JSON | `isObject`, `isStrings` and `isStringRecord` in `scripts/lib/json-shape.mts`; a reader there such as `asObject`, `objectsIn`, `stringMembers` or `stringRecord` to keep what fits, `objectOrThrow` or `objectsOrThrow` to refuse what does not | `scripts/lib/arbiter-records.js` | §LG7 | Standards axis criterion |
 | Passing a child's ending on as an exit status | `childStatus` in `scripts/lib/signal-status.js`, 128+n for a signal; `statusSignal` there to read one back | `scripts/queue-run.js` | §LG8 | Standards axis criterion |
+| Recognising a session UUID | `UUID` in `scripts/lib/session-uuid.js` for a whole value; `UUID_SOURCE` there, spliced into a pattern flagged `i`, where the id sits inside a longer one | `scripts/lib/refill-decide.js`, `scripts/lib/family-brake.mts` | §G2 | Standards axis criterion |
 | Reading a `**Label:**` marker line in an issue, comment, commit message or tracked file | `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js` | `scripts/resolve-ticket.js` | §LG9 | Standards axis criterion |
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
-| Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `spawnOrThrow` there where a failure should throw as `execFileSync` does, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git, `execProgram` there for the `ExecFn` port | `scripts/check-always-loaded-pass.js` | §LG12 | Standards axis criterion |
+| Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `spawnOrThrow` there where a failure should throw as `execFileSync` does, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git, `execProgram` there for the `ExecFn` port | `scripts/check-always-loaded-pass.js` | §LG13 | Standards axis criterion |
 | Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
+| Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
 
 ## Local rules
 
@@ -107,7 +109,13 @@ Outside it: code that judges the status before `.error`; an async `spawn`; and a
 
 Outside it: a variable that is no tunable, such as a pid, an issue number or a file descriptor; and a read that refuses a bad value aloud rather than falling back, such as `scripts/lib/clock.js`'s `WFC_STEP_MS`.
 
-### §LG12 · A child whose output is read spawns through the one primitive — **hard**
+### §LG12 · A test waits for a condition through the one waiter — **hard**
+
+**Every code kind's tests.** A test that waits for a condition calls `waitUntil` in `scripts/lib/wait-for.ts`, which rejects on timeout naming what it waited for. It takes the file's ceiling unless the case needs another limit, passed through a named constant carrying its derivation (§G2). A hand-written poll loop on `Date.now()` or a retry count, a direct `vi.waitFor`, or a timeout literal at the call is the breach (#7389).
+
+Outside it: a busy-spin waiting for the clock to tick, not for a condition, such as `scripts/lib/cpu-sample.test.ts`'s; a wait inside a child process's script string or shell text, such as the child in `scripts/lib/arbiter-locks.test.ts` or a `shWaitFor` command; and a test asserting that something does not happen within a window.
+
+### §LG13 · A child whose output is read spawns through the one primitive — **hard**
 
 **Every code kind but test, shell and Python.** A synchronous child's piped output past Node's 1 MiB `maxBuffer` default kills it with `ENOBUFS` and loses what it printed; #1440 measured 1.2 MB once. Code that reads a synchronous child's stdout, stderr or a further descriptor spawns through `spawnRaw`, `spawnChild` or `spawnOrThrow` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, or `execProgram` there behind the `ExecFn` port, which set `CHILD_MAX_BUFFER`. A direct `spawnSync`, `execFileSync` or `execSync` with piped output, or one given a hand-spelled `maxBuffer: CHILD_MAX_BUFFER`, is the breach (#7396).
 

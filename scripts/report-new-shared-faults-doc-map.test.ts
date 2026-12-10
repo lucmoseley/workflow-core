@@ -19,6 +19,7 @@ import {
 	run,
 	SCRIPT,
 } from "./lib/report-new-shared-faults-testkit.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const temps = registerTempCleanup();
 
@@ -230,7 +231,8 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 	});
 
 	describe("what a SIGKILL leaves, and the next run's sweep", () => {
-		const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		// guess: the worktree lives only milliseconds before the run removes it, #7389
+		const WorktreePollMs = 2;
 
 		beforeEach(() => {
 			const root = fs.mkdtempSync(path.join(os.tmpdir(), "report-leftovers-"));
@@ -261,14 +263,15 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			child: ReturnType<typeof spawn>,
 			pid: number,
 		) {
-			while (child.exitCode === null && child.signalCode === null) {
-				if (readLeftovers(`dm-${pid}-`).length > 0) {
-					child.kill("SIGKILL");
-					return true;
-				}
-				await sleep(2);
-			}
-			return false;
+			const exited = () => child.exitCode !== null || child.signalCode !== null;
+			await waitUntil(
+				"the worktree to exist or the child to exit",
+				() => readLeftovers(`dm-${pid}-`).length > 0 || exited(),
+				{ intervalMs: WorktreePollMs },
+			);
+			if (exited()) return false;
+			child.kill("SIGKILL");
+			return true;
 		}
 
 		async function killMidWorktree(ref: string, root: string) {

@@ -16,6 +16,7 @@ import {
 } from "./lib/agents-stop-fake.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = join(__dirname, "rescue-sessions.js");
 
@@ -158,9 +159,9 @@ describe("the jobs list reads", () => {
 				return false;
 			}
 		};
-		for (let i = 0; i < 20 && children.some(isRunning); i++)
-			await new Promise((r) => setTimeout(r, 50));
-		expect(children.filter(isRunning)).toEqual([]);
+		await waitUntil("the children to die", () =>
+			expect(children.filter(isRunning)).toEqual([]),
+		);
 	});
 });
 
