@@ -14,6 +14,7 @@ import {
 	probeUserScope,
 	spawnInRunScope,
 } from "./user-scope.js";
+import { waitUntil } from "./wait-for.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -37,8 +38,6 @@ const exited = (child: ReturnType<typeof spawnInRunScope>) =>
 		});
 		child.on("exit", () => done(out));
 	});
-
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 describe("a test run's scope", () => {
 	it("reads no cap hit outside a test-run scope", () => {
@@ -89,9 +88,9 @@ next();
 				spawnSync("pgrep", ["-f", left], { encoding: "utf8" }).stdout.trim();
 
 			expect(endRunScope(child)).toBeNull();
-			// #3407 guess
-			for (let i = 0; i < 50 && running(); i++) await pause(100);
-			expect(running()).toBe("");
+			await waitUntil("the scope's processes to end", () =>
+				expect(running()).toBe(""),
+			);
 		},
 	);
 });

@@ -14,6 +14,7 @@ import { REAL_PROC } from "./proc-root.mts";
 import { isDead } from "./process-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
+import { WAIT_CEILING_MS, WAIT_POLL_MS, waitUntil } from "./wait-for.ts";
 
 export const SCRIPT = join(__dirname, "..", "bg-run.sh");
 
@@ -106,31 +107,19 @@ export function runFile(name: string, file: string) {
 	return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
 }
 
-// guess, #2674
-export const CEILING_MS = 20_000;
 // guess, #5529
-export const POLL_MS = 50;
-
-export async function poll(ready: () => boolean, everyMs = POLL_MS) {
-	const by = Date.now() + CEILING_MS;
-	while (!ready() && Date.now() < by) await sleep(everyMs);
-	return ready();
-}
-
-export async function waitFor(what: string, ready: () => boolean) {
-	expect(await poll(ready), `timed out waiting for ${what}`).toBe(true);
-}
+const VERDICT_POLL_MS = 250;
 
 export function shWaitFor(cond: string) {
-	const tries = CEILING_MS / POLL_MS;
-	return `i=0; until ${cond} || [ $i -ge ${tries} ]; do sleep ${POLL_MS / 1000}; i=$((i+1)); done`;
+	const tries = WAIT_CEILING_MS / WAIT_POLL_MS;
+	return `i=0; until ${cond} || [ $i -ge ${tries} ]; do sleep ${WAIT_POLL_MS / 1000}; i=$((i+1)); done`;
 }
 
 export const untilPublished = (name: string) =>
-	waitFor(`${name}'s run to publish`, () => runFile(name, "token") !== "");
+	waitUntil(`${name}'s run to publish`, () => runFile(name, "token") !== "");
 
 export const untilPrinted = (name: string, text: string) =>
-	waitFor(`${name}'s command to print ${text}`, () =>
+	waitUntil(`${name}'s command to print ${text}`, () =>
 		runFile(name, "out").includes(text),
 	);
 
@@ -167,14 +156,18 @@ export function pastStale() {
 export async function untilVerdict(name: string) {
 	const toucher = runFile(name, ".toucher");
 	if (toucher !== "") {
-		await waitFor(`${name}'s toucher to die`, () => isDead(Number(toucher)));
+		await waitUntil(`${name}'s toucher to die`, () => isDead(Number(toucher)));
 		return check(name, pastStale());
 	}
 	let got: ReturnType<typeof check> | undefined;
-	await poll(() => {
-		got = check(name);
-		return got.status !== 2;
-	}, 250); // guess, #5529
+	await waitUntil(
+		`${name}'s verdict`,
+		() => {
+			got = check(name);
+			return got.status !== 2;
+		},
+		{ intervalMs: VERDICT_POLL_MS },
+	);
 	return got as ReturnType<typeof check>;
 }
 

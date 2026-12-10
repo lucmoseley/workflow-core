@@ -11,6 +11,7 @@ import {
 	peakMbOf,
 } from "./tsc-peak.js";
 import { managerAnswersOnce } from "./user-scope.js";
+import { waitUntil } from "./wait-for.ts";
 
 let dir: string;
 beforeEach(() => {
@@ -32,9 +33,9 @@ interface Stall {
 // guess, #6510
 const STALL_US = 300_000;
 // guess, #6510
-const SEND_POLLS = 200;
-// guess, #6510
 const SEND_POLL_MS = 10;
+// guess, #6510
+const SEND_WAIT_MS = 200 * SEND_POLL_MS;
 
 const buildStalledArgv = (
 	{ syscalls, from = 1 }: Pick<Stall, "syscalls" | "from">,
@@ -72,15 +73,17 @@ const sendStalled = async (
 	const pid = Number(
 		fs.readFileSync(`/proc/${stracePid}/task/${stracePid}/children`, "utf8"),
 	);
-	for (let i = 0; i < SEND_POLLS; i++) {
-		if (fs.readFileSync(`/proc/${pid}/wchan`, "utf8").startsWith(sendIn)) {
-			process.kill(pid, sig);
-			return;
-		}
-		await new Promise((r) => setTimeout(r, SEND_POLL_MS));
+	try {
+		await waitUntil(
+			`the wrapper to sit in ${sendIn}`,
+			() => fs.readFileSync(`/proc/${pid}/wchan`, "utf8").startsWith(sendIn),
+			{ timeoutMs: SEND_WAIT_MS, intervalMs: SEND_POLL_MS },
+		);
+	} catch (e) {
+		process.kill(pid, "SIGKILL");
+		throw e;
 	}
-	process.kill(pid, "SIGKILL");
-	throw new Error(`the wrapper never sat in ${sendIn}`);
+	process.kill(pid, sig);
 };
 
 const TRAPS_TERM = [

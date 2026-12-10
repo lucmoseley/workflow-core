@@ -7,11 +7,13 @@ import { isDead } from "./lib/process-fixture.ts";
 import {
 	isolateEach,
 	REAL_CHILD_TIMEOUT_MS,
+	REAL_CHILD_WAIT,
 	repo,
 	WHOLE,
 } from "./lib/run-vitest-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -73,10 +75,11 @@ describe("the suite ceiling", () => {
 			expect(pgid).toBe(child);
 			expect(Number.isInteger(deadline)).toBe(true);
 			expect(fs.existsSync(deadlineFile)).toBe(false);
-			const by = Date.now() + 10_000;
-			while (!(isDead(child) && isDead(grandchild)) && Date.now() < by)
-				await new Promise((r) => setTimeout(r, 50));
-			expect([isDead(child), isDead(grandchild)]).toEqual([true, true]);
+			await waitUntil(
+				"the group to die",
+				() => isDead(child) && isDead(grandchild),
+				REAL_CHILD_WAIT,
+			);
 		});
 	});
 });

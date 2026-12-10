@@ -228,6 +228,27 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 	});
 
 	it.each([
+		["cp -rt /d a", "write /d/a /d/a\n"],
+		["cp -rt/d a", "write /d/a /d/a\n"],
+		["mv -ft /d a", "write /d/a /d/a\nmove-source a /start/a\n"],
+		["cp -rS .bak a b", "write b /start/b\n"],
+		["cp -S.bak a b", "write b /start/b\n"],
+		["cp '-rt/d' a", "write /d/a /d/a\n"],
+		["cp --target /d a", "write /d/a /d/a\n"],
+		["cp --targ=/d a", "write /d/a /d/a\n"],
+		["mv --su .bak a b", "move-source a /start/a\nwrite b /start/b\n"],
+		["cp -St a b", "write b /start/b\n"],
+		["cp -rtS a", "write S/a /start/S/a\n"],
+		["cp -- -rt x /d", "write /d/-rt /d/-rt\nwrite /d/x /d/x\n"],
+		["cp -t /d -- -x", "write /d/-x /d/-x\n"],
+	])(
+		"reads the value of %s's clustered or abbreviated option, as GNU coreutils does (#7407)",
+		(command, expected) => {
+			expect(targets(command)).toBe(expected);
+		},
+	);
+
+	it.each([
 		["tee $'a\\nb'", "/start/a\nb"],
 		["tee 'a\nb'", "/start/a\nb"],
 		["cd 'd\ne' && tee f", "/start/d\ne/f"],

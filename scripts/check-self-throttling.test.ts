@@ -9,6 +9,7 @@ import { hookIsWired, registrationsOf } from "./lib/hook-wiring-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-self-throttling.js");
 const HOUR = 36e5;
@@ -44,9 +45,8 @@ const buildRunEnv = (env: Record<string, string> = {}) => ({
 const run = (args: string[], env: Record<string, string> = {}) =>
 	runInProcess(SCRIPT, args, { env: buildRunEnv(env) });
 
-const waitForFile = async (file: string) => {
-	for (let i = 0; i < 100 && !fs.existsSync(file); i++) await sleep(100);
-};
+const waitForFile = (file: string) =>
+	waitUntil(`${file} to appear`, () => fs.existsSync(file));
 
 const LOUD = { WFC_THROTTLE_NOTICE: "1" };
 
@@ -205,7 +205,9 @@ describe("--notify", () => {
 			CLAUDE_CODE_SESSION_ID: "starter",
 			CLAUDE_JOB_DIR: "/the/job",
 		});
-		await vi.waitFor(() => expect(fake.calls()).toHaveLength(1));
+		await waitUntil("one systemd-run call", () =>
+			expect(fake.calls()).toHaveLength(1),
+		);
 		expect(fake.calls()[0]).toMatchObject({
 			words: "--user --scope --quiet -p RuntimeMaxSec=2700 --",
 			command: expect.stringMatching(/check-self-throttling\.js --refresh$/),

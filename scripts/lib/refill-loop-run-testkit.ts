@@ -43,6 +43,7 @@ import {
 } from "./shortlist-fake.ts";
 import { killCarrying, killPid } from "./suite-ceiling.js";
 import { buildUsageCache } from "./usage-probe-fake.ts";
+import { waitUntil } from "./wait-for.ts";
 
 export const LISTED = buildListedRow({
 	id: "other",
@@ -286,19 +287,11 @@ export const settled = async <T>(
 	throw new Error(`${what}: still running`);
 };
 
-// guess, #3814
-export const POLL_MS = 50;
-
-export const polled = async (isDone: () => boolean, neverMessage: string) => {
-	const deadline = Date.now() + SETTLE_MS;
-	while (!isDone()) {
-		if (Date.now() > deadline) throw new Error(neverMessage);
-		await new Promise((r) => setTimeout(r, POLL_MS));
-	}
-};
+export const polled = (isDone: () => boolean, what: string) =>
+	waitUntil(what, isDone, { timeoutMs: SETTLE_MS });
 
 export const ticked = (n: number) =>
-	polled(() => readLines(at("ticks")).length >= n, `tick ${n} never ran`);
+	polled(() => readLines(at("ticks")).length >= n, `tick ${n}`);
 
 export const weekAt = (week: number) =>
 	fs.writeFileSync(

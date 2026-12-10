@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import {
 	buildHandlerPort,
 	installGhStubServer,
@@ -13,6 +13,7 @@ import {
 } from "./gh-stub.ts";
 import { buildServerClient } from "./stub-server.js";
 import { installStubServer } from "./stub-server-kit.ts";
+import { waitUntil } from "./wait-for.ts";
 
 const HANDLER = String.raw`
 if (argv[0] === "echo") { out(JSON.stringify({ argv, cwd, stdin, sb: env.SB }) + "\n"); err("on stderr\n"); exit(3); }
@@ -170,8 +171,9 @@ it("leaves a held call unanswered until its caller is killed (#6153)", async () 
 	const closed = new Promise<NodeJS.Signals | null>((resolve) =>
 		child.once("close", (_code, signal) => resolve(signal)),
 	);
-	// guess, #6153
-	await vi.waitFor(() => expect(fs.existsSync(held)).toBe(true), 10_000);
+	await waitUntil("the held call to arrive", () =>
+		expect(fs.existsSync(held)).toBe(true),
+	);
 	expect(child.exitCode).toBeNull();
 	child.kill("SIGKILL");
 	expect(await closed).toBe("SIGKILL");
