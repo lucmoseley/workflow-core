@@ -3274,6 +3274,13 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		[`export IFS=b; bash -c 'X=/ab; cd $X\ngh y'`, {}, "gh=/ab"],
 		[`bash -c 'X=/ab; cd $X\ngh y'`, { IFS: "b" }, "gh=/ab"],
 		[`IFS=/ bash -c 'X=/b; cd $X\ngh y'`, {}, "gh=/b"],
+		[`env -i X=/d bash -c 'cd "$X"\ngh y'`, {}, "gh=/d"],
+		[`export X=/a; env -i X=/d bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh=/d"],
+		[`A=/a B=$A bash -c 'cd "$B"\ngh y'`, {}, "gh=/a"],
+		[`X=/a; env -i X=/d Y=$X bash -c 'cd "$Y"\ngh y'`, {}, "gh=/a"],
+		[`export X=/c Y=/e; env -u X bash -c 'cd "$Y"\ngh y'`, {}, "gh=/e"],
+		[`export X=/c; sudo -E bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
+		[`export X=/a; env -u Y sudo -E bash -c 'cd /b; cd "$X"\ngh y'`, {}, "gh="],
 	])(
 		"walks a split shell script with the launch's own environment, %s (#6954)",
 		(command, vars, placed) => {
@@ -5295,6 +5302,37 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	);
 
 	it.each([
+		[`export X=/a; X=/c bash -c 'cd /b; cd "$X"; gh y'`, "/c"],
+		[`export X=/a; env X=/c bash -c 'cd /b; cd "$X"; gh y'`, "/c"],
+		[`export X=/a; X=/c bash -c 'Y=$X; cd "$Y"; gh y'`, "/c"],
+		[`env -i X=/d bash -c 'cd "$X"; gh y'`, "/d"],
+		[`A=/a B=$A bash -c 'cd "$B"; gh y'`, "/a"],
+		[`export X=/c Y=/e; env -u X bash -c 'cd "$Y"; gh y'`, "/e"],
+		[`export X=/c; exec -c bash -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/c; sudo -E bash -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/a; env -u Y sudo -E bash -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/a; sudo -E env -u Y bash -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/a; env -u Y sudo -E flock /l -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`export X=/a; exec -c bash -c 'bash -c "cd /b; cd $X; gh y"'`, ""],
+		[`export X=/c; X=/d env -u X bash -c 'cd /b; cd "$X"; gh y'`, ""],
+	])(
+		"walks an inline -c script's cd in the child scope its launch builds: %s (#6995)",
+		(command, placed) => {
+			expect(runDirs(command)?.at(-1)?.[0]).toBe(placed);
+		},
+	);
+
+	it("reads a port variable a local shadows as unknown in an inline -c script's cd (#6995)", () => {
+		expect(
+			runDirs(`HOME=/d; bash -c 'cd /b; cd "$HOME"; gh y'`, {
+				HOME: "/h",
+			})
+				?.at(-1)
+				?.at(0),
+		).toBe("");
+	});
+
+	it.each([
 		["env -C / find . -x", [["/"]]],
 		["sudo -D / find -x", [["/"]]],
 		["env --chdir=/ find . -x", [["/"]]],
@@ -5950,6 +5988,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[`export D=/d; flock /l -c 'cd "$D" && gh x'`, [["/start"], ["/d"]]],
 		["export D; D=/d; flock /l -c 'cd $D; gh x'", [["/start"], ["/d"]]],
 		["export X; flock /l -c 'cd $X; gh x'", [["/start"], ["/x"]]],
+		["export D=/d; D=/e flock /l -c 'cd $D; gh x'", [["/start"], ["/e"]]],
 	])(
 		"reads an exported assignment before a wrapper's word or a -c string's cd (#5120): %s",
 		(command, dirs) => {
@@ -5962,7 +6001,6 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"export D=/d; export -n D; flock /l -c 'cd $D; gh x'",
 		"true || export D=/d; flock /l -c 'cd $D; gh x'",
 		"export D=/d; env -i flock /l -c 'cd $D; gh x'",
-		"export D=/d; D=/e flock /l -c 'cd $D; gh x'",
 		"export D=/d; read D; flock /l -c 'cd $D; gh x'",
 		"(export D=/d); flock /l -c 'cd $D; gh x'",
 		"export D=/d & flock /l -c 'cd $D; gh x'",
@@ -8981,11 +9019,24 @@ describe('walkGit, scope "shared"', () => {
 				`flock /l -c 'X=${ELSEWHERE}; : $((X=1)); cd $X; git checkout x'`,
 				`flock /l -c 'X=${ELSEWHERE}; (X=/a); cd $X; git checkout x'`,
 				`env -i flock /l -c 'cd $X; git checkout x'`,
-				`env -u Y flock /l -c 'cd $X; git checkout x'`,
+				`env -u X flock /l -c 'cd $X; git checkout x'`,
 				`sudo flock /l -c 'cd $X; git checkout x'`,
 				`sudo flock /l -c 'true; cd $X; git checkout x'`,
 			])
 				expect(trees(command, WORKTREE, X), command).toEqual(lost);
+		});
+
+		it("keeps the names an env -u leaves, dropping only the one it names (#6995)", () => {
+			const X = { ...ENV, X: ELSEWHERE };
+			const unset = trees(
+				`env -u Y flock /l -c 'cd $X; git checkout x'`,
+				WORKTREE,
+				X,
+			);
+			expect(unset).not.toEqual(lost);
+			expect(unset).toEqual(
+				trees(`flock /l -c 'cd $X; git checkout x'`, WORKTREE, X),
+			);
 		});
 	});
 
@@ -12316,6 +12367,23 @@ const lastEval = (command: string) => {
 	).at(-1)?.[0];
 	return textIfRead(script);
 };
+
+describe("a -c script's caller scope takes the launch's own allexport (#6995)", () => {
+	const callerAllexport = (command: string) =>
+		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+			.at(-1)
+			?.at(0)?.callerScope?.allexport;
+
+	it.each([
+		["bash -a -c 'true'", true],
+		["bash -c 'true'", false],
+		["set -a; export SHELLOPTS; bash -c 'true'", true],
+		["set -a; export SHELLOPTS; bash +a -c 'true'", false],
+		["set -a; export SHELLOPTS; env -i bash -c 'true'", false],
+	])("%s reads allexport as %s", (command, on) => {
+		expect(callerAllexport(command)).toBe(on);
+	});
+});
 
 describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
 	it.each([

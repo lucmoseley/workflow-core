@@ -17,6 +17,7 @@ interface Over {
 	ruleText?: (id: string) => string;
 	corePaths?: (text: string) => string;
 	log?: (what: string, detail?: string) => void;
+	vars?: Record<string, string>;
 }
 
 const ctxFor = (over: Over = {}) =>
@@ -250,6 +251,13 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 			expect(denial(command)).toBeNull();
 		},
 	);
+
+	it("SHELL=env; bash -c '$SHELL WFC_ALLOW_BRANCH=1 git commit', a local shadowing a port variable, is not read as the port value (#6995)", () => {
+		const log = vi.fn();
+		const command = "SHELL=env; bash -c '$SHELL WFC_ALLOW_BRANCH=1 git commit'";
+		expect(denial(command, { log, vars: { SHELL: "/bin/bash" } })).toBeNull();
+		expect(log).toHaveBeenCalled();
+	});
 
 	it.each([
 		"export S=gh; bash -c '$S pr create'",

@@ -907,6 +907,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 						envClears: [],
 						chdirs: [{ dir: "/d", read: true, holds: "always" }],
 						launch: { lastpipe: false, lastpipeEnv: false },
+						allexport: null,
 					},
 					innermost: { lastpipe: false, lastpipeEnv: false, ownEnvFrom: 1 },
 				},
