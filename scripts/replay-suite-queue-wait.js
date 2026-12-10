@@ -3,7 +3,12 @@
 const os = require("node:os");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
-const { flagValue, parseOrCode } = require("./lib/cli-args");
+const {
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { loadCeiling } = require("./lib/cpu-sample");
 const { hostRoot } = require("./lib/host-root");
 const { queueExitLogPath } = require("./lib/queue-exit-log");
@@ -32,15 +37,6 @@ const USAGE = `usage: node ${scriptPath("replay-suite-queue-wait.js")} --since <
 function parseUtc(s) {
 	const t = Date.parse(s ?? "");
 	return Number.isNaN(t) ? null : t;
-}
-
-/**
- * @param {string} message
- * @returns {2}
- */
-function refuse(message) {
-	writeFd(2, `${message}\n\n${USAGE}\n`);
-	return 2;
 }
 
 /**
@@ -93,18 +89,27 @@ function main() {
 	const since = parseUtc(flagValue(flags, "--since"));
 	const until = parseUtc(flagValue(flags, "--until"));
 	if (since === null || until === null || since >= until)
-		return refuse("--since and --until must each be a time, --since first");
+		return printExit(
+			usageRefusal(
+				USAGE,
+				"--since and --until must each be a time, --since first",
+			),
+		);
 	const eras = parseEras(lists["--era"] ?? []);
-	if (typeof eras === "string") return refuse(eras);
+	if (typeof eras === "string") return printExit(usageRefusal(USAGE, eras));
 	const given = flagValue(flags, "--markers");
 	const exitLog = given ? null : queueExitLogPath(hostRoot());
 	const markers = given ?? (exitLog && path.dirname(exitLog));
 	if (!markers)
-		return refuse("git names no canonical checkout; pass --markers");
+		return printExit(
+			usageRefusal(USAGE, "git names no canonical checkout; pass --markers"),
+		);
 	const capGiven = flagValue(flags, "--cap-from");
 	const capFrom = capGiven === undefined ? null : parseUtc(capGiven);
 	if (capFrom === null && capGiven !== undefined)
-		return refuse(`--cap-from ${capGiven} is not a time`);
+		return printExit(
+			usageRefusal(USAGE, `--cap-from ${capGiven} is not a time`),
+		);
 	const memTotal = flagValue(flags, "--mem-total-mb");
 	const ceiling = flagValue(flags, "--load-ceiling");
 	/** @type {import("./lib/suite-queue-replay").Window} */

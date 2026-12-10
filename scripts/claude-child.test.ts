@@ -88,6 +88,7 @@ describe("refuses, launching nothing", () => {
 		const r = run(args.map((a) => (a === "SEAT" ? seat : a)));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
+		expect(r.stderr).toContain("usage: node");
 		expect(hasLaunched()).toBe(false);
 	});
 });

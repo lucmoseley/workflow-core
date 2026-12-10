@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 
-const { flagValue, parseOrExit } = require("./lib/cli-args.js");
+const {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const { scriptPath } = require("./lib/script-path.js");
 const {
 	SECTION_HEADING,
@@ -22,10 +27,15 @@ const { writeFd } = require("./lib/write-fd.js");
 const USAGE = `usage: node ${scriptPath("log-late-signature.js")} --issue <owner/name>#<n> --filed-at <iso> --fault-signature <file>
        node ${scriptPath("log-late-signature.js")} --restore <owner/name>#<n>`;
 
-/** @param {string} msg @param {number} [code] @returns {never} */
-function refuse(msg, code = 2) {
+/** @param {string} msg @param {1 | 2} code @returns {never} */
+function refuse(msg, code) {
 	writeFd(2, `log-late-signature: ${msg}\n`);
 	process.exit(code);
+}
+
+/** @param {string} msg @returns {never} */
+function refuseUsage(msg) {
+	return exitWith(usageRefusal(USAGE, msg));
 }
 
 /** @param {{repo: string, number: number}} ref */
@@ -52,7 +62,7 @@ function readBody({ repo, number }) {
 /** @param {string} issue */
 function restore(issue) {
 	const ref = parseQualifiedRef(issue);
-	if (!ref) refuse(`--restore is <owner/name>#<n>. ${USAGE}`);
+	if (!ref) refuseUsage("--restore is <owner/name>#<n>.");
 	const line = parseSignatureSection(issue, readBody(ref));
 	if (!line)
 		refuse(
@@ -70,11 +80,11 @@ function restore(issue) {
  */
 function logLate(issue, filedAt, file) {
 	const ref = parseQualifiedRef(issue);
-	if (!ref) refuse(`--issue is <owner/name>#<n>. ${USAGE}`);
+	if (!ref) refuseUsage("--issue is <owner/name>#<n>.");
 	if (Number.isNaN(Date.parse(filedAt)))
-		refuse(`--filed-at is the ticket's createdAt, an ISO time. ${USAGE}`);
+		refuseUsage("--filed-at is the ticket's createdAt, an ISO time.");
 	const read = readDeclared(file, { root: hostRoot() });
-	if ("error" in read) refuse(read.error);
+	if ("error" in read) refuse(read.error, 2);
 	const line = buildSignatureLine({
 		issue,
 		filedAt,
@@ -127,14 +137,13 @@ function main() {
 	const filedAt = flagValue(flags, "--filed-at");
 	const file = flagValue(flags, "--fault-signature");
 	if (restoring !== undefined) {
-		if (issue || filedAt || file)
-			refuse(`--restore takes no other flag. ${USAGE}`);
+		if (issue || filedAt || file) refuseUsage("--restore takes no other flag.");
 		return restore(restoring);
 	}
-	if (!issue) refuse(`--issue is <owner/name>#<n>. ${USAGE}`);
+	if (!issue) refuseUsage("--issue is <owner/name>#<n>.");
 	if (!filedAt)
-		refuse(`--filed-at is the ticket's createdAt, an ISO time. ${USAGE}`);
-	if (!file) refuse(`--fault-signature is required. ${USAGE}`);
+		refuseUsage("--filed-at is the ticket's createdAt, an ISO time.");
+	if (!file) refuseUsage("--fault-signature is required.");
 	logLate(issue, filedAt, file);
 }
 

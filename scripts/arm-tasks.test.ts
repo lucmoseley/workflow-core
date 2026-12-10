@@ -284,6 +284,40 @@ describe("the committed task set", () => {
 			expect(t.neighbour?.path).toMatch(/^(docs|\.claude)\//);
 	});
 
+	it.each([
+		[["build", "<id>"], "build needs --at and --to", "build <id> --at <rev>"],
+		[
+			["build", "nope", "--at", "HEAD", "--to", "out"],
+			"no task nope",
+			"build <id> --at <rev>",
+		],
+		[["accept", "<id>"], "accept needs --sandbox", "accept <id> --sandbox"],
+		[
+			["verify", "<id>", "--at", "HEAD"],
+			"verify needs --at and --node-modules",
+			"verify [<id>...] --at <rev>",
+		],
+		[
+			["verify", "nope", "--at", "HEAD", "--node-modules", NODE_MODULES],
+			"no task among nope",
+			"verify [<id>...] --at <rev>",
+		],
+		[["freeze", "<id>"], "freeze needs --issues", "freeze [<id>...] --issues"],
+		[
+			["freeze", "nope", "--issues", "out"],
+			"no task among nope",
+			"freeze [<id>...] --issues",
+		],
+	])(
+		"refuses %j with exit 2, saying %s, and the usage",
+		(args, says, usage) => {
+			const r = run(args.map((a) => (a === "<id>" ? tasks[0].id : a)));
+			expect(r.code).toBe(2);
+			expect(r.err).toContain(`${says}\n\nUsage: node `);
+			expect(r.err).toContain(`arm-tasks.js ${usage}`);
+		},
+	);
+
 	it("prints its family coverage", () => {
 		const r = run(["coverage"]);
 		expect(r.code).toBe(0);
@@ -467,14 +501,17 @@ describe("accept: work done against work not done", () => {
 		]);
 		expect(failed[0].detail).toBe("the notes name sums");
 		expect(fs.readdirSync(bad.sandbox)).not.toContain("lib.accept.test.ts");
-		expect(run(["accept", "nope", "--sandbox", bad.root], env).code).toBe(2);
+		const unknown = run(["accept", "nope", "--sandbox", bad.root], env);
+		expect(unknown.code).toBe(2);
+		expect(unknown.err).toContain("no task nope");
+		expect(unknown.err).toContain("arm-tasks.js accept <id> --sandbox <dir>");
 	});
 
 	it("passes on the sandbox's refusal of an --at the host lacks (#2854)", () => {
 		const absent = "0123456789abcdef0123456789abcdef01234567";
 		const to = path.join(tmp, "absent");
 		const r = run(["build", "add", "--at", absent, "--to", to], env);
-		expect(r.code).not.toBe(0);
+		expect(r.code).toBe(1);
 		expect(r.err).toContain(
 			`holds no commit ${absent}; fetch the tracker's history`,
 		);
@@ -592,7 +629,16 @@ describe("build: the fake neighbour", () => {
 		const to = path.join(tmp, "sandbox");
 		const config = path.join(tmp, "config");
 		const args = ["build", "held", "--at", "HEAD", "--to", to];
-		expect(run(args, env).code).toBe(2);
+		const unseated = run(args, env);
+		expect(unseated.code).toBe(2);
+		expect(unseated.err).toContain("needs --config-dir");
+		expect(unseated.err).toContain("arm-tasks.js build <id> --at <rev>");
+		const badHold = run(
+			[...args, "--config-dir", config, "--hold", "soon"],
+			env,
+		);
+		expect(badHold.code).toBe(2);
+		expect(badHold.err).toContain("--hold takes a whole number of seconds");
 
 		fs.mkdirSync(path.join(config, "plugins"), { recursive: true });
 		fs.writeFileSync(
