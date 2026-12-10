@@ -38,6 +38,15 @@ const readBytes = (file) => attempt(() => fs.readFileSync(file));
 
 /**
  * @param {string} file
+ * @returns {FileRead<unknown>}
+ */
+const readJson = (file) =>
+	attempt(
+		() => /** @type {unknown} */ (JSON.parse(fs.readFileSync(file, "utf8"))),
+	);
+
+/**
+ * @param {string} file
  * @param {number} bytes
  * @returns {FileRead<{ text: string, partial: boolean }>}
  */
@@ -65,4 +74,18 @@ function dataOrThrow(got) {
 	return got.state === "read" ? got.data : null;
 }
 
-module.exports = { readBytes, readTail, readText, dataOrThrow };
+/**
+ * @template T
+ * @param {FileRead<T>} got
+ * @returns {T | null}
+ */
+const dataOrNull = (got) => (got.state === "read" ? got.data : null);
+
+module.exports = {
+	readBytes,
+	readJson,
+	readTail,
+	readText,
+	dataOrNull,
+	dataOrThrow,
+};

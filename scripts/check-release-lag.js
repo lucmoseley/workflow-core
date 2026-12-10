@@ -9,10 +9,10 @@ const {
 	findInstallRecord,
 	findPin,
 	isCoreHost,
-	readJsonSafe,
 	readRunningPlugin,
 	resolveConfigDir,
 } = require("./lib/plugin-state.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const store = require("./lib/arbiter-store");
 const { readMainLag, renderSurvey } = require("./lib/level-main.js");
 const { readAdopterCheckouts } = require("./lib/refill-repos.js");
@@ -51,7 +51,9 @@ const readAdopterRoots = (home) =>
 function readAdopters(roots) {
 	const pluginsDir = path.join(resolveConfigDir(), "plugins");
 	return roots.map((root) => {
-		const settings = readJsonSafe(path.join(root, ".claude", "settings.json"));
+		const settings = dataOrNull(
+			readJson(path.join(root, ".claude", "settings.json")),
+		);
 		const pin = findPin(settings, PLUGIN);
 		return {
 			name: path.basename(root),

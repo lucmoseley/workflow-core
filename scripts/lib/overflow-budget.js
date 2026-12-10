@@ -15,7 +15,7 @@ const { consoleLogFile, readConsoleLog } = require("./console-credit.js");
 const { readEveryOverflowLookup } = require("./dispatch-ledger.js");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
-const { readJsonOutcome } = require("./refill-json.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const { localDate } = require("./local-date.js");
 const { pidLock, waitForLock } = require("./pid-lock.js");
 const { refillPath } = require("./refill-dir.js");
@@ -314,7 +314,7 @@ const inputFilesOf = (seat, root) => [
 /** @param {KeptBudget} kept */
 function keepShown(kept) {
 	const file = shownFile(kept.seat);
-	const held = /** @type {KeptBudget|null} */ (readJsonOutcome(file).value);
+	const held = /** @type {KeptBudget|null} */ (dataOrNull(readJson(file)));
 	if ((held?.at ?? 0) > kept.at) return;
 	ignoreFailure(() => writeFileAtomic(file, JSON.stringify(kept)));
 }
@@ -326,7 +326,7 @@ function keepShown(kept) {
  */
 function shownSeatBudget(seat, root) {
 	const kept = /** @type {KeptBudget|null} */ (
-		readJsonOutcome(shownFile(seat)).value
+		dataOrNull(readJson(shownFile(seat)))
 	);
 	const now = Date.now();
 	if (

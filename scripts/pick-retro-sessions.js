@@ -11,7 +11,8 @@ const { readLiveSessionIds } = require("./lib/arbiter-core");
 const { parseOrExit, exitWith, flagValue, CliExit } = require("./lib/cli-args");
 const { streamRecords } = require("./lib/encoding-use");
 const { readSessionHead, repoRootOf } = require("./lib/session-head.js");
-const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state");
+const { findPin, isCoreHost } = require("./lib/plugin-state");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { isPrefixedPrompt } = require("./lib/loop-prompts");
 const { readSeatTranscripts } = require("./lib/project-dirs");
 const { seatsFrom } = require("./lib/seat-args");
@@ -113,7 +114,7 @@ function readSettingsAt(root, at) {
 		return settings;
 	}, undefined);
 	if (committed !== undefined) return committed;
-	return readJsonSafe(path.join(root, rel));
+	return dataOrNull(readJson(path.join(root, rel)));
 }
 
 /**
