@@ -30,6 +30,7 @@ import {
 	registerSession,
 	removeSandbox,
 	SCRIPT,
+	seededWorktreesRepo,
 	store,
 } from "./lib/arbiter-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
@@ -2052,6 +2053,74 @@ describe("the Bash-only writer, end to end — refresh scans, check reports (man
 		write(auditScript, "changed long before carol started\n");
 		out(["refresh", "carol"]);
 		expect(out(["check", inRepo(auditScript), "carol"])).toBe("");
+	});
+});
+
+describe("one session in two worktrees — each tree's records its own (#7367)", () => {
+	const rel = "scripts/evidence-audit.py";
+	const twoTrees = seededWorktreesRepo({ [rel]: "seeded\n" }, ["a", "b"]);
+	let treeA = "";
+	let treeB = "";
+
+	const outIn = (tree: string, args: string[]) => {
+		const r = runInProcess(SCRIPT, args, { cwd: tree });
+		if (r.status !== 0)
+			throw new Error(
+				`session-arbiter.js ${args.join(" ")} exited ${r.status}\n${r.stdout}${r.stderr}`,
+			);
+		return r.stdout;
+	};
+	const writeIn = (tree: string, text: string) =>
+		fs.writeFileSync(path.join(tree, rel), text);
+	const editIn = (tree: string, text: string) => {
+		const pre = outIn(tree, ["check", path.join(tree, rel), "alice"]);
+		writeIn(tree, text);
+		outIn(tree, ["record", path.join(tree, rel), "alice"]);
+		return pre;
+	};
+
+	beforeEach(() => {
+		twoTrees.instantiate(sb.repo);
+		treeA = fs.realpathSync(path.join(sb.repo, ".claude", "worktrees", "a"));
+		treeB = fs.realpathSync(path.join(sb.repo, ".claude", "worktrees", "b"));
+		registerSession(sb, "alice", process.pid);
+		outIn(treeA, ["refresh", "alice"]);
+		outIn(treeB, ["refresh", "alice"]);
+	});
+
+	it("says nothing in tree A after a Bash refresh in tree B rewrote nothing of A's", () => {
+		editIn(treeA, "A's first edit\n");
+		writeIn(treeB, "B's own copy\n");
+		outIn(treeB, ["refresh", "alice"]);
+		expect(editIn(treeA, "A's second edit\n")).toBe("");
+	});
+
+	it("says nothing in tree B, whose copy never matched the record tree A made", () => {
+		editIn(treeA, "A's edit\n");
+		writeIn(treeB, "B's own copy\n");
+		expect(outIn(treeB, ["check", path.join(treeB, rel), "alice"])).toBe("");
+	});
+
+	it("still reports a clobber in tree A, after tree B's refresh", () => {
+		editIn(treeA, "A's work\n");
+		outIn(treeB, ["refresh", "alice"]);
+		writeIn(treeA, "restored from a backup\n");
+		const seen = JSON.parse(
+			outIn(treeA, ["check", path.join(treeA, rel), "alice"]),
+		).hookSpecificOutput;
+		expect(seen.additionalContext).toContain("has changed since this session");
+		expect(readRecoveredBlob(seen.additionalContext)).toBe("A's work\n");
+	});
+
+	it("still reports a clobber in tree B, on what tree B's own refresh recorded", () => {
+		editIn(treeA, "A's work\n");
+		writeIn(treeB, "B's sed\n");
+		outIn(treeB, ["refresh", "alice"]);
+		writeIn(treeB, "restored from a backup\n");
+		const seen = JSON.parse(
+			outIn(treeB, ["check", path.join(treeB, rel), "alice"]),
+		).hookSpecificOutput;
+		expect(readRecoveredBlob(seen.additionalContext)).toBe("B's sed\n");
 	});
 });
 

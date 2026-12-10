@@ -872,7 +872,7 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, number>} bodyLifted
  * @property {Map<number, LiftedFrom>} liftedFrom
  * @property {Map<number, string[]>} expandingBodies
- * @property {Map<number, string[]>} heredocBodies
+ * @property {Map<number, HeredocBody[]>} heredocBodies
  * @property {number} conditional
  * @property {Join[]} joins
  * @property {boolean[]} lifted
@@ -1185,7 +1185,7 @@ function parseOnce(subject, spans) {
 	const liftedFrom = new Map();
 	/** @type {Map<number, string[]>} */
 	const expandingBodies = new Map();
-	/** @type {Map<number, string[]>} */
+	/** @type {Map<number, HeredocBody[]>} */
 	const heredocBodies = new Map();
 	/** @type {Map<number, HeldChain>} */
 	const chains = new Map();
@@ -1490,7 +1490,7 @@ const withLifted = (joined, spans) => [
 ];
 
 /**
- * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanding: string[], heredocs: string[], own: JoinedSegment }} LiftedRun
+ * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanding: string[], heredocs: HeredocBody[], own: JoinedSegment }} LiftedRun
  */
 
 /**
@@ -1514,7 +1514,7 @@ function liftedRuns(masked, lineJoins, { inOrder, stray }, spans) {
 				liftInner(substitutionsFrom(text, 0, { quoted: false }), spans),
 			),
 			expanding,
-			heredocs: inOrder.slice(from, next).map((body) => body.text),
+			heredocs: inOrder.slice(from, next),
 			own,
 		};
 	});
@@ -3439,8 +3439,12 @@ function recordScriptSplices(tracker, wordFrom) {
 	return { text: value.text, outer: [...value.outer, ...probes] };
 }
 
-/** @param {string} word @param {string[]} spans @param {SpliceWord | null} splice */
-function closedPiecesValue(word, spans, splice) {
+/**
+ * #7362
+ * @param {string} word @param {string[]} spans @param {SpliceWord | null} splice
+ * @param {boolean} [substitutes]
+ */
+function closedPiecesValue(word, spans, splice, substitutes = false) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
@@ -3454,7 +3458,7 @@ function closedPiecesValue(word, spans, splice) {
 	};
 	/** @param {string} raw @param {boolean} double */
 	const add = (raw, double) => {
-		const expanded = expandWordText(raw, double, splice);
+		const expanded = expandWordText(raw, double, splice, substitutes);
 		append(expanded.text, expanded.openName);
 		outer.push(...expanded.outer);
 	};
@@ -3498,8 +3502,11 @@ function isInOpenScope(text) {
 	return walk.isInScope();
 }
 
-/** @param {string} raw @param {boolean} double @param {SpliceWord | null} splice */
-function expandWordText(raw, double, splice) {
+/**
+ * @param {string} raw @param {boolean} double @param {SpliceWord | null} splice
+ * @param {boolean} [substitutes]
+ */
+function expandWordText(raw, double, splice, substitutes = false) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
@@ -3512,7 +3519,7 @@ function expandWordText(raw, double, splice) {
 		at >= 0;
 		at = specialFrom(raw, i, special)
 	) {
-		const step = expandedAt(raw, at, double, splice);
+		const step = expandedAt(raw, at, { double, splice, substitutes });
 		text += raw.slice(i, at) + step.text;
 		if (step.runs !== null) outer.push(step.runs);
 		i = step.end;
@@ -3545,18 +3552,20 @@ function expandedName(raw, end, name, { double, splice }) {
 	if (splice)
 		return { text: splice({ name, written, double }), end, runs: null };
 	const escaped =
-		raw.charAt(end) === "\\" ? expandedAt(raw, end, double, null).text : null;
+		raw.charAt(end) === "\\"
+			? expandedAt(raw, end, { double, splice: null }).text
+			: null;
 	return escaped === "" || NAME_CHAR.test(escaped?.charAt(0) ?? "")
 		? { text: written, end, runs: null }
 		: { text: `$${name}`, end, runs: null, name };
 }
 
 /**
- * @param {string} raw @param {number} at @param {boolean} double
- * @param {SpliceWord | null} splice
+ * @param {string} raw @param {number} at
+ * @param {{ double: boolean, splice: SpliceWord | null, substitutes?: boolean }} how
  * @returns {{ text: string, end: number, runs: string | null, name?: string }}
  */
-function expandedAt(raw, at, double, splice) {
+function expandedAt(raw, at, { double, splice, substitutes = false }) {
 	const c = raw.charAt(at);
 	const next = raw.charAt(at + 1);
 	if (c === "\\")
@@ -3583,7 +3592,15 @@ function expandedAt(raw, at, double, splice) {
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
 	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
-	if (runs) return { text: EMPTY_SUBSTITUTION, end, runs: expansion };
+	if (runs)
+		return {
+			text:
+				splice && substitutes
+					? splice({ name: null, written: expansion, double })
+					: EMPTY_SUBSTITUTION,
+			end,
+			runs: expansion,
+		};
 	const braced = BRACED_NAME_RE.exec(expansion);
 	const bracedName = braced && requiredGroup(braced, 1, BRACED_NAME_RE);
 	return {
@@ -6059,14 +6076,36 @@ function fedText(parsed, scope, { redirs, segIdx }) {
 		(r) => r.fd === "0" && !isStdinPassing(r, parsed.spans),
 	);
 	if (fed === undefined) return null;
+	const splice = outerUnknownSplice(scope);
 	if (fed.kind === "here-string")
-		return { text: literal(fed.target, parsed.spans).text };
+		return {
+			text: closedPiecesValue(fed.target, parsed.spans, splice, true).text,
+		};
 	if (fed.kind !== "heredoc") return { text: null };
 	const nth = redirects
 		.slice(0, redirects.indexOf(fed))
 		.filter((r) => r.kind === "heredoc").length;
-	return { text: parsed.heredocBodies.get(segIdx)?.[nth] ?? null };
+	const body = parsed.heredocBodies.get(segIdx)?.[nth];
+	if (body === undefined) return { text: null };
+	return {
+		text: body.expands ? outerExpandedBody(body.text, splice) : body.text,
+	};
 }
+
+/** #7362 @param {Scope} scope @returns {SpliceWord} */
+const outerUnknownSplice =
+	(scope) =>
+	({ name }) =>
+		(name === null ? null : lookupVar(name, scope, "verbatim")) ??
+		UNKNOWN_IN_SCRIPT;
+
+/** #7362 @param {string} text @param {SpliceWord} splice */
+const outerExpandedBody = (text, splice) =>
+	expandWordText(keepBackslashQuote(text), true, splice, true).text;
+
+/** #7362 @param {string} text */
+const keepBackslashQuote = (text) =>
+	text.replace(/\\([\s\S])/g, (pair, c) => (c === '"' ? '\\\\"' : pair));
 
 const STDIN_PATHS = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
 

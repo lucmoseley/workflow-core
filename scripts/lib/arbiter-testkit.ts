@@ -10,7 +10,11 @@ import type { BreakRecord, LockRecord } from "./arbiter-records.js";
 import { caught } from "./caught.js";
 import { writeClaudeStub } from "./claude-stub.ts";
 import { type RouteAnswer, stubGhRoutes, stubGhScript } from "./gh-stub.ts";
-import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import {
+	cutWorktree,
+	defineTemplate,
+	identityRepoTemplate,
+} from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
 import { sleepSync } from "./sleep-sync.mts";
 
@@ -380,3 +384,18 @@ export function sweptMarkers(names: string[], running = "running"): string[] {
 		removeSandbox(dir);
 	}
 }
+
+export const seededWorktreesRepo = (
+	files: Record<string, string>,
+	worktrees: string[],
+) =>
+	defineTemplate((dir) => {
+		identityRepoTemplate(dir);
+		for (const [rel, text] of Object.entries(files)) {
+			fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+			fs.writeFileSync(path.join(dir, rel), text);
+		}
+		execFileSync("git", ["add", "-A"], { cwd: dir });
+		execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
+		for (const name of worktrees) cutWorktree(dir, name);
+	});

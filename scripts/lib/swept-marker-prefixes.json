@@ -35,5 +35,6 @@
 	".inventory-nagged-",
 	".inventory-draft-nagged-",
 	".needs-input-checklist-",
-	".unasked-rerun-refused-"
+	".unasked-rerun-refused-",
+	".dispatch-stem-"
 ]

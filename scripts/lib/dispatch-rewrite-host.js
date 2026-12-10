@@ -24,6 +24,20 @@ function buildHostPorts({ root, log = noop }) {
 				path.join(markersDir(root), `${REVIEW_IN_FLIGHT_PREFIX}${session}`),
 				`${atS}\n`,
 			),
+		/** @param {string} stem */
+		claimStem: (stem) => {
+			try {
+				fs.writeFileSync(
+					path.join(markersDir(root), `.dispatch-stem-${stem}`),
+					"",
+					{ flag: "wx" },
+				);
+				return true;
+			} catch (e) {
+				if (caught(e).code === "EEXIST") return false;
+				throw e;
+			}
+		},
 		/** @param {string} session */
 		sessionModel: (session) => {
 			if (!session) return "";

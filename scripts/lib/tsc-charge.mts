@@ -7,16 +7,15 @@ import { repoRoot } from "./test-pass-marker.js";
 
 const TSC_PEAK_LOG = ".tsc-peaks.jsonl";
 
-// measured 2,045 MB (TypeScript 5) and 2,034 MB (7, the highest of 1,122 cold runs in .tsc-peaks.jsonl, rounded up) cgroup memory.peak, #4849 #6353 #6377
+// measured 2,045 MB (TypeScript 5) and 2,034 MB (7, rounded up) cgroup memory.peak, #4849 #6353 #6377
 const TSC_PEAKS_MB = new Map([
 	[5, 2045],
 	[7, 2050],
 ]);
-// measured 0.18% of 2,274 cold TypeScript 7 runs over the 7-day p99 plus 50 MB, against 1.0% at 25 MB and 3.9% at 0, #7296
+// measured 0.18% of cold TypeScript 7 runs over the 7-day p99 plus 50 MB, #7340
 const TSC_MARGIN_MB = 50;
 // measured #6377's 2,050 MB cold charge against its 1,750 MB warm cap
 const TSC_WARM_GAP_MB = 300;
-// #6080 #6090
 const TSC_WARM_MAJORS = new Set([7]);
 
 export const WINDOW_DAYS = WINDOW_MS / (24 * 60 * 60 * 1000);
@@ -70,7 +69,6 @@ export const windowRows = (rows: readonly TscPeak[], now: number) =>
 const pricedRows = (rows: readonly TscPeak[]) =>
 	rows.filter((r) => r.cold && r.capKilled !== true);
 
-/** #7340 */
 function derivedColdMb(
 	rows: readonly TscPeak[],
 	{ major, seedMb, now }: { major: number; seedMb: number; now: number },
