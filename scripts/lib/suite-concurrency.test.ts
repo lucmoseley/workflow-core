@@ -1633,7 +1633,7 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 		);
 	});
 
-	it("fences a queue-run.js launch spanning lines (#7405)", () => {
+	it("fences a queue-run.js launch spanning lines, where `offers an adopter's plain-vitest `test` queue-run.js, not the flag` keeps a one-line launch inline (#7405)", () => {
 		scripts("vitest run");
 		expect(
 			readDenyReason('npm run test -- -t "a\nb"', 8000, NEIGHBOURS_AT_CAP),
@@ -2744,7 +2744,7 @@ describe("a bare `tsc` the type-check slot would hold is sent to `queue-run.js -
 		);
 	});
 
-	it("fences a launch spanning lines (#7405)", () => {
+	it("fences a launch spanning lines, where `%s beside a running `tsc` is denied, line one the wrapped form` keeps a one-line launch inline (#7405)", () => {
 		const { text } = judge('tsc --noEmit -p "a\nb"', ROOMY_MB, running);
 		expect(text).toMatch(
 			/^Run instead:\n```\nnode scripts\/queue-run\.js --tsc -- tsc --noEmit -p "a\nb"\n```\n/,
