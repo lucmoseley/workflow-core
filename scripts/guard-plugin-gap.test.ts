@@ -11,6 +11,7 @@ import { gateRepoName, gateRunLogPath } from "./lib/gate-seat.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { adopterFixtures, writeJson } from "./lib/plugin-state-testkit.js";
 import { runInProcess } from "./lib/run-in-process.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { appendStepsOwed, declineStepOwed } from "./lib/steps-owed.js";
 
 const SCRIPT = path.join(__dirname, "guard-plugin-gap.js");
@@ -24,10 +25,12 @@ function report({
 	root,
 	pluginRoot,
 	configDir,
+	env = {},
 }: {
 	root: string;
 	pluginRoot?: string;
 	configDir: string;
+	env?: Record<string, string>;
 }): string | null {
 	const r = runInProcess(SCRIPT, [], {
 		stdin: PAYLOAD,
@@ -41,6 +44,7 @@ function report({
 			WFC_CLAUDE_CONFIG_A: configDir,
 			WFC_CLAUDE_CONFIG_B: configDir,
 			WFC_CLAUDE_CONFIG_C: configDir,
+			...env,
 		},
 	});
 	expect(r.status).toBe(0);
@@ -739,6 +743,37 @@ describe("guard-plugin-gap.js checks that the hook shims resolve a core (#1839)"
 				configDir,
 			}),
 		).toBeNull();
+	});
+
+	it("WARNs where git hangs, not the FAIL a lookup that finds no core prints (#7394)", () => {
+		const { root, pluginRoot, configDir } = fixture(closed);
+		installShims(root, ["pre-commit"]);
+		const bin = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-gap-bin-"));
+		onTestFinished(() => fs.rmSync(bin, { recursive: true, force: true }));
+		const realGit = execFileSync("sh", ["-c", "command -v git"], {
+			encoding: "utf8",
+		}).trim();
+		fs.writeFileSync(
+			path.join(bin, "git"),
+			[
+				"#!/bin/sh",
+				'[ "$*" = "rev-parse --path-format=absolute --git-common-dir --show-toplevel" ] && exec sleep 30',
+				`exec ${shellQuote(realGit)} "$@"`,
+				"",
+			].join("\n"),
+			{ mode: 0o755 },
+		);
+
+		const text = report({
+			root,
+			pluginRoot,
+			configDir,
+			env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+		});
+		expect(text).toContain(
+			"WARN: .husky/pre-commit could not be checked: their workflow-core lookup did not finish within 3000 ms.",
+		);
+		expect(text).not.toContain("FAIL:");
 	});
 
 	it("FAILs every shim where no core resolves, with resolve-core's reason and both fixes", () => {
