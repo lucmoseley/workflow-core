@@ -7,6 +7,56 @@ Set shell = CreateObject("WScript.Shell")
 here = Left(WScript.ScriptFullName, InStrRev(WScript.ScriptFullName, "\"))
 shell.Run "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File """ & here & "watchdog.ps1""", 0, False
 KeepWslUp
+RestartIfPending
+
+Sub RestartIfPending()
+	' ruled, #7482 Q1
+	Const FIRST_MIN = 660
+	Const END_MIN = 840
+	Const WARN_S = 300
+	' guess, #7482: a flag still set after 2 restarts in a day is stuck, not pending
+	Const MAX_PER_DAY = 2
+	Const HKLM = &H80000002
+	Dim nowMin, reg, names, types, pending, wmi, os, boot, fso, logPath, f, line, today, todayCount, window, rc
+	nowMin = Hour(Now) * 60 + Minute(Now)
+	If nowMin < FIRST_MIN Or nowMin > END_MIN - WARN_S \ 60 Then Exit Sub
+
+	' EnumValues returns 0 where the key exists, values or none:
+	' https://learn.microsoft.com/en-us/previous-versions/windows/desktop/regprov/enumvalues-method-in-class-stdregprov
+	Set reg = GetObject("winmgmts:{impersonationLevel=impersonate}!\\.\root\default:StdRegProv")
+	pending = (reg.EnumValues(HKLM, "SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired", names, types) = 0)
+	If Not pending Then pending = (reg.EnumValues(HKLM, "SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending", names, types) = 0)
+	If Not pending Then Exit Sub
+
+	Set wmi = GetObject("winmgmts:\\.\root\cimv2")
+	For Each os In wmi.ExecQuery("SELECT LastBootUpTime FROM Win32_OperatingSystem")
+		boot = os.LastBootUpTime
+	Next
+	Set fso = CreateObject("Scripting.FileSystemObject")
+	logPath = shell.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\wsl-restart-window.log"
+	today = Year(Now) & "-" & Right("0" & Month(Now), 2) & "-" & Right("0" & Day(Now), 2)
+	todayCount = 0
+	If fso.FileExists(logPath) Then
+		Set f = fso.OpenTextFile(logPath, 1)
+		Do Until f.AtEndOfStream
+			line = f.ReadLine
+			If InStr(line, " boot " & boot & " ") > 0 Then
+				f.Close
+				Exit Sub
+			End If
+			If Left(line, 10) = today Then todayCount = todayCount + 1
+		Loop
+		f.Close
+	End If
+	If todayCount >= MAX_PER_DAY Then Exit Sub
+
+	window = (FIRST_MIN \ 60) & ":" & Right("0" & (FIRST_MIN Mod 60), 2) & "-" & (END_MIN \ 60) & ":" & Right("0" & (END_MIN Mod 60), 2)
+	rc = shell.Run("shutdown.exe /g /t " & WARN_S & " /d p:2:17 /c ""A Windows update needs a restart. Restarting in " & (WARN_S \ 60) & " minutes, inside the " & window & " window. To cancel until the next boot, run: shutdown /a""", 0, True)
+	If rc <> 0 Then Exit Sub
+	Set f = fso.OpenTextFile(logPath, 8, True)
+	f.WriteLine today & " " & Right("0" & Hour(Now), 2) & ":" & Right("0" & Minute(Now), 2) & " boot " & boot & " restart pending; restarting in " & WARN_S & " s"
+	f.Close
+End Sub
 
 ' Starts the default distro when no vmmemWSL process exists. The distro then
 ' stays up on its own (.wslconfig instanceIdleTimeout=-1) and systemd's
