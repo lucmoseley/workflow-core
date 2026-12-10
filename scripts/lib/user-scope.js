@@ -12,6 +12,7 @@ const {
 	systemdRun,
 } = require("./systemd-bins.js");
 const { writeFd } = require("./write-fd.js");
+const { envNumber } = require("./env-number.mts");
 
 const USER_SCOPE = ["--user", "--scope", "--quiet"];
 
@@ -88,8 +89,11 @@ function spawnOutliving(
  * @returns {number}
  */
 function tasksMax(env = process.env) {
-	const n = Number(env[TASKS_MAX_ENV]);
-	return Number.isInteger(n) && n > 0 && n < TASKS_MAX ? n : TASKS_MAX;
+	return envNumber(TASKS_MAX_ENV, TASKS_MAX, {
+		integer: true,
+		below: TASKS_MAX,
+		env,
+	});
 }
 
 /**
