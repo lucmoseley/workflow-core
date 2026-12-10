@@ -22,8 +22,10 @@ const headless = require("./headless-runs.js");
  *   kind?: string, state?: string, status?: string, tempo?: string,
  *   startedAt?: number, cwd?: string, seat?: string,
  *   founderReply?: true}} AgentRecord
- * @typedef {{agents: AgentRecord[], why?: undefined, readAt?: number}
- *   | {why: string, agents?: undefined, readAt?: undefined}} Listing
+ * @typedef {{agents: AgentRecord[], why?: undefined, readAt?: number,
+ *      lastReadAt?: undefined}
+ *   | {why: string, agents?: undefined, readAt?: undefined,
+ *      lastReadAt?: number}} Listing
  * @typedef {{why: string, ids?: undefined, names?: undefined,
  *   finished?: undefined, terminal?: undefined, pids?: undefined,
  *   cwds?: undefined}} SessionsRefused
@@ -291,25 +293,27 @@ function readListing(opts) {
 		const answer = classifyRaw(cached.raw, call, opts, runs.agents);
 		return answer.why ? null : dated(answer, cached.at);
 	};
+	/** @param {string} why @param {number|null} lastReadAt @returns {Listing} */
+	const buildRefused = (why, lastReadAt = cache.readLastRawAt(key)) =>
+		lastReadAt === null ? { why } : { why, lastReadAt };
 	const kept = readKept(key, call, opts, served);
-	if (kept) return kept;
+	if (kept) return kept.why === undefined ? kept : buildRefused(kept.why);
 
 	const leading = cache.acquire(key);
 	if (!leading) {
 		const followed = served(cache.waitForLeader(key));
 		if (followed) return followed;
 		if (opts?.shared)
-			return {
-				why: `another reader is refreshing ${call} and has not answered yet`,
-			};
+			return buildRefused(
+				`another reader is refreshing ${call} and has not answered yet`,
+			);
 	}
 
 	let raw;
 	try {
 		const union = spawnUnion(bin, call, dirs, opts?.run);
 		if ("why" in union) {
-			cache.writeRefusal(key, union.why);
-			return union;
+			return buildRefused(union.why, cache.writeRefusal(key, union.why));
 		}
 		raw = union.raw;
 		cache.write(key, raw);
