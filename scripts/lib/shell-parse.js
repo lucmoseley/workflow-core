@@ -4309,12 +4309,14 @@ function movesOver(walk, from, end, act) {
  * @returns {number | null}
  */
 function andChainEnd({ parsed, bindings }, segIdx) {
-	const held =
+	const chainHolds =
 		joinAt(parsed.joins, segIdx) === JOIN.AND ||
 		(joinAfter(parsed, segIdx) === JOIN.AND &&
-			isSurelyReached(parsed, segIdx, bindings.coprocRedefinable) &&
-			isSureInOwnList(parsed, segIdx, [], true));
-	return held ? successEnd(parsed, segIdx) : null;
+			isSureInOwnList(parsed, segIdx, {
+				coprocRedefinable: bindings.coprocRedefinable,
+				ownRun: true,
+			}));
+	return chainHolds ? successEnd(parsed, segIdx) : null;
 }
 
 /** @type {readonly (Join | null)[]} */
@@ -4335,7 +4337,11 @@ function successEnd(parsed, segIdx) {
 				chainAt(parsed, next).end,
 				...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
 			);
-		else if (isStatusGroupClose(parsed, next)) held = next;
+		else if (
+			!isBackgroundedUnderSomeReading(parsed, held) &&
+			isStatusGroupClose(parsed, next)
+		)
+			held = next;
 		else return held;
 }
 
@@ -10413,23 +10419,28 @@ function isDefinedBody(parsed, from, body) {
  */
 const isSureOnceReached = (parsed, segIdx, own, ownRun) =>
 	!isBackgroundedUnderSomeReading(parsed, segIdx) &&
-	isSureInOwnList(parsed, segIdx, own, ownRun);
-
-/**
- * @param {Parsed} parsed @param {number} segIdx @param {string[]} own
- * @param {boolean} ownRun
- */
-const isSureInOwnList = (parsed, segIdx, own, ownRun) =>
-	own.length <= 2 && isEnclosedSure(parsed, segIdx, ownRun);
+	own.length <= 2 &&
+	isEnclosedSure(parsed, segIdx, ownRun);
 
 /**
  * @param {Parsed} parsed @param {number} segIdx
  * @param {{ coprocRedefinable: boolean, ownRun: boolean }} how
  */
-function isSureMove(parsed, segIdx, { coprocRedefinable, ownRun }) {
+function isSureMove(parsed, segIdx, how) {
+	return (
+		!isBackgroundedUnderSomeReading(parsed, segIdx) &&
+		isSureInOwnList(parsed, segIdx, how)
+	);
+}
+
+/**
+ * @param {Parsed} parsed @param {number} segIdx
+ * @param {{ coprocRedefinable: boolean, ownRun: boolean }} how
+ */
+function isSureInOwnList(parsed, segIdx, { coprocRedefinable, ownRun }) {
 	return (
 		isSurelyReached(parsed, segIdx, coprocRedefinable) &&
-		isSureOnceReached(parsed, segIdx, [], ownRun)
+		isEnclosedSure(parsed, segIdx, ownRun)
 	);
 }
 

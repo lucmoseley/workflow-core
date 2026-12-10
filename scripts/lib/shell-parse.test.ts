@@ -1953,17 +1953,37 @@ describe("walkCommands", () => {
 		["x=git; (c && x=gh && d) & $x", "git"],
 		["x=git; c && x=gh && d | e & $x", "git"],
 		["x=git; c && x=gh && d || e & $x", "git"],
+	])(
+		"holds an && head in a backgrounded chain, and gives the outer scope back its own value: %s (#7138)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
+	it.each([
 		["x=gh && $x &", "gh"],
 		["export x=gh && $x &", "gh"],
 		["x=git; x=gh && d & $x", "git"],
 		["x=git; eval 'c && x=gh' && d & $x", "git"],
 		["x=git; eval 'c && x=gh' && $x & wait; $x", "git"],
 		["x=git; { c && x=gh; } && d & $x", "git"],
+		["x=hub; { x=gh && d & }; $x", "hub"],
+		["x=hub; f() { x=gh && d & }; f; $x", "hub"],
 		["c || x=gh && $x &", null],
 	])(
-		"holds an && head in a backgrounded chain, and gives the outer scope back its own value: %s (#7138)",
+		"holds the head write of a backgrounded && list for that list alone: %s (#7228)",
 		(command, head) => {
 			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
+	it.each([
+		["cd /a && echo $PWD &", "/a"],
+		["cd /a && echo $PWD & echo $PWD", null],
+	])(
+		"holds a backgrounded list's head cd for that list alone: %s (#7228)",
+		(command, pwd) => {
+			expect(walkMap(command, (c) => c.settleWord("$PWD")).at(-1)).toBe(pwd);
 		},
 	);
 
