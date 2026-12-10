@@ -1,5 +1,6 @@
 const { CITATION_REPO, exemptMarker } = require("./exempt-markers.js");
 const { requiredGroup } = require("./regex-group.mts");
+const { openFenceAfter } = require("./markdown-fence.mts");
 
 const JS_COMMENT_LINE = /^\s*(\/\/|\/?\*)/;
 const JS_TS_FILE = /\.[cm]?[jt]sx?$/;
@@ -9,7 +10,6 @@ const BARE_CITATION = /(?<![\w$&{#])#(\d+)(?!\w)/g;
 const bareCitationGrep = (n) => `(^|[^[:alnum:]_$&{#])#${n}([^[:alnum:]_]|$)`;
 const QUOTE_OPEN = /"""|[`"“]/g;
 const TRIPLE_QUOTE = /"""|'''/g;
-const FENCE = /^\s*(```|~~~)/;
 const HUSKY_HOOK = /^\.husky\/[^/.]+$/;
 const EXEMPT = exemptMarker("bare-citation");
 // measured ~95 issues a day, #5356
@@ -223,13 +223,13 @@ function qualifyProse(body) {
  */
 function qualifyLines(body, citable, { fences, code }) {
 	let inSpan = false;
-	let inFence = false;
+	let fence = "";
 	const lines = body.split("\n");
 	return lines
 		.map((line, i) => {
-			const fence = fences && FENCE.test(line);
-			if (fence) inFence = !inFence;
-			if (inFence || fence || !citable(line, i) || !line.trim()) {
+			const before = fence;
+			if (fences) fence = openFenceAfter(fence, line);
+			if (before || fence || !citable(line, i) || !line.trim()) {
 				inSpan = false;
 				return code && !citable(line, i)
 					? code(line, lines[i - 1] ?? "")

@@ -6,6 +6,7 @@ const { caught } = require("./caught.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
 const { buildLineRe } = require("./marker-line.js");
+const { isFencedAt } = require("./markdown-fence.mts");
 const {
 	REF_FORMS,
 	refKey,
@@ -54,30 +55,6 @@ const GATE_ON_RE = buildLineRe(
 	"gim",
 );
 
-const FENCE_LINE = /^[ \t]{0,3}(`{3,}|~{3,})/;
-
-/**
- * @param {string} body
- * @param {number} index
- * @returns {boolean}
- */
-function isFenced(body, index) {
-	let openLen = 0;
-	let openChar = "";
-	for (const line of body.slice(0, index).split("\n")) {
-		const f = FENCE_LINE.exec(line);
-		if (!f) continue;
-		const fence = requiredGroup(f, 1, FENCE_LINE);
-		if (openLen === 0) {
-			openLen = fence.length;
-			openChar = fence.charAt(0);
-		} else if (fence.charAt(0) === openChar && fence.length >= openLen) {
-			openLen = 0;
-		}
-	}
-	return openLen !== 0;
-}
-
 /**
  * @param {RegExp} re
  * @param {string} body
@@ -86,7 +63,7 @@ function isFenced(body, index) {
 function firstLiveMatch(re, body) {
 	const local = new RegExp(re);
 	let m = local.exec(body);
-	while (m && isFenced(body, m.index)) m = local.exec(body);
+	while (m && isFencedAt(body, m.index)) m = local.exec(body);
 	return m;
 }
 
@@ -110,7 +87,7 @@ function gateLinesOf(body) {
  */
 function liveMatches(re, body) {
 	return [...body.matchAll(new RegExp(re))].filter(
-		(m) => !isFenced(body, m.index),
+		(m) => !isFencedAt(body, m.index),
 	);
 }
 
@@ -557,7 +534,7 @@ function citedFault(ref, issue, windows) {
 				at !== -1;
 				at = t.indexOf(marker, at + 1)
 			)
-				if (!isFenced(t, at) && !inCodeSpan(t, at)) return true;
+				if (!isFencedAt(t, at) && !inCodeSpan(t, at)) return true;
 			return false;
 		};
 		return issue.texts.some(live) ? null : "no-round";
@@ -874,7 +851,7 @@ function warrantFault(text, m, own, follow) {
  */
 function liveWaits(text) {
 	return [...text.matchAll(WAIT_RE)].filter(
-		(m) => !isFenced(text, m.index) && !inCodeSpan(text, m.index),
+		(m) => !isFencedAt(text, m.index) && !inCodeSpan(text, m.index),
 	);
 }
 
@@ -935,7 +912,7 @@ function gateFacts(body) {
 		bases: liveBases(text).map((m) => requiredGroup(m, 1, BASIS_RE)),
 		writesWindow: windowsOf(text).length > 0,
 		/** @param {number} index */
-		isLiveAt: (index) => !isFenced(text, index) && !inCodeSpan(text, index),
+		isLiveAt: (index) => !isFencedAt(text, index) && !inCodeSpan(text, index),
 	};
 }
 
