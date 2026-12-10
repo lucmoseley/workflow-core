@@ -12,6 +12,7 @@ const MULTIPLE = 2.5;
 const TRAILING_DAYS = 14;
 // guess, #7261: 2 search calls a reading, against the API's 30 a minute
 export const EVERY_MS = HOUR_MS;
+export const EVERY_TEXT = "an hour";
 
 export interface Created {
 	title: string;
@@ -102,7 +103,7 @@ function buildBody(r: Reading, created: Created[]): string {
 	return [
 		verdictLine(r),
 		"",
-		"Read by `scripts/report-tracker-inflow.mts` (#7298), at most hourly at session start. While this issue is open, each tripped reading refreshes this body. Find where the flood comes from, then brake, fix or file it, and close this issue; a tripped reading over a 24 h window that starts after the close files a fresh one.",
+		`Read by \`scripts/report-tracker-inflow.mts\` (#7298), at session start, at most once in ${EVERY_TEXT}. While this issue is open, each tripped reading refreshes this body. Find where the flood comes from, then brake, fix or file it, and close this issue; a tripped reading over a 24 h window that starts after the close files a fresh one.`,
 		...(created.length < r.day
 			? [
 					"",

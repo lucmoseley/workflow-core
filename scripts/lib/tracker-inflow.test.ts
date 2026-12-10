@@ -30,6 +30,20 @@ function ports(
 }
 
 describe("inflowOutcome", () => {
+	it("files nothing under the floor, even at a high multiple", () => {
+		const p = ports(99, 14 * 10);
+		const out = inflowOutcome(p, NOW, false);
+		expect(out).toContain("9.9 ×. Not tripped");
+		expect(out).toMatch(/Nothing filed\.$/);
+		expect(p.filed).toEqual([]);
+	});
+
+	it("files nothing over the floor but under the multiple", () => {
+		const p = ports(240, 14 * 100);
+		expect(inflowOutcome(p, NOW, false)).toContain("2.4 ×. Not tripped");
+		expect(p.filed).toEqual([]);
+	});
+
 	it("trips at the floor with no trailing issues", () => {
 		const p = ports(100, 0);
 		expect(inflowOutcome(p, NOW, false)).toContain(
