@@ -19,6 +19,7 @@ const {
 	sparePairs,
 } = require("./lib/claude-sessions.js");
 const { claudeBin } = require("./lib/claude-bin.js");
+const { psBin } = require("./lib/ps-bin.mts");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const { relativeUnder } = require("./lib/is-under.mts");
@@ -42,12 +43,11 @@ const { configDirFrom } = require("./lib/config-dir.js");
 
 const BUNDLED_WALKER = require.resolve("./lib/walk-and-commit.js");
 
-const PS_BIN = () => process.env.WFC_PS || "ps";
 const PS_LINE = /^(\d+)\s+(\S+)((?:\s.*)?)$/;
 
 /** @returns {string[][]} */
 function readClaudeSessions() {
-	const out = execFileSync(PS_BIN(), ["-eo", "pid=,args="], {
+	const out = execFileSync(psBin(), ["-eo", "pid=,args="], {
 		encoding: "utf8",
 		maxBuffer: CHILD_MAX_BUFFER,
 	});

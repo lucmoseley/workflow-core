@@ -31,6 +31,7 @@ const {
 } = require("./lib/systemd-user-units.js");
 const { MinuteTail } = require("./lib/minute-tail.js");
 const { minuteLogPath } = require("./lib/windows-memory.js");
+const { wevtutilBin } = require("./lib/windows-host.js");
 const { readText } = require("./lib/file-read.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -69,7 +70,7 @@ function paths(env = process.env) {
 		testlimit: env.WFC_TESTLIMIT || "/mnt/c/diag/testlimit/Testlimit64.exe",
 		taskkill: env.WFC_TASKKILL || `${WIN}/taskkill.exe`,
 		tasklist: env.WFC_TASKLIST || `${WIN}/tasklist.exe`,
-		wevtutil: env.WFC_WEVTUTIL || `${WIN}/wevtutil.exe`,
+		wevtutil: wevtutilBin(env),
 		worker: env.WFC_AWAY_LOAD_WORKER || "while :; do :; done",
 		repos: env.WFC_AWAY_LOAD_REPOS_ROOT || os.homedir(),
 	};

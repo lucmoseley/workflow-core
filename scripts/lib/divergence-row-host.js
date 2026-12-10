@@ -71,7 +71,7 @@ function buildHostPorts(env) {
 			]),
 		counts: (top, ref) =>
 			git(["-C", top, "rev-list", "--left-right", "--count", `HEAD...${ref}`]),
-		sessions: () => sessionsOff(env.WFC_PS || "ps"),
+		sessions: () => sessionsOff(require("./ps-bin.mts").psBin(env)),
 		now: clock,
 		projectDir: (top) => require("./arbiter-core.js").stateDirFor(top),
 	};

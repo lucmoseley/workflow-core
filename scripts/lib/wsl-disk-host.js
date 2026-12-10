@@ -7,6 +7,7 @@ const { readText } = require("./file-read.js");
 const { procRoot } = require("./proc-root.mts");
 const { hostRoot } = require("./host-root.js");
 const { runCommand } = require("./run-command.js");
+const { systemctl } = require("./systemd-bins.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 
 const LOG_NAME = "wsl-compact.log";
@@ -111,7 +112,7 @@ function readProcLines(rel) {
 /** @returns {number | null | {why: string}} */
 function readLastTrim() {
 	const r = runCommand(
-		process.env.WFC_SYSTEMCTL || "systemctl",
+		systemctl(),
 		["show", "fstrim.timer", "-p", "LastTriggerUSec", "--value"],
 		{ env: { ...process.env, TZ: "UTC" } },
 	);

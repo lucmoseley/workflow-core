@@ -10,8 +10,8 @@ const { procRoot } = require("./lib/proc-root.mts");
 const { RELEASE_READS, judgeCurrency } = require("./lib/wsl-currency.js");
 const {
 	WSL_BUDGET_MS,
-	WSL_EXE,
 	readInstalled,
+	wslBin,
 } = require("./lib/wsl-version.js");
 
 // #4082 guess
@@ -62,8 +62,7 @@ runCheck({
 	run(ctx) {
 		const { state, lines } = judgeCurrency({
 			readKernelRelease,
-			readInstalled: () =>
-				readInstalled(process.env.WFC_WSL_EXE || WSL_EXE, WSL_BUDGET_MS),
+			readInstalled: () => readInstalled(wslBin(), WSL_BUDGET_MS),
 			readLatest: () =>
 				readRelease(RELEASE_READS.latest, (raw) => ({
 					tag_name: asObject(raw)?.tag_name,

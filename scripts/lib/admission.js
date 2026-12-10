@@ -41,10 +41,10 @@ const {
 	runningSuites,
 	readCarriedWeightOf,
 	readPs,
-	PS_BIN,
 	PS_TIMEOUT_MS,
 } = require("./suite-ladder.js");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
+const { psBin } = require("./ps-bin.mts");
 const { isUnder } = require("./is-under.mts");
 const {
 	DEFAULT_SESSION_DRAW,
@@ -376,7 +376,7 @@ const PS_ROW_RE = /^(\d+)\s+(\d+)\s+(?!\s)(.*)$/;
 /** @returns {PsRead} */
 function readPsRows() {
 	try {
-		const out = execFileSync(PS_BIN(), ["-eo", "pid=,rss=,args="], {
+		const out = execFileSync(psBin(), ["-eo", "pid=,rss=,args="], {
 			encoding: "utf8",
 			timeout: PS_TIMEOUT_MS,
 			maxBuffer: CHILD_MAX_BUFFER,
@@ -1187,7 +1187,7 @@ function buildMemoryBreakdownLines(m) {
 /** @returns {{ ok: true, count: number } | { ok: false, error: string }} */
 function claudeProcessCount() {
 	try {
-		const out = execFileSync(PS_BIN(), ["-eo", "comm=,args="], {
+		const out = execFileSync(psBin(), ["-eo", "comm=,args="], {
 			encoding: "utf8",
 			timeout: PS_TIMEOUT_MS,
 			maxBuffer: CHILD_MAX_BUFFER,

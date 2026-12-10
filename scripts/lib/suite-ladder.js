@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+const { psBin } = require("./ps-bin.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { hasNamedTestFiles } = require("./suite-launch.js");
 const {
@@ -204,11 +205,10 @@ function parsePsRows(text) {
 
 // guess, #5644
 const PS_TIMEOUT_MS = 5000;
-const PS_BIN = () => process.env.WFC_PS || "ps";
 
 /** @returns {{ ok: true, rows: PsRow[] } | { ok: false, error: string }} */
 function readPs() {
-	const r = spawnSync(PS_BIN(), ["-eo", "pid=,args="], {
+	const r = spawnSync(psBin(), ["-eo", "pid=,args="], {
 		encoding: "utf8",
 		timeout: PS_TIMEOUT_MS,
 		maxBuffer: CHILD_MAX_BUFFER,
@@ -226,7 +226,6 @@ function readPs() {
 }
 
 module.exports = {
-	PS_BIN,
 	PS_TIMEOUT_MS,
 	DRAW_MARGIN_MB,
 	EARLYOOM_FLOOR_MB,

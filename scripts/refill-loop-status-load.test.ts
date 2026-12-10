@@ -173,6 +173,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/proc-stat.js",
 			"lib/proc-table.js",
 			"lib/project-slug.js",
+			"lib/ps-bin.mts",
 			"lib/push-refs.js",
 			"lib/queue-exit-log.js",
 			"lib/refill-batch.js",

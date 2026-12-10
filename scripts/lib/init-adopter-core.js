@@ -6,6 +6,7 @@ const { asObject } = require("./json-shape.mts");
 const path = require("node:path");
 const { readPluginRecord } = require("./plugin-record.js");
 const { claudeBin: resolveClaudeBin } = require("./claude-bin.js");
+const { gitleaksBin } = require("./gitleaks-bin.mts");
 const {
 	run,
 	installFailure: reason,
@@ -904,8 +905,7 @@ function reportTools(out) {
 
 /** @param {string} tool */
 function which(tool) {
-	const target =
-		tool === "gitleaks" ? process.env.WFC_GITLEAKS || "gitleaks" : tool;
+	const target = tool === "gitleaks" ? gitleaksBin() : tool;
 	if (path.isAbsolute(target)) return fs.existsSync(target);
 	for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
 		if (dir && fs.existsSync(path.join(dir, target))) return true;

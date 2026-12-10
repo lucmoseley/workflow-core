@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const { readSecretKeepingIgnore } = require("./env-file.js");
+const { gitleaksBin } = require("./gitleaks-bin.mts");
 
 const REFUSED_STATUSES = new Set([401, 403]);
 
@@ -50,9 +51,6 @@ const BASE_URL_VAR = "WFC_JEV_BASE_URL";
 const SDK_MODULE = "ai";
 const GATEWAY_MODULE = "@ai-sdk/gateway";
 
-/** @returns {string} */
-const gitleaksBinary = () => process.env.WFC_GITLEAKS || "gitleaks";
-
 // guess: generous against a ~200 ms one-message scan, #204
 const SWEEP_MS = 5000;
 
@@ -101,7 +99,7 @@ function sdkMissing() {
  */
 function runSweep(input) {
 	return spawnSync(
-		gitleaksBinary(),
+		gitleaksBin(),
 		["stdin", "--no-banner", "--log-level", "error"],
 		{
 			input,
