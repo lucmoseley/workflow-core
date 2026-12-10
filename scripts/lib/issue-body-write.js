@@ -91,6 +91,8 @@ function warnOnce(run, cannot, fine, echoed) {
 If it writes the body, it writes it whole and erases any parallel session's edit — GitHub offers no conditional write (mantahostels#128), and that is the 4 August 2026 loss on mantahostels#96. Route a body change through the helper instead:
   node ${run.ctx.scriptPath("issue-body.js")} append <n> --text "…"
 
+If it writes a **Reached by:** line, that line also skips the helper's reach check against your session's transcript (#7262), so pick-next.js would rank its bug urgent unverified.
+
 ${fine}`;
 }
 

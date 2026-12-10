@@ -81,6 +81,9 @@ describe("each exit", () => {
 		expect(out.additionalContext).toContain(
 			"This PATCHes an issue resource directly, and the guard cannot see whether it writes the body:",
 		);
+		expect(out.additionalContext).toContain(
+			"If it writes a **Reached by:** line, that line also skips the helper's reach check",
+		);
 	});
 
 	it("names the helper at the plugin root in an install, WFC_SCRIPT_ROOT standing in for one (#1248)", () => {
@@ -92,6 +95,9 @@ describe("each exit", () => {
 		});
 		expect(out.additionalContext).toContain(
 			`  node ${plugin}/scripts/issue-body.js append <n> --text "…"`,
+		);
+		expect(out.additionalContext).toContain(
+			"If it writes a **Reached by:** line, that line also skips the helper's reach check",
 		);
 	});
 
