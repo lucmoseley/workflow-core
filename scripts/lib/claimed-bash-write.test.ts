@@ -447,9 +447,10 @@ describe("failing open", () => {
 		const [{ timeout }] = registrationsOf("PreToolUse", "guard-dispatch.js");
 		if (typeof timeout !== "number")
 			throw new Error("the hook registration no longer carries a timeout");
-		const writes = path.join(sb.stateDir(), "writes");
+		const writes = store.paths.writesDir();
 		fs.mkdirSync(writes, { recursive: true });
 		execFileSync("mkfifo", [path.join(writes, "mine.txt")]);
+		// #2788
 		const started = Date.now();
 		const r = run(`echo hi > scripts/a.js; node -e "r('scripts/q.js')"`);
 		expect(Date.now() - started).toBeLessThan(timeout * 1000);
