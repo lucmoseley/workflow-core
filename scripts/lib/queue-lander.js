@@ -110,8 +110,8 @@ class TransientFault extends Error {}
  *     readonly left: Carriage}
  *   | {readonly kind: "adopt-dropped-ref", readonly ref: string,
  *     readonly sha: string, readonly onto: string}
- *   | {readonly kind: "delete-dropped-ref", readonly ref: string,
- *     readonly sha: string, readonly remote: string}
+ *   | {readonly kind: "delete-dropped-ref", readonly drop: Drop,
+ *     readonly remote: string}
  *   | {readonly kind: "test-sha", readonly sha: string}
  *   | ({readonly kind: "rerun-files"} & TestRun)
  *   | {readonly kind: "check-base", readonly sha: string,
@@ -1685,13 +1685,13 @@ function owedAction(s) {
 			d.reapedAt === undefined &&
 			d.ticket !== null &&
 			s.isClosed(d.ticket) &&
+			!s.leftToNextRun.includes(d.ref) &&
 			(!isSettledOffMain(d) || isAbandoned(s, d)),
 	);
 	if (reaped)
 		return {
 			kind: "delete-dropped-ref",
-			ref: reaped.ref,
-			sha: reaped.sha,
+			drop: reaped,
 			remote: holderOf(s, reaped),
 		};
 	const unsettled = main === null ? null : unsettleAction(s);
@@ -1984,6 +1984,9 @@ function stepOrEnd(s) {
  * @property {(ticket: number, d: Drop, held: readonly DroppedRef[]) => void} refreshDropTicket
  * @property {(ticket: number, d: Drop, by: Carriage) => void} closeDropTicket
  * @property {(ticket: number, d: Drop, left: Carriage) => void} reopenDropTicket
+ * @property {(ticket: number, d: Drop, landed: Carriage|null,
+ *   ports: {isClaimed: (n: number) => boolean,
+ *   say: (line: string) => void}) => void} closeCitedTickets
  * @property {(sha: string, files: readonly string[]) => string} fileBaseRed
  * @property {(n: number) => "open" | "closed"} stateOf
  * @typedef {"take" | "land" | "drop" | "settle" | "close"} LanderEvent
@@ -2287,15 +2290,52 @@ function settleDrop(
 		}));
 	const refused = closeOrLog(deps, d, by, close);
 	if (refused !== null) return leaveToNextRun(deps, run, d.ref, refused);
+	const { isClosed } = run;
 	if (onMain) {
-		deps.git.deleteRef(d.ref, d.sha, holder);
-		rewriteDrops(deps, sameDropAs(d), (x) => ({ ...x, reapedAt: at }));
+		const closed = ticket !== null && (close || isClosed(ticket));
+		const left = reapDropped(deps, run, d, { holder, landed: by, closed, at });
+		if (left !== null) return left;
 	}
 	if (refresh && ticket !== null) refreshTicket(deps, ticket, d.ref, refresh);
-	const { isClosed } = run;
 	return close && ticket !== null
 		? { ...run, isClosed: (n) => n === ticket || isClosed(n) }
 		: run;
+}
+
+/**
+ * @param {BatchDeps} deps
+ * @param {QueueRun} run
+ * @param {Drop} d
+ * @param {{holder: string, landed: Carriage|null, closed: boolean,
+ *   at: number}} reap
+ * @returns {QueueRun|null}
+ */
+function reapDropped(deps, run, d, { holder, landed, closed, at }) {
+	const unclosed =
+		closed && d.ticket !== null ? closeCited(deps, d.ticket, d, landed) : null;
+	if (unclosed !== null) return leaveToNextRun(deps, run, d.ref, unclosed);
+	deps.git.deleteRef(d.ref, d.sha, holder);
+	rewriteDrops(deps, sameDropAs(d), (x) => ({ ...x, reapedAt: at }));
+	return null;
+}
+
+/**
+ * #7353
+ * @param {BatchDeps} deps
+ * @param {number} ticket
+ * @param {Drop} d
+ * @param {Carriage|null} landed
+ * @returns {string|null}
+ */
+function closeCited(deps, ticket, d, landed) {
+	const { say = noop, isClaimed } = deps;
+	try {
+		deps.tracker.closeCitedTickets(ticket, d, landed, { isClaimed, say });
+		return null;
+	} catch (err) {
+		if (isTransientFault(err)) throw err;
+		return `closed, but what it blocks not closed again: ${parseRefusal(parseErrorText(err))}`;
+	}
 }
 
 /**
@@ -2939,17 +2979,14 @@ async function act(deps, action, run) {
 				? { ...run, kept: [...run.kept, `${action.name}@${action.sha}`] }
 				: run;
 		case "delete-dropped-ref":
-			git.deleteRef(action.ref, action.sha, action.remote);
-			deps.drops.write(
-				deps.drops
-					.read()
-					.map((d) =>
-						d.ref === action.ref && d.sha === action.sha
-							? { ...d, reapedAt: deps.now() }
-							: d,
-					),
+			return (
+				reapDropped(deps, run, action.drop, {
+					holder: action.remote,
+					landed: null,
+					closed: true,
+					at: deps.now(),
+				}) ?? run
 			);
-			return run;
 		default:
 			return actRed(deps, action, run);
 	}
@@ -3531,7 +3568,7 @@ function buildQueueActionLine(a) {
 		case "delete-landed-ref":
 			return `delete-landed-ref ${queueBranch(a.name)}@${short(a.sha)}`;
 		case "delete-dropped-ref":
-			return `delete-dropped-ref ${a.ref}@${short(a.sha)} on ${a.remote}`;
+			return `delete-dropped-ref ${a.drop.ref}@${short(a.drop.sha)} on ${a.remote}`;
 		case "rerun-files":
 			return `rerun-files ${a.sha} pass ${a.pass}: ${a.files.join(", ")}`;
 		case "check-base":
