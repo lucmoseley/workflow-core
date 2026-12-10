@@ -54,6 +54,10 @@ const {
 const { caught } = require("./lib/caught.js");
 const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
+const {
+	conditionsRefusal,
+	buildGitTouchReader,
+} = require("./lib/close-conditions.mts");
 const { fromEnv: sessionFromEnv } = require("./lib/session-id.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
 const {
@@ -210,6 +214,20 @@ function checkPracticeKindOrFail(comment, issue) {
  */
 function checkValuesGuessesOrFail(comment, issue) {
 	const refusal = guessRefusal(issue.number, issue.labels, comment);
+	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
+}
+
+/**
+ * @param {string} comment
+ * @param {Issue} issue
+ */
+function checkConditionsOrFail(comment, issue) {
+	const refusal = conditionsRefusal(
+		issue.number,
+		issue.body,
+		comment,
+		buildGitTouchReader(worktreeRoot()),
+	);
 	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
 }
 
@@ -566,6 +584,7 @@ function main() {
 		checkPracticeKindOrFail(comment, issue);
 		checkValuesGuessesOrFail(comment, issue);
 		checkCompletableOrFail(issue, n);
+		checkConditionsOrFail(comment, issue);
 		checkCensusOrFail(comment, issue, n);
 		checkLandedOrFail(comment, n);
 	}
