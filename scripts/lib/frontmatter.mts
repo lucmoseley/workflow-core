@@ -2,7 +2,7 @@ import { entryAt } from "./list-entry.mts";
 
 const BLOCK_INDICATORS = new Set([">", "|", ">-", "|-"]);
 
-export type Frontmatter =
+type Frontmatter =
 	| { state: "closed"; text: string; body: string }
 	| { state: "unclosed"; body: string }
 	| { state: "none"; body: string };
