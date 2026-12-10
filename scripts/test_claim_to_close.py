@@ -203,7 +203,72 @@ def test_counts_responses_and_tool_calls(ticket):
 
 def test_review_round_runs_from_the_skill_call_to_the_last_reviewer(ticket):
     row, _ = ticket
-    assert (row["review_rounds"], row["review_wait_min"]) == (1, 3.17)
+    assert (row["review_rounds"], row["review_span_min"]) == (1, 3.17)
+
+
+def test_a_foreground_reviewer_is_review_blocked_time(ticket):
+    row, _ = ticket
+    assert row["review_blocked_min"] == 3.0
+
+
+def test_tests_run_while_the_axes_read_are_not_review_blocked(tmp_path, monkeypatch):
+    axis = (
+        "c5",
+        "Agent",
+        {
+            "subagent_type": "code-reviewer",
+            "description": "Standards",
+            "run_in_background": True,
+        },
+    )
+    notif = "<task-notification>\n<tool-use-id>c5</tool-use-id>\n</task-notification>"
+    records = ticket_session()[:2] + [
+        assistant(210, "m4", ("c4", "Skill", {"skill": "code-review"})),
+        result(212, "c4"),
+        assistant(220, "m5", axis),
+        result(222, "c5", "Async agent launched"),
+        assistant(230, "m6", ("c6", *bash("npm run test"))),
+        result(400, "c6"),
+        assistant(410, "m7", ("c7", *bash("git commit -m x"))),
+        result(440, "c7"),
+        assistant(450, "m8", stop="end_turn"),
+        {"type": "user", "timestamp": stamp(600), "message": {"content": notif}},
+        assistant(610, "m9", ("c9", *bash("node scripts/resolve-ticket.js 42"))),
+        result(620, "c9"),
+    ]
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert (row["review_span_min"], row["review_blocked_min"]) == (6.5, 2.5)
+
+
+def test_a_foreground_watch_on_a_review_artefact_is_review_blocked(
+    tmp_path, monkeypatch
+):
+    axis = (
+        "c5",
+        "Agent",
+        {
+            "subagent_type": "code-reviewer",
+            "description": "Standards",
+            "run_in_background": True,
+        },
+    )
+    watch = bash("node scripts/watch-artefact.js .claude/tmp/review-standards-s1.md")
+    notif = "<task-notification>\n<tool-use-id>c5</tool-use-id>\n</task-notification>"
+    records = ticket_session()[:2] + [
+        assistant(210, "m4", ("c4", "Skill", {"skill": "code-review"})),
+        result(212, "c4"),
+        assistant(220, "m5", axis),
+        result(222, "c5", "Async agent launched"),
+        assistant(230, "m6", ("c6", *bash("npm run test"))),
+        result(400, "c6"),
+        assistant(410, "m7", ("c7", *watch)),
+        result(590, "c7"),
+        {"type": "user", "timestamp": stamp(600), "message": {"content": notif}},
+        assistant(610, "m9", ("c9", *bash("node scripts/resolve-ticket.js 42"))),
+        result(620, "c9"),
+    ]
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert (row["review_span_min"], row["review_blocked_min"]) == (6.5, 3.0)
 
 
 def test_counts_job_dir_scratch_denies(ticket):
@@ -556,7 +621,8 @@ def row(**kw):
         "tool_responses": 10,
         "multi_call_responses": 0,
         "review_rounds": 1,
-        "review_wait_min": 5.0,
+        "review_span_min": 5.0,
+        "review_blocked_min": 5.0,
         "job_dir_scratch_denies": 1,
     }
     return {**base, **kw}
@@ -609,7 +675,7 @@ def after_row(**kw):
     return row(
         **{
             "tool_calls": 14,
-            "review_wait_min": 1.0,
+            "review_blocked_min": 1.0,
             "job_dir_scratch_denies": 0,
             "close": "2026-11-25T00:00:00Z",
             **kw,
@@ -622,6 +688,26 @@ def test_compare_passes_the_levers_whose_figures_moved(tmp_path, capsys):
     assert verdict(out["A"]).endswith("PASS")
     assert verdict(out["B"]).endswith("PASS")
     assert verdict(out["E"]).endswith("PASS")
+
+
+def test_lever_b_reads_review_blocked_time_with_the_span_as_context(tmp_path, capsys):
+    after = [after_row(review_span_min=9.0) for _ in range(100)]
+    out = compare(tmp_path, capsys, after)
+    assert verdict(out["B"]).endswith("PASS")
+    assert any("context: review-span minutes" in ln for ln in out["B"])
+
+
+def test_compare_refuses_rows_without_review_blocked_time(tmp_path):
+    old = {k: v for k, v in row().items() if k != "review_blocked_min"}
+    (tmp_path / "a.open.json").write_text(json.dumps({"until": "x", "open": []}))
+    with pytest.raises(SystemExit, match="b.jsonl has no review_blocked_min"):
+        c.main(
+            [
+                "--compare",
+                write_rows(tmp_path / "b.jsonl", [old]),
+                write_rows(tmp_path / "a.jsonl", [after_row()]),
+            ]
+        )
 
 
 def test_compare_withholds_review_wait_under_80_reviewed_tickets(tmp_path, capsys):
