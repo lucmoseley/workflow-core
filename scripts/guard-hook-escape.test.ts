@@ -85,6 +85,15 @@ describe("an escape set behind eval (#6785)", () => {
 	});
 });
 
+describe("an escape in a script bash reads from a pipe or /dev/stdin (#7530)", () => {
+	it.each([
+		"cat <<END | bash\nWFC_ALLOW_BRANCH=1 git commit\nEND",
+		"bash /dev/stdin <<END\nWFC_ALLOW_BRANCH=1 git commit\nEND",
+	])("refuses %j as it refuses bash <<END", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+});
+
 describe("an escape inside a double-quoted substitution (#6789)", () => {
 	it("refuses the substitution's run and passes the plain quoted text", () => {
 		expect(

@@ -27,7 +27,7 @@ const QUEUE_PROBE = path.join(import.meta.dirname, "..", "queue-probe.mts");
 export const unprobedLine = (error: unknown) =>
 	`--queue: the selection could not be probed (${error}) — the run waits for its slot (#1016).\n`;
 
-export function parseQueuePlan(value: unknown): QueuePlan | null {
+function parseQueuePlan(value: unknown): QueuePlan | null {
 	const plan = asObject(value);
 	const weight = asObject(plan?.weight);
 	if (!plan || !weight) return null;

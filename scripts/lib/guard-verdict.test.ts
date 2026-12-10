@@ -8,6 +8,7 @@ import {
 	ruleOrFallback,
 	walkVerdict,
 } from "./guard-verdict.js";
+import { noop } from "./noop.js";
 import type { Command } from "./shell-parse.js";
 import { parseCommand, walkCommands } from "./shell-parse.js";
 
@@ -33,7 +34,7 @@ describe("walkVerdict", () => {
 	it("answers the walk's refusal of a fallback-read command with the shared deny (#7141)", () => {
 		const out = walkVerdict(
 			parseCommand('x="a\nb"; echo hi; echo "\ngit s"', {}),
-			() => undefined,
+			noop,
 			{ ...VERDICT_PORTS, judged: (cmd: Command) => cmd.words[1] === "hi" },
 		);
 		expect(out).toEqual({

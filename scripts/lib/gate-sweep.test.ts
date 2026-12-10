@@ -13,6 +13,7 @@ import {
 	runReleaseDue,
 } from "./gate-sweep.js";
 import { SINCE_SKEW_MS } from "./gh.js";
+import { noop } from "./noop.js";
 import { launchBatch } from "./refill-batch.js";
 import { decideTick, type Launch } from "./refill-decide.js";
 import { buildSizedSeat, ticked } from "./refill-loop-fixture.ts";
@@ -459,7 +460,7 @@ describe("the store across ticks and restarts", () => {
 			file,
 			runCloses: noCloses,
 			runRoot: async () => ({ stdout }),
-			log: () => undefined,
+			log: noop,
 			cadenceMs: GATE_SWEEP_MS,
 		});
 		expect(restarted.startIfDue([WFC], NOW + GATE_SWEEP_MS - 1)).toBeNull();
@@ -489,7 +490,7 @@ describe("never inside a tick", () => {
 			runCloses: noCloses,
 			runRoot: (root: string) =>
 				runCheckGates(root, { env: process.env, script }),
-			log: () => undefined,
+			log: noop,
 			cadenceMs: GATE_SWEEP_MS,
 		});
 		let done = false;
@@ -643,7 +644,7 @@ describe("a judgement refused on admission stays queued (#5125)", () => {
 			env: {},
 			run: () => ({ failed: null, out }),
 			entriesOf: () => [],
-			sessionOf: () => undefined,
+			sessionOf: noop,
 			now: () => NOW,
 		});
 		dropTried(file, r.tried, throwOnLog);

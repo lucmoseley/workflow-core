@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { copyLibs, readProgramLibs } from "../lib-closure-fixture.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
+import { noop } from "./noop.js";
 import { makeProcRoot, writeCwd } from "./proc-fake.ts";
 import { REAL_PROC } from "./proc-root.mts";
 import { FIELD, parentInFields, readStatFields } from "./proc-stat.js";
@@ -257,7 +258,7 @@ describe("launchProgram", () => {
 			codeUpdater({
 				program: path.join(plugin, "refill-loop.js"),
 				codeDir,
-				log: () => undefined,
+				log: noop,
 			}),
 		).toBeNull();
 	});

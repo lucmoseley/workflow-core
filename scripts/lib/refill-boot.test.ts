@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { noop } from "./noop.js";
 import {
 	awaitLoopHold,
 	bootSparedJobs,
@@ -62,7 +63,7 @@ const bootResume = ({ control: c, damaged, stopped, pid, self }: Found) => {
 		note: (line) => noted.push(line),
 		bootId: () => "boot-b",
 		now: () => 9000,
-		updateState: () => undefined,
+		updateState: noop,
 		writeManagerRestart: (at) => told.push(at),
 		launch: () => ({ pid: 42, fetchError: null }),
 	});
@@ -201,7 +202,7 @@ describe("settleBootKilled, a same-boot restart (#4139)", () => {
 		io: {
 			jobStateOf: () => null,
 			resumeTargetOf: () => ({ sessionId: "s", cwd: "/" }),
-			log: () => undefined,
+			log: noop,
 		},
 	} as never;
 	const settle = (launch: object, registry = CLEAR) =>
@@ -259,7 +260,7 @@ describe("settleBootKilled, a boot (#3880)", () => {
 			io: {
 				jobStateOf: () => null,
 				resumeTargetOf: () => ({ sessionId: "s", cwd: "/" }),
-				log: () => undefined,
+				log: noop,
 			},
 		}) as never;
 	const settle = (agents: object[] | null, bootedAt?: number) =>
@@ -325,7 +326,7 @@ describe("a same-boot restart (#3971)", () => {
 		expect(isSameBoot(recorded, current)).toBe(same);
 	});
 
-	const unread = { jobStateOf: () => null, log: () => undefined };
+	const unread = { jobStateOf: () => null, log: noop };
 
 	it("takes a marker from this boot as the restart", () => {
 		expect(
@@ -363,7 +364,7 @@ describe("a tick just before a same-boot restart's marker (#4145)", () => {
 			"b",
 			{
 				jobStateOf: () => (jobState === null ? null : { state: jobState }),
-				log: () => undefined,
+				log: noop,
 			},
 		);
 	const seen = {
@@ -372,7 +373,7 @@ describe("a tick just before a same-boot restart's marker (#4145)", () => {
 		io: {
 			jobStateOf: () => null,
 			resumeTargetOf: () => ({ sessionId: "s", cwd: "/" }),
-			log: () => undefined,
+			log: noop,
 		},
 	} as never;
 

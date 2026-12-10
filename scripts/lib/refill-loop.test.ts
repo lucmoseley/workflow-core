@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AS_ROOT, freshSandbox, ledger, store } from "./arbiter-testkit.ts";
+import { noop } from "./noop.js";
 import { buildStatusLines } from "./refill-commands.js";
 import { decideTick } from "./refill-decide.js";
 import {
@@ -1796,7 +1797,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 					return lastRunOn;
 				},
 				updateState: stateFileFake(loopStateOf(null), writes),
-				log: () => undefined,
+				log: noop,
 				now: () => NOW,
 			},
 		);

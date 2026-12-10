@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { expandChanged, readCommittedEdges } from "./lib/changed-selection.js";
 import { isFullRunArgv, launchRoute } from "./lib/launch-route.js";
+import { noop } from "./lib/noop.js";
 import { present } from "./lib/present-testkit.ts";
 import { writeEnviron } from "./lib/proc-fake.ts";
 import {
@@ -819,13 +820,13 @@ describe("`--retest`, the re-run of named tests (#1860)", () => {
 			},
 			fs: {
 				readFileSync: () => "",
-				writeFileSync: () => undefined,
-				unlinkSync: () => undefined,
+				writeFileSync: noop,
+				unlinkSync: noop,
 			},
 			probeConfig: "/tmp/probe.mts",
 			loadEdges: () => ({}),
 			renderEdges: render,
-			err: { write: () => undefined },
+			err: { write: noop },
 		});
 
 	it("runs the named tests alone, and attests no path an unrun test reads", () => {
@@ -849,7 +850,7 @@ describe("`--retest`, the re-run of named tests (#1860)", () => {
 					throw new Error("ENOENT");
 				},
 				renderEdges: () => ({}),
-				err: { write: () => undefined },
+				err: { write: noop },
 			}),
 		);
 		expect(got.argv).toEqual(["--passWithNoTests", "a.test.ts"]);

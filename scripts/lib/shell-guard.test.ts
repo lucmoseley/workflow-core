@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import browser from "./browser-profile.js";
+import { noop } from "./noop.js";
 import practice from "./practice-note.js";
 import { buildHostPorts } from "./shell-guard-host.js";
 
@@ -148,7 +149,7 @@ describe("the host port", () => {
 		const { ctx } = ctxFor({ command: TRIGGERED }, "Bash");
 		const hosted = {
 			...(ctx as object),
-			...buildHostPorts({ root: home, log: () => undefined }),
+			...buildHostPorts({ root: home, log: noop }),
 		} as never;
 		expect(browser.decide(TRIGGERED, hosted)).toEqual({
 			deny: expect.stringContaining(

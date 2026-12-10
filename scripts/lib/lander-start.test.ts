@@ -100,7 +100,7 @@ describe("launcherName (#2478)", () => {
 			{ sessionId: "bbbbbbbb-2" },
 		],
 	});
-	const noPause = () => undefined;
+	const noPause = noop;
 
 	it("names the launching session by its claude agents name", () => {
 		expect(launcherName(buildListing, "aaaaaaaa-1", noPause)).toBe(

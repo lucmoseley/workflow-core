@@ -15,6 +15,7 @@ import {
 	type UnlistedDir,
 	type UnlistedRead,
 } from "./concurrency.js";
+import { noop } from "./noop.js";
 import {
 	CHECKOUTS_HELD,
 	type Decision,
@@ -928,7 +929,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 					runReview: (lastRunOn) => lastRunOn,
 					updateState: stateFileFake(state, []),
 					readOmittedDirs: () => [],
-					log: () => undefined,
+					log: noop,
 					now: () => T0,
 				},
 			);
