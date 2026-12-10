@@ -13295,6 +13295,7 @@ describe("a prefix assignment outlives the builtin that exports or freezes its n
 		["w=gh; v=ls; w=$v export v=gh w; $w pr create", ["ls", "pr", "create"]],
 		["w=ls; w=gh v=$w export v; $v pr create", ["gh", "pr", "create"]],
 		["w=g; w+=h export w; $w pr create", ["$w", "pr", "create"]],
+		["w=g; w+=h v=$w export v; $v pr create", ["$v", "pr", "create"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});
