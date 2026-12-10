@@ -3,7 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PayloadFault, payloadsOf, replayMoved } from "./census-replay.mts";
+import {
+	entryProgramsOf,
+	PayloadFault,
+	payloadsOf,
+	replayMoved,
+} from "./census-replay.mts";
 import { NO_CEILING } from "./git-ceiling.js";
 import { identityRepoTemplate } from "./git-fixture.ts";
 import { gitIn, writeIn } from "./repo-tree-testkit.ts";
@@ -67,6 +72,35 @@ describe("payloadsOf (#7020)", () => {
 	])("refuses %s", (_, raw, message) => {
 		expect(() => payloadsOf("g.js", raw)).toThrow(PayloadFault);
 		expect(() => payloadsOf("g.js", raw)).toThrow(message);
+	});
+});
+
+describe("entryProgramsOf (#7479)", () => {
+	it("reads the program each payload's argv runs, past node's own flags", () => {
+		expect(
+			entryProgramsOf([
+				{ argv: ["node", "scripts/guard-dispatch.js", "--only", "g"] },
+				{ argv: ["node", "--no-warnings", "./scripts/run.js"] },
+				{ argv: ["scripts/guard.sh"] },
+			]),
+		).toEqual([
+			"scripts/guard-dispatch.js",
+			"scripts/run.js",
+			"scripts/guard.sh",
+		]);
+	});
+
+	it("reads no program from inline code, an absolute path or a malformed payload", () => {
+		expect(
+			entryProgramsOf([
+				{ argv: ["node", "-e", "require('./scripts/x.js')"] },
+				{ argv: ["/usr/bin/env", "x"] },
+				{ argv: ["$TREE/scripts/x.js"] },
+				{ name: "no argv" },
+				"not a payload",
+			]),
+		).toEqual([]);
+		expect(entryProgramsOf(undefined)).toEqual([]);
 	});
 });
 

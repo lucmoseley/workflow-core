@@ -9,7 +9,12 @@ const { NO_CEILING } = require("./git-ceiling.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
 const { asObject } = require("./json-shape.mts");
 const { hasLine } = require("./marker-line.js");
-const { parseEdges, walkReach, walkReachAll } = require("./guard-reach.js");
+const {
+	isTopLevel,
+	parseEdges,
+	walkReach,
+	walkReachAll,
+} = require("./guard-reach.js");
 const {
 	firstUnreadInjection,
 	namesAnEmission,
@@ -536,7 +541,11 @@ function readComposed(snap, rel, code, ruleFiles) {
 	};
 }
 
-const DATA_EDGES = /** @type {const} */ ([...MODULE_EDGES, "dirname-path"]);
+const DATA_EDGES = /** @type {const} */ ([
+	...MODULE_EDGES,
+	"dirname-path",
+	"root-file",
+]);
 
 /**
  * #7020
@@ -613,14 +622,18 @@ function digestAt(snap, rel) {
  */
 
 /**
+ * @typedef {(rel: string) => string[]} EntriesOf
+ */
+
+/**
  * @param {string} root
  * @param {string[]} rels
- * @param {string} [rev]
- * @param {CensusReadOpts} [opts]
+ * @param {string} rev
+ * @param {CensusReadOpts & { entriesOf: EntriesOf }} opts
  * @returns {(file: string) => Reader[]}
  */
-function guardsChangedBy(root, rels, rev, opts) {
-	return readersAt(() => readSnapshot(root, rev ?? "HEAD", opts), rels);
+function guardsChangedBy(root, rels, rev, { entriesOf, ...opts }) {
+	return readersAt(() => readSnapshot(root, rev, opts), rels, entriesOf);
 }
 
 /**
@@ -636,16 +649,17 @@ function guardsChangedAt(snapOf, rels) {
 /**
  * @param {() => Snapshot} snapOf
  * @param {string[]} rels
+ * @param {EntriesOf} [entriesOf]
  * @returns {(file: string) => Reader[]}
  */
-function readersAt(snapOf, rels) {
+function readersAt(snapOf, rels, entriesOf = () => []) {
 	const anchored = new Set(rels);
 	/** @type {Map<string, Reader[]> | undefined} */
 	let readers;
 	return (file) => {
 		if (anchored.has(file)) return [{ rel: file, unhashed: false }];
 		if (!isUnder(file, [RULES_DIR]) && !isReachInput(file)) return [];
-		readers ??= inputReaders(snapOf(), rels);
+		readers ??= inputReaders(snapOf(), rels, entriesOf);
 		return readers.get(file) ?? [];
 	};
 }
@@ -653,10 +667,20 @@ function readersAt(snapOf, rels) {
 /**
  * @param {Snapshot} snap
  * @param {string[]} rels
+ * @param {EntriesOf} entriesOf
  * @returns {Map<string, Reader[]>}
  */
-function inputReaders(snap, rels) {
+function inputReaders(snap, rels, entriesOf) {
 	prefetchReach([[snap, rels]]);
+	/** @type {Map<string, string[]>} */
+	const entryReach = new Map();
+	/** @param {string[]} entries */
+	const reachOf = (entries) => {
+		const key = entries.join("\0");
+		const known = entryReach.get(key) ?? readEntryReach(snap, entries);
+		entryReach.set(key, known);
+		return known;
+	};
 	/** @type {Map<string, Reader[]>} */
 	const readers = new Map();
 	for (const rel of rels) {
@@ -665,13 +689,34 @@ function inputReaders(snap, rels) {
 			...(inputs?.libs.keys() ?? []),
 			...(inputs?.ruleFiles ?? []),
 		]);
-		for (const file of new Set([...hashed, ...(inputs?.unhashed ?? [])]))
+		const unhashed = [
+			...(inputs?.unhashed ?? []),
+			...reachOf([...new Set(entriesOf(rel))].sort()),
+		];
+		for (const file of new Set([...hashed, ...unhashed]))
 			readers.set(file, [
 				...(readers.get(file) ?? []),
 				{ rel, unhashed: !hashed.has(file) },
 			]);
 	}
 	return readers;
+}
+
+/**
+ * #7479
+ * @param {Snapshot} snap
+ * @param {string[]} entries
+ * @returns {string[]}
+ */
+function readEntryReach(snap, entries) {
+	const present = entries.filter((rel) => readAt(snap, rel) !== null);
+	if (present.length === 0) return [];
+	const { modules } = readDeeperReach(snap, present);
+	return [
+		...present,
+		...modules,
+		...readDataInputs(snap, [...present, ...modules]),
+	];
 }
 
 /**
@@ -767,7 +812,10 @@ function readRowsExpiredByTicket(
 
 /** @param {string} file */
 const isReachInput = (file) =>
-	isProgramPath(file) || file === MANIFEST_REL || isUnder(file, [SCRIPTS_DIR]);
+	isProgramPath(file) ||
+	file === MANIFEST_REL ||
+	isUnder(file, [SCRIPTS_DIR]) ||
+	isTopLevel(file);
 
 /** @param {string} text */
 const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
