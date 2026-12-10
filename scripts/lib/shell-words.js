@@ -1201,9 +1201,8 @@ function stepEnvEscape(split, next) {
  * @param {RunEnv} run
  */
 function carriesVar(name, leading, run) {
-	const last = envReadings(name, leading, run)[0].words.findLast((w) =>
-		w.startsWith(`${name}=`),
-	);
+	const [afterLast] = envReadings(name, leading, run);
+	const last = afterLast.words.findLast((w) => w.startsWith(`${name}=`));
 	return last !== undefined && last.length > name.length + 1;
 }
 
@@ -1214,7 +1213,7 @@ function carriesVar(name, leading, run) {
  * @param {string} name
  * @param {string[]} leading
  * @param {RunEnv} run
- * @returns {[EnvReading] | [EnvReading, EnvReading]}
+ * @returns {[afterLast: EnvReading] | [afterLast: EnvReading, afterSure: EnvReading]}
  */
 function envReadings(name, leading, run) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
