@@ -22,7 +22,7 @@ const refusal = (reason, prelude) =>
 /**
  * @typedef {{ name: string, text: string }} Latch
  * @typedef {{ deny?: string, context?: string, launch?: Launch["launch"],
- *   latches: Latch[], overRoom?: boolean }} Rendered
+ *   latches: Latch[], droppedText?: string }} Rendered
  * @typedef {PortEnv & { name: string, room?: () => number,
  *   corePaths?: (text: string) => string }} RenderAt
  */
@@ -41,7 +41,7 @@ function render(decision, at) {
 	if (!at.room || context.length <= at.room())
 		return { context, latches: decision.latchWrites ?? [] };
 	at.log("a core's context overran the persist room — dropped");
-	return { latches: [], overRoom: true };
+	return { latches: [], droppedText: context };
 }
 
 /**
@@ -64,7 +64,7 @@ function renderInjection(
 	const overRoom = !!prelude && !!room && prelude.length > room();
 	if (overRoom) log("a core's prelude overran the persist room");
 	const kept = overRoom ? "" : prelude;
-	const flagged = overRoom ? { overRoom } : {};
+	const flagged = overRoom ? { droppedText: prelude } : {};
 	const key = agentKey(payload);
 	if (!key) {
 		log("no session_id in payload — rule injection skipped");

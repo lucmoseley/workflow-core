@@ -1,4 +1,5 @@
 const { OWED_FLOOR_DAYS } = require("./stale-run-plan.js");
+const { buildLineRe } = require("./marker-line.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { byKind, incidentTitle, isOver } = require("./earlyoom-kills.js");
 const { buildEpisodeTitle, countKilled } = require("./process-runaways.js");
@@ -93,7 +94,7 @@ function parseHistoryCursor(reviews, repo) {
 
 /** @param {{body: string}[]} comments */
 function parseOneWayDoor(comments) {
-	const door = /^[ \t]*\*\*Door:\*\*(.*)$/m;
+	const door = buildLineRe("Door", "(.*)$");
 	for (const { body } of [...comments].reverse()) {
 		const m = door.exec(body ?? "");
 		if (!m) continue;

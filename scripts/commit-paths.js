@@ -4,6 +4,7 @@
 const { spawn, spawnSync } = require("node:child_process");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const { spawnGitSync } = require("./lib/git.js");
+const { childStatus } = require("./lib/signal-status.js");
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
@@ -209,7 +210,11 @@ function git(args, index, input, extra) {
 		input,
 	});
 	if (r.error) fail(`could not run git (${r.error.message})`, touched ? 3 : 2);
-	return { status: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
+	return {
+		status: childStatus(r.status, r.signal, 1),
+		stdout: r.stdout,
+		stderr: r.stderr,
+	};
 }
 
 /** @param {number} ms */

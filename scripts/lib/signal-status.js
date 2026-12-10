@@ -28,7 +28,8 @@ function childStatus(code, signal, otherwise) {
  * @returns {number | null}
  */
 function statusSignal(status) {
-	return status > SHELL_SIGNAL_BASE ? status - SHELL_SIGNAL_BASE : null;
+	const n = status - SHELL_SIGNAL_BASE;
+	return n > 0 && Object.values(constants.signals).includes(n) ? n : null;
 }
 
 module.exports = { childStatus, signalStatus, statusSignal };

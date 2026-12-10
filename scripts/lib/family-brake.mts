@@ -2,6 +2,7 @@ import { FAMILY_BRAKE_LABEL } from "./family-brake-label.mts";
 import { type GhRun, parseErrLine } from "./gh.js";
 import { isScriptOrigin, originLabel, originOfLabels } from "./issue-origin.js";
 import { labelNames, objectsOrThrow, stringOrNull } from "./json-shape.mts";
+import { buildLineRe } from "./marker-line.js";
 import { requiredGroup } from "./regex-group.mts";
 import { docCitation, docPath } from "./script-path.js";
 import { buildStandaloneLine } from "./standalone-line.js";
@@ -25,8 +26,8 @@ const BRAKE_LIST_LIMIT = 100;
 export const LIST_LIMIT = 1000;
 export const DAY_MS = 86_400_000;
 
-const AREA_LINE = /^\*\*Area:\*\*\s*`([^`\n]+)`/m;
-const REACHED_LINE = /^[ \t]*\*\*Reached by:\*\*(.*)$/m;
+const AREA_LINE = buildLineRe("Area", "`([^`\\n]+)`");
+const REACHED_LINE = buildLineRe("Reached by", "(.*)$");
 const REACH_FORM =
 	/^[ \t]*`([^`\n]+)`[ \t]+in session[ \t]+`?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`?/;
 const PLACEHOLDER = /^(?:<[^>]*>|n\/?a|none|tbd|todo|\.{3}|…|command|cmd)$/i;
@@ -480,7 +481,7 @@ export function routeFinding(
 	}
 }
 
-const FINDING_COMMENT = /^\*\*Finding:\*\*(.+)$/m;
+const FINDING_COMMENT = buildLineRe("Finding", "(.+)$");
 const DISPOSED = /filed #\d+|\bfolded\b|\bdeclined\b/i;
 
 export function brakeCloseRefusal(

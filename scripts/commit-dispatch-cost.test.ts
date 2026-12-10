@@ -127,6 +127,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/list-entry.mts",
 			"lib/machine-mirrored-rules.js",
 			"lib/main-checkout.js",
+			"lib/marker-line.js",
 			"lib/marker-root.js",
 			"lib/materialise-plugin.js",
 			"lib/merge-heads.js",

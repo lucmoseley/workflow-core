@@ -720,6 +720,20 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		);
 	});
 
+	it("claims a stem once for the session, refusing the same prompt sent again (#7432, #7369)", () => {
+		const call = buildAgent({
+			prompt: ready(`Do the work.\nArtefact: ${dir}/x.md`),
+		});
+		const first = emission(call, quiet);
+		expect(first).not.toHaveProperty("permissionDecision");
+		expect(first.additionalContext).toContain("names its artefact");
+		const again = emission(call, quiet);
+		expect(again.permissionDecision).toBe("deny");
+		expect(again.permissionDecisionReason).toContain(
+			"an earlier send this session claimed its stem",
+		);
+	});
+
 	it("tells a background job to hold its turn on the watch's own ceiling", () => {
 		const file = `${dir}/x.md`;
 		const out = emission(

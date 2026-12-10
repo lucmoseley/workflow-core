@@ -9,6 +9,7 @@ const { isUnder } = require("./is-under.mts");
 const { runEnd } = require("./backtick-run.js");
 
 const SHA = `\`?(${SHA_SHAPE})(?![0-9a-z])\`?`;
+// #7385
 const RECORD_HEAD = "\\*\\*Review findings:\\*\\*";
 const REVIEWED_TREE = `reviewed\\s+${SHA}`;
 const PATHS_CLAUSE = ",[ \\t]*paths[ \\t]+([^\\n]+)";

@@ -872,7 +872,7 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, number>} bodyLifted
  * @property {Map<number, LiftedFrom>} liftedFrom
  * @property {Map<number, string[]>} expandingBodies
- * @property {Map<number, string[]>} heredocBodies
+ * @property {Map<number, HeredocBody[]>} heredocBodies
  * @property {number} conditional
  * @property {Join[]} joins
  * @property {boolean[]} lifted
@@ -883,7 +883,7 @@ const isWriteRedirect = (kind) =>
  * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
  * @typedef {{ kind: "unread" } | { kind: "env", name: string, before: string, after: string }} EnvSplice
  * @typedef {{ splices: EnvSplice[], scriptEnd: number, launchAt: number | null }} UnreadSplices
- * @typedef {Pick<SegmentList, "segments" | "joins">} SegmentRead
+ * @typedef {Pick<SegmentList, "segments" | "joins" | "liftedFrom">} SegmentRead
  */
 
 /**
@@ -1185,7 +1185,7 @@ function parseOnce(subject, spans) {
 	const liftedFrom = new Map();
 	/** @type {Map<number, string[]>} */
 	const expandingBodies = new Map();
-	/** @type {Map<number, string[]>} */
+	/** @type {Map<number, HeredocBody[]>} */
 	const heredocBodies = new Map();
 	/** @type {Map<number, HeldChain>} */
 	const chains = new Map();
@@ -1490,7 +1490,7 @@ const withLifted = (joined, spans) => [
 ];
 
 /**
- * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanding: string[], heredocs: string[], own: JoinedSegment }} LiftedRun
+ * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], expanding: string[], heredocs: HeredocBody[], own: JoinedSegment }} LiftedRun
  */
 
 /**
@@ -1514,7 +1514,7 @@ function liftedRuns(masked, lineJoins, { inOrder, stray }, spans) {
 				liftInner(substitutionsFrom(text, 0, { quoted: false }), spans),
 			),
 			expanding,
-			heredocs: inOrder.slice(from, next).map((body) => body.text),
+			heredocs: inOrder.slice(from, next),
 			own,
 		};
 	});
@@ -3226,7 +3226,8 @@ function openScopeCount(masked) {
 /** #6649, #6681 @param {string} masked @returns {number[]} */
 function scopeSteps(masked) {
 	const segments = flatSegments(masked);
-	return scopeMarks({ segments, joins: parseJoins(masked) }).map(scopeStep);
+	const joins = parseJoins(masked);
+	return scopeMarks({ segments, joins, liftedFrom: new Map() }).map(scopeStep);
 }
 
 /** @param {string} line @param {number} backtickPasses */
@@ -3436,8 +3437,12 @@ function recordScriptSplices(tracker, wordFrom) {
 	return { text: value.text, outer: [...value.outer, ...probes] };
 }
 
-/** @param {string} word @param {string[]} spans @param {SpliceWord | null} splice */
-function closedPiecesValue(word, spans, splice) {
+/**
+ * #7362
+ * @param {string} word @param {string[]} spans @param {SpliceWord | null} splice
+ * @param {boolean} [substitutes]
+ */
+function closedPiecesValue(word, spans, splice, substitutes = false) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
@@ -3451,7 +3456,7 @@ function closedPiecesValue(word, spans, splice) {
 	};
 	/** @param {string} raw @param {boolean} double */
 	const add = (raw, double) => {
-		const expanded = expandWordText(raw, double, splice);
+		const expanded = expandWordText(raw, double, splice, substitutes);
 		append(expanded.text, expanded.openName);
 		outer.push(...expanded.outer);
 	};
@@ -3495,8 +3500,11 @@ function isInOpenScope(text) {
 	return walk.isInScope();
 }
 
-/** @param {string} raw @param {boolean} double @param {SpliceWord | null} splice */
-function expandWordText(raw, double, splice) {
+/**
+ * @param {string} raw @param {boolean} double @param {SpliceWord | null} splice
+ * @param {boolean} [substitutes]
+ */
+function expandWordText(raw, double, splice, substitutes = false) {
 	let text = "";
 	/** @type {string[]} */
 	const outer = [];
@@ -3509,7 +3517,7 @@ function expandWordText(raw, double, splice) {
 		at >= 0;
 		at = specialFrom(raw, i, special)
 	) {
-		const step = expandedAt(raw, at, double, splice);
+		const step = expandedAt(raw, at, { double, splice, substitutes });
 		text += raw.slice(i, at) + step.text;
 		if (step.runs !== null) outer.push(step.runs);
 		i = step.end;
@@ -3542,18 +3550,20 @@ function expandedName(raw, end, name, { double, splice }) {
 	if (splice)
 		return { text: splice({ name, written, double }), end, runs: null };
 	const escaped =
-		raw.charAt(end) === "\\" ? expandedAt(raw, end, double, null).text : null;
+		raw.charAt(end) === "\\"
+			? expandedAt(raw, end, { double, splice: null }).text
+			: null;
 	return escaped === "" || NAME_CHAR.test(escaped?.charAt(0) ?? "")
 		? { text: written, end, runs: null }
 		: { text: `$${name}`, end, runs: null, name };
 }
 
 /**
- * @param {string} raw @param {number} at @param {boolean} double
- * @param {SpliceWord | null} splice
+ * @param {string} raw @param {number} at
+ * @param {{ double: boolean, splice: SpliceWord | null, substitutes?: boolean }} how
  * @returns {{ text: string, end: number, runs: string | null, name?: string }}
  */
-function expandedAt(raw, at, double, splice) {
+function expandedAt(raw, at, { double, splice, substitutes = false }) {
 	const c = raw.charAt(at);
 	const next = raw.charAt(at + 1);
 	if (c === "\\")
@@ -3580,7 +3590,15 @@ function expandedAt(raw, at, double, splice) {
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
 	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
-	if (runs) return { text: EMPTY_SUBSTITUTION, end, runs: expansion };
+	if (runs)
+		return {
+			text:
+				splice && substitutes
+					? splice({ name: null, written: expansion, double })
+					: EMPTY_SUBSTITUTION,
+			end,
+			runs: expansion,
+		};
 	const braced = BRACED_NAME_RE.exec(expansion);
 	const bracedName = braced && requiredGroup(braced, 1, BRACED_NAME_RE);
 	return {
@@ -4128,6 +4146,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {number[]} callers
  * @property {() => string[]} chained
  * @property {ScriptNest | null} nest
+ * @property {boolean} keyword - #7357
  */
 
 /**
@@ -4163,6 +4182,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {{ onSpent: () => void }} [everyPass]
  * @property {FallbackPath | null} [fallback]
  * @property {Descend} [descend]
+ * @property {boolean} [keyword] - #7357
  */
 
 /**
@@ -5800,6 +5820,8 @@ function walkNest(parsed, fn, ports, within) {
 		ports.launch?.lastpipe || inheritsLastpipeEnv
 			? { ...parsed, launchedLastpipe: /** @type {const} */ (true) }
 			: parsed;
+	const keyword =
+		ports.keyword === true || isKeywordMaybeOn(parsed.subject, ports.vars);
 	const walk = buildWalk(launched, ports.vars, seed, false);
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
@@ -5842,6 +5864,7 @@ function walkNest(parsed, fn, ports, within) {
 				cwds: walk.dirs.dirs,
 				runs: commandRuns(own, walk.dirs.dirs, {
 					isLastpipeEnvOn,
+					keyword,
 					scope,
 					isDir: ports.isDir,
 					stdin: () => commandStdin(walk.parsed, scope, { redirs, segIdx }),
@@ -5883,6 +5906,7 @@ function walkNest(parsed, fn, ports, within) {
 				chained: () =>
 					chainAt(parsed, segIdx).members.map((m) => parsed.segments[m] ?? ""),
 				nest: nestOf(within, own, scope.spans),
+				keyword,
 			};
 			refused = visitDescending(cmd, fn, ports);
 			if (refused !== null) return;
@@ -5945,6 +5969,7 @@ function descendScripts(cmd, fn, ports, descend) {
 				launch: script.launch,
 				fallback: script.fallback,
 				descend: unread ? {} : descend,
+				keyword: cmd.keyword,
 			},
 			{
 				outer: cmd.nest?.outer ?? cmd,
@@ -6056,14 +6081,36 @@ function fedText(parsed, scope, { redirs, segIdx }) {
 		(r) => r.fd === "0" && !isStdinPassing(r, parsed.spans),
 	);
 	if (fed === undefined) return null;
+	const splice = outerUnknownSplice(scope);
 	if (fed.kind === "here-string")
-		return { text: literal(fed.target, parsed.spans).text };
+		return {
+			text: closedPiecesValue(fed.target, parsed.spans, splice, true).text,
+		};
 	if (fed.kind !== "heredoc") return { text: null };
 	const nth = redirects
 		.slice(0, redirects.indexOf(fed))
 		.filter((r) => r.kind === "heredoc").length;
-	return { text: parsed.heredocBodies.get(segIdx)?.[nth] ?? null };
+	const body = parsed.heredocBodies.get(segIdx)?.[nth];
+	if (body === undefined) return { text: null };
+	return {
+		text: body.expands ? outerExpandedBody(body.text, splice) : body.text,
+	};
 }
+
+/** #7362 @param {Scope} scope @returns {SpliceWord} */
+const outerUnknownSplice =
+	(scope) =>
+	({ name }) =>
+		(name === null ? null : lookupVar(name, scope, "verbatim")) ??
+		UNKNOWN_IN_SCRIPT;
+
+/** #7362 @param {string} text @param {SpliceWord} splice */
+const outerExpandedBody = (text, splice) =>
+	expandWordText(keepBackslashQuote(text), true, splice, true).text;
+
+/** #7362 @param {string} text */
+const keepBackslashQuote = (text) =>
+	text.replace(/\\([\s\S])/g, (pair, c) => (c === '"' ? '\\\\"' : pair));
 
 const STDIN_PATHS = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
 
@@ -6163,13 +6210,13 @@ function callSites(parsed, def) {
 /**
  * @param {string[]} words
  * @param {import("./shell-dirs.js").Dirs} cwds
- * @param {{ isLastpipeEnvOn: () => boolean, scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null, prefix: LaunchPrefix }} at
+ * @param {{ isLastpipeEnvOn: () => boolean, keyword: boolean, scope: Scope, isDir: (path: string) => boolean, stdin: () => string | null, prefix: LaunchPrefix }} at
  * @returns {(judged?: string[]) => [CommandRun, ...CommandRun[]]}
  */
 function commandRuns(
 	words,
 	cwds,
-	{ isLastpipeEnvOn, scope, isDir, stdin, prefix },
+	{ isLastpipeEnvOn, keyword, scope, isDir, stdin, prefix },
 ) {
 	/** @type {Map<string, [CommandRun, ...CommandRun[]]>} */
 	const byJudged = new Map();
@@ -6198,6 +6245,7 @@ function commandRuns(
 		const [first, ...later] = unwrap(words, scope.spans, judged, {
 			stdin: stdin(),
 			lastpipeEnv: isLastpipeEnvOn(),
+			keyword,
 		});
 		/** @type {[CommandRun, ...CommandRun[]]} */
 		const runs = [withDirs(first), ...later.map(withDirs)];
@@ -8342,10 +8390,11 @@ function scanCaseWords(parsed, extglobOn) {
  * @param {CaseScan} scan @param {SegmentRead} parsed
  * @param {string} segment @param {number} i
  */
-function markCaseWord(scan, { segments, joins }, segment, i) {
+function markCaseWord(scan, { segments, joins, liftedFrom }, segment, i) {
 	const startsCommand = scan.commandNext;
 	scan.commandNext = false;
-	if (segment === SCOPE_OPEN) return patternOpen(scan, textBefore(segments, i));
+	if (segment === SCOPE_OPEN)
+		return patternOpen(scan, textBefore(segments, i), liftedFrom.has(i));
 	if (segment === SCOPE_CLOSE) {
 		const { kind } = functionParens(segments, i);
 		return patternClose(scan, isFunctionDefinition(kind, scan.extglobOn));
@@ -8370,10 +8419,10 @@ function ownCase({ cases, depth }) {
 	return top?.depth === depth ? top : undefined;
 }
 
-/** @param {CaseScan} scan @param {string} before */
-function patternOpen(scan, before) {
+/** #7358 @param {CaseScan} scan @param {string} before @param {boolean} opensLift */
+function patternOpen(scan, before, opensLift) {
 	const own = ownCase(scan);
-	if (own?.at !== "pattern" || SUBSTITUTION_SIGIL.test(before)) {
+	if (own?.at !== "pattern" || opensLift || SUBSTITUTION_SIGIL.test(before)) {
 		scan.depth++;
 		return false;
 	}
@@ -9755,6 +9804,24 @@ function parseShoptAllexport(args) {
 	if (flags.includes("s")) return true;
 	return flags.includes("u") ? false : null;
 }
+
+const KEYWORD_QUOTE_MARKS = /\\\n|\$(?=['"])|['"\\]/g;
+const KEYWORD_SETTER = new RegExp(
+	[
+		"(^|[^A-Za-z0-9_])(keyword|SHELLOPTS)([^A-Za-z0-9_]|$)",
+		"(^|[\\s=;&|(`])-[A-Za-z]*[k$`]",
+		"(^|[\\s;&|(`])set[ \\t][^;&|\\n)]*[$`]",
+		`(^|[\\s;&|(\`/])(${SHELLS.join("|")})[ \\t]+[$\`]`,
+	].join("|"),
+);
+
+/**
+ * #7357
+ * @param {string} subject @param {Record<string, string | undefined>} vars
+ */
+const isKeywordMaybeOn = (subject, vars) =>
+	/(^|:)keyword(:|$)/.test(vars.SHELLOPTS ?? "") ||
+	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
 
 /** @param {(string | null)[]} options */
 const isXtraceMaybeSet = (options) =>
@@ -12037,14 +12104,14 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @param {string[]} words
  * @param {string[]} spans
  * @param {string[]} [judged]
- * @param {{ stdin?: string | null, lastpipeEnv?: boolean, fromArgv?: boolean }} [launch]
+ * @param {{ stdin?: string | null, lastpipeEnv?: boolean, fromArgv?: boolean, keyword?: boolean }} [launch]
  * @returns {[Unwrapped, ...Unwrapped[]]}
  */
 function unwrap(
 	words,
 	spans,
 	judged = [],
-	{ stdin = null, lastpipeEnv = false, fromArgv = false } = {},
+	{ stdin = null, lastpipeEnv = false, fromArgv = false, keyword = false } = {},
 ) {
 	/** @type {PendingRun[]} */
 	const pending = [];
@@ -12058,12 +12125,20 @@ function unwrap(
 		pending,
 		stdin,
 		fromArgv,
+		keyword,
 	});
 	/** @type {Unwrapped[]} */
 	const later = [];
 	for (let run = pending.shift(); run !== undefined; run = pending.shift())
 		later.push(
-			stripRun(run, { spans, judged, pending, stdin: run.stdin, fromArgv }),
+			stripRun(run, {
+				spans,
+				judged,
+				pending,
+				stdin: run.stdin,
+				fromArgv,
+				keyword,
+			}),
 		);
 	return [first, ...later];
 }
@@ -12080,11 +12155,11 @@ function unwrapArgv(argv) {
 
 /**
  * @param {Unwrapped & Pick<PendingRun, "wordAt">} run
- * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null, fromArgv: boolean }} with
+ * @param {{ spans: string[], judged: string[], pending: PendingRun[], stdin: string | null, fromArgv: boolean, keyword: boolean }} with
  * @returns {Unwrapped}
  */
-function stripRun(run, { spans, judged, pending, stdin, fromArgv }) {
-	const st = buildStrip(run, judged, pending, { stdin, fromArgv });
+function stripRun(run, { spans, judged, pending, stdin, fromArgv, keyword }) {
+	const st = buildStrip(run, judged, pending, { stdin, fromArgv, keyword });
 	stripWrappers(st, spans);
 	return {
 		words: st.ws,
@@ -12182,19 +12257,20 @@ const buildBareRun = (words) => ({
  * @param {Unwrapped & Pick<PendingRun, "wordAt">} run
  * @param {string[]} judged
  * @param {PendingRun[]} pending
- * @param {{ stdin?: string | null, fromArgv?: boolean }} [launch]
+ * @param {{ stdin?: string | null, fromArgv?: boolean, keyword?: boolean }} [launch]
  * @returns {Strip}
  */
 const buildStrip = (
 	run,
 	judged,
 	pending,
-	{ stdin = null, fromArgv = false } = {},
+	{ stdin = null, fromArgv = false, keyword = false } = {},
 ) => ({
 	ws: [...run.words],
 	wordAt:
 		run.wordAt ?? run.words.map((_, i) => (run.launched === null ? i : null)),
 	fromArgv,
+	keyword,
 	judged,
 	inEnv: false,
 	unplacedReset: run.unplacedReset ?? false,
@@ -12251,6 +12327,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {string[]} ws
  * @property {(number | null)[]} wordAt
  * @property {boolean} fromArgv #7250
+ * @property {boolean} keyword #7357
  * @property {number[][]} typedWrappers
  * @property {(number | null)[]} stepAt
  * @property {string[]} judged
@@ -12337,14 +12414,15 @@ function isSetInScript(vars, head) {
 const hasNoOuterExpansion = (head) => !head.includes(UNKNOWN_IN_SCRIPT);
 
 /**
- * #7209, #7349
+ * #7209, #7349, #7357
  * @param {Strip} st @param {string} first @param {string[]} spans
  * @returns {"done"}
  */
 function queuePastVanishableHead(st, first, spans) {
 	if (
 		st.ws.length < 2 ||
-		(parseAssignment(entryAt(st.ws, 1, "word")) !== null &&
+		(!st.keyword &&
+			parseAssignment(entryAt(st.ws, 1, "word")) !== null &&
 			hasNoOuterExpansion(first)) ||
 		!isVanishable(first, spans) ||
 		isSetInScript(st.scriptVars, first)

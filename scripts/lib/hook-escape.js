@@ -92,7 +92,11 @@ function escapeSetter(command, ctx) {
 	/** @param {Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) =>
 		(isJudged(cmd) || run.launched !== null) &&
-		isEscapeRun(run, (w) => settledWordText(w, cmd.spans, cmd.settleWord) ?? w);
+		isEscapeRun(
+			run,
+			(w) => settledWordText(w, cmd.spans, cmd.settleWord) ?? w,
+			cmd.keyword,
+		);
 	/** @param {Command} cmd @returns {Refusal | null} */
 	const settingVerdict = (cmd) => {
 		const sets =
@@ -140,15 +144,23 @@ function unquotedText(s) {
 /**
  * @param {{ words: string[], wrapperWords: string[] }} run
  * @param {(w: string) => string} text
+ * @param {boolean} keyword
  */
-const isEscapeRun = ({ words: run, wrapperWords }, text) =>
+const isEscapeRun = ({ words: run, wrapperWords }, text, keyword) =>
 	wrapperWords.some((w) => ASSIGNS_RE.test(text(w))) ||
-	(run.length > 0 && (leadingSets(run) || exportsEscape(run.map(text))));
+	(run.length > 0 &&
+		(assignedSets(run, keyword) || exportsEscape(run.map(text))));
 
-/** @param {string[]} words */
-function leadingSets(words) {
+/**
+ * #7357
+ * @param {string[]} words @param {boolean} keyword
+ */
+function assignedSets(words, keyword) {
 	for (const w of words) {
-		if (!isAssignment(w)) return false;
+		if (!isAssignment(w)) {
+			if (keyword) continue;
+			return false;
+		}
 		if (ASSIGNS_RE.test(w)) return true;
 	}
 	return false;

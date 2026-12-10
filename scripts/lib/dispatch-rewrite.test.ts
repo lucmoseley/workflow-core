@@ -44,6 +44,7 @@ function decideWith(
 		model = "",
 		job = false,
 		markFails = false,
+		claimFails = false,
 	},
 ) {
 	const made: string[] = [];
@@ -60,8 +61,10 @@ function decideWith(
 			},
 			session: "s1",
 			artefactFile: () => file,
-			stemTaken: () => false,
-			takeStem: () => undefined,
+			claimStem: () => {
+				if (claimFails) throw new Error("EROFS");
+				return true;
+			},
 			makeDir: (at: string) => made.push(at) > 0,
 			markReviewInFlight: () => {
 				if (markFails) throw new Error("EACCES");
@@ -190,18 +193,23 @@ describe("the composed rewrite", () => {
 	});
 
 	describe("in a background job, which holds its turn (#5496)", () => {
-		it.each([["the prompt's own artefact", { prompt: ready() }]])(
-			"prescribes a backgrounded watch while work remains, a foreground one once idle, for %s, never ending the turn (#5554)",
-			(_n, input) => {
-				const prelude = String(rewrite(input, { job: true })?.prelude);
-				expect(prelude).toMatch(/hold the turn on `node .*watch-artefact\.js/);
-				expect(prelude).toContain(
-					"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).",
-				);
-				expect(prelude).toContain("A `DONE` means the agent has stopped");
-				expect(prelude).not.toMatch(/end the turn|backgrounded/);
-			},
-		);
+		it("refuses a prompt lacking its lines as an interactive session does, rewriting nothing (#7369)", () => {
+			const out = refusal({ prompt: "Do it." }, { job: true });
+			expect(blockOf(out.deny)).toContain(`Artefact: ${FILE}`);
+			expect(stemOf(blockOf(out.deny))).toMatch(/^s1-[0-9a-f]{6}$/);
+		});
+
+		it("prescribes a backgrounded watch while work remains, a foreground one once idle, for the prompt's own artefact, never ending the turn (#5554)", () => {
+			const prelude = String(
+				rewrite({ prompt: ready() }, { job: true })?.prelude,
+			);
+			expect(prelude).toMatch(/hold the turn on `node .*watch-artefact\.js/);
+			expect(prelude).toContain(
+				"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).",
+			);
+			expect(prelude).toContain("A `DONE` means the agent has stopped");
+			expect(prelude).not.toMatch(/end the turn|backgrounded/);
+		});
 
 		it("hands an agent with no artefact a log-only wait, foreground once idle (#5515, #5554)", () => {
 			const prelude = String(
@@ -290,8 +298,7 @@ describe("a routed-away session, in either mode (#4992)", () => {
 				env: { WFC_BURN_MARKER: "/burn-marker", HOME: "/home/u" },
 				session: "s1",
 				artefactFile: () => FILE,
-				stemTaken: () => false,
-				takeStem: () => undefined,
+				claimStem: () => true,
 				makeDir: () => true,
 				markReviewInFlight: () => undefined,
 				isFile: () => false,
@@ -449,7 +456,7 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 		expect(v).not.toHaveProperty("updatedInput");
 		const reason = String(v.permissionDecisionReason);
 		expect(reason).toMatch(
-			/^Refused: this dispatch's prompt lacks its `Artefact:` line\. Re-send the same call with this line added to the end of its prompt, as written:/,
+			/^Refused: this dispatch's prompt lacks its `Artefact:` line\. Re-send the same call with these lines in its prompt, as written — the `Artefact:` block at the end:/,
 		);
 		const file = String(artefactOf(blockOf(reason)));
 		expect(file.startsWith(`${project}/.claude/tmp/agents/do-a-thing-`)).toBe(
@@ -503,7 +510,7 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 			}),
 		);
 		expect(v.permissionDecisionReason).toContain(
-			"as written, the `Artefact:` line in place of `- **Artefact:** <path>`:",
+			"as written — the `Artefact:` block in place of `- **Artefact:** <path>`:",
 		);
 	});
 
@@ -552,7 +559,7 @@ describe("a dispatch whose prompt lacks a scratch stem of its own (#7432, #7369)
 			block.indexOf("Artefact:"),
 		);
 		expect(reason).toContain(
-			"the `Scratch stem:` line in place of any it carries:",
+			"the `Artefact:` block at the end; the `Scratch stem:` line at the end:",
 		);
 	});
 
@@ -583,7 +590,9 @@ describe("a dispatch whose prompt lacks a scratch stem of its own (#7432, #7369)
 		const copied = String(
 			envelopeOf(buildBareDispatch({ prompt })).permissionDecisionReason,
 		);
-		expect(copied).toContain("lacks a scratch stem of its own");
+		expect(copied).toContain(
+			"lacks a scratch stem of its own: an earlier send this session claimed its stem, this same call's included where another check refused it. Re-send the same call with this line in its prompt, as written — the `Scratch stem:` line in place of every one it carries:",
+		);
 		expect(stemOf(blockOf(copied))).not.toBe(stemOf(block));
 	});
 
@@ -597,6 +606,21 @@ describe("a dispatch whose prompt lacks a scratch stem of its own (#7432, #7369)
 			buildBareDispatch({ prompt: `${prompt}\n${blockOf(reason)}` }),
 		);
 		expect(v).not.toHaveProperty("permissionDecision");
+	});
+
+	it("lets a dispatch with a stem launch, logged, where the stem cannot be recorded (#7432)", () => {
+		const out = rewrite({ prompt: ready() }, { claimFails: true });
+		expect(out?.prelude).toContain("names its artefact");
+		expect(out?.logged).toEqual([
+			"scratch stem not recorded — a prompt copied from this dispatch may share its stem: EROFS",
+		]);
+	});
+
+	it("is refused where the prompt carries two stem lines, even both its own", () => {
+		const v = envelopeOf(buildBareDispatch({ prompt: stemmed(ready()) }));
+		expect(v.permissionDecisionReason).toContain(
+			"the `Scratch stem:` line in place of every one it carries",
+		);
 	});
 
 	it("is refused where its stem is another session's", () => {

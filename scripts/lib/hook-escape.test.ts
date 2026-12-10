@@ -285,6 +285,35 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 
 	it.each([
+		"bash <<END\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		`bash <<END\n${braced("u")} WFC_ALLOW_BRANCH=1 git commit\nEND`,
+		"bash <<END\n$(x) WFC_ALLOW_BRANCH=1 git commit\nEND",
+		"bash <<END\n`x` WFC_ALLOW_BRANCH=1 git commit\nEND",
+		"u=; bash <<END\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		'bash <<END\necho \\"; WFC_ALLOW_BRANCH=1 git commit; \\"\nEND',
+		'bash <<<"$u WFC_ALLOW_BRANCH=1 git commit"',
+		"bash <<<$u' WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose fed text the outer shell expands before bash parses it, is refused (#7362)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
+	it.each([
+		"bash <<'END'\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		'bash <<"END"\n$u WFC_ALLOW_BRANCH=1 git commit\nEND',
+		"bash <<END\n\\$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		"u=x; bash <<END\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
+		"bash <<<'$u WFC_ALLOW_BRANCH=1 git commit'",
+	])(
+		"%s, whose head expands only once bash parses the fed text, sets no escape (#7362)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
+	it.each([
 		"$u WFC_ALLOW_BRANCH=1 git commit",
 		"eval '$u WFC_ALLOW_BRANCH=1 git commit'",
 	])(
@@ -341,6 +370,38 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	])(
 		"%s, whose head a sourced file may have rewritten, passes logged as unjudged where its head read before any source is refused (#6952)",
 		passesUnjudged,
+	);
+});
+
+describe("an escape set past the command word under bash's keyword option (#7357)", () => {
+	it.each([
+		"set -k; git commit WFC_ALLOW_BRANCH=1",
+		"bash -k -c 'git commit WFC_ALLOW_BRANCH=1'",
+		"set -k; $u WFC_ALLOW_BRANCH=1 git commit",
+		"set -k; e=; $e WFC_ALLOW_BRANCH=1 git commit",
+		"set -o keyword; git commit -m x WFC_ALLOW_GATE_INPUT_DELETE=1",
+		"o=-k; set $o; git commit WFC_ALLOW_BRANCH=1",
+	])("%s is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("refuses an escape past the command word where an inherited SHELLOPTS holds keyword", () => {
+		expect(
+			denial("git commit WFC_ALLOW_BRANCH=1", {
+				vars: { SHELLOPTS: "braceexpand:keyword" },
+			}),
+		).toContain(FRAMING);
+	});
+
+	it.each([
+		"git commit WFC_ALLOW_BRANCH=1",
+		"set -k; git commit 'WFC_ALLOW_BRANCH=1'",
+		'set -k; echo "WFC_ALLOW_BRANCH=1"',
+	])(
+		"%s, an argument with keyword mode off or a quoted word, passes",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
 	);
 });
 

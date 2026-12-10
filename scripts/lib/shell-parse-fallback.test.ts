@@ -556,6 +556,21 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 		"closes no scope opened before the quote where its text closes one twice (#6754): %j",
 		expectEnclosingCwds,
 	);
+
+	it.each([
+		[
+			'(cd /x; case x in (a|"$(cd /tmp; flock "a\nb" true)") git log;; esac; git status)',
+			["/x", "/x"],
+		],
+		[
+			'(cd /x; case x in a|"$(cd /tmp; flock "a\nb" true)") git log;; esac; git status)',
+			["/x", "/x"],
+		],
+		["(cd /x; case x in (a|b) git log;; esac; git status)", ["/x", "/x"]],
+	])(
+		"reads a quoted substitution in a case pattern as its own scope, and a plain pattern's paren as the pattern's (#7358): %j",
+		expectEnclosingCwds,
+	);
 });
 
 describe("a quoted multi-line substitution inside a bare backtick opened before it (#6764, #7009)", () => {

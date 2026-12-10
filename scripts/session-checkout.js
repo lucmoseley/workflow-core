@@ -14,6 +14,7 @@ const { reap } = require("./lib/worktree-reaper.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { REMOTE, VERIFIED_REF } = require("./lib/landing-refs.js");
 const { scriptPath } = require("./lib/script-path.js");
+const { childStatus } = require("./lib/signal-status.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -222,7 +223,7 @@ const RUN = {
 			env,
 		});
 		if (r.error) throw r.error;
-		return r.status ?? 1;
+		return childStatus(r.status, r.signal, 1);
 	},
 };
 

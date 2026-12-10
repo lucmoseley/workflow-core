@@ -7,6 +7,7 @@ const { withoutLateEpipe } = require("./child-failure.js");
 const { loadedUnder } = require("./esm-closure.mts");
 const { relativeUnder } = require("./is-under.mts");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
+const { childStatus } = require("./signal-status.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
 const { shellQuote } = require("./sh-quote.mts");
 const { parseCommandWords } = require("./shell-parse.js");
@@ -332,7 +333,7 @@ function shellCallCost(scriptPath, args, options) {
 		);
 		if (r.error) throw r.error;
 		const result = {
-			status: r.status ?? 1,
+			status: childStatus(r.status, r.signal, 1),
 			stdout: r.stdout,
 			stderr: r.stderr,
 		};

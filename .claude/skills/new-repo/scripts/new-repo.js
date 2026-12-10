@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("../../../../scripts/lib/atomic-write.js");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { GIT_MODE } = require("../../../../scripts/lib/git-mode.js");
+const { childStatus } = require("../../../../scripts/lib/signal-status.js");
 const os = require("node:os");
 const path = require("node:path");
 const {
@@ -436,7 +437,7 @@ const runGit = (cwd, args, env) =>
 
 /** @param {import("node:child_process").SpawnSyncReturns<string>} r */
 const reported = (r) => ({
-	status: r.status ?? 1,
+	status: childStatus(r.status, r.signal, 1),
 	output: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? String(r.error) : ""}`,
 });
 

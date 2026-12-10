@@ -2,8 +2,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	carriesStemLine,
 	hasStemEnding,
-	namedStems,
+	namedStem,
 	scratchStem,
 	stemLine,
 } from "./scratch-stem.mts";
@@ -41,25 +42,33 @@ describe("the stem line", () => {
 	});
 });
 
-describe("the stems a prompt names (#7369)", () => {
-	it("reads every stem line of this session's, in order", () => {
-		const prompt = `Do it.\n${stemLine("66a5e2ef-aaaaaa", (t) => t)}\nScratch stem: \`66a5e2ef-bbbbbb\`.`;
-		expect(namedStems(prompt, SID)).toEqual([
-			"66a5e2ef-aaaaaa",
-			"66a5e2ef-bbbbbb",
-		]);
+describe("the stem a prompt names (#7369)", () => {
+	it("is the prompt's one stem line, where it is this session's", () => {
+		const prompt = `Do it.\n${stemLine("66a5e2ef-aaaaaa", (t) => t)}`;
+		expect(namedStem(prompt, SID)).toBe("66a5e2ef-aaaaaa");
+		expect(carriesStemLine(prompt)).toBe(true);
+	});
+
+	it("is none where the prompt carries more than one stem line", () => {
+		const prompt =
+			"Scratch stem: `66a5e2ef-aaaaaa`.\nScratch stem: `66a5e2ef-bbbbbb`.";
+		expect(namedStem(prompt, SID)).toBeNull();
 	});
 
 	it.each([
 		["another session's", "Scratch stem: `bbbbbbbb-aaaaaa`."],
 		["a malformed tag", "Scratch stem: `66a5e2ef-old`."],
 		["one mid-line", "Its Scratch stem: `66a5e2ef-aaaaaa`."],
-	])("skips %s", (_n, prompt) => {
-		expect(namedStems(prompt, SID)).toEqual([]);
+	])("is none for %s", (_n, prompt) => {
+		expect(namedStem(prompt, SID)).toBeNull();
 	});
 
-	it("reads none with no session id", () => {
-		expect(namedStems("Scratch stem: `66a5e2ef-aaaaaa`.", "")).toEqual([]);
+	it("is none with no session id", () => {
+		expect(namedStem("Scratch stem: `66a5e2ef-aaaaaa`.", "")).toBeNull();
+	});
+
+	it("finds no stem line in a prompt without one", () => {
+		expect(carriesStemLine("Do it.\nIts Scratch stem: `x`.")).toBe(false);
 	});
 });
 

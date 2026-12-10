@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { artefactFile } = require("./dispatch-artefact.js");
@@ -11,9 +12,6 @@ const { readLastModel, resolve } = require("./session-transcript.js");
  * @param {{ root: string, log?: (what: string) => void }} env
  */
 function buildHostPorts({ root, log = noop }) {
-	/** @param {string} session */
-	const stemsFile = (session) =>
-		path.join(markersDir(root), `.dispatch-stems-${session}`);
 	return {
 		/** @param {unknown} description */
 		artefactFile: (description) => artefactFile(root, description),
@@ -31,27 +29,16 @@ function buildHostPorts({ root, log = noop }) {
 		 * @param {string} session
 		 * @param {string} stem
 		 */
-		stemTaken: (session, stem) => {
-			try {
-				return fs
-					.readFileSync(stemsFile(session), "utf8")
-					.split("\n")
-					.includes(stem);
-			} catch (e) {
-				const err = caught(e);
-				if (err.code !== "ENOENT")
-					log(
-						`scratch stems unread — this stem counted untaken: ${err.message}`,
-					);
-				return false;
-			}
+		claimStem: (session, stem) => {
+			const file = path.join(markersDir(root), `.dispatch-stems-${session}`);
+			const nonce = crypto.randomBytes(8).toString("hex");
+			fs.appendFileSync(file, `${stem} ${nonce}\n`);
+			const first = fs
+				.readFileSync(file, "utf8")
+				.split("\n")
+				.find((line) => line.startsWith(`${stem} `));
+			return first === `${stem} ${nonce}`;
 		},
-		/**
-		 * @param {string} session
-		 * @param {string} stem
-		 */
-		takeStem: (session, stem) =>
-			fs.appendFileSync(stemsFile(session), `${stem}\n`),
 		/** @param {string} session */
 		sessionModel: (session) => {
 			if (!session) return "";

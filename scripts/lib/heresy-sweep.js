@@ -1,10 +1,11 @@
+const { buildLineRe } = require("./marker-line.js");
 const { requiredGroup } = require("./regex-group.mts");
 
 const SWEEP_TITLE = "Heresy sweep due";
 // guess, #3365
 const SWEEP_DAYS = 30;
 const SWEEP_MS = SWEEP_DAYS * 24 * 3_600_000;
-const FILED_LINE = /^\*\*Filed:\*\* (\d+) heres(?:y|ies)\b/m;
+const FILED_LINE = buildLineRe("Filed", "(?<=\\*\\* )(\\d+) heres(?:y|ies)\\b");
 
 /**
  * @typedef {{ number: number, closedAt: string | null, createdAt: string }} DueIssue
