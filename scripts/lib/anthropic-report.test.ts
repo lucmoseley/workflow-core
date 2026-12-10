@@ -232,6 +232,16 @@ describe("a write naming no repo, run inside a clone", () => {
 		).toContain("(anthropics/claude-code)");
 	});
 
+	it("refuses it where GH_REPO's export is taken back by declare +x (#7355)", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(
+			verdict(
+				"export GH_REPO=me/x; declare +x GH_REPO; gh issue create --title x",
+				at,
+			),
+		).toBe("deny");
+	});
+
 	it("lets an exported GH_REPO override the clone (#7355)", () => {
 		const at = clone("https://github.com/anthropics/claude-code.git");
 		expect(verdict("export GH_REPO=me/x; gh issue create --title x", at)).toBe(
