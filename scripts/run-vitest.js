@@ -30,7 +30,6 @@ const { markStart, START_MARK_ENV } = require("./lib/tree-drift.js");
 const {
 	WHOLE_SUITE_WORKERS,
 	resolvedFileCount,
-	runnerTestFileCount,
 	weighFiles,
 } = require("./lib/suite-bounded.js");
 const { readVitestCollected } = require("./lib/vitest-collected.js");
@@ -53,7 +52,6 @@ const { reportForVitestTimings } = require("./lib/run-cost-report.js");
 const {
 	SEAT_ENV,
 	armSeatSignals,
-	directMark,
 	gateDenies,
 	heldSeat,
 	partLaneOf,
@@ -63,6 +61,11 @@ const {
 const { partKindOfRoute } = require("./lib/part-suite-peak.js");
 const { readOwnPaths, readOwnWork } = require("./lib/own-work.js");
 const idSeam = require("./lib/session-id.js");
+const {
+	admissionOf,
+	openBeforeHold,
+	openDirect,
+} = require("./lib/direct-run.js");
 const { monotonicMs } = require("./lib/clock.js");
 const {
 	queueExitLogPath,
@@ -938,19 +941,6 @@ const admissionFields = (admission) =>
 
 /** @param {PartAdmission|null} admission */
 const markerAdmission = (admission) => (admission ? { admission } : {});
-
-/**
- * @param {PartAdmission|null} admitted
- * @param {((words: string[]) => PartAdmission|null)|null} readAdmission
- * @param {{ wholeSlot?: boolean }} weighed
- * @param {string[]|null|undefined} words
- * @returns {PartAdmission|null}
- */
-function admissionOf(admitted, readAdmission, weighed, words) {
-	if (admitted) return admitted;
-	if (!readAdmission || weighed.wholeSlot || idSeam.isLanderRun()) return null;
-	return readAdmission(words ?? []);
-}
 
 /**
  * @param {string[]} words
@@ -2083,7 +2073,7 @@ async function runSeated({
  * @param {string[]} [argv]
  * `queueLog` overrides where queue exits are logged (#1215); null logs none.
  *
- * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: DirectRun }} [options]
+ * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.js").DirectRun }} [options]
  * @returns {Promise<number>}
  */
 function main(argv = process.argv.slice(2), options = {}) {
@@ -2220,61 +2210,10 @@ function main(argv = process.argv.slice(2), options = {}) {
 	});
 }
 
-/** @typedef {{ mark: ReturnType<typeof directMark>, admission: PartAdmission|null }} DirectRun */
-
-/**
- * @param {string[]} argv
- * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null }} options
- * @returns {DirectRun}
- */
-function openDirect(argv, options) {
-	const files = runnerTestFileCount(argv);
-	const { part } = weighFiles(files);
-	const admission = part
-		? admissionOf(
-				null,
-				options.readAdmission ?? null,
-				{ wholeSlot: false },
-				argv,
-			)
-		: null;
-	const mark = directMark({
-		weight: { resolvedFiles: files, wholeSlot: !part },
-		queueDir: options.queueDir,
-		queueFs: options.queueFs,
-		pid: options.pid,
-		clock: options.clock,
-		alive: options.alive,
-	});
-	if (admission?.mode === "peak") mark.spawned({ chargeMb: admission.p99Mb });
-	return { mark, admission };
-}
-
-/**
- * @param {string[]} argv
- * @param {(direct: DirectRun|null) => Promise<number>} held
- * @param {Parameters<typeof openDirect>[1] & { onExit?: (leave: () => void) => void }} [options]
- * @returns {Promise<number>}
- */
-function openBeforeHold(
-	argv,
-	held,
-	{
-		onExit = (leave) => {
-			process.once("exit", leave);
-		},
-		...options
-	} = {},
-) {
-	const direct = argv.includes(QUEUE_FLAG) ? null : openDirect(argv, options);
-	if (direct) onExit(direct.mark.leave);
-	return held(direct);
-}
-
 /**
  * @param {string[]} argv
  * @param {(extra?: { onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, admission?: PartAdmission }) => Promise<number>} run
- * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null, direct?: DirectRun }} options
+ * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null, direct?: import("./lib/direct-run.js").DirectRun }} options
  * @returns {Promise<number>}
  */
 function runDirect(argv, run, options) {
@@ -2341,4 +2280,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { main, openBeforeHold };
+module.exports = { main };

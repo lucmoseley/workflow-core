@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { openBeforeHold } from "./lib/direct-run.js";
 import {
 	dirs,
 	fakeFs,
@@ -21,7 +22,7 @@ import {
 } from "./lib/run-vitest-testkit.ts";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { directMark, queueSeat } from "./lib/suite-queue.js";
-import { main, openBeforeHold } from "./run-vitest.js";
+import { main } from "./run-vitest.js";
 
 isolateEach();
 
