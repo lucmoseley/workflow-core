@@ -434,6 +434,23 @@ def test_fails_alike_where_git_cannot_be_run(adopter, tmp_path, monkeypatch):
     }
 
 
+def test_names_the_limit_where_git_hangs(adopter, tmp_path, monkeypatch):
+    """#7394."""
+    root, config, _ = adopter()
+    _write_json(config / "plugins" / "installed_plugins.json", {"plugins": {}})
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake_git = bin_dir / "git"
+    fake_git.write_text("#!/bin/sh\nexec sleep 30\n")
+    fake_git.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    with pytest.raises(
+        RuntimeError,
+        match="^resolve-core: git rev-parse did not finish within 3000 ms$",
+    ):
+        resolve_core(root=str(root), env={"CLAUDE_CONFIG_DIR": str(config)})
+
+
 def test_fails_alike_where_git_prints_fewer_than_two_lines(
     adopter, tmp_path, monkeypatch
 ):
