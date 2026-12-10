@@ -1615,7 +1615,7 @@ const placeSegments = (parsed, text = parsed.subject) =>
 function placeFrom(parsed, text, start, escapeDepth = 0) {
 	const { segments, lifted, spans } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
-	const { skips, bodyStarts } = heredocLayout(
+	const { skips, heredocLineStarts } = heredocLayout(
 		text,
 		parsed.heredocLines,
 		firstLine,
@@ -1659,7 +1659,7 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 			parsed,
 			i,
 			{ text, escapeDepth: escapes.depth },
-			{ starts: bodyStarts, from: bodyFrom, opener: place },
+			{ lineStarts: heredocLineStarts, from: bodyFrom, opener: place },
 		);
 		bodyFrom = bodyLifts.bodyFrom;
 		places.push(
@@ -1690,34 +1690,29 @@ function hasScopedHeredoc({ segments, heredocBodies }) {
 /**
  * @param {SegmentList} parsed @param {number} segIdx
  * @param {{ text: string, escapeDepth: number }} source
- * @param {{ starts: number[], from: number | null, opener: Place | null }} walk
+ * @param {{ lineStarts: number[], from: number | null, opener: Place | null }} walk
  * @returns {{ places: (Place | null)[], bodyFrom: number | null }}
  */
-function placeBodyLifts(
-	parsed,
-	segIdx,
-	source,
-	{ starts, from: bodyFrom, opener },
-) {
+function placeBodyLifts(parsed, segIdx, source, { lineStarts, from, opener }) {
 	/** @type {(Place | null)[]} */
 	const unplaced = new Array(parsed.bodyLifted.get(segIdx) ?? 0).fill(null);
 	const bodies = segmentBodies(parsed, segIdx);
-	if (bodies.length === 0) return { places: unplaced, bodyFrom };
-	if (opener === null || bodyFrom === null)
+	if (bodies.length === 0) return { places: unplaced, bodyFrom: from };
+	if (opener === null || from === null)
 		return { places: unplaced, bodyFrom: null };
 	/** @type {(Place | null)[]} */
 	const places = [];
-	let from = Math.max(bodyFrom, opener.to);
+	let cursor = Math.max(from, opener.to);
 	for (const body of bodies) {
-		const found = locateBody(source.text, body.text, from, starts);
+		const found = locateBody(source.text, body.text, cursor, lineStarts);
 		if (found === null) return { places: unplaced, bodyFrom: null };
-		from = found.next;
+		cursor = found.next;
 		if (body.expands)
 			for (const sub of substitutionsFrom(body.text, 0, { quoted: false }))
 				places.push(...placeSubstitution(sub, source, found.at + sub.from));
 	}
 	return places.length === unplaced.length
-		? { places, bodyFrom: from }
+		? { places, bodyFrom: cursor }
 		: { places: unplaced, bodyFrom: null };
 }
 
@@ -1736,30 +1731,28 @@ function segmentBodies(parsed, segIdx) {
 /**
  * @param {Substitution} sub
  * @param {{ text: string, escapeDepth: number }} source
- * @param {number} bodyAt
+ * @param {number | undefined} bodyAt
  * @returns {(Place | null)[]}
  */
-const placeSubstitution = (sub, { text, escapeDepth }, bodyAt) => [
-	null,
-	...placeFrom(
-		parseWithoutVars(sub.text),
-		text,
-		bodyAt,
-		escapeDepth + (sub.backtick ? 1 : 0),
-	),
-	null,
-];
+function placeSubstitution(sub, { text, escapeDepth }, bodyAt) {
+	const parsed = parseWithoutVars(sub.text);
+	const inner =
+		bodyAt === undefined
+			? parsed.segments.map(() => null)
+			: placeFrom(parsed, text, bodyAt, escapeDepth + (sub.backtick ? 1 : 0));
+	return [null, ...inner, null];
+}
 
 /**
  * @param {string} text @param {string} body @param {number} from
- * @param {number[]} bodyStarts
+ * @param {number[]} heredocLineStarts
  * @returns {{ at: number, next: number } | null}
  */
-function locateBody(text, body, from, bodyStarts) {
-	const at = bodyStarts.find((lineStart) => lineStart >= from);
+function locateBody(text, body, from, heredocLineStarts) {
+	const at = heredocLineStarts.find((lineStart) => lineStart >= from);
 	if (at === undefined || body === "") return null;
 	const closer = at + body.length + 1;
-	if (!text.startsWith(`${body}\n`, at) || !bodyStarts.includes(closer))
+	if (!text.startsWith(`${body}\n`, at) || !heredocLineStarts.includes(closer))
 		return null;
 	const eol = text.indexOf("\n", closer);
 	return { at, next: eol < 0 ? text.length : eol + 1 };
@@ -1836,21 +1829,21 @@ function placedBacktickBody(text, place) {
  * @param {string} text
  * @param {Map<number, number>} heredocLines
  * @param {number} firstLine
- * @returns {{ skips: Map<number, number>, bodyStarts: number[] }}
+ * @returns {{ skips: Map<number, number>, heredocLineStarts: number[] }}
  */
 function heredocLayout(text, heredocLines, firstLine) {
 	/** @type {Map<number, number>} */
 	const skips = new Map();
 	/** @type {number[]} */
-	const bodyStarts = [];
+	const heredocLineStarts = [];
 	let start = 0;
 	text.split("\n").forEach((line, n) => {
 		const end = heredocLines.get(n - firstLine);
-		if (end !== undefined) bodyStarts.push(start);
+		if (end !== undefined) heredocLineStarts.push(start);
 		if (end) skips.set(start, start + end);
 		start += line.length + 1;
 	});
-	return { skips, bodyStarts };
+	return { skips, heredocLineStarts };
 }
 
 /**
@@ -2008,11 +2001,12 @@ function placeLifted(
 		const span = idx === null ? undefined : spans[idx];
 		if (span === undefined) return { text: "", stepPast: true };
 		for (const sub of spanSubstitutions(span)) {
-			const bodyAt = place.textAt[typedAt + sub.from];
 			places.push(
-				...(bodyAt === undefined
-					? [null, ...parseWithoutVars(sub.text).segments.map(() => null), null]
-					: placeSubstitution(sub, { text, escapeDepth }, bodyAt)),
+				...placeSubstitution(
+					sub,
+					{ text, escapeDepth },
+					place.textAt[typedAt + sub.from],
+				),
 			);
 		}
 		typedAt += span.length + (isBareSpan(span) ? 0 : 1);
