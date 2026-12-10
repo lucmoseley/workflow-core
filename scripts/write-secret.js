@@ -58,8 +58,16 @@ const USAGE = `usage: write-secret.js <NAME>
  * @returns {number}
  */
 function refuse(file, why, status) {
-	writeFd(2, `write-secret: refused, ${file} untouched — ${why}\n`);
+	writeFd(2, `${refusalText(file, why)}\n`);
 	return status;
+}
+
+/**
+ * @param {string} file
+ * @param {string} why
+ */
+function refusalText(file, why) {
+	return `write-secret: refused, ${file} untouched — ${why}`;
 }
 
 /**
@@ -738,7 +746,10 @@ function main(argv) {
 		return printExit(
 			usageRefusal(
 				USAGE,
-				`write-secret: refused, ${file} untouched — it takes one argument, a shell variable name (letters, digits and underscores, not starting with a digit), and shows none it is given, as one may be the secret. The value is asked for afterwards, never given on the command line.`,
+				refusalText(
+					file,
+					"it takes one argument, a shell variable name (letters, digits and underscores, not starting with a digit), and shows none it is given, as one may be the secret. The value is asked for afterwards, never given on the command line.",
+				),
 			),
 		);
 	}
