@@ -48,6 +48,7 @@ const {
 	UNREAD_EXPANSION,
 	SHELLS,
 	programSource,
+	STDIN_PATHS,
 	SCOPE_MARK,
 	OP_MARK,
 	CHILD_SHELL_MARK,
@@ -6297,7 +6298,8 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 	const isPiped = (open, tail) =>
 		joinAt(parsed.joins, open) === JOIN.PIPE &&
 		!levels.some((l) => l.open === open && l.tail > tail);
-	if (isPiped(segIdx, segIdx)) return inherited;
+	if (isPiped(segIdx, segIdx))
+		return catPassedText(parsed, scope, segIdx - 1, calling) ?? inherited;
 	const def = definitionAround(parsed, segIdx);
 	for (const { open, tail } of levels) {
 		if (def && tail > def.end) break;
@@ -6313,6 +6315,32 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 		? callersStdin(parsed, scope, { def, inherited }, calling)
 		: inherited;
 }
+
+/**
+ * #7530
+ * @param {Parsed} parsed
+ * @param {Scope} scope
+ * @param {number} feederIdx
+ * @param {ReadonlySet<string>} calling
+ * @returns {string | null}
+ */
+function catPassedText(parsed, scope, feederIdx, calling) {
+	if (feederIdx < 0) return null;
+	const { words, wi, redirs } = segmentWords(parsed, feederIdx);
+	const [head, ...args] = decodedWords(words.slice(wi), parsed.spans);
+	if (head == null || afterSlash(head) !== "cat" || !args.every(isCatPassing))
+		return null;
+	const redirects = parseRedirects(redirs, scope, () => "");
+	if (redirects.some((r) => r.fd === "1" || r.fd === "&")) return null;
+	return commandStdin(parsed, scope, { redirs, segIdx: feederIdx }, calling);
+}
+
+/** @param {string | null} arg */
+const isCatPassing = (arg) =>
+	arg === "-" ||
+	arg === "-u" ||
+	arg === "--" ||
+	(arg !== null && STDIN_PATHS.has(arg));
 
 /**
  * @param {Parsed} parsed
@@ -6356,8 +6384,6 @@ const outerExpandedBody = (text, splice) =>
 /** #7362 @param {string} text */
 const keepBackslashQuote = (text) =>
 	text.replace(/\\([\s\S])/g, (pair, c) => (c === '"' ? '\\\\"' : pair));
-
-const STDIN_PATHS = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
 
 /** @param {Redirect} redirect @param {string[]} spans */
 function isStdinPassing({ kind, target }, spans) {
