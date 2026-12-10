@@ -4749,7 +4749,7 @@ function wordFields(word, scope, declares) {
 /**
  * @typedef {Pick<Walk, "dirs" | "cdAt" | "cwdNames" | "cwdLost" | "gitEnv">
  *   & { vars: ScopeVars }} ApartSnapshot
- * @typedef {ApartSnapshot & ApartSpan} ApartSaved
+ * @typedef {ApartSnapshot & ApartSpan & { bodyGitEnv?: GitEnv }} ApartSaved
  */
 
 /** @param {Walk} walk @returns {ApartSnapshot} */
@@ -4911,16 +4911,30 @@ function leaveApartAndHolds(walk, segIdx) {
 	for (const span of popEndingAt(walk.apart, segIdx)) {
 		endHolds(span.from);
 		const moves = walkMoves(walk, span);
+		const { bodyGitEnv } = span;
+		if (span.body)
+			walk.bodyMoves.push(
+				bodyGitEnv
+					? { ...moves, gitEnv: differing(bodyGitEnv, walk.gitEnv) }
+					: moves,
+			);
 		if (span.last) doubtMoves(walk, moves);
 		else restoreApart(walk, span);
-		if (span.body) walk.bodyMoves.push(moves);
 	}
 	endHolds(-1);
 }
 
 /** @param {Walk} walk @param {ApartSaved} saved */
 function restoreApart(walk, saved) {
-	const { from: _f, end: _e, last: _l, body: _b, vars, ...rest } = saved;
+	const {
+		from: _f,
+		end: _e,
+		last: _l,
+		body: _b,
+		bodyGitEnv: _g,
+		vars,
+		...rest
+	} = saved;
 	Object.assign(walk, rest);
 	Object.assign(walk.scope, copyVars(vars));
 }
@@ -5203,6 +5217,7 @@ function forgetNames(scope, names) {
 function doubtBodyWrites(walk, segIdx) {
 	const names = bodyWrites(walk.parsed, walk.replay !== null).get(segIdx);
 	if (!names) return;
+	doubtGitEnv(walk, segIdx);
 	const { scope } = walk;
 	forgetNames(
 		scope,
@@ -5215,20 +5230,51 @@ function doubtBodyWrites(walk, segIdx) {
 	);
 }
 
+/**
+ * #7496
+ * @param {Walk} walk @param {number} segIdx
+ */
+function doubtGitEnv(walk, segIdx) {
+	const names = bodyWrites(
+		walk.parsed,
+		walk.replay !== null,
+		segmentGitWrites,
+	).get(segIdx);
+	const doubted = new Set(
+		(names ?? []).filter(
+			/** @returns {name is string} */
+			(name) => name !== null && GIT_ENV_NAME.test(name),
+		),
+	);
+	if (doubted.size === 0) return;
+	walk.gitEnv = new Map(walk.gitEnv);
+	for (const name of doubted) walk.gitEnv.set(name, null);
+	for (const span of walk.apart)
+		if (span.body && span.from === segIdx) span.bodyGitEnv = walk.gitEnv;
+}
+
 /** @param {number} from @param {number} to @param {number} i */
 const isWithin = (from, to, i) => from <= i && i <= to;
 
-/** @type {Record<"doubt" | "everyPass", WeakMap<Parsed, Map<number, (string | null)[]>>>} */
-const bodyWritesMemo = { doubt: new WeakMap(), everyPass: new WeakMap() };
+/** @typedef {(parsed: Parsed, i: number) => (string | null)[]} SegmentWriter */
+
+/** @type {Map<SegmentWriter, Record<"doubt" | "everyPass", WeakMap<Parsed, Map<number, (string | null)[]>>>>} */
+const bodyWritesMemo = new Map();
 
 /**
  * #6773
  * @param {Parsed} parsed
  * @param {boolean} [everyPass]
+ * @param {SegmentWriter} [writesOf] - #7496
  * @returns {Map<number, (string | null)[]>}
  */
-function bodyWrites(parsed, everyPass = false) {
-	const memo = bodyWritesMemo[everyPass ? "everyPass" : "doubt"];
+function bodyWrites(parsed, everyPass = false, writesOf = segmentWrites) {
+	let memos = bodyWritesMemo.get(writesOf);
+	if (!memos) {
+		memos = { doubt: new WeakMap(), everyPass: new WeakMap() };
+		bodyWritesMemo.set(writesOf, memos);
+	}
+	const memo = memos[everyPass ? "everyPass" : "doubt"];
 	const known = memo.get(parsed);
 	if (known) return known;
 	const { definitions } = shellDefinitions(parsed);
@@ -5239,7 +5285,7 @@ function bodyWrites(parsed, everyPass = false) {
 	const out = new Map();
 	memo.set(parsed, out);
 	if (loops.length === 0 && definitions.length === 0) return out;
-	const writes = parsed.segments.map((_, i) => segmentWrites(parsed, i));
+	const writes = parsed.segments.map((_, i) => writesOf(parsed, i));
 	const inDefinition = (/** @type {number} */ i) =>
 		definitions.some(({ at, end }) => isWithin(at, end, i));
 	/** @param {number} from @param {(i: number) => boolean} writer */
@@ -5267,6 +5313,31 @@ function segmentWrites(parsed, i) {
 	const command = literalCommand(cw, parsed.spans);
 	const { harvested, unmodelled } = writtenNames(cw, command);
 	return [...harvested, ...unmodelled];
+}
+
+/**
+ * #7496
+ * @type {SegmentWriter}
+ */
+function segmentGitWrites(parsed, i) {
+	const segment = segmentAt(parsed.segments, i);
+	if (isMarkSegment(segment)) return [];
+	const cw = segmentWords(parsed, i);
+	const command = literalCommand(cw, parsed.spans);
+	const { harvested, unmodelled } = writtenNames(cw, command);
+	const names = [...harvested, ...unmodelled];
+	const head = command.texts[command.at];
+	const unknown =
+		names.includes(null) ||
+		(cw.ran && typeof head === "string" && SAME_SHELL_RUNNERS.has(head));
+	const prefixed = cw.ran
+		? cw.words.slice(cw.assignStart, cw.assignEnd).flatMap(parseGitEnvWord)
+		: [];
+	return [
+		...names.filter((name) => name !== null && GIT_ENV_NAME.test(name)),
+		...prefixed.map(([name]) => name),
+		...(unknown ? REPO_VARS : []),
+	];
 }
 
 /**
