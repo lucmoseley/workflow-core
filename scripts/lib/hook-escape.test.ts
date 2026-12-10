@@ -373,6 +373,38 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 });
 
+describe("an escape set past the command word under bash's keyword option (#7357)", () => {
+	it.each([
+		"set -k; git commit WFC_ALLOW_BRANCH=1",
+		"bash -k -c 'git commit WFC_ALLOW_BRANCH=1'",
+		"set -k; $u WFC_ALLOW_BRANCH=1 git commit",
+		"set -k; e=; $e WFC_ALLOW_BRANCH=1 git commit",
+		"set -o keyword; git commit -m x WFC_ALLOW_GATE_INPUT_DELETE=1",
+		"o=-k; set $o; git commit WFC_ALLOW_BRANCH=1",
+	])("%s is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("refuses an escape past the command word where an inherited SHELLOPTS holds keyword", () => {
+		expect(
+			denial("git commit WFC_ALLOW_BRANCH=1", {
+				vars: { SHELLOPTS: "braceexpand:keyword" },
+			}),
+		).toContain(FRAMING);
+	});
+
+	it.each([
+		"git commit WFC_ALLOW_BRANCH=1",
+		"set -k; git commit 'WFC_ALLOW_BRANCH=1'",
+		'set -k; echo "WFC_ALLOW_BRANCH=1"',
+	])(
+		"%s, an argument with keyword mode off or a quoted word, passes",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+});
+
 describe("an export's words are read before its own assignments land (#6928)", () => {
 	it.each([
 		"x=WFC_ALLOW_BRANCH; export $x=1 $y",
