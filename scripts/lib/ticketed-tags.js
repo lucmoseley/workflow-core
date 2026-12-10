@@ -1,8 +1,10 @@
 const { maskMentions } = require("./review-findings.js");
 const { entryAt } = require("./list-entry.mts");
+const { buildLineRe } = require("./marker-line.js");
 const { scriptPath } = require("./script-path.js");
 
-const REVIEWED_THROUGH = /\*\*Reviewed through:\*\*/;
+const REVIEWED_THROUGH_LABEL = "Reviewed through";
+const REVIEWED_THROUGH = buildLineRe(REVIEWED_THROUGH_LABEL, "");
 const TICKETED = /(?<![A-Za-z])TICKETED(?![A-Za-z])/;
 const WORD = "TICKETED";
 const EARLIER = ["previously", "already", "earlier"];
@@ -90,7 +92,10 @@ function isIssueAt(line, at, { owner, issue }) {
 	return last > path;
 }
 
-const HEADS = new RegExp(`${REVIEWED_THROUGH.source}|${TICKETED.source}`);
+// #7385
+const HEADS = new RegExp(
+	`\\*\\*${REVIEWED_THROUGH_LABEL}:\\*\\*|${TICKETED.source}`,
+);
 const TAG =
 	/\bclaimed by\s+\S|\bneeds its own design:\s*\S|\bexposed, not caused\b/i;
 
