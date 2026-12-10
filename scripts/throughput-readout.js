@@ -6,7 +6,13 @@ const path = require("node:path");
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { citedIssues } = require("./lib/cited-issues.js");
-const { flagValue, parseOrCode } = require("./lib/cli-args.js");
+const {
+	CliExit,
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const {
 	concurrencyFiles,
 	readMinuteLines,
@@ -67,15 +73,6 @@ const REVERT_SUBJECT = /^Revert "(.+)"$/;
 function parseUtc(s) {
 	const t = Date.parse(s ?? "");
 	return Number.isNaN(t) ? null : t;
-}
-
-/**
- * @param {string} message
- * @returns {2}
- */
-function refuse(message) {
-	writeFd(2, `${message}\n\n${USAGE}\n`);
-	return 2;
 }
 
 /** @param {string} spec */
@@ -438,14 +435,14 @@ function render(r) {
  * @param {string[] | undefined} specs
  * @param {(p: { left: string, right: string }) => T | null} check
  * @param {string} shape
- * @returns {T[] | 2}
+ * @returns {T[] | InstanceType<typeof CliExit>}
  */
 function parsePairs(specs, check, shape) {
 	const out = [];
 	for (const spec of specs ?? []) {
 		const p = parsePair(spec);
 		const v = p && check(p);
-		if (v === null) return refuse(`${spec} is not ${shape}`);
+		if (v === null) return usageRefusal(USAGE, `${spec} is not ${shape}`);
 		out.push(v);
 	}
 	return out;
@@ -454,7 +451,7 @@ function parsePairs(specs, check, shape) {
 /**
  * @param {Record<string, string | true>} flags
  * @param {{ repo: string, dir: string }[]} checkouts
- * @returns {{ owner: string, markers: string } | 2}
+ * @returns {{ owner: string, markers: string } | InstanceType<typeof CliExit>}
  */
 function homeOf(flags, checkouts) {
 	const root = hostRoot();
@@ -465,12 +462,16 @@ function homeOf(flags, checkouts) {
 		checkouts.push({ repo: tracker, dir: root });
 	const owner =
 		given ?? (typeof tracker === "string" ? tracker.split("/")[0] : undefined);
-	if (!owner) return refuse("no tracker resolves an owner; pass --owner");
+	if (!owner)
+		return usageRefusal(USAGE, "no tracker resolves an owner; pass --owner");
 	const named = flagValue(flags, "--markers");
 	const exitLog = named ? null : queueExitLogPath(root);
 	const markers = named ?? (exitLog && path.dirname(exitLog));
 	if (!markers)
-		return refuse("git names no canonical checkout; pass --markers");
+		return usageRefusal(
+			USAGE,
+			"git names no canonical checkout; pass --markers",
+		);
 	return { owner, markers };
 }
 
@@ -497,7 +498,12 @@ function readArgs(argv) {
 	const since = parseUtc(flagValue(flags, "--since"));
 	const until = parseUtc(flagValue(flags, "--until"));
 	if (since === null || until === null || since >= until)
-		return refuse("--since and --until must each be a time, --since first");
+		return printExit(
+			usageRefusal(
+				USAGE,
+				"--since and --until must each be a time, --since first",
+			),
+		);
 	const eras = parsePairs(
 		lists["--era"],
 		(p) => {
@@ -506,15 +512,15 @@ function readArgs(argv) {
 		},
 		"<label>=<utc>",
 	);
-	if (eras === 2) return 2;
+	if (eras instanceof CliExit) return printExit(eras);
 	const checkouts = parsePairs(
 		lists["--checkout"],
 		(p) => (p.left.includes("/") ? { repo: p.left, dir: p.right } : null),
 		"<owner/repo>=<dir>",
 	);
-	if (checkouts === 2) return 2;
+	if (checkouts instanceof CliExit) return printExit(checkouts);
 	const home = homeOf(flags, checkouts);
-	if (home === 2) return 2;
+	if (home instanceof CliExit) return printExit(home);
 	return {
 		since,
 		until,

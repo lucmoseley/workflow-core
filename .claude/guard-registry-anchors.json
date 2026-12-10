@@ -77,7 +77,7 @@
 	"scripts/lib/commit-subject.js": "ee477ca735af23ac",
 	"scripts/machine-figures.sh": "1937bf6f309b9c52",
 	"scripts/mark-presence.js": "f109e03200eeedb9",
-	"scripts/measure-turn-band.js": "6fa1b02acfb44eae",
+	"scripts/measure-turn-band.js": "3fc7fb4af78c6262",
 	"scripts/name-issue-session.sh": "0b9685af7f8c0770",
 	"scripts/park-on-round.js": "ba9abdd05c77d299",
 	"scripts/practice-guard.sh": "794293365a5e21f7",

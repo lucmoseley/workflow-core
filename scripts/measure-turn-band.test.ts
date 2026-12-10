@@ -164,7 +164,7 @@ describe("measure-turn-band.js (mantahostels#2618, the band's calibration)", () 
 		const none = runInProcess(SCRIPT, [], {
 			env: { ...process.env, WFC_TRANSCRIPT_DIR: dir },
 		});
-		expect(none.status).toBe(2);
+		expect(none.status).toBe(1);
 		expect(none.stderr).toContain("No `cli` session");
 	});
 
@@ -208,7 +208,27 @@ describe("its percentiles", () => {
 		const empty = runInProcess(SCRIPT, [], {
 			env: { ...process.env, WFC_TRANSCRIPT_DIR: dir },
 		});
-		expect(empty.status).toBe(2);
+		expect(empty.status).toBe(1);
 		expect(empty.stdout).not.toContain("p50");
+	});
+});
+
+describe("its exit codes", () => {
+	it("refuses a figure that is no number with exit 2 and the usage", () => {
+		const r = runInProcess(SCRIPT, ["--band", "x"], {
+			env: { ...process.env, WFC_TRANSCRIPT_DIR: dir },
+		});
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"--threshold and --band each need a number.\n\nusage: node scripts/measure-turn-band.js",
+		);
+	});
+
+	it("fails with exit 1 on a corpus it cannot read", () => {
+		const r = runInProcess(SCRIPT, [], {
+			env: { ...process.env, WFC_TRANSCRIPT_DIR: path.join(dir, "gone") },
+		});
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("Cannot read the transcript corpus");
 	});
 });
