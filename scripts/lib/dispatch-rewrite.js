@@ -24,7 +24,7 @@ const {
  * @typedef {Pick<import("./core-contract.js").CoreContext, "agent" |
  * "corePaths" | "env" | "input" | "isFile" | "log" | "ruleText" | "session"> & {
  * artefactFile: (description: unknown) => string,
- * claimStem: (stem: string) => boolean,
+ * claimStem: (session: string, stem: string) => boolean,
  * makeDir: (dir: string) => boolean,
  * markReviewInFlight: (session: string, atS: number) => void,
  * sessionModel: (session: string) => string,
@@ -53,10 +53,10 @@ function takesStem(call) {
 // #7369
 /**
  * @param {Record<string, unknown>} call
- * @param {{file: string, stem: string | null, ownStem: string | null, paths: (text: string) => string}} opts
+ * @param {{file: string, stem: string | null, ownStem: string | null, paths: (text: string) => string, taken?: boolean}} opts
  * @returns {Refusal | null}
  */
-function buildRefusal(call, { file, stem, ownStem, paths }) {
+function buildRefusal(call, { file, stem, ownStem, paths, taken = false }) {
 	const artefact = missingArtefact(call, file);
 	const stemText =
 		stem !== null && ownStem === null && takesStem(call)
@@ -77,10 +77,12 @@ function buildRefusal(call, { file, stem, ownStem, paths }) {
 		...(stemText
 			? [
 					{
-						lacks: "a scratch stem of its own",
+						lacks: taken
+							? "a scratch stem of its own: an earlier send this session claimed its stem, this same call's included where another check refused it"
+							: "a scratch stem of its own",
 						text: stemText,
 						placed: carriesStemLine(String(call.prompt))
-							? "the `Scratch stem:` line in place of the one it carries"
+							? "the `Scratch stem:` line in place of every one it carries"
 							: "the `Scratch stem:` line at the end",
 					},
 				]
@@ -124,7 +126,7 @@ const HOLD_TURN = `This session is a background job: hold the turn on \`${watchC
 
 /**
  * @param {unknown} input
- * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, ownStem?: string | null, claim?: (stem: string) => boolean, paths?: (text: string) => string, table: ModelTable | null}} opts
+ * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, ownStem: string | null, claim: (stem: string) => boolean, paths?: (text: string) => string, table: ModelTable | null}} opts
  * @returns {null | Refusal | Passed}
  */
 function rewrite(
@@ -136,8 +138,8 @@ function rewrite(
 		inherited = "",
 		job = false,
 		stem = null,
-		ownStem = null,
-		claim = () => true,
+		ownStem,
+		claim,
 		paths = (text) => text,
 		table,
 	},
@@ -154,7 +156,7 @@ function rewrite(
 	if (refusal) return refusal;
 	const taken =
 		ownStem !== null && takesStem(asked) && !claim(ownStem)
-			? buildRefusal(asked, { file, stem, ownStem: null, paths })
+			? buildRefusal(asked, { file, stem, ownStem: null, paths, taken: true })
 			: null;
 	if (taken) return taken;
 	notes.push(
@@ -275,9 +277,9 @@ function recordReviewInFlight(ctx) {
  * @param {string} stem
  * @returns {boolean}
  */
-function claimStem(ctx, stem) {
+function claimStemOrLog(ctx, stem) {
 	try {
-		return ctx.claimStem(stem);
+		return ctx.claimStem(ctx.session, stem);
 	} catch (e) {
 		ctx.log(
 			`scratch stem not recorded — a prompt copied from this dispatch may share its stem: ${caught(e).message}`,
@@ -331,7 +333,7 @@ function decide(_prompt, ctx) {
 				typeof ctx.input.prompt === "string"
 					? namedStem(ctx.input.prompt, ctx.session)
 					: null,
-			claim: (stem) => claimStem(ctx, stem),
+			claim: (stem) => claimStemOrLog(ctx, stem),
 			paths: ctx.corePaths,
 			table,
 		});
