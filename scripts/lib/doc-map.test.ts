@@ -397,16 +397,23 @@ describe("the class sidecar as the register's class source", () => {
 		for (const f of fromMarkdown) expect(fromSidecar.has(f)).toBe(true);
 	});
 
-	it("misreads the Class cell of a row whose Role prose holds an escaped `\\|`", () => {
-		const map = [
-			"## Section A",
-			"",
-			"| `docs/a.md` | Role text with an escaped \\| pipe | `binary-asset` | Direct |",
-			"",
-			"## Section B",
-		].join("\n");
-		expect(exemptSet(map, ["docs/a.md"])).toEqual(new Set());
-	});
+	it.each([
+		[
+			"Role",
+			"| `docs/a.md` | Role with an escaped \\| pipe | `binary-asset` | Direct |",
+		],
+		[
+			"Path cell",
+			"| `docs/a.md` (a \\| b) | a doc | `binary-asset` | Direct |",
+		],
+	])(
+		"reads the Class cell of a row whose %s holds an escaped `\\|`",
+		(_, row) => {
+			expect(exemptSet(buildSectionAText([row]), ["docs/a.md"])).toEqual(
+				new Set(["docs/a.md"]),
+			);
+		},
+	);
 
 	it("falls back to the tracked sidecar where none sits beside the map", () => {
 		const paths = syntheticPaths(3);

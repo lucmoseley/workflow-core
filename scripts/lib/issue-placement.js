@@ -1,4 +1,5 @@
 const { asObject } = require("./json-shape.mts");
+const { tableRowCells } = require("./markdown-table.mts");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 
 /**
@@ -53,9 +54,9 @@ const createdIn = (out) => [
 
 /** @param {string} line */
 function takesChoice(line) {
-	const [, label, meaning, command] = line
-		.split("|")
-		.map((c) => c.trim().replaceAll("`", ""));
+	const [label, meaning, command] = tableRowCells(line).map((c) =>
+		c.replaceAll("`", ""),
+	);
 	if (!label?.startsWith("takes:") || !meaning) return "";
 	const what = `${meaning.charAt(0).toLowerCase()}${meaning.slice(1)}`.replace(
 		/\.$/,
