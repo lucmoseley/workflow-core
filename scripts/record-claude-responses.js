@@ -13,7 +13,7 @@ const {
 const { claudeBin } = require("./lib/claude-bin.js");
 const { NO_JOB_ANSWER } = require("./lib/claude-stop.js");
 const { configDir } = require("./lib/config-dir.js");
-const { readText } = require("./lib/file-read.js");
+const { readJson, readText } = require("./lib/file-read.js");
 const { sessionTree } = require("./lib/host-root.js");
 const { jobDirPath, readJobRecord } = require("./lib/job-paths.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
@@ -299,23 +299,20 @@ function stopAll(ids) {
 /** @param {Row[]} rows */
 function lostShapes(rows) {
 	const now = new Set(rows.map(shapeOf));
-	try {
-		/** @type {unknown} */
-		const before = JSON.parse(fs.readFileSync(AGENTS_STOP_FIXTURE, "utf8"));
-		const recorded = asObject(before)?.rows;
-		if (!Array.isArray(recorded)) throw new Error("it holds no rows");
-		return [...new Set(recorded.filter(isRow).map(shapeOf))].filter(
-			(s) => !now.has(s),
+	const got = readJson(AGENTS_STOP_FIXTURE);
+	if (got.state === "absent") return [];
+	const recorded = got.state === "read" ? asObject(got.data)?.rows : null;
+	if (!Array.isArray(recorded)) {
+		const why = got.state === "unreadable" ? got.message : "it holds no rows";
+		writeFd(
+			2,
+			`could not read ${AGENTS_STOP_FIXTURE} for its shapes: ${why}\n`,
 		);
-	} catch (e) {
-		const c = caught(e);
-		if (c.code !== "ENOENT")
-			writeFd(
-				2,
-				`could not read ${AGENTS_STOP_FIXTURE} for its shapes: ${c.message}\n`,
-			);
 		return [];
 	}
+	return [...new Set(recorded.filter(isRow).map(shapeOf))].filter(
+		(s) => !now.has(s),
+	);
 }
 
 // guess: past the probe's 58-117 s rewrite band, #2189

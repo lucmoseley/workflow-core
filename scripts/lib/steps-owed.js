@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { STEP_TYPES } = require("./migration-note.js");
 const { formatConfigJson } = require("./config-json.js");
-const { caught } = require("./caught.js");
+const { readJson } = require("./file-read.js");
 const { asObject, isObject } = require("./json-shape.mts");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
 const { REVISIT_FIGURE_NAMES } = require("./revisit-figures.js");
@@ -49,16 +49,15 @@ function configPath(root) {
  */
 function readConfigRaw(root) {
 	const at = configPath(root);
-	try {
-		const config = asObject(JSON.parse(fs.readFileSync(at, "utf8")));
-		if (!config) throw new Error("not a JSON object");
-		return { path: at, config };
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return { path: at, config: {} };
-		throw new Error(`${at} does not parse: ${caught(err).message}`, {
-			cause: err,
+	const got = readJson(at);
+	if (got.state === "absent") return { path: at, config: {} };
+	if (got.state === "unreadable")
+		throw new Error(`${at} does not parse: ${got.message}`, {
+			cause: got.error,
 		});
-	}
+	const config = asObject(got.data);
+	if (!config) throw new Error(`${at} does not parse: not a JSON object`);
+	return { path: at, config };
 }
 
 /**
