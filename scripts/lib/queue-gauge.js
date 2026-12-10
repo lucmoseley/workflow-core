@@ -1,5 +1,6 @@
 const { queueBranch, queueHead } = require("./landing-refs.js");
 const { BASELINE_MS, pendingSince, queueBaseline } = require("./queue-log.js");
+const { upSince } = require("./machine-clock.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 
 const BASELINE_DAYS = BASELINE_MS / DAY_MS;
@@ -16,9 +17,11 @@ const BASELINE_FACTOR = 2;
  * @property {Waiting[]} waiting
  * @property {import("./queue-log.js").QueueBaseline} baseline
  * @typedef {{ageMs: number, depth: number}} QueueLimits
+ * @typedef {{waitedMs: number, offMs: number}} UpWait
  * @typedef {object} QueueCrossings
  * @property {QueueLimits} limits
- * @property {(Waiting & {waitedMs: number})|null} age
+ * @property {UpWait|null} oldest
+ * @property {(Waiting & UpWait)|null} age
  * @property {number|null} depth
  */
 
@@ -43,22 +46,38 @@ const oldestWaiting = (waiting) =>
 	);
 
 /**
+ * @param {import("./machine-clock.js").MachineClock} clock
+ * @param {number} since
+ * @param {number} now
+ * @returns {UpWait}
+ */
+function upWaitOf(clock, since, now) {
+	const waitedMs = upSince(clock, since, now).ms;
+	return { waitedMs, offMs: now - since - waitedMs };
+}
+
+/**
  * @param {QueueGauge} g
+ * @param {import("./machine-clock.js").MachineClock} clock
  * @returns {QueueCrossings}
  */
-function queueCrossings({ now, waiting, baseline }) {
+function queueCrossings({ now, waiting, baseline }, clock) {
 	const limits = queueLimits(baseline);
-	const oldest = oldestWaiting(waiting);
-	const waitedMs = oldest === null ? 0 : now - oldest.since;
+	const first = oldestWaiting(waiting);
+	const age = first && { ...first, ...upWaitOf(clock, first.since, now) };
 	return {
 		limits,
-		age:
-			oldest !== null && waitedMs > limits.ageMs
-				? { ...oldest, waitedMs }
-				: null,
+		oldest: age && { waitedMs: age.waitedMs, offMs: age.offMs },
+		age: age && age.waitedMs > limits.ageMs ? age : null,
 		depth: waiting.length > limits.depth ? waiting.length : null,
 	};
 }
+
+/** @param {UpWait} w */
+const buildWaitedText = (w) =>
+	w.offMs > 0
+		? `${formatHoursMin(w.waitedMs)} of up time, not counting ${formatHoursMin(w.offMs)} the machine was off or frozen`
+		: formatHoursMin(w.waitedMs);
 
 /** @param {number|null} ms */
 const span = (ms) => (ms === null ? "none" : formatHoursMin(ms));
@@ -82,7 +101,7 @@ function buildCrossingLines(c, b) {
 	return {
 		age:
 			c.age &&
-			`${queueBranch(c.age.name)} has waited ${formatHoursMin(c.age.waitedMs)}, since ${new Date(c.age.since).toISOString()}, past its limit of ${limit.age}`,
+			`${queueBranch(c.age.name)} has waited ${buildWaitedText(c.age)}, since ${new Date(c.age.since).toISOString()}, past its limit of ${limit.age}`,
 		depth:
 			c.depth === null
 				? null
@@ -125,6 +144,7 @@ function queueGaugeOf(queue, rows, now) {
 
 module.exports = {
 	buildCrossingLines,
+	buildWaitedText,
 	buildQueueLine,
 	formatHoursMin,
 	oldestWaiting,

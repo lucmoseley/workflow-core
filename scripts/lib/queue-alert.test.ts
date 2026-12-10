@@ -12,6 +12,7 @@ const MIN = 60_000;
 const NOW = Date.parse("2026-11-06T12:00:00Z");
 const A = "a".repeat(40);
 const EMPTY = queueBaseline([], NOW);
+const UP = { floor: 0, wakes: [] };
 
 const buildGauge = (...ages: number[]) => ({
 	now: NOW,
@@ -29,9 +30,11 @@ describe("queueAlertTender", () => {
 	let calls: string[];
 	let next: number;
 	let closed: string[];
+	let comments: string[];
 
 	beforeEach(() => {
 		closed = [];
+		comments = [];
 		markers = fs.mkdtempSync(path.join(os.tmpdir(), "queue-alert-"));
 		open = new Map();
 		calls = [];
@@ -63,8 +66,9 @@ describe("queueAlertTender", () => {
 					return "refreshed";
 				},
 				addLabels: () => undefined,
-				close: (n) => {
+				close: (n, comment) => {
 					calls.push(`close #${n}`);
+					comments.push(comment);
 					for (const [t, f] of open)
 						if (f.number === n) {
 							closed.push(f.body);
@@ -75,8 +79,8 @@ describe("queueAlertTender", () => {
 			markers,
 		);
 
-	const pass = (g: ReturnType<typeof buildGauge>) =>
-		tend()(g, queueCrossings(g));
+	const pass = (g: ReturnType<typeof buildGauge>, clock = UP) =>
+		tend()(g, queueCrossings(g, clock));
 
 	it("alerts the wait once per crossing, and again after a return below", () => {
 		expect(pass(buildGauge(61))).toEqual(["Filed #1: https://x/1"]);
@@ -93,6 +97,18 @@ describe("queueAlertTender", () => {
 		);
 		expect(pass(buildGauge(5))).toEqual([]);
 		expect(pass(buildGauge(70))).toEqual(["Filed #2: https://x/2"]);
+	});
+
+	it("files nothing for a wait the machine spent off, and closes on the up-time wait (#7481)", () => {
+		const booted = { floor: NOW - 5 * MIN, wakes: [] };
+		expect(pass(buildGauge(7 * 60), booted)).toEqual([]);
+		pass(buildGauge(7 * 60));
+		expect(pass(buildGauge(7 * 60), booted)).toEqual([
+			"queue alert: closed #1.",
+		]);
+		expect(comments[0]).toContain(
+			"has waited 0 h 5 min of up time, not counting 6 h 55 min the machine was off or frozen at",
+		);
 	});
 
 	it("alerts the depth once per crossing, and again after a return below", () => {
