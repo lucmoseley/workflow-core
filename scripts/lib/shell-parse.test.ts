@@ -13290,6 +13290,15 @@ describe("the first command of a function f { body reads as in the body (#7254)"
 			]);
 		},
 	);
+
+	it.each(openers)(
+		"reads a cd function the body's call defines as shadowing the next cd: g() { cd() { :; }; }; %s g; cd /o; x; }",
+		(open) => {
+			expect(
+				cwds(`g() { cd() { :; }; }; ${open} g; cd /o; x; }`).at(-1),
+			).toEqual(["", "/start"]);
+		},
+	);
 });
 
 describe("a prefix assignment outlives the builtin that exports or freezes its name (#7248)", () => {
