@@ -379,6 +379,25 @@ describe("measure-outcome-review.js", () => {
 		expect(outcome(out, 4)).toMatchObject({ fixSha: mixed });
 	});
 
+	it("takes a later commit changing only tests as a finding's fix only where no commit changing code cites it (#7532)", () => {
+		const f = scratch();
+		f.issues.push({ number: 1, title: "a" }, { number: 2, title: "b" });
+		for (const n of [1, 2]) f.signatureLine(n);
+		const fix = f.commit("Stop a (#1)", FIXED);
+		f.commit("Assert a's new wording (#1)", FIXED + 5, [
+			"scripts/fix.test.ts",
+			"scripts/lib/fix-testkit.ts",
+			"docs/data/outcome-signatures.jsonl",
+		]);
+		const flaky = f.commit("Steady b's test (#2)", FIXED, [
+			"scripts/lib/test_b.py",
+		]);
+		f.commit("Assert b again (#2)", FIXED - 2, ["scripts/b.test.ts"]);
+		const { out } = f.run();
+		expect(outcome(out, 1)).toMatchObject({ fixSha: fix, fixAt: d(FIXED) });
+		expect(outcome(out, 2)).toMatchObject({ fixSha: flaky });
+	});
+
 	it("holds a finding waiting, and its tracker's misses unread, and exits 1, where a citing commit's paths will not read (#7374)", () => {
 		const f = scratch();
 		f.issues.push(

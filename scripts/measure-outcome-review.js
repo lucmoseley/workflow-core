@@ -39,6 +39,7 @@ const { parseQualifiedRef } = require("./lib/issue-ref.mts");
 const { readNeedles, readSubagentFiles } = require("./lib/guard-fires");
 const { subagentDirOf } = require("./lib/transcript");
 const { escapeRe } = require("./lib/regex-group.mts");
+const { isTestKind } = require("./lib/test-kind.mts");
 const {
 	SIGNATURE_LOG,
 	checkSignature,
@@ -118,11 +119,12 @@ const USAGE = `usage: node ${scriptPath("measure-outcome-review.js")} [--now <is
  * @typedef {{repo: string, number: number}} Ref
  * @typedef {{tracker: string, codeRepo: string, root: string,
  *   sigRows: Row[] | string, dirs: string[]}} Tracker
- * @typedef {(c: Commit) => boolean | string} ReadIsRecordOnly
+ * @typedef {"record" | "test" | "code"} PathsKind
+ * @typedef {(c: Commit) => PathsKind | {unread: string}} ReadPathsKind
  * @typedef {Tracker & {main: string | null, commits: Commit[] | string,
- *   readIsRecordOnly: ReadIsRecordOnly}} Repo
+ *   readPathsKind: ReadPathsKind}} Repo
  * @typedef {{commits: Commit[], tracker: string,
- *   readIsRecordOnly: ReadIsRecordOnly}} MainRead
+ *   readPathsKind: ReadPathsKind}} MainRead
  */
 
 const iso = (/** @type {number} */ ms) => new Date(ms).toISOString();
@@ -250,12 +252,23 @@ const RECORD_FILE = new RegExp(
 );
 
 /**
+ * @param {string[]} paths
+ * @returns {PathsKind}
+ */
+function kindOf(paths) {
+	const code = paths.filter((p) => !RECORD_FILE.test(p));
+	if (paths.length > 0 && code.length === 0) return "record";
+	if (code.length > 0 && code.every(isTestKind)) return "test";
+	return "code";
+}
+
+/**
  * @param {string} codeRepo
  * @param {string[]} failures
- * @returns {ReadIsRecordOnly}
+ * @returns {ReadPathsKind}
  */
-function buildReadIsRecordOnly(codeRepo, failures) {
-	/** @type {Map<string, boolean | string>} */
+function buildReadPathsKind(codeRepo, failures) {
+	/** @type {Map<string, PathsKind | {unread: string}>} */
 	const seen = new Map();
 	return (c) => {
 		const known = seen.get(c.sha);
@@ -273,12 +286,9 @@ function buildReadIsRecordOnly(codeRepo, failures) {
 					.filter(Boolean),
 			failures,
 		);
-		const only =
-			typeof paths === "string"
-				? paths
-				: paths.length > 0 && paths.every((p) => RECORD_FILE.test(p));
-		seen.set(c.sha, only);
-		return only;
+		const kind = typeof paths === "string" ? { unread: paths } : kindOf(paths);
+		seen.set(c.sha, kind);
+		return kind;
 	};
 }
 
@@ -540,13 +550,17 @@ const REVERTED_SHAS = new RegExp(REVERTS_COMMIT, "g");
  * @param {{repo: string, number: number}} ref
  * @returns {Commit | string | null}
  */
-function fixOf({ commits, tracker, readIsRecordOnly }, ref) {
+function fixOf({ commits, tracker, readPathsKind }, ref) {
+	/** @type {Commit | null} */
+	let testOnly = null;
 	for (const c of commits) {
 		if (REVERT.test(c.message) || !cites(c.message, ref, tracker)) continue;
-		const recordOnly = readIsRecordOnly(c);
-		if (recordOnly !== true) return recordOnly === false ? c : recordOnly;
+		const kind = readPathsKind(c);
+		if (typeof kind === "object") return kind.unread;
+		if (kind === "code") return c;
+		if (kind === "test") testOnly ??= c;
 	}
-	return null;
+	return testOnly;
 }
 
 /**
@@ -1592,7 +1606,7 @@ function review({ root, seats, nowMs, tracker }) {
 		const repo = {
 			...tracked,
 			...read,
-			readIsRecordOnly: buildReadIsRecordOnly(tracked.codeRepo, failures),
+			readPathsKind: buildReadPathsKind(tracked.codeRepo, failures),
 		};
 		return { repo, ...issueLists };
 	});
