@@ -3127,6 +3127,25 @@ describe("a drop owed a decision (#4950)", () => {
 		expect(remote.dropped.size).toBe(0);
 	});
 
+	it("stops on a transient fault closing again what a landed drop's fix ticket blocks, keeping its dropped ref (#7353)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
+		disk.tickets.set(7, "open");
+		disk.drops = [ticketed("a1", 7)];
+
+		const { end } = await land(remote, disk, {
+			onMain: ["a1"],
+			citedFault: () =>
+				Object.assign(new Error("spawnSync gh EAGAIN"), { code: "EAGAIN" }),
+		});
+
+		expect(end).toEqual({
+			kind: "exit",
+			reason: "stopped on an error: spawnSync gh EAGAIN",
+		});
+		expect(remote.dropped.has("dropped/a")).toBe(true);
+	});
+
 	it("keeps a closed ticket's dropped ref where what it blocks will not close again, reaping it on the next run (#7353)", async () => {
 		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
 		const disk = buildFreshDisk();
