@@ -1,10 +1,10 @@
-const fs = require("node:fs");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { buildLineRe } = require("./marker-line.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { declaresLadder, ladderPath } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
+const { readText } = require("./file-read.js");
 
 /** @type {() => string} */
 const LADDER = () =>
@@ -244,17 +244,12 @@ function parseBaseline(baselineText) {
  * @returns {TrialDeclaration}
  */
 function readTrialWindow(file = LADDER(), host = {}) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		const { code, message } = caught(e);
-		if (code === "ENOENT" && !declaresLadder(host)) return NONE;
-		return unreadable(
-			`the ladder at ${file} could not be read (${code ?? message})`,
-		);
-	}
-	return parseTrialWindow(text);
+	const got = readText(file);
+	if (got.state === "read") return parseTrialWindow(got.data);
+	if (got.state === "absent" && !declaresLadder(host)) return NONE;
+	const why =
+		got.state === "absent" ? "ENOENT" : (caught(got.error).code ?? got.message);
+	return unreadable(`the ladder at ${file} could not be read (${why})`);
 }
 
 /**

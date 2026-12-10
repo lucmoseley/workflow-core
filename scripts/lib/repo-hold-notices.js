@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const {
 	asObject,
 	objectsOrThrow,
@@ -95,20 +96,18 @@ function tendLastWorked({ agents, isPaused }, now, log) {
  * @returns {number|null}
  */
 function readLastWorked(file, now, log) {
-	try {
-		const { workedAt, tickedAt } =
-			asObject(JSON.parse(fs.readFileSync(file, "utf8"))) ?? {};
-		return typeof workedAt === "number" &&
-			typeof tickedAt === "number" &&
-			now - tickedAt < NOTICE_NO_WORK_MS
-			? workedAt
-			: null;
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return null;
-		if (!(err instanceof SyntaxError)) throw err;
+	const got = readJson(file);
+	if (got.state === "unreadable") {
+		if (!(got.error instanceof SyntaxError)) throw got.error;
 		log(`last slot worked torn, begun anew: ${file}`);
 		return null;
 	}
+	const { workedAt, tickedAt } = asObject(dataOrNull(got)) ?? {};
+	return typeof workedAt === "number" &&
+		typeof tickedAt === "number" &&
+		now - tickedAt < NOTICE_NO_WORK_MS
+		? workedAt
+		: null;
 }
 
 /** @param {string} root */
@@ -158,16 +157,15 @@ function buildHoldCause(hold, issue) {
  * @returns {ProbePage|null}
  */
 function readProbePage(file, log) {
-	try {
-		const value = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
-		const raisedAt = value?.raisedAt;
-		const at = value?.at;
-		if (isNumberOrNull(raisedAt) && typeof at === "number")
-			return { raisedAt, at };
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return null;
-		if (!(err instanceof SyntaxError)) throw err;
-	}
+	const got = readJson(file);
+	if (got.state === "absent") return null;
+	if (got.state === "unreadable" && !(got.error instanceof SyntaxError))
+		throw got.error;
+	const value = asObject(dataOrNull(got));
+	const raisedAt = value?.raisedAt;
+	const at = value?.at;
+	if (isNumberOrNull(raisedAt) && typeof at === "number")
+		return { raisedAt, at };
 	log(`probe page record torn, read as none: ${file}`);
 	return null;
 }

@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { readJson } = require("./file-read.js");
 const { asObject } = require("./json-shape.mts");
 const { gitCommonDir } = require("./git.js");
 
@@ -30,14 +31,13 @@ function markerPath(repo) {
  * @returns {{state: Record<string, unknown>, error: unknown}}
  */
 function readState(marker) {
-	try {
-		const state = asObject(JSON.parse(fs.readFileSync(marker, "utf8")));
-		if (!state) throw new Error("not a JSON object");
-		return { state, error: null };
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return { state: {}, error: null };
-		return { state: {}, error: e };
-	}
+	const got = readJson(marker);
+	if (got.state === "absent") return { state: {}, error: null };
+	if (got.state === "unreadable") return { state: {}, error: got.error };
+	const state = asObject(got.data);
+	return state
+		? { state, error: null }
+		: { state: {}, error: new Error("not a JSON object") };
 }
 
 /**
