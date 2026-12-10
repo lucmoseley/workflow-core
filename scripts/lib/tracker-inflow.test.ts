@@ -34,7 +34,6 @@ describe("inflowOutcome", () => {
 		const p = ports(99, 14 * 10);
 		const out = inflowOutcome(p, NOW, false);
 		expect(out).toContain("9.9 ×. Not tripped");
-		expect(out).toMatch(/Nothing filed\.$/);
 		expect(p.filed).toEqual([]);
 	});
 

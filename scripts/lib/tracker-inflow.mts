@@ -133,9 +133,9 @@ export function inflowOutcome(
 	const line = verdictLine(r);
 	const body = () => finish(buildBody(r, ports.listCreated(r.from, r.to)));
 	if (dryRun) return `${r.trips ? body() : line}\n\nDry run; nothing filed.`;
-	if (!r.trips) return `${line} Nothing filed.`;
+	if (!r.trips) return line;
 	const closed = ports.lastClosedAt();
 	if (closed !== null && closed > r.from)
-		return `${line} "${TITLE}" was closed at ${minute(closed)}, inside this window; it files again once a window starts after that.`;
+		return `${line} "${TITLE}" was closed at ${minute(closed)}, inside this window.`;
 	return `${line} ${ports.fileOrRefresh(body())}`;
 }
