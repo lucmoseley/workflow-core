@@ -12,13 +12,7 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const {
-	chainAt,
-	evalText,
-	parseCommand,
-	shellScripts,
-	walkCommands,
-} = require("./shell-parse.js");
+const { parseCommand, runScripts, walkCommands } = require("./shell-parse.js");
 const { literal, oneField, possibleGhCalls } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
@@ -29,6 +23,7 @@ const { trimEndRun } = require("./trim-run.mts");
  * @property {(cwd: string) => string} remotes
  * @typedef {import("./kit-context.js").KitContext & ReportPorts} ReportContext
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {import("./shell-parse.js").CommandRun} CommandRun
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./shell-words.js").GhRepo} GhRepo
@@ -94,14 +89,11 @@ function decide(command, ctx) {
 		unsettled: false,
 		fell: null,
 	};
-	const verdict = walkVerdict(
-		run.parsed,
-		(cmd) => judge(run, cmd, run.parsed),
-		{
-			...ctx,
-			judged: (cmd) => isJudged(run, cmd),
-		},
-	);
+	const verdict = walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
+		...ctx,
+		judged: (cmd) => isJudged(run, cmd),
+		descend: {},
+	});
 	if (run.fell !== null) return fallbackDeny(ctx, run.fell);
 	if (verdict === undefined && run.unsettled) ctx.log(UNSETTLED);
 	return verdict ?? null;
@@ -152,61 +144,45 @@ function urlRepo(word) {
 }
 
 /**
- * #6032 #6790
- * @param {Run} run
- * @param {Command} cmd
- * @param {Pick<import("./shell-parse.js").CommandRun, "words" | "launched">} cmdRun
- */
-const evalScript = (run, cmd, cmdRun) => {
-	const read = evalText(cmdRun, run.parsed.spans, cmd, { keepUnsettled: true });
-	return typeof read === "symbol" ? null : read.text;
-};
-
-/**
  * @param {Run} run
  * @param {Command} cmd
  */
 const isJudged = (run, cmd) =>
 	cmd
 		.runs()
-		.some(
-			(cmdRun) =>
-				evalScript(run, cmd, cmdRun) !== null ||
-				possibleGhCalls(cmdRun.words, run.parsed.spans, cmd.settleWord).some(
-					(gh) =>
-						["issue", "pr", "api"].includes(
-							captured(run, gh.args[0] ?? "") ?? "",
-						),
-				),
+		.some((cmdRun) =>
+			possibleGhCalls(cmdRun.words, run.parsed.spans, cmd.settleWord).some(
+				(gh) =>
+					["issue", "pr", "api"].includes(
+						captured(run, gh.args[0] ?? "") ?? "",
+					),
+			),
 		);
 
 /**
+ * #7344
  * @param {Run} run
  * @param {Command} cmd
- * @param {Parsed} parsed
  */
-function judge(run, cmd, parsed) {
-	const runs = cmd.runs();
-	const scripts = runs.flatMap((r) =>
-		shellScripts(r, cmd).flatMap((script) =>
-			script.text === null || r.launched === null
-				? []
-				: [{ script, of: r.launched.text }],
-		),
-	);
-	// #7346
-	const walked = new Set(scripts.map(({ of }) => of));
-	for (const cmdRun of runs) {
-		const { words, wrapperWords, dirs, launched } = cmdRun;
-		if (launched !== null && walked.has(launched.text)) continue;
-		const evaled = evalScript(run, cmd, cmdRun);
-		if (evaled !== null) judgeText(run, cmd, [evaled]);
+function judge(run, cmd) {
+	for (const cmdRun of cmd.runs()) {
+		const { words, wrapperWords, dirs } = cmdRun;
+		if (descendsInto(cmdRun, cmd)) continue;
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
-	judgeGluedAt(run, cmd, parsed);
-	for (const { script } of scripts) judgeScript(run, script);
+	judgeGluedAt(run, cmd);
 }
+
+/**
+ * #7527
+ * @param {CommandRun} cmdRun
+ * @param {Command} cmd
+ */
+const descendsInto = (cmdRun, cmd) =>
+	cmdRun.launched !== null &&
+	cmdRun.opensScript &&
+	runScripts(cmdRun, cmd).some((script) => script.text !== null);
 
 const EMPTYABLE_EXPANSION = "{_}";
 
@@ -214,48 +190,22 @@ const EMPTYABLE_EXPANSION = "{_}";
  * #5980
  * @param {Run} run
  * @param {Command} cmd
- * @param {Parsed} parsed
  */
-function judgeGluedAt(run, cmd, parsed) {
-	const { members } = chainAt(parsed, cmd.segIdx);
+function judgeGluedAt(run, cmd) {
+	const members = cmd.chained();
 	if (members.length < 2) return;
-	const glued = members
-		.map((m) => parsed.segments[m])
-		.join(EMPTYABLE_EXPANSION);
-	judgeText(run, cmd, [glued]);
-}
-
-/**
- * #5980, #6047, #7346
- * @param {Run} run
- * @param {import("./shell-parse.js").ReadScript} script
- */
-function judgeScript(run, { text, callerScope, fallback, cwds, launch }) {
-	const parsed = parseCommand(text, run.parsed.spans, run.ctx.vars);
-	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner, parsed), {
-		...run.ctx,
-		callerScope,
-		cwds,
-		launch,
-		fallback,
-		judged: (inner) => isJudged(run, inner),
-	});
-}
-
-/**
- * #5980
- * @param {Run} run
- * @param {Command} cmd
- * @param {string[]} words
- */
-function judgeText(run, cmd, words) {
-	const parsed = parseCommand(words.join(" "), run.parsed.spans, run.ctx.vars);
-	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner, parsed), {
+	const parsed = parseCommand(
+		members.join(EMPTYABLE_EXPANSION),
+		run.parsed.spans,
+		run.ctx.vars,
+	);
+	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner), {
 		...run.ctx,
 		cwd: cmd.cwd,
 		callerScope: cmd.evalScope(),
 		fallback: cmd.fallback,
 		judged: (inner) => isJudged(run, inner),
+		descend: {},
 	});
 }
 
