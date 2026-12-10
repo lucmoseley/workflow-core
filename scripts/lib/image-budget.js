@@ -1,3 +1,5 @@
+const { envNumber } = require("./env-number.mts");
+
 // measured 17.51 M to 18.14 M on CLI 2.1.301, the low end rounded down, #1784
 const BUDGET = 17_500_000;
 // guess, ~28 median Reads before BUDGET, #1784
@@ -13,15 +15,6 @@ const NAME_MAX = 10;
 
 /** @param {number} n */
 const millions = (n) => (n / 1_000_000).toFixed(1);
-
-/**
- * @param {string | undefined} raw
- * @param {number} fallback
- */
-const setting = (raw, fallback) => {
-	const n = Number(raw);
-	return raw && Number.isInteger(n) && n > 0 ? n : fallback;
-};
 
 /**
  * @param {Entry[]} entries
@@ -80,8 +73,14 @@ function decide(filePath, ctx) {
 		return null;
 	}
 	const limits = {
-		budget: setting(ctx.env.WFC_IMAGE_BUDGET_CHARS, BUDGET),
-		warn: setting(ctx.env.WFC_IMAGE_WARN_CHARS, WARN),
+		budget: envNumber("WFC_IMAGE_BUDGET_CHARS", BUDGET, {
+			integer: true,
+			env: ctx.env,
+		}),
+		warn: envNumber("WFC_IMAGE_WARN_CHARS", WARN, {
+			integer: true,
+			env: ctx.env,
+		}),
 	};
 	const message = ctx.imageStore(
 		`${ctx.key.sid}.${ctx.key.agent}`,
