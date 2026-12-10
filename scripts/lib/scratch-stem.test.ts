@@ -43,10 +43,16 @@ describe("the stem line", () => {
 });
 
 describe("the stem a prompt names (#7369)", () => {
-	it("is the first stem line of this session's", () => {
-		const prompt = `Do it.\nScratch stem: \`bbbbbbbb-cccccc\`.\n${stemLine("66a5e2ef-aaaaaa", (t) => t)}\nScratch stem: \`66a5e2ef-bbbbbb\`.`;
+	it("is the prompt's one stem line, where it is this session's", () => {
+		const prompt = `Do it.\n${stemLine("66a5e2ef-aaaaaa", (t) => t)}`;
 		expect(namedStem(prompt, SID)).toBe("66a5e2ef-aaaaaa");
 		expect(carriesStemLine(prompt)).toBe(true);
+	});
+
+	it("is none where the prompt carries more than one stem line", () => {
+		const prompt =
+			"Scratch stem: `66a5e2ef-aaaaaa`.\nScratch stem: `66a5e2ef-bbbbbb`.";
+		expect(namedStem(prompt, SID)).toBeNull();
 	});
 
 	it.each([
