@@ -5,6 +5,7 @@ import { labelNames, objectsOrThrow, stringOrNull } from "./json-shape.mts";
 import { buildLineRe } from "./marker-line.js";
 import { requiredGroup } from "./regex-group.mts";
 import { docCitation, docPath } from "./script-path.js";
+import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { takesLabel } from "./takes-label.js";
 import { URGENT_LABEL } from "./urgent-label.js";
@@ -28,8 +29,10 @@ export const DAY_MS = 86_400_000;
 
 const AREA_LINE = buildLineRe("Area", "`([^`\\n]+)`");
 const REACHED_LINE = buildLineRe("Reached by", "(.*)$");
-const REACH_FORM =
-	/^[ \t]*`([^`\n]+)`[ \t]+in session[ \t]+`?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`?/;
+const REACH_FORM = new RegExp(
+	`^[ \\t]*\`([^\`\\n]+)\`[ \\t]+in session[ \\t]+\`?(${UUID_SOURCE})\`?`,
+	"i",
+);
 const PLACEHOLDER = /^(?:<[^>]*>|n\/?a|none|tbd|todo|\.{3}|…|command|cmd)$/i;
 const REACH_SHAPE =
 	"**Reached by:** `<the command, as typed>` in session <the session id that typed it>";
@@ -124,7 +127,7 @@ function readReach(body: string | null | undefined): Reach {
 	return {
 		kind: "given",
 		command,
-		session: requiredGroup(form, 2, REACH_FORM),
+		session: requiredGroup(form, 2, REACH_FORM).toLowerCase(),
 	};
 }
 

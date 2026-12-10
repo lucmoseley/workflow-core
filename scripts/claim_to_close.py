@@ -118,6 +118,8 @@ ROLL = {
 }
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
 REVIEW_WATCH = re.compile(r"watch-artefact\.js[^\n;&|]*review-")
+AGENT_ID = re.compile(r"agentId: (\w+)")
+AGENT_MESSAGE = re.compile(r'<agent-message from="([^"]+)"')
 ASYNC_RESULT = re.compile(r"(?i)async|launched|running in the background")
 JOB_DIR_SCRATCH = "job directory's own tmp folder"
 
@@ -170,6 +172,10 @@ def text_of(content, sep=" "):
     return ""
 
 
+def is_reviewer(name, key):
+    return name in ("Agent", "Task") and bool(REVIEWER.match(key))
+
+
 def review_key(name, inp):
     if name in ("Agent", "Task"):
         return "%s|%s|%s|%s" % (
@@ -188,6 +194,14 @@ class ToolUse(NamedTuple):
     id: str
     name: str
     key: str
+
+
+class Segment(NamedTuple):
+    start: float
+    end: float
+    cls: str
+    mid: str | None = None
+    review_wait: bool = False
 
 
 class ToolResult(NamedTuple):
@@ -209,7 +223,7 @@ class Session:
         self.uses = []
         self.results = {}
         self.notifs = []
-        self.review_waits = set()
+        self.agent_tools = {}
 
     def feed(self, line, r):
         if line.startswith(SKIP_PREFIXES) or r.get("isSidechain"):
@@ -255,14 +269,15 @@ class Session:
                 continue
             inp = b.get("input") or {}
             name = b.get("name") or ""
-            self.uses.append(ToolUse(ts, b.get("id"), name, review_key(name, inp)))
-            self._tool_use(ts, b, mid)
+            key = review_key(name, inp)
+            self.uses.append(ToolUse(ts, b.get("id"), name, key))
+            self._tool_use(ts, b, mid, key)
             ids.append(b["id"])
         self.ev.append(
             (ts, "A", {"mid": mid, "tools": ids, "stop": m.get("stop_reason")})
         )
 
-    def _tool_use(self, ts, b, mid):
+    def _tool_use(self, ts, b, mid, key):
         inp = b.get("input") or {}
         name = b.get("name") or ""
         cls = tool_class(name, inp)
@@ -275,12 +290,6 @@ class Session:
                 cls = self.bgruns.get(mw.group(1), "waits")
             elif "landing-status.js" in cmd and cls == "repo_scripts_other":
                 cls = "commit_landing"
-        if (
-            name in ("Agent", "Task")
-            and REVIEWER.match(review_key(name, inp))
-            and not inp.get("run_in_background")
-        ) or (name == "Bash" and REVIEW_WATCH.search(cmd)):
-            self.review_waits.add(b["id"])
         self.tools[b["id"]] = {
             "cls": cls,
             "start": ts,
@@ -288,6 +297,8 @@ class Session:
             "bg": bool(inp.get("run_in_background")),
             "name": name,
             "mid": mid,
+            "review": is_reviewer(name, key)
+            or bool(name == "Bash" and REVIEW_WATCH.search(cmd)),
         }
         if name != "Bash":
             return
@@ -323,6 +334,9 @@ class Session:
                 )
                 if tid in self.tools and self.tools[tid]["end"] is None:
                     self.tools[tid]["end"] = ts
+                ma = AGENT_ID.search(text_of(b.get("content")))
+                if ma and (self.tools.get(tid) or {}).get("name") in ("Agent", "Task"):
+                    self.agent_tools.setdefault(ma.group(1), tid)
                 if tid in self.pending_assign:
                     mm = ISSUE_URL.search(text_of(c))
                     if mm:
@@ -363,7 +377,10 @@ class Session:
             if origin == "task-notification" or "<task-notification>" in txt:
                 self._notif(ts, txt)
             elif origin == "peer":
-                self.ev.append((ts, "P", None))
+                mm = AGENT_MESSAGE.match(txt.lstrip())
+                self.ev.append(
+                    (ts, "P", self.agent_tools.get(mm.group(1)) if mm else None)
+                )
             elif origin == "human":
                 self.ev.append((ts, "H", None))
             else:
@@ -425,19 +442,23 @@ def _binding(outstanding, tools):
         e = tools[tid]["end"] or 9e18
         if e > bend:
             best, bend = tid, e
-    return best
+    return tools[best]
 
 
-def _tool_segments(tid, tb, ts, nts):
+def _tool_segments(tb, ts, nts, review_wait):
     cap = None
     if tb["name"] in ("Bash", "TaskOutput", "BashOutput") and not tb["bg"]:
         cap = tb["start"] + TOOL_CAP_S
     elif tb["cls"] == "read_edit":
         cap = tb["start"] + READ_CAP_S
     if cap is not None and nts > cap:
-        out = [(ts, cap, "tool:" + tb["cls"], tid)] if cap > ts else []
-        return out + [(max(ts, cap), nts, "stall:" + tb["cls"], tid)]
-    return [(ts, nts, "tool:" + tb["cls"], tid)]
+        out = (
+            [Segment(ts, cap, "tool:" + tb["cls"], review_wait=review_wait)]
+            if cap > ts
+            else []
+        )
+        return out + [Segment(max(ts, cap), nts, "stall:" + tb["cls"])]
+    return [Segment(ts, nts, "tool:" + tb["cls"], review_wait=review_wait)]
 
 
 def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
@@ -456,7 +477,7 @@ def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
         return "model", None
     if nkind == "N":
         t = tools.get(ndata)
-        return ("bgwait:" + t["cls"]) if t else "bgwait:unknown", ndata
+        return ("bgwait:" + t["cls"]) if t else "bgwait:unknown", None
     if nkind == "P":
         return "bgwait:subagent", None
     if nkind in ("S", "SF") or (nkind == "K" and ndata.get("event") == "Stop"):
@@ -487,14 +508,20 @@ def attribute(ev, tools, msgs):
             continue
         if outstanding:
             if pending_start is not None:
-                segs.append((pending_start, ts, "model", None))
+                segs.append(Segment(pending_start, ts, "model"))
                 pending_start = None
-            tid = _binding(outstanding, tools)
-            segs.extend(_tool_segments(tid, tools[tid], ts, nts))
+            segs.extend(
+                _tool_segments(
+                    _binding(outstanding, tools),
+                    ts,
+                    nts,
+                    all(tools[t]["review"] and not tools[t]["bg"] for t in outstanding),
+                )
+            )
             continue
         if pending_start is None:
             pending_start = ts
-        decided, ref = _decided(
+        decided, mid = _decided(
             nkind,
             ndata,
             idle=idle,
@@ -503,7 +530,14 @@ def attribute(ev, tools, msgs):
             tools=tools,
         )
         if decided:
-            segs.append((pending_start, nts, decided, ref))
+            review_wait = (
+                idle
+                and nkind in ("N", "P")
+                and (tools.get(ndata) or {}).get("review", False)
+            )
+            segs.append(
+                Segment(pending_start, nts, decided, mid, review_wait=review_wait)
+            )
             pending_start = None
     return segs
 
@@ -528,9 +562,7 @@ def review_rounds(s, t0, t1):
             if m and m.group(1) not in notif_at:
                 notif_at[m.group(1)] = t
     useseq = [u for u in s.uses if t0 <= u.ts <= t1]
-    revdisp = [
-        u for u in useseq if u.name in ("Agent", "Task") and REVIEWER.match(u.key)
-    ]
+    revdisp = [u for u in useseq if is_reviewer(u.name, u.key)]
     skills = [u.ts for u in useseq if u.name == "Skill" and "code-review" in u.key]
 
     def done_at(u):
@@ -558,12 +590,12 @@ def review_rounds(s, t0, t1):
     return out
 
 
-def review_blocked(s, segs, rounds):
+def review_blocked(segs, rounds):
     tot = 0.0
-    for s0, s1, c, ref in segs:
-        if c == "bgwait:subagent" or (c == "tool:subagent" and ref in s.review_waits):
+    for g in segs:
+        if g.review_wait:
             for st, en in rounds:
-                tot += max(0.0, min(s1, en) - max(s0, st))
+                tot += max(0.0, min(g.end, en) - max(g.start, st))
     return tot
 
 
@@ -587,12 +619,12 @@ def window_row(s, w, segs):
     a, b = w["start"], w["end"]
     cls = defaultdict(float)
     mids = set()
-    for s0, s1, c, ref in segs:
-        lo, hi = max(s0, a), min(s1, b)
+    for g in segs:
+        lo, hi = max(g.start, a), min(g.end, b)
         if hi > lo:
-            cls[roll(c)] += hi - lo
-            if ref and c == "model":
-                mids.add(ref)
+            cls[roll(g.cls)] += hi - lo
+            if g.mid and g.cls == "model":
+                mids.add(g.mid)
     calls = [t for t in s.tools.values() if a <= t["start"] <= b]
     per_msg = Counter(t["mid"] for t in calls)
     founder, stall = cls.pop("FOUNDER", 0.0), cls.pop("stall_over_cap", 0.0)
@@ -617,7 +649,7 @@ def window_row(s, w, segs):
         "multi_call_responses": sum(1 for v in per_msg.values() if v > 1),
         "review_rounds": len(rounds),
         "review_span_min": round(sum(en - st for st, en in rounds) / 60, 2),
-        "review_blocked_min": round(review_blocked(s, segs, rounds) / 60, 2),
+        "review_blocked_min": round(review_blocked(segs, rounds) / 60, 2),
         "job_dir_scratch_denies": job_dir_denies(s, a, b),
     }
 
@@ -953,6 +985,13 @@ LEVERS = (
 )
 
 
+REVIEW_FIGURES = {
+    "B": "review_blocked_min",
+    "span": "review_span_min",
+    "rounds": "review_rounds",
+}
+
+
 def stratum(r):
     return (r["repo"], r["kind"])
 
@@ -960,12 +999,8 @@ def stratum(r):
 def ratio_parts(lever, r):
     if lever == "A":
         return r["tool_calls"], r["tool_responses"]
-    if lever == "B":
-        return r["review_blocked_min"], 1 if r["review_rounds"] else 0
-    if lever == "span":
-        return r["review_span_min"], 1 if r["review_rounds"] else 0
-    if lever == "rounds":
-        return r["review_rounds"], 1 if r["review_rounds"] else 0
+    if lever in REVIEW_FIGURES:
+        return r[REVIEW_FIGURES[lever]], 1 if r["review_rounds"] else 0
     if lever == "batch":
         return r["multi_call_responses"], r["tool_responses"]
     if lever == "E":

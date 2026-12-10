@@ -667,12 +667,18 @@ describe("the reviewer-model pin (mantahostels#1009)", () => {
 	);
 });
 
-describe("the concision reader's agent-type pin (#6229)", () => {
+describe("the concision reader's agent-type pin (#6229, #7416)", () => {
 	const backstop = () =>
 		fs.readFileSync(
 			path.join(ROOT, "scripts", "concision-backstop.sh"),
 			"utf8",
 		);
+	const rawClosingSteps = () =>
+		fs.readFileSync(
+			path.join(ROOT, "docs/agents/rules/implement-closing-steps.txt"),
+			"utf8",
+		);
+	const dispatch = () => readRuleText("concision-reader-dispatch");
 	const closingSteps = () => readRuleText("implement-closing-steps");
 	const skill = () =>
 		fs.readFileSync(
@@ -688,17 +694,9 @@ describe("the concision reader's agent-type pin (#6229)", () => {
 		return found[0];
 	};
 
-	it("names the same agent type at all three sites, prefixed in an adopter", () => {
-		const text = backstop();
-		expect(spawnedType(text, "concision-backstop.sh")).toMatch(
-			/^\$\{concision_type\}$/,
-		);
-		const resolved =
-			/concision_type="\$\(plugin_agent_type ([\w-]+) [^\n]*\|\| concision_type="workflow-core:\1"/.exec(
-				text,
-			);
-		expect(resolved?.[1]).toBe("concision-reader");
+	it("names the same agent type at every site, prefixed in an adopter", () => {
 		for (const [where, read] of [
+			["rule:concision-reader-dispatch", dispatch],
 			["rule:implement-closing-steps", closingSteps],
 			["concision-pass/SKILL.md", skill],
 		] as const) {
@@ -708,8 +706,22 @@ describe("the concision reader's agent-type pin (#6229)", () => {
 		}
 	});
 
+	it("keeps the clause once in the store, which the closing steps and the backstop print", () => {
+		expect(rawClosingSteps()).toContain("{rule:concision-reader-dispatch}");
+		expect(closingSteps()).toContain(dispatch());
+		const source = backstop();
+		expect(source).toMatch(/\brule_or_path concision-reader-dispatch\b/);
+		for (const text of [rawClosingSteps(), source]) {
+			expect(text).not.toMatch(/agent per file/i);
+		}
+	});
+
+	it("carries no model literal in concision-backstop.sh", () => {
+		expect(backstop()).not.toMatch(/model: \\?"/);
+	});
+
 	it.each([
-		["concision-backstop.sh", backstop],
+		["rule:concision-reader-dispatch", dispatch],
 		["rule:implement-closing-steps", closingSteps],
 		["concision-pass/SKILL.md", skill],
 	])("carries no model literal in %s", (_where, read) => {

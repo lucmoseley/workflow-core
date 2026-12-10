@@ -18,17 +18,17 @@ describe("envNumber", () => {
 		},
 	);
 
-	it.each(["1e3", "0x10", "0b11", "1."])(
-		"keeps the fallback for %j, a spelling Number reads but no plain decimal is (#7386)",
+	it.each(["1e3", "0x10", ".5", "+5", "5.", "0250"])(
+		"keeps the fallback for the non-decimal spelling %j, where the plain decimal override above is taken (#7567)",
 		(value) => {
 			vi.stubEnv(KNOB, value);
 			expect(envNumber(KNOB, 6000)).toBe(6000);
 		},
 	);
 
-	it("takes a decimal with a fraction or a sign, and trims whitespace", () => {
-		vi.stubEnv(KNOB, " +2.5 ");
-		expect(envNumber(KNOB, 6000)).toBe(2.5);
+	it("takes a fraction with a leading zero where whole numbers are not required", () => {
+		vi.stubEnv(KNOB, "0.5");
+		expect(envNumber(KNOB, 6000)).toBe(0.5);
 	});
 
 	it("takes 0 where zero is allowed, but still refuses a negative", () => {
@@ -40,6 +40,8 @@ describe("envNumber", () => {
 
 	it("keeps the fallback for a fraction under integer, and takes a whole number", () => {
 		vi.stubEnv(KNOB, "2.5");
+		expect(envNumber(KNOB, 4, { integer: true })).toBe(4);
+		vi.stubEnv(KNOB, "3.0");
 		expect(envNumber(KNOB, 4, { integer: true })).toBe(4);
 		vi.stubEnv(KNOB, "3");
 		expect(envNumber(KNOB, 4, { integer: true })).toBe(3);

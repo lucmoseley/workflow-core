@@ -3,12 +3,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 import { isGroupDead } from "./process-fixture.ts";
 import { KILLED_EXIT, RUN_BUDGETED, TIMEOUT_EXIT } from "./run-budgeted.js";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
+import { waitUntil } from "./wait-for.ts";
 
 const APPARATUS_EXIT = 125;
 const APPARATUS_PREFIX = "run-budgeted: ";
@@ -18,10 +19,9 @@ const BUDGET_MS = 500;
 const KILL_AFTER_MS = 500;
 
 async function expectGroupDead(pgid: number) {
-	await vi.waitFor(() => expect(isGroupDead(pgid)).toBe(true), {
-		// guess, #2928
-		timeout: 2000,
-	});
+	await waitUntil("the process group to die", () =>
+		expect(isGroupDead(pgid)).toBe(true),
+	);
 }
 
 function runSh(script: string, budgetMs = BUDGET_MS) {

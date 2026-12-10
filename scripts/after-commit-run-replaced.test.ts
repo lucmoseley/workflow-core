@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	buildHookedRepo,
 	heard,
@@ -12,6 +12,7 @@ import {
 	UNTIL_GATE,
 } from "./lib/after-commit-testkit.ts";
 import { readText } from "./lib/file-read.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 describe("the after-commit run and a later commit", () => {
 	it(
@@ -46,14 +47,15 @@ describe("the after-commit run and a later commit", () => {
 			const first = await repo.commitAndStart({ ext: "ts" });
 			await repo.started(first.sha);
 			const progress = repo.readRun()?.ledger ?? "";
-			await vi.waitFor(
+			await waitUntil(
+				"the first run to finish guard-registry",
 				() => {
 					const got = readText(progress);
 					expect(got.state === "read" ? got.data : "").toContain(
 						"ran guard-registry",
 					);
 				},
-				{ timeout: SETTLE_MS },
+				{ timeoutMs: SETTLE_MS },
 			);
 
 			const second = await repo.commitAndStart();

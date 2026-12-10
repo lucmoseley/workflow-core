@@ -36,6 +36,8 @@ export const FULL_FLAG = "--full";
 export const REPO_ROOT = path.resolve(__dirname, "..", "..");
 // guess: well past a real child's few seconds, #2284
 export const REAL_CHILD_TIMEOUT_MS = 20_000;
+// guess: half the case's ceiling, leaving the other half for the rest of it, #7389
+export const REAL_CHILD_WAIT = { timeoutMs: REAL_CHILD_TIMEOUT_MS / 2 };
 
 export const dirs: string[] = [];
 
