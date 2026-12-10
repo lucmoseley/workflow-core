@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { brokenError } = require("./check");
+const { brokenError, envInputs } = require("./check");
 const { listTree, readObjectBatch } = require("./git-objects");
 const { requiredGroup } = require("./regex-group.mts");
 const { CONFIG_PATH } = require("./workflow-core-config");
@@ -8,7 +8,6 @@ const { getPoolFiles } = require("./always-loaded-pool");
 const { SELF_PLUGIN_HOOKS, readOwnHooks } = require("./core-hooks.js");
 const { AFTER_EVENTS } = require("./hook-events.js");
 const { gitTopLevel } = require("./host-root.js");
-const { coreIsCheckout, isCoreRepo } = require("./script-path.js");
 const { TRACKER_TEXT } = require("./load-text-module.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
 const {
@@ -166,16 +165,9 @@ const OWN_TREE_MARKER = "scripts/lib/tree-listing.js";
  * @returns {Record<string, unknown> | undefined}
  */
 function baselineInputs(ctx, rev) {
-	if (UNKEYED_ENV.some((name) => process.env[name])) return;
-	if (ctx.script === undefined) return;
 	if (listTree(rev, [OWN_TREE_MARKER], { recursive: false }).length === 0)
 		return;
-	const root = path.dirname(path.dirname(path.resolve(ctx.script)));
-	const env = { ...process.env, WFC_SCRIPT_ROOT: root };
-	return {
-		env: Object.fromEntries(KEYED_ENV.map((n) => [n, process.env[n] ?? null])),
-		core: { checkout: coreIsCheckout(env), repo: isCoreRepo(env) },
-	};
+	return envInputs(ctx, { unkeyed: UNKEYED_ENV, keyed: KEYED_ENV });
 }
 
 module.exports = {

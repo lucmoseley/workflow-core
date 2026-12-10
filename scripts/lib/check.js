@@ -82,8 +82,9 @@
  * shape as BROKEN, so a commit changing the code and its reader together could
  * not land as one merge.
  *
- * THE BASELINE SIDE IS CACHED where the spec says `baseline: "always"` and
- * `baselineCode: "rev"`, the rev carries its own checker, and the spec's
+ * EVERY BASELINE SIDE IS CACHED — the <rev> and each merged-in parent, the
+ * settle-time read included — where the spec says `baselineCode: "rev"`, the
+ * rev carries its own checker, and the spec's
  * `baselineInputs`, given the rev, names what that checker reads outside the
  * materialised tree (undefined: an input it cannot name, so no cache). The
  * key is the checker, its profile, the rev's tree id, the materialised
@@ -983,10 +984,7 @@ function readRev(spec, ctx, { against, materialise }, rev) {
 		path.join(os.tmpdir(), `check-against-${spec.name}-`),
 	);
 	try {
-		return readSide(ctx, { against, materialise, work }, rev, {
-			label: rev,
-			which: "baseline",
-		});
+		return readBaseline(ctx, { against, materialise, work }, rev, rev);
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
 	}
@@ -994,16 +992,21 @@ function readRev(spec, ctx, { against, materialise }, rev) {
 
 /**
  * @param {CheckContext} ctx
- * @param {AgainstSpec} against
+ * @param {{ against: AgainstSpec,
+ *   materialise: (rev: string, dir: string, pathspecs: string[]) => void,
+ *   work: string }} at
  * @param {string} rev
- * @param {(pathspecs: string[]) => { outcome: Outcome, summary: string, envelope: Record<string, unknown> }} read
+ * @param {string} label
+ * @returns {{ outcome: Outcome, summary: string, envelope: Record<string, unknown> }}
  */
-function readBaseline(ctx, against, rev, read) {
-	const pathspecs = against.pathspecs?.(ctx, rev) ?? [];
-	const parts = baselineKey(ctx, against, rev, pathspecs);
-	if (parts === undefined) return read(pathspecs);
+function readBaseline(ctx, at, rev, label) {
+	const pathspecs = at.against.pathspecs?.(ctx, rev) ?? [];
+	const read = () =>
+		readSide(ctx, at, rev, { label, which: "baseline", pathspecs });
+	const parts = baselineKey(ctx, at.against, rev, pathspecs);
+	if (parts === undefined) return read();
 	const { cachedBaseline } = require("./baseline-cache.mts");
-	return cachedBaseline(parts, isOutcome, () => read(pathspecs));
+	return cachedBaseline(parts, isOutcome, read);
 }
 
 /**
@@ -1014,7 +1017,7 @@ function readBaseline(ctx, against, rev, read) {
  * @returns {unknown}
  */
 function baselineKey(ctx, against, rev, pathspecs) {
-	if (against.baseline !== "always" || against.baselineCode !== "rev") return;
+	if (against.baselineCode !== "rev") return;
 	const self = checkerPath(ctx.script);
 	if (!self || listTree(rev, [self.rel]).length === 0) return;
 	const inputs = against.baselineInputs?.(ctx, rev);
@@ -1030,6 +1033,24 @@ function baselineKey(ctx, against, rev, pathspecs) {
 		pathspecs,
 		args: ctx.args,
 		inputs,
+	};
+}
+
+// #7315
+/**
+ * @param {CheckContext} ctx
+ * @param {{ unkeyed: string[], keyed: string[] }} env
+ * @returns {{ env: Record<string, string | null>, core: { checkout: boolean, repo: boolean } } | undefined}
+ */
+function envInputs(ctx, { unkeyed, keyed }) {
+	if (ctx.script === undefined) return;
+	if (unkeyed.some((name) => process.env[name])) return;
+	const { coreIsCheckout, isCoreRepo } = require("./script-path.js");
+	const root = path.dirname(path.dirname(path.resolve(ctx.script)));
+	const scriptEnv = { ...process.env, WFC_SCRIPT_ROOT: root };
+	return {
+		env: Object.fromEntries(keyed.map((n) => [n, process.env[n] ?? null])),
+		core: { checkout: coreIsCheckout(scriptEnv), repo: isCoreRepo(scriptEnv) },
 	};
 }
 
@@ -1154,11 +1175,7 @@ function compareSides(spec, ctx, { against, profile, materialise, revs }) {
 	const work = fs.mkdtempSync(
 		path.join(os.tmpdir(), `check-against-${spec.name}-`),
 	);
-	const read = (
-		/** @type {string} */ rev_,
-		/** @type {string} */ label,
-		/** @type {"index" | "baseline"} */ which,
-	) => readSide(ctx, { against, materialise, work }, rev_, { label, which });
+	const at = { against, materialise, work };
 
 	let added = /** @type {FaultItem[]} */ ([]);
 	let inherited = /** @type {string[]} */ ([]);
@@ -1172,19 +1189,16 @@ function compareSides(spec, ctx, { against, profile, materialise, revs }) {
 	const otherEnvelopes = [];
 	try {
 		const commitSide = headTree ?? indexTree(path.join(work, "index-copy"));
-		const commit = read(commitSide, head ?? "the index", "index");
+		const commit = readSide(ctx, at, commitSide, {
+			label: head ?? "the index",
+			which: "index",
+		});
 
 		carryUnfinished(ctx, commit);
 
 		const gating = newFaultItems(commit.envelope, {}, profile);
 		if (gating.length > 0 || against.baseline === "always") {
-			const baseline = readBaseline(ctx, against, baseRev, (pathspecs) =>
-				readSide(ctx, { against, materialise, work }, baseRev, {
-					label: rev,
-					which: "baseline",
-					pathspecs,
-				}),
-			);
+			const baseline = readBaseline(ctx, at, baseRev, rev);
 			baselineSummary = baseline.summary;
 			baselineEnvelope = baseline.envelope;
 			if (baseline.outcome === "BROKEN" || baseline.outcome === "SKIP")
@@ -1200,7 +1214,7 @@ function compareSides(spec, ctx, { against, profile, materialise, revs }) {
 			notes = newFaultItems(commit.envelope, baseline.envelope, notGating);
 			({ added, notes } = narrowToOthers(ctx, {
 				others,
-				read: (other) => read(other, other, "baseline"),
+				read: (other) => readBaseline(ctx, at, other, other),
 				staged: commit.envelope,
 				profiles: { gating: profile, notes: notGating },
 				found: { added, notes },
@@ -1808,5 +1822,6 @@ module.exports = {
 	indexTree,
 	extractTree,
 	baselineOf,
+	envInputs,
 	againstRevs,
 };

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// #7315
+// #7504
 
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -282,6 +282,32 @@ describe("a merge carries a row whose sides changed different files of its closu
 		expect(r.report).toContain(`carries ${GUARD} across the merge`);
 		expect(r.report).toContain("git commit --no-edit");
 		expect(git("show", `:${ANCHORS}`)).toBe(staged);
+	});
+
+	it("archives only the index on a second gate over an unchanged HEAD and merged-in head, every other side read from the baseline cache", () => {
+		const { root, git } = eachSideChanged();
+		git("merge", "--no-ff", "--no-commit", "side");
+		const gate = (trace: string) =>
+			run(root, ["--against", "HEAD"], {
+				env: { ...buildEnv(root), WFC_INDEX_FROZEN: "1", GIT_TRACE: trace },
+			});
+		const archives = (trace: string) =>
+			fs
+				.readFileSync(trace, "utf8")
+				.split("\n")
+				.filter((l) => l.includes("git archive")).length;
+		const [cold, warm] = ["cold", "warm"].map((n) =>
+			path.join(root, ".git", `trace-${n}`),
+		);
+
+		const first = gate(cold);
+		const second = gate(warm);
+
+		expect(first.code).toBe(1);
+		expect(second.code).toBe(1);
+		expect(second.json).toEqual(first.json);
+		expect(archives(cold)).toBe(3);
+		expect(archives(warm)).toBe(1);
 	});
 
 	it("commits the merge with the row fresh, no --review run, where both sides changed different hunks of one library and git merged it cleanly (#6784)", () => {

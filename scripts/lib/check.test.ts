@@ -1708,7 +1708,7 @@ runCheck({
   against: {
     profile: process.env.FIXTURE_PROFILE || "guard-test-isolation",
     materialise: "blobs",
-    baseline: "always",
+    baseline: process.env.FIXTURE_LAZY ? "lazy" : "always",
     baselineCode: "rev",
     pathspecs: () => [process.env.FIXTURE_PATHSPEC || "wanted"],
     baselineInputs: () => ({}),
@@ -1716,6 +1716,7 @@ runCheck({
   run(ctx) {
     if (ctx.isBaselineSide() && process.env.FIXTURE_UNREADABLE_BASELINE)
       ctx.broken("BASELINE-READ");
+    if (process.env.FIXTURE_FAULT) ctx.fail("FIXTURE-FAULT", "a fault both sides carry");
     const root = ctx.value("--root", process.cwd());
     const read = (d) => fs.existsSync(p.join(root, d))
       ? fs.readdirSync(p.join(root, d)).map((n) => d + "/" + n + "=" + fs.readFileSync(p.join(root, d, n), "utf8"))
@@ -1782,6 +1783,23 @@ runCheck({
 			put("wanted/a.txt", "uno");
 			git("commit", "-qam", "change");
 			misses({});
+		});
+
+		it("caches a lazy spec that names its inputs, once the index carries a gating fault (#7315)", () => {
+			const { runAgainstHead } = buildCacheRepo();
+			const lazyFault = { FIXTURE_LAZY: "1", FIXTURE_FAULT: "1" };
+			const first = runAgainstHead(lazyFault);
+			expect(JSON.parse(first.stdout).baselineSummary).toMatch(/^WARN|^FAIL/);
+			const second = runAgainstHead({ ...lazyFault, ...unreadable });
+			expect(second.status).toBe(first.status);
+			expect(JSON.parse(second.stdout)).toEqual(JSON.parse(first.stdout));
+		});
+
+		it("reads no baseline for a lazy spec whose index carries no gating fault (#7315)", () => {
+			const { runAgainstHead } = buildCacheRepo();
+			const r = runAgainstHead({ FIXTURE_LAZY: "1", ...unreadable });
+			expect(r.status).toBe(0);
+			expect(JSON.parse(r.stdout).baselineSummary).toMatch(/^unread/);
 		});
 
 		it("reads an unreadable entry as a miss, never an error", () => {
