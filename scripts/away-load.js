@@ -33,13 +33,14 @@ const { MinuteTail } = require("./lib/minute-tail.js");
 const { minuteLogPath } = require("./lib/windows-memory.js");
 const { readText } = require("./lib/file-read.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 const UNIT = "away-load.service";
 const USAGE = `usage: node ${scriptPath("away-load.js")} run | recover | sweep | hand-start [--minutes N] | arm --ticket N --minutes M | gate | status | install`;
 // guess: reads a settled band off three or four minute lines, #5472
 const HAND_MINUTES = 20;
 // guess: the reading it waits on changes once a minute, #5472
-const POLL_MS = Number(process.env.WFC_AWAY_LOAD_POLL_MS) || 5000;
+const POLL_MS = envNumber("WFC_AWAY_LOAD_POLL_MS", 5000);
 // guess: past this an fsck's output repeats the same fault, #5472
 const FSCK_OUT_CHARS = 4000;
 // guess: twice the longest 4 Nov fsck, #5472

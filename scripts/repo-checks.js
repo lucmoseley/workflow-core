@@ -51,6 +51,7 @@ const { caught, orFallback } = require("./lib/caught.js");
 const { originLabel } = require("./lib/issue-origin");
 const { takesLabel } = require("./lib/takes-label");
 const { RUN_MS } = require("./lib/repo-checks-run");
+const { envNumber } = require("./lib/env-number.mts");
 
 const STAMP = ".repo-checks-read";
 const LOCK = ".repo-checks-read.lock";
@@ -94,12 +95,6 @@ function unsettledKeys(id, job) {
 /** @param {Job} j */
 const isJudgedCheck = (j) =>
 	entryOf(j.job).kind === "check" && isJudged(j.outcome);
-
-/** @param {string} name @param {number} fallback */
-function parseCeiling(name, fallback) {
-	const n = Number(process.env[name]);
-	return Number.isInteger(n) && n > 0 ? n : fallback;
-}
 
 /**
  * @param {Pick<Job, "job" | "outcome" | "summary">} job
@@ -292,8 +287,11 @@ const readRescans = (file) =>
  * @returns {Job[]}
  */
 function runAll(host, kept, spawn) {
-	const checkMs = parseCeiling("WFC_REPO_CHECKS_CHECK_MS", CHECK_MS);
-	const deadline = Date.now() + parseCeiling("WFC_REPO_CHECKS_RUN_MS", RUN_MS);
+	const checkMs = envNumber("WFC_REPO_CHECKS_CHECK_MS", CHECK_MS, {
+		integer: true,
+	});
+	const deadline =
+		Date.now() + envNumber("WFC_REPO_CHECKS_RUN_MS", RUN_MS, { integer: true });
 	return REPO_CHECKS.map((entry) => {
 		const fault = gateFault(entry, host);
 		if (fault)
