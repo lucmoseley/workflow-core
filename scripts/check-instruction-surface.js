@@ -1037,7 +1037,7 @@ function readReached(touched, guardsOf) {
 function unreplayedNote(unreplayed) {
 	if (unreplayed.length === 0) return "";
 	const one = unreplayed.length === 1;
-	return ` ${unreplayed.length} row${one ? "" : "s"} it reached only through a lib or data file the digest leaves out carr${one ? "ies" : "y"} no payloads, so went unchecked (#7476): ${unreplayed.join(", ")}.`;
+	return ` ${unreplayed.length} row${one ? "" : "s"} it reached only through a lib or data file the digest leaves out carr${one ? "ies" : "y"} no payloads, so went unchecked: ${unreplayed.join(", ")}.`;
 }
 
 /**
@@ -1166,7 +1166,7 @@ function runTouched(ctx, root, file, baseline) {
 	} catch (e) {
 		if (!(e instanceof replayLib().PayloadFault)) throw e;
 		return ctx.broken(
-			`${errMessage(e)}. Nothing replayed; fix the payload in ${path.relative(root, file)}.`,
+			`${errMessage(e)}. Fix the payload in ${path.relative(root, file)}.`,
 		);
 	}
 	const { guards, digests, through, unreplayed } = rows;
