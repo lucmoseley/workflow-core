@@ -889,7 +889,9 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, UnreadSplices>} unreadSplices
  * @property {(FallbackPath | null)[]} fallbacks
  * @property {true} [launchedLastpipe]
- * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
+ * @property {Readonly<Record<string, string | undefined>>} vars - #7458
+ * @typedef {Pick<Parsed, "vars">} ParseEnv
+ * @typedef {Omit<Parsed, "chains" | "unreadSplices" | "vars">} SegmentList
  * @typedef {{ kind: "unread" } | { kind: "env", name: string, before: string, after: string }} EnvSplice
  * @typedef {{ splices: EnvSplice[], scriptEnd: number, launchAt: number | null }} UnreadSplices
  * @typedef {Pick<SegmentList, "segments" | "joins" | "liftedFrom">} SegmentRead
@@ -914,22 +916,24 @@ const likelierFallback = (a, b) =>
 		: a;
 
 /**
- * #6697 #6858 #7054
- * @param {string} subject @param {string[]} spans
- * @param {Record<string, string | undefined>} vars
+ * #6697 #6858 #7054 #7458
+ * @param {string} subject
+ * @param {Readonly<Record<string, string | undefined>>} vars
+ * @param {string[]} [spans]
  * @param {boolean} [inheritedHoldable]
  * @returns {Parsed}
  */
 function parseCommand(
 	subject,
-	spans,
 	vars,
+	spans = [],
 	inheritedHoldable = splicePass === null || splicePass.holdable,
 ) {
-	const holdable = inheritedHoldable && !hasHoldUnsoundVar(vars);
+	const env = Object.freeze({ ...vars });
+	const holdable = inheritedHoldable && !hasHoldUnsoundVar(env);
 	const start = spans.length;
 	const probe = buildProbePass(holdable);
-	const probed = parseInPass(probe, subject, spans);
+	const probed = parseInPass(probe, subject, spans, env);
 	if (probe.found.length === 0) return probed;
 	const values = probedValues(probed, probe.found);
 	const isUnread = (/** @type {Splice} */ s) => splicedText(values, s) === null;
@@ -941,12 +945,12 @@ function parseCommand(
 			(_s, n) => markText(SPLICE_MARK, n),
 			holdable,
 		);
-		const located = parseInPass(locate, subject, spans);
+		const located = parseInPass(locate, subject, spans, env);
 		unread = splicesBySegment(located, locate.found, values);
 	}
 	spans.length = start;
 	const final = buildSplicePass(values, (s) => s.written, holdable);
-	return Object.assign(parseInPass(final, subject, spans), {
+	return Object.assign(parseInPass(final, subject, spans, env), {
 		unreadSplices: unread,
 	});
 }
@@ -956,7 +960,7 @@ function parseCommand(
  * @param {string} subject @param {string[]} [spans]
  */
 const parseWithoutVars = (subject, spans = []) =>
-	parseCommand(subject, spans, {}, splicePass?.holdable === true);
+	parseCommand(subject, {}, spans, splicePass?.holdable === true);
 
 /**
  * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
@@ -1005,12 +1009,15 @@ function endHoldUnlessInert(texts) {
 		splicePass.holdable = false;
 }
 
-/** @param {SplicePass} pass @param {string} subject @param {string[]} spans */
-function parseInPass(pass, subject, spans) {
+/**
+ * @param {SplicePass} pass @param {string} subject @param {string[]} spans
+ * @param {Parsed["vars"]} vars @returns {Parsed}
+ */
+function parseInPass(pass, subject, spans, vars) {
 	const outer = splicePass;
 	splicePass = pass;
 	try {
-		return parseOnce(subject, spans);
+		return { ...parseOnce(subject, spans), vars };
 	} finally {
 		splicePass = outer;
 	}
@@ -1055,7 +1062,7 @@ function scriptSafeText(value, double) {
 function probedValues(parsed, found) {
 	/** @type {Map<string, Probed>} */
 	const values = new Map();
-	const walk = buildWalk(parsed, {}, "/", false);
+	const walk = buildWalk({ ...parsed, vars: {} }, "/", false);
 	eachSegment(walk, (segment) => {
 		const text = asWritten(segment, parsed.spans);
 		for (const { splice } of marksAt(text, PROBE_RE, found)) {
@@ -1165,7 +1172,7 @@ function isScopeBalanced(parsed) {
 	return neverUnder && depth === 0;
 }
 
-/** @param {string} subject @param {string[]} spans @returns {Parsed} */
+/** @param {string} subject @param {string[]} spans @returns {Omit<Parsed, "vars">} */
 function parseOnce(subject, spans) {
 	const outer = { ...maskSubject(subject, spans), heredocsTaken: false };
 	const { masked, heredocLines } = outer;
@@ -3292,7 +3299,14 @@ function parseChildEnv(tracker, run, spans) {
 		: { ...unread, allexport };
 }
 
-const SUBSTITUTION_RE = /\$\(|`|[<>]\(/;
+const COMMAND_SUBSTITUTION_RE = /\$\(|`/;
+const COMMAND_SUBSTITUTION_HEAD_RE = new RegExp(
+	`^(?:${COMMAND_SUBSTITUTION_RE.source})`,
+);
+const ESCAPE_OR_SUBSTITUTION_RE = new RegExp(
+	`\\\\|${COMMAND_SUBSTITUTION_RE.source}`,
+);
+const SUBSTITUTION_RE = new RegExp(`${COMMAND_SUBSTITUTION_RE.source}|[<>]\\(`);
 const BARE_ASSIGNMENT_RE = new RegExp(`^${NAME}=\\S*$`);
 
 /**
@@ -3608,7 +3622,8 @@ function expandedAt(raw, at, { double, splice, substitutes = false }) {
 	const end = outerExpansionEnd(raw, at);
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
-	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
+	const runs =
+		c === "`" || next === "(" || COMMAND_SUBSTITUTION_RE.test(expansion);
 	if (runs)
 		return {
 			text:
@@ -3630,11 +3645,17 @@ function expandedAt(raw, at, { double, splice, substitutes = false }) {
 }
 
 /** @param {string} raw @param {number} at */
+const commandSubstitutionEnd = (raw, at) =>
+	raw.charAt(at) === "`"
+		? backtickEnd(raw, at + 1)
+		: Lexer.substitutionEnd(raw, at + 2);
+
+/** @param {string} raw @param {number} at */
 function outerExpansionEnd(raw, at) {
 	const next = raw.charAt(at + 1);
 	let end;
-	if (raw.charAt(at) === "`") end = backtickEnd(raw, at + 1);
-	else if (next === "(") end = Lexer.substitutionEnd(raw, at + 2);
+	if (raw.charAt(at) === "`" || next === "(")
+		end = commandSubstitutionEnd(raw, at);
 	else if (next === "{") end = Lexer.frameEnd(raw, at + 2, "P");
 	else return -1;
 	return end < 0 ? raw.length : end;
@@ -3723,8 +3744,9 @@ function asWritten(text, spans) {
  * @returns {string | null}
  */
 function expandVars(text, scope, mode = "strict", readLiteral = (lit) => lit) {
-	if (text.includes("$(") || text.includes("`")) return null;
-	let s = text;
+	const read = substitutionsRead(text, mode);
+	if (read === null) return null;
+	let s = read;
 	let out = "";
 	while (true) {
 		const at = s.indexOf("$");
@@ -3742,6 +3764,53 @@ function expandVars(text, scope, mode = "strict", readLiteral = (lit) => lit) {
 		s = ref.rest;
 	}
 }
+
+/**
+ * @param {string} text @param {ExpandMode} mode
+ * @returns {string | null}
+ */
+function substitutionsRead(text, mode) {
+	if (isScript(mode)) return outerUnknownSubstitutions(text);
+	return COMMAND_SUBSTITUTION_RE.test(text) ? null : text;
+}
+
+/**
+ * @param {string} text
+ * @returns {string | null}
+ */
+function outerUnknownSubstitutions(text) {
+	let out = "";
+	let i = 0;
+	for (
+		let at = specialFrom(text, 0, ESCAPE_OR_SUBSTITUTION_RE);
+		at >= 0;
+		at = specialFrom(text, i, ESCAPE_OR_SUBSTITUTION_RE)
+	) {
+		const read = outerReadAt(text, at);
+		if (read === null) return null;
+		out += text.slice(i, at) + read.text;
+		i = read.end;
+	}
+	return out + text.slice(i);
+}
+
+/**
+ * @param {string} text @param {number} at
+ * @returns {{ text: string, end: number } | null}
+ */
+function outerReadAt(text, at) {
+	if (text.charAt(at) === "\\")
+		return { text: text.slice(at, at + 2), end: at + 2 };
+	const inner = text.startsWith("$((", at)
+		? Lexer.arithmeticBodyEnd(text, at + 3)
+		: -1;
+	if (inner >= 0 && text.charAt(inner) === ")")
+		return { text: ARITHMETIC_VALUE, end: inner + 1 };
+	const end = commandSubstitutionEnd(text, at);
+	return end < 0 ? null : { text: UNKNOWN_IN_SCRIPT, end };
+}
+
+const ARITHMETIC_VALUE = "0";
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function valueWord(val, scope, mode) {
@@ -4048,6 +4117,8 @@ function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
 	if (isBareSpan(recorded)) {
 		if (isProcessSubstitution(recorded)) return null;
+		if (isScript(mode) && COMMAND_SUBSTITUTION_HEAD_RE.test(recorded))
+			return expandVars(recorded, scope, mode);
 		const { text, known } = literal(recorded, []);
 		return known ? text : null;
 	}
@@ -4080,8 +4151,10 @@ const isReparsed = (mode) =>
  * @returns {string | null}
  */
 function expandDoubleQuoted(span, scope, mode) {
+	const read = isScript(mode) ? outerUnknownSubstitutions(span) : span;
+	if (read === null) return null;
 	let out = "";
-	for (const run of parseEscapeRuns(span, DOUBLE_ESCAPES)) {
+	for (const run of parseEscapeRuns(read, DOUBLE_ESCAPES)) {
 		const part = run.escaped ? run.text : expandVars(run.text, scope, mode);
 		if (part === null) return null;
 		out += part;
@@ -4178,7 +4251,6 @@ function settleWord(word, scope, mode = "split") {
  * @typedef {object} WalkBase
  * @property {string | undefined} cwd
  * @property {string} fallbackCwd
- * @property {Record<string, string | undefined>} vars
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
  * @property {boolean} [typedArgs] - #6827
@@ -4208,7 +4280,6 @@ function settleWord(word, scope, mode = "split") {
 const TEXT_ONLY_PORTS = Object.freeze({
 	cwd: undefined,
 	fallbackCwd: "/",
-	vars: {},
 	isDir: () => false,
 	judged: null,
 });
@@ -4282,14 +4353,13 @@ const buildScope = (parsed, vars, emptyUnset) => ({
 
 /**
  * @param {Parsed} parsed
- * @param {Record<string, string | undefined>} vars
  * @param {string} cwd
  * @param {boolean} emptyUnset
  * @returns {Walk}
  */
-const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
+const buildWalk = (parsed, cwd, emptyUnset) => ({
 	parsed,
-	scope: buildScope(parsed, vars, emptyUnset),
+	scope: buildScope(parsed, parsed.vars, emptyUnset),
 	dirs: startDirs([cwd]),
 	cdAt: -1,
 	cwdNames: [],
@@ -4539,7 +4609,7 @@ function substitutionHostAt(parsed, scopeOpenAt) {
 
 /** @typedef {(segment: string, cw: CommandWords, segIdx: number) => void} SegmentFn */
 
-/** @typedef {{ left: number, calling: Set<number>, callers: number[], onSpent: () => void }} Replay */
+/** @typedef {{ left: number, calling: Set<Definition>, callers: number[], onSpent: () => void }} Replay */
 
 // guess, #7046
 const REPLAY_STEPS = 2000;
@@ -4588,20 +4658,21 @@ function replayLoop(walk, { from, to }, fn, replay) {
 	}
 }
 
-/** @typedef {Definition & { leading: string[], site: number }} Call */
+/** @typedef {{ def: Definition, leading: string[], site: number }} Call */
 
 /**
  * @param {Walk} walk @param {Call} called
  * @param {SegmentFn} fn @param {Replay} replay
  */
 function replayCall(walk, called, fn, replay) {
-	if (replay.calling.has(called.at)) return;
-	replay.calling.add(called.at);
+	const { def } = called;
+	if (replay.calling.has(def)) return;
+	replay.calling.add(def);
 	replay.callers.push(called.site);
 	harvest(walk.scope, called.leading, true);
-	replayRange(walk, { from: called.at, to: called.end }, fn, replay);
+	replayRange(walk, { from: def.at, to: def.end }, fn, replay);
 	replay.callers.pop();
-	replay.calling.delete(called.at);
+	replay.calling.delete(def);
 }
 
 /**
@@ -4635,7 +4706,7 @@ function calledDefinition(walk, cw, segIdx) {
 	);
 	const def = named.findLast(({ at }) => at < segIdx) ?? named.at(-1);
 	return def
-		? { ...def, leading: cw.words.slice(0, cw.assignEnd), site: segIdx }
+		? { def, leading: cw.words.slice(0, cw.assignEnd), site: segIdx }
 		: null;
 }
 
@@ -5100,8 +5171,7 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 	if (read.text === null) return;
 	const leading = cw.words.slice(0, cw.assignEnd);
 	const inner = buildWalk(
-		parseCommand(read.text, [], scope.vars),
-		scope.vars,
+		parseCommand(read.text, scope.vars),
 		cwdOf(walk),
 		scope.emptyUnset,
 	);
@@ -5582,7 +5652,7 @@ const MULTI_FIELD_REF_RE = /\[[@*]\]|\$\{?[@*]|[@*]\}/;
  * @returns {string[] | null}
  */
 function arrayElements(body, scope) {
-	const parsed = parseCommand(body.slice(1, -1), [], scope.vars);
+	const parsed = parseCommand(body.slice(1, -1), scope.vars);
 	const [segment, ...more] = parsed.segments;
 	if (segment === undefined) return [];
 	if (more.length > 0) return null;
@@ -5891,7 +5961,7 @@ function walkNest(parsed, fn, ports, within) {
 	let refused = null;
 	const seed = walkStart(ports);
 	const inheritsLastpipeEnv = LASTPIPE_ENV_NAMES.some(
-		(name) => ports.vars[name] !== undefined,
+		(name) => parsed.vars[name] !== undefined,
 	);
 	const launched =
 		ports.launch?.lastpipe || inheritsLastpipeEnv
@@ -5900,8 +5970,8 @@ function walkNest(parsed, fn, ports, within) {
 	let keyword =
 		ports.keyword === true ||
 		ports.launch?.keyword === true ||
-		isKeywordMaybeOn(parsed, ports.vars);
-	const walk = buildWalk(launched, ports.vars, seed, false);
+		isKeywordMaybeOn(parsed);
+	const walk = buildWalk(launched, seed, false);
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
@@ -5989,7 +6059,7 @@ function walkNest(parsed, fn, ports, within) {
 				nest: nestOf(within, own, scope.spans),
 				keyword: atCommand,
 			};
-			refused = visitDescending(cmd, fn, ports);
+			refused = visitDescending(cmd, fn, ports, parsed);
 			if (refused !== null) return;
 			if (!ran) return;
 			keyword ||= mayTurnKeywordOn(cmd);
@@ -6003,11 +6073,12 @@ function walkNest(parsed, fn, ports, within) {
  * @param {Command} cmd
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
+ * @param {Parsed} parsed
  * @returns {RefusedCommand | null}
  */
-const visitDescending = (cmd, fn, ports) =>
+const visitDescending = (cmd, fn, ports, parsed) =>
 	visitGated(cmd, fn, ports, refusalOf) ??
-	(ports.descend ? descendScripts(cmd, fn, ports, ports.descend) : null);
+	descendScripts(cmd, fn, ports, parsed);
 
 /**
  * @param {Within | null} within
@@ -6029,10 +6100,12 @@ const nestOf = (within, words, spans) =>
  * @param {Command} cmd
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
- * @param {Descend} descend
+ * @param {Parsed} parsed
  * @returns {RefusedCommand | null}
  */
-function descendScripts(cmd, fn, ports, descend) {
+function descendScripts(cmd, fn, ports, parsed) {
+	const { descend } = ports;
+	if (!descend) return null;
 	const scripts = cmd.runs().flatMap((run) => runScripts(run, cmd));
 	if (scripts.length === 0) return null;
 	if (cmd.fallback !== null && ports.judged !== null)
@@ -6043,7 +6116,7 @@ function descendScripts(cmd, fn, ports, descend) {
 		if (script.text === null) continue;
 		const env = nestRun(cmd.nest?.env ?? NO_RUN_ENV, [], script);
 		const refused = walkNest(
-			parseCommand(script.text, cmd.spans, ports.vars),
+			parseCommand(script.text, parsed.vars, cmd.spans),
 			fn,
 			{
 				...ports,
@@ -6223,7 +6296,7 @@ function parseCommandWords(text) {
 	/** @type {string[][]} */
 	const out = [];
 	walkCommands(
-		parseCommand(text, [], TEXT_ONLY_PORTS.vars),
+		parseCommand(text, {}),
 		({ words, spans }) => out.push(decodedWords(words, spans)),
 		TEXT_ONLY_PORTS,
 	);
@@ -6400,7 +6473,7 @@ function parseScript(received, spans, stdin, launched) {
 
 /** #7136 @param {string} marked @param {string[]} spans */
 function receivedSpliceSegments(marked, spans) {
-	const parsed = parseCommand(marked, spans, {}, false);
+	const parsed = parseCommand(marked, {}, spans, false);
 	return parsed.segments.flatMap((segment, segIdx) =>
 		asWritten(segment, parsed.spans).includes(UNREAD_SPLICE) ? [segIdx] : [],
 	);
@@ -6413,7 +6486,7 @@ function receivedSpliceSegments(marked, spans) {
  */
 function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 	const spansBefore = [...spans];
-	const parsed = parseCommand(script, spans, {}, false);
+	const parsed = parseCommand(script, {}, spans, false);
 	if (marked !== script)
 		for (const segIdx of receivedSpliceSegments(marked, spansBefore))
 			parsed.unreadSplices.set(segIdx, {
@@ -7303,12 +7376,7 @@ function isGitRun({ words: [head] }) {
  * @returns {RefusedGitCall | null}
  */
 function walkGit(parsed, fn, ports, opts) {
-	const walk = buildWalk(
-		parsed,
-		ports.vars,
-		ports.fallbackCwd,
-		opts.emptyUnset ?? false,
-	);
+	const walk = buildWalk(parsed, ports.fallbackCwd, opts.emptyUnset ?? false);
 	walk.replay = buildReplay(ports);
 	/** @type {RefusedGitCall | null} */
 	let refused = null;
@@ -9991,9 +10059,9 @@ const KEYWORD_SETTER = new RegExp(
 );
 /**
  * #7357
- * @param {Parsed} parsed @param {Record<string, string | undefined>} vars
+ * @param {Parsed} parsed
  */
-const isKeywordMaybeOn = ({ subject }, vars) =>
+const isKeywordMaybeOn = ({ subject, vars }) =>
 	/(^|:)keyword(:|$)/.test(vars.SHELLOPTS ?? "") ||
 	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
 
@@ -10596,10 +10664,7 @@ const commandEnd = (parsed, segIdx, extglobOn) =>
 function definitionEnd(parsed, at, definition) {
 	if (definition.form === "parens") return extendEnd(parsed, at, EXTGLOB_OFF);
 	const spans = compoundSpans(parsed, EXTGLOB_OFF) ?? [];
-	const atDepth = spans
-		.filter(({ from }) => from === at)
-		.map(({ to }) => to)
-		.sort((a, b) => b - a)[definition.opensBefore];
+	const atDepth = outermostFirst(spans, at)[definition.opensBefore]?.to;
 	const body =
 		atDepth === undefined ? nextLineBodyEnd(parsed, spans, at) : atDepth;
 	return body === undefined
@@ -10615,8 +10680,13 @@ function nextLineBodyEnd(parsed, spans, at) {
 		!segmentAt(parsed.segments, next).trim()
 	)
 		next++;
-	return spans.find(({ from, body }) => from === next && body)?.to;
+	const [outermost] = outermostFirst(spans, next);
+	return outermost?.body ? outermost.to : undefined;
 }
+
+/** @param {Compound[]} spans @param {number} at */
+const outermostFirst = (spans, at) =>
+	spans.filter(({ from }) => from === at).sort((a, b) => b.to - a.to);
 
 /** @param {Parsed} parsed @param {number} from @param {boolean} extglobOn */
 function extendEnd(parsed, from, extglobOn) {
@@ -11181,8 +11251,8 @@ function isCwdKeepingEval(args, reading) {
 	if (args.some(hasOpenQuote)) return false;
 	const text = evalArgsText(args, reading.argText);
 	if (text === null) return false;
-	const parsed = parseCommand(text, [], reading.vars);
-	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
+	const parsed = parseCommand(text, reading.vars);
+	const inner = buildWalk(parsed, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, copyVars(reading.callerScope));
 	inner.bindings = reading.bindings;
@@ -13228,13 +13298,22 @@ function sweepWrapperFlags(st, wrapper, spans) {
 	if (!sweepFlags(st, wrapper, spans)) return false;
 	if (wrapper !== WRAPPERS.get("sudo")) return true;
 	if (st.keepsEnv) st.unplacedReset = true;
-	else clearEnv(st, null, st.preserved);
+	else clearEnv(st, null, { except: st.preserved, possible: true });
 	return true;
 }
 
-/** @param {Strip} st @param {string | null} only @param {string[]} [except] */
-function clearEnv(st, only, except = []) {
-	st.envClears.push({ at: st.wrapperWords.length, only, except });
+/**
+ * @param {Strip} st
+ * @param {string | null} only
+ * @param {{ except?: string[], possible?: boolean }} [how]
+ */
+function clearEnv(st, only, { except = [], possible = false } = {}) {
+	st.envClears.push({
+		at: st.wrapperWords.length,
+		only,
+		except,
+		...(possible ? { possible: true } : {}),
+	});
 }
 
 /** @param {Strip} st @param {WrapperGrammar} wrapper @param {WrapperOption} option @param {boolean} read */
@@ -13243,7 +13322,8 @@ function noteEnvOption(st, wrapper, option, read) {
 	if (wrapper === WRAPPERS.get("exec")) noteExecOption(st, option);
 	if (wrapper === WRAPPERS.get("env")) {
 		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
-		if (name === "-u" || name === "--unset") clearEnv(st, read ? value : null);
+		if (name === "-u" || name === "--unset")
+			clearEnv(st, read ? value : null, { possible: !read });
 	}
 	if (wrapper !== WRAPPERS.get("sudo")) return;
 	if (name === "-E" || (name === "--preserve-env" && value === ""))

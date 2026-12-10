@@ -154,7 +154,7 @@ function expandLoopVars(value, loops) {
  * @param {Corpus | null} corpus
  */
 function isRulingsCommand(command, corpus) {
-	const parsed = parseCommand(command, [], TEXT_ONLY_PORTS.vars);
+	const parsed = parseCommand(command, {});
 	const read = (/** @type {string} */ w) => literal(w, parsed.spans).text;
 	/** @param {import("./shell-parse.js").ForLoop[]} loops */
 	const literalLoopBindings = (loops) => {

@@ -1301,15 +1301,22 @@ describe("write-secret", () => {
 	);
 
 	const lsVersion = (version: string) => {
-		const real = cp.execFileSync;
-		vi.spyOn(cp, "execFileSync").mockImplementation(((
+		const real = cp.spawnSync;
+		vi.spyOn(cp, "spawnSync").mockImplementation(((
 			file: string,
 			args: string[],
 			...rest: [never]
 		) =>
 			FixedLs.includes(file) && args[0] === "--version"
-				? `${version}\n`
-				: real(file, args, ...rest)) as typeof cp.execFileSync);
+				? {
+						pid: 0,
+						output: [null, `${version}\n`, ""],
+						stdout: `${version}\n`,
+						stderr: "",
+						status: 0,
+						signal: null,
+					}
+				: real(file, args, ...rest)) as typeof cp.spawnSync);
 	};
 
 	it.each([

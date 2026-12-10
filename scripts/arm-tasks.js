@@ -4,7 +4,8 @@ const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const os = require("node:os");
 const path = require("node:path");
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { ghJson } = require("./lib/gh.js");
 const { execGit, spawnGitSync } = require("./lib/git.js");
 const { readProcStartOf } = require("./lib/arbiter-proc.js");
@@ -200,10 +201,10 @@ function seatNeighbour(task, repo, configDir, holdSeconds) {
 		CLAUDE_PROJECT_DIR: repo,
 	};
 	const claim = (/** @type {string} */ sid) =>
-		spawnSync(process.execPath, [arbiter, "claim", held, sid], {
+		spawnRaw(process.execPath, [arbiter, "claim", held, sid], {
 			cwd: repo,
 			env,
-			encoding: "utf8",
+			timeout: NO_TIMEOUT,
 		});
 	if (claim(sessionId).status !== 0)
 		throw new Error("the neighbour's claim failed");
@@ -295,8 +296,8 @@ function build({ flags, positionals }) {
 		configDir,
 		knownGood,
 	});
-	const sandbox = spawnSync(process.execPath, [SANDBOX_CLI, ...args], {
-		encoding: "utf8",
+	const sandbox = spawnRaw(process.execPath, [SANDBOX_CLI, ...args], {
+		timeout: NO_TIMEOUT,
 	});
 	if (sandbox.status !== 0) {
 		writeFd(2, sandbox.stderr);
@@ -452,7 +453,7 @@ function runHiddenTests(task, repo, base) {
 			if (text === null) return failed(`${patch} no longer applies`);
 			fs.writeFileSync(hidden, text);
 			const report = path.join(scratch, "report.json");
-			const r = spawnSync(
+			const r = spawnRaw(
 				vitest,
 				[
 					"run",
@@ -462,7 +463,7 @@ function runHiddenTests(task, repo, base) {
 					"--reporter=json",
 					`--outputFile=${report}`,
 				],
-				{ cwd: repo, encoding: "utf8", timeout: HIDDEN_TEST_TIMEOUT_MS },
+				{ cwd: repo, timeout: HIDDEN_TEST_TIMEOUT_MS },
 			);
 			const json = readVitestReport(report);
 			if (json === null) return failed(`exit ${r.status}`);
@@ -636,8 +637,8 @@ function verifyOne(task, knownGood, { scratch, at, nodeModules }) {
 	const args = ["build", task.id, "--at", at, "--to", to];
 	args.push("--node-modules", nodeModules, "--config-dir", config);
 	if (knownGood) args.push("--known-good");
-	const built = spawnSync(process.execPath, [__filename, ...args], {
-		encoding: "utf8",
+	const built = spawnRaw(process.execPath, [__filename, ...args], {
+		timeout: NO_TIMEOUT,
 	});
 	if (built.status !== 0) {
 		writeFd(1, `✗ ${task.id} known-${kind}: build failed\n${built.stderr}`);

@@ -8,8 +8,7 @@ const { parseOrExit } = require("./lib/cli-args.js");
 const { parseErrLine, gh, ghIssuesUpdatedSince } = require("./lib/gh.js");
 const { objectsOrThrow } = require("./lib/json-shape.mts");
 const { caught } = require("./lib/caught.js");
-const { fileThrough } = require("./lib/file-through.js");
-const { findFiledLine } = require("./lib/filed-line.js");
+const { fileThrough, readFilerOutcome } = require("./lib/file-through.js");
 const { buildScriptFilerArgv } = require("./lib/script-filer-argv.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { readJsonl } = require("./lib/jsonl.js");
@@ -163,15 +162,15 @@ function fileReversal(run, request) {
 		ticket.body,
 		root,
 	);
-	const n = findFiledLine(filed.stdout ?? "")?.n;
-	if (n !== undefined) return recordFiled(n);
-	if (filed.status === 2)
+	const outcome = readFilerOutcome(filed);
+	if (!("why" in outcome)) return recordFiled(outcome.n);
+	if (outcome.status === 2)
 		return {
-			why: `file-issue.js refused it: ${foldPostedText(buildQuotedFirstLine(filed.stderr ?? ""), process.env, root)}`,
+			why: `file-issue.js refused it: ${foldPostedText(buildQuotedFirstLine(outcome.why), process.env, root)}`,
 		};
 	writeFd(
 		2,
-		`entry ${request.n} of #${reviewIssue.number}: filing failed, left for the next run\n${filed.stderr ?? ""}`,
+		`entry ${request.n} of #${reviewIssue.number}: filing failed, left for the next run\n${outcome.why}\n`,
 	);
 	return null;
 }
@@ -215,8 +214,7 @@ function answerRequest(run, request) {
 }
 
 /** @param {string} text */
-const buildQuotedFirstLine = (text) =>
-	review.quoted(text.split("\n").find((l) => l.trim()) ?? "no reason given");
+const buildQuotedFirstLine = (text) => review.quoted(text.split("\n")[0] ?? "");
 
 function readRootsByTracker() {
 	/** @type {Map<string, string>} */

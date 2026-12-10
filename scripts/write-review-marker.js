@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
 const { scriptPath } = require("./lib/script-path.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { isListedLive, listedSessionIds } = require("./lib/agent-liveness.js");
 const { caught } = require("./lib/caught.js");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const {
 	FULL_SHA,
@@ -206,7 +206,7 @@ function repoRelative(root, paths) {
 }
 
 /**
- * @param {import("node:child_process").SpawnSyncReturns<string>} r
+ * @param {{ status: number | null, stdout: string | null, stderr: string | null }} r
  * @param {string} what
  * @param {string} [remedy]
  */
@@ -232,9 +232,9 @@ function readTreeOf(root, paths, patch) {
 		const patched = readPatchOrFail(root, patch);
 		whole = paths.filter((p) => !patched.has(p));
 	}
-	const r = spawnSync(process.execPath, [...args, "--", ...whole], {
+	const r = spawnRaw(process.execPath, [...args, "--", ...whole], {
 		cwd: root,
-		encoding: "utf8",
+		timeout: NO_TIMEOUT,
 	});
 	return treeOrFail(r, "commit-paths.js --tree");
 }

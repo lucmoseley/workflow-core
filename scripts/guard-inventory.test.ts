@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildAgentsBranch, buildLiveEnv } from "./lib/agents-stop-fake.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub.ts";
 import { cutWorktree, defineTemplate } from "./lib/git-fixture.ts";
@@ -359,12 +361,51 @@ describe("the posted round", () => {
 		expect(run(NEEDS_INPUT)).toBe("");
 	});
 
-	it("refuses a round on an issue only another session claims, offering the claim-issue.js command as the way out", () => {
+	it("refuses a round on an issue only a dead session claims, offering the claim-issue.js command as the way out", () => {
 		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
 		claim(31, `${sid}-other`);
-		expect(run(NEEDS_INPUT)).toContain(
+		const reason = run(NEEDS_INPUT, { env: buildLiveEnv(dir, sid) });
+		expect(reason).toContain(
 			`\`node ${coreFile("scripts/claim-issue.js")} 31\``,
 		);
+		expect(reason).toContain("**claimed** — MISSING");
+	});
+
+	it("reads the claim as met by collision where a live session other than this one holds the round's issue (#7485)", () => {
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
+		claim(31, `${sid}-other`);
+		expect(
+			run(NEEDS_INPUT, { env: buildLiveEnv(dir, sid, `${sid}-other`) }),
+		).toBe("");
+	});
+
+	it("still owes the claim on a round's issue no session holds, beside one a live session holds", () => {
+		serve({
+			r0: {
+				n31: buildIssue("OPEN", [POSTED]),
+				n32: buildIssue("OPEN", [POSTED]),
+			},
+		});
+		claim(31, `${sid}-other`);
+		const reason = run(
+			NEEDS_INPUT.replace(
+				"- #31 (answer Q1, round posted on the issue)",
+				"- #31 (answer Q1, round posted on the issue)\n- #32 (answer Q1 there too)",
+			).replace("waits on you: #31", "waits on you: #31, #32"),
+			{ env: buildLiveEnv(dir, sid, `${sid}-other`) },
+		);
+		expect(reason).toContain("round sits on #32, which this session holds");
+	});
+
+	it("owes the claim where liveness cannot be read, whoever holds the issue", () => {
+		serve({ r0: { n31: buildIssue("OPEN", [POSTED]) } });
+		claim(31, `${sid}-other`);
+		const env = {
+			WFC_CLAUDE_BIN: writeClaudeStub(path.join(dir, "claude"), [
+				buildAgentsBranch(null),
+			]),
+		};
+		expect(run(NEEDS_INPUT, { env })).toContain("**claimed** — MISSING");
 	});
 
 	it("passes where any one of several issues holding the round is claimed", () => {

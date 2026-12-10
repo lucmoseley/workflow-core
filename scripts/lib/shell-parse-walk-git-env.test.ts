@@ -313,7 +313,7 @@ describe("the unresolved-tree record's fourth field (#320)", () => {
 		["escaped outside every quote", "echo \\\x01QSTR\x010\x01 'x'"],
 		["in a quote that never closes", "echo 'x' \"\x01QSTR\x010\x01"],
 	])("gives back a sentinel typed %s as typed (#4278)", (_where, command) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(command);
 	});
 
@@ -327,7 +327,7 @@ describe("the unresolved-tree record's fourth field (#320)", () => {
 
 	it("reads a word holding a typed sentinel byte as that byte (#4278)", () => {
 		const command = "echo a\x01QSTR\x010\x01b 'x'";
-		const { spans } = parseCommand(command, [], {});
+		const { spans } = parseCommand(command, {});
 		expect(
 			walkMap(command, (c) => literal(c.words[1] ?? "", spans).text),
 		).toEqual(["a\x01QSTR\x010\x01b"]);
@@ -537,7 +537,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 			const command = 'git -C "$UNSET_325" checkout x';
 			let inner: GitWalkRun | undefined;
 			walkGit(
-				parseCommand(command, [], {}),
+				parseCommand(command, {}),
 				() => {
 					inner = walkGitRun(command, { scope });
 				},

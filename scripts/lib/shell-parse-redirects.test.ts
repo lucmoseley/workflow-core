@@ -26,7 +26,7 @@ import { literal, QUOTED } from "./shell-words.js";
 
 describe("Command.redirects — redirections out of the words and into a lookup (#1488)", () => {
 	const redirs = (command: string, bare = false, from = "/start") => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		let out = "";
 		walkCommands(
 			parsed,
@@ -184,7 +184,7 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		) => string,
 		command: string,
 	) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		return walkMap(command, (c) => print(c.writeTargets(), parsed.spans), {
 			bareRedirects: true,
 		}).join("");

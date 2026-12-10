@@ -1,4 +1,4 @@
-const { spawnSync } = require("node:child_process");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 
 /**
  * @param {string} file
@@ -6,13 +6,13 @@ const { spawnSync } = require("node:child_process");
  * @param {{env?: NodeJS.ProcessEnv}} [opts]
  */
 function runCommand(file, args, opts = {}) {
-	const r = spawnSync(file, args, { encoding: "utf8", env: opts.env });
-	const out = (r.stdout ?? "").trim();
+	const r = spawnRaw(file, args, { env: opts.env, timeout: NO_TIMEOUT });
+	const out = r.stdout.trim();
 	if (r.error) return { out, error: `${file}: ${r.error.message}` };
 	if (r.status !== 0)
 		return {
 			out,
-			error: `${file} ${args.join(" ")} exited ${r.status}: ${(r.stderr ?? "").trim()}`,
+			error: `${file} ${args.join(" ")} exited ${r.status}: ${r.stderr.trim()}`,
 		};
 	return { out, error: null };
 }

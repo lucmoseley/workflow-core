@@ -1,9 +1,9 @@
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { cutAt } = require("./cut-at.js");
 const { resolveConfigDir } = require("./plugin-state.js");
 const { caught } = require("./caught.js");
+const { spawnOrThrow } = require("./child-spawn.js");
 
 // guess, #135
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -15,9 +15,8 @@ const DEFAULT_TIMEOUT_MS = 120_000;
  */
 function run(root, args, { quiet = false, configDir, timeoutMs } = {}) {
 	const [file, ...rest] = args;
-	return execFileSync(file, rest, {
+	return spawnOrThrow(file, rest, {
 		cwd: root,
-		encoding: "utf8",
 		stdio: ["ignore", "pipe", quiet ? "ignore" : "pipe"],
 		timeout: timeoutMs ?? DEFAULT_TIMEOUT_MS,
 		env: {
