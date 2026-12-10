@@ -69,6 +69,8 @@ describe("isArrayAssignEnd (#6823)", () => {
 		"a[$(if true; then case x in x) echo ];; esac; fi)]=",
 		"a[$(f() { case x in (x) echo ];; esac; }; f)]=",
 		"a[$(time -p case x in (x) echo ];; esac)]=",
+		"a[$(time -p -- case x in (x) echo ];; esac)]=",
+		"a[$(coproc N { case x in (x) echo ];; esac; })]=",
 	])(
 		"reads %j, a case pattern's ) closing its subscript's $(…) early, as bash 5.2 does: no assignment end (#7582)",
 		(before) => {
