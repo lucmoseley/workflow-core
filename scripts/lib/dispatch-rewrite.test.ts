@@ -591,7 +591,7 @@ describe("a dispatch whose prompt lacks a scratch stem of its own (#7432, #7369)
 			envelopeOf(buildBareDispatch({ prompt })).permissionDecisionReason,
 		);
 		expect(copied).toContain(
-			"lacks a scratch stem of its own. Re-send the same call with this line in its prompt, as written — the `Scratch stem:` line in place of the one it carries:",
+			"lacks a scratch stem of its own: an earlier send this session claimed its stem, this same call's included where another check refused it. Re-send the same call with this line in its prompt, as written — the `Scratch stem:` line in place of every one it carries:",
 		);
 		expect(stemOf(blockOf(copied))).not.toBe(stemOf(block));
 	});
@@ -606,6 +606,21 @@ describe("a dispatch whose prompt lacks a scratch stem of its own (#7432, #7369)
 			buildBareDispatch({ prompt: `${prompt}\n${blockOf(reason)}` }),
 		);
 		expect(v).not.toHaveProperty("permissionDecision");
+	});
+
+	it("lets a dispatch with a stem launch, logged, where the stem cannot be recorded (#7432)", () => {
+		const out = rewrite({ prompt: ready() }, { claimFails: true });
+		expect(out?.prelude).toContain("names its artefact");
+		expect(out?.logged).toEqual([
+			"scratch stem not recorded — a prompt copied from this dispatch may share its stem: EROFS",
+		]);
+	});
+
+	it("is refused where the prompt carries two stem lines, even both its own", () => {
+		const v = envelopeOf(buildBareDispatch({ prompt: stemmed(ready()) }));
+		expect(v.permissionDecisionReason).toContain(
+			"the `Scratch stem:` line in place of every one it carries",
+		);
 	});
 
 	it("is refused where its stem is another session's", () => {
@@ -687,14 +702,6 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 			}),
 		);
 		expect(fs.existsSync(record())).toBe(true);
-	});
-
-	it("lets a dispatch with a stem launch, logged, where the stem cannot be recorded (#7432)", () => {
-		const out = rewrite({ prompt: ready() }, { claimFails: true });
-		expect(out?.prelude).toContain("names its artefact");
-		expect(out?.logged).toEqual([
-			"scratch stem not recorded — a prompt copied from this dispatch may share its stem: EROFS",
-		]);
 	});
 
 	it("lets the dispatch launch and logs why where the record cannot be written", () => {

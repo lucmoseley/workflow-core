@@ -23,12 +23,12 @@ export const stemLine = (stem: string, paths: (text: string) => string) =>
 export function namedStem(prompt: string, session: string): string | null {
 	if (!session) return null;
 	const own = reviewSuffix(session).slice(1);
-	for (const m of prompt.matchAll(STEM_LINE_RE)) {
-		const stem = requiredGroup(m, 1, STEM_LINE_RE);
-		if (stem.startsWith(own) && TAG_RE.test(stem.slice(own.length)))
-			return stem;
-	}
-	return null;
+	const [m, ...more] = prompt.matchAll(STEM_LINE_RE);
+	if (!m || more.length > 0) return null;
+	const stem = requiredGroup(m, 1, STEM_LINE_RE);
+	return stem.startsWith(own) && TAG_RE.test(stem.slice(own.length))
+		? stem
+		: null;
 }
 
 export const carriesStemLine = (prompt: string) =>

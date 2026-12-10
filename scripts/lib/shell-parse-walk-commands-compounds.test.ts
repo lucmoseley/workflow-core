@@ -367,3 +367,60 @@ describe("walkCommands", () => {
 		]);
 	});
 });
+
+describe("a case pattern's parens beside a substitution's own (#7358)", () => {
+	const cwdRuns = (command: string) =>
+		walkMap(command, (c) => `${c.words[0]}@${c.cwd}`, { isDir: () => true });
+
+	it.each([
+		[
+			'(cd /x; case x in (a|"$(true)") git log;; esac; git status); git push',
+			["cd@/start", "true@/x", "git@/x", "git@/x", "git@/start"],
+		],
+		[
+			'(cd /x; case x in (a|"$(true)"|"$(false)") git log;; esac; git status); git push',
+			["cd@/start", "true@/x", "false@/x", "git@/x", "git@/x", "git@/start"],
+		],
+		[
+			"(cd /x; case x in (a|$(true)) git log;; esac; git status); git push",
+			["cd@/start", "true@/x", "git@/x", "git@/x", "git@/start"],
+		],
+		[
+			"(cd /x; case x in (a|b) git log;; esac; git status); git push",
+			["cd@/start", "git@/x", "git@/x", "git@/start"],
+		],
+	])(
+		"opens a scope at a quoted substitution's paren in a pattern, as at an unquoted $( , and reads a plain pattern's paren as the pattern's: %j",
+		(command, runs) => {
+			expect(cwdRuns(command)).toEqual(runs);
+		},
+	);
+
+	it.each([
+		[
+			'echo "$(case y in (q) cd /t;; esac; true)"; git status',
+			["cd@/start", "true@/t", "echo@/start", "git@/start"],
+		],
+		[
+			'(cd /x; case x in (a) git log;; esac; echo "$(case y in (q) cd /t;; esac; true)"; git status); git push',
+			[
+				"cd@/start",
+				"git@/x",
+				"cd@/x",
+				"true@/t",
+				"echo@/x",
+				"git@/x",
+				"git@/start",
+			],
+		],
+		[
+			'(cd /x; case x in ("$(case y in (q) cd /t;; esac; true)") git log;; esac; git status); git push',
+			["cd@/start", "cd@/x", "true@/t", "git@/x", "git@/x", "git@/start"],
+		],
+	])(
+		"reads a case's own pattern paren inside a quoted substitution as that pattern's: %j",
+		(command, runs) => {
+			expect(cwdRuns(command)).toEqual(runs);
+		},
+	);
+});
