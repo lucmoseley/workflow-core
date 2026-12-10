@@ -763,6 +763,47 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				return { said: out.join(""), listings: w.listed.length };
 			};
 
+			it("takes the probe and the re-check from the prober it is handed (#7328)", async () => {
+				const w = world(
+					{ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] },
+					{ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] },
+				);
+				const probe = vi.fn(() => ({
+					probe: { source: null, plan: null, probed: false },
+					argv: ["--changed"],
+					allCached: false,
+				}));
+				const emptied = vi.fn(() => "the prober's own source");
+				const out: string[] = [];
+				let polls = 0;
+				const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+				try {
+					await main(["--queue", "--changed"], {
+						spawnFn: spawnReturning({ code: 0 }).spawnFn,
+						root: repo(),
+						fs: fakeFs(),
+						execFn: w.fn,
+						out: { write: (line: string) => out.push(line) },
+						err: { write: () => true },
+						queueDir: qdir(),
+						prober: { probe, emptied },
+						gate: () => (polls < 2 ? { limb: "count" } : null),
+						sleepFn: () => {
+							polls += 1;
+							w.move();
+							return Promise.resolve();
+						},
+					});
+				} finally {
+					stdout.mockRestore();
+				}
+				expect(probe).toHaveBeenCalledTimes(1);
+				expect(emptied).toHaveBeenCalled();
+				expect(out.join("")).toMatch(
+					/the prober's own source reaches no test file, so this run leaves the queue/,
+				);
+			});
+
 			it("runs no probe while HEAD and origin/main stand still", async () => {
 				const w = world(
 					{ changed: ["docs/fixture-doc.md"], selects: ["a.test.ts"] },
