@@ -13253,6 +13253,53 @@ describe("local assigns nothing outside a function (#7244)", () => {
 	});
 });
 
+describe("a prefix assignment outlives the builtin that exports or freezes its name (#7248)", () => {
+	const pushed = (command: string) => {
+		const run = walkGitWith(
+			command,
+			{ subs: ["push"], noun: "push", scope: "repo" },
+			{},
+		);
+		return { tree: run.calls[0]?.tree, logged: run.logged };
+	};
+
+	it.each([
+		[
+			`export D=${WORKTREE}; D=${SHARED} export D; cd /b; cd "$D"; git push`,
+			SHARED,
+		],
+		[`export D=${WORKTREE}; cd /b; cd "$D"; git push`, WORKTREE],
+		[
+			`export GIT_DIR=${WORKTREE}/.git; GIT_DIR=${SHARED}/.git export GIT_DIR; git push`,
+			SHARED,
+		],
+	])("%s walks %s", (command, tree) => {
+		expect(pushed(command)).toEqual({ tree, logged: [] });
+	});
+
+	it.each([
+		["w=ls; w=gh export w; $w pr create", ["gh", "pr", "create"]],
+		["w=ls; w=gh export -p w; $w pr create", ["gh", "pr", "create"]],
+		["w=ls; w=gh export v w; $w pr create", ["gh", "pr", "create"]],
+		["w=ls; w=gh readonly w; $w pr create", ["gh", "pr", "create"]],
+		["w=ls; w=gh declare -x w; $w pr create", ["gh", "pr", "create"]],
+		["w=ls; w=gh typeset -rx w; $w pr create", ["gh", "pr", "create"]],
+		["w=gh; w=ls export w=gh; $w pr create", ["gh", "pr", "create"]],
+		["w=gh; w=ls export v; $w pr create", ["gh", "pr", "create"]],
+		["w=gh; w=ls export -n w; $w pr create", ["gh", "pr", "create"]],
+		["w=gh; w=ls declare w; $w pr create", ["gh", "pr", "create"]],
+		["w=gh; w=ls declare -p w; $w pr create", ["gh", "pr", "create"]],
+		["w=gh; w=ls declare -gx w; $w pr create", ["$w", "pr", "create"]],
+		["w=gh; w=ls export -f w; $w pr create", ["$w", "pr", "create"]],
+		["w=gh; w=ls declare +x w; $w pr create", ["$w", "pr", "create"]],
+		["w=gh; v=ls; w=$v export v=gh w; $w pr create", ["ls", "pr", "create"]],
+		["w=ls; w=gh v=$w export v; $v pr create", ["gh", "pr", "create"]],
+		["w=g; w+=h export w; $w pr create", ["$w", "pr", "create"]],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+});
+
 describe("a declaration builtin's assignment whose value holds a space settles its name (#6842)", () => {
 	it.each([
 		`v="gh pr create"; declare y="$v"; $y`,
