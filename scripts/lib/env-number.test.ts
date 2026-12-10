@@ -10,7 +10,19 @@ describe("envNumber", () => {
 		expect(envNumber(KNOB, 6000)).toBe(30_000);
 	});
 
-	it.each([undefined, "", "  ", "soon", "NaN", "-1", "0", "Infinity"])(
+	it.each([
+		undefined,
+		"",
+		"  ",
+		"soon",
+		"NaN",
+		"-1",
+		"0",
+		"Infinity",
+		"1e3",
+		"0x10",
+		".5",
+	])(
 		"keeps the fallback for %j, so a garbled override never reaches a count or a ceiling",
 		(value) => {
 			vi.stubEnv(KNOB, value);
