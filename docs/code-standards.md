@@ -102,7 +102,7 @@ Outside it: code that judges the status before `.error`; an async `spawn`; and a
 
 ### §LG11 · A markdown table row is split through the one cell reader — **hard**
 
-**Every code kind but shell and Python.** Code that splits a markdown table row into cells calls `tableRowCells` in `scripts/lib/markdown-table.mts`, which keeps an escaped `\|` inside its cell, as GFM does. A hand-written `.split("|")` over a row is the breach: it shifts every later cell (#7399).
+**Every code kind but shell and Python.** Code that splits a markdown table row into cells calls `tableRowCells` in `scripts/lib/markdown-table.mts`. A hand-written `.split("|")` over a row is the breach: an escaped `\|` in a cell shifts every later cell (#7399).
 
 Outside it: a split of a matcher or glob alternation, such as `scripts/lib/registrations.js`'s, and a test fixture reading a row it wrote.
 
