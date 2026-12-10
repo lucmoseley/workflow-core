@@ -66,6 +66,7 @@ const TIMELINE_PAGE = path.join(__dirname, "fixtures/gh/timeline-page.json");
 const PARENT_PAGE = path.join(__dirname, "fixtures/gh/parent-page.json");
 const COMMENTS_PAGE = path.join(__dirname, "fixtures/gh/comments-page.json");
 const COMMITS_PAGE = path.join(__dirname, "fixtures/gh/commits-page.json");
+const COMMIT_FILES = path.join(__dirname, "fixtures/gh/commit-files.json");
 const PARENT_NOT_FOUND = path.join(
 	__dirname,
 	"fixtures/gh/parent-not-found.json",
@@ -428,6 +429,16 @@ describe("live: read-only calls", () => {
 			args: [
 				"api",
 				"repos/{owner}/{repo}/commits?sha=main&since=2026-06-25T01:00:00Z&until=2026-06-25T01:27:20Z&per_page=1",
+			],
+		},
+		{
+			what: "a commit's changed paths, as the outcome review reads them (#7374)",
+			fixture: COMMIT_FILES,
+			args: [
+				"api",
+				"repos/lucmoseley/workflow-core/commits/678c01ca47174ddd2f374c26b81c55aca966bf79",
+				"--jq",
+				".files[].filename",
 			],
 		},
 		{

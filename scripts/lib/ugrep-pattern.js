@@ -1,5 +1,9 @@
 const { fallbackDeny } = require("./guard-verdict.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const {
+	isWriteRedirect,
+	parseCommand,
+	walkCommands,
+} = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 
 const LATCH = "ugrep-pattern";
@@ -128,7 +132,7 @@ function silencesStderr(redirects) {
 	let silenced = false;
 	let nullOut = false;
 	for (const r of redirects) {
-		const writes = r.kind === "truncate" || r.kind === "append";
+		const writes = isWriteRedirect(r.kind);
 		if (r.fd === "1") nullOut = writes && r.path === "/dev/null";
 		else if (discardsStderr(r, writes, nullOut)) silenced = true;
 	}

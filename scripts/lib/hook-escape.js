@@ -3,12 +3,10 @@ const {
 	fallbackDeny,
 	ruleOrFallback,
 } = require("./guard-verdict.js");
-const { noop } = require("./noop.js");
 const { perCommand } = require("./per-command.mts");
 const {
 	asWritten,
 	parseCommand,
-	runScripts,
 	settledWordText,
 	walkCommands,
 } = require("./shell-parse.js");
@@ -63,7 +61,7 @@ function isTrigger(text) {
  */
 function decide(command, ctx) {
 	if (!isTrigger(command)) return null;
-	const refused = escapeSetter(command, [], ctx);
+	const refused = escapeSetter(command, ctx);
 	if (refused === null) return null;
 	return "fell" in refused
 		? fallbackDeny(ctx, refused.fell)
@@ -73,81 +71,40 @@ function decide(command, ctx) {
 /**
  * #6785
  * @param {string} command
- * @param {string[]} spans
  * @param {HookEscapeContext} ctx
  * @returns {Refusal | null}
  */
-function escapeSetter(command, spans, ctx) {
+function escapeSetter(command, ctx) {
 	const bare = MENTION_RE.test(unquotedText(command));
-	const parsed = parseCommand(command, spans, ctx.vars);
+	const parsed = parseCommand(command, [], ctx.vars);
 	const firstUnbalanced = parsed.segments.findIndex(
 		(s, i) => parsed.fallbacks[i] === "line-split" && RAW_QUOTE_RE.test(s),
 	);
-	/** @param {import("./shell-parse.js").Command} cmd */
+	/** @param {Command} cmd */
 	const isJudged = (cmd) =>
 		bare ||
+		cmd.nest !== null ||
 		parsed.lifted[cmd.segIdx] === true ||
 		firstUnbalanced < 0 ||
 		cmd.segIdx < firstUnbalanced;
 	/** @type {Refusal | null} */
 	let refused = null;
-	/** @type {Refusal | null} */
-	let inner = null;
-	/**
-	 * @param {Command} cmd
-	 * @param {import("./shell-parse.js").CommandRun} run
-	 */
-	const isEscapingScript = (cmd, run) => {
-		const scripts = runScripts(run, cmd);
-		const unread = scripts.some((script) => script.unread);
-		if (unread)
-			ctx.log(
-				"hook-escape: a script's text, or a command name that may be eval, could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
-				asWritten(cmd.segment, parsed.spans).trim(),
-			);
-		const log = unread ? noop : ctx.log;
-		return scripts.some(({ text, callerScope, fallback }) => {
-			if (text === null) return false;
-			inner = escapeSetter(text, parsed.spans, {
-				...ctx,
-				callerScope,
-				fallback,
-				log,
-			});
-			return inner !== null;
-		});
-	};
-	/** @param {import("./shell-parse.js").Command} cmd @param {import("./shell-parse.js").CommandRun} run */
+	/** @param {Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) =>
-		((isJudged(cmd) || run.launched !== null) &&
-			isEscapeRun(
-				run,
-				(w) => settledWordText(w, parsed.spans, cmd.settleWord) ?? w,
-			)) ||
-		isEscapingScript(cmd, run);
+		(isJudged(cmd) || run.launched !== null) &&
+		isEscapeRun(run, (w) => settledWordText(w, cmd.spans, cmd.settleWord) ?? w);
 	/** @param {Command} cmd @returns {Refusal | null} */
 	const settingVerdict = (cmd) => {
-		inner = null;
 		const sets =
 			(isJudged(cmd) && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
 			cmd.runs().some((run) => isSettingRun(cmd, run));
-		if (!sets) return null;
-		return inner !== null && "fell" in inner ? inner : { setter: cmd };
+		return sets ? { setter: cmd.nest?.outer ?? cmd } : null;
 	};
 	const verdictOf = perCommand(settingVerdict);
 	/** @param {Command} cmd */
-	const isNamedTrigger = (cmd) => {
-		const named = isNamed(asWritten(cmd.segment, cmd.spans));
-		return (
-			(named && isJudged(cmd)) ||
-			cmd
-				.runs()
-				.some(
-					(run) =>
-						runScripts(run, cmd).length > 0 || (named && run.launched !== null),
-				)
-		);
-	};
+	const isNamedTrigger = (cmd) =>
+		isNamed(asWritten(cmd.segment, cmd.spans)) &&
+		(isJudged(cmd) || cmd.runs().some((run) => run.launched !== null));
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
@@ -160,6 +117,13 @@ function escapeSetter(command, spans, ctx) {
 					ctx.log(
 						"hook-escape: a loop or function body ran past the replay budget — its later passes went unjudged",
 						command,
+					),
+			},
+			descend: {
+				onUnread: (cmd) =>
+					ctx.log(
+						"hook-escape: a script's text, or a command name that may be eval, could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
+						asWritten(cmd.segment, cmd.spans).trim(),
 					),
 			},
 			judged: (cmd) => isNamedTrigger(cmd) || verdictOf(cmd) !== null,
