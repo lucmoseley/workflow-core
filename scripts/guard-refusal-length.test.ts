@@ -38,7 +38,6 @@ const NO_GIT_ENV = {
 interface Setup {
 	env?: Record<string, string | undefined>;
 	payload?: Record<string, unknown>;
-	quoted?: string[];
 }
 
 interface Row {
@@ -105,7 +104,6 @@ const project = (): Setup => {
 	return {
 		env: { CLAUDE_PROJECT_DIR: repo, ...NO_GIT_ENV },
 		payload: { cwd: repo },
-		quoted: [repo],
 	};
 };
 
@@ -360,8 +358,8 @@ const ROWS: Row[] = [
 		quotes: ["grep -rn foo CLAUDE.md app", heavyTreeRule],
 		setup: project,
 		marks: "That is your search with its root expanded",
-		measured: 615,
-		ceiling: 665,
+		measured: 295,
+		ceiling: 345,
 	},
 ];
 
@@ -402,7 +400,7 @@ const emitted = (row: Row) => {
 		row.decision === "deny"
 			? out.permissionDecisionReason
 			: out.additionalContext;
-	return { text, quoted: [...(row.quotes ?? []), ...(setup.quoted ?? [])] };
+	return { text, quoted: row.quotes ?? [] };
 };
 
 describe("measuring a text (#521)", () => {
