@@ -889,7 +889,9 @@ const isWriteRedirect = (kind) =>
  * @property {Map<number, UnreadSplices>} unreadSplices
  * @property {(FallbackPath | null)[]} fallbacks
  * @property {true} [launchedLastpipe]
- * @typedef {Omit<Parsed, "chains" | "unreadSplices">} SegmentList
+ * @property {Readonly<Record<string, string | undefined>>} vars - #7458
+ * @typedef {Pick<Parsed, "vars">} ParseEnv
+ * @typedef {Omit<Parsed, "chains" | "unreadSplices" | "vars">} SegmentList
  * @typedef {{ kind: "unread" } | { kind: "env", name: string, before: string, after: string }} EnvSplice
  * @typedef {{ splices: EnvSplice[], scriptEnd: number, launchAt: number | null }} UnreadSplices
  * @typedef {Pick<SegmentList, "segments" | "joins" | "liftedFrom">} SegmentRead
@@ -914,22 +916,24 @@ const likelierFallback = (a, b) =>
 		: a;
 
 /**
- * #6697 #6858 #7054
- * @param {string} subject @param {string[]} spans
- * @param {Record<string, string | undefined>} vars
+ * #6697 #6858 #7054 #7458
+ * @param {string} subject
+ * @param {Readonly<Record<string, string | undefined>>} vars
+ * @param {string[]} [spans]
  * @param {boolean} [inheritedHoldable]
  * @returns {Parsed}
  */
 function parseCommand(
 	subject,
-	spans,
 	vars,
+	spans = [],
 	inheritedHoldable = splicePass === null || splicePass.holdable,
 ) {
-	const holdable = inheritedHoldable && !hasHoldUnsoundVar(vars);
+	const env = Object.freeze({ ...vars });
+	const holdable = inheritedHoldable && !hasHoldUnsoundVar(env);
 	const start = spans.length;
 	const probe = buildProbePass(holdable);
-	const probed = parseInPass(probe, subject, spans);
+	const probed = parseInPass(probe, subject, spans, env);
 	if (probe.found.length === 0) return probed;
 	const values = probedValues(probed, probe.found);
 	const isUnread = (/** @type {Splice} */ s) => splicedText(values, s) === null;
@@ -941,12 +945,12 @@ function parseCommand(
 			(_s, n) => markText(SPLICE_MARK, n),
 			holdable,
 		);
-		const located = parseInPass(locate, subject, spans);
+		const located = parseInPass(locate, subject, spans, env);
 		unread = splicesBySegment(located, locate.found, values);
 	}
 	spans.length = start;
 	const final = buildSplicePass(values, (s) => s.written, holdable);
-	return Object.assign(parseInPass(final, subject, spans), {
+	return Object.assign(parseInPass(final, subject, spans, env), {
 		unreadSplices: unread,
 	});
 }
@@ -956,7 +960,7 @@ function parseCommand(
  * @param {string} subject @param {string[]} [spans]
  */
 const parseWithoutVars = (subject, spans = []) =>
-	parseCommand(subject, spans, {}, splicePass?.holdable === true);
+	parseCommand(subject, {}, spans, splicePass?.holdable === true);
 
 /**
  * @typedef {{ name: string | null, written: string, double: boolean }} SplicedWord
@@ -1005,12 +1009,15 @@ function endHoldUnlessInert(texts) {
 		splicePass.holdable = false;
 }
 
-/** @param {SplicePass} pass @param {string} subject @param {string[]} spans */
-function parseInPass(pass, subject, spans) {
+/**
+ * @param {SplicePass} pass @param {string} subject @param {string[]} spans
+ * @param {Parsed["vars"]} vars @returns {Parsed}
+ */
+function parseInPass(pass, subject, spans, vars) {
 	const outer = splicePass;
 	splicePass = pass;
 	try {
-		return parseOnce(subject, spans);
+		return { ...parseOnce(subject, spans), vars };
 	} finally {
 		splicePass = outer;
 	}
@@ -1055,7 +1062,7 @@ function scriptSafeText(value, double) {
 function probedValues(parsed, found) {
 	/** @type {Map<string, Probed>} */
 	const values = new Map();
-	const walk = buildWalk(parsed, {}, "/", false);
+	const walk = buildWalk({ ...parsed, vars: {} }, "/", false);
 	eachSegment(walk, (segment) => {
 		const text = asWritten(segment, parsed.spans);
 		for (const { splice } of marksAt(text, PROBE_RE, found)) {
@@ -1165,7 +1172,7 @@ function isScopeBalanced(parsed) {
 	return neverUnder && depth === 0;
 }
 
-/** @param {string} subject @param {string[]} spans @returns {Parsed} */
+/** @param {string} subject @param {string[]} spans @returns {Omit<Parsed, "vars">} */
 function parseOnce(subject, spans) {
 	const outer = { ...maskSubject(subject, spans), heredocsTaken: false };
 	const { masked, heredocLines } = outer;
@@ -4192,7 +4199,6 @@ function settleWord(word, scope, mode = "split") {
  * @typedef {object} WalkBase
  * @property {string | undefined} cwd
  * @property {string} fallbackCwd
- * @property {Record<string, string | undefined>} vars
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
  * @property {boolean} [typedArgs] - #6827
@@ -4222,7 +4228,6 @@ function settleWord(word, scope, mode = "split") {
 const TEXT_ONLY_PORTS = Object.freeze({
 	cwd: undefined,
 	fallbackCwd: "/",
-	vars: {},
 	isDir: () => false,
 	judged: null,
 });
@@ -4296,14 +4301,13 @@ const buildScope = (parsed, vars, emptyUnset) => ({
 
 /**
  * @param {Parsed} parsed
- * @param {Record<string, string | undefined>} vars
  * @param {string} cwd
  * @param {boolean} emptyUnset
  * @returns {Walk}
  */
-const buildWalk = (parsed, vars, cwd, emptyUnset) => ({
+const buildWalk = (parsed, cwd, emptyUnset) => ({
 	parsed,
-	scope: buildScope(parsed, vars, emptyUnset),
+	scope: buildScope(parsed, parsed.vars, emptyUnset),
 	dirs: startDirs([cwd]),
 	cdAt: -1,
 	cwdNames: [],
@@ -5100,8 +5104,7 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 	if (read.text === null) return;
 	const leading = cw.words.slice(0, cw.assignEnd);
 	const inner = buildWalk(
-		parseCommand(read.text, [], scope.vars),
-		scope.vars,
+		parseCommand(read.text, scope.vars),
 		cwdOf(walk),
 		scope.emptyUnset,
 	);
@@ -5524,7 +5527,7 @@ const MULTI_FIELD_REF_RE = /\[[@*]\]|\$\{?[@*]|[@*]\}/;
  * @returns {string[] | null}
  */
 function arrayElements(body, scope) {
-	const parsed = parseCommand(body.slice(1, -1), [], scope.vars);
+	const parsed = parseCommand(body.slice(1, -1), scope.vars);
 	const [segment, ...more] = parsed.segments;
 	if (segment === undefined) return [];
 	if (more.length > 0) return null;
@@ -5833,7 +5836,7 @@ function walkNest(parsed, fn, ports, within) {
 	let refused = null;
 	const seed = walkStart(ports);
 	const inheritsLastpipeEnv = LASTPIPE_ENV_NAMES.some(
-		(name) => ports.vars[name] !== undefined,
+		(name) => parsed.vars[name] !== undefined,
 	);
 	const launched =
 		ports.launch?.lastpipe || inheritsLastpipeEnv
@@ -5842,8 +5845,8 @@ function walkNest(parsed, fn, ports, within) {
 	let keyword =
 		ports.keyword === true ||
 		ports.launch?.keyword === true ||
-		isKeywordMaybeOn(parsed, ports.vars);
-	const walk = buildWalk(launched, ports.vars, seed, false);
+		isKeywordMaybeOn(parsed);
+	const walk = buildWalk(launched, seed, false);
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
@@ -5931,7 +5934,7 @@ function walkNest(parsed, fn, ports, within) {
 				nest: nestOf(within, own, scope.spans),
 				keyword: atCommand,
 			};
-			refused = visitDescending(cmd, fn, ports);
+			refused = visitDescending(cmd, fn, ports, parsed);
 			if (refused !== null) return;
 			if (!ran) return;
 			keyword ||= mayTurnKeywordOn(cmd);
@@ -5945,11 +5948,12 @@ function walkNest(parsed, fn, ports, within) {
  * @param {Command} cmd
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
+ * @param {Parsed} parsed
  * @returns {RefusedCommand | null}
  */
-const visitDescending = (cmd, fn, ports) =>
+const visitDescending = (cmd, fn, ports, parsed) =>
 	visitGated(cmd, fn, ports, refusalOf) ??
-	(ports.descend ? descendScripts(cmd, fn, ports, ports.descend) : null);
+	descendScripts(cmd, fn, ports, parsed);
 
 /**
  * @param {Within | null} within
@@ -5971,10 +5975,12 @@ const nestOf = (within, words, spans) =>
  * @param {Command} cmd
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
- * @param {Descend} descend
+ * @param {Parsed} parsed
  * @returns {RefusedCommand | null}
  */
-function descendScripts(cmd, fn, ports, descend) {
+function descendScripts(cmd, fn, ports, parsed) {
+	const { descend } = ports;
+	if (!descend) return null;
 	const scripts = cmd.runs().flatMap((run) => runScripts(run, cmd));
 	if (scripts.length === 0) return null;
 	if (cmd.fallback !== null && ports.judged !== null)
@@ -5985,7 +5991,7 @@ function descendScripts(cmd, fn, ports, descend) {
 		if (script.text === null) continue;
 		const env = nestRun(cmd.nest?.env ?? NO_RUN_ENV, [], script);
 		const refused = walkNest(
-			parseCommand(script.text, cmd.spans, ports.vars),
+			parseCommand(script.text, parsed.vars, cmd.spans),
 			fn,
 			{
 				...ports,
@@ -6165,7 +6171,7 @@ function parseCommandWords(text) {
 	/** @type {string[][]} */
 	const out = [];
 	walkCommands(
-		parseCommand(text, [], TEXT_ONLY_PORTS.vars),
+		parseCommand(text, {}),
 		({ words, spans }) => out.push(decodedWords(words, spans)),
 		TEXT_ONLY_PORTS,
 	);
@@ -6342,7 +6348,7 @@ function parseScript(received, spans, stdin, launched) {
 
 /** #7136 @param {string} marked @param {string[]} spans */
 function receivedSpliceSegments(marked, spans) {
-	const parsed = parseCommand(marked, spans, {}, false);
+	const parsed = parseCommand(marked, {}, spans, false);
 	return parsed.segments.flatMap((segment, segIdx) =>
 		asWritten(segment, parsed.spans).includes(UNREAD_SPLICE) ? [segIdx] : [],
 	);
@@ -6355,7 +6361,7 @@ function receivedSpliceSegments(marked, spans) {
  */
 function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 	const spansBefore = [...spans];
-	const parsed = parseCommand(script, spans, {}, false);
+	const parsed = parseCommand(script, {}, spans, false);
 	if (marked !== script)
 		for (const segIdx of receivedSpliceSegments(marked, spansBefore))
 			parsed.unreadSplices.set(segIdx, {
@@ -7154,12 +7160,7 @@ function isGitRun({ words: [head] }) {
  * @returns {RefusedGitCall | null}
  */
 function walkGit(parsed, fn, ports, opts) {
-	const walk = buildWalk(
-		parsed,
-		ports.vars,
-		ports.fallbackCwd,
-		opts.emptyUnset ?? false,
-	);
+	const walk = buildWalk(parsed, ports.fallbackCwd, opts.emptyUnset ?? false);
 	walk.replay = buildReplay(ports);
 	/** @type {RefusedGitCall | null} */
 	let refused = null;
@@ -9842,9 +9843,9 @@ const KEYWORD_SETTER = new RegExp(
 );
 /**
  * #7357
- * @param {Parsed} parsed @param {Record<string, string | undefined>} vars
+ * @param {Parsed} parsed
  */
-const isKeywordMaybeOn = ({ subject }, vars) =>
+const isKeywordMaybeOn = ({ subject, vars }) =>
 	/(^|:)keyword(:|$)/.test(vars.SHELLOPTS ?? "") ||
 	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
 
@@ -11032,8 +11033,8 @@ function isCwdKeepingEval(args, reading) {
 	if (args.some(hasOpenQuote)) return false;
 	const text = evalArgsText(args, reading.argText);
 	if (text === null) return false;
-	const parsed = parseCommand(text, [], reading.vars);
-	const inner = buildWalk(parsed, reading.vars, EVAL_START, false);
+	const parsed = parseCommand(text, reading.vars);
+	const inner = buildWalk(parsed, EVAL_START, false);
 	if (reading.callerScope)
 		Object.assign(inner.scope, copyVars(reading.callerScope));
 	inner.bindings = reading.bindings;

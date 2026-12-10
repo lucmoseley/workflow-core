@@ -27,7 +27,7 @@ const REASON =
  */
 function decide(command, ctx) {
 	if (!command.includes(LAUNCHER)) return null;
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	const places = typedPlaces(parsed);
 	/** @type {Set<number>} */
 	const merged = new Set();

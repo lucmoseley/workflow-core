@@ -120,7 +120,7 @@ const issueOfName = (name) => /^[A-Za-z]+ +(\d+):/.exec(name)?.[1] ?? "";
 function createsIssue(subject, ctx) {
 	let creates = false;
 	walkCommands(
-		parseCommand(subject, [], ctx.vars),
+		parseCommand(subject, ctx.vars),
 		(cmd) => {
 			creates ||= ghRuns(cmd).some(
 				({ gh }) => gh.args[0] === "issue" && gh.args[1] === "create",

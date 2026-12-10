@@ -292,7 +292,7 @@ describe("walkCommands", () => {
 	])(
 		"ends a heredoc where bash does, at %s (#6439)",
 		(_name, command, runs) => {
-			const { spans } = parseCommand(command, [], {});
+			const { spans } = parseCommand(command, {});
 			const head = (argv: string[]) =>
 				argv
 					.slice(0, ["git", "gh"].includes(argv[0] ?? "") ? 2 : 1)
@@ -396,14 +396,14 @@ describe("walkCommands", () => {
 	);
 
 	it("keeps backticks as typed in the masked text (#3375)", () => {
-		const parsed = parseCommand("echo `gh x` && echo `gh y", [], {});
+		const parsed = parseCommand("echo `gh x` && echo `gh y", {});
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(
 			"echo `gh x` && echo `gh y",
 		);
 	});
 
 	it("moves the conditional past a quoted $(…)'s segments (#3375)", () => {
-		expect(parseCommand('a || x="$(gh y)" && b', [], {}).conditional).toBe(1);
+		expect(parseCommand('a || x="$(gh y)" && b', {}).conditional).toBe(1);
 	});
 
 	it("treats a heredoc body as data, not as commands", () => {
@@ -695,7 +695,7 @@ describe("walkCommands", () => {
 	it("lets a callback accumulate across segments", () => {
 		let n = 0;
 		walkCommands(
-			parseCommand("a && b && c", [], {}),
+			parseCommand("a && b && c", {}),
 			() => {
 				n++;
 			},

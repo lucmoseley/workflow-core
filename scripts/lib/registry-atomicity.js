@@ -86,7 +86,7 @@ const WHY =
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	let refusal = "";
 	const commitFell = walkGit(
 		parsed,
