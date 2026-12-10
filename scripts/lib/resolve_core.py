@@ -165,9 +165,9 @@ def resolve_core(
     if not marketplace:
         settings = os.path.join(root, ".claude", "settings.json")
         fail(f"{unset}, and {settings} enables no {PLUGIN} from a known marketplace")
-    config = env.get("CLAUDE_CONFIG_DIR")
-    if config is None:
-        config = os.path.join(os.path.expanduser("~"), ".claude")
+    config = env.get("CLAUDE_CONFIG_DIR") or os.path.join(
+        os.path.expanduser("~"), ".claude"
+    )
     record = os.path.join(config, "plugins", "installed_plugins.json")
     key = f"{PLUGIN}@{marketplace}"
     entries = _get(_get(_read_json(record), "plugins"), key)

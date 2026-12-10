@@ -39,6 +39,7 @@ The core's own primitives, beside the base's table.
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
 | Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `spawnOrThrow` there where a failure should throw as `execFileSync` does, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git, `execProgram` there for the `ExecFn` port | `scripts/check-always-loaded-pass.js` | §LG13 | Standards axis criterion |
 | Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
+| Finding the Claude config dir | `configDir`, or `configDirFrom` for another process's or an injected environ, in `scripts/lib/config-dir.js`; `config_dir`, and `config_json` for the global config file, in `scripts/lib/config-dir.sh` in shell; `config_dir` in `scripts/lib/config_dir.py` in Python | `scripts/lib/presence.js`, `scripts/practice-guard.sh`, `scripts/lib/transcript_corpus.py` | §LG14 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 | Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
@@ -121,6 +122,12 @@ Outside it: a busy-spin waiting for the clock to tick, not for a condition, such
 
 Outside it: an async `spawn` or `execFile`, which sets its own buffer; a child whose output is inherited or ignored, nothing read; the git primitive's own memo, `scripts/lib/git-read-memo.js`; `scripts/lib/resolve-core.js`, which adopters copy and which loads Node built-ins alone; and `scripts/lib/wsl-version.js`, which decodes bytes in whichever encoding WSL chose.
 
+### §LG14 · The Claude config dir is found through the one rule — **hard**
+
+**Every code kind.** Code that finds the config dir of the seat it runs under calls `configDir` or `configDirFrom` in `scripts/lib/config-dir.js`; in shell it sources `scripts/lib/config-dir.sh` and calls `config_dir`, or `config_json` for the global config file; in Python it calls `config_dir` in `scripts/lib/config_dir.py`. All three read an empty `CLAUDE_CONFIG_DIR` as unset. A hand-written `CLAUDE_CONFIG_DIR` fallback or `~/.claude` join is the breach (#7387).
+
+Outside it: the machine's own `~/.claude`, shared by every seat, which `machineMarkerPath` in `scripts/lib/machine-marker.js` names, as do its shell copy in `scripts/refill-wake.sh`, the machine copies `scripts/check-user-settings-drift.js` compares and `scripts/practice-guard.sh`'s craft list; `scripts/lib/resolve-core.js` and `scripts/lib/resolve_core.py`, which load builtins only, as they run before the core is found (#5504); a test fake that records or forwards `CLAUDE_CONFIG_DIR`; and `scripts/lib/transcript_corpus.py`'s list of every seat.
+
 ---
 
 ## §W — what tooling already enforces
@@ -188,7 +195,7 @@ Every push to a `lander/batch-<k>` ref, a queue lander batch, runs the full suit
 
 ### Biome's effective set is wider than `biome.json`
 
-`biome.json` names `recommended` plus 227 explicit entries, 14 of them `nursery`. **On top of that, Biome's `react` and `next` domains auto-enable off the installed dependencies**, so rules fire that the config never names: `correctness/useHookAtTopLevel` and `correctness/useExhaustiveDependencies` both fire at `error` on `app/**/*.tsx`, deliberately kept out of `biome.json` since they already fire this way (mantahostels#1616). Read the effective set, never the config file.
+**Beyond `biome.json`, Biome's `react` and `next` domains auto-enable off the installed dependencies**, so rules fire that the config never names: `correctness/useHookAtTopLevel` and `correctness/useExhaustiveDependencies` both fire at `error` on `app/**/*.tsx`, deliberately kept out of `biome.json` since they already fire this way (mantahostels#1616). Read the effective set, never the config file.
 
 Deriving it: `biome lint --only=<rule>` **cannot** verify a rule's config took effect — it forces the rule on globally and ignores both configured severity and `overrides` (mantahostels#1518). Write a probe file at a real repo path and read `biome lint --reporter=json`. `--stdin-file-path` does not work with that reporter, and a probe outside the repo matches no `overrides` glob, so neither can test a path-scoped rule.
 

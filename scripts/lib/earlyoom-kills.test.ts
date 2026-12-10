@@ -85,7 +85,7 @@ describe("readIncidents (#3094)", () => {
 		expect(incidents[0].first).toBe(new Date(T0).toISOString());
 		expect(incidents[0].kills).toHaveLength(3);
 		const read = (ms: number) =>
-			`journalctl -u earlyoom --no-pager -o short-iso --since @${ms / 1000}`;
+			`journalctl _SYSTEMD_UNIT=earlyoom.service --no-pager -o short-iso --since @${ms / 1000}`;
 		expect(
 			fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n"),
 		).toEqual([
@@ -108,7 +108,7 @@ describe("readIncidents (#3094)", () => {
 		);
 		expect(readIncidents(0)).toEqual({
 			incidents: [],
-			why: "journalctl -u earlyoom: denied",
+			why: "journalctl _SYSTEMD_UNIT=earlyoom.service: denied",
 		});
 	});
 });
@@ -128,6 +128,9 @@ describe("buildIncidentBody and incidentTitle (#3094)", () => {
 		);
 		expect(body).toMatch(
 			/\| node or python process \| `MainThread` \| 658446 \| 1000 \| 983 MiB \| 741 \| 768 MiB \| 0 MiB \| 2 \|/,
+		);
+		expect(body).toMatch(
+			/Start from `journalctl _SYSTEMD_UNIT=earlyoom\.service --since @\d+ --until @\d+`/,
 		);
 		expect(basisFaults(body)).toEqual([]);
 		expect(buildIncidentBody(second)).toContain("| `a?b?c` |");
