@@ -12,6 +12,7 @@ import {
 	FAKE_VERSION,
 } from "./arm-claude-fake.ts";
 import { type Parsed, parse } from "./cli-args.js";
+import { noop } from "./noop.js";
 import { projectSlug } from "./project-slug.js";
 import {
 	CLI,
@@ -115,7 +116,7 @@ function kit(o: KitOpts = {}) {
 			return (o.clockStepMs ?? 0) * reads++;
 		},
 		now: o.now ?? (() => NOW),
-		sleep: o.sleep ?? (() => undefined),
+		sleep: o.sleep ?? noop,
 		out: (text: string) => {
 			out += text;
 		},

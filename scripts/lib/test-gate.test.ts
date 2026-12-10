@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { noop } from "./noop.js";
 import { runInProcess } from "./run-in-process.js";
 import { settleTestGate, testGate } from "./test-gate.js";
 
@@ -35,12 +36,10 @@ function host(config: object, body = CONFORMING) {
 const recordPath = (root: string) =>
 	path.join(root, ".claude", "tmp", "markers", "verdict-proof.json");
 
-const say = () => undefined;
-
 describe("testGate", () => {
 	it("keeps a declared command at commit where no canary is declared", () => {
 		const root = host({ commands: { test: COMMAND } });
-		expect(settleTestGate(say, { root })).toMatchObject({
+		expect(settleTestGate(noop, { root })).toMatchObject({
 			gate: "commit",
 			proof: { state: "none" },
 		});
@@ -52,7 +51,7 @@ describe("testGate", () => {
 			gate: "commit",
 			proof: { state: "stale" },
 		});
-		expect(settleTestGate(say, { root }).gate).toBe("push");
+		expect(settleTestGate(noop, { root }).gate).toBe("push");
 		expect(testGate({ root }).gate).toBe("push");
 	});
 
@@ -61,7 +60,7 @@ describe("testGate", () => {
 			{ commands: { test: COMMAND, testCanary: CANARY } },
 			"exit 0",
 		);
-		const found = settleTestGate(say, { root });
+		const found = settleTestGate(noop, { root });
 		expect(found.gate).toBe("commit");
 		expect(found.proof.state === "failed" && found.proof.clause).toMatch(
 			/exits 0 on a red/,
@@ -70,7 +69,7 @@ describe("testGate", () => {
 
 	it("reads an unreadable record as stale, keeping the gate", () => {
 		const root = host({ commands: { test: COMMAND, testCanary: CANARY } });
-		settleTestGate(say, { root });
+		settleTestGate(noop, { root });
 		fs.writeFileSync(recordPath(root), "{not json");
 		expect(testGate({ root }).gate).toBe("commit");
 	});

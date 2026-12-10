@@ -18,6 +18,7 @@ import {
 	tmp,
 	work,
 } from "./lib/lander-testkit.ts";
+import { noop } from "./lib/noop.js";
 import { buildBashPayload } from "./lib/pretool-guard-testkit.ts";
 import { runQueueLander } from "./lib/queue-lander.js";
 import { buildLanderDeps } from "./lib/queue-lander-deps.js";
@@ -101,9 +102,7 @@ const runAdopterLander = async () => {
 	vi.stubEnv("WFC_LEVEL_MAIN_SCRIPT", levelStub());
 	vi.stubEnv("CLAUDE_PROJECT_DIR", work);
 	const slot = admitted();
-	await runQueueLander(
-		buildLanderDeps(work, { admit: slot.admit, say: () => undefined }),
-	);
+	await runQueueLander(buildLanderDeps(work, { admit: slot.admit, say: noop }));
 	return { files: queueLanderFiles(work), slot, readStore };
 };
 

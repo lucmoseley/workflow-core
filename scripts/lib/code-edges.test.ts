@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readRunReach } from "./code-edges.js";
 import { fileReach } from "./file-reach.js";
 import { keptSpawn } from "./kept-spawn.js";
+import { noop } from "./noop.js";
 import { braced } from "./shell-braced.mts";
 
 const require = createRequire(import.meta.url);
@@ -721,7 +722,7 @@ describe("a file the walk cannot read", () => {
 
 describe("an interpreter handed its program inline", () => {
 	const unseen = (code: string, file = "/x/a.test.ts") =>
-		fileReach(file, code, () => undefined, null).unread;
+		fileReach(file, code, noop, null).unread;
 
 	it.each([
 		[
@@ -764,7 +765,7 @@ describe("an interpreter handed its program inline", () => {
 			fileReach(
 				"/x/a.test.ts",
 				'spawnSync("python3", ["-c", "import sys"]);',
-				() => undefined,
+				noop,
 				null,
 			).python,
 		).toBe(true);
@@ -786,8 +787,7 @@ describe("a shell script's inline program", () => {
 		`[[ "$SELF_DIR" == "\${BASH_SOURCE[0]}" ]] && SELF_DIR=.`,
 		'SELF_DIR="$(cd "$SELF_DIR" && pwd)"',
 	].join("\n");
-	const sh = (code: string) =>
-		fileReach("/x/s/park.sh", code, () => undefined, null);
+	const sh = (code: string) => fileReach("/x/s/park.sh", code, noop, null);
 
 	it("reaches the file a node program requires off an argument read as a path, as park-blocked.sh's", () => {
 		const { unread, edges } = sh(
@@ -857,7 +857,7 @@ describe("a shell script's loads", () => {
 	const dirOf = (v: string) =>
 		`${v}="\${BASH_SOURCE[0]%/*}"\n[[ "$${v}" == "\${BASH_SOURCE[0]}" ]] && ${v}=.`;
 	const sh = (code: string, file = "/x/s/a.sh") =>
-		fileReach(file, code, () => undefined, null);
+		fileReach(file, code, noop, null);
 
 	it.each([
 		[
@@ -1001,12 +1001,7 @@ describe("a shell script's loads", () => {
 		fs.writeFileSync(path.join(root, "test/failed-files.js"), "");
 		const code =
 			"# code-edges loads: failed-files.js\n# code-edges loads: gone.js\nregistry='node --test --test-reporter=./test/failed-files.js'\n";
-		const reach = fileReach(
-			path.join(root, "test/all.sh"),
-			code,
-			() => undefined,
-			null,
-		);
+		const reach = fileReach(path.join(root, "test/all.sh"), code, noop, null);
 		expect(reach.edges).toEqual([path.join(root, "test/failed-files.js")]);
 		expect(reach.unread).toEqual([
 			"declares # code-edges loads: gone.js, no file",
@@ -1017,9 +1012,9 @@ describe("a shell script's loads", () => {
 		root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ce-")));
 		fs.writeFileSync(path.join(root, "x.js"), "");
 		const code = "const t = `\n# code-edges loads: x.js\n`;\n";
-		expect(
-			fileReach(path.join(root, "a.js"), code, () => undefined, null).edges,
-		).toEqual([]);
+		expect(fileReach(path.join(root, "a.js"), code, noop, null).edges).toEqual(
+			[],
+		);
 	});
 
 	it("binds an assignment after `then` or `do`, so a load off it is read", () => {
@@ -1095,12 +1090,7 @@ describe("a JS file's loads and reads (#4790 round 4)", () => {
 			fs.writeFileSync(path.join(root, rel), text);
 		}
 		const rel = (ps: string[]) => ps.map((p) => path.relative(root, p));
-		const r = fileReach(
-			path.join(root, "lib/l.js"),
-			code,
-			() => undefined,
-			null,
-		);
+		const r = fileReach(path.join(root, "lib/l.js"), code, noop, null);
 		return {
 			edges: rel(r.edges),
 			reads: rel(r.reads),
