@@ -44,5 +44,5 @@ def lands(words):
     return (
         (checkout is not None and checkout[:1] == ["land"])
         or script_args(words, "lander.js") is not None
-        or git_subcommand(words) == "push"
+        or git_subcommand(words)[:1] == ["push"]
     )

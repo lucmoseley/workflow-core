@@ -52,6 +52,13 @@ it("drops entries older than a day on its next write, and keeps the rest", () =>
 	]);
 });
 
+it("leaves a malformed journal as it is, rather than reading it as empty and overwriting it", () => {
+	const file = path.join(dir, ".reaped-jobs.json");
+	fs.writeFileSync(file, "[{not json");
+	expect(journalReapedJobs([row], NOW)).toMatch(/unreadable/);
+	expect(fs.readFileSync(file, "utf8")).toBe("[{not json");
+});
+
 it("adds no entry for a row that names no seat or cwd, and reads no malformed one", () => {
 	const { cwd: _, ...noCwd } = row;
 	seed([{ at: "x" }, null]);

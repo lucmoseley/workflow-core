@@ -1161,7 +1161,7 @@ class Lexer {
 			this.escaped = true;
 		} else if (c === "$") {
 			this.span += c;
-			const nested = { "(": "C", "{": "P" }[text.charAt(k)];
+			const nested = DOLLAR_FRAMES[text.charAt(k)];
 			if (nested) {
 				this.span += text.charAt(k);
 				this.push(nested);

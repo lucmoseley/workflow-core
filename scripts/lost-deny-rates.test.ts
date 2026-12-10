@@ -1130,7 +1130,7 @@ describe("main — the CLI surface", () => {
 	});
 });
 
-describe("WFC_LOST_DENY_ROOT — readJson's exit-2 branches (mantahostels#3307)", () => {
+describe("WFC_LOST_DENY_ROOT — exit-2 branches (mantahostels#3307)", () => {
 	function runWithRoot(root: string, ...args: string[]) {
 		return runInProcess(SCRIPT, args, {
 			env: { WFC_LOST_DENY_ROOT: root },

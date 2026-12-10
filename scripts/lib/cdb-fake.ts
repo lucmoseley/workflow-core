@@ -13,10 +13,30 @@ export const PDB = "ntkrnlmp.pdb";
 export const UNOPENED = "The system cannot find the file specified.";
 export const PDB_KEY = `${GUID.replace(/-/g, "")}1`;
 
-const LAYOUT = `@@db
-Evaluate expression: -24739011624960 = ffffe980\`00000000
-@@size
+// #7599
+const LAYOUT_TYPES = `@@size
 unsigned int64 0x30
+@@top
+   +0x000 u1               : _MIPFNFLINK
+   +0x008 PteAddress       : Ptr64 _MMPTE
+   +0x010 OriginalPte      : _MMPTE
+   +0x018 u2               : _MIPFNBLINK
+   +0x020 u3               : <unnamed-tag>
+   +0x024 u5               : _MI_PFN_FLAGS5
+   +0x028 u4               : _MI_PFN_FLAGS4
+@@u1
+   +0x000 u1  :
+      +0x000 Flink : Pos 0, 36 Bits
+      +0x000 NodeFlinkLow : Pos 36, 28 Bits
+@@u2
+   +0x018 u2  :
+      +0x000 Blink : Pos 0, 36 Bits
+      +0x000 ShareCount : Pos 0, 62 Bits
+@@e1
+   +0x020 u3     :
+      +0x002 e1     :
+         +0x000 PageLocation : Pos 0, 3 Bits
+         +0x000 WriteInProgress : Pos 3, 1 Bit
 @@u4
    +0x028 u4  :
       +0x000 PteFrame : Pos 0, 36 Bits
@@ -25,13 +45,32 @@ unsigned int64 0x30
       +0x000 Unused1 : Pos 38, 1 Bit
       +0x000 Partition : Pos 39, 10 Bits
       +0x000 FileOnly : Pos 49, 1 Bit
+      +0x000 PfnExists : Pos 50, 1 Bit
+      +0x000 PageIdentity : Pos 51, 3 Bits
+      +0x000 PrototypePte : Pos 54, 1 Bit
       +0x000 EntireField : Uint8B
-@@nruns
-ffffc883\`1dab4600  00000001
+@@pte
+   +0x000 Valid           : Pos 0, 1 Bit
+   +0x000 PageFrameNumber : Pos 12, 36 Bits
+@@ptebase
+Evaluate expression: -1649267441664 = fffffe80\`00000000
+`;
+
+const word = (n: number) => {
+	const s = n.toString(16).padStart(16, "0");
+	return `${s.slice(0, 8)}\`${s.slice(8)}`;
+};
+
+export const layoutOutput = (runs: [number, number][]) => `@@db
+Evaluate expression: -24739011624960 = ffffe980\`00000000
+${LAYOUT_TYPES}@@nruns
+ffffc883\`1dab4600  ${runs.length.toString(16).padStart(8, "0")}
 @@runs
-ffffc883\`1dab4610  00000000\`00000100 00000000\`00000010
+${runs.map(([base, count], i) => `ffffc883\`1dab${(0x46_10 + i * 16).toString(16)}  ${word(base)} ${word(count)}`).join("\n")}
 @@end
 `;
+
+const LAYOUT = layoutOutput([[0x1_00, 0x10]]);
 
 const READ = `head -c $((16#\${len#L?0x})) /dev/zero >"$file"`;
 const UNREAD = `: >"$file"`;

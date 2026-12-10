@@ -9,6 +9,7 @@ const { worktreeRoot } = require("./lib/host-root.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { trimEndRun, trimRun } = require("./lib/trim-run.mts");
 const { caught } = require("./lib/caught.js");
+const { dataOrThrow, readText } = require("./lib/file-read.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 /** @param {string} root */
@@ -112,12 +113,12 @@ const HAS_SPAN = new RegExp(SPAN_RE.source);
 /** @typedef {{ source: string, open: string | null, body: string[], out: { id: string, text: string, source: string }[] }} RegionScan */
 
 /**
- * @param {string} root
+ * @param {string} text
  * @param {string} relPath
  * @returns {{ id: string, text: string, source: string }[]}
  */
-function readRegionsIn(root, relPath) {
-	const lines = fs.readFileSync(path.join(root, relPath), "utf8").split("\n");
+function regionsIn(text, relPath) {
+	const lines = text.split("\n");
 	/** @type {RegionScan} */
 	const scan = { source: relPath, open: null, body: [], out: [] };
 	lines.forEach((line, i) => {
@@ -243,14 +244,15 @@ function collect(root, write) {
 	/** @type {Map<string, { id: string, text: string, source: string }>} */
 	const seen = new Map();
 	for (const src of SOURCES) {
-		if (!fs.existsSync(path.join(root, src))) {
+		const text = dataOrThrow(readText(path.join(root, src)));
+		if (text === null) {
 			write(
 				1,
 				`generate-rule-fragments: SKIP ${src} (absent — anchors nothing)\n`,
 			);
 			continue;
 		}
-		for (const r of readRegionsIn(root, src)) {
+		for (const r of regionsIn(text, src)) {
 			const prior = seen.get(r.id);
 			if (prior)
 				throw new Error(
@@ -299,7 +301,7 @@ function reconcile(root, regions, check) {
 
 	const stale = [];
 	for (const [file, text] of want) {
-		const on = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+		const on = dataOrThrow(readText(file));
 		const same =
 			file === manifest
 				? on === text

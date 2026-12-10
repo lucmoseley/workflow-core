@@ -55,7 +55,7 @@ function isHeadAsWritten(c, head) {
  * @returns {CommandHeads[]}
  */
 function parseCommands(cmd) {
-	const parsed = parseCommand(cmd, [], {});
+	const parsed = parseCommand(cmd, {});
 	/** @param {string | undefined} word */
 	const text = (word) =>
 		word === undefined ? "" : literal(word, parsed.spans).text;

@@ -5,8 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { matchBlobGroups } from "./blob-batch-stream.js";
-import { orFallback } from "./caught.js";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
+import { readPidsWorkingIn } from "./process-fixture.ts";
 
 describe("matchBlobGroups — groups of blobs tested through one streaming batch (#4542)", () => {
 	let root: string;
@@ -65,18 +65,11 @@ describe("matchBlobGroups — groups of blobs tested through one streaming batch
 		expect(seen).toEqual(["one\n"]);
 	});
 
-	const readPidsInRoot = () =>
-		fs
-			.readdirSync("/proc")
-			.filter((pid) =>
-				orFallback(() => fs.readlinkSync(`/proc/${pid}/cwd`) === root, false),
-			);
-
 	it("reads a live process working in the repo", async () => {
 		const child = spawn("sleep", ["30"], { cwd: root });
 		try {
 			await new Promise((r) => child.once("spawn", r));
-			expect(readPidsInRoot()).toContain(String(child.pid));
+			expect(readPidsWorkingIn(root)).toContain(child.pid);
 		} finally {
 			child.kill("SIGKILL");
 		}
@@ -105,7 +98,7 @@ describe("matchBlobGroups — groups of blobs tested through one streaming batch
 			{ cwd: root },
 		);
 		expect(found).toEqual([true]);
-		expect(readPidsInRoot()).toEqual([]);
+		expect(readPidsWorkingIn(root)).toEqual([]);
 		expect(fs.existsSync(killed)).toBe(true);
 	});
 

@@ -70,7 +70,7 @@ function decide(subject, ctx) {
 	if (ctx.tool === "Bash") {
 		const jobDir = live ?? JOB_DIR_STANDIN;
 		const vars = { ...ctx.vars, CLAUDE_JOB_DIR: jobDir };
-		const parsed = parseCommand(subject, [], vars);
+		const parsed = parseCommand(subject, vars);
 		const where = { pwd: ctx.fallbackCwd, jobDir };
 		const at = { spans: parsed.spans, where };
 		/** @param {import("./shell-parse.js").Command} cmd */
@@ -89,7 +89,6 @@ function decide(subject, ctx) {
 			},
 			{
 				...ctx,
-				vars,
 				bareRedirects: true,
 				judged: writesJobDir,
 			},

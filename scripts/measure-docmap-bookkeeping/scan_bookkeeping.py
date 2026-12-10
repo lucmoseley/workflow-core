@@ -86,7 +86,7 @@ def route_of(words):
     if verb in SIZE_VERBS:
         return ("size", verb)
     if verb == "git":
-        sub = git_subcommand(run) or "?"
+        sub = (git_subcommand(run) or ["?"])[0]
         return ("git_history" if sub in HISTORY_SUBCOMMANDS else "git_plumbing", sub)
     if verb in SCRIPT_RUNNERS:
         arbiter_args = script_args(run, ARBITER)

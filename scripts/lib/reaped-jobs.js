@@ -1,6 +1,7 @@
 const { refillPath } = require("./refill-dir.js");
 const { caught } = require("./caught.js");
-const { readJson, readJsonOutcome, writeJson } = require("./refill-json.js");
+const { dataOrNull, readJson: readJsonFile } = require("./file-read.js");
+const { readJson, writeJson } = require("./refill-json.js");
 const { stringMembers } = require("./json-shape.mts");
 
 const REAPED_FILE = ".reaped-jobs.json";
@@ -48,10 +49,14 @@ function withReaped(list, stopped, at) {
 	return [...kept, ...added];
 }
 
+/** @param {unknown} value @returns {ReapedJob[]} */
+const reapedEntries = (value) =>
+	Array.isArray(value) ? value.filter(isEntry) : [];
+
 /** @returns {ReapedJob[]} */
 function readReapedJobs() {
-	const { value } = readJsonOutcome(refillPath(REAPED_FILE));
-	return Array.isArray(value) ? value.filter(isEntry) : [];
+	const got = readJsonFile(refillPath(REAPED_FILE));
+	return reapedEntries(dataOrNull(got));
 }
 
 /**
@@ -61,11 +66,12 @@ function readReapedJobs() {
  */
 function journalReapedJobs(stopped, at) {
 	if (stopped.length === 0) return null;
+	const file = refillPath(REAPED_FILE);
+	const got = readJsonFile(file);
+	if (got.state === "unreadable")
+		return `${file} is unreadable (${got.message}); left as is`;
 	try {
-		writeJson(
-			refillPath(REAPED_FILE),
-			withReaped(readReapedJobs(), stopped, at),
-		);
+		writeJson(file, withReaped(reapedEntries(dataOrNull(got)), stopped, at));
 		return null;
 	} catch (err) {
 		return caught(err).message;

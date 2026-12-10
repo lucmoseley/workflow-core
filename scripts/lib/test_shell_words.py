@@ -163,18 +163,23 @@ def test_a_scripts_arguments_are_read_past_its_interpreter_and_launcher(words, w
     assert script_args(words, "x.js") == want
 
 
-# #7449
+# #7449, #7450
 @pytest.mark.parametrize(
     ("words", "want"),
     [
-        pytest.param(["git", "-C", "/w", "-c", "a=b", "log"], "log", id="valued"),
-        pytest.param(["git", "--git-dir", "/w/.git", "push"], "push", id="git-dir"),
-        pytest.param(["git", "--attr-source", "t", "log"], "log", id="attr-source"),
-        pytest.param(["git", "--no-pager", "diff"], "diff", id="flag"),
-        pytest.param(["X=1", "/usr/bin/git", "show"], "show", id="by-path"),
-        pytest.param(["git"], None, id="bare"),
-        pytest.param(["gh", "log"], None, id="not-git"),
+        pytest.param(
+            ["git", "-C", "w", "-c", "a=b", "commit", "-m", "x"],
+            ["commit", "-m", "x"],
+            id="valued",
+        ),
+        pytest.param(["git", "--git-dir", "/w/.git", "push"], ["push"], id="git-dir"),
+        pytest.param(["git", "--attr-source", "t", "log"], ["log"], id="attr-source"),
+        pytest.param(["git", "--no-pager", "diff"], ["diff"], id="flag"),
+        pytest.param(["env", "X=1", "git", "push"], ["push"], id="wrapped"),
+        pytest.param(["X=1", "/usr/bin/git", "show"], ["show"], id="by-path"),
+        pytest.param(["git"], [], id="bare"),
+        pytest.param(["echo", "git", "push"], [], id="not-git"),
     ],
 )
-def test_the_git_subcommand_is_read_past_global_options(words, want):
+def test_the_git_subcommand_starts_past_gits_own_options(words, want):
     assert git_subcommand(words) == want
