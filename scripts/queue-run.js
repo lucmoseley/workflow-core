@@ -288,7 +288,7 @@ const refusedRun = () => SUITE_NOT_RUN_EXIT;
  *   join: NonNullable<Parameters<typeof queueSeat>[0]>["join"],
  *   wait: (stamps: Stamps) => object,
  *   refused: (err: Out) => number,
- *   exitExtra?: { chargeMb: number },
+ *   exitExtra?: { chargeMb: number, warm?: boolean },
  *   sayPlace: () => void,
  *   start: (words: string[], launch: Launch) => QueueChild,
  *   joining?: Omit<import("./lib/tsc-join.js").Joining, "logExit" | "signals">,
@@ -354,7 +354,7 @@ function buildTscWait(options, words) {
 		join: { ...queue, chargeMb },
 		wait: waitOn(gate),
 		refused: refusedRun,
-		exitExtra: { chargeMb },
+		exitExtra: { chargeMb, warm: launched.warm },
 		sayPlace: sayNoPlace,
 		start: handing(TSC_SLOT_ENV),
 	};
@@ -1026,7 +1026,7 @@ function passOn(child, signal) {
 
 /**
  * @param {ReturnType<typeof queueExitLogger>} logExit
- * @param {{ chargeMb: number } | undefined} exitExtra
+ * @param {SlotWait["exitExtra"]} exitExtra
  * @returns {ReturnType<typeof queueExitLogger>}
  */
 function withExitExtra(logExit, exitExtra) {

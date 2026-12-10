@@ -22,6 +22,7 @@ import {
 import { armed } from "./precommit-arm.js";
 import type { Row, StagedEntry } from "./precommit-dispatch.js";
 import { dispatch } from "./precommit-dispatch.js";
+import { SEED_OUTCOME_ENV } from "./queue-exit-log.js";
 import { coreRoot } from "./script-path.js";
 import { fromEnv } from "./session-id.js";
 import { statusSignal } from "./signal-status.js";
@@ -88,7 +89,7 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 		"sh",
 		["-c", 'sh -c "$1" </dev/null 2>&1', "sh", command],
 		tree,
-		io.env,
+		{ ...io.env, [SEED_OUTCOME_ENV]: seeded?.outcome ?? "no store" },
 	);
 	if (
 		store &&

@@ -69,7 +69,8 @@ const HOST_TEXT = {
 /**
  * @typedef {{ at: string, waitS: number, reason: string, kind: string,
  *   session: string | null, pid: number, empty: boolean, skipped?: boolean,
- *   background?: boolean, joined?: { pid: number, session: string | null } }} QueueExit
+ *   background?: boolean, joined?: { pid: number, session: string | null },
+ *   seed?: string, warm?: boolean }} QueueExit
  * @typedef {{ runs: number, waits: number, waitS: number }} Tally
  */
 
@@ -167,6 +168,36 @@ const sessionWait = (exits, from, to) =>
 /** @param {number} s */
 const hours = (s) => (s / 3600).toFixed(1);
 
+/**
+ * #7297
+ * @param {QueueExit[]} exits
+ * @param {number} from
+ * @param {number} to
+ * @returns {{ rows: string[], unseeded: number }}
+ */
+function seedTable(exits, from, to) {
+	/** @type {Map<string, { cold: number, warm: number }>} */
+	const by = new Map();
+	let unseeded = 0;
+	for (const e of exits) {
+		const at = Date.parse(e.at);
+		if (!isBackground(e) || e.kind !== "tsc" || e.reason !== "opened") continue;
+		if (at < from || at > to) continue;
+		if (e.seed === undefined) {
+			unseeded++;
+			continue;
+		}
+		const n = by.get(e.seed) ?? { cold: 0, warm: 0 };
+		if (e.warm === true) n.warm++;
+		else n.cold++;
+		by.set(e.seed, n);
+	}
+	const rows = [...by]
+		.sort((a, b) => b[1].cold - a[1].cold)
+		.map(([seed, n]) => `| \`${seed}\` | ${n.cold} | ${n.warm} |`);
+	return { rows, unseeded };
+}
+
 /** @param {number} t */
 const minute = (t) =>
 	`${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -215,6 +246,7 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 	const empty = total(exits, from, nowMs, (e) => e.empty === true);
 	const killed = total(exits, from, nowMs, (e) => e.reason === "killed");
 	const joined = total(felt, from, nowMs, (e) => e.joined !== undefined);
+	const seeds = seedTable(exits, from, nowMs);
 
 	const body = [
 		`**${hours(wallS)} h** of suite queue wait in the 24 h to ${minute(nowMs)}, over ${all.runs} queued run(s): each launching session's wall-clock wait, its overlapping waits counted once, summed across sessions. Summed per run, the wait is ${hours(all.waitS)} h. The limit is ${LIMIT_H} h, fixed in hours: it changes only by ${host.ruling} (#1157 Q5, Q6).`,
@@ -259,6 +291,17 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 		"| Session | Runs | Wait (h) |",
 		"| --- | --- | --- |",
 		...bySession.map(([s, t]) => row(`\`${s}\``, t)),
+		"",
+		"## After-commit type-checks by seed outcome, last 24 h",
+		"",
+		"Each after-commit `tsc` run that opened, by what `scripts/lib/tsc-seed.mts` said before it ran (#7297).",
+		"",
+		"| Seed outcome | Cold | Warm |",
+		"| --- | --- | --- |",
+		...seeds.rows,
+		...(seeds.unseeded
+			? ["", `${seeds.unseeded} more logged no seed outcome.`]
+			: []),
 		"",
 		"## Waits that found nothing to test, last 24 h",
 		"",

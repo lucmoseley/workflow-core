@@ -1641,6 +1641,16 @@ describe("queue-run.js", () => {
 			]);
 		});
 
+		it("logs whether its launch was warm, the seed table's cold count (#7297)", async () => {
+			const f = fixture();
+			machine(f.dir, ["bash -l"], 9000);
+			main(typecheck, own(f, { tscLaunch: WARM_TSC }));
+			await tick();
+			expect(f.readLog()).toEqual([
+				expect.objectContaining({ reason: "opened", kind: "tsc", warm: true }),
+			]);
+		});
+
 		it("logs a killed waiter's charge, the replay's rung for it (#4921)", async () => {
 			const f = fixture();
 			const exits: number[] = [];

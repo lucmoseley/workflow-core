@@ -8,6 +8,7 @@ const { repoRoot } = require("./test-pass-marker.js");
 
 const QUEUE_EXIT_LOG = ".suite-queue-exits.jsonl";
 const BACKGROUND_ENV = "WFC_QUEUE_BACKGROUND";
+const SEED_OUTCOME_ENV = "WFC_TSC_SEED";
 // guess, #1157
 const QUEUE_EXIT_RETAIN_MS = 30 * DAY_MS;
 
@@ -39,6 +40,7 @@ function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
 				empty: reason === "left",
 				pid: process.pid,
 				...(process.env[BACKGROUND_ENV] === "1" ? { background: true } : {}),
+				...seedOf(kind),
 				...extra,
 			},
 			QUEUE_EXIT_RETAIN_MS,
@@ -48,6 +50,16 @@ function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
 				`${label}: this exit was not logged to ${file}, so the daily queue-wait figure will not count it.\n`,
 			);
 	};
+}
+
+/**
+ * #7297
+ * @param {string} kind
+ * @returns {{ seed?: string }}
+ */
+function seedOf(kind) {
+	const seed = process.env[SEED_OUTCOME_ENV];
+	return kind === "tsc" && seed ? { seed } : {};
 }
 
 /** @param {{ background?: boolean }} e */
@@ -94,6 +106,7 @@ module.exports = {
 	BACKGROUND_ENV,
 	isBackground,
 	QUEUE_EXIT_RETAIN_MS,
+	SEED_OUTCOME_ENV,
 	sessionWallS,
 	unionS,
 	waitOwner,

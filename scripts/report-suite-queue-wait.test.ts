@@ -67,6 +67,8 @@ interface Exit {
 	skipped?: boolean;
 	background?: boolean;
 	joined?: { pid: number; session: string | null };
+	seed?: string;
+	warm?: boolean;
 }
 
 const buildExit = (e: Exit) => ({
@@ -286,6 +288,41 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 			joined: { pid: 1, session: "a" },
 		});
 		expect(dryRun()).toContain("Dry run: 0.5 h of session wall-clock");
+	});
+});
+
+describe("after-commit type-checks by seed outcome (#7297)", () => {
+	const ran = (seed: string | undefined, warm: boolean, extra = {}) =>
+		log({
+			at: NOW - HOUR,
+			waitS: 0,
+			kind: "tsc",
+			background: true,
+			...(seed === undefined ? {} : { seed }),
+			warm,
+			...extra,
+		});
+
+	it("counts each opened run cold or warm under its outcome, most cold first", () => {
+		ran("seeded", true);
+		ran("too many typed files", false);
+		ran("too many typed files", false);
+		ran("seeded", false);
+		const out = dryRun();
+		expect(out).toContain(
+			"| Seed outcome | Cold | Warm |\n| --- | --- | --- |\n| `too many typed files` | 2 | 0 |\n| `seeded` | 1 | 1 |\n",
+		);
+	});
+
+	it("leaves out a session's own run, a killed run and one outside the window, and counts unseeded rows apart", () => {
+		ran("seeded", false, { background: false });
+		ran("seeded", false, { reason: "killed" });
+		ran("seeded", false, { at: NOW - 2 * DAY });
+		ran(undefined, false);
+		const out = dryRun();
+		expect(out).toContain(
+			"| --- | --- | --- |\n\n1 more logged no seed outcome.",
+		);
 	});
 });
 
