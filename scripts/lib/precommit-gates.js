@@ -575,7 +575,7 @@ const GATES = [
 	},
 	{
 		id: "session-id-reads",
-		script: "scripts/check-session-id-reads.js",
+		script: "scripts/check-session-id-reads.mts",
 		lander: "batch",
 		args: ["--index"],
 		arm: {

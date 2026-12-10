@@ -160,8 +160,7 @@ function readAuthorityClass(rel, ctx, tree) {
  */
 function arbiterAnswer(file, ctx, tree) {
 	const { anchor, anchorLen, newIds } = editFields(file, ctx);
-	const session =
-		ctx.session || require("./session-id.js").fromEnv(ctx.env) || "";
+	const session = require("./session-id.js").fromContext(ctx) || "";
 	const arb = ctx.arbiterCheck(
 		["check", file, session, anchor, anchorLen, newIds],
 		tree,

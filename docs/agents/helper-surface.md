@@ -50,7 +50,7 @@ A program reads the time through `now()` from `scripts/lib/clock.js`, so a test 
 
 ## Reading the session id
 
-A program reads the running session's id through `fromEnv()` from `scripts/lib/session-id.js`, a guard core through `fromEnv(ctx.env)`; its `null` means no session, an empty id included. The pre-commit's `check-session-id-reads.js` refuses any other read of `CLAUDE_CODE_SESSION_ID` in your `scripts/` and skill scripts.
+A program reads the running session's id through `fromEnv()` from `scripts/lib/session-id.js`, a guard core through `fromContext(ctx)`, its `ctx.session` else its `ctx.env`; its `null` means no session, an empty id included. The pre-commit's `check-session-id-reads.mts` refuses any other read of `CLAUDE_CODE_SESSION_ID` in your `scripts/` and skill scripts.
 
 ## Failing open in Python
 

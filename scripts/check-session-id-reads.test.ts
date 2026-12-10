@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runInProcess } from "./lib/run-in-process.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { inProcess } from "./lib/check-in-process-testkit.ts";
 
-const SCRIPT = path.resolve(__dirname, "check-session-id-reads.js");
+const SCRIPT = path.resolve(__dirname, "check-session-id-reads.mts");
 
 let root: string;
 
@@ -16,12 +16,9 @@ const program = (rel: string, body: string) => {
 	fs.writeFileSync(at, body);
 };
 
-const run = () => {
-	const r = runInProcess(SCRIPT, [], {
-		cwd: root,
-		env: { ...process.env, GITHUB_ACTIONS: "", CLAUDE_PROJECT_DIR: root },
-	});
-	return { status: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
+const run = async () => {
+	const r = await inProcess(SCRIPT, [], root);
+	return { status: r.exit, out: `${r.stdout}${r.stderr}` };
 };
 
 const RAW = 'const me = process.env.CLAUDE_CODE_SESSION_ID ?? "";\n';
@@ -29,6 +26,7 @@ const ON_PRIMITIVE =
 	'const { fromEnv } = require("./lib/session-id.js");\nconst me = fromEnv();\n';
 
 beforeEach(() => {
+	vi.stubEnv("GITHUB_ACTIONS", "");
 	root = fs.mkdtempSync(path.join(os.tmpdir(), "session-id-reads-"));
 });
 afterEach(() => {
@@ -36,9 +34,9 @@ afterEach(() => {
 });
 
 describe("check-session-id-reads", () => {
-	it("FAILs a raw process.env read, naming file, line and fromEnv()", () => {
+	it("FAILs a raw process.env read, naming file, line and fromEnv()", async () => {
 		program("scripts/raw.js", `"use strict";\n${RAW}`);
-		const r = run();
+		const r = await run();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
 			"FAIL: 1 CLAUDE_CODE_SESSION_ID read(s) outside fromEnv()",
@@ -62,22 +60,26 @@ describe("check-session-id-reads", () => {
 			"const me = env[`CLAUDE_CODE_SESSION_ID`];\n",
 		],
 		["a destructuring read", "const { CLAUDE_CODE_SESSION_ID: me } = env;\n"],
+		[
+			"a destructuring read wrapped over lines",
+			"const {\n\tCLAUDE_CODE_SESSION_ID,\n\tHOME,\n} = process.env;\n",
+		],
 		["a test of the read", "if (!io.env.CLAUDE_CODE_SESSION_ID) return;\n"],
-	])("FAILs %s, naming its file and line", (_, body) => {
+	])("FAILs %s, naming its file and line", async (_, body) => {
 		program("scripts/lib/read.mjs", body);
-		const r = run();
+		const r = await run();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("outside fromEnv(): scripts/lib/read.mjs:1.");
 	});
 
-	it("FAILs a raw read in a skill's script", () => {
+	it("FAILs a raw read in a skill's script", async () => {
 		program(".claude/skills/x/scripts/mark.js", RAW);
-		const r = run();
+		const r = await run();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(".claude/skills/x/scripts/mark.js:1.");
 	});
 
-	it("passes fromEnv(), a delete, a write, a child-env key, a dropping destructure, a comment, a test and lib/session-id.js itself", () => {
+	it("passes fromEnv(), a delete, a write, a child-env key, a dropping destructure, a comment, a test and lib/session-id.js itself", async () => {
 		program("scripts/on.js", ON_PRIMITIVE);
 		program("scripts/forget.js", "delete env.CLAUDE_CODE_SESSION_ID;\n");
 		program("scripts/set.js", 'childEnv.CLAUDE_CODE_SESSION_ID = "s";\n');
@@ -86,16 +88,24 @@ describe("check-session-id-reads", () => {
 			'spawn("x", { env: { CLAUDE_CODE_SESSION_ID: "s" } });\n',
 		);
 		program(
+			"scripts/child-wrapped.js",
+			'spawn("x", {\n\tenv: {\n\t\tCLAUDE_CODE_SESSION_ID: "s",\n\t},\n});\n',
+		);
+		program(
 			"scripts/drop.js",
 			"const { CLAUDE_CODE_SESSION_ID: _, ...rest } = env;\n",
+		);
+		program(
+			"scripts/drop-wrapped.js",
+			"const {\n\tCLAUDE_CODE_SESSION_ID: _,\n\t...rest\n} = env;\n",
 		);
 		program("scripts/cites.js", "/* process.env.CLAUDE_CODE_SESSION_ID */\n");
 		program("scripts/raw.test.js", RAW);
 		program("scripts/lib/session-id.js", RAW);
-		const r = run();
+		const r = await run();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
-			"OK: 7 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
+			"OK: 9 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
 		);
 	});
 });

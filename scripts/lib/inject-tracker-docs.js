@@ -8,7 +8,7 @@ const text = require("./tracker-inject-text.js");
 const { trimEndRun, trimStartRun } = require("./trim-run.mts");
 const { escapeRe } = require("./regex-group.mts");
 const { readJobDir } = require("./job-paths.js");
-const { fromEnv } = require("./session-id.js");
+const { fromContext } = require("./session-id.js");
 
 const TOKEN_SEPARATORS = " \t\n\v\f\r,&+";
 
@@ -315,7 +315,7 @@ function injectTrackerDocs(stdin, ports) {
 		? takesReference(hit.arg)
 		: { issue: "", repo: "" };
 
-	const session = f.session || fromEnv(ports.env) || "";
+	const session = fromContext({ session: f.session, env: ports.env }) || "";
 	const now = ports.now();
 	const opened = openMarker({
 		source: f.source,

@@ -4,7 +4,7 @@
  *   refreshClaims: (session: string) => void }} ctx
  */
 function decide(_command, ctx) {
-	const session = ctx.session || require("./session-id.js").fromEnv(ctx.env);
+	const session = require("./session-id.js").fromContext(ctx);
 	if (session) ctx.refreshClaims(session);
 	return null;
 }

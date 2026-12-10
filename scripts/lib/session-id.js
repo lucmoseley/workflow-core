@@ -9,6 +9,14 @@ function fromEnv(env = process.env) {
 }
 
 /**
+ * @param {{ session?: string | null, env: Record<string, string|undefined> }} ctx
+ * @returns {string|null}
+ */
+function fromContext(ctx) {
+	return ctx.session || fromEnv(ctx.env);
+}
+
+/**
  * @param {{session_id?: string}|null|undefined} input
  * @returns {string|null}
  */
@@ -59,6 +67,7 @@ function outlivingEnv(env) {
 
 module.exports = {
 	fromEnv,
+	fromContext,
 	fromPayload,
 	reportOwner,
 	forgetSession,

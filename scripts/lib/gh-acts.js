@@ -1,4 +1,3 @@
-const { sessionOf } = require("./gh-issue-ref.js");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 
 /** @param {unknown} response */
@@ -17,7 +16,7 @@ function callOutput(response) {
  */
 function decide(subject, ctx) {
 	if ((ctx.tool ?? "Bash") !== "Bash") return null;
-	const sessionId = sessionOf(ctx);
+	const sessionId = require("./session-id.js").fromContext(ctx);
 	if (!sessionId) return null;
 	const output = callOutput(ctx.response);
 	const parsed = parseCommand(subject, [], ctx.vars);
