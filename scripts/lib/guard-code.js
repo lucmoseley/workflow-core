@@ -1,4 +1,4 @@
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./child-spawn.js");
 const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -91,9 +91,8 @@ function probeHost(dir) {
  * @returns {Probe | null}
  */
 function probe(dir, host) {
-	const r = spawnSync(process.execPath, [path.join(dir, PROGRAM)], {
+	const r = spawnRaw(process.execPath, [path.join(dir, PROGRAM)], {
 		cwd: host,
-		encoding: "utf8",
 		input: JSON.stringify({
 			...PROBE_PAYLOAD,
 			session_id: `guard-code-probe-${randomUUID()}`,
