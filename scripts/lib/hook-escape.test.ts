@@ -318,6 +318,10 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		'bash -c "`x` WFC_ALLOW_BRANCH=1 git commit"',
 		'eval "$(x) WFC_ALLOW_BRANCH=1 git commit"',
 		"eval $(x) WFC_ALLOW_BRANCH=1 git commit",
+		"eval `x` WFC_ALLOW_BRANCH=1 git commit",
+		'bash -c "$(echo \\"a\\") WFC_ALLOW_BRANCH=1 git commit"',
+		'bash -c "`x \\$y` WFC_ALLOW_BRANCH=1 git commit"',
+		'sh -c "echo hi; $(x) WFC_ALLOW_BRANCH=1 git commit"',
 	])(
 		"%s, whose head substitution runs before the text is parsed again, is refused (#7529)",
 		(command) => {
@@ -325,8 +329,20 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		},
 	);
 
-	it("passes bash -c '$(x) WFC_ALLOW_BRANCH=1 git commit', whose substitution runs only once bash parses the text (#7529)", () => {
-		expect(denial("bash -c '$(x) WFC_ALLOW_BRANCH=1 git commit'")).toBeNull();
+	it.each([
+		"bash -c '$(x) WFC_ALLOW_BRANCH=1 git commit'",
+		'bash -c "\\$(x) WFC_ALLOW_BRANCH=1 git commit"',
+	])(
+		"%s, whose substitution runs only once bash parses the text, sets no escape (#7529)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
+	it('passes bash -c "$((1+2)) WFC_ALLOW_BRANCH=1 git commit", whose arithmetic head never expands to nothing (#7529)', () => {
+		expect(
+			denial('bash -c "$((1+2)) WFC_ALLOW_BRANCH=1 git commit"'),
+		).toBeNull();
 	});
 
 	it.each([
