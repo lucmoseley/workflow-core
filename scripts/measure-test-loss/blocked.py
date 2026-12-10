@@ -1,7 +1,6 @@
 import json
 import os
 import re
-import shlex
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -10,75 +9,123 @@ sys.path.insert(
 )
 import corpus
 from corpus import epoch
-from shell_words import commands, from_program
+from shell_words import commands, from_program, git_subcommand, script_args
 
 # guess, #2812
 CMD_CHARS = 160
 
-END_WORD = r"(?![\w./-])"
-VITEST = rf"(?:npx\s+)?(?:\S*/)?vitest{END_WORD}"
-HEAD = re.compile(
-    rf"^(?:npm\s+(?:run\s+)?test(?::[\w-]+)?{END_WORD}|npm\s+t{END_WORD}|(?:node\s+)?\S*run-vitest\.js{END_WORD}|{VITEST}|(?:python3?\s+(?:-\S+\s+)*-m\s+)?pytest{END_WORD}|(?:node\s+)?\S*run-pytest\.js{END_WORD}|(?:node\s+)?\S*queue-run\.js{END_WORD})"
-)
-DIRECT_VITEST = re.compile(rf"^{VITEST}")
-TYPECHECK = re.compile(
-    rf"^npm\s+run\s+typecheck{END_WORD}|^(?:node\s+)?\S*queue-run\.js(?:\s+(?!--(?:\s|$))\S+)*?\s+--tsc{END_WORD}"
-)
-COMMIT = re.compile(
-    rf"^(?:git\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*commit{END_WORD}|(?:node\s+)?\S*commit-paths\.js{END_WORD})"
-)
-WAIT = re.compile(
-    rf"^(?:(?:node\s+)?\S*in-flight-runs\.js|(?:bash\s+)?\S*bg-run\.sh)\s+wait{END_WORD}"
-)
+NPM_TEST_SCRIPT = re.compile(r"test(?::[\w-]+)?")
+PYTHONS = ("python", "python3")
+TEST_SCRIPTS = ("run-vitest.js", "run-pytest.js", "queue-run.js")
+WAITERS = ("in-flight-runs.js", "bg-run.sh")
+NO_GATE_CLUSTER = re.compile(r"-[a-zA-Z]*n[a-zA-Z]*")
+HOOKS_OFF = "core.hooksPath="
+TEST_FILE = re.compile(r"\.test\.[jt]s")
 REFUSED = re.compile(r"^PreToolUse:\w+ hook error:")
 COMMIT_CLASS = "commit"
-SCRATCH_REPO = re.compile(rf"^git\s+init{END_WORD}")
-NO_GATE = re.compile(r"\s(?:--no-verify|-[a-zA-Z]*n[a-zA-Z]*)(?!\S)|core\.hooksPath=")
-QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
 
 
 def segments(cmd):
-    return [shlex.join(run) for words in commands(cmd) if (run := from_program(words))]
+    return [run for words in commands(cmd) if (run := from_program(words))]
+
+
+def runs_script(words, names):
+    return any(script_args(words, name) is not None for name in names)
+
+
+def is_npm_test(words):
+    script = words[2:3] if words[1:2] == ["run"] else words[1:2]
+    return words[:1] == ["npm"] and (
+        words[1:2] == ["t"] or any(NPM_TEST_SCRIPT.fullmatch(w) for w in script)
+    )
+
+
+def is_vitest(words):
+    words = words[1:] if words[:1] == ["npx"] else words
+    return bool(words) and os.path.basename(words[0]) == "vitest"
+
+
+def is_pytest(words):
+    if words[:1] and words[0] in PYTHONS:
+        options = words[1:]
+        while options and options[0].startswith("-") and options[0] != "-m":
+            options = options[1:]
+        words = options[1:] if options[:1] == ["-m"] else words
+    return bool(words) and os.path.basename(words[0]) == "pytest"
+
+
+def is_typecheck(words):
+    if words[:3] == ["npm", "run", "typecheck"]:
+        return True
+    args = script_args(words, "queue-run.js")
+    if args is None:
+        return False
+    own = args[: args.index("--")] if "--" in args else args
+    return "--tsc" in own
+
+
+def is_test(words):
+    return not is_typecheck(words) and (
+        is_npm_test(words)
+        or is_vitest(words)
+        or is_pytest(words)
+        or runs_script(words, TEST_SCRIPTS)
+    )
+
+
+def runs_no_gate(words):
+    return any(w.startswith(HOOKS_OFF) for w in words) or any(
+        w == "--no-verify" or NO_GATE_CLUSTER.fullmatch(w)
+        for w in git_subcommand(words)[1:]
+    )
+
+
+def is_gated_commit(words):
+    commits = git_subcommand(words)[:1] == ["commit"] or runs_script(
+        words, ("commit-paths.js",)
+    )
+    return commits and not runs_no_gate(words)
 
 
 def is_wait(cmd):
-    return any(WAIT.match(s) for s in segments(cmd))
-
-
-def test_segments(segs):
-    return [seg for seg in segs if HEAD.match(seg) and not TYPECHECK.match(seg)]
+    return any(
+        (script_args(words, name) or [])[:1] == ["wait"]
+        for words in segments(cmd)
+        for name in WAITERS
+    )
 
 
 def is_direct_vitest(cmd):
-    tests = test_segments(segments(cmd))
-    return bool(tests) and all(DIRECT_VITEST.match(seg) for seg in tests)
+    tests = [words for words in segments(cmd) if is_test(words)]
+    return bool(tests) and all(is_vitest(words) for words in tests)
 
 
-def kind_of(s):
-    if re.search(r"test:py|pytest", s):
+def kind_of(words):
+    def has(*parts):
+        return any(part in w for w in words for part in parts)
+
+    if has("test:py", "pytest"):
         return "pytest"
-    if "--full" in s:
+    if has("--full"):
         return "full"
-    if "--changed" in s or "test:changed" in s:
+    if has("--changed", "test:changed"):
         return "changed"
-    if "--adopt" in s:
+    if has("--adopt"):
         return "adopt"
-    if "--retest" in s or re.search(r"\.test\.[jt]s|\s-t\s", s):
+    if has("--retest") or any(TEST_FILE.search(w) for w in words) or "-t" in words:
         return "named"
     return "bare"
 
 
 def test_kind(cmd):
     segs = segments(cmd)
-    tests = test_segments(segs)
+    tests = [words for words in segs if is_test(words)]
     if not tests:
         return None
-    gated = not any(SCRATCH_REPO.match(seg) for seg in segs)
-    if gated and any(
-        COMMIT.match(seg) and not NO_GATE.search(QUOTED.sub("", seg)) for seg in segs
-    ):
+    scratch = any(git_subcommand(words)[:1] == ["init"] for words in segs)
+    if not scratch and any(is_gated_commit(words) for words in segs):
         return COMMIT_CLASS
-    if any(TYPECHECK.match(seg) for seg in segs):
+    if any(is_typecheck(words) for words in segs):
         return "tsc"
     return kind_of(tests[0])
 

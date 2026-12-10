@@ -18,6 +18,7 @@ SHELLS = ("bash", "sh")
 VALUED_SHELL_OPTIONS = ("-o", "+o", "-O", "+O", "--rcfile", "--init-file")
 INLINE_FLAG = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
 INTERPRETERS = ("node", "bash")
+VALUED_GIT_OPTIONS = ("-C", "-c")
 BG_RUN = "bg-run.sh"
 LAUNCHER = "resolve-core.js"
 HEREDOC = re.compile(r"<<-?[ \t]*\\?(['\"]?)([^\s'\"\\;&|()<>]+)\1")
@@ -84,6 +85,16 @@ def script_args(words, name):
     if words and os.path.basename(words[0]) == name:
         return words[1:]
     return None
+
+
+def git_subcommand(words):
+    words = from_program(words)
+    if words[:1] != ["git"]:
+        return []
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:] if rest[0] in VALUED_GIT_OPTIONS else rest[1:]
+    return rest
 
 
 class _Lexer:
