@@ -13281,5 +13281,6 @@ module.exports = {
 	isStuckRedirectOpener,
 	isBareRedirect,
 	isTruncatingRedirect,
+	isWriteRedirect,
 	BASH_SPACE: SPACE,
 };
