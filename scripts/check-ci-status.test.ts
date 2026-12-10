@@ -63,7 +63,10 @@ const HEAD = back(0);
 
 const OTHER = "0123456789abcdef0123456789abcdef01234567";
 
-const CODE_REPO = "o/code";
+const CODE_REPO = "o/sandbox-code";
+
+// guess: far under the stub's 12 s sleep, so the call always times out, #7503
+const STUB_GH_TIMEOUT_MS = "500";
 
 let runsFile: string;
 let sweepsFile: string;
@@ -524,7 +527,7 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 	it("says SKIP, naming the timeout, when a gh call times out, as it does when GitHub is unreachable (#6208)", () => {
 		stubGhScript(sb.dir, "#!/bin/sh\nexec sleep 12\n");
 
-		const r = check([], { WFC_SWEEP_GH_TIMEOUT_MS: "500" });
+		const r = check([], { WFC_SWEEP_GH_TIMEOUT_MS: STUB_GH_TIMEOUT_MS });
 		expect(r.stderr).toContain("SKIP");
 		expect(r.stderr).toContain("did not answer within the timeout");
 		expect(r.stderr).not.toContain("BROKEN");
@@ -579,6 +582,17 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 			/Math\.min\(\s*SWEEP_GH_TIMEOUT_MS,\s*remaining\s*\)/,
 		);
 		expect(SWEEP_GH_TIMEOUT_MS).toBeLessThanOrEqual(8000);
+	});
+
+	it("holds the 8000ms cap however high WFC_SWEEP_GH_TIMEOUT_MS is set (#7503)", () => {
+		vi.stubEnv("WFC_SWEEP_GH_TIMEOUT_MS", "9000");
+		const ledger = require.resolve("./lib/sweep-ledger.js");
+		delete require.cache[ledger];
+		try {
+			expect(require(ledger).SWEEP_GH_TIMEOUT_MS).toBeLessThanOrEqual(8000);
+		} finally {
+			delete require.cache[ledger];
+		}
 	});
 });
 
