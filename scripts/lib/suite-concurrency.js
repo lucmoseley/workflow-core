@@ -58,6 +58,7 @@ const {
 	readWindowsRecorded,
 	windowsShortfall,
 } = require("./windows-memory.js");
+const { inlineOrFenced } = require("./md-fence.mts");
 const { trimEndRun, trimRun, trimStartRun } = require("./trim-run.mts");
 const { treeOrHost } = require("./tree-or.js");
 
@@ -592,9 +593,12 @@ const typedLaunchOf = (st, segment) =>
 
 /** @param {St} st @param {string} typed @param {string} launch */
 const insteadLine = (st, typed, launch) =>
-	typed === st.trimmedCommand
-		? `Run instead: ${launch}`
-		: `Run the command with this launch in place of its own: ${launch}`;
+	inlineOrFenced(
+		typed === st.trimmedCommand
+			? "Run instead: "
+			: "Run the command with this launch in place of its own: ",
+		launch,
+	);
 
 /**
  * @param {St} st
