@@ -1,7 +1,9 @@
 /** @typedef {"opened"|"left"|"timeout"|"refused"|"killed"} QueueExitReason */
 /** @typedef {"count"|"memory"|"windows"|"peer"|"turn"|"session-cap"} HeldLimb */
 
+const fs = require("node:fs");
 const path = require("node:path");
+const { caught } = require("./caught.js");
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { repoRoot } = require("./test-pass-marker.js");
@@ -9,6 +11,8 @@ const { repoRoot } = require("./test-pass-marker.js");
 const QUEUE_EXIT_LOG = ".suite-queue-exits.jsonl";
 const BACKGROUND_ENV = "WFC_QUEUE_BACKGROUND";
 const SEED_OUTCOME_ENV = "WFC_TSC_SEED";
+const SEED_MARK_ENV = "WFC_TSC_SEED_MARK";
+const TSC_SEED_LOG = ".tsc-seed-outcomes.jsonl";
 // guess, #1157
 const QUEUE_EXIT_RETAIN_MS = 30 * DAY_MS;
 
@@ -17,15 +21,42 @@ const QUEUE_EXIT_RETAIN_MS = 30 * DAY_MS;
  * @returns {string|null}
  */
 function queueExitLogPath(root) {
-	const canonical = repoRoot(root);
-	return canonical ? path.join(markersDir(canonical), QUEUE_EXIT_LOG) : null;
+	return markersFile(root, QUEUE_EXIT_LOG);
 }
 
 /**
- * @param {{ file: string|null, kind: string, lane?: import("./part-suite-peak.js").PartKind, slotFree?: boolean, session: string|null, label: string, err: { write: (s: string) => unknown } }} waiter
+ * #7499
+ * @param {string} root
+ * @returns {string|null}
+ */
+function tscSeedLogPath(root) {
+	return markersFile(root, TSC_SEED_LOG);
+}
+
+/**
+ * @param {string} root
+ * @param {string} name
+ * @returns {string|null}
+ */
+function markersFile(root, name) {
+	const canonical = repoRoot(root);
+	return canonical ? path.join(markersDir(canonical), name) : null;
+}
+
+/**
+ * @param {{ file: string|null, kind: string, lane?: import("./part-suite-peak.js").PartKind, slotFree?: boolean, session: string|null, label: string, err: { write: (s: string) => unknown }, env?: NodeJS.ProcessEnv }} waiter
  * @returns {(reason: QueueExitReason, waitMs: number, extra?: object) => void}
  */
-function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
+function queueExitLogger({
+	file,
+	kind,
+	lane,
+	slotFree,
+	session,
+	label,
+	err,
+	env = process.env,
+}) {
 	return (reason, waitMs, extra = {}) => {
 		const landed = appendRetained(
 			file,
@@ -39,15 +70,24 @@ function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
 				session,
 				empty: reason === "left",
 				pid: process.pid,
-				...(process.env[BACKGROUND_ENV] === "1" ? { background: true } : {}),
-				...seedField(kind),
+				...(env[BACKGROUND_ENV] === "1" ? { background: true } : {}),
+				...seedField(kind, env),
 				...extra,
 			},
 			QUEUE_EXIT_RETAIN_MS,
 		);
+		const mark = env[SEED_MARK_ENV];
+		if (landed && kind === "tsc" && mark)
+			try {
+				fs.writeFileSync(mark, "");
+			} catch (e) {
+				err.write(
+					`${label}: this exit's mark ${mark} was not written (${caught(e).message}), so the after-commit run logs its seed outcome a second time.\n`,
+				);
+			}
 		if (!landed && file)
 			err.write(
-				`${label}: this exit was not logged to ${file}, so the daily queue-wait figure will not count it.\n`,
+				`${label}: this exit was not logged to ${file}, so the daily queue-wait reading will not count it.\n`,
 			);
 	};
 }
@@ -55,10 +95,11 @@ function queueExitLogger({ file, kind, lane, slotFree, session, label, err }) {
 /**
  * #7297
  * @param {string} kind
+ * @param {NodeJS.ProcessEnv} env
  * @returns {{ seed?: string }}
  */
-function seedField(kind) {
-	const seed = process.env[SEED_OUTCOME_ENV];
+function seedField(kind, env) {
+	const seed = env[SEED_OUTCOME_ENV];
 	return kind === "tsc" && seed ? { seed } : {};
 }
 
@@ -106,8 +147,10 @@ module.exports = {
 	BACKGROUND_ENV,
 	isBackground,
 	QUEUE_EXIT_RETAIN_MS,
+	SEED_MARK_ENV,
 	SEED_OUTCOME_ENV,
 	sessionWallS,
+	tscSeedLogPath,
 	unionS,
 	waitOwner,
 	queueExitLogPath,

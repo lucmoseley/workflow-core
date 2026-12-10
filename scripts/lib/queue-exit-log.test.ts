@@ -164,6 +164,29 @@ describe("queueExitLogger's seed field (#7297)", () => {
 		expect(loggedAs("tsc")).toMatchObject({ seed: "too many typed files" });
 	});
 
+	it("marks the after-commit run's file once a tsc row lands, and on no other kind's (#7499)", () => {
+		const mark = path.join(tmp(), "logged");
+		vi.stubEnv("WFC_TSC_SEED_MARK", mark);
+		loggedAs("bare");
+		expect(fs.existsSync(mark)).toBe(false);
+		loggedAs("tsc");
+		expect(fs.existsSync(mark)).toBe(true);
+	});
+
+	it("says a mark it could not write rather than throwing (#7499)", () => {
+		const mark = path.join(tmp(), "no", "logged");
+		vi.stubEnv("WFC_TSC_SEED_MARK", mark);
+		const said: string[] = [];
+		queueExitLogger({
+			file: path.join(tmp(), "log.jsonl"),
+			kind: "tsc",
+			session: "s",
+			label: "t",
+			err: { write: (s: string) => said.push(s) },
+		})("opened", 0);
+		expect(said.join("")).toContain(`mark ${mark} was not written`);
+	});
+
 	it("writes none on another kind's row, nor without the outcome", () => {
 		vi.stubEnv("WFC_TSC_SEED", "seeded");
 		expect(loggedAs("bare")).not.toHaveProperty("seed");
