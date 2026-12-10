@@ -14,7 +14,7 @@ describe("readComment", () => {
 		"reads %s from %s, as bash leaves a tilde joined to --body-file= or -F unexpanded (#6611)",
 		(word, from) => {
 			const subject = `gh issue comment 1 ${word}`;
-			const parsed = parseCommand(subject, [], {});
+			const parsed = parseCommand(subject, {});
 			const files: Record<string, string> = {
 				"/w/~/b.md": "the cwd\n",
 				"/h/b.md": "HOME\n",

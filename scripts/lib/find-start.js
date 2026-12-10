@@ -30,7 +30,7 @@ const REFUSAL = `Refused: \`@CMD@\` starts at \`/\`. A find over the whole disk 
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	/** @type {Echoed | null} */
 	let refused = null;
 	const fell = walkCommands(

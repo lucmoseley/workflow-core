@@ -14,7 +14,7 @@ import { literal, QUOTED, SCOPE_MARK } from "./shell-words.js";
 describe("a quoted backtick substitution (#6521)", () => {
 	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
 		expect(
-			parseCommand('x="`cat <<EOF\n$(git a)\nEOF\n`"; git s', [], {}).segments,
+			parseCommand('x="`cat <<EOF\n$(git a)\nEOF\n`"; git s', {}).segments,
 		).toEqual([
 			`${SCOPE_MARK}(`,
 			`${SCOPE_MARK}(`,
@@ -29,11 +29,8 @@ describe("a quoted backtick substitution (#6521)", () => {
 
 	it("reads each of a line's heredocs in a quoted backtick substitution as body (#6521)", () => {
 		expect(
-			parseCommand(
-				'x="`cat <<A <<B\n$(git a)\nA\n$(git b)\nB\n`"; git s',
-				[],
-				{},
-			).segments,
+			parseCommand('x="`cat <<A <<B\n$(git a)\nA\n$(git b)\nB\n`"; git s', {})
+				.segments,
 		).toEqual([
 			`${SCOPE_MARK}(`,
 			`${SCOPE_MARK}(`,
@@ -83,8 +80,8 @@ describe("a quoted backtick substitution (#6521)", () => {
 	])(
 		"reads the multi-line quoted backtick span in %j as its $(…) twin (#6521, #6582)",
 		(backticks, dollar) => {
-			expect(parseCommand(backticks, [], {}).segments).toEqual(
-				parseCommand(dollar, [], {}).segments,
+			expect(parseCommand(backticks, {}).segments).toEqual(
+				parseCommand(dollar, {}).segments,
 			);
 		},
 	);
@@ -98,7 +95,7 @@ describe("a quoted backtick substitution (#6521)", () => {
 	])(
 		'keeps \\" in backticks not directly in double quotes, walking the run it ends in %j (#6521)',
 		(command) => {
-			expect(parseCommand(command, [], {}).segments).toContain(" git push");
+			expect(parseCommand(command, {}).segments).toContain(" git push");
 		},
 	);
 
@@ -106,7 +103,6 @@ describe("a quoted backtick substitution (#6521)", () => {
 		expect(
 			parseCommand(
 				`echo "\${x:-\`echo\ngit a \\"; git push; \\"\`}"; git s`,
-				[],
 				{},
 			).segments,
 		).toEqual([
@@ -122,15 +118,13 @@ describe("a quoted backtick substitution (#6521)", () => {
 	});
 
 	it("reads a double quote inside a quoted backtick substitution as the command's (#6521)", () => {
-		expect(parseCommand('x="`git log "a b"`"; git s', [], {}).segments).toEqual(
-			[
-				`${SCOPE_MARK}(`,
-				`git log ${QUOTED}1\x01`,
-				`${SCOPE_MARK})`,
-				`x=${QUOTED}0\x01`,
-				" git s",
-			],
-		);
+		expect(parseCommand('x="`git log "a b"`"; git s', {}).segments).toEqual([
+			`${SCOPE_MARK}(`,
+			`git log ${QUOTED}1\x01`,
+			`${SCOPE_MARK})`,
+			`x=${QUOTED}0\x01`,
+			" git s",
+		]);
 	});
 
 	it.each([
@@ -150,7 +144,6 @@ describe("a quoted backtick substitution (#6521)", () => {
 			const read = (command: string) => {
 				const { segments, joins, conditional, spans } = parseCommand(
 					command,
-					[],
 					{},
 				);
 				return {
@@ -190,7 +183,6 @@ describe("a quoted backtick substitution (#6521)", () => {
 		expect(
 			parseCommand(
 				'gh issue create --body "see `foo\ngit push` here"; git s',
-				[],
 				{},
 			).segments,
 		).toEqual([
@@ -220,15 +212,14 @@ describe("a multi-line quoted backtick span read as bash reads it (#6590)", () =
 			'git commit -m "$(echo $(echo a\\\ngit push))"',
 		],
 	])("reads %j as its $(…) twin (#6590)", (backticks, dollar) => {
-		expect(parseCommand(backticks, [], {}).segments).toEqual(
-			parseCommand(dollar, [], {}).segments,
+		expect(parseCommand(backticks, {}).segments).toEqual(
+			parseCommand(dollar, {}).segments,
 		);
 	});
 
 	it("joins a backslash pair before a newline in backticks as bash's one-level pass leaves it (#6590)", () => {
 		const { segments } = parseCommand(
 			'git commit -m "`echo a\\\\\ngit push`"',
-			[],
 			{},
 		);
 		expect(segments).toContain("echo agit push");
@@ -238,7 +229,6 @@ describe("a multi-line quoted backtick span read as bash reads it (#6590)", () =
 	it("reads a backtick inside a quoted $(…) body as hiding its parenthesis (#6590)", () => {
 		const { segments } = parseCommand(
 			'x="$(echo `echo ) ; git push`)"; git s',
-			[],
 			{},
 		);
 		expect(segments).toContain(`x=${QUOTED}0\x01`);
@@ -249,7 +239,6 @@ describe("a multi-line quoted backtick span read as bash reads it (#6590)", () =
 	it("reads the text after a closing backtick inside its outer double quote (#6590)", () => {
 		const { segments } = parseCommand(
 			'git commit -m "`echo\nfoo`; git push"',
-			[],
 			{},
 		);
 		expect(segments).toContain(`git commit -m ${QUOTED}0\x01`);
@@ -281,8 +270,8 @@ describe("a top-level escaped backslash before a newline (#6694)", () => {
 describe("a bare backtick body ending a line in an even backslash run (#6713)", () => {
 	it("joins the continuation the backtick pass leaves, as its $(…) twin", () => {
 		expect(
-			parseCommand("x=`echo a\\\\\ngit push`; git s", [], {}).segments,
-		).toEqual(parseCommand("x=$(echo a\\\ngit push); git s", [], {}).segments);
+			parseCommand("x=`echo a\\\\\ngit push`; git s", {}).segments,
+		).toEqual(parseCommand("x=$(echo a\\\ngit push); git s", {}).segments);
 	});
 
 	it("places every segment of the joined body", () => {
@@ -310,8 +299,8 @@ describe("a bare backtick body ending a line in an even backslash run (#6713)", 
 		(before, twinBefore) => {
 			const command = `${before}x=\`echo hi\necho a\\\\\ngit push\`; git s`;
 			const twin = `${twinBefore}x=$(echo hi\necho a\\\ngit push); git s`;
-			const { segments } = parseCommand(command, [], {});
-			expect(segments).toEqual(parseCommand(twin, [], {}).segments);
+			const { segments } = parseCommand(command, {});
+			expect(segments).toEqual(parseCommand(twin, {}).segments);
 			const places = placedTexts(command);
 			expect(places.map((p) => p === null)).toEqual(
 				segments.map((s) => s.startsWith(SCOPE_MARK)),
@@ -392,7 +381,7 @@ describe("a bare backtick body holding an escaped nested backtick (#6722)", () =
 			"",
 			" git s",
 		]);
-		const push = placeSegments(parseCommand(command, [], {}))[4];
+		const push = placeSegments(parseCommand(command, {}))[4];
 		expect(push?.from).toBe(command.indexOf("git push"));
 	});
 
@@ -435,7 +424,7 @@ describe("a bare backtick body holding a backtick nested two escape levels deep 
 	const command = "x=`echo \\`echo \\\\\\`git push\\\\\\`\\``; git s";
 
 	it("places the innermost body at its own first character and the tail after the outer closer", () => {
-		const places = placeSegments(parseCommand(command, [], {}));
+		const places = placeSegments(parseCommand(command, {}));
 		const push = places[6];
 		expect(push && command.slice(push.from, push.to)).toBe("git push");
 		expect(push?.from).toBe(command.indexOf("git push"));
@@ -563,8 +552,8 @@ describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () =
 	])(
 		"reads %j as its $(…) twin %j, with no git push of its own",
 		(backticks, dollar) => {
-			const { segments } = parseCommand(backticks, [], {});
-			expect(segments).toEqual(parseCommand(dollar, [], {}).segments);
+			const { segments } = parseCommand(backticks, {});
+			expect(segments).toEqual(parseCommand(dollar, {}).segments);
 			expect(segments.map((s) => s.trim())).not.toContain("git push");
 		},
 	);
@@ -572,7 +561,6 @@ describe("a quoted backtick body's odd backslash run or escaped ; (#6696)", () =
 	it("still walks the git push after an unescaped ; in the same body", () => {
 		const { segments } = parseCommand(
 			'git commit -m "`echo a;git push`"; git s',
-			[],
 			{},
 		);
 		expect(segments).toContain("git push");

@@ -121,7 +121,7 @@ describe("normAbs (mantahostels#3315)", () => {
 
 describe("literal (mantahostels#284)", () => {
 	const read = (text: string) => {
-		const p = parseCommand(text, [], {});
+		const p = parseCommand(text, {});
 		return literal(p.masked, p.spans);
 	};
 
@@ -255,7 +255,7 @@ describe("literal (mantahostels#284)", () => {
 	});
 
 	it("leaves the spans it reads as they were", () => {
-		const p = parseCommand("-f query='a b'", [], {});
+		const p = parseCommand("-f query='a b'", {});
 		expect(literal(p.masked, p.spans).text).toBe("-f query=a b");
 		expect(p.spans).toHaveLength(1);
 	});
@@ -296,39 +296,39 @@ describe("the lexer reads quotes, comments and heredocs as bash does", () => {
 		expect(wordsOf("# git checkout x\ngit status")).toEqual([
 			["git", "status"],
 		]);
-		expect(parseCommand('# c\necho "a\\', [], {}).segments).toEqual(
-			parseCommand('\necho "a\\', [], {}).segments,
+		expect(parseCommand('# c\necho "a\\', {}).segments).toEqual(
+			parseCommand('\necho "a\\', {}).segments,
 		);
 	});
 
 	it("closes a single quote on the first character of a later line (#490, #510)", () => {
-		expect(parseCommand("echo 'a\n' b", [], {}).spans).toEqual(["'a\n"]);
+		expect(parseCommand("echo 'a\n' b", {}).spans).toEqual(["'a\n"]);
 	});
 
 	it("reads one unclosed quote as one segment (#490, #510)", () => {
-		expect(parseCommand("'", [], {}).segments).toEqual(["'"]);
+		expect(parseCommand("'", {}).segments).toEqual(["'"]);
 	});
 
 	it("reads on past a quoted $(…)'s close to the quote's own (#3375)", () => {
-		expect(parseCommand('echo "$(a) b"', [], {}).spans).toEqual(['"$(a) b']);
+		expect(parseCommand('echo "$(a) b"', {}).spans).toEqual(['"$(a) b']);
 	});
 
 	it("closes a quoted $((…)) at its own brackets (#490, #510)", () => {
-		expect(parseCommand('echo "$((1 + 2))"', [], {}).spans).toEqual([
+		expect(parseCommand('echo "$((1 + 2))"', {}).spans).toEqual([
 			'"$((1 + 2))',
 		]);
 	});
 
 	it("reads a here-string inside a quoted $(…) as no heredoc (#490, #510)", () => {
-		expect(parseCommand('echo "$(cat <<< x)"', [], {}).spans).toEqual([
+		expect(parseCommand('echo "$(cat <<< x)"', {}).spans).toEqual([
 			'"$(cat <<< x)',
 		]);
 	});
 
 	it("keeps a quoted $(…)'s heredoc body open to its terminator line (#490, #510)", () => {
-		expect(
-			parseCommand('echo "$(cat <<EOF\nx\n"\nEOF\n)"', [], {}).spans,
-		).toEqual(['"$(cat <<EOF\nx\n"\nEOF\n)']);
+		expect(parseCommand('echo "$(cat <<EOF\nx\n"\nEOF\n)"', {}).spans).toEqual([
+			'"$(cat <<EOF\nx\n"\nEOF\n)',
+		]);
 	});
 });
 
@@ -352,32 +352,32 @@ describe("the flatten splits brackets, backticks and joins", () => {
 			["cd", "/b"],
 			["[[", "a", "&&", "b", "]]"],
 		]);
-		const parsed = parseCommand("[[ a || ( b ) ]] && gh x", [], {});
+		const parsed = parseCommand("[[ a || ( b ) ]] && gh x", {});
 		expect(parsed.segments).toEqual(["[[ a || ( b ) ]] ", " gh x"]);
 		expect(parsed.joins).toEqual(["", "a"]);
-		expect(
-			parseCommand("if ! [[ a < b ]]; then c; fi", [], {}).segments,
-		).toEqual(["if ! [[ a < b ]]", " then c", " fi"]);
-		expect(parseCommand("[[ a || b ]] && gh x", [], {}).conditional).toBe(-1);
+		expect(parseCommand("if ! [[ a < b ]]; then c; fi", {}).segments).toEqual([
+			"if ! [[ a < b ]]",
+			" then c",
+			" fi",
+		]);
+		expect(parseCommand("[[ a || b ]] && gh x", {}).conditional).toBe(-1);
 	});
 
 	it("keeps a newline inside a `[[ … ]]` test from splitting it, and still places it (#6472)", () => {
 		const spans = (typed: string) =>
-			placeSegments(parseCommand(typed, [], {})).map(
-				(p) => p && [p.from, p.to],
-			);
+			placeSegments(parseCommand(typed, {})).map((p) => p && [p.from, p.to]);
 		const command = "[[ a &&\n b ]] && gh x";
 		expect(walkMap(command, (c) => c.words)).toEqual([
 			["[[", "a", "&&", "b", "]]"],
 			["gh", "x"],
 		]);
-		expect(parseCommand(command, [], {}).joins).toEqual(["", "a"]);
+		expect(parseCommand(command, {}).joins).toEqual(["", "a"]);
 		expect(spans(command)).toEqual([
 			[0, 14],
 			[16, 21],
 		]);
-		expect(parseCommand("[[ a &&\n b ]] || gh x", [], {}).conditional).toBe(1);
-		expect(parseCommand("[[ a ]]\ngh x", [], {}).segments).toEqual([
+		expect(parseCommand("[[ a &&\n b ]] || gh x", {}).conditional).toBe(1);
+		expect(parseCommand("[[ a ]]\ngh x", {}).segments).toEqual([
 			"[[ a ]]",
 			"gh x",
 		]);
@@ -415,14 +415,10 @@ describe("the flatten splits brackets, backticks and joins", () => {
 			"]]",
 		]);
 		expect(walkMap(arm, (c) => c.words[0])).toContain("gh");
-		expect(parseCommand("time -p [[ a && b ]]", [], {}).segments).toHaveLength(
-			1,
-		);
-		expect(parseCommand("coproc C [[ a && b ]]", [], {}).segments).toHaveLength(
-			1,
-		);
+		expect(parseCommand("time -p [[ a && b ]]", {}).segments).toHaveLength(1);
+		expect(parseCommand("coproc C [[ a && b ]]", {}).segments).toHaveLength(1);
 		expect(
-			parseCommand("coproc C (x) [[ a && b ]]", [], {}).segments,
+			parseCommand("coproc C (x) [[ a && b ]]", {}).segments,
 		).not.toHaveLength(1);
 		expect(walkMap("echo $(x) [[ a && gh y ]]", (c) => c.words[0])).toContain(
 			"gh",
@@ -433,7 +429,7 @@ describe("the flatten splits brackets, backticks and joins", () => {
 	});
 
 	it("counts a subshell's bracket lines ahead of the conditional (#328)", () => {
-		expect(parseCommand("(a) || b", [], {}).conditional).toBe(5);
+		expect(parseCommand("(a) || b", {}).conditional).toBe(5);
 	});
 });
 
@@ -495,14 +491,12 @@ describe("commandWords skips what runs ahead of the command", () => {
 describe("a double-quoted span's substitutions run as commands of their own", () => {
 	it("lifts a $(…) past text before it, and one opening on a quote (#3375)", () => {
 		expect(walkedRuns('echo "a $(git status)"')).toContain("git status");
-		expect(parseCommand('echo "$("$G" status)"', [], {}).segments).toHaveLength(
-			4,
-		);
+		expect(parseCommand('echo "$("$G" status)"', {}).segments).toHaveLength(4);
 	});
 
 	it("lifts a backtick pair, and reads one left open as an open $( (#3375, #6521)", () => {
 		expect(walkedRuns('echo "`pwd`"')).toEqual(["pwd", `echo ${QUOTED}0\x01`]);
-		expect(parseCommand('echo "a`b"; git push', [], {}).segments).toEqual([
+		expect(parseCommand('echo "a`b"; git push', {}).segments).toEqual([
 			'echo "a$',
 			`${SCOPE_MARK}(`,
 			'b"',

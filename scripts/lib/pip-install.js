@@ -827,7 +827,7 @@ function isPipArgsShut(value, ctx) {
  * @returns {string[][]}
  */
 function shellWords(value, ctx) {
-	const parsed = parseCommand(value, [], ctx.vars);
+	const parsed = parseCommand(value, ctx.vars);
 	/** @type {string[][]} */
 	const argvs = [];
 	walkCommands(
@@ -947,7 +947,7 @@ function judge(install, echoed, declared, ctx) {
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	/** @type {Set<string> | undefined} */
 	let names;
 	const declared = () => {

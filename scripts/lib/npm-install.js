@@ -661,7 +661,7 @@ function judgeBareExec(echoed, canon, st) {
  * @returns {Verdict | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	/** @type {string[] | null | undefined} */
 	let deps;
 	/** @type {State} */
