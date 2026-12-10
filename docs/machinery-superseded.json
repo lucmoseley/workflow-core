@@ -2897,15 +2897,6 @@
 						"needle": "1,929 MB"
 					}
 				]
-			},
-			{
-				"path": "scripts/instruction-surface-anchors.json",
-				"anchors": [
-					{
-						"anchor": "less 1929 MB the queues",
-						"needle": "1929 MB"
-					}
-				]
 			}
 		]
 	}
