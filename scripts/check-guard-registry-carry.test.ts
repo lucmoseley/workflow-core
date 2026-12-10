@@ -3,8 +3,9 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildDropEvidence } from "./lib/drop-evidence.js";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import {
@@ -41,6 +42,12 @@ const buildEnv = (root: string) => ({
 	CLAUDE_CODE_SESSION_ID: "self-session",
 	WFC_ANCHOR_LOCKS: "[]",
 });
+
+let sharedCache = "";
+beforeAll(() => {
+	sharedCache = fs.mkdtempSync(path.join(os.tmpdir(), "carry-baseline-cache-"));
+});
+afterAll(() => fs.rmSync(sharedCache, { recursive: true, force: true }));
 
 const base = templateOf(() => {
 	const root = committedRepo(
@@ -95,6 +102,15 @@ const stateOf = (reach: (repo: Repo) => void, from: () => Repo = mergeRepo) => {
 };
 
 function repoAt(root: string) {
+	const cache = path.join(root, ".git", "workflow-core", "baseline-cache");
+	const ownCache = () => {
+		fs.rmSync(cache, { recursive: true, force: true });
+		fs.mkdirSync(cache);
+	};
+	if (!fs.existsSync(cache)) {
+		fs.mkdirSync(path.dirname(cache), { recursive: true });
+		fs.symlinkSync(sharedCache, cache);
+	}
 	const git = (...args: string[]) =>
 		execFileSync("git", args, {
 			cwd: root,
@@ -131,7 +147,7 @@ function repoAt(root: string) {
 		!run(root).json.warnings.some(
 			(w) => w.guard === GUARD && w.kind === "STALE-PROSE",
 		);
-	return { root, git, tryGit, change, hooks, fresh };
+	return { root, git, tryGit, change, hooks, fresh, ownCache };
 }
 
 const sideAddsGuard = ({ root, git }: Repo, libA?: string) => {
@@ -285,7 +301,8 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("archives only the index on a second gate over an unchanged HEAD and merged-in head, every other side read from the baseline cache", () => {
-		const { root, git } = eachSideChanged();
+		const { root, git, ownCache } = eachSideChanged();
+		ownCache();
 		git("merge", "--no-ff", "--no-commit", "side");
 		const gate = (trace: string) =>
 			run(root, ["--against", "HEAD"], {
