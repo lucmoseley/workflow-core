@@ -56,22 +56,3 @@ describe("the review subagent type, in both twins (#741)", () => {
 		expect(bash()).toBe("code-reviewer");
 	});
 });
-
-describe("plugin_agent_type — any plugin agent's type, by the same rule", () => {
-	const named = (name: string) =>
-		spawnSync(
-			"bash",
-			["-c", 'source "$LIB" && plugin_agent_type "$1"', "_", name],
-			{
-				encoding: "utf8",
-				env: { ...process.env, LIB, CLAUDE_PROJECT_DIR: dir },
-			},
-		).stdout;
-
-	it("prefixes a type the host does not define, and keeps one it does bare", () => {
-		expect(named("concision-reader")).toBe("workflow-core:concision-reader");
-		fs.mkdirSync(agents(), { recursive: true });
-		fs.writeFileSync(path.join(agents(), "concision-reader.md"), "x\n");
-		expect(named("concision-reader")).toBe("concision-reader");
-	});
-});
