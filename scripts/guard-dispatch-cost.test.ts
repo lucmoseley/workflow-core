@@ -506,6 +506,35 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 		]);
 		expect(r.children).toEqual(["git rev-parse"]);
 	});
+	it("costs a code-review Skill call these modules beyond a plain Bash one, and starts", () => {
+		const plain = dispatch({ hook_event_name: "PreToolUse", ...ls });
+		const r = dispatch({
+			hook_event_name: "PreToolUse",
+			tool_name: "Skill",
+			tool_input: { skill: "code-review" },
+		});
+		expect(r.modules.filter((m) => !plain.modules.includes(m))).toEqual([
+			"lib/background-start.js",
+			"lib/founder-typing.js",
+			"lib/founder-wording-host.js",
+			"lib/founder-wording.js",
+			"lib/git-file.js",
+			"lib/hook-envelope.js",
+			"lib/loop-prompts.js",
+			"lib/marker-root.js",
+			"lib/pathspec-glob.js",
+			"lib/review-agent-type.js",
+			"lib/review-rules-host.js",
+			"lib/review-rules.js",
+			"lib/review-standards.js",
+			"lib/review-tier-host.js",
+			"lib/review-tier.js",
+			"lib/self-plugin-paths.mts",
+			"lib/sensitive-paths.js",
+			"lib/subagent-payload.js",
+		]);
+		expect(r.children).toEqual([]);
+	});
 });
 
 describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {

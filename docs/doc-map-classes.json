@@ -1805,8 +1805,24 @@
 		"section": "Evidence & data",
 		"class": "generated-only",
 		"classQualifier": null,
-		"role": "#7571's claim-to-close base: one row per closed ticket window on every seat, with each ticket's review-blocked minutes, counting only waits on a reviewer. #6200's lever readings compare an after-window against it with `--compare`.",
-		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-11b/labels.json --out <path>`, run from `scripts/claim_to_close.py` at b4bd932ad, reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); a rule change re-reads it into a new folder, never edits it",
+		"role": "#7571's claim-to-close base; `docs/data/claim-to-close-baseline-2026-12-11c/windows.jsonl` replaces it as the base (#6216).",
+		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-11b/labels.json --out <path>`, run from `scripts/claim_to_close.py` at b4bd932ad, reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); never edited",
+		"consumes": null
+	},
+	"docs/data/claim-to-close-baseline-2026-12-11c/labels.json": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "The labels every base ticket's tracker carries, which set each row's kind; a rerun of the base reads them and fetches nothing live.",
+		"route": "Copied from `docs/data/claim-to-close-baseline-2026-12-11b/labels.json` by #6216; never hand-edited",
+		"consumes": null
+	},
+	"docs/data/claim-to-close-baseline-2026-12-11c/windows.jsonl": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "#6216's claim-to-close base: one row per closed ticket window on every seat, with each ticket's review-blocked minutes, counting only waits on a reviewer or on a watch of a review artefact. #6200's lever readings compare an after-window against it with `--compare`.",
+		"route": "`python3 -I scripts/claim_to_close.py --since 2026-11-17T00:00:00Z --until 2026-12-01T14:18:12Z --labels docs/data/claim-to-close-baseline-2026-12-11c/labels.json --out <path>`, run from `scripts/claim_to_close.py` at 741393b01, reproduces it byte for byte while the transcripts last (to about 22 Dec 2026); a rule change re-reads it into a new folder, never edits it",
 		"consumes": null
 	},
 	"docs/data/close-rounds-2026-10-09/answered-close-rounds.json": {
