@@ -14,7 +14,7 @@ const {
 	firstUnreadInjection,
 	namesAnEmission,
 } = require("./rule-emission-calls.js");
-const { bareCitationGrep } = require("./qualify-citations.js");
+const { buildBareCitationGrep } = require("./cited-issues.js");
 const { RULES_DIR } = require("./rule-text.js");
 const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const { scriptPath } = require("./script-path.js");
@@ -706,7 +706,7 @@ function readRowsExpiredByTicket(
 	const shas = git([
 		"log",
 		"-E",
-		`--grep=${bareCitationGrep(n)}`,
+		`--grep=${buildBareCitationGrep(n)}`,
 		// #5947
 		`--since=${since}`,
 		"--format=%H",

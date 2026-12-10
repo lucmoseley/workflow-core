@@ -36,6 +36,7 @@ The core's own primitives, beside the base's table.
 | Passing a child's ending on as an exit status | `childStatus` in `scripts/lib/signal-status.js`, 128+n for a signal; `statusSignal` there to read one back | `scripts/queue-run.js` | §LG8 | Standards axis criterion |
 | Reading a `**Label:**` marker line in an issue, comment, commit message or tracked file | `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js`, passing the marker's value grammar, its flags and any bullet `lead` | `scripts/resolve-ticket.js` | §LG9 | Standards axis criterion |
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
+| Pulling `#N` issue citations out of prose | `citedIssues` in `scripts/lib/cited-issues.js` for the bare issues a text names; `parseBareCitations` or `parseCitations` there for each one's span, the latter repo-qualified ones included, and `replaceCitations` to rewrite those spans; `buildBareCitationGrep` there for `git log --grep` | `scripts/lib/dispatch-ledger.js` | §LG11 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 
@@ -98,6 +99,12 @@ Outside it: a pattern that finds mentions mid-line or in a quoted span, such as 
 **Every code kind but shell and Python.** A synchronous child given `input` that exits before reading it all comes back with an EPIPE `error` beside the status it really ended with. Code that reads `.error` before the status spawns through `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js`, which strip it, or wraps its `spawnSync` in `withoutLateEpipe` from `scripts/lib/child-failure.js`. A bare `spawnSync` given `input` whose `.error` reads as "could not run" is the breach (#7384).
 
 Outside it: code that judges the status before `.error`; an async `spawn`; and a sweep whose verdict must cover every byte it is fed, where a child that stops reading has not swept, such as `scripts/lib/jev-gateway.js`'s secret sweep.
+
+### §LG11 · A `#N` citation in prose is found through the one extractor — **hard**
+
+**Every code kind but shell and Python.** Code that pulls the issue numbers cited as `#N` out of free prose calls `citedIssues`, `parseBareCitations` or `parseCitations` in `scripts/lib/cited-issues.js`, and a `git log --grep` for one builds its pattern with `buildBareCitationGrep` there; one grammar decides that `&#12;`, `{#12}`, `$#12` and `#12a` cite nothing, that `repo#12` is not bare, and that `#10-#12` cites both. A hand-written `#(\d+)` regex over prose is the breach (#7392).
+
+Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line or a commit subject's `(#N)` tail.
 
 ---
 
