@@ -269,9 +269,11 @@ function isWarm(dir, words, version) {
  * @returns {TscLaunch}
  */
 function tscLaunch(dir, words, { scoped }) {
-	const bin = findBin(dir, tscLaunchBin([...words]) ?? "tsc");
-	const version = bin === null ? null : readTscVersion(bin);
-	const major = majorOf(version);
+	const packages = launchPackages(words);
+	const { version, major } =
+		packages.length > 0
+			? { version: null, major: compilerMajor(packages) }
+			: checkoutCompiler(dir, words);
 	const coldMb = chargeMb({ kind: "tsc", major, root: dir });
 	const capMb =
 		scoped && version !== null && isWarm(dir, words, version)
@@ -284,6 +286,13 @@ function tscLaunch(dir, words, { scoped }) {
 		capMb,
 		coldMb,
 	};
+}
+
+/** @param {string} dir @param {readonly string[]} words */
+function checkoutCompiler(dir, words) {
+	const bin = findBin(dir, tscLaunchBin([...words]) ?? "tsc");
+	const version = bin === null ? null : readTscVersion(bin);
+	return { version, major: majorOf(version) };
 }
 
 /** @param {TscLaunch} launch @returns {TscLaunch} */
@@ -357,6 +366,72 @@ function memoryShortfall(mb, climbMb, peakMb) {
 }
 
 const TSC_WORD = /(?:^|\/)(tsc6?)$/;
+const SPEC_MAJOR = /^[\^~=v]?(\d+)(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.]+)?$/;
+const COMPILER_PACKAGE = /^(?:typescript|@typescript\/[^@]+)$/;
+const PACKAGE_JOINED = "--package=";
+const VALUED_OPTIONS = new Set([
+	"--package",
+	"-c",
+	"--call",
+	"-w",
+	"--workspace",
+	"--cache",
+	"--prefix",
+	"--registry",
+	"--userconfig",
+	"--loglevel",
+]);
+
+/** @param {string} word @param {boolean} npx @returns {0 | 1 | 2} */
+function optionWidth(word, npx) {
+	if (VALUED_OPTIONS.has(word) || (npx && word === "-p")) return 2;
+	return word.startsWith("-") ? 1 : 0;
+}
+
+/** @param {readonly string[]} words @param {number} i @param {boolean} npx */
+function packageAt(words, i, npx) {
+	const word = words[i] ?? "";
+	if (word.startsWith(PACKAGE_JOINED)) return word.slice(PACKAGE_JOINED.length);
+	return word === "--package" || (npx && word === "-p")
+		? words[i + 1]
+		: undefined;
+}
+
+/** @param {readonly string[]} words @returns {string[]} */
+function launchPackages(words) {
+	const [w0 = "", w1 = ""] = words;
+	const npx = w0 === "npx";
+	if (!npx && !(w0 === "npm" && w1 === "exec")) return [];
+	/** @type {string[]} */
+	const packages = [];
+	for (let i = npx ? 1 : 2; i < words.length; ) {
+		const width = optionWidth(words[i] ?? "", npx);
+		if (width === 0) break;
+		const spec = packageAt(words, i, npx);
+		if (spec !== undefined) packages.push(spec);
+		i += width;
+	}
+	return packages;
+}
+
+/** @param {string} spec */
+function splitSpec(spec) {
+	const at = spec.lastIndexOf("@");
+	return at <= 0
+		? { name: spec, range: "" }
+		: { name: spec.slice(0, at), range: spec.slice(at + 1) };
+}
+
+/** @param {readonly string[]} packages @returns {number | null} */
+function compilerMajor(packages) {
+	const compilers = packages
+		.map(splitSpec)
+		.filter(({ name }) => COMPILER_PACKAGE.test(name));
+	const [only, ...more] = compilers;
+	if (only === undefined || more.length > 0) return null;
+	const m = SPEC_MAJOR.exec(only.range);
+	return m === null ? null : Number(requiredGroup(m, 1, SPEC_MAJOR));
+}
 
 /** @param {string[]} words @returns {string | null} */
 function tscLaunchBin(words) {
