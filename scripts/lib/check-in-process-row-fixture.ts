@@ -203,6 +203,16 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 			added: { "scripts/c.js": 'const at = env["WFC_NOW"];\n' },
 		},
 	},
+	"session-id-reads": {
+		fault: {
+			inherited: {
+				"scripts/b.js": `const sid = ${env("CLAUDE_CODE_SESSION_ID")};\n`,
+			},
+			added: {
+				".claude/skills/s/scripts/c.js": `const sid = env[${JSON.stringify("CLAUDE_CODE_SESSION_ID")}];\n`,
+			},
+		},
+	},
 	"report-programs": {
 		fault: {
 			inherited: { "scripts/report-b.js": 'gh(["issue", "create"]);\n' },

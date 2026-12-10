@@ -28,7 +28,7 @@ const SPEC = heresySpec({
 					return READ_SHAPES.some((re) => re.test(kept));
 				}),
 			message: (rel, site) =>
-				`${rel}:${site.line} reads ${VAR} itself (\`${site.text}\`). Fix: ${FIX}`,
+				`${rel}:${site.line} reads CLAUDE_CODE_SESSION_ID itself (\`${site.text}\`). Fix: ${FIX}`,
 		},
 	],
 	summary: { phrase: `read ${VAR} outside fromEnv()`, fix: FIX },
