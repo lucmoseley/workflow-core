@@ -12,7 +12,7 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { parseCommand, runScripts, walkCommands } = require("./shell-parse.js");
 const { literal, oneField, possibleGhCalls } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
@@ -23,6 +23,7 @@ const { trimEndRun } = require("./trim-run.mts");
  * @property {(cwd: string) => string} remotes
  * @typedef {import("./kit-context.js").KitContext & ReportPorts} ReportContext
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {import("./shell-parse.js").CommandRun} CommandRun
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
  * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./shell-words.js").GhRepo} GhRepo
@@ -164,19 +165,24 @@ const isJudged = (run, cmd) =>
  * @param {Command} cmd
  */
 function judge(run, cmd) {
-	for (const {
-		words,
-		wrapperWords,
-		dirs,
-		launched,
-		opensScript,
-	} of cmd.runs()) {
-		if (launched !== null && opensScript) continue;
+	for (const cmdRun of cmd.runs()) {
+		const { words, wrapperWords, dirs } = cmdRun;
+		if (descendsInto(cmdRun, cmd)) continue;
 		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
 			judgeGh(run, cmd, gh, { wrapperWords, dirs });
 	}
 	judgeGluedAt(run, cmd);
 }
+
+/**
+ * #7527
+ * @param {CommandRun} cmdRun
+ * @param {Command} cmd
+ */
+const descendsInto = (cmdRun, cmd) =>
+	cmdRun.launched !== null &&
+	cmdRun.opensScript &&
+	runScripts(cmdRun, cmd).some((script) => script.text !== null);
 
 const EMPTYABLE_EXPANSION = "{_}";
 
