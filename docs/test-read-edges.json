@@ -27982,6 +27982,7 @@
 			"scripts/lib/config-dir.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/guard-log.test.ts",
+			"scripts/lib/guard-reach.test.ts",
 			"scripts/lib/headless-sessions.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters.test.ts",
