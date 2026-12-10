@@ -38,6 +38,8 @@ const PLUGIN = "workflow-core";
 const OVERRIDE = "WORKFLOW_CORE_DIR";
 const CHECKOUT = "WORKFLOW_CORE_CHECKOUT";
 const TAG_REF = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+// guess, #3248
+const HOOK_GIT_TIMEOUT_MS = 3000;
 
 /**
  * #1274, #5504
@@ -91,8 +93,22 @@ function readGitRoots({ cwd, env }) {
 			"--git-common-dir",
 			"--show-toplevel",
 		],
-		{ cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+		{
+			cwd,
+			env,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+			timeout: HOOK_GIT_TIMEOUT_MS,
+		},
 	);
+	if (
+		/** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code ===
+		"ETIMEDOUT"
+	)
+		throw new Error(
+			`resolve-core: git rev-parse did not finish within ${HOOK_GIT_TIMEOUT_MS} ms`,
+			{ cause: r.error },
+		);
 	if (r.error)
 		throw new Error("resolve-core: git cannot be run", { cause: r.error });
 	/* #4117 */
