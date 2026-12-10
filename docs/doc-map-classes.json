@@ -1994,7 +1994,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The kept list of ticket kinds the weekly ticket-mix review assigns titles to (#4796). scripts/measure-ticket-mix.js reads it.",
+		"role": "The kept list of ticket kinds the on-demand ticket-mix step assigns titles to (#4796). scripts/measure-ticket-mix.js reads it.",
 		"route": "Appended by retro-sweep's ticket-mix step, a new kind in the same commit as its run line.",
 		"consumes": null
 	},

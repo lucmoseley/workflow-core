@@ -617,46 +617,61 @@ describe("merging a batch", () => {
 			message: `${guard}'s row is stale`,
 		};
 
-		// #7334
-		describe("off a seeded reading of each tree's faults", () => {
+		it("holds a lone member whose only stale row main holds too as stale-base, naming the row, off the real checker", () => {
+			const main = staleMain();
+			const a = commitAt("a", main);
+
+			const r = stubGatedGit().mergeMembers(main, [buildMember("a", a)]).result;
+			expect(r.kind).toBe("stale-base");
+			if (r.kind !== "stale-base") return;
+			expect(r.onto).toBe(main);
+			expect(r.rows).toEqual([expect.stringContaining(guard)]);
+		});
+
+		describe("off a seeded reading of each tree's faults (#7334)", () => {
 			const faultsFile = "registry-faults.json";
-			const readRegistry = (sha: string) => {
-				try {
-					return JSON.parse(
-						execFileSync("git", ["show", `${sha}:${faultsFile}`], {
-							cwd: work,
-							encoding: "utf8",
-							stdio: ["ignore", "pipe", "ignore"],
-						}),
-					);
-				} catch {
-					return { outcome: "PASS", findings: [] };
-				}
-			};
-			const seededMain = () =>
-				commitAt("expire the row", git(work, "rev-parse", "HEAD"), () =>
+			const readRegistry = (sha: string) =>
+				git(work, "ls-tree", "--name-only", sha, faultsFile) === ""
+					? { outcome: "PASS", findings: [] }
+					: JSON.parse(git(work, "show", `${sha}:${faultsFile}`));
+			const writeFaults =
+				(...findings: unknown[]) =>
+				() =>
 					fs.writeFileSync(
 						path.join(work, faultsFile),
-						JSON.stringify({ outcome: "FAIL", findings: [staleRow] }),
-					),
+						JSON.stringify({ outcome: "FAIL", findings }),
+					);
+			const seededMain = () =>
+				commitAt(
+					"expire the row",
+					git(work, "rev-parse", "HEAD"),
+					writeFaults(staleRow),
 				);
 
-			it("holds a batch whose only stale row main holds too as stale-base, naming the row, for a lone member and a merged batch alike", () => {
+			it("holds a merged batch whose only stale row main holds too as stale-base, naming the row", () => {
 				const main = seededMain();
 				const a = commitAt("a", main);
 				const b = commitAt("b", main);
-				const g = stubGatedGit({ readRegistry });
 
-				for (const members of [
-					[buildMember("a", a)],
-					[buildMember("a", a), buildMember("b", b)],
-				]) {
-					const r = g.mergeMembers(main, members).result;
-					expect(r.kind).toBe("stale-base");
-					if (r.kind !== "stale-base") continue;
-					expect(r.onto).toBe(main);
-					expect(r.rows).toEqual([expect.stringContaining(guard)]);
-				}
+				const r = stubGatedGit({ readRegistry }).mergeMembers(main, [
+					buildMember("a", a),
+					buildMember("b", b),
+				]).result;
+				expect(r.kind).toBe("stale-base");
+				if (r.kind !== "stale-base") return;
+				expect(r.onto).toBe(main);
+				expect(r.rows).toEqual([expect.stringContaining(guard)]);
+			});
+
+			it("refuses a batch adding a stale row a clean main lacks, naming its member", () => {
+				const clean = git(work, "rev-parse", "HEAD");
+				const a = commitAt("a", clean, writeFaults(staleRow));
+
+				const r = stubGatedGit({ readRegistry }).mergeMembers(clean, [
+					buildMember("a", a),
+				]).result;
+				expect(r).toMatchObject({ kind: "refused", name: "a" });
+				expect(r.kind === "refused" && r.reason).toContain(guard);
 			});
 
 			it("merges a batch carrying the re-anchor", () => {
@@ -674,23 +689,6 @@ describe("merging a batch", () => {
 					sha: fix,
 				});
 			});
-		});
-
-		it("refuses a batch adding a stale row a clean main lacks, naming its member, off the real checker", () => {
-			const main = staleMain();
-			const clean = commitAt("fix", main, () =>
-				reviewIn(work, [guard], buildOwnClaimsEnv(work)),
-			);
-			git(work, "push", "-q", "origin", `${clean}:main`);
-			const a = commitAt("a", clean, () =>
-				fs.writeFileSync(path.join(work, guard), "#!/bin/sh\nexit 4\n"),
-			);
-
-			const r = stubGatedGit().mergeMembers(clean, [
-				buildMember("a", a),
-			]).result;
-			expect(r).toMatchObject({ kind: "refused", name: "a" });
-			expect(r.kind === "refused" && r.reason).toContain(guard);
 		});
 
 		describe("off a checker that gives no reading (#4904)", () => {
