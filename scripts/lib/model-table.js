@@ -368,14 +368,29 @@ const definitionPath = (type) =>
 
 /**
  * @param {string} type
+ * @param {"model" | "effort"} field
  * @returns {string}
  */
-function readDefinitionModel(type) {
+function readDefinitionField(type, field) {
 	const file = definitionPath(bareType(type));
 	const read = file === null ? null : readText(file);
 	if (read?.state !== "read") return "";
 	const front = /^---\n([\s\S]*?)\n---/.exec(read.data)?.[1] ?? "";
-	return /^model:\s*([\w-]+)\s*$/m.exec(front)?.[1] ?? "";
+	return new RegExp(`^${field}:\\s*([\\w-]+)\\s*$`, "m").exec(front)?.[1] ?? "";
+}
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {string} alias
+ * @returns {string}
+ */
+function runningEffort(call, alias) {
+	const type = trimmed(call.subagent_type);
+	return (
+		trimmed(call.effort) ||
+		(type ? readDefinitionField(type, "effort") : "") ||
+		(loadRouting().modelSettings[alias] ?? "")
+	);
 }
 
 /**
@@ -386,7 +401,7 @@ function dispatchedModel(call) {
 	const type = trimmed(call.subagent_type);
 	const named = trimmed(call.model);
 	if (named === "inherit") return "";
-	return named || (type ? readDefinitionModel(type) : "");
+	return named || (type ? readDefinitionField(type, "model") : "");
 }
 
 /**
@@ -446,7 +461,8 @@ function routeClass(call, source, burn, effort) {
 	const alias = source ? aliasOf(source.model) : "";
 	const byBurn = burn && source?.kind === "named";
 	const to = alias ? rowOf(byBurn, alias).to : named;
-	if (to === named && effort === trimmed(call.effort)) return null;
+	const runs = named || (source?.kind === "named" ? source.model : "");
+	if (to === runs && effort === runningEffort(call, alias)) return null;
 	const burned = byBurn && alias !== "" && rowOf(false, alias).to !== to;
 	return {
 		input: { ...call, ...(to ? { model: to } : {}), effort },
@@ -456,7 +472,7 @@ function routeClass(call, source, burn, effort) {
 				source,
 				to,
 				effort,
-			) + (burned ? ` Burn mode moved its model (${buildBurnEnd()}).` : ""),
+			) + (burned ? ` Burn mode routes its model (${buildBurnEnd()}).` : ""),
 	};
 }
 
@@ -514,7 +530,8 @@ function routeNamed(call, from, burn) {
 	const row = rowOf(burn, alias);
 	const { to } = row;
 	const effort = row.effort ?? asked;
-	if (to === from && effort === asked) return null;
+	const runs = row.effort === null ? asked : runningEffort(call, alias);
+	if (to === from && effort === runs) return null;
 	const what = `\`${from}\`${atEffort(asked)} to \`${to}\`${atEffort(effort)}`;
 	const standing = rowOf(false, alias);
 	const burned =
@@ -522,8 +539,8 @@ function routeNamed(call, from, burn) {
 	return {
 		input: { ...call, model: to, ...(effort ? { effort } : {}) },
 		note: burned
-			? `Burn mode moved this dispatch from ${what} (scripts/burn-mode.sh; ${buildBurnEnd()}).`
-			: `The standing model table moved this dispatch from ${what} (${standingSource()}).`,
+			? `Burn mode routes this dispatch from ${what} (scripts/burn-mode.sh; ${buildBurnEnd()}).`
+			: `The standing model table routes this dispatch from ${what} (${standingSource()}).`,
 	};
 }
 

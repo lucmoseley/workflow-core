@@ -22,13 +22,11 @@ const { SCRATCH_DIR } = require("./scratch-dir.js");
  * @typedef {import("./guard-render.js").Latch} Latch
  * @typedef {import("./core-contract.js").CoreDecision} CoreDecision
  * @typedef {import("./core-contract.js").Core} Core
- * @typedef {"deny" | "allow"} Permission
- * @typedef {{ permissionDecision: "deny", reason: string, context?: undefined,
- *   updatedInput?: undefined } | { permissionDecision?: "allow",
- *   context?: string, updatedInput?: Record<string, unknown> }} Part
+ * @typedef {"deny"} Permission
+ * @typedef {{ permissionDecision: "deny", reason: string, context?: undefined }
+ *   | { permissionDecision?: undefined, context: string }} Part
  * @typedef {{ permissionDecision?: Permission,
- *   permissionDecisionReason?: string, additionalContext?: string,
- *   updatedInput?: Record<string, unknown> }} Output
+ *   permissionDecisionReason?: string, additionalContext?: string }} Output
  * @typedef {import("./guard-host-ports.js").TreePorts} TreePorts
  * @typedef {import("./guard-host-ports.js").Adapters} Adapters
  * @typedef {import("./core-contract.js").CoreContext} CoreContext
@@ -49,10 +47,6 @@ function merge(parts) {
 	if (reasons.length > 0) {
 		out.permissionDecision = "deny";
 		out.permissionDecisionReason = reasons.join(JOIN);
-	} else if (parts.some((x) => x.permissionDecision === "allow")) {
-		out.permissionDecision = "allow";
-		const rewrite = parts.find((x) => x.updatedInput)?.updatedInput;
-		if (rewrite) out.updatedInput = rewrite;
 	}
 	const context = parts.flatMap((x) => (x.context ? [x.context] : []));
 	if (context.length > 0) out.additionalContext = context.join(JOIN);
@@ -332,14 +326,7 @@ function answered({ decision, name, env }, room) {
 		: { latchSet };
 	if (r.deny)
 		return { ...base, part: { permissionDecision: "deny", reason: r.deny } };
-	const rewrite = decision.updatedInput
-		? {
-				permissionDecision: /** @type {const} */ ("allow"),
-				updatedInput: decision.updatedInput,
-			}
-		: {};
-	const part = { ...(r.context ? { context: r.context } : {}), ...rewrite };
-	return Object.keys(part).length > 0 ? { ...base, part } : base;
+	return r.context ? { ...base, part: { context: r.context } } : base;
 }
 
 /**
