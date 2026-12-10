@@ -14,10 +14,10 @@ const {
 } = require("./guard-verdict.js");
 const { parseCommand, runScripts, walkCommands } = require("./shell-parse.js");
 const {
-	clearsName,
 	literal,
 	oneField,
 	possibleGhCalls,
+	wordsAfterClear,
 } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
@@ -190,14 +190,9 @@ const GH_REPO_CLEARED = "GH_REPO=";
  * @param {string[]} leading
  * @param {Pick<CommandRun, "wrapperWords" | "envClears">} cmdRun
  */
-function ghEnvWords(leading, { wrapperWords, envClears }) {
-	const from = Math.max(
-		-1,
-		...envClears.filter((c) => clearsName(c, "GH_REPO")).map((c) => c.at),
-	);
-	return from < 0
-		? [...leading, ...wrapperWords]
-		: [GH_REPO_CLEARED, ...wrapperWords.slice(from)];
+function ghEnvWords(leading, cmdRun) {
+	const { words, cleared } = wordsAfterClear("GH_REPO", leading, cmdRun);
+	return cleared ? [GH_REPO_CLEARED, ...words] : words;
 }
 
 /**

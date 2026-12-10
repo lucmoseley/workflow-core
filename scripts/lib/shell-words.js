@@ -1201,15 +1201,28 @@ function stepEnvEscape(split, next) {
  * @param {RunEnv} run
  */
 function carriesVar(name, leading, run) {
+	const last = wordsAfterClear(name, leading, run).words.findLast((w) =>
+		w.startsWith(`${name}=`),
+	);
+	return last !== undefined && last.length > name.length + 1;
+}
+
+/**
+ * #7525
+ * @param {string} name
+ * @param {string[]} leading
+ * @param {RunEnv} run
+ * @returns {{ words: string[], cleared: boolean }}
+ */
+function wordsAfterClear(name, leading, run) {
 	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
 	const from = Math.max(
-		0,
+		-1,
 		...envClears.filter((c) => clearsName(c, name)).map((c) => c.at),
 	);
-	const last = wrapperWords
-		.slice(from)
-		.findLast((w) => w.startsWith(`${name}=`));
-	return last !== undefined && last.length > name.length + 1;
+	return from < 0
+		? { words: wrapperWords, cleared: false }
+		: { words: wrapperWords.slice(from), cleared: true };
 }
 
 /**
@@ -1881,4 +1894,5 @@ module.exports = {
 	findStarts,
 	scanFlags,
 	gitValueFlags,
+	wordsAfterClear,
 };
