@@ -25,6 +25,7 @@ const {
 	LANDER_GIT_TIMEOUT_MS,
 	createRemoteRef,
 	deleteRemoteRef,
+	codeDiffId,
 	isAbsorbedOn,
 	isAncestor,
 	isTwinnedOn,
@@ -471,6 +472,7 @@ function queueGit(
 			return hasLanderCode(root, sha, of, loaded());
 		},
 		carriageOf,
+		codeDiffId: (sha, of) => codeDiffId(root, sha, of, derived),
 		deleteRef: (branch, sha, remote) => {
 			const outcome = deleteRemoteRef(root, branch, sha, remote);
 			if (outcome !== "moved" && trackerDropped !== null)

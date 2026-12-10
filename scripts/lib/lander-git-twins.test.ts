@@ -9,6 +9,7 @@ import {
 	mkScratchDir,
 } from "./git-fixture.ts";
 import {
+	codeDiffId,
 	isAbsorbedOn,
 	isAncestor,
 	isTwinnedOn,
@@ -146,6 +147,37 @@ const relandChanged = (message: string) => {
 	git("commit", "-qm", `Re-land the dropped work, changed\n\n${message}`);
 };
 const tip = () => git("rev-parse", "dropped");
+
+const rebuilt = (code: string, derivedText: string) => {
+	git("checkout", "-qb", "rebuilt", "main");
+	commit(root, "a.txt");
+	commit(root, "b.txt", code);
+	commit(root, "derived.json", derivedText);
+	git("checkout", "-q", "main");
+};
+
+it("gives a drop rebuilt from a later main the code diff id of the first, though their derived files differ (#7330)", () => {
+	git("checkout", "-q", "dropped");
+	commit(root, "derived.json", "first\n");
+	git("checkout", "-q", "main");
+	rebuilt("b.txt\n", "second\n");
+
+	const first = codeDiffId(root, "dropped", "main", derived);
+	expect(first).toMatch(/^[0-9a-f]{40}$/);
+	expect(codeDiffId(root, "rebuilt", "main", derived)).toBe(first);
+});
+
+it("gives drops whose code differs different code diff ids, and a drop changing only derived files none (#7330)", () => {
+	rebuilt("b changed\n", "second\n");
+	git("checkout", "-qb", "derived-only", "main");
+	commit(root, "derived.json");
+
+	expect(codeDiffId(root, "rebuilt", "main", derived)).not.toBe(
+		codeDiffId(root, "dropped", "main", derived),
+	);
+	expect(codeDiffId(root, "derived-only", "main", derived)).toBeNull();
+	expect(codeDiffId(root, "f".repeat(40), "main", derived)).toBeNull();
+});
 
 it("reads a drop re-landed with changes as landed once a commit on main names its tip in a Relands line, naming that commit (#6879, #6908)", () => {
 	relandChanged(`Relands: ${tip().slice(0, 9)}`);

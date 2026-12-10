@@ -175,6 +175,7 @@ class TransientFault extends Error {}
  * @property {readonly string[]} leftToNextRun
  * @property {(sha: string) => string|null} carriageOnMain
  * @property {(sha: string, of: string) => string|null} carriageOn
+ * @property {(sha: string) => string|null} codeDiffOnMain
  * @property {(ticket: number) => boolean} isClaimed
  * @property {(sha: string) => boolean} hasLanderCode
  * @property {(sha: string) => boolean} isOnMain
@@ -1576,6 +1577,34 @@ const isSettledOffMain = (d) =>
 	d.settled.ref !== VERIFIED_BRANCH;
 
 /**
+ * #7330
+ * @param {QueueState} s
+ * @param {Drop} d
+ * @returns {string|null}
+ */
+function mainHolding(s, d) {
+	const how = s.carriageOnMain(d.sha);
+	if (how !== null) return how;
+	const id = s.codeDiffOnMain(d.sha);
+	if (id === null) return null;
+	const work = workOf(d.name);
+	const twins = newestFirst(
+		s.drops.filter(
+			(x) =>
+				x.sha !== d.sha &&
+				workOf(x.name) === work &&
+				s.codeDiffOnMain(x.sha) === id,
+		),
+	);
+	for (const x of twins) {
+		const held = s.carriageOnMain(x.sha);
+		if (held !== null)
+			return `its code diff matches \`${x.ref}\` at ${x.sha}, which \`${VERIFIED_BRANCH}\` holds: ${held}`;
+	}
+	return null;
+}
+
+/**
  * @param {QueueState} s
  * @param {Drop} d
  * @param {string} main
@@ -1588,7 +1617,7 @@ function reapCarriage(s, d, main) {
 			d.settled ?? { ref: VERIFIED_BRANCH, sha: main, how: EARLIER_SETTLING }
 		);
 	const how =
-		s.carriageOnMain(d.sha) ??
+		mainHolding(s, d) ??
 		(s.hasLandedAfter(d.name, d.at) ? landedAfterHow(d) : null);
 	return how === null ? null : { ref: VERIFIED_BRANCH, sha: main, how };
 }
@@ -1616,7 +1645,7 @@ function dropDecision(s, main, skip) {
 		),
 	);
 	for (const d of standing) {
-		const onMain = s.carriageOnMain(d.sha);
+		const onMain = mainHolding(s, d);
 		if (onMain !== null)
 			return settleAction(s, d, {
 				ref: VERIFIED_BRANCH,
@@ -1939,6 +1968,7 @@ function stepOrEnd(s) {
  * @property {(branch: string, sha: string, remote?: string) => RefDelete} deleteRef
  * @property {(sha: string, of: string) => boolean} isAncestor
  * @property {(sha: string, of: string) => string|null} carriageOf
+ * @property {(sha: string, of: string) => string|null} codeDiffId
  * @property {(sha: string, of: string) => boolean} hasLanderCode
  * @property {(branch: string, sha: string) => void} createRef
  * @typedef {object} MergeOptions
@@ -1994,7 +2024,8 @@ function stepOrEnd(s) {
  *   | "deferrals" | "kept" | "unfiled" | "leftToNextRun" | "isClosed" | "baseFiled"
  *   | "baseTicket" | "superseded"> & {pending: Map<string, Pending>,
  *   acting: Batch|null, owningSessionStates: Map<string, OwningSessionState>,
- *   carriages: Map<string, string|null>, claimed: Map<string, boolean>,
+ *   carriages: Map<string, string|null>, codeDiffs: Map<string, string|null>,
+ *   claimed: Map<string, boolean>,
  *   landerCode: Map<string, boolean>, onMain: Map<string, boolean>}} QueueRun
  * @typedef {{readonly runs: readonly TestRun[],
  *   readonly settled: Promise<Settled>, got: Settled|null}} Pending
@@ -3215,6 +3246,12 @@ async function step(deps, before, log) {
 		carriageOnMain: (sha) =>
 			refs.main === null ? null : carriage(sha, refs.main),
 		carriageOn: carriage,
+		codeDiffOnMain: (sha) =>
+			refs.main === null
+				? null
+				: readOnce(run.codeDiffs, `${sha}@${refs.main}`, () =>
+						deps.git.codeDiffId(sha, /** @type {string} */ (refs.main)),
+					),
 		isClaimed: (ticket) =>
 			readOnce(run.claimed, `${ticket}`, () => deps.isClaimed(ticket)),
 		hasLanderCode: (sha) =>
@@ -3373,6 +3410,7 @@ async function runQueueLander(deps) {
 			leftToNextRun: [],
 			owningSessionStates: new Map(),
 			carriages: new Map(),
+			codeDiffs: new Map(),
 			claimed: new Map(),
 			landerCode: new Map(),
 			onMain: new Map(),

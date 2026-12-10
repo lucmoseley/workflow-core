@@ -202,6 +202,43 @@ function isAbsorbedOn(root, sha, of, derived) {
 		.every((file) => derived.has(file));
 }
 
+/**
+ * #7330
+ * @param {string} root
+ * @param {string} sha
+ * @param {string} of
+ * @param {ReadonlySet<string>} derived
+ * @returns {string|null}
+ */
+function codeDiffId(root, sha, of, derived) {
+	if (commitSha(root, sha) === null) return null;
+	let base;
+	try {
+		base = readGit(root, ["merge-base", of, sha]).trim();
+	} catch (err) {
+		if (caught(err).status === 1) return null;
+		throw err;
+	}
+	const patch = readGit(root, [
+		"diff",
+		"--no-renames",
+		base,
+		sha,
+		"--",
+		".",
+		...[...derived].map((file) => `:(exclude,top)${file}`),
+	]);
+	if (patch === "") return null;
+	const id = execGit(["patch-id", "--stable"], {
+		cwd: root,
+		encoding: "utf8",
+		stdio: ["pipe", "pipe", "pipe"],
+		timeout: LANDER_GIT_TIMEOUT_MS,
+		input: patch,
+	});
+	return String(id).split(" ")[0] || null;
+}
+
 const RELANDS_TRAILER = "Relands";
 const RELANDS_LINE = new RegExp(
 	`^${RELANDS_TRAILER}:[ \\t]*\\x60?([0-9a-f]+)(?![0-9a-z])`,
@@ -435,6 +472,7 @@ function createRemoteRef(root, branch, sha) {
 }
 
 module.exports = {
+	codeDiffId,
 	createRemoteRef,
 	deleteRemoteRef,
 	GATED_COMMIT_TIMEOUT_MS,
