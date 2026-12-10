@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check.js");
-const { sinceWindow } = require("./lib/since-window.js");
+const { now } = require("./lib/clock.js");
+const { parseWindow } = require("./lib/window-arg.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { readCensus, readTurnarounds } = require("./lib/chrome-child-census.js");
 const { named } = require("./lib/chrome-child.js");
@@ -21,6 +22,25 @@ function turnaround(ctx) {
 	};
 }
 
+/**
+ * @param {Ctx} ctx
+ * @returns {number|null}
+ */
+function windowStart(ctx) {
+	if (ctx.has("--all")) {
+		if (ctx.has("--since"))
+			ctx.usageError("--since and --all contradict each other; pass one");
+		return null;
+	}
+	const w = parseWindow({
+		since: ctx.value("--since"),
+		now: now(),
+		defaultSince: "30d",
+	});
+	if (typeof w === "string") ctx.usageError(w);
+	return w.since;
+}
+
 /** @param {Ctx} ctx */
 async function run(ctx) {
 	if (ctx.has("--turnaround")) {
@@ -30,7 +50,7 @@ async function run(ctx) {
 			);
 		return turnaround(ctx);
 	}
-	const { fromMs: windowMs } = sinceWindow(ctx, 30);
+	const windowMs = windowStart(ctx);
 	const firstLaunch = readFirstLaunch();
 	if (firstLaunch === null)
 		ctx.skip("no Chrome child has run under the recording launcher yet.");
@@ -86,7 +106,7 @@ async function run(ctx) {
 const SPEC = {
 	name: "chrome-tab-leftovers",
 	usage:
-		"node check-chrome-tab-leftovers.js [--since <days> | --all | --turnaround] [--json] [--warn]",
+		"node check-chrome-tab-leftovers.js [--since <time|date|Nd> | --all | --turnaround] [--json] [--warn]",
 	valueFlags: ["--since"],
 	flags: ["--turnaround", "--all"],
 	run,

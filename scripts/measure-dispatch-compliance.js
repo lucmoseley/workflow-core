@@ -15,7 +15,14 @@ const {
 	oneCopyEach,
 	projectDirs,
 } = require("./lib/project-dirs.js");
-const { flagValue, parseOrExit } = require("./lib/cli-args");
+const {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} = require("./lib/cli-args");
+const { now } = require("./lib/clock.js");
+const { parseWindow } = require("./lib/window-arg.js");
 
 const REFERENCES = [
 	["strictly before 19 Aug 2026 (true pre-rule baseline)", "0.9% (13/1,436)"],
@@ -32,16 +39,19 @@ instruct the agent to write its artefact incrementally (lucmoseley/mantahostels#
 
   node scripts/measure-dispatch-compliance.js --since 2026-08-20 --daily
 
-Windows are half-open, [since, until), compared in UTC. The corpus is every
+--since and --until take an RFC 3339 time with its offset, a date read as
+00:00 UTC, or <N>d; --until defaults to now. Windows are half-open,
+[since, until), compared as instants. The corpus is every
 seat's projects directory; \`--dir\` reads one instead.
 
 Reports only. Exit 0 on a reading; exit 2 only where no corpus directory can
 be read at all.`;
 
+/** @typedef {import("./lib/window-arg.js").Window} Window */
+
 /**
  * @param {string[]} argv
- * @returns {{dir: string|undefined, since: string|undefined, until: string|undefined,
- *   daily: boolean}}
+ * @returns {{dir: string|undefined, window: Window|null, daily: boolean}}
  */
 function parseArgs(argv) {
 	const { flags } = parseOrExit(argv, {
@@ -53,10 +63,17 @@ function parseArgs(argv) {
 			"--until": "value",
 		},
 	});
+	const since = flagValue(flags, "--since");
+	const until = flagValue(flags, "--until");
+	let window = null;
+	if (since !== undefined || until !== undefined) {
+		const w = parseWindow({ since, until, now: now() });
+		if (typeof w === "string") return exitWith(usageRefusal(HELP_TEXT, w));
+		window = w;
+	}
 	return {
 		dir: flagValue(flags, "--dir"),
-		since: flagValue(flags, "--since"),
-		until: flagValue(flags, "--until"),
+		window,
 		daily: flags["--daily"] === true,
 	};
 }
@@ -78,17 +95,6 @@ function listCorpus(dirs, explicit) {
 	return { found, refused: [...refused, ...missing], absent: 0 };
 }
 
-/** @param {{since: string|undefined, until: string|undefined}} opts */
-function windowLabel(opts) {
-	const win = [
-		opts.since ? `since ${opts.since}` : null,
-		opts.until ? `until ${opts.until}` : null,
-	]
-		.filter(Boolean)
-		.join(", ");
-	return win || "all time";
-}
-
 /** @param {{hold: boolean|null}} v */
 function buildVerdictLine(v) {
 	if (v.hold === null) return "No dispatches in this window — no verdict.";
@@ -99,14 +105,11 @@ function buildVerdictLine(v) {
 
 /**
  * @param {{timestamp: string, prompt: string}[]} dispatches
- * @param {{since: string|undefined, until: string|undefined}} opts
+ * @param {Window|null} window
  */
-function printDaily(dispatches, opts) {
+function printDaily(dispatches, window) {
 	writeFd(1, "\nBy day (UTC):\n");
-	for (const d of groupByDay(dispatches, {
-		since: opts.since,
-		until: opts.until,
-	})) {
+	for (const d of groupByDay(dispatches, window)) {
 		writeFd(
 			1,
 			`  ${d.day}  ${pct(d.rate).padStart(6)}  (${d.compliant}/${d.total})\n`,
@@ -134,7 +137,7 @@ function main() {
 	const readFile = (file) => fs.readFileSync(file, "utf8");
 	const dispatches = extractDispatches(readCorpusLines(files, readFile, stats));
 	const unreadable = stats.unreadable;
-	const s = summarise(dispatches, { since: opts.since, until: opts.until });
+	const s = summarise(dispatches, opts.window);
 	const v = verdict(s.rate);
 
 	writeFd(1, `Corpus: ${files.length} transcripts in ${dirs.join(", ")}\n`);
@@ -144,7 +147,7 @@ function main() {
 		1,
 		`Dispatches found (all time, deduplicated): ${dispatches.length}\n`,
 	);
-	writeFd(1, `Window: ${windowLabel(opts)}\n`);
+	writeFd(1, `Window: ${opts.window?.label ?? "all time"}\n`);
 	writeFd(1, "\n");
 	writeFd(1, `Compliance: ${pct(s.rate)} (${s.compliant}/${s.total})\n`);
 	writeFd(1, `${buildVerdictLine(v)}\n`);
@@ -153,7 +156,7 @@ function main() {
 	for (const [label, figure] of REFERENCES)
 		writeFd(1, `  ${label}: ${figure}\n`);
 
-	if (opts.daily) printDaily(dispatches, opts);
+	if (opts.daily) printDaily(dispatches, opts.window);
 }
 
 main();

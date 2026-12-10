@@ -497,7 +497,7 @@ describe("scope", () => {
 	});
 
 	it("refuses --since and --all together rather than ignoring one", () => {
-		const r = run(["--all", "--since", "7"], stubGh([CLOBBER]));
+		const r = run(["--all", "--since", "7d"], stubGh([CLOBBER]));
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("contradict");
 	});
@@ -519,7 +519,7 @@ describe("scope", () => {
 
 describe("--rescan", () => {
 	it("reports a finding on an issue last edited before the window when it is named", () => {
-		const r = run(["--since", "2", "--rescan", "8"], stubGh([OLD_CLOBBER]));
+		const r = run(["--since", "2d", "--rescan", "8"], stubGh([OLD_CLOBBER]));
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("CLOBBERED");
 		expect(r.out).toContain("or among the 1 named to re-scan");
@@ -534,7 +534,7 @@ describe("--rescan", () => {
 			],
 			{ listPage: 1 },
 		);
-		const r = run(["--since", "2", "--rescan", "8"], stub);
+		const r = run(["--since", "2d", "--rescan", "8"], stub);
 		expect(
 			stub
 				.calls()
@@ -554,13 +554,13 @@ describe("--rescan", () => {
 				L("session-one"),
 			),
 		};
-		const r = run(["--since", "2", "--rescan", "8"], stubGh([restored]));
+		const r = run(["--since", "2d", "--rescan", "8"], stubGh([restored]));
 		expect(r.status).toBe(0);
 		expect(r.out).not.toContain("CLOBBERED");
 	});
 
 	it("names and drops an issue that no longer resolves, scanning the rest", () => {
-		const r = run(["--since", "2", "--rescan", "8,99"], stubGh([CLOBBER]));
+		const r = run(["--since", "2d", "--rescan", "8,99"], stubGh([CLOBBER]));
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("#99 no longer resolves");
 		expect(r.out).toContain("CLOBBERED");
@@ -619,7 +619,7 @@ describe("fetching (#1628)", () => {
 			...cleanIssues(7, 200, "2026-01-01"),
 		];
 		const windowed = stubGh(issues, { listPage: 2 });
-		const w = run(["--since", "7"], windowed);
+		const w = run(["--since", "7d"], windowed);
 		expect(w.status).toBe(0);
 		expect(w.out).toContain("across 3 issue(s)");
 		expect(listCalls(windowed)).toHaveLength(3);
@@ -779,14 +779,14 @@ describe("reviewed findings", () => {
 			[`#24\t${editAt}`]: "outside the window",
 			[`#99\t${editAt}`]: "absent",
 		});
-		expect(keys(["--since", "1"], [buildPassed(24)])).toEqual([]);
+		expect(keys(["--since", "1d"], [buildPassed(24)])).toEqual([]);
 	});
 
 	it("keeps matching a reviewed issue the window has passed once --rescan names it", () => {
 		review({ [`#24\t${editAt}`]: "a deliberate rewrite" });
-		expect(keys(["--since", "1", "--rescan", "24"], [buildPassed(24)])).toEqual(
-			[`SUSPECT-REVIEWED\t#24\t${editAt}`],
-		);
+		expect(
+			keys(["--since", "1d", "--rescan", "24"], [buildPassed(24)]),
+		).toEqual([`SUSPECT-REVIEWED\t#24\t${editAt}`]);
 	});
 
 	const clobberAt = "2026-08-01T06:03:16Z";
@@ -894,10 +894,16 @@ describe("it cannot run", () => {
 		expect(r.out).toContain("SKIP");
 	});
 
-	it("is BROKEN on a --since that is not a positive number", () => {
+	it("is BROKEN on a --since outside the shared grammar", () => {
 		const r = run(["--since", "soon"], stubGh([CLOBBER]));
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("BROKEN");
+	});
+
+	it("is BROKEN on a bare-number --since, naming the <N>d it probably meant", () => {
+		const r = run(["--since", "7"], stubGh([CLOBBER]));
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("(did you mean 7d?)");
 	});
 
 	it("is BROKEN on a WFC_NOW that is not a date", () => {

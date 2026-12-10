@@ -6,6 +6,7 @@ const path = require("node:path");
 const readline = require("node:readline");
 const { caught } = require("./lib/caught.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
+const { now } = require("./lib/clock.js");
 const { porcelainEntries } = require("./lib/dirty-tree.js");
 const { execGit, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { landerLog } = require("./lib/lander-start.js");
@@ -20,12 +21,13 @@ const {
 const { loopFiles } = require("./lib/refill-files.js");
 const reading = require("./lib/worktree-model-reading.js");
 const { worktreePaths } = require("./lib/worktree-paths.js");
+const { parseWindow } = require("./lib/window-arg.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 /** @type {import("./lib/cli-args.js").CliSpec} */
 const CLI = {
 	usage:
-		"usage: node scripts/measure-worktree-model.js --since <iso> [--until <iso>] [--json]",
+		"usage: node scripts/measure-worktree-model.js --since <time|date|Nd> [--until <time|date|Nd>] [--json]",
 	flags: { "--since": "value", "--until": "value", "--json": "boolean" },
 };
 
@@ -344,16 +346,18 @@ async function readCosts(root, w) {
 
 /**
  * @param {Record<string, string | true>} flags
- * @returns {Window | null}
+ * @returns {Window | string}
  */
-function parseWindow(flags) {
-	const since = Date.parse(String(flagValue(flags, "--since") ?? ""));
-	const untilFlag = flagValue(flags, "--until");
-	const until =
-		untilFlag === undefined ? Date.now() : Date.parse(String(untilFlag));
-	return Number.isNaN(since) || Number.isNaN(until) || until <= since
-		? null
-		: { since, until };
+function readWindow(flags) {
+	const since = flagValue(flags, "--since");
+	if (since === undefined) return "--since is required";
+	const w = parseWindow({
+		since,
+		until: flagValue(flags, "--until"),
+		now: now(),
+	});
+	if (typeof w === "string") return w;
+	return { since: /** @type {number} */ (w.since), until: w.until };
 }
 
 /**
@@ -376,12 +380,9 @@ async function readAll(root, w) {
 async function main(argv = process.argv.slice(2)) {
 	const parsed = parseOrCode(argv, CLI);
 	if (typeof parsed === "number") return parsed;
-	const w = parseWindow(parsed.flags);
-	if (w === null) {
-		writeFd(
-			2,
-			`${CLI.usage}\n--since and --until are ISO times, --since the earlier\n`,
-		);
+	const w = readWindow(parsed.flags);
+	if (typeof w === "string") {
+		writeFd(2, `${CLI.usage}\n${w}\n`);
 		return 2;
 	}
 	const root = mainCheckout(process.cwd());

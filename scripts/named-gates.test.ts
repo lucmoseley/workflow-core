@@ -151,7 +151,17 @@ describe("named-gates.mts on a tracker", () => {
 	it("exits 2 on a --since that is no time", () => {
 		const r = run(["--since", "yesterday"]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--since takes an ISO time");
+		expect(r.stderr).toContain(
+			"--since takes an RFC 3339 time with its offset",
+		);
+	});
+
+	it("exits 2 on a zoneless --since rather than reading it as local", () => {
+		const r = run(["--since", "2026-12-03T00:00:00"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"--since takes an RFC 3339 time with its offset",
+		);
 	});
 });
 

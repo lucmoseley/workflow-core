@@ -492,12 +492,32 @@ describe("divergence-report.js", () => {
 		expect(report()).toMatch(/0 pull, 0 push, 1 land/);
 	});
 
-	it("drops rows outside --since", () => {
-		fire(repoWith("old", 1, 1), "git pull --ff-only", FF_REFUSAL);
-		expect(JSON.parse(report("--json", "--since", "2099-01-01")).rows).toEqual(
-			[],
+	it("keeps rows from --since on, compared as instants", () => {
+		const dir = path.join(config, "projects", "-windowed");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(
+			path.join(dir, "divergence.log"),
+			[
+				"2026-11-01T00:00:00.000Z\twindowed\tpull\t1\t1\tdiverged\t1\torigin/main\t-",
+				"2026-11-05T03:09:09.000Z\twindowed\tpull\t1\t1\tdiverged\t1\torigin/main\t-",
+				"",
+			].join("\n"),
 		);
-		expect(JSON.parse(report("--json", "--since", "1d")).rows).toHaveLength(1);
+		const rows = (since: string) => {
+			const r = runInProcess(REPORT, ["--json", "--since", since], {
+				env: { ...buildEnv(), WFC_NOW: "2026-11-06T00:00:00Z" },
+				cwd: scratch,
+			});
+			expect(r.status).toBe(0);
+			return JSON.parse(r.stdout).rows.map((row: { when: string }) => row.when);
+		};
+		expect(rows("30d")).toHaveLength(2);
+		expect(rows("2d")).toEqual(["2026-11-05T03:09:09.000Z"]);
+		expect(rows("2026-11-02")).toEqual(["2026-11-05T03:09:09.000Z"]);
+		expect(rows("2026-11-05T11:09:09+08:00")).toEqual([
+			"2026-11-05T03:09:09.000Z",
+		]);
+		expect(rows("2026-11-05T03:09:09.001Z")).toEqual([]);
 	});
 
 	it("prints the rows themselves on --rows", () => {
@@ -512,6 +532,6 @@ describe("divergence-report.js", () => {
 			cwd: scratch,
 		});
 		expect(r.status).toBe(2);
-		expect(r.stderr).toMatch(/--since wants/);
+		expect(r.stderr).toContain("--since takes an RFC 3339 time");
 	});
 });

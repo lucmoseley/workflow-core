@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const { now } = require("./lib/check.js");
+const { now } = require("./lib/clock.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { landerLog } = require("./lib/lander-start.js");
 const {
@@ -11,6 +11,7 @@ const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { repoRoot } = require("./lib/test-pass-marker.js");
 const {
+	BASELINE_DAYS,
 	TARGET_MULTIPLE,
 	greenSuiteSpans,
 	isSpanIn,
@@ -19,8 +20,8 @@ const {
 	readLogSince,
 	replayBatches,
 	secs,
-	windowOf,
 } = require("./lib/time-to-land.js");
+const { parseWindow } = require("./lib/window-arg.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 // #4951 guess: a day is ~30x the measured 46 min take-to-land p90
@@ -148,7 +149,7 @@ function buildMemberLines(stays, greens) {
 
 /** @param {string[]} [argv] @returns {number} */
 function main(argv = process.argv.slice(2)) {
-	const usage = `usage: node ${scriptPath("time-to-land.js")} [--since <ISO time>] [--until <ISO time>]`;
+	const usage = `usage: node ${scriptPath("time-to-land.js")} [--since <time|date|Nd>] [--until <time|date|Nd>]`;
 	const parsed = parseOrCode(argv, {
 		usage,
 		flags: { "--since": "value", "--until": "value" },
@@ -159,12 +160,18 @@ function main(argv = process.argv.slice(2)) {
 		const v = parsed.flags[flag];
 		return v === undefined ? null : String(v);
 	};
-	const w = windowOf({ since: time("--since"), until: time("--until") }, now());
+	const w = parseWindow({
+		since: time("--since"),
+		until: time("--until"),
+		now: now(),
+		defaultSince: `${BASELINE_DAYS}d`,
+	});
 	if (typeof w === "string") {
 		writeFd(2, `${w}\n${usage}\n`);
 		return 2;
 	}
-	const { since, until } = w;
+	const since = /** @type {number} */ (w.since);
+	const { until } = w;
 	const root = repoRoot() ?? process.cwd();
 	const events = parseLanderLog(
 		readLogSince(landerLog(root), since - BATCH_LEAD_MS),
