@@ -13,10 +13,11 @@ import {
 } from "./after-commit-notice-host.mts";
 import { defineTemplate } from "./git-fixture.ts";
 import { runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { noop } from "./noop.js";
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const OTHER = "99999999-2222-3333-4444-555555555555";
-const log = () => undefined;
+const log = noop;
 const COMMAND = "npm run typecheck";
 
 let root: string;

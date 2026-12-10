@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { noop } from "./noop.js";
 import { runInProcess } from "./run-in-process.js";
 import { settleTestGate, testGate } from "./test-gate.js";
 
@@ -35,7 +36,7 @@ function host(config: object, body = CONFORMING) {
 const recordPath = (root: string) =>
 	path.join(root, ".claude", "tmp", "markers", "verdict-proof.json");
 
-const say = () => undefined;
+const say = noop;
 
 describe("testGate", () => {
 	it("keeps a declared command at commit where no canary is declared", () => {

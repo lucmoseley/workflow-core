@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { readJsonl } from "./jsonl.js";
+import { noop } from "./noop.js";
 import { present } from "./present-testkit.ts";
 import { writeEnviron } from "./proc-fake.ts";
 import {
@@ -102,7 +103,7 @@ it("writes no deadline for a child with no pid", () => {
 	armCeiling({
 		pgid: undefined,
 		ms: 60_000,
-		onCeiling: () => undefined,
+		onCeiling: noop,
 		env: { [DEADLINE_ENV]: file },
 	}).release();
 

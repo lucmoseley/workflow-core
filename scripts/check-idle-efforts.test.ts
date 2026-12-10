@@ -15,6 +15,7 @@ import { installGhStubServer } from "./lib/gh-stub.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { PROBE_HELD } from "./lib/launch-room.js";
+import { noop } from "./lib/noop.js";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
 import { writeParkedBy } from "./lib/parked.js";
 import { present } from "./lib/present-testkit.ts";
@@ -461,10 +462,10 @@ describe("check-idle-efforts.js", () => {
 					copy: false,
 				}),
 				admitResume: () => null,
-				stagger: () => undefined,
+				stagger: noop,
 				recordLaunch: record,
 				launchFresh: () => ({ launched: [], refused: [] }),
-				log: () => undefined,
+				log: noop,
 				now: () => NOW - DAY,
 			},
 		);

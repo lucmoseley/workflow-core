@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readAt, readSnapshot } from "./census-digest.js";
 import { buildGitCeiling, CeilingPassed } from "./git-ceiling.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import { noop } from "./noop.js";
 import { TOUCHED_BY_CEILING_MS } from "./touched-by.js";
 
 const emptyRepo = defineTemplate(emptyRepoTemplate);
@@ -45,7 +46,7 @@ describe("buildGitCeiling (#2210)", () => {
 			label: "--touched-by",
 			ms: TOUCHED_BY_CEILING_MS,
 			now: c.now,
-			say: () => undefined,
+			say: noop,
 		});
 		c.at(TOUCHED_BY_CEILING_MS - 1000);
 		expect(run(ceiling)).toMatch(/\.git/);

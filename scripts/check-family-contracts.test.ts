@@ -10,6 +10,7 @@ import {
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./lib/git-fixture.ts";
+import { noop } from "./lib/noop.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt, load } from "./lib/precommit-dispatch-ports.js";
 import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
@@ -211,7 +212,7 @@ describe("the family-contracts gate in an adopter's upgrade commit (#5926)", () 
 				rows: [row],
 				gates: "all",
 				ports: buildRepoPorts(repo, {
-					fact: factsAt(repo, () => undefined),
+					fact: factsAt(repo, noop),
 					load: load as Parameters<typeof dispatch>[0]["ports"]["load"],
 					write: (_fd: number, text: string) => {
 						out += text;

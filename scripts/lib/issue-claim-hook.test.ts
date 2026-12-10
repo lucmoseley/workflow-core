@@ -10,6 +10,7 @@ import {
 import { buildHostPorts } from "./gh-recorder-host.js";
 import { decide } from "./issue-claim-hook.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { noop } from "./noop.js";
 
 const sb = freshSandbox();
 
@@ -29,7 +30,7 @@ interface Call {
 }
 
 function ctx({ sessionId = "sess-1", envSessionId = "", tool = "Bash" }: Call) {
-	const log = () => undefined;
+	const log = noop;
 	return fakeKitContext({
 		...buildHostPorts(),
 		root: sb.repo,

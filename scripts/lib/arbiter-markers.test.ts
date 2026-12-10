@@ -13,6 +13,7 @@ import {
 import { committedRepoTemplate, defineTemplate } from "./git-fixture.ts";
 import { writeLatches } from "./guard-render.js";
 import { recordsDir } from "./hook-record.js";
+import { noop } from "./noop.js";
 import { readParkedBy, writeParkedBy } from "./parked.js";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
 import { buildRecord } from "./refill-loop-fixture.ts";
@@ -292,10 +293,9 @@ describe("rule-latch sweep — the .rule-injected- family (mantahostels#1804)", 
 	});
 
 	it("spells the prefix guard-entry.js writes", () => {
-		writeLatches(
-			{ root: sb.repo, payload: { session_id: "s" }, log: () => undefined },
-			[{ name: "one", text: "" }],
-		);
+		writeLatches({ root: sb.repo, payload: { session_id: "s" }, log: noop }, [
+			{ name: "one", text: "" },
+		]);
 		expect(fs.readdirSync(markersDir())).toContain(`${latchPrefix}one-main-s`);
 	});
 

@@ -8,6 +8,7 @@ import {
 	nextVerdict,
 	ringThrough,
 } from "./arbiter-wait.js";
+import { noop } from "./noop.js";
 
 interface Want {
 	sessionId: string;
@@ -176,9 +177,7 @@ describe("nextVerdict — wait's table, one poll at a time (#540, #542)", () => 
 
 	it("waits on where the oracle refused or no read is due, until the ceiling", () => {
 		const poll = { held: alice };
-		expect(
-			nextVerdict({ poll, ring: () => null, terminal: () => undefined }),
-		).toBeNull();
+		expect(nextVerdict({ poll, ring: () => null, terminal: noop })).toBeNull();
 		expect(nextVerdict({ poll, ring: () => null })).toBeNull();
 		expect(nextVerdict({ poll, ring: () => null, left: () => 0 })).toEqual({
 			verdict: "CEILING",

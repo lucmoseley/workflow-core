@@ -10,6 +10,7 @@ import { queueLanderFiles } from "./lander-files.js";
 import { redPathAtRest } from "./lander-records.js";
 import { queueHead } from "./landing-refs.js";
 import { recordJobs } from "./loop-jobs.js";
+import { noop } from "./noop.js";
 import { logQueueEvent, type QueueEvent, queueLogFile } from "./queue-log.js";
 import { appendBreakerEvents } from "./refill-breaker.js";
 import { readState, type Transition, updateState } from "./refill-state.js";
@@ -144,7 +145,7 @@ describe("the breaker's record", () => {
 			rate: 0.1,
 			workingHours: 13,
 		};
-		appendBreakerEvents([event], { log: () => undefined });
+		appendBreakerEvents([event], { log: noop });
 		expect(tickRead(tmp).record).toEqual([event]);
 	});
 
@@ -335,7 +336,7 @@ describe("a checkout's loop sessions (#5289)", () => {
 		readThroughputWindow({ roots: ["/srv/dv"], launches, lo: LO, hi: HI })[0];
 	const hoursOf = (launches: SeatedLaunch[] = []) =>
 		windowOf(launches)?.workingHours;
-	const ignore = () => undefined;
+	const ignore = noop;
 
 	it("counts every finished launch in the window once the state has trimmed it to 50", () => {
 		const seat = path.join(tmp, "seat");
@@ -525,7 +526,7 @@ describe("readThroughputWindow", () => {
 				buildEv(HI - HOUR, "reopen"),
 				buildEv(HI - HOUR, "open", "/srv/other"),
 			],
-			{ log: () => undefined, now: () => HI + HOUR },
+			{ log: noop, now: () => HI + HOUR },
 		);
 		const [dv] = readThroughputWindow({
 			roots: ["/srv/dv"],

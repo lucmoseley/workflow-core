@@ -11,6 +11,7 @@ import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { parseJsonl } from "./jsonl.js";
 import { keptSpawn } from "./kept-spawn.js";
 import { listingId } from "./listing-id.js";
+import { noop } from "./noop.js";
 import { lookup, record } from "./pass-store.js";
 import { watched } from "./pass-store-testkit.ts";
 import { present } from "./present-testkit.ts";
@@ -514,7 +515,7 @@ describe("waiting out a traced child's copied output (#5218)", () => {
 				if (reads[abs]-- > 0) return 7;
 				throw fail("ENXIO");
 			},
-			closeSync: () => undefined,
+			closeSync: noop,
 			unlinkSync: (abs: string) => {
 				unlinked.push(abs);
 				delete reads[abs];

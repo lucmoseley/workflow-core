@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { noop } from "./noop.js";
 import { REFILL_STATE_FILE } from "./refill-dir.js";
 import { buildRecord, MIN, NOW } from "./refill-loop-fixture.ts";
 import {
@@ -297,7 +298,7 @@ describe("the state file", () => {
 		vi.unstubAllEnvs();
 		fs.rmSync(dir, { recursive: true, force: true });
 	});
-	const ignore = () => undefined;
+	const ignore = noop;
 
 	it("applies each write to a fresh read, so a later write keeps an earlier", () => {
 		const a = launch({ jobId: "a" });

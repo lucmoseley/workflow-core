@@ -18,6 +18,7 @@ import { decide } from "./citation-write.js";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { hostAdapters } from "./guard-host-ports.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { noop } from "./noop.js";
 
 const cite = (n: number) => `${"mantahostels"}#${n}`;
 
@@ -58,7 +59,7 @@ const repoCopy = () => {
 };
 
 const portsAt = (at: string) => {
-	const ports = hostAdapters(at, () => undefined);
+	const ports = hostAdapters(at, noop);
 	return { ...ports, tree: () => ports };
 };
 

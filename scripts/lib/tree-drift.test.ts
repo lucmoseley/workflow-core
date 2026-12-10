@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ignoreFailure } from "./caught.js";
 import { defineTemplate } from "./git-fixture.ts";
+import { noop } from "./noop.js";
 import { present } from "./present-testkit.ts";
 import {
 	drift,
@@ -311,7 +312,7 @@ describe("markStart and readChangedSince (#5018)", () => {
 		const frozen = {
 			mkdtempSync: fs.mkdtempSync,
 			statSync: () => ({ ctimeNs: BigInt(1) }),
-			utimesSync: () => undefined,
+			utimesSync: noop,
 			rmdirSync: fs.rmdirSync,
 		};
 		expect(markStart(repo, { fs: frozen })).toBeNull();

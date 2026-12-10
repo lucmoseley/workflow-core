@@ -12,6 +12,7 @@ import {
 import { hostAdapters } from "./guard-host-ports.js";
 import { decide } from "./hot-path-inject.js";
 import { kitContext, sharedReaders } from "./kit-context.js";
+import { noop } from "./noop.js";
 import { readRuleText } from "./rule-text.js";
 
 let root: string;
@@ -104,7 +105,7 @@ describe("once the rule is told", () => {
 		const unread = () => {
 			throw new Error("read after the latch");
 		};
-		const log = () => undefined;
+		const log = noop;
 		const payload = buildToolCall("Write", {
 			file_path: path.join(root, "scripts/guard-x.js"),
 			content: "y\n",

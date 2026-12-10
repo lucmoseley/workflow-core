@@ -10,6 +10,7 @@ import {
 	latchPath,
 	sharedReaders,
 } from "./kit-context.js";
+import { noop } from "./noop.js";
 
 let dir: string;
 let store: string;
@@ -26,7 +27,7 @@ const fragment = (id: string) =>
 	fs.writeFileSync(path.join(store, `${id}.txt`), `${id} `.padEnd(20, "x"));
 
 describe("the rule store and the install spellings on the context (#3018)", () => {
-	const log = () => undefined;
+	const log = noop;
 	const ctx = () =>
 		kitContext({ root: dir, payload: {}, log }, sharedReaders(dir, log));
 
@@ -76,7 +77,7 @@ describe("a latch's path (mantahostels#2411)", () => {
 });
 
 describe("the walk's fallback directory (#4695)", () => {
-	const log = () => undefined;
+	const log = noop;
 	const ctx = (cwd: unknown) =>
 		kitContext({ root: dir, payload: { cwd }, log }, sharedReaders(dir, log));
 

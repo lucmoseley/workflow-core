@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { noop } from "./noop.js";
 import { dispatch } from "./precommit-dispatch.js";
 import { existsUnder, readStaged } from "./precommit-dispatch-ports.js";
 import { GATES } from "./precommit-gates.js";
@@ -31,7 +32,7 @@ export const buildRepoPorts = (
 	staged: () => readStaged(root),
 	computed: () => [],
 	exists: existsUnder(root),
-	write: () => undefined,
+	write: noop,
 	interrupted: async () => null,
 	...over,
 });
