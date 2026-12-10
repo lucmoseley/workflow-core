@@ -5,8 +5,8 @@ interface EnvNumberOpts {
 	env?: Record<string, string | undefined>;
 }
 
-// #1024
-const DECIMAL = /^\d+(\.\d+)?$/;
+// #7567
+const DECIMAL = /^(0|[1-9]\d*)(\.\d+)?$/;
 
 export function envNumber(
 	name: string,
@@ -24,7 +24,7 @@ export function envNumber(
 	const fits =
 		Number.isFinite(n) &&
 		(allowZero ? n >= 0 : n > 0) &&
-		(!integer || Number.isInteger(n)) &&
+		(!integer || !raw.includes(".")) &&
 		(below === undefined || n < below);
 	return fits ? n : fallback;
 }
