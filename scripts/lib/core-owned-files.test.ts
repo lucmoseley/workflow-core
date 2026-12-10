@@ -9,6 +9,7 @@ import { labelPlan } from "./adopter-skeleton.js";
 import { CI_WORKFLOW } from "./ci-workflow.js";
 import { bringCoreFiles, skeletonPaths } from "./core-owned-files.js";
 import { defineTemplate } from "./git-fixture.ts";
+import { noop } from "./noop.js";
 import { SESSION_COST_TABLE } from "./session-spend.js";
 import { upgrade } from "./upgrade-walk.js";
 
@@ -519,7 +520,7 @@ describe("a new entry's paths (#1540)", () => {
 		root,
 		pluginRoot,
 		dryRun: false,
-		out: () => undefined,
+		out: noop,
 		record: null,
 		pin: null,
 	});

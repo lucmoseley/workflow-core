@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { dropTicketFiler } from "./fix-ticket.js";
 import { SHORT_SHA } from "./git.js";
 import { redPathAtRest } from "./lander-records.js";
+import { noop } from "./noop.js";
 import {
 	type Batch,
 	buildQueueActionLine,
@@ -498,7 +499,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 			typeof o.claimed === "function"
 				? o.claimed(ticket)
 				: (o.claimed ?? []).includes(ticket),
-		lock: { acquire: () => o.acquired ?? true, release: () => undefined },
+		lock: { acquire: () => o.acquired ?? true, release: noop },
 		beat: (batch) => beats.push(batch),
 		wait: async (ms) => {
 			if (o.waitsAdvanceClock) waited += ms;
@@ -535,17 +536,17 @@ function bodyOf(drop: Drop, held: readonly DroppedRef[]) {
 		subjectsOf: () => ["Tidy"],
 		openUnits: () => [],
 		openTitled: () => [],
-		refresh: () => undefined,
-		comment: () => undefined,
+		refresh: noop,
+		comment: noop,
 		hasComment: () => false,
 		bodyOf: () => "",
-		close: () => undefined,
+		close: noop,
 		fileIssue: (_args, input) => {
 			body = input;
 			return { status: 0, stdout: "Filed #9: https://x/9\n", stderr: "" };
 		},
 		stateOf: () => "open",
-		reopen: () => undefined,
+		reopen: noop,
 		linkBlocker: () => null,
 		readOpenBlocked: () => [],
 		readOpenBlockers: () => [],

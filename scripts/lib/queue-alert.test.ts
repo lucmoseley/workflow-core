@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { noop } from "./noop.js";
 import { queueAlertTender } from "./queue-alert.js";
 import { queueCrossings } from "./queue-gauge.js";
 import { queueBaseline } from "./queue-log.js";
@@ -65,7 +66,7 @@ describe("queueAlertTender", () => {
 					for (const f of open.values()) if (f.number === n) f.body = body;
 					return "refreshed";
 				},
-				addLabels: () => undefined,
+				addLabels: noop,
 				close: (n, comment) => {
 					calls.push(`close #${n}`);
 					comments.push(comment);
