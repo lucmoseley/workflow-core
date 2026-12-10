@@ -526,7 +526,7 @@ pooled with it as separate sessions.
 memcheck                                          # start here
 node scripts/check-kernel-stall.js --boot -1      # a VM that froze or died: did its kernel stall?
 cat ~/memwatch.log
-sudo journalctl -u earlyoom --no-pager | tail -20
+journalctl _SYSTEMD_UNIT=earlyoom.service --no-pager | tail -20
 dmesg | grep -i "killed process"
 ```
 

@@ -2,7 +2,12 @@
 const { spawn } = require("node:child_process");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
-const { flagValue, parseOrExit } = require("./lib/cli-args.js");
+const {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
@@ -17,6 +22,10 @@ const CORE_SCRIPTS = __dirname;
 const POOL_WIDTH = 4;
 
 const WRITERS = new Set(["band-drift", "history-trim", "orphaned-edits"]);
+
+const USAGE =
+	`usage: node ${scriptPath("status-report.js")} [--only <substring>] [--serial] [--write]\n` +
+	`  e.g. \`node ${scriptPath("status-report.js")} --only gates\``;
 
 /** @typedef {import("./lib/status-render.js").Result} Result */
 /** @typedef {import("./lib/workflow-core-config.js").StatusCheck} StatusCheck */
@@ -96,9 +105,7 @@ function run({ entry, dir, takesWrite }, write) {
 
 async function main() {
 	const { flags } = parseOrExit(process.argv.slice(2), {
-		usage:
-			`usage: node ${scriptPath("status-report.js")} [--only <substring>] [--serial] [--write]\n` +
-			`  e.g. \`node ${scriptPath("status-report.js")} --only gates\``,
+		usage: USAGE,
 		flags: { "--only": "value", "--serial": "boolean", "--write": "boolean" },
 	});
 	const onlyValue = flagValue(flags, "--only") ?? null;
@@ -107,10 +114,10 @@ async function main() {
 	const selected = onlyValue
 		? rows.filter(({ entry: [name] }) => name.includes(onlyValue))
 		: rows;
-	if (selected.length === 0) {
-		fail(`no checker matches --only ${String(onlyValue)}`);
-		process.exit(2);
-	}
+	if (selected.length === 0)
+		exitWith(
+			usageRefusal(USAGE, `no checker matches --only ${String(onlyValue)}`),
+		);
 
 	/** @type {Result[]} */
 	const results = [];

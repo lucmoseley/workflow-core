@@ -168,7 +168,7 @@ describe("grant-permission", () => {
 		const r = run(rule);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toBe(
-			`grant-permission: refused, settings untouched — ${JSON.stringify(rule)} is not a permission rule. Give a tool name, optionally with a non-empty parenthesised specifier, e.g. 'Bash(git status *)'.\n`,
+			`grant-permission: refused, settings untouched — ${JSON.stringify(rule)} is not a permission rule. Give a tool name, optionally with a non-empty parenthesised specifier, e.g. 'Bash(git status *)'.\n\nusage: grant-permission.js '<rule>' [--project]\n  <rule>     a tool name, optionally with a parenthesised specifier: 'Bash(git status *)'\n  --project  write the committed .claude/settings.json instead of .claude/settings.local.json\n`,
 		);
 		expect(fs.existsSync(local())).toBe(false);
 	});

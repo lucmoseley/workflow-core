@@ -67,8 +67,23 @@ describe("a saved table", () => {
 
 	it("refuses a table with no group row rather than read an empty disk", () => {
 		const r = runOn(HEADER);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("no group row");
+	});
+});
+
+describe("the command line", () => {
+	it("refuses an unknown flag with the usage, exit 2", () => {
+		const r = runInProcess(SCRIPT, ["--mnt", "/"], { cwd: dir });
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("unknown flag: --mnt");
+		expect(r.stderr).toContain("Usage: node ");
+	});
+
+	it("prints the usage for --help, exit 0", () => {
+		const r = runInProcess(SCRIPT, ["--help"], { cwd: dir });
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("Usage: node ");
 	});
 });
 
@@ -77,7 +92,7 @@ describe("a live mount", () => {
 		const r = runInProcess(SCRIPT, ["--mount", path.join(dir, "none")], {
 			cwd: dir,
 		});
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("no ext4 filesystem is mounted at");
 	});
 

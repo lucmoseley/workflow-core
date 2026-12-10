@@ -21,6 +21,8 @@ const { docCitation } = require("./script-path.js");
 // guess, #3082
 const INCIDENT_GAP_MS = 30 * 60 * 1000;
 
+// #7568
+const UNIT_MATCH = "_SYSTEMD_UNIT=earlyoom.service";
 const LINE = /^(\S+) \S+ earlyoom\[\d+\]: (.*)$/;
 const SIGNAL =
 	/^sending (SIG\w+) to process (\d+) uid (\d+) "(.*)": badness (-?\d+), VmRSS (\d+) MiB$/;
@@ -160,8 +162,7 @@ const isOver = (i, now) => now - Date.parse(i.last) > INCIDENT_GAP_MS;
  */
 function readJournal(sinceMs) {
 	const { stdout, why } = runJournalctl([
-		"-u",
-		"earlyoom",
+		UNIT_MATCH,
 		"--no-pager",
 		"-o",
 		"short-iso",
@@ -170,7 +171,7 @@ function readJournal(sinceMs) {
 	]);
 	return {
 		text: stdout,
-		why: why === null ? null : `journalctl -u earlyoom: ${why}`,
+		why: why === null ? null : `journalctl ${UNIT_MATCH}: ${why}`,
 	};
 }
 
@@ -520,7 +521,7 @@ ${i.kills
 
 ## What to find
 
-Why admission let memory run out. Start from \`journalctl -u earlyoom --since @${from} --until @${to}\`, then \`~/memwatch.log\` and \`~/memwatch-archive.log\` around ${localMinute(first)}: which sessions and suites were running, and what admitted them (${docCitation("environment.md")} §8).
+Why admission let memory run out. Start from \`journalctl ${UNIT_MATCH} --since @${from} --until @${to}\`, then \`~/memwatch.log\` and \`~/memwatch-archive.log\` around ${localMinute(first)}: which sessions and suites were running, and what admitted them (${docCitation("environment.md")} §8).
 
 ## Acceptance criteria
 

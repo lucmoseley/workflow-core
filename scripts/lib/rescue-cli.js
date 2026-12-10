@@ -1,31 +1,30 @@
 const { parseOrExit } = require("./cli-args");
+const { LIST_USAGE, SNAPSHOT_USAGE, STOP_USAGE } = require("./rescue-jobs.js");
 const { HAND_OFF_USAGE } = require("./rescue-takeover.js");
+const { PROBE_USAGE, TAKEOVER_USAGE } = require("./rescue-probe.js");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
-
-const HOLDER_USAGE = "(--issue <n> | --session <id>) [--interval <s>]";
 
 /** @type {Record<string, import("./cli-args").CommandSpec>} */
 const SUBCOMMANDS = {
 	list: {
-		usage: "usage: rescue-sessions.js list [--from <config-dir>] [--state S]",
+		usage: LIST_USAGE,
 		flags: { "--from": "value", "--state": "value" },
 	},
 	snapshot: {
-		usage:
-			"usage: rescue-sessions.js snapshot [--from <config-dir>] --out DIR [--ids a,b,c]",
+		usage: SNAPSHOT_USAGE,
 		flags: { "--from": "value", "--out": "value", "--ids": "value" },
 	},
 	stop: {
-		usage: "usage: rescue-sessions.js stop [--from <config-dir>] --ids a,b,c",
+		usage: STOP_USAGE,
 		flags: { "--from": "value", "--ids": "value" },
 	},
 	probe: {
-		usage: `usage: rescue-sessions.js probe ${HOLDER_USAGE}`,
+		usage: PROBE_USAGE,
 		flags: { "--issue": "value", "--session": "value", "--interval": "value" },
 	},
 	takeover: {
-		usage: `usage: rescue-sessions.js takeover ${HOLDER_USAGE} [--confirm-within <s>] [--despite SLOW|ASKING --reason "<text>"]`,
+		usage: TAKEOVER_USAGE,
 		flags: {
 			"--issue": "value",
 			"--session": "value",

@@ -50,7 +50,7 @@ const {
 } = require("./lib/chrome-profile.js");
 const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
 const { claudeBin } = require("./lib/claude-bin.js");
-const { parseOrExit } = require("./lib/cli-args.js");
+const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const { configDirs } = require("./lib/arbiter-store.js");
 const { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } = require("./lib/gate-judge-mode.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
@@ -89,17 +89,24 @@ function fail(message, code) {
 	process.exit(code);
 }
 
+/**
+ * @param {string} message
+ * @returns {never}
+ */
+function refuseUsage(message) {
+	return exitWith(usageRefusal(USAGE, `claude-child: ${message}`));
+}
+
 /** @param {string} seat */
 const isSeat = (seat) => configDirs().some((s) => realKey(s) === realKey(seat));
 
 /** @param {string | true | undefined} given */
 function seatOrFail(given) {
 	if (typeof given !== "string" || given === "")
-		fail(`--config-dir is required.\n${USAGE}`, 2);
+		refuseUsage("--config-dir is required.");
 	if (!isSeat(given))
-		fail(
+		refuseUsage(
 			`--config-dir '${given}' is not one of this machine's seats: ${configDirs().join(", ")}.`,
-			2,
 		);
 	return given;
 }
@@ -112,11 +119,10 @@ function seatOrFail(given) {
 function countOrFail(flag, given, max) {
 	const n = Number(given);
 	if (typeof given !== "string" || !/^\d+$/.test(given) || n < 1)
-		fail(`${flag} is a whole number from 1 to ${max}.`, 2);
+		refuseUsage(`${flag} is a whole number from 1 to ${max}.`);
 	if (n > max)
-		fail(
+		refuseUsage(
 			`${flag} is at most ${max} a child; split the task over several children.`,
-			2,
 		);
 	return n;
 }
@@ -124,13 +130,13 @@ function countOrFail(flag, given, max) {
 /** @param {string | true | undefined} given */
 function promptOrFail(given) {
 	if (typeof given !== "string" || given === "")
-		fail(`--prompt-file is required.\n${USAGE}`, 2);
+		refuseUsage("--prompt-file is required.");
 	try {
 		return fs.readFileSync(given, "utf8");
 	} catch (e) {
 		return fail(
 			`could not read the prompt file ${given} (${caught(e).message}).`,
-			2,
+			1,
 		);
 	}
 }
@@ -179,7 +185,7 @@ function emptyDir(name) {
 function timeoutOrFail(given) {
 	const ms = Number(given);
 	if (typeof given !== "string" || !/^\d+$/.test(given) || ms < 1)
-		fail("--timeout-ms is a whole number of milliseconds, 1 or more.", 2);
+		refuseUsage("--timeout-ms is a whole number of milliseconds, 1 or more.");
 	return ms;
 }
 
@@ -547,20 +553,17 @@ async function launchFor(seat) {
 /** @param {Record<string, string | true>} flags */
 async function runChromeClose(flags) {
 	if (flags["--config-dir"] !== undefined)
-		fail("chrome-close takes no --config-dir: a record names its seat.", 2);
+		refuseUsage("chrome-close takes no --config-dir: a record names its seat.");
 	const session = flags["--session"];
 	const forms = [session, flags["--sweep"], flags["--held"]];
 	if (forms.filter((f) => f !== undefined).length !== 1)
-		fail(
-			`chrome-close takes one of --session, --sweep or --held.\n${USAGE}`,
-			2,
-		);
+		refuseUsage("chrome-close takes one of --session, --sweep or --held.");
 	if (flags["--trap"] && session === undefined)
-		fail("--trap goes with --session.", 2);
+		refuseUsage("--trap goes with --session.");
 	let end;
 	if (session !== undefined) {
 		if (typeof session !== "string" || !UUID.test(session))
-			fail(`--session '${session}' is not a session id.`, 2);
+			refuseUsage(`--session '${session}' is not a session id.`);
 		end = await closeSession(session, {
 			trap: flags["--trap"] === true,
 			launchFor,
@@ -618,20 +621,18 @@ async function launchChrome(seat, flags) {
 function profileOrFail(given) {
 	if (given === undefined) return null;
 	if (typeof given !== "string" || !/^[A-Za-z0-9 ]+$/.test(given))
-		return fail(
+		return refuseUsage(
 			"--browser-profile is a Chrome profile directory, such as 'Profile 3'.",
-			2,
 		);
 	const read = readChromeProfiles();
 	if ("why" in read)
 		return fail(
 			`--browser-profile cannot be checked: ${read.why}, so no profile is known to be Chrome's.`,
-			2,
+			1,
 		);
 	if (!Object.hasOwn(read.profiles, given))
-		return fail(
+		return refuseUsage(
 			`--browser-profile '${given}' is not a profile in Chrome's Local State; its profiles are ${Object.keys(read.profiles).join(", ") || "none"}.`,
-			2,
 		);
 	return given;
 }

@@ -11,16 +11,8 @@
 # shellcheck source=scripts/lib/guard-root.sh
 source "${BASH_SOURCE[0]%/*}/guard-root.sh" 2>/dev/null
 declare -F gr_root >/dev/null 2>&1 || gr_root() { :; }
-# #2095
-declare -F gr_config_dir >/dev/null 2>&1 || gr_config_dir() {
-  if [[ -n "${CLAUDE_CONFIG_DIR+set}" ]]; then
-    printf -v "$1" '%s' "${CLAUDE_CONFIG_DIR:-.}"
-  elif [[ -n "${HOME+set}" ]]; then
-    printf -v "$1" '%s' "${HOME:+$HOME/}.claude"
-  else
-    printf -v "$1" '%s' ~/.claude
-  fi
-}
+# shellcheck source=scripts/lib/config-dir.sh
+source "${BASH_SOURCE[0]%/*}/config-dir.sh"
 
 gl_where() {
   local name="${0##*/}"
@@ -53,7 +45,7 @@ gl_project_dir() {
 
 gl_store_config_dir() {
   local own parent a b c key
-  gr_config_dir own
+  config_dir own
   own="${own%/}"
   parent="${own%/*}"
   [[ "$parent" == "$own" ]] && parent="."

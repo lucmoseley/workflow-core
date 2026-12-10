@@ -19,7 +19,6 @@ import {
 	launch,
 	type Ports,
 	plan,
-	refuse,
 	report as reportRuns,
 	run as runAll,
 } from "./run-arm.js";
@@ -70,8 +69,7 @@ function dispatch(ports: Ports, parsed: Parsed): number {
 	if (parsed.command === "plan") return plan(ports, parsed);
 	if (parsed.command === "launch") return launch(ports, parsed);
 	if (parsed.command === "run") return runAll(ports, parsed);
-	if (parsed.command === "report") return reportRuns(ports, parsed);
-	return refuse(ports, CLI.usage);
+	return reportRuns(ports, parsed);
 }
 
 function kit(o: KitOpts = {}) {
@@ -210,10 +208,30 @@ describe("plan", () => {
 				silent: [fs.realpathSync(silent)],
 				env: { WFC_CLAUDE_BIN: bin },
 			}).run(planArgs(root, "1"));
-			expect(r.code).toBe(2);
+			expect(r.code).toBe(1);
 			expect(r.err).toContain(why);
 			expect(fs.existsSync(path.join(root, "plan.json"))).toBe(false);
 		}
+	});
+
+	it("refuses a run count under 1 or a single --arm with exit 2 and the plan usage, writing nothing", () => {
+		const root = path.join(tmp, "p");
+		const k = kit();
+		const zero = planArgs(root, "1").map((a) => (a === "3" ? "0" : a));
+		const oneArm = planArgs(root, "1").slice(0, -4);
+		for (const [args, says] of [
+			[zero, "plan needs --root, --tasks and --runs, a whole number above 0"],
+			[
+				oneArm,
+				"--arm takes <name>=<rev>@<config dir>, exactly twice: one per arm",
+			],
+		] as const) {
+			const r = k.run([...args]);
+			expect(r.code).toBe(2);
+			expect(r.err).toContain(`${says}\n\nUsage: node `);
+			expect(r.err).toContain("run-arm-test.js plan --root <dir>");
+		}
+		expect(fs.existsSync(path.join(root, "plan.json"))).toBe(false);
 	});
 
 	it("refuses to overwrite a plan", () => {
@@ -221,7 +239,7 @@ describe("plan", () => {
 		const k = kit();
 		expect(k.run(planArgs(root, "1")).code).toBe(0);
 		const again = k.run(planArgs(root, "2"));
-		expect(again.code).toBe(2);
+		expect(again.code).toBe(1);
 		expect(again.err).toContain("a plan is written once");
 	});
 });
@@ -258,6 +276,24 @@ describe("launch", () => {
 				}),
 			);
 	};
+
+	it("refuses a pair the plan lacks, or a missing --issues, with exit 2 and the launch usage, starting nothing", () => {
+		const root = planned(path.join(tmp, "p"));
+		const k = kit();
+		for (const [args, says] of [
+			[launchArgs(root, "99"), "no such pair among 99: pairs run 1 to 6"],
+			[
+				launchArgs(root, "1").slice(0, -4),
+				"launch needs --root, --issues and --node-modules",
+			],
+		] as const) {
+			const r = k.run([...args]);
+			expect(r.code).toBe(2);
+			expect(r.err).toContain(`${says}\n\nUsage: node `);
+			expect(r.err).toContain("run-arm-test.js launch <pair>… --root <dir>");
+		}
+		expect(k.fake.launches).toHaveLength(0);
+	});
 
 	it("starts no pair where admission has fewer than two slots", () => {
 		const root = planned(path.join(tmp, "p"));
@@ -602,20 +638,47 @@ describe("run", () => {
 		}
 	});
 
-	it("refuses a running cap under one pair or between pairs, naming the floor", () => {
-		const root = planned(path.join(tmp, "p"));
-		for (const cap of ["1", "5"]) {
-			const r = kit(buildLoop()).run(runArgs(root, "--max-running", cap));
+	it.each([
+		[
+			["--max-running", "1"],
+			"--max-running takes a whole number of pairs' sessions, at least one pair's 2",
+		],
+		[
+			["--max-running", "5"],
+			"--max-running takes a whole number of pairs' sessions, at least one pair's 2",
+		],
+		[
+			["--ceiling-min", "39"],
+			"--ceiling-min takes minutes, at least 40, got 39",
+		],
+		[
+			["--pace-min", "-1"],
+			"--pace-min and --poll-sec take a number, at least 0",
+		],
+		[
+			["--poll-sec", "x"],
+			"--pace-min and --poll-sec take a number, at least 0",
+		],
+	])(
+		"refuses %j with exit 2, the message and the run usage, starting nothing",
+		(extra, says) => {
+			const root = planned(path.join(tmp, "p"));
+			const k = kit(buildLoop());
+			const r = k.run(runArgs(root, ...extra));
 			expect(r.code).toBe(2);
-			expect(r.err).toContain("at least one pair's 2");
-		}
-	});
+			expect(r.err).toContain(`${says}\n\nUsage: node `);
+			expect(r.err).toContain("run-arm-test.js run --root <dir>");
+			expect(k.fake.launches).toHaveLength(0);
+		},
+	);
 
-	it("refuses a ceiling under F11's p75 of 40 minutes", () => {
-		const root = planned(path.join(tmp, "p"));
-		const r = kit(buildLoop()).run(runArgs(root, "--ceiling-min", "39"));
+	it("refuses a run with no --root, --issues or --node-modules with exit 2, the message and the run usage", () => {
+		const r = kit(buildLoop()).run(["run"]);
 		expect(r.code).toBe(2);
-		expect(r.err).toContain("--ceiling-min");
+		expect(r.err).toContain(
+			"run needs --root, --issues and --node-modules\n\nUsage: node ",
+		);
+		expect(r.err).toContain("run-arm-test.js run --root <dir>");
 	});
 
 	it("starts and lists every pair through the plan's binary after PATH's claude moves to another version (#2289)", () => {
@@ -659,7 +722,7 @@ describe("run", () => {
 		for (const args of [runArgs(root), launchFirstArgs(root)]) {
 			const k = kit(buildLoop());
 			const r = k.run(args);
-			expect(r.code).toBe(2);
+			expect(r.code).toBe(1);
 			expect(r.err).toContain(`${FAKE_VERSION}, ${pinned}, is gone`);
 			expect(r.err).toContain(
 				"restore that version, or plan again under a new --root",
@@ -675,7 +738,7 @@ describe("run", () => {
 		for (const args of [runArgs(root), launchFirstArgs(root)]) {
 			const k = kit(buildLoop());
 			const r = k.run(args);
-			expect(r.code).toBe(2);
+			expect(r.code).toBe(1);
 			expect(r.err).toContain("plan.json records no CLI");
 			expect(k.fake.launches).toHaveLength(0);
 		}
@@ -686,7 +749,7 @@ describe("run", () => {
 		const { runs, extra } = seedLaunched(root, 42, 1);
 		const k = kit(buildLoop(extra));
 		const r = k.run(runArgs(root, "--ceiling-min", "40"));
-		expect(r.code).toBe(2);
+		expect(r.code).toBe(1);
 		expect(r.err).toContain("pair 1 is half-launched");
 		expect(r.out).toContain(
 			`${runs[0].id}: still going past the ceiling, stopped as hung`,
@@ -740,7 +803,7 @@ describe("run", () => {
 		const { runs } = seedLaunched(root, 0, 1);
 		const k = kit({ ...buildLoop(), clockStepMs: 30_000 });
 		const r = k.run(runArgs(root, "--limit-min", "1"));
-		expect(r.code).toBe(2);
+		expect(r.code).toBe(1);
 		expect(r.err).toContain("pair 1 is half-launched");
 		expect(r.out).toContain(`${runs[0].id}: stopped at the run's limit`);
 		expect(r.err).toContain(
@@ -764,7 +827,7 @@ describe("run", () => {
 		fs.writeFileSync(bad, "{}");
 		fs.rmSync(readPlan(root).cli.path);
 		const r = kit(buildLoop()).run(runArgs(root));
-		expect(r.code).toBe(2);
+		expect(r.code).toBe(1);
 		expect(r.err).toContain(`${bad} does not name its run`);
 		expect(r.err).toContain(
 			`${runs[0].id} may still be going: CLAUDE_CONFIG_DIR=${runs[0].configDir} claude stop j0`,
@@ -1030,6 +1093,9 @@ describe("report", () => {
 		for (const bad of ["0", "1", "x"]) {
 			const r = report([], ["--drop", bad]);
 			expect(r.code).toBe(2);
+			expect(r.err).toContain(
+				"report needs --root and --baseline, and --drop takes a fraction between 0 and 1\n\nUsage: node ",
+			);
 			expect(r.err).toContain("report --root <dir> --baseline <arm>");
 		}
 		expect(report([], ["--drop", "0.5"]).code).toBe(0);
@@ -1043,5 +1109,14 @@ describe("report", () => {
 				`--periods takes whole pair numbers above 1, got ${bad}`,
 			);
 		}
+	});
+
+	it("refuses a ceiling under 40 minutes with exit 2, the message and the report usage", () => {
+		const r = report([], ["--ceiling-min", "39"]);
+		expect(r.code).toBe(2);
+		expect(r.err).toContain(
+			"--ceiling-min takes minutes, at least 40, got 39\n\nUsage: node ",
+		);
+		expect(r.err).toContain("report --root <dir> --baseline <arm>");
 	});
 });

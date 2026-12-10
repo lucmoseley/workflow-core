@@ -1,4 +1,5 @@
 const { spawnRaw } = require("./child-spawn.js");
+const { psBin } = require("./ps-bin.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { hasNamedTestFiles } = require("./suite-launch.js");
 const {
@@ -203,11 +204,10 @@ function parsePsRows(text) {
 
 // guess, #5644
 const PS_TIMEOUT_MS = 5000;
-const PS_BIN = () => process.env.WFC_PS || "ps";
 
 /** @returns {{ ok: true, rows: PsRow[] } | { ok: false, error: string }} */
 function readPs() {
-	const r = spawnRaw(PS_BIN(), ["-eo", "pid=,args="], {
+	const r = spawnRaw(psBin(), ["-eo", "pid=,args="], {
 		timeout: PS_TIMEOUT_MS,
 	});
 	if (r.error) return { ok: false, error: r.error.message };
@@ -223,7 +223,6 @@ function readPs() {
 }
 
 module.exports = {
-	PS_BIN,
 	PS_TIMEOUT_MS,
 	DRAW_MARGIN_MB,
 	EARLYOOM_FLOOR_MB,

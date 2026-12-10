@@ -46,6 +46,7 @@ describe("source edges", () => {
 			targets(rel, fs.readFileSync(path.join(ROOT, rel), "utf8"), "source");
 		expect(real("scripts/lib/guard-log.sh")).toEqual([
 			"scripts/lib/guard-root.sh",
+			"scripts/lib/config-dir.sh",
 		]);
 		expect(real("scripts/lib/review-standards.sh")).toEqual([
 			"scripts/lib/guard-root.sh",

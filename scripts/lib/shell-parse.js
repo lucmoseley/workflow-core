@@ -13605,6 +13605,86 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
 	});
 }
 
+const MAPFILE_NAMES = new Set(["mapfile", "readarray"]);
+const MAPFILE_OPTION_RE = /^-t*(?:([duOnsCc])([\s\S]*))?$/;
+const NO_CALLBACK = Symbol("no callback");
+
+/**
+ * #7555
+ * @param {Pick<CommandRun, "words">} run
+ * @param {string[]} spans
+ * @param {Settlers} settlers
+ * @returns {ScriptRead | typeof NO_CALLBACK}
+ */
+function mapfileCallbackText({ words }, spans, settlers) {
+	const [first, ...rest] = words;
+	if (first === undefined) return NO_CALLBACK;
+	const head = settledWordText(first, spans, settlers.settleWord);
+	if (head === null || !MAPFILE_NAMES.has(head)) return NO_CALLBACK;
+	const callback = mapfileCallbackAt(
+		rest.map((w) => settledWordText(w, spans, settlers.settleWord)),
+	);
+	if (callback.kind === "none") return NO_CALLBACK;
+	if (callback.kind === "unread") return { text: null, unread: true };
+	const word = entryAt(rest, callback.at, "mapfile callback word");
+	return callbackRead(word, callback.skip, spans, settlers);
+}
+
+/**
+ * @typedef {{ kind: "found", at: number, skip: number } | { kind: "unread" } | { kind: "none" }} CallbackAt
+ */
+
+/** @param {(string | null)[]} texts @returns {CallbackAt} */
+function mapfileCallbackAt(texts) {
+	/** @type {CallbackAt} */
+	let callback = { kind: "none" };
+	for (let i = 0; i < texts.length; i++) {
+		const text = texts[i];
+		if (typeof text !== "string") return { kind: "unread" };
+		const option = mapfileOption(text);
+		if (option.kind === "end") break;
+		if (option.kind === "invalid") return { kind: "none" };
+		if (option.kind === "flags") continue;
+		const at = option.skip === 0 ? ++i : i;
+		if (at >= texts.length) return { kind: "none" };
+		if (option.letter === "C")
+			callback = { kind: "found", at, skip: option.skip };
+	}
+	return callback;
+}
+
+/**
+ * @param {string} text
+ * @returns {{ kind: "end" } | { kind: "invalid" } | { kind: "flags" } | { kind: "argument", letter: string, skip: number }}
+ */
+function mapfileOption(text) {
+	if (text === "--" || text === "-" || !text.startsWith("-"))
+		return { kind: "end" };
+	const option = MAPFILE_OPTION_RE.exec(text);
+	if (option === null) return { kind: "invalid" };
+	const [, letter, stuck = ""] = option;
+	if (letter === undefined) return { kind: "flags" };
+	const skip = stuck === "" ? 0 : text.length - stuck.length;
+	return { kind: "argument", letter, skip };
+}
+
+/**
+ * @param {string} word @param {number} skip @param {string[]} spans
+ * @param {Settlers} settlers
+ * @returns {ScriptRead}
+ */
+function callbackRead(word, skip, spans, settlers) {
+	const read = readScript([word], {
+		settlers,
+		spans,
+		join: joinedWords,
+		scriptFallback: (w) => literal(w, spans).text,
+	});
+	return read.text === null
+		? read
+		: { text: `${read.text.slice(skip)} 0 ''`, unread: true };
+}
+
 /**
  * #6790
  * @param {string} text
@@ -13706,6 +13786,9 @@ function firstRunScript(launched, run, cmd) {
 	];
 }
 
+/** @param {ScriptRead | symbol} read @returns {read is ScriptRead} */
+const isScriptRead = (read) => typeof read !== "symbol";
+
 /**
  * #6828, #6904, #7008
  * @param {CommandRun} run
@@ -13713,20 +13796,19 @@ function firstRunScript(launched, run, cmd) {
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
-	const evaled = evalText(run, cmd.spans, cmd, { keepUnsettled: true });
+	const sameShell = [
+		evalText(run, cmd.spans, cmd, { keepUnsettled: true }),
+		mapfileCallbackText(run, cmd.spans, cmd),
+	].filter(isScriptRead);
 	const context = buildRunContext(run, cmd);
 	const shellLaunch = () => run.launched?.innermost ?? cmd.shellLaunch();
 	return [
-		...(evaled === NOT_EVAL
-			? []
-			: [
-					{
-						...evaled,
-						callerScope: cmd.evalScope(),
-						...context,
-						launch: shellLaunch(),
-					},
-				]),
+		...sameShell.map((read) => ({
+			...read,
+			callerScope: cmd.evalScope(),
+			...context,
+			launch: shellLaunch(),
+		})),
 		...(run.stdinScriptUnread
 			? [
 					{

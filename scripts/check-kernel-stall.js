@@ -4,6 +4,7 @@ const { spawnRaw } = require("./lib/child-spawn.js");
 const fs = require("node:fs");
 const zlib = require("node:zlib");
 const { runCheck } = require("./lib/check");
+const { dmesgBin } = require("./lib/dmesg-bin.mts");
 const {
 	readBoots,
 	runBoundedRead,
@@ -12,6 +13,7 @@ const {
 const { REAL_PROC } = require("./lib/proc-root.mts");
 const { docPath } = require("./lib/script-path.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
+const { wevtutilBin } = require("./lib/windows-host.js");
 
 /** @typedef {{ runtime: number, busy: number }} Clock */
 
@@ -62,7 +64,7 @@ const readers = (boot) => ({
 	},
 	dmesg: {
 		name: "dmesg",
-		read: () => runBoundedRead(process.env.WFC_DMESG || "dmesg", ["-T"]).stdout,
+		read: () => runBoundedRead(dmesgBin(), ["-T"]).stdout,
 		time: (/** @type {string} */ line) =>
 			(line.match(/^\[([^\]]+)\]/)?.[1] ?? "").replace(/\s+/g, " "),
 	},
@@ -252,7 +254,7 @@ function readKernelHz() {
  */
 function readWindowsBoots() {
 	const res = spawnRaw(
-		process.env.WFC_WEVTUTIL || "wevtutil.exe",
+		wevtutilBin(),
 		[
 			"qe",
 			"System",
