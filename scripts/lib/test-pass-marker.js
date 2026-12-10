@@ -25,7 +25,7 @@ const { readTreeIds, isSameContent } = require("./content-ids.js");
  *   fileFilters?: string[], changed?: string|boolean|null, admissible?: boolean,
  *   viaChanged?: boolean, touched?: boolean, resolvedFiles?: number,
  *   leftOut?: string[], boundedFrom?: number, touchedBase?: TouchedBase,
- *   wholeSlot?: boolean, full?: "flag"|"stale-manifest"|"dependency-root",
+ *   wholeSlot?: boolean, full?: "flag",
  *   fullCause?: "push-gate"|"coverage"|"empty-diff"|"sha-moved"|"rule-edit"|"other"|null,
  *   shard?: {index: number, count: number},
  *   failures?: {file: string, tests: string[]}[], errors?: number}} Scope
@@ -71,7 +71,7 @@ const IMPORTABLE = /\.(?:[cm]?[jt]sx?|json)$/;
 
 const RETEST_FLAG = "--retest";
 
-const FULL_REASONS = ["flag", "stale-manifest", "dependency-root"];
+const FULL_REASONS = ["flag"];
 
 const TOUCHED_BASES = /** @type {const} */ (["merge-base", "head"]);
 /** @typedef {(typeof TOUCHED_BASES)[number]} TouchedBase */
