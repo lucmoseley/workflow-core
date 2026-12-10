@@ -52,10 +52,10 @@ function recordToLog(row: BiomeWait): string | null {
 }
 
 const biomeWaitMs = (): number =>
-	Math.min(
-		envNumber("WFC_BIOME_WAIT_MS", BIOME_WAIT_MS, { allowZero: true }),
-		BIOME_WAIT_MS,
-	);
+	envNumber("WFC_BIOME_WAIT_MS", BIOME_WAIT_MS, {
+		allowZero: true,
+		below: BIOME_WAIT_MS,
+	});
 
 function buildUnchargedPeer({
 	pid: self,

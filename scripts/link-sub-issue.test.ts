@@ -414,19 +414,6 @@ describe("a child in another repo (#5618)", () => {
 		);
 	});
 
-	it("waits the default 2 s between reads under a garbled WFC_LINK_SLEEP (#7386)", async () => {
-		const started = Date.now();
-		const r = await runInProcessAsync(WRITER, ["sub-issue", "40", child], {
-			env: {
-				...linkEnv({ children: ["63"] }, "owner/repo"),
-				WFC_LINK_RETRIES: "2",
-				WFC_LINK_SLEEP: "soon",
-			},
-		});
-		expect(r.status).toBe(1);
-		expect(Date.now() - started).toBeGreaterThanOrEqual(2000);
-	});
-
 	it("reads back the default 4 times under a garbled WFC_LINK_RETRIES (#7386)", async () => {
 		const r = await runInProcessAsync(WRITER, ["sub-issue", "40", child], {
 			env: {

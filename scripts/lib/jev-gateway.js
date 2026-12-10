@@ -63,7 +63,7 @@ const SWEEP_MS = 5000;
  * @returns {number}
  */
 function budgetFromEnv(name, ceiling) {
-	return Math.min(envNumber(name, ceiling, { integer: true }), ceiling);
+	return envNumber(name, ceiling, { integer: true, below: ceiling });
 }
 
 /** @returns {number} */
