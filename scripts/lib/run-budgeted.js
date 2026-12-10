@@ -7,6 +7,7 @@ const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
 const { noop } = require("./noop.js");
+const { envNumber } = require("./env-number.mts");
 
 // guess, #3923
 const HOOK_GRACE_MS = 10_000;
@@ -70,10 +71,9 @@ function parseRun(argv) {
 			budgetMs: Number(budgetRaw),
 			killAfterMs: Number(killAfterRaw),
 		};
-	const limitS = process.env.WFC_HOOK_LIMIT_S;
 	return {
 		...run,
-		budgetMs: limitS ? Number(limitS) * 1000 : HOOK_LIMIT_MS,
+		budgetMs: envNumber("WFC_HOOK_LIMIT_S", HOOK_LIMIT_MS / 1000) * 1000,
 		killAfterMs: HOOK_GRACE_MS,
 	};
 }

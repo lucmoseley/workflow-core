@@ -11,7 +11,7 @@ const { caught } = require("./caught.js");
 const { claudeBin } = require("./claude-bin.js");
 const { killGroup } = require("./grouped-child.js");
 const { budgetMs } = require("./hook-deadline.js");
-const { capMs } = require("./cap-ms.js");
+const { envNumber } = require("./env-number.mts");
 const { buildSeatEnv } = require("./seat-claude.js");
 const { signalStatus } = require("./signal-status.js");
 const { seatDir } = require("./config-dir.js");
@@ -47,8 +47,9 @@ const QUOTE_CHARS = 200;
 const oracleCall = () => `\`${claudeBin()} agents --json\``;
 
 // guess, lucmoseley/mantahostels#1900
-const oracleTimeoutMs = () => capMs("WFC_ORACLE_TIMEOUT_MS", 10_000);
-const oracleRetryTimeoutMs = () => capMs("WFC_ORACLE_RETRY_TIMEOUT_MS", 20_000);
+const oracleTimeoutMs = () => envNumber("WFC_ORACLE_TIMEOUT_MS", 10_000);
+const oracleRetryTimeoutMs = () =>
+	envNumber("WFC_ORACLE_RETRY_TIMEOUT_MS", 20_000);
 
 const READ_EVERY_DIR = `
 out=$1 bin=$2 blocks=$3

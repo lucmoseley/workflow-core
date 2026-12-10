@@ -61,6 +61,7 @@ const {
 	idNumber,
 	parseHighWaterMark,
 } = require("./lib/doc-map.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 // lucmoseley/mantahostels#411
 // lucmoseley/mantahostels#1960
@@ -1301,7 +1302,7 @@ const WAIT_ORACLE_EVERY_S = 30;
 const WAIT_CEILING_S = 30 * 60;
 
 // #540 guess
-const WAIT_POLL_S = Number(process.env.WFC_ARBITER_WAIT_POLL_S) || 2;
+const WAIT_POLL_S = envNumber("WFC_ARBITER_WAIT_POLL_S", 2);
 
 /**
  * @typedef {object} WaitRun

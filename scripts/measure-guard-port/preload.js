@@ -2,13 +2,17 @@ const cp = require("node:child_process");
 const fs = require("node:fs");
 const mod = require("node:module");
 const { ignoreFailure } = require("../lib/caught.js");
+const { envNumber } = require("../lib/env-number.mts");
 
 const FORK_WORKER_DEPTH = 2;
 // guess, #2783
 const ARGS_KEPT = 5;
 const ARG_CHARS_KEPT = 120;
 
-const depth = Number(process.env.WFC_GUARD_SHARE_DEPTH || 0);
+const depth = envNumber("WFC_GUARD_SHARE_DEPTH", 0, {
+	allowZero: true,
+	integer: true,
+});
 process.env.WFC_GUARD_SHARE_DEPTH = String(depth + 1);
 const OUT = process.env.WFC_GUARD_SHARE_OUT;
 
