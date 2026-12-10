@@ -77,6 +77,22 @@ if [[ "$have" != "$want" ]]; then
   }
 fi
 
+# #7482
+UX_KEY='HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+active_hours() {
+  "$PS" -NoProfile -Command "\$s = Get-ItemProperty '$UX_KEY' -ErrorAction SilentlyContinue; '' + \$s.ActiveHoursStart + '-' + \$s.ActiveHoursEnd + '-' + \$s.SmartActiveHoursState" | tr -d '\r'
+}
+if [[ "$(active_hours)" != "14-8-0" ]]; then
+  echo "Setting Windows Update active hours to 14:00-08:00 elevated: accept the UAC prompt on the Windows desktop."
+  set_cmd="foreach (\$p in @(@('ActiveHoursStart',14),@('ActiveHoursEnd',8),@('SmartActiveHoursState',0))) { Set-ItemProperty -Path '$UX_KEY' -Name \$p[0] -Value \$p[1] -Type DWord }"
+  set_b64="$(printf '%s' "$set_cmd" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)"
+  "$PS" -NoProfile -Command "Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '-NoProfile','-EncodedCommand','$set_b64'" || true
+  [[ "$(active_hours)" == "14-8-0" ]] || {
+    echo "error: active hours read '$(active_hours)', not 14-8-0 - was the UAC prompt declined?" >&2
+    exit 1
+  }
+fi
+
 node_bin="$(command -v node)"
 unit_path=""
 for bin in node claude gh; do
@@ -131,6 +147,7 @@ Installed. It checks every 2 minutes and stays silent unless a wedge is found.
 
   Activity log : %LOCALAPPDATA%\\wsl-interop-watchdog.log  (only written on a detection)
   Compaction   : %LOCALAPPDATA%\\wsl-compact.log; check with: node $repo/scripts/check-wsl-disk.js
+  Restarts     : %LOCALAPPDATA%\\wsl-restart-window.log  (a pending update restart, taken 11:00-14:00)
   Remove with  : schtasks.exe /Delete /TN "$TASK_NAME" /F
                  schtasks.exe /Delete /TN "$COMPACT_TASK" /F
                  systemctl --user disable --now wsl-disk-compaction.timer
