@@ -11,6 +11,7 @@ export interface RowFixture {
 }
 
 const env = (name: string) => ["process", "env", name].join(".");
+const envKey = (name: string) => `env[${JSON.stringify(name)}]`;
 const envWrite = (name: string) => `${env(name)} = "x";\n`;
 const GH = ["g", "h"].join("");
 
@@ -209,7 +210,7 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 				"scripts/b.js": `const sid = ${env("CLAUDE_CODE_SESSION_ID")};\n`,
 			},
 			added: {
-				".claude/skills/s/scripts/c.js": `const sid = env[${JSON.stringify("CLAUDE_CODE_SESSION_ID")}];\n`,
+				".claude/skills/s/scripts/c.js": `const sid = ${envKey("CLAUDE_CODE_SESSION_ID")};\n`,
 			},
 		},
 	},
