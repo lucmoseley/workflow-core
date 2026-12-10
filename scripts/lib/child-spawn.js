@@ -1,6 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
-const { childVerdict } = require("./child-failure.js");
+const { childVerdict, withoutLateEpipe } = require("./child-failure.js");
 
 // guess, #5529
 const CHILD_TIMEOUT_MS = 120 * 1000;
@@ -16,11 +16,13 @@ const CHROME_TIMEOUT_MS_A_PAGE = 300_000;
 function spawnRaw(file, args, opts) {
 	let r;
 	try {
-		r = spawnSync(file, args, {
-			encoding: "utf8",
-			maxBuffer: CHILD_MAX_BUFFER,
-			...opts,
-		});
+		r = withoutLateEpipe(
+			spawnSync(file, args, {
+				encoding: "utf8",
+				maxBuffer: CHILD_MAX_BUFFER,
+				...opts,
+			}),
+		);
 	} catch (e) {
 		const error = e instanceof Error ? e : new Error(String(e));
 		return { status: null, stdout: "", stderr: "", error };
