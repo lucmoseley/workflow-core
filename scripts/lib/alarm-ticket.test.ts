@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { alarmTicketTender } from "./alarm-ticket.js";
+import { noop } from "./noop.js";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -30,7 +31,7 @@ it("ticks the criterion before closing the ticket once main moves", () => {
 				calls.push(`refresh #${n}`);
 				return "refreshed";
 			},
-			addLabels: () => undefined,
+			addLabels: noop,
 			close: (n, comment) => {
 				calls.push(`close #${n}: ${comment}`);
 			},

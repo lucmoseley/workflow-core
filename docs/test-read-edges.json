@@ -75551,6 +75551,7 @@
 			"scripts/lib/call-cost-harness.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
+			"scripts/lib/guard-dispatch.test.ts",
 			"scripts/lib/guard-fires.test.ts",
 			"scripts/lib/host-root.test.ts",
 			"scripts/lib/lander-on-push.test.ts",

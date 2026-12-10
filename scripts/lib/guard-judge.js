@@ -5,7 +5,7 @@ const path = require("node:path");
 
 const { CORE_FAULT_TEXT } = require("./core-fault.js");
 const { noop } = require("./noop.js");
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { watchRepoFault } = require("./refuse-on-throw.js");
 const { withGitReadMemo, withoutGitReadMemo } = require("./git-read-memo.js");
 const { withScriptParseMemo } = require("./script-parse-memo.mts");
@@ -111,7 +111,41 @@ function judgeAndMerge(cores, env) {
 				writeOverflow(overflow(), dropped, env.logFor("guard-dispatch")),
 			),
 		});
-	return { output: merge(parts), latches };
+	return { output: withChainNotice(merge(parts), payload), latches };
+}
+
+const CHAIN_NOTICE =
+	"Nothing in this command ran: the refusal dropped all of it, the steps no guard named included. Rerun those too, not just the corrected step.";
+
+/**
+ * #7513
+ * @param {Output | null} output
+ * @param {Record<string, unknown>} payload
+ * @returns {Output | null}
+ */
+function withChainNotice(output, payload) {
+	if (
+		output?.permissionDecision !== "deny" ||
+		payload.hook_event_name !== "PreToolUse" ||
+		payload.tool_name !== "Bash"
+	)
+		return output;
+	const command = subjectFor(payload, { field: "command" });
+	if (command === null || !holdsSeveral(command)) return output;
+	return {
+		...output,
+		permissionDecisionReason: `${output.permissionDecisionReason}${JOIN}${CHAIN_NOTICE}`,
+	};
+}
+
+/**
+ * @param {string} command
+ */
+function holdsSeveral(command) {
+	return orFallback(
+		() => require("./shell-parse.js").countSteps(command) > 1,
+		true,
+	);
 }
 
 /**

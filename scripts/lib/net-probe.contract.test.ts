@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { main, probeNetwork } from "./net-probe.js";
 import { NET_PROBE_OFFLINE_LINE, writeNetProbeFake } from "./net-probe-fake.ts";
+import { noop } from "./noop.js";
 
 type Lookup = NonNullable<NonNullable<Parameters<typeof main>[0]>["lookup"]>;
 
@@ -67,7 +68,7 @@ it("prints the refused line when nothing listens on the port", async () => {
 });
 
 it("prints the no-answer line when the lookup never answers", async () => {
-	const silent: Lookup = () => undefined;
+	const silent: Lookup = noop;
 	expect(await main({ lookup: silent, timeoutMs: 10 })).toBe(
 		"api.anthropic.com gave no answer in 10 ms",
 	);

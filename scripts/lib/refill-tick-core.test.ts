@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { ADMISSION_VERDICT, buildAdmission } from "./admission-verdict-fake.ts";
 import { syntheticStopAt } from "./block-cause.js";
+import { noop } from "./noop.js";
 import {
 	fakeIo as blockFake,
 	type JobState,
@@ -152,8 +153,8 @@ function fakeIo(
 		readConfiguredSeats: () => [SEAT],
 		readIncluded: () => [WFC],
 		servedRoots: (scope) => ({ roots: scope.repos, dropped: [] }),
-		previewReap: recorded("previewReap", () => undefined),
-		reap: recorded("reap", () => undefined),
+		previewReap: recorded("previewReap", noop),
+		reap: recorded("reap", noop),
 		readManagerRestart: recorded("readManagerRestart", () => null),
 		readCurrentBootId: () => null,
 		readState: recorded("readState", () => onDisk((s) => s)),
@@ -165,17 +166,17 @@ function fakeIo(
 		})),
 		stopNeverStarted: recorded("stopNeverStarted", () => []),
 		hasConfig: () => true,
-		superviseLanding: recorded("superviseLanding", () => undefined),
-		levelMain: recorded("levelMain", () => undefined),
-		startWarmPass: recorded("startWarmPass", () => undefined),
-		startReapPass: recorded("startReapPass", () => undefined),
-		retireContainers: recorded("retireContainers", () => undefined),
-		runMachineChild: recorded("runMachineChild", () => undefined),
+		superviseLanding: recorded("superviseLanding", noop),
+		levelMain: recorded("levelMain", noop),
+		startWarmPass: recorded("startWarmPass", noop),
+		startReapPass: recorded("startReapPass", noop),
+		retireContainers: recorded("retireContainers", noop),
+		runMachineChild: recorded("runMachineChild", noop),
 		tendHolds: recorded("tendHolds", () => []),
 		readListing: recorded("readListing", () => ({ agents: [], why: null })),
 		recordListedOverflowSessions: recorded(
 			"recordListedOverflowSessions",
-			() => undefined,
+			noop,
 		),
 		stopOverAllowance: recorded("stopOverAllowance", () => []),
 		blockIo: () => {
@@ -186,15 +187,15 @@ function fakeIo(
 			return { ...recordPorts(base, "blockIo."), log: base.log };
 		},
 		readSwapHold: () => NO_HOLD,
-		sendHoldNotices: recorded("sendHoldNotices", () => undefined),
+		sendHoldNotices: recorded("sendHoldNotices", noop),
 		readProgress: recorded("readProgress", () => ({ acts: {} })),
 		readLoopLastActAt: () => ({}),
 		readThroughput: () => NO_THROUGHPUT,
 		readCause: () => UNREAD,
-		tendClosedParks: recorded("tendClosedParks", () => undefined),
-		actOnOutside: recorded("actOnOutside", () => undefined),
+		tendClosedParks: recorded("tendClosedParks", noop),
+		actOnOutside: recorded("actOnOutside", noop),
 		releaseAwayParks: recorded("releaseAwayParks", (launches) => launches),
-		attachProbeParks: recorded("attachProbeParks", () => undefined),
+		attachProbeParks: recorded("attachProbeParks", noop),
 		readLiftedHolds: recorded("readLiftedHolds", () => []),
 		typecheckPeakMb: () => 0,
 		readFreeSlots: recorded("readFreeSlots", () => ({
@@ -204,7 +205,7 @@ function fakeIo(
 		readSeats: recorded("readSeats", () => ({ seats: [sized], probes: [] })),
 		probeDueSeats: recorded("probeDueSeats", () => []),
 		seatBudget: () => ({ why: "none" }),
-		startDueConsoleReads: recorded("startDueConsoleReads", () => undefined),
+		startDueConsoleReads: recorded("startDueConsoleReads", noop),
 		capSizer: () => () => null,
 		readGateJudgements: () => [],
 		readTickHolds: () => ({ holds: [] }),
@@ -231,10 +232,10 @@ function fakeIo(
 		updateState: recorded("updateState", onDisk),
 		readOmittedDirs: () => [],
 		readArgv: () => null,
-		dropSettledLifted: recorded("dropSettledLifted", () => undefined),
-		dropManagerRestart: recorded("dropManagerRestart", () => undefined),
-		appendTick: recorded("appendTick", () => undefined),
-		appendBreakerEvents: recorded("appendBreakerEvents", () => undefined),
+		dropSettledLifted: recorded("dropSettledLifted", noop),
+		dropManagerRestart: recorded("dropManagerRestart", noop),
+		appendTick: recorded("appendTick", noop),
+		appendBreakerEvents: recorded("appendBreakerEvents", noop),
 		...recordPorts(over),
 	};
 	return { io, calls, writes, lines, disk: () => onDisk((s) => s) };

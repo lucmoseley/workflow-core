@@ -9,6 +9,7 @@ import { freshSandbox } from "./arbiter-testkit.ts";
 import { decide } from "./dispatch-rewrite.js";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { noop } from "./noop.js";
 import { runInProcessAsync } from "./run-in-process.js";
 
 const FILE = "/repo/.claude/tmp/agents/d-0badf00d.md";
@@ -349,9 +350,9 @@ describe("a routed-away session, in either mode (#4992)", () => {
 				hasRoute: () => false,
 				recordRoute: () => undefined,
 				makeDir: () => true,
-				markReviewInFlight: () => undefined,
+				markReviewInFlight: noop,
 				isFile: () => false,
-				log: () => undefined,
+				log: noop,
 				ruleText: (id: string) => `rule ${id}`,
 			}),
 		);

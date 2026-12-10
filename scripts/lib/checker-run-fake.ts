@@ -1,4 +1,5 @@
 import type { CheckerRun } from "./checker-run.js";
+import { noop } from "./noop.js";
 
 const buildFrame = (checker: string, outcome: string, summary: string) => ({
 	checker,
@@ -66,7 +67,7 @@ export function checkerFake(envelopes: Record<string, object>) {
 		runChecker: (script: string) => runOf(script),
 		startChecker: (script: string) => ({
 			settle: async () => runOf(script),
-			stop: () => undefined,
+			stop: noop,
 		}),
 	};
 }
