@@ -9411,6 +9411,123 @@ describe("walkGit — a top-level exec -c launches its shell with no exported na
 	);
 });
 
+describe("walkGit — an env clear before a launch reaches git's own reads (#7255)", () => {
+	const pushTreeOrLogged = (command: string) => {
+		const run = walkGitWith(
+			`cd ${SHARED}; ${command}`,
+			{ subs: ["push"], noun: "push", scope: "repo", unwrap: true },
+			{},
+		);
+		return run.logged.length > 0 ? "logged" : run.calls[0]?.tree;
+	};
+	const exportD = `export D=${WORKTREE};`;
+	const exportGitDir = `export GIT_DIR=${WORKTREE}/.git;`;
+	const dashC = `git -C "$D" push`;
+	const gitDirOfD = `GIT_DIR="$D/.git" git push`;
+	const path = "PATH=/usr/bin";
+
+	const cases: [string, string, string, string][] = [
+		[exportD, `exec -c bash -c '${dashC}'`, `bash -c '${dashC}'`, "logged"],
+		[
+			exportD,
+			`exec -c bash -c '${gitDirOfD}'`,
+			`bash -c '${gitDirOfD}'`,
+			"logged",
+		],
+		[exportGitDir, `exec -c bash -c 'git push'`, `bash -c 'git push'`, SHARED],
+		[exportGitDir, "exec -c git push", "git push", SHARED],
+		[
+			exportD,
+			`env -i ${path} bash -c '${dashC}'`,
+			`env ${path} bash -c '${dashC}'`,
+			"logged",
+		],
+		[
+			exportD,
+			`env -i ${path} bash -c '${gitDirOfD}'`,
+			`env ${path} bash -c '${gitDirOfD}'`,
+			"logged",
+		],
+		[
+			exportGitDir,
+			`env -i ${path} bash -c 'git push'`,
+			`env ${path} bash -c 'git push'`,
+			SHARED,
+		],
+		[exportGitDir, `env -i ${path} git push`, `env ${path} git push`, SHARED],
+		[
+			exportD,
+			`env -u D bash -c '${dashC}'`,
+			`env -u X bash -c '${dashC}'`,
+			"logged",
+		],
+		[
+			exportD,
+			`env -u D bash -c '${gitDirOfD}'`,
+			`env -u X bash -c '${gitDirOfD}'`,
+			"logged",
+		],
+		[
+			exportGitDir,
+			`env -u GIT_DIR bash -c 'git push'`,
+			`env -u X bash -c 'git push'`,
+			SHARED,
+		],
+		[exportGitDir, "env -u GIT_DIR git push", "env -u X git push", SHARED],
+		[
+			`bash -c $'${exportGitDir}`,
+			`exec -c bash -c \\'git push\\''`,
+			`bash -c \\'git push\\''`,
+			SHARED,
+		],
+		[`bash -c $'${exportGitDir}`, "exec -c git push'", "git push'", SHARED],
+		[
+			`bash -c $'${exportGitDir}`,
+			"env -u GIT_DIR git push'",
+			"git push'",
+			SHARED,
+		],
+	];
+
+	it.each(cases)(
+		"walks the tree bash runs git in, or logs it: %s %s",
+		(outer, cleared, _kept, expected) => {
+			expect(pushTreeOrLogged(`${outer} ${cleared}`)).toBe(expected);
+		},
+	);
+
+	it.each(cases.map(([outer, , kept]) => `${outer} ${kept}`))(
+		"walks the exported tree without the clear: %s",
+		(command) => {
+			expect(pushTreeOrLogged(command)).toBe(WORKTREE);
+		},
+	);
+
+	it.each([
+		[`D=${WORKTREE}; bash -c '${dashC}'`, "logged"],
+		[`${exportD} bash -c 'D=${SHARED}; ${dashC}'`, SHARED],
+		[`${exportD} bash -c 'unset D; ${dashC}'`, "logged"],
+		[`${exportGitDir} bash -c 'GIT_DIR=/z; git push'`, "logged"],
+		[`${exportGitDir} bash -c 'unset GIT_DIR; git push'`, "logged"],
+		[`${exportGitDir} bash -c 'f() { unset GIT_DIR; }; git push'`, "logged"],
+		[`${exportGitDir} bash -c '(unset GIT_DIR); git push'`, "logged"],
+		[`${exportGitDir} bash -c 'unset GIT_DIR | cat; git push'`, "logged"],
+		[
+			`${exportGitDir} bash -c '(export -n GIT_DIR); bash -c "git push"'`,
+			"logged",
+		],
+		[
+			`export D=/q; bash -c 'D=${WORKTREE}; env GIT_DIR=$D/.git bash -c "git push"'`,
+			"logged",
+		],
+	])(
+		"reads a launched script's names as that script holds them: %s",
+		(command, tree) => {
+			expect(pushTreeOrLogged(command)).toBe(tree);
+		},
+	);
+});
+
 describe("the unresolved-tree record's fourth field (#320)", () => {
 	const details = (command: string) =>
 		walkGitRun(command, {}, ELSEWHERE).details;
