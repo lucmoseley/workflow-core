@@ -120,6 +120,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"lib/json-shape.mts",
 			"lib/line-scan.js",
 			"lib/list-entry.mts",
+			"lib/local-requires.js",
 			"lib/machine-mirrored-rules.js",
 			"lib/main-checkout.js",
 			"lib/marker-line.js",
@@ -157,7 +158,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"lib/workflow-core-config.js",
 			"lib/write-fd.js",
 		]);
-		expect(r.children).toEqual(["git -C"]);
+		expect(r.children).toEqual(["git -C", "git -C", "git -C", "git -C"]);
 	});
 
 	it("starts these children for a commit that changes one measured guard", () => {
