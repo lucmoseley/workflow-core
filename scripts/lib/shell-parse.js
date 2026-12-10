@@ -5489,25 +5489,36 @@ function harvestExportValue(scope, { w, text, name }, how) {
 		text === name
 			? how.prefix.findLastIndex((p) => assignedName(p, scope.spans) === name)
 			: -1;
+	const word = how.prefix[at];
 	if (m !== null && requiredGroup(m, 1, ASSIGNMENT) === name && how.valued)
 		harvest(scope, [w], how.sure, how.expansion);
-	else if (at === -1) harvestUnvalued(scope, name, how.unsets || text !== name);
-	else harvestPrefixWord(scope, how, at);
+	else if (word === undefined)
+		harvestUnvalued(scope, name, how.unsets || text !== name);
+	else
+		harvestPrefixWord(scope, how, {
+			earlier: how.prefix.slice(0, at),
+			word,
+		});
 }
 
 /**
- * @param {Scope} scope @param {{ expansion: Scope, prefix: string[],
- *   prefixSure: boolean }} how @param {number} at
+ * @param {Scope} scope @param {{ expansion: Scope, prefixSure: boolean }} how
+ * @param {{ earlier: string[], word: string }} prefixed
  */
-function harvestPrefixWord(scope, { expansion, prefix, prefixSure }, at) {
-	const word = prefix[at] ?? "";
-	if (!ASSIGNMENT.test(word)) {
-		harvestUnvalued(scope, assignedName(word, scope.spans), true);
-		return;
-	}
+function harvestPrefixWord(
+	scope,
+	{ expansion, prefixSure },
+	{ earlier, word },
+) {
 	const before = buildScratchScope(expansion, copyVars(expansion));
-	harvest(before, prefix.slice(0, at), true);
-	harvest(scope, [word], prefixSure, before);
+	for (const w of earlier) harvestPrefixed(before, w, true, before);
+	harvestPrefixed(scope, word, prefixSure, before);
+}
+
+/** @param {Scope} scope @param {string} w @param {boolean} sure @param {Scope} expansion */
+function harvestPrefixed(scope, w, sure, expansion) {
+	if (ASSIGNMENT.test(w)) harvest(scope, [w], sure, expansion);
+	else harvestUnvalued(scope, assignedName(w, scope.spans), true);
 }
 
 /**
