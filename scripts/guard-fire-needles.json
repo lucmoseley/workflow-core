@@ -676,10 +676,10 @@
 					"text": "NEVER RUN A RECURSIVE `find`/`grep`/watch ACROSS `node_modules`"
 				},
 				{
-					"id": "artefact-supplied",
+					"id": "dispatch-lines-missing",
 					"core": "guard-dispatch-rewrite",
-					"kind": "warn",
-					"text": "so the dispatch hook gave it one"
+					"kind": "deny",
+					"text": "added to the end of its prompt, as written"
 				},
 				{
 					"id": "burn-remap",

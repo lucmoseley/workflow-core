@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
+import { requiredGroup } from "./regex-group.mts";
 import { reviewSuffix } from "./review-suffix.js";
 
 // guess (#7432): 16^6 tags make a clash between two of one session's dispatches 1 in ~16.8 million
 const TAG_LENGTH = 6;
 const TAG_RE = new RegExp(`^-[0-9a-f]{${TAG_LENGTH}}$`);
-const STEM_LINE_RE = /^Scratch stem: `[^`\n]*`\..*$\n?/gm;
+const STEM_LINE_RE = /^Scratch stem: `([^`\n]*)`\./gm;
 
 export function scratchStem(
 	session: string,
@@ -14,18 +15,19 @@ export function scratchStem(
 	return `${reviewSuffix(session).slice(1)}-${tag}`;
 }
 
-const buildStemLine = (stem: string, paths: (text: string) => string) =>
+export const stemLine = (stem: string, paths: (text: string) => string) =>
 	paths(
 		`Scratch stem: \`${stem}\`. End every scratch file name you choose in \`-${stem}\` before the extension — \`notes-${stem}.md\` — whatever writes it: Write, a shell redirect, a script (\`docs/agents/rules/job-dir-scratch.txt\`).`,
 	);
 
-export function withStem(
-	prompt: string,
-	stem: string,
-	paths = (text: string) => text,
-): string {
-	const copied = prompt.replace(STEM_LINE_RE, "");
-	return `${copied.trimEnd()}\n\n${buildStemLine(stem, paths)}\n`;
+export function namedStems(prompt: string, session: string): string[] {
+	if (!session) return [];
+	const own = reviewSuffix(session).slice(1);
+	return [...prompt.matchAll(STEM_LINE_RE)]
+		.map((m) => requiredGroup(m, 1, STEM_LINE_RE))
+		.filter(
+			(stem) => stem.startsWith(own) && TAG_RE.test(stem.slice(own.length)),
+		);
 }
 
 export function hasStemEnding(name: string, session: string): boolean {
