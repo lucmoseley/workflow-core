@@ -1179,6 +1179,40 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(run([]).status).toBe(0);
 		});
 
+		it("still refuses a digest-expired row where the replay faults (pair: refuses a close whose commit moved a payload's output)", () => {
+			setUp({ parentLabels: null });
+			gitRepo(sb);
+			writeGuard("#!/bin/sh\necho rule one\n");
+			write(
+				jsGuard,
+				'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n',
+			);
+			write(words, '{ "word": "one" }\n');
+			commitAll(sb, "seed");
+			const snap = readSnapshot(sb.repo, "HEAD");
+			write(
+				anchorsRel,
+				JSON.stringify({
+					guards: {
+						[guardRel]: { digest: digestAt(snap, guardRel), verdict: "v" },
+						[jsGuard]: {
+							digest: digestAt(snap, jsGuard),
+							verdict: "v",
+							payloads: {},
+						},
+					},
+				}),
+			);
+			commitAll(sb, "anchor");
+			writeGuard("#!/bin/sh\necho rule one, reworded\n");
+			write(words, '{ "word": "two" }\n');
+			commitAll(sb, "Reword the guard and the word (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`  ${guardRel}\n`);
+			untouched();
+		});
+
 		it("passes where the commit changed the data file but no payload's output", () => {
 			setUp({ parentLabels: null });
 			anchoredWords();

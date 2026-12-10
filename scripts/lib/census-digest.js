@@ -5,6 +5,7 @@ const path = require("node:path");
 const { caught, orFallback } = require("./caught.js");
 const { readCommit } = require("./commit-sha.js");
 const { loadShfmt } = require("./formatters.js");
+const { SHORT_SHA } = require("./git.js");
 const { NO_CEILING } = require("./git-ceiling.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
 const { asObject } = require("./json-shape.mts");
@@ -654,7 +655,7 @@ function inputReaders(snap, rels) {
 }
 
 /**
- * @typedef {{ digest: string, verdict: string, payloads?: unknown }} AnchorRow
+ * @typedef {{ digest: string, verdictKey: string, payloads: unknown }} AnchorRow
  * @typedef {{ rel: string, moved?: { sha: string, payloads: string[] } }} ExpiredRow
  * @typedef {{ sha: string, before: Snapshot, quiet: string[] }} QuietCommit
  */
@@ -735,7 +736,7 @@ function readRowsExpiredByTicket(
 				changed.has(rel) && digestAt(headSnap(), rel) !== guards[rel]?.digest,
 		),
 	);
-	const moved = readRowsMoved(root, guards, quiet, {
+	const moved = readRowsMovedOrNone(root, guards, quiet, {
 		skip: unanchored,
 		ceiling,
 	});
@@ -782,14 +783,12 @@ function readCommitsReaching(root, log, readersOf, ceiling) {
 /**
  * @param {ReachingCommit} commit
  * @param {string} rel
- * @param {Set<string>} changed
+ * @returns {"moved" | "quiet" | "still"}
  */
-function isQuiet({ unhashed, before, after }, rel, changed) {
-	if (changed.has(rel) && !unhashed.has(rel)) return false;
+function digestMoveAt({ unhashed, before, after }, rel) {
 	const now = digestAt(after, rel);
-	if (digestAt(before, rel) === now) return now !== null && unhashed.has(rel);
-	changed.add(rel);
-	return false;
+	if (digestAt(before, rel) !== now) return "moved";
+	return now !== null && unhashed.has(rel) ? "quiet" : "still";
 }
 
 /**
@@ -802,11 +801,33 @@ function splitByDigest(commits) {
 	/** @type {QuietCommit[]} */
 	const quiet = [];
 	for (const commit of commits) {
-		const rows = commit.touched.filter((rel) => isQuiet(commit, rel, changed));
+		/** @type {string[]} */
+		const rows = [];
+		for (const rel of commit.touched) {
+			const move = digestMoveAt(commit, rel);
+			if (move === "moved") changed.add(rel);
+			else if (move === "quiet") rows.push(rel);
+		}
 		if (rows.length > 0)
 			quiet.push({ sha: commit.sha, before: commit.before, quiet: rows });
 	}
 	return { changed, quiet };
+}
+
+/**
+ * @param {string} root
+ * @param {Record<string, AnchorRow>} guards
+ * @param {QuietCommit[]} commits
+ * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
+ * @returns {Map<string, { sha: string, payloads: string[] }>}
+ */
+function readRowsMovedOrNone(root, guards, commits, opts) {
+	try {
+		return readRowsMoved(root, guards, commits, opts);
+	} catch (e) {
+		if (opts.skip.size === 0) throw e;
+		return new Map();
+	}
 }
 
 /**
@@ -828,13 +849,13 @@ function readRowsMoved(root, guards, commits, { skip, ceiling }) {
 				(rel) =>
 					!skip.has(rel) &&
 					!moved.has(rel) &&
-					was[rel]?.verdict === guards[rel]?.verdict,
+					was[rel]?.verdictKey === guards[rel]?.verdictKey,
 			),
 		);
 		if (Object.keys(rows).length === 0) continue;
 		const out = replayLib().replayMoved(
 			root,
-			{ sha, rev: sha.slice(0, 10) },
+			{ sha, rev: sha.slice(0, SHORT_SHA) },
 			rows,
 			{ ceiling },
 		);
@@ -918,7 +939,7 @@ function parseAnchorGuards(raw) {
 			throw new Error(`${SURFACE_ANCHORS} gives ${rel} no digest`);
 		out[rel] = {
 			digest,
-			verdict: JSON.stringify([row?.verdict, row?.selfSufficient]),
+			verdictKey: JSON.stringify([row?.verdict, row?.selfSufficient]),
 			payloads: row?.payloads,
 		};
 	}
@@ -946,7 +967,7 @@ function censusRefusal(n, rows) {
 	if (moved.length > 0) {
 		const one = moved.length === 1;
 		parts.push(
-			`#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map(({ rel, sha, payloads }) => `  ${rel}: ${payloads.join(", ")} at ${sha.slice(0, 10)}`).join("\n")}\nCheck each new output is the one meant (node ${censusScript} --touched-by <its commit> prints it), then rewrite the row's verdict in ${SURFACE_ANCHORS} from it and commit ${SURFACE_ANCHORS}. Its digest did not move, so no re-anchor is owed.`,
+			`#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map(({ rel, sha, payloads }) => `  ${rel}: ${payloads.join(", ")} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\nCheck each new output is the one meant (node ${censusScript} --touched-by <its commit> prints it), then rewrite the row's verdict in ${SURFACE_ANCHORS} from it and commit ${SURFACE_ANCHORS}. Its digest did not move, so no re-anchor is owed.`,
 		);
 	}
 	return `${parts.join("\n")} Or, leaving ${rows.length === 1 ? "it" : "them"} for another ticket, add "**Census:** <why not re-anchored, and which ticket owns it>" to the comment.`;
