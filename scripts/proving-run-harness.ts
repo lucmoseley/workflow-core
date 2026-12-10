@@ -8,6 +8,7 @@ import {
 	stubGhRoutes,
 	stubGhScript,
 } from "./lib/gh-stub.ts";
+import { spawnGitSync } from "./lib/git.js";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import type { StubServer } from "./lib/stub-server-kit.ts";
@@ -80,7 +81,11 @@ export class Arena {
 	}
 
 	git(...args: string[]) {
-		return execFileSync("git", args, { cwd: this.repo, encoding: "utf8" });
+		const r = spawnGitSync(args, { cwd: this.repo, encoding: "utf8" });
+		if (r.error) throw r.error;
+		if (r.status !== 0)
+			throw new Error(`git ${args.join(" ")} exited ${r.status}: ${r.stderr}`);
+		return String(r.stdout);
 	}
 
 	write(file: string, body: string) {

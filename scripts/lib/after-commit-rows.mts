@@ -1,9 +1,8 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { recordRed, TYPECHECK_ROW } from "./after-commit-notice-host.mts";
 import { caught } from "./caught.js";
-import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
+import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { EMPTY_TREE, scrubbedGitEnv, spawnGitSync } from "./git.js";
 import type {
 	HookIo,
@@ -54,12 +53,11 @@ function spawnIn(
 	cwd: string,
 	env: NodeJS.ProcessEnv,
 ): AfterResult {
-	const r = spawnSync(file, args, {
+	const r = spawnRaw(file, args, {
 		cwd,
 		env: scrubbedGitEnv(env),
 		stdio: ["ignore", "pipe", "pipe"],
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
+		timeout: NO_TIMEOUT,
 	});
 	if (r.error) throw r.error;
 	if (r.signal !== null || (r.status !== null && statusSignal(r.status)))

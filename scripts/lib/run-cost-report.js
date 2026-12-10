@@ -8,8 +8,7 @@
 
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
-const { WIDE_SHA } = require("./git.js");
+const { WIDE_SHA, execProgram } = require("./git.js");
 const { readDefaultChangedBase } = require("./changed-selection.js");
 const { gitRead, readUntrackedFiles } = require("./dirty-tree.js");
 const { ghJson, parseErrLine } = require("./gh.js");
@@ -395,7 +394,7 @@ function reportForRun(
 			is: isStrings,
 		});
 		if ("bad" in notRun) return [buildFailOpenLine(notRun.bad)];
-		const base = readDefaultChangedBase(root, execFileSync);
+		const base = readDefaultChangedBase(root, execProgram);
 		const { record, stale } = readCiRecord(root, timings);
 		const ci = Boolean(process.env.CI);
 		const changed = ci

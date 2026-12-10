@@ -3,9 +3,8 @@
 const { runCheck, errMessage } = require("./lib/check.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { SUITE_LADDER_MEASURED_AT } = require("./lib/admission.js");
-const { execFileSync } = require("node:child_process");
 const { readVitestCollected } = require("./lib/vitest-collected.js");
-const { execGit } = require("./lib/git.js");
+const { execGit, execProgram } = require("./lib/git.js");
 
 // lucmoseley/mantahostels#954 guess
 const DEFAULT_THRESHOLD_PCT = 25;
@@ -39,7 +38,7 @@ function readSuiteFiles(ctx) {
 		.split("\0")
 		.filter(Boolean);
 	try {
-		return readVitestCollected(root, tracked, execFileSync);
+		return readVitestCollected(root, tracked, execProgram);
 	} catch (e) {
 		return ctx.broken(
 			`vitest list failed while listing the suite: ${errMessage(e)}. No suite counted.`,

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const fs = require("node:fs");
 const { asObject } = require("./lib/json-shape.mts");
 const path = require("node:path");
@@ -243,7 +243,7 @@ function buildShimBlock(root) {
 		.filter(({ text }) => isHookShim(text))
 		.map(({ hook }) => hook);
 	if (shims.length === 0) return null;
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[
 			"-e",
@@ -256,7 +256,6 @@ function buildShimBlock(root) {
 		],
 		{
 			cwd: root,
-			encoding: "utf8",
 			stdio: ["ignore", "ignore", "pipe"],
 			timeout: HOOK_GIT_TIMEOUT_MS,
 		},

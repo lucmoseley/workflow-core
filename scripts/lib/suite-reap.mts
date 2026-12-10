@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import path from "node:path";
 import {
 	readRunningVitestSuites,
@@ -6,7 +5,7 @@ import {
 	suiteRungMb,
 	WHOLE_SUITE_WORKERS,
 } from "./admission.js";
-import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
+import { NO_TIMEOUT, spawnChild } from "./child-spawn.js";
 import { readAvailableMb, readTotalMb } from "./meminfo.js";
 import { clampedClause, type Reach, reachableRung } from "./suite-ladder.js";
 import { writeFd } from "./write-fd.js";
@@ -29,11 +28,11 @@ function rungName(busy: number, { rungMb: mb, ladderMb }: Reach): string {
 }
 
 function runReapScript(): string {
-	return execFileSync(process.execPath, [reapScript()], {
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
+	const r = spawnChild(process.execPath, [reapScript()], {
 		stdio: ["ignore", "pipe", "pipe"],
+		timeout: NO_TIMEOUT,
 	});
+	return r.failed ? `reap: did not run — ${r.failed}` : r.stdout.trim();
 }
 
 export function reapBeforeSuite({
@@ -65,13 +64,7 @@ export function reapBeforeSuite({
 	log(
 		`suite reap: ${before.mb} MB available, under ${rung} — reaping finished sessions`,
 	);
-	let out = "";
-	try {
-		out = runReapScript().trim();
-	} catch (e) {
-		const msg = e instanceof Error ? e.message : String(e);
-		out = `reap: did not run — ${msg.split("\n")[0]}`;
-	}
+	const out = runReapScript();
 	if (out) log(out);
 
 	const after = readAvailableMb();

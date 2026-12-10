@@ -1,7 +1,7 @@
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { readAgentsForLevelling } = require("./agent-liveness.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { deref } = require("./deref.js");
 const { gitRead } = require("./dirty-tree.js");
 const { selfPluginRoot } = require("./hook-env.js");
@@ -40,15 +40,14 @@ function listLiveSessions() {
  * @returns {{ ok: boolean, said: string }}
  */
 function runHook(script, s, env = {}) {
-	const r = spawnSync("bash", [script], {
+	const r = spawnRaw("bash", [script], {
 		cwd: s.cwd,
 		input: JSON.stringify({ session_id: s.sessionId }),
 		env: { ...process.env, CLAUDE_PROJECT_DIR: s.cwd, ...env },
-		encoding: "utf8",
 		timeout: HOOK_TIMEOUT_MS,
 	});
 	const said =
-		(r.stderr ?? "").split("\n").find((l) => l.trim() !== "") ??
+		r.stderr.split("\n").find((l) => l.trim() !== "") ??
 		r.error?.message ??
 		`exit ${r.status}`;
 	return { ok: r.status === 0, said: said.trim() };

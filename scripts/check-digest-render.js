@@ -2,8 +2,8 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
 const { runCheck } = require("./lib/check");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { coreRoot } = require("./lib/script-path");
 const { caught } = require("./lib/caught.js");
 
@@ -29,9 +29,9 @@ function defaultGenerator() {
  * @returns {string}
  */
 function render(ctx, genPath, htmlPath) {
-	const r = spawnSync(process.execPath, [genPath, htmlPath, "--stdout"], {
-		encoding: "utf8",
+	const r = spawnRaw(process.execPath, [genPath, htmlPath, "--stdout"], {
 		maxBuffer: MAX_RENDER_BYTES,
+		timeout: NO_TIMEOUT,
 		env: { ...process.env, WFC_CORE_SCRIPTS_DIR: __dirname },
 	});
 	if (r.error) ctx.broken(`could not run ${genPath} — ${r.error.message}`);
