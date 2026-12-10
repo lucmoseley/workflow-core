@@ -16,6 +16,7 @@ const { buildHookEnv, selfPluginRoot } = require("./hook-env.js");
 const { FETCH_TIMEOUT_MS } = require("./pinned-code.js");
 const { sleepSync } = require("./sleep-sync.mts");
 const { asObject } = require("./json-shape.mts");
+const { envNumber } = require("./env-number.mts");
 
 /**
  * @typedef {{text: string, isOutage: boolean}} ProbeFailure
@@ -28,12 +29,10 @@ const GUARD_PROBE_TIMEOUT_MS = 10_000;
 // guess, #4226
 const GUARD_PROBE_RETRY_MS = 2000;
 
-function guardProbeRetryMs() {
-	const ms = Number(
-		process.env.WFC_GUARD_PROBE_RETRY_MS || GUARD_PROBE_RETRY_MS,
-	);
-	return Number.isNaN(ms) || ms < 0 ? GUARD_PROBE_RETRY_MS : ms;
-}
+const guardProbeRetryMs = () =>
+	envNumber("WFC_GUARD_PROBE_RETRY_MS", GUARD_PROBE_RETRY_MS, {
+		allowZero: true,
+	});
 
 const GUARD_PROBE_SESSION = "refill-loop-guard-probe";
 

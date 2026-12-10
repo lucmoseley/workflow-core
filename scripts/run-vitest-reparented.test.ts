@@ -8,11 +8,13 @@ import { isDead } from "./lib/process-fixture.ts";
 import {
 	isolateEach,
 	REAL_CHILD_TIMEOUT_MS,
+	REAL_CHILD_WAIT,
 	repo,
 	WHOLE,
 } from "./lib/run-vitest-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { sweepAtStart } from "./lib/suite-ceiling.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -40,13 +42,12 @@ describe("a reparented worker with no user scope", {
 	const pidIn = (root: string, name: string) =>
 		Number(fs.readFileSync(path.join(root, name), "utf8"));
 
-	async function diedWithin(pid: number) {
-		const by = Date.now() + 10_000;
-		while (!isDead(pid) && Date.now() < by)
-			await new Promise((r) => setTimeout(r, 50));
-		const alive = !isDead(pid);
-		if (alive) process.kill(pid, "SIGKILL");
-		return !alive;
+	async function expectDies(pid: number) {
+		try {
+			await waitUntil("the worker to die", () => isDead(pid), REAL_CHILD_WAIT);
+		} finally {
+			if (!isDead(pid)) process.kill(pid, "SIGKILL");
+		}
 	}
 
 	it("kills it after a stall kill", async () => {
@@ -70,7 +71,7 @@ describe("a reparented worker with no user scope", {
 		}
 		expect(code).toBe(1);
 		expect(isDead(pidIn(root, "child"))).toBe(true);
-		expect(await diedWithin(pidIn(root, "worker"))).toBe(true);
+		await expectDies(pidIn(root, "worker"));
 	});
 
 	function wrapperTmp(root: string) {
@@ -109,9 +110,16 @@ describe("a reparented worker with no user scope", {
 			stderr += String(chunk);
 		});
 		const ready = path.join(root, "worker");
-		const by = Date.now() + 10_000;
-		while (!fs.existsSync(ready) && Date.now() < by)
-			await new Promise((r) => setTimeout(r, 50));
+		try {
+			await waitUntil(
+				"the worker to start",
+				() => fs.existsSync(ready),
+				REAL_CHILD_WAIT,
+			);
+		} catch (e) {
+			wrapper.kill("SIGKILL");
+			throw e;
+		}
 		return {
 			stderr: () => stderr,
 			kill: (signal: NodeJS.Signals) =>
@@ -125,7 +133,7 @@ describe("a reparented worker with no user scope", {
 	it("kills it when the wrapper is SIGTERMed", async () => {
 		const root = repo();
 		await (await launchWrapper(root)).kill("SIGTERM");
-		expect(await diedWithin(pidIn(root, "worker"))).toBe(true);
+		await expectDies(pidIn(root, "worker"));
 		expect(
 			fs
 				.readdirSync(wrapperTmp(root))
@@ -167,6 +175,6 @@ describe("a reparented worker with no user scope", {
 			},
 		});
 		expect(said).not.toMatch(/could not be killed/);
-		expect(await diedWithin(pidIn(root, "worker"))).toBe(true);
+		await expectDies(pidIn(root, "worker"));
 	});
 });

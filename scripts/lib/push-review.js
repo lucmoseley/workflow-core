@@ -1,7 +1,7 @@
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { budgetMs } = require("./hook-deadline.js");
-const { capMs } = require("./cap-ms.js");
+const { envNumber } = require("./env-number.mts");
 
 const SCRIPT = path.join(__dirname, "..", "push-review-owed.sh");
 
@@ -59,7 +59,9 @@ function readOwed(out) {
 function reviewOwed({ sessionId, tree, log }) {
 	const r = spawnSync("bash", [SCRIPT, sessionId, tree], {
 		encoding: "utf8",
-		timeout: budgetMs(capMs("WFC_PUSH_REVIEW_TIMEOUT_MS", REVIEW_TIMEOUT_MS)),
+		timeout: budgetMs(
+			envNumber("WFC_PUSH_REVIEW_TIMEOUT_MS", REVIEW_TIMEOUT_MS),
+		),
 		stdio: ["ignore", "pipe", "ignore"],
 	});
 	if (r.error || r.status !== 0) {

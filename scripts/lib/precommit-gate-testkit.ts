@@ -5,6 +5,7 @@ import { dispatch } from "./precommit-dispatch.js";
 import { existsUnder, readStaged } from "./precommit-dispatch-ports.js";
 import { GATES } from "./precommit-gates.js";
 import { shellQuote } from "./sh-quote.mts";
+import { waitUntil } from "./wait-for.ts";
 
 export const ROOT = path.join(__dirname, "..", "..");
 
@@ -91,10 +92,7 @@ export function cutHookBlock(first: string, last: string): string {
 	return lines.slice(start, end + 1).join("\n");
 }
 
-// guess, #2627
-const HOLD_DEADLINE_MS = 10_000;
-
-export function holdLock(lock: string): { release: () => void } {
+export async function holdLock(lock: string): Promise<{ release: () => void }> {
 	const ready = `${lock}.held`;
 	const stop = `${lock}.release`;
 	const holder = spawn(
@@ -109,13 +107,11 @@ export function holdLock(lock: string): { release: () => void } {
 		fs.writeFileSync(stop, "");
 		holder.kill();
 	};
-	const deadline = Date.now() + HOLD_DEADLINE_MS;
-	while (!fs.existsSync(ready) && Date.now() < deadline) {
-		execFileSync("sleep", ["0.05"]);
-	}
-	if (!fs.existsSync(ready)) {
+	try {
+		await waitUntil(`the holder to take ${lock}`, () => fs.existsSync(ready));
+	} catch (e) {
 		release();
-		throw new Error(`the holder never took ${lock}`);
+		throw e;
 	}
 	return { release };
 }

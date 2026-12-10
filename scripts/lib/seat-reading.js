@@ -22,6 +22,7 @@ const {
 const { DAY_MS } = require("./retained-jsonl.js");
 const { hasResetPassed } = require("./usage-cache.js");
 const { LOGGED_OUT } = require("./probe-outcome.js");
+const { envNumber } = require("./env-number.mts");
 
 /** @typedef {import("./refill-decide.js").SeatReading} SeatReading */
 /** @typedef {import("./refill-decide.js").SizedSeat} SizedSeat */
@@ -30,8 +31,14 @@ const { LOGGED_OUT } = require("./probe-outcome.js");
 
 /** @param {Record<string, string | undefined>} env */
 const ceilingsOf = (env) => ({
-	week: Number(env.WFC_DISPATCH_WEEK_CEILING || DEFAULT_CEILINGS.week),
-	session: Number(env.WFC_DISPATCH_SESSION_CEILING || DEFAULT_CEILINGS.session),
+	week: envNumber("WFC_DISPATCH_WEEK_CEILING", DEFAULT_CEILINGS.week, {
+		allowZero: true,
+		env,
+	}),
+	session: envNumber("WFC_DISPATCH_SESSION_CEILING", DEFAULT_CEILINGS.session, {
+		allowZero: true,
+		env,
+	}),
 });
 
 /**

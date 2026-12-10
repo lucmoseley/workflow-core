@@ -1642,3 +1642,25 @@ describe("the **Compactions:** line", () => {
 		);
 	});
 });
+
+describe("the founder's-words conditions (#7409)", () => {
+	const wordsBody = `${BODY}\n## T's words\n\n> Make it blue\n`;
+
+	it("refuses a close of a ticket quoting the founder with no Conditions block, writing nothing", () => {
+		setUp({ body: wordsBody, parentLabels: null });
+		const r = run([]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("has no **Conditions:** block");
+		untouched();
+	});
+
+	it("closes one whose Conditions block gives each condition its evidence", () => {
+		setUp({ body: wordsBody, parentLabels: null });
+		const r = run(
+			[],
+			`${COMMENT}\n**Conditions:**\n- "Make it blue" — \`colour: blue\`\n`,
+		);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+	});
+});

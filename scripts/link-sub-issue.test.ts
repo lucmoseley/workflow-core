@@ -414,6 +414,19 @@ describe("a child in another repo (#5618)", () => {
 		);
 	});
 
+	it("reads back the default 4 times under a garbled WFC_LINK_RETRIES (#7386)", async () => {
+		const r = await runInProcessAsync(WRITER, ["sub-issue", "40", child], {
+			env: {
+				...linkEnv({ children: ["63"] }, "owner/repo"),
+				WFC_LINK_RETRIES: "four",
+			},
+		});
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			"#40 still does not list other/m#63 after 4 reads",
+		);
+	});
+
 	it("reads its state from its own repo under a closed parent", async () => {
 		const r = await run(["40", child, "--replace-parent"], {
 			states: { "owner/repo#40": "closed", [child]: "closed" },

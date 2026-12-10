@@ -7,14 +7,10 @@ if ! declare -F gr_root >/dev/null 2>&1; then
 fi
 unset _rat_here
 
-plugin_agent_type() {
-  if [[ -f "$(gr_root)/.claude/agents/$1.md" ]]; then
-    printf '%s' "$1"
-  else
-    printf 'workflow-core:%s' "$1"
-  fi
-}
-
 review_agent_type() {
-  plugin_agent_type code-reviewer
+  if [[ -f "$(gr_root)/.claude/agents/code-reviewer.md" ]]; then
+    printf code-reviewer
+  else
+    printf workflow-core:code-reviewer
+  fi
 }

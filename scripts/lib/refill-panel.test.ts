@@ -16,6 +16,7 @@ import { buildRoutes } from "./refill-panel-routes.js";
 import type { TopicResult } from "./refill-panel-topic.js";
 import type { SeatList } from "./refill-seats.js";
 import { overflowReadings } from "./seat-reading.js";
+import { waitUntil } from "./wait-for.ts";
 
 const buildOverflowSeat = (dir: string) => ({
 	dir,
@@ -2920,7 +2921,9 @@ describe("the Goal section", () => {
 				);
 				const { panel, presses } = await goalPanel(Ticked, {}, resolve);
 				const typed = typeGoal(panel, "clear Phase 0");
-				await vi.waitFor(() => expect(resolve).toHaveBeenCalled());
+				await waitUntil("the resolver to be called", () =>
+					expect(resolve).toHaveBeenCalled(),
+				);
 				expect(texts(panel)).toContain('resolving "clear Phase 0"…');
 				const call = resolve.mock.calls[0];
 				if (!call) throw new Error("resolve was never called");
@@ -2976,7 +2979,9 @@ describe("the Goal section", () => {
 					});
 				const { panel, presses } = await goalPanel(WithGoal, {}, resolve);
 				const typed = typeGoal(panel, "topic");
-				await vi.waitFor(() => expect(texts(panel)).toContain(Cancel));
+				await waitUntil("the Cancel row to show", () =>
+					expect(texts(panel)).toContain(Cancel),
+				);
 				const saveRow = rowOf(panel, Cancel) - 1;
 				await panel.click(saveRow);
 				expect(presses()).toEqual([]);
@@ -3054,7 +3059,9 @@ describe("the Goal section", () => {
 				};
 				const { panel } = await goalPanel(WithGoal, {}, resolve);
 				const typed = typeGoal(panel, "topic");
-				await vi.waitFor(() => expect(aborted).toBeDefined());
+				await waitUntil("the resolver to get its abort signal", () =>
+					expect(aborted).toBeDefined(),
+				);
 				await panel.pressKey({ name: "escape" });
 				expect(aborted?.aborted).toBe(true);
 				finish(await fakeResolve());

@@ -4,9 +4,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, initGitRepo } from "./git-fixture.ts";
 import { isGroupDead } from "./process-fixture.ts";
+import { waitUntil } from "./wait-for.ts";
 
 const ROOT = path.join(__dirname, "..", "..");
 const SOURCE_LINE = `[ ! -r "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-bound.sh" ] || . "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-bound.sh"`;
@@ -21,8 +22,6 @@ const HOOKS = [
 ];
 // guess, #4187
 const HOOK_RUN_TIMEOUT_MS = 60_000;
-// guess, #4187
-const REAP_TIMEOUT_MS = 5000;
 
 // guess, #4187
 const SLEEPER_S = 30;
@@ -41,13 +40,13 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const buildBoundEnv = (pluginRoot: string) => ({
+const buildBoundEnv = (pluginRoot: string, limitS = "1") => ({
 	...process.env,
 	WFC_PLUGIN_ROOT: pluginRoot,
-	WFC_HOOK_LIMIT_S: "1",
+	WFC_HOOK_LIMIT_S: limitS,
 });
 
-function runHook(name: string, body: string, prelude = "") {
+function runHook(name: string, body: string, prelude = "", limitS = "1") {
 	const hook = path.join(dir, name);
 	fs.writeFileSync(
 		hook,
@@ -55,15 +54,15 @@ function runHook(name: string, body: string, prelude = "") {
 	);
 	return spawnSync("sh", ["-e", hook], {
 		encoding: "utf8",
-		env: buildBoundEnv(ROOT),
+		env: buildBoundEnv(ROOT, limitS),
 		timeout: HOOK_RUN_TIMEOUT_MS,
 	});
 }
 
 async function expectGroupDead(pgid: number) {
-	await vi.waitFor(() => expect(isGroupDead(pgid)).toBe(true), {
-		timeout: REAP_TIMEOUT_MS,
-	});
+	await waitUntil("the hook's process group to die", () =>
+		expect(isGroupDead(pgid)).toBe(true),
+	);
 }
 
 describe("a checker that never returns (#4187)", () => {
@@ -270,5 +269,18 @@ describe("the hooks (#4187)", () => {
 	it.each(HOOKS)("%s starts no node or bash through env", (name) => {
 		const hook = fs.readFileSync(path.join(ROOT, name), "utf8");
 		expect(hook).not.toMatch(/\benv\b[^\n#]*(\\\n[^\n]*)*\b(node|bash) /);
+	});
+});
+
+describe("a garbled WFC_HOOK_LIMIT_S (#7386)", () => {
+	it("bounds the checker by the default limit, never a NaN one that kills it at once", () => {
+		const r = runHook(
+			"pre-commit",
+			`node -e "setTimeout(() => {}, 300)" || exit "$?"\necho PASSED`,
+			"",
+			"soon",
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain("PASSED");
 	});
 });
