@@ -3299,7 +3299,14 @@ function parseChildEnv(tracker, run, spans) {
 		: { ...unread, allexport };
 }
 
-const SUBSTITUTION_RE = /\$\(|`|[<>]\(/;
+const COMMAND_SUBSTITUTION_RE = /\$\(|`/;
+const COMMAND_SUBSTITUTION_HEAD_RE = new RegExp(
+	`^(?:${COMMAND_SUBSTITUTION_RE.source})`,
+);
+const ESCAPE_OR_SUBSTITUTION_RE = new RegExp(
+	`\\\\|${COMMAND_SUBSTITUTION_RE.source}`,
+);
+const SUBSTITUTION_RE = new RegExp(`${COMMAND_SUBSTITUTION_RE.source}|[<>]\\(`);
 const BARE_ASSIGNMENT_RE = new RegExp(`^${NAME}=\\S*$`);
 
 /**
@@ -3615,7 +3622,8 @@ function expandedAt(raw, at, { double, splice, substitutes = false }) {
 	const end = outerExpansionEnd(raw, at);
 	if (end < 0) return { text: c, end: at + 1, runs: null };
 	const expansion = raw.slice(at, end);
-	const runs = c === "`" || next === "(" || /\$\(|`/.test(expansion);
+	const runs =
+		c === "`" || next === "(" || COMMAND_SUBSTITUTION_RE.test(expansion);
 	if (runs)
 		return {
 			text:
@@ -3637,11 +3645,17 @@ function expandedAt(raw, at, { double, splice, substitutes = false }) {
 }
 
 /** @param {string} raw @param {number} at */
+const commandSubstitutionEnd = (raw, at) =>
+	raw.charAt(at) === "`"
+		? backtickEnd(raw, at + 1)
+		: Lexer.substitutionEnd(raw, at + 2);
+
+/** @param {string} raw @param {number} at */
 function outerExpansionEnd(raw, at) {
 	const next = raw.charAt(at + 1);
 	let end;
-	if (raw.charAt(at) === "`") end = backtickEnd(raw, at + 1);
-	else if (next === "(") end = Lexer.substitutionEnd(raw, at + 2);
+	if (raw.charAt(at) === "`" || next === "(")
+		end = commandSubstitutionEnd(raw, at);
 	else if (next === "{") end = Lexer.frameEnd(raw, at + 2, "P");
 	else return -1;
 	return end < 0 ? raw.length : end;
@@ -3730,8 +3744,9 @@ function asWritten(text, spans) {
  * @returns {string | null}
  */
 function expandVars(text, scope, mode = "strict", readLiteral = (lit) => lit) {
-	if (text.includes("$(") || text.includes("`")) return null;
-	let s = text;
+	const read = substitutionsRead(text, mode);
+	if (read === null) return null;
+	let s = read;
 	let out = "";
 	while (true) {
 		const at = s.indexOf("$");
@@ -3749,6 +3764,53 @@ function expandVars(text, scope, mode = "strict", readLiteral = (lit) => lit) {
 		s = ref.rest;
 	}
 }
+
+/**
+ * @param {string} text @param {ExpandMode} mode
+ * @returns {string | null}
+ */
+function substitutionsRead(text, mode) {
+	if (isScript(mode)) return outerUnknownSubstitutions(text);
+	return COMMAND_SUBSTITUTION_RE.test(text) ? null : text;
+}
+
+/**
+ * @param {string} text
+ * @returns {string | null}
+ */
+function outerUnknownSubstitutions(text) {
+	let out = "";
+	let i = 0;
+	for (
+		let at = specialFrom(text, 0, ESCAPE_OR_SUBSTITUTION_RE);
+		at >= 0;
+		at = specialFrom(text, i, ESCAPE_OR_SUBSTITUTION_RE)
+	) {
+		const read = outerReadAt(text, at);
+		if (read === null) return null;
+		out += text.slice(i, at) + read.text;
+		i = read.end;
+	}
+	return out + text.slice(i);
+}
+
+/**
+ * @param {string} text @param {number} at
+ * @returns {{ text: string, end: number } | null}
+ */
+function outerReadAt(text, at) {
+	if (text.charAt(at) === "\\")
+		return { text: text.slice(at, at + 2), end: at + 2 };
+	const inner = text.startsWith("$((", at)
+		? Lexer.arithmeticBodyEnd(text, at + 3)
+		: -1;
+	if (inner >= 0 && text.charAt(inner) === ")")
+		return { text: ARITHMETIC_VALUE, end: inner + 1 };
+	const end = commandSubstitutionEnd(text, at);
+	return end < 0 ? null : { text: UNKNOWN_IN_SCRIPT, end };
+}
+
+const ARITHMETIC_VALUE = "0";
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function valueWord(val, scope, mode) {
@@ -4055,6 +4117,8 @@ function expandSpan(recorded, scope, mode = "strict") {
 	if (recorded.startsWith("${")) return expandVars(recorded, scope, mode);
 	if (isBareSpan(recorded)) {
 		if (isProcessSubstitution(recorded)) return null;
+		if (isScript(mode) && COMMAND_SUBSTITUTION_HEAD_RE.test(recorded))
+			return expandVars(recorded, scope, mode);
 		const { text, known } = literal(recorded, []);
 		return known ? text : null;
 	}
@@ -4087,8 +4151,10 @@ const isReparsed = (mode) =>
  * @returns {string | null}
  */
 function expandDoubleQuoted(span, scope, mode) {
+	const read = isScript(mode) ? outerUnknownSubstitutions(span) : span;
+	if (read === null) return null;
 	let out = "";
-	for (const run of parseEscapeRuns(span, DOUBLE_ESCAPES)) {
+	for (const run of parseEscapeRuns(read, DOUBLE_ESCAPES)) {
 		const part = run.escaped ? run.text : expandVars(run.text, scope, mode);
 		if (part === null) return null;
 		out += part;
@@ -13255,13 +13321,22 @@ function sweepWrapperFlags(st, wrapper, spans) {
 	if (!sweepFlags(st, wrapper, spans)) return false;
 	if (wrapper !== WRAPPERS.get("sudo")) return true;
 	if (st.keepsEnv) st.unplacedReset = true;
-	else clearEnv(st, null, st.preserved);
+	else clearEnv(st, null, { except: st.preserved, possible: true });
 	return true;
 }
 
-/** @param {Strip} st @param {string | null} only @param {string[]} [except] */
-function clearEnv(st, only, except = []) {
-	st.envClears.push({ at: st.wrapperWords.length, only, except });
+/**
+ * @param {Strip} st
+ * @param {string | null} only
+ * @param {{ except?: string[], possible?: boolean }} [how]
+ */
+function clearEnv(st, only, { except = [], possible = false } = {}) {
+	st.envClears.push({
+		at: st.wrapperWords.length,
+		only,
+		except,
+		...(possible ? { possible: true } : {}),
+	});
 }
 
 /** @param {Strip} st @param {WrapperGrammar} wrapper @param {WrapperOption} option @param {boolean} read */
@@ -13270,7 +13345,8 @@ function noteEnvOption(st, wrapper, option, read) {
 	if (wrapper === WRAPPERS.get("exec")) noteExecOption(st, option);
 	if (wrapper === WRAPPERS.get("env")) {
 		if (["-", "-i", "--ignore-environment"].includes(name)) clearEnv(st, null);
-		if (name === "-u" || name === "--unset") clearEnv(st, read ? value : null);
+		if (name === "-u" || name === "--unset")
+			clearEnv(st, read ? value : null, { possible: !read });
 	}
 	if (wrapper !== WRAPPERS.get("sudo")) return;
 	if (name === "-E" || (name === "--preserve-env" && value === ""))
