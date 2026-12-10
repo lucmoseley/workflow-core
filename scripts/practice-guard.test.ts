@@ -16,6 +16,7 @@ import {
 import { guardOutput, spawnGuard } from "./lib/pretool-guard-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "practice-guard.sh");
+const CONFIG_DIR_LIB = path.resolve(__dirname, "lib", "config-dir.sh");
 const CRAFTS = path.resolve(__dirname, "..", "docs", "practice-crafts.md");
 const SESSION = "s1";
 const NO_LIST = /^practice-guard: no craft list at .*, so nothing is judged\n$/;
@@ -31,8 +32,12 @@ let list: string;
 let tmp: string;
 
 const install = (at: string) => {
-	fs.mkdirSync(path.dirname(at), { recursive: true });
+	fs.mkdirSync(path.join(path.dirname(at), "lib"), { recursive: true });
 	fs.copyFileSync(SCRIPT, at);
+	fs.copyFileSync(
+		CONFIG_DIR_LIB,
+		path.join(path.dirname(at), "lib", "config-dir.sh"),
+	);
 	fs.chmodSync(at, 0o755);
 	return at;
 };
@@ -228,6 +233,24 @@ describe("silence", () => {
 describe("a payload the guard cannot judge", () => {
 	const spawn = (stdin: string, env: Record<string, string> = {}) =>
 		spawnGuard(hook, null, { ...buildSpawnOptions(home, env), stdin });
+
+	it("passes where no lib/config-dir.sh sits beside the guard, naming it on stderr (#7387)", () => {
+		const lone = path.join(dir, "lone", "practice-guard.sh");
+		fs.mkdirSync(path.dirname(lone), { recursive: true });
+		fs.copyFileSync(SCRIPT, lone);
+		const r = spawnGuard(lone, null, {
+			...buildSpawnOptions(home, {}),
+			stdin: JSON.stringify({
+				tool_name: "Read",
+				tool_input: { file_path: note("bash-hooks") },
+			}),
+		});
+		expect([r.status, r.stdout, r.stderr]).toEqual([
+			0,
+			"",
+			"practice-guard: no lib/config-dir.sh beside it, so nothing is judged\n",
+		]);
+	});
 
 	it.each([
 		["a JSON array", '["docs/practice"]'],
