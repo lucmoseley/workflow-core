@@ -123,7 +123,7 @@ describe("named-gates.mts on a tracker", () => {
 		});
 	});
 
-	it("reads no names from a wayfinder:map parent's body, whose list names most of its children (#7473)", () => {
+	it("reads no names from a wayfinder:map parent's body, whose list names most of its children, where a spec parent's names count as in the health-and-fitness#516 → #385 case (#7473)", () => {
 		const r = run(
 			["--since", SINCE],
 			routes({

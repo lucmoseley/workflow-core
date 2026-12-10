@@ -822,6 +822,18 @@ describe("a close that names a gated issue (#6539)", () => {
 		]);
 	});
 
+	it("queues a close on a stored reading where check-gates.js returns no rows, the reading unknown", async () => {
+		seed({ readings: { [`${WFC}#108`]: "first step-1 session None" } });
+		const { store } = await sweepCloses(
+			closes([[744, [108]]]),
+			NOW,
+			"not json",
+		);
+		expect(store.pending.map((j) => [j.number, j.closes])).toEqual([
+			[108, [744]],
+		]);
+	});
+
 	it("still queues a close on a Gated on: gate in an unchanged repair state or with no check:", async () => {
 		seed({
 			readings: { [`${WFC}#108`]: "[DEAD]", [`${WFC}#109`]: "[NOT-STATED]" },

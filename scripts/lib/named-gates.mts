@@ -1,5 +1,5 @@
 import { ghIssuesUpdatedSince, ghOpenIssues, parseErrLine } from "./gh.js";
-import { gateLineOf, resolveGate } from "./issue-gate.js";
+import { gateLineOf, MAP_LABEL, resolveGate } from "./issue-gate.js";
 import {
 	isSameRepo,
 	REF_FORMS,
@@ -17,7 +17,7 @@ interface OpenIssue {
 	body: string;
 }
 
-export interface NamedGate {
+interface NamedGate {
 	number: number;
 	title: string;
 	gateLine: string;
@@ -59,7 +59,7 @@ export function readNamedGates(
 ): NamedGate[] {
 	const comments = readTicketComments(repo, issue.number).map((c) => c.body);
 	const parentBody =
-		parent && !parent.labels.includes("wayfinder:map") ? parent.body : "";
+		parent && !parent.labels.includes(MAP_LABEL) ? parent.body : "";
 	const named = sameTrackerRefs([issue.body, ...comments, parentBody], repo);
 	named.delete(issue.number);
 	if (parent) named.delete(parent.number);
