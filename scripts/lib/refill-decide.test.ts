@@ -2294,6 +2294,31 @@ describe("decideTick on a predicted write-set clash (#4355)", () => {
 		]);
 	});
 
+	it("skips a row whose file an unlanded queue ref changes, naming the ref (#7301)", () => {
+		const d = tick({
+			frontier: [
+				buildRow("wfc", 1, "implement", {
+					...buildWrites("scripts/a.js"),
+					heldBy: {
+						paths: ["scripts/a.js"],
+						session: "queue/implement-9-abc123 (#9)",
+						sessionId: null,
+					},
+				}),
+				buildRow("wfc", 2),
+				buildRow("wfc", 3),
+			],
+		});
+		expect(launched(d)).toEqual(["wfc#2", "wfc#3"]);
+		expect(d.skipped).toEqual([
+			{
+				root: "wfc",
+				number: 1,
+				why: "clashes on scripts/a.js held by queue/implement-9-abc123 (#9)",
+			},
+		]);
+	});
+
 	it("resumes a parked row onto files its own parked session holds", () => {
 		const d = tick({
 			mode: "normal",

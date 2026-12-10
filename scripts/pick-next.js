@@ -79,6 +79,7 @@ const {
 	buildIsQueued,
 	readQueuedCitations,
 } = require("./lib/queued-citations.js");
+const { readQueueHolders } = require("./lib/queue-holders.mts");
 const {
 	dispatchableFloorOf,
 	noCommandOf,
@@ -1287,6 +1288,8 @@ function renderConflictGraph(state) {
 					: "No file claim was read, so a candidate a live session is writing may sit\n  in the proposed set."
 			}\n`,
 		);
+	if (graph.queueDegraded)
+		writeFd(1, `\n  QUEUE REFS DEGRADED — ${graph.queueDegraded}.\n`);
 }
 
 /** @param {CacheEntry} w */
@@ -2105,7 +2108,11 @@ function conflictGraphOf(frontier, issues, listed, cacheState) {
 	const bundled = new Set(bundles.flat());
 	const unbundled = frontier.filter((i) => !bundled.has(i.number));
 	const openIssueNumbers = new Set(issues.map((i) => i.number));
-	const heldFiles = conflictGraph.readHeldFiles(listed, openIssueNumbers);
+	const heldFiles = conflictGraph.readHeldFiles(
+		listed,
+		openIssueNumbers,
+		readQueueHolders(REPO_ROOT),
+	);
 	const graph = conflictGraph.buildGraph({
 		candidates: conflictGraph.writeSetsFor(unbundled, [
 			...cacheState.warm,

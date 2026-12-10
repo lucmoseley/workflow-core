@@ -23,8 +23,13 @@ const buildCand = (
 	unrevalidated: false,
 });
 
+const noQueue = { ok: true as const, files: [] };
+
 const build = (candidates: Candidate[], files: HeldFile[] = []) =>
-	buildGraph({ candidates, held: { files, kept: false, why: null } });
+	buildGraph({
+		candidates,
+		held: { files, kept: false, why: null, queueWhy: null },
+	});
 
 const buildListed = ({
 	ids,
@@ -131,6 +136,28 @@ describe("what a running session rules out", () => {
 		expect(
 			g.stampQueued.map((r: { candidate: number }) => r.candidate),
 		).toEqual([7]);
+		expect(g.proposed).toEqual([7]);
+	});
+
+	it("rules out another ticket on a queue ref's file, but not the ticket the ref carries (#7301)", () => {
+		const ref = {
+			path: "scripts/a.js",
+			sessionId: null,
+			session: "queue/implement-7-abc123 (#7)",
+			tickets: [7],
+		};
+		const g = build(
+			[buildCand(7, ["scripts/a.js"]), buildCand(8, ["scripts/a.js"])],
+			[ref],
+		);
+		expect(g.inFlight).toEqual([
+			{
+				candidate: 8,
+				paths: ["scripts/a.js"],
+				session: "queue/implement-7-abc123 (#7)",
+				sessionId: null,
+			},
+		]);
 		expect(g.proposed).toEqual([7]);
 	});
 
@@ -275,7 +302,7 @@ describe("what the graph says about its own inputs", () => {
 					},
 				],
 			),
-			held: { files: [], kept: false, why: null },
+			held: { files: [], kept: false, why: null, queueWhy: null },
 		});
 		expect(g.candidates).toEqual([
 			{
@@ -405,11 +432,38 @@ describe("reading the live file claims", () => {
 				names: new Map([["alive", "Implement 900"]]),
 			}),
 			null,
+			noQueue,
 		);
 		expect(held.files).toEqual([
 			{ path: "scripts/live.js", sessionId: "alive", session: "Implement 900" },
 		]);
 		expect(held.kept).toBe(false);
+	});
+
+	it("adds each unlanded queue ref's files after the claims, and says when the refs could not be read (#7301)", () => {
+		lock("scripts/live.js", "alive");
+		const listed = buildListed({ ids: new Set(["alive"]) });
+		const ref = {
+			path: "scripts/b.js",
+			sessionId: null,
+			session: "queue/implement-9-abc123 (#9)",
+			tickets: [9],
+		};
+		const held = readHeldFiles(listed, null, { ok: true, files: [ref] });
+		expect(held.files.map((f: { path: string }) => f.path)).toEqual([
+			"scripts/live.js",
+			"scripts/b.js",
+		]);
+		expect(held.why).toBe(null);
+		const unread = readHeldFiles(listed, null, { ok: false, why: "no remote" });
+		expect(unread.files.map((f: { path: string }) => f.path)).toEqual([
+			"scripts/live.js",
+		]);
+		const g = buildGraph({ candidates: [], held: unread });
+		expect(g.heldDegraded).toBe(null);
+		expect(g.queueDegraded).toBe(
+			"the queue refs could not be read (no remote), so a file an unlanded queue ref changes was not checked",
+		);
 	});
 
 	it("drops a claim whose listed holder is terminal, and keeps a working one's (#637)", () => {
@@ -421,6 +475,7 @@ describe("reading the live file claims", () => {
 				terminal: new Set(["stopped"]),
 			}),
 			null,
+			noQueue,
 		);
 		expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 			"scripts/live.js",
@@ -430,7 +485,7 @@ describe("reading the live file claims", () => {
 	it("keeps every claim where liveness could not be read, and says why", () => {
 		lock("scripts/live.js", "alive");
 		lock("scripts/dead.js", "finished");
-		const held = readHeldFiles({ why: "no daemon" }, null);
+		const held = readHeldFiles({ why: "no daemon" }, null, noQueue);
 		expect(held.files.map((f: { path: string }) => f.path).sort()).toEqual([
 			"scripts/dead.js",
 			"scripts/live.js",
@@ -448,6 +503,7 @@ describe("reading the live file claims", () => {
 		const held = readHeldFiles(
 			buildListed({ ids: new Set(["abcdef0123456789"]) }),
 			null,
+			noQueue,
 		);
 		expect(held.files[0].session).toBe("abcdef01");
 	});
@@ -460,7 +516,11 @@ describe("reading the live file claims", () => {
 		);
 		fs.mkdirSync(state, { recursive: true });
 		fs.writeFileSync(path.join(state, "locks"), "not a directory");
-		const held = readHeldFiles(buildListed({ ids: new Set(["alive"]) }), null);
+		const held = readHeldFiles(
+			buildListed({ ids: new Set(["alive"]) }),
+			null,
+			noQueue,
+		);
 		expect(held.files).toEqual([]);
 		expect(held.why).toMatch(/could not be read/);
 	});
@@ -472,6 +532,7 @@ describe("reading the live file claims", () => {
 		const held = readHeldFiles(
 			buildListed({ ids: new Set(["me", "other"]) }),
 			null,
+			noQueue,
 		);
 		expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 			"scripts/theirs.js",
@@ -479,7 +540,11 @@ describe("reading the live file claims", () => {
 	});
 
 	it("is empty and uncomplaining where nothing has ever been claimed", () => {
-		const held = readHeldFiles(buildListed({ ids: new Set(["alive"]) }), null);
+		const held = readHeldFiles(
+			buildListed({ ids: new Set(["alive"]) }),
+			null,
+			noQueue,
+		);
 		expect(held.files).toEqual([]);
 		expect(held.why).toBe(null);
 	});
@@ -494,6 +559,7 @@ describe("reading the live file claims", () => {
 					names: new Map([["finished", "Implement 2734"]]),
 				}),
 				new Set([1, 2, 3]),
+				noQueue,
 			);
 			expect(held.files).toEqual([]);
 		});
@@ -504,6 +570,7 @@ describe("reading the live file claims", () => {
 			const held = readHeldFiles(
 				buildListed({ ids: new Set(["alive"]) }),
 				new Set([42]),
+				noQueue,
 			);
 			expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 				"scripts/live.js",
@@ -516,6 +583,7 @@ describe("reading the live file claims", () => {
 			const held = readHeldFiles(
 				buildListed({ ids: new Set() }),
 				new Set([2694]),
+				noQueue,
 			);
 			expect(held.files).toEqual([]);
 		});
@@ -528,6 +596,7 @@ describe("reading the live file claims", () => {
 					ids: new Set(["finished"]),
 				}),
 				null,
+				noQueue,
 			);
 			expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 				"scripts/guard-registry-atomicity.sh",
@@ -541,6 +610,7 @@ describe("reading the live file claims", () => {
 			const held = readHeldFiles(
 				buildListed({ ids: new Set(["busy"]) }),
 				new Set([200]),
+				noQueue,
 			);
 			expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 				"scripts/live.js",
@@ -554,6 +624,7 @@ describe("reading the live file claims", () => {
 			const held = readHeldFiles(
 				buildListed({ ids: new Set(["done"]) }),
 				new Set([200]),
+				noQueue,
 			);
 			expect(held.files).toEqual([]);
 		});
@@ -571,6 +642,7 @@ describe("reading the live file claims", () => {
 			const held = readHeldFiles(
 				buildListed({ ids: new Set(["alive"]) }),
 				new Set([1]),
+				noQueue,
 			);
 			expect(held.files.map((f: { path: string }) => f.path)).toEqual([
 				"scripts/live.js",
@@ -588,7 +660,7 @@ describe("the stamp-sharing summary names what was shared", () => {
 				buildCand(1, ["docs/doc-map.md"]),
 				buildCand(2, ["docs/doc-map.md"]),
 			],
-			held: { files: [], kept: false, why: null },
+			held: { files: [], kept: false, why: null, queueWhy: null },
 			stamps: ["docs/doc-map.md", "docs/never-touched.md"],
 		});
 		expect(g.stampSharing.paths).toEqual(["docs/doc-map.md"]);
@@ -651,7 +723,7 @@ describe("which issues the band read is nominated to cover (mantahostels#1484)",
 				],
 				[{ number: 2, writeSet: ["scripts/a.js"], sizeBand: "small" }],
 			),
-			held: { files: [], kept: false, why: null },
+			held: { files: [], kept: false, why: null, queueWhy: null },
 		});
 		expect(g.nominated).toEqual([
 			{ number: 1, paths: ["scripts/a.js"], with: [2] },

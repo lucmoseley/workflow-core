@@ -6,8 +6,10 @@ const { STAMP_PATHS, withoutStamps } = require("./stamp-paths.js");
 /**
  * @typedef {{number: number, writeSet: string[], source: string,
  *   sizeBand: string|null, unrevalidated: boolean}} Candidate
- * @typedef {{path: string, sessionId: string|null, session: string}} HeldFile
- * @typedef {{files: HeldFile[], kept: boolean, why: string|null}} Held
+ * @typedef {{path: string, sessionId: string|null, session: string,
+ *   tickets?: number[]}} HeldFile
+ * @typedef {{files: HeldFile[], kept: boolean, why: string|null}} LockHeld
+ * @typedef {LockHeld & {queueWhy: string|null}} Held
  * @typedef {import("./agent-liveness.js").ListedSessions} ListedSessions
  * @typedef {{a: number, b: number, paths: string[]}} Pair
  * @typedef {{paths: Set<string>, with: Set<number>}} Nomination
@@ -47,9 +49,29 @@ function writeSetsFor(frontier, warm) {
 /**
  * @param {ListedSessions|null|undefined} listed
  * @param {Set<number>|null|undefined} openIssues
+ * @param {import("./queue-holders.mts").QueueHolders} queued
  * @returns {Held}
  */
-function readHeldFiles(listed, openIssues) {
+function readHeldFiles(listed, openIssues, queued) {
+	const locked = readLockedFiles(listed, openIssues);
+	if (queued.ok)
+		return {
+			...locked,
+			files: [...locked.files, ...queued.files],
+			queueWhy: null,
+		};
+	return {
+		...locked,
+		queueWhy: `the queue refs could not be read (${queued.why}), so a file an unlanded queue ref changes was not checked`,
+	};
+}
+
+/**
+ * @param {ListedSessions|null|undefined} listed
+ * @param {Set<number>|null|undefined} openIssues
+ * @returns {LockHeld}
+ */
+function readLockedFiles(listed, openIssues) {
 	const locks = arbiter.readLocks();
 	if (locks === null)
 		return {
@@ -213,6 +235,7 @@ function buildGraph({ candidates, held, stamps = STAMP_PATHS }) {
 			.filter((c) => c.writeSet.length === 0)
 			.map((c) => c.number),
 		heldDegraded: held.why ? { why: held.why, kept: held.kept } : null,
+		queueDegraded: held.queueWhy,
 	};
 }
 
@@ -286,10 +309,10 @@ function nominate(nominations, c, partner, paths) {
  * @param {string[]} stamps
  */
 function heldOverlaps(candidates, held, stamps) {
-	/** @type {Map<string, HeldFile>} */
-	const holderOf = new Map();
+	/** @type {Map<string, HeldFile[]>} */
+	const holdersOf = new Map();
 	for (const f of held.files)
-		if (!holderOf.has(f.path)) holderOf.set(f.path, f);
+		holdersOf.set(f.path, [...(holdersOf.get(f.path) ?? []), f]);
 
 	/** @type {{candidate: number, paths: string[], session: string,
 	 *   sessionId: string|null}[]} */
@@ -297,6 +320,7 @@ function heldOverlaps(candidates, held, stamps) {
 	/** @type {typeof inFlight} */
 	const stampQueued = [];
 	for (const c of candidates) {
+		const holderOf = othersHolding(c, holdersOf);
 		const hits = c.writeSet.filter((p) => holderOf.has(p));
 		if (hits.length === 0) continue;
 		const substrate = withoutStamps(hits, stamps);
@@ -315,6 +339,21 @@ function heldOverlaps(candidates, held, stamps) {
 		else stampQueued.push(row);
 	}
 	return { inFlight, stampQueued };
+}
+
+/**
+ * @param {Candidate} c
+ * @param {Map<string, HeldFile[]>} holdersOf
+ * @returns {Map<string, HeldFile>}
+ */
+function othersHolding(c, holdersOf) {
+	/** @type {Map<string, HeldFile>} */
+	const holderOf = new Map();
+	for (const p of c.writeSet) {
+		const other = holdersOf.get(p)?.find((f) => !f.tickets?.includes(c.number));
+		if (other) holderOf.set(p, other);
+	}
+	return holderOf;
 }
 
 /**
