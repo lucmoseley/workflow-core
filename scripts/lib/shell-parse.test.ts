@@ -99,7 +99,7 @@ const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
 	...over,
 });
 
-const replayPorts = (everyPass: boolean): Partial<WalkPorts> =>
+const replayPorts = (everyPass: boolean): Partial<WalkBase> =>
 	everyPass ? { everyPass: { onSpent: noop } } : {};
 
 const walkMap = <T>(
@@ -10181,7 +10181,7 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			).toMatchObject({ calls: [{ tree: SHARED }], logged: [] });
 	});
 
-	it("judges a function body's git once, at its definition, doubting an export there that a top-level one settles while the scope settles an assignment in a like body (#3997, #7247, #7259)", () => {
+	it("judges a function body's git once, at its definition, with no replay port, doubting an export there that a top-level one settles while the scope settles an assignment in a like body (#3997, #7259)", () => {
 		expect(
 			trees(`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`),
 		).toEqual([SHARED]);
@@ -10190,13 +10190,11 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		).toEqual([WORKTREE, SHARED]);
 	});
 
-	it("settles a function body's export on each replay as it settles a like assignment there (#7247)", () => {
+	it("settles a function body's or loop's export on each replay as it settles a like assignment there (#7247)", () => {
 		const replayed = (command: string) =>
-			walkGitWith(
-				command,
-				{ scope: "repo" },
-				{ everyPass: { onSpent: noop } },
-			).calls.map((c) => c.tree);
+			walkGitWith(command, { scope: "repo" }, replayPorts(true)).calls.map(
+				(c) => c.tree,
+			);
 		expect(
 			replayed(
 				`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`,
@@ -10205,6 +10203,13 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		expect(
 			replayed(`f() { d=${WORKTREE}/.git; GIT_DIR=$d git checkout x; }; f; f`),
 		).toEqual([WORKTREE, SHARED, WORKTREE, SHARED, WORKTREE, SHARED]);
+		for (const move of [
+			`export GIT_DIR=${WORKTREE}/.git`,
+			`GIT_DIR=${WORKTREE}/.git; export GIT_DIR`,
+		])
+			expect(
+				replayed(`for i in 1 2; do git checkout x; ${move}; done`),
+			).toEqual([SHARED, SHARED, WORKTREE, SHARED]);
 	});
 
 	const judgedBareAndInC = (command: string) =>
