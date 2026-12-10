@@ -333,22 +333,25 @@ def test_a_quoted_agent_id_leaves_the_reviewers_agent_message_review_blocked(
 
 # #7571
 @pytest.mark.parametrize(
-    ("artefact", "blocked"),
+    ("command", "blocked"),
     [
-        ("review-standards-s1.md", 2.83),
-        ("concision-s1.md", 0.0),
-        ("concision-review-hold-s1.md", 0.0),
-        ("review-dir/concision-s1.md", 0.0),
+        ("node scripts/watch-artefact.js .claude/tmp/review-standards-s1.md", 2.83),
+        ("node '/a b/watch-artefact.js' '/a b/.claude/tmp/review-spec-s1.md'", 2.83),
+        ("timeout 540 node scripts/watch-artefact.js /x/review-spec-s1.md 120", 2.83),
+        ("node scripts/watch-artefact.js .claude/tmp/concision-s1.md", 0.0),
+        ("node scripts/watch-artefact.js .claude/tmp/concision-review-hold-s1.md", 0.0),
+        ("node scripts/watch-artefact.js /x/review-dir/concision-s1.md", 0.0),
+        ('pkill -f "watch-artefact.js .*review-spec-s1"', 0.0),
     ],
 )
 def test_an_idle_wait_on_a_background_watch_is_review_blocked_on_a_review_artefact(
-    tmp_path, monkeypatch, artefact, blocked
+    tmp_path, monkeypatch, command, blocked
 ):
     watch = (
         "c7",
         "Bash",
         {
-            "command": f"node scripts/watch-artefact.js .claude/tmp/{artefact}",
+            "command": command,
             "run_in_background": True,
         },
     )

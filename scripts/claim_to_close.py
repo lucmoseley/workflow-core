@@ -117,9 +117,6 @@ ROLL = {
     "tool:founder_tool": "FOUNDER",
 }
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
-REVIEW_WATCH = re.compile(
-    r"watch-artefact\.js\s+['\"]?(?:[^\s'\"]*/)?review-[^\s/'\"]*(?:[\s'\"]|$)"
-)
 AGENT_TOOLS = ("Agent", "Task")
 AGENT_ID = re.compile(r"agentId: (\w+)")
 AGENT_MESSAGE = re.compile(r'<agent-message from="([^"]+)"')
@@ -140,6 +137,14 @@ def repo_flag(words):
         if flag in ("-R", "--repo") and REPO_NAME.fullmatch(value):
             return value
     return None
+
+
+def is_review_watch(cmd):
+    for words in commands(cmd):
+        args = script_args(words, "watch-artefact.js")
+        if args and os.path.basename(args[0]).startswith("review-"):
+            return True
+    return False
 
 
 def assigns_self(words):
@@ -301,7 +306,7 @@ class Session:
             "name": name,
             "mid": mid,
             "review": is_reviewer(name, key)
-            or bool(name == "Bash" and REVIEW_WATCH.search(cmd)),
+            or (name == "Bash" and is_review_watch(cmd)),
         }
         if name != "Bash":
             return
