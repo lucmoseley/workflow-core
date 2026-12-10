@@ -262,6 +262,9 @@ not take stays `waiting`. The close's `**Bound:**` line names each repo in
 Runs only where the run's issue or the founder asks for a ticket-mix
 reading; otherwise skip to §7 (#7373). Reads the week's filed issues
 (#4796, #4629). Budget 60–70k tokens; record what the step spent.
+Its history is the earlier runs that ran the step, not consecutive weeks:
+a limit or trend it reports spans the gaps between them, so name the
+weeks those points cover wherever you cite one.
 
 1. **Count**, over every §2 snapshot, for the picker's `window`:
 
@@ -297,7 +300,7 @@ reading; otherwise skip to §7 (#7373). Reads the week's filed issues
      --origin retro --no-fault --body-file "$R/mix-<k>.md"
    ```
 
-   The body gives the kind, its weekly counts and limit, the trigger, the
+   The body gives the kind, its counts over the runs read and limit, the trigger, the
    cases read, and the searches. Every other candidate is watch-only: it
    joins `ticketMixStep.watch` (§7) and is listed in the close comment.
 
