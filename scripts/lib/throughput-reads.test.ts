@@ -15,9 +15,7 @@ import { appendBreakerEvents } from "./refill-breaker.js";
 import { readState, type Transition, updateState } from "./refill-state.js";
 import { readThroughput, readThroughputWindow } from "./throughput-reads.js";
 
-type SeatedLaunch = import("./refill-breaker.js").BreakerLaunch & {
-	copiedFrom?: string;
-};
+type SeatedLaunch = import("./throughput-reads.js").SeatedLaunch;
 
 const tickRead = (root: string, since = 0) =>
 	readThroughput({

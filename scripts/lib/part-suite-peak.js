@@ -7,6 +7,8 @@ const MIN_SAMPLES = 30;
 const MIN_WRAPPER_SAMPLES = 30;
 // guess, #5362
 const PERCENTILE = 0.99;
+// measured 0.84% of 1-8 Dec's part-suites over their charge, against 4.98% on the p99 alone, #7333
+const RECENT_RUNS = 200;
 
 /** @typedef {"named" | "touched"} PartKind */
 
@@ -87,9 +89,10 @@ const peakClause = ({
 }) => {
 	const run = `a ${kind} part-suite of ${bucket} file(s)`;
 	const days = WINDOW_MS / DAY_MS;
+	const peak = `the higher of their p99 peak and the highest of the last ${RECENT_RUNS}`;
 	return sizedBy === kind
-		? `${run}, whose p99 peak over ${samples} runs in ${days} days is ${p99Mb} MB (#5366)`
-		: `${run}, charged ${p99Mb} MB: the p99 peak of ${samples} ${sizedBy} runs of that size in ${days} days, plus ${wrapperGapMb} MB its wrapper's median peak runs above theirs, its own kind having under ${MIN_SAMPLES} (#5994)`;
+		? `${run}, whose ${samples} runs in ${days} days peak at ${p99Mb} MB, ${peak} (#5366, #7333)`
+		: `${run}, charged ${p99Mb} MB: the peak of ${samples} ${sizedBy} runs of that size in ${days} days, ${peak}, plus ${wrapperGapMb} MB its wrapper's median peak runs above theirs, its own kind having under ${MIN_SAMPLES} (#5994)`;
 };
 
 /**
@@ -177,7 +180,7 @@ const median = (values) => nearestRank(values, 0.5);
 const buildPartPeak = (kind, sizedBy, peaks, bucket) => ({
 	kind,
 	sizedBy,
-	p99Mb: nearestRank(peaks, PERCENTILE),
+	p99Mb: Math.max(nearestRank(peaks, PERCENTILE), ...peaks.slice(-RECENT_RUNS)),
 	samples: peaks.length,
 	bucket,
 });
