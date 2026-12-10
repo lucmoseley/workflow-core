@@ -26,7 +26,7 @@ const {
 	readLaunch,
 } = require("./lib/suite-handoff.js");
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
-const { childProber } = require("./lib/queue-prober.mts");
+const { childProber, unprobedLine } = require("./lib/queue-prober.mts");
 const { markStart, START_MARK_ENV } = require("./lib/tree-drift.js");
 const {
 	WHOLE_SUITE_WORKERS,
@@ -1654,49 +1654,49 @@ function probeSelection(route, options, own) {
  * @returns {ReturnType<typeof probeSelection>}
  */
 function unprobed(err, error) {
-	err.write(
-		`--queue: the selection could not be probed (${error}) — the run waits for its slot (#1016).\n`,
-	);
-	return { source: null, plan: null, probed: false };
+	err.write(unprobedLine(error));
+	return UNPROBED;
 }
 
-/** @typedef {ReturnType<typeof lookupProbe>} LookedProbe */
-/** @typedef {RouteOptions & { launch: LauncherLaunch }} ProbeOptions */
+/** @type {ReturnType<typeof probeSelection>} */
+const UNPROBED = { source: null, plan: null, probed: false };
 
-/** @typedef {import("./lib/queue-prober.mts").Prober<ProbeOptions, LookedProbe>} Prober */
+/** @typedef {RouteOptions & { launch: LauncherLaunch }} ProbeOptions */
+/** @typedef {import("./lib/queue-prober.mts").QueuePlan} QueuePlan */
+/** @typedef {import("./lib/queue-prober.mts").Prober<ProbeOptions>} Prober */
+
+/**
+ * @param {ReturnType<typeof probeSelection>} probe
+ * @param {LaunchRoute} route
+ * @param {ProbeOptions} options
+ * @returns {QueuePlan}
+ */
+function queuePlanOf(probe, route, options) {
+	const looked = lookupProbe(probe, route.rest, options.launch, options.root);
+	return {
+		source: looked.probe.source,
+		argv: looked.argv,
+		allCached: looked.allCached,
+		weight: probedWeight(looked.probe, looked.argv, {
+			...options,
+			slotFree: options.launch.slotFree,
+		}),
+	};
+}
 
 /**
  * @param {LaunchRoute} route
  * @param {ProbeOptions} options
- * @returns {LookedProbe}
+ * @returns {QueuePlan}
  */
-const probeAndLookUp = (route, options) =>
-	lookupProbe(
-		probeSelection(route, options),
-		route.rest,
-		options.launch,
-		options.root,
-	);
+const probeQueuePlan = (route, options) =>
+	queuePlanOf(probeSelection(route, options), route, options);
 
 /** @type {Prober} */
 const IN_PROCESS_PROBER = {
-	probe: probeAndLookUp,
+	probe: probeQueuePlan,
 	emptied: emptiedSince,
 };
-
-/**
- * @param {LaunchRoute} route
- * @param {ProbeOptions} options
- * @param {unknown} error
- * @returns {LookedProbe}
- */
-const unprobedLook = (route, options, error) =>
-	lookupProbe(
-		unprobed(options.err ?? process.stderr, error),
-		route.rest,
-		options.launch,
-		options.root,
-	);
 
 /**
  * @param {string} source
@@ -2152,25 +2152,22 @@ function main(argv = process.argv.slice(2), options = {}) {
 	const recheck = fullFlag
 		? () => null
 		: buildQueueRecheck(route, runOptions, prober.emptied);
-	/** @type {LookedProbe} */
-	let looked;
+	/** @type {QueuePlan} */
+	let planned;
 	try {
-		looked = fullFlag
-			? lookupProbe(
+		planned = fullFlag
+			? queuePlanOf(
 					{ source: null, plan: null, probed: true },
-					rest,
-					launch,
-					options.root,
+					route,
+					runOptions,
 				)
-			: prober.probe(route, runOptions);
+			: (prober.probe(route, runOptions) ??
+				queuePlanOf(UNPROBED, route, runOptions));
 	} catch (error) {
 		return refuseNarrowing(options, error);
 	}
-	const emptySource = looked.probe.source;
-	let weight = probedWeight(looked.probe, looked.argv, {
-		...options,
-		slotFree: launch.slotFree,
-	});
+	const emptySource = planned.source;
+	let weight = planned.weight;
 	const reweigh = (/** @type {typeof weight} */ next) => {
 		weight = next;
 		runOptions.launch = { ...launch, ...weight };
@@ -2248,7 +2245,7 @@ function main(argv = process.argv.slice(2), options = {}) {
 		}
 	};
 	if (emptySource !== null)
-		return leaveQueue(emptySource, looked.allCached, {
+		return leaveQueue(emptySource, planned.allCached, {
 			options,
 			logExit,
 			run,
@@ -2314,7 +2311,7 @@ if (require.main === module) {
 					main(process.argv.slice(2), {
 						loadHold: () => holdForLoad(),
 						readAdmission: readDirectAdmission,
-						prober: childProber({ onFailure: unprobedLook }),
+						prober: childProber(),
 						...(direct ? { direct } : {}),
 						...(process.env.WFC_RUN_VITEST_BIN
 							? { bin: process.env.WFC_RUN_VITEST_BIN }
@@ -2337,4 +2334,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { main, probeAndLookUp, emptiedSince };
+module.exports = { main, probeQueuePlan, emptiedSince };

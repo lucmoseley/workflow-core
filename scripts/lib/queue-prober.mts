@@ -2,21 +2,49 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { SelectionFailed } from "./changed-selection.js";
 import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
-import { asObject } from "./json-shape.mts";
+import { asObject, isStrings } from "./json-shape.mts";
 import type { LaunchRoute } from "./launch-route.js";
 
-export interface ProbeRequestOptions {
-	launch?: Record<string, unknown>;
-	root?: string;
-	sessionId?: string;
+export interface QueuePlan {
+	source: string | null;
+	argv: string[];
+	allCached: boolean;
+	weight: { resolvedFiles: number | null; wholeSlot: boolean };
 }
 
-export interface Prober<O, L> {
-	probe: (route: LaunchRoute, options: O) => L;
+export interface Prober<O> {
+	probe: (route: LaunchRoute, options: O) => QueuePlan | null;
 	emptied: (route: LaunchRoute, options: O) => string | null;
 }
 
+interface RequestOptions {
+	launch: { argv?: string[] | null };
+	root?: string;
+	err?: { write: (s: string) => unknown };
+}
+
 const QUEUE_PROBE = path.join(import.meta.dirname, "..", "queue-probe.mts");
+
+export const unprobedLine = (error: unknown) =>
+	`--queue: the selection could not be probed (${error}) — the run waits for its slot (#1016).\n`;
+
+export function parseQueuePlan(value: unknown): QueuePlan | null {
+	const plan = asObject(value);
+	const weight = asObject(plan?.weight);
+	if (!plan || !weight) return null;
+	const { source, argv, allCached } = plan;
+	const { resolvedFiles, wholeSlot } = weight;
+	if (source !== null && typeof source !== "string") return null;
+	if (!isStrings(argv) || typeof allCached !== "boolean") return null;
+	if (resolvedFiles !== null && !Number.isInteger(resolvedFiles)) return null;
+	if (typeof wholeSlot !== "boolean") return null;
+	return {
+		source,
+		argv,
+		allCached,
+		weight: { resolvedFiles: resolvedFiles as number | null, wholeSlot },
+	};
+}
 
 const parseReply = (text: string): Record<string, unknown> | null => {
 	try {
@@ -28,13 +56,9 @@ const parseReply = (text: string): Record<string, unknown> | null => {
 };
 
 // #7328
-export function childProber<O extends ProbeRequestOptions, L>({
-	onFailure,
+export function childProber<O extends RequestOptions>(
 	script = QUEUE_PROBE,
-}: {
-	onFailure: (route: LaunchRoute, options: O, error: unknown) => L;
-	script?: string;
-}): Prober<O, L> {
+): Prober<O> {
 	const ask = (
 		mode: "probe" | "emptied",
 		route: LaunchRoute,
@@ -43,10 +67,10 @@ export function childProber<O extends ProbeRequestOptions, L>({
 		const result = spawnSync(process.execPath, [script], {
 			input: JSON.stringify({
 				mode,
-				route,
-				launch: options.launch ?? {},
+				argv: options.launch.argv ?? [],
+				sessionId: route.sessionId,
+				launch: options.launch,
 				root: options.root ?? null,
-				sessionId: options.sessionId ?? null,
 			}),
 			stdio: ["pipe", "inherit", "inherit", "pipe"],
 			maxBuffer: CHILD_MAX_BUFFER,
@@ -65,10 +89,13 @@ export function childProber<O extends ProbeRequestOptions, L>({
 	return {
 		probe: (route, options) => {
 			try {
-				return ask("probe", route, options) as L;
+				const plan = parseQueuePlan(ask("probe", route, options));
+				if (plan) return plan;
+				throw new Error("the probe child answered no queue plan");
 			} catch (error) {
 				if (error instanceof SelectionFailed) throw error;
-				return onFailure(route, options, error);
+				(options.err ?? process.stderr).write(unprobedLine(error));
+				return null;
 			}
 		},
 		emptied: (route, options) => {

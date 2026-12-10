@@ -2,27 +2,36 @@
 // cli-args-exempt: #7328
 
 import { SelectionFailed } from "./lib/changed-selection.js";
-import { asObject } from "./lib/json-shape.mts";
-import type { LaunchRoute } from "./lib/launch-route.js";
+import { asObject, isStrings } from "./lib/json-shape.mts";
+import { launchRoute } from "./lib/launch-route.js";
 import { readFdAll } from "./lib/read-fd.js";
+import { TOUCHED_BASES } from "./lib/test-pass-marker.js";
 import { writeFd } from "./lib/write-fd.js";
-import { emptiedSince, probeAndLookUp } from "./run-vitest.js";
+import { emptiedSince, probeQueuePlan } from "./run-vitest.js";
 
 function answer(request: Record<string, unknown>) {
-	const route = request.route as LaunchRoute;
-	const launch = asObject(request.launch) ?? {};
+	const { argv, sessionId, root, mode } = request;
+	if (!isStrings(argv)) return { error: "the request named no argv" };
+	const raw = asObject(request.launch) ?? {};
 	const options = {
-		launch,
-		...(typeof request.root === "string" ? { root: request.root } : {}),
-		...(typeof request.sessionId === "string"
-			? { sessionId: request.sessionId }
-			: {}),
+		launch: {
+			argv,
+			touchedBase:
+				TOUCHED_BASES.find((base) => base === raw.touchedBase) ?? null,
+			slotFree: raw.slotFree === true,
+			passStore: raw.passStore === true,
+		},
+		...(typeof root === "string" ? { root } : {}),
 	};
+	const route = launchRoute(
+		argv,
+		typeof sessionId === "string" ? sessionId : null,
+	);
 	try {
 		return {
 			value:
-				request.mode === "probe"
-					? probeAndLookUp(route, options)
+				mode === "probe"
+					? probeQueuePlan(route, options)
 					: emptiedSince(route, options),
 		};
 	} catch (error) {

@@ -3,15 +3,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { launchRoute } from "./lib/launch-route.js";
-import { childProber } from "./lib/queue-prober.mts";
+import { childProber, parseQueuePlan } from "./lib/queue-prober.mts";
 import {
 	dirs,
 	isolateEach,
 	REAL_CHILD_TIMEOUT_MS,
 } from "./lib/run-vitest-testkit.ts";
-import { emptiedSince, probeAndLookUp } from "./run-vitest.js";
+import { emptiedSince, probeQueuePlan } from "./run-vitest.js";
 
 isolateEach();
 
@@ -38,63 +38,72 @@ ${reply}`,
 	return { script, seen };
 }
 
-const route = launchRoute(["scripts/lib/clock.test.ts"], null);
-const launch = { passStore: false };
-const unreached = () => {
-	throw new Error("onFailure was not expected");
+const argv = ["scripts/lib/clock.test.ts", "--queue"];
+const route = launchRoute(argv, null);
+const launch = { argv, passStore: false, slotFree: true };
+const plan = {
+	source: null,
+	argv: ["--passWithNoTests", "a.test.ts"],
+	allCached: false,
+	weight: { resolvedFiles: 1, wholeSlot: false },
 };
 
 describe("childProber, the queue's probe and re-check out of process (#7328)", () => {
-	it("runs the probe in another process and hands its answer back unchanged", () => {
-		const looked = {
-			probe: {
-				source: null,
-				plan: { files: ["a.test.ts"], base: "origin/main", leftOut: [] },
-				probed: true,
-			},
-			argv: ["--passWithNoTests", "a.test.ts"],
-			allCached: false,
-		};
+	it("runs the probe in another process and hands its plan back unchanged", () => {
 		const child = fakeChild(
-			`fs.writeSync(3, JSON.stringify({ value: ${JSON.stringify(looked)} }));`,
+			`fs.writeSync(3, JSON.stringify({ value: ${JSON.stringify(plan)} }));`,
 		);
-		const got = childProber({
-			script: child.script,
-			onFailure: unreached,
-		}).probe(route, { launch });
-		expect(got).toEqual(looked);
+		expect(childProber(child.script).probe(route, { launch })).toEqual(plan);
 		const { pid, request } = child.seen();
 		expect(pid).not.toBe(process.pid);
-		expect(request).toMatchObject({ mode: "probe", route, launch });
+		expect(request).toMatchObject({ mode: "probe", argv, launch });
 	});
 
 	it("runs the re-check in another process and hands its source back", () => {
 		const child = fakeChild(
 			`fs.writeSync(3, JSON.stringify({ value: "the diff against origin/main" }));`,
 		);
-		expect(
-			childProber({ script: child.script, onFailure: unreached }).emptied(
-				route,
-				{ launch },
-			),
-		).toBe("the diff against origin/main");
+		expect(childProber(child.script).emptied(route, { launch })).toBe(
+			"the diff against origin/main",
+		);
 		expect(child.seen().pid).not.toBe(process.pid);
 		expect(child.seen().request.mode).toBe("emptied");
 	});
 
-	it("hands a child that dies without an answer to onFailure, and fails its re-check", () => {
+	it("leaves the run unprobed, saying why, where the child dies without an answer", () => {
 		const child = fakeChild("process.exit(7);");
-		const onFailure = vi.fn(
-			(_route: unknown, _options: unknown, _error: unknown) => "unprobed",
-		);
-		const prober = childProber({ script: child.script, onFailure });
-		expect(prober.probe(route, { launch })).toBe("unprobed");
-		expect(String(onFailure.mock.calls[0]?.[2])).toMatch(
-			/the probe child exited 7 without an answer/,
+		const said: string[] = [];
+		const prober = childProber(child.script);
+		const err = { write: (s: string) => said.push(s) };
+		expect(prober.probe(route, { launch, err })).toBeNull();
+		expect(said.join("")).toBe(
+			"--queue: the selection could not be probed (Error: the probe child exited 7 without an answer) — the run waits for its slot (#1016).\n",
 		);
 		expect(() => prober.emptied(route, { launch })).toThrow(
 			/exited 7 without an answer/,
 		);
+	});
+
+	it("leaves the run unprobed where the child answers no queue plan", () => {
+		const child = fakeChild(
+			"fs.writeSync(3, JSON.stringify({ value: { source: 3 } }));",
+		);
+		const said: string[] = [];
+		const err = { write: (s: string) => said.push(s) };
+		expect(childProber(child.script).probe(route, { launch, err })).toBeNull();
+		expect(said.join("")).toMatch(/answered no queue plan/);
+	});
+
+	it("reads a plan only in its own shape", () => {
+		expect(parseQueuePlan(plan)).toEqual(plan);
+		expect(parseQueuePlan({ ...plan, argv: [1] })).toBeNull();
+		expect(
+			parseQueuePlan({
+				...plan,
+				weight: { resolvedFiles: 1.5, wholeSlot: false },
+			}),
+		).toBeNull();
+		expect(parseQueuePlan({ ...plan, allCached: "no" })).toBeNull();
 	});
 
 	describe("through queue-probe.mts itself", () => {
@@ -104,9 +113,9 @@ describe("childProber, the queue's probe and re-check out of process (#7328)", (
 			"answers exactly what the probe and re-check answer in process",
 			() => {
 				const options = { launch, root, err: quiet, out: quiet };
-				const prober = childProber({ onFailure: unreached });
-				expect(prober.probe(route, options)).toEqual(
-					probeAndLookUp(route, options),
+				const prober = childProber();
+				expect(prober.probe(route, options)).toStrictEqual(
+					probeQueuePlan(route, options),
 				);
 				expect(prober.emptied(route, options)).toEqual(
 					emptiedSince(route, options),
@@ -118,10 +127,12 @@ describe("childProber, the queue's probe and re-check out of process (#7328)", (
 		it(
 			"relays a selection it could not make as SelectionFailed, so the run is refused",
 			() => {
-				const touched = launchRoute([], null);
-				const prober = childProber({ onFailure: unreached });
+				const touched = { argv: ["--queue"], passStore: false };
 				expect(() =>
-					prober.probe(touched, { launch, root: tempDir() }),
+					childProber().probe(launchRoute(touched.argv, null), {
+						launch: touched,
+						root: tempDir(),
+					}),
 				).toThrow(expect.objectContaining({ name: "SelectionFailed" }));
 			},
 			REAL_CHILD_TIMEOUT_MS,
@@ -130,9 +141,8 @@ describe("childProber, the queue's probe and re-check out of process (#7328)", (
 		it(
 			"relays a re-check that throws as an error, which the wait warns on once",
 			() => {
-				const prober = childProber({ onFailure: unreached });
 				expect(() =>
-					prober.emptied(route, { launch, root: tempDir() }),
+					childProber().emptied(route, { launch, root: tempDir() }),
 				).toThrow(/ENOENT/);
 			},
 			REAL_CHILD_TIMEOUT_MS,
