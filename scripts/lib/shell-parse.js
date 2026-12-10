@@ -888,7 +888,7 @@ const isWriteRedirect = (kind) =>
 
 /**
  * @typedef {"line-split" | "script-join" | "nested-backtick"} FallbackPath
- * @typedef {[number, number, FallbackPath]} FallbackRange
+ * @typedef {Span & { path: FallbackPath }} FallbackRange
  * @typedef {Command & { fallback: FallbackPath }} RefusedCommand
  * @typedef {GitCall & { fallback: FallbackPath }} RefusedGitCall
  * @typedef {{ fell: RefusedCommand }} Fell
@@ -1300,9 +1300,10 @@ function keptRanges(kept, paths) {
 	kept.forEach((text, i) => {
 		const path = paths[i] ?? null;
 		const last = ranges.at(-1);
-		if (path !== null && last?.[1] === at - 1 && last[2] === path)
-			last[1] = at + text.length;
-		else if (path !== null) ranges.push([at, at + text.length, path]);
+		if (path !== null && last?.to === at - 1 && last.path === path)
+			last.to = at + text.length;
+		else if (path !== null)
+			ranges.push({ from: at, to: at + text.length, path });
 		at += text.length + 1;
 	});
 	return ranges;
@@ -1316,7 +1317,11 @@ function relexedFallen({ masked, fallen }, spans) {
 	const relexedAt = withScratchSpans(spans, () =>
 		relexedOffsets(masked, fallen, spans),
 	);
-	return fallen.map(([a, b, path]) => [relexedAt(a), relexedAt(b), path]);
+	return fallen.map(({ from, to, path }) => ({
+		from: relexedAt(from),
+		to: relexedAt(to),
+		path,
+	}));
 }
 
 /**
@@ -1325,7 +1330,7 @@ function relexedFallen({ masked, fallen }, spans) {
  */
 function relexedOffsets(masked, fallen, spans) {
 	const at = new Map(
-		[...fallen.map(([from]) => from), ...fallen.map(([, to]) => to)].map(
+		[...fallen.map(({ from }) => from), ...fallen.map(({ to }) => to)].map(
 			(n) => {
 				const cut = Math.min(n, masked.length);
 				return [n, relexedText(masked.slice(0, cut), spans).length];
@@ -1342,11 +1347,11 @@ function relexedOffsets(masked, fallen, spans) {
 function segmentFallbacks(relexed, ranges) {
 	/** @type {(FallbackPath | null)[]} */
 	const paths = [];
-	for (const [a, b, path] of ranges) {
-		const from = flatten(relexed.slice(0, a), true).length - 1;
-		const upTo = flatten(relexed.slice(0, b), true);
-		const to = upTo.length - (upTo.length > 1 && upTo.at(-1) === "" ? 2 : 1);
-		for (let i = from; i <= to; i++)
+	for (const { from, to, path } of ranges) {
+		const first = flatten(relexed.slice(0, from), true).length - 1;
+		const upTo = flatten(relexed.slice(0, to), true);
+		const last = upTo.length - (upTo.length > 1 && upTo.at(-1) === "" ? 2 : 1);
+		for (let i = first; i <= last; i++)
 			paths[i] = likelierFallback(paths[i] ?? null, path);
 	}
 	return paths;
@@ -1391,10 +1396,15 @@ function relexBackticks({ masked, bodies, heredocsTaken }, spans, nested) {
 		const closers = closed ? ")".repeat(scopeBalance(body.text).open + 1) : "";
 		const start = text.length;
 		text += `$(${body.text}${closers}${")".repeat(scopeBalance(inside).past)}`;
-		if (nested) fallbacks.push([start, text.length, "nested-backtick"]);
+		if (nested)
+			fallbacks.push({ from: start, to: text.length, path: "nested-backtick" });
 		else
-			for (const [a, b, path] of [...ownFallen, ...body.fallbacks])
-				fallbacks.push([a + start + 2, b + start + 2, path]);
+			for (const range of [...ownFallen, ...body.fallbacks])
+				fallbacks.push({
+					from: range.from + start + 2,
+					to: range.to + start + 2,
+					path: range.path,
+				});
 		from = end;
 		if (end < 0) break;
 	}
@@ -4548,17 +4558,17 @@ const REPLAY_STEPS = 2000;
 function replayRuns(walk, { segIdx, stepped }, fn) {
 	const { replay, parsed } = walk;
 	if (replay === null || shellDefinitions(parsed).inBody[segIdx]) return;
-	const loops = loopsAt(parsed, segIdx, 1);
+	const loops = loopsAt(parsed, segIdx, "to");
 	const called = calledDefinition(walk, stepped, segIdx);
 	if (loops.length === 0 && called === null) return;
 	const saved = saveWalk(walk);
 	walk.scope.replaying = true;
-	for (const [from, to] of loops) {
+	for (const loop of loops) {
 		const entry = walk.openLoops.findLast(
-			(loop) => loop.from === from && loop.end === to,
+			({ from, end }) => from === loop.from && end === loop.to,
 		);
 		if (entry) restoreApart(walk, entry);
-		replayLoop(walk, [from, to], fn, replay);
+		replayLoop(walk, loop, fn, replay);
 	}
 	if (called) replayCall(walk, called, fn, replay);
 	restoreWalk(walk, saved);
@@ -4569,16 +4579,16 @@ function replayRuns(walk, { segIdx, stepped }, fn) {
 }
 
 /**
- * @param {Walk} walk @param {[number, number]} loop
+ * @param {Walk} walk @param {Span} loop
  * @param {SegmentFn} fn @param {Replay} replay
  */
-function replayLoop(walk, [from, to], fn, replay) {
+function replayLoop(walk, { from, to }, fn, replay) {
 	const names = new Set();
 	for (let i = from; i <= to; i++)
 		for (const name of segmentWrites(walk.parsed, i)) names.add(name);
 	for (let pass = 0; pass <= names.size; pass++) {
 		const before = varsKey(walk.scope);
-		replayRange(walk, [from, to - 1], fn, replay);
+		replayRange(walk, { from, to: to - 1 }, fn, replay);
 		if (varsKey(walk.scope) === before) return;
 	}
 }
@@ -4594,23 +4604,23 @@ function replayCall(walk, called, fn, replay) {
 	replay.calling.add(called.at);
 	replay.callers.push(called.site);
 	harvest(walk.scope, called.leading, true);
-	replayRange(walk, [called.at, called.end], fn, replay);
+	replayRange(walk, { from: called.at, to: called.end }, fn, replay);
 	replay.callers.pop();
 	replay.calling.delete(called.at);
 }
 
 /**
- * @param {Walk} walk @param {[number, number]} range
+ * @param {Walk} walk @param {Span} range
  * @param {SegmentFn} fn @param {Replay} replay
  */
-function replayRange(walk, [from, to], fn, replay) {
+function replayRange(walk, { from, to }, fn, replay) {
 	const { parsed } = walk;
 	for (let i = from; i <= to; i++) {
 		if (replay.left <= 0) return;
 		replay.left--;
 		const stepped = stepSegment(walk, segmentAt(parsed.segments, i), i, fn);
-		for (const loop of loopsAt(parsed, i, 1))
-			if (loop[0] >= from) replayLoop(walk, loop, fn, replay);
+		for (const loop of loopsAt(parsed, i, "to"))
+			if (loop.from >= from) replayLoop(walk, loop, fn, replay);
 		const called = calledDefinition(walk, stepped, i);
 		if (called) replayCall(walk, called, fn, replay);
 	}
@@ -4758,16 +4768,16 @@ const apartSnapshot = ({ dirs, cdAt, cwdNames, cwdLost, gitEnv, scope }) => ({
 });
 
 /**
- * @param {Parsed} parsed @param {number} segIdx @param {0 | 1} edge
- * @returns {[number, number][]}
+ * @param {Parsed} parsed @param {number} segIdx @param {keyof Span} edge
+ * @returns {Span[]}
  */
 const loopsAt = (parsed, segIdx, edge) =>
 	loopSpans(parsed).filter((span) => span[edge] === segIdx);
 
-/** @type {WeakMap<Parsed, [number, number][]>} */
+/** @type {WeakMap<Parsed, Span[]>} */
 const loopSpansMemo = new WeakMap();
 
-/** @param {Parsed} parsed @returns {[number, number][]} */
+/** @param {Parsed} parsed @returns {Span[]} */
 function loopSpans(parsed) {
 	const known = loopSpansMemo.get(parsed);
 	if (known) return known;
@@ -4775,7 +4785,7 @@ function loopSpans(parsed) {
 		...new Map(
 			spansUnderEveryReading(parsed)
 				.filter(({ opener }) => LOOP_OPENERS.has(opener))
-				.map((span) => [`${span.from}:${span.to}`, extentOf(span)]),
+				.map(({ from, to }) => [`${from}:${to}`, { from, to }]),
 		).values(),
 	];
 	loopSpansMemo.set(parsed, spans);
@@ -4787,13 +4797,13 @@ function loopSpans(parsed) {
  * @param {Walk} walk @param {number} segIdx
  */
 function enterLoops(walk, segIdx) {
-	const loops = loopsAt(walk.parsed, segIdx, 0);
+	const loops = loopsAt(walk.parsed, segIdx, "from");
 	walk.dirs = widenDirs(
 		walk.dirs,
-		loops.flatMap(([from, end]) => loopCwdTargets(walk, from, end)),
+		loops.flatMap(({ from, to }) => loopCwdTargets(walk, from, to)),
 	);
-	for (const [from, end] of loops)
-		walk.openLoops.push({ ...apartSnapshot(walk), ...ownSpan(from, end) });
+	for (const { from, to } of loops)
+		walk.openLoops.push({ ...apartSnapshot(walk), ...ownSpan(from, to) });
 }
 
 /**
@@ -7707,8 +7717,8 @@ function apartSpansUnder(parsed, extglobOn) {
 	const found = [];
 	const compounds = compoundSpans(parsed, extglobOn) ?? [];
 	const starts = commandStarts(parsed, extglobOn);
-	for (const [from, end] of [
-		...compounds.map(extentOf),
+	for (const { from, to: end } of [
+		...compounds,
 		...simpleCommands(parsed, compounds, starts),
 	]) {
 		const pipedIn = isPipedIn(parsed, from, end, extglobOn);
@@ -7738,23 +7748,23 @@ function apartSpansUnder(parsed, extglobOn) {
  * @param {Parsed} parsed
  * @param {Compound[]} compounds
  * @param {boolean[]} starts
- * @returns {[number, number][]}
+ * @returns {Span[]}
  */
 const simpleCommands = (parsed, compounds, starts) =>
 	starts.flatMap((start, i) => {
 		if (!start || compounds.some(({ to }) => to === i)) return [];
 		if (compounds.some(({ from }) => from === i))
-			return joinAfter(parsed, i) === JOIN.PIPE ? [[i, i]] : [];
+			return joinAfter(parsed, i) === JOIN.PIPE ? [{ from: i, to: i }] : [];
 		return chainHeadedAt(parsed, i);
 	});
 
 /**
  * @param {Parsed} parsed @param {number} segIdx
- * @returns {[number, number][]}
+ * @returns {Span[]}
  */
 function chainHeadedAt(parsed, segIdx) {
 	const { head, end } = chainAt(parsed, segIdx);
-	return head === segIdx ? [[segIdx, end]] : [];
+	return head === segIdx ? [{ from: segIdx, to: end }] : [];
 }
 
 /**
@@ -7771,16 +7781,15 @@ function coprocesses(parsed, compounds, starts) {
 			? chainHeadedAt(parsed, i)
 			: [],
 	);
-	return [
-		...compounds.filter(({ coproc }) => coproc).map(extentOf),
-		...commands,
-	].map(([from, end]) => ({
-		from,
-		end,
-		last: false,
-		body: false,
-		coproc: true,
-	}));
+	return [...compounds.filter(({ coproc }) => coproc), ...commands].map(
+		({ from, to }) => ({
+			from,
+			end: to,
+			last: false,
+			body: false,
+			coproc: true,
+		}),
+	);
 }
 
 /**
@@ -8218,7 +8227,10 @@ function reemit(text, edits) {
 /** @type {WeakMap<Parsed, Map<boolean, Compound[] | null>>} */
 const compoundMemo = new WeakMap();
 
-/** @typedef {{ from: number, to: number, opener: string, body: boolean, coproc: boolean }} Compound */
+/**
+ * @typedef {{ from: number, to: number }} Span
+ * @typedef {Span & { opener: string, body: boolean, coproc: boolean }} Compound
+ */
 
 const CLOSERS = new Map([
 	["}", ["{"]],
@@ -10322,9 +10334,6 @@ function closeCompound(open, groups, closer, at) {
 	}
 	return true;
 }
-
-/** @param {Compound} compound @returns {[number, number]} */
-const extentOf = ({ from, to }) => [from, to];
 
 /** @param {CompoundOpen} opened @param {number} to @returns {Compound} */
 const buildClosedCompound = ({ at: from, opener, body, coproc }, to) => ({
