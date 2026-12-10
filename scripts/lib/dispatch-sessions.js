@@ -990,7 +990,7 @@ class Dispatch {
 				launcher: "the headless launcher",
 				cmd: [
 					...this.launchEnv,
-					"node",
+					process.execPath,
 					`${SCRIPTS}/lib/headless-sessions.js`,
 					"launch",
 					"--key",

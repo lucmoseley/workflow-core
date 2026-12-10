@@ -133,7 +133,7 @@ function refresh(number, wanted, { repo } = {}) {
 	fs.writeFileSync(tmp, wanted);
 	try {
 		execFileSync(
-			"node",
+			process.execPath,
 			[
 				issueBodyScript(),
 				"replace",
