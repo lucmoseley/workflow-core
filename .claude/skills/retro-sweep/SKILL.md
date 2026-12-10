@@ -257,10 +257,11 @@ not take stays `waiting`. The close's `**Bound:**` line names each repo in
    `--standalone "retro-sweep outcome review flip check (#4796)" --origin retro --no-fault`,
    giving `.flipDue.why` and each of `.flipDue.bars`.
 
-## 6b. Ticket mix — weekly only
+## 6b. Ticket mix — on demand
 
-Reads the week's filed issues (#4796, #4629). Budget
-60–70k tokens; record what the step spent.
+Runs only where the run's issue or the founder asks for a ticket-mix
+reading; otherwise skip to §7 (#7373). Reads the week's filed issues
+(#4796, #4629). Budget 60–70k tokens; record what the step spent.
 
 1. **Count**, over every §2 snapshot, for the picker's `window`:
 
@@ -278,7 +279,7 @@ Reads the week's filed issues (#4796, #4629). Budget
 3. **Trigger**:
 
    ```
-   node scripts/measure-ticket-mix.js … --assigned "$R/assigned.json" --this-run --json > "$R/mix.json"
+   node scripts/measure-ticket-mix.js … --assigned "$R/assigned.json" --json > "$R/mix.json"
    ```
 
    `.triggers.candidates` are the candidates.
@@ -299,10 +300,6 @@ Reads the week's filed issues (#4796, #4629). Budget
    The body gives the kind, its weekly counts and limit, the trigger, the
    cases read, and the searches. Every other candidate is watch-only: it
    joins `ticketMixStep.watch` (§7) and is listed in the close comment.
-6. **Flip check:** where `.flip.due`, and no "ticket mix flip check" issue
-   covers it (§2 snapshot), file a `takes:wayfinder` issue,
-   `--standalone "retro-sweep ticket mix flip check (#4796)" --origin retro --no-fault`,
-   giving `.flip.bar`.
 
 ## 7. Run record
 
@@ -333,7 +330,7 @@ Build one compact JSON line (`jq -c`) in `$R/record.json`:
   (all three `null` where `.outcomeStep.misses` is: a tracker went unread) and
   `.unwinds.carried` refs. `kinds` is §6b's `.triggers.runLine.kinds`;
   `ticketMixStep` its cost, the week's total, the issues it filed and the
-  watch kinds. A calibrate line carries none of the four.
+  watch kinds; both only on a run that ran §6b. A calibrate line carries none of the four.
 
 - `week` is the picker's `window`; `seed` is `null` in weekly mode; `wfcHead`
   is `$H`.
@@ -380,7 +377,7 @@ first.
 **weekly** adds each pick's class tally, the filed issues and the low-value
 count; from §6a, the verdict table (finding, fix sha, observed against
 expected, verdict), late verdicts listed apart, the unwinds filed, the carried
-backlog, the miss count and the over-cap count; from §6b, the tickets filed and the kinds on
+backlog, the miss count and the over-cap count; from §6b, on a run that ran it, the tickets filed and the kinds on
 watch; and each new step's token cost against its budget.
 
 **Flip check:** where the line just appended is the **fourth** `weekly` line
