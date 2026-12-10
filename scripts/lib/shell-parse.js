@@ -12250,7 +12250,7 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv, keyword }) {
  * @param {string[]} spans
  */
 const argvRunWords = (st, spans) =>
-	st.ws.map((w, k) => (isArgvWord(st, k) ? w : literal(w, spans).text));
+	st.ws.map((_, k) => stripWordRead(st, k, spans).text);
 
 /** @param {Strip} st @param {string[]} spans */
 function stripWrappers(st, spans) {

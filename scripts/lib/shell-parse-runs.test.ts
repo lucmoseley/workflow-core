@@ -737,6 +737,22 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(unwrapArgv(argv).map((r) => r.words)).toEqual([argv]);
 	});
 
+	it.each([
+		[
+			["sh", "-c", "cd a\\ b && tsc"],
+			["cd", "a b"],
+		],
+		[
+			["npx", "t\\sc"],
+			["npx", "t\\sc"],
+		],
+	])(
+		"reads an argv's backslash as the shell would, %j (#7495)",
+		(argv, run) => {
+			expect(unwrapArgv(argv)[0]?.words).toEqual(run);
+		},
+	);
+
 	it("moves an argv's find -execdir to the parent of a $ start dir (#7256)", () => {
 		const runs = unwrapArgv(["find", "$D/y", "-execdir", "tsc", ";"]);
 		expect(tscDirs(runs)).toContainEqual(["$D"]);
