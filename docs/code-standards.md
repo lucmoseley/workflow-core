@@ -102,7 +102,7 @@ Outside it: code that judges the status before `.error`; an async `spawn`; and a
 
 ### §LG11 · The Claude config dir is found through the one rule — **hard**
 
-**Every code kind.** Code that finds the config dir of the seat it runs under calls `configDir` or `configDirFrom` in `scripts/lib/config-dir.js`; in shell it sources `scripts/lib/config-dir.sh` and calls `config_dir`, or `config_json` for the global config file; in Python it calls `config_dir` in `scripts/lib/config_dir.py`. All three read an empty `CLAUDE_CONFIG_DIR` as unset, as Claude Code 2.1.341 does. A hand-written `CLAUDE_CONFIG_DIR` fallback or `~/.claude` join is the breach (#7387).
+**Every code kind.** Code that finds the config dir of the seat it runs under calls `configDir` or `configDirFrom` in `scripts/lib/config-dir.js`; in shell it sources `scripts/lib/config-dir.sh` and calls `config_dir`, or `config_json` for the global config file; in Python it calls `config_dir` in `scripts/lib/config_dir.py`. All three read an empty `CLAUDE_CONFIG_DIR` as unset. A hand-written `CLAUDE_CONFIG_DIR` fallback or `~/.claude` join is the breach (#7387).
 
 Outside it: the machine's own `~/.claude`, shared by every seat, which `machineMarkerPath` in `scripts/lib/machine-marker.js` names, as do its shell copy in `scripts/refill-wake.sh`, the machine copies `scripts/check-user-settings-drift.js` compares and `scripts/practice-guard.sh`'s craft list; `scripts/lib/resolve-core.js` and `scripts/lib/resolve_core.py`, which load builtins only, as they run before the core is found (#5504); a test fake that records or forwards `CLAUDE_CONFIG_DIR`; and `scripts/lib/transcript_corpus.py`'s list of every seat.
 
@@ -173,7 +173,7 @@ Every push to a `lander/batch-<k>` ref, a queue lander batch, runs the full suit
 
 ### Biome's effective set is wider than `biome.json`
 
-`biome.json` names `recommended` plus 227 explicit entries, 14 of them `nursery`. **On top of that, Biome's `react` and `next` domains auto-enable off the installed dependencies**, so rules fire that the config never names: `correctness/useHookAtTopLevel` and `correctness/useExhaustiveDependencies` both fire at `error` on `app/**/*.tsx`, deliberately kept out of `biome.json` since they already fire this way (mantahostels#1616). Read the effective set, never the config file.
+**Beyond `biome.json`, Biome's `react` and `next` domains auto-enable off the installed dependencies**, so rules fire that the config never names: `correctness/useHookAtTopLevel` and `correctness/useExhaustiveDependencies` both fire at `error` on `app/**/*.tsx`, deliberately kept out of `biome.json` since they already fire this way (mantahostels#1616). Read the effective set, never the config file.
 
 Deriving it: `biome lint --only=<rule>` **cannot** verify a rule's config took effect — it forces the rule on globally and ignores both configured severity and `overrides` (mantahostels#1518). Write a probe file at a real repo path and read `biome lint --reporter=json`. `--stdin-file-path` does not work with that reporter, and a probe outside the repo matches no `overrides` glob, so neither can test a path-scoped rule.
 
