@@ -10,7 +10,7 @@ import { defineTemplate } from "./lib/git-fixture.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 import { MARKERS_REL } from "./lib/marker-root.js";
 import { plantDeadLock, plantLiveLock } from "./lib/pid-lock-testkit.ts";
-import { queueExitLogPath } from "./lib/queue-exit-log.js";
+import { queueExitLogPath, tscSeedLogPath } from "./lib/queue-exit-log.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -312,6 +312,24 @@ describe("after-commit type-checks by seed outcome (#7297)", () => {
 		expect(out).toContain(
 			"| Seed outcome | Cold | Warm |\n| --- | --- | --- |\n| `too many typed files` | 2 | 0 |\n| `seeded` | 1 | 1 |\n",
 		);
+	});
+
+	it("counts an after-commit type-check that ran unqueued from its own log (#7499)", () => {
+		ran("not the parent", false);
+		fs.writeFileSync(
+			tscSeedLogPath(repo) as string,
+			`${JSON.stringify(
+				buildExit({
+					at: NOW - HOUR,
+					waitS: 0,
+					kind: "tsc",
+					background: true,
+					seed: "not the parent",
+					warm: true,
+				}),
+			)}\n`,
+		);
+		expect(dryRun()).toContain("| `not the parent` | 1 | 1 |\n");
 	});
 
 	it("leaves out a session's own run, a joined run and one outside the window, and counts unseeded and unopened rows apart", () => {

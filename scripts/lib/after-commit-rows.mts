@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { recordRed, TYPECHECK_ROW } from "./after-commit-notice-host.mts";
 import { caught } from "./caught.js";
@@ -21,7 +22,14 @@ import {
 import { armed } from "./precommit-arm.js";
 import type { Row, StagedEntry } from "./precommit-dispatch.js";
 import { dispatch } from "./precommit-dispatch.js";
-import { SEED_OUTCOME_ENV } from "./queue-exit-log.js";
+import type { QueueExitReason } from "./queue-exit-log.js";
+import {
+	BACKGROUND_ENV,
+	queueExitLogger,
+	SEED_MARK_ENV,
+	SEED_OUTCOME_ENV,
+	tscSeedLogPath,
+} from "./queue-exit-log.js";
 import { coreRoot } from "./script-path.js";
 import { fromEnv } from "./session-id.js";
 import { statusSignal } from "./signal-status.js";
@@ -75,6 +83,7 @@ const buildNotice = (text: string): AfterResult => ({
 async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 	const { capKilledIn, NO_STORE, seedStoreOf, seedTree, storeTree } =
 		await import("./tsc-seed.mts");
+	const { buildInfosCurrent } = await import("./tsc-slot.js");
 	const tree = io.committedTree();
 	const commit = io.readCommitted();
 	const store = seedStoreOf(io);
@@ -82,16 +91,29 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 	const seeded = store ? seedTree(store, io, { commit, tree }) : null;
 	if (seeded?.outcome === "copy failed")
 		faults.push(`could not be seeded: ${seeded.fault}`);
+	const seed: SeedOutcome = seeded?.outcome ?? NO_STORE;
+	const warm =
+		seeded?.outcome === "seeded" &&
+		buildInfosCurrent(
+			tree,
+			seeded.files.map((rel) => path.join(tree, rel)),
+		);
 	const since = Date.now();
-	const r = spawnIn(
-		"sh",
-		["-c", 'sh -c "$1" </dev/null 2>&1', "sh", command],
-		tree,
-		{
-			...io.env,
-			[SEED_OUTCOME_ENV]: (seeded?.outcome ?? NO_STORE) satisfies SeedOutcome,
-		},
-	);
+	const markDir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-tsc-seed-"));
+	const mark = path.join(markDir, "logged");
+	let r: AfterResult;
+	let unlogged = "";
+	try {
+		r = spawnIn(
+			"sh",
+			["-c", 'sh -c "$1" </dev/null 2>&1', "sh", command],
+			tree,
+			{ ...io.env, [SEED_OUTCOME_ENV]: seed, [SEED_MARK_ENV]: mark },
+		);
+		if (!fs.existsSync(mark)) unlogged = logUnqueuedSeed(io, { seed, warm, r });
+	} finally {
+		fs.rmSync(markDir, { recursive: true, force: true });
+	}
 	if (
 		store &&
 		!r.stopped &&
@@ -108,10 +130,36 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 	}
 	return {
 		...r,
-		stderr: faults
+		stderr: `${faults
 			.map((f) => `after-commit: this type-check's build info ${f}\n`)
-			.join(""),
+			.join("")}${unlogged}`,
 	};
+}
+
+// #7499
+function logUnqueuedSeed(
+	io: AfterIo,
+	{ seed, warm, r }: { seed: SeedOutcome; warm: boolean; r: AfterResult },
+): string {
+	let unlogged = "";
+	queueExitLogger({
+		file: tscSeedLogPath(io.cwd),
+		kind: "tsc",
+		session: fromEnv(io.env),
+		label: "after-commit",
+		err: {
+			write: (text: string) => {
+				unlogged += text;
+			},
+		},
+		env: { ...io.env, [BACKGROUND_ENV]: "1", [SEED_OUTCOME_ENV]: seed },
+	})(unqueuedReason(r), 0, { warm });
+	return unlogged;
+}
+
+function unqueuedReason(r: AfterResult): QueueExitReason {
+	if (r.stopped) return "killed";
+	return r.exit === SUITE_NOT_RUN_EXIT ? "refused" : "opened";
 }
 
 async function typecheckRow(io: AfterIo): Promise<AfterResult> {
