@@ -535,15 +535,16 @@ describe("an overflow seat (#2610)", () => {
 		expect(readAnyLaunches()).toEqual([]);
 	});
 
-	it("prints the overflow launch on a dry run", async () => {
+	it("prints the overflow launch on a dry run, run on its own Node", async () => {
 		stub();
 		const r = await fx.runCoreUnder(["--dry-run", "opus", "/implement 341"], {
 			cwd: process.cwd(),
 			env: buildBaseEnv(overflowEnv(200)),
 		});
 		expect(r.code).toBe(0);
+		expect(r.stdout).toContain(` ${process.execPath} `);
 		expect(r.stdout).toMatch(
-			/^would launch: env -u WFC_REPO_ROOT -u CLAUDE_PROJECT_DIR -u WFC_DISPATCH_ROOT -u ANTHROPIC_API_KEY -u WFC_TEST_OVERFLOW_KEY -u CLAUDE_CODE_SESSION_ID node \S+\/lib\/headless-sessions\.js launch --key WFC_TEST_OVERFLOW_KEY --cwd \. --budget 200 '--name=\/implement 341' -- '\/implement 341'$/m,
+			/^would launch: env -u WFC_REPO_ROOT -u CLAUDE_PROJECT_DIR -u WFC_DISPATCH_ROOT -u ANTHROPIC_API_KEY -u WFC_TEST_OVERFLOW_KEY -u CLAUDE_CODE_SESSION_ID \S+ \S+\/lib\/headless-sessions\.js launch --key WFC_TEST_OVERFLOW_KEY --cwd \. --budget 200 '--name=\/implement 341' -- '\/implement 341'$/m,
 		);
 		expect(readAnyLaunches()).toEqual([]);
 	});
