@@ -20,13 +20,22 @@ beforeEach(() => {
 	vi.stubEnv("WFC_MODEL_ROUTING", FIXTURE);
 });
 const WATCHER = path.join(__dirname, "..", "watch-artefact.js");
-const STEM_TAIL = /\n\nScratch stem: `s1-[0-9a-f]{6}`\.[^\n]*\n$/;
-const unstemmed = (prompt: string) => {
-	expect(prompt).toMatch(STEM_TAIL);
-	return prompt.replace(STEM_TAIL, "");
-};
+let tags = 0;
+const stemmed = (prompt: string) =>
+	`${prompt}\nScratch stem: \`s1-${(tags++).toString(16).padStart(6, "0")}\`.`;
+const ready = (prompt = "Do it.") =>
+	stemmed(
+		/^Artefact:/m.test(prompt)
+			? prompt
+			: `${prompt}\nArtefact: .claude/tmp/x.md`,
+	);
+const stemOf = (text: string) =>
+	/^Scratch stem: `([^`]+)`/m.exec(text)?.[1] ?? null;
+const blockOf = (reason: string) =>
+	/\n```\n([\s\S]*?)\n```\n/.exec(reason)?.[1] ??
+	expect.fail("the refusal names no lines to add");
 
-function rewrite(
+function decideWith(
 	input: unknown,
 	{
 		file = FILE,
@@ -35,6 +44,7 @@ function rewrite(
 		model = "",
 		job = false,
 		markFails = false,
+		claimFails = false,
 	},
 ) {
 	const made: string[] = [];
@@ -51,6 +61,10 @@ function rewrite(
 			},
 			session: "s1",
 			artefactFile: () => file,
+			claimStem: () => {
+				if (claimFails) throw new Error("EROFS");
+				return true;
+			},
 			makeDir: (at: string) => made.push(at) > 0,
 			markReviewInFlight: () => {
 				if (markFails) throw new Error("EACCES");
@@ -60,6 +74,13 @@ function rewrite(
 			ruleText: () => "",
 		}),
 	);
+	return { out, made, logged };
+}
+
+type Opts = Parameters<typeof decideWith>[1];
+
+function rewrite(input: unknown, opts: Opts) {
+	const { out, made, logged } = decideWith(input, opts);
 	if (out && "deny" in out) throw new Error(`refused: ${out.deny}`);
 	return out
 		? {
@@ -71,55 +92,51 @@ function rewrite(
 		: null;
 }
 
+function refusal(input: unknown, opts: Opts) {
+	const { out, made } = decideWith(input, opts);
+	if (!out || !("deny" in out)) throw new Error("not refused");
+	return { deny: out.deny, made };
+}
+
 describe("the composed rewrite", () => {
-	it("carries both changes in one updatedInput", () => {
-		const out = rewrite(
-			{ prompt: "Do it.", description: "d", model: "haiku" },
+	it("refuses a prompt naming no artefact before any model move, naming the line and making its directory (#7369)", () => {
+		const out = refusal(
+			{ prompt: stemmed("Do it."), description: "d", model: "haiku" },
 			{ file: FILE, burn: true },
 		);
-		expect(out?.updatedInput).toMatchObject({
-			model: "fable",
-			effort: "high",
-			description: "d",
-			prompt: expect.stringContaining(`Artefact: ${FILE}`),
-		});
-		expect(out?.prelude).toContain("watch-artefact.js");
-		expect(out?.prelude).toContain("from `haiku` to `fable` at `high`");
-		expect(out?.made).toEqual([path.dirname(FILE)]);
+		expect(out.deny).toContain(`\n\`\`\`\nArtefact: ${FILE}\n`);
+		expect(out.deny).not.toContain("Scratch stem:");
+		expect(out.deny).not.toContain("fable");
+		expect(out.made).toEqual([path.dirname(FILE)]);
 	});
 
-	it("names no artefact where only the model moved", () => {
-		const out = rewrite(
-			{ prompt: "Artefact: a/b.md", model: "haiku" },
-			{ file: FILE, burn: true },
-		);
-		expect(out?.updatedInput).toMatchObject({ model: "fable" });
+	it("moves the model of a prompt carrying its lines, the prompt as sent", () => {
+		const prompt = ready("Artefact: a/b.md");
+		const out = rewrite({ prompt, model: "haiku" }, { file: FILE, burn: true });
+		expect(out?.updatedInput).toEqual({
+			prompt,
+			model: "fable",
+			effort: "high",
+		});
+		expect(out?.prelude).toContain("from `haiku` to `fable` at `high`");
 		expect(out?.made).toEqual([]);
 	});
 
 	it("applies the standard rows while burn mode is off", () => {
 		const out = rewrite(
-			{ prompt: "x", model: "sonnet" },
+			{ prompt: ready("x"), model: "sonnet" },
 			{ file: FILE, burn: false },
 		);
 		expect(out?.updatedInput).toMatchObject({ model: "opus" });
 		expect(out?.updatedInput).not.toHaveProperty("effort");
 	});
 
-	it("tells the watch on a prompt's own artefact, changing nothing (#2013)", () => {
+	it("tells the watch on a prompt's own artefact, changing nothing (#2013, #7369)", () => {
 		const out = rewrite(
-			{ prompt: "Artefact: a/b.md", model: "haiku", effort: "low" },
+			{ prompt: ready("Artefact: a/b.md"), model: "haiku", effort: "low" },
 			{ file: FILE, burn: false },
 		);
-		expect(Object.keys(out?.updatedInput ?? {}).sort()).toEqual([
-			"effort",
-			"model",
-			"prompt",
-		]);
-		expect(out?.updatedInput).toMatchObject({ model: "haiku", effort: "low" });
-		expect(unstemmed(String(out?.updatedInput?.prompt))).toBe(
-			"Artefact: a/b.md",
-		);
+		expect(out).not.toHaveProperty("updatedInput");
 		expect(out?.prelude).toContain("This dispatch names its artefact: a/b.md.");
 		expect(out?.prelude).toContain("watch-artefact.js a/b.md 120");
 	});
@@ -130,7 +147,7 @@ describe("the composed rewrite", () => {
 			const file = path.join(home, "x", "a.md");
 			fs.mkdirSync(path.dirname(file));
 			fs.writeFileSync(file, "found");
-			const out = rewrite({ prompt: "Artefact: ~/x/a.md" }, { home });
+			const out = rewrite({ prompt: stemmed("Artefact: ~/x/a.md") }, { home });
 			expect(out?.prelude).toContain(`names its artefact: ${file}.`);
 			const watched = /watch-artefact\.js'? '?([^' ]+)'? 120/.exec(
 				out?.prelude ?? "",
@@ -150,13 +167,16 @@ describe("the composed rewrite", () => {
 	});
 
 	it("leaves a `~/` artefact as written where HOME is relative", () => {
-		const out = rewrite({ prompt: "Artefact: ~/x/a.md" }, { home: "rel" });
+		const out = rewrite(
+			{ prompt: stemmed("Artefact: ~/x/a.md") },
+			{ home: "rel" },
+		);
 		expect(out?.prelude).toContain("names its artefact: ~/x/a.md.");
 	});
 
 	it("tells an agent with no artefact to watch to end the turn", () => {
 		const out = rewrite(
-			{ prompt: "Find it.", subagent_type: "Explore" },
+			{ prompt: stemmed("Find it."), subagent_type: "Explore" },
 			{ file: FILE, burn: false },
 		);
 		expect(out?.prelude).toMatch(/^While this agent runs, end the turn/);
@@ -173,26 +193,30 @@ describe("the composed rewrite", () => {
 	});
 
 	describe("in a background job, which holds its turn (#5496)", () => {
-		it.each([
-			["a supplied artefact", { prompt: "Do it." }],
-			["the prompt's own artefact", { prompt: "Artefact: .claude/tmp/x.md" }],
-		])(
-			"prescribes a backgrounded watch while work remains, a foreground one once idle, for %s, never ending the turn (#5554)",
-			(_n, input) => {
-				const prelude = String(rewrite(input, { job: true })?.prelude);
-				expect(prelude).toMatch(/hold the turn on `node .*watch-artefact\.js/);
-				expect(prelude).toContain(
-					"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).",
-				);
-				expect(prelude).toContain("A `DONE` means the agent has stopped");
-				expect(prelude).not.toMatch(/end the turn|backgrounded/);
-			},
-		);
+		it("refuses a prompt lacking its lines as an interactive session does, rewriting nothing (#7369)", () => {
+			const out = refusal({ prompt: "Do it." }, { job: true });
+			expect(blockOf(out.deny)).toContain(`Artefact: ${FILE}`);
+			expect(stemOf(blockOf(out.deny))).toMatch(/^s1-[0-9a-f]{6}$/);
+		});
+
+		it("prescribes a backgrounded watch while work remains, a foreground one once idle, for the prompt's own artefact, never ending the turn (#5554)", () => {
+			const prelude = String(
+				rewrite({ prompt: ready() }, { job: true })?.prelude,
+			);
+			expect(prelude).toMatch(/hold the turn on `node .*watch-artefact\.js/);
+			expect(prelude).toContain(
+				"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).",
+			);
+			expect(prelude).toContain("A `DONE` means the agent has stopped");
+			expect(prelude).not.toMatch(/end the turn|backgrounded/);
+		});
 
 		it("hands an agent with no artefact a log-only wait, foreground once idle (#5515, #5554)", () => {
 			const prelude = String(
-				rewrite({ prompt: "Find it.", subagent_type: "Explore" }, { job: true })
-					?.prelude,
+				rewrite(
+					{ prompt: stemmed("Find it."), subagent_type: "Explore" },
+					{ job: true },
+				)?.prelude,
 			);
 			expect(prelude).toMatch(
 				/hold the turn on `node .*watch-artefact\.js --no-artefact 120 530 --log <output_file>`/,
@@ -207,7 +231,7 @@ describe("the composed rewrite", () => {
 	it.each([
 		[
 			"a tier the guide routes away from",
-			{ model: "sonnet" },
+			{ model: "sonnet", prompt: "Do it." },
 			["dispatch-tier"],
 		],
 		[
@@ -215,10 +239,10 @@ describe("the composed rewrite", () => {
 			{ prompt: "Search the repo for it." },
 			["dispatch-search-tracker"],
 		],
-		["neither", { model: "haiku" }, []],
+		["neither", { model: "haiku", prompt: "Do it." }, []],
 	])("names the rules %s trips", (_n, call, rules) => {
 		const out = rewrite(
-			{ prompt: "Do it.", ...call },
+			{ ...call, prompt: ready(call.prompt) },
 			{ file: FILE, burn: false },
 		);
 		expect(out?.tripped).toEqual(rules);
@@ -226,7 +250,7 @@ describe("the composed rewrite", () => {
 
 	it("judges the tier as asked, before the table's remap", () => {
 		const out = rewrite(
-			{ prompt: "Do it.", model: "sonnet" },
+			{ prompt: ready(), model: "sonnet" },
 			{ file: FILE, burn: false },
 		);
 		expect(out?.updatedInput).toMatchObject({ model: "opus" });
@@ -241,25 +265,25 @@ describe("the composed rewrite", () => {
 	});
 });
 
-const watchCommand = (file: string) =>
+const watchCommand = (named: string, home?: string) =>
 	/backgrounded `([^`]+)`/.exec(
-		String(rewrite({ prompt: "Do it." }, { file })?.prelude),
+		String(
+			rewrite({ prompt: stemmed(`Artefact: ${named}`) }, home ? { home } : {})
+				?.prelude,
+		),
 	)?.[1] ?? expect.fail("the context names no backgrounded watch");
 
 describe("a routed-away session, in either mode (#4992)", () => {
 	const Away = "test-sonnet-1[1m]";
 	it("pins a dispatch that would inherit the session's model to the standard row", () => {
-		const v = rewrite(
-			{ prompt: "Artefact: .claude/tmp/x.md", description: "d" },
-			{ model: Away },
-		);
+		const v = rewrite({ prompt: ready(), description: "d" }, { model: Away });
 		expect(v?.updatedInput?.model).toBe("opus");
 		expect(v?.prelude).toContain("would have inherited");
 	});
 
 	it("pins it while burn mode is on too", () => {
 		const v = rewrite(
-			{ prompt: "Artefact: .claude/tmp/x.md", description: "d" },
+			{ prompt: ready(), description: "d" },
 			{ model: Away, burn: true },
 		);
 		expect(v?.updatedInput?.model).toBe("opus");
@@ -274,6 +298,7 @@ describe("a routed-away session, in either mode (#4992)", () => {
 				env: { WFC_BURN_MARKER: "/burn-marker", HOME: "/home/u" },
 				session: "s1",
 				artefactFile: () => FILE,
+				claimStem: () => true,
 				makeDir: () => true,
 				markReviewInFlight: () => undefined,
 				isFile: () => false,
@@ -288,7 +313,7 @@ describe("a routed-away session, in either mode (#4992)", () => {
 
 	it("lets a fork through from a session not routed away", () => {
 		const v = rewrite(
-			{ subagent_type: "fork", prompt: "p", description: "d" },
+			{ subagent_type: "fork", prompt: ready("p"), description: "d" },
 			{ model: "test-opus-2" },
 		);
 		expect(v).not.toBeNull();
@@ -319,7 +344,8 @@ describe("the watch command", () => {
 		const job = String(
 			/hold the turn on `([^`]+)`/.exec(
 				String(
-					rewrite({ prompt: "Do it." }, { file: FILE, job: true })?.prelude,
+					rewrite({ prompt: stemmed(`Artefact: ${FILE}`) }, { job: true })
+						?.prelude,
 				),
 			)?.[1],
 		);
@@ -341,7 +367,7 @@ describe("the watch command", () => {
 
 	it("quotes a path a shell would split, apostrophe included", () => {
 		expect(
-			watchCommand("/my repo/it's.md").endsWith(
+			watchCommand("~/it's.md", "/my repo").endsWith(
 				` '/my repo/it'\\''s.md' 120 --log <output_file>`,
 			),
 		).toBe(true);
@@ -365,11 +391,17 @@ beforeEach(() => {
 
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const buildDispatch = (input: Record<string, unknown>) => ({
+const buildBareDispatch = (input: Record<string, unknown>) => ({
 	tool_name: "Agent",
 	session_id: "s1",
 	tool_input: { prompt: "Do the work.", description: "do a thing", ...input },
 });
+
+const buildDispatch = ({
+	prompt = "Do the work.",
+	...input
+}: Record<string, unknown>) =>
+	buildBareDispatch({ ...input, prompt: ready(String(prompt)) });
 
 const run = (
 	payload: Record<string, unknown>,
@@ -384,7 +416,7 @@ interface HookOut {
 	permissionDecision?: string;
 	permissionDecisionReason?: string;
 	additionalContext?: string;
-	updatedInput: Record<string, string>;
+	updatedInput?: Record<string, string>;
 }
 
 const envelopeOf = (payload: Record<string, unknown>) => {
@@ -412,31 +444,54 @@ const FRAGMENTS: Record<string, string> = {
 const readFragment = (id: string) =>
 	fs.readFileSync(FRAGMENTS[id] as string, "utf8").trimEnd();
 
-describe("the artefact line", () => {
-	it("is supplied where the prompt names none, and the session told the path and the check", () => {
-		const v = envelopeOf(buildDispatch({}));
-		expect(v.permissionDecision).toBe("allow");
-		const m = /^Artefact: (\S+)$/m.exec(v.updatedInput.prompt);
-		expect(m).not.toBeNull();
-		const file = m?.[1] as string;
+const artefactOf = (text: string) =>
+	/^Artefact: (\S+)$/m.exec(text)?.[1] ?? null;
+
+describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
+	it("is refused, never rewritten, naming a line under .claude/tmp/agents to add and making its directory", () => {
+		const v = envelopeOf(
+			buildBareDispatch({ prompt: stemmed("Do the work.") }),
+		);
+		expect(v.permissionDecision).toBe("deny");
+		expect(v).not.toHaveProperty("updatedInput");
+		const reason = String(v.permissionDecisionReason);
+		expect(reason).toMatch(
+			/^Refused: this dispatch's prompt lacks its `Artefact:` line\. Re-send the same call with these lines in its prompt, as written — the `Artefact:` block at the end:/,
+		);
+		const file = String(artefactOf(blockOf(reason)));
 		expect(file.startsWith(`${project}/.claude/tmp/agents/do-a-thing-`)).toBe(
 			true,
 		);
-		expect(v.updatedInput.prompt).toContain("as each one lands");
-		expect(v.additionalContext).toContain(file);
-		expect(v.additionalContext).toContain("watch-artefact.js");
-		expect(v.additionalContext).toContain(` ${file} 120 --log <output_file>\``);
+		expect(blockOf(reason)).toContain("as each one lands");
+		expect(blockOf(reason)).not.toContain("Scratch stem:");
 		expect(fs.existsSync(path.dirname(file))).toBe(true);
+	});
+
+	it("passes once re-sent with the refusal's lines, unchanged, the session told to watch the artefact", () => {
+		const sent = buildBareDispatch({});
+		const reason = String(envelopeOf(sent).permissionDecisionReason);
+		expect(reason).toContain(
+			"lacks its `Artefact:` line or a scratch stem of its own",
+		);
+		const block = blockOf(reason);
+		const file = String(artefactOf(block));
+		const v = envelopeOf(
+			buildBareDispatch({ prompt: `${sent.tool_input.prompt}\n\n${block}` }),
+		);
+		expect(v).not.toHaveProperty("permissionDecision");
+		expect(v).not.toHaveProperty("updatedInput");
+		expect(v.additionalContext).toContain(
+			`This dispatch names its artefact: ${file}.`,
+		);
+		expect(v.additionalContext).toContain(` ${file} 120 --log <output_file>\``);
 	});
 
 	it("is left alone where the prompt names a usable one, the session told to watch it (#2013)", () => {
 		const v = envelopeOf(
 			buildDispatch({ prompt: "Do it.\nArtefact: .claude/tmp/x.md" }),
 		);
-		expect(unstemmed(v.updatedInput.prompt)).toBe(
-			"Do it.\nArtefact: .claude/tmp/x.md",
-		);
-		expect(v.permissionDecision).toBe("allow");
+		expect(v).not.toHaveProperty("updatedInput");
+		expect(v).not.toHaveProperty("permissionDecision");
 		expect(v.additionalContext).toContain(
 			"This dispatch names its artefact: .claude/tmp/x.md.",
 		);
@@ -448,82 +503,164 @@ describe("the artefact line", () => {
 		);
 	});
 
-	it("replaces a placeholder in place", () => {
+	it("names the placeholder its line replaces", () => {
 		const v = envelopeOf(
-			buildDispatch({ prompt: "Do it.\nArtefact: <path>\nThen report." }),
+			buildBareDispatch({
+				prompt: stemmed("Do it.\n- **Artefact:** <path>\nThen report."),
+			}),
 		);
-		const lines = v.updatedInput.prompt.split("\n");
-		expect(lines[0]).toBe("Do it.");
-		expect(lines[1]).toMatch(/^Artefact: \/.+\.md$/);
-		expect(unstemmed(v.updatedInput.prompt).split("\n").at(-1)).toBe(
-			"Then report.",
+		expect(v.permissionDecisionReason).toContain(
+			"as written — the `Artefact:` block in place of `- **Artefact:** <path>`:",
 		);
-		expect(v.updatedInput.prompt).not.toContain("<path>");
 	});
 
-	it("is not supplied to an agent type with no file-writing tool, told only to end the turn", () => {
-		const v = envelopeOf(buildDispatch({ subagent_type: "statusline-setup" }));
+	it("is not owed by an agent type with no file-writing tool, told only to end the turn", () => {
+		const v = envelopeOf(
+			buildBareDispatch({ subagent_type: "statusline-setup" }),
+		);
 		expect(v).not.toHaveProperty("updatedInput");
+		expect(v).not.toHaveProperty("permissionDecision");
 		expect(v.additionalContext).toBe(
 			"While this agent runs, end the turn: its completion notification wakes this session, so a poll learns nothing.",
 		);
 	});
 
-	it("is supplied to a fork", () => {
-		const v = envelopeOf(buildDispatch({ subagent_type: "fork" }));
-		expect(v.updatedInput.prompt).toMatch(/^Artefact: \//m);
+	it("is owed by a fork", () => {
+		const v = envelopeOf(
+			buildBareDispatch({ subagent_type: "fork", prompt: stemmed("Do it.") }),
+		);
+		expect(artefactOf(String(v.permissionDecisionReason))).toMatch(/^\//);
 	});
 
-	it("gets a different absolute path on each call", () => {
-		const a = envelopeOf(buildDispatch({})).updatedInput.prompt;
-		const b = envelopeOf(buildDispatch({})).updatedInput.prompt;
-		const pathOf = (p: string) => /^Artefact: (\S+)$/m.exec(p)?.[1] as string;
-		expect(path.isAbsolute(pathOf(a))).toBe(true);
-		expect(path.isAbsolute(pathOf(b))).toBe(true);
-		expect(pathOf(a)).not.toBe(pathOf(b));
+	it("names a different absolute path on each refusal", () => {
+		const pathOf = () =>
+			String(
+				artefactOf(
+					String(envelopeOf(buildBareDispatch({})).permissionDecisionReason),
+				),
+			);
+		const [a, b] = [pathOf(), pathOf()];
+		expect(path.isAbsolute(a)).toBe(true);
+		expect(path.isAbsolute(b)).toBe(true);
+		expect(a).not.toBe(b);
 	});
 });
 
-describe("the scratch stem line (#7432)", () => {
-	const stemOf = (prompt: string) =>
-		/^Scratch stem: `([^`]+)`/m.exec(prompt)?.[1] ?? null;
+describe("a dispatch whose prompt lacks a scratch stem of its own (#7432, #7369)", () => {
+	const Artefact = "Do it.\nArtefact: .claude/tmp/x.md";
 
-	it("ends every dispatch's prompt, after the artefact line", () => {
-		const prompt = envelopeOf(buildDispatch({})).updatedInput.prompt;
-		expect(stemOf(prompt)).toMatch(/^s1-[0-9a-f]{6}$/);
-		expect(prompt.indexOf("Scratch stem:")).toBeGreaterThan(
-			prompt.indexOf("Artefact:"),
+	it("is refused, naming a stem of this session's after any artefact line", () => {
+		const reason = String(
+			envelopeOf(buildBareDispatch({})).permissionDecisionReason,
+		);
+		const block = blockOf(reason);
+		expect(stemOf(block)).toMatch(/^s1-[0-9a-f]{6}$/);
+		expect(block.indexOf("Scratch stem:")).toBeGreaterThan(
+			block.indexOf("Artefact:"),
+		);
+		expect(reason).toContain(
+			"the `Artefact:` block at the end; the `Scratch stem:` line at the end:",
 		);
 	});
 
-	it("differs between two dispatches of one session", () => {
-		const a = stemOf(envelopeOf(buildDispatch({})).updatedInput.prompt);
-		const b = stemOf(envelopeOf(buildDispatch({})).updatedInput.prompt);
-		expect(a).not.toBe(b);
+	it("names a different stem on each refusal", () => {
+		const stem = () =>
+			stemOf(
+				blockOf(
+					String(
+						envelopeOf(buildBareDispatch({ prompt: Artefact }))
+							.permissionDecisionReason,
+					),
+				),
+			);
+		expect(stem()).not.toBe(stem());
+	});
+
+	it("passes once re-sent with the stem, and refuses that stem to a later dispatch, so a copied prompt never shares it", () => {
+		const block = blockOf(
+			String(
+				envelopeOf(buildBareDispatch({ prompt: Artefact }))
+					.permissionDecisionReason,
+			),
+		);
+		const prompt = `${Artefact}\n${block}`;
+		expect(envelopeOf(buildBareDispatch({ prompt }))).not.toHaveProperty(
+			"permissionDecision",
+		);
+		const copied = String(
+			envelopeOf(buildBareDispatch({ prompt })).permissionDecisionReason,
+		);
+		expect(copied).toContain(
+			"lacks a scratch stem of its own: an earlier send this session claimed its stem, this same call's included where another check refused it. Re-send the same call with this line in its prompt, as written — the `Scratch stem:` line in place of every one it carries:",
+		);
+		expect(stemOf(blockOf(copied))).not.toBe(stemOf(block));
+	});
+
+	it("takes no stem for a call refused on its artefact, so the re-send keeps it", () => {
+		const prompt = stemmed("Do it.");
+		const reason = String(
+			envelopeOf(buildBareDispatch({ prompt })).permissionDecisionReason,
+		);
+		expect(reason).not.toContain("scratch stem");
+		const v = envelopeOf(
+			buildBareDispatch({ prompt: `${prompt}\n${blockOf(reason)}` }),
+		);
+		expect(v).not.toHaveProperty("permissionDecision");
+	});
+
+	it("lets a dispatch with a stem launch, logged, where the stem cannot be recorded (#7432)", () => {
+		const out = rewrite({ prompt: ready() }, { claimFails: true });
+		expect(out?.prelude).toContain("names its artefact");
+		expect(out?.logged).toEqual([
+			"scratch stem not recorded — a prompt copied from this dispatch may share its stem: EROFS",
+		]);
+	});
+
+	it("is refused where the prompt carries two stem lines, even both its own", () => {
+		const v = envelopeOf(buildBareDispatch({ prompt: stemmed(ready()) }));
+		expect(v.permissionDecisionReason).toContain(
+			"the `Scratch stem:` line in place of every one it carries",
+		);
+	});
+
+	it("is refused where its stem is another session's", () => {
+		const v = envelopeOf(
+			buildBareDispatch({
+				prompt: `${Artefact}\nScratch stem: \`s2-aaaaaa\`.`,
+			}),
+		);
+		expect(v.permissionDecisionReason).toContain(
+			"lacks a scratch stem of its own",
+		);
 	});
 
 	it.each(["Explore", "Plan"])(
-		"reaches an %s agent, which has a shell though no artefact",
+		"is owed by an %s agent, which has a shell though no artefact",
 		(type) => {
-			const v = envelopeOf(buildDispatch({ subagent_type: type }));
-			expect(stemOf(v.updatedInput.prompt)).not.toBeNull();
+			const reason = String(
+				envelopeOf(buildBareDispatch({ subagent_type: type }))
+					.permissionDecisionReason,
+			);
+			expect(stemOf(blockOf(reason))).not.toBeNull();
+			expect(reason).not.toContain("Artefact:");
 		},
 	);
 
 	it.each(["web-fetch", "statusline-setup"])(
-		"is not given to a %s agent, which has no shell",
+		"is not owed by a %s agent, which has no shell",
 		(type) => {
-			expect(
-				envelopeOf(buildDispatch({ subagent_type: type })),
-			).not.toHaveProperty("updatedInput");
+			const v = envelopeOf(buildBareDispatch({ subagent_type: type }));
+			expect(v).not.toHaveProperty("permissionDecision");
+			expect(v).not.toHaveProperty("updatedInput");
 		},
 	);
 
-	it("is not given with no session id", () => {
+	it("is not owed with no session id", () => {
 		const v = envelopeOf({
-			...buildDispatch({ prompt: "Artefact: .claude/tmp/x.md" }),
+			...buildBareDispatch({ prompt: Artefact }),
 			session_id: "",
 		});
+		expect(v).not.toHaveProperty("permissionDecision");
 		expect(v).not.toHaveProperty("updatedInput");
 	});
 });
@@ -569,7 +706,9 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 
 	it("lets the dispatch launch and logs why where the record cannot be written", () => {
 		const out = rewrite(
-			{ prompt: "Review it.\nArtefact: .claude/tmp/review-spec-s1.md" },
+			{
+				prompt: stemmed("Review it.\nArtefact: .claude/tmp/review-spec-s1.md"),
+			},
 			{ markFails: true },
 		);
 		expect(out?.prelude).toContain("names its artefact");
@@ -578,8 +717,16 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 		]);
 	});
 
+	it("writes none for a dispatch it refuses", () => {
+		envelopeOf(
+			buildBareDispatch({
+				prompt: "Review it.\nArtefact: .claude/tmp/review-spec-s1.md",
+			}),
+		);
+		expect(fs.existsSync(record())).toBe(false);
+	});
+
 	it.each([
-		["no artefact line", "Review it."],
 		["another artefact path", "Artefact: .claude/tmp/agents/review-s1.md"],
 		[
 			"another session's review path",
@@ -598,53 +745,40 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 });
 
 describe("burn mode, in the same rewrite", () => {
-	it("moves the model and supplies the line in one rewrite", () => {
+	it("changes only the model and effort, never the prompt", () => {
 		burnOn();
-		const v = envelopeOf(buildDispatch({ model: "haiku" }));
-		expect(v.updatedInput.model).toBe("fable");
-		expect(v.updatedInput.effort).toBe("high");
-		expect(v.updatedInput.prompt).toMatch(/^Artefact: \//m);
-		expect(v.updatedInput.description).toBe("do a thing");
-		expect(v.additionalContext).toContain("from `haiku` to `fable` at `high`");
-		expect(v.additionalContext).toContain("watch-artefact.js");
-	});
-
-	it("changes only the model and effort where the prompt already names an artefact", () => {
-		burnOn();
-		const prompt = "Do it.\nArtefact: .claude/tmp/x.md";
-		const v = envelopeOf(
-			buildDispatch({ model: "opus", effort: "high", prompt }),
-		);
+		const sent = buildDispatch({ model: "opus", effort: "high" });
+		const v = envelopeOf(sent);
 		expect(v.updatedInput).toEqual({
-			prompt: expect.stringMatching(STEM_TAIL),
-			description: "do a thing",
+			...sent.tool_input,
 			model: "sonnet",
 			effort: "high",
 		});
-		expect(unstemmed(v.updatedInput.prompt)).toBe(prompt);
 		expect(v.additionalContext).toContain("names its artefact");
+	});
+
+	it("moves the model with burn mode's row, saying so", () => {
+		burnOn();
+		const v = envelopeOf(buildDispatch({ model: "haiku" }));
+		expect(v.updatedInput?.model).toBe("fable");
+		expect(v.updatedInput?.effort).toBe("high");
+		expect(v.additionalContext).toContain("from `haiku` to `fable` at `high`");
 	});
 
 	it.each([
 		["a row that keeps model and effort", { model: "sonnet", effort: "max" }],
 		["no model", {}],
-	])("changes nothing on %s with a usable line", (_n, call) => {
+	])("changes nothing on %s", (_n, call) => {
 		burnOn();
-		const v = envelopeOf(
-			buildDispatch({ ...call, prompt: "Artefact: .claude/tmp/x.md" }),
-		);
-		expect(v.updatedInput).toEqual({
-			...call,
-			description: "do a thing",
-			prompt: expect.stringMatching(STEM_TAIL),
-		});
-		expect(unstemmed(v.updatedInput.prompt)).toBe("Artefact: .claude/tmp/x.md");
+		const v = envelopeOf(buildDispatch(call));
+		expect(v).not.toHaveProperty("updatedInput");
+		expect(v).not.toHaveProperty("permissionDecision");
 	});
 
 	it("routes by the standard rows while the marker is absent", () => {
 		const v = envelopeOf(buildDispatch({ model: "haiku" }));
-		expect(v.updatedInput.model).toBe("haiku");
-		expect(v.updatedInput.effort).toBe("low");
+		expect(v.updatedInput?.model).toBe("haiku");
+		expect(v.updatedInput?.effort).toBe("low");
 	});
 
 	it("routes by the standard rows, never burn mode's, in a session on an overflow seat (#4919)", () => {
@@ -654,17 +788,17 @@ describe("burn mode, in the same rewrite", () => {
 			buildDispatch({ model: "opus" }),
 			overflow,
 		) as unknown as HookOut;
-		expect(opus.updatedInput.model).toBe("opus");
+		expect(opus.updatedInput?.model).toBe("opus");
 		const sonnet = run(
 			buildDispatch({ model: "sonnet" }),
 			overflow,
 		) as unknown as HookOut;
-		expect(sonnet.updatedInput.model).toBe("opus");
+		expect(sonnet.updatedInput?.model).toBe("opus");
 		const other = run(buildDispatch({ model: "opus" }), {
 			WFC_BURN_MARKER: marker,
 			WFC_OVERFLOW_SESSION: "s2",
 		}) as unknown as HookOut;
-		expect(other.updatedInput.model).toBe("sonnet");
+		expect(other.updatedInput?.model).toBe("sonnet");
 	});
 
 	it("judges a Task payload, the other spelling of a dispatch", () => {
@@ -673,7 +807,7 @@ describe("burn mode, in the same rewrite", () => {
 			tool_name: "Task",
 			tool_input: { model: "haiku", prompt: "Artefact: a/b.md" },
 		});
-		expect(v.updatedInput.model).toBe("fable");
+		expect(v.updatedInput?.model).toBe("fable");
 	});
 });
 
@@ -715,23 +849,12 @@ describe("the dispatch rules, printed at the call (#2013)", () => {
 	});
 
 	it("puts the notes first, then each tripped rule in turn", () => {
-		const v = envelopeOf(
-			buildDispatch({
-				model: "sonnet",
-				prompt: "Search the repo for the figure.",
-			}),
-		);
-		const notes = rewrite(
-			{
-				prompt: v.updatedInput.prompt.split("\nArtefact:")[0],
-				description: "do a thing",
-				model: "sonnet",
-			},
-			{
-				file: /^Artefact: (\S+)$/m.exec(v.updatedInput.prompt)?.[1] ?? "",
-				burn: false,
-			},
-		)?.prelude;
+		const sent = buildDispatch({
+			model: "sonnet",
+			prompt: "Search the repo for the figure.",
+		});
+		const v = envelopeOf(sent);
+		const notes = rewrite(sent.tool_input, { burn: false })?.prelude;
 		expect(v.additionalContext).toBe(
 			`${notes}\n\n${readFragment("dispatch-tier")}\n\n${readFragment("dispatch-search-tracker")}`,
 		);
@@ -746,7 +869,9 @@ describe("the dispatch rules, printed at the call (#2013)", () => {
 	});
 
 	it("lets the parent's own dispatch through", () => {
-		expect(envelopeOf(buildDispatch({})).permissionDecision).toBe("allow");
+		expect(envelopeOf(buildDispatch({}))).not.toHaveProperty(
+			"permissionDecision",
+		);
 	});
 });
 
@@ -782,7 +907,7 @@ function breakModule(lib: string, e: Error & { code?: string }) {
 
 describe("failing open", () => {
 	it("leaves the dispatch as written, recorded, when a transform throws", () => {
-		const input: Record<string, unknown> = { prompt: "Do it." };
+		const input: Record<string, unknown> = { prompt: ready() };
 		Object.defineProperty(input, "model", {
 			enumerable: true,
 			get() {
@@ -797,17 +922,19 @@ describe("failing open", () => {
 		);
 	});
 
-	it("still supplies the line, and records the lost remap, when the model table is broken", () => {
+	it("still refuses a prompt lacking its lines, and records the lost remap, when the model table is broken", () => {
 		burnOn();
 		const restore = breakModule("./model-table.js", new Error("broken"));
 		let v: HookOut;
+		let refused: HookOut;
 		try {
 			v = envelopeOf(buildDispatch({ model: "sonnet" }));
+			refused = envelopeOf(buildBareDispatch({ model: "sonnet" }));
 		} finally {
 			restore();
 		}
-		expect(v.updatedInput.model).toBe("sonnet");
-		expect(v.updatedInput.prompt).toMatch(/^Artefact: \//m);
+		expect(v).not.toHaveProperty("updatedInput");
+		expect(refused.permissionDecision).toBe("deny");
 		expect(logs).toContain(
 			"lib/model-table.js unreadable — the model table left this dispatch unmapped: broken",
 		);
@@ -819,8 +946,7 @@ describe("failing open", () => {
 		fs.writeFileSync(broken, JSON.stringify({ models: {} }));
 		vi.stubEnv("WFC_MODEL_ROUTING", broken);
 		const v = envelopeOf(buildDispatch({ model: "haiku" }));
-		expect(v.updatedInput.model).toBe("haiku");
-		expect(v.updatedInput.prompt).toMatch(/^Artefact: \//m);
+		expect(v).not.toHaveProperty("updatedInput");
 		expect(logs).toContain(
 			`lib/model-table.js unreadable — the model table left this dispatch unmapped: ${broken}: \`models\` names no alias`,
 		);
@@ -838,17 +964,17 @@ describe("failing open", () => {
 		} finally {
 			restore();
 		}
-		expect(v.updatedInput.model).toBe("sonnet");
+		expect(v).not.toHaveProperty("updatedInput");
 		expect(logs).toContain(
 			"lib/model-table.js unreadable — the model table left this dispatch unmapped: gone",
 		);
 	});
 
-	it("still supplies the line, and records it, when the artefact directory cannot be made", () => {
+	it("still names the line, and records it, when the artefact directory cannot be made", () => {
 		fs.mkdirSync(path.join(project, ".claude", "tmp"), { recursive: true });
 		fs.writeFileSync(path.join(project, ".claude", "tmp", "agents"), "");
-		const v = envelopeOf(buildDispatch({}));
-		expect(v.updatedInput.prompt).toMatch(/^Artefact: \//m);
+		const v = envelopeOf(buildBareDispatch({}));
+		expect(artefactOf(String(v.permissionDecisionReason))).toMatch(/^\//);
 		expect(logs).toContain(
 			"artefact directory not made — the agent's first shell append will fail",
 		);
@@ -859,9 +985,8 @@ describe("failing open", () => {
 			buildDispatch({ model: "haiku" }),
 			{},
 		) as unknown as HookOut;
-		expect(out.updatedInput.model).toBe("haiku");
-		expect(out.updatedInput.effort).toBe("low");
-		expect(out.updatedInput.prompt).toMatch(/^Artefact: \//m);
+		expect(out.updatedInput?.model).toBe("haiku");
+		expect(out.updatedInput?.effort).toBe("low");
 		expect(logs).toContain(
 			"burn-mode marker path unresolved — burn mode left this dispatch unmapped",
 		);
@@ -876,8 +1001,8 @@ describe("failing open", () => {
 		} finally {
 			restore();
 		}
-		expect(v.updatedInput.model).toBe("haiku");
-		expect(v.updatedInput.effort).toBe("low");
+		expect(v.updatedInput?.model).toBe("haiku");
+		expect(v.updatedInput?.effort).toBe("low");
 		expect(logs).toContain(
 			"lib/burn-mode.js unreadable — burn mode left this dispatch unmapped: broken",
 		);
@@ -904,13 +1029,13 @@ describe("the cases a mutant must not survive (#2791)", () => {
 
 	it("reads an empty agent_id as the parent's", () => {
 		const v = envelopeOf({ ...buildDispatch({}), agent_id: "" });
-		expect(v.permissionDecision).toBe("allow");
+		expect(v).not.toHaveProperty("permissionDecision");
 	});
 
 	it("reads the marker as present only where it is a file", () => {
 		fs.mkdirSync(marker);
 		const v = envelopeOf(buildDispatch({ model: "haiku" }));
-		expect(v.updatedInput.model).toBe("haiku");
+		expect(v.updatedInput?.model).toBe("haiku");
 	});
 
 	it("latches a rule only once it is said, so the other is still owed", () => {
@@ -935,7 +1060,7 @@ describe("from a linked worktree, the artefact is the main checkout's (#4242)", 
 	});
 
 	it("names an artefact under the main checkout's .claude/tmp/agents, never the worktree's", () => {
-		const out = runCore("guard-dispatch-rewrite", buildDispatch({}), {
+		const out = runCore("guard-dispatch-rewrite", buildBareDispatch({}), {
 			root: at.main,
 			worktree: at.worktree,
 			env: { WFC_BURN_MARKER: marker },

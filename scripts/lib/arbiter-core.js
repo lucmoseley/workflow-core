@@ -74,9 +74,15 @@ const stateDirOf = (root) => (root ? stateDirFor(root) : stateDir());
 const isSeat = (dir) =>
 	seatCandidates().some((s) => realKey(s) === realKey(dir));
 
+const KEY_HEX = 16;
+
 /** @param {string} rel */
 function keyFor(rel) {
-	return crypto.createHash("sha256").update(rel).digest("hex").slice(0, 16);
+	return crypto
+		.createHash("sha256")
+		.update(rel)
+		.digest("hex")
+		.slice(0, KEY_HEX);
 }
 
 /** @param {string} id */
@@ -92,6 +98,17 @@ function pairFile(rel, id) {
 
 /** @param {string} id */
 const pairSuffix = (id) => `-${idSlug(id)}.json`;
+
+/**
+ * @param {string} tree
+ * @returns {string}
+ */
+const treeTag = (tree) => (tree === repoRoot() ? "" : `.${keyFor(tree)}`);
+
+const TREE_TAG = new RegExp(`\\.[0-9a-f]{${KEY_HEX}}(?=\\.[a-z]+$)`);
+
+/** @param {string} file */
+const dropTreeTag = (file) => file.replace(TREE_TAG, "");
 
 const paths = {
 	repoRoot,
@@ -133,14 +150,21 @@ const paths = {
 	/**
 	 * @param {string} rel
 	 * @param {string} sessionId
+	 * @param {string} [tree]
 	 */
-	observation: (rel, sessionId) =>
-		path.join(paths.observationsDir(), pairFile(rel, sessionId)),
+	observation: (rel, sessionId, tree = treeRoot()) =>
+		path.join(
+			paths.observationsDir(),
+			pairFile(`${rel}${treeTag(tree)}`, sessionId),
+		),
 
 	snapshotsDir: () => path.join(stateDir(), "snapshots"),
-	/** @param {string} sessionId */
-	snapshot: (sessionId) =>
-		path.join(paths.snapshotsDir(), `${idSlug(sessionId)}.txt`),
+	/**
+	 * @param {string} sessionId
+	 * @param {string} [tree]
+	 */
+	snapshot: (sessionId, tree = treeRoot()) =>
+		path.join(paths.snapshotsDir(), `${idSlug(sessionId)}${treeTag(tree)}.txt`),
 
 	/**
 	 * @param {string} rel
@@ -877,13 +901,25 @@ function readLiveOrLog(name) {
  * @param {string} name
  * @param {string} dir
  * @param {number} ageMs
+ * @param {(live: Set<string>) => (file: string) => boolean} sparedBy
+ */
+function sweepSparing(name, dir, ageMs, sparedBy) {
+	const live = readLiveOrLog(name);
+	if (live === null) return;
+	sweepAged(dir, ageMs, sparedBy(live));
+}
+
+/**
+ * @param {string} name
+ * @param {string} dir
+ * @param {number} ageMs
  * @param {(id: string) => string} nameFor
  */
 function sweepSparingLive(name, dir, ageMs, nameFor) {
-	const live = readLiveOrLog(name);
-	if (live === null) return;
-	const spared = new Set([...live].map(nameFor));
-	sweepAged(dir, ageMs, (f) => spared.has(f));
+	sweepSparing(name, dir, ageMs, (live) => {
+		const spared = new Set([...live].map(nameFor));
+		return (f) => spared.has(f);
+	});
 }
 
 /** @returns {(sessionId: string|null) => string} */
@@ -915,6 +951,7 @@ function registryLookup() {
 }
 
 module.exports = {
+	dropTreeTag,
 	agedUnspared,
 	DETECT_ONLY,
 	entryPid,
@@ -967,6 +1004,7 @@ module.exports = {
 	subjectPath,
 	subjectsOverlap,
 	sweepAged,
+	sweepSparing,
 	sweepSparingLive,
 	under,
 	withGitTimeout,
