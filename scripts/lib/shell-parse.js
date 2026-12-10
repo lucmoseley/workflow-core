@@ -4977,6 +4977,7 @@ function harvestSegment(walk, cw, segIdx) {
 			harvestExport(scope, parsed, head == null ? own : own.with(0, head), {
 				segIdx,
 				sure: sureHere,
+				prefix: cw.words.slice(cw.assignStart, cw.assignEnd),
 			});
 		}
 		if (head === "eval") harvestEval(walk, { cw, segIdx }, command, sureHere);
@@ -5450,29 +5451,78 @@ const countHarvested = (scope, name) =>
  * @param {Scope} scope
  * @param {Parsed} parsed
  * @param {string[]} own
- * @param {{ segIdx: number, sure: boolean }} write
+ * @param {{ segIdx: number, sure: boolean, prefix: string[] }} write
  */
-function harvestExport(scope, parsed, own, { segIdx, sure }) {
+function harvestExport(scope, parsed, own, { segIdx, sure, prefix }) {
 	const { head, rest } = splitHead(own, "harvestExport");
 	const kind = exportKind(head, rest);
 	if (kind === null && !ATTRIBUTE_SETTERS.has(head)) return;
 	const effect = declarationEffect(scope, parsed, head, segIdx);
 	if (effect === "none") return;
 	const unsets = effect === "unsets";
-	const expansion = buildScratchScope(scope, copyVars(scope));
-	for (const { w, text, name } of exportArgs(rest, parsed.spans)) {
+	const outlives = unsets ? "dies" : prefixOutlives(head, rest);
+	const how = {
+		expansion: buildScratchScope(scope, copyVars(scope)),
+		sure,
+		unsets,
+		valued: head !== "unset",
+		prefix: outlives === "dies" ? [] : prefix,
+		prefixSure: sure && outlives === "outlives",
+	};
+	for (const arg of exportArgs(rest, parsed.spans)) {
+		const { name } = arg;
 		if (!isName(name)) continue;
-		const m = ASSIGNMENT.exec(w);
-		if (
-			m !== null &&
-			requiredGroup(m, 1, ASSIGNMENT) === name &&
-			head !== "unset"
-		)
-			harvest(scope, [w], sure, expansion);
-		else harvestUnvalued(scope, name, unsets || text !== name);
+		harvestExportValue(scope, arg, how);
 		if (kind === "export" && sure) scope.exported.add(name);
 		else if (kind === "drop") scope.exported.delete(name);
 	}
+}
+
+/**
+ * @param {Scope} scope @param {ExportArg} arg
+ * @param {{ expansion: Scope, sure: boolean, unsets: boolean, valued: boolean,
+ *   prefix: string[], prefixSure: boolean }} how
+ */
+function harvestExportValue(scope, { w, text, name }, how) {
+	const m = ASSIGNMENT.exec(w);
+	const at =
+		text === name
+			? how.prefix.findLastIndex((p) => assignedName(p, scope.spans) === name)
+			: -1;
+	if (m !== null && requiredGroup(m, 1, ASSIGNMENT) === name && how.valued)
+		harvest(scope, [w], how.sure, how.expansion);
+	else if (at === -1) harvestUnvalued(scope, name, how.unsets || text !== name);
+	else harvestPrefixWord(scope, how, at);
+}
+
+/**
+ * @param {Scope} scope @param {{ expansion: Scope, prefix: string[],
+ *   prefixSure: boolean }} how @param {number} at
+ */
+function harvestPrefixWord(scope, { expansion, prefix, prefixSure }, at) {
+	const word = prefix[at] ?? "";
+	if (!ASSIGNMENT.test(word)) {
+		harvestUnvalued(scope, assignedName(word, scope.spans), true);
+		return;
+	}
+	const before = buildScratchScope(expansion, copyVars(expansion));
+	harvest(before, prefix.slice(0, at), true);
+	harvest(scope, [word], prefixSure, before);
+}
+
+/**
+ * #7248
+ * @param {string} head @param {string[]} rest
+ * @returns {"outlives" | "dies" | "unmodelled"}
+ */
+function prefixOutlives(head, rest) {
+	const flags = rest.filter((w) => /^[-+]./.test(w)).join("");
+	if (/[+gf]/.test(flags)) return "unmodelled";
+	const outlives =
+		head === "export"
+			? !flags.includes("n")
+			: head === "readonly" || /[xr]/.test(flags);
+	return outlives ? "outlives" : "dies";
 }
 
 /**
