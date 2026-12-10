@@ -101,16 +101,23 @@ const stateOf = (reach: (repo: Repo) => void, from: () => Repo = mergeRepo) => {
 	return () => repoAt(copy());
 };
 
+const baselineCacheOf = (root: string) =>
+	path.join(root, ".git", "workflow-core", "baseline-cache");
+
+function linkSharedCache(root: string) {
+	const cache = baselineCacheOf(root);
+	if (fs.existsSync(cache)) return;
+	fs.mkdirSync(path.dirname(cache), { recursive: true });
+	fs.symlinkSync(sharedCache, cache);
+}
+
 function repoAt(root: string) {
-	const cache = path.join(root, ".git", "workflow-core", "baseline-cache");
-	const ownCache = () => {
+	linkSharedCache(root);
+	const isolateCache = () => {
+		const cache = baselineCacheOf(root);
 		fs.rmSync(cache, { recursive: true, force: true });
 		fs.mkdirSync(cache);
 	};
-	if (!fs.existsSync(cache)) {
-		fs.mkdirSync(path.dirname(cache), { recursive: true });
-		fs.symlinkSync(sharedCache, cache);
-	}
 	const git = (...args: string[]) =>
 		execFileSync("git", args, {
 			cwd: root,
@@ -147,7 +154,7 @@ function repoAt(root: string) {
 		!run(root).json.warnings.some(
 			(w) => w.guard === GUARD && w.kind === "STALE-PROSE",
 		);
-	return { root, git, tryGit, change, hooks, fresh, ownCache };
+	return { root, git, tryGit, change, hooks, fresh, isolateCache };
 }
 
 const sideAddsGuard = ({ root, git }: Repo, libA?: string) => {
@@ -301,8 +308,8 @@ describe("a merge carries a row whose sides changed different files of its closu
 	});
 
 	it("archives only the index on a second gate over an unchanged HEAD and merged-in head, every other side read from the baseline cache", () => {
-		const { root, git, ownCache } = eachSideChanged();
-		ownCache();
+		const { root, git, isolateCache } = eachSideChanged();
+		isolateCache();
 		git("merge", "--no-ff", "--no-commit", "side");
 		const gate = (trace: string) =>
 			run(root, ["--against", "HEAD"], {
