@@ -53,7 +53,7 @@ const detail = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/c
 const api = argv[0] === "api" && argv.find((a) => a.startsWith("repos/"))?.match(/^repos\\/([^/]+\\/[^/]+)\\/(commits|contents\\/[^?]+)\\?(.*)$/);
 if (detail && argv[2] === "--jq" && argv[3] === ".files[].filename") {
   const c = (upstream.commits[detail[1]] ?? []).find((x) => x.sha === detail[2]);
-  if (!c || c.sha === failingPaths) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
+  if (!c || failingPaths.includes(c.sha)) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
   out((c.files ?? ["scripts/fix.js"]).map((p) => p + "\\n").join(""));
 } else if (api && api[2] === "commits") {
   const q = new URLSearchParams(api[3]);
@@ -249,13 +249,13 @@ function scratch() {
 			failingList = "",
 			failingCommits = "",
 			failingLog = "",
-			failingPaths = "",
+			failingPaths = [],
 		}: {
 			failingView?: boolean;
 			failingList?: string;
 			failingCommits?: string;
 			failingLog?: string;
-			failingPaths?: string;
+			failingPaths?: string[];
 		} = {}) {
 			fs.writeFileSync(
 				path.join(home, "gh-fixture.json"),
@@ -351,8 +351,9 @@ describe("measure-outcome-review.js", () => {
 			{ number: 1, title: "a" },
 			{ number: 2, title: "b" },
 			{ number: 3, title: "c" },
+			{ number: 4, title: "d" },
 		);
-		for (const n of [1, 2, 3]) f.signatureLine(n);
+		for (const n of [1, 2, 3, 4]) f.signatureLine(n);
 		const records = ["docs/data/outcome-signatures.jsonl"];
 		f.commit("Record #1's fault signature", FILED, records);
 		const fix = f.commit("Stop b (#2)", FIXED);
@@ -363,6 +364,10 @@ describe("measure-outcome-review.js", () => {
 		const input = f.commit("Price c's session (#3)", FIXED, [
 			"docs/data/session-cost-table.json",
 		]);
+		const mixed = f.commit("Stop d (#4)", FIXED, [
+			...records,
+			"scripts/fix.js",
+		]);
 		const { out } = f.run();
 		expect(outcome(out, 1)).toMatchObject({
 			verdict: "waiting",
@@ -371,20 +376,32 @@ describe("measure-outcome-review.js", () => {
 		});
 		expect(outcome(out, 2)).toMatchObject({ fixSha: fix, fixAt: d(FIXED) });
 		expect(outcome(out, 3)).toMatchObject({ fixSha: input });
+		expect(outcome(out, 4)).toMatchObject({ fixSha: mixed });
 	});
 
-	it("holds a finding waiting, and exits 1, where its citing commit's paths will not read (#7374)", () => {
+	it("holds a finding waiting, and its tracker's misses unread, and exits 1, where a citing commit's paths will not read (#7374)", () => {
 		const f = scratch();
-		f.issues.push({ number: 1, title: "a" });
+		f.issues.push(
+			{ number: 1, title: "a" },
+			{
+				number: 20,
+				title: "Lander loses a ref",
+				createdAt: d(50),
+				closedAt: d(56),
+				labels: ["bug"],
+			},
+		);
 		f.signatureLine(1);
 		const sha = f.commit("Record #1's fault signature", FILED, [
 			"docs/data/outcome-signatures.jsonl",
 		]);
-		const { status, out } = f.run({ failingPaths: sha });
+		const miss = f.commit("Keep the ref (#20)", 56);
+		const { status, out } = f.run({ failingPaths: [sha, miss] });
 		const why = `${TRACKER} ${sha.slice(0, 9)}'s paths unread: `;
 		expect(status).toBe(1);
 		expect(outcome(out, 1)).toMatchObject({ verdict: "waiting", fixSha: null });
 		expect(outcome(out, 1)?.why).toContain(why);
+		expect(out.missesUnread).toEqual([TRACKER]);
 	});
 
 	it("keeps a fix whose count fell to zero against 3 expected", () => {
