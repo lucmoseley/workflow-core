@@ -129,19 +129,26 @@ describe("createFileExclusive", () => {
 });
 
 describe("sweepDeadAsides", () => {
-	it("removes a dead writer's aside file, keeping a live writer's, a directory and the target", () => {
+	it("removes a dead writer's aside file, keeping a live writer's, a directory, an undotted name and the target", () => {
 		const dead = path.join(dir, ".record.json.99999999.0a1b2c3d.tmp");
 		const live = path.join(dir, `.record.json.${process.pid}.0a1b2c3d.tmp`);
 		const deadDir = path.join(dir, ".record.json.99999998.0a1b2c3d.tmp");
+		const undotted = path.join(dir, "record.json.99999999.0a1b2c3d.tmp");
 		fs.writeFileSync(dead, "x");
 		fs.writeFileSync(live, "x");
+		fs.writeFileSync(undotted, "x");
 		fs.mkdirSync(deadDir);
 		expect(sweepDeadAsides(dir, (pid) => pid === process.pid)).toEqual({
 			kind: "swept",
 			stuck: [],
 		});
 		expect(fs.readdirSync(dir).sort()).toEqual(
-			[path.basename(deadDir), path.basename(live), "record.json"].sort(),
+			[
+				path.basename(deadDir),
+				path.basename(live),
+				path.basename(undotted),
+				"record.json",
+			].sort(),
 		);
 	});
 });

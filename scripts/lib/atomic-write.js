@@ -5,6 +5,7 @@ const { caught, ignoreFailure } = require("./caught.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 
 const ASIDE_TAIL = /\.(\d+)\.[0-9a-f]{8}\.tmp$/;
+const ANY_ASIDE = new RegExp(`^\\..*${ASIDE_TAIL.source}`);
 
 /**
  * @typedef {Pick<typeof fs, "mkdirSync" | "writeFileSync" | "chmodSync" | "renameSync" | "rmSync" | "statSync">} AtomicFs
@@ -43,7 +44,7 @@ function asidePid(base, name) {
 }
 
 /** @param {string} name */
-const isAside = (name) => name.startsWith(".") && ASIDE_TAIL.test(name);
+const isAside = (name) => ANY_ASIDE.test(name);
 
 /** @param {string} file */
 const newAside = (file) =>
@@ -140,8 +141,8 @@ function sweepDeadAsides(dir, pidAlive) {
 	/** @type {string[]} */
 	const stuck = [];
 	for (const name of names) {
-		const m = ASIDE_TAIL.exec(name);
-		if (!m || pidAlive(Number(requiredGroup(m, 1, ASIDE_TAIL)))) continue;
+		const m = ANY_ASIDE.exec(name);
+		if (!m || pidAlive(Number(requiredGroup(m, 1, ANY_ASIDE)))) continue;
 		const file = path.join(dir, name);
 		try {
 			if (fs.lstatSync(file).isFile()) fs.rmSync(file);

@@ -1134,16 +1134,12 @@ function planDirective({ clone, from, was }, file, dest, moves) {
 	const raw =
 		git(clone, ["hash-object", `--path=${from}`, "--", file]) === was.blob;
 	if (!raw || hasShellName(fs.readFileSync(file))) return;
-	const tmp = path.join(clone, ".git", "new-repo-hook.tmp");
-	moves.acts.push(() => {
-		fs.rmSync(tmp, { force: true });
-		fs.writeFileSync(
-			tmp,
+	moves.acts.push(() =>
+		writeFileAtomic(
+			dest,
 			Buffer.concat([Buffer.from(SHELL_DIRECTIVE), fs.readFileSync(dest)]),
-			{ mode: fs.statSync(dest).mode },
-		);
-		fs.renameSync(tmp, dest);
-	});
+		),
+	);
 	const line = `${SHELL_DIRECTIVE.trim()} added to ${path.relative(clone, dest)}`;
 	(file === dest ? moves.repairs : moves.done).push(line);
 }
