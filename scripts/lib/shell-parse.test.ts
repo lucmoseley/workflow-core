@@ -5953,6 +5953,35 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		expect(tscDirs(unwrapArgv(argv))).toEqual([["/b"]]);
 	});
 
+	it("leaves no [sh, -c] run beside an argv's find -exec script's runs (#7256)", () => {
+		const words = (argv: string[]) => unwrapArgv(argv).map((r) => r.words);
+		const script = "cd /b; echo $C; tsc";
+		expect(words(["find", ".", "-exec", "sh", "-c", script, ";"])).toEqual([
+			["find", ".", "-exec", "sh", "-c", script, ";"],
+			...words(["sh", "-c", script]),
+		]);
+	});
+
+	it.each([
+		[
+			["find", ".", "-exec", "echo", "';'", ";"],
+			["echo", "';'"],
+		],
+		[
+			["find", ".", "-exec", "echo", "$X", ";"],
+			["echo", "$X"],
+		],
+	])(
+		"ends an argv's find -exec only at a literal ; word, %j (#7256)",
+		(argv, run) => {
+			expect(
+				unwrapArgv(argv)
+					.slice(1)
+					.map((r) => r.words),
+			).toEqual([run]);
+		},
+	);
+
 	it("loses the cwd past the same $C where an outer shell wrote the script (#7250)", () => {
 		expect(ghFirstDirs(`bash -c "cd /b; echo $C; gh y"`)).toEqual(["gh="]);
 	});

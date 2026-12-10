@@ -12171,7 +12171,9 @@ function findValueCount(primary) {
  * @param {string[]} spans
  */
 function queueFindExecs(st, spans) {
-	const lits = st.ws.map((w) => literal(w, spans));
+	const lits = st.ws.map((w) =>
+		st.fromArgv ? { text: w, known: true } : literal(w, spans),
+	);
 	const texts = lits.map((l) => l.text);
 	const execDirs = buildStartDirs(findStarts(st.ws.slice(1), spans), spans);
 	/** @type {PendingRun[]} */
