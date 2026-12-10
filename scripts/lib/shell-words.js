@@ -967,7 +967,7 @@ const WRAPPERS = new Map([
  * @property {Launched | null} launched
  * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
- * @property {true} [envReset]
+ * @property {true} [unplacedReset]
  * @property {true} [lastpipeEnv]
  * @property {Map<string, string | null> | null} scriptVars
  * @property {true} [stdinScriptUnread]
@@ -988,6 +988,7 @@ const WRAPPERS = new Map([
  * @property {EnvClear[]} envClears
  * @property {Chdir[]} chdirs
  * @property {ScriptLaunch} launch
+ * @property {boolean | null} allexport
  */
 
 /**
@@ -1036,7 +1037,13 @@ function nestRun(outer, leading, run) {
  * @property {string} dir
  * @property {boolean} read
  * @property {Map<string, string | null>} [vars]
- * @property {boolean} [envReset]
+ * @property {ChdirLaunch} [launch]
+ * @property {boolean} [unplacedReset]
+ */
+
+/**
+ * #6995
+ * @typedef {RunEnv & { outermost: boolean }} ChdirLaunch
  */
 
 /**
