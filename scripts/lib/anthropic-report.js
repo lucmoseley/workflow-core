@@ -13,7 +13,12 @@ const {
 	walkVerdict,
 } = require("./guard-verdict.js");
 const { parseCommand, runScripts, walkCommands } = require("./shell-parse.js");
-const { literal, oneField, possibleGhCalls } = require("./shell-words.js");
+const {
+	clearsName,
+	literal,
+	oneField,
+	possibleGhCalls,
+} = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { repoSlug } = require("./workflow-core-config.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -166,12 +171,33 @@ const isJudged = (run, cmd) =>
  */
 function judge(run, cmd) {
 	for (const cmdRun of cmd.runs()) {
-		const { words, wrapperWords, dirs } = cmdRun;
 		if (descendsInto(cmdRun, cmd)) continue;
-		for (const gh of possibleGhCalls(words, run.parsed.spans, cmd.settleWord))
-			judgeGh(run, cmd, gh, { wrapperWords, dirs });
+		const at = { envWords: ghEnvWords(cmd.leading, cmdRun), dirs: cmdRun.dirs };
+		for (const gh of possibleGhCalls(
+			cmdRun.words,
+			run.parsed.spans,
+			cmd.settleWord,
+		))
+			judgeGh(run, cmd, gh, at);
 	}
 	judgeGluedAt(run, cmd);
+}
+
+const GH_REPO_CLEARED = "GH_REPO=";
+
+/**
+ * #7525
+ * @param {string[]} leading
+ * @param {Pick<CommandRun, "wrapperWords" | "envClears">} cmdRun
+ */
+function ghEnvWords(leading, { wrapperWords, envClears }) {
+	const from = Math.max(
+		-1,
+		...envClears.filter((c) => clearsName(c, "GH_REPO")).map((c) => c.at),
+	);
+	return from < 0
+		? [...leading, ...wrapperWords]
+		: [GH_REPO_CLEARED, ...wrapperWords.slice(from)];
 }
 
 /**
@@ -213,13 +239,13 @@ function judgeGluedAt(run, cmd) {
  * @param {Run} run
  * @param {Command} cmd
  * @param {GhCall} gh
- * @param {{ wrapperWords: string[], dirs: () => import("./shell-dirs.js").Dirs }} at
+ * @param {{ envWords: string[], dirs: () => import("./shell-dirs.js").Dirs }} at
  */
-function judgeGh(run, cmd, gh, { wrapperWords, dirs }) {
+function judgeGh(run, cmd, gh, { envWords, dirs }) {
 	const cwds = dirs();
 	const at = {
 		...cmd,
-		leading: [...cmd.leading, ...wrapperWords],
+		leading: envWords,
 		cwd: cwds[0],
 		cwds,
 	};
