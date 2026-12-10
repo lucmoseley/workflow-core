@@ -6,8 +6,11 @@ import path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "session-start-sweeps.sh");
+// guess: a sweep the launcher reaches logs well inside it, #7389
+const REACH_WAIT_MS = 3000;
 
 const quietThrottleState = () => {
 	const file = path.join(os.tmpdir(), `throttle-quiet-${process.pid}.json`);
@@ -113,91 +116,88 @@ describe("the SessionStart housekeeping launcher", () => {
 		return { log };
 	};
 
-	const reached = async (log: string, script: string) => {
-		try {
-			await vi.waitFor(
-				() => expect(fs.readFileSync(log, "utf8")).toContain(script),
-				{ timeout: 3000, interval: 50 },
-			);
-			return true;
-		} catch {
-			return false;
-		}
+	const reaches = (log: string, script: string) =>
+		waitUntil(`the launcher to reach ${script}`, () =>
+			expect(fs.readFileSync(log, "utf8")).toContain(script),
+		);
+	const neverReaches = async (log: string, script: string) => {
+		await new Promise((r) => setTimeout(r, REACH_WAIT_MS));
+		expect(fs.readFileSync(log, "utf8")).not.toContain(script);
 	};
 
 	it("launches the stale-container sweep, the piggyback mantahostels#1632 ruled", async () => {
 		const { log } = launcherReach({ VITEST: undefined });
-		expect(await reached(log, "retire-stale-containers.js")).toBe(true);
+		await reaches(log, "retire-stale-containers.js");
 	});
 
 	it("launches the scratch reaper, the piggyback mantahostels#2214 added", async () => {
 		const { log } = launcherReach({ VITEST: undefined });
-		expect(await reached(log, "sweep-scratch.js")).toBe(true);
+		await reaches(log, "sweep-scratch.js");
 	});
 
 	it("never reaches the scratch reaper under VITEST, which deletes real files", async () => {
 		const { log } = launcherReach({ VITEST: "1" });
-		expect(await reached(log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(log, "sweep-scratch.js")).toBe(false);
+		await reaches(log, "check-self-throttling.js");
+		await neverReaches(log, "sweep-scratch.js");
 	});
 
 	it("never reaches the tracker-writing sweep under VITEST", async () => {
 		const { log } = launcherReach({ VITEST: "1" });
-		expect(await reached(log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(log, "retire-stale-containers.js")).toBe(false);
+		await reaches(log, "check-self-throttling.js");
+		await neverReaches(log, "retire-stale-containers.js");
 	});
 
 	it("launches the queue-wait alarm, and never under VITEST (#1219)", async () => {
 		const live = launcherReach({ VITEST: undefined });
-		expect(await reached(live.log, "report-suite-queue-wait.js")).toBe(true);
+		await reaches(live.log, "report-suite-queue-wait.js");
 		const test = launcherReach({ VITEST: "1" });
-		expect(await reached(test.log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(test.log, "report-suite-queue-wait.js")).toBe(false);
+		await reaches(test.log, "check-self-throttling.js");
+		await neverReaches(test.log, "report-suite-queue-wait.js");
 	});
 
 	it("launches the tracker inflow alarm, and never under VITEST (#7298)", async () => {
 		const live = launcherReach({ VITEST: undefined });
-		expect(await reached(live.log, "report-tracker-inflow.mts")).toBe(true);
+		await reaches(live.log, "report-tracker-inflow.mts");
 		const test = launcherReach({ VITEST: "1" });
-		expect(await reached(test.log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(test.log, "report-tracker-inflow.mts")).toBe(false);
+		await reaches(test.log, "check-self-throttling.js");
+		await neverReaches(test.log, "report-tracker-inflow.mts");
 	});
 
 	it("launches the architecture-scan counter, and never under VITEST (#1378)", async () => {
 		const live = launcherReach({ VITEST: undefined });
-		expect(await reached(live.log, "report-arch-scan-due.js")).toBe(true);
+		await reaches(live.log, "report-arch-scan-due.js");
 		const test = launcherReach({ VITEST: "1" });
-		expect(await reached(test.log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(test.log, "report-arch-scan-due.js")).toBe(false);
+		await reaches(test.log, "check-self-throttling.js");
+		await neverReaches(test.log, "report-arch-scan-due.js");
 	});
 
 	it("launches the heresy sweep filer, and never under VITEST (#3464)", async () => {
 		const live = launcherReach({ VITEST: undefined });
-		expect(await reached(live.log, "report-heresy-sweep-due.js")).toBe(true);
+		await reaches(live.log, "report-heresy-sweep-due.js");
 		const test = launcherReach({ VITEST: "1" });
-		expect(await reached(test.log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(test.log, "report-heresy-sweep-due.js")).toBe(false);
+		await reaches(test.log, "check-self-throttling.js");
+		await neverReaches(test.log, "report-heresy-sweep-due.js");
 	});
 
 	it("launches the lander starter, and never under VITEST (#2405)", async () => {
 		const live = launcherReach({ VITEST: undefined });
-		expect(await reached(live.log, "start-lander.js")).toBe(true);
+		await reaches(live.log, "start-lander.js");
 		const test = launcherReach({ VITEST: "1" });
-		expect(await reached(test.log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(test.log, "start-lander.js")).toBe(false);
+		await reaches(test.log, "check-self-throttling.js");
+		await neverReaches(test.log, "start-lander.js");
 	});
 
 	it("launches the landing stall check, and never under VITEST (#2406)", async () => {
 		const live = launcherReach({ VITEST: undefined });
-		expect(await reached(live.log, "check-landing-stall.js")).toBe(true);
+		await reaches(live.log, "check-landing-stall.js");
 		const test = launcherReach({ VITEST: "1" });
-		expect(await reached(test.log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(test.log, "check-landing-stall.js")).toBe(false);
+		await reaches(test.log, "check-self-throttling.js");
+		await neverReaches(test.log, "check-landing-stall.js");
 	});
 
 	it("launches the daily repo checks in a session of its own, and never under VITEST (#1555)", async () => {
 		const live = launcherReach({ VITEST: undefined });
-		expect(await reached(live.log, "repo-checks.js")).toBe(true);
+		await reaches(live.log, "repo-checks.js");
 		const ours = execFileSync("ps", ["-o", "sid=", "-p", String(process.pid)], {
 			encoding: "utf8",
 		}).trim();
@@ -208,8 +208,8 @@ describe("the SessionStart housekeeping launcher", () => {
 		expect(line).toMatch(/ sid=\d+$/);
 		expect(line?.endsWith(` sid=${ours}`)).toBe(false);
 		const test = launcherReach({ VITEST: "1" });
-		expect(await reached(test.log, "check-self-throttling.js")).toBe(true);
-		expect(await reached(test.log, "repo-checks.js")).toBe(false);
+		await reaches(test.log, "check-self-throttling.js");
+		await neverReaches(test.log, "repo-checks.js");
 	});
 
 	const Outliving = [
@@ -268,14 +268,12 @@ describe("the SessionStart housekeeping launcher", () => {
 			},
 		});
 		const reachedLines = () => fs.readFileSync(log, "utf8").trim().split("\n");
-		await vi.waitFor(
-			() =>
-				expect(
-					Outliving.every((job) =>
-						reachedLines().some((l) => l.includes(reachedAs(job))),
-					),
-				).toBe(true),
-			{ timeout: 5000, interval: 50 },
+		await waitUntil("every outliving job to be reached", () =>
+			expect(
+				Outliving.every((job) =>
+					reachedLines().some((l) => l.includes(reachedAs(job))),
+				),
+			).toBe(true),
 		);
 		return { lines: reachedLines(), fake, project };
 	}

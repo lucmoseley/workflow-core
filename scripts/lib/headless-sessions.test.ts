@@ -28,6 +28,7 @@ import {
 	breakCanaryPath,
 	buildLockoutRepo,
 } from "./settings-lockout-testkit.ts";
+import { waitUntil } from "./wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "headless-sessions.js");
 const KEY = "sk-fake-overflow-0123456789";
@@ -120,15 +121,6 @@ const fakeMode = (mode: HeadlessMode) =>
 const readSeenOrNull = () =>
 	readHeadlessCalls(path.join(fakeOut, "calls.jsonl")).at(-1) ?? null;
 
-// guess, #2607
-async function until(test: () => boolean | Promise<boolean>, ms = 10_000) {
-	for (const end = Date.now() + ms; Date.now() < end; ) {
-		if (await test()) return;
-		await new Promise((r) => setTimeout(r, 50));
-	}
-	throw new Error("condition not met in time");
-}
-
 const isAlive = (pid: number) => readProcStartOf(pid) !== null;
 const listed = async () => JSON.parse((await cli(["list"])).stdout);
 const flag = (argv: string[], name: string) => argv[argv.indexOf(name) + 1];
@@ -150,7 +142,7 @@ describe("launch", () => {
 		const jobId = dispatcherJobId(r.stdout);
 		expect(jobId).toMatch(/^[0-9a-f]{8}$/);
 		expect(r.stdout.split("\n")[0]).toBe(jobId);
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		const seen = readSeenOrNull();
 		if (!seen) throw new Error("fake never ran");
 		expect(seen.argv[0]).toBe("-p");
@@ -199,7 +191,7 @@ describe("launch", () => {
 		expect(r.stdout.split("\n")[1]).toBe(
 			"session 0f0e0d0c-0000-4000-8000-000000000000",
 		);
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		const seen = readSeenOrNull();
 		if (!seen) throw new Error("fake never ran");
 		expect(seen.argv[0]).toBe("-p");
@@ -253,7 +245,7 @@ describe("launch", () => {
 			"- go with (A)",
 		]);
 		expect(r.status).toBe(0);
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		const seen = readSeenOrNull();
 		if (!seen) throw new Error("fake never ran");
 		expect(seen.argv.slice(-2)).toEqual(["--", "- go with (A)"]);
@@ -266,7 +258,7 @@ describe("launch", () => {
 			CLAUDE_CODE_SESSION_ID: "caller-session",
 		});
 		expect(r.status).toBe(0);
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		const seen = readSeenOrNull();
 		if (!seen) throw new Error("fake never ran");
 		expect(JSON.parse(flag(seen.argv, "--settings")).apiKeyHelper).toMatch(
@@ -287,7 +279,7 @@ describe("launch", () => {
 			WFC_DISPATCH_ROOT: "/the/launcher",
 		});
 		expect(r.status).toBe(0);
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		const seen = readSeenOrNull();
 		if (!seen) throw new Error("fake never ran");
 		expect(seen.env.WFC_REPO_ROOT).toBeUndefined();
@@ -301,7 +293,7 @@ describe("launch", () => {
 			WFC_STEP_MS: "5",
 		});
 		expect(r.status).toBe(0);
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		const seen = readSeenOrNull();
 		if (!seen) throw new Error("fake never ran");
 		expect(seen.env.WFC_NOW).toBeUndefined();
@@ -318,7 +310,7 @@ describe("launch", () => {
 		});
 		expect("record" in launched).toBe(true);
 		expect(Object.values(process.env)).not.toContain(KEY);
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		expect(readSeenOrNull()?.helped).toBe(KEY);
 	});
 
@@ -376,14 +368,14 @@ describe("the launch's auth (#2236)", () => {
 		["ANTHROPIC_API_KEY", { ANTHROPIC_API_KEY: "k" }] as const,
 	])("launches on %s", async (_name, extra) => {
 		expect((await launch({ ...extra })).status).toBe(0);
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 	});
 });
 
 describe("list and stop", () => {
 	it("lists a live run as an oracle-shaped record; stop ends its whole process group and drops it", async () => {
 		const jobId = (await launch()).stdout.split("\n")[0] ?? "";
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		const seen = readSeenOrNull();
 		if (!seen?.grandchild) throw new Error("fake never ran");
 		const [run] = await listed();
@@ -399,26 +391,35 @@ describe("list and stop", () => {
 
 		const r = await cli(["stop", jobId]);
 		expect(r.stdout.trim()).toBe("stopped");
-		await until(() => !isAlive(seen.grandchild ?? 0));
+		await waitUntil(
+			"the grandchild to die",
+			() => !isAlive(seen.grandchild ?? 0),
+		);
 		expect(await listed()).toEqual([]);
 	});
 
 	it("stops a group whose leader has exited, ending the task it left behind", async () => {
 		fakeMode("orphan");
 		const jobId = (await launch()).stdout.split("\n")[0] ?? "";
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		const grandchild = readSeenOrNull()?.grandchild ?? 0;
-		await until(async () => (await listed()).length === 0);
+		await waitUntil(
+			"the list to empty",
+			async () => (await listed()).length === 0,
+		);
 		expect(isAlive(grandchild)).toBe(true);
 		expect((await cli(["stop", jobId])).stdout.trim()).toBe("stopped");
-		await until(() => !isAlive(grandchild));
+		await waitUntil("the grandchild to die", () => !isAlive(grandchild));
 	});
 
 	it("drops an ended run", async () => {
 		fakeMode("end");
 		await launch();
-		await until(() => readSeenOrNull() !== null);
-		await until(async () => (await listed()).length === 0);
+		await waitUntil("the fake claude's call", readSeenOrNull);
+		await waitUntil(
+			"the list to empty",
+			async () => (await listed()).length === 0,
+		);
 	});
 
 	it("drops a run whose pid now belongs to another process", async () => {
@@ -445,9 +446,12 @@ describe("list and stop", () => {
 	it("kills a group that ignores SIGTERM once the grace period passes", async () => {
 		fakeMode("stubborn");
 		const jobId = (await launch()).stdout.split("\n")[0] ?? "";
-		await until(() => readSeenOrNull() !== null);
+		await waitUntil("the fake claude's call", readSeenOrNull);
 		expect(await stop(jobId, { graceMs: 300 })).toBe("killed");
-		await until(() => !isAlive(readSeenOrNull()?.grandchild ?? 0));
+		await waitUntil(
+			"the grandchild to die",
+			() => !isAlive(readSeenOrNull()?.grandchild ?? 0),
+		);
 		expect(await listed()).toEqual([]);
 	});
 });

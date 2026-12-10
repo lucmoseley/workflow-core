@@ -336,7 +336,7 @@ describe("the gate's serialisation across commits (#2579)", () => {
 	it("waits for a neighbour holding the lock, then runs shellcheck", async () => {
 		const repo = fixture({ staged: { [GUARD]: BODY }, shellcheckExit: 0 });
 		const lock = path.join(gateTmpdir(repo.root), "wfc-shellcheck.lock");
-		const held = holdLock(lock);
+		const held = await holdLock(lock);
 		try {
 			const { code, output, args } = await runGateAsync(
 				repo,
