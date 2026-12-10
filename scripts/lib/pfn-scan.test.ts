@@ -98,7 +98,7 @@ const scanOf = (
 	present?: (pfn: number) => boolean,
 ) => {
 	const l = layoutOf();
-	const scan = emptyScan(l, present);
+	const scan = emptyScan(l, present ? { present } : undefined);
 	const bytes = entries(list);
 	scanInto(scan, l, BigInt(first), bytes);
 	revisitInto(scan, l, BigInt(first), bytes);
@@ -258,9 +258,18 @@ describe("checkPtes", () => {
 	});
 
 	it("counts an entry whose page table the dump lacks", () => {
-		const { scan } = scanOf([ACTIVE], RAM, () => false);
-		expect(scan.ptes.absent).toBe(1);
-		expect(scan.checks.n).toBe(0);
+		const { l, scan } = scanOf([ACTIVE, ...ends], RAM, () => false);
+		checkPtes(scan, l, () => null);
+		expect(scan.ptes).toMatchObject({ mapped: 0, absent: 1, noPte: 0 });
+		expect(scan.flagged).toEqual([]);
+	});
+
+	it("counts an active entry whose PteAddress names no PTE", () => {
+		const unmapped: Entry = [...ACTIVE];
+		unmapped[1] = BigInt(0);
+		const { l, scan } = scanOf([unmapped, ...ends], RAM, () => true);
+		checkPtes(scan, l, () => null);
+		expect(scan.ptes).toMatchObject({ mapped: 0, absent: 0, noPte: 1 });
 	});
 });
 
@@ -277,8 +286,11 @@ describe("chunks", () => {
 
 describe("formatReport", () => {
 	it("names the flagged qword, its field and whether an earlier scan had it", () => {
-		const { scan } = scanOf([DEC_8, ...ends], 0x1_00);
-		scan.ptes.unread = "the dump is not a bitmap dump";
+		const l = layoutOf();
+		const scan = emptyScan(l, { why: "the dump is not a bitmap dump" });
+		const bytes = entries([DEC_8, ...ends]);
+		scanInto(scan, l, BigInt(0x1_00), bytes);
+		revisitInto(scan, l, BigInt(0x1_00), bytes);
 		const text = formatReport(scan, {
 			dump: "MEMORY-120826.DMP",
 			earlier: new Set(["0x100"]),

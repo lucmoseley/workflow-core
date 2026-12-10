@@ -1,4 +1,4 @@
-// #5804, #7599
+// #5804
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -6,7 +6,7 @@ const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 const { curlBin } = require("./registry-call.js");
 const { readSize } = require("./file-size.js");
-const { openBitmapDump } = require("./kernel-dump.js");
+const { openBitmapDump } = require("./kernel-dump.mts");
 const { runCommand } = require("./run-command.js");
 const scan = require("./pfn-scan.js");
 const { writeFd } = require("./write-fd.js");
@@ -122,11 +122,7 @@ function scanDump(dump) {
 		);
 		const read = parts.filter((p) => readSize(p.file) === p.bytes);
 		const physical = openBitmapDump(dump);
-		const result = scan.emptyScan(
-			layout,
-			"why" in physical ? undefined : physical.present,
-		);
-		if ("why" in physical) result.ptes.unread = physical.why;
+		const result = scan.emptyScan(layout, physical);
 		try {
 			for (const p of read)
 				scan.scanInto(result, layout, p.first, fs.readFileSync(p.file));

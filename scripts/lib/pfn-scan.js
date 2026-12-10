@@ -1,4 +1,4 @@
-// #5804, #7599
+// #5804
 
 const { requiredGroup } = require("./regex-group.mts");
 
@@ -15,7 +15,7 @@ const { requiredGroup } = require("./regex-group.mts");
  * @typedef {{n: number, pfn: Float64Array, frame: Float64Array,
  *   address: BigUint64Array}} PteChecks
  * @typedef {{mapped: number, absent: number, notTable: number,
- *   unread: string | null}} PteTally
+ *   noPte: number, unread: string | null}} PteTally
  * @typedef {{entries: bigint, read: bigint, flagged: Flagged[],
  *   index: Map<string, Flagged>, patterns: Map<bigint, number>,
  *   present: (pfn: number) => boolean, checks: PteChecks, owners: Map<number, bigint | null>,
@@ -214,8 +214,9 @@ function parseLayout(out) {
 	const db = EVALUATED.exec(at("db"));
 	const pteBase = EVALUATED.exec(at("ptebase"));
 	const size = sizeRe.exec(at("size"));
-	if (!db || !pteBase || !size)
+	if (!db || !size)
 		return { why: "the kernel symbols gave no MmPfnDatabase or _MMPFN" };
+	if (!pteBase) return { why: "the kernel symbols gave no MmPteBase" };
 	const shape = parseShape(at);
 	if ("why" in shape) return shape;
 	const runs = parseRuns(at("nruns"), at("runs"));
@@ -229,15 +230,14 @@ function parseLayout(out) {
 	};
 }
 
+/** @param {number} bits */
+const allOnes = (bits) => (BigInt(1) << BigInt(bits)) - BigInt(1);
+
 /**
  * @param {bigint} value
  * @param {BitField} f
  */
-const field = (value, f) =>
-	(value >> BigInt(f.pos)) & ((BigInt(1) << BigInt(f.bits)) - BigInt(1));
-
-/** @param {BitField} f */
-const allOnes = (f) => (BigInt(1) << BigInt(f.bits)) - BigInt(1);
+const field = (value, f) => (value >> BigInt(f.pos)) & allOnes(f.bits);
 
 /**
  * @param {bigint} pfn
@@ -261,17 +261,17 @@ const FIRST_CHECKS = 1 << 16;
 
 /**
  * @param {Layout} layout
- * @param {(pfn: number) => boolean} [present]
+ * @param {{present: (pfn: number) => boolean} | {why: string}} [physical]
  * @returns {Scan}
  */
-function emptyScan(layout, present = () => false) {
+function emptyScan(layout, physical = { present: () => false }) {
 	return {
 		entries: layout.runs.reduce((n, r) => n + r.count, BigInt(0)),
 		read: BigInt(0),
 		flagged: [],
 		index: new Map(),
 		patterns: new Map(),
-		present,
+		present: "why" in physical ? () => false : physical.present,
 		checks: {
 			n: 0,
 			pfn: new Float64Array(FIRST_CHECKS),
@@ -279,7 +279,13 @@ function emptyScan(layout, present = () => false) {
 			address: new BigUint64Array(FIRST_CHECKS),
 		},
 		owners: new Map(),
-		ptes: { mapped: 0, absent: 0, notTable: 0, unread: null },
+		ptes: {
+			mapped: 0,
+			absent: 0,
+			notTable: 0,
+			noPte: 0,
+			unread: "why" in physical ? physical.why : null,
+		},
 	};
 }
 
@@ -316,7 +322,7 @@ function pteAddressWhy(a, layout) {
 	const rest = a & (BIT63 - BigInt(1));
 	if (rest === BigInt(0)) return null;
 	const width = layout.pteFrame.pos + layout.pteFrame.bits;
-	if (rest >> BigInt(width) !== allOnes({ pos: 0, bits: 63 - width }))
+	if (rest >> BigInt(width) !== allOnes(63 - width))
 		return "PteAddress is not a kernel address";
 	if (a % PTE_BYTES !== BigInt(0)) return "PteAddress is not 8-byte aligned";
 	return null;
@@ -334,7 +340,7 @@ const HEAD_LINKS = BigInt(0x10_00);
  */
 function linkWhy(name, qword, f, runs) {
 	const v = field(qword, f);
-	if (v <= BigInt(1) || v > allOnes(f) - HEAD_LINKS || isRam(v, runs))
+	if (v <= BigInt(1) || v > allOnes(f.bits) - HEAD_LINKS || isRam(v, runs))
 		return null;
 	return `${name} 0x${v.toString(16)} is not RAM or a list head`;
 }
@@ -363,38 +369,38 @@ function u4Reasons(layout, u4) {
 	return reasons;
 }
 
-// measured, #5804: 118,594 entries in the 24 Nov dump carry the frame 0xffffffffe
 /**
  * @param {Layout} layout
  * @param {bigint} frame
  */
 function isFrame(layout, frame) {
 	const pte = layout.fields.PteFrame;
-	return (
-		pte !== undefined && frame !== BigInt(0) && frame < allOnes(pte) - BigInt(1)
-	);
+	if (!pte) return false;
+	// measured, #5804: 118,594 entries in the 24 Nov dump carry the frame 0xffffffffe
+	const sentinel = allOnes(pte.bits) - BigInt(1);
+	return frame !== BigInt(0) && frame < sentinel;
 }
 
 /**
- * @param {PteChecks} c
+ * @param {PteChecks} checks
  * @param {bigint} pfn
  * @param {bigint} frame
  * @param {bigint} address
  */
-function pushCheck(c, pfn, frame, address) {
-	if (c.n === c.pfn.length) {
-		const pfns = new Float64Array(c.n * 2);
-		const frames = new Float64Array(c.n * 2);
-		const addresses = new BigUint64Array(c.n * 2);
-		pfns.set(c.pfn);
-		frames.set(c.frame);
-		addresses.set(c.address);
-		Object.assign(c, { pfn: pfns, frame: frames, address: addresses });
+function pushCheck(checks, pfn, frame, address) {
+	if (checks.n === checks.pfn.length) {
+		const pfns = new Float64Array(checks.n * 2);
+		const frames = new Float64Array(checks.n * 2);
+		const addresses = new BigUint64Array(checks.n * 2);
+		pfns.set(checks.pfn);
+		frames.set(checks.frame);
+		addresses.set(checks.address);
+		Object.assign(checks, { pfn: pfns, frame: frames, address: addresses });
 	}
-	c.pfn[c.n] = Number(pfn);
-	c.frame[c.n] = Number(frame);
-	c.address[c.n] = address;
-	c.n++;
+	checks.pfn[checks.n] = Number(pfn);
+	checks.frame[checks.n] = Number(frame);
+	checks.address[checks.n] = address;
+	checks.n++;
 }
 
 /**
@@ -405,9 +411,12 @@ function pushCheck(c, pfn, frame, address) {
  */
 function queuePte(scan, layout, { pfn, u4 }, a) {
 	const pte = layout.fields.PteFrame;
-	if (!pte || (a & BIT63) === BigInt(0) || a === BIT63) return;
-	const frame = field(u4, pte);
-	if (!isFrame(layout, frame) || !isRam(frame, layout.runs)) return;
+	const frame = pte ? field(u4, pte) : BigInt(0);
+	const named = (a & BIT63) !== BigInt(0) && a !== BIT63;
+	if (!named || !isFrame(layout, frame) || !isRam(frame, layout.runs)) {
+		scan.ptes.noPte++;
+		return;
+	}
 	if (!scan.present(Number(frame))) {
 		scan.ptes.absent++;
 		return;
@@ -426,7 +435,7 @@ function checkByState(scan, layout, entry) {
 	const { offsets, location } = layout;
 	const state =
 		((bytes[at + location.byte] ?? 0) >> location.pos) &
-		Number(allOnes(location));
+		Number(allOnes(location.bits));
 	if (state === BAD_STATE) return;
 	/** @param {number} offset @param {string | null} reason */
 	const check = (offset, reason) => {
@@ -510,7 +519,7 @@ function revisitInto(scan, layout, first, bytes) {
 function mapBack(scan, layout, i, page) {
 	const pfn = BigInt(scan.checks.pfn[i] ?? 0);
 	const a = scan.checks.address[i] ?? BigInt(0);
-	const pageMask = (BigInt(1) << BigInt(layout.pteFrame.pos)) - BigInt(1);
+	const pageMask = allOnes(layout.pteFrame.pos);
 	const d = page.readBigUInt64LE(Number(a & pageMask));
 	const valid = field(d, layout.pteValid) === BigInt(1);
 	const mapped = field(d, layout.pteFrame);
@@ -600,7 +609,7 @@ const REPORT_ROWS = 40;
 /** @param {PteTally} t */
 function pteLine(t) {
 	if (t.unread !== null) return `- Page tables: not read, ${t.unread}`;
-	return `- Page tables: ${t.mapped} active entries' PTEs map back; not checked: ${t.absent} whose page table is not in the dump, ${t.notTable} whose PteFrame is not their PTE's page`;
+	return `- Page tables: ${t.mapped} active entries' PTEs map back; not checked: ${t.absent} whose page table is not in the dump, ${t.notTable} whose PteFrame is not their PTE's page, ${t.noPte} whose PteAddress or PteFrame names no PTE`;
 }
 
 /**
