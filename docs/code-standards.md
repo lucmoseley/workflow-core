@@ -36,6 +36,7 @@ The core's own primitives, beside the base's table.
 | Passing a child's ending on as an exit status | `childStatus` in `scripts/lib/signal-status.js`, 128+n for a signal; `statusSignal` there to read one back | `scripts/queue-run.js` | §LG8 | Standards axis criterion |
 | Reading a `**Label:**` marker line in an issue, comment, commit message or tracked file | `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js` | `scripts/resolve-ticket.js` | §LG9 | Standards axis criterion |
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
+| Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git | `scripts/check-always-loaded-pass.js` | §LG12 | Standards axis criterion |
 | Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
@@ -105,6 +106,12 @@ Outside it: code that judges the status before `.error`; an async `spawn`; and a
 **Every code kind but shell and Python.** Code that reads a number from an environment variable to override a default calls `envNumber` in `scripts/lib/env-number.mts`, its floor picked from how the value is used: `allowZero` where 0 means none, as a test's sleep does. A hand-written `Number(process.env.X)` with `||`, `??` or its own range test is the breach (#7386).
 
 Outside it: a variable that is no tunable, such as a pid, an issue number or a file descriptor; and a read that refuses a bad value aloud rather than falling back, such as `scripts/lib/clock.js`'s `WFC_STEP_MS`.
+
+### §LG12 · A child whose output is read spawns through the one primitive — **hard**
+
+**Every code kind but shell and Python.** A synchronous child's piped output past Node's 1 MiB `maxBuffer` default kills it with `ENOBUFS` and loses what it printed; #1440 measured 1.2 MB once. Code that reads a synchronous child's stdout or stderr spawns through `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which set `CHILD_MAX_BUFFER`. A direct `spawnSync`, `execFileSync` or `execSync` with piped output, or a hand-spelled `maxBuffer: CHILD_MAX_BUFFER`, is the breach (#7396).
+
+Outside it: an async `spawn`; a child whose output is inherited or ignored, nothing read; and the git primitive's own memo, `scripts/lib/git-read-memo.js`, which reads bytes.
 
 ---
 
