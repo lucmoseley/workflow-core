@@ -124,6 +124,22 @@ it("warns of no stall where the machine booted within 2 h, though the queue ref 
 	expect(r.stdout).not.toContain("LANDING-STALLED");
 });
 
+it("dates the boot from the machine's own uptime under a garbled WFC_UPTIME_S (#7386)", () => {
+	mainAt(8 * 60 * MIN);
+	beat(0);
+	uptimeS = "soon";
+
+	const r = check();
+
+	expect(r.status, r.stderr).toBe(0);
+	const rec = JSON.parse(
+		fs.readFileSync(path.join(markers(), ".machine-wake.json"), "utf8"),
+	);
+	expect(
+		Math.abs(rec.startedAt - (Date.now() - os.uptime() * 1000)),
+	).toBeLessThan(60_000);
+});
+
 const HOUR_S = 3600;
 const startedAgo = () => Date.now() - Number(uptimeS) * 1000;
 

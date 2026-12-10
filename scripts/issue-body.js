@@ -25,6 +25,7 @@ const { pidAlive } = require("./lib/arbiter-proc.js");
 const { addedCheckVerdict } = require("./lib/gate-check.js");
 const { isReachAdded, reachRefusal } = require("./lib/family-brake.mts");
 const { readSessionCalls } = require("./lib/session-calls.mts");
+const { envNumber } = require("./lib/env-number.mts");
 
 /**
  * @typedef {{command?: string, issue?: string, repo?: string, file?: string,
@@ -34,21 +35,12 @@ const { readSessionCalls } = require("./lib/session-calls.mts");
  * @typedef {(body: string) => string} Transform
  */
 
-/**
- * @param {string} name
- * @param {number} fallback
- */
-const numEnv = (name, fallback) => {
-	const raw = process.env[name];
-	if (raw === undefined || raw === "") return fallback;
-	const n = Number(raw);
-	return Number.isFinite(n) ? n : fallback;
-};
-
-const GH_TIMEOUT_MS = numEnv("WFC_ISSUE_GH_TIMEOUT_MS", 20_000);
+const GH_TIMEOUT_MS = envNumber("WFC_ISSUE_GH_TIMEOUT_MS", 20_000);
 // guess: one write plus three repairs, lucmoseley/mantahostels#128
 const DEFAULT_ATTEMPTS = 4;
-const LOCK_WAIT_MS = numEnv("WFC_ISSUE_LOCK_WAIT_MS", 15_000);
+const LOCK_WAIT_MS = envNumber("WFC_ISSUE_LOCK_WAIT_MS", 15_000, {
+	allowZero: true,
+});
 const LOCK_STALE_MS = 60_000;
 const LOCK_POLL_MS = 25;
 

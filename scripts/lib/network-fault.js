@@ -1,4 +1,5 @@
 const { caught } = require("./caught.js");
+const { envNumber } = require("./env-number.mts");
 
 const NETWORK =
 	/Could not resolve host|Connection timed out|Connection reset|returned error: 5\d\d|HTTP 5\d\d|server sent GOAWAY|\[remote rejected\][^\n]*\(fatal error in /;
@@ -11,7 +12,7 @@ const REMOTE_BACKOFF_MS = 4 * 1000;
  * @param {number} attempt
  */
 const remoteBackoffMs = (attempt) =>
-	Number(process.env.WFC_REMOTE_BACKOFF_MS ?? REMOTE_BACKOFF_MS) *
+	envNumber("WFC_REMOTE_BACKOFF_MS", REMOTE_BACKOFF_MS, { allowZero: true }) *
 	2 ** (attempt - 1) *
 	(0.5 + Math.random());
 

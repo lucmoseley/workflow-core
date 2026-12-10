@@ -6,6 +6,7 @@ const { pidAlive } = require("./arbiter-proc.js");
 const { readEnvironVar } = require("./proc-environ.js");
 const { procRoot, REAL_PROC } = require("./proc-root.mts");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
+const { envNumber } = require("./env-number.mts");
 
 // guess: bg-run's backstop at +60 s lands inside the 15-minute ruling, #2667
 const CEILING_MS = 840_000;
@@ -58,8 +59,7 @@ const groupUnkilled = (what, reason) =>
  * @returns {number}
  */
 function ceilingMs(env = process.env) {
-	const n = Number(env[CEILING_ENV]);
-	return Number.isFinite(n) && n > 0 && n < CEILING_MS ? n : CEILING_MS;
+	return envNumber(CEILING_ENV, CEILING_MS, { below: CEILING_MS, env });
 }
 
 /** @type {Set<number>} */

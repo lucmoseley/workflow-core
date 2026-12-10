@@ -5,6 +5,7 @@ import {
 	recordBiomeWait,
 } from "./biome-wait-log.mts";
 import { caught } from "./caught.js";
+import { envNumber } from "./env-number.mts";
 import { hostRoot } from "./host-root.js";
 import { chargeMb } from "./launch-charge.js";
 import { type MbResult, readAvailableMb, readTotalMb } from "./meminfo.js";
@@ -50,13 +51,11 @@ function recordToLog(row: BiomeWait): string | null {
 	}
 }
 
-function biomeWaitMs(): number {
-	const raw = process.env.WFC_BIOME_WAIT_MS?.trim();
-	const lowered = raw ? Number(raw) : Number.NaN;
-	return Number.isFinite(lowered) && lowered >= 0
-		? Math.min(lowered, BIOME_WAIT_MS)
-		: BIOME_WAIT_MS;
-}
+const biomeWaitMs = (): number =>
+	envNumber("WFC_BIOME_WAIT_MS", BIOME_WAIT_MS, {
+		allowZero: true,
+		below: BIOME_WAIT_MS,
+	});
 
 function buildUnchargedPeer({
 	pid: self,
