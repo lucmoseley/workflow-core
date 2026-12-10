@@ -1,0 +1,509 @@
+// @vitest-environment node
+
+import { describe, expect, it } from "vitest";
+import { braced } from "./shell-expansion-testkit.ts";
+import {
+	enclosingTails,
+	parseCommand,
+	runScripts,
+	settledWordText,
+} from "./shell-parse.js";
+import {
+	lastRun,
+	replayPorts,
+	scriptTexts,
+	sent,
+	textIfRead,
+	walkedRuns,
+	walkGitRun,
+	walkMap,
+} from "./shell-parse-testkit.ts";
+import { literal } from "./shell-words.js";
+
+describe("a `function NAME { … }` body's braces pair (#6385)", () => {
+	it.each([
+		["function f { x; }", 0, [1]],
+		["function f { x; } 2>&1; f", 0, [1]],
+		["function g { :; }; { a; } 2>&1", 2, [3]],
+		["{ f@() }; git push; } 2>&1 | cat", 5, [6]],
+	])(
+		"ends the group around %s's segment %i at its closer",
+		(command, segIdx, tails) => {
+			expect(enclosingTails(parseCommand(command, [], {}), segIdx)).toEqual(
+				tails,
+			);
+		},
+	);
+
+	it("walks the body's command from its own head", () => {
+		expect(walkMap("function f { gh x; }", (c) => c.words[0])).toEqual(["gh"]);
+	});
+});
+
+describe("a `function NAME` header walks as `NAME()` walks (#6427)", () => {
+	it.each([
+		["function f { case a in a) x;; b) git push;; esac; }", ["x", "git push"]],
+		[
+			"function f() { case a in a) x;; b) git push;; esac; }",
+			["x", "git push"],
+		],
+		["function f() { x; }", ["x"]],
+		["function f ( ) { x; }", ["x"]],
+		["function f() ( x )", ["x"]],
+		["function f\n{ x; }", ["x"]],
+		["function a=b() { x; }", ["x"]],
+		['echo "$(function f() { x; })"', ["x", `echo ${sent}`]],
+	])("walks %s as its body's commands alone (#6430)", (command, runs) => {
+		expect(walkedRuns(command)).toEqual(runs);
+	});
+
+	it("walks a call of the defined name as a command (#6430)", () => {
+		const walked = (c: string) => walkMap(c, (cmd) => cmd.words.join(" "));
+		expect(walked("f() { x; }; f")).toEqual(["x", "f"]);
+		expect(walked("function f() { x; }; f")).toEqual(["x", "f"]);
+	});
+
+	it("reads it as `f() { … }` reads", () => {
+		const walked = (c: string) => walkMap(c, (cmd) => cmd.words.join(" "));
+		expect(walked("function f() { x; }")).toEqual(walked("f() { x; }"));
+	});
+});
+
+describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
+	const scriptRuns = (command: string) =>
+		walkMap(command, (c) =>
+			c
+				.runs()
+				.map((r) => [r.words.join(" "), r.launched?.text ?? null] as const),
+		).flat();
+
+	it.each([
+		["bash <<'EOF'\ngh x\ngit y\nEOF", "gh x\ngit y"],
+		["env A=1 sh -s arg <<EOF\ngh x\ngit y\nEOF", "gh x\ngit y"],
+		["bash 3<<'A' <<'B'\nnope\nA\ngh x\ngit y\nB", "gh x\ngit y"],
+		["bash <<<'gh x; git y'", "gh x; git y"],
+	])("walks %j's body as the shell's commands", (command, script) => {
+		expect(scriptRuns(command)).toEqual([
+			["gh x", script],
+			["git y", script],
+		]);
+	});
+
+	it.each([
+		"cat <<'EOF'\ngh x\nEOF",
+		"bash run.sh <<'EOF'\ngh x\nEOF",
+		"bash <<'A' 3<<'B'\ntrue\nA\ngh x\nB",
+		"bash <<'EOF' <run.sh\ngh x\nEOF",
+	])("leaves %j's body unread", (command) => {
+		expect(scriptRuns(command).map(([words]) => words)).not.toContain("gh x");
+	});
+
+	it("hands a git in the body to walkGit", () => {
+		expect(walkGitRun("bash <<'EOF'\ngit checkout x\nEOF").calls).toHaveLength(
+			1,
+		);
+	});
+});
+
+describe("a stdin script a shell inside another shell's script reads (#6565)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"bash <<OUT\nbash <<IN\ngh x\nIN\nOUT",
+		"bash <<OUT\nbash <<<'gh x'\nOUT",
+		"bash <<<\"bash <<<'gh x'\"",
+		"bash -c \"bash <<<'gh x'\"",
+		"bash -c \"true; bash <<<'gh x'\"",
+	])("walks %j down to the inner shell's command", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it("leaves a nested body no shell reads unread", () => {
+		expect(words("bash <<OUT\ncat <<IN\ngh x\nIN\nOUT")).not.toContain("gh x");
+	});
+	it("hands a script command with no fd-0 redirect its enclosing shell's stdin", () => {
+		expect(words("bash -c \"true; bash\" <<<'gh x'")).toContain("gh x");
+	});
+
+	it.each([
+		"bash -c \"bash </dev/null\" <<<'gh x'",
+		"bash -c \"{ bash; } </dev/null\" <<<'gh x'",
+		"bash -c \"f() { bash; }; f </dev/null\" <<<'gh x'",
+	])(
+		"hands no stdin to a script command whose fd 0 %j reads a file, unlike one with no fd-0 redirect (#6680)",
+		(command) => {
+			expect(words(command)).not.toContain("gh x");
+		},
+	);
+
+	it.each([
+		"bash -c \"f() { bash; }; f\" <<<'gh x'",
+		"bash -c \"cat | bash\" <<<'gh x'",
+		"bash -c \"echo | bash\" <<<'gh x'",
+		"bash -c \"bash <&0\" <<<'gh x'",
+		"bash -c \"bash 0<&0\" <<<'gh x'",
+		"bash -c \"bash </dev/stdin\" <<<'gh x'",
+		"bash -c \"{ bash; } <&0\" <<<'gh x'",
+	])(
+		"hands the script command in %j the enclosing stdin, erring to a read (#6680)",
+		(command) => {
+			expect(words(command)).toContain("gh x");
+		},
+	);
+
+	it("still hands it that stdin where an earlier command drains it, erring to a read", () => {
+		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
+	});
+});
+
+describe("a stdin a compound or a called function hands the shell inside it (#6660)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"{ bash; } <<IN\ngh x\nIN",
+		"{ bash; } <<<'gh x'",
+		"( bash ) <<IN\ngh x\nIN",
+		"while true; do bash; done <<IN\ngh x\nIN",
+		"if true; then bash; fi <<IN\ngh x\nIN",
+		"{ { bash; }; } <<IN\ngh x\nIN",
+		"echo | { bash; } <<IN\ngh x\nIN",
+		"f() { bash; }; f <<IN\ngh x\nIN",
+		"function f { bash; }; f <<IN\ngh x\nIN",
+		"f() { bash; } <<IN\ngh x\nIN\nf",
+		"f() { bash; }; g() { f; }; g <<IN\ngh x\nIN",
+		"bash <<OUT\n{ bash; } <<IN\ngh x\nIN\nOUT",
+	])("walks %j down to the inner shell's command", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it.each([
+		"{ echo | bash; } <<IN\ngh x\nIN",
+		"{ bash <f; } <<IN\ngh x\nIN",
+		"{ f() { bash; }; } <<IN\ngh x\nIN\nf",
+	])("leaves %j unread, its shell reading another stdin", (command) => {
+		expect(words(command)).not.toContain("gh x");
+	});
+});
+
+describe("a -c script's caller scope takes the launch's own allexport (#6995)", () => {
+	const callerAllexport = (command: string) =>
+		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+			.at(-1)
+			?.at(0)?.callerScope?.allexport;
+
+	it.each([
+		["bash -a -c 'true'", true],
+		["bash -c 'true'", false],
+		["set -a; export SHELLOPTS; bash -c 'true'", true],
+		["set -a; export SHELLOPTS; bash +a -c 'true'", false],
+		["set -a; export SHELLOPTS; env -i bash -c 'true'", false],
+	])("%s reads allexport as %s", (command, on) => {
+		expect(callerAllexport(command)).toBe(on);
+	});
+});
+
+describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
+	it.each([
+		[
+			`a=(gh pr create --fill); "${braced("a[@]")}"`,
+			["gh", "pr", "create", "--fill"],
+		],
+		[
+			`a=(gh pr create --fill); ${braced("a[@]")}`,
+			["gh", "pr", "create", "--fill"],
+		],
+		["a=(gh pr create); $a x", ["gh", "x"]],
+		['a=(gh pr create); "$a" x', ["gh", "x"]],
+		[`a=(gh pr create); "\${a[0]}" x`, ["gh", "x"]],
+		[`a=(x gh); "\${a[1]}" pr`, ["gh", "pr"]],
+		[`a=(gh "pr x" create); "${braced("a[@]")}"`, ["gh", "pr x", "create"]],
+		[`a=(gh); a+=(pr create); "${braced("a[@]")}"`, ["gh", "pr", "create"]],
+		[
+			`declare -a a=(gh pr); "${braced("a[@]")}" create`,
+			["gh", "pr", "create"],
+		],
+		[`s=pr; a=(gh "$s" create); "${braced("a[@]")}"`, ["gh", "pr", "create"]],
+		['x="gh pr create --fill"; $x', ["gh", "pr", "create", "--fill"]],
+		["x=gh; $x pr create", ["gh", "pr", "create"]],
+		[
+			`a=(gh pr); command "${braced("a[@]")}" create`,
+			["command", "gh", "pr", "create"],
+		],
+		["x=gh; env A=1 $x pr", ["env", "A=1", "gh", "pr"]],
+		["x=pr; gh $x create --fill", ["gh", "pr", "create", "--fill"]],
+		[
+			`a=(pr create); gh "${braced("a[@]")}" --fill`,
+			["gh", "pr", "create", "--fill"],
+		],
+		['x="pr create"; gh "$x"', ["gh", "pr create"]],
+		['gh "$u" create', ["gh", "$u", "create"]],
+		['x=gh; command "$u" pr', ["command", "$u", "pr"]],
+		['x="gh pr"; declare -x y=$x', ["declare", "-x", "y=$x"]],
+		['x="/o s"; export d=$x', ["export", "d=$x"]],
+		['x="1 gh"; env A=$x pr', ["env", "A=1", "gh", "pr"]],
+		['x="a b"; [[ $x == "a b" ]]', ["[[", "$x", "==", "a b", "]]"]],
+		['x="y=gh"; export $x; $y pr', ["gh", "pr"]],
+		["y=gh; x=y; declare $x=pr; $y z", ["pr", "z"]],
+	])("%s walks %j", (command, words) => {
+		expect(lastRun(command)).toEqual(words);
+	});
+
+	it.each([
+		`a=(gh pr *); "${braced("a[@]")}"`,
+		`a=(gh pr {x,y}); "${braced("a[@]")}"`,
+		`a=($(x) y); "${braced("a[@]")}"`,
+		`a=(gh "$u"); "${braced("a[@]")}"`,
+		`a=(gh); a=(git); "${braced("a[@]")}"`,
+		`a+=(pr create); "${braced("a[@]")}"`,
+		`a=(gh); a[1]=pr; "${braced("a[@]")}"`,
+		`a=(gh "pr x"); $a; "\${a[1]}"`,
+		`"\${b[@]}" pr`,
+		'x="gh pr"; "$x" create',
+		"{gh,pr} create",
+	])(
+		"leaves the head of %s as written, the array or value unknown",
+		(command) => {
+			const words = lastRun(command) ?? [];
+			expect(words[0]).not.toBe("gh");
+		},
+	);
+
+	it("resolves each element of an array of several elements, which bash splits (#6827)", () => {
+		expect(
+			walkMap(`a=(.git x); rm -rf ${braced("a[*]")} "${braced("a[@]")}"`, (c) =>
+				c.words.slice(2).map((w) => c.resolveWord(w)),
+			).at(-1),
+		).toEqual([".git", "x", ".git", "x"]);
+	});
+
+	it("unwraps a wrapper to the head its array expands to (#6827)", () => {
+		expect(
+			walkMap(`a=(gh pr); nohup "${braced("a[@]")}" create`, (c) =>
+				c.runs().map((r) => r.words.map((w) => literal(w, c.spans).text)),
+			).at(-1),
+		).toEqual([["gh", "pr", "create"]]);
+	});
+
+	it("splits an array expansion eval runs into its elements (#6827)", () => {
+		expect(
+			walkMap(`a=(gh pr create); eval "${braced("a[@]")}"`, (c) =>
+				c.words.map((w) => settledWordText(w, c.spans, c.settleWord)),
+			).at(-1),
+		).toEqual(["eval", "gh", "pr", "create"]);
+	});
+
+	it("reads the eval text of a run, marked unread where a word cannot be read in full (#6866)", () => {
+		expect(
+			walkMap(
+				`a=(gh pr create); eval "${braced("a[@]")}"; eval "$u"; ls`,
+				(c) =>
+					c
+						.runs()
+						.flatMap((run) => runScripts(run, c))
+						.map(({ text, unread }) => ({ text, unread })),
+			).slice(-3),
+		).toEqual([
+			[{ text: "gh pr create", unread: false }],
+			[{ text: "$$", unread: true }],
+			[],
+		]);
+	});
+
+	it.each([
+		[`IFS=:; y='a::b'; x=gh; eval "$x pr create" $y`, "gh pr create $$"],
+		["IFS=:; y='pr::create'; eval gh $y", "gh $$"],
+		["IFS=:; y='pr:create'; eval gh $y", "gh pr create"],
+	])("reads %s's eval text as %j (#6845)", (command, text) => {
+		expect(scriptTexts(command).at(-1)).toEqual([text]);
+	});
+});
+
+describe("a script's whole text is read off the run that opened it (#6840, #6871)", () => {
+	it.each([
+		["the default run list (#6840)", []],
+		["a judged run list (#6871)", ["gh"]],
+	])(
+		"reads a literal -c script whole, on its first run only, off %s",
+		(_, judged) => {
+			expect(
+				walkMap(`bash -c 'x=gh; $x pr view; ls'`, (c) =>
+					c
+						.runs(judged)
+						.map((run) => runScripts(run, c).map((script) => script.text)),
+				),
+			).toEqual([[["x=gh; $x pr view; ls"], []]]);
+		},
+	);
+
+	it("reads each of two launches of the same script text whole (#6871)", () => {
+		expect(
+			walkMap(
+				`find . -exec bash -c 'gh pr view' \\; -exec bash -c 'gh pr view' \\;`,
+				(c) =>
+					c
+						.runs()
+						.map((run) => runScripts(run, c).map((script) => script.text)),
+			),
+		).toEqual([[[], ["gh pr view"], ["gh pr view"]]]);
+	});
+
+	it.each([
+		["eval 'ls'", false],
+		["shopt -s lastpipe; eval 'ls'", true],
+		[`s='ls'; bash -c "$s"`, false],
+		[`s='ls'; bash -O lastpipe -c "$s"`, true],
+		["bash -c 'eval ls'", false],
+		["bash -O lastpipe -c 'eval ls'", true],
+		["bash -c 'shopt -s lastpipe; eval ls'", true],
+		[`bash -c 'bash -c "shopt -s lastpipe; eval ls"'`, true],
+		[`bash -c 'shopt -s lastpipe; bash -c "eval ls"'`, false],
+	])("re-walks %s's text with lastpipe %s (#6904)", (command, lastpipe) => {
+		expect(
+			walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
+				.flat()
+				.find((script) => script.text === "ls")?.launch.lastpipe,
+		).toBe(lastpipe);
+	});
+});
+
+describe("an eval or bash -c argument whose settled value holds shell syntax is read as the text bash parses (#6852)", () => {
+	const lastScript = (command: string) => {
+		const script = walkMap(command, (c) =>
+			c.runs().flatMap((run) => runScripts(run, c)),
+		)
+			.at(-1)
+			?.at(-1);
+		return textIfRead(script);
+	};
+	const lastSettled = (command: string) =>
+		walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1);
+
+	it.each([
+		[`x='$y'; eval $x`, "$y"],
+		[`x='a;gh pr create'; eval $x`, "a;gh pr create"],
+		[`x='$(gh pr create)'; eval echo $x`, "echo $(gh pr create)"],
+		[`x='y=gh; $y pr create'; eval "$x"`, "y=gh; $y pr create"],
+		[`x='y=gh;  $y pr'; eval $x`, "y=gh; $y pr"],
+		[`x='a;b'; y=$x; eval "$y"`, "a;b"],
+		[`eval '$y;'"$u"`, null],
+		[`x='a *'; eval $x`, null],
+		[`x='a;b'; IFS=:; eval $x`, "a;b"],
+		[`x='a;b'; IFS=:; eval "$x"`, "a;b"],
+		[`x=\\$y; eval "$x"`, "$y"],
+		[`x='a;gh pr create'; bash -c "$x"`, "a;gh pr create"],
+	])("reads %s's script as %j", (command, text) => {
+		expect(lastScript(command)).toEqual(text);
+	});
+
+	it("leaves a word bash does not parse again unsettled", () => {
+		expect(lastSettled(`x='$y'; $x "$x"`)).toEqual([null, null]);
+	});
+
+	it.each([
+		[`a=(pr create); x=:"\${a[@]}"; gh "$x"`, ":pr create"],
+		[`a=(p q); x=/tmp/"\${a[@]}"; cd "$x"`, "/tmp/p q"],
+	])(
+		"stores an assigned %s's array elements joined by a space, as bash does",
+		(command, last) => {
+			expect(lastSettled(command)?.at(-1)).toEqual(last);
+		},
+	);
+});
+
+describe("an eval text read only in part (#6839)", () => {
+	it.each([
+		[`x=a; eval "$y; x=b"; echo $x`, null],
+		[`x=a; eval "$y; z=b"; echo $x`, "a"],
+	])("%s reads $x after the eval as %j", (command, value) => {
+		expect(
+			walkMap(command, (c) => [c.words[0], c.resolveWord("$x")]).filter(
+				([head]) => head === "echo",
+			),
+		).toEqual([["echo", value]]);
+	});
+});
+
+describe("the first command of a function f { body reads as in the body (#7254)", () => {
+	const openers = ["f() {", "function f {"];
+	const cwds = (command: string) =>
+		walkMap(command, (c) => c.cwds, { isDir: () => true });
+
+	it.each(openers)(
+		"replays no called body at the definition, unlike at a call to it (#7046): g() { export $x=1; }; x=A; %s g; }; x=B",
+		(open) => {
+			expect(
+				walkMap(
+					`g() { export $x=1; }; x=A; ${open} g; }; x=B`,
+					(c) => c.words.map((w) => literal(w, c.spans).text).join(" "),
+					replayPorts(true),
+				),
+			).toEqual(["export $x=1", "g"]);
+		},
+	);
+
+	it.each(openers)(
+		"reads a later-defined cd function as shadowing the body's cd: %s cd /o; x; }; cd() { :; }; f",
+		(open) => {
+			expect(cwds(`${open} cd /o; x; }; cd() { :; }; f`)[1]).toEqual([
+				"",
+				"/start",
+			]);
+		},
+	);
+
+	it.each(openers)(
+		"doubts the directory after the body's call to a cd-ing function: g() { cd /o; }; %s g; x; }",
+		(open) => {
+			expect(cwds(`g() { cd /o; }; ${open} g; x; }`).at(-1)).toEqual([
+				"",
+				"/start",
+			]);
+		},
+	);
+
+	it.each(openers)(
+		"reads a cd function the body's call defines as shadowing the next cd: g() { cd() { :; }; }; %s g; cd /o; x; }",
+		(open) => {
+			expect(
+				cwds(`g() { cd() { :; }; }; ${open} g; cd /o; x; }`).at(-1),
+			).toEqual(["", "/start"]);
+		},
+	);
+});
+
+describe("a head behind a wrapper expands as the bare head does, its arguments typed (#7191)", () => {
+	it.each([
+		["x=rm; $x -rf $d", ["rm", "-rf", "$d"]],
+		["x=rm; command $x -rf $d", ["command", "rm", "-rf", "$d"]],
+		["w=command; x=rm; $w $x -rf $d", ["command", "rm", "-rf", "$d"]],
+		["x=rm; sudo -u $u $x $d", ["sudo", "-u", "$u", "rm", "$d"]],
+		["x=rm; FOO=1 command $x $d", ["command", "rm", "$d"]],
+	])("reads %s as %j", (command, words) => {
+		expect(lastRun(`d=/x; u=me; ${command}`, { typedArgs: true })).toEqual(
+			words,
+		);
+	});
+});
+
+describe("Command.callers (#6409)", () => {
+	it("names the call segments a replayed body runs under, outermost first", () => {
+		const seen = walkMap(
+			"f() { x; }; g() { f; }; g",
+			(c) => [c.words[0], c.segIdx, c.callers] as const,
+			replayPorts(true),
+		);
+		const at = (word: string) => seen.find(([w]) => w === word)?.[1];
+		expect(
+			seen.filter(([w, , callers]) => w === "x" && callers.length > 0),
+		).toEqual([["x", at("x"), [at("g"), at("f")]]]);
+		expect(seen.filter(([w]) => w === "g")).toEqual([["g", at("g"), []]]);
+	});
+
+	it("is empty on a default walk, which replays no call", () => {
+		expect(
+			walkMap("f() { x; }; f", (c) => c.callers, replayPorts(false)).flat(),
+		).toEqual([]);
+	});
+});

@@ -1,0 +1,235 @@
+import { expect } from "vitest";
+import { fakeTreeClassifier } from "./git-tree-fake.js";
+import { noop } from "./noop.js";
+import { braced } from "./shell-expansion-testkit.ts";
+import type {
+	Command,
+	GitCall,
+	GitWalkOpts,
+	GitWalkPorts,
+	RunScript,
+	WalkBase,
+	WalkPorts,
+} from "./shell-parse.js";
+import {
+	asWritten,
+	parseCommand,
+	placeSegments,
+	runScripts,
+	walkCommands,
+	walkGit,
+} from "./shell-parse.js";
+import { literal, QUOTED, SENTINEL_BYTE } from "./shell-words.js";
+
+export const textIfRead = (script: RunScript | undefined) =>
+	script?.unread ? null : script?.text;
+export const sent = `${QUOTED}0${SENTINEL_BYTE}`;
+export const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
+export const placedTexts = (command: string) =>
+	placeSegments(parseCommand(command, [], {})).map(
+		(p) => p && command.slice(p.from, p.to),
+	);
+export const writtenSegments = (command: string) => {
+	const { segments, spans } = parseCommand(command, [], {});
+	return segments.map((s) => asWritten(s, spans));
+};
+export const INTEGER_WRITES = [
+	"declare -i n; n=$X",
+	"local -i n; n=$X",
+	"declare -i n=1; n+=$X",
+	"declare -i a=($X)",
+	"declare -ai a=($X)",
+	"declare -ia a=(1); a+=($X)",
+	"typeset -i n; declare n=$X",
+	"declare -i n; read n",
+	"declare -i $Y; m=$X",
+	"declare -i n; for n in $X; do :; done",
+	"declare -i n; select n in $X; do break; done",
+	`declare -i n; : ${braced("n:=$X")}`,
+	`declare -i n; : ${braced("n=$X")}`,
+	`declare -i n; : ${braced("n[0]:=$X")}`,
+	`declare -ia a; : ${braced("a[1]:=$X")}`,
+	'declare -i n; printf $Y %s "$X"',
+	'declare -i n; y="-v n"; printf $y %s "$X"',
+];
+
+export const DIR = "/fx";
+export const SHARED = `${DIR}/shared`;
+export const WORKTREE = `${DIR}/wt`;
+export const ELSEWHERE = `${DIR}/elsewhere`;
+
+export const ENV = { CLAUDE_PROJECT_DIR: SHARED };
+
+export const buildBase = (over: Partial<WalkBase> = {}): WalkBase => ({
+	cwd: "/start",
+	fallbackCwd: SHARED,
+	vars: {},
+	isDir: () => false,
+	...over,
+});
+
+export const buildPorts = (over: Partial<WalkPorts> = {}): WalkPorts => ({
+	...buildBase(),
+	judged: null,
+	...over,
+});
+
+export const replayPorts = (everyPass: boolean): Partial<WalkBase> =>
+	everyPass ? { everyPass: { onSpent: noop } } : {};
+
+export const walkMap = <T>(
+	command: string,
+	fn: (cmd: Command) => T,
+	over: Partial<WalkPorts> = {},
+): T[] => {
+	const out: T[] = [];
+	const ports = buildPorts(over);
+	walkCommands(
+		parseCommand(command, [], ports.vars),
+		(cmd) => out.push(fn(cmd)),
+		ports,
+	);
+	return out;
+};
+
+export const scriptTexts = (command: string) =>
+	walkMap(command, (c) =>
+		c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+	);
+
+export const walkWritten = (command: string): string[] => {
+	const parsed = parseCommand(command, [], {});
+	const out: string[] = [];
+	walkCommands(
+		parsed,
+		(cmd) => out.push(asWritten(cmd.words.join(" "), parsed.spans)),
+		buildPorts(),
+	);
+	return out;
+};
+
+export const walkLeadingAndWords = (command: string) => {
+	const { spans } = parseCommand(command, [], {});
+	const written = (ws: string[]) => ws.map((w) => asWritten(w, spans));
+	return walkMap(command, (c) => [written(c.leading), written(c.words)]);
+};
+
+export const gitLoops = (command: string) =>
+	walkMap(command, (c) => [c.words[0], c.loops()] as const).filter(
+		([head]) => head === "git",
+	);
+
+export const walkedRuns = (command: string) =>
+	walkMap(command, (c) => c.words.join(" "));
+
+export const substitutionRuns = (command: string) =>
+	walkedRuns(command).filter((run) => !run.startsWith(`echo ${QUOTED}`));
+
+export const bracket = (words: string[]) =>
+	words.length > 0 ? words.map((w) => `[${w}]`).join("") : "[]";
+
+export const shown = (command: string, over: Partial<WalkPorts> = {}) =>
+	walkMap(command, (c) => `${bracket([c.segment, ...c.words])}\n`, over).join(
+		"",
+	);
+
+export const checkouts = (command: string) =>
+	walkMap(command, (c) => c.words).filter(
+		(w) => w[0] === "git" && w[1] === "checkout",
+	);
+
+export const seesEvil = (command: string) =>
+	checkouts(command).some((w) => w.includes("evil"));
+
+export const expectWalkPastClose = (open: string, closed: string) => {
+	const last = (command: string) => walkWritten(command).at(-1);
+	expect(last(open)).toMatch(/^push/);
+	expect(last(open)).toBe(last(closed));
+};
+
+export const BROKEN = `${DIR}/broken-repo`;
+
+export const treeClass: GitWalkPorts["treeClass"] = fakeTreeClassifier({
+	[SHARED]: "shared",
+	[WORKTREE]: "linked",
+	[BROKEN]: "unknown",
+});
+
+export const FAIL_OPEN =
+	"could not resolve the working tree for a git checkout — branch move allowed unchecked";
+
+export interface GitWalkRun {
+	out: string;
+	calls: GitCall[];
+	logged: string[];
+	details: string[];
+}
+
+export const walkGitWith = (
+	command: string,
+	opts: Partial<GitWalkOpts>,
+	over: Partial<GitWalkPorts>,
+): GitWalkRun => {
+	const run: GitWalkRun = { out: "", calls: [], logged: [], details: [] };
+	walkGit(
+		parseCommand(command, [], {}),
+		(call) => {
+			run.calls.push(call);
+			run.out += `${bracket([call.segment, call.sub, call.tree, ...call.args])}\n`;
+		},
+		{
+			...buildBase({ fallbackCwd: SHARED, vars: ENV }),
+			judged: null,
+			treeClass,
+			log: (what, detail) => {
+				run.logged.push(what);
+				run.details.push(detail ?? "");
+			},
+			...over,
+		},
+		{
+			subs: ["checkout", "switch"],
+			noun: "branch move",
+			scope: "shared",
+			...opts,
+		},
+	);
+	return run;
+};
+
+export const walkGitRun = (
+	command: string,
+	opts: Partial<GitWalkOpts> = {},
+	cwd = SHARED,
+	vars: Record<string, string> = ENV,
+) => walkGitWith(command, opts, { fallbackCwd: cwd, vars });
+
+export const repoWalk = (command: string, cwd?: string) =>
+	walkGitRun(command, { scope: "repo" }, cwd);
+
+export const wordsOf = (command: string) => walkMap(command, (c) => c.words);
+
+export const lastRun = (command: string, over: Partial<WalkPorts> = {}) =>
+	walkMap(
+		command,
+		(c) => c.words.map((w) => literal(w, c.spans).text),
+		over,
+	).at(-1);
+
+export const lastEval = (command: string) => {
+	const script = walkMap(command, (c) =>
+		c.runs().flatMap((run) => runScripts(run, c)),
+	).at(-1)?.[0];
+	return textIfRead(script);
+};
+
+export const cwds = (
+	command: string,
+	from: string | null = "/start",
+	vars: Record<string, string> = {},
+) =>
+	walkMap(
+		command,
+		(c) => `${literal(c.words[0] ?? "", c.spans).text}=${c.cwd}`,
+		{ cwd: from ?? undefined, vars },
+	);
