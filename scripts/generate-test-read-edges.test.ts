@@ -103,7 +103,7 @@ describe("generate-test-read-edges.js", () => {
 		git("add", "-A");
 		const r = runInProcess(SCRIPT, ["--root", dir, "--unseen"], { cwd: dir });
 		expect(r.stdout).toContain(
-			"scripts/read-testkit.ts:2: a computed path argument, in a helper scripts/kit.test.ts imports\n",
+			"scripts/read-testkit.ts:2: a computed path argument, in a module scripts/kit.test.ts imports\n",
 		);
 	});
 
