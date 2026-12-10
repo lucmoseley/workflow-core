@@ -26,6 +26,7 @@ const {
 	readLaunch,
 } = require("./lib/suite-handoff.js");
 const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { childProber, unprobedLine } = require("./lib/queue-prober.mts");
 const { markStart, START_MARK_ENV } = require("./lib/tree-drift.js");
 const {
 	WHOLE_SUITE_WORKERS,
@@ -1643,12 +1644,59 @@ function probeSelection(route, options, own) {
 		};
 	} catch (error) {
 		if (error instanceof SelectionFailed) throw error;
-		err.write(
-			`--queue: the selection could not be probed (${error}) — the run waits for its slot (#1016).\n`,
-		);
-		return { source: null, plan: null, probed: false };
+		return unprobed(err, error);
 	}
 }
+
+/**
+ * @param {Writer} err
+ * @param {unknown} error
+ * @returns {ReturnType<typeof probeSelection>}
+ */
+function unprobed(err, error) {
+	err.write(unprobedLine(error));
+	return UNPROBED;
+}
+
+/** @type {ReturnType<typeof probeSelection>} */
+const UNPROBED = { source: null, plan: null, probed: false };
+
+/** @typedef {RouteOptions & { launch: LauncherLaunch }} ProbeOptions */
+/** @typedef {import("./lib/queue-prober.mts").QueuePlan} QueuePlan */
+/** @typedef {import("./lib/queue-prober.mts").Prober<ProbeOptions>} Prober */
+
+/**
+ * @param {ReturnType<typeof probeSelection>} probe
+ * @param {LaunchRoute} route
+ * @param {ProbeOptions} options
+ * @returns {QueuePlan}
+ */
+function queuePlanOf(probe, route, options) {
+	const looked = lookupProbe(probe, route.rest, options.launch, options.root);
+	return {
+		source: looked.probe.source,
+		argv: looked.argv,
+		allCached: looked.allCached,
+		weight: probedWeight(looked.probe, looked.argv, {
+			...options,
+			slotFree: options.launch.slotFree,
+		}),
+	};
+}
+
+/**
+ * @param {LaunchRoute} route
+ * @param {ProbeOptions} options
+ * @returns {QueuePlan}
+ */
+const probeQueuePlan = (route, options) =>
+	queuePlanOf(probeSelection(route, options), route, options);
+
+/** @type {Prober} */
+const IN_PROCESS_PROBER = {
+	probe: probeQueuePlan,
+	emptied: emptiedSince,
+};
 
 /**
  * @param {string} source
@@ -1716,10 +1764,11 @@ const MAY_SELECT =
 
 /**
  * @param {LaunchRoute} route
- * @param {Parameters<typeof emptySelectionSource>[1]} options
+ * @param {ProbeOptions} options
+ * @param {Prober["emptied"]} emptied
  * @returns {() => string|null}
  */
-function buildQueueRecheck(route, options) {
+function buildQueueRecheck(route, options, emptied) {
 	const {
 		root = TREE_ROOT,
 		execFn = execFileSync,
@@ -1756,7 +1805,7 @@ function buildQueueRecheck(route, options) {
 		if (now === seen) return null;
 		seen = now;
 		try {
-			return emptiedSince(route, options);
+			return emptied(route, options);
 		} catch (error) {
 			if (error instanceof SelectionFailed) throw error;
 			if (!warned)
@@ -2073,7 +2122,7 @@ async function runSeated({
  * @param {string[]} [argv]
  * `queueLog` overrides where queue exits are logged (#1215); null logs none.
  *
- * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.js").DirectRun }} [options]
+ * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.js").DirectRun, prober?: Prober }} [options]
  * @returns {Promise<number>}
  */
 function main(argv = process.argv.slice(2), options = {}) {
@@ -2099,22 +2148,26 @@ function main(argv = process.argv.slice(2), options = {}) {
 	if (ranged) (options.out ?? process.stdout).write(ranged);
 	const run = (extra = {}) => runByRoute(route, { ...runOptions, ...extra });
 	if (!argv.includes(QUEUE_FLAG)) return runDirect(argv, run, options);
-	const recheck = fullFlag ? () => null : buildQueueRecheck(route, runOptions);
-	/** @type {ReturnType<typeof probeSelection>} */
-	let probe;
+	const prober = options.prober ?? IN_PROCESS_PROBER;
+	const recheck = fullFlag
+		? () => null
+		: buildQueueRecheck(route, runOptions, prober.emptied);
+	/** @type {QueuePlan} */
+	let planned;
 	try {
-		probe = fullFlag
-			? { source: null, plan: null, probed: true }
-			: probeSelection(route, runOptions);
+		planned = fullFlag
+			? queuePlanOf(
+					{ source: null, plan: null, probed: true },
+					route,
+					runOptions,
+				)
+			: (prober.probe(route, runOptions) ??
+				queuePlanOf(UNPROBED, route, runOptions));
 	} catch (error) {
 		return refuseNarrowing(options, error);
 	}
-	const looked = lookupProbe(probe, rest, launch, options.root);
-	const emptySource = looked.probe.source;
-	let weight = probedWeight(looked.probe, looked.argv, {
-		...options,
-		slotFree: launch.slotFree,
-	});
+	const emptySource = planned.source;
+	let weight = planned.weight;
 	const reweigh = (/** @type {typeof weight} */ next) => {
 		weight = next;
 		runOptions.launch = { ...launch, ...weight };
@@ -2192,7 +2245,7 @@ function main(argv = process.argv.slice(2), options = {}) {
 		}
 	};
 	if (emptySource !== null)
-		return leaveQueue(emptySource, looked.allCached, {
+		return leaveQueue(emptySource, planned.allCached, {
 			options,
 			logExit,
 			run,
@@ -2258,6 +2311,7 @@ if (require.main === module) {
 					main(process.argv.slice(2), {
 						loadHold: () => holdForLoad(),
 						readAdmission: readDirectAdmission,
+						prober: childProber(),
 						...(direct ? { direct } : {}),
 						...(process.env.WFC_RUN_VITEST_BIN
 							? { bin: process.env.WFC_RUN_VITEST_BIN }
@@ -2280,4 +2334,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { main };
+module.exports = { main, probeQueuePlan, emptiedSince };
