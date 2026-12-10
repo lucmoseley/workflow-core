@@ -211,7 +211,7 @@ def test_a_foreground_reviewer_is_review_blocked_time(ticket):
     assert row["review_blocked_min"] == 3.0
 
 
-def early_review_session(after_tests):
+def background_review_session(after_tests):
     axis = (
         "c5",
         "Agent",
@@ -238,7 +238,7 @@ def early_review_session(after_tests):
 
 
 def test_tests_run_while_the_axes_read_are_not_review_blocked(tmp_path, monkeypatch):
-    records = early_review_session(
+    records = background_review_session(
         [
             assistant(410, "m7", ("c7", *bash("git commit -m x"))),
             result(440, "c7"),
@@ -270,7 +270,7 @@ def test_a_foreground_watch_on_a_review_artefact_is_review_blocked(
     tmp_path, monkeypatch
 ):
     watch = bash("node scripts/watch-artefact.js .claude/tmp/review-standards-s1.md")
-    records = early_review_session(
+    records = background_review_session(
         [assistant(410, "m7", ("c7", *watch)), result(590, "c7")]
     )
     (row,) = extract(tmp_path, monkeypatch, records)
