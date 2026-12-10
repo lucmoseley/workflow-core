@@ -39,7 +39,7 @@ const emptyRepo = defineTemplate(emptyRepoTemplate);
 
 const serveGh = installGhStubServer(`const fs = require("node:fs");
 const path = require("node:path");
-const { issues, upstream, failingView, failingList, failingCommits, failingLog } = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "gh-fixture.json"), "utf8"));
+const { issues, upstream, failingView, failingList, failingCommits, failingLog, failingPaths } = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "gh-fixture.json"), "utf8"));
 const notFound = ${JSON.stringify(GH_NOT_FOUND)};
 const forbidden = ${JSON.stringify(FORBIDDEN)};
 const commitRow = ${JSON.stringify(COMMIT_ROW)};
@@ -49,8 +49,13 @@ const flag = (f) => argv[argv.indexOf(f) + 1];
 const inRepo = issues.filter((i) => (i.repo ?? ${JSON.stringify(TRACKER)}) === flag("--repo"));
 const created = (i) => i.createdAt ?? ${JSON.stringify(d(0))};
 const row = (i) => ({ number: i.number, title: i.title, body: i.body ?? "", createdAt: created(i), closedAt: i.closedAt ?? "", labels: (i.labels ?? []).map((name) => ({ name })), comments: (i.comments ?? []).map((body) => ({ body })) });
+const detail = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/commits\\/([0-9a-f]+)$/);
 const api = argv[0] === "api" && argv.find((a) => a.startsWith("repos/"))?.match(/^repos\\/([^/]+\\/[^/]+)\\/(commits|contents\\/[^?]+)\\?(.*)$/);
-if (api && api[2] === "commits") {
+if (detail && argv[2] === "--jq" && argv[3] === ".files[].filename") {
+  const c = (upstream.commits[detail[1]] ?? []).find((x) => x.sha === detail[2]);
+  if (!c || c.sha === failingPaths) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
+  out((c.files ?? ["scripts/fix.js"]).map((p) => p + "\\n").join(""));
+} else if (api && api[2] === "commits") {
   const q = new URLSearchParams(api[3]);
   if (q.get("since")) fs.appendFileSync(path.join(env.GH_STUB_DIR, "sinces"), api[1] + " " + q.get("since") + "\\n");
   if (api[1] === failingCommits) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
@@ -101,7 +106,10 @@ interface Issue {
 }
 
 interface Upstream {
-	commits: Record<string, { sha: string; at: string; message: string }[]>;
+	commits: Record<
+		string,
+		{ sha: string; at: string; message: string; files?: string[] }[]
+	>;
 	logs: Record<string, string>;
 }
 
@@ -120,11 +128,11 @@ function fixtureRepo(
 	const code = codeRepo ?? tracker;
 	upstream.commits[code] ??= [];
 	const main = upstream.commits[code];
-	const commit = (message: string, day: number) => {
+	const commit = (message: string, day: number, files?: string[]) => {
 		const sha = createHash("sha1")
 			.update(`${code} ${main.length} ${message}`)
 			.digest("hex");
-		main.push({ sha, at: d(day), message });
+		main.push({ sha, at: d(day), message, ...(files && { files }) });
 		return sha;
 	};
 	return {
@@ -175,7 +183,8 @@ function scratch() {
 		root,
 		seats,
 		issues,
-		commit: (message: string, day: number) => main.commit(message, day),
+		commit: (message: string, day: number, files?: string[]) =>
+			main.commit(message, day, files),
 		signatureLine: main.signatureLine,
 		adopter(name: string, tracker: string, codeRepo?: string) {
 			const repo = fixtureRepo(
@@ -240,11 +249,13 @@ function scratch() {
 			failingList = "",
 			failingCommits = "",
 			failingLog = "",
+			failingPaths = "",
 		}: {
 			failingView?: boolean;
 			failingList?: string;
 			failingCommits?: string;
 			failingLog?: string;
+			failingPaths?: string;
 		} = {}) {
 			fs.writeFileSync(
 				path.join(home, "gh-fixture.json"),
@@ -255,6 +266,7 @@ function scratch() {
 					failingList,
 					failingCommits,
 					failingLog,
+					failingPaths,
 				}),
 			);
 			const { env } = serveGh(home);
@@ -331,6 +343,48 @@ describe("measure-outcome-review.js", () => {
 			fixAt: d(56),
 			why: `first reading from ${d(63).slice(0, 10)}`,
 		});
+	});
+
+	it("takes no commit touching only docs/data/ records as a finding's fix, and still takes one changing a data file code reads (#7374)", () => {
+		const f = scratch();
+		f.issues.push(
+			{ number: 1, title: "a" },
+			{ number: 2, title: "b" },
+			{ number: 3, title: "c" },
+		);
+		for (const n of [1, 2, 3]) f.signatureLine(n);
+		const records = ["docs/data/outcome-signatures.jsonl"];
+		f.commit("Record #1's fault signature", FILED, records);
+		const fix = f.commit("Stop b (#2)", FIXED);
+		f.commit("Log #2's fault signature", FIXED + 5, [
+			...records,
+			"docs/data/claim-to-close-baseline-2026-12-01/rows.json",
+		]);
+		const input = f.commit("Price c's session (#3)", FIXED, [
+			"docs/data/session-cost-table.json",
+		]);
+		const { out } = f.run();
+		expect(outcome(out, 1)).toMatchObject({
+			verdict: "waiting",
+			fixSha: null,
+			why: "no commit on main cites it",
+		});
+		expect(outcome(out, 2)).toMatchObject({ fixSha: fix, fixAt: d(FIXED) });
+		expect(outcome(out, 3)).toMatchObject({ fixSha: input });
+	});
+
+	it("holds a finding waiting, and exits 1, where its citing commit's paths will not read (#7374)", () => {
+		const f = scratch();
+		f.issues.push({ number: 1, title: "a" });
+		f.signatureLine(1);
+		const sha = f.commit("Record #1's fault signature", FILED, [
+			"docs/data/outcome-signatures.jsonl",
+		]);
+		const { status, out } = f.run({ failingPaths: sha });
+		const why = `${TRACKER} ${sha.slice(0, 9)}'s paths unread: `;
+		expect(status).toBe(1);
+		expect(outcome(out, 1)).toMatchObject({ verdict: "waiting", fixSha: null });
+		expect(outcome(out, 1)?.why).toContain(why);
 	});
 
 	it("keeps a fix whose count fell to zero against 3 expected", () => {
