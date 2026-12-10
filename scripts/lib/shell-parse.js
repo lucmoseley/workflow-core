@@ -63,7 +63,7 @@ const {
 	REDIRECT_FD,
 	redirectOperatorAt,
 	operatorAt,
-	findStarts,
+	findStartRange,
 	SPACE,
 	WORD_START_AFTER,
 } = require("./shell-words.js");
@@ -12272,11 +12272,14 @@ function findValueCount(primary) {
  * @param {string[]} spans
  */
 function queueFindExecs(st, spans) {
-	const lits = st.ws.map((w) =>
-		st.fromArgv ? { text: w, known: true } : literal(w, spans),
-	);
+	const lits = st.ws.map((_, k) => stripWordRead(st, k, spans));
 	const texts = lits.map((l) => l.text);
-	const execDirs = buildStartDirs(findStarts(st.ws.slice(1), spans), spans);
+	const [startsFrom, startsEnd] = findStartRange(st.ws.slice(1), spans);
+	const starts = st.ws.slice(1 + startsFrom, 1 + startsEnd).map((word, k) => ({
+		word,
+		read: stripWordRead(st, 1 + startsFrom + k, spans),
+	}));
+	const execDirs = buildStartDirs(starts);
 	/** @type {PendingRun[]} */
 	const runs = [];
 	for (let i = 1; i < texts.length; i++) {
@@ -12332,16 +12335,30 @@ function findActionEnds(read, at, batches) {
 }
 
 /**
- * @param {string[]} starts
+ * #7256
+ * @param {Strip} st
+ * @param {number} k
  * @param {string[]} spans
+ * @returns {WordRead}
+ */
+function stripWordRead(st, k, spans) {
+	const word = st.ws[k] ?? "";
+	return st.fromArgv && st.wordAt[k] != null
+		? { text: word, known: true }
+		: literal(word, spans);
+}
+
+/**
+ * @param {{ word: string, read: WordRead }[]} starts
  * @returns {Chdir[][]}
  */
-function buildStartDirs(starts, spans) {
+function buildStartDirs(starts) {
 	/** @type {Map<string, Chdir[]>} */
 	const moves = new Map();
-	for (const start of starts.length > 0 ? starts : ["."]) {
+	const dot = { word: ".", read: { text: ".", known: true } };
+	for (const { word: start, read } of starts.length > 0 ? starts : [dot]) {
 		moves.set(start, [{ dir: start, read: false, holds: "always" }]);
-		const { text, known } = literal(start, spans);
+		const { text, known } = read;
 		const parent = posix.dirname(text);
 		if (known && parent !== text)
 			moves.set(`/${parent}`, [{ dir: parent, read: true, holds: "always" }]);
