@@ -522,3 +522,39 @@ describe("probe --issue: falling back to the job whose intent names it", () => {
 		expect(r.stderr).toContain("nothing to probe");
 	});
 });
+
+describe("probe: a malformed command line", () => {
+	it("refuses a non-positive --interval with exit 2 and the probe usage", async () => {
+		frozenHolder();
+		const r = await probe(["--issue", "620", "--interval", "0"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--interval takes a positive number");
+		expect(r.stderr).toContain("usage: rescue-sessions.js probe");
+	});
+
+	it("refuses a call naming neither --issue nor --session with exit 2 and the probe usage", async () => {
+		frozenHolder();
+		const r = await probe([]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toBe(
+			"rescue-sessions: probe needs --issue <n> or --session <id>\n\nusage: rescue-sessions.js probe (--issue <n> | --session <id>) [--interval <s>]\n",
+		);
+	});
+
+	it("refuses a holder it cannot find with exit 2, one line and no usage", async () => {
+		ghostJob("/implement 620");
+		const r = await probe(["--issue", "3"]);
+		expect(r.status).toBe(EXIT.REFUSED);
+		expect(r.stderr).toBe(
+			"rescue-sessions: nothing to probe: no other session holds a claim on #3, and no blocked/running/working/needs_input job's intent names it — name the session with --session, or claim the ticket with claim-issue.js\n",
+		);
+	});
+
+	it("refuses a malformed --issue with exit 2 and the probe usage", async () => {
+		frozenHolder();
+		const r = await probe(["--issue", "x"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--issue takes an issue number");
+		expect(r.stderr).toContain("usage: rescue-sessions.js probe");
+	});
+});

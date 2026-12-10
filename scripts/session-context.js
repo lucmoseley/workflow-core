@@ -10,23 +10,29 @@ const {
 	lastStandingContext,
 } = require("./lib/transcript.js");
 const { errMessage } = require("./lib/check.js");
-const { flagValue, parseOrCode } = require("./lib/cli-args");
+const {
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 
 // lucmoseley/mantahostels#1094 measured a break-even band of 165k-250k; its orientation-turn count is a guess
 const CAP = 200_000;
 
+const USAGE = `usage: node ${scriptPath("session-context.js")} [<session-id>] [--cap <tokens>] [--json]`;
+
 const out = (/** @type {string} */ text) => writeFd(1, `${text}\n`);
+
+const NOT_READ = "This is NOT a low reading — no figure was read at all.";
 
 /**
  * @param {string} message
  * @returns {never}
  */
 function die(message) {
-	writeFd(
-		2,
-		`${message}\n\nThis is NOT a low reading — no figure was read at all.\n`,
-	);
-	process.exit(2);
+	writeFd(2, `${message}\n\n${NOT_READ}\n`);
+	process.exit(1);
 }
 
 /**
@@ -35,7 +41,7 @@ function die(message) {
  */
 function main(argv) {
 	const parsed = parseOrCode(argv, {
-		usage: `usage: node ${scriptPath("session-context.js")} [<session-id>] [--cap <tokens>] [--json]`,
+		usage: USAGE,
 		flags: { "--cap": "value", "--json": "boolean" },
 		max: 1,
 	});
@@ -44,12 +50,18 @@ function main(argv) {
 	const capFlag = flagValue(parsed.flags, "--cap");
 	const cap = capFlag === undefined ? CAP : Number(capFlag);
 	const positional = parsed.positionals;
-	if (!Number.isFinite(cap) || cap <= 0) die("--cap needs a positive number.");
+	if (!Number.isFinite(cap) || cap <= 0)
+		return printExit(
+			usageRefusal(USAGE, `--cap needs a positive number.\n${NOT_READ}`),
+		);
 
 	const sessionId = positional[0] || process.env.CLAUDE_CODE_SESSION_ID;
 	if (!sessionId)
-		die(
-			"No session to read: CLAUDE_CODE_SESSION_ID is unset and no session id was given.",
+		return printExit(
+			usageRefusal(
+				USAGE,
+				`No session to read: CLAUDE_CODE_SESSION_ID is unset and no session id was given.\n${NOT_READ}`,
+			),
 		);
 
 	const { file, read } = readStanding(sessionId);

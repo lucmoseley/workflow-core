@@ -47,11 +47,18 @@ const planLines = (dir = seat()) => `plan\n${ROOTS}\n${dir}\n`;
 const homeClaude = () => path.join(home, ".claude");
 
 describe("the seat kind", () => {
-	it("refuses a call naming no config dir, or an option", () => {
-		expect(gates([]).status).toBe(2);
+	it("refuses a call naming no config dir, a third argument, or an option, with exit 2 and the usage", () => {
+		for (const args of [["--"], ["--", "a", "b", "c"], ["--x", "--", "a"]]) {
+			const r = runInProcess(SCRIPT, args, { env: {} });
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("-- <config dir> [<key var>]");
+		}
+	});
+
+	it("prints its usage on --help, exiting 0", () => {
 		const r = runInProcess(SCRIPT, ["--help"], { env: {} });
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("usage:");
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("-- <config dir> [<key var>]");
 	});
 
 	it("prints each declared seat's kind, however its dir is spelt", () => {

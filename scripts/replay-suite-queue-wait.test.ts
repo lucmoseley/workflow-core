@@ -178,23 +178,30 @@ it("models the per-session cap from --cap-from, a window before it landed read a
 });
 
 describe("refuses with exit 2 and the usage", () => {
+	const Window = "--since and --until must each be a time, --since first";
 	it.each([
-		["no window", []],
-		["an unreadable time", ["--since", "yesterday", "--until", UNTIL]],
-		["a window ending before it starts", ["--since", UNTIL, "--until", SINCE]],
+		["no window", [], Window],
+		["an unreadable time", ["--since", "yesterday", "--until", UNTIL], Window],
+		[
+			"a window ending before it starts",
+			["--since", UNTIL, "--until", SINCE],
+			Window,
+		],
 		[
 			"an era with no label",
 			["--since", SINCE, "--until", UNTIL, "--era", `=${SINCE}`],
+			`--era =${SINCE} is not <label>=<utc>`,
 		],
 		[
 			"an unreadable --cap-from",
 			["--since", SINCE, "--until", UNTIL, "--cap-from", "soon"],
+			"--cap-from soon is not a time",
 		],
-	])("on %s", (_, args) => {
+	])("on %s", (_, args, message) => {
 		const r = run(...args);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			"usage: node scripts/replay-suite-queue-wait.js",
+			`${message}\n\nusage: node scripts/replay-suite-queue-wait.js`,
 		);
 		expect(r.stdout).toBe("");
 	});

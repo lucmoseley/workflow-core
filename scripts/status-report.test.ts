@@ -238,8 +238,8 @@ describe("an adopter's own statusChecks rows (#6012)", () => {
 		const r = await runIn(adopter, ["--only", "no-such-row"]);
 
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(
-			"status-report: no checker matches --only no-such-row",
+		expect(r.stderr).toMatch(
+			/^no checker matches --only no-such-row\n\nusage: node \S*status-report\.js/,
 		);
 	});
 
