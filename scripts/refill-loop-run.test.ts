@@ -101,14 +101,14 @@ describe("run (#2435)", () => {
 		]);
 		await polled(
 			() => readLines(at("levelled")).length > 0,
-			"no levelling pass started",
+			"a levelling pass",
 		);
 		expect(readLines(at("levelled"))).toEqual([
 			`${fs.realpathSync(repo)} --quiet`,
 		]);
 		await polled(
 			() => readLines(at("reaped")).length > 1,
-			"no warm and reap passes started",
+			"the warm and reap passes",
 		);
 		expect(readLines(at("reaped")).sort()).toEqual([
 			`${fs.realpathSync(repo)} reap`,
@@ -300,7 +300,7 @@ process.stdout.write("Process runaway from 2026-10-29 19:07 UTC: filed #9.");\n`
 		const resultFile = () => at(".refill-review-result.json");
 
 		const appeared = (file: string) =>
-			polled(() => fs.existsSync(file), `${file} never appeared`);
+			polled(() => fs.existsSync(file), `${file} to appear`);
 
 		const buildReviewRecorder = (name: string) =>
 			`const fs = require("node:fs");
@@ -684,7 +684,7 @@ describe("a due Console read on the real tick (#4071)", () => {
 		expect((await dueReadTick()).status).toBe(0);
 		await polled(
 			() => readLines(runnerCallsFile()).length > 0,
-			"the runner never started",
+			"the runner to start",
 		);
 		expect(readLines(runnerCallsFile())).toEqual(["WFC_TEST_KEY"]);
 		expect(readLines(consoleLogFile()).map((l) => JSON.parse(l))).toEqual([
@@ -737,13 +737,13 @@ ${buildShortlistStub(buildShortlist())}`,
 		const running = startRun();
 		await polled(
 			() => readLines(at("picks")).length > 0,
-			"no tick read the frontier",
+			"a tick reading the frontier",
 		);
 		writeScope({ mode: "normal", repos: [repo], goal: null });
 		fs.appendFileSync(at(".refill-loop-wake"), `${Date.now()}\n`);
 		await polled(
 			() => readLines(at("picks")).at(-1) === "--json",
-			"no tick read the frontier bare",
+			"a tick reading the frontier bare",
 		);
 		requestStop();
 		expect((await settled(running, "run reading the goal")).status).toBe(0);
@@ -1240,12 +1240,12 @@ describe("`start` with no process (#3868)", () => {
 	const stopOnceHolding = async () => {
 		await polled(
 			() => fs.existsSync(at(".refill-loop.pid")),
-			"the started loop never held the pidfile",
+			"the started loop to hold the pidfile",
 		);
 		await commandFromRepo("stop");
 		await polled(
 			() => !fs.existsSync(at(".refill-loop.pid")),
-			"the stopped loop did not end",
+			"the stopped loop to end",
 		);
 	};
 
@@ -1352,7 +1352,7 @@ describe("a case's end (#4140)", () => {
 		const started = await running;
 		if (started.status !== 0)
 			throw new Error(`start exited ${started.status}: ${started.stderr}`);
-		await polled(hasTicked, "the started loop never ticked");
+		await polled(hasTicked, "the started loop's first tick");
 		fail(running, readPidsNaming(dir).length > 0);
 	});
 
@@ -1404,7 +1404,7 @@ describe("a paused loop on the real tick (#3856)", () => {
 		);
 	const readState = () => JSON.parse(fs.readFileSync(stateFile(), "utf8"));
 	const ticksDone = () =>
-		polled(() => fs.existsSync(stateFile()), "no paused tick wrote its state");
+		polled(() => fs.existsSync(stateFile()), "a paused tick's state");
 	const setCommand = (flag: string) =>
 		keptSpawn("concurrent").spawnSync(
 			process.execPath,
@@ -1465,7 +1465,7 @@ describe("a ticked repo its owner opts out, on the real tick (#4188)", () => {
 		const running = run(1);
 		await polled(
 			() => readControl().scope.repos.length === 0,
-			"no tick unticked the opted-out repo",
+			"a tick unticking the opted-out repo",
 		);
 		writeConfig({});
 		requestStop();
@@ -1500,7 +1500,7 @@ describe("a control change on the real tick, under a held lock (#4846, #4188)", 
 			const running = run(1);
 			await polled(
 				() => fs.existsSync(at(".refill-loop-state.json")),
-				"no tick wrote its state",
+				"a tick's state",
 			);
 			expect(readControl().scope.repos).toContain(repo);
 
@@ -1508,7 +1508,7 @@ describe("a control change on the real tick, under a held lock (#4846, #4188)", 
 			wake();
 			await polled(
 				() => readControl().scope.repos.length === 0,
-				"no tick unticked the opted-out repo",
+				"a tick unticking the opted-out repo",
 			);
 			requestStop();
 			const r = await settled(running, "run past a held lock");

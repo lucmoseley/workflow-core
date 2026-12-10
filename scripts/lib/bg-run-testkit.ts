@@ -107,6 +107,9 @@ export function runFile(name: string, file: string) {
 	return existsSync(path) ? readFileSync(path, "utf8").trim() : "";
 }
 
+// guess, #5529
+const VERDICT_POLL_MS = 250;
+
 export function shWaitFor(cond: string) {
 	const tries = WAIT_CEILING_MS / WAIT_POLL_MS;
 	return `i=0; until ${cond} || [ $i -ge ${tries} ]; do sleep ${WAIT_POLL_MS / 1000}; i=$((i+1)); done`;
@@ -163,7 +166,7 @@ export async function untilVerdict(name: string) {
 			got = check(name);
 			return got.status !== 2;
 		},
-		{ intervalMs: 250 }, // guess, #5529
+		{ intervalMs: VERDICT_POLL_MS },
 	);
 	return got as ReturnType<typeof check>;
 }

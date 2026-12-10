@@ -287,11 +287,11 @@ export const settled = async <T>(
 	throw new Error(`${what}: still running`);
 };
 
-export const polled = (isDone: () => boolean, neverMessage: string) =>
-	waitUntil(neverMessage, isDone, { timeoutMs: SETTLE_MS });
+export const polled = (isDone: () => boolean, what: string) =>
+	waitUntil(what, isDone, { timeoutMs: SETTLE_MS });
 
 export const ticked = (n: number) =>
-	polled(() => readLines(at("ticks")).length >= n, `tick ${n} never ran`);
+	polled(() => readLines(at("ticks")).length >= n, `tick ${n}`);
 
 export const weekAt = (week: number) =>
 	fs.writeFileSync(

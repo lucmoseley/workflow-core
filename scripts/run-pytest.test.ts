@@ -29,6 +29,8 @@ const dirs: string[] = [];
 // #3520 guess: 100 polls span half the 10 s test timeout
 const POLL_MS = 50;
 const POLL_TRIES = 100;
+// #3520 guess: half the 10 s test timeout
+const GONE_WAIT_MS = 5000;
 
 function hasPytest(): boolean {
 	return (
@@ -888,8 +890,7 @@ describe("the suite ceiling (#2702)", () => {
 
 	const untilGone = (pid: number) =>
 		waitUntil(`pid ${pid} to exit`, () => isDead(pid), {
-			timeoutMs: POLL_TRIES * POLL_MS,
-			intervalMs: POLL_MS,
+			timeoutMs: GONE_WAIT_MS,
 		});
 
 	async function killedOnceRecorded(
