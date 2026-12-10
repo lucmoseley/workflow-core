@@ -6,8 +6,11 @@ import path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "session-start-sweeps.sh");
+// guess: a reached sweep logs well inside it; each skipped one waits it out, #7389
+const REACH_WAIT_MS = 3000;
 
 const quietThrottleState = () => {
 	const file = path.join(os.tmpdir(), `throttle-quiet-${process.pid}.json`);
@@ -115,9 +118,10 @@ describe("the SessionStart housekeeping launcher", () => {
 
 	const reached = async (log: string, script: string) => {
 		try {
-			await vi.waitFor(
+			await waitUntil(
+				`the launcher to reach ${script}`,
 				() => expect(fs.readFileSync(log, "utf8")).toContain(script),
-				{ timeout: 3000, interval: 50 },
+				{ timeoutMs: REACH_WAIT_MS },
 			);
 			return true;
 		} catch {
@@ -268,14 +272,12 @@ describe("the SessionStart housekeeping launcher", () => {
 			},
 		});
 		const reachedLines = () => fs.readFileSync(log, "utf8").trim().split("\n");
-		await vi.waitFor(
-			() =>
-				expect(
-					Outliving.every((job) =>
-						reachedLines().some((l) => l.includes(reachedAs(job))),
-					),
-				).toBe(true),
-			{ timeout: 5000, interval: 50 },
+		await waitUntil("every outliving job to be reached", () =>
+			expect(
+				Outliving.every((job) =>
+					reachedLines().some((l) => l.includes(reachedAs(job))),
+				),
+			).toBe(true),
 		);
 		return { lines: reachedLines(), fake, project };
 	}

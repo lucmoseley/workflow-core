@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 import { readProgramLibs } from "../lib-closure-fixture.ts";
 import { ADMISSION_VERDICT } from "./admission-verdict-fake.ts";
 import {
@@ -43,6 +43,7 @@ import {
 } from "./shortlist-fake.ts";
 import { killCarrying, killPid } from "./suite-ceiling.js";
 import { buildUsageCache } from "./usage-probe-fake.ts";
+import { waitUntil } from "./wait-for.ts";
 
 export const LISTED = buildListedRow({
 	id: "other",
@@ -286,14 +287,8 @@ export const settled = async <T>(
 	throw new Error(`${what}: still running`);
 };
 
-// guess, #3814
-export const POLL_MS = 50;
-
 export const polled = (isDone: () => boolean, neverMessage: string) =>
-	vi.waitFor(() => expect(isDone(), neverMessage).toBe(true), {
-		timeout: SETTLE_MS,
-		interval: POLL_MS,
-	});
+	waitUntil(neverMessage, isDone, { timeoutMs: SETTLE_MS });
 
 export const ticked = (n: number) =>
 	polled(() => readLines(at("ticks")).length >= n, `tick ${n} never ran`);

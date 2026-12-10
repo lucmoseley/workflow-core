@@ -4,9 +4,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, initGitRepo } from "./git-fixture.ts";
 import { isGroupDead } from "./process-fixture.ts";
+import { waitUntil } from "./wait-for.ts";
 
 const ROOT = path.join(__dirname, "..", "..");
 const SOURCE_LINE = `[ ! -r "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-bound.sh" ] || . "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-bound.sh"`;
@@ -21,8 +22,6 @@ const HOOKS = [
 ];
 // guess, #4187
 const HOOK_RUN_TIMEOUT_MS = 60_000;
-// guess, #4187
-const REAP_TIMEOUT_MS = 5000;
 
 // guess, #4187
 const SLEEPER_S = 30;
@@ -61,9 +60,9 @@ function runHook(name: string, body: string, prelude = "") {
 }
 
 async function expectGroupDead(pgid: number) {
-	await vi.waitFor(() => expect(isGroupDead(pgid)).toBe(true), {
-		timeout: REAP_TIMEOUT_MS,
-	});
+	await waitUntil("the hook's process group to die", () =>
+		expect(isGroupDead(pgid)).toBe(true),
+	);
 }
 
 describe("a checker that never returns (#4187)", () => {

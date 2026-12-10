@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { LockRecord } from "./arbiter-records.js";
 import { proc } from "./arbiter-testkit.ts";
 import { ignoreFailure } from "./caught.js";
+import { waitUntil } from "./wait-for.ts";
 
 describe("procStart — the kernel token that makes a recycled pid detectable", () => {
 	it("returns null for a pid with no process", () => {
@@ -33,10 +34,8 @@ describe("procStart — the kernel token that makes a recycled pid detectable", 
 
 describe("what /proc calls alive", () => {
 	const waitForStat = (pid: number, ready: RegExp) =>
-		// guess, #5529
-		vi.waitFor(
-			() => expect(fs.readFileSync(`/proc/${pid}/stat`, "utf8")).toMatch(ready),
-			{ timeout: 20_000, interval: 20 },
+		waitUntil(`${ready} in /proc/${pid}/stat`, () =>
+			expect(fs.readFileSync(`/proc/${pid}/stat`, "utf8")).toMatch(ready),
 		);
 
 	it("counts a ZOMBIE as no process at all", async () => {

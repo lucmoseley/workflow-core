@@ -38,7 +38,7 @@ The core's own primitives, beside the base's table.
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
-| Waiting in a test for a condition | `vi.waitFor` asserting the value, given `WAIT_OPTIONS` or a derived timeout, or `waitFor(what, ready)` for a yes-or-no condition, from `scripts/lib/wait-for.ts`; `waitFor` in `scripts/lib/process-fixture.ts`, its answer asserted, where the test stays synchronous | `scripts/lib/wait-for.ts` | §LX1 | Standards axis criterion |
+| Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG11 | Standards axis criterion |
 
 ## Local rules
 
@@ -100,11 +100,11 @@ Outside it: a pattern that finds mentions mid-line or in a quoted span, such as 
 
 Outside it: code that judges the status before `.error`; an async `spawn`; and a sweep whose verdict must cover every byte it is fed, where a child that stops reading has not swept, such as `scripts/lib/jev-gateway.js`'s secret sweep.
 
-### §LX1 · A test waits for a condition through the one waiter — **hard**
+### §LG11 · A test waits for a condition through the one waiter — **hard**
 
-**Test code.** A test that waits for a condition calls `vi.waitFor` with a callback asserting the value it waits on, so a timeout fails on that value, or `waitFor(what, ready)` in `scripts/lib/wait-for.ts` for a yes-or-no condition, naming what it waits for. Either takes that file's ceiling and poll interval unless the case's own limit is shorter, which then carries its derivation (§G2). A test that stays synchronous calls `waitFor` in `scripts/lib/process-fixture.ts` and asserts its answer. A hand-written `Date.now()` deadline loop or counted sleep loop is the breach: each picks its own limit, and one that returns quietly on timeout turns it into a misleading assertion later (#7389).
+**Every code kind's tests.** A test that waits for a condition calls `waitUntil` in `scripts/lib/wait-for.ts`, which rejects on timeout naming what it waited for, so a timeout never surfaces later as a misleading assertion. It takes the file's ceiling unless the case needs another limit, passed through a named constant carrying its derivation (§G2). A hand-written poll loop on `Date.now()` or a retry count, a direct `vi.waitFor`, or a timeout literal at the call is the breach: each picks its own limit (#7389).
 
-Outside it: a busy-spin waiting for the clock to tick, not for a condition, such as `scripts/lib/cpu-sample.test.ts`'s; and a stub program held in a string and run as its own process, such as the child in `scripts/lib/arbiter-locks.test.ts` or a `shWaitFor` command.
+Outside it: a busy-spin waiting for the clock to tick, not for a condition, such as `scripts/lib/cpu-sample.test.ts`'s; a wait inside a child process's script string or shell text, such as the child in `scripts/lib/arbiter-locks.test.ts` or a `shWaitFor` command; and a test asserting that something does not happen within a window.
 
 ---
 

@@ -16,7 +16,7 @@ import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { writeSystemctl } from "./lib/systemctl-fake.ts";
-import { waitFor } from "./lib/wait-for.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 import { writeWevtutil } from "./lib/wevtutil-fake.ts";
 import { writeWindowsTasks } from "./lib/windows-tasks-fake.ts";
 
@@ -68,14 +68,14 @@ describe("run", () => {
 		});
 		const exited = new Promise((r) => child.on("exit", r));
 		try {
-			await waitFor("the start", () =>
+			await waitUntil("the start", () =>
 				events(env.WFC_AWAY_LOAD_LOG).some((e) => e.event === "hold"),
 			);
 			fs.writeFileSync(
 				env.MEMWATCH_MINUTE_LOG,
 				`${JSON.stringify({ ts: "2026-11-21T19:00:00+0800", cpu_busy_pct: 300, load1: 6 })}\n`,
 			);
-			await waitFor(
+			await waitUntil(
 				"the workers",
 				() => read(files.workers).trim().split("\n").length === 4,
 			);
@@ -84,7 +84,7 @@ describe("run", () => {
 			);
 
 			writeMemwatchReading(env.MEMWATCH_WIN_OUT, epoch() + 1, 1100, 3);
-			await waitFor("the stop", () =>
+			await waitUntil("the stop", () =>
 				events(env.WFC_AWAY_LOAD_LOG).some((e) => e.event === "stop"),
 			);
 			expect(events(env.WFC_AWAY_LOAD_LOG).map((e) => e.event)).toEqual([
@@ -99,7 +99,9 @@ describe("run", () => {
 				workers: 4,
 			});
 			const pids = [...readPids(files.workers), ...readPids(files.holders)];
-			await waitFor("the workers' and holders' end", () => pids.every(isGone));
+			await waitUntil("the workers' and holders' end", () =>
+				pids.every(isGone),
+			);
 			expect(read(files.calls)).toContain("/IM Testlimit64.exe /F");
 		} finally {
 			child.kill("SIGTERM");
@@ -120,7 +122,7 @@ describe("run, by its readings", () => {
 		});
 		const exited = new Promise((r) => child.on("exit", r));
 		try {
-			await waitFor(what, test);
+			await waitUntil(what, test);
 		} finally {
 			child.kill("SIGTERM");
 			await exited;

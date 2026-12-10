@@ -17,10 +17,10 @@ import { freshSandbox } from "./lib/arbiter-testkit.ts";
 import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
-import { waitFor } from "./lib/process-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { SWEEP_GH_TIMEOUT_MS } from "./lib/sweep-ledger.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { LABEL, SUITE_JOB, SWEEP_NAME, TITLE } from "./report-red-suite.js";
 
 const SCRIPT = path.join(__dirname, "check-ci-status.js");
@@ -786,11 +786,14 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 						: [],
 				}),
 			);
-		const filerRan = () =>
-			waitFor(
+		const filerRan = async () => {
+			await waitUntil(
+				"the filer to log Filed",
 				() =>
 					fs.existsSync(log) && fs.readFileSync(log, "utf8").includes("Filed"),
-			) && fs.existsSync(launchedFile());
+			);
+			return fs.existsSync(launchedFile());
+		};
 		const checkAt = (iso: string) => {
 			fs.rmSync(stampPath(), { force: true });
 			return check(["--notify"], { ...buildAt(iso), WFC_SCRIPT_ROOT: core() });
@@ -814,7 +817,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			for (const f of [reading, stamp, log]) fs.rmSync(f, { force: true });
 		});
 
-		it("launches the filer from the host checkout where the reading records it BROKEN, naming the failure", () => {
+		it("launches the filer from the host checkout where the reading records it BROKEN, naming the failure", async () => {
 			setReading("2026-10-23T06:00:00Z", "BROKEN");
 
 			const out = checkAt(readAt).stdout;
@@ -823,7 +826,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 					`no open issue covers this: the daily reading of 2026-10-23T06:00:00Z recorded ${loadFailure} — filing from here now, in the background; its output lands in ${log} (#2480)`,
 				),
 			);
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 			expect(fs.readFileSync(launchedFile(), "utf8")).toBe(RANGE_REPO);
 		});
 
@@ -843,7 +846,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			expect(fs.existsSync(launchedFile())).toBe(false);
 		});
 
-		it("launches it at most once a run, however many red runs name the suite job", () => {
+		it("launches it at most once a run, however many red runs name the suite job", async () => {
 			setReading("2026-10-23T06:00:00Z", "MISSING");
 			setSweeps([
 				{
@@ -857,13 +860,13 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			const out = checkAt(readAt).stdout;
 			expect(out).toContain("filing from here now");
 			expect(out).not.toContain("left no open issue");
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 		});
 
-		it("shows the last launch's last line, and launches nothing, inside the hour after it", () => {
+		it("shows the last launch's last line, and launches nothing, inside the hour after it", async () => {
 			setReading("2026-10-23T06:00:00Z", "BROKEN");
 			checkAt(readAt);
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 			fs.rmSync(launchedFile());
 
 			const out = checkAt("2026-10-23T09:30:00Z").stdout;
@@ -873,18 +876,18 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			expect(fs.existsSync(launchedFile())).toBe(false);
 		});
 
-		it("launches it where no reading exists, or where the reading is over a day and a half old", () => {
+		it("launches it where no reading exists, or where the reading is over a day and a half old", async () => {
 			expect(checkAt(readAt).stdout).toContain(
 				"no daily repo-checks reading exists — filing from here now",
 			);
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 
 			fs.rmSync(stamp);
 			setReading("2026-10-21T20:00:00Z", "OK");
 			expect(checkAt(readAt).stdout).toContain(
 				"the daily repo-checks reading is stale (collected 2026-10-21T20:00:00Z) — filing from here now",
 			);
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 		});
 
 		it("leaves filing to the daily run where its fresh reading records the filer OK", () => {

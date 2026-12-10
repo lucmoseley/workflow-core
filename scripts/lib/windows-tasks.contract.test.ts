@@ -14,7 +14,7 @@ import {
 } from "./away-load-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { runInProcessAsync } from "./run-in-process.js";
-import { waitFor } from "./wait-for.ts";
+import { waitUntil } from "./wait-for.ts";
 import { writeWindowsTasks } from "./windows-tasks-fake.ts";
 
 const AWAY_LOAD = path.join(__dirname, "..", "away-load.js");
@@ -59,7 +59,7 @@ function renamedRealBins() {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const until = (what: string, test: () => boolean) =>
-	waitFor(what, test, { timeout: REAL_CASE_MS, interval: POLL_MS });
+	waitUntil(what, test, { timeoutMs: REAL_CASE_MS, intervalMs: POLL_MS });
 
 describe.each([
 	{

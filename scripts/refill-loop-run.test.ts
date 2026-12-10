@@ -32,7 +32,6 @@ import {
 	liveRun,
 	loopControlFile,
 	markerPath,
-	POLL_MS,
 	polled,
 	readLines,
 	readLoopState,
@@ -68,6 +67,7 @@ import {
 } from "./lib/shortlist-fake.ts";
 import { OUTCOME_PREFIX } from "./lib/usage-probe.js";
 import { buildUsageCache, buildUsageText } from "./lib/usage-probe-fake.ts";
+import { WAIT_POLL_MS } from "./lib/wait-for.ts";
 import { readProgramLibs } from "./lib-closure-fixture.ts";
 
 refillSandbox();
@@ -316,7 +316,7 @@ fs.appendFileSync(${JSON.stringify(at("reviews"))}, ${JSON.stringify(`${name}\n`
 			stub(
 				"file-morning-review.js",
 				`${buildReviewRecorder("file-morning-review.js")}
-while (!fs.existsSync(${release})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${POLL_MS});
+while (!fs.existsSync(${release})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${WAIT_POLL_MS});
 process.stdout.write("filed #900");\n`,
 			);
 		};

@@ -13,6 +13,7 @@ import {
 } from "./lib/run-vitest-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -74,8 +75,9 @@ describe("the suite ceiling", () => {
 			expect(pgid).toBe(child);
 			expect(Number.isInteger(deadline)).toBe(true);
 			expect(fs.existsSync(deadlineFile)).toBe(false);
-			await vi.waitFor(
-				() => expect([isDead(child), isDead(grandchild)]).toEqual([true, true]),
+			await waitUntil(
+				"the group to die",
+				() => isDead(child) && isDead(grandchild),
 				REAL_CHILD_WAIT,
 			);
 		});

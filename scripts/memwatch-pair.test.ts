@@ -13,7 +13,7 @@ import { buildMeminfo } from "./lib/meminfo-fake.ts";
 import { noop } from "./lib/noop.js";
 import { writeCgroupRoot } from "./lib/sched-clock-fake.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { WAIT_OPTIONS, waitFor } from "./lib/wait-for.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 // #4982
 const UNTRACED_ENV = { ...process.env, WFC_READ_AUDIT_UNTRACED: "1" };
@@ -47,7 +47,7 @@ const lineCount = (file: string) =>
 const WAIT_BOUND_MS = 30_000;
 // guess: a twentieth of a 1 s pass, #4804
 const POLL_MS = 50;
-const WAIT = { timeout: WAIT_BOUND_MS, interval: POLL_MS };
+const WAIT = { timeoutMs: WAIT_BOUND_MS, intervalMs: POLL_MS };
 async function loopPasses(env: NodeJS.ProcessEnv, minute: string, n: number) {
 	const child = spawn("bash", [MEMWATCH], {
 		env: {
@@ -57,7 +57,8 @@ async function loopPasses(env: NodeJS.ProcessEnv, minute: string, n: number) {
 		},
 	});
 	try {
-		await vi.waitFor(
+		await waitUntil(
+			`pass ${n} to begin`,
 			() =>
 				expect(
 					lineCount(minute),
@@ -478,7 +479,7 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 				MEMWATCH_WIN_OUT: out,
 				MEMWATCH_WIN_READ: fake,
 			});
-			await vi.waitFor(() => expect(fs.existsSync(out)).toBe(true), WAIT);
+			await waitUntil("the reading file", () => fs.existsSync(out), WAIT);
 			const [stamp, ...rest] = fs
 				.readFileSync(out, "utf8")
 				.trimEnd()
@@ -501,8 +502,9 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 				MEMWATCH_WIN_OUT: out,
 				MEMWATCH_WIN_READ: fake,
 			});
-			await vi.waitFor(
-				() => expect(fs.existsSync(`${fake}.ran`)).toBe(true),
+			await waitUntil(
+				"the failing read to run",
+				() => fs.existsSync(`${fake}.ran`),
 				WAIT,
 			);
 			// guess: one tr and one mv on a loaded machine, #4804
@@ -533,7 +535,8 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 					? fs.readFileSync(minute, "utf8").trimEnd().split("\n")
 					: [];
 			try {
-				await vi.waitFor(
+				await waitUntil(
+					"two minute lines",
 					() => expect(read().length).toBeGreaterThanOrEqual(2),
 					WAIT,
 				);
@@ -718,7 +721,11 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch CPU trigger", () => {
 		const child = spawn("bash", [MEMWATCH], { env: buildCpuEnv(log, env) });
 		const read = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "");
 		try {
-			await vi.waitFor(() => expect(read()).toMatch(until), WAIT);
+			await waitUntil(
+				`a log line matching ${until}`,
+				() => expect(read()).toMatch(until),
+				WAIT,
+			);
 		} finally {
 			child.kill("SIGKILL");
 		}
@@ -829,7 +836,9 @@ describe
 			const read = () =>
 				fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
 			const untilLogged = (re: RegExp) =>
-				vi.waitFor(() => expect(read()).toMatch(re), WAIT_OPTIONS);
+				waitUntil(`a log line matching ${re}`, () =>
+					expect(read()).toMatch(re),
+				);
 			const spinners = [0, 1].map(() =>
 				spawn("sh", ["-c", "while :; do :; done"], { env: UNTRACED_ENV }),
 			);
@@ -1036,13 +1045,15 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 	) {
 		const child = spawn("bash", [MEMWATCH], { env });
 		try {
-			await waitFor("the runaway to fire", until, { timeout: FIRE_BOUND_MS });
+			await waitUntil("the runaway to fire", until, {
+				timeoutMs: FIRE_BOUND_MS,
+			});
 		} finally {
 			child.kill("SIGKILL");
 		}
 	}
 	const untilSettled = (what: string, check: () => boolean) =>
-		waitFor(what, check, { timeout: SETTLE_BOUND_MS });
+		waitUntil(what, check, { timeoutMs: SETTLE_BOUND_MS });
 	const running = (pattern: string) => {
 		try {
 			return Number(

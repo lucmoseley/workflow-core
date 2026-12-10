@@ -14,6 +14,7 @@ import {
 } from "./lib/run-vitest-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { sweepAtStart } from "./lib/suite-ceiling.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -43,7 +44,7 @@ describe("a reparented worker with no user scope", {
 
 	async function expectDies(pid: number) {
 		try {
-			await vi.waitFor(() => expect(isDead(pid)).toBe(true), REAL_CHILD_WAIT);
+			await waitUntil("the worker to die", () => isDead(pid), REAL_CHILD_WAIT);
 		} finally {
 			if (!isDead(pid)) process.kill(pid, "SIGKILL");
 		}
@@ -110,8 +111,9 @@ describe("a reparented worker with no user scope", {
 		});
 		const ready = path.join(root, "worker");
 		try {
-			await vi.waitFor(
-				() => expect(fs.existsSync(ready)).toBe(true),
+			await waitUntil(
+				"the worker to start",
+				() => fs.existsSync(ready),
 				REAL_CHILD_WAIT,
 			);
 		} catch (e) {

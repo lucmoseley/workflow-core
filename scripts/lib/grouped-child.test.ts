@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runGrouped } from "./grouped-child.js";
 import { keptSpawn } from "./kept-spawn.js";
-import { waitFor } from "./wait-for.ts";
+import { waitUntil } from "./wait-for.ts";
 
 const LIB = path.resolve(__dirname, "grouped-child.js");
 
@@ -45,8 +45,8 @@ const groupAlive = (pgid: number) => {
 };
 
 const untilGroupGone = (pgid: number) =>
-	waitFor(`group ${pgid} to be reaped`, () => !groupAlive(pgid), {
-		timeout: REAP_WAIT_MS,
+	waitUntil(`group ${pgid} to be reaped`, () => !groupAlive(pgid), {
+		timeoutMs: REAP_WAIT_MS,
 	});
 
 const buildOpts = (over: Record<string, unknown> = {}) => ({

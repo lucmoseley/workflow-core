@@ -3,7 +3,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { ignoreFailure } from "./lib/caught.js";
 import {
 	buildOtherCommit,
@@ -12,7 +12,7 @@ import {
 	reason,
 	STUB,
 } from "./lib/precommit-test-stamp-testkit.ts";
-import { WAIT_POLL_MS, waitFor } from "./lib/wait-for.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 it("writes no stamp where a named file is edited while the pre-lock run goes, saying so, and the hook runs the test in the lock", () => {
 	const f = fixture();
@@ -126,10 +126,11 @@ function signalIfAlive(pid: number, signal: NodeJS.Signals) {
 
 const UNTIL_MS = 5000; // guess: a bound on a hold starting and its leftovers clearing (#5574)
 const leftCleared = (readLeft: () => string[]) =>
-	vi.waitFor(() => expect(readLeft()).toEqual([]), {
-		timeout: UNTIL_MS,
-		interval: WAIT_POLL_MS,
-	});
+	waitUntil(
+		"the git directory to clear",
+		() => expect(readLeft()).toEqual([]),
+		{ timeoutMs: UNTIL_MS },
+	);
 
 it.each([
 	["SIGINT", "group", "the pre-lock suite", "stub-mid.sh"],
@@ -149,10 +150,10 @@ it.each([
 		);
 		const run = f.spawnCommitPaths();
 		try {
-			await waitFor(
+			await waitUntil(
 				"the hold to start",
 				() => fs.existsSync(path.join(f.root, "held")),
-				{ timeout: UNTIL_MS },
+				{ timeoutMs: UNTIL_MS },
 			);
 			const mine = `commit-paths-${run.pid}`;
 			expect(f.readLeftInGitDir()).toEqual(

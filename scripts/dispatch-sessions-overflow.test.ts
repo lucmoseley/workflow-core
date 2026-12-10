@@ -18,9 +18,9 @@ import {
 } from "./lib/dispatch-sessions-testkit.ts";
 import type { HeadlessCall } from "./lib/headless-run-fake.ts";
 import { readRun, readStoredRuns, stop } from "./lib/headless-runs.js";
-import { waitFor } from "./lib/process-fixture.ts";
 import { dispatchCall, launchBatch } from "./lib/refill-batch.js";
 import { isTestKind } from "./lib/test-kind.mts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const fx = dispatchFixture();
 const { stubClaude, buildBaseEnv, readArgvLines, readFakeCalls } = fx;
@@ -176,11 +176,11 @@ const readStoredJobIds = () => {
 	return fs.existsSync(store) ? fs.readdirSync(store).sort() : [];
 };
 
-function readHeadlessLaunches(expected = readStoredJobIds().length) {
-	expect(
-		waitFor(() => readFakeCalls().length >= expected),
+async function readHeadlessLaunches(expected = readStoredJobIds().length) {
+	await waitUntil(
 		`${expected} headless launches`,
-	).toBe(true);
+		() => readFakeCalls().length >= expected,
+	);
 	return readFakeCalls();
 }
 const budgetsOf = (calls: HeadlessCall[]) =>
@@ -236,7 +236,7 @@ function sessionWorktree({ mainCopy = true }: { mainCopy?: boolean } = {}) {
 }
 
 describe("an overflow seat (#2610)", () => {
-	it("skips the probe and the cap, launching claude -p under the plan dir with the key's helper, its name, its budget, and no key in its environment (#4580)", () => {
+	it("skips the probe and the cap, launching claude -p under the plan dir with the key's helper, its name, its budget, and no key in its environment (#4580)", async () => {
 		stub({ session: "100", week: "100" });
 		const r = throughLoop(1, {
 			...overflowEnv(200),
@@ -247,7 +247,7 @@ describe("an overflow seat (#2610)", () => {
 		expect(r.out).toContain(`Budget OK: ${label()} fits 20; headroom $200.00.`);
 		expect(r.out).not.toMatch(/Allowance OK|Advisor/);
 		expect(readArgvLines().some((l) => l.includes("--debug-file"))).toBe(false);
-		const [launch, ...more] = readHeadlessLaunches(1);
+		const [launch, ...more] = await readHeadlessLaunches(1);
 		expect(more).toEqual([]);
 		expect(readBgLaunches()).toEqual([]);
 		const helper = helperOf(launch);
@@ -265,14 +265,14 @@ describe("an overflow seat (#2610)", () => {
 		expect(r.launched.map((l) => l.jobId)).toEqual(readStoredJobIds());
 	});
 
-	it("names a helper that still prints the key once the loop removes the code worktree it launched from (#4392)", () => {
+	it("names a helper that still prints the key once the loop removes the code worktree it launched from (#4392)", async () => {
 		stub();
 		const env = overflowEnv(200);
 		const { codeDir, tip, dispatcher } = loopCodeTip(env);
 		fs.symlinkSync(path.resolve(__dirname, ".."), `${codeDir}.current`);
 		const r = throughLoop(1, env, [], dispatcher);
 		expect(r.failed).toBeNull();
-		const [launch] = readHeadlessLaunches(1);
+		const [launch] = await readHeadlessLaunches(1);
 		const helper = helperOf(launch);
 		expect(helper).not.toContain(".refill-loop-code/");
 		fs.rmSync(tip, { recursive: true });
@@ -292,12 +292,12 @@ describe("an overflow seat (#2610)", () => {
 		expect(readAnyLaunches()).toEqual([]);
 	});
 
-	it("names the main checkout's helper when run by hand from a session worktree, so it outlives that worktree (#4425)", () => {
+	it("names the main checkout's helper when run by hand from a session worktree, so it outlives that worktree (#4425)", async () => {
 		stub();
 		const { main, worktree, dispatcher } = sessionWorktree();
 		const r = throughLoop(1, overflowEnv(200), [], dispatcher);
 		expect(r.failed).toBeNull();
-		const [launch] = readHeadlessLaunches(1);
+		const [launch] = await readHeadlessLaunches(1);
 		const helper = helperOf(launch);
 		expect(helper).toContain(path.join(main, "scripts/lib/overflow-key.js"));
 		fs.rmSync(worktree, { recursive: true });
@@ -322,7 +322,7 @@ describe("an overflow seat (#2610)", () => {
 		stub();
 		const r = await dispatch(1, overflowEnv(200));
 		expect(r.failed).toBeNull();
-		expect(readHeadlessLaunches(1)).toHaveLength(1);
+		expect(await readHeadlessLaunches(1)).toHaveLength(1);
 		const [cwd = ""] = fx.launchCwds();
 		expect(path.dirname(cwd)).toBe(
 			fs.realpathSync(path.join(fx.dir, ".claude", "worktrees")),
@@ -347,7 +347,7 @@ describe("an overflow seat (#2610)", () => {
 		expect(r.out).toContain(`Budget OK: ${label()} fits 20; headroom $200.00.`);
 	});
 
-	it("cuts the set to the budget's fit in the CAPPED shape, each launch's allowance and budget the headroom left", () => {
+	it("cuts the set to the budget's fit in the CAPPED shape, each launch's allowance and budget the headroom left", async () => {
 		stub({ headless: "hold" });
 		const r = throughLoop(3, { ...overflowEnv(25), WFC_PROC: "/proc" });
 		const capped = `CAPPED: launching 2 of 3 on the overflow budget of ${label()} (headroom $25.00, $10.00 a session).`;
@@ -355,7 +355,7 @@ describe("an overflow seat (#2610)", () => {
 		expect(r.launched.map((l) => l.prompt)).toEqual(prompts.slice(0, 2));
 		expect(r.refused).toEqual([{ launch: expect.anything(), reason: capped }]);
 		expect(readAllowances()).toEqual([25, 15]);
-		expect(budgetsOf(readHeadlessLaunches(2))).toEqual(["25", "15"]);
+		expect(budgetsOf(await readHeadlessLaunches(2))).toEqual(["25", "15"]);
 	});
 
 	it("refuses a member its own re-read fits none of, launching the one before it (#5167)", async () => {
@@ -369,9 +369,9 @@ describe("an overflow seat (#2610)", () => {
 			`REFUSED: /implement 353 — not launching this member.\n  overflow seat ${label()} fits no session: headroom $5.00 against $10.00 a session ($10.00 held by 1 running).\n`,
 		);
 		expect(readStoredJobIds()).toHaveLength(1);
-		expect(readHeadlessLaunches().map((c) => c.flags["--name"])).toEqual([
-			"Overflow · /implement 341",
-		]);
+		expect(
+			(await readHeadlessLaunches()).map((c) => c.flags["--name"]),
+		).toEqual(["Overflow · /implement 341"]);
 	});
 
 	it("refuses a set the budget fits none of, exit 3, in the REFUSED shape", () => {
@@ -395,7 +395,7 @@ describe("an overflow seat (#2610)", () => {
 		stub();
 		const r = await dispatch(3, overflowEnv(25), ["--force"]);
 		expect(r.out).toContain("CAPPED: launching 2 of 3 on the overflow budget");
-		expect(readHeadlessLaunches(2)).toHaveLength(2);
+		expect(await readHeadlessLaunches(2)).toHaveLength(2);
 	});
 
 	it("launches an opus member by the standard row with burn mode on, the burn row never reaching it", async () => {
@@ -643,7 +643,7 @@ describe("the teardown (#5014)", () => {
 	it("leaves a case's held runs running when it returns", async () => {
 		stub({ headless: "hold" });
 		await dispatch(2, { ...overflowEnv(25), WFC_PROC: "/proc" });
-		expect(readHeadlessLaunches(2)).toHaveLength(2);
+		expect(await readHeadlessLaunches(2)).toHaveLength(2);
 		readFixtureStore();
 		held = readStoredRuns();
 		expect(held.filter(holderAlive)).toHaveLength(2);

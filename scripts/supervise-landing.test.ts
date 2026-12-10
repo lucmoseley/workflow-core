@@ -10,7 +10,7 @@ import { defineTemplate } from "./lib/git-fixture.ts";
 import { heartbeatWriter } from "./lib/lander-files.js";
 import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-import { WAIT_OPTIONS } from "./lib/wait-for.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SUPERVISE = path.resolve(__dirname, "supervise-landing.js");
 const MIN = 60 * 1000;
@@ -172,9 +172,8 @@ it("starts the queue lander where a queue ref waits and none runs, naming the re
 	expect(r.stdout).toMatch(
 		/^\S+Z started the queue lander, 1 queue ref\(s\) waiting: queue\/work, 0 drop\(s\) owed a decision \(launched by the refill loop; pid \d+; code [0-9a-f]{40}\); its output: /,
 	);
-	await vi.waitFor(
-		() => expect(git(remote, ["rev-parse", "main"])).toBe(sha),
-		WAIT_OPTIONS,
+	await waitUntil("main to reach the landed sha", () =>
+		expect(git(remote, ["rev-parse", "main"])).toBe(sha),
 	);
 	expect(
 		fs.readFileSync(path.join(markers(), ".lander.log"), "utf8"),
