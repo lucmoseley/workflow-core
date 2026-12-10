@@ -84,10 +84,10 @@ describe("scanJs", () => {
 		).toEqual(["/x/g", `\`\${/* c */ "y"}\``, "// z", "`open"]);
 	});
 
-	it("lists a template's text apart from the code in its placeholders, and what is not code inside them (#7585)", () => {
-		const source = `a(\`t\${b + "s"}u\${\`v\`}\`) // z`;
+	it("lists a template's text apart from the code in its placeholders, and the strings and comments inside them, but no regex (#7585)", () => {
+		const source = `a(\`t\${b + "s"}u\${\`v\`}\`, /r/) // z`;
 		expect(
-			scanJs(source).text.map(([start, end]) => source.slice(start, end)),
+			scanJs(source).textSpans.map(([start, end]) => source.slice(start, end)),
 		).toEqual(["`t${", '"s"', "}u${", "`v`", "}`", "// z"]);
 	});
 });

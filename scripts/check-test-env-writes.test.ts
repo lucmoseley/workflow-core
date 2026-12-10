@@ -115,13 +115,44 @@ describe("what is no direct write", () => {
 		[
 			"beside a fixture string",
 			`const fx = "${ENV}.FOO = x"; ${ENV}.BAR = "y";`,
+			1,
 		],
-		["in a template's placeholder", `const s = \`a\${(${ENV}.BAR = "y")}\`;`],
-	])("still fails on a live write %s (#7585)", (_, line) => {
-		track("scripts/x.test.ts", `${line}\n`);
+		[
+			"in a template's placeholder",
+			`const s = \`a\${(${ENV}.BAR = "y")}\`;`,
+			1,
+		],
+		[
+			"after a multi-line template",
+			`const s = \`\n${ENV}.FOO = x\n\`;\n${ENV}.BAR = "y";`,
+			4,
+		],
+		[
+			"between two divisions",
+			`const n = a++ / 2; ${ENV}.BAR = "y"; const m = 3 / 4;`,
+			1,
+		],
+	])("still fails on a live write %s (#7585)", (_, source, line) => {
+		track("scripts/x.test.ts", `${source}\n`);
 		const r = run("--json");
 		expect(r.status).toBe(1);
-		expect(r.json().findings).toMatchObject([{ name: "BAR", line: 1 }]);
+		expect(r.json().findings).toMatchObject([{ name: "BAR", line }]);
+		expect(r.out).toContain(
+			`scripts/x.test.ts:${line} assigns process.env BAR`,
+		);
+	});
+
+	it("reports each write on a line, and one split across lines at its start", () => {
+		track(
+			"scripts/x.test.ts",
+			`delete ${ENV}.FOO; ${ENV}.BAR = "y";\n${ENV}.BAZ\n\t= "z";\n`,
+		);
+		const names = run("--json")
+			.json()
+			.findings.map(
+				(f: { name: string; line: number }) => `${f.name}:${f.line}`,
+			);
+		expect(names).toEqual(["FOO:1", "BAR:1", "BAZ:2"]);
 	});
 
 	it("leaves a shipped script and a .ts file outside scripts/ alone", () => {

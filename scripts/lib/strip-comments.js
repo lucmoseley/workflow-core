@@ -24,14 +24,14 @@ const WORD = /[\w$]/;
  *   comments: [number, number][],
  *   literals: Literal[],
  *   inert: [number, number][],
- *   text: [number, number][],
+ *   textSpans: [number, number][],
  * }} Scan
  * @typedef {{
  *   source: string,
  *   comments: [number, number][],
  *   literals: Literal[],
  *   inert: [number, number][],
- *   text: [number, number][],
+ *   textSpans: [number, number][],
  *   placeholders: number[],
  *   templateAt: number,
  *   regexOk: boolean,
@@ -87,7 +87,7 @@ function wordEnd(source, i) {
 /** @param {State} st @param {number} j */
 function templateTextEnd(st, j) {
 	const end = templatePieceEnd(st, j);
-	st.text.push([j - 1, end]);
+	st.textSpans.push([j - 1, end]);
 	return end;
 }
 
@@ -132,7 +132,6 @@ function punctuatorEnd(st, i) {
 
 /** @param {State} st @param {number} start @param {number} end */
 function pushInert(st, start, end) {
-	st.text.push([start, end]);
 	if (st.templateAt < 0) st.inert.push([start, end]);
 }
 
@@ -143,6 +142,7 @@ function step(st, i) {
 	const comment = commentEnd(source, i);
 	if (comment >= 0) {
 		st.comments.push([i, comment]);
+		st.textSpans.push([i, comment]);
 		pushInert(st, i, comment);
 		return comment;
 	}
@@ -150,6 +150,7 @@ function step(st, i) {
 		const end = quotedEnd(source, i);
 		if (st.placeholders.length === 0 && st.templateAt < 0)
 			st.literals.push({ at: i, raw: source.slice(i, end) });
+		st.textSpans.push([i, end]);
 		pushInert(st, i, end);
 		st.regexOk = false;
 		return end;
@@ -180,7 +181,7 @@ const startState = (source) => ({
 	comments: [],
 	literals: [],
 	inert: [],
-	text: [],
+	textSpans: [],
 	placeholders: [],
 	templateAt: -1,
 	regexOk: true,
@@ -195,7 +196,7 @@ function scanJs(source) {
 		comments: st.comments,
 		literals: st.literals,
 		inert: st.inert,
-		text: st.text,
+		textSpans: st.textSpans,
 	};
 }
 

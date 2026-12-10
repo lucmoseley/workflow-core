@@ -24,9 +24,9 @@ function variableOf(/** @type {string | undefined} */ target) {
 }
 
 function writesIn(/** @type {string} */ source) {
-	const { text } = scanJs(source);
+	const { textSpans } = scanJs(source);
 	const isText = (/** @type {number} */ at) =>
-		text.some(([start, end]) => start <= at && at < end);
+		textSpans.some(([start, end]) => start <= at && at < end);
 	const found = [
 		...[...source.matchAll(DELETION)].map((m) => ({ m, verb: "deletes" })),
 		...[...source.matchAll(ASSIGNMENT)].map((m) => ({ m, verb: "assigns" })),
