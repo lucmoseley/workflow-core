@@ -12443,10 +12443,7 @@ function unwrap(
 function unwrapArgv(argv) {
 	/** @type {string[]} */
 	const spans = [];
-	return unwrap(argv, spans, [], { fromArgv: true }).map((run) => ({
-		...run,
-		words: decodedWords(run.words, spans),
-	}));
+	return unwrap(argv, spans, [], { fromArgv: true });
 }
 
 /**
@@ -12458,7 +12455,7 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv, keyword }) {
 	const st = buildStrip(run, judged, pending, { stdin, fromArgv, keyword });
 	stripWrappers(st, spans);
 	return {
-		words: st.ws,
+		words: fromArgv ? argvRunWords(st, spans) : st.ws,
 		wrapperWords: st.wrapperWords,
 		typedWrappers: st.typedWrappers,
 		chdirs: st.chdirs,
@@ -12475,6 +12472,14 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv, keyword }) {
 		}),
 	};
 }
+
+/**
+ * #7495
+ * @param {Strip} st
+ * @param {string[]} spans
+ */
+const argvRunWords = (st, spans) =>
+	st.ws.map((_, k) => stripWordRead(st, k, spans).text);
 
 /** @param {Strip} st @param {string[]} spans */
 function stripWrappers(st, spans) {
@@ -12849,10 +12854,11 @@ function findActionEnds(read, at, batches) {
  */
 function stripWordRead(st, k, spans) {
 	const word = st.ws[k] ?? "";
-	return st.fromArgv && st.wordAt[k] != null
-		? { text: word, known: true }
-		: literal(word, spans);
+	return isArgvWord(st, k) ? { text: word, known: true } : literal(word, spans);
 }
+
+/** @param {Strip} st @param {number} k */
+const isArgvWord = (st, k) => st.fromArgv && st.wordAt[k] != null;
 
 /**
  * @param {{ word: string, read: WordRead }[]} starts
@@ -12939,9 +12945,10 @@ function receivedScript(st, start, end, spans) {
 	/** @param {SpliceWord | null} outer */
 	const scriptText = (outer) =>
 		words
-			.map(
-				(w, k) =>
-					closedPiecesValue(w, spans, outerWrote[k] ? outer : null).text,
+			.map((w, k) =>
+				isArgvWord(st, start + k)
+					? w
+					: closedPiecesValue(w, spans, outerWrote[k] ? outer : null).text,
 			)
 			.join(" ");
 	return {
