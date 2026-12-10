@@ -23,4 +23,30 @@ describe("isArrayAssignEnd (#6823)", () => {
 			expect(isArrayAssignEnd(before)).toBe(false);
 		},
 	);
+
+	it.each([
+		"a['x]']=",
+		'a["]"]=',
+		'a["\\"]"]=',
+		"a[$'\\']']=",
+		'a[$\u007Bx["]"]}]=',
+		'a["$\u007Bx:-"]"}"]=',
+		'a["$(echo "\'")"]=',
+		'a["$(echo "]")"]=',
+		"a[$'x\\'']=",
+		"a[$(echo ])]=",
+		"a[`echo ]`]=",
+	])(
+		"reads %j, a bracket nested in its subscript, as an assignment end (#7424)",
+		(before) => {
+			expect(isArrayAssignEnd(before)).toBe(true);
+		},
+	);
+
+	it.each(["a['x]=", 'a["x]=', "a['\\']']=", 'a["$\u007Bx:-\'}"]='])(
+		"reads %j, its subscript quote unclosed, as no assignment end (#7424)",
+		(before) => {
+			expect(isArrayAssignEnd(before)).toBe(false);
+		},
+	);
 });
