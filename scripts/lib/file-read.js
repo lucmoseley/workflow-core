@@ -18,7 +18,7 @@ function attempt(read) {
 		return { state: "read", data: read() };
 	} catch (error) {
 		const { code, message } = caught(error);
-		return code === "ENOENT"
+		return code === "ENOENT" || code === "ENOTDIR"
 			? { state: "absent" }
 			: { state: "unreadable", error, message };
 	}

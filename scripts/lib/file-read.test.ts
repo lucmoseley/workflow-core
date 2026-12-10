@@ -37,6 +37,12 @@ describe("readText", () => {
 		expect(readText(link)).toEqual({ state: "absent" });
 	});
 
+	it("reads a path under a file, as existsSync does, as absent", () => {
+		const file = path.join(dir, "a");
+		fs.writeFileSync(file, "");
+		expect(readText(path.join(file, "b"))).toEqual({ state: "absent" });
+	});
+
 	it("reads any other fault as unreadable, carrying the error", () => {
 		const got = readText(dir);
 		expect(got.state).toBe("unreadable");

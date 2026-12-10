@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
+const { dataOrThrow, readText } = require("./lib/file-read.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { resolveConfigDir } = require("./lib/plugin-state.js");
 const { coreRoot } = require("./lib/script-path.js");
@@ -23,13 +23,8 @@ const SETTINGS = [".claude/settings.local.json", ".claude/settings.json"];
  * @returns {unknown}
  */
 function readDeclaredStyle(ctx, file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return;
-		throw err;
-	}
+	const text = dataOrThrow(readText(file));
+	if (text === null) return;
 	try {
 		return asObject(JSON.parse(text))?.outputStyle;
 	} catch (err) {

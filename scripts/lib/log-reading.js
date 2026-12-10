@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { errMessage, now: checkNow } = require("./check");
 const { streamRecords } = require("./encoding-use");
 const { readJsonl } = require("./jsonl.js");
@@ -334,13 +335,7 @@ const buildPointLines = (sentence, { reached, cutoff, nowMs }) => [
  * @param {string} file
  */
 function readFiledRecord(file) {
-	let held;
-	try {
-		held = fs.readFileSync(file, "utf8").trim();
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		throw e;
-	}
+	const held = dataOrThrow(readText(file))?.trim();
 	return held && held !== OLD_CLAIM ? held : null;
 }
 

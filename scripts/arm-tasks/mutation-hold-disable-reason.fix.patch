@@ -987,7 +987,7 @@ index bf77dcf42..1993a7b10 100644
  		changeLine2();
  		report([]);
 diff --git a/scripts/mutation-hold-gate.js b/scripts/mutation-hold-gate.js
-index cdfe896f6..00037d3e4 100644
+index bbf60fe9cd..fa23232841 100644
 --- a/scripts/mutation-hold-gate.js
 +++ b/scripts/mutation-hold-gate.js
 @@ -1,30 +1,38 @@
@@ -1009,7 +1009,7 @@ index cdfe896f6..00037d3e4 100644
  const { caught } = require("./lib/caught.js");
 +const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
  const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
- const { readText } = require("./lib/file-read.js");
+ const { readBytes, readText } = require("./lib/file-read.js");
  const { compareVersions } = require("./lib/compare-versions.js");
  const { shellQuote } = require("./lib/sh-quote.mts");
  const { failOpenLogger } = require("./lib/fail-open-logger.js");
@@ -1455,7 +1455,7 @@ index cdfe896f6..00037d3e4 100644
   * @param {string[]} lines
   * @param {{start: {line: number, column: number}, end: {line: number, column: number}}} loc
   * @param {string} at
-@@ -591,8 +982,6 @@ function judge(report, ranges) {
+@@ -585,8 +976,6 @@ function judge(report, ranges) {
  }
  
  /**
@@ -1464,7 +1464,7 @@ index cdfe896f6..00037d3e4 100644
   * @param {ConfigCopy[]} copies
   * @param {string[]} staged
   */
-@@ -609,11 +998,16 @@ function readHeldRanges(copies, staged) {
+@@ -603,11 +992,16 @@ function readHeldRanges(copies, staged) {
  		}
  	/** @type {Map<string, LineRange[]>} */
  	const ranges = new Map();
@@ -1484,7 +1484,7 @@ index cdfe896f6..00037d3e4 100644
  }
  
  /**
-@@ -727,6 +1121,16 @@ function readRuleOrPointer() {
+@@ -721,6 +1115,16 @@ function readRuleOrPointer() {
  	);
  }
  
@@ -1501,7 +1501,7 @@ index cdfe896f6..00037d3e4 100644
  /**
   * @param {ReturnType<typeof runStryker>} run
   * @param {string[]} areas
-@@ -778,6 +1182,12 @@ function hold(mode) {
+@@ -772,6 +1176,12 @@ function hold(mode) {
  		const missing = missingToolRefusal(root, HOOK_VOICE);
  		if (missing !== null) return refuse(missing);
  		const tree = gitOr(["write-tree"], "could not read the staged tree").trim();

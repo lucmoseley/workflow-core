@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { isTerminalAgent, listedAgents } = require("./agent-liveness");
 const { stopOn } = require("./claude-stop.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { jobStatePath, shortJobId } = require("./job-paths.js");
 const { orFallback } = require("./caught.js");
 const {
@@ -817,9 +818,7 @@ function writeHandOffBody(
 	const files = readStrandedFiles(sessionId, root);
 	const diff = files.map((f) => readUncommittedDiff(io, root, f)).join("");
 	const narration =
-		narrationFile && fs.existsSync(narrationFile)
-			? fs.readFileSync(narrationFile, "utf8")
-			: "";
+		(narrationFile && dataOrThrow(readText(narrationFile))) || "";
 	const hasNarration = narration.trim() !== "";
 	const body = buildHandOffComment({
 		head,
