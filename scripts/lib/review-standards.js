@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { relativeUnder } = require("./is-under.mts");
-const { isCoreRoot } = require("./core-hooks.js");
+const { SELF_PLUGIN_HOOKS } = require("./self-plugin-paths.mts");
 
 const BASE_REL = path.posix.join("docs", "code-standards-base.md");
 const LOCAL_REL = "docs/code-standards.md";
@@ -11,16 +11,18 @@ const GLOSSARY_REL = "GLOSSARY.md";
 const isFile = (p) =>
 	fs.statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
 
+/** @param {string} hostRoot */
+const isCoreSource = (hostRoot) => isFile(`${hostRoot}/${SELF_PLUGIN_HOOKS}`);
+
 /**
  * @param {string} coreRoot
  * @param {string} hostRoot
  */
 function standardsBase(coreRoot, hostRoot) {
 	const coreBase = `${coreRoot}/${BASE_REL}`;
+	if (hostRoot === coreRoot) return coreBase; // (#6334)
 	const hostBase = `${hostRoot}/${BASE_REL}`;
-	return isCoreRoot(hostRoot, { core: coreRoot }) && isFile(hostBase)
-		? hostBase
-		: coreBase;
+	return isCoreSource(hostRoot) && isFile(hostBase) ? hostBase : coreBase;
 }
 
 /**
