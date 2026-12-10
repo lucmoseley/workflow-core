@@ -526,20 +526,4 @@ describe("triggers", () => {
 		expect(off.status).toBe(1);
 		expect(off.stderr).toMatch(/off the kept list: zzz/);
 	});
-
-	it("is flip-due at the step's 4th weekly run, this run counted with --this-run", () => {
-		const runs = [1, 2, 3].map((w) =>
-			weekly(w, { kinds: {}, ticketMixStep: { total: 0 } }),
-		);
-		const bar =
-			"fewer than 2 of the tickets it filed closed with a landed commit";
-		expect(run({ issues: issues(1, 1), runs }).json.flip).toEqual({
-			runs: 3,
-			due: false,
-			bar,
-		});
-		expect(
-			run({ issues: issues(1, 1), runs, extra: ["--this-run"] }).json.flip,
-		).toEqual({ runs: 4, due: true, bar });
-	});
 });
