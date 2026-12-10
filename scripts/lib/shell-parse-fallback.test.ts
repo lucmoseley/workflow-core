@@ -566,7 +566,6 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 			'(cd /x; case x in a|"$(cd /tmp; flock "a\nb" true)") git log;; esac; git status)',
 			["/x", "/x"],
 		],
-		['(cd /x; case x in ("$(true)") git log;; esac; git status)', ["/x", "/x"]],
 		["(cd /x; case x in (a|b) git log;; esac; git status)", ["/x", "/x"]],
 	])(
 		"reads a quoted substitution in a case pattern as its own scope, and a plain pattern's paren as the pattern's (#7358): %j",

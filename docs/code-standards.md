@@ -82,7 +82,7 @@ Outside it: a test for any non-null object, arrays included, such as reading a f
 
 ### §LG8 · A child's ending passed on as a status goes through the one converter — **hard**
 
-**Every code kind but shell and Python.** Code that passes on a `spawnSync` or `spawn` child's ending as its own status calls `childStatus` in `scripts/lib/signal-status.js`, so a child killed by a signal reads as 128+n. A hand-written `.status ?? <n>` is the breach (#7383).
+**Every code kind but shell and Python.** Code that passes on a `spawnSync` or `spawn` child's ending as its own status calls `childStatus` in `scripts/lib/signal-status.js`. A hand-written `.status ?? <n>` is the breach (#7383).
 
 Outside it: a child whose kill is the caller's own ending, such as `scripts/lib/chrome-child.js`'s; code that reads `signal` before the fallback; and `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504).
 
