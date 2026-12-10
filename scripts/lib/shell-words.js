@@ -313,8 +313,8 @@ const decodedWords = (words, spans) => words.map((w) => literal(w, spans).text);
 const hasBraceExpansion = (word, spans) =>
 	word.includes("{") && parseLiteral(word, spans).braced;
 
-/** #6866 */
-const UNKNOWN_IN_SCRIPT = "$$";
+/** #6866, #7361 */
+const UNKNOWN_IN_SCRIPT = "$\u007b}";
 
 const INNERMOST_BRACE = /\$\{[^{}]*\}/g;
 
