@@ -590,9 +590,22 @@ function readConcurrencyStatus(now, { listing, typedSeat, argvOf }) {
 	return {
 		live: agents ? countLiveSessions(agents) : null,
 		...countAgents({ agents, typedSeat, argvOf }),
-		listingReadAt: agents ? (listing.readAt ?? now) : readListingReadAt(newest),
+		listingReadAt: agents
+			? (listing.readAt ?? now)
+			: laterOf(listing.lastReadAt ?? null, readListingReadAt(newest)),
 		room: roomOf(tick),
 	};
+}
+
+/**
+ * @param {number|null} a
+ * @param {number|null} b
+ * @returns {number|null}
+ */
+function laterOf(a, b) {
+	if (a === null) return b;
+	if (b === null) return a;
+	return Math.max(a, b);
 }
 
 /**

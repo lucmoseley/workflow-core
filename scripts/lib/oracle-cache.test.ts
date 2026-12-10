@@ -72,6 +72,9 @@ function countingClaude(body: string) {
 	};
 }
 
+const failOracle = (bin: string) =>
+	fs.writeFileSync(bin, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+
 const listing = (...sessionIds: string[]) =>
 	JSON.stringify(
 		sessionIds.map((sessionId, i) => ({
@@ -89,7 +92,7 @@ describe("no plain TTL hit, for any strict caller (mantahostels#1960)", () => {
 		const first = listedSessionIds();
 		expect(first.why).toBeUndefined();
 		expect(idsOf(first)).toEqual(["a"]);
-		fs.writeFileSync(fake.bin, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+		failOracle(fake.bin);
 		const second = listedSessionIds();
 		expect(second.ids).toBeUndefined();
 		expect(second.why).toContain("exit 3");
@@ -127,7 +130,7 @@ describe("the shared reading wait polls (#3561)", () => {
 			cachePath(live(fake.bin)),
 			JSON.stringify({ at: Date.now() - 1000, raw: listing("a") }),
 		);
-		fs.writeFileSync(fake.bin, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+		failOracle(fake.bin);
 		const r = sharedSessionIds();
 		expect(r.ids).toBeUndefined();
 		expect(r.why).toContain("exit 3");
@@ -224,6 +227,30 @@ describe("the shown reading the refill panel polls (#4169)", () => {
 		aged(fake.bin, DISPLAY_MAX_AGE_MS + 1000);
 		expect(readCachedAgentsForDisplay().why).toMatch(/no .* reading/);
 		expect(fake.spawns()).toBe(0);
+	});
+
+	it("carries the last listing's write across a refusal to a refused reader (#7359)", () => {
+		const fake = countingClaude(listing("a"));
+		const at = aged(fake.bin, DISPLAY_MAX_AGE_MS + 1000);
+		expect(readCachedAgentsForDisplay()).toMatchObject({ lastReadAt: at });
+		failOracle(fake.bin);
+		expect(readAgentsForDisplay()).toMatchObject({
+			why: expect.stringContaining("exit 3"),
+			lastReadAt: at,
+		});
+		expect(readCachedAgentsForDisplay()).toMatchObject({
+			why: expect.stringContaining("a shared reading"),
+			lastReadAt: at,
+		});
+	});
+
+	it("gives a refused reader no last read where no listing was ever written", () => {
+		const fake = countingClaude(listing("a"));
+		failOracle(fake.bin);
+		const r = readAgentsForDisplay();
+		expect(r.why).toContain("exit 3");
+		expect(r.lastReadAt).toBeUndefined();
+		expect(readCachedAgentsForDisplay().lastReadAt).toBeUndefined();
 	});
 
 	it("spawns past its own age", () => {

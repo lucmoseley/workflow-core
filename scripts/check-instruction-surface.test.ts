@@ -1624,6 +1624,22 @@ describe("reading git rather than the working tree", () => {
 		expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
 	};
 
+	const TwoOnly = ["--only", "scripts/guard-two.sh"];
+	const expectUncommittedRefused = (args: string[], files: string) => {
+		const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
+		const r = run("--rebaseline", "--no-claim", ...args);
+		expect(r.status).toBe(2);
+		expect(r.out).not.toMatch(/in progress/);
+		expect(r.out).toContain(
+			`differ from HEAD, uncommitted, staged or untracked: ${files}.`,
+		);
+		expect(r.out).toContain(
+			`Commit it first, leaving ${BASELINE} out, then re-anchor and commit ${BASELINE}`,
+		);
+		expect(r.out).toContain("pass --at HEAD");
+		expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
+	};
+
 	const expectReanchors = () => {
 		const r = run("--rebaseline", "--no-claim");
 		expect(r.status).toBe(0);
@@ -1665,6 +1681,73 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).toContain(`(${finish})`);
 		},
 	);
+
+	describe("a re-anchor before the change it measures commits (#7348)", () => {
+		it.each([
+			["unstaged", false],
+			["staged", true],
+		])(
+			"refuses with a named guard's edit %s, then anchors the committed tree once it commits",
+			(_how, stage) => {
+				startFrom(anchoredRepo);
+				reword("reworded");
+				if (stage) git("add", "scripts/guard-two.sh");
+				expectUncommittedRefused(TwoOnly, "scripts/guard-two.sh");
+				expectUncommittedRefused([], "scripts/guard-two.sh");
+
+				commitGuard("reword");
+				expect(run("--rebaseline", "--no-claim", ...TwoOnly).status).toBe(0);
+				git("commit", "-q", "-m", "re-anchor", "--", BASELINE);
+				expect(run().out).not.toMatch(/GUARD-CHANGED/);
+			},
+		);
+
+		it("refuses on an uncommitted lib a named core reaches", () => {
+			startFrom(anchoredLibCoreRepo);
+			write(
+				TAKES_LABEL,
+				'module.exports = { TRIED_WAY: "Say what you tried." };\n',
+			);
+			expectUncommittedRefused(["--only", LIB_CORE], TAKES_LABEL);
+		});
+
+		it("refuses on an uncommitted pool file the re-anchor sizes", () => {
+			startFrom(anchoredRepo);
+			write("CLAUDE.md", "# reworded\n");
+			expectUncommittedRefused(["--only", "CLAUDE.md"], "CLAUDE.md");
+		});
+
+		it("refuses on a staged rename of a named guard, naming its old path", () => {
+			startFrom(anchoredRepo);
+			git("mv", "scripts/guard-two.sh", "scripts/guard-moved.sh");
+			expectUncommittedRefused(TwoOnly, "scripts/guard-two.sh");
+		});
+
+		it("refuses on an untracked skill the skills count would miss at HEAD", () => {
+			startFrom(anchoredRepo);
+			skillIn(dir, "gamma");
+			expectUncommittedRefused(
+				["--only", "skills"],
+				".claude/skills/gamma/SKILL.md",
+			);
+		});
+
+		it("re-anchors a named row whose inputs are committed, whatever else is dirty", () => {
+			startFrom(anchoredRepo);
+			writeIn(dir, "scripts/guard-one.sh", "#!/bin/sh\necho one, reworded\n");
+			const r = run("--rebaseline", "--no-claim", ...TwoOnly);
+			expect(r.status).toBe(0);
+			expect(r.out).toMatch(/re-anchored/);
+		});
+
+		it("--at HEAD anchors HEAD as it stands, dirt and all", () => {
+			startFrom(anchoredRepo);
+			reword("reworded");
+			const r = run("--rebaseline", "--no-claim", "--at", "HEAD", ...TwoOnly);
+			expect(r.status).toBe(0);
+			expect(r.out).toMatch(/re-anchored/);
+		});
+	});
 
 	describe("a rebase or am stopped on a pick (#6099)", () => {
 		const StagedPick =
@@ -1743,16 +1826,15 @@ describe("reading git rather than the working tree", () => {
 			expectRefused(StagedPick, "git commit --amend");
 		});
 
-		it("leaves a break stop's staged change to the ordinary re-anchor", () => {
+		it("leaves a break stop's staged change to the uncommitted-input refusal (#7348)", () => {
 			startFrom(baselinedRepo);
 			reword("before the break");
 			commitGuard("before the break");
 			rebaseWith("1a break", "HEAD~1");
 			reword("staged at the break");
 			git("add", "scripts/guard-two.sh");
-			const r = run("--rebaseline", "--no-claim");
-			expect(r.status).toBe(0);
-			expect(r.out).toMatch(/re-anchored/);
+			expectUncommittedRefused([], "scripts/guard-two.sh");
+			expect(run("--rebaseline", "--no-claim", "--at", "HEAD").status).toBe(0);
 		});
 	});
 
