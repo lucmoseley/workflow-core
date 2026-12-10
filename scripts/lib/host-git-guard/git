@@ -39,14 +39,16 @@ done
 i=0
 sub=
 takes=
+chdirs=()
 for a in "$@"; do
   i=$((i + 1))
   if [[ -n "$takes" ]]; then
+    [[ "$takes" == -C ]] && chdirs+=("$a")
     takes=
     continue
   fi
   case "$a" in
-    -C | -c | --git-dir | --work-tree | --namespace | --config-env | --attr-source | --shallow-file) takes=1 ;;
+    -C | -c | --git-dir | --work-tree | --namespace | --config-env | --attr-source | --shallow-file) takes=$a ;;
     -*) ;;
     *)
       sub="$a"
@@ -66,6 +68,38 @@ read_common() {
 read_host() {
   [[ -v hgg_host ]] || hgg_host="${WFC_HOST_GIT_DIR:-$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
     "$real" -C "${BASH_SOURCE[0]%/*}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)}"
+}
+
+find_common_from_files() {
+  local d g rel head
+  [[ -z "${GIT_CEILING_DIRECTORIES+1}${GIT_DISCOVERY_ACROSS_FILESYSTEM+1}${GIT_OBJECT_DIRECTORY+1}" ]] || return 1
+  d=$(cd -P -- "$1" 2>/dev/null && pwd -P) || return 1
+  until [[ -e "$d/.git" ]]; do
+    [[ ! -e "$d/HEAD" && "$d" != / ]] || return 1
+    d=${d%/*}
+    d=${d:-/}
+  done
+  if [[ -f "$d/.git" ]]; then
+    IFS= read -r -d '' g <"$d/.git"
+    g=${g%$'\n'}
+    [[ "$g" == "gitdir: "* && "$g" != *$'\n'* ]] || return 1
+    g=${g#gitdir: }
+    [[ "$g" == /* ]] || g=$d/$g
+  else
+    g=$d/.git
+  fi
+  g=$(cd -P -- "$g" 2>/dev/null && pwd -P) || return 1
+  [[ -f "$g/HEAD" && ! -L "$g/HEAD" ]] || return 1
+  IFS= read -r head <"$g/HEAD"
+  [[ "$head" == "ref: refs/"* || "$head" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || return 1
+  if [[ -f "$g/commondir" ]]; then
+    IFS= read -r -d '' rel <"$g/commondir"
+    rel=${rel%$'\n'}
+    [[ "$rel" == /* ]] || rel=$g/$rel
+    g=$(cd -P -- "$rel" 2>/dev/null && pwd -P) || return 1
+  fi
+  [[ -d "$g/objects" && -d "$g/refs" ]] || return 1
+  hgg_found=$g
 }
 
 audit_log=
@@ -95,11 +129,30 @@ run() {
 if ((depth == 1)) && [[ -n "$WFC_READ_AUDIT" && -n "$WFC_READ_AUDIT_OWNER" && "$sub" != init && "$sub" != clone ]]; then
   under=
   [[ -n "$GIT_DIR$GIT_WORK_TREE$GIT_COMMON_DIR" ]] && under=1
-  for a in "${lead[@]}"; do [[ "$a" == -C || "$a" == --git-dir* || "$a" == --work-tree* ]] && under=1; done
+  for a in "${lead[@]}"; do [[ "$a" == --git-dir* || "$a" == --work-tree* ]] && under=1; done
+  run_dir=$PWD
+  for a in "${chdirs[@]}"; do
+    case "$a" in
+      "") ;;
+      /*) run_dir=$a ;;
+      *) run_dir=$run_dir/$a ;;
+    esac
+  done
   host_dir="${WFC_HOST_GIT_DIR%/.git}"
   for top in "$WFC_READ_AUDIT_ROOT" "$host_dir"; do
-    [[ -n "$top" && ("$PWD" == "$top" || "$PWD" == "$top"/*) ]] && under=1
+    [[ -n "$top" && ("$run_dir" == "$top" || "$run_dir" == "$top"/*) ]] && under=1
   done
+  if [[ -z "$under" && ${#chdirs[@]} -gt 0 ]]; then
+    host_found=
+    if [[ -n "$WFC_HOST_GIT_DIR" ]]; then
+      host_found=$(cd -P -- "$WFC_HOST_GIT_DIR" 2>/dev/null && pwd -P)
+    elif find_common_from_files "${BASH_SOURCE[0]%/*}"; then
+      host_found=$hgg_found
+    fi
+    if ! find_common_from_files "$run_dir" || [[ -z "$host_found" || "$hgg_found" == "$host_found" ]]; then
+      under=1
+    fi
+  fi
   if [[ -n "$under" ]]; then
     read_common
     read_host

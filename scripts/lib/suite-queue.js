@@ -52,7 +52,7 @@ const {
 /**
  * @typedef {{ readdirSync: (dir: string) => string[], readFileSync: (file: string, encoding: "utf8") => string }} MarkerFs
  */
-/** @typedef {{ queueFs?: typeof fs, alive?: (pid: number) => boolean, treePssKb?: (pid: number) => number, onUnread?: (dir: string, error: unknown) => void, ps?: typeof readPs, parentOf?: (pid: number) => number, carriedOf?: typeof readCarriedWeightOf, rungQueue?: string | null, uncharged?: (row: { pid: number, args: string }) => boolean }} ClimbOptions */
+/** @typedef {{ queueFs?: typeof fs, alive?: (pid: number) => boolean, treePssKb?: (pid: number) => number, onUnread?: (dir: string, error: unknown) => void, ps?: typeof readPs, parentOf?: (pid: number) => number, carriedOf?: typeof readCarriedWeightOf, rungQueue?: string | null, uncharged?: (row: { pid: number, args: string }) => boolean, self?: number, directQueue?: string | null }} ClimbOptions */
 /** @typedef {"all" | "off-rung"} ClimbScope */
 /**
  * @typedef {import("./gate-wait.js").GateDenial} GateDenial
@@ -77,7 +77,7 @@ const MARKER_STAMPS = [
  * @typedef {{ repo: string | null, session: string | null, command: string }} SeatHolder
  * @typedef {import("./tsc-join-files.js").TscHolder} TscHolder
  * @typedef {import("./part-suite-peak.js").PartKind} PartKind
- * @typedef {{ chargeMb?: number }} SpawnCharge
+ * @typedef {{ chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight }} SpawnCharge
  * @typedef {{ pid: number, at: number, start?: number, role?: string, chargeMb?: number, memoryRungMb?: number, part?: boolean, kind?: PartKind, files?: number, spawned?: boolean, enteredAt?: number, session?: string | null } & { [K in MarkerStamp]?: boolean }} QueueRecord
  */
 /**
@@ -124,6 +124,12 @@ const QUEUE_NAME = "wfc-suite-queue";
 function defaultQueueDir() {
 	return path.join(os.tmpdir(), QUEUE_NAME);
 }
+
+const DIRECT_NAME = "wfc-suite-direct";
+
+/** @param {string} queueDir */
+const directDirOf = (queueDir) =>
+	path.join(path.dirname(queueDir), DIRECT_NAME);
 
 /** @type {Record<string, number>} */
 const PEAK_MB = {
@@ -237,6 +243,9 @@ function readClimbMb(
 		carriedOf = readCarriedWeightOf,
 		rungQueue = null,
 		uncharged = () => false,
+		self = process.pid,
+		directQueue = queueDirs.find((d) => path.basename(d) === QUEUE_NAME) ??
+			null,
 	} = {},
 ) {
 	const { runners, unmarked } = readUnmarkedRunners(queueDirs, {
@@ -245,23 +254,35 @@ function readClimbMb(
 		onUnread,
 		ps,
 		parentOf,
+		directRead: directQueue !== null,
 	});
 	const onRung = readRungPids(runners, rungQueue, parentOf);
 	const charges = queueDirs.flatMap((dir) => {
 		const name = path.basename(dir);
 		const { markers, error } = readMarkers(dir, queueFs);
 		if (error) onUnread(dir, error);
-		return markers
+		const live = markers
 			.map((m) => m.record)
+			.filter((r) => !isMarkerStale(r, { alive }));
+		const offRung = (/** @type {number} */ pid) =>
+			!(name === rungQueue && onRung.has(pid));
+		return live
 			.filter(
-				(r) =>
-					r.spawned === true &&
-					r.yielding !== true &&
-					!isMarkerStale(r, { alive }) &&
-					!(name === rungQueue && onRung.has(r.pid)),
+				(r) => r.spawned === true && r.yielding !== true && offRung(r.pid),
 			)
 			.map((r) => ({ peakMb: peakMbOf(name, r), pid: r.pid }));
 	});
+	const direct =
+		directQueue === null
+			? []
+			: readDirectCharges(directQueue, {
+					queueFs,
+					alive,
+					onUnread,
+					parentOf,
+					self,
+					onRung: rungQueue === QUEUE_NAME ? onRung : new Set(),
+				});
 	const names = queueDirs.map((dir) => path.basename(dir));
 	const bare = unmarked.flatMap((row) => {
 		if (uncharged(row)) return [];
@@ -274,11 +295,42 @@ function readClimbMb(
 			? [{ peakMb: runner.peakMbOf(row, carriedOf), pid: row.pid }]
 			: [];
 	});
-	return [...charges, ...bare].reduce(
+	return [...charges, ...direct, ...bare].reduce(
 		(mb, { peakMb, pid }) =>
 			mb + Math.max(0, peakMb - Math.floor(treePssKb(pid) / 1024)),
 		0,
 	);
+}
+
+/**
+ * @param {string} suiteDir
+ * @param {Required<Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "parentOf" | "self">> & { onRung: Set<number> }} options
+ * @returns {{ peakMb: number, pid: number }[]}
+ */
+function readDirectCharges(
+	suiteDir,
+	{ queueFs, alive, onUnread, parentOf, self, onRung },
+) {
+	const dir = directDirOf(suiteDir);
+	const { markers, error } = readMarkers(dir, queueFs);
+	if (error) onUnread(dir, error);
+	const held = new Set(
+		readMarkers(suiteDir, queueFs)
+			.markers.map((m) => m.record)
+			.filter((r) => !isMarkerStale(r, { alive }))
+			.map((r) => r.pid),
+	);
+	return markers
+		.map((m) => m.record)
+		.filter(
+			(r) =>
+				r.spawned === true &&
+				r.pid !== self &&
+				!onRung.has(r.pid) &&
+				!isMarkerStale(r, { alive }) &&
+				!readAncestorsOf(r.pid, { parentOf }).some((a) => held.has(a)),
+		)
+		.map((r) => ({ peakMb: peakMbOf(QUEUE_NAME, r), pid: r.pid }));
 }
 
 /**
@@ -419,12 +471,12 @@ function queuedRunnerPeakMb(words) {
 
 /**
  * @param {string[]} queueDirs
- * @param {Required<Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "ps" | "parentOf">>} options
+ * @param {Required<Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "ps" | "parentOf">> & { directRead?: boolean }} options
  * @returns {{ runners: { pid: number, args: string }[], unmarked: { pid: number, args: string }[] }}
  */
 function readUnmarkedRunners(
 	queueDirs,
-	{ queueFs, alive, onUnread, ps, parentOf },
+	{ queueFs, alive, onUnread, ps, parentOf, directRead = false },
 ) {
 	const none = { runners: [], unmarked: [] };
 	const [firstDir] = queueDirs;
@@ -440,11 +492,17 @@ function readUnmarkedRunners(
 	);
 	if (runners.length === 0) return none;
 	const runnerPids = new Set(runners.map((r) => r.pid));
+	const queues = ADMITTING_QUEUES.map((name) => path.join(tempRoot, name));
 	const markerPids = new Set(
-		ADMITTING_QUEUES.flatMap((name) => {
-			const dir = path.join(tempRoot, name);
+		[
+			...queues.map((dir) => ({ dir, reported: queueDirs.includes(dir) })),
+			{
+				dir: directDirOf(path.join(tempRoot, QUEUE_NAME)),
+				reported: directRead,
+			},
+		].flatMap(({ dir, reported }) => {
 			const { markers, error } = readMarkers(dir, queueFs);
-			if (error && !queueDirs.includes(dir)) onUnread(dir, error);
+			if (error && !reported) onUnread(dir, error);
 			return markers
 				.map((m) => m.record)
 				.filter((r) => !isMarkerStale(r, { alive }))
@@ -505,7 +563,12 @@ function readLivePrecommits({
  * @param {ClimbOptions} [options]
  */
 const readPeerClimbMb = (queueDir, options) =>
-	readClimbMb(peerQueueDirs(queueDir), options);
+	readClimbMb(
+		peerQueueDirs(queueDir),
+		path.basename(queueDir) === QUEUE_NAME
+			? { ...options, directQueue: queueDir, rungQueue: QUEUE_NAME }
+			: options,
+	);
 
 /**
  * @param {ClimbScope} scope
@@ -618,7 +681,7 @@ function queueJoin({
 
 /**
  * @param {string} file
- * @param {{ spawned?: true, memoryRungMb?: number, enteredAt?: number } & { [K in MarkerStamp]?: boolean }} fields
+ * @param {{ spawned?: true, memoryRungMb?: number, enteredAt?: number, chargeMb?: number } & { [K in MarkerStamp]?: boolean }} fields
  */
 function stampMarker(file, fields, { queueFs = fs }) {
 	if (!file) return;
@@ -778,8 +841,47 @@ function queueAdmit(
  * @param {QueueOptions} [options]
  * @param {SpawnCharge} [charge]
  */
-function queueSpawned(file, options = {}, charge = {}) {
-	stampMarker(file, { spawned: true, ...charge }, options);
+function queueSpawned(file, options = {}, { chargeMb } = {}) {
+	stampMarker(
+		file,
+		{ spawned: true, ...(chargeMb === undefined ? {} : { chargeMb }) },
+		options,
+	);
+}
+
+/**
+ * @param {{ weight: import("./suite-handoff.js").CarriedWeight, queueDir?: string, queueFs?: typeof fs, pid?: number, clock?: () => number, alive?: (pid: number) => boolean }} options
+ * @returns {{ spawned: (charge?: SpawnCharge) => void, leave: () => void }}
+ */
+function directMark({
+	weight,
+	queueDir = defaultQueueDir(),
+	queueFs = fs,
+	pid = process.pid,
+	clock = Date.now,
+	alive = pidAlive,
+}) {
+	const dir = directDirOf(queueDir);
+	for (const { file, record } of readMarkers(dir, queueFs).markers)
+		if (isMarkerStale(record, { alive }))
+			ignoreFailure(() => queueFs.unlinkSync(file));
+	const { file } = queueJoin({ queueDir: dir, queueFs, pid, clock, weight });
+	stampMarker(file, { spawned: true }, { queueFs });
+	return {
+		spawned: ({ chargeMb, weight: weighed } = {}) => {
+			const charged = chargeMb ?? (weighed && weightPeakMb(weighed));
+			if (charged !== undefined)
+				stampMarker(file, { chargeMb: charged }, { queueFs });
+		},
+		leave: () => queueLeave(file, { queueFs }),
+	};
+}
+
+/** @param {import("./suite-handoff.js").CarriedWeight} weight */
+function weightPeakMb(weight) {
+	const { part } = weighCarried(weight);
+	const files = weight.resolvedFiles;
+	return peakMbOf(QUEUE_NAME, part && files !== null ? { part, files } : {});
 }
 
 /**
@@ -1527,5 +1629,6 @@ module.exports = {
 	gateDenies,
 	peerClimbTurn,
 	queueSeat,
+	directMark,
 	armSeatSignals,
 };
