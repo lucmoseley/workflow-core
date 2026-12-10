@@ -1507,6 +1507,54 @@ describe("buildManifest's unseen read sites (#1881)", () => {
 		},
 	);
 
+	it.each([
+		[
+			"a callback's destructured keys",
+			"Object.entries(O).map(([f, names]) => fs.readFileSync(path.join(ROOT, f)));",
+		],
+		[
+			"a loop's destructured keys",
+			"for (const [f] of Object.entries(O)) fs.readFileSync(path.join(ROOT, f));",
+		],
+	])(
+		"reports nothing for %s of a literal-keyed object the literal pass reads (#7583)",
+		(_, walk) => {
+			const body = `${anchored}const O: Record<string, string[]> = { "${DOC}": ["a"], '${DOC}': [] };\n${walk}`;
+			expect(sitesOf(body)).toEqual([]);
+		},
+	);
+
+	it("reports nothing for a callback's destructured Object.entries values the literal pass reads (#7583)", () => {
+		const body = `${anchored}Object.entries({ k: "${DOC}" }).map(([k, f]) => fs.readFileSync(path.join(ROOT, f)));`;
+		expect(sitesOf(body)).toEqual([]);
+	});
+
+	it("reports nothing for a loop's destructured cell of literal rows the literal pass reads (#7583)", () => {
+		const body = `${anchored}for (const [n, f] of [[1, "${DOC}"]]) fs.readFileSync(path.join(ROOT, f));`;
+		expect(sitesOf(body)).toEqual([]);
+	});
+
+	it.each([
+		["a computed key", "const O = { [name]: 1 };"],
+		["a spread entry", "const O = { ...name };"],
+		["a reassigned object", `let O = { "${DOC}": 1 };\nO = pick();`],
+	])(
+		"reports destructured Object.entries keys of an object holding %s (#7583)",
+		(_, decl) => {
+			const body = `${anchored}${decl}\nObject.entries(O).map(([f]) => fs.readFileSync(path.join(ROOT, f)));`;
+			expect(sitesOf(body).map((s) => s.shape)).toEqual([
+				"a path segment held in `f`",
+			]);
+		},
+	);
+
+	it("reports destructured Object.entries values that are arrays (#7583)", () => {
+		const body = `${anchored}const O = { a: ["${DOC}"] };\nObject.entries(O).map(([k, f]) => fs.readFileSync(path.join(ROOT, f)));`;
+		expect(sitesOf(body).map((s) => s.shape)).toEqual([
+			"a path segment held in `f`",
+		]);
+	});
+
 	it("reports nothing for a loop over an array naming a constant that holds a literal (#6064)", () => {
 		const body = `${anchored}const ONE = "${DOC}";\nconst L = [ONE, "${DOC}"];\nfor (const f of L) fs.readFileSync(path.join(ROOT, f));`;
 		expect(sitesOf(body)).toEqual([]);
