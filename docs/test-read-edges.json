@@ -63748,7 +63748,6 @@
 			"scripts/lib/queue-lander-adapters.test.ts",
 			"scripts/lib/refill-code.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/seat-reading.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
