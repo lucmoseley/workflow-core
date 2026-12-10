@@ -66,7 +66,7 @@ function readSharesCoreRepo(core, cwd, env) {
  * @returns {string}
  */
 function scriptPath(name, env = process.env) {
-	return isCoreRepo(env) && treeHas(`scripts/${name}`, env)
+	return isCoreRepo(env) && !isOnlyInCore(`scripts/${name}`, env)
 		? coreScriptPath(name)
 		: absoluteScriptPath(name, env);
 }
@@ -75,11 +75,17 @@ function scriptPath(name, env = process.env) {
  * #7327
  * @param {string} rel
  * @param {NodeJS.ProcessEnv} env
+ * @param {string} [cwd]
  * @returns {boolean}
  */
-const treeHas = (rel, env) =>
-	fs.existsSync(path.resolve(rel)) ||
-	!fs.existsSync(path.join(coreRoot(env), rel));
+function isOnlyInCore(rel, env, cwd = process.cwd()) {
+	const { readRepoCommonDir } = require("./git-file.js");
+	const top = orFallback(() => readRepoCommonDir(cwd)?.top, null) ?? cwd;
+	return (
+		!fs.existsSync(path.join(top, rel)) &&
+		fs.existsSync(path.join(coreRoot(env), rel))
+	);
+}
 
 /**
  * #6004
@@ -94,7 +100,7 @@ const coreScriptPath = (name) => `scripts/${name}`;
  * @returns {string}
  */
 function docPath(name, env = process.env) {
-	return isCoreRepo(env) && treeHas(`docs/${name}`, env)
+	return isCoreRepo(env) && !isOnlyInCore(`docs/${name}`, env)
 		? `docs/${name}`
 		: absoluteCorePath(`docs/${name}`, env);
 }
@@ -220,7 +226,7 @@ function resolveScriptPaths(text, env = process.env) {
 		const file = `${coreRoot(env)}/${dir}/${name}`;
 		if (
 			!name ||
-			(core && fs.existsSync(path.resolve(dir, name))) ||
+			(core && !isOnlyInCore(`${dir}/${name}`, env)) ||
 			RUNNER_PREFIX.test(text.slice(0, at)) ||
 			readHostOwnedPaths().has(`${dir}/${name}`) ||
 			!(listedCore

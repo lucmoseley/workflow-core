@@ -82,14 +82,16 @@ sp_in_core_repo() {
 }
 
 # #7327
-_sp_tree_has() {
-  [[ -e "$1" || ! -e "$2/$1" ]]
+_sp_only_in_core() {
+  local top
+  top="$(_sp_repo_common "$PWD")" && top="${top%%$'\n'*}" || top="$PWD"
+  [[ ! -e "$top/$1" && -e "$2/$1" ]]
 }
 
 script_path() {
   local root
   _sp_root_into root
-  if sp_in_core_repo && _sp_tree_has "scripts/$1" "$root"; then
+  if sp_in_core_repo && ! _sp_only_in_core "scripts/$1" "$root"; then
     printf 'scripts/%s' "$1"
   else
     sp_shell_word "$root/scripts/$1"
@@ -99,7 +101,7 @@ script_path() {
 doc_path() {
   local root
   _sp_root_into root
-  if sp_in_core_repo && _sp_tree_has "docs/$1" "$root"; then
+  if sp_in_core_repo && ! _sp_only_in_core "docs/$1" "$root"; then
     printf 'docs/%s' "$1"
   else
     sp_shell_word "$root/docs/$1"
@@ -123,7 +125,7 @@ resolve_script_paths() {
     name="${rest%"${rest##*[!.]}"}"
     out+="$pre$edge"
     if [[ -n "$name" && "$_SP_HOST_OWNED" != *$'\n'"$dir/$name"$'\n'* && -e "$root/$dir/$name" ]] &&
-      ! [[ -n "$core" && -e "$dir/$name" ]] &&
+      ! { [[ -n "$core" ]] && ! _sp_only_in_core "$dir/$name" "$root"; } &&
       ! [[ "$seen$pre$edge" =~ resolve-core\.js[[:blank:]]+$ ]]; then
       out+="$(sp_shell_word "$root/$dir/$name")${rest:${#name}}"
     else

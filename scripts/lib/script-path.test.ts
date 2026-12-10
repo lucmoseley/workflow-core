@@ -219,15 +219,27 @@ describe("from a cwd outside or inside a source-checkout core's repo (#5584)", (
 		expect(both(tree, root, { GIT_DIR: gitDir })).toEqual(relative);
 	});
 
-	it("names a script absolute from a linked worktree cut before the core root's copy added it, in both twins (#7327)", () => {
+	it("names a script and a doc absolute from a linked worktree cut before the core root's copies landed, in both twins (#7327)", () => {
 		const root = fresh(checkoutCore, "core-");
 		const tree = cutWorktree(root);
 		fs.rmSync(path.join(tree, Script));
-		expect(both(tree, root)).toEqual({
-			...relative,
-			script: `${root}/${Script}`,
-			text: `node ${root}/${Script}`,
-		});
+		fs.mkdirSync(path.join(root, "docs", "agents"), { recursive: true });
+		fs.writeFileSync(path.join(root, "docs", "agents", "issue-tracker.md"), "");
+		expect(both(tree, root)).toEqual(buildAbsolute(root));
+	});
+
+	it("names them repo-relative from a subdirectory of a linked worktree that has them, in both twins (#7327)", () => {
+		const root = fresh(checkoutCore, "core-");
+		fs.mkdirSync(path.join(root, "docs", "agents"), { recursive: true });
+		fs.writeFileSync(path.join(root, "docs", "agents", "issue-tracker.md"), "");
+		execFileSync("git", ["add", "-A"], { cwd: root });
+		execFileSync(
+			"git",
+			["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "d"],
+			{ cwd: root },
+		);
+		const tree = cutWorktree(root);
+		expect(both(path.join(tree, "scripts"), root)).toEqual(relative);
 	});
 
 	it("names them absolute from a worktree whose registration was pruned, in both twins", () => {
