@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { asWritten, parseCommand, unwrap } from "./shell-parse.js";
 import {
 	bracket,

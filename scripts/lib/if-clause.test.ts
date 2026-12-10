@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { clausesAdmit, expansionReadings } from "./if-clause.js";
 import { keptSpawn } from "./kept-spawn.js";
 import { shellQuoteAlways } from "./sh-quote.mts";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 
 describe("clausesAdmit", () => {
 	it.each([

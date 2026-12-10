@@ -2,9 +2,9 @@
 
 import { describe, expect, it } from "vitest";
 import { coreDenyTexts, decideModule } from "./core-deny-text.js";
+import { braced } from "./shell-braced.mts";
 
 const core = (...lines: string[]) => coreDenyTexts(lines.join("\n"));
-const placeholder = (name: string) => `\${${name}}`;
 
 describe("coreDenyTexts", () => {
 	it("reads a REASON or *_REASON constant", () => {
@@ -41,7 +41,7 @@ describe("coreDenyTexts", () => {
 		expect(
 			core(
 				"function refusal(name) {",
-				`\treturn \`Refused: ${placeholder("name")} is scratch.\`;`,
+				`\treturn \`Refused: ${braced("name")} is scratch.\`;`,
 				"}",
 				"const decide = (n) => ({ deny: refusal(n) });",
 			),
@@ -51,7 +51,7 @@ describe("coreDenyTexts", () => {
 	it("follows an arrow whose body is a bare template", () => {
 		expect(
 			core(
-				`const why = (\n\tcard,\n) => \`card ${placeholder("card")} is not called\`;`,
+				`const why = (\n\tcard,\n) => \`card ${braced("card")} is not called\`;`,
 				"function judge(ctx, seg, card) { deny(ctx, seg, why(card)); }",
 			),
 		).toEqual(["card   is not called"]);
@@ -70,7 +70,7 @@ describe("coreDenyTexts", () => {
 		expect(
 			core(
 				'const SLOT = "end the turn";',
-				`const REASON = \`Stop: ${placeholder("SLOT")}.\`;`,
+				`const REASON = \`Stop: ${braced("SLOT")}.\`;`,
 			),
 		).toEqual(["Stop: end the turn."]);
 	});
