@@ -22,6 +22,7 @@ import {
 	literal,
 	literalPlaces,
 	programSource,
+	redirectOperatorAt,
 	scanFlags,
 	shellStringAt,
 	stepGitOptions,
@@ -1517,5 +1518,28 @@ describe("literal and literalPlaces (#6786)", () => {
 				[10, 11],
 			],
 		});
+	});
+});
+
+describe("redirectOperatorAt", () => {
+	it.each([
+		["&>>x", "&>>"],
+		["&>x", "&>"],
+		[">>x", ">>"],
+		[">|x", ">|"],
+		[">&2", ">&"],
+		["<<<x", "<<<"],
+		["<<-EOF", "<<-"],
+		["<<EOF", "<<"],
+		["<>x", "<>"],
+		["<&0", "<&"],
+		[">x", ">"],
+		["<x", "<"],
+	])("reads %s as the whole operator %s", (text, op) => {
+		expect(redirectOperatorAt(text)).toBe(op);
+	});
+
+	it("reads no operator from text no redirect opens", () => {
+		expect(redirectOperatorAt("&x")).toBeUndefined();
 	});
 });
