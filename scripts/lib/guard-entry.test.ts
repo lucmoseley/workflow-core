@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readGuardErrorsLog } from "./guard-errors-log-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { readRuleCap } from "./rule-emission.js";
@@ -581,8 +581,11 @@ describe("a PostToolUse guard (#2785)", () => {
 		const r = call({ launch: { script, log: ".launch.log" } }, post);
 		expect(r.status).toBe(0);
 		expect(r.out).toBeNull();
-		for (let waited = 0; waited < 10_000 && !fs.existsSync(done); waited += 50)
-			await new Promise((resolve) => setTimeout(resolve, 50));
+		// guess: far past one detached node start on a loaded machine, #7389
+		await vi.waitFor(() => expect(fs.existsSync(done)).toBe(true), {
+			timeout: 10_000,
+			interval: 50,
+		});
 		expect(
 			fs.readFileSync(
 				path.join(dir, ".claude/tmp/markers/.launch.log"),

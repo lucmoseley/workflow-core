@@ -3,7 +3,7 @@
 import cp, { type ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readDefaultChangedBase } from "./lib/changed-selection.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
@@ -262,9 +262,11 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					],
 					{ stdio: "ignore" },
 				);
-				const by = Date.now() + 10_000;
-				while (!fs.existsSync(ready) && Date.now() < by)
-					await new Promise((r) => setTimeout(r, 50));
+				// guess: far past one node start on a loaded machine, #7389
+				await vi.waitFor(() => expect(fs.existsSync(ready)).toBe(true), {
+					timeout: 10_000,
+					interval: 50,
+				});
 				expect(fs.existsSync(worktreeOf(wt, 5424))).toBe(true);
 				await new Promise<void>((resolve) => {
 					wrapper.on("close", () => resolve());

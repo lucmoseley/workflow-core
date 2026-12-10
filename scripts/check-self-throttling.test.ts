@@ -44,9 +44,12 @@ const buildRunEnv = (env: Record<string, string> = {}) => ({
 const run = (args: string[], env: Record<string, string> = {}) =>
 	runInProcess(SCRIPT, args, { env: buildRunEnv(env) });
 
-const waitForFile = async (file: string) => {
-	for (let i = 0; i < 100 && !fs.existsSync(file); i++) await sleep(100);
-};
+const waitForFile = (file: string) =>
+	// guess: far past one detached refresh on a loaded machine, #7389
+	vi.waitFor(() => expect(fs.existsSync(file)).toBe(true), {
+		timeout: 10_000,
+		interval: 100,
+	});
 
 const LOUD = { WFC_THROTTLE_NOTICE: "1" };
 

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runGrouped } from "./grouped-child.js";
 import { keptSpawn } from "./kept-spawn.js";
 
@@ -44,12 +44,11 @@ const groupAlive = (pgid: number) => {
 	}
 };
 
-const groupGone = async (pgid: number) => {
-	const until = Date.now() + REAP_WAIT_MS;
-	while (groupAlive(pgid) && Date.now() < until)
-		await new Promise((r) => setTimeout(r, REAP_POLL_MS));
-	return !groupAlive(pgid);
-};
+const groupGone = (pgid: number) =>
+	vi.waitFor(() => expect(groupAlive(pgid)).toBe(false), {
+		timeout: REAP_WAIT_MS,
+		interval: REAP_POLL_MS,
+	});
 
 const buildOpts = (over: Record<string, unknown> = {}) => ({
 	cwd: home,
@@ -96,9 +95,7 @@ describe("a grouped child", () => {
 			buildOpts(),
 		);
 		expect(run.killedFor).toBe(`timed out after ${HUNG_CAP_MS / 1000} s`);
-		expect(await groupGone(Number(fs.readFileSync(pgidFile, "utf8")))).toBe(
-			true,
-		);
+		await groupGone(Number(fs.readFileSync(pgidFile, "utf8")));
 	});
 
 	it("past its output cap, is killed rather than read on", async () => {
@@ -130,8 +127,6 @@ const wait = setInterval(() => {
 		keptSpawn("concurrent").execFileSync(process.execPath, [caller], {
 			stdio: "ignore",
 		});
-		expect(await groupGone(Number(fs.readFileSync(pgidFile, "utf8")))).toBe(
-			true,
-		);
+		await groupGone(Number(fs.readFileSync(pgidFile, "utf8")));
 	});
 });

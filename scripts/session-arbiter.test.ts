@@ -1913,10 +1913,11 @@ describe("prune-markers --detach, the SessionStart form", () => {
 
 		expect(cli(["prune-markers", "--detach"]).status).toBe(0);
 
-		const deadline = Date.now() + 20_000;
-		while (readRefs().length > 0 && Date.now() < deadline)
-			await new Promise((r) => setTimeout(r, 100));
-		expect(readRefs()).toEqual([]);
+		// guess: far past one detached sweep on a loaded machine, #7389
+		await vi.waitFor(() => expect(readRefs()).toEqual([]), {
+			timeout: 20_000,
+			interval: 100,
+		});
 	}, 30_000);
 
 	it("launches its sweep outside the session's scope, as no session, owned by the starter, capped", async () => {
@@ -4189,9 +4190,11 @@ describe("wait: one call waits on an issue claim (#540)", () => {
 			const first = waitAs("bob", ["540", "2"], env);
 			const published = () =>
 				readFresh(buildOracleKey(env.WFC_CLAUDE_BIN)) !== null;
-			for (let i = 0; i < 200 && !published(); i++)
-				await new Promise((r) => setTimeout(r, 25));
-			expect(published()).toBe(true);
+			// guess: far past one oracle listing on a loaded machine, #7389
+			await vi.waitFor(() => expect(published()).toBe(true), {
+				timeout: 5000,
+				interval: 25,
+			});
 			const later = ["carol", "dave"].map(
 				(sid) => waitAs(sid, ["540", "1"], env).done,
 			);

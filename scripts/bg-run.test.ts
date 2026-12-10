@@ -24,7 +24,6 @@ import {
 	KILLED_LIFETIME_S,
 	parseFirstLine,
 	pastStale,
-	poll,
 	QUICK_BEAT,
 	readKillLines,
 	readWatcherPids,
@@ -651,17 +650,16 @@ describe("the memory sample's descendant walk (mantahostels#2683)", () => {
 				{ env: buildEnv(QUICK_BEAT) },
 			);
 
-			let rssKb = 0;
 			let memContent = "";
-			await poll(() => {
-				memContent = runFile(name, "mem");
-				rssKb = Number(memContent.match(/rss_kb=(\d+)/)?.[1] ?? 0);
-				return rssKb > 15_000;
-			});
+			try {
+				await waitFor("the sampled rss to pass 15 MB", () => {
+					memContent = runFile(name, "mem");
+					return Number(memContent.match(/rss_kb=(\d+)/)?.[1] ?? 0) > 15_000;
+				});
+			} finally {
+				proc.kill("SIGKILL");
+			}
 
-			proc.kill("SIGKILL");
-
-			expect(rssKb).toBeGreaterThan(15_000);
 			expect(memContent).toMatch(/rss_truncated=false/);
 		},
 	);
@@ -696,12 +694,14 @@ describe("the memory sample's descendant walk (mantahostels#2683)", () => {
 		);
 
 		let memContent = "";
-		await poll(() => {
-			memContent = runFile(name, "mem");
-			return memContent !== "";
-		});
-
-		proc.kill("SIGKILL");
+		try {
+			await waitFor("a memory sample", () => {
+				memContent = runFile(name, "mem");
+				return memContent !== "";
+			});
+		} finally {
+			proc.kill("SIGKILL");
+		}
 
 		expect(memContent).toMatch(/rss_truncated=true/);
 	});

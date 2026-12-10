@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 import { ignoreFailure } from "./caught.js";
 import { REAL_PROC } from "./proc-root.mts";
 import { isDead } from "./process-fixture.ts";
@@ -111,15 +111,15 @@ export const CEILING_MS = 20_000;
 // guess, #5529
 export const POLL_MS = 50;
 
-export async function poll(ready: () => boolean, everyMs = POLL_MS) {
-	const by = Date.now() + CEILING_MS;
-	while (!ready() && Date.now() < by) await sleep(everyMs);
-	return ready();
-}
-
-export async function waitFor(what: string, ready: () => boolean) {
-	expect(await poll(ready), `timed out waiting for ${what}`).toBe(true);
-}
+export const waitFor = (
+	what: string,
+	ready: () => boolean,
+	everyMs = POLL_MS,
+) =>
+	vi.waitFor(
+		() => expect(ready(), `timed out waiting for ${what}`).toBe(true),
+		{ timeout: CEILING_MS, interval: everyMs },
+	);
 
 export function shWaitFor(cond: string) {
 	const tries = CEILING_MS / POLL_MS;
@@ -171,10 +171,14 @@ export async function untilVerdict(name: string) {
 		return check(name, pastStale());
 	}
 	let got: ReturnType<typeof check> | undefined;
-	await poll(() => {
-		got = check(name);
-		return got.status !== 2;
-	}, 250); // guess, #5529
+	await waitFor(
+		`${name}'s verdict`,
+		() => {
+			got = check(name);
+			return got.status !== 2;
+		},
+		250, // guess, #5529
+	);
 	return got as ReturnType<typeof check>;
 }
 

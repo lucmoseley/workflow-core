@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	ADMITTED_AUTH,
 	buildAuthStatusNodeBranch,
@@ -97,11 +97,11 @@ function seedUnprobed(agoMs: number) {
 const CEILING_MS = 10_000;
 // guess, #2819
 const POLL_MS = 100;
-const POLLS = CEILING_MS / POLL_MS;
-async function until(done: () => boolean) {
-	for (let i = 0; i < POLLS && !done(); i++)
-		await new Promise((res) => setTimeout(res, POLL_MS));
-}
+const until = (done: () => boolean) =>
+	vi.waitFor(() => expect(done()).toBe(true), {
+		timeout: CEILING_MS,
+		interval: POLL_MS,
+	});
 const untilProbed = (version: string) =>
 	until(
 		() => fs.existsSync(statePath()) && readState().last?.version === version,

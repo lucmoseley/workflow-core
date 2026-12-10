@@ -46,6 +46,7 @@ const lineCount = (file: string) =>
 const WAIT_BOUND_MS = 30_000;
 // guess: a twentieth of a 1 s pass, #4804
 const POLL_MS = 50;
+const WAIT = { timeout: WAIT_BOUND_MS, interval: POLL_MS };
 async function loopPasses(env: NodeJS.ProcessEnv, minute: string, n: number) {
 	const child = spawn("bash", [MEMWATCH], {
 		env: {
@@ -55,11 +56,14 @@ async function loopPasses(env: NodeJS.ProcessEnv, minute: string, n: number) {
 		},
 	});
 	try {
-		const deadline = Date.now() + WAIT_BOUND_MS;
-		while (lineCount(minute) < n) {
-			if (Date.now() > deadline) throw new Error(`pass ${n} never began`);
-			await setTimeout(POLL_MS);
-		}
+		await vi.waitFor(
+			() =>
+				expect(
+					lineCount(minute),
+					`pass ${n} never began`,
+				).toBeGreaterThanOrEqual(n),
+			WAIT,
+		);
 		return child.exitCode === null && child.signalCode === null;
 	} finally {
 		child.kill("SIGKILL");
@@ -473,7 +477,7 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 				MEMWATCH_WIN_OUT: out,
 				MEMWATCH_WIN_READ: fake,
 			});
-			for (let i = 0; i < 50 && !fs.existsSync(out); i++) await setTimeout(100);
+			await vi.waitFor(() => expect(fs.existsSync(out)).toBe(true), WAIT);
 			const [stamp, ...rest] = fs
 				.readFileSync(out, "utf8")
 				.trimEnd()
@@ -496,10 +500,10 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 				MEMWATCH_WIN_OUT: out,
 				MEMWATCH_WIN_READ: fake,
 			});
-			const deadline = Date.now() + WAIT_BOUND_MS;
-			while (!fs.existsSync(`${fake}.ran`) && Date.now() < deadline)
-				await setTimeout(POLL_MS);
-			expect(fs.existsSync(`${fake}.ran`)).toBe(true);
+			await vi.waitFor(
+				() => expect(fs.existsSync(`${fake}.ran`)).toBe(true),
+				WAIT,
+			);
 			// guess: one tr and one mv on a loaded machine, #4804
 			const writeSlackMs = 1000;
 			await setTimeout(writeSlackMs);
@@ -528,8 +532,10 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 					? fs.readFileSync(minute, "utf8").trimEnd().split("\n")
 					: [];
 			try {
-				for (let i = 0; i < 100 && read().length < 2; i++)
-					await setTimeout(100);
+				await vi.waitFor(
+					() => expect(read().length).toBeGreaterThanOrEqual(2),
+					WAIT,
+				);
 			} finally {
 				child.kill("SIGKILL");
 			}
@@ -710,10 +716,11 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch CPU trigger", () => {
 		const log = cpuLog();
 		const child = spawn("bash", [MEMWATCH], { env: buildCpuEnv(log, env) });
 		const read = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "");
-		const deadline = Date.now() + WAIT_BOUND_MS;
-		while (Date.now() < deadline && !until.test(read()))
-			await setTimeout(POLL_MS);
-		child.kill("SIGKILL");
+		try {
+			await vi.waitFor(() => expect(read()).toMatch(until), WAIT);
+		} finally {
+			child.kill("SIGKILL");
+		}
 		return { out: read() };
 	}
 
@@ -820,18 +827,20 @@ describe
 			});
 			const read = () =>
 				fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
-			const waitFor = async (re: RegExp) => {
-				const deadline = Date.now() + 15_000;
-				while (Date.now() < deadline && !re.test(read())) await setTimeout(250);
-			};
+			const untilLogged = (re: RegExp) =>
+				// guess: several 1 s passes on a loaded machine, #7389
+				vi.waitFor(() => expect(read()).toMatch(re), {
+					timeout: 15_000,
+					interval: 250,
+				});
 			const spinners = [0, 1].map(() =>
 				spawn("sh", ["-c", "while :; do :; done"], { env: UNTRACED_ENV }),
 			);
 			try {
-				await waitFor(/sched clock: frozen/);
+				await untilLogged(/sched clock: frozen/);
 				fs.rmSync(link);
 				fs.symlinkSync(CGROUP_ROOT, link);
-				await waitFor(/sched clock: running/);
+				await untilLogged(/sched clock: running/);
 			} finally {
 				for (const s of spinners) s.kill("SIGKILL");
 				child.kill("SIGKILL");
@@ -1030,17 +1039,19 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 	) {
 		const child = spawn("bash", [MEMWATCH], { env });
 		try {
-			const deadline = Date.now() + FIRE_BOUND_MS;
-			while (Date.now() < deadline && !until()) await setTimeout(100);
+			await vi.waitFor(() => expect(until()).toBe(true), {
+				timeout: FIRE_BOUND_MS,
+				interval: 100,
+			});
 		} finally {
 			child.kill("SIGKILL");
 		}
 	}
-	async function settles(check: () => boolean) {
-		const deadline = Date.now() + SETTLE_BOUND_MS;
-		while (Date.now() < deadline && !check()) await setTimeout(50);
-		return check();
-	}
+	const settles = (check: () => boolean) =>
+		vi.waitFor(() => expect(check()).toBe(true), {
+			timeout: SETTLE_BOUND_MS,
+			interval: 50,
+		});
 	const running = (pattern: string) => {
 		try {
 			return Number(
@@ -1075,7 +1086,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 				expect(line.argv).toBe(argv);
 				expect(line.size).toBe(40);
 				expect(line.killed).toHaveLength(40);
-				expect(await settles(() => !line.killed.some(alive))).toBe(true);
+				await settles(() => !line.killed.some(alive));
 				expect(line.procs).toBeGreaterThan(40);
 				expect(line.parents.map((p) => p.kids)).toContain(1);
 				expect(fs.readFileSync(log, "utf8")).toMatch(
@@ -1175,7 +1186,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 				const [line] = firings(runaway);
 				expect(line.argv).toBe(seeded);
 				expect(line.killed.length).toBeGreaterThanOrEqual(30);
-				expect(await settles(() => running(`^${seeded}$`) === 0)).toBe(true);
+				await settles(() => running(`^${seeded}$`) === 0);
 			});
 		},
 		SCOPE_S * 1000,
@@ -1200,7 +1211,7 @@ describe.skipIf(!hasScope).concurrent("memwatch process runaway", () => {
 					expect(running(`^/mnt/c/Program Files/claude.exe ${seconds}`)).toBe(
 						60,
 					);
-					expect(await settles(() => running(`^${plain}`) === 0)).toBe(true);
+					await settles(() => running(`^${plain}`) === 0);
 					const after = logs();
 					await firePass(after.log, after.runaway, seconds);
 					const [only] = firings(after.runaway);

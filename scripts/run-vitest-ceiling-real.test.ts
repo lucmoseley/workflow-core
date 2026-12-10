@@ -73,10 +73,11 @@ describe("the suite ceiling", () => {
 			expect(pgid).toBe(child);
 			expect(Number.isInteger(deadline)).toBe(true);
 			expect(fs.existsSync(deadlineFile)).toBe(false);
-			const by = Date.now() + 10_000;
-			while (!(isDead(child) && isDead(grandchild)) && Date.now() < by)
-				await new Promise((r) => setTimeout(r, 50));
-			expect([isDead(child), isDead(grandchild)]).toEqual([true, true]);
+			// guess: far past a killed group's reaping on a loaded machine, #7389
+			await vi.waitFor(
+				() => expect([isDead(child), isDead(grandchild)]).toEqual([true, true]),
+				{ timeout: 10_000, interval: 50 },
+			);
 		});
 	});
 });

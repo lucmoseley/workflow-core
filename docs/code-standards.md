@@ -38,6 +38,7 @@ The core's own primitives, beside the base's table.
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
+| Waiting in a test for a condition | `vi.waitFor`, its callback asserting the condition and its `timeout` carrying a derivation; `waitFor` in `scripts/lib/bg-run-testkit.ts` for a bg-run test; `waitFor` in `scripts/lib/process-fixture.ts`, its answer asserted, where the test stays synchronous | `scripts/run-vitest-reparented.test.ts` | §LX1 | Standards axis criterion |
 
 ## Local rules
 
@@ -98,6 +99,12 @@ Outside it: a pattern that finds mentions mid-line or in a quoted span, such as 
 **Every code kind but shell and Python.** A synchronous child given `input` that exits before reading it all comes back with an EPIPE `error` beside the status it really ended with. Code that reads `.error` before the status spawns through `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js`, which strip it, or wraps its `spawnSync` in `withoutLateEpipe` from `scripts/lib/child-failure.js`. A bare `spawnSync` given `input` whose `.error` reads as "could not run" is the breach (#7384).
 
 Outside it: code that judges the status before `.error`; an async `spawn`; and a sweep whose verdict must cover every byte it is fed, where a child that stops reading has not swept, such as `scripts/lib/jev-gateway.js`'s secret sweep.
+
+### §LX1 · A test waits for a condition through the one waiter — **hard**
+
+**Test code.** A test that waits for a condition calls `vi.waitFor` with a callback that asserts it, so a timeout fails on the condition's own message, and a `timeout` that carries its derivation (§G2); in a bg-run test, `waitFor` in `scripts/lib/bg-run-testkit.ts`, which wraps it; in a test that stays synchronous, `waitFor` in `scripts/lib/process-fixture.ts`, its answer asserted. A hand-written `Date.now()` deadline loop or counted sleep loop is the breach: each picks its own limit, and one that returns quietly on timeout turns it into a misleading assertion later (#7389).
+
+Outside it: a busy-spin waiting for the clock to tick, not for a condition, such as `scripts/lib/cpu-sample.test.ts`'s; and a stub program held in a string and run as its own process, such as the child in `scripts/lib/arbiter-locks.test.ts` or a `shWaitFor` command.
 
 ---
 
