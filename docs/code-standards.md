@@ -34,7 +34,8 @@ The core's own primitives, beside the base's table.
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Checking the shape of an untyped value read from JSON | `isObject`, `isStrings` and `isStringRecord` in `scripts/lib/json-shape.mts`; a reader there such as `asObject`, `objectsIn`, `stringMembers` or `stringRecord` to keep what fits, `objectOrThrow` or `objectsOrThrow` to refuse what does not | `scripts/lib/arbiter-records.js` | §LG7 | Standards axis criterion |
 | Passing a child's ending on as an exit status | `childStatus` in `scripts/lib/signal-status.js`, 128+n for a signal; `statusSignal` there to read one back | `scripts/queue-run.js` | §LG8 | Standards axis criterion |
-| Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG9 | Standards axis criterion |
+| Reading a `**Label:**` marker line in an issue, comment, commit message or tracked file | `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js`, passing the marker's value grammar, its flags and any bullet `lead` | `scripts/resolve-ticket.js` | §LG9 | Standards axis criterion |
+| Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG10 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 
@@ -86,7 +87,13 @@ Outside it: a test for any non-null object, arrays included, such as reading a f
 
 Outside it: a child whose kill is the caller's own ending, such as `scripts/lib/chrome-child.js`'s; code that reads `signal` before the fallback; and `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504).
 
-### §LG9 · A numeric tunable read from the environment goes through the one reader — **hard**
+### §LG9 · A marker line is read through the one reader — **hard**
+
+**Every code kind but shell.** Code that reads a `**Label:**` marker line in an issue, comment, commit message or tracked file builds its regex with `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js`, which anchors it at a line head indented 0–3 (CommonMark §4.4). A hand-written `\*\*Label:\*\*` reader regex is the breach (#7385).
+
+Outside it: a pattern that finds mentions mid-line or in a quoted span, such as `scripts/lib/review-findings.js`'s record heads, read after `maskMentions`, and `scripts/lib/ticketed-tags.js`'s `HEADS`; a grammar where the bold is optional, such as `scripts/lib/hand-off.js`'s fields; and `docs/doc-map.md`'s bullet grammar (`scripts/check-doc-map.js`, `scripts/lib/doc-map.js`).
+
+### §LG10 · A numeric tunable read from the environment goes through the one reader — **hard**
 
 **Every code kind but shell and Python.** Code that reads a number from an environment variable to override a default calls `envNumber` in `scripts/lib/env-number.mts`, its floor picked from how the value is used: `allowZero` where 0 means none, as a test's sleep does. A hand-written `Number(process.env.X)` with `||`, `??` or its own range test is the breach (#7386).
 

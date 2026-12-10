@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
+const { buildLineRe } = require("./marker-line.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { declaresLadder, ladderPath } = require("./workflow-core-config.js");
 const { caught } = require("./caught.js");
@@ -71,7 +72,7 @@ function parseSectionLines(text) {
 
 /** @param {string[]} lines @param {string} key */
 const field = (lines, key) => {
-	const re = new RegExp(`^[-*]\\s+\\*\\*${key}:\\*\\*\\s*(.+?)\\s*$`);
+	const re = buildLineRe(key, String.raw`(.+?)\s*$`, "", String.raw`[-*]\s+`);
 	for (const line of lines) {
 		const m = re.exec(line);
 		if (m) return requiredGroup(m, 1, re);

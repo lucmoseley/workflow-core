@@ -146,6 +146,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/machine-mirrored-rules.js",
 			"lib/machine-setting.js",
 			"lib/main-checkout.js",
+			"lib/marker-line.js",
 			"lib/marker-root.js",
 			"lib/meminfo.js",
 			"lib/merge-heads.js",
