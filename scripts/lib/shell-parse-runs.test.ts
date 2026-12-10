@@ -715,6 +715,44 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		]);
 	});
 
+	it.each([
+		[["sh", "-c", "find . -exec tsc \\;"], [["tsc"]]],
+		[
+			["sh", "-c", "find . -exec tsc \\; -exec rm {} \\;"],
+			[["tsc"], ["rm", "{}"]],
+		],
+	])(
+		"ends an argv's script find -exec at its \\;, %j (#7495)",
+		(argv, runs) => {
+			expect(
+				unwrapArgv(argv)
+					.slice(1)
+					.map((r) => r.words),
+			).toEqual(runs);
+		},
+	);
+
+	it("keeps an argv's \\; word as written, ending no find -exec (#7495)", () => {
+		const argv = ["find", ".", "-exec", "tsc", "\\;"];
+		expect(unwrapArgv(argv).map((r) => r.words)).toEqual([argv]);
+	});
+
+	it.each([
+		[
+			["sh", "-c", "cd a\\ b && tsc"],
+			["cd", "a b"],
+		],
+		[
+			["npx", "t\\sc"],
+			["npx", "t\\sc"],
+		],
+	])(
+		"reads an argv's backslash as the shell would, %j (#7495)",
+		(argv, run) => {
+			expect(unwrapArgv(argv)[0]?.words).toEqual(run);
+		},
+	);
+
 	it("moves an argv's find -execdir to the parent of a $ start dir (#7256)", () => {
 		const runs = unwrapArgv(["find", "$D/y", "-execdir", "tsc", ";"]);
 		expect(tscDirs(runs)).toContainEqual(["$D"]);
