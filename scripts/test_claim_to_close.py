@@ -249,6 +249,43 @@ def test_tests_run_while_the_axes_read_are_not_review_blocked(tmp_path, monkeypa
     assert (row["review_span_min"], row["review_blocked_min"]) == (6.5, 2.5)
 
 
+def test_an_idle_wait_on_a_subagent_that_is_no_reviewer_is_not_review_blocked(
+    tmp_path, monkeypatch
+):
+    reader = (
+        "c7",
+        "Agent",
+        {
+            "subagent_type": "concision-reader",
+            "description": "Concision",
+            "run_in_background": True,
+        },
+    )
+    notif = "<task-notification>\n<tool-use-id>c7</tool-use-id>\n</task-notification>"
+    peer = {
+        "type": "attachment",
+        "timestamp": stamp(530),
+        "attachment": {
+            "type": "queued_command",
+            "origin": {"kind": "peer"},
+            "prompt": "hello",
+        },
+    }
+    records = background_review_session(
+        [
+            assistant(410, "m7", reader),
+            result(412, "c7", "Async agent launched"),
+            assistant(420, "m8", stop="end_turn"),
+            {"type": "user", "timestamp": stamp(500), "message": {"content": notif}},
+            assistant(510, "m10", stop="end_turn"),
+            peer,
+            assistant(540, "m11", stop="end_turn"),
+        ]
+    )
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert row["review_blocked_min"] == 1.0
+
+
 def test_tests_sent_beside_a_foreground_reviewer_are_not_review_blocked(
     tmp_path, monkeypatch
 ):

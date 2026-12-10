@@ -221,7 +221,6 @@ class Session:
         self.uses = []
         self.results = {}
         self.notifs = []
-        self.review_waits = set()
 
     def feed(self, line, r):
         if line.startswith(SKIP_PREFIXES) or r.get("isSidechain"):
@@ -288,10 +287,6 @@ class Session:
                 cls = self.bgruns.get(mw.group(1), "waits")
             elif "landing-status.js" in cmd and cls == "repo_scripts_other":
                 cls = "commit_landing"
-        if (is_reviewer(name, key) and not inp.get("run_in_background")) or (
-            name == "Bash" and REVIEW_WATCH.search(cmd)
-        ):
-            self.review_waits.add(b["id"])
         self.tools[b["id"]] = {
             "cls": cls,
             "start": ts,
@@ -299,6 +294,8 @@ class Session:
             "bg": bool(inp.get("run_in_background")),
             "name": name,
             "mid": mid,
+            "review": is_reviewer(name, key)
+            or bool(name == "Bash" and REVIEW_WATCH.search(cmd)),
         }
         if name != "Bash":
             return
@@ -481,7 +478,7 @@ def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
     return None, None
 
 
-def attribute(ev, tools, msgs, review_waits):
+def attribute(ev, tools, msgs):
     outstanding = set()
     pending_start = None
     idle = False
@@ -509,7 +506,7 @@ def attribute(ev, tools, msgs, review_waits):
                     _binding(outstanding, tools),
                     ts,
                     nts,
-                    outstanding <= review_waits,
+                    all(tools[t]["review"] and not tools[t]["bg"] for t in outstanding),
                 )
             )
             continue
@@ -524,7 +521,12 @@ def attribute(ev, tools, msgs, review_waits):
             tools=tools,
         )
         if decided:
-            segs.append(Segment(pending_start, nts, decided, mid))
+            review = (
+                nkind == "N"
+                and decided.startswith("bgwait:")
+                and (tools.get(ndata) or {}).get("review", False)
+            )
+            segs.append(Segment(pending_start, nts, decided, mid, review))
             pending_start = None
     return segs
 
@@ -580,7 +582,7 @@ def review_rounds(s, t0, t1):
 def review_blocked(segs, rounds):
     tot = 0.0
     for g in segs:
-        if g.review_wait or g.cls == "bgwait:subagent":
+        if g.review_wait:
             for st, en in rounds:
                 tot += max(0.0, min(g.end, en) - max(g.start, st))
     return tot
@@ -666,7 +668,7 @@ def session_rows(path, *, since, until, home, tally):
     claims = [c for c in s.claims if c[0] >= since]
     if not s.ev or not claims:
         return [], []
-    segs = attribute(s.ev, s.tools, s.msgs, s.review_waits)
+    segs = attribute(s.ev, s.tools, s.msgs)
     repo = repo_of(s.meta["cwd"], home)
     rows = []
     wins = windows_for(claims, s.closes, s.lands)
