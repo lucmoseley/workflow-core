@@ -220,7 +220,9 @@ describe("resolveCore's lookup order (#461)", () => {
 			mode: 0o755,
 		});
 		vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
-		onTestFinished(() => vi.unstubAllEnvs());
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
 		const thrown = (() => {
 			try {
 				resolve(root, { CLAUDE_CONFIG_DIR: configDir });
