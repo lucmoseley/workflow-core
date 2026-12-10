@@ -314,14 +314,15 @@ describe("after-commit type-checks by seed outcome (#7297)", () => {
 		);
 	});
 
-	it("leaves out a session's own run, a killed run and one outside the window, and counts unseeded rows apart", () => {
+	it("leaves out a session's own run, a joined run and one outside the window, and counts unseeded and unopened rows apart", () => {
 		ran("seeded", false, { background: false });
 		ran("seeded", false, { reason: "killed" });
 		ran("seeded", false, { at: NOW - 2 * DAY });
+		ran("seeded", false, { joined: { pid: 9, session: "a" } });
 		ran(undefined, false);
 		const out = dryRun();
 		expect(out).toContain(
-			"| --- | --- | --- |\n\n1 more logged no seed outcome.",
+			"| --- | --- | --- |\n\n1 more logged no seed outcome.\n\n1 more never opened: killed or timed out.",
 		);
 	});
 });

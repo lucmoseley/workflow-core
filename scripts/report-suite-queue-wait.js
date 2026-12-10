@@ -173,16 +173,22 @@ const hours = (s) => (s / 3600).toFixed(1);
  * @param {QueueExit[]} exits
  * @param {number} from
  * @param {number} to
- * @returns {{ rows: string[], unseeded: number }}
+ * @returns {{ rows: string[], unseeded: number, unopened: number }}
  */
 function seedTable(exits, from, to) {
 	/** @type {Map<string, { cold: number, warm: number }>} */
 	const by = new Map();
 	let unseeded = 0;
+	let unopened = 0;
 	for (const e of exits) {
 		const at = Date.parse(e.at);
-		if (!isBackground(e) || e.kind !== "tsc" || e.reason !== "opened") continue;
+		if (!isBackground(e) || e.kind !== "tsc" || e.joined !== undefined)
+			continue;
 		if (at < from || at > to) continue;
+		if (e.reason !== "opened") {
+			unopened++;
+			continue;
+		}
 		if (e.seed === undefined) {
 			unseeded++;
 			continue;
@@ -195,7 +201,7 @@ function seedTable(exits, from, to) {
 	const rows = [...by]
 		.sort((a, b) => b[1].cold - a[1].cold)
 		.map(([seed, n]) => `| \`${seed}\` | ${n.cold} | ${n.warm} |`);
-	return { rows, unseeded };
+	return { rows, unseeded, unopened };
 }
 
 /** @param {number} t */
@@ -294,7 +300,7 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 		"",
 		"## After-commit type-checks by seed outcome, last 24 h",
 		"",
-		"Each after-commit `tsc` run that opened, by what `scripts/lib/tsc-seed.mts` said before it ran (#7297).",
+		"Each after-commit `tsc` run that opened, by what `scripts/lib/tsc-seed.mts` said before it ran, a run that joined another's left out (#7297).",
 		"",
 		"| Seed outcome | Cold | Warm |",
 		"| --- | --- | --- |",
@@ -302,6 +308,11 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 		...(seeds.unseeded
 			? ["", `${seeds.unseeded} more logged no seed outcome.`]
 			: []),
+		...(seeds.unopened
+			? ["", `${seeds.unopened} more never opened: killed or timed out.`]
+			: []),
+		"",
+		`Over any window: \`jq -r 'select(.background and .kind == "tsc" and .reason == "opened" and .joined == null and .seed and .at >= "<from>" and .at < "<to>") | [.seed, (if .warm then "warm" else "cold" end)] | @tsv' .suite-queue-exits.jsonl | sort | uniq -c\`, in the markers directory.`,
 		"",
 		"## Waits that found nothing to test, last 24 h",
 		"",

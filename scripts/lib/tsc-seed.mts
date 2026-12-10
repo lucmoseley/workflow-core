@@ -32,6 +32,10 @@ interface Entry {
 	files: string[];
 }
 
+export const NO_STORE = "no store";
+
+export type SeedOutcome = Seeded["outcome"] | typeof NO_STORE;
+
 type Seeded =
 	| {
 			outcome:

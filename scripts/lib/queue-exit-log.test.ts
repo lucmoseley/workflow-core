@@ -130,54 +130,44 @@ describe("queueExitLogPath", () => {
 	});
 });
 
+const loggedAs = (kind = "tsc") => {
+	const file = path.join(tmp(), "log.jsonl");
+	queueExitLogger({
+		file,
+		kind,
+		session: "s",
+		label: "t",
+		err: { write: () => true },
+	})("opened", 1000);
+	return read(file)[0];
+};
+
 describe("queueExitLogger's background field (#6384)", () => {
 	afterEach(() => vi.unstubAllEnvs());
-	const logged = () => {
-		const file = path.join(tmp(), "log.jsonl");
-		queueExitLogger({
-			file,
-			kind: "tsc",
-			session: "s",
-			label: "t",
-			err: { write: () => true },
-		})("opened", 1000);
-		return read(file)[0];
-	};
 
 	it("writes background: true under the after-commit run's switch", () => {
 		vi.stubEnv("WFC_QUEUE_BACKGROUND", "1");
-		expect(logged()).toMatchObject({ kind: "tsc", background: true });
+		expect(loggedAs()).toMatchObject({ kind: "tsc", background: true });
 	});
 
 	it("writes no background field on a session's own run", () => {
 		vi.stubEnv("WFC_QUEUE_BACKGROUND", undefined);
-		expect(logged()).not.toHaveProperty("background");
+		expect(loggedAs()).not.toHaveProperty("background");
 	});
 });
 
 describe("queueExitLogger's seed field (#7297)", () => {
 	afterEach(() => vi.unstubAllEnvs());
-	const logged = (kind: string) => {
-		const file = path.join(tmp(), "log.jsonl");
-		queueExitLogger({
-			file,
-			kind,
-			session: "s",
-			label: "t",
-			err: { write: () => true },
-		})("opened", 1000);
-		return read(file)[0];
-	};
 
 	it("writes the after-commit run's seed outcome on a tsc row", () => {
 		vi.stubEnv("WFC_TSC_SEED", "too many typed files");
-		expect(logged("tsc")).toMatchObject({ seed: "too many typed files" });
+		expect(loggedAs("tsc")).toMatchObject({ seed: "too many typed files" });
 	});
 
 	it("writes none on another kind's row, nor without the outcome", () => {
 		vi.stubEnv("WFC_TSC_SEED", "seeded");
-		expect(logged("bare")).not.toHaveProperty("seed");
+		expect(loggedAs("bare")).not.toHaveProperty("seed");
 		vi.stubEnv("WFC_TSC_SEED", undefined);
-		expect(logged("tsc")).not.toHaveProperty("seed");
+		expect(loggedAs("tsc")).not.toHaveProperty("seed");
 	});
 });
