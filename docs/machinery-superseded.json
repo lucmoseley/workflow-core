@@ -2876,5 +2876,37 @@
 				"scanned": true
 			}
 		]
+	},
+	"suite-peak-charge": {
+		"needles": [
+			{
+				"needle": "1929 MB",
+				"scanned": true
+			},
+			{
+				"needle": "1,929 MB",
+				"scanned": true
+			}
+		],
+		"allowlist": [
+			{
+				"path": "migrations/v3.2.3.md",
+				"anchors": [
+					{
+						"anchor": "its own measured whole-run peak, or 1,929 MB under 10",
+						"needle": "1,929 MB"
+					}
+				]
+			},
+			{
+				"path": "scripts/instruction-surface-anchors.json",
+				"anchors": [
+					{
+						"anchor": "less 1929 MB the queues",
+						"needle": "1929 MB"
+					}
+				]
+			}
+		]
 	}
 }
