@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const os = require("node:os");
 const { capture } = require("./lib/check-sink.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -104,7 +105,7 @@ function writeAt(root) {
 		fs.existsSync(path.join(root, ENTRY)),
 	);
 	if (normalised.drift.length > 0)
-		fs.writeFileSync(
+		writeFileAtomic(
 			path.join(root, SELF_PLUGIN_HOOKS),
 			`${JSON.stringify({ hooks: normalised.hooks }, null, "\t")}\n`,
 		);

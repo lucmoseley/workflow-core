@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { markersDir } = require("./marker-root.js");
 const {
@@ -1039,7 +1040,7 @@ const buildPragmaRefusal = (files) =>
 function writeCachedHandoff(cached, file, err = process.stderr) {
 	if (cached === null) return null;
 	try {
-		fs.writeFileSync(file, JSON.stringify(cached));
+		writeFileAtomic(file, JSON.stringify(cached));
 		return { [CACHED_ENV]: file };
 	} catch (e) {
 		err.write(

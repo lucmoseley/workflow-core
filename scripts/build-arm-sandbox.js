@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
@@ -386,7 +387,7 @@ function pointDeclaredSelfMarketplace(settingsFile, dir) {
 	);
 	if (!declared) return;
 	declared.source = { ...asObject(declared.source), path: dir };
-	fs.writeFileSync(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
+	writeFileAtomic(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
 }
 
 /**
@@ -417,7 +418,7 @@ function pointSelfPlugin(configDir, clone) {
 		...pointed,
 		source: { ...asObject(entry.source), ...pointed.source },
 	};
-	fs.writeFileSync(knownFile, `${JSON.stringify(known, null, 2)}\n`);
+	writeFileAtomic(knownFile, `${JSON.stringify(known, null, 2)}\n`);
 	const installedFile = path.join(
 		configDir,
 		"plugins",
@@ -431,7 +432,7 @@ function pointSelfPlugin(configDir, clone) {
 	if (Array.isArray(records)) {
 		for (const r of objectsIn(records))
 			if (r.installPath === was) r.installPath = dir;
-		fs.writeFileSync(installedFile, `${JSON.stringify(installed, null, 2)}\n`);
+		writeFileAtomic(installedFile, `${JSON.stringify(installed, null, 2)}\n`);
 	}
 	return { dir };
 }

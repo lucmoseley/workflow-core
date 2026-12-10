@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { fileThrough } = require("./file-through.js");
 const { findFiledLine } = require("./filed-line.js");
@@ -123,7 +124,7 @@ function fileIncidents({
 				code = 1;
 				continue;
 			}
-			fs.writeFileSync(
+			writeFileAtomic(
 				markerFile,
 				`${JSON.stringify({ ...readMarker(markerFile), [title]: n })}\n`,
 			);

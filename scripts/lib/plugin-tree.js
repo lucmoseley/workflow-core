@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { builtinModules } = require("node:module");
 const { exemptHint } = require("./exempt-markers.js");
@@ -704,7 +705,7 @@ function writeManifest(root, out) {
 	if (read.state === "absent") return;
 	if (read.state === "unreadable") throw read.error;
 	const engines = asObject(JSON.parse(read.data))?.engines;
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(out, ENGINES),
 		`${JSON.stringify({ engines }, null, "\t")}\n`,
 	);

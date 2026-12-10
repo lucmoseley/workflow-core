@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { asObject, objectsIn } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
@@ -259,7 +260,7 @@ function mergeRegistry(from, to, rel, ctx) {
 		const pre = unique(path.join(ctx.canonical, BACKUP, rel));
 		fs.mkdirSync(path.dirname(pre), { recursive: true });
 		fs.copyFileSync(to, pre);
-		fs.writeFileSync(to, `${JSON.stringify(merged, null, 2)}\n`);
+		writeFileAtomic(to, `${JSON.stringify(merged, null, 2)}\n`);
 		return true;
 	} catch {
 		return false;

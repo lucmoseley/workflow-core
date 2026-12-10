@@ -1,6 +1,7 @@
 const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const os = require("node:os");
 const path = require("node:path");
 const {
@@ -241,7 +242,7 @@ function probeLines(dir, main, { own, landed }) {
 			};
 		scratch = fs.mkdtempSync(path.join(os.tmpdir(), "settings-probe-"));
 		const input = path.join(scratch, "input.json");
-		fs.writeFileSync(
+		writeFileAtomic(
 			input,
 			JSON.stringify({ session_id: sid, cwd: dir, ...PROBE_CALL }),
 		);

@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, ignoreFailure } = require("./caught.js");
 const {
 	asObject,
@@ -667,8 +668,7 @@ function queueJoin({
 	const files = part ? weight?.resolvedFiles : undefined;
 	const file = path.join(queueDir, `${QUEUE_PREFIX}${pid}.json`);
 	try {
-		queueFs.mkdirSync(queueDir, { recursive: true });
-		queueFs.writeFileSync(
+		writeFileAtomic(
 			file,
 			JSON.stringify({
 				pid,
@@ -682,6 +682,7 @@ function queueJoin({
 				...holder,
 				session: placeSession ?? undefined,
 			}),
+			{ mkdir: true, fs: queueFs },
 		);
 		return { file, placeSession };
 	} catch {
@@ -701,7 +702,7 @@ function stampMarker(file, fields, { queueFs = fs }) {
 			...fields,
 		};
 		for (const stamp of MARKER_STAMPS) if (!record[stamp]) delete record[stamp];
-		queueFs.writeFileSync(file, JSON.stringify(record));
+		writeFileAtomic(file, JSON.stringify(record), { fs: queueFs });
 	});
 }
 

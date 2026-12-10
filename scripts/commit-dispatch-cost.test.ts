@@ -53,6 +53,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/arbiter-core.js",
 			"lib/arbiter-proc.js",
 			"lib/assignment-word.js",
+			"lib/atomic-write.js",
 			"lib/backtick-run.js",
 			"lib/biome-allowlist.js",
 			"lib/bracket-units.js",
