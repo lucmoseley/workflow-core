@@ -538,14 +538,14 @@ function editIssueBody({
 			`attempts must be a positive whole number: ${attempts}`,
 		);
 
-	/** @param {string} body #7474 */
-	const posted = (body) => foldPostedText(transform(body));
+	/** @param {string} body */
+	const asPosted = (body) => foldPostedText(transform(body));
 	const run = () => {
 		const before = fetchBody(issue, repo);
 		let current = before;
 
-		const once = posted(current);
-		const twice = posted(once);
+		const once = asPosted(current);
+		const twice = asPosted(once);
 		if (once !== twice)
 			throw new CallerError(
 				"transform is not idempotent — applying it twice differs from once, " +
@@ -569,7 +569,7 @@ function editIssueBody({
 		for (let n = 1; n <= attempts; n++) {
 			writeBody(issue, repo, desired);
 			current = fetchBody(issue, repo);
-			const reapplied = posted(current);
+			const reapplied = asPosted(current);
 			if (reapplied === current)
 				return { changed: true, attempts: n, body: current, before, base };
 			desired = reapplied;

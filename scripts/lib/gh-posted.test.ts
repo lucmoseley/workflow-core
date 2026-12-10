@@ -101,6 +101,14 @@ describe("the one fold before gh sees a posted body (#7474)", () => {
 		expect(sent()).toContain(`--body\n${FOLDED}\n`);
 	});
 
+	it("reads a review's --comment as a switch, folding the body after it", () => {
+		const { args } = foldPostedCall(
+			["pr", "review", "7", "--comment", "--body", unfolded()],
+			{},
+		);
+		expect(args).toEqual(["pr", "review", "7", "--comment", "--body", FOLDED]);
+	});
+
 	it("leaves a read untouched", () => {
 		const args = ["issue", "view", "7", "-c", unfolded()];
 		expect(foldPostedCall(args, {}).args).toBe(args);

@@ -11,14 +11,8 @@ const WRITE_VERBS = new Set([
 	"review",
 	"merge",
 ]);
-const TEXT_FLAGS = new Set([
-	"--body",
-	"-b",
-	"--title",
-	"-t",
-	"--comment",
-	"-c",
-]);
+const TEXT_FLAGS = new Set(["--body", "-b", "--title", "-t"]);
+const CLOSE_TEXT_FLAGS = new Set([...TEXT_FLAGS, "--comment", "-c"]);
 const FILE_FLAGS = new Set(["--body-file", "-F"]);
 const FIELD_FLAGS = new Set(["-f", "--raw-field", "-F", "--field"]);
 const TYPED_FIELD_FLAGS = new Set(["-F", "--field"]);
@@ -47,7 +41,6 @@ interface Flag {
 	joined: boolean;
 }
 
-/** #7474 */
 export function foldPostedCall<O extends PostOpts>(
 	args: string[],
 	opts: O,
@@ -83,7 +76,15 @@ function pickFolder(group: string, verb: string): Folder | null {
 	if (group === "workflow" && verb === "run")
 		return { fields: ANY_FIELD, fold: foldField };
 	if ((group === "issue" || group === "pr") && WRITE_VERBS.has(verb))
-		return { fields: POSTED_FIELD, fold: foldIssueFlag };
+		return {
+			fields: POSTED_FIELD,
+			fold: (call, flag) =>
+				foldIssueFlag(
+					call,
+					flag,
+					verb === "close" ? CLOSE_TEXT_FLAGS : TEXT_FLAGS,
+				),
+		};
 	return null;
 }
 
@@ -109,8 +110,12 @@ function put(call: Call, flag: Flag, value: string): Call {
 	return { ...call, words };
 }
 
-function foldIssueFlag(call: Call, flag: Flag): Call | null {
-	if (TEXT_FLAGS.has(flag.name)) return put(call, flag, call.fold(flag.value));
+function foldIssueFlag(
+	call: Call,
+	flag: Flag,
+	texts: Set<string>,
+): Call | null {
+	if (texts.has(flag.name)) return put(call, flag, call.fold(flag.value));
 	if (!FILE_FLAGS.has(flag.name)) return null;
 	if (flag.value === "-") return foldInput(call);
 	const folded = foldFile(call, flag.value);
@@ -137,8 +142,8 @@ function foldField(call: Call, flag: Flag): Call | null {
 	return { ...call, words };
 }
 
-function foldFile(call: Call, at: string): string | null {
-	const text = fs.readFileSync(path.resolve(call.cwd, at), "utf8");
+function foldFile(call: Call, file: string): string | null {
+	const text = fs.readFileSync(path.resolve(call.cwd, file), "utf8");
 	const folded = call.fold(text);
 	return folded === text ? null : folded;
 }
