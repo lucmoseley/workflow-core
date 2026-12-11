@@ -4345,6 +4345,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {string} fallbackCwd
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
+ * @property {boolean} [bareAssignments]
  * @property {boolean} [typedArgs] - #6827
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
@@ -5943,11 +5944,10 @@ function moveCwd(walk, words, segIdx) {
  * @returns {import("./shell-dirs.js").Resolved | null}
  */
 function cdResolved(walk, words, segIdx) {
-	const {
-		head,
-		rest: [arg],
-	} = splitHead(words, "cdResolved");
+	const { head, rest } = splitHead(words, "cdResolved");
 	const texts = literalTexts(words, walk.scope.spans);
+	// #7420
+	const arg = texts[1] === "--" ? rest[1] : rest[0];
 	if (
 		isCwdLosingCommand(texts) ||
 		isShadowed(
@@ -6027,6 +6027,14 @@ const buildReplay = ({ everyPass }) =>
 		: null;
 
 /**
+ * @param {Pick<WalkBase, "bareRedirects" | "bareAssignments">} ports
+ * @param {number} redirs @param {number} assignments
+ */
+const isWalkedBare = (ports, redirs, assignments) =>
+	(ports.bareRedirects === true && redirs > 0) ||
+	(ports.bareAssignments === true && assignments > 0);
+
+/**
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
@@ -6079,7 +6087,7 @@ function walkNest(parsed, fn, ports, within) {
 			segIdx,
 		) => {
 			if (refused !== null) return;
-			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
+			if (!ran && !isWalkedBare(ports, redirs.length, assignEnd)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
 			const atCommand = keyword;
@@ -13687,25 +13695,6 @@ function callbackRead(word, skip, spans, settlers) {
 		: { text: `${read.text.slice(skip)} 0 ''`, unread: true };
 }
 
-/**
- * #6790
- * @param {string} text
- * @returns {ScriptRead | typeof NOT_EVAL}
- */
-function commandEvalText(text) {
-	const parsed = parseWithoutVars(text);
-	const at = parsed.segments.findIndex((seg) => !isMarkSegment(seg));
-	if (at < 0) return NOT_EVAL;
-	const cw = segmentWords(parsed, at);
-	const [run] = unwrap(cw.words.slice(cw.wi), parsed.spans, SHELLS);
-	return evalText(
-		{ words: run.words, launched: null },
-		parsed.spans,
-		LITERAL_SETTLERS,
-		{ keepUnsettled: true },
-	);
-}
-
 /** @typedef {{ text: string, unread: boolean } | { text: null, unread: true }} ScriptRead */
 
 /** @param {string[]} words @param {(word: string) => string | null} toText */
@@ -13896,7 +13885,6 @@ module.exports = {
 	runScripts,
 	settledWordText,
 	evalText,
-	commandEvalText,
 	LITERAL_SETTLERS,
 	ghRuns,
 	commitPathsArgs,
