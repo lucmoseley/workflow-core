@@ -10,7 +10,7 @@ import {
 	live,
 	readLockAt,
 	readLockedPaths,
-	seededWorktreesRepo,
+	seededRepo,
 	store,
 } from "./arbiter-testkit.ts";
 import { seenFrom } from "./core-path-testkit.ts";
@@ -307,7 +307,7 @@ describe("the snapshot sweep — per-session state goes with the session (mantah
 describe("the tier scan, one session in two worktrees — a baseline per tree (#7367)", () => {
 	const rel = "scripts/evidence-audit.py";
 	let wt = "";
-	const withWorktree = seededWorktreesRepo({ [rel]: "seeded\n" }, ["s1"]);
+	const withWorktree = seededRepo({ [rel]: "seeded\n" }, { worktrees: ["s1"] });
 
 	beforeEach(() => {
 		withWorktree.instantiate(sb.repo);

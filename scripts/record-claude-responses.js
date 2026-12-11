@@ -188,11 +188,10 @@ async function resumeRemoved(sessionId, original) {
 		(rec) => rec?.state !== "working",
 		"still working",
 	);
-	for (const cmd of ["stop", "rm"]) {
-		const r = claude([cmd, original]);
-		if (r.status !== 0)
-			throw new Error(`could not ${cmd} ${original}: ${r.stderr.trim()}`);
-	}
+	await stop(original);
+	const removed = claude(["rm", original]);
+	if (removed.status !== 0)
+		throw new Error(`could not rm ${original}: ${removed.stderr.trim()}`);
 	const r = resume(sessionId, original, false, [
 		"--name",
 		OWN_ID_NAME,
@@ -284,6 +283,21 @@ function attachExits(id) {
 		offTerminal: { status: offTerminal.status },
 		onTerminal: { status: onTerminal.status },
 	};
+}
+
+// #7720
+/** @param {string} id */
+async function stop(id) {
+	const r = claude(["stop", id]);
+	if (r.status !== 0)
+		throw new Error(`could not stop ${id}: ${r.stderr.trim()}`);
+	await until(
+		id,
+		id,
+		(row) => row === undefined,
+		"still listed after its stop",
+	);
+	return r;
 }
 
 /** @param {string[]} ids */
@@ -459,17 +473,11 @@ async function main() {
 		started.push(copy.startedAs);
 		await settled(original, original);
 		await settled(copy.startedAs, original);
-		const stopped = claude(["stop", original]);
-		if (stopped.status !== 0)
-			throw new Error(`could not stop ${original}: ${stopped.stderr.trim()}`);
+		const stopped = await stop(original);
 		const noJob = claude(["stop", NO_JOB]);
 		const woke = resume(working.sessionId, original, false);
 		await settled(woke.startedAs, original);
-		const stoppedAgain = claude(["stop", original]);
-		if (stoppedAgain.status !== 0)
-			throw new Error(
-				`could not stop ${original}: ${stoppedAgain.stderr.trim()}`,
-			);
+		await stop(original);
 		fs.rmSync(jobDirPath(configDir(), original), { recursive: true });
 		const continued = resume(working.sessionId, original, false);
 		await settled(continued.startedAs, original);

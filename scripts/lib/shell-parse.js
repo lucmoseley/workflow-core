@@ -4442,7 +4442,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {string} path
  */
 
-/** @typedef {{ creates?: boolean }} TargetOpts */
+/** @typedef {{ creates?: boolean, redirects?: boolean }} TargetOpts */
 
 /**
  * @typedef {object} WriteTarget
@@ -12592,7 +12592,12 @@ function recordAssignment(scope, name, val) {
  * @param {TargetOpts} [opts]
  * @returns {WriteTarget[]}
  */
-function writeTargets(words, redirects, ctx, { creates = false } = {}) {
+function writeTargets(
+	words,
+	redirects,
+	ctx,
+	{ creates = false, redirects: withRedirects = true } = {},
+) {
 	/** @type {WriteTarget[]} */
 	const rows = [];
 	let route = "redirect";
@@ -12600,18 +12605,69 @@ function writeTargets(words, redirects, ctx, { creates = false } = {}) {
 	const add = (mode, target, path = ctx.resolveAbs(target)) => {
 		rows.push({ mode, route, target, path });
 	};
-	for (const r of redirects)
-		if (isWriteRedirect(r.kind)) add("write", r.target, r.path);
+	if (withRedirects)
+		for (const r of redirects)
+			if (isWriteRedirect(r.kind)) add("write", r.target, r.path);
 	const [command, ...args] = words;
 	if (command === undefined) return rows;
 	const head = literal(command, ctx.spans);
 	if (!head.known) return rows;
 	const base = basename(head.text);
-	const [sub] = args;
-	route = base === "git" && sub !== undefined ? `git ${sub}` : base;
+	if (base === "git") {
+		const git = gitRunAt(words, ctx);
+		const [sub] = git.args;
+		route = sub === undefined ? base : `git ${typedText(sub, ctx)}`;
+		gitTargets(
+			git.args,
+			(mode, target, path = git.resolveAbs(target)) => add(mode, target, path),
+			ctx,
+		);
+		return rows;
+	}
+	route = base;
 	COMMAND_TARGETS.get(base)?.(args, add, ctx);
 	if (creates) CREATE_TARGETS.get(base)?.(args, add, ctx);
 	return rows;
+}
+
+/**
+ * #7678
+ * @param {string[]} words @param {TargetCtx} ctx
+ */
+function gitRunAt(words, ctx) {
+	/** @type {string[]} */
+	const dirs = [];
+	const at = stepGitOptions(words, ctx.spans, (w, next) => {
+		if (w === "-C" && next !== undefined) dirs.push(next);
+	});
+	return {
+		args: words.slice(at),
+		/** @param {string} target */
+		resolveAbs: (target) => resolveUnderDirs(dirs, target, ctx),
+	};
+}
+
+/**
+ * @param {string[]} dirs @param {string} target @param {TargetCtx} ctx
+ * @returns {string}
+ */
+function resolveUnderDirs(dirs, target, ctx) {
+	/** @type {string | null} */
+	let base = null;
+	for (const dir of dirs) {
+		const p = ctx.resolve(dir);
+		if (p === null) return "";
+		if (p === "") continue;
+		base =
+			base === null || p.startsWith("/")
+				? ctx.resolveAbs(dir)
+				: normAbs(`${base}/${p}`);
+		if (!base) return "";
+	}
+	if (base === null) return ctx.resolveAbs(target);
+	const p = ctx.resolve(target);
+	if (!p) return "";
+	return p.startsWith("/") ? normAbs(p) : normAbs(`${base}/${p}`);
 }
 
 /**
@@ -12646,7 +12702,6 @@ const COMMAND_TARGETS = new Map([
 			bareTargets({ mode: "write", skip: [] }, args, add, ctx),
 	],
 	["rm", (args, add, ctx) => bareTargets(DELETES, args, add, ctx)],
-	["git", (args, add, ctx) => gitTargets(args, add, ctx)],
 ]);
 
 /**
