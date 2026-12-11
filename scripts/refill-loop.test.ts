@@ -11,6 +11,7 @@ import { readText } from "./lib/file-read.js";
 import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { withPanelSource } from "./lib/refill-commands.js";
 import { writeCheckout } from "./lib/refill-loop-fixture.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
@@ -843,7 +844,7 @@ describe("set (#3856)", () => {
 				stdio: "ignore",
 			},
 		);
-		return new Promise<number | null>((resolve) => child.on("close", resolve));
+		return closeCodeOf(child);
 	}
 	const settle = () => new Promise((r) => setTimeout(r, 500));
 
@@ -990,7 +991,7 @@ describe("set (#3856)", () => {
 		writeControl();
 		const holder = holdLock();
 		holder.kill();
-		await new Promise((resolve) => holder.on("close", resolve));
+		await closeCodeOf(holder);
 		expect((await run("set", "--pause")).status).toBe(0);
 		expect(readControl().paused.by).toBe("founder");
 		expect(fs.existsSync(lockFile())).toBe(false);

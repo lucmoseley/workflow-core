@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
+import { closeCodeOf } from "./process-fixture.ts";
 
 const gateThatCrashes = ({ refusedFirst }: { refusedFirst: boolean }) => {
 	const lib = JSON.stringify(require.resolve("./pre-push-gate.js"));
@@ -13,9 +14,7 @@ const gateThatCrashes = ({ refusedFirst }: { refusedFirst: boolean }) => {
 		],
 		{ stdio: ["pipe", "ignore", "pipe"] },
 	);
-	const status = new Promise<number | null>((resolve) =>
-		child.on("close", resolve),
-	);
+	const status = closeCodeOf(child);
 	child.stderr.destroy();
 	child.stdin.end();
 	return status;

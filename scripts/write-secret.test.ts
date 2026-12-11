@@ -17,6 +17,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
 import { LOCK_WAIT_MS } from "./lib/pid-lock.js";
 import { plantLiveLock } from "./lib/pid-lock-testkit.ts";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { SETTLE_MS } from "./lib/read-hidden-testkit.ts";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 import { plantSocket } from "./lib/socket-fixture.ts";
@@ -146,9 +147,7 @@ describe("write-secret", () => {
 			child.stderr.on("data", (d) => {
 				stderr += d;
 			});
-		const exited = new Promise<number | null>((resolve) =>
-			child.on("close", resolve),
-		);
+		const exited = closeCodeOf(child);
 		await Promise.all(
 			gone.map(
 				(name) =>
@@ -820,22 +819,20 @@ describe("write-secret", () => {
 
 	const runConcurrently = (names: string[]) =>
 		Promise.all(
-			names.map(
-				(name) =>
-					new Promise<number | null>((resolve) => {
-						const child = keptSpawn("concurrent").spawn(
-							process.execPath,
-							[SCRIPT, name],
-							{
-								cwd: host,
-								env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
-								stdio: ["pipe", "ignore", "ignore"],
-							},
-						);
-						child.on("close", resolve);
-						child.stdin.end(`${name.toLowerCase()}-value\n`);
-					}),
-			),
+			names.map((name) => {
+				const child = keptSpawn("concurrent").spawn(
+					process.execPath,
+					[SCRIPT, name],
+					{
+						cwd: host,
+						env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+						stdio: ["pipe", "ignore", "ignore"],
+					},
+				);
+				const closed = closeCodeOf(child);
+				child.stdin.end(`${name.toLowerCase()}-value\n`);
+				return closed;
+			}),
 		);
 
 	// measured 828 ms in a 15.0 s file run at load 28, #7679
@@ -910,18 +907,16 @@ describe("write-secret", () => {
 
 	it("reads a piped value to its end where the non-blocking pipe runs dry mid-way (#3663)", async () => {
 		const big = "v".repeat(PipedBytes);
-		const status = await new Promise<number | null>((resolve) => {
-			const child = keptSpawn("fd").spawn(process.execPath, [SCRIPT, "BIG"], {
-				cwd: host,
-				env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
-				stdio: ["pipe", "ignore", "ignore"],
-			});
-			child.on("close", resolve);
-			child.stdin.on("error", noop);
-			child.stdin.write(big.slice(0, FirstPart));
-			setTimeout(() => child.stdin.end(`${big.slice(FirstPart)}\n`), DryMs);
+		const child = keptSpawn("fd").spawn(process.execPath, [SCRIPT, "BIG"], {
+			cwd: host,
+			env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+			stdio: ["pipe", "ignore", "ignore"],
 		});
-		expect(status).toBe(0);
+		const closed = closeCodeOf(child);
+		child.stdin.on("error", noop);
+		child.stdin.write(big.slice(0, FirstPart));
+		setTimeout(() => child.stdin.end(`${big.slice(FirstPart)}\n`), DryMs);
+		expect(await closed).toBe(0);
 		expect(readEnvFileValue(store(), "BIG")).toBe(big);
 	}, 30_000);
 

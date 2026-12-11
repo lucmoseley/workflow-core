@@ -23,7 +23,8 @@ const lockOf = (ledger: string) => `${ledger}.dlock`;
 const readRows = () => JSON.parse(fs.readFileSync(file(), "utf8"));
 
 const GRACE = 300_000;
-const pastGrace = (ms = GRACE + 60_000) => Date.now() - ms;
+const PAST_GRACE = GRACE + 60_000;
+const pastGrace = (ms = PAST_GRACE) => Date.now() - ms;
 
 describe("the record itself", () => {
 	it("writes the start half before the work, so a child that never returns leaves one", () => {
@@ -260,6 +261,19 @@ describe("two writers at once (#7540)", () => {
 			finishedAt: expect.any(String),
 			ok: true,
 		});
+	});
+
+	it("leaves a newer run's open row when an older run closes, so its death still counts #7730, paired with 'closes with ok true once the work returns'", () => {
+		const newerOpen = Date.now() + 1000;
+		recordRun("prune-markers", () => {
+			openRun("prune-markers", newerOpen);
+		});
+		expect(readRows()["prune-markers"]).toMatchObject({
+			startedAt: new Date(newerOpen).toISOString(),
+		});
+		expect(readRows()["prune-markers"].finishedAt).toBeUndefined();
+		openRun("prune-markers", newerOpen + PAST_GRACE);
+		expect(readRows()["prune-markers"].deaths).toBe(1);
 	});
 
 	// #7540

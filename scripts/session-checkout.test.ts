@@ -11,6 +11,7 @@ import {
 	buildBashPayload,
 	dispatchCoreOutput,
 } from "./lib/pretool-guard-testkit.ts";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
@@ -515,7 +516,7 @@ it("waits on a live builder of the same store and reuses what it built, running 
 	fs.writeFileSync(path.join(worktree("one"), "package-lock.json"), "lock-1\n");
 
 	const r = run(worktree("one"), "attach");
-	await new Promise((done) => holder.on("exit", done));
+	await exitCodeOf(holder);
 
 	expect(r.status, r.stderr).toBe(0);
 	expect(storeOf("one")).toBe(fs.realpathSync(built));

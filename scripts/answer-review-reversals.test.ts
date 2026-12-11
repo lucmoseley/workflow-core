@@ -9,6 +9,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { localDate } from "./lib/local-date.js";
 import { buildReviewTitle } from "./lib/morning-review.js";
 import { morningReviewFixture } from "./lib/morning-review-fixture.ts";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import { buildDelegated, writeRegister } from "./lib/rulings-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { waitUntil } from "./lib/wait-for.ts";
@@ -347,7 +348,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 					stdio: "ignore",
 				},
 			);
-			const exited = new Promise((done) => holder.on("exit", done));
+			const exited = exitCodeOf(holder);
 			try {
 				await waitUntil(
 					"the holder to start",
