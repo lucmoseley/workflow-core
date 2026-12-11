@@ -14,6 +14,7 @@ const writeSetPredict = require("./write-set-predict.js");
  * @property {string|null} [gist]
  * @property {string} [derivedAt]
  * @property {string|null} [predictedSize]
+ * @property {string|null} [predictKey]
  */
 
 /** @typedef {StoredEntry & {number: number, provisional: boolean, unrevalidated: boolean, replaced?: string|null}} CacheEntry */
@@ -35,30 +36,57 @@ const writeSetPredict = require("./write-set-predict.js");
  */
 function prewarm(root, frontier, { tracked, split, enabled }) {
 	const warm = split.warm.filter((w) => !w.provisional);
-	const provisional = split.warm.filter((w) => w.provisional);
+	const held = split.warm.filter((w) => w.provisional);
 	if (!enabled)
-		return { warm, provisional, cold: split.cold, skipped: [], enabled };
+		return { warm, provisional: held, cold: split.cold, skipped: [], enabled };
 
 	const byNumber = new Map(frontier.map((i) => [i.number, i]));
+	/** @type {CacheEntry[]} */
+	const provisional = [];
+	/** @type {CacheMiss[]} */
 	const cold = [];
+	/** @type {{number: number, why: string}[]} */
 	const skipped = [];
-	for (const miss of split.cold) {
-		const issue = byNumber.get(miss.number);
+	/**
+	 * @param {number} number
+	 * @param {string} replaced
+	 * @returns {string|null}
+	 */
+	const derive = (number, replaced) => {
+		const issue = byNumber.get(number);
 		const r = issue
 			? writeSetPredict.storeProvisional(root, issue, tracked)
 			: { ok: false, why: "not on the frontier this run read" };
-		if (!r.ok) {
-			cold.push(miss);
-			skipped.push({ number: miss.number, why: r.why });
-			continue;
-		}
+		if (!r.ok) return String(r.why);
 		provisional.push({
-			number: miss.number,
+			number,
 			.../** @type {StoredEntry} */ (r.entry),
 			provisional: true,
 			unrevalidated: false,
-			replaced: miss.state,
+			replaced,
 		});
+		return null;
+	};
+
+	for (const entry of held) {
+		const issue = byNumber.get(entry.number);
+		if (!issue || entry.predictKey === writeSetPredict.predictKey(issue)) {
+			provisional.push(entry);
+			continue;
+		}
+		const why = derive(entry.number, "predict-inputs-changed");
+		if (why === null) continue;
+		provisional.push(entry);
+		skipped.push({
+			number: entry.number,
+			why: `its stale prediction is kept: ${why}`,
+		});
+	}
+	for (const miss of split.cold) {
+		const why = derive(miss.number, miss.state);
+		if (why === null) continue;
+		cold.push(miss);
+		skipped.push({ number: miss.number, why });
 	}
 	return { warm, provisional, cold, skipped, enabled };
 }

@@ -43,16 +43,16 @@ export function updateLedger<R>(
 		return row;
 	};
 	let started = false;
-	let landed: R | undefined;
+	let landed: { row: R } | undefined;
 	try {
 		return withDirLock(lockOf(ledger.file), () => {
 			started = true;
-			landed = merge();
-			return landed;
+			landed = { row: merge() };
+			return landed.row;
 		});
 	} catch (e) {
 		if (!started) return merge();
-		if (landed !== undefined) return landed;
+		if (landed) return landed.row;
 		throw e;
 	}
 }
