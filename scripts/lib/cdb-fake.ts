@@ -37,6 +37,8 @@ unsigned int64 0x30
       +0x002 e1     :
          +0x000 PageLocation : Pos 0, 3 Bits
          +0x000 WriteInProgress : Pos 3, 1 Bit
+         +0x000 Modified : Pos 4, 1 Bit
+         +0x000 ReadInProgress : Pos 5, 1 Bit
 @@u4
    +0x028 u4  :
       +0x000 PteFrame : Pos 0, 36 Bits
