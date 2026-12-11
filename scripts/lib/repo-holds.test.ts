@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import type { RefusedCall } from "./block-cause.js";
 import { CORE_FAULT_TEXT } from "./core-fault.js";
 import { deadPid } from "./dead-pid-testkit.ts";
@@ -205,23 +206,20 @@ describe("a repo hold's clear check (#3857)", () => {
 		expect(status()).toContain("repair main");
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
-		"leaves a hold whose lift throws to its own tick",
-		() => {
-			serve();
-			const { id } = raise({ command: "true" });
-			fs.chmodSync(store(), 0o555);
-			try {
-				const { broken, text } = tick();
+	it.skipIf(AS_ROOT)("leaves a hold whose lift throws to its own tick", () => {
+		serve();
+		const { id } = raise({ command: "true" });
+		fs.chmodSync(store(), 0o555);
+		try {
+			const { broken, text } = tick();
 
-				expect(text).toContain(`repo hold ${id}: not settled`);
-				expect(broken).toEqual([]);
-			} finally {
-				fs.chmodSync(store(), 0o755);
-			}
-			expect(status()).toContain("repair main");
-		},
-	);
+			expect(text).toContain(`repo hold ${id}: not settled`);
+			expect(broken).toEqual([]);
+		} finally {
+			fs.chmodSync(store(), 0o755);
+		}
+		expect(status()).toContain("repair main");
+	});
 
 	it("reads a record whose id would leave the store as no hold", () => {
 		serve();

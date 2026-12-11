@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, describe, expect, it } from "vitest";
 import { freshSandbox, live, store, storeAt } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { plan } from "./bash-write-plan.js";
 import { decide } from "./claimed-bash-write.js";
 import { buildHostPorts } from "./claimed-bash-write-host.js";
@@ -511,7 +512,7 @@ describe("failing open", () => {
 		fs.chmodSync(path.join(sb.stateDir(), "locks"), 0o000);
 		try {
 			const r = run("sed -i s/a/b/ CLAUDE.md scripts/x.sh");
-			if (process.getuid?.() === 0) return;
+			if (AS_ROOT) return;
 			expect(r.output).toBe(null);
 			expect(r.logs.join("\n")).toContain("the lock store could not be read");
 		} finally {

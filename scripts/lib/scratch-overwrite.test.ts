@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox, sweptMarkers } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { MARKERS_REL } from "./marker-root.js";
@@ -204,7 +205,7 @@ describe("the cases a mutant must not survive (#2789)", () => {
 		expect(write("a/b", scratch("odd.md"))).toBeNull();
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"lets the write through unrecorded, recorded, where the record cannot be written",
 		() => {
 			fs.writeFileSync(scratch("ro.md"), "x");

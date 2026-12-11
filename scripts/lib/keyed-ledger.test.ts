@@ -2,14 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { closeLedgerRow, type Ledger, updateLedger } from "./keyed-ledger.mts";
 
 interface Row {
 	key: string;
 	n: number;
 }
-
-const AS_ROOT = typeof process.getuid === "function" && process.getuid() === 0;
 
 let dir: string;
 beforeEach(() => {

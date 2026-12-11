@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { DISPATCH_ENTRY, MANIFEST_REL } from "./lib/guard-cores.js";
 import {
 	ACTING_ROW,
-	asRoot,
 	buildImplicitRows,
 	hooksWiring,
 	IMPLICIT_MANIFEST,
@@ -999,7 +999,7 @@ describe("the checker breaking is not the same event as a rule being false", () 
 		expect(r.stdout).toBe("");
 	});
 
-	it.skipIf(asRoot)(
+	it.skipIf(AS_ROOT)(
 		"reports a tracked directory it cannot read as BROKEN, not as a clean scan",
 		() => {
 			const root = build({ claude: wellFormed() });

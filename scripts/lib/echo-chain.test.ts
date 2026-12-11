@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import chain from "./echo-chain.js";
 import host from "./echo-record-host.js";
 import { runCore } from "./guard-core-testkit.ts";
@@ -445,33 +446,27 @@ describe("the recorder core, read back by the reader", () => {
 		expect(runOf(Ls)).toBe(2);
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
-		"records a write it could not make, on the record",
-		() => {
+	it.skipIf(AS_ROOT)("records a write it could not make, on the record", () => {
+		record(Ls, Same);
+		fs.chmodSync(path.dirname(store()), 0o500);
+		try {
 			record(Ls, Same);
-			fs.chmodSync(path.dirname(store()), 0o500);
-			try {
-				record(Ls, Same);
-			} finally {
-				fs.chmodSync(path.dirname(store()), 0o700);
-			}
-			expect(logs.join("\n")).toContain("could not write the chain store");
-		},
-	);
+		} finally {
+			fs.chmodSync(path.dirname(store()), 0o700);
+		}
+		expect(logs.join("\n")).toContain("could not write the chain store");
+	});
 
-	it.skipIf(process.getuid?.() === 0)(
-		"leaves an unreadable chain alone, on the record",
-		() => {
+	it.skipIf(AS_ROOT)("leaves an unreadable chain alone, on the record", () => {
+		record(Ls, Same);
+		const before = fs.readFileSync(store(), "utf8");
+		fs.chmodSync(store(), 0o000);
+		try {
 			record(Ls, Same);
-			const before = fs.readFileSync(store(), "utf8");
-			fs.chmodSync(store(), 0o000);
-			try {
-				record(Ls, Same);
-			} finally {
-				fs.chmodSync(store(), 0o600);
-			}
-			expect(logs.join("\n")).toContain("could not read the chain store");
-			expect(fs.readFileSync(store(), "utf8")).toBe(before);
-		},
-	);
+		} finally {
+			fs.chmodSync(store(), 0o600);
+		}
+		expect(logs.join("\n")).toContain("could not read the chain store");
+		expect(fs.readFileSync(store(), "utf8")).toBe(before);
+	});
 });
