@@ -140,6 +140,8 @@ const gitSpawnOptions = (opts, args) => {
 	const env = buildTargetEnv(args, opts);
 	return /** @type {T & {maxBuffer: number, timeout?: number, env?: NodeJS.ProcessEnv}} */ ({
 		maxBuffer: CHILD_MAX_BUFFER,
+		// #7682
+		...(timeout ? { killSignal: "SIGKILL" } : {}),
 		...opts,
 		...(timeout ? { timeout } : {}),
 		...(env ? { env } : {}),

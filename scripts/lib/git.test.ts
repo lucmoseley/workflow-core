@@ -29,6 +29,8 @@ import {
 const ROOT = path.resolve(__dirname, "../..");
 // guess, #7545
 const PAST_PIPE_BUFFER_BYTES = 1024 * 1024;
+// guess, #7682
+const DEAF_TIMEOUT_MS = 200;
 
 const TRACKED_SCRIPTS = [
 	"ls-files",
@@ -71,7 +73,7 @@ describe("the binary at WFC_GIT (#2589, #2636)", () => {
 		stub = path.join(dir, "git");
 		fs.writeFileSync(
 			stub,
-			'#!/bin/sh\n[ "$1" = fail ] && exit 3\necho "stub $*"\n',
+			'#!/bin/sh\n[ "$1" = fail ] && exit 3\n[ "$1" = deaf ] && { trap "" TERM; exec sleep 10; }\necho "stub $*"\n',
 		);
 		fs.chmodSync(stub, 0o755);
 	});
@@ -86,6 +88,22 @@ describe("the binary at WFC_GIT (#2589, #2636)", () => {
 		expect(execGit(["a"], { encoding: "utf8" })).toBe("stub a\n");
 		expect(spawnGitSync(["b"], { encoding: "utf8" }).stdout).toBe("stub b\n");
 		expect((await execGitAsync(["c"])).stdout).toBe("stub c\n");
+	});
+
+	it("a timed-out git that ignores SIGTERM is killed at the timeout (#7682)", async () => {
+		expect(spawnGitSync(["deaf"], { timeout: DEAF_TIMEOUT_MS })).toMatchObject({
+			error: { code: "ETIMEDOUT" },
+			signal: "SIGKILL",
+		});
+		await expect(
+			execGitAsync(["deaf"], { timeout: DEAF_TIMEOUT_MS }),
+		).rejects.toMatchObject({ signal: "SIGKILL" });
+	});
+
+	it("a git that finishes inside its timeout answers as an untimed one (#7682)", () => {
+		expect(
+			spawnGitSync(["ok"], { timeout: 60_000, encoding: "utf8" }).stdout,
+		).toBe("stub ok\n");
 	});
 
 	it("gitOrNull returns stdout, or null on a non-zero exit", () => {
@@ -174,6 +192,17 @@ describe("gitSpawnOptions, for a git spawn through an injected executor (#2734)"
 			maxBuffer: CHILD_MAX_BUFFER,
 		});
 		expect(gitSpawnOptions({ maxBuffer: 5 }, ["status"]).maxBuffer).toBe(5);
+	});
+
+	it("kills a timed-out git with SIGKILL unless the caller names a signal (#7682)", () => {
+		expect(gitSpawnOptions({ timeout: 5 }, ["status"])).toMatchObject({
+			timeout: 5,
+			killSignal: "SIGKILL",
+		});
+		expect(
+			gitSpawnOptions({ timeout: 5, killSignal: "SIGINT" }, ["status"])
+				.killSignal,
+		).toBe("SIGINT");
 	});
 
 	it("reaches the executor a caller injects", () => {

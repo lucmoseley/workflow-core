@@ -1895,8 +1895,12 @@ describe("a close recording an answered round (#7737)", () => {
 		["an answered Round line", "Done: answered Round 2 on the cache key."],
 		["a question and its letter", "Done: the founder took Q1 (B)."],
 		[
-			"a round answered here beside a cited one",
+			"a round answered here beside a cited one (#7791)",
 			"Done: per #7722 Q1 (C), the founder took Q2 (A).",
+		],
+		[
+			"a round cited by this ticket's own number (#7791)",
+			"Done: the founder took #534 Q1 (B).",
 		],
 	])("refuses %s citing no register id, writing nothing", (_, said) => {
 		setUp({ parentLabels: null });
@@ -1909,7 +1913,10 @@ describe("a close recording an answered round (#7737)", () => {
 
 	it.each([
 		["a register id", "Done: the founder took Q1 (B), recorded as R4."],
-		["only a cited past answer", "Done: per his #7722 Q1 (C) answer."],
+		[
+			"only cited past answers (#7791)",
+			"Done: per his #7722 Q1 (C) answer and #7508's Q2 (A).",
+		],
 		[
 			"a Rulings: none line",
 			"Done: answered Round 2; he asked a question back.\n\nRulings: none — keys checked: cache",
