@@ -23,7 +23,8 @@ const {
 	guardsChangedBy,
 	parseReachReads,
 	REACH_READS,
-	listDrift,
+	buildDriftList,
+	buildReachReadsRemedy,
 	reachReadsDrift,
 	readReachReads,
 } = require("./lib/census-digest");
@@ -1080,7 +1081,7 @@ function checkReachReads(raise, live, baseline, anchors) {
 	if (drift === null) return;
 	raise(
 		REACH_READS_TAG,
-		`the files outside scripts/ that measured guards read moved since ${anchors} recorded them (${listDrift(drift)}), and --touched-by skips a commit touching only an unrecorded one. No verdict moved: refresh the record with  node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${REACH_READS}  and commit ${anchors}.`,
+		`the files outside scripts/ that measured guards read moved since ${anchors} recorded them (${buildDriftList(drift)}), and --touched-by skips a commit touching only an unrecorded one. ${buildReachReadsRemedy(anchors)}`,
 		drift,
 		REACH_READS_TAG,
 	);

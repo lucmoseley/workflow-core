@@ -764,8 +764,8 @@ function reachReadsDrift(live, recorded) {
 	return added.length === 0 && dropped.length === 0 ? null : { added, dropped };
 }
 
-/** @type {CensusExpiry} */
-const NOTHING_EXPIRED = { rows: [], reads: null };
+/** @returns {CensusExpiry} */
+const nothingExpired = () => ({ rows: [], reads: null });
 
 /**
  * @param {string} root
@@ -774,14 +774,14 @@ const NOTHING_EXPIRED = { rows: [], reads: null };
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
  * @returns {CensusExpiry}
  */
-function readRowsExpiredByTicket(
+function readExpiryByTicket(
 	root,
 	{ guards, reads },
 	n,
 	{ since, ceiling = NO_CEILING },
 ) {
 	const rels = Object.keys(guards);
-	if (rels.length === 0) return NOTHING_EXPIRED;
+	if (rels.length === 0) return nothingExpired();
 	/** @param {string[]} args */
 	const git = (args) =>
 		String(
@@ -807,7 +807,7 @@ function readRowsExpiredByTicket(
 	])
 		.split("\n")
 		.filter(Boolean);
-	if (shas.length === 0) return NOTHING_EXPIRED;
+	if (shas.length === 0) return nothingExpired();
 	const log = git([
 		"log",
 		"--no-walk=unsorted",
@@ -1039,9 +1039,9 @@ function readCensusExpiry(root, n, opts) {
 		readSnapshot(root, "HEAD", { ...opts, disk: false }),
 		SURFACE_ANCHORS,
 	);
-	if (bytes === null) return NOTHING_EXPIRED;
+	if (bytes === null) return nothingExpired();
 	const raw = JSON.parse(bytes.toString("utf8"));
-	return readRowsExpiredByTicket(
+	return readExpiryByTicket(
 		root,
 		{ guards: parseAnchorGuards(raw), reads: parseReachReads(raw) },
 		n,
@@ -1092,7 +1092,7 @@ function parseAnchorGuards(raw) {
 }
 
 /** @param {ReadsDrift} drift */
-const listDrift = ({ added, dropped }) =>
+const buildDriftList = ({ added, dropped }) =>
 	[...added.map((rel) => `+${rel}`), ...dropped.map((rel) => `-${rel}`)].join(
 		", ",
 	);
@@ -1103,7 +1103,7 @@ const CENSUS_SCRIPT = "check-instruction-surface.js";
  * @param {number} n
  * @param {string[]} unanchored
  */
-function unanchoredPart(n, unanchored) {
+function buildUnanchoredPart(n, unanchored) {
 	const censusScript = scriptPath(CENSUS_SCRIPT);
 	const one = unanchored.length === 1;
 	return `#${n}'s commits changed what ${unanchored.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${unanchored.map((r) => `  ${r}`).join("\n")}\nRe-measure each (node ${censusScript} --touched-by <its commit> says how), then  node ${censusScript} --rebaseline --only ${unanchored.join(",")}  and commit ${SURFACE_ANCHORS}.`;
@@ -1113,14 +1113,18 @@ function unanchoredPart(n, unanchored) {
  * @param {number} n
  * @param {({ rel: string } & MovedAt)[]} moved
  */
-function movedPart(n, moved) {
+function buildMovedPart(n, moved) {
 	const one = moved.length === 1;
 	return `#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map(({ rel, sha, payloads }) => `  ${rel}: ${payloads.join(", ")} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\nCheck each new output is the one meant (node ${scriptPath(CENSUS_SCRIPT)} --touched-by <its commit> prints it), then rewrite the row's verdict in ${SURFACE_ANCHORS} from it and commit ${SURFACE_ANCHORS}. Its digest did not move, so no re-anchor is owed.`;
 }
 
+/** @param {string} anchors */
+const buildReachReadsRemedy = (anchors) =>
+	`No verdict rests on that record: refresh it with  node ${scriptPath(CENSUS_SCRIPT)} --rebaseline --only ${REACH_READS}  and commit ${anchors}.`;
+
 /** @param {ReadsDrift} drift */
-const readsPart = (drift) =>
-	`The files outside scripts/ that measured guards read at HEAD differ from the ${REACH_READS} ${SURFACE_ANCHORS} records (${listDrift(drift)}), so --touched-by skips a commit touching only an unrecorded one. No verdict rests on that record: refresh it with  node ${scriptPath(CENSUS_SCRIPT)} --rebaseline --only ${REACH_READS}  and commit ${SURFACE_ANCHORS}.`;
+const buildReadsPart = (drift) =>
+	`The files outside scripts/ that measured guards read at HEAD differ from the ${REACH_READS} ${SURFACE_ANCHORS} records (${buildDriftList(drift)}), so --touched-by skips a commit touching only an unrecorded one. ${buildReachReadsRemedy(SURFACE_ANCHORS)}`;
 
 /**
  * @param {number} n
@@ -1133,13 +1137,13 @@ function censusRefusal(n, { rows, reads }) {
 		at ? [{ rel, ...at }] : [],
 	);
 	const parts = [
-		...(unanchored.length > 0 ? [unanchoredPart(n, unanchored)] : []),
-		...(moved.length > 0 ? [movedPart(n, moved)] : []),
-		...(reads === null ? [] : [readsPart(reads)]),
+		...(unanchored.length > 0 ? [buildUnanchoredPart(n, unanchored)] : []),
+		...(moved.length > 0 ? [buildMovedPart(n, moved)] : []),
+		...(reads === null ? [] : [buildReadsPart(reads)]),
 	];
 	if (parts.length === 0) return "";
 	const left = rows.length + (reads === null ? 0 : 1);
-	return `${parts.join("\n")} Or, leaving ${left === 1 ? "it" : "them"} for another ticket, add "**Census:** <why not re-anchored, and which ticket owns it>" to the comment.`;
+	return `${parts.join("\n")} Or, leaving ${left === 1 ? "it" : "them"} for another ticket, add "**Census:** <why left, and which ticket owns it>" to the comment.`;
 }
 
 module.exports = {
@@ -1150,7 +1154,8 @@ module.exports = {
 	parseReachReads,
 	readReachReads,
 	reachReadsDrift,
-	listDrift,
+	buildDriftList,
+	buildReachReadsRemedy,
 	censusRefusal,
 	prefetchAcross,
 	prefetchReach,

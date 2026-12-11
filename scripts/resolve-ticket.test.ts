@@ -1073,7 +1073,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 					reachReads,
 				}),
 			);
-		const readNestedFile = (reachReads: string[]) => {
+		const buildNestedReadRepo = (reachReads: string[]) => {
 			gitRepo(sb);
 			write(jsGuard, 'require("./lib/reads.js");\n');
 			write(lib, "module.exports = {};\n");
@@ -1096,7 +1096,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 
 		it("refuses a close whose commits left the record stale, naming the drift and --only reachReads", () => {
 			setUp({ parentLabels: null });
-			readNestedFile([]);
+			buildNestedReadRepo([]);
 			const r = run([]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("(+docs/data.json)");
@@ -1108,7 +1108,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 
 		it("passes where the re-anchor recorded the new read (pair: refuses a close whose commits left the record stale)", () => {
 			setUp({ parentLabels: null });
-			readNestedFile(["docs/data.json"]);
+			buildNestedReadRepo(["docs/data.json"]);
 			const r = run([]);
 			expect(r.stderr).not.toContain("**Census:**");
 			expect(r.status).toBe(0);
