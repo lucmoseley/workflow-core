@@ -46,13 +46,13 @@ const PROSE = /\.(?:md|html?|txt)$/i;
 
 /**
  * @param {Ctx} ctx
- * @param {{dataFile: string, owed: string[]}} opts
+ * @param {{root: string, dataFile: string, owed: string[]}} opts
  */
-function loadNeedleData(ctx, { dataFile, owed }) {
+function loadNeedleData(ctx, { root, dataFile, owed }) {
 	/** @type {ReturnType<typeof loadSupersededNeedles>} */
 	let needleData = {};
 	try {
-		needleData = loadSupersededNeedles(dataFile);
+		needleData = loadSupersededNeedles(path.resolve(root, dataFile));
 	} catch (e) {
 		const { code, message } = caught(e);
 		if (code !== "ENOENT")
@@ -222,7 +222,7 @@ runCheck({
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
 		const mapRel = repoRelative(root, mapPath);
 
-		const text = readMap(ctx, mapPath);
+		const text = readMap(ctx, root, mapPath);
 
 		const dataDir = ctx.value("--data-dir", path.dirname(mapPath));
 
@@ -232,7 +232,7 @@ runCheck({
 			.map((fig) => fig.id);
 
 		const dataFile = path.join(dataDir, DATA_FILES.supersededNeedles);
-		const needleData = loadNeedleData(ctx, { dataFile, owed });
+		const needleData = loadNeedleData(ctx, { root, dataFile, owed });
 
 		assertDataIdsKnown(ctx, needleData, figures, dataFile);
 
@@ -282,6 +282,7 @@ runCheck({
 		}
 
 		const raw = scanNeedles({
+			root,
 			files,
 			needles: scanned,
 			allowlists,
