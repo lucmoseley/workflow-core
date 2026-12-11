@@ -23,7 +23,8 @@ const FILES_KEPT = 10;
 /**
  * @typedef {{ wrapper: number, main: number|null, workers: number[] }} RunPids
  * @typedef {{ wrapper: number, main: number, worker: number, sum: number }} PeaksMiB
- * @typedef {{ pids: RunPids, peaksMiB: PeaksMiB, workerFile: string|null }} RunMemory
+ * @typedef {{ pids: RunPids, peaksMiB: PeaksMiB, workerFile: string|null,
+ *   filePeaksMiB: Record<string, number|null> }} RunMemory
  * @typedef {{ session: string|null, kind: string, argv: string[],
  *   files: string[], fileCount: number, repo: string,
  *   mode?: "peak" | "ladder",
@@ -122,11 +123,26 @@ function sampleWorkers(proc, run, { at, claims, workerHwm }) {
 	return rss;
 }
 
+/**
+ * @param {Record<string, number|null>} peaks
+ * @param {Map<number, string>} claims
+ * @param {Map<number, number>} workerHwm
+ */
+function recordFilePeaks(peaks, claims, workerHwm) {
+	for (const [pid, file] of claims) {
+		const hwm = workerHwm.get(pid);
+		const seen = hwm === undefined ? null : toMiB(hwm);
+		const prior = peaks[file] ?? null;
+		peaks[file] = prior === null ? seen : Math.max(prior, seen ?? 0);
+	}
+}
+
 /** @param {RunFile} run @returns {RunMemory} */
-const memoryOf = ({ pids, peaksMiB, workerFile }) => ({
+const memoryOf = ({ pids, peaksMiB, workerFile, filePeaksMiB }) => ({
 	pids,
 	peaksMiB,
 	workerFile,
+	filePeaksMiB,
 });
 
 /** @param {string} file @param {RunFile} run */
@@ -193,6 +209,7 @@ function startSampler(
 		pids: { wrapper, main: null, workers: [] },
 		peaksMiB: { wrapper: 0, main: 0, worker: 0, sum: 0 },
 		workerFile: null,
+		filePeaksMiB: {},
 		sampledAt: stamp(),
 		workersSeenAt: {},
 	};
@@ -211,6 +228,7 @@ function startSampler(
 			peaks.worker = Math.max(peaks.worker, toMiB(largest[1]));
 			run.workerFile = claims.get(largest[0]) ?? run.workerFile;
 		}
+		recordFilePeaks(run.filePeaksMiB, claims, workerHwm);
 		peaks.sum = Math.max(peaks.sum, toMiB(own.rss + workersRss));
 		run.sampledAt = at;
 		writeRun(file, run);
@@ -255,7 +273,11 @@ function readRunMemory(env = process.env) {
 	try {
 		/** @type {unknown} */
 		const run = JSON.parse(fs.readFileSync(file, "utf8"));
-		return isRunFile(run) ? memoryOf(run) : null;
+		if (!isRunFile(run)) return null;
+		const memory = memoryOf(run);
+		const filePeaksMiB = { ...memory.filePeaksMiB };
+		recordFilePeaks(filePeaksMiB, readClaims(file), new Map());
+		return { ...memory, filePeaksMiB };
 	} catch {
 		return null;
 	}
