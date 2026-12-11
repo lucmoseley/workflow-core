@@ -1355,25 +1355,34 @@ const buildSiteScan = (
 		libsOf = () => null,
 		production,
 	} = {},
-) => ({
-	source,
-	spans: inertSpans(source),
-	dir: file.split("/").slice(0, -1).join("/"),
-	tracked,
-	seen,
-	site: 0,
-	decls: new Map(),
-	consts,
-	libsOf,
-	...(production ? { production } : {}),
-});
+) => {
+	/** @type {ParamGroup[] | undefined} */
+	let groups;
+	return {
+		source,
+		spans: inertSpans(source),
+		dir: file.split("/").slice(0, -1).join("/"),
+		tracked,
+		seen,
+		site: 0,
+		decls: new Map(),
+		params: () => {
+			groups ??= [...paramGroups(source)];
+			return groups;
+		},
+		consts,
+		libsOf,
+		...(production ? { production } : {}),
+	};
+};
 
 /** @typedef {{ path: string } | { unseen: string }} Resolution */
 
 /**
  * @typedef {{ source: string, spans: [number, number][], dir: string,
  *  tracked: TrackedPaths, seen: (p: string) => boolean, site: number,
- *  decls: Map<string, string[]>, consts: Map<string, string>,
+ *  decls: Map<string, string[]>, params: () => ParamGroup[],
+ *  consts: Map<string, string>,
  *  libsOf: (program: string) => string[] | null,
  *  production?: ProductionScan }} SiteScan
  */
@@ -1791,7 +1800,8 @@ function everyDeclared(scan, name, hops, read) {
  * @returns {T[] | null}
  */
 function declaredAs(scan, name, hops, read) {
-	if (hops <= 0 || isChangedAfter(scan, name)) return null;
+	if (hops <= 0 || isChangedAfter(scan, name) || isShadowed(scan, name))
+		return null;
 	return declExprs(scan, name).map((i) => read(scan, i, hops - 1));
 }
 
@@ -1850,7 +1860,8 @@ function elementBindings(scan, name) {
 
 /**
  * @typedef {{ index: number, eachRow: boolean }} Cell
- * @typedef {{ collection: string, from: number, to: number, cell?: Cell }} Binding
+ * @typedef {{ collection: string, from: number, body: number, to: number,
+ *  cell?: Cell }} Binding
  */
 
 /** @param {SiteScan} scan @param {string} n @returns {Binding[]} */
@@ -1879,7 +1890,12 @@ function forOfBinding(scan, from, collectionStart) {
 	const body = close + (/^\s*/.exec(src.slice(close))?.[0].length ?? 0);
 	const to =
 		src.charAt(body) === "{" ? closeOf(src, body) : statementEnd(scan, body);
-	return { collection: src.slice(collectionStart, close - 1), from, to };
+	return {
+		collection: src.slice(collectionStart, close - 1),
+		from,
+		body: close,
+		to,
+	};
 }
 
 /** @param {SiteScan} scan @param {string} name @returns {Binding[]} */
@@ -1917,8 +1933,9 @@ function patternBinding(scan, headAt, patternEnd, walk) {
 	if (walk) {
 		const call = src.indexOf("(", headAt);
 		const collection = receiverOf(scan, headAt);
+		const body = src.indexOf("=>", patternEnd);
 		return collection
-			? { collection, from: call, to: closeOf(src, call) }
+			? { collection, from: call, body, to: closeOf(src, call) }
 			: null;
 	}
 	const of = /^\s+of\s+/.exec(src.slice(patternEnd));
@@ -1935,8 +1952,9 @@ function callbackBindings(scan, param) {
 		const dot = m.index ?? 0;
 		const open = src.indexOf("(", dot);
 		const collection = isCode(scan.spans, dot) ? receiverOf(scan, dot) : null;
+		const body = dot + m[0].length;
 		if (collection)
-			out.push({ collection, from: open, to: closeOf(src, open) });
+			out.push({ collection, from: open, body, to: closeOf(src, open) });
 	}
 	return out;
 }
@@ -1958,6 +1976,7 @@ function eachBindings(scan, name) {
 			out.push({
 				collection: src.slice(open + 1, close - 1),
 				from,
+				body: src.indexOf("=>", src.indexOf(/** @type {string} */ (cb), from)),
 				to,
 				cell: { index: column, eachRow: true },
 			});
@@ -2098,12 +2117,41 @@ function boundElements(scan, name) {
 	const near = elementBindings(scan, name)
 		.filter((b) => b.from < scan.site && scan.site < b.to)
 		.sort((a, b) => b.from - a.from)[0];
-	if (!near) return null;
+	if (
+		!near ||
+		isAssignedIn(scan, name, near) ||
+		isShadowed(scan, name, near.body)
+	)
+		return null;
 	const { collection, cell } = near;
 	if (!cell) return elementsOfExpr(scan, collection, TRACE_HOPS);
 	return cell.eachRow
 		? columnElements(scan, collection, cell.index, TRACE_HOPS)
 		: cellElements(scan, collection, cell.index, TRACE_HOPS);
+}
+
+/** @param {SiteScan} scan @param {string} name @param {Binding} b */
+function isAssignedIn(scan, name, b) {
+	const assigned = new RegExp(
+		`${buildUpdated(name).source}|${buildAssignedName(name)}=(?![=>])|(?:^|[;{}(\\n])\\s*[[{][^;=\\n]*?(?<![\\w$.])${escapeRe(name)}(?![\\w$])[^;=\\n]*?[\\]}]\\s*=(?![=>])`,
+		"g",
+	);
+	for (const m of scan.source.slice(b.body, b.to).matchAll(assigned))
+		if (isCode(scan.spans, b.body + (m.index ?? 0))) return true;
+	return false;
+}
+
+/** @param {SiteScan} scan @param {string} name @param {number} [openedAfter] */
+function isShadowed(scan, name, openedAfter = -1) {
+	return scan
+		.params()
+		.some(
+			(g) =>
+				g.open > openedAfter &&
+				g.open < scan.site &&
+				g.names.includes(name) &&
+				bodyEnd(scan.source, g.close) > scan.site,
+		);
 }
 
 /** @param {SiteScan} scan @param {string} name @returns {Elements | null} */
@@ -2170,6 +2218,7 @@ function initSegment(init) {
 
 /** @param {SiteScan} scan @param {string} name @param {number} hops @returns {string[] | null} */
 function declaredSegments(scan, name, hops) {
+	if (isShadowed(scan, name)) return null;
 	const inits = hops > 0 ? declInits(scan, name).map(initSegment) : [];
 	if (inits.length > 0 && !inits.includes(null))
 		return /** @type {string[]} */ (inits);
@@ -2384,10 +2433,16 @@ function resolveExpr(scan, expr, hops = TRACE_HOPS) {
 		return resolveExpr(scan, run, hops).length > 0
 			? [{ unseen: SHAPE.otherCall }]
 			: [];
-	if (!IDENT.test(e)) return [];
-	const inits = declInits(scan, e);
+	return IDENT.test(e) ? resolveName(scan, e, hops) : [];
+}
+
+/** @param {SiteScan} scan @param {string} name @param {number} hops @returns {Resolution[]} */
+function resolveName(scan, name, hops) {
+	const inits = isShadowed(scan, name) ? [] : declInits(scan, name);
 	if (inits.length === 0)
-		return ROOT_NAME.test(e) && !isCallerPassed(scan, e) ? [{ path: "" }] : [];
+		return ROOT_NAME.test(name) && !isCallerPassed(scan, name)
+			? [{ path: "" }]
+			: [];
 	return hops > 0 ? inits.flatMap((i) => resolveExpr(scan, i, hops - 1)) : [];
 }
 
