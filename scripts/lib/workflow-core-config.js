@@ -6,7 +6,6 @@ const { isRepoPath, isRepoPathList } = require("./repo-path.js");
 const { GIT_LOCATORS, hostRoot, isAnyEnvSet } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { readGitDirCommonDir, readWorkTreeGitDir } = require("./git-file.js");
 const { isObject, isStringRecord, isStrings } = require("./json-shape.mts");
 
 /** @type {typeof import("./write-fd.js").writeFd} */
@@ -1094,6 +1093,10 @@ function fileStamp(file) {
 function readConfigStamp(root) {
 	if (isAnyEnvSet(GIT_LOCATORS)) return null;
 	return orFallback(() => {
+		const {
+			readGitDirCommonDir,
+			readWorkTreeGitDir,
+		} = require("./git-file.js");
 		const gitDir = readWorkTreeGitDir(root);
 		if (!gitDir) return null;
 		return [
