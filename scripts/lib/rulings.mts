@@ -635,7 +635,7 @@ export function closeAdvice(
 	const early = verdictBeforeMatch(reg);
 	if (early?.refusals.length === 0) return null;
 	if (early)
-		return `The rulings register is malformed, so this close was not checked against it:\n${early.refusals.map((f) => `  ${f}`).join("\n")}\n`;
+		return `This close was not checked against the rulings register:\n${early.refusals.map((f) => `  ${f}`).join("\n")}\n`;
 	const { artefact } = parseArtefact(`${issueBody}\n${comment}`);
 	const m = matchEntries(reg, artefact);
 	const cited = entriesNamed(reg, artefact.cited).filter(
