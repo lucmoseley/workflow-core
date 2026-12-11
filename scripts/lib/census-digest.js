@@ -9,12 +9,7 @@ const { NO_CEILING } = require("./git-ceiling.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
 const { asObject } = require("./json-shape.mts");
 const { hasLine } = require("./marker-line.js");
-const {
-	isTopLevel,
-	parseEdges,
-	walkReach,
-	walkReachAll,
-} = require("./guard-reach.js");
+const { parseEdges, walkReach, walkReachAll } = require("./guard-reach.js");
 const {
 	firstUnreadInjection,
 	namesAnEmission,
@@ -623,46 +618,75 @@ function digestAt(snap, rel) {
 
 /**
  * @typedef {(rel: string) => string[]} EntriesOf
+ * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string> }} ReachIndex
+ * @typedef {{ readersOf: (file: string) => Reader[], liveReads: () => string[] | null }} ChangedBy
  */
 
 /**
  * @param {string} root
  * @param {string[]} rels
  * @param {string} rev
- * @param {CensusReadOpts & { entriesOf: EntriesOf }} opts
- * @returns {(file: string) => Reader[]}
+ * @param {CensusReadOpts & ReachIndex & { entriesOf: EntriesOf }} opts
+ * @returns {ChangedBy}
  */
-function guardsChangedBy(root, rels, rev, { entriesOf, ...opts }) {
-	return readersAt(() => readSnapshot(root, rev, opts), rels, entriesOf);
+function guardsChangedBy(root, rels, rev, { entriesOf, reads, ...opts }) {
+	return readersAt(() => readSnapshot(root, rev, opts), rels, {
+		entriesOf,
+		reads,
+	});
 }
 
 /**
  * @param {() => Snapshot} snapOf
  * @param {string[]} rels
+ * @param {ReachIndex} index
  * @returns {(file: string) => string[]}
  */
-function guardsChangedAt(snapOf, rels) {
-	const readersOf = readersAt(snapOf, rels);
+function guardsChangedAt(snapOf, rels, index) {
+	const { readersOf } = readersAt(snapOf, rels, index);
 	return (file) => readersOf(file).map(({ rel }) => rel);
 }
 
 /**
+ * #7592
  * @param {() => Snapshot} snapOf
  * @param {string[]} rels
- * @param {EntriesOf} [entriesOf]
- * @returns {(file: string) => Reader[]}
+ * @param {ReachIndex} index
+ * @returns {ChangedBy}
  */
-function readersAt(snapOf, rels, entriesOf = () => []) {
+function readersAt(snapOf, rels, { entriesOf = () => [], reads }) {
 	const anchored = new Set(rels);
+	const recorded = new Set(reads);
 	/** @type {Map<string, Reader[]> | undefined} */
 	let readers;
-	return (file) => {
-		if (anchored.has(file)) return [{ rel: file, unhashed: false }];
-		if (!isUnder(file, [RULES_DIR]) && !isReachInput(file)) return [];
-		readers ??= inputReaders(snapOf(), rels, entriesOf);
-		return readers.get(file) ?? [];
+	return {
+		readersOf: (file) => {
+			if (anchored.has(file)) return [{ rel: file, unhashed: false }];
+			if (!isPathAdmitted(file) && !recorded.has(file)) return [];
+			readers ??= inputReaders(snapOf(), rels, entriesOf);
+			return readers.get(file) ?? [];
+		},
+		liveReads: () => (readers ? readsIn(readers) : null),
 	};
 }
+
+/**
+ * #7592
+ * @param {Snapshot} snap
+ * @param {string[]} rels
+ * @param {EntriesOf} entriesOf
+ * @returns {string[]}
+ */
+function readReachReads(snap, rels, entriesOf) {
+	return readsIn(inputReaders(snap, rels, entriesOf));
+}
+
+/**
+ * @param {Map<string, Reader[]>} readers
+ * @returns {string[]}
+ */
+const readsIn = (readers) =>
+	[...readers.keys()].filter((file) => !isPathAdmitted(file)).sort();
 
 /**
  * @param {Snapshot} snap
@@ -720,14 +744,14 @@ function readEntryReach(snap, entries) {
 
 /**
  * @param {string} root
- * @param {Record<string, { digest: string }>} guards
+ * @param {{ guards: Record<string, { digest: string }>, reads: string[] }} anchors
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
  * @returns {string[]}
  */
 function readRowsExpiredByTicket(
 	root,
-	guards,
+	{ guards, reads },
 	n,
 	{ since, ceiling = NO_CEILING },
 ) {
@@ -772,7 +796,7 @@ function readRowsExpiredByTicket(
 		head ??= readSnapshot(root, "HEAD", { ceiling });
 		return head;
 	};
-	const guardsOf = guardsChangedAt(headSnap, rels);
+	const guardsOf = guardsChangedAt(headSnap, rels, { reads });
 	const commits = log
 		.split("\0")
 		.slice(1)
@@ -810,11 +834,10 @@ function readRowsExpiredByTicket(
 }
 
 /** @param {string} file */
-const isReachInput = (file) =>
+const isPathAdmitted = (file) =>
 	isProgramPath(file) ||
 	file === MANIFEST_REL ||
-	isUnder(file, [SCRIPTS_DIR]) ||
-	isTopLevel(file);
+	isUnder(file, [SCRIPTS_DIR, RULES_DIR]);
 
 /** @param {string} text */
 const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
@@ -835,12 +858,28 @@ function readExpiredRows(root, n, opts) {
 		disk: false,
 	});
 	if (bytes === null) return [];
+	const raw = JSON.parse(bytes.toString("utf8"));
 	return readRowsExpiredByTicket(
 		root,
-		parseAnchorGuards(JSON.parse(bytes.toString("utf8"))),
+		{ guards: parseAnchorGuards(raw), reads: parseReachReads(raw) },
 		n,
 		opts,
 	);
+}
+
+const REACH_READS = "reachReads";
+
+/**
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+function parseReachReads(raw) {
+	const reads = asObject(raw)?.[REACH_READS] ?? [];
+	if (!Array.isArray(reads) || reads.some((r) => typeof r !== "string"))
+		throw new Error(
+			`${SURFACE_ANCHORS}'s ${REACH_READS} is not a list of paths`,
+		);
+	return reads;
 }
 
 /**
@@ -879,6 +918,9 @@ module.exports = {
 	DIGEST_HEX_LENGTH,
 	DigestUnavailable,
 	GIT_MAX_BUFFER,
+	REACH_READS,
+	parseReachReads,
+	readReachReads,
 	censusRefusal,
 	prefetchAcross,
 	prefetchReach,
