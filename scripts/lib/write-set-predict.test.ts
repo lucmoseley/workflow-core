@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { present } from "./present-testkit.ts";
 import { bodyHash, readEntry, writeEntry } from "./write-set-cache.js";
+import { readProvisional } from "./write-set-cache-testkit.ts";
 import {
 	DOC_MAP_HINT,
 	pathsNamedIn,
@@ -15,12 +16,6 @@ import {
 } from "./write-set-predict.js";
 
 let root: string;
-
-const readProvisional = (n: number) => {
-	const e = present(readEntry(root, n));
-	if (!e.provisional) throw new Error(`#${n} was stored as a band read`);
-	return e;
-};
 
 const buildTracked = (files: string[]) => ({ ok: true as const, files });
 
@@ -225,14 +220,14 @@ describe("storeProvisional", () => {
 
 	it("carries a predicted size, never a band, because a grep cannot judge one", () => {
 		storeProvisional(root, issue, buildTracked(REPO));
-		const e = readProvisional(7);
+		const e = readProvisional(root, 7);
 		expect(e).not.toHaveProperty("sizeBand");
 		expect(e.predictedSize).toBe("small");
 	});
 
 	it("stores the key of the rule and title it was derived under (#7501)", () => {
 		storeProvisional(root, issue, buildTracked(REPO));
-		expect(readProvisional(7).predictKey).toBe(predictKey(issue));
+		expect(readProvisional(root, 7).predictKey).toBe(predictKey(issue));
 	});
 
 	it("uses the title as the gist, which is the only one available unread", () => {
@@ -261,7 +256,7 @@ describe("storeProvisional", () => {
 			gist: "an agent's line",
 		});
 		storeProvisional(root, issue, buildTracked(REPO));
-		const e = readProvisional(7);
+		const e = readProvisional(root, 7);
 		expect(e).not.toHaveProperty("sizeBand");
 		expect(e.gist).toBe("Pre-warm the cache");
 		expect(e.writeSet).toEqual(["scripts/pick-next.js"]);
@@ -276,7 +271,7 @@ describe("storeProvisional", () => {
 			gist: "an agent's line",
 		});
 		storeProvisional(root, issue, buildTracked(REPO));
-		const e = readProvisional(7);
+		const e = readProvisional(root, 7);
 		expect(e).not.toHaveProperty("sizeBand");
 		expect(e.gist).toBe("Pre-warm the cache");
 	});
@@ -300,7 +295,7 @@ describe("storeProvisional", () => {
 			"not a directory",
 		);
 		const r = storeProvisional(root, issue, buildTracked(REPO));
-		expect(r).toEqual({ ok: false, why: expect.any(String) });
+		expect(r).toEqual({ ok: false, why: expect.stringMatching(/./) });
 	});
 });
 

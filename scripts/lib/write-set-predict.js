@@ -177,10 +177,7 @@ function storeProvisional(root, issue, tracked) {
 		provisional: true,
 		predictKey: predictKey(issue),
 	});
-	if (!r.ok) return { ok: false, why: r.error };
-	return r.entry.provisional
-		? { ok: true, entry: r.entry }
-		: { ok: false, why: "the store did not keep a prediction" };
+	return r.ok ? { ok: true, entry: r.entry } : { ok: false, why: r.error };
 }
 
 module.exports = {

@@ -9,7 +9,7 @@ import {
 	prewarm,
 } from "./pick-next-band-read.js";
 import type { TrackedFiles } from "./pick-next-collisions.js";
-import { bodyHash, readEntry } from "./write-set-cache.js";
+import { bodyHash, cacheDir, readEntry } from "./write-set-cache.js";
 import { predictKey, storeProvisional } from "./write-set-predict.js";
 
 let dir: string;
@@ -173,6 +173,50 @@ describe("a provisional entry whose issue gained wayfinder:map after it was deri
 			{ number: 1, why: expect.stringMatching(/wayfinder:map/) },
 		]);
 		expect(readEntry(dir, 1)).toBeNull();
+	});
+
+	it("is served as before while the issue carries no such label", () => {
+		storeProvisional(dir, issue, tracked);
+		const held = buildHeld(1, body, {
+			writeSet: ["scripts/a.js"],
+			predictKey: predictKey(issue),
+		});
+		const r = prewarm(dir, [issue], {
+			tracked,
+			split: { warm: [held], cold: [] },
+			enabled: true,
+		});
+		expect(r.provisional).toEqual([held]);
+		expect(r.cold).toEqual([]);
+		expect(readEntry(dir, 1)).not.toBeNull();
+	});
+
+	it("is not served on a run that skips the prewarm either, though the store is left alone", () => {
+		storeProvisional(dir, issue, tracked);
+		const held = buildHeld(1, body, { predictKey: predictKey(issue) });
+		const r = prewarm(dir, [{ ...issue, labels: ["wayfinder:map"] }], {
+			tracked,
+			split: { warm: [held], cold: [] },
+			enabled: false,
+		});
+		expect(r.provisional).toEqual([]);
+		expect(r.cold).toEqual([buildMiss(1, body)]);
+		expect(readEntry(dir, 1)).not.toBeNull();
+	});
+
+	it("says so where the stored prediction cannot be removed", () => {
+		const file = path.join(cacheDir(dir), "1.json");
+		fs.mkdirSync(path.join(file, "blocker"), { recursive: true });
+		const held = buildHeld(1, body, { predictKey: predictKey(issue) });
+		const r = prewarm(dir, [{ ...issue, labels: ["wayfinder:map"] }], {
+			tracked,
+			split: { warm: [held], cold: [] },
+			enabled: true,
+		});
+		expect(r.provisional).toEqual([]);
+		expect(r.skipped).toEqual([
+			{ number: 1, why: expect.stringMatching(/could not be removed/) },
+		]);
 	});
 });
 

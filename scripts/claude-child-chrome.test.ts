@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -31,6 +30,7 @@ import {
 	buildResultRow,
 } from "./lib/headless-run-fake.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import { waitUntil } from "./lib/wait-for.ts";
 
 childDirFixture();
@@ -141,7 +141,7 @@ describe("chrome", () => {
 			if (readSentTexts().length === 0) throw new Error("not yet sent");
 		});
 		launcher.kill("SIGTERM");
-		const [status] = await once(launcher, "exit");
+		const status = await exitCodeOf(launcher);
 		expect(status).toBe(1);
 		const row = oneLine({ stdout });
 		expect(row).toMatchObject({
