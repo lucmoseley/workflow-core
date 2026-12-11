@@ -3,7 +3,7 @@ const { noop } = require("./noop.js");
 const { parseOverflowStart } = require("./overflow-notice.js");
 const { REFILL_STATE_FILE, refillPath } = require("./refill-dir.js");
 const { parseGoalProgress } = require("./refill-goal.js");
-const { readJson, writeJson } = require("./refill-json.js");
+const { readJsonLogged, writeJson } = require("./refill-json.js");
 const {
 	isNumberOrNull,
 	isObject,
@@ -193,7 +193,7 @@ function parseState(raw, log = noop) {
  * @param {(line: string) => void} log
  * @returns {LoopState}
  */
-const readState = (log) => parseState(readJson(stateFile(), log), log);
+const readState = (log) => parseState(readJsonLogged(stateFile(), log), log);
 
 /**
  * @param {Transition} transition
