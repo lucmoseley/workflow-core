@@ -2,7 +2,7 @@
 
 Researched: 2026-11-09
 
-Scope: code comments, file headers, suppression comments and decision records in a Node, Python and shell CLI repo. Three independent sources agree on each bullet unless it says otherwise.
+Scope: code comments, file headers, suppression comments, decision records and the order inside a current-state record, in a Node, Python and shell CLI repo. Three independent sources agree on each bullet unless it says otherwise.
 
 ## Code comments
 
@@ -48,11 +48,10 @@ Not read: ISO/IEC/IEEE 42010:2022 (paywalled).
 
 ## Order inside a current-state record
 
-Researched: 2026-12-11 for this section. Two sources, not three.
+Researched: 2026-12-11 for this section. Fewer than three sources: two on the first bullet, one on the second.
 
-- A record of what a thing does now is reference: its parts follow the structure of the thing described, never the order they were written or measured. Procida, Diátaxis, "Reference" (diataxis.fr/reference: "the structure of the documentation should mirror the structure of the product") [named expert]
-- Newest-first belongs to a record of change: Keep a Changelog 1.1.0 ("The latest version comes first") [standard or field body]. It also groups each release's entries by kind of change, not by date. So a record that keeps both kinds holds the current state by structure and leaves the history to its own changelog
-- **In workflow-core, #7446:** a census verdict (`scripts/instruction-surface-anchors.json`, `$comment` "7") is reference. Its passages run by behaviour, each naming its commit. The `source` list of issues and git history are its changelog
+- A record of what a thing does now is reference. Its parts follow the structure of the thing it describes, not the order they were written or measured. Procida, Diátaxis, "Reference" (diataxis.fr/reference: "the structure of the documentation should mirror the structure of the product") [named expert]; GOV.UK Service Manual, "Writing API reference documentation" (gov.uk/guidance/writing-api-reference-documentation: generate the reference from the code "so it's easier to keep your API reference in sync with your API code") [standard or field body]
+- Newest-first is the order of a record of change. Keep a Changelog 1.1.0 ("The latest version comes first"; within a release, entries grouped by type of change) [standard or field body]. It is the only source here for that order
 
 ## In workflow-core
 
@@ -64,3 +63,4 @@ Ruled on the map #5453 (cut code comments to what code cannot say).
 - **Exemption comments:** the presence-only markers (`console-kept:`, `spawn-kept:`, `clock-kept:`, the unconsumed-export comment) go, replaced by a code shape, a verified baseline or a hook manifest, following the baseline and ratchet practice above; a `biome-ignore` stays only for a style-only or faulty rule (#5455, #5477)
 - **ADRs, #5459:** written only for a decision that is hard to reverse, surprising and a real trade-off, and that concerns architectural shape (a boundary, a cross-module pattern, a lock-in choice). A process rule lives in the shipped skill or doc that sessions act on; a behaviour contract in the module's doc comment. One page or less, with an optional `Options:` line naming each serious alternative and why it lost, and a Status line naming the settling issue
 - **Departure:** the closed issue, not the ADR, is the main decision record; reason: every ruling already lands on an issue, and `docs/adr/` does not ship to adopters, so an issue reaches more of its readers (#5458 D1, #1673). ADRs are edited in place and a reversed one deleted, taking the edit-in-place side for agent readers (#5458 D2, lucmoseley/mantahostels#2792). ADRs stay unshipped in each repo's own `docs/adr/`, found by the site pointer and by listing `docs/adr/` in the search-first step (#5459)
+- **Census verdicts, #7446:** a verdict in `scripts/instruction-surface-anchors.json` is reference, so its passages follow the guard's behaviours (`$comment` "7"); `source` and git hold its history
