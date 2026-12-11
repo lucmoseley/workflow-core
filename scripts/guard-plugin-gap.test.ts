@@ -8,6 +8,7 @@ import { decline, setPendingConsent } from "./lib/adopter-consent.js";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import { errorLog } from "./lib/arbiter-core.js";
 import { gateRepoName, gateRunLogPath } from "./lib/gate-seat.js";
+import { SPENT_MS } from "./lib/hook-deadline.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { adopterFixtures, writeJson } from "./lib/plugin-state-testkit.js";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -791,12 +792,12 @@ describe("guard-plugin-gap.js checks that the hook shims resolve a core (#1839)"
 	it("gives a hung lookup only what the hook's SessionStart budget leaves (#7557)", () => {
 		const { root, pluginRoot, configDir } = fixture(closed);
 		installShims(root, ["pre-commit"]);
-		withHookClockSpent(6.5);
+		withHookClockSpent(5);
 
 		const text = report({ root, pluginRoot, configDir, env: hungLookupEnv() });
 		const allowed = Number(text?.match(/did not finish within (\d+) ms/)?.[1]);
-		expect(allowed).toBeGreaterThan(1);
-		expect(allowed).toBeLessThanOrEqual(500);
+		expect(allowed).toBeGreaterThan(SPENT_MS);
+		expect(allowed).toBeLessThanOrEqual(2000);
 	});
 
 	it("WARNs without spawning the lookup where the budget is already spent (#7557)", () => {
