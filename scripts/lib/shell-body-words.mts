@@ -1,5 +1,5 @@
 import { escapeRe } from "./regex-group.mts";
-import { SPACE } from "./shell-words.js";
+import { redirectOperatorAt, SPACE } from "./shell-words.js";
 
 const BLANKS = " \t\v\f\r";
 
@@ -39,10 +39,8 @@ export const buildCommandOpenerAlternation = (
 
 export const NAMED_COPROC_SOURCE = `coproc[${SPACE}]+(?:\\\\[^]|\`[^\`]*\`|[^${SPACE};&|()<>\`\\\\])+`;
 
-export const REDIRECT_START = /[<>]|&>/;
-
 const isRedirectStart = (c: string, next: string): boolean =>
-	(c + next).search(REDIRECT_START) === 0;
+	redirectOperatorAt(c + next) !== undefined;
 
 type Next = "command" | "coproc" | "compound" | "name" | "argument";
 
