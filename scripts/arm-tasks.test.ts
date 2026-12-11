@@ -599,6 +599,35 @@ describe("accept: work done against work not done", () => {
 	});
 });
 
+// #7700
+const oneCommitHost = (dir: string) => {
+	const host = path.join(dir, "host");
+	git(dir, "init", "--quiet", host);
+	const objects = git(
+		ROOT,
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-path",
+		"objects",
+	);
+	fs.writeFileSync(
+		path.join(host, ".git", "objects", "info", "alternates"),
+		`${objects}\n`,
+	);
+	git(host, "read-tree", git(ROOT, "rev-parse", "HEAD^{tree}"));
+	for (const [file] of REGENERATED_FILES)
+		git(host, "rm", "--quiet", "--cached", "--ignore-unmatch", file);
+	const id = ["-c", "user.name=t", "-c", "user.email=t@x"];
+	const tree = git(host, "write-tree");
+	git(
+		host,
+		"update-ref",
+		"HEAD",
+		git(host, ...id, "commit-tree", "-m", "host", tree),
+	);
+	return host;
+};
+
 const HOLD_SECONDS = "60";
 // guess: a 5 s ceiling on init reaping a killed holder, #2044
 const REAP_POLLS = 100;
@@ -625,7 +654,10 @@ describe("build: the fake neighbour", () => {
 				],
 			}),
 		);
-		const env = { WFC_ARM_TASKS: tasks };
+		const env = {
+			WFC_ARM_TASKS: tasks,
+			CLAUDE_PROJECT_DIR: oneCommitHost(tmp),
+		};
 		const to = path.join(tmp, "sandbox");
 		const config = path.join(tmp, "config");
 		const args = ["build", "held", "--at", "HEAD", "--to", to];
