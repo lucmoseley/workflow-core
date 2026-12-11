@@ -27,8 +27,10 @@ const {
 	stageInstall,
 } = require("./npm-ci-staging.js");
 
+const REMOTE = "origin";
 const BRANCH = "main";
-const UPSTREAM = `origin/${BRANCH}`;
+const UPSTREAM = `${REMOTE}/${BRANCH}`;
+const TRACKING = `refs/remotes/${REMOTE}/`;
 const MARKER = ".wfc-lockfile-blob";
 const HOLDERS = ["level-main.js", "refill-loop.js"];
 
@@ -286,8 +288,6 @@ function discardLanded(root, landed, discarded) {
 	return null;
 }
 
-const TRACKING = "refs/remotes/origin/";
-
 // #7757
 /** @param {string} root */
 function pruneGone(root) {
@@ -301,22 +301,25 @@ function pruneGone(root) {
 			return ref && sha && !symref ? [{ ref, sha }] : [];
 		});
 	const live = new Set(
-		git(["ls-remote", "--heads", "origin"], root)
+		git(["ls-remote", "--heads", REMOTE], root)
 			.split("\n")
 			.flatMap((line) => {
 				const head = line.split("\t")[1];
 				return head ? [head.replace(/^refs\/heads\//, TRACKING)] : [];
 			}),
 	);
+	/** @type {string[]} */
+	const failed = [];
 	for (const { ref, sha } of held) {
 		if (live.has(ref)) continue;
 		try {
 			git(["update-ref", "-d", ref, sha], root);
 		} catch (err) {
-			const now = git(["for-each-ref", "--format=%(objectname)", ref], root);
-			if (now.trim() === sha) throw err;
+			const tip = git(["for-each-ref", "--format=%(objectname)", ref], root);
+			if (tip.trim() === sha) failed.push(failureText(err));
 		}
 	}
+	if (failed.length > 0) throw new Error(failed.join("\n"));
 }
 
 /**
@@ -479,7 +482,7 @@ function level(
 				[
 					"fetch",
 					"--quiet",
-					"origin",
+					REMOTE,
 					`+refs/heads/${BRANCH}:refs/remotes/${UPSTREAM}`,
 				],
 				root,
