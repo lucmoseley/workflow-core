@@ -80,13 +80,10 @@ describe("any other agent", () => {
 	it.each([
 		["does not parse", "{not json"],
 		["is not a JSON object", "[]"],
-	])(
-		"gets nothing from a payload that %s, and the guard-error log says so",
-		(_name, stdin) => {
-			expect(run(stdin)).toBe("");
-			expect(readGuardErrorsLog(tmpDir)).toContain(
-				"inject-isolation-shape payload unreadable",
-			);
-		},
-	);
+	])("gets nothing from a payload that %s", (_name, stdin) => {
+		expect(run(stdin)).toBe("");
+		expect(readGuardErrorsLog(tmpDir)).toContain(
+			"inject-isolation-shape payload unreadable",
+		);
+	});
 });

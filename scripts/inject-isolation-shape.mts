@@ -8,11 +8,10 @@ import { readFdAll } from "./lib/read-fd.js";
 import { writeFd } from "./lib/write-fd.js";
 
 const ISOLATION_SHAPE =
-	"Worktree-isolated agent: the harness runs a Bash command only when it can prove the command stays inside this worktree, and refuses the rest. So: one plain command per Bash call; no `cd … &&` prefix, as your working directory is already the worktree; create and change files with Edit or Write, never a heredoc or `python3 -` script; no loop or chain that names git.";
+	"Worktree-isolated agent: the harness runs a Bash command only when it can prove the command stays inside this worktree. So: one plain command per Bash call; no `cd … &&` prefix; create and change files with Edit or Write, never a heredoc or `python3 -` script; no loop or chain that names git.";
 
 const logFailOpen = prefixedFailOpenLogger("inject-isolation-shape");
 
-// measured, #7366: an isolated agent's SubagentStart cwd is <project>/.claude/worktrees/agent-<agent_id>
 function isIsolated(payload: Record<string, unknown>): boolean {
 	const { cwd, agent_id: agentId } = payload;
 	if (typeof cwd !== "string" || typeof agentId !== "string" || agentId === "")

@@ -71,7 +71,7 @@
 	"scripts/in-flight-runs.js": "6d9884690b014baf",
 	"scripts/inject-compaction-count.js": "35effcc8418ed82d",
 	"scripts/inject-founder-wording.js": "214f5fb60d3eaae1",
-	"scripts/inject-isolation-shape.mts": "68532e515f1b5cc8",
+	"scripts/inject-isolation-shape.mts": "73e4f4af66b93a4b",
 	"scripts/inject-job-scratch-path.mts": "820e7597507fac02",
 	"scripts/inject-tracker-docs.js": "33c9972775069bf4",
 	"scripts/landing-registry-gate.js": "da559020d57321b2",
