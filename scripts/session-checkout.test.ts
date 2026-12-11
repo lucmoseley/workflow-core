@@ -511,12 +511,13 @@ it("waits on a live builder of the same store and reuses what it built, running 
 		],
 		{ stdio: "ignore" },
 	);
+	const exited = exitCodeOf(holder);
 	await waitUntil("the holder to take the lock", () => fs.existsSync(lock));
 	fs.writeFileSync(npmCalls, "");
 	fs.writeFileSync(path.join(worktree("one"), "package-lock.json"), "lock-1\n");
 
 	const r = run(worktree("one"), "attach");
-	await exitCodeOf(holder);
+	await exited;
 
 	expect(r.status, r.stderr).toBe(0);
 	expect(storeOf("one")).toBe(fs.realpathSync(built));

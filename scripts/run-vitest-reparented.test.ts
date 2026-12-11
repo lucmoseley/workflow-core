@@ -4,7 +4,7 @@ import { spawn as realSpawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { isDead } from "./lib/process-fixture.ts";
+import { closeCodeOf, isDead } from "./lib/process-fixture.ts";
 import {
 	isolateEach,
 	REAL_CHILD_TIMEOUT_MS,
@@ -122,11 +122,11 @@ describe("a reparented worker with no user scope", {
 		}
 		return {
 			stderr: () => stderr,
-			kill: (signal: NodeJS.Signals) =>
-				new Promise<void>((resolve) => {
-					wrapper.on("close", () => resolve());
-					wrapper.kill(signal);
-				}),
+			kill: async (signal: NodeJS.Signals) => {
+				const closed = closeCodeOf(wrapper);
+				wrapper.kill(signal);
+				await closed;
+			},
 		};
 	}
 

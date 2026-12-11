@@ -15,6 +15,7 @@ import { noop } from "./noop.js";
 import { lookup, record } from "./pass-store.js";
 import { watched } from "./pass-store-testkit.ts";
 import { present } from "./present-testkit.ts";
+import { exitCodeOf } from "./process-fixture.ts";
 import type { Audit, Reads } from "./read-audit.js";
 import { install, readAudits, remove } from "./read-audit.js";
 import { buildGitEventsReader } from "./read-audit-git-events.js";
@@ -2531,7 +2532,7 @@ describe("arming", () => {
 		const live = await arm();
 		dirs.push(live.dir);
 		try {
-			const ended = new Promise((done) => killed.child.once("exit", done));
+			const ended = exitCodeOf(killed.child);
 			killed.child.kill("SIGKILL");
 			await ended;
 			const fresh = fs.mkdtempSync(
