@@ -525,6 +525,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			"lib/founder-typing.js",
 			"lib/founder-wording-host.js",
 			"lib/founder-wording.js",
+			"lib/frontmatter.mts",
 			"lib/git-file.js",
 			"lib/hook-envelope.js",
 			"lib/loop-prompts.js",
