@@ -39,6 +39,17 @@ const put = (
 		...fields,
 	});
 
+const readBandRead = (n: number) => {
+	const e = present(readEntry(root, n));
+	if (e.provisional) throw new Error(`#${n} was stored provisional`);
+	return e;
+};
+const readProvisional = (n: number) => {
+	const e = present(readEntry(root, n));
+	if (!e.provisional) throw new Error(`#${n} was stored as a band read`);
+	return e;
+};
+
 beforeEach(() => {
 	root = fs.mkdtempSync(path.join(os.tmpdir(), "write-set-cache-"));
 });
@@ -138,6 +149,8 @@ describe("the store", () => {
 				issue: 9,
 				bodyHash: "x",
 				writeSet: [],
+				provisional: true,
+				predictKey: "k",
 				predictedSize: "huge",
 			}),
 		);
@@ -145,10 +158,11 @@ describe("the store", () => {
 	});
 
 	it("round-trips a predicted size, and coerces anything else to null", () => {
-		put(7, "a body", { predictedSize: "medium" });
-		expect(present(readEntry(root, 7)).predictedSize).toBe("medium");
-		put(7, "a body", { predictedSize: "huge" });
-		expect(present(readEntry(root, 7)).predictedSize).toBeNull();
+		const prediction = { provisional: true, predictKey: "k" };
+		put(7, "a body", { ...prediction, predictedSize: "medium" });
+		expect(readProvisional(7).predictedSize).toBe("medium");
+		put(7, "a body", { ...prediction, predictedSize: "huge" });
+		expect(readProvisional(7).predictedSize).toBeNull();
 	});
 
 	it("reads the band of an entry stored under the old `size` key (#1494)", () => {
@@ -162,7 +176,7 @@ describe("the store", () => {
 				size: "small",
 			}),
 		);
-		const e = present(readEntry(root, 9));
+		const e = readBandRead(9);
 		expect(e.sizeBand).toBe("small");
 		expect(e).not.toHaveProperty("size");
 	});
@@ -454,7 +468,7 @@ describe("promotion of a path created after derive time", () => {
 			[{ number: 7, body: "a body" }],
 			buildTracked(["scripts/new.js"]),
 		);
-		const e = present(readEntry(root, 7));
+		const e = readBandRead(7);
 		expect(e.trackedAtDerive).toEqual(["scripts/new.js"]);
 		expect(e.sizeBand).toBe("L");
 		expect(e.gist).toBe("the gist");
@@ -549,12 +563,12 @@ describe("counting the puts since an instant", () => {
 
 describe("the provisional flag (mantahostels#1001)", () => {
 	it("round-trips, so a prediction can never be read back as a band read", () => {
-		put(1, "one", { provisional: true });
+		put(1, "one", { provisional: true, predictKey: "k" });
 		expect(present(readEntry(root, 1)).provisional).toBe(true);
 	});
 
 	it("defaults false, so a band read storing over a prediction clears it", () => {
-		put(1, "one", { provisional: true });
+		put(1, "one", { provisional: true, predictKey: "k" });
 		put(1, "one", { writeSet: ["scripts/a.js"], sizeBand: "S" });
 		expect(present(readEntry(root, 1)).provisional).toBe(false);
 	});
@@ -570,6 +584,7 @@ describe("the provisional flag (mantahostels#1001)", () => {
 	it("survives a promotion, which re-records the entry without re-deriving it", () => {
 		put(1, "one", {
 			provisional: true,
+			predictKey: "k",
 			writeSet: ["scripts/a.js"],
 			trackedAtDerive: [],
 		});
@@ -600,7 +615,7 @@ describe("the provisional flag (mantahostels#1001)", () => {
 
 	it("keeps a provisional entry out of the band-read count (mantahostels#667)", () => {
 		put(1, "one");
-		put(2, "two", { provisional: true });
+		put(2, "two", { provisional: true, predictKey: "k" });
 		expect(countDerivedSince(root, "2026-08-19T08:00:00.000Z")).toEqual({
 			ok: true,
 			count: 1,

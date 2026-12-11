@@ -10,7 +10,7 @@ import {
 } from "./pick-next-band-read.js";
 import type { TrackedFiles } from "./pick-next-collisions.js";
 import { bodyHash, readEntry } from "./write-set-cache.js";
-import { predictKey } from "./write-set-predict.js";
+import { predictKey, storeProvisional } from "./write-set-predict.js";
 
 let dir: string;
 beforeEach(() => {
@@ -24,6 +24,23 @@ const buildIssue = (number: number, body: string, labels: string[] = []) => ({
 	title: `issue ${number}`,
 	body,
 	labels,
+});
+const buildHeld = (
+	number: number,
+	body: string,
+	fields: { writeSet?: string[]; predictKey: string },
+) => ({
+	number,
+	issue: number,
+	bodyHash: bodyHash(body),
+	derivedAt: "2026-12-01T00:00:00.000Z",
+	writeSet: fields.writeSet ?? [],
+	trackedAtDerive: [],
+	gist: null,
+	provisional: true as const,
+	predictedSize: null,
+	predictKey: fields.predictKey,
+	unrevalidated: false,
 });
 const buildMiss = (number: number, body: string) => ({
 	number,
@@ -49,13 +66,9 @@ describe("the prediction stored over each miss (mantahostels#1001)", () => {
 	});
 
 	it("reads its own prediction back as provisional on the next run, never as warm", () => {
-		const carried = {
-			number: 1,
-			writeSet: [],
-			provisional: true,
-			unrevalidated: false,
+		const carried = buildHeld(1, "one", {
 			predictKey: predictKey(buildIssue(1, "one")),
-		};
+		});
 		const r = prewarm(dir, [buildIssue(1, "one")], {
 			tracked,
 			split: { warm: [carried], cold: [] },
@@ -81,13 +94,10 @@ describe("the prediction stored over each miss (mantahostels#1001)", () => {
 
 describe("a provisional entry derived under an older rule (#7501)", () => {
 	const body = "edit `a.js`";
-	const stale = {
-		number: 1,
+	const stale = buildHeld(1, body, {
 		writeSet: ["scripts/old.js"],
-		provisional: true,
-		unrevalidated: false,
 		predictKey: "derived-before-the-rule-changed",
-	};
+	});
 
 	it("is re-derived under the current rule instead of served", () => {
 		const r = prewarm(dir, [buildIssue(1, body)], {
@@ -98,7 +108,10 @@ describe("a provisional entry derived under an older rule (#7501)", () => {
 		expect(r.provisional.map((p) => [p.writeSet, p.replaced])).toEqual([
 			[["scripts/a.js"], "predict-inputs-changed"],
 		]);
-		expect(readEntry(dir, 1)?.predictKey).toBe(predictKey(buildIssue(1, body)));
+		expect(readEntry(dir, 1)).toMatchObject({
+			provisional: true,
+			predictKey: predictKey(buildIssue(1, body)),
+		});
 	});
 
 	it("is re-derived when only the title changed, since the rule reads it", () => {
@@ -127,13 +140,38 @@ describe("a provisional entry derived under an older rule (#7501)", () => {
 	});
 
 	it("leaves a band-read entry alone, whatever its key", () => {
-		const banded = { ...stale, provisional: false };
+		const { predictedSize: _size, predictKey: _key, ...rest } = stale;
+		const banded = { ...rest, provisional: false as const, sizeBand: "S" };
 		const r = prewarm(dir, [buildIssue(1, body)], {
 			tracked,
 			split: { warm: [banded], cold: [] },
 			enabled: true,
 		});
 		expect(r.warm).toEqual([banded]);
+		expect(readEntry(dir, 1)).toBeNull();
+	});
+});
+
+describe("a provisional entry whose issue gained wayfinder:map after it was derived (#7732)", () => {
+	const body = "edit `a.js`";
+	const issue = buildIssue(1, body);
+
+	it("is dropped from the store and left to derive, saying why", () => {
+		storeProvisional(dir, issue, tracked);
+		const held = buildHeld(1, body, {
+			writeSet: ["scripts/a.js"],
+			predictKey: predictKey(issue),
+		});
+		const r = prewarm(dir, [{ ...issue, labels: ["wayfinder:map"] }], {
+			tracked,
+			split: { warm: [held], cold: [] },
+			enabled: true,
+		});
+		expect(r.provisional).toEqual([]);
+		expect(r.cold).toEqual([buildMiss(1, body)]);
+		expect(r.skipped).toEqual([
+			{ number: 1, why: expect.stringMatching(/wayfinder:map/) },
+		]);
 		expect(readEntry(dir, 1)).toBeNull();
 	});
 });

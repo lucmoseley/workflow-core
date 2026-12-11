@@ -7,17 +7,10 @@ const writeSetPredict = require("./write-set-predict.js");
 /** @typedef {import("./pick-next-collisions.js").TrackedFiles} TrackedFiles */
 /** @typedef {import("./write-set-predict.js").Issue} Issue */
 
-/**
- * @typedef {object} StoredEntry
- * @property {string[]} writeSet
- * @property {string|null} [sizeBand]
- * @property {string|null} [gist]
- * @property {string} [derivedAt]
- * @property {string|null} [predictedSize]
- * @property {string|null} [predictKey]
- */
-
-/** @typedef {StoredEntry & {number: number, provisional: boolean, unrevalidated: boolean, replaced?: string|null}} CacheEntry */
+/** @typedef {import("./write-set-cache.js").WarmEntry} WarmEntry */
+/** @typedef {Extract<WarmEntry, {provisional: true}> & {replaced?: string}} ProvisionalCacheEntry */
+/** @typedef {Extract<WarmEntry, {provisional: false}>} BandReadCacheEntry */
+/** @typedef {BandReadCacheEntry | ProvisionalCacheEntry} CacheEntry */
 
 /**
  * @typedef {object} CacheMiss
@@ -27,7 +20,12 @@ const writeSetPredict = require("./write-set-predict.js");
  * @property {string[]|null} gonePaths
  */
 
-/** @typedef {{warm: CacheEntry[], cold: CacheMiss[]}} CacheSplit */
+/** @typedef {{warm: WarmEntry[], cold: CacheMiss[]}} CacheSplit */
+
+/** @param {WarmEntry} w @returns {w is BandReadCacheEntry} */
+const isBandRead = (w) => !w.provisional;
+/** @param {WarmEntry} w @returns {w is ProvisionalCacheEntry} */
+const isProvisional = (w) => w.provisional;
 
 /**
  * @param {string} root
@@ -35,13 +33,13 @@ const writeSetPredict = require("./write-set-predict.js");
  * @param {{ tracked: TrackedFiles, split: CacheSplit, enabled: boolean }} opts
  */
 function prewarm(root, frontier, { tracked, split, enabled }) {
-	const warm = split.warm.filter((w) => !w.provisional);
-	const held = split.warm.filter((w) => w.provisional);
+	const warm = split.warm.filter(isBandRead);
+	const held = split.warm.filter(isProvisional);
 	if (!enabled)
 		return { warm, provisional: held, cold: split.cold, skipped: [], enabled };
 
 	const byNumber = new Map(frontier.map((i) => [i.number, i]));
-	/** @type {CacheEntry[]} */
+	/** @type {ProvisionalCacheEntry[]} */
 	const provisional = [];
 	/** @type {CacheMiss[]} */
 	const cold = [];
@@ -54,22 +52,27 @@ function prewarm(root, frontier, { tracked, split, enabled }) {
 	 */
 	const derive = (number, replaced) => {
 		const issue = byNumber.get(number);
-		const r = issue
-			? writeSetPredict.storeProvisional(root, issue, tracked)
-			: { ok: false, why: "not on the frontier this run read" };
+		if (!issue) return "not on the frontier this run read";
+		const r = writeSetPredict.storeProvisional(root, issue, tracked);
 		if (!r.ok) return String(r.why);
-		provisional.push({
-			number,
-			.../** @type {StoredEntry} */ (r.entry),
-			provisional: true,
-			unrevalidated: false,
-			replaced,
-		});
+		provisional.push({ number, ...r.entry, unrevalidated: false, replaced });
 		return null;
 	};
 
 	for (const entry of held) {
 		const issue = byNumber.get(entry.number);
+		const refused = issue ? writeSetPredict.refusalOf(issue) : null;
+		if (refused) {
+			writeSetCache.removeEntry(root, entry.number);
+			cold.push({
+				number: entry.number,
+				state: "cold",
+				bodyHash: entry.bodyHash,
+				gonePaths: null,
+			});
+			skipped.push({ number: entry.number, why: refused });
+			continue;
+		}
 		if (!issue || entry.predictKey === writeSetPredict.predictKey(issue)) {
 			provisional.push(entry);
 			continue;

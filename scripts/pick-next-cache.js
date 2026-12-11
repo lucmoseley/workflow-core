@@ -151,7 +151,7 @@ function listAll() {
 	for (const e of entries)
 		writeFd(
 			1,
-			`  #${e.issue}  ${e.writeSet.length} path(s)  ${e.sizeBand ?? "-"}  ${e.derivedAt}  ${e.gist ?? ""}\n`,
+			`  #${e.issue}  ${e.writeSet.length} path(s)  ${e.provisional ? "-" : (e.sizeBand ?? "-")}  ${e.derivedAt}  ${e.gist ?? ""}\n`,
 		);
 }
 
