@@ -94,6 +94,38 @@ describe("the walk descends into the scripts a command runs (#7344)", () => {
 		expect(onUnread).toHaveBeenCalledOnce();
 	});
 
+	it.each([
+		["trap 'gh x' EXIT"],
+		["trap -- 'gh x' INT TERM"],
+		["command trap 'gh x' DEBUG"],
+		["trap $n 'gh x' EXIT"],
+	])("walks %j's action as same-shell code (#7548)", (command) => {
+		const inner = walkMap(command, (c) => c, descend).filter(
+			(c) => c.nest !== null,
+		);
+		expect(inner.map(head)).toContain("gh");
+	});
+
+	it.each([
+		["trap -p 'gh x' EXIT"],
+		["trap -lp"],
+		["trap 'gh x'"],
+		["trap 15 'gh x'"],
+		["trap - EXIT"],
+		["trap '' EXIT"],
+	])("leaves %j, which sets no action, unwalked (#7548)", (command) => {
+		expect(walkMap(command, (c) => c.nest, descend)).toEqual([null]);
+	});
+
+	it.each([['trap "$X" EXIT'], ["trap 'gh x' EXIT"]])(
+		"reports %j's action as unread, its run-time state unknown (#7548)",
+		(command) => {
+			const onUnread = vi.fn();
+			walkMap(command, head, { descend: { onUnread } });
+			expect(onUnread).toHaveBeenCalledOnce();
+		},
+	);
+
 	it("reports an unread script once, not again from inside it", () => {
 		const onUnread = vi.fn();
 		walkMap('eval "$X"', head, { descend: { onUnread } });
