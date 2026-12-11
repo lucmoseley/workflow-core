@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { needleDrift } from "./needle-corpus.js";
 
 const REGISTRY = "scripts/guard-fire-needles.json";
@@ -384,7 +385,7 @@ describe("needleDrift's fail-open paths", () => {
 		).toContain("guard-fire-needles.json");
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"fails open, naming the file, where a corpus file cannot be read (#1983)",
 		() => {
 			seed("deny 'the OLD wording'", "the OLD wording");

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { initGitRepo } from "./lib/git-fixture.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
@@ -706,19 +707,16 @@ describe("repo-checks: a fault logs one line, says so, and exits 0", () => {
 		expect(f.launched()).toEqual([]);
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
-		"launches nothing on a lock it cannot write",
-		() => {
-			const f = fixture();
-			fs.chmodSync(f.common, 0o555);
-			try {
-				failedOpen(f, run(f));
-			} finally {
-				fs.chmodSync(f.common, 0o755);
-			}
-			expect(f.launched()).toEqual([]);
-		},
-	);
+	it.skipIf(AS_ROOT)("launches nothing on a lock it cannot write", () => {
+		const f = fixture();
+		fs.chmodSync(f.common, 0o555);
+		try {
+			failedOpen(f, run(f));
+		} finally {
+			fs.chmodSync(f.common, 0o755);
+		}
+		expect(f.launched()).toEqual([]);
+	});
 
 	it("names the result it cannot write, and releases its lock", () => {
 		const f = fixture();

@@ -60,9 +60,6 @@ export const snapshots: typeof import("./arbiter-snapshots.js") = requireLocal(
 
 export const SCRIPT = path.join(__dirname, "..", "session-arbiter.js");
 
-export const AS_ROOT =
-	typeof process.getuid === "function" && process.getuid() === 0;
-
 export interface Sandbox {
 	dir: string;
 	home: string;

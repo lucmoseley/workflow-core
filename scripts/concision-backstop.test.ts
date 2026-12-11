@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAgentsBranch, buildJobRow } from "./lib/agents-stop-fake.ts";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	BIG_CODE,
@@ -291,7 +292,7 @@ describe("attribution — the mantahostels#114 regression", () => {
 			expect(run("stop")).toBeNull();
 		});
 
-		it.skipIf(process.getuid?.() === 0)(
+		it.skipIf(AS_ROOT)(
 			"bills the writes alone where the commit ledger will not read",
 			() => {
 				commitCode(ME);

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { BIOME_STAGED_COMMAND } from "./biome-allowlist.js";
 import {
 	classifyCheckStaged,
@@ -1717,7 +1718,7 @@ describe("the check-staged CLI on Biome evidence and what a runner runs (#3851)"
 				);
 			});
 
-			it.skipIf(process.getuid?.() === 0)(
+			it.skipIf(AS_ROOT)(
 				"refuses a directory it cannot read, naming the path, and reads it once readable",
 				() => {
 					const web = path.join(dir, "web");

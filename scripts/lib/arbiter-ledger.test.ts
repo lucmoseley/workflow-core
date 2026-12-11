@@ -5,7 +5,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	AS_ROOT,
 	commitAll,
 	core,
 	finished,
@@ -16,6 +15,7 @@ import {
 	registerSession,
 	store,
 } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { ignoreFailure } from "./caught.js";
 
 const sb = freshSandbox();

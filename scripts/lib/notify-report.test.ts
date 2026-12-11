@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import {
 	ageMs,
 	base,
@@ -294,7 +295,7 @@ describe("cross-config-dir resolution", () => {
 
 describe("an unwritable store", () => {
 	it("falls to the sorted-first config dir that can hold state, which every seat agrees on", () => {
-		if (process.getuid && process.getuid() === 0) return;
+		if (AS_ROOT) return;
 		const sealed = path.join(dir, "sealed");
 		fs.mkdirSync(sealed, { recursive: true, mode: 0o555 });
 		const claudeB = path.join(dir, "claude2");
@@ -318,7 +319,7 @@ describe("degradation on failure", () => {
 	it("an unwritable state directory costs a report, never a throw", () => {
 		const root = path.join(dir, "sealed");
 		fs.mkdirSync(root, { recursive: true, mode: 0o555 });
-		if (process.getuid && process.getuid() === 0) {
+		if (AS_ROOT) {
 			return;
 		}
 		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(root, "claude"));

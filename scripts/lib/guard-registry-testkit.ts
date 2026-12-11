@@ -24,9 +24,6 @@ export const REAL_SCRIPT = path.join(
 );
 export const SELF_PLUGIN_HOOKS = "self-plugin/hooks/hooks.json";
 
-export const asRoot =
-	typeof process.getuid === "function" && process.getuid() === 0;
-
 export interface Fixture {
 	claude?: string;
 	files?: Record<string, string>;
