@@ -29,22 +29,69 @@ const isProvisional = (w) => w.provisional;
 
 /**
  * @param {string} root
- * @param {Issue[]} frontier
- * @param {{ tracked: TrackedFiles, split: CacheSplit, enabled: boolean }} opts
+ * @param {ProvisionalCacheEntry[]} predictions
+ * @param {Map<number | undefined, Issue>} byNumber
+ * @param {boolean} enabled
  */
-function prewarm(root, frontier, { tracked, split, enabled }) {
-	const warm = split.warm.filter(isBandRead);
-	const held = split.warm.filter(isProvisional);
-	if (!enabled)
-		return { warm, provisional: held, cold: split.cold, skipped: [], enabled };
-
-	const byNumber = new Map(frontier.map((i) => [i.number, i]));
+function dropRefused(root, predictions, byNumber, enabled) {
 	/** @type {ProvisionalCacheEntry[]} */
-	const provisional = [];
+	const held = [];
 	/** @type {CacheMiss[]} */
 	const cold = [];
 	/** @type {{number: number, why: string}[]} */
 	const skipped = [];
+	for (const entry of predictions) {
+		const issue = byNumber.get(entry.number);
+		const refused = issue ? writeSetPredict.refusalOf(issue) : null;
+		if (!refused) {
+			held.push(entry);
+			continue;
+		}
+		/** @type {{ok: true} | {ok: false, error: string}} */
+		const removed = enabled
+			? writeSetCache.removeEntry(root, entry.number)
+			: { ok: true };
+		cold.push({
+			number: entry.number,
+			state: "cold",
+			bodyHash: entry.bodyHash,
+			gonePaths: null,
+		});
+		skipped.push({
+			number: entry.number,
+			why: removed.ok
+				? refused
+				: `${refused}; its stored prediction could not be removed: ${removed.error}`,
+		});
+	}
+	return { held, cold, skipped };
+}
+
+/**
+ * @param {string} root
+ * @param {Issue[]} frontier
+ * @param {{ tracked: TrackedFiles, split: CacheSplit, enabled: boolean }} opts
+ */
+function prewarm(root, frontier, { tracked, split, enabled }) {
+	const byNumber = new Map(frontier.map((i) => [i.number, i]));
+	const warm = split.warm.filter(isBandRead);
+	const { held, cold, skipped } = dropRefused(
+		root,
+		split.warm.filter(isProvisional),
+		byNumber,
+		enabled,
+	);
+	if (!enabled)
+		return {
+			warm,
+			provisional: held,
+			cold: [...cold, ...split.cold],
+			skipped,
+			enabled,
+		};
+
+	/** @type {ProvisionalCacheEntry[]} */
+	const provisional = [];
 	/**
 	 * @param {number} number
 	 * @param {string} replaced
@@ -61,18 +108,6 @@ function prewarm(root, frontier, { tracked, split, enabled }) {
 
 	for (const entry of held) {
 		const issue = byNumber.get(entry.number);
-		const refused = issue ? writeSetPredict.refusalOf(issue) : null;
-		if (refused) {
-			writeSetCache.removeEntry(root, entry.number);
-			cold.push({
-				number: entry.number,
-				state: "cold",
-				bodyHash: entry.bodyHash,
-				gonePaths: null,
-			});
-			skipped.push({ number: entry.number, why: refused });
-			continue;
-		}
 		if (!issue || entry.predictKey === writeSetPredict.predictKey(issue)) {
 			provisional.push(entry);
 			continue;
