@@ -186,8 +186,8 @@ class Fixture:
         )
 
 
-def timed_call(fx: Fixture, children) -> dict:
-    before = children()
+def timed_call(fx: Fixture, reap_and_list_children) -> dict:
+    before = reap_and_list_children()
     r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
     t0 = time.monotonic()
     done = subprocess.run(
@@ -198,7 +198,7 @@ def timed_call(fx: Fixture, children) -> dict:
         capture_output=True,
     )
     t1 = time.monotonic()
-    detached = len(children() - before)
+    detached = len(reap_and_list_children() - before)
     r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     fx.reset()
     return {
@@ -242,7 +242,7 @@ def write_wrappers(dispatch: str, husky: str, out: str, log: str) -> list[str]:
     return names
 
 
-def hook_cpu(fx: Fixture, calls: int, workdir: str, children) -> dict:
+def hook_cpu(fx: Fixture, calls: int, workdir: str, reap_and_list_children) -> dict:
     log = os.path.join(workdir, "hook-cpu.jsonl")
     write_wrappers(fx.hooks, fx.husky, os.path.join(workdir, "wrapped"), log)
     fx.use_hooks(os.path.join(workdir, "wrapped"))
@@ -250,7 +250,7 @@ def hook_cpu(fx: Fixture, calls: int, workdir: str, children) -> dict:
     try:
         for _ in range(calls):
             Path(log).write_text("")
-            timed_call(fx, children)
+            timed_call(fx, reap_and_list_children)
             seen: dict[str, float] = {}
             for line in Path(log).read_text().splitlines():
                 row = json.loads(line)

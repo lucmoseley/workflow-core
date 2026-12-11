@@ -194,7 +194,7 @@ describe("the adapters, crossed for real", () => {
 			env: ghServing({ newest: "Done.\n**Outstanding:** none." }),
 		});
 		expect(out.permissionDecisionReason).toContain(
-			`This close leaves census rows its commits expired: gh issue close 12\n\n#12's commits changed`,
+			`This close leaves census anchors its commits expired: gh issue close 12\n\n#12's commits changed`,
 		);
 		expect(out.permissionDecisionReason).toContain(`  ${guard}\n`);
 	});

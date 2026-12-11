@@ -107,7 +107,7 @@ def payload(root: str, transcript: str, *, event: str, tool: str, cmd: str) -> b
 
 
 def one_call(cmds: list[str], body: bytes, env: dict, root: str) -> dict:
-    before = live_children()
+    before = reap_and_list_children()
     r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
     t0 = time.monotonic()
     ps = [
@@ -134,7 +134,7 @@ def one_call(cmds: list[str], body: bytes, env: dict, root: str) -> dict:
         if p.returncode == 2 or b'"deny"' in o:
             denies += 1
     t1 = time.monotonic()
-    detached = len(live_children() - before)
+    detached = len(reap_and_list_children() - before)
     r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     return {
         "wall": (t1 - t0) * 1000,
@@ -151,7 +151,7 @@ def become_subreaper() -> None:
         raise OSError(ctypes.get_errno(), "prctl(PR_SET_CHILD_SUBREAPER) failed")
 
 
-def live_children() -> frozenset[int]:
+def reap_and_list_children() -> frozenset[int]:
     while True:
         try:
             pid, _ = os.waitpid(-1, os.WNOHANG)
@@ -319,7 +319,7 @@ def run_git_paired(shape: str, old_root: str, new_root: str, reread: bool) -> di
         last = {}
 
         def call(name):
-            last[name] = gitop.timed_call(fx[name], live_children)
+            last[name] = gitop.timed_call(fx[name], reap_and_list_children)
             return last[name]
 
         out = run_paired(
@@ -335,7 +335,10 @@ def run_git_paired(shape: str, old_root: str, new_root: str, reread: bool) -> di
         else:
             out["hook_cpu_ms"] = {
                 name: gitop.hook_cpu(
-                    fx[name], HOOK_CPU_CALLS, os.path.join(work, name), live_children
+                    fx[name],
+                    HOOK_CPU_CALLS,
+                    os.path.join(work, name),
+                    reap_and_list_children,
                 )
                 for name in ("old", "new")
             }

@@ -21,6 +21,8 @@ from bench import (
 HERE = Path(__file__).parent
 BURN = "i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done"
 BURN_CPU_FLOOR_MS = 50
+# guess, #7816: a held child outlives any one call the test makes
+HELD_CHILD = ["sleep", "30"]
 
 
 def test_one_call_runs_every_hook_on_the_payload_and_counts_its_denies(tmp_path):
@@ -37,8 +39,9 @@ def test_one_call_runs_every_hook_on_the_payload_and_counts_its_denies(tmp_path)
     assert call["cpu"] >= call["sys"] >= 0
 
 
-def test_a_child_running_before_the_call_is_not_counted_as_detached(tmp_path):
-    held = subprocess.Popen(["sleep", "30"])
+def test_an_older_child_is_not_counted_as_a_detached_one_is(tmp_path):
+    # #7816
+    held = subprocess.Popen(HELD_CHILD)
     try:
         call = one_call(["cat >/dev/null"], b"", dict(os.environ), str(tmp_path))
     finally:
@@ -184,7 +187,7 @@ while stat.read_text().split(") ")[1][0] != "Z":
 waitpid = os.waitpid
 os.waitpid = lambda pid, opts: (0, 0) if pid == -1 else waitpid(pid, opts)
 r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
-assert bench.live_children() == frozenset()
+assert bench.reap_and_list_children() == frozenset()
 r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
 cpu = (r1.ru_utime - r0.ru_utime + r1.ru_stime - r0.ru_stime) * 1000
 assert cpu > {BURN_CPU_FLOOR_MS}, cpu
@@ -565,7 +568,7 @@ def test_no_child_at_all_counts_none_running():
             sys.executable,
             "-c",
             f"import sys; sys.path.insert(0, {str(HERE)!r}); import bench;"
-            " print(len(bench.live_children()))",
+            " print(len(bench.reap_and_list_children()))",
         ],
         capture_output=True,
         text=True,
@@ -576,14 +579,14 @@ def test_no_child_at_all_counts_none_running():
 
 
 def test_a_process_gone_before_its_stat_is_read_is_skipped(monkeypatch, capsys):
-    child = subprocess.Popen(["sleep", "30"])
+    child = subprocess.Popen(HELD_CHILD)
     try:
 
         def gone(self, *a, **kw):
             raise FileNotFoundError(2, "No such file or directory", str(self))
 
         monkeypatch.setattr(bench.Path, "read_text", gone)
-        assert bench.live_children() == frozenset()
+        assert bench.reap_and_list_children() == frozenset()
     finally:
         child.kill()
         child.wait()

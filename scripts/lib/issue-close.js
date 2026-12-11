@@ -571,8 +571,8 @@ const CENSUS_RULE = {
 		ctx.census(n, field(issue?.createdAt), ms, ctx.tree().root),
 	capMs: CENSUS_CALL_MS,
 	readsIssue: true,
-	opening: "This close leaves census rows its commits expired",
-	remedy: "each row is re-measured",
+	opening: "This close leaves census anchors its commits expired",
+	remedy: "each is brought current",
 };
 
 /** @type {RefusalRule} */
