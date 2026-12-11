@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildBareCitationGrep,
 	citedIssues,
+	namedRepo,
 	parseCitations,
 } from "./cited-issues.js";
 import { issuesIn } from "./dispatch-ledger.js";
@@ -108,10 +109,40 @@ describe("git's own grep under a UTF-8 locale (#7668)", () => {
 	});
 });
 
+describe("namedRepo", () => {
+	it.each([
+		["o/r", "o/r"],
+		["Workflow-Core", "Workflow-Core"],
+		["github.com/o/r", "o/r"],
+		["-workflow-core", null],
+		["repo", null],
+		[null, null],
+	])("reads %j as naming %j", (qualifier, want) => {
+		expect(namedRepo(qualifier)).toBe(want);
+	});
+});
+
 describe("parseCitations", () => {
 	it("marks a repo-qualified citation not bare and keeps its span", () => {
 		const [c] = parseCitations("see repo#7 Q1");
-		expect(c).toEqual({ n: 7, written: "#7", index: 8, end: 10, bare: false });
+		expect(c).toEqual({
+			n: 7,
+			written: "#7",
+			index: 8,
+			end: 10,
+			qualifier: "repo",
+		});
+	});
+
+	it.each([
+		["see #7", null],
+		["(-#7)", null],
+		["owner/repo#7", "owner/repo"],
+		["(-my.repo#7)", "-my.repo"],
+		["see .github#7", ".github"],
+		["foo.#7", "foo."],
+	])("reads %s's qualifier as %j", (text, qualifier) => {
+		expect(parseCitations(text)[0]?.qualifier).toBe(qualifier);
 	});
 
 	it("drops what is no citation at all, qualified or not", () => {

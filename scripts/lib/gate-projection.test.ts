@@ -233,6 +233,15 @@ describe("a founder round cited against the bound", () => {
 			"unreachable",
 		);
 	});
+
+	it("reads an upstream URL-shaped cite in an adopter as the bound", () => {
+		expect(
+			verdictFor(
+				"past github.com/lucmoseley/workflow-core-tracker#5687 Q1",
+				adopter,
+			),
+		).toBe("unreachable");
+	});
 });
 
 describe("the floor a rate reaches within the bound", () => {
