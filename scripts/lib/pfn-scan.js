@@ -8,7 +8,8 @@ const { requiredGroup } = require("./regex-group.mts");
  * @typedef {{base: bigint, count: bigint}} Run
  * @typedef {{u1: number, pteAddress: number, u2: number, u4: number}} Offsets
  * @typedef {{database: bigint, entrySize: number, pteBase: bigint,
- *   offsets: Offsets, location: BitField & {byte: number}, flink: BitField,
+ *   offsets: Offsets, location: BitField & {byte: number},
+ *   reading: BitField & {byte: number}, flink: BitField,
  *   blink: BitField, fields: Record<string, BitField>, pteValid: BitField,
  *   pteNotLarge: BitField, pteFrame: BitField, runs: Run[]}} Layout
  * @typedef {{pfn: bigint, address: bigint, offset: number, qword: bigint,
@@ -174,14 +175,27 @@ const MISSING = {
 };
 
 /**
+ * @param {number} at
+ * @param {BitField} f
+ * @returns {BitField & {byte: number}}
+ */
+const inByte = (at, f) => ({
+	byte: at + Math.floor(f.pos / 8),
+	pos: f.pos % 8,
+	bits: f.bits,
+});
+
+/**
  * @param {(name: string) => string} at
- * @returns {Pick<Layout, "offsets" | "location" | "flink" | "blink" | "fields"
+ * @returns {Pick<Layout, "offsets" | "location" | "reading" | "flink" | "blink" | "fields"
  *   | "pteValid" | "pteNotLarge" | "pteFrame"> | {why: string}}
  */
 function parseShape(at) {
 	const { u1, PteAddress: pteAddress, u2, u3, u4 } = parseOffsets(at("top"));
 	const { e1 } = parseOffsets(at("e1"));
-	const { PageLocation: location } = parseFields(at("e1"));
+	const { PageLocation: location, ReadInProgress: reading } = parseFields(
+		at("e1"),
+	);
 	const { Flink: flink } = parseFields(at("u1"));
 	const { Blink: blink } = parseFields(at("u2"));
 	const {
@@ -193,17 +207,14 @@ function parseShape(at) {
 	if (u1 === undefined || pteAddress === undefined || u2 === undefined)
 		return MISSING;
 	if (u3 === undefined || u4 === undefined || e1 === undefined) return MISSING;
-	if (!location || !flink || !blink) return MISSING;
+	if (!location || !reading || !flink || !blink) return MISSING;
 	if (!pteValid || !pteNotLarge || !pteFrame) return MISSING;
 	if (!fields.PteFrame || !fields.Partition)
 		return { why: "_MMPFN u4 has no PteFrame or Partition field" };
 	return {
 		offsets: { u1, pteAddress, u2, u4 },
-		location: {
-			byte: u3 + e1 + Math.floor(location.pos / 8),
-			pos: location.pos % 8,
-			bits: location.bits,
-		},
+		location: inByte(u3 + e1, location),
+		reading: inByte(u3 + e1, reading),
 		flink,
 		blink,
 		fields,
@@ -444,9 +455,10 @@ function queuePte(scan, layout, { pfn, u4 }, a) {
 function checkByState(scan, layout, entry) {
 	const { bytes, at, pfn } = entry;
 	const { offsets, location } = layout;
-	const state =
-		((bytes[at + location.byte] ?? 0) >> location.pos) &
-		Number(allOnes(location.bits));
+	/** @param {BitField & {byte: number}} f */
+	const bits = (f) =>
+		((bytes[at + f.byte] ?? 0) >> f.pos) & Number(allOnes(f.bits));
+	const state = bits(location);
 	if (state === BAD_STATE) return;
 	/** @param {number} offset @param {string | null} reason */
 	const check = (offset, reason) => {
@@ -458,7 +470,8 @@ function checkByState(scan, layout, entry) {
 	check(offsets.pteAddress, why);
 	if (LIST_STATES.has(state)) {
 		const u1 = bytes.readBigUInt64LE(at + offsets.u1);
-		check(offsets.u1, linkWhy("Flink", u1, layout.flink, layout.runs));
+		if (!bits(layout.reading))
+			check(offsets.u1, linkWhy("Flink", u1, layout.flink, layout.runs));
 		const u2 = bytes.readBigUInt64LE(at + offsets.u2);
 		check(offsets.u2, linkWhy("Blink", u2, layout.blink, layout.runs));
 	} else if (state === ACTIVE_STATE && !why) queuePte(scan, layout, entry, a);
