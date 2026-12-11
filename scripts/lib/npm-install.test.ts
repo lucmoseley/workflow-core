@@ -200,6 +200,7 @@ To change the dependencies, run the same command with \`--package-lock-only\`, w
 		["npm i -L user js-yaml", "install"],
 		["bash -c 'npm ci'", "ci"],
 		["eval 'npm prune'", "prune"],
+		["bash <<< 'npm ci'", "ci"],
 	])("denies `%s` as npm %s, every spelling npm derefs", (command, as) => {
 		expect(denial(command, {}, IN_WORKTREE)).toMatch(
 			new RegExp(`^\`npm ${as}\` would write through`),

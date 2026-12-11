@@ -25,7 +25,13 @@ marker_has() { grep -q "^$2=" "$1" 2>/dev/null; }
 
 # guess, #5529
 NAMED_PATHS_MAX=10
-: "${pass_fault-}" "${pass_base-}" "${NAMED_PATHS_MAX-}"
+: "${pass_fault-}" "${pass_base-}" "${pass_base_where-}" "${pass_dropped-}" "${NAMED_PATHS_MAX-}"
+
+# #7627
+dropped_tip_ref() {
+  git for-each-ref --points-at "$1" --count=1 --format='%(refname:lstrip=3)' \
+    refs/remotes/origin/dropped/ 2>/dev/null
+}
 
 marker_list() {
   local v
@@ -51,6 +57,8 @@ pass_valid() {
   local marker="$1" base="$2" recorded findings written
   pass_fault=""
   pass_base=""
+  pass_base_where=""
+  pass_dropped=""
   [[ -f "$marker" ]] || return 1
   recorded=$(marker_field "$marker" base | tr -d '[:space:]')
   written=$(marker_field "$marker" findings)
@@ -79,7 +87,17 @@ pass_valid() {
   [[ "$recorded" = "$base" ]] && return 0
   git merge-base --is-ancestor "$recorded" "$base" 2>/dev/null && return 0
   if git merge-base --is-ancestor "$base" "$recorded" 2>/dev/null; then
-    pass_fault="its base= is ahead of this session's start point, so it covered less than the session changed"
+    pass_base_where="ahead of this session's start point"
+    pass_fault="its base= is $pass_base_where, so it covered less than the session changed"
+    pass_base="$recorded"
+    return 2
+  fi
+  local dropped
+  if git merge-base --is-ancestor "$recorded" HEAD 2>/dev/null &&
+    dropped="$(dropped_tip_ref "$recorded")" && [[ -n "$dropped" ]]; then
+    pass_dropped="$dropped"
+    pass_base_where="the dropped tip $dropped"
+    pass_fault="its base= is $pass_base_where, and it holds code this session committed that the review never saw"
     pass_base="$recorded"
     return 2
   fi
