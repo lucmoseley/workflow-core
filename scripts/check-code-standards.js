@@ -1040,6 +1040,33 @@ function isTargetOf(target, key) {
 
 /**
  * @param {string} doc
+ * @param {string} key
+ * @param {NonNullable<ReturnType<ReturnType<typeof liveBarePins>["get"]>>} spot
+ * @returns {string|null}
+ */
+function pinDigest(doc, key, spot) {
+	const lines = readLines(spot.rel);
+	if (lines === null) {
+		writeFd(1, `skipped ${key} — cannot read ${spot.rel}\n`);
+		return null;
+	}
+	if (lines.slice(spot.from - 1, spot.to).every((l) => l.trim() === "")) {
+		writeFd(
+			1,
+			`refused ${key} — its lines are blank; repin the citation at ${doc}:${spot.docLine} to the code it means\n`,
+		);
+		return null;
+	}
+	const digest = hunkDigest(lines, spot.from, spot.to);
+	writeFd(
+		1,
+		`anchored ${key} @ ${digest}  (cited at ${doc}:${spot.docLine})\n`,
+	);
+	return digest;
+}
+
+/**
+ * @param {string} doc
  * @param {string[]} targets
  * @param {LinePin[]} pins
  * @param {{set: Set<string>, byBase: Map<string, string[]>}} tracked
@@ -1063,16 +1090,8 @@ function reanchor(doc, targets, pins, tracked) {
 	for (const key of wanted.sort()) {
 		const spot = live.get(key);
 		if (!spot) continue;
-		const lines = readLines(spot.rel);
-		if (lines === null) {
-			writeFd(1, `skipped ${key} — cannot read ${spot.rel}\n`);
-			continue;
-		}
-		next[key] = hunkDigest(lines, spot.from, spot.to);
-		writeFd(
-			1,
-			`anchored ${key} @ ${next[key]}  (cited at ${doc}:${spot.docLine})\n`,
-		);
+		const digest = pinDigest(doc, key, spot) ?? anchors[key];
+		if (digest !== undefined) next[key] = digest;
 	}
 
 	if (targets.length === 0)

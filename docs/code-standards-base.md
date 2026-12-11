@@ -237,7 +237,7 @@ The unasked-rerun guard asks whether certificates attest a commit, so its verdic
 
 **Program, library and hook module.** §N9 holds what a function is passed; this holds the state it reaches without being passed: Fowler's Global Data smell, and the other half of his Mutable Data smell (#1308, #1821). That state is a module-scope `let`, a module-scope object, array, Map or Set, or `process.env`. It is written by one function, or only by functions whose names say what each does to it, so a reader finds every write from the declaration. Another module never writes it directly, only through one of those functions. `process.env` has no declaration, so each variable counts as state of its own, and a write through a general setter such as `setEnv` is its caller's. The breach is a second writer named for something else.
 
-`scripts/lib/suite-handoff.js:152-166` keeps `report` behind `fillRunReport` and `takeRunReport`, declared beneath it. `scripts/session-arbiter.js:69-79` keeps its oracle memo behind `listedOnce` and `relistSessions`; `scripts/check-hook-liveness.js:202`'s `saidBeforeElseQueue` names the stamp it queues as well as the question it answers.
+`scripts/lib/suite-handoff.js:152-166` keeps `report` behind `fillRunReport` and `takeRunReport`, declared beneath it. `scripts/session-arbiter.js:69-82` keeps its oracle memo behind `listedOnce`, `relistSessions` and `forgetListed`; `scripts/check-hook-liveness.js:202`'s `saidBeforeElseQueue` names the stamp it queues as well as the question it answers.
 
 The fixes, best first: return the value, so the caller holds it; pass it in, so the write shows at the call site, where §N9 holds a program to it; or move each write into a function named for it, declared beside the state (Fowler's Encapsulate Variable).
 
@@ -438,7 +438,7 @@ A filename prefix selects a contract. A program that keeps a family's contract t
 
 *House, Node programs only*: a `report-*` files through `createIssue` in `scripts/lib/tracking-issue.js`, directly or through its `fileOrRefresh`, never a `gh issue create` of its own (lucmoseley/mantahostels#2762).
 
-The prefix selects a family only under `scripts/`. A skill's own scripts join none by name, so citing §N3 or §N4 against one on the strength of a coincidental prefix is a false finding (mantahostels#1189) — `.claude/skills/concision-pass/scripts/check-facts.js:13` answers to its own three-code alphabet. §G4 still binds it.
+The prefix selects a family only under `scripts/`. A skill's own scripts join none by name, so citing §N3 or §N4 against one on the strength of a coincidental prefix is a false finding (mantahostels#1189) — `.claude/skills/concision-pass/scripts/check-facts.js:14` answers to its own three-code alphabet. §G4 still binds it.
 
 ### §N4 · One place owns process exit, and the body returns a result — **hard**
 
