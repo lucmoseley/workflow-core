@@ -295,7 +295,7 @@ export function listedLocks() {
 	});
 }
 
-export const listedPaths = () => listedLocks().map((l) => l.path);
+export const readLockedPaths = () => listedLocks().map((l) => l.path);
 
 export function listedClaims() {
 	const listed = issueClaims.listIssueClaims();
