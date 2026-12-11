@@ -266,6 +266,33 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 			expect(pushTreeOrLogged(command)).toBe(tree);
 		},
 	);
+
+	it.each([
+		`${exportGitDir} GIT_DIR=/x export -n GIT_DIR; cd ${ELSEWHERE}; git push`,
+		`${exportGitDir} GIT_DIR=/x unset GIT_DIR; git push`,
+		`${exportGitDir} GIT_DIR=/x declare +x GIT_DIR; git push`,
+		`export GIT_DIR=/x; GIT_DIR=/y export -n GIT_DIR=${WORKTREE}/.git; git push`,
+		`${exportGitDir} GIT_DIR=/y declare +x GIT_DIR=/x; git push`,
+	])(
+		"keeps a name exported where its drop carries its prefix assignment, unlike a bare export -n GIT_DIR (#7491): %s",
+		(command) => {
+			expect(pushTreeOrLogged(command)).toBe(WORKTREE);
+		},
+	);
+
+	it("drops a name a bare export -n takes back, the pair of the prefixed drop (#7491)", () => {
+		expect(
+			pushTreeOrLogged(`${exportGitDir} export -n GIT_DIR; git push`),
+		).toBe(SHARED);
+	});
+
+	it("leaves a doubted export doubted where a prefixed export -n gives a value (#7491)", () => {
+		expect(
+			pushTreeOrLogged(
+				`c || export GIT_DIR=/x; GIT_DIR=/y export -n GIT_DIR=${WORKTREE}/.git; git push`,
+			),
+		).not.toBe(WORKTREE);
+	});
 });
 
 describe("the unresolved-tree record's fourth field (#320)", () => {
