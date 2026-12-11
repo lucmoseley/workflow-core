@@ -35,7 +35,7 @@
 	"scripts/check-research-added.js": "01c2c7177f5cc77a",
 	"scripts/check-roadmap-pair.js": "7b3dd93b6bf2cb48",
 	"scripts/check-roadmap-valid.js": "e842d3369ff1f7a2",
-	"scripts/check-rulings-trailer.mts": "8a2625cb7f972763",
+	"scripts/check-rulings-trailer.mts": "82e0614832b46e7d",
 	"scripts/check-seat-utilisation.js": "75ec07c97d1a8215",
 	"scripts/check-stray-scratch.js": "6f8c4b6d2b71f3da",
 	"scripts/check-superseded-values.js": "f6728a272a197039",

@@ -30,7 +30,7 @@ const EFFECTS = ["superseded", "modified", "distinguished"];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DASH = "(?:—|–|--?)";
 
-export interface Entry {
+interface Entry {
 	id: string;
 	kind: "ruling" | "delegated";
 	class: "binding" | "evidence";
