@@ -905,6 +905,16 @@ it("settles a registry-anchor conflict through the per-row merge driver, with no
 	);
 });
 
+const buildRegisterFiles = (...ids: string[]) => ({
+	".claude/rulings/register.jsonl": ids
+		.map((id) => `${JSON.stringify(buildEntry(id))}\n`)
+		.join(""),
+});
+const registerIds = (rev: string) =>
+	git(origin, "show", `${rev}:.claude/rulings/register.jsonl`)
+		.split("\n")
+		.map((l) => JSON.parse(l).id);
+
 const GUARD = "scripts/guard-pair.sh";
 const LIB = "scripts/lib/a.sh";
 const libBody = (first: string, last: string) =>
@@ -929,7 +939,7 @@ const isFresh = (cwd: string) => {
 	return !warnings.some((w) => w.guard === GUARD);
 };
 
-it("lands with --review: merges the named main sha, not origin/main past it, re-anchoring the named guard whose library both sides changed (#6504)", () => {
+it("lands with --review: merges the named main sha, not origin/main past it, re-anchoring the named guard whose library both sides changed and settling a register both sides recorded in (#6504, #7822)", () => {
 	const anchors = ".claude/guard-registry-anchors.json";
 	landOnOrigin({ ".gitattributes": `${anchors} merge=registry-anchors\n` });
 	git(
@@ -953,9 +963,12 @@ it("lands with --review: merges the named main sha, not origin/main past it, re-
 		libBody("a1() { :; }", "mine() { :; }"),
 	);
 	reviewIn(dir);
-	const mine = commitIn(dir, {}, "mine");
+	const mine = commitIn(dir, buildRegisterFiles("R10-1"), "mine");
 	const read = landOnOrigin(
-		{ [LIB]: libBody("theirs() { :; }", "a2() { :; }") },
+		{
+			[LIB]: libBody("theirs() { :; }", "a2() { :; }"),
+			...buildRegisterFiles("R11-1"),
+		},
 		{ review: true },
 	);
 	const past = landOnOrigin({
@@ -972,6 +985,7 @@ it("lands with --review: merges the named main sha, not origin/main past it, re-
 	expect(r.stderr).toContain("1 path(s) re-anchored");
 	expect(git(dir, "status", "--porcelain")).toBe("");
 	expect(isFresh(dir)).toBe(true);
+	expect(registerIds("queue/one")).toEqual(["R11-1", "R10-1"]);
 });
 
 it("refuses a --review land naming no guard, a guard without --review, a sha off main, no commit at all, or one HEAD holds", () => {
@@ -1007,11 +1021,6 @@ it("refuses a --review land naming no guard, a guard without --review, a sha off
 });
 
 it("settles a register both sides recorded a ruling in, main's entry first, and lands (#7822)", () => {
-	const buildRegisterFiles = (...ids: string[]) => ({
-		".claude/rulings/register.jsonl": ids
-			.map((id) => `${JSON.stringify(buildEntry(id))}\n`)
-			.join(""),
-	});
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	commitIn(dir, buildRegisterFiles("R10-1"), "mine");
@@ -1020,11 +1029,7 @@ it("settles a register both sides recorded a ruling in, main's entry first, and 
 	const r = run(dir, "land");
 
 	expect(r.status, r.stderr).toBe(0);
-	expect(
-		git(origin, "show", "queue/one:.claude/rulings/register.jsonl")
-			.split("\n")
-			.map((l) => JSON.parse(l).id),
-	).toEqual(["R11-1", "R10-1"]);
+	expect(registerIds("queue/one")).toEqual(["R11-1", "R10-1"]);
 });
 
 it("leaves any other conflict for the session to resolve and commit, naming the files, then lands", () => {

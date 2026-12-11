@@ -224,7 +224,6 @@ function mergeMain(dir, review) {
  * @param {string} dir
  * @returns {boolean}
  */
-// #7822
 function settledRulings(dir) {
 	if (!isMerging(dir)) return false;
 	const files = git(["diff", "--name-only", "--diff-filter=U"], dir)

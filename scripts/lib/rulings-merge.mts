@@ -2,11 +2,12 @@ import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
 import { canonicalJson } from "./canonical-json.js";
 import { orFallback } from "./caught.js";
-import { readText } from "./file-read.js";
+import { dataOrThrow, readText } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { parseRegister } from "./rulings.mts";
 import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
+import { writeFd } from "./write-fd.js";
 
 type Fields = Record<string, unknown>;
 
@@ -125,10 +126,10 @@ function mergeKeysText(
 	return merged === CONFLICT ? null : `${JSON.stringify(merged, null, "\t")}\n`;
 }
 
-const MERGERS: Record<string, typeof mergeKeysText> = {
-	[REGISTER_REL]: mergeRegisterText,
-	[KEYS_REL]: mergeKeysText,
-};
+const MERGERS = new Map([
+	[REGISTER_REL, mergeRegisterText],
+	[KEYS_REL, mergeKeysText],
+]);
 
 type Trunk = "ours" | "theirs";
 
@@ -146,8 +147,7 @@ function readStage(tree: MergingTree, file: string, n: string): string {
 }
 
 function readWorking(tree: MergingTree, rel: string): string {
-	const r = readText(path.join(tree.root, rel));
-	return r.state === "read" ? r.data : "";
+	return dataOrThrow(readText(path.join(tree.root, rel))) ?? "";
 }
 
 export function settleRulingsConflicts(
@@ -156,21 +156,38 @@ export function settleRulingsConflicts(
 	trunk: Trunk,
 ): string[] {
 	const [trunkStage, branchStage] = trunk === "ours" ? ["2", "3"] : ["3", "2"];
-	const rest = conflicted.filter((f) => !(f in MERGERS));
+	const rest: string[] = [];
 	const settled = new Map<string, string>();
-	for (const file of conflicted.filter((f) => f in MERGERS)) {
-		const text = MERGERS[file]?.(
+	for (const file of conflicted) {
+		const merge = MERGERS.get(file);
+		if (!merge) {
+			rest.push(file);
+			continue;
+		}
+		const text = merge(
 			readStage(tree, file, "1"),
 			readStage(tree, file, trunkStage),
 			readStage(tree, file, branchStage),
 		);
-		if (!text) return [...conflicted];
+		if (!text) {
+			writeFd(
+				2,
+				`${file}: a row or key changed both ways, so it is left for a hand merge\n`,
+			);
+			return [...conflicted];
+		}
 		settled.set(file, text);
 	}
 	if (settled.size === 0) return rest;
 	const merged = (rel: string) => settled.get(rel) ?? readWorking(tree, rel);
-	if (parseRegister(merged(REGISTER_REL), merged(KEYS_REL)).faults.length > 0)
+	const { faults } = parseRegister(merged(REGISTER_REL), merged(KEYS_REL));
+	if (faults.length > 0) {
+		writeFd(
+			2,
+			`the rows merged, but the register they make is malformed, so it is left for a hand merge:\n${faults.map((f) => `  ${f}`).join("\n")}\n`,
+		);
 		return [...conflicted];
+	}
 	for (const [file, text] of settled)
 		writeFileAtomic(path.join(tree.root, file), text);
 	tree.git(["add", "--", ...settled.keys()]);

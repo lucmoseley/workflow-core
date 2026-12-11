@@ -12,6 +12,7 @@ import {
 	loadRegister,
 	type Verdict,
 } from "./lib/rulings.mts";
+import { ID_FORM } from "./lib/rulings-paths.mts";
 import { readTouches } from "./lib/rulings-touches.mts";
 
 function sayRefusals(ctx: Ctx, verdict: Verdict, mark: string | null): void {
@@ -29,7 +30,9 @@ function sayRefusals(ctx: Ctx, verdict: Verdict, mark: string | null): void {
 	if (mark) ctx.say(mark);
 	ctx.say("");
 	ctx.say(
-		"Name each on a trailer — `Rulings: <id>[, <id>…]` — once the change honours it. A departure from an evidence entry is `<id> departed — superseded|modified|distinguished: <reason>`; a binding entry is departed from only through a round asking the founder to reverse it.",
+		"Name each on a trailer — `Rulings: <id>[, <id>…]` — once the change honours it, an <id> being " +
+			ID_FORM +
+			". A departure from an evidence entry is `<id> departed — superseded|modified|distinguished: <reason>`; a binding entry is departed from only through a round asking the founder to reverse it.",
 	);
 }
 
