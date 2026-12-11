@@ -56,7 +56,7 @@ const serve = (...bodies: string[]) =>
 		JSON.stringify([bodies.map((body, i) => ({ body, html_url: `u${i}` }))]),
 	);
 
-const run = (args = ["31"]) =>
+const run = (args = ["31"], session = "abcdef123456") =>
 	runInProcess(SCRIPT, args, {
 		cwd: dir,
 		env: {
@@ -64,7 +64,7 @@ const run = (args = ["31"]) =>
 			WFC_GH: gh,
 			CLAUDE_PROJECT_DIR: dir,
 			WFC_REPO_ROOT: dir,
-			CLAUDE_CODE_SESSION_ID: "abcdef123456",
+			CLAUDE_CODE_SESSION_ID: session,
 		},
 	});
 
@@ -110,6 +110,16 @@ describe("read-hand-off.js", () => {
 		const file = path.join(dir, ".claude", "tmp", "hand-off-31-abcdef12.diff");
 		expect(fs.readFileSync(file, "utf8")).toContain("+two");
 		expect(out).toContain(`git apply --3way ${file}`);
+	});
+
+	it("names the diff for no session where the session id is empty (#7393)", () => {
+		const head = git("rev-parse", "HEAD");
+		serve(handOff(head, "none"));
+		run(["31"], "");
+		const tmp = path.join(dir, ".claude", "tmp");
+		expect(fs.readdirSync(tmp).filter((f) => f.endsWith(".diff"))).toEqual([
+			"hand-off-31-nosessio.diff",
+		]);
 	});
 
 	it("passes a diff already in the working tree, as the refill loop's hand-off leaves it (#2659)", () => {

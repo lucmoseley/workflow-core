@@ -4,7 +4,7 @@ const DETAIL_MAX = 300;
 
 /**
  * @typedef {object} HoldPorts
- * @property {string} sessionId
+ * @property {string | null} sessionId
  * @property {string} pluginRoot
  * @property {() => string} gitDir
  * @property {(gitDir: string) => string} route

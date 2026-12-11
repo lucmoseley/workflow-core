@@ -5256,7 +5256,6 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 	const { scope } = walk;
 	const read = evalText(
 		{ words: command.words.slice(command.at), launched: null },
-		scope.spans,
 		buildSettlers(scope),
 	);
 	if (read === NOT_EVAL) return forgetWritten(scope, cw, command);
@@ -5349,10 +5348,11 @@ function trackGitEnv(walk, { words, wi, ran }, segIdx) {
 		markRepoVarsUnread(walk, words, false);
 }
 
-/** @typedef {Pick<Command, "settleWord" | "settleScriptWord">} Settlers */
+/** @typedef {Pick<Command, "spans" | "settleWord" | "settleScriptWord">} Settlers */
 
 /** @param {Scope} scope @returns {Settlers} */
 const buildSettlers = (scope) => ({
+	spans: scope.spans,
 	settleWord: (word) => settleWord(word, scope),
 	settleScriptWord: (word, mode) => settleWord(word, scope, mode),
 });
@@ -6096,7 +6096,6 @@ function walkNest(parsed, fn, ports, within) {
 			/** @type {Command} */
 			const cmd = {
 				segment,
-				spans: scope.spans,
 				segIdx,
 				fallback: commandFallback(parsed, segIdx, ports.fallback),
 				words: own,
@@ -13571,17 +13570,21 @@ function evalArgsText(args, toText) {
 const NOT_EVAL = Symbol("not eval");
 
 /**
- * @param {string[]} words @param {string[]} spans @param {Settlers} settlers
+ * @param {string[]} words @param {Settlers} settlers
  * @returns {{ head: string | null, rest: string[] } | null}
  */
-function runHead(words, spans, settlers) {
+function runHead(words, settlers) {
 	const [first, ...rest] = words;
 	if (first === undefined) return null;
-	return { head: settledWordText(first, spans, settlers.settleWord), rest };
+	return {
+		head: settledWordText(first, settlers.spans, settlers.settleWord),
+		rest,
+	};
 }
 
-/** @type {Settlers} */
-const LITERAL_SETTLERS = Object.freeze({
+/** @param {string[]} spans @returns {Settlers} */
+const literalSettlers = (spans) => ({
+	spans,
 	settleWord: () => null,
 	settleScriptWord: () => null,
 });
@@ -13589,22 +13592,20 @@ const LITERAL_SETTLERS = Object.freeze({
 /**
  * #6032 #6790 #6999
  * @param {Pick<CommandRun, "words" | "launched">} run
- * @param {string[]} spans
  * @param {Settlers} settlers
  * @param {{ keepUnsettled?: boolean }} [opts]
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
-function evalText({ words, launched }, spans, settlers, opts = {}) {
-	const ran = runHead(words, spans, settlers);
+function evalText({ words, launched }, settlers, opts = {}) {
+	const { spans } = settlers;
+	const ran = runHead(words, settlers);
 	if (ran === null) return NOT_EVAL;
 	const { head, rest } = ran;
 	if (head !== "eval")
 		return head === null && launched === null
 			? { text: null, unread: true }
 			: NOT_EVAL;
-	return readScript(rest, {
-		settlers,
-		spans,
+	return readScript(rest, settlers, {
 		join: evalArgsText,
 		scriptFallback: opts.keepUnsettled
 			? (w) => literal(w, spans).text
@@ -13619,12 +13620,12 @@ const NO_CALLBACK = Symbol("no callback");
 /**
  * #7555
  * @param {Pick<CommandRun, "words">} run
- * @param {string[]} spans
  * @param {Settlers} settlers
  * @returns {ScriptRead | typeof NO_CALLBACK}
  */
-function mapfileCallbackText({ words }, spans, settlers) {
-	const ran = runHead(words, spans, settlers);
+function mapfileCallbackText({ words }, settlers) {
+	const { spans } = settlers;
+	const ran = runHead(words, settlers);
 	if (ran === null || ran.head === null || !MAPFILE_NAMES.has(ran.head))
 		return NO_CALLBACK;
 	const { rest } = ran;
@@ -13634,7 +13635,7 @@ function mapfileCallbackText({ words }, spans, settlers) {
 	if (callback.kind === "none") return NO_CALLBACK;
 	if (callback.kind === "unread") return { text: null, unread: true };
 	const word = entryAt(rest, callback.at, "mapfile callback word");
-	return callbackRead(word, callback.skip, spans, settlers);
+	return callbackRead(word, callback.skip, settlers);
 }
 
 /**
@@ -13676,27 +13677,24 @@ function mapfileOption(text) {
 }
 
 /**
- * @param {string} word @param {number} skip @param {string[]} spans
- * @param {Settlers} settlers
+ * @param {string} word @param {number} skip @param {Settlers} settlers
  * @returns {ScriptRead}
  */
-function callbackRead(word, skip, spans, settlers) {
-	const read = unreadWordRead(word, spans, settlers);
+function callbackRead(word, skip, settlers) {
+	const read = unreadWordRead(word, settlers);
 	return read.text === null
 		? read
 		: { text: `${read.text.slice(skip)} 0 ''`, unread: true };
 }
 
 /**
- * @param {string} word @param {string[]} spans @param {Settlers} settlers
+ * @param {string} word @param {Settlers} settlers
  * @returns {ScriptRead}
  */
-function unreadWordRead(word, spans, settlers) {
-	const read = readScript([word], {
-		settlers,
-		spans,
+function unreadWordRead(word, settlers) {
+	const read = readScript([word], settlers, {
 		join: joinedWords,
-		scriptFallback: (w) => literal(w, spans).text,
+		scriptFallback: (w) => literal(w, settlers.spans).text,
 	});
 	return read.text === null ? read : { text: read.text, unread: true };
 }
@@ -13706,21 +13704,20 @@ const NO_TRAP_ACTION = Symbol("no trap action");
 /**
  * #7548
  * @param {Pick<CommandRun, "words">} run
- * @param {string[]} spans
  * @param {Settlers} settlers
  * @returns {ScriptRead | typeof NO_TRAP_ACTION}
  */
-function trapActionText({ words }, spans, settlers) {
-	const ran = runHead(words, spans, settlers);
+function trapActionText({ words }, settlers) {
+	const ran = runHead(words, settlers);
 	if (ran === null || ran.head !== "trap") return NO_TRAP_ACTION;
 	const { rest } = ran;
 	const action = trapActionAt(
-		rest.map((w) => settledWordText(w, spans, settlers.settleWord)),
+		rest.map((w) => settledWordText(w, settlers.spans, settlers.settleWord)),
 	);
 	if (action.kind === "none") return NO_TRAP_ACTION;
 	if (action.kind === "unread") return { text: null, unread: true };
 	const word = entryAt(rest, action.at, "trap action word");
-	return unreadWordRead(word, spans, settlers);
+	return unreadWordRead(word, settlers);
 }
 
 /**
@@ -13757,8 +13754,7 @@ function commandEvalText(text) {
 	const [run] = unwrap(cw.words.slice(cw.wi), parsed.spans, SHELLS);
 	return evalText(
 		{ words: run.words, launched: null },
-		parsed.spans,
-		LITERAL_SETTLERS,
+		literalSettlers(parsed.spans),
 		{ keepUnsettled: true },
 	);
 }
@@ -13770,19 +13766,17 @@ const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 
 /**
  * @param {string[]} words
- * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, scriptFallback?: (word: string) => string | null }} reading
+ * @param {Settlers} settlers
+ * @param {{ join: typeof joinedWords, scriptFallback?: (word: string) => string | null }} reading
  * @returns {ScriptRead}
  */
-function readScript(
-	words,
-	{ settlers, spans, join, scriptFallback = () => null },
-) {
+function readScript(words, settlers, { join, scriptFallback = () => null }) {
 	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		join(
 			words,
 			(w) =>
-				settledWordText(w, spans, (word) =>
+				settledWordText(w, settlers.spans, (word) =>
 					settlers.settleScriptWord(word, mode),
 				) ?? (mode === "script" ? scriptFallback(w) : null),
 		);
@@ -13804,7 +13798,7 @@ function scriptInVariable(launched, cmd) {
 	const words = cmd.words.filter((_, i) => launched.wordIndices.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
-	return readScript(words, { settlers: cmd, spans, join: joinedWords });
+	return readScript(words, cmd, { join: joinedWords });
 }
 
 /**
@@ -13856,9 +13850,9 @@ const isScriptRead = (read) => typeof read !== "symbol";
  */
 function runScripts(run, cmd) {
 	const sameShell = [
-		evalText(run, cmd.spans, cmd, { keepUnsettled: true }),
-		mapfileCallbackText(run, cmd.spans, cmd),
-		trapActionText(run, cmd.spans, cmd),
+		evalText(run, cmd, { keepUnsettled: true }),
+		mapfileCallbackText(run, cmd),
+		trapActionText(run, cmd),
 	].filter(isScriptRead);
 	const context = buildRunContext(run, cmd);
 	const shellLaunch = () => run.launched?.innermost ?? cmd.shellLaunch();
@@ -13955,7 +13949,7 @@ module.exports = {
 	settledWordText,
 	evalText,
 	commandEvalText,
-	LITERAL_SETTLERS,
+	literalSettlers,
 	ghRuns,
 	commitPathsArgs,
 	parseCommand,

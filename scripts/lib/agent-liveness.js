@@ -375,7 +375,7 @@ function classifyRaw(raw, call, opts, headlessAgents) {
  * @returns {Listing}
  */
 function mergedListing(agents, headlessAgents, call, opts) {
-	const me = process.env.CLAUDE_CODE_SESSION_ID;
+	const me = require("./session-id.js").fromEnv();
 	const meHeadless =
 		Boolean(me) && headlessAgents.some((a) => a.sessionId === me);
 	if (agents.length === 0) {
@@ -655,7 +655,7 @@ function sweepSessionIds(opts, starter) {
 		/** @type {Map<string, string>} */
 		const names = new Map();
 		for (const a of listed.agents) if (a.name) names.set(a.sessionId, a.name);
-		const me = starter || process.env.CLAUDE_CODE_SESSION_ID;
+		const me = starter || require("./session-id.js").fromEnv();
 		if (me) ids.add(me);
 		const finished = new Set(
 			listed.agents.filter(isFinishedAgent).map((a) => a.sessionId),

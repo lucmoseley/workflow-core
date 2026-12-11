@@ -13,6 +13,7 @@ const {
 	declaresOverflowSeat,
 	readDeclaredSeats,
 } = require("./refill-seats.js");
+const { fromEnv } = require("./session-id.js");
 
 const COMMAND_RE = /^\s*\/(?:[\w.-]+:)?([\w.-]+)/;
 
@@ -357,7 +358,7 @@ function record(entry) {
 			issues: entry.issues,
 			model: entry.model,
 			prompt: entry.prompt,
-			session: process.env.CLAUDE_CODE_SESSION_ID || null,
+			session: fromEnv(),
 			jobId: entry.jobId || null,
 			...(entry.seatReason ? { seatReason: entry.seatReason } : {}),
 			...(entry.heldUntil === undefined

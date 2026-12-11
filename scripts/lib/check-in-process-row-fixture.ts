@@ -11,6 +11,7 @@ export interface RowFixture {
 }
 
 const env = (name: string) => ["process", "env", name].join(".");
+const envKey = (name: string) => `env[${JSON.stringify(name)}]`;
 const envWrite = (name: string) => `${env(name)} = "x";\n`;
 const GH = ["g", "h"].join("");
 
@@ -201,6 +202,16 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 		fault: {
 			inherited: { "scripts/b.js": "const at = process.env.WFC_NOW;\n" },
 			added: { "scripts/c.js": 'const at = env["WFC_NOW"];\n' },
+		},
+	},
+	"session-id-reads": {
+		fault: {
+			inherited: {
+				"scripts/b.js": `const sid = ${env("CLAUDE_CODE_SESSION_ID")};\n`,
+			},
+			added: {
+				".claude/skills/s/scripts/c.js": `const sid = ${envKey("CLAUDE_CODE_SESSION_ID")};\n`,
+			},
 		},
 	},
 	"report-programs": {

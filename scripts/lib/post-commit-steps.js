@@ -3,6 +3,7 @@ const { gitCommonDir, scrubbedGitEnv, spawnGitSync } = require("./git.js");
 const { readTopLevel: readTreeTopLevel } = require("./git-tree.js");
 const { inProgramScope } = require("./program-scope.js");
 const { trimEndRun } = require("./trim-run.mts");
+const { fromEnv } = require("./session-id.js");
 
 /** @typedef {{ cwd: string, env: NodeJS.ProcessEnv }} HookIo */
 /**
@@ -231,7 +232,7 @@ function releaseClaimsRow(io, programs) {
  * @returns {ProgramResult}
  */
 function recordCommitRow(io, programs) {
-	if (!io.env.CLAUDE_CODE_SESSION_ID) return SILENT;
+	if (!fromEnv(io.env)) return SILENT;
 	const committed = io.readCommitted();
 	if (!committed || io.readTopLevel() === null) return SILENT;
 	const common = gitCommonDir(io.cwd, { env: io.env });
