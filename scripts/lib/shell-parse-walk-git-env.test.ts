@@ -811,11 +811,12 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		]);
 	});
 
+	const replayed = (command: string) =>
+		walkGitWith(command, { scope: "repo" }, replayPorts(true)).calls.map(
+			(c) => c.tree,
+		);
+
 	it("settles a function body's or loop's export on each replay as it settles a like assignment there (#7247)", () => {
-		const replayed = (command: string) =>
-			walkGitWith(command, { scope: "repo" }, replayPorts(true)).calls.map(
-				(c) => c.tree,
-			);
 		expect(
 			replayed(
 				`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`,
@@ -840,13 +841,13 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		`d=${WORKTREE}/.git & GIT_DIR=$d git checkout x`,
 		`c || d=${WORKTREE}/.git; GIT_DIR=$d git checkout x`,
 		`if c; then d=${WORKTREE}/.git; fi; GIT_DIR=$d git checkout x`,
+		`{ export GIT_DIR=${WORKTREE}/.git; } & git checkout x`,
+		`{ export GIT_DIR=${WORKTREE}/.git; } | c; git checkout x`,
+		`{ d=${WORKTREE}/.git; } & GIT_DIR=$d git checkout x`,
+		`{ d=${WORKTREE}/.git; } | c; GIT_DIR=$d git checkout x`,
 	])(
-		"keeps the &, || and if doubt on a replay of a function body or loop: %s (#7490)",
+		"keeps the &, ||, if and pipe doubt on a replay of a function body or loop, where a sure write settles (#7247): %s (#7490)",
 		(body) => {
-			const replayed = (command: string) =>
-				walkGitWith(command, { scope: "repo" }, replayPorts(true)).calls.map(
-					(c) => c.tree,
-				);
 			expect(replayed(`f() { ${body}; }; f`)).toEqual([SHARED, SHARED]);
 			expect(replayed(`for i in 1 2; do ${body}; done`)).toEqual([
 				SHARED,
@@ -855,6 +856,14 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			]);
 		},
 	);
+
+	it("settles a brace group's write that opens a function body on each replay (#7490)", () => {
+		expect(
+			replayed(
+				`f() { { export GIT_DIR=${WORKTREE}/.git; }; git checkout x; }; f`,
+			),
+		).toEqual([WORKTREE, SHARED, WORKTREE, SHARED]);
+	});
 
 	const judgedBareAndInC = (command: string) =>
 		[command, `bash -c '${command}'`].map((run) =>
