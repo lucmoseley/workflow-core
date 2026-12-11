@@ -15,9 +15,9 @@ import {
 	freshSandbox,
 	ghCallCount,
 	gitRepo,
-	listedPaths,
 	live,
 	proc,
+	readLockedPaths,
 	registerSession,
 	SCRIPT,
 	store,
@@ -463,7 +463,7 @@ describe("region claims — a §B entry, not the whole file", () => {
 		registerSession(sb, "bob", neighbourPid);
 		expect(check("alice", "Body of the first entry.")).toBe("");
 		expect(check("bob", "Body of the second entry.")).toBe("");
-		const held = listedPaths();
+		const held = readLockedPaths();
 		expect(held).toContain(`${docMap}#B1`);
 		expect(held).toContain(`${docMap}#B2`);
 	});
@@ -479,7 +479,7 @@ describe("region claims — a §B entry, not the whole file", () => {
 
 	const straddling = "Body of the first entry.\n\n### B2 \u00b7 The second";
 
-	const paths = () => listedPaths();
+	const paths = () => readLockedPaths();
 
 	it("claims BOTH regions a straddling edit touches, not the file entire (mantahostels#1685)", () => {
 		registerSession(sb, "alice", process.pid);
@@ -534,9 +534,9 @@ describe("region claims — a §B entry, not the whole file", () => {
 
 	it("claims the file entire for a Write, which carries no anchor", () => {
 		registerSession(sb, "alice", process.pid);
-		expect(listedPaths()).toEqual([]);
+		expect(readLockedPaths()).toEqual([]);
 		check("alice");
-		expect(listedPaths()).toContain(docMap);
+		expect(readLockedPaths()).toContain(docMap);
 	});
 
 	it("tells a Write it took the WHOLE map, and how to release it (mantahostels#2334)", () => {
@@ -602,7 +602,7 @@ describe("region claims — a §B entry, not the whole file", () => {
 		check("alice", "Body of the first entry.");
 		const reason = warning(check("bob"));
 		expect(reason).toContain("alice");
-		const held = listedPaths();
+		const held = readLockedPaths();
 		expect(held).toEqual([`${docMap}#B1`]);
 	});
 
@@ -611,7 +611,7 @@ describe("region claims — a §B entry, not the whole file", () => {
 		const raw = check("alice", "a line this file does not hold");
 		expect(raw).toContain("claims the WHOLE of");
 		expect(raw).toContain("anchor not found");
-		expect(listedPaths()).toContain(docMap);
+		expect(readLockedPaths()).toContain(docMap);
 	});
 
 	it("logs that fallback as a fail-open, per mantahostels#103 §6", () => {
@@ -637,7 +637,7 @@ describe("region claims — a §B entry, not the whole file", () => {
 		registerSession(sb, "bob", neighbourPid);
 		fs.writeFileSync(inRepo("docs/other.md"), "### B1 · x\n\nBody A.\n");
 		out(["check", inRepo("docs/other.md"), "alice", "Body A."]);
-		expect(listedPaths()).toEqual(["docs/other.md"]);
+		expect(readLockedPaths()).toEqual(["docs/other.md"]);
 		const raw = out(["check", inRepo("docs/other.md"), "bob", "Body A."]);
 		expect(warning(raw)).toContain("docs/other.md is also held by session");
 	});
@@ -674,7 +674,7 @@ describe("region claims — a §B entry, not the whole file", () => {
 		});
 		expect(r.status).toBe(0);
 		expect(r.stderr).not.toContain("not by this session");
-		expect(listedPaths()).toEqual([`${docMap}#B2`]);
+		expect(readLockedPaths()).toEqual([`${docMap}#B2`]);
 	});
 
 	it("releases the whole-file claim too when the session holds both", () => {
@@ -696,7 +696,7 @@ describe("region claims — a §B entry, not the whole file", () => {
 		check("alice", "Body of the first entry.");
 		check("alice", "Body of the second entry.");
 		cli(["release", `${docMap}#B1`], { CLAUDE_CODE_SESSION_ID: "alice" });
-		expect(listedPaths()).toEqual([`${docMap}#B2`]);
+		expect(readLockedPaths()).toEqual([`${docMap}#B2`]);
 	});
 });
 
@@ -720,7 +720,7 @@ describe("alloc-entry — the next free B<n>, taken atomically", () => {
 		const r = alloc("alice");
 		expect(r.status).toBe(0);
 		expect(r.stdout.trim()).toBe("B8");
-		expect(listedPaths()).toEqual([`${docMap}#B8`]);
+		expect(readLockedPaths()).toEqual([`${docMap}#B8`]);
 	});
 
 	it("hands out the id above the high-water mark where a removed id sits above every live one (#2339)", () => {
@@ -846,7 +846,7 @@ describe("claim validates the region id it is handed (mantahostels#1313)", () =>
 	const claim = (subject: string, session = "alice") =>
 		cli(["claim", inRepo(subject)], { CLAUDE_CODE_SESSION_ID: session });
 
-	const heldPaths = () => listedPaths();
+	const heldPaths = () => readLockedPaths();
 
 	it("refuses an id the document has no region for, naming it and taking no claim", () => {
 		registerSession(sb, "alice", process.pid);
@@ -1069,7 +1069,7 @@ describe("warns when a regioned path is claimed with no region (mantahostels#185
 	const claim = (subject: string) =>
 		cli(["claim", inRepo(subject)], { CLAUDE_CODE_SESSION_ID: "alice" });
 
-	const heldPaths = () => listedPaths();
+	const heldPaths = () => readLockedPaths();
 
 	it("warns that it takes the whole file, and still takes the claim at exit 0", () => {
 		const r = claim(docMap);
@@ -1386,7 +1386,7 @@ describe("release-committed — the claim goes back when the commit lands (manta
 	const releaseCommitted = (sid: string, paths: string[]) =>
 		cli(["release-committed", ...paths], { CLAUDE_CODE_SESSION_ID: sid });
 
-	const held = (subject: string) => listedPaths().includes(subject);
+	const held = (subject: string) => readLockedPaths().includes(subject);
 
 	const environment = () => {
 		const other = "docs/environment.md";
@@ -1623,7 +1623,7 @@ describe("releasing once the holder's own hunks have landed (#2148)", () => {
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: sb.repo, encoding: "utf8" });
 
-	const held = () => listedPaths().includes(notes);
+	const held = () => readLockedPaths().includes(notes);
 
 	const aliceWrites = (text: string) => {
 		out(["check", inRepo(notes), "alice"]);
