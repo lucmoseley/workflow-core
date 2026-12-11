@@ -147,6 +147,25 @@ process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process
 		).toEqual({});
 	});
 
+	it("writes a file opening on #! executable, a stub a payload's env can name (#7476)", () => {
+		commit("scripts/a.txt", "1\n");
+		commit("scripts/a.txt", "2\n");
+		const runStub = `const r = require("node:child_process").spawnSync(process.env.STUB, { encoding: "utf8" });
+process.stdout.write(String(r.error?.code ?? r.stdout));`;
+		expect(
+			replay([
+				buildEchoing("stub", runStub, {
+					env: { STUB: "$STATE/bin/stub" },
+					files: { "bin/stub": "#!/bin/sh\ncat $TREE/scripts/a.txt\n" },
+				}),
+				buildEchoing("plain", runStub, {
+					env: { STUB: "$STATE/bin/plain" },
+					files: { "bin/plain": "cat $TREE/scripts/a.txt\n" },
+				}),
+			]),
+		).toEqual({ "scripts/guard.js": ["stub"] });
+	});
+
 	it("gives each payload a fresh state directory on each side", () => {
 		commit("scripts/a.txt", "1\n");
 		commit("scripts/a.txt", "2\n");
