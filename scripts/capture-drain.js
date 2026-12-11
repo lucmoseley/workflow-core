@@ -4,7 +4,7 @@ const { gh, parseErrLine } = require("./lib/gh");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { DRAIN_REACTION, fetchCaptures } = require("./lib/captures");
-const { parseOrExit } = require("./lib/cli-args");
+const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args");
 
 const USAGE =
 	"usage: node capture-drain.js list [--all] [--json] | node capture-drain.js mark <comment-id>";
@@ -58,14 +58,12 @@ function list({ all, json }) {
 	);
 }
 
-/** @param {string[]} argv */
-function mark(argv) {
-	const ids = argv.filter((a) => /^\d+$/.test(a));
-	if (ids.length !== 1)
-		die(
-			`mark takes exactly one numeric comment id${ids.length > 1 ? `, got ${ids.length}` : ""}.\n${USAGE}`,
+/** @param {string} id */
+function mark(id) {
+	if (!/^\d+$/.test(id))
+		exitWith(
+			usageRefusal(USAGE, `mark takes a numeric comment id, not "${id}".`),
 		);
-	const id = ids[0];
 	try {
 		gh([
 			"api",
@@ -85,9 +83,9 @@ const { command, flags, positionals } = parseOrExit(process.argv.slice(2), {
 	usage: USAGE,
 	commands: {
 		list: { usage: USAGE, flags: { "--all": "boolean", "--json": "boolean" } },
-		mark: { usage: USAGE, max: Number.POSITIVE_INFINITY },
+		mark: { usage: USAGE, min: 1, max: 1 },
 	},
 });
 if (command === "list")
 	list({ all: "--all" in flags, json: "--json" in flags });
-else mark(positionals);
+else mark(positionals[0] ?? "");

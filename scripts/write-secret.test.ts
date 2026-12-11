@@ -428,7 +428,7 @@ describe("write-secret", () => {
 				refused(
 					"it takes one argument, a shell variable name (letters, digits and underscores, not starting with a digit), and shows none it is given, as one may be the secret. The value is asked for afterwards, never given on the command line.",
 				) +
-					"usage: write-secret.js <NAME>\n  <NAME>  a shell variable name; the value is then asked for with typing hidden\n",
+					"\nusage: write-secret.js <NAME>\n  <NAME>  a shell variable name; the value is then asked for with typing hidden\n",
 			);
 			expect(r.stdout).toBe("");
 			expect(read()).toBe("A=1\n");
@@ -635,7 +635,7 @@ describe("write-secret", () => {
 		expect(fs.readFileSync(target, "utf8")).toBe("B=2\n");
 	});
 
-	it("refuses with exit 2, reading nothing, where stderr's reader has gone before the hidden prompt, unlike a prompt shown (#6432)", async () => {
+	it("refuses with exit 1, reading nothing, where stderr's reader has gone before the hidden prompt, unlike a prompt shown (#6432)", async () => {
 		seed("A=1\n");
 		let rawMode = false;
 		const tty = Object.assign(new PassThrough(), {
@@ -665,7 +665,7 @@ describe("write-secret", () => {
 				cwd: host,
 				env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
 			});
-			expect(r.status).toBe(2);
+			expect(r.status).toBe(1);
 		} finally {
 			Object.defineProperty(process, "stdin", real);
 		}
@@ -683,6 +683,33 @@ describe("write-secret", () => {
 			`refused, ${store()} untouched — the value for K is empty`,
 		);
 		expect(fs.existsSync(store())).toBe(false);
+	});
+
+	it("refuses with exit 1 where piped stdin cannot be read", () => {
+		seed("A=1\n");
+		const dir = fs.openSync(os.tmpdir(), "r");
+		try {
+			const r = keptSpawn("timeout").spawnSync(
+				process.execPath,
+				[SCRIPT, "K"],
+				{
+					cwd: host,
+					env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
+					stdio: [dir, "pipe", "pipe"],
+					encoding: "utf8",
+					timeout: 10_000,
+				},
+			);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toBe(
+				refused(
+					"stdin could not be read (EISDIR). Re-run in your own terminal.",
+				),
+			);
+		} finally {
+			fs.closeSync(dir);
+		}
+		expect(read()).toBe("A=1\n");
 	});
 
 	it("refuses with exit 1 where the file would lie in a git working tree, writing nothing", () => {
@@ -1274,15 +1301,22 @@ describe("write-secret", () => {
 	);
 
 	const lsVersion = (version: string) => {
-		const real = cp.execFileSync;
-		vi.spyOn(cp, "execFileSync").mockImplementation(((
+		const real = cp.spawnSync;
+		vi.spyOn(cp, "spawnSync").mockImplementation(((
 			file: string,
 			args: string[],
 			...rest: [never]
 		) =>
 			FixedLs.includes(file) && args[0] === "--version"
-				? `${version}\n`
-				: real(file, args, ...rest)) as typeof cp.execFileSync);
+				? {
+						pid: 0,
+						output: [null, `${version}\n`, ""],
+						stdout: `${version}\n`,
+						stderr: "",
+						status: 0,
+						signal: null,
+					}
+				: real(file, args, ...rest)) as typeof cp.spawnSync);
 	};
 
 	it.each([

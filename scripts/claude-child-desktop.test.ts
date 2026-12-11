@@ -197,15 +197,29 @@ describe("desktop", () => {
 		const r = desktop([...flags, "--prompt-file", brief()]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
+		expect(r.stderr).toContain("usage: node");
+		expect(hasLaunched()).toBe(false);
+	});
+
+	it("refuses a missing --prompt-file with exit 2, the message and the usage, launching nothing", () => {
+		const r = desktop(["--screens", "1"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"claude-child: --prompt-file is required.\n\nusage: node",
+		);
+		expect(hasLaunched()).toBe(false);
+	});
+
+	it("refuses a profile Chrome's Local State does not list with the usage, launching nothing", () => {
+		writeTurns([[report()]]);
+		const r = withProfile("Profile 3", plantLocalState(["luc"], ["Default"]));
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("is not a profile in Chrome's Local State");
+		expect(r.stderr).toContain("usage: node");
 		expect(hasLaunched()).toBe(false);
 	});
 
 	it.each([
-		[
-			"a profile Chrome's Local State does not list",
-			() => plantLocalState(["luc"], ["Default"]),
-			"is not a profile in Chrome's Local State",
-		],
 		[
 			"no Local State to check it against",
 			() => ({ BROWSER_GUARD_WINDOWS_USERS: path.join(dir, "no-users") }),
@@ -219,7 +233,7 @@ describe("desktop", () => {
 	])("refuses %s, launching nothing", (_, users, says) => {
 		writeTurns([[report()]]);
 		const r = withProfile("Profile 3", users());
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(says);
 		expect(hasLaunched()).toBe(false);
 	});

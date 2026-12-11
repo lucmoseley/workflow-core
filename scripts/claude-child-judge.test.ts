@@ -91,7 +91,9 @@ describe("judge", () => {
 	])("refuses %s, launching nothing", (_, args) => {
 		const r = run(args.map((a) => (a === "SEAT" ? seat : a)));
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--timeout-ms is a whole number");
+		expect(r.stderr).toContain(
+			"claude-child: --timeout-ms is a whole number of milliseconds, 1 or more.\n\nusage: node",
+		);
 		expect(hasLaunched()).toBe(false);
 	});
 

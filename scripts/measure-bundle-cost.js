@@ -4,7 +4,12 @@ const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { mainChainRecords, standingContext } = require("./lib/transcript.js");
-const { flagValue, parseOrExit } = require("./lib/cli-args.js");
+const {
+	flagValue,
+	parseOrExit,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const { writesByTtl } = require("./lib/session-spend.js");
 const { corpusDirs, listTranscripts } = require("./lib/project-dirs.js");
 
@@ -130,10 +135,10 @@ function main(argv) {
 		"--since",
 	);
 	const since = given === undefined ? 0 : Date.parse(`${given}T00:00:00Z`);
-	if (Number.isNaN(since)) {
-		fail("--since needs an ISO date, e.g. 2026-08-18.");
-		return 2;
-	}
+	if (Number.isNaN(since))
+		return printExit(
+			usageRefusal(USAGE, "--since needs an ISO date, e.g. 2026-08-18."),
+		);
 	const dirs = corpusDirs(process.env.WFC_TRANSCRIPT_DIR);
 	const where = dirs.join(", ");
 
@@ -141,7 +146,7 @@ function main(argv) {
 	const missed = [...listing.absent, ...listing.unreadable];
 	if (missed.length > 0) {
 		fail(`Cannot read the transcript corpus at ${missed.join(", ")}.`);
-		return 2;
+		return 1;
 	}
 	const files = listing.found;
 
@@ -160,7 +165,7 @@ function main(argv) {
 	}
 	if (rows.length === 0) {
 		fail(`No issue-closing session in ${where} since the window opened.`);
-		return 2;
+		return 1;
 	}
 
 	out(`Corpus: ${files.length} transcripts in ${where}`);

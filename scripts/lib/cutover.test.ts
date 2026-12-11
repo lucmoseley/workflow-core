@@ -13,6 +13,7 @@ import {
 	renderBlocker,
 	renderOutcome,
 } from "./level-main.js";
+import { noop } from "./noop.js";
 
 let tmp: string;
 let main: string;
@@ -59,8 +60,7 @@ const buildPorts = ({
 	},
 	orphanedEdits: (root: string) =>
 		readOrphanedEdits(root, Date.now(), () => null),
-	level: (root: string) =>
-		level(root, { install: () => undefined, now: Date.now() }),
+	level: (root: string) => level(root, { install: noop, now: Date.now() }),
 	gitIn,
 	mergeIn: (dir: string) => gitReader(dir, mergeMs),
 });

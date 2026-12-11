@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-const { flagValue, parseOrCode } = require("./lib/cli-args");
+const {
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { readText } = require("./lib/file-read.js");
 const { gateRunLogPath, readGateRunsAt } = require("./lib/gate-seat.js");
 const {
@@ -132,16 +137,7 @@ function readInputs(parks) {
 	return { inputs, notes };
 }
 
-/**
- * @param {string} message
- * @returns {2}
- */
-function refuse(message) {
-	writeFd(2, `${message}\n\n${USAGE}\n`);
-	return 2;
-}
-
-/** @returns {0 | 2} */
+/** @returns {0 | 1 | 2} */
 function main() {
 	const parsed = parseOrCode(process.argv.slice(2), {
 		usage: USAGE,
@@ -159,13 +155,18 @@ function main() {
 		const given = flagValue(flags, flag);
 		if (given === undefined) continue;
 		const n = Number(given);
-		if (!(n > 0)) return refuse(`${flag} ${given} is not a positive number`);
+		if (!(n > 0))
+			return printExit(
+				usageRefusal(USAGE, `${flag} ${given} is not a positive number`),
+			);
 		rule[key] = n * scale;
 	}
 	const file = flagValue(flags, "--record") ?? breakerRecordPath();
 	const read = readText(file);
-	if (read.state !== "read")
-		return refuse(`the breaker's record ${file} will not read`);
+	if (read.state !== "read") {
+		writeFd(2, `the breaker's record ${file} will not read\n`);
+		return 1;
+	}
 	const parks = /** @type {import("./lib/gate-budget-replay.js").Park[]} */ (
 		parseJsonl(read.data).rows.filter((r) => r.event === "budget-park")
 	);

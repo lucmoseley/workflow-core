@@ -3,13 +3,14 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
-const { withoutLateEpipe } = require("./child-failure.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { loadedUnder } = require("./esm-closure.mts");
 const { relativeUnder } = require("./is-under.mts");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { childStatus } = require("./signal-status.js");
 const { runInProcess, runInProcessAsync } = require("./run-in-process.js");
 const { shellQuote } = require("./sh-quote.mts");
+const { braced } = require("./shell-braced.mts");
 const { parseCommandWords } = require("./shell-parse.js");
 
 /** @typedef {import("./run-in-process.js").RunOptions} RunOptions */
@@ -312,7 +313,7 @@ function shellCallCost(scriptPath, args, options) {
 				path.join(shims, name),
 				[
 					"#!/bin/sh",
-					`if [ -z "\${${INNER}:-}" ]; then`,
+					`if [ -z "${braced(`${INNER}:-`)}" ]; then`,
 					`  printf '%s\\0' "$#" ${shellQuote(name)} "$@" >>${shellQuote(log)}`,
 					`  ${INNER}=1`,
 					`  export ${INNER}`,
@@ -323,14 +324,12 @@ function shellCallCost(scriptPath, args, options) {
 				{ mode: 0o755 },
 			);
 		}
-		const r = withoutLateEpipe(
-			childProcess.spawnSync("sh", [script, ...args], {
-				cwd,
-				env: { ...env, PATH: `${shims}${path.delimiter}${realPath}` },
-				input: options.stdin ?? "",
-				encoding: "utf8",
-			}),
-		);
+		const r = spawnRaw("sh", [script, ...args], {
+			cwd,
+			env: { ...env, PATH: `${shims}${path.delimiter}${realPath}` },
+			input: options.stdin ?? "",
+			timeout: NO_TIMEOUT,
+		});
 		if (r.error) throw r.error;
 		const result = {
 			status: childStatus(r.status, r.signal, 1),

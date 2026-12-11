@@ -19,7 +19,7 @@ const {
 const DISPATCH_KIT = "scripts/lib/guard-dispatch.js";
 
 /**
- * @typedef {"source" | "require" | "import" | "run" | "launch" | "manifest-core" | "host" | "rule-file" | "dirname-path"} EdgeKind
+ * @typedef {"source" | "require" | "import" | "run" | "launch" | "manifest-core" | "host" | "rule-file" | "dirname-path" | "root-file"} EdgeKind
  * @typedef {{ kind: EdgeKind, to: string, bindings?: string[] }} Edge
  * @typedef {object} ReadOpts
  * @property {(rel: string) => boolean} [isFile]
@@ -37,6 +37,7 @@ const ALL_KINDS = /** @type {EdgeKind[]} */ ([
 	"host",
 	"rule-file",
 	"dirname-path",
+	"root-file",
 ]);
 
 const SOURCE_RE = /(?:^|[\s;&|(])(?:source|\.)[ \t]+([^;&|\n]+)/gm;
@@ -68,6 +69,10 @@ const VAR_DIR_RE = buildVarAssignRe(
 );
 
 const DIRNAME_PATH_RE = /\bpath\.(?:join|resolve)\(\s*__dirname\b/g;
+
+// #7479
+const ROOT_PATH_RE =
+	/\bpath\.(?:join|resolve)\(\s*(?:[\w$]+\.)*(?:root|[\w$]*Root|[\w$]*ROOT)\b/g;
 
 const LITERAL_ARG_RE = /\s*,\s*("[^"\n]*"|'[^'\n]*')/y;
 
@@ -125,7 +130,10 @@ const READERS = {
 		return host ? [host] : [];
 	},
 	"rule-file": ({ text }) => parseRuleFiles(text),
-	"dirname-path": ({ dir, text }) => parseDirnamePaths(dir, text),
+	"dirname-path": ({ dir, text }) =>
+		parseLiteralJoins(DIRNAME_PATH_RE, dir, text),
+	"root-file": ({ text }) =>
+		parseLiteralJoins(ROOT_PATH_RE, "", text).filter(isTopLevel),
 };
 
 /**
@@ -374,15 +382,19 @@ function parseRuleFiles(text) {
 	return [...ids].sort().map((id) => `${RULES_DIR}/${id}.txt`);
 }
 
+/** @param {string} rel */
+const isTopLevel = (rel) => !rel.includes("/");
+
 /**
- * @param {string} dir
+ * @param {RegExp} callRe
+ * @param {string} base
  * @param {string} text
  * @returns {string[]}
  */
-function parseDirnamePaths(dir, text) {
+function parseLiteralJoins(callRe, base, text) {
 	/** @type {Set<string>} */
 	const out = new Set();
-	for (const m of text.matchAll(DIRNAME_PATH_RE)) {
+	for (const m of text.matchAll(callRe)) {
 		const parts = [];
 		let end = m.index + m[0].length;
 		LITERAL_ARG_RE.lastIndex = end;
@@ -392,7 +404,7 @@ function parseDirnamePaths(dir, text) {
 		}
 		CALL_CLOSE_RE.lastIndex = end;
 		if (parts.length === 0 || !CALL_CLOSE_RE.test(text)) continue;
-		const to = path.posix.join(dir, ...parts);
+		const to = path.posix.join(base, ...parts);
 		if (!isUnder(to, [".."])) out.add(to);
 	}
 	return [...out].sort();
@@ -476,6 +488,7 @@ function walkReach(starts, read, policy) {
 }
 
 module.exports = {
+	isTopLevel,
 	parseEdges,
 	walkReach,
 	walkReachAll,

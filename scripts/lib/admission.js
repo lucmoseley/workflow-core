@@ -1,4 +1,3 @@
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const nodePath = require("node:path");
 const os = require("node:os");
@@ -26,7 +25,7 @@ const {
 	buildWarningLine,
 } = require("./workflow-core-config.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+const { NO_TIMEOUT, spawnOrThrow } = require("./child-spawn.js");
 const { docPath } = require("./script-path.js");
 const { asObject } = require("./json-shape.mts");
 const {
@@ -41,10 +40,10 @@ const {
 	runningSuites,
 	readCarriedWeightOf,
 	readPs,
-	PS_BIN,
 	PS_TIMEOUT_MS,
 } = require("./suite-ladder.js");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
+const { psBin } = require("./ps-bin.mts");
 const { isUnder } = require("./is-under.mts");
 const {
 	DEFAULT_SESSION_DRAW,
@@ -376,10 +375,8 @@ const PS_ROW_RE = /^(\d+)\s+(\d+)\s+(?!\s)(.*)$/;
 /** @returns {PsRead} */
 function readPsRows() {
 	try {
-		const out = execFileSync(PS_BIN(), ["-eo", "pid=,rss=,args="], {
-			encoding: "utf8",
+		const out = spawnOrThrow(psBin(), ["-eo", "pid=,rss=,args="], {
 			timeout: PS_TIMEOUT_MS,
-			maxBuffer: CHILD_MAX_BUFFER,
 		});
 		/** @type {PsRow[]} */
 		const rows = [];
@@ -482,10 +479,10 @@ function poolReserve(pool) {
  */
 function reclaimableMb() {
 	try {
-		const out = execFileSync(
+		const out = spawnOrThrow(
 			process.execPath,
 			[REAP_SCRIPT(), "--dry-run", "--json"],
-			{ encoding: "utf8", maxBuffer: CHILD_MAX_BUFFER },
+			{ timeout: NO_TIMEOUT },
 		);
 		const reaped = asObject(JSON.parse(out))?.reaped;
 		if (!Array.isArray(reaped))
@@ -964,7 +961,7 @@ function configDirLabel(pair, configDir, home) {
 		return pair.dir === null
 			? pair.socket
 			: nodePath.basename(nodePath.dirname(pair.dir));
-	const dir = configDirFrom(configDir.value) || ".";
+	const dir = configDirFrom(configDir.value);
 	return home && isUnder(dir, [home]) ? `~${dir.slice(home.length)}` : dir;
 }
 
@@ -1187,10 +1184,8 @@ function buildMemoryBreakdownLines(m) {
 /** @returns {{ ok: true, count: number } | { ok: false, error: string }} */
 function claudeProcessCount() {
 	try {
-		const out = execFileSync(PS_BIN(), ["-eo", "comm=,args="], {
-			encoding: "utf8",
+		const out = spawnOrThrow(psBin(), ["-eo", "comm=,args="], {
 			timeout: PS_TIMEOUT_MS,
-			maxBuffer: CHILD_MAX_BUFFER,
 		});
 		return {
 			ok: true,

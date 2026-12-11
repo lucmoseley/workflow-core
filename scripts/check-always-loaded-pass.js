@@ -2,13 +2,13 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck, now } = require("./lib/check");
 const { getPoolFiles } = require("./lib/always-loaded-pool");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { noop } = require("./lib/noop.js");
 const { FULL_SHA } = require("./lib/commit-sha.js");
 const { asObject } = require("./lib/json-shape.mts");
@@ -58,22 +58,17 @@ function addMonths(date, months) {
  * @returns {{ headroom: number, cap: number }}
  */
 function readBudget(ctx, root) {
-	let out;
-	try {
-		out = execFileSync(
-			process.execPath,
-			[BUDGET_SCRIPT_FILE, "--json", "--root", root],
-			{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+	const r = spawnRaw(
+		process.execPath,
+		[BUDGET_SCRIPT_FILE, "--json", "--root", root],
+		{ stdio: ["ignore", "pipe", "pipe"], timeout: NO_TIMEOUT },
+	);
+	const out = r.stdout;
+	if ((r.error || r.status !== 0) && !out.trim())
+		ctx.broken(
+			`${BUDGET_SCRIPT} did not answer — ${r.error?.message ?? `exit ${r.status}`}` +
+				`${r.stderr ? `\n${r.stderr.trim()}` : ""}`,
 		);
-	} catch (e) {
-		const err = caught(e);
-		out = String(err.stdout ?? "");
-		if (!out.trim())
-			ctx.broken(
-				`${BUDGET_SCRIPT} did not answer — ${err.message}` +
-					`${err.stderr ? `\n${String(err.stderr).trim()}` : ""}`,
-			);
-	}
 	/** @type {unknown} */
 	let raw;
 	try {

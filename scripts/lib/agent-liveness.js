@@ -1,4 +1,4 @@
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./child-spawn.js");
 const { entryAt } = require("./list-entry.mts");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -102,16 +102,15 @@ function oracleCacheKey(bin = claudeBin(), dirs = oracleDirs()) {
 function runOracle(bin, timeoutMs, dirs) {
 	const seat = entryAt(dirs, 0, "config dir given runOracle");
 	const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "oracle-"));
-	/** @type {import("node:child_process").SpawnSyncOptionsWithStringEncoding & {detached: boolean}} */
+	/** @type {import("node:child_process").SpawnSyncOptions & {timeout: number, detached: boolean}} */
 	const opts = {
 		detached: true,
-		encoding: "utf8",
 		timeout: timeoutMs,
 		stdio: ["ignore", "ignore", "pipe"],
 		env: buildSeatEnv(process.env, seat),
 	};
 	try {
-		const r = spawnSync(
+		const r = spawnRaw(
 			"/bin/sh",
 			[
 				"-c",

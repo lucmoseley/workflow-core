@@ -46,6 +46,7 @@ describe("source edges", () => {
 			targets(rel, fs.readFileSync(path.join(ROOT, rel), "utf8"), "source");
 		expect(real("scripts/lib/guard-log.sh")).toEqual([
 			"scripts/lib/guard-root.sh",
+			"scripts/lib/config-dir.sh",
 		]);
 		expect(real("scripts/lib/review-standards.sh")).toEqual([
 			"scripts/lib/guard-root.sh",
@@ -581,6 +582,28 @@ describe("dirname-path edges (#6488)", () => {
 				"dirname-path",
 			),
 		).toEqual([]);
+	});
+});
+
+describe("root-file edges (#7479)", () => {
+	it("reads each top-level file a module joins onto a root from literals alone", () => {
+		expect(
+			targets(
+				"scripts/lib/x.js",
+				'path.join(root, "package.json");\npath.resolve(ctx.root, "tsconfig.json");\npath.join(pluginRoot, ".claude-plugin", "plugin.json");\npath.join(root, name);\npath.join(rootDir, "ruff.toml");\npath.join(dir, "x.json");\npath.join(REPO_ROOT, "biome.json");\n',
+				"root-file",
+			),
+		).toEqual(["biome.json", "package.json", "tsconfig.json"]);
+	});
+
+	it("takes any root-named identifier for the tree's root, over-reaching rather than missing a read", () => {
+		expect(
+			targets(
+				"scripts/lib/x.js",
+				'path.join(pluginRoot, "package.json");\n',
+				"root-file",
+			),
+		).toEqual(["package.json"]);
 	});
 });
 

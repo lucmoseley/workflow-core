@@ -29,7 +29,7 @@ const WHOLE = {
 	modulesTotal: 600,
 	tests: 20_000,
 	skipped: 0,
-	full: "flag",
+	full: true,
 	fullCause: "push-gate",
 };
 
@@ -312,7 +312,7 @@ describe("a ceiling kill in the fail store (#3237)", () => {
 
 	it("names a whole run killed with only its recorded `full` to show it whole", () => {
 		writeJsonl(store, buildMarker({ durationMs: 1000 }));
-		writeJsonl(failStore, buildKill({ argv: [], scope: { full: "flag" } }));
+		writeJsonl(failStore, buildKill({ argv: [], scope: { full: true } }));
 		const out = run().out;
 		expect(out).toContain("a whole suite killed at the ceiling");
 	});

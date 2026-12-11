@@ -1,7 +1,7 @@
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { execGit } = require("./git.js");
 const { withoutGitRedirects } = require("./git-local-env.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { NODE_OPTIONS_PATTERN } = require("./node-options-pattern.js");
@@ -216,7 +216,9 @@ function buildTempRepo(prefix, temps) {
  */
 function gitIn(cwd) {
 	return (...args) =>
-		execFileSync("git", args, { cwd, env: withoutGitRedirects(process.env) });
+		/** @type {Buffer} */ (
+			execGit(args, { cwd, env: withoutGitRedirects(process.env) })
+		);
 }
 
 /**
@@ -269,10 +271,12 @@ function linkedWorktree(repo, temps) {
  * @returns {string}
  */
 function gateTmpdir(root) {
-	const gitDir = execFileSync("git", ["rev-parse", "--absolute-git-dir"], {
-		cwd: root,
-		encoding: "utf8",
-	}).trim();
+	const gitDir = String(
+		execGit(["rev-parse", "--absolute-git-dir"], {
+			cwd: root,
+			encoding: "utf8",
+		}),
+	).trim();
 	const dir = path.join(gitDir, "wfc-tmp");
 	fs.mkdirSync(dir, { recursive: true });
 	return dir;

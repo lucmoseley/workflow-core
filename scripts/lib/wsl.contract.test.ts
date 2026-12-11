@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { writeWsl } from "./wsl-fake.ts";
-import { readInstalled, WSL_BUDGET_MS, WSL_EXE } from "./wsl-version.js";
+import { readInstalled, WSL_BUDGET_MS, wslBin } from "./wsl-version.js";
+
+const WSL_EXE = wslBin({});
 
 const reachable = (() => {
 	try {

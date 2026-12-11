@@ -24,12 +24,14 @@ const WORD = /[\w$]/;
  *   comments: [number, number][],
  *   literals: Literal[],
  *   inert: [number, number][],
+ *   textSpans: [number, number][],
  * }} Scan
  * @typedef {{
  *   source: string,
  *   comments: [number, number][],
  *   literals: Literal[],
  *   inert: [number, number][],
+ *   textSpans: [number, number][],
  *   placeholders: number[],
  *   templateAt: number,
  *   regexOk: boolean,
@@ -84,6 +86,13 @@ function wordEnd(source, i) {
 
 /** @param {State} st @param {number} j */
 function templateTextEnd(st, j) {
+	const end = templatePieceEnd(st, j);
+	st.textSpans.push([j - 1, end]);
+	return end;
+}
+
+/** @param {State} st @param {number} j */
+function templatePieceEnd(st, j) {
 	const { source } = st;
 	while (j < source.length) {
 		const c = source.charAt(j);
@@ -133,6 +142,7 @@ function step(st, i) {
 	const comment = commentEnd(source, i);
 	if (comment >= 0) {
 		st.comments.push([i, comment]);
+		st.textSpans.push([i, comment]);
 		pushInert(st, i, comment);
 		return comment;
 	}
@@ -140,6 +150,7 @@ function step(st, i) {
 		const end = quotedEnd(source, i);
 		if (st.placeholders.length === 0 && st.templateAt < 0)
 			st.literals.push({ at: i, raw: source.slice(i, end) });
+		st.textSpans.push([i, end]);
 		pushInert(st, i, end);
 		st.regexOk = false;
 		return end;
@@ -170,6 +181,7 @@ const startState = (source) => ({
 	comments: [],
 	literals: [],
 	inert: [],
+	textSpans: [],
 	placeholders: [],
 	templateAt: -1,
 	regexOk: true,
@@ -180,7 +192,12 @@ function scanJs(source) {
 	const st = startState(source);
 	for (let i = 0; i < source.length; ) i = step(st, i);
 	if (st.templateAt >= 0) st.inert.push([st.templateAt, source.length]);
-	return { comments: st.comments, literals: st.literals, inert: st.inert };
+	return {
+		comments: st.comments,
+		literals: st.literals,
+		inert: st.inert,
+		textSpans: st.textSpans,
+	};
 }
 
 /**

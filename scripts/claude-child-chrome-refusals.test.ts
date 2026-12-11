@@ -85,6 +85,7 @@ describe("chrome", () => {
 		]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
+		expect(r.stderr).toContain("usage: node");
 		expect(hasLaunched()).toBe(false);
 	});
 
@@ -98,7 +99,7 @@ describe("chrome", () => {
 			"--prompt-file",
 			path.join(dir, "nope.md"),
 		]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("could not read the prompt file");
 		expect(hasLaunched()).toBe(false);
 		expect(readRecords()).toEqual([]);

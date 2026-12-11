@@ -69,11 +69,11 @@ describe("the transcript a payload naming none falls back to", () => {
 		);
 	});
 
-	it("reads an empty CLAUDE_CONFIG_DIR as set, cwd-relative as Claude Code does (#2095)", () => {
+	it("reads an empty CLAUDE_CONFIG_DIR as unset, as Claude Code 2.1.341 does (#7387)", () => {
 		vi.stubEnv("CLAUDE_CONFIG_DIR", "");
 		vi.stubEnv("HOME", "/home/someone");
 		expect(transcriptPath(null, SID)).toBe(
-			path.join("projects", slug(), `${SID}.jsonl`),
+			path.join("/home/someone/.claude", "projects", slug(), `${SID}.jsonl`),
 		);
 	});
 });

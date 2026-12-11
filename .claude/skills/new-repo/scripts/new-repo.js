@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
+const {
+	NO_TIMEOUT,
+	spawnRaw,
+} = require("../../../../scripts/lib/child-spawn.js");
 const { findFiledLine } = require("../../../../scripts/lib/filed-line.js");
 const {
 	buildScriptFilerArgv,
@@ -10,6 +13,7 @@ const fs = require("node:fs");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { GIT_MODE } = require("../../../../scripts/lib/git-mode.js");
 const { childStatus } = require("../../../../scripts/lib/signal-status.js");
+const { configDir } = require("../../../../scripts/lib/config-dir.js");
 const os = require("node:os");
 const path = require("node:path");
 const {
@@ -422,7 +426,7 @@ const runChild = (cwd, args, env, timeout) => {
 	const [command, ...rest] = args;
 	if (command === undefined) throw new Error("runChild was given no command");
 	return reported(
-		spawnSync(command, rest, { cwd, encoding: "utf8", env, timeout }),
+		spawnRaw(command, rest, { cwd, env, timeout: timeout ?? NO_TIMEOUT }),
 	);
 };
 
@@ -434,7 +438,7 @@ const runChild = (cwd, args, env, timeout) => {
 const runGit = (cwd, args, env) =>
 	reported(spawnGitSync(args, { cwd, encoding: "utf8", env }));
 
-/** @param {import("node:child_process").SpawnSyncReturns<string>} r */
+/** @param {{ status: number | null, signal?: NodeJS.Signals | null, stdout?: string, stderr?: string, error?: Error }} r */
 const reported = (r) => ({
 	status: childStatus(r.status, r.signal, 1),
 	output: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? String(r.error) : ""}`,
@@ -2151,7 +2155,7 @@ function launchAliases(inp, dryRun) {
 }
 
 function planDigit() {
-	const dir = path.basename(process.env.CLAUDE_CONFIG_DIR ?? ".claude");
+	const dir = path.basename(configDir());
 	return /^\.claude([23])$/.exec(dir)?.[1] ?? "1";
 }
 

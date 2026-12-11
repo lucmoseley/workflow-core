@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { RECORDED_SHAPES } from "./gh-fake.js";
 import { installGhStubServer } from "./gh-stub.js";
+import { spawnGitSync } from "./git.js";
 import { logEnqueue, queueLogFile } from "./queue-log.js";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
@@ -42,6 +43,22 @@ export const commitAt = (name: string, from: string, write?: () => void) => {
 	git(work, "checkout", "-q", "--detach", from);
 	write?.();
 	return commit(name);
+};
+
+// #7522
+export const commitWithoutCheckout = (name: string, from: string) => {
+	const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}`;
+	const ref = "refs/fixture/commit-without-checkout";
+	const r = spawnGitSync(["fast-import", "--quiet", "--date-format=now"], {
+		cwd: work,
+		encoding: "utf8",
+		input: `commit ${ref}\nmark :1\ncommitter t <t@t> now\n${data(`${name}\n`)}from ${from}\nM 100644 inline ${name}.txt\n${data(name)}\nget-mark :1\nreset ${ref}\n\n`,
+	});
+	if (r.status !== 0)
+		throw new Error(
+			`git fast-import exited ${r.status}: ${r.error?.message ?? String(r.stderr)}`,
+		);
+	return String(r.stdout).trim();
 };
 
 export const pushQueue = (name: string, from: string, write?: () => void) => {
@@ -155,7 +172,15 @@ export function landerSandbox({ coreHost = false } = {}): void {
 		fs.cpSync(template, tmp, { recursive: true });
 		remote = path.join(tmp, "remote.git");
 		work = path.join(tmp, "work");
-		git(work, "remote", "set-url", "origin", remote);
+		const config = path.join(work, ".git", "config");
+		const was = fs.readFileSync(config, "utf8");
+		const url = path.join(template, "remote.git");
+		if (!was.includes(url))
+			throw new Error(`${config} names no origin at ${url}`);
+		fs.writeFileSync(
+			config,
+			was.replace(url, () => remote),
+		);
 		vi.stubEnv("WORKFLOW_CORE_DIR", OWN_CORE);
 		vi.stubEnv("WORKFLOW_CORE_CHECKOUT", undefined);
 	});
