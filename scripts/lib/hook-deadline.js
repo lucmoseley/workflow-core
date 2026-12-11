@@ -1,5 +1,11 @@
-// measured 12 s at Stop, #4115
-const ENTRY_BUDGET_MS = { PreToolUse: 30_000, PostToolUse: 7500, Stop: 12_000 };
+const ENTRY_BUDGET_MS = {
+	PreToolUse: 30_000,
+	PostToolUse: 7500,
+	// measured 12 s, #4115
+	Stop: 12_000,
+	// guess, #7557
+	SessionStart: 7000,
+};
 
 /** @type {number | null} */
 let startedAt = null;

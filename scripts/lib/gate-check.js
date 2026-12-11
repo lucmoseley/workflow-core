@@ -309,10 +309,11 @@ const SUBSTITUTING = /\$\((?!\()|`/;
  * @typedef {{text: string, pinned: boolean}} ReadWord
  * @param {string} word
  * @param {string[]} spans
+ * @param {typeof import("./shell-words.js")} shellWords
  * @returns {ReadWord}
  */
-function readWord(word, spans) {
-	const { buildSpanWord, literal, scanSentinels } = require("./shell-words.js");
+function readWord(word, spans, shellWords) {
+	const { buildSpanWord, literal, scanSentinels } = shellWords;
 	let pinned = false;
 	const { out, rest } = scanSentinels(word, (lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
@@ -344,6 +345,7 @@ function firstFound(command, visit) {
 		parseCommand,
 		walkCommands,
 	} = require("./shell-parse.js");
+	const shellWords = require("./shell-words.js");
 	/** @type {string|null} */
 	let found = null;
 	walkCommands(
@@ -351,7 +353,7 @@ function firstFound(command, visit) {
 		(cmd) => {
 			if (found !== null) return;
 			const words = [...cmd.leading, ...cmd.words].map((w) =>
-				readWord(w, cmd.spans),
+				readWord(w, cmd.spans, shellWords),
 			);
 			found = visit(words, cmd.cwd);
 		},
