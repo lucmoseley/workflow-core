@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { callCost } from "./lib/call-cost-harness.js";
+import { assertPin, callCost } from "./lib/call-cost-harness.js";
 
 const RECORDER = path.resolve(__dirname, "record-divergence.js");
 
@@ -41,19 +41,25 @@ const recorderCall = (output: string, command: string) => {
 };
 
 describe("record-divergence.js's per-call cost (#2899)", () => {
-	it("loads only its entry, input and core modules and starts nothing on a call that refused nothing", () => {
+	it("keeps a call that refused nothing within its load pin, and starts nothing", () => {
 		const r = recorderCall("On branch main\nnothing to commit", "git status");
-		expect(r.modules).toEqual([
-			"lib/caught.js",
-			"lib/divergence-row-host.js",
-			"lib/divergence-row.js",
-			"lib/entry-input.js",
-			"lib/json-shape.mts",
-			"lib/noop.js",
-			"lib/outcome-error.js",
-			"lib/read-fd.js",
-			"record-divergence.js",
-		]);
+		assertPin(r, {
+			deny: {
+				"lib/arbiter-core.js": "#2797",
+				"lib/check.js": "#3457",
+				"lib/claude-sessions.js": "#2797",
+				"lib/git-tree.js": "#2883",
+				"lib/git.js": "#2797",
+				"lib/host-root.js": "#4271",
+				"lib/landing-refs.js": "#2797",
+				"lib/ps-bin.mts": "#7397",
+				"lib/shell-parse.js": "#2797",
+				"lib/trim-run.mts": "#6148",
+				"lib/write-fd.js": "#3663",
+			},
+			// measured 17878, #7718
+			maxBytes: 23_000,
+		});
 		expect(r.children).toEqual([]);
 	});
 

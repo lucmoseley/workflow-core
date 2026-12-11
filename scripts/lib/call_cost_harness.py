@@ -25,7 +25,26 @@ class CallCost:
     stdout: str
     stderr: str
     modules: list[str] = field(default_factory=list)
+    sizes: dict[str, int] = field(default_factory=dict)
+    bytes: int = 0
     children: list[str] = field(default_factory=list)
+
+
+def assert_pin(r: CallCost, deny: dict[str, str], max_bytes: int) -> None:
+    problems = [
+        f"loaded {module}, off the common path since {issue}"
+        for module, issue in deny.items()
+        if module in r.modules
+    ]
+    if r.bytes > max_bytes:
+        largest = sorted(r.sizes.items(), key=lambda kv: -kv[1])[:10]
+        listed = "\n".join(f"  {size}\t{module}" for module, size in largest)
+        problems.append(
+            f"loaded {r.bytes} bytes of modules, over its budget of {max_bytes}; "
+            f"the largest:\n{listed}"
+        )
+    if problems:
+        raise AssertionError("assert_pin: the call " + "\nand ".join(problems))
 
 
 def _scripts_root_of(script: str) -> str:
@@ -252,4 +271,5 @@ def call_cost(
     modules = sorted(
         {os.path.relpath(f, scripts_root) for f in loaded.values()} | {label}
     )
-    return CallCost(code, out, err, modules, children)
+    sizes = {m: os.path.getsize(os.path.join(scripts_root, m)) for m in modules}
+    return CallCost(code, out, err, modules, sizes, sum(sizes.values()), children)
