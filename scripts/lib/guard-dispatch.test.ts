@@ -1153,7 +1153,7 @@ describe("the manifest", () => {
 					.map((r) => [r.name, r.if]),
 			),
 		).toEqual({
-			"guard-branch": ["Bash(git *)"],
+			"guard-branch": ["Bash(*git *)"],
 			"guard-commit-form": ["Bash(*git *)", "Bash(*commit-paths.js*)"],
 			"guard-registry-atomicity": ["Bash(*git *)", "Bash(*commit-paths.js*)"],
 			"guard-pull-form": ["Bash(*git *)"],
