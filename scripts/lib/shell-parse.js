@@ -3960,6 +3960,7 @@ function asWritten(text, spans) {
  * @property {Map<string, ScopeValue>} locals
  * @property {Set<string>} dead
  * @property {Set<string>} exported
+ * @property {Set<string>} exportDoubted
  * @property {boolean} allexport
  * @property {Map<string, number>} harvested
  * @property {Record<string, string | undefined>} vars
@@ -4584,6 +4585,7 @@ const buildScope = (parsed, vars, emptyUnset) => ({
 	locals: new Map(),
 	dead: new Set(),
 	exported: new Set(),
+	exportDoubted: new Set(),
 	allexport: false,
 	harvested: new Map(),
 	vars,
@@ -5262,7 +5264,7 @@ function restoreApart(walk, saved) {
 /** @param {Walk} walk @param {ApartSaved} saved @returns {WalkMoves} */
 function walkMoves(walk, { from, end, dirs, gitEnv, vars }) {
 	const { scope } = walk;
-	const exported = [...vars.exported.symmetricDifference(scope.exported)];
+	const exported = [...exportMovesBetween(vars, scope)];
 	const moved = walk.dirs.dirs.join("\0") !== dirs.dirs.join("\0");
 	const died = [...scope.dead.difference(vars.dead)];
 	return {
@@ -5292,11 +5294,53 @@ const withoutWalkMoves = (moves, own) => ({
 	cwd: moves.cwd,
 });
 
+/**
+ * #7523
+ * @param {ScopeVars} before @param {ScopeVars} after
+ * @returns {Set<string>}
+ */
+const exportMovesBetween = (before, after) =>
+	before.exported
+		.symmetricDifference(after.exported)
+		.union(after.exportDoubted.symmetricDifference(before.exportDoubted));
+
+/** @param {ScopeVars} scope @param {string} name */
+function doubtExport(scope, name) {
+	scope.exported.add(name);
+	scope.exportDoubted.add(name);
+}
+
+/** @param {ScopeVars} scope @param {string} name @param {boolean} sure */
+function markExported(scope, name, sure) {
+	if (sure) scope.exportDoubted.delete(name);
+	else if (!scope.exported.has(name)) scope.exportDoubted.add(name);
+	scope.exported.add(name);
+}
+
+/** @param {ScopeVars} scope @param {string} name */
+function dropExport(scope, name) {
+	scope.exported.delete(name);
+	scope.exportDoubted.delete(name);
+}
+
+/**
+ * #7523
+ * @param {ScopeVars} scope @param {ScopeVars} before @param {ScopeVars} after
+ * @param {(name: string) => boolean} isKept
+ */
+function settleExportMoves(scope, before, after, isKept) {
+	for (const name of exportMovesBetween(before, after)) {
+		const sure = after.exported.has(name) && !after.exportDoubted.has(name);
+		if (sure && isKept(name)) markExported(scope, name, true);
+		else doubtExport(scope, name);
+	}
+}
+
 /** @param {Walk} walk @param {WalkMoves} moves */
 function doubtMoves(walk, moves) {
 	const { scope } = walk;
 	for (const name of moves.vars) recordAssignment(scope, name, null);
-	for (const name of moves.exported) scope.exported.add(name);
+	for (const name of moves.exported) doubtExport(scope, name);
 	const env = new Map(walk.gitEnv);
 	for (const name of moves.gitEnv) env.set(name, null);
 	walk.gitEnv = env;
@@ -5450,8 +5494,7 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 			name,
 			isKept(passed, name) ? (after.locals.get(name) ?? null) : null,
 		);
-	for (const name of after.exported.difference(before.exported))
-		scope.exported.add(name);
+	settleExportMoves(scope, before, after, (name) => isKept(passed, name));
 	const prefixed = [...harvested, ...unmodelled];
 	const gitWritten = differing(walk.gitEnv, inner.gitEnv).filter(
 		(name) => !prefixed.includes(name),
@@ -5673,13 +5716,14 @@ function arithScope(walk, segment, segIdx, mark) {
 	return isOpen || isClose;
 }
 
-/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "allexport" | "inFunction">} ScopeVars */
+/** @typedef {Pick<Scope, "locals" | "dead" | "exported" | "exportDoubted" | "allexport" | "inFunction">} ScopeVars */
 
 /** @param {ScopeVars} scope @returns {ScopeVars} */
 const copyVars = (scope) => ({
 	locals: new Map(scope.locals),
 	dead: new Set(scope.dead),
 	exported: new Set(scope.exported),
+	exportDoubted: new Set(scope.exportDoubted),
 	allexport: scope.allexport,
 	inFunction: scope.inFunction,
 });
@@ -5713,6 +5757,8 @@ function buildChildScope(outer, launch, reading, typedWords = []) {
 		...SHELL_SET,
 	]);
 	const caller = buildScratchScope(outer, copyVars(outer));
+	/** @type {Set<string>} */
+	const launchWritten = new Set();
 	const clearAt = (/** @type {number} */ i) => {
 		for (const clear of launch.clears)
 			if (clear.at === i)
@@ -5733,6 +5779,7 @@ function buildChildScope(outer, launch, reading, typedWords = []) {
 			const val = reads.locals.get(name);
 			env.set(name, typeof val === "string" ? val : null);
 			known.add(name);
+			launchWritten.add(name);
 		}
 	});
 	clearAt(launch.words.length);
@@ -5752,6 +5799,11 @@ function buildChildScope(outer, launch, reading, typedWords = []) {
 			[...known].filter((name) => (env.get(name) ?? null) === null),
 		),
 		exported: new Set(env.keys()),
+		exportDoubted: new Set(
+			[...env.keys()].filter(
+				(name) => outer.exportDoubted.has(name) && !launchWritten.has(name),
+			),
+		),
 		allexport: childAllexport(
 			launch,
 			outer.allexport,
@@ -5842,7 +5894,7 @@ function harvest(scope, words, sure, expansion = scope) {
 			? assignedValue(requiredGroup(m, 2, ASSIGNMENT), expansion)
 			: null;
 		recordAssignment(scope, name, val);
-		if (scope.allexport) scope.exported.add(name);
+		if (scope.allexport) markExported(scope, name, sure);
 		countHarvested(scope, name);
 	}
 }
@@ -5965,9 +6017,8 @@ function harvestExport(scope, parsed, own, { segIdx, sure, prefix }) {
 		const { name } = arg;
 		if (!isName(name)) continue;
 		harvestExportValue(scope, arg, how);
-		if (kind === "export" && sure) scope.exported.add(name);
-		else if (kind === "drop" && !named.includes(name))
-			scope.exported.delete(name);
+		if (kind === "export" && sure) markExported(scope, name, true);
+		else if (kind === "drop" && !named.includes(name)) dropExport(scope, name);
 	}
 }
 
@@ -12145,6 +12196,7 @@ const buildBareScope = (spans) => ({
 	locals: new Map(),
 	dead: new Set(),
 	exported: new Set(),
+	exportDoubted: new Set(),
 	allexport: false,
 	harvested: new Map(),
 	vars: {},
