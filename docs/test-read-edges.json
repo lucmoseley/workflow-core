@@ -7030,8 +7030,7 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-guard-errors.test.ts": [
 			"scripts/checker-registrations.test.ts",
@@ -39750,8 +39749,7 @@
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/report-new-shared-faults.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/git-tree.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -39967,7 +39965,6 @@
 			"scripts/run-vitest-touched-gate.test.ts",
 			"scripts/run-vitest-touched.test.ts",
 			"scripts/run-vitest.test.ts",
-			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/session-checkout.test.ts",
 			"scripts/session-start-outliving.test.ts",
@@ -49461,7 +49458,6 @@
 			"scripts/refill-loop-status-load.test.ts",
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts",
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/start-session.test.ts",
@@ -60356,7 +60352,6 @@
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/review-hold-gate.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-arbiter.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
 		"scripts/lib/project-dirs.js": [
@@ -74573,7 +74568,6 @@
 			"scripts/review-hold-gate.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-arm-test.test.ts",
-			"scripts/session-arbiter.test.ts",
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/start-session.test.ts",
