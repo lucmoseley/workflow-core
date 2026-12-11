@@ -235,6 +235,13 @@
 			"scripts/precommit-context-budget-gate.test.ts",
 			"scripts/upgrade.test.ts"
 		],
+		".claude/rulings/keys.json": [
+			"scripts/record-ruling.test.ts"
+		],
+		".claude/rulings/register.jsonl": [
+			"scripts/record-ruling.test.ts",
+			"scripts/rulings-backfill.test.ts"
+		],
 		".claude/settings.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
 			"scripts/adopter-ci.test.ts",

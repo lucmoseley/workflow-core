@@ -1894,6 +1894,10 @@ describe("a close recording an answered round (#7737)", () => {
 	it.each([
 		["an answered Round line", "Done: answered Round 2 on the cache key."],
 		["a question and its letter", "Done: the founder took Q1 (B)."],
+		[
+			"a round answered here beside a cited one",
+			"Done: per #7722 Q1 (C), the founder took Q2 (A).",
+		],
 	])("refuses %s citing no register id, writing nothing", (_, said) => {
 		setUp({ parentLabels: null });
 		const r = run([], COMMENT.replace("Done.", said));
@@ -1905,6 +1909,7 @@ describe("a close recording an answered round (#7737)", () => {
 
 	it.each([
 		["a register id", "Done: the founder took Q1 (B), recorded as R4."],
+		["only a cited past answer", "Done: per his #7722 Q1 (C) answer."],
 		[
 			"a Rulings: none line",
 			"Done: answered Round 2; he asked a question back.\n\nRulings: none — keys checked: cache",
