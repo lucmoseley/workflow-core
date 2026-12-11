@@ -173,7 +173,12 @@ review_uncovered() {
       valid=0
       cs_pass_fault=""
     else
-      cs_pass_fault="its base= is ahead of this session's start point and it has no paths= line, so nothing bounds what it vouches for: a review of only some paths names them in paths=, and $whole_change_hint"
+      cs_pass_fault="its base= is ${pass_base_where?} and it has no paths= line, so nothing bounds what it vouches for: a review of only some paths names them in paths="
+      if [[ -n "${pass_dropped?}" ]]; then
+        cs_pass_fault+=", every path this session wrote on top of $pass_dropped"
+      else
+        cs_pass_fault+=", and $whole_change_hint"
+      fi
     fi
   fi
   if [[ "$valid" -eq 0 ]] && marker_has "$marker" paths; then

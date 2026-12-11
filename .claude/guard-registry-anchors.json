@@ -47,7 +47,7 @@
 	"scripts/clear-rule-latch.sh": "485368044deac09b",
 	"scripts/commit-msg-dispatch.js": "73f144aad097b82c",
 	"scripts/commit-paths.js": "6ca78363e91d812f",
-	"scripts/concision-backstop.sh": "0f75c6c3ba45ada2",
+	"scripts/concision-backstop.sh": "9e434c328e7babc6",
 	"scripts/cutover-main-checkout.js": "604e9e9329068609",
 	"scripts/export-compile-cache.sh": "51cbcdef8630b606",
 	"scripts/guard-automode-refusal.js": "58fd4174447997a5",

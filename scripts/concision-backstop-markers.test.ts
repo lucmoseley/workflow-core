@@ -18,6 +18,7 @@ import {
 	write,
 } from "./lib/concision-backstop-testkit.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
+import { DROPPED_PREFIX } from "./lib/landing-refs.js";
 import { readRuleText } from "./lib/rule-text.js";
 
 backstopFixture();
@@ -128,6 +129,84 @@ describe("pass markers — the mantahostels#139 change", () => {
 		marker(`.codereview-pass-${ME}`, `base=${orphan}\nfindings=0\n`);
 
 		expect(run("stop")).toContain("not on this session's line of history");
+	});
+
+	describe("a marker whose base= is the tip of a dropped branch this session re-lands (#7627)", () => {
+		const droppedRef = `refs/remotes/origin/${DROPPED_PREFIX}implement-1-abc123`;
+		const reland = ({ refKept = true, tipMine = false } = {}) => {
+			const fork = git("rev-parse", "HEAD").trim();
+			write("scripts/dropped.ts", `${BIG_CODE}\n`);
+			git("add", "scripts/dropped.ts");
+			git("commit", "-qm", "the dropped branch's reviewed work");
+			if (tipMine) ledgerHeadOf(ME);
+			const tip = git("rev-parse", "HEAD").trim();
+			if (refKept) git("update-ref", droppedRef, tip);
+			git("reset", "-q", "--hard", fork);
+			git("commit", "-q", "--allow-empty", "-m", "main moves on");
+			const start = git("rev-parse", "HEAD").trim();
+			marker(`.concision-base-${ME}`, start);
+			git("checkout", "-q", "--detach", tip);
+			git("merge", "-q", "--no-ff", "-m", "merge main into the drop", start);
+			record("scripts/dropped.ts", ME);
+			changedCode();
+			return tip;
+		};
+
+		it("stays silent where paths= names the code this session wrote on top of the tip", () => {
+			const tip = reland();
+			marker(
+				`.codereview-pass-${ME}`,
+				`base=${tip}\nfindings=0\npaths=scripts/mine.ts\n`,
+			);
+
+			expect(run("stop")).toBeNull();
+		});
+
+		it("fires where no dropped ref names the tip", () => {
+			const tip = reland({ refKept: false });
+			marker(
+				`.codereview-pass-${ME}`,
+				`base=${tip}\nfindings=0\npaths=scripts/mine.ts\n`,
+			);
+
+			expect(run("stop")).toContain("not on this session's line of history");
+		});
+
+		it("fires where paths= leaves out code this session wrote on top of the tip", () => {
+			const tip = reland();
+			marker(
+				`.codereview-pass-${ME}`,
+				`base=${tip}\nfindings=0\npaths=scripts/dropped.ts\n`,
+			);
+
+			expect(run("stop")).toContain("its paths= leaves out scripts/mine.ts");
+		});
+
+		it("fires where this session committed code under the tip, which the review never saw", () => {
+			const tip = reland({ tipMine: true });
+			marker(
+				`.codereview-pass-${ME}`,
+				`base=${tip}\nfindings=0\npaths=scripts/mine.ts\n`,
+			);
+
+			expect(run("stop")).toContain(
+				`its base= is the dropped tip ${DROPPED_PREFIX}implement-1-abc123, and it holds code this session committed`,
+			);
+		});
+
+		it("fires where the marker has no paths=, naming the tip's dropped ref", () => {
+			const tip = reland();
+			marker(`.codereview-pass-${ME}`, `base=${tip}\nfindings=0\n`);
+
+			const reason = run("stop");
+			expect(reason).toContain(
+				`its base= is the dropped tip ${DROPPED_PREFIX}implement-1-abc123 and it has no paths= line`,
+			);
+			expect(reason).toContain(
+				`every path this session wrote on top of ${DROPPED_PREFIX}implement-1-abc123`,
+			);
+			expect(reason).not.toContain("its start point");
+		});
 	});
 
 	it("stays silent for a marker whose base= is ahead only past a neighbour's commit and whose paths= names the code (#1745)", () => {
