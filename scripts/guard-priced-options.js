@@ -45,7 +45,7 @@ const {
 	isRivalSet,
 } = require("./lib/round-marker");
 const {
-	CODE_SPAN,
+	codeSpans,
 	CLAUSE_REACH,
 	hasSecretRoute,
 	hasBangSecretRoute,
@@ -450,7 +450,7 @@ const secretFlag = (number, letter, secret) =>
  */
 function handedTextFlag(number, letter, span) {
 	if (!FOUNDER_ACT_CUES.some((cue) => cue.test(span))) return;
-	const codes = span.match(CODE_SPAN) ?? [];
+	const codes = codeSpans(span).map((code) => code.text);
 	const placeholder = codes.find((code) => PLACEHOLDER.test(code));
 	const literal = codes.some((code) => BANG_LINE.test(code));
 	const phrase =

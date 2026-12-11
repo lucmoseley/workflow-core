@@ -3,7 +3,7 @@ const hookBlock = require("./lib/hook-block");
 const stopGuard = require("./lib/stop-guard");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { CODE_SPAN } = require("./lib/secret-ask");
+const { replaceCodeSpans } = require("./lib/secret-ask");
 const { UUID_SOURCE } = require("./lib/session-uuid.js");
 
 const ID = `(${UUID_SOURCE}|[0-9a-f]{8})`;
@@ -19,9 +19,9 @@ const ID_ALONE = new RegExp(String.raw`^\`\s*${ID}\s*\`$`, "i");
  * @returns {{id: string, name: string|null}[]}
  */
 function namedIds(message) {
-	const prose = message.replace(
-		CODE_SPAN,
-		(span) => span.match(ID_ALONE)?.[1] ?? " ",
+	const prose = replaceCodeSpans(
+		message,
+		(span) => span.text.match(ID_ALONE)?.[1] ?? " ",
 	);
 	const bare = [...prose.matchAll(BARE)].map(([, id = ""]) => id);
 	if (bare.length === 0) return [];
