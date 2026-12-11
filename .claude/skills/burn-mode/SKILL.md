@@ -19,7 +19,7 @@ scripts/burn-mode.sh status
 
 Report the state the script prints. The flip is live at once and needs no
 restart: the next `Agent` call in any session runs on the mode's row in
-`docs/effort-guide.md` §Routing, which `scripts/lib/dispatch-rewrite.js` refuses
+`docs/effort-guide.md` §Routing, which `scripts/lib/dispatch-gate.js` refuses
 any call off. Only an `opus`-named dispatch moves — the code reviewer and legal and
 regulatory research — and the session model, settings and launches stay as
 they are.

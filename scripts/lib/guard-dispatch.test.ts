@@ -1103,7 +1103,7 @@ describe("the manifest", () => {
 			["guard-wide-read", "Bash|Read", "open", "function"],
 			["guard-agent-poll", "Bash|Read|ListAgents", "closed", "function"],
 			["guard-echo-call", "Bash|Read", "closed", "function"],
-			["guard-dispatch-rewrite", "Agent|Task", "closed", "function"],
+			["guard-dispatch-gate", "Agent|Task", "closed", "function"],
 			["guard-blind-dispatch", "Agent|Task", "closed", "function"],
 			["guard-browser-profile", "Bash", "closed", "function"],
 			["guard-practice-note", "Read|Glob|Write|Bash", "closed", "function"],

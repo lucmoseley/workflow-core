@@ -32,7 +32,7 @@ const MOVED = new Set([
 	"guard-branch",
 	"guard-branch-publish",
 	"guard-commit-form",
-	"guard-dispatch-rewrite",
+	"guard-dispatch-gate",
 	"guard-issue-body",
 	"guard-issue-close",
 	"guard-issue-create-label",

@@ -677,43 +677,43 @@
 				},
 				{
 					"id": "dispatch-lines-missing",
-					"core": "guard-dispatch-rewrite",
+					"core": "guard-dispatch-gate",
 					"kind": "deny",
 					"text": "in its prompt, as written —"
 				},
 				{
 					"id": "dispatch-model-routed",
-					"core": "guard-dispatch-rewrite",
+					"core": "guard-dispatch-gate",
 					"kind": "deny",
 					"text": "the routing file runs this dispatch on other settings."
 				},
 				{
 					"id": "artefact-own-watch",
-					"core": "guard-dispatch-rewrite",
+					"core": "guard-dispatch-gate",
 					"kind": "warn",
 					"text": "This dispatch names its artefact:"
 				},
 				{
 					"id": "dispatch-tier",
-					"core": "guard-dispatch-rewrite",
+					"core": "guard-dispatch-gate",
 					"kind": "inject",
 					"text": "IS THE SOLE AUTHORITY ON MODEL AND EFFORT"
 				},
 				{
 					"id": "dispatch-search-tracker",
-					"core": "guard-dispatch-rewrite",
+					"core": "guard-dispatch-gate",
 					"kind": "inject",
 					"text": "SEARCHES FILES ONLY — NAME THE TRACKER IN ITS PROMPT"
 				},
 				{
 					"id": "dispatch-grandchild",
-					"core": "guard-dispatch-rewrite",
+					"core": "guard-dispatch-gate",
 					"kind": "deny",
 					"text": "A SUBAGENT DOES NOT SPAWN SUBAGENTS."
 				},
 				{
 					"id": "dispatch-fable-fork",
-					"core": "guard-dispatch-rewrite",
+					"core": "guard-dispatch-gate",
 					"kind": "deny",
 					"text": "A FORK FROM THIS SESSION WOULD RUN ON A MODEL THE STANDARD ROUTING SENDS ELSEWHERE."
 				},
