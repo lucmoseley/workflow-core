@@ -47,7 +47,7 @@ def test_only_a_commands_own_words_claim_or_close(cmd, claims, closes):
             id="bash-c",
         ),
         pytest.param(
-            "bash scripts/bg-run.sh run l1 node scripts/session-checkout.js land",
+            "scripts/bg-run.sh run l1 node scripts/session-checkout.js land",
             True,
             id="bg-run",
         ),

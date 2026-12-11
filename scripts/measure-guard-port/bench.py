@@ -107,6 +107,7 @@ def payload(root: str, transcript: str, *, event: str, tool: str, cmd: str) -> b
 
 
 def one_call(cmds: list[str], body: bytes, env: dict, root: str) -> dict:
+    before = live_children()
     r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
     t0 = time.monotonic()
     ps = [
@@ -133,7 +134,7 @@ def one_call(cmds: list[str], body: bytes, env: dict, root: str) -> dict:
         if p.returncode == 2 or b'"deny"' in o:
             denies += 1
     t1 = time.monotonic()
-    detached = reap_orphans()
+    detached = len(live_children() - before)
     r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     return {
         "wall": (t1 - t0) * 1000,
@@ -150,17 +151,17 @@ def become_subreaper() -> None:
         raise OSError(ctypes.get_errno(), "prctl(PR_SET_CHILD_SUBREAPER) failed")
 
 
-def reap_orphans() -> int:
+def live_children() -> frozenset[int]:
     while True:
         try:
             pid, _ = os.waitpid(-1, os.WNOHANG)
         except ChildProcessError as e:
             expected(e, "no child left, none running")
-            return 0
+            return frozenset()
         if pid == 0:
             break
     me = str(os.getpid())
-    running = 0
+    running = set()
     for d in Path("/proc").iterdir():
         if not d.name.isdigit():
             continue
@@ -176,8 +177,8 @@ def reap_orphans() -> int:
             continue
         if (fields[0] == "Z" or int(fields[6]) & PF_EXITING) and reaped(int(d.name)):
             continue
-        running += 1
-    return running
+        running.add(int(d.name))
+    return frozenset(running)
 
 
 def reaped(pid: int) -> bool:
@@ -318,7 +319,7 @@ def run_git_paired(shape: str, old_root: str, new_root: str, reread: bool) -> di
         last = {}
 
         def call(name):
-            last[name] = gitop.timed_call(fx[name], reap_orphans)
+            last[name] = gitop.timed_call(fx[name], live_children)
             return last[name]
 
         out = run_paired(
@@ -334,7 +335,7 @@ def run_git_paired(shape: str, old_root: str, new_root: str, reread: bool) -> di
         else:
             out["hook_cpu_ms"] = {
                 name: gitop.hook_cpu(
-                    fx[name], HOOK_CPU_CALLS, os.path.join(work, name), reap_orphans
+                    fx[name], HOOK_CPU_CALLS, os.path.join(work, name), live_children
                 )
                 for name in ("old", "new")
             }
