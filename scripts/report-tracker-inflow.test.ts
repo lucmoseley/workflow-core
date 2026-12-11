@@ -31,6 +31,9 @@ const pluginRepo = defineTemplate((dir) => {
 		path.join(dir, ".claude-plugin", "plugin.json"),
 		JSON.stringify({ name: "workflow-core" }),
 	);
+	fs.mkdirSync(path.join(dir, "scripts"));
+	fs.writeFileSync(path.join(dir, "scripts", "foo.js"), "");
+	execFileSync("git", ["add", "scripts/foo.js"], { cwd: dir });
 });
 
 beforeEach(() => {
