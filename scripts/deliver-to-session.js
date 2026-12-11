@@ -139,15 +139,13 @@ function blocksForUnlistableStore(session) {
  * @returns {string | null}
  */
 function buildReportBlock(session, checker, given) {
-	const report = notify.readReport(checker);
-	if (!report) {
-		if (
-			fs.existsSync(notify.reportFile(checker)) &&
-			core.firstSay(session, `notify report unreadable ${checker}`)
-		)
-			return buildUnreadableReport(checker);
-		return null;
-	}
+	const got = notify.loadReport(checker);
+	if (got.state === "absent") return null;
+	if (got.state === "unreadable")
+		return core.firstSay(session, `notify report unreadable ${checker}`)
+			? buildUnreadableReport(checker)
+			: null;
+	const report = got.data;
 	if (report.owner !== session || !report.text.trim()) return null;
 	const entry = `${checker}:${digestOf(report.text)}`;
 	if (given.has(entry)) return null;

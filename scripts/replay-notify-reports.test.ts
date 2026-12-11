@@ -15,10 +15,9 @@ import {
 	DEFAULT_STALE_MS,
 	type Outcome,
 	readReport,
-	reportFile,
 	writeReport,
 } from "./lib/notify-report.js";
-import { runRecordFile } from "./lib/notify-report-testkit.ts";
+import { reportFile, runRecordFile } from "./lib/notify-report-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { useScratchCore } from "./lib/scratch-core-testkit.ts";
 

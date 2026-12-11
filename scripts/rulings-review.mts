@@ -2,6 +2,7 @@
 import { parseOrCode } from "./lib/cli-args.js";
 import { execGit } from "./lib/git.js";
 import { worktreeRoot } from "./lib/host-root.js";
+import { entryAt } from "./lib/list-entry.mts";
 import {
 	describeEntry,
 	isInert,
@@ -23,7 +24,8 @@ function main(): number {
 		max: 2,
 	});
 	if (typeof parsed === "number") return parsed;
-	const [base = "", tree = "HEAD"] = parsed.positionals;
+	const base = entryAt(parsed.positionals, 0, "start point");
+	const tree = parsed.positionals[1] ?? "HEAD";
 	const root = worktreeRoot();
 	const reg = loadRegister(root);
 	if (isInert(reg)) {

@@ -19,8 +19,8 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 const git = (...a: string[]) =>
 	execFileSync("git", a, { cwd: dir, encoding: "utf8" }).trim();
 
-const seed = (entries: object[]) => {
-	writeRegister(dir, entries as Row[]);
+const seed = (entries: Row[]) => {
+	writeRegister(dir, entries);
 	fs.writeFileSync(path.join(dir, "guide.html"), "<p>no arch</p>\n");
 	fs.writeFileSync(path.join(dir, "other.md"), "x\n");
 	git("add", "-A");
