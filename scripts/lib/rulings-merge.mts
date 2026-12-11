@@ -69,7 +69,7 @@ function parseSide(text: string): Side | null {
 
 const idOf = (row: Fields) => (typeof row.id === "string" ? row.id : null);
 
-export function mergeRegisterText(
+function mergeRegisterText(
 	base: string,
 	trunk: string,
 	branch: string,
@@ -110,7 +110,7 @@ function parseKeyMap(text: string): Fields | null {
 	return isObject(value) ? value : null;
 }
 
-export function mergeKeysText(
+function mergeKeysText(
 	base: string,
 	trunk: string,
 	branch: string,
@@ -130,9 +130,9 @@ const MERGERS: Record<string, typeof mergeKeysText> = {
 	[KEYS_REL]: mergeKeysText,
 };
 
-export type Trunk = "ours" | "theirs";
+type Trunk = "ours" | "theirs";
 
-export interface MergingTree {
+interface MergingTree {
 	root: string;
 	git: (args: string[]) => string;
 }

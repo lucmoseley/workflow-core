@@ -5,11 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { identityRepoTemplate, mkScratchDir } from "./git-fixture.ts";
 import { byId, citedIds, parseRegister } from "./rulings.mts";
-import {
-	mergeKeysText,
-	mergeRegisterText,
-	settleRulingsConflicts,
-} from "./rulings-merge.mts";
+import { settleRulingsConflicts } from "./rulings-merge.mts";
 import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
 import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 import {
@@ -36,6 +32,37 @@ const buildDraft = (statement: string): Draft => ({
 	governs: [],
 	keys: [],
 });
+
+function settleStages(
+	file: string,
+	base: string,
+	trunk: string,
+	branch: string,
+): string | null {
+	const root = mkScratchDir("rulings-stages-");
+	try {
+		fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+		const stages: Record<string, string> = { 1: base, 2: trunk, 3: branch };
+		const git = (args: string[]) => {
+			if (args[0] === "ls-files")
+				return ["1", "2", "3"].map((n) => `100644 0 ${n}\t${file}`).join("\n");
+			if (args[0] === "show")
+				return stages[String(args[1]).split(":")[1] ?? ""] ?? "";
+			return "";
+		};
+		const left = settleRulingsConflicts({ root, git }, [file], "ours");
+		return left.length > 0
+			? null
+			: fs.readFileSync(path.join(root, file), "utf8");
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+}
+
+const mergeRegisterText = (base: string, trunk: string, branch: string) =>
+	settleStages(REGISTER_REL, base, trunk, branch);
+const mergeKeysText = (base: string, trunk: string, branch: string) =>
+	settleStages(KEYS_REL, base, trunk, branch);
 
 describe("minting ids (#7822)", () => {
 	const texts = { register: jsonl([R1]), keys: "{}\n" };
