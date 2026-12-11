@@ -137,8 +137,8 @@ function parseGhOutput(out) {
  * @param {(args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => string} run
  */
 function buildGhReaders(run) {
-	/** @type {(args: string[], opts: import("node:child_process").ExecFileSyncOptions) => unknown} */
-	const json = (args, opts) => parseGhOutput(run(args, opts));
+	/** @type {(args: string[], opts?: import("node:child_process").ExecFileSyncOptions) => unknown} */
+	const json = (args, opts = {}) => parseGhOutput(run(args, opts));
 	return {
 		ghJson: json,
 		/** @type {(apiArgs: string[], opts?: import("node:child_process").ExecFileSyncOptions) => unknown[]} */
