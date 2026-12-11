@@ -11,7 +11,7 @@ const { readJobDir } = require("./lib/job-paths.js");
 const { ghApiSlurpAsync, parseErrLine } = require("./lib/gh");
 const { CliExit, flagValue, parse, printExit } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 const { requireKey } = require("./lib/workflow-core-config");
 const { execGitAsync } = require("./lib/git.js");
 const {

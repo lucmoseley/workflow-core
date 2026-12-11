@@ -16,7 +16,7 @@ const { readPlanDirs } = require("./lib/plan-dirs");
 const { caught } = require("./lib/caught");
 const { writeFd } = require("./lib/write-fd");
 const { proseAsk } = require("./lib/secret-ask");
-const { inWindow, parseWindow } = require("./lib/window-arg.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 
 /** @typedef {import("./lib/transcript.js").TranscriptRecord} TranscriptRecord */
 
@@ -114,7 +114,7 @@ function flagOf(text, file, line) {
 
 /**
  * @param {string[]} dirs
- * @param {import("./lib/window-arg.js").Window} window
+ * @param {import("./lib/window-arg.mts").Window} window
  * @returns {Promise<{ messages: number, flags: NonNullable<ReturnType<typeof flagOf>>[] }>}
  */
 async function scan(dirs, window) {
@@ -124,8 +124,8 @@ async function scan(dirs, window) {
 	const flags = [];
 	for (const file of dirs.flatMap(readTranscripts))
 		for await (const { text, line, at } of readEndingMessages(file)) {
-			const t = Date.parse(at);
-			if (!Number.isNaN(t) && !inWindow(window, t)) continue;
+			const t = parseInstant(at);
+			if (t !== null && !inWindow(window, t)) continue;
 			if (seen.has(text)) continue;
 			seen.add(text);
 			messages++;

@@ -52,7 +52,7 @@ Researched: 2026-12-11 for this section.
 - Python `datetime.fromisoformat` returns a naive datetime for a string with no offset, and since 3.11 accepts most ISO 8601 forms, so it neither refuses a zoneless time nor matches JavaScript's grammar. docs.python.org/3/library/datetime.html §datetime.fromisoformat [standard or field body]
 - Dijkstra, EWD831: write a range as `lower ≤ i < upper`, so adjacent ranges share a bound and neither overlap nor leave a gap. cs.utexas.edu/~EWD/transcriptions/EWD08xx/EWD831.html [named expert]
 - systemd.time(7) accepts a count with a unit suffix (`5d`) as a time span, a precedent for a relative `<N>d` bound. man7.org/linux/man-pages/man7/systemd.time.7.html [standard or field body]
-- Thus a `--since` / `--until` flag goes through `scripts/lib/window-arg.js`, or its twin `scripts/lib/window_arg.py`, and through nothing else: an RFC 3339 time with its offset, a bare date as 00:00 UTC, or `<N>d`; any other form refused with the shared text; every window half-open; corpus timestamps compared as instants, never as strings. Both twins are tested against `scripts/lib/fixtures/window-cases.json`. #7554
+- Thus a `--since` / `--until` flag goes through `scripts/lib/window-arg.mts`, or its twin `scripts/lib/window_arg.py`, and through nothing else: an RFC 3339 time with its offset, a bare date as 00:00 UTC, or `<N>d`; any other form refused with the shared text; every window half-open; corpus timestamps compared as instants, never as strings. Both twins are tested against `scripts/lib/fixtures/window-cases.json`. #7554
 
 ## Where a CLI keeps credentials
 

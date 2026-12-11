@@ -8,7 +8,7 @@ import {
 	summarise,
 	verdict,
 } from "./dispatch-compliance.js";
-import { parseWindow } from "./window-arg.js";
+import { parseWindow } from "./window-arg.mts";
 
 const win = (since?: string, until?: string) => {
 	const w = parseWindow({

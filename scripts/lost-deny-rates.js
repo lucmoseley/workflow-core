@@ -31,7 +31,7 @@ const {
 const { manifestAt } = require("./lib/guard-cores.js");
 const { coreHost } = require("./lib/workflow-core-config.js");
 const { now } = require("./lib/clock.js");
-const { parseWindow, inWindow } = require("./lib/window-arg.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 const rateTable = require("./lib/guard-deny-rates.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
@@ -147,13 +147,13 @@ function callIds(record) {
 
 /**
  * @param {string | null} at
- * @param {import("./lib/window-arg.js").Window | null} window
+ * @param {import("./lib/window-arg.mts").Window | null} window
  * @returns {"keep" | "outside" | "undated"}
  */
 function windowVerdict(at, window) {
 	if (!window) return "keep";
-	const t = at === null ? Number.NaN : Date.parse(at);
-	if (Number.isNaN(t)) return "undated";
+	const t = parseInstant(at);
+	if (t === null) return "undated";
 	return inWindow(window, t) ? "keep" : "outside";
 }
 
@@ -259,7 +259,7 @@ function hookTool(a, event) {
 		: "(no tool)";
 }
 
-/** @typedef {{window: import("./lib/window-arg.js").Window | null, event?: string, classify?: Map<string, Map<string, boolean>> | null, union?: boolean}} ScanOptions */
+/** @typedef {{window: import("./lib/window-arg.mts").Window | null, event?: string, classify?: Map<string, Map<string, boolean>> | null, union?: boolean}} ScanOptions */
 
 /** @typedef {{lost: Map<string, number>, denyCalls: Map<string, Set<string>>, anyCalls: Map<string, Set<string>>, population: Map<string, number>, lostCalls: Set<string>, failures: Map<string, number>, union: Map<string, UnionEntry>, undated: number, unresolved: number, first: string | null, last: string | null, skipped: number, zeroed: number}} ScanAcc */
 
@@ -761,7 +761,7 @@ function num(n, dp) {
 /**
  * @param {ReturnType<typeof rows>} data
  * @param {{dirs: string[], event: string, files: number, scanned: number, unreadable: string[],
- *   window: import("./lib/window-arg.js").Window | null, undated: number,
+ *   window: import("./lib/window-arg.mts").Window | null, undated: number,
  *   first: string|null, last: string|null, lostCalls: number, unresolved: number,
  *   unpinned: string[], skipped: number, zeroed: number, scope: string, guards: number}} corpus
  * @returns {string}
@@ -1025,7 +1025,7 @@ function main(argv) {
 /**
  * @param {import("./lib/cli-args").Parsed["flags"]} flags
  * @param {(s: string) => void} err
- * @returns {{window: import("./lib/window-arg.js").Window | null} | null}
+ * @returns {{window: import("./lib/window-arg.mts").Window | null} | null}
  */
 function readWindow(flags, err) {
 	const since = flagValue(flags, "--since");

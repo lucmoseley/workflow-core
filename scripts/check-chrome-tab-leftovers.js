@@ -2,7 +2,7 @@
 
 const { runCheck } = require("./lib/check.js");
 const { now } = require("./lib/clock.js");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { readCensus, readTurnarounds } = require("./lib/chrome-child-census.js");
 const { named } = require("./lib/chrome-child.js");

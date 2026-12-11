@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import cases from "./fixtures/window-cases.json" with { type: "json" };
-import { inWindow, parseWindow } from "./window-arg.js";
+import { inWindow, parseInstant, parseWindow } from "./window-arg.mts";
 
 const iso = (t: number | null) =>
 	t === null ? null : new Date(t).toISOString();
@@ -34,5 +34,15 @@ describe("parseWindow over the shared case table (#7554)", () => {
 		expect(() => parseWindow({ now: 0, defaultSince: "7" })).toThrow(
 			"default since is not an accepted form: 7",
 		);
+	});
+
+	it.each([
+		["2026-12-01T08:00:00+08:00", "2026-12-01T00:00:00.000Z"],
+		["2026-12-01T00:00:00.123456Z", "2026-12-01T00:00:00.123Z"],
+		["2026-12-01T00:00:00", null],
+		["garbage", null],
+		[null, null],
+	])("parseInstant(%s)", (stamp, want) => {
+		expect(iso(parseInstant(stamp))).toBe(want);
 	});
 });

@@ -2,7 +2,7 @@
 
 const { brokenError, runCheck } = require("./lib/check");
 const { now } = require("./lib/clock.js");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 /**

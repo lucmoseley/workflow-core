@@ -22,7 +22,7 @@ const {
 	usageRefusal,
 } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 
 const REFERENCES = [
 	["strictly before 19 Aug 2026 (true pre-rule baseline)", "0.9% (13/1,436)"],
@@ -47,7 +47,7 @@ seat's projects directory; \`--dir\` reads one instead.
 Reports only. Exit 0 on a reading; exit 2 only where no corpus directory can
 be read at all.`;
 
-/** @typedef {import("./lib/window-arg.js").Window} Window */
+/** @typedef {import("./lib/window-arg.mts").Window} Window */
 
 /**
  * @param {string[]} argv

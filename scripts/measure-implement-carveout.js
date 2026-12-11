@@ -21,7 +21,7 @@ const {
 	usageRefusal,
 } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { inWindow, parseWindow } = require("./lib/window-arg.js");
+const { inWindow, parseWindow } = require("./lib/window-arg.mts");
 
 const COMMAND = "implement";
 
@@ -86,7 +86,7 @@ function classifySession(t, file, s) {
 
 /**
  * @param {string[]} files
- * @param {import("./lib/window-arg.js").Window} window
+ * @param {import("./lib/window-arg.mts").Window} window
  * @returns {Tally}
  */
 function tallySessions(files, window) {

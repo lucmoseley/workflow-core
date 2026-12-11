@@ -41,7 +41,7 @@ const {
 	THIN_HOURS,
 	readout,
 } = require("./lib/throughput-readout.js");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseInstant, parseWindow } = require("./lib/window-arg.mts");
 const { resolveKey } = require("./lib/workflow-core-config.js");
 const { writeFd } = require("./lib/write-fd.js");
 
@@ -497,8 +497,8 @@ function readArgs(argv) {
 	const eras = parsePairs(
 		lists["--era"],
 		(p) => {
-			const e = parseWindow({ until: p.right, now: at });
-			return typeof e === "string" ? null : { label: p.left, from: e.until };
+			const from = parseInstant(p.right);
+			return from === null ? null : { label: p.left, from };
 		},
 		"<label>=<time>",
 	);

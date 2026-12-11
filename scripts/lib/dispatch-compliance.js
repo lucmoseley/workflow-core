@@ -1,7 +1,7 @@
 const { parseJsonlRow } = require("./jsonl.js");
-const { inWindow } = require("./window-arg.js");
+const { inWindow, parseInstant } = require("./window-arg.mts");
 
-/** @typedef {import("./window-arg.js").Window} Window */
+/** @typedef {import("./window-arg.mts").Window} Window */
 
 const COMPLIANCE_RE = /incrementally|as you go|as they land|append each/i;
 
@@ -69,8 +69,8 @@ function isDispatch(block) {
  */
 function counted(dispatch, window) {
 	if (window === null) return true;
-	const ms = Date.parse(dispatch.timestamp);
-	return !Number.isNaN(ms) && inWindow(window, ms);
+	const ms = parseInstant(dispatch.timestamp);
+	return ms !== null && inWindow(window, ms);
 }
 
 /**

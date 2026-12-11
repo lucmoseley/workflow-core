@@ -30,7 +30,7 @@ const {
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { parseWindow, inWindow } = require("./lib/window-arg.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
@@ -60,12 +60,12 @@ const day = (iso) => (iso ? iso.slice(0, 10) : "never");
 
 /**
  * @param {string | null} at
- * @param {import("./lib/window-arg.js").Window} window
+ * @param {import("./lib/window-arg.mts").Window} window
  * @returns {"keep" | "undated" | "outside"}
  */
 function windowVerdict(at, window) {
-	const t = at === null ? Number.NaN : Date.parse(at);
-	if (Number.isNaN(t)) return "undated";
+	const t = parseInstant(at);
+	if (t === null) return "undated";
 	return inWindow(window, t) ? "keep" : "outside";
 }
 
@@ -83,7 +83,7 @@ function readTranscript(file) {
 
 /**
  * @param {{subject: string, at: string | null}} item
- * @param {import("./lib/window-arg.js").Window | null} window
+ * @param {import("./lib/window-arg.mts").Window | null} window
  * @returns {boolean}
  */
 function isInWindow(item, window) {
@@ -117,7 +117,7 @@ function addSession(sessions, key, sessionKey) {
 /**
  * @typedef {object} ScanState
  * @property {import("./lib/guard-fires.js").Subject[]} subjects
- * @property {import("./lib/window-arg.js").Window | null} window
+ * @property {import("./lib/window-arg.mts").Window | null} window
  * @property {Array<{subject: string, needle: string, route: string, at: string|null}>} fires
  * @property {Map<string, number>} mentions
  * @property {Map<string, Set<string>>} sessions
@@ -163,7 +163,7 @@ function scanMentions(state, text, tier) {
  * @param {Array<{file: string, tier: "main" | "subagent"}>} files
  * @param {import("./lib/guard-fires.js").Subject[]} subjects
  * @param {boolean} wantMentions
- * @param {import("./lib/window-arg.js").Window | null} [window]
+ * @param {import("./lib/window-arg.mts").Window | null} [window]
  */
 function scan(files, subjects, wantMentions, window = null) {
 	/** @type {ScanState} */
@@ -473,7 +473,7 @@ function warnDrift(drift, origins, hostKeys) {
 
 /**
  * @param {string | undefined} raw
- * @returns {{ok: true, window: import("./lib/window-arg.js").Window | null} | {ok: false}}
+ * @returns {{ok: true, window: import("./lib/window-arg.mts").Window | null} | {ok: false}}
  */
 function parseSinceFlag(raw) {
 	if (raw === undefined) return { ok: true, window: null };

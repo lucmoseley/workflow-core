@@ -14,7 +14,7 @@ const {
 	usageRefusal,
 } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { inWindow, parseWindow } = require("./lib/window-arg.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 
 const USAGE = `usage: node ${scriptPath("divergence-report.js")} [--since <time|date|Nd>] [--rows] [--json]`;
 
@@ -203,9 +203,10 @@ function main() {
 	if (typeof w === "string") return exitWith(usageRefusal(USAGE, w));
 	const bound = w.since === null ? null : new Date(w.since).toISOString();
 
-	const rows = readRows().filter(
-		(r) => w.since === null || inWindow(w, Date.parse(r.when)),
-	);
+	const rows = readRows().filter((r) => {
+		const t = parseInstant(r.when);
+		return w.since === null || (t !== null && inWindow(w, t));
+	});
 	/** @type {Record<string, Row[]>} */
 	const grouped = {};
 	for (const r of rows) {

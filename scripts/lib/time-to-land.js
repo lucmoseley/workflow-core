@@ -4,10 +4,10 @@ const { LANDER_BATCH_PREFIX, QUEUE_PREFIX } = require("./landing-refs.js");
 const { RED_PATH_KINDS } = require("./queue-lander.js");
 const { BASELINE_MS, percentile } = require("./queue-log.js");
 const { DAY_MS } = require("./retained-jsonl.js");
-const { inWindow } = require("./window-arg.js");
+const { inWindow } = require("./window-arg.mts");
 const { escapeRe } = require("./regex-group.mts");
 
-/** @typedef {import("./window-arg.js").Window} Window */
+/** @typedef {import("./window-arg.mts").Window} Window */
 
 // #4951 guess
 const TARGET_MULTIPLE = 3;

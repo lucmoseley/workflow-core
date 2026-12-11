@@ -1,5 +1,3 @@
-// #7554
-
 const DAY_MS = 86_400_000;
 
 const FULL_TIME_RE =
@@ -10,20 +8,19 @@ const DAYS_RE = /^(\d+)d$/;
 const FORMS =
 	"an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d)";
 
-/** @param {string} flag @param {string} value @returns {string} */
-const formRefusal = (flag, value) =>
+const formRefusal = (flag: string, value: string): string =>
 	`${flag} takes ${FORMS}: ${value}${/^\d+$/.test(value) ? ` (did you mean ${value}d?)` : ""}`;
 
 const ORDER_REFUSAL = "--since must fall before --until";
 const FUTURE_REFUSAL = "--until must be no later than now";
 
-/** @typedef {{since: number|null, until: number, label: string}} Window */
+export interface Window {
+	since: number | null;
+	until: number;
+	label: string;
+}
 
-/**
- * @param {number} y @param {number} mo @param {number} d
- * @returns {number|null}
- */
-function utcDay(y, mo, d) {
+function utcDay(y: number, mo: number, d: number): number | null {
 	const back = new Date(0);
 	const t = back.setUTCFullYear(y, mo - 1, d);
 	return y > 0 &&
@@ -34,19 +31,13 @@ function utcDay(y, mo, d) {
 		: null;
 }
 
-/**
- * @param {string} value
- * @param {number} now
- * @returns {number|null}
- */
-function instantOf(value, now) {
-	const days = DAYS_RE.exec(value);
-	if (days) {
-		const n = Number(days[1]);
-		return n > 0 ? now - n * DAY_MS : null;
-	}
-	const date = DATE_RE.exec(value);
-	if (date) return utcDay(Number(date[1]), Number(date[2]), Number(date[3]));
+const FIRST_MS = new Date(0).setUTCFullYear(1, 0, 1);
+const LAST_MS = Date.UTC(10_000, 0, 1) - 1;
+
+const bounded = (t: number | null): number | null =>
+	t !== null && t >= FIRST_MS && t <= LAST_MS ? t : null;
+
+function timeOf(value: string): number | null {
 	const m = FULL_TIME_RE.exec(value);
 	if (!m) return null;
 	const day = utcDay(Number(m[1]), Number(m[2]), Number(m[3]));
@@ -56,20 +47,39 @@ function instantOf(value, now) {
 		return null;
 	const ms = Number((m[7] ?? "").padEnd(3, "0").slice(0, 3));
 	const offset = (m[9] === "-" ? -1 : 1) * (oh * 60 + om) * 60_000;
-	return day + ((h * 60 + mi) * 60 + s) * 1000 + ms - offset;
+	return bounded(day + ((h * 60 + mi) * 60 + s) * 1000 + ms - offset);
 }
 
-/** @param {number} t @returns {string} */
-const iso = (t) => new Date(t).toISOString();
+function instantOf(value: string, now: number): number | null {
+	const days = DAYS_RE.exec(value);
+	if (days) {
+		const n = Number(days[1]);
+		return n > 0 ? bounded(now - n * DAY_MS) : null;
+	}
+	const date = DATE_RE.exec(value);
+	if (date) return utcDay(Number(date[1]), Number(date[2]), Number(date[3]));
+	return timeOf(value);
+}
 
-/**
- * @param {{since?: string|null, until?: string|null, now: number, defaultSince?: string|null}} input
- * @returns {Window|string}
- */
-function parseWindow({ since, until, now, defaultSince }) {
+export const parseInstant = (stamp: unknown): number | null =>
+	typeof stamp === "string" ? timeOf(stamp) : null;
+
+const iso = (t: number): string => new Date(t).toISOString();
+
+export function parseWindow({
+	since,
+	until,
+	now,
+	defaultSince,
+}: {
+	since?: string | null;
+	until?: string | null;
+	now: number;
+	defaultSince?: string | null;
+}): Window | string {
 	const untilMs = until == null ? now : instantOf(until, now);
 	if (untilMs === null) return formRefusal("--until", String(until));
-	let sinceMs = null;
+	let sinceMs: number | null = null;
 	if (since != null) {
 		sinceMs = instantOf(since, now);
 		if (sinceMs === null) return formRefusal("--since", since);
@@ -90,11 +100,5 @@ function parseWindow({ since, until, now, defaultSince }) {
 	};
 }
 
-/**
- * @param {Window} w
- * @param {number} t
- * @returns {boolean}
- */
-const inWindow = (w, t) => (w.since === null || t >= w.since) && t < w.until;
-
-module.exports = { parseWindow, inWindow };
+export const inWindow = (w: Window, t: number): boolean =>
+	(w.since === null || t >= w.since) && t < w.until;

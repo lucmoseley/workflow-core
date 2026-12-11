@@ -5,7 +5,7 @@ import { parseErrLine } from "./lib/gh.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { readClosesNaming } from "./lib/named-gates.mts";
 import { readHostTracker } from "./lib/refill-repos.js";
-import { parseWindow } from "./lib/window-arg.js";
+import { parseWindow } from "./lib/window-arg.mts";
 import { writeFd } from "./lib/write-fd.js";
 
 const CLI = {

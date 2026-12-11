@@ -12,7 +12,7 @@ const {
 } = require("./lib/cli-args.js");
 const { now } = require("./lib/clock.js");
 const { writesByTtl } = require("./lib/session-spend.js");
-const { inWindow, parseWindow } = require("./lib/window-arg.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 const { corpusDirs, listTranscripts } = require("./lib/project-dirs.js");
 
 const out = (/** @type {string} */ text) => writeFd(1, `${text}\n`);
@@ -45,7 +45,7 @@ function sessionRow(text) {
 
 	for (const record of mainChainRecords(text, "main")) {
 		if (record.type === "user") hasUser = true;
-		if (!firstAt && record.timestamp) firstAt = Date.parse(record.timestamp);
+		if (firstAt === null) firstAt = parseInstant(record.timestamp);
 		const message = record.message;
 		if (record.type !== "assistant" || !message) continue;
 		if (message.usage) billTurn(bill, message);

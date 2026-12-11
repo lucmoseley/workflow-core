@@ -436,5 +436,77 @@
 		"expect": {
 			"refusal": "--until must be no later than now"
 		}
+	},
+	{
+		"name": "non-ASCII digits in a day count refused",
+		"since": "٣d",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): ٣d"
+		}
+	},
+	{
+		"name": "non-ASCII digits in a date refused",
+		"since": "٢٠٢٦-12-01",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): ٢٠٢٦-12-01"
+		}
+	},
+	{
+		"name": "a day count past year 1 refused",
+		"since": "400000000d",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 400000000d"
+		}
+	},
+	{
+		"name": "an offset carrying a time before year 1 refused",
+		"since": "0001-01-01T00:00:00+23:59",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 0001-01-01T00:00:00+23:59"
+		}
+	},
+	{
+		"name": "the first day of year 1 accepted, year zero-padded",
+		"since": "0001-01-01",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "0001-01-01T00:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 0001-01-01T00:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "year 0 refused",
+		"since": "0000-12-31",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 0000-12-31"
+		}
+	},
+	{
+		"name": "fractions past milliseconds truncated in both twins",
+		"since": "2026-12-01T00:00:00.0001Z",
+		"until": "2026-12-01T00:00:00.0002Z",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since must fall before --until"
+		}
 	}
 ]

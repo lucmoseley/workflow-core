@@ -13,7 +13,7 @@ import {
 	replayBatches,
 	TARGET_MULTIPLE,
 } from "./time-to-land.js";
-import { parseWindow } from "./window-arg.js";
+import { parseWindow } from "./window-arg.mts";
 
 const NOW = Date.parse("2026-11-10T12:00:00Z");
 const S = 1000;

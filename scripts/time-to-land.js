@@ -21,7 +21,7 @@ const {
 	replayBatches,
 	secs,
 } = require("./lib/time-to-land.js");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 // #4951 guess: a day is ~30x the measured 46 min take-to-land p90

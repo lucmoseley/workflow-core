@@ -21,7 +21,7 @@ const {
 const { loopFiles } = require("./lib/refill-files.js");
 const reading = require("./lib/worktree-model-reading.js");
 const { worktreePaths } = require("./lib/worktree-paths.js");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 /** @type {import("./lib/cli-args.js").CliSpec} */

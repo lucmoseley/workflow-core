@@ -1,5 +1,6 @@
 const { isCompleted, keysOf } = require("./key-delta");
 const { entryOf } = require("./repo-checks-registry");
+const { parseInstant } = require("./window-arg.mts");
 
 // guess, #1510
 const FIRST_SINCE = "30d";
@@ -33,8 +34,8 @@ const issuesOf = (job) =>
  * @returns {string}
  */
 function sinceOf(last) {
-	const t = typeof last === "string" ? Date.parse(last) : Number.NaN;
-	return Number.isNaN(t) ? FIRST_SINCE : new Date(t).toISOString();
+	const t = parseInstant(last);
+	return t === null ? FIRST_SINCE : new Date(t).toISOString();
 }
 
 /**

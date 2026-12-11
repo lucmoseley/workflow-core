@@ -15,7 +15,7 @@ const {
 	judgeTimeToLand,
 	secs,
 } = require("./lib/time-to-land.js");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 
 runCheck({
 	name: "time-to-land",

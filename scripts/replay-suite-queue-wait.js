@@ -14,7 +14,7 @@ const { loadCeiling } = require("./lib/cpu-sample");
 const { hostRoot } = require("./lib/host-root");
 const { queueExitLogPath } = require("./lib/queue-exit-log");
 const { readLogs, render, replay } = require("./lib/suite-queue-replay");
-const { parseWindow } = require("./lib/window-arg.js");
+const { parseInstant, parseWindow } = require("./lib/window-arg.mts");
 const { minuteLogPath } = require("./lib/windows-memory");
 const { writeFd } = require("./lib/write-fd");
 
@@ -35,16 +35,6 @@ const USAGE = `usage: node ${scriptPath("replay-suite-queue-wait.js")} --since <
                      window before it landed against it (default: its commit time)`;
 
 /**
- * @param {string} value
- * @param {number} at
- * @returns {number | null}
- */
-function instantAt(value, at) {
-	const w = parseWindow({ until: value, now: at });
-	return typeof w === "string" ? null : w.until;
-}
-
-/**
  * @param {Parameters<typeof flagValue>[0]} flags
  * @param {Record<string, string[]>} lists
  */
@@ -60,14 +50,13 @@ function memwatchLogs(flags, lists) {
 
 /**
  * @param {string[]} specs
- * @param {number} at
  * @returns {{ label: string, from: number }[] | string}
  */
-function parseEras(specs, at) {
+function parseEras(specs) {
 	const eras = [];
 	for (const spec of specs) {
 		const i = spec.lastIndexOf("=");
-		const from = instantAt(spec.slice(i + 1), at);
+		const from = parseInstant(spec.slice(i + 1));
 		if (i < 1 || from === null) return `--era ${spec} is not <label>=<time>`;
 		eras.push({ label: spec.slice(0, i), from });
 	}
@@ -104,7 +93,7 @@ function main() {
 	if (typeof window === "string") return printExit(usageRefusal(USAGE, window));
 	const since = /** @type {number} */ (window.since);
 	const { until } = window;
-	const eras = parseEras(lists["--era"] ?? [], at);
+	const eras = parseEras(lists["--era"] ?? []);
 	if (typeof eras === "string") return printExit(usageRefusal(USAGE, eras));
 	const given = flagValue(flags, "--markers");
 	const exitLog = given ? null : queueExitLogPath(hostRoot());
@@ -114,7 +103,7 @@ function main() {
 			usageRefusal(USAGE, "git names no canonical checkout; pass --markers"),
 		);
 	const capGiven = flagValue(flags, "--cap-from");
-	const capFrom = capGiven === undefined ? null : instantAt(capGiven, at);
+	const capFrom = capGiven === undefined ? null : parseInstant(capGiven);
 	if (capFrom === null && capGiven !== undefined)
 		return printExit(
 			usageRefusal(USAGE, `--cap-from ${capGiven} is not a time`),

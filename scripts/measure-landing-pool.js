@@ -30,7 +30,7 @@ const {
 	judgeTimeToLand,
 	secs,
 } = require("./lib/time-to-land.js");
-const { inWindow, parseWindow } = require("./lib/window-arg.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { REAPED_RECORD } = require("./lib/worktree-reaper.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -329,7 +329,7 @@ function poolStays(members, w, sha, codeCarries) {
 
 /**
  * @param {string} home
- * @param {import("./lib/window-arg.js").Window} w
+ * @param {import("./lib/window-arg.mts").Window} w
  */
 function countReaps(home, w) {
 	const since = /** @type {number} */ (w.since);
@@ -339,7 +339,10 @@ function countReaps(home, w) {
 			? (readJsonl(path.join(common, REAPED_RECORD))?.rows ?? null)
 			: null;
 		const count =
-			rows?.filter((r) => inWindow(w, Date.parse(String(r.at)))).length ?? 0;
+			rows?.filter((r) => {
+				const t = parseInstant(r.at);
+				return t !== null && inWindow(w, t);
+			}).length ?? 0;
 		return { name: path.basename(root), count, logged: rows !== null };
 	});
 	const total = repos.reduce((n, r) => n + r.count, 0);
