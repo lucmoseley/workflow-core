@@ -274,6 +274,19 @@ describe("a check reading an unfetched origin ref (#5697)", () => {
 		},
 	);
 
+	it.each([
+		"cd -P ~/x && git show origin/main:a",
+		"cd $Y; cd ~/x; git show origin/main:a",
+		"cd ~/y; eval 'cd ~/x'; git show origin/main:a",
+		"cd ~/x; pushd ~/y; git show origin/main:a",
+		"cd ~/x; git fetch; cd / && git show origin/main:a",
+	])(
+		"refuses %s, where the walk loses or leaves the cwd it seeded (#7420)",
+		(check) => {
+			expect(verdictOf("", gate(check), false).refusals).toHaveLength(1);
+		},
+	);
+
 	it("passes each spelling with a fetch of that checkout before it (#5755)", () => {
 		for (const check of [
 			"cd ~/x && git fetch -q && git show origin/main:a",
