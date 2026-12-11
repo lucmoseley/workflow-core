@@ -12553,11 +12553,63 @@ function writeTargets(words, redirects, ctx, { creates = false } = {}) {
 	const head = literal(command, ctx.spans);
 	if (!head.known) return rows;
 	const base = basename(head.text);
-	const [sub] = args;
-	route = base === "git" && sub !== undefined ? `git ${sub}` : base;
+	if (base === "git") {
+		const git = gitRunAt(words, ctx);
+		const [sub] = git.args;
+		route = sub === undefined ? base : `git ${typedText(sub, ctx)}`;
+		gitTargets(
+			git.args,
+			(mode, target, path = git.resolveAbs(target)) => add(mode, target, path),
+			ctx,
+		);
+		return rows;
+	}
+	route = base;
 	COMMAND_TARGETS.get(base)?.(args, add, ctx);
 	if (creates) CREATE_TARGETS.get(base)?.(args, add, ctx);
 	return rows;
+}
+
+/**
+ * #7678
+ * @param {string[]} words @param {TargetCtx} ctx
+ */
+function gitRunAt(words, ctx) {
+	/** @type {string[]} */
+	const dirs = [];
+	const at = stepGitOptions(words, ctx.spans, (w, next) => {
+		if (w === "-C" && next !== undefined) dirs.push(next);
+	});
+	return {
+		args: words.slice(at),
+		/** @param {string} target */
+		resolveAbs: (target) => resolveUnderDirs(dirs, target, ctx),
+	};
+}
+
+/**
+ * @param {string[]} dirs @param {string} target @param {TargetCtx} ctx
+ * @returns {string}
+ */
+function resolveUnderDirs(dirs, target, ctx) {
+	/** @type {string | null} */
+	let base = null;
+	for (const dir of dirs) {
+		const lit = literal(dir, ctx.spans);
+		if (!lit.known) return "";
+		if (lit.text === "") continue;
+		base =
+			base === null || lit.text.startsWith("/")
+				? ctx.resolveAbs(dir)
+				: normAbs(`${base}/${lit.text}`);
+		if (!base) return "";
+	}
+	if (base === null) return ctx.resolveAbs(target);
+	const lit = literal(target, ctx.spans);
+	if (!lit.known || !lit.text) return "";
+	return lit.text.startsWith("/")
+		? ctx.resolveAbs(target)
+		: normAbs(`${base}/${lit.text}`);
 }
 
 /**
@@ -12592,7 +12644,6 @@ const COMMAND_TARGETS = new Map([
 			bareTargets({ mode: "write", skip: [] }, args, add, ctx),
 	],
 	["rm", (args, add, ctx) => bareTargets(DELETES, args, add, ctx)],
-	["git", (args, add, ctx) => gitTargets(args, add, ctx)],
 ]);
 
 /**

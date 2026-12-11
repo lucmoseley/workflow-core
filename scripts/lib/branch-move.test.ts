@@ -613,16 +613,24 @@ describe("what a flag makes of the word after it", () => {
 	});
 });
 
-describe("its deliberate limits", () => {
+describe("a move behind a wrapper (#7678)", () => {
 	it.each([
-		["xargs git checkout -b foo", "xargs"],
-		["env git checkout -b foo", "env"],
-		["sudo git checkout -b foo", "sudo"],
-		["timeout 5 git checkout -b foo", "timeout"],
-	])("%s passes unseen — a move through %s is not read", (command) => {
-		expect(run(command)).toBeNull();
+		"xargs git checkout -b foo",
+		"env git checkout -b foo",
+		"sudo git checkout -b foo",
+		"timeout 5 git checkout -b foo",
+		"nice git checkout -b foo",
+		"nohup git switch other",
+	])("refuses %s", (command) => {
+		expect(reason(command)).toContain(MOVED);
 	});
 
+	it("lets a wrapped file restore through", () => {
+		expect(run("timeout 5 git checkout -- a.md")).toBeNull();
+	});
+});
+
+describe("its deliberate limits", () => {
 	it.each(["list", "prune"])(
 		"logs `git worktree %s` in an unresolvable tree under the noun branch move, though it judges only add",
 		(verb) => {
