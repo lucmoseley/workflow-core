@@ -9,7 +9,7 @@ import {
 	startNode,
 } from "./concurrent-writers-fixture.ts";
 import { JOBS, openRun, RUN_FILE, recordRun } from "./detached-run.js";
-import { lockOf } from "./keyed-ledger.mts";
+import { waitUntil } from "./wait-for.ts";
 
 let cfg: string;
 beforeEach(() => {
@@ -22,6 +22,7 @@ afterEach(() => {
 });
 
 const file = () => path.join(cfg, RUN_FILE);
+const lockOf = (ledger: string) => `${ledger}.dlock`;
 const readRows = () => JSON.parse(fs.readFileSync(file(), "utf8"));
 
 const GRACE = 300_000;
@@ -249,9 +250,7 @@ describe("two writers at once (#7540)", () => {
 			fs.rmSync(${JSON.stringify(lock)}, { recursive: true });`,
 			{},
 		);
-		await vi.waitFor(() => expect(fs.existsSync(ready)).toBe(true), {
-			timeout: 10_000,
-		});
+		await waitUntil("the closer to hold the lock", () => fs.existsSync(ready));
 		recordRun("prune-markers", () => {
 			expect(readRows()["prune-markers"]).toMatchObject({
 				deaths: 0,
