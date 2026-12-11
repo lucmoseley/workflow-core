@@ -1,10 +1,10 @@
 {
 	"recordedBy": "node scripts/record-claude-responses.js",
-	"harness": "2.1.326",
-	"refreshedAfterMs": 934,
+	"harness": "2.1.345",
+	"refreshedAfterMs": 923,
 	"printed": [
-		"Current week (all models): 75% used · resets Nov 22, 4:59am (Asia/Singapore)",
-		"Current week (Fable): 0% used · resets Nov 22, 5am (Asia/Singapore)"
+		"Current week (all models): 69% used · resets Dec 13, 8pm (Asia/Singapore)",
+		"Current week (Fable): 55% used · resets Dec 13, 8pm (Asia/Singapore)"
 	],
 	"cache": {
 		"fetchedAtMs": 1700000000000,
@@ -14,18 +14,19 @@
 				{
 					"kind": "weekly_all",
 					"group": "weekly",
-					"percent": 75,
-					"severity": "warning",
-					"resets_at": "2026-11-21T20:59:59.872865+00:00",
+					"percent": 69,
+					"severity": "normal",
+					"resets_at": "2026-12-13T11:59:59.550700+00:00",
 					"scope": null,
-					"is_active": true
+					"is_active": true,
+					"percent_precise": 68.5
 				},
 				{
 					"kind": "weekly_scoped",
 					"group": "weekly",
-					"percent": 0,
+					"percent": 55,
 					"severity": "normal",
-					"resets_at": "2026-11-21T21:00:00+00:00",
+					"resets_at": "2026-12-13T11:59:59.550839+00:00",
 					"scope": {
 						"model": {
 							"id": null,
@@ -33,7 +34,8 @@
 						},
 						"surface": null
 					},
-					"is_active": false
+					"is_active": false,
+					"percent_precise": 54.4
 				}
 			]
 		}
