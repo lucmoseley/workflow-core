@@ -37,7 +37,7 @@ const USAGE = `usage: node ${__filename} <path> <interval-seconds> [ceiling-seco
  * @param {string} message
  * @returns {never}
  */
-function refuse(message) {
+function refuseUsage(message) {
 	return exitWith(usageRefusal(USAGE, `watch-artefact: ${message}`));
 }
 
@@ -58,7 +58,7 @@ function fail(message) {
 function parseSeconds(raw, name) {
 	const n = Number(raw);
 	if (raw === undefined || raw.trim() === "" || !Number.isFinite(n) || n <= 0)
-		refuse(`${name} must be a positive number of seconds, got ${raw}`);
+		refuseUsage(`${name} must be a positive number of seconds, got ${raw}`);
 	return n;
 }
 
@@ -149,14 +149,15 @@ function readArgs() {
 		},
 	});
 	const log = flags["--log"];
-	if (log === true || log === "") refuse("--log names no agent log");
+	if (log === true || log === "") refuseUsage("--log names no agent log");
 	if (flags["--no-artefact"] === true) {
-		if (positionals.length > 2) refuse("--no-artefact takes no artefact path");
-		if (log === undefined) refuse("--no-artefact needs --log");
+		if (positionals.length > 2)
+			refuseUsage("--no-artefact takes no artefact path");
+		if (log === undefined) refuseUsage("--no-artefact needs --log");
 		if (flags["--first-write"] !== undefined)
-			refuse("--no-artefact has no first write to wait on");
+			refuseUsage("--no-artefact has no first write to wait on");
 		const [rawInterval, rawCeiling] = positionals;
-		if (rawCeiling === undefined) refuse("--no-artefact needs a ceiling");
+		if (rawCeiling === undefined) refuseUsage("--no-artefact needs a ceiling");
 		return {
 			logOnly: true,
 			log,
@@ -165,7 +166,7 @@ function readArgs() {
 		};
 	}
 	const [file, rawInterval, rawCeiling] = positionals;
-	if (!file) refuse("no artefact path");
+	if (!file) refuseUsage("no artefact path");
 	const intervalMs = parseSeconds(rawInterval, "interval") * 1000;
 	return {
 		logOnly: false,
