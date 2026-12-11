@@ -105,9 +105,9 @@ describe("the pre-run freshen's render of an intent-to-add entry (#5891)", () =>
 	it("keeps one this session intent-added by hand, once its commit-paths.js --check call names it (#7734)", () => {
 		git("add", "-N", DOC);
 		refusingGate();
-		expect(commitPaths(["--check", "--", DOC]).stderr).toContain(
-			"gate: refused",
-		);
+		const r = commitPaths(["--check", "--", DOC]);
+		expect(r.stderr).toContain("gate: refused");
+		expect(r.status).toBe(3);
 		keptForThisSessionAlone();
 	});
 
@@ -116,9 +116,9 @@ describe("the pre-run freshen's render of an intent-to-add entry (#5891)", () =>
 		const patch = path.join(sb.dir, "new-doc.patch");
 		fs.writeFileSync(patch, git("diff", "--", DOC));
 		refusingGate();
-		expect(commitPaths(["-m", "new doc", "--patch", patch]).stderr).toContain(
-			"gate: refused",
-		);
+		const r = commitPaths(["-m", "new doc", "--patch", patch]);
+		expect(r.stderr).toContain("gate: refused");
+		expect(r.status).toBe(3);
 		keptForThisSessionAlone();
 	});
 
