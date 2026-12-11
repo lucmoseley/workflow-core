@@ -157,8 +157,15 @@ describe("an escape in a script . or source reads from /dev/stdin (#7640)", () =
 	it.each([
 		". /dev/stdin <<<'WFC_ALLOW_BRANCH=1 git commit'",
 		"source /dev/stdin <<IN\nWFC_ALLOW_BRANCH=1 git commit\nIN",
-	])("refuses %j", (command) => {
+	])("refuses %j as it refuses bash /dev/stdin <<END", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it('refuses a keyword-mode escape after unread sourced text as it refuses one after . "$F"', () => {
+		expect(
+			emission('. /dev/stdin <<<"$K"; git commit WFC_ALLOW_BRANCH=1')
+				.permissionDecision,
+		).toBe("deny");
 	});
 });
 

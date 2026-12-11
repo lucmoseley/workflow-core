@@ -10612,6 +10612,7 @@ const SAME_SHELL_RUNNERS = new Set([".", "source", "eval"]);
  * @param {Command} cmd
  */
 const mayTurnKeywordOn = (cmd) =>
+	isSourcing(cmd) ||
 	cmd.runs().some(({ words, launched }) => {
 		if (launched !== null) return false;
 		const [head, ...args] = words.map((w) =>
@@ -10632,6 +10633,18 @@ const mayTurnKeywordOn = (cmd) =>
 			)
 		);
 	});
+
+/**
+ * #7640
+ * @param {Command} cmd
+ */
+function isSourcing(cmd) {
+	const texts = cmd.words.map((w) =>
+		settledWordText(w, cmd.spans, cmd.settleWord),
+	);
+	const head = texts[commandHeadAt(texts)];
+	return head === "." || head === "source";
+}
 
 /** @param {(string | null)[]} options */
 const isXtraceMaybeSet = (options) =>
@@ -13611,8 +13624,10 @@ function stripShellIn(st, w, spans) {
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
 	const args = decodedWords(st.ws.slice(1), spans);
-	if (!isStdinShell(w, args) && !isStdinSourced(w, args)) return null;
-	if (st.stdin !== null) return stripStdinShell(st, st.stdin, spans);
+	const sourced = isStdinSourced(w, args);
+	if (!sourced && !isStdinShell(w, args)) return null;
+	const startup = sourced ? [] : st.ws.slice(1);
+	if (st.stdin !== null) return stripStdinShell(st, st.stdin, startup, spans);
 	st.stdinScriptUnread = true;
 	return "done";
 }
@@ -13623,7 +13638,7 @@ function stripShellIn(st, w, spans) {
  */
 const isStdinSourced = (head, args) => {
 	if (head !== "." && head !== "source") return false;
-	const file = sourcedFile(args);
+	const file = parseSourcedFile(args);
 	return file !== null && STDIN_PATHS.has(file);
 };
 
@@ -13632,7 +13647,7 @@ const isStdinSourced = (head, args) => {
  * @param {string[]} args
  * @returns {string | null}
  */
-function sourcedFile(args) {
+function parseSourcedFile(args) {
 	for (let at = 0; at < args.length; at++) {
 		const arg = entryAt(args, at, "source argument");
 		if (arg === "--") return args[at + 1] ?? null;
@@ -13645,13 +13660,14 @@ function sourcedFile(args) {
 /**
  * @param {Strip} st
  * @param {string} stdin
+ * @param {string[]} startup
  * @param {string[]} spans
  * @returns {"next"}
  */
-function stripStdinShell(st, stdin, spans) {
+function stripStdinShell(st, stdin, startup, spans) {
 	st.inEnv = false;
 	st.stdin = null;
-	unreadKeywordArgs(st, st.ws.slice(1), spans);
+	unreadKeywordArgs(st, startup, spans);
 	runScript(
 		st,
 		{
@@ -13659,7 +13675,7 @@ function stripStdinShell(st, stdin, spans) {
 			marked: stdin,
 			typedWords: null,
 			from: [],
-			flags: st.ws.slice(1).map(unglobbedText(spans)),
+			flags: startup.map(unglobbedText(spans)),
 		},
 		spans,
 	);
