@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from window_arg import iso, parse_instant, parse_window
 
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "fixtures", "window-cases.json"), encoding="utf-8") as f:
     CASES = json.load(f)

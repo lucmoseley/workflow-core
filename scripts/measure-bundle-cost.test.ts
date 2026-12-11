@@ -90,6 +90,23 @@ describe("a mid-day --since (#7554)", () => {
 	);
 });
 
+describe("the resolved window (#7554)", () => {
+	it("prints both bounds as UTC instants", () => {
+		session({ cache_creation_input_tokens: 1_000_000 });
+		const r = runInProcess(SCRIPT, ["--since", "2026-09-01"], {
+			env: {
+				...process.env,
+				WFC_TRANSCRIPT_DIR: corpus,
+				WFC_NOW: "2026-12-08T09:00:00+08:00",
+			},
+		});
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"Window: from 2026-09-01T00:00:00.000Z to 2026-12-08T01:00:00.000Z, half-open\n",
+		);
+	});
+});
+
 describe("refusals", () => {
 	it("exits 2 naming the accepted forms on a --since that is not one", () => {
 		const r = run(["--since", "nope"]);

@@ -253,6 +253,11 @@ it("judges each checkout's stays against its own target and pools the counts", (
 
 it("prints each checkout's count and the left-out ones in its text reading", () => {
 	const r = run(["stays", "--since", iso(SINCE), "--carrying", measured]);
+	expect(r.stdout).toMatch(
+		new RegExp(
+			`^queue stays taken and landed or dropped from ${iso(SINCE).replace(/\./g, "\\.")} to \\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z, half-open, every checkout`,
+		),
+	);
 	expect(r.stdout).toContain("  lodge: 5 stay(s), 2 over its target of 30 s");
 	expect(r.stdout).toContain("when its pin v2.3.0 first carried it");
 	expect(r.stdout).toContain("behind (its pin v2.2.0 does not carry the sha");
@@ -267,7 +272,12 @@ it("prints each checkout's count and the left-out ones in its text reading", () 
 it("counts reaps in every checkout's record, naming one with none", () => {
 	const d = json(["reaps", "--since", iso(SINCE)]);
 	expect(d.total).toBe(3);
+	expect(d.since).toBe(iso(SINCE));
+	expect(Date.parse(d.until)).toBeGreaterThan(SINCE);
 	const r = run(["reaps", "--since", iso(SINCE)]);
+	expect(r.stdout).toContain(
+		`worktree reaps logged from ${iso(SINCE)} to ${d.until.slice(0, 11)}`,
+	);
 	expect(r.stdout).toContain("  behind: 0 (no wfc-reaped-worktrees.jsonl)");
 	expect(r.stdout).toContain("  workflow-core: 2");
 });

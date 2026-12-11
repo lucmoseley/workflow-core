@@ -246,3 +246,22 @@ def test_an_unparsable_session_span_reads_as_none_and_is_counted(t0, kind, capsy
     assert sea._minutes(t0, "2026-08-23T10:00:00Z", tally) is None
     assert tally == {sea.UNDATED: 1}
     assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
+    ("bounds", "said"),
+    [
+        (["2026-8-20", "2026-08-25"], "--window FROM takes an RFC 3339 time"),
+        (["2026-08-20", "soon"], "--window TO takes an RFC 3339 time"),
+        (["2026-08-25", "2026-08-20"], "--window FROM must fall before --window TO"),
+        (["2026-08-20", "2999-01-01"], "--window TO must be no later than now"),
+    ],
+)
+def test_a_bad_window_bound_is_refused_by_the_name_typed(bounds, said, capsys):
+    with pytest.raises(SystemExit) as stop:
+        sea.main(["--window", *bounds])
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert said in err
+    assert "--since" not in err
+    assert "--until" not in err

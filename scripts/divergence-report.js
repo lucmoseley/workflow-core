@@ -14,7 +14,11 @@ const {
 	usageRefusal,
 } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 
 const USAGE = `usage: node ${scriptPath("divergence-report.js")} [--since <time|date|Nd>] [--rows] [--json]`;
 
@@ -205,7 +209,7 @@ function main() {
 
 	const rows = readRows().filter((r) => {
 		const t = parseInstant(r.when);
-		return w.since === null || (t !== null && inWindow(w, t));
+		return w.since === null || (t !== null && isInWindow(w, t));
 	});
 	/** @type {Record<string, Row[]>} */
 	const grouped = {};
@@ -222,10 +226,11 @@ function main() {
 	if (asJson) {
 		writeFd(
 			1,
-			`${JSON.stringify({ since: bound, byRepo, rows }, null, "\t")}\n`,
+			`${JSON.stringify({ since: bound, until: new Date(w.until).toISOString(), byRepo, rows }, null, "\t")}\n`,
 		);
 		return;
 	}
+	writeFd(1, `Window: ${w.label}, half-open\n`);
 	print(byRepo, rows, showRows);
 }
 

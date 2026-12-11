@@ -3,6 +3,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import statistics as st
 import sys
 from collections import Counter, defaultdict
@@ -243,6 +244,14 @@ def report(rows, tally, ratio_to="medium"):
         )
 
 
+def as_window_bounds(refusal: str) -> str:
+    return re.sub(
+        r"--(since|until)\b",
+        lambda m: "--window FROM" if m[1] == "since" else "--window TO",
+        refusal,
+    )
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument(
@@ -277,7 +286,7 @@ def main(argv=None):
     if args.window:
         window = parse_window(*args.window, dt.datetime.now(dt.UTC))
         if isinstance(window, str):
-            ap.error(window)
+            ap.error(as_window_bounds(window))
 
     tally = Counter()
     rows = sessions(

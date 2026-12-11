@@ -288,6 +288,24 @@ describe("the window", () => {
 		expect(await keys(["--all"])).toHaveLength(1);
 	});
 
+	it("prints the window it read as UTC instants, the first launch clamping its start (#7554)", async () => {
+		child([[1, "https://old.example/", "Old"]], {
+			at: new Date(Date.parse(NOW) - 72 * HOUR).toISOString(),
+		});
+		const quiet = await report(["--since", "2d"]);
+		expect(quiet.text).toContain(
+			"window: from 2026-11-23T12:00:00.000Z to 2026-11-25T12:00:00.000Z, half-open.",
+		);
+		expect(quiet.summary).toContain(
+			"no Chrome child from 2026-11-23T12:00:00.000Z to 2026-11-25T12:00:00.000Z left a tab unexplained",
+		);
+		const found = await report(["--since", "30d"]);
+		expect([found.since, found.until]).toEqual([
+			"2026-11-17T12:00:00.000Z",
+			"2026-11-25T12:00:00.000Z",
+		]);
+	});
+
 	it("refuses a bare-number --since as a bad invocation, naming the <N>d it probably meant", async () => {
 		const r = await run(["--since", "7"]);
 		expect(r.status).toBe(2);

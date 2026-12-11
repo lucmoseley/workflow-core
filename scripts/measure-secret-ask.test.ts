@@ -104,6 +104,38 @@ describe("measure-secret-ask", () => {
 		}
 	});
 
+	it("drops an unstamped message from a window --until bounds, and keeps it where none does (#7554)", async () => {
+		transcript("c", [buildSay("Paste your API key here.")]);
+		const count = async (...args: string[]) => {
+			const r = await runInProcessAsync(SCRIPT, [
+				"--dir",
+				dir,
+				...args,
+				"--json",
+			]);
+			return JSON.parse(r.stdout).messages;
+		};
+		expect(await count("--until", "2026-10-16")).toBe(0);
+		expect(await count()).toBe(1);
+	});
+
+	it("prints the resolved window as a UTC instant, with or without --until (#7554)", async () => {
+		transcript("d", [buildSay("Done.")]);
+		const run = (...args: string[]) =>
+			runInProcessAsync(SCRIPT, ["--dir", dir, ...args], {
+				env: { ...process.env, WFC_NOW: "2026-10-20T08:00:00+08:00" },
+			});
+		expect((await run()).stdout).toContain(
+			", until 2026-10-20T00:00:00.000Z; 0 flagged.\n",
+		);
+		expect((await run("--until", "2026-10-16")).stdout).toContain(
+			", until 2026-10-16T00:00:00.000Z; 0 flagged.\n",
+		);
+		expect(JSON.parse((await run("--json")).stdout).until).toBe(
+			"2026-10-20T00:00:00.000Z",
+		);
+	});
+
 	it.each([
 		["2026-10-16T00:00", "--until takes an RFC 3339 time"],
 		["2999-01-01", "--until must be no later than now"],
