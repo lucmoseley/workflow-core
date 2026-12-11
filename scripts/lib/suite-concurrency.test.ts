@@ -2979,6 +2979,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 				rungMb: PeakRung,
 				climbMb: 0,
 				samples: Peak.samples,
+				perFileMb: Peak.perFileMb,
 			},
 		]);
 		const thin = run(Named, { partPeak: () => ({ peak: null }) });
@@ -3030,7 +3031,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 			peak: { sizedBy: "named", wrapperGapMb: 180 },
 		});
 		expect(text).toContain(
-			"charged 609 MB: the peak of 683 named runs of that size in 7 days, the higher of their p99 peak and the highest of the last 200, plus 180 MB its wrapper's median peak runs above theirs",
+			"charged 609 MB: the peak of 683 named runs of that size in 7 days, the higher of their p99 peak and the highest of the last 200, each of those raised 0 MB, the bucket's fitted peak per file, for every file this run has over its own (#7518), plus 180 MB its wrapper's median peak runs above theirs",
 		);
 	});
 
