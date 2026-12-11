@@ -1,9 +1,11 @@
 const fs = require("node:fs");
+const { flagList } = require("./rulings-cli.mts");
+const { ID } = require("./rulings-paths.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
 const { MARKERS_REL, markersDir } = require("./marker-root.js");
-const { repoRoot } = require("./test-pass-marker.js");
+const { repoRoot } = require("./git.js");
 
 const LEDGER = "delegated-decisions.jsonl";
 
@@ -15,6 +17,7 @@ const TEXT_FLAGS = [
 	"--rung-web",
 	"--rung-subagent",
 	"--reverse",
+	"--governs",
 ];
 
 const FLAGS = /** @type {Record<string, "value">} */ (
@@ -24,6 +27,7 @@ const FLAGS = /** @type {Record<string, "value">} */ (
 			"--taken-figure",
 			"--runner-up-figure",
 			"--still-caught",
+			"--supersedes",
 		].map((f) => [f, "value"]),
 	)
 );
@@ -33,7 +37,7 @@ const FLAGS = /** @type {Record<string, "value">} */ (
  * taken: {option: string, figure: number},
  * runnerUp: {option: string, figure: number},
  * rungs: {rulings: string, web: string, subagent: string},
- * stillClose: boolean, reverse: string}} Entry
+ * stillClose: boolean, reverse: string, governs?: string[]}} Entry
  */
 
 /**
@@ -71,6 +75,16 @@ function entryFrom(flags) {
 	const still = text("--still-caught");
 	if (still !== "yes" && still !== "no")
 		faults.push("--still-caught must be yes or no");
+	const governs = flagList(flags, "--governs");
+	if (governs.includes("none") && governs.length > 1)
+		faults.push("--governs is none, or the paths the decision sets, not both");
+	const supersedes = text("--supersedes");
+	if (supersedes && !ID.test(supersedes))
+		faults.push("--supersedes names a rulings-register entry, R<n>");
+	if (supersedes && governs.includes("none"))
+		faults.push(
+			"--supersedes departs from a register entry, so the decision governs that entry's paths, not none",
+		);
 	if (faults.length > 0) return { faults };
 	return {
 		entry: {
@@ -84,6 +98,7 @@ function entryFrom(flags) {
 			},
 			stillClose: still === "yes",
 			reverse: text("--reverse"),
+			governs: governs.includes("none") ? [] : governs,
 		},
 	};
 }
@@ -101,6 +116,7 @@ const renderComment = (e) =>
 		`- Rung 3, fresh subagent: ${e.rungs.subagent}`,
 		`- Still caught: ${e.stillClose ? "yes" : "no"}`,
 		`- To reverse: ${e.reverse}`,
+		`- Governs: ${e.governs?.length ? e.governs.join(", ") : "none"}`,
 		"",
 	].join("\n");
 

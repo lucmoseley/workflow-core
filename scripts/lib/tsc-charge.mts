@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import { repoRoot } from "./git.js";
 import { readJsonl } from "./jsonl.js";
 import { markersDir } from "./marker-root.js";
 import { MIN_SAMPLES, p99Of, WINDOW_MS } from "./part-suite-peak.js";
-import { repoRoot } from "./test-pass-marker.js";
 
 const TSC_PEAK_LOG = ".tsc-peaks.jsonl";
 

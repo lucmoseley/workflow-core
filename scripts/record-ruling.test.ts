@@ -1,0 +1,422 @@
+// @vitest-environment node
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installGhStubServer } from "./lib/gh-stub.ts";
+import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
+import { addDebt, readOwed } from "./lib/rulings-owed.mts";
+import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
+
+const SCRIPT = path.resolve(__dirname, "record-ruling.mts");
+
+const HANDLER = `const fs = require("node:fs");
+const path = require("node:path");
+const f = (n) => path.join(env.STUB_DIR, n);
+const a = argv;
+const say = (o) => { out(typeof o === "string" ? o : JSON.stringify(o)); exit(0); };
+const log = (o) => fs.appendFileSync(f("calls.jsonl"), JSON.stringify(o) + "\\n");
+if (a[0] === "issue" && a[1] === "list" && (a[a.indexOf("--search") + 1] ?? "").includes(" in:body")) say(JSON.parse(fs.readFileSync(f("citers.json"), "utf8")));
+if (a[0] === "issue" && a[1] === "comment") { log({ comment: a[2], body: stdin }); say("https://github.com/acme/widgets/issues/" + a[2] + "#issuecomment-1\\n"); }
+if (a[0] === "api" && a[1] === "repos/acme/widgets/labels") say([[{ name: "takes:implement" }, { name: "origin:founder" }]]);
+if (a[0] === "api" && a[1] === "user") say({ login: "me" });
+if (a[0] === "issue" && a[1] === "list") say([]);
+if (a[0] === "api" && a[1] === "graphql") say({ data: { search: { nodes: [], pageInfo: { hasNextPage: false } } } });
+if (a[0] === "api" && a[1].startsWith("repos/acme/widgets/issues") && a.some((x) => String(x).startsWith("since="))) say([[]]);
+if (a[0] === "issue" && a[1] === "create") {
+	const title = a[a.indexOf("--title") + 1];
+	const labels = a.flatMap((x, i) => (a[i - 1] === "--label" ? [x] : []));
+	log({ create: title, labels, body: stdin });
+	say("https://github.com/acme/widgets/issues/901\\n");
+}
+err("gh stub: unsupported: " + a.join(" ") + "\\n");
+exit(1);
+`;
+const serveGh = installGhStubServer(HANDLER);
+
+let dir: string;
+let hooks: string;
+let stubs: string;
+
+beforeEach(() => {
+	dir = mkScratchDir("record-ruling-");
+	hooks = mkScratchDir("record-ruling-hooks-");
+	stubs = mkScratchDir("record-ruling-gh-");
+	initGitRepo(dir, hooks);
+	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
+	fs.writeFileSync(
+		path.join(dir, ".claude", "workflow-core.json"),
+		JSON.stringify({ contract: 1, founder: "T", tracker: "acme/widgets" }),
+	);
+	fs.writeFileSync(path.join(stubs, "citers.json"), "[]");
+	execFileSync("git", ["add", "."], { cwd: dir });
+	execFileSync("git", ["commit", "-qm", "init"], { cwd: dir });
+});
+afterEach(() => {
+	for (const d of [dir, hooks, stubs])
+		fs.rmSync(d, { recursive: true, force: true });
+});
+
+const run = (args: string[], sid = "s1") =>
+	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, "12", ...args], {
+		cwd: dir,
+		encoding: "utf8",
+		env: {
+			...process.env,
+			...serveGh(stubs).env,
+			STUB_DIR: stubs,
+			CLAUDE_PROJECT_DIR: dir,
+			WFC_REPO_ROOT: dir,
+			CLAUDE_CODE_SESSION_ID: sid,
+			WFC_PLUGIN_ROOT: path.join(__dirname, ".."),
+		},
+	});
+
+const entries = (): Row[] =>
+	fs
+		.readFileSync(path.join(dir, ".claude/rulings/register.jsonl"), "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => JSON.parse(l));
+const keys = () =>
+	JSON.parse(
+		fs.readFileSync(path.join(dir, ".claude/rulings/keys.json"), "utf8"),
+	);
+const lastCommit = () =>
+	execFileSync("git", ["log", "-1", "--format=%s", "--name-only"], {
+		cwd: dir,
+		encoding: "utf8",
+	});
+const calls = (): Record<string, unknown>[] => {
+	const file = path.join(stubs, "calls.jsonl");
+	return fs.existsSync(file)
+		? fs
+				.readFileSync(file, "utf8")
+				.split("\n")
+				.filter(Boolean)
+				.map((l) => JSON.parse(l))
+		: [];
+};
+const seed = (rows: Row[], k: object = {}) => {
+	writeRegister(dir, rows, k);
+	execFileSync("git", ["add", "."], { cwd: dir });
+	execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
+};
+
+const RULING = [
+	"--statement",
+	"Every move's video explains form aloud.",
+	"--words",
+	"accepted-option",
+	"--source",
+	"acme/widgets#12 Q1 (A)",
+];
+
+describe("writing an answered question (#7737)", () => {
+	it("writes one unconfirmed binding entry on an empty register, adding its new key, in one commit citing the ticket", () => {
+		const r = run([
+			...RULING,
+			"--keys",
+			"form-video",
+			"--new-key",
+			"form-video=narrated|voiceover",
+			"--governs",
+			"guides/move.html",
+		]);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(entries()).toEqual([
+			expect.objectContaining({
+				id: "R1",
+				kind: "ruling",
+				class: "binding",
+				confirmed: false,
+				wordsKind: "accepted-option",
+				keys: ["form-video"],
+				governs: ["guides/move.html"],
+				status: "in-force",
+			}),
+		]);
+		expect(keys()).toEqual({ "form-video": ["narrated", "voiceover"] });
+		const commit = lastCommit();
+		expect(commit).toContain("Record R1 in the rulings register (#12)");
+		expect(commit).toContain(".claude/rulings/register.jsonl");
+		expect(commit).toContain(".claude/rulings/keys.json");
+		expect(r.stdout).toContain("one lettered confirmation option");
+	});
+
+	it("splits a goal and its means into a binding and an evidence entry", () => {
+		const r = run([...RULING, "--means", "Record the voice with a lapel mic."]);
+		expect(r.status).toBe(0);
+		expect(entries().map((e) => [e.id, e.class, e.statement])).toEqual([
+			["R1", "binding", "Every move's video explains form aloud."],
+			["R2", "evidence", "Record the voice with a lapel mic."],
+		]);
+	});
+
+	it("refuses a key outside the closed list, writing nothing", () => {
+		const r = run([...RULING, "--keys", "nope"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("key nope is not in .claude/rulings/keys.json");
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+	});
+
+	it("pays the owed question it records, leaving the others owed", () => {
+		addDebt("s1", { cause: "round", source: "r", questions: ["1", "2"] }, dir);
+		expect(run([...RULING, "--question", "1"]).status).toBe(0);
+		expect(readOwed("s1", dir)[0]?.questions).toEqual(["2"]);
+	});
+});
+
+describe("paying with --none", () => {
+	it("pays a question that rules nothing, writing no entry", () => {
+		addDebt("s1", { cause: "round", source: "r", questions: ["1"] }, dir);
+		const r = run(["--question", "1", "--none", "he asked a question back"]);
+		expect(r.status).toBe(0);
+		expect(readOwed("s1", dir)).toEqual([]);
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+	});
+
+	it("sends a 'you decide' answer to the delegated-decision step", () => {
+		addDebt("s1", { cause: "round", source: "r", questions: ["1"] }, dir);
+		const r = run([
+			"--question",
+			"1",
+			"--none",
+			"he handed it over",
+			"--you-decide",
+		]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("record-delegated-decision.js 12");
+		expect(readOwed("s1", dir)).toEqual([
+			expect.objectContaining({ cause: "delegated" }),
+		]);
+	});
+
+	it("refuses --none with nothing owed", () => {
+		const r = run(["--none", "nothing"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("no reversal in the founder's prose is owed");
+	});
+});
+
+const owedRound = () => {
+	addDebt("s1", { cause: "round", source: "c", questions: ["2"] }, dir);
+	return ["--question", "2"];
+};
+
+describe("superseding and reversing", () => {
+	const buildOld = (over: Row = {}) =>
+		buildEntry("R1", { governs: ["guides/move.html"], ...over });
+	const answered = () => {
+		addDebt("s1", { cause: "round", source: "r", questions: ["1"] }, dir);
+		return [...RULING, "--question", "1"];
+	};
+
+	it("refuses to retire a binding entry where no owed answer of his backs the write", () => {
+		seed([buildOld()]);
+		const r = run([...RULING, "--supersedes", "R1"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"R1 is binding: only an answered round or the founder's own prose may supersede it",
+		);
+	});
+
+	it("writes the successor and flips the old entry in one commit, telling each open citer and filing the build", () => {
+		seed([buildOld()]);
+		fs.writeFileSync(
+			path.join(stubs, "citers.json"),
+			JSON.stringify([
+				{ number: 40, body: "Rulings: R1" },
+				{ number: 41, body: "mentions R1 in prose only" },
+			]),
+		);
+		const r = run([
+			...answered(),
+			"--supersedes",
+			"R1",
+			"--governs",
+			"guides/move.html",
+		]);
+		expect(r.status).toBe(0);
+		const [old, next] = entries();
+		expect(old).toMatchObject({
+			id: "R1",
+			status: "superseded",
+			supersededBy: "R2",
+		});
+		expect(next).toMatchObject({ id: "R2", status: "in-force" });
+		expect(lastCommit()).toContain("Record R2 in the rulings register (#12)");
+		const said = calls();
+		expect(said.filter((c) => c.comment).map((c) => c.comment)).toEqual(["40"]);
+		expect(String(said.find((c) => c.comment)?.body)).toContain(
+			"cites R1, which is now superseded. Its successor is R2",
+		);
+		const filed = said.find((c) => c.create);
+		expect(filed?.labels).toContain("takes:implement");
+		expect(String(filed?.body)).toContain("Rulings: R2\n");
+		expect(String(filed?.body)).toContain("Paths: guides/move.html");
+	});
+
+	it("refuses a binding entry's reversal by a session's own delegated decision", () => {
+		seed([buildOld()]);
+		const r = run([
+			"--delegated",
+			"https://github.com/acme/widgets/issues/12#issuecomment-5",
+			"--statement",
+			"silent clip",
+			"--governs",
+			"guides/move.html",
+			"--supersedes",
+			"R1",
+		]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"R1 is binding: only an answered round or the founder's own prose may supersede it",
+		);
+		expect(entries()).toHaveLength(1);
+	});
+
+	it("lets a delegated decision supersede an evidence entry", () => {
+		seed([
+			buildEntry("R1", {
+				kind: "delegated",
+				class: "evidence",
+				wordsKind: undefined,
+				governs: ["guides/move.html"],
+			}),
+		]);
+		const r = run([
+			"--delegated",
+			"https://github.com/acme/widgets/issues/12#issuecomment-5",
+			"--statement",
+			"a narrated clip",
+			"--governs",
+			"guides/move.html",
+			"--supersedes",
+			"R1",
+			"--build-ticket",
+			"77",
+		]);
+		expect(r.status).toBe(0);
+		expect(entries()[0]).toMatchObject({
+			status: "superseded",
+			supersededBy: "R2",
+		});
+		expect(calls().some((c) => c.create)).toBe(false);
+	});
+
+	it("takes --no-build only where no entry governs a path", () => {
+		seed([buildOld({ governs: [] })]);
+		expect(
+			run([...answered(), "--reverses", "R1", "--no-build", "rules no file"])
+				.status,
+		).toBe(0);
+		expect(entries()[0]).toMatchObject({
+			status: "reversed",
+			supersededBy: "R2",
+		});
+		expect(calls().some((c) => c.create)).toBe(false);
+	});
+
+	it("refuses --no-build where the entries govern a path", () => {
+		seed([buildOld()]);
+		const r = run([...RULING, "--reverses", "R1", "--no-build", "no"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"--no-build applies only where the entries govern no paths",
+		);
+	});
+
+	it("writes a prose reversal pending, the old entry still binding, until he confirms it", () => {
+		seed([buildOld()]);
+		const prose = [
+			"--statement",
+			"Silent clips are fine.",
+			"--words",
+			"founder-prose",
+			"--source",
+			"acme/widgets#12 comment",
+		];
+		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
+		expect(run([...prose, "--reverses", "R1"]).status).toBe(0);
+		expect(readOwed("s1", dir)).toEqual([]);
+		expect(entries().map((e) => [e.id, e.status])).toEqual([
+			["R1", "in-force"],
+			["R2", "pending"],
+		]);
+		expect(calls()).toEqual([]);
+		const r = run([...owedRound(), "--confirm", "R2"]);
+		expect(r.status).toBe(0);
+		expect(entries()).toEqual([
+			expect.objectContaining({
+				id: "R1",
+				status: "reversed",
+				supersededBy: "R2",
+			}),
+			expect.objectContaining({
+				id: "R2",
+				status: "in-force",
+				confirmed: true,
+			}),
+		]);
+		expect(calls().some((c) => c.create)).toBe(true);
+	});
+
+	it("rejects a pending reversal, leaving the old entry in force", () => {
+		seed([
+			buildOld(),
+			buildEntry("R2", {
+				status: "pending",
+				confirmed: false,
+				wordsKind: "founder-prose",
+				replaces: { id: "R1", as: "reversed" },
+			}),
+		]);
+		expect(run([...owedRound(), "--reject", "R2"]).status).toBe(0);
+		expect(entries().map((e) => [e.id, e.status])).toEqual([
+			["R1", "in-force"],
+			["R2", "reversed"],
+		]);
+	});
+});
+
+describe("confirming", () => {
+	it("sets confirmed, and a corrected class, from his answer", () => {
+		seed([buildEntry("R1", { confirmed: false })]);
+		expect(
+			run([...owedRound(), "--confirm", "R1", "--class-of", "R1=evidence"])
+				.status,
+		).toBe(0);
+		expect(entries()[0]).toMatchObject({ confirmed: true, class: "evidence" });
+	});
+
+	it("pays no owed reversal: a confirmation is no reversal", () => {
+		seed([buildEntry("R1", { confirmed: false })]);
+		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
+		expect(run([...owedRound(), "--confirm", "R1"]).status).toBe(0);
+		expect(readOwed("s1", dir)).toEqual([
+			expect.objectContaining({ cause: "reversal" }),
+		]);
+	});
+
+	it("refuses a confirmation no owed answer of his backs", () => {
+		seed([buildEntry("R1", { confirmed: false })]);
+		const r = run(["--confirm", "R1", "--class-of", "R1=evidence"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--confirm and --reject record his answer");
+		expect(entries()[0]).toMatchObject({ confirmed: false, class: "binding" });
+	});
+
+	it("refuses an entry confirmed already", () => {
+		seed([buildEntry("R1")]);
+		const r = run([...owedRound(), "--confirm", "R1"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("R1 is confirmed already");
+	});
+});

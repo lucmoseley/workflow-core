@@ -3,14 +3,13 @@ const { readText } = require("./lib/file-read.js");
 const { VERIFIED_BRANCH } = require("./lib/landing-refs.js");
 const { parseLedgerShas, queueLanderFiles } = require("./lib/lander-files.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
 const { isZeroSha, parseRefLines } = require("./lib/push-refs.js");
 const {
 	buildUnchecked,
 	refuse,
 	runPrePushGate,
 } = require("./lib/pre-push-gate.js");
-const { spawnGitSync } = require("./lib/git.js");
+const { repoRoot, spawnGitSync } = require("./lib/git.js");
 
 const MAIN = `refs/heads/${VERIFIED_BRANCH}`;
 

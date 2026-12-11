@@ -9,11 +9,12 @@ const { trimEndRun } = require("./trim-run.mts");
  *   ruleText: (id: string) => string,
  *   corpus: () => Corpus,
  *   skillFile: (name: string) => string | null,
+ *   oweRuling: (prompt: string) => void,
  * }} WordingPorts
  * @typedef {import("./core-contract.js").CoreContext & WordingPorts} SkillContext
  * @typedef {WordingPorts} PromptContext
  * @typedef {{ label: string, families: string[], skill?: string,
- *   skillPrefix?: string, quietOn?: string,
+ *   skillPrefix?: string, quietOn?: string, owes?: boolean,
  *   text: (ctx: WordingPorts) => string | null }} Pattern
  */
 
@@ -60,6 +61,20 @@ const PATTERNS = {
 			"still not explained",
 		],
 		text: repitchText,
+	},
+	reversal: {
+		label: "ruling reversal",
+		owes: true,
+		families: [
+			"(reverse|undo|scrap|overturn|overrule|withdraw) (that|this|my|the|your) (earlier |last |previous )?(ruling|decision|call|answer|choice)",
+			"i(['’]ve| have)? changed my mind",
+			"i take (that|it) back",
+			"(ignore|forget|disregard) what i (said|ruled|decided)",
+			"(no longer|not any more|not anymore) (want|need|require)",
+			"go back on (that|my|the)",
+			"instead of what i (said|ruled|decided|asked)",
+		],
+		text: reversalText,
 	},
 };
 
@@ -118,6 +133,12 @@ function repitchText(ctx) {
 		return null;
 	}
 	return `The founder's message asks for a simpler re-pitch of your last reply (\`/${REPITCH_SKILL}\`, fired by their wording). Apply this before anything else:\n${body}`;
+}
+
+function reversalText() {
+	const { scriptPath } = require("./script-path.js");
+	const record = `node ${scriptPath("record-ruling.mts")} <n>`;
+	return `The founder's message may reverse or change one of his earlier rulings (fired by its wording). Check the rulings register (\`.claude/rulings/register.jsonl\`) for the ruling it changes. If it changes one, record it now: \`${record} --reverses R<id>\` (or \`--supersedes R<id>\`) \`--words founder-prose --statement "<the new rule>" --verbatim "<his words>" --source "<where he said it>"\`. It is written pending: R<id> keeps binding until he confirms the change in a one-option round. If it changes no ruling, pay the owed entry: \`${record} --none "<why>"\`. The turn cannot end until one of the two is run.`;
 }
 
 /**
@@ -185,6 +206,7 @@ function decidePrompt(prompt, ctx) {
 		)
 			matched.push([name, p]);
 	}
+	if (matched.some(([, p]) => p.owes)) ctx.oweRuling(prompt);
 	const { text } = envelope(matched, ctx, (t) => t);
 	return text ? { context: text } : null;
 }
