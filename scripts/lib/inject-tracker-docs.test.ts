@@ -1181,7 +1181,9 @@ describe("the SessionStart/UserPromptSubmit double-fire (mantahostels#1117)", ()
 		);
 		expect(fire(s, "/implement 1117", "SessionStart")).toContain("PRICED");
 		fs.writeFileSync(aside, "1117");
-		age(aside, 25 * 60 * 60);
+		// guess, #7648: an hour past reserve's day-long sweep age
+		const pastSweepAgeS = 25 * 60 * 60;
+		age(aside, pastSweepAgeS);
 
 		expect(fire("after-stale-aside", "/implement 1117")).toContain("PRICED");
 
