@@ -130,6 +130,66 @@ describe("pass markers — the mantahostels#139 change", () => {
 		expect(run("stop")).toContain("not on this session's line of history");
 	});
 
+	describe("a marker whose base= is the tip of a dropped branch this session re-lands (#7627)", () => {
+		const droppedRef = "refs/remotes/origin/dropped/implement-1-abc123";
+		const reland = ({ refKept = true } = {}) => {
+			const fork = git("rev-parse", "HEAD").trim();
+			write("scripts/dropped.ts", `${BIG_CODE}\n`);
+			git("add", "scripts/dropped.ts");
+			git("commit", "-qm", "the dropped branch's reviewed work");
+			const tip = git("rev-parse", "HEAD").trim();
+			if (refKept) git("update-ref", droppedRef, tip);
+			git("reset", "-q", "--hard", fork);
+			git("commit", "-q", "--allow-empty", "-m", "main moves on");
+			const start = git("rev-parse", "HEAD").trim();
+			marker(`.concision-base-${ME}`, start);
+			git("checkout", "-q", "--detach", tip);
+			git("merge", "-q", "--no-ff", "-m", "merge main into the drop", start);
+			record("scripts/dropped.ts", ME);
+			changedCode();
+			return tip;
+		};
+
+		it("stays silent where paths= names the code this session wrote on top of the tip", () => {
+			const tip = reland();
+			marker(
+				`.codereview-pass-${ME}`,
+				`base=${tip}\nfindings=0\npaths=scripts/mine.ts\n`,
+			);
+
+			expect(run("stop")).toBeNull();
+		});
+
+		it("fires where no dropped ref names the tip", () => {
+			const tip = reland({ refKept: false });
+			marker(
+				`.codereview-pass-${ME}`,
+				`base=${tip}\nfindings=0\npaths=scripts/mine.ts\n`,
+			);
+
+			expect(run("stop")).toContain("not on this session's line of history");
+		});
+
+		it("fires where paths= leaves out code this session wrote on top of the tip", () => {
+			const tip = reland();
+			marker(
+				`.codereview-pass-${ME}`,
+				`base=${tip}\nfindings=0\npaths=scripts/dropped.ts\n`,
+			);
+
+			expect(run("stop")).toContain("its paths= leaves out scripts/mine.ts");
+		});
+
+		it("fires where the marker has no paths=, naming the tip's dropped ref", () => {
+			const tip = reland();
+			marker(`.codereview-pass-${ME}`, `base=${tip}\nfindings=0\n`);
+
+			expect(run("stop")).toContain(
+				"its base= is the dropped tip dropped/implement-1-abc123 and it has no paths= line",
+			);
+		});
+	});
+
 	it("stays silent for a marker whose base= is ahead only past a neighbour's commit and whose paths= names the code (#1745)", () => {
 		git("commit", "-q", "--allow-empty", "-m", "neighbour");
 		changedCode();
