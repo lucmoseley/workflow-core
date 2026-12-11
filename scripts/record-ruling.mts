@@ -26,6 +26,7 @@ import {
 	halfDone,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
+import { reserveIds } from "./lib/rulings-mint.mts";
 import {
 	addDebt,
 	type Debt,
@@ -477,7 +478,12 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	faults.push(...buildFaults(flags, texts, built.retire));
 	if (faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);
-	const w = planWrite(texts, built.plan, issue);
+	const w = planWrite(
+		texts,
+		built.plan,
+		issue,
+		reserveIds(issue, worktreeRoot()),
+	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
 	return { built, written: w, confirming };
