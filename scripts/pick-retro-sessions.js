@@ -12,7 +12,6 @@ const {
 	parseOrExit,
 	exitWith,
 	flagValue,
-	CliExit,
 	usageRefusal,
 } = require("./lib/cli-args");
 const { streamRecords } = require("./lib/encoding-use");
@@ -76,7 +75,8 @@ function now() {
 	try {
 		return checkNow();
 	} catch (e) {
-		return exitWith(new CliExit(2, `${errMessage(e)}\n`));
+		writeFd(2, `${errMessage(e)}\n`);
+		return process.exit(1);
 	}
 }
 
