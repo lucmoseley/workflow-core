@@ -271,10 +271,18 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 		`${exportGitDir} GIT_DIR=/x export -n GIT_DIR; cd ${ELSEWHERE}; git push`,
 		`${exportGitDir} GIT_DIR=/x unset GIT_DIR; git push`,
 		`${exportGitDir} GIT_DIR=/x declare +x GIT_DIR; git push`,
+	])(
+		"keeps a name exported where its drop carries its prefix assignment, unlike a bare export -n GIT_DIR (#7491): %s",
+		(command) => {
+			expect(pushTreeOrLogged(command)).toBe(WORKTREE);
+		},
+	);
+
+	it.each([
 		`export GIT_DIR=/x; GIT_DIR=/y export -n GIT_DIR=${WORKTREE}/.git; git push`,
 		`${exportGitDir} GIT_DIR=/y declare +x GIT_DIR=/x; git push`,
 	])(
-		"keeps a name exported where its drop carries its prefix assignment, unlike a bare export -n GIT_DIR (#7491): %s",
+		"keeps an export -n NAME=v's value under a prefix of NAME, and the earlier value under declare +x NAME=v (#7491): %s",
 		(command) => {
 			expect(pushTreeOrLogged(command)).toBe(WORKTREE);
 		},
@@ -291,7 +299,7 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 			pushTreeOrLogged(
 				`c || export GIT_DIR=/x; GIT_DIR=/y export -n GIT_DIR=${WORKTREE}/.git; git push`,
 			),
-		).not.toBe(WORKTREE);
+		).toBe("logged");
 	});
 });
 
