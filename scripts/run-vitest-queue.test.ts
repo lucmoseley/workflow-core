@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { openBeforeHold } from "./lib/direct-run.js";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import {
 	dirs,
 	fakeFs,
@@ -507,10 +508,9 @@ describe("a waiter that is KILLED, not resolved (mantahostels#2034)", {
 				c.stdout?.on("data", () => resolve(c));
 			},
 		);
-		const code = await new Promise<number | null>((resolve) => {
-			child.on("exit", (c) => resolve(c));
-			child.kill("SIGTERM");
-		});
+		const exited = exitCodeOf(child);
+		child.kill("SIGTERM");
+		const code = await exited;
 
 		expect(code).toBe(143);
 		expect(

@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readDefaultChangedBase } from "./lib/changed-selection.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import {
 	dirtyCheckout,
@@ -267,10 +268,9 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					fs.existsSync(ready),
 				);
 				expect(fs.existsSync(worktreeOf(wt, 5424))).toBe(true);
-				await new Promise<void>((resolve) => {
-					wrapper.on("close", () => resolve());
-					wrapper.kill("SIGTERM");
-				});
+				const closed = closeCodeOf(wrapper);
+				wrapper.kill("SIGTERM");
+				await closed;
 				expect(fs.existsSync(worktreeOf(wt, 5424))).toBe(false);
 			});
 

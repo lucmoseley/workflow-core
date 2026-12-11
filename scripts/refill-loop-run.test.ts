@@ -20,7 +20,7 @@ import { writeHeadlessRun } from "./lib/headless-runs-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { parkedPromptOf } from "./lib/loop-prompts.js";
 import { REAL_PROC } from "./lib/proc-root.mts";
-import { killGroup, startOrphan } from "./lib/process-fixture.ts";
+import { exitCodeOf, killGroup, startOrphan } from "./lib/process-fixture.ts";
 import {
 	at,
 	buildLoopEnv,
@@ -86,9 +86,7 @@ const runAsProcess = (slots: number) => {
 			stdio: "ignore",
 		},
 	);
-	return new Promise<{ status: number | null }>((resolve) => {
-		child.on("exit", (status) => resolve({ status }));
-	});
+	return exitCodeOf(child).then((status) => ({ status }));
 };
 
 describe("run (#2435)", () => {

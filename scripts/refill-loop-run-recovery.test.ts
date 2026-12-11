@@ -12,6 +12,7 @@ import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { API_PROMPT, BOOT_PROMPT, IDLE_PROMPT } from "./lib/loop-prompts.js";
 import { buildMeminfo } from "./lib/meminfo-fake.ts";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import { MODEL } from "./lib/refill-decide.js";
 import {
 	arbiterAs,
@@ -337,11 +338,11 @@ describe("boot-resume after a restart (#3878)", () => {
 		fs.writeFileSync(at(".refill-loop.pid"), String(holder.pid));
 		return holder;
 	};
-	const exited = (holder: ReturnType<typeof spawn>) =>
-		new Promise((resolve) => {
-			holder.once("exit", resolve);
-			holder.kill();
-		});
+	const exited = (holder: ReturnType<typeof spawn>) => {
+		const ended = exitCodeOf(holder);
+		holder.kill();
+		return ended;
+	};
 
 	it("restarts a loop no stop ended, however old its start, which it keeps", async () => {
 		writeControl();
