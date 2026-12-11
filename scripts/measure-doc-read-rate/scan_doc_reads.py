@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
-from shell_words import commands, from_program, script_args
+from shell_words import commands, script_args
 
 COMMANDS = {
     "wayfinder",
@@ -95,8 +95,7 @@ def persistence_of(rec):
 
 
 def bash_opens_path(command, path):
-    for words in commands(command):
-        run = from_program(words)
+    for run in commands(command):
         if run and os.path.basename(run[0]) in READING_PROGRAMS:
             if any(path in w for w in run[1:]):
                 return True
@@ -126,8 +125,7 @@ def rule_fetches_in_command(command):
 
 
 def command_mutates_tracker(command):
-    for words in commands(command):
-        run = from_program(words)
+    for run in commands(command):
         if not run or os.path.basename(run[0]) != "gh":
             continue
         rest = run[1:]

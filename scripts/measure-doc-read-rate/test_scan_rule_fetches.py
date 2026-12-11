@@ -274,10 +274,11 @@ def test_a_real_call_after_a_heredoc_still_counts(transcript):
     assert srf.scan_file(p, Counter())["resolved"] == ["roadmap-gating"]
 
 
-def test_a_redirection_butted_against_the_id_does_not_truncate_it(transcript):
+# #7805
+def test_a_redirection_butted_against_the_id_ends_it_as_bash_does(transcript):
     p = transcript("s", [injection(), bash(f"{FETCH} gh-cli-limits>out.txt")])
     row = srf.scan_file(p, Counter())
-    assert row["resolved"] == []
+    assert row["resolved"] == ["gh-cli-limits"]
     assert row["refused"] == []
 
 

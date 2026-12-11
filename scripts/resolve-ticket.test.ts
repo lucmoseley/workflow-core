@@ -1053,6 +1053,68 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		untouched();
 	});
 
+	describe("a reachReads record the ticket's commits drifted (#7726)", () => {
+		const jsGuard = "scripts/guard-reads.js";
+		const lib = "scripts/lib/reads.js";
+		const write = (rel: string, body: string) => {
+			fs.mkdirSync(path.dirname(path.join(sb.repo, rel)), { recursive: true });
+			fs.writeFileSync(path.join(sb.repo, rel), body);
+		};
+		const reanchor = (reachReads: string[]) =>
+			write(
+				"scripts/instruction-surface-anchors.json",
+				JSON.stringify({
+					guards: {
+						[jsGuard]: {
+							digest: digestAt(readSnapshot(sb.repo, "HEAD"), jsGuard),
+							verdict: "v",
+						},
+					},
+					reachReads,
+				}),
+			);
+		const buildNestedReadRepo = (reachReads: string[]) => {
+			gitRepo(sb);
+			write(jsGuard, 'require("./lib/reads.js");\n');
+			write(lib, "module.exports = {};\n");
+			write("docs/data.json", "{}\n");
+			commitAll(sb, "seed");
+			reanchor([]);
+			commitAll(sb, "anchor");
+			write(
+				lib,
+				'const path = require("node:path");\nmodule.exports = { at: (root) => path.join(root, "docs", "data.json") };\n',
+			);
+			commitAll(sb, "Read a nested file root-relative (#534)");
+			reanchor(reachReads);
+			const dirty = execFileSync("git", ["status", "--porcelain"], {
+				cwd: sb.repo,
+				encoding: "utf8",
+			});
+			if (dirty !== "") commitAll(sb, "Re-anchor the guard (#534)");
+		};
+
+		it("refuses a close whose commits left the record stale, naming the drift and --only reachReads", () => {
+			setUp({ parentLabels: null });
+			buildNestedReadRepo([]);
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("(+docs/data.json)");
+			expect(r.stderr).toContain("--rebaseline --only reachReads");
+			expect(r.stderr).not.toContain("Re-measure each");
+			expect(r.stderr).toContain("**Census:**");
+			untouched();
+		});
+
+		it("passes where the re-anchor recorded the new read (pair: refuses a close whose commits left the record stale)", () => {
+			setUp({ parentLabels: null });
+			buildNestedReadRepo(["docs/data.json"]);
+			const r = run([]);
+			expect(r.stderr).not.toContain("**Census:**");
+			expect(r.status).toBe(0);
+		});
+	});
+
 	const anchorsRel = "scripts/instruction-surface-anchors.json";
 	const rewordAndReanchor = () => {
 		const stale = fs.readFileSync(path.join(sb.repo, anchorsRel), "utf8");

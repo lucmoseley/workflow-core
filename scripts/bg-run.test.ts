@@ -11,7 +11,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-
 import {
 	BOUNDED,
 	bgRunRoot,
@@ -44,6 +43,7 @@ import { ignoreFailure } from "./lib/caught.js";
 import { commandPath } from "./lib/command-path-testkit.ts";
 import type { GateDenial } from "./lib/gate-wait.js";
 import { waitForGate } from "./lib/gate-wait.js";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { WAIT_CEILING_MS, waitUntil } from "./lib/wait-for.ts";
 
@@ -586,7 +586,7 @@ describe("the beat-write race (mantahostels#2666)", () => {
 		straddler.stdout.on("data", (d) => {
 			out += d;
 		});
-		const exited = new Promise<number | null>((r) => straddler.on("close", r));
+		const exited = closeCodeOf(straddler);
 		await waitUntil("the check's first miss", () => readPolls().missing > 0);
 		const child = spawn(
 			SCRIPT,
