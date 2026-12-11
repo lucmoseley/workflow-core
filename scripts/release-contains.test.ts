@@ -13,7 +13,7 @@ import {
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./lib/git-fixture.ts";
-import { buildReleaseMessage } from "./lib/release-tags.js";
+import { buildReleaseMessage } from "./lib/release-tag-shape.mts";
 import { gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 

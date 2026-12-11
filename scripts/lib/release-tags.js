@@ -1,48 +1,6 @@
-const { cutAt } = require("./cut-at.js");
 const { commitSha, readCommitOrBroken } = require("./commit-sha.js");
 const { execGit, spawnGitSync } = require("./git.js");
-
-const TAG_RE = /^v\d+\.\d+\.\d+$/;
-
-/**
- * @param {string} plugin
- * @param {string} tag
- * @param {string} source
- */
-const buildReleaseMessage = (plugin, tag, source) =>
-	`Release ${plugin} ${tag}, rendered from ${source}`;
-
-const RENDERED_FROM = /\brendered from ([0-9a-f]{40})\b/;
-
-/** @param {string} tag */
-const majorOf = (tag) =>
-	Number.parseInt(cutAt(tag.replace(/^v/, ""), ".")[0], 10);
-
-/**
- * @param {string} tag
- * @param {string|null} prior
- */
-const isMajorBump = (tag, prior) =>
-	prior !== null && majorOf(tag) > majorOf(prior);
-
-/**
- * @param {string[]} tags
- * @returns {string[]}
- */
-const sortedReleaseTags = (tags) =>
-	tags
-		.filter((t) => TAG_RE.test(t))
-		.sort(
-			(a, b) =>
-				majorOf(a) - majorOf(b) ||
-				a.localeCompare(b, undefined, { numeric: true }),
-		);
-
-/**
- * @param {string[]} tags
- * @returns {string|null}
- */
-const newestTag = (tags) => sortedReleaseTags(tags).at(-1) ?? null;
+const { RENDERED_FROM, sortedReleaseTags } = require("./release-tag-shape.mts");
 
 /**
  * @param {string} root
@@ -130,11 +88,7 @@ const buildReleaseLagPort = (root) => ({
 
 module.exports = {
 	readTagCarry,
-	TAG_RE,
-	isMajorBump,
 	readLatestTag,
-	newestTag,
-	buildReleaseMessage,
 	readReleaseTags,
 	readCutTime,
 	buildReleaseLagPort,

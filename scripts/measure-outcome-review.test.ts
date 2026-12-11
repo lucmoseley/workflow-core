@@ -40,7 +40,7 @@ const emptyRepo = defineTemplate(emptyRepoTemplate);
 
 const GH_HANDLER = `const fs = require("node:fs");
 const path = require("node:path");
-const { issues, upstream, failingView, failingList, failingCommits, failingLog, failingPaths } = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "gh-fixture.json"), "utf8"));
+const { issues, upstream, failingView, failingList, failingCommits, failingLog, failingPaths, failingTags } = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "gh-fixture.json"), "utf8"));
 const notFound = ${JSON.stringify(GH_NOT_FOUND)};
 const forbidden = ${JSON.stringify(FORBIDDEN)};
 const commitRow = ${JSON.stringify(COMMIT_ROW)};
@@ -51,6 +51,8 @@ const inRepo = issues.filter((i) => (i.repo ?? ${JSON.stringify(TRACKER)}) === f
 const created = (i) => i.createdAt ?? ${JSON.stringify(d(0))};
 const row = (i) => ({ number: i.number, title: i.title, body: i.body ?? "", createdAt: created(i), closedAt: i.closedAt ?? "", labels: (i.labels ?? []).map((name) => ({ name })), comments: (i.comments ?? []).map((body) => ({ body })) });
 const detail = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/commits\\/([0-9a-f]+)$/);
+const tagCommit = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/commits\\/(v[\\d.]+)$/);
+const compare = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/compare\\/([0-9a-f]+)\\.\\.\\.([0-9a-f]+)$/);
 const api = argv[0] === "api" && argv.find((a) => a.startsWith("repos/"))?.match(/^repos\\/([^/]+\\/[^/]+)\\/(commits|contents\\/[^?]+)\\?(.*)$/);
 if (detail && argv[2] === "--jq" && argv[3] === ".files[].filename") {
   const c = (upstream.commits[detail[1]] ?? []).find((x) => x.sha === detail[2]);
@@ -72,6 +74,19 @@ if (detail && argv[2] === "--jq" && argv[3] === ".files[].filename") {
   const log = upstream.logs[api[1]];
   if (log === undefined) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
   out(log);
+} else if (argv[0] === "api" && /^repos\\/[^/]+\\/[^/]+\\/tags\\?/.test(argv[1])) {
+  if (failingTags) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
+  const tags = upstream.tags[argv[1].split("/").slice(1, 3).join("/")] ?? [];
+  out(JSON.stringify([tags.map((t) => ({ name: t.name, commit: { sha: t.sha } }))]));
+} else if (tagCommit) {
+  const [, repo, name] = tagCommit;
+  const t = (upstream.tags[repo] ?? []).find((x) => x.name === name);
+  out(JSON.stringify(rowOf({ sha: t.sha, at: t.at, message: "Release p " + name + ", rendered from " + t.source })));
+} else if (compare) {
+  const [, repo, base, head] = compare;
+  const shas = (upstream.commits[repo] ?? []).map((c) => c.sha);
+  const b = shas.indexOf(base), h = shas.indexOf(head);
+  out((b < h ? "ahead" : b === h ? "identical" : "behind") + "\\n");
 } else if (argv[0] === "issue" && argv[1] === "view") {
   if (failingView) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
   const i = inRepo.find((x) => x.number === Number(argv[2]));
@@ -113,6 +128,10 @@ interface Upstream {
 		{ sha: string; at: string; message: string; files?: string[] }[]
 	>;
 	logs: Record<string, string>;
+	tags: Record<
+		string,
+		{ name: string; sha: string; at: string; source: string }[]
+	>;
 }
 
 function fixtureRepo(
@@ -172,7 +191,7 @@ function fixtureRepo(
 
 function scratch() {
 	home = fs.mkdtempSync(path.join(os.tmpdir(), "outcome-review-"));
-	const upstream: Upstream = { commits: {}, logs: {} };
+	const upstream: Upstream = { commits: {}, logs: {}, tags: {} };
 	const main = fixtureRepo(path.join(home, "repo"), TRACKER, upstream);
 	const { root } = main;
 	fs.mkdirSync(path.join(root, "docs", "data"), { recursive: true });
@@ -188,6 +207,43 @@ function scratch() {
 		commit: (message: string, day: number, files?: string[]) =>
 			main.commit(message, day, files),
 		signatureLine: main.signatureLine,
+		plugin(name: string) {
+			fs.mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
+			fs.writeFileSync(
+				path.join(root, ".claude-plugin", "plugin.json"),
+				JSON.stringify({ name }),
+			);
+		},
+		release(name: string, day: number, source: string) {
+			upstream.tags[TRACKER] ??= [];
+			upstream.tags[TRACKER].push({
+				name,
+				sha: createHash("sha1").update(name).digest("hex"),
+				at: d(day),
+				source,
+			});
+		},
+		adopterSession(
+			name: string,
+			id: string,
+			day: number,
+			{ hits = 0, installed }: { hits?: number; installed?: string } = {},
+		) {
+			const r = transcriptRecords(d(day));
+			writeTranscript(
+				path.join(seats[0], "projects", `-${name}`, `${id}.jsonl`),
+				r.founder("go"),
+				...(installed
+					? [
+							r.assistant(
+								`ran /h/.claude/plugins/cache/mkt/wfc/${installed}/scripts/x.js`,
+							),
+						]
+					: []),
+				...Array.from({ length: hits }, () => r.toolResult("BOOM again")),
+				r.assistant("done"),
+			);
+		},
 		adopter(name: string, tracker: string, codeRepo?: string) {
 			const repo = fixtureRepo(
 				path.join(home, name),
@@ -252,6 +308,7 @@ function scratch() {
 			failingCommits = "",
 			failingLog = "",
 			failingPaths = [],
+			failingTags = false,
 			cli = false,
 		}: {
 			failingView?: boolean;
@@ -259,6 +316,7 @@ function scratch() {
 			failingCommits?: string;
 			failingLog?: string;
 			failingPaths?: string[];
+			failingTags?: boolean;
 			cli?: boolean;
 		} = {}) {
 			fs.writeFileSync(
@@ -271,6 +329,7 @@ function scratch() {
 					failingCommits,
 					failingLog,
 					failingPaths,
+					failingTags,
 				}),
 			);
 			if (!cli) {
@@ -1625,6 +1684,70 @@ describe("measure-outcome-review.js", () => {
 			).toMatchObject({
 				verdict: "waiting",
 				why: "no checkout of o/x on this machine",
+			});
+		});
+	});
+
+	describe("a fix in a plugin, read in an adopter that runs its releases (#7721)", () => {
+		function pluginFix() {
+			const f = scratch();
+			const initial = f.commit("Initial", 1);
+			baselineOfOne(f);
+			f.plugin("wfc");
+			f.release("v1.0.0", 30, initial);
+			fixedFinding(f);
+			f.adopter("adopter", ADOPTER_TRACKER);
+			f.adopterSession("adopter", "old", 41, { hits: 1, installed: "1.0.0" });
+			f.adopterSession("adopter", "unknown-before", 42, { hits: 1 });
+			return { f, initial };
+		}
+
+		it("counts an adopter session only once it runs a release carrying the fix, before or after its tag, else from the release's time", () => {
+			const { f } = pluginFix();
+			f.release("v1.1.0", 45, f.commit("Later", 44));
+			f.adopterSession("adopter", "stale", 45.5, {
+				hits: 1,
+				installed: "1.0.0",
+			});
+			f.adopterSession("adopter", "new", 46, { installed: "1.1.0" });
+			f.adopterSession("adopter", "unknown-after", 47);
+			f.adopterSession("adopter", "newer", 48, { installed: "1.1.0" });
+			const { status, out } = f.run();
+			expect(status).toBe(0);
+			expect(outcome(out)).toMatchObject({
+				verdict: "keep",
+				release: { tag: "v1.1.0", at: d(45) },
+				sessions: 3,
+				observed: 0,
+			});
+		});
+
+		it("keeps the fix commit's time for a session in the plugin's own repo", () => {
+			const { f } = pluginFix();
+			f.release("v1.1.0", 45, f.commit("Later", 44));
+			afterFix(f, 3, 1);
+			const { out } = f.run();
+			expect(outcome(out)).toMatchObject({ sessions: 3, observed: 3 });
+		});
+
+		it("holds the finding waiting, and exits 1, where the plugin's release tags will not read", () => {
+			const { f } = pluginFix();
+			const { status, out } = f.run({ failingTags: true });
+			expect(status).toBe(1);
+			expect(outcome(out)?.why).toMatch(
+				/^o\/t release tags unread: .*HTTP 404/,
+			);
+		});
+
+		it("waits while no release carries the fix, one tagged after it from an older tree included", () => {
+			const { f, initial } = pluginFix();
+			f.release("v1.0.1", 43, initial);
+			afterFix(f, 3, 0);
+			const { status, out } = f.run();
+			expect(status).toBe(0);
+			expect(outcome(out)).toMatchObject({
+				verdict: "waiting",
+				why: "no wfc release carries the fix yet",
 			});
 		});
 	});

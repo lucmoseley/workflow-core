@@ -432,7 +432,6 @@ describe("the core-only class (#440)", () => {
 		"scripts/lib/release-lag.js -> scripts/release-plugin.js",
 		"scripts/report-release-due.js -> scripts/lib/release-tags.js",
 		"scripts/report-release-due.js -> scripts/release-plugin.js",
-		"scripts/lib/release-due.js -> scripts/lib/release-tags.js",
 		"scripts/lib/shipped-tickets.js -> scripts/lib/release-tags.js",
 		"docs/agents/adopter-upgrade.md -> scripts/release-contains.js",
 		"scripts/lib/gate-check.js -> scripts/release-contains.js",
