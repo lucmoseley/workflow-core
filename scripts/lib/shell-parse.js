@@ -4471,7 +4471,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {(word: string) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
- * @property {(run: CommandRun) => boolean} readsScript
+ * @property {(run: CommandRun) => boolean} hasReadableScript
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
  * @property {() => string[]} chained
@@ -6357,7 +6357,7 @@ function walkNest(parsed, fn, ports, within) {
 				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
-				readsScript: (run) =>
+				hasReadableScript: (run) =>
 					runScripts(run, cmd).some((script) => script.text !== null),
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
@@ -6889,22 +6889,40 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 				launchAt: null,
 			});
 	if (launched.lastpipe) parsed.launchedLastpipe = true;
-	const scriptScope = buildScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */
 	const out = [];
-	/** @type {ScriptState} */
-	let state = {
-		chdirs: [],
-		pending: [],
-		subshellOpened: false,
-		exports: new Map(),
-		allexport: launched.allexport,
-		locals: new Map(),
-		lost: [],
-		unread: [],
-		...emptyBound(),
-		cdAt: -1,
+	stepScriptParsed(
+		parsed,
+		{
+			chdirs: [],
+			pending: [],
+			subshellOpened: false,
+			exports: new Map(),
+			allexport: launched.allexport,
+			locals: new Map(),
+			lost: [],
+			unread: [],
+			...emptyBound(),
+			cdAt: -1,
+		},
+		{ spans, into: out, stdin },
+	);
+	return {
+		commands: out,
+		lastpipe: isLastpipeMaybeOn(parsed),
+		lastpipeEnv: isLastpipeEnvExportedIn(parsed),
 	};
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {ScriptState} initial
+ * @param {{ spans: string[], into: ScriptCommand[], stdin: string | null }} at
+ * @returns {ScriptState}
+ */
+function stepScriptParsed(parsed, initial, { spans, into: out, stdin }) {
+	const scriptScope = buildScope(parsed, {}, false);
+	let state = initial;
 	/** @type {ScriptState[]} */
 	const stack = [];
 	/** @type {(ScriptSnapshot & ApartSpan)[]} */
@@ -6968,11 +6986,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 		state = left.state;
 		bodyMoves.push(...left.bodies);
 	});
-	return {
-		commands: out,
-		lastpipe: isLastpipeMaybeOn(parsed),
-		lastpipeEnv: isLastpipeEnvExportedIn(parsed),
-	};
+	return state;
 }
 
 /**
@@ -7406,6 +7420,12 @@ function stepScript(state, cw, where) {
 			cw.words.slice(cw.assignStart, cw.assignEnd),
 			spans,
 		);
+	const evaluated = head === "eval" && cw.assignStart === cw.assignEnd;
+	const read = evaluated
+		? evalText({ words: own, launched: null }, literalSettlers(spans))
+		: NOT_EVAL;
+	if (typeof read !== "symbol" && read.text !== null)
+		return evalInScript(state, { own, text: read.text }, where);
 	const texts = [head, ...rest];
 	if (isCwdMovingCommand(texts)) return cdInScript(state, own, where, false);
 	const stepped = isMaybeCd(own, {
@@ -7430,6 +7450,60 @@ function stepScript(state, cw, where) {
 		false,
 		spans,
 	);
+}
+
+/**
+ * #7521
+ * @param {ScriptState} state
+ * @param {{ own: string[], text: string }} evaluated
+ * @param {ScriptAt} where
+ * @returns {ScriptState}
+ */
+function evalInScript(state, { own, text }, where) {
+	const { coprocRedefinable } = state.bindings;
+	if (isNeverReached(where.parsed, where.segIdx, coprocRedefinable))
+		return state;
+	const { spans } = where;
+	const inner = stepScriptParsed(parseCommand(text, {}, spans, false), state, {
+		spans,
+		into: [],
+		stdin: null,
+	});
+	const after = atEvalPosition(state, inner, own, where);
+	if (isSureAssignment(where, coprocRedefinable)) return after;
+	return doubtScriptMoves(after, scriptMoves(after, scriptSnapshot(state)));
+}
+
+/**
+ * #7521
+ * @param {ScriptState} before
+ * @param {ScriptState} inner
+ * @param {string[]} own
+ * @param {ScriptAt} where
+ * @returns {ScriptState}
+ */
+function atEvalPosition(before, inner, own, where) {
+	const added = inner.chdirs.slice(before.chdirs.length);
+	if (added.length === 0)
+		return { ...inner, pending: before.pending, cdAt: before.cdAt };
+	const { afterFailed, chained, depth, cdAt } = classifyCd(
+		where.parsed,
+		where.segIdx,
+		own,
+		before,
+	);
+	const placed = added.map(({ afterFailed: _f, chained: _c, ...cd }) => ({
+		...cd,
+		depth,
+		...(afterFailed ? { afterFailed } : {}),
+		...(chained ? { chained } : {}),
+	}));
+	return {
+		...inner,
+		chdirs: [...before.chdirs, ...placed],
+		pending: chained ? [...before.pending, { depth }] : before.pending,
+		cdAt: added.some((cd) => cd.holds === "maybe") ? -1 : cdAt,
+	};
 }
 
 /**
@@ -10244,7 +10318,7 @@ function commandWrites(command, headExpanded) {
 		const declArgs = declarationArgs(command, headExpanded);
 		if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
 	}
-	if (head === "source" || head === ".")
+	if (typeof head === "string" && SOURCERS.has(head))
 		return { harvested: [], unmodelled: [null] };
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
@@ -10531,13 +10605,15 @@ const isKeywordMaybeOn = ({ subject, vars }) =>
 	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
 
 const KEYWORD_OPTION_SETTERS = new Set(["set", "shopt"]);
-const SAME_SHELL_RUNNERS = new Set([".", "source", "eval"]);
+const SOURCERS = new Set([".", "source"]);
+const SAME_SHELL_RUNNERS = new Set([...SOURCERS, "eval"]);
 
 /**
  * #7357
  * @param {Command} cmd
  */
 const mayTurnKeywordOn = (cmd) =>
+	isSourcing(cmd) ||
 	cmd.runs().some(({ words, launched }) => {
 		if (launched !== null) return false;
 		const [head, ...args] = words.map((w) =>
@@ -10558,6 +10634,18 @@ const mayTurnKeywordOn = (cmd) =>
 			)
 		);
 	});
+
+/**
+ * #7640
+ * @param {Command} cmd
+ */
+function isSourcing(cmd) {
+	const texts = cmd.words.map((w) =>
+		settledWordText(w, cmd.spans, cmd.settleWord),
+	);
+	const head = texts[commandHeadAt(texts)];
+	return typeof head === "string" && SOURCERS.has(head);
+}
 
 /** @param {(string | null)[]} options */
 const isXtraceMaybeSet = (options) =>
@@ -13536,22 +13624,51 @@ function isLastpipeAssignment(word, spans) {
 function stripShellIn(st, w, spans) {
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
-	if (!isStdinShell(w, decodedWords(st.ws.slice(1), spans))) return null;
-	if (st.stdin !== null) return stripStdinShell(st, st.stdin, spans);
+	const args = decodedWords(st.ws.slice(1), spans);
+	const sourced = isStdinSourced(w, args);
+	if (!sourced && !isStdinShell(w, args)) return null;
+	const startup = sourced ? [] : st.ws.slice(1);
+	if (st.stdin !== null) return stripStdinShell(st, st.stdin, startup, spans);
 	st.stdinScriptUnread = true;
 	return "done";
 }
 
 /**
+ * #7640
+ * @param {string} head @param {string[]} args
+ */
+const isStdinSourced = (head, args) => {
+	if (!SOURCERS.has(head)) return false;
+	const file = parseSourcedFile(args);
+	return file !== null && STDIN_PATHS.has(file);
+};
+
+/**
+ * `source [-p path] [--] filename`: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
+ * @param {string[]} args
+ * @returns {string | null}
+ */
+function parseSourcedFile(args) {
+	for (let at = 0; at < args.length; at++) {
+		const arg = entryAt(args, at, "source argument");
+		if (arg === "--") return args[at + 1] ?? null;
+		if (arg === "-p") at++;
+		else if (!arg.startsWith("-p")) return arg;
+	}
+	return null;
+}
+
+/**
  * @param {Strip} st
  * @param {string} stdin
+ * @param {string[]} startup
  * @param {string[]} spans
  * @returns {"next"}
  */
-function stripStdinShell(st, stdin, spans) {
+function stripStdinShell(st, stdin, startup, spans) {
 	st.inEnv = false;
 	st.stdin = null;
-	unreadKeywordArgs(st, st.ws.slice(1), spans);
+	unreadKeywordArgs(st, startup, spans);
 	runScript(
 		st,
 		{
@@ -13559,7 +13676,7 @@ function stripStdinShell(st, stdin, spans) {
 			marked: stdin,
 			typedWords: null,
 			from: [],
-			flags: st.ws.slice(1).map(unglobbedText(spans)),
+			flags: startup.map(unglobbedText(spans)),
 		},
 		spans,
 	);
