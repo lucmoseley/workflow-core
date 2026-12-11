@@ -40,7 +40,7 @@
 		"",
 		"`kind: \"deny\"` is read: score-session-breaches.js and lost-deny-rates.js attribute a deny to the guards whose `deny` needles it carries. Its value set: `deny` (the",
 		"tool call is refused), `warn` (additionalContext on the call that tripped it),",
-		"`notice` (a report with no call to trip — SessionStart, Stop, PostToolUse or",
+		"`notice` (a report with no call to trip — SessionStart, SubagentStart, Stop, PostToolUse or",
 		"UserPromptSubmit), `block` (a Stop hook refusing the turn) and `inject` (a",
 		"docs/agents/rules/*.txt fragment handed over by `injectRules` BEFORE any mistake,",
 		"never in response to one — mantahostels#2118, mantahostels#2136).",
@@ -1391,6 +1391,15 @@
 					"id": "injected",
 					"kind": "notice",
 					"text": "which reads or writes the issue tracker"
+				}
+			]
+		},
+		"inject-isolation-shape.mts": {
+			"needles": [
+				{
+					"id": "isolation-shape",
+					"kind": "notice",
+					"text": "Worktree-isolated agent: the harness runs a Bash command only when"
 				}
 			]
 		},

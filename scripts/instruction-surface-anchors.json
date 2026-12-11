@@ -34,7 +34,7 @@
 		"source": "#2263, #5359, #5384, #6282"
 	},
 	"hooks": {
-		"total": 64,
+		"total": 65,
 		"byEvent": {
 			"PreToolUse": 2,
 			"PostToolUse": 4,
@@ -42,6 +42,7 @@
 			"PostToolBatch": 1,
 			"UserPromptSubmit": 5,
 			"Stop": 18,
+			"SubagentStart": 1,
 			"SubagentStop": 1,
 			"PreCompact": 2,
 			"SessionStart": 27,
@@ -112,7 +113,8 @@
 		"SessionStart scripts/machine-figures.sh": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/machine-figures.sh",
 		"SubagentStop scripts/guard-automode-refusal.js": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-automode-refusal.js || true",
 		"SessionStart scripts/inject-job-scratch-path.mts": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/inject-job-scratch-path.mts || true",
-		"SessionStart scripts/export-compile-cache.sh": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/export-compile-cache.sh"
+		"SessionStart scripts/export-compile-cache.sh": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/export-compile-cache.sh",
+		"SubagentStart scripts/inject-isolation-shape.mts": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/inject-isolation-shape.mts || true"
 	},
 	"skills": {
 		"distinct": 41,
