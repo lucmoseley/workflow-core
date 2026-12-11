@@ -4316,6 +4316,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {() => string[]} chained
  * @property {ScriptNest | null} nest
  * @property {boolean} keyword - #7357
+ * @property {AliasBindings} aliases
  */
 
 /**
@@ -4352,6 +4353,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {FallbackPath | null} [fallback]
  * @property {Descend} [descend]
  * @property {boolean} [keyword] - #7357
+ * @property {AliasBindings} [aliases]
  */
 
 /**
@@ -6076,6 +6078,7 @@ function walkNest(parsed, fn, ports, within) {
 		ports.launch?.keyword === true ||
 		isKeywordMaybeOn(parsed);
 	const walk = buildWalk(launched, seed, false);
+	if (ports.aliases) walk.bindings = { ...walk.bindings, ...ports.aliases };
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
@@ -6161,6 +6164,7 @@ function walkNest(parsed, fn, ports, within) {
 					chainAt(parsed, segIdx).members.map((m) => parsed.segments[m] ?? ""),
 				nest: nestOf(within, own, scope.spans),
 				keyword: atCommand,
+				aliases: walk.bindings,
 			};
 			refused = visitDescending(cmd, fn, ports, parsed);
 			if (refused !== null) return;
@@ -6209,7 +6213,10 @@ const nestOf = (within, words, spans) =>
 function descendScripts(cmd, fn, ports, parsed) {
 	const { descend } = ports;
 	if (!descend) return null;
-	const scripts = cmd.runs().flatMap((run) => runScripts(run, cmd));
+	const scripts = [
+		...cmd.runs().flatMap((run) => runScripts(run, cmd)),
+		...aliasScripts(cmd),
+	];
 	if (scripts.length === 0) return null;
 	if (cmd.fallback !== null && ports.judged !== null)
 		return /** @type {RefusedCommand} */ (cmd);
@@ -6229,6 +6236,7 @@ function descendScripts(cmd, fn, ports, parsed) {
 				fallback: script.fallback,
 				descend: unread ? {} : descend,
 				keyword: cmd.keyword,
+				aliases: script.aliases,
 			},
 			{
 				outer: cmd.nest?.outer ?? cmd,
@@ -10497,10 +10505,29 @@ const isCwdMover = (word) => CWD_MOVERS.has(word);
 
 /** @typedef {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread">} AliasBindings */
 
+const NOT_ALIAS = Symbol("not an alias");
+
+/**
+ * @param {string} word @param {AliasBindings} bindings
+ * @returns {readonly string[] | null | typeof NOT_ALIAS}
+ */
+function aliasLookup(word, bindings) {
+	if (bindings.aliases.has(word)) return bindings.aliasValues.get(word) ?? null;
+	return bindings.aliasesUnread && ALIAS_NAME.test(word) ? null : NOT_ALIAS;
+}
+
+/**
+ * @param {string | undefined} word @param {string[]} spans @param {AliasBindings} bindings
+ */
+function aliasValuesOf(word, spans, bindings) {
+	if (word === undefined) return NOT_ALIAS;
+	const { text, known } = literal(word, spans);
+	return known && text === word ? aliasLookup(word, bindings) : NOT_ALIAS;
+}
+
 /** @param {string} word @param {AliasBindings} bindings */
 const isAliasCall = (word, bindings) =>
-	bindings.aliases.has(word) ||
-	(bindings.aliasesUnread && ALIAS_NAME.test(word));
+	aliasLookup(word, bindings) !== NOT_ALIAS;
 
 /** @param {string[]} called @param {AliasBindings} bindings */
 const isAliasCallMovingCwd = (called, bindings) =>
@@ -13855,6 +13882,7 @@ function scriptInVariable(launched, cmd) {
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {ScriptLaunch} launch
  * @property {boolean} unread
+ * @property {AliasBindings | undefined} aliases
  */
 
 /** @typedef {ScriptContext & { text: string }} ReadScript */
@@ -13875,6 +13903,7 @@ function firstRunScript(launched, run, cmd) {
 		{
 			text: launched.text,
 			unread: false,
+			aliases: undefined,
 			callerScope: cmd.childScope(entry),
 			fallback: cmd.fallback,
 			...env,
@@ -13907,6 +13936,7 @@ function runScripts(run, cmd) {
 			callerScope: cmd.evalScope(),
 			...context,
 			launch: shellLaunch(),
+			aliases: cmd.aliases,
 		})),
 		...(run.stdinScriptUnread
 			? [
@@ -13914,6 +13944,7 @@ function runScripts(run, cmd) {
 						text: null,
 						unread: true,
 						callerScope: undefined,
+						aliases: undefined,
 						...context,
 						launch: shellLaunch(),
 					},
@@ -13921,6 +13952,72 @@ function runScripts(run, cmd) {
 			: []),
 		...shellScripts(run, cmd, context),
 	];
+}
+
+/**
+ * #7556
+ * @param {Command} cmd
+ * @returns {RunScript[]}
+ */
+function aliasScripts(cmd) {
+	const head = cmd.words[0];
+	const values = aliasValuesOf(head, cmd.spans, cmd.aliases);
+	if (head === undefined || values === NOT_ALIAS) return [];
+	const rest = cmd.words.slice(1).map((w) => asWritten(w, cmd.spans));
+	const bodies =
+		values === null ? [null] : aliasBodies(values, rest, cmd.aliases);
+	const context = {
+		fallback: cmd.fallback,
+		...nestRun(NO_RUN_ENV, cmd.leading, NO_RUN_ENV),
+		cwds: cmd.cwds,
+	};
+	return bodies.map((text) => ({
+		text,
+		unread: text === null,
+		callerScope: cmd.evalScope(),
+		...context,
+		launch: cmd.shellLaunch(),
+		aliases: withoutAlias(cmd.aliases, head),
+	}));
+}
+
+const ALIAS_CHAINS_NEXT_WORD = /\s$/;
+
+/**
+ * @param {readonly string[]} values
+ * @param {string[]} writtenRest
+ * @param {AliasBindings} bindings
+ * @returns {(string | null)[]}
+ */
+function aliasBodies(values, writtenRest, bindings) {
+	const next = writtenRest[0];
+	const nextValues = aliasValuesOf(next, [], bindings);
+	return values.flatMap((value) => {
+		if (
+			next === undefined ||
+			nextValues === NOT_ALIAS ||
+			!ALIAS_CHAINS_NEXT_WORD.test(value)
+		)
+			return [[value, ...writtenRest].join(" ")];
+		if (nextValues === null) return [null];
+		return aliasBodies(nextValues, writtenRest.slice(1), bindings).map(
+			(body) => (body === null ? null : value + body),
+		);
+	});
+}
+
+/**
+ * @param {AliasBindings} bindings @param {string} name
+ * @returns {AliasBindings}
+ */
+function withoutAlias(bindings, name) {
+	const aliasValues = new Map(bindings.aliasValues);
+	aliasValues.delete(name);
+	return {
+		aliases: new Set([...bindings.aliases].filter((n) => n !== name)),
+		aliasValues,
+		aliasesUnread: bindings.aliasesUnread,
+	};
 }
 
 /** @param {CommandRun} run @param {Command} cmd */
@@ -13950,6 +14047,7 @@ function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
 			}),
 			...context,
 			launch: launched.entry.launch,
+			aliases: undefined,
 		},
 	];
 }
