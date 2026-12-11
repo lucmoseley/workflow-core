@@ -1,6 +1,5 @@
 const { posix } = require("node:path");
 const { entryAt, lastEntry } = require("./list-entry.mts");
-const { braced } = require("./shell-braced.mts");
 const {
 	QUOTED,
 	SENTINEL_BYTE,
@@ -93,7 +92,7 @@ const {
 	stepDirs,
 	widenDirs,
 } = require("./shell-dirs.js");
-const { shellQuoteAlways } = require("./sh-quote.mts");
+const { dollarBrace, shellQuoteAlways } = require("./sh-quote.mts");
 const { endRun, trimEndRun, trimStartRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { isArrayAssignEnd } = require("./shell-top-scopes.mts");
@@ -1015,7 +1014,7 @@ const SPLICE_RE = markRe(SPLICE_MARK);
 const PROBE_RE = markRe(PROBE_MARK);
 
 /** @param {string} mark @param {number} n */
-const markText = (mark, n) => braced(`${mark}${n}`);
+const markText = (mark, n) => dollarBrace(`${mark}${n}`);
 const UNREAD_SPLICE = markText(SPLICE_MARK, 0);
 
 /**
@@ -3764,7 +3763,7 @@ function closedPiecesValue(word, spans, splice, substitutes = false) {
  */
 const joinAtName = (text, openName, next) =>
 	openName !== null && NAME_CHAR.test(next.charAt(0))
-		? `${text.slice(0, -openName.length - 1)}${braced(openName)}${next}`
+		? `${text.slice(0, -openName.length - 1)}${dollarBrace(openName)}${next}`
 		: text + next;
 
 /** @param {string} text */
@@ -3820,7 +3819,7 @@ const EMPTY_SUBSTITUTION = "$()";
  * @param {{ double: boolean, splice: SpliceWord | null }} how
  */
 function expandedName(raw, end, name, { double, splice }) {
-	const written = braced(name);
+	const written = dollarBrace(name);
 	if (splice)
 		return { text: splice({ name, written, double }), end, runs: null };
 	const escaped =
@@ -4472,6 +4471,8 @@ function settleWord(word, scope, mode = "split") {
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {(run: CommandRun) => boolean} hasReadableScript
+ * @property {() => boolean} hasReadableScripts
+ * @property {() => boolean} isSubstituted
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
  * @property {() => string[]} chained
@@ -6266,7 +6267,7 @@ function walkCommands(parsed, fn, ports) {
 
 /**
  * #7344
- * @typedef {{ outer: Command, wrapperWords: string[], clearsBefore: ReturnType<typeof buildStatementClears> }} Within
+ * @typedef {{ outer: Command, wrapperWords: string[], clearsBefore: ReturnType<typeof buildStatementClears>, isSubstituted: () => boolean }} Within
  */
 
 /**
@@ -6304,11 +6305,12 @@ function walkNest(parsed, fn, ports, within) {
 		walk,
 		(
 			segment,
-			{ words, typed, wi, assignEnd, redirs, ran, execClearsEnv },
+			{ words, typed, wi, assignStart, assignEnd, redirs, ran, execClearsEnv },
 			segIdx,
 		) => {
 			if (refused !== null) return;
-			if (!ran && !isWalkedBare(ports, redirs.length, assignEnd)) return;
+			if (!ran && !isWalkedBare(ports, redirs.length, assignEnd - assignStart))
+				return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
 			const atCommand = keyword;
@@ -6359,6 +6361,10 @@ function walkNest(parsed, fn, ports, within) {
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				hasReadableScript: (run) =>
 					runScripts(run, cmd).some((script) => script.text !== null),
+				hasReadableScripts: () =>
+					commandScripts(cmd).some((script) => script.text !== null),
+				isSubstituted: () =>
+					within?.isSubstituted() === true || inSubstitution(parsed, segIdx),
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
 					lastpipeEnv: isLastpipeEnvOn(),
@@ -6429,10 +6435,7 @@ const nestOf = (within, words, spans) =>
 function descendScripts(cmd, fn, ports, parsed) {
 	const { descend } = ports;
 	if (!descend) return null;
-	const scripts = [
-		...cmd.runs().flatMap((run) => runScripts(run, cmd)),
-		...aliasScripts(cmd),
-	];
+	const scripts = commandScripts(cmd);
 	if (scripts.length === 0) return null;
 	if (cmd.fallback !== null && ports.judged !== null)
 		return /** @type {RefusedCommand} */ (cmd);
@@ -6461,12 +6464,19 @@ function descendScripts(cmd, fn, ports, parsed) {
 					env.envClears,
 					env.wrapperWords.length,
 				),
+				isSubstituted: cmd.isSubstituted,
 			},
 		);
 		if (refused !== null) return refused;
 	}
 	return null;
 }
+
+/** @param {WalkedCommand} cmd @returns {RunScript[]} */
+const commandScripts = (cmd) => [
+	...cmd.runs().flatMap((run) => runScripts(run, cmd)),
+	...aliasScripts(cmd),
+];
 
 /**
  * #7321
@@ -6540,18 +6550,28 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 	const def = definitionAround(parsed, segIdx);
 	for (const { open, tail } of levels) {
 		if (def && tail > def.end) break;
-		if (tail === segIdx || tail >= parsed.segments.length) continue;
-		const fed = fedText(parsed, scope, {
-			redirs: segmentWords(parsed, tail).redirs,
-			segIdx: tail,
-		});
+		if (tail === segIdx) continue;
+		const fed = tailFedText(parsed, scope, tail);
 		if (fed) return fed.text;
-		if (isPiped(open, tail)) return inherited;
+		if (isPiped(open, tail))
+			return (
+				pipedText(parsed, scope, feederBefore(parsed, open), calling) ??
+				inherited
+			);
 	}
 	return def
 		? callersStdin(parsed, scope, { def, inherited }, calling)
 		: inherited;
 }
+
+/** @param {Parsed} parsed @param {Scope} scope @param {number} tail */
+const tailFedText = (parsed, scope, tail) =>
+	tail < parsed.segments.length
+		? fedText(parsed, scope, {
+				redirs: segmentWords(parsed, tail).redirs,
+				segIdx: tail,
+			})
+		: null;
 
 /**
  * #7530, #7756
@@ -6564,17 +6584,33 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 function pipedText(parsed, scope, feederIdx, calling) {
 	if (feederIdx < 0) return null;
 	const { words, wi, redirs } = segmentWords(parsed, feederIdx);
-	const [head, ...args] = words.slice(wi).map((w) => literal(w, parsed.spans));
+	const typed = words.slice(wi).map((w) => literal(w, parsed.spans));
+	const headAt = commandHeadAt(typed.map((a) => (a.known ? a.text : null)));
+	if (typed.slice(0, headAt).some((a) => a.text === "builtin")) return null;
+	const [head, ...args] = typed.slice(headAt);
 	if (head === undefined || !head.known) return null;
 	const redirects = parseRedirects(redirs, scope, () => "");
 	if (redirects.some((r) => r.fd === "1" || r.fd === "&")) return null;
 	const name = afterSlash(head.text);
-	if (shellDefinitions(parsed).definitions.some((d) => d.name === name))
+	const called = headAt > 0 ? "command" : name;
+	if (shellDefinitions(parsed).definitions.some((d) => d.name === called))
 		return null;
 	if (name === "echo") return echoedText(args);
 	if (name !== "cat" || !args.every((a) => a.known && isCatPassing(a.text)))
 		return null;
 	return commandStdin(parsed, scope, { redirs, segIdx: feederIdx }, calling);
+}
+
+/** #7639 @param {Parsed} parsed @param {number} open */
+function feederBefore(parsed, open) {
+	let at = open - 1;
+	while (
+		at > 0 &&
+		segmentAt(parsed.segments, at).trim() === "" &&
+		joinAt(parsed.joins, at) === JOIN.PIPE
+	)
+		at--;
+	return at;
 }
 
 const ECHO_OPTIONS = /^-[neE]+$/;
@@ -6676,22 +6712,37 @@ function parseCommandWords(text) {
  * @param {string} text
  */
 function countSteps(text) {
-	const parsed = parseCommand(text, {});
 	let steps = 0;
 	walkCommands(
-		parsed,
-		({ segIdx }) => {
-			if (!inSubstitution(parsed, segIdx)) steps++;
+		parseCommand(text, {}),
+		(cmd) => {
+			if (
+				!cmd.isSubstituted() &&
+				!cmd.hasReadableScripts() &&
+				!isCompoundClose(cmd)
+			)
+				steps++;
 		},
-		TEXT_ONLY_PORTS,
+		{
+			...TEXT_ONLY_PORTS,
+			bareAssignments: true,
+			bareRedirects: true,
+			descend: {},
+		},
 	);
 	return steps;
 }
 
+/** @param {Command} cmd */
+const isCompoundClose = ({ words, leading }) =>
+	words.length === 0 && leading.some((word) => CLOSERS.has(word));
+
 /** @param {Parsed} parsed @param {number} segIdx */
 const inSubstitution = (parsed, segIdx) =>
-	enclosingOpens(parsed, segIdx).some((open) =>
-		SUBSTITUTION_SIGIL.test(textBefore(parsed.segments, open)),
+	enclosingOpens(parsed, segIdx).some(
+		(open) =>
+			parsed.substitutionOpens.has(open) ||
+			SUBSTITUTION_SIGIL.test(textBefore(parsed.segments, open)),
 	);
 
 /**

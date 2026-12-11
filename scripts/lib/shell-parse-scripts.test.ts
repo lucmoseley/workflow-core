@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import {
 	enclosingTails,
 	parseCommand,
@@ -205,6 +205,30 @@ describe("a script . or source reads from a stdin path (#7640)", () => {
 	});
 });
 
+describe("a script a shell reads from a command-wrapped cat or into a group (#7639)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"command cat <<IN | bash\ngh x\nIN",
+		"command -p cat <<<'gh x' | bash",
+		"command -p -- cat <<<'gh x' | bash",
+		"cat() { :; }; command cat <<<'gh x' | bash",
+		"cat <<IN | (bash)\ngh x\nIN",
+		"cat <<IN | { bash; }\ngh x\nIN",
+	])("reads the script bash takes from %j", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it.each([
+		"command() { :; }; command cat <<<'gh x' | bash",
+		"builtin cat <<<'gh x' | bash",
+		"command -v cat <<<'gh x' | bash",
+	])("leaves %j unread, the wrapper not running cat", (command) => {
+		expect(words(command)).not.toContain("gh x");
+	});
+});
+
 describe("a stdin a compound or a called function hands the shell inside it (#6660)", () => {
 	it.each([
 		"{ bash; } <<IN\ngh x\nIN",
@@ -259,34 +283,43 @@ describe("a -c script's caller scope takes the launch's own allexport (#6995)", 
 describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
 	it.each([
 		[
-			`a=(gh pr create --fill); "${braced("a[@]")}"`,
+			`a=(gh pr create --fill); "${dollarBrace("a[@]")}"`,
 			["gh", "pr", "create", "--fill"],
 		],
 		[
-			`a=(gh pr create --fill); ${braced("a[@]")}`,
+			`a=(gh pr create --fill); ${dollarBrace("a[@]")}`,
 			["gh", "pr", "create", "--fill"],
 		],
 		["a=(gh pr create); $a x", ["gh", "x"]],
 		['a=(gh pr create); "$a" x', ["gh", "x"]],
 		[`a=(gh pr create); "\${a[0]}" x`, ["gh", "x"]],
 		[`a=(x gh); "\${a[1]}" pr`, ["gh", "pr"]],
-		[`a=(gh "pr x" create); "${braced("a[@]")}"`, ["gh", "pr x", "create"]],
-		[`a=(gh); a+=(pr create); "${braced("a[@]")}"`, ["gh", "pr", "create"]],
 		[
-			`declare -a a=(gh pr); "${braced("a[@]")}" create`,
+			`a=(gh "pr x" create); "${dollarBrace("a[@]")}"`,
+			["gh", "pr x", "create"],
+		],
+		[
+			`a=(gh); a+=(pr create); "${dollarBrace("a[@]")}"`,
 			["gh", "pr", "create"],
 		],
-		[`s=pr; a=(gh "$s" create); "${braced("a[@]")}"`, ["gh", "pr", "create"]],
+		[
+			`declare -a a=(gh pr); "${dollarBrace("a[@]")}" create`,
+			["gh", "pr", "create"],
+		],
+		[
+			`s=pr; a=(gh "$s" create); "${dollarBrace("a[@]")}"`,
+			["gh", "pr", "create"],
+		],
 		['x="gh pr create --fill"; $x', ["gh", "pr", "create", "--fill"]],
 		["x=gh; $x pr create", ["gh", "pr", "create"]],
 		[
-			`a=(gh pr); command "${braced("a[@]")}" create`,
+			`a=(gh pr); command "${dollarBrace("a[@]")}" create`,
 			["command", "gh", "pr", "create"],
 		],
 		["x=gh; env A=1 $x pr", ["env", "A=1", "gh", "pr"]],
 		["x=pr; gh $x create --fill", ["gh", "pr", "create", "--fill"]],
 		[
-			`a=(pr create); gh "${braced("a[@]")}" --fill`,
+			`a=(pr create); gh "${dollarBrace("a[@]")}" --fill`,
 			["gh", "pr", "create", "--fill"],
 		],
 		['x="pr create"; gh "$x"', ["gh", "pr create"]],
@@ -303,13 +336,13 @@ describe("the walk reads a command held in an array or a variable as the words b
 	});
 
 	it.each([
-		`a=(gh pr *); "${braced("a[@]")}"`,
-		`a=(gh pr {x,y}); "${braced("a[@]")}"`,
-		`a=($(x) y); "${braced("a[@]")}"`,
-		`a=(gh "$u"); "${braced("a[@]")}"`,
-		`a=(gh); a=(git); "${braced("a[@]")}"`,
-		`a+=(pr create); "${braced("a[@]")}"`,
-		`a=(gh); a[1]=pr; "${braced("a[@]")}"`,
+		`a=(gh pr *); "${dollarBrace("a[@]")}"`,
+		`a=(gh pr {x,y}); "${dollarBrace("a[@]")}"`,
+		`a=($(x) y); "${dollarBrace("a[@]")}"`,
+		`a=(gh "$u"); "${dollarBrace("a[@]")}"`,
+		`a=(gh); a=(git); "${dollarBrace("a[@]")}"`,
+		`a+=(pr create); "${dollarBrace("a[@]")}"`,
+		`a=(gh); a[1]=pr; "${dollarBrace("a[@]")}"`,
 		`a=(gh "pr x"); $a; "\${a[1]}"`,
 		`"\${b[@]}" pr`,
 		'x="gh pr"; "$x" create',
@@ -324,15 +357,16 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("resolves each element of an array of several elements, which bash splits (#6827)", () => {
 		expect(
-			walkMap(`a=(.git x); rm -rf ${braced("a[*]")} "${braced("a[@]")}"`, (c) =>
-				c.words.slice(2).map((w) => c.resolveWord(w)),
+			walkMap(
+				`a=(.git x); rm -rf ${dollarBrace("a[*]")} "${dollarBrace("a[@]")}"`,
+				(c) => c.words.slice(2).map((w) => c.resolveWord(w)),
 			).at(-1),
 		).toEqual([".git", "x", ".git", "x"]);
 	});
 
 	it("unwraps a wrapper to the head its array expands to (#6827)", () => {
 		expect(
-			walkMap(`a=(gh pr); nohup "${braced("a[@]")}" create`, (c) =>
+			walkMap(`a=(gh pr); nohup "${dollarBrace("a[@]")}" create`, (c) =>
 				c.runs().map((r) => r.words.map((w) => literal(w, c.spans).text)),
 			).at(-1),
 		).toEqual([["gh", "pr", "create"]]);
@@ -340,7 +374,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("splits an array expansion eval runs into its elements (#6827)", () => {
 		expect(
-			walkMap(`a=(gh pr create); eval "${braced("a[@]")}"`, (c) =>
+			walkMap(`a=(gh pr create); eval "${dollarBrace("a[@]")}"`, (c) =>
 				c.words.map((w) => settledWordText(w, c.spans, c.settleWord)),
 			).at(-1),
 		).toEqual(["eval", "gh", "pr", "create"]);
@@ -349,11 +383,11 @@ describe("the walk reads a command held in an array or a variable as the words b
 	it("reads the eval text of a run, marked unread where a word cannot be read in full (#6866)", () => {
 		expect(
 			descended(
-				`a=(gh pr create); eval "${braced("a[@]")}"; eval "$u"; ls`,
+				`a=(gh pr create); eval "${dollarBrace("a[@]")}"; eval "$u"; ls`,
 			).slice(-3),
 		).toEqual([
 			{ inner: ["gh pr create"], unread: false },
-			{ inner: [braced("")], unread: true },
+			{ inner: [dollarBrace("")], unread: true },
 			{ inner: [], unread: false },
 		]);
 	});
@@ -361,9 +395,9 @@ describe("the walk reads a command held in an array or a variable as the words b
 	it.each([
 		[
 			`IFS=:; y='a::b'; x=gh; eval "$x pr create" $y`,
-			`gh pr create ${braced("")}`,
+			`gh pr create ${dollarBrace("")}`,
 		],
-		["IFS=:; y='pr::create'; eval gh $y", `gh ${braced("")}`],
+		["IFS=:; y='pr::create'; eval gh $y", `gh ${dollarBrace("")}`],
 		["IFS=:; y='pr:create'; eval gh $y", "gh pr create"],
 	])("reads %s's eval text as %j (#6845)", (command, text) => {
 		expect(scriptTexts(command).at(-1)).toEqual([text]);

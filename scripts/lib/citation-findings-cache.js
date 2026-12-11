@@ -32,8 +32,8 @@ const { malformedAnswerError } = require("./outcome-error.js");
  * @typedef {{version: string, stamp: string, fullStamp: string, issues: Record<string, Entry>}} Cache
  * @typedef {object} Scanner
  * @property {string} version
- * @property {(text: string) => Finding|null} body
- * @property {(text: string) => Finding|null} comment
+ * @property {(text: string, hostIssue: number) => Finding|null} body
+ * @property {(text: string, hostIssue: number) => Finding|null} comment
  * @typedef {object} Deps
  * @property {string} file
  * @property {() => Promise<{issues: IssueRow[], comments: CommentRow[]}>} readAll
@@ -288,7 +288,7 @@ function rescanIssue(issues, row, scan) {
 	const entry = issues[row.number] ?? { title: "", url: "", comments: {} };
 	entry.title = row.title;
 	entry.url = row.html_url;
-	const found = scan.body(row.body ?? "");
+	const found = scan.body(row.body ?? "", row.number);
 	if (found) entry.body = found;
 	else delete entry.body;
 	issues[row.number] = entry;
@@ -301,7 +301,7 @@ function rescanIssue(issues, row, scan) {
  */
 function rescanComment(issues, row, scan) {
 	const n = commentIssue(row);
-	const found = scan.comment(row.body ?? "");
+	const found = scan.comment(row.body ?? "", Number(n));
 	const entry = issues[n];
 	if (found) {
 		const kept = entry ?? { title: "", url: "", comments: {} };

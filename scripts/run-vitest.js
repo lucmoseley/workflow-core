@@ -7,12 +7,12 @@ const {
 	gitBinary,
 	gitSpawnOptions,
 	GIT_TIMEOUT_MS,
+	repoRoot,
 } = require("./lib/git.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {
-	repoRoot,
 	FULL_CAUSES,
 	DEFAULT_SUITE,
 	recordFailure,
@@ -170,13 +170,8 @@ const {
 	noCacheRefusal,
 	npmSwallowedRefusal,
 } = require("./lib/launch-route.js");
-const { envNumber } = require("./lib/env-number.mts");
 
-// #1115 guess: about 6x the longest test measured there
-const STALL_MS = 300_000;
-const STALL_ENV = "WFC_TEST_STALL_MS";
-
-const stallMs = () => envNumber(STALL_ENV, STALL_MS, { allowZero: true });
+const { STALL_ENV, stallMs } = inflight;
 
 const TREE_ROOT = worktreeRoot();
 
@@ -260,33 +255,54 @@ function openLog(file, { fs: fsImpl = fs } = {}) {
 }
 
 /**
- * @param {{ module: string, stage: string }[]} rows
+ * @param {InflightRecord} record
+ * @returns {"open"|"teardown"|"ending"|"before"}
+ */
+function whereStopped(record) {
+	if (record.open.length > 0) return "open";
+	if (record.teardown !== null) return "teardown";
+	return record.finished.length > 0 ? "ending" : "before";
+}
+
+/**
+ * @param {InflightRecord} record
  * @param {number} ms
  * @param {string} root
  */
-function buildStallReport(rows, ms, root) {
+function buildStallReport(record, ms, root) {
 	const seconds = Math.round(ms / 1000);
 	const lines = [
 		"",
 		`SUITE STALLED — no output or test event for ${seconds}s, so the run was killed.`,
 		"",
 	];
-	if (rows.length > 0) {
+	const stopped = whereStopped(record);
+	if (stopped === "open") {
 		lines.push("Started and never finished:");
-		for (const row of rows)
+		for (const row of record.open)
 			lines.push(`  ${path.relative(root, row.module)} — ${row.stage}`);
+	} else if (stopped === "teardown") {
+		lines.push(
+			`Every file had finished: the stall is in teardown, after the summary, at: ${record.teardown}.`,
+		);
+	} else if (stopped === "ending") {
+		lines.push(
+			"Every file had finished: the stall is between the last file and the",
+			"run's end, before teardown began.",
+		);
 	} else {
 		lines.push(
 			"No module was recorded as in flight, so the stall is before the first",
 			"file was queued or the in-flight reporter could not write.",
 		);
 	}
+	const culprit = stopped === "open" ? "file above" : "step above";
 	lines.push(
 		"",
 		"This is a STOPPED run, not a slow one. The usual cause is a synchronous",
 		"call that never returns — vitest cannot time one out, because its own",
 		"timeouts run on the event loop that call never yields to. Reach for the",
-		"blocking syscall in the file above, not for worker or memory settings.",
+		`blocking syscall in the ${culprit}, not for worker or memory settings.`,
 		`Raise or disable this silence watchdog with ${STALL_ENV}=<ms>, 0 to disable;`,
 		"the suite ceiling holds either way.",
 		"No partial result counts: once fixed, re-run the same command whole.",
@@ -310,11 +326,16 @@ function buildCeilingReport(record, { ceiling, elapsed, root, machine }) {
 		`${ceilingHeadline("vitest", { elapsed, ceiling })}; ${load}.`,
 		"",
 	];
-	if (record.open.length > 0) {
+	const stopped = whereStopped(record);
+	if (stopped === "open") {
 		lines.push("In flight:");
 		for (const row of record.open)
 			lines.push(`  ${rel(row.module)} — ${row.stage}`);
-	} else lines.push("No file was in flight.");
+	} else if (stopped === "teardown")
+		lines.push(
+			`No file was in flight: the run was in teardown, at: ${record.teardown}.`,
+		);
+	else lines.push("No file was in flight.");
 	const never = neverStarted(record);
 	if (never === null)
 		lines.push(
@@ -799,6 +820,7 @@ function runOnce(
 			suite: DEFAULT_SUITE,
 			inflight: record.open,
 			finished: record.finished,
+			...(record.teardown === null ? {} : { teardown: record.teardown }),
 			argv: launch.argv ?? [],
 			scope: buildLaunchScope(readLaunch(env)),
 			...(session ? { sessionId: session } : {}),
@@ -810,7 +832,7 @@ function runOnce(
 			const beat = inflight.lastBeat(inflightFile);
 			if (beat > since) return arm(beat);
 			const record = inflight.readRecord(inflightFile);
-			announce(buildStallReport(record.open, stall, target));
+			announce(buildStallReport(record, stall, target));
 			recordKill(
 				{
 					...killed(record),
@@ -901,7 +923,8 @@ function runOnce(
 			}
 			const finish = () => {
 				if (stream) {
-					process.stdout.write(`TEST LOG: ${path.relative(target, file)}\n`);
+					// #7658
+					process.stdout.write(`TEST LOG: ${file}\n`);
 					const run = {
 						log: file,
 						pid: process.pid,

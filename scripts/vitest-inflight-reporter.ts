@@ -8,10 +8,10 @@ import {
 import {
 	beat,
 	begin,
-	clear,
 	enter,
 	leave,
 	schedule,
+	tearingDown,
 } from "./lib/test-inflight.js";
 
 type SlowFile = import("./lib/test-file-timings.js").SlowFile;
@@ -98,7 +98,7 @@ export default class TestInflightReporter {
 	}
 
 	onTestRunEnd() {
-		clear(this.root);
+		tearingDown(this.root, "the reporters' end of run");
 		this.timings.save(process.env[TIMINGS_ENV]);
 		try {
 			fillRunReport({

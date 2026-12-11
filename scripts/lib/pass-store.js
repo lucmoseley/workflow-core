@@ -21,6 +21,7 @@ const {
 	isSameContent,
 } = require("./content-ids.js");
 const { caught } = require("./caught.js");
+const { UNPACED } = require("./test-inflight.js");
 const { readRunReach } = require("./code-edges.js");
 const { isScript, languageOf, pythonVersion } = require("./file-reach.js");
 const {
@@ -68,7 +69,8 @@ const CACHED_ENV = "WFC_PASS_STORE_CACHED";
  * @typedef {{file: string, source: Source, reads: string[]}} Cached
  * @typedef {{cached: Cached[], run: string[], refused: string[],
  *   notice: string|null}} Lookup
- * @typedef {{values?: Record<string, string>, rowless?: boolean}} Seams
+ * @typedef {{values?: Record<string, string>, rowless?: boolean,
+ *   pace?: import("./test-inflight.js").Pace}} Seams
  * @typedef {{base: Record<string, string>, python: () => string|null}} Values
  */
 
@@ -446,9 +448,12 @@ function gatherInputs(
 /**
  * @param {Run} run
  * @param {FileResult[]} files
- * @returns {RunInputs}
+ * @param {import("./test-inflight.js").Pace} [pace]
+ * @returns {RunInputs|null}
  */
-function readRunInputs(run, files) {
+function readRunInputs(run, files, pace = UNPACED) {
+	pace.beat();
+	if (pace.spent()) return null;
 	const reads = readManifestReads(
 		run.root,
 		files.map((f) => f.file),
@@ -459,16 +464,15 @@ function readRunInputs(run, files) {
 	const working = buildWorkingAt(run.root);
 	const steadyUnder = (/** @type {string} */ top) =>
 		isSteadyUnder(run.steadiness, top);
-	const gathered = files.map((f) =>
-		gatherInputs(f, {
-			run,
-			reads,
-			reach,
-			listings,
-			working,
-			steadyUnder,
-		}),
-	);
+	/** @type {Gathered[]} */
+	const gathered = [];
+	for (const f of files) {
+		gathered.push(
+			gatherInputs(f, { run, reads, reach, listings, working, steadyUnder }),
+		);
+		pace.beat();
+		if (pace.spent()) return null;
+	}
 	const edges = (/** @type {Gathered} */ g) =>
 		g.reached.flatMap((r) => r.edges);
 	const all = [
@@ -482,7 +486,17 @@ function readRunInputs(run, files) {
 			...g.reached.flatMap((r) => r.shadows),
 		]),
 	];
-	const ids = readWorkingIds(gitHasher(run.root), run.root, tried);
+	const hash = gitHasher(run.root);
+	const ids = readWorkingIds(
+		(args, input) => {
+			const out = hash(args, input);
+			pace.beat();
+			return out;
+		},
+		run.root,
+		tried,
+	);
+	if (pace.spent()) return null;
 	const steady = readSteady(run.steadiness, run.root, tried);
 	const { isSteady } = steady;
 	return {
@@ -656,7 +670,11 @@ function record(run, { storeRoot, err = process.stderr, ...seams }) {
 	/** @type {RunInputs|null} */
 	let inputs = null;
 	try {
-		inputs = readRunInputs(run, files);
+		inputs = readRunInputs(run, files, seams.pace);
+		if (inputs === null)
+			err.write(
+				"pass-store.js: recording outlasted the stall window, so this run records no pass (#7658)\n",
+			);
 	} catch (e) {
 		err.write(
 			`pass-store.js: this run's inputs will not read (${caught(e).message ?? e}), so it records no pass (#4790)\n`,

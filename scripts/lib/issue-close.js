@@ -4,7 +4,7 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
+const { ISSUE_VALUE_FLAGS, issueWord } = require("./gh-issue-ref.js");
 const { ghRuns, parseCommand } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 const { requiredGroup } = require("./regex-group.mts");
@@ -178,14 +178,6 @@ function abandoned(run, close) {
 /**
  * @param {Close} close
  * @param {string} text
- */
-function readIssue(close, text) {
-	if (!close.issue) close.issue = text.replace(/^\\/, "").replace(/^#/, "");
-}
-
-/**
- * @param {Close} close
- * @param {string} text
  * @param {boolean} known
  */
 const readReason = (close, text, known) => {
@@ -243,15 +235,20 @@ function scanClose(run, echoed, words, repo) {
 		comment: "",
 		commentHidden: false,
 	};
+	let urlRepo = "";
 	scanFlags(ISSUE_VALUE_FLAGS.close, words, (kind, { name, value }) => {
 		const { text, known } = literal(value, run.parsed.spans);
-		if (kind === "arg") readIssue(close, text);
-		else if (kind === "opt") CLOSE_READS.get(name)?.(close, text, known);
+		if (kind === "arg" && !close.issue) {
+			const ref = issueWord(value, run.parsed.spans);
+			close.issue = ref?.number ?? text.replace(/^\\/, "").replace(/^#/, "");
+			urlRepo = ref?.repo ?? "";
+		} else if (kind === "opt") CLOSE_READS.get(name)?.(close, text, known);
 		else if (kind === "dangling" && (name === "-r" || name === "--reason")) {
 			close.hasReason = true;
 			close.reasonHidden = true;
 		}
 	});
+	if (urlRepo) readRepo(close, urlRepo, true);
 	return close;
 }
 

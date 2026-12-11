@@ -1,5 +1,6 @@
 import { readAlreadyRedLines } from "./lib/already-red.js";
 import { caught } from "./lib/caught.js";
+import { repoRoot } from "./lib/git.js";
 import type { FileResult } from "./lib/pass-store.js";
 import { isRowlessRun, record as recordFileResults } from "./lib/pass-store.js";
 import { install, readAudits, remove } from "./lib/read-audit.js";
@@ -10,12 +11,19 @@ import type { Watch } from "./lib/run-steadiness.js";
 import { unwatchedRun, watchRun } from "./lib/run-steadiness.js";
 import { readLaunch, takeRunReport } from "./lib/suite-handoff.js";
 import {
+	beat,
+	INFLIGHT_ENV,
+	type Pace,
+	stallMs,
+	tearingDown,
+	UNPACED,
+} from "./lib/test-inflight.js";
+import {
 	FAIL_STORE,
 	failureRecoveryCommand,
 	markerFrom,
 	record,
 	recordFailure,
-	repoRoot,
 	storePath,
 } from "./lib/test-pass-marker.js";
 import { endOfRunTreeIdentity, format } from "./lib/tree-drift.js";
@@ -58,11 +66,31 @@ export function setup(project: {
 	vitestOfRun = isRunVitest(project?.vitest) ? project.vitest : null;
 }
 
+/* #7658 */
+const nameTeardownStep = (label: string) => {
+	if (process.env[INFLIGHT_ENV]) tearingDown(treeRoot, label);
+};
+
+function paceWithin(window: number): Pace {
+	if (!process.env[INFLIGHT_ENV]) return UNPACED;
+	const deadline = window
+		? performance.now() + window
+		: Number.POSITIVE_INFINITY;
+	return {
+		beat: () => beat(treeRoot),
+		spent: () => performance.now() > deadline,
+	};
+}
+
 /* `vitest` awaits the forks workers' exit only after globalSetup teardown, and
  * `pool` is private to it; its own later `close()` finds nothing left. #6357 */
 export async function teardown() {
+	nameTeardownStep("closing the worker pool (vitest-tree-watch.ts)");
 	await closePoolFirst();
 	runTeardown();
+	nameTeardownStep(
+		"vitest-temp-root.ts's teardown and vitest's own close, after vitest-tree-watch.ts's teardown",
+	);
 }
 
 async function closePoolFirst() {
@@ -119,17 +147,18 @@ function recordFiles(
 		clean: files.clean,
 		steadiness,
 	};
-	recordFileResults(
-		{ ...run, audits: readAuditsOrNone() },
-		{ storeRoot: root },
-	);
+	const pace = paceWithin(stallMs());
+	nameTeardownStep("reading the read audit (vitest-tree-watch.ts)");
+	const audits = readAuditsOrNone(pace);
+	nameTeardownStep("recording pass-store rows (vitest-tree-watch.ts)");
+	recordFileResults({ ...run, audits }, { storeRoot: root, pace });
 	return run;
 }
 
-function readAuditsOrNone() {
+function readAuditsOrNone(pace: Pace) {
 	if (auditDir === null) return null;
 	try {
-		return readAudits(auditDir, treeRoot);
+		return readAudits(auditDir, treeRoot, { pace });
 	} catch (e) {
 		process.stderr.write(
 			`vitest-tree-watch: the read audit will not read (${caught(e).message ?? e}), so no file records a row (#4916)\n`,
@@ -155,6 +184,7 @@ function reportFailure(
 
 // `vitest` calls `teardown()` with no arguments.
 export function runTeardown(rootOverride?: string | null) {
+	nameTeardownStep("recording the run's marker (vitest-tree-watch.ts)");
 	const { before, after, drifted, steadiness } = (
 		watch ?? unwatchedRun(treeRoot)
 	).close();
@@ -187,8 +217,15 @@ export function runTeardown(rootOverride?: string | null) {
 		const marker = markerFrom(before, after, drifted, buildMarkerRun());
 		const written = recordFailure(marker, { root });
 		recorded = recordFiles(marker, report.files, { steadiness, root });
-		if (root !== null)
+		if (root !== null) {
+			nameTeardownStep(
+				"naming failures already red on the base (vitest-tree-watch.ts)",
+			);
 			reportFailure(marker, root, written && rootOverride == null);
+		}
 	}
+	nameTeardownStep(
+		"keeping and removing the read audit (vitest-tree-watch.ts)",
+	);
 	disarmAudit(recorded);
 }

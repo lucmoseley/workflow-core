@@ -42,10 +42,17 @@ const BUILD_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} build <id> --at <
 const ACCEPT_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} accept <id> --sandbox <dir> [--json]`;
 const VERIFY_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} verify [<id>...] --at <rev> --node-modules <dir> [--scratch <dir>]`;
 const FREEZE_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} freeze [<id>...] --issues <dir>`;
+const COVERAGE_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} coverage`;
 
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
-	usage: `Usage: node ${scriptPath("arm-tasks.js")} (build <id> --at <rev> --to <dir> [--issues <dir>] [--node-modules <dir>] [--config-dir <dir>] [--known-good] [--hold <s>] | accept <id> --sandbox <dir> [--json] | verify [<id>...] --at <rev> --node-modules <dir> [--scratch <dir>] | freeze [<id>...] --issues <dir> | coverage)`,
+	usage: [
+		BUILD_USAGE,
+		ACCEPT_USAGE,
+		VERIFY_USAGE,
+		FREEZE_USAGE,
+		COVERAGE_USAGE,
+	].join("\n"),
 	commands: {
 		build: {
 			min: 1,
@@ -79,7 +86,7 @@ const CLI = {
 			usage: FREEZE_USAGE,
 			flags: { "--issues": "value" },
 		},
-		coverage: { usage: `Usage: node ${scriptPath("arm-tasks.js")} coverage` },
+		coverage: { usage: COVERAGE_USAGE },
 	},
 };
 

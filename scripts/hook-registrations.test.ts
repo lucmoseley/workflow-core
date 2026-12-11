@@ -141,6 +141,12 @@ const REGISTRATIONS: Registration[] = [
 	},
 	{
 		event: "UserPromptSubmit",
+		id: "scripts/mark-ruling-owed.mts",
+		matcher: null,
+		covers: [],
+	},
+	{
+		event: "UserPromptSubmit",
 		id: "scripts/mark-presence.js",
 		matcher: null,
 		covers: [],

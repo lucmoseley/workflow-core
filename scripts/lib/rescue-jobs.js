@@ -5,7 +5,7 @@ const path = require("node:path");
 const { readSeatListing } = require("./agent-liveness");
 const { envNumber } = require("./env-number.mts");
 const { caught } = require("./caught.js");
-const { usageRefusal } = require("./cli-args.js");
+const { printExitTo, usageRefusal } = require("./cli-args.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
 const { stopOn } = require("./claude-stop.js");
 const { dataOrNull, readJson, readText } = require("./file-read.js");
@@ -81,9 +81,9 @@ const STOP_USAGE =
  * @returns {never}
  */
 function refuseUsage(io, usage, msg) {
-	const e = usageRefusal(usage, `rescue-sessions: ${msg}`);
-	io.err(e.text);
-	return io.exit(e.code);
+	return io.exit(
+		printExitTo(io, usageRefusal(usage, `rescue-sessions: ${msg}`)),
+	);
 }
 
 /**

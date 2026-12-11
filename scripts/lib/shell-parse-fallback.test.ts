@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
 import { escapeRe } from "./regex-group.mts";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import type { GitWalkPorts, WalkPorts } from "./shell-parse.js";
 import {
 	asWritten,
@@ -308,7 +308,7 @@ describe("a quote the per-line fallback sees close inside a quoted $(…) (#6586
 	it.each([
 		['echo "$(cd /tmp && flock "a\nb" true)"'],
 		['echo "$(cd /tmp && echo `flock "a\nb" true`)"'],
-		[`echo "$(cd /tmp && echo ${braced('x:-`flock "a\nb" true`')})"`],
+		[`echo "$(cd /tmp && echo ${dollarBrace('x:-`flock "a\nb" true`')})"`],
 		['echo "$(cd /tmp && cat <<E\ndon\'t\nE\nflock "a\nb" true)"'],
 		['echo "$(cd /tmp && cat <<E\n`\nE\nflock "a\nb" true)"'],
 		['echo "$(cd /tmp && cat <<E\ndon\'t\nE\necho `flock "a\nb" true`)"'],

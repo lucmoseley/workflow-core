@@ -132,6 +132,22 @@ describe("title-first links", () => {
 		expect((await run([], stub)).status).toBe(1);
 	});
 
+	it("ignores a link to a comment on the issue it sits on, which cites no other issue, where a prose-led deep link to another issue still flags (#7696)", async () => {
+		const stub = stubGh([
+			{
+				number: 36,
+				body: `Findings: [research artefact](${URL_(36)}#issuecomment-51392).`,
+				comments: [
+					{
+						id: 5_150_208_441,
+						body: `Findings: [research artefact](${URL_(36)}#issuecomment-51392).`,
+					},
+				],
+			},
+		]);
+		expect((await run([], stub)).status).toBe(0);
+	});
+
 	it("ignores links to another repository's issues", async () => {
 		const stub = stubGh([
 			{

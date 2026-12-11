@@ -13,7 +13,7 @@ const { readFiringAlarms } = require("./lib/queue-alarms.js");
 const { liveQueueDeps } = require("./lib/queue-issue.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { stallTicketTender } = require("./lib/stall-ticket.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE = `usage: node ${scriptPath("supervise-landing.js")} [--tester <command>]`;

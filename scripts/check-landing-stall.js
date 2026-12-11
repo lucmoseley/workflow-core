@@ -14,7 +14,7 @@ const {
 } = require("./lib/queue-gauge.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 
 runCheck({
 	name: "landing-stall",

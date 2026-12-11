@@ -195,14 +195,15 @@ describe("the tee", () => {
 		expect(content).toContain("assertion diff here");
 	});
 
-	it("announces the log's path on stdout, so it is not write-only (mantahostels#1942's lesson)", async () => {
+	it("announces the log's absolute path on stdout, so it is not write-only and resolves from any worktree (mantahostels#1942's lesson, #7658)", async () => {
 		const { spawnFn } = spawnReturning({ code: 0 });
 		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 		try {
 			await main(WHOLE, { spawnFn, root: repo(), fs: fakeFs() });
-			expect(stdout.mock.calls.map((c) => String(c[0])).join("")).toContain(
-				"TEST LOG:",
-			);
+			const shown = /TEST LOG: (.+)/.exec(
+				stdout.mock.calls.map((c) => String(c[0])).join(""),
+			)?.[1];
+			expect(shown && path.isAbsolute(shown)).toBe(true);
 		} finally {
 			stdout.mockRestore();
 		}

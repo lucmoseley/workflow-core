@@ -134,7 +134,7 @@ Copy a row's exemplar, never the nearest file doing the same job (**Primitive**,
 | Building a hook's JSON output | `envelope` in `scripts/lib/hook-envelope.js` | `scripts/inject-compaction-count.js` | §G12 | Standards axis criterion |
 | A checker's outcome, report and exit | `runCheck` in `scripts/lib/check.js` and its five-outcome alphabet | `scripts/check-cli-args.js` | §N3, §N4 | Standards axis criterion |
 | Finding the host repository | `hostRoot()` in `scripts/lib/host-root.js` | `scripts/lib/common-dir-check.mts` | §0, its floor table | `scripts/check-host-root.js` |
-| Reading a program's command line | `scripts/lib/cli-args.js`, or `node:util`'s strict `parseArgs`; a fixable command line refuses as a `CliExit` (code 2; help 0): `parseOrExit` or `parseOrCode`, or after parsing `usageRefusal` with `exitWith` or `printExit` | `scripts/upgrade.js` | §0, its floor table | `scripts/check-cli-args.js` (reading only) |
+| Reading a program's command line | `scripts/lib/cli-args.js`, or `node:util`'s strict `parseArgs`; a fixable command line refuses as a `CliExit` (code 2; help 0): `parseOrExit` or `parseOrCode`, or after parsing `usageRefusal` with `exitWith` or `printExit`, or `printExitTo` where the program writes through a port | `scripts/upgrade.js` | §0, its floor table | `scripts/check-cli-args.js` (reading only) |
 | Reading a JSONL file or text | `readJsonl`, `parseJsonl` or, for a streamed line, `parseJsonlRow` in `scripts/lib/jsonl.js` | `scripts/lib/dispatch-ledger.js` | §0, its floor table | `scripts/check-jsonl-reads.js` |
 | Printing a `session-arbiter.js` command | `buildArbiterCommand`, or `buildArbiterCommandIn(env)` where the env is a port's, or `buildCoreFormArbiterCommand` where a measurement must read the same bytes in every host, in `scripts/lib/build-arbiter-command.js` | `scripts/lib/tracker-ops.js` | §0, its floor table | `scripts/check-arbiter-commands.js` |
 | Reading the clock | `now()` in `scripts/lib/clock.js` (re-exported by `scripts/lib/check.js`), pinned by `WFC_NOW`; for a guard core, a host port's `now(env)` handed its `ctx.env` | `scripts/check-history-trim.js`, `scripts/lib/sweep-fire-host.js` | §0, its floor table | `scripts/check-clock-copies.js` |
@@ -231,7 +231,7 @@ Where neither fits, remove the seam: create the dependency in place, and let the
 
 A homonym, a name for a different concept that happens to share a word, is outside the rule: `unreachableRemedy` at `scripts/lib/gh.js:356` names GitHub not answering, not the glossary's *Unreachable* page.
 
-The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:822`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:117`), never `parsePins` (#1373).
+The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:813`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:117`), never `parsePins` (#1373).
 
 ### §G9 · State kept between calls has one writer, or writers named for what each does to it — **judgement**
 

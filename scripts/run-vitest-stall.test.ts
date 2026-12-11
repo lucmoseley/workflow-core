@@ -66,6 +66,48 @@ describe("the stall watchdog", () => {
 		expect(said).toContain("slow.test.ts — running its tests");
 	});
 
+	it("calls a stall past the summary a teardown stall, naming its step (#7658)", async () => {
+		const root = repo();
+		const at = path.join(root, "run.inflight.json");
+		fs.writeFileSync(
+			at,
+			JSON.stringify({
+				open: [],
+				finished: [path.join(root, "a.test.ts")],
+				scheduled: [path.join(root, "a.test.ts")],
+				teardown: "recording pass-store rows (vitest-tree-watch.ts)",
+			}),
+		);
+
+		const { code, said } = await parked(root, at);
+
+		expect(code).toBe(1);
+		expect(said).toContain(
+			"the stall is in teardown, after the summary, at: recording pass-store rows (vitest-tree-watch.ts)",
+		);
+		expect(said).toContain("blocking syscall in the step above");
+		expect(said).not.toContain("before the first");
+		expect(readFailures({ root })[0]).toMatchObject({
+			stalled: true,
+			inflight: [],
+			teardown: "recording pass-store rows (vitest-tree-watch.ts)",
+		});
+	});
+
+	it("places a stall after every file but before teardown between the two (#7658)", async () => {
+		const root = repo();
+		const at = path.join(root, "run.inflight.json");
+		fs.writeFileSync(
+			at,
+			JSON.stringify({ open: [], finished: [path.join(root, "a.test.ts")] }),
+		);
+
+		const { said } = await parked(root, at);
+
+		expect(said).toContain("between the last file and the");
+		expect(said).not.toContain("before the first");
+	});
+
 	it("says so plainly when nothing was recorded, rather than implying an empty run", async () => {
 		const root = repo();
 

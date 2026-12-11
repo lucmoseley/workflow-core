@@ -6,7 +6,7 @@ const {
 	heresySpec,
 } = require("./lib/heresy-scan.js");
 const { runCheck } = require("./lib/check");
-const { braced } = require("./lib/shell-braced.mts");
+const { dollarBrace } = require("./lib/sh-quote.mts");
 
 const ARBITER = "session-arbiter\\.js";
 const NODE = "node +(?:--?[\\w=.-]+ +)*";
@@ -29,7 +29,7 @@ const LITERAL_PATH = new RegExp(
 );
 const BUILDER = "scripts/lib/build-arbiter-command.js";
 
-const FIX = `print it through ${TAG} from ${BUILDER}, its words bare, as scripts/lib/tracker-ops.js does: ${braced(`${TAG}\`release ${braced("path")}\``)}`;
+const FIX = `print it through ${TAG} from ${BUILDER}, its words bare, as scripts/lib/tracker-ops.js does: ${dollarBrace(`${TAG}\`release ${dollarBrace("path")}\``)}`;
 
 /** @param {import("./lib/heresy-scan.js").Program} program */
 function findHandSpelt(program) {

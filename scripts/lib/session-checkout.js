@@ -48,7 +48,11 @@ const { isSessionWorktreeDir, WORKTREES } = require("./worktree-dirs.js");
 const {
 	prune,
 	readReaped,
+	readStranded,
 	REAPED_RECORD,
+	renderSteps,
+	RestoreError,
+	restoreStranded,
 	writeHolder,
 } = require("./worktree-reaper.js");
 const { writeFd } = require("./write-fd.js");
@@ -431,7 +435,7 @@ function refuseLockout(dir) {
 /**
  * @param {string} cwd
  * @param {string} id
- * @returns {{ dir: string, seat: string, restored: boolean }}
+ * @returns {{ dir: string, seat: string, outcome: "standing" | "rebuilt" | "rebuilt with changes" }}
  */
 function reopen(cwd, id) {
 	const root = rootOf(cwd);
@@ -455,7 +459,7 @@ function reopen(cwd, id) {
 	const { seat, dir } = found;
 	if (fs.existsSync(dir)) {
 		refuseLockout(dir);
-		return { dir, seat, restored: false };
+		return { dir, seat, outcome: "standing" };
 	}
 	if (!reaped)
 		throw new CheckoutError(
@@ -463,8 +467,29 @@ function reopen(cwd, id) {
 		);
 	prune(root);
 	addWorktree(root, dir, reaped.head);
+	const outcome = restoreSaved(dir, readStranded(common, reaped));
 	refuseLockout(dir);
-	return { dir, seat, restored: true };
+	return { dir, seat, outcome };
+}
+
+/**
+ * @param {string} dir
+ * @param {import("./worktree-reaper.js").SavedChanges | null} saved
+ * @returns {"rebuilt" | "rebuilt with changes"}
+ */
+function restoreSaved(dir, saved) {
+	if (!saved) return "rebuilt";
+	try {
+		return restoreStranded(dir, saved).length > 0
+			? "rebuilt with changes"
+			: "rebuilt";
+	} catch (err) {
+		if (!(err instanceof RestoreError)) throw err;
+		throw new CheckoutError(
+			`rebuilt ${dir}, but the uncommitted changes the reaper archived would not go back (${err.message}) — restore them with \`${renderSteps(err.unrestored)}\`, then reopen again to attach`,
+			{ cause: err },
+		);
+	}
 }
 
 module.exports = { cut, land, launchDir, reopen };

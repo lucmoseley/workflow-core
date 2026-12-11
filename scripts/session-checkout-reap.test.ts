@@ -697,33 +697,33 @@ it("removes a landed tree no job names with no record line, and leaves a tree st
 	expect(fs.existsSync(unnamed)).toBe(false);
 });
 
-describe("stranded trees past the keep window (#7478)", () => {
-	const ticketStates = () => path.join(tmp, "ticket-states");
-	const setTicket = (n: number, state = "CLOSED") =>
-		fs.appendFileSync(ticketStates(), `${n} ${state}\n`);
-	const reapWithTracker = (ahead: number, ...flags: string[]) => {
-		const ghStub = path.join(tmp, "gh");
-		fs.writeFileSync(
-			ghStub,
-			`#!/bin/sh\n[ "$1 $2" = "issue view" ] || exit 1\nawk -v n="$3" '$1 == n { print $2 }' ${ticketStates()}\n`,
-		);
-		fs.chmodSync(ghStub, 0o755);
-		fs.mkdirSync(path.join(main, ".claude"), { recursive: true });
-		fs.writeFileSync(
-			path.join(main, ".claude", "workflow-core.json"),
-			JSON.stringify({ tracker: "o/r" }),
-		);
-		vi.setSystemTime(Date.now() + ahead);
-		try {
-			return run(["reap", ...flags], { WFC_GH: ghStub });
-		} finally {
-			vi.useRealTimers();
-			vi.useFakeTimers({ toFake: ["Date"] });
-		}
-	};
-	const commonDir = () =>
-		git(main, "rev-parse", "--path-format=absolute", "--git-common-dir");
+const ticketStates = () => path.join(tmp, "ticket-states");
+const setTicket = (n: number, state = "CLOSED") =>
+	fs.appendFileSync(ticketStates(), `${n} ${state}\n`);
+const reapWithTracker = (ahead: number, ...flags: string[]) => {
+	const ghStub = path.join(tmp, "gh");
+	fs.writeFileSync(
+		ghStub,
+		`#!/bin/sh\n[ "$1 $2" = "issue view" ] || exit 1\nawk -v n="$3" '$1 == n { print $2 }' ${ticketStates()}\n`,
+	);
+	fs.chmodSync(ghStub, 0o755);
+	fs.mkdirSync(path.join(main, ".claude"), { recursive: true });
+	fs.writeFileSync(
+		path.join(main, ".claude", "workflow-core.json"),
+		JSON.stringify({ tracker: "o/r" }),
+	);
+	vi.setSystemTime(Date.now() + ahead);
+	try {
+		return run(["reap", ...flags], { WFC_GH: ghStub });
+	} finally {
+		vi.useRealTimers();
+		vi.useFakeTimers({ toFake: ["Date"] });
+	}
+};
+const commonDir = () =>
+	git(main, "rev-parse", "--path-format=absolute", "--git-common-dir");
 
+describe("stranded trees past the keep window (#7478)", () => {
 	beforeEach(() => fs.writeFileSync(ticketStates(), ""));
 
 	it("archives a dirty tree whose ticket closed, leaving a ref and archive that restore it", () => {
@@ -938,6 +938,78 @@ describe("reopen", () => {
 		expect(r.stderr).toContain(
 			`\`git -C ${tree} checkout origin/main -- .claude/settings.json\``,
 		);
+		expect(fs.existsSync(attachLog)).toBe(false);
+	});
+
+	const archiveDirty = (id: string, name: string, ticket: number) => {
+		const tree = cut(name);
+		const head = git(tree, "rev-parse", "HEAD");
+		fs.writeFileSync(path.join(tree, "package.json"), '{"edited":1}\n');
+		fs.mkdirSync(path.join(tree, "new"));
+		fs.writeFileSync(path.join(tree, "new", "half.txt"), "half done");
+		recordJob(id, tree, "done", Date.now());
+		setTicket(ticket);
+		const r = reapWithTracker(4 * DAY);
+		expect(r.stderr).toContain(`archived stranded worktree: ${name}`);
+		expect(fs.existsSync(tree)).toBe(false);
+		return {
+			tree,
+			head,
+			archive: path.join(commonDir(), "wfc-stranded", name),
+		};
+	};
+
+	it("rebuilds a tree the reaper archived dirty with its saved changes and untracked files, then attaches (#7622)", () => {
+		const { tree, head } = archiveDirty("dty622", "implement-21-a", 21);
+
+		const r = reopen("dty622");
+
+		expect(r.status, r.stderr).toBe(3);
+		expect(r.stderr).toContain(
+			`rebuilt ${tree} at its recorded sha, with the uncommitted changes the reaper archived`,
+		);
+		expect(git(tree, "rev-parse", "HEAD")).toBe(head);
+		expect(fs.readFileSync(path.join(tree, "package.json"), "utf8")).toBe(
+			'{"edited":1}\n',
+		);
+		expect(fs.readFileSync(path.join(tree, "new", "half.txt"), "utf8")).toBe(
+			"half done",
+		);
+		expect(attached()).toBe(`${seat} attach dty622`);
+	});
+
+	it("names the restore left to do when an archived tree's saved changes will not go back, attaching nothing (#7622)", () => {
+		const { tree, archive } = archiveDirty("brk622", "implement-22-b", 22);
+		const tarball = path.join(archive, "untracked.tar");
+		fs.writeFileSync(tarball, "not a tar");
+
+		const r = reopen("brk622");
+
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			`rebuilt ${tree}, but the uncommitted changes the reaper archived would not go back (tar:`,
+		);
+		expect(r.stderr).toContain(
+			`restore them with \`tar -xf ${tarball} -C ${tree}\`, then reopen again to attach`,
+		);
+		expect(fs.readFileSync(path.join(tree, "package.json"), "utf8")).toBe(
+			'{"edited":1}\n',
+		);
+		expect(fs.existsSync(attachLog)).toBe(false);
+	});
+
+	it("names both restore steps when an archived tree's patch will not apply, attaching nothing (#7622)", () => {
+		const { tree, archive } = archiveDirty("pat622", "implement-23-c", 23);
+		const patch = path.join(archive, "changes.patch");
+		fs.writeFileSync(patch, "not a patch\n");
+
+		const r = reopen("pat622");
+
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			`restore them with \`git -C ${tree} apply ${patch} && tar -xf ${path.join(archive, "untracked.tar")} -C ${tree}\`, then reopen again to attach`,
+		);
+		expect(fs.existsSync(path.join(tree, "new", "half.txt"))).toBe(false);
 		expect(fs.existsSync(attachLog)).toBe(false);
 	});
 

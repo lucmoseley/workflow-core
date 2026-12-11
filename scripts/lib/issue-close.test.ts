@@ -224,6 +224,27 @@ describe("the close it denies", () => {
 		expect(calls.every((c) => c.startsWith("issue view 12 "))).toBe(true);
 	});
 
+	it("denies a close naming the issue by URL, reading the URL's repo over any -R (#7680)", () => {
+		const url = "https://github.com/acme/tracker/issues/12";
+		for (const command of [
+			`gh issue close ${url} --comment done`,
+			`gh issue close "${url}"`,
+			`gh issue close ${url} -R other/repo`,
+			`gh -R other/repo issue close ${url}`,
+		]) {
+			calls = [];
+			expect(verdict(command), command).toBe("deny");
+			expect(calls.length, command).toBeGreaterThan(0);
+			expect(
+				calls.every(
+					(c) =>
+						c.startsWith("issue view 12 ") && c.endsWith("--repo acme/tracker"),
+				),
+				command,
+			).toBe(true);
+		}
+	});
+
 	it("reads a --duplicate-of value as the duplicate, not a second issue closed (#2920)", () => {
 		expect(verdict("gh issue close 5 --duplicate-of 999")).toBe("deny");
 		expect(verdict("gh issue close --duplicate-of 999 5")).toBe("deny");
@@ -1526,11 +1547,15 @@ describe("the repo a close names", () => {
 		it("stands down for an issue on a repo other than the tracker", () => {
 			writeTracker({ tracker: "lucmoseley/workflow-core" });
 			expect(cardClose("gh issue close 12 --repo owner/other")).toBe("allow");
+			expect(
+				cardClose("gh issue close https://github.com/owner/other/issues/12"),
+			).toBe("allow");
 		});
 
 		it("still refuses the tracker's own issue, however the repo is spelled", () => {
 			writeTracker({ tracker: "lucmoseley/workflow-core" });
 			for (const command of [
+				"gh issue close https://github.com/lucmoseley/workflow-core/issues/12",
 				"gh issue close 12 --repo lucmoseley/workflow-core",
 				"gh issue close 12 -R LucMoseley/Workflow-Core",
 				"gh issue close 12 --repo github.com/lucmoseley/workflow-core",
@@ -1735,6 +1760,7 @@ describe("the fail-opens it records", () => {
 		for (const command of [
 			"gh issue close $ISSUE",
 			'gh issue close "$ISSUE"',
+			"gh issue close acme/tracker#12",
 		]) {
 			faults = [];
 			expect(verdict(command), command).toBe("allow");

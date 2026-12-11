@@ -17,8 +17,7 @@ import {
 import { stubGhScript } from "./gh-stub.ts";
 import { loadCores } from "./guard-core-load.js";
 import { readRuleText } from "./rule-text.js";
-import { shellQuote } from "./sh-quote.mts";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace, shellQuote } from "./sh-quote.mts";
 
 branchPublishFixture("read-only");
 
@@ -46,33 +45,33 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
-		`a=(gh pr); "${braced("a[@]")}" create --fill`,
-		`a=(gh pr); ${braced("a[@]")} create --fill`,
-		`a=(gh pr); a+=(create); "${braced("a[@]")}"`,
-		`a=(gh pr); eval "${braced("a[@]")}" create --fill`,
+		`a=(gh pr); "${dollarBrace("a[@]")}" create --fill`,
+		`a=(gh pr); ${dollarBrace("a[@]")} create --fill`,
+		`a=(gh pr); a+=(create); "${dollarBrace("a[@]")}"`,
+		`a=(gh pr); eval "${dollarBrace("a[@]")}" create --fill`,
 		'x="gh pr create --fill"; $x',
 		'x="gh pr create --fill"; eval "$x"',
 		'eval "gh pr create --fill"',
 		'x="gh pr create --fill"; bash -c "$x"',
-		`a=(gh pr); command "${braced("a[@]")}" create --fill`,
-		`a=(gh pr); env "${braced("a[@]")}" create --fill`,
-		`a=(gh pr); sudo "${braced("a[@]")}" create --fill`,
-		`a=(gh pr); nohup "${braced("a[@]")}" create --fill`,
+		`a=(gh pr); command "${dollarBrace("a[@]")}" create --fill`,
+		`a=(gh pr); env "${dollarBrace("a[@]")}" create --fill`,
+		`a=(gh pr); sudo "${dollarBrace("a[@]")}" create --fill`,
+		`a=(gh pr); nohup "${dollarBrace("a[@]")}" create --fill`,
 		"x=gh; command $x pr create --fill",
 		"x=pr; gh $x create --fill",
-		`a=(pr create); gh "${braced("a[@]")}" --fill`,
-		`a=(gh pr create); command "${braced("a[@]")}"`,
-		`a=(gh pr create); nohup "${braced("a[@]")}"`,
+		`a=(pr create); gh "${dollarBrace("a[@]")}" --fill`,
+		`a=(gh pr create); command "${dollarBrace("a[@]")}"`,
+		`a=(gh pr create); nohup "${dollarBrace("a[@]")}"`,
 		`a=(gh pr create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
-		`a=(gh pr); a+=(create); command "${braced("a[@]")}"`,
-		`a=(gh pr); a+=(create); nohup "${braced("a[@]")}"`,
+		`a=(gh pr); a+=(create); command "${dollarBrace("a[@]")}"`,
+		`a=(gh pr); a+=(create); nohup "${dollarBrace("a[@]")}"`,
 		`a=(gh pr); a+=(create); "\${a[0]}" "\${a[1]}" "\${a[2]}"`,
 		'x="gh pr create"; command $x',
 		'x="1 gh pr create --fill"; env A=$x',
 		'x="1 gh pr create --fill"; sudo B=$x',
 		'x="gh pr create --fill"; xargs $x',
-		`x=pr; gh ${braced("x:-zz")} create --fill`,
-		`x=gh; ${braced("x:-zz")} pr create --fill`,
+		`x=pr; gh ${dollarBrace("x:-zz")} create --fill`,
+		`x=gh; ${dollarBrace("x:-zz")} pr create --fill`,
 	])(
 		"%s, a command held in an array or a variable (#6818, #6827, #7042)",
 		(command) => {
@@ -176,7 +175,7 @@ describe("a pull request is denied", () => {
 
 	it.each([
 		`eval 'x="gh pr create --fill"'; $x`,
-		`eval 'a=(gh pr)'; "${braced("a[@]")}" create --fill`,
+		`eval 'a=(gh pr)'; "${dollarBrace("a[@]")}" create --fill`,
 		`eval 'eval "x=\\"gh pr create --fill\\""'; $x`,
 		`x="gh pr create --fill"; y=1 eval 'y=2'; $x`,
 		`x="gh pr create --fill"; eval '$x; x=1'`,
@@ -248,12 +247,12 @@ describe("a pull request is denied", () => {
 	it.each([
 		"$u gh pr create",
 		"eval $1 gh pr create",
-		`$u ${braced("v")} gh pr create --fill`,
+		`$u ${dollarBrace("v")} gh pr create --fill`,
 		"timeout 30 $u gh pr create",
 		"$(true) gh pr create",
 		"x=; $x gh pr create",
-		`${braced(`u:-${braced("v")}`)} gh pr create`,
-		`${braced("u:-")} gh pr create`,
+		`${dollarBrace(`u:-${dollarBrace("v")}`)} gh pr create`,
+		`${dollarBrace("u:-")} gh pr create`,
 		`bash -c '$u gh pr create'`,
 		`bash -c 'x=; $x gh pr create'`,
 		`bash -c 'x=$(true); $x gh pr create'`,
@@ -262,15 +261,15 @@ describe("a pull request is denied", () => {
 	});
 
 	it.each([
-		`a=(gh pr create); x="${braced("a[*]")}"; $x`,
-		`a=(gh pr create); x=${braced("a[*]")}; eval "$x"`,
+		`a=(gh pr create); x="${dollarBrace("a[*]")}"; $x`,
+		`a=(gh pr create); x=${dollarBrace("a[*]")}; eval "$x"`,
 	])("%s, a command copied from an array into a scalar (#6832)", (command) => {
 		expect(denial(command)).toContain("opens a pull request");
 	});
 
 	it.each([
 		'read IFS <<< ""; x="gh pr create --fill"; $x',
-		`read IFS; a=(gh pr create); ${braced("a[@]")}`,
+		`read IFS; a=(gh pr create); ${dollarBrace("a[@]")}`,
 	])(
 		"%s, a split head under an IFS the walk lost track of (#6832)",
 		(command) => {
@@ -605,8 +604,8 @@ describe("what it leaves alone on gh", () => {
 		"x=echo; $x gh pr create",
 		'"$u" gh pr create',
 		"a$u gh pr create",
-		`${braced("u:-x")} gh pr create`,
-		`${braced("u-echo")} gh pr create`,
+		`${dollarBrace("u:-x")} gh pr create`,
+		`${dollarBrace("u-echo")} gh pr create`,
 		"$((0)) gh pr create",
 		`bash -c 'x=echo; $x gh pr create'`,
 	])("%s, a head that cannot expand to nothing (#7209, #7277)", (command) => {
@@ -624,8 +623,8 @@ describe("what it leaves alone on gh", () => {
 		`x="gh pr create --fill"; bash -c '$x'`,
 		`bash -c 'x="gh pr view 1"; $x'`,
 		`x="gh pr create --fill"; x+=" --help" eval '$x'`,
-		`x=gh; ${braced("x:+echo")} pr create --fill`,
-		`x=pr; gh $x ${braced("x:+view")} 12`,
+		`x=gh; ${dollarBrace("x:+echo")} pr create --fill`,
+		`x=pr; gh $x ${dollarBrace("x:+view")} 12`,
 		'IFS=:; x="gh pr create --fill"; $x',
 		'IFS=; x="gh pr create --fill"; $x',
 		"y=view; gh pr $y 12",

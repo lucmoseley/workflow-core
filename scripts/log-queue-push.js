@@ -7,7 +7,7 @@ const { parseQueuePushes, REMOTE } = require("./lib/landing-refs.js");
 const { runPrePushGate } = require("./lib/pre-push-gate.js");
 const { logEnqueue, queueLogFile } = require("./lib/queue-log.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE = `usage: node ${scriptPath("log-queue-push.js")} <remote>

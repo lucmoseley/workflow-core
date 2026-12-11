@@ -45,6 +45,7 @@ const {
 } = require("./orphan-filings.js");
 const { pidLock } = require("./pid-lock.js");
 const { requiredGroup } = require("./regex-group.mts");
+const { shellQuote } = require("./sh-quote.mts");
 const {
 	readJobCwds,
 	worktreeHolding,
@@ -74,8 +75,10 @@ const UNREAD_EDITS = "\0unread";
 /**
  * @typedef {{ dir: string, idleMs: number, last: string, dirty: number,
  *   unlanded: number, filed: string | null, unread: string | null }} UnfinishedTree
- * @typedef {{ path: string, ref: string, head: string, patch: string | null,
- *   untracked: string | null, idleMs: number, at: string }} ArchivedTree
+ * @typedef {{ patch: string | null, untracked: string | null }} SavedChanges
+ * @typedef {{ program: "git" | "tar", args: string[] }} RestoreStep
+ * @typedef {SavedChanges & { path: string, ref: string, head: string,
+ *   idleMs: number, at: string }} ArchivedTree
  * @typedef {{ removed: string[], archived: ArchivedTree[], unfinished: UnfinishedTree[], unregistered: string[],
  *   pruned: string[], strays: string[], stores: string[], failed: string[],
  *   fetchFailed: string | null }} Reaped
@@ -489,6 +492,84 @@ function readReaped(record, id) {
 	return last;
 }
 
+/** @param {unknown} v @returns {v is string | null} */
+const isSavedPath = (v) => v === null || typeof v === "string";
+
+/**
+ * @param {string} common @param {ReapedTree} reaped
+ * @returns {SavedChanges | null}
+ */
+function readStranded(common, reaped) {
+	for (const r of readJsonl(path.join(common, STRANDED_RECORD))?.rows ?? []) {
+		const { patch, untracked } = r;
+		if (
+			r.path === reaped.path &&
+			r.head === reaped.head &&
+			r.at === reaped.at &&
+			isSavedPath(patch) &&
+			isSavedPath(untracked)
+		)
+			return { patch, untracked };
+	}
+	return null;
+}
+
+/**
+ * @param {string} dir @param {SavedChanges} saved
+ * @returns {RestoreStep[]}
+ */
+function buildRestoreSteps(dir, { patch, untracked }) {
+	/** @type {RestoreStep[]} */
+	const steps = [];
+	if (patch) steps.push({ program: "git", args: ["-C", dir, "apply", patch] });
+	if (untracked)
+		steps.push({ program: "tar", args: ["-xf", untracked, "-C", dir] });
+	return steps;
+}
+
+/** @param {RestoreStep[]} steps */
+const renderSteps = (steps) =>
+	steps
+		.map(({ program, args }) => [program, ...args].map(shellQuote).join(" "))
+		.join(" && ");
+
+class RestoreError extends Error {
+	/**
+	 * @param {string} message
+	 * @param {{ unrestored: RestoreStep[] }} how
+	 */
+	constructor(message, { unrestored }) {
+		super(message);
+		this.unrestored = unrestored;
+	}
+}
+
+/**
+ * @param {string} dir @param {SavedChanges} saved
+ * @returns {RestoreStep[]}
+ */
+function restoreStranded(dir, saved) {
+	const steps = buildRestoreSteps(dir, saved);
+	steps.forEach(({ program, args }, i) => {
+		const how = {
+			encoding: /** @type {const} */ ("utf8"),
+			timeout: GIT_TIMEOUT_MS,
+		};
+		const failed = childFailure(
+			childVerdict(
+				program === "git"
+					? spawnGitSync(args, how)
+					: spawnRaw(program, args, how),
+			),
+		);
+		if (failed)
+			throw new RestoreError(`${program}: ${failed}`, {
+				unrestored: steps.slice(i),
+			});
+	});
+	return steps;
+}
+
 /**
  * @param {string} base
  * @param {string[]} standing
@@ -635,6 +716,11 @@ module.exports = {
 	reap,
 	readReaped,
 	readReported,
+	readStranded,
+	RestoreError,
+	buildRestoreSteps,
+	renderSteps,
+	restoreStranded,
 	reportedRecordOf,
 	selectChanged,
 	writeReported,

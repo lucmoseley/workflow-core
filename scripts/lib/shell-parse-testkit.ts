@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { noop } from "./noop.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import type {
 	Command,
 	GitCall,
@@ -42,10 +42,10 @@ export const INTEGER_WRITES = [
 	"declare -i $Y; m=$X",
 	"declare -i n; for n in $X; do :; done",
 	"declare -i n; select n in $X; do break; done",
-	`declare -i n; : ${braced("n:=$X")}`,
-	`declare -i n; : ${braced("n=$X")}`,
-	`declare -i n; : ${braced("n[0]:=$X")}`,
-	`declare -ia a; : ${braced("a[1]:=$X")}`,
+	`declare -i n; : ${dollarBrace("n:=$X")}`,
+	`declare -i n; : ${dollarBrace("n=$X")}`,
+	`declare -i n; : ${dollarBrace("n[0]:=$X")}`,
+	`declare -ia a; : ${dollarBrace("a[1]:=$X")}`,
 	'declare -i n; printf $Y %s "$X"',
 	'declare -i n; y="-v n"; printf $y %s "$X"',
 ];

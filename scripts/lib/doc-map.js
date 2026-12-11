@@ -1512,26 +1512,32 @@ function isDirty(root, relPath) {
 	}
 }
 
-/** @param {string} entry */
-function entryPresentOnDisk(entry) {
-	if (!entry.endsWith("*")) return fs.existsSync(entry);
+/**
+ * @param {string} root
+ * @param {string} entry
+ */
+function entryPresentOnDisk(root, entry) {
+	if (!entry.endsWith("*")) return fs.existsSync(path.resolve(root, entry));
 	const prefix = wildcardPrefix(entry);
 	const dirWildcard = prefix.endsWith("/");
 	const dir = dirWildcard ? prefix.slice(0, -1) : path.dirname(prefix);
 	const base = dirWildcard ? "" : path.basename(prefix);
 	let names;
 	try {
-		names = fs.readdirSync(dir);
+		names = fs.readdirSync(path.resolve(root, dir));
 	} catch {
 		return false;
 	}
 	return base === "" ? names.length > 0 : names.some((n) => n.startsWith(base));
 }
 
-/** @param {string} file */
-function readTextLines(file) {
+/**
+ * @param {string} root
+ * @param {string} file
+ */
+function readTextLines(root, file) {
 	try {
-		const buf = fs.readFileSync(file);
+		const buf = fs.readFileSync(path.resolve(root, file));
 		if (buf.subarray(0, 8192).includes(0)) return null;
 		return buf.toString("utf8").split("\n");
 	} catch {
@@ -2083,12 +2089,12 @@ function resolveAnchor(acc, row, anchor, at) {
 
 /**
  * @template {{entry: string, needle: string}} N
- * @param {{ files: string[], needles: N[], allowlists: Map<string, CompiledAllowRow[]>,
+ * @param {{ root: string, files: string[], needles: N[], allowlists: Map<string, CompiledAllowRow[]>,
  *   hitsLine: (needle: N, file: string, text: string) => boolean,
  *   skipLine?: (file: string, lines: string[]) => (((index: number) => boolean) | null) }} spec
  * @returns {{hits: {needle: N, file: string, line: number, text: string}[], anchorNotes: AnchorNote[], pinNotes: PinNote[], wholeFileNotes: WholeFileNote[], allowed: number}}
  */
-function scanNeedles({ files, needles, allowlists, hitsLine, skipLine }) {
+function scanNeedles({ root, files, needles, allowlists, hitsLine, skipLine }) {
 	/** @type {{needle: N, file: string, line: number, text: string}[]} */ const hits =
 		[];
 	/** @type {AnchorNote[]} */ const anchorNotes = [];
@@ -2101,7 +2107,7 @@ function scanNeedles({ files, needles, allowlists, hitsLine, skipLine }) {
 		byEntry.get(needle.entry)?.push(needle);
 	}
 	for (const file of files) {
-		const lines = readTextLines(file);
+		const lines = readTextLines(root, file);
 		if (!lines) continue;
 		const skip = skipLine?.(file, lines);
 		const { resolved, notes } = resolveFileAllowlists(
@@ -2511,12 +2517,13 @@ function jsonStringEnd(text, i) {
 
 /**
  * @param {CheckContext} ctx
+ * @param {string} root
  * @param {string} mapPath
  * @returns {string}
  */
-function readMap(ctx, mapPath) {
+function readMap(ctx, root, mapPath) {
 	try {
-		return fs.readFileSync(mapPath, "utf8");
+		return fs.readFileSync(path.resolve(root, mapPath), "utf8");
 	} catch (e) {
 		return ctx.broken(
 			`cannot read doc map at ${mapPath} — ${caught(e).message}`,
