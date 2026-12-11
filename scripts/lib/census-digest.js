@@ -754,7 +754,8 @@ function inputReaders(snap, rels, entriesOf) {
  * @typedef {{ rows: ExpiredRow[], reads: ReadsDrift | null }} CensusExpiry
  * @typedef {{ move: "unchecked" } | { move: "replay", payloads: import("./census-replay.mts").Payload[] }} QuietMove
  * @typedef {{ move: "moved" } | { move: "still" } | QuietMove} RowMove
- * @typedef {{ rel: string, move: QuietMove | { move: "fault", fault: unknown } }} QuietRow
+ * @typedef {{ move: "fault", fault: unknown }} FaultMove
+ * @typedef {{ rel: string } & (QuietMove | FaultMove)} QuietRow
  * @typedef {{ sha: string, before: Snapshot, quiet: QuietRow[] }} QuietCommit
  */
 
@@ -948,7 +949,7 @@ function splitByDigest(commits, guards) {
 		for (const rel of commit.touched) {
 			const row = classifyAtCommit(commit, rel, guards[rel]?.payloads);
 			if (row.move === "moved") changed.add(rel);
-			else if (row.move !== "still") rows.push({ rel, move: row });
+			else if (row.move !== "still") rows.push({ rel, ...row });
 		}
 		if (rows.length > 0)
 			quiet.push({ sha: commit.sha, before: commit.before, quiet: rows });
@@ -960,7 +961,7 @@ function splitByDigest(commits, guards) {
  * @param {ReachingCommit} commit
  * @param {string} rel
  * @param {unknown} payloads
- * @returns {RowMove | { move: "fault", fault: unknown }}
+ * @returns {RowMove | FaultMove}
  */
 function classifyAtCommit({ unhashed, before, after }, rel, payloads) {
 	const at = {
@@ -1014,10 +1015,10 @@ function readRowsMoved(root, guards, commits, { skip, ceiling }) {
 				// #7477
 				was[rel]?.verdictKey === guards[rel]?.verdictKey,
 		);
-		for (const { rel, move } of open) {
-			if (move.move === "fault") throw move.fault;
-			if (move.move === "replay") rows[rel] = move.payloads;
-			else moved.set(rel, { kind: "unchecked", sha });
+		for (const row of open) {
+			if (row.move === "fault") throw row.fault;
+			if (row.move === "replay") rows[row.rel] = row.payloads;
+			else moved.set(row.rel, { kind: "unchecked", sha });
 		}
 		if (Object.keys(rows).length === 0) continue;
 		const out = replayLib().replayMoved(
