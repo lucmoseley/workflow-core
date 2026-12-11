@@ -164,7 +164,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 ## `family-brake`
 
-**It marks an area's brake decision ticket** (#7118). Its body's first line is `` **Area:** `<area>` ``, the area being a finding title's first word where that word is a code identifier (`shell-parse:`, `hook-escape`), normalised as `scripts/lib/family-brake.mts` reads it.
+**It marks an area's brake decision ticket** (#7118). Its body's first line is `` **Area:** `<area>` ``, the area being the first word of a finding's title that names code — a camelCase symbol (`walkGit`) or a word whose name matches a tracked file's (`shell-parse:`, `hook-escape`) — normalised as `scripts/lib/family-brake.mts` reads it.
 
 **Producer: `scripts/file-issue.js`**, through `scripts/lib/family-brake.mts`, never by hand. It opens the ticket `urgent` and `takes:wayfinder`. **Consumers:** `file-issue.js`, `scripts/pick-next.js` (as `braked`), `guard-issue-create-label` and `scripts/resolve-ticket.js`. Rule: `docs/agents/issue-tracker.md` §Family brake.
 
