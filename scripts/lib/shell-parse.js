@@ -4039,12 +4039,13 @@ function outerReadAt(text, at) {
 		? Lexer.arithmeticBodyEnd(text, at + 3)
 		: -1;
 	if (inner >= 0 && text.charAt(inner) === ")")
-		return { text: ARITHMETIC_VALUE, end: inner + 1 };
+		return { text: NEVER_EMPTY_NUMBER, end: inner + 1 };
 	const end = commandSubstitutionEnd(text, at);
 	return end < 0 ? null : { text: UNKNOWN_IN_SCRIPT, end };
 }
 
-const ARITHMETIC_VALUE = "0";
+/** #7529, #7526 */
+const NEVER_EMPTY_NUMBER = "0";
 
 /** @param {string} val @param {Scope} scope @param {ExpandMode} mode */
 function valueWord(val, scope, mode) {
@@ -4075,15 +4076,26 @@ function parseVarRef(s, mode) {
 	return { name: s.charAt(0), rest: s.slice(1) };
 }
 
-const SPECIAL_PARAM_HEAD_RE = /^[0-9@*#?!$-]/;
+/** #7526 */
+const NEVER_EMPTY_SPECIALS = ["$", "#", "?"];
+
+const MAY_VANISH_SPECIALS = "0-9@*!-";
+
+const SPECIAL_PARAM_HEAD_RE = new RegExp(
+	`^[${NEVER_EMPTY_SPECIALS.join("")}${MAY_VANISH_SPECIALS}]`,
+);
 
 /** @param {string} name @param {Scope} scope @param {ExpandMode} mode */
 const varValue = (name, scope, mode) =>
 	lookupVar(name, scope, baseMode(mode)) ??
-	(isScript(mode) ? UNKNOWN_IN_SCRIPT : null);
+	(isScript(mode) ? outerScriptValue(name) : null);
+
+/** @param {string} name */
+const outerScriptValue = (name) =>
+	NEVER_EMPTY_SPECIALS.includes(name) ? NEVER_EMPTY_NUMBER : UNKNOWN_IN_SCRIPT;
 
 const BRACED_NAME_RE = new RegExp(`^\\$\\{(${NAME})\\}$`);
-const SPECIAL_PARAM_RE = /^[0-9@*-]$/;
+const SPECIAL_PARAM_RE = new RegExp(`^[${MAY_VANISH_SPECIALS}]$`);
 
 /**
  * #6006, #6832, #6852
