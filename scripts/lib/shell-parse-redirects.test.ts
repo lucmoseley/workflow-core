@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import type { Command } from "./shell-parse.js";
 import {
 	isBareRedirect,
@@ -460,9 +460,9 @@ describe("path resolution", () => {
 	});
 
 	it("expands the braced spelling as well as the bare name", () => {
-		expect(tree(`cd "${braced("CLAUDE_PROJECT_DIR")}" && git checkout x`)).toBe(
-			SHARED,
-		);
+		expect(
+			tree(`cd "${dollarBrace("CLAUDE_PROJECT_DIR")}" && git checkout x`),
+		).toBe(SHARED);
 	});
 
 	it("expands a variable in git -C", () => {
@@ -597,7 +597,7 @@ describe("path resolution", () => {
 	});
 
 	it("resolves a brace-operator form through the set environment variable (#7042)", () => {
-		const command = `cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`;
+		const command = `cd "${dollarBrace("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`;
 		expect(tree(command)).toBe(SHARED);
 	});
 

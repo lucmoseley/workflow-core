@@ -1,6 +1,10 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
-const { createFileExclusive } = require("./atomic-write.js");
+const {
+	createFileExclusive,
+	sweepDeadAsides,
+	writeFileAtomic,
+} = require("./atomic-write.js");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
 const { caught, ignoreFailure } = require("./caught.js");
@@ -221,7 +225,7 @@ function ensureStore(root, source, { noBuild = false, noWait = false } = {}) {
 		fs.rmSync(failed, { force: true });
 		return { store, state: "built" };
 	} catch (err) {
-		fs.writeFileSync(failed, `${caught(err).message.trim()}\n`);
+		writeFileAtomic(failed, `${caught(err).message.trim()}\n`);
 		throw err;
 	} finally {
 		removeTree(staging);
@@ -330,8 +334,7 @@ function warm(cwd) {
 			.filter(Boolean)
 			.join(" ");
 		ignoreFailure(() => {
-			fs.mkdirSync(path.dirname(failed), { recursive: true });
-			fs.writeFileSync(failed, `${oneLine}\n`);
+			writeFileAtomic(failed, `${oneLine}\n`, { mkdir: true });
 		});
 		throw err;
 	}
@@ -438,6 +441,10 @@ function reapStores(root, standing, now, out) {
 	if (startLock !== null) kept.add(path.join(storesDir, storeKeyOf(startLock)));
 	removeUnusedStores(storesDir, kept, now, out);
 	sweepBuildFailures(storesDir, kept);
+	const asides = sweepDeadAsides(storesDir, pidAlive);
+	if (asides.kind === "unreadable")
+		out.failed.push(`${asides.dir}: not readable for dead asides`);
+	else for (const at of asides.stuck) out.failed.push(`${at}: not removable`);
 }
 
 /**

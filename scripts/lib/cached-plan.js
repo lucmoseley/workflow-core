@@ -4,12 +4,8 @@ const { buildCachedBanner, foldCached, lookup } = require("./pass-store.js");
 const { bareWords } = require("./suite-bounded.js");
 const { JS_TEST_FILE } = require("./test-kind.mts");
 const { relativeUnder } = require("./is-under.mts");
-const {
-	CLOSURE_ROOTS,
-	markerFrom,
-	record,
-	repoRoot,
-} = require("./test-pass-marker.js");
+const { CLOSURE_ROOTS, markerFrom, record } = require("./test-pass-marker.js");
+const { repoRoot } = require("./git.js");
 const { readTreeSnapshot, endOfRunTreeIdentity } = require("./tree-drift.js");
 
 /**

@@ -1,6 +1,7 @@
 const { commentLink, quoted } = require("./morning-review.js");
 const { STANDARDS_DOCS } = require("./primitives-table.js");
 const { requiredGroup } = require("./regex-group.mts");
+const { scriptPath } = require("./script-path.js");
 
 const REQUEST = /^[ \t]*reverse\b(.*)$/gim;
 const NUMBERS =
@@ -61,10 +62,15 @@ function pendingRequests(comments) {
 
 /**
  * @param {{review: {repo: string, number: number}, request: Request,
- *   entry: import("./delegated-decision.js").LedgerLine}} r
+ *   entry: import("./delegated-decision.js").LedgerLine, ruling?: string}} r
  * @returns {{title: string, body: string}}
  */
-function buildReversalTicket({ review, request, entry: e }) {
+function buildReversalTicket({ review, request, entry: e, ruling }) {
+	const record = ruling
+		? [
+				`- [ ] First, the reversal is recorded in the rulings register, which holds this decision as ${ruling}: \`node ${scriptPath("record-ruling.mts")} <this ticket> --reverses ${ruling} --words founder-words --statement "<the runner-up, as built>" --source "${request.commentUrl}" --governs ${(e.governs ?? []).join(",")} --build-ticket <this ticket>\``,
+			]
+		: [];
 	return {
 		title: `Reverse a delegated decision on #${e.issue}: ${clipped(e.question, TITLE_TEXT_MAX)}`,
 		body: [
@@ -79,9 +85,11 @@ function buildReversalTicket({ review, request, entry: e }) {
 			"",
 			"## Acceptance criteria",
 			"",
+			...record,
 			"- [ ] The option taken is undone, by the recipe above where it still applies",
 			"- [ ] The runner-up is built in its place",
 			"",
+			...(ruling ? [`Rulings: ${ruling}`, ""] : []),
 		].join("\n"),
 	};
 }

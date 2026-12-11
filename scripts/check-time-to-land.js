@@ -4,7 +4,7 @@ const { now, runCheck } = require("./lib/check");
 const { landerLog } = require("./lib/lander-start.js");
 const { queueLogFile, readQueueRows } = require("./lib/queue-log.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const {
 	BASELINE_DAYS,
 	TARGET_MULTIPLE,

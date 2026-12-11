@@ -22,7 +22,7 @@ The core's own choices beside the plugin's standards base, `docs/code-standards-
 | Job | Primitive | Exemplar | Rule | Enforcing check |
 |---|---|---|---|---|
 | Quoting a word for sh | `shellQuote` in `scripts/lib/sh-quote.mts`, or `shellQuoteAlways` there for a run spliced into a live glob word; `sp_shell_word` in `scripts/lib/script-path.sh` in shell | `scripts/guard-plugin-gap.js`, `scripts/lib/script-path.sh` | §LG1 | Standards axis criterion |
-| Splicing a computed name or word into a literal shell `${…}` in a template string | `braced` in `scripts/lib/shell-braced.mts` | `scripts/check-host-root.js` | §LG21 | Standards axis criterion |
+| Splicing a computed name or word into a literal `${…}` in a template string | `dollarBrace` in `scripts/lib/sh-quote.mts` | `scripts/check-host-root.js` | §LG21 | Standards axis criterion |
 | Reading a file that may be absent | `readText`, `readBytes` or `readJson` in `scripts/lib/file-read.js`, answering absent, read or unreadable, a JSON parse failure unreadable; `readTail` there for a file's last N bytes; `dataOrThrow` there where an unreadable file should throw, `dataOrNull` where a read only reports; a session's tree ports' `read` in `scripts/lib/guard-host-ports.js` for a file under its tree | `scripts/lib/agent-poll-host.js` | §LG2 | Standards axis criterion |
 | Whether a path sits inside a directory | `isUnder` for a path and a set of roots spelt alike, `relativeUnder` for a root and a path wanted relative to it, in `scripts/lib/is-under.mts`; in Python, `relative_under` in `scripts/lib/is_under.py` | `scripts/lib/session-worktrees.js`, `scripts/lib/call_cost_harness.py` | §LG3 | Standards axis criterion |
 | Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.mts` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
@@ -143,7 +143,7 @@ Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` 
 
 **Every code kind but shell and Python.** Code that writes a whole file another process or a later run reads calls `writeFileAtomic`, or `createFileExclusive` for a file that must be created once, in `scripts/lib/atomic-write.js`. A bare `writeFileSync` over such a file, or its own write-aside then rename or link, is the breach (#2085, #7382).
 
-Outside it: an append; an empty marker created with `flag: "wx"`; another program's lock protocol, such as git's `<ref>.lock` in `scripts/repair-main.js`; a test fixture a `record-*` script writes, or a test-only stub; and a file written inside a staging directory that is itself renamed into place whole, such as `scripts/lib/tsc-seed.mts`.
+Outside it: an append; an empty marker created with `flag: "wx"`; another program's lock protocol, such as git's `<ref>.lock` in `scripts/repair-main.js`; a test fixture a `record-*` script writes, or a test-only stub; and a file written inside a fresh directory no reader opens until its builder returns, which renames it into place whole or removes it whole on failure, such as `scripts/lib/tsc-seed.mts`'s staging directory and `scripts/lib/plugin-tree.js`'s `buildTree` output.
 
 ### §LG17 · A measurement window is read through the one parser — **hard**
 
@@ -169,9 +169,9 @@ Outside it: a regex searched over the whole command text that splits nothing, su
 
 Outside it: a split of a matcher or glob alternation, such as `scripts/lib/registrations.js`'s, and a test fixture reading a row it wrote.
 
-### §LG21 · A literal shell `${…}` round a computed inner is spelt through the one speller — **hard**
+### §LG21 · A literal `${…}` round a computed inner is spelt through the one speller — **hard**
 
-**Every code kind but shell and Python.** Code that splices a computed name or word into a literal shell `${…}` in a template string calls `braced` in `scripts/lib/shell-braced.mts`. A local helper of its own, or an inline `` `\${${x}}` `` or `` `$\{${x}}` ``, is the breach (#7472).
+**Every code kind but shell and Python.** Code that splices a computed name or word into a literal `${…}` in a template string, a shell expansion or a JavaScript placeholder, calls `dollarBrace` in `scripts/lib/sh-quote.mts`. A local helper of its own, or an inline `` `\${${x}}` `` or `` `$\{${x}}` ``, is the breach (#7472).
 
 Outside it: a regex that matches a `${…}`, such as `scripts/check-host-root.js`'s; a GitHub Actions `${{ … }}` expression or a JavaScript template written out as generated code, such as `scripts/lib/adopter-ci.js`'s; and a fixed `\${NAME}` escape.
 

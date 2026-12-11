@@ -1,12 +1,13 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { stubGhScript } from "./lib/gh-stub.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -448,8 +449,8 @@ describe("accept: work done against work not done", () => {
 	const commit = (sandbox: string, files: Record<string, string>) => {
 		for (const [f, text] of Object.entries(files))
 			fs.writeFileSync(path.join(sandbox, f), text);
-		const id = ["-c", "user.name=s", "-c", "user.email=s@x"];
-		git(sandbox, ...id, "commit", "--quiet", "-am", "replay");
+		const identity = ["-c", "user.name=s", "-c", "user.email=s@x"];
+		git(sandbox, ...identity, "commit", "--quiet", "-am", "replay");
 	};
 
 	const land = (sandbox: string, files: Record<string, string>) => {
@@ -599,6 +600,24 @@ describe("accept: work done against work not done", () => {
 	});
 });
 
+// #7700
+const oneCommitHost = defineTemplate((host) => {
+	const must = (cwd: string, ...args: string[]) =>
+		execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	must(host, "init", "--quiet");
+	fs.writeFileSync(
+		path.join(host, ".git", "objects", "info", "alternates"),
+		`${must(ROOT, "rev-parse", "--path-format=absolute", "--git-path", "objects")}\n`,
+	);
+	must(host, "read-tree", must(ROOT, "rev-parse", "HEAD^{tree}"));
+	for (const [file] of REGENERATED_FILES)
+		must(host, "rm", "--quiet", "--cached", "--ignore-unmatch", file);
+	const identity = ["-c", "user.name=t", "-c", "user.email=t@x"];
+	const tree = must(host, "write-tree");
+	const commit = must(host, ...identity, "commit-tree", "-m", "host", tree);
+	must(host, "update-ref", "HEAD", commit);
+});
+
 const HOLD_SECONDS = "60";
 // guess: a 5 s ceiling on init reaping a killed holder, #2044
 const REAP_POLLS = 100;
@@ -625,7 +644,10 @@ describe("build: the fake neighbour", () => {
 				],
 			}),
 		);
-		const env = { WFC_ARM_TASKS: tasks };
+		const env = {
+			WFC_ARM_TASKS: tasks,
+			CLAUDE_PROJECT_DIR: oneCommitHost.instantiate(path.join(tmp, "host")),
+		};
 		const to = path.join(tmp, "sandbox");
 		const config = path.join(tmp, "config");
 		const args = ["build", "held", "--at", "HEAD", "--to", to];

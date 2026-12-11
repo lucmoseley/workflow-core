@@ -163,6 +163,14 @@ describe("a refused Bash call that chains several commands (#7513)", () => {
 		["a substitution beside a chained step", "cd x && echo $(date)"],
 		["a ; list", "cd x; git commit -m m"],
 		["a pipeline", "git log | head"],
+		["a bash -c string's chain (#7677)", 'bash -c "a && b"'],
+		["an sh -c string's list (#7677)", "sh -c 'a; b'"],
+		["an eval string's chain (#7677)", 'eval "a && b"'],
+		[
+			"an assignment before a command (#7677)",
+			"x=1; git update-ref refs/heads/main HEAD~1",
+		],
+		["a command run from a variable (#7677)", 'x="gh pr create --fill"; $x'],
 	])("says nothing in %s ran", (_, command) => {
 		expect(run(refusing, { p: pre(command) })?.permissionDecisionReason).toBe(
 			`why a\n\n${notice}`,
@@ -180,6 +188,32 @@ describe("a refused Bash call that chains several commands (#7513)", () => {
 	it.each([
 		["a lone command", pre("npx biome check a.ts"), "Bash"],
 		["a lone command with a substitution", pre("echo $(date)"), "Bash"],
+		[
+			"a lone command with a quoted substitution (#7677)",
+			pre('gh issue edit 5 --body "$(cat b.md)"'),
+			"Bash",
+		],
+		[
+			"a lone command with a quoted backtick (#7677)",
+			pre('echo "`date`" > x'),
+			"Bash",
+		],
+		[
+			"a lone command with a backtick (#7677)",
+			pre("find / -name `echo x`"),
+			"Bash",
+		],
+		["a one-step bash -c string (#7677)", pre('bash -c "a"'), "Bash"],
+		[
+			"a bash -c chain inside a quoted substitution (#7677)",
+			pre("echo \"$(bash -c 'a; b')\""),
+			"Bash",
+		],
+		["an assignment prefixing a command (#7677)", pre("x=1 cmd"), "Bash"],
+		["a lone for loop (#7677)", pre("for i in 1 2; do echo $i; done"), "Bash"],
+		["a lone brace group (#7677)", pre("{ a; }"), "Bash"],
+		["a lone case (#7677)", pre("case x in y) a;; esac"), "Bash"],
+		["a redirected loop (#7677)", pre("for f in *; do a; done > out"), "Bash"],
 		["a heredoc body", pre("python3 - <<EOF\na; b\nEOF"), "Bash"],
 		[
 			"a PostToolUse block",

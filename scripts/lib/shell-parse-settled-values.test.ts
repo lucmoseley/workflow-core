@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import {
 	lastRun,
 	lastWalkedScript,
@@ -13,40 +13,40 @@ import {
 
 describe("a scalar copied from a whole array expansion settles to the elements bash joins (#6832)", () => {
 	it.each([
-		`a=(gh pr create); x="${braced("a[*]")}"; $x`,
-		`a=(gh pr create); x="${braced("a[@]")}"; $x`,
-		`a=(gh pr create); x=${braced("a[*]")}; $x`,
-		`a=(gh pr create); x=${braced("a[@]")}; $x`,
+		`a=(gh pr create); x="${dollarBrace("a[*]")}"; $x`,
+		`a=(gh pr create); x="${dollarBrace("a[@]")}"; $x`,
+		`a=(gh pr create); x=${dollarBrace("a[*]")}; $x`,
+		`a=(gh pr create); x=${dollarBrace("a[@]")}; $x`,
 	])("%s walks gh pr create", (command) => {
 		expect(lastRun(command)).toEqual(["gh", "pr", "create"]);
 	});
 
 	it.each([
 		`x="\${b[*]}"; $x pr`,
-		`a=(gh "$u"); x="${braced("a[*]")}"; $x`,
-		`a=(gh pr); x="${braced("a[*]")}"; "$x" create`,
-		`a=(gh pr create); x="${braced("a[*]")}"; IFS=:; $x`,
+		`a=(gh "$u"); x="${dollarBrace("a[*]")}"; $x`,
+		`a=(gh pr); x="${dollarBrace("a[*]")}"; "$x" create`,
+		`a=(gh pr create); x="${dollarBrace("a[*]")}"; IFS=:; $x`,
 	])("leaves the head of %s as written, the value unknown", (command) => {
 		expect((lastRun(command) ?? [])[0]).not.toBe("gh");
 	});
 
 	it.each([
-		[`a=(gh pr create); x="${braced("a[*]")}"; eval "$x"`, "gh pr create"],
-		[`a=(gh pr create); x=${braced("a[*]")}; eval "$x"`, "gh pr create"],
+		[`a=(gh pr create); x="${dollarBrace("a[*]")}"; eval "$x"`, "gh pr create"],
+		[`a=(gh pr create); x=${dollarBrace("a[*]")}; eval "$x"`, "gh pr create"],
 		[
-			`a=(gh pr create); IFS=:; x="${braced("a[@]")}"; eval "$x"`,
+			`a=(gh pr create); IFS=:; x="${dollarBrace("a[@]")}"; eval "$x"`,
 			"gh pr create",
 		],
 		[
-			`a=(gh pr create); IFS=:; x="${braced("a[*]")}"; eval "$x"`,
+			`a=(gh pr create); IFS=:; x="${dollarBrace("a[*]")}"; eval "$x"`,
 			"gh:pr:create",
 		],
 		[
-			`[ -n "$u" ] && IFS=:; a=(gh pr); x="${braced("a[*]")}"; eval "$x"`,
+			`[ -n "$u" ] && IFS=:; a=(gh pr); x="${dollarBrace("a[*]")}"; eval "$x"`,
 			"gh pr",
 		],
 		[
-			`read IFS; a=(gh pr create); x="${braced("a[*]")}"; eval "$x"`,
+			`read IFS; a=(gh pr create); x="${dollarBrace("a[*]")}"; eval "$x"`,
 			"gh pr create",
 		],
 		[`x="\${b[*]}"; eval "$x"`, null],
@@ -67,11 +67,14 @@ describe("an unquoted expansion splits on the IFS the walk tracks (#6845)", () =
 		["IFS=a-c; x=gh_b_pr; $x", ["gh_b_pr"]],
 		['while IFS= read -r l; do :; done; x="gh pr"; $x', ["gh", "pr"]],
 		[
-			`IFS=:; y="gh:pr:create"; a=($y); "${braced("a[@]")}"`,
+			`IFS=:; y="gh:pr:create"; a=($y); "${dollarBrace("a[@]")}"`,
 			["gh", "pr", "create"],
 		],
-		[`y="gh pr"; a=($y); "${braced("a[@]")}" create`, ["gh", "pr", "create"]],
-		[`IFS=:; a=(gh pr create); ${braced("a[*]")}`, ["gh", "pr", "create"]],
+		[
+			`y="gh pr"; a=($y); "${dollarBrace("a[@]")}" create`,
+			["gh", "pr", "create"],
+		],
+		[`IFS=:; a=(gh pr create); ${dollarBrace("a[*]")}`, ["gh", "pr", "create"]],
 		['x="a ;"; IFS=:; echo $x', ["echo", "a ;"]],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
@@ -105,20 +108,26 @@ describe("a value holding ;, $ or a quote settles to the fields bash splits it i
 		[`x='say "hi"'; $x`, ["say", '"hi"']],
 		['x="a ;"; echo "$x"', ["echo", "a ;"]],
 		[
-			`a=(-exec gh \\;); find . "${braced("a[@]")}"`,
+			`a=(-exec gh \\;); find . "${dollarBrace("a[@]")}"`,
 			["find", ".", "-exec", "gh", ";"],
 		],
-		[`a=("a;b" '$y'); echo ${braced("a[*]")}`, ["echo", "a;b", "$y"]],
-		[`y="pr create"; a=(gh $y); "${braced("a[@]")}"`, ["gh", "pr", "create"]],
+		[`a=("a;b" '$y'); echo ${dollarBrace("a[*]")}`, ["echo", "a;b", "$y"]],
 		[
-			`y="-exec gh pr create ;"; a=($y); find . "${braced("a[@]")}"`,
+			`y="pr create"; a=(gh $y); "${dollarBrace("a[@]")}"`,
+			["gh", "pr", "create"],
+		],
+		[
+			`y="-exec gh pr create ;"; a=($y); find . "${dollarBrace("a[@]")}"`,
 			["find", ".", "-exec", "gh", "pr", "create", ";"],
 		],
 		[
-			`b=(gh pr create); a=("\${b[@]}"); "${braced("a[@]")}"`,
+			`b=(gh pr create); a=("\${b[@]}"); "${dollarBrace("a[@]")}"`,
 			["gh", "pr", "create"],
 		],
-		[`b=(p q r); a=("x\${b[@]}y"); "${braced("a[@]")}"`, ["xp", "q", "ry"]],
+		[
+			`b=(p q r); a=("x\${b[@]}y"); "${dollarBrace("a[@]")}"`,
+			["xp", "q", "ry"],
+		],
 	])("%s walks %j", (command, words) => {
 		expect(lastRun(command)).toEqual(words);
 	});
@@ -133,9 +142,9 @@ describe("a value holding ;, $ or a quote settles to the fields bash splits it i
 	});
 
 	it("leaves an array unknown whose element splits on positional parameters the walk does not hold", () => {
-		expect(lastRun(`set -- gh pr; a=("$@"); "${braced("a[@]")}"`)?.at(-1)).toBe(
-			`${braced("a[@]")}`,
-		);
+		expect(
+			lastRun(`set -- gh pr; a=("$@"); "${dollarBrace("a[@]")}"`)?.at(-1),
+		).toBe(`${dollarBrace("a[@]")}`);
 	});
 });
 

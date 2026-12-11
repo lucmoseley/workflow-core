@@ -4,6 +4,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { buildLineRe, hasLine } = require("./lib/marker-line.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { parseCitations } = require("./lib/cited-issues.js");
 const issueBody = require("./issue-body.js");
 const { parseErrLine, gh } = require("./lib/gh.js");
 const outstandingLine = require("./lib/outstanding-line.js");
@@ -156,15 +157,43 @@ function appendMapLine(repo, map, n, decision) {
 
 /** @typedef {import("./lib/tracker-ops.js").Issue} Issue */
 
+const ANSWERED_ROUND_LINE = /\banswered Round\b/;
+const ROUND_ANSWER = /\bQ\d+[^\S\r\n]*\([A-Z]\)/g;
+const CITATION_ROUND_GAP = /^(?:'s)?[^\S\r\n]+$/;
+const REGISTER_CITED = /\bR[1-9]\d*\b|^[ \t]*\**Rulings:\**[ \t]*none\b/m;
+
+/**
+ * #7791
+ * @param {string} comment
+ * @param {number} n
+ */
+function recordsAnsweredRound(comment, n) {
+	if (ANSWERED_ROUND_LINE.test(comment)) return true;
+	const citations = parseCitations(comment);
+	return [...comment.matchAll(ROUND_ANSWER)].some(({ index }) => {
+		const cited = citations.find(
+			(c) =>
+				c.end <= index && CITATION_ROUND_GAP.test(comment.slice(c.end, index)),
+		);
+		return !cited || cited.n === n;
+	});
+}
+
 /**
  * @param {string} comment
+ * @param {number} n
  * @param {boolean} notPlanned
  */
-function checkCommentOrFail(comment, notPlanned) {
+function checkCommentOrFail(comment, n, notPlanned) {
 	if (!comment.trim()) io.fail("the comment is empty. Nothing written.", 2);
 	if (!hasLine(comment, "Bound", "\\S"))
 		io.fail(
 			"the comment has no **Bound:** line, or an empty one — say on that line what you read in full and what you only sampled or cited. Nothing written.",
+			2,
+		);
+	if (recordsAnsweredRound(comment, n) && !REGISTER_CITED.test(comment))
+		io.fail(
+			`the comment records an answered round but cites no rulings-register entry. Record each answered question first (\`node ${scriptPath("record-ruling.mts")} <n> --question <q> …\`, or \`--none "<why>"\` where the answer rules nothing), then name the entry ids it wrote, as R<n>, in the comment; where every answer ruled nothing, say so on a \`Rulings: none — keys checked: <key>, …\` line. Nothing written.`,
 			2,
 		);
 	const ticketed = ticketedRefusal(comment);
@@ -594,7 +623,7 @@ function main() {
 	const notPlanned = a.reason === "not planned";
 
 	const comment = readComment(a.commentFile);
-	checkCommentOrFail(comment, notPlanned);
+	checkCommentOrFail(comment, n, notPlanned);
 
 	const repo = io.trackerOrFail();
 

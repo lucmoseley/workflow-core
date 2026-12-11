@@ -1886,3 +1886,54 @@ describe("the rulings in force on the ticket, read before its close posts (#7736
 		expect(r.stdout).not.toContain("Rulings in force");
 	});
 });
+
+describe("a close recording an answered round (#7737)", () => {
+	const Refused =
+		"the comment records an answered round but cites no rulings-register entry";
+
+	it.each([
+		["an answered Round line", "Done: answered Round 2 on the cache key."],
+		["a question and its letter", "Done: the founder took Q1 (B)."],
+		["a question and its letter unspaced (#7791)", "Done: he took Q1(B)."],
+		[
+			"a round answered here beside a cited one (#7791)",
+			"Done: per #7722 Q1 (C), the founder took Q2 (A).",
+		],
+		[
+			"a round cited by this ticket's own number (#7791)",
+			"Done: the founder took #534 Q1 (B).",
+		],
+		[
+			"a round cited by this ticket's repo-qualified number (#7791)",
+			"Done: the founder took owner/repo#534 Q1 (B).",
+		],
+		[
+			"a round on the line after a citation (#7791)",
+			"Done: read #7722\nQ1 (B) taken.",
+		],
+	])("refuses %s citing no register id, writing nothing", (_, said) => {
+		setUp({ parentLabels: null });
+		const r = run([], COMMENT.replace("Done.", said));
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(Refused);
+		expect(r.stderr).toContain("record-ruling.mts");
+		untouched();
+	});
+
+	it.each([
+		["a register id", "Done: the founder took Q1 (B), recorded as R4."],
+		[
+			"only cited past answers (#7791)",
+			"Done: per his #7722 Q1 (C) answer and #7508's Q2 (A).",
+		],
+		[
+			"a Rulings: none line",
+			"Done: answered Round 2; he asked a question back.\n\nRulings: none — keys checked: cache",
+		],
+	])("passes one naming %s", (_, said) => {
+		setUp({ parentLabels: null });
+		const r = run([], COMMENT.replace("Done.", said));
+		expect(r.stderr).not.toContain(Refused);
+		expect(r.status).toBe(0);
+	});
+});

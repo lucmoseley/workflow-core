@@ -796,6 +796,32 @@ describe("measure-outcome-review.js", () => {
 		});
 	});
 
+	it("counts no tracker read quoting the fault, only a result holding other output (#7673)", () => {
+		const f = scratch();
+		baselineOfOne(f);
+		fixedFinding(f);
+		afterFix(f, 1, 0);
+		const dir = path.join(f.seats[0], "projects", "-repo");
+		const ran = (id: string, day: number, command: string) => {
+			const r = transcriptRecords(d(day));
+			writeTranscript(
+				path.join(dir, `${id}.jsonl`),
+				r.founder("go"),
+				JSON.stringify(buildBashCall(command)),
+				r.toolResult("BOOM again"),
+				r.assistant("done"),
+			);
+		};
+		ran("a-view", FIXED + 2, "gh issue view 1 --comments | grep BOOM");
+		ran("a-live", FIXED + 3, "gh issue view 1; node scripts/check.js");
+		const { out } = f.run();
+		expect(outcome(out)).toMatchObject({
+			sessions: 3,
+			observed: 1,
+			expected: 3,
+		});
+	});
+
 	it("grows the window until the baseline predicts 3", () => {
 		const f = scratch();
 		for (const [i, day] of [21, 23, 25, 27].entries())

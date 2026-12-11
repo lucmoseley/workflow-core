@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compactPayloads } from "./compact-payload-fixture.js";
 import { seenFrom } from "./core-path-testkit.ts";
+import { deadPid } from "./dead-pid-testkit.ts";
 import { initGitRepo } from "./git-fixture.ts";
 import { HOOK_PERSIST_CHARS as PERSIST_CHARS } from "./hook-limits.js";
 import { injectTrackerDocs } from "./inject-tracker-docs.js";
@@ -1170,6 +1171,23 @@ describe("the SessionStart/UserPromptSubmit double-fire (mantahostels#1117)", ()
 		expect(fire(s, "/implement 1117", "SessionStart")).toContain("PRICED");
 		age(marker(s, "implement"), 65);
 		expect(fire(s, "/implement 1117")).toContain("PRICED OPTIONS");
+	});
+
+	it("removes a dead writer's day-old aside on its next reservation (#7648)", () => {
+		const s = "stale-aside";
+		const aside = path.join(
+			path.dirname(marker(s, "implement")),
+			`.${s}.implement.${deadPid()}.0badc0de.tmp`,
+		);
+		expect(fire(s, "/implement 1117", "SessionStart")).toContain("PRICED");
+		fs.writeFileSync(aside, "1117");
+		// guess, #7648: an hour past reserve's day-long sweep age
+		const pastSweepAgeS = 25 * 60 * 60;
+		age(aside, pastSweepAgeS);
+
+		expect(fire("after-stale-aside", "/implement 1117")).toContain("PRICED");
+
+		expect(fs.existsSync(aside)).toBe(false);
 	});
 
 	it.each(["compact", "clear", "resume"])(

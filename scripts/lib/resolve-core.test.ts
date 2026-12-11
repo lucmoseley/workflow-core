@@ -10,6 +10,7 @@ import { adopterFixtures } from "./plugin-state-testkit.js";
 import { resolveCore } from "./resolve-core.js";
 import { shellQuote } from "./sh-quote.mts";
 import { stripComments } from "./strip-comments.js";
+import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
 
 const fixture = adopterFixtures("wfc-resolve-core-");
 
@@ -209,16 +210,18 @@ describe("resolveCore's lookup order (#461)", () => {
 		expect(fs.existsSync(called)).toBe(false);
 	});
 
-	it("throws naming the limit, with the ETIMEDOUT cause guard-plugin-gap reads, where git hangs (#7394)", () => {
+	it("throws naming the limit, with the ETIMEDOUT cause guard-plugin-gap reads, where git hangs ignoring SIGTERM past the test's own timeout (#7394, #7682)", () => {
 		const { root, configDir } = fixture({ pinRef: "v1.1.8" });
 		fs.writeFileSync(
 			path.join(configDir, "plugins", "installed_plugins.json"),
 			JSON.stringify({ plugins: {} }),
 		);
 		const bin = siblingDir(root, "bin");
-		fs.writeFileSync(path.join(bin, "git"), "#!/bin/sh\nexec sleep 30\n", {
-			mode: 0o755,
-		});
+		fs.writeFileSync(
+			path.join(bin, "git"),
+			`#!/bin/sh\ntrap "" TERM\nexec sleep ${(2 * TEST_TIMEOUT_MS) / 1000}\n`,
+			{ mode: 0o755 },
+		);
 		vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
 		onTestFinished(() => {
 			vi.unstubAllEnvs();

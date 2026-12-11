@@ -17,8 +17,8 @@ const {
 	markerFrom,
 	record,
 	recordKill,
-	repoRoot,
 } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
 const { ownDefaultWork } = require("./lib/own-selection.js");

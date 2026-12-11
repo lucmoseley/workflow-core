@@ -1,0 +1,353 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+import { writeFileAtomic } from "./lib/atomic-write.js";
+import { parseOrCode } from "./lib/cli-args.js";
+import { now } from "./lib/clock.js";
+import { readLedger } from "./lib/delegated-decision.js";
+import { readText } from "./lib/file-read.js";
+import { ghApiSlurp, ghIssueListAll, ghJson, parseErrLine } from "./lib/gh.js";
+import { repoRoot } from "./lib/git.js";
+import { hostRoot, worktreeRoot } from "./lib/host-root.js";
+import { parseIssueNumber } from "./lib/issue-number.js";
+import { asObject, objectsIn, stringOrEmpty } from "./lib/json-shape.mts";
+import { digestOf } from "./lib/rulings.mts";
+import {
+	type Batch,
+	backfillPlan,
+	buildBatch,
+	type Closed,
+	type Comment,
+	checkDrafts,
+	commentIdOf,
+	type DraftRow,
+	isDate,
+	isMark,
+	issueCandidates,
+	type LedgerLine,
+	ledgerCandidate,
+	ledgerInRange,
+	parseBatch,
+	readDrafts,
+	renderBatch,
+	renderFullReview,
+	SPOT_CHECK,
+	sweepOrder,
+	verdictFaults,
+} from "./lib/rulings-backfill.mts";
+import {
+	bulleted,
+	commitRegister,
+	type Flags,
+	flagList,
+	halfDone,
+	flagText as text,
+} from "./lib/rulings-cli.mts";
+import {
+	planWrite,
+	readTexts,
+	type Written,
+	writeTexts,
+} from "./lib/rulings-write.mts";
+import { scriptPath } from "./lib/script-path.js";
+import { scriptIo } from "./lib/tracker-ops.js";
+
+const SELF = scriptPath("rulings-backfill.mts");
+const CANDIDATES = `node ${SELF} candidates --since <YYYY-MM-DD> [--until <YYYY-MM-DD>] [--limit <n>]`;
+const CHECK = `node ${SELF} check <drafts.jsonl>`;
+const BATCH = `node ${SELF} batch <drafts.jsonl> [--seed <n>]`;
+const APPLY = `node ${SELF} apply <drafts.jsonl> --issue <n> [--issues-mark complete|<YYYY-MM-DD>] [--ledger-mark complete|<YYYY-MM-DD>] [--spot-check-errors <item>,…] [--confirmed <item>,…]`;
+const USAGE = `usage:\n  ${CANDIDATES}\n  ${CHECK}\n  ${BATCH}\n  ${APPLY}`;
+
+const SPEC = {
+	usage: USAGE,
+	commands: {
+		candidates: {
+			usage: `usage: ${CANDIDATES}`,
+			flags: { "--since": "value", "--until": "value", "--limit": "value" },
+		},
+		check: { usage: `usage: ${CHECK}`, min: 1, max: 1 },
+		batch: {
+			usage: `usage: ${BATCH}`,
+			flags: { "--seed": "value" },
+			min: 1,
+			max: 1,
+		},
+		apply: {
+			usage: `usage: ${APPLY}`,
+			flags: {
+				"--issue": "value",
+				"--issues-mark": "value",
+				"--ledger-mark": "value",
+				"--spot-check-errors": "value",
+				"--confirmed": "value",
+			},
+			min: 1,
+			max: 1,
+		},
+	},
+} as const;
+
+const io = scriptIo("rulings-backfill");
+
+function readComments(repo: string, n: number): Comment[] {
+	return objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).map(
+		(c) => ({
+			url: stringOrEmpty(c.html_url),
+			author: stringOrEmpty(asObject(c.user)?.login),
+			body: stringOrEmpty(c.body),
+		}),
+	);
+}
+
+function closedIssues(
+	repo: string,
+	since: string,
+	until: string | null,
+): Closed[] {
+	return objectsIn(
+		ghIssueListAll("closed issues", [
+			"--repo",
+			repo,
+			"--state",
+			"closed",
+			"--search",
+			`closed:${since}..${until ?? "*"}`,
+			"--json",
+			"number,closedAt",
+		]),
+	).map((r) => ({
+		number: Number(r.number),
+		closedAt: stringOrEmpty(r.closedAt),
+	}));
+}
+
+function commentBody(l: LedgerLine): string | null {
+	const id = commentIdOf(stringOrEmpty(l.comment));
+	if (!id) {
+		io.warn(`${l.comment} names no comment, so its body was not read.`);
+		return null;
+	}
+	try {
+		return stringOrEmpty(
+			asObject(ghJson(["api", `repos/${l.repo}/issues/comments/${id}`]))?.body,
+		);
+	} catch (e) {
+		io.warn(`${l.comment} was not read (${parseErrLine(e)}).`);
+		return null;
+	}
+}
+
+function rangeOf(flags: Flags) {
+	const since = text(flags, "--since");
+	const until = text(flags, "--until") || null;
+	const limitText = text(flags, "--limit");
+	const limit = limitText ? Number(limitText) : null;
+	const faults = [
+		...(isDate(since) ? [] : ["--since must be YYYY-MM-DD"]),
+		...(until === null || isDate(until) ? [] : ["--until must be YYYY-MM-DD"]),
+		...(limit === null || (Number.isInteger(limit) && limit > 0)
+			? []
+			: ["--limit must be a whole number above 0"]),
+	];
+	if (faults.length > 0)
+		io.fail(`refused:\n${bulleted(faults)}\nusage: ${CANDIDATES}`, 2);
+	return { since, until, limit };
+}
+
+function candidates(flags: Flags): number {
+	const { since, until, limit } = rangeOf(flags);
+	const repo = io.trackerOrFail();
+	const swept = sweepOrder(closedIssues(repo, since, until), limit);
+	for (const { number } of swept.issues)
+		for (const c of issueCandidates(repo, number, readComments(repo, number)))
+			io.out(`${JSON.stringify(c)}\n`);
+	const host = hostRoot();
+	const ledger = ledgerInRange(
+		readLedger(repoRoot(host) ?? host).lines,
+		since,
+		until,
+	);
+	for (const l of ledger)
+		io.out(`${JSON.stringify(ledgerCandidate(l, commentBody(l)))}\n`);
+	const issuesMark = swept.mark ?? since;
+	io.warn(
+		`read ${swept.issues.length} closed issues back to ${issuesMark} and ${ledger.length} ledger lines back to ${since}${until ? `, up to ${until}` : ""}. Once drafted, apply with --issues-mark ${issuesMark} --ledger-mark ${since}, or complete where the sweep reached the source's start.`,
+	);
+	return 0;
+}
+
+interface Drafts {
+	file: string;
+	text: string;
+	rows: DraftRow[];
+}
+
+function loadDrafts(arg: string): Drafts {
+	const file = path.resolve(arg);
+	const r = readText(file);
+	if (r.state !== "read")
+		io.fail(
+			`${arg} could not be read${r.state === "unreadable" ? `: ${r.message}` : ""}.`,
+			2,
+		);
+	const read = r.state === "read" ? r.data : "";
+	const { rows, faults } = readDrafts(read);
+	const texts = readTexts(worktreeRoot());
+	faults.push(...checkDrafts(texts, rows));
+	if (faults.length > 0)
+		io.fail(
+			`${arg} has faults, nothing done:\n${bulleted(faults)}\nA draft row is a register entry without id or status, plus unsureClass and newKeys where the sweep needs them.`,
+			2,
+		);
+	return { file, text: read, rows };
+}
+
+function check(arg: string): number {
+	const { rows } = loadDrafts(arg);
+	const rulings = rows.filter((r) => r.draft.kind === "ruling").length;
+	io.out(
+		`${arg} checks clean: ${rulings} ruling and ${rows.length - rulings} delegated drafts.\n`,
+	);
+	return 0;
+}
+
+const batchFile = (file: string) => `${file}.batch.json`;
+
+function batch(arg: string, flags: Flags): number {
+	const seedText = text(flags, "--seed");
+	const seed = seedText ? Number(seedText) : now() >>> 0;
+	if (!Number.isInteger(seed) || seed < 0)
+		io.fail(`--seed must be a whole number.\nusage: ${BATCH}`, 2);
+	const d = loadDrafts(arg);
+	const b = buildBatch(d.text, d.rows, seed);
+	writeFileAtomic(batchFile(d.file), `${JSON.stringify(b, null, "\t")}\n`);
+	io.out(
+		`# Back-fill confirmation batch\n\n${b.items.length} of ${d.rows.length} drafts: every flagged ruling and a random 1 in 10 of the unflagged (seed ${seed}; rerun with --seed ${seed} to reproduce). Delegated drafts need no confirmation.\n\n${renderBatch(d.rows, b.items)}`,
+	);
+	io.out(
+		`Written ${path.basename(batchFile(d.file))}. After the founder answers, run apply naming spot-check errors with --spot-check-errors and confirmed flagged items with --confirmed.\n`,
+	);
+	return 0;
+}
+
+function readBatch(file: string, draftsText: string): Batch {
+	const r = readText(batchFile(file));
+	if (r.state !== "read")
+		io.fail(
+			`no batch beside the drafts (${batchFile(file)}): run batch first, and put it to the founder.`,
+			2,
+		);
+	const b = r.state === "read" ? parseBatch(r.data) : null;
+	if (b === null)
+		return io.fail(
+			`${batchFile(file)} is not a batch this tool wrote: run batch again.`,
+			2,
+		);
+	if (b.digest !== digestOf(draftsText))
+		io.fail(
+			"the drafts changed since the batch was drawn: run batch again and put the new batch to the founder.",
+			2,
+		);
+	return b;
+}
+
+function itemsOf(flags: Flags, f: string, faults: string[]): number[] {
+	return flagList(flags, f).flatMap((s) => {
+		if (/^\d+$/.test(s)) return [Number(s)];
+		faults.push(`${f}: ${s} is not a batch item number`);
+		return [];
+	});
+}
+
+function commit(root: string, w: Written, issue: number): void {
+	const subject = `Back-fill the rulings register: ${w.ids.length} entries (#${issue})`;
+	const done = commitRegister(root, subject);
+	if (!done.ok) io.fail(halfDone(w, "the watermark", done.why, `#${issue}`), 1);
+	io.out(`Committed: ${subject}.\n`);
+}
+
+interface ApplyArgs {
+	marks: { issues: string; ledger: string };
+	issue: number;
+	errors: number[];
+	confirmed: number[];
+}
+
+function applyArgs(flags: Flags): ApplyArgs {
+	const faults: string[] = [];
+	const marks = {
+		issues: text(flags, "--issues-mark"),
+		ledger: text(flags, "--ledger-mark"),
+	};
+	for (const [source, mark] of Object.entries(marks))
+		if (mark && !isMark(mark))
+			faults.push(`--${source}-mark must be complete or YYYY-MM-DD`);
+	if (!marks.issues && !marks.ledger)
+		faults.push(
+			"give --issues-mark, --ledger-mark or both: the sweep moves the watermark of each source it read",
+		);
+	const issue = parseIssueNumber(text(flags, "--issue"));
+	if (issue === null)
+		faults.push(
+			"--issue <n> names the sweep's ticket, which the commit cites so it lands through the queue",
+		);
+	const errors = itemsOf(flags, "--spot-check-errors", faults);
+	const confirmed = itemsOf(flags, "--confirmed", faults);
+	if (faults.length > 0 || issue === null)
+		return io.fail(
+			`refused, nothing written:\n${bulleted(faults)}\nusage: ${APPLY}`,
+			2,
+		);
+	return { marks, issue, errors, confirmed };
+}
+
+function fullReview(d: Drafts, b: Batch, errors: number[]): number {
+	io.out(
+		`# Back-fill full review\n\nA spot-check item was wrong, so the whole batch goes to full review: every ruling draft below, grouped by subject key. Correct the drafts from the founder's answers, then run batch again.\n\n${renderFullReview(d.rows)}`,
+	);
+	return io.fail(
+		`a spot-check error (item ${errors.filter((n) => b.items.find((i) => i.item === n)?.why.includes(SPOT_CHECK)).join(", ")}) sends the batch to full review. Nothing written.`,
+		1,
+	);
+}
+
+function apply(arg: string, flags: Flags): number {
+	const { marks, issue, errors, confirmed } = applyArgs(flags);
+	const d = loadDrafts(arg);
+	const b = readBatch(d.file, d.text);
+	const verdict = verdictFaults(b, errors, confirmed);
+	if (verdict.fullReview) return fullReview(d, b, errors);
+	if (verdict.faults.length > 0)
+		io.fail(`refused, nothing written:\n${bulleted(verdict.faults)}`, 2);
+	const root = worktreeRoot();
+	const plan = backfillPlan(d.rows, b, confirmed, {
+		...(marks.issues ? { issues: marks.issues } : {}),
+		...(marks.ledger ? { ledger: marks.ledger } : {}),
+	});
+	const w = planWrite(readTexts(root), plan);
+	if ("faults" in w)
+		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
+	writeTexts(root, w.texts);
+	fs.rmSync(batchFile(d.file), { force: true });
+	const drafts = plan.drafts ?? [];
+	const unconfirmed = w.ids.filter((_, i) => drafts[i]?.confirmed === false);
+	io.out(
+		`Wrote ${w.ids.join(", ") || "no entries"} and moved the watermark.\n${unconfirmed.length > 0 ? `Unconfirmed, for the founder's next round: ${unconfirmed.join(", ")}.\n` : ""}`,
+	);
+	commit(root, w, issue);
+	return 0;
+}
+
+function main(): number {
+	const parsed = parseOrCode(process.argv.slice(2), SPEC);
+	if (typeof parsed === "number") return parsed;
+	const flags: Flags = { ...parsed.flags };
+	const [arg = ""] = parsed.positionals;
+	if (parsed.command === "candidates") return candidates(flags);
+	if (parsed.command === "check") return check(arg);
+	if (parsed.command === "batch") return batch(arg, flags);
+	return apply(arg, flags);
+}
+
+process.exitCode = main();

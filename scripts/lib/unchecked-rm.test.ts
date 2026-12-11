@@ -9,7 +9,7 @@ import { denyOf, latchWritesOf } from "./decision-testkit.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import { decide } from "./unchecked-rm.js";
 
 const FALLBACK =
@@ -76,9 +76,9 @@ describe("an rm the harness cannot check is refused, naming both spellings", () 
 		],
 		['rm -f "$S/$f"', "the same, quoted", varSlash("$S/$f")],
 		[
-			`rm -rf ${braced("D")}/x`,
+			`rm -rf ${dollarBrace("D")}/x`,
 			"the same, braced",
-			varSlash(`${braced("D")}/x`),
+			varSlash(`${dollarBrace("D")}/x`),
 		],
 		[
 			"T=$(mktemp -d); rm -rf $T/*",
@@ -205,9 +205,9 @@ describe("the var-slash limb", () => {
 		],
 		["T=/a || T=/b; rm -rf $T/x", "a name assigned past a `||`", "$T/x"],
 		[
-			`T=/a; rm -rf ${braced("T")}/$U`,
+			`T=/a; rm -rf ${dollarBrace("T")}/$U`,
 			"a braced set name before an unset one",
-			`${braced("T")}/$U`,
+			`${dollarBrace("T")}/$U`,
 		],
 		[
 			"T=$HOME/x; rm -rf $T/*",
@@ -223,9 +223,9 @@ describe("the var-slash limb", () => {
 		["typeset T=/a; rm -rf $T/x", "a typeset"],
 		["readonly T='/q'; rm -rf $T/x", "a readonly, single-quoted"],
 		["local T=/q; rm -rf $T/x", "a local"],
-		[`D=/a; rm -rf ${braced("D")}/x`, "a braced name the command sets"],
+		[`D=/a; rm -rf ${dollarBrace("D")}/x`, "a braced name the command sets"],
 		[
-			`rm -rf ${braced("T:-a")}/x`,
+			`rm -rf ${dollarBrace("T:-a")}/x`,
 			"a default expansion, which the shape does not name",
 		],
 		["rm -rf $1/x", "a positional parameter"],

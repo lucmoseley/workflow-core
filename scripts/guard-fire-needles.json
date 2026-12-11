@@ -1823,6 +1823,10 @@
 			"needles": [],
 			"silent": "Removes the `parked` label from the issues this session parked when the founder types, and prints nothing (#2000)."
 		},
+		"mark-ruling-owed.mts": {
+			"needles": [],
+			"silent": "Marks a rulings-register entry owed when the founder answers a round, and prints nothing; the Stop hook refuses the turn's end until it is paid (#7737)."
+		},
 		"guard-paste-self-match.js": {
 			"needles": [
 				{

@@ -1,8 +1,8 @@
 import path from "node:path";
+import { repoRoot } from "./git.js";
 import { readJsonl } from "./jsonl.js";
 import { markersDir } from "./marker-root.js";
 import { appendRetained, DAY_MS } from "./retained-jsonl.js";
-import { repoRoot } from "./test-pass-marker.js";
 
 // guess, #7304
 export const BIOME_WAIT_MS = 60 * 1000;

@@ -8,13 +8,14 @@ const {
 	transcriptFires,
 	transcriptMatches,
 } = require("./guard-fires.js");
+const { isTrackerOnlyCall } = require("./tracker-read-call.mts");
 const { readSeatTranscripts } = require("./project-dirs.js");
 const { subagentDirOf } = require("./transcript.js");
 const { configDirs } = require("./arbiter-store");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { writeFileAtomic } = require("./atomic-write.js");
-const { parseJsonlRow, readJsonl } = require("./jsonl.js");
+const { parseJsonl, parseJsonlRow, readJsonl } = require("./jsonl.js");
 const { escapeRe } = require("./regex-group.mts");
 const { isObject } = require("./json-shape.mts");
 
@@ -234,7 +235,12 @@ const RECORD_QUOTE =
  * @param {Extract<Signature, {kind: "regex"}>} sig
  * @param {RegExp} [skip]
  */
-const regexRead = (sig, skip) => ({ ...sig, skip, cut: RECORD_QUOTE });
+const regexRead = (sig, skip) => ({
+	...sig,
+	skip,
+	cut: RECORD_QUOTE,
+	isUnreadCall: isTrackerOnlyCall,
+});
 
 /**
  * @param {string} text
@@ -255,7 +261,7 @@ function signatureHits(text, sig, tier, { registry, skip }) {
 /**
  * @param {Case} c
  * @param {string[]} seats
- * @returns {{record: Row, tier: "main" | "subagent", file: string} | {error: string}}
+ * @returns {{record: Row, before: Row[], tier: "main" | "subagent", file: string} | {error: string}}
  */
 function readCaseRecord(c, seats) {
 	const main = readSeatTranscripts(seats).files.find(
@@ -278,19 +284,20 @@ function readCaseRecord(c, seats) {
 		return { error: `${file} has no line ${c.line}.` };
 	const record = parseJsonlRow(line);
 	if (!record) return { error: `${file} line ${c.line} is not a JSON record.` };
-	return { record, tier: c.agent ? "subagent" : "main", file };
+	const before = parseJsonl(read.data.split("\n", c.line - 1).join("\n")).rows;
+	return { record, before, tier: c.agent ? "subagent" : "main", file };
 }
 
 /**
  * @param {Signature} sig
- * @param {{record: Row, tier: "main" | "subagent"}} at
+ * @param {{record: Row, before: Row[], tier: "main" | "subagent"}} at
  * @param {Registry} registry
  */
-function matchesCase(sig, { record, tier }, registry) {
+function matchesCase(sig, { record, before, tier }, registry) {
 	if (!readsTier(sig, tier)) return false;
 	if (sig.kind === "needle")
 		return recordFires(record, [needleSubject(sig, registry)]).length > 0;
-	return recordMatches(record, compile(sig), regexRead(sig));
+	return recordMatches(record, compile(sig), regexRead(sig), before);
 }
 
 /**
@@ -326,7 +333,7 @@ function readDeclared(file, { root, seats = configDirs() }) {
 		};
 	if (!matchesCase(declared.signature, at, registry))
 		return {
-			error: `${file}: the signature does not match its case, ${at.file} line ${declared.case.line}, so it would count nothing (#4635). The case is the line where the fault surfaces: the output record (a tool_result, a hook attachment, Stop hook feedback, a system record), or the tool_use record for a "reads": "call" regex — never the session's prose about it. Fix the signature, or move the case to that line.`,
+			error: `${file}: the signature does not match its case, ${at.file} line ${declared.case.line}, so it would count nothing (#4635). The case is the line where the fault surfaces: the output record (a tool_result, a hook attachment, Stop hook feedback, a system record), or the tool_use record for a "reads": "call" regex — never the session's prose about it, nor the result of a call that only reads the tracker (\`gh issue\`, \`gh api …/issues\`), which counts nothing (#7673). Fix the signature, or move the case to that line.`,
 		};
 	return { declared, registry };
 }

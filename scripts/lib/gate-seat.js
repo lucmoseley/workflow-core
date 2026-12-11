@@ -5,7 +5,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { parseJsonl } = require("./jsonl.js");
-const { HOOK_GIT_TIMEOUT_MS } = require("./git.js");
+const { HOOK_GIT_TIMEOUT_MS, repoRoot } = require("./git.js");
 const { gitTopLevel } = require("./host-root.js");
 const { readConfig } = require("./workflow-core-config.js");
 const { readAncestorsOf, readParentOf } = require("./proc-stat.js");
@@ -14,7 +14,6 @@ const { isOtherRunner } = require("./suite-launch.js");
 const { markersDir } = require("./marker-root.js");
 const { QUEUE_EXIT_RETAIN_MS } = require("./queue-exit-log.js");
 const { appendRetained } = require("./retained-jsonl.js");
-const { repoRoot } = require("./test-pass-marker.js");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
 const { isVitestRunnerLine, suiteRungMb } = require("./suite-ladder.js");
 const {

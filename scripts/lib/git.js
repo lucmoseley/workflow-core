@@ -140,6 +140,8 @@ const gitSpawnOptions = (opts, args) => {
 	const env = buildTargetEnv(args, opts);
 	return /** @type {T & {maxBuffer: number, timeout?: number, env?: NodeJS.ProcessEnv}} */ ({
 		maxBuffer: CHILD_MAX_BUFFER,
+		// #7682
+		...(timeout ? { killSignal: "SIGKILL" } : {}),
 		...opts,
 		...(timeout ? { timeout } : {}),
 		...(env ? { env } : {}),
@@ -272,6 +274,15 @@ function gitCommonDirOrThrow(cwd, opts = {}) {
  */
 function gitCommonDir(cwd, opts = {}) {
 	return gitOrNull(COMMON_DIR_ARGS, { ...opts, cwd })?.trim() || null;
+}
+
+/**
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function repoRoot(cwd = process.cwd()) {
+	const common = gitCommonDir(cwd);
+	return common === null ? null : path.dirname(common);
 }
 
 /**
@@ -468,6 +479,7 @@ module.exports = {
 	BOTH_DIRS_ARGS,
 	parseGitDirs,
 	gitCommonDirOrThrow,
+	repoRoot,
 	revParseWithCommonDirOrThrow,
 	spawnGitSync,
 	gitOutcome,

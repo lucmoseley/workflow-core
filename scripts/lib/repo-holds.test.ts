@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefusedCall } from "./block-cause.js";
 import { CORE_FAULT_TEXT } from "./core-fault.js";
+import { deadPid } from "./dead-pid-testkit.ts";
 import { readGhAnswer } from "./gh-fake.ts";
 import { buildPage, buildPrintedAnswer, stubGhRoutes } from "./gh-stub.ts";
 import { writeFaultyGit } from "./git-fault-fake.ts";
@@ -234,6 +235,28 @@ describe("a repo hold's clear check (#3857)", () => {
 
 		expect(text).toContain("not a hold");
 		expect(fs.existsSync(at("victim"))).toBe(true);
+	});
+});
+
+describe("a tick's sweep of dead writers' asides (#7648)", () => {
+	it("removes a dead writer's aside and keeps a live one's", () => {
+		serve();
+		fs.mkdirSync(store(), { recursive: true });
+		const dead = path.join(
+			store(),
+			`.probe.replay.job.${deadPid()}.0badc0de.tmp`,
+		);
+		const live = path.join(
+			store(),
+			`.probe.replay.job.${process.pid}.0badc0de.tmp`,
+		);
+		fs.writeFileSync(dead, "{}");
+		fs.writeFileSync(live, "{}");
+
+		tick();
+
+		expect(fs.existsSync(dead)).toBe(false);
+		expect(fs.existsSync(live)).toBe(true);
 	});
 });
 

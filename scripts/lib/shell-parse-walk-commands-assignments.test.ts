@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import { asWritten, parseCommand, unwrap } from "./shell-parse.js";
 import {
 	bracket,
@@ -261,8 +261,8 @@ describe("walkCommands", () => {
 		["f\\ oo=1 rm x", ["f\\ oo=1", "rm", "x"]],
 		["f\\oo=1 rm x", ["f\\oo=1", "rm", "x"]],
 		["a[x[0]]=1 rm x", ["rm", "x"]],
-		[`a[${braced("x:-]")}]=1 rm x`, ["rm", "x"]],
-		[`a[${braced("x:-{")}]=1 rm x`, ["rm", "x"]],
+		[`a[${dollarBrace("x:-]")}]=1 rm x`, ["rm", "x"]],
+		[`a[${dollarBrace("x:-{")}]=1 rm x`, ["rm", "x"]],
 		["a[i]]=x rm x", ["a[i]]=x", "rm", "x"]],
 		["a[b]c[d]=e rm x", ["a[b]c[d]=e", "rm", "x"]],
 	])(
@@ -283,28 +283,28 @@ describe("walkCommands", () => {
 		["a[x y]=1 git push", ["a[x y]=1"], ["git", "push"]],
 		["a[ ]=1 git push", ["a[ ]=1"], ["git", "push"]],
 		[
-			`a[${braced("x:-]")} y]=1 git push`,
-			[`a[${braced("x:-]")} y]=1`],
+			`a[${dollarBrace("x:-]")} y]=1 git push`,
+			[`a[${dollarBrace("x:-]")} y]=1`],
 			["git", "push"],
 		],
 		[
-			`a[${braced("x#]")} y]=1 git push`,
-			[`a[${braced("x#]")} y]=1`],
+			`a[${dollarBrace("x#]")} y]=1 git push`,
+			[`a[${dollarBrace("x#]")} y]=1`],
 			["git", "push"],
 		],
 		[
-			`a[${braced("x/]/")} y]=1 git push`,
-			[`a[${braced("x/]/")} y]=1`],
+			`a[${dollarBrace("x/]/")} y]=1 git push`,
+			[`a[${dollarBrace("x/]/")} y]=1`],
 			["git", "push"],
 		],
 		[
-			`a[${braced("x:-[")} y]=1 git push`,
-			[`a[${braced("x:-[")} y]=1`],
+			`a[${dollarBrace("x:-[")} y]=1 git push`,
+			[`a[${dollarBrace("x:-[")} y]=1`],
 			["git", "push"],
 		],
 		[
-			`a[${braced("x[0]")} y]=1 git push`,
-			[`a[${braced("x[0]")} y]=1`],
+			`a[${dollarBrace("x[0]")} y]=1 git push`,
+			[`a[${dollarBrace("x[0]")} y]=1`],
 			["git", "push"],
 		],
 		["a[1;2]=1 git push", ["a[1;2]=1"], ["git", "push"]],
