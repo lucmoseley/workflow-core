@@ -134,6 +134,7 @@ describe("the body", () => {
 		expect(readBodySeen()).toContain("The probe of `~/repo` failed.");
 		expect(readBodySeen()).not.toContain(home);
 		expect(readCreates()[0]).toContain("Probe failing in ~/repo");
+		expect(readCreates()[0]).not.toContain(home);
 	});
 
 	it("refuses an empty body with exit 2", () => {
