@@ -1,6 +1,6 @@
 const { writeFileAtomic } = require("./atomic-write.js");
 const { refillPath } = require("./refill-dir.js");
-const { readJson } = require("./refill-json.js");
+const { readJsonLogged } = require("./refill-json.js");
 const { writeFd } = require("./write-fd.js");
 
 const READS_FILE = ".morning-review-reads.json";
@@ -15,7 +15,7 @@ function load(file, day) {
 	const print = (line) => writeFd(2, `${line}\n`);
 	const kept =
 		/** @type {{day?: string, reads?: Record<string, unknown>}|null} */ (
-			readJson(file, print)
+			readJsonLogged(file, print)
 		);
 	return kept?.day === day && kept.reads && typeof kept.reads === "object"
 		? kept.reads
