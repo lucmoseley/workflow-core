@@ -4345,6 +4345,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {string} fallbackCwd
  * @property {(path: string) => boolean} isDir
  * @property {boolean} [bareRedirects]
+ * @property {boolean} [bareAssignments]
  * @property {boolean} [typedArgs] - #6827
  * @property {ScopeVars} [callerScope]
  * @property {import("./shell-dirs.js").Dirs} [cwds]
@@ -5943,11 +5944,10 @@ function moveCwd(walk, words, segIdx) {
  * @returns {import("./shell-dirs.js").Resolved | null}
  */
 function cdResolved(walk, words, segIdx) {
-	const {
-		head,
-		rest: [arg],
-	} = splitHead(words, "cdResolved");
+	const { head, rest } = splitHead(words, "cdResolved");
 	const texts = literalTexts(words, walk.scope.spans);
+	// #7420
+	const arg = texts[1] === "--" ? rest[1] : rest[0];
 	if (
 		isCwdLosingCommand(texts) ||
 		isShadowed(
@@ -6027,6 +6027,14 @@ const buildReplay = ({ everyPass }) =>
 		: null;
 
 /**
+ * @param {Pick<WalkBase, "bareRedirects" | "bareAssignments">} ports
+ * @param {number} redirs @param {number} assignments
+ */
+const isWalkedBare = (ports, redirs, assignments) =>
+	(ports.bareRedirects === true && redirs > 0) ||
+	(ports.bareAssignments === true && assignments > 0);
+
+/**
  * @param {Parsed} parsed
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
@@ -6079,7 +6087,7 @@ function walkNest(parsed, fn, ports, within) {
 			segIdx,
 		) => {
 			if (refused !== null) return;
-			if (!ran && !(ports.bareRedirects && redirs.length > 0)) return;
+			if (!ran && !isWalkedBare(ports, redirs.length, assignEnd)) return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
 			const atCommand = keyword;
@@ -9165,7 +9173,7 @@ function hasDefinitionAt(parsed, segIdx) {
  * @property {boolean[]} inBody
  * @property {Set<string>} bodyVisibleNames
  * @property {boolean[]} inLoopOrApartCompound
- * @property {number} firstPossibleRun
+ * @property {number} firstShellRun
  * @property {boolean[]} possibleRuns
  * @property {Definition[]} definitions
  * @property {FoundSpan[]} bodies
@@ -9205,7 +9213,10 @@ function shellDefinitions(parsed) {
 		LOOP_OPENERS.has(opener),
 	);
 	const apartByReading = compoundsRunApartByReading(parsed);
-	const possibleRuns = possibleRunsOf(parsed, defs, { inBody, holdsFirst });
+	const { possibleRuns, shellRuns } = possibleRunsOf(parsed, defs, {
+		inBody,
+		holdsFirst,
+	});
 	/** @type {ShellDefinitions} */
 	const out = {
 		shellLevelDefs: new Map(),
@@ -9218,7 +9229,7 @@ function shellDefinitions(parsed) {
 				isHeldBy(loops, i, i) ||
 				isHeldBy(apartByReading.flat(), i, i),
 		),
-		firstPossibleRun: firstPossibleRun(possibleRuns, inBody),
+		firstShellRun: firstShellRun(shellRuns, inBody),
 		possibleRuns,
 		definitions: defs,
 		bodies: defs.map(({ at, end }) => ({
@@ -9283,34 +9294,41 @@ function holdsFirstBodyCommand(segment) {
 }
 
 /**
- * #6499
+ * #6499 #7488
  * @param {Parsed} parsed @param {Definition[]} defs
  * @param {{ inBody: boolean[], holdsFirst: boolean[] }} marks
- * @returns {boolean[]}
+ * @returns {{ possibleRuns: boolean[], shellRuns: boolean[] }}
  */
 function possibleRunsOf(parsed, defs, { inBody, holdsFirst }) {
-	if (defs.length === 0) return [];
+	if (defs.length === 0) return { possibleRuns: [], shellRuns: [] };
 	const allNames = new Set(defs.map(({ name }) => name));
 	let names = topLevelNames(defs);
 	let armed = false;
-	return parsed.segments.map((segment, i) => {
+	/** @param {SegmentReach} reach */
+	const runs = (reach) =>
+		reach === "call" || reach === "arms" || (armed && reach === "plain");
+	const reaches = parsed.segments.map((segment, i) => {
 		if (
 			hasDefinitionAt(parsed, i) &&
 			!entryAt(holdsFirst, i, "first-command mark")
 		)
-			return false;
+			return { run: false, shellRun: false };
 		const reach = segmentReach(parsed, segment, i, names);
-		const run =
-			reach === "call" || reach === "arms" || (armed && reach === "plain");
+		const shellRun = runs(reach);
 		armed ||= reach === "arms";
-		if (run && !entryAt(inBody, i, "body mark")) names = allNames;
-		return run;
+		if (shellRun && !entryAt(inBody, i, "body mark")) names = allNames;
+		const run = shellRun || runs(ownListReach(parsed, segment, i, names));
+		return { run, shellRun };
 	});
+	return {
+		possibleRuns: reaches.map(({ run }) => run),
+		shellRuns: reaches.map(({ shellRun }) => shellRun),
+	};
 }
 
-/** @param {boolean[]} possibleRuns @param {boolean[]} inBody */
-function firstPossibleRun(possibleRuns, inBody) {
-	const at = possibleRuns.findIndex(
+/** @param {boolean[]} shellRuns @param {boolean[]} inBody */
+function firstShellRun(shellRuns, inBody) {
+	const at = shellRuns.findIndex(
 		(run, i) => run && !entryAt(inBody, i, "body mark"),
 	);
 	return at < 0 ? Number.POSITIVE_INFINITY : at;
@@ -9337,8 +9355,38 @@ function segmentReach(parsed, segment, i, names) {
 	if (isMarkSegment(segment)) return "none";
 	const { opens } = compoundWords(segment);
 	if (opens.some((o) => LOOP_OPENERS.has(o))) return "call";
-	const place = buildSegmentPlace(parsed, i);
 	if (isSurelyRunApart(parsed, i)) return "none";
+	return commandReach(parsed, segment, i, { opens, names });
+}
+
+/**
+ * #7488
+ * @param {Parsed} parsed
+ * @param {string} segment
+ * @param {number} i
+ * @param {ReadonlySet<string>} names
+ * @returns {SegmentReach}
+ */
+function ownListReach(parsed, segment, i, names) {
+	if (
+		isMarkSegment(segment) ||
+		isSurelyApart(parsed, i) ||
+		!isSurelyRunApart(parsed, i)
+	)
+		return "none";
+	const { opens } = compoundWords(segment);
+	return commandReach(parsed, segment, i, { opens, names });
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {string} segment
+ * @param {number} i
+ * @param {{ opens: string[], names: ReadonlySet<string> }} read
+ * @returns {SegmentReach}
+ */
+function commandReach(parsed, segment, i, { opens, names }) {
+	const place = buildSegmentPlace(parsed, i);
 	const cw = commandWords(segment, { place });
 	const command = literalCommand(cw, parsed.spans);
 	if (isArmingLaterCommands(parsed, segment, i, { opens, cw, command }))
@@ -9421,8 +9469,7 @@ function withDefinitions(functions, parsed, segIdx) {
 	const own = defs.shellLevelDefs.get(segIdx);
 	const defined = own ? new Set([...functions, own]) : functions;
 	const reached =
-		segIdx >= defs.firstPossibleRun &&
-		!entryAt(defs.inBody, segIdx, "body mark")
+		segIdx >= defs.firstShellRun && !entryAt(defs.inBody, segIdx, "body mark")
 			? withBodyDefinitions(defs.bodyDefs, defined)
 			: defined;
 	return reached.size > functions.size ? reached : functions;
@@ -13569,6 +13616,19 @@ function evalArgsText(args, toText) {
 
 const NOT_EVAL = Symbol("not eval");
 
+/**
+ * @param {string[]} words @param {Settlers} settlers
+ * @returns {{ head: string | null, rest: string[] } | null}
+ */
+function runHead(words, settlers) {
+	const [first, ...rest] = words;
+	if (first === undefined) return null;
+	return {
+		head: settledWordText(first, settlers.spans, settlers.settleWord),
+		rest,
+	};
+}
+
 /** @param {string[]} spans @returns {Settlers} */
 const literalSettlers = (spans) => ({
 	spans,
@@ -13585,9 +13645,9 @@ const literalSettlers = (spans) => ({
  */
 function evalText({ words, launched }, settlers, opts = {}) {
 	const { spans } = settlers;
-	const [first, ...rest] = words;
-	if (first === undefined) return NOT_EVAL;
-	const head = settledWordText(first, spans, settlers.settleWord);
+	const ran = runHead(words, settlers);
+	if (ran === null) return NOT_EVAL;
+	const { head, rest } = ran;
 	if (head !== "eval")
 		return head === null && launched === null
 			? { text: null, unread: true }
@@ -13612,10 +13672,10 @@ const NO_CALLBACK = Symbol("no callback");
  */
 function mapfileCallbackText({ words }, settlers) {
 	const { spans } = settlers;
-	const [first, ...rest] = words;
-	if (first === undefined) return NO_CALLBACK;
-	const head = settledWordText(first, spans, settlers.settleWord);
-	if (head === null || !MAPFILE_NAMES.has(head)) return NO_CALLBACK;
+	const ran = runHead(words, settlers);
+	if (ran === null || ran.head === null || !MAPFILE_NAMES.has(ran.head))
+		return NO_CALLBACK;
+	const { rest } = ran;
 	const callback = mapfileCallbackAt(
 		rest.map((w) => settledWordText(w, spans, settlers.settleWord)),
 	);
@@ -13668,31 +13728,64 @@ function mapfileOption(text) {
  * @returns {ScriptRead}
  */
 function callbackRead(word, skip, settlers) {
-	const read = readScript([word], settlers, {
-		join: joinedWords,
-		scriptFallback: (w) => literal(w, settlers.spans).text,
-	});
+	const read = unreadWordRead(word, settlers);
 	return read.text === null
 		? read
 		: { text: `${read.text.slice(skip)} 0 ''`, unread: true };
 }
 
 /**
- * #6790
- * @param {string} text
- * @returns {ScriptRead | typeof NOT_EVAL}
+ * @param {string} word @param {Settlers} settlers
+ * @returns {ScriptRead}
  */
-function commandEvalText(text) {
-	const parsed = parseWithoutVars(text);
-	const at = parsed.segments.findIndex((seg) => !isMarkSegment(seg));
-	if (at < 0) return NOT_EVAL;
-	const cw = segmentWords(parsed, at);
-	const [run] = unwrap(cw.words.slice(cw.wi), parsed.spans, SHELLS);
-	return evalText(
-		{ words: run.words, launched: null },
-		literalSettlers(parsed.spans),
-		{ keepUnsettled: true },
+function unreadWordRead(word, settlers) {
+	const read = readScript([word], settlers, {
+		join: joinedWords,
+		scriptFallback: (w) => literal(w, settlers.spans).text,
+	});
+	return read.text === null ? read : { text: read.text, unread: true };
+}
+
+const NO_TRAP_ACTION = Symbol("no trap action");
+
+/**
+ * #7548
+ * @param {Pick<CommandRun, "words">} run
+ * @param {Settlers} settlers
+ * @returns {ScriptRead | typeof NO_TRAP_ACTION}
+ */
+function trapActionText({ words }, settlers) {
+	const ran = runHead(words, settlers);
+	if (ran === null || ran.head !== "trap") return NO_TRAP_ACTION;
+	const { rest } = ran;
+	const action = trapActionAt(
+		rest.map((w) => settledWordText(w, settlers.spans, settlers.settleWord)),
 	);
+	if (action.kind === "none") return NO_TRAP_ACTION;
+	if (action.kind === "unread") return { text: null, unread: true };
+	const word = entryAt(rest, action.at, "trap action word");
+	return unreadWordRead(word, settlers);
+}
+
+/**
+ * @typedef {{ kind: "found", at: number } | { kind: "unread" } | { kind: "none" }} TrapActionAt
+ */
+
+/** @param {(string | null)[]} texts @returns {TrapActionAt} */
+function trapActionAt(texts) {
+	const [first] = texts;
+	if (first === null) {
+		if (texts.length > 2) return { kind: "found", at: 1 };
+		return texts.length > 1 ? { kind: "unread" } : { kind: "none" };
+	}
+	const at = first === "--" ? 1 : 0;
+	if (texts.length <= at + 1) return { kind: "none" };
+	const action = texts[at];
+	if (typeof action !== "string") return { kind: "unread" };
+	const option = at === 0 && action.length > 1 && action.startsWith("-");
+	return option || action === "" || action === "-" || /^\d+$/.test(action)
+		? { kind: "none" }
+		: { kind: "found", at };
 }
 
 /** @typedef {{ text: string, unread: boolean } | { text: null, unread: true }} ScriptRead */
@@ -13788,6 +13881,7 @@ function runScripts(run, cmd) {
 	const sameShell = [
 		evalText(run, cmd, { keepUnsettled: true }),
 		mapfileCallbackText(run, cmd),
+		trapActionText(run, cmd),
 	].filter(isScriptRead);
 	const context = buildRunContext(run, cmd);
 	const shellLaunch = () => run.launched?.innermost ?? cmd.shellLaunch();
@@ -13883,7 +13977,6 @@ module.exports = {
 	runScripts,
 	settledWordText,
 	evalText,
-	commandEvalText,
 	literalSettlers,
 	ghRuns,
 	commitPathsArgs,
