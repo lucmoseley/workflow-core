@@ -2,7 +2,8 @@
 
 const { worktreeRoot } = require("./lib/host-root.js");
 const { runCheck } = require("./lib/check");
-const { TAG_RE, isMajorBump, readLatestTag } = require("./lib/release-tags.js");
+const { TAG_RE, isMajorBump } = require("./lib/release-tag-shape.mts");
+const { readLatestTag } = require("./lib/release-tags.js");
 const { MIGRATIONS_DIR } = require("./lib/workflow-core-config.js");
 const { caught } = require("./lib/caught.js");
 const { asObject, isStrings } = require("./lib/json-shape.mts");

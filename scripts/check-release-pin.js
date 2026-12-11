@@ -11,10 +11,9 @@ const { asObject, objectsIn } = require("./lib/json-shape.mts");
 const { compareVersions, parseTag } = require("./lib/compare-versions.js");
 const { execGit } = require("./lib/git.js");
 const { trimEndRun } = require("./lib/trim-run.mts");
+const { newestTag, TAG_RE } = require("./lib/release-tag-shape.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
-
-const TAG_RE = /^v\d+\.\d+\.\d+$/;
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 
@@ -156,13 +155,6 @@ function readCutTagsOnRemote(ctx, root, remote) {
 		return { unreachable: parseGitReason(e) };
 	}
 }
-
-/**
- * @param {string[]} tags
- * @returns {string|null}
- */
-const newestTag = (tags) =>
-	tags.toSorted((a, b) => (semverGt(a, b) ? 1 : -1)).at(-1) ?? null;
 
 /**
  * @param {Ctx} ctx
