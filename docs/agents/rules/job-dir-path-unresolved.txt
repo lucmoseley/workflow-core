@@ -1,0 +1,1 @@
+**`$CLAUDE_JOB_DIR` can fail to resolve** (mantahostels#2088), breaking the path before any tool opens it. Use `.claude/tmp/` — `docs/agents/rules/job-dir-scratch.txt`.
