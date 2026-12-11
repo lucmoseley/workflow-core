@@ -13,13 +13,13 @@ import {
 	isCancelled,
 	isStale,
 	list,
+	loadReport,
 	openRun,
 	readReport,
 	readRun,
-	reportFile,
 	writeReport,
 } from "./notify-report.js";
-import { runRecordFile } from "./notify-report-testkit.ts";
+import { reportFile, runRecordFile } from "./notify-report-testkit.ts";
 
 const require = createRequire(__filename);
 const arbiterStore: typeof import("./arbiter-store.js") = require("./arbiter-store.js");
@@ -337,6 +337,28 @@ describe("degradation on failure", () => {
 		fs.writeFileSync(file, "{not json");
 		expect(() => readReport("check-example")).not.toThrow();
 		expect(readReport("check-example")).toBeNull();
+	});
+
+	it("loadReport tells an absent report from a torn, a misshapen and an unopenable one", () => {
+		expect(loadReport("check-example").state).toBe("absent");
+		const file = reportFile("check-example");
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, "{not json");
+		expect(loadReport("check-example").state).toBe("unreadable");
+		fs.writeFileSync(file, JSON.stringify({ outcome: "OK" }));
+		expect(loadReport("check-example")).toMatchObject({
+			state: "unreadable",
+			message: `${file} is not a report`,
+		});
+		fs.rmSync(file);
+		fs.mkdirSync(file);
+		expect(loadReport("check-example").state).toBe("unreadable");
+		fs.rmdirSync(file);
+		writeReport("check-example", { outcome: "OK", text: "x" });
+		expect(loadReport("check-example")).toMatchObject({
+			state: "read",
+			data: { checker: "check-example", outcome: "OK", text: "x" },
+		});
 	});
 
 	it("a missing report file reads as absent, not as a throw", () => {

@@ -897,7 +897,7 @@ const isWriteRedirect = (kind) =>
  * @typedef {Omit<Parsed, "chains" | "unreadSplices" | "vars">} SegmentList
  * @typedef {{ kind: "unread" } | { kind: "env", name: string, before: string, after: string }} EnvSplice
  * @typedef {{ splices: EnvSplice[], scriptEnd: number, launchAt: number | null }} UnreadSplices
- * @typedef {Pick<SegmentList, "segments" | "joins" | "liftedFrom">} SegmentRead
+ * @typedef {Pick<SegmentList, "segments" | "joins" | "substitutionOpens">} SegmentRead
  */
 
 /**
@@ -3500,7 +3500,9 @@ function openScopeCount(masked) {
 function scopeSteps(masked) {
 	const segments = flatSegments(masked);
 	const joins = parseJoins(masked);
-	return scopeMarks({ segments, joins, liftedFrom: new Map() }).map(scopeStep);
+	return scopeMarks({ segments, joins, substitutionOpens: new Set() }).map(
+		scopeStep,
+	);
 }
 
 /** @param {string} line @param {number} backtickPasses */
@@ -9020,11 +9022,16 @@ function scanCaseWords(parsed, extglobOn) {
  * @param {CaseScan} scan @param {SegmentRead} parsed
  * @param {string} segment @param {number} i
  */
-function markCaseWord(scan, { segments, joins, liftedFrom }, segment, i) {
+function markCaseWord(
+	scan,
+	{ segments, joins, substitutionOpens },
+	segment,
+	i,
+) {
 	const startsCommand = scan.commandNext;
 	scan.commandNext = false;
 	if (segment === SCOPE_OPEN)
-		return patternOpen(scan, textBefore(segments, i), liftedFrom.has(i));
+		return patternOpen(scan, textBefore(segments, i), substitutionOpens.has(i));
 	if (segment === SCOPE_CLOSE) {
 		const { kind } = functionParens(segments, i);
 		return patternClose(scan, isFunctionDefinition(kind, scan.extglobOn));
