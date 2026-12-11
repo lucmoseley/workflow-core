@@ -286,6 +286,21 @@ function attachExits(id) {
 	};
 }
 
+// #7720
+/** @param {string} id */
+async function stop(id) {
+	const r = claude(["stop", id]);
+	if (r.status !== 0)
+		throw new Error(`could not stop ${id}: ${r.stderr.trim()}`);
+	await until(
+		id,
+		id,
+		(row) => row === undefined,
+		"still listed after its stop",
+	);
+	return r;
+}
+
 /** @param {string[]} ids */
 function stopAll(ids) {
 	const failed = [];
@@ -459,17 +474,11 @@ async function main() {
 		started.push(copy.startedAs);
 		await settled(original, original);
 		await settled(copy.startedAs, original);
-		const stopped = claude(["stop", original]);
-		if (stopped.status !== 0)
-			throw new Error(`could not stop ${original}: ${stopped.stderr.trim()}`);
+		const stopped = await stop(original);
 		const noJob = claude(["stop", NO_JOB]);
 		const woke = resume(working.sessionId, original, false);
 		await settled(woke.startedAs, original);
-		const stoppedAgain = claude(["stop", original]);
-		if (stoppedAgain.status !== 0)
-			throw new Error(
-				`could not stop ${original}: ${stoppedAgain.stderr.trim()}`,
-			);
+		await stop(original);
 		fs.rmSync(jobDirPath(configDir(), original), { recursive: true });
 		const continued = resume(working.sessionId, original, false);
 		await settled(continued.startedAs, original);
