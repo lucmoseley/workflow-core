@@ -1,7 +1,9 @@
 const {
 	commandHead,
 	evalText,
+	isBareRedirect,
 	isMarkSegment,
+	isRedirectOpener,
 	literalSettlers,
 	operatorAfter,
 	parseCommand,
@@ -16,6 +18,7 @@ const {
 const { fallbackDeny } = require("./guard-verdict.js");
 const {
 	afterSlash,
+	isAssignment,
 	parseArithmeticCommand,
 	literal,
 	SHELLS: SHELL_NAMES,
@@ -460,6 +463,25 @@ function judgeRuns(at, raw, { spans, scan, judged }) {
 	return null;
 }
 
+/**
+ * #7678
+ * @param {string[]} words
+ */
+function runWords(words) {
+	/** @type {string[]} */
+	const redirects = [];
+	let i = 0;
+	for (let w = words[i]; w !== undefined; w = words[i]) {
+		if (isRedirectOpener(w)) {
+			const width = isBareRedirect(w) ? 2 : 1;
+			redirects.push(...words.slice(i, i + width));
+			i += width;
+		} else if (isAssignment(w)) i++;
+		else break;
+	}
+	return [...words.slice(i), ...redirects];
+}
+
 /** @param {string[]} words */
 const isRelevant = (words) =>
 	words.some((w) => {
@@ -611,7 +633,12 @@ function scanCommand(st, command, idx) {
 	)
 		top.busy = false;
 	if (!isRelevant(words)) return null;
-	const verdict = judge(commandAt(st, command, idx), words, st.spans, st.scan);
+	const verdict = judge(
+		commandAt(st, command, idx),
+		runWords(words),
+		st.spans,
+		st.scan,
+	);
 	if (verdict === null) return null;
 	if (verdict.kind !== "capped") return verdict;
 	if (st.capped !== null || (st.frames.length > 0 && sep === "&"))

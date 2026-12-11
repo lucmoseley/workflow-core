@@ -203,6 +203,13 @@ function runDir(words, cwd, ctx) {
  */
 
 /**
+ * #7678
+ * @param {import("./shell-parse.js").Command} cmd
+ */
+const fileWrites = (cmd) =>
+	cmd.writeTargets().filter((t) => !/^git( |$)/.test(t.route));
+
+/**
  * @param {string} subject
  * @param {CoreContext} ctx
  * @returns {Found | null}
@@ -217,12 +224,12 @@ function findWrite(subject, ctx) {
 	let found = null;
 	/** @param {import("./shell-parse.js").Command} cmd */
 	const isWriting = (cmd) =>
-		cmd.writeTargets().some((t) => t.path && refusedPath(t.path, ctx)) ||
+		fileWrites(cmd).some((t) => t.path && refusedPath(t.path, ctx)) ||
 		interpreterDir(cmd, parsed.spans, ctx) !== null;
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
-			for (const t of cmd.writeTargets()) {
+			for (const t of fileWrites(cmd)) {
 				if (found || !t.path) continue;
 				const rel = refusedPath(t.path, ctx);
 				if (rel !== null) found = { kind: "rel", rel };

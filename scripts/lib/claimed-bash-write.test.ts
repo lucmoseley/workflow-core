@@ -277,8 +277,24 @@ describe("the write routes it reads", () => {
 		]);
 	});
 
-	it("gives up on a git global option rather than guessing", () => {
-		expect(targets("git -C . checkout -- docs/x.md")).toBe(null);
+	it("reads past git's global options, resolving its -C (#7678)", () => {
+		expect(targets("git -C . checkout -- docs/x.md")).toEqual(["docs/x.md"]);
+		expect(targets("git -C docs restore x.md")).toEqual(["docs/x.md"]);
+		expect(targets("git -C docs -C .. restore CLAUDE.md")).toEqual([
+			"CLAUDE.md",
+		]);
+		expect(targets("git -c core.x=1 restore docs/x.md")).toEqual(["docs/x.md"]);
+		expect(targets("git -C docs restore /tmp/x.md")).toBe(null);
+	});
+
+	it.each([
+		"timeout 30 sed -i s/a/b/ docs/x.md",
+		"nice tee docs/x.md",
+		"sudo cp /tmp/a docs/x.md",
+		"X=1 git restore docs/x.md",
+		"timeout 30 git -C docs restore x.md",
+	])("reads %s behind its wrapper (#7678)", (command) => {
+		expect(targets(command)).toEqual(["docs/x.md"]);
 	});
 });
 
@@ -889,6 +905,11 @@ describe("the whole-file restore rule it hands over (#2028)", () => {
 		"cp /tmp/f.bak f.txt",
 		"mv f.bak f.txt",
 		"cp /tmp/f.bak f.txt > log",
+		"timeout 30 git restore -- f.txt",
+		"timeout 30 cp /tmp/f.bak f.txt",
+		"git -C . restore f.txt",
+		"nice git checkout f.txt",
+		"sudo git -C docs checkout ../f.txt",
 	])("hands over the whole rule on %s over uncommitted changes", (command) => {
 		gitHost(true);
 		expect(told(command)).toBe(rule);

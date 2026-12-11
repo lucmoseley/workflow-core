@@ -308,6 +308,29 @@ describe("what counts as a generator", () => {
 		expect(refusal(command)).toBeNull();
 	});
 
+	it.each([
+		"X=1 yes > /dev/null &",
+		"X=1 stress-ng --cpu 8",
+		"X=1 bash -c 'yes > /dev/null &'",
+		"BASH_ENV=/dev/null bash -c 'yes > /dev/null &'",
+		"X='a b' yes &",
+		">/dev/null yes &",
+		"> /dev/null X=1 yes &",
+		">f X=1 yes | cat",
+	])(
+		"reads the name past leading assignments and redirects: refuses %s (#7678)",
+		(command) => {
+			expect(refusal(command)).toContain(G);
+		},
+	);
+
+	it.each(["X=1 yes | head", "X=1 taskset -c 0 yes &", "X=1 echo yes"])(
+		"reads the name past leading assignments: passes %s (#7678)",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
+
 	it("reads a pipe's reader off the segment after it, not the one before", () => {
 		expect(refusal("cat | yes | head")).toBeNull();
 		expect(refusal("head | yes | cat")).toContain(G);
