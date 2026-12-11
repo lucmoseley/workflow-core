@@ -4,7 +4,7 @@ const NOT_CITATION_BEFORE = "#$&{";
 const REPO_JOINERS = "./";
 const ASCII_WORD = "A-Za-z0-9_";
 const QUALIFIER_CHAR_RE = new RegExp(`[${ASCII_WORD}${REPO_JOINERS}-]`);
-const GITHUB_SLUG_MAX = 140;
+const GITHUB_SLUG_MAX = 140; // guess: a 39-char owner, "/", a 100-char name (#7753)
 const NAMED_REPO_RE = new RegExp(`(?:${REPO_QUALIFIER})$`, "i");
 const REPO_JOINER_RE = new RegExp(`[${REPO_JOINERS}]`);
 const ENDS_IN_WORD_RE = new RegExp(`[${ASCII_WORD}]$`);
@@ -28,10 +28,8 @@ function isRepoQualified(before) {
  */
 function qualifierOf(before) {
 	let start = before.length;
-	while (start > 0 && QUALIFIER_CHAR_RE.test(before[start - 1] ?? "")) start--;
-	return start < before.length && isRepoQualified(before)
-		? before.slice(start)
-		: null;
+	while (start > 0 && QUALIFIER_CHAR_RE.test(before.charAt(start - 1))) start--;
+	return isRepoQualified(before) ? before.slice(start) : null;
 }
 
 /**

@@ -89,12 +89,21 @@ describe("the pre-run freshen's render of an intent-to-add entry (#5891)", () =>
 		expect(freshIn(snapshot, "a-neighbour")).toBeUndefined();
 	});
 
-	it("goes on to the commit where the intent-add will not record, saying the freshen will leave it out", () => {
+	it("keeps one this session intent-added by hand, once its commit-paths.js call names it (#7734)", () => {
+		git("add", "-N", DOC);
+		refusingGate();
+		expect(commitPaths().status).toBe(3);
+		const snapshot = openSnapshot();
+		expect(freshIn(snapshot, SESSION)).toEqual([READER]);
+		expect(freshIn(snapshot, "a-neighbour")).toBeUndefined();
+	});
+
+	it("goes on to the commit where the new file will not record, saying the freshen will leave it out", () => {
 		refusingGate();
 		unreadableLedger();
 		const r = commitPaths();
 		expect(r.stderr).toMatch(
-			/intent-add of docs\/new\.md was not recorded as this session's/,
+			/new files among 1 named path\(s\) were not recorded as this session's/,
 		);
 		expect(r.stderr).toContain("gate: refused");
 		expect(r.status).toBe(3);
