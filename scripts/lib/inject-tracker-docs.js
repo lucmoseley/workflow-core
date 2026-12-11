@@ -386,4 +386,4 @@ function injectTrackerDocs(stdin, ports) {
 	);
 }
 
-module.exports = { injectTrackerDocs };
+module.exports = { SWEEP_AGE_S, injectTrackerDocs };
