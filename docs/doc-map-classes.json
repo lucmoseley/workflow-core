@@ -56,6 +56,22 @@
 		"route": null,
 		"consumes": null
 	},
+	".claude/rulings/keys.json": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The rulings register's key index: each entry's key and the line it sits on, so a writer skips a ruling already held",
+		"route": "Written beside `.claude/rulings/register.jsonl` by the same scripts; never hand-edited",
+		"consumes": null
+	},
+	".claude/rulings/register.jsonl": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The rulings register: one JSON line per recorded ruling, a founder's or a delegated decision, with its question, the option taken, the runner-up and how to reverse it; `scripts/rulings-review.mts` reads the in-force entries for the Spec axis",
+		"route": "Appended by `scripts/record-delegated-decision.js` or `scripts/record-ruling.mts`, committed by pathspec in that session; never hand-edited",
+		"consumes": null
+	},
 	".claude/settings.json": {
 		"section": "Skills & settings",
 		"class": "free-edit",
