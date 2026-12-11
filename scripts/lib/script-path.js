@@ -240,6 +240,10 @@ function resolveScriptPaths(text, env = process.env) {
 	});
 }
 
+// #7474
+const FOLDED_DIR = String.raw`(?:scripts|docs|hooks|\.claude(?!/worktrees/))/`;
+const RUNNER = String.raw`(?:node|bash|sh)(?:[ \t]+-[\w=.-]+)*[ \t]+`;
+
 /**
  * @param {string} text
  * @param {NodeJS.ProcessEnv} [env]
@@ -251,17 +255,19 @@ function foldPostedText(text, env = process.env, cwd = process.cwd()) {
 	const core = escapeRe(trimEndRun(coreRoot(env), "/"));
 	const adopter = !isCoreRepo(env, cwd);
 	const coreWord = new RegExp(
-		`(?<![\\w./-])(node[ \\t]+)?(?:'${core}/((?:${CORE_DIR_ALT})/[^']*)'|${core}/((?:${CORE_DIR_ALT})/[^\\s'\`),;:]*))`,
+		`(?<![\\w./-])(${RUNNER})?(?:'${core}/(${FOLDED_DIR}[^']*)'|${core}/(${FOLDED_DIR}[^\\s'\`),;:]*))`,
 		"g",
 	);
-	const folded = text.replace(coreWord, (_, node, quoted, bare) => {
+	const folded = text.replace(coreWord, (whole, runner, quoted, bare) => {
 		const word = quoted ?? bare;
 		const rel = trimEndRun(word, ".");
 		const tail = word.slice(rel.length);
 		const spelt = quoted === undefined ? rel : shellQuote(rel);
-		if (node)
-			return `${adopter ? "node scripts/lib/resolve-core.js" : "node"} ${spelt}${tail}`;
-		return `${adopter ? "workflow-core's " : ""}${spelt}${tail}`;
+		if (!adopter) return `${runner ?? ""}${spelt}${tail}`;
+		if (runner === undefined) return `workflow-core's ${spelt}${tail}`;
+		if (/^node[ \t]+$/.test(runner))
+			return `node scripts/lib/resolve-core.js ${spelt}${tail}`;
+		return whole;
 	});
 	return foldHomeText(folded);
 }

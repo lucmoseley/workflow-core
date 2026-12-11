@@ -34,7 +34,6 @@ const {
 } = require("./run-budgeted.js");
 const { takesLabel } = require("./takes-label.js");
 const { resolveKey } = require("./workflow-core-config.js");
-const { foldHome } = require("./home-path.js");
 const { foldPostedText, scriptCommand } = require("./script-path.js");
 
 /**
@@ -1083,7 +1082,7 @@ function readProbeHold(root) {
  * @param {string} failure
  */
 const buildProbeIssueBody = (root, failure) =>
-	`The refill loop's probe of the main checkout \`${foldHome(root)}\` failed, so the loop launches nothing into that checkout until it passes.
+	`The refill loop's probe of the main checkout \`${root}\` failed, so the loop launches nothing into that checkout until it passes.
 
 **Failure:** ${foldPostedText(failure, process.env, root)}
 

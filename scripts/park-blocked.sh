@@ -25,9 +25,18 @@ refuse() {
   exit 3
 }
 
+# #7474
 gh_issue_comment() {
   local issue="$1" body="$2"
-  "$GH" issue comment "$issue" --body "$body"
+  node -e '
+    const [lib, issue, body] = process.argv.slice(1);
+    try {
+      process.stdout.write(require(lib).gh(["issue", "comment", issue, "--body", body]));
+    } catch (e) {
+      process.stderr.write(String(e.stderr || e.message));
+      process.exitCode = 1;
+    }
+  ' "$SELF_DIR/lib/gh.js" "$issue" "$body"
 }
 
 takes_labels() {
