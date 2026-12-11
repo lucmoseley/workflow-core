@@ -4480,7 +4480,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {ScriptNest | null} nest
  * @property {boolean} keyword - #7357
  * @property {AliasBindings} aliases
- * @property {(parsed: Parsed, fn: (cmd: Command) => void, ports: WalkPorts) => RefusedCommand | null} walkInPlace - #7754
+ * @property {(parsed: Parsed, fn: (cmd: Command) => void, ports: WalkPorts) => RefusedCommand | null} walkInPlace
  */
 
 /**
@@ -6496,7 +6496,6 @@ function descendScripts(cmd, fn, ports, parsed) {
 }
 
 /**
- * #7754
  * @param {WalkedCommand} cmd
  * @returns {RunScript[]}
  */

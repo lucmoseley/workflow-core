@@ -547,12 +547,11 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	const isDetacherWord = (word, names) =>
 		word !== undefined && names.includes(afterSlash(literal(word, spans).text));
 	/**
-	 * #7754
 	 * @param {Walked} cmd
 	 * @param {ScriptRun} script
 	 * @returns {ScriptRead | null}
 	 */
-	const readScriptBody = (cmd, { run, wordIndices }) => {
+	const openedScriptBody = (cmd, { run, wordIndices }) => {
 		const origin = originOf(cmd);
 		const key = wordIndices.map((i) => i + origin.offset).join(" ");
 		const nested = openedBy(origin.cmd).find((s) => s.words?.join(" ") === key);
@@ -571,7 +570,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	 */
 	const scriptsReachingLaunch = (cmd, runs) =>
 		distinctScripts(runs)
-			.flatMap((script) => readScriptBody(cmd, script) ?? [])
+			.flatMap((script) => openedScriptBody(cmd, script) ?? [])
 			.filter(({ inner }) => inner.foundSuite);
 	/**
 	 * @param {Judged} cmd

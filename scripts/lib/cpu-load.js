@@ -19,7 +19,7 @@ const {
 	isAssignment,
 	parseArithmeticCommand,
 	literal,
-	SHELLS: SHELL_NAMES,
+	SHELLS,
 	WRAPPERS,
 } = require("./shell-words.js");
 const { trimEndRun } = require("./trim-run.mts");
@@ -49,8 +49,6 @@ const BUSY_BODY = [
 ];
 
 const LOOPS = ["while", "until", "for", "select"];
-
-const SHELLS = SHELL_NAMES;
 
 const SCRIPT_WRAPPERS = [...WRAPPERS]
 	.filter(([, grammar]) => "command" in grammar)
@@ -261,12 +259,11 @@ function cappedTaskset(words, spans, scan) {
 }
 
 /**
- * #7754
  * @param {Parsed} root
  * @param {CpuLoadContext} ctx
  * @returns {Opened}
  */
-function openedScripts(root, ctx) {
+function buildOpened(root, ctx) {
 	/** @type {Map<Parsed, Map<number, Parsed[]>> | null} */
 	let opened = null;
 	return (parsed, segIdx) => {
@@ -310,7 +307,7 @@ function scanText(text, depth, where, scan) {
 	const parsed = parseCommand(text, scan.ctx.vars);
 	return scanSubject(parsed, depth, where, {
 		scan,
-		opened: openedScripts(parsed, scan.ctx),
+		opened: buildOpened(parsed, scan.ctx),
 	});
 }
 
@@ -462,12 +459,12 @@ const judgeScript = (at, words, spans, scan) =>
 
 /** @type {Judge} */
 function judgeScriptWrapper(at, words, spans, scan) {
-	if (at.scripts().length > 0) return scanOpened(at, scan);
-	return judgeRuns(at, words, {
-		spans,
-		scan,
-		judged: [...CAP_WRAPPERS, ...SHELLS],
-	});
+	const judged = [...CAP_WRAPPERS, ...SHELLS];
+	const reachesWrapper = unwrap(words, spans, judged).some(({ words: run }) =>
+		judged.includes(afterSlash(lit(run[0] ?? "", spans).text)),
+	);
+	if (!reachesWrapper && at.scripts().length > 0) return scanOpened(at, scan);
+	return judgeRuns(at, words, { spans, scan, judged });
 }
 
 /** @type {Map<string, Judge>} */

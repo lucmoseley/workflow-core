@@ -637,6 +637,17 @@ describe("where it looks", () => {
 		expect(refusal(`S='yes | head'; bash -c "$S"`)).toBeNull();
 	});
 
+	it.each([
+		"flock /l taskset -c 0 bash -c 'yes >/dev/null &'",
+		"flock /l systemd-run --user --scope -p CPUQuota=100% bash -c 'yes >/dev/null &'",
+		"nice flock /l taskset -c 0-1 bash -c 'yes & yes &'",
+	])(
+		"reads the cap a script wrapper runs before its script: %s (#7754)",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
+
 	it("reads eval's text past one leading `--`, and keeps a word it cannot read as written (#6790)", () => {
 		expect(refusal("eval -- yes")).toContain(G);
 		expect(refusal('eval yes "$CMD"')).toContain(G);
