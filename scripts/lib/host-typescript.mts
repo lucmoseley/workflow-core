@@ -8,7 +8,7 @@ export type LoadedTypescript =
 	| { readonly ok: true; readonly ts: Typescript }
 	| { readonly ok: false; readonly message: string };
 
-export function asTypescript(mod: unknown): Typescript | null {
+function asTypescript(mod: unknown): Typescript | null {
 	if (typeof mod !== "object" || mod === null) return null;
 	return typeof Reflect.get(mod, "createSourceFile") === "function"
 		? (mod as Typescript)
