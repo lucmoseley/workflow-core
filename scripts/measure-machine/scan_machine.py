@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
 from fail_open import tallied
-from window_arg import Window, between, iso, parse_instant, parse_window
+from window_arg import Window, window_between, iso, parse_instant, parse_window
 
 UTC = dt.timezone.utc
 SGT = dt.timezone(dt.timedelta(hours=8))
@@ -266,7 +266,7 @@ def main(argv: list[str] | None = None) -> None:
         ap.error(pinned)
     now = pinned.until
     since = now - dt.timedelta(days=args.days)
-    window = between(since, now)
+    window = window_between(since, now)
     config_day = dt.date.fromisoformat(args.since_config)
 
     print(

@@ -457,6 +457,22 @@ def test_a_span_is_clipped_to_the_window_and_one_after_it_is_left_out(tmp_path):
 
 
 # #7671
+def test_an_offset_stamped_span_is_read_and_clipped_in_utc(tmp_path):
+    from scan_machine import transcript_spans
+
+    stamps = ("2026-08-21T08:00:00.000+08:00", "2026-08-22T09:00:00.000+08:00")
+    (tmp_path / "a.jsonl").write_text(
+        "".join(f'{{"timestamp":"{t}"}}\n' for t in stamps)
+    )
+    tally = Counter()
+    w = _window()
+    assert transcript_spans(str(tmp_path), tally, w) == [
+        (dt.datetime(2026, 8, 21, tzinfo=dt.timezone.utc), w.until)
+    ]
+    assert tally == {}
+
+
+# #7671
 def test_scan_bash_commands_leaves_out_a_call_at_until(tmp_path):
     from scan_machine import scan_bash_commands
 
@@ -486,12 +502,15 @@ def _bash_call(timestamp):
 def test_a_zoneless_stamp_is_counted_undated_not_compared(tmp_path):
     from scan_machine import scan_bash_commands, transcript_spans
 
-    (tmp_path / "a.jsonl").write_text(
-        json.dumps(_bash_call("2026-08-21T00:00:00"), separators=(",", ":")) + "\n"
-    )
+    for name, stamp in (("a", "2026-08-21T00:00:00"), ("b", "2026-08-21T00:00:00Z")):
+        (tmp_path / f"{name}.jsonl").write_text(
+            json.dumps(_bash_call(stamp), separators=(",", ":")) + "\n"
+        )
+    zoned = dt.datetime(2026, 8, 21, tzinfo=dt.timezone.utc)
     tally = Counter()
-    assert scan_bash_commands(str(tmp_path), {"t": "npm"}, tally, _window()) == {}
-    assert transcript_spans(str(tmp_path), tally, _window()) == []
+    out = scan_bash_commands(str(tmp_path), {"t": "npm"}, tally, _window())
+    assert out == {dt.date(2026, 8, 21): {"t": 1}}
+    assert transcript_spans(str(tmp_path), tally, _window()) == [(zoned, zoned)]
     assert tally == {"undated records": 1, "undated files": 1}
 
 
@@ -511,9 +530,9 @@ def test_a_pinned_run_counts_no_session_or_command_after_until(tmp_path, capsys)
 
 
 def _window(until=dt.datetime(2026, 8, 22, tzinfo=dt.timezone.utc)):
-    from window_arg import Window
+    from window_arg import window_between
 
-    return Window(dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc), until, "")
+    return window_between(dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc), until)
 
 
 # #7671

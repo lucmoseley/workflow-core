@@ -115,10 +115,10 @@ def parse_window(
         return FUTURE_REFUSAL
     if since_t is not None and not since_t < until_t:
         return ORDER_REFUSAL
-    return between(since_t, until_t)
+    return window_between(since_t, until_t)
 
 
-def between(since: datetime | None, until: datetime) -> Window:
+def window_between(since: datetime | None, until: datetime) -> Window:
     label = (
         f"until {iso(until)}" if since is None else f"from {iso(since)} to {iso(until)}"
     )
