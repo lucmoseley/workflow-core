@@ -9,7 +9,7 @@ import {
 	freshSandbox,
 	live,
 	readLockAt,
-	seededWorktreesRepo,
+	seededRepo,
 	store,
 } from "./arbiter-testkit.ts";
 import { seenFrom } from "./core-path-testkit.ts";
@@ -285,7 +285,7 @@ describe("readObservedBy reads its own records, not the whole store (mantahostel
 describe("one session's observations in two worktrees (#7367)", () => {
 	const rel = "scripts/evidence-audit.py";
 	let wt = "";
-	const withWorktree = seededWorktreesRepo({ [rel]: "seeded\n" }, ["s1"]);
+	const withWorktree = seededRepo({ [rel]: "seeded\n" }, { worktrees: ["s1"] });
 
 	beforeEach(() => {
 		withWorktree.instantiate(sb.repo);

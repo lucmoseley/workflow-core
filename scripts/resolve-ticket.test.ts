@@ -9,8 +9,8 @@ import {
 	freshSandbox,
 	gitRepo,
 	issueClaims,
-	listedLocks,
 	live,
+	readListedLocks,
 	store,
 } from "./lib/arbiter-testkit.ts";
 import { GRAPHQL_FAKE } from "./lib/gh-fake.ts";
@@ -421,7 +421,7 @@ describe("a successful resolve", () => {
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/^Released clean\.md — /m);
 		expect(
-			listedLocks()
+			readListedLocks()
 				.map((l) => l.path)
 				.sort(),
 		).toEqual(["dirty.md", "other.md"]);

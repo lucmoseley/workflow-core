@@ -4442,7 +4442,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {string} path
  */
 
-/** @typedef {{ creates?: boolean }} TargetOpts */
+/** @typedef {{ creates?: boolean, redirects?: boolean }} TargetOpts */
 
 /**
  * @typedef {object} WriteTarget
@@ -12592,7 +12592,12 @@ function recordAssignment(scope, name, val) {
  * @param {TargetOpts} [opts]
  * @returns {WriteTarget[]}
  */
-function writeTargets(words, redirects, ctx, { creates = false } = {}) {
+function writeTargets(
+	words,
+	redirects,
+	ctx,
+	{ creates = false, redirects: withRedirects = true } = {},
+) {
 	/** @type {WriteTarget[]} */
 	const rows = [];
 	let route = "redirect";
@@ -12600,8 +12605,9 @@ function writeTargets(words, redirects, ctx, { creates = false } = {}) {
 	const add = (mode, target, path = ctx.resolveAbs(target)) => {
 		rows.push({ mode, route, target, path });
 	};
-	for (const r of redirects)
-		if (isWriteRedirect(r.kind)) add("write", r.target, r.path);
+	if (withRedirects)
+		for (const r of redirects)
+			if (isWriteRedirect(r.kind)) add("write", r.target, r.path);
 	const [command, ...args] = words;
 	if (command === undefined) return rows;
 	const head = literal(command, ctx.spans);

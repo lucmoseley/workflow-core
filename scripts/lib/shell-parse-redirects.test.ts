@@ -671,6 +671,17 @@ describe("Command.writeTargets reads redirects, copies and deletes", () => {
 			c.writeTargets().map((t) => `${t.mode}:${t.target}`),
 		);
 
+	it("leaves the statement's redirects out under `redirects: false` (#7678)", () => {
+		expect(
+			walkMap("cp a b > log", (c) =>
+				c
+					.writeTargets(undefined, undefined, { redirects: false })
+					.map((t) => `${t.mode}:${t.target}`),
+			),
+		).toEqual([["write:b"]]);
+		expect(targets("cp a b > log")).toEqual([["write:log", "write:b"]]);
+	});
+
 	it("reads `<&` onto a name as no write (#1827)", () => {
 		expect(targets("cat <&f")).toEqual([[]]);
 	});

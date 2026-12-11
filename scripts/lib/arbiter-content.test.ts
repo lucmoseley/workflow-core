@@ -11,9 +11,9 @@ import {
 	content,
 	freshSandbox,
 	gitRepo,
-	listedLocks,
 	live,
 	lockFiles,
+	readListedLocks,
 	readLockAt,
 	registerSession,
 	store,
@@ -491,7 +491,7 @@ describe("content identity on a region claim", () => {
 	};
 
 	const heldB1 = () => {
-		const lock = listedLocks().find((l) => l.path === `${docMap}#B1`);
+		const lock = readListedLocks().find((l) => l.path === `${docMap}#B1`);
 		assert(lock);
 		return lock;
 	};
@@ -529,6 +529,6 @@ describe("content identity on a region claim", () => {
 		store.acquire(`${docMap}#B1`, me);
 		store.acquire(`${docMap}#B2`, me);
 		store.recordContent(docMap, me);
-		for (const l of listedLocks()) expect(l.blob).toBeTruthy();
+		for (const l of readListedLocks()) expect(l.blob).toBeTruthy();
 	});
 });

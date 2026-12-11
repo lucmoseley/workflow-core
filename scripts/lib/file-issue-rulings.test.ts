@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { fileIssueKit, filing } from "./file-issue-testkit.ts";
+import { dropTicketFiler } from "./fix-ticket.js";
+import type { Drop } from "./queue-lander.js";
 import { digestOf, renderInForce } from "./rulings.mts";
 import {
 	buildDelegated,
@@ -168,9 +170,6 @@ describe("the whole-set read at map and spec filing (#7736)", () => {
 			},
 		});
 		expect(filed).toHaveLength(1);
-		expect(filed[0]?.body).toContain(
-			"Rulings: none — keys checked: form-video, dose",
-		);
 		expect(r.stderr).toContain(
 			"file-issue: the in-force ruling set holds 601 entries",
 		);
@@ -187,5 +186,54 @@ describe("the whole-set read at map and spec filing (#7736)", () => {
 			r.stderr.indexOf("Search every closed issue"),
 		);
 		expect(r.stderr).toContain(`--rulings-read ${digestOf(printed)}`);
+	});
+});
+
+describe("a scripted filing's Rulings: line (#7811)", () => {
+	const drop: Drop = {
+		name: "wt-1",
+		sha: "a".repeat(40),
+		ref: "dropped/wt-1",
+		onto: "f".repeat(40),
+		cause: { kind: "conflict", name: "wt-1", files: ["x.js"] },
+		ticket: null,
+		at: 0,
+		state: "open",
+		decidedAt: 0,
+	};
+	const fileDrop = (reg = REGISTER) => {
+		setUp();
+		const tracker = dropTicketFiler({
+			subjectsOf: () => ["Tidy the widget"],
+			openUnits: () => [],
+			openTitled: () => [],
+			fileIssue: (args: string[], input: string) =>
+				kit.core(args, { stdin: input, ports: { readRulings: () => reg } }),
+		} as unknown as Parameters<typeof dropTicketFiler>[0]);
+		return tracker.fileDropTicket(drop, [{ ref: drop.ref, sha: drop.sha }]);
+	};
+	const posted = () => kit.readBodySeen();
+
+	it("files the lander's fix ticket against a live register, under the register's keys", () => {
+		const filed = fileDrop();
+		expect(filed.number).toBeGreaterThan(0);
+		expect(posted()).toContain(
+			"Rulings: none — keys checked: form-video, dose",
+		);
+	});
+
+	it("leaves the body alone against an inert register", () => {
+		fileDrop(buildRegister([], KEYS));
+		expect(posted()).not.toContain("Rulings:");
+	});
+
+	it("keeps a scripted body's own Rulings: line and holds it to the register", () => {
+		const r = fileWith(
+			"Keys: form-video\nRulings: none — keys checked: form-video\n",
+			undefined,
+			["--rulings-none"],
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("it leaves out R1");
 	});
 });

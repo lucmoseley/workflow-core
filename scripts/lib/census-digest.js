@@ -608,7 +608,7 @@ function digestAt(snap, rel) {
 
 /**
  * @typedef {(rel: string) => string[]} EntriesOf
- * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string> }} ReachIndex
+ * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string>, priorOf?: () => Snapshot }} ReachIndex
  * @typedef {{ readersOf: (file: string) => Reader[], liveReads: () => string[] | null }} ChangedBy
  */
 
@@ -616,13 +616,22 @@ function digestAt(snap, rel) {
  * @param {string} root
  * @param {string[]} rels
  * @param {string} rev
- * @param {CensusReadOpts & ReachIndex & { entriesOf: EntriesOf }} opts
+ * @param {CensusReadOpts & ReachIndex & { entriesOf: EntriesOf, priorRev?: string }} opts
  * @returns {ChangedBy}
  */
-function guardsChangedBy(root, rels, rev, { entriesOf, reads, ...opts }) {
+function guardsChangedBy(
+	root,
+	rels,
+	rev,
+	{ entriesOf, reads, priorRev, ...opts },
+) {
 	return readersAt(() => readSnapshot(root, rev, opts), rels, {
 		entriesOf,
 		reads,
+		priorOf:
+			priorRev === undefined
+				? undefined
+				: () => readSnapshot(root, priorRev, { ...opts, disk: false }),
 	});
 }
 
@@ -632,11 +641,13 @@ function guardsChangedBy(root, rels, rev, { entriesOf, reads, ...opts }) {
  * @param {ReachIndex} index
  * @returns {ChangedBy}
  */
-function readersAt(snapOf, rels, { entriesOf = () => [], reads }) {
+function readersAt(snapOf, rels, { entriesOf = () => [], reads, priorOf }) {
 	const anchored = new Set(rels);
 	const recorded = new Set(reads);
 	/** @type {{ snap: Snapshot, readers: Map<string, Reader[]> } | undefined} */
 	let built;
+	/** @type {Map<string, Reader[]> | undefined} */
+	let prior;
 	return {
 		readersOf: (file) => {
 			if (anchored.has(file)) return [{ rel: file, unhashed: false }];
@@ -645,7 +656,14 @@ function readersAt(snapOf, rels, { entriesOf = () => [], reads }) {
 				const snap = snapOf();
 				built = { snap, readers: inputReaders(snap, rels, entriesOf) };
 			}
-			return built.readers.get(file) ?? [];
+			const now = built.readers.get(file) ?? [];
+			if (priorOf === undefined || hasFile(built.snap, file)) return now;
+			prior ??= inputReaders(priorOf(), rels, entriesOf);
+			const known = new Set(now.map(({ rel }) => rel));
+			return [
+				...now,
+				...(prior.get(file) ?? []).filter(({ rel }) => !known.has(rel)),
+			];
 		},
 		liveReads: () => (built ? readsIn(built.snap, rels, built.readers) : null),
 	};

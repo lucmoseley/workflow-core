@@ -5,7 +5,7 @@ import {
 	freshSandbox,
 	gitRepo,
 	issueClaims,
-	listedClaims,
+	readListedClaims,
 } from "./arbiter-testkit.ts";
 import { buildHostPorts } from "./gh-recorder-host.js";
 import { decide } from "./issue-claim-hook.js";
@@ -44,7 +44,7 @@ function ctx({ sessionId = "sess-1", envSessionId = "", tool = "Bash" }: Call) {
 }
 
 const claims = () =>
-	listedClaims()
+	readListedClaims()
 		.map((c) => `${c.issue} ${c.sessionId}`)
 		.sort();
 

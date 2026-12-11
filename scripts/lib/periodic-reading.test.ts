@@ -7,6 +7,7 @@ import { endedPid } from "./arbiter-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { periodicReading } from "./periodic-reading.js";
 import { plantDeadLock, plantLiveLock } from "./pid-lock-testkit.ts";
+import { exitCodeOf } from "./process-fixture.ts";
 
 const SCRIPT = "report-under-test.js";
 const DAY_MS = 86_400_000;
@@ -95,15 +96,14 @@ for (let round = 0; round < ${Rounds}; round++) {
 			fs.writeFileSync(path.join(dir, String(round), "lock"), dead);
 		}
 		const startAt = Date.now() + LoadMs;
-		const finished = [0, 1].map(
-			() =>
-				new Promise<number | null>((resolve) => {
-					keptSpawn("concurrent")
-						.spawn(process.execPath, [taker, dir, String(startAt)], {
-							stdio: "ignore",
-						})
-						.on("exit", resolve);
-				}),
+		const finished = [0, 1].map(() =>
+			exitCodeOf(
+				keptSpawn("concurrent").spawn(
+					process.execPath,
+					[taker, dir, String(startAt)],
+					{ stdio: "ignore" },
+				),
+			),
 		);
 		expect(await Promise.all(finished)).toEqual([0, 0]);
 		expect(fs.existsSync(path.join(dir, "overlaps"))).toBe(false);

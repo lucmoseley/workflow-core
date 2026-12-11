@@ -14,7 +14,6 @@ const { shellQuote } = require("./lib/sh-quote.mts");
 const waitMod = require("./lib/arbiter-wait.js");
 const toolRecord = require("./lib/arbiter-tool-record.js");
 const { parseOrCode } = require("./lib/cli-args");
-const { recordRun, JOB_PRUNE_MARKERS } = require("./lib/detached-run.js");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -1770,6 +1769,7 @@ function refuseUnhandled() {
 function cmdPruneMarkers(detach, spare) {
 	if (detach) return detachPrune();
 	const starter = typeof spare === "string" ? spare : undefined;
+	const { recordRun, JOB_PRUNE_MARKERS } = require("./lib/detached-run.js");
 	recordRun(JOB_PRUNE_MARKERS, () =>
 		store.pruneAll(() => sweepSessionIds(undefined, starter)),
 	);
