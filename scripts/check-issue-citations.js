@@ -76,19 +76,19 @@ const buildScanner = () => ({
 		.slice(0, 16),
 	/**
 	 * @param {string} text
-	 * @param {number} host
+	 * @param {number} hostIssue
 	 */
-	body(text, host) {
-		const links = titleFirstLinks(text, tracker, host);
+	body(text, hostIssue) {
+		const links = titleFirstLinks(text, tracker, hostIssue);
 		const lines = numberlessBlockers(text);
 		return links.length > 0 || lines.length > 0 ? { links, lines } : null;
 	},
 	/**
 	 * @param {string} text
-	 * @param {number} host
+	 * @param {number} hostIssue
 	 */
-	comment(text, host) {
-		const links = titleFirstLinks(text, tracker, host);
+	comment(text, hostIssue) {
+		const links = titleFirstLinks(text, tracker, hostIssue);
 		return links.length > 0 ? { links } : null;
 	},
 });

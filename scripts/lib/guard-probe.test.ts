@@ -7,7 +7,7 @@ import { CORE_FAULT_TEXT } from "./core-fault.js";
 import { readProbeFailure, readReplayFailure } from "./guard-probe.js";
 import { buildHookEnv } from "./hook-env.js";
 import { GUARD_HOOKS_JSON, probedCheckout } from "./repo-hold-fixture.ts";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 
 const REAL_HOOKS = path.join(__dirname, "../../self-plugin/hooks/hooks.json");
 const REAL_RUNNER = path.join(__dirname, "../run-pinned-guards.js");
@@ -161,7 +161,7 @@ describe("the hook environment (#4736)", () => {
 	});
 
 	it("names a variable a hook line reads that it does not set", () => {
-		const command = `node "${braced("CLAUDE_ENV_FILE")}" "${braced("WFC_X:-y")}" ${braced("WFC_Y:+z")}`;
+		const command = `node "${dollarBrace("CLAUDE_ENV_FILE")}" "${dollarBrace("WFC_X:-y")}" ${dollarBrace("WFC_Y:+z")}`;
 		const drifted = JSON.stringify({
 			hooks: { Stop: [{ hooks: [{ command }] }] },
 		});

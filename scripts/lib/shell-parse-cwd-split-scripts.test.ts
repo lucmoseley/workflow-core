@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import { parseCommand, walkCommands } from "./shell-parse.js";
 import {
 	buildPorts,
@@ -262,35 +262,35 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; : <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			`function f { function cd { :; }; }; : <<EOF\n${dollarBrace(" f; ")}\nEOF\ncd /tmp; gh x`,
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; : <<EOF\n${braced("|f;")}\nEOF\ncd /tmp; gh x`,
+			`function f { function cd { :; }; }; : <<EOF\n${dollarBrace("|f;")}\nEOF\ncd /tmp; gh x`,
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; cd /a <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			`function f { function cd { :; }; }; cd /a <<EOF\n${dollarBrace(" f; ")}\nEOF\ncd /tmp; gh x`,
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; : <<"EOF"\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			`function f { function cd { :; }; }; : <<"EOF"\n${dollarBrace(" f; ")}\nEOF\ncd /tmp; gh x`,
 			"gh=/tmp",
 		],
 		[
-			`function f { function cd { :; }; }; { :; } <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			`function f { function cd { :; }; }; { :; } <<EOF\n${dollarBrace(" f; ")}\nEOF\ncd /tmp; gh x`,
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; { cd /a; } <<EOF\n${braced(" f; ")}\nEOF\ncd /tmp; gh x`,
+			`function f { function cd { :; }; }; { cd /a; } <<EOF\n${dollarBrace(" f; ")}\nEOF\ncd /tmp; gh x`,
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; if :; then :; fi > ${braced(" f; ")}; cd /tmp; gh x`,
+			`function f { function cd { :; }; }; if :; then :; fi > ${dollarBrace(" f; ")}; cd /tmp; gh x`,
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; case x in x) :;; esac <<<${braced(" f; ")}; cd /tmp; gh x`,
+			`function f { function cd { :; }; }; case x in x) :;; esac <<<${dollarBrace(" f; ")}; cd /tmp; gh x`,
 			"gh=",
 		],
 		[
@@ -298,19 +298,19 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			"gh=/tmp",
 		],
 		[
-			`function f { function cd { :; }; }; x=${braced(" f; ")}; cd /tmp; gh x`,
+			`function f { function cd { :; }; }; x=${dollarBrace(" f; ")}; cd /tmp; gh x`,
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; echo "${braced(" f; ")}"; cd /tmp; gh x`,
+			`function f { function cd { :; }; }; echo "${dollarBrace(" f; ")}"; cd /tmp; gh x`,
 			"gh=",
 		],
 		[
-			`function f { function cd { :; }; }; { cd /a; } <<<'${braced(" f; ")}'; cd /tmp; gh x`,
+			`function f { function cd { :; }; }; { cd /a; } <<<'${dollarBrace(" f; ")}'; cd /tmp; gh x`,
 			"gh=/tmp",
 		],
 		[
-			`function f { function cd { :; }; }; case '${braced(" f; ")}' in x) :;; esac; cd /tmp; gh x`,
+			`function f { function cd { :; }; }; case '${dollarBrace(" f; ")}' in x) :;; esac; cd /tmp; gh x`,
 			"gh=/tmp",
 		],
 	])(
@@ -477,18 +477,18 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"printf -v BASH_ALIASES[cd] false; cd /usr",
 		"read BASH_ALIASES[cd] <<<false; cd /usr",
 		'n=BASH_ALIASES; printf -v "$n[cd]" false; cd /usr',
-		`printf -v "${braced("UNSET_6604")}[cd]" false; cd /usr`,
-		`read "${braced("UNSET_6604")}" <<<false; cd /usr`,
+		`printf -v "${dollarBrace("UNSET_6604")}[cd]" false; cd /usr`,
+		`read "${dollarBrace("UNSET_6604")}" <<<false; cd /usr`,
 		'read -a "$UNSET_6604" <<<false; cd /usr',
 		'printf -v"$UNSET_6604" false; cd /usr',
 		'printf "-v$UNSET_6604" false; cd /usr',
 		'printf -v x -v "$UNSET_6604" false; cd /usr',
 		'wait -np "$UNSET_6604"; cd /usr',
 		'wait -p "$UNSET_6604"; cd /usr',
-		`declare -n r=${braced("UNSET_6604")}; r[cd]=false; cd /usr`,
+		`declare -n r=${dollarBrace("UNSET_6604")}; r[cd]=false; cd /usr`,
 		'declare "$UNSET_6604"; cd /usr',
 		'getopts a "$UNSET_6604"; cd /usr',
-		`: ${braced("BASH_ALIASES[cd]:=false")}; cd /usr`,
+		`: ${dollarBrace("BASH_ALIASES[cd]:=false")}; cd /usr`,
 		"(( BASH_ALIASES[cd]=0 )); cd /usr",
 	])(
 		"makes the directory unknown after a cd a write that may reach BASH_ALIASES precedes, %s (#6604)",
@@ -503,7 +503,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"echo $[ X ]; cd /usr",
 		"[[ 1 -eq $X ]]; cd /usr",
 		"[[ X -eq 1 ]]; cd /usr",
-		`a=(1); : ${braced("a[$X]")}; cd /usr`,
+		`a=(1); : ${dollarBrace("a[$X]")}; cd /usr`,
 		"a[X]=1; cd /usr",
 		"n=1; echo $(( n + X )); cd /usr",
 		"n=m; echo $(( n )); cd /usr",
@@ -626,7 +626,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			headCwds("declare -i n; for n in 1 2; do :; done; cd /usr; gh x").at(-1),
 		).toBe("gh=/usr");
 		expect(
-			headCwds(`declare -i n; : ${braced("n:=5")}; cd /usr; gh x`).at(-1),
+			headCwds(`declare -i n; : ${dollarBrace("n:=5")}; cd /usr; gh x`).at(-1),
 		).toBe("gh=/usr");
 	});
 
@@ -638,9 +638,9 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		expect(headCwds("n=1; let n=n+1; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(headCwds("declare -i n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
 		expect(headCwds("let n=5; cd /usr; gh x").at(-1)).toBe("gh=/usr");
-		expect(headCwds(`a=(1); : ${braced("a[0]")}; cd /usr; gh x`).at(-1)).toBe(
-			"gh=/usr",
-		);
+		expect(
+			headCwds(`a=(1); : ${dollarBrace("a[0]")}; cd /usr; gh x`).at(-1),
+		).toBe("gh=/usr");
 		expect(headCwds("echo $(( 16#ff + 0x1F )); cd /usr; gh x").at(-1)).toBe(
 			"gh=/usr",
 		);
@@ -717,7 +717,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["a double quote", 'f() { x="$( cd() { :; } )"; }; f; cd /tmp'],
 		[
 			"a parameter default",
-			`f() { x=${braced("y:-$( cd() { :; } )")}; }; f; cd /tmp`,
+			`f() { x=${dollarBrace("y:-$( cd() { :; } )")}; }; f; cd /tmp`,
 		],
 		["a backtick in a double quote", 'f() { x="`cd() { :; }`"; }; f; cd /tmp'],
 		["a heredoc body", "f() { cat <<E\n$( cd() { :; } )\nE\n}; f; cd /tmp"],
@@ -767,7 +767,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; f & cd /tmp",
 		"f() { ( cd() { :; } ); }; f; cd /tmp",
 		"f() { if :; then ( cd() { :; } ); fi; }; f; cd /tmp",
-		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
+		`f() { cd() { :; }; }; cd "${dollarBrace("d")}"; cd /tmp`,
 		"f() { coproc ( cd() { :; } ); }; f; cd /tmp",
 		"f() { coproc NAME ( cd() { :; } ); }; f; cd /tmp",
 		"f() { coproc { cd() { :; }; }; }; f; cd /tmp",
@@ -791,7 +791,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"g() { f; }; f() { cd() { :; }; }; g; cd /tmp",
 		"f() { g() { cd() { :; }; }; g; }; f; cd /tmp",
 		"shopt -s lastpipe; f() { cd() { :; }; }; echo | f; cd /tmp",
-		`f() { cd() { :; }; }; ${braced("b:-f")}; cd /tmp`,
+		`f() { cd() { :; }; }; ${dollarBrace("b:-f")}; cd /tmp`,
 		"f() { cd() { :; }; }; {,f}; cd /tmp",
 		"f() { cd() { :; }; }; source x.sh; cd /tmp",
 		"trap f DEBUG; f() { cd() { :; }; }; cd /tmp",
@@ -799,7 +799,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }\nshopt -s expand_aliases\nalias x=f\nx\ncd /tmp",
 		"shopt -s extglob\nf() { cd() { :; }; }\n@(f)\ncd /tmp",
 		"tr''ap f DEBUG; f() { cd() { :; }; }; cd /tmp",
-		`t=tr; ${braced("t")}ap f DEBUG; f() { cd() { :; }; }; cd /tmp`,
+		`t=tr; ${dollarBrace("t")}ap f DEBUG; f() { cd() { :; }; }; cd /tmp`,
 		"f() { cd() { :; }; }\nshopt -s \"expand_\"aliases\nal''ias x=f\nx\ncd /tmp",
 		"f() { cd() { :; }; }\nset -o posix\nBASH_ALIASES[x]=f\nx\ncd /tmp",
 		"shopt -s 'lastpipe'; f() { cd() { :; }; }; echo | f; cd /tmp",
@@ -953,10 +953,10 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; trap f; cd /tmp",
 		"f() { cd() { :; }; }; trap() { f; }; trap x EXIT; cd /tmp",
 		"f() { cd() { :; }; }; command() { f; }; command trap x EXIT; cd /tmp",
-		`f() { cd() { :; }; }; trap y EXIT >"${braced(" f; ")}"; cd /tmp`,
-		`f() { cd() { :; }; }; x=${braced(" f; ")} trap y EXIT; cd /tmp`,
-		`f() { cd() { :; }; }; cd /x >"${braced("| f; ")}"; cd /tmp`,
-		`f() { cd() { :; }; }; trap "${braced("x")}" EXIT; cd /tmp`,
+		`f() { cd() { :; }; }; trap y EXIT >"${dollarBrace(" f; ")}"; cd /tmp`,
+		`f() { cd() { :; }; }; x=${dollarBrace(" f; ")} trap y EXIT; cd /tmp`,
+		`f() { cd() { :; }; }; cd /x >"${dollarBrace("| f; ")}"; cd /tmp`,
+		`f() { cd() { :; }; }; trap "${dollarBrace("x")}" EXIT; cd /tmp`,
 		"f() { cd() { :; }; }; trap x EXI?; cd /tmp",
 		"if true; then cd() { :; }; fi && : | cat; cd /tmp",
 		"f() { cd() { :; }; }; f && :; cd /tmp",
@@ -968,12 +968,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
-		[`trap y EXIT <<E\n${braced(" f; ")}\nE`, "gh="],
-		[`trap y EXIT <<E\n${braced("| f; ")}\nE`, "gh="],
-		[`trap y EXIT <<'E'\n${braced(" f; ")}\nE`, "gh=/tmp"],
-		[`trap y EXIT <<E\n\\${braced(" f; ")}\nE`, "gh=/tmp"],
-		[`trap y EXIT <<E\n\\\\${braced(" f; ")}\nE`, "gh="],
-		[`trap y EXIT <<E\n\\\\\\${braced(" f; ")}\nE`, "gh=/tmp"],
+		[`trap y EXIT <<E\n${dollarBrace(" f; ")}\nE`, "gh="],
+		[`trap y EXIT <<E\n${dollarBrace("| f; ")}\nE`, "gh="],
+		[`trap y EXIT <<'E'\n${dollarBrace(" f; ")}\nE`, "gh=/tmp"],
+		[`trap y EXIT <<E\n\\${dollarBrace(" f; ")}\nE`, "gh=/tmp"],
+		[`trap y EXIT <<E\n\\\\${dollarBrace(" f; ")}\nE`, "gh="],
+		[`trap y EXIT <<E\n\\\\\\${dollarBrace(" f; ")}\nE`, "gh=/tmp"],
 		["trap y EXIT <<E\n$\\\\{ f; }\nE", "gh=/tmp"],
 	])(
 		"reads a funsub in a heredoc body only where its delimiter is unquoted and its $ unescaped, %s (#6477, #6511)",
@@ -985,12 +985,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
-		[`echo \\${braced(" f ")}`, "gh=/tmp"],
-		[`echo "\\${braced(" f; ")}"`, "gh=/tmp"],
-		[`echo \\\\${braced(" f; ")}`, "gh="],
-		[`echo "\\\\${braced(" f; ")}"`, "gh="],
-		[`echo \\\\\\${braced(" f ")}`, "gh=/tmp"],
-		[`echo "\\\\\\${braced(" f; ")}"`, "gh=/tmp"],
+		[`echo \\${dollarBrace(" f ")}`, "gh=/tmp"],
+		[`echo "\\${dollarBrace(" f; ")}"`, "gh=/tmp"],
+		[`echo \\\\${dollarBrace(" f; ")}`, "gh="],
+		[`echo "\\\\${dollarBrace(" f; ")}"`, "gh="],
+		[`echo \\\\\\${dollarBrace(" f ")}`, "gh=/tmp"],
+		[`echo "\\\\\\${dollarBrace(" f; ")}"`, "gh=/tmp"],
 	])(
 		"reads a funsub on the command line only where its $ is unescaped, %s (#6555)",
 		(lead, placed) => {
@@ -1001,16 +1001,16 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	);
 
 	it.each([
-		[`echo <<E\n\\${braced("x@P")}\nE`, "gh=/tmp"],
-		[`echo <<E\n\\\\${braced("x@P")}\nE`, "gh="],
-		[`echo "\\${braced("x@P")}"`, "gh=/tmp"],
-		[`echo "\\\\${braced("x@P")}"`, "gh="],
+		[`echo <<E\n\\${dollarBrace("x@P")}\nE`, "gh=/tmp"],
+		[`echo <<E\n\\\\${dollarBrace("x@P")}\nE`, "gh="],
+		[`echo "\\${dollarBrace("x@P")}"`, "gh=/tmp"],
+		[`echo "\\\\${dollarBrace("x@P")}"`, "gh="],
 		["echo a@P}", "gh=/tmp"],
-		[`echo \\${braced("x@P")}`, "gh=/tmp"],
-		[`echo \\\\${braced("x@P")}`, "gh="],
-		[`echo "${braced('a["]"]@P')}"`, "gh="],
-		[`echo "${braced("a[']']@P")}"`, "gh="],
-		[`echo "${braced('a["}"]@P')}"`, "gh="],
+		[`echo \\${dollarBrace("x@P")}`, "gh=/tmp"],
+		[`echo \\\\${dollarBrace("x@P")}`, "gh="],
+		[`echo "${dollarBrace('a["]"]@P')}"`, "gh="],
+		[`echo "${dollarBrace("a[']']@P")}"`, "gh="],
+		[`echo "${dollarBrace('a["}"]@P')}"`, "gh="],
 	])(
 		"reads a prompt expansion only where its $ is unescaped, %j (#6555)",
 		(lead, placed) => {

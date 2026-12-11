@@ -13,7 +13,7 @@ import {
 import { decide } from "./issue-body-write.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 
 const ports = (over: object = {}) =>
 	fakeKitContext({
@@ -85,8 +85,8 @@ describe("a raw body write through gh issue edit is denied", () => {
 			"behind a subscript holding a blank (#6664)",
 		],
 		[
-			`a[${braced("x#]")} y]=1 gh issue edit 5 --body new`,
-			`behind a subscript whose ${braced("…")} holds a ] (#6664)`,
+			`a[${dollarBrace("x#]")} y]=1 gh issue edit 5 --body new`,
+			`behind a subscript whose ${dollarBrace("…")} holds a ] (#6664)`,
 		],
 		[
 			"b=(1 2)a[1 ; gh issue edit 5 --body new ; ]=1",

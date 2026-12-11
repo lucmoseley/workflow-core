@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { tableRowCells } from "./markdown-table.mts";
 import { retroLaunches } from "./retro-bundles.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 
 const ROOT = path.resolve(__dirname, "../..");
 const MAP = path.join(__dirname, "launch-models.sh");
@@ -15,7 +15,7 @@ const readMap = (): { models: Map<string, string>; fallback: string } => {
 		"bash",
 		[
 			"-c",
-			`source "$1"; echo "$LAUNCH_MODEL_FALLBACK"; for p in "${braced("LAUNCH_MODELS[@]")}"; do k="${braced("p%%=*")}"; echo "$k $(launch_model_for "$k")"; done`,
+			`source "$1"; echo "$LAUNCH_MODEL_FALLBACK"; for p in "${dollarBrace("LAUNCH_MODELS[@]")}"; do k="${dollarBrace("p%%=*")}"; echo "$k $(launch_model_for "$k")"; done`,
 			"_",
 			MAP,
 		],

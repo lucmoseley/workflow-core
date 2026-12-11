@@ -12,7 +12,7 @@ import {
 	guardDirs,
 } from "./lib/pretool-guard-testkit.ts";
 import { readRuleText } from "./lib/rule-text.js";
-import { braced } from "./lib/shell-braced.mts";
+import { dollarBrace } from "./lib/sh-quote.mts";
 
 const CORE = "guard-anthropic-report";
 
@@ -107,7 +107,7 @@ describe("a command word typed quoted, past the dispatcher's gate (#5976)", () =
 
 describe("a command word built by parameter expansion (#5979)", () => {
 	it.each([
-		`g${braced("x")}h -R anthropics/claude-code issue create`,
+		`g${dollarBrace("x")}h -R anthropics/claude-code issue create`,
 		"gh$IFS-R anthropics/claude-code issue create",
 		"$X gh -R anthropics/claude-code issue create",
 	])("refuses %s", (command) => {
@@ -116,18 +116,20 @@ describe("a command word built by parameter expansion (#5979)", () => {
 
 	it("still passes a read", () => {
 		expect(
-			emission(`g${braced("x")}h issue view 5 --repo anthropics/claude-code`),
+			emission(
+				`g${dollarBrace("x")}h issue view 5 --repo anthropics/claude-code`,
+			),
 		).toBeNull();
 	});
 });
 
 describe("a command word an assigned name, default or substitution builds (#5980)", () => {
 	it.each([
-		`x=g; ${braced("x")}h -R anthropics/claude-code issue create`,
+		`x=g; ${dollarBrace("x")}h -R anthropics/claude-code issue create`,
 		"x=gh; $x -R anthropics/claude-code issue create",
-		`${braced("x:-gh")} -R anthropics/claude-code issue create`,
-		`g${braced(`x:-${braced("y")}`)}h -R anthropics/claude-code issue create`,
-		`g${braced('x-"}"')}h -R anthropics/claude-code issue create`,
+		`${dollarBrace("x:-gh")} -R anthropics/claude-code issue create`,
+		`g${dollarBrace(`x:-${dollarBrace("y")}`)}h -R anthropics/claude-code issue create`,
+		`g${dollarBrace('x-"}"')}h -R anthropics/claude-code issue create`,
 		"g$(true)h -R anthropics/claude-code issue create",
 		"g`true`h -R anthropics/claude-code issue create",
 		'g"$(true)"h -R anthropics/claude-code issue create',
@@ -154,7 +156,7 @@ describe("a command word an assigned name, default or substitution builds (#5980
 	it("refuses an assigned word whose repo an assigned name builds, #6827", () => {
 		expect(
 			emission(
-				`x=gh; a=anthro; $x -R ${braced("a")}pics/claude-code issue create`,
+				`x=gh; a=anthro; $x -R ${dollarBrace("a")}pics/claude-code issue create`,
 			).permissionDecision,
 		).toBe("deny");
 	});
@@ -190,10 +192,10 @@ describe("a command word holding an expansion the reader cannot settle, read as 
 	it.each([
 		"$(echo gh) -R anthropics/claude-code issue create",
 		"`echo gh` -R anthropics/claude-code issue create",
-		`x=g; ${braced("x")}$(true)h -R anthropics/claude-code issue create`,
-		`x=gh; ${braced("x:-vi")} -R anthropics/claude-code issue create`,
-		`x=h; g${braced("y:-$x")} -R anthropics/claude-code issue create`,
-		`x=gh; ${braced("x:0:2")} -R anthropics/claude-code issue create`,
+		`x=g; ${dollarBrace("x")}$(true)h -R anthropics/claude-code issue create`,
+		`x=gh; ${dollarBrace("x:-vi")} -R anthropics/claude-code issue create`,
+		`x=h; g${dollarBrace("y:-$x")} -R anthropics/claude-code issue create`,
+		`x=gh; ${dollarBrace("x:0:2")} -R anthropics/claude-code issue create`,
 		"x=$(echo gh); $x -R anthropics/claude-code issue create",
 		"declare x=gh; $x -R anthropics/claude-code issue create",
 		"echo gh; $_ -R anthropics/claude-code issue create",
