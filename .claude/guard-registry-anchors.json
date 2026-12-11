@@ -1,5 +1,5 @@
 {
-	".husky/commit-msg": "33552ea9ce748c55",
+	".husky/commit-msg": "56ce135f993541ed",
 	".husky/post-checkout": "6fe77eea18545d5d",
 	".husky/post-commit": "4209dc4f1f82ec99",
 	".husky/post-merge": "378c4f48604cc588",
@@ -35,6 +35,7 @@
 	"scripts/check-research-added.js": "f2794f4845b597f9",
 	"scripts/check-roadmap-pair.js": "c9ea21c2e098491a",
 	"scripts/check-roadmap-valid.js": "fd4fdad63c001fe4",
+	"scripts/check-rulings-trailer.js": "876d15404d4b7aa4",
 	"scripts/check-seat-utilisation.js": "0c6f315eb0fad071",
 	"scripts/check-stray-scratch.js": "b5c2fff2db7aa5f1",
 	"scripts/check-superseded-values.js": "31330c5f4ed5f28a",
@@ -44,7 +45,7 @@
 	"scripts/check-workflow-permissions.js": "ddae71d4b0b34f58",
 	"scripts/claim-issue.js": "ccfb8ba1e3f8730f",
 	"scripts/clear-rule-latch.sh": "485368044deac09b",
-	"scripts/commit-msg-dispatch.js": "3c30a7c690e65fe8",
+	"scripts/commit-msg-dispatch.js": "8daad4dcafb1b6c9",
 	"scripts/commit-paths.js": "7eb052560d6aaf5e",
 	"scripts/concision-backstop.sh": "47c6f5e03a68d972",
 	"scripts/cutover-main-checkout.js": "071c10f8c6595779",

@@ -302,6 +302,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 		// #1497
 		expect(r.modules).toEqual([
 			"check-commit-message-closes.js",
+			"check-rulings-trailer.js",
 			"check-weakens-line.js",
 			"commit-msg-dispatch.js",
 			"lib/caught.js",
@@ -339,6 +340,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/host-root.js",
 			"lib/is-under.mts",
 			"lib/json-shape.mts",
+			"lib/jsonl.js",
 			"lib/main-checkout.js",
 			"lib/noop.js",
 			"lib/outcome-error.js",
@@ -349,6 +351,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/regex-group.mts",
 			"lib/repo-path.js",
 			"lib/rule-text.js",
+			"lib/rulings.js",
 			"lib/script-path.js",
 			"lib/session-id.js",
 			"lib/sh-quote.mts",
