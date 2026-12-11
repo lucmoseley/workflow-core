@@ -29,7 +29,7 @@
 	"scripts/check-main-checkout-commit.js": "a544180a59fd9a11",
 	"scripts/check-main-checkout-cutover.js": "4fae6963f61a89e7",
 	"scripts/check-orphan-wait-loops.js": "de0f318a44973088",
-	"scripts/check-orphaned-edits.js": "6f16c594be64861c",
+	"scripts/check-orphaned-edits.js": "38fef774d1ab2691",
 	"scripts/check-refill-loop-stop.js": "37c0bcbc898e81eb",
 	"scripts/check-release-lag.js": "569ed9e415e6636c",
 	"scripts/check-research-added.js": "6ad71a96521cd3d2",
