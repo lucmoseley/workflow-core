@@ -1,4 +1,5 @@
-const { CLAUSE_REACH, CODE_SPAN } = require("./secret-ask.js");
+const { fenceOpen } = require("./markdown-fence.mts");
+const { CLAUSE_REACH, replaceCodeSpans } = require("./secret-ask.js");
 
 // guess, #5529
 const MIN_NUMBERED_STEPS = 2;
@@ -46,9 +47,9 @@ const CITED_ISSUE = /^`(#\d+)`$/;
  * @param {string} message
  */
 function maskCode(message) {
-	return String(message).replace(CODE_SPAN, (span) =>
-		span.startsWith("`") && !span.startsWith("```")
-			? (span.match(CITED_ISSUE)?.[1] ?? "code")
+	return replaceCodeSpans(String(message), (span) =>
+		span.kind === "inline"
+			? (span.text.match(CITED_ISSUE)?.[1] ?? "code")
 			: "\n",
 	);
 }
@@ -63,7 +64,7 @@ function hasSteps(message, prose) {
 		numbered.length >= MIN_NUMBERED_STEPS ||
 		BANG_LINE.test(message) ||
 		ROUND_MARKER.test(message) ||
-		/^[^\S\n\r\u2028\u2029]*(?:`{3,}|~{3,})/m.test(message)
+		message.split("\n").some((line) => fenceOpen(line) !== null)
 	);
 }
 

@@ -84,7 +84,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-one\.sh/);
 				expect(r.out).toContain(
-					`carries no payloads, so went unchecked: ${LIB_CORE}.`,
+					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads to replay`,
 				);
 			});
 
@@ -148,7 +148,7 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toContain(`Fix the payload in ${BASELINE}.`);
 			});
 
-			it("names a reached row with no payloads as unchecked in its OK line (#7476)", () => {
+			it("warns of a reached row with no payloads as unchecked, naming where to give it payloads (#7746)", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(undefined);
 				write(WORDS, '{ "word": "two" }\n');
@@ -156,7 +156,11 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toContain(
-					`1 row it reached only through a lib or data file the digest leaves out carries no payloads, so went unchecked: ${LIB_CORE}.`,
+					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads to replay, so whether its output moved through ${WORDS} went unchecked.`,
+				);
+				expect(r.out).toContain(`Give ${LIB_CORE} payloads in ${BASELINE}`);
+				expect(r.out).not.toContain(
+					"left every guard the census measured as anchored",
 				);
 			});
 		});

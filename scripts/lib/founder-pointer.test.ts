@@ -50,6 +50,7 @@ describe("founderPointer", () => {
 		"1. Click the box.\n2. Close the tab.\n\nThose are the steps above.",
 		"1. Click.\n2. Close.\n\nThe steps are also on the ticket.",
 		"```\nwc3\n```\n\nThe steps above are all of it.",
+		"- ```\n  wc3\n  ```\n\nThe steps above are all of it.",
 		"The rows move a page and the view above it stays.",
 		"The version above 2.1 fails.",
 		"Use #4006 to track it.",

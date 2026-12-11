@@ -1068,6 +1068,9 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 						[jsGuard]: {
 							digest: digestAt(readSnapshot(sb.repo, "HEAD"), jsGuard),
 							verdict: "v",
+							payloads: [
+								{ name: "quiet", argv: ["node", "-e", ""], stdin: "" },
+							],
 						},
 					},
 					reachReads,
@@ -1192,7 +1195,11 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			"-e",
 			'process.stdout.write(require("./scripts/lib/words.json").word)',
 		];
-		const writeRow = (verdict: string, root: string, argv = printsWord) =>
+		const writeRow = (
+			verdict: string,
+			root: string,
+			argv: string[] | null = printsWord,
+		) =>
 			write(
 				anchorsRel,
 				JSON.stringify({
@@ -1200,7 +1207,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 						[jsGuard]: {
 							digest: digestAt(readSnapshot(root, "HEAD"), jsGuard),
 							verdict,
-							payloads: [{ name: "word", argv, stdin: "" }],
+							...(argv && { payloads: [{ name: "word", argv, stdin: "" }] }),
 						},
 					},
 				}),
@@ -1222,6 +1229,14 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 					[words]: '{ "word": "one", "unread": 1 }\n',
 				});
 				writeRow("prints one", repo);
+				commitAll({ repo }, "anchor");
+			},
+			unpaid: (repo) => {
+				seeded(repo, {
+					[jsGuard]: wordsGuard,
+					[words]: '{ "word": "one", "unread": 1 }\n',
+				});
+				writeRow("prints one", repo, null);
 				commitAll({ repo }, "anchor");
 			},
 			faultingReplay: (repo) => {
@@ -1269,6 +1284,33 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.stderr).toContain(`rewrite the row's verdict in ${anchorsRel}`);
 			expect(r.stderr).not.toContain("--rebaseline --only");
 			untouched();
+		});
+
+		it("refuses a close whose commit reached a row with no payloads only through such a file, naming it unchecked (#7746)", () => {
+			setUp({ parentLabels: null });
+			repos.instantiate(sb.repo, "unpaid");
+			write(words, '{ "word": "one", "unread": 2 }\n');
+			commitAll(sb, "Change the unread key (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("so whether its output moved went unchecked");
+			expect(r.stderr).toContain(`  ${jsGuard} at `);
+			expect(r.stderr).toContain(`Give each row payloads in ${anchorsRel}`);
+			expect(r.stderr).not.toContain("--rebaseline --only");
+			expect(r.stderr).toContain("**Census:**");
+			untouched();
+		});
+
+		it("passes once a later commit gives the row payloads its output held through (pair: refuses a close whose commit reached a row with no payloads)", () => {
+			setUp({ parentLabels: null });
+			repos.instantiate(sb.repo, "unpaid");
+			write(words, '{ "word": "one", "unread": 2 }\n');
+			commitAll(sb, "Change the unread key (#534)");
+			writeRow("prints one", sb.repo);
+			commitAll(sb, "Give the row payloads (#534)");
+			const r = run([]);
+			expect(r.stderr).not.toContain("**Census:**");
+			expect(r.status).toBe(0);
 		});
 
 		it("passes once a later commit rewrites the row's verdict (pair: refuses a close whose commit moved a payload's output)", () => {
