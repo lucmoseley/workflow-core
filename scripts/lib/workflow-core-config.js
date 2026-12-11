@@ -3,7 +3,7 @@ const path = require("node:path");
 const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 const { noop } = require("./noop.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
-const { hostRoot } = require("./host-root.js");
+const { hostRoot, readGitDirs } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { isObject, isStringRecord, isStrings } = require("./json-shape.mts");
@@ -1080,8 +1080,43 @@ function repoSlug(spec) {
 	return r;
 }
 
+/** @type {Map<string, {stamp: string, tracker: string | undefined}>} */
+const derivedTrackers = new Map();
+
+/** @param {string} file */
+function readFileStamp(file) {
+	const st = fs.statSync(file, { throwIfNoEntry: false });
+	return st ? `${file}\0${st.ino}\0${st.size}\0${st.mtimeMs}` : `${file}\0`;
+}
+
+/** @param {string} root */
+function readConfigStamp(root) {
+	const dirs = readGitDirs(root);
+	if (!dirs) return null;
+	return orFallback(
+		() =>
+			[
+				path.join(dirs.commonDir, "config"),
+				path.join(dirs.gitDir, "config.worktree"),
+			]
+				.map(readFileStamp)
+				.join("\0"),
+		null,
+	);
+}
+
 /** @param {string} root */
 function deriveTracker(root) {
+	const stamp = readConfigStamp(root);
+	const kept = derivedTrackers.get(root);
+	if (stamp !== null && kept?.stamp === stamp) return kept.tracker;
+	const tracker = readOriginTracker(root);
+	if (stamp !== null) derivedTrackers.set(root, { stamp, tracker });
+	return tracker;
+}
+
+/** @param {string} root */
+function readOriginTracker(root) {
 	let url = "";
 	try {
 		url = execGit(["-C", root, "config", "--get", "remote.origin.url"], {
