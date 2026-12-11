@@ -8,6 +8,17 @@ import {
 	summarise,
 	verdict,
 } from "./dispatch-compliance.js";
+import { parseWindow } from "./window-arg.mts";
+
+const win = (since?: string, until?: string) => {
+	const w = parseWindow({
+		since,
+		until,
+		now: Date.parse("2026-09-01T00:00:00Z"),
+	});
+	if (typeof w === "string") throw new Error(w);
+	return w;
+};
 
 interface DaySummary {
 	day: string;
@@ -152,7 +163,7 @@ describe("summarise", () => {
 				buildDispatchEntry("b", "2026-08-21T10:00:00.000Z", "incrementally"),
 				buildDispatchEntry("c", "2026-08-21T10:00:00.000Z", "none"),
 			],
-			{ since: "2026-08-20" },
+			win("2026-08-20"),
 		);
 		expect(out).toMatchObject({ total: 2, compliant: 1 });
 	});
@@ -163,14 +174,14 @@ describe("summarise", () => {
 				buildDispatchEntry("a", "2026-08-21T10:00:00.000Z", "incrementally"),
 				buildDispatchEntry("b", "2026-08-23T10:00:00.000Z", "incrementally"),
 			],
-			{ until: "2026-08-22" },
+			win(undefined, "2026-08-22"),
 		);
 		expect(out).toMatchObject({ total: 1 });
 	});
 
 	it("drops a dispatch with an unreadable timestamp when a window is set, and counts it when none is", () => {
 		const rows = [buildDispatchEntry("a", "not-a-date", "incrementally")];
-		expect(summarise(rows, { since: "2026-08-20" })).toMatchObject({
+		expect(summarise(rows, win("2026-08-20"))).toMatchObject({
 			total: 0,
 		});
 		expect(summarise(rows)).toMatchObject({ total: 1 });
@@ -179,7 +190,7 @@ describe("summarise", () => {
 	it("excludes a dispatch landing exactly on `until`, the window being half-open", () => {
 		const out = summarise(
 			[buildDispatchEntry("a", "2026-08-22T00:00:00.000Z", "incrementally")],
-			{ until: "2026-08-22" },
+			win(undefined, "2026-08-22"),
 		);
 		expect(out).toMatchObject({ total: 0 });
 	});
@@ -187,7 +198,7 @@ describe("summarise", () => {
 	it("includes a dispatch landing exactly on `since`, the window being closed at that end", () => {
 		const out = summarise(
 			[buildDispatchEntry("a", "2026-08-20T00:00:00.000Z", "incrementally")],
-			{ since: "2026-08-20" },
+			win("2026-08-20"),
 		);
 		expect(out).toMatchObject({ total: 1 });
 	});
@@ -195,15 +206,24 @@ describe("summarise", () => {
 	it("drops an unreadable timestamp under an upper bound alone, where no comparison would exclude it", () => {
 		const out = summarise(
 			[buildDispatchEntry("a", "not-a-date", "incrementally")],
-			{
-				until: "2026-08-22",
-			},
+			win(undefined, "2026-08-22"),
 		);
 		expect(out).toMatchObject({ total: 0 });
 	});
 
+	it("compares an offset bound as the instant it names, not as text", () => {
+		const out = summarise(
+			[
+				buildDispatchEntry("a", "2026-08-20T15:59:59.999Z", "incrementally"),
+				buildDispatchEntry("b", "2026-08-20T16:00:00.000Z", "incrementally"),
+			],
+			win("2026-08-21T00:00:00+08:00"),
+		);
+		expect(out).toMatchObject({ total: 1 });
+	});
+
 	it("returns a null rate rather than dividing by zero on an empty window", () => {
-		expect(summarise([], { since: "2026-08-20" })).toMatchObject({
+		expect(summarise([], win("2026-08-20"))).toMatchObject({
 			total: 0,
 			rate: null,
 		});
@@ -256,7 +276,7 @@ describe("groupByDay", () => {
 			buildDispatchEntry("b", "2026-08-20T18:00:00.000Z", "incrementally"),
 			buildDispatchEntry("c", "2026-08-21T06:00:00.000Z", "none"),
 		];
-		const window = { since: "2026-08-20T12:00:00.000Z" };
+		const window = win("2026-08-20T12:00:00.000Z");
 		const headline = summarise(rows, window);
 		const days = groupByDay(rows, window);
 		const summed = days.reduce((n: number, d: DaySummary) => n + d.total, 0);
@@ -266,9 +286,10 @@ describe("groupByDay", () => {
 
 	it("returns an empty list when the window excludes everything", () => {
 		expect(
-			groupByDay([buildDispatchEntry("a", "2026-08-19T10:00:00.000Z", "x")], {
-				since: "2026-08-20",
-			}),
+			groupByDay(
+				[buildDispatchEntry("a", "2026-08-19T10:00:00.000Z", "x")],
+				win("2026-08-20"),
+			),
 		).toEqual([]);
 	});
 });

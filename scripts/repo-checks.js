@@ -23,7 +23,7 @@ const { periodicReading, buildSkipLine } = require("./lib/periodic-reading");
 const { projectSlug } = require("./lib/project-slug");
 const { dataOrNull, readJson } = require("./lib/file-read.js");
 const {
-	FIRST_SINCE_DAYS,
+	FIRST_SINCE,
 	carriedArgs,
 	carriedNext,
 } = require("./lib/repo-checks-carry");
@@ -269,7 +269,7 @@ function storedObject(file, consequence) {
  * @returns {Record<string, unknown>}
  */
 const readLastStarts = (file) =>
-	storedObject(file, `windows restart at ${FIRST_SINCE_DAYS} days`) ?? {};
+	storedObject(file, `windows restart at ${FIRST_SINCE}`) ?? {};
 
 /**
  * @param {string} file

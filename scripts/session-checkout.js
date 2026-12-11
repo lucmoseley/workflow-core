@@ -142,6 +142,7 @@ function reportChanges(cwd, r) {
 	const file = reportedRecordOf(cwd);
 	const { reported, unreadable } = readReported(file);
 	const changed = selectChanged(r.unfinished, reported);
+	const archived = new Set(r.archived.map((a) => a.path));
 	return {
 		lines: [
 			...(unreadable === null
@@ -151,7 +152,7 @@ function reportChanges(cwd, r) {
 					]),
 			...renderReaped(
 				{ ...r, unfinished: changed.unfinished },
-				changed.cleared,
+				changed.cleared.filter((dir) => !archived.has(dir)),
 			),
 		],
 		save: () => writeReported(file, changed.reported),

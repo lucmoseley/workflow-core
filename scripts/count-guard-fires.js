@@ -29,6 +29,8 @@ const {
 } = require("./lib/core-hooks.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
+const { now } = require("./lib/clock.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
@@ -57,88 +59,14 @@ const say = (text) => writeFd(1, `${text}\n`);
 const day = (iso) => (iso ? iso.slice(0, 10) : "never");
 
 /**
- * @param {string} raw
- * @returns {{ok: true, since: string} | {ok: false, error: string}}
- */
-function parseSince(raw) {
-	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-	const full =
-		/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})?$/.exec(
-			raw,
-		);
-
-	let y;
-	let mo;
-	let d;
-	let h;
-	let mi;
-	let s;
-	let ms;
-	if (dateOnly) {
-		y = Number(dateOnly[1]);
-		mo = Number(dateOnly[2]);
-		d = Number(dateOnly[3]);
-		h = 0;
-		mi = 0;
-		s = 0;
-		ms = 0;
-	} else if (full) {
-		const offset = full[8];
-		if (offset && offset !== "Z" && offset !== "+00:00" && offset !== "-00:00")
-			return {
-				ok: false,
-				error:
-					"--since must be UTC — every corpus timestamp ends in Z, and the " +
-					`filter compares strings, so ${JSON.stringify(raw)} would be read ` +
-					"against the wrong wall clock rather than converted.",
-			};
-		y = Number(full[1]);
-		mo = Number(full[2]);
-		d = Number(full[3]);
-		h = Number(full[4]);
-		mi = Number(full[5]);
-		s = Number(full[6]);
-		ms = full[7] ? Number(full[7].slice(1).padEnd(3, "0").slice(0, 3)) : 0;
-	} else {
-		return {
-			ok: false,
-			error:
-				"--since needs an ISO date (YYYY-MM-DD) or timestamp " +
-				`(YYYY-MM-DDTHH:MM:SS[.mmm][Z]), not ${JSON.stringify(raw)}.`,
-		};
-	}
-
-	const epoch = Date.UTC(y, mo - 1, d, h, mi, s, ms);
-	const check = new Date(epoch);
-	if (
-		check.getUTCFullYear() !== y ||
-		check.getUTCMonth() !== mo - 1 ||
-		check.getUTCDate() !== d ||
-		check.getUTCHours() !== h ||
-		check.getUTCMinutes() !== mi ||
-		check.getUTCSeconds() !== s
-	)
-		return {
-			ok: false,
-			error: `--since is not a real date/time: ${JSON.stringify(raw)}.`,
-		};
-
-	/** @param {number} n @param {number} [len] */
-	const pad = (n, len = 2) => String(n).padStart(len, "0");
-	return {
-		ok: true,
-		since: `${pad(y, 4)}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(s)}.${pad(ms, 3)}Z`,
-	};
-}
-
-/**
  * @param {string | null} at
- * @param {string} since
- * @returns {"keep" | "undated" | "before"}
+ * @param {import("./lib/window-arg.mts").Window} window
+ * @returns {"keep" | "undated" | "outside"}
  */
-function windowVerdict(at, since) {
-	if (at === null) return "undated";
-	return at < since ? "before" : "keep";
+function windowVerdict(at, window) {
+	const t = parseInstant(at);
+	if (t === null) return "undated";
+	return inWindow(window, t) ? "keep" : "outside";
 }
 
 /**
@@ -155,12 +83,12 @@ function readTranscript(file) {
 
 /**
  * @param {{subject: string, at: string | null}} item
- * @param {string | null} since
+ * @param {import("./lib/window-arg.mts").Window | null} window
  * @returns {boolean}
  */
-function isInWindow(item, since) {
-	if (!since) return true;
-	return windowVerdict(item.at, since) === "keep";
+function isInWindow(item, window) {
+	if (!window) return true;
+	return windowVerdict(item.at, window) === "keep";
 }
 
 /**
@@ -189,7 +117,7 @@ function addSession(sessions, key, sessionKey) {
 /**
  * @typedef {object} ScanState
  * @property {import("./lib/guard-fires.js").Subject[]} subjects
- * @property {string | null} since
+ * @property {import("./lib/window-arg.mts").Window | null} window
  * @property {Array<{subject: string, needle: string, route: string, at: string|null}>} fires
  * @property {Map<string, number>} mentions
  * @property {Map<string, Set<string>>} sessions
@@ -204,7 +132,7 @@ function addSession(sessions, key, sessionKey) {
  */
 function scanFires(state, text, { file, tier }) {
 	for (const f of transcriptFires(text, state.subjects, tier)) {
-		if (!isInWindow(f, state.since)) {
+		if (!isInWindow(f, state.window)) {
 			tallyIfUndated(f, state.undatedFires);
 			continue;
 		}
@@ -223,7 +151,7 @@ function scanFires(state, text, { file, tier }) {
  */
 function scanMentions(state, text, tier) {
 	for (const m of transcriptMentions(text, state.subjects, tier)) {
-		if (!isInWindow(m, state.since)) {
+		if (!isInWindow(m, state.window)) {
 			tallyIfUndated(m, state.undatedMentions);
 			continue;
 		}
@@ -235,13 +163,13 @@ function scanMentions(state, text, tier) {
  * @param {Array<{file: string, tier: "main" | "subagent"}>} files
  * @param {import("./lib/guard-fires.js").Subject[]} subjects
  * @param {boolean} wantMentions
- * @param {string | null} [since]
+ * @param {import("./lib/window-arg.mts").Window | null} [window]
  */
-function scan(files, subjects, wantMentions, since = null) {
+function scan(files, subjects, wantMentions, window = null) {
 	/** @type {ScanState} */
 	const state = {
 		subjects,
-		since,
+		window,
 		fires: [],
 		mentions: new Map(),
 		sessions: new Map(),
@@ -545,16 +473,16 @@ function warnDrift(drift, origins, hostKeys) {
 
 /**
  * @param {string | undefined} raw
- * @returns {{ok: true, since: string | null} | {ok: false}}
+ * @returns {{ok: true, window: import("./lib/window-arg.mts").Window | null} | {ok: false}}
  */
 function parseSinceFlag(raw) {
-	if (raw === undefined) return { ok: true, since: null };
-	const parsed = parseSince(raw);
-	if (!parsed.ok) {
-		writeFd(2, `${parsed.error}\n`);
+	if (raw === undefined) return { ok: true, window: null };
+	const window = parseWindow({ since: raw, now: now() });
+	if (typeof window === "string") {
+		writeFd(2, `${window}\n`);
 		return { ok: false };
 	}
-	return { ok: true, since: parsed.since };
+	return { ok: true, window };
 }
 
 /**
@@ -581,14 +509,16 @@ function main(argv) {
 
 	const sinceArg = parseSinceFlag(flagValue(flags, "--since"));
 	if (!sinceArg.ok) return 2;
-	const since = sinceArg.since;
+	const { window } = sinceArg;
+	const since =
+		window?.since == null ? null : new Date(window.since).toISOString();
 
 	const wantMentions = Boolean(flags["--mentions"]);
 	const scanned = scan(
 		files,
 		subjectsFor(needles, settings),
 		wantMentions,
-		since,
+		window,
 	);
 	const data = rows(needles, settings, scanned);
 
@@ -630,4 +560,4 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { main, rows, render, scan, parseSince };
+module.exports = { main, rows, render, scan };

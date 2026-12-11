@@ -240,12 +240,12 @@ it("reports a dead session's dirty or unlanded worktree with its idle time and l
 	expect(fs.readdirSync(stores())).toHaveLength(1);
 });
 
-describe("a loop-launched reap pass, --changes-only (#7438)", () => {
-	const strandedOf = (stderr: string) =>
-		stderr
-			.split("\n")
-			.filter((l) => l.startsWith("session checkout: stranded: "));
+const strandedOf = (stderr: string) =>
+	stderr
+		.split("\n")
+		.filter((l) => l.startsWith("session checkout: stranded: "));
 
+describe("a loop-launched reap pass, --changes-only (#7438)", () => {
 	it("prints a stranded tree once while only its idle age moves, leaving a manual reap printing it every run", () => {
 		const dirty = cut("dirty-work");
 		fs.writeFileSync(path.join(dirty, "half.txt"), "half done");
@@ -806,9 +806,6 @@ describe("stranded trees past the keep window (#7478)", () => {
 	it("reprints under --changes-only a kept tree once its ticket reads (#7438)", () => {
 		const tree = cut("implement-14-d");
 		fs.writeFileSync(path.join(tree, "half.txt"), "half done");
-		const strandedOf = (stderr: string) =>
-			stderr.split("\n").filter((l) => l.includes("stranded: implement-14-d"));
-
 		const unread = reapWithTracker(4 * DAY, "--changes-only");
 		setTicket(14, "OPEN");
 		const read = reapWithTracker(4 * DAY, "--changes-only");
@@ -820,6 +817,23 @@ describe("stranded trees past the keep window (#7478)", () => {
 		expect(read.status, read.stderr).toBe(0);
 		expect(strandedOf(read.stderr)).toEqual([
 			expect.stringMatching(/its session is gone/),
+		]);
+	});
+
+	it("names a reported tree once when it is archived under --changes-only (#7438)", () => {
+		const tree = cut("implement-16-f");
+		fs.writeFileSync(path.join(tree, "half.txt"), "half done");
+		setTicket(16, "OPEN");
+		expect(reapWithTracker(4 * DAY, "--changes-only").status).toBe(0);
+
+		fs.writeFileSync(ticketStates(), "16 CLOSED\n");
+		const r = reapWithTracker(4 * DAY, "--changes-only");
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(
+			r.stderr.split("\n").filter((l) => l.includes("implement-16-f")),
+		).toEqual([
+			expect.stringMatching(/^session checkout: archived stranded worktree: /),
 		]);
 	});
 

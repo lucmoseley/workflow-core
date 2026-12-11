@@ -1,0 +1,512 @@
+[
+	{
+		"name": "rfc3339 Z since",
+		"since": "2026-11-10T16:13:04Z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-10T16:13:04.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-10T16:13:04.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "+08:00 converted",
+		"since": "2026-11-10T16:13:04+08:00",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-10T08:13:04.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-10T08:13:04.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "-05:30 converted",
+		"since": "2026-11-10T16:13:04-05:30",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-10T21:43:04.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-10T21:43:04.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "-00:00 is UTC",
+		"since": "2026-11-10T16:13:04-00:00",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-10T16:13:04.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-10T16:13:04.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "seconds optional",
+		"since": "2026-11-10T16:13Z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-10T16:13:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-10T16:13:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "fraction",
+		"since": "2026-11-10T16:13:04.5Z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-10T16:13:04.500Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-10T16:13:04.500Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "fraction past ms truncated",
+		"since": "2026-11-10T16:13:04.123456Z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-10T16:13:04.123Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-10T16:13:04.123Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "bare date since",
+		"since": "2026-11-10",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-10T00:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-10T00:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "days since",
+		"since": "30d",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-11T12:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-11-11T12:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "rfc3339 until",
+		"since": "2026-11-01",
+		"until": "2026-11-10T16:13:04+08:00",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-01T00:00:00.000Z",
+			"until": "2026-11-10T08:13:04.000Z",
+			"label": "from 2026-11-01T00:00:00.000Z to 2026-11-10T08:13:04.000Z"
+		}
+	},
+	{
+		"name": "bare date until is its 00:00 UTC",
+		"since": "2026-11-01",
+		"until": "2026-11-10",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-01T00:00:00.000Z",
+			"until": "2026-11-10T00:00:00.000Z",
+			"label": "from 2026-11-01T00:00:00.000Z to 2026-11-10T00:00:00.000Z",
+			"holds": {
+				"2026-11-01T00:00:00.000Z": true,
+				"2026-11-09T23:59:59.999Z": true,
+				"2026-11-10T00:00:00.000Z": false,
+				"2026-10-31T23:59:59.999Z": false
+			}
+		}
+	},
+	{
+		"name": "days until",
+		"since": "30d",
+		"until": "7d",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-11-11T12:00:00.000Z",
+			"until": "2026-12-04T12:00:00.000Z",
+			"label": "from 2026-11-11T12:00:00.000Z to 2026-12-04T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "until absent defaults to now",
+		"since": "2026-12-01",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-12-01T00:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-12-01T00:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "since absent, no default: open start",
+		"since": null,
+		"until": "2026-12-01",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": null,
+			"until": "2026-12-01T00:00:00.000Z",
+			"label": "until 2026-12-01T00:00:00.000Z",
+			"holds": {
+				"1970-01-01T00:00:00.000Z": true,
+				"2026-12-01T00:00:00.000Z": false
+			}
+		}
+	},
+	{
+		"name": "since absent takes the default",
+		"since": null,
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": "7d",
+		"expect": {
+			"since": "2026-12-04T12:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-12-04T12:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "default date",
+		"since": null,
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": "2026-08-01",
+		"expect": {
+			"since": "2026-08-01T00:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-08-01T00:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "given since beats the default",
+		"since": "2026-12-01",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": "7d",
+		"expect": {
+			"since": "2026-12-01T00:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-12-01T00:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "until equal to now accepted",
+		"since": "2026-12-01",
+		"until": "2026-12-11T12:00:00Z",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2026-12-01T00:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2026-12-01T00:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "leap day",
+		"since": "2024-02-29",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "2024-02-29T00:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 2024-02-29T00:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "zoneless time refused",
+		"since": "2026-12-01T00:00",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 2026-12-01T00:00"
+		}
+	},
+	{
+		"name": "zoneless with seconds refused",
+		"since": "2026-12-01T00:00:00",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 2026-12-01T00:00:00"
+		}
+	},
+	{
+		"name": "bare number refused with hint",
+		"since": "30",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 30 (did you mean 30d?)"
+		}
+	},
+	{
+		"name": "bare number until refused with hint",
+		"since": null,
+		"until": "7",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--until takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 7 (did you mean 7d?)"
+		}
+	},
+	{
+		"name": "0d refused",
+		"since": "0d",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 0d"
+		}
+	},
+	{
+		"name": "-3d refused",
+		"since": "-3d",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): -3d"
+		}
+	},
+	{
+		"name": "lowercase t refused",
+		"since": "2026-11-10t16:13:04Z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 2026-11-10t16:13:04Z"
+		}
+	},
+	{
+		"name": "lowercase z refused",
+		"since": "2026-11-10T16:13:04z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 2026-11-10T16:13:04z"
+		}
+	},
+	{
+		"name": "space separator refused",
+		"since": "2026-11-10 16:13:04Z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 2026-11-10 16:13:04Z"
+		}
+	},
+	{
+		"name": "impossible date refused",
+		"since": "2026-02-30",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 2026-02-30"
+		}
+	},
+	{
+		"name": "impossible date in a time refused",
+		"since": "2026-02-30T00:00Z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 2026-02-30T00:00Z"
+		}
+	},
+	{
+		"name": "hour 24 refused",
+		"since": "2026-11-10T24:00Z",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 2026-11-10T24:00Z"
+		}
+	},
+	{
+		"name": "hour unit refused",
+		"since": "12h",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 12h"
+		}
+	},
+	{
+		"name": "keyword refused",
+		"since": "today",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): today"
+		}
+	},
+	{
+		"name": "empty refused",
+		"since": "",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): "
+		}
+	},
+	{
+		"name": "since equal to until refused",
+		"since": "2026-12-01",
+		"until": "2026-12-01T00:00:00Z",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since must fall before --until"
+		}
+	},
+	{
+		"name": "since after until refused",
+		"since": "2026-12-05",
+		"until": "2026-12-01",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since must fall before --until"
+		}
+	},
+	{
+		"name": "until after now refused",
+		"since": "2026-12-01",
+		"until": "2026-12-11T12:00:01Z",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--until must be no later than now"
+		}
+	},
+	{
+		"name": "default after until refused",
+		"since": null,
+		"until": "30d",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": "7d",
+		"expect": {
+			"refusal": "--since must fall before --until"
+		}
+	},
+	{
+		"name": "until after now outranks order",
+		"since": "2027-01-02",
+		"until": "2027-01-01",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--until must be no later than now"
+		}
+	},
+	{
+		"name": "non-ASCII digits in a day count refused",
+		"since": "٣d",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): ٣d"
+		}
+	},
+	{
+		"name": "non-ASCII digits in a date refused",
+		"since": "٢٠٢٦-12-01",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): ٢٠٢٦-12-01"
+		}
+	},
+	{
+		"name": "a day count past year 1 refused",
+		"since": "400000000d",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 400000000d"
+		}
+	},
+	{
+		"name": "an offset carrying a time before year 1 refused",
+		"since": "0001-01-01T00:00:00+23:59",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 0001-01-01T00:00:00+23:59"
+		}
+	},
+	{
+		"name": "the first day of year 1 accepted, year zero-padded",
+		"since": "0001-01-01",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"since": "0001-01-01T00:00:00.000Z",
+			"until": "2026-12-11T12:00:00.000Z",
+			"label": "from 0001-01-01T00:00:00.000Z to 2026-12-11T12:00:00.000Z"
+		}
+	},
+	{
+		"name": "year 0 refused",
+		"since": "0000-12-31",
+		"until": null,
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): 0000-12-31"
+		}
+	},
+	{
+		"name": "fractions past milliseconds truncated in both twins",
+		"since": "2026-12-01T00:00:00.0001Z",
+		"until": "2026-12-01T00:00:00.0002Z",
+		"now": "2026-12-11T12:00:00.000Z",
+		"default": null,
+		"expect": {
+			"refusal": "--since must fall before --until"
+		}
+	}
+]

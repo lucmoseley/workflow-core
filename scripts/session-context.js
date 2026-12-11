@@ -16,6 +16,7 @@ const {
 	printExit,
 	usageRefusal,
 } = require("./lib/cli-args");
+const { fromEnv } = require("./lib/session-id.js");
 
 // lucmoseley/mantahostels#1094 measured a break-even band of 165k-250k; its orientation-turn count is a guess
 const CAP = 200_000;
@@ -55,7 +56,7 @@ function main(argv) {
 			usageRefusal(USAGE, `--cap needs a positive number.\n${NOT_READ}`),
 		);
 
-	const sessionId = positional[0] || process.env.CLAUDE_CODE_SESSION_ID;
+	const sessionId = positional[0] || fromEnv();
 	if (!sessionId)
 		return printExit(
 			usageRefusal(

@@ -8,6 +8,7 @@ const { parseIssueNumber } = require("./lib/issue-number.js");
 const { findOwnComment, scriptIo } = require("./lib/tracker-ops.js");
 const decision = require("./lib/delegated-decision.js");
 const { LOW_TOP } = require("./lib/close-rivals.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 const USAGE = `usage: node ${scriptPath("record-delegated-decision.js")} <n> --question "<q>" --taken "<option>" --taken-figure <n>% --runner-up "<option>" --runner-up-figure <n>% --rung-rulings "<fact>|none" --rung-web "<fact>|none" --rung-subagent "<fact>|none" --still-caught yes|no (yes: top two rivals still close, or no option above ${LOW_TOP}%) --reverse "<how>"`;
 
@@ -90,7 +91,7 @@ function main() {
 			repo,
 			issue: n,
 			comment: url,
-			session: process.env.CLAUDE_CODE_SESSION_ID ?? null,
+			session: fromEnv(),
 			...entry,
 		});
 	} catch (e) {

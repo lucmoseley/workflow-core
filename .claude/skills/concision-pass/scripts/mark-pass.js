@@ -9,6 +9,7 @@ const {
 	gitCommonDirOrThrow,
 	gitReader,
 } = require("../../../../scripts/lib/git.js");
+const { fromEnv } = require("../../../../scripts/lib/session-id.js");
 
 const USAGE =
 	"usage: node .claude/skills/concision-pass/scripts/mark-pass.js <cuts> [--base <rev>]";
@@ -85,7 +86,7 @@ function readSessionBase(dir, sid, fallback) {
 
 function main() {
 	const { cuts, fallback } = parseArgs(process.argv.slice(2));
-	const sid = process.env.CLAUDE_CODE_SESSION_ID;
+	const sid = fromEnv();
 	if (!sid)
 		die("no CLAUDE_CODE_SESSION_ID, so there is no session marker to write.");
 	const dir = markersRoot();

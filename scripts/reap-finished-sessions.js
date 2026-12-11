@@ -27,7 +27,7 @@ const { readTail } = require("./lib/file-read.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { persisting: sharedPersisting } = require("./lib/persist-mode.js");
-const { reportOwner } = require("./lib/session-id.js");
+const { fromEnv, reportOwner } = require("./lib/session-id.js");
 const { DEGRADED, openedRecord, reap } = require("./lib/reaper.js");
 const { journalReapedJobs } = require("./lib/reaped-jobs.js");
 
@@ -284,9 +284,7 @@ function main(argv) {
 			argv,
 			listed: readRegistryAgents(),
 			claims: claimHolders(),
-			self:
-				process.env.CLAUDE_CODE_SESSION_ID ||
-				(flags["--not-a-session"] ? null : undefined),
+			self: fromEnv() || (flags["--not-a-session"] ? null : undefined),
 			now: Date.now(),
 			state: readState(),
 			stop: stopSession,

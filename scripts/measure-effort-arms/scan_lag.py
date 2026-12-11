@@ -62,7 +62,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", help="owner/name (default: the config's tracker)")
     ap.add_argument("--label", default="takes:implement")
-    ap.add_argument("--since", default="2026-08-01")
+    ap.add_argument("--since", help=f"default: {sr.DEFAULT_SINCE}")
     ap.add_argument(
         "--sample",
         type=int,
@@ -73,9 +73,12 @@ def main():
     # guess, lucmoseley/mantahostels#1215
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
+    window = sr.parse_window(a.since, None, dt.datetime.now(dt.UTC), sr.DEFAULT_SINCE)
+    if isinstance(window, str):
+        ap.error(window)
     a.repo = a.repo or sr.config_tracker()
 
-    nums = sr.numbers_for_label(a.label, a.repo, a.since)
+    nums = sr.numbers_for_label(a.label, a.repo, window.since)
     nums = sr.sample(nums, a.sample)
     print(
         f"Fetching {len(nums)} closed `{a.label}` issues on {a.workers} workers...",

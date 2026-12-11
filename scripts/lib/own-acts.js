@@ -11,7 +11,7 @@ const actRoot = () => ledger.ledgerRoot() ?? repoRoot();
  * @param {number|string} n
  */
 function recordOwnAct(kind, repo, n) {
-	const sessionId = process.env.CLAUDE_CODE_SESSION_ID;
+	const sessionId = fromEnv();
 	if (!sessionId) return;
 	try {
 		ledger.recordAct(buildAct(kind, repo, n), sessionId, actRoot());
