@@ -68,9 +68,9 @@ const launched = (model: string) => {
 
 describe("a named dispatch, routed by the mode's row", () => {
 	it.each([
-		["haiku", "haiku · low"],
+		["haiku", "haiku"],
 		["sonnet", "opus"],
-		["opus", "opus · high"],
+		["opus", "opus"],
 		["fable", "fable · max"],
 	])("standard: %s -> %s", (from, to) => {
 		expect(dispatched({ model: from }, false)).toBe(to);
@@ -95,10 +95,19 @@ describe("a named dispatch, routed by the mode's row", () => {
 		expect(remapModel({ model: "opus", effort: "high" }, false)).toBeNull();
 	});
 
+	it("counts a call naming no effort at the effort it runs at: its definition's, else modelSettings' for its model (#7536)", () => {
+		expect(remapModel({ model: "haiku" }, false)).toBeNull();
+		expect(
+			remapModel({ model: "haiku", effort: "high" }, false),
+		).not.toBeNull();
+		expect(remapModel({ model: "fable" }, false)?.input.effort).toBe("max");
+		expect(remapModel({ subagent_type: "code-reviewer" }, false)).toBeNull();
+		expect(
+			remapModel({ subagent_type: "code-reviewer", effort: "low" }, false),
+		).not.toBeNull();
+	});
+
 	it("routes the code reviewer's definition-pinned model where the call names none", () => {
-		expect(dispatched({ subagent_type: "code-reviewer" }, false)).toBe(
-			"opus · high",
-		);
 		expect(dispatched({ subagent_type: "wfc:code-reviewer" }, true)).toBe(
 			"sonnet",
 		);
@@ -120,17 +129,42 @@ describe("a named dispatch, routed by the mode's row", () => {
 				vi.stubEnv("WFC_SCRIPT_ROOT", root);
 				vi.resetModules();
 				const fresh = await import("./model-table.js");
-				expect(fresh.remapModel({ subagent_type: name }, false)?.input).toEqual(
-					fresh.remapModel({ subagent_type: name, model: "opus" }, false)
-						?.input,
+				expect(fresh.remapModel({ subagent_type: name }, true)?.input).toEqual(
+					fresh.remapModel({ subagent_type: name, model: "opus" }, true)?.input,
 				);
-				expect(fresh.remapModel({ subagent_type: name }, false)).not.toBeNull();
+				expect(fresh.remapModel({ subagent_type: name }, true)).not.toBeNull();
 			} finally {
 				vi.resetModules();
 				fs.rmSync(root, { recursive: true, force: true });
 			}
 		},
 	);
+
+	it("reads a quoted, commented definition effort as written (#7536, #7391)", async () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-def-"));
+		try {
+			fs.mkdirSync(path.join(root, ".claude", "agents"), { recursive: true });
+			fs.writeFileSync(
+				path.join(root, ".claude", "agents", "pinned.md"),
+				'---\nmodel: haiku\neffort: "high" # pinned\n---\n',
+			);
+			vi.stubEnv("WFC_SCRIPT_ROOT", root);
+			vi.resetModules();
+			const fresh = await import("./model-table.js");
+			expect(
+				fresh.remapModel({ subagent_type: "pinned" }, false)?.input,
+			).toEqual(
+				fresh.remapModel({ subagent_type: "pinned", effort: "high" }, false)
+					?.input,
+			);
+			expect(
+				fresh.remapModel({ subagent_type: "pinned" }, false),
+			).not.toBeNull();
+		} finally {
+			vi.resetModules();
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
 
 	it("leaves a dispatch unmoved where its definition names a model it does not know (#7391)", async () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-def-"));
@@ -176,10 +210,10 @@ describe("remapModel — the table's transform over one Agent call", () => {
 			description: "d",
 			subagent_type: "general-purpose",
 		});
-		expect(out?.note).toContain("Burn mode moved this dispatch from `haiku`");
+		expect(out?.note).toContain("Burn mode routes this dispatch from `haiku`");
 		expect(out?.note).toContain("off` ends it");
-		expect(remapModel({ model: "opus" }, false)?.note).toContain(
-			"The standing model table moved this dispatch",
+		expect(remapModel({ model: "opus", effort: "low" }, false)?.note).toContain(
+			"The standing model table routes this dispatch",
 		);
 	});
 
@@ -192,7 +226,7 @@ describe("remapModel — the table's transform over one Agent call", () => {
 			const out = remapModel({ model: "opus", effort: "low" }, true);
 			expect(out?.input.effort).toBe("high");
 			expect(out?.note).toContain(
-				"The standing model table moved this dispatch",
+				"The standing model table routes this dispatch",
 			);
 			expect(out?.note).not.toContain("Burn mode");
 		} finally {
@@ -285,7 +319,7 @@ describe("a dispatch whose agent type has a per-class row", () => {
 		vi.stubEnv("WFC_MODEL_ROUTING", FIXTURE);
 		const burned = remapModel({ subagent_type: "concision-reader" }, true);
 		expect(burned?.input).toMatchObject({ model: "fable", effort: "high" });
-		expect(burned?.note).toContain("Burn mode moved its model");
+		expect(burned?.note).toContain("Burn mode routes its model");
 	});
 
 	it.each([
@@ -327,11 +361,14 @@ describe("a dispatch whose agent type has a per-class row", () => {
 
 	it("leaves every other dispatch on its per-model row, and a fork alone", () => {
 		expect(
-			dispatched({ subagent_type: "general-purpose", model: "haiku" }, false),
+			dispatched(
+				{ subagent_type: "general-purpose", model: "haiku", effort: "max" },
+				false,
+			),
 		).toBe("haiku · low");
-		expect(dispatched({ subagent_type: "code-reviewer" }, false)).toBe(
-			"opus · high",
-		);
+		expect(
+			dispatched({ subagent_type: "code-reviewer", effort: "max" }, false),
+		).toBe("opus · high");
 		expect(
 			remapModel({ subagent_type: "fork", model: "haiku" }, false),
 		).toBeNull();
@@ -341,9 +378,10 @@ describe("a dispatch whose agent type has a per-class row", () => {
 		routingWith(dir, (f) => {
 			f.classes = {};
 		});
-		expect(dispatched({ subagent_type: "concision-reader" }, false)).toBe(
-			"haiku · low",
-		);
+		expect(remapModel({ subagent_type: "concision-reader" }, false)).toBeNull();
+		expect(
+			dispatched({ subagent_type: "concision-reader", effort: "max" }, false),
+		).toBe("haiku · low");
 	});
 });
 
