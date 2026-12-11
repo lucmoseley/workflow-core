@@ -71,6 +71,7 @@ function decide(command, ctx) {
 			noun: "branch move",
 			scope: "shared",
 			emptyUnset: true,
+			unwrap: true,
 		},
 	);
 	if (fell !== null) return fallbackDeny(ctx, fell);

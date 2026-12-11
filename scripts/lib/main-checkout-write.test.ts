@@ -153,6 +153,16 @@ describe("taking a tracked main-checkout file back to HEAD is allowed (#4449)", 
 		},
 	);
 
+	it("reads the restore the same from a main-checkout cwd as through -C (#7678)", () => {
+		const from = { worktree: at.worktree, cwd: at.main };
+		expect(
+			refusal("Bash", { command: "git restore --source=HEAD -- a.md" }, from),
+		).toBeNull();
+		expect(refusal("Bash", { command: "git restore -- a.md" }, from)).toContain(
+			"writes the main checkout's index, HEAD or files",
+		);
+	});
+
 	it("names that restore in an edit's refusal", () => {
 		expect(edit(path.join(at.main, "a.md"))).toContain(
 			`git -C ${at.main} restore --source=HEAD --staged --worktree -- a.md`,

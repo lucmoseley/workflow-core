@@ -25,5 +25,4 @@ A SECOND ENFORCEMENT LIMB, WHICH NO HOOK PRINTS: `.husky/pre-commit` refuses a
 commit made in the shared tree while it is off `main`. `WFC_ALLOW_BRANCH=1`
 skips that test alone; only the founder sets it: stop and ask (#916).
 
-WHAT THIS DOES NOT CATCH: a checkout run outside Claude Code, or one reached
-through a wrapper such as `xargs git checkout -b`, `env` or `sudo`.
+WHAT THIS DOES NOT CATCH: a checkout run outside Claude Code.
