@@ -9632,7 +9632,8 @@ function isInSubshell(parsed, owner, def) {
 		isInCoproc(parsed, owner, def) ||
 		scopeMarks(parsed).some((mark, i) => {
 			if (i <= owner.at || i >= at || mark !== "open") return false;
-			if (!isSubshellOpen(textBefore(segments, i))) return false;
+			if (!parsed.liftedFrom.has(i) && !isSubshellOpen(textBefore(segments, i)))
+				return false;
 			const close = closingBracket(parsed, i);
 			return close >= at && close <= owner.end;
 		})
@@ -10886,19 +10887,25 @@ function isExitOnlyTrap(args) {
 function commandStarts(parsed, extglobOn) {
 	const { segments, joins } = parsed;
 	const caseWords = caseWordMarks(parsed);
-	/** @type {{ from: number, holds: boolean }[]} */
+	/** @type {{ from: number, holds: boolean, afterBefore: boolean }[]} */
 	const brackets = [];
 	let afterBracket = false;
 	return scopeMarks(parsed).map((mark, i) => {
 		if (mark === "open") {
-			brackets.push({ from: i, holds: isCommandBracket(segments, i) });
+			brackets.push({
+				from: i,
+				holds: isCommandBracket(segments, i),
+				afterBefore: afterBracket,
+			});
 			return false;
 		}
 		if (mark === "close") {
 			const closed = brackets.pop();
 			afterBracket =
-				closed !== undefined &&
-				!isFunctionParens(segments, closed.from, i, extglobOn);
+				closed !== undefined && parsed.liftedFrom.has(closed.from)
+					? closed.afterBefore
+					: closed !== undefined &&
+						!isFunctionParens(segments, closed.from, i, extglobOn);
 			return false;
 		}
 		if (entryAt(caseWords, i, "case-word mark")) {
