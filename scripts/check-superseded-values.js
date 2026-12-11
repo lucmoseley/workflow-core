@@ -218,8 +218,9 @@ runCheck({
 	valueFlags: ["--data-dir"],
 	flags: ["--broken-only"],
 	run(/** @type {Ctx} */ ctx) {
+		const root = process.cwd();
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
-		const mapRel = repoRelative(mapPath);
+		const mapRel = repoRelative(root, mapPath);
 
 		const text = readMap(ctx, mapPath);
 
@@ -261,8 +262,9 @@ runCheck({
 			text,
 			mapPath,
 			checker: "check-superseded-values",
+			root,
 		});
-		const dataExempt = dataFileSelfExemption(dataDir);
+		const dataExempt = dataFileSelfExemption(root, dataDir);
 		const files = scope.files.filter((f) => !dataExempt.has(f));
 		const exemptCount = scope.exemptCount;
 
