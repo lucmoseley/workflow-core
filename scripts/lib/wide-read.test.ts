@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import {
 	buildToolCall,
 	latchesAt,
@@ -851,7 +852,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		expect(logs).toEqual([]);
 	});
 
-	it.skipIf(process.getuid?.() === 0)("measures no file it cannot read", () => {
+	it.skipIf(AS_ROOT)("measures no file it cannot read", () => {
 		write("locked.md", WIDE_BYTES + 1);
 		fs.chmodSync(path.join(repo, "locked.md"), 0o000);
 		expect(run("cat locked.md")).toEqual(silent);

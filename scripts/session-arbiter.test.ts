@@ -11,7 +11,6 @@ import {
 } from "./lib/agent-liveness.js";
 import { buildListedRow, buildUnrecordedRow } from "./lib/agents-stop-fake.ts";
 import {
-	AS_ROOT,
 	buildArbiterCli,
 	commitAll,
 	fakeGh,
@@ -29,6 +28,7 @@ import {
 	store,
 	writeOracle,
 } from "./lib/arbiter-testkit.ts";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { commandPath } from "./lib/command-path-testkit.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { throughFullPipe } from "./lib/full-pipe-testkit.ts";

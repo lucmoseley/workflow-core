@@ -14,11 +14,11 @@ const { execGit } = require("./lib/git.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { buildTree } = require("./lib/plugin-tree.js");
 const {
+	buildReleaseMessage,
 	isMajorBump,
 	newestTag,
-	readLatestTag,
-	buildReleaseMessage,
-} = require("./lib/release-tags.js");
+} = require("./lib/release-tag-shape.mts");
+const { readLatestTag } = require("./lib/release-tags.js");
 const { runVerify } = require("./lib/verify-run.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const {

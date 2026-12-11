@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { readJsConst } from "./lib/const-testkit.ts";
 import { stubGhScript } from "./lib/gh-stub.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
@@ -81,7 +82,7 @@ describe("the entry's input channels", () => {
 });
 
 describe("the entry's fail-open (§N5, §X11 item 4)", () => {
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"exits 0 printing nothing, the core's throw logged, where the marker directory cannot be searched",
 		() => {
 			const tmp = fs.mkdtempSync(path.join(SCRATCH, "unsearchable-"));

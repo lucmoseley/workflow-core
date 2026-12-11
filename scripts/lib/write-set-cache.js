@@ -5,13 +5,28 @@ const nodePath = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject, isStrings } = require("./json-shape.mts");
+const {
+	asObject,
+	isOptionalStringOrNull,
+	isStrings,
+	stringOrEmpty,
+	stringOrNull,
+} = require("./json-shape.mts");
 
 /**
  * @typedef {{issue: number, bodyHash: string, derivedAt: string,
- *   writeSet: string[], trackedAtDerive: string[], sizeBand: string|null,
- *   predictedSize: string|null, gist: string|null,
- *   provisional: boolean, predictKey: string|null}} Entry
+ *   writeSet: string[], trackedAtDerive: string[], gist: string|null}} EntryBase
+ * @typedef {EntryBase & {provisional: false, sizeBand: string|null}} BandReadEntry
+ * @typedef {EntryBase & {provisional: true, predictedSize: string|null,
+ *   predictKey: string}} ProvisionalEntry
+ * @typedef {BandReadEntry | ProvisionalEntry} Entry
+ * @typedef {{issue: number, bodyHash: string, derivedAt?: string,
+ *   writeSet?: string[], trackedAtDerive?: string[], gist?: string|null}} EntryInputBase
+ * @typedef {EntryInputBase & {provisional?: false, sizeBand?: string|null}} BandReadInput
+ * @typedef {EntryInputBase & {provisional: true, predictedSize?: string|null,
+ *   predictKey: string}} ProvisionalInput
+ * @typedef {BandReadInput | ProvisionalInput} EntryInput
+ * @typedef {Entry & {number: number, unrevalidated: boolean}} WarmEntry
  * @typedef {{number: number, body?: string|null}} IssueRef
  * @typedef {{ok: true, files: string[]} | {ok: false, error: string}} Tracked
  * @typedef {{state: "cold", entry: null, unrevalidated?: undefined,
@@ -49,39 +64,71 @@ const bodyHash = (body) =>
 
 const PREDICTED_SIZES = ["small", "medium", "large"];
 
+/** @param {unknown} v @returns {string|null|undefined} */
+function predictedSizeOf(v) {
+	if (v === undefined || v === null) return null;
+	return typeof v === "string" && PREDICTED_SIZES.includes(v) ? v : undefined;
+}
+
 /**
- * @param {Entry & {size?: string|null}} e
- * @returns {Entry}
+ * @param {EntryBase} base
+ * @param {Record<string, unknown>} e
+ * @returns {ProvisionalEntry|null}
  */
-function withSizeBandKey(e) {
-	if (e.sizeBand !== undefined || !("size" in e)) return e;
-	const { size, ...rest } = e;
-	return { ...rest, sizeBand: size ?? null };
+function parseProvisional(base, e) {
+	const predictedSize = predictedSizeOf(e.predictedSize);
+	if (typeof e.predictKey !== "string" || predictedSize === undefined)
+		return null;
+	return {
+		...base,
+		provisional: true,
+		predictedSize,
+		predictKey: e.predictKey,
+	};
+}
+
+/**
+ * @param {EntryBase} base
+ * @param {Record<string, unknown>} e
+ * @returns {BandReadEntry|null}
+ */
+function parseBandRead(base, e) {
+	// #1494
+	const band = e.sizeBand === undefined ? e.size : e.sizeBand;
+	if (!isOptionalStringOrNull(band)) return null;
+	return { ...base, provisional: false, sizeBand: stringOrNull(band) };
 }
 
 /**
  * @param {unknown} value
  * @param {number} issue
- * @returns {value is Entry & {size?: string|null}}
+ * @returns {Entry|null}
  */
-function isEntry(value, issue) {
+function parseEntry(value, issue) {
 	const e = asObject(value);
-	return (
-		e !== null &&
-		e.issue === issue &&
-		typeof e.bodyHash === "string" &&
-		e.bodyHash !== "" &&
-		isStrings(e.writeSet) &&
-		(e.trackedAtDerive === undefined || isStrings(e.trackedAtDerive)) &&
-		(e.provisional === undefined || typeof e.provisional === "boolean") &&
-		(e.predictKey === undefined ||
-			e.predictKey === null ||
-			typeof e.predictKey === "string") &&
-		(e.predictedSize === undefined ||
-			e.predictedSize === null ||
-			(typeof e.predictedSize === "string" &&
-				PREDICTED_SIZES.includes(e.predictedSize)))
-	);
+	if (
+		e === null ||
+		e.issue !== issue ||
+		typeof e.bodyHash !== "string" ||
+		e.bodyHash === "" ||
+		!isStrings(e.writeSet) ||
+		!(e.trackedAtDerive === undefined || isStrings(e.trackedAtDerive)) ||
+		!(e.provisional === undefined || typeof e.provisional === "boolean") ||
+		!isOptionalStringOrNull(e.gist) ||
+		!isOptionalStringOrNull(e.derivedAt)
+	)
+		return null;
+	const base = {
+		issue,
+		bodyHash: e.bodyHash,
+		derivedAt: stringOrEmpty(e.derivedAt),
+		writeSet: e.writeSet,
+		trackedAtDerive: e.trackedAtDerive ?? [],
+		gist: stringOrNull(e.gist),
+	};
+	return e.provisional === true
+		? parseProvisional(base, e)
+		: parseBandRead(base, e);
 }
 
 /** @param {string} root @param {number|string} n @returns {Entry|null} */
@@ -93,65 +140,76 @@ function readEntry(root, n) {
 		return null;
 	}
 	try {
-		/** @type {unknown} */
-		const e = JSON.parse(raw);
-		return isEntry(e, Number(n)) ? withSizeBandKey(e) : null;
+		return parseEntry(JSON.parse(raw), Number(n));
 	} catch {
 		return null;
 	}
 }
 
 /**
- * @param {string} root
- * @param {{
- *   issue: number,
- *   bodyHash: string,
- *   writeSet?: string[],
- *   trackedAtDerive?: string[],
- *   sizeBand?: string | null,
- *   predictedSize?: string | null,
- *   gist?: string | null,
- *   derivedAt?: string,
- *   provisional?: boolean,
- *   predictKey?: string | null,
- * }} options
- * @returns {{ok: true, path: string, entry: Entry}
- *   | {ok: false, error: string}}
+ * @template T
+ * @typedef {{ok: true, path: string, entry: T} | {ok: false, error: string}} Written
  */
-function writeEntry(
-	root,
-	{
-		issue,
-		bodyHash: hash,
-		writeSet,
-		trackedAtDerive,
-		sizeBand,
-		predictedSize,
-		gist,
-		derivedAt,
-		provisional,
-		predictKey,
-	},
-) {
-	const entry = {
-		issue: Number(issue),
-		bodyHash: String(hash),
-		derivedAt: derivedAt ?? new Date().toISOString(),
-		writeSet: writeSet ?? [],
-		trackedAtDerive: trackedAtDerive ?? [],
-		sizeBand: sizeBand ?? null,
-		predictedSize:
-			predictedSize != null && PREDICTED_SIZES.includes(predictedSize)
-				? predictedSize
-				: null,
-		gist: gist ?? null,
-		provisional: provisional === true,
-		predictKey: predictKey ?? null,
+
+/**
+ * @overload
+ * @param {string} root
+ * @param {ProvisionalInput} input
+ * @returns {Written<ProvisionalEntry>}
+ */
+/**
+ * @overload
+ * @param {string} root
+ * @param {BandReadInput} input
+ * @returns {Written<BandReadEntry>}
+ */
+/**
+ * @overload
+ * @param {string} root
+ * @param {EntryInput} input
+ * @returns {Written<Entry>}
+ */
+/**
+ * @param {string} root
+ * @param {EntryInput} input
+ * @returns {Written<Entry>}
+ */
+function writeEntry(root, input) {
+	const base = {
+		issue: Number(input.issue),
+		bodyHash: String(input.bodyHash),
+		derivedAt: input.derivedAt ?? new Date().toISOString(),
+		writeSet: input.writeSet ?? [],
+		trackedAtDerive: input.trackedAtDerive ?? [],
+		gist: input.gist ?? null,
 	};
+	/** @type {Entry} */
+	const entry =
+		input.provisional === true
+			? {
+					...base,
+					provisional: true,
+					predictedSize: predictedSizeOf(input.predictedSize) ?? null,
+					predictKey: input.predictKey,
+				}
+			: { ...base, provisional: false, sizeBand: input.sizeBand ?? null };
 	try {
 		const target = entryPath(root, entry.issue);
 		writeFileAtomic(target, JSON.stringify(entry), { mkdir: true });
 		return { ok: true, path: target, entry };
+	} catch (e) {
+		return { ok: false, error: String(caught(e).message || e) };
+	}
+}
+
+/**
+ * @param {string} root @param {number} n
+ * @returns {{ok: true} | {ok: false, error: string}}
+ */
+function removeEntry(root, n) {
+	try {
+		fs.rmSync(entryPath(root, n), { force: true });
+		return { ok: true };
 	} catch (e) {
 		return { ok: false, error: String(caught(e).message || e) };
 	}
@@ -169,14 +227,14 @@ function lookup(root, issue, tracked) {
 	if (entry.bodyHash !== bodyHash(issue.body))
 		return { state: "body-changed", entry };
 
-	const wasTracked = entry.trackedAtDerive ?? [];
+	const wasTracked = entry.trackedAtDerive;
 	if (!tracked?.ok)
 		return wasTracked.length > 0
 			? { state: "hit", entry, unrevalidated: true }
 			: { state: "hit", entry };
 	const gonePaths = wasTracked.filter((p) => !tracked.files.includes(p));
 	if (gonePaths.length > 0) return { state: "path-gone", entry, gonePaths };
-	const promotable = (entry.writeSet ?? []).filter(
+	const promotable = entry.writeSet.filter(
 		(p) => !wasTracked.includes(p) && tracked.files.includes(p),
 	);
 	return promotable.length > 0
@@ -192,7 +250,7 @@ function lookup(root, issue, tracked) {
  */
 function promoteTracked(root, entry, promotable) {
 	if (readEntry(root, entry.issue)?.bodyHash !== entry.bodyHash) return entry;
-	const trackedAtDerive = [...(entry.trackedAtDerive ?? []), ...promotable];
+	const trackedAtDerive = [...entry.trackedAtDerive, ...promotable];
 	return writeEntry(root, { ...entry, trackedAtDerive }).ok
 		? { ...entry, trackedAtDerive }
 		: entry;
@@ -204,7 +262,7 @@ function promoteTracked(root, entry, promotable) {
  * @param {Tracked|null|undefined} tracked
  */
 function lookupAll(root, issues, tracked) {
-	/** @type {(Entry & {number: number, unrevalidated: boolean})[]} */
+	/** @type {WarmEntry[]} */
 	const warm = [];
 	/** @type {{number: number, state: string, bodyHash: string,
 	 *   gonePaths: string[]|null}[]} */
@@ -224,7 +282,6 @@ function lookupAll(root, issues, tracked) {
 			warm.push({
 				number: i.number,
 				...entry,
-				provisional: entry?.provisional === true,
 				unrevalidated: r.unrevalidated === true,
 			});
 		} else
@@ -295,6 +352,7 @@ module.exports = {
 	bodyHash,
 	cacheDir,
 	readEntry,
+	removeEntry,
 	writeEntry,
 	lookupAll,
 	prune,

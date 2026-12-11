@@ -95,16 +95,18 @@ function modulesNamedIn(text, files) {
 	return [...found];
 }
 
+/** @param {Issue} issue @returns {string|null} */
+const refusalOf = (issue) =>
+	(issue?.labels ?? []).includes(SKIP_LABEL)
+		? `${SKIP_LABEL} — its substrate is its own issue body`
+		: null;
+
 /** @param {Issue} issue @param {Tracked} tracked */
 function predict(issue, tracked) {
 	if (!tracked?.ok)
 		return { ok: false, why: "git could not list the tree", writeSet: [] };
-	if ((issue?.labels ?? []).includes(SKIP_LABEL))
-		return {
-			ok: false,
-			why: `${SKIP_LABEL} — its substrate is its own issue body`,
-			writeSet: [],
-		};
+	const refused = refusalOf(issue);
+	if (refused) return { ok: false, why: refused, writeSet: [] };
 
 	const set = new Set([
 		...pathsNamedIn(issue?.body, tracked.files),
@@ -146,12 +148,16 @@ const predictKey = (issue) =>
 		.update(`${RULE_HASH}\n${issue?.title ?? ""}`)
 		.digest("hex");
 
-/** @param {string} root @param {Issue} issue @param {Tracked} tracked */
+/**
+ * @param {string} root @param {Issue} issue @param {Tracked} tracked
+ * @returns {{ok: true, entry: import("./write-set-cache.js").ProvisionalEntry}
+ *   | {ok: false, why: string}}
+ */
 function storeProvisional(root, issue, tracked) {
 	if (typeof issue?.number !== "number")
 		return { ok: false, why: "issue carries no number" };
 	const p = predict(issue, tracked);
-	if (!p.ok) return { ok: false, why: p.why };
+	if (!p.ok) return { ok: false, why: String(p.why) };
 	if (!tracked.ok) return { ok: false, why: "git could not list the tree" };
 
 	let hash;
@@ -166,7 +172,6 @@ function storeProvisional(root, issue, tracked) {
 		bodyHash: hash,
 		writeSet: p.writeSet,
 		trackedAtDerive: p.writeSet.filter((f) => tracked.files.includes(f)),
-		sizeBand: null,
 		predictedSize: p.predictedSize,
 		gist: issue?.title ? String(issue.title) : null,
 		provisional: true,
@@ -180,5 +185,6 @@ module.exports = {
 	pathsNamedIn,
 	predict,
 	predictKey,
+	refusalOf,
 	storeProvisional,
 };

@@ -8,11 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readProcStartOf } from "./lib/arbiter-proc.js";
 import { recordObservation } from "./lib/arbiter-store.js";
-import {
-	AS_ROOT,
-	buildLockRecord,
-	registerSession,
-} from "./lib/arbiter-testkit.ts";
+import { buildLockRecord, registerSession } from "./lib/arbiter-testkit.ts";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { REFUSAL_NAMED_MAX } from "./lib/dirty-tree.js";
 import { cutWorktree, defineTemplate } from "./lib/git-fixture.ts";
 import { markersDir } from "./lib/marker-root.js";

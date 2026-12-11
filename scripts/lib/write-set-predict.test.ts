@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { present } from "./present-testkit.ts";
 import { bodyHash, readEntry, writeEntry } from "./write-set-cache.js";
+import { readProvisional } from "./write-set-cache-testkit.ts";
 import {
 	DOC_MAP_HINT,
 	pathsNamedIn,
@@ -206,8 +207,7 @@ describe("storeProvisional", () => {
 			{ ...issue, number: undefined },
 			buildTracked(REPO),
 		);
-		expect(r.ok).toBe(false);
-		expect(r.why).toMatch(/no number/);
+		expect(r).toEqual({ ok: false, why: expect.stringMatching(/no number/) });
 	});
 
 	it("stores the prediction under the body's own key, flagged provisional", () => {
@@ -218,21 +218,16 @@ describe("storeProvisional", () => {
 		expect(e.writeSet).toEqual(["scripts/pick-next.js"]);
 	});
 
-	it("carries no size, because a grep cannot judge one", () => {
+	it("carries a predicted size, never a band, because a grep cannot judge one", () => {
 		storeProvisional(root, issue, buildTracked(REPO));
-		expect(present(readEntry(root, 7)).sizeBand).toBeNull();
-	});
-
-	it("carries a predicted size alongside, never inside `sizeBand`", () => {
-		storeProvisional(root, issue, buildTracked(REPO));
-		const e = present(readEntry(root, 7));
-		expect(e.sizeBand).toBeNull();
+		const e = readProvisional(root, 7);
+		expect(e).not.toHaveProperty("sizeBand");
 		expect(e.predictedSize).toBe("small");
 	});
 
 	it("stores the key of the rule and title it was derived under (#7501)", () => {
 		storeProvisional(root, issue, buildTracked(REPO));
-		expect(present(readEntry(root, 7)).predictKey).toBe(predictKey(issue));
+		expect(readProvisional(root, 7).predictKey).toBe(predictKey(issue));
 	});
 
 	it("uses the title as the gist, which is the only one available unread", () => {
@@ -261,11 +256,10 @@ describe("storeProvisional", () => {
 			gist: "an agent's line",
 		});
 		storeProvisional(root, issue, buildTracked(REPO));
-		const e = present(readEntry(root, 7));
-		expect(e.sizeBand).toBeNull();
+		const e = readProvisional(root, 7);
+		expect(e).not.toHaveProperty("sizeBand");
 		expect(e.gist).toBe("Pre-warm the cache");
 		expect(e.writeSet).toEqual(["scripts/pick-next.js"]);
-		expect(e.provisional).toBe(true);
 	});
 
 	it("discards them where the body changed, since they describe prose that is gone", () => {
@@ -277,8 +271,8 @@ describe("storeProvisional", () => {
 			gist: "an agent's line",
 		});
 		storeProvisional(root, issue, buildTracked(REPO));
-		const e = present(readEntry(root, 7));
-		expect(e.sizeBand).toBeNull();
+		const e = readProvisional(root, 7);
+		expect(e).not.toHaveProperty("sizeBand");
 		expect(e.gist).toBe("Pre-warm the cache");
 	});
 
@@ -301,8 +295,7 @@ describe("storeProvisional", () => {
 			"not a directory",
 		);
 		const r = storeProvisional(root, issue, buildTracked(REPO));
-		expect(r.ok).toBe(false);
-		expect(r.why).toBeTruthy();
+		expect(r).toEqual({ ok: false, why: expect.stringMatching(/./) });
 	});
 });
 
