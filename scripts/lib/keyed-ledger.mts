@@ -11,7 +11,7 @@ export interface Ledger<R> {
 	mkdir: boolean;
 }
 
-export const lockOf = (file: string) => `${file}.dlock`;
+const lockOf = (file: string) => `${file}.dlock`;
 
 export function readLedger<R>({ file, isRow }: Ledger<R>): Record<string, R> {
 	let raw: unknown;
@@ -42,9 +42,17 @@ export function updateLedger<R>(
 		);
 		return row;
 	};
+	let started = false;
+	let landed: { row: R } | undefined;
 	try {
-		return withDirLock(lockOf(ledger.file), merge);
-	} catch {
-		return merge();
+		return withDirLock(lockOf(ledger.file), () => {
+			started = true;
+			landed = { row: merge() };
+			return landed.row;
+		});
+	} catch (e) {
+		if (!started) return merge();
+		if (landed) return landed.row;
+		throw e;
 	}
 }

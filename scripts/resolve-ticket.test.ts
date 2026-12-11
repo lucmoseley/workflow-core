@@ -1113,6 +1113,143 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		expect(r.stderr).toContain(`  ${guardRel}\n`);
 		untouched();
 	});
+
+	describe("a payload replay through a file the digest leaves out (#7477)", () => {
+		const jsGuard = "scripts/guard-words.js";
+		const words = "scripts/lib/words.json";
+		const write = (rel: string, body: string) => {
+			fs.mkdirSync(path.dirname(path.join(sb.repo, rel)), { recursive: true });
+			fs.writeFileSync(path.join(sb.repo, rel), body);
+		};
+		const writeRow = (verdict: string) =>
+			write(
+				anchorsRel,
+				JSON.stringify({
+					guards: {
+						[jsGuard]: {
+							digest: digestAt(readSnapshot(sb.repo, "HEAD"), jsGuard),
+							verdict,
+							payloads: [
+								{
+									name: "word",
+									argv: [
+										"node",
+										"-e",
+										'process.stdout.write(require("./scripts/lib/words.json").word)',
+									],
+									stdin: "",
+								},
+							],
+						},
+					},
+				}),
+			);
+		const anchoredWords = () => {
+			gitRepo(sb);
+			write(
+				jsGuard,
+				'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n',
+			);
+			write(words, '{ "word": "one", "unread": 1 }\n');
+			commitAll(sb, "seed");
+			writeRow("prints one");
+			commitAll(sb, "anchor");
+		};
+
+		it("refuses a close whose commit moved a payload's output, naming the row, the payload and the verdict to rewrite", () => {
+			setUp({ parentLabels: null });
+			anchoredWords();
+			write(words, '{ "word": "two", "unread": 1 }\n');
+			commitAll(sb, "Change the word (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
+			expect(r.stderr).toContain(`rewrite the row's verdict in ${anchorsRel}`);
+			expect(r.stderr).not.toContain("--rebaseline --only");
+			untouched();
+		});
+
+		it("passes once a later commit rewrites the row's verdict (pair: refuses a close whose commit moved a payload's output)", () => {
+			setUp({ parentLabels: null });
+			anchoredWords();
+			write(words, '{ "word": "two", "unread": 1 }\n');
+			commitAll(sb, "Change the word (#534)");
+			writeRow("prints two");
+			commitAll(sb, "Re-measure the guard (#534)");
+			expect(run([]).status).toBe(0);
+		});
+
+		it("still refuses a digest-expired row where the replay faults (pair: refuses a close whose commit moved a payload's output)", () => {
+			setUp({ parentLabels: null });
+			gitRepo(sb);
+			writeGuard("#!/bin/sh\necho rule one\n");
+			write(
+				jsGuard,
+				'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n',
+			);
+			write(words, '{ "word": "one" }\n');
+			commitAll(sb, "seed");
+			const snap = readSnapshot(sb.repo, "HEAD");
+			write(
+				anchorsRel,
+				JSON.stringify({
+					guards: {
+						[guardRel]: { digest: digestAt(snap, guardRel), verdict: "v" },
+						[jsGuard]: {
+							digest: digestAt(snap, jsGuard),
+							verdict: "v",
+							payloads: {},
+						},
+					},
+				}),
+			);
+			commitAll(sb, "anchor");
+			writeGuard("#!/bin/sh\necho rule one, reworded\n");
+			write(words, '{ "word": "two" }\n');
+			commitAll(sb, "Reword the guard and the word (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`  ${guardRel}\n`);
+			untouched();
+		});
+
+		it("refuses a close whose commit changed only the program a payload runs, naming the row and the payload", () => {
+			setUp({ parentLabels: null });
+			gitRepo(sb);
+			const printer = "scripts/print-word.js";
+			write(jsGuard, 'process.stdout.write("guard");\n');
+			write(printer, 'process.stdout.write("one");\n');
+			commitAll(sb, "seed");
+			write(
+				anchorsRel,
+				JSON.stringify({
+					guards: {
+						[jsGuard]: {
+							digest: digestAt(readSnapshot(sb.repo, "HEAD"), jsGuard),
+							verdict: "prints one",
+							payloads: [{ name: "word", argv: ["node", printer], stdin: "" }],
+						},
+					},
+				}),
+			);
+			commitAll(sb, "anchor");
+			write(printer, 'process.stdout.write("two");\n');
+			commitAll(sb, "Change the printer (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
+			expect(r.stderr).toContain(`rewrite the row's verdict in ${anchorsRel}`);
+			untouched();
+		});
+
+		it("passes where the commit changed the data file but no payload's output", () => {
+			setUp({ parentLabels: null });
+			anchoredWords();
+			write(words, '{ "word": "one", "unread": 2 }\n');
+			commitAll(sb, "Change the unread field (#534)");
+			expect(run([]).status).toBe(0);
+		});
+	});
 });
 
 describe("commits the pushed ref lacks (#3101)", () => {

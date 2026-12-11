@@ -113,8 +113,23 @@ function readProcCwd(pid, proc = procRoot()) {
 	}
 }
 
+/**
+ * @param {string} ps
+ * @param {number} timeout
+ * @returns {number | null}
+ */
+function sessionsOff(ps, timeout) {
+	const { spawnRaw } = require("./child-spawn.js");
+	const r = spawnRaw(ps, ["-eo", "pid=,ppid=,args="], {
+		stdio: ["ignore", "pipe", "ignore"],
+		timeout,
+	});
+	if (r.error || r.status !== 0) return null;
+	return countSessions(r.stdout, (pid) => readProcCwd(pid));
+}
+
 module.exports = {
-	countSessions,
+	sessionsOff,
 	sparePairs,
 	isDaemon,
 	readProcCwd,

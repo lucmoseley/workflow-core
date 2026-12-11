@@ -41,6 +41,13 @@ describe("parseConsoleRead", () => {
 		expect(parseConsoleRead(fenced, ACCOUNT)).toEqual({ credits: [ROW] });
 	});
 
+	it("refuses a report fenced on one line", () => {
+		const oneLine = childSaid(`\`\`\`json${JSON.stringify(PAGE)}\`\`\``);
+		expect(parseConsoleRead(oneLine, ACCOUNT)).toEqual({
+			why: "the Chrome child's report is no JSON object",
+		});
+	});
+
 	it("keeps only the row's four fields", () => {
 		const page = { ...PAGE, credits: [{ ...ROW, note: "page text" }] };
 		expect(parseConsoleRead(report(page), ACCOUNT)).toEqual({ credits: [ROW] });
