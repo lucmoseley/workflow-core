@@ -242,6 +242,41 @@ describe("a write naming no repo, run inside a clone", () => {
 		).toBe("deny");
 	});
 
+	it.each([
+		"if false; then export GH_REPO=me/x; fi; gh issue create --title x",
+		"false && export GH_REPO=me/x; gh issue create --title x",
+		"if false; then export GH_REPO=me/x; fi; bash -c 'gh issue create --title x'",
+		"GH_REPO=me/x; false && export GH_REPO; gh issue create --title x",
+		"false && export GH_REPO=me/x; GH_REPO=me/x; gh issue create --title x",
+		"true || export GH_REPO; GH_REPO=me/x; gh issue create --title x",
+		"false && export GH_REPO; GH_REPO=me/x; bash -c 'gh issue create --title x'",
+		'[ -n "$Y" ] && export GH_REPO; GH_REPO=me/x; gh issue create --title x',
+		"eval 'false && export GH_REPO=me/x'; GH_REPO=me/x; gh issue create --title x",
+		"export GH_REPO=me/x; eval 'export -n GH_REPO'; gh issue create --title x",
+	])(
+		"refuses it where GH_REPO's export may not have run (#7523): %s",
+		(call) => {
+			const at = clone("https://github.com/anthropics/claude-code.git");
+			expect(readDenyReason(call, at)).toContain("(anthropics/claude-code)");
+		},
+	);
+
+	it.each([
+		"if false; then :; fi; export GH_REPO=me/x; gh issue create --title x",
+		"false && export GH_REPO=a/b; export GH_REPO=me/x; gh issue create --title x",
+		"false && export GH_REPO; export GH_REPO; GH_REPO=me/x; gh issue create --title x",
+		"false && export GH_REPO; set -a; GH_REPO=me/x; gh issue create --title x",
+		"eval 'export GH_REPO=me/x'; gh issue create --title x",
+		"false && export GH_REPO; eval 'export GH_REPO=me/x'; gh issue create --title x",
+		"false && export GH_REPO; GH_REPO=me/x bash -c 'gh issue create --title x'",
+	])(
+		"lets a GH_REPO exported for sure after a doubted one override the clone (#7523): %s",
+		(call) => {
+			const at = clone("https://github.com/anthropics/claude-code.git");
+			expect(verdict(call, at)).toBe("allow");
+		},
+	);
+
 	it("lets an exported GH_REPO override the clone (#7355)", () => {
 		const at = clone("https://github.com/anthropics/claude-code.git");
 		expect(verdict("export GH_REPO=me/x; gh issue create --title x", at)).toBe(
