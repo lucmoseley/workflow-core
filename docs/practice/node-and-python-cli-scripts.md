@@ -71,8 +71,8 @@ Researched: 2026-12-11 for this section.
 
 Researched: 2026-12-11 for this section.
 
-- ECMAScript names several lexical goal symbols, "InputElementDiv, InputElementTemplateTail, InputElementRegExp, InputElementRegExpOrTemplateTail", and "determining later tokens requires knowing which lexical goal symbol to use at later positions": a lexer cannot tell a regex `/` from division by the character alone. tc39.es/ecma262 §5.1.3, §5.1.6.7 [standard or field body]
-- Acorn, "loosely based on sweet.js' approach", decides it from a context stack. A `(` after `if`, `for`, `while` or `with` is a statement paren, so a `/` after its `)` opens a regex. A `{` is a block after `)`, `=>`, `;` or `else`, after `{` or `:` where the enclosing brace is a block, and where an expression cannot start; so a `/` after its `}` opens a regex, and after an object literal's `}` divides. `++` and `--` leave the state as it was. A keyword after `.` or `?.` is a property name. JSX lives in acorn-jsx, unread. github.com/acornjs/acorn acorn/src/tokencontext.js [unverified]
+- ECMAScript: "determining later tokens requires knowing which lexical goal symbol to use at later positions": a lexer cannot tell a regex `/` from division by the character alone. tc39.es/ecma262 §5.1.6.7 [standard or field body]
+- Acorn decides it from a context stack. A `(` after `if`, `for`, `while` or `with` is a statement paren, so a `/` after its `)` opens a regex. A `{` is a block after `)`, `=>`, `;` or `else`, after `{` or `:` where the enclosing brace is a block, and where an expression cannot start; so a `/` after its `}` opens a regex, and after an object literal's `}` divides. `++` and `--` leave the state as it was. A keyword after `.` or `?.` is a property name. github.com/acornjs/acorn acorn/src/tokencontext.js [unverified]
 - Thus a hand-written scanner keeps those two stacks and the previous token, not the previous character. One adopter's code, so it sets no default [unverified]
 
 ## Testing CLI scripts
