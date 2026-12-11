@@ -243,7 +243,7 @@ async function takeOver(io, args, ports) {
 		sessionId: who.sessionId,
 		claimsStuck,
 	});
-	fs.writeFileSync(path.join(out, "RESUMPTION.md"), `${resume}\n`);
+	writeFileAtomic(path.join(out, "RESUMPTION.md"), `${resume}\n`);
 	io.out(`\n${resume}\n`);
 	return failed ? 1 : 0;
 }
@@ -633,7 +633,7 @@ function postComment(io, gh, { repo, n, out }, comment) {
 		io.out(`commented: #${n}\n`);
 		return true;
 	} catch (e) {
-		fs.writeFileSync(path.join(out, "COMMENT.md"), `${comment}\n`);
+		writeFileAtomic(path.join(out, "COMMENT.md"), `${comment}\n`);
 		io.warn(
 			`commenting on #${n} failed (${parseErrLine(e)}) — post ${path.join(out, "COMMENT.md")} by hand.`,
 		);
@@ -857,7 +857,7 @@ function writeHandOffBody(
 	});
 	if (body !== null) return body;
 	const diffFile = path.join(out, "uncommitted.diff");
-	fs.writeFileSync(diffFile, diff);
+	writeFileAtomic(diffFile, diff);
 	return `${head}\n\nIts uncommitted diff runs past GitHub's comment limit, so no hand-off block is posted: the diff is at ${path.relative(core.repoRoot(), diffFile)}, and the files are ${files.map((f) => `\`${f}\``).join(", ")}. Left: ${buildHandOffLeft(ticket, hasNarration ? "the newest lines of the snapshot's narration" : null)}.`;
 }
 

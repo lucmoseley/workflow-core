@@ -500,7 +500,7 @@ function snapshotJob(io, dir, out, j) {
 	fs.copyFileSync(j.transcript, path.join(out, `${j.short}.transcript.jsonl`));
 	const records = readTranscriptRecords(j.transcript);
 	const narration = extractNarration(records);
-	fs.writeFileSync(path.join(out, `${j.short}.narration.txt`), narration);
+	writeFileAtomic(path.join(out, `${j.short}.narration.txt`), narration);
 	const attempted = readCommitsAttempted(io, bashCommands(records), j.cwd);
 	return {
 		job: {

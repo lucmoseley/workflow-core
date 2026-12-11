@@ -237,6 +237,25 @@ describe("a repo hold's clear check (#3857)", () => {
 	});
 });
 
+describe("a tick's sweep of dead writers' asides (#7648)", () => {
+	it("removes a dead writer's aside and keeps a live one's", () => {
+		serve();
+		fs.mkdirSync(store(), { recursive: true });
+		const dead = path.join(store(), ".probe.replay.job.999999999.0badc0de.tmp");
+		const live = path.join(
+			store(),
+			`.probe.replay.job.${process.pid}.0badc0de.tmp`,
+		);
+		fs.writeFileSync(dead, "{}");
+		fs.writeFileSync(live, "{}");
+
+		tick();
+
+		expect(fs.existsSync(dead)).toBe(false);
+		expect(fs.existsSync(live)).toBe(true);
+	});
+});
+
 describe("the probe hold (#3860)", () => {
 	it("clears a hold raised by an unreadable main the tick after a session runs the repair script, with no hand lift (#3867)", () => {
 		serve();

@@ -370,7 +370,7 @@ it("prunes a stale registration and removes unregistered directories, reporting 
 	expect(fs.existsSync(path.join(worktrees(), "scratch.log"))).toBe(true);
 });
 
-it("removes a frozen store no worktree links and a dead build's lock and staging, keeping a linked store and a live build's", () => {
+it("removes a frozen store no worktree links and a dead build's lock, staging and lock aside, keeping a linked store and a live build's", () => {
 	const kept = cut("keeps-store");
 	fs.writeFileSync(path.join(kept, "half.txt"), "keeps it standing");
 	const linked = path.dirname(fs.realpathSync(path.join(kept, "node_modules")));
@@ -394,6 +394,12 @@ it("removes a frozen store no worktree links and a dead build's lock and staging
 		`${dead}\n`,
 	);
 	fs.mkdirSync(path.join(stores(), `.build-aaaaaaaaaaaaaaaa-${dead}`));
+	const liveAside = `..build-${building}.lock.${builder}.0badc0de.tmp`;
+	fs.writeFileSync(path.join(stores(), liveAside), `${builder}\n`);
+	fs.writeFileSync(
+		path.join(stores(), `..build-aaaaaaaaaaaaaaaa.lock.${dead}.0badc0de.tmp`),
+		`${dead}\n`,
+	);
 
 	const r = reap();
 
@@ -407,6 +413,7 @@ it("removes a frozen store no worktree links and a dead build's lock and staging
 			building,
 			`.build-${building}-${builder}`,
 			`.build-${building}.lock`,
+			liveAside,
 		].sort(),
 	);
 });

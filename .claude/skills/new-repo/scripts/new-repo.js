@@ -10,8 +10,12 @@ const {
 } = require("../../../../scripts/lib/script-filer-argv.js");
 const { execGit, spawnGitSync } = require("../../../../scripts/lib/git.js");
 const fs = require("node:fs");
-const { writeFileAtomic } = require("../../../../scripts/lib/atomic-write.js");
+const {
+	createFileExclusive,
+	writeFileAtomic,
+} = require("../../../../scripts/lib/atomic-write.js");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
+const { caught } = require("../../../../scripts/lib/caught.js");
 const { GIT_MODE } = require("../../../../scripts/lib/git-mode.js");
 const { childStatus } = require("../../../../scripts/lib/signal-status.js");
 const { configDir } = require("../../../../scripts/lib/config-dir.js");
@@ -609,7 +613,7 @@ function keepTrackable(tree, { whose, stop, aside, dry = false }) {
 	const negated = present ? [] : [...readHiddenPaths(tree, paths).keys()];
 	if (negated.length > 0 && dry) return { present, negated };
 	if (negated.length > 0)
-		fs.writeFileSync(
+		writeFileAtomic(
 			file,
 			appendLines(text, [
 				KEEP_OPEN,
@@ -1709,7 +1713,7 @@ function projectSection(inp, clone, map, dry = false) {
 	const found = /** @type {string} */ (text);
 	const state = buildStateLine(inp, /** @type {number} */ (map));
 	if (unfilled) {
-		fs.writeFileSync(
+		writeFileAtomic(
 			file,
 			found
 				.replace(ONE_LINER_SLOT, () => inp.oneLiner)
@@ -2233,6 +2237,18 @@ function initAdopter({ inp, clone, env, dry, noInstall }, pre) {
 }
 
 /**
+ * @param {string} clone
+ * @param {Inputs} inp
+ */
+function keepRecord(clone, inp) {
+	try {
+		createFileExclusive(recordPath(clone), `${JSON.stringify(inp, null, 2)}\n`);
+	} catch (err) {
+		if (caught(err).code !== "EEXIST") throw err;
+	}
+}
+
+/**
  * @param {Inputs} inp
  * @param {Preflight} pre
  * @param {string} clone
@@ -2263,8 +2279,7 @@ function steps(inp, pre, clone, { env, noInstall, resumeCmd, dry, at }) {
 		report(at.step, "done", `~/${inp.name}`);
 	}
 	if (!dry) {
-		if (!fs.existsSync(recordPath(clone)))
-			writeFileAtomic(recordPath(clone), `${JSON.stringify(inp, null, 2)}\n`);
+		keepRecord(clone, inp);
 		if (revParse(clone, "HEAD") === null)
 			git(clone, ["symbolic-ref", "HEAD", "refs/heads/main"]);
 	}

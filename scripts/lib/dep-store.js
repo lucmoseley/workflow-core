@@ -1,6 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
-const { createFileExclusive } = require("./atomic-write.js");
+const { createFileExclusive, sweepDeadAsides } = require("./atomic-write.js");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
 const { caught, ignoreFailure } = require("./caught.js");
@@ -438,6 +438,9 @@ function reapStores(root, standing, now, out) {
 	if (startLock !== null) kept.add(path.join(storesDir, storeKeyOf(startLock)));
 	removeUnusedStores(storesDir, kept, now, out);
 	sweepBuildFailures(storesDir, kept);
+	const asides = sweepDeadAsides(storesDir, pidAlive);
+	if (asides.kind === "swept")
+		for (const at of asides.stuck) out.failed.push(`${at}: not removable`);
 }
 
 /**

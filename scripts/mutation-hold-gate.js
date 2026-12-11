@@ -738,7 +738,7 @@ function seedCache(cache, copy, voice) {
 		);
 	if (got.state !== "read") return null;
 	try {
-		fs.writeFileSync(copy, got.data);
+		writeFileAtomic(copy, got.data);
 	} catch (e) {
 		writeFd(
 			2,
