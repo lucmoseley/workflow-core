@@ -415,7 +415,7 @@ class Dispatch {
 			this.seatDir,
 			...(this.seatKey ? [this.seatKey] : []),
 		]);
-		if (gates.status !== 0) throw exitAt(2);
+		if (gates.status !== 0) throw exitAt(1);
 		const [kindLine = "", unsetLine = "", labelLine = ""] =
 			gates.text.split("\n");
 		const [seatKind = ""] = readFields(kindLine, 1);
@@ -423,7 +423,7 @@ class Dispatch {
 		this.overflow = seatKind === "overflow";
 		if (!this.overflow && seatKind !== "plan")
 			this.exitWith(
-				2,
+				1,
 				`REFUSED: the seat ${this.seatDir} read as ${shellQuote(seatKind)}, neither plan nor overflow.\n`,
 			);
 		const unset = unsetLine.split(/[ \t]+/).filter(Boolean);
@@ -451,7 +451,7 @@ class Dispatch {
 		const r = await this.captured(MODEL_TABLE, args);
 		if (r.status !== 0)
 			this.exitWith(
-				2,
+				1,
 				"REFUSED: the model table cannot read the routing file, so no launch model is known.\n",
 			);
 		return r.text;
@@ -462,7 +462,7 @@ class Dispatch {
 		for (const { model: m } of members) {
 			if ((await this.relayed(MODEL_TABLE, ["admits", m])) !== 0)
 				this.exitWith(
-					2,
+					1,
 					`REFUSED: ${this.seatLabel} is an overflow seat, which launches Opus alone (#1920); ${shellQuote(m)} is not.\n`,
 				);
 		}

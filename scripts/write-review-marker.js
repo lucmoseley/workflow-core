@@ -49,7 +49,7 @@ function fail(message) {
  * @param {string} message
  * @returns {never}
  */
-function refuse(message) {
+function refuseUsage(message) {
 	return exitWith(usageRefusal(USAGE, `write-review-marker: ${message}`));
 }
 
@@ -73,7 +73,7 @@ function shaOrFail(read, flag, rev, names) {
 			`git would not resolve ${flag} '${rev}': ${read.why}. Nothing written.`,
 		);
 	if (read.sha === null)
-		refuse(`${flag} '${rev}' names no ${names}. Nothing written.`);
+		refuseUsage(`${flag} '${rev}' names no ${names}. Nothing written.`);
 	return read.sha;
 }
 
@@ -199,7 +199,7 @@ function repoRelative(root, paths) {
 	return paths.map((p) => {
 		const rel = relativeUnder(root, path.resolve(root, p));
 		if (!rel)
-			refuse(
+			refuseUsage(
 				`--paths entry '${p}' names no file inside ${root}. Nothing written.`,
 			);
 		return rel;
@@ -267,9 +267,9 @@ function optionsOrFail(flags) {
 	const base = value("--base");
 	const findings = value("--findings");
 	if (base === undefined || findings === undefined)
-		refuse("--base and --findings are required.");
+		refuseUsage("--base and --findings are required.");
 	if (!/^\d+$/.test(findings))
-		refuse(`--findings is a whole number, not '${findings}'.`);
+		refuseUsage(`--findings is a whole number, not '${findings}'.`);
 	const options = {
 		base,
 		findings,
@@ -324,7 +324,7 @@ function checkRoutesOrFail(o) {
 		],
 	];
 	const fault = faults.find(([hit]) => hit);
-	if (fault) refuse(fault[1]);
+	if (fault) refuseUsage(fault[1]);
 }
 
 /**
@@ -348,7 +348,7 @@ function buildMarkerLines(treeRoot, o) {
 		const paths = repoRelative(treeRoot, o.paths);
 		const merging = isMerging(treeRoot);
 		if (merging && o.patch !== undefined)
-			refuse(
+			refuseUsage(
 				"--patch has no place mid-merge: git commits a merge whole, from the index. Drop --patch and re-run. Nothing written.",
 			);
 		lines.push(

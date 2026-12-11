@@ -12715,7 +12715,8 @@
 			"scripts/stale-ticket-run.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
-			"scripts/write-review-marker.test.ts"
+			"scripts/write-review-marker.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/fixtures/arm-secondary/recorded-69f9fc0f.jsonl": [
 			"scripts/lib/arm-secondary.test.ts",
@@ -16839,7 +16840,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-breaks.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -17054,7 +17056,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-content.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -17340,7 +17343,8 @@
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
-			"scripts/windows-script-tooling-declined.test.ts"
+			"scripts/windows-script-tooling-declined.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-core.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -17555,7 +17559,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-issue-claims.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -17770,7 +17775,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-ledger.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -17985,7 +17991,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-locks.js": [
 			"scripts/answer-review-reversals.test.ts",
@@ -18173,7 +18180,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-locks.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -18388,7 +18396,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-markers.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -18742,6 +18751,7 @@
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts",
+			"scripts/write-secret.test.ts",
 			"vitest.setup.test.ts"
 		],
 		"scripts/lib/arbiter-proc.test.ts": [
@@ -18989,7 +18999,8 @@
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
-			"scripts/windows-script-tooling-declined.test.ts"
+			"scripts/windows-script-tooling-declined.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-records.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -19204,7 +19215,8 @@
 			"scripts/session-arbiter.test.ts",
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-snapshots.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -19430,7 +19442,8 @@
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
-			"scripts/windows-script-tooling-declined.test.ts"
+			"scripts/windows-script-tooling-declined.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/arbiter-sweep.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -35614,7 +35627,8 @@
 			"scripts/usage-probe.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
-			"scripts/write-review-marker.test.ts"
+			"scripts/write-review-marker.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/fixtures/call-cost-child.js": [
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -36270,7 +36284,8 @@
 			"scripts/throughput-readout.test.ts",
 			"scripts/unpark-on-prompt.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
-			"scripts/wayfinder-frontier.test.ts"
+			"scripts/wayfinder-frontier.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/fixtures/gh/map-list.json": [
 			"scripts/guard-issue-create-label.test.ts",
@@ -72012,7 +72027,8 @@
 			"scripts/usage-probe.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
-			"scripts/write-review-marker.test.ts"
+			"scripts/write-review-marker.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/lib/run-in-process.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -80837,20 +80853,28 @@
 			"scripts/commit-paths.test.ts",
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/already-red.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
+			"scripts/lib/pass-store.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters-merge.test.ts",
+			"scripts/lib/read-audit.test.ts",
+			"scripts/lib/row-measure.test.ts",
+			"scripts/lib/run-steadiness.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/test-inflight.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/pass-store-suite-run.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/windows-script-tooling-declined.test.ts"
+			"scripts/run-vitest-pass-store.test.ts",
+			"scripts/windows-script-tooling-declined.test.ts",
+			"vitest.setup.test.ts"
 		],
 		"scripts/lib/test-inflight.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -92212,7 +92236,8 @@
 			"scripts/session-checkout-reap.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
-			"scripts/windows-script-tooling-declined.test.ts"
+			"scripts/windows-script-tooling-declined.test.ts",
+			"scripts/write-secret.test.ts"
 		],
 		"scripts/session-arbiter.test.ts": [
 			"scripts/checker-registrations.test.ts",

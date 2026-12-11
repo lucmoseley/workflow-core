@@ -175,6 +175,30 @@ const buildGuarded = (root: string) => ({
 });
 
 describe("what a test file reads, as the audit sees it", () => {
+	it("beats once per owner it judges, so a long read is never silence (#7658)", () => {
+		const root = checkout();
+		const log = audited(root, T, 'require("./lib/hooks.js")();');
+		let beats = 0;
+
+		const audits = readAudits(log, root, {
+			pace: { beat: () => beats++, spent: () => false },
+		});
+
+		expect(beats).toBe(1);
+		expect(readsOf(audits.get(T)).files).toContain("scripts/lib/hooks.js");
+	});
+
+	it("reads no owner once its pace is spent (#7658)", () => {
+		const root = checkout();
+		const log = audited(root, T, 'require("./lib/hooks.js")();');
+
+		const audits = readAudits(log, root, {
+			pace: { beat: () => undefined, spent: () => true },
+		});
+
+		expect(audits.size).toBe(0);
+	});
+
 	it("holds a file a helper read through its default root", () => {
 		const root = checkout();
 		const log = audited(root, T, 'require("./lib/hooks.js")();');
@@ -2002,7 +2026,7 @@ describe("a read it cannot charge to one test file records no row for it", () =>
 				],
 			});
 			if (trace !== null) fs.writeFileSync(path.join(dir, "t"), trace);
-			return readAudits(dir, root, fakeClock()).get("a.test.ts");
+			return readAudits(dir, root, { clock: fakeClock() }).get("a.test.ts");
 		};
 
 		it("holds the link a child read, and nothing for where it points", () => {
