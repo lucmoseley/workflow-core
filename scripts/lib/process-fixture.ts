@@ -14,6 +14,12 @@ export const exitCodeOf = (child: ChildProcess) =>
 		child.on("exit", resolve);
 	});
 
+export const closeCodeOf = (child: ChildProcess) =>
+	new Promise<number | null>((resolve, reject) => {
+		child.on("error", reject);
+		child.on("close", resolve);
+	});
+
 export function readStat(pid: number | string) {
 	const fields = readStatFields(pid, REAL_PROC);
 	if (!fields) return null;

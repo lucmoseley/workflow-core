@@ -17,6 +17,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
 import { LOCK_WAIT_MS } from "./lib/pid-lock.js";
 import { plantLiveLock } from "./lib/pid-lock-testkit.ts";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { SETTLE_MS } from "./lib/read-hidden-testkit.ts";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 import { plantSocket } from "./lib/socket-fixture.ts";
@@ -146,9 +147,7 @@ describe("write-secret", () => {
 			child.stderr.on("data", (d) => {
 				stderr += d;
 			});
-		const exited = new Promise<number | null>((resolve) =>
-			child.on("close", resolve),
-		);
+		const exited = closeCodeOf(child);
 		await Promise.all(
 			gone.map(
 				(name) =>
