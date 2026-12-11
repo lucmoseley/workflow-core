@@ -747,9 +747,13 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		`f() { cd() { :; }; }; cd "${braced("d")}"; cd /tmp`,
 		"f() { coproc ( cd() { :; } ); }; f; cd /tmp",
 		"f() { coproc NAME ( cd() { :; } ); }; f; cd /tmp",
+		"f() { coproc { cd() { :; }; }; }; f; cd /tmp",
+		"f() { coproc NAME { cd() { :; }; }; }; f; cd /tmp",
+		"f() { coproc { function cd { :; }; }; }; f; cd /tmp",
+		"f() { coproc NAME { function cd { :; }; }; }; f; cd /tmp",
 		"f() { time -p ( cd() { :; } ); }; f; cd /tmp",
 	])(
-		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437, #6491, #7351)",
+		"moves on a cd whose shadowing definition never runs in this shell, %s (#6437, #6491, #7351, #7520)",
 		(lead) => {
 			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
 		},
@@ -787,9 +791,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		"f() { cd() { :; }; }; for i in 1 2; do cd /tmp; done",
 		"function coproc { cd() { :; }; }; \\coproc; cd /tmp",
 		"f() { time -p { cd() { :; }; }; }; f; cd /tmp",
+		"alias coproc=time\nf() { coproc { cd() { :; }; }; }; f; cd /tmp",
+		"f() { function cd { coproc { :; } }; }; f; cd /tmp",
 		"f() { for ((i = 0; i < 1; i++)); do cd() { :; }; done; }; f; cd /tmp",
 	])(
-		"makes the directory unknown once a body that shadows cd may have run, %s (#6437, #6491, #6648)",
+		"makes the directory unknown once a body that shadows cd may have run, %s (#6437, #6491, #6648, #7520)",
 		(lead) => {
 			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
