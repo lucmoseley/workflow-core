@@ -376,6 +376,30 @@ function parseNamedCloses(stdout) {
 }
 
 /**
+ * #7473
+ * @param {NamedClose[]} closes
+ * @param {GateStore} store
+ * @param {string} root
+ * @param {SweptRow[]} rows
+ */
+function withoutUnmovedReadings(closes, store, root, rows) {
+	const unmoved = new Set(
+		rows
+			.filter(
+				(r) =>
+					r.kind === "reading" &&
+					r.seen !== null &&
+					store.readings[keyOf(root, r.number)] === r.seen,
+			)
+			.map((r) => r.number),
+	);
+	return closes.map((c) => ({
+		...c,
+		gated: c.gated.filter((g) => !unmoved.has(g.number)),
+	}));
+}
+
+/**
  * @param {GateStore} store
  * @param {string} root
  * @param {NamedClose[]} closes
@@ -529,8 +553,8 @@ function gateSweeper({ file, runRoot, runCloses, log, cadenceMs }) {
 	/** @type {Promise<void>|null} */
 	let inFlight = null;
 
-	/** @param {string} root @param {number} now */
-	async function sweepCloses(root, now) {
+	/** @param {string} root @param {SweptRow[]|null} rows @param {number} now */
+	async function sweepCloses(root, rows, now) {
 		const since =
 			(readGateStore(file, log).closesSince[root] ?? now - cadenceMs) -
 			SINCE_SKEW_MS;
@@ -546,10 +570,11 @@ function gateSweeper({ file, runRoot, runCloses, log, cadenceMs }) {
 			log(
 				`close sweep in ${root}: closed ${read.unread.map((n) => `#${n}`).join(", ")} could not be read, so the gates they name were not queued`,
 			);
+		const before = readGateStore(file, log);
 		const { store, queued } = withCloses(
-			readGateStore(file, log),
+			before,
 			root,
-			read.closes,
+			withoutUnmovedReadings(read.closes, before, root, rows ?? []),
 			now,
 		);
 		writeJson(file, store);
@@ -562,9 +587,9 @@ function gateSweeper({ file, runRoot, runCloses, log, cadenceMs }) {
 	/** @param {string[]} roots @param {number} now */
 	async function sweep(roots, now) {
 		for (const root of roots) {
-			await sweepCloses(root, now);
 			const r = await runRoot(root);
 			const rows = "error" in r ? null : sweptRows(r.stdout);
+			await sweepCloses(root, rows, now);
 			if (rows === null) {
 				log(
 					`gate sweep in ${root}: ${"error" in r ? r.error : "no rows in check-gates.js's envelope"}; readings kept`,

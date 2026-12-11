@@ -58,5 +58,13 @@ const JUDGE_ARGS = [
 ];
 
 const JUDGE_TIMEOUT_EXIT = /** @type {const} */ (124);
+/* guess, #7589 */
+const JUDGE_REFUSED_EXIT = /** @type {const} */ (125);
 
-module.exports = { BASIS_CLASSES, JUDGE_ARGS, JUDGE_TIMEOUT_EXIT, WAIT_ON };
+module.exports = {
+	BASIS_CLASSES,
+	JUDGE_ARGS,
+	JUDGE_REFUSED_EXIT,
+	JUDGE_TIMEOUT_EXIT,
+	WAIT_ON,
+};

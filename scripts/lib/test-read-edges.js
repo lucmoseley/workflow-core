@@ -1718,9 +1718,8 @@ function wrappedHead(scan, e, call, hops) {
  */
 function objectValues(scan, expr, hops) {
 	if (!IDENT.test(expr)) return objectLiteralValues(scan, expr, hops);
-	const inits = declaredAs(scan, expr, hops, objectValues);
-	if (!inits || inits.length === 0 || inits.includes(null)) return null;
-	const all = /** @type {ObjectValues[]} */ (inits);
+	const all = everyDeclared(scan, expr, hops, objectValues);
+	if (!all) return null;
 	return {
 		lits: all.flatMap((v) => v.lits),
 		nested: all.some((v) => v.nested),
@@ -1734,12 +1733,10 @@ function objectValues(scan, expr, hops) {
  * @returns {ObjectValues | null}
  */
 function objectLiteralValues(scan, expr, hops) {
-	if (!expr.startsWith("{") || closeOf(expr, 0) !== expr.length) return null;
+	const entries = objectEntries(expr);
+	if (!entries) return null;
 	const out = { lits: /** @type {string[]} */ ([]), nested: false };
-	for (const entry of topLevelArgs(expr.slice(1, -1))) {
-		const key = /^(?:"[^"]*"|'[^']*'|[\w$]+)\s*:\s*/.exec(entry);
-		if (!key) return null;
-		const value = entry.slice(key[0].length);
+	for (const { value } of entries) {
 		const lit = literalArg(value);
 		const arr = lit === null ? arrayElements(scan, value, hops) : null;
 		if (lit !== null) out.lits.push(lit);
@@ -1749,6 +1746,40 @@ function objectLiteralValues(scan, expr, hops) {
 		} else return null;
 	}
 	return out;
+}
+
+const OBJECT_KEY = /^("[^"]*"|'[^']*'|[\w$]+)\s*:\s*/;
+
+/**
+ * @param {string} expr
+ * @returns {{ key: string, value: string }[] | null}
+ */
+function objectEntries(expr) {
+	if (!expr.startsWith("{") || closeOf(expr, 0) !== expr.length) return null;
+	const out = [];
+	for (const entry of topLevelArgs(expr.slice(1, -1))) {
+		const head = OBJECT_KEY.exec(entry);
+		if (!head) return null;
+		out.push({
+			key: requiredGroup(head, 1, OBJECT_KEY),
+			value: entry.slice(head[0].length),
+		});
+	}
+	return out;
+}
+
+/**
+ * @template T
+ * @param {SiteScan} scan
+ * @param {string} name
+ * @param {number} hops
+ * @param {(scan: SiteScan, init: string, hops: number) => T | null} read
+ * @returns {T[] | null}
+ */
+function everyDeclared(scan, name, hops, read) {
+	const inits = declaredAs(scan, name, hops, read);
+	if (!inits || inits.length === 0 || inits.includes(null)) return null;
+	return /** @type {T[]} */ (inits);
 }
 
 /**
@@ -1813,35 +1844,85 @@ function elementBindings(scan, name) {
 		...loopBindings(scan, n),
 		...callbackBindings(scan, param),
 		...eachBindings(scan, name),
+		...destructuredBindings(scan, name),
 	];
 }
 
 /**
- * @typedef {{ collection: string, from: number, to: number, column?: number }} Binding
+ * @typedef {{ index: number, eachRow: boolean }} Cell
+ * @typedef {{ collection: string, from: number, to: number, cell?: Cell }} Binding
  */
 
 /** @param {SiteScan} scan @param {string} n @returns {Binding[]} */
 function loopBindings(scan, n) {
-	const src = scan.source;
-	const out = [];
 	const loop = new RegExp(
 		`\\bfor\\s*\\(\\s*(?:const|let|var)\\s+${n}\\s+of\\s+`,
 		"g",
 	);
-	for (const m of src.matchAll(loop)) {
+	return [...scan.source.matchAll(loop)].flatMap((m) => {
 		const from = m.index ?? 0;
-		const close = closeOf(src, src.indexOf("(", from));
-		if (close === -1 || !isCode(scan.spans, from)) continue;
-		const body = close + (/^\s*/.exec(src.slice(close))?.[0].length ?? 0);
-		const to =
-			src.charAt(body) === "{" ? closeOf(src, body) : statementEnd(scan, body);
-		out.push({
-			collection: src.slice(from + m[0].length, close - 1),
-			from,
-			to,
-		});
+		const loopBinding = forOfBinding(scan, from, from + m[0].length);
+		return loopBinding ? [loopBinding] : [];
+	});
+}
+
+/**
+ * @param {SiteScan} scan
+ * @param {number} from
+ * @param {number} collectionStart
+ * @returns {Binding | null}
+ */
+function forOfBinding(scan, from, collectionStart) {
+	const src = scan.source;
+	const close = closeOf(src, src.indexOf("(", from));
+	if (close === -1 || !isCode(scan.spans, from)) return null;
+	const body = close + (/^\s*/.exec(src.slice(close))?.[0].length ?? 0);
+	const to =
+		src.charAt(body) === "{" ? closeOf(src, body) : statementEnd(scan, body);
+	return { collection: src.slice(collectionStart, close - 1), from, to };
+}
+
+/** @param {SiteScan} scan @param {string} name @returns {Binding[]} */
+function destructuredBindings(scan, name) {
+	const src = scan.source;
+	const heads = new RegExp(
+		`\\bfor\\s*\\(\\s*(?:const|let|var)\\s+\\[|(?<walk>\\.\\s*(?:${WALKS})\\(\\s*(?:async\\s+)?\\(\\s*\\[)`,
+		"g",
+	);
+	const out = [];
+	for (const m of src.matchAll(heads)) {
+		const at = m.index ?? 0;
+		const open = at + m[0].length - 1;
+		const end = isCode(scan.spans, at) ? closeOf(src, open) : -1;
+		if (end === -1) continue;
+		const index = topLevelArgs(src.slice(open + 1, end - 1)).findIndex(
+			(p) => IDENT_HEAD.exec(p)?.[0] === name,
+		);
+		const walk = m.groups?.walk !== undefined;
+		const bound = index === -1 ? null : patternBinding(scan, at, end, walk);
+		if (bound) out.push({ ...bound, cell: { index, eachRow: false } });
 	}
 	return out;
+}
+
+/**
+ * @param {SiteScan} scan
+ * @param {number} headAt
+ * @param {number} patternEnd
+ * @param {boolean} walk
+ * @returns {Binding | null}
+ */
+function patternBinding(scan, headAt, patternEnd, walk) {
+	const src = scan.source;
+	if (walk) {
+		const call = src.indexOf("(", headAt);
+		const collection = receiverOf(scan, headAt);
+		return collection
+			? { collection, from: call, to: closeOf(src, call) }
+			: null;
+	}
+	const of = /^\s+of\s+/.exec(src.slice(patternEnd));
+	return of && forOfBinding(scan, headAt, patternEnd + of[0].length);
 }
 
 /** @param {SiteScan} scan @param {string} param @returns {Binding[]} */
@@ -1878,7 +1959,7 @@ function eachBindings(scan, name) {
 				collection: src.slice(open + 1, close - 1),
 				from,
 				to,
-				column,
+				cell: { index: column, eachRow: true },
 			});
 	}
 	return out;
@@ -1903,8 +1984,51 @@ function eachColumn(cb, name) {
  */
 function columnElements(scan, table, column, hops) {
 	const whole = column === 0 ? elementsOfExpr(scan, table, hops) : null;
-	if (whole) return whole;
-	const rows = tableRows(scan, table.trim(), hops);
+	return whole ?? cellElements(scan, table, column, hops);
+}
+
+const OBJECT_ENTRIES = /^Object\s*\.\s*entries\(/;
+
+/**
+ * @param {SiteScan} scan
+ * @param {string} table
+ * @param {number} cell
+ * @param {number} hops
+ * @returns {Elements | null}
+ */
+function cellElements(scan, table, cell, hops) {
+	const trimmed = table.trim();
+	return OBJECT_ENTRIES.test(trimmed)
+		? entryElements(scan, trimmed, cell, hops)
+		: rowCells(scan, trimmed, cell, hops);
+}
+
+/**
+ * @param {SiteScan} scan
+ * @param {string} entriesCall
+ * @param {number} cell
+ * @param {number} hops
+ * @returns {Elements | null}
+ */
+function entryElements(scan, entriesCall, cell, hops) {
+	const open = entriesCall.indexOf("(") + 1;
+	const close = closeOf(entriesCall, open - 1);
+	if (close === -1) return null;
+	const arg = entriesCall.slice(open, close - 1).trim();
+	const lits = entryCell(scan, arg, cell, hops);
+	const held = lits && { lits };
+	return held && isElementKeeping(entriesCall.slice(close), held) ? held : null;
+}
+
+/**
+ * @param {SiteScan} scan
+ * @param {string} table
+ * @param {number} cell
+ * @param {number} hops
+ * @returns {Elements | null}
+ */
+function rowCells(scan, table, cell, hops) {
+	const rows = tableRows(scan, table, hops);
 	if (!rows) return null;
 	const lits = [];
 	for (const row of rows) {
@@ -1912,11 +2036,11 @@ function columnElements(scan, table, column, hops) {
 		if (body === null) return null;
 		const cells = topLevelArgs(body);
 		if (cells.some((c) => c.startsWith("..."))) return null;
-		const cell = cells[column];
+		const text = cells[cell];
 		const lit =
-			cell === undefined
+			text === undefined
 				? null
-				: (literalArg(cell) ?? namedLiteral(scan, cell, hops));
+				: (literalArg(text) ?? namedLiteral(scan, text, hops));
 		if (lit === null) return null;
 		lits.push(lit);
 	}
@@ -1939,15 +2063,47 @@ function tableRows(scan, expr, hops) {
 	return soleInit(declaredAs(scan, e, hops, tableRows));
 }
 
+/**
+ * @param {SiteScan} scan
+ * @param {string} expr
+ * @param {number} cell
+ * @param {number} hops
+ * @returns {string[] | null}
+ */
+function entryCell(scan, expr, cell, hops) {
+	if (cell === 0) return objectKeys(scan, expr, hops);
+	const vals = cell === 1 ? objectValues(scan, expr, hops) : null;
+	return vals && !vals.nested ? vals.lits : null;
+}
+
+/**
+ * @param {SiteScan} scan
+ * @param {string} expr
+ * @param {number} hops
+ * @returns {string[] | null}
+ */
+function objectKeys(scan, expr, hops) {
+	if (IDENT.test(expr)) {
+		const all = everyDeclared(scan, expr, hops, objectKeys);
+		return all ? all.flat() : null;
+	}
+	const keys = objectEntries(expr)?.map(({ key }) =>
+		/^["']/.test(key) ? literalArg(key) : key,
+	);
+	return keys && !keys.includes(null) ? /** @type {string[]} */ (keys) : null;
+}
+
 /** @param {SiteScan} scan @param {string} name @returns {Elements | null} */
 function boundElements(scan, name) {
 	const near = elementBindings(scan, name)
 		.filter((b) => b.from < scan.site && scan.site < b.to)
 		.sort((a, b) => b.from - a.from)[0];
 	if (!near) return null;
-	return near.column === undefined
-		? elementsOfExpr(scan, near.collection, TRACE_HOPS)
-		: columnElements(scan, near.collection, near.column, TRACE_HOPS);
+	const { collection, cell } = near;
+	if (!cell) return elementsOfExpr(scan, collection, TRACE_HOPS);
+	return cell.eachRow
+		? columnElements(scan, collection, cell.index, TRACE_HOPS)
+		: cellElements(scan, collection, cell.index, TRACE_HOPS);
 }
 
 /** @param {SiteScan} scan @param {string} name @returns {Elements | null} */

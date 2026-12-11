@@ -75,11 +75,11 @@ apply_name() {
       "$state" 2>/dev/null && wrote=1
   fi
 
-  # shellcheck source=scripts/lib/guard-root.sh
+  # shellcheck source=scripts/lib/config-dir.sh
   if [[ $wrote -eq 0 && -n "$session_id" ]] &&
-    source "$here/lib/guard-root.sh" 2>/dev/null; then
+    source "$here/lib/config-dir.sh" 2>/dev/null; then
     local dir f
-    gr_config_dir dir
+    config_dir dir
     dir="$dir/sessions"
     for f in "$dir"/*.json; do
       [[ -f "$f" ]] || continue

@@ -1,5 +1,6 @@
 const { posix } = require("node:path");
 const { entryAt, lastEntry } = require("./list-entry.mts");
+const { braced } = require("./shell-braced.mts");
 const {
 	QUOTED,
 	SENTINEL_BYTE,
@@ -1032,7 +1033,7 @@ const SPLICE_RE = markRe(SPLICE_MARK);
 const PROBE_RE = markRe(PROBE_MARK);
 
 /** @param {string} mark @param {number} n */
-const markText = (mark, n) => `\${${mark}${n}}`;
+const markText = (mark, n) => braced(`${mark}${n}`);
 const UNREAD_SPLICE = markText(SPLICE_MARK, 0);
 
 /**
@@ -3613,7 +3614,7 @@ function closedPiecesValue(word, spans, splice, substitutes = false) {
  */
 const joinAtName = (text, openName, next) =>
 	openName !== null && NAME_CHAR.test(next.charAt(0))
-		? `${text.slice(0, -openName.length - 1)}\${${openName}}${next}`
+		? `${text.slice(0, -openName.length - 1)}${braced(openName)}${next}`
 		: text + next;
 
 /** @param {string} text */
@@ -3669,7 +3670,7 @@ const EMPTY_SUBSTITUTION = "$()";
  * @param {{ double: boolean, splice: SpliceWord | null }} how
  */
 function expandedName(raw, end, name, { double, splice }) {
-	const written = `\${${name}}`;
+	const written = braced(name);
 	if (splice)
 		return { text: splice({ name, written, double }), end, runs: null };
 	const escaped =
@@ -3723,8 +3724,9 @@ function expandedAt(raw, at, { double, splice, substitutes = false }) {
 			end,
 			runs: expansion,
 		};
-	const braced = BRACED_NAME_RE.exec(expansion);
-	const bracedName = braced && requiredGroup(braced, 1, BRACED_NAME_RE);
+	const bracedMatch = BRACED_NAME_RE.exec(expansion);
+	const bracedName =
+		bracedMatch && requiredGroup(bracedMatch, 1, BRACED_NAME_RE);
 	return {
 		text: splice
 			? splice({ name: bracedName, written: expansion, double })
@@ -9524,8 +9526,8 @@ const ARITHMETIC_TOKEN =
 
 /** @param {string} text @param {IsNumberName} isNumberName */
 function isInertArithmetic(text, isNumberName) {
-	for (const [token, braced, bare, name] of text.matchAll(ARITHMETIC_TOKEN)) {
-		const read = braced ?? bare ?? name;
+	for (const [token, inBraces, bare, name] of text.matchAll(ARITHMETIC_TOKEN)) {
+		const read = inBraces ?? bare ?? name;
 		if (read === undefined ? /^[$`]$/.test(token) : !isNumberName(read))
 			return false;
 	}
@@ -12600,7 +12602,6 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv, keyword }) {
 		unread: st.unread,
 		watched: st.watched,
 		launched: st.launched,
-		opensScript: st.opensScript,
 		fallback: st.fallback,
 		envClears: st.envClears,
 		scriptVars: st.scriptVars,
@@ -12685,7 +12686,6 @@ const buildBareRun = (words) => ({
 	unread: [],
 	watched: false,
 	launched: null,
-	opensScript: false,
 	fallback: null,
 	envClears: [],
 	scriptVars: null,
@@ -12724,7 +12724,6 @@ const buildStrip = (
 	unread: [...run.unread],
 	watched: run.watched,
 	launched: run.launched,
-	opensScript: run.opensScript,
 	envClears: [...run.envClears],
 	keepsEnv: false,
 	preserved: [],
@@ -12785,7 +12784,6 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {boolean} awaitsScript
  * @property {string | null} script
  * @property {Launched | null} launched
- * @property {boolean} opensScript
  * @property {Map<string, string | null> | null} scriptVars
  * @property {ChdirLaunch | null} scriptEnv
  * @property {string | null} stdin
@@ -12838,8 +12836,8 @@ const PLAIN_VALUE = /^[A-Za-z0-9_./:@%+,-]+$/;
 function isSetInScript(vars, head) {
 	const m = LONE_PARAM.exec(head);
 	if (m === null) return false;
-	const braced = requiredGroup(m, 1, LONE_PARAM) === "{";
-	if (braced !== (requiredGroup(m, 3, LONE_PARAM) === "}")) return false;
+	const opensBrace = requiredGroup(m, 1, LONE_PARAM) === "{";
+	if (opensBrace !== (requiredGroup(m, 3, LONE_PARAM) === "}")) return false;
 	const assigned = vars?.get(requiredGroup(m, 2, LONE_PARAM));
 	if (typeof assigned !== "string") return false;
 	const at = parseAssignment(assigned);
@@ -13051,8 +13049,7 @@ const buildPendingRun = (
 	],
 	unread: [...st.unread, ...unread],
 	watched: st.watched,
-	launched: st.launched,
-	opensScript: false,
+	launched: st.launched && { ...st.launched, opens: false },
 	stdin,
 	...(st.unplacedReset && { unplacedReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -13310,7 +13307,6 @@ function passesShellopts(w, spans) {
 function runScript(st, { script, marked, typedWords, from, flags }, spans) {
 	st.script = script;
 	const outer = st.launched;
-	if (outer === null) st.opensScript = true;
 	const launchedLastpipe =
 		isLastpipeMaybeFlagged(flags) ||
 		st.lastpipeEnv ||
@@ -13349,6 +13345,7 @@ function runScript(st, { script, marked, typedWords, from, flags }, spans) {
 			keyword: launchedKeyword,
 			ownEnvFrom: st.wrapperWords.length,
 		},
+		opens: outer?.opens ?? true,
 	};
 	st.scriptEnv = scriptEnv;
 	/** @type {PendingRun[]} */
@@ -13605,6 +13602,86 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
 	});
 }
 
+const MAPFILE_NAMES = new Set(["mapfile", "readarray"]);
+const MAPFILE_OPTION_RE = /^-t*(?:([duOnsCc])([\s\S]*))?$/;
+const NO_CALLBACK = Symbol("no callback");
+
+/**
+ * #7555
+ * @param {Pick<CommandRun, "words">} run
+ * @param {string[]} spans
+ * @param {Settlers} settlers
+ * @returns {ScriptRead | typeof NO_CALLBACK}
+ */
+function mapfileCallbackText({ words }, spans, settlers) {
+	const [first, ...rest] = words;
+	if (first === undefined) return NO_CALLBACK;
+	const head = settledWordText(first, spans, settlers.settleWord);
+	if (head === null || !MAPFILE_NAMES.has(head)) return NO_CALLBACK;
+	const callback = mapfileCallbackAt(
+		rest.map((w) => settledWordText(w, spans, settlers.settleWord)),
+	);
+	if (callback.kind === "none") return NO_CALLBACK;
+	if (callback.kind === "unread") return { text: null, unread: true };
+	const word = entryAt(rest, callback.at, "mapfile callback word");
+	return callbackRead(word, callback.skip, spans, settlers);
+}
+
+/**
+ * @typedef {{ kind: "found", at: number, skip: number } | { kind: "unread" } | { kind: "none" }} CallbackAt
+ */
+
+/** @param {(string | null)[]} texts @returns {CallbackAt} */
+function mapfileCallbackAt(texts) {
+	/** @type {CallbackAt} */
+	let callback = { kind: "none" };
+	for (let i = 0; i < texts.length; i++) {
+		const text = texts[i];
+		if (typeof text !== "string") return { kind: "unread" };
+		const option = mapfileOption(text);
+		if (option.kind === "end") break;
+		if (option.kind === "invalid") return { kind: "none" };
+		if (option.kind === "flags") continue;
+		const at = option.skip === 0 ? ++i : i;
+		if (at >= texts.length) return { kind: "none" };
+		if (option.letter === "C")
+			callback = { kind: "found", at, skip: option.skip };
+	}
+	return callback;
+}
+
+/**
+ * @param {string} text
+ * @returns {{ kind: "end" } | { kind: "invalid" } | { kind: "flags" } | { kind: "argument", letter: string, skip: number }}
+ */
+function mapfileOption(text) {
+	if (text === "--" || text === "-" || !text.startsWith("-"))
+		return { kind: "end" };
+	const option = MAPFILE_OPTION_RE.exec(text);
+	if (option === null) return { kind: "invalid" };
+	const [, letter, stuck = ""] = option;
+	if (letter === undefined) return { kind: "flags" };
+	const skip = stuck === "" ? 0 : text.length - stuck.length;
+	return { kind: "argument", letter, skip };
+}
+
+/**
+ * @param {string} word @param {number} skip @param {string[]} spans
+ * @param {Settlers} settlers
+ * @returns {ScriptRead}
+ */
+function callbackRead(word, skip, spans, settlers) {
+	const read = readScript([word], {
+		settlers,
+		spans,
+		join: joinedWords,
+		scriptFallback: (w) => literal(w, spans).text,
+	});
+	return read.text === null
+		? read
+		: { text: `${read.text.slice(skip)} 0 ''`, unread: true };
+}
+
 /**
  * #6790
  * @param {string} text
@@ -13706,6 +13783,9 @@ function firstRunScript(launched, run, cmd) {
 	];
 }
 
+/** @param {ScriptRead | symbol} read @returns {read is ScriptRead} */
+const isScriptRead = (read) => typeof read !== "symbol";
+
 /**
  * #6828, #6904, #7008
  * @param {CommandRun} run
@@ -13713,20 +13793,19 @@ function firstRunScript(launched, run, cmd) {
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
-	const evaled = evalText(run, cmd.spans, cmd, { keepUnsettled: true });
+	const sameShell = [
+		evalText(run, cmd.spans, cmd, { keepUnsettled: true }),
+		mapfileCallbackText(run, cmd.spans, cmd),
+	].filter(isScriptRead);
 	const context = buildRunContext(run, cmd);
 	const shellLaunch = () => run.launched?.innermost ?? cmd.shellLaunch();
 	return [
-		...(evaled === NOT_EVAL
-			? []
-			: [
-					{
-						...evaled,
-						callerScope: cmd.evalScope(),
-						...context,
-						launch: shellLaunch(),
-					},
-				]),
+		...sameShell.map((read) => ({
+			...read,
+			callerScope: cmd.evalScope(),
+			...context,
+			launch: shellLaunch(),
+		})),
 		...(run.stdinScriptUnread
 			? [
 					{
@@ -13757,7 +13836,7 @@ function buildRunContext(run, cmd) {
  */
 function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
 	const { launched } = run;
-	if (launched === null || !run.opensScript) return [];
+	if (launched?.opens !== true) return [];
 	const script = scriptInVariable(launched, cmd);
 	if (script === NOT_IN_VARIABLE) return firstRunScript(launched, run, cmd);
 	return [

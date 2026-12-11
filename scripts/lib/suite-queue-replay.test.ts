@@ -938,6 +938,7 @@ describe("a part waiter the gate charged its own peak (#5366)", () => {
 			rungMb: 1750,
 			climbMb: 0,
 			samples: 683,
+			perFileMb: 0,
 		} as const;
 		const r = replay(
 			{

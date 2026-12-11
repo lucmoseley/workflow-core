@@ -4,13 +4,14 @@ const path = require("node:path");
 const { readTrackedScripts } = require("./lib/tracked-scripts.js");
 const { isJsTestFile } = require("./lib/test-kind.mts");
 const { runCheck, errMessage } = require("./lib/check.js");
+const { scanJs } = require("./lib/strip-comments.js");
 
 /** @typedef {import("./lib/check.js").Ctx} Ctx */
 
 const ASSIGNMENT =
-	/\bprocess\.env(\.\w+|\[[^\]]+\])?\s*(?:\?\?|\|\||&&|\+)?=(?!=)|\bObject\.assign\(\s*process\.env\b/;
+	/\bprocess\.env(\.\w+|\[[^\]\n]+\])?\s*(?:\?\?|\|\||&&|\+)?=(?!=)|\bObject\.assign\(\s*process\.env\b/g;
 
-const DELETION = /\bdelete\s+process\.env(\.\w+|\[[^\]]+\])/;
+const DELETION = /\bdelete\s+process\.env(\.\w+|\[[^\]\n]+\])/g;
 
 const inScope = (/** @type {string} */ rel) =>
 	isJsTestFile(rel) || (rel.startsWith("scripts/") && rel.endsWith(".ts"));
@@ -23,17 +24,20 @@ function variableOf(/** @type {string | undefined} */ target) {
 }
 
 function writesIn(/** @type {string} */ source) {
-	const lines = source.split("\n");
-	const out =
-		/** @type {{ line: number, name: string, verb: string }[]} */ ([]);
-	lines.forEach((text, i) => {
-		const deleted = text.match(DELETION);
-		const m = deleted ?? text.match(ASSIGNMENT);
-		if (!m) return;
-		const verb = deleted ? "deletes" : "assigns";
-		out.push({ line: i + 1, name: variableOf(m[1]), verb });
-	});
-	return out;
+	const { textSpans } = scanJs(source);
+	const isText = (/** @type {number} */ at) =>
+		textSpans.some(([start, end]) => start <= at && at < end);
+	const found = [
+		...[...source.matchAll(DELETION)].map((m) => ({ m, verb: "deletes" })),
+		...[...source.matchAll(ASSIGNMENT)].map((m) => ({ m, verb: "assigns" })),
+	].filter(({ m }) => !isText(m.index));
+	return found
+		.sort((a, b) => a.m.index - b.m.index)
+		.map(({ m, verb }) => ({
+			line: source.slice(0, m.index).split("\n").length,
+			name: variableOf(m[1]),
+			verb,
+		}));
 }
 
 /** @type {import("./lib/check").CheckSpec} */
