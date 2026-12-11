@@ -67,6 +67,14 @@ Researched: 2026-12-11 for this section.
 - Stack Overflow's 2016 outage: a trailing-run pattern such as `\s+$` is quadratic on a long run that does not end the input: the engine restarts it at each character of the run. stackstatus.net/post/147710624694 [named expert]
 - Thus, on input the script did not write (issue bodies, `gh` output, a transcript): cut a trailing run with `trimEnd()` or a one-pass loop, not with `/x+$/`. Give a quantifier alternatives that cannot both match one character. In a hook, test for a hang with a process timeout, because a regex match blocks and nothing in the same process can stop it. Derived from the two rows above, so it sets no default [unverified]
 
+## Lexing JavaScript without a parser
+
+Researched: 2026-12-11 for this section.
+
+- ECMAScript names several lexical goal symbols, "InputElementDiv, InputElementTemplateTail, InputElementRegExp, InputElementRegExpOrTemplateTail", and "determining later tokens requires knowing which lexical goal symbol to use at later positions": a lexer cannot tell a regex `/` from division by the character alone. tc39.es/ecma262 §5.1.3, §5.1.6.7 [standard or field body]
+- Acorn, "loosely based on sweet.js' approach", decides it from a context stack. A `(` after `if`, `for`, `while` or `with` is a statement paren, so a `/` after its `)` opens a regex. A `{` is a block after `)`, `=>`, `;` or `else`, after `{` or `:` where the enclosing brace is a block, and where an expression cannot start; so a `/` after its `}` opens a regex, and after an object literal's `}` divides. `++` and `--` leave the state as it was. A keyword after `.` or `?.` is a property name. JSX lives in acorn-jsx, unread. github.com/acornjs/acorn acorn/src/tokencontext.js [unverified]
+- Thus a hand-written scanner keeps those two stacks and the previous token, not the previous character. One adopter's code, so it sets no default [unverified]
+
 ## Testing CLI scripts
 
 - Keep the entry guard small so a test can import the script. Python: "If a module like this was imported ... for example to unit test it, the script code would unintentionally execute"; put "as few statements as possible" under `if __name__ == '__main__'`, and write `sys.exit(main())` with `main()` that returns an int. docs.python.org/3/library/__main__.html [standard or field body]

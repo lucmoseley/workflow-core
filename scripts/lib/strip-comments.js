@@ -15,8 +15,26 @@ const KEYWORDS_BEFORE_EXPRESSION = new Set([
 	"await",
 ]);
 
+const STATEMENT_HEADS = new Set(["if", "while", "for", "with"]);
+
+const BLOCK_AFTER = new Set([
+	")",
+	"=>",
+	";",
+	"}",
+	"",
+	"else",
+	"do",
+	"try",
+	"finally",
+]);
+
+const OPERAND = "operand";
+const EMBED_START = "${";
+
 const WORD_START = /[A-Za-z_$]/;
 const WORD = /[\w$]/;
+const JSX_NAME = /[\w$.:-]/;
 
 /**
  * @typedef {{ at: number, raw: string }} Literal
@@ -35,6 +53,9 @@ const WORD = /[\w$]/;
  *   placeholders: number[],
  *   templateAt: number,
  *   regexOk: boolean,
+ *   prev: string,
+ *   parens: boolean[],
+ *   braces: boolean[],
  * }} State
  */
 
@@ -106,33 +127,201 @@ function templatePieceEnd(st, j) {
 				st.inert.push([st.templateAt, j + 1]);
 				st.templateAt = -1;
 			}
-			st.regexOk = false;
+			endOperand(st);
 			return j + 1;
 		} else if (c === "$" && source.charAt(j + 1) === "{") {
 			st.placeholders.push(0);
 			st.regexOk = true;
+			st.prev = EMBED_START;
 			return j + 2;
 		} else j++;
 	}
 	return j;
 }
 
+/** @param {State} st */
+function endOperand(st) {
+	st.regexOk = false;
+	st.prev = OPERAND;
+}
+
+/** @param {State} st @param {number} i */
+function longPunctuatorEnd(st, i) {
+	const { source } = st;
+	if (source.startsWith("...", i)) {
+		st.regexOk = true;
+		st.prev = "...";
+		return i + 3;
+	}
+	const pair = source.slice(i, i + 2);
+	if (pair === "++" || pair === "--") st.prev = pair;
+	else if (
+		pair === "=>" ||
+		(pair === "?." && !/\d/.test(source.charAt(i + 2)))
+	) {
+		st.regexOk = true;
+		st.prev = pair === "=>" ? pair : ".";
+	} else return -1;
+	return i + 2;
+}
+
+/** @param {State} st */
+function braceIsBlock(st) {
+	if (st.prev === "{" || st.prev === ":") return st.braces.at(-1) !== false;
+	return BLOCK_AFTER.has(st.prev) || !st.regexOk;
+}
+
+/** @param {string} source @param {number} i */
+function lineBreakBefore(source, i) {
+	let j = i - 1;
+	while (j >= 0 && /\s/.test(source.charAt(j))) {
+		if (source.charAt(j) === "\n") return true;
+		j--;
+	}
+	return false;
+}
+
+/** @param {State} st @param {string} c */
+function readPunctuator(st, c) {
+	if (c === "(") st.parens.push(STATEMENT_HEADS.has(st.prev));
+	else if (c === "{") st.braces.push(braceIsBlock(st));
+	if (c === ")") st.regexOk = st.parens.pop() === true;
+	else if (c === "}") st.regexOk = st.braces.pop() !== false;
+	else st.regexOk = c !== "]";
+}
+
 /** @param {State} st @param {number} i */
 function punctuatorEnd(st, i) {
-	const c = st.source.charAt(i);
+	const { source } = st;
+	const c = source.charAt(i);
+	if (/\s/.test(c)) return i + 1;
 	const depth = st.placeholders.at(-1);
 	if (depth !== undefined && (c === "{" || c === "}")) {
 		st.placeholders.pop();
 		if (c === "}" && depth === 0) return templateTextEnd(st, i + 1);
 		st.placeholders.push(c === "{" ? depth + 1 : depth - 1);
 	}
-	if (!/\s/.test(c)) st.regexOk = c !== ")" && c !== "]";
+	const long = longPunctuatorEnd(st, i);
+	if (long >= 0) return long;
+	const postfixBang =
+		c === "!" && source.charAt(i + 1) !== "=" && !lineBreakBefore(source, i);
+	if (!postfixBang) readPunctuator(st, c);
+	st.prev = c;
 	return i + 1;
+}
+
+/** @param {State} st @param {number} start @param {number} end */
+function pushJsxText(st, start, end) {
+	if (!/\S/.test(st.source.slice(start, end))) return;
+	st.textSpans.push([start, end]);
+	pushInert(st, start, end);
+}
+
+/** @param {State} st @param {number} i */
+function jsxExpressionEnd(st, i) {
+	const { source } = st;
+	const base = st.placeholders.length;
+	st.regexOk = true;
+	st.prev = EMBED_START;
+	let depth = 0;
+	let j = i + 1;
+	while (j < source.length) {
+		const c = source.charAt(j);
+		if (st.placeholders.length === base && (c === "{" || c === "}")) {
+			if (c === "}" && depth === 0) return j + 1;
+			depth += c === "{" ? 1 : -1;
+		}
+		j = step(st, j);
+	}
+	return j;
+}
+
+/** @param {State} st @param {number} i */
+function jsxTagEnd(st, i) {
+	const { source } = st;
+	let j = i;
+	while (j < source.length) {
+		const c = source.charAt(j);
+		if (c === ">") return j + 1;
+		if (source.startsWith("/>", j)) return j + 2;
+		if (c === '"' || c === "'") {
+			const close = source.indexOf(c, j + 1);
+			j = literalEnd(st, j, close < 0 ? source.length : close + 1);
+		} else j = c === "{" ? jsxExpressionEnd(st, j) : step(st, j);
+	}
+	return j;
+}
+
+/** @param {State} st @param {number} i */
+function jsxChildrenEnd(st, i) {
+	const { source } = st;
+	let text = i;
+	let j = i;
+	while (j < source.length) {
+		const c = source.charAt(j);
+		if (c !== "<" && c !== "{") {
+			j++;
+			continue;
+		}
+		pushJsxText(st, text, j);
+		if (source.startsWith("</", j)) {
+			const close = source.indexOf(">", j);
+			return close < 0 ? source.length : close + 1;
+		}
+		j = c === "{" ? jsxExpressionEnd(st, j) : jsxEnd(st, j, true);
+		text = j;
+	}
+	pushJsxText(st, text, j);
+	return j;
+}
+
+/** @param {string} source @param {number} i @param {number} nameEnd */
+function opensJsx(source, i, nameEnd) {
+	if (/^(?:,|\s+extends\s)/.test(source.slice(nameEnd, nameEnd + 9)))
+		return false;
+	return source.includes(`</${source.slice(i + 1, nameEnd)}>`, nameEnd);
+}
+
+/**
+ * @param {State} st
+ * @param {number} i
+ * @param {boolean} nested
+ */
+function jsxEnd(st, i, nested) {
+	const { source } = st;
+	let j = i + 1;
+	while (j < source.length && JSX_NAME.test(source.charAt(j))) j++;
+	if (!nested && !opensJsx(source, i, j)) return -1;
+	const tag = jsxTagEnd(st, j);
+	const end = source.startsWith("/>", tag - 2) ? tag : jsxChildrenEnd(st, tag);
+	endOperand(st);
+	return end;
 }
 
 /** @param {State} st @param {number} start @param {number} end */
 function pushInert(st, start, end) {
 	if (st.templateAt < 0) st.inert.push([start, end]);
+}
+
+/** @param {State} st @param {number} i @param {number} end */
+function literalEnd(st, i, end) {
+	if (st.placeholders.length === 0 && st.templateAt < 0)
+		st.literals.push({ at: i, raw: st.source.slice(i, end) });
+	st.textSpans.push([i, end]);
+	pushInert(st, i, end);
+	endOperand(st);
+	return end;
+}
+
+/** @param {State} st @param {number} i */
+function wordTokenEnd(st, i) {
+	const end = wordEnd(st.source, i);
+	const word = st.prev === "." ? OPERAND : st.source.slice(i, end);
+	st.regexOk =
+		WORD_START.test(st.source.charAt(i)) &&
+		KEYWORDS_BEFORE_EXPRESSION.has(word);
+	st.prev = word === "await" && st.prev === "for" ? "for" : word;
+	return end;
 }
 
 /** @param {State} st @param {number} i */
@@ -146,32 +335,22 @@ function step(st, i) {
 		pushInert(st, i, comment);
 		return comment;
 	}
-	if (c === '"' || c === "'") {
-		const end = quotedEnd(source, i);
-		if (st.placeholders.length === 0 && st.templateAt < 0)
-			st.literals.push({ at: i, raw: source.slice(i, end) });
-		st.textSpans.push([i, end]);
-		pushInert(st, i, end);
-		st.regexOk = false;
-		return end;
-	}
+	if (c === '"' || c === "'") return literalEnd(st, i, quotedEnd(source, i));
 	if (c === "`") {
 		if (st.templateAt < 0) st.templateAt = i;
 		return templateTextEnd(st, i + 1);
 	}
 	if (c === "/" && st.regexOk) {
-		st.regexOk = false;
+		endOperand(st);
 		const end = regexEnd(source, i);
 		pushInert(st, i, end);
 		return end;
 	}
-	if (WORD.test(c)) {
-		const end = wordEnd(source, i);
-		st.regexOk =
-			WORD_START.test(c) &&
-			KEYWORDS_BEFORE_EXPRESSION.has(source.slice(i, end));
-		return end;
+	if (c === "<" && st.regexOk && /[A-Za-z>]/.test(source.charAt(i + 1))) {
+		const end = jsxEnd(st, i, false);
+		if (end >= 0) return end;
 	}
+	if (WORD.test(c)) return wordTokenEnd(st, i);
 	return punctuatorEnd(st, i);
 }
 
@@ -185,6 +364,9 @@ const startState = (source) => ({
 	placeholders: [],
 	templateAt: -1,
 	regexOk: true,
+	prev: "",
+	parens: [],
+	braces: [],
 });
 
 /** @param {string} source @returns {Scan} */

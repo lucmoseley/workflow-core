@@ -92,6 +92,67 @@ describe("scanJs", () => {
 	});
 });
 
+describe("scanJs regex or division (#7665)", () => {
+	const inertText = (source: string) =>
+		scanJs(source).inert.map(([start, end]) => source.slice(start, end));
+
+	it.each([
+		["a++ / 2; f(); 3 / 4"],
+		["a-- / 2; f(); 3 / 4"],
+		["a! / 2; f(); 3 / 4"],
+		["x = {\n  a: 1\n}\n/ 2; f(); 3 / 4"],
+		["a.in / 2; f(); 3 / 4"],
+		["a?.return / 2; f(); 3 / 4"],
+		["f(x) / 2; g(); 3 / 4"],
+	])("reads a slash as division in %j", (source) => {
+		expect(inertText(source)).toEqual([]);
+	});
+
+	it.each([
+		['if (x) /"/.test(y); "z"', ['/"/', '"z"']],
+		["while (x) /`/.test(y); `z`", ["/`/", "`z`"]],
+		["if (a) { b }\n/'/.test(c); 'z'", ["/'/", "'z'"]],
+		["x = !/'/.test(y); 'z'", ["/'/", "'z'"]],
+		["f(() => /'/); 'z'", ["/'/", "'z'"]],
+		["switch (a) { case 1: {}\n/'/.test(c); 'z' }", ["/'/", "'z'"]],
+		["lbl: { a() }\n/'/.test(c); 'z'", ["/'/", "'z'"]],
+		["x = a\n!/'/.test(y); 'z'", ["/'/", "'z'"]],
+		["for await (const a of b) /'/.test(a); 'z'", ["/'/", "'z'"]],
+		["f(...typeof /'/); 'z'", ["/'/", "'z'"]],
+	])("reads a slash as a regex in %j", (source, inert) => {
+		expect(inertText(source)).toEqual(inert);
+	});
+
+	it("reads JSX text as text, its expressions and attribute strings as code", () => {
+		const source = [
+			'const A = () => <p title="t">don\'t {a ? "b" : <i>c\'s</i>}</p>;',
+			"process.env.X = '1';",
+		].join("\n");
+		expect(
+			scanJs(source).textSpans.map(([start, end]) => source.slice(start, end)),
+		).toEqual(['"t"', "don't ", '"b"', "c's", "'1'"]);
+	});
+
+	it("reads a type assertion with no closing tag as code", () => {
+		expect(inertText("x = <T>y / 2; 3 / 4")).toEqual([]);
+	});
+
+	it("reads a generic arrow as code where a closing tag of its name follows", () => {
+		const source = "f = <T,>(x: T) => x / 2; g = <T>a's</T>;";
+		expect(inertText(source)).toEqual(["a's"]);
+	});
+
+	it("reads a self-closing element inside JSX, and a fragment", () => {
+		const source = "a = <p>a<br />b's</p>; b = <>it's</>; 'c'";
+		expect(inertText(source)).toEqual(["a", "b's", "it's", "'c'"]);
+	});
+
+	it("reads a JSX attribute string with no escapes", () => {
+		const source = `a = <p title="C:\\">it's</p>; 'c'`;
+		expect(inertText(source)).toEqual(['"C:\\"', "it's", "'c'"]);
+	});
+});
+
 describe("bracketClose", () => {
 	it("closes the opening bracket past strings, comments, regexes and templates (#7239)", () => {
 		const text = `(a, ")", /* ) */ /\\)/, \`)\${(b)}\`, [c])`;
