@@ -3,7 +3,7 @@ const path = require("node:path");
 const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 const { noop } = require("./noop.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
-const { GIT_LOCATORS, hostRoot, isAnyEnvSet } = require("./host-root.js");
+const { hostRoot, readGitDirs } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { isObject, isStringRecord, isStrings } = require("./json-shape.mts");
@@ -1084,28 +1084,25 @@ function repoSlug(spec) {
 const derivedTrackers = new Map();
 
 /** @param {string} file */
-function fileStamp(file) {
+function readFileStamp(file) {
 	const st = fs.statSync(file, { throwIfNoEntry: false });
 	return st ? `${file}\0${st.ino}\0${st.size}\0${st.mtimeMs}` : `${file}\0`;
 }
 
 /** @param {string} root */
 function readConfigStamp(root) {
-	if (isAnyEnvSet(GIT_LOCATORS)) return null;
-	return orFallback(() => {
-		const {
-			readGitDirCommonDir,
-			readWorkTreeGitDir,
-		} = require("./git-file.js");
-		const gitDir = readWorkTreeGitDir(root);
-		if (!gitDir) return null;
-		return [
-			path.join(readGitDirCommonDir(gitDir), "config"),
-			path.join(gitDir, "config.worktree"),
-		]
-			.map(fileStamp)
-			.join("\0");
-	}, null);
+	const dirs = readGitDirs(root);
+	if (!dirs) return null;
+	return orFallback(
+		() =>
+			[
+				path.join(dirs.commonDir, "config"),
+				path.join(dirs.gitDir, "config.worktree"),
+			]
+				.map(readFileStamp)
+				.join("\0"),
+		null,
+	);
 }
 
 /** @param {string} root */

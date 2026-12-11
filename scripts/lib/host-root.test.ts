@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { callCost } from "./call-cost-harness.js";
 import {
 	bareRepoTemplate,
@@ -11,6 +11,7 @@ import {
 	mkScratchDir,
 	trioTemplate,
 } from "./git-fixture.ts";
+import { readGitDirs } from "./host-root.js";
 import { keptSpawn } from "./kept-spawn.js";
 
 const SEAM = path.join(__dirname, "host-root.js");
@@ -567,6 +568,42 @@ describe("the host seam", () => {
 			);
 			expect(r.stdout).toBe("inside\n");
 			expect(r.stderr).toContain("host-root: git named no top level");
+		});
+	});
+
+	describe("readGitDirs, the git and common dirs read from files alone (#7623)", () => {
+		beforeEach(() => {
+			for (const name of ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"])
+				vi.stubEnv(name, undefined);
+		});
+
+		afterEach(() => vi.unstubAllEnvs());
+
+		it("gives a main checkout its .git directory as both", () => {
+			const dotGit = path.join(at.shared, ".git");
+			expect(readGitDirs(at.shared)).toEqual({
+				gitDir: dotGit,
+				commonDir: dotGit,
+			});
+		});
+
+		it("gives a linked worktree its registration and the shared .git", () => {
+			const dirs = readGitDirs(at.wt);
+			expect(dirs?.commonDir).toBe(
+				fs.realpathSync(path.join(at.shared, ".git")),
+			);
+			expect(path.dirname(String(dirs?.gitDir))).toBe(
+				path.join(String(dirs?.commonDir), "worktrees"),
+			);
+		});
+
+		it("reads nothing where no .git sits at the directory", () => {
+			expect(readGitDirs(dir)).toBeNull();
+		});
+
+		it("reads nothing where GIT_DIR redirects git", () => {
+			vi.stubEnv("GIT_DIR", path.join(at.shared, ".git"));
+			expect(readGitDirs(at.wt)).toBeNull();
 		});
 	});
 });
