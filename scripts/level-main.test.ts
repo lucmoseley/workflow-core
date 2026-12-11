@@ -134,7 +134,7 @@ afterEach(() => {
 });
 
 it("fast-forwards main to a freshly fetched origin/main, run from a session's worktree", () => {
-	expect(pass()).toMatchObject({ status: "level", fetchError: null });
+	expect(pass()).toMatchObject({ status: "level", remoteError: null });
 
 	const green = landOnMain({ "hook.js": "v2\n" });
 	const r = run(worktree);
@@ -154,6 +154,68 @@ it("follows origin/main, never a queue ref", () => {
 
 	expect(pass()).toMatchObject({ status: "forwarded", head: green });
 	expect(git(main, "rev-parse", "HEAD")).toBe(green);
+});
+
+it("prunes a branch deleted on origin, keeping every branch origin still holds (#7757)", () => {
+	git(
+		lander,
+		"push",
+		"-q",
+		"origin",
+		"HEAD:refs/heads/queue/gone",
+		"HEAD:refs/heads/queue/kept",
+	);
+	git(main, "fetch", "-q", "origin");
+	git(lander, "push", "-q", "origin", ":refs/heads/queue/gone");
+
+	expect(pass()).toMatchObject({ remoteError: null });
+	const tracked = git(
+		main,
+		"for-each-ref",
+		"--format=%(refname)",
+		"refs/remotes/origin/queue/",
+	);
+	expect(tracked).toBe("refs/remotes/origin/queue/kept");
+});
+
+it("reports a failed prune apart from the fetch (#7757)", () => {
+	const lines = renderOutcome(
+		{
+			status: "level",
+			head: "abc",
+			remoteError: { step: "prune", text: "fatal: unreachable" },
+			discarded: [],
+			install: { installed: false },
+		},
+		Date.now(),
+	);
+
+	expect(lines).toContain(
+		"pruning origin's deleted branches failed, so they still resolve here at their old tips until a pass prunes them: fatal: unreachable",
+	);
+	expect(lines.join("\n")).not.toContain("fetching origin/main failed");
+});
+
+it("prunes nothing where the fetch fails (#7757)", () => {
+	git(lander, "push", "-q", "origin", "HEAD:refs/heads/queue/gone");
+	git(main, "fetch", "-q", "origin");
+	git(lander, "push", "-q", "origin", ":refs/heads/queue/gone");
+	git(main, "remote", "set-url", "origin", path.join(tmp, "missing.git"));
+
+	expect(pass().remoteError).toMatchObject({ step: "fetch" });
+	expect(git(main, "rev-parse", "origin/queue/gone")).toMatch(/^[0-9a-f]{40}$/);
+});
+
+it("exits 1 on a failed prune alone (#7757)", () => {
+	const o = {
+		status: "level" as const,
+		head: "a".repeat(40),
+		remoteError: { step: "prune" as const, text: "fatal: unreachable" },
+		discarded: [],
+		install: { installed: false },
+	};
+
+	expect(buildReport(main, o, { now: Date.now(), quiet: true }).code).toBe(1);
 });
 
 it("rebuilds node_modules through npm when a fast-forward changes the lockfile, staging nothing in the work tree", () => {
@@ -644,7 +706,7 @@ it("warns, and exits 1, where the sessions that started during the re-mark could
 		from: "a".repeat(40),
 		head: "b".repeat(40),
 		late: { why: "the oracle is down" },
-		fetchError: null,
+		remoteError: null,
 		discarded: [],
 		install: { installed: false },
 	};
@@ -666,7 +728,7 @@ it("names each session that started during the re-mark and is still refused afte
 					{ sessionId: "s-new", projectDir: "/w", refusal: "no marker" },
 				],
 			},
-			fetchError: null,
+			remoteError: null,
 			discarded: [],
 			install: { installed: false },
 		},
