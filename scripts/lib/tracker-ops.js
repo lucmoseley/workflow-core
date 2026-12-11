@@ -11,6 +11,7 @@ const { caught } = require("./caught.js");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { writeFd } = require("./write-fd.js");
 const { shellQuote } = require("./sh-quote.mts");
+const { foldPostedText } = require("./script-path.js");
 const {
 	asObject,
 	labelNames,
@@ -171,8 +172,8 @@ const isCardOwnIssue = (issue) =>
 	!issue.parentPath &&
 	!issue.labels.includes("wayfinder:map");
 
-/** @param {string} s */
-const same = (s) => s.replace(/\r\n/g, "\n").trim();
+/** @param {string} s #7474 */
+const same = (s) => foldPostedText(s.replace(/\r\n/g, "\n")).trim();
 
 /** @param {string} repo @param {number} n @param {string} comment */
 function alreadyCommented(repo, n, comment) {
