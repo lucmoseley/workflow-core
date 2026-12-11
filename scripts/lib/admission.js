@@ -40,10 +40,10 @@ const {
 	runningSuites,
 	readCarriedWeightOf,
 	readPs,
-	PS_BIN,
 	PS_TIMEOUT_MS,
 } = require("./suite-ladder.js");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
+const { psBin } = require("./ps-bin.mts");
 const { isUnder } = require("./is-under.mts");
 const {
 	DEFAULT_SESSION_DRAW,
@@ -375,7 +375,7 @@ const PS_ROW_RE = /^(\d+)\s+(\d+)\s+(?!\s)(.*)$/;
 /** @returns {PsRead} */
 function readPsRows() {
 	try {
-		const out = spawnOrThrow(PS_BIN(), ["-eo", "pid=,rss=,args="], {
+		const out = spawnOrThrow(psBin(), ["-eo", "pid=,rss=,args="], {
 			timeout: PS_TIMEOUT_MS,
 		});
 		/** @type {PsRow[]} */
@@ -961,7 +961,7 @@ function configDirLabel(pair, configDir, home) {
 		return pair.dir === null
 			? pair.socket
 			: nodePath.basename(nodePath.dirname(pair.dir));
-	const dir = configDirFrom(configDir.value) || ".";
+	const dir = configDirFrom(configDir.value);
 	return home && isUnder(dir, [home]) ? `~${dir.slice(home.length)}` : dir;
 }
 
@@ -1184,7 +1184,7 @@ function buildMemoryBreakdownLines(m) {
 /** @returns {{ ok: true, count: number } | { ok: false, error: string }} */
 function claudeProcessCount() {
 	try {
-		const out = spawnOrThrow(PS_BIN(), ["-eo", "comm=,args="], {
+		const out = spawnOrThrow(psBin(), ["-eo", "comm=,args="], {
 			timeout: PS_TIMEOUT_MS,
 		});
 		return {

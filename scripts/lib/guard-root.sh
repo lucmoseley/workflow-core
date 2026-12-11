@@ -45,13 +45,3 @@ gr_worktree_root() {
 gr_physical() {
   CDPATH='' cd -P -- "$1" >/dev/null 2>&1 && printf '%s' "$PWD"
 }
-
-gr_config_dir() {
-  if [[ -n "${CLAUDE_CONFIG_DIR+set}" ]]; then
-    printf -v "$1" '%s' "${CLAUDE_CONFIG_DIR:-.}"
-  elif [[ -n "${HOME+set}" ]]; then
-    printf -v "$1" '%s' "${HOME:+$HOME/}.claude"
-  else
-    printf -v "$1" '%s' ~/.claude
-  fi
-}

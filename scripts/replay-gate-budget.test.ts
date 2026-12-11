@@ -47,14 +47,21 @@ it("names a park whose checkout's gate-run record will not read, and replays not
 	expect(r.stdout).toContain("of 0 parks.");
 });
 
-it("refuses a figure that is no positive number, and a record that will not read", () => {
+it("refuses a figure that is no positive number with exit 2 and the usage", () => {
 	fs.writeFileSync(record, "");
 	expect(run("--backstop", "0").status).toBe(2);
-	expect(run("--sleep-s", "x").stderr).toContain(
-		"--sleep-s x is not a positive number",
+	const r = run("--sleep-s", "x");
+	expect(r.status).toBe(2);
+	expect(r.stderr).toContain(
+		"--sleep-s x is not a positive number\n\nusage: node scripts/replay-gate-budget.js",
 	);
-	fs.rmSync(record);
-	expect(run().stderr).toContain("will not read");
+});
+
+it("fails with exit 1, and no usage, on a record that will not read", () => {
+	const r = run();
+	expect(r.status).toBe(1);
+	expect(r.stderr).toContain("will not read");
+	expect(r.stderr).not.toContain("usage:");
 });
 
 it("replays a park off its checkout's real gate-run record, config and git, and sweeps it", () => {

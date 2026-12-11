@@ -6,6 +6,10 @@ const powershellBin = () =>
 
 const CHROME_EXE = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
 
+/** @param {NodeJS.ProcessEnv} [env] */
+const wevtutilBin = (env = process.env) =>
+	env.WFC_WEVTUTIL || "/mnt/c/Windows/System32/wevtutil.exe";
+
 const SCHTASKS_EXE = "/mnt/c/Windows/System32/schtasks.exe";
 
 /**
@@ -21,4 +25,4 @@ function toWin(p) {
 	return r.out;
 }
 
-module.exports = { CHROME_EXE, powershellBin, runTask, toWin };
+module.exports = { CHROME_EXE, powershellBin, runTask, toWin, wevtutilBin };

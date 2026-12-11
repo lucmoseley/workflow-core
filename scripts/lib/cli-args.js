@@ -36,7 +36,7 @@ const isFlag = (token) => /^--?[A-Za-z]/.test(token);
  * @param {string} message
  * @returns {CliExit}
  */
-const buildRefusal = (usage, message) =>
+const usageRefusal = (usage, message) =>
 	new CliExit(2, `${message}\n\n${usage}\n`);
 
 /**
@@ -66,16 +66,16 @@ function readFlag(token, tokens, { declared, usage }) {
 	const eq = token.indexOf("=");
 	const flag = eq === -1 ? token : token.slice(0, eq);
 	const type = Object.hasOwn(declared, flag) ? declared[flag] : undefined;
-	if (!type) throw buildRefusal(usage, `unknown flag: ${flag}`);
+	if (!type) throw usageRefusal(usage, `unknown flag: ${flag}`);
 	if (type === "boolean") {
-		if (eq !== -1) throw buildRefusal(usage, `${flag} takes no value`);
+		if (eq !== -1) throw usageRefusal(usage, `${flag} takes no value`);
 		return { flag, value: true, list: false };
 	}
 	const value = eq === -1 ? tokens.next().value : token.slice(eq + 1);
-	if (value === undefined) throw buildRefusal(usage, `${flag} needs a value`);
+	if (value === undefined) throw usageRefusal(usage, `${flag} needs a value`);
 	const [next] = cutAt(value, "=");
 	if (eq === -1 && Object.hasOwn(declared, next))
-		throw buildRefusal(usage, `${flag} needs a value`);
+		throw usageRefusal(usage, `${flag} needs a value`);
 	return { flag, value, list: type === "list" };
 }
 
@@ -136,8 +136,8 @@ function readTokens(tokens, out, ctx) {
  * @param {CommandSpec | undefined} sub
  */
 function requireCommand(usage, named, sub) {
-	if (named === undefined) throw buildRefusal(usage, "a command is required");
-	if (!sub) throw buildRefusal(usage, `unknown command: ${named}`);
+	if (named === undefined) throw usageRefusal(usage, "a command is required");
+	if (!sub) throw usageRefusal(usage, `unknown command: ${named}`);
 }
 
 /**
@@ -149,8 +149,8 @@ function countPositionals(positionals, counted, usage) {
 	const min = counted.min ?? 0;
 	const max = counted.max ?? min;
 	if (positionals.length > max)
-		throw buildRefusal(usage, `unexpected argument: ${positionals[max]}`);
-	if (positionals.length < min) throw buildRefusal(usage, "missing argument");
+		throw usageRefusal(usage, `unexpected argument: ${positionals[max]}`);
+	if (positionals.length < min) throw usageRefusal(usage, "missing argument");
 }
 
 /**
@@ -217,4 +217,5 @@ module.exports = {
 	exitWith,
 	printExit,
 	CliExit,
+	usageRefusal,
 };

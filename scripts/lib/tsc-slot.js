@@ -247,7 +247,27 @@ function readNewestConfigMs(dir) {
  */
 function isWarm(dir, words, version) {
 	const infos = buildInfosOf(dir, words);
-	if (infos === null) return false;
+	return infos !== null && infosCurrent(dir, infos, version);
+}
+
+/**
+ * #7499
+ * @param {string} dir
+ * @param {readonly string[]} infos
+ * @returns {boolean}
+ */
+function buildInfosCurrent(dir, infos) {
+	const bin = findBin(dir, "tsc");
+	const version = bin === null ? null : readTscVersion(bin);
+	return version !== null && infosCurrent(dir, infos, version);
+}
+
+/**
+ * @param {string} dir
+ * @param {readonly string[]} infos
+ * @param {string} version
+ */
+function infosCurrent(dir, infos, version) {
 	return orFallback(() => {
 		const newestConfigMs = readNewestConfigMs(dir);
 		return infos.every(
@@ -269,9 +289,11 @@ function isWarm(dir, words, version) {
  * @returns {TscLaunch}
  */
 function tscLaunch(dir, words, { scoped }) {
-	const bin = findBin(dir, tscLaunchBin([...words]) ?? "tsc");
-	const version = bin === null ? null : readTscVersion(bin);
-	const major = majorOf(version);
+	const packages = launchPackages(words);
+	const { version, major } =
+		packages.length > 0
+			? { version: null, major: compilerMajor(packages) }
+			: checkoutCompiler(dir, words);
 	const coldMb = chargeMb({ kind: "tsc", major, root: dir });
 	const capMb =
 		scoped && version !== null && isWarm(dir, words, version)
@@ -284,6 +306,13 @@ function tscLaunch(dir, words, { scoped }) {
 		capMb,
 		coldMb,
 	};
+}
+
+/** @param {string} dir @param {readonly string[]} words */
+function checkoutCompiler(dir, words) {
+	const bin = findBin(dir, tscLaunchBin([...words]) ?? "tsc");
+	const version = bin === null ? null : readTscVersion(bin);
+	return { version, major: majorOf(version) };
 }
 
 /** @param {TscLaunch} launch @returns {TscLaunch} */
@@ -357,6 +386,84 @@ function memoryShortfall(mb, climbMb, peakMb) {
 }
 
 const TSC_WORD = /(?:^|\/)(tsc6?)$/;
+const SPEC_MAJOR = /^[\^~=v]?(\d+)(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.]+)?$/;
+const COMPILER_PACKAGES = new Set([
+	"typescript",
+	"@typescript/native-preview",
+	"@typescript/typescript6",
+]);
+const PACKAGE_JOINED = "--package=";
+const VALUED_OPTIONS = new Set([
+	"-c",
+	"--call",
+	"-w",
+	"--workspace",
+	"--cache",
+	"--prefix",
+	"--registry",
+	"--userconfig",
+	"--loglevel",
+]);
+const NPX_PACKAGE_FLAGS = new Set(["-p", "--package"]);
+const NPM_EXEC_PACKAGE_FLAGS = new Set(["--package"]);
+
+/** @param {readonly string[]} words @returns {{ start: number, packageFlags: Set<string> } | null} */
+function launcherOf(words) {
+	const [w0 = "", w1 = ""] = words;
+	if (w0 === "npx") return { start: 1, packageFlags: NPX_PACKAGE_FLAGS };
+	return w0 === "npm" && w1 === "exec"
+		? { start: 2, packageFlags: NPM_EXEC_PACKAGE_FLAGS }
+		: null;
+}
+
+/**
+ * @param {readonly string[]} words
+ * @param {number} i
+ * @param {Set<string>} packageFlags
+ * @returns {{ width: number, spec: string | undefined }}
+ */
+function optionAt(words, i, packageFlags) {
+	const word = words[i] ?? "";
+	if (word.startsWith(PACKAGE_JOINED))
+		return { width: 1, spec: word.slice(PACKAGE_JOINED.length) };
+	if (packageFlags.has(word)) return { width: 2, spec: words[i + 1] };
+	if (VALUED_OPTIONS.has(word)) return { width: 2, spec: undefined };
+	return { width: word.startsWith("-") ? 1 : 0, spec: undefined };
+}
+
+/** @param {readonly string[]} words @returns {string[]} */
+function launchPackages(words) {
+	const launcher = launcherOf(words);
+	if (launcher === null) return [];
+	/** @type {string[]} */
+	const packages = [];
+	for (let i = launcher.start; i < words.length; ) {
+		const { width, spec } = optionAt(words, i, launcher.packageFlags);
+		if (width === 0) break;
+		if (spec !== undefined) packages.push(spec);
+		i += width;
+	}
+	return packages;
+}
+
+/** @param {string} spec */
+function splitSpec(spec) {
+	const at = spec.lastIndexOf("@");
+	return at <= 0
+		? { name: spec, range: "" }
+		: { name: spec.slice(0, at), range: spec.slice(at + 1) };
+}
+
+/** @param {readonly string[]} packages @returns {number | null} */
+function compilerMajor(packages) {
+	const compilers = packages
+		.map(splitSpec)
+		.filter(({ name }) => COMPILER_PACKAGES.has(name));
+	const [only, ...more] = compilers;
+	if (only === undefined || more.length > 0) return null;
+	const m = SPEC_MAJOR.exec(only.range);
+	return m === null ? null : Number(requiredGroup(m, 1, SPEC_MAJOR));
+}
 
 /** @param {string[]} words @returns {string | null} */
 function tscLaunchBin(words) {
@@ -373,6 +480,7 @@ function tscLaunchBin(words) {
 }
 
 module.exports = {
+	buildInfosCurrent,
 	CAP_KILL_SAID,
 	CHECKOUT_TSCONFIGS,
 	TSC_QUEUE_NAME,

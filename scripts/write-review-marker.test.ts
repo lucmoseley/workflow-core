@@ -162,7 +162,7 @@ describe("run from a linked worktree (#3714)", () => {
 
 	it("refuses, writing nothing, where neither tree holds an artefact", () => {
 		const r = inWorktree(Flags);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(
 			`no review left its artefact at ${path.join(".claude", "tmp", "review-standards-abcdef12.md")} or`,
 		);
@@ -323,6 +323,7 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 		const r = run(["--base", "HEAD", "--findings", "0", "--reviewed", rev]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(`--reviewed '${rev}' names no commit or tree`);
+		expect(r.stderr).toContain("usage: node ");
 		expect(fs.existsSync(marker())).toBe(false);
 	});
 
@@ -400,6 +401,7 @@ describe("mid-merge (#4426)", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("--patch has no place mid-merge");
 		expect(r.stderr).toContain("Drop --patch and re-run.");
+		expect(r.stderr).toContain("usage: node ");
 		expect(fs.existsSync(marker())).toBe(false);
 	});
 
@@ -426,7 +428,7 @@ describe("refuses, writing no marker", () => {
 	])("where the review left %s", (_, axes) => {
 		for (const axis of axes) artefact(axis);
 		const r = run(["--base", "HEAD", "--findings", "2"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("no review left its artefact");
 		expect(fs.existsSync(marker())).toBe(false);
 	});
@@ -441,7 +443,7 @@ describe("refuses, writing no marker", () => {
 		(tier, left, missing) => {
 			for (const axis of left) artefact(axis);
 			const r = run(tiered(tier));
-			expect(r.status).toBe(2);
+			expect(r.status).toBe(1);
 			for (const axis of missing)
 				expect(r.stderr).toContain(`review-${axis}-abcdef12.md`);
 			for (const axis of left)
@@ -455,7 +457,7 @@ describe("refuses, writing no marker", () => {
 		artefact("spec");
 		artefact("focus", "");
 		const r = run(tiered("escalated"));
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("review-focus-abcdef12.md");
 		expect(fs.existsSync(marker())).toBe(false);
 	});
@@ -464,7 +466,7 @@ describe("refuses, writing no marker", () => {
 		artefact("standards");
 		artefact("spec", "");
 		const r = run(["--base", "HEAD", "--findings", "2"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("review-spec-abcdef12.md");
 		expect(fs.existsSync(marker())).toBe(false);
 	});
@@ -567,6 +569,7 @@ describe("refuses, writing no marker", () => {
 		const r = run(args);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
+		expect(r.stderr).toContain("usage: node ");
 		expect(fs.existsSync(marker())).toBe(false);
 	});
 
@@ -574,7 +577,7 @@ describe("refuses, writing no marker", () => {
 		artefact("standards");
 		artefact("spec");
 		const r = run(["--base", "HEAD", "--findings", "1"], "");
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("CLAUDE_CODE_SESSION_ID");
 	});
 });
@@ -610,7 +613,7 @@ describe("the routes that run without one axis or without a review", () => {
 	it("--no-spec still refuses where the standards artefact is missing", () => {
 		artefact("spec");
 		const r = run(["--base", "HEAD", "--findings", "1", "--no-spec"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("review-standards-abcdef12.md");
 		expect(fs.existsSync(marker())).toBe(false);
 	});
@@ -706,7 +709,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 		loopState([resumed]);
 		oracle([me, pastLive]);
 		const r = run(["--base", "HEAD", "--findings", "0"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(`${PAST} is live`);
 		expect(r.stderr).toContain("Run the code-review skill");
 		expect(fs.existsSync(marker())).toBe(false);
@@ -718,7 +721,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 		loopState([resumed]);
 		oracle(null);
 		const r = run(["--base", "HEAD", "--findings", "0"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("could not be read");
 		expect(r.stderr).toContain("Run the code-review skill");
 		expect(fs.existsSync(marker())).toBe(false);
@@ -730,7 +733,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 		loopState([{ ...resumed, sessionId: "someone-else" }]);
 		oracle([me]);
 		const r = run(["--base", "HEAD", "--findings", "0"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("no review left its artefact");
 		expect(fs.existsSync(marker())).toBe(false);
 	});
@@ -740,7 +743,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 		loopState([resumed]);
 		oracle([me]);
 		const r = run(["--base", "HEAD", "--findings", "0"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("review-spec-abcdef12.md");
 		expect(r.stderr).not.toContain("review-standards-abcdef12.md");
 		expect(fs.existsSync(marker())).toBe(false);

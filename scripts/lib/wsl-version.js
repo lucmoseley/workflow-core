@@ -4,6 +4,9 @@ const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 
 const WSL_EXE = "/mnt/c/Windows/System32/wsl.exe";
 
+/** @param {NodeJS.ProcessEnv} [env] */
+const wslBin = (env = process.env) => env.WFC_WSL_EXE || WSL_EXE;
+
 // #3564 measured 7.4 s slowest degraded call, ~10 s vsock stall
 const WSL_BUDGET_MS = 12_000;
 
@@ -59,4 +62,4 @@ function readOnce(bin, budgetMs) {
 		: { version };
 }
 
-module.exports = { WSL_BUDGET_MS, WSL_EXE, readInstalled };
+module.exports = { WSL_BUDGET_MS, readInstalled, wslBin };

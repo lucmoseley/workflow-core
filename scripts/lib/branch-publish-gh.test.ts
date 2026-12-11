@@ -18,7 +18,7 @@ import { stubGhScript } from "./gh-stub.ts";
 import { loadCores } from "./guard-core-load.js";
 import { readRuleText } from "./rule-text.js";
 import { shellQuote } from "./sh-quote.mts";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 
 branchPublishFixture("read-only");
 
