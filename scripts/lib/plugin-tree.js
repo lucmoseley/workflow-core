@@ -18,7 +18,7 @@ const {
 	parseLinePins,
 } = require("./standards-pins.js");
 const { JS_SPEC, jsSpecifier } = require("./file-reach.js");
-const { braced } = require("./shell-braced.mts");
+const { dollarBrace } = require("./sh-quote.mts");
 const {
 	surfaceClosureFaults,
 	unshippedReachFaults,
@@ -102,8 +102,8 @@ const REWRITTEN = /^\.claude\/skills\/.*\.md$/;
 const SKIPPED_FILE =
 	/\.c?tsx?$|^__precommit-gate-harness-test-fixture-\d+\.js$/;
 
-const PLUGIN_ROOT = braced("CLAUDE_PLUGIN_ROOT");
-const SKILL_DIR = braced("CLAUDE_SKILL_DIR");
+const PLUGIN_ROOT = dollarBrace("CLAUDE_PLUGIN_ROOT");
+const SKILL_DIR = dollarBrace("CLAUDE_SKILL_DIR");
 const EDGE = "(?<![\\w./$}-])";
 const SKILLS_PATH = new RegExp(`${EDGE}\\.claude/skills/`, "g");
 const SCRIPTS_PATH = new RegExp(

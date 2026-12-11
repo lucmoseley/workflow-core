@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import { parseCommand, placeSegments } from "./shell-parse.js";
 import {
 	checkouts,
@@ -362,34 +362,38 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 	);
 
 	it.each([
-		["an unquoted ${…", braced("x:-\n"), [`echo ${FIRST_QUOTED}`]],
+		["an unquoted ${…", dollarBrace("x:-\n"), [`echo ${FIRST_QUOTED}`]],
 		["an old-style $[…", "$[1+\n2]", [`echo ${FIRST_QUOTED}`]],
 		["a $[… holding a nested [", "$[a[1\n]]", [`echo ${FIRST_QUOTED}`]],
 		[
 			"a ${… holding a $(…",
-			braced("x:-$(echo\n)"),
+			dollarBrace("x:-$(echo\n)"),
 			["echo", `echo ${FIRST_QUOTED}`],
 		],
 		[
 			"a ${… holding a backtick",
-			braced("x:-`echo }\n`"),
+			dollarBrace("x:-`echo }\n`"),
 			["echo }", `echo ${FIRST_QUOTED}`],
 		],
-		["a ${… holding a $'…'", braced("x:-$'\\''\n"), [`echo ${FIRST_QUOTED}`]],
+		[
+			"a ${… holding a $'…'",
+			dollarBrace("x:-$'\\''\n"),
+			[`echo ${FIRST_QUOTED}`],
+		],
 		[
 			"a ${… holding a $'…' across the line",
-			braced("x:-$'a\\'b\n'"),
+			dollarBrace("x:-$'a\\'b\n'"),
 			[`echo ${FIRST_QUOTED}`],
 		],
 		[
 			"a ${… whose $'…' holds its closing brace",
-			braced("x:-$'a\\'}'\n"),
+			dollarBrace("x:-$'a\\'}'\n"),
 			[`echo ${FIRST_QUOTED}`],
 		],
 		["a $[… holding a $'…'", "$[1+$'\\''\n]", [`echo ${FIRST_QUOTED}`]],
 		[
 			"a ${… holding an escaped $ before a '",
-			braced("x:-\\$'\\'\n"),
+			dollarBrace("x:-\\$'\\'\n"),
 			[`echo ${FIRST_QUOTED}`],
 		],
 		[
@@ -413,8 +417,8 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		],
 		["echo $[ `git push` +\n1] x", ["git push", "echo $[ `git push` +\n1] x"]],
 		[
-			`echo ${braced("x:-$(git push)\n")} z`,
-			["git push", `echo ${braced("x:-$(git push)\n")} z`],
+			`echo ${dollarBrace("x:-$(git push)\n")} z`,
+			["git push", `echo ${dollarBrace("x:-$(git push)\n")} z`],
 		],
 		["echo $[1+\n2] z", ["echo $[1+\n2] z"]],
 		["echo $((1+\n2)) z", ["echo $((1+\n2)) z"]],
@@ -430,7 +434,7 @@ describe("a heredoc body after a construct its opener's line leaves open (#6467)
 		},
 	);
 
-	it.each([[braced("x")], ["$[1]"]])(
+	it.each([[dollarBrace("x")], ["$[1]"]])(
 		"reads the next line as body after a %s closed on the opener's line (#6495)",
 		(closed) => {
 			expect(

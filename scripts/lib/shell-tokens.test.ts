@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import {
 	allCommands,
 	simpleCommands,
@@ -188,13 +188,13 @@ describe("tokenise — a word's escapes, quotes and expansions read as bash read
 
 	it("reads an expansion as no text beside the text around it (#4134)", () => {
 		expect(values('"$E"x')).toEqual(["x"]);
-		expect(values(`echo ${braced("X")}y`)).toEqual(["echo", "y"]);
+		expect(values(`echo ${dollarBrace("X")}y`)).toEqual(["echo", "y"]);
 		expect(values("echo `a` b")).toEqual(["echo", "", "b"]);
-		expect(values(`echo ${braced("")}; b`)).toEqual(["echo", "", "b"]);
+		expect(values(`echo ${dollarBrace("")}; b`)).toEqual(["echo", "", "b"]);
 	});
 
 	it("ends a subshell after a braced expansion at its own `)` (#4134)", () => {
-		expect(tokenise(`( cd ${braced("X")} )`).at(-1)).toMatchObject({
+		expect(tokenise(`( cd ${dollarBrace("X")} )`).at(-1)).toMatchObject({
 			type: "op",
 			value: ")",
 		});

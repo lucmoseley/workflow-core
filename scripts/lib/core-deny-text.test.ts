@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { coreDenyTexts, decideModule } from "./core-deny-text.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 
 const core = (...lines: string[]) => coreDenyTexts(lines.join("\n"));
 
@@ -41,7 +41,7 @@ describe("coreDenyTexts", () => {
 		expect(
 			core(
 				"function refusal(name) {",
-				`\treturn \`Refused: ${braced("name")} is scratch.\`;`,
+				`\treturn \`Refused: ${dollarBrace("name")} is scratch.\`;`,
 				"}",
 				"const decide = (n) => ({ deny: refusal(n) });",
 			),
@@ -51,7 +51,7 @@ describe("coreDenyTexts", () => {
 	it("follows an arrow whose body is a bare template", () => {
 		expect(
 			core(
-				`const why = (\n\tcard,\n) => \`card ${braced("card")} is not called\`;`,
+				`const why = (\n\tcard,\n) => \`card ${dollarBrace("card")} is not called\`;`,
 				"function judge(ctx, seg, card) { deny(ctx, seg, why(card)); }",
 			),
 		).toEqual(["card   is not called"]);
@@ -70,7 +70,7 @@ describe("coreDenyTexts", () => {
 		expect(
 			core(
 				'const SLOT = "end the turn";',
-				`const REASON = \`Stop: ${braced("SLOT")}.\`;`,
+				`const REASON = \`Stop: ${dollarBrace("SLOT")}.\`;`,
 			),
 		).toEqual(["Stop: end the turn."]);
 	});

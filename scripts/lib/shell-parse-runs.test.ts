@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import {
 	ghRuns,
 	parseCommand,
@@ -199,7 +199,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"echo $(( $X )); cd /; find . -x",
 		"[[ 1 -eq $X ]]; cd /; find . -x",
 		"n=1; n=$X m=$((n)); cd /; find . -x",
-		`a=(1); : ${braced("a[$X]")}; cd /; find . -x`,
+		`a=(1); : ${dollarBrace("a[$X]")}; cd /; find . -x`,
 	])(
 		"does not move a -c string's later run through a cd when arithmetic on an unknown value precedes it, %s (#6608)",
 		(script) => {
@@ -602,8 +602,8 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		['bash -c "tee $D/x"', "tee $D/x"],
 		['bash -c "tee $D"/x', "tee $D/x"],
 		[`bash -c "tee $D"'/x'`, "tee $D/x"],
-		['bash -c "tee $D"_x', `tee ${braced("D")}_x`],
-		["bash -c tee\\ $D\\_x", `tee ${braced("D")}_x`],
+		['bash -c "tee $D"_x', `tee ${dollarBrace("D")}_x`],
+		["bash -c tee\\ $D\\_x", `tee ${dollarBrace("D")}_x`],
 		['bash -c "tee \\"$D\\"/x"', 'tee "$D"/x'],
 		['bash -c "tee $D\\$E"', "tee $D$E"],
 	])(

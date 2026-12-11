@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { escapeRe } from "./regex-group.mts";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import {
 	asWritten,
 	backgroundPlaces,
@@ -176,17 +176,17 @@ describe("parseCommand — arithmetic is one word, never operators or scopes (#6
 });
 
 describe("parseCommand — a parameter expansion is one word, never operators (#6172)", () => {
-	const open = (body: string) => braced(body).slice(0, -1);
+	const open = (body: string) => dollarBrace(body).slice(0, -1);
 
 	it.each([
-		braced("x//&/y"),
-		braced("x//;/y"),
-		braced("x//|/y"),
-		braced("x:-a&b"),
-		braced(`a:-${braced("b//&/c")}`),
-		braced("x:-a b"),
-		braced("x:-'}'&"),
-		braced('x:-"}"&'),
+		dollarBrace("x//&/y"),
+		dollarBrace("x//;/y"),
+		dollarBrace("x//|/y"),
+		dollarBrace("x:-a&b"),
+		dollarBrace(`a:-${dollarBrace("b//&/c")}`),
+		dollarBrace("x:-a b"),
+		dollarBrace("x:-'}'&"),
+		dollarBrace('x:-"}"&'),
 	])("reads `echo %s` as one segment holding one span", (expansion) => {
 		const parsed = parseCommand(`echo ${expansion}`, {});
 		expect(parsed.segments).toEqual([`echo ${FIRST_QUOTED}`]);
@@ -195,17 +195,17 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 	});
 
 	it("leaves an expansion with no operator in it as plain word text", () => {
-		const parsed = parseCommand(`echo ${braced("HOME")}/a; ls`, {});
-		expect(parsed.segments).toEqual([`echo ${braced("HOME")}/a`, " ls"]);
+		const parsed = parseCommand(`echo ${dollarBrace("HOME")}/a; ls`, {});
+		expect(parsed.segments).toEqual([`echo ${dollarBrace("HOME")}/a`, " ls"]);
 		expect(parsed.spans).toEqual([]);
 	});
 
 	it("reads the operator after an expansion as an operator", () => {
 		expect(
-			parseCommand(`echo ${braced("x")} & npm run test &`, {}).segments,
-		).toEqual([`echo ${braced("x")} `, " npm run test "]);
+			parseCommand(`echo ${dollarBrace("x")} & npm run test &`, {}).segments,
+		).toEqual([`echo ${dollarBrace("x")} `, " npm run test "]);
 		const parsed = parseCommand(
-			`echo ${braced("x//;/y")} & npm run test &`,
+			`echo ${dollarBrace("x//;/y")} & npm run test &`,
 			{},
 		);
 		expect(parsed.segments).toEqual([
@@ -218,11 +218,11 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 	});
 
 	it("splits at an operator after an escaped `$` or a `$$`, and inside an unclosed expansion", () => {
-		expect(parseCommand(`echo \\${braced("x;y")}`, {}).segments).toEqual([
+		expect(parseCommand(`echo \\${dollarBrace("x;y")}`, {}).segments).toEqual([
 			`echo ${FIRST_QUOTED}{x`,
 			"y}",
 		]);
-		expect(parseCommand(`echo $${braced("x;y")}`, {}).segments).toEqual([
+		expect(parseCommand(`echo $${dollarBrace("x;y")}`, {}).segments).toEqual([
 			`echo $${open("x")}`,
 			"y}",
 		]);
@@ -233,19 +233,20 @@ describe("parseCommand — a parameter expansion is one word, never operators (#
 	});
 
 	it("opens an expansion on the `$` after an escaped one", () => {
-		expect(parseCommand(`echo \\$${braced("x;y")}`, {}).segments).toEqual([
+		expect(parseCommand(`echo \\$${dollarBrace("x;y")}`, {}).segments).toEqual([
 			`echo ${FIRST_QUOTED}${quotedWord(1)}`,
 		]);
 	});
 
 	it("closes an expansion at its first `}`, a bare `{` opening no nesting", () => {
 		expect(
-			parseCommand(`echo ${braced("x:-{a")}; touch z; echo }`, {}).segments,
-		).toEqual([`echo ${braced("x:-{a")}`, " touch z", " echo }"]);
+			parseCommand(`echo ${dollarBrace("x:-{a")}; touch z; echo }`, {})
+				.segments,
+		).toEqual([`echo ${dollarBrace("x:-{a")}`, " touch z", " echo }"]);
 	});
 
 	it("lifts a command substitution inside an expansion into its own segments", () => {
-		const parsed = parseCommand(`echo ${braced("x:-$(yes &)")} ok`, {});
+		const parsed = parseCommand(`echo ${dollarBrace("x:-$(yes &)")} ok`, {});
 		expect(parsed.segments.filter((_, i) => parsed.lifted[i])).toEqual([
 			`${SCOPE_MARK}(`,
 			"yes ",
