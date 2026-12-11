@@ -11,6 +11,7 @@ import {
 	keyOrigins,
 	needleIn,
 	readTranscriptFiles,
+	recordMatches,
 	registeredGuards,
 	type Subject,
 	sessionKeyFor,
@@ -669,6 +670,42 @@ describe("transcriptMatches — the regex route", () => {
 		expect(
 			transcriptMatches(text, /BOOM/, "main", { cut: /^.*"pattern".*$/gm }),
 		).toHaveLength(1);
+	});
+
+	it("reads no result of a call the spec leaves unread, here or in the records before (#7673)", () => {
+		const call = (id: string, command: string) =>
+			line({
+				type: "assistant",
+				uuid: `c-${id}`,
+				timestamp: At,
+				message: {
+					content: [{ type: "tool_use", id, name: "Bash", input: { command } }],
+				},
+			});
+		const result = (id: string) =>
+			line({
+				type: "user",
+				uuid: `r-${id}`,
+				timestamp: At,
+				message: {
+					content: [{ type: "tool_result", tool_use_id: id, content: "BOOM" }],
+				},
+			});
+		const isUnreadCall = (c: { input?: { command?: unknown } }) =>
+			c.input?.command === "quiet";
+		const text = [
+			call("q", "quiet"),
+			result("q"),
+			call("l", "loud"),
+			result("l"),
+		];
+		expect(
+			transcriptMatches(text.join("\n"), /BOOM/, "main", { isUnreadCall }),
+		).toHaveLength(1);
+		const record = JSON.parse(result("q"));
+		const before = [JSON.parse(call("q", "quiet"))];
+		expect(recordMatches(record, /BOOM/, { isUnreadCall }, before)).toBe(false);
+		expect(recordMatches(record, /BOOM/, { isUnreadCall })).toBe(true);
 	});
 
 	const typed = (uuid: string, content: string, extra: object = {}) =>
