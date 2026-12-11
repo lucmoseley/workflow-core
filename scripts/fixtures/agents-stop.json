@@ -1,8 +1,9 @@
 {
 	"recordedBy": "node scripts/record-claude-responses.js",
-	"harness": "2.1.326",
+	"harness": "2.1.345",
 	"rows": [
 		{
+			"pid": 4242,
 			"id": "5e55101d",
 			"cwd": "/repo",
 			"kind": "background",
@@ -45,7 +46,6 @@
 			"state": "done"
 		},
 		{
-			"pid": 4242,
 			"id": "5e55101d",
 			"cwd": "/repo",
 			"kind": "background",
