@@ -12719,8 +12719,14 @@ function isShellScriptNext(words, spans) {
 
 /** @param {Strip} st @param {string[]} spans @returns {boolean} */
 function isShellScriptHead(st, spans) {
-	const [head, ...args] = decodedWords(st.ws, spans);
-	return head !== undefined && isShellStringAwaited(afterSlash(head), args);
+	const [head] = decodedWords(st.ws, spans);
+	return (
+		head !== undefined &&
+		isShellStringAwaited(
+			afterSlash(head),
+			st.ws.slice(1).map(unglobbedText(spans)),
+		)
+	);
 }
 
 /**
@@ -13124,7 +13130,7 @@ const buildPendingRun = (
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
 const shellStringIn = (st, w, spans) =>
-	shellStringAt(w, decodedWords(st.ws.slice(1), spans));
+	shellStringAt(w, st.ws.slice(1).map(unglobbedText(spans)));
 
 /**
  * #6642, #7136
