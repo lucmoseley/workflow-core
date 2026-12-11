@@ -110,10 +110,10 @@
 		"TREE": "host — compares the main checkout's pinned, supplied and installed plugin and its git-hook shims"
 	},
 	"scripts/check-refill-loop-stop.js": {
-		"IMPLICIT": "at every session start but a dispatcher's or the loop's job, prints the refill loop's last stop where it was a damaged control file, where newer than the stamp, then stamps it; prints its newest first overflow launch where newer than that launch's stamp, then stamps it; prints each plan seat the loop found logged out since its stamp, then stamps it; and names a damaged state file, a stopped loop's damaged control file or a running loop's overlong restart wait.",
-		"JUSTIFIED": "fail-safe — the loop runs outside any session, so nothing else reports its stopping, its spending, a seat it found logged out or its sticking in a restart wait.",
+		"IMPLICIT": "at every session start but a dispatcher's or the loop's job, prints the refill loop's last stop where it was a damaged control file, where newer than the stamp, then stamps it; prints its newest first overflow launch where newer than that launch's stamp, then stamps it; prints each plan seat the loop found logged out since its stamp, then stamps it; prints each repository's newest away-load post-reset fsck where it failed, newer than its stamp, unless it reported only missing objects that all exist now, then stamps it; and names a damaged state file, a stopped loop's damaged control file or a running loop's overlong restart wait.",
+		"JUSTIFIED": "fail-safe — the loop and the away-load runner run outside any session, so nothing else reports the loop's stopping, its spending, a seat it found logged out, its sticking in a restart wait, or a failed fsck after a reset.",
 		"DEFEAT": "none needed — it never blocks; deleting a stamp names its last event again.",
-		"TREE": "none — judges machine-wide refill-loop state"
+		"TREE": "none — judges machine-wide refill-loop and away-runner state"
 	},
 	"scripts/check-release-lag.js": {
 		"IMPLICIT": "at every session start, reads the newest release tag's source, `origin/main`, each adopter checkout's pin and its installed version, and where the source is more than LAG_WARN_DAYS behind `origin/main`, or unreadable, or an adopter's install is not at its pin, or an adopter's main checkout stands behind its last fetched `origin/main` (with what a levelling pass would do, and what blocks it), prints that with the pins, installs and blockers it concerns; prints nothing otherwise. It fetches nothing and moves no checkout.",

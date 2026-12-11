@@ -7,6 +7,7 @@ const path = require("node:path");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const {
 	CHUNK_MB,
+	awayFiles,
 	decide,
 	gateReading,
 	heldMb,
@@ -52,12 +53,7 @@ const WIN = "/mnt/c/Windows/System32";
 
 /** @param {NodeJS.ProcessEnv} env */
 function paths(env = process.env) {
-	const state =
-		env.WFC_AWAY_LOAD_STATE_DIR ||
-		path.join(
-			env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"),
-			"away-load",
-		);
+	const { state, log } = awayFiles(env);
 	return {
 		state,
 		status: path.join(state, "status.json"),
@@ -65,7 +61,7 @@ function paths(env = process.env) {
 		done: path.join(state, "done"),
 		gate: path.join(state, "gate.json"),
 		seen: path.join(state, "seen-reset"),
-		log: env.WFC_AWAY_LOAD_LOG || path.join(os.homedir(), "away-load.jsonl"),
+		log,
 		reading:
 			env.MEMWATCH_WIN_OUT ||
 			path.join(env.XDG_RUNTIME_DIR || "/tmp", "memwatch-win"),
