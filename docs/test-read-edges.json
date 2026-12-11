@@ -830,6 +830,7 @@
 			"scripts/adopter-hook-shim.test.ts",
 			"scripts/check-commit-subject.test.ts",
 			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-rulings-trailer.test.ts",
 			"scripts/check-weakens-line.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
@@ -10035,6 +10036,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-rulings-trailer.js": [
+			"scripts/check-rulings-trailer.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-dispatch-cost.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
@@ -10042,6 +10044,15 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/check-rulings-trailer.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
