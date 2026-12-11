@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import type { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -18,6 +17,7 @@ import {
 import { withStopClockLeft } from "./hook-deadline-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { acquire, release, waitForLeader, write } from "./oracle-cache.js";
+import { exitCodeOf } from "./process-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { waitUntil } from "./wait-for.ts";
 
@@ -299,14 +299,11 @@ describe("a cached record that does not answer THIS caller", () => {
 			CLAUDE_CONFIG_DIR: dir,
 			WFC_ORACLE_CACHE: "1",
 		};
-		const wait = (kid: ReturnType<typeof spawn>) =>
-			new Promise<number>((done) => {
-				kid.on("exit", (code) => done(code ?? -1));
-			});
 		const leader = keptSpawn("concurrent").spawn(process.execPath, [reader], {
 			env: { ...baseEnv, CLAUDE_CODE_SESSION_ID: "" },
 			stdio: "ignore",
 		});
+		const leaderExit = exitCodeOf(leader);
 		const held = lockPath(live(bin));
 		await waitUntil(
 			"the leader to take the lock",
@@ -318,8 +315,8 @@ describe("a cached record that does not answer THIS caller", () => {
 			stdio: "ignore",
 		});
 		const [leaderCode, followerCode] = await Promise.all([
-			wait(leader),
-			wait(follower),
+			leaderExit,
+			exitCodeOf(follower),
 		]);
 		expect(leaderCode).toBe(0);
 		expect(followerCode).toBe(0);
@@ -352,14 +349,11 @@ describe("a cached record that does not answer THIS caller", () => {
 			WFC_ORACLE_CACHE: "1",
 			CLAUDE_CODE_SESSION_ID: "me",
 		};
-		const wait = (kid: ReturnType<typeof spawn>) =>
-			new Promise<number>((done) => {
-				kid.on("exit", (code) => done(code ?? -1));
-			});
 		const leader = keptSpawn("concurrent").spawn(process.execPath, [reader], {
 			env: baseEnv,
 			stdio: "ignore",
 		});
+		const leaderExit = exitCodeOf(leader);
 		const held = lockPath(live(bin));
 		await waitUntil(
 			"the leader to take the lock",
@@ -371,8 +365,8 @@ describe("a cached record that does not answer THIS caller", () => {
 			stdio: "ignore",
 		});
 		const [leaderCode, followerCode] = await Promise.all([
-			wait(leader),
-			wait(follower),
+			leaderExit,
+			exitCodeOf(follower),
 		]);
 		expect(leaderCode).toBe(0);
 		expect(followerCode).toBe(0);
@@ -463,19 +457,13 @@ describe("racing readers (mantahostels#1924)", () => {
 			WFC_ORACLE_CACHE: "1",
 		};
 		const codes = await Promise.all(
-			[0, 1, 2].map(
-				() =>
-					new Promise<number>((done) => {
-						const kid = keptSpawn("concurrent").spawn(
-							process.execPath,
-							[reader],
-							{
-								env,
-								stdio: "ignore",
-							},
-						);
-						kid.on("exit", (code) => done(code ?? -1));
+			[0, 1, 2].map(() =>
+				exitCodeOf(
+					keptSpawn("concurrent").spawn(process.execPath, [reader], {
+						env,
+						stdio: "ignore",
 					}),
+				),
 			),
 		);
 		expect(codes).toEqual([0, 0, 0]);
