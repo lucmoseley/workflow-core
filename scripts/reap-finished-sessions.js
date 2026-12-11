@@ -101,7 +101,7 @@ function isRunRecord(v) {
 }
 
 /** @returns {import("./lib/keyed-ledger.mts").Ledger<RunRecord>} */
-const ledger = () => ({
+const buildRunLedger = () => ({
 	file: runPath(),
 	isRow: isRunRecord,
 	keyOf: (row) => row.mode,
@@ -110,7 +110,7 @@ const ledger = () => ({
 
 /** @param {RunRecord} record */
 const writeRuns = (record) => {
-	updateLedger(ledger(), () => record);
+	updateLedger(buildRunLedger(), () => record);
 };
 
 /**
@@ -118,7 +118,9 @@ const writeRuns = (record) => {
  * @returns {RunRecord}
  */
 const openRun = (argv) =>
-	updateLedger(ledger(), (rows) => openedRecord(argv, rows, Date.now()));
+	updateLedger(buildRunLedger(), (rows) =>
+		openedRecord(argv, rows, Date.now()),
+	);
 
 /**
  * @param {string} subject
@@ -264,7 +266,7 @@ function main(argv) {
 	/** @type {"OK"|"WARN"|"BROKEN"} */
 	let outcome = "OK";
 	try {
-		const runs = readLedger(ledger());
+		const runs = readLedger(buildRunLedger());
 		const { startedAt } = openRun(argv);
 		const verdict = reap({
 			argv,
