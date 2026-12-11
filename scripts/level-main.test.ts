@@ -63,6 +63,14 @@ const installs = () =>
 const stubCi = (dir: string) =>
 	execFileSync(npmStub, ["ci"], { cwd: dir, stdio: "ignore" });
 
+const pruneFailed = {
+	status: "level" as const,
+	head: "a".repeat(40),
+	remoteError: { step: "prune" as const, text: "fatal: unreachable" },
+	discarded: [],
+	install: { installed: false },
+};
+
 const pass = (opts: Partial<Parameters<typeof level>[1]> = {}) =>
 	level(main, { install: stubCi, now: Date.now(), ...opts });
 
@@ -179,16 +187,7 @@ it("prunes a branch deleted on origin, keeping every branch origin still holds (
 });
 
 it("reports a failed prune apart from the fetch (#7757)", () => {
-	const lines = renderOutcome(
-		{
-			status: "level",
-			head: "abc",
-			remoteError: { step: "prune", text: "fatal: unreachable" },
-			discarded: [],
-			install: { installed: false },
-		},
-		Date.now(),
-	);
+	const lines = renderOutcome(pruneFailed, Date.now());
 
 	expect(lines).toContain(
 		"pruning origin's deleted branches failed, so they still resolve here at their old tips until a pass prunes them: fatal: unreachable",
@@ -207,15 +206,51 @@ it("prunes nothing where the fetch fails (#7757)", () => {
 });
 
 it("exits 1 on a failed prune alone (#7757)", () => {
-	const o = {
-		status: "level" as const,
-		head: "a".repeat(40),
-		remoteError: { step: "prune" as const, text: "fatal: unreachable" },
-		discarded: [],
-		install: { installed: false },
-	};
+	expect(
+		buildReport(main, pruneFailed, { now: Date.now(), quiet: true }).code,
+	).toBe(1);
+});
 
-	expect(buildReport(main, o, { now: Date.now(), quiet: true }).code).toBe(1);
+it("prunes every other gone branch past one whose delete fails, and reports that one (#7757)", () => {
+	git(
+		lander,
+		"push",
+		"-q",
+		"origin",
+		"HEAD:refs/heads/queue/locked",
+		"HEAD:refs/heads/queue/gone",
+	);
+	git(main, "fetch", "-q", "origin");
+	git(
+		lander,
+		"push",
+		"-q",
+		"origin",
+		":refs/heads/queue/locked",
+		":refs/heads/queue/gone",
+	);
+	const lock = path.join(
+		main,
+		".git",
+		"refs",
+		"remotes",
+		"origin",
+		"queue",
+		"locked.lock",
+	);
+	fs.writeFileSync(lock, "");
+
+	const o = pass();
+
+	expect(o.remoteError).toMatchObject({ step: "prune" });
+	expect(o.remoteError?.text).toContain("queue/locked");
+	const tracked = git(
+		main,
+		"for-each-ref",
+		"--format=%(refname)",
+		"refs/remotes/origin/queue/",
+	);
+	expect(tracked).toBe("refs/remotes/origin/queue/locked");
 });
 
 it("rebuilds node_modules through npm when a fast-forward changes the lockfile, staging nothing in the work tree", () => {
