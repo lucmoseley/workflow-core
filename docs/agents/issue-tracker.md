@@ -150,7 +150,7 @@ A mandatory site of `docs/agents/guard-registry.md` §Subagent dispatch: watch t
 `.claude/tmp/research-<name>.md` the agent is already writing (§Research
 artefacts below) with a backgrounded `node scripts/watch-artefact.js <path>
 120 --log <output_file>`, the `output_file` the launch result names. Name it on an `Artefact:` line of its own and tell it to append
-findings as they land. Without that line `scripts/lib/dispatch-rewrite.js`
+findings as they land. Without that line `scripts/lib/dispatch-gate.js`
 refuses the dispatch, naming one under `.claude/tmp/agents/`, not the scratch
 path the fallback below carries forward (#515, #7369). When the agent's completion notification
 arrives, `TaskStop` its watcher first.

@@ -10,7 +10,7 @@ import { readManifest } from "./guard-cores.js";
 const SCRIPTS = path.resolve(__dirname, "..");
 
 const KNOWN_MISSES: Record<string, string> = {
-	"dispatch-rewrite.js": "its one refusal is a rule fragment, ctx.ruleText",
+	"dispatch-gate.js": "its one refusal is a rule fragment, ctx.ruleText",
 	"unasked-rerun-guard.js": "its refusal is another module's out.deny",
 };
 

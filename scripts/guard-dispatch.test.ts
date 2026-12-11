@@ -777,7 +777,7 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 	describe("over real git", () => {
 		beforeEach(() => repoAtDir(trunkRepo));
 
-		it("refuses a blind dispatch with the snapshot of the payload's cwd, dropping the rewrite", () => {
+		it("refuses a blind dispatch with the snapshot of the payload's cwd, dropping the dispatch gate's output", () => {
 			const out = emission(
 				buildAgent({ prompt: "Score C005 blind. Artefact: .claude/tmp/x.md" }),
 				quiet,

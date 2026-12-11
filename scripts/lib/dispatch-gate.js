@@ -31,7 +31,7 @@ const {
  * recordRoute: (session: string, line: string) => void,
  * markReviewInFlight: (session: string, atS: number) => void,
  * sessionModel: (session: string) => string,
- * }} RewriteContext
+ * }} GateContext
  * @typedef {import("./guard-entry.js").Injection} Injection
  * @typedef {Pick<typeof import("./model-table.js"), "isRoutedAway" | "isOverflowSession" | "remapModel" | "standardRoute">} ModelTable
  */
@@ -189,7 +189,7 @@ const HOLD_TURN = `This session is a background job: hold the turn on \`${watchC
  * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, ownStem: string | null, claim: (stem: string) => boolean, routes: RouteRecord, paths?: (text: string) => string, table: ModelTable | null}} opts
  * @returns {null | Refusal | Passed}
  */
-function rewrite(
+function gate(
 	input,
 	{
 		file,
@@ -253,7 +253,7 @@ function rewrite(
 }
 
 /**
- * @param {RewriteContext} ctx
+ * @param {GateContext} ctx
  * @returns {ModelTable | null}
  */
 function loadModelTable(ctx) {
@@ -285,7 +285,7 @@ function loadModelTable(ctx) {
 
 /**
  * @param {ModelTable} table
- * @param {RewriteContext} ctx
+ * @param {GateContext} ctx
  */
 function isBurnApplied(table, ctx) {
 	if (table.isOverflowSession(ctx.env, ctx.session)) return false;
@@ -322,7 +322,7 @@ function isReviewAxisDispatch(input, session) {
 }
 
 /**
- * @param {RewriteContext} ctx
+ * @param {GateContext} ctx
  */
 function recordReviewInFlight(ctx) {
 	if (!isReviewAxisDispatch(ctx.input, ctx.session)) return;
@@ -336,7 +336,7 @@ function recordReviewInFlight(ctx) {
 }
 
 /**
- * @param {RewriteContext} ctx
+ * @param {GateContext} ctx
  * @returns {RouteRecord}
  */
 function routeRecordOf(ctx) {
@@ -369,7 +369,7 @@ function routeRecordOf(ctx) {
 
 // #7432
 /**
- * @param {RewriteContext} ctx
+ * @param {GateContext} ctx
  * @param {string} stem
  * @returns {boolean}
  */
@@ -399,7 +399,7 @@ function forkDeny(table, inherited, ctx) {
 
 /**
  * @param {string} _prompt
- * @param {RewriteContext} ctx
+ * @param {GateContext} ctx
  * @returns {import("./guard-entry.js").Deny
  * | (Injection & Required<Pick<Injection, "skip" | "prelude">>)
  * | null}
@@ -417,7 +417,7 @@ function decide(_prompt, ctx) {
 			String(ctx.input.subagent_type ?? "").trim() === "fork"
 		)
 			return { deny: ctx.corePaths(forkDeny(table, inherited, ctx)) };
-		out = rewrite(ctx.input, {
+		out = gate(ctx.input, {
 			file: ctx.artefactFile(ctx.input.description),
 			burn,
 			home: ctx.env.HOME,
@@ -435,7 +435,7 @@ function decide(_prompt, ctx) {
 		});
 	} catch (e) {
 		ctx.log(
-			`dispatch rewrite threw — dispatch left as written: ${caught(e).message}`,
+			`dispatch gate threw — dispatch left as written: ${caught(e).message}`,
 		);
 		return null;
 	}
