@@ -1,0 +1,135 @@
+// @vitest-environment node
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installCommitMsgHook } from "./lib/commit-msg-testkit.ts";
+import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+
+let dir: string;
+let hooks: string;
+
+beforeEach(() => {
+	dir = mkScratchDir("rulings-trailer-");
+	hooks = mkScratchDir("rulings-trailer-hooks-");
+	initGitRepo(dir, hooks);
+	installCommitMsgHook(hooks);
+});
+afterEach(() => {
+	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(hooks, { recursive: true, force: true });
+});
+
+const git = (args: string[]) => {
+	const r = spawnSync("git", args, {
+		cwd: dir,
+		encoding: "utf8",
+		env: {
+			...process.env,
+			CLAUDE_PROJECT_DIR: dir,
+			WFC_PLUGIN_ROOT: path.join(__dirname, ".."),
+		},
+	});
+	return { status: r.status, out: `${r.stdout}${r.stderr}` };
+};
+
+let change = 0;
+const commit = (message: string) => {
+	change += 1;
+	fs.writeFileSync(path.join(dir, "a.md"), `a ${change}\n`);
+	git(["add", "a.md"]);
+	return git(["commit", "-q", "-m", message]);
+};
+const head = () => git(["rev-parse", "-q", "--verify", "HEAD"]).out.trim();
+
+describe("the governed-path commit-msg row (#7736)", () => {
+	const entry = (id: string, over: object) =>
+		JSON.stringify({
+			id,
+			kind: "ruling",
+			class: "binding",
+			statement: `statement of ${id}`,
+			wordsKind: "founder-words",
+			confirmed: true,
+			source: "acme/widgets#387",
+			date: "2026-12-01",
+			governs: [],
+			keys: [],
+			status: "in-force",
+			...over,
+		});
+	const register = (lines: string[]) => {
+		fs.mkdirSync(path.join(dir, ".claude", "rulings"), { recursive: true });
+		fs.writeFileSync(
+			path.join(dir, ".claude", "rulings", "register.jsonl"),
+			`${lines.join("\n")}\n`,
+		);
+	};
+	const editDoc = (body: string, message: string) => {
+		fs.writeFileSync(path.join(dir, "doc.md"), body);
+		git(["add", "doc.md"]);
+		return git(["commit", "-q", "-m", message]);
+	};
+	const Doc = "# Intro\nhello\n# Gate\nEvery video talks.\n";
+
+	it("refuses a commit touching a governed path with no trailer, printing the statement", () => {
+		register([
+			entry("R1", {
+				governs: ["a.md"],
+				statement: "Every move's video explains form aloud.",
+			}),
+		]);
+		const before = head();
+		const r = commit("Edit a");
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"its message carries no `Rulings:` trailer naming R1",
+		);
+		expect(r.out).toContain(
+			'R1 (binding; governs: a.md) — "Every move\'s video explains form aloud."',
+		);
+		expect(head()).toBe(before);
+	});
+
+	it("lands the commit once its trailer names every governing entry", () => {
+		register([entry("R1", { governs: ["a.md"] })]);
+		expect(commit("Edit a\n\nRulings: R1\n").status).toBe(0);
+	});
+
+	it("refuses a superseded id, naming its successor", () => {
+		register([
+			entry("R1", {
+				governs: ["a.md"],
+				status: "superseded",
+				supersededBy: "R2",
+			}),
+			entry("R2", { governs: ["a.md"] }),
+		]);
+		const r = commit("Edit a\n\nRulings: R1, R2\n");
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("R1 is superseded; cite its successor R2");
+	});
+
+	it("reads a governed heading from the section the change falls in", () => {
+		expect(editDoc(Doc, "Add doc").status).toBe(0);
+		register([entry("R1", { governs: ["doc.md#Gate"] })]);
+		expect(editDoc(Doc.replace("hello", "hi"), "Edit intro").status).toBe(0);
+		const r = editDoc(Doc.replace("talks", "is silent"), "Edit gate");
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("naming R1");
+	});
+
+	it("passes every commit while the register holds no in-force entry", () => {
+		register([
+			entry("R1", {
+				governs: ["a.md"],
+				status: "superseded",
+				supersededBy: "R1",
+			}),
+		]);
+		expect(commit("Edit a")).toEqual({
+			status: 0,
+			out: "OK: no weakened check staged.\n",
+		});
+	});
+});

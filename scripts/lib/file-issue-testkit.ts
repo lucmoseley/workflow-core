@@ -9,6 +9,7 @@ import { readGateWrite } from "./gate-judge.js";
 import type { StubGh } from "./gh-stub.ts";
 import { ORIGINS } from "./issue-origin.js";
 import { MARKERS_REL } from "./marker-root.js";
+import { loadRegister } from "./rulings.js";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import { TAKES_VALUES } from "./takes-label.js";
@@ -228,6 +229,8 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 			readCommit: () => ({ ok: true, sha: null }),
 			now: () => NOW,
 			readSession: () => null,
+			readRulings: () => loadRegister(sb.repo),
+			fileRuleReview: () => ({ why: "no review filer in this test" }),
 			...ports,
 		});
 		return { status: code, stdout, stderr };

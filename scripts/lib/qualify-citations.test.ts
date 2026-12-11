@@ -6,7 +6,7 @@ describe("qualifyProse", () => {
 	it.each([
 		["a shorter run", "```"],
 		["the other character", "~~~~"],
-	])("keeps a fence open past %s", (_, run) => {
+	])("keeps a fence open past %s (#7575)", (_, run) => {
 		const fenced = ["````", run, "#12", "````"].join("\n");
 		expect(qualifyProse(fenced)).toBe(fenced);
 	});

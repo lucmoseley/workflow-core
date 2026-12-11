@@ -12,7 +12,7 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand, runScripts, walkCommands } = require("./shell-parse.js");
+const { parseCommand, walkCommands } = require("./shell-parse.js");
 const {
 	literal,
 	oneField,
@@ -195,8 +195,7 @@ function judge(run, cmd) {
  * @param {Command} cmd
  */
 const descendsInto = (cmdRun, cmd) =>
-	cmdRun.launched?.opens === true &&
-	runScripts(cmdRun, cmd).some((script) => script.text !== null);
+	cmdRun.launched?.opens === true && cmd.readsScript(cmdRun);
 
 const EMPTYABLE_EXPANSION = "{_}";
 

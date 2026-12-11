@@ -1,5 +1,5 @@
 const { fenceFor } = require("./md-fence.mts");
-const { isFenceClose } = require("./markdown-fence.mts");
+const { fenceOpen, isFenceClose } = require("./markdown-fence.mts");
 const { buildLineRe } = require("./marker-line.js");
 const { SHA_RE, SHA_SHAPE } = require("./git.js");
 
@@ -18,8 +18,7 @@ const FIELD_RE = new RegExp(
 	String.raw`^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(${FIELDS.join("|")}):(?:\*\*)?(.*)$`,
 );
 const HEADER_LINE_RE = buildLineRe("Hand-off", "", "gm");
-const DIFF_LINE_PREFIX = /^[ +-]/;
-const DIFF_OPEN_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*diff[ \t]*$/;
+const DIFF_CONTEXT_LINE = /^ /;
 
 const HAND_OFF_SHAPE = [
 	HEADER,
@@ -43,7 +42,7 @@ const HAND_OFF_SHAPE = [
  */
 function diffAt(lines, at, fence) {
 	const close = lines.findIndex(
-		(l, j) => j > at && !DIFF_LINE_PREFIX.test(l) && isFenceClose(fence, l),
+		(l, j) => j > at && !DIFF_CONTEXT_LINE.test(l) && isFenceClose(fence, l),
 	);
 	const end = close < 0 ? lines.length : close;
 	return { diff: `${lines.slice(at + 1, end).join("\n")}\n`, end };
@@ -60,9 +59,9 @@ function scan(lines) {
 	let diff = null;
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i] ?? "";
-		const open = diff === null ? DIFF_OPEN_RE.exec(line) : null;
-		if (open) {
-			const found = diffAt(lines, i, open[1] ?? "```");
+		const open = diff === null ? fenceOpen(line) : null;
+		if (open?.info === "diff") {
+			const found = diffAt(lines, i, open.run);
 			diff = found.diff;
 			i = found.end;
 			continue;
