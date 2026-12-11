@@ -370,20 +370,17 @@ describe("write-secret", () => {
 		}) as typeof fs.statSync);
 	};
 
-	it.each<[string, boolean]>([
-		["", false],
-		[", on a host with no trusted `ls`", true],
-	])(
-		"writes on NFS where no directory carries an ACL or lets others write%s (#3724)",
-		(_l, hideLs) => {
-			fakeNfs();
-			if (hideLs) noTrustedLs();
-			expect(run(["K"], SECRET).status).toBe(0);
-			expect(read()).toBe(`K=${SECRET}\n`);
-		},
-	);
+	it("writes on NFS where no directory carries an ACL or lets others write (#3724)", () => {
+		fakeNfs();
+		expect(run(["K"], SECRET).status).toBe(0);
+		expect(read()).toBe(`K=${SECRET}\n`);
+	});
 
-	const lsVersion = (version: string) => {
+	// #3715
+	const lsVersion = (
+		version: string,
+		outcome: Partial<cp.SpawnSyncReturns<string>> = {},
+	) => {
 		const real = cp.spawnSync;
 		vi.spyOn(cp, "spawnSync").mockImplementation(((
 			file: string,
@@ -398,6 +395,7 @@ describe("write-secret", () => {
 						stderr: "",
 						status: 0,
 						signal: null,
+						...outcome,
 					}
 				: real(file, args, ...rest)) as typeof cp.spawnSync);
 	};
@@ -448,4 +446,41 @@ describe("write-secret", () => {
 			expect(fs.readdirSync(shared)).toEqual([]);
 		},
 	);
+
+	const NfsUnread =
+		"lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows, and no trusted `ls` answered to show whether it carries one";
+
+	it.each<[string, () => void]>([
+		["no trusted `ls` exists", noTrustedLs],
+		["`ls --version` exits non-zero", () => lsVersion("", { status: 1 })],
+		[
+			"`ls --version` times out",
+			() =>
+				lsVersion("", {
+					status: null,
+					signal: "SIGTERM",
+					error: Object.assign(new Error("spawnSync ls ETIMEDOUT"), {
+						code: "ETIMEDOUT",
+					}),
+				}),
+		],
+	])(
+		"refuses with exit 1, writing nothing, on NFS where %s (#7645)",
+		(_l, breakLs) => {
+			breakLs();
+			fakeNfs();
+			makeStoreDir();
+			const r = run(["K"], SECRET);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(whyAbove(config, NfsUnread));
+			expect(fs.existsSync(store())).toBe(false);
+		},
+	);
+
+	it("writes on NFS under an `ls` known to mark no ACL (#7645)", () => {
+		lsVersion("ls (uutils coreutils) 0.0.23");
+		fakeNfs();
+		expect(run(["K"], SECRET).status).toBe(0);
+		expect(read()).toBe(`K=${SECRET}\n`);
+	});
 });
