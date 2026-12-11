@@ -2096,10 +2096,14 @@ describe("drop and defer", () => {
 			b: { sha: "b1", pushedAt: 2, onMain: true },
 		});
 		const disk = buildFreshDisk();
-		const refusal = "fix ticket for a commit on queue/a not filed: rule:x";
+		const refusal =
+			"fix ticket for a commit on queue/a not filed: file-issue: refused: - rule:x";
 
 		const first = await land(remote, disk, {
-			fileFault: () => new FilingRefusedError(refusal),
+			fileFault: () =>
+				new FilingRefusedError(
+					"fix ticket for a commit on queue/a not filed: file-issue: refused:\n  - rule:x\n",
+				),
 		});
 
 		expect(first.end).toEqual(NO_QUEUE);

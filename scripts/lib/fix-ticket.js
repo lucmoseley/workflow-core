@@ -330,8 +330,10 @@ function fileTicket(deps, t) {
 			? filed
 			: linkCitedBlocker(deps, t, placed.refusal, filed);
 	}
-	const why = `${t.noun} for ${t.citer} not filed: ${parseMessageLine(ran.stderr)}`;
-	throw ran.status === 2 ? new FilingRefusedError(why) : new Error(why);
+	const notFiled = `${t.noun} for ${t.citer} not filed: `;
+	if (ran.status === 2)
+		throw new FilingRefusedError(`${notFiled}${ran.stderr.trim()}`);
+	throw new Error(`${notFiled}${parseMessageLine(ran.stderr)}`);
 }
 
 /**

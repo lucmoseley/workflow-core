@@ -66,11 +66,14 @@ const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { buildCauseLine } = require("./cause-line.js");
 const { SHA_RE } = require("./git.js");
-const { checkRulingsFiling } = require("./rulings-filing.mts");
+const {
+	checkRulingsFiling,
+	buildBodyWithNoneLine,
+} = require("./rulings-filing.mts");
 
 const HUMAN_LABEL = takesLabel("human");
 
-const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]] [--rulings-read <digest>]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
+const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]] [--rulings-read <digest>] [--rulings-none]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
 
 /** @type {import("./cli-args.js").CliSpec} */
 const SPEC = {
@@ -90,6 +93,7 @@ const SPEC = {
 		"--caused-by": "list",
 		"--check": "list",
 		"--rulings-read": "value",
+		"--rulings-none": "boolean",
 	},
 };
 
@@ -152,7 +156,7 @@ function buildStreams() {
  * @typedef {{title?: string, labels: string[], parent?: number,
  *   standalone?: string, bodyFile?: string, assignSelf: boolean,
  *   distinct: Set<number>, sizeChecked: Set<number>, origin?: string,
- *   signatureFile?: string, noFault: boolean, rulingsRead?: string}} Opts
+ *   signatureFile?: string, noFault: boolean, rulingsRead?: string, rulingsNone: boolean}} Opts
  */
 
 class FileIssueCrash extends Error {
@@ -245,6 +249,7 @@ function readOpts(io, { flags, lists }) {
 		bodyFile: flagValue(flags, "--body-file"),
 		assignSelf: flags["--assign-self"] === true,
 		rulingsRead: flagValue(flags, "--rulings-read"),
+		rulingsNone: flags["--rulings-none"] === true,
 		distinct,
 		sizeChecked,
 	};
@@ -425,13 +430,8 @@ function checkFiling(io, ports, parsed) {
 	opts.title = foldPostedText(/** @type {string} */ (opts.title));
 	const pairStop = checkContradictions(io, opts.labels);
 	if (pairStop) return pairStop;
-	const body = readBody(io, ports, /** @type {string} */ (opts.bodyFile));
+	const body = readFilingBody(io, ports, opts);
 	if (isStop(body)) return body;
-	if (!body.trim())
-		return io.fail(
-			"the body is empty — nothing to act on. Write the body into the file, or pipe it in with --body-file -.",
-			2,
-		);
 	const repo = readTracker(io);
 	if (isStop(repo)) return repo;
 	const bodyStop = checkBody(io, ports, {
@@ -471,6 +471,25 @@ function checkFiling(io, ports, parsed) {
 		checkSizeLine(io, ports, { repo, labels, body, opts });
 	if (before) return before;
 	return { opts, body, declared, causes, repo, parent, added, labels };
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {Opts} opts
+ * @returns {string | Stop}
+ */
+function readFilingBody(io, ports, opts) {
+	const body = readBody(io, ports, /** @type {string} */ (opts.bodyFile));
+	if (isStop(body)) return body;
+	if (!body.trim())
+		return io.fail(
+			"the body is empty — nothing to act on. Write the body into the file, or pipe it in with --body-file -.",
+			2,
+		);
+	return opts.rulingsNone
+		? buildBodyWithNoneLine(body, ports.readRulings())
+		: body;
 }
 
 /**
