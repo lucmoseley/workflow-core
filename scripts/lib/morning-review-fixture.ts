@@ -12,6 +12,7 @@ import {
 	writeJournalctl,
 } from "./journalctl-fake.ts";
 import { asObject, stringMembers } from "./json-shape.mts";
+import { tableRowCells } from "./markdown-table.mts";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import type { StubServer } from "./stub-server-kit.ts";
@@ -136,7 +137,7 @@ function countFreeCore(dir: string) {
 			/^(\|.*\|)[ \t]*`[^|\n]*\|[ \t]*$/gm,
 			"$1 Standards axis criterion |",
 		);
-	const last = (row: string) => row.split("|").at(-2)?.trim();
+	const last = (row: string) => tableRowCells(row).at(-1);
 	const unswapped = rows
 		.split("\n")
 		.filter((l) => l.startsWith("| ") && !l.startsWith("| Job "))
