@@ -10,7 +10,7 @@ import {
 	readControlChecked,
 	withControlLock,
 } from "./refill-files.js";
-import { readJson } from "./refill-json.js";
+import { readJsonLogged } from "./refill-json.js";
 import { NOW } from "./refill-loop-fixture.ts";
 
 describe("a loop file's read (#3380)", () => {
@@ -24,9 +24,9 @@ describe("a loop file's read (#3380)", () => {
 
 	it("reads an absent file as null, logging nothing", () => {
 		const lines: string[] = [];
-		expect(readJson(path.join(tmp, "absent.json"), (l) => lines.push(l))).toBe(
-			null,
-		);
+		expect(
+			readJsonLogged(path.join(tmp, "absent.json"), (l) => lines.push(l)),
+		).toBe(null);
 		expect(lines).toEqual([]);
 	});
 
@@ -34,7 +34,7 @@ describe("a loop file's read (#3380)", () => {
 		const file = path.join(tmp, ".refill-loop-state.json");
 		fs.writeFileSync(file, "{ not json");
 		const lines: string[] = [];
-		expect(readJson(file, (l) => lines.push(l))).toBe(null);
+		expect(readJsonLogged(file, (l) => lines.push(l))).toBe(null);
 		expect(lines).toHaveLength(1);
 		expect(lines[0]).toContain(file);
 		expect(lines[0]).toMatch(/JSON/);
