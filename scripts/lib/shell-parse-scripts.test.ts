@@ -205,6 +205,30 @@ describe("a script . or source reads from a stdin path (#7640)", () => {
 	});
 });
 
+describe("a script a shell reads from a command-wrapped cat or into a group (#7639)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"command cat <<IN | bash\ngh x\nIN",
+		"command -p cat <<<'gh x' | bash",
+		"command -p -- cat <<<'gh x' | bash",
+		"cat() { :; }; command cat <<<'gh x' | bash",
+		"cat <<IN | (bash)\ngh x\nIN",
+		"cat <<IN | { bash; }\ngh x\nIN",
+	])("reads the script bash takes from %j", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it.each([
+		"command() { :; }; command cat <<<'gh x' | bash",
+		"builtin cat <<<'gh x' | bash",
+		"command -v cat <<<'gh x' | bash",
+	])("leaves %j unread, the wrapper not running cat", (command) => {
+		expect(words(command)).not.toContain("gh x");
+	});
+});
+
 describe("a stdin a compound or a called function hands the shell inside it (#6660)", () => {
 	it.each([
 		"{ bash; } <<IN\ngh x\nIN",

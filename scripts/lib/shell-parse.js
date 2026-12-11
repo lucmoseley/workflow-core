@@ -6540,18 +6540,28 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 	const def = definitionAround(parsed, segIdx);
 	for (const { open, tail } of levels) {
 		if (def && tail > def.end) break;
-		if (tail === segIdx || tail >= parsed.segments.length) continue;
-		const fed = fedText(parsed, scope, {
-			redirs: segmentWords(parsed, tail).redirs,
-			segIdx: tail,
-		});
+		if (tail === segIdx) continue;
+		const fed = tailFedText(parsed, scope, tail);
 		if (fed) return fed.text;
-		if (isPiped(open, tail)) return inherited;
+		if (isPiped(open, tail))
+			return (
+				pipedText(parsed, scope, feederBefore(parsed, open), calling) ??
+				inherited
+			);
 	}
 	return def
 		? callersStdin(parsed, scope, { def, inherited }, calling)
 		: inherited;
 }
+
+/** @param {Parsed} parsed @param {Scope} scope @param {number} tail */
+const tailFedText = (parsed, scope, tail) =>
+	tail < parsed.segments.length
+		? fedText(parsed, scope, {
+				redirs: segmentWords(parsed, tail).redirs,
+				segIdx: tail,
+			})
+		: null;
 
 /**
  * #7530, #7756
@@ -6564,17 +6574,33 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 function pipedText(parsed, scope, feederIdx, calling) {
 	if (feederIdx < 0) return null;
 	const { words, wi, redirs } = segmentWords(parsed, feederIdx);
-	const [head, ...args] = words.slice(wi).map((w) => literal(w, parsed.spans));
+	const typed = words.slice(wi).map((w) => literal(w, parsed.spans));
+	const headAt = commandHeadAt(typed.map((a) => (a.known ? a.text : null)));
+	if (typed.slice(0, headAt).some((a) => a.text === "builtin")) return null;
+	const [head, ...args] = typed.slice(headAt);
 	if (head === undefined || !head.known) return null;
 	const redirects = parseRedirects(redirs, scope, () => "");
 	if (redirects.some((r) => r.fd === "1" || r.fd === "&")) return null;
 	const name = afterSlash(head.text);
-	if (shellDefinitions(parsed).definitions.some((d) => d.name === name))
+	const called = headAt > 0 ? "command" : name;
+	if (shellDefinitions(parsed).definitions.some((d) => d.name === called))
 		return null;
 	if (name === "echo") return echoedText(args);
 	if (name !== "cat" || !args.every((a) => a.known && isCatPassing(a.text)))
 		return null;
 	return commandStdin(parsed, scope, { redirs, segIdx: feederIdx }, calling);
+}
+
+/** #7639 @param {Parsed} parsed @param {number} open */
+function feederBefore(parsed, open) {
+	let at = open - 1;
+	while (
+		at > 0 &&
+		segmentAt(parsed.segments, at).trim() === "" &&
+		joinAt(parsed.joins, at) === JOIN.PIPE
+	)
+		at--;
+	return at;
 }
 
 const ECHO_OPTIONS = /^-[neE]+$/;
