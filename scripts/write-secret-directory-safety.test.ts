@@ -32,7 +32,10 @@ describe("write-secret", () => {
 		const r = run(["K"], SECRET, { XDG_CONFIG_HOME: xdg });
 		expect(r.status).toBe(1);
 		expect(r.stderr).toBe(
-			`write-secret: refused, ${storeIn(xdg)} untouched — ${whyAbove(shared, "is writable by others and not sticky")}\n`,
+			refused(
+				whyAbove(shared, "is writable by others and not sticky"),
+				storeIn(xdg),
+			),
 		);
 		expect(fs.readdirSync(shared)).toEqual([]);
 	});

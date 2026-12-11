@@ -15,8 +15,8 @@ export let config: string;
 export const storeIn = (configDir: string) =>
 	path.join(configDir, "workflow-core", "secrets.env");
 export const store = () => storeIn(config);
-export const refused = (why: string) =>
-	`write-secret: refused, ${store()} untouched — ${why}\n`;
+export const refused = (why: string, file = store()) =>
+	`write-secret: refused, ${file} untouched — ${why}\n`;
 
 export const buildIsolatedEnv = (
 	extra: Record<string, string> = {},

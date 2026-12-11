@@ -186,12 +186,9 @@ describe("write-secret", () => {
 			expect(r.stdout).not.toContain(SECRET);
 			expect(r.stderr).not.toContain(SECRET);
 		}
-		expect(
-			fs.readFileSync(
-				path.join(home, ".config", "workflow-core", "secrets.env"),
-				"utf8",
-			),
-		).toBe(`K=${SECRET}\n`);
+		expect(fs.readFileSync(storeIn(path.join(home, ".config")), "utf8")).toBe(
+			`K=${SECRET}\n`,
+		);
 	});
 
 	it("replaces only that name's value, keeping every other byte, the order and the missing final newline, and tightens the mode to owner-only", () => {
@@ -674,7 +671,10 @@ describe("write-secret", () => {
 		const r = run(["K"], SECRET, { XDG_CONFIG_HOME: path.join(host, "cfg") });
 		expect(r.status).toBe(1);
 		expect(r.stderr).toBe(
-			`write-secret: refused, ${storeIn(path.join(host, "cfg"))} untouched — it lies in the git working tree at ${host}, so a commit there could take it. Point XDG_CONFIG_HOME at a directory in no working tree, then re-run.\n`,
+			refused(
+				`it lies in the git working tree at ${host}, so a commit there could take it. Point XDG_CONFIG_HOME at a directory in no working tree, then re-run.`,
+				storeIn(path.join(host, "cfg")),
+			),
 		);
 		expect(fs.existsSync(path.join(host, "cfg"))).toBe(false);
 	});
@@ -833,19 +833,19 @@ describe("write-secret", () => {
 			),
 		);
 
-	// guess, #3539
-	const Rounds = 8;
-	// guess, #7544: half the rounds at once keeps 16 writers alive, not 32
-	const RoundsAtOnce = 4;
+	// guess, #7544: 4 stores at once keep 16 writers alive, not 32
+	const StoresAtOnce = 4;
+	// guess, #3539: 2 waves of 4 keep its 8 rounds
+	const Waves = 2;
 
 	it("keeps every key when runs write at once (#3539)", async () => {
 		const names = ["K1", "K2", "K3", "K4"];
-		const configs = Array.from({ length: RoundsAtOnce }, (_, n) => {
-			const xdg = path.join(config, `round-${n}`);
+		const configs = Array.from({ length: StoresAtOnce }, (_, n) => {
+			const xdg = path.join(config, `config-${n}`);
 			fs.mkdirSync(xdg, { mode: 0o700 });
 			return xdg;
 		});
-		for (let wave = 0; wave < Rounds / RoundsAtOnce; wave++) {
+		for (let wave = 0; wave < Waves; wave++) {
 			for (const xdg of configs) fs.rmSync(storeIn(xdg), { force: true });
 			const statuses = await Promise.all(
 				configs.map((xdg) => runConcurrently(names, xdg)),
