@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	commitAll,
 	freshSandbox,
@@ -1817,5 +1817,74 @@ describe("the founder's-words conditions (#7409)", () => {
 		);
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
+	});
+});
+
+describe("the rulings in force on the ticket, beside its close (#7736)", () => {
+	const writeRegister = (status: string) => {
+		const dir = path.join(sb.repo, ".claude", "rulings");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(
+			path.join(dir, "keys.json"),
+			JSON.stringify({ "form-video": ["narrated"] }),
+		);
+		fs.writeFileSync(
+			path.join(dir, "register.jsonl"),
+			`${JSON.stringify({
+				id: "R1",
+				kind: "ruling",
+				class: "binding",
+				statement: "Every move's form video explains form aloud.",
+				wordsKind: "founder-words",
+				confirmed: true,
+				source: "acme/widgets#387",
+				date: "2026-12-01",
+				governs: ["guides/page.html"],
+				keys: ["form-video"],
+				status,
+				...(status === "in-force" ? {} : { supersededBy: "R1" }),
+			})}\n`,
+		);
+	};
+	afterEach(() =>
+		fs.rmSync(path.join(sb.repo, ".claude", "rulings"), {
+			recursive: true,
+			force: true,
+		}),
+	);
+
+	it("prints the entries on its keys and paths as advice, and still closes", () => {
+		writeRegister("in-force");
+		setUp({ body: `${BODY}\nKeys: form-video\n`, parentLabels: null });
+		const r = run(
+			[],
+			COMMENT.replace("Done.", "Pick: a clinic clip (0:14, no voice)."),
+		);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"Rulings in force on this ticket's keys and paths",
+		);
+		expect(r.stdout).toContain(
+			'R1 (binding; keys: form-video; governs: guides/page.html) — "Every move\'s form video explains form aloud."',
+		);
+		expect(JSON.parse(read("issue.json")).state).toBe("closed");
+	});
+
+	it("matches a governed path the close comment declares", () => {
+		writeRegister("in-force");
+		setUp({ parentLabels: null });
+		const r = run(
+			[],
+			COMMENT.replace("Done.", "Done.\n\nPaths: guides/page.html"),
+		);
+		expect(r.stdout).toContain("R1 (binding;");
+	});
+
+	it("prints nothing while the register holds no in-force entry", () => {
+		writeRegister("superseded");
+		setUp({ body: `${BODY}\nKeys: form-video\n`, parentLabels: null });
+		const r = run([]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).not.toContain("Rulings in force");
 	});
 });

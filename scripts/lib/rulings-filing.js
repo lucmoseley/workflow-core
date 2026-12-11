@@ -89,4 +89,4 @@ function checkRulingsFiling({ labels, body, readDigest }, ports) {
 	return out;
 }
 
-module.exports = { REVIEW_TITLE, checkRulingsFiling, digestOf };
+module.exports = { checkRulingsFiling, digestOf };
