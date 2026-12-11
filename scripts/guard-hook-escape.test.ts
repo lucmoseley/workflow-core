@@ -153,6 +153,22 @@ describe("an escape in a script bash reads from a pipe or /dev/stdin (#7530)", (
 	});
 });
 
+describe("an escape bash reads from a command-wrapped cat or into a group (#7639)", () => {
+	it.each([
+		"command cat <<IN | bash\nWFC_ALLOW_BRANCH=1 git commit\nIN",
+		"cat <<IN | (bash)\nWFC_ALLOW_BRANCH=1 git commit\nIN",
+		"cat <<IN | { bash; }\nWFC_ALLOW_BRANCH=1 git commit\nIN",
+	])("refuses %j as it refuses bash <<END", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it("passes the escape builtin cat cannot hand bash", () => {
+		expect(
+			emission("builtin cat <<IN | bash\nWFC_ALLOW_BRANCH=1 git commit\nIN"),
+		).toBeNull();
+	});
+});
+
 describe("an escape in a script . or source reads from /dev/stdin (#7640)", () => {
 	it.each([
 		". /dev/stdin <<<'WFC_ALLOW_BRANCH=1 git commit'",
