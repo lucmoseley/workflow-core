@@ -358,7 +358,7 @@ describe("dropTicketFiler", () => {
 			`why is unknown, as the lander's drop record lost its entry; its commits are read off \`main\` at ${M}`,
 		);
 		expect(f.files[0].input).toContain(
-			"aaaaaaaaa's change merges onto `main`, passes the whole suite there, and is pushed to `queue/wt-1` again.",
+			`aaaaaaaaa's change merges onto \`main\`, passes the whole suite there, and is pushed to the fixing session's own queue ref, descending from aaaaaaaaa or carrying a \`Relands: ${A}\` line.`,
 		);
 	});
 
@@ -714,7 +714,7 @@ describe("dropTicketFiler", () => {
 		);
 		expect(alone).not.toContain("naming no file");
 		expect(alone).toContain(
-			"- [ ] aaaaaaaaa's change passes the type-check merged onto `main`, and is pushed to `queue/wt-1` again.",
+			`- [ ] aaaaaaaaa's change passes the type-check merged onto \`main\`, and is pushed to the fixing session's own queue ref, descending from aaaaaaaaa or carrying a \`Relands: ${A}\` line.`,
 		);
 		expect(both).toContain(
 			"- `x.test.ts`\n\nIt also failed the type-check twice, whose errors its log did not name",
@@ -744,7 +744,7 @@ describe("dropTicketFiler", () => {
 		expect(input).toContain("failed these files twice, which pass on `main`");
 		expect(input).toContain("- `x.test.ts`");
 		expect(input).toContain(
-			"- [ ] aaaaaaaaa's change passes each file above merged onto `main`, and is pushed to `queue/wt-1` again.",
+			`- [ ] aaaaaaaaa's change passes each file above merged onto \`main\`, and is pushed to the fixing session's own queue ref, descending from aaaaaaaaa or carrying a \`Relands: ${A}\` line.`,
 		);
 	});
 
@@ -799,7 +799,7 @@ describe("dropTicketFiler", () => {
 		expect(named).toContain("- `x.test.ts`");
 		expect(unnamed).toContain("failed the whole suite twice, naming no file");
 		expect(unnamed).toContain(
-			"- [ ] aaaaaaaaa's change passes the whole suite merged onto `main`, and is pushed to `queue/wt-1` again.",
+			`- [ ] aaaaaaaaa's change passes the whole suite merged onto \`main\`, and is pushed to the fixing session's own queue ref, descending from aaaaaaaaa or carrying a \`Relands: ${A}\` line.`,
 		);
 	});
 

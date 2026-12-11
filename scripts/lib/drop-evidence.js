@@ -1,4 +1,4 @@
-const { CUT_MARK, short } = require("./lander-git.js");
+const { CUT_MARK, RELANDS_TRAILER, short } = require("./lander-git.js");
 const { queueBranch } = require("./landing-refs.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { foldPostedText, scriptCommand } = require("./script-path.js");
@@ -208,10 +208,11 @@ function buildOwedPass({ files, typecheck }) {
 }
 
 /**
- * @param {Pick<import("./lander-records.js").Drop, "sha" | "name" | "cause">} d
+ * #7764
+ * @param {Pick<import("./lander-records.js").Drop, "sha" | "cause">} d
  */
-function buildDropAcceptance({ sha, name, cause }) {
-	return `${short(sha)}'s change${buildOwedClause(cause)} and is pushed to \`${queueBranch(name)}\` again.`;
+function buildDropAcceptance({ sha, cause }) {
+	return `${short(sha)}'s change${buildOwedClause(cause)} and is pushed to the fixing session's own queue ref, descending from ${short(sha)} or carrying a \`${RELANDS_TRAILER}: ${sha}\` line.`;
 }
 
 /** @param {import("./lander-records.js").Drop["cause"]} cause */
