@@ -13536,10 +13536,36 @@ function isLastpipeAssignment(word, spans) {
 function stripShellIn(st, w, spans) {
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
-	if (!isStdinShell(w, decodedWords(st.ws.slice(1), spans))) return null;
+	const args = decodedWords(st.ws.slice(1), spans);
+	if (!isStdinShell(w, args) && !isStdinSourced(w, args)) return null;
 	if (st.stdin !== null) return stripStdinShell(st, st.stdin, spans);
 	st.stdinScriptUnread = true;
 	return "done";
+}
+
+/**
+ * #7640
+ * @param {string} head @param {string[]} args
+ */
+const isStdinSourced = (head, args) => {
+	if (head !== "." && head !== "source") return false;
+	const file = sourcedFile(args);
+	return file !== null && STDIN_PATHS.has(file);
+};
+
+/**
+ * `source [-p path] [--] filename`: https://www.gnu.org/software/bash/manual/html_node/Bash-Builtins.html
+ * @param {string[]} args
+ * @returns {string | null}
+ */
+function sourcedFile(args) {
+	for (let at = 0; at < args.length; at++) {
+		const arg = entryAt(args, at, "source argument");
+		if (arg === "--") return args[at + 1] ?? null;
+		if (arg === "-p") at++;
+		else if (!arg.startsWith("-p")) return arg;
+	}
+	return null;
 }
 
 /**

@@ -184,6 +184,31 @@ describe("a script a shell reads from a cat pipe or a stdin path (#7530)", () =>
 	});
 });
 
+describe("a script . or source reads from a stdin path (#7640)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		". /dev/stdin <<<'gh x'",
+		"source /dev/stdin <<IN\ngh x\nIN",
+		"source -p /x -- /dev/fd/0 a <<<'gh x'",
+		"echo 'gh x' | . /proc/self/fd/0",
+	])("reads the script sourced from %j", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it("leaves a sourced file's own text to the file", () => {
+		expect(words(". f <<<'gh x'")).toEqual([". f"]);
+	});
+
+	it("marks the script unread where nothing readable feeds it", () => {
+		const unread = walkMap("cat f | . /dev/stdin", (c) =>
+			c.runs().some((r) => r.stdinScriptUnread === true),
+		);
+		expect(unread).toContain(true);
+	});
+});
+
 describe("a stdin a compound or a called function hands the shell inside it (#6660)", () => {
 	const words = (command: string) =>
 		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
