@@ -6549,7 +6549,7 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 		joinAt(parsed.joins, open) === JOIN.PIPE &&
 		!levels.some((l) => l.open === open && l.tail > tail);
 	if (isPiped(segIdx, segIdx))
-		return catPassedText(parsed, scope, segIdx - 1, calling) ?? inherited;
+		return pipedText(parsed, scope, segIdx - 1, calling) ?? inherited;
 	const def = definitionAround(parsed, segIdx);
 	for (const { open, tail } of levels) {
 		if (def && tail > def.end) break;
@@ -6567,30 +6567,46 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 }
 
 /**
- * #7530
+ * #7530, #7756
  * @param {Parsed} parsed
  * @param {Scope} scope
  * @param {number} feederIdx
  * @param {ReadonlySet<string>} calling
  * @returns {string | null}
  */
-function catPassedText(parsed, scope, feederIdx, calling) {
+function pipedText(parsed, scope, feederIdx, calling) {
 	if (feederIdx < 0) return null;
 	const { words, wi, redirs } = segmentWords(parsed, feederIdx);
-	const [head, ...args] = decodedWords(words.slice(wi), parsed.spans);
-	if (head == null || afterSlash(head) !== "cat" || !args.every(isCatPassing))
-		return null;
+	const [head, ...args] = words.slice(wi).map((w) => literal(w, parsed.spans));
+	if (head === undefined || !head.known) return null;
 	const redirects = parseRedirects(redirs, scope, () => "");
 	if (redirects.some((r) => r.fd === "1" || r.fd === "&")) return null;
+	const name = afterSlash(head.text);
+	if (shellDefinitions(parsed).definitions.some((d) => d.name === name))
+		return null;
+	if (name === "echo") return echoedText(args);
+	if (name !== "cat" || !args.every((a) => a.known && isCatPassing(a.text)))
+		return null;
 	return commandStdin(parsed, scope, { redirs, segIdx: feederIdx }, calling);
 }
 
-/** @param {string | null} arg */
+const ECHO_OPTIONS = /^-[neE]+$/;
+
+/**
+ * #7756
+ * @param {import("./shell-words.js").WordRead[]} args
+ * @returns {string | null}
+ */
+function echoedText(args) {
+	if (args.some((a) => !a.known || a.text.includes("\\"))) return null;
+	const at = args.findIndex((a) => !ECHO_OPTIONS.test(a.text));
+	const operands = at < 0 ? [] : args.slice(at);
+	return `${operands.map((a) => a.text).join(" ")}\n`;
+}
+
+/** @param {string} arg */
 const isCatPassing = (arg) =>
-	arg === "-" ||
-	arg === "-u" ||
-	arg === "--" ||
-	(arg !== null && STDIN_PATHS.has(arg));
+	arg === "-" || arg === "-u" || arg === "--" || STDIN_PATHS.has(arg);
 
 /**
  * @param {Parsed} parsed
