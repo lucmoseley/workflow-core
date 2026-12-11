@@ -272,7 +272,6 @@ module.exports = {
 	base,
 	slug,
 	list,
-	reportFile,
 	writeReport,
 	loadReport,
 	readReport,

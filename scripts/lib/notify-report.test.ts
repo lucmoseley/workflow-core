@@ -17,10 +17,9 @@ import {
 	openRun,
 	readReport,
 	readRun,
-	reportFile,
 	writeReport,
 } from "./notify-report.js";
-import { runRecordFile } from "./notify-report-testkit.ts";
+import { reportFile, runRecordFile } from "./notify-report-testkit.ts";
 
 const require = createRequire(__filename);
 const arbiterStore: typeof import("./arbiter-store.js") = require("./arbiter-store.js");

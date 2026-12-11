@@ -6,7 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configDirs, stateDir } from "./lib/arbiter-store.js";
 import { hostRoot } from "./lib/host-root.js";
-import { base, reportFile, writeReport } from "./lib/notify-report.js";
+import { base, writeReport } from "./lib/notify-report.js";
+import { reportFile } from "./lib/notify-report-testkit.ts";
 import { projectSlug } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process.js";
 

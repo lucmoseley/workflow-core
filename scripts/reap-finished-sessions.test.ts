@@ -13,8 +13,8 @@ import {
 	base as notifyBase,
 	readReport,
 	readRun,
-	reportFile,
 } from "./lib/notify-report.js";
+import { reportFile } from "./lib/notify-report-testkit.ts";
 import { projectSlug } from "./lib/project-slug.js";
 import type { Candidate, RunRecord } from "./lib/reaper.js";
 import { openedRecord, reap } from "./lib/reaper.js";
