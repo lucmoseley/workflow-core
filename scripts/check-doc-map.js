@@ -51,6 +51,7 @@ const {
 	VERDICT_MARKER,
 	readParentRevs,
 	primeHeadReads,
+	readMap: readMapText,
 	readMapTextAt,
 	LEDGER_ENTRY_CAP_BYTES,
 	PROSE_CAP_WORDS,
@@ -126,7 +127,7 @@ const generatorCommand = (name) =>
  * @typedef {{
  *   ctx: Ctx,
  *   root: string,
- *   underMaterialisedTree: (p: string) => string,
+ *   onDisk: (p: string) => string,
  *   mapPath: string,
  *   dataDir: string,
  *   text: string,
@@ -216,21 +217,26 @@ const splitByGrace = (items, dateItem) => {
 	return { inGrace, outOfGrace };
 };
 
-/** @param {Ctx} ctx */
-function resolveLocations(ctx) {
+/**
+ * @param {Ctx} ctx
+ * @param {string} root
+ */
+function resolveLocations(ctx, root) {
 	const rootFlag = ctx.value("--root");
 	const materialisedTree = rootFlag ? path.resolve(rootFlag) : null;
 	const underMaterialisedTree = (/** @type {string} */ p) =>
 		materialisedTree && !path.isAbsolute(p)
 			? path.join(materialisedTree, p)
 			: p;
+	const onDisk = (/** @type {string} */ p) =>
+		path.resolve(root, underMaterialisedTree(p));
 
 	const mapArg = ctx.args[0] || "docs/doc-map.md";
 	const mapPath = underMaterialisedTree(mapArg);
 	const dataDir = underMaterialisedTree(
 		ctx.value("--data-dir", path.dirname(mapArg)),
 	);
-	return { materialisedTree, underMaterialisedTree, mapPath, dataDir };
+	return { materialisedTree, underMaterialisedTree, onDisk, mapPath, dataDir };
 }
 
 /**
@@ -251,15 +257,11 @@ function skipOnConflict(ctx, root) {
 
 /**
  * @param {Ctx} ctx
+ * @param {string} root
  * @param {string} mapPath
  */
-function readMap(ctx, mapPath) {
-	let text;
-	try {
-		text = fs.readFileSync(mapPath, "utf8");
-	} catch (e) {
-		ctx.broken(`cannot read doc map at ${mapPath} — ${caught(e).message}`);
-	}
+function readMap(ctx, root, mapPath) {
+	const text = readMapText(ctx, root, mapPath);
 
 	const stamp = text.match(/^v\d+\.\d+ · .+$/m);
 	if (!stamp) ctx.broken(`no version stamp ("vN.N · <date>") in ${mapPath}`);
@@ -273,24 +275,28 @@ function readMap(ctx, mapPath) {
 
 /**
  * @param {Ctx} ctx
- * @param {{ dataDir: string, underMaterialisedTree: (p: string) => string }} where
+ * @param {{ dataDir: string, underMaterialisedTree: (p: string) => string, onDisk: (p: string) => string }} where
  */
-function readClassSidecar(ctx, { dataDir, underMaterialisedTree }) {
+function readClassSidecar(ctx, { dataDir, underMaterialisedTree, onDisk }) {
 	const inDataDir = path.join(dataDir, CLASSES_FILE);
 	const candidates = [
 		...new Set([inDataDir, underMaterialisedTree(`docs/${CLASSES_FILE}`)]),
 	];
-	const classesFile = candidates.find((f) => fs.existsSync(f)) || inDataDir;
-	let classesText;
-	try {
-		classesText = fs.readFileSync(classesFile, "utf8");
-	} catch (e) {
-		ctx.broken(
-			`cannot read the class sidecar at ${classesFile} — ${caught(e).message}. ` +
+	const sidecarRead = (/** @type {string} */ file) => ({
+		file,
+		got: readText(onDisk(file)),
+	});
+	const { file: classesFile, got } =
+		candidates.map(sidecarRead).find((r) => r.got.state !== "absent") ??
+		sidecarRead(inDataDir);
+	if (got.state !== "read")
+		return ctx.broken(
+			`cannot read the class sidecar at ${classesFile} — ` +
+				`${got.state === "absent" ? "no such file" : got.message}. ` +
 				"It is where every registered path lives, so no coverage " +
 				"conclusion was drawn.",
 		);
-	}
+	const classesText = got.data;
 	if (classesFile !== candidates[0])
 		ctx.say(
 			`\nno class sidecar in ${dataDir}, so coverage was read from the ` +
@@ -300,7 +306,7 @@ function readClassSidecar(ctx, { dataDir, underMaterialisedTree }) {
 	/** @type {unknown} */
 	let parsed = {};
 	try {
-		parsed = JSON.parse(/** @type {string} */ (classesText));
+		parsed = JSON.parse(classesText);
 	} catch (e) {
 		ctx.broken(`${classesFile} is not JSON — ${caught(e).message}`);
 	}
@@ -311,7 +317,7 @@ function readClassSidecar(ctx, { dataDir, underMaterialisedTree }) {
 	if (sidecarKeys.length === 0) ctx.broken(`${classesFile} holds no entries`);
 	return {
 		classesFile,
-		classesText: /** @type {string} */ (classesText),
+		classesText,
 		classesJson,
 		sidecarKeys,
 	};
@@ -368,10 +374,10 @@ function checkCoverage(r) {
 	const uncovered = tracked.filter((f) => !covered.some((test) => test(f)));
 	const missing = matchers.filter((m) => !tracked.some((f) => m.test(f)));
 	const dead = missing
-		.filter((m) => !entryPresentOnDisk(m.entry))
+		.filter((m) => !entryPresentOnDisk(root, m.entry))
 		.map((m) => m.entry);
 	const untracked = missing
-		.filter((m) => entryPresentOnDisk(m.entry))
+		.filter((m) => entryPresentOnDisk(root, m.entry))
 		.map((m) => m.entry);
 
 	const uncoveredSplit = splitByGrace(uncovered, buildFileAgeReader(root));
@@ -660,13 +666,14 @@ function checkRouteIds(r) {
 
 /**
  * @param {Ctx} ctx
+ * @param {(p: string) => string} onDisk
  * @param {string} dataFile
  * @param {Figure[]} figures
  */
-function readRestatements(ctx, dataFile, figures) {
+function readRestatements(ctx, onDisk, dataFile, figures) {
 	let restatementData = null;
 	try {
-		restatementData = loadRestatements(dataFile, {
+		restatementData = loadRestatements(onDisk(dataFile), {
 			allowEmpty: figures.length === 0,
 		});
 	} catch (e) {
@@ -683,10 +690,10 @@ function readRestatements(ctx, dataFile, figures) {
 
 /** @param {Run} r */
 function checkRestatements(r) {
-	const { ctx, text, mapPath, dataDir, resolvable } = r;
+	const { ctx, onDisk, text, mapPath, dataDir, resolvable } = r;
 	const dataFile = path.join(dataDir, DATA_FILES.restatements);
 	const figures = parseEntries(text, FIGURE_ID);
-	const restatementData = readRestatements(ctx, dataFile, figures);
+	const restatementData = readRestatements(ctx, onDisk, dataFile, figures);
 
 	/** @type {RestatedPath[]} */
 	const deadRestatements = [];
@@ -777,16 +784,13 @@ function checkLineLocators(r, { restatementData, figures }) {
  * @returns {{ entry: string, path: string, phrase: string }[]}
  */
 function collectDeadAnchors(r, { id, item }, anchorFileText) {
-	const { allTracked, underMaterialisedTree } = r;
+	const { allTracked, onDisk } = r;
 	if (typeof item.locator !== "string" || !item.locator.includes('"'))
 		return [];
 	const [file, other] = allTracked.filter(citationMatcher(item.path));
 	if (file === undefined || other !== undefined) return [];
 	if (!anchorFileText.has(file))
-		anchorFileText.set(
-			file,
-			fs.readFileSync(underMaterialisedTree(file), "utf8"),
-		);
+		anchorFileText.set(file, fs.readFileSync(onDisk(file), "utf8"));
 	const body = /** @type {string} */ (anchorFileText.get(file));
 	const quoted = /"([^"]+)"/g;
 	/** @type {{ entry: string, path: string, phrase: string }[]} */
@@ -828,7 +832,7 @@ function checkDeadAnchors(r, restatementData) {
 
 /** @param {Run} r */
 function readCitingFiles(r) {
-	const { classesJson, allTracked, underMaterialisedTree } = r;
+	const { classesJson, allTracked, onDisk } = r;
 	const refExempt = Object.entries(classesJson)
 		.filter(
 			([, v]) => /** @type {{ class?: unknown }} */ (v)?.class === BINARY_CLASS,
@@ -843,7 +847,7 @@ function readCitingFiles(r) {
 			continue;
 		let body;
 		try {
-			body = fs.readFileSync(underMaterialisedTree(file), "utf8");
+			body = fs.readFileSync(onDisk(file), "utf8");
 		} catch {
 			continue;
 		}
@@ -1096,11 +1100,12 @@ function objectOrAbsent(ctx, file, raw) {
 
 /**
  * @param {Ctx} ctx
+ * @param {(p: string) => string} onDisk
  * @param {string} dataDir
  */
-function readSupersededData(ctx, dataDir) {
+function readSupersededData(ctx, onDisk, dataDir) {
 	const supersededFile = path.join(dataDir, DATA_FILES.supersededNeedles);
-	const got = readJson(supersededFile);
+	const got = readJson(onDisk(supersededFile));
 	if (got.state === "unreadable")
 		ctx.broken(`superseded data file unreadable — ${got.message}`);
 	return {
@@ -1111,11 +1116,12 @@ function readSupersededData(ctx, dataDir) {
 
 /**
  * @param {Ctx} ctx
+ * @param {(p: string) => string} onDisk
  * @param {string} dataDir
  */
-function readVocabData(ctx, dataDir) {
+function readVocabData(ctx, onDisk, dataDir) {
 	const vocabFile = path.join(dataDir, DATA_FILES.retiredVocabulary);
-	const got = readJson(vocabFile);
+	const got = readJson(onDisk(vocabFile));
 	if (got.state === "unreadable")
 		ctx.broken(`retired-vocabulary data file unreadable — ${got.message}`);
 	return {
@@ -1241,9 +1247,13 @@ function figurePointerFaults(s) {
  * @param {{ restatementData: Restatements, figures: Figure[] }} sources
  */
 function checkPointerShapes(r, { restatementData, figures }) {
-	const { ctx, dataDir } = r;
-	const { supersededFile, supersededData } = readSupersededData(ctx, dataDir);
-	const { vocabFile, vocabData } = readVocabData(ctx, dataDir);
+	const { ctx, onDisk, dataDir } = r;
+	const { supersededFile, supersededData } = readSupersededData(
+		ctx,
+		onDisk,
+		dataDir,
+	);
+	const { vocabFile, vocabData } = readVocabData(ctx, onDisk, dataDir);
 
 	const pointerFaults = figures.flatMap((f) =>
 		figurePointerFaults({ f, restatementData, supersededData, vocabData }),
@@ -1546,9 +1556,9 @@ function checkNewEntryCap(r) {
  * @param {Figure[]} figures
  */
 function checkAdmissions(r, figures) {
-	const { ctx, root, text, mapPath, dataDir } = r;
+	const { ctx, root, onDisk, text, mapPath, dataDir } = r;
 	const admissionsFile = path.join(dataDir, DATA_FILES.admissions);
-	const got = readJson(admissionsFile);
+	const got = readJson(onDisk(admissionsFile));
 	if (got.state === "unreadable")
 		ctx.broken(`admissions data file unreadable — ${got.message}`);
 	const admissionsData = asObject(dataOrNull(got));
@@ -1872,13 +1882,13 @@ function loadClassesUnlessFaulted(
 	r,
 	{ badClasses, badReaders, malformedConsumes },
 ) {
-	const { ctx, classesFile } = r;
+	const { ctx, onDisk, classesFile } = r;
 	const classes =
 		badClasses.length > 0 ||
 		badReaders.unknown.length > 0 ||
 		malformedConsumes.length > 0
 			? null
-			: loadDocClasses(classesFile);
+			: loadDocClasses(onDisk(classesFile));
 	if (!classes)
 		ctx.say(
 			`\n${badClasses.length} unknown class token(s), ` +
@@ -2027,18 +2037,22 @@ runCheck({
 /** @param {Ctx} ctx */
 function runChecks(ctx) {
 	const root = process.cwd();
-	const { materialisedTree, underMaterialisedTree, mapPath, dataDir } =
-		resolveLocations(ctx);
+	const { materialisedTree, underMaterialisedTree, onDisk, mapPath, dataDir } =
+		resolveLocations(ctx, root);
 	skipOnConflict(ctx, root);
-	const { text, stamp, entries } = readMap(ctx, mapPath);
+	const { text, stamp, entries } = readMap(ctx, root, mapPath);
 	primeHeadReads(root, mapPath, markFileIn(dataDir));
-	const sidecar = readClassSidecar(ctx, { dataDir, underMaterialisedTree });
+	const sidecar = readClassSidecar(ctx, {
+		dataDir,
+		underMaterialisedTree,
+		onDisk,
+	});
 	const { allTracked, resolvable } = walkTree(ctx, root, materialisedTree);
 	/** @type {Run} */
 	const r = {
 		ctx,
 		root,
-		underMaterialisedTree,
+		onDisk,
 		mapPath,
 		dataDir,
 		text,

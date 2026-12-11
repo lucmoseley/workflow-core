@@ -231,14 +231,16 @@ const KNOWN_INCOMPLETE = "known incomplete";
 /**
  * @param {Ctx} ctx
  * @param {Marker[]} markers
- * @param {{dataDir: string, ageOf: (at: number) => number, sectionBEmpty: boolean}} opts
+ * @param {{root: string, dataDir: string, ageOf: (at: number) => number, sectionBEmpty: boolean}} opts
  * @returns {{markers: Marker[], census: {read: number, quiet: number, aged: number, raised: number}|null}}
  */
-function ageSidecar(ctx, markers, { dataDir, ageOf, sectionBEmpty }) {
+function ageSidecar(ctx, markers, { root, dataDir, ageOf, sectionBEmpty }) {
 	const file = path.join(dataDir, DATA_FILES.restatements);
 	let data;
 	try {
-		data = loadRestatements(file, { allowEmpty: sectionBEmpty });
+		data = loadRestatements(path.resolve(root, file), {
+			allowEmpty: sectionBEmpty,
+		});
 	} catch (e) {
 		const { code, message } = caught(e);
 		if (code === "ENOENT") return { markers, census: null };
@@ -431,10 +433,11 @@ runCheck({
 	usage: "node check-doc-map-markers.js [<doc-map.md>] [--data-dir <dir>]",
 	valueFlags: ["--data-dir"],
 	run(/** @type {Ctx} */ ctx) {
+		const root = process.cwd();
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
 		const dataDir = ctx.value("--data-dir", path.dirname(mapPath));
 
-		const text = readMap(ctx, mapPath);
+		const text = readMap(ctx, root, mapPath);
 		const sectionBEmpty = isSectionBEmpty(ctx, text, mapPath);
 
 		const registered = new Set(registerPaths(text));
@@ -454,6 +457,7 @@ runCheck({
 				prose.push(proseMarker(raw, where, ageing));
 
 		const { markers, census: sidecar } = ageSidecar(ctx, prose, {
+			root,
 			dataDir,
 			ageOf,
 			sectionBEmpty,

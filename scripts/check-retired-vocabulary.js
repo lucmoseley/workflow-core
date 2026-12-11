@@ -74,13 +74,14 @@ function phrasesOn(list, text) {
 
 /**
  * @param {Ctx} ctx
+ * @param {string} root
  * @param {string} dataFile
  * @param {boolean} allowEmpty
  * @returns {Record<string, import("./lib/doc-map").RetiredVocabularyEntry>}
  */
-function loadVocab(ctx, dataFile, allowEmpty) {
+function loadVocab(ctx, root, dataFile, allowEmpty) {
 	try {
-		return loadRetiredVocabulary(dataFile, { allowEmpty });
+		return loadRetiredVocabulary(path.resolve(root, dataFile), { allowEmpty });
 	} catch (e) {
 		return ctx.broken(
 			e instanceof Error && caught(e).code === "ENOENT"
@@ -204,10 +205,10 @@ function scanList({ file, lines, skip }, list, tally) {
 }
 
 /**
- * @param {{files: string[], mapRel: string, lists: PhraseList[]}} at
+ * @param {{root: string, files: string[], mapRel: string, lists: PhraseList[]}} at
  * @returns {Tally}
  */
-function scanFiles({ files, mapRel, lists }) {
+function scanFiles({ root, files, mapRel, lists }) {
 	/** @type {Tally} */
 	const tally = {
 		hits: [],
@@ -217,7 +218,7 @@ function scanFiles({ files, mapRel, lists }) {
 		allowed: 0,
 	};
 	for (const file of files) {
-		const lines = readTextLines(file);
+		const lines = readTextLines(root, file);
 		if (!lines) continue;
 		const skip = mapSkipLine(file, lines, mapRel, { sectionB: true });
 		for (const list of lists) scanList({ file, lines, skip }, list, tally);
@@ -277,7 +278,7 @@ runCheck({
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
 		const mapRel = repoRelative(root, mapPath);
 
-		const text = readMap(ctx, mapPath);
+		const text = readMap(ctx, root, mapPath);
 
 		const scope = scanScope(ctx, {
 			text,
@@ -293,7 +294,7 @@ runCheck({
 
 		const dataFile = path.join(dataDir, DATA_FILES.retiredVocabulary);
 		const figures = parseEntries(text, FIGURE_ID);
-		const vocabData = loadVocab(ctx, dataFile, figures.length === 0);
+		const vocabData = loadVocab(ctx, root, dataFile, figures.length === 0);
 
 		assertDataIdsKnown(ctx, vocabData, figures, dataFile);
 
@@ -302,6 +303,7 @@ runCheck({
 		const { lists, unscanned } = buildLists(vocabData);
 
 		const { hits, anchorNotes, pinNotes, wholeFileNotes, allowed } = scanFiles({
+			root,
 			files,
 			mapRel,
 			lists,
