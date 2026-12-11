@@ -527,6 +527,19 @@ describe("check-orphaned-edits", () => {
 		expect(readFilings()).toEqual([]);
 	});
 
+	it("names only the last stderr line of a failed filing, on its one triage line", async () => {
+		dirty("a.txt", 30);
+		const bin = path.join(sb.dir, "bin", "wordy-filer.js");
+		fs.writeFileSync(
+			bin,
+			'console.error("warning: slow\\ngh: offline"); process.exit(1);\n',
+		);
+		vi.stubEnv("WFC_ORPHAN_FILER", bin);
+		const { out } = await run();
+		expect(out).toContain("filing failed, retried next run: gh: offline");
+		expect(out).not.toContain("warning: slow");
+	});
+
 	it("never retries a filing whose filer exited 0 naming no issue, where a Filed line records its URL", async () => {
 		dirty("a.txt", 30);
 		const bin = path.join(sb.dir, "bin", "mute-filer.js");
@@ -534,7 +547,7 @@ describe("check-orphaned-edits", () => {
 		vi.stubEnv("WFC_ORPHAN_FILER", bin);
 		const r = await run();
 		expect(r.out).toContain(
-			"filing interrupted, not retried — search the tracker: the filer exited 0 but printed no Filed #<n> line",
+			"filing interrupted, not retried — search the tracker: file-issue.js exited 0 but printed no Filed #<n> line",
 		);
 		expect(r.status).toBe(0);
 	});
