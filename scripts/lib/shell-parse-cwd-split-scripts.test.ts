@@ -688,6 +688,52 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		[";", "f() { :; ( cd() { :; } ); }; f; cd /tmp"],
+		[
+			"a case clause's ;;",
+			"f() { case x in y) :;; x) ( cd() { :; } );; esac; }; f; cd /tmp",
+		],
+		["a newline", "f() { :\n( cd() { :; } ); }; f; cd /tmp"],
+		["&&", "f() { : && ( cd() { :; } ); }; f; cd /tmp"],
+		["||", "f() { : || ( cd() { :; } ); }; f; cd /tmp"],
+		["|", "f() { : | ( cd() { :; } ); }; f; cd /tmp"],
+		["|&", "f() { : |& ( cd() { :; } ); }; f; cd /tmp"],
+		["&", "f() { : & ( cd() { :; } ); }; f; cd /tmp"],
+		["(", "f() { ( ( cd() { :; } ) ); }; f; cd /tmp"],
+		[
+			"a case pattern's )",
+			"f() { case x in x) ( cd() { :; } );; esac; }; f; cd /tmp",
+		],
+		["a backtick", "f() { x=`( cd() { :; } )`; }; f; cd /tmp"],
+		["!", "f() { ! ( cd() { :; } ); }; f; cd /tmp"],
+		["$", "f() { x=$( cd() { :; } ); }; f; cd /tmp"],
+		["<", "f() { cat <( cd() { :; } ); }; f; cd /tmp"],
+		[">", "f() { tee >( cd() { :; } ); }; f; cd /tmp"],
+	])("reads a ( after %s as a subshell (#7352)", (_, lead) => {
+		expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+	});
+
+	it.each([
+		["a word", "f() { echo ( cd() { :; } ); }; f; cd /tmp"],
+		["a redirect's &", "f() { echo 2>& ( cd() { :; } ); }; f; cd /tmp"],
+	])(
+		"reads a ( after %s, a line bash refuses, as no subshell (#7352)",
+		(_, lead) => {
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		["a substitution's )", "f() { x=$(:) ( cd() { :; } ); }; f; cd /tmp"],
+		["$$", "f() { echo $$( cd() { :; } ); }; f; cd /tmp"],
+	])(
+		"reads a ( after %s, a line bash refuses, as a subshell (#7352)",
+		(_, lead) => {
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
+
+	it.each([
 		"cd() { :; } & cd /tmp",
 		"function cd { :; } & cd /tmp",
 		"cd() { :; } | cat; cd /tmp",
