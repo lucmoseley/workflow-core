@@ -1,11 +1,5 @@
-import type { ChildProcess } from "node:child_process";
 import { keptSpawn } from "./kept-spawn.js";
-
-export const exitCodeOf = (child: ChildProcess) =>
-	new Promise<number | null>((resolve, reject) => {
-		child.on("error", reject);
-		child.on("exit", resolve);
-	});
+import { exitCodeOf } from "./process-fixture.ts";
 
 export const startNode = (code: string, env: Record<string, string>) =>
 	keptSpawn("concurrent").spawn(process.execPath, ["-e", code], {
