@@ -1000,6 +1000,32 @@ describe("the filing declarations (#4796)", () => {
 		expect(readCreates()).toEqual([]);
 	});
 
+	it("refuses a case that is the result of a tracker read, naming why (#7673)", () => {
+		setUp();
+		seatTranscript({
+			type: "assistant",
+			uuid: "a-read",
+			message: {
+				content: [
+					{
+						type: "tool_use",
+						id: "toolu_1",
+						name: "Bash",
+						input: { command: "gh issue view 5" },
+					},
+				],
+			},
+		});
+		const r = run(
+			declaring([
+				"--fault-signature",
+				sigFile(buildRegexSig("is held by session")),
+			]),
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("only reads the tracker");
+	});
+
 	it("refuses a regex scoped to subagents against a main-session case", () => {
 		setUp();
 		seatTranscript();
