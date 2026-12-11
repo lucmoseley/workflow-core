@@ -904,7 +904,7 @@ describe("the census rows it reads", () => {
 		reword();
 		const reason = readDenyReason("gh issue close 12", lined);
 		expect(reason).toContain(
-			"This close leaves census rows its commits expired: gh issue close 12\n\n#12's commits changed",
+			"This close leaves census anchors its commits expired: gh issue close 12\n\n#12's commits changed",
 		);
 		expect(reason).toContain(`  ${guardRel}\n`);
 		expect(reason).toContain(`--rebaseline --only ${guardRel}`);
