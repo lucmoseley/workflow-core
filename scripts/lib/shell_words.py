@@ -12,12 +12,20 @@ VALUED_FLAGS_OF_WRAPPER = {
     "timeout": ("-k", "-s"),
     "nice": ("-n",),
     "ionice": ("-c", "-n", "-p"),
+    "sudo": ("-u", "-g", "-c", "-C", "-D", "-p", "-r", "-t", "-U", "-R", "-T")
+    + ("--user", "--group", "--close-from", "--chdir", "--host", "--prompt")
+    + ("--role", "--type", "--other-user", "--chroot", "--command-timeout")
+    + ("--login-class",),
 }
 WRAPPERS_WITH_OPERAND = ("timeout",)
 SHELLS = ("bash", "sh")
 VALUED_SHELL_OPTIONS = ("-o", "+o", "-O", "+O", "--rcfile", "--init-file")
 INTERPRETERS = ("node", "bash")
-VALUED_GIT_OPTIONS = ("-C", "-c")
+VALUED_GIT_OPTIONS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace") + (
+    "--config-env",
+    "--attr-source",
+    "--shallow-file",
+)
 BG_RUN = "bg-run.sh"
 LAUNCHER = "resolve-core.js"
 HEREDOC = re.compile(r"<<-?[ \t]*\\?(['\"]?)([^\s'\"\\;&|()<>]+)\1")
@@ -30,24 +38,48 @@ class _UnterminatedError(Exception):
 
 
 def commands(cmd):
+    lexer = _lexed(cmd)
+    if lexer is None:
+        return []
+    return [inner for words in lexer.out for inner in _inline_scripts(words)]
+
+
+def heredocs(cmd):
+    lexer = _lexed(cmd)
+    if lexer is None:
+        return []
+    bodies = [body for _, _, body in lexer.bodies]
+    for words in lexer.out:
+        payload = _inline_payload(words)
+        if payload is not None:
+            bodies += heredocs(payload)
+    return bodies
+
+
+def _lexed(cmd):
     lexer = _Lexer(cmd)
     try:
         lexer.parse(0, inner=False)
     except _UnterminatedError as error:
         expected(error, "an unterminated quote or substitution runs no command")
-        return []
-    return [inner for words in lexer.out for inner in _inline_scripts(words)]
+        return None
+    return lexer
 
 
 def _inline_scripts(words):
+    payload = _inline_payload(words)
+    return [words] if payload is None else commands(payload)
+
+
+def _inline_payload(words):
     run = from_program(words)
     if run[:1] and os.path.basename(run[0]) in SHELLS:
         options = run[1:]
         while options[1:] and options[0].startswith(("-", "+")):
             if short_flag_cluster(options[0], "c"):
-                return commands(options[1])
+                return options[1]
             options = options[2:] if options[0] in VALUED_SHELL_OPTIONS else options[1:]
-    return [words]
+    return None
 
 
 def short_flag_cluster(word, letter):
@@ -79,6 +111,16 @@ def from_program(words):
     return words
 
 
+def git_subcommand(words):
+    words = from_program(words)
+    if not words or os.path.basename(words[0]) != "git":
+        return []
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:] if rest[0] in VALUED_GIT_OPTIONS else rest[1:]
+    return rest
+
+
 def script_args(words, name):
     words = from_program(words)
     if words[:1] and os.path.basename(words[0]) in INTERPRETERS:
@@ -90,21 +132,12 @@ def script_args(words, name):
     return None
 
 
-def git_subcommand(words):
-    words = from_program(words)
-    if words[:1] != ["git"]:
-        return []
-    rest = words[1:]
-    while rest and rest[0].startswith("-"):
-        rest = rest[2:] if rest[0] in VALUED_GIT_OPTIONS else rest[1:]
-    return rest
-
-
 class _Lexer:
     def __init__(self, cmd):
         self.cmd = cmd
         self.out = []
         self.delims = []
+        self.bodies = []
 
     def parse(self, i, *, inner):
         cmd = self.cmd
@@ -175,7 +208,7 @@ class _Lexer:
                 text, i = self.ansi_quoted(i + 2)
                 word = (word or "") + text
             elif ch == "$" and (j := self.expansion_end(i)) is not None:
-                word = (word or "") + cmd[i:j]
+                word = (word or "") + self.without_bodies(i, j)
                 i = j
             else:
                 word = (word or "") + ch
@@ -197,7 +230,7 @@ class _Lexer:
                     text.append(nxt if nxt in '$`"\\' else ch + nxt)
                 i += 2
             elif ch == "$" and (j := self.expansion_end(i)) is not None:
-                text.append(cmd[i:j])
+                text.append(self.without_bodies(i, j))
                 i = j
             else:
                 text.append(ch)
@@ -240,13 +273,27 @@ class _Lexer:
             i += 1
         return i
 
+    def without_bodies(self, i, j):
+        pieces = []
+        for start, end, _ in self.bodies:
+            if i <= start and end <= j:
+                pieces.append(self.cmd[i:start])
+                i = end
+        pieces.append(self.cmd[i:j])
+        return "".join(pieces)
+
     def past_heredocs(self, i):
         cmd = self.cmd
         for delim in self.delims:
+            start = body_end = i
             while i < len(cmd):
                 nl = cmd.find("\n", i)
+                body_end = i
                 line, i = (cmd[i:], len(cmd)) if nl < 0 else (cmd[i:nl], nl + 1)
                 if line.strip() == delim:
                     break
+            else:
+                body_end = i
+            self.bodies.append((start, i, cmd[start:body_end]))
         self.delims = []
         return i
