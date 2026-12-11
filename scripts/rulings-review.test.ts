@@ -1,0 +1,116 @@
+// @vitest-environment node
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import { runInProcess } from "./lib/run-in-process.js";
+
+const SCRIPT = path.join(__dirname, "rulings-review.js");
+
+let dir: string;
+beforeEach(() => {
+	dir = fs.realpathSync(mkScratchDir("rulings-review-"));
+	initGitRepo(dir, path.join(dir, ".git", "no-hooks"));
+});
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+const git = (...a: string[]) =>
+	execFileSync("git", a, { cwd: dir, encoding: "utf8" }).trim();
+
+const buildEntry = (id: string, over: object) => ({
+	id,
+	kind: "ruling",
+	class: "binding",
+	statement: `statement of ${id}`,
+	wordsKind: "founder-words",
+	confirmed: true,
+	source: "acme/widgets#387",
+	date: "2026-12-01",
+	governs: [],
+	keys: [],
+	status: "in-force",
+	...over,
+});
+
+const seed = (entries: object[]) => {
+	fs.mkdirSync(path.join(dir, ".claude", "rulings"), { recursive: true });
+	fs.writeFileSync(
+		path.join(dir, ".claude", "rulings", "register.jsonl"),
+		entries.map((e) => `${JSON.stringify(e)}\n`).join(""),
+	);
+	fs.writeFileSync(path.join(dir, "guide.html"), "<p>no arch</p>\n");
+	fs.writeFileSync(path.join(dir, "other.md"), "x\n");
+	git("add", "-A");
+	git("commit", "-qm", "seed");
+	return git("rev-parse", "HEAD");
+};
+
+const review = (args: string[]) =>
+	runInProcess(SCRIPT, args, {
+		cwd: dir,
+		env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+	});
+
+describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
+	it("hands over each entry governing a path the diff touches, and each a trailer names", () => {
+		const base = seed([
+			buildEntry("R1", {
+				governs: ["guide.html"],
+				statement: 'Lying-down moves say "low back stays down, no arch".',
+			}),
+			buildEntry("R2", { keys: [] }),
+			buildEntry("R3", { governs: ["elsewhere.md"] }),
+		]);
+		fs.writeFileSync(path.join(dir, "guide.html"), "<p>body straight</p>\n");
+		git("add", "-A");
+		git("commit", "-qm", "Rebuild the card\n\nRulings: R1, R2");
+		const r = review([base]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			'R1 (binding; governs: guide.html) — "Lying-down moves say "low back stays down, no arch"."',
+		);
+		expect(r.stdout).toContain("R2 (binding) —");
+		expect(r.stdout).not.toContain("R3");
+	});
+
+	it("reads an uncommitted tree against the start point, before the commit exists", () => {
+		const base = seed([buildEntry("R1", { governs: ["guide.html"] })]);
+		fs.writeFileSync(path.join(dir, "guide.html"), "<p>changed</p>\n");
+		git("add", "guide.html");
+		const tree = git("write-tree");
+		const r = review([base, tree]);
+		expect(r.stdout).toContain("R1 (binding; governs: guide.html)");
+	});
+
+	it("names a departure the trailer records", () => {
+		const base = seed([
+			buildEntry("R1", { class: "evidence", governs: ["guide.html"] }),
+		]);
+		fs.writeFileSync(path.join(dir, "guide.html"), "<p>changed</p>\n");
+		git("add", "-A");
+		git(
+			"commit",
+			"-qm",
+			"Edit\n\nRulings: R1 departed — modified: the page is a list now",
+		);
+		expect(review([base]).stdout).toContain(
+			"Departs from R1 (modified): the page is a list now",
+		);
+	});
+
+	it("says there is nothing to check where nothing governs the diff", () => {
+		const base = seed([buildEntry("R1", { governs: ["guide.html"] })]);
+		fs.writeFileSync(path.join(dir, "other.md"), "y\n");
+		git("add", "-A");
+		git("commit", "-qm", "Edit other");
+		expect(review([base]).stdout).toContain(
+			"No rulings-register entry governs the paths this diff touches",
+		);
+	});
+
+	it("says the register is inert where it holds no in-force entry", () => {
+		const base = seed([]);
+		expect(review([base]).stdout).toContain("holds no in-force entry");
+	});
+});

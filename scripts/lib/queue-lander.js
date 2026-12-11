@@ -1987,7 +1987,8 @@ function stepOrEnd(s) {
  * @property {(ticket: number, d: Drop, landed: Carriage|null,
  *   ports: {isClaimed: (n: number) => boolean,
  *   say: (line: string) => void}) => void} closeCitedTickets
- * @property {(sha: string, files: readonly string[]) => string} fileBaseRed
+ * @property {(sha: string, files: readonly string[]) =>
+ *   import("./queue-issue.js").FiledIssue} fileBaseRed
  * @property {(n: number) => "open" | "closed"} stateOf
  * @typedef {"take" | "land" | "drop" | "settle" | "close"} LanderEvent
  * @typedef {"working" | "stopped"} OwningSessionState
@@ -2671,8 +2672,6 @@ function testIsolated(deps, { runs, files, pass }, run) {
 	}, run);
 }
 
-const FILED = /#(\d+)/;
-
 /**
  * @param {BatchDeps} deps
  * @param {string} sha
@@ -2684,10 +2683,9 @@ function fileBaseRed(deps, sha, files, run) {
 	const { say = noop } = deps;
 	const baseFiled = [...run.baseFiled, baseKey(sha, files)];
 	try {
-		const line = deps.tracker.fileBaseRed(sha, files);
+		const { line, n } = deps.tracker.fileBaseRed(sha, files);
 		say(line);
-		const n = Number(FILED.exec(line)?.[1]);
-		return { ...run, baseFiled, baseTicket: Number.isInteger(n) ? n : null };
+		return { ...run, baseFiled, baseTicket: n };
 	} catch (err) {
 		if (isTransientFault(err)) throw err;
 		say(

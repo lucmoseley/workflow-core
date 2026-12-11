@@ -48,7 +48,7 @@ def heredocs(cmd):
     lexer = _lexed(cmd)
     if lexer is None:
         return []
-    bodies = [body for _, _, body in lexer.bodies]
+    bodies = list(lexer.bodies)
     for words in lexer.out:
         payload = _inline_payload(words)
         if payload is not None:
@@ -59,7 +59,7 @@ def heredocs(cmd):
 def _lexed(cmd):
     lexer = _Lexer(cmd)
     try:
-        lexer.parse(0, inner=False)
+        lexer.parse(0, closer=None)
     except _UnterminatedError as error:
         expected(error, "an unterminated quote or substitution runs no command")
         return None
@@ -138,8 +138,9 @@ class _Lexer:
         self.out = []
         self.delims = []
         self.bodies = []
+        self.cuts = []
 
-    def parse(self, i, *, inner):
+    def parse(self, i, *, closer):
         cmd = self.cmd
         words, word = [], None
 
@@ -164,7 +165,7 @@ class _Lexer:
             elif ch == "\n":
                 end_command()
                 i = self.past_heredocs(i + 1)
-            elif ch == ")" and inner:
+            elif ch == closer:
                 end_command()
                 return i + 1
             elif cmd.startswith("((", i) and word is None:
@@ -207,13 +208,13 @@ class _Lexer:
             elif cmd.startswith("$'", i):
                 text, i = self.ansi_quoted(i + 2)
                 word = (word or "") + text
-            elif ch == "$" and (j := self.expansion_end(i)) is not None:
-                word = (word or "") + self.without_bodies(i, j)
-                i = j
+            elif ch in "$`" and (found := self.expansion(i, quoted=False)):
+                text, i = found
+                word = (word or "") + text
             else:
                 word = (word or "") + ch
                 i += 1
-        if inner:
+        if closer:
             raise _UnterminatedError
         end_command()
         return i
@@ -229,9 +230,9 @@ class _Lexer:
                 if nxt != "\n":
                     text.append(nxt if nxt in '$`"\\' else ch + nxt)
                 i += 2
-            elif ch == "$" and (j := self.expansion_end(i)) is not None:
-                text.append(self.without_bodies(i, j))
-                i = j
+            elif ch in "$`" and (found := self.expansion(i, quoted=True)):
+                piece, i = found
+                text.append(piece)
             else:
                 text.append(ch)
                 i += 1
@@ -252,19 +253,71 @@ class _Lexer:
                 i += 1
         raise _UnterminatedError
 
-    def expansion_end(self, i):
+    def expansion(self, i, *, quoted):
         cmd = self.cmd
         if cmd.startswith("$((", i):
-            return self.arith_end(i + 3)
+            j = self.arith_end(i + 3)
+            return cmd[i:j], j
         if cmd.startswith("$(", i):
-            return self.parse(i + 2, inner=True)
+            j = self.parse(i + 2, closer=")")
+            return self.without_bodies(i, j), j
+        if cmd.startswith("`", i):
+            return self.backtick(i + 1, quoted)
         if cmd.startswith("${", i):
-            depth, j = 1, i + 2
-            while j < len(cmd) and depth:
-                depth += {"{": 1, "}": -1}.get(cmd[j], 0)
-                j += 1
-            return j
+            return self.parameter(i + 2, quoted)
         return None
+
+    def backtick(self, i, quoted):
+        cmd, body = self.cmd, []
+        unescaped = '$`\\"' if quoted else "$`\\"
+        while i < len(cmd) and cmd[i] != "`":
+            if cmd[i] == "\\" and i + 1 < len(cmd) and cmd[i + 1] in unescaped:
+                body.append(cmd[i + 1])
+                i += 2
+            else:
+                body.append(cmd[i])
+                i += 1
+        if i == len(cmd):
+            raise _UnterminatedError
+        inner = _Lexer("".join(body))
+        inner.parse(0, closer=None)
+        self.out += inner.out
+        self.bodies += inner.bodies
+        return "`" + inner.without_bodies(0, len(inner.cmd)) + "`", i + 1
+
+    def parameter(self, i, quoted):
+        cmd, text, single = self.cmd, ["${"], False
+        while i < len(cmd):
+            ch = cmd[i]
+            if ch == "}" and not single:
+                text.append(ch)
+                return "".join(text), i + 1
+            if ch == "'" and not quoted:
+                j = cmd.find("'", i + 1)
+                if j < 0:
+                    raise _UnterminatedError
+                text.append(cmd[i : j + 1])
+                i = j + 1
+            elif ch == "'":
+                single = not single
+                text.append(ch)
+                i += 1
+            elif ch in "$`" and (
+                found := self.expansion(i, quoted=quoted and ch == "$")
+            ):
+                piece, i = found
+                text.append(piece)
+            elif ch == '"' and not single:
+                _, j = self.double_quoted(i + 1)
+                text.append(self.without_bodies(i, j))
+                i = j
+            elif ch == "\\" and not single:
+                text.append(cmd[i : i + 2])
+                i += 2
+            else:
+                text.append(ch)
+                i += 1
+        raise _UnterminatedError
 
     def arith_end(self, i):
         depth, cmd = 2, self.cmd
@@ -275,7 +328,7 @@ class _Lexer:
 
     def without_bodies(self, i, j):
         pieces = []
-        for start, end, _ in self.bodies:
+        for start, end in self.cuts:
             if i <= start and end <= j:
                 pieces.append(self.cmd[i:start])
                 i = end
@@ -294,6 +347,7 @@ class _Lexer:
                     break
             else:
                 body_end = i
-            self.bodies.append((start, i, cmd[start:body_end]))
+            self.bodies.append(cmd[start:body_end])
+            self.cuts.append((start, i))
         self.delims = []
         return i
