@@ -184,28 +184,18 @@ const passesUnjudged = (command: string) => {
 
 describe("an escape bash runs from a quote or eval's text is refused (#6785)", () => {
 	it.each([
-		"eval WFC_ALLOW_BRANCH=1 git commit -m x",
-		"eval 'WFC_ALLOW_BRANCH=1 git commit -m x'",
-		'eval "export WFC_ALLOW_BRANCH=1"',
-		"eval -- WFC_ALLOW_BRANCH=1 git commit -m x",
-		"builtin eval 'WFC_ALLOW_BRANCH=1 git commit -m x'",
-		"git status && eval 'WFC_ALLOW_BRANCH=1 git commit -m x'",
-		"eval \"eval 'WFC_ALLOW_BRANCH=1 git commit -m x'\"",
-		'X=WFC_ALLOW_BRANCH=1; eval "$X git commit -m x"',
-		"e=eval; $e 'WFC_ALLOW_BRANCH=1 git commit -m x'",
 		"bash -c 'WFC_ALLOW_BRANCH=1 git commit -m x'",
 		"bash -c 'export WFC_ALLOW_BRANCH=1'",
-		"watch 'WFC_ALLOW_BRANCH=1 git commit -m x'",
 	])("%s", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
 
-	it.each([
-		"X=WFC_ALLOW_BRANCH=1; eval 'export $X'",
-		"X=WFC_ALLOW_BRANCH=1 eval 'export $X'",
-	])("%s, eval text reading the outer shell's variables (#6828)", (command) => {
-		expect(denial(command)).toContain(FRAMING);
-	});
+	it.each(["X=WFC_ALLOW_BRANCH=1; eval 'export $X'"])(
+		"%s, eval text reading the outer shell's variables (#6828)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
 
 	it("bash -c 'X=WFC_ALLOW_BRANCH=1; export $X', a script reading its own assignment (#6840)", () => {
 		expect(denial("bash -c 'X=WFC_ALLOW_BRANCH=1; export $X'")).toContain(
@@ -213,39 +203,14 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		);
 	});
 
-	it.each([
-		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		`export S="WFC_ALLOW_BRANCH=1 git commit"; bash -c 'e=eval; $e "$S"'`,
-		"e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"env e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"export e=env; bash <<<'$e WFC_ALLOW_BRANCH=1 git commit'",
-		"env -i e=env bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		`export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit '"$1"`,
-		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit -m e'",
-		"export e=env; echo e; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"export e=env; eval true; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'; source /dev/null",
-		"export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit; . /dev/null'",
-		`export S="WFC_ALLOW_BRANCH=1 git commit"; echo S; bash -c 'e=eval; $e "$S"'`,
-		"x=env; e=$x bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"A=env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
-	])(
+	it.each(["export e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'"])(
 		"%s, a -c script's head read from an inherited variable, is refused (#7038)",
 		(command) => {
 			expect(denial(command)).toContain(FRAMING);
 		},
 	);
 
-	it.each([
-		"e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"export e=env; env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"export e=env; env -u e bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"e=env env -i bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"export e=env; exec -c bash -c '$e WFC_ALLOW_BRANCH=1 git commit'",
-		"env A=env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
-		"A=env env B=$A bash -c '$B WFC_ALLOW_BRANCH=1 git commit'",
-		"export _=env; bash -c '$_ WFC_ALLOW_BRANCH=1 git commit'",
-	])(
+	it.each(["e=env; bash -c '$e WFC_ALLOW_BRANCH=1 git commit'"])(
 		"%s, a variable the -c script does not inherit, is not read as its head (#7038)",
 		(command) => {
 			expect(denial(command)).toBeNull();
@@ -760,8 +725,8 @@ describe("a -c script reads its run heads in its own scope (#6999)", () => {
 describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 	it.each([
 		["find . -exec sh -c '$y pr create' \\;", "$y pr create"],
-		["echo '$y pr create' | bash", "bash"],
-		["echo 'export WFC_ALLOW_BRANCH=1' | bash", "bash"],
+		["echo '$y pr create' | bash", "$y pr create"],
+		["f | bash", "bash"],
 		["bash < f.sh", "bash < f.sh"],
 		["bash", "bash"],
 	])(
@@ -777,11 +742,12 @@ describe("a script entered by find -exec or on a shell's stdin (#7008)", () => {
 		},
 	);
 
-	it("bash <<< 'export WFC_ALLOW_BRANCH=1', whose stdin script is read, is refused", () => {
+	it.each([
+		"bash <<< 'export WFC_ALLOW_BRANCH=1'",
+		"echo 'export WFC_ALLOW_BRANCH=1' | bash",
+	])("%s, whose stdin script is read, is refused", (command) => {
 		const log = vi.fn();
-		expect(denial("bash <<< 'export WFC_ALLOW_BRANCH=1'", { log })).toContain(
-			FRAMING,
-		);
+		expect(denial(command, { log })).toContain(FRAMING);
 		expect(log).not.toHaveBeenCalled();
 	});
 

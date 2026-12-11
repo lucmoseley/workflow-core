@@ -138,7 +138,7 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 	it.each([
 		"bash -c \"f() { bash; }; f\" <<<'gh x'",
 		"bash -c \"cat | bash\" <<<'gh x'",
-		"bash -c \"echo | bash\" <<<'gh x'",
+		"bash -c \"f | bash\" <<<'gh x'",
 		"bash -c \"bash <&0\" <<<'gh x'",
 		"bash -c \"bash 0<&0\" <<<'gh x'",
 		"bash -c \"bash </dev/stdin\" <<<'gh x'",
