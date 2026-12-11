@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ignoreFailure } = require("./lib/caught.js");
 const { dataOrNull, dataOrThrow, readText } = require("./lib/file-read.js");
@@ -128,12 +129,7 @@ function buildHostPorts(root) {
 		},
 		removeShim: (rel) => fs.rmSync(path.join(root, rel), { force: true }),
 		readExclude: () => dataOrThrow(readText(exclude)) ?? "",
-		writeExclude: (text) => {
-			fs.mkdirSync(path.dirname(exclude), { recursive: true });
-			const tmp = `${exclude}.${process.pid}.tmp`;
-			fs.writeFileSync(tmp, text);
-			fs.renameSync(tmp, exclude);
-		},
+		writeExclude: (text) => writeFileAtomic(exclude, text, { mkdir: true }),
 	};
 }
 

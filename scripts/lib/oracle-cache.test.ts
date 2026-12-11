@@ -588,3 +588,27 @@ describe("an unwritable config dir", () => {
 		expect(fake.spawns()).toBe(1);
 	});
 });
+
+describe("the cache sweep", () => {
+	it("removes an old aside a killed writer left, beside an old entry, and keeps a fresh one", () => {
+		const aside = path.join(
+			dir,
+			".wfc-oracle-cache-dead.json.99999999.0a1b2c3d.tmp",
+		);
+		const entry = path.join(dir, "wfc-oracle-cache-dead.json");
+		const old = new Date(Date.now() - 60 * 60 * 1000);
+		for (const f of [aside, entry]) {
+			fs.writeFileSync(f, "{}");
+			fs.utimesSync(f, old, old);
+		}
+		const fresh = path.join(
+			dir,
+			".wfc-oracle-cache-live.json.99999999.0a1b2c3d.tmp",
+		);
+		fs.writeFileSync(fresh, "{}");
+		write("sweep-trigger", "raw");
+		expect(fs.existsSync(fresh)).toBe(true);
+		expect(fs.existsSync(aside)).toBe(false);
+		expect(fs.existsSync(entry)).toBe(false);
+	});
+});

@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { parseJsonl, readJsonl } = require("./jsonl.js");
 const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
@@ -168,7 +169,7 @@ function archive(root, store, dropped) {
 				.map((row) => JSON.stringify(row)),
 		),
 	];
-	fs.writeFileSync(file, lines.length > 0 ? `${lines.join("\n")}\n` : "");
+	writeFileAtomic(file, lines.length > 0 ? `${lines.join("\n")}\n` : "");
 }
 
 /**
@@ -240,7 +241,7 @@ function append(
 		const lines = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
 		if (lines.length > pruneAt) {
 			archive(root, store, lines.slice(0, -keep));
-			fs.writeFileSync(file, `${lines.slice(-keep).join("\n")}\n`);
+			writeFileAtomic(file, `${lines.slice(-keep).join("\n")}\n`);
 		}
 	});
 	return true;

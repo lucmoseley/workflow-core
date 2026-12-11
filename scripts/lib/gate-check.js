@@ -1,4 +1,3 @@
-const { lastEntry } = require("./list-entry.mts");
 const path = require("node:path");
 
 const { brokenError } = require("./check");
@@ -201,8 +200,8 @@ const COUNT_FIX = '`echo "$(grep -c . data/log.jsonl) of 25 rows"`';
 const SHOWN_READING_CHARS = 120;
 
 const SUBSTITUTED = "$(…)";
+const PIN_FILE = "settings.json";
 const GIT_WORD = "git";
-const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
 const SHELL_KEYWORDS = new Set(
 	"if then else elif fi do done while until ! { } time".split(" "),
 );
@@ -218,13 +217,10 @@ const OPTIONS_WITH_VALUE = new Set([
 ]);
 const FETCHES = new Set(["fetch", "pull", "remote update"]);
 
-/** @param {string} word */
-const unquoted = (word) => word.replace(/["']/g, "");
-
 /** @param {string} dir */
 const checkoutKey = (dir) =>
 	path.posix
-		.normalize(unquoted(dir).replace(/^(?:\$HOME|\$\{HOME\})(?=\/|$)/, "~"))
+		.normalize(dir.replace(/^(?:\$HOME|\$\{HOME\})(?=\/|$)/, "~"))
 		.replace(/\/\.git\/?$|\/$/, "");
 
 /**
@@ -239,17 +235,16 @@ const checkoutKey = (dir) =>
  * @returns {Checkout|null|undefined}
  */
 function resolveCheckout(target, base) {
-	const bare = unquoted(target);
-	if (bare === "" || bare === "-" || bare.includes(SUBSTITUTED)) return;
-	if (/\$(?!HOME\b|\{HOME\})/.test(bare)) return;
-	if (/^(?:~|\$HOME|\$\{HOME\}|\/)/.test(bare)) return named(bare);
+	if (target === "" || target === "-" || target.includes(SUBSTITUTED)) return;
+	if (/\$(?!HOME\b|\{HOME\})/.test(target)) return;
+	if (/^(?:~|\$HOME|\$\{HOME\}|\/)/.test(target)) return named(target);
 	if (base !== null)
 		return {
-			key: checkoutKey(path.posix.join(base.key, bare)),
+			key: checkoutKey(path.posix.join(base.key, target)),
 			anchor: base.anchor,
 		};
-	if (/^\.\.(?:\/\.\.)*\/?$/.test(bare)) return null;
-	return bare.startsWith("..") ? named(bare) : null;
+	if (/^\.\.(?:\/\.\.)*\/?$/.test(target)) return null;
+	return target.startsWith("..") ? named(target) : null;
 }
 
 /** @param {string} dir */
@@ -291,117 +286,6 @@ function parseGit(words, cwd, envDir) {
 
 /**
  * #5755
- * @typedef {{kind: "word", text: string} | {kind: "end" | "pipe" | "open"} | {kind: "close", substituted: boolean}} ShellToken
- * @typedef {{word: string, quote: string, closer: string}} LexFrame
- */
-class ShellLexer {
-	/** @param {string} command */
-	constructor(command) {
-		this.command = command;
-		this.i = 0;
-		/** @type {LexFrame[]} */
-		this.frames = [{ word: "", quote: "", closer: "" }];
-		/** @type {ShellToken[]} */
-		this.out = [];
-	}
-
-	get frame() {
-		return lastEntry(this.frames, "shell frame");
-	}
-
-	/** @param {number} offset */
-	peek(offset) {
-		return this.command.charAt(this.i + offset);
-	}
-
-	lex() {
-		for (; this.i < this.command.length; this.i++) this.step(this.peek(0));
-		while (this.frames.length > 1) this.close();
-		this.end("end");
-		return this.out;
-	}
-
-	/** @param {string} c */
-	step(c) {
-		const { quote } = this.frame;
-		if (quote === "'") this.quoted(c);
-		else if (c === "\\") this.frame.word += c + this.command.charAt(++this.i);
-		else if (quote === '"' && c !== "$" && c !== "`") this.quoted(c);
-		else if (c === "$" && this.peek(1) === "(") {
-			this.i++;
-			this.open("$)");
-		} else if (c === "`") this.backtick();
-		else if (quote === '"') this.frame.word += c;
-		else this.unquotedChar(c);
-	}
-
-	/** @param {string} c */
-	quoted(c) {
-		if (c === this.frame.quote) this.frame.quote = "";
-		this.frame.word += c;
-	}
-
-	backtick() {
-		if (this.frame.closer === "`") this.close();
-		else this.open("`");
-	}
-
-	/** @param {string} c */
-	unquotedChar(c) {
-		if (c === "(") {
-			this.endWord();
-			this.open(")");
-		} else if (c === ")" && this.frame.closer.endsWith(")")) this.close();
-		else if (c === "|") this.bar();
-		else if (/[;&\n]/.test(c) && !this.isRedirect(c)) this.end("end");
-		else if (/\s/.test(c)) this.endWord();
-		else {
-			if (c === "'" || c === '"') this.frame.quote = c;
-			this.frame.word += c;
-		}
-	}
-
-	bar() {
-		const next = this.peek(1);
-		if (next === "|" || next === "&") this.i++;
-		this.end(next === "|" ? "end" : "pipe");
-	}
-
-	/** @param {string} c */
-	isRedirect(c) {
-		return c === "&" && (this.peek(-1) === ">" || this.peek(1) === ">");
-	}
-
-	endWord() {
-		if (this.frame.word !== "")
-			this.out.push({ kind: "word", text: this.frame.word });
-		this.frame.word = "";
-	}
-
-	/** @param {"end" | "pipe"} kind */
-	end(kind) {
-		this.endWord();
-		this.out.push({ kind });
-	}
-
-	/** @param {string} closer */
-	open(closer) {
-		this.frames.push({ word: "", quote: "", closer });
-		this.out.push({ kind: "open" });
-	}
-
-	close() {
-		this.end("end");
-		const { closer } = this.frame;
-		this.frames.pop();
-		const substituted = closer !== ")";
-		this.out.push({ kind: "close", substituted });
-		if (substituted) this.frame.word += SUBSTITUTED;
-	}
-}
-
-/**
- * #5755
  * @param {string[]} words
  * @param {Checkout|null} cwd
  */
@@ -418,21 +302,69 @@ function commandStart(words, cwd) {
 	return { words: at < 0 ? [] : words.slice(at), envDir };
 }
 
+const SUBSTITUTION_SPAN = /^(?:\$\((?!\()|`)/;
+const SUBSTITUTING = /\$\((?!\()|`/;
+
 /**
- * #5755 #6790
- * @param {string[]} words
- * @returns {string|undefined}
+ * @typedef {{text: string, pinned: boolean}} ReadWord
+ * @param {string} word
+ * @param {string[]} spans
+ * @param {typeof import("./shell-words.js")} shellWords
+ * @returns {ReadWord}
  */
-function innerScript(words) {
-	const { commandEvalText } = require("./shell-parse.js");
-	const strip = (/** @type {string} */ w) => w.replace(/^(["'])(.*)\1$/s, "$2");
-	const evaled = commandEvalText(words.join(" "));
-	if (typeof evaled !== "symbol" && evaled.text !== null) return evaled.text;
-	if (!SHELLS.has(path.posix.basename(words[0] ?? ""))) return;
-	const script = words[words.indexOf("-c") + 1];
-	return words.includes("-c") && script !== undefined
-		? strip(script)
-		: undefined;
+function readWord(word, spans, shellWords) {
+	const { buildSpanWord, literal, scanSentinels } = shellWords;
+	let pinned = false;
+	const { out, rest } = scanSentinels(word, (lit, idx) => {
+		const span = idx === null ? undefined : spans[idx];
+		if (idx === null || span === undefined)
+			return { text: lit, stepPast: true };
+		const substituted = SUBSTITUTION_SPAN.test(span);
+		if (SUBSTITUTING.test(span) && span.includes(PIN_FILE)) pinned = true;
+		const text = substituted
+			? SUBSTITUTED
+			: literal(buildSpanWord(idx), spans).text;
+		return { text: lit + text, stepPast: true };
+	});
+	return { text: out + rest, pinned };
+}
+
+const WALK_HOME = "~";
+const LOST_CWD = "";
+const WALK_HOST = "/.gate-check-host";
+
+/**
+ * #7420
+ * @param {string} command
+ * @param {(words: ReadWord[], cwd: string) => string|null} visit
+ * @returns {string|null}
+ */
+function firstFound(command, visit) {
+	const {
+		TEXT_ONLY_PORTS,
+		parseCommand,
+		walkCommands,
+	} = require("./shell-parse.js");
+	const shellWords = require("./shell-words.js");
+	/** @type {string|null} */
+	let found = null;
+	walkCommands(
+		parseCommand(command, { HOME: WALK_HOME }),
+		(cmd) => {
+			if (found !== null) return;
+			const words = [...cmd.leading, ...cmd.words].map((w) =>
+				readWord(w, cmd.spans, shellWords),
+			);
+			found = visit(words, cmd.cwd);
+		},
+		{
+			...TEXT_ONLY_PORTS,
+			cwd: WALK_HOST,
+			descend: {},
+			bareAssignments: true,
+		},
+	);
+	return found;
 }
 
 /** @param {string} word */
@@ -440,30 +372,35 @@ const isGitWord = (word) => path.posix.basename(word) === GIT_WORD;
 
 /**
  * #5755
- * @typedef {{cwd: Checkout|null, words: string[], piped: boolean}} ShellScope
- * @param {ShellScope} scope
+ * @param {string[]} texts
+ * @param {Checkout|null} cwd
  * @param {Set<string>} fetched
- * @param {boolean} piped
- * @returns {string|null}
+ * @returns {{found: string|null, moved?: Checkout|null}}
  */
-function unfetchedReadOf(scope, fetched, piped) {
-	const { words, envDir } = commandStart(scope.words.splice(0), scope.cwd);
+function unfetchedReadOf(texts, cwd, fetched) {
+	const { words, envDir } = commandStart(texts, cwd);
 	if (words[0] === "cd") {
 		const target = words.slice(1).find((w) => w === "-" || !w.startsWith("-"));
-		if (!piped)
-			scope.cwd =
-				target === undefined
-					? null
-					: (resolveCheckout(target, scope.cwd) ?? null);
-		return null;
+		const moved =
+			target === undefined ? null : (resolveCheckout(target, cwd) ?? null);
+		return { found: null, moved };
 	}
-	const inner = innerScript(words);
-	if (inner !== undefined) return unfetchedCheckout(inner);
+	return { found: unfetchedGitRead(words, cwd, envDir, fetched) };
+}
+
+/**
+ * @param {string[]} words
+ * @param {Checkout|null} cwd
+ * @param {Checkout|null} envDir
+ * @param {Set<string>} fetched
+ * @returns {string|null}
+ */
+function unfetchedGitRead(words, cwd, envDir, fetched) {
 	const at = words.findIndex(
 		(w, i) => isGitWord(w) && !isGitWord(words[i + 1] ?? ""),
 	);
 	if (at < 0) return null;
-	const git = parseGit(words.slice(at + 1), scope.cwd, envDir);
+	const git = parseGit(words.slice(at + 1), cwd, envDir);
 	const { dir } = git;
 	if (dir === null) return null;
 	if (FETCHES.has(`${git.sub}`) || FETCHES.has(`${git.sub} ${git.rest[0]}`))
@@ -478,32 +415,35 @@ function unfetchedReadOf(scope, fetched, piped) {
 }
 
 /**
- * #5697 #5755
+ * #5697 #5755 #7420
  * @param {string} command
  * @returns {string|null}
  */
 function unfetchedCheckout(command) {
+	/** @type {Map<string, Checkout|null>} */
+	const checkoutAt = new Map();
 	/** @type {Set<string>} */
 	const fetched = new Set();
-	/** @type {ShellScope[]} */
-	const scopes = [{ cwd: null, words: [], piped: false }];
-	for (const token of new ShellLexer(command).lex()) {
-		const scope = lastEntry(scopes, "shell scope");
-		if (token.kind === "word") scope.words.push(token.text);
-		else if (token.kind === "open")
-			scopes.push({ cwd: scope.cwd, words: [], piped: false });
-		else if (token.kind === "close") scopes.pop();
-		else {
-			const dir = unfetchedReadOf(
-				scope,
-				fetched,
-				scope.piped || token.kind === "pipe",
-			);
-			scope.piped = token.kind === "pipe";
-			if (dir !== null) return dir;
+	/** @type {Checkout|null} */
+	let pendingCd = null;
+	/** @type {Checkout|null} */
+	let latestCd = null;
+	return firstFound(command, (words, walkCwd) => {
+		if (walkCwd !== LOST_CWD && !checkoutAt.has(walkCwd)) {
+			checkoutAt.set(walkCwd, pendingCd);
+			pendingCd = null;
 		}
-	}
-	return null;
+		const read = unfetchedReadOf(
+			words.map(({ text }) => text),
+			walkCwd === LOST_CWD ? latestCd : (checkoutAt.get(walkCwd) ?? null),
+			fetched,
+		);
+		if (read.moved !== undefined) {
+			pendingCd = read.moved;
+			latestCd = read.moved;
+		}
+		return read.found;
+	});
 }
 
 /** @param {string} script */
@@ -524,7 +464,6 @@ const buildUnfetchedRefusal = (command, dir) => {
 
 const RELEASE_REF =
 	/^(?:(?:refs\/)?tags\/)?v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:\^\{\w*\}|[~^]\d*)*$/;
-const PIN_FILE = "settings.json";
 const ANCESTRY_FLAGS = new Map([
 	["merge-base", "--is-ancestor"],
 	["branch", "--contains"],
@@ -533,26 +472,20 @@ const ANCESTRY_FLAGS = new Map([
 const DECLARERS = new Set(["export", "readonly", "local", "declare"]);
 
 /**
- * @typedef {{text: string, pinned: boolean}} PinWord
- * @typedef {{words: PinWord[], substitutions: boolean[], readsPin: boolean}} PinScope
- */
-
-/**
- * @param {PinWord} word
+ * @param {ReadWord} word
  * @param {Set<string>} pinVars
  */
 function isReleaseRef({ text, pinned }, pinVars) {
-	const bare = unquoted(text);
-	const variable = /^\$\{?(\w+)\}?$/.exec(bare)?.[1];
+	const variable = /^\$\{?(\w+)\}?$/.exec(text)?.[1];
 	return (
 		pinned ||
-		RELEASE_REF.test(bare) ||
+		RELEASE_REF.test(text) ||
 		(variable !== undefined && pinVars.has(variable))
 	);
 }
 
 /**
- * @param {PinWord[]} assignments
+ * @param {ReadWord[]} assignments
  * @param {Set<string>} pinVars
  */
 function recordPinVars(assignments, pinVars) {
@@ -569,7 +502,7 @@ function recordPinVars(assignments, pinVars) {
 }
 
 /**
- * @param {PinWord[]} scopeWords
+ * @param {ReadWord[]} scopeWords
  * @param {Set<string>} pinVars
  * @returns {string|null}
  */
@@ -585,8 +518,6 @@ function ancestryTestIn(scopeWords, pinVars) {
 		recordPinVars(words.slice(1), pinVars);
 		return null;
 	}
-	const inner = innerScript(texts);
-	if (inner !== undefined) return findAncestryTest(inner);
 	const git = texts.findIndex(
 		(w, i) => isGitWord(w) && !isGitWord(texts[i + 1] ?? ""),
 	);
@@ -606,22 +537,6 @@ function ancestryTestIn(scopeWords, pinVars) {
 	return operands.some((w) => isReleaseRef(w, pinVars)) ? shown : null;
 }
 
-/** @param {PinWord} word */
-const readsPin = ({ text, pinned }) => pinned || text.includes(PIN_FILE);
-
-/**
- * @param {PinScope} scope
- * @param {string} text
- * @returns {PinWord}
- */
-function readPinWord(scope, text) {
-	const count = text.split(SUBSTITUTED).length - 1;
-	return {
-		text,
-		pinned: scope.substitutions.splice(0, count).some(Boolean),
-	};
-}
-
 /**
  * #6616
  * @param {string} command
@@ -630,27 +545,7 @@ function readPinWord(scope, text) {
 function findAncestryTest(command) {
 	/** @type {Set<string>} */
 	const pinVars = new Set();
-	/** @type {PinScope[]} */
-	const scopes = [{ words: [], substitutions: [], readsPin: false }];
-	for (const token of new ShellLexer(command).lex()) {
-		const scope = lastEntry(scopes, "shell scope");
-		if (token.kind === "word") scope.words.push(readPinWord(scope, token.text));
-		else if (token.kind === "open")
-			scopes.push({ words: [], substitutions: [], readsPin: false });
-		else if (token.kind === "close") {
-			const inner = scopes.pop();
-			if (token.substituted)
-				lastEntry(scopes, "shell scope").substitutions.push(
-					inner?.readsPin ?? false,
-				);
-		} else {
-			const words = scope.words.splice(0);
-			scope.readsPin ||= words.some(readsPin);
-			const found = ancestryTestIn(words, pinVars);
-			if (found !== null) return found;
-		}
-	}
-	return null;
+	return firstFound(command, (words) => ancestryTestIn(words, pinVars));
 }
 
 const RELEASE_ROOT =

@@ -158,9 +158,7 @@ const gitSpawnOptions = (opts, args) => {
  * @returns {string | Buffer}
  */
 function execGit(args, opts = {}) {
-	const full = gitSpawnOptions(opts, args);
-	const read = consultGitMemo(args, full);
-	if (!read) return execFileSync(gitBinary(), args, full);
+	const read = spawnGitSync(args, opts);
 	if (opts.stdio === undefined && read.stderr?.length)
 		require("./write-fd.js").writeFd(2, read.stderr.toString());
 	return stdoutOrThrow(read, [gitBinary(), ...args]);

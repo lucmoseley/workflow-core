@@ -26,6 +26,8 @@ import {
 } from "./git.js";
 
 const ROOT = path.resolve(__dirname, "../..");
+// guess, #7545: past a pipe buffer, so the write meets EPIPE
+const PAST_PIPE_BUFFER_BYTES = 1024 * 1024;
 
 const TRACKED_SCRIPTS = [
 	"ls-files",
@@ -92,6 +94,17 @@ describe("the binary at WFC_GIT (#2589, #2636)", () => {
 
 	it("execGit throws on a non-zero exit", () => {
 		expect(() => execGit(["fail"], { stdio: "ignore" })).toThrow();
+	});
+
+	it("execGit and gitRead answer from the exit of a child that stops reading its stdin (#7545)", () => {
+		const input = "x".repeat(PAST_PIPE_BUFFER_BYTES);
+		expect(execGit(["early"], { input, encoding: "utf8" })).toBe(
+			"stub early\n",
+		);
+		expect(gitRead(["early"], dir, undefined, input)).toBe("stub early\n");
+		expect(() =>
+			execGit(["fail"], { input, stdio: ["pipe", "pipe", "ignore"] }),
+		).toThrow(/Command failed/);
 	});
 });
 

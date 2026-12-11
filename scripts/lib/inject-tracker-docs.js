@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { createFileExclusive } = require("./atomic-write.js");
 const path = require("node:path");
 const { ignoreFailure, orFallback } = require("./caught.js");
 const { noop } = require("./noop.js");
@@ -163,7 +164,7 @@ function settleMarker(marker, takesIssue, now) {
  */
 function reserve(marker, takesIssue, now) {
 	try {
-		fs.writeFileSync(marker.file, takesIssue, { flag: "wx" });
+		createFileExclusive(marker.file, takesIssue);
 	} catch {
 		return false;
 	}

@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { createFileExclusive } = require("./atomic-write.js");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
 const { caught, ignoreFailure } = require("./caught.js");
@@ -66,7 +67,7 @@ function takeBuildLock(lock, store, noWait) {
  */
 function writeLock(lock) {
 	try {
-		fs.writeFileSync(lock, `${process.pid}\n`, { flag: "wx" });
+		createFileExclusive(lock, `${process.pid}\n`);
 		return true;
 	} catch (err) {
 		if (caught(err).code !== "EEXIST") throw err;
