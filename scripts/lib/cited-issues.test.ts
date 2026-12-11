@@ -24,6 +24,9 @@ const CASES: [string, number[]][] = [
 	["/#12", [12]],
 	["foo-#12", [12]],
 	["pre-#129 too", [129]],
+	[".#12", [12]],
+	["#10.#12", [10, 12]],
+	["foo.#12", []],
 	["owner/#12", []],
 	["repo#12", []],
 	["owner/repo#12", []],
@@ -33,6 +36,12 @@ const CASES: [string, number[]][] = [
 describe("citedIssues", () => {
 	it.each(CASES)("reads %s as citing %j", (text, want) => {
 		expect([...citedIssues(text)]).toEqual(want);
+	});
+});
+
+describe("a dash before #N (#7659)", () => {
+	it("reads a word-dash citation bare, as shipped prose writes pre-#129, where repo#12 stays qualified", () => {
+		expect([...citedIssues("pre-#129 and repo#12")]).toEqual([129]);
 	});
 });
 
