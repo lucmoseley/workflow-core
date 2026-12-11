@@ -130,6 +130,8 @@ const buildReleaseLagPort = (root) => ({
 
 module.exports = {
 	readTagCarry,
+	RENDERED_FROM,
+	sortedReleaseTags,
 	TAG_RE,
 	isMajorBump,
 	readLatestTag,
