@@ -10,6 +10,12 @@ import type { Watch } from "./lib/run-steadiness.js";
 import { unwatchedRun, watchRun } from "./lib/run-steadiness.js";
 import { readLaunch, takeRunReport } from "./lib/suite-handoff.js";
 import {
+	beat,
+	INFLIGHT_ENV,
+	stallMs,
+	tearingDown,
+} from "./lib/test-inflight.js";
+import {
 	FAIL_STORE,
 	failureRecoveryCommand,
 	markerFrom,
@@ -58,11 +64,31 @@ export function setup(project: {
 	vitestOfRun = isRunVitest(project?.vitest) ? project.vitest : null;
 }
 
+/* #7658 */
+const nameTeardownStep = (label: string) => {
+	if (process.env[INFLIGHT_ENV]) tearingDown(treeRoot, label);
+};
+
+let recordingDeadline = Number.POSITIVE_INFINITY;
+
+const beatIfWatched = () => {
+	if (!process.env[INFLIGHT_ENV]) return;
+	if (performance.now() > recordingDeadline)
+		throw new Error(
+			`still recording after ${stallMs() / 1000} s, the stall window`,
+		);
+	beat(treeRoot);
+};
+
 /* `vitest` awaits the forks workers' exit only after globalSetup teardown, and
  * `pool` is private to it; its own later `close()` finds nothing left. #6357 */
 export async function teardown() {
+	nameTeardownStep("closing the worker pool (vitest-tree-watch.ts)");
 	await closePoolFirst();
 	runTeardown();
+	nameTeardownStep(
+		"vitest-temp-root.ts's teardown and vitest's own close, after vitest-tree-watch.ts's teardown",
+	);
 }
 
 async function closePoolFirst() {
@@ -119,9 +145,16 @@ function recordFiles(
 		clean: files.clean,
 		steadiness,
 	};
+	const window = stallMs();
+	recordingDeadline = window
+		? performance.now() + window
+		: Number.POSITIVE_INFINITY;
+	nameTeardownStep("reading the read audit (vitest-tree-watch.ts)");
+	const audits = readAuditsOrNone();
+	nameTeardownStep("recording pass-store rows (vitest-tree-watch.ts)");
 	recordFileResults(
-		{ ...run, audits: readAuditsOrNone() },
-		{ storeRoot: root },
+		{ ...run, audits },
+		{ storeRoot: root, onStep: beatIfWatched },
 	);
 	return run;
 }
@@ -129,7 +162,7 @@ function recordFiles(
 function readAuditsOrNone() {
 	if (auditDir === null) return null;
 	try {
-		return readAudits(auditDir, treeRoot);
+		return readAudits(auditDir, treeRoot, { onOwner: beatIfWatched });
 	} catch (e) {
 		process.stderr.write(
 			`vitest-tree-watch: the read audit will not read (${caught(e).message ?? e}), so no file records a row (#4916)\n`,
@@ -155,6 +188,7 @@ function reportFailure(
 
 // `vitest` calls `teardown()` with no arguments.
 export function runTeardown(rootOverride?: string | null) {
+	nameTeardownStep("recording the run's marker (vitest-tree-watch.ts)");
 	const { before, after, drifted, steadiness } = (
 		watch ?? unwatchedRun(treeRoot)
 	).close();
@@ -190,5 +224,8 @@ export function runTeardown(rootOverride?: string | null) {
 		if (root !== null)
 			reportFailure(marker, root, written && rootOverride == null);
 	}
+	nameTeardownStep(
+		"keeping and removing the read audit (vitest-tree-watch.ts)",
+	);
 	disarmAudit(recorded);
 }

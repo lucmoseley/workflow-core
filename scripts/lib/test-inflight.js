@@ -4,14 +4,21 @@ const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
+const { envNumber } = require("./env-number.mts");
 
 /**
  * @typedef {{ open: { module: string, stage: string }[], finished: string[],
- *   scheduled: string[]|null }} InflightRecord
+ *   scheduled: string[]|null, teardown: string|null }} InflightRecord
  */
 
 const INFLIGHT_FILE = ".test-inflight.json";
 const INFLIGHT_ENV = "WFC_INFLIGHT_FILE";
+
+// #1115 guess: about 6x the longest test measured there
+const STALL_MS = 300_000;
+const STALL_ENV = "WFC_TEST_STALL_MS";
+
+const stallMs = () => envNumber(STALL_ENV, STALL_MS, { allowZero: true });
 
 /** @param {string} root */
 const inflightPath = (root) =>
@@ -78,6 +85,22 @@ function leave(root, moduleId) {
 	flush(root);
 }
 
+/**
+ * #7658
+ * @param {string} root
+ * @param {string} stage
+ */
+function tearingDown(root, stage) {
+	const file = inflightPath(root);
+	if (!process.env[INFLIGHT_ENV]) return clearFile(file);
+	ignoreFailure(() =>
+		writeFileAtomic(
+			file,
+			`${JSON.stringify({ ...readRecord(file), open: [], teardown: stage })}\n`,
+		),
+	);
+}
+
 /** @param {string} root */
 function beat(root) {
 	ignoreFailure(() => {
@@ -131,18 +154,11 @@ function readRecord(file) {
 			scheduled: Array.isArray(recordScheduled)
 				? stringMembers(recordScheduled)
 				: null,
+			teardown: typeof record?.teardown === "string" ? record.teardown : null,
 		};
 	} catch {
-		return { open: [], finished: [], scheduled: null };
+		return { open: [], finished: [], scheduled: null, teardown: null };
 	}
-}
-
-/** @param {string} root */
-function clear(root) {
-	open.clear();
-	finished.length = 0;
-	scheduled.list = null;
-	clearFile(inflightPath(root));
 }
 
 /** @param {string} file */
@@ -152,9 +168,9 @@ function clearFile(file) {
 
 module.exports = {
 	INFLIGHT_ENV,
+	STALL_ENV,
 	beat,
 	begin,
-	clear,
 	clearFile,
 	enter,
 	lastBeat,
@@ -162,4 +178,6 @@ module.exports = {
 	read,
 	readRecord,
 	schedule,
+	stallMs,
+	tearingDown,
 };

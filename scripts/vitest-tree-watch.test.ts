@@ -10,6 +10,7 @@ import { commitAll, freshSandbox, gitRepo } from "./lib/arbiter-testkit.ts";
 import { noop } from "./lib/noop.js";
 import { fillRunReport, takeRunReport } from "./lib/suite-handoff.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit.ts";
+import { INFLIGHT_ENV, readRecord } from "./lib/test-inflight.js";
 import {
 	FAIL_STORE,
 	readFailures,
@@ -75,6 +76,34 @@ describe("a run whose verdict nobody observed (mantahostels#1942)", () => {
 		const before = lines();
 		await expect(teardown()).resolves.toBeUndefined();
 		expect(lines()).toBe(before);
+	});
+});
+
+describe("the stall watchdog's view of teardown (#7658)", () => {
+	afterEach(() => {
+		setup({ config: { root: process.cwd() } });
+	});
+
+	it("names each teardown step in the wrapper's record, ending on vitest's own close", async () => {
+		const file = path.join(sb.dir, "inflight.json");
+		vi.stubEnv(INFLIGHT_ENV, file);
+		let closed: () => void = noop;
+		const close = () =>
+			new Promise<void>((resolve) => {
+				closed = resolve;
+			});
+		setup({ config: { root: process.cwd() }, vitest: { pool: { close } } });
+
+		const done = teardown();
+		await new Promise((resolve) => setImmediate(resolve));
+		const midway = readRecord(file).teardown;
+		closed();
+		await done;
+
+		expect(midway).toBe("closing the worker pool (vitest-tree-watch.ts)");
+		expect(readRecord(file).teardown).toBe(
+			"vitest-temp-root.ts's teardown and vitest's own close, after vitest-tree-watch.ts's teardown",
+		);
 	});
 });
 

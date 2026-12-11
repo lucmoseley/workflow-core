@@ -113,6 +113,7 @@ function run(
 		storeRoot = dir,
 		at = nextAt(),
 		audits = {} as Record<string, Audit> | null,
+		onStep = undefined as (() => void) | undefined,
 	} = {},
 ) {
 	return record(
@@ -136,7 +137,7 @@ function run(
 							files.map((file) => [file, audits[file] ?? { reads: NO_READS }]),
 						),
 		},
-		{ storeRoot, values, rowless: false },
+		{ storeRoot, values, rowless: false, ...(onStep ? { onStep } : {}) },
 	);
 }
 
@@ -203,6 +204,35 @@ describe("a recorded pass on identical inputs", () => {
 		expect(cachedOf(dir, [A])).toEqual([A]);
 		git(dir, "stash", "-q");
 		expect(cachedOf(dir, [A])).toEqual([]);
+	});
+});
+
+describe("a long recording (#7658)", () => {
+	it("steps after each file and each hashing call, so it is never silence", () => {
+		const dir = repo();
+		let steps = 0;
+
+		expect(run(dir, [A, B], { onStep: () => steps++ })).toBe(2);
+
+		expect(steps).toBe(3);
+	});
+
+	it("stops where a step throws, keeping a failure's voiding row and no pass", () => {
+		const dir = repo();
+		const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		const recorded = run(dir, [A, B], {
+			failing: [B],
+			clean: false,
+			onStep: () => {
+				throw new Error("still recording after 300 s, the stall window");
+			},
+		});
+		const said = err.mock.calls.map(([c]) => String(c)).join("");
+		err.mockRestore();
+
+		expect(recorded).toBe(1);
+		expect(said).toContain("still recording after 300 s");
+		expect(cachedOf(dir, [A, B])).toEqual([]);
 	});
 });
 

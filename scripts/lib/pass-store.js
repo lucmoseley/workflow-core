@@ -21,6 +21,7 @@ const {
 	isSameContent,
 } = require("./content-ids.js");
 const { caught } = require("./caught.js");
+const { noop } = require("./noop.js");
 const { readRunReach } = require("./code-edges.js");
 const { isScript, languageOf, pythonVersion } = require("./file-reach.js");
 const {
@@ -68,7 +69,8 @@ const CACHED_ENV = "WFC_PASS_STORE_CACHED";
  * @typedef {{file: string, source: Source, reads: string[]}} Cached
  * @typedef {{cached: Cached[], run: string[], refused: string[],
  *   notice: string|null}} Lookup
- * @typedef {{values?: Record<string, string>, rowless?: boolean}} Seams
+ * @typedef {{values?: Record<string, string>, rowless?: boolean,
+ *   onStep?: () => void}} Seams
  * @typedef {{base: Record<string, string>, python: () => string|null}} Values
  */
 
@@ -444,11 +446,13 @@ function gatherInputs(
  */
 
 /**
+ * #7658
  * @param {Run} run
  * @param {FileResult[]} files
+ * @param {() => void} [onStep]
  * @returns {RunInputs}
  */
-function readRunInputs(run, files) {
+function readRunInputs(run, files, onStep = noop) {
 	const reads = readManifestReads(
 		run.root,
 		files.map((f) => f.file),
@@ -459,16 +463,18 @@ function readRunInputs(run, files) {
 	const working = buildWorkingAt(run.root);
 	const steadyUnder = (/** @type {string} */ top) =>
 		isSteadyUnder(run.steadiness, top);
-	const gathered = files.map((f) =>
-		gatherInputs(f, {
+	const gathered = files.map((f) => {
+		const g = gatherInputs(f, {
 			run,
 			reads,
 			reach,
 			listings,
 			working,
 			steadyUnder,
-		}),
-	);
+		});
+		onStep();
+		return g;
+	});
 	const edges = (/** @type {Gathered} */ g) =>
 		g.reached.flatMap((r) => r.edges);
 	const all = [
@@ -482,7 +488,16 @@ function readRunInputs(run, files) {
 			...g.reached.flatMap((r) => r.shadows),
 		]),
 	];
-	const ids = readWorkingIds(gitHasher(run.root), run.root, tried);
+	const hash = gitHasher(run.root);
+	const ids = readWorkingIds(
+		(args, input) => {
+			const out = hash(args, input);
+			onStep();
+			return out;
+		},
+		run.root,
+		tried,
+	);
 	const steady = readSteady(run.steadiness, run.root, tried);
 	const { isSteady } = steady;
 	return {
@@ -656,7 +671,7 @@ function record(run, { storeRoot, err = process.stderr, ...seams }) {
 	/** @type {RunInputs|null} */
 	let inputs = null;
 	try {
-		inputs = readRunInputs(run, files);
+		inputs = readRunInputs(run, files, seams.onStep);
 	} catch (e) {
 		err.write(
 			`pass-store.js: this run's inputs will not read (${caught(e).message ?? e}), so it records no pass (#4790)\n`,
