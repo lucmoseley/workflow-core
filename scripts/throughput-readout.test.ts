@@ -219,6 +219,7 @@ it("reads the limb, queue share and session split off a tick, a queue exit, a di
 		createdAt: at(h - 6 * HOUR),
 		updatedAt: at(h - 5 * HOUR),
 	});
+	vi.stubEnv("WFC_NOW", at(since + WINDOW_HOURS * HOUR));
 	const r = run(
 		[
 			"--since",
@@ -360,8 +361,10 @@ it("reports a day at the search cap as truncated", () => {
 });
 
 it.each([
-	[["--since", "yesterday", "--until", UNTIL], "--since first"],
-	[["--since", UNTIL, "--until", SINCE], "--since first"],
+	[["--since", "yesterday", "--until", UNTIL], "--since takes"],
+	[["--since", "2026-11-10T00:00", "--until", UNTIL], "--since takes"],
+	[["--since", UNTIL, "--until", SINCE], "--since must fall before --until"],
+	[["--until", UNTIL], "--since is required"],
 	[["--since", SINCE, "--until", UNTIL, "--era", "after"], "after is not"],
 	[["--since", SINCE, "--until", UNTIL, "--checkout", "nodir"], "nodir is not"],
 ])("exits 2 on a bad argument: %j", (args, names) => {

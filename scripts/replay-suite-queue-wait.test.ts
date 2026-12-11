@@ -178,19 +178,29 @@ it("models the per-session cap from --cap-from, a window before it landed read a
 });
 
 describe("refuses with exit 2 and the usage", () => {
-	const Window = "--since and --until must each be a time, --since first";
+	const Forms =
+		"an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d)";
 	it.each([
-		["no window", [], Window],
-		["an unreadable time", ["--since", "yesterday", "--until", UNTIL], Window],
+		["no window", [], "--since is required"],
+		[
+			"an unreadable time",
+			["--since", "yesterday", "--until", UNTIL],
+			`--since takes ${Forms}: yesterday`,
+		],
+		[
+			"a zoneless time",
+			["--since", "2026-10-27T00:00", "--until", UNTIL],
+			`--since takes ${Forms}: 2026-10-27T00:00`,
+		],
 		[
 			"a window ending before it starts",
 			["--since", UNTIL, "--until", SINCE],
-			Window,
+			"--since must fall before --until",
 		],
 		[
 			"an era with no label",
 			["--since", SINCE, "--until", UNTIL, "--era", `=${SINCE}`],
-			`--era =${SINCE} is not <label>=<utc>`,
+			`--era =${SINCE} is not <label>=<time>`,
 		],
 		[
 			"an unreadable --cap-from",

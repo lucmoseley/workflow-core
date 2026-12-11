@@ -254,7 +254,7 @@ describe("the window", () => {
 		child([[1, "https://old.example/", "Old"]], {
 			at: "2026-11-17T11:00:00Z",
 		});
-		expect(await keys(["--since", "30"])).toEqual([]);
+		expect(await keys(["--since", "30d"])).toEqual([]);
 	});
 
 	it("counts nothing where no launch was ever recorded", async () => {
@@ -274,22 +274,38 @@ describe("the window", () => {
 		const recent = child([[2, "https://new.example/", "New"]], {
 			at: new Date(Date.parse(NOW) - 12 * HOUR).toISOString(),
 		});
-		expect(await keys(["--since", "2"])).toEqual([
+		expect(await keys(["--since", "2d"])).toEqual([
 			`UNEXPLAINED-TAB\t${recent}\t${seatA}\t"New" (https://new.example/)`,
 		]);
-		expect(await keys(["--since", "7"])).toHaveLength(2);
+		expect(await keys(["--since", "7d"])).toHaveLength(2);
 	});
 
 	it("reads back to the first recorded launch under --all, the hand route repo-checks prints", async () => {
 		child([[1, "https://old.example/", "Old"]], {
 			at: new Date(Date.parse(NOW) - 72 * HOUR).toISOString(),
 		});
-		expect(await keys(["--since", "2"])).toEqual([]);
+		expect(await keys(["--since", "2d"])).toEqual([]);
 		expect(await keys(["--all"])).toHaveLength(1);
 	});
 
+	it("refuses a bare-number --since as a bad invocation, naming the <N>d it probably meant", async () => {
+		const r = await run(["--since", "7"]);
+		expect(r.status).toBe(2);
+		expect(r.stdout + r.stderr).toContain("(did you mean 7d?)");
+	});
+
+	it("reads an RFC 3339 --since as the instant it names", async () => {
+		child([[1, "https://old.example/", "Old"]], {
+			at: new Date(Date.parse(NOW) - 72 * HOUR).toISOString(),
+		});
+		const hoursBack = (h: number) =>
+			new Date(Date.parse(NOW) - h * HOUR).toISOString();
+		expect(await keys(["--since", hoursBack(73)])).toHaveLength(1);
+		expect(await keys(["--since", hoursBack(71)])).toEqual([]);
+	});
+
 	it("refuses --since beside --all as a bad invocation, naming both and asking for one", async () => {
-		const r = await run(["--all", "--since", "2"]);
+		const r = await run(["--all", "--since", "2d"]);
 		expect(r.status).toBe(2);
 		expect(r.stdout + r.stderr).toContain(
 			"--since and --all contradict each other; pass one",

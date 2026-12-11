@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
 from fail_open import tallied
+from window_arg import parse_window
 
 UTC = dt.timezone.utc
 SGT = dt.timezone(dt.timedelta(hours=8))
@@ -194,7 +195,7 @@ def headroom_readings(
                 continue
             if since and when < since:
                 continue
-            if until and when > until:
+            if until and when >= until:
                 continue
             out.extend(free_available_mb(line.replace("\\n", "\n")))
     return out
@@ -237,7 +238,7 @@ HEAVY = {
 }
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(
         description="Measure whether this machine binds on anything but the token allowance."
     )
@@ -255,7 +256,7 @@ def main() -> None:
     ap.add_argument(
         "--until",
         default=None,
-        help="pin the window's end (ISO 8601, UTC assumed). The corpus grows "
+        help="pin the window's end, exclusive (default: now). The corpus grows "
         "while sessions run, so an unpinned run drifts between invocations and "
         "cannot reproduce a published figure",
     )
@@ -265,13 +266,12 @@ def main() -> None:
         help="first day of the current 10 GB / 8-core guest; kills before it "
         "are reported separately because they are not comparable",
     )
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
-    now = (
-        dt.datetime.fromisoformat(args.until).replace(tzinfo=UTC)
-        if args.until
-        else dt.datetime.now(UTC)
-    )
+    window = parse_window(None, args.until, dt.datetime.now(UTC))
+    if isinstance(window, str):
+        ap.error(window)
+    now = window.until
     since = now - dt.timedelta(days=args.days)
     config_day = dt.date.fromisoformat(args.since_config)
 

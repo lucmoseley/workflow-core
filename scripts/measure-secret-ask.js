@@ -5,17 +5,24 @@ const os = require("node:os");
 const path = require("node:path");
 const readline = require("node:readline");
 const { parseJsonlRow } = require("./lib/jsonl.js");
-const { parseOrExit, flagValue } = require("./lib/cli-args");
+const {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} = require("./lib/cli-args");
+const { now } = require("./lib/clock.js");
 const { readPlanDirs } = require("./lib/plan-dirs");
 const { caught } = require("./lib/caught");
 const { writeFd } = require("./lib/write-fd");
 const { proseAsk } = require("./lib/secret-ask");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 
 /** @typedef {import("./lib/transcript.js").TranscriptRecord} TranscriptRecord */
 
 const CLI = {
 	usage:
-		"usage: node scripts/measure-secret-ask.js [--dir <projects dir>]… [--until <YYYY-MM-DD>] [--json]",
+		"usage: node scripts/measure-secret-ask.js [--dir <projects dir>]… [--until <time>] [--json]\n  --until  count messages stamped before this: an RFC 3339 time with its offset,\n           a date (00:00 UTC) or <N>d (default: now)",
 	flags: {
 		"--dir": /** @type {const} */ ("list"),
 		"--until": /** @type {const} */ ("value"),
@@ -107,17 +114,18 @@ function flagOf(text, file, line) {
 
 /**
  * @param {string[]} dirs
- * @param {string | undefined} until
+ * @param {import("./lib/window-arg.mts").Window} window
  * @returns {Promise<{ messages: number, flags: NonNullable<ReturnType<typeof flagOf>>[] }>}
  */
-async function scan(dirs, until) {
+async function scan(dirs, window) {
 	const seen = new Set();
 	let messages = 0;
 	/** @type {NonNullable<ReturnType<typeof flagOf>>[]} */
 	const flags = [];
 	for (const file of dirs.flatMap(readTranscripts))
 		for await (const { text, line, at } of readEndingMessages(file)) {
-			if (until && at.slice(0, 10) > until) continue;
+			const t = parseInstant(at);
+			if (t !== null && !inWindow(window, t)) continue;
 			if (seen.has(text)) continue;
 			seen.add(text);
 			messages++;
@@ -133,6 +141,9 @@ async function main() {
 		lists["--dir"] ??
 		readPlanDirs(os.homedir()).map((d) => path.join(d, "projects"));
 	const until = flagValue(given, "--until");
+	const window = parseWindow({ until, now: now() });
+	if (typeof window === "string")
+		return exitWith(usageRefusal(CLI.usage, window));
 	const readable = dirs.filter((d) => fs.existsSync(d));
 	if (readable.length === 0) {
 		writeFd(
@@ -142,7 +153,7 @@ async function main() {
 		);
 		process.exit(1);
 	}
-	const { messages, flags } = await scan(readable, until);
+	const { messages, flags } = await scan(readable, window);
 	if (given["--json"]) {
 		writeFd(1, `${JSON.stringify({ messages, flags }, null, 2)}\n`);
 		return;
@@ -152,7 +163,7 @@ async function main() {
 	writeFd(
 		1,
 		`${messages} ending messages in ${readable.join(", ")}` +
-			`${until ? ` through ${until}` : ""}; ${flags.length} flagged.\n`,
+			`${until ? `, ${window.label}` : ""}; ${flags.length} flagged.\n`,
 	);
 }
 
