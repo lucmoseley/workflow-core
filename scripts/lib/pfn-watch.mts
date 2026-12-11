@@ -122,7 +122,7 @@ function recordOutcome(ports: Ports, dirty: string[], problems: string[]) {
 	for (const p of problems) ports.say(p);
 	if (problems.length === 0 || wasFailing) return;
 	const err = ports.post(
-		`**The PFN watch run failed** (#7712): ${problems.join("; ")}. Later failures go only to \`pfn-watch.log\` beside \`dumps.log\`, until a run succeeds.`,
+		`**The PFN watch run failed** (#7712): ${problems.join("; ")}. Later failures are not posted here; each is logged to \`pfn-watch.log\` beside \`dumps.log\`, until a run succeeds.`,
 	);
 	if (err !== null) ports.say(`could not post on #${REPORT_ISSUE}: ${err}`);
 }
