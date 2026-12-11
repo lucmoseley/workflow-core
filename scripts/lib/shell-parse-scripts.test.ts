@@ -10,8 +10,8 @@ import {
 import {
 	descended,
 	FIRST_QUOTED,
-	lastEval,
 	lastRun,
+	lastWalkedScript,
 	replayPorts,
 	scriptTexts,
 	walkedRuns,
@@ -230,6 +230,12 @@ describe("a -c script's caller scope takes the launch's own allexport (#6995)", 
 	])("%s reads allexport as %s", (command, on) => {
 		expect(innerR(command)).toEqual([on ? "a" : null]);
 	});
+
+	it("reads the same script's value where it exports the name itself, so a null above is the launch's allexport", () => {
+		expect(
+			innerR(`bash -c 'R=a; export R; bash -c "echo \\"\\$R\\""'`),
+		).toEqual(["a"]);
+	});
 });
 
 describe("the walk reads a command held in an array or a variable as the words bash runs (#6818, #6827)", () => {
@@ -402,8 +408,8 @@ describe("an eval or bash -c argument whose settled value holds shell syntax is 
 		[`x='a;b'; IFS=:; eval "$x"`, "a; b"],
 		[`x=\\$y; eval "$x"`, "$y"],
 		[`x='a;gh pr create'; bash -c "$x"`, "a; gh pr create"],
-	])("reads %s's script as %j", (command, text) => {
-		expect(lastEval(command)).toEqual(text);
+	])("walks %s's script as the commands %j", (command, text) => {
+		expect(lastWalkedScript(command)).toEqual(text);
 	});
 
 	it("leaves a word bash does not parse again unsettled", () => {

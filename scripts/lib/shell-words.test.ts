@@ -1147,6 +1147,12 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 		);
 	});
 
+	it("reads an eval's export as the export written bare (#7521)", () => {
+		expect(read(`flock /l -c "eval export GIT_DIR=/x; git a"`).at(-1)).toBe(
+			read(`flock /l -c "export GIT_DIR=/x; git a"`).at(-1),
+		);
+	});
+
 	it("exports a name alone with the value the script gave it (#4863)", () => {
 		expect(
 			read(`flock /l -c "export A=1; export A; gh a; B=2; export B; gh b"`),
@@ -1158,7 +1164,6 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 
 	it.each([
 		[`flock /l -c "GIT_DIR=/x; git a"`, "an assignment alone"],
-		[`flock /l -c "eval export GIT_DIR=/x; git a"`, "eval"],
 		[`flock /l -c "export GIT_DIR=/y; set -a; GIT_DIR=/x; git a"`, "set -a"],
 	])(
 		"marks a repo variable %s moves unread for the runs after it (#4863)",

@@ -43,9 +43,14 @@ describe("a shell-gate run is handed the rules, and refused nothing", () => {
 			THREE,
 			"a later direct run does not take it away",
 		],
+		["bash -c 'npm run check:sh'", THREE, "inside a -c string (#7521)"],
 	])("%s — %s", (command, want) => {
 		expect(decide(command, ctx)).toEqual(want);
 	});
+});
+
+it("refuses a guessed command that opens a script, which it cannot read (#7521)", () => {
+	expect(decide(`echo "a\nbash -c 'ls'`, ctx)).toHaveProperty("deny");
 });
 
 describe("things that are not the shell gate", () => {
