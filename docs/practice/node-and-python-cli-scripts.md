@@ -139,9 +139,9 @@ Researched: 2026-12-11 for this section.
 Researched: 2026-12-11 for this section.
 
 - The convention is TERM, a grace period, then KILL: coreutils `timeout -k` sends KILL "if the monitored command is still running" after the first signal, because TERM can be caught or ignored. gnu.org/software/coreutils/manual/html_node/timeout-invocation.html [standard or field body]
-- Git removes its lock files on a catchable signal through its signal and atexit handlers. SIGKILL cannot be caught, so a killed git can leave `index.lock` behind. lore.kernel.org git list threads on lockfile cleanup in signal handlers [named expert]; issues.jenkins.io/browse/JENKINS-12513, one adopter [unverified]
-- Node's `spawnSync`, `execFileSync`, and `execFile`/`spawn` with a `timeout` send one `killSignal` (default SIGTERM) and never escalate; the sync forms block until the child exits. nodejs.org/api/child_process.html [standard or field body]. Measured here: a child running `trap "" TERM; sleep 6` held a 500 ms `spawnSync` for 6 s under SIGTERM and for 0.5 s under SIGKILL (#7682).
-- Thus, where a sync spawn must meet a deadline, SIGKILL is the only signal that bounds it, and a stale lock is the price. The git seam pays it: `gitSpawnOptions` and resolve-core's `readGitRoots` send SIGKILL whenever a timeout is set, a caller's own `killSignal` kept (#7682). An async spawn can escalate with its own timer.
+- SIGKILL cannot be caught, so a killed git can leave `index.lock` behind. lore.kernel.org git list threads on lockfile cleanup in signal handlers [named expert]
+- Node's `spawnSync`, `execFileSync`, and `execFile`/`spawn` with a `timeout` send one `killSignal` (default SIGTERM) and never escalate; the sync forms block until the child exits. nodejs.org/api/child_process.html [standard or field body]; #7682
+- Thus, where a sync spawn must meet a deadline, SIGKILL is the only signal that bounds it: `gitSpawnOptions` and `readGitRoots` send it whenever a timeout is set (#7682). An async spawn can escalate with its own timer.
 
 ## A caught condition on the normal path versus a fault
 
