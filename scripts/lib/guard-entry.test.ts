@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { readGuardErrorsLog } from "./guard-errors-log-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { readRuleCap } from "./rule-emission.js";
@@ -336,7 +337,7 @@ describe("a guard's own text and latches beside the rules (#2785)", () => {
 		);
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"records a latch it could not write, and still emits",
 		() => {
 			const markers = path.join(dir, ".claude/tmp/markers");

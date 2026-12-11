@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, describe, expect, it, vi } from "vitest";
 import {
-	AS_ROOT,
 	buildDurableHolder,
 	buildLockRecord,
 	buildNoSessions,
@@ -18,6 +17,7 @@ import {
 	registerSession,
 	store,
 } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { markersDir as markersUnder } from "./marker-root.js";
 import { noop } from "./noop.js";

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import {
 	asidePid,
 	createFileExclusive,
@@ -154,37 +155,31 @@ describe("sweepDeadAsides", () => {
 });
 
 describe("sweepDeadAsides' unremovable asides", () => {
-	it.skipIf(process.getuid?.() === 0)(
-		"returns a dead aside it cannot remove",
-		() => {
-			const dead = path.join(dir, ".record.json.99999999.0a1b2c3d.tmp");
-			fs.writeFileSync(dead, "x");
-			fs.chmodSync(dir, 0o555);
-			try {
-				expect(sweepDeadAsides(dir, () => false)).toEqual({
-					kind: "swept",
-					stuck: [dead],
-				});
-			} finally {
-				fs.chmodSync(dir, 0o755);
-			}
-		},
-	);
+	it.skipIf(AS_ROOT)("returns a dead aside it cannot remove", () => {
+		const dead = path.join(dir, ".record.json.99999999.0a1b2c3d.tmp");
+		fs.writeFileSync(dead, "x");
+		fs.chmodSync(dir, 0o555);
+		try {
+			expect(sweepDeadAsides(dir, () => false)).toEqual({
+				kind: "swept",
+				stuck: [dead],
+			});
+		} finally {
+			fs.chmodSync(dir, 0o755);
+		}
+	});
 
-	it.skipIf(process.getuid?.() === 0)(
-		"names a directory it cannot read",
-		() => {
-			fs.chmodSync(dir, 0o333);
-			try {
-				expect(sweepDeadAsides(dir, () => false)).toEqual({
-					kind: "unreadable",
-					dir,
-				});
-			} finally {
-				fs.chmodSync(dir, 0o755);
-			}
-		},
-	);
+	it.skipIf(AS_ROOT)("names a directory it cannot read", () => {
+		fs.chmodSync(dir, 0o333);
+		try {
+			expect(sweepDeadAsides(dir, () => false)).toEqual({
+				kind: "unreadable",
+				dir,
+			});
+		} finally {
+			fs.chmodSync(dir, 0o755);
+		}
+	});
 
 	it("reads a missing directory as swept, with nothing stuck", () => {
 		expect(sweepDeadAsides(path.join(dir, "absent"), () => false)).toEqual({

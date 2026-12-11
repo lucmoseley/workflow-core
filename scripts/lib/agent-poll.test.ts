@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decide, NOOP, type PollContext } from "./agent-poll.js";
 import { buildHostPorts } from "./agent-poll-host.js";
 import { freshSandbox } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import type { CoreDecision } from "./core-contract.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
@@ -787,7 +788,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		).toContain("node ROOT/watch-artefact.js");
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"still warns where the window cannot be written, and logs the lost record",
 		() => {
 			for (let i = 0; i < 3; i++) bash("sleep 1; ls");

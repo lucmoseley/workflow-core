@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { escapeRe } from "./regex-group.mts";
 import {
@@ -572,28 +573,25 @@ describe("the twins agree on what they cannot read or spell alike (#101)", () =>
 		expect(r.err).toContain(file);
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
-		"an unreadable layer refuses in both",
-		() => {
-			const host = store({ "a.txt": "x" });
-			const locked = store({ "b.txt": "y" });
-			vi.stubEnv("WFC_RULES_DIR", host);
-			vi.stubEnv("WFC_RULES_FALLBACK_DIR", locked);
-			fs.chmodSync(locked, 0o000);
-			try {
-				expect(() => readRuleIds()).toThrow(/EACCES/);
-				const r = shEnv(
-					{ WFC_RULES_DIR: host, WFC_RULES_FALLBACK_DIR: locked },
-					os.tmpdir(),
-					"--ids",
-				);
-				expect(r.code).toBe(1);
-				expect(r.err).toContain(locked);
-			} finally {
-				fs.chmodSync(locked, 0o700);
-			}
-		},
-	);
+	it.skipIf(AS_ROOT)("an unreadable layer refuses in both", () => {
+		const host = store({ "a.txt": "x" });
+		const locked = store({ "b.txt": "y" });
+		vi.stubEnv("WFC_RULES_DIR", host);
+		vi.stubEnv("WFC_RULES_FALLBACK_DIR", locked);
+		fs.chmodSync(locked, 0o000);
+		try {
+			expect(() => readRuleIds()).toThrow(/EACCES/);
+			const r = shEnv(
+				{ WFC_RULES_DIR: host, WFC_RULES_FALLBACK_DIR: locked },
+				os.tmpdir(),
+				"--ids",
+			);
+			expect(r.code).toBe(1);
+			expect(r.err).toContain(locked);
+		} finally {
+			fs.chmodSync(locked, 0o700);
+		}
+	});
 
 	it("both enumerate in byte order, whatever the locale", () => {
 		const dir = store({ "ab.txt": "x", "a-c.txt": "y", "a0.txt": "z" });

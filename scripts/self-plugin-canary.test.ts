@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenLog } from "./guard-log-fixture.ts";
 import { sweptMarkers } from "./lib/arbiter-testkit.ts";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -376,7 +377,7 @@ describe("a session the self-plugin loaded from another root (#4712)", () => {
 		expect(pastedArgs(r.stderr)).toContain(`${repo}/self-plugin`);
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"refuses an unreadable marker with no stray error line (#2626)",
 		() => {
 			startSession("startup");
@@ -420,7 +421,7 @@ describe("the marker", () => {
 		expectUnwrittenLogged();
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"does the same where the markers directory is read-only (#2626)",
 		() => {
 			const markers = path.join(repo, ".claude", "tmp", "markers");

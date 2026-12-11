@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { readStamp, recordDelivery, stampFile } from "./delivery-stamp.js";
 import type { Outcome, Report } from "./notify-report.js";
 import type { Producer } from "./persist-replay.js";
@@ -383,7 +384,7 @@ describe("parkStamps", () => {
 		expect(readStamp("ghost-jobs")).toBe("max:1234");
 	});
 
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"leaves a stamp that will not read where it is, through park and restore",
 		() => {
 			recordDelivery("ghost-jobs", "max:1234");

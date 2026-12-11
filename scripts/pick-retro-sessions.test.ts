@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { API_PROMPT, scriptPrompt } from "./lib/loop-prompts.js";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -602,7 +603,7 @@ describe("command line", () => {
 		expect(out.stderr).toContain(log);
 	});
 
-	it.skipIf(typeof process.getuid === "function" && process.getuid() === 0)(
+	it.skipIf(AS_ROOT)(
 		"names a seat whose projects directory cannot be read, and still exits 0 (#1054)",
 		() => {
 			session(repos.core, "kept", { lines: [toolError()] });

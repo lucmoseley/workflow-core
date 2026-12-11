@@ -13,6 +13,7 @@ import {
 	storeAt,
 } from "./arbiter-testkit.ts";
 import { recordToolWrite } from "./arbiter-tool-record.js";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import type { FileClaimContext } from "./file-claim.js";
 import { buildHostPorts } from "./file-claim-host.js";
 import { cutWorktree } from "./git-fixture.ts";
@@ -532,8 +533,6 @@ describe("faults the core cannot see past", () => {
 		expect(r.logs[0]).toMatch(/entry ids dropped/);
 	});
 
-	const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
-
 	const sealTheStore = () => {
 		live(sb, "alice");
 		run(buildWritePayload(docMap(), { session_id: "alice" }));
@@ -542,7 +541,7 @@ describe("faults the core cannot see past", () => {
 	};
 	const unseal = () => fs.chmodSync(store.paths.locksDir(), 0o755);
 
-	it.skipIf(isRoot)(
+	it.skipIf(AS_ROOT)(
 		"an unreadable lock store allows the write, but says so rather than going quiet (mantahostels#174)",
 		() => {
 			sealTheStore();
@@ -558,7 +557,7 @@ describe("faults the core cannot see past", () => {
 		},
 	);
 
-	it.skipIf(isRoot)(
+	it.skipIf(AS_ROOT)(
 		"records the unreadable store where check-guard-errors.js reads it (mantahostels#174)",
 		() => {
 			sealTheStore();
@@ -573,7 +572,7 @@ describe("faults the core cannot see past", () => {
 		},
 	);
 
-	it.skipIf(isRoot)(
+	it.skipIf(AS_ROOT)(
 		"never accuses a session of an unallocated id it cannot check (mantahostels#1424)",
 		() => {
 			sealTheStore();
@@ -758,7 +757,7 @@ describe("it hands over the claim rules before the mistake", () => {
 		);
 	});
 
-	it.skipIf(typeof process.getuid === "function" && process.getuid() === 0)(
+	it.skipIf(AS_ROOT)(
 		"rides with a notice carrying no rule content of its own (mantahostels#2369)",
 		() => {
 			live(sb, "alice");
