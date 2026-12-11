@@ -61,6 +61,8 @@ describe("pkill by command line is denied", () => {
 		["pkill -if land.sh", "-f inside a bundle"],
 		["ls && pkill -f land.sh", "the second command of a compound"],
 		["/usr/bin/pkill -f land.sh", "called by its path"],
+		["bash -c 'pkill -f land.sh'", "inside a -c string (#7521)"],
+		['eval "pkill -f land.sh"', "inside an eval (#7521)"],
 	])("%s — %s", (command) => {
 		expect(verdict(command)).toBe("deny");
 	});
@@ -248,6 +250,8 @@ describe("ps piped into grep warns, checking a job's liveness", () => {
 			"the grep -v grep idiom, which does not hide from this check",
 		],
 		['ps -ef | grep "$name"', "a pattern read from a variable"],
+		["bash -c 'ps -ef | grep vitest'", "inside a -c string (#7521)"],
+		["eval 'ps -ef | grep vitest'", "inside an eval (#7521)"],
 	])("%s — %s", (command) => {
 		expect(verdict(command)).toBe("warn");
 	});

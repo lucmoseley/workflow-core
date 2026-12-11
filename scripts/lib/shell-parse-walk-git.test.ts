@@ -527,6 +527,9 @@ describe('walkGit, scope "shared"', () => {
 			[`GIT_DIR=${SHARED}/.git; export GIT_DIR; git checkout x`, WORKTREE],
 			[`GIT_DIR=${SHARED}/.git; git checkout x`, WORKTREE],
 			[`set -a; GIT_DIR=${SHARED}/.git; git checkout x`, WORKTREE],
+			[`eval export GIT_DIR=${SHARED}/.git; git checkout x`, WORKTREE],
+			[`eval 'export GIT_DIR=${SHARED}/.git'; git checkout x`, WORKTREE],
+			[`c && eval 'export GIT_DIR=${SHARED}/.git'; git checkout x`, WORKTREE],
 		])("%s, from %s", (bare, cwd) => {
 			for (const isDir of [true, false]) {
 				const wrapped = judged(`flock /l -c "${bare}"`, cwd, isDir);
