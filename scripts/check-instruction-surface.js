@@ -1197,7 +1197,7 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 		root,
 		Object.keys(anchored),
 		rev,
-		{ ceiling, entriesOf: entriesIn(anchored), reads },
+		{ ceiling, entriesOf: entriesIn(anchored), reads, priorRev: `${rev}^` },
 	);
 	const { reached, through, throughUnhashed } = readReached(touched, readersOf);
 	if (reached.size === 0)

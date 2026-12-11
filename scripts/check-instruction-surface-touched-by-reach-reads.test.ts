@@ -15,6 +15,9 @@ import {
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
 
+const NAMES_IF_MANIFEST =
+	'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => (fs.existsSync(path.join(root, ".claude-plugin", "plugin.json")) ? "named" : "none") };\n';
+
 describe("reading git rather than the working tree", () => {
 	const { libCoreRepo } = gitRepoFixture();
 
@@ -70,14 +73,7 @@ describe("reading git rather than the working tree", () => {
 
 			it("names a row whose payload prints differently through a root-relative file the commit creates (#7592)", () => {
 				startFrom(libCoreRepo);
-				write(
-					"scripts/lib/shell-parse.js",
-					'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nconst at = path.join(root, ".claude-plugin", "plugin.json");\nmodule.exports = { parseCommand: (c) => c, name: () => (fs.existsSync(at) ? "named" : "none") };\n',
-				);
-				write(
-					"scripts/lib/shell-parse.js",
-					'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => (fs.existsSync(path.join(root, ".claude-plugin", "plugin.json")) ? "named" : "none") };\n',
-				);
+				write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
 				anchorPayloads([
 					{
 						name: "named",
@@ -86,6 +82,25 @@ describe("reading git rather than the working tree", () => {
 				]);
 				write(".claude-plugin/plugin.json", "{}\n");
 				commit("create the plugin manifest");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
+					"payload named prints differently at HEAD than at its parent, through .claude-plugin/plugin.json",
+				);
+			});
+
+			it("names a row whose payload prints differently through a root-relative file the commit deletes (#7727)", () => {
+				startFrom(libCoreRepo);
+				write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
+				write(".claude-plugin/plugin.json", "{}\n");
+				anchorPayloads([
+					{
+						name: "named",
+						...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
+					},
+				]);
+				fs.rmSync(path.join(dir, ".claude-plugin/plugin.json"));
+				commit("delete the plugin manifest");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toContain(
