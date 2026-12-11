@@ -30,6 +30,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { persisting: sharedPersisting } = require("./lib/persist-mode.js");
 const { fromEnv, reportOwner } = require("./lib/session-id.js");
 const { DEGRADED, openedRecord, reap } = require("./lib/reaper.js");
+const { readLedger, updateLedger } = require("./lib/keyed-ledger.mts");
 const { journalReapedJobs } = require("./lib/reaped-jobs.js");
 
 const CHECKER = "reap-finished-sessions";
@@ -99,43 +100,25 @@ function isRunRecord(v) {
 	);
 }
 
-/** @returns {Record<string, RunRecord>} */
-function readRuns() {
-	/** @type {unknown} */
-	let raw;
-	try {
-		raw = JSON.parse(fs.readFileSync(runPath(), "utf8"));
-	} catch {
-		return {};
-	}
-	/** @type {Record<string, RunRecord>} */
-	const runs = {};
-	for (const [mode, record] of Object.entries(asObject(raw) ?? {}))
-		if (isRunRecord(record)) runs[mode] = record;
-	return runs;
-}
+/** @returns {import("./lib/keyed-ledger.mts").Ledger<RunRecord>} */
+const ledger = () => ({
+	file: runPath(),
+	isRow: isRunRecord,
+	keyOf: (row) => row.mode,
+	mkdir: true,
+});
 
 /** @param {RunRecord} record */
-function writeRuns(record) {
-	ignoreFailure(() => {
-		const all = readRuns();
-		all[record.mode] = record;
-		writeFileAtomic(runPath(), `${JSON.stringify(all, null, "\t")}\n`, {
-			mkdir: true,
-		});
-	});
-}
+const writeRuns = (record) => {
+	updateLedger(ledger(), () => record);
+};
 
 /**
  * @param {string[]} argv
- * @param {Record<string, RunRecord>} runs
  * @returns {RunRecord}
  */
-function openRun(argv, runs) {
-	const record = openedRecord(argv, runs, Date.now());
-	writeRuns(record);
-	return record;
-}
+const openRun = (argv) =>
+	updateLedger(ledger(), (rows) => openedRecord(argv, rows, Date.now()));
 
 /**
  * @param {string} subject
@@ -281,8 +264,8 @@ function main(argv) {
 	/** @type {"OK"|"WARN"|"BROKEN"} */
 	let outcome = "OK";
 	try {
-		const runs = readRuns();
-		const { startedAt } = openRun(argv, runs);
+		const runs = readLedger(ledger());
+		const { startedAt } = openRun(argv);
 		const verdict = reap({
 			argv,
 			listed: readRegistryAgents(),
