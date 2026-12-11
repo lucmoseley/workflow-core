@@ -211,11 +211,9 @@ const isFounderWait = (cause) =>
 const blockAct = (block, mode, now) => TABLE[block.cause][mode](block, now);
 
 module.exports = {
-	IDLE_RETYPE_MS,
 	IDLE_TRIES,
 	LAST_RESUME_OFFSET_MS,
 	RESUME_CAP,
-	RESUMED_IDLE_MS,
 	SYNTHETIC_QUIET_MS,
 	SYNTHETIC_TRIES,
 	blockAct,
