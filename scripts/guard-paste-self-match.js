@@ -3,14 +3,11 @@
 const hookBlock = require("./lib/hook-block");
 const { readRuleParagraph } = require("./lib/rule-text");
 const stopGuard = require("./lib/stop-guard");
-const { requiredGroup } = require("./lib/regex-group.mts");
+const { fenceRun, isFenceClose } = require("./lib/markdown-fence.mts");
 
 const PARAGRAPH_HEAD = "A PROCESS KILL IN A `!` PASTE";
 
 const MENTIONS = /\bp(?:kill|grep)\b/;
-
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
-const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})\s*$/;
 
 /**
  * @typedef {{text: string, opening: string}} Paste
@@ -57,20 +54,14 @@ function fencedPastes(message) {
 	};
 	for (const line of message.split("\n")) {
 		if (block) {
-			const close = line.match(FENCE_CLOSE);
-			const fenceRun = close && requiredGroup(close, 1, FENCE_CLOSE);
-			if (
-				fenceRun &&
-				fenceRun[0] === block.fence[0] &&
-				fenceRun.length >= block.fence.length
-			) {
+			if (isFenceClose(block.fence, line)) {
 				shut(block);
 				block = null;
 			} else block.body.push(line);
 			continue;
 		}
-		const open = line.match(FENCE_OPEN);
-		if (open) block = { fence: requiredGroup(open, 1, FENCE_OPEN), body: [] };
+		const open = fenceRun(line);
+		if (open) block = { fence: open, body: [] };
 		else rest.push(line);
 	}
 	if (block) shut(block);
