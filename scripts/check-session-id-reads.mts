@@ -2,7 +2,6 @@
 import type * as Ts from "typescript";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
-import type { Program } from "./lib/heresy-scan.js";
 import { heresySpec, parseLineSites } from "./lib/heresy-scan.js";
 import { hostPackage } from "./lib/host-package.js";
 
@@ -74,12 +73,10 @@ const SESSION_ID_LIB = "scripts/lib/session-id.js";
 
 const FIX = `call fromEnv() from ${SESSION_ID_LIB}, as scripts/session-arbiter.js does, or reportOwner() where the program reports for a session; pass a port's env as scripts/lib/post-commit-steps.js's fromEnv(io.env) does. Its null is the one "no session" (#7393).`;
 
-const MAY_DESTRUCTURE = new RegExp(`[{,]\\s*(?:\\[\\s*)?["'\`]?${VAR}\\b`);
-
 let loaded: ReturnType<typeof hostPackage> | null = null;
 
-function destructureLines(rel: string, { source, code }: Program) {
-	if (!MAY_DESTRUCTURE.test(code)) return new Set<number>();
+function findDestructureLines(rel: string, source: string) {
+	if (!source.includes(VAR)) return new Set<number>();
 	loaded ??= hostPackage("typescript", import.meta.dirname);
 	return loaded.ok
 		? parseDestructureLines(loaded.module, rel, source)
@@ -94,7 +91,7 @@ export const SPEC: CheckSpec = heresySpec({
 		{
 			tag: "SESSION-ID-READ",
 			sites: (program, rel) => {
-				const destructured = destructureLines(rel, program);
+				const destructured = findDestructureLines(rel, program.source);
 				return parseLineSites(program, (line, i) => {
 					const kept = line.replace(DELETE, "");
 					return (

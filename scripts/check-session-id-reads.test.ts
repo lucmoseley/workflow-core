@@ -181,4 +181,17 @@ describe("the shipped copy, in an adopter with no typescript", () => {
 		expect(out).toContain("outside fromEnv(): scripts/raw.js:1.");
 		expect(out).not.toContain("scripts/param.js");
 	});
+
+	it("loads no typescript for a tree that never names the variable (#7587)", () => {
+		program("scripts/on.js", "const home = process.env.HOME;\n");
+
+		const r = spawned(
+			path.join(cache, "scripts", "check-session-id-reads.mts"),
+			[],
+			root,
+		);
+
+		expect(r.exit).toBe(0);
+		expect(`${r.stdout}${r.stderr}`).not.toContain("did not judge");
+	});
 });
