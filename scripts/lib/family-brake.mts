@@ -1,5 +1,7 @@
+import path from "node:path";
 import { FAMILY_BRAKE_LABEL } from "./family-brake-label.mts";
 import { type GhRun, parseErrLine } from "./gh.js";
+import { hostRoot } from "./host-root.js";
 import { isScriptOrigin, originLabel, originOfLabels } from "./issue-origin.js";
 import { labelNames, objectsOrThrow, stringOrNull } from "./json-shape.mts";
 import { buildLineRe } from "./marker-line.js";
@@ -8,6 +10,7 @@ import { docCitation, docPath } from "./script-path.js";
 import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { takesLabel } from "./takes-label.js";
+import { treeOf } from "./tree-members.js";
 import { URGENT_LABEL } from "./urgent-label.js";
 
 const FINDING_LABELS = [
@@ -86,19 +89,37 @@ const normalised = (word: string) =>
 		.replace(/\.test$/, "")
 		.replace(/^guard-/, "");
 
-const isIdentifier = (word: string) =>
-	/[-._/]/.test(word) || /[a-z][A-Z]/.test(word);
+const CODE_SHAPE = /^[A-Za-z][\w./-]*$/;
+const isCamelCase = (word: string) => /^[a-z][a-z0-9]*[A-Z]/.test(word);
+const NO_FILES: ReadonlySet<string> = new Set();
+const namesOf = new Map<Set<string>, Set<string>>();
 
-const titleAreas = (title: string) =>
-	title.split(/\s+/).map(bare).filter(isIdentifier).map(normalised);
-
-export function areaOf(title: string): string | null {
-	const token = title.trim().split(/\s+/)[0] ?? "";
-	const word = bare(token);
-	if (!token.includes("`") && !/^[a-z]/.test(word)) return null;
-	if (!/^[A-Za-z][\w./-]*$/.test(word) || !isIdentifier(word)) return null;
-	return normalised(word);
+function trackedNames(): ReadonlySet<string> {
+	const { index } = treeOf(hostRoot());
+	if (!index) return NO_FILES;
+	let names = namesOf.get(index);
+	if (!names) {
+		names = new Set([...index].map((p) => normalised(path.basename(p))));
+		namesOf.set(index, names);
+	}
+	return names;
 }
+
+const namesCode = (word: string, tracked: ReadonlySet<string>) =>
+	CODE_SHAPE.test(word) &&
+	(isCamelCase(word) || (/[-._/]/.test(word) && tracked.has(normalised(word))));
+
+const titleAreas = (title: string) => {
+	const tracked = trackedNames();
+	return title
+		.split(/\s+/)
+		.map(bare)
+		.filter((word) => namesCode(word, tracked))
+		.map(normalised);
+};
+
+export const areaOf = (title: string): string | null =>
+	titleAreas(title)[0] ?? null;
 
 export const isFinding = (labels: string[]) =>
 	labels.some((l) => FINDING_LABELS.includes(l));
