@@ -176,22 +176,6 @@ function abandoned(run, close) {
 }
 
 /**
- * #7680
- * @param {Close} close
- * @param {string} word
- * @param {string[]} spans
- * @returns {string}
- */
-function readIssue(close, word, spans) {
-	if (close.issue) return "";
-	const ref = issueWord(word, spans);
-	close.issue =
-		ref?.number ??
-		literal(word, spans).text.replace(/^\\/, "").replace(/^#/, "");
-	return ref?.repo ?? "";
-}
-
-/**
  * @param {Close} close
  * @param {string} text
  * @param {boolean} known
@@ -254,8 +238,11 @@ function scanClose(run, echoed, words, repo) {
 	let urlRepo = "";
 	scanFlags(ISSUE_VALUE_FLAGS.close, words, (kind, { name, value }) => {
 		const { text, known } = literal(value, run.parsed.spans);
-		if (kind === "arg") urlRepo ||= readIssue(close, value, run.parsed.spans);
-		else if (kind === "opt") CLOSE_READS.get(name)?.(close, text, known);
+		if (kind === "arg" && !close.issue) {
+			const ref = issueWord(value, run.parsed.spans);
+			close.issue = ref?.number ?? text.replace(/^\\/, "").replace(/^#/, "");
+			urlRepo = ref?.repo ?? "";
+		} else if (kind === "opt") CLOSE_READS.get(name)?.(close, text, known);
 		else if (kind === "dangling" && (name === "-r" || name === "--reason")) {
 			close.hasReason = true;
 			close.reasonHidden = true;

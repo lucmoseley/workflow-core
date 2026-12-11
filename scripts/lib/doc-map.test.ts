@@ -3,7 +3,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import {
 	type AllowlistRow,
 	badClassEntries,
@@ -15,6 +24,7 @@ import {
 	DOC_CLASSES,
 	type DocClassEntry,
 	duplicateSidecarKeys,
+	entryPresentOnDisk,
 	loadDocClasses,
 	loadRestatements,
 	loadRetiredVocabulary,
@@ -1012,15 +1022,15 @@ describe("parseRetiredVocabularyText", () => {
 
 describe("readTextLines", () => {
 	it("reads a text file as lines", () => {
-		expect(readTextLines("package.json")?.[0]).toBe("{");
+		expect(readTextLines(ROOT, "package.json")?.[0]).toBe("{");
 	});
 
 	it("returns null for a path that will not read", () => {
-		expect(readTextLines("docs/does-not-exist-here.md")).toBeNull();
+		expect(readTextLines(ROOT, "docs/does-not-exist-here.md")).toBeNull();
 	});
 
 	it("returns null for a binary file", () => {
-		expect(readTextLines("docs/brand_assets/NunitoSans.ttf")).toBeNull();
+		expect(readTextLines(ROOT, "docs/brand_assets/NunitoSans.ttf")).toBeNull();
 	});
 
 	it("returns null when the decode throws, rather than propagating", () => {
@@ -1030,7 +1040,39 @@ describe("readTextLines", () => {
 			throw new Error("Cannot create a string longer than 0x1fffffe8");
 		});
 		vi.spyOn(fs, "readFileSync").mockReturnValue(enormous);
-		expect(readTextLines("docs/enormous.md")).toBeNull();
+		expect(readTextLines(ROOT, "docs/enormous.md")).toBeNull();
+	});
+
+	it("resolves a relative path against the root, not the process directory", () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "text-lines-"));
+		try {
+			fs.writeFileSync(path.join(root, "package.json"), "elsewhere\n");
+			expect(readTextLines(root, "package.json")?.[0]).toBe("elsewhere");
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("entryPresentOnDisk", () => {
+	let rootWithAdr: string;
+	beforeAll(() => {
+		rootWithAdr = fs.mkdtempSync(path.join(os.tmpdir(), "entry-on-disk-"));
+		fs.mkdirSync(path.join(rootWithAdr, "docs", "adr"), { recursive: true });
+		fs.writeFileSync(path.join(rootWithAdr, "docs", "adr", "0001.md"), "");
+	});
+	afterAll(() => fs.rmSync(rootWithAdr, { recursive: true, force: true }));
+
+	it("finds a plain entry under the root it is given", () => {
+		expect(entryPresentOnDisk(rootWithAdr, "docs/adr/0001.md")).toBe(true);
+		expect(entryPresentOnDisk(rootWithAdr, "package.json")).toBe(false);
+	});
+
+	it("reads a wildcard entry's directory under the root it is given", () => {
+		expect(entryPresentOnDisk(rootWithAdr, "docs/adr/*")).toBe(true);
+		expect(entryPresentOnDisk(rootWithAdr, "docs/adr/00*")).toBe(true);
+		expect(entryPresentOnDisk(rootWithAdr, "docs/adr/99*")).toBe(false);
+		expect(entryPresentOnDisk(rootWithAdr, "scripts/*")).toBe(false);
 	});
 });
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const path = require("node:path");
 const { runCheck } = require("./lib/check");
 const {
 	compileAllowlist,
@@ -92,13 +93,13 @@ runCheck({
 		const root = process.cwd();
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
 
-		const text = readMap(ctx, mapPath);
+		const text = readMap(ctx, root, mapPath);
 
 		const dataFile = String(ctx.value("--data-file", DEFAULT_DATA));
 		/** @type {Record<string, any>} */
 		let data = {};
 		try {
-			data = loadMachineryNeedles(dataFile);
+			data = loadMachineryNeedles(path.resolve(root, dataFile));
 		} catch (e) {
 			const { code, message } = caught(e);
 			ctx.broken(
@@ -123,6 +124,7 @@ runCheck({
 		const mapRel = repoRelative(root, mapPath);
 
 		const raw = scanNeedles({
+			root,
 			files,
 			needles: scanned,
 			allowlists,
