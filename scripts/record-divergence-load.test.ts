@@ -58,7 +58,7 @@ describe("record-divergence.js's per-call cost (#2899)", () => {
 				"lib/write-fd.js": "#3663",
 			},
 			// measured 17878, #7718
-			maxBytes: 23_000,
+			maxBytes: 22_400,
 		});
 		expect(r.children).toEqual([]);
 	});
