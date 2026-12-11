@@ -137,6 +137,37 @@ def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
         ),
         pytest.param('echo "\\`gh x\\`"', [["echo", "`gh x`"]], id="escaped-backtick"),
         pytest.param("echo `b", [], id="unterminated-backtick"),
+        pytest.param(
+            "echo `x # y`\ngh z",
+            [["x"], ["echo", "`x # y`"], ["gh", "z"]],
+            id="comment-in-backtick",
+        ),
+        pytest.param(
+            "echo `echo \\`gh y\\``",
+            [["gh", "y"], ["echo", "`gh y`"], ["echo", "`echo `gh y``"]],
+            id="nested-backtick",
+        ),
+        pytest.param(
+            'echo "`echo \\"q\\"`"',
+            [["echo", "q"], ["echo", '`echo "q"`']],
+            id="quote-escaped-in-backtick",
+        ),
+        pytest.param(
+            "echo ${x:-'}'} ${y:-\"}\"}; d",
+            [["echo", "${x:-'}'}", '${y:-"}"}'], ["d"]],
+            id="quoted-brace-in-parameter",
+        ),
+        pytest.param(
+            "echo ${x:-'$(gh y)'}",
+            [["echo", "${x:-'$(gh y)'}"]],
+            id="single-quoted-in-parameter",
+        ),
+        pytest.param(
+            "echo \"${x:-'$(gh y)'}\"",
+            [["gh", "y"], ["echo", "${x:-'$(gh y)'}"]],
+            id="single-quote-literal-in-quoted-parameter",
+        ),
+        pytest.param("echo ${x; d", [], id="unterminated-parameter"),
     ],
 )
 def test_backticks_and_substitutions_inside_parameters_are_descended(cmd, want):
@@ -165,6 +196,7 @@ def test_backticks_and_substitutions_inside_parameters_are_descended(cmd, want):
             'gh pr create --body "`cat <<EOF\nb\nEOF\n`"', ["b\n"], id="in-backtick"
         ),
         pytest.param("echo ${x:-$(cat <<EOF\nb\nEOF\n)}", ["b\n"], id="in-parameter"),
+        pytest.param("x=`cat <<E\nb\nE`; d", ["b\n"], id="closed-by-backtick"),
     ],
 )
 def test_heredoc_bodies_are_handed_back_in_order(cmd, want):
