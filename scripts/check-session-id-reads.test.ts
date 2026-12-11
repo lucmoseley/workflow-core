@@ -68,6 +68,15 @@ describe("check-session-id-reads", () => {
 			"a destructuring read wrapped over lines",
 			"const {\n\tCLAUDE_CODE_SESSION_ID,\n\tHOME,\n} = process.env;\n",
 		],
+		[
+			"a destructured parameter",
+			"function owner({ CLAUDE_CODE_SESSION_ID }) { return CLAUDE_CODE_SESSION_ID; }\n",
+		],
+		[
+			"a renaming destructured arrow parameter",
+			"const owner = ({ CLAUDE_CODE_SESSION_ID: id }) => id;\n",
+		],
+		["a destructuring assignment", "({ CLAUDE_CODE_SESSION_ID: me } = env);\n"],
 		["a test of the read", "if (!io.env.CLAUDE_CODE_SESSION_ID) return;\n"],
 	])("FAILs %s, naming its file and line", async (_, body) => {
 		program("scripts/lib/read.mjs", body);
@@ -103,13 +112,21 @@ describe("check-session-id-reads", () => {
 			"scripts/drop-wrapped.js",
 			"const {\n\tCLAUDE_CODE_SESSION_ID: _,\n\t...rest\n} = env;\n",
 		);
+		program(
+			"scripts/child-shorthand.js",
+			'spawn("x", { env: { CLAUDE_CODE_SESSION_ID } });\n',
+		);
+		program(
+			"scripts/drop-param.js",
+			"const rest = ({ CLAUDE_CODE_SESSION_ID: _, ...r }) => r;\n",
+		);
 		program("scripts/cites.js", "/* process.env.CLAUDE_CODE_SESSION_ID */\n");
 		program("scripts/raw.test.js", RAW);
 		program("scripts/lib/session-id.js", RAW);
 		const r = await run();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
-			"OK: 9 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
+			"OK: 11 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
 		);
 	});
 });
