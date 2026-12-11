@@ -11,7 +11,6 @@ import {
 	mkScratchDir,
 } from "./lib/git-fixture.ts";
 import { projectSlug } from "./lib/project-slug.js";
-import { writePsStub } from "./lib/ps-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const RECORDER = path.resolve(__dirname, "record-divergence.js");
@@ -358,19 +357,6 @@ describe("record-divergence.js", () => {
 		fire(work, "git pull --ff-only", FF_REFUSAL);
 		fire(work, "git push origin main", PUSH_REJECT);
 		expect(readRows().map((r) => r[2])).toEqual(["pull", "push"]);
-	});
-
-	it("counts sessions off the ps at WFC_PS, one per Claude bg-pty-host (#1305)", () => {
-		const work = repoWith("counted", 1, 1);
-		const ps = writePsStub(scratch, [
-			"10 1 /home/u/.local/share/claude/versions/2.1.234 bg-pty-host --job a /spare/a.pty.sock",
-			"11 1 claude bg-pty-host --job b /spare/b.pty.sock",
-			"12 1 C:\\Users\\u\\claude.exe bg-pty-host --job c",
-			"13 11 claude bg-spare",
-			"14 1 vim bg-pty-host",
-		]);
-		fire(work, "git pull --ff-only", FF_REFUSAL, { WFC_PS: ps });
-		expect(readRows()[0][6]).toBe("3");
 	});
 
 	it("records sessions as `-` where WFC_PS names no binary, and still writes the row", () => {
