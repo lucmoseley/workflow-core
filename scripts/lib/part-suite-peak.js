@@ -58,13 +58,14 @@ function nearestRank(values, p) {
  * @typedef {{ kind?: unknown, wholeSlot?: unknown, resolvedFiles?: unknown,
  *   startedAt?: unknown, at?: unknown,
  *   memory?: { peaksMiB?: { sum?: unknown, wrapper?: unknown } } | null }} LedgerLine
- * @typedef {{ kind: PartKind, sizedBy: PartKind, p99Mb: number, samples: number, bucket: string, wrapperGapMb?: number }} PartPeak
+ * @typedef {{ kind: PartKind, sizedBy: PartKind, p99Mb: number, samples: number, bucket: string, perFileMb: number, wrapperGapMb?: number }} PartPeak
+ * @typedef {{ files: number, sum: number }} Sample
  */
 
 /** @typedef {import("./peak-tripwire.js").Fallback["cause"] | "thin" | "unread" | "unsized" | "untold"} LadderCause */
 
 /**
- * @typedef {{ mode: "peak", kind: PartKind, sizedBy: PartKind, bucket: string, p99Mb: number, rungMb: number, climbMb: number, samples: number, wrapperGapMb?: number }
+ * @typedef {{ mode: "peak", kind: PartKind, sizedBy: PartKind, bucket: string, p99Mb: number, rungMb: number, climbMb: number, samples: number, perFileMb: number, wrapperGapMb?: number }
  *   | { mode: "ladder", cause: LadderCause, kind?: PartKind, bucket?: string, rungMb: number, climbMb: number, capMb?: number }} PartAdmission
  */
 
@@ -85,11 +86,12 @@ const peakClause = ({
 	bucket,
 	p99Mb,
 	samples,
+	perFileMb,
 	wrapperGapMb = 0,
 }) => {
 	const run = `a ${kind} part-suite of ${bucket} file(s)`;
 	const days = WINDOW_MS / DAY_MS;
-	const peak = `the higher of their p99 peak and the highest of the last ${RECENT_RUNS}`;
+	const peak = `the higher of their p99 peak and the highest of the last ${RECENT_RUNS}, each of those raised ${perFileMb} MB, the bucket's fitted peak per file, for every file this run has over its own (#7518)`;
 	return sizedBy === kind
 		? `${run}, whose ${samples} runs in ${days} days peak at ${p99Mb} MB, ${peak} (#5366, #7333)`
 		: `${run}, charged ${p99Mb} MB: the peak of ${samples} ${sizedBy} runs of that size in ${days} days, ${peak}, plus ${wrapperGapMb} MB its wrapper's median peak runs above theirs, its own kind having under ${MIN_SAMPLES} (#5994)`;
@@ -108,11 +110,11 @@ const siblingOf = (kind) => (kind === "named" ? "touched" : "named");
  * @typedef {Record<PartKind, number[]>} ByKind
  * @param {readonly LedgerLine[]} lines
  * @param {{ bucket: string, now: number }} at
- * @returns {{ bucketPeaks: ByKind, allWrappers: ByKind }}
+ * @returns {{ bucketPeaks: Record<PartKind, Sample[]>, allWrappers: ByKind }}
  */
 function samplesOf(lines, { bucket, now }) {
 	const since = now - WINDOW_MS;
-	/** @type {ByKind} */
+	/** @type {Record<PartKind, Sample[]>} */
 	const bucketPeaks = { named: [], touched: [] };
 	/** @type {ByKind} */
 	const allWrappers = { named: [], touched: [] };
@@ -123,8 +125,9 @@ function samplesOf(lines, { bucket, now }) {
 		if (!(started >= since && started <= now)) continue;
 		const { sum, wrapper } = line.memory?.peaksMiB ?? {};
 		if (isMb(wrapper)) allWrappers[lineKind].push(wrapper);
-		if (isMb(sum) && bucketOf(Number(line.resolvedFiles)) === bucket)
-			bucketPeaks[lineKind].push(sum);
+		const files = Number(line.resolvedFiles);
+		if (isMb(sum) && bucketOf(files) === bucket)
+			bucketPeaks[lineKind].push({ files, sum });
 	}
 	return { bucketPeaks, allWrappers };
 }
@@ -139,7 +142,8 @@ function partSuitePeak(lines, { kind, files, now }) {
 	if (bucket === null) return null;
 	const { bucketPeaks, allWrappers } = samplesOf(lines, { bucket, now });
 	const own = bucketPeaks[kind];
-	if (own.length >= MIN_SAMPLES) return buildPartPeak(kind, kind, own, bucket);
+	const charged = { bucket, files };
+	if (own.length >= MIN_SAMPLES) return buildPartPeak(kind, kind, own, charged);
 	const sibling = siblingOf(kind);
 	const lent = bucketPeaks[sibling];
 	const comparable = [allWrappers[kind], allWrappers[sibling]].every(
@@ -150,14 +154,14 @@ function partSuitePeak(lines, { kind, files, now }) {
 		0,
 		median(allWrappers[kind]) - median(allWrappers[sibling]),
 	);
-	const lentPeak = buildPartPeak(kind, sibling, lent, bucket);
+	const lentPeak = buildPartPeak(kind, sibling, lent, charged);
 	const borrowed = {
 		...lentPeak,
 		p99Mb: lentPeak.p99Mb + wrapperGapMb,
 		wrapperGapMb,
 	};
 	if (own.length === 0) return borrowed;
-	const thin = buildPartPeak(kind, kind, own, bucket);
+	const thin = buildPartPeak(kind, kind, own, charged);
 	return thin.p99Mb > borrowed.p99Mb ? thin : borrowed;
 }
 
@@ -174,19 +178,42 @@ const median = (values) => nearestRank(values, 0.5);
 const p99Of = (peaks) => nearestRank(peaks, PERCENTILE);
 
 /**
+ * @param {Sample[]} runs
+ */
+function leastSquaresMbPerFile(runs) {
+	const n = runs.length;
+	const meanFiles = runs.reduce((a, s) => a + s.files, 0) / n;
+	const meanSum = runs.reduce((a, s) => a + s.sum, 0) / n;
+	let cov = 0;
+	let spread = 0;
+	for (const { files, sum } of runs) {
+		cov += (files - meanFiles) * (sum - meanSum);
+		spread += (files - meanFiles) ** 2;
+	}
+	return spread > 0 ? Math.max(0, Math.round(cov / spread)) : 0;
+}
+
+/**
  * @param {PartKind} kind
  * @param {PartKind} sizedBy
- * @param {number[]} peaks
- * @param {string} bucket
+ * @param {Sample[]} runs
+ * @param {{ bucket: string, files: number }} charged
  * @returns {PartPeak}
  */
-const buildPartPeak = (kind, sizedBy, peaks, bucket) => ({
-	kind,
-	sizedBy,
-	p99Mb: Math.max(p99Of(peaks), ...peaks.slice(-RECENT_RUNS)),
-	samples: peaks.length,
-	bucket,
-});
+function buildPartPeak(kind, sizedBy, runs, { bucket, files }) {
+	const perFileMb = leastSquaresMbPerFile(runs);
+	const raised = runs.map(
+		(s) => s.sum + perFileMb * Math.max(0, files - s.files),
+	);
+	return {
+		kind,
+		sizedBy,
+		p99Mb: Math.max(p99Of(raised), ...raised.slice(-RECENT_RUNS)),
+		samples: runs.length,
+		bucket,
+		perFileMb,
+	};
+}
 
 module.exports = {
 	MIN_SAMPLES,

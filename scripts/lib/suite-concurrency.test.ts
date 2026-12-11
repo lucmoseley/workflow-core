@@ -2933,6 +2933,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 	const Peak: Omit<PartPeak, "kind" | "sizedBy"> = {
 		p99Mb: 609,
 		samples: 683,
+		perFileMb: 0,
 		bucket: "1",
 	};
 	const PeakRung = rungMb(Peak.p99Mb);
@@ -2999,6 +3000,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 				bucket: "1",
 				p99Mb: 609,
 				samples: 683,
+				perFileMb: 0,
 			},
 		});
 		for (const figure of [
