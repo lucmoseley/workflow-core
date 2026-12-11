@@ -1338,6 +1338,9 @@ describe("basisFaults — a cited issue followed one hop (#5007)", () => {
 			judge(cites("mantahostels#12 set a week"), 1, new Map()).read,
 		).toEqual(["lucmoseley/mantahostels#12"]);
 		expect(
+			judge(cites("github.com/acme/lib#12 set a week"), 1, new Map()).read,
+		).toEqual(["acme/lib#12"]);
+		expect(
 			judge(
 				cites("acme/Lib#12 set a week"),
 				1,

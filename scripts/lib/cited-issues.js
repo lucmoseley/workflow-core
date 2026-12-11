@@ -1,6 +1,11 @@
+const { REPO_QUALIFIER } = require("./exempt-markers.js");
+
 const NOT_CITATION_BEFORE = "#$&{";
 const REPO_JOINERS = "./";
 const ASCII_WORD = "A-Za-z0-9_";
+const QUALIFIER_CHAR_RE = new RegExp(`[${ASCII_WORD}${REPO_JOINERS}-]`);
+const GITHUB_SLUG_MAX = 140;
+const NAMED_REPO_RE = new RegExp(`(?:${REPO_QUALIFIER})$`, "i");
 const REPO_JOINER_RE = new RegExp(`[${REPO_JOINERS}]`);
 const ENDS_IN_WORD_RE = new RegExp(`[${ASCII_WORD}]$`);
 const CITATION_RE = new RegExp(
@@ -18,8 +23,29 @@ function isRepoQualified(before) {
 }
 
 /**
+ * @param {string} before
+ * @returns {string | null}
+ */
+function qualifierOf(before) {
+	let start = before.length;
+	while (start > 0 && QUALIFIER_CHAR_RE.test(before[start - 1] ?? "")) start--;
+	return start < before.length && isRepoQualified(before)
+		? before.slice(start)
+		: null;
+}
+
+/**
+ * @param {string | null} qualifier
+ * @returns {string | null}
+ */
+const namedRepo = (qualifier) =>
+	qualifier === null
+		? null
+		: (NAMED_REPO_RE.exec(qualifier.slice(-GITHUB_SLUG_MAX))?.[0] ?? null);
+
+/**
  * @typedef {{n: number, written: string, index: number, end: number,
- *   bare: boolean}} Citation
+ *   qualifier: string | null}} Citation
  */
 
 /**
@@ -34,7 +60,7 @@ function parseCitations(text) {
 			written: m[0],
 			index,
 			end: index + m[0].length,
-			bare: !isRepoQualified(text.slice(0, index)),
+			qualifier: qualifierOf(text.slice(0, index)),
 		};
 	});
 }
@@ -43,7 +69,8 @@ function parseCitations(text) {
  * @param {string} text
  * @returns {Citation[]}
  */
-const parseBareCitations = (text) => parseCitations(text).filter((c) => c.bare);
+const parseBareCitations = (text) =>
+	parseCitations(text).filter((c) => c.qualifier === null);
 
 /**
  * @param {string} message
@@ -71,6 +98,7 @@ const buildBareCitationGrep = (n) =>
 module.exports = {
 	buildBareCitationGrep,
 	citedIssues,
+	namedRepo,
 	parseBareCitations,
 	parseCitations,
 	replaceCitations,

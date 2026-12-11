@@ -73,6 +73,9 @@ describe("the permitted shapes", () => {
 		expect(
 			tags("// guess: 2 s, Workflow-Core#77\nconst a = 1;\n", "js"),
 		).toEqual([]);
+		expect(tags("// guess: 2 s, repo#77\nconst a = 1;\n", "js")).toEqual([
+			"COMMENT@1",
+		]);
 		expect(
 			tags("# measured 3 s\n# over two lines (#77)\nLIMIT = 3\n", "py"),
 		).toEqual(["COMMENT@1"]);

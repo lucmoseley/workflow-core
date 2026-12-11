@@ -6,7 +6,11 @@ const { caught } = require("./caught.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
 const { buildLineRe } = require("./marker-line.js");
-const { parseCitations, replaceCitations } = require("./cited-issues.js");
+const {
+	namedRepo,
+	parseCitations,
+	replaceCitations,
+} = require("./cited-issues.js");
 /** @typedef {import("./cited-issues.js").Citation} Citation */
 const { isFencedAt } = require("./markdown-fence.mts");
 const {
@@ -420,7 +424,7 @@ function isEventAnchor(basis, ref) {
  * @returns {Citation[]}
  */
 const otherIssueRefs = (basis, own) =>
-	parseCitations(basis).filter((c) => c.n !== own || !c.bare);
+	parseCitations(basis).filter((c) => c.n !== own || c.qualifier !== null);
 
 /**
  * @param {string} basis
@@ -461,7 +465,6 @@ function ownWarrantOf(basis, refs) {
 	return null;
 }
 
-const REPO_PREFIX_RE = /(?<![\w./-])([\w.-]+(?:\/[\w.-]+)?)$/;
 const ROUND_AFTER_REF_RE = /^\s+(Q\d+)\b/;
 
 /**
@@ -499,9 +502,7 @@ function citedRefsOf(basis, own, tracker) {
 	return otherIssueRefs(basis, own)
 		.filter((c) => !isEventAnchor(basis, c))
 		.map((c) => {
-			const prefix = c.bare
-				? ""
-				: (REPO_PREFIX_RE.exec(basis.slice(0, c.index))?.[1] ?? "");
+			const prefix = namedRepo(c.qualifier) ?? c.qualifier ?? "";
 			const round = ROUND_AFTER_REF_RE.exec(basis.slice(c.end))?.[1] ?? null;
 			return {
 				repo: citedRepo(prefix, tracker),

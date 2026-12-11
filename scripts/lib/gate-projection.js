@@ -2,13 +2,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { writeFileAtomic } = require("./atomic-write.js");
-const { parseCitations } = require("./cited-issues.js");
+const { namedRepo, parseCitations } = require("./cited-issues.js");
 const { parseErrorFirstLine } = require("./first-line.js");
 const { now: clockNow } = require("./clock.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
-const { QUALIFIER_AT_END } = require("./repo-qualifier.mts");
 const { isSameRepo } = require("./issue-ref.mts");
 const {
 	UPSTREAM_CODE_REPO,
@@ -271,7 +270,6 @@ const reachableFloor = (a, ratePerDay) =>
 
 const BOUND_ROUND = { issue: 5687, round: 1 };
 const ROUND_AFTER_CITATION_RE = /^\s+Q(\d+)\b/;
-const GITHUB_SLUG_MAX = 140;
 const PASS_CLAUSE_RE = /\bpass\s*=([^;]*)/i;
 const STATED_TIME_RES = [
 	/\((?:about\s+)?(\d+(?:\.\d+)?)\s+(days?|weeks?)\s+at\b/gi,
@@ -283,12 +281,12 @@ const isUpstreamRepo = (repo) =>
 	isSameRepo(repo, UPSTREAM_TRACKER) || isSameRepo(repo, UPSTREAM_CODE_REPO);
 
 /**
- * @param {string} textBefore
+ * @param {string | null} qualifier
  * @param {string} gateRepo
  */
-function isBoundRepoRef(textBefore, gateRepo) {
-	const named = QUALIFIER_AT_END.exec(textBefore.slice(-GITHUB_SLUG_MAX))?.[0];
-	if (named === undefined) return gateRepo === "" || isUpstreamRepo(gateRepo);
+function isBoundRepoRef(qualifier, gateRepo) {
+	const named = namedRepo(qualifier);
+	if (named === null) return gateRepo === "" || isUpstreamRepo(gateRepo);
 	return !named.includes("/") || isUpstreamRepo(named);
 }
 
@@ -302,7 +300,7 @@ const citesOtherFounderRound = (basis, gateRepo) =>
 		if (m === null) return false;
 		const round = Number(requiredGroup(m, 1, ROUND_AFTER_CITATION_RE));
 		return (
-			!isBoundRepoRef(basis.slice(0, c.index), gateRepo) ||
+			!isBoundRepoRef(c.qualifier, gateRepo) ||
 			c.n !== BOUND_ROUND.issue ||
 			round !== BOUND_ROUND.round
 		);

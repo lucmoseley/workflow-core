@@ -1,10 +1,9 @@
-const { parseCitations } = require("./cited-issues.js");
+const { namedRepo, parseCitations } = require("./cited-issues.js");
 const { CALLER_BODY, LOADS_BODY } = require("./code-edges-pragmas.js");
 const { DENIES_THROUGH_BODY } = require("./deny-capable.js");
 const { SHIM_MARK } = require("./hook-shim.js");
 const { EXEMPT_MARKERS, ISSUE_REF, POINTER } = require("./exempt-markers.js");
 const { escapeRe } = require("./regex-group.mts");
-const { QUALIFIER_AT_END } = require("./repo-qualifier.mts");
 const { docPath, scriptPath } = require("./script-path.js");
 const { scanJs } = require("./strip-comments.js");
 const {
@@ -1161,7 +1160,7 @@ function proseBreach(unit, prose, facts) {
 		prose.length === 1 &&
 		DERIVATION.test(text) &&
 		parseCitations(text).some(
-			(c) => c.bare || QUALIFIER_AT_END.test(text.slice(0, c.index)),
+			(c) => c.qualifier === null || namedRepo(c.qualifier) !== null,
 		)
 	)
 		return null;
