@@ -838,7 +838,7 @@ describe("write-secret", () => {
 			),
 		);
 
-	// guess, #7679: one wave of 4, measured 828 ms in a 15.0 s file run at load 28
+	// measured 828 ms in a 15.0 s file run at load 28, #7679
 	const Keys = ["K1", "K2", "K3", "K4"];
 
 	it("keeps every key when runs write at once (#3539)", async () => {
