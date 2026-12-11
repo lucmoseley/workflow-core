@@ -129,17 +129,42 @@ describe("a named dispatch, routed by the mode's row", () => {
 				vi.stubEnv("WFC_SCRIPT_ROOT", root);
 				vi.resetModules();
 				const fresh = await import("./model-table.js");
-				expect(fresh.remapModel({ subagent_type: name }, false)?.input).toEqual(
-					fresh.remapModel({ subagent_type: name, model: "opus" }, false)
-						?.input,
+				expect(fresh.remapModel({ subagent_type: name }, true)?.input).toEqual(
+					fresh.remapModel({ subagent_type: name, model: "opus" }, true)?.input,
 				);
-				expect(fresh.remapModel({ subagent_type: name }, false)).not.toBeNull();
+				expect(fresh.remapModel({ subagent_type: name }, true)).not.toBeNull();
 			} finally {
 				vi.resetModules();
 				fs.rmSync(root, { recursive: true, force: true });
 			}
 		},
 	);
+
+	it("reads a quoted, commented definition effort as written (#7536, #7391)", async () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-def-"));
+		try {
+			fs.mkdirSync(path.join(root, ".claude", "agents"), { recursive: true });
+			fs.writeFileSync(
+				path.join(root, ".claude", "agents", "pinned.md"),
+				'---\nmodel: haiku\neffort: "high" # pinned\n---\n',
+			);
+			vi.stubEnv("WFC_SCRIPT_ROOT", root);
+			vi.resetModules();
+			const fresh = await import("./model-table.js");
+			expect(
+				fresh.remapModel({ subagent_type: "pinned" }, false)?.input,
+			).toEqual(
+				fresh.remapModel({ subagent_type: "pinned", effort: "high" }, false)
+					?.input,
+			);
+			expect(
+				fresh.remapModel({ subagent_type: "pinned" }, false),
+			).not.toBeNull();
+		} finally {
+			vi.resetModules();
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
 
 	it("leaves a dispatch unmoved where its definition names a model it does not know (#7391)", async () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-def-"));
