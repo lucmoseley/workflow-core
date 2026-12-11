@@ -36,7 +36,7 @@ const readRows = () =>
 	>;
 
 describe("updateLedger", () => {
-	it("lands the row under the lock and leaves no lock behind, paired with 'returns the landed row, building once, when releasing the lock throws #7699'", () => {
+	it("lands the row under the lock and leaves no lock behind", () => {
 		const build = vi.fn(() => {
 			expect(fs.existsSync(lockPath())).toBe(true);
 			return { key: "a", n: 1 };
@@ -46,7 +46,7 @@ describe("updateLedger", () => {
 		expect(fs.existsSync(lockPath())).toBe(false);
 	});
 
-	it("lets a build's own throw escape, building once #7699", () => {
+	it("lets a build's own throw escape, building once #7699, paired with 'lands the row under the lock and leaves no lock behind'", () => {
 		const build = vi.fn(() => {
 			throw new Error("bad row");
 		});
@@ -55,7 +55,7 @@ describe("updateLedger", () => {
 	});
 
 	it.skipIf(AS_ROOT)(
-		"returns the landed row, building once, when releasing the lock throws #7699",
+		"returns the landed row, building once, when releasing the lock throws #7699, paired with 'lands the row under the lock and leaves no lock behind'",
 		() => {
 			const build = vi.fn(() => {
 				const pinned = path.join(lockPath(), "pinned");
