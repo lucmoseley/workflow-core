@@ -175,7 +175,7 @@
 			"failure": "closed",
 			"tree": "session",
 			"host": "branch-move-host.js",
-			"if": ["Bash(git *)"]
+			"if": ["Bash(*git *)"]
 		},
 		{
 			"name": "guard-commit-form",
