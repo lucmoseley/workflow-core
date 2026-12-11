@@ -1,2 +1,2 @@
 export const AS_ROOT =
-	typeof process.getuid === "function" && process.getuid() === 0;
+	typeof process.geteuid === "function" && process.geteuid() === 0;
