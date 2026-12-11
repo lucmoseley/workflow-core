@@ -494,10 +494,16 @@ function listJobs(io, args, ports) {
 function snapshotJob(io, dir, out, j) {
 	const state = jobStatePath(dir, j.short);
 	if (fs.existsSync(state))
-		fs.copyFileSync(state, path.join(out, `${j.short}.state.json`));
+		writeFileAtomic(
+			path.join(out, `${j.short}.state.json`),
+			fs.readFileSync(state),
+		);
 	if (!j.transcript || !fs.existsSync(j.transcript))
 		return { job: j, narrationBytes: 0 };
-	fs.copyFileSync(j.transcript, path.join(out, `${j.short}.transcript.jsonl`));
+	writeFileAtomic(
+		path.join(out, `${j.short}.transcript.jsonl`),
+		fs.readFileSync(j.transcript),
+	);
 	const records = readTranscriptRecords(j.transcript);
 	const narration = extractNarration(records);
 	writeFileAtomic(path.join(out, `${j.short}.narration.txt`), narration);

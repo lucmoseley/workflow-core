@@ -811,7 +811,7 @@ function runStryker({ root, work, mutate, tree, voice }) {
 		concurrency: CONCURRENCY,
 		thresholds: { high: 0, low: 0, break: null },
 	};
-	fs.writeFileSync(
+	writeFileAtomic(
 		configPath,
 		buildWrapperConfig(readHostConfig(tree), controlled),
 	);

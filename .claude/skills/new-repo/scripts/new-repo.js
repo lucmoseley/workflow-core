@@ -1341,7 +1341,7 @@ function fileIssue(
 	{ slug, noun, title, labels, place, body, manual },
 ) {
 	const bodyFile = path.join(clone, ".git", `new-repo-${slug}.md`);
-	fs.writeFileSync(bodyFile, body);
+	writeFileAtomic(bodyFile, body);
 	const { CLAUDE_CODE_SESSION_ID: _, ...filerEnv } = env;
 	const filed = runChild(
 		clone,
@@ -1498,7 +1498,7 @@ function firstMap({ inp, clone, env, dry }, repoExists) {
 function writeMapPrompt({ inp, clone, map }, body) {
 	const bodyFile = path.join(clone, ".git", "new-repo-map.md");
 	const standalone = body.match(/^Standalone: .*$/m)?.[0];
-	fs.writeFileSync(
+	writeFileAtomic(
 		bodyFile,
 		`${buildMapBody(inp, map)}${standalone ? `\n${standalone}\n` : ""}`,
 	);
