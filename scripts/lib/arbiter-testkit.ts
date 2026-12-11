@@ -401,9 +401,12 @@ export function sweptMarkers(names: string[], running = "running"): string[] {
 	}
 }
 
-export const seededWorktreesRepo = (
+export const seededRepo = (
 	files: Record<string, string>,
-	worktrees: string[],
+	{
+		worktrees = [],
+		message = "seed",
+	}: { worktrees?: string[]; message?: string } = {},
 ) =>
 	defineTemplate((dir) => {
 		identityRepoTemplate(dir);
@@ -412,6 +415,6 @@ export const seededWorktreesRepo = (
 			fs.writeFileSync(path.join(dir, rel), text);
 		}
 		execFileSync("git", ["add", "-A"], { cwd: dir });
-		execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
+		execFileSync("git", ["commit", "-qm", message], { cwd: dir });
 		for (const name of worktrees) cutWorktree(dir, name);
 	});

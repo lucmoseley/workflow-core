@@ -20,6 +20,7 @@ import {
 	readLockedPaths,
 	registerSession,
 	SCRIPT,
+	seededRepo,
 	store,
 	writeOracle,
 } from "./lib/arbiter-testkit.ts";
@@ -59,9 +60,21 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 			body,
 		},
 	});
+	const sliceOne = (cites: string) =>
+		seededRepo(
+			{ "docs/b.md": "slice one\n" },
+			{ message: `Do slice one (${cites})` },
+		);
+	const sliceOneCiting = {
+		"Refs #645": sliceOne("Refs #645"),
+		"Refs mantahostels#645": sliceOne("Refs mantahostels#645"),
+	};
 	const claimAs = (
 		sid: string,
-		{ started = true, cites = "Refs #645" } = {},
+		{
+			started = true,
+			cites = "Refs #645",
+		}: { started?: boolean; cites?: keyof typeof sliceOneCiting } = {},
 	) => {
 		fs.mkdirSync(path.join(sb.repo, ".claude"), { recursive: true });
 		fs.writeFileSync(
@@ -71,9 +84,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		registerSession(sb, sid, process.pid);
 		cli(["claim-issue", "645"], { CLAUDE_CODE_SESSION_ID: sid });
 		if (!started) return;
-		gitRepo(sb);
-		fs.writeFileSync(inRepo("docs/b.md"), "slice one\n");
-		commitAll(sb, `Do slice one (${cites})`);
+		sliceOneCiting[cites].instantiate(sb.repo);
 		const head = execFileSync("git", ["rev-parse", "HEAD"], {
 			cwd: sb.repo,
 			encoding: "utf8",
@@ -1347,10 +1358,12 @@ describe("releasing a region the rest of the file's dirt no longer pins (mantaho
 	const release = (subject: string, ...flags: string[]) =>
 		cli(["release", ...flags, subject], { CLAUDE_CODE_SESSION_ID: "alice" });
 
+	const committed = seededRepo({
+		[docMap]: doc("B196 as committed.", "B197 as committed."),
+	});
+
 	beforeEach(() => {
-		gitRepo(sb);
-		writeMap(doc("B196 as committed.", "B197 as committed."));
-		commitAll(sb);
+		committed.instantiate(sb.repo);
 	});
 
 	it("releases a committed region while a neighbour's edit sits elsewhere", () => {
@@ -1395,11 +1408,10 @@ describe("release-committed — the claim goes back when the commit lands (manta
 		return other;
 	};
 
+	const committed = seededRepo({ [docMap]: "# doc map\n", [sidecar]: "{}\n" });
+
 	beforeEach(() => {
-		gitRepo(sb);
-		fs.writeFileSync(inRepo(docMap), "# doc map\n");
-		fs.writeFileSync(inRepo(sidecar), "{}\n");
-		commitAll(sb);
+		committed.instantiate(sb.repo);
 	});
 
 	it("drops this session's whole-file claim on the doc map when the commit touched it", () => {
@@ -1642,11 +1654,10 @@ describe("releasing once the holder's own hunks have landed (#2148)", () => {
 	const release = (...args: string[]) =>
 		cli(["release", ...args, notes], { CLAUDE_CODE_SESSION_ID: "alice" });
 
+	const committed = seededRepo({ [notes]: seed });
+
 	beforeEach(() => {
-		gitRepo(sb);
-		fs.mkdirSync(inRepo("docs"), { recursive: true });
-		fs.writeFileSync(inRepo(notes), seed);
-		commitAll(sb);
+		committed.instantiate(sb.repo);
 		live(sb, "alice");
 		fs.writeFileSync(inRepo(notes), theirs);
 	});
