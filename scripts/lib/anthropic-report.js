@@ -12,7 +12,7 @@ const {
 	ruleOrFallback,
 	walkVerdict,
 } = require("./guard-verdict.js");
-const { parseCommand, walkCommands } = require("./shell-parse.js");
+const { parseCommand } = require("./shell-parse.js");
 const {
 	literal,
 	oneField,
@@ -212,11 +212,8 @@ function judgeGluedAt(run, cmd) {
 		run.ctx.vars,
 		run.parsed.spans,
 	);
-	run.fell ??= walkCommands(parsed, (inner) => judge(run, inner), {
+	run.fell ??= cmd.walkInPlace(parsed, (inner) => judge(run, inner), {
 		...run.ctx,
-		cwd: cmd.cwd,
-		callerScope: cmd.evalScope(),
-		fallback: cmd.fallback,
 		judged: (inner) => isJudged(run, inner),
 		descend: {},
 	});

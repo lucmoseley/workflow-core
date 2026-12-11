@@ -5,6 +5,7 @@ import { noop } from "./noop.js";
 import { dollarBrace } from "./sh-quote.mts";
 import type { Command } from "./shell-parse.js";
 import { asWritten, parseCommand, walkCommands } from "./shell-parse.js";
+import type { WalkOver } from "./shell-parse-testkit.ts";
 import { buildPorts, replayPorts, walkMap } from "./shell-parse-testkit.ts";
 import { literal } from "./shell-words.js";
 
@@ -300,4 +301,106 @@ describe("the walk descends into the scripts a command runs (#7344)", () => {
 			);
 		},
 	);
+});
+
+describe("the walk hands each nested command the script it runs in (#7754)", () => {
+	const ghs = (command: string, over = descend) =>
+		walkMap(command, (c) => c, over).filter((c) => head(c) === "gh");
+
+	it("names the command that opened the script, not only the outermost", () => {
+		const by = ghs(`bash -c 'eval "gh x"'`)
+			.map((gh) => gh.nest?.script.by)
+			.find((c) => c !== undefined && head(c) === "eval");
+		expect(by).toBeDefined();
+		const opener = by?.nest?.script.by;
+		expect(opener && head(opener)).toBe("bash");
+		expect(by?.nest?.script.by.nest).toBeNull();
+	});
+
+	it("shares one parse among one script's commands, and gives each script its own", () => {
+		const [a, b, c] = ghs("bash -c 'gh a; gh b'; bash -c 'gh c'");
+		expect(a?.nest?.script.parsed).toBe(b?.nest?.script.parsed);
+		expect(c?.nest?.script.parsed).not.toBe(a?.nest?.script.parsed);
+	});
+
+	it.each([
+		["flock /l -c 'gh x'", [3]],
+		["bash -c 'gh x'", [2]],
+		["eval 'gh x'", null],
+		["S='gh x'; bash -c \"$S\"", [2]],
+		['bash -c "$U"; U=\'gh x\'; eval "$U"', null],
+		["bash <<<'gh x'", null],
+	])(
+		"gives %j's script the opener's words it is, or none",
+		(command, words) => {
+			expect(ghs(command)[0]?.nest?.script.words).toEqual(words);
+		},
+	);
+});
+
+describe("a literalOnly descent (#7754)", () => {
+	const literalOnly = { descend: { literalOnly: true } };
+	const nested = (command: string, over: WalkOver) =>
+		walkMap(command, (c) => c, over)
+			.filter((c) => c.nest !== null)
+			.map((c) => asWritten(c.segment, c.spans).trim());
+
+	it("walks only a script that is its opener's own words", () => {
+		expect(
+			nested("eval 'gh a'; bash -c 'gh b'; bash <<<'gh c'", literalOnly),
+		).toEqual(["gh b"]);
+	});
+
+	it("reads a script word as written, its expansions in place", () => {
+		expect(nested('bash -c "gh $(date)"', literalOnly)).toEqual([
+			"date",
+			"gh $(date)",
+		]);
+	});
+
+	it("walks a script behind an unknown command word, which may be a wrapper", () => {
+		expect(nested(`"$X" bash -c 'gh x'`, literalOnly)).toEqual(["gh x"]);
+		expect(nested(`"$X" bash -c 'gh x'`, descend)).toEqual([]);
+	});
+});
+
+describe("walkInPlace walks text where its command stands (#7754)", () => {
+	it("in that command's scope and cwd", () => {
+		const [at] = walkMap("Y=v; true", (c) => c).filter(
+			(c) => head(c) === "true",
+		);
+		const inner: Command[] = [];
+		at?.walkInPlace(
+			parseCommand("gh $Y", {}),
+			(c) => inner.push(c),
+			buildPorts(),
+		);
+		const [gh] = inner;
+		expect(gh && settled(gh, 1)).toBe("v");
+		expect(gh?.cwd).toBe(at?.cwd);
+	});
+});
+
+describe("the wrappers and shells the walk reads past (#7754)", () => {
+	it.each([
+		"ksh -c 'gh x'",
+		"systemd-run --user --scope bash -c 'gh x'",
+		"systemd-run -p CPUQuota=100% -- bash -c 'gh x'",
+	])("descends into %j", (command) => {
+		expect(nestedGh(command)).toEqual(["gh x"]);
+	});
+
+	it.each([
+		["systemd-run gh x", "/", true],
+		["systemd-run --user gh x", "/home/u", true],
+		["systemd-run -d gh x", "/start", true],
+		["systemd-run --working-directory=/w gh x", "/w", true],
+		["systemd-run --user --scope gh x", "/start", false],
+	])("starts %j at %s, its env maybe cleared: %s", (command, cwd, clears) => {
+		const [run] = walkMap(command, (c) => c.runs()[0], {
+			vars: { HOME: "/home/u" },
+		});
+		expect(run?.dirs()).toEqual([cwd]);
+		expect(run?.envClears.length).toBe(clears ? 1 : 0);
+	});
 });
