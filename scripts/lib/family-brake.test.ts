@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	areaOf,
 	brakeCloseRefusal,
@@ -16,7 +16,7 @@ import {
 	replay as replayFilings,
 	routeFinding,
 } from "./family-brake.mts";
-import { trackFiles } from "./family-brake-testkit.ts";
+import { trackAreaFiles } from "./family-brake-testkit.ts";
 import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
 
 const NOW = Date.parse("2026-12-07T03:00:00Z");
@@ -30,13 +30,9 @@ const MIN_FILED = 8;
 let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "family-brake-"));
-	trackFiles(dir);
-	vi.stubEnv("CLAUDE_PROJECT_DIR", dir);
+	trackAreaFiles(dir);
 });
-afterEach(() => {
-	vi.unstubAllEnvs();
-	fs.rmSync(dir, { recursive: true, force: true });
-});
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const put = (name: string, rows: unknown) =>
 	fs.writeFileSync(path.join(dir, name), JSON.stringify(rows));
@@ -339,6 +335,15 @@ describe("routeFinding", () => {
 			warning: expect.stringContaining("502"),
 		});
 	});
+
+	it("hands back a warning, reading no brake, where the tracked files cannot be read", () => {
+		fs.writeFileSync(path.join(dir, ".git", "index"), "not an index");
+		expect(routeFinding(base, gh())).toMatchObject({
+			kind: "unread",
+			warning: expect.stringContaining("cannot read the files"),
+		});
+		expect(ghCalls()).toEqual([]);
+	});
 });
 
 describe("reachRefusal", () => {
@@ -395,6 +400,12 @@ describe("reachRefusal", () => {
 				typed(["git -C ../x status"], ["/r/scripts/lib/shell-parse.js"]),
 			),
 		).toContain("edited /r/scripts/lib/shell-parse.js");
+		expect(
+			reachRefusal(
+				{ ...finding, title: "Keep .claude/settings.json whole" },
+				typed(["git -C ../x status"], ["/r/.claude/settings.json"]),
+			),
+		).toContain("edited /r/.claude/settings.json");
 	});
 });
 

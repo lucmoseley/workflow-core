@@ -94,8 +94,13 @@ const isCamelCase = (word: string) => /^[a-z][a-z0-9]*[A-Z]/.test(word);
 const NO_FILES: ReadonlySet<string> = new Set();
 const namesOf = new Map<Set<string>, Set<string>>();
 
-function trackedNames(): ReadonlySet<string> {
-	const { index } = treeOf(hostRoot());
+function readTrackedNames(): ReadonlySet<string> {
+	const root = hostRoot();
+	const { index, failure } = treeOf(root);
+	if (failure !== null)
+		throw new Error(
+			`family brake: cannot read the files ${root} tracks: ${failure}`,
+		);
 	if (!index) return NO_FILES;
 	let names = namesOf.get(index);
 	if (!names) {
@@ -105,18 +110,23 @@ function trackedNames(): ReadonlySet<string> {
 	return names;
 }
 
-const namesCode = (word: string, tracked: ReadonlySet<string>) =>
+const isCodeWord = (word: string, tracked: ReadonlySet<string>) =>
 	CODE_SHAPE.test(word) &&
 	(isCamelCase(word) || (/[-._/]/.test(word) && tracked.has(normalised(word))));
 
 const titleAreas = (title: string) => {
-	const tracked = trackedNames();
-	return title
-		.split(/\s+/)
-		.map(bare)
-		.filter((word) => namesCode(word, tracked))
+	const tracked = readTrackedNames();
+	return titleWords(title)
+		.filter((word) => isCodeWord(word, tracked))
 		.map(normalised);
 };
+
+const titleWords = (title: string) => title.split(/\s+/).map(bare);
+
+const titleFileNames = (title: string) =>
+	titleWords(title)
+		.filter((word) => /[-._/]/.test(word) || /[a-z][A-Z]/.test(word))
+		.map(normalised);
 
 export const areaOf = (title: string): string | null =>
 	titleAreas(title)[0] ?? null;
@@ -186,8 +196,8 @@ export function reachRefusal(
 		return `the **Reached by:** line names session ${reach.session}, and no transcript of it is on this machine. ${reachFormText()}`;
 	if (!calls.commands.some((c) => c.includes(reach.command)))
 		return `session ${reach.session} typed no Bash command holding \`${reach.command}\`, so the **Reached by:** line shows no reach. ${reachFormText()}`;
-	const areas = new Set(titleAreas(title));
-	const worked = calls.edited.find((f) => areas.has(normalised(f)));
+	const named = new Set(titleFileNames(title));
+	const worked = calls.edited.find((f) => named.has(normalised(f)));
 	if (worked !== undefined)
 		return `session ${reach.session} edited ${worked}, so it was working on the code this finding names; a corner a session reaches while working on that code is no reach. ${reachFormText()}`;
 	return null;
@@ -231,7 +241,7 @@ export function brakeForTitle(
 	return null;
 }
 
-export const namesIdentifier = (title: string) => titleAreas(title).length > 0;
+export const hasCodeWord = (title: string) => titleAreas(title).length > 0;
 
 export function heldBehind(
 	issue: {
@@ -451,9 +461,9 @@ export function routeFinding(
 ): RouteOutcome {
 	const { repo, title, labels, body, parent, now } = finding;
 	if (isBrakeExempt(labels) || isReached(body)) return { kind: "file" };
-	const area = isFinding(labels) ? areaOf(title) : null;
-	if (area === null && !namesIdentifier(title)) return { kind: "file" };
 	try {
+		const area = isFinding(labels) ? areaOf(title) : null;
+		if (area === null && !hasCodeWord(title)) return { kind: "file" };
 		const brakes = readBrakes(gh, repo, "all");
 		let brake = brakeForTitle(title, brakesOf(brakes));
 		if (brake !== null && brake === parent) return { kind: "file" };

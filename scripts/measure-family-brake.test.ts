@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { trackFiles } from "./lib/family-brake-testkit.ts";
+import { trackAreaFiles } from "./lib/family-brake-testkit.ts";
 import { asRecorded, buildGhAnswerScript } from "./lib/gh-fake.ts";
 import { stubGhScript } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -32,7 +32,7 @@ let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "measure-family-brake-"));
 	writeHostConfig(dir, { contract: 1, tracker: "acme/widgets" });
-	trackFiles(dir);
+	trackAreaFiles(dir);
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -103,10 +103,7 @@ describe("measure-family-brake (#7118)", () => {
 			["--json"],
 			[
 				...family(1, (i) => `walkGit drops cwd ${i}`),
-				...family(
-					11,
-					(i) => `Keep scripts/lib/shell-parse.js from corner ${i}`,
-				),
+				...family(11, (i) => `Keep shell-parse from corner ${i}`),
 				...family(21, (i) => `Re-measure corner ${i}`),
 				...family(31, (i) => `Reject a multi-line heredoc ${i}`),
 			],
