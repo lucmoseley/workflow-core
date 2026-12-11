@@ -24,13 +24,13 @@ function turnaround(ctx) {
 
 /**
  * @param {Ctx} ctx
- * @returns {number|null}
+ * @returns {{since: number|null, until: number}}
  */
-function windowStart(ctx) {
+function readWindow(ctx) {
 	if (ctx.has("--all")) {
 		if (ctx.has("--since"))
 			ctx.usageError("--since and --all contradict each other; pass one");
-		return null;
+		return { since: null, until: now() };
 	}
 	const w = parseWindow({
 		since: ctx.value("--since"),
@@ -38,7 +38,7 @@ function windowStart(ctx) {
 		defaultSince: "30d",
 	});
 	if (typeof w === "string") ctx.usageError(w);
-	return w.since;
+	return w;
 }
 
 /** @param {Ctx} ctx */
@@ -50,11 +50,14 @@ async function run(ctx) {
 			);
 		return turnaround(ctx);
 	}
-	const windowMs = windowStart(ctx);
+	const window = readWindow(ctx);
 	const firstLaunch = readFirstLaunch();
 	if (firstLaunch === null)
 		ctx.skip("no Chrome child has run under the recording launcher yet.");
-	const fromMs = Math.max(windowMs ?? firstLaunch, firstLaunch);
+	const fromMs = Math.max(window.since ?? firstLaunch, firstLaunch);
+	const since = new Date(fromMs).toISOString();
+	const until = new Date(window.until).toISOString();
+	ctx.say(`window: from ${since} to ${until}, half-open.`);
 	const census = await readCensus(fromMs);
 	if (census.listed === 0)
 		ctx.skip(
@@ -91,15 +94,14 @@ async function run(ctx) {
 		`given up: ${of("given-up").length} child(ren) whose tabs no closer could close.`,
 	);
 	const counted = census.children.length - of("running").length;
-	const since = new Date(fromMs).toISOString();
 	if (ctx.findings.length === 0)
 		return {
-			okLine: `no Chrome child since ${since} left a tab unexplained (${counted} counted, ${of("clean").length} clean).`,
+			okLine: `no Chrome child from ${since} to ${until} left a tab unexplained (${counted} counted, ${of("clean").length} clean).`,
 		};
 	return {
 		noun: "Chrome child(ren) with a tab left unexplained",
 		count: unexplained.length,
-		data: { since, counted },
+		data: { since, until, counted },
 	};
 }
 

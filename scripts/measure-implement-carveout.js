@@ -21,7 +21,7 @@ const {
 	usageRefusal,
 } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { inWindow, parseWindow } = require("./lib/window-arg.mts");
+const { isInWindow, parseWindow } = require("./lib/window-arg.mts");
 
 const COMMAND = "implement";
 
@@ -117,7 +117,7 @@ function tallySessions(files, window) {
 			t.unparseableStart += 1;
 			continue;
 		}
-		if (!inWindow(window, s.startedAt)) continue;
+		if (!isInWindow(window, s.startedAt)) continue;
 		classifySession(t, file, s);
 	}
 	return t;

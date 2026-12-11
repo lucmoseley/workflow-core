@@ -450,7 +450,18 @@ def run_scan(tmp_path, *argv):
 
 def test_an_offset_until_is_converted_not_overwritten(tmp_path, capsys):
     run_scan(tmp_path, "--until", "2026-12-01T08:00:00+08:00")
-    assert "# Machine binding scan — 2026-12-01 08:00 SGT" in capsys.readouterr().out
+    assert (
+        "# Machine binding scan — 2026-12-01 08:00 SGT (2026-12-01T00:00:00.000Z)"
+        in capsys.readouterr().out
+    )
+
+
+def test_the_headroom_window_prints_both_bounds_as_utc_instants(tmp_path, capsys):
+    run_scan(tmp_path, "--until", "2026-12-01T08:00:00+08:00", "--days", "7")
+    assert (
+        "window: last 7 days, from 2026-11-24T00:00:00.000Z to "
+        "2026-12-01T00:00:00.000Z, half-open · n=0"
+    ) in capsys.readouterr().out
 
 
 def test_a_zoneless_until_is_refused_with_the_shared_text(tmp_path, capsys):

@@ -30,11 +30,15 @@ const {
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
-	usage: `Usage: node ${scriptPath("count-guard-fires.js")} [--dir <path>] [--json] [--mentions] [--since <date>]`,
+	usage: `Usage: node ${scriptPath("count-guard-fires.js")} [--dir <path>] [--json] [--mentions] [--since <time|date|Nd>]`,
 	flags: {
 		"--dir": "value",
 		"--json": "boolean",
@@ -66,7 +70,7 @@ const day = (iso) => (iso ? iso.slice(0, 10) : "never");
 function windowVerdict(at, window) {
 	const t = parseInstant(at);
 	if (t === null) return "undated";
-	return inWindow(window, t) ? "keep" : "outside";
+	return isInWindow(window, t) ? "keep" : "outside";
 }
 
 /**
@@ -86,7 +90,7 @@ function readTranscript(file) {
  * @param {import("./lib/window-arg.mts").Window | null} window
  * @returns {boolean}
  */
-function isInWindow(item, window) {
+function isItemInWindow(item, window) {
 	if (!window) return true;
 	return windowVerdict(item.at, window) === "keep";
 }
@@ -132,7 +136,7 @@ function addSession(sessions, key, sessionKey) {
  */
 function scanFires(state, text, { file, tier }) {
 	for (const f of transcriptFires(text, state.subjects, tier)) {
-		if (!isInWindow(f, state.window)) {
+		if (!isItemInWindow(f, state.window)) {
 			tallyIfUndated(f, state.undatedFires);
 			continue;
 		}
@@ -151,7 +155,7 @@ function scanFires(state, text, { file, tier }) {
  */
 function scanMentions(state, text, tier) {
 	for (const m of transcriptMentions(text, state.subjects, tier)) {
-		if (!isInWindow(m, state.window)) {
+		if (!isItemInWindow(m, state.window)) {
 			tallyIfUndated(m, state.undatedMentions);
 			continue;
 		}
@@ -264,7 +268,7 @@ function rows(needles, settings, scanned) {
 }
 
 /**
- * @typedef {{dirs: string[], files: number, unreadable: string[], mentions: boolean, since: string | null, undatedFires: number, undatedMentions: number}} Corpus
+ * @typedef {{dirs: string[], files: number, unreadable: string[], mentions: boolean, since: string | null, until: string | null, undatedFires: number, undatedMentions: number}} Corpus
  * @typedef {ReturnType<typeof rows>["guards"][number]} GuardRow
  */
 
@@ -295,7 +299,7 @@ function buildCorpusLines(corpus) {
  */
 function buildWindowLines(corpus) {
 	const out = [
-		`        WINDOW  since ${corpus.since} — every fire and mention before it is excluded.`,
+		`        WINDOW  from ${corpus.since} to ${corpus.until}, half-open — every fire and mention outside it is excluded.`,
 	];
 	if (corpus.undatedFires)
 		out.push(
@@ -512,6 +516,7 @@ function main(argv) {
 	const { window } = sinceArg;
 	const since =
 		window?.since == null ? null : new Date(window.since).toISOString();
+	const until = window ? new Date(window.until).toISOString() : null;
 
 	const wantMentions = Boolean(flags["--mentions"]);
 	const scanned = scan(
@@ -532,6 +537,7 @@ function main(argv) {
 						unreadable: scanned.unreadable,
 						read: new Date().toISOString(),
 						since,
+						until,
 						undatedFires: scanned.undatedFires,
 						undatedMentions: scanned.undatedMentions,
 					},
@@ -551,6 +557,7 @@ function main(argv) {
 			unreadable: scanned.unreadable,
 			mentions: wantMentions,
 			since,
+			until,
 			undatedFires: scanned.undatedFires,
 			undatedMentions: scanned.undatedMentions,
 		}),

@@ -357,7 +357,7 @@ function readWindow(flags) {
 		now: now(),
 	});
 	if (typeof w === "string") return w;
-	return { since: /** @type {number} */ (w.since), until: w.until };
+	return { since: w.since, until: w.until };
 }
 
 /**

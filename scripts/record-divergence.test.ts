@@ -520,6 +520,26 @@ describe("divergence-report.js", () => {
 		expect(rows("2026-11-05T03:09:09.001Z")).toEqual([]);
 	});
 
+	it("prints the resolved window as UTC instants, in text and JSON (#7554)", () => {
+		fs.mkdirSync(config, { recursive: true });
+		const runReport = (...args: string[]) =>
+			runInProcess(REPORT, args, {
+				env: { ...buildEnv(), WFC_NOW: "2026-11-06T08:00:00+08:00" },
+				cwd: scratch,
+			}).stdout;
+		expect(runReport("--since", "2d")).toMatch(
+			/^Window: from 2026-11-04T00:00:00\.000Z to 2026-11-06T00:00:00\.000Z, half-open\n/,
+		);
+		expect(runReport()).toMatch(
+			/^Window: until 2026-11-06T00:00:00\.000Z, half-open\n/,
+		);
+		const json = JSON.parse(runReport("--json", "--since", "2026-11-01"));
+		expect([json.since, json.until]).toEqual([
+			"2026-11-01T00:00:00.000Z",
+			"2026-11-06T00:00:00.000Z",
+		]);
+	});
+
 	it("prints the rows themselves on --rows", () => {
 		fire(repoWith("shown", 1, 1), "git pull --ff-only", FF_REFUSAL);
 		expect(report("--rows")).toMatch(/shown\s+pull\s+\+1\/-1\s+diverged/);

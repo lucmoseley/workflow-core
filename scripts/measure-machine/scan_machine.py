@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
 from fail_open import tallied
-from window_arg import parse_window
+from window_arg import iso, parse_window
 
 UTC = dt.timezone.utc
 SGT = dt.timezone(dt.timedelta(hours=8))
@@ -275,7 +275,10 @@ def main(argv: list[str] | None = None) -> None:
     since = now - dt.timedelta(days=args.days)
     config_day = dt.date.fromisoformat(args.since_config)
 
-    print(f"# Machine binding scan — {now.astimezone(SGT):%Y-%m-%d %H:%M} SGT\n")
+    print(
+        f"# Machine binding scan — {now.astimezone(SGT):%Y-%m-%d %H:%M} SGT "
+        f"({iso(now)})\n"
+    )
 
     tally = collections.Counter()
     kills = []
@@ -307,7 +310,8 @@ def main(argv: list[str] | None = None) -> None:
     tally = collections.Counter()
     readings = headroom_readings(args.corpus, tally, since=since, until=now)
     print(
-        f"window: last {args.days} days · n={len(readings)}  "
+        f"window: last {args.days} days, from {iso(since)} to "
+        f"{iso(now)}, half-open · n={len(readings)}  "
         f"{tc.counts_line(tally, tc.UNREADABLE, tc.UNPARSED, 'undated records')}"
     )
     if readings:

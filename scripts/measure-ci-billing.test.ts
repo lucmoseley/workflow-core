@@ -202,6 +202,11 @@ describe("the command line", () => {
 		vi.stubEnv("WFC_NOW", "2026-12-11T12:00:00Z");
 		const out = await json("--since", "2026-12-01", "--until", "2026-12-08");
 		expect(out.args.until).toBe("2026-12-07");
+		expect(out.args.window).toEqual({
+			since: "2026-12-01T00:00:00.000Z",
+			until: "2026-12-08T00:00:00.000Z",
+			label: "from 2026-12-01T00:00:00.000Z to 2026-12-08T00:00:00.000Z",
+		});
 		expect(readCalledDays()).toEqual([
 			"2026-12-01",
 			"2026-12-02",
@@ -629,6 +634,15 @@ describe("the response cache", () => {
 		);
 		expect(r.stdout).toContain(
 			"2 response(s) covered runs that had not finished",
+		);
+	});
+
+	it("prints the billed window as UTC instants beside its whole days (#7554)", async () => {
+		serveDay(day, completed);
+		const r = await run(...window);
+		expect(r.stdout).toContain(" 2026-08-14..2026-08-14 ");
+		expect(r.stdout).toContain(
+			"  window from 2026-08-14T00:00:00.000Z to 2026-08-15T00:00:00.000Z, half-open\n",
 		);
 	});
 
