@@ -4,11 +4,11 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { gh } = require("./gh.js");
 const { requireKey } = require("./workflow-core-config.js");
 const path = require("node:path");
-const { caught } = require("./caught.js");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { asObject } = require("./json-shape.mts");
 const { curlBin } = require("./registry-call.js");
 const { readSize } = require("./file-size.js");
+const { readJson } = require("./file-read.js");
 const { openBitmapDump } = require("./kernel-dump.mts");
 const { runCommand } = require("./run-command.js");
 const scan = require("./pfn-scan.js");
@@ -141,6 +141,21 @@ function scanDump(dump) {
 }
 
 /**
+ * @param {string} file
+ * @returns {string[] | null}
+ */
+function readFlagged(file) {
+	const r = readJson(file);
+	if (r.state !== "read") return null;
+	const flagged = asObject(r.data)?.flagged;
+	if (!Array.isArray(flagged)) return null;
+	return flagged.flatMap((f) => {
+		const pfn = asObject(f)?.pfn;
+		return typeof pfn === "string" ? [pfn] : [];
+	});
+}
+
+/**
  * @param {string} dump
  * @returns {Set<string>}
  */
@@ -151,21 +166,10 @@ function earlierFlagged(dump) {
 	const seen = new Set();
 	for (const name of fs.readdirSync(dir)) {
 		if (!name.endsWith(".pfnscan.json") || name === own) continue;
-		try {
-			const flagged =
-				asObject(JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")))
-					?.flagged ?? [];
-			if (!Array.isArray(flagged)) throw new Error("its flagged is no list");
-			for (const f of flagged) {
-				const pfn = asObject(f)?.pfn;
-				if (typeof pfn === "string") seen.add(pfn);
-			}
-		} catch (e) {
-			writeFd(
-				2,
-				`pfn-scan: skipped ${name}, which did not parse: ${caught(e).message}\n`,
-			);
-		}
+		const flagged = readFlagged(path.join(dir, name));
+		if (flagged === null)
+			writeFd(2, `pfn-scan: skipped ${name}, which did not parse\n`);
+		for (const pfn of flagged ?? []) seen.add(pfn);
 	}
 	return seen;
 }
@@ -210,11 +214,10 @@ function scanAndReport(dump, post) {
 }
 
 module.exports = {
-	postComment,
-	scanAndReport,
 	diagDir,
-	earlierFlagged,
 	fetchSymbols,
-	scanDump,
+	postComment,
+	readFlagged,
+	scanAndReport,
 	spawnCdb,
 };
