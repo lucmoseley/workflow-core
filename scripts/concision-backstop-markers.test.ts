@@ -18,6 +18,7 @@ import {
 	write,
 } from "./lib/concision-backstop-testkit.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
+import { DROPPED_PREFIX } from "./lib/landing-refs.js";
 import { readRuleText } from "./lib/rule-text.js";
 
 backstopFixture();
@@ -131,12 +132,13 @@ describe("pass markers — the mantahostels#139 change", () => {
 	});
 
 	describe("a marker whose base= is the tip of a dropped branch this session re-lands (#7627)", () => {
-		const droppedRef = "refs/remotes/origin/dropped/implement-1-abc123";
-		const reland = ({ refKept = true } = {}) => {
+		const droppedRef = `refs/remotes/origin/${DROPPED_PREFIX}implement-1-abc123`;
+		const reland = ({ refKept = true, tipMine = false } = {}) => {
 			const fork = git("rev-parse", "HEAD").trim();
 			write("scripts/dropped.ts", `${BIG_CODE}\n`);
 			git("add", "scripts/dropped.ts");
 			git("commit", "-qm", "the dropped branch's reviewed work");
+			if (tipMine) ledgerHeadOf(ME);
 			const tip = git("rev-parse", "HEAD").trim();
 			if (refKept) git("update-ref", droppedRef, tip);
 			git("reset", "-q", "--hard", fork);
@@ -180,13 +182,30 @@ describe("pass markers — the mantahostels#139 change", () => {
 			expect(run("stop")).toContain("its paths= leaves out scripts/mine.ts");
 		});
 
+		it("fires where this session committed code under the tip, which the review never saw", () => {
+			const tip = reland({ tipMine: true });
+			marker(
+				`.codereview-pass-${ME}`,
+				`base=${tip}\nfindings=0\npaths=scripts/mine.ts\n`,
+			);
+
+			expect(run("stop")).toContain(
+				`its base= is the dropped tip ${DROPPED_PREFIX}implement-1-abc123, and it holds code this session committed`,
+			);
+		});
+
 		it("fires where the marker has no paths=, naming the tip's dropped ref", () => {
 			const tip = reland();
 			marker(`.codereview-pass-${ME}`, `base=${tip}\nfindings=0\n`);
 
-			expect(run("stop")).toContain(
-				"its base= is the dropped tip dropped/implement-1-abc123 and it has no paths= line",
+			const reason = run("stop");
+			expect(reason).toContain(
+				`its base= is the dropped tip ${DROPPED_PREFIX}implement-1-abc123 and it has no paths= line`,
 			);
+			expect(reason).toContain(
+				`every path this session wrote on top of ${DROPPED_PREFIX}implement-1-abc123`,
+			);
+			expect(reason).not.toContain("its start point");
 		});
 	});
 
