@@ -2179,11 +2179,16 @@ function fileFixTicket(deps, { drop: d, held }, run) {
 		filed = deps.tracker.fileDropTicket(d, held);
 	} catch (err) {
 		if (isTransientFault(err)) throw err;
-		const why = parseRefusal(parseErrorText(err));
 		if (err instanceof FilingRefusedError) {
+			const why = err.message
+				.split("\n")
+				.map((l) => l.trim())
+				.filter(Boolean)
+				.join(" ");
 			rewriteDrops(deps, sameDropAs(d), (x) => ({ ...x, filingRefused: why }));
 			return leaveToNextRun(deps, run, d.ref, `refused: ${why}`);
 		}
+		const why = parseRefusal(parseErrorText(err));
 		if (run.unfiled.includes(d.ref))
 			return leaveToNextRun(deps, run, d.ref, `not filed again: ${why}`);
 		say(
