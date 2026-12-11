@@ -24,11 +24,13 @@ import {
 	host,
 	makeStoreDir,
 	read,
+	refused,
 	repoTemplate,
 	run,
 	SCRIPT,
 	SECRET,
 	store,
+	storeIn,
 	writeSecretFixture,
 } from "./write-secret-testkit.ts";
 
@@ -50,8 +52,6 @@ const readFromStore = () => {
 	vi.stubEnv("AI_GATEWAY_API_KEY", undefined);
 };
 const modeOf = (p: string) => fs.statSync(p).mode & 0o777;
-const refused = (why: string) =>
-	`write-secret: refused, ${store()} untouched — ${why}\n`;
 
 describe("write-secret", () => {
 	it("creates the secrets file owner-only in an owner-only directory, holding exactly the one line, and nothing in the host root", () => {
@@ -674,7 +674,7 @@ describe("write-secret", () => {
 		const r = run(["K"], SECRET, { XDG_CONFIG_HOME: path.join(host, "cfg") });
 		expect(r.status).toBe(1);
 		expect(r.stderr).toBe(
-			`write-secret: refused, ${path.join(host, "cfg", "workflow-core", "secrets.env")} untouched — it lies in the git working tree at ${host}, so a commit there could take it. Point XDG_CONFIG_HOME at a directory in no working tree, then re-run.\n`,
+			`write-secret: refused, ${storeIn(path.join(host, "cfg"))} untouched — it lies in the git working tree at ${host}, so a commit there could take it. Point XDG_CONFIG_HOME at a directory in no working tree, then re-run.\n`,
 		);
 		expect(fs.existsSync(path.join(host, "cfg"))).toBe(false);
 	});
@@ -823,11 +823,7 @@ describe("write-secret", () => {
 							[SCRIPT, name],
 							{
 								cwd: host,
-								env: buildIsolatedEnv({
-									CLAUDE_PROJECT_DIR: host,
-									HOME: xdg,
-									XDG_CONFIG_HOME: xdg,
-								}),
+								env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }, xdg),
 								stdio: ["pipe", "ignore", "ignore"],
 							},
 						);
@@ -837,33 +833,34 @@ describe("write-secret", () => {
 			),
 		);
 
+	// guess, #3539
 	const Rounds = 8;
+	// guess, #7544: half the rounds at once keeps 16 writers alive, not 32
 	const RoundsAtOnce = 4;
 
 	it("keeps every key when runs write at once (#3539)", async () => {
 		const names = ["K1", "K2", "K3", "K4"];
-		const rounds = Array.from({ length: Rounds }, (_, round) => {
-			const xdg = path.join(config, `round-${round}`);
+		const configs = Array.from({ length: RoundsAtOnce }, (_, n) => {
+			const xdg = path.join(config, `round-${n}`);
 			fs.mkdirSync(xdg, { mode: 0o700 });
 			return xdg;
 		});
-		for (let at = 0; at < Rounds; at += RoundsAtOnce) {
-			const wave = rounds.slice(at, at + RoundsAtOnce);
+		for (let wave = 0; wave < Rounds / RoundsAtOnce; wave++) {
+			for (const xdg of configs) fs.rmSync(storeIn(xdg), { force: true });
 			const statuses = await Promise.all(
-				wave.map((xdg) => runConcurrently(names, xdg)),
+				configs.map((xdg) => runConcurrently(names, xdg)),
 			);
-			expect(statuses).toEqual(wave.map(() => [0, 0, 0, 0]));
-		}
-		for (const xdg of rounds) {
-			const file = path.join(xdg, "workflow-core", "secrets.env");
-			for (const name of names)
-				expect(readEnvFileValue(file, name)).toBe(
-					`${name.toLowerCase()}-value`,
-				);
-			expect(fs.readdirSync(path.dirname(file)).sort()).toEqual([
-				".gitignore",
-				"secrets.env",
-			]);
+			expect(statuses).toEqual(configs.map(() => [0, 0, 0, 0]));
+			for (const xdg of configs) {
+				for (const name of names)
+					expect(readEnvFileValue(storeIn(xdg), name)).toBe(
+						`${name.toLowerCase()}-value`,
+					);
+				expect(fs.readdirSync(path.dirname(storeIn(xdg))).sort()).toEqual([
+					".gitignore",
+					"secrets.env",
+				]);
+			}
 		}
 	}, 60_000);
 

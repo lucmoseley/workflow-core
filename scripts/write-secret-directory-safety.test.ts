@@ -10,9 +10,11 @@ import {
 	config,
 	makeStoreDir,
 	read,
+	refused,
 	run,
 	SECRET,
 	store,
+	storeIn,
 	writeSecretFixture,
 } from "./write-secret-testkit.ts";
 
@@ -30,7 +32,7 @@ describe("write-secret", () => {
 		const r = run(["K"], SECRET, { XDG_CONFIG_HOME: xdg });
 		expect(r.status).toBe(1);
 		expect(r.stderr).toBe(
-			`write-secret: refused, ${path.join(xdg, "workflow-core", "secrets.env")} untouched — ${whyAbove(shared, "is writable by others and not sticky")}\n`,
+			`write-secret: refused, ${storeIn(xdg)} untouched — ${whyAbove(shared, "is writable by others and not sticky")}\n`,
 		);
 		expect(fs.readdirSync(shared)).toEqual([]);
 	});
@@ -91,9 +93,7 @@ describe("write-secret", () => {
 		fs.chmodSync(sticky, 0o1777);
 		const xdg = path.join(sticky, "cfg");
 		expect(run(["K"], SECRET, { XDG_CONFIG_HOME: xdg }).status).toBe(0);
-		expect(
-			readEnvFileValue(path.join(xdg, "workflow-core", "secrets.env"), "K"),
-		).toBe(SECRET);
+		expect(readEnvFileValue(storeIn(xdg), "K")).toBe(SECRET);
 	});
 
 	const me = os.userInfo();
@@ -155,9 +155,7 @@ describe("write-secret", () => {
 			fakeUserDb(db);
 			const xdg = path.join(groupShared(), "cfg");
 			expect(run(["K"], SECRET, { XDG_CONFIG_HOME: xdg }).status).toBe(0);
-			expect(
-				readEnvFileValue(path.join(xdg, "workflow-core", "secrets.env"), "K"),
-			).toBe(SECRET);
+			expect(readEnvFileValue(storeIn(xdg), "K")).toBe(SECRET);
 		},
 	);
 
@@ -253,7 +251,9 @@ describe("write-secret", () => {
 			const r = run(["K"], SECRET);
 			expect(r.status).toBe(1);
 			expect(r.stderr).toBe(
-				`write-secret: refused, ${store()} untouched — its directory ${dir} ${onMount(kind)}, so another user could read or swap the file. Point XDG_CONFIG_HOME at a directory on a local filesystem, then re-run.\n`,
+				refused(
+					`its directory ${dir} ${onMount(kind)}, so another user could read or swap the file. Point XDG_CONFIG_HOME at a directory on a local filesystem, then re-run.`,
+				),
 			);
 			expect(fs.existsSync(store())).toBe(false);
 		},
@@ -350,9 +350,7 @@ describe("write-secret", () => {
 	it("writes under a directory whose ACL's mask keeps another user from writing, off NFS (#3724)", () => {
 		const xdg = path.join(maskedAclDir(path.join(config, "shared")), "cfg");
 		expect(run(["K"], SECRET, { XDG_CONFIG_HOME: xdg }).status).toBe(0);
-		expect(
-			readEnvFileValue(path.join(xdg, "workflow-core", "secrets.env"), "K"),
-		).toBe(SECRET);
+		expect(readEnvFileValue(storeIn(xdg), "K")).toBe(SECRET);
 	});
 
 	const FixedLs = ["/usr/bin/ls", "/bin/ls"];
@@ -427,9 +425,7 @@ describe("write-secret", () => {
 			fakeUserDb({});
 			const xdg = path.join(groupShared(), "cfg");
 			expect(run(["K"], SECRET, { XDG_CONFIG_HOME: xdg }).status).toBe(0);
-			expect(
-				readEnvFileValue(path.join(xdg, "workflow-core", "secrets.env"), "K"),
-			).toBe(SECRET);
+			expect(readEnvFileValue(storeIn(xdg), "K")).toBe(SECRET);
 		},
 	);
 

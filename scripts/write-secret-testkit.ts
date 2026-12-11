@@ -12,12 +12,19 @@ export const SECRET = "plain-test-value";
 
 export let host: string;
 export let config: string;
-export const store = () => path.join(config, "workflow-core", "secrets.env");
+export const storeIn = (configDir: string) =>
+	path.join(configDir, "workflow-core", "secrets.env");
+export const store = () => storeIn(config);
+export const refused = (why: string) =>
+	`write-secret: refused, ${store()} untouched — ${why}\n`;
 
-export const buildIsolatedEnv = (extra: Record<string, string> = {}) => ({
+export const buildIsolatedEnv = (
+	extra: Record<string, string> = {},
+	configDir = config,
+) => ({
 	PATH: process.env.PATH ?? "",
-	HOME: config,
-	XDG_CONFIG_HOME: config,
+	HOME: configDir,
+	XDG_CONFIG_HOME: configDir,
 	GIT_CONFIG_NOSYSTEM: "1",
 	...extra,
 });
@@ -27,7 +34,7 @@ const isolatedInit =
 	(dir: string) =>
 		execFileSync("git", ["init", "-q", ...args], {
 			cwd: dir,
-			env: buildIsolatedEnv({ HOME: dir, XDG_CONFIG_HOME: dir }),
+			env: buildIsolatedEnv({}, dir),
 		});
 export const repoTemplate = defineTemplate({
 	work: isolatedInit(),
