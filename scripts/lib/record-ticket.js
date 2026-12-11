@@ -75,7 +75,7 @@ function recordTicket(
 				fileIssue(
 					{ title, standalone, noun, subject, origin: "lander-script" },
 					body,
-				),
+				).line,
 			);
 			save(next);
 		},
