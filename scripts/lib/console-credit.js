@@ -4,6 +4,8 @@ const { readJsonl } = require("./jsonl.js");
 const { isBudgetSpent } = require("./overflow-budget-core.js");
 const { refillPath } = require("./refill-dir.js");
 const { asObject } = require("./json-shape.mts");
+const { fenceRun, isFenceClose } = require("./markdown-fence.mts");
+const { entryAt, lastEntry } = require("./list-entry.mts");
 
 /**
  * @typedef {import("./refill-seats.js").OverflowSeat} OverflowSeat
@@ -98,10 +100,13 @@ function parseObject(text) {
 
 /** @param {string} text */
 function fenceBody(text) {
-	if (text.length < 6 || !text.startsWith("```") || !text.endsWith("```"))
-		return;
-	const open = text.startsWith("json", 3) ? 7 : 3;
-	return text.slice(open, -3).trimStart();
+	const lines = text.split("\n");
+	const open = fenceRun(entryAt(lines, 0, "the report's first line"));
+	return open &&
+		lines.length > 1 &&
+		isFenceClose(open, lastEntry(lines, "the report's last line"))
+		? lines.slice(1, -1).join("\n")
+		: null;
 }
 
 /** @param {OverflowSeat} seat */
