@@ -22,6 +22,7 @@ const PARKED_AT = NOW - 14 * HOUR;
 const parkedOnPermission = (over: Partial<Launch> = {}) =>
 	buildRecord({
 		jobId: "p",
+		sessionId: "s-p",
 		finishedAt: PARKED_AT + MIN,
 		parked: true,
 		block: { cause: "PERMISSION", since: PARKED_AT },
@@ -123,13 +124,17 @@ describe("a PERMISSION-parked session woken by claude attach and left idle (#770
 				labelled.push(l.issues[0]);
 				return [];
 			},
+			recordParked: (_: string, ns: number[]) => {
+				labelled.push(-ns[0]);
+				return null;
+			},
 		};
 		const first = tick([spent], { io: relabel });
 		expect(first.typed).toEqual([]);
-		expect(labelled).toEqual([42]);
+		expect(labelled).toEqual([42, -42]);
 		expect(logs(first.calls)).toHaveLength(1);
 		const again = tick(first.out, { now: NOW + HOUR, io: relabel });
-		expect(labelled).toEqual([42]);
+		expect(labelled).toEqual([42, -42]);
 		expect(logs(again.calls)).toEqual([]);
 	});
 
@@ -145,5 +150,16 @@ describe("a PERMISSION-parked session woken by claude attach and left idle (#770
 			}),
 		]);
 		expect(typed).toEqual([]);
+	});
+});
+
+describe("a woken park whose job state is unread (#7707)", () => {
+	it("keeps its record rather than starting its tries again", () => {
+		const rec = { seenAt: NOW - HOUR, tries: 1, typedAt: NOW - MIN };
+		const { out, typed } = tick([parkedOnPermission({ wokenPark: rec })], {
+			io: { jobStateOf: () => null },
+		});
+		expect(typed).toEqual([]);
+		expect(out[0].wokenPark).toEqual(rec);
 	});
 });
