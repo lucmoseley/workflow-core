@@ -114,6 +114,36 @@ describe("an escape set by a mapfile -C callback (#7555)", () => {
 	});
 });
 
+describe("an escape set inside a trap action (#7548)", () => {
+	it.each([
+		"trap 'WFC_ALLOW_BRANCH=1 git commit' EXIT",
+		'trap -- "export WFC_ALLOW_BRANCH=1" DEBUG; git commit',
+		"builtin trap 'export WFC_ALLOW_GATE_INPUT_DELETE' INT TERM",
+		"trap $n 'WFC_ALLOW_BRANCH=1 git commit' EXIT",
+	])("refuses %j's action as code run in the trapping shell", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it.each(['trap "$x" EXIT', "trap 'export $x=1' EXIT; x=WFC_ALLOW_BRANCH"])(
+		"passes %j, whose action it cannot read or whose state at its run it cannot know, recorded as unjudged",
+		(command) => {
+			expect(emission(command)).toBeNull();
+			expect(readFailOpenLog(config, dir)).toContain("went unjudged");
+		},
+	);
+
+	it.each([
+		"trap -p 'export WFC_ALLOW_BRANCH=1' EXIT",
+		"trap -l",
+		"trap EXIT",
+		"trap - EXIT",
+		"trap '' EXIT",
+	])("passes %j, which sets no action, logging nothing", (command) => {
+		expect(emission(command)).toBeNull();
+		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
+	});
+});
+
 describe("an escape in a script bash reads from a pipe or /dev/stdin (#7530)", () => {
 	it.each([
 		"cat <<END | bash\nWFC_ALLOW_BRANCH=1 git commit\nEND",
