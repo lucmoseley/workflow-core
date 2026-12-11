@@ -512,7 +512,7 @@ function readArgs(argv) {
 	const home = homeOf(flags, checkouts);
 	if (home instanceof CliExit) return printExit(home);
 	return {
-		since: /** @type {number} */ (w.since),
+		since: w.since,
 		until: w.until,
 		json: flags["--json"] === true,
 		eras,

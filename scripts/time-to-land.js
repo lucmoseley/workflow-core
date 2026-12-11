@@ -170,7 +170,7 @@ function main(argv = process.argv.slice(2)) {
 		writeFd(2, `${w}\n${usage}\n`);
 		return 2;
 	}
-	const since = /** @type {number} */ (w.since);
+	const since = w.since;
 	const { until } = w;
 	const root = repoRoot() ?? process.cwd();
 	const events = parseLanderLog(

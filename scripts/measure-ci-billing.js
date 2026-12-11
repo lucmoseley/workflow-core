@@ -11,6 +11,7 @@ const { readJobDir } = require("./lib/job-paths.js");
 const { ghApiSlurpAsync, parseErrLine } = require("./lib/gh");
 const { CliExit, flagValue, parse, printExit } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
+const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { parseWindow } = require("./lib/window-arg.mts");
 const { requireKey } = require("./lib/workflow-core-config");
 const { execGitAsync } = require("./lib/git.js");
@@ -33,9 +34,10 @@ const {
  * @typedef {{branch: string, attempts: string, excludeEvents: string[],
  *   git: boolean, cache: string, json: boolean, refresh: boolean,
  *   "max-cache-age": string, since?: string, until?: string,
- *   maxCacheAgeMs?: number}} Args
- * @typedef {Args & {since: string, until: string,
+ *   window?: BilledWindow, maxCacheAgeMs?: number}} Args
+ * @typedef {Args & {since: string, until: string, window: BilledWindow,
  *   maxCacheAgeMs: number}} ParsedArgs
+ * @typedef {{since: string, until: string, label: string}} BilledWindow
  * @typedef {{cache: string, refresh: boolean, maxCacheAgeMs: number}} CacheOpts
  * @typedef {import("./lib/ci-billing").Run} Run
  */
@@ -48,7 +50,6 @@ const codeRepo = () => {
 };
 const ATTEMPTS = ["latest", "all"];
 const DEFAULT_MAX_CACHE_AGE_DAYS = 7;
-const DAY_MS = 86_400_000;
 const USAGE = `usage: node scripts/measure-ci-billing.js --since <day> [--until <day>]
        [--branch all|main] [--attempts latest|all] [--exclude-event <event>]...
        [--cache <dir>] [--refresh] [--max-cache-age <days>] [--no-git] [--json]
@@ -60,13 +61,13 @@ const USAGE = `usage: node scripts/measure-ci-billing.js --since <day> [--until 
  * @param {string | undefined} since
  * @param {string | undefined} until
  * @param {number} at
- * @returns {{since: string, until: string}}
+ * @returns {{since: string, until: string, window: BilledWindow}}
  */
 function wholeDays(since, until, at) {
 	if (since === undefined) throw new Error("--since is required");
 	const w = parseWindow({ since, until, now: at });
 	if (typeof w === "string") throw new Error(w);
-	const sinceMs = /** @type {number} */ (w.since);
+	const sinceMs = w.since;
 	for (const [flag, value, t] of /** @type {const} */ ([
 		["--since", since, sinceMs],
 		["--until", until, w.until],
@@ -83,7 +84,15 @@ function wholeDays(since, until, at) {
 		throw new Error(
 			`--since ${since} is after ${day(last)}, the last day whose billing is final — today is still accruing minutes`,
 		);
-	return { since: day(sinceMs), until: day(last) };
+	const window = {
+		since: new Date(sinceMs).toISOString(),
+		until: new Date(last + DAY_MS).toISOString(),
+	};
+	return {
+		since: day(sinceMs),
+		until: day(last),
+		window: { ...window, label: `from ${window.since} to ${window.until}` },
+	};
 }
 
 /** @param {string[]} events */
@@ -451,6 +460,7 @@ async function main() {
 		1,
 		`${args.branch} ${since}..${until}  (${spanDays.toFixed(2)} days, attempts=${args.attempts}${args.excludeEvents.length > 0 ? `, minus ${args.excludeEvents.join("/")} runs` : ""})\n`,
 	);
+	writeFd(1, `  window ${args.window.label}, half-open\n`);
 	if (truncated) {
 		writeFd(
 			1,

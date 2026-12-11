@@ -918,6 +918,7 @@ def extract(args, window):
         json.dump({"until": iso(until), "open": opened}, fh, separators=(",", ":"))
         fh.write("\n")
     mean = sum(r["processing_min"] for r in rows) / len(rows) if rows else 0.0
+    print(f"Window: {window.label}, half-open")
     print(
         f"{len(rows)} closed windows, mean processing {mean:.1f} min -> {args.out}; "
         f"{len(opened)} claims open at --until -> {open_path(args.out)} "
@@ -1455,7 +1456,7 @@ def main(argv=None):
             when = parse_instant(m[3]) if m else None
             if when is None:
                 ap.error(
-                    f"--live-from takes LEVER:REPO=TIME, LEVER one of {', '.join(LIVE_LEVERS)} and TIME an RFC 3339 time with its offset, not {item!r}"
+                    f"--live-from takes LEVER:REPO=TIME, LEVER one of {', '.join(LIVE_LEVERS)} and TIME an RFC 3339 time with its offset or a date read as 00:00 UTC, not {item!r}"
                 )
             live[m[1]][m[2]] = when.timestamp()
         base, after = (load_rows(p) for p in args.compare)

@@ -200,12 +200,17 @@ describe("refuses with exit 2 and the usage", () => {
 		[
 			"an era with no label",
 			["--since", SINCE, "--until", UNTIL, "--era", `=${SINCE}`],
-			`--era =${SINCE} is not <label>=<time>`,
+			`--era takes <label>=<time>, the time an RFC 3339 time with its offset or a date read as 00:00 UTC: =${SINCE}`,
+		],
+		[
+			"an era whose time is unreadable",
+			["--since", SINCE, "--until", UNTIL, "--era", "gate=2026-12-01T00:00"],
+			"--era takes <label>=<time>, the time an RFC 3339 time with its offset or a date read as 00:00 UTC: gate=2026-12-01T00:00",
 		],
 		[
 			"an unreadable --cap-from",
 			["--since", SINCE, "--until", UNTIL, "--cap-from", "soon"],
-			"--cap-from soon is not a time",
+			"--cap-from takes an RFC 3339 time with its offset or a date read as 00:00 UTC: soon",
 		],
 	])("on %s", (_, args, message) => {
 		const r = run(...args);

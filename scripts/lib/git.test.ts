@@ -17,6 +17,7 @@ import { gitRead } from "./dirty-tree.js";
 import {
 	execGit,
 	execGitAsync,
+	execProgram,
 	gitCommonDir,
 	gitCommonDirOrThrow,
 	gitOrNull,
@@ -26,7 +27,7 @@ import {
 } from "./git.js";
 
 const ROOT = path.resolve(__dirname, "../..");
-// guess, #7545: past a pipe buffer, so the write meets EPIPE
+// guess, #7545
 const PAST_PIPE_BUFFER_BYTES = 1024 * 1024;
 
 const TRACKED_SCRIPTS = [
@@ -96,7 +97,7 @@ describe("the binary at WFC_GIT (#2589, #2636)", () => {
 		expect(() => execGit(["fail"], { stdio: "ignore" })).toThrow();
 	});
 
-	it("execGit and gitRead answer from the exit of a child that stops reading its stdin (#7545)", () => {
+	it("execGit, gitRead and execProgram answer from the exit of a child that stops reading its stdin (#7545)", () => {
 		const input = "x".repeat(PAST_PIPE_BUFFER_BYTES);
 		expect(execGit(["early"], { input, encoding: "utf8" })).toBe(
 			"stub early\n",
@@ -104,6 +105,15 @@ describe("the binary at WFC_GIT (#2589, #2636)", () => {
 		expect(gitRead(["early"], dir, undefined, input)).toBe("stub early\n");
 		expect(() =>
 			execGit(["fail"], { input, stdio: ["pipe", "pipe", "ignore"] }),
+		).toThrow(/Command failed/);
+		expect(
+			execProgram("sh", ["-c", "echo early"], { input, encoding: "utf8" }),
+		).toBe("early\n");
+		expect(() =>
+			execProgram("sh", ["-c", "exit 1"], {
+				input,
+				stdio: ["pipe", "pipe", "ignore"],
+			}),
 		).toThrow(/Command failed/);
 	});
 });
