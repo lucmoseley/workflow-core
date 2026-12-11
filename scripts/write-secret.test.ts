@@ -15,6 +15,8 @@ import {
 import { readKey } from "./lib/jev-gateway.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
+import { LOCK_WAIT_MS } from "./lib/pid-lock.js";
+import { plantLiveLock } from "./lib/pid-lock-testkit.ts";
 import { SETTLE_MS } from "./lib/read-hidden-testkit.ts";
 import { runInProcess, runInProcessAsync } from "./lib/run-in-process.js";
 import { plantSocket } from "./lib/socket-fixture.ts";
@@ -836,36 +838,48 @@ describe("write-secret", () => {
 			),
 		);
 
-	// guess, #7544: 4 stores at once keep 16 writers alive, not 32
-	const StoresAtOnce = 4;
-	// guess, #3539: 2 waves of 4 keep its 8 rounds
-	const Waves = 2;
+	// guess, #7679: one wave of 4 writers crosses the real lock end to end; the held-lock test below proves it is taken
+	const Writers = ["K1", "K2", "K3", "K4"];
 
 	it("keeps every key when runs write at once (#3539)", async () => {
-		const names = ["K1", "K2", "K3", "K4"];
-		const configs = Array.from({ length: StoresAtOnce }, (_, n) => {
-			const xdg = path.join(config, `config-${n}`);
-			fs.mkdirSync(xdg, { mode: 0o700 });
-			return xdg;
-		});
-		for (let wave = 0; wave < Waves; wave++) {
-			for (const xdg of configs) fs.rmSync(storeIn(xdg), { force: true });
-			const statuses = await Promise.all(
-				configs.map((xdg) => runConcurrently(names, xdg)),
+		expect(await runConcurrently(Writers, config)).toEqual(
+			Writers.map(() => 0),
+		);
+		for (const name of Writers)
+			expect(readEnvFileValue(store(), name)).toBe(
+				`${name.toLowerCase()}-value`,
 			);
-			expect(statuses).toEqual(configs.map(() => [0, 0, 0, 0]));
-			for (const xdg of configs) {
-				for (const name of names)
-					expect(readEnvFileValue(storeIn(xdg), name)).toBe(
-						`${name.toLowerCase()}-value`,
-					);
-				expect(fs.readdirSync(path.dirname(storeIn(xdg))).sort()).toEqual([
-					".gitignore",
-					"secrets.env",
-				]);
-			}
+		expect(fs.readdirSync(path.dirname(store())).sort()).toEqual([
+			".gitignore",
+			"secrets.env",
+		]);
+	});
+
+	it("refuses with exit 1 while another live run holds the lock past the wait, the file and its lock untouched (#7679)", async () => {
+		seed("A=1\n");
+		const lockFile = `${store()}.lock`;
+		await plantLiveLock(lockFile, SCRIPT);
+		const holderRecord = fs.readFileSync(lockFile, "utf8");
+		let now = 0;
+		const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+			now += LOCK_WAIT_MS + 1;
+			return now;
+		});
+		let r: ReturnType<typeof run>;
+		try {
+			r = run(["K"], SECRET);
+		} finally {
+			clock.mockRestore();
 		}
-	}, 60_000);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toBe(
+			refused(
+				`another write-secret run (pid ${holderRecord}) has held ${lockFile} for ${LOCK_WAIT_MS / 1000}s. Re-run once it finishes.`,
+			),
+		);
+		expect(read()).toBe("A=1\n");
+		expect(fs.readFileSync(lockFile, "utf8")).toBe(holderRecord);
+	});
 
 	it("takes over a lock a dead run left (#3539)", () => {
 		makeStoreDir();
