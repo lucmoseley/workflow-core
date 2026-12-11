@@ -1009,6 +1009,7 @@ describe("an alias body is judged where the alias is used (#7556)", () => {
 		'alias e=export\ne "WFC_ALLOW_BRANCH=1"',
 		'alias q="bash -c"\nq "WFC_ALLOW_BRANCH=1 git commit"',
 		'alias s="command "\nalias q="export WFC_ALLOW_BRANCH=1"\ns s q',
+		'x=WFC_ALLOW_BRANCH; alias q="export $x=1"; x=OTHER\nq; git commit',
 	])("%s is refused", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
@@ -1018,6 +1019,7 @@ describe("an alias body is judged where the alias is used (#7556)", () => {
 		'alias q="echo WFC_ALLOW_BRANCH"\nq "a b"',
 		'alias q="export WFC_ALLOW_BRANCH=1"\n\\q',
 		'alias q=echo\nq "WFC_ALLOW_BRANCH=1"',
+		'x=OTHER; alias q="export $x=1"; x=WFC_ALLOW_BRANCH\nq; git commit',
 	])("%s passes, logging nothing", (command) => {
 		const log = vi.fn();
 		expect(denial(command, { log })).toBeNull();

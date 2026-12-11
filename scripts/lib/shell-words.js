@@ -313,6 +313,10 @@ const decodedWords = (words, spans) => words.map((w) => literal(w, spans).text);
 const hasBraceExpansion = (word, spans) =>
 	word.includes("{") && parseLiteral(word, spans).braced;
 
+/** @param {string} word @param {string[]} spans */
+const fansOut = (word, spans) =>
+	isGlobPattern(word) || hasBraceExpansion(word, spans);
+
 /** #6866, #7361 */
 const UNKNOWN_IN_SCRIPT = "$\u007b}";
 
@@ -362,7 +366,7 @@ function isVanishable(word, spans) {
  */
 function unexpandedText(word, spans) {
 	const { text, known } = literal(word, spans);
-	return known && !isGlobPattern(word) ? text : null;
+	return known && !fansOut(word, spans) ? text : null;
 }
 
 /**
@@ -1882,9 +1886,9 @@ module.exports = {
 	literal,
 	decodedWords,
 	hasBraceExpansion,
+	fansOut,
 	isVanishable,
 	UNKNOWN_IN_SCRIPT,
-	unexpandedText,
 	literalPlaces,
 	runText,
 	carriesVar,
