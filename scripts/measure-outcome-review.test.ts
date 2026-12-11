@@ -5,12 +5,13 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readText } from "./lib/file-read.js";
 import { SEARCH_CAP } from "./lib/gh.js";
 import { GH_NOT_FOUND, readGhAnswer } from "./lib/gh-fake.ts";
-import { installGhStubServer } from "./lib/gh-stub.ts";
+import { buildHandlerPort, installGhStubServer } from "./lib/gh-stub.ts";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
+import { review } from "./lib/outcome-review.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	buildBashCall,
@@ -37,7 +38,7 @@ const NOW = d(60);
 const SIG = { kind: "regex", pattern: "BOOM", scope: "both" };
 const emptyRepo = defineTemplate(emptyRepoTemplate);
 
-const serveGh = installGhStubServer(`const fs = require("node:fs");
+const GH_HANDLER = `const fs = require("node:fs");
 const path = require("node:path");
 const { issues, upstream, failingView, failingList, failingCommits, failingLog, failingPaths } = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "gh-fixture.json"), "utf8"));
 const notFound = ${JSON.stringify(GH_NOT_FOUND)};
@@ -85,7 +86,8 @@ if (detail && argv[2] === "--jq" && argv[3] === ".files[].filename") {
 } else if (argv[0] === "issue" && argv[1] === "list" && flag("--state") === "closed") {
   out(JSON.stringify(inRepo.filter((i) => i.closedAt).map(row)));
 } else { err("unrouted: " + argv.join(" ") + "\\n"); exit(1); }
-`);
+`;
+const serveGh = installGhStubServer(GH_HANDLER);
 
 let home = "";
 afterEach(() => {
@@ -250,12 +252,14 @@ function scratch() {
 			failingCommits = "",
 			failingLog = "",
 			failingPaths = [],
+			cli = false,
 		}: {
 			failingView?: boolean;
 			failingList?: string;
 			failingCommits?: string;
 			failingLog?: string;
 			failingPaths?: string[];
+			cli?: boolean;
 		} = {}) {
 			fs.writeFileSync(
 				path.join(home, "gh-fixture.json"),
@@ -269,6 +273,20 @@ function scratch() {
 					failingPaths,
 				}),
 			);
+			if (!cli) {
+				vi.stubEnv("TMPDIR", tmp);
+				const { report, code } = review({
+					root,
+					seats,
+					nowMs: Date.parse(NOW),
+					tracker: TRACKER,
+					run: buildHandlerPort(GH_HANDLER, {
+						env: { GH_STUB_DIR: home },
+						cwd: root,
+					}),
+				});
+				return { status: code, out: JSON.parse(JSON.stringify(report)) };
+			}
 			const { env } = serveGh(home);
 			const r = runInProcess(
 				SCRIPT,
@@ -289,7 +307,7 @@ function scratch() {
 					},
 				},
 			);
-			return { status: r.status, stderr: r.stderr, out: JSON.parse(r.stdout) };
+			return { status: r.status, out: JSON.parse(r.stdout) };
 		},
 	};
 }
@@ -327,7 +345,7 @@ describe("measure-outcome-review.js", () => {
 		);
 		for (const n of [1, 2, 3]) f.signatureLine(n);
 		f.commit("Stop c (#3)", 56);
-		const { status, out } = f.run();
+		const { status, out } = f.run({ cli: true });
 		expect(status).toBe(0);
 		expect(outcome(out, 1)).toMatchObject({
 			verdict: "waiting",
@@ -1346,7 +1364,7 @@ describe("measure-outcome-review.js", () => {
 		baselineOfOne(f);
 		fixedFinding(f);
 		afterFix(f, 5, 0);
-		const { status, out } = f.run({ failingView: true });
+		const { status, out } = f.run({ failingView: true, cli: true });
 		expect(status).toBe(1);
 		expect(outcome(out)).toMatchObject({ verdict: "waiting" });
 		expect(outcome(out)?.why).toMatch(/could not read o\/t#1: .*HTTP 404/);
