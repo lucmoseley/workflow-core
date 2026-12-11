@@ -5,15 +5,15 @@ import { braced } from "./shell-braced.mts";
 import {
 	enclosingTails,
 	parseCommand,
-	runScripts,
 	settledWordText,
 } from "./shell-parse.js";
 import {
+	descended,
 	FIRST_QUOTED,
+	lastEval,
 	lastRun,
 	replayPorts,
 	scriptTexts,
-	textIfRead,
 	walkedRuns,
 	walkGitRun,
 	walkMap,
@@ -215,19 +215,20 @@ describe("a stdin a compound or a called function hands the shell inside it (#66
 });
 
 describe("a -c script's caller scope takes the launch's own allexport (#6995)", () => {
-	const callerAllexport = (command: string) =>
-		walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
-			.at(-1)
-			?.at(0)?.callerScope?.allexport;
+	const script = `-c 'R=a; bash -c "echo \\"\\$R\\""'`;
+	const innerR = (command: string) =>
+		walkMap(command, (c) => c, { descend: {} })
+			.filter((c) => c.nest !== null && c.words[0] === "echo")
+			.map((c) => c.settleWord(c.words[1] ?? ""));
 
 	it.each([
-		["bash -a -c 'true'", true],
-		["bash -c 'true'", false],
-		["set -a; export SHELLOPTS; bash -c 'true'", true],
-		["set -a; export SHELLOPTS; bash +a -c 'true'", false],
-		["set -a; export SHELLOPTS; env -i bash -c 'true'", false],
+		[`bash -a ${script}`, true],
+		[`bash ${script}`, false],
+		[`set -a; export SHELLOPTS; bash ${script}`, true],
+		[`set -a; export SHELLOPTS; bash +a ${script}`, false],
+		[`set -a; export SHELLOPTS; env -i bash ${script}`, false],
 	])("%s reads allexport as %s", (command, on) => {
-		expect(callerAllexport(command)).toBe(on);
+		expect(innerR(command)).toEqual([on ? "a" : null]);
 	});
 });
 
@@ -323,18 +324,13 @@ describe("the walk reads a command held in an array or a variable as the words b
 
 	it("reads the eval text of a run, marked unread where a word cannot be read in full (#6866)", () => {
 		expect(
-			walkMap(
+			descended(
 				`a=(gh pr create); eval "${braced("a[@]")}"; eval "$u"; ls`,
-				(c) =>
-					c
-						.runs()
-						.flatMap((run) => runScripts(run, c))
-						.map(({ text, unread }) => ({ text, unread })),
 			).slice(-3),
 		).toEqual([
-			[{ text: "gh pr create", unread: false }],
-			[{ text: braced(""), unread: true }],
-			[],
+			{ inner: ["gh pr create"], unread: false },
+			{ inner: [braced("")], unread: true },
+			{ inner: [], unread: false },
 		]);
 	});
 
@@ -351,80 +347,63 @@ describe("the walk reads a command held in an array or a variable as the words b
 });
 
 describe("a script's whole text is read off the run that opened it (#6840, #6871)", () => {
-	it.each([
-		["the default run list (#6840)", []],
-		["a judged run list (#6871)", ["gh"]],
-	])(
-		"reads a literal -c script whole, on its first run only, off %s",
-		(_, judged) => {
-			expect(
-				walkMap(`bash -c 'x=gh; $x pr view; ls'`, (c) =>
-					c
-						.runs(judged)
-						.map((run) => runScripts(run, c).map((script) => script.text)),
-				),
-			).toEqual([[["x=gh; $x pr view; ls"], []]]);
-		},
-	);
-
-	it("reads each of two launches of the same script text whole (#6871)", () => {
-		expect(
-			walkMap(
-				`find . -exec bash -c 'gh pr view' \\; -exec bash -c 'gh pr view' \\;`,
-				(c) =>
-					c
-						.runs()
-						.map((run) => runScripts(run, c).map((script) => script.text)),
-			),
-		).toEqual([[[], ["gh pr view"], ["gh pr view"]]]);
+	it("walks a literal -c script whole, once (#6840)", () => {
+		expect(scriptTexts(`bash -c 'x=gh; $x pr view; ls'`)).toEqual([
+			["x=gh", "$x pr view", "ls"],
+		]);
 	});
 
-	it.each([
-		["eval 'ls'", false],
-		["shopt -s lastpipe; eval 'ls'", true],
-		[`s='ls'; bash -c "$s"`, false],
-		[`s='ls'; bash -O lastpipe -c "$s"`, true],
-		["bash -c 'eval ls'", false],
-		["bash -O lastpipe -c 'eval ls'", true],
-		["bash -c 'shopt -s lastpipe; eval ls'", true],
-		[`bash -c 'bash -c "shopt -s lastpipe; eval ls"'`, true],
-		[`bash -c 'shopt -s lastpipe; bash -c "eval ls"'`, false],
-	])("re-walks %s's text with lastpipe %s (#6904)", (command, lastpipe) => {
+	it("walks each of two launches of the same script text whole (#6871)", () => {
 		expect(
-			walkMap(command, (c) => c.runs().flatMap((run) => runScripts(run, c)))
-				.flat()
-				.find((script) => script.text === "ls")?.launch.lastpipe,
-		).toBe(lastpipe);
+			scriptTexts(
+				`find . -exec bash -c 'gh pr view' \\; -exec bash -c 'gh pr view' \\;`,
+			),
+		).toEqual([["gh pr view", "gh pr view"]]);
+	});
+
+	const aliasCd = "echo | alias cd=false\\ncd /usr; gh x";
+	const nested = (outer: string, inner: string) =>
+		`bash -c '${outer}bash -c "${inner}eval \\$'"'"'${aliasCd}'"'"'"'`;
+	it.each([
+		[`eval $'${aliasCd}'`, false],
+		[`shopt -s lastpipe; eval $'${aliasCd}'`, true],
+		[`s=$'${aliasCd}'; bash -c "$s"`, false],
+		[`s=$'${aliasCd}'; bash -O lastpipe -c "$s"`, true],
+		[`bash -c $'eval "${aliasCd}"'`, false],
+		[`bash -O lastpipe -c $'eval "${aliasCd}"'`, true],
+		[`bash -c $'shopt -s lastpipe; eval "${aliasCd}"'`, true],
+		[nested("", "shopt -s lastpipe; "), true],
+		[nested("shopt -s lastpipe; ", ""), false],
+	])("walks %s's text with lastpipe %s (#6904)", (command, lastpipe) => {
+		const cwds = walkMap(command, (c) => c, { descend: {}, isDir: () => true })
+			.filter((c) => c.nest !== null && c.words[0] === "gh")
+			.map((c) => c.cwds);
+		expect(cwds.length).toBeGreaterThan(0);
+		expect(cwds).toEqual(
+			cwds.map(() => (lastpipe ? ["", "/start"] : ["/usr"])),
+		);
 	});
 });
 
 describe("an eval or bash -c argument whose settled value holds shell syntax is read as the text bash parses (#6852)", () => {
-	const lastScript = (command: string) => {
-		const script = walkMap(command, (c) =>
-			c.runs().flatMap((run) => runScripts(run, c)),
-		)
-			.at(-1)
-			?.at(-1);
-		return textIfRead(script);
-	};
 	const lastSettled = (command: string) =>
 		walkMap(command, (c) => c.words.map((w) => c.settleWord(w))).at(-1);
 
 	it.each([
 		[`x='$y'; eval $x`, "$y"],
-		[`x='a;gh pr create'; eval $x`, "a;gh pr create"],
-		[`x='$(gh pr create)'; eval echo $x`, "echo $(gh pr create)"],
+		[`x='a;gh pr create'; eval $x`, "a; gh pr create"],
+		[`x='$(gh pr create)'; eval echo $x`, "gh pr create; echo $(gh pr create)"],
 		[`x='y=gh; $y pr create'; eval "$x"`, "y=gh; $y pr create"],
 		[`x='y=gh;  $y pr'; eval $x`, "y=gh; $y pr"],
-		[`x='a;b'; y=$x; eval "$y"`, "a;b"],
+		[`x='a;b'; y=$x; eval "$y"`, "a; b"],
 		[`eval '$y;'"$u"`, null],
 		[`x='a *'; eval $x`, null],
-		[`x='a;b'; IFS=:; eval $x`, "a;b"],
-		[`x='a;b'; IFS=:; eval "$x"`, "a;b"],
+		[`x='a;b'; IFS=:; eval $x`, "a; b"],
+		[`x='a;b'; IFS=:; eval "$x"`, "a; b"],
 		[`x=\\$y; eval "$x"`, "$y"],
-		[`x='a;gh pr create'; bash -c "$x"`, "a;gh pr create"],
+		[`x='a;gh pr create'; bash -c "$x"`, "a; gh pr create"],
 	])("reads %s's script as %j", (command, text) => {
-		expect(lastScript(command)).toEqual(text);
+		expect(lastEval(command)).toEqual(text);
 	});
 
 	it("leaves a word bash does not parse again unsettled", () => {

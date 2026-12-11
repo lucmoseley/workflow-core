@@ -254,10 +254,10 @@ describe("a declaration builtin's assignment whose value holds a space settles i
 	it.each([
 		[`a=(gh pr create); export x="\${a[*]}"; eval "$x"`, "gh pr create"],
 		[`v="gh pr create"; declare y="$v"; eval "$y"`, "gh pr create"],
-		[`x='a;gh pr create'; export y="$x"; eval "$y"`, "a;gh pr create"],
-		[`x='a;gh pr create'; declare y=$x; eval "$y"`, "a;gh pr create"],
-		[`x='a;gh pr create'; export y=$x; eval "$y"`, "a;gh pr create"],
-		[`f() { x='a;gh pr create'; local y="$x"; eval "$y"; }`, "a;gh pr create"],
+		[`x='a;gh pr create'; export y="$x"; eval "$y"`, "a; gh pr create"],
+		[`x='a;gh pr create'; declare y=$x; eval "$y"`, "a; gh pr create"],
+		[`x='a;gh pr create'; export y=$x; eval "$y"`, "a; gh pr create"],
+		[`f() { x='a;gh pr create'; local y="$x"; eval "$y"; }`, "a; gh pr create"],
 		[`x='$z'; export y=$x; z='gh pr create'; eval $y`, "$z"],
 	])("reads %s's eval text as %j", (command, text) => {
 		expect(lastEval(command)).toEqual(text);

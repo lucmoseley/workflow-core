@@ -8,7 +8,6 @@ import type {
 	GitWalkOpts,
 	GitWalkPorts,
 	ParseEnv,
-	RunScript,
 	WalkBase,
 	WalkPorts,
 } from "./shell-parse.js";
@@ -16,14 +15,11 @@ import {
 	asWritten,
 	parseCommand,
 	placeSegments,
-	runScripts,
 	walkCommands,
 	walkGit,
 } from "./shell-parse.js";
 import { literal, QUOTED, SENTINEL_BYTE } from "./shell-words.js";
 
-export const textIfRead = (script: RunScript | undefined) =>
-	script?.unread ? null : script?.text;
 export const FIRST_QUOTED = `${QUOTED}0${SENTINEL_BYTE}`;
 export const quotedWord = (n: number) => `${QUOTED}${n}${SENTINEL_BYTE}`;
 export const placedTexts = (command: string) =>
@@ -93,10 +89,38 @@ export const walkMap = <T>(
 	return out;
 };
 
-export const scriptTexts = (command: string) =>
-	walkMap(command, (c) =>
-		c.runs().flatMap((run) => runScripts(run, c).map((s) => s.text)),
+interface Descended {
+	inner: string[];
+	unread: boolean;
+}
+
+export const descended = (
+	command: string,
+	{ vars = {}, ...over }: WalkOver = {},
+): Descended[] => {
+	const out: Descended[] = [];
+	walkCommands(
+		parseCommand(command, vars),
+		(cmd) => {
+			if (cmd.nest === null) out.push({ inner: [], unread: false });
+			else out.at(-1)?.inner.push(asWritten(cmd.segment, cmd.spans).trim());
+		},
+		buildPorts({
+			bareAssignments: true,
+			...over,
+			descend: {
+				onUnread: (cmd) => {
+					const top = out.at(-1);
+					if (cmd.nest === null && top) top.unread = true;
+				},
+			},
+		}),
 	);
+	return out;
+};
+
+export const scriptTexts = (command: string) =>
+	descended(command).map((d) => d.inner);
 
 export const walkWritten = (command: string): string[] => {
 	const parsed = parseCommand(command, {});
@@ -218,10 +242,11 @@ export const lastRun = (command: string, over: WalkOver = {}) =>
 	).at(-1);
 
 export const lastEval = (command: string) => {
-	const script = walkMap(command, (c) =>
-		c.runs().flatMap((run) => runScripts(run, c)),
-	).at(-1)?.[0];
-	return textIfRead(script);
+	const last = descended(command).findLast(
+		(d) => d.unread || d.inner.length > 0,
+	);
+	if (last === undefined) return;
+	return last.unread ? null : last.inner.join("; ");
 };
 
 export const headCwds = (
