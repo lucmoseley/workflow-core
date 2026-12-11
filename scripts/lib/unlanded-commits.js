@@ -3,7 +3,7 @@ const { readCommit } = require("./commit-sha.js");
 const { REMOTE, pushedRef } = require("./landing-refs.js");
 const { hasLine } = require("./marker-line.js");
 const { HEX_WORD_RE } = require("./outstanding-line.js");
-const { bareCitationGrep } = require("./qualify-citations.js");
+const { buildBareCitationGrep } = require("./cited-issues.js");
 const { caught } = require("./caught.js");
 
 /**
@@ -71,7 +71,7 @@ function readUnlandedCommits(tree, n, comment, { ceiling = NO_CEILING } = {}) {
 		cited = git([
 			"log",
 			"-E",
-			`--grep=${bareCitationGrep(n)}`,
+			`--grep=${buildBareCitationGrep(n)}`,
 			format,
 			"HEAD",
 			"--not",
