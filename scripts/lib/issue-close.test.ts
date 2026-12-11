@@ -1140,7 +1140,7 @@ describe("the census rows it reads", () => {
 			),
 		).toBe("allow");
 		expect(faults).toEqual([
-			"the census reader gave no verdict on #12 — census rows unchecked",
+			"the census reader gave no verdict on #12 — census rows unchecked: #12 gives no creation time to bound its commit walk (none)",
 		]);
 	});
 
@@ -1188,10 +1188,38 @@ describe("the census rows it reads", () => {
 		git("commit", "-qam", "Break the anchors");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
 		expect(verdict("gh issue close 12", lined)).toBe("allow");
-		expect(faults).toEqual([
-			"the census reader gave no verdict on #12 — census rows unchecked",
-		]);
+		expect(faults).toHaveLength(1);
+		expect(faults[0]).toMatch(
+			/^the census reader gave no verdict on #12 — census rows unchecked: .*JSON/,
+		);
 	});
+
+	it.each([
+		["[]", "scripts/instruction-surface-anchors.json is not a JSON object"],
+		[
+			'{"guards": []}',
+			"scripts/instruction-surface-anchors.json's guards is not a JSON object",
+		],
+		[
+			'{"guards": {"scripts/lib/x.js": {}}}',
+			"scripts/instruction-surface-anchors.json gives scripts/lib/x.js no digest",
+		],
+	])(
+		"fails open, logging the parse failure, over the malformed anchors %s (#7404)",
+		(anchors, why) => {
+			reword();
+			fs.writeFileSync(
+				path.join(shared, "scripts/instruction-surface-anchors.json"),
+				anchors,
+			);
+			git("commit", "-qam", "Malform the anchors");
+			git("update-ref", "refs/remotes/origin/main", "HEAD");
+			expect(verdict("gh issue close 12", lined)).toBe("allow");
+			expect(faults).toEqual([
+				`the census reader gave no verdict on #12 — census rows unchecked: ${why}`,
+			]);
+		},
+	);
 
 	it("fails open, recorded, where the newest comment that might carry the Census line is unread", () => {
 		reword();
