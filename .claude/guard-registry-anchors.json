@@ -74,7 +74,7 @@
 	"scripts/inject-founder-wording.js": "01e7708df205e538",
 	"scripts/inject-isolation-shape.mts": "79c45a1a572f16f3",
 	"scripts/inject-job-scratch-path.mts": "93272209eebd26d4",
-	"scripts/inject-tracker-docs.js": "0f51882b8ec5e35c",
+	"scripts/inject-tracker-docs.js": "c116ada4c7f05ed2",
 	"scripts/landing-registry-gate.js": "3bf752206793c868",
 	"scripts/lib/commit-subject.js": "3a6d864d84b9da8d",
 	"scripts/machine-figures.sh": "1937bf6f309b9c52",
