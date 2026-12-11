@@ -23,7 +23,7 @@ const USAGE = `usage: node scripts/measure-family-brake.mts [--days N] [--json]\
 
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-export function measureFamilyBrake(
+function measureFamilyBrake(
 	{ days: given, json }: { days: string | undefined; json: boolean },
 	{ gh, repo, now }: { gh: GhRun; repo: string; now: number },
 ): { code: number; stdout: string; stderr: string } {
