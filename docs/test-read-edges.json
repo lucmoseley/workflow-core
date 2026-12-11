@@ -10035,7 +10035,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/check-rulings-trailer.js": [
+		"scripts/check-rulings-trailer.mts": [
 			"scripts/check-rulings-trailer.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-dispatch-cost.test.ts",
@@ -12929,17 +12929,15 @@
 			"scripts/lib/refill-breaker.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
-		"scripts/fixtures/rulings-replay/keys.json": [
+		"scripts/fixtures/rulings-replay/.claude/rulings/keys.json": [
 			"scripts/lib/generated-rule-copies.test.ts",
-			"scripts/lib/rulings-replay.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
+		"scripts/fixtures/rulings-replay/.claude/rulings/register.jsonl": [
+			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/rulings-replay/learning-curation.md": [
-			"scripts/lib/generated-rule-copies.test.ts",
-			"scripts/lib/rulings-replay.test.ts",
-			"scripts/npm-run-hints-scan.test.ts"
-		],
-		"scripts/fixtures/rulings-replay/register.jsonl": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/rulings-replay.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
@@ -71754,7 +71752,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/rulings-filing.js": [
+		"scripts/lib/rulings-filing.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -71810,7 +71808,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/rulings-touches.js": [
+		"scripts/lib/rulings-testkit.ts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -71828,6 +71826,35 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/queue-lander-adapters.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/rulings-touches.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-dispatch-cost.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters.test.ts",
@@ -71839,7 +71866,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/rulings.js": [
+		"scripts/lib/rulings.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -92058,7 +92085,7 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
-		"scripts/rulings-review.js": [
+		"scripts/rulings-review.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",

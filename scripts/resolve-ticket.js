@@ -65,17 +65,24 @@ const {
 	readNamedGates,
 } = require("./lib/named-gates.mts");
 
-const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<gist>"] [--reason completed|"not planned"]`;
+const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<gist>"] [--reason completed|"not planned"] [--rulings-read <digest>]`;
 
 const REASONS = ["completed", "not planned"];
 
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
 const io = scriptIo("resolve-ticket");
 
+const FLAGS = ["--comment-file", "--decision", "--reason", "--rulings-read"];
+
+/**
+ * @typedef {{n?: number, commentFile?: string, decision?: string,
+ *   reason: string, rulingsRead?: string}} Args
+ */
+
 // cli-args-exempt: #5540
 /** @param {string[]} argv */
 function parseArgs(argv) {
-	/** @type {{n?: number, commentFile?: string, decision?: string, reason: string}} */
+	/** @type {Args} */
 	const a = { reason: "completed" };
 	let i = 0;
 	for (let arg = argv[i]; arg !== undefined; arg = argv[++i]) {
@@ -84,20 +91,19 @@ function parseArgs(argv) {
 			a.n = n;
 			continue;
 		}
-		if (!["--comment-file", "--decision", "--reason"].includes(arg))
+		if (!FLAGS.includes(arg))
 			io.fail(`unexpected argument '${arg}'. ${USAGE}`, 2);
 		const value = argv[++i];
 		if (value === undefined) io.fail(`${arg} takes a value. ${USAGE}`, 2);
 		if (arg === "--comment-file") a.commentFile = value;
 		else if (arg === "--reason") a.reason = value;
+		else if (arg === "--rulings-read") a.rulingsRead = value;
 		else a.decision = value;
 	}
 	return requireArgs(a);
 }
 
-/**
- * @param {{n?: number, commentFile?: string, decision?: string, reason: string}} a
- */
+/** @param {Args} a */
 function requireArgs(a) {
 	if (a.n === undefined) io.fail(`an issue number is required. ${USAGE}`, 2);
 	if (a.commentFile === undefined)
@@ -107,9 +113,7 @@ function requireArgs(a) {
 		);
 	if (!REASONS.includes(a.reason))
 		io.fail(`--reason is completed or "not planned", not '${a.reason}'.`, 2);
-	return /** @type {{n: number, commentFile: string, decision?: string, reason: string}} */ (
-		a
-	);
+	return /** @type {Args & {n: number, commentFile: string}} */ (a);
 }
 
 /** @param {string} file */
@@ -565,15 +569,23 @@ function reportNamedGates(repo, issue, parent) {
 /**
  * @param {Issue} issue
  * @param {string} comment
+ * @param {string | undefined} readDigest
  */
-function reportRulings(issue, comment) {
-	const { closeAdvice, loadRegister } = require("./lib/rulings.js");
+function checkRulingsReadOrFail(issue, comment, readDigest) {
+	const { closeAdvice, digestOf, loadRegister } = require("./lib/rulings.mts");
 	const advice = closeAdvice(
 		loadRegister(worktreeRoot()),
 		issue.body ?? "",
 		comment,
 	);
-	if (advice) io.out(advice);
+	if (advice === null) return;
+	const digest = digestOf(advice);
+	if (readDigest === digest) return;
+	io.out(advice);
+	io.fail(
+		`read the close text against the rulings above before it posts: it must not contradict, narrow or carve an exception out of a binding one. Then re-run with --rulings-read ${digest}. Nothing written.`,
+		2,
+	);
 }
 
 function main() {
@@ -609,11 +621,12 @@ function main() {
 	const decision = a.decision && issueBody.decisionGist(n, a.decision);
 	const parent = readParentOrFail(issue, n);
 	const map = checkMapOrFail(parent, n, decision);
+	if (issue.state !== "closed")
+		checkRulingsReadOrFail(issue, comment, a.rulingsRead);
 
 	if (issue.state === "closed") {
 		io.out(`#${n} is already closed — comment and close skipped.\n`);
 	} else {
-		reportRulings(issue, comment);
 		postCommentOnce(repo, n, withCompactionsLine(comment, issue));
 		closeOrFail(repo, n, a.reason);
 		recordOwnAct("close", repo, n);

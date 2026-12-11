@@ -96,7 +96,7 @@ path — a relative one resolves inside that worktree, out of the parent's sight
 
 - The diff command and commit list.
 - The path or fetched contents of the spec.
-- The output of `node scripts/rulings-review.js <fixed point>`, given step 1's pinned tree `$t` as a second argument where it pinned one, pasted in full: the rulings-register entries the commits' `Rulings:` trailers name or must name.
+- The output of `node scripts/rulings-review.mts <fixed point>`, given step 1's pinned tree `$t` as a second argument where it pinned one, pasted in full: the rulings-register entries the commits' `Rulings:` trailers name or must name.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) any place the diff contradicts, narrows or carves an exception out of a listed rulings entry — under (a) where the entry is binding, whatever reason the diff gives, and where it is evidence unless a trailer records the departure with its effect and reason. Quote the spec line or the entry for each finding. Under 400 words."
 
 **Comments sub-agent prompt**, where that axis runs, should include:

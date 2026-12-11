@@ -9,7 +9,7 @@ import { readGateWrite } from "./gate-judge.js";
 import type { StubGh } from "./gh-stub.ts";
 import { ORIGINS } from "./issue-origin.js";
 import { MARKERS_REL } from "./marker-root.js";
-import { loadRegister } from "./rulings.js";
+import { loadRegister } from "./rulings.mts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import { TAKES_VALUES } from "./takes-label.js";

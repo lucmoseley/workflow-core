@@ -66,7 +66,7 @@ const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { buildCauseLine } = require("./cause-line.js");
 const { SHA_RE } = require("./git.js");
-const { checkRulingsFiling } = require("./rulings-filing.js");
+const { checkRulingsFiling } = require("./rulings-filing.mts");
 
 const HUMAN_LABEL = takesLabel("human");
 
@@ -104,8 +104,8 @@ const SPEC = {
  * @property {(rev: string) => ReturnType<typeof import("./commit-sha.js").readCommit>} readCommit
  * @property {() => number} now
  * @property {(session: string) => import("./family-brake.mts").SessionCalls | null} readSession
- * @property {import("./rulings-filing.js").RulingsPorts["readRulings"]} readRulings
- * @property {import("./rulings-filing.js").RulingsPorts["fileRuleReview"]} fileRuleReview
+ * @property {import("./rulings-filing.mts").RulingsPorts["readRulings"]} readRulings
+ * @property {import("./rulings-filing.mts").RulingsPorts["fileRuleReview"]} fileRuleReview
  */
 
 /** @typedef {{stop: number}} Stop */
