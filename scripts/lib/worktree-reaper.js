@@ -536,15 +536,18 @@ const renderSteps = (steps) =>
 class RestoreError extends Error {
 	/**
 	 * @param {string} message
-	 * @param {{ unrestored: RestoreStep[], cause?: unknown }} how
+	 * @param {{ unrestored: RestoreStep[] }} how
 	 */
-	constructor(message, { unrestored, cause }) {
-		super(message, { cause });
+	constructor(message, { unrestored }) {
+		super(message);
 		this.unrestored = unrestored;
 	}
 }
 
-/** @param {string} dir @param {SavedChanges} saved */
+/**
+ * @param {string} dir @param {SavedChanges} saved
+ * @returns {RestoreStep[]}
+ */
 function restoreStranded(dir, saved) {
 	const steps = buildRestoreSteps(dir, saved);
 	steps.forEach(({ program, args }, i) => {
@@ -564,6 +567,7 @@ function restoreStranded(dir, saved) {
 				unrestored: steps.slice(i),
 			});
 	});
+	return steps;
 }
 
 /**

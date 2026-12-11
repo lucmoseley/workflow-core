@@ -15,7 +15,6 @@ import {
 import {
 	beat,
 	begin,
-	clear,
 	enter,
 	INFLIGHT_ENV,
 	lastBeat,
@@ -23,6 +22,7 @@ import {
 	read,
 	readRecord,
 	schedule,
+	tearingDown,
 } from "./test-inflight.js";
 
 let root: string;
@@ -106,6 +106,7 @@ describe("what a reader outside the process sees", () => {
 			open: [{ module: "/repo/b.test.ts", stage: "loading" }],
 			finished: ["/repo/a.test.ts"],
 			scheduled: null,
+			teardown: null,
 		});
 
 		begin(root);
@@ -126,12 +127,32 @@ describe("what a reader outside the process sees", () => {
 		expect(fs.readFileSync(file, "utf8")).toBe(before);
 	});
 
-	it("leaves no file behind once the run ends", () => {
+	it("names the teardown step once the summary is out, keeping what finished (#7658)", () => {
+		vi.stubEnv(INFLIGHT_ENV, recordAt(root));
 		enter(root, "/repo/a.test.ts", "loading");
-		clear(root);
+		leave(root, "/repo/a.test.ts");
+
+		tearingDown(root, "recording pass-store rows");
+
+		expect(readRecord(recordAt(root))).toMatchObject({
+			open: [],
+			finished: ["/repo/a.test.ts"],
+			teardown: "recording pass-store rows",
+		});
+	});
+
+	it("removes the record at teardown where no wrapper named one, as nothing watches it", () => {
+		enter(root, "/repo/a.test.ts", "loading");
+
+		tearingDown(root, "closing");
 
 		expect(fs.existsSync(recordAt(root))).toBe(false);
-		expect(read(root)).toEqual([]);
+	});
+
+	it("reads a record written before any teardown as not tearing down", () => {
+		enter(root, "/repo/a.test.ts", "loading");
+
+		expect(readRecord(recordAt(root)).teardown).toBeNull();
 	});
 });
 
@@ -166,7 +187,7 @@ describe("it never costs the run", () => {
 		expect(() => enter(blocked, "/repo/a.test.ts", "loading")).not.toThrow();
 		expect(() => leave(blocked, "/repo/a.test.ts")).not.toThrow();
 		expect(() => beat(blocked)).not.toThrow();
-		expect(() => clear(blocked)).not.toThrow();
+		expect(() => tearingDown(blocked, "closing")).not.toThrow();
 	});
 
 	it("reads an absent record's beat as never", () => {
@@ -205,7 +226,7 @@ describe("it never costs the run", () => {
 	});
 
 	it("reads an absent file as no record", () => {
-		clear(root);
+		fs.rmSync(recordAt(root));
 
 		expect(read(root)).toEqual([]);
 	});
