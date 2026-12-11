@@ -43,6 +43,7 @@ describe("a shell-gate run is handed the rules, and refused nothing", () => {
 			THREE,
 			"a later direct run does not take it away",
 		],
+		["bash -c 'npm run check:sh'", THREE, "inside a -c string (#7521)"],
 	])("%s — %s", (command, want) => {
 		expect(decide(command, ctx)).toEqual(want);
 	});

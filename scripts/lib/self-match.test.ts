@@ -61,6 +61,8 @@ describe("pkill by command line is denied", () => {
 		["pkill -if land.sh", "-f inside a bundle"],
 		["ls && pkill -f land.sh", "the second command of a compound"],
 		["/usr/bin/pkill -f land.sh", "called by its path"],
+		["bash -c 'pkill -f land.sh'", "inside a -c string (#7521)"],
+		['eval "pkill -f land.sh"', "inside an eval (#7521)"],
 	])("%s — %s", (command) => {
 		expect(verdict(command)).toBe("deny");
 	});

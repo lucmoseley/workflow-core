@@ -393,6 +393,7 @@ function decide(whole, ctx) {
 		...ctx,
 		judged: (c) => isJudged(st, c),
 		observe: (c) => observe(st, c, parsed.spans),
+		descend: {},
 	});
 	if (refused !== null) return fallbackDeny(ctx, refused);
 	const v = verdict(st, `/bin/bash -c ${whole}${st.argvText}`);

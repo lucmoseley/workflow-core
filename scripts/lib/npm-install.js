@@ -690,6 +690,7 @@ function decide(command, ctx) {
 			...ctx,
 			judged: ({ words: [head = ""] }) =>
 				["npm", "npx"].includes(path.basename(head)),
+			descend: {},
 		},
 	);
 	return fell === null ? verdict : fallbackDeny(ctx, fell);

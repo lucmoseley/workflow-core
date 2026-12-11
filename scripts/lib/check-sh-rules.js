@@ -31,7 +31,7 @@ function decide(command, ctx) {
 			subject = true;
 			if (npmScript(words) === "check:sh") fullRun = true;
 		},
-		{ ...ctx, judged: ({ words }) => isSubject(words) },
+		{ ...ctx, judged: ({ words }) => isSubject(words), descend: {} },
 	);
 	if (refused !== null) return fallbackDeny(ctx, refused);
 	if (!subject) return null;
