@@ -19,6 +19,7 @@ import {
 } from "./lib/arbiter-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { buildFiledLine } from "./lib/filed-line.js";
+import { spawnGitSync } from "./lib/git.js";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { readWorktreeEdits, readWorktreeFiling } from "./lib/orphan-filings.js";
@@ -109,10 +110,11 @@ function landOnOrigin(...commits: Record<string, string>[]) {
 				.map(([rel, content]) => `M 100644 inline ${rel}\n${data(content)}`)
 				.join("")}`,
 	);
-	execFileSync("git", ["fast-import", "--quiet", "--date-format=now"], {
-		cwd: sb.repo,
-		input: stream.join(""),
-	});
+	const r = spawnGitSync(
+		["fast-import", "--quiet", "--force", "--date-format=now"],
+		{ cwd: sb.repo, input: stream.join(""), encoding: "utf8" },
+	);
+	if (r.status !== 0) throw new Error(`git fast-import: ${r.stderr}`);
 }
 
 function loggedGit() {
