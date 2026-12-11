@@ -465,12 +465,12 @@
 			"host": "echo-call-host.js"
 		},
 		{
-			"name": "guard-dispatch-rewrite",
-			"core": "dispatch-rewrite.js",
+			"name": "guard-dispatch-gate",
+			"core": "dispatch-gate.js",
 			"tools": "Agent|Task",
 			"failure": "closed",
 			"tree": "host",
-			"host": "dispatch-rewrite-host.js"
+			"host": "dispatch-gate-host.js"
 		},
 		{
 			"name": "guard-blind-dispatch",

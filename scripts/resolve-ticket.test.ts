@@ -15,6 +15,7 @@ import {
 } from "./lib/arbiter-testkit.ts";
 import { GRAPHQL_FAKE } from "./lib/gh-fake.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { hexShaCommit } from "./lib/hex-sha-fixture.ts";
 import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -27,13 +28,15 @@ const {
 const SCRIPT = path.resolve(__dirname, "resolve-ticket.js");
 const ME = "sess-me";
 
-const sb = freshSandbox((s) => {
-	fs.mkdirSync(path.join(s.repo, ".claude"), { recursive: true });
+const writeConfig = (repo: string) => {
+	fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
 	fs.writeFileSync(
-		path.join(s.repo, ".claude", "workflow-core.json"),
+		path.join(repo, ".claude", "workflow-core.json"),
 		JSON.stringify({ contract: 1, founder: "T", tracker: "acme/widgets" }),
 	);
-});
+};
+
+const sb = freshSandbox((s) => writeConfig(s.repo));
 
 const state = (name: string) => path.join(sb.dir, "gh", name);
 const put = (name: string, value: string | object) => {
@@ -1118,17 +1121,17 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 	describe("a payload replay through a file the digest leaves out (#7477)", () => {
 		const jsGuard = "scripts/guard-words.js";
 		const words = "scripts/lib/words.json";
-		const write = (rel: string, body: string) => {
-			fs.mkdirSync(path.dirname(path.join(sb.repo, rel)), { recursive: true });
-			fs.writeFileSync(path.join(sb.repo, rel), body);
+		const write = (rel: string, body: string, root = sb.repo) => {
+			fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+			fs.writeFileSync(path.join(root, rel), body);
 		};
-		const writeRow = (verdict: string) =>
+		const writeRow = (verdict: string, root: string) =>
 			write(
 				anchorsRel,
 				JSON.stringify({
 					guards: {
 						[jsGuard]: {
-							digest: digestAt(readSnapshot(sb.repo, "HEAD"), jsGuard),
+							digest: digestAt(readSnapshot(root, "HEAD"), jsGuard),
 							verdict,
 							payloads: [
 								{
@@ -1144,18 +1147,73 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 						},
 					},
 				}),
+				root,
 			);
-		const anchoredWords = () => {
-			gitRepo(sb);
-			write(
-				jsGuard,
-				'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n',
-			);
-			write(words, '{ "word": "one", "unread": 1 }\n');
-			commitAll(sb, "seed");
-			writeRow("prints one");
-			commitAll(sb, "anchor");
+		const wordsGuard =
+			'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n';
+		const printer = "scripts/print-word.js";
+		const seeded = (repo: string, files: Record<string, string>) => {
+			identityRepoTemplate(repo);
+			writeConfig(repo);
+			for (const [rel, body] of Object.entries(files)) write(rel, body, repo);
+			commitAll({ repo }, "seed");
 		};
+		const repos = defineTemplate({
+			words: (repo) => {
+				seeded(repo, {
+					[jsGuard]: wordsGuard,
+					[words]: '{ "word": "one", "unread": 1 }\n',
+				});
+				writeRow("prints one", repo);
+				commitAll({ repo }, "anchor");
+			},
+			faultingReplay: (repo) => {
+				seeded(repo, {
+					[guardRel]: "#!/bin/sh\necho rule one\n",
+					[jsGuard]: wordsGuard,
+					[words]: '{ "word": "one" }\n',
+				});
+				const snap = readSnapshot(repo, "HEAD");
+				write(
+					anchorsRel,
+					JSON.stringify({
+						guards: {
+							[guardRel]: { digest: digestAt(snap, guardRel), verdict: "v" },
+							[jsGuard]: {
+								digest: digestAt(snap, jsGuard),
+								verdict: "v",
+								payloads: {},
+							},
+						},
+					}),
+					repo,
+				);
+				commitAll({ repo }, "anchor");
+			},
+			printer: (repo) => {
+				seeded(repo, {
+					[jsGuard]: 'process.stdout.write("guard");\n',
+					[printer]: 'process.stdout.write("one");\n',
+				});
+				write(
+					anchorsRel,
+					JSON.stringify({
+						guards: {
+							[jsGuard]: {
+								digest: digestAt(readSnapshot(repo, "HEAD"), jsGuard),
+								verdict: "prints one",
+								payloads: [
+									{ name: "word", argv: ["node", printer], stdin: "" },
+								],
+							},
+						},
+					}),
+					repo,
+				);
+				commitAll({ repo }, "anchor");
+			},
+		});
+		const anchoredWords = () => repos.instantiate(sb.repo, "words");
 
 		it("refuses a close whose commit moved a payload's output, naming the row, the payload and the verdict to rewrite", () => {
 			setUp({ parentLabels: null });
@@ -1175,36 +1233,14 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			anchoredWords();
 			write(words, '{ "word": "two", "unread": 1 }\n');
 			commitAll(sb, "Change the word (#534)");
-			writeRow("prints two");
+			writeRow("prints two", sb.repo);
 			commitAll(sb, "Re-measure the guard (#534)");
 			expect(run([]).status).toBe(0);
 		});
 
 		it("still refuses a digest-expired row where the replay faults (pair: refuses a close whose commit moved a payload's output)", () => {
 			setUp({ parentLabels: null });
-			gitRepo(sb);
-			writeGuard("#!/bin/sh\necho rule one\n");
-			write(
-				jsGuard,
-				'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n',
-			);
-			write(words, '{ "word": "one" }\n');
-			commitAll(sb, "seed");
-			const snap = readSnapshot(sb.repo, "HEAD");
-			write(
-				anchorsRel,
-				JSON.stringify({
-					guards: {
-						[guardRel]: { digest: digestAt(snap, guardRel), verdict: "v" },
-						[jsGuard]: {
-							digest: digestAt(snap, jsGuard),
-							verdict: "v",
-							payloads: {},
-						},
-					},
-				}),
-			);
-			commitAll(sb, "anchor");
+			repos.instantiate(sb.repo, "faultingReplay");
 			writeGuard("#!/bin/sh\necho rule one, reworded\n");
 			write(words, '{ "word": "two" }\n');
 			commitAll(sb, "Reword the guard and the word (#534)");
@@ -1216,24 +1252,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 
 		it("refuses a close whose commit changed only the program a payload runs, naming the row and the payload", () => {
 			setUp({ parentLabels: null });
-			gitRepo(sb);
-			const printer = "scripts/print-word.js";
-			write(jsGuard, 'process.stdout.write("guard");\n');
-			write(printer, 'process.stdout.write("one");\n');
-			commitAll(sb, "seed");
-			write(
-				anchorsRel,
-				JSON.stringify({
-					guards: {
-						[jsGuard]: {
-							digest: digestAt(readSnapshot(sb.repo, "HEAD"), jsGuard),
-							verdict: "prints one",
-							payloads: [{ name: "word", argv: ["node", printer], stdin: "" }],
-						},
-					},
-				}),
-			);
-			commitAll(sb, "anchor");
+			repos.instantiate(sb.repo, "printer");
 			write(printer, 'process.stdout.write("two");\n');
 			commitAll(sb, "Change the printer (#534)");
 			const r = run([]);
