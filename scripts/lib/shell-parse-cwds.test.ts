@@ -221,6 +221,7 @@ describe("Command.cwds — every directory a doubted cd leaves the command in (#
 		"alias coproc= *\ncd /a; gh x",
 		"alias coproc= {cd,x}=true\ncd /a; gh x",
 		"alias coproc= cd{,}=true\ncd /a; gh x",
+		"x='*'\nalias coproc= $x\ncd /a; gh x",
 	])(
 		"redefines cd after an alias whose operands are not all read: %s (#6650)",
 		(command) => {

@@ -70,9 +70,16 @@ const VAR_DIR_RE = buildVarAssignRe(
 
 const DIRNAME_PATH_RE = /\bpath\.(?:join|resolve)\(\s*__dirname\b/g;
 
-// #7479
-const ROOT_PATH_RE =
-	/\bpath\.(?:join|resolve)\(\s*(?:[\w$]+\.)*(?:root|[\w$]*Root|[\w$]*ROOT)\b/g;
+const ROOT_ID = String.raw`(?:[\w$]+\.)*(?:root|[\w$]*Root|[\w$]*ROOT)\b`;
+
+// #7479, #7592
+const ROOT_PATH_RE = new RegExp(
+	String.raw`\bpath\.(?:join|resolve)\(\s*(?:${ROOT_ID}|process\.cwd\(\s*\))|\breadAt\(\s*${ROOT_ID}`,
+	"g",
+);
+
+// #7592
+const TREE_READ_RE = /\.read\(\s*("[^"\n]*"|'[^'\n]*')\s*\)/g;
 
 const LITERAL_ARG_RE = /\s*,\s*("[^"\n]*"|'[^'\n]*')/y;
 
@@ -133,7 +140,12 @@ const READERS = {
 	"dirname-path": ({ dir, text }) =>
 		parseLiteralJoins(DIRNAME_PATH_RE, dir, text),
 	"root-file": ({ text }) =>
-		parseLiteralJoins(ROOT_PATH_RE, "", text).filter(isTopLevel),
+		[
+			...new Set([
+				...parseLiteralJoins(ROOT_PATH_RE, "", text),
+				...parseTreeReads(text),
+			]),
+		].sort(),
 };
 
 /**
@@ -382,9 +394,6 @@ function parseRuleFiles(text) {
 	return [...ids].sort().map((id) => `${RULES_DIR}/${id}.txt`);
 }
 
-/** @param {string} rel */
-const isTopLevel = (rel) => !rel.includes("/");
-
 /**
  * @param {RegExp} callRe
  * @param {string} base
@@ -408,6 +417,16 @@ function parseLiteralJoins(callRe, base, text) {
 		if (!isUnder(to, [".."])) out.add(to);
 	}
 	return [...out].sort();
+}
+
+/**
+ * @param {string} text
+ * @returns {string[]}
+ */
+function parseTreeReads(text) {
+	return [...text.matchAll(TREE_READ_RE)]
+		.map((m) => path.posix.join(requiredGroup(m, 1, TREE_READ_RE).slice(1, -1)))
+		.filter((to) => !isUnder(to, [".."]));
 }
 
 /**
@@ -488,7 +507,6 @@ function walkReach(starts, read, policy) {
 }
 
 module.exports = {
-	isTopLevel,
 	parseEdges,
 	walkReach,
 	walkReachAll,

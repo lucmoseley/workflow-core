@@ -5,7 +5,11 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, assert, beforeEach, vi } from "vitest";
-import { buildAgentsBranch, buildListedRow } from "./agents-stop-fake.ts";
+import {
+	type AgentsAnswer,
+	buildAgentsBranch,
+	buildListedRow,
+} from "./agents-stop-fake.ts";
 import type { BreakRecord, LockRecord } from "./arbiter-records.js";
 import { caught } from "./caught.js";
 import { writeClaudeStub } from "./claude-stub.ts";
@@ -139,7 +143,17 @@ export const buildArbiterCli = (sb: Sandbox) => ({
 			env: { ...process.env, ...env },
 		}),
 	readListing: (args: string[]) => arbiterOk(args, { cwd: sb.repo }),
+	inRepo: (rel: string) => path.join(sb.repo, rel),
 });
+
+export const writeOracle = (
+	bin: string,
+	answer: AgentsAnswer | null,
+	callLog?: string,
+) => {
+	fs.mkdirSync(path.dirname(bin), { recursive: true });
+	return writeClaudeStub(bin, [buildAgentsBranch(answer, {}, callLog)]);
+};
 
 const arbiterOk = (
 	args: string[],
@@ -280,6 +294,8 @@ export function listedLocks() {
 		return l;
 	});
 }
+
+export const readLockedPaths = () => listedLocks().map((l) => l.path);
 
 export function listedClaims() {
 	const listed = issueClaims.listIssueClaims();

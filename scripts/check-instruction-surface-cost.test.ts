@@ -17,10 +17,18 @@ const GUARD = "scripts/guard-one.sh";
 const POOL_TEXT = "x".repeat(1000);
 const ENV = { ...process.env, GITHUB_ACTIONS: "" };
 
-const anchored = defineTemplate((at) => {
+const PAYLOAD_PROGRAM = "scripts/print-name.js";
+
+const buildAnchored = (payloads?: unknown[]) => (at: string) => {
 	writeIn(at, "CLAUDE.md", POOL_TEXT);
 	writeIn(at, ".claude/settings.json", "{}");
 	writeIn(at, GUARD, "#!/bin/sh\necho rule one\n");
+	writeIn(at, "package.json", '{ "name": "one" }\n');
+	writeIn(
+		at,
+		PAYLOAD_PROGRAM,
+		'const fs = require("node:fs");\nconst path = require("node:path");\nprocess.stdout.write(JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")).name);\n',
+	);
 	writeIn(
 		at,
 		"scripts/instruction-surface-anchors.json",
@@ -30,7 +38,7 @@ const anchored = defineTemplate((at) => {
 			hooks: { total: 0, byEvent: {} },
 			hookCommands: {},
 			skills: { distinct: 0, own: 0, vendored: 0, disabled: 0 },
-			guards: { [GUARD]: { digest: "", verdict: "at need" } },
+			guards: { [GUARD]: { digest: "", verdict: "at need", payloads } },
 		}),
 	);
 	identityRepoTemplate(at);
@@ -42,13 +50,19 @@ const anchored = defineTemplate((at) => {
 	if (r.status !== 0)
 		throw new Error(`rebaseline failed:\n${r.stdout}${r.stderr}`);
 	gitIn(at, "commit", "-qam", "anchor");
+};
+
+const anchored = defineTemplate({
+	bare: buildAnchored(),
+	payloads: buildAnchored([
+		{ name: "named", argv: ["node", PAYLOAD_PROGRAM], stdin: "" },
+	]),
 });
 
 let dir: string;
 
 beforeEach(() => {
 	dir = mkScratchDir("instr-surface-cost-");
-	anchored.instantiate(dir);
 });
 
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -65,6 +79,7 @@ const commitAndMeasure = (rel: string, body: string) => {
 
 describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", () => {
 	it("costs a commit that reaches no measured guard these modules and starts", () => {
+		anchored.instantiate(dir, "bare");
 		const r = commitAndMeasure("CLAUDE.md", "x".repeat(1200));
 		expect(r.stderr).toMatch(/^OK: /m);
 		// #1497
@@ -124,7 +139,6 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"lib/json-shape.mts",
 			"lib/line-scan.js",
 			"lib/list-entry.mts",
-			"lib/local-requires.js",
 			"lib/machine-mirrored-rules.js",
 			"lib/main-checkout.js",
 			"lib/markdown-table.mts",
@@ -163,10 +177,11 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"lib/workflow-core-config.js",
 			"lib/write-fd.js",
 		]);
-		expect(r.children).toEqual(["git -C", "git -C", "git -C", "git -C"]);
+		expect(r.children).toEqual(["git -C"]);
 	});
 
 	it("starts these children for a commit that changes one measured guard", () => {
+		anchored.instantiate(dir, "bare");
 		const r = commitAndMeasure(GUARD, "#!/bin/sh\necho reworded\n");
 		expect(r.stderr).toMatch(/GUARD-CHANGED\s+scripts\/guard-one\.sh/);
 		expect(r.children).toEqual([
@@ -176,6 +191,27 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"git -C",
 			"git -C",
 			"git -C",
+		]);
+	});
+	it("starts one child for a commit to a top-level file no row reads, where a row carries payloads (#7624)", () => {
+		anchored.instantiate(dir, "payloads");
+		const r = commitAndMeasure("CLAUDE.md", "x".repeat(1200));
+		expect(r.stderr).toMatch(/^OK: /m);
+		expect(r.modules).not.toContain("lib/census-replay.mts");
+		expect(r.children).toEqual(["git -C"]);
+	});
+
+	it("starts these children replaying a payload through a root file its program reads (#7624)", () => {
+		anchored.instantiate(dir, "payloads");
+		const r = commitAndMeasure("package.json", '{ "name": "two" }\n');
+		expect(r.stderr).toMatch(/GUARD-OUTPUT-MOVED/);
+		expect(r.modules).toContain("lib/census-replay.mts");
+		expect(r.children).toEqual([
+			...new Array(11).fill("git -C"),
+			"node lib/spawn-all.js",
+			"git -C",
+			"git -C",
+			"node lib/spawn-all.js",
 		]);
 	});
 });

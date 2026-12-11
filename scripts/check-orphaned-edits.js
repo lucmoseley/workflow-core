@@ -20,6 +20,7 @@ const { adoptHostRoot } = require("./lib/host-root.js");
 const { worktreeLabel, worktreeOwners } = require("./lib/session-worktrees.js");
 const { readLinkedWorktrees } = require("./lib/worktree-paths.js");
 const { readFilerOutcome } = require("./lib/file-through.js");
+const { lastEntry } = require("./lib/list-entry.mts");
 const { fileDistinctFromSimilar } = require("./lib/similar-titles.js");
 const {
 	readLanded,
@@ -405,7 +406,7 @@ function fileOne(f, root, supersedes) {
 	if ("url" in outcome) return { ref: outcome.url, error: null };
 	return {
 		ref: null,
-		error: outcome.why.split("\n").pop() ?? outcome.why,
+		error: lastEntry(outcome.why.split("\n"), "line"),
 		mayHaveFiled: outcome.status === 0 || outcome.status === null,
 	};
 }
