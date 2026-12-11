@@ -572,7 +572,7 @@ const CENSUS_RULE = {
 	capMs: CENSUS_CALL_MS,
 	readsIssue: true,
 	opening: "This close leaves census anchors its commits expired",
-	remedy: "each is re-measured or its record refreshed",
+	remedy: "each is brought current",
 };
 
 /** @type {RefusalRule} */
