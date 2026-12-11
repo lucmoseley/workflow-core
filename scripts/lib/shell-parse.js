@@ -12602,7 +12602,6 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv, keyword }) {
 		unread: st.unread,
 		watched: st.watched,
 		launched: st.launched,
-		opensScript: st.opensScript,
 		fallback: st.fallback,
 		envClears: st.envClears,
 		scriptVars: st.scriptVars,
@@ -12687,7 +12686,6 @@ const buildBareRun = (words) => ({
 	unread: [],
 	watched: false,
 	launched: null,
-	opensScript: false,
 	fallback: null,
 	envClears: [],
 	scriptVars: null,
@@ -12726,7 +12724,6 @@ const buildStrip = (
 	unread: [...run.unread],
 	watched: run.watched,
 	launched: run.launched,
-	opensScript: run.opensScript,
 	envClears: [...run.envClears],
 	keepsEnv: false,
 	preserved: [],
@@ -12787,7 +12784,6 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {boolean} awaitsScript
  * @property {string | null} script
  * @property {Launched | null} launched
- * @property {boolean} opensScript
  * @property {Map<string, string | null> | null} scriptVars
  * @property {ChdirLaunch | null} scriptEnv
  * @property {string | null} stdin
@@ -13053,8 +13049,7 @@ const buildPendingRun = (
 	],
 	unread: [...st.unread, ...unread],
 	watched: st.watched,
-	launched: st.launched,
-	opensScript: false,
+	launched: st.launched && { ...st.launched, opens: false },
 	stdin,
 	...(st.unplacedReset && { unplacedReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -13312,7 +13307,6 @@ function passesShellopts(w, spans) {
 function runScript(st, { script, marked, typedWords, from, flags }, spans) {
 	st.script = script;
 	const outer = st.launched;
-	if (outer === null) st.opensScript = true;
 	const launchedLastpipe =
 		isLastpipeMaybeFlagged(flags) ||
 		st.lastpipeEnv ||
@@ -13351,6 +13345,7 @@ function runScript(st, { script, marked, typedWords, from, flags }, spans) {
 			keyword: launchedKeyword,
 			ownEnvFrom: st.wrapperWords.length,
 		},
+		opens: outer?.opens ?? true,
 	};
 	st.scriptEnv = scriptEnv;
 	/** @type {PendingRun[]} */
@@ -13841,7 +13836,7 @@ function buildRunContext(run, cmd) {
  */
 function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
 	const { launched } = run;
-	if (launched === null || !run.opensScript) return [];
+	if (launched?.opens !== true) return [];
 	const script = scriptInVariable(launched, cmd);
 	if (script === NOT_IN_VARIABLE) return firstRunScript(launched, run, cmd);
 	return [
