@@ -34,12 +34,6 @@ const {
 	readHostTracker,
 } = require("./refill-repos.js");
 const { homeDir } = require("./home-path.js");
-const {
-	TEXT_ONLY_PORTS,
-	parseCommand,
-	walkCommands,
-} = require("./shell-parse.js");
-const { buildSpanWord, literal, scanSentinels } = require("./shell-words.js");
 
 // guess, #2656
 const DEFAULT_TIMEOUT_S = 60;
@@ -318,6 +312,7 @@ const SUBSTITUTING = /\$\((?!\()|`/;
  * @returns {ReadWord}
  */
 function readWord(word, spans) {
+	const { buildSpanWord, literal, scanSentinels } = require("./shell-words.js");
 	let pinned = false;
 	const { out, rest } = scanSentinels(word, (lit, idx) => {
 		const span = idx === null ? undefined : spans[idx];
@@ -344,6 +339,11 @@ const WALK_HOST = "/.gate-check-host";
  * @returns {string|null}
  */
 function firstFound(command, visit) {
+	const {
+		TEXT_ONLY_PORTS,
+		parseCommand,
+		walkCommands,
+	} = require("./shell-parse.js");
 	/** @type {string|null} */
 	let found = null;
 	walkCommands(
