@@ -31,7 +31,11 @@ const {
 const { manifestAt } = require("./lib/guard-cores.js");
 const { coreHost } = require("./lib/workflow-core-config.js");
 const { now } = require("./lib/clock.js");
-const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 const rateTable = require("./lib/guard-deny-rates.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
@@ -154,7 +158,7 @@ function windowVerdict(at, window) {
 	if (!window) return "keep";
 	const t = parseInstant(at);
 	if (t === null) return "undated";
-	return inWindow(window, t) ? "keep" : "outside";
+	return isInWindow(window, t) ? "keep" : "outside";
 }
 
 /**

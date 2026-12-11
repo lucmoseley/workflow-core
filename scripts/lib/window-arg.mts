@@ -20,6 +20,17 @@ export interface Window {
 	label: string;
 }
 
+export interface StartedWindow extends Window {
+	since: number;
+}
+
+interface WindowFlags {
+	since?: string | null;
+	until?: string | null;
+	now: number;
+	defaultSince?: string | null;
+}
+
 function utcDay(y: number, mo: number, d: number): number | null {
 	const back = new Date(0);
 	const t = back.setUTCFullYear(y, mo - 1, d);
@@ -37,7 +48,7 @@ const LAST_MS = Date.UTC(10_000, 0, 1) - 1;
 const bounded = (t: number | null): number | null =>
 	t !== null && t >= FIRST_MS && t <= LAST_MS ? t : null;
 
-function timeOf(value: string): number | null {
+function parseTime(value: string): number | null {
 	const m = FULL_TIME_RE.exec(value);
 	if (!m) return null;
 	const day = utcDay(Number(m[1]), Number(m[2]), Number(m[3]));
@@ -50,45 +61,44 @@ function timeOf(value: string): number | null {
 	return bounded(day + ((h * 60 + mi) * 60 + s) * 1000 + ms - offset);
 }
 
-function instantOf(value: string, now: number): number | null {
+function parseBound(value: string, now: number): number | null {
 	const days = DAYS_RE.exec(value);
 	if (days) {
 		const n = Number(days[1]);
 		return n > 0 ? bounded(now - n * DAY_MS) : null;
 	}
-	return dateOrTimeOf(value);
+	return parseDateOrTime(value);
 }
 
-function dateOrTimeOf(value: string): number | null {
+function parseDateOrTime(value: string): number | null {
 	const date = DATE_RE.exec(value);
 	if (date) return utcDay(Number(date[1]), Number(date[2]), Number(date[3]));
-	return timeOf(value);
+	return parseTime(value);
 }
 
 export const parseInstant = (stamp: unknown): number | null =>
-	typeof stamp === "string" ? dateOrTimeOf(stamp) : null;
+	typeof stamp === "string" ? parseDateOrTime(stamp) : null;
 
 const iso = (t: number): string => new Date(t).toISOString();
 
+export function parseWindow(
+	flags: WindowFlags & ({ since: string } | { defaultSince: string }),
+): StartedWindow | string;
+export function parseWindow(flags: WindowFlags): Window | string;
 export function parseWindow({
 	since,
 	until,
 	now,
 	defaultSince,
-}: {
-	since?: string | null;
-	until?: string | null;
-	now: number;
-	defaultSince?: string | null;
-}): Window | string {
-	const untilMs = until == null ? now : instantOf(until, now);
+}: WindowFlags): Window | string {
+	const untilMs = until == null ? now : parseBound(until, now);
 	if (untilMs === null) return formRefusal("--until", String(until));
 	let sinceMs: number | null = null;
 	if (since != null) {
-		sinceMs = instantOf(since, now);
+		sinceMs = parseBound(since, now);
 		if (sinceMs === null) return formRefusal("--since", since);
 	} else if (defaultSince != null) {
-		sinceMs = instantOf(defaultSince, now);
+		sinceMs = parseBound(defaultSince, now);
 		if (sinceMs === null)
 			throw new Error(`default since is not an accepted form: ${defaultSince}`);
 	}
@@ -104,5 +114,5 @@ export function parseWindow({
 	};
 }
 
-export const inWindow = (w: Window, t: number): boolean =>
+export const isInWindow = (w: Window, t: number): boolean =>
 	(w.since === null || t >= w.since) && t < w.until;

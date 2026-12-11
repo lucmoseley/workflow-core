@@ -737,9 +737,9 @@ function reportReviewed(ctx, split) {
 
 /**
  * @param {Ctx} ctx
- * @returns {Date|null}
+ * @returns {import("./lib/window-arg.mts").StartedWindow|null}
  */
-function windowStart(ctx) {
+function readWindow(ctx) {
 	if (ctx.has("--all")) {
 		if (ctx.has("--since"))
 			ctx.usageError("--since and --all contradict each other; pass one");
@@ -751,7 +751,7 @@ function windowStart(ctx) {
 		defaultSince: "30d",
 	});
 	if (typeof w === "string") ctx.usageError(w);
-	return new Date(w.since ?? 0);
+	return w;
 }
 
 const SPEC = {
@@ -761,7 +761,8 @@ const SPEC = {
 	valueFlags: ["--since", "--rescan"],
 	flags: ["--all"],
 	run(/** @type {Ctx} */ ctx) {
-		const cutoff = windowStart(ctx);
+		const window = readWindow(ctx);
+		const cutoff = window === null ? null : new Date(window.since);
 		const all = cutoff === null;
 		const rescan = parseRescan(ctx, all);
 		const reviewedReasons = loadReviewed(ctx);
@@ -812,7 +813,7 @@ const SPEC = {
 
 		ctx.say(
 			`Examined ${transitions} body transition(s) across ${candidates.length} issue(s)` +
-				`${cutoff === null ? " (whole history)" : `, edited since ${cutoff.toISOString()}`}` +
+				`${window === null ? " (whole history)" : `, edited ${window.label}, half-open`}` +
 				`${rescan.length > 0 ? ` or among the ${rescan.length} named to re-scan` : ""}.\n`,
 		);
 
@@ -829,6 +830,7 @@ const SPEC = {
 					: "ambiguous transition(s) that lost text",
 			data: {
 				window: cutoff === null ? "all" : cutoff.toISOString(),
+				until: window === null ? null : new Date(window.until).toISOString(),
 				transitions,
 				examined: candidates.length,
 				clobbered: failing,

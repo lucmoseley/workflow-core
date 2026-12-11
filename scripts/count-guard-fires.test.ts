@@ -651,6 +651,18 @@ describe("the CLI, run as a command", () => {
 			expect(out).toContain("2         2  2026-09-01  guard-dispatch.js");
 		});
 
+		it("prints the resolved window as UTC instants (#7554)", () => {
+			const { out, code } = run(
+				["--dir", corpus, "--since", "2026-08-22"],
+				undefined,
+				{ WFC_NOW: "2026-09-10T08:00:00+08:00" },
+			);
+			expect(code).toBe(0);
+			expect(out).toContain(
+				"WINDOW  from 2026-08-22T00:00:00.000Z to 2026-09-10T00:00:00.000Z, half-open — every fire and mention outside it is excluded.",
+			);
+		});
+
 		it("excludes an undated fire from the window and reports it, not as a zero", () => {
 			withDenyAt("undated.jsonl", null);
 			const { out, code } = run(["--dir", corpus, "--since", "2026-08-22"]);
@@ -746,6 +758,7 @@ describe("the CLI, run as a command", () => {
 			const parsed = JSON.parse(out);
 			expect(parsed.corpus).toMatchObject({
 				since: "2026-08-22T00:00:00.000Z",
+				until: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
 				undatedFires: 1,
 				undatedMentions: 0,
 			});

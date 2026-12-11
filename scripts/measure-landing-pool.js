@@ -30,7 +30,11 @@ const {
 	judgeTimeToLand,
 	secs,
 } = require("./lib/time-to-land.js");
-const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { REAPED_RECORD } = require("./lib/worktree-reaper.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -254,7 +258,7 @@ const leftLine = (left) =>
 
 /**
  * @param {Member[]} members
- * @param {{since: number, until: number}} w
+ * @param {import("./lib/window-arg.mts").StartedWindow} w
  * @param {string} sha
  * @param {(code: string) => boolean} codeCarries
  */
@@ -281,7 +285,7 @@ function poolStays(members, w, sha, codeCarries) {
 				admit(s.take, s.at),
 			),
 			greenSuiteSpans(events).filter((g) => admit(g.from, g.at)),
-			{ since: w.since, until: w.until, label: "" },
+			w,
 		);
 		const reading = r.judged
 			? `${r.stays} stay(s), ${r.overTarget} over its target of ${secs(r.targetMs)} s (${TARGET_MULTIPLE} times its green p50 of ${secs(r.greenP50Ms)} s over ${r.greens} run(s))`
@@ -319,7 +323,7 @@ function poolStays(members, w, sha, codeCarries) {
 			left,
 		},
 		lines: [
-			`queue stays taken and landed or dropped since ${iso(w.since)}, every checkout running ${sha.slice(0, SHORT_SHA)}, each against its own target:`,
+			`queue stays taken and landed or dropped ${w.label}, half-open, every checkout running ${sha.slice(0, SHORT_SHA)}, each against its own target:`,
 			...repos.map((r) => `  ${r.name}: ${r.line}`),
 			...leftLine(left),
 			`pooled: ${overTarget} of ${stays} stay(s) over their checkout's target; ${overNeeded} would call it over`,
@@ -329,10 +333,10 @@ function poolStays(members, w, sha, codeCarries) {
 
 /**
  * @param {string} home
- * @param {import("./lib/window-arg.mts").Window} w
+ * @param {import("./lib/window-arg.mts").StartedWindow} w
  */
 function countReaps(home, w) {
-	const since = /** @type {number} */ (w.since);
+	const since = w.since;
 	const repos = readAdopterCheckouts(home).included.map((root) => {
 		const common = gitCommonDir(root);
 		const rows = common
@@ -341,15 +345,15 @@ function countReaps(home, w) {
 		const count =
 			rows?.filter((r) => {
 				const t = parseInstant(r.at);
-				return t !== null && inWindow(w, t);
+				return t !== null && isInWindow(w, t);
 			}).length ?? 0;
 		return { name: path.basename(root), count, logged: rows !== null };
 	});
 	const total = repos.reduce((n, r) => n + r.count, 0);
 	return {
-		data: { since: iso(since), total, repos },
+		data: { since: iso(since), until: iso(w.until), total, repos },
 		lines: [
-			`worktree reaps logged since ${iso(since)}, every workflow-core checkout under ${home}:`,
+			`worktree reaps logged ${w.label}, half-open, every workflow-core checkout under ${home}:`,
 			...repos.map(
 				(r) => `  ${r.name}: ${r.logged ? r.count : `0 (no ${REAPED_RECORD})`}`,
 			),
@@ -388,7 +392,7 @@ function readPooled(command, ref, home, since) {
 	const carry = buildTagCarrier(core, sha);
 	return poolStays(
 		readPool(home, carry, sha),
-		{ since: /** @type {number} */ (w.since), until: w.until },
+		w,
 		sha,
 		buildCodeCarrier(core, sha, carry),
 	);
