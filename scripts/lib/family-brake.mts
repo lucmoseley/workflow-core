@@ -1,5 +1,7 @@
+import path from "node:path";
 import { FAMILY_BRAKE_LABEL } from "./family-brake-label.mts";
 import { type GhRun, parseErrLine } from "./gh.js";
+import { hostRoot } from "./host-root.js";
 import { isScriptOrigin, originLabel, originOfLabels } from "./issue-origin.js";
 import { labelNames, objectsOrThrow, stringOrNull } from "./json-shape.mts";
 import { buildLineRe } from "./marker-line.js";
@@ -8,6 +10,7 @@ import { docCitation, docPath } from "./script-path.js";
 import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { takesLabel } from "./takes-label.js";
+import { treeOf } from "./tree-members.js";
 import { URGENT_LABEL } from "./urgent-label.js";
 
 const FINDING_LABELS = [
@@ -86,19 +89,47 @@ const normalised = (word: string) =>
 		.replace(/\.test$/, "")
 		.replace(/^guard-/, "");
 
-const isIdentifier = (word: string) =>
-	/[-._/]/.test(word) || /[a-z][A-Z]/.test(word);
+const CODE_SHAPE = /^[A-Za-z][\w./-]*$/;
+const isCamelCase = (word: string) => /^[a-z][a-z0-9]*[A-Z]/.test(word);
+const NO_FILES: ReadonlySet<string> = new Set();
+const namesOf = new Map<Set<string>, Set<string>>();
 
-const titleAreas = (title: string) =>
-	title.split(/\s+/).map(bare).filter(isIdentifier).map(normalised);
-
-export function areaOf(title: string): string | null {
-	const token = title.trim().split(/\s+/)[0] ?? "";
-	const word = bare(token);
-	if (!token.includes("`") && !/^[a-z]/.test(word)) return null;
-	if (!/^[A-Za-z][\w./-]*$/.test(word) || !isIdentifier(word)) return null;
-	return normalised(word);
+function readTrackedNames(): ReadonlySet<string> {
+	const root = hostRoot();
+	const { index, failure } = treeOf(root);
+	if (failure !== null)
+		throw new Error(
+			`family brake: cannot read the files ${root} tracks: ${failure}`,
+		);
+	if (!index) return NO_FILES;
+	let names = namesOf.get(index);
+	if (!names) {
+		names = new Set([...index].map((p) => normalised(path.basename(p))));
+		namesOf.set(index, names);
+	}
+	return names;
 }
+
+const isCodeWord = (word: string, tracked: ReadonlySet<string>) =>
+	CODE_SHAPE.test(word) &&
+	(isCamelCase(word) || (/[-._/]/.test(word) && tracked.has(normalised(word))));
+
+const titleAreas = (title: string) => {
+	const tracked = readTrackedNames();
+	return titleWords(title)
+		.filter((word) => isCodeWord(word, tracked))
+		.map(normalised);
+};
+
+const titleWords = (title: string) => title.split(/\s+/).map(bare);
+
+const titleFileNames = (title: string) =>
+	titleWords(title)
+		.filter((word) => /[-._/]/.test(word) || /[a-z][A-Z]/.test(word))
+		.map(normalised);
+
+export const areaOf = (title: string): string | null =>
+	titleAreas(title)[0] ?? null;
 
 export const isFinding = (labels: string[]) =>
 	labels.some((l) => FINDING_LABELS.includes(l));
@@ -165,8 +196,8 @@ export function reachRefusal(
 		return `the **Reached by:** line names session ${reach.session}, and no transcript of it is on this machine. ${reachFormText()}`;
 	if (!calls.commands.some((c) => c.includes(reach.command)))
 		return `session ${reach.session} typed no Bash command holding \`${reach.command}\`, so the **Reached by:** line shows no reach. ${reachFormText()}`;
-	const areas = new Set(titleAreas(title));
-	const worked = calls.edited.find((f) => areas.has(normalised(f)));
+	const named = new Set(titleFileNames(title));
+	const worked = calls.edited.find((f) => named.has(normalised(f)));
 	if (worked !== undefined)
 		return `session ${reach.session} edited ${worked}, so it was working on the code this finding names; a corner a session reaches while working on that code is no reach. ${reachFormText()}`;
 	return null;
@@ -210,7 +241,7 @@ export function brakeForTitle(
 	return null;
 }
 
-export const namesIdentifier = (title: string) => titleAreas(title).length > 0;
+export const hasCodeWord = (title: string) => titleAreas(title).length > 0;
 
 export function heldBehind(
 	issue: {
@@ -430,9 +461,9 @@ export function routeFinding(
 ): RouteOutcome {
 	const { repo, title, labels, body, parent, now } = finding;
 	if (isBrakeExempt(labels) || isReached(body)) return { kind: "file" };
-	const area = isFinding(labels) ? areaOf(title) : null;
-	if (area === null && !namesIdentifier(title)) return { kind: "file" };
 	try {
+		const area = isFinding(labels) ? areaOf(title) : null;
+		if (area === null && !hasCodeWord(title)) return { kind: "file" };
 		const brakes = readBrakes(gh, repo, "all");
 		let brake = brakeForTitle(title, brakesOf(brakes));
 		if (brake !== null && brake === parent) return { kind: "file" };

@@ -10,6 +10,7 @@ import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 import { freshSandbox } from "./arbiter-testkit.ts";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
 import { denyOf, preludeOf } from "./decision-testkit.ts";
+import { trackAreaFiles } from "./family-brake-testkit.ts";
 import {
 	FALLBACK_LEAD,
 	installJudgeFake,
@@ -2448,6 +2449,7 @@ const ctx = fakeKitContext({ vars: { ...process.env }, scriptPath, corePaths: re
 });
 
 describe("the family-brake limb (#7118)", () => {
+	beforeEach(() => trackAreaFiles(path.join(dir, "host")));
 	const brakes = [
 		{
 			number: 90,

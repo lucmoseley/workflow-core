@@ -1,7 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { blockerGraph } from "./blocker-graph.js";
 import type { DispatchRecord } from "./dispatch-ledger.js";
+import { trackAreaFiles } from "./family-brake-testkit.ts";
 import {
 	enrichAll,
 	kindSetsOf,
@@ -217,6 +221,12 @@ describe("why an issue is held out of the frontier", () => {
 	});
 
 	describe("the family brake (#7118)", () => {
+		let host: string;
+		beforeEach(() => {
+			host = fs.mkdtempSync(path.join(os.tmpdir(), "pick-next-brake-"));
+			trackAreaFiles(host);
+		});
+		afterEach(() => fs.rmSync(host, { recursive: true, force: true }));
 		const reached =
 			"**Reached by:** `cd x && git status` in session 0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
 		const brake = {

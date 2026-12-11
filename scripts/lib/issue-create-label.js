@@ -12,7 +12,7 @@ const {
 	brakeForTitle,
 	isBrakeExempt,
 	isFinding,
-	namesIdentifier,
+	hasCodeWord,
 	readOpenBrakes,
 } = require("./family-brake.mts");
 const {
@@ -775,13 +775,16 @@ A finding goes through file-issue.js, which checks its \`**Reached by:**\` line 
 
   ${fileIssue}`,
 		);
-	if (
-		made.title === null ||
-		!namesIdentifier(made.title) ||
-		isBrakeExempt(made.labels)
-	)
-		return;
+	if (made.title === null || isBrakeExempt(made.labels)) return;
 	const { ctx } = run;
+	try {
+		if (!hasCodeWord(made.title)) return;
+	} catch (e) {
+		return ctx.log(
+			"the tracked files could not be read — family brake unchecked on this create",
+			caught(e).message,
+		);
+	}
 	if (made.repoHidden)
 		return ctx.log(
 			"could not read which repo a gh issue create files into — family brake unchecked on this create",
