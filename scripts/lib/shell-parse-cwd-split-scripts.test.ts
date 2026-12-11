@@ -714,6 +714,25 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
+		["a double quote", 'f() { x="$( cd() { :; } )"; }; f; cd /tmp'],
+		[
+			"a parameter default",
+			`f() { x=${braced("y:-$( cd() { :; } )")}; }; f; cd /tmp`,
+		],
+		["a backtick in a double quote", 'f() { x="`cd() { :; }`"; }; f; cd /tmp'],
+	])("reads a substitution inside %s as a subshell (#7524)", (_, lead) => {
+		expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+	});
+
+	it("drops the directory past an arithmetic over a substitution, whose printed text bash evaluates again (#7524, #7761)", () => {
+		expect(
+			headCwds(
+				"f() { x=$(( $( cd() { :; }; echo 1 ) )); }; f; cd /tmp; gh x",
+			).at(-1),
+		).toBe("gh=");
+	});
+
+	it.each([
 		["a word", "f() { echo ( cd() { :; } ); }; f; cd /tmp"],
 		["a redirect's &", "f() { echo 2>& ( cd() { :; } ); }; f; cd /tmp"],
 	])(

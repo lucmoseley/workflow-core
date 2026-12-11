@@ -479,10 +479,11 @@ function ghRepoEnv(run, cmd, { words, cleared }) {
 	if (set !== undefined)
 		return readGhRepo(captured(run, set.slice("GH_REPO=".length)), true);
 	if (cleared) return UNSET;
-	const { locals, dead, exported } = cmd.evalScope();
+	const { locals, dead, exported, exportDoubted } = cmd.evalScope();
 	const value = cmd.settleWord("$GH_REPO");
+	const sureExported = exported.has("GH_REPO") && !exportDoubted.has("GH_REPO");
 	if (value !== null)
-		return readGhRepo(value, exported.has("GH_REPO") || !locals.has("GH_REPO"));
+		return readGhRepo(value, sureExported || !locals.has("GH_REPO"));
 	return locals.has("GH_REPO") || dead.has("GH_REPO") ? UNREAD : UNSET;
 }
 
