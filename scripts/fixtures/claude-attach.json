@@ -1,6 +1,6 @@
 {
 	"recordedBy": "node scripts/record-claude-responses.js",
-	"harness": "2.1.326",
+	"harness": "2.1.345",
 	"responses": {
 		"offTerminal": {
 			"status": 0
