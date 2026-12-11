@@ -13,6 +13,20 @@ const NOW = "2026-12-07T03:00:00Z";
 const hoursAgo = (h: number) =>
 	new Date(Date.parse(NOW) - h * 3_600_000).toISOString();
 
+const buildFinding = (
+	number: number,
+	title: string,
+	createdH: number,
+	body = "",
+) => ({
+	number,
+	title,
+	labels: [{ name: "origin:found-in-passing" }],
+	body,
+	createdAt: hoursAgo(createdH),
+	closedAt: null,
+});
+
 let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "measure-family-brake-"));
@@ -37,14 +51,9 @@ const measure = (args: string[], rows: object[] = []) => {
 
 describe("measure-family-brake (#7118)", () => {
 	it("replays the tracker's filings read through gh and prints each tripped area", () => {
-		const rows = Array.from({ length: 9 }, (_, i) => ({
-			number: i + 1,
-			title: `shell-parse: corner ${i}`,
-			labels: [{ name: "origin:found-in-passing" }],
-			body: "",
-			createdAt: hoursAgo(20 - i),
-			closedAt: null,
-		}));
+		const rows = Array.from({ length: 9 }, (_, i) =>
+			buildFinding(i + 1, `shell-parse: corner ${i}`, 20 - i),
+		);
 		const r = measure(["--days", "2"], rows);
 		expect([r.status, r.stderr]).toEqual([0, ""]);
 		expect(r.stdout).toContain("9 issues read.");
@@ -64,19 +73,6 @@ describe("measure-family-brake (#7118)", () => {
 	it("diverts only the tripped area's findings that carry no Reached-by line", () => {
 		const Reached =
 			"Repro.\n\n**Reached by:** `git -C ../x status` in session 0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0\n";
-		const buildFinding = (
-			number: number,
-			title: string,
-			createdH: number,
-			body = "",
-		) => ({
-			number,
-			title,
-			labels: [{ name: "origin:found-in-passing" }],
-			body,
-			createdAt: hoursAgo(createdH),
-			closedAt: null,
-		});
 		const r = measure(
 			[],
 			[
