@@ -1335,6 +1335,13 @@ const operatorAt = (table, text, at) =>
 /** @param {string} text */
 const redirectOperatorAt = (text) => operatorAt(REDIRECT_OPERATORS, text, 0);
 
+/** @param {string} text @returns {number} */
+function redirectStartIn(text) {
+	for (let at = 0; at < text.length; at++)
+		if (operatorAt(REDIRECT_OPERATORS, text, at)) return at;
+	return -1;
+}
+
 const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
 const GH_COMMANDS = new Set(
@@ -1841,6 +1848,7 @@ module.exports = {
 	REDIRECT_OPERATOR_KINDS,
 	REDIRECT_FD,
 	redirectOperatorAt,
+	redirectStartIn,
 	operatorAt,
 	gitRunWords,
 	PARALLEL_NAMES,
