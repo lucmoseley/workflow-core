@@ -11,6 +11,11 @@ const { walkCommand } = require("./lib/walk-command.js");
 const { ignoreFailure, orFallback } = require("./lib/caught.js");
 const { run } = require("./lib/guard-entry.js");
 const { HOOK_GIT_TIMEOUT_MS } = require("./lib/git.js");
+const {
+	budgetMs,
+	ENTRY_BUDGET_MS,
+	startEntryClock,
+} = require("./lib/hook-deadline.js");
 const { isDeclined, readPendingConsent } = require("./lib/adopter-consent.js");
 const { readStepsOwed } = require("./lib/steps-owed.js");
 const {
@@ -243,6 +248,10 @@ function buildShimBlock(root) {
 		.filter(({ text }) => isHookShim(text))
 		.map(({ hook }) => hook);
 	if (shims.length === 0) return null;
+	const named = shims.map((hook) => `.husky/${hook}`).join(", ");
+	const timeout = budgetMs(HOOK_GIT_TIMEOUT_MS);
+	if (timeout === 1)
+		return `WARN: ${named} could not be checked: this hook's ${ENTRY_BUDGET_MS.SessionStart} ms budget was spent before their workflow-core lookup could run.`;
 	const r = spawnRaw(
 		process.execPath,
 		[
@@ -257,17 +266,17 @@ function buildShimBlock(root) {
 		{
 			cwd: root,
 			stdio: ["ignore", "ignore", "pipe"],
-			timeout: HOOK_GIT_TIMEOUT_MS,
+			timeout,
+			killSignal: "SIGKILL",
 		},
 	);
 	if (r.status === 0) return null;
-	const named = shims.map((hook) => `.husky/${hook}`).join(", ");
 	if (
 		/** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code ===
 			"ETIMEDOUT" ||
 		r.status === RESOLVE_CORE_TIMED_OUT_STATUS
 	)
-		return `WARN: ${named} could not be checked: their workflow-core lookup did not finish within ${HOOK_GIT_TIMEOUT_MS} ms.`;
+		return `WARN: ${named} could not be checked: their workflow-core lookup did not finish within ${timeout} ms.`;
 	return [
 		`FAIL: ${named} find no workflow-core to run, so this repo's commits are refused and its other hook checks do not run:`,
 		`  ${r.stderr.trim()}`,
@@ -442,7 +451,8 @@ function decide(_source, { root, runningRoot }) {
 	return text ? { context: text } : null;
 }
 
-if (require.main === module)
+if (require.main === module) {
+	startEntryClock("SessionStart");
 	run({
 		field: "source",
 		top: true,
@@ -454,3 +464,4 @@ if (require.main === module)
 			runningRoot: process.env.CLAUDE_PLUGIN_ROOT,
 		}),
 	});
+}

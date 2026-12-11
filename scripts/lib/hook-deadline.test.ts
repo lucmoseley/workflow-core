@@ -80,16 +80,25 @@ const halfTimeouts = (file: string, script: string) => {
 
 describe("ENTRY_BUDGET_MS", () => {
 	it("is half each dispatcher registration's timeout", () => {
-		const { Stop: _stop, ...dispatcher } = d.ENTRY_BUDGET_MS;
+		const {
+			Stop: _stop,
+			SessionStart: _start,
+			...dispatcher
+		} = d.ENTRY_BUDGET_MS;
 		expect(dispatcher).toEqual(halfTimeouts(SELF_HOOKS, "guard-dispatch.js"));
 	});
 
-	it("leaves the uncommitted-work guard 3 s of its Stop timeout after its reads", () => {
-		const guard = "guard-uncommitted-work.js";
-		const half = halfTimeouts(SELF_HOOKS, guard);
-		expect(half).toEqual(halfTimeouts(PLUGIN_HOOKS, guard));
-		expect(d.ENTRY_BUDGET_MS.Stop).toBe(half.Stop * 2 - 3000);
-	});
+	it.each([
+		["guard-uncommitted-work.js", "Stop"],
+		["guard-plugin-gap.js", "SessionStart"],
+	] as const)(
+		"leaves %s 3 s of its %s timeout to report (#7557)",
+		(guard, event) => {
+			const half = halfTimeouts(SELF_HOOKS, guard);
+			expect(half).toEqual(halfTimeouts(PLUGIN_HOOKS, guard));
+			expect(d.ENTRY_BUDGET_MS[event]).toBe(half[event] * 2 - 3000);
+		},
+	);
 });
 
 describe("the git and gh seams", () => {
