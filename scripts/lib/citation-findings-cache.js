@@ -32,8 +32,8 @@ const { malformedAnswerError } = require("./outcome-error.js");
  * @typedef {{version: string, stamp: string, fullStamp: string, issues: Record<string, Entry>}} Cache
  * @typedef {object} Scanner
  * @property {string} version
- * @property {(text: string, host: number) => Finding|null} body
- * @property {(text: string, host: number) => Finding|null} comment
+ * @property {(text: string, hostIssue: number) => Finding|null} body
+ * @property {(text: string, hostIssue: number) => Finding|null} comment
  * @typedef {object} Deps
  * @property {string} file
  * @property {() => Promise<{issues: IssueRow[], comments: CommentRow[]}>} readAll
