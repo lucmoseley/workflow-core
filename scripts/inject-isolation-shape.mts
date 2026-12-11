@@ -7,13 +7,13 @@ import { asObject } from "./lib/json-shape.mts";
 import { readFdAll } from "./lib/read-fd.js";
 import { writeFd } from "./lib/write-fd.js";
 
-export const SHAPE =
+const ISOLATION_SHAPE =
 	"Worktree-isolated agent: the harness runs a Bash command only when it can prove the command stays inside this worktree, and refuses the rest. So: one plain command per Bash call; no `cd … &&` prefix, as your working directory is already the worktree; create and change files with Edit or Write, never a heredoc or `python3 -` script; no loop or chain that names git.";
 
 const logFailOpen = prefixedFailOpenLogger("inject-isolation-shape");
 
 // measured, #7366: an isolated agent's SubagentStart cwd is <project>/.claude/worktrees/agent-<agent_id>
-export function isIsolated(payload: Record<string, unknown>): boolean {
+function isIsolated(payload: Record<string, unknown>): boolean {
 	const { cwd, agent_id: agentId } = payload;
 	if (typeof cwd !== "string" || typeof agentId !== "string" || agentId === "")
 		return false;
@@ -29,18 +29,17 @@ function main(raw: string): void {
 	let payload: Record<string, unknown> | null;
 	try {
 		payload = asObject(JSON.parse(raw));
+		if (payload === null) throw new Error("not a JSON object");
 	} catch (err) {
 		logFailOpen("payload unreadable", err);
-		return;
-	}
-	if (payload === null) {
-		logFailOpen("payload unreadable", new Error("not a JSON object"));
 		return;
 	}
 	if (!isIsolated(payload)) return;
 	writeFd(
 		1,
-		JSON.stringify(envelope("SubagentStart", { additionalContext: SHAPE })),
+		JSON.stringify(
+			envelope("SubagentStart", { additionalContext: ISOLATION_SHAPE }),
+		),
 	);
 }
 

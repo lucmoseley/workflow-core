@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isIsolated, SHAPE } from "./inject-isolation-shape.mts";
+import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 const HOOK = path.join(__dirname, "inject-isolation-shape.mts");
@@ -12,11 +12,11 @@ const AGENT = "afe605581132bee16";
 // guess, #7366: every isolated dispatch pays for the block, so it stays short
 const CEILING_CHARS = 450;
 
-let config: string;
+let tmpDir: string;
 beforeEach(() => {
-	config = fs.mkdtempSync(path.join(os.tmpdir(), "isolation-shape-"));
+	tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "isolation-shape-"));
 });
-afterEach(() => fs.rmSync(config, { recursive: true, force: true }));
+afterEach(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
 const buildPayload = (extra: object = {}) => ({
 	hook_event_name: "SubagentStart",
@@ -33,8 +33,8 @@ const run = (stdin: string) => {
 		encoding: "utf8",
 		env: {
 			...process.env,
-			CLAUDE_CONFIG_DIR: config,
-			CLAUDE_PROJECT_DIR: config,
+			CLAUDE_CONFIG_DIR: tmpDir,
+			CLAUDE_PROJECT_DIR: tmpDir,
 		},
 	});
 	expect(r.stderr).toBe("");
@@ -42,11 +42,20 @@ const run = (stdin: string) => {
 	return r.stdout;
 };
 
-describe("isIsolated", () => {
-	it("holds for an agent whose cwd is its own harness worktree", () => {
-		expect(isIsolated(buildPayload())).toBe(true);
+describe("an agent in its own harness worktree", () => {
+	it("gets the shape block as SubagentStart additionalContext", () => {
+		const out = JSON.parse(run(JSON.stringify(buildPayload())));
+		expect(out.hookSpecificOutput.hookEventName).toBe("SubagentStart");
+		const told: string = out.hookSpecificOutput.additionalContext;
+		expect(told).toMatch(/one plain command per Bash call/);
+		expect(told).toMatch(/no `cd … &&` prefix/);
+		expect(told).toMatch(/Edit or Write, never a heredoc/);
+		expect(told).toMatch(/no loop or chain that names git/);
+		expect(told.length).toBeLessThanOrEqual(CEILING_CHARS);
 	});
+});
 
+describe("any other agent", () => {
 	it.each([
 		["the project root", { cwd: ROOT }],
 		[
@@ -64,40 +73,20 @@ describe("isIsolated", () => {
 		["no agent id", { agent_id: undefined }],
 		["an empty agent id", { agent_id: "" }],
 		["no cwd", { cwd: undefined }],
-	])("fails for %s", (_name, extra) => {
-		expect(isIsolated(buildPayload(extra))).toBe(false);
-	});
-});
-
-describe("the shape block", () => {
-	it("names all four rules", () => {
-		expect(SHAPE).toMatch(/one plain command per Bash call/);
-		expect(SHAPE).toMatch(/no `cd … &&` prefix/);
-		expect(SHAPE).toMatch(/Edit or Write, never a heredoc/);
-		expect(SHAPE).toMatch(/no loop or chain that names git/);
+	])("gets nothing at %s", (_name, extra) => {
+		expect(run(JSON.stringify(buildPayload(extra)))).toBe("");
 	});
 
-	it(`stays at or under ${CEILING_CHARS} characters`, () => {
-		expect(SHAPE.length).toBeLessThanOrEqual(CEILING_CHARS);
-	});
-});
-
-describe("the hook process", () => {
-	it("gives an isolated agent the block as SubagentStart additionalContext", () => {
-		const out = JSON.parse(run(JSON.stringify(buildPayload())));
-		expect(out).toEqual({
-			hookSpecificOutput: {
-				hookEventName: "SubagentStart",
-				additionalContext: SHAPE,
-			},
-		});
-	});
-
-	it("prints nothing for a plain agent", () => {
-		expect(run(JSON.stringify(buildPayload({ cwd: ROOT })))).toBe("");
-	});
-
-	it("prints nothing for a payload that does not parse", () => {
-		expect(run("{not json")).toBe("");
-	});
+	it.each([
+		["does not parse", "{not json"],
+		["is not a JSON object", "[]"],
+	])(
+		"gets nothing from a payload that %s, and the guard-error log says so",
+		(_name, stdin) => {
+			expect(run(stdin)).toBe("");
+			expect(readGuardErrorsLog(tmpDir)).toContain(
+				"inject-isolation-shape payload unreadable",
+			);
+		},
+	);
 });
