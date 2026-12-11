@@ -12,7 +12,7 @@ import {
 	replay,
 	WINDOW_DAYS,
 } from "./lib/family-brake.mts";
-import { type GhRun, gh as runGh } from "./lib/gh.js";
+import { gh as runGh } from "./lib/gh.js";
 import { requireKey } from "./lib/workflow-core-config.js";
 import { writeFd } from "./lib/write-fd.js";
 
@@ -23,10 +23,13 @@ const USAGE = `usage: node scripts/measure-family-brake.mts [--days N] [--json]\
 
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-export function measureFamilyBrake(
-	{ days: given, json }: { days: string | undefined; json: boolean },
-	{ gh, repo, now }: { gh: GhRun; repo: string; now: number },
-): { code: number; stdout: string; stderr: string } {
+function measureFamilyBrake({
+	days: given,
+	json,
+}: {
+	days: string | undefined;
+	json: boolean;
+}): { code: number; stdout: string; stderr: string } {
 	const days = given === undefined ? DEFAULT_DAYS : Number(given);
 	if (!Number.isInteger(days) || days < 1)
 		return {
@@ -35,11 +38,13 @@ export function measureFamilyBrake(
 			stderr:
 				"measure-family-brake: --days takes a whole number of days, 1 or more.\n",
 		};
+	const now = readClock();
+	const repo = requireKey("tracker");
 	const from = now - days * DAY_MS;
 	const readFrom = from - WINDOW_DAYS * DAY_MS;
 	const read = (search: string) =>
 		readFilings(
-			gh,
+			runGh,
 			repo,
 			["--state", "all", "--search", search, "--limit", String(LIST_LIMIT)],
 			"number,title,labels,body,createdAt,closedAt",
@@ -93,10 +98,10 @@ if (import.meta.main) {
 		usage: USAGE,
 		flags: { "--days": "value", "--json": "boolean" },
 	});
-	const out = measureFamilyBrake(
-		{ days: flagValue(flags, "--days"), json: flags["--json"] === true },
-		{ gh: runGh, repo: requireKey("tracker"), now: readClock() },
-	);
+	const out = measureFamilyBrake({
+		days: flagValue(flags, "--days"),
+		json: flags["--json"] === true,
+	});
 	writeFd(1, out.stdout);
 	writeFd(2, out.stderr);
 	process.exitCode = out.code;
