@@ -60,7 +60,7 @@ export const spawned = (script: string, args: string[], repo: string) => {
 	return { exit: r.status, stdout: r.stdout, stderr: r.stderr };
 };
 
-const inRepo = async <T>(repo: string, run: () => T | Promise<T>) => {
+export const inRepo = async <T>(repo: string, run: () => T | Promise<T>) => {
 	const was = process.cwd();
 	process.chdir(repo);
 	vi.stubEnv("CLAUDE_PROJECT_DIR", repo);

@@ -12,7 +12,6 @@ const READ_SHAPES = [
 	new RegExp(`\\.${VAR}\\b${NOT_WRITE}`),
 	new RegExp(`\\[\\s*(["'\`])${VAR}\\1\\s*\\]${NOT_WRITE}`),
 ];
-const TS = hostPackage("typescript", import.meta.dirname);
 
 const keyText = (ts: typeof Ts, key: Ts.Node | undefined): string | null => {
 	if (!key) return null;
@@ -40,78 +39,92 @@ function isAssignmentTarget(ts: typeof Ts, node: Ts.Node): boolean {
 	return false;
 }
 
-const bindsVar = (ts: typeof Ts, node: Ts.Node) =>
+const isVarBinding = (ts: typeof Ts, node: Ts.Node) =>
 	ts.isBindingElement(node) &&
 	ts.isObjectBindingPattern(node.parent) &&
 	keyText(ts, node.propertyName ?? node.name) === VAR &&
 	!isDropped(ts, node.name);
 
-const assignsVar = (ts: typeof Ts, node: Ts.Node) =>
-	ts.isObjectLiteralExpression(node) &&
-	isAssignmentTarget(ts, node) &&
-	node.properties.some(
-		(p) =>
-			(ts.isShorthandPropertyAssignment(p) && p.name.text === VAR) ||
-			(ts.isPropertyAssignment(p) &&
-				keyText(ts, p.name) === VAR &&
-				!isDropped(ts, p.initializer)),
-	);
+const isVarAssignment = (ts: typeof Ts, node: Ts.Node) =>
+	(ts.isShorthandPropertyAssignment(node) && node.name.text === VAR) ||
+	(ts.isPropertyAssignment(node) &&
+		keyText(ts, node.name) === VAR &&
+		!isDropped(ts, node.initializer));
 
-function destructureLines(ts: typeof Ts, rel: string, source: string) {
+const isVarAssignmentTarget = (ts: typeof Ts, node: Ts.Node) =>
+	isVarAssignment(ts, node) &&
+	ts.isObjectLiteralExpression(node.parent) &&
+	isAssignmentTarget(ts, node.parent);
+
+function parseDestructureLines(ts: typeof Ts, rel: string, source: string) {
 	const file = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true);
 	const lines = new Set<number>();
 	const mark = (node: Ts.Node) =>
 		lines.add(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1);
 	const visit = (node: Ts.Node) => {
-		if (bindsVar(ts, node)) mark(node.parent);
-		if (assignsVar(ts, node)) mark(node);
+		if (isVarBinding(ts, node) || isVarAssignmentTarget(ts, node)) mark(node);
 		ts.forEachChild(node, visit);
 	};
 	visit(file);
 	return lines;
 }
 
-const TS_MISSING = TS.ok
-	? null
-	: `did not judge destructured reads: ${TS.message}`;
 const SESSION_ID_LIB = "scripts/lib/session-id.js";
 
 const FIX = `call fromEnv() from ${SESSION_ID_LIB}, as scripts/session-arbiter.js does, or reportOwner() where the program reports for a session; pass a port's env as scripts/lib/post-commit-steps.js's fromEnv(io.env) does. Its null is the one "no session" (#7393).`;
 
-export const SPEC: CheckSpec = heresySpec({
-	name: "session-id-reads",
-	dirs: ["scripts", ".claude/skills"],
-	skip: [SESSION_ID_LIB],
-	breaches: [
-		{
-			tag: "SESSION-ID-READ",
-			sites: (program, rel) => {
-				const destructured =
-					TS.ok && program.source.includes(VAR)
-						? destructureLines(TS.module, rel, program.source)
-						: new Set<number>();
-				return parseLineSites(program, (line, i) => {
-					const kept = line.replace(DELETE, "");
-					return (
-						destructured.has(i + 1) || READ_SHAPES.some((re) => re.test(kept))
-					);
-				});
+type Loaded = ReturnType<typeof hostPackage>;
+
+export function sessionIdReadsSpec(loadTypescript: () => Loaded): CheckSpec {
+	let loaded: Loaded | null = null;
+	const typescript = () => {
+		loaded ??= loadTypescript();
+		return loaded;
+	};
+	const destructureLines = (rel: string, source: string) => {
+		if (!source.includes(VAR)) return new Set<number>();
+		const ts = typescript();
+		return ts.ok
+			? parseDestructureLines(ts.module, rel, source)
+			: new Set<number>();
+	};
+	return heresySpec({
+		name: "session-id-reads",
+		dirs: ["scripts", ".claude/skills"],
+		skip: [SESSION_ID_LIB],
+		breaches: [
+			{
+				tag: "SESSION-ID-READ",
+				sites: (program, rel) => {
+					const destructured = destructureLines(rel, program.source);
+					return parseLineSites(program, (line, i) => {
+						const kept = line.replace(DELETE, "");
+						return (
+							destructured.has(i + 1) || READ_SHAPES.some((re) => re.test(kept))
+						);
+					});
+				},
+				message: (rel, site) =>
+					`${rel}:${site.line} reads CLAUDE_CODE_SESSION_ID itself (\`${site.text}\`). Fix: ${FIX}`,
 			},
-			message: (rel, site) =>
-				`${rel}:${site.line} reads CLAUDE_CODE_SESSION_ID itself (\`${site.text}\`). Fix: ${FIX}`,
+		],
+		summary: { phrase: `read ${VAR} outside fromEnv()`, fix: FIX },
+		finish(ctx, scanned) {
+			if (loaded && !loaded.ok) {
+				const missing = `did not judge destructured reads: ${loaded.message}`;
+				ctx.say(`WARN ${missing}`);
+				ctx.warn("NOT-RUN", missing);
+			}
+			return {
+				okLine: `${scanned} program(s), no ${VAR} read outside fromEnv().`,
+				noun: `${VAR} read(s) outside fromEnv()`,
+			};
 		},
-	],
-	summary: { phrase: `read ${VAR} outside fromEnv()`, fix: FIX },
-	finish(ctx, scanned) {
-		if (TS_MISSING) {
-			ctx.say(`WARN ${TS_MISSING}`);
-			ctx.warn("NOT-RUN", TS_MISSING);
-		}
-		return {
-			okLine: `${scanned} program(s), no ${VAR} read outside fromEnv().`,
-			noun: `${VAR} read(s) outside fromEnv()`,
-		};
-	},
-});
+	});
+}
+
+export const SPEC = sessionIdReadsSpec(() =>
+	hostPackage("typescript", import.meta.dirname),
+);
 
 if (import.meta.main) runCheck(SPEC);

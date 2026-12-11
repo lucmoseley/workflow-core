@@ -4,7 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inProcess } from "./lib/check-in-process-testkit.ts";
+import { sessionIdReadsSpec } from "./check-session-id-reads.mts";
+import { checkInProcess } from "./lib/check.js";
+import { inProcess, inRepo } from "./lib/check-in-process-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-session-id-reads.mts");
 
@@ -65,24 +67,55 @@ describe("check-session-id-reads", () => {
 			"const { CLAUDE_CODE_SESSION_ID, x: { y } } = process.env;\n",
 		],
 		[
-			"a destructuring read wrapped over lines",
-			"const {\n\tCLAUDE_CODE_SESSION_ID,\n\tHOME,\n} = process.env;\n",
-		],
-		[
-			"a destructured parameter",
+			"a destructured parameter (#7587)",
 			"function owner({ CLAUDE_CODE_SESSION_ID }) { return CLAUDE_CODE_SESSION_ID; }\n",
 		],
 		[
-			"a renaming destructured arrow parameter",
+			"a renaming destructured arrow parameter (#7587)",
 			"const owner = ({ CLAUDE_CODE_SESSION_ID: id }) => id;\n",
 		],
-		["a destructuring assignment", "({ CLAUDE_CODE_SESSION_ID: me } = env);\n"],
+		[
+			"a destructuring assignment (#7587)",
+			"({ CLAUDE_CODE_SESSION_ID: me } = env);\n",
+		],
 		["a test of the read", "if (!io.env.CLAUDE_CODE_SESSION_ID) return;\n"],
 	])("FAILs %s, naming its file and line", async (_, body) => {
 		program("scripts/lib/read.mjs", body);
 		const r = await run();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("outside fromEnv(): scripts/lib/read.mjs:1.");
+	});
+
+	it("FAILs a destructuring read wrapped over lines at the line naming the variable (#7587)", async () => {
+		program(
+			"scripts/lib/read.mjs",
+			"const {\n\tHOME,\n\tCLAUDE_CODE_SESSION_ID,\n} = process.env;\n",
+		);
+		const r = await run();
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("outside fromEnv(): scripts/lib/read.mjs:3.");
+	});
+
+	it("warns NOT-RUN where typescript is missing, still judging member reads (#7587)", async () => {
+		program("scripts/raw.js", RAW);
+		program(
+			"scripts/param.js",
+			"const owner = ({ CLAUDE_CODE_SESSION_ID: id }) => id;\n",
+		);
+		const spec = sessionIdReadsSpec(() => ({
+			ok: false,
+			message: "no typescript here.",
+		}));
+		const r = await inRepo(root, () =>
+			checkInProcess(spec, [], { script: SCRIPT }),
+		);
+		const out = `${r.stdout}${r.stderr}`;
+		expect(r.exit).toBe(1);
+		expect(out).toContain(
+			"WARN did not judge destructured reads: no typescript here.",
+		);
+		expect(out).toContain("outside fromEnv(): scripts/raw.js:1.");
+		expect(out).not.toContain("scripts/param.js");
 	});
 
 	it("FAILs a raw read in a skill's script", async () => {
