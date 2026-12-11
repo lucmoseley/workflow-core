@@ -9556,8 +9556,12 @@ const isSurelyRunApart = (parsed, end) =>
 	);
 
 const COMMAND_START = new RegExp(
-	`(?:^|[;&|]|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
+	`(?:^|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
 );
+
+/** @param {string} before */
+const isSubshellOpen = (before) =>
+	SUBSTITUTION_SIGIL.test(before) || COMMAND_START.test(before.trimEnd());
 
 /**
  * @param {Parsed} parsed
@@ -9568,7 +9572,7 @@ function isInSubshell(parsed, owner, at) {
 	const { segments } = parsed;
 	return scopeMarks(parsed).some((mark, i) => {
 		if (i <= owner.at || i >= at || mark !== "open") return false;
-		if (!COMMAND_START.test(textBefore(segments, i).trimEnd())) return false;
+		if (!isSubshellOpen(textBefore(segments, i))) return false;
 		const close = closingBracket(parsed, i);
 		return close >= at && close <= owner.end;
 	});

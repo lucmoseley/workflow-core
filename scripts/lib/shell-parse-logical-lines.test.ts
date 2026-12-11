@@ -747,6 +747,18 @@ describe("logical lines (mantahostels#182)", () => {
 		},
 	);
 
+	it.each([
+		["case x in x)!(git push);; esac", true],
+		["echo $(:)!(git push)", false],
+	])(
+		"starts a command after a case pattern's ), never a substitution's, which the word goes on past: %s (#7352)",
+		(command, runs) => {
+			expect(runsOf(command).some((r) => r.join(" ") === "git push")).toBe(
+				runs,
+			);
+		},
+	);
+
 	it("walks a substitution inside an extglob group (#6596)", () => {
 		expect(runsOf("echo @($(git push)) a")).toEqual([
 			["git", "push"],

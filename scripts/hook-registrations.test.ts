@@ -200,6 +200,12 @@ const REGISTRATIONS: Registration[] = [
 		covers: [],
 	},
 	{
+		event: "SubagentStart",
+		id: "scripts/inject-isolation-shape.mts",
+		matcher: null,
+		covers: [],
+	},
+	{
 		event: "SubagentStop",
 		id: "scripts/guard-automode-refusal.js",
 		matcher: null,
