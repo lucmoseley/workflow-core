@@ -4,10 +4,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import {
 	ANCHORS,
-	asRoot,
 	type Fixture,
 	hooksWiring,
 	perCaseRoots,
@@ -498,7 +498,7 @@ describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
 		},
 	);
 
-	it.skipIf(asRoot)(
+	it.skipIf(AS_ROOT)(
 		"is not BROKEN over a scratch directory it cannot read (#3974)",
 		() => {
 			const root = gitRepo({
@@ -516,7 +516,7 @@ describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
 		},
 	);
 
-	it.skipIf(asRoot).each([
+	it.skipIf(AS_ROOT).each([
 		["cannot list", 0o000, /EACCES.*scandir.*docs\/sub/],
 		["can list but not search", 0o600, /EACCES.*stat.*docs\/sub\/rules\.md/],
 	])(
@@ -563,7 +563,7 @@ describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
 		},
 	);
 
-	it.skipIf(asRoot).each([
+	it.skipIf(AS_ROOT).each([
 		["a tracked emitter that is a symlink", "scripts/link.sh"],
 		[
 			"a tracked emitter under a skipped directory",
@@ -591,7 +591,7 @@ describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
 		}
 	});
 
-	it.skipIf(asRoot)(
+	it.skipIf(AS_ROOT)(
 		"reads an emitter in an untracked repository nested under scripts/ (#4294)",
 		() => {
 			const root = gitRepo({
@@ -629,7 +629,7 @@ describe("gitignored scratch under a scan root (mantahostels#2243)", () => {
 		expect(r.code).toBe(1);
 	});
 
-	it.skipIf(asRoot)(
+	it.skipIf(AS_ROOT)(
 		"is BROKEN over an untracked directory it cannot list, in a repo",
 		() => {
 			const root = gitRepo({

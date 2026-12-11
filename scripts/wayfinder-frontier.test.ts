@@ -5,13 +5,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	AS_ROOT,
 	freshSandbox,
 	readListedClaims,
 	registerSession,
 	SCRIPT,
 	store,
 } from "./lib/arbiter-testkit.ts";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { GH_NOT_FOUND, subIssuesAnswer } from "./lib/gh-fake.ts";
 import {
 	buildPage,

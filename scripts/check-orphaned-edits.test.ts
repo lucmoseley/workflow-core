@@ -7,7 +7,6 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAgentsBranch, buildListedRow } from "./lib/agents-stop-fake.ts";
 import {
-	AS_ROOT,
 	buildLockRecord,
 	commitAll,
 	DEAD,
@@ -17,6 +16,7 @@ import {
 	registerSession,
 	store,
 } from "./lib/arbiter-testkit.ts";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { buildFiledLine } from "./lib/filed-line.js";
 import { spawnGitSync } from "./lib/git.js";

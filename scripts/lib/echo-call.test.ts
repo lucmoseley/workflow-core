@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import type { CoreDecision } from "./core-contract.js";
 import { decide, type EchoContext } from "./echo-call.js";
 import { buildHostPorts } from "./echo-call-host.js";
@@ -448,7 +449,7 @@ describe("the deny", () => {
 });
 
 describe("fail-open, on the record", () => {
-	it.skipIf(process.getuid?.() === 0)(
+	it.skipIf(AS_ROOT)(
 		"allows rather than denying forever when the reset cannot be written",
 		() => {
 			call(LS, SAME);
