@@ -720,9 +720,13 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 			`f() { x=${braced("y:-$( cd() { :; } )")}; }; f; cd /tmp`,
 		],
 		["a backtick in a double quote", 'f() { x="`cd() { :; }`"; }; f; cd /tmp'],
-	])("reads a substitution inside %s as a subshell (#7524)", (_, lead) => {
-		expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
-	});
+		["a heredoc body", "f() { cat <<E\n$( cd() { :; } )\nE\n}; f; cd /tmp"],
+	])(
+		"reads a substitution inside %s as a subshell, paired with the body-level f() { cd() { :; }; }; f; cd /tmp case (#7524)",
+		(_, lead) => {
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
 
 	it("drops the directory past an arithmetic over a substitution, whose printed text bash evaluates again (#7524, #7761)", () => {
 		expect(
