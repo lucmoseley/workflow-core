@@ -562,6 +562,20 @@ function reportNamedGates(repo, issue, parent) {
 	}
 }
 
+/**
+ * @param {Issue} issue
+ * @param {string} comment
+ */
+function reportRulings(issue, comment) {
+	const { closeAdvice, loadRegister } = require("./lib/rulings.js");
+	const advice = closeAdvice(
+		loadRegister(worktreeRoot()),
+		issue.body ?? "",
+		comment,
+	);
+	if (advice) io.out(advice);
+}
+
 function main() {
 	const a = parseArgs(process.argv.slice(2));
 	const { n } = a;
@@ -599,6 +613,7 @@ function main() {
 	if (issue.state === "closed") {
 		io.out(`#${n} is already closed — comment and close skipped.\n`);
 	} else {
+		reportRulings(issue, comment);
 		postCommentOnce(repo, n, withCompactionsLine(comment, issue));
 		closeOrFail(repo, n, a.reason);
 		recordOwnAct("close", repo, n);
