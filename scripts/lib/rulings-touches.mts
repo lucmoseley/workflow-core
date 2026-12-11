@@ -3,7 +3,7 @@ import { entryAt } from "./list-entry.mts";
 import { requiredGroup } from "./regex-group.mts";
 import { headingsAt, type Register, type Touch } from "./rulings.mts";
 
-export type Span = { from: string; to: string } | null;
+type Span = { from: string; to: string } | null;
 interface Change {
 	path: string;
 	from: string | null;
