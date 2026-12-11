@@ -298,6 +298,17 @@ describe("the write routes it reads", () => {
 		expect(targets(command)).toEqual(["docs/x.md"]);
 	});
 
+	it.each([
+		"bash -c 'git restore docs/x.md'",
+		["bash <<'E'", "git restore docs/x.md", "E"].join("\n"),
+	])("reads %j's script as runs of its own (#7678)", (command) => {
+		expect(targets(command)).toEqual(["docs/x.md"]);
+	});
+
+	it("leaves an eval string unread", () => {
+		expect(targets("eval 'git restore docs/x.md'")).toBe(null);
+	});
+
 	it("reads a redirect from the statement's cwd, not a wrapper's -C (#7678)", () => {
 		expect(targets("env -C docs tee x.md > CLAUDE.md")).toEqual([
 			"CLAUDE.md",
