@@ -6,7 +6,14 @@ import { parseJsonl } from "./jsonl.js";
 import { withoutFences } from "./markdown-fence.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 
-import { DATE, ID, KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
+import {
+	DATE,
+	ID,
+	ID_FORM,
+	ID_SOURCE,
+	KEYS_REL,
+	REGISTER_REL,
+} from "./rulings-paths.mts";
 
 // guess, #7728
 export const OVERSIZE_ENTRIES = 600;
@@ -169,12 +176,12 @@ const DRAFT_RULES: Rule[] = [
 			(isObject(r.replaces) &&
 				isMatching(r.replaces.id, ID) &&
 				RETIRING.includes(String(r.replaces.as))),
-		"replaces names the entry it retires and how: {id: R<n>, as: superseded|reversed}",
+		`replaces names the entry it retires and how: {id: ${ID_FORM}, as: superseded|reversed}`,
 	],
 ];
 
 const ENTRY_RULES: Rule[] = [
-	[(r) => isMatching(r.id, ID), "id must be R<n>"],
+	[(r) => isMatching(r.id, ID), `id must be ${ID_FORM}`],
 	[
 		(r) => STATUSES.includes(String(r.status)),
 		`status must be one of ${STATUSES.join(", ")}`,
@@ -454,9 +461,10 @@ const LINE_LABEL = (name: string) =>
 const RULINGS_LABEL = LINE_LABEL("Rulings");
 const KEYS_LABEL = LINE_LABEL("Keys");
 const PATHS_LABEL = LINE_LABEL("Paths");
-const HONOURED = /^(R[1-9]\d*)(?:\s+\((.*)\))?$/;
+const ITEM_BREAK = new RegExp(String.raw`,\s*(?=${ID_SOURCE}\b)`);
+const HONOURED = new RegExp(String.raw`^(${ID_SOURCE})(?:\s+\((.*)\))?$`);
 const DEPARTED = new RegExp(
-	String.raw`^(R[1-9]\d*)\s+departed\s+${DASH}\s+(\w+):\s*(\S.*)$`,
+	String.raw`^(${ID_SOURCE})\s+departed\s+${DASH}\s+(\w+):\s*(\S.*)$`,
 );
 const NONE = new RegExp(String.raw`^none\s+${DASH}\s+keys checked:(.*)$`, "i");
 
@@ -504,9 +512,7 @@ function parseRulings(text: string): RulingsLine | null {
 		if (n) none = [...(none ?? []), ...listOf(requiredGroup(n, 1, NONE))];
 		else
 			items.push(
-				...value
-					.split(/,\s*(?=R[1-9]\d*\b)/)
-					.map((raw) => parseItem(raw.trim())),
+				...value.split(ITEM_BREAK).map((raw) => parseItem(raw.trim())),
 			);
 	}
 	const line: RulingsLine = {
@@ -591,7 +597,9 @@ function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
 }
 
 const GRAMMAR =
-	"Write it as `Rulings: R<n>[, R<n>…]`, a departure from an evidence entry as `R<n> departed — superseded|modified|distinguished: <reason>`, or `Rulings: none — keys checked: <key>[, <key>…]`; declare keys on a `Keys:` line and governed paths on a `Paths:` line.";
+	"Write it as `Rulings: <id>[, <id>…]`, a departure from an evidence entry as `<id> departed — superseded|modified|distinguished: <reason>`, or `Rulings: none — keys checked: <key>[, <key>…]`; declare keys on a `Keys:` line and governed paths on a `Paths:` line. An <id> is " +
+	ID_FORM +
+	".";
 
 function verdictBeforeMatch(reg: Register): Verdict | null {
 	if (isInert(reg)) return { refusals: [], advisories: [], match: null };

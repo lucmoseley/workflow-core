@@ -4,11 +4,11 @@ const { runEnd } = require("./backtick-run.js");
 const { caught } = require("./caught.js");
 const { dataOrNull, readText } = require("./file-read.js");
 const { relativeUnder } = require("./is-under.mts");
+const { linesOutsideFences } = require("./markdown-fence.mts");
 const { requiredGroup } = require("./regex-group.mts");
 
 const MAX_HOPS = 5;
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const IMPORT = /(?:^|\s)@(\S+)/g;
 
 const NOT_A_FILE = new Set(["ENOENT", "ENOTDIR", "ENAMETOOLONG"]);
@@ -40,20 +40,9 @@ function blankCodeSpans(line) {
  */
 function importTokens(text) {
 	const out = [];
-	let fence = "";
-	for (const line of text.split("\n")) {
-		const f = line.match(FENCE)?.[1];
-		if (fence) {
-			if (f && f[0] === fence[0] && f.length >= fence.length) fence = "";
-			continue;
-		}
-		if (f) {
-			fence = f;
-			continue;
-		}
+	for (const [, line] of linesOutsideFences(text.split("\n")))
 		for (const m of blankCodeSpans(line).matchAll(IMPORT))
 			out.push(requiredGroup(m, 1, IMPORT));
-	}
 	return out;
 }
 

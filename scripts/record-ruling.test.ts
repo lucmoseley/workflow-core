@@ -128,7 +128,7 @@ describe("writing an answered question (#7737)", () => {
 		expect(r.status).toBe(0);
 		expect(entries()).toEqual([
 			expect.objectContaining({
-				id: "R1",
+				id: "R12-1",
 				kind: "ruling",
 				class: "binding",
 				confirmed: false,
@@ -140,7 +140,7 @@ describe("writing an answered question (#7737)", () => {
 		]);
 		expect(keys()).toEqual({ "form-video": ["narrated", "voiceover"] });
 		const commit = lastCommit();
-		expect(commit).toContain("Record R1 in the rulings register (#12)");
+		expect(commit).toContain("Record R12-1 in the rulings register (#12)");
 		expect(commit).toContain(".claude/rulings/register.jsonl");
 		expect(commit).toContain(".claude/rulings/keys.json");
 		expect(r.stdout).toContain("one lettered confirmation option");
@@ -150,8 +150,8 @@ describe("writing an answered question (#7737)", () => {
 		const r = run([...RULING, "--means", "Record the voice with a lapel mic."]);
 		expect(r.status).toBe(0);
 		expect(entries().map((e) => [e.id, e.class, e.statement])).toEqual([
-			["R1", "binding", "Every move's video explains form aloud."],
-			["R2", "evidence", "Record the voice with a lapel mic."],
+			["R12-1", "binding", "Every move's video explains form aloud."],
+			["R12-2", "evidence", "Record the voice with a lapel mic."],
 		]);
 	});
 
@@ -248,18 +248,20 @@ describe("superseding and reversing", () => {
 		expect(old).toMatchObject({
 			id: "R1",
 			status: "superseded",
-			supersededBy: "R2",
+			supersededBy: "R12-1",
 		});
-		expect(next).toMatchObject({ id: "R2", status: "in-force" });
-		expect(lastCommit()).toContain("Record R2 in the rulings register (#12)");
+		expect(next).toMatchObject({ id: "R12-1", status: "in-force" });
+		expect(lastCommit()).toContain(
+			"Record R12-1 in the rulings register (#12)",
+		);
 		const said = calls();
 		expect(said.filter((c) => c.comment).map((c) => c.comment)).toEqual(["40"]);
 		expect(String(said.find((c) => c.comment)?.body)).toContain(
-			"cites R1, which is now superseded. Its successor is R2",
+			"cites R1, which is now superseded. Its successor is R12-1",
 		);
 		const filed = said.find((c) => c.create);
 		expect(filed?.labels).toContain("takes:implement");
-		expect(String(filed?.body)).toContain("Rulings: R2\n");
+		expect(String(filed?.body)).toContain("Rulings: R12-1\n");
 		expect(String(filed?.body)).toContain("Paths: guides/move.html");
 	});
 
@@ -306,7 +308,7 @@ describe("superseding and reversing", () => {
 		expect(r.status).toBe(0);
 		expect(entries()[0]).toMatchObject({
 			status: "superseded",
-			supersededBy: "R2",
+			supersededBy: "R12-1",
 		});
 		expect(calls().some((c) => c.create)).toBe(false);
 	});
@@ -319,7 +321,7 @@ describe("superseding and reversing", () => {
 		).toBe(0);
 		expect(entries()[0]).toMatchObject({
 			status: "reversed",
-			supersededBy: "R2",
+			supersededBy: "R12-1",
 		});
 		expect(calls().some((c) => c.create)).toBe(false);
 	});
@@ -348,19 +350,19 @@ describe("superseding and reversing", () => {
 		expect(readOwed("s1", dir)).toEqual([]);
 		expect(entries().map((e) => [e.id, e.status])).toEqual([
 			["R1", "in-force"],
-			["R2", "pending"],
+			["R12-1", "pending"],
 		]);
 		expect(calls()).toEqual([]);
-		const r = run([...owedRound(), "--confirm", "R2"]);
+		const r = run([...owedRound(), "--confirm", "R12-1"]);
 		expect(r.status).toBe(0);
 		expect(entries()).toEqual([
 			expect.objectContaining({
 				id: "R1",
 				status: "reversed",
-				supersededBy: "R2",
+				supersededBy: "R12-1",
 			}),
 			expect.objectContaining({
-				id: "R2",
+				id: "R12-1",
 				status: "in-force",
 				confirmed: true,
 			}),

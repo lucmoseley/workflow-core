@@ -193,7 +193,7 @@ function checkCommentOrFail(comment, n, notPlanned) {
 		);
 	if (recordsAnsweredRound(comment, n) && !REGISTER_CITED.test(comment))
 		io.fail(
-			`the comment records an answered round but cites no rulings-register entry. Record each answered question first (\`node ${scriptPath("record-ruling.mts")} <n> --question <q> …\`, or \`--none "<why>"\` where the answer rules nothing), then name the entry ids it wrote, as R<n>, in the comment; where every answer ruled nothing, say so on a \`Rulings: none — keys checked: <key>, …\` line. Nothing written.`,
+			`the comment records an answered round but cites no rulings-register entry. Record each answered question first (\`node ${scriptPath("record-ruling.mts")} <n> --question <q> …\`, or \`--none "<why>"\` where the answer rules nothing), then name the entry ids it wrote, as <id>, in the comment; where every answer ruled nothing, say so on a \`Rulings: none — keys checked: <key>, …\` line. Nothing written.`,
 			2,
 		);
 	const ticketed = ticketedRefusal(comment);

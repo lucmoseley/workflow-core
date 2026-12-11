@@ -37,7 +37,7 @@ import {
 	recordPaid,
 	type Want,
 } from "./lib/rulings-owed.mts";
-import { ID } from "./lib/rulings-paths.mts";
+import { ID, ID_FORM } from "./lib/rulings-paths.mts";
 import {
 	type Draft,
 	type Plan,
@@ -55,10 +55,10 @@ import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
-  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--verbatim "<his words>"] [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes R<n> | --reverses R<n>] [--no-build "<why>" | --build-ticket <n>]
-  node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes R<n>] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--verbatim "<his words>"] [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id> | --reverses <id>] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
-  node ${SELF} <n> --question <q> --confirm R<n>,… [--class-of R<n>=binding|evidence,…] [--reject R<n>,…]`;
+  node ${SELF} <n> --question <q> --confirm <id>,… [--class-of <id>=binding|evidence,…] [--reject <id>,…]`;
 
 const FLAGS = {
 	"--question": "value",
@@ -88,7 +88,7 @@ const io = scriptIo("record-ruling");
 const idsOf = (flags: Flags, f: string, faults: string[]) => {
 	const ids = flagList(flags, f);
 	for (const id of ids)
-		if (!ID.test(id)) faults.push(`${f}: ${id} is not an entry id R<n>`);
+		if (!ID.test(id)) faults.push(`${f}: ${id} is not an entry id ${ID_FORM}`);
 	return ids;
 };
 
@@ -119,7 +119,7 @@ function retireOf(flags: Flags, faults: string[]): Retire | null {
 	if (sup && rev) faults.push("give --supersedes or --reverses, not both");
 	const id = sup || rev;
 	if (!id) return null;
-	if (!ID.test(id)) faults.push(`${id} is not an entry id R<n>`);
+	if (!ID.test(id)) faults.push(`${id} is not an entry id ${ID_FORM}`);
 	return { id, as: sup ? "superseded" : "reversed" };
 }
 
@@ -226,7 +226,7 @@ function buildConfirm(flags: Flags, faults: string[]): Plan {
 	for (const pair of flagList(flags, "--class-of")) {
 		const [id = "", cls = ""] = pair.split("=").map((s) => s.trim());
 		if (!ID.test(id) || (cls !== "binding" && cls !== "evidence"))
-			faults.push(`--class-of ${pair} must be R<n>=binding|evidence`);
+			faults.push(`--class-of ${pair} must be <id>=binding|evidence`);
 		else classes[id] = cls;
 	}
 	return { confirm, reject, classes };
@@ -461,7 +461,7 @@ function report(built: Built, written: Written, confirming: boolean): string {
 	return `Wrote ${written.ids.join(", ")}${built.pending ? ` as pending: ${built.retire?.id} keeps binding until the founder confirms it in a one-option round` : ""}.\n`;
 }
 
-function plan(flags: Flags, newKeys: string[], texts: Texts) {
+function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	const confirming =
 		flags["--confirm"] !== undefined || flags["--reject"] !== undefined;
 	const faults: string[] = [];
@@ -475,7 +475,7 @@ function plan(flags: Flags, newKeys: string[], texts: Texts) {
 	faults.push(...buildFaults(flags, texts, built.retire));
 	if (faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);
-	const w = planWrite(texts, built.plan);
+	const w = planWrite(texts, built.plan, issue);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
 	return { built, written: w, confirming };
@@ -489,7 +489,7 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 	} catch (e) {
 		return io.fail(`${caught(e).message}. Nothing written.`, 1);
 	}
-	const { built, written, confirming } = plan(flags, newKeys, texts);
+	const { built, written, confirming } = plan(flags, newKeys, texts, issue);
 	writeTexts(root, written.texts);
 	const what = confirming
 		? `confirmation of ${[...(built.plan.confirm ?? []), ...(built.plan.reject ?? [])].join(", ")}`

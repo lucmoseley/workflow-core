@@ -325,7 +325,7 @@ function apply(arg: string, flags: Flags): number {
 		...(marks.issues ? { issues: marks.issues } : {}),
 		...(marks.ledger ? { ledger: marks.ledger } : {}),
 	});
-	const w = planWrite(readTexts(root), plan);
+	const w = planWrite(readTexts(root), plan, issue);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
 	writeTexts(root, w.texts);

@@ -3,7 +3,12 @@ import { writeFileAtomic } from "./atomic-write.js";
 import { readText } from "./file-read.js";
 import { parseJsonl } from "./jsonl.js";
 import { byId, type Entry, parseRegister, type Register } from "./rulings.mts";
-import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
+import {
+	KEYS_REL,
+	mintedId,
+	mintPrefix,
+	REGISTER_REL,
+} from "./rulings-paths.mts";
 
 type Retirement = "superseded" | "reversed";
 type Class = Entry["class"];
@@ -33,10 +38,13 @@ export interface Written {
 	retired: { old: Entry; successor: Entry; as: Retirement }[];
 }
 
-const idNumber = (id: string) => Number(id.slice(1));
-
-const nextNumber = (reg: Register) =>
-	Math.max(0, ...reg.entries.map((e) => idNumber(e.id))) + 1;
+function nextNumber(reg: Register, issue: number): number {
+	const prefix = mintPrefix(issue);
+	const taken = reg.entries
+		.filter((e) => e.id.startsWith(prefix))
+		.map((e) => Number(e.id.slice(prefix.length)));
+	return Math.max(0, ...taken) + 1;
+}
 
 export function readTexts(root: string): Texts {
 	const read = (rel: string) => {
@@ -197,6 +205,7 @@ function render(registerText: string, rw: Rewrite, appended: object[]) {
 export function planWrite(
 	texts: Texts,
 	plan: Plan,
+	issue: number,
 ): Written | { faults: string[] } {
 	const reg = parseRegister(texts.register, texts.keys);
 	if (reg.faults.length > 0)
@@ -208,9 +217,9 @@ export function planWrite(
 	const faults = planFaults(reg, plan);
 	if (faults.length > 0) return { faults };
 
-	let n = nextNumber(reg);
+	let k = nextNumber(reg, issue);
 	const added: Entry[] = (plan.drafts ?? []).map((d) => ({
-		id: `R${n++}`,
+		id: mintedId(issue, k++),
 		...d,
 		status: d.status ?? "in-force",
 	}));

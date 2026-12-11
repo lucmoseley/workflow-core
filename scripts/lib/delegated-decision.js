@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { flagList } = require("./rulings-cli.mts");
-const { ID } = require("./rulings-paths.mts");
+const { ID, ID_FORM } = require("./rulings-paths.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
@@ -80,7 +80,7 @@ function entryFrom(flags) {
 		faults.push("--governs is none, or the paths the decision sets, not both");
 	const supersedes = text("--supersedes");
 	if (supersedes && !ID.test(supersedes))
-		faults.push("--supersedes names a rulings-register entry, R<n>");
+		faults.push(`--supersedes names a rulings-register entry id, ${ID_FORM}`);
 	if (supersedes && governs.includes("none"))
 		faults.push(
 			"--supersedes departs from a register entry, so the decision governs that entry's paths, not none",

@@ -8,6 +8,7 @@ const { spawnOrThrow, spawnRaw } = require("./child-spawn.js");
 const { gitCommonDirOrThrow } = require("./git.js");
 const { asObject, isStrings } = require("./json-shape.mts");
 const { readJsonl } = require("./jsonl.js");
+const { settleRulingsConflicts } = require("./rulings-merge.mts");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
 const { ghJson } = require("./gh.js");
@@ -116,7 +117,7 @@ class GateTimeout extends Error {}
  * @typedef {import("./queue-lander.js").TrackerDroppedRef} TrackerDroppedRef
  * @typedef {import("./queue-lander.js").QueueLanderDeps} QueueLanderDeps
  * @typedef {import("./regenerated-files.js").Regenerated} Regenerated
- * @typedef {{inTree: (args: string[], timeout?: number) => string,
+ * @typedef {{dir: string, inTree: (args: string[], timeout?: number) => string,
  *   gates: (set: "merge") => void}} MergeTree
  */
 
@@ -553,7 +554,7 @@ function queueGit(
 					},
 					(m) => {
 						const failed = mergeFailure(m, inTree, () =>
-							mergeMember(m, { inTree, gates }),
+							mergeMember(m, { dir, inTree, gates }),
 						);
 						if (failed) return failed;
 						const at = inTree(["rev-parse", "HEAD"]).trim();
@@ -764,10 +765,33 @@ function queueGit(
 	}
 
 	/**
+	 * @param {Pick<MergeTree, "dir" | "inTree">} tree
+	 * @returns {boolean}
+	 */
+	function settleConflicts({ dir, inTree }) {
+		const files = readConflictedFiles(inTree);
+		if (files.length === 0) return false;
+		// #7822
+		const left = settleRulingsConflicts(
+			{ root: dir, git: inTree },
+			files,
+			"ours",
+		);
+		const isRegenerated = (/** @type {string} */ f) =>
+			regenerated.has(f) && changedOnBothSides(inTree, f);
+		if (!left.every(isRegenerated)) return false;
+		if (left.length > 0) {
+			inTree(["checkout", "--ours", "--", ...left]);
+			inTree(["add", "--", ...left]);
+		}
+		return true;
+	}
+
+	/**
 	 * @param {Member} m
 	 * @param {MergeTree} tree
 	 */
-	function mergeMember(m, { inTree, gates }) {
+	function mergeMember(m, { dir, inTree, gates }) {
 		try {
 			inTree(
 				[
@@ -781,12 +805,7 @@ function queueGit(
 				mergeTimeoutMs,
 			);
 		} catch (err) {
-			const files = readConflictedFiles(inTree);
-			const settles = (/** @type {string} */ f) =>
-				regenerated.has(f) && changedOnBothSides(inTree, f);
-			if (files.length === 0 || !files.every(settles)) throw err;
-			inTree(["checkout", "--ours", "--", ...files]);
-			inTree(["add", "--", ...files]);
+			if (!settleConflicts({ dir, inTree })) throw err;
 		}
 		if (!isMerging(inTree)) return;
 		gates("merge");

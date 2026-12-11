@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+	fenceBlocks,
 	fenceRun,
 	isFenceClose,
 	isFencedAt,
@@ -37,5 +38,12 @@ describe("markdown-fence", () => {
 		const text = "a\n```\nb\n```\nc";
 		expect(isFencedAt(text, text.indexOf("b"))).toBe(true);
 		expect(isFencedAt(text, text.indexOf("c"))).toBe(false);
+	});
+
+	it("bounds each fenced block, an unclosed one marked open", () => {
+		expect(fenceBlocks(["a", "```", "b", "```", "~~~", "c"])).toEqual([
+			{ start: 1, end: 3, closed: true },
+			{ start: 4, end: 5, closed: false },
+		]);
 	});
 });

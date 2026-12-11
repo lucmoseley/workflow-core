@@ -47,3 +47,17 @@ describe("readImportedFiles: an import inside a code span is no import", () => {
 		expect(imported(`x \`\`\`${" @a".repeat(LONG)}\`\` @b`)).toEqual(["b"]);
 	});
 });
+
+describe("readImportedFiles: an import inside a fence is no import", () => {
+	it.each([
+		["```\n@a\n```\n@b", ["b"]],
+		["- ```\n  @a\n  ```\n@b", ["b"]],
+		["```\n@a\n``` x\n@b\n```\n@c", ["c"]],
+		["```a`b\n@a", ["a"]],
+		["~~~\n@a\n```\n@b\n~~~\n@c", ["c"]],
+		["    ```\n@a\n    ```\n@b", ["b"]],
+		["\t```\n@a\n\t```\n@b", ["b"]],
+	])("reads %j as importing %j", (text, files) => {
+		expect(imported(text)).toEqual(files);
+	});
+});
