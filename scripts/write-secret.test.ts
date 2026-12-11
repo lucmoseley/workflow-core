@@ -818,7 +818,7 @@ describe("write-secret", () => {
 		]);
 	});
 
-	const runConcurrently = (names: string[], xdg: string) =>
+	const runConcurrently = (names: string[]) =>
 		Promise.all(
 			names.map(
 				(name) =>
@@ -828,7 +828,7 @@ describe("write-secret", () => {
 							[SCRIPT, name],
 							{
 								cwd: host,
-								env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }, xdg),
+								env: buildIsolatedEnv({ CLAUDE_PROJECT_DIR: host }),
 								stdio: ["pipe", "ignore", "ignore"],
 							},
 						);
@@ -838,14 +838,12 @@ describe("write-secret", () => {
 			),
 		);
 
-	// guess, #7679: one wave of 4 writers crosses the real lock end to end; the held-lock test below proves it is taken
-	const Writers = ["K1", "K2", "K3", "K4"];
+	// guess, #7679: one wave of 4, measured 828 ms in a 15.0 s file run at load 28
+	const Keys = ["K1", "K2", "K3", "K4"];
 
 	it("keeps every key when runs write at once (#3539)", async () => {
-		expect(await runConcurrently(Writers, config)).toEqual(
-			Writers.map(() => 0),
-		);
-		for (const name of Writers)
+		expect(await runConcurrently(Keys)).toEqual(Keys.map(() => 0));
+		for (const name of Keys)
 			expect(readEnvFileValue(store(), name)).toBe(
 				`${name.toLowerCase()}-value`,
 			);
