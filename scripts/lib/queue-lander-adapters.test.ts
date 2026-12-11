@@ -1,5 +1,5 @@
 // @vitest-environment node
-// measured 19.9 s alone at load 9-18, #7782
+// #7782
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
