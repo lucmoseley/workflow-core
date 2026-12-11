@@ -772,7 +772,9 @@ describe("guard-plugin-gap.js checks that the hook shims resolve a core (#1839)"
 			first = false;
 			return real() + extra;
 		});
-		onTestFinished(() => vi.restoreAllMocks());
+		onTestFinished(() => {
+			vi.restoreAllMocks();
+		});
 	};
 
 	it("WARNs where git hangs, not the FAIL a lookup that finds no core prints (#7394)", () => {
