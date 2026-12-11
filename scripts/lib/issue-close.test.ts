@@ -224,6 +224,27 @@ describe("the close it denies", () => {
 		expect(calls.every((c) => c.startsWith("issue view 12 "))).toBe(true);
 	});
 
+	it("denies a close naming the issue by URL, reading the URL's repo over any -R (#7680)", () => {
+		const url = "https://github.com/acme/tracker/issues/12";
+		for (const command of [
+			`gh issue close ${url} --comment done`,
+			`gh issue close "${url}"`,
+			`gh issue close ${url} -R other/repo`,
+			`gh -R other/repo issue close ${url}`,
+		]) {
+			calls = [];
+			expect(verdict(command), command).toBe("deny");
+			expect(calls.length, command).toBeGreaterThan(0);
+			expect(
+				calls.every(
+					(c) =>
+						c.startsWith("issue view 12 ") && c.endsWith("--repo acme/tracker"),
+				),
+				command,
+			).toBe(true);
+		}
+	});
+
 	it("reads a --duplicate-of value as the duplicate, not a second issue closed (#2920)", () => {
 		expect(verdict("gh issue close 5 --duplicate-of 999")).toBe("deny");
 		expect(verdict("gh issue close --duplicate-of 999 5")).toBe("deny");
@@ -1735,6 +1756,7 @@ describe("the fail-opens it records", () => {
 		for (const command of [
 			"gh issue close $ISSUE",
 			'gh issue close "$ISSUE"',
+			"gh issue close acme/tracker#12",
 		]) {
 			faults = [];
 			expect(verdict(command), command).toBe("allow");

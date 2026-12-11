@@ -460,18 +460,20 @@ function probeEvidence(before, after) {
 	return { evidence, grownSubs, busy };
 }
 
+/** @typedef {{badArgs: string} | {refuse: string}} HolderRefusal */
+
 /**
  * @param {ParsedArgs} args
  * @param {string[]} dirs
  * @param {Listing} listing
  * @param {{cmd: string, ports: RescuePorts}} how
- * @returns {{sessionId: string, issue: number | null} | {refuse: string, usage?: true}}
+ * @returns {{sessionId: string, issue: number | null} | HolderRefusal}
  */
 function resolveHolder(args, dirs, listing, { cmd, ports }) {
 	const me = fromEnv(ports.env) ?? "";
 	const issue = args.issue === undefined ? null : Number(args.issue);
 	if (issue !== null && !(Number.isInteger(issue) && issue > 0))
-		return { refuse: "--issue takes an issue number", usage: true };
+		return { badArgs: "--issue takes an issue number" };
 
 	if (typeof args.session !== "string" || !args.session)
 		return holderOfIssue(issue, me, cmd, dirs);
@@ -504,15 +506,12 @@ function resolveHolder(args, dirs, listing, { cmd, ports }) {
  * @param {string} me
  * @param {string} cmd
  * @param {string[]} dirs
- * @returns {{sessionId: string, issue: number} | {refuse: string, usage?: true}}
+ * @returns {{sessionId: string, issue: number} | HolderRefusal}
  */
 function holderOfIssue(issue, me, cmd, dirs) {
 	const claims = require("./arbiter-issue-claims");
 	if (issue === null)
-		return {
-			refuse: `${cmd} needs --issue <n> or --session <id>`,
-			usage: true,
-		};
+		return { badArgs: `${cmd} needs --issue <n> or --session <id>` };
 	const claimed = claims
 		.readIssueClaims(issue)
 		.map((e) => e.record?.sessionId ?? "")
@@ -604,7 +603,7 @@ function addListedMatches(full, id, listing) {
  * @param {string} sessionId
  * @param {Set<number>} held
  * @param {{cmd: string, gh: GhRun}} how
- * @returns {{sessionId: string, issue: number} | {refuse: string, usage?: true}}
+ * @returns {{sessionId: string, issue: number} | HolderRefusal}
  */
 function onlyOpenClaim(id, sessionId, held, { cmd, gh }) {
 	const tickets = [...held].map((n) => `#${n}`).join(", ");
@@ -700,8 +699,8 @@ async function sampleHolder(io, args, { cmd, usage }, ports) {
 	const oracle = { run: ports.oracle };
 	const first = listedAgents(oracle);
 	const who = resolveHolder(args, dirs, first, { cmd, ports });
+	if ("badArgs" in who) return refuseUsage(io, usage, who.badArgs);
 	if ("refuse" in who) {
-		if (who.usage) return refuseUsage(io, usage, who.refuse);
 		io.err(`rescue-sessions: ${who.refuse}\n`);
 		return io.exit(2);
 	}

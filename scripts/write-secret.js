@@ -54,12 +54,21 @@ const USAGE = `usage: write-secret.js <NAME>
 /**
  * @param {string} file
  * @param {string} why
- * @param {number} status
- * @returns {number}
+ * @returns {1}
  */
-function refuse(file, why, status) {
+function fail(file, why) {
 	writeFd(2, `${refusalText(file, why)}\n`);
-	return status;
+	return 1;
+}
+
+/**
+ * @param {string} file
+ * @param {string} why
+ * @returns {2}
+ */
+function refuse(file, why) {
+	writeFd(2, `${refusalText(file, why)}\n`);
+	return 2;
 }
 
 /**
@@ -75,14 +84,13 @@ function refusalText(file, why) {
  * @param {string} what
  * @param {string} why
  * @param {string} [fix]
- * @returns {number}
+ * @returns {1}
  */
-function refuseLoose(file, what, why, fix) {
+function failLoose(file, what, why, fix) {
 	const dir = path.dirname(file);
-	return refuse(
+	return fail(
 		file,
 		`${what} ${why}, so another user could read or swap the file. ${fix ?? `Make ${dir} yours with no access for anyone else (\`chmod 700\`), on a filesystem that keeps modes, then re-run.`}`,
-		1,
 	);
 }
 
@@ -97,38 +105,33 @@ function dirRefusal(file) {
 	const dir = path.dirname(file);
 	const above = swappableAbove(dir);
 	if (above !== null) {
-		return refuse(
+		return fail(
 			file,
 			`${above.dir}, above its directory, ${above.why}, so another user could swap the directory for one of theirs. Point XDG_CONFIG_HOME at a directory on a local filesystem whose every parent is yours or root's and writable by no one else, then re-run.`,
-			1,
 		);
 	}
 	const isDir = isDirectory(dir);
 	const decided = isDir ? mountAccessWhy(dir) : null;
 	if (decided !== null) {
-		return refuseLoose(file, `its directory ${dir}`, decided, USE_LOCAL_FS);
+		return failLoose(file, `its directory ${dir}`, decided, USE_LOCAL_FS);
 	}
 	const denied = searchFaultCode(dir);
 	if (denied !== null) {
-		return refuse(
+		return fail(
 			file,
 			`its directory ${dir} cannot be searched (${denied}), so no file in it can be read or written. Give yourself access (\`chmod 700 ${dir}\`), then re-run.`,
-			1,
 		);
 	}
 	const tree = findEnclosingTree(dir);
 	if (tree !== null) {
-		return refuse(
+		return fail(
 			file,
 			`it lies in the git working tree at ${tree}, so a commit there could take it. Point XDG_CONFIG_HOME at a directory in no working tree, then re-run.`,
-			1,
 		);
 	}
 	if (!isDir) return null;
 	const loose = looseWhy(dir);
-	return loose === null
-		? null
-		: refuseLoose(file, `its directory ${dir}`, loose);
+	return loose === null ? null : failLoose(file, `its directory ${dir}`, loose);
 }
 
 /**
@@ -487,7 +490,7 @@ function readSecrets(file) {
 function encodingRefusal(file) {
 	try {
 		const read = readSecrets(file);
-		return "why" in read ? refuse(file, read.why, 1) : null;
+		return "why" in read ? fail(file, read.why) : null;
 	} catch {
 		return null;
 	}
@@ -592,25 +595,22 @@ function upsertEnv(file, name, raw, fromTerminal) {
 		return refuse(
 			file,
 			"the value is not valid UTF-8, or holds a NUL byte or U+FFFD, which the file could not carry intact. Re-run and give it as UTF-8 text.",
-			2,
 		);
 	}
 	const trimmed = raw.trim();
 	if (trimmed === "") {
-		return refuse(file, emptyWhy(name, hostRoot(), fromTerminal), 2);
+		return refuse(file, emptyWhy(name, hostRoot(), fromTerminal));
 	}
 	if (PEM_HEADER.test(trimmed)) {
 		return refuse(
 			file,
 			"the value is only the first line of a PEM key, which one line cannot carry. Re-run and give the whole key base64-encoded onto one line.",
-			2,
 		);
 	}
 	if (parseEnvLine(`${name}=${trimmed}`)?.raw !== trimmed) {
 		return refuse(
 			file,
 			"the value holds a line break (CR, LF, U+2028 or U+2029), which one line cannot carry. Re-run and give it on one line.",
-			2,
 		);
 	}
 	const value = quoteValue(trimmed);
@@ -618,7 +618,6 @@ function upsertEnv(file, name, raw, fromTerminal) {
 		return refuse(
 			file,
 			"the value holds a single quote as well as #, $, a backtick or a quote at an end, which no .env quoting reads back intact. Store it elsewhere, or rotate to a value without them.",
-			2,
 		);
 	}
 	return storeValue(file, name, value);
@@ -634,10 +633,9 @@ function ignoreRefusal(file) {
 		ignoreStore(dir);
 		return null;
 	} catch (e) {
-		return refuse(
+		return fail(
 			file,
 			`${path.join(dir, ".gitignore")} could not be made to hold \`*\` (${caught(e).code ?? "error"}), so a bare dotfiles repository's \`add\` could take the file. Replace it with a regular file, then re-run.`,
-			1,
 		);
 	}
 }
@@ -657,10 +655,9 @@ function storeValue(file, name, value) {
 		fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 		locked = waitForLock(lock);
 		if (!locked) {
-			return refuse(
+			return fail(
 				file,
 				`another write-secret run (pid ${lock.holder() ?? "unknown"}) has held ${file}.lock for ${LOCK_WAIT_MS / 1000}s. Re-run once it finishes.`,
-				1,
 			);
 		}
 		// #3539
@@ -670,13 +667,12 @@ function storeValue(file, name, value) {
 		if (unignored !== null) return unignored;
 
 		const read = readSecrets(file);
-		if ("why" in read) return refuse(file, read.why, 1);
+		if ("why" in read) return fail(file, read.why);
 		const next = upsert(read.text, name, value);
 		if ("brokenLine" in next) {
-			return refuse(
+			return fail(
 				file,
 				`line ${next.brokenLine} assigns ${name} across a line break (CR, U+2028 or U+2029) that no reader reads past, so its old value would stay in the file. Fix that line by hand, then re-run.`,
-				1,
 			);
 		}
 		writeFileAtomic(file, next.text, {
@@ -689,18 +685,16 @@ function storeValue(file, name, value) {
 		replaced = next.replaced;
 	} catch (e) {
 		if (e instanceof LooseAside)
-			return refuseLoose(file, "the file as written", e.message);
+			return failLoose(file, "the file as written", e.message);
 		if (e instanceof NotALock) {
-			return refuse(
+			return fail(
 				file,
 				`${file}.lock is not a regular file, so it is no lock any run can take. Remove it by hand, then re-run.`,
-				1,
 			);
 		}
-		return refuse(
+		return fail(
 			file,
 			`it could not be written (${caught(e).code ?? "error"}). Check it is a regular file you can write, then re-run.`,
-			1,
 		);
 	} finally {
 		if (locked) lock.release();
@@ -771,10 +765,9 @@ function main(argv) {
 	const refused = dirRefusal(file);
 	if (refused !== null) return refused;
 	if (isSymlink(file)) {
-		return refuse(
+		return fail(
 			file,
 			"it is a symlink, whose target may lie in a working tree. Replace it with a regular file, then re-run.",
-			1,
 		);
 	}
 	const unclean = encodingRefusal(file);
@@ -785,16 +778,15 @@ function main(argv) {
 		try {
 			piped = readPiped();
 		} catch (e) {
-			return refuse(
+			return fail(
 				file,
 				`stdin could not be read (${caught(e).code ?? "error"}). Re-run in your own terminal.`,
-				1,
 			);
 		}
 		return upsertEnv(file, name, piped, false);
 	}
 	if (!writeFd(2, `Value for ${name} (typing hidden, Enter to finish): `))
-		return refuse(file, "its prompt could not be shown (EPIPE).", 1);
+		return fail(file, "its prompt could not be shown (EPIPE).");
 	return readHidden(process.stdin).then(
 		(raw) => {
 			writeFd(2, "\n");
@@ -803,7 +795,7 @@ function main(argv) {
 		(e) => {
 			try {
 				writeFd(2, "\n");
-				return refuse(file, caught(e).message, 2);
+				return refuse(file, caught(e).message);
 			} catch (w) {
 				if (caught(w).code !== "EIO") throw w;
 				return 2;
