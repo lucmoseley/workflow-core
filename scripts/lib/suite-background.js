@@ -11,6 +11,7 @@ const {
 	BASH_SPACE,
 	asWritten,
 	backgroundPlaces,
+	behindUnknownHead,
 	chainAt,
 	commandFallback,
 	isBareRedirect,
@@ -22,7 +23,6 @@ const {
 	placeSegments,
 	reemit,
 	typedPlaces,
-	unwrap,
 	walkCommands,
 	wordBeforeRedirect,
 } = require("./shell-parse.js");
@@ -301,6 +301,7 @@ const typedWordAt = (cmd, at) => entryAt(cmd.typed, at, "typed word");
  * @property {string[]} leading
  * @property {() => [Run, ...Run[]]} runs
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
+ * @property {import("./shell-parse.js").ScriptNest | null} nest
  * @typedef {Walked & { chain: Chain, textAt: number[] | null }} Judged
  * @typedef {import("./shell-parse.js").Chain} Chain
  * @typedef {{ chain: Chain, to: string, segIdx: number }} Timed
@@ -313,15 +314,84 @@ const typedWordAt = (cmd, at) => entryAt(cmd.typed, at, "typed word");
  * @property {ReturnType<typeof literal>[]} literals
  * @property {string} body
  * @property {import("./shell-parse.js").Parsed} parsedBody
- * @property {ReturnType<typeof findLaunches>} inner
+ * @property {Found} inner
+ * @typedef {import("./shell-parse.js").NestedScript} NestedScript
+ * @typedef {object} Found
+ * @property {boolean} foundSuite
+ * @property {boolean} escaped
+ * @property {boolean} snapshot
+ * @property {Timed[]} timed
+ * @property {{ detached: boolean, edits: TextEdit[] }} detach
+ * @typedef {object} Frame
+ * @property {(cmd: Walked) => void} observe
+ * @property {(cmd: Walked) => boolean} reachesLaunch
+ * @property {() => Found} found
  */
 
+/** @type {Found} */
+const NOTHING_FOUND = {
+	foundSuite: false,
+	escaped: false,
+	snapshot: true,
+	timed: [],
+	detach: { detached: false, edits: [] },
+};
+
 /**
+ * #7754
  * @param {import("./shell-parse.js").Parsed} parsed
  * @param {Ctx} ctx
  * @param {import("./suite-launch.js").RunLaunchPorts} portsOf
  */
 function findLaunches(parsed, ctx, portsOf) {
+	/** @type {Map<import("./shell-parse.js").Parsed, Frame>} */
+	const frames = new Map();
+	/** @type {Map<Walked, NestedScript[]>} */
+	const opened = new Map();
+	/** @param {Walked} cmd */
+	const openedBy = (cmd) => opened.get(cmd) ?? [];
+	/** @param {import("./shell-parse.js").Parsed} at @returns {Frame} */
+	const frameAt = (at) => {
+		const known = frames.get(at);
+		if (known) return known;
+		const frame = buildFrame(at, ctx, { portsOf, openedBy, frameAt });
+		frames.set(at, frame);
+		return frame;
+	};
+	/** @param {Walked} cmd */
+	const frameOf = (cmd) => frameAt(cmd.nest?.script.parsed ?? parsed);
+	const fell = walkCommands(parsed, noop, {
+		...ctx,
+		judged: (cmd) => frameOf(cmd).reachesLaunch(cmd),
+		observe: (cmd) => {
+			if (cmd.nest !== null) noteOpened(opened, cmd.nest.script);
+			frameOf(cmd).observe(cmd);
+		},
+		descend: { literalOnly: true },
+	});
+	return { fell, ...(frames.get(parsed)?.found() ?? NOTHING_FOUND) };
+}
+
+/**
+ * @param {Map<Walked, NestedScript[]>} opened
+ * @param {NestedScript} script
+ */
+function noteOpened(opened, script) {
+	const scripts = opened.get(script.by) ?? [];
+	opened.set(script.by, scripts);
+	if (!scripts.some((known) => known.parsed === script.parsed))
+		scripts.push(script);
+}
+
+/**
+ * @param {import("./shell-parse.js").Parsed} parsed
+ * @param {Ctx} ctx
+ * @param {{ portsOf: import("./suite-launch.js").RunLaunchPorts,
+ *   openedBy: (cmd: Walked) => NestedScript[],
+ *   frameAt: (parsed: import("./shell-parse.js").Parsed) => Frame }} with
+ * @returns {Frame}
+ */
+function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	const text = parsed.subject;
 	const { spans, chains } = parsed;
 	const places = typedPlaces(parsed);
@@ -331,8 +401,14 @@ function findLaunches(parsed, ctx, portsOf) {
 	let escaped = false;
 	let snapshot = true;
 	let detached = false;
-	/** @type {import("./shell-parse.js").RefusedCommand | null} */
-	let innerFell = null;
+	/** @type {Walked[]} */
+	const observed = [];
+	/** @type {WeakMap<Walked, { cmd: Walked, offset: number }>} */
+	const origins = new WeakMap();
+	/** @param {Walked} cmd */
+	const originOf = (cmd) => origins.get(cmd) ?? { cmd, offset: 0 };
+	/** @type {Found | null} */
+	let result = null;
 	/** @type {Timed[]} */
 	const timed = [];
 	/** @type {Set<number>} */
@@ -471,20 +547,21 @@ function findLaunches(parsed, ctx, portsOf) {
 	const isDetacherWord = (word, names) =>
 		word !== undefined && names.includes(afterSlash(literal(word, spans).text));
 	/**
+	 * #7754
 	 * @param {Walked} cmd
 	 * @param {ScriptRun} script
-	 * @returns {ScriptRead}
+	 * @returns {ScriptRead | null}
 	 */
-	const parseScriptBody = (cmd, { run, wordIndices }) => {
+	const readScriptBody = (cmd, { run, wordIndices }) => {
+		const origin = originOf(cmd);
+		const key = wordIndices.map((i) => i + origin.offset).join(" ");
+		const nested = openedBy(origin.cmd).find((s) => s.words?.join(" ") === key);
+		if (!nested) return null;
 		const words = wordIndices.flatMap((i) => cmd.words.slice(i, i + 1));
 		const literals = words.map((w) => literal(w, spans));
 		const body = literals.map((l) => l.text).join(" ");
-		const parsedBody = parseCommand(body, ctx.vars);
-		const inner = findLaunches(
-			parsedBody,
-			{ ...ctx, cwds: run.entryDirs(), fallback: cmd.fallback },
-			portsOf,
-		);
+		const parsedBody = nested.parsed;
+		const inner = frameAt(parsedBody).found();
 		return { run, words, wordIndices, literals, body, parsedBody, inner };
 	};
 	/**
@@ -494,8 +571,8 @@ function findLaunches(parsed, ctx, portsOf) {
 	 */
 	const scriptsReachingLaunch = (cmd, runs) =>
 		distinctScripts(runs)
-			.map((script) => parseScriptBody(cmd, script))
-			.filter(({ inner }) => inner.foundSuite || inner.fell !== null);
+			.flatMap((script) => readScriptBody(cmd, script) ?? [])
+			.filter(({ inner }) => inner.foundSuite);
 	/**
 	 * @param {Judged} cmd
 	 * @param {ScriptRead} script
@@ -576,7 +653,6 @@ function findLaunches(parsed, ctx, portsOf) {
 	 */
 	const noteScript = (cmd, script) => {
 		const { inner } = script;
-		innerFell ??= inner.fell;
 		foundSuite ||= inner.foundSuite;
 		snapshot &&= inner.snapshot;
 		noteScriptDetach(cmd, script);
@@ -676,26 +752,18 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @returns {C | null}
 	 */
 	const afterSubstitution = (cmd, first) => {
-		const [named] = first.words;
-		const at = cmd.words.length - first.words.length;
-		if (named === undefined || cmd.words[at] !== named) return null;
-		if (literal(named, spans).known) return null;
-		const rest = cmd.words.slice(at + 1);
-		return {
+		const found = behindUnknownHead({ words: cmd.words, spans }, first);
+		if (found === null) return null;
+		const { runs, offset } = found;
+		const origin = originOf(cmd);
+		const behind = {
 			...cmd,
-			words: rest,
-			typed: cmd.typed.slice(at + 1),
-			runs: () => {
-				const [head, ...tail] = unwrap(rest, spans);
-				/** @param {import("./shell-words.js").Unwrapped} r @returns {Run} */
-				const withFirstsDirs = (r) => ({
-					...r,
-					dirs: first.dirs,
-					entryDirs: first.entryDirs,
-				});
-				return [withFirstsDirs(head), ...tail.map(withFirstsDirs)];
-			},
+			words: cmd.words.slice(offset),
+			typed: cmd.typed.slice(offset),
+			runs: () => runs,
 		};
+		origins.set(behind, { cmd: origin.cmd, offset: origin.offset + offset });
+		return behind;
 	};
 	/**
 	 * #7303
@@ -729,7 +797,8 @@ function findLaunches(parsed, ctx, portsOf) {
 	 * @param {import("./suite-launch.js").Launch} launch
 	 */
 	const isFramedByTypedCommand = (cmd, run, launch) => {
-		if (commandFallback(parsed, cmd.segIdx, ctx.fallback) !== null) return true;
+		const inherited = cmd.nest?.script.by.fallback ?? null;
+		if (commandFallback(parsed, cmd.segIdx, inherited) !== null) return true;
 		const detaches =
 			backgroundPlaces(parsed, chainAt(parsed, cmd.segIdx).head).length > 0 ||
 			run.typedWrappers.some((took) =>
@@ -777,33 +846,45 @@ function findLaunches(parsed, ctx, portsOf) {
 		});
 	const framed = perCommand((/** @type {Walked} */ walked) => {
 		const chain = chainAt(parsed, walked.segIdx);
-		return {
+		const judged = {
 			...walked,
 			chain,
 			textAt: joinPlaces(places, chain, text)?.textAt ?? null,
 		};
+		origins.set(judged, originOf(walked));
+		return judged;
 	});
-	const fell = walkCommands(parsed, (walked) => judge(framed(walked)), {
-		...ctx,
-		judged: reachesLaunch,
-		observe: (walked) => {
+	/** @returns {Found} */
+	const findAll = () => {
+		for (const walked of observed) {
 			if (!chains.has(walked.segIdx)) noteDisown(framed(walked), walked.segIdx);
-		},
-	});
-	const edits = detached
-		? [
-				...drops,
-				...disowns,
-				...[...amps.values()].map((amp) => foregroundAmp(text, amp, disowns)),
-			]
-		: [];
+			if (walked.fallback === null && reachesLaunch(walked))
+				judge(framed(walked));
+		}
+		const edits = detached
+			? [
+					...drops,
+					...disowns,
+					...[...amps.values()].map((amp) => foregroundAmp(text, amp, disowns)),
+				]
+			: [];
+		return {
+			foundSuite,
+			escaped,
+			snapshot,
+			timed,
+			detach: { detached, edits },
+		};
+	};
 	return {
-		fell: fell ?? innerFell,
-		foundSuite,
-		escaped,
-		snapshot,
-		timed,
-		detach: { detached, edits },
+		observe: (cmd) => {
+			observed.push(cmd);
+		},
+		reachesLaunch,
+		found: () => {
+			result ??= findAll();
+			return result;
+		},
 	};
 }
 

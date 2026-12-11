@@ -907,8 +907,10 @@ describe("the fallback path that read each walked command (#7141)", () => {
 
 	it("hands a script's own commands the path that read the script", () => {
 		expect(
-			fallbacks("git push", { fallback: "script-join" }).map(([, f]) => f),
-		).toEqual(["script-join"]);
+			fallbacks(`ls\nx="a\nb"; bash -c 'git push'; echo "\ngit s"`, {
+				descend: {},
+			}),
+		).toContainEqual(["git push", "line-split"]);
 	});
 
 	it("returns a judged command a fallback path read, never handing it to fn", () => {

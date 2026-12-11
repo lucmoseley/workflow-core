@@ -4480,6 +4480,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {ScriptNest | null} nest
  * @property {boolean} keyword - #7357
  * @property {AliasBindings} aliases
+ * @property {(parsed: Parsed, fn: (cmd: Command) => void, ports: WalkPorts) => RefusedCommand | null} walkInPlace - #7754
  */
 
 /**
@@ -4495,11 +4496,17 @@ function settleWord(word, scope, mode = "split") {
  * @typedef {object} ScriptNest
  * @property {Command} outer
  * @property {RunEnv} env
+ * @property {NestedScript} script
  */
 
 /**
- * #7344
- * @typedef {{ onUnread?: (cmd: Command) => void }} Descend
+ * #7754
+ * @typedef {{ parsed: Parsed, by: Command, words: number[] | null }} NestedScript
+ */
+
+/**
+ * #7344 #7754 #7303
+ * @typedef {{ onUnread?: (cmd: Command) => void, literalOnly?: boolean }} Descend
  */
 
 /** @typedef {{ name: string, list: string[] }} ForLoop */
@@ -4518,10 +4525,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {boolean} [bareRedirects]
  * @property {boolean} [bareAssignments]
  * @property {boolean} [typedArgs] - #6827
- * @property {ScopeVars} [callerScope]
- * @property {import("./shell-dirs.js").Dirs} [cwds]
  * @property {{ onSpent: () => void }} [everyPass]
- * @property {FallbackPath | null} [fallback]
  * @property {Descend} [descend]
  * @property {boolean} [keyword] - #7357
  * @property {AliasBindings} [aliases]
@@ -4538,7 +4542,8 @@ function settleWord(word, scope, mode = "split") {
 
 /**
  * #7344
- * @typedef {WalkPorts & { launch?: ScriptLaunch }} NestPorts
+ * @typedef {WalkPorts & { launch?: ScriptLaunch, callerScope?: ScopeVars,
+ *   cwds?: import("./shell-dirs.js").Dirs, fallback?: FallbackPath | null }} NestPorts
  */
 
 /** @type {WalkPorts} */
@@ -6268,7 +6273,7 @@ function walkCommands(parsed, fn, ports) {
 
 /**
  * #7344
- * @typedef {{ outer: Command, wrapperWords: string[], clearsBefore: ReturnType<typeof buildStatementClears>, isSubstituted: () => boolean }} Within
+ * @typedef {{ outer: Command, wrapperWords: string[], clearsBefore: ReturnType<typeof buildStatementClears>, isSubstituted: () => boolean, script: NestedScript }} Within
  */
 
 /**
@@ -6389,6 +6394,18 @@ function walkNest(parsed, fn, ports, within) {
 				nest: nestOf(within, own, scope.spans),
 				keyword: atCommand,
 				aliases: walk.bindings,
+				walkInPlace: (text, visit, inner) =>
+					walkNest(
+						text,
+						visit,
+						{
+							...inner,
+							cwd: cmd.cwd,
+							callerScope: cmd.evalScope(),
+							fallback: cmd.fallback,
+						},
+						null,
+					),
 			};
 			refused = visitDescending(cmd, fn, ports, parsed);
 			if (refused !== null) return;
@@ -6424,6 +6441,7 @@ const nestOf = (within, words, spans) =>
 			wrapperWords: within.wrapperWords,
 			envClears: within.clearsBefore(words, spans),
 		},
+		script: within.script,
 	};
 
 /**
@@ -6437,7 +6455,8 @@ const nestOf = (within, words, spans) =>
 function descendScripts(cmd, fn, ports, parsed) {
 	const { descend } = ports;
 	if (!descend) return null;
-	const scripts = commandScripts(cmd);
+	const scripts =
+		descend.literalOnly === true ? literalScripts(cmd) : commandScripts(cmd);
 	if (scripts.length === 0) return null;
 	if (cmd.fallback !== null && ports.judged !== null)
 		return /** @type {RefusedCommand} */ (cmd);
@@ -6446,8 +6465,9 @@ function descendScripts(cmd, fn, ports, parsed) {
 	for (const script of scripts) {
 		if (script.text === null) continue;
 		const env = nestRun(cmd.nest?.env ?? NO_RUN_ENV, [], script);
+		const inner = parseCommand(script.text, parsed.vars, cmd.spans);
 		const refused = walkNest(
-			parseCommand(script.text, parsed.vars, cmd.spans),
+			inner,
 			fn,
 			{
 				...ports,
@@ -6455,7 +6475,7 @@ function descendScripts(cmd, fn, ports, parsed) {
 				cwds: script.cwds,
 				launch: script.launch,
 				fallback: script.fallback,
-				descend: unread ? {} : descend,
+				descend: unread ? { literalOnly: descend.literalOnly } : descend,
 				keyword: cmd.keyword,
 				aliases: script.aliases,
 			},
@@ -6467,11 +6487,69 @@ function descendScripts(cmd, fn, ports, parsed) {
 					env.wrapperWords.length,
 				),
 				isSubstituted: cmd.isSubstituted,
+				script: { parsed: inner, by: cmd, words: script.words },
 			},
 		);
 		if (refused !== null) return refused;
 	}
 	return null;
+}
+
+/**
+ * #7754
+ * @param {WalkedCommand} cmd
+ * @returns {RunScript[]}
+ */
+function literalScripts(cmd) {
+	/** @type {Map<string, RunScript>} */
+	const byWords = new Map();
+	/** @param {CommandRun} run @param {number} offset */
+	const add = (run, offset) => {
+		const { launched } = run;
+		if (launched === null || launched.wordIndices.length === 0) return;
+		const words = launched.wordIndices.map((i) => i + offset);
+		const key = words.join(" ");
+		if (byWords.has(key)) return;
+		const text = words
+			.flatMap((i) => cmd.words.slice(i, i + 1))
+			.map((w) => literal(w, cmd.spans).text)
+			.join(" ");
+		for (const script of firstRunScript(launched, run, cmd))
+			byWords.set(key, { ...script, text, words });
+	};
+	const runs = cmd.runs();
+	for (const run of runs) add(run, 0);
+	for (
+		let behind = behindUnknownHead(cmd, runs[0]);
+		behind !== null;
+		behind = behindUnknownHead(cmd, behind.runs[0])
+	)
+		for (const run of behind.runs) add(run, behind.offset);
+	return [...byWords.values()];
+}
+
+/**
+ * #7303
+ * @param {Pick<Command, "words" | "spans">} cmd
+ * @param {CommandRun} first
+ * @returns {{ runs: [CommandRun, ...CommandRun[]], offset: number } | null}
+ */
+function behindUnknownHead(cmd, first) {
+	const [named] = first.words;
+	const at = cmd.words.length - first.words.length;
+	if (named === undefined || cmd.words[at] !== named) return null;
+	if (literal(named, cmd.spans).known) return null;
+	const [head, ...tail] = unwrap(cmd.words.slice(at + 1), cmd.spans);
+	/** @param {Unwrapped} run @returns {CommandRun} */
+	const withFirstsDirs = (run) => ({
+		...run,
+		dirs: first.dirs,
+		entryDirs: first.entryDirs,
+	});
+	return {
+		runs: [withFirstsDirs(head), ...tail.map(withFirstsDirs)],
+		offset: at + 1,
+	};
 }
 
 /** @param {WalkedCommand} cmd @returns {RunScript[]} */
@@ -7906,7 +7984,7 @@ function walkGit(parsed, fn, ports, opts) {
 			unwrapped: opts.unwrap ?? false,
 			isDir: ports.isDir,
 		});
-		const fallback = commandFallback(parsed, segIdx, ports.fallback);
+		const fallback = commandFallback(parsed, segIdx, null);
 		for (const git of gits)
 			judgeGit(walk, segment, git, {
 				fn: judging,
@@ -13234,19 +13312,6 @@ function isShellScriptHead(st, spans) {
 
 /**
  * @param {string[]} words
- * @param {string[]} spans
- * @returns {string | null}
- */
-function wrapperScript(words, spans) {
-	const [first] = words;
-	if (first === undefined) return null;
-	const st = buildStrip(buildBareRun(words), [], []);
-	stripOne(st, first, [...spans]);
-	return st.script;
-}
-
-/**
- * @param {string[]} words
  * @returns {Unwrapped}
  */
 const buildBareRun = (words) => ({
@@ -13298,6 +13363,7 @@ const buildStrip = (
 	envClears: [...run.envClears],
 	keepsEnv: false,
 	preserved: [],
+	unitOptions: [],
 	scriptVars: run.scriptVars,
 	scriptEnv: run.scriptEnv,
 	stdin,
@@ -13346,6 +13412,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {EnvClear[]} envClears
  * @property {boolean} keepsEnv
  * @property {string[]} preserved
+ * @property {string[]} unitOptions
  * @property {string[]} wrapperWords
  * @property {Chdir[]} chdirs
  * @property {string[]} unread
@@ -14037,11 +14104,31 @@ function sweepFlags(st, wrapper, spans) {
 function sweepWrapperFlags(st, wrapper, spans) {
 	st.keepsEnv = false;
 	st.preserved = [];
+	st.unitOptions = [];
 	if (!sweepFlags(st, wrapper, spans)) return false;
+	if (wrapper === WRAPPERS.get("systemd-run")) noteUnitStart(st);
 	if (wrapper !== WRAPPERS.get("sudo")) return true;
 	if (st.keepsEnv) st.unplacedReset = true;
 	else clearEnv(st, null, { except: st.preserved, possible: true });
 	return true;
+}
+
+/**
+ * A service unit's WorkingDirectory defaults to / or, under --user, home:
+ * https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html
+ * @param {Strip} st
+ */
+function noteUnitStart(st) {
+	/** @param {string} name */
+	const has = (name) => st.unitOptions.includes(name);
+	if (has("--scope")) return;
+	clearEnv(st, null, { possible: true });
+	if (has("-d") || has("--same-dir") || has("--working-directory")) return;
+	st.chdirs.push(
+		has("--user")
+			? { dir: "$HOME", read: false, holds: "always" }
+			: { dir: "/", read: true, holds: "always" },
+	);
 }
 
 /**
@@ -14090,6 +14177,7 @@ const isExecEnvClearOption = ({ name }) => name === "-c";
 function takeOption(st, wrapper, option, { read, valueAt }) {
 	const { kind, name, value } = option;
 	if (kind === "dangling") return false;
+	if (wrapper === WRAPPERS.get("systemd-run")) st.unitOptions.push(name);
 	noteEnvOption(st, wrapper, option, read);
 	if (wrapper.command === "sh-string" && (name === "-x" || name === "--exec"))
 		st.execs = true;
@@ -14394,6 +14482,7 @@ function scriptInVariable(launched, cmd) {
  * @property {ScriptLaunch} launch
  * @property {boolean} unread
  * @property {AliasBindings | undefined} aliases
+ * @property {number[] | null} words
  */
 
 /** @typedef {ScriptContext & { text: string }} ReadScript */
@@ -14408,7 +14497,7 @@ function scriptInVariable(launched, cmd) {
  * @returns {RunScript[]}
  */
 function firstRunScript(launched, run, cmd) {
-	const { entry } = launched;
+	const { entry, wordIndices } = launched;
 	const env = nestRun(NO_RUN_ENV, cmd.leading, entry);
 	return [
 		{
@@ -14420,6 +14509,7 @@ function firstRunScript(launched, run, cmd) {
 			...env,
 			cwds: run.entryDirs(),
 			launch: entry.launch,
+			words: wordIndices.length > 0 ? wordIndices : null,
 		},
 	];
 }
@@ -14481,6 +14571,7 @@ function aliasScripts(cmd) {
 		fallback: cmd.fallback,
 		...nestRun(NO_RUN_ENV, cmd.leading, NO_RUN_ENV),
 		cwds: cmd.cwds,
+		words: null,
 	};
 	const aliases = withoutAlias(cmd.aliases, head);
 	return bodies.map((text) => ({
@@ -14535,7 +14626,7 @@ function withoutAlias(bindings, name) {
 /** @param {CommandRun} run @param {Command} cmd */
 function buildRunContext(run, cmd) {
 	const env = nestRun(NO_RUN_ENV, cmd.leading, run);
-	return { fallback: cmd.fallback, ...env, cwds: run.dirs() };
+	return { fallback: cmd.fallback, ...env, cwds: run.dirs(), words: null };
 }
 
 /**
@@ -14592,17 +14683,15 @@ const commitPathsArgs = (cmd) =>
 
 module.exports = {
 	unwrap,
+	behindUnknownHead,
 	isMarkSegment,
 	commandHead,
 	unredirectedWords,
 	buildSegmentPlace,
 	unwrapArgv,
-	wrapperScript,
 	gitWords,
 	ghWords,
 	settledWordText,
-	evalText,
-	literalSettlers,
 	ghRuns,
 	commitPathsArgs,
 	parseCommand,

@@ -666,6 +666,7 @@ const INTERPRETER_FLAGS = {
 	sh: SHELL_FLAGS,
 	dash: SHELL_FLAGS,
 	zsh: SHELL_FLAGS,
+	ksh: SHELL_FLAGS,
 };
 
 const SHELLS = Object.keys(INTERPRETER_FLAGS).filter(
@@ -986,6 +987,14 @@ const WRAPPERS = new Map([
 		),
 	],
 	["taskset", buildGrammar("", "all-tasks pid cpu-list", { positionals: 1 })],
+	[
+		"systemd-run",
+		buildGrammar(
+			"-u -p -E -H -M --unit --property --description --slice --service-type --uid --gid --nice --working-directory --setenv --host --machine --on-active --on-boot --on-startup --on-unit-active --on-unit-inactive --on-calendar --path-property --socket-property --timer-property --expand-environment --background --json",
+			"no-ask-password scope slice-inherit remain-after-exit send-sighup same-dir pty pipe shell quiet verbose on-clock-change on-timezone-change no-block wait collect user system ignore-failure",
+			{ chdir: "--working-directory" },
+		),
+	],
 	[
 		"watch",
 		buildGrammar(

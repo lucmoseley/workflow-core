@@ -1,10 +1,8 @@
 const {
 	commandHead,
-	evalText,
 	isBareRedirect,
 	isMarkSegment,
 	isRedirectOpener,
-	literalSettlers,
 	operatorAfter,
 	parseCommand,
 	buildSegmentPlace,
@@ -12,8 +10,8 @@ const {
 	typedPlaces,
 	unmask,
 	unwrap,
+	walkCommands,
 	walkStart,
-	wrapperScript,
 } = require("./shell-parse.js");
 const { fallbackDeny } = require("./guard-verdict.js");
 const {
@@ -52,7 +50,7 @@ const BUSY_BODY = [
 
 const LOOPS = ["while", "until", "for", "select"];
 
-const SHELLS = [...SHELL_NAMES, "ksh"];
+const SHELLS = SHELL_NAMES;
 
 const SCRIPT_WRAPPERS = [...WRAPPERS]
 	.filter(([, grammar]) => "command" in grammar)
@@ -71,7 +69,7 @@ const RELEVANT = [
 	...SHELLS,
 ];
 
-const CAP_WRAPPERS = ["taskset"];
+const CAP_WRAPPERS = ["systemd-run", "taskset"];
 
 const SINKS = ["cat", "tee", "dd", "pv"];
 
@@ -117,6 +115,8 @@ const SHELL_VALUE_FLAGS = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"];
  * @property {FallbackRead} [fell]
  * @typedef {{ segment: string, spans: string[],
  *   fallback: import("./shell-parse.js").FallbackPath }} FallbackRead
+ * @typedef {import("./shell-parse.js").Parsed} Parsed
+ * @typedef {(parsed: Parsed, segIdx: number) => Parsed[]} Opened
  */
 
 /**
@@ -261,6 +261,45 @@ function cappedTaskset(words, spans, scan) {
 }
 
 /**
+ * #7754
+ * @param {Parsed} root
+ * @param {CpuLoadContext} ctx
+ * @returns {Opened}
+ */
+function openedScripts(root, ctx) {
+	/** @type {Map<Parsed, Map<number, Parsed[]>> | null} */
+	let opened = null;
+	return (parsed, segIdx) => {
+		opened ??= walkOpened(root, ctx);
+		return opened.get(parsed)?.get(segIdx) ?? [];
+	};
+}
+
+/**
+ * @param {Parsed} root
+ * @param {CpuLoadContext} ctx
+ */
+function walkOpened(root, ctx) {
+	/** @type {Map<Parsed, Map<number, Parsed[]>>} */
+	const opened = new Map();
+	walkCommands(
+		root,
+		({ nest }) => {
+			if (nest === null) return;
+			const { parsed, by } = nest.script;
+			const at = by.nest?.script.parsed ?? root;
+			const bySegment = opened.get(at) ?? new Map();
+			opened.set(at, bySegment);
+			const scripts = bySegment.get(by.segIdx) ?? [];
+			bySegment.set(by.segIdx, scripts);
+			if (!scripts.includes(parsed)) scripts.push(parsed);
+		},
+		{ ...ctx, judged: null, descend: {} },
+	);
+	return opened;
+}
+
+/**
  * @param {string} text
  * @param {number} depth
  * @param {string} where
@@ -268,7 +307,28 @@ function cappedTaskset(words, spans, scan) {
  */
 function scanText(text, depth, where, scan) {
 	if (depth >= MAX_DEPTH) return null;
-	return scanSubject(text, depth, where, scan);
+	const parsed = parseCommand(text, scan.ctx.vars);
+	return scanSubject(parsed, depth, where, {
+		scan,
+		opened: openedScripts(parsed, scan.ctx),
+	});
+}
+
+/**
+ * @param {At} at
+ * @param {Scan} scan
+ * @returns {Verdict | null}
+ */
+function scanOpened(at, scan) {
+	if (at.depth + 1 >= MAX_DEPTH) return null;
+	for (const parsed of at.scripts()) {
+		const verdict = scanSubject(parsed, at.depth + 1, at.where, {
+			scan,
+			opened: at.opened,
+		});
+		if (verdict) return verdict;
+	}
+	return null;
 }
 
 /**
@@ -295,7 +355,8 @@ function scanScript(word, spans, depth, scan) {
 const buildGenerator = (where) => ({ kind: "generator", where });
 
 /**
- * @typedef {{ sep: string, next: string, depth: number, where: string }} At
+ * @typedef {{ sep: string, next: string, depth: number, where: string,
+ *   scripts: () => Parsed[], opened: Opened }} At
  * @typedef {(at: At, words: string[], spans: string[], scan: Scan) =>
  *   Verdict | null} Judge
  */
@@ -345,13 +406,7 @@ const judgeSource = (at, words, spans, scan) =>
 		: null;
 
 /** @type {Judge} */
-function judgeEval(at, words, spans, scan) {
-	const read = evalText({ words, launched: null }, literalSettlers(spans), {
-		keepUnsettled: true,
-	});
-	if (typeof read === "symbol" || read.text === null) return null;
-	return scanText(read.text, at.depth + 1, at.where, scan);
-}
+const judgeEval = (at, _words, _spans, scan) => scanOpened(at, scan);
 
 /**
  * @param {string} w
@@ -392,8 +447,8 @@ function judgeShell(at, words, spans, scan) {
 	const op = shellOperand(words, spans);
 	if (op === null || op.i >= words.length) return null;
 	const { i } = op;
+	if (op.code) return scanOpened(at, scan);
 	const arg = lit(words[i] ?? "", spans).text;
-	if (op.code) return scanText(arg, at.depth + 1, at.where, scan);
 	if (afterSlash(arg) === "bg-run.sh") {
 		if (lit(words[i + 1] ?? "", spans).text !== "run") return null;
 		return judge(at, words.slice(i + 3), spans, scan);
@@ -407,14 +462,12 @@ const judgeScript = (at, words, spans, scan) =>
 
 /** @type {Judge} */
 function judgeScriptWrapper(at, words, spans, scan) {
-	const script = wrapperScript(words, spans);
-	if (script === null)
-		return judgeRuns(at, words, {
-			spans,
-			scan,
-			judged: [...CAP_WRAPPERS, ...SHELLS],
-		});
-	return scanText(script, at.depth + 1, at.where, scan);
+	if (at.scripts().length > 0) return scanOpened(at, scan);
+	return judgeRuns(at, words, {
+		spans,
+		scan,
+		judged: [...CAP_WRAPPERS, ...SHELLS],
+	});
 }
 
 /** @type {Map<string, Judge>} */
@@ -491,8 +544,10 @@ const isRelevant = (words) =>
 
 /**
  * @typedef {{ sep: string, raw: string[], closes: string[], words: string[], caseWord: boolean,
- *   segment: string, fallback: import("./shell-parse.js").FallbackPath | null }} Command
+ *   segment: string, segIdx: number, fallback: import("./shell-parse.js").FallbackPath | null }} Command
  * @typedef {object} ScanState
+ * @property {Parsed} parsed
+ * @property {Opened} opened
  * @property {Command[]} commands
  * @property {string[]} spans
  * @property {number} depth
@@ -534,6 +589,7 @@ function listCommands(parsed) {
 			sep: after.op || "\n",
 			raw,
 			segment,
+			segIdx: i,
 			fallback: parsed.fallbacks[i] ?? null,
 			caseWord: place.caseWord,
 			...loopKeptHead(raw, place),
@@ -595,7 +651,7 @@ function loopWord(st, { sep, closes, words }) {
  * @param {number} idx
  * @returns {At}
  */
-function commandAt(st, { sep, words }, idx) {
+function commandAt(st, { sep, words, segIdx }, idx) {
 	const piped = sep === "|" || sep === "|&";
 	const shown = `${unmask(words.join(" "), st.spans)}${sep === "&" ? " &" : ""}`;
 	const reader = st.commands[idx + 1]?.raw[0] ?? "";
@@ -604,6 +660,8 @@ function commandAt(st, { sep, words }, idx) {
 		next: piped ? afterSlash(reader) : "",
 		depth: st.depth,
 		where: `${shown}${st.suffix}`,
+		scripts: () => st.opened(st.parsed, segIdx),
+		opened: st.opened,
 	};
 }
 
@@ -648,16 +706,17 @@ function scanCommand(st, command, idx) {
 }
 
 /**
- * @param {string} text
+ * @param {Parsed} parsed
  * @param {number} depth
  * @param {string} file
- * @param {Scan} scan
+ * @param {{ scan: Scan, opened: Opened }} with
  * @returns {Verdict | null}
  */
-function scanSubject(text, depth, file, scan) {
-	const parsed = parseCommand(text, scan.ctx.vars);
+function scanSubject(parsed, depth, file, { scan, opened }) {
 	/** @type {ScanState} */
 	const st = {
+		parsed,
+		opened,
 		commands: listCommands(parsed),
 		spans: parsed.spans,
 		depth,
@@ -701,7 +760,7 @@ function decide(command, ctx) {
 	const maxCpus = half || ONE;
 	const maxQuota = BigInt.asIntN(64, maxCpus * HUNDRED);
 	const base = walkStart(ctx);
-	const verdict = scanSubject(command, 0, "", {
+	const verdict = scanText(command, 0, "", {
 		maxCpus,
 		maxQuota,
 		base,
