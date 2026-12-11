@@ -37,6 +37,9 @@ const { SIGNATURE_LABEL } = require("./signature-label");
 const { canonicalJson } = require("./canonical-json");
 const { parseCauseShas } = require("./cause-line");
 const { SHA_SHAPE } = require("./git.js");
+const { RENDERED_FROM, sortedReleaseTags } = require("./release-tag-shape.mts");
+const { compareVersions, parseTag } = require("./compare-versions.js");
+const { readJson, readText } = require("./file-read.js");
 
 const DAY_MS = 86_400_000;
 // guess, #4796
@@ -72,6 +75,7 @@ const DROP_BARS = [
 ];
 // guess, #4796
 const START_PROBE_BYTES = 65_536;
+const GITHUB_PAGE_MAX = 100;
 
 /**
  * @typedef {import("./fault-signature").Signature} Signature
@@ -86,7 +90,10 @@ const START_PROBE_BYTES = 65_536;
  *   comments?: Array<{body: string}>}} IssueRow
  * @typedef {{followOns: string[], reverts: string[]}} Guardrails
  * @typedef {"waiting" | "keep" | "extend" | "unwind"} Verdict
+ * @typedef {{tag: string, at: number}} Release
+ * @typedef {{tracker: string, plugin: string, release: Release}} Shipping
  * @typedef {{finding: string, fixSha: string | null, fixAt: string | null,
+ *   release: {tag: string, at: string} | null,
  *   window: {start: string, end: string} | null, sessions: number | null,
  *   observed: number | null, expected: number | null,
  *   guardrails: Guardrails | null, verdict: Verdict, unwindIssue: null,
@@ -211,7 +218,9 @@ function readMain(reader, codeRepo, sinceMs, nowMs) {
 		commits: `${codeRepo} main unread: ${why}`,
 	});
 	const r = retryingOnceSync(() =>
-		reader.ghApiSlurp([`${at}&since=${iso(sinceMs)}&per_page=100`]),
+		reader.ghApiSlurp([
+			`${at}&since=${iso(sinceMs)}&per_page=${GITHUB_PAGE_MAX}`,
+		]),
 	);
 	if (!r.ok) return unread(r.error);
 	const rows = r.out.map(asCommit);
@@ -254,27 +263,24 @@ function kindOf(paths) {
 function buildReadPathsKind(reader, codeRepo, failures) {
 	/** @type {Map<string, PathsRead>} */
 	const seen = new Map();
-	return (c) => {
-		const known = seen.get(c.sha);
-		if (known !== undefined) return known;
-		const paths = readOrWhy(
-			`${codeRepo} ${c.sha.slice(0, 9)}'s paths unread`,
-			() =>
-				reader
-					.run([
-						"api",
-						`repos/${codeRepo}/commits/${c.sha}`,
-						"--jq",
-						".files[].filename",
-					])
-					.split("\n")
-					.filter(Boolean),
-			failures,
-		);
-		const kind = typeof paths === "string" ? { unread: paths } : kindOf(paths);
-		seen.set(c.sha, kind);
-		return kind;
-	};
+	return (c) =>
+		cachedRead(seen, c.sha, () => {
+			const paths = readOrWhy(
+				`${codeRepo} ${c.sha.slice(0, 9)}'s paths unread`,
+				() =>
+					reader
+						.run([
+							"api",
+							`repos/${codeRepo}/commits/${c.sha}`,
+							"--jq",
+							".files[].filename",
+						])
+						.split("\n")
+						.filter(Boolean),
+				failures,
+			);
+			return typeof paths === "string" ? { unread: paths } : kindOf(paths);
+		});
 }
 
 /**
@@ -706,6 +712,7 @@ const waiting = (f, why, more = {}) => ({
 	finding: f.ref,
 	fixSha: null,
 	fixAt: null,
+	release: null,
 	window: null,
 	sessions: null,
 	observed: null,
@@ -751,9 +758,11 @@ function judge({ observed, expected, harm, extendedBefore }) {
 }
 
 /**
- * @typedef {{f: Finding, fix: Commit, guardrails: Guardrails}} Reading
+ * @typedef {{f: Finding, fix: Commit, shipping: Shipping | null,
+ *   guardrails: Guardrails}} Reading
  * @typedef {{issues: Map<string, ReturnType<typeof readFindingIssue>>,
  *   repos: Map<string, Repo>, bugs: Map<string, IssueRow[] | string>,
+ *   readRelease: ReturnType<typeof buildReadRelease>,
  *   nowMs: number, failures: string[]}} Reads
  */
 
@@ -770,19 +779,179 @@ function outranks(a, b) {
 /**
  * @param {Map<string, Repo>} repos
  * @param {{repo: string, number: number}} ref
- * @returns {{fix: Commit, commits: Commit[]} | string | null}
+ * @returns {{fix: Commit, commits: Commit[], repo: Repo} | string | null}
  */
 function latestFix(repos, ref) {
-	/** @type {(FixFound & {commits: Commit[]}) | null} */
+	/** @type {(FixFound & {commits: Commit[], repo: Repo}) | null} */
 	let best = null;
 	for (const repo of repos.values()) {
 		const { commits } = repo;
 		if (typeof commits === "string") continue;
 		const found = fixOf({ ...repo, commits }, ref);
 		if (typeof found === "string") return found;
-		if (found && (!best || outranks(found, best))) best = { ...found, commits };
+		if (found && (!best || outranks(found, best)))
+			best = { ...found, commits, repo };
 	}
-	return best && { fix: best.fix, commits: best.commits };
+	return best && { fix: best.fix, commits: best.commits, repo: best.repo };
+}
+
+/**
+ * @param {string} root
+ * @returns {{plugin: string | null} | {unread: string}}
+ */
+function readPluginName(root) {
+	const file = path.join(root, ".claude-plugin", "plugin.json");
+	const got = readJson(file);
+	if (got.state === "absent") return { plugin: null };
+	if (got.state === "unreadable")
+		return { unread: `${file} will not read (${got.message})` };
+	const name = asObject(got.data)?.name;
+	return typeof name === "string" && name
+		? { plugin: name }
+		: { unread: `${file} names no plugin` };
+}
+
+/**
+ * @template T
+ * @param {Map<string, T>} cache
+ * @param {string} key
+ * @param {() => T} read
+ * @returns {T}
+ */
+function cachedRead(cache, key, read) {
+	if (!cache.has(key)) cache.set(key, read());
+	return /** @type {T} */ (cache.get(key));
+}
+
+/**
+ * #7721
+ * @param {Reader} reader
+ * @param {string[]} failures
+ * @returns {(codeRepo: string, fix: Commit) => Release | null | string}
+ */
+function buildReadRelease(reader, failures) {
+	/** @type {Map<string, string[] | string>} */
+	const tagsOf = new Map();
+	/** @type {Map<string, Commit | string>} */
+	const tagCommits = new Map();
+	/** @type {Map<string, boolean | string>} */
+	const carries = new Map();
+	/** @param {string} codeRepo */
+	const readTags = (codeRepo) =>
+		cachedRead(tagsOf, codeRepo, () =>
+			readOrWhy(
+				`${codeRepo} release tags unread`,
+				() =>
+					sortedReleaseTags(
+						reader
+							.ghApiSlurp([
+								`repos/${codeRepo}/tags?per_page=${GITHUB_PAGE_MAX}`,
+							])
+							.map((t) => String(asObject(t)?.name ?? "")),
+					),
+				failures,
+			),
+		);
+	/** @param {string} codeRepo @param {string} tag */
+	const readTagCommit = (codeRepo, tag) =>
+		cachedRead(tagCommits, `${codeRepo} ${tag}`, () =>
+			readOrWhy(
+				`${codeRepo} ${tag}'s commit unread`,
+				() => {
+					const row = asCommit(
+						reader.ghJson(["api", `repos/${codeRepo}/commits/${tag}`]),
+					);
+					if (!row) throw new Error("no sha or date");
+					return row;
+				},
+				failures,
+			),
+		);
+	/** @param {string} codeRepo @param {Commit} fix @param {Commit} c */
+	const readCarries = (codeRepo, fix, c) => {
+		const tree = RENDERED_FROM.exec(c.message)?.[1] ?? c.sha;
+		return cachedRead(carries, `${codeRepo} ${fix.sha} ${tree}`, () =>
+			readOrWhy(
+				`${codeRepo} ${tree.slice(0, 9)}: whether it carries ${fix.sha.slice(0, 9)} unread`,
+				() =>
+					["ahead", "identical"].includes(
+						reader
+							.run([
+								"api",
+								`repos/${codeRepo}/compare/${fix.sha}...${tree}`,
+								"--jq",
+								".status",
+							])
+							.trim(),
+					),
+				failures,
+			),
+		);
+	};
+	/**
+	 * @param {string} codeRepo
+	 * @param {Commit} fix
+	 * @param {string} tag
+	 * @returns {Release | null | string}
+	 */
+	const carrying = (codeRepo, fix, tag) => {
+		const c = readTagCommit(codeRepo, tag);
+		if (typeof c === "string") return c;
+		if (c.at < fix.at) return null;
+		const carried = readCarries(codeRepo, fix, c);
+		if (typeof carried === "string") return carried;
+		return carried ? { tag, at: c.at } : null;
+	};
+	return (codeRepo, fix) => {
+		const tags = readTags(codeRepo);
+		if (typeof tags === "string") return tags;
+		/** @type {Release | null} */
+		let first = null;
+		for (const tag of [...tags].reverse()) {
+			const release = carrying(codeRepo, fix, tag);
+			if (typeof release === "string") return release;
+			if (!release) break;
+			first = release;
+		}
+		return first;
+	};
+}
+
+/**
+ * @param {string[]} failures
+ * @returns {(file: string, plugin: string) => number[] | null}
+ */
+function buildReadInstalledRelease(failures) {
+	/** @type {Map<string, number[] | null>} */
+	const seen = new Map();
+	return (file, plugin) =>
+		cachedRead(seen, `${plugin} ${file}`, () => {
+			const got = readText(file);
+			if (got.state !== "read") {
+				failures.push(
+					`transcript unreadable: ${file} (${got.state === "absent" ? "absent" : got.message})`,
+				);
+				return null;
+			}
+			const m = new RegExp(
+				`plugins/cache/[^/\\s"'\\\\]+/${escapeRe(plugin)}/(\\d+\\.\\d+\\.\\d+)/`,
+			).exec(got.data);
+			return m?.[1] ? parseTag(m[1]) : null;
+		});
+}
+
+/**
+ * @param {Shipping | null} shipping
+ * @param {Session} s
+ * @param {ReturnType<typeof buildReadInstalledRelease>} readInstalledRelease
+ */
+function hasRunFix(shipping, s, readInstalledRelease) {
+	if (!shipping || s.tracker === null || s.tracker === shipping.tracker)
+		return true;
+	const ran = readInstalledRelease(s.file, shipping.plugin);
+	const shipped = parseTag(shipping.release.tag);
+	if (ran === null || shipped === null) return s.start >= shipping.release.at;
+	return compareVersions(ran, shipped) >= 0;
 }
 
 /**
@@ -831,11 +1000,35 @@ function readFindingIssue(reader, f, failures) {
 }
 
 /**
+ * @param {Repo} repo
+ * @param {Commit} fix
+ * @param {Reads["readRelease"]} readRelease
+ * @param {string[]} failures
+ * @returns {Shipping | null | string}
+ */
+function readShipping(repo, fix, readRelease, failures) {
+	const named = readPluginName(repo.root);
+	if ("unread" in named) {
+		failures.push(named.unread);
+		return named.unread;
+	}
+	const { plugin } = named;
+	if (!plugin) return null;
+	const release = readRelease(repo.codeRepo, fix);
+	if (typeof release === "string") return release;
+	if (!release) return `no ${plugin} release carries the fix yet`;
+	return { tracker: repo.tracker, plugin, release };
+}
+
+/**
  * @param {Finding} f
  * @param {Reads} reads
  * @returns {Outcome | Reading}
  */
-function stageFinding(f, { issues, repos, bugs, nowMs, failures }) {
+function stageFinding(
+	f,
+	{ issues, repos, bugs, readRelease, nowMs, failures },
+) {
 	const issue = issues.get(f.ref);
 	if (typeof issue !== "object") return waiting(f, issue ?? "unread");
 	if (issue.state !== "CLOSED") return waiting(f, "the finding is open");
@@ -849,10 +1042,12 @@ function stageFinding(f, { issues, repos, bugs, nowMs, failures }) {
 	const found = latestFix(repos, f);
 	if (typeof found === "string") return waiting(f, found);
 	if (!found) return waiting(f, "no commit on main cites it");
-	const { fix, commits } = found;
+	const { fix, commits, repo } = found;
 	const fixed = { fixSha: fix.sha, fixAt: iso(fix.at) };
 	const due = fix.at + INTERVAL_DAYS * DAY_MS;
 	if (nowMs < due) return waiting(f, `first reading from ${day(due)}`, fixed);
+	const shipping = readShipping(repo, fix, readRelease, failures);
+	if (typeof shipping === "string") return waiting(f, shipping, fixed);
 	/** @type {string[]} */
 	const followOns = [];
 	for (const [tracker, list] of bugs) {
@@ -863,6 +1058,7 @@ function stageFinding(f, { issues, repos, bugs, nowMs, failures }) {
 	return {
 		f,
 		fix,
+		shipping,
 		guardrails: { reverts: revertsOf(commits, fix), followOns },
 	};
 }
@@ -932,6 +1128,7 @@ function countReadings(
 	const baselines = reading.map((r) =>
 		r.f.baseline ? r.f.baseline : (counted[owed.indexOf(r)] ?? null),
 	);
+	const readInstalledRelease = buildReadInstalledRelease(failures);
 	const takes = reading.map((r, i) => {
 		const base = baselines[i];
 		const rate = base ? rateOf(base) : 0;
@@ -941,7 +1138,12 @@ function countReadings(
 				: Number.POSITIVE_INFINITY;
 		return base
 			? sessions
-					.filter((s) => s.start > r.fix.at && s.start <= nowMs)
+					.filter(
+						(s) =>
+							s.start > r.fix.at &&
+							s.start <= nowMs &&
+							hasRunFix(r.shipping, s, readInstalledRelease),
+					)
 					.slice(0, need)
 			: [];
 	});
@@ -969,8 +1171,20 @@ const NO_COUNTS = { base: null, take: [], hits: null };
  * @param {{extended: Set<string>, nowMs: number, failures: string[]}} at
  * @returns {Outcome}
  */
-function buildOutcome({ f, fix, guardrails }, { base, take, hits }, at) {
-	const fixed = { fixSha: fix.sha, fixAt: iso(fix.at), guardrails };
+function buildOutcome(
+	{ f, fix, shipping, guardrails },
+	{ base, take, hits },
+	at,
+) {
+	const fixed = {
+		fixSha: fix.sha,
+		fixAt: iso(fix.at),
+		release: shipping && {
+			tag: shipping.release.tag,
+			at: iso(shipping.release.at),
+		},
+		guardrails,
+	};
 	if (at.failures.length > 0 || !base || !hits)
 		return waiting(
 			f,
@@ -1238,7 +1452,10 @@ function buildText(r) {
 				? ""
 				: ` observed ${o.observed} vs expected ${o.expected} over ${o.sessions} session(s)`;
 		const fix = o.fixSha ? ` fix ${o.fixSha.slice(0, 9)} ${o.fixAt}` : "";
-		return `  ${o.verdict.padEnd(7)} ${o.finding}${fix}${counts} — ${o.why}`;
+		const release = o.release
+			? ` adopters from ${o.release.tag} ${o.release.at}`
+			: "";
+		return `  ${o.verdict.padEnd(7)} ${o.finding}${fix}${release}${counts} — ${o.why}`;
 	};
 	for (const [title, late] of /** @type {const} */ ([
 		["Verdicts", false],
@@ -1651,6 +1868,7 @@ function review({ root, seats, nowMs, tracker, run }) {
 		issues,
 		repos: byTracker,
 		bugs,
+		readRelease: buildReadRelease(reader, failures),
 		nowMs,
 		failures,
 		extended,
