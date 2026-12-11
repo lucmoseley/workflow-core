@@ -29,6 +29,8 @@ describe("a memory reading is handed the rule", () => {
 		["node -e 'x' && free -m", "the tail of a chain"],
 		["bash -c 'free -m'", "inside a -c string (#7521)"],
 		['eval "free -m"', "inside an eval (#7521)"],
+		["bash <<< 'free -m'", "in a here-string fed to bash (#7766)"],
+		["bash <<'E'\nfree -m\nE", "in a heredoc fed to bash (#7766)"],
 	])("%s — %s", (command) => {
 		expect(decide(command, PORTS)).toEqual(RULE);
 	});

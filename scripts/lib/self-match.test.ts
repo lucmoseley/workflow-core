@@ -63,6 +63,7 @@ describe("pkill by command line is denied", () => {
 		["/usr/bin/pkill -f land.sh", "called by its path"],
 		["bash -c 'pkill -f land.sh'", "inside a -c string (#7521)"],
 		['eval "pkill -f land.sh"', "inside an eval (#7521)"],
+		["bash <<< 'pkill -f land.sh'", "in a script fed on stdin (#7766)"],
 	])("%s — %s", (command) => {
 		expect(verdict(command)).toBe("deny");
 	});
