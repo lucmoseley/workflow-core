@@ -1,5 +1,6 @@
 const NOT_CITATION_BEFORE = "#$&{";
 const REPO_JOINERS = "./";
+const WORD = "A-Za-z0-9_";
 const REPO_JOINER_RE = new RegExp(`[${REPO_JOINERS}]`);
 const CITATION_RE = new RegExp(
 	`(?<![${NOT_CITATION_BEFORE}])#(\\d+)(?!\\w)`,
@@ -64,7 +65,7 @@ const replaceCitations = (text, cited, replace) =>
 
 /** @param {number} n */
 const buildBareCitationGrep = (n) =>
-	`(^|[^[:alnum:]_${REPO_JOINERS}${NOT_CITATION_BEFORE}]|(^|[^[:alnum:]_])[${REPO_JOINERS}]|#[0-9]+[${REPO_JOINERS}])#${n}([^[:alnum:]_]|$)`;
+	`(^|[^${WORD}${REPO_JOINERS}${NOT_CITATION_BEFORE}]|(^|[^${WORD}])[${REPO_JOINERS}]|#[0-9]+[${REPO_JOINERS}])#${n}([^${WORD}]|$)`;
 
 module.exports = {
 	buildBareCitationGrep,
