@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const path = require("node:path");
 const { isBackgroundJob } = require("./job-paths.js");
 const { caught } = require("./caught.js");
@@ -25,7 +26,9 @@ const {
  * "corePaths" | "env" | "input" | "isFile" | "log" | "ruleText" | "session"> & {
  * artefactFile: (description: unknown) => string,
  * claimStem: (session: string, stem: string) => boolean,
+ * hasRoute: (session: string, line: string) => boolean,
  * makeDir: (dir: string) => boolean,
+ * recordRoute: (session: string, line: string) => void,
  * markReviewInFlight: (session: string, atS: number) => void,
  * sessionModel: (session: string) => string,
  * }} RewriteContext
@@ -47,8 +50,65 @@ function takesStem(call) {
 
 /**
  * @typedef {{kind: "deny", deny: string, artefact: string | null}} Refusal
- * @typedef {{kind: "pass", rules: string[], context: string, updatedInput?: Record<string, unknown>}} Passed
+ * @typedef {{kind: "pass", rules: string[], context: string}} Passed
+ * @typedef {{isRouted: (line: string) => boolean, record: (line: string) => boolean}} RouteRecord
  */
+
+// guess (#7536): 16 hex digits make two of one session's dispatch identities clash 1 in ~1.8e19
+const ROUTE_KEY_LENGTH = 16;
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {{burn: boolean, inherited: string}} at
+ * @param {Record<string, unknown>} target
+ */
+function buildRouteLine(call, { burn, inherited }, target) {
+	const key = crypto
+		.createHash("sha256")
+		.update(
+			JSON.stringify([
+				agentTypeOf(call),
+				String(call.description ?? "").trim(),
+				burn,
+				inherited,
+			]),
+		)
+		.digest("hex")
+		.slice(0, ROUTE_KEY_LENGTH);
+	const field = (/** @type {unknown} */ v) => String(v ?? "").trim() || "-";
+	return `${key} ${field(target.model)} ${field(target.effort)}`;
+}
+
+/**
+ * @param {Record<string, unknown>} target
+ * @returns {string}
+ */
+function buildTargetFields(target) {
+	return ["model", "effort"]
+		.flatMap((k) =>
+			typeof target[k] === "string" && target[k] !== ""
+				? [`${k}: ${JSON.stringify(target[k])}`]
+				: [],
+		)
+		.join("\n");
+}
+
+/**
+ * @param {Record<string, unknown>} target
+ * @param {string} reason
+ * @param {Refusal | null} prompt
+ * @returns {Refusal}
+ */
+function buildModelRefusal(target, reason, prompt) {
+	const fields = buildTargetFields(target);
+	const these = fields.includes("\n") ? "these fields" : "this field";
+	const model = `${prompt ? "Also refused" : "Refused"}: the routing file runs this dispatch on other settings. ${reason} Re-send the same call with ${these} as written; a re-send naming them passes unchanged:\n\n\`\`\`\n${fields}\n\`\`\`\n`;
+	return {
+		kind: "deny",
+		artefact: prompt?.artefact ?? null,
+		deny: prompt ? `${prompt.deny}\n${model}` : model,
+	};
+}
 
 // #7369
 /**
@@ -126,7 +186,7 @@ const HOLD_TURN = `This session is a background job: hold the turn on \`${watchC
 
 /**
  * @param {unknown} input
- * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, ownStem: string | null, claim: (stem: string) => boolean, paths?: (text: string) => string, table: ModelTable | null}} opts
+ * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, stem?: string | null, ownStem: string | null, claim: (stem: string) => boolean, routes: RouteRecord, paths?: (text: string) => string, table: ModelTable | null}} opts
  * @returns {null | Refusal | Passed}
  */
 function rewrite(
@@ -140,19 +200,30 @@ function rewrite(
 		stem = null,
 		ownStem,
 		claim,
+		routes,
 		paths = (text) => text,
 		table,
 	},
 ) {
 	if (input === null || typeof input !== "object") return null;
 	const asked = /** @type {Record<string, unknown>} */ (input);
-	let call = asked;
 	/** @type {string[]} */
 	const notes = [];
 	/** @type {string[]} */
 	const rules = [];
 
 	const refusal = buildRefusal(asked, { file, stem, ownStem, paths });
+	const tier = tierDeparture(asked);
+	const remapped = table ? table.remapModel(asked, burn, inherited) : null;
+	const at = { burn, inherited };
+	if (
+		remapped &&
+		!routes.isRouted(buildRouteLine(asked, at, asked)) &&
+		routes.record(buildRouteLine(asked, at, remapped.input))
+	) {
+		const reason = tier ? `${remapped.note} ${tier}` : remapped.note;
+		return buildModelRefusal(remapped.input, reason, refusal);
+	}
 	if (refusal) return refusal;
 	const taken =
 		ownStem !== null && takesStem(asked) && !claim(ownStem)
@@ -160,16 +231,10 @@ function rewrite(
 			: null;
 	if (taken) return taken;
 	notes.push(
-		buildWatchNote(call, watchCommand, home, job) ??
+		buildWatchNote(asked, watchCommand, home, job) ??
 			(job ? HOLD_TURN : END_TURN),
 	);
-	const remapped = table ? table.remapModel(call, burn, inherited) : null;
-	if (remapped) {
-		call = remapped.input;
-		notes.push(remapped.note);
-	}
 
-	const tier = tierDeparture(asked);
 	if (tier) {
 		notes.push(tier);
 		rules.push(TIER_RULE);
@@ -184,7 +249,6 @@ function rewrite(
 		kind: "pass",
 		rules,
 		context: notes.join("\n\n"),
-		...(call === asked ? {} : { updatedInput: call }),
 	};
 }
 
@@ -271,6 +335,38 @@ function recordReviewInFlight(ctx) {
 	}
 }
 
+/**
+ * @param {RewriteContext} ctx
+ * @returns {RouteRecord}
+ */
+function routeRecordOf(ctx) {
+	return {
+		isRouted: (line) => {
+			if (!ctx.session) return false;
+			try {
+				return ctx.hasRoute(ctx.session, line);
+			} catch (e) {
+				ctx.log(
+					`routed-target record unread — dispatch left as written: ${caught(e).message}`,
+				);
+				return true;
+			}
+		},
+		record: (line) => {
+			if (!ctx.session) return false;
+			try {
+				ctx.recordRoute(ctx.session, line);
+				return true;
+			} catch (e) {
+				ctx.log(
+					`routed-target record not written — dispatch left as written: ${caught(e).message}`,
+				);
+				return false;
+			}
+		},
+	};
+}
+
 // #7432
 /**
  * @param {RewriteContext} ctx
@@ -305,8 +401,7 @@ function forkDeny(table, inherited, ctx) {
  * @param {string} _prompt
  * @param {RewriteContext} ctx
  * @returns {import("./guard-entry.js").Deny
- * | (Injection & Required<Pick<Injection, "skip" | "prelude">>
- * & { updatedInput?: Record<string, unknown> })
+ * | (Injection & Required<Pick<Injection, "skip" | "prelude">>)
  * | null}
  */
 function decide(_prompt, ctx) {
@@ -334,6 +429,7 @@ function decide(_prompt, ctx) {
 					? namedStem(ctx.input.prompt, ctx.session)
 					: null,
 			claim: (stem) => claimStemOrLog(ctx, stem),
+			routes: routeRecordOf(ctx),
 			paths: ctx.corePaths,
 			table,
 		});
@@ -357,7 +453,6 @@ function decide(_prompt, ctx) {
 		...EMITTED,
 		skip: EMITTED.injectRules.filter((id) => !tripped.has(id)),
 		prelude: out.context,
-		...(out.updatedInput ? { updatedInput: out.updatedInput } : {}),
 	};
 }
 
