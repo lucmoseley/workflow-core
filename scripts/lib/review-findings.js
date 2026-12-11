@@ -3,7 +3,7 @@ const { objectsOrThrow } = require("./json-shape.mts");
 const { readCommit } = require("./commit-sha.js");
 const { SHA_SHAPE, gitOutcome, gitReader } = require("./git.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { openFenceAfter } = require("./markdown-fence.mts");
+const { fencedLines } = require("./markdown-fence.mts");
 const { rulePointer } = require("./rule-text.js");
 const { scriptPath } = require("./script-path.js");
 const { isUnder } = require("./is-under.mts");
@@ -193,13 +193,11 @@ function replaceQuotedSpans(line, replace) {
  * @param {RegExp} [head]
  */
 function maskMentions(body, head = FORM_HEAD) {
-	let fence = "";
-	return body
-		.split("\n")
-		.map((line) => {
-			const before = fence;
-			fence = openFenceAfter(fence, line);
-			if (before || fence) return blanked(line);
+	const lines = body.split("\n");
+	const fenced = fencedLines(lines);
+	return lines
+		.map((line, i) => {
+			if (fenced[i]) return blanked(line);
 			if (QUOTE_LINE.test(line)) return blanked(line);
 			return replaceQuotedSpans(line, (span) =>
 				head.test(span) ? blanked(span) : span,
