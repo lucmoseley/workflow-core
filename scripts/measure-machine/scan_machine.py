@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
 from fail_open import tallied
-from window_arg import parse_window
+from window_arg import iso, parse_window
 
 UTC = dt.timezone.utc
 SGT = dt.timezone(dt.timedelta(hours=8))
@@ -238,10 +238,6 @@ HEAVY = {
 }
 
 
-def utc_instant(t: dt.datetime) -> str:
-    return t.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(
         description="Measure whether this machine binds on anything but the token allowance."
@@ -281,7 +277,7 @@ def main(argv: list[str] | None = None) -> None:
 
     print(
         f"# Machine binding scan — {now.astimezone(SGT):%Y-%m-%d %H:%M} SGT "
-        f"({utc_instant(now)})\n"
+        f"({iso(now)})\n"
     )
 
     tally = collections.Counter()
@@ -314,8 +310,8 @@ def main(argv: list[str] | None = None) -> None:
     tally = collections.Counter()
     readings = headroom_readings(args.corpus, tally, since=since, until=now)
     print(
-        f"window: last {args.days} days, from {utc_instant(since)} to "
-        f"{utc_instant(now)}, half-open · n={len(readings)}  "
+        f"window: last {args.days} days, from {iso(since)} to "
+        f"{iso(now)}, half-open · n={len(readings)}  "
         f"{tc.counts_line(tally, tc.UNREADABLE, tc.UNPARSED, 'undated records')}"
     )
     if readings:

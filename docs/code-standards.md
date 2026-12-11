@@ -145,9 +145,9 @@ Outside it: an append; an empty marker created with `flag: "wx"`; another progra
 
 ### §LG17 · A measurement window is read through the one parser — **hard**
 
-**Every code kind but shell.** A program that reads a `--since` / `--until` window itself passes the raw flag strings to `parseWindow` in `scripts/lib/window-arg.mts`, or `parse_window` in `scripts/lib/window_arg.py`, and compares instants half-open with `isInWindow` or `Window.holds`. A hand-written date grammar, a bare `Date.parse` or `fromisoformat` on such a flag, or a timestamp compared as a string is the breach (#7554).
+**Every code kind but shell.** A program that reads a `--since` / `--until` window itself passes the raw flag strings to `parseWindow` in `scripts/lib/window-arg.mts`, or `parse_window` in `scripts/lib/window_arg.py`, and compares instants, never timestamp strings, half-open, through `isInWindow` or `Window.holds` where it tests both bounds. A hand-written date grammar, a bare `Date.parse` or `fromisoformat` on such a flag, or a timestamp compared as a string is the breach (#7554).
 
-Outside it: a flag passed straight to `git`, `gh` or `journalctl`, which keeps that tool's grammar.
+Outside it: a flag passed straight to `git`, `gh` or `journalctl`, which keeps that tool's grammar; and a date that bounds no window, such as `scan_machine.py`'s `--since-config`.
 
 ---
 

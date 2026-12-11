@@ -84,7 +84,7 @@ def _parse_date_or_time(value: str) -> datetime | None:
     return _parse_time(value)
 
 
-def _iso(t: datetime) -> str:
+def iso(t: datetime) -> str:
     t = t.astimezone(UTC)
     return (
         f"{t.year:04d}"
@@ -116,9 +116,9 @@ def parse_window(
     if since_t is not None and not since_t < until_t:
         return ORDER_REFUSAL
     label = (
-        f"until {_iso(until_t)}"
+        f"until {iso(until_t)}"
         if since_t is None
-        else f"from {_iso(since_t)} to {_iso(until_t)}"
+        else f"from {iso(since_t)} to {iso(until_t)}"
     )
     return Window(since_t, until_t, label)
 
