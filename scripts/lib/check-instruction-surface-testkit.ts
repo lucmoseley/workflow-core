@@ -319,3 +319,22 @@ export const gitRepoFixture = () => {
 		divergeOnGuard,
 	};
 };
+
+export const WORDS = "scripts/lib/words.json";
+export const buildPrinting = (expr: string) => ({
+	argv: ["node", "-e", `process.stdout.write(String(${expr}))`],
+	stdin: "",
+});
+export const anchorPayloads = (payloads: unknown) => {
+	write(
+		TAKES_LABEL,
+		'const { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: "List what you tried, " + word };\n',
+	);
+	write(WORDS, '{ "word": "one" }\n');
+	commit("feed the row");
+	expect(run("--rebaseline", "--no-claim").status).toBe(0);
+	const live = JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
+	live.guards[LIB_CORE].payloads = payloads;
+	write(BASELINE, JSON.stringify(live, null, "\t"));
+	commit("anchor");
+};

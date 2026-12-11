@@ -3,7 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	exitCodeOf,
+	runConcurrently,
+	startNode,
+} from "./concurrent-writers-fixture.ts";
 import { JOBS, openRun, RUN_FILE, recordRun } from "./detached-run.js";
+import { lockOf } from "./keyed-ledger.mts";
 
 let cfg: string;
 beforeEach(() => {
@@ -201,6 +207,92 @@ describe("it never throws on the session-start path", () => {
 		fs.writeFileSync(file(), "[]");
 		openRun("prune-markers");
 		expect(Object.keys(readRows())).toEqual(["prune-markers"]);
+	});
+});
+
+describe("two writers at once (#7540)", () => {
+	const lib = JSON.stringify(path.join(__dirname, "detached-run.js"));
+	const writer = (tag: string) =>
+		`const { recordRun } = require(${lib});
+		for (let i = 0; i < 100; i++) recordRun("${tag}-" + i, () => 0);`;
+
+	it("keeps every row when two processes write different jobs' rows at once", async () => {
+		await runConcurrently([writer("a"), writer("b")], {
+			CLAUDE_CONFIG_DIR: cfg,
+		});
+		expect(Object.keys(readRows())).toHaveLength(200);
+	});
+
+	it("opens from the close another run lands while it waits on the ledger, counting no death", async () => {
+		fs.writeFileSync(
+			file(),
+			JSON.stringify({
+				"prune-markers": {
+					job: "prune-markers",
+					startedAt: new Date(pastGrace()).toISOString(),
+					openedSince: new Date(pastGrace()).toISOString(),
+					deaths: 0,
+				},
+			}),
+		);
+		const lock = lockOf(file());
+		const ready = path.join(cfg, "closer-holds-lock");
+		const finishedAt = new Date().toISOString();
+		const closer = startNode(
+			`const fs = require("node:fs");
+			fs.mkdirSync(${JSON.stringify(lock)});
+			fs.writeFileSync(${JSON.stringify(ready)}, "");
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+			const rows = JSON.parse(fs.readFileSync(${JSON.stringify(file())}, "utf8"));
+			Object.assign(rows["prune-markers"], { finishedAt: ${JSON.stringify(finishedAt)}, ok: true });
+			fs.writeFileSync(${JSON.stringify(file())}, JSON.stringify(rows));
+			fs.rmSync(${JSON.stringify(lock)}, { recursive: true });`,
+			{},
+		);
+		await vi.waitFor(() => expect(fs.existsSync(ready)).toBe(true), {
+			timeout: 10_000,
+		});
+		recordRun("prune-markers", () => {
+			expect(readRows()["prune-markers"]).toMatchObject({
+				deaths: 0,
+				lastFinishedAt: finishedAt,
+			});
+		});
+		expect(await exitCodeOf(closer)).toBe(0);
+		expect(readRows()["prune-markers"]).toMatchObject({
+			deaths: 0,
+			finishedAt: expect.any(String),
+			ok: true,
+		});
+	});
+
+	// #7540
+	it("still lands the write, without throwing, past the wait on a lock another writer holds", () => {
+		fs.mkdirSync(lockOf(file()));
+		expect(() => openRun("prune-markers")).not.toThrow();
+		expect(readRows()["prune-markers"]).toMatchObject({
+			startedAt: expect.any(String),
+			deaths: 0,
+		});
+	});
+
+	it("still lands the write, without throwing, when the lock itself throws", () => {
+		fs.mkdirSync(lockOf(file()));
+		const statSync = fs.statSync;
+		const spy = vi.spyOn(fs, "statSync").mockImplementation(((
+			p: fs.PathLike,
+			o?: fs.StatSyncOptions,
+		) => {
+			if (p === lockOf(file()))
+				throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+			return statSync(p, o);
+		}) as typeof fs.statSync);
+		try {
+			expect(() => recordRun("prune-markers", () => 1)).not.toThrow();
+		} finally {
+			spy.mockRestore();
+		}
+		expect(readRows()["prune-markers"].finishedAt).toEqual(expect.any(String));
 	});
 });
 

@@ -450,6 +450,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/issue-ref.mts",
 			"lib/json-shape.mts",
 			"lib/jsonl.js",
+			"lib/keyed-ledger.mts",
 			"lib/landing-refs.js",
 			"lib/line-terminators.js",
 			"lib/list-entry.mts",

@@ -7,9 +7,9 @@ import {
 	buildNoSessions,
 	finished,
 	freshSandbox,
-	listedLocks,
 	live,
 	readLockAt,
+	readLockedPaths,
 	seededWorktreesRepo,
 	store,
 } from "./arbiter-testkit.ts";
@@ -38,7 +38,6 @@ describe("the tier scan — a baseline for a write no hook ever sees (mantahoste
 			cwd: sb.repo,
 			encoding: "utf8",
 		});
-	const locks = () => listedLocks().map((l) => l.path);
 
 	const bashWrote = (sessionId: string, rel: string, text: string) => {
 		const me = live(sb, sessionId);
@@ -89,7 +88,7 @@ describe("the tier scan — a baseline for a write no hook ever sees (mantahoste
 	it("mints no lock on either tier, so nothing is refused on an inference (mantahostels#288)", () => {
 		bashWrote("alice", auditScript, "alice's sed\n");
 		bashWrote("alice", guarded, "alice's sed\n");
-		expect(locks()).toEqual([]);
+		expect(readLockedPaths()).toEqual([]);
 	});
 
 	it("reads a session's first Bash call as unknown, never as changed (mantahostels#158)", () => {

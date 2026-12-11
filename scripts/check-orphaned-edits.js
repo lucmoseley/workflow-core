@@ -19,6 +19,8 @@ const { gitCommonDir, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { adoptHostRoot } = require("./lib/host-root.js");
 const { worktreeLabel, worktreeOwners } = require("./lib/session-worktrees.js");
 const { readLinkedWorktrees } = require("./lib/worktree-paths.js");
+const { readFilerOutcome } = require("./lib/file-through.js");
+const { lastEntry } = require("./lib/list-entry.mts");
 const { fileDistinctFromSimilar } = require("./lib/similar-titles.js");
 const {
 	readLanded,
@@ -40,7 +42,6 @@ const {
 	writeFileAtomic,
 } = require("./lib/atomic-write.js");
 const { pidAlive } = require("./lib/arbiter-proc.js");
-const { findFiledLine } = require("./lib/filed-line.js");
 const { isListedLive } = require("./lib/agent-liveness");
 const { ownedKey, readOwnedByLive } = require("./lib/orphan-owners.js");
 const { envNumber } = require("./lib/env-number.mts");
@@ -401,22 +402,13 @@ function fileOne(f, root, supersedes) {
 			input: body,
 			timeout: Math.max(1, deadline - Date.now()),
 		});
-	const res = fileDistinctFromSimilar(args, spawnFiler);
-	if (res.status === 0) {
-		const filed = findFiledLine(res.stdout || "");
-		return filed
-			? { ref: filed.url, error: null, mayHaveFiled: true }
-			: {
-					ref: null,
-					error: "the filer exited 0 but printed no Filed #<n> line",
-					mayHaveFiled: true,
-				};
-	}
-	const why =
-		res.error?.message ||
-		(res.stderr || "").trim().split("\n").pop() ||
-		`exit ${String(res.status)}`;
-	return { ref: null, error: why, mayHaveFiled: res.status === null };
+	const outcome = readFilerOutcome(fileDistinctFromSimilar(args, spawnFiler));
+	if ("url" in outcome) return { ref: outcome.url, error: null };
+	return {
+		ref: null,
+		error: lastEntry(outcome.why.split("\n"), "line"),
+		mayHaveFiled: outcome.status === 0 || outcome.status === null,
+	};
 }
 
 /**

@@ -1,17 +1,17 @@
 // @vitest-environment node
 
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	anchorPayloads,
 	BASELINE,
+	buildPrinting,
 	commit,
-	dir,
 	gitRepoFixture,
 	LIB_CORE,
 	run,
 	startFrom,
 	TAKES_LABEL,
+	WORDS,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
 
@@ -20,25 +20,6 @@ describe("reading git rather than the working tree", () => {
 
 	describe("--touched-by, the post-commit notice (#1810)", () => {
 		describe("a row's payloads replay where an unhashed input changed (#7020)", () => {
-			const Words = "scripts/lib/words.json";
-			const buildPrinting = (expr: string) => ({
-				argv: ["node", "-e", `process.stdout.write(String(${expr}))`],
-				stdin: "",
-			});
-			const anchorPayloads = (payloads: unknown) => {
-				write(
-					TAKES_LABEL,
-					'const { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: "List what you tried, " + word };\n',
-				);
-				write(Words, '{ "word": "one" }\n');
-				run("--rebaseline", "--no-claim");
-				const live = JSON.parse(
-					fs.readFileSync(path.join(dir, BASELINE), "utf8"),
-				);
-				live.guards[LIB_CORE].payloads = payloads;
-				write(BASELINE, JSON.stringify(live, null, "\t"));
-				commit("anchor");
-			};
 			const payloadSet = [
 				{
 					name: "word",
@@ -55,7 +36,7 @@ describe("reading git rather than the working tree", () => {
 			it("names a row whose payload prints differently through a data file it requires", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(payloadSet);
-				write(Words, '{ "word": "two" }\n');
+				write(WORDS, '{ "word": "two" }\n');
 				commit("change the data");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
@@ -63,32 +44,10 @@ describe("reading git rather than the working tree", () => {
 					/GUARD-OUTPUT-MOVED\s+scripts\/lib\/issue-create-label\.js/,
 				);
 				expect(r.out).toContain(
-					`payload word prints differently at HEAD than at its parent, through ${Words}`,
+					`payload word prints differently at HEAD than at its parent, through ${WORDS}`,
 				);
 				expect(r.out).not.toMatch(/GUARD-CHANGED/);
 				expect(r.out).toContain("no re-anchor is owed");
-			});
-
-			it("names a row whose payload prints differently through a root file a lib reads root-relative (#7479)", () => {
-				startFrom(libCoreRepo);
-				write(
-					"scripts/lib/shell-parse.js",
-					'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).name };\n',
-				);
-				write("package.json", '{ "name": "one" }\n');
-				anchorPayloads([
-					{
-						name: "named",
-						...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
-					},
-				]);
-				write("package.json", '{ "name": "two" }\n');
-				commit("rename the package");
-				const r = run("--touched-by", "HEAD");
-				expect(r.status).toBe(0);
-				expect(r.out).toContain(
-					"payload named prints differently at HEAD than at its parent, through package.json",
-				);
 			});
 
 			it("names a row whose payload prints differently through the program its argv runs (#7479)", () => {
@@ -120,7 +79,7 @@ describe("reading git rather than the working tree", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(undefined);
 				write("scripts/guard-one.sh", "#!/bin/sh\necho rule one, reworded\n");
-				write(Words, '{ "word": "two" }\n');
+				write(WORDS, '{ "word": "two" }\n');
 				commit("reword a guard and change the data");
 				const r = run("--touched-by", "HEAD");
 				expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-one\.sh/);
@@ -167,7 +126,7 @@ describe("reading git rather than the working tree", () => {
 			it("says nothing where every payload prints as before", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(payloadSet);
-				write(Words, '{ "word": "one", "unread": true }\n');
+				write(WORDS, '{ "word": "one", "unread": true }\n');
 				commit("change the data unread");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
@@ -178,7 +137,7 @@ describe("reading git rather than the working tree", () => {
 			it("reports BROKEN on a payload with no argv", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads([{ name: "word", stdin: "" }]);
-				write(Words, '{ "word": "two" }\n');
+				write(WORDS, '{ "word": "two" }\n');
 				commit("change the data");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(2);
@@ -192,7 +151,7 @@ describe("reading git rather than the working tree", () => {
 			it("names a reached row with no payloads as unchecked in its OK line (#7476)", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(undefined);
-				write(Words, '{ "word": "two" }\n');
+				write(WORDS, '{ "word": "two" }\n');
 				commit("change the data");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);

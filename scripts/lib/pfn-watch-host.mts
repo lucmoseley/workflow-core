@@ -2,9 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { caught } from "./caught.js";
 import { now } from "./clock.js";
-import { readJson, readText } from "./file-read.js";
-import { isObject } from "./json-shape.mts";
-import { diagDir, postComment, scanAndReport } from "./pfn-scan-host.js";
+import { readText } from "./file-read.js";
+import {
+	diagDir,
+	postComment,
+	readFlagged,
+	scanAndReport,
+} from "./pfn-scan-host.js";
 import type { Dump, Ports } from "./pfn-watch.mts";
 import { REPORT_ISSUE } from "./pfn-watch.mts";
 import { sleepSync } from "./sleep-sync.mts";
@@ -23,14 +27,6 @@ function readOrEmpty(file: string): string {
 	return r.state === "read" ? r.data : "";
 }
 
-function flaggedIn(file: string): string[] | null {
-	const r = readJson(file);
-	if (r.state !== "read" || !isObject(r.data)) return null;
-	const { flagged } = r.data;
-	if (!Array.isArray(flagged)) return null;
-	return flagged.map((f) => (isObject(f) ? String(f.pfn) : ""));
-}
-
 function listDumps(): Dump[] {
 	const names = fs.readdirSync(dumpsDir()).sort();
 	const seen = new Set<string>();
@@ -39,13 +35,13 @@ function listDumps(): Dump[] {
 			n.endsWith(SCAN_SUFFIX) &&
 			!DUMP_NAME.test(n.slice(0, -SCAN_SUFFIX.length))
 		)
-			for (const pfn of flaggedIn(path.join(dumpsDir(), n)) ?? [])
+			for (const pfn of readFlagged(path.join(dumpsDir(), n)) ?? [])
 				seen.add(pfn);
 	return names
 		.filter((n) => DUMP_NAME.test(n))
 		.map((name): Dump => {
 			const base = dumpPath(name);
-			const flagged = flaggedIn(`${base}${SCAN_SUFFIX}`);
+			const flagged = readFlagged(`${base}${SCAN_SUFFIX}`);
 			if (flagged === null)
 				return {
 					name,

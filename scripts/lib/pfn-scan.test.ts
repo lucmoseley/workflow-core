@@ -126,6 +126,7 @@ describe("parseLayout", () => {
 		expect(l.entrySize).toBe(0x30);
 		expect(l.offsets).toEqual({ u1: 0, pteAddress: 8, u2: 0x18, u4: 0x28 });
 		expect(l.location).toEqual({ byte: 0x22, pos: 0, bits: 3 });
+		expect(l.reading).toEqual({ byte: 0x22, pos: 5, bits: 1 });
 		expect(l.flink).toEqual({ pos: 0, bits: 36 });
 		expect(l.blink).toEqual({ pos: 0, bits: 36 });
 		expect(l.pteFrame).toEqual({ pos: 12, bits: 36 });
@@ -200,6 +201,19 @@ describe("scanInto and revisitInto", () => {
 		expect(scan.flagged.map((f) => [f.offset, f.reasons])).toEqual([
 			[8, ["PteAddress is not 8-byte aligned"]],
 			[0x18, ["Blink 0x12345678 is not RAM or a list head"]],
+		]);
+	});
+
+	it("reads no Flink on a page being read in, whose u1 holds the read's event, as on PFN 0x9496cc in #7712's watch-261211-122551.dmp", () => {
+		const event = q("ffffc80d'0e0a57f0");
+		const reading: Entry = [...STANDBY_HEAD];
+		reading[0] = event;
+		reading[4] = q("00000000'00620000");
+		const listed: Entry = [...STANDBY_HEAD];
+		listed[0] = event;
+		const { scan } = scanOf([...intact, reading, listed]);
+		expect(scan.flagged.map((f) => [f.offset, f.reasons])).toEqual([
+			[0, ["Flink 0xd0e0a57f0 is not RAM or a list head"]],
 		]);
 	});
 
