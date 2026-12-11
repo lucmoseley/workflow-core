@@ -349,6 +349,19 @@ describe("the filing verdict", () => {
 		expect(filingVerdict(r, body).refusals).toEqual([]);
 	});
 
+	it.each([
+		[
+			"a Keys: line inside a fenced block",
+			"```yaml\nKeys: [dose]\n```\nRulings: none — keys checked: dose\n",
+		],
+		[
+			"a lower-case keys: line",
+			"keys: [dose]\nRulings: none — keys checked: dose\n",
+		],
+	])("reads no declared key from %s", (_name, body) => {
+		expect(filingVerdict(r, body).refusals).toEqual([]);
+	});
+
 	it("advises, never refuses, on a synonym-only hit", () => {
 		const v = filingVerdict(
 			r,
