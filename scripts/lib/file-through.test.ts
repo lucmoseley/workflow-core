@@ -36,6 +36,19 @@ describe("readFilerOutcome — filed, or why not (#7463)", () => {
 		).toEqual({ why: "ENOENT", status: null });
 	});
 
+	it("names the spawn error over stderr where the filer never exited", () => {
+		expect(
+			readFilerOutcome(
+				buildRun({
+					status: null,
+					signal: "SIGTERM",
+					stderr: "checking titles\n",
+					error: new Error("spawnSync node ETIMEDOUT"),
+				}),
+			),
+		).toEqual({ why: "spawnSync node ETIMEDOUT", status: null });
+	});
+
 	it("names the exit status where stderr is whitespace only", () => {
 		expect(readFilerOutcome(buildRun({ stderr: "\n\t " }))).toEqual({
 			why: "file-issue.js exited 1",
