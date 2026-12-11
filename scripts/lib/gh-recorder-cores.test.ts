@@ -9,7 +9,7 @@ import {
 	core,
 	freshSandbox,
 	gitRepo,
-	listedClaims,
+	readListedClaims,
 	store,
 } from "./arbiter-testkit.ts";
 import { cutWorktree } from "./git-fixture.ts";
@@ -67,7 +67,7 @@ const SPELLINGS = [
 ] as const;
 
 const claims = () =>
-	listedClaims()
+	readListedClaims()
 		.map((c) => `${c.issue} ${c.sessionId}`)
 		.sort();
 const readActs = (session = "s1") => store.readActsBy(session, [sb.repo]).acts;

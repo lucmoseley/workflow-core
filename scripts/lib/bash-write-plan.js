@@ -142,9 +142,7 @@ function readCommand(cmd, rd) {
 	let inline = false;
 	for (const run of cmd.runs()) {
 		const dir = onlyDir(run.dirs());
-		const rows = cmd
-			.writeTargets(run.words, dir)
-			.filter((t) => t.route !== "redirect");
+		const rows = cmd.writeTargets(run.words, dir, { redirects: false });
 		rows.forEach(add);
 		noteRestores(run.words, rows, { cmd, rd, dir });
 		const prog = commandName(run.words[0] ?? "", rd.spans);
