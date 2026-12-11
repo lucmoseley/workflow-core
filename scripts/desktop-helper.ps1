@@ -26,6 +26,7 @@ public static class Exec {
 	delegate bool EnumProc(IntPtr h, IntPtr l);
 
 	[DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+	[DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
 	[DllImport("user32.dll")] static extern IntPtr GetThreadDpiAwarenessContext();
 	[DllImport("user32.dll")] static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
 	[DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
@@ -61,8 +62,12 @@ public static class Exec {
 	// guess: deeper than any UIA ancestry a window has, a stop on a cyclic tree, #6308
 	const int MaxAncestors = 64;
 
+	// a host that starts per-monitor v1 refuses the process-wide raise, #7703; each request may run on another thread
+	static bool raised;
+
 	public static string Handle(string request) {
 		Dictionary<string, object> reply;
+		if (raised) SetThreadDpiAwarenessContext(new IntPtr(-4));
 		try {
 			var req = (Dictionary<string, object>)Json.DeserializeObject(request);
 			reply = Dispatch((string)req["op"], req);
@@ -108,7 +113,11 @@ public static class Exec {
 	}
 
 	static Dictionary<string, object> Dpi(bool set) {
-		if (set) SetProcessDpiAwarenessContext(new IntPtr(-4));
+		if (set) {
+			SetProcessDpiAwarenessContext(new IntPtr(-4));
+			SetThreadDpiAwarenessContext(new IntPtr(-4));
+			raised = true;
+		}
 		return Bag("awareness", Awareness());
 	}
 
