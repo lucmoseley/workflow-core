@@ -68,7 +68,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The rulings register: one JSON line per recorded ruling, a founder's or a delegated decision, with its question, the option taken, the runner-up and how to reverse it; `scripts/rulings-review.mts` reads the in-force entries for the Spec axis",
+		"role": "The rulings register: one JSON line per recorded ruling, a founder's or a delegated decision; `scripts/rulings-review.mts` reads the in-force entries for the Spec axis",
 		"route": "Appended by `scripts/record-delegated-decision.js` or `scripts/record-ruling.mts`, committed by pathspec in that session; never hand-edited",
 		"consumes": null
 	},
