@@ -1760,9 +1760,8 @@ function objectEntries(expr) {
 	for (const entry of topLevelArgs(expr.slice(1, -1))) {
 		const head = OBJECT_KEY.exec(entry);
 		if (!head) return null;
-		const token = requiredGroup(head, 1, OBJECT_KEY);
 		out.push({
-			key: /^["']/.test(token) ? token.slice(1, -1) : token,
+			key: requiredGroup(head, 1, OBJECT_KEY),
 			value: entry.slice(head[0].length),
 		});
 	}
@@ -2088,8 +2087,10 @@ function objectKeys(scan, expr, hops) {
 		const all = everyDeclared(scan, expr, hops, objectKeys);
 		return all ? all.flat() : null;
 	}
-	const entries = objectEntries(expr);
-	return entries ? entries.map((e) => e.key) : null;
+	const keys = objectEntries(expr)?.map(({ key }) =>
+		/^["']/.test(key) ? literalArg(key) : key,
+	);
+	return keys && !keys.includes(null) ? /** @type {string[]} */ (keys) : null;
 }
 
 /** @param {SiteScan} scan @param {string} name @returns {Elements | null} */
