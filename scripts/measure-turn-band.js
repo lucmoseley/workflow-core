@@ -4,7 +4,12 @@ const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { errMessage } = require("./lib/check.js");
-const { flagValue, parseOrCode } = require("./lib/cli-args");
+const {
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { corpusDirs, listTranscripts } = require("./lib/project-dirs.js");
 const {
 	mainChainRecords,
@@ -14,6 +19,8 @@ const {
 
 const out = (/** @type {string} */ text) => writeFd(1, `${text}\n`);
 const fail = (/** @type {string} */ text) => writeFd(2, `${text}\n`);
+
+const USAGE = `usage: node ${scriptPath("measure-turn-band.js")} [--threshold <tokens>] [--band <percent>]`;
 
 /**
  * @param {string} text
@@ -165,15 +172,15 @@ function printCrossings(rows, threshold) {
  */
 function main(argv) {
 	const parsed = parseOrCode(argv, {
-		usage: `usage: node ${scriptPath("measure-turn-band.js")} [--threshold <tokens>] [--band <percent>]`,
+		usage: USAGE,
 		flags: { "--threshold": "value", "--band": "value" },
 	});
 	if (typeof parsed === "number") return parsed;
 	const { threshold, band } = readNumbers(parsed.flags);
-	if (Number.isNaN(threshold) || Number.isNaN(band)) {
-		fail("--threshold and --band each need a number.");
-		return 2;
-	}
+	if (Number.isNaN(threshold) || Number.isNaN(band))
+		return printExit(
+			usageRefusal(USAGE, "--threshold and --band each need a number."),
+		);
 
 	const dirs = corpusDirs(process.env.WFC_TRANSCRIPT_DIR);
 	const where = dirs.join(", ");
@@ -182,14 +189,14 @@ function main(argv) {
 	const missed = [...listing.absent, ...listing.unreadable];
 	if (missed.length > 0) {
 		fail(`Cannot read the transcript corpus at ${missed.join(", ")}.`);
-		return 2;
+		return 1;
 	}
 	const files = listing.found;
 
 	const { rows, unread } = readRows(files, threshold);
 	if (rows.length === 0) {
 		fail(`No \`cli\` session with a usage record in ${where}.`);
-		return 2;
+		return 1;
 	}
 
 	const responses = rows.map((r) => r.responses);

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { heredocEnd, Lexer, parseHeredocDelimiter } from "./shell-lexer.js";
 import { asWritten, parseCommand, walkCommands } from "./shell-parse.js";
 import {
@@ -595,6 +595,21 @@ describe("walkCommands", () => {
 		["c || x=gh && $x &", null],
 	])(
 		"holds the head write of a backgrounded && list for that list alone: %s (#7228)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
+	it.each([
+		["f() { x=gh; }; x=git; f && $x pr create --fill &", null],
+		["f() { x=gh; }; x=git && f && $x &", null],
+		["f() { x=gh; }; c && x=git && f && $x &", null],
+		["x=hub; f() { x=gh; }; f & $x", "hub"],
+		["x=hub; f() { x=gh; }; f && d & $x", "hub"],
+		["x=hub; f() { x=gh; }; f && $x & wait; $x", "hub"],
+		["x=hub; f() { x=gh; }; c && f | d && $x &", "hub"],
+	])(
+		"reads a function's writes for the rest of its own backgrounded list alone: %s (#7488)",
 		(command, head) => {
 			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
 		},

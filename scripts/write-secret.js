@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { dataOrNull, readText } = require("./lib/file-read.js");
 const { pidAlive } = require("./lib/arbiter-proc.js");
+const { CHILD_TIMEOUT_MS, spawnOrThrow } = require("./lib/child-spawn.js");
 const { asidePid, writeFileAtomic } = require("./lib/atomic-write.js");
 const {
 	LOCK_WAIT_MS,
@@ -13,7 +13,12 @@ const {
 	pidLock,
 	waitForLock,
 } = require("./lib/pid-lock.js");
-const { HELP, parseOrCode } = require("./lib/cli-args");
+const {
+	HELP,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { isPrivateGroup, USERDB_DIRS } = require("./lib/private-group.js");
 const { readFdAll } = require("./lib/read-fd.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -53,8 +58,16 @@ const USAGE = `usage: write-secret.js <NAME>
  * @returns {number}
  */
 function refuse(file, why, status) {
-	writeFd(2, `write-secret: refused, ${file} untouched — ${why}\n`);
+	writeFd(2, `${refusalText(file, why)}\n`);
 	return status;
+}
+
+/**
+ * @param {string} file
+ * @param {string} why
+ */
+function refusalText(file, why) {
+	return `write-secret: refused, ${file} untouched — ${why}`;
 }
 
 /**
@@ -328,10 +341,10 @@ function trustedLs() {
 function ls(...args) {
 	const bin = trustedLs();
 	if (bin === null) throw new Error("no root-owned ls at a fixed path");
-	return execFileSync(bin, args, {
-		encoding: "utf8",
+	return spawnOrThrow(bin, args, {
 		env: { LC_ALL: "C" },
 		stdio: ["ignore", "pipe", "ignore"],
+		timeout: CHILD_TIMEOUT_MS,
 	});
 }
 
@@ -484,7 +497,7 @@ function sweepAsides(file) {
 		if (isAbsentFault(e)) return;
 		writeFd(
 			2,
-			`write-secret: warning — ${dir} could not be listed (${caught(e).code ?? "error"}), so ${LEFT} may remain there. Look for ${path.basename(file)}.*.tmp by hand.\n`,
+			`write-secret: warning — ${dir} could not be listed (${caught(e).code ?? "error"}), so ${LEFT} may remain there. Look for .${path.basename(file)}.*.tmp by hand.\n`,
 		);
 		return;
 	}
@@ -730,13 +743,15 @@ function main(argv) {
 		!(VAR_NAME.test(only) || HELP.has(only)) ||
 		maskTokens(only).count > 0
 	) {
-		const status = refuse(
-			file,
-			"it takes one argument, a shell variable name (letters, digits and underscores, not starting with a digit), and shows none it is given, as one may be the secret. The value is asked for afterwards, never given on the command line.",
-			2,
+		return printExit(
+			usageRefusal(
+				USAGE,
+				refusalText(
+					file,
+					"it takes one argument, a shell variable name (letters, digits and underscores, not starting with a digit), and shows none it is given, as one may be the secret. The value is asked for afterwards, never given on the command line.",
+				),
+			),
 		);
-		writeFd(2, `${USAGE}\n`);
-		return status;
 	}
 	const parsed = parseOrCode(argv, { usage: USAGE, min: 1 });
 	if (typeof parsed === "number") return parsed;
@@ -765,13 +780,13 @@ function main(argv) {
 			return refuse(
 				file,
 				`stdin could not be read (${caught(e).code ?? "error"}). Re-run in your own terminal.`,
-				2,
+				1,
 			);
 		}
 		return upsertEnv(file, name, piped, false);
 	}
 	if (!writeFd(2, `Value for ${name} (typing hidden, Enter to finish): `))
-		return refuse(file, "its prompt could not be shown (EPIPE).", 2);
+		return refuse(file, "its prompt could not be shown (EPIPE).", 1);
 	return readHidden(process.stdin).then(
 		(raw) => {
 			writeFd(2, "\n");

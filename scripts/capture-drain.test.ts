@@ -245,17 +245,26 @@ describe("mark", () => {
 		expect(call).not.toContain("body=");
 	});
 
-	it("refuses without a comment id, asking for exactly one numeric id, and makes no call", () => {
+	it("refuses without a comment id, with the usage, and makes no call", () => {
 		const r = run({ comments: [] }, ["mark"]);
-		expect(r.status).toBe(1);
-		expect(r.out).toContain("exactly one numeric comment id");
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("missing argument");
+		expect(r.out).toContain("usage: node capture-drain.js list");
 		expect(r.calls()).toEqual([]);
 	});
 
-	it("refuses two ids, naming the count it got and making no call, rather than silently marking one", () => {
+	it("refuses two ids, quoting the extra one and making no call, rather than silently marking one", () => {
 		const r = run({ comments: [] }, ["mark", "11", "12"]);
-		expect(r.status).toBe(1);
-		expect(r.out).toContain("got 2");
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("unexpected argument: 12");
+		expect(r.calls()).toEqual([]);
+	});
+
+	it("refuses an id that is not a number, quoting it and making no call", () => {
+		const r = run({ comments: [] }, ["mark", "foo"]);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain('numeric comment id, not "foo"');
+		expect(r.out).toContain("usage: node capture-drain.js list");
 		expect(r.calls()).toEqual([]);
 	});
 

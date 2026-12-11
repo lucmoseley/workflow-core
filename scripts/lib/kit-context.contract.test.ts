@@ -6,14 +6,14 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { type KitContext, kitContext, sharedReaders } from "./kit-context.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { noop } from "./noop.js";
 import { readRuleText } from "./rule-text.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "kit-contract-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const log = () => undefined;
 const real = (payload: Record<string, unknown>): KitContext =>
-	kitContext({ root, payload, log }, sharedReaders(root, log));
+	kitContext({ root, payload, log: noop }, sharedReaders(root, noop));
 
 const PAYLOAD = {
 	session_id: "s-contract",

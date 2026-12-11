@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { isAside } = require("./atomic-write.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const regions = require("./doc-map-regions.js");
@@ -74,11 +75,7 @@ function sweepDebris() {
  * @param {(sessionId: string|null) => boolean} wasResumed
  */
 function sweepDebrisEntry(dir, f, now, wasResumed) {
-	if (
-		!f.startsWith(".tmp-") &&
-		!f.startsWith(".said-") &&
-		!f.includes(".json.stale-")
-	)
+	if (!isAside(f) && !f.startsWith(".said-") && !f.includes(".json.stale-"))
 		return;
 	const full = path.join(dir, f);
 	if (f.includes(".json.stale-") && keepLiveAside(full, wasResumed)) return;

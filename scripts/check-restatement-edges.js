@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
 const {
@@ -27,6 +26,7 @@ const {
 } = require("./lib/doc-map");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
+const { readJson } = require("./lib/file-read.js");
 const { asObject } = require("./lib/json-shape.mts");
 const { reportGroupedHits } = require("./lib/grouped-hits");
 
@@ -117,16 +117,10 @@ function loadRestatementData(ctx, restatementFile, allowEmpty) {
  * @returns {Record<string, import("./lib/doc-map").AllowlistRow[]>}
  */
 function loadAllowData(ctx, allowFile, figures) {
-	/** @type {unknown} */
-	let raw = {};
-	try {
-		raw = JSON.parse(fs.readFileSync(allowFile, "utf8"));
-	} catch (e) {
-		const { code, message } = caught(e);
-		if (code !== "ENOENT")
-			ctx.broken(`restatement allowlist unreadable — ${message}`);
-	}
-	const allowData = asObject(raw);
+	const got = readJson(allowFile);
+	if (got.state === "unreadable")
+		ctx.broken(`restatement allowlist unreadable — ${got.message}`);
+	const allowData = asObject(got.state === "read" ? got.data : {});
 	if (!allowData)
 		return ctx.broken("restatement allowlist malformed — not a JSON object");
 	assertDataIdsKnown(ctx, allowData, figures, allowFile);
@@ -307,8 +301,9 @@ runCheck({
 	usage: "node check-restatement-edges.js [<doc-map.md>] [--data-dir <dir>]",
 	valueFlags: ["--data-dir"],
 	run(/** @type {Ctx} */ ctx) {
+		const root = process.cwd();
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
-		const mapRel = repoRelative(mapPath);
+		const mapRel = repoRelative(root, mapPath);
 
 		const text = readMap(ctx, mapPath);
 
@@ -338,8 +333,9 @@ runCheck({
 			text,
 			mapPath,
 			checker: "check-restatement-edges",
+			root,
 		});
-		const dataExempt = dataFileSelfExemption(dataDir);
+		const dataExempt = dataFileSelfExemption(root, dataDir);
 		const files = scope.files.filter((f) => !dataExempt.has(f));
 
 		const { hits, anchorNotes, pinNotes, wholeFileNotes, allowed } = scanFiles({

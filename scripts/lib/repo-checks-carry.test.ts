@@ -41,15 +41,30 @@ const rescans = (readings: Reading[]) =>
 	);
 
 describe("repo-checks-carry: the clobbers window", () => {
-	it("passes the days since the last completed reading's start, rounded up, plus one, a WARN or FAIL counting as completed", () => {
+	it("passes 30d on a first reading, then the last completed reading's start as a UTC instant, a WARN or FAIL counting as completed", () => {
 		expect(
 			windows([
 				{ at: "2026-10-13T06:00:00Z", outcome: "WARN" },
-				{ at: "2026-10-14T06:00:00Z", outcome: "WARN" },
+				{ at: "2026-10-14T06:00:00+08:00", outcome: "WARN" },
 				{ at: "2026-10-15T07:00:00Z", outcome: "FAIL" },
 				{ at: "2026-10-16T07:00:00Z", outcome: "FAIL" },
 			]),
-		).toEqual(["30", "2", "3", "2"]);
+		).toEqual([
+			"30d",
+			"2026-10-13T06:00:00.000Z",
+			"2026-10-13T22:00:00.000Z",
+			"2026-10-15T07:00:00.000Z",
+		]);
+	});
+
+	it("passes 30d when the recorded last start will not parse", () => {
+		expect(
+			carriedArgs(CLOBBERS, {
+				lastStarts: { clobbers: "yesterday" },
+				rescans: {},
+				startMs: Date.parse("2026-10-13T06:00:00Z"),
+			}),
+		).toEqual(["--since", "30d"]);
 	});
 
 	it("leaves the window's start where it was through a reading in which clobbers was BROKEN, MISSING or SKIP", () => {
@@ -62,7 +77,13 @@ describe("repo-checks-carry: the clobbers window", () => {
 				{ at: "2026-10-17T06:00:00Z", outcome: "OK" },
 				{ at: "2026-10-18T06:00:00Z", outcome: "OK" },
 			]),
-		).toEqual(["30", "2", "3", "5", "2"]);
+		).toEqual([
+			"30d",
+			"2026-10-13T06:00:00.000Z",
+			"2026-10-13T06:00:00.000Z",
+			"2026-10-13T06:00:00.000Z",
+			"2026-10-17T06:00:00.000Z",
+		]);
 	});
 });
 
@@ -107,6 +128,6 @@ describe("repo-checks-carry: the re-scan list", () => {
 				rescans: { clobbers: ["x", 8, -1, 1.5, 12] },
 				startMs: Date.parse("2026-10-13T06:00:00Z"),
 			}),
-		).toEqual(["--since", "30", "--rescan", "8,12"]);
+		).toEqual(["--since", "30d", "--rescan", "8,12"]);
 	});
 });

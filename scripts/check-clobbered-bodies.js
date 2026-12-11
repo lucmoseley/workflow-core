@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 const { brokenError, runCheck } = require("./lib/check");
-const { sinceWindow } = require("./lib/since-window.js");
+const { now } = require("./lib/clock.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 /**
@@ -734,15 +735,35 @@ function reportReviewed(ctx, split) {
 	}
 }
 
+/**
+ * @param {Ctx} ctx
+ * @returns {import("./lib/window-arg.mts").StartedWindow|null}
+ */
+function readWindow(ctx) {
+	if (ctx.has("--all")) {
+		if (ctx.has("--since"))
+			ctx.usageError("--since and --all contradict each other; pass one");
+		return null;
+	}
+	const w = parseWindow({
+		since: ctx.value("--since"),
+		now: now(),
+		defaultSince: "30d",
+	});
+	if (typeof w === "string") ctx.usageError(w);
+	return w;
+}
+
 const SPEC = {
 	name: "clobbered-bodies",
 	usage:
-		"node check-clobbered-bodies.js [--warn] [--json] [--since <days>] [--rescan <n,n,…>] [--all]",
+		"node check-clobbered-bodies.js [--warn] [--json] [--since <time|date|Nd>] [--rescan <n,n,…>] [--all]",
 	valueFlags: ["--since", "--rescan"],
 	flags: ["--all"],
 	run(/** @type {Ctx} */ ctx) {
-		const { all, days, fromMs } = sinceWindow(ctx, 30);
-		const cutoff = fromMs === null ? null : new Date(fromMs);
+		const window = readWindow(ctx);
+		const cutoff = window === null ? null : new Date(window.since);
+		const all = cutoff === null;
 		const rescan = parseRescan(ctx, all);
 		const reviewedReasons = loadReviewed(ctx);
 
@@ -792,7 +813,7 @@ const SPEC = {
 
 		ctx.say(
 			`Examined ${transitions} body transition(s) across ${candidates.length} issue(s)` +
-				`${all ? " (whole history)" : `, edited in the last ${days} day(s)`}` +
+				`${window === null ? " (whole history)" : `, edited ${window.label}, half-open`}` +
 				`${rescan.length > 0 ? ` or among the ${rescan.length} named to re-scan` : ""}.\n`,
 		);
 
@@ -808,7 +829,8 @@ const SPEC = {
 					? "issue body/bodies clobbered by a competing write"
 					: "ambiguous transition(s) that lost text",
 			data: {
-				window: all ? "all" : `${days}d`,
+				window: cutoff === null ? "all" : cutoff.toISOString(),
+				until: window === null ? null : new Date(window.until).toISOString(),
 				transitions,
 				examined: candidates.length,
 				clobbered: failing,

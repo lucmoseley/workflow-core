@@ -211,10 +211,16 @@ describe("scanInto and revisitInto", () => {
 	});
 });
 
+const PTE_BASE = q("fffffe80'00000000");
+const ownerOf = (a: bigint) =>
+	PTE_BASE + ((a >> BigInt(12)) & q("f'ffffffff")) * BigInt(8);
+const buildSource = (readPage: (pfn: number) => Buffer | null, root = 0) => ({
+	readPage,
+	directoryTableBase: BigInt(root) << BigInt(12),
+});
+
 describe("checkPtes", () => {
 	const pte = q("fffffe81'07ab2570");
-	const ownerOf = (a: bigint) =>
-		q("fffffe80'00000000") + ((a >> BigInt(12)) & q("f'ffffffff")) * BigInt(8);
 	const page = (descriptor: bigint) => {
 		const b = Buffer.alloc(0x10_00);
 		b.writeBigUInt64LE(descriptor, 0x5_70);
@@ -227,13 +233,17 @@ describe("checkPtes", () => {
 		table[1] = owner;
 		table[5] = q("00040000'00000000");
 		const { l, scan } = scanOf([active, table, ...ends], RAM, () => true);
-		checkPtes(scan, l, () => page(descriptor));
+		checkPtes(
+			scan,
+			l,
+			buildSource(() => page(descriptor)),
+		);
 		return scan;
 	};
 
 	it("counts a PTE that maps its entry back", () => {
 		const scan = run(ownerOf(pte), q("10e00008'80000f43"));
-		expect(scan.ptes).toMatchObject({ mapped: 1, notTable: 0 });
+		expect(scan.ptes).toMatchObject({ mapped: 1, large: 0 });
 		expect(scan.flagged).toEqual([]);
 	});
 
@@ -251,15 +261,13 @@ describe("checkPtes", () => {
 		]);
 	});
 
-	it("skips an entry whose PteFrame is not its PTE's page", () => {
-		const scan = run(ownerOf(pte) + BigInt(8), BigInt(0));
-		expect(scan.ptes).toMatchObject({ mapped: 0, notTable: 1 });
-		expect(scan.flagged).toEqual([]);
-	});
-
 	it("counts an entry whose page table the dump lacks", () => {
 		const { l, scan } = scanOf([ACTIVE, ...ends], RAM, () => false);
-		checkPtes(scan, l, () => null);
+		checkPtes(
+			scan,
+			l,
+			buildSource(() => null),
+		);
 		expect(scan.ptes).toMatchObject({ mapped: 0, absent: 1, noPte: 0 });
 		expect(scan.flagged).toEqual([]);
 	});
@@ -268,8 +276,109 @@ describe("checkPtes", () => {
 		const unmapped: Entry = [...ACTIVE];
 		unmapped[1] = BigInt(0);
 		const { l, scan } = scanOf([unmapped, ...ends], RAM, () => true);
-		checkPtes(scan, l, () => null);
+		checkPtes(
+			scan,
+			l,
+			buildSource(() => null),
+		);
 		expect(scan.ptes).toMatchObject({ mapped: 0, absent: 0, noPte: 1 });
+	});
+});
+
+describe("checkPtes where PteFrame is not the PTE's page", () => {
+	const Root = RAM + 0x10;
+	const pteTo = (frame: number, table: boolean) =>
+		(BigInt(frame) << BigInt(12)) | BigInt(table ? 0b11 : 0b01);
+	const slot = (va: bigint, shift: number) =>
+		Number((va >> BigInt(shift)) & BigInt(0x1_ff)) * 8;
+	const pageWith = (at: number, descriptor: bigint) => {
+		const b = Buffer.alloc(0x10_00);
+		b.writeBigUInt64LE(descriptor, at);
+		return b;
+	};
+	const activeAt = (a: bigint, frame: number): Entry => {
+		const e: Entry = [...ACTIVE];
+		e[1] = a;
+		e[5] = BigInt(0x4_00_00_00_00_00_00) | BigInt(frame);
+		return e;
+	};
+	const scanPages = (list: Entry[], pages: Map<number, Buffer>) => {
+		const { l, scan } = scanOf([...list, ...ends], RAM, () => true);
+		checkPtes(
+			scan,
+			l,
+			buildSource((pfn) => pages.get(pfn) ?? null, Root),
+		);
+		return scan;
+	};
+
+	const large = q("fffffefc'00f7b000");
+	const largeCase = (a: bigint, over = pteTo(RAM, false)) =>
+		scanPages(
+			[activeAt(a, RAM + 1), activeAt(ownerOf(ownerOf(large)), 0)],
+			new Map([
+				[RAM + 1, pageWith(Number(ownerOf(large) & BigInt(0xf_ff)), over)],
+				[Root, Buffer.alloc(0x10_00)],
+			]),
+		);
+
+	it("counts the 8 Dec entry 0x880000, under a large page whose entry in PteFrame maps it (#7614)", () => {
+		const scan = largeCase(large);
+		expect(scan.ptes).toMatchObject({ mapped: 1, large: 1, absent: 0 });
+		expect(scan.flagged).toEqual([]);
+	});
+
+	it("flags an entry whose PteFrame holds a page-table entry, not a large page, over its PTE", () => {
+		const scan = largeCase(large, pteTo(RAM, true));
+		expect(scan.flagged.map((f) => f.reasons)).toEqual([
+			[`the large-page entry over its PTE, 00000008'80000003, does not map it`],
+		]);
+	});
+
+	const BitReasons: [number, number, RegExp][] = [
+		[12, 20, /^the large-page entry over its PTE/],
+		[21, 38, /^its PteFrame holds neither/],
+		[39, 47, /^its PteAddress is not mapped$/],
+	];
+	it.each(
+		BitReasons.flatMap(([from, to, why]) =>
+			Array.from({ length: to - from + 1 }, (_, i) => [from + i, why] as const),
+		),
+	)("flags a PteAddress whose bit %i alone changed", (bit, why) => {
+		const scan = largeCase(large ^ (BigInt(1) << BigInt(bit)));
+		expect(scan.ptes.mapped).toBe(0);
+		expect(scan.flagged.map((f) => [f.pfn, f.offset])).toEqual([
+			[BigInt(RAM), 8],
+		]);
+		expect(scan.flagged[0]?.reasons).toEqual([expect.stringMatching(why)]);
+	});
+
+	const proto = q("ffff940f'fb202050");
+	const protoCase = (descriptor: bigint) => {
+		const block = RAM + 0x2_00;
+		const leaf = block + Number((proto >> BigInt(12)) & BigInt(0x1_ff));
+		return scanPages(
+			[activeAt(proto, RAM + 1)],
+			new Map([
+				[Root, pageWith(slot(proto, 39), pteTo(RAM + 0x11, true))],
+				[RAM + 0x11, pageWith(slot(proto, 30), pteTo(RAM + 0x12, true))],
+				[RAM + 0x12, pageWith(slot(proto, 21), pteTo(block, false))],
+				[leaf, pageWith(Number(proto & BigInt(0xf_ff)), descriptor)],
+			]),
+		);
+	};
+
+	it("walks the 8 Dec prototype PTE of 0x819fc, outside the PTE self-map, from DirectoryTableBase (#7614)", () => {
+		const scan = protoCase(pteTo(RAM, true));
+		expect(scan.ptes).toMatchObject({ mapped: 1, large: 0, absent: 0 });
+		expect(scan.flagged).toEqual([]);
+	});
+
+	it("flags a walked PTE that maps another page", () => {
+		const scan = protoCase(pteTo(RAM + 5, true));
+		expect(scan.flagged.map((f) => f.reasons)).toEqual([
+			["its PTE maps 0x880005"],
+		]);
 	});
 });
 

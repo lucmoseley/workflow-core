@@ -2,37 +2,30 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { defineTemplate, type TemplateHandle } from "./lib/git-fixture.ts";
 import {
 	ACTING_ROW,
 	ANCHORS,
-	build,
 	buildEventWiring,
 	buildImplicitRows,
 	buildOwnClaimsEnv,
 	commitInto,
-	committedRepo,
 	hooksWiring,
 	IMPLICIT_MANIFEST,
+	perCaseRoots,
 	region,
-	removeTemps,
 	reviewEnv,
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
-	scratchPerCase,
 	TWO_GUARDS,
-	temps,
 } from "./lib/guard-registry-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
-afterEach(removeTemps);
-
-const scratch = scratchPerCase("guard-registry-landing-");
+const { build, committedRepo, mint } = perCaseRoots("guard-registry-landing-");
 
 const CLAIMS = {
 	CLAUDE_CODE_SESSION_ID: "self-session",
@@ -137,7 +130,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 	);
 
 	function anchoredRepo(template: TemplateHandle = twoGuardsRepo) {
-		const root = template.instantiate(scratch());
+		const root = template.instantiate(mint("repo-"));
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });
 		const commit = (rel: string, body: string | null, also: string[] = []) => {
@@ -315,8 +308,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 	it("is BROKEN where the commit's parent will not read, as in a shallow clone (#6326)", () => {
 		const { root, commit } = anchoredRepo();
 		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
-		const shallow = fs.mkdtempSync(path.join(os.tmpdir(), "shallow-"));
-		temps.push(shallow);
+		const shallow = mint("shallow-");
 		execFileSync("git", [
 			"clone",
 			"-q",
@@ -440,7 +432,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		);
 
 		function editRepo() {
-			const root = otherStaleRepo.instantiate(scratch());
+			const root = otherStaleRepo.instantiate(mint("repo-"));
 			const git = (...args: string[]) =>
 				execFileSync("git", args, { cwd: root, encoding: "utf8" });
 			const write = (rel: string, body: string) =>
@@ -520,7 +512,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 
 describe("scripts/landing-registry-gate.js refuses only the faults a queue push adds to main's tree (#3074)", () => {
 	function repo() {
-		const root = gateRepo.instantiate(scratch());
+		const root = gateRepo.instantiate(mint("repo-"));
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 		const commit = (files: Record<string, string>, msg: string) => {
@@ -666,7 +658,7 @@ describe("scripts/landing-registry-gate.js judges a push to a queue ref on main'
 	const Zero = "0".repeat(40);
 
 	function staleOnTip({ main = true } = {}) {
-		const root = gateRepo.instantiate(scratch());
+		const root = gateRepo.instantiate(mint("repo-"));
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 		const tip = git("rev-parse", "HEAD");

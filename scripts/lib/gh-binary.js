@@ -1,6 +1,6 @@
-const { execFileSync } = require("node:child_process");
-
+const { spawnOrThrow } = require("./child-spawn.js");
 const { spawnTimeout } = require("./hook-deadline.js");
+const { foldPostedCall } = require("./gh-posted.mts");
 
 // measured 53 MB across 14,433 comments, #5355
 const MAX_BUFFER = 256e6;
@@ -16,15 +16,13 @@ const ghBinary = () => process.env.WFC_GH || "gh";
  * @returns {string}
  */
 function ghUnrouted(args, opts) {
-	return /** @type {string} */ (
-		execFileSync(ghBinary(), args, {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
-			maxBuffer: MAX_BUFFER,
-			...opts,
-			timeout: spawnTimeout(opts.timeout ?? GH_TIMEOUT_MS),
-		})
-	);
+	const posted = foldPostedCall(args, opts);
+	return spawnOrThrow(ghBinary(), posted.args, {
+		stdio: ["ignore", "pipe", "pipe"],
+		maxBuffer: MAX_BUFFER,
+		...posted.opts,
+		timeout: spawnTimeout(opts.timeout ?? GH_TIMEOUT_MS),
+	});
 }
 
 const readGhLogin = () =>

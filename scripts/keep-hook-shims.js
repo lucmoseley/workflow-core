@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ignoreFailure } = require("./lib/caught.js");
 const { dataOrNull, dataOrThrow, readText } = require("./lib/file-read.js");
@@ -24,12 +24,10 @@ const CLI = {
  * @returns {string | null}
  */
 const git = (root, args, input) =>
-	gitOrNull(["-C", root, ...args], {
-		maxBuffer: CHILD_MAX_BUFFER,
-		...(input === undefined
-			? {}
-			: { input, stdio: ["pipe", "pipe", "ignore"] }),
-	});
+	gitOrNull(
+		["-C", root, ...args],
+		input === undefined ? {} : { input, stdio: ["pipe", "pipe", "ignore"] },
+	);
 
 /** @param {string | null} out */
 const lines = (out) => (out ?? "").split("\n").filter(Boolean);
@@ -131,12 +129,7 @@ function buildHostPorts(root) {
 		},
 		removeShim: (rel) => fs.rmSync(path.join(root, rel), { force: true }),
 		readExclude: () => dataOrThrow(readText(exclude)) ?? "",
-		writeExclude: (text) => {
-			fs.mkdirSync(path.dirname(exclude), { recursive: true });
-			const tmp = `${exclude}.${process.pid}.tmp`;
-			fs.writeFileSync(tmp, text);
-			fs.renameSync(tmp, exclude);
-		},
+		writeExclude: (text) => writeFileAtomic(exclude, text, { mkdir: true }),
 	};
 }
 

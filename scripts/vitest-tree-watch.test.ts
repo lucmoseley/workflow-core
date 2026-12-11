@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { commitAll, freshSandbox, gitRepo } from "./lib/arbiter-testkit.ts";
+import { noop } from "./lib/noop.js";
 import { fillRunReport, takeRunReport } from "./lib/suite-handoff.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit.ts";
 import {
@@ -85,7 +86,7 @@ describe("the forks workers' exit (#6357)", () => {
 	});
 
 	it("waits for the pool to close before it records the run", async () => {
-		let closed: () => void = () => undefined;
+		let closed: () => void = noop;
 		const close = vi.fn(
 			() =>
 				new Promise<void>((resolve) => {
@@ -137,7 +138,7 @@ describe("the forks workers' exit (#6357)", () => {
 		["rejects", () => Promise.reject(new Error("no pool")), /no pool/],
 		[
 			"never settles",
-			() => new Promise<void>(() => undefined),
+			() => new Promise<void>(noop),
 			/still closing after 5 ms/,
 		],
 		["is gone from vitest", undefined, /no pool\.close/],

@@ -50,11 +50,30 @@ describe("a session pushes its own queue ref (#4458)", () => {
 	);
 
 	it.each([
+		"f() { x=main; }; x=queue/q1; f && git push origin HEAD:$x &",
+		"f() { x=main; }; x=queue/q1 && f && git push origin HEAD:$x &",
+		"f() { x=main; }; c && x=queue/q1 && f && git push origin HEAD:$x &",
+	])(
+		"%s is refused, a ref a function rewrites in its own backgrounded list (#7488)",
+		(command) => {
+			expect(refusal(command)).toContain(
+				"pushes to a ref this guard cannot read",
+			);
+		},
+	);
+
+	it.each([
 		"git push origin HEAD:queue/q1",
 		"git push origin HEAD:refs/heads/queue/q1",
 		"git push -u origin HEAD:queue/q1",
 	])("%s passes, a creation or fast-forward of its own ref", (command) => {
 		expect(denial(command, own)).toBeNull();
+	});
+
+	it("passes its own ref that a function rewrites only behind a backgrounding & (#7488)", () => {
+		expect(
+			denial("x=queue/q1; f() { x=main; }; f & git push origin HEAD:$x", own),
+		).toBeNull();
 	});
 
 	it.each([

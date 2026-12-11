@@ -12,7 +12,7 @@ import { buildHookEnv, runAfterCommit } from "./post-commit-testkit.ts";
 import { gitIn, registerTempCleanup } from "./precommit-gate-harness.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { seedStoreOf, seedTree, storeTree } from "./tsc-seed.mts";
-import { capKillWhy, tscLaunch } from "./tsc-slot.js";
+import { buildInfosCurrent, capKillWhy, tscLaunch } from "./tsc-slot.js";
 import { CONFIG_PATH } from "./workflow-core-config.js";
 
 const temps = registerTempCleanup();
@@ -234,6 +234,20 @@ describe("seeding the after-commit type-check from the parent's run (#6387)", ()
 			seedTree(repo.store, repo.where, { commit: two, tree }).outcome,
 		).toBe("seeded");
 		expect(warm(tree)).toBe(true);
+	});
+
+	it("names the build infos it seeded, which read current, and none before it seeds (#7499)", () => {
+		const repo = repoOf("stored");
+		const two = repo.sha("edit.1");
+		const tree = treeAt(repo, two);
+		const infos = INFOS.map((rel) => path.join(tree, rel));
+		expect(buildInfosCurrent(tree, infos)).toBe(false);
+
+		const seeded = seedTree(repo.store, repo.where, { commit: two, tree });
+		expect(seeded.outcome === "seeded" && [...seeded.files].sort()).toEqual(
+			[...INFOS].sort(),
+		);
+		expect(buildInfosCurrent(tree, infos)).toBe(true);
 	});
 
 	it("copies the stored build info, never links it", () => {

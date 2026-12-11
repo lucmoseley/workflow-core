@@ -499,11 +499,11 @@ describe("whether a filtered run is admissible (mantahostels#2146, mantahostels#
 
 describe("why a full run was full (mantahostels#3207)", () => {
 	it("records the launcher's reason on the scope", async () => {
-		stubLaunch({ full: "flag" });
+		stubLaunch({ full: true });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
 		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
-		expect(present(takeRunReport().scope).full).toBe("flag");
+		expect(present(takeRunReport().scope).full).toBe(true);
 	});
 
 	it("leaves the field off where nothing set the reason", async () => {
@@ -516,17 +516,17 @@ describe("why a full run was full (mantahostels#3207)", () => {
 
 describe("why the SESSION typed --full=<cause> (#182)", () => {
 	it("carries the session's cause beside the flag reason", async () => {
-		stubLaunch({ full: "flag", fullCause: "coverage" });
+		stubLaunch({ full: true, fullCause: "coverage" });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
 		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
 		const scope = present(takeRunReport().scope);
-		expect(scope.full).toBe("flag");
+		expect(scope.full).toBe(true);
 		expect(scope.fullCause).toBe("coverage");
 	});
 
 	it("records fullCause: null where the launch carries no cause", async () => {
-		stubLaunch({ full: "flag" });
+		stubLaunch({ full: true });
 		const r = new TestPassReporter();
 		r.onInit(buildCtx());
 		await captured(() => run(r, [buildTestModule("a.test.ts", ["passed"])]));
@@ -737,7 +737,7 @@ describe("the closure the reporter records (#189)", () => {
 		scratch({});
 		const r = new TestPassReporter();
 		r.onInit(vitest({ filenamePattern: [] }));
-		stubLaunch({ full: "flag", base: "b".repeat(40) });
+		stubLaunch({ full: true, base: "b".repeat(40) });
 		await captured(() =>
 			run(r, [
 				buildTestModule("a.test.ts", ["passed"]),

@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import scan_burn as sb  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
+from window_arg import ORDER_REFUSAL, form_refusal  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("isolated_home")
 
@@ -361,24 +362,20 @@ def test_a_bare_date_starts_at_midnight_not_at_the_end_of_its_day(corpus, capsys
     assert requests_reported(out) == 3
 
 
-def test_basic_format_and_week_dates_window_where_they_mean(corpus, capsys):
+@pytest.mark.parametrize(
+    "value", ["20260822", "2026-W34-6", "2026-08-22 12:00:00", "2026-08-22T00:00"]
+)
+def test_a_form_outside_the_shared_grammar_is_refused_with_its_text(
+    corpus, capsys, value
+):
     straddling(corpus)
-    basic = run_main(capsys, "--since", "20260822")
-    assert requests_reported(basic) == 3
-    week = run_main(capsys, "--since", "2026-W34-6")
-    assert requests_reported(week) == 3
+    assert form_refusal("--since", value) in refused(capsys, "--since", value)
 
 
-def test_a_space_separated_boundary_does_not_swallow_its_own_day(corpus, capsys):
+def test_the_label_names_the_resolved_utc_bounds(corpus, capsys):
     straddling(corpus)
-    out = run_main(capsys, "--since", "2026-08-22 12:00:00")
-    assert requests_reported(out) == 2
-
-
-def test_the_label_names_the_normalised_boundary(corpus, capsys):
-    straddling(corpus)
-    out = run_main(capsys, "--since", "20260822")
-    assert "window: 2026-08-22T00:00:00.000Z onward" in out
+    out = run_main(capsys, "--since", "2026-08-22")
+    assert "window: from 2026-08-22T00:00:00.000Z to " in out
 
 
 def test_since_leaves_audit_labelling_its_windowed_fact(corpus, capsys):
@@ -387,13 +384,11 @@ def test_since_leaves_audit_labelling_its_windowed_fact(corpus, capsys):
     assert "(windowed)" in out
 
 
-def test_a_non_utc_offset_is_refused_naming_the_offset_and_the_z_spelling(
-    corpus, capsys
-):
+def test_a_non_utc_offset_is_converted_to_utc(corpus, capsys):
     straddling(corpus)
-    err = refused(capsys, "--since", "2026-08-22T00:00:00+07:00")
-    assert "--since must be UTC" in err and "+07:00" in err
-    assert "Convert it to UTC and end it in Z" in err
+    out = run_main(capsys, "--since", "2026-08-22T08:00:00+08:00")
+    assert requests_reported(out) == 3
+    assert "window: from 2026-08-22T00:00:00.000Z to " in out
 
 
 def test_utc_marked_boundaries_are_accepted(corpus, capsys):
@@ -417,8 +412,7 @@ def test_since_refuses_a_value_that_is_not_a_timestamp_quoting_it_and_an_example
 ):
     straddling(corpus)
     err = refused(capsys, "--since", "last week")
-    assert "--since needs an ISO date or timestamp, not 'last week'" in err
-    assert "2026-08-22T12:00:00Z" in err
+    assert form_refusal("--since", "last week") in err
 
 
 def test_until_excludes_its_own_boundary(corpus, capsys):
@@ -442,15 +436,12 @@ def test_the_window_label_names_both_bounds(corpus, capsys):
     assert "2026-08-20T00:00:00.000Z to 2026-08-22T00:00:00.000Z" in out
 
 
-def test_a_non_utc_until_is_refused_like_since_naming_the_offset_and_the_z_spelling(
-    corpus, capsys
-):
+def test_a_non_utc_until_is_converted_like_since(corpus, capsys):
     straddling(corpus)
-    err = refused(
-        capsys, "--since", "2026-08-20", "--until", "2026-08-22T00:00:00+07:00"
+    out = run_main(
+        capsys, "--since", "2026-08-20", "--until", "2026-08-22T08:00:00+08:00"
     )
-    assert "--until must be UTC" in err and "+07:00" in err
-    assert "Convert it to UTC and end it in Z" in err
+    assert requests_reported(out) == 2
 
 
 def test_until_refuses_a_value_that_is_not_a_timestamp_quoting_it_and_an_example(
@@ -458,8 +449,7 @@ def test_until_refuses_a_value_that_is_not_a_timestamp_quoting_it_and_an_example
 ):
     straddling(corpus)
     err = refused(capsys, "--since", "2026-08-20", "--until", "yesterday")
-    assert "--until needs an ISO date or timestamp, not 'yesterday'" in err
-    assert "2026-08-22T12:00:00Z" in err
+    assert form_refusal("--until", "yesterday") in err
 
 
 def test_until_without_since_is_refused_offering_to_add_since_or_drop_until(
@@ -486,21 +476,22 @@ def test_an_empty_window_is_refused_naming_both_bounds_and_asking_for_a_later_un
     straddling(corpus)
     for upper in ("2026-08-20", "2026-08-19"):
         err = refused(capsys, "--since", "2026-08-20", "--until", upper)
-        assert f"--until '{upper}' is at or before --since '2026-08-20'" in err
-        assert "Move --until later than --since" in err
+        assert ORDER_REFUSAL in err
 
 
-def test_since_alone_still_runs_to_the_end_of_the_corpus(corpus, capsys):
+def test_since_alone_runs_to_now(corpus, capsys):
     straddling(corpus)
     out = run_main(capsys, "--since", "2026-08-22")
     assert requests_reported(out) == 3
-    assert "onward" in out
 
 
 def test_the_default_and_all_windows_are_untouched_by_the_new_flag(corpus, capsys):
     straddling(corpus)
     default = run_main(capsys)
-    assert f"window: {' to '.join(sb.WINDOW)}" in default
+    assert (
+        "window: from 2026-07-22T00:00:00.000Z to 2026-08-20T12:09:00.000Z" in default
+    )
+    assert requests_reported(default) == 1
     whole = run_main(capsys, "--all")
     assert "window: whole corpus" in whole
     assert requests_reported(whole) == 5

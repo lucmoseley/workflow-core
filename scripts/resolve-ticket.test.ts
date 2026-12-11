@@ -1213,6 +1213,34 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			untouched();
 		});
 
+		it("refuses a close whose commit moved a payload's output through the program the payload runs", () => {
+			setUp({ parentLabels: null });
+			gitRepo(sb);
+			const printer = "scripts/print-word.js";
+			write(jsGuard, 'process.stdout.write("guard");\n');
+			write(printer, 'process.stdout.write("one");\n');
+			commitAll(sb, "seed");
+			write(
+				anchorsRel,
+				JSON.stringify({
+					guards: {
+						[jsGuard]: {
+							digest: digestAt(readSnapshot(sb.repo, "HEAD"), jsGuard),
+							verdict: "prints one",
+							payloads: [{ name: "word", argv: ["node", printer], stdin: "" }],
+						},
+					},
+				}),
+			);
+			commitAll(sb, "anchor");
+			write(printer, 'process.stdout.write("two");\n');
+			commitAll(sb, "Change the printer (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
+			untouched();
+		});
+
 		it("passes where the commit changed the data file but no payload's output", () => {
 			setUp({ parentLabels: null });
 			anchoredWords();
@@ -1629,14 +1657,26 @@ describe("the gated issues a close names (#6539)", () => {
 		]);
 
 	it("prints the gated sibling its parent's body names, with its gate line, and not one left unnamed", () => {
-		setUp({ map: `${MAP}\nThe pages' layout is #385's.\n` });
+		setUp({
+			parentLabels: ["kind:spec"],
+			map: "The pages' layout is #385's.\n",
+		});
 		putOpen();
-		const r = run(DECISION);
+		const r = run([]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("GATES TO RE-JUDGE — #534's close names 1");
 		expect(r.stdout).toContain("#385  Widen two reference pages");
 		expect(r.stdout).toContain(Gate);
 		expect(r.stdout).not.toContain("#400");
+	});
+
+	it("prints no gate a wayfinder:map parent's body names, whose list names most of its children (#7473)", () => {
+		setUp({ map: `${MAP}\nThe pages' layout is #385's.\n` });
+		putOpen();
+		const r = run(DECISION);
+		expect(r.status).toBe(0);
+		expect(r.stdout).not.toContain("GATES TO RE-JUDGE");
+		expect(r.stdout).not.toContain("#385");
 	});
 
 	it("prints the gated issue its resolution comment names", () => {
@@ -1647,9 +1687,9 @@ describe("the gated issues a close names (#6539)", () => {
 	});
 
 	it("warns and still closes where the open issues cannot be read", () => {
-		setUp({ map: `${MAP}\n#385\n` });
+		setUp({ parentLabels: ["kind:spec"], map: "#385\n" });
 		put("open-fail", "");
-		const r = run(DECISION);
+		const r = run([]);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
 			"#534 is closed, but the open gated issues it names were not read",

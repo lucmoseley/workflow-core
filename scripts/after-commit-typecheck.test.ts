@@ -25,8 +25,9 @@ import {
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness.js";
 import { writePsStub } from "./lib/ps-stub.ts";
-import { queueExitLogPath } from "./lib/queue-exit-log.js";
+import { queueExitLogPath, tscSeedLogPath } from "./lib/queue-exit-log.js";
 import { rungMb } from "./lib/suite-ladder.js";
+import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { waitUntil } from "./lib/wait-for.ts";
 import { CONFIG_PATH } from "./lib/workflow-core-config.js";
 
@@ -70,6 +71,43 @@ describe("the after-commit type-check row's committed config", () => {
 		const r = await runTypecheckRow(root);
 		expect(r.stderr).toContain("the committed config could not be read");
 		expect(r.stderr).toContain(`${CONFIG_PATH} at ${sha} does not parse`);
+	});
+
+	it("logs the seed outcome of a type-check that runs outside queue-run.js --tsc (#7499)", async () => {
+		const { root } = commitWithConfig(
+			JSON.stringify({ commands: { typecheck: "true" } }),
+		);
+		await runTypecheckRow(root);
+		expect(readJsonl(tscSeedLogPath(root) as string)?.rows).toEqual([
+			expect.objectContaining({
+				reason: "opened",
+				kind: "tsc",
+				background: true,
+				seed: "no entry",
+				warm: false,
+			}),
+		]);
+	});
+
+	it("logs an unqueued type-check refused before it ran as refused (#7499)", async () => {
+		const { root } = commitWithConfig(
+			JSON.stringify({ commands: { typecheck: `exit ${SUITE_NOT_RUN_EXIT}` } }),
+		);
+		await runTypecheckRow(root);
+		expect(readJsonl(tscSeedLogPath(root) as string)?.rows).toEqual([
+			expect.objectContaining({ reason: "refused", seed: "no entry" }),
+		]);
+	});
+
+	it("says an unqueued seed outcome that did not land (#7499)", async () => {
+		const { root } = commitWithConfig(
+			JSON.stringify({ commands: { typecheck: "true" } }),
+		);
+		const log = tscSeedLogPath(root) as string;
+		fs.mkdirSync(log, { recursive: true });
+		expect((await runTypecheckRow(root)).stderr).toContain(
+			`not logged to ${log}`,
+		);
 	});
 
 	it.each([
@@ -204,6 +242,7 @@ describe("the after-commit type-check (#6226)", () => {
 					seed: "no entry",
 				}),
 			]);
+			expect(fs.existsSync(tscSeedLogPath(repo.root) as string)).toBe(false);
 		},
 		ONE_RUN_MS,
 	);

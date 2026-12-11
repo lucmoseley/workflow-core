@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { mainChainRecords } = require("./transcript");
+const { frontmatterValue } = require("./frontmatter.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { tally } = require("./guard-fires");
 const { parseCommandWords } = require("./shell-parse.js");
@@ -57,7 +58,7 @@ function readSkillInventory(roots) {
 				modelInvocable: true,
 			};
 			row.roots.push(root);
-			if (/^disable-model-invocation:\s*true\s*$/m.test(head))
+			if (frontmatterValue(head, "disable-model-invocation") === "true")
 				row.modelInvocable = false;
 			map.set(e.name, row);
 		}

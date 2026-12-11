@@ -3,6 +3,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import statistics as st
 import sys
 from collections import Counter, defaultdict
@@ -17,6 +18,7 @@ sys.path.insert(
 )
 import transcript_corpus as tc
 from fail_open import tallied
+from window_arg import parse_window
 
 ARM_ORDER = ["low", "medium", "high", "xhigh"]
 UNDATED = "undated sessions"
@@ -242,13 +244,21 @@ def report(rows, tally, ratio_to="medium"):
         )
 
 
+def as_window_bounds(refusal: str) -> str:
+    return re.sub(
+        r"--(since|until)\b",
+        lambda m: "--window FROM" if m[1] == "since" else "--window TO",
+        refusal,
+    )
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--window",
         nargs=2,
         metavar=("FROM", "TO"),
-        help="ISO bounds on a request's earliest record, e.g. "
+        help="half-open bounds on a request's earliest record, e.g. "
         "2026-08-23 2026-08-25. Default: whole corpus.",
     )
     ap.add_argument(
@@ -272,11 +282,16 @@ def main(argv=None):
         help="per-session rows and the skip counts, no report",
     )
     args = ap.parse_args(argv)
+    window = None
+    if args.window:
+        window = parse_window(*args.window, dt.datetime.now(dt.UTC))
+        if isinstance(window, str):
+            ap.error(as_window_bounds(window))
 
     tally = Counter()
     rows = sessions(
         tally,
-        tuple(args.window) if args.window else None,
+        window,
         skill=args.skill,
         model=args.model,
         min_turns=args.min_turns,
@@ -285,7 +300,7 @@ def main(argv=None):
         skipped = tc.skips(tally, tc.UNREADABLE, tc.UNPARSED, sb.UNKEYED, UNDATED)
         print(json.dumps({"sessions": rows, "skipped": skipped}, indent=1))
         return 0
-    scope = " to ".join(args.window) if args.window else "whole corpus"
+    scope = window.label if window else "whole corpus"
     filt = (
         ", ".join(
             f"{k}={v}" for k, v in (("skill", args.skill), ("model", args.model)) if v

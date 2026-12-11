@@ -1,6 +1,7 @@
-const { execFile, spawnSync } = require("node:child_process");
+const { execFile } = require("node:child_process");
 const path = require("node:path");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { coreRoot } = require("./script-path.js");
 
 /**
@@ -37,12 +38,10 @@ const boundOf = (script) =>
  * @param {string} cwd
  */
 function runChecker(script, args, cwd) {
-	return spawnSync(process.execPath, buildCheckerArgv(script, args), {
+	return spawnRaw(process.execPath, buildCheckerArgv(script, args), {
 		cwd,
-		encoding: "utf8",
 		stdio: ["ignore", "pipe", "pipe"],
-		timeout: boundOf(script),
-		maxBuffer: CHILD_MAX_BUFFER,
+		timeout: boundOf(script) ?? NO_TIMEOUT,
 	});
 }
 

@@ -982,7 +982,7 @@ function peakOf(waiters, w) {
 function waitersOf(logs, w) {
 	const touching = logs.exits.filter((e) => {
 		const en = Date.parse(e.at);
-		return en <= w.until && en >= w.since && en - e.waitS * 1000 < w.until;
+		return en < w.until && en >= w.since && en - e.waitS * 1000 < w.until;
 	});
 	const runs = logs.runs.map((r) => {
 		const whole = isWhole(r);

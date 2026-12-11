@@ -1,4 +1,3 @@
-const { execFileSync } = require("node:child_process");
 const { execGit } = require("./git.js");
 const path = require("node:path");
 const { upgrade } = require("./upgrade-walk.js");
@@ -7,6 +6,7 @@ const { ghLabels } = require("./core-owned-files.js");
 const { readDirtyTracked, readUntrackedFiles } = require("./dirty-tree.js");
 const { readStepsOwed } = require("./steps-owed.js");
 const { caught } = require("./caught.js");
+const { NO_TIMEOUT, spawnOrThrow } = require("./child-spawn.js");
 const { noop } = require("./noop.js");
 const { readWalkedTo } = require("./walked-to.js");
 
@@ -238,14 +238,14 @@ function anchorWalkOutput(root, written) {
 	const checker = path.join(__dirname, "..", "check-guard-registry.js");
 	const own = written.flatMap((p) => ["--own", p]);
 	try {
-		const stdout = execFileSync(
+		const stdout = spawnOrThrow(
 			process.execPath,
 			[checker, "--review", ...written, ...own],
 			{
 				cwd: root,
 				env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-				encoding: "utf8",
 				stdio: ["ignore", "pipe", "pipe"],
+				timeout: NO_TIMEOUT,
 			},
 		);
 		const skipped = stdout

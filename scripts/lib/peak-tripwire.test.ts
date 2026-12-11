@@ -336,14 +336,14 @@ describe("the peak tripwire", () => {
 			now: T0,
 			readIncidents: () => ({
 				incidents: [],
-				why: "journalctl -u earlyoom: denied",
+				why: "journalctl _SYSTEMD_UNIT=earlyoom.service: denied",
 			}),
 			readRunFiles: fakeRunStore(),
 			log,
 		});
 		expect(blind).toEqual({
 			cause: "journal-unread",
-			why: "journalctl -u earlyoom: denied",
+			why: "journalctl _SYSTEMD_UNIT=earlyoom.service: denied",
 		});
 		expect(log).toHaveBeenCalled();
 		const between = gateTripwire({
@@ -357,7 +357,7 @@ describe("the peak tripwire", () => {
 		expect(tripwire.checkedThrough).toBe(iso(T0 - 60_000));
 		expect(tripwire.unread).toEqual({
 			at: iso(T0),
-			why: "journalctl -u earlyoom: denied",
+			why: "journalctl _SYSTEMD_UNIT=earlyoom.service: denied",
 		});
 		const readIncidents = vi.fn(buildNoIncidents);
 		expect(

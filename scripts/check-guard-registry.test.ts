@@ -2,24 +2,23 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { DISPATCH_ENTRY, MANIFEST_REL } from "./lib/guard-cores.js";
 import {
 	ACTING_ROW,
 	asRoot,
-	build,
 	buildImplicitRows,
 	hooksWiring,
 	IMPLICIT_MANIFEST,
+	perCaseRoots,
 	REAL_SCRIPT,
 	region,
-	removeTemps,
 	run,
 	SELF_PLUGIN_HOOKS,
 } from "./lib/guard-registry-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
-afterEach(removeTemps);
+const { build } = perCaseRoots("guard-registry-");
 
 describe("false enforcement claims — the reason the script exists", () => {
 	it("fails when an Enforced rule names a guard that does not exist", () => {

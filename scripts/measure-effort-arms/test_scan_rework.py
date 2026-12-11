@@ -3,6 +3,7 @@ import datetime as dt
 import pytest
 
 import scan_rework as sr
+from window_arg import form_refusal
 
 CLOSED = "2026-08-01T00:00:00Z"
 NOW = dt.datetime(2026, 9, 1, tzinfo=dt.timezone.utc)
@@ -190,3 +191,31 @@ def test_a_host_declaring_no_tracker_exits_naming_its_config(
     with pytest.raises(SystemExit) as e:
         sr.config_tracker()
     assert 'workflow-core.json declares no "tracker"' in str(e.value.code)
+
+
+def test_since_reaches_the_search_as_a_utc_instant(stub_bin, monkeypatch, capsys):
+    path, calls = stub_bin("gh", "[]")
+    monkeypatch.setenv("WFC_GH", path)
+    sr.main(["--repo", "o/r", "--json", "--since", "2026-08-01T08:00:00+08:00"])
+    capsys.readouterr()
+    searches = calls()
+    assert len(searches) == 2
+    assert all("closed:>=2026-08-01T00:00:00+00:00" in c for c in searches)
+
+
+def test_since_defaults_to_the_programs_own_start(stub_bin, monkeypatch, capsys):
+    path, calls = stub_bin("gh", "[]")
+    monkeypatch.setenv("WFC_GH", path)
+    sr.main(["--repo", "o/r", "--json"])
+    capsys.readouterr()
+    searches = calls()
+    assert len(searches) == 2
+    assert all("closed:>=2026-08-01T00:00:00+00:00" in c for c in searches)
+
+
+@pytest.mark.parametrize("value", ["2026-08-01T00:00", "30"])
+def test_since_outside_the_shared_grammar_is_refused(capsys, value):
+    with pytest.raises(SystemExit) as e:
+        sr.main(["--repo", "o/r", "--since", value])
+    assert e.value.code == 2
+    assert form_refusal("--since", value) in capsys.readouterr().err

@@ -12,6 +12,7 @@ const { repoSlug } = require("./workflow-core-config.js");
 const { ENTRY_BUDGET_MS } = require("./hook-deadline.js");
 const { trimEndRun } = require("./trim-run.mts");
 const { asObject } = require("./json-shape.mts");
+const { caught } = require("./caught.js");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
@@ -622,10 +623,14 @@ function judgeRefusalRule(run, close, rule) {
 		);
 		return;
 	}
-	const noVerdict = () =>
-		run.ctx.log(`${rule.reader} gave no verdict on ${at} — ${rule.unchecked}`);
+	/** @param {string} why */
+	const noVerdict = (why) =>
+		run.ctx.log(
+			`${rule.reader} gave no verdict on ${at} — ${rule.unchecked}`,
+			why,
+		);
 	const n = Number(close.issue);
-	if (n < 1) return noVerdict();
+	if (n < 1) return noVerdict(`${close.issue} is no issue number`);
 	const said = `${close.comment}\n\n${newest}`;
 	if (rule.hasLine(said)) return;
 	const unread = () =>
@@ -640,8 +645,8 @@ function judgeRefusalRule(run, close, rule) {
 			comment: close.comment || newest,
 			issue: issue?.data,
 		});
-	} catch {
-		return noVerdict();
+	} catch (e) {
+		return noVerdict(caught(e).message);
 	}
 	if ("outOfBudget" in read) {
 		run.ctx.log(

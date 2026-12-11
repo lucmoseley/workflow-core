@@ -25,6 +25,7 @@ const VALIDATION_FAILED = path.join(
 
 const LIB = path.resolve(__dirname, "gh.js");
 const BINARY_LIB = path.resolve(__dirname, "gh-binary.js");
+const SPAWN_LIB = path.resolve(__dirname, "child-spawn.js");
 const CHECK_LIB = path.resolve(__dirname, "check.js");
 const OUTCOME_LIB = path.resolve(__dirname, "outcome-error.js");
 
@@ -63,10 +64,11 @@ describe("the injection point", () => {
 describe("a call's wall-clock cap (#2677)", () => {
 	it("defaults to 300 s", () => {
 		inject("#!/bin/sh\nexit 0\n");
-		const spy = vi.spyOn(cp, "execFileSync");
+		const spy = vi.spyOn(cp, "spawnSync");
 		const reload = () => {
 			delete require.cache[LIB];
 			delete require.cache[BINARY_LIB];
+			delete require.cache[SPAWN_LIB];
 		};
 		try {
 			reload();

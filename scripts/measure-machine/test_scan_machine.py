@@ -423,3 +423,49 @@ def test_a_failed_ps_snapshot_reads_empty_and_is_reported(
     monkeypatch.setenv("WFC_PS", str(tmp_path / "no-such-ps"))
     assert ps_snapshot() == ""
     assert "fail-open: ps snapshot read as empty" in capsys.readouterr().err
+
+
+def test_headroom_readings_leaves_out_a_reading_at_until(tmp_path):
+    from scan_machine import headroom_readings
+
+    _write_transcript(
+        tmp_path,
+        "a.jsonl",
+        [
+            {
+                "timestamp": "2026-08-22T00:00:00.000Z",
+                "message": {"content": _free(3268)},
+            }
+        ],
+    )
+    until = dt.datetime(2026, 8, 22, tzinfo=dt.timezone.utc)
+    assert headroom_readings(str(tmp_path), Counter(), until=until) == []
+
+
+def run_scan(tmp_path, *argv):
+    from scan_machine import main
+
+    main(["--corpus", str(tmp_path), "--syslogs", str(tmp_path / "none*"), *argv])
+
+
+def test_an_offset_until_is_converted_not_overwritten(tmp_path, capsys):
+    run_scan(tmp_path, "--until", "2026-12-01T08:00:00+08:00")
+    assert (
+        "# Machine binding scan — 2026-12-01 08:00 SGT (2026-12-01T00:00:00.000Z)"
+        in capsys.readouterr().out
+    )
+
+
+def test_the_headroom_window_prints_both_bounds_as_utc_instants(tmp_path, capsys):
+    run_scan(tmp_path, "--until", "2026-12-01T08:00:00+08:00", "--days", "7")
+    assert (
+        "window: last 7 days, from 2026-11-24T00:00:00.000Z to "
+        "2026-12-01T00:00:00.000Z, half-open · n=0"
+    ) in capsys.readouterr().out
+
+
+def test_a_zoneless_until_is_refused_with_the_shared_text(tmp_path, capsys):
+    with pytest.raises(SystemExit) as e:
+        run_scan(tmp_path, "--until", "2026-12-01T08:00:00")
+    assert e.value.code == 2
+    assert "--until takes an RFC 3339 time" in capsys.readouterr().err

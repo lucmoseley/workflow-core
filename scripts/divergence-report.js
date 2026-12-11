@@ -7,9 +7,20 @@ const { ignoreFailure } = require("./lib/caught.js");
 const path = require("node:path");
 const { sessionDirs } = require("./lib/arbiter-core.js");
 const { byCodeUnit } = require("./lib/by-code-unit.js");
-const { flagValue, parseOrExit } = require("./lib/cli-args");
+const {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} = require("./lib/cli-args");
+const { now } = require("./lib/clock.js");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 
-const USAGE = `usage: node ${scriptPath("divergence-report.js")} [--since <N>d|<ISO date>] [--rows] [--json]`;
+const USAGE = `usage: node ${scriptPath("divergence-report.js")} [--since <time|date|Nd>] [--rows] [--json]`;
 
 const FIELDS = [
 	"when",
@@ -84,21 +95,6 @@ function readRows() {
 		for (const text of readLogTexts(dir)) addRows(text, seen, rows);
 	rows.sort((a, b) => byCodeUnit(a.when, b.when));
 	return rows;
-}
-
-/**
- * @param {string | undefined} since
- * @returns {string | null}
- */
-function sinceBound(since) {
-	if (!since) return null;
-	const days = since.match(/^(\d+)d$/);
-	if (days) {
-		const ms = Date.now() - Number(days[1]) * 86_400_000;
-		return new Date(ms).toISOString();
-	}
-	if (/^\d{4}-\d{2}-\d{2}/.test(since)) return since;
-	throw new Error(`--since wants <N>d or an ISO date, not ${since}`);
 }
 
 /**
@@ -207,9 +203,14 @@ function main() {
 	});
 	const asJson = flags["--json"] === true;
 	const showRows = flags["--rows"] === true;
-	const bound = sinceBound(flagValue(flags, "--since"));
+	const w = parseWindow({ since: flagValue(flags, "--since"), now: now() });
+	if (typeof w === "string") return exitWith(usageRefusal(USAGE, w));
+	const bound = w.since === null ? null : new Date(w.since).toISOString();
 
-	const rows = readRows().filter((r) => !bound || r.when >= bound);
+	const rows = readRows().filter((r) => {
+		const t = parseInstant(r.when);
+		return w.since === null || (t !== null && isInWindow(w, t));
+	});
 	/** @type {Record<string, Row[]>} */
 	const grouped = {};
 	for (const r of rows) {
@@ -225,10 +226,11 @@ function main() {
 	if (asJson) {
 		writeFd(
 			1,
-			`${JSON.stringify({ since: bound, byRepo, rows }, null, "\t")}\n`,
+			`${JSON.stringify({ since: bound, until: new Date(w.until).toISOString(), byRepo, rows }, null, "\t")}\n`,
 		);
 		return;
 	}
+	writeFd(1, `Window: ${w.label}, half-open\n`);
 	print(byRepo, rows, showRows);
 }
 

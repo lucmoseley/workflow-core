@@ -1,6 +1,6 @@
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
 const { parseErrorText } = require("./caught.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { parseFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { parseFirstLine } = require("./first-line.js");
@@ -100,14 +100,14 @@ const FILING_TIMEOUT_MS = 2 * GH_TIMEOUT_MS;
  * @returns {QueueIssueDeps["fileIssue"]}
  */
 const fileIssueIn = (root) => (args, input) => {
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[path.join(__dirname, "..", "file-issue.js"), ...args],
-		{ cwd: root, encoding: "utf8", input, timeout: FILING_TIMEOUT_MS },
+		{ cwd: root, input, timeout: FILING_TIMEOUT_MS },
 	);
 	return {
 		status: r.status,
-		stdout: r.stdout ?? "",
+		stdout: r.stdout,
 		stderr: r.stderr || r.error?.message || "",
 	};
 };

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import {
 	enclosingTails,
 	parseCommand,
@@ -152,6 +152,35 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 
 	it("still hands it that stdin where an earlier command drains it, erring to a read", () => {
 		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
+	});
+});
+
+describe("a script a shell reads from a cat pipe or a stdin path (#7530)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"cat <<IN | bash\ngh x\nIN",
+		"cat - <<<'gh x' | /bin/bash",
+		"cat -u -- /dev/stdin <<<'gh x' | bash",
+		"cat <<<'gh x' | cat | bash",
+		"bash /dev/stdin <<IN\ngh x\nIN",
+		"bash -e /dev/fd/0 a <<<'gh x'",
+	])("reads the script bash takes from %j", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it.each([
+		"cat f <<IN | bash\ngh x\nIN",
+		"cat -n <<IN | bash\ngh x\nIN",
+		"cat <<IN >f | bash\ngh x\nIN",
+		"cat <<IN &>f | bash\ngh x\nIN",
+	])("leaves %j unread, cat writing other text to the pipe", (command) => {
+		expect(words(command)).not.toContain("gh x");
+	});
+
+	it("hands bash its enclosing stdin where cat is fed nothing it can read, erring to a read", () => {
+		expect(words("bash -c \"cat f | bash\" <<<'gh x'")).toContain("gh x");
 	});
 });
 

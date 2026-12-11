@@ -1,6 +1,5 @@
-const fs = require("node:fs");
 const os = require("node:os");
-const { caught } = require("./caught.js");
+const { readText } = require("./file-read.js");
 const { machineMarkerPath } = require("./machine-marker.js");
 
 /**
@@ -20,12 +19,11 @@ function readMachineSetting(name, envVar, env = process.env) {
 	} catch {
 		return {};
 	}
-	try {
-		return { text: fs.readFileSync(file, "utf8"), source: file };
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return {};
-		return { problem: `${file}: ${caught(e).message}` };
-	}
+	const got = readText(file);
+	if (got.state === "absent") return {};
+	return got.state === "read"
+		? { text: got.data, source: file }
+		: { problem: `${file}: ${got.message}` };
 }
 
 module.exports = { readMachineSetting };

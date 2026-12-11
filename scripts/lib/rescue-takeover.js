@@ -1,5 +1,6 @@
 const { buildLoopComment } = require("./loop-comment.js");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { isTerminalAgent, listedAgents } = require("./agent-liveness");
 const { stopOn } = require("./claude-stop.js");
@@ -8,21 +9,23 @@ const { jobStatePath, shortJobId } = require("./job-paths.js");
 const { orFallback } = require("./caught.js");
 const {
 	configDir,
-	die,
 	entry,
 	modelOf,
 	readJobs,
 	readTranscriptRecords,
+	refuseUsage,
 	snapshotJob,
 } = require("./rescue-jobs.js");
 const {
 	INTENT_ISSUES,
 	PROBE_EXIT,
+	TAKEOVER_USAGE,
 	buildVerdictText,
 	readTranscriptOf,
 	sampleHolder,
 } = require("./rescue-probe.js");
-const { foldPostedText, scriptPath } = require("./script-path.js");
+const { scriptPath } = require("./script-path.js");
+const { fromEnv } = require("./session-id.js");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
 /** @typedef {import("./rescue-jobs.js").RescuePorts} RescuePorts */
@@ -136,7 +139,12 @@ async function takeOver(io, args, ports) {
 	const { despite, reason } = args;
 	const repo = io.trackerOrFail();
 
-	const v = await sampleHolder(io, args, "take over", ports);
+	const v = await sampleHolder(
+		io,
+		args,
+		{ cmd: "take over", usage: TAKEOVER_USAGE },
+		ports,
+	);
 	const { who, after } = v;
 	io.out(buildVerdictText(v));
 	if (v.verdict === "GHOST")
@@ -183,7 +191,7 @@ async function takeOver(io, args, ports) {
 		out,
 		readTakeoverJob(dir, who.sessionId, after.transcript, row),
 	);
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(out, "index.json"),
 		`${JSON.stringify([job], null, 2)}\n`,
 	);
@@ -246,7 +254,7 @@ async function takeOver(io, args, ports) {
  * @param {NodeJS.ProcessEnv} env
  */
 function takeoverOptions(args, io, env) {
-	const me = env.CLAUDE_CODE_SESSION_ID;
+	const me = fromEnv(env);
 	if (!me)
 		io.fail(
 			"CLAUDE_CODE_SESSION_ID is unset — a takeover adopts the ticket for this session, and there is none. Run it from inside a Claude session. Nothing written.",
@@ -257,7 +265,11 @@ function takeoverOptions(args, io, env) {
 			? STOP_CONFIRM_CEILING_S
 			: Number(args["confirm-within"]);
 	if (!(Number.isFinite(ceiling) && ceiling > 0))
-		io.fail("--confirm-within takes a positive number of seconds", 2);
+		refuseUsage(
+			io,
+			TAKEOVER_USAGE,
+			"--confirm-within takes a positive number of seconds",
+		);
 	checkDespite(args, io);
 	return { me, ceiling };
 }
@@ -270,16 +282,22 @@ function checkDespite(args, io) {
 	const { despite, reason } = args;
 	if (despite === undefined) {
 		if (reason !== undefined)
-			io.fail("--reason goes with --despite SLOW|ASKING. Nothing written.", 2);
+			refuseUsage(
+				io,
+				TAKEOVER_USAGE,
+				"--reason goes with --despite SLOW|ASKING. Nothing written.",
+			);
 	} else if (despite !== "SLOW" && despite !== "ASKING")
-		io.fail(
+		refuseUsage(
+			io,
+			TAKEOVER_USAGE,
 			`--despite takes SLOW or ASKING, not ${despite}. ${despite === "UNKNOWN" || despite === "DONE" ? VERDICT_REFUSAL[despite](args.issue ? `#${args.issue}` : "its ticket") : "Nothing written."}`,
-			2,
 		);
 	else if (!(typeof reason === "string" && reason.trim()))
-		io.fail(
+		refuseUsage(
+			io,
+			TAKEOVER_USAGE,
 			`--despite needs --reason "<the founder's ruling that it is stuck>". Nothing written.`,
-			2,
 		);
 }
 
@@ -388,7 +406,7 @@ async function stopGhost(
 		rescueDir(who.issue ?? "ghost", short),
 		`${short}.state.json`,
 	);
-	fs.writeFileSync(kept, `${JSON.stringify(rec, null, 2)}\n`);
+	writeFileAtomic(kept, `${JSON.stringify(rec, null, 2)}\n`);
 	io.out(`kept: ${kept}\n`);
 	await stopLiveHolder(
 		io,
@@ -595,7 +613,7 @@ function buildTakeoverComment(t) {
 		...(t.overruled ? [`- Reason for overruling: ${t.reason}`] : []),
 		`- Snapshot: ${path.relative(core.repoRoot(), t.out)}`,
 	];
-	return foldPostedText(lines.join("\n"));
+	return lines.join("\n");
 }
 
 /**
@@ -718,9 +736,13 @@ function parseHandOffArgs(args, io, env) {
 	const issues = (Array.isArray(args.issue) ? args.issue : []).map(Number);
 	const [first] = issues;
 	if (!short || first === undefined || !issues.every((n) => n > 0))
-		return die(io, HAND_OFF_USAGE);
+		return refuseUsage(
+			io,
+			HAND_OFF_USAGE,
+			"hand-off needs --job <short id> and one or more positive --issue <n>",
+		);
 	return {
-		dir: configDir(args, io, env),
+		dir: configDir(args, io, env, HAND_OFF_USAGE),
 		short,
 		issues,
 		first,
@@ -774,7 +796,7 @@ const buildRecordlessHead = (short, sessionId) =>
 function writeSnapshotBody(io, dir, out, found) {
 	const core = require("./arbiter-core");
 	const { job } = snapshotJob(io, dir, out, found);
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(out, "index.json"),
 		`${JSON.stringify([job], null, 2)}\n`,
 	);

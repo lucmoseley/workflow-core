@@ -2,6 +2,7 @@ import json
 import os
 import sys
 from collections import Counter
+from datetime import UTC, datetime
 
 import pytest
 
@@ -11,6 +12,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "measure-burn"))
 
 import scan_burn as sb  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
 import scan_effort_arms as sea  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 def rec(
@@ -142,7 +145,8 @@ def test_min_turns_drops_a_session_that_died_at_launch(corpus):
 def test_window_filters_on_the_requests_earliest_record(corpus):
     corpus("old", [rec(f"o{i}", ts="2026-08-01T10:00:00.000Z") for i in range(6)])
     corpus("new", [rec(f"n{i}", ts="2026-08-23T10:00:00.000Z") for i in range(6)])
-    ids = {r["id"] for r in sea.sessions(Counter(), ("2026-08-20", "2026-08-25"))}
+    window = sea.parse_window("2026-08-20", "2026-08-25", NOW)
+    ids = {r["id"] for r in sea.sessions(Counter(), window)}
     assert ids == {"new"}
 
 
@@ -242,3 +246,22 @@ def test_an_unparsable_session_span_reads_as_none_and_is_counted(t0, kind, capsy
     assert sea._minutes(t0, "2026-08-23T10:00:00Z", tally) is None
     assert tally == {sea.UNDATED: 1}
     assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
+    ("bounds", "said"),
+    [
+        (["2026-8-20", "2026-08-25"], "--window FROM takes an RFC 3339 time"),
+        (["2026-08-20", "soon"], "--window TO takes an RFC 3339 time"),
+        (["2026-08-25", "2026-08-20"], "--window FROM must fall before --window TO"),
+        (["2026-08-20", "2999-01-01"], "--window TO must be no later than now"),
+    ],
+)
+def test_a_bad_window_bound_is_refused_by_the_name_typed(bounds, said, capsys):
+    with pytest.raises(SystemExit) as stop:
+        sea.main(["--window", *bounds])
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert said in err
+    assert "--since" not in err
+    assert "--until" not in err

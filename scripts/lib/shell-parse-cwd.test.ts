@@ -30,6 +30,11 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		]);
 	});
 
+	it("moves to the operand after a cd's --, and loses the cwd on a bare cd -- (#7420)", () => {
+		expect(headCwds("cd -- /a && gh x")).toEqual(["cd=/start", "gh=/a"]);
+		expect(headCwds("cd -- && gh x")).toEqual(["cd=/start", "gh="]);
+	});
+
 	it("reads a cd's word before its own prefix assignment (#5087)", () => {
 		expect(headCwds('D=/d cd "$D"; gh x')).toEqual(["cd=/start", "gh="]);
 		expect(headCwds('D=/d cd "$D"; gh x', "/start", { D: "/e" })).toEqual([

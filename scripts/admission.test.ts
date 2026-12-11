@@ -908,9 +908,9 @@ describe("the unlisted row (#3322)", () => {
 			"~/.claude",
 		],
 		[
-			". where CLAUDE_CONFIG_DIR is set empty (#3500)",
+			"~/.claude where CLAUDE_CONFIG_DIR is set empty (#7387)",
 			{ "111": ["PATH=/bin", "CLAUDE_CONFIG_DIR="] },
-			".",
+			"~/.claude",
 		],
 		["the socket dir's hash id where environ will not read", {}, "x"],
 	])(

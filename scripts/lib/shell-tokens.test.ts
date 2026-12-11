@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import {
 	allCommands,
 	simpleCommands,

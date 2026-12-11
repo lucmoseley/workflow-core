@@ -226,6 +226,16 @@ function readsTier(sig, tier) {
 /** @param {Extract<Signature, {kind: "regex"}>} sig */
 const compile = (sig) => new RegExp(sig.pattern, sig.flags ?? "");
 
+// #7542
+const RECORD_QUOTE =
+	/"kind\\*"\s*:\s*\\*"regex\\*"\s*,\s*\\*"pattern\\*"\s*:.*$/gm;
+
+/**
+ * @param {Extract<Signature, {kind: "regex"}>} sig
+ * @param {RegExp} [skip]
+ */
+const regexRead = (sig, skip) => ({ ...sig, skip, cut: RECORD_QUOTE });
+
 /**
  * @param {string} text
  * @param {Signature} sig
@@ -239,7 +249,7 @@ function signatureHits(text, sig, tier, { registry, skip }) {
 		return transcriptFires(text, [needleSubject(sig, registry)], tier).map(
 			(f) => ({ at: f.at }),
 		);
-	return transcriptMatches(text, compile(sig), tier, { ...sig, skip });
+	return transcriptMatches(text, compile(sig), tier, regexRead(sig, skip));
 }
 
 /**
@@ -280,7 +290,7 @@ function matchesCase(sig, { record, tier }, registry) {
 	if (!readsTier(sig, tier)) return false;
 	if (sig.kind === "needle")
 		return recordFires(record, [needleSubject(sig, registry)]).length > 0;
-	return recordMatches(record, compile(sig), sig);
+	return recordMatches(record, compile(sig), regexRead(sig));
 }
 
 /**

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
 const { scriptPath } = require("./lib/script-path.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { isListedLive, listedSessionIds } = require("./lib/agent-liveness.js");
 const { caught } = require("./lib/caught.js");
-const { parseOrExit } = require("./lib/cli-args.js");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
+const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const {
 	FULL_SHA,
 	readCommit,
@@ -20,6 +20,7 @@ const { readState } = require("./lib/refill-state.js");
 const { reviewArtefactPath } = require("./lib/review-artefact.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { relativeUnder } = require("./lib/is-under.mts");
+const { fromEnv } = require("./lib/session-id.js");
 
 const USAGE = `usage: node ${scriptPath("write-review-marker.js")} --base <rev> --findings <n> [--reviewed <rev>] [--no-spec] [--skipped deletion|rename] [--tier escalated|mission-critical --areas <a,b>] [--paths <p,q> [--patch <file>]]`;
 
@@ -37,12 +38,19 @@ const FLAGS = /** @type {const} */ ({
 
 /**
  * @param {string} message
- * @param {1 | 2} code
  * @returns {never}
  */
-function fail(message, code) {
+function fail(message) {
 	writeFd(2, `write-review-marker: ${message}\n`);
-	process.exit(code);
+	process.exit(1);
+}
+
+/**
+ * @param {string} message
+ * @returns {never}
+ */
+function refuse(message) {
+	return exitWith(usageRefusal(USAGE, `write-review-marker: ${message}`));
 }
 
 /** @param {string} value */
@@ -63,10 +71,9 @@ function shaOrFail(read, flag, rev, names) {
 	if (!read.ok)
 		fail(
 			`git would not resolve ${flag} '${rev}': ${read.why}. Nothing written.`,
-			1,
 		);
 	if (read.sha === null)
-		fail(`${flag} '${rev}' names no ${names}. Nothing written.`, 2);
+		refuse(`${flag} '${rev}' names no ${names}. Nothing written.`);
 	return read.sha;
 }
 
@@ -179,7 +186,6 @@ function readPatchOrFail(root, patch) {
 	if (r.status !== 0)
 		fail(
 			`git could not read the patch ${patch}: ${String(r.stderr ?? "").trim()} Nothing written.`,
-			1,
 		);
 	return new Set(numstatPaths(String(r.stdout)));
 }
@@ -193,16 +199,15 @@ function repoRelative(root, paths) {
 	return paths.map((p) => {
 		const rel = relativeUnder(root, path.resolve(root, p));
 		if (!rel)
-			fail(
+			refuse(
 				`--paths entry '${p}' names no file inside ${root}. Nothing written.`,
-				2,
 			);
 		return rel;
 	});
 }
 
 /**
- * @param {import("node:child_process").SpawnSyncReturns<string>} r
+ * @param {{ status: number | null, stdout: string | null, stderr: string | null }} r
  * @param {string} what
  * @param {string} [remedy]
  */
@@ -211,7 +216,6 @@ function treeOrFail(r, what, remedy) {
 	if (r.status !== 0 || !FULL_SHA.test(tree))
 		fail(
 			`${what} failed (exit ${r.status}): ${String(r.stderr ?? "").trim()}${remedy ? ` ${remedy}` : ""} Nothing written.`,
-			1,
 		);
 	return tree;
 }
@@ -229,9 +233,9 @@ function readTreeOf(root, paths, patch) {
 		const patched = readPatchOrFail(root, patch);
 		whole = paths.filter((p) => !patched.has(p));
 	}
-	const r = spawnSync(process.execPath, [...args, "--", ...whole], {
+	const r = spawnRaw(process.execPath, [...args, "--", ...whole], {
 		cwd: root,
-		encoding: "utf8",
+		timeout: NO_TIMEOUT,
 	});
 	return treeOrFail(r, "commit-paths.js --tree");
 }
@@ -263,9 +267,9 @@ function optionsOrFail(flags) {
 	const base = value("--base");
 	const findings = value("--findings");
 	if (base === undefined || findings === undefined)
-		fail(`--base and --findings are required.\n${USAGE}`, 2);
+		refuse("--base and --findings are required.");
 	if (!/^\d+$/.test(findings))
-		fail(`--findings is a whole number, not '${findings}'.`, 2);
+		refuse(`--findings is a whole number, not '${findings}'.`);
 	const options = {
 		base,
 		findings,
@@ -320,7 +324,7 @@ function checkRoutesOrFail(o) {
 		],
 	];
 	const fault = faults.find(([hit]) => hit);
-	if (fault) fail(fault[1], 2);
+	if (fault) refuse(fault[1]);
 }
 
 /**
@@ -344,9 +348,8 @@ function buildMarkerLines(treeRoot, o) {
 		const paths = repoRelative(treeRoot, o.paths);
 		const merging = isMerging(treeRoot);
 		if (merging && o.patch !== undefined)
-			fail(
+			refuse(
 				"--patch has no place mid-merge: git commits a merge whole, from the index. Drop --patch and re-run. Nothing written.",
-				2,
 			);
 		lines.push(
 			`tree=${merging ? readIndexTree(treeRoot) : readTreeOf(treeRoot, paths, o.patch)}`,
@@ -361,8 +364,8 @@ function main() {
 		usage: USAGE,
 		flags: FLAGS,
 	});
-	const sid = process.env.CLAUDE_CODE_SESSION_ID ?? "";
-	if (!sid) fail("CLAUDE_CODE_SESSION_ID is not set. Nothing written.", 2);
+	const sid = fromEnv();
+	if (!sid) fail("CLAUDE_CODE_SESSION_ID is not set. Nothing written.");
 	const o = optionsOrFail(flags);
 
 	const host = resolveCommitHost();
@@ -374,7 +377,6 @@ function main() {
 		if (read.missing.length > 0)
 			fail(
 				`no review left its artefact at ${read.missing.join(" or ")}.${read.uncountedNotes.map((u) => ` ${u}.`).join("")} Run the code-review skill, its axes appending to those paths, then re-run. A pure deletion or mechanical rename takes --skipped deletion|rename --findings 0 instead. Nothing written.`,
-				2,
 			);
 		taken = read.taken;
 	}
@@ -385,7 +387,7 @@ function main() {
 	try {
 		fs.writeFileSync(marker, `${lines.join("\n")}\n`);
 	} catch (e) {
-		fail(`could not write ${marker} (${caught(e).message}).`, 1);
+		fail(`could not write ${marker} (${caught(e).message}).`);
 	}
 	writeFd(1, `wrote ${path.relative(host, marker)}:\n${lines.join("\n")}\n`);
 	if (taken.length > 0)

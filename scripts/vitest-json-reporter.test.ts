@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { noop } from "./lib/noop.js";
 import DurationJsonReporter from "./vitest-json-reporter.js";
 
 let dir: string;
@@ -50,7 +51,7 @@ async function reported(duration?: number): Promise<Result | undefined> {
 	const reporter = new DurationJsonReporter({ outputFile });
 	reporter.onInit({
 		config: { root: dir },
-		logger: { log: () => undefined, warn: () => undefined },
+		logger: { log: noop, warn: noop },
 		snapshot: { summary: {} },
 	} as never);
 	await reporter.onTestRunEnd([testModule(duration)] as never);

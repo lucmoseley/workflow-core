@@ -1,5 +1,13 @@
-// measured 12 s at Stop, #4115
-const ENTRY_BUDGET_MS = { PreToolUse: 30_000, PostToolUse: 7500, Stop: 12_000 };
+const ENTRY_BUDGET_MS = {
+	PreToolUse: 30_000,
+	PostToolUse: 7500,
+	// measured 12 s, #4115
+	Stop: 12_000,
+	// guess, #7557
+	SessionStart: 7000,
+};
+
+const SPENT_MS = 1;
 
 /** @type {number | null} */
 let startedAt = null;
@@ -27,7 +35,7 @@ const entryStartedAt = () => startedAt;
 const budgetMs = (cap, now = Date.now()) =>
 	startedAt === null
 		? cap
-		: Math.max(1, Math.min(cap, Math.floor(budget - (now - startedAt))));
+		: Math.max(SPENT_MS, Math.min(cap, Math.floor(budget - (now - startedAt))));
 
 /**
  * @param {number | undefined} ms
@@ -41,6 +49,7 @@ module.exports = {
 	budgetMs,
 	ENTRY_BUDGET_MS,
 	entryStartedAt,
+	SPENT_MS,
 	spawnTimeout,
 	startEntryClock,
 };

@@ -2,7 +2,6 @@ const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { parseArgs } = require("node:util");
 const { readCurrentBootId, readProcStartOf } = require("./arbiter-proc.js");
 const { writeFileAtomic } = require("./atomic-write.js");
 const {
@@ -11,6 +10,12 @@ const {
 	overflowModel,
 } = require("./model-table.js");
 const { caught } = require("./caught.js");
+const {
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./cli-args.js");
 const { claudeBin } = require("./claude-bin.js");
 const { withoutTestClocks } = require("./clock.js");
 const {
@@ -141,38 +146,45 @@ function launch({
 
 module.exports = { launch, main };
 
-const usage = () => {
-	writeFd(
-		2,
-		`usage: node ${scriptPath("lib/headless-sessions.js")} launch --key <key var> --cwd <dir> --budget <usd> [--name <name>] [--resume <session id>] [--] <prompt>\n` +
-			"       … list | stop <job id> | result <job id>\n",
-	);
-	return 2;
+const LAUNCH_USAGE = `usage: node ${scriptPath("lib/headless-sessions.js")} launch --key <key var> --cwd <dir> --budget <usd> [--name <name>] [--resume <session id>] [--] <prompt>`;
+const USAGE = `${LAUNCH_USAGE}\n       … list | stop <job id> | result <job id>`;
+
+/** @type {import("./cli-args.js").CliSpec} */
+const CLI = {
+	usage: USAGE,
+	commands: {
+		launch: {
+			usage: LAUNCH_USAGE,
+			flags: {
+				"--key": "value",
+				"--cwd": "value",
+				"--budget": "value",
+				"--name": "value",
+				"--resume": "value",
+			},
+			min: 1,
+		},
+		list: { usage: USAGE },
+		stop: { usage: USAGE, min: 1 },
+		result: { usage: USAGE, min: 1 },
+	},
 };
 
-/** @param {string[]} args */
-function launchCommand(args) {
-	let parsed;
-	try {
-		parsed = parseArgs({
-			args,
-			allowPositionals: true,
-			options: {
-				key: { type: "string" },
-				cwd: { type: "string" },
-				budget: { type: "string" },
-				name: { type: "string" },
-				resume: { type: "string" },
-			},
-		});
-	} catch {
-		return usage();
-	}
-	const { key, cwd, budget, name, resume } = parsed.values;
-	const [prompt, ...extra] = parsed.positionals;
-	const budgetUsd = Number(budget);
-	if (!key || !cwd || !(budgetUsd > 0) || !prompt || extra.length > 0)
-		return usage();
+/** @param {import("./cli-args.js").Parsed} parsed */
+function launchCommand({ flags, positionals }) {
+	const key = flagValue(flags, "--key");
+	const cwd = flagValue(flags, "--cwd");
+	const name = flagValue(flags, "--name");
+	const resume = flagValue(flags, "--resume");
+	const [prompt] = positionals;
+	const budgetUsd = Number(flagValue(flags, "--budget"));
+	if (!key || !cwd || !(budgetUsd > 0) || !prompt)
+		return printExit(
+			usageRefusal(
+				LAUNCH_USAGE,
+				"launch needs --key, --cwd, a --budget above 0 and a prompt",
+			),
+		);
 	const launched = launch({
 		keyVar: key,
 		cwd: path.resolve(cwd),
@@ -203,19 +215,19 @@ function resultCommand(jobId) {
 
 /** @param {string[]} argv */
 async function main(argv) {
-	const [command, ...rest] = argv;
-	const [a] = rest;
-	if (command === "launch") return launchCommand(rest);
-	if (command === "list" && rest.length === 0) {
+	const parsed = parseOrCode(argv, CLI);
+	if (typeof parsed === "number") return parsed;
+	const [a = ""] = parsed.positionals;
+	if (parsed.command === "launch") return launchCommand(parsed);
+	if (parsed.command === "list") {
 		writeFd(1, `${JSON.stringify(readLiveAgents())}\n`);
 		return 0;
 	}
-	if (command === "stop" && a && rest.length === 1) {
+	if (parsed.command === "stop") {
 		writeFd(1, `${stop(a)}\n`);
 		return 0;
 	}
-	if (command === "result" && a && rest.length === 1) return resultCommand(a);
-	return usage();
+	return resultCommand(a);
 }
 
 if (require.main === module)

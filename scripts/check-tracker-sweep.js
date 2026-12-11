@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
-
 const { runCheck } = require("./lib/check.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { isJudged, isUnexamined, keysOf } = require("./lib/key-delta.js");
@@ -12,6 +10,7 @@ const {
 const { gitCommonDirOrThrow } = require("./lib/git.js");
 const { REPO_CHECKS } = require("./lib/repo-checks-registry.js");
 const { caught } = require("./lib/caught.js");
+const { readJson } = require("./lib/file-read.js");
 const { asObject } = require("./lib/json-shape.mts");
 
 /**
@@ -51,26 +50,16 @@ function resultPath(ctx) {
  * @returns {SweepResult}
  */
 function readResult(ctx, file) {
-	/** @type {unknown} */
-	let parsed;
-	let readError = null;
-	let absent = false;
-	try {
-		parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-	} catch (e) {
-		const { code, message } = caught(e);
-		if (code === "ENOENT") absent = true;
-		else readError = message || String(e);
-	}
-	if (absent)
+	const got = readJson(file);
+	if (got.state === "absent")
 		ctx.skip(
 			`no daily reading in ${file} yet — the session-start launcher writes it at most once a day`,
 		);
-	if (readError !== null)
+	if (got.state === "unreadable")
 		ctx.broken(
-			`could not read ${file}: ${readError} — delete it, and the next session start's daily reading rewrites it`,
+			`could not read ${file}: ${got.message} — delete it, and the next session start's daily reading rewrites it`,
 		);
-	const result = asObject(parsed);
+	const result = asObject(got.data);
 	const jobs = result?.jobs;
 	if (!Array.isArray(jobs))
 		ctx.broken(

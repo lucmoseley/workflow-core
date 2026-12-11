@@ -5,11 +5,13 @@ const { asObject } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
+const { createFileExclusive } = require("./lib/atomic-write.js");
 const { configDir } = require("./lib/config-dir.js");
 const { readJobDir } = require("./lib/job-paths.js");
 
 const { parse, exitWith, CliExit } = require("./lib/cli-args");
 const { gh: ghRun, ghDefaultRepo } = require("./lib/gh");
+const { foldPostedText } = require("./lib/script-path.js");
 const {
 	gateRuleHandover,
 	isNewlyGated,
@@ -26,6 +28,7 @@ const { addedCheckVerdict } = require("./lib/gate-check.js");
 const { isReachAdded, reachRefusal } = require("./lib/family-brake.mts");
 const { readSessionCalls } = require("./lib/session-calls.mts");
 const { envNumber } = require("./lib/env-number.mts");
+const { fromEnv } = require("./lib/session-id.js");
 
 /**
  * @typedef {{command?: string, issue?: string, repo?: string, file?: string,
@@ -361,13 +364,10 @@ function olderThan(file, ms) {
 // lucmoseley/mantahostels#139
 /** @param {string} file */
 function createLock(file) {
-	const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
-	fs.writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now() }));
-	try {
-		fs.linkSync(tmp, file);
-	} finally {
-		ignoreFailure(() => fs.rmSync(tmp, { force: true }));
-	}
+	createFileExclusive(
+		file,
+		JSON.stringify({ pid: process.pid, at: Date.now() }),
+	);
 }
 
 /**
@@ -537,12 +537,14 @@ function editIssueBody({
 			`attempts must be a positive whole number: ${attempts}`,
 		);
 
+	/** @param {string} body */
+	const asPosted = (body) => foldPostedText(transform(body));
 	const run = () => {
 		const before = fetchBody(issue, repo);
 		let current = before;
 
-		const once = transform(current);
-		const twice = transform(once);
+		const once = asPosted(current);
+		const twice = asPosted(once);
 		if (once !== twice)
 			throw new CallerError(
 				"transform is not idempotent — applying it twice differs from once, " +
@@ -566,7 +568,7 @@ function editIssueBody({
 		for (let n = 1; n <= attempts; n++) {
 			writeBody(issue, repo, desired);
 			current = fetchBody(issue, repo);
-			const reapplied = transform(current);
+			const reapplied = asPosted(current);
 			if (reapplied === current)
 				return { changed: true, attempts: n, body: current, before, base };
 			desired = reapplied;
@@ -688,8 +690,9 @@ function parseArgs(argv) {
  * @returns {string}
  */
 const readTextOf = (o) => {
-	if (o.text !== undefined) return o.text;
-	if (o.file !== undefined) return fs.readFileSync(o.file, "utf8");
+	if (o.text !== undefined) return foldPostedText(o.text);
+	if (o.file !== undefined)
+		return foldPostedText(fs.readFileSync(o.file, "utf8"));
 	throw new CallerError("need --text or --file");
 };
 
@@ -723,11 +726,12 @@ function buildTransform(o) {
 /**
  * @param {number|string} issue
  * @param {string|undefined} repo
- * @param {string} next
+ * @param {string} given
  * @param {boolean} [dryRun]
  * @returns {number}
  */
-function replaceWhole(issue, repo, next, dryRun = false) {
+function replaceWhole(issue, repo, given, dryRun = false) {
+	const next = foldPostedText(given);
 	const run = () => {
 		const before = fetchBody(issue, repo);
 		refuseGateFaults(before, next, repo, issue);
@@ -846,8 +850,7 @@ function refuseGateFaults(before, after, repo, issue) {
  * @param {string} after
  */
 function recordNewGate(issue, repo, before, after) {
-	if (!process.env.CLAUDE_CODE_SESSION_ID || !isNewlyGated(before, after))
-		return;
+	if (!fromEnv() || !isNewlyGated(before, after)) return;
 	let named = repo;
 	try {
 		named ??= ghDefaultRepo({ timeout: GH_TIMEOUT_MS });

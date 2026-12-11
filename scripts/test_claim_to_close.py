@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 import claim_to_close as c
+from window_arg import form_refusal
 
 
 def stamp(second):
@@ -307,6 +308,20 @@ def test_an_idle_wait_ended_by_a_reviewers_agent_message_is_review_blocked(
 ):
     records = background_review_session(
         [
+            assistant(410, "m7", stop="end_turn"),
+            peer(590, "a5"),
+        ]
+    )
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert row["review_blocked_min"] == 3.17
+
+
+# #7571
+def test_a_quoted_agent_id_leaves_the_reviewers_agent_message_review_blocked(
+    tmp_path, monkeypatch
+):
+    records = background_review_session(
+        [
             assistant(402, "m7", ("c7", *bash("cat transcript.jsonl"))),
             result(405, "c7", "agentId: a5 (quoted)"),
             assistant(410, "m8", stop="end_turn"),
@@ -319,17 +334,25 @@ def test_an_idle_wait_ended_by_a_reviewers_agent_message_is_review_blocked(
 
 # #7571
 @pytest.mark.parametrize(
-    ("artefact", "blocked"),
-    [("review-standards-s1.md", 2.83), ("concision-s1.md", 0.0)],
+    ("command", "blocked"),
+    [
+        ("node scripts/watch-artefact.js .claude/tmp/review-standards-s1.md", 2.83),
+        ("node '/a b/watch-artefact.js' '/a b/.claude/tmp/review-spec-s1.md'", 2.83),
+        ("timeout 540 node scripts/watch-artefact.js /x/review-spec-s1.md 120", 2.83),
+        ("node scripts/watch-artefact.js .claude/tmp/concision-s1.md", 0.0),
+        ("node scripts/watch-artefact.js .claude/tmp/concision-review-hold-s1.md", 0.0),
+        ("node scripts/watch-artefact.js /x/review-dir/concision-s1.md", 0.0),
+        ('pkill -f "watch-artefact.js .*review-spec-s1"', 0.0),
+    ],
 )
 def test_an_idle_wait_on_a_background_watch_is_review_blocked_on_a_review_artefact(
-    tmp_path, monkeypatch, artefact, blocked
+    tmp_path, monkeypatch, command, blocked
 ):
     watch = (
         "c7",
         "Bash",
         {
-            "command": f"node scripts/watch-artefact.js .claude/tmp/{artefact}",
+            "command": command,
             "run_in_background": True,
         },
     )
@@ -381,7 +404,14 @@ def test_counts_job_dir_scratch_denies(ticket):
 
 def test_the_summary_line_names_the_count_and_the_mean(ticket):
     _, out = ticket
-    assert out.startswith("1 closed windows, mean processing 8.0 min")
+    assert out.splitlines()[1].startswith("1 closed windows, mean processing 8.0 min")
+
+
+def test_the_summary_opens_on_the_resolved_window_as_utc_instants(ticket):
+    _, out = ticket
+    assert out.splitlines()[0] == (
+        "Window: from 2026-11-17T00:00:00.000Z to 2026-11-21T00:00:00.000Z, half-open"
+    )
 
 
 def test_records_after_until_are_not_read(tmp_path, monkeypatch):
@@ -425,10 +455,22 @@ def test_a_claim_closed_on_the_tracker_by_until_is_not_open(tmp_path, monkeypatc
     assert open_doc(tmp_path)["open"] == []
 
 
-def test_a_claim_closed_on_the_tracker_at_until_is_not_open(tmp_path, monkeypatch):
+def test_a_claim_closed_on_the_tracker_at_until_is_open(tmp_path, monkeypatch):
     closed_at(tmp_path, monkeypatch, stamp(500))
     extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == [OPEN_42]
+
+
+def test_a_record_stamped_at_until_is_not_read(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, None)
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(0))
     assert open_doc(tmp_path)["open"] == []
+
+
+def test_an_offset_until_is_converted_to_utc(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, None)
+    extract(tmp_path, monkeypatch, ticket_session(), until="2026-11-20T18:08:20+08:00")
+    assert open_doc(tmp_path) == {"until": stamp(500), "open": [OPEN_42]}
 
 
 def test_a_claim_of_no_issue_on_the_tracker_is_not_open(tmp_path, monkeypatch, capsys):
@@ -701,14 +743,28 @@ def test_an_unreadable_transcript_is_skipped_and_reported(
     captured = capsys.readouterr()
     assert out.read_text() == ""
     assert "s1.jsonl skipped" in captured.err
-    assert captured.out.startswith("0 closed windows, mean processing 0.0 min")
+    assert captured.out.splitlines()[1].startswith(
+        "0 closed windows, mean processing 0.0 min"
+    )
 
 
 def test_extract_without_its_window_is_a_usage_error(capsys):
     with pytest.raises(SystemExit) as stop:
-        c.main(["--since", "2026-11-17T00:00:00Z"])
+        c.main(["--until", "2026-11-17T00:00:00Z", "--out", "rows.jsonl"])
     assert stop.value.code == 2
-    assert "extract needs --since, --until and --out" in capsys.readouterr().err
+    assert "extract needs --since and --out" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [("--since", "2026-11-17T00:00"), ("--until", "2026-11-21T00:00:00")],
+)
+def test_a_zoneless_bound_is_refused_with_the_shared_text(capsys, flag, value):
+    argv = ["--since", "2026-11-17T00:00:00Z", "--out", "rows.jsonl"]
+    with pytest.raises(SystemExit) as stop:
+        c.main([*argv, flag, value])
+    assert stop.value.code == 2
+    assert form_refusal(flag, value) in capsys.readouterr().err
 
 
 def row(**kw):
@@ -1010,4 +1066,17 @@ def test_a_live_date_names_its_lever(tmp_path, capsys):
     with pytest.raises(SystemExit) as stop:
         compare(tmp_path, capsys, [after_row()], live=["--live-from", "r=2026-11-17"])
     assert stop.value.code == 2
-    assert "--live-from takes LEVER:REPO=ISO" in capsys.readouterr().err
+    assert "--live-from takes LEVER:REPO=TIME" in capsys.readouterr().err
+
+
+# #7584
+def test_a_zoneless_live_time_is_refused(tmp_path, capsys):
+    with pytest.raises(SystemExit) as stop:
+        compare(
+            tmp_path, capsys, [after_row()], live=live_from(when="2026-11-17T00:00")
+        )
+    assert stop.value.code == 2
+    assert (
+        "an RFC 3339 time with its offset or a date read as 00:00 UTC"
+        in capsys.readouterr().err
+    )
