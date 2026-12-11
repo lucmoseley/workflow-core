@@ -1,3 +1,5 @@
+const os = require("node:os");
+const path = require("node:path");
 const { asObject } = require("./json-shape.mts");
 
 const PRECONDITION_BUSY_PCT = 550;
@@ -29,6 +31,21 @@ const LOAD1_LINE = 20;
  * @typedef {{ ts: string, busyPct: number|null, load1: number|null }} Minute
  * @typedef {{ ticket: number, since: string, minutes: number, resetAfter: string }} Gate
  */
+
+/** @param {NodeJS.ProcessEnv} env */
+function awayFiles(env = process.env) {
+	const state =
+		env.WFC_AWAY_LOAD_STATE_DIR ||
+		path.join(
+			env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"),
+			"away-load",
+		);
+	return {
+		state,
+		fsckSeen: path.join(state, "fsck-seen.json"),
+		log: env.WFC_AWAY_LOAD_LOG || path.join(os.homedir(), "away-load.jsonl"),
+	};
+}
 
 /**
  * @param {string} text
@@ -237,6 +254,7 @@ function workersFor(minute, workers) {
 
 module.exports = {
 	CHUNK_MB,
+	awayFiles,
 	decide,
 	gateReading,
 	heldMb,

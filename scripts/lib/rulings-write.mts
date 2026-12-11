@@ -1,5 +1,6 @@
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
+import { caught } from "./caught.js";
 import { readText } from "./file-read.js";
 import { parseJsonl } from "./jsonl.js";
 import { byId, type Entry, parseRegister, type Register } from "./rulings.mts";
@@ -26,6 +27,10 @@ export interface Plan {
 	reject?: string[];
 	watermark?: { issues?: string | null; ledger?: string | null };
 }
+
+export type Reserve = (next: number, count: number) => number;
+
+export const NO_RESERVE: Reserve = (next) => next;
 
 export interface Texts {
 	register: string;
@@ -206,6 +211,7 @@ export function planWrite(
 	texts: Texts,
 	plan: Plan,
 	issue: number,
+	reserve: Reserve,
 ): Written | { faults: string[] } {
 	const reg = parseRegister(texts.register, texts.keys);
 	if (reg.faults.length > 0)
@@ -217,8 +223,15 @@ export function planWrite(
 	const faults = planFaults(reg, plan);
 	if (faults.length > 0) return { faults };
 
-	let k = nextNumber(reg, issue);
-	const added: Entry[] = (plan.drafts ?? []).map((d) => ({
+	const drafts = plan.drafts ?? [];
+	let k = 0;
+	if (drafts.length > 0)
+		try {
+			k = reserve(nextNumber(reg, issue), drafts.length);
+		} catch (e) {
+			return { faults: [`no id was reserved: ${caught(e).message}`] };
+		}
+	const added: Entry[] = drafts.map((d) => ({
 		id: mintedId(issue, k++),
 		...d,
 		status: d.status ?? "in-force",

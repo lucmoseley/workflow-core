@@ -10,6 +10,7 @@ import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
 import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 import {
 	type Draft,
+	NO_RESERVE,
 	planWrite,
 	readTexts,
 	writeTexts,
@@ -72,16 +73,27 @@ describe("minting ids (#7822)", () => {
 			texts,
 			{ drafts: [buildDraft("a"), buildDraft("b")] },
 			10,
+			NO_RESERVE,
 		);
-		const b = planWrite(texts, { drafts: [buildDraft("c")] }, 11);
+		const b = planWrite(texts, { drafts: [buildDraft("c")] }, 11, NO_RESERVE);
 		expect("ids" in a && a.ids).toEqual(["R10-1", "R10-2"]);
 		expect("ids" in b && b.ids).toEqual(["R11-1"]);
 	});
 
 	it("counts on from the ticket's own last id", () => {
-		const first = planWrite(texts, { drafts: [buildDraft("a")] }, 10);
+		const first = planWrite(
+			texts,
+			{ drafts: [buildDraft("a")] },
+			10,
+			NO_RESERVE,
+		);
 		if (!("texts" in first)) throw new Error(first.faults.join("\n"));
-		const again = planWrite(first.texts, { drafts: [buildDraft("b")] }, 10);
+		const again = planWrite(
+			first.texts,
+			{ drafts: [buildDraft("b")] },
+			10,
+			NO_RESERVE,
+		);
 		expect("ids" in again && again.ids).toEqual(["R10-2"]);
 	});
 
@@ -191,6 +203,7 @@ describe("settleRulingsConflicts on a real merge", () => {
 				newKeys: keys,
 			},
 			issue,
+			NO_RESERVE,
 		);
 		if (!("texts" in w)) throw new Error(w.faults.join("\n"));
 		writeTexts(dir, w.texts);

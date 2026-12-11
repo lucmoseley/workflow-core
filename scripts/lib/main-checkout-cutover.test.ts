@@ -29,7 +29,7 @@ describe("judgeCutover (#5276)", () => {
 				level: {
 					status: "level",
 					head: "abc",
-					fetchError: null,
+					remoteError: null,
 					discarded: [],
 					install: { installed: false },
 				},
