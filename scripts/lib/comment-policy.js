@@ -4,7 +4,7 @@ const { DENIES_THROUGH_BODY } = require("./deny-capable.js");
 const { SHIM_MARK } = require("./hook-shim.js");
 const { EXEMPT_MARKERS, ISSUE_REF, POINTER } = require("./exempt-markers.js");
 const { escapeRe } = require("./regex-group.mts");
-const { QUALIFIER_AT_END } = require("./repo-qualifier.js");
+const { QUALIFIER_AT_END } = require("./repo-qualifier.mts");
 const { docPath, scriptPath } = require("./script-path.js");
 const { scanJs } = require("./strip-comments.js");
 const {

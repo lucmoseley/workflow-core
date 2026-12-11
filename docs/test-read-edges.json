@@ -68267,7 +68267,7 @@
 			"scripts/refill-loop-status-load.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/repo-qualifier.js": [
+		"scripts/lib/repo-qualifier.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",

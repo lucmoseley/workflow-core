@@ -8,7 +8,7 @@ const { now: clockNow } = require("./clock.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
-const { QUALIFIER_AT_END } = require("./repo-qualifier.js");
+const { QUALIFIER_AT_END } = require("./repo-qualifier.mts");
 const { isSameRepo } = require("./issue-ref.mts");
 const {
 	UPSTREAM_CODE_REPO,
