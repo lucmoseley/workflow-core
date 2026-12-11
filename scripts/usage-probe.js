@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 const { parseOrExit, flagValue } = require("./lib/cli-args.js");
-const { configDir: defaultConfigDir } = require("./lib/config-dir.js");
 const { claudeBin } = require("./lib/agent-liveness.js");
 const { EXIT, OUTCOME_PREFIX, probeUsage } = require("./lib/usage-probe.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -19,7 +18,8 @@ async function main() {
 	for (const sig of /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"]))
 		process.once(sig, () => abort.abort());
 	const r = await probeUsage({
-		configDir: flagValue(flags, "--config-dir") ?? defaultConfigDir(),
+		configDir:
+			flagValue(flags, "--config-dir") ?? process.env.CLAUDE_CONFIG_DIR,
 		claudeBin: claudeBin(),
 		claudeArgs: positionals,
 		signal: abort.signal,
