@@ -200,6 +200,8 @@ function hasParked(i) {
 /** @typedef {{ok: true, files: string[]} | {ok: false, error: string}} TrackedFiles */
 
 /** @typedef {import("./lib/pick-next-band-read.js").CacheEntry} CacheEntry */
+/** @typedef {import("./lib/pick-next-band-read.js").BandReadCacheEntry} BandReadCacheEntry */
+/** @typedef {import("./lib/pick-next-band-read.js").ProvisionalCacheEntry} ProvisionalCacheEntry */
 
 /** @typedef {import("./lib/agent-liveness.js").ListedSessions} ListedSessions */
 
@@ -380,12 +382,12 @@ const printOverflow = (total, label) => {
 const cacheEntryJson = (w) => ({
 	number: w.number,
 	writeSet: w.writeSet,
-	sizeBand: w.sizeBand,
-	predictedSize: w.predictedSize ?? null,
+	sizeBand: w.provisional ? null : w.sizeBand,
+	predictedSize: w.provisional ? w.predictedSize : null,
 	gist: w.gist,
 	derivedAt: w.derivedAt,
-	provisional: w.provisional === true,
-	replaced: w.replaced ?? null,
+	provisional: w.provisional,
+	replaced: w.provisional ? (w.replaced ?? null) : null,
 	unrevalidated: w.unrevalidated === true,
 });
 
@@ -1292,11 +1294,11 @@ function renderConflictGraph(state) {
 		writeFd(1, `\n  QUEUE REFS DEGRADED — ${graph.queueDegraded}.\n`);
 }
 
-/** @param {CacheEntry} w */
+/** @param {BandReadCacheEntry} w */
 const warmRow = (w) =>
 	`  warm  #${w.number}  ${w.writeSet.length} path(s)${w.sizeBand ? `, ${w.sizeBand}` : ""}${w.unrevalidated ? " (unrevalidated — git could not list the tree)" : ""}${w.gist ? ` — ${String(w.gist).slice(0, 60)}` : ""}`;
 
-/** @param {CacheEntry} w */
+/** @param {ProvisionalCacheEntry} w */
 const provisionalRow = (w) =>
 	`  prov  #${w.number}  ${w.writeSet.length} path(s), no size (predicted: ${w.predictedSize || "unknown"})${w.unrevalidated ? " (unrevalidated — git could not list the tree)" : ""}${w.gist ? ` — ${String(w.gist).slice(0, 60)}` : ""}`;
 
