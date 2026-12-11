@@ -2285,7 +2285,8 @@ describe("reading git rather than the working tree", () => {
 					'const { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: "List what you tried, " + word };\n',
 				);
 				write(Words, '{ "word": "one" }\n');
-				run("--rebaseline", "--no-claim");
+				commit("feed the row");
+				expect(run("--rebaseline", "--no-claim").status).toBe(0);
 				const live = JSON.parse(
 					fs.readFileSync(path.join(dir, BASELINE), "utf8"),
 				);
@@ -2343,6 +2344,52 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toContain(
 					"payload named prints differently at HEAD than at its parent, through package.json",
 				);
+			});
+
+			it("names a row whose payload prints differently through a nested file a lib reads root-relative (#7592)", () => {
+				startFrom(libCoreRepo);
+				write(
+					"scripts/lib/shell-parse.js",
+					'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8")).name };\n',
+				);
+				write(".claude-plugin/plugin.json", '{ "name": "one" }\n');
+				anchorPayloads([
+					{
+						name: "named",
+						...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
+					},
+				]);
+				expect(
+					JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"))
+						.reachReads,
+				).toContain(".claude-plugin/plugin.json");
+				write(".claude-plugin/plugin.json", '{ "name": "two" }\n');
+				commit("rename the plugin");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
+					"payload named prints differently at HEAD than at its parent, through .claude-plugin/plugin.json",
+				);
+			});
+
+			it("flags a root-relative read the anchors have not recorded, until --only reachReads records it (#7592)", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads(undefined);
+				write("docs/data.json", "{}\n");
+				write(
+					"scripts/lib/shell-parse.js",
+					'const path = require("node:path");\nmodule.exports = { parseCommand: (c) => c, at: (root) => path.join(root, "docs", "data.json") };\n',
+				);
+				commit("read a nested file root-relative");
+				const touchedBy = run("--touched-by", "HEAD");
+				expect(touchedBy.out).toMatch(/REACH-READS-MOVED/);
+				expect(touchedBy.out).toContain("+docs/data.json");
+				expect(touchedBy.out).toContain("--rebaseline --only reachReads");
+				expect(run().out).toMatch(/REACH-READS-MOVED/);
+				expect(
+					run("--rebaseline", "--only", "reachReads", "--no-claim").status,
+				).toBe(0);
+				expect(run().out).not.toMatch(/REACH-READS-MOVED/);
 			});
 
 			it("names a row whose payload prints differently through the program its argv runs (#7479)", () => {
