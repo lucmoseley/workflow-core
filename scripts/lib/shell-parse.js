@@ -4756,7 +4756,7 @@ function isStatusGroupClose(parsed, close) {
 				at !== from || opener !== "{" || body || coproc,
 		) ||
 		joinAt(parsed.joins, from) === JOIN.OR ||
-		joinAt(parsed.joins, from) === JOIN.PIPE ||
+		isPipeFed(parsed, from) ||
 		joinAfter(parsed, close) === JOIN.PIPE
 	)
 		return false;
@@ -6533,7 +6533,7 @@ function commandStdin(parsed, scope, site, calling = new Set()) {
 	const levels = enclosingLevels(parsed, segIdx);
 	/** @param {number} open @param {number} tail */
 	const isPiped = (open, tail) =>
-		joinAt(parsed.joins, open) === JOIN.PIPE &&
+		isPipeFed(parsed, open) &&
 		!levels.some((l) => l.open === open && l.tail > tail);
 	if (isPiped(segIdx, segIdx))
 		return pipedText(parsed, scope, segIdx - 1, calling) ?? inherited;
@@ -6597,7 +6597,7 @@ function feederBefore(parsed, open) {
 	while (
 		at > 0 &&
 		segmentAt(parsed.segments, at).trim() === "" &&
-		joinAt(parsed.joins, at) === JOIN.PIPE
+		isPipeFed(parsed, at)
 	)
 		at--;
 	return at;
@@ -8246,7 +8246,7 @@ const joinAfter = (parsed, segIdx) =>
 function isRunApart(parsed, segIdx) {
 	return (
 		isSurelyApart(parsed, segIdx) ||
-		(joinAt(parsed.joins, segIdx) === JOIN.PIPE && !isLastpipeMaybeOn(parsed))
+		(isPipeFed(parsed, segIdx) && !isLastpipeMaybeOn(parsed))
 	);
 }
 
@@ -8360,8 +8360,7 @@ function isSurelyApart(parsed, segIdx) {
  * @param {boolean} extglobOn
  */
 const isPipedIn = (parsed, { from, to }, extglobOn) =>
-	joinAt(parsed.joins, from) === JOIN.PIPE &&
-	closingCompound(parsed, from, extglobOn) === to;
+	isPipeFed(parsed, from) && closingCompound(parsed, from, extglobOn) === to;
 
 /** @typedef {Span & { last: boolean, body: boolean }} ApartSpan */
 /** @typedef {ApartSpan & { coproc: boolean }} FoundSpan */
@@ -9340,6 +9339,10 @@ function compoundWords(segment) {
 
 /** @param {readonly Join[]} joins @param {number} at */
 const joinAt = (joins, at) => entryAt(joins, at, "join");
+
+/** @param {Parsed} parsed @param {number} segIdx */
+const isPipeFed = (parsed, segIdx) =>
+	joinAt(parsed.joins, segIdx) === JOIN.PIPE;
 
 /** @param {readonly boolean[]} lifted @param {number} at */
 const isLifted = (lifted, at) => entryAt(lifted, at, "lifted mark");
@@ -14535,6 +14538,7 @@ module.exports = {
 	commandFallback,
 	walkCommands,
 	walkStart,
+	isPipeFed,
 	TEXT_ONLY_PORTS,
 	unmask,
 	asWritten,

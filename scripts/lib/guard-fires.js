@@ -300,14 +300,16 @@ function transcriptMentions(text, subjects, tier) {
 
 /**
  * @param {TranscriptRecord} record
+ * @param {ReadonlySet<string>} unreadIds
  * @returns {Generator<string>}
  */
-function* outputStrings(record) {
+function* outputStrings(record, unreadIds) {
 	for (const span of hookSpans(record)) yield span.text;
 	const content = record?.message?.content;
 	if (Array.isArray(content))
 		for (const part of content)
-			if (part?.type === "tool_result") yield* resultTexts(part.content);
+			if (part?.type === "tool_result" && !unreadIds.has(part.tool_use_id))
+				yield* resultTexts(part.content);
 	if (typeof content === "string" && isHarnessText(record, content))
 		yield content;
 	if (record?.type === "system") yield* stringsIn(record.content);
@@ -338,10 +340,10 @@ function* callStrings(record, tool) {
 }
 
 /**
- * @type {Record<"output" | "call", (record: TranscriptRecord, tool?: string) => Iterable<string>>}
+ * @type {Record<"output" | "call", (record: TranscriptRecord, tool: string | undefined, unreadIds: ReadonlySet<string>) => Iterable<string>>}
  */
 const READERS = {
-	output: (record) => outputStrings(record),
+	output: (record, _tool, unreadIds) => outputStrings(record, unreadIds),
 	call: callStrings,
 };
 
@@ -349,8 +351,28 @@ const READ_KINDS = /** @type {Reads[]} */ (Object.keys(READERS));
 
 /**
  * @typedef {keyof typeof READERS} Reads
- * @typedef {{reads?: Reads, tool?: string, skip?: RegExp, cut?: RegExp}} ReadSpec
+ * @typedef {{name?: string, input?: {command?: unknown}}} ToolCall
+ * @typedef {{reads?: Reads, tool?: string, skip?: RegExp, cut?: RegExp,
+ *   isUnreadCall?: (call: ToolCall) => boolean}} ReadSpec
  */
+
+/**
+ * @param {TranscriptRecord} record
+ * @param {ReadSpec} spec
+ * @param {Set<string>} unreadIds
+ */
+function noteUnread(record, { isUnreadCall }, unreadIds) {
+	const content = record?.message?.content;
+	if (!isUnreadCall || record?.type !== "assistant" || !Array.isArray(content))
+		return;
+	for (const part of content)
+		if (
+			part?.type === "tool_use" &&
+			typeof part.id === "string" &&
+			isUnreadCall(part)
+		)
+			unreadIds.add(part.id);
+}
 
 /**
  * @param {RegExp} pattern
@@ -362,9 +384,15 @@ const stateless = (pattern) =>
  * @param {TranscriptRecord} record
  * @param {RegExp} re
  * @param {ReadSpec} spec
+ * @param {ReadonlySet<string>} [unreadIds]
  */
-function stringsMatch(record, re, { reads = "output", tool, cut }) {
-	for (const s of READERS[reads](record, tool))
+function stringsMatch(
+	record,
+	re,
+	{ reads = "output", tool, cut },
+	unreadIds = new Set(),
+) {
+	for (const s of READERS[reads](record, tool, unreadIds))
 		if (re.test(cut ? s.replaceAll(cut, "") : s)) return true;
 	return false;
 }
@@ -373,10 +401,13 @@ function stringsMatch(record, re, { reads = "output", tool, cut }) {
  * @param {TranscriptRecord} record
  * @param {RegExp} pattern
  * @param {ReadSpec} [spec]
+ * @param {Iterable<TranscriptRecord>} [before]
  * @returns {boolean}
  */
-function recordMatches(record, pattern, spec = {}) {
-	return stringsMatch(record, stateless(pattern), spec);
+function recordMatches(record, pattern, spec = {}, before = []) {
+	const unreadIds = new Set();
+	for (const r of before) noteUnread(r, spec, unreadIds);
+	return stringsMatch(record, stateless(pattern), spec, unreadIds);
 }
 
 /**
@@ -390,10 +421,12 @@ function transcriptMatches(text, pattern, tier, spec = {}) {
 	const re = stateless(pattern);
 	const skip = spec.skip && stateless(spec.skip);
 	const out = [];
+	const unreadIds = new Set();
 	let feedbackHit = false;
 	for (const record of mainChainRecords(text, tier)) {
+		noteUnread(record, spec, unreadIds);
 		const hit =
-			stringsMatch(record, re, spec) &&
+			stringsMatch(record, re, spec, unreadIds) &&
 			!(skip && stringsMatch(record, skip, { reads: "call" }));
 		const echo =
 			feedbackHit && record?.attachment?.type === "hook_blocking_error";
