@@ -5,7 +5,13 @@ const nodePath = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure } = require("./caught.js");
-const { asObject, isStrings } = require("./json-shape.mts");
+const {
+	asObject,
+	isOptionalStringOrNull,
+	isStrings,
+	stringOrEmpty,
+	stringOrNull,
+} = require("./json-shape.mts");
 
 /**
  * @typedef {{issue: number, bodyHash: string, derivedAt: string,
@@ -16,9 +22,10 @@ const { asObject, isStrings } = require("./json-shape.mts");
  * @typedef {BandReadEntry | ProvisionalEntry} Entry
  * @typedef {{issue: number, bodyHash: string, derivedAt?: string,
  *   writeSet?: string[], trackedAtDerive?: string[], gist?: string|null}} EntryInputBase
- * @typedef {EntryInputBase & {provisional?: false, sizeBand?: string|null}
- *   | EntryInputBase & {provisional: true, predictedSize?: string|null,
- *     predictKey: string}} EntryInput
+ * @typedef {EntryInputBase & {provisional?: false, sizeBand?: string|null}} BandReadInput
+ * @typedef {EntryInputBase & {provisional: true, predictedSize?: string|null,
+ *   predictKey: string}} ProvisionalInput
+ * @typedef {BandReadInput | ProvisionalInput} EntryInput
  * @typedef {Entry & {number: number, unrevalidated: boolean}} WarmEntry
  * @typedef {{number: number, body?: string|null}} IssueRef
  * @typedef {{ok: true, files: string[]} | {ok: false, error: string}} Tracked
@@ -57,33 +64,27 @@ const bodyHash = (body) =>
 
 const PREDICTED_SIZES = ["small", "medium", "large"];
 
-/** @param {unknown} v */
-const isNullableString = (v) =>
-	v === undefined || v === null || typeof v === "string";
+/** @param {unknown} v @returns {string|null|undefined} */
+function predictedSizeOf(v) {
+	if (v === undefined || v === null) return null;
+	return typeof v === "string" && PREDICTED_SIZES.includes(v) ? v : undefined;
+}
 
 /**
  * @param {EntryBase} base
  * @param {Record<string, unknown>} e
  * @returns {ProvisionalEntry|null}
  */
-function toProvisional(base, e) {
-	const size = e.predictedSize;
-	if (typeof e.predictKey !== "string") return null;
-	if (size === undefined || size === null)
-		return {
-			...base,
-			provisional: true,
-			predictedSize: null,
-			predictKey: e.predictKey,
-		};
-	return typeof size === "string" && PREDICTED_SIZES.includes(size)
-		? {
-				...base,
-				provisional: true,
-				predictedSize: size,
-				predictKey: e.predictKey,
-			}
-		: null;
+function parseProvisional(base, e) {
+	const predictedSize = predictedSizeOf(e.predictedSize);
+	if (typeof e.predictKey !== "string" || predictedSize === undefined)
+		return null;
+	return {
+		...base,
+		provisional: true,
+		predictedSize,
+		predictKey: e.predictKey,
+	};
 }
 
 /**
@@ -91,15 +92,11 @@ function toProvisional(base, e) {
  * @param {Record<string, unknown>} e
  * @returns {BandReadEntry|null}
  */
-function toBandRead(base, e) {
+function parseBandRead(base, e) {
 	// #1494
 	const band = e.sizeBand === undefined ? e.size : e.sizeBand;
-	if (!isNullableString(band)) return null;
-	return {
-		...base,
-		provisional: false,
-		sizeBand: typeof band === "string" ? band : null,
-	};
+	if (!isOptionalStringOrNull(band)) return null;
+	return { ...base, provisional: false, sizeBand: stringOrNull(band) };
 }
 
 /**
@@ -107,7 +104,7 @@ function toBandRead(base, e) {
  * @param {number} issue
  * @returns {Entry|null}
  */
-function toEntry(value, issue) {
+function parseEntry(value, issue) {
 	const e = asObject(value);
 	if (
 		e === null ||
@@ -117,19 +114,21 @@ function toEntry(value, issue) {
 		!isStrings(e.writeSet) ||
 		!(e.trackedAtDerive === undefined || isStrings(e.trackedAtDerive)) ||
 		!(e.provisional === undefined || typeof e.provisional === "boolean") ||
-		!isNullableString(e.gist) ||
-		!isNullableString(e.derivedAt)
+		!isOptionalStringOrNull(e.gist) ||
+		!isOptionalStringOrNull(e.derivedAt)
 	)
 		return null;
 	const base = {
 		issue,
 		bodyHash: e.bodyHash,
-		derivedAt: typeof e.derivedAt === "string" ? e.derivedAt : "",
+		derivedAt: stringOrEmpty(e.derivedAt),
 		writeSet: e.writeSet,
 		trackedAtDerive: e.trackedAtDerive ?? [],
-		gist: typeof e.gist === "string" ? e.gist : null,
+		gist: stringOrNull(e.gist),
 	};
-	return e.provisional === true ? toProvisional(base, e) : toBandRead(base, e);
+	return e.provisional === true
+		? parseProvisional(base, e)
+		: parseBandRead(base, e);
 }
 
 /** @param {string} root @param {number|string} n @returns {Entry|null} */
@@ -141,17 +140,39 @@ function readEntry(root, n) {
 		return null;
 	}
 	try {
-		return toEntry(JSON.parse(raw), Number(n));
+		return parseEntry(JSON.parse(raw), Number(n));
 	} catch {
 		return null;
 	}
 }
 
 /**
+ * @template T
+ * @typedef {{ok: true, path: string, entry: T} | {ok: false, error: string}} Written
+ */
+
+/**
+ * @overload
+ * @param {string} root
+ * @param {ProvisionalInput} input
+ * @returns {Written<ProvisionalEntry>}
+ */
+/**
+ * @overload
+ * @param {string} root
+ * @param {BandReadInput} input
+ * @returns {Written<BandReadEntry>}
+ */
+/**
+ * @overload
  * @param {string} root
  * @param {EntryInput} input
- * @returns {{ok: true, path: string, entry: Entry}
- *   | {ok: false, error: string}}
+ * @returns {Written<Entry>}
+ */
+/**
+ * @param {string} root
+ * @param {EntryInput} input
+ * @returns {Written<Entry>}
  */
 function writeEntry(root, input) {
 	const base = {
@@ -168,11 +189,7 @@ function writeEntry(root, input) {
 			? {
 					...base,
 					provisional: true,
-					predictedSize:
-						input.predictedSize != null &&
-						PREDICTED_SIZES.includes(input.predictedSize)
-							? input.predictedSize
-							: null,
+					predictedSize: predictedSizeOf(input.predictedSize) ?? null,
 					predictKey: input.predictKey,
 				}
 			: { ...base, provisional: false, sizeBand: input.sizeBand ?? null };
@@ -185,9 +202,18 @@ function writeEntry(root, input) {
 	}
 }
 
-/** @param {string} root @param {number} n */
-const removeEntry = (root, n) =>
-	ignoreFailure(() => fs.rmSync(entryPath(root, n), { force: true }));
+/**
+ * @param {string} root @param {number} n
+ * @returns {{ok: true} | {ok: false, error: string}}
+ */
+function removeEntry(root, n) {
+	try {
+		fs.rmSync(entryPath(root, n), { force: true });
+		return { ok: true };
+	} catch (e) {
+		return { ok: false, error: String(caught(e).message || e) };
+	}
+}
 
 /**
  * @param {string} root

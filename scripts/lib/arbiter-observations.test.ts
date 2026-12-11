@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import {
-	AS_ROOT,
 	buildNoSessions,
 	freshSandbox,
 	live,
@@ -12,6 +11,7 @@ import {
 	seededRepo,
 	store,
 } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import { seenFrom } from "./core-path-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 

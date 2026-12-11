@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, describe, expect, it } from "vitest";
 import {
-	AS_ROOT,
 	finished,
 	freshSandbox,
 	issueClaims,
 	live,
 	store,
 } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 
 const sb = freshSandbox();
 

@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	AS_ROOT,
 	acquireSeeing,
 	buildDurableHolder,
 	buildLiveHolder,
@@ -21,6 +20,7 @@ import {
 	registerSession,
 	store,
 } from "./arbiter-testkit.ts";
+import { AS_ROOT } from "./as-root-testkit.ts";
 import {
 	cutWorktree,
 	defineTemplate,

@@ -7,7 +7,6 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { buildListedRow } from "./lib/agents-stop-fake.ts";
 import {
-	AS_ROOT,
 	buildArbiterCli,
 	commitAll,
 	core,
@@ -25,6 +24,7 @@ import {
 	store,
 	writeOracle,
 } from "./lib/arbiter-testkit.ts";
+import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { throughFullPipe } from "./lib/full-pipe-testkit.ts";
 import { defineKeyedTemplate } from "./lib/git-fixture.ts";
