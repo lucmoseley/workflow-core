@@ -24,6 +24,7 @@ const {
 	literal,
 	decodedWords,
 	hasBraceExpansion,
+	fansOut,
 	isVanishable,
 	UNKNOWN_IN_SCRIPT,
 	typedWord,
@@ -10614,13 +10615,10 @@ const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
  */
 function literalAliases({ words, texts, at, spans }) {
 	if (texts[at] !== "alias") return null;
+	const operands = texts.slice(at + 1);
 	const args = words
 		.slice(at + 1)
-		.map((word, i) =>
-			isGlobPattern(word) || hasBraceExpansion(word, spans)
-				? null
-				: (texts[at + 1 + i] ?? null),
-		);
+		.map((word, i) => (fansOut(word, spans) ? null : (operands[i] ?? null)));
 	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
 		return null;
 	return /** @type {string[]} */ (args)
@@ -12071,8 +12069,7 @@ function chdirArg(cd, scope, prefix) {
 			resolved: cd.dir ? { path: cd.dir } : { empty: true },
 			emptyNames: [],
 		};
-	if (isGlobPattern(cd.dir) || hasBraceExpansion(cd.dir, scope.spans))
-		return none;
+	if (fansOut(cd.dir, scope.spans)) return none;
 	const inner = cd.vars ? buildScriptScope(cd, scope, prefix) : scope;
 	const r = pathArg(cd.dir, inner);
 	if (r && "path" in r && r.path.startsWith("-")) return none;
