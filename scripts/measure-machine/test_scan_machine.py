@@ -185,8 +185,8 @@ def test_headroom_readings_respects_the_since_cutoff(tmp_path):
             },
         ],
     )
-    cut = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
-    assert headroom_readings(str(tmp_path), Counter(), since=cut) == [3268]
+    window = _window(until=dt.datetime(2026, 9, 1, tzinfo=dt.timezone.utc))
+    assert headroom_readings(str(tmp_path), Counter(), window) == [3268]
 
 
 def test_headroom_readings_counts_one_reading_per_record_not_per_file(tmp_path):
@@ -438,8 +438,58 @@ def test_headroom_readings_leaves_out_a_reading_at_until(tmp_path):
             }
         ],
     )
-    until = dt.datetime(2026, 8, 22, tzinfo=dt.timezone.utc)
-    assert headroom_readings(str(tmp_path), Counter(), until=until) == []
+    assert headroom_readings(str(tmp_path), Counter(), _window()) == []
+
+
+def test_a_span_is_clipped_to_the_window_and_one_after_it_is_left_out(tmp_path):
+    from scan_machine import transcript_spans
+
+    for name, stamps in (
+        ("across.jsonl", ("2025-12-31T00:00:00.000Z", "2026-08-23T00:00:00.000Z")),
+        ("after.jsonl", ("2026-08-22T00:00:00.000Z", "2026-08-23T00:00:00.000Z")),
+    ):
+        (tmp_path / name).write_text(
+            "".join(f'{{"timestamp":"{t}"}}\n' for t in stamps)
+        )
+    w = _window()
+    assert transcript_spans(str(tmp_path), Counter(), w) == [(w.since, w.until)]
+
+
+def test_scan_bash_commands_leaves_out_a_call_at_until(tmp_path):
+    from scan_machine import scan_bash_commands
+
+    _write_transcript(
+        tmp_path,
+        "a.jsonl",
+        [
+            {
+                "timestamp": "2026-08-22T00:00:00.000Z",
+                "message": {
+                    "content": [{"name": "Bash", "input": {"command": "npm run test"}}]
+                },
+            }
+        ],
+    )
+    pats = {"t": r"npm run test\b"}
+    assert scan_bash_commands(str(tmp_path), pats, Counter(), _window()) == {}
+
+
+def _window(until=dt.datetime(2026, 8, 22, tzinfo=dt.timezone.utc)):
+    from window_arg import Window
+
+    return Window(dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc), until, "")
+
+
+def test_a_kill_after_until_is_left_out(tmp_path, capsys):
+    (tmp_path / "syslog").write_text(
+        "".join(
+            f"{ts} L earlyoom[1]: sending SIGTERM to process 2 "
+            f'uid 1000 "2.1.234": badness 700, VmRSS 613 MiB\n'
+            for ts in ("2026-11-30T00:00:00.0+00:00", "2026-12-01T00:00:00.0+00:00")
+        )
+    )
+    run_scan(tmp_path, "--syslogs", str(tmp_path / "syslog"), "--until", "2026-12-01")
+    assert "kill signals: 1 " in capsys.readouterr().out
 
 
 def run_scan(tmp_path, *argv):
