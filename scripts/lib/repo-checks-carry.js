@@ -1,9 +1,9 @@
 const { isCompleted, keysOf } = require("./key-delta");
 const { entryOf } = require("./repo-checks-registry");
+const { parseInstant } = require("./window-arg.mts");
 
 // guess, #1510
-const FIRST_SINCE_DAYS = 30;
-const DAY_MS = 24 * 3_600_000;
+const FIRST_SINCE = "30d";
 
 /**
  * @typedef {import("./repo-checks-registry").RepoCheck} RepoCheck
@@ -31,12 +31,11 @@ const issuesOf = (job) =>
 
 /**
  * @param {unknown} last
- * @param {number} startMs
+ * @returns {string}
  */
-function sinceDays(last, startMs) {
-	const t = typeof last === "string" ? Date.parse(last) : Number.NaN;
-	if (Number.isNaN(t)) return FIRST_SINCE_DAYS;
-	return Math.max(0, Math.ceil((startMs - t) / DAY_MS)) + 1;
+function sinceOf(last) {
+	const t = parseInstant(last);
+	return t === null ? FIRST_SINCE : new Date(t).toISOString();
 }
 
 /**
@@ -44,10 +43,8 @@ function sinceDays(last, startMs) {
  * @param {Kept} kept
  * @returns {string[]}
  */
-function carriedArgs(entry, { lastStarts, rescans, startMs }) {
-	const out = entry.since
-		? ["--since", String(sinceDays(lastStarts[entry.id], startMs))]
-		: [];
+function carriedArgs(entry, { lastStarts, rescans }) {
+	const out = entry.since ? ["--since", sinceOf(lastStarts[entry.id])] : [];
 	const kept = entry.rescan ? rescans[entry.id] : undefined;
 	const issues = Array.isArray(kept)
 		? kept.filter((n) => Number.isInteger(n) && Number(n) > 0)
@@ -86,7 +83,7 @@ function carriedNext(jobs, { lastStarts, rescans, startMs }) {
 }
 
 module.exports = {
-	FIRST_SINCE_DAYS,
+	FIRST_SINCE,
 	carriedArgs,
 	carriedNext,
 };

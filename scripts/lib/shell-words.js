@@ -993,7 +993,6 @@ const WRAPPERS = new Map([
  * @property {string[]} unread
  * @property {boolean} watched
  * @property {Launched | null} launched
- * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
  * @property {true} [unplacedReset]
  * @property {true} [lastpipeEnv]
@@ -1009,6 +1008,7 @@ const WRAPPERS = new Map([
  * @property {string} text
  * @property {ScriptEntry} entry
  * @property {InnerLaunch} innermost
+ * @property {boolean} opens
  */
 
 /**

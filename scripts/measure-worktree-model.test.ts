@@ -30,6 +30,7 @@ const run = (...args: string[]) =>
 			WFC_CLAUDE_CONFIG_B: path.join(tmp, "seat-b"),
 			WFC_CLAUDE_CONFIG_C: path.join(tmp, "seat-c"),
 			WFC_REFILL_DIR: path.join(tmp, "refill"),
+			WFC_NOW: new Date(Date.now() + 120_000).toISOString(),
 		},
 	});
 
@@ -125,7 +126,14 @@ it("refuses a window that ends before it starts", async () => {
 	const r = await run("--until", "2000-01-01T00:00:00Z");
 
 	expect(r.status).toBe(2);
-	expect(r.stderr).toContain("--since the earlier");
+	expect(r.stderr).toContain("--since must fall before --until");
+});
+
+it("refuses a zoneless time rather than reading it as local", async () => {
+	const r = await run("--until", "2026-12-01T00:00:00");
+
+	expect(r.status).toBe(2);
+	expect(r.stderr).toContain("--until takes an RFC 3339 time with its offset");
 });
 
 it("reads not-moved lines from the lander log's rotated generation, then its live one (#6404)", async () => {

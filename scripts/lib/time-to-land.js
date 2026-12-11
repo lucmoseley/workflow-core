@@ -4,7 +4,10 @@ const { LANDER_BATCH_PREFIX, QUEUE_PREFIX } = require("./landing-refs.js");
 const { RED_PATH_KINDS } = require("./queue-lander.js");
 const { BASELINE_MS, percentile } = require("./queue-log.js");
 const { DAY_MS } = require("./retained-jsonl.js");
+const { inWindow } = require("./window-arg.mts");
 const { escapeRe } = require("./regex-group.mts");
+
+/** @typedef {import("./window-arg.mts").Window} Window */
 
 // #4951 guess
 const TARGET_MULTIPLE = 3;
@@ -132,40 +135,7 @@ function greenSuiteSpans(events) {
 	return spans;
 }
 
-// `Date.parse` reads a bare date as UTC and a zoneless time as local. https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse
-const ISO_TIME_RE =
-	/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/;
-
-/** @param {string} name @param {string} value */
-const buildIsoRefusal = (name, value) =>
-	`--${name} takes an ISO time with its zone, such as 2026-11-10T16:13:04Z: ${value}`;
-
-/** @typedef {{since: number, until: number, label: string}} Window */
-
-/**
- * @param {{since?: string|null, until?: string|null}} flags
- * @param {number} at
- * @returns {Window|string}
- */
-function windowOf(flags, at) {
-	for (const [name, value] of Object.entries(flags))
-		if (value != null && !ISO_TIME_RE.test(value))
-			return buildIsoRefusal(name, value);
-	const until = flags.until == null ? at : Date.parse(flags.until);
-	const since =
-		flags.since == null ? until - BASELINE_MS : Date.parse(flags.since);
-	if (!(since < until && until <= at))
-		return "--since must fall before --until, and --until no later than now";
-	const iso = (/** @type {number} */ t) => new Date(t).toISOString();
-	return {
-		since,
-		until,
-		label:
-			flags.since == null && flags.until == null
-				? `in ${BASELINE_MS / DAY_MS} days`
-				: `from ${iso(since)} to ${iso(until)}`,
-	};
-}
+const BASELINE_DAYS = BASELINE_MS / DAY_MS;
 
 /**
  * @param {Window} w
@@ -173,7 +143,7 @@ function windowOf(flags, at) {
  * @param {number} to
  * @returns {boolean}
  */
-const isSpanIn = (w, from, to) => from >= w.since && to < w.until;
+const isSpanIn = (w, from, to) => inWindow(w, from) && to < w.until;
 
 /** @param {number} n @returns {number} */
 function overCountNeeded(n) {
@@ -413,8 +383,7 @@ function replayBatches(events) {
 }
 
 module.exports = {
-	ISO_TIME_RE,
-	buildIsoRefusal,
+	BASELINE_DAYS,
 	TARGET_MULTIPLE,
 	greenSuiteSpans,
 	memberStays,
@@ -424,6 +393,5 @@ module.exports = {
 	judgeTimeToLand,
 	secs,
 	isSpanIn,
-	windowOf,
 	replayBatches,
 };

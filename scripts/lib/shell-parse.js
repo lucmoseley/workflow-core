@@ -5257,7 +5257,6 @@ function harvestEval(walk, { cw, segIdx }, command, sure) {
 	const { scope } = walk;
 	const read = evalText(
 		{ words: command.words.slice(command.at), launched: null },
-		scope.spans,
 		buildSettlers(scope),
 	);
 	if (read === NOT_EVAL) return forgetWritten(scope, cw, command);
@@ -5350,10 +5349,11 @@ function trackGitEnv(walk, { words, wi, ran }, segIdx) {
 		markRepoVarsUnread(walk, words, false);
 }
 
-/** @typedef {Pick<Command, "settleWord" | "settleScriptWord">} Settlers */
+/** @typedef {Pick<Command, "spans" | "settleWord" | "settleScriptWord">} Settlers */
 
 /** @param {Scope} scope @returns {Settlers} */
 const buildSettlers = (scope) => ({
+	spans: scope.spans,
 	settleWord: (word) => settleWord(word, scope),
 	settleScriptWord: (word, mode) => settleWord(word, scope, mode),
 });
@@ -6104,7 +6104,6 @@ function walkNest(parsed, fn, ports, within) {
 			/** @type {Command} */
 			const cmd = {
 				segment,
-				spans: scope.spans,
 				segIdx,
 				fallback: commandFallback(parsed, segIdx, ports.fallback),
 				words: own,
@@ -12610,7 +12609,6 @@ function stripRun(run, { spans, judged, pending, stdin, fromArgv, keyword }) {
 		unread: st.unread,
 		watched: st.watched,
 		launched: st.launched,
-		opensScript: st.opensScript,
 		fallback: st.fallback,
 		envClears: st.envClears,
 		scriptVars: st.scriptVars,
@@ -12695,7 +12693,6 @@ const buildBareRun = (words) => ({
 	unread: [],
 	watched: false,
 	launched: null,
-	opensScript: false,
 	fallback: null,
 	envClears: [],
 	scriptVars: null,
@@ -12734,7 +12731,6 @@ const buildStrip = (
 	unread: [...run.unread],
 	watched: run.watched,
 	launched: run.launched,
-	opensScript: run.opensScript,
 	envClears: [...run.envClears],
 	keepsEnv: false,
 	preserved: [],
@@ -12795,7 +12791,6 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {boolean} awaitsScript
  * @property {string | null} script
  * @property {Launched | null} launched
- * @property {boolean} opensScript
  * @property {Map<string, string | null> | null} scriptVars
  * @property {ChdirLaunch | null} scriptEnv
  * @property {string | null} stdin
@@ -13061,8 +13056,7 @@ const buildPendingRun = (
 	],
 	unread: [...st.unread, ...unread],
 	watched: st.watched,
-	launched: st.launched,
-	opensScript: false,
+	launched: st.launched && { ...st.launched, opens: false },
 	stdin,
 	...(st.unplacedReset && { unplacedReset: /** @type {const} */ (true) }),
 	...(lastpipeEnv && { lastpipeEnv: /** @type {const} */ (true) }),
@@ -13320,7 +13314,6 @@ function passesShellopts(w, spans) {
 function runScript(st, { script, marked, typedWords, from, flags }, spans) {
 	st.script = script;
 	const outer = st.launched;
-	if (outer === null) st.opensScript = true;
 	const launchedLastpipe =
 		isLastpipeMaybeFlagged(flags) ||
 		st.lastpipeEnv ||
@@ -13359,6 +13352,7 @@ function runScript(st, { script, marked, typedWords, from, flags }, spans) {
 			keyword: launchedKeyword,
 			ownEnvFrom: st.wrapperWords.length,
 		},
+		opens: outer?.opens ?? true,
 	};
 	st.scriptEnv = scriptEnv;
 	/** @type {PendingRun[]} */
@@ -13583,8 +13577,9 @@ function evalArgsText(args, toText) {
 
 const NOT_EVAL = Symbol("not eval");
 
-/** @type {Settlers} */
-const LITERAL_SETTLERS = Object.freeze({
+/** @param {string[]} spans @returns {Settlers} */
+const literalSettlers = (spans) => ({
+	spans,
 	settleWord: () => null,
 	settleScriptWord: () => null,
 });
@@ -13592,12 +13587,12 @@ const LITERAL_SETTLERS = Object.freeze({
 /**
  * #6032 #6790 #6999
  * @param {Pick<CommandRun, "words" | "launched">} run
- * @param {string[]} spans
  * @param {Settlers} settlers
  * @param {{ keepUnsettled?: boolean }} [opts]
  * @returns {ScriptRead | typeof NOT_EVAL}
  */
-function evalText({ words, launched }, spans, settlers, opts = {}) {
+function evalText({ words, launched }, settlers, opts = {}) {
+	const { spans } = settlers;
 	const [first, ...rest] = words;
 	if (first === undefined) return NOT_EVAL;
 	const head = settledWordText(first, spans, settlers.settleWord);
@@ -13605,9 +13600,7 @@ function evalText({ words, launched }, spans, settlers, opts = {}) {
 		return head === null && launched === null
 			? { text: null, unread: true }
 			: NOT_EVAL;
-	return readScript(rest, {
-		settlers,
-		spans,
+	return readScript(rest, settlers, {
 		join: evalArgsText,
 		scriptFallback: opts.keepUnsettled
 			? (w) => literal(w, spans).text
@@ -13622,11 +13615,11 @@ const NO_CALLBACK = Symbol("no callback");
 /**
  * #7555
  * @param {Pick<CommandRun, "words">} run
- * @param {string[]} spans
  * @param {Settlers} settlers
  * @returns {ScriptRead | typeof NO_CALLBACK}
  */
-function mapfileCallbackText({ words }, spans, settlers) {
+function mapfileCallbackText({ words }, settlers) {
+	const { spans } = settlers;
 	const [first, ...rest] = words;
 	if (first === undefined) return NO_CALLBACK;
 	const head = settledWordText(first, spans, settlers.settleWord);
@@ -13637,7 +13630,7 @@ function mapfileCallbackText({ words }, spans, settlers) {
 	if (callback.kind === "none") return NO_CALLBACK;
 	if (callback.kind === "unread") return { text: null, unread: true };
 	const word = entryAt(rest, callback.at, "mapfile callback word");
-	return callbackRead(word, callback.skip, spans, settlers);
+	return callbackRead(word, callback.skip, settlers);
 }
 
 /**
@@ -13679,16 +13672,13 @@ function mapfileOption(text) {
 }
 
 /**
- * @param {string} word @param {number} skip @param {string[]} spans
- * @param {Settlers} settlers
+ * @param {string} word @param {number} skip @param {Settlers} settlers
  * @returns {ScriptRead}
  */
-function callbackRead(word, skip, spans, settlers) {
-	const read = readScript([word], {
-		settlers,
-		spans,
+function callbackRead(word, skip, settlers) {
+	const read = readScript([word], settlers, {
 		join: joinedWords,
-		scriptFallback: (w) => literal(w, spans).text,
+		scriptFallback: (w) => literal(w, settlers.spans).text,
 	});
 	return read.text === null
 		? read
@@ -13702,19 +13692,17 @@ const joinedWords = (words, toText) => joinedOrNull(words.map(toText));
 
 /**
  * @param {string[]} words
- * @param {{ settlers: Settlers, spans: string[], join: typeof joinedWords, scriptFallback?: (word: string) => string | null }} reading
+ * @param {Settlers} settlers
+ * @param {{ join: typeof joinedWords, scriptFallback?: (word: string) => string | null }} reading
  * @returns {ScriptRead}
  */
-function readScript(
-	words,
-	{ settlers, spans, join, scriptFallback = () => null },
-) {
+function readScript(words, settlers, { join, scriptFallback = () => null }) {
 	/** @param {ScriptWordMode} mode */
 	const read = (mode) =>
 		join(
 			words,
 			(w) =>
-				settledWordText(w, spans, (word) =>
+				settledWordText(w, settlers.spans, (word) =>
 					settlers.settleScriptWord(word, mode),
 				) ?? (mode === "script" ? scriptFallback(w) : null),
 		);
@@ -13736,7 +13724,7 @@ function scriptInVariable(launched, cmd) {
 	const words = cmd.words.filter((_, i) => launched.wordIndices.includes(i));
 	if (words.length === 0 || words.every((w) => literal(w, spans).known))
 		return NOT_IN_VARIABLE;
-	return readScript(words, { settlers: cmd, spans, join: joinedWords });
+	return readScript(words, cmd, { join: joinedWords });
 }
 
 /**
@@ -13788,8 +13776,8 @@ const isScriptRead = (read) => typeof read !== "symbol";
  */
 function runScripts(run, cmd) {
 	const sameShell = [
-		evalText(run, cmd.spans, cmd, { keepUnsettled: true }),
-		mapfileCallbackText(run, cmd.spans, cmd),
+		evalText(run, cmd, { keepUnsettled: true }),
+		mapfileCallbackText(run, cmd),
 	].filter(isScriptRead);
 	const context = buildRunContext(run, cmd);
 	const shellLaunch = () => run.launched?.innermost ?? cmd.shellLaunch();
@@ -13830,7 +13818,7 @@ function buildRunContext(run, cmd) {
  */
 function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
 	const { launched } = run;
-	if (launched === null || !run.opensScript) return [];
+	if (launched?.opens !== true) return [];
 	const script = scriptInVariable(launched, cmd);
 	if (script === NOT_IN_VARIABLE) return firstRunScript(launched, run, cmd);
 	return [
@@ -13885,7 +13873,7 @@ module.exports = {
 	runScripts,
 	settledWordText,
 	evalText,
-	LITERAL_SETTLERS,
+	literalSettlers,
 	ghRuns,
 	commitPathsArgs,
 	parseCommand,

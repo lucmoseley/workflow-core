@@ -21,9 +21,7 @@ const { readAdopterCheckouts } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
 const { repoRoot } = require("./lib/test-pass-marker.js");
 const {
-	ISO_TIME_RE,
 	TARGET_MULTIPLE,
-	buildIsoRefusal,
 	greenSuiteSpans,
 	memberStays,
 	overCountNeeded,
@@ -31,8 +29,8 @@ const {
 	readLogSince,
 	judgeTimeToLand,
 	secs,
-	windowOf,
 } = require("./lib/time-to-land.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { REAPED_RECORD } = require("./lib/worktree-reaper.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -41,8 +39,8 @@ const PLUGIN = "workflow-core";
 const SETTINGS = ".claude/settings.json";
 
 const USAGE = [
-	"usage: node scripts/measure-landing-pool.js stays --since <ISO> --carrying <sha> [--json]",
-	"       node scripts/measure-landing-pool.js reaps --since <ISO> [--json]",
+	"usage: node scripts/measure-landing-pool.js stays --since <time|date|Nd> --carrying <sha> [--json]",
+	"       node scripts/measure-landing-pool.js reaps --since <time|date|Nd> [--json]",
 ].join("\n");
 const POOLED = { "--carrying": /** @type {"value"} */ ("value") };
 /** @type {import("./lib/cli-args.js").CliSpec} */
@@ -331,16 +329,20 @@ function poolStays(members, w, sha, codeCarries) {
 
 /**
  * @param {string} home
- * @param {number} since
+ * @param {import("./lib/window-arg.mts").Window} w
  */
-function countReaps(home, since) {
+function countReaps(home, w) {
+	const since = /** @type {number} */ (w.since);
 	const repos = readAdopterCheckouts(home).included.map((root) => {
 		const common = gitCommonDir(root);
 		const rows = common
 			? (readJsonl(path.join(common, REAPED_RECORD))?.rows ?? null)
 			: null;
 		const count =
-			rows?.filter((r) => Date.parse(String(r.at)) > since).length ?? 0;
+			rows?.filter((r) => {
+				const t = parseInstant(r.at);
+				return t !== null && inWindow(w, t);
+			}).length ?? 0;
 		return { name: path.basename(root), count, logged: rows !== null };
 	});
 	const total = repos.reduce((n, r) => n + r.count, 0);
@@ -361,10 +363,10 @@ function countReaps(home, since) {
  * @param {string} since
  * @returns {{data: object, lines: string[]}|InstanceType<typeof CliExit>}
  */
-const readReaps = (home, since) =>
-	ISO_TIME_RE.test(since)
-		? countReaps(home, Date.parse(since))
-		: usageRefusal(USAGE, buildIsoRefusal("since", since));
+function readReaps(home, since) {
+	const w = parseWindow({ since, now: now() });
+	return typeof w === "string" ? usageRefusal(USAGE, w) : countReaps(home, w);
+}
 
 /**
  * @param {string|undefined} command
@@ -374,7 +376,7 @@ const readReaps = (home, since) =>
  * @returns {{data: object, lines: string[]}|InstanceType<typeof CliExit>|string}
  */
 function readPooled(command, ref, home, since) {
-	const w = windowOf({ since }, now());
+	const w = parseWindow({ since, now: now() });
 	if (typeof w === "string") return usageRefusal(USAGE, w);
 	const core = repoRoot();
 	if (core === null || !isCoreHost(core))
@@ -386,7 +388,7 @@ function readPooled(command, ref, home, since) {
 	const carry = buildTagCarrier(core, sha);
 	return poolStays(
 		readPool(home, carry, sha),
-		w,
+		{ since: /** @type {number} */ (w.since), until: w.until },
 		sha,
 		buildCodeCarrier(core, sha, carry),
 	);

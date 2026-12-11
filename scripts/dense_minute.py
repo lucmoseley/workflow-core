@@ -7,11 +7,12 @@ import os
 import statistics
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 from fail_open import expected, fail_open
 from transcript_corpus import counts_line, records_with_lines, seats
+from window_arg import parse_window
 
 HOOK_TIMEOUT = "timed out; blocking because onFailure"
 LOAD_REFUSAL = "run-vitest: REFUSED — load1"
@@ -97,11 +98,15 @@ def main(argv=None):
     p = argparse.ArgumentParser(
         description="Per-minute work rate from every seat's Claude Code transcripts."
     )
-    p.add_argument("--since", type=float, required=True)
-    p.add_argument("--until", type=float, default=float("inf"))
+    p.add_argument("--since", required=True)
+    p.add_argument("--until")
     a = p.parse_args(argv)
+    w = parse_window(a.since, a.until, datetime.now(UTC))
+    if isinstance(w, str):
+        p.error(w)
+    since, until = w.since.timestamp(), w.until.timestamp()
     tally = Counter()
-    rows = minutes(transcripts(a.since), a.since, a.until, tally)
+    rows = minutes(transcripts(since), since, until, tally)
     for k in sorted(rows):
         m = rows[k]
         b = m["bash"]

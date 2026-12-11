@@ -10,12 +10,14 @@ const {
 } = require("./review-tier-stamp.js");
 const { heldAreas } = require("./sensitive-paths.js");
 const { readConfig } = require("./workflow-core-config.js");
+const { fromEnv } = require("./session-id.js");
 
 /**
  * @param {{ cwd: string, env: NodeJS.ProcessEnv }} opts
  * @returns {import("./review-hold.js").HoldPorts}
  */
 function buildHoldPorts({ cwd, env }) {
+	const sessionId = fromEnv(env);
 	const gitEnv = { ...env };
 	if (gitEnv.GIT_INDEX_FILE && !path.isAbsolute(gitEnv.GIT_INDEX_FILE))
 		gitEnv.GIT_INDEX_FILE = path.join(cwd, gitEnv.GIT_INDEX_FILE);
@@ -71,11 +73,11 @@ function buildHoldPorts({ cwd, env }) {
 		read(["rev-parse", "--path-format=absolute", "--git-path", name]).trim();
 
 	return {
-		sessionId: env.CLAUDE_CODE_SESSION_ID ?? "",
+		sessionId,
 		pluginRoot: env.WFC_PLUGIN_ROOT ?? "",
 		gitDir: () => read(["rev-parse", "--absolute-git-dir"]).trim(),
 		route: (gitDir) => commitRoute("pre-commit", gitDir, { env: gitEnv }),
-		stampPath: (gitDir) => reviewTierStamp(gitDir, env.CLAUDE_CODE_SESSION_ID),
+		stampPath: (gitDir) => reviewTierStamp(gitDir, sessionId),
 		removeStamp: (stamp) => fs.rmSync(stamp, { force: true }),
 		sweepStamps: (gitDir) => sweepReviewTierStamps(gitDir, Date.now()),
 		stagedPaths: () =>
@@ -113,11 +115,12 @@ function buildHoldPorts({ cwd, env }) {
 		heldAreas: (paths) =>
 			heldAreas(declaration("HEAD"), declaration(""), paths),
 		markerPath: () => {
+			if (!sessionId) throw new Error("no session id to name the marker");
 			const { hostRoot } = require("./host-root.js");
 			const { markersDir } = require("./marker-root.js");
 			return path.join(
 				markersDir(hostRoot(cwd)),
-				`.codereview-pass-${env.CLAUDE_CODE_SESSION_ID}`,
+				`.codereview-pass-${sessionId}`,
 			);
 		},
 		readMarker: (marker) => {

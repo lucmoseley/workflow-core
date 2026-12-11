@@ -10,11 +10,12 @@ const { readJobDir } = require("./lib/job-paths.js");
 
 const { ghApiSlurpAsync, parseErrLine } = require("./lib/gh");
 const { CliExit, flagValue, parse, printExit } = require("./lib/cli-args");
+const { now } = require("./lib/clock.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 const { requireKey } = require("./lib/workflow-core-config");
 const { execGitAsync } = require("./lib/git.js");
 const {
 	PUSH_EVENTS,
-	clampUntil,
 	dayWindows,
 	windowSpanDays,
 	summarise,
@@ -47,26 +48,42 @@ const codeRepo = () => {
 };
 const ATTEMPTS = ["latest", "all"];
 const DEFAULT_MAX_CACHE_AGE_DAYS = 7;
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-const USAGE = `usage: node scripts/measure-ci-billing.js --since <YYYY-MM-DD> --until <YYYY-MM-DD>
+const DAY_MS = 86_400_000;
+const USAGE = `usage: node scripts/measure-ci-billing.js --since <day> [--until <day>]
        [--branch all|main] [--attempts latest|all] [--exclude-event <event>]...
-       [--cache <dir>] [--refresh] [--max-cache-age <days>] [--no-git] [--json]`;
+       [--cache <dir>] [--refresh] [--max-cache-age <days>] [--no-git] [--json]
+  --since, --until  the window [since, until) in whole UTC days: a date
+                    (2026-12-01) or an RFC 3339 time on 00:00 UTC; --until
+                    defaults to now, which bills through yesterday`;
 
-/** @param {Args} args */
-function checkWindow(args) {
-	for (const key of /** @type {const} */ (["since", "until"])) {
-		if (!args[key]) throw new Error(`--${key} is required (YYYY-MM-DD, UTC)`);
-		if (!ISO_DAY.test(args[key])) {
-			throw new Error(`--${key} must be YYYY-MM-DD, got "${args[key]}"`);
-		}
-		if (Number.isNaN(Date.parse(`${args[key]}T00:00:00Z`))) {
-			throw new Error(`--${key} is not a real date: "${args[key]}"`);
-		}
+/**
+ * @param {string | undefined} since
+ * @param {string | undefined} until
+ * @param {number} at
+ * @returns {{since: string, until: string}}
+ */
+function wholeDays(since, until, at) {
+	if (since === undefined) throw new Error("--since is required");
+	const w = parseWindow({ since, until, now: at });
+	if (typeof w === "string") throw new Error(w);
+	const sinceMs = /** @type {number} */ (w.since);
+	for (const [flag, value, t] of /** @type {const} */ ([
+		["--since", since, sinceMs],
+		["--until", until, w.until],
+	])) {
+		if (value !== undefined && t % DAY_MS !== 0)
+			throw new Error(
+				`${flag} ${value} does not fall on 00:00 UTC; this program counts whole UTC days`,
+			);
 	}
-	const { since, until } = /** @type {{since: string, until: string}} */ (args);
-	if (since > until) {
-		throw new Error(`--since ${since} is after --until ${until}`);
-	}
+	const day = (/** @type {number} */ t) =>
+		new Date(t).toISOString().slice(0, 10);
+	const last = w.until - (w.until % DAY_MS) - DAY_MS;
+	if (last < sinceMs)
+		throw new Error(
+			`--since ${since} is after ${day(last)}, the last day whose billing is final — today is still accruing minutes`,
+		);
+	return { since: day(sinceMs), until: day(last) };
 }
 
 /** @param {string[]} events */
@@ -80,9 +97,10 @@ function checkExcludeEvents(events) {
 
 /**
  * @param {string[]} argv
+ * @param {number} at
  * @returns {ParsedArgs}
  */
-function parseArgs(argv) {
+function parseArgs(argv, at) {
 	const { flags, lists } = parse(argv, {
 		usage: USAGE,
 		flags: {
@@ -111,10 +129,8 @@ function parseArgs(argv) {
 		refresh: flags["--refresh"] === true,
 		"max-cache-age":
 			flagValue(flags, "--max-cache-age") ?? String(DEFAULT_MAX_CACHE_AGE_DAYS),
-		since: flagValue(flags, "--since"),
-		until: flagValue(flags, "--until"),
+		...wholeDays(flagValue(flags, "--since"), flagValue(flags, "--until"), at),
 	};
-	checkWindow(args);
 	if (!ATTEMPTS.includes(args.attempts)) {
 		throw new Error(
 			`--attempts must be one of ${ATTEMPTS.join("|")}, got "${args.attempts}"`,
@@ -260,20 +276,6 @@ function printShare(heading, rows, label, minPct = 1) {
 }
 
 /**
- * @param {string} since
- * @param {string} until
- */
-function finalWindow(since, until) {
-	const clamped = clampUntil(until);
-	if (clamped < since) {
-		throw new Error(
-			`--since ${since} is after ${clamped}, the last day whose billing is final — today is still accruing minutes`,
-		);
-	}
-	return { until: clamped, clamped: clamped !== until };
-}
-
-/**
  * @param {CacheOpts} opts
  * @param {{branch: string, since: string, until: string}} window
  */
@@ -377,15 +379,9 @@ function printCommitsPerPush(pushCommits, gitError) {
 }
 
 async function main() {
-	const args = parseArgs(process.argv.slice(2));
-	const { since } = args;
-	const { until, clamped } = finalWindow(since, args.until);
-	if (clamped) {
-		writeFd(
-			1,
-			`  note: --until ${args.until} clamped to ${until}; later days have not finished billing\n`,
-		);
-	}
+	const at = now();
+	const args = parseArgs(process.argv.slice(2), at);
+	const { since, until } = args;
 	/** @type {CacheOpts} */
 	const opts = {
 		cache: args.cache,

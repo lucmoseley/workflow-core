@@ -2,6 +2,7 @@ const { isListedLive } = require("./agent-liveness.js");
 const arbiter = require("./arbiter-store");
 const { isReadableLock } = require("./arbiter-records.js");
 const { STAMP_PATHS, withoutStamps } = require("./stamp-paths.js");
+const { fromEnv } = require("./session-id.js");
 
 /**
  * @typedef {{number: number, writeSet: string[], source: string,
@@ -83,7 +84,7 @@ function readLockedFiles(listed, openIssues) {
 	const claimsList = openIssues ? arbiter.listIssueClaims() : null;
 	const issuesOf = issuesBySession(claimsList);
 	const claimsWhy = openIssues ? claimsReadWhy(claimsList) : null;
-	const me = process.env.CLAUDE_CODE_SESSION_ID || null;
+	const me = fromEnv();
 	/** @type {HeldFile[]} */
 	const files = [];
 	for (const lock of locks.filter(isReadableLock)) {
