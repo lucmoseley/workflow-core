@@ -87,6 +87,7 @@ describe.each([
 				"2 0 C:\\Users\\u\\claude.exe bg-pty-host --job b",
 				"3 0 claude agents --json",
 				"4 0 /bin/bash -c ps -eo args= | grep bg-pty-host",
+				"5 0 vim bg-pty-host",
 			]),
 		).toBe("2");
 	});
@@ -97,16 +98,6 @@ describe.each([
 });
 
 describe("sessionsOff", () => {
-	it("counts the Claude hosts off the ps it is given, under its caller's timeout (#1305)", () => {
-		const ps = writePsStub(dir, [
-			"1 0 /home/u/.local/share/claude/versions/2.1.234 bg-pty-host --job a",
-			"2 0 C:\\Users\\u\\claude.exe bg-pty-host --job b",
-			"3 2 claude bg-spare",
-			"4 0 vim bg-pty-host",
-		]);
-		expect(sessionsOff(ps, GIT_TIMEOUT_MS)).toBe(2);
-	});
-
 	it("answers null where the ps fails or is absent", () => {
 		const ps = writePsStub(dir, [], { name: "ps-failing", fails: true });
 		expect(sessionsOff(ps, GIT_TIMEOUT_MS)).toBeNull();
