@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
 from fail_open import tallied
-from window_arg import Window, iso, parse_instant, parse_window
+from window_arg import Window, between, iso, parse_instant, parse_window
 
 UTC = dt.timezone.utc
 SGT = dt.timezone(dt.timedelta(hours=8))
@@ -48,7 +48,7 @@ _EARLYOOM = re.compile(
 
 _FREE = re.compile(r"^Mem:\s+(\d+)\s+\d+\s+\d+\s+\d+\s+\d+\s+(\d+)\s*$", re.M)
 
-_TIMESTAMP = re.compile(r'"timestamp":"([0-9TZ:.\-]+)"')
+_TIMESTAMP = re.compile(r'"timestamp":"([0-9TZ:.+\-]+)"')
 
 
 @dataclass(frozen=True)
@@ -120,11 +120,9 @@ def transcript_spans(
             continue
         if not first or not last:
             continue
-        try:
-            a = dt.datetime.fromisoformat(first.replace("Z", "+00:00"))
-            b = dt.datetime.fromisoformat(last.replace("Z", "+00:00"))
-        except ValueError as e:
-            tallied(e, tally, "undated files")
+        a, b = parse_instant(first), parse_instant(last)
+        if a is None or b is None:
+            tally["undated files"] += 1
             continue
         if window:
             if (window.since and b < window.since) or a >= window.until:
@@ -179,6 +177,14 @@ def _transcript_files(corpus: str | None, subagents: bool = True):
     return [p for p, _ in tc.files(corpus, subagents)]
 
 
+def _instant_in_window(rec, tally, window: Window | None) -> dt.datetime | None:
+    when = parse_instant(rec.get("timestamp"))
+    if when is None:
+        tally["undated records"] += 1
+        return None
+    return when if window is None or window.holds(when) else None
+
+
 def headroom_readings(
     corpus: str | None,
     tally,
@@ -187,14 +193,8 @@ def headroom_readings(
     out = []
     for path in _transcript_files(corpus):
         for line, rec in tc.records_with_lines(path, tally, needle="Mem:"):
-            try:
-                when = dt.datetime.fromisoformat(
-                    rec.get("timestamp", "").replace("Z", "+00:00")
-                )
-            except ValueError as e:
-                tallied(e, tally, "undated records")
-                continue
-            if window and not window.holds(when):
+            when = _instant_in_window(rec, tally, window)
+            if when is None:
                 continue
             out.extend(free_available_mb(line.replace("\\n", "\n")))
     return out
@@ -207,14 +207,8 @@ def scan_bash_commands(
     per_day = collections.defaultdict(collections.Counter)
     for path in _transcript_files(corpus):
         for rec in tc.records(path, tally, needle='"Bash"'):
-            try:
-                when = dt.datetime.fromisoformat(
-                    rec.get("timestamp", "").replace("Z", "+00:00")
-                )
-            except ValueError as e:
-                tallied(e, tally, "undated records")
-                continue
-            if window and not window.holds(when):
+            when = _instant_in_window(rec, tally, window)
+            if when is None:
                 continue
             content = rec.get("message", {}).get("content")
             if not isinstance(content, list):
@@ -267,12 +261,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = ap.parse_args(argv)
 
-    window = parse_window(None, args.until, dt.datetime.now(UTC))
-    if isinstance(window, str):
-        ap.error(window)
-    now = window.until
+    pinned = parse_window(None, args.until, dt.datetime.now(UTC))
+    if isinstance(pinned, str):
+        ap.error(pinned)
+    now = pinned.until
     since = now - dt.timedelta(days=args.days)
-    window = Window(since, now, f"from {iso(since)} to {iso(now)}")
+    window = between(since, now)
     config_day = dt.date.fromisoformat(args.since_config)
 
     print(

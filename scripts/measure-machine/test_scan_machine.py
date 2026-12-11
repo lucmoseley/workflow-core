@@ -441,6 +441,7 @@ def test_headroom_readings_leaves_out_a_reading_at_until(tmp_path):
     assert headroom_readings(str(tmp_path), Counter(), _window()) == []
 
 
+# #7671
 def test_a_span_is_clipped_to_the_window_and_one_after_it_is_left_out(tmp_path):
     from scan_machine import transcript_spans
 
@@ -455,6 +456,7 @@ def test_a_span_is_clipped_to_the_window_and_one_after_it_is_left_out(tmp_path):
     assert transcript_spans(str(tmp_path), Counter(), w) == [(w.since, w.until)]
 
 
+# #7671
 def test_scan_bash_commands_leaves_out_a_call_at_until(tmp_path):
     from scan_machine import scan_bash_commands
 
@@ -462,16 +464,50 @@ def test_scan_bash_commands_leaves_out_a_call_at_until(tmp_path):
         tmp_path,
         "a.jsonl",
         [
-            {
-                "timestamp": "2026-08-22T00:00:00.000Z",
-                "message": {
-                    "content": [{"name": "Bash", "input": {"command": "npm run test"}}]
-                },
-            }
+            _bash_call(t)
+            for t in ("2026-08-21T00:00:00.000Z", "2026-08-22T00:00:00.000Z")
         ],
     )
     pats = {"t": r"npm run test\b"}
-    assert scan_bash_commands(str(tmp_path), pats, Counter(), _window()) == {}
+    out = scan_bash_commands(str(tmp_path), pats, Counter(), _window())
+    assert out == {dt.date(2026, 8, 21): {"t": 1}}
+
+
+def _bash_call(timestamp):
+    return {
+        "timestamp": timestamp,
+        "message": {
+            "content": [{"name": "Bash", "input": {"command": "npm run test"}}]
+        },
+    }
+
+
+# #7671
+def test_a_zoneless_stamp_is_counted_undated_not_compared(tmp_path):
+    from scan_machine import scan_bash_commands, transcript_spans
+
+    (tmp_path / "a.jsonl").write_text(
+        json.dumps(_bash_call("2026-08-21T00:00:00"), separators=(",", ":")) + "\n"
+    )
+    tally = Counter()
+    assert scan_bash_commands(str(tmp_path), {"t": "npm"}, tally, _window()) == {}
+    assert transcript_spans(str(tmp_path), tally, _window()) == []
+    assert tally == {"undated records": 1, "undated files": 1}
+
+
+# #7671
+def test_a_pinned_run_counts_no_session_or_command_after_until(tmp_path, capsys):
+    for name, stamp in (
+        ("in", "2026-11-30T00:00:00.000Z"),
+        ("out", "2026-12-01T00:00:00.000Z"),
+    ):
+        (tmp_path / f"{name}.jsonl").write_text(
+            json.dumps(_bash_call(stamp), separators=(",", ":")) + "\n"
+        )
+    run_scan(tmp_path, "--until", "2026-12-01")
+    out = capsys.readouterr().out
+    assert "### sessions only — 1 transcripts" in out
+    assert "total npm run test: 1 over 7d" in out
 
 
 def _window(until=dt.datetime(2026, 8, 22, tzinfo=dt.timezone.utc)):
@@ -480,6 +516,7 @@ def _window(until=dt.datetime(2026, 8, 22, tzinfo=dt.timezone.utc)):
     return Window(dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc), until, "")
 
 
+# #7671
 def test_a_kill_after_until_is_left_out(tmp_path, capsys):
     (tmp_path / "syslog").write_text(
         "".join(
