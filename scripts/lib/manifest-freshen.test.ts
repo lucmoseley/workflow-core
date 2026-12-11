@@ -58,11 +58,17 @@ const refusingGate = () => {
 	fs.chmodSync(hook, 0o755);
 };
 
-const commitPaths = () =>
-	runInProcess(COMMIT_PATHS, ["-m", "new doc", "--", DOC], {
+const commitPaths = (args = ["-m", "new doc", "--", DOC]) =>
+	runInProcess(COMMIT_PATHS, args, {
 		cwd: sb.repo,
 		env: { ...process.env, CLAUDE_CODE_SESSION_ID: SESSION },
 	});
+
+const keptForThisSessionAlone = () => {
+	const snapshot = openSnapshot();
+	expect(freshIn(snapshot, SESSION)).toEqual([READER]);
+	expect(freshIn(snapshot, "a-neighbour")).toBeUndefined();
+};
 
 describe("the pre-run freshen's render of an intent-to-add entry (#5891)", () => {
 	it("leaves out one this session did not make, which no commit of its carries (#3243)", () => {
@@ -93,9 +99,27 @@ describe("the pre-run freshen's render of an intent-to-add entry (#5891)", () =>
 		git("add", "-N", DOC);
 		refusingGate();
 		expect(commitPaths().status).toBe(3);
-		const snapshot = openSnapshot();
-		expect(freshIn(snapshot, SESSION)).toEqual([READER]);
-		expect(freshIn(snapshot, "a-neighbour")).toBeUndefined();
+		keptForThisSessionAlone();
+	});
+
+	it("keeps one this session intent-added by hand, once its commit-paths.js --check call names it (#7734)", () => {
+		git("add", "-N", DOC);
+		refusingGate();
+		const r = commitPaths(["--check", "--", DOC]);
+		expect(r.stderr).toContain("gate: refused");
+		expect(r.status).toBe(3);
+		keptForThisSessionAlone();
+	});
+
+	it("keeps one this session's commit-paths.js --patch call creates (#7734)", () => {
+		git("add", "-N", DOC);
+		const patch = path.join(sb.dir, "new-doc.patch");
+		fs.writeFileSync(patch, git("diff", "--", DOC));
+		refusingGate();
+		const r = commitPaths(["-m", "new doc", "--patch", patch]);
+		expect(r.stderr).toContain("gate: refused");
+		expect(r.status).toBe(3);
+		keptForThisSessionAlone();
 	});
 
 	it("goes on to the commit where the new file will not record, saying the freshen will leave it out", () => {
@@ -103,7 +127,7 @@ describe("the pre-run freshen's render of an intent-to-add entry (#5891)", () =>
 		unreadableLedger();
 		const r = commitPaths();
 		expect(r.stderr).toMatch(
-			/new files among 1 named path\(s\) were not recorded as this session's/,
+			/new files among docs\/new\.md were not recorded as this session's/,
 		);
 		expect(r.stderr).toContain("gate: refused");
 		expect(r.status).toBe(3);

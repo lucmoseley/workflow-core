@@ -607,7 +607,7 @@ function renumberHeader(line, shift) {
  * @returns {never}
  */
 function commitPatch(message, cut, whole) {
-	const { patch, root, sections } = preparePatch(cut, whole);
+	const { patch, root, sections, named } = preparePatch(cut, whole);
 
 	const files = sweptRunFiles();
 	const { index } = files;
@@ -625,6 +625,7 @@ function commitPatch(message, cut, whole) {
 	const stampEnv = preLockRun(
 		() => files,
 		(privateIndex) => buildIndex({ ...patchBuild, index: privateIndex }, base),
+		named,
 	);
 
 	const changed = nulList(
@@ -788,8 +789,14 @@ function preparePatch(cut, whole) {
 			`${outside.marker} is set: a merge, cherry-pick or revert is in progress, and --patch commits outside one. Finish or abort it first. Nothing written.`,
 			2,
 		);
-	return { patch, root, sections };
+	/** @type {NamedPaths} */
+	const named = { paths: whole, toAdd: [], created: createdSections(sections) };
+	return { patch, root, sections, named };
 }
+
+/** @param {PatchSection[]} sections */
+const createdSections = (sections) =>
+	sections.filter((s) => /^new file mode /m.test(s.section)).map((s) => s.file);
 
 /**
  * #4338 #4339
@@ -801,11 +808,7 @@ function refuseNotInTree(root, sections) {
 		fileMode: readBoolConfig(root, "core.fileMode"),
 		symlinks: readBoolConfig(root, "core.symlinks"),
 	};
-	const created = new Set(
-		sections
-			.filter((s) => /^new file mode /m.test(s.section))
-			.map((s) => s.file),
-	);
+	const created = new Set(createdSections(sections));
 	const refusals = [];
 	for (const s of sections) {
 		if (created.has(s.file) && /^deleted file mode /m.test(s.section)) continue;
@@ -1098,9 +1101,11 @@ const runHold = (root, env, mode) =>
  * #1763
  * @param {() => RunFiles} runFilesNow
  * @param {(index: string) => void} build
+ * @param {NamedPaths} named
  * @returns {NodeJS.ProcessEnv|undefined}
  */
-function preLockRun(runFilesNow, build) {
+function preLockRun(runFilesNow, build, named) {
+	recordNewFiles(named);
 	let found;
 	try {
 		found = settleTestGate((line) => err(`${NAME}: ${line}\n`));
@@ -1484,33 +1489,53 @@ function prepareWhole(paths, { refuseUnchanged }) {
 }
 
 /**
- * #5891, #7734
- * @param {{toAdd: string[], specs: string[]}} named
+ * @typedef {{paths: string[], toAdd: string[], created: string[]}} NamedPaths
  */
-function recordNewFiles({ toAdd, specs }) {
+
+/**
+ * @param {NamedPaths} named
+ * @returns {string[]}
+ */
+function readNewFiles({ paths, toAdd, created }) {
+	const newFiles = [
+		...toAdd.map((p) => path.resolve(p)),
+		...created.map((f) => path.join(readRoot(), f)),
+	];
+	if (paths.length === 0) return newFiles;
+	const specs = paths.map(literal);
+	const r = hasHeadCommit()
+		? git([
+				"diff",
+				"--name-only",
+				"-z",
+				"--no-renames",
+				"--diff-filter=A",
+				"HEAD",
+				"--",
+				...specs,
+			])
+		: git(["ls-files", "-z", "--full-name", "--", ...specs]);
+	if (r.status !== 0) throw new Error(r.stderr.trim());
+	return [
+		...newFiles,
+		...nulList(r.stdout).map((f) => path.join(readRoot(), f)),
+	];
+}
+
+/**
+ * #5891, #7734
+ * @param {NamedPaths} named
+ */
+function recordNewFiles(named) {
 	const sessionId = idSeam.fromEnv();
-	if (!sessionId || specs.length === 0) return;
-	const own = toAdd.map((p) => path.resolve(p));
+	if (!sessionId) return;
 	try {
-		const r = hasHeadCommit()
-			? git([
-					"diff",
-					"--name-only",
-					"-z",
-					"--no-renames",
-					"--diff-filter=A",
-					"HEAD",
-					"--",
-					...specs,
-				])
-			: git(["ls-files", "-z", "--full-name", "--", ...specs]);
-		if (r.status !== 0) throw new Error(r.stderr.trim());
-		for (const f of nulList(r.stdout)) own.push(path.join(readRoot(), f));
-		for (const p of new Set(own)) recordWrite(p, sessionId);
+		for (const p of readNewFiles(named)) recordWrite(p, sessionId);
 	} catch (e) {
 		core.logError("record new files", e);
+		const names = [...named.paths, ...named.created];
 		err(
-			`${NAME}: the new files among ${specs.length} named path(s) were not recorded as this session's (${caught(e).message}), so a test run's freshen leaves their read edges out until they are committed (#5891).\n`,
+			`${NAME}: the new files among ${names.join(", ")} were not recorded as this session's (${caught(e).message}), so a test run's freshen leaves their read edges out until they are committed (#5891).\n`,
 		);
 	}
 }
@@ -1542,8 +1567,7 @@ function checkCommit(whole, cut, message) {
 	const { base, build, named } = buildPrivateIndex(whole, cut, files.index, {
 		refuseUnchanged: true,
 	});
-	recordNewFiles(named);
-	const stampEnv = preLockRun(() => files, build);
+	const stampEnv = preLockRun(() => files, build, named);
 	armStampRemoval(files);
 	runCommitHooks(
 		files,
@@ -1568,11 +1592,11 @@ function checkCommit(whole, cut, message) {
  * @param {string} index
  * @param {{refuseUnchanged: boolean}} mode
  * @returns {{base: string|null, build: (index: string) => void,
- *   named: {toAdd: string[], specs: string[]}}}
+ *   named: NamedPaths}}
  */
 function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 	if (cut !== null) {
-		const { patch, root, sections } = preparePatch(cut, whole);
+		const { patch, root, sections, named } = preparePatch(cut, whole);
 		const patchBuild = {
 			index,
 			whole,
@@ -1585,7 +1609,7 @@ function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 		return {
 			base,
 			build: (i) => buildIndex({ ...patchBuild, index: i }, base),
-			named: { toAdd: [], specs: [] },
+			named,
 		};
 	}
 	const { toAdd, specs } = prepareWhole(whole, { refuseUnchanged });
@@ -1599,7 +1623,7 @@ function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 	} catch (e) {
 		fail(`${caught(e).message}. Nothing written.`, 2);
 	}
-	return { base, build, named: { toAdd, specs } };
+	return { base, build, named: { paths: whole, toAdd, created: [] } };
 }
 
 function main() {
@@ -1618,10 +1642,10 @@ function main() {
 	if (patch !== null) commitPatch(message, patch, paths);
 
 	const { toAdd, specs } = prepareWhole(paths, { refuseUnchanged: true });
-	recordNewFiles({ toAdd, specs });
-
-	const stampEnv = preLockRun(sweptRunFiles, (index) =>
-		buildCommitIndex({ index, specs, toAdd }),
+	const stampEnv = preLockRun(
+		sweptRunFiles,
+		(index) => buildCommitIndex({ index, specs, toAdd }),
+		{ paths, toAdd, created: [] },
 	);
 
 	const leftNote =
