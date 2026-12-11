@@ -1894,6 +1894,7 @@ describe("a close recording an answered round (#7737)", () => {
 	it.each([
 		["an answered Round line", "Done: answered Round 2 on the cache key."],
 		["a question and its letter", "Done: the founder took Q1 (B)."],
+		["a question and its letter unspaced (#7791)", "Done: he took Q1(B)."],
 		[
 			"a round answered here beside a cited one (#7791)",
 			"Done: per #7722 Q1 (C), the founder took Q2 (A).",
