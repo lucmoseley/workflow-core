@@ -286,7 +286,7 @@ export const buildLiveHolder = () => ({
 	procStart: proc.readProcStartOf(process.pid),
 });
 
-export function listedLocks() {
+export function readListedLocks() {
 	const listed = store.listLocks();
 	assert(listed);
 	return listed.map((l) => {
@@ -295,9 +295,9 @@ export function listedLocks() {
 	});
 }
 
-export const readLockedPaths = () => listedLocks().map((l) => l.path);
+export const readLockedPaths = () => readListedLocks().map((l) => l.path);
 
-export function listedClaims() {
+export function readListedClaims() {
 	const listed = issueClaims.listIssueClaims();
 	assert(listed);
 	return listed.claims;

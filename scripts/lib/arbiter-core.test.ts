@@ -11,10 +11,10 @@ import {
 	core,
 	DEAD,
 	freshSandbox,
-	listedLocks,
 	live,
 	markers,
 	proc,
+	readListedLocks,
 	registerSession,
 	store,
 } from "./arbiter-testkit.ts";
@@ -872,9 +872,9 @@ describe("several config dirs — a neighbour plan's sessions registry (mantahos
 		put("docs/resumed.md", { sessionId: "nextdoor", ...DEAD });
 		liveNextDoor("nextdoor");
 
-		expect(listedLocks().find((l) => l.path === "docs/resumed.md")?.alive).toBe(
-			true,
-		);
+		expect(
+			readListedLocks().find((l) => l.path === "docs/resumed.md")?.alive,
+		).toBe(true);
 	});
 
 	it.each([
@@ -964,7 +964,7 @@ describe("several config dirs — a neighbour plan's sessions registry (mantahos
 
 	describe("an unreadable registry, off the sweep path", () => {
 		const aliveOf = (rel: string) =>
-			listedLocks().find((l) => l.path === rel)?.alive;
+			readListedLocks().find((l) => l.path === rel)?.alive;
 
 		const sealed = () => {
 			const dir = path.join(sb.dir, "unreadable");
