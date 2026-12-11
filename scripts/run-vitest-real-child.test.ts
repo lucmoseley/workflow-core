@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildIsolatedEnv } from "./lib/admission-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import {
 	dirs,
 	isolateEach,
@@ -54,9 +55,7 @@ describe("a real subprocess, piped and read slowly", {
 			},
 		);
 
-		const closed = new Promise<number | null>((resolve) => {
-			child.on("close", resolve);
-		});
+		const closed = closeCodeOf(child);
 
 		let received = "";
 		child.stdout.on("data", (chunk: Buffer) => {

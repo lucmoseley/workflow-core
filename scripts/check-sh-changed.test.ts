@@ -11,6 +11,7 @@ import {
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness.js";
 import { holdLock, ROOT } from "./lib/precommit-gate-testkit.ts";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const temps = registerTempCleanup();
@@ -159,13 +160,11 @@ it("waits on the shellcheck lock a neighbour holds, and says so (#2627)", async 
 		});
 		let out = "";
 		const cue = /check:sh:changed: another run holds .*wfc-shellcheck\.lock/;
-		const status = await new Promise<number | null>((resolve) => {
-			child.stderr.on("data", (d) => {
-				out += d;
-				if (cue.test(out)) held.release();
-			});
-			child.on("close", resolve);
+		child.stderr.on("data", (d) => {
+			out += d;
+			if (cue.test(out)) held.release();
 		});
+		const status = await closeCodeOf(child);
 		expect(out).toMatch(cue);
 		expect(out).not.toMatch(/unserialised/);
 		expect(readCheckedArgs(root)).toEqual(["scripts/a.sh"]);

@@ -42,6 +42,7 @@ import {
 	writeHook,
 } from "./lib/mutation-hold-testkit.ts";
 import { HOOK, ROOT } from "./lib/precommit-gate-testkit.ts";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -522,16 +523,14 @@ describe("mutation-hold-gate.js — the shared cache", () => {
 		report([]);
 		const trees = ["a", "b"].map(linkedTree);
 		const codes = await Promise.all(
-			trees.map(
-				(cwd) =>
-					new Promise<number | null>((resolve) => {
-						const child = spawn("git", commitArgs([MONEY]), {
-							cwd,
-							env: env(),
-							stdio: "ignore",
-						});
-						child.on("close", resolve);
+			trees.map((cwd) =>
+				closeCodeOf(
+					spawn("git", commitArgs([MONEY]), {
+						cwd,
+						env: env(),
+						stdio: "ignore",
 					}),
+				),
 			),
 		);
 		expect(codes).toEqual([0, 0]);
