@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { trackAreaFiles } from "./lib/family-brake-testkit.ts";
 import { asRecorded, buildGhAnswerScript } from "./lib/gh-fake.ts";
 import { stubGhScript } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -31,6 +32,7 @@ let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "measure-family-brake-"));
 	writeHostConfig(dir, { contract: 1, tracker: "acme/widgets" });
+	trackAreaFiles(dir);
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -90,6 +92,26 @@ describe("measure-family-brake (#7118)", () => {
 			`shell-parse: tripped ${hoursAgo(33)} by #8 (8 filed, 0 closed over 3d); 5 findings diverted`,
 		);
 		expect(r.stdout).not.toContain("cpu-load");
+	});
+
+	it("keys each finding on its title's first camelCase symbol or tracked file name (#7716)", () => {
+		const family = (start: number, title: (i: number) => string) =>
+			Array.from({ length: 8 }, (_, i) =>
+				buildFinding(start + i, title(i), 30 - i),
+			);
+		const r = measure(
+			["--json"],
+			[
+				...family(1, (i) => `walkGit drops cwd ${i}`),
+				...family(11, (i) => `Keep shell-parse from corner ${i}`),
+				...family(21, (i) => `Re-measure corner ${i}`),
+				...family(31, (i) => `Reject a multi-line heredoc ${i}`),
+			],
+		);
+		expect([r.status, r.stderr]).toEqual([0, ""]);
+		expect(
+			JSON.parse(r.stdout).areas.map((a: { area: string }) => a.area),
+		).toEqual(["walk-git", "shell-parse"]);
 	});
 
 	it("refuses a --days that is no whole number of days, 1 or more, with exit 2", () => {

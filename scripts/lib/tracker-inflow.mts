@@ -117,7 +117,7 @@ function buildBody(r: Reading, created: Created[]): string {
 		"",
 		"## Last 24 h by title area",
 		"",
-		"A title's area is its first word where that names an identifier, as the family brake reads it (`areaOf` in `scripts/lib/family-brake.mts`).",
+		"A title's area is its first word naming a camelCase symbol or a tracked file, as the family brake reads it (`areaOf` in `scripts/lib/family-brake.mts`).",
 		"",
 		...table(byArea, "Area"),
 	].join("\n");

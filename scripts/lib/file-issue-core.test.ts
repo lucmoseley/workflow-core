@@ -2,11 +2,12 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 	type: "json",
 };
 import { issueClaims, store } from "./arbiter-testkit.ts";
+import { trackAreaFiles } from "./family-brake-testkit.ts";
 import { FileIssueCrash } from "./file-issue-core.js";
 import { NEW } from "./file-issue-gh-fake.ts";
 import {
@@ -1577,6 +1578,7 @@ describe("--assign-self failing once the issue is placed", () => {
 });
 
 describe("the family brake (#7118)", () => {
+	beforeEach(() => trackAreaFiles(sb.repo));
 	const Session = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
 	const filingOf = (origin: string, title = "shell-parse: a new corner") => [
 		"--title",
