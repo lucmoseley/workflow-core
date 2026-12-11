@@ -12621,21 +12621,19 @@ function resolveUnderDirs(dirs, target, ctx) {
 	/** @type {string | null} */
 	let base = null;
 	for (const dir of dirs) {
-		const lit = literal(dir, ctx.spans);
-		if (!lit.known) return "";
-		if (lit.text === "") continue;
+		const p = ctx.resolve(dir);
+		if (p === null) return "";
+		if (p === "") continue;
 		base =
-			base === null || lit.text.startsWith("/")
+			base === null || p.startsWith("/")
 				? ctx.resolveAbs(dir)
-				: normAbs(`${base}/${lit.text}`);
+				: normAbs(`${base}/${p}`);
 		if (!base) return "";
 	}
 	if (base === null) return ctx.resolveAbs(target);
-	const lit = literal(target, ctx.spans);
-	if (!lit.known || !lit.text) return "";
-	return lit.text.startsWith("/")
-		? ctx.resolveAbs(target)
-		: normAbs(`${base}/${lit.text}`);
+	const p = ctx.resolve(target);
+	if (!p) return "";
+	return p.startsWith("/") ? normAbs(p) : normAbs(`${base}/${p}`);
 }
 
 /**

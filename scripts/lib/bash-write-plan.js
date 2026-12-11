@@ -135,18 +135,17 @@ function onlyDir(dirs) {
  * @returns {boolean}
  */
 function readCommand(cmd, rd) {
+	/** @param {import("./shell-parse.js").WriteTarget} t */
+	const add = (t) =>
+		addTarget(place(t, rd), t.mode === "delete" ? "delete" : "write", rd.out);
+	cmd.writeTargets([], onlyDir(cmd.cwds)).forEach(add);
 	let inline = false;
-	/** @type {Set<string>} */
-	const seen = new Set();
 	for (const run of cmd.runs()) {
 		const dir = onlyDir(run.dirs());
 		const rows = cmd
 			.writeTargets(run.words, dir)
-			.filter((t) => !seen.has(rowKey(t)));
-		for (const t of rows) {
-			seen.add(rowKey(t));
-			addTarget(place(t, rd), t.mode === "delete" ? "delete" : "write", rd.out);
-		}
+			.filter((t) => t.route !== "redirect");
+		rows.forEach(add);
 		noteRestores(run.words, rows, { cmd, rd, dir });
 		const prog = commandName(run.words[0] ?? "", rd.spans);
 		inline ||=
@@ -159,9 +158,6 @@ function readCommand(cmd, rd) {
 	}
 	return inline;
 }
-
-/** @param {import("./shell-parse.js").WriteTarget} t */
-const rowKey = (t) => `${t.mode}\0${t.route}\0${t.target}\0${t.path}`;
 
 /**
  * @param {string} subject

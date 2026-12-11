@@ -285,6 +285,7 @@ describe("the write routes it reads", () => {
 		]);
 		expect(targets("git -c core.x=1 restore docs/x.md")).toEqual(["docs/x.md"]);
 		expect(targets("git -C docs restore /tmp/x.md")).toBe(null);
+		expect(targets("git -C docs restore ~/x.md")).toBe(null);
 	});
 
 	it.each([
@@ -295,6 +296,13 @@ describe("the write routes it reads", () => {
 		"timeout 30 git -C docs restore x.md",
 	])("reads %s behind its wrapper (#7678)", (command) => {
 		expect(targets(command)).toEqual(["docs/x.md"]);
+	});
+
+	it("reads a redirect from the statement's cwd, not a wrapper's -C (#7678)", () => {
+		expect(targets("env -C docs tee x.md > CLAUDE.md")).toEqual([
+			"CLAUDE.md",
+			"docs/x.md",
+		]);
 	});
 });
 
