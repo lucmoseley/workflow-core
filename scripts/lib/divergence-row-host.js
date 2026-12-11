@@ -10,15 +10,15 @@ const git = (args) => {
 
 /**
  * @param {string} ps
+ * @param {number} timeout
  * @returns {number | null}
  */
-function sessionsOff(ps) {
+function sessionsOff(ps, timeout) {
 	const { spawnRaw } = require("./child-spawn.js");
 	const { countSessions, readProcCwd } = require("./claude-sessions.js");
-	const { HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 	const r = spawnRaw(ps, ["-eo", "pid=,ppid=,args="], {
 		stdio: ["ignore", "pipe", "ignore"],
-		timeout: HOOK_GIT_TIMEOUT_MS,
+		timeout,
 	});
 	if (r.error || r.status !== 0) return null;
 	return countSessions(r.stdout, (pid) => readProcCwd(pid));
@@ -68,7 +68,11 @@ function buildHostPorts(env) {
 			]),
 		counts: (top, ref) =>
 			git(["-C", top, "rev-list", "--left-right", "--count", `HEAD...${ref}`]),
-		sessions: () => sessionsOff(require("./ps-bin.mts").psBin(env)),
+		sessions: () =>
+			sessionsOff(
+				require("./ps-bin.mts").psBin(env),
+				require("./git.js").HOOK_GIT_TIMEOUT_MS,
+			),
 		now: clock,
 		projectDir: (top) => require("./arbiter-core.js").stateDirFor(top),
 	};
@@ -84,4 +88,4 @@ function appendRow(row) {
 	});
 }
 
-module.exports = { appendRow, buildHostPorts };
+module.exports = { appendRow, buildHostPorts, sessionsOff };
