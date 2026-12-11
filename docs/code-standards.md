@@ -41,6 +41,7 @@ The core's own primitives, beside the base's table.
 | Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
 | Finding the Claude config dir | `configDir`, or `configDirFrom` for another process's or an injected environ, in `scripts/lib/config-dir.js`; `config_dir`, and `config_json` for the global config file, in `scripts/lib/config-dir.sh` in shell; `config_dir` in `scripts/lib/config_dir.py` in Python | `scripts/lib/presence.js`, `scripts/practice-guard.sh`, `scripts/lib/transcript_corpus.py` | §LG14 | Standards axis criterion |
 | Pulling `#N` issue citations out of prose | `citedIssues` in `scripts/lib/cited-issues.js` for the bare issues a text names; `parseBareCitations` or `parseCitations` there for each one's span, the latter repo-qualified ones included, and `replaceCitations` to rewrite those spans; `buildBareCitationGrep` there for `git log --grep` | `scripts/lib/dispatch-ledger.js` | §LG15 | Standards axis criterion |
+| Splitting a markdown table row into cells | `tableRowCells` in `scripts/lib/markdown-table.mts`, which reads `\|` and `\\` as a literal pipe and backslash; `escapeTableCell` there writes a cell it reads back | `scripts/lib/doc-map.js` | §LG16 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 | Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
@@ -134,6 +135,12 @@ Outside it: the machine's own `~/.claude`, shared by every seat, which `machineM
 **Every code kind but shell and Python.** Code that pulls the issue numbers cited as `#N` out of free prose calls `citedIssues`, `parseBareCitations` or `parseCitations` in `scripts/lib/cited-issues.js`, and a `git log --grep` for one builds its pattern with `buildBareCitationGrep` there. A hand-written `#(\d+)` regex over prose is the breach (#7392).
 
 Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line or a commit subject's `(#N)` tail.
+
+### §LG16 · A markdown table row is split through the one cell reader — **hard**
+
+**Every code kind but shell and Python.** Code that splits a markdown table row into cells calls `tableRowCells` in `scripts/lib/markdown-table.mts`. A hand-written `.split("|")` over a row is the breach: an escaped `\|` in a cell shifts every later cell (#7399).
+
+Outside it: a split of a matcher or glob alternation, such as `scripts/lib/registrations.js`'s, and a test fixture reading a row it wrote.
 
 ---
 
