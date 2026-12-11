@@ -1,4 +1,3 @@
-const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { parseErrLine, gh, ghApiSlurp, ghJson } = require("./gh.js");
 const { requireKey } = require("./workflow-core-config.js");
@@ -9,6 +8,7 @@ const { readTrackerTitles } = require("./closed-title-cache.js");
 const issueClaims = require("./arbiter-issue-claims.js");
 const { readHeldClean } = require("./arbiter-locks.js");
 const { caught } = require("./caught.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { writeFd } = require("./write-fd.js");
 const { shellQuote } = require("./sh-quote.mts");
 const {
@@ -246,16 +246,16 @@ function releaseCleanFileClaims(io) {
 		return 1;
 	}
 	if (clean.length === 0) return 0;
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[
 			path.join(__dirname, "..", "session-arbiter.js"),
 			"release-committed",
 			...clean,
 		],
-		{ encoding: "utf8" },
+		{ timeout: NO_TIMEOUT },
 	);
-	io.out(r.stdout ?? "");
+	io.out(r.stdout);
 	if (r.stderr) writeFd(2, r.stderr);
 	const kept = readHeldClean(sessionId);
 	if (kept !== null && kept.length === 0) return 0;

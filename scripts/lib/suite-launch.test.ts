@@ -54,7 +54,7 @@ const ports = {
 };
 
 const kindOf = (command: string) => {
-	const parsed = parseCommand(command, [], {});
+	const parsed = parseCommand(command, {});
 	const out: string[] = [];
 	walkCommands(
 		parsed,
@@ -74,7 +74,6 @@ const kindOf = (command: string) => {
 		{
 			cwd: __dirname,
 			fallbackCwd: __dirname,
-			vars: {},
 			isDir: () => false,
 			judged: null,
 		},

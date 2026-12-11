@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import {
 	enclosingTails,
 	parseCommand,
@@ -29,9 +29,7 @@ describe("a `function NAME { … }` body's braces pair (#6385)", () => {
 	])(
 		"ends the group around %s's segment %i at its closer",
 		(command, segIdx, tails) => {
-			expect(enclosingTails(parseCommand(command, [], {}), segIdx)).toEqual(
-				tails,
-			);
+			expect(enclosingTails(parseCommand(command, {}), segIdx)).toEqual(tails);
 		},
 	);
 
@@ -154,6 +152,35 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 
 	it("still hands it that stdin where an earlier command drains it, erring to a read", () => {
 		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
+	});
+});
+
+describe("a script a shell reads from a cat pipe or a stdin path (#7530)", () => {
+	const words = (command: string) =>
+		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
+	it.each([
+		"cat <<IN | bash\ngh x\nIN",
+		"cat - <<<'gh x' | /bin/bash",
+		"cat -u -- /dev/stdin <<<'gh x' | bash",
+		"cat <<<'gh x' | cat | bash",
+		"bash /dev/stdin <<IN\ngh x\nIN",
+		"bash -e /dev/fd/0 a <<<'gh x'",
+	])("reads the script bash takes from %j", (command) => {
+		expect(words(command)).toContain("gh x");
+	});
+
+	it.each([
+		"cat f <<IN | bash\ngh x\nIN",
+		"cat -n <<IN | bash\ngh x\nIN",
+		"cat <<IN >f | bash\ngh x\nIN",
+		"cat <<IN &>f | bash\ngh x\nIN",
+	])("leaves %j unread, cat writing other text to the pipe", (command) => {
+		expect(words(command)).not.toContain("gh x");
+	});
+
+	it("hands bash its enclosing stdin where cat is fed nothing it can read, erring to a read", () => {
+		expect(words("bash -c \"cat f | bash\" <<<'gh x'")).toContain("gh x");
 	});
 });
 
@@ -474,6 +501,21 @@ describe("the first command of a function f { body reads as in the body (#7254)"
 			).toEqual(["", "/start"]);
 		},
 	);
+});
+
+describe("a definition sharing its defining segment with another's replays as in the f() { form (#7493)", () => {
+	const innerCall = ["cd /p", "h", "x", "f", "cd /p", "h", "cd /p", "x", "y"];
+	const afterInner = [":", "x", "f", ":", "x", "y"];
+	it.each([
+		["f() { function h { cd /p; }; h; x; }; f; y", innerCall],
+		["function f { function h { cd /p; }; h; x; }; f; y", innerCall],
+		["f()\n{ function g { :; }; x; }; f; y", afterInner],
+		["function f\n{ function g { :; }; x; }; f; y", afterInner],
+	])("walks %j", (command, walk) => {
+		expect(
+			walkMap(command, (c) => c.words.join(" "), replayPorts(true)),
+		).toEqual(walk);
+	});
 });
 
 describe("a head behind a wrapper expands as the bare head does, its arguments typed (#7191)", () => {

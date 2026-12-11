@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import type { Command } from "./shell-parse.js";
 import {
 	isBareRedirect,
@@ -26,7 +26,7 @@ import { literal, QUOTED } from "./shell-words.js";
 
 describe("Command.redirects — redirections out of the words and into a lookup (#1488)", () => {
 	const redirs = (command: string, bare = false, from = "/start") => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		let out = "";
 		walkCommands(
 			parsed,
@@ -184,7 +184,7 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 		) => string,
 		command: string,
 	) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		return walkMap(command, (c) => print(c.writeTargets(), parsed.spans), {
 			bareRedirects: true,
 		}).join("");
@@ -226,6 +226,27 @@ describe("Command.writeTargets — every write spelling the guard tier reads (#1
 	])("reads %s as its write and delete targets", (command, expected) => {
 		expect(targets(command)).toBe(expected);
 	});
+
+	it.each([
+		["cp -rt /d a", "write /d/a /d/a\n"],
+		["cp -rt/d a", "write /d/a /d/a\n"],
+		["mv -ft /d a", "write /d/a /d/a\nmove-source a /start/a\n"],
+		["cp -rS .bak a b", "write b /start/b\n"],
+		["cp -S.bak a b", "write b /start/b\n"],
+		["cp '-rt/d' a", "write /d/a /d/a\n"],
+		["cp --target /d a", "write /d/a /d/a\n"],
+		["cp --targ=/d a", "write /d/a /d/a\n"],
+		["mv --su .bak a b", "move-source a /start/a\nwrite b /start/b\n"],
+		["cp -St a b", "write b /start/b\n"],
+		["cp -rtS a", "write S/a /start/S/a\n"],
+		["cp -- -rt x /d", "write /d/-rt /d/-rt\nwrite /d/x /d/x\n"],
+		["cp -t /d -- -x", "write /d/-x /d/-x\n"],
+	])(
+		"reads the value of %s's clustered or abbreviated option, as GNU coreutils does (#7407)",
+		(command, expected) => {
+			expect(targets(command)).toBe(expected);
+		},
+	);
 
 	it.each([
 		["tee $'a\\nb'", "/start/a\nb"],

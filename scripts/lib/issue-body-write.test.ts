@@ -13,7 +13,7 @@ import {
 import { decide } from "./issue-body-write.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 
 const ports = (over: object = {}) =>
 	fakeKitContext({

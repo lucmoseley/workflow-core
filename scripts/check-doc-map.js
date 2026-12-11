@@ -88,6 +88,7 @@ const {
 	scriptPath,
 } = require("./lib/script-path");
 const { caught } = require("./lib/caught.js");
+const { dataOrNull, readJson, readText } = require("./lib/file-read.js");
 const { asObject } = require("./lib/json-shape.mts");
 const {
 	assertionOf,
@@ -1086,18 +1087,12 @@ function objectOrAbsent(ctx, file, raw) {
  */
 function readSupersededData(ctx, dataDir) {
 	const supersededFile = path.join(dataDir, DATA_FILES.supersededNeedles);
-	/** @type {unknown} */
-	let raw = null;
-	try {
-		raw = JSON.parse(fs.readFileSync(supersededFile, "utf8"));
-	} catch (e) {
-		const { code, message } = caught(e);
-		if (code !== "ENOENT")
-			ctx.broken(`superseded data file unreadable — ${message}`);
-	}
+	const got = readJson(supersededFile);
+	if (got.state === "unreadable")
+		ctx.broken(`superseded data file unreadable — ${got.message}`);
 	return {
 		supersededFile,
-		supersededData: objectOrAbsent(ctx, supersededFile, raw),
+		supersededData: objectOrAbsent(ctx, supersededFile, dataOrNull(got)),
 	};
 }
 
@@ -1107,16 +1102,13 @@ function readSupersededData(ctx, dataDir) {
  */
 function readVocabData(ctx, dataDir) {
 	const vocabFile = path.join(dataDir, DATA_FILES.retiredVocabulary);
-	/** @type {unknown} */
-	let raw = null;
-	try {
-		raw = JSON.parse(fs.readFileSync(vocabFile, "utf8"));
-	} catch (e) {
-		const { code, message } = caught(e);
-		if (code !== "ENOENT")
-			ctx.broken(`retired-vocabulary data file unreadable — ${message}`);
-	}
-	return { vocabFile, vocabData: objectOrAbsent(ctx, vocabFile, raw) };
+	const got = readJson(vocabFile);
+	if (got.state === "unreadable")
+		ctx.broken(`retired-vocabulary data file unreadable — ${got.message}`);
+	return {
+		vocabFile,
+		vocabData: objectOrAbsent(ctx, vocabFile, dataOrNull(got)),
+	};
 }
 
 /**
@@ -1299,18 +1291,14 @@ function reconcilePointerSidecars(
  * @returns {number}
  */
 function readHighWaterMark(ctx, markFile) {
-	let raw;
-	try {
-		raw = fs.readFileSync(markFile, "utf8");
-	} catch (e) {
-		const { code, message } = caught(e);
+	const got = readText(markFile);
+	if (got.state !== "read")
 		ctx.broken(
-			code === "ENOENT"
+			got.state === "absent"
 				? `high-water mark file ${markFile} is missing. ${HIGH_WATER_MARK_REMEDY}`
-				: `high-water mark file unreadable — ${message}`,
+				: `high-water mark file unreadable — ${got.message}`,
 		);
-	}
-	const mark = parseHighWaterMark(raw);
+	const mark = parseHighWaterMark(got.data);
 	if (mark === null)
 		ctx.broken(
 			`high-water mark file ${markFile} holds no \`highWaterMark\` that is ` +
@@ -1547,19 +1535,11 @@ function checkNewEntryCap(r) {
 function checkAdmissions(r, figures) {
 	const { ctx, text, mapPath, dataDir } = r;
 	const admissionsFile = path.join(dataDir, DATA_FILES.admissions);
-	/** @type {Record<string, unknown> | null} */
-	let admissionsData = null;
-	let admissionsAbsent = false;
-	try {
-		admissionsData = asObject(
-			JSON.parse(fs.readFileSync(admissionsFile, "utf8")),
-		);
-	} catch (e) {
-		const { code, message } = caught(e);
-		if (code === "ENOENT") admissionsAbsent = true;
-		else ctx.broken(`admissions data file unreadable — ${message}`);
-	}
-	if (admissionsAbsent)
+	const got = readJson(admissionsFile);
+	if (got.state === "unreadable")
+		ctx.broken(`admissions data file unreadable — ${got.message}`);
+	const admissionsData = asObject(dataOrNull(got));
+	if (got.state === "absent")
 		ctx.say(
 			`\nNo ${DATA_FILES.admissions} in this commit's tree. If you wrote ` +
 				"the row and committed the map by pathspec, the sidecar went " +

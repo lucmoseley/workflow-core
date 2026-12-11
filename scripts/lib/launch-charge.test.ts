@@ -7,16 +7,16 @@ const named = (n: number) =>
 
 describe("lib/launch-charge.js", () => {
 	it.each([
-		["a whole suite (#4592)", { kind: "suite" }, 1929],
+		["a whole suite (#7516)", { kind: "suite" }, 2950],
 		[
-			"a part-suite on its line (#3806)",
+			"a part-suite on its line (#7516)",
 			{ kind: "part", files: 10, workers: 3 },
-			380 + 175 * 3 + 3 * 10,
+			860 + 300 * 3 + 20 * 10,
 		],
 		[
 			"a part-suite never above the whole suite",
 			{ kind: "part", files: 400, workers: 5 },
-			1929,
+			2950,
 		],
 		["pytest at no workers (#4112)", { kind: "pytest", workers: 0 }, 150],
 		["pytest at 8 workers", { kind: "pytest", workers: 8 }, 150 + 75 * 8],
@@ -49,7 +49,7 @@ describe("lib/launch-charge.js", () => {
 		[
 			"a lander's whole run, a shard's (#4771)",
 			{ kind: "lander", files: [] },
-			1929,
+			2950,
 		],
 		[
 			"a lander's named run of one file",
@@ -64,7 +64,7 @@ describe("lib/launch-charge.js", () => {
 		[
 			"a lander's named run past six files, whole (#3973)",
 			{ kind: "lander", files: named(7) },
-			1929,
+			2950,
 		],
 		[
 			"a lander's whole run at its repo's measured peak (#5705)",

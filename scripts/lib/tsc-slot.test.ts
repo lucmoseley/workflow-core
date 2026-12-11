@@ -506,6 +506,50 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		});
 	});
 
+	const packageLaunch = (command: string, major: number | null) =>
+		within(({ dir }) => {
+			const charged = chargeMb({ kind: "tsc", major, root: dir });
+			expect(tscLaunch(dir, command.split(" "), { scoped: true })).toEqual({
+				major,
+				warm: false,
+				chargeMb: charged,
+				capMb: null,
+				coldMb: charged,
+			});
+		});
+
+	it.each([
+		["npx -p typescript@5.4.2 tsc --noEmit", 5],
+		["npx --yes --package=typescript@^6.0 tsc", 6],
+		["npm exec --package typescript@~7.0.2 -- tsc", 7],
+		["npx -p @typescript/native-preview@7.0.0-dev.1 tsgo", 7],
+		["npx --cache /tmp/c -p typescript@5 tsc", 5],
+		["npx -p ts-node@10 -p typescript@5 tsc", 5],
+		["npx -p @typescript/vfs@1 -p typescript@5 tsc", 5],
+	])(
+		"charges `%s` as the major its compiler package pins, where `npx tsc` reads the checkout's (#7534)",
+		(command, major) => packageLaunch(command, major),
+	);
+
+	it.each([
+		"npx -p typescript tsc --noEmit -p tsconfig.json",
+		"npx -p typescript@latest tsc",
+		"npx -p typescript@>=5 tsc",
+		"npx -p @typescript/native tsc",
+		"npx -p typescript@5 -p typescript@7 tsc",
+		"npx -p ts-node@10 tsc",
+		"npx -p @typescript/vfs@1 tsc",
+	])(
+		"charges `%s` at no major, its compiler unread before launch, where `npx tsc` reads the checkout's (#7534)",
+		(command) => packageLaunch(command, null),
+	);
+
+	it("charges a plain `npx tsc` as the checkout's own compiler", () => {
+		within(({ dir }) => {
+			expect(tscLaunch(dir, ["npx", "tsc"], { scoped: true })).toEqual(Warm);
+		});
+	});
+
 	it("turns a warm launch cold for its retry", () => {
 		expect(coldLaunch(Warm)).toEqual(Cold);
 	});

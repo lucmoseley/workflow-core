@@ -9,6 +9,7 @@ import { renderHookShim } from "./lib/adopter-skeleton.js";
 import { CODE_FILE } from "./lib/comment-policy.js";
 import { coreOwnedPaths } from "./lib/core-owned-files.js";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import { noop } from "./lib/noop.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt } from "./lib/precommit-dispatch-ports.js";
 import { GATES } from "./lib/precommit-gates.js";
@@ -484,9 +485,9 @@ describe("the pre-commit row", () => {
 					ran.push(r.id);
 					return { exit: 1, stdout: "", stderr: "" };
 				},
-				write: () => undefined,
+				write: noop,
 				interrupted: async () => null,
-				fact: factsAt(root, () => undefined),
+				fact: factsAt(root, noop),
 			},
 		});
 		vi.unstubAllEnvs();
@@ -505,7 +506,7 @@ describe("the pre-commit row", () => {
 	});
 
 	it("throws on a fact naming no module", () => {
-		expect(() => factsAt(root, () => undefined)("module:nope")).toThrow(
+		expect(() => factsAt(root, noop)("module:nope")).toThrow(
 			"no fact is named 'module:nope'",
 		);
 	});

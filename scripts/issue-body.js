@@ -137,6 +137,15 @@ function parseDecisionLines(body) {
  */
 const childKey = (child) => new RegExp(`^[-*]\\s+#${child}(?!\\d)`);
 
+// #7471
+/**
+ * @param {string | number} child
+ * @param {string} gist
+ * @returns {string}
+ */
+const decisionGist = (child, gist) =>
+	gist.trim().replace(new RegExp(`^(?:#${child}\\s*[—–-]+\\s*)+`), "");
+
 // #1381
 /** @type {WeakSet<Error>} */
 const missingSection = new WeakSet();
@@ -149,7 +158,7 @@ const missingSection = new WeakSet();
 const appendDecision = (child, gist) => {
 	if (!/^\d+$/.test(child))
 		throw new CallerError(`--child must be an issue number: ${child}`);
-	const text = gist.trim();
+	const text = decisionGist(child, gist);
 	if (text === "") throw new CallerError("append-decision needs a --gist");
 	if (text.includes("\n"))
 		throw new CallerError("append-decision takes a single-line --gist");
@@ -588,7 +597,8 @@ const USAGE = `usage: issue-body.js <command> <issue> [options]
                                             there, in one write
   append-decision <issue> --child <n> --gist <s>
                                             '- #<n> — <gist>' into Decisions
-                                            so far; skips where #<n> has a
+                                            so far, a leading '#<n> —' on the
+                                            gist dropped; skips where #<n> has a
                                             line, exits 1 where a line read
                                             before the write is gone after it
   delete-lines   <issue> --match <s>
@@ -992,4 +1002,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { main };
+module.exports = { main, decisionGist };

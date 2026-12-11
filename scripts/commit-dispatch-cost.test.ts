@@ -1,5 +1,4 @@
 // @vitest-environment node
-import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { callCostAsync } from "./lib/call-cost-harness.js";
@@ -18,9 +17,7 @@ beforeEach(() => {
 	c = commitFixture("commit-dispatch-cost-");
 });
 
-afterEach(() => {
-	fs.rmSync(c.fx.dir, { recursive: true, force: true });
-});
+afterEach(() => c.remove());
 
 const dispatcher = (name: string, args: string[] = []) =>
 	callCostAsync(path.join(__dirname, name), args, {
@@ -63,6 +60,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/check.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
+			"lib/child-spawn.js",
 			"lib/ci-runs.js",
 			"lib/ci-workflow.js",
 			"lib/citation-tracker.js",
@@ -103,6 +101,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/git-options.js",
 			"lib/git-read-memo.js",
 			"lib/git.js",
+			"lib/gitleaks-bin.mts",
 			"lib/heresy-sweep.js",
 			"lib/home-path.js",
 			"lib/hook-deadline.js",
@@ -228,6 +227,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/check.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
+			"lib/child-spawn.js",
 			"lib/cli-args.js",
 			"lib/clock.js",
 			"lib/closing-keyword.js",
@@ -247,6 +247,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/git-options.js",
 			"lib/git-read-memo.js",
 			"lib/git.js",
+			"lib/gitleaks-bin.mts",
 			"lib/grouped-child.js",
 			"lib/hook-deadline.js",
 			"lib/hook-entry.js",
@@ -303,6 +304,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/check.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
+			"lib/child-spawn.js",
 			"lib/cli-args.js",
 			"lib/clock.js",
 			"lib/closing-keyword.js",

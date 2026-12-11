@@ -6,6 +6,7 @@ const { asObject } = require("./json-shape.mts");
 const path = require("node:path");
 const { readPluginRecord } = require("./plugin-record.js");
 const { claudeBin: resolveClaudeBin } = require("./claude-bin.js");
+const { gitleaksBin } = require("./gitleaks-bin.mts");
 const {
 	run,
 	installFailure: reason,
@@ -61,6 +62,12 @@ const {
 } = require("./core-owned-files.js");
 const { RUFF_INSTALL } = require("./formatters.js");
 const { caught } = require("./caught.js");
+const {
+	dataOrNull,
+	dataOrThrow,
+	readJson,
+	readText,
+} = require("./file-read.js");
 const { execGit, gitOrNull, GIT_TIMEOUT_MS } = require("./git.js");
 
 /** @typedef {import("./workflow-core-config.js").Module} Module */
@@ -305,15 +312,9 @@ function stamp() {
  * @returns {Record<string, unknown>|null}
  */
 function readManifest(pluginRoot, file) {
-	try {
-		return asObject(
-			JSON.parse(
-				fs.readFileSync(path.join(pluginRoot, ".claude-plugin", file), "utf8"),
-			),
-		);
-	} catch {
-		return null;
-	}
+	return asObject(
+		dataOrNull(readJson(path.join(pluginRoot, ".claude-plugin", file))),
+	);
 }
 
 /**
@@ -904,8 +905,7 @@ function reportTools(out) {
 
 /** @param {string} tool */
 function which(tool) {
-	const target =
-		tool === "gitleaks" ? process.env.WFC_GITLEAKS || "gitleaks" : tool;
+	const target = tool === "gitleaks" ? gitleaksBin() : tool;
 	if (path.isAbsolute(target)) return fs.existsSync(target);
 	for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
 		if (dir && fs.existsSync(path.join(dir, target))) return true;
@@ -1030,13 +1030,8 @@ function probeFeatures({ root, trackerRepo, codeRepo, dryRun, out }) {
  * @returns {Record<string, unknown>|null}
  */
 function readKeptJson(root, rel) {
-	let text;
-	try {
-		text = fs.readFileSync(path.join(root, rel), "utf8");
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return null;
-		throw err;
-	}
+	const text = dataOrThrow(readText(path.join(root, rel)));
+	if (text === null) return null;
 	/** @type {unknown} */
 	let parsed;
 	try {

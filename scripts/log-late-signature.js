@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 
-const { flagValue, parseOrExit } = require("./lib/cli-args.js");
+const {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const { scriptPath } = require("./lib/script-path.js");
 const {
 	SECTION_HEADING,
@@ -22,10 +27,25 @@ const { writeFd } = require("./lib/write-fd.js");
 const USAGE = `usage: node ${scriptPath("log-late-signature.js")} --issue <owner/name>#<n> --filed-at <iso> --fault-signature <file>
        node ${scriptPath("log-late-signature.js")} --restore <owner/name>#<n>`;
 
-/** @param {string} msg @param {number} [code] @returns {never} */
-function refuse(msg, code = 2) {
+/** @param {string} msg @param {1 | 2} code @returns {never} */
+function exitSaying(msg, code) {
 	writeFd(2, `log-late-signature: ${msg}\n`);
 	process.exit(code);
+}
+
+/** @param {string} msg @returns {never} */
+function fail(msg) {
+	return exitSaying(msg, 1);
+}
+
+/** @param {string} msg @returns {never} */
+function refuseSignature(msg) {
+	return exitSaying(msg, 2);
+}
+
+/** @param {string} msg @returns {never} */
+function refuseUsage(msg) {
+	return exitWith(usageRefusal(USAGE, msg));
 }
 
 /** @param {{repo: string, number: number}} ref */
@@ -45,19 +65,18 @@ function readBody({ repo, number }) {
 			)?.body ?? "",
 		);
 	} catch (e) {
-		return refuse(`${repo}#${number} unread: ${parseErrLine(e)}`, 1);
+		return fail(`${repo}#${number} unread: ${parseErrLine(e)}`);
 	}
 }
 
 /** @param {string} issue */
 function restore(issue) {
 	const ref = parseQualifiedRef(issue);
-	if (!ref) refuse(`--restore is <owner/name>#<n>. ${USAGE}`);
+	if (!ref) refuseUsage("--restore is <owner/name>#<n>.");
 	const line = parseSignatureSection(issue, readBody(ref));
 	if (!line)
-		refuse(
+		fail(
 			`${issue} has no readable "${SECTION_HEADING}" section, so its line is unrecoverable: re-declare it late with --issue, --filed-at and --fault-signature.`,
-			1,
 		);
 	const logged = appendSignatureLine(worktreeRoot(), line);
 	writeFd(1, `Restored ${issue}'s line in ${logged}.\n`);
@@ -70,11 +89,11 @@ function restore(issue) {
  */
 function logLate(issue, filedAt, file) {
 	const ref = parseQualifiedRef(issue);
-	if (!ref) refuse(`--issue is <owner/name>#<n>. ${USAGE}`);
+	if (!ref) refuseUsage("--issue is <owner/name>#<n>.");
 	if (Number.isNaN(Date.parse(filedAt)))
-		refuse(`--filed-at is the ticket's createdAt, an ISO time. ${USAGE}`);
+		refuseUsage("--filed-at is the ticket's createdAt, an ISO time.");
 	const read = readDeclared(file, { root: hostRoot() });
-	if ("error" in read) refuse(read.error);
+	if ("error" in read) refuseSignature(read.error);
 	const line = buildSignatureLine({
 		issue,
 		filedAt,
@@ -82,9 +101,8 @@ function logLate(issue, filedAt, file) {
 		late: true,
 	});
 	if (heldSignature(worktreeRoot(), issue))
-		refuse(
+		fail(
 			`${issue} already has a signature logged; a late one would conflict with it, so nothing was logged.`,
-			1,
 		);
 	const body = withSignatureSection(readBody(ref), line);
 	try {
@@ -103,9 +121,8 @@ function logLate(issue, filedAt, file) {
 			{ input: body, stdio: ["pipe", "pipe", "pipe"] },
 		);
 	} catch (e) {
-		refuse(
+		fail(
 			`${issue} was not marked (${parseErrLine(e)}), so nothing was logged. Run it again.`,
-			1,
 		);
 	}
 	const logged = replaceNullSignatureLines(worktreeRoot(), line);
@@ -127,14 +144,13 @@ function main() {
 	const filedAt = flagValue(flags, "--filed-at");
 	const file = flagValue(flags, "--fault-signature");
 	if (restoring !== undefined) {
-		if (issue || filedAt || file)
-			refuse(`--restore takes no other flag. ${USAGE}`);
+		if (issue || filedAt || file) refuseUsage("--restore takes no other flag.");
 		return restore(restoring);
 	}
-	if (!issue) refuse(`--issue is <owner/name>#<n>. ${USAGE}`);
+	if (!issue) refuseUsage("--issue is <owner/name>#<n>.");
 	if (!filedAt)
-		refuse(`--filed-at is the ticket's createdAt, an ISO time. ${USAGE}`);
-	if (!file) refuse(`--fault-signature is required. ${USAGE}`);
+		refuseUsage("--filed-at is the ticket's createdAt, an ISO time.");
+	if (!file) refuseUsage("--fault-signature is required.");
 	logLate(issue, filedAt, file);
 }
 

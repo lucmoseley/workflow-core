@@ -62,6 +62,7 @@ describe("a node_modules created outside every git work tree (#6628)", () => {
 		["npm isntall -C /tmp/c6628", "/tmp/c6628/node_modules"],
 		["cd /tmp && ln -s @WT@/node_modules .", "/tmp/node_modules"],
 		["cd /tmp && ln -s @WT@/node_modules", "/tmp/node_modules"],
+		["ln -st /tmp @WT@/node_modules", "/tmp/node_modules"],
 	])("refuses %s, naming %s and the remedy", (spelt, created) => {
 		const { refusal } = run(fill(spelt));
 		expect(refusal).toContain(fill(created));

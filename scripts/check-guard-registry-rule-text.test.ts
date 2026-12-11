@@ -2,33 +2,28 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import {
-	build,
-	committedRepo,
 	hooksWiring,
+	perCaseRoots,
 	REAL_SCRIPT,
 	type Result,
 	region,
-	removeTemps,
 	run,
 	SELF_PLUGIN_HOOKS,
-	temps,
 } from "./lib/guard-registry-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
+const { build, committedRepo, mint } = perCaseRoots(
+	"guard-registry-rule-text-",
+);
+
 beforeEach(() => {
-	const config = fs.mkdtempSync(
-		path.join(os.tmpdir(), "guard-registry-config-"),
-	);
-	temps.push(config);
-	vi.stubEnv("CLAUDE_CONFIG_DIR", config);
+	vi.stubEnv("CLAUDE_CONFIG_DIR", mint("config-"));
 });
-afterEach(removeTemps);
 
 describe("the rule-text store", () => {
 	function triggerRule(id: string, guard: string): string {
@@ -86,8 +81,7 @@ describe("the rule-text store", () => {
 				[SELF_PLUGIN_HOOKS]: hooksWiring("scripts/guard-commit.js"),
 			},
 		});
-		const tree = fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-wt-"));
-		temps.push(tree);
+		const tree = mint("wt-");
 		execFileSync("git", ["worktree", "add", "-q", "--detach", tree], {
 			cwd: shared,
 		});
@@ -751,11 +745,7 @@ describe("an adopter that generates its own rule fragments", () => {
 	});
 
 	function adopter(): string {
-		const root = adopterRepo.instantiate(
-			fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-adopter-")),
-		);
-		temps.push(root);
-		return root;
+		return adopterRepo.instantiate(mint("adopter-"));
 	}
 
 	function readFails(root: string, extra: string[] = []) {

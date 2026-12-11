@@ -350,6 +350,18 @@ describe("reachRefusal", () => {
 			);
 	});
 
+	it("reads an upper-case session id as the lower-case id its transcript is keyed by (#7398)", () => {
+		const asked: string[] = [];
+		const body = REACHED.replace(SESSION, SESSION.toUpperCase());
+		expect(
+			reachRefusal({ ...finding, body }, (session) => {
+				asked.push(session);
+				return { commands: ["git -C ../x status"], edited: [] };
+			}),
+		).toBeNull();
+		expect(asked).toEqual([SESSION]);
+	});
+
 	it("refuses a session with no transcript, one that never typed the command, or one editing the area", () => {
 		expect(reachRefusal(finding, () => null)).toContain("no transcript");
 		expect(reachRefusal(finding, typed(["git status"]))).toContain(

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { parseOrExit } = require("./lib/cli-args.js");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { execGit } = require("./lib/git.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -76,8 +77,8 @@ function placeReader(against, into) {
 	else {
 		const tar = path.join(into, "reader.tar");
 		execGit(["archive", `--output=${tar}`, against, "scripts"], { cwd: ROOT });
-		const { status, stderr } = spawnSync("tar", ["-xf", tar, "-C", into], {
-			encoding: "utf8",
+		const { status, stderr } = spawnRaw("tar", ["-xf", tar, "-C", into], {
+			timeout: CHILD_TIMEOUT_MS,
 		});
 		if (status !== 0)
 			throw new Error(`tar would not unpack ${against}: ${stderr}`);

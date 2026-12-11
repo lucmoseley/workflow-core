@@ -27,6 +27,7 @@ import {
 	sink,
 	worktreeOf,
 } from "./lib/run-vitest-testkit.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -262,9 +263,9 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					],
 					{ stdio: "ignore" },
 				);
-				const by = Date.now() + 10_000;
-				while (!fs.existsSync(ready) && Date.now() < by)
-					await new Promise((r) => setTimeout(r, 50));
+				await waitUntil("the wrapper's worker to start", () =>
+					fs.existsSync(ready),
+				);
 				expect(fs.existsSync(worktreeOf(wt, 5424))).toBe(true);
 				await new Promise<void>((resolve) => {
 					wrapper.on("close", () => resolve());

@@ -14,7 +14,6 @@ const {
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const {
-	MAX_BUFFER,
 	againstRevs,
 	brokenError,
 	envInputs,
@@ -28,8 +27,13 @@ const {
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
-const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
-const { readText } = require("./lib/file-read.js");
+const { caught, ignoreFailure } = require("./lib/caught.js");
+const {
+	dataOrNull,
+	dataOrThrow,
+	readJson,
+	readText,
+} = require("./lib/file-read.js");
 const {
 	asObject,
 	isObject,
@@ -335,7 +339,6 @@ function listGit() {
 		],
 		{
 			encoding: "utf8",
-			maxBuffer: MAX_BUFFER,
 			env: { ...process.env, LC_ALL: "C" },
 		},
 	);
@@ -453,13 +456,7 @@ function dispatcherRowScripts(corpus) {
 }
 
 function readPackageScriptValues() {
-	const pkg = orFallback(
-		() =>
-			asObject(
-				JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")),
-			),
-		null,
-	);
+	const pkg = asObject(dataOrNull(readJson(path.join(root, "package.json"))));
 	return stringMembers(Object.values(asObject(pkg?.scripts) ?? {}));
 }
 
@@ -694,15 +691,11 @@ const VITEST_KEY_RE = /\b(?:globalSetup|reporters)\s*:\s*\[([^\]]*)\]/g;
 const VITEST_ENTRY_RE = /["']\.\/((?:scripts|\.claude)\/[\w./-]+)["']/g;
 
 function readVitestScripts() {
-	const abs = path.join(root, VITEST_CONFIG);
-	if (!fs.existsSync(abs)) return [];
-	let text;
-	try {
-		text = fs.readFileSync(abs, "utf8");
-	} catch (e) {
-		throw brokenError(`cannot read ${VITEST_CONFIG}: ${caught(e).message}`);
-	}
-	const live = text
+	const read = readText(path.join(root, VITEST_CONFIG));
+	if (read.state === "absent") return [];
+	if (read.state === "unreadable")
+		throw brokenError(`cannot read ${VITEST_CONFIG}: ${read.message}`);
+	const live = read.data
 		.split("\n")
 		.filter((l) => !/^\s*\/\//.test(l))
 		.join("\n");
@@ -1218,12 +1211,9 @@ function scanRegistry() {
 	};
 
 	for (const file of files) {
-		let text;
-		try {
-			text = fs.readFileSync(path.join(root, file), "utf8");
-		} catch {
-			continue;
-		}
+		const read = readText(path.join(root, file));
+		if (read.state !== "read") continue;
+		const text = read.data;
 		const regions = regionsIn(text);
 		collectTriggers(st, file, text);
 		if (!text.includes(BEGIN)) continue;
@@ -1743,12 +1733,8 @@ function reprintedSpans(ruleText, denyShingles) {
  * @returns {DenyFile | null}
  */
 function readDenyFile(rel) {
-	let source;
-	try {
-		source = fs.readFileSync(path.join(root, rel), "utf8");
-	} catch {
-		return null;
-	}
+	const source = dataOrNull(readText(path.join(root, rel)));
+	if (source === null) return null;
 	const node = isJsPath(rel);
 	return {
 		texts: node ? coreDenyTexts(source) : denyTextsOf(source),
@@ -1941,13 +1927,8 @@ function readRootEmitters() {
  */
 function loadManifest() {
 	const file = path.relative(root, manifestPath());
-	let text;
-	try {
-		text = fs.readFileSync(path.join(root, file), "utf8");
-	} catch (e) {
-		if (caught(e).code !== "ENOENT") throw e;
-		return { entries: new Map(), file, text: "" };
-	}
+	const text = dataOrThrow(readText(path.join(root, file)));
+	if (text === null) return { entries: new Map(), file, text: "" };
 	/** @type {unknown} */
 	const raw = JSON.parse(text);
 	const rules = asObject(asObject(raw)?.rules) ?? {};
@@ -1984,14 +1965,9 @@ function readIndexedRuleIds(wiring) {
  * @returns {string | null}
  */
 function readIndexSource(rel) {
-	const base =
-		rootIsCore() || fs.existsSync(path.join(root, rel)) ? root : CORE_ROOT;
-	try {
-		return fs.readFileSync(path.join(base, rel), "utf8");
-	} catch (e) {
-		if (caught(e).code !== "ENOENT") throw e;
-		return null;
-	}
+	const own = readText(path.join(root, rel));
+	if (own.state !== "absent" || rootIsCore()) return dataOrThrow(own);
+	return dataOrThrow(readText(path.join(CORE_ROOT, rel)));
 }
 
 /**
@@ -2539,15 +2515,12 @@ function checkTaking(taking) {
 	/** @type {string[]} */
 	const refused = [];
 	if (taking.length === 0) return { ours, refused };
-	/** @type {Record<string, string>} */
-	let recorded = {};
 	const file = takingRecordPath();
-	try {
-		if (file && fs.existsSync(file))
-			recorded = stringRecord(JSON.parse(fs.readFileSync(file, "utf8")));
-	} catch (e) {
-		refused.push(`taking record ${file} unread (${caught(e).message})`);
-	}
+	const got = file ? readJson(file) : null;
+	/** @type {Record<string, string>} */
+	const recorded = got?.state === "read" ? stringRecord(got.data) : {};
+	if (got?.state === "unreadable")
+		refused.push(`taking record ${file} unread (${got.message})`);
 	for (const rel of taking) {
 		const blob = recorded[rel];
 		const why =
@@ -3415,7 +3388,6 @@ function gitUnder(ctx, ceiling, what, args) {
 			["-C", root, ...args],
 			{
 				encoding: "utf8",
-				maxBuffer: MAX_BUFFER,
 				stdio: ["ignore", "pipe", "pipe"],
 			},
 			`git ${args[0]}`,

@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { expandChanged, readCommittedEdges } from "./lib/changed-selection.js";
 import { isFullRunArgv, launchRoute } from "./lib/launch-route.js";
+import { noop } from "./lib/noop.js";
 import { present } from "./lib/present-testkit.ts";
 import { writeEnviron } from "./lib/proc-fake.ts";
 import {
@@ -362,17 +363,17 @@ describe("--isolated's env flag on the spawned child (mantahostels#2187)", () =>
 });
 
 describe("--full's reason on the spawned child (mantahostels#3207)", () => {
-	it("sets flag where the session typed --full itself", async () => {
+	it("sets full where the session typed --full itself", async () => {
 		expect(
 			readLaunch(await childEnv([SHARED_FLAG, "--full=coverage"])).full,
-		).toBe("flag");
+		).toBe(true);
 	});
 
 	it("clears it rather than omitting it on a run that is not full", async () => {
-		const env = await underOuterLaunch({ full: "flag" }, () =>
+		const env = await underOuterLaunch({ full: true }, () =>
 			childEnv([SHARED_FLAG, "-t", "x"]),
 		);
-		expect(readLaunch(env).full).toBeNull();
+		expect(readLaunch(env).full).toBe(false);
 	});
 });
 
@@ -819,13 +820,13 @@ describe("`--retest`, the re-run of named tests (#1860)", () => {
 			},
 			fs: {
 				readFileSync: () => "",
-				writeFileSync: () => undefined,
-				unlinkSync: () => undefined,
+				writeFileSync: noop,
+				unlinkSync: noop,
 			},
 			probeConfig: "/tmp/probe.mts",
 			loadEdges: () => ({}),
 			renderEdges: render,
-			err: { write: () => undefined },
+			err: { write: noop },
 		});
 
 	it("runs the named tests alone, and attests no path an unrun test reads", () => {
@@ -849,7 +850,7 @@ describe("`--retest`, the re-run of named tests (#1860)", () => {
 					throw new Error("ENOENT");
 				},
 				renderEdges: () => ({}),
-				err: { write: () => undefined },
+				err: { write: noop },
 			}),
 		);
 		expect(got.argv).toEqual(["--passWithNoTests", "a.test.ts"]);

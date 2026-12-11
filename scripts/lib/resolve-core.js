@@ -217,7 +217,7 @@ function resolveCore({
 		fail(
 			`${unset}, and ${path.join(root, ".claude", "settings.json")} enables no ${PLUGIN} from a known marketplace`,
 		);
-	const config = env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude");
+	const config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
 	const record = path.join(config, "plugins", "installed_plugins.json");
 	const key = `${PLUGIN}@${marketplace}`;
 	const { rows, searched } = readInstallRows(

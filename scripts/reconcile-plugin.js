@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // #5865
 
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
@@ -19,6 +18,7 @@ const {
 	sparePairs,
 } = require("./lib/claude-sessions.js");
 const { claudeBin } = require("./lib/claude-bin.js");
+const { psBin } = require("./lib/ps-bin.mts");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const { relativeUnder } = require("./lib/is-under.mts");
@@ -28,13 +28,13 @@ const { writeReport } = require("./lib/notify-report.js");
 const {
 	findInstallRecord,
 	findPin,
-	readJsonSafe,
 	readPluginState,
 	resolveConfigDir,
 } = require("./lib/plugin-state.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { asObject } = require("./lib/json-shape.mts");
 const { walkAndCommit } = require("./lib/walk-and-commit.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { caught } = require("./lib/caught.js");
 const { readAncestorsOf } = require("./lib/proc-stat.js");
 const { readEnvironVar } = require("./lib/proc-environ.js");
@@ -42,15 +42,17 @@ const { configDirFrom } = require("./lib/config-dir.js");
 
 const BUNDLED_WALKER = require.resolve("./lib/walk-and-commit.js");
 
-const PS_BIN = () => process.env.WFC_PS || "ps";
 const PS_LINE = /^(\d+)\s+(\S+)((?:\s.*)?)$/;
 
 /** @returns {string[][]} */
 function readClaudeSessions() {
-	const out = execFileSync(PS_BIN(), ["-eo", "pid=,args="], {
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
+	const ps = spawnRaw(psBin(), ["-eo", "pid=,args="], {
+		timeout: CHILD_TIMEOUT_MS,
 	});
+	if (ps.error) throw ps.error;
+	if (ps.status !== 0)
+		throw new Error(`ps exited ${ps.status}: ${ps.stderr.trim()}`);
+	const out = ps.stdout;
 	/** @type {{ pid: string, argv0: string, args: string }[]} */
 	const procs = [];
 	for (const line of out.split("\n")) {
@@ -171,7 +173,9 @@ function reconcile({ root, pluginRoot, emit }) {
 		emit(line);
 	};
 	const pluginName = asObject(
-		readJsonSafe(path.join(pluginRoot, ".claude-plugin", "plugin.json")),
+		dataOrNull(
+			readJson(path.join(pluginRoot, ".claude-plugin", "plugin.json")),
+		),
 	)?.name;
 	if (typeof pluginName !== "string" || pluginName === "")
 		return { action: "no-plugin", lines };
@@ -210,7 +214,7 @@ function reconcile({ root, pluginRoot, emit }) {
 		);
 
 	const { source } = findPin(
-		readJsonSafe(path.join(root, ".claude", "settings.json")),
+		dataOrNull(readJson(path.join(root, ".claude", "settings.json"))),
 		plugin.name,
 	);
 	if (!source?.url) {

@@ -50,6 +50,30 @@ def result(second, cid, text="ok", *, error=False):
     }
 
 
+def notification(second, tool_id):
+    text = f"<task-notification>\n<tool-use-id>{tool_id}</tool-use-id>\n</task-notification>"
+    return {"type": "user", "timestamp": stamp(second), "message": {"content": text}}
+
+
+def agent_launched(second, cid, agent_id):
+    return result(
+        second, cid, f"Async agent launched\nagentId: {agent_id} (internal ID)"
+    )
+
+
+def peer(second, sender):
+    text = f'<agent-message from="{sender}">\nreport'
+    return {
+        "type": "attachment",
+        "timestamp": stamp(second),
+        "attachment": {
+            "type": "queued_command",
+            "origin": {"kind": "peer"},
+            "prompt": text,
+        },
+    }
+
+
 def human(second):
     return {
         "type": "user",
@@ -221,17 +245,16 @@ def background_review_session(after_tests):
             "run_in_background": True,
         },
     )
-    notif = "<task-notification>\n<tool-use-id>c5</tool-use-id>\n</task-notification>"
     return [
         *ticket_session()[:2],
         assistant(210, "m4", ("c4", "Skill", {"skill": "code-review"})),
         result(212, "c4"),
         assistant(220, "m5", axis),
-        result(222, "c5", "Async agent launched"),
+        agent_launched(222, "c5", "a5"),
         assistant(230, "m6", ("c6", *bash("npm run test"))),
         result(400, "c6"),
         *after_tests,
-        {"type": "user", "timestamp": stamp(600), "message": {"content": notif}},
+        notification(600, "c5"),
         assistant(610, "m9", ("c9", *bash("node scripts/resolve-ticket.js 42"))),
         result(620, "c9"),
     ]
@@ -247,6 +270,102 @@ def test_tests_run_while_the_axes_read_are_not_review_blocked(tmp_path, monkeypa
     )
     (row,) = extract(tmp_path, monkeypatch, records)
     assert (row["review_span_min"], row["review_blocked_min"]) == (6.5, 2.5)
+
+
+# #7571
+def test_an_idle_wait_is_review_blocked_on_a_reviewer_not_on_another_subagent(
+    tmp_path, monkeypatch
+):
+    reader = (
+        "c7",
+        "Agent",
+        {
+            "subagent_type": "concision-reader",
+            "description": "Concision",
+            "run_in_background": True,
+        },
+    )
+    records = background_review_session(
+        [
+            assistant(410, "m7", reader),
+            agent_launched(412, "c7", "a7"),
+            assistant(420, "m8", stop="end_turn"),
+            peer(450, "a7"),
+            notification(500, "c7"),
+            assistant(510, "m10", stop="end_turn"),
+            peer(530, "teammate"),
+            assistant(540, "m11", stop="end_turn"),
+        ]
+    )
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert row["review_blocked_min"] == 1.0
+
+
+# #7571
+def test_an_idle_wait_ended_by_a_reviewers_agent_message_is_review_blocked(
+    tmp_path, monkeypatch
+):
+    records = background_review_session(
+        [
+            assistant(410, "m7", stop="end_turn"),
+            peer(590, "a5"),
+        ]
+    )
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert row["review_blocked_min"] == 3.17
+
+
+# #7571
+def test_a_quoted_agent_id_leaves_the_reviewers_agent_message_review_blocked(
+    tmp_path, monkeypatch
+):
+    records = background_review_session(
+        [
+            assistant(402, "m7", ("c7", *bash("cat transcript.jsonl"))),
+            result(405, "c7", "agentId: a5 (quoted)"),
+            assistant(410, "m8", stop="end_turn"),
+            peer(590, "a5"),
+        ]
+    )
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert row["review_blocked_min"] == 3.17
+
+
+# #7571
+@pytest.mark.parametrize(
+    ("command", "blocked"),
+    [
+        ("node scripts/watch-artefact.js .claude/tmp/review-standards-s1.md", 2.83),
+        ("node '/a b/watch-artefact.js' '/a b/.claude/tmp/review-spec-s1.md'", 2.83),
+        ("timeout 540 node scripts/watch-artefact.js /x/review-spec-s1.md 120", 2.83),
+        ("node scripts/watch-artefact.js .claude/tmp/concision-s1.md", 0.0),
+        ("node scripts/watch-artefact.js .claude/tmp/concision-review-hold-s1.md", 0.0),
+        ("node scripts/watch-artefact.js /x/review-dir/concision-s1.md", 0.0),
+        ('pkill -f "watch-artefact.js .*review-spec-s1"', 0.0),
+    ],
+)
+def test_an_idle_wait_on_a_background_watch_is_review_blocked_on_a_review_artefact(
+    tmp_path, monkeypatch, command, blocked
+):
+    watch = (
+        "c7",
+        "Bash",
+        {
+            "command": command,
+            "run_in_background": True,
+        },
+    )
+    records = background_review_session(
+        [
+            assistant(410, "m7", watch),
+            result(412, "c7", "Command running in the background"),
+            assistant(420, "m8", stop="end_turn"),
+            notification(590, "c7"),
+            assistant(600, "m10", stop="end_turn"),
+        ]
+    )
+    (row,) = extract(tmp_path, monkeypatch, records)
+    assert row["review_blocked_min"] == blocked
 
 
 def test_tests_sent_beside_a_foreground_reviewer_are_not_review_blocked(
@@ -402,12 +521,11 @@ def test_a_bash_call_past_its_cap_is_stall_not_processing(tmp_path, monkeypatch)
 # #7433
 def test_a_wait_on_a_background_call_is_bgwait_not_processing(tmp_path, monkeypatch):
     launch = ("c2", "Bash", {"command": "npm run test", "run_in_background": True})
-    notif = "<task-notification>\n<tool-use-id>c2</tool-use-id>\n</task-notification>"
     records = ticket_session()[:2] + [
         assistant(10, "m2", launch),
         result(12, "c2", "Command running in the background"),
         assistant(20, "m3", stop="end_turn"),
-        {"type": "user", "timestamp": stamp(320), "message": {"content": notif}},
+        notification(320, "c2"),
         assistant(330, "m7", ("c7", *bash("node scripts/resolve-ticket.js 42"))),
         result(340, "c7"),
     ]
@@ -527,11 +645,10 @@ def test_only_the_claims_own_segment_names_its_tracker(
 def test_a_notification_mid_reply_is_processing_unlike_a_wait_on_a_background_call(
     tmp_path, monkeypatch
 ):
-    notif = "<task-notification>\n<tool-use-id>gone</tool-use-id>\n</task-notification>"
     records = ticket_session()[:2] + [
         assistant(10, "m2", ("c2", "Read", {"file_path": "x"})),
         result(12, "c2"),
-        {"type": "user", "timestamp": stamp(200), "message": {"content": notif}},
+        notification(200, "gone"),
         assistant(210, "m7", ("c7", *bash("node scripts/resolve-ticket.js 42"))),
         result(220, "c7"),
     ]

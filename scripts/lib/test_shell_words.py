@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from shell_words import commands, from_program, script_args
+from shell_words import commands, from_program, git_subcommand, script_args
 
 
 # #7443
@@ -135,3 +135,21 @@ def test_the_program_starts_past_assignments_wrappers_and_keywords(words, want):
 )
 def test_a_scripts_arguments_are_read_past_its_interpreter_and_launcher(words, want):
     assert script_args(words, "x.js") == want
+
+
+@pytest.mark.parametrize(
+    ("words", "want"),
+    [
+        pytest.param(
+            ["git", "-C", "w", "-c", "a=b", "commit", "-m", "x"],
+            ["commit", "-m", "x"],
+            id="valued-options",
+        ),
+        pytest.param(["git", "--no-pager", "log"], ["log"], id="flag"),
+        pytest.param(["env", "X=1", "git", "push"], ["push"], id="wrapped"),
+        pytest.param(["git"], [], id="bare"),
+        pytest.param(["echo", "git", "push"], [], id="not-git"),
+    ],
+)
+def test_the_git_subcommand_starts_past_gits_own_options(words, want):
+    assert git_subcommand(words) == want

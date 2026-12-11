@@ -1030,7 +1030,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 			decide(
 				"code-review",
 				buildStubCtx({
-					declared: () => undefined,
+					declared: noop,
 					ruleText: () => "see docs/x.txt",
 					corePaths: (t: string) => `${t} [resolved]`,
 				}),
@@ -1108,9 +1108,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 	});
 
 	it("states the undeclared line's fallback where the store cannot give it", () => {
-		expect(
-			decide("code-review", buildStubCtx({ declared: () => undefined })),
-		).toEqual({
+		expect(decide("code-review", buildStubCtx({ declared: noop }))).toEqual({
 			context:
 				"No sensitive paths are declared, so no review here can escalate; the rule could not be read from docs/agents/rules/review-sensitive-undeclared.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.",
 		});

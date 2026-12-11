@@ -10,6 +10,7 @@ const { readProcStartOf } = require("./lib/arbiter-proc");
 const { rotateLog } = require("./lib/log-rotate");
 const deliveryStamp = require("./lib/delivery-stamp");
 const { caught } = require("./lib/caught.js");
+const { dataOrNull, readBytes } = require("./lib/file-read.js");
 const { stringRecord } = require("./lib/json-shape.mts");
 
 const CHECKER = "guard-errors";
@@ -123,23 +124,21 @@ function reportRootlessFailOpens(ctx, { days, logPath }) {
  * @param {string} logPath
  */
 function readRootlessLog(ctx, logPath) {
-	try {
-		return fs.readFileSync(logPath);
-	} catch (e) {
-		const { code } = caught(e);
-		if (code === "ENOENT") return null;
-		ctx.fail(
-			"GUARD-ROOT",
-			`${logPath} exists and cannot be read (${code ?? e}) — whatever fail-opens it holds cannot be evaluated`,
-			{ logPath, code },
-		);
-		ctx.say(
-			`${logPath} exists and cannot be read (${code ?? e}).\n` +
-				"It holds the fail-opens recorded with no repo root, so an all-clear below\n" +
-				"would be about the wrong thing.\n",
-		);
-		return null;
-	}
+	const got = readBytes(logPath);
+	if (got.state !== "unreadable") return dataOrNull(got);
+	const { code } = caught(got.error);
+	const why = code ?? got.message;
+	ctx.fail(
+		"GUARD-ROOT",
+		`${logPath} exists and cannot be read (${why}) — whatever fail-opens it holds cannot be evaluated`,
+		{ logPath, code },
+	);
+	ctx.say(
+		`${logPath} exists and cannot be read (${why}).\n` +
+			"It holds the fail-opens recorded with no repo root, so an all-clear below\n" +
+			"would be about the wrong thing.\n",
+	);
+	return null;
 }
 
 /**

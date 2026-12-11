@@ -16,8 +16,8 @@ VALUED_FLAGS_OF_WRAPPER = {
 WRAPPERS_WITH_OPERAND = ("timeout",)
 SHELLS = ("bash", "sh")
 VALUED_SHELL_OPTIONS = ("-o", "+o", "-O", "+O", "--rcfile", "--init-file")
-INLINE_FLAG = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
 INTERPRETERS = ("node", "bash")
+VALUED_GIT_OPTIONS = ("-C", "-c")
 BG_RUN = "bg-run.sh"
 LAUNCHER = "resolve-core.js"
 HEREDOC = re.compile(r"<<-?[ \t]*\\?(['\"]?)([^\s'\"\\;&|()<>]+)\1")
@@ -44,10 +44,14 @@ def _inline_scripts(words):
     if run[:1] and os.path.basename(run[0]) in SHELLS:
         options = run[1:]
         while options[1:] and options[0].startswith(("-", "+")):
-            if INLINE_FLAG.fullmatch(options[0]):
+            if short_flag_cluster(options[0], "c"):
                 return commands(options[1])
             options = options[2:] if options[0] in VALUED_SHELL_OPTIONS else options[1:]
     return [words]
+
+
+def short_flag_cluster(word, letter):
+    return bool(re.fullmatch(rf"-[a-zA-Z]*{letter}[a-zA-Z]*", word))
 
 
 def from_program(words):
@@ -84,6 +88,16 @@ def script_args(words, name):
     if words and os.path.basename(words[0]) == name:
         return words[1:]
     return None
+
+
+def git_subcommand(words):
+    words = from_program(words)
+    if words[:1] != ["git"]:
+        return []
+    rest = words[1:]
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:] if rest[0] in VALUED_GIT_OPTIONS else rest[1:]
+    return rest
 
 
 class _Lexer:

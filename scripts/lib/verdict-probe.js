@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
 const { writeFileAtomic } = require("./atomic-write.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { noop } = require("./noop.js");
 const { caught, orFallback } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
@@ -88,7 +88,7 @@ function commandPathWords(command) {
 	/** @type {string[]} */
 	const words = [];
 	walkCommands(
-		parseCommand(command, [], TEXT_ONLY_PORTS.vars),
+		parseCommand(command, {}),
 		(cmd) => {
 			for (const run of cmd.runs())
 				words.push(...decodedWords(run.words, cmd.spans));
@@ -264,16 +264,15 @@ function proofState({ root, command, canary, markers = markersDir() }) {
 
 /** @type {Runner} */
 function shellRun(line, { cwd, env }) {
-	const r = spawnSync("sh", ["-c", line], {
+	const r = spawnRaw("sh", ["-c", line], {
 		cwd,
 		env,
-		encoding: "utf8",
 		timeout: PROBE_TIMEOUT_MS,
 		maxBuffer: PROBE_MAX_BUFFER,
 	});
 	return {
 		code: r.status,
-		out: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${caught(r.error).message}` : ""}`,
+		out: `${r.stdout}${r.stderr}${r.error ? `\n${caught(r.error).message}` : ""}`,
 	};
 }
 

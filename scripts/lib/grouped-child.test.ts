@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runGrouped } from "./grouped-child.js";
 import { keptSpawn } from "./kept-spawn.js";
+import { waitUntil } from "./wait-for.ts";
 
 const LIB = path.resolve(__dirname, "grouped-child.js");
 
@@ -13,7 +14,6 @@ const LIB = path.resolve(__dirname, "grouped-child.js");
 const HUNG_CAP_MS = 15_000;
 // guess, #2677
 const REAP_WAIT_MS = 20_000;
-const REAP_POLL_MS = 100;
 
 let home: string;
 beforeEach(() => {
@@ -44,12 +44,10 @@ const groupAlive = (pgid: number) => {
 	}
 };
 
-const groupGone = async (pgid: number) => {
-	const until = Date.now() + REAP_WAIT_MS;
-	while (groupAlive(pgid) && Date.now() < until)
-		await new Promise((r) => setTimeout(r, REAP_POLL_MS));
-	return !groupAlive(pgid);
-};
+const untilGroupGone = (pgid: number) =>
+	waitUntil(`group ${pgid} to be reaped`, () => !groupAlive(pgid), {
+		timeoutMs: REAP_WAIT_MS,
+	});
 
 const buildOpts = (over: Record<string, unknown> = {}) => ({
 	cwd: home,
@@ -96,9 +94,7 @@ describe("a grouped child", () => {
 			buildOpts(),
 		);
 		expect(run.killedFor).toBe(`timed out after ${HUNG_CAP_MS / 1000} s`);
-		expect(await groupGone(Number(fs.readFileSync(pgidFile, "utf8")))).toBe(
-			true,
-		);
+		await untilGroupGone(Number(fs.readFileSync(pgidFile, "utf8")));
 	});
 
 	it("past its output cap, is killed rather than read on", async () => {
@@ -130,8 +126,6 @@ const wait = setInterval(() => {
 		keptSpawn("concurrent").execFileSync(process.execPath, [caller], {
 			stdio: "ignore",
 		});
-		expect(await groupGone(Number(fs.readFileSync(pgidFile, "utf8")))).toBe(
-			true,
-		);
+		await untilGroupGone(Number(fs.readFileSync(pgidFile, "utf8")));
 	});
 });

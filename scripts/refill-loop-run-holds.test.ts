@@ -17,6 +17,7 @@ import { readGhAnswer } from "./lib/gh-fake.ts";
 import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { HOLD_PROMPT, LIMIT_PROMPT, MOVED_PROMPT } from "./lib/loop-prompts.js";
+import { noop } from "./lib/noop.js";
 import { projectSlug } from "./lib/project-slug.js";
 import {
 	arbiterAs,
@@ -173,7 +174,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 	const tickRun = async (
 		gh: string,
 		over: NodeJS.ProcessEnv = {},
-		onTicked: () => Promise<void> = async () => undefined,
+		onTicked: () => Promise<void> = () => Promise.resolve(),
 	) => {
 		fs.rmSync(stateFile(), { force: true });
 		return tickOnState(gh, over, onTicked);
@@ -182,7 +183,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 	const tickOnState = async (
 		gh: string,
 		over: NodeJS.ProcessEnv = {},
-		onTicked: () => Promise<void> = async () => undefined,
+		onTicked: () => Promise<void> = () => Promise.resolve(),
 	) => {
 		updateControl({ stopRequested: false });
 		const running = run(1, { ...over, ...(gh ? { WFC_GH: gh } : {}) });
@@ -229,7 +230,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 			returnFocus: answer,
 			height: () => 200,
 			columns: () => 200,
-			onChange: () => undefined,
+			onChange: noop,
 		});
 		await panel.refreshStatus();
 		return panel.buildViewRows()[3]?.text;

@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ignoreFailure } from "./lib/caught.js";
+import { CHILD_TIMEOUT_MS, spawnRaw } from "./lib/child-spawn.js";
 import { noop } from "./lib/noop.js";
 import { procRoot } from "./lib/proc-root.mts";
 import type { Arena } from "./proving-run-harness.ts";
@@ -62,15 +63,15 @@ export class Session {
 	}
 
 	arbiter(...args: string[]): GuardResult {
-		const r = spawnSync("node", [guardPath(GUARDS.arbiter), ...args], {
+		const r = spawnRaw(process.execPath, [guardPath(GUARDS.arbiter), ...args], {
 			cwd: this.arena.repo,
-			encoding: "utf8",
 			env: this.env,
+			timeout: CHILD_TIMEOUT_MS,
 		});
 		return this.result(GUARDS.arbiter, {
 			status: r.status,
-			stdout: r.stdout ?? "",
-			stderr: r.stderr ?? "",
+			stdout: r.stdout,
+			stderr: r.stderr,
 			cause: r.error,
 		});
 	}
@@ -105,8 +106,8 @@ export class Session {
 	live(state: "blocked" | "done" = "blocked") {
 		// A zombie keeps its /proc/<pid>/stat entry, state Z, until its parent
 		// reaps it: https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html
-		const out = spawnSync("sh", ["-c", "sleep 300 >/dev/null 2>&1 & echo $!"], {
-			encoding: "utf8",
+		const out = spawnRaw("sh", ["-c", "sleep 300 >/dev/null 2>&1 & echo $!"], {
+			timeout: CHILD_TIMEOUT_MS,
 		});
 		const pid = Number(out.stdout.trim());
 		this.pid = pid;
@@ -141,7 +142,7 @@ export class Session {
 		ignoreFailure(() => process.kill(pid, "SIGKILL"));
 		const deadline = Date.now() + 3000;
 		while (Date.now() < deadline && readProcStartOf(this.pid) !== null) {
-			spawnSync("sleep", ["0.01"]);
+			spawnSync("sleep", ["0.01"], { stdio: "ignore" });
 		}
 		this.pid = undefined;
 		return this;
@@ -164,16 +165,16 @@ export class Session {
 	}
 
 	runGuard(name: string, payload: Record<string, unknown>): GuardResult {
-		const r = spawnSync(guardPath(name), [], {
+		const r = spawnRaw(guardPath(name), [], {
 			cwd: this.arena.repo,
-			encoding: "utf8",
 			input: JSON.stringify({ session_id: this.id, ...payload }),
 			env: this.env,
+			timeout: CHILD_TIMEOUT_MS,
 		});
 		return this.result(name, {
 			status: r.status,
-			stdout: r.stdout ?? "",
-			stderr: r.stderr ?? "",
+			stdout: r.stdout,
+			stderr: r.stderr,
 			cause: r.error,
 		});
 	}
@@ -189,7 +190,7 @@ export class Session {
 	}
 
 	issueBody(...args: string[]): Promise<GuardResult> {
-		return this.spawnCollect("issue-body.js", "node", [
+		return this.spawnCollect("issue-body.js", process.execPath, [
 			path.join(__dirname, "issue-body.js"),
 			...args,
 		]);

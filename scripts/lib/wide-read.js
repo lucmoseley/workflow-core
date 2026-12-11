@@ -60,7 +60,7 @@ function decide(subject, ctx) {
 	const t = thresholds(ctx.env);
 	if (ctx.tool === "Read") return judgeRead(subject, ctx, t);
 	if (subject.includes("|") || subject.includes(">")) return null;
-	const parsed = parseCommand(subject, [], ctx.vars);
+	const parsed = parseCommand(subject, ctx.vars);
 	/** @type {string[]} */
 	const findings = [];
 	const findingsOf = perCommand(

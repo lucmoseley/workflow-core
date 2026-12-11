@@ -73,10 +73,10 @@ const cut = (name: string, holder = "") => {
 	return worktree(name);
 };
 
-const reap = (ahead = HOUR) => {
+const reap = (ahead = HOUR, ...flags: string[]) => {
 	vi.setSystemTime(Date.now() + ahead);
 	try {
-		return run(["reap"]);
+		return run(["reap", ...flags]);
 	} finally {
 		vi.useRealTimers();
 		vi.useFakeTimers({ toFake: ["Date"] });
@@ -238,6 +238,68 @@ it("reports a dead session's dirty or unlanded worktree with its idle time and l
 		"half done",
 	);
 	expect(fs.readdirSync(stores())).toHaveLength(1);
+});
+
+describe("a loop-launched reap pass, --changes-only (#7438)", () => {
+	const strandedOf = (stderr: string) =>
+		stderr
+			.split("\n")
+			.filter((l) => l.startsWith("session checkout: stranded: "));
+
+	it("prints a stranded tree once while only its idle age moves, leaving a manual reap printing it every run", () => {
+		const dirty = cut("dirty-work");
+		fs.writeFileSync(path.join(dirty, "half.txt"), "half done");
+
+		const first = reap(HOUR, "--changes-only");
+		const second = reap(HOUR, "--changes-only");
+		const manual = [reap(), reap()];
+
+		expect(first.status, first.stderr).toBe(0);
+		expect(strandedOf(first.stderr)).toEqual([
+			expect.stringMatching(/stranded: dirty-work — 1 uncommitted path; idle/),
+		]);
+		expect(second.status, second.stderr).toBe(0);
+		expect(strandedOf(second.stderr)).toEqual([]);
+		for (const r of manual) expect(strandedOf(r.stderr)).toHaveLength(1);
+	});
+
+	it("names a record that will not parse, prints every stranded tree again and rewrites it", () => {
+		const dirty = cut("dirty-work");
+		fs.writeFileSync(path.join(dirty, "half.txt"), "half done");
+		const record = path.join(main, ".git", "wfc-reap-reported.json");
+		fs.writeFileSync(record, "{not json");
+
+		const r = reap(HOUR, "--changes-only");
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toContain(`session checkout: ${record} will not parse (`);
+		expect(strandedOf(r.stderr)).toHaveLength(1);
+		expect(Object.keys(JSON.parse(fs.readFileSync(record, "utf8")))).toEqual([
+			dirty,
+		]);
+	});
+
+	it("reprints a tree whose unlanded count changed, and clears one no longer stranded in one line", () => {
+		const unlanded = cut("unlanded-work");
+		const dirty = cut("dirty-work");
+		commitIn(unlanded, "mine.txt", "never pushed");
+		fs.writeFileSync(path.join(dirty, "half.txt"), "half done");
+		expect(reap(HOUR, "--changes-only").status).toBe(0);
+
+		commitIn(unlanded, "more.txt", "still never pushed");
+		git(main, "worktree", "remove", "--force", dirty);
+		const next = reap(HOUR, "--changes-only");
+
+		expect(next.status, next.stderr).toBe(0);
+		expect(strandedOf(next.stderr)).toEqual([
+			expect.stringMatching(
+				/stranded: unlanded-work — 2 commits on neither origin\/main nor its queue ref;/,
+			),
+		]);
+		expect(
+			next.stderr.split("\n").filter((l) => l.includes("dirty-work")),
+		).toEqual(["session checkout: no longer stranded: dirty-work"]);
+	});
 });
 
 it("leaves a live session's worktree and a resumable one untouched and unreported, landed or not", () => {
@@ -626,6 +688,152 @@ it("removes a landed tree no job names with no record line, and leaves a tree st
 	expect(registered()).toEqual([main, named]);
 	fs.rmdirSync(record);
 	expect(fs.existsSync(unnamed)).toBe(false);
+});
+
+describe("stranded trees past the keep window (#7478)", () => {
+	const ticketStates = () => path.join(tmp, "ticket-states");
+	const setTicket = (n: number, state = "CLOSED") =>
+		fs.appendFileSync(ticketStates(), `${n} ${state}\n`);
+	const reapWithTracker = (ahead: number, ...flags: string[]) => {
+		const ghStub = path.join(tmp, "gh");
+		fs.writeFileSync(
+			ghStub,
+			`#!/bin/sh\n[ "$1 $2" = "issue view" ] || exit 1\nawk -v n="$3" '$1 == n { print $2 }' ${ticketStates()}\n`,
+		);
+		fs.chmodSync(ghStub, 0o755);
+		fs.mkdirSync(path.join(main, ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(main, ".claude", "workflow-core.json"),
+			JSON.stringify({ tracker: "o/r" }),
+		);
+		vi.setSystemTime(Date.now() + ahead);
+		try {
+			return run(["reap", ...flags], { WFC_GH: ghStub });
+		} finally {
+			vi.useRealTimers();
+			vi.useFakeTimers({ toFake: ["Date"] });
+		}
+	};
+	const commonDir = () =>
+		git(main, "rev-parse", "--path-format=absolute", "--git-common-dir");
+
+	beforeEach(() => fs.writeFileSync(ticketStates(), ""));
+
+	it("archives a dirty tree whose ticket closed, leaving a ref and archive that restore it", () => {
+		const dirty = cut("implement-11-a");
+		const head = git(dirty, "rev-parse", "HEAD");
+		fs.writeFileSync(path.join(dirty, "package.json"), '{"edited":1}\n');
+		fs.mkdirSync(path.join(dirty, "new"));
+		fs.writeFileSync(path.join(dirty, "new", "half.txt"), "half done");
+		setTicket(11);
+
+		const r = reapWithTracker(4 * DAY);
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toMatch(
+			/archived stranded worktree: implement-11-a — idle \d+d, .*HEAD kept at refs\/stranded\/implement-11-a\. Restore with `git worktree add \S+ refs\/stranded\/implement-11-a && git -C \S+ apply \S+changes\.patch && tar -xf \S+untracked\.tar -C \S+`/,
+		);
+		expect(registered()).toEqual([main]);
+		expect(fs.existsSync(dirty)).toBe(false);
+		expect(git(main, "rev-parse", "refs/stranded/implement-11-a")).toBe(head);
+
+		const archive = path.join(commonDir(), "wfc-stranded", "implement-11-a");
+		const [row] = fs
+			.readFileSync(
+				path.join(commonDir(), "wfc-stranded-worktrees.jsonl"),
+				"utf8",
+			)
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l));
+		expect(row).toMatchObject({
+			path: dirty,
+			ref: "refs/stranded/implement-11-a",
+			head,
+			patch: path.join(archive, "changes.patch"),
+			untracked: path.join(archive, "untracked.tar"),
+		});
+
+		const restored = path.join(tmp, "restored");
+		git(main, "worktree", "add", "-q", "--detach", restored, row.ref);
+		git(restored, "apply", row.patch);
+		execFileSync("tar", ["-xf", row.untracked, "-C", restored]);
+		expect(fs.readFileSync(path.join(restored, "package.json"), "utf8")).toBe(
+			'{"edited":1}\n',
+		);
+		expect(
+			fs.readFileSync(path.join(restored, "new", "half.txt"), "utf8"),
+		).toBe("half done");
+	});
+
+	it("archives an unlanded tree whose ticket closed with its commits on the ref and no changes saved", () => {
+		const unlanded = cut("implement-12-b");
+		commitIn(unlanded, "mine.txt", "never pushed");
+		const head = git(unlanded, "rev-parse", "HEAD");
+		setTicket(12);
+
+		const r = reapWithTracker(4 * DAY);
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toContain(
+			`Restore with \`git worktree add ${unlanded} refs/stranded/implement-12-b\``,
+		);
+		expect(registered()).toEqual([main]);
+		expect(git(main, "rev-parse", "refs/stranded/implement-12-b")).toBe(head);
+		expect(
+			fs.readdirSync(path.join(commonDir(), "wfc-stranded", "implement-12-b")),
+		).toEqual([]);
+	});
+
+	it("keeps a stranded tree whose ticket is open, or whose ticket will not read", () => {
+		const open = cut("implement-13-c");
+		const unread = cut("implement-14-d");
+		fs.writeFileSync(path.join(open, "half.txt"), "half done");
+		fs.writeFileSync(path.join(unread, "half.txt"), "half done");
+		setTicket(13, "OPEN");
+
+		const r = reapWithTracker(4 * DAY);
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toContain("stranded: implement-13-c");
+		expect(r.stderr).toMatch(
+			/stranded: implement-14-d — .* its ticket would not read \(#14 read as ""\), so it is kept: land it with/,
+		);
+		expect(r.stderr).not.toContain("archived");
+		expect(registered()).toEqual(expect.arrayContaining([open, unread]));
+	});
+
+	it("reprints under --changes-only a kept tree once its ticket reads (#7438)", () => {
+		const tree = cut("implement-14-d");
+		fs.writeFileSync(path.join(tree, "half.txt"), "half done");
+		const strandedOf = (stderr: string) =>
+			stderr.split("\n").filter((l) => l.includes("stranded: implement-14-d"));
+
+		const unread = reapWithTracker(4 * DAY, "--changes-only");
+		setTicket(14, "OPEN");
+		const read = reapWithTracker(4 * DAY, "--changes-only");
+
+		expect(unread.status, unread.stderr).toBe(0);
+		expect(strandedOf(unread.stderr)).toEqual([
+			expect.stringMatching(/its ticket would not read/),
+		]);
+		expect(read.status, read.stderr).toBe(0);
+		expect(strandedOf(read.stderr)).toEqual([
+			expect.stringMatching(/its session is gone/),
+		]);
+	});
+
+	it("keeps a stranded tree idle under 3 days though its ticket closed", () => {
+		const young = cut("implement-15-e");
+		fs.writeFileSync(path.join(young, "half.txt"), "half done");
+		setTicket(15);
+
+		const r = reapWithTracker(2 * DAY);
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toContain("stranded: implement-15-e");
+		expect(registered()).toContain(young);
+	});
 });
 
 describe("reopen", () => {

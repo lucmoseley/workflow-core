@@ -8,6 +8,7 @@ import { keptSpawn } from "./kept-spawn.js";
 import { readRuleCap } from "./rule-emission.js";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
+import { waitUntil } from "./wait-for.ts";
 
 const RULE_CAP = readRuleCap();
 
@@ -571,24 +572,53 @@ describe("a PostToolUse guard (#2785)", () => {
 		);
 	});
 
-	it("starts a launch detached, its output appended to its log under the markers dir", async () => {
+	it("starts a launch detached on its own Node, never PATH's, its output appended to its log under the markers dir", async () => {
 		const done = path.join(dir, "launched");
 		const script = path.join(dir, "launch.js");
 		fs.writeFileSync(
 			script,
 			`console.log("ran"); require("fs").writeFileSync(${JSON.stringify(done)}, "");\n`,
 		);
-		const r = call({ launch: { script, log: ".launch.log" } }, post);
+		const decoy = path.join(dir, "decoy-bin");
+		fs.mkdirSync(decoy);
+		fs.writeFileSync(path.join(decoy, "node"), "#!/bin/sh\nexit 1\n", {
+			mode: 0o755,
+		});
+		const r = call(
+			{ launch: { script, log: ".launch.log" } },
+			{
+				...post,
+				env: {
+					PATH: `${decoy}${path.delimiter}${process.env.PATH}`,
+					WFC_NODE: "",
+				},
+			},
+		);
 		expect(r.status).toBe(0);
 		expect(r.out).toBeNull();
-		for (let waited = 0; waited < 10_000 && !fs.existsSync(done); waited += 50)
-			await new Promise((resolve) => setTimeout(resolve, 50));
+		await waitUntil("the launch to finish", () => fs.existsSync(done));
 		expect(
 			fs.readFileSync(
 				path.join(dir, ".claude/tmp/markers/.launch.log"),
 				"utf8",
 			),
 		).toBe("ran\n");
+	});
+
+	it("starts a launch on the Node WFC_NODE names", async () => {
+		const done = path.join(dir, "launched");
+		const node = path.join(dir, "stub-node");
+		fs.writeFileSync(node, `#!/bin/sh\necho "$*" > ${JSON.stringify(done)}\n`, {
+			mode: 0o755,
+		});
+		const script = path.join(dir, "launch.js");
+		const r = call(
+			{ launch: { script, log: ".launch.log" } },
+			{ ...post, env: { WFC_NODE: node } },
+		);
+		expect(r.status).toBe(0);
+		await waitUntil("the stub to run", () => fs.existsSync(done));
+		expect(fs.readFileSync(done, "utf8")).toBe(`${script}\n`);
 	});
 
 	it("starts no launch whose script is no absolute path, logging it as the guard's throw (#4790)", () => {

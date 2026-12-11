@@ -349,7 +349,7 @@ const READ_KINDS = /** @type {Reads[]} */ (Object.keys(READERS));
 
 /**
  * @typedef {keyof typeof READERS} Reads
- * @typedef {{reads?: Reads, tool?: string, skip?: RegExp}} ReadSpec
+ * @typedef {{reads?: Reads, tool?: string, skip?: RegExp, cut?: RegExp}} ReadSpec
  */
 
 /**
@@ -363,8 +363,9 @@ const stateless = (pattern) =>
  * @param {RegExp} re
  * @param {ReadSpec} spec
  */
-function stringsMatch(record, re, { reads = "output", tool }) {
-	for (const s of READERS[reads](record, tool)) if (re.test(s)) return true;
+function stringsMatch(record, re, { reads = "output", tool, cut }) {
+	for (const s of READERS[reads](record, tool))
+		if (re.test(cut ? s.replaceAll(cut, "") : s)) return true;
 	return false;
 }
 

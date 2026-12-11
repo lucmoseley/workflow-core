@@ -194,6 +194,7 @@ describe("repo-hold.js (#3857)", () => {
 
 		expect(refused.status).toBe(2);
 		expect(refused.stderr).toContain(why);
+		expect(refused.stderr).toContain("usage: node ");
 		expect(hold(checkout, ["list"]).stdout).toContain("none open");
 	});
 
@@ -207,6 +208,7 @@ describe("repo-hold.js (#3857)", () => {
 		expect(refused.stderr).toContain(
 			"--clear-command is refused from a session",
 		);
+		expect(refused.stderr).toContain("usage: node ");
 		expect(refused.stderr).toContain("--clear-issue 12");
 		expect(hold(checkout, ["list"]).stdout).toContain("none open");
 	});
@@ -302,7 +304,7 @@ describe("repo-hold.js (#3857)", () => {
 				CLAUDE_CODE_SESSION_ID: "abc123",
 			});
 
-			expect(refused.status).toBe(2);
+			expect(refused.status).toBe(1);
 			expect(refused.stderr).toContain("parks a background job");
 			expect(refused.stderr).toContain("ask the founder here");
 			expect(hold(checkout, ["list"]).stdout).toContain("sessions: none");

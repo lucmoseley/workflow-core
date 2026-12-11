@@ -35,7 +35,7 @@ const onTopic = (src: string) => onTopicName(TREE, src);
 const detached = (src: string) => detachedName(TREE, src);
 
 function read(command: string, names = onTopic): Read {
-	const parsed = parseCommand(command, [], {});
+	const parsed = parseCommand(command, {});
 	const gits: ReturnType<typeof gitWords> = [];
 	walkCommands(parsed, (cmd) => gits.push(...gitWords(cmd)), TEXT_ONLY_PORTS);
 	const [git] = gits;

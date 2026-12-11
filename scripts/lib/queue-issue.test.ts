@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
+import { noop } from "./noop.js";
 import { queueIssueCloser, queueIssueFiler } from "./queue-issue.js";
 
 const LABELS = ["urgent", "bug", "takes:implement", "kind:ticket"];
@@ -25,13 +26,13 @@ const filer = (
 		},
 		refresh: () => "Refreshed #7.",
 		addLabels,
-		close: () => undefined,
+		close: noop,
 	});
 	return { line: file(ISSUE, "body"), filed };
 };
 
 it("files the issue urgent and bug", () => {
-	const { filed } = filer(null, () => undefined);
+	const { filed } = filer(null, noop);
 
 	const args = filed[0];
 	expect(
@@ -86,8 +87,8 @@ it("keeps a gate a session wrote on the body, and its basis, through a refresh (
 			refreshed.push(body);
 			return "Refreshed #7.";
 		},
-		addLabels: () => undefined,
-		close: () => undefined,
+		addLabels: noop,
+		close: noop,
 	});
 
 	file(ISSUE, "new body");
@@ -112,8 +113,8 @@ it("keeps a gate with no basis beneath it alone, leaving a basis above it behind
 			refreshed.push(body);
 			return "Refreshed #7.";
 		},
-		addLabels: () => undefined,
-		close: () => undefined,
+		addLabels: noop,
+		close: noop,
 	});
 
 	file(ISSUE, "new body");

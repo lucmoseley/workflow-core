@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { dropTicketFiler } from "./fix-ticket.js";
 import { SHORT_SHA } from "./git.js";
 import { redPathAtRest } from "./lander-records.js";
+import { noop } from "./noop.js";
 import {
 	type Batch,
 	buildQueueActionLine,
@@ -26,6 +27,10 @@ import {
 	type Verdict,
 } from "./queue-lander.js";
 import { parseFailingTests } from "./suite-output.js";
+import { waitUntil } from "./wait-for.ts";
+
+// guess: a gate opens on another fake run's next step, a tick away, #4556
+const GATE_POLL_MS = 1;
 
 const require = createRequire(__filename);
 const {
@@ -344,11 +349,11 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				const nth = asked.filter((a) => a === ask).length;
 				peak = Math.max(peak, ++inFlight);
 				await Promise.resolve();
-				for (let spins = 0; o.gate && !o.gate(ask, events); spins++) {
-					// guess, #4556
-					if (spins > 2000) throw new Error(`gate on ${ask} never opened`);
-					await new Promise((r) => setTimeout(r, 0));
-				}
+				const gate = o.gate;
+				if (gate)
+					await waitUntil(`the gate on ${ask}`, () => gate(ask, events), {
+						intervalMs: GATE_POLL_MS,
+					});
 				inFlight--;
 				events.push(`verdict ${ask}`);
 				if (files.length === 0) finish(sha);
@@ -494,7 +499,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 			typeof o.claimed === "function"
 				? o.claimed(ticket)
 				: (o.claimed ?? []).includes(ticket),
-		lock: { acquire: () => o.acquired ?? true, release: () => undefined },
+		lock: { acquire: () => o.acquired ?? true, release: noop },
 		beat: (batch) => beats.push(batch),
 		wait: async (ms) => {
 			if (o.waitsAdvanceClock) waited += ms;
@@ -531,17 +536,17 @@ function bodyOf(drop: Drop, held: readonly DroppedRef[]) {
 		subjectsOf: () => ["Tidy"],
 		openUnits: () => [],
 		openTitled: () => [],
-		refresh: () => undefined,
-		comment: () => undefined,
+		refresh: noop,
+		comment: noop,
 		hasComment: () => false,
 		bodyOf: () => "",
-		close: () => undefined,
+		close: noop,
 		fileIssue: (_args, input) => {
 			body = input;
 			return { status: 0, stdout: "Filed #9: https://x/9\n", stderr: "" };
 		},
 		stateOf: () => "open",
-		reopen: () => undefined,
+		reopen: noop,
 		linkBlocker: () => null,
 		readOpenBlocked: () => [],
 		readOpenBlockers: () => [],

@@ -11,7 +11,7 @@ if (require.main === module) {
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const { buildErrorText, caught } = require("./lib/caught.js");
+const { buildErrorText } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const { readBurnState } = require("./lib/burn-mode.js");
 const { readConcurrencyStatus } = require("./lib/concurrency.js");
@@ -108,9 +108,11 @@ const { files, log, say, servedRoots } = require("./lib/refill-io.js");
 
 // #4821
 const loadTick = () => require("./lib/refill-tick.js");
+const loadLogTrim = () => require("./lib/log-trim.mts");
 
 // guess, #2012
 const LOG_MAX_BYTES = 1024 * 1024;
+const LOG_KEEP_BYTES = LOG_MAX_BYTES / 2;
 
 const SCRIPTS = __dirname;
 const USAGE = `usage: node ${scriptPath("refill-loop.js")} start | stop | set | status | dry-run | boot-resume | watch
@@ -375,7 +377,7 @@ function launchLoop() {
 }
 
 function launchHeld() {
-	trimLog();
+	loadLogTrim().trimLog(files.log, LOG_MAX_BYTES, LOG_KEEP_BYTES);
 	const launch = refillCode.launchProgram({
 		scriptsDir: SCRIPTS,
 		codeDir: files.code,
@@ -862,18 +864,6 @@ function sayOverflowLines(control, state, budgetOf, at) {
 	}
 }
 
-function trimLog() {
-	let text;
-	try {
-		text = fs.readFileSync(files.log, "utf8");
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return;
-		throw err;
-	}
-	if (text.length > LOG_MAX_BYTES)
-		fs.writeFileSync(files.log, text.slice(-LOG_MAX_BYTES / 2));
-}
-
 async function printDryRun() {
 	const { DISPATCHER, tick } = loadTick();
 	const { decision: d, read } = await tick({ dryRun: true });
@@ -963,6 +953,11 @@ async function run() {
 						readControlFile(log)?.stopRequested === true,
 				});
 				startGateSweep(sweeper);
+				try {
+					loadLogTrim().trimLog(files.log, LOG_MAX_BYTES, LOG_KEEP_BYTES);
+				} catch (err) {
+					log(`trimming ${files.log} failed: ${buildErrorText(err)}`);
+				}
 				const { decision, runFrom, agents } = await tick({
 					dryRun: false,
 				});

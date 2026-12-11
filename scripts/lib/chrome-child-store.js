@@ -7,7 +7,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { readJsonl } = require("./jsonl.js");
 const { pidLock } = require("./pid-lock.js");
-const { readText } = require("./file-read.js");
+const { dataOrThrow, readJson, readText } = require("./file-read.js");
 const { writeFd } = require("./write-fd.js");
 
 // guess, #5376
@@ -50,26 +50,6 @@ function assertId(id) {
 	if (!UUID.test(id)) throw new Error(`'${id}' is not a session id.`);
 }
 
-/**
- * @param {string} file
- * @returns {unknown}
- */
-function readJson(file) {
-	try {
-		return JSON.parse(fs.readFileSync(file, "utf8"));
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		if (e instanceof SyntaxError) {
-			writeFd(
-				2,
-				`chrome-child-store: ${file} is not JSON, so no closer reads it (${e.message}).\n`,
-			);
-			return null;
-		}
-		throw e;
-	}
-}
-
 /** @param {ChildRecord} record */
 function writeRecord(record) {
 	assertId(record.sessionId);
@@ -88,7 +68,9 @@ function writeRecord(record) {
  */
 function readRecord(id) {
 	assertId(id);
-	return /** @type {ChildRecord | null} */ (readJson(recordFile(id)));
+	return /** @type {ChildRecord | null} */ (
+		dataOrThrow(readJson(recordFile(id)))
+	);
 }
 
 /** @param {string} file */
@@ -134,8 +116,18 @@ function readRecordsIn(dir) {
 	return names
 		.filter((n) => UUID.test(n.replace(/\.json$/, "")) && n.endsWith(".json"))
 		.sort()
-		.map((n) => readJson(path.join(dir, n)))
-		.filter((r) => r !== null);
+		.flatMap((n) => {
+			const file = path.join(dir, n);
+			const got = readJson(file);
+			if (got.state === "absent") return [];
+			if (got.state === "read") return got.data === null ? [] : [got.data];
+			if (!(got.error instanceof SyntaxError)) throw got.error;
+			writeFd(
+				2,
+				`chrome-child-store: ${file} is not JSON, so no closer reads it (${got.message}).\n`,
+			);
+			return [];
+		});
 }
 
 /** @returns {ChildRecord[]} */

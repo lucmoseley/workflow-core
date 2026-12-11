@@ -38,7 +38,7 @@ function walkParsedCommand(
 	command: string,
 	visit: Parameters<typeof walkCommands>[1],
 ): void {
-	walkCommands(parseCommand(command, [], {}), visit, WALK_PORTS);
+	walkCommands(parseCommand(command, {}), visit, WALK_PORTS);
 }
 
 function walkRuns(command: string): Run[] {
@@ -165,7 +165,7 @@ describe("a shared script parse", () => {
 	});
 
 	it("reads a bash -c script's commands through the dispatch memo (#6718)", () => {
-		const parsed = parseCommand(`bash -c 'echo hi'`, [], {});
+		const parsed = parseCommand(`bash -c 'echo hi'`, {});
 		const spans = [...parsed.spans];
 		const words: string[][] = [];
 		withScriptParseMemo(() => {

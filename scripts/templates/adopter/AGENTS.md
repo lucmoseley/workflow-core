@@ -14,7 +14,7 @@ These bind equally in a prototype, a scaffold, and production code.
 - Real credentials — an account password, a shared login, an API key used outside code — belong in a password manager, never in a repo file, gitignored or not. The `gh` token sits in `~/.config/gh/hosts.yml`, outside git.
 
 ## Personal-data boundary
-- A person who does not know this project holds a record of them — a cold prospect, an interviewee, someone named in a review — never goes into a tracked file, an issue body or an issue comment. Their record lives in gitignored `private/`; the repo refers to them by a handle. Git never forgets, so a slip is permanent: report it rather than deleting the line.
+- A person who does not know this project holds a record of them — a cold prospect, an interviewee, someone named in a review — never goes into a tracked file, an issue body or an issue comment. Their record lives in gitignored `private/`; the repo refers to them by a handle. Git never forgets, so a slip is permanent: report it rather than deleting the line. The founder, a person named in a public document in a professional or official capacity and cited as a source (a public register entry included), and a business entity sit outside this rule: name them in full. Where it is unclear whether this rule covers a person, it does.
 - A person in a relationship with the project — a collaborator, contractor or partner — is written in full, name and role and what is outstanding. Storing that is lawful and minimising it makes the record worse.
 
 ## Supervision priors (build accordingly)

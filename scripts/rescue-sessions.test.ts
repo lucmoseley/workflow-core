@@ -16,6 +16,7 @@ import {
 } from "./lib/agents-stop-fake.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = join(__dirname, "rescue-sessions.js");
 
@@ -108,8 +109,10 @@ describe("argument parsing", () => {
 				env: { ...process.env, HOME: "rel/home" },
 			},
 		);
-		expect(res.status).toBe(2);
-		expect(res.stderr).toContain("unset or not absolute");
+		expect(res.status).toBe(1);
+		expect(res.stderr).toContain(
+			"rescue-sessions: cannot expand ~/.claude3: the home directory is unset or not absolute\n",
+		);
 	});
 
 	it("refuses a value flag with nothing after it, naming the flag", async () => {
@@ -158,9 +161,9 @@ describe("the jobs list reads", () => {
 				return false;
 			}
 		};
-		for (let i = 0; i < 20 && children.some(isRunning); i++)
-			await new Promise((r) => setTimeout(r, 50));
-		expect(children.filter(isRunning)).toEqual([]);
+		await waitUntil("the children to die", () =>
+			expect(children.filter(isRunning)).toEqual([]),
+		);
 	});
 });
 

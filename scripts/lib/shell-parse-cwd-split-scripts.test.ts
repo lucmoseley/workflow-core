@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { parseCommand, walkCommands } from "./shell-parse.js";
 import {
 	buildPorts,
@@ -982,7 +982,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it("hands a nested walk's caller back its own cwd and assignments", () => {
-		const parsed = parseCommand('D=/x; cd /a; gh x; cd "$D"; gh y', [], {});
+		const parsed = parseCommand('D=/x; cd /a; gh x; cd "$D"; gh y', {});
 		const seen: string[] = [];
 		walkCommands(
 			parsed,

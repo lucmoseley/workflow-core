@@ -1,7 +1,7 @@
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { isUnder } = require("./is-under.mts");
+const { spawnRaw } = require("./child-spawn.js");
 const { noop } = require("./noop.js");
 const { readProcCwd } = require("./claude-sessions.js");
 const { loadedUnder } = require("./esm-closure.mts");
@@ -58,11 +58,10 @@ const toStderr = (line) => process.stderr.write(`${line}\n`);
 
 /** @param {string} dir */
 function loadFailure(dir) {
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		["-e", "require(process.argv[1])", path.join(dir, PROGRAM)],
 		{
-			encoding: "utf8",
 			stdio: ["ignore", "ignore", "pipe"],
 			timeout: LOAD_TIMEOUT_MS,
 		},

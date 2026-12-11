@@ -1,12 +1,9 @@
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./child-spawn.js");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 
 // measured 0.05 s for a 15-hour boot's 542 kernel lines, #5304
 const READ_TIMEOUT_MS = 5000;
-
-// measured 1.93 MB for the largest boot's journal, #5304
-const MAX_BUFFER = 64 * 1024 * 1024;
 
 /**
  * @param {string} cmd
@@ -14,11 +11,9 @@ const MAX_BUFFER = 64 * 1024 * 1024;
  * @returns {{stdout: string, why: string|null}}
  */
 function runBoundedRead(cmd, args) {
-	const r = spawnSync(cmd, args, {
-		encoding: "utf8",
+	const r = spawnRaw(cmd, args, {
 		timeout: READ_TIMEOUT_MS,
 		stdio: ["ignore", "pipe", "pipe"],
-		maxBuffer: MAX_BUFFER,
 	});
 	if (r.error || r.status !== 0)
 		return {

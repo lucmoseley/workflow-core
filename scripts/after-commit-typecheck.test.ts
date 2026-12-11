@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { TYPECHECK_ROW } from "./lib/after-commit-notice-host.mts";
 import { armedRows } from "./lib/after-commit-rows.mts";
 import {
@@ -25,8 +25,10 @@ import {
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness.js";
 import { writePsStub } from "./lib/ps-stub.ts";
-import { queueExitLogPath } from "./lib/queue-exit-log.js";
+import { queueExitLogPath, tscSeedLogPath } from "./lib/queue-exit-log.js";
 import { rungMb } from "./lib/suite-ladder.js";
+import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { CONFIG_PATH } from "./lib/workflow-core-config.js";
 
 const TSC_HOLDER_PID = 4242;
@@ -69,6 +71,43 @@ describe("the after-commit type-check row's committed config", () => {
 		const r = await runTypecheckRow(root);
 		expect(r.stderr).toContain("the committed config could not be read");
 		expect(r.stderr).toContain(`${CONFIG_PATH} at ${sha} does not parse`);
+	});
+
+	it("logs the seed outcome of a type-check that runs outside queue-run.js --tsc (#7499)", async () => {
+		const { root } = commitWithConfig(
+			JSON.stringify({ commands: { typecheck: "true" } }),
+		);
+		await runTypecheckRow(root);
+		expect(readJsonl(tscSeedLogPath(root) as string)?.rows).toEqual([
+			expect.objectContaining({
+				reason: "opened",
+				kind: "tsc",
+				background: true,
+				seed: "no entry",
+				warm: false,
+			}),
+		]);
+	});
+
+	it("logs an unqueued type-check refused before it ran as refused (#7499)", async () => {
+		const { root } = commitWithConfig(
+			JSON.stringify({ commands: { typecheck: `exit ${SUITE_NOT_RUN_EXIT}` } }),
+		);
+		await runTypecheckRow(root);
+		expect(readJsonl(tscSeedLogPath(root) as string)?.rows).toEqual([
+			expect.objectContaining({ reason: "refused", seed: "no entry" }),
+		]);
+	});
+
+	it("says an unqueued seed outcome that did not land (#7499)", async () => {
+		const { root } = commitWithConfig(
+			JSON.stringify({ commands: { typecheck: "true" } }),
+		);
+		const log = tscSeedLogPath(root) as string;
+		fs.mkdirSync(log, { recursive: true });
+		expect((await runTypecheckRow(root)).stderr).toContain(
+			`not logged to ${log}`,
+		);
 	});
 
 	it.each([
@@ -162,12 +201,13 @@ describe("the after-commit type-check (#6226)", () => {
 
 			const r = await repo.commitAndStart({ ext: "js" });
 			await repo.started(r.sha);
-			await vi.waitFor(
+			await waitUntil(
+				"the count-cap hold to be said",
 				() =>
 					expect(fs.readFileSync(said, "utf8")).toContain(
 						`held on the count cap, PID ${TSC_HOLDER_PID}`,
 					),
-				{ timeout: SETTLE_MS },
+				{ timeoutMs: SETTLE_MS },
 			);
 
 			expect(fs.existsSync(ran)).toBe(false);
@@ -202,6 +242,7 @@ describe("the after-commit type-check (#6226)", () => {
 					seed: "no entry",
 				}),
 			]);
+			expect(fs.existsSync(tscSeedLogPath(repo.root) as string)).toBe(false);
 		},
 		ONE_RUN_MS,
 	);

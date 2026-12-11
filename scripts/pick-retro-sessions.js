@@ -8,10 +8,16 @@ const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { listedSessionIds, isListedLive } = require("./lib/agent-liveness");
 const { readLiveSessionIds } = require("./lib/arbiter-core");
-const { parseOrExit, exitWith, flagValue, CliExit } = require("./lib/cli-args");
+const {
+	parseOrExit,
+	exitWith,
+	flagValue,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { streamRecords } = require("./lib/encoding-use");
 const { readSessionHead, repoRootOf } = require("./lib/session-head.js");
-const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state");
+const { findPin, isCoreHost } = require("./lib/plugin-state");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { isPrefixedPrompt } = require("./lib/loop-prompts");
 const { readSeatTranscripts } = require("./lib/project-dirs");
 const { seatsFrom } = require("./lib/seat-args");
@@ -70,7 +76,8 @@ function now() {
 	try {
 		return checkNow();
 	} catch (e) {
-		return exitWith(new CliExit(2, `${errMessage(e)}\n`));
+		writeFd(2, `${errMessage(e)}\n`);
+		return process.exit(1);
 	}
 }
 
@@ -114,7 +121,7 @@ function readSettingsAt(root, at) {
 		return settings;
 	}, undefined);
 	if (committed !== undefined) return committed;
-	return readJsonSafe(path.join(root, rel));
+	return dataOrNull(readJson(path.join(root, rel)));
 }
 
 /**
@@ -204,7 +211,7 @@ function parseArgs(argv) {
 		},
 	});
 	const refuse = (/** @type {string} */ why) =>
-		exitWith(new CliExit(2, `${why}\n\n${USAGE}\n`));
+		exitWith(usageRefusal(USAGE, why));
 
 	const t = now();
 	const start = weekStart(flagValue(flags, "--week"), t, refuse);

@@ -1,14 +1,13 @@
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
-const { withoutLateEpipe } = require("./child-failure.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { configDirFrom } = require("./config-dir.js");
 const { hostRoot } = require("./host-root.js");
 const { markersDir } = require("./marker-root.js");
 const {
 	BASIS_CLASSES,
+	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,
 	WAIT_ON,
 } = require("./gate-judge-mode.js");
@@ -147,26 +146,22 @@ const lastLine = (stderr) =>
 
 /** @type {JudgePort} */
 const launchJudge = (prompt, { boundMs, env }) =>
-	withoutLateEpipe(
-		spawnSync(
-			process.execPath,
-			[
-				LAUNCHER,
-				"judge",
-				"--config-dir",
-				configDirFrom(env.CLAUDE_CONFIG_DIR),
-				"--timeout-ms",
-				String(boundMs),
-			],
-			{
-				input: prompt,
-				encoding: "utf8",
-				env,
-				maxBuffer: CHILD_MAX_BUFFER,
-				timeout: boundMs + LAUNCHER_GRACE_MS,
-				killSignal: "SIGKILL",
-			},
-		),
+	spawnRaw(
+		process.execPath,
+		[
+			LAUNCHER,
+			"judge",
+			"--config-dir",
+			configDirFrom(env.CLAUDE_CONFIG_DIR),
+			"--timeout-ms",
+			String(boundMs),
+		],
+		{
+			input: prompt,
+			env,
+			timeout: boundMs + LAUNCHER_GRACE_MS,
+			killSignal: "SIGKILL",
+		},
 	);
 
 /**
@@ -181,7 +176,7 @@ function readJudge(body, { boundMs, env = process.env, judge = launchJudge }) {
 		return { why: `the launcher did not run: ${caught(r.error).message}` };
 	if (r.error || r.signal || r.status === JUDGE_TIMEOUT_EXIT)
 		return { why: `the judge did not answer within ${bound}` };
-	if (r.status === 2)
+	if (r.status === JUDGE_REFUSED_EXIT)
 		return { why: `the launch was refused: ${lastLine(r.stderr)}` };
 	if (r.status !== 0)
 		return {

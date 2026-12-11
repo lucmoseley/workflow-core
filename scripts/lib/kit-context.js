@@ -8,7 +8,7 @@ const { segment } = require("./review-suffix.js");
 
 /**
  * @typedef {import("./workflow-core-config.js").Module} Module
- * @typedef {import("./shell-parse.js").WalkBase & {
+ * @typedef {import("./shell-parse.js").WalkBase & import("./shell-parse.js").ParseEnv & {
  *   moduleOn: (module: Module) => boolean,
  *   treeClass: (dir: string) => "shared" | "linked" | "other" | "unknown",
  *   statKind: (p: string) => StatKind,

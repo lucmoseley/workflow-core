@@ -3,6 +3,7 @@ const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { ignoreFailure } = require("./caught.js");
 const { configDir } = require("./config-dir.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const store = require("./arbiter-store.js");
 const { holderAlive, readOwnIdentity } = require("./arbiter-proc.js");
 const { hostRoot } = require("./host-root.js");
@@ -89,24 +90,6 @@ function atomicWriteJSON(file, obj) {
 }
 
 /**
- * @param {string} file
- * @returns {Record<string, unknown>|null}
- */
-function readJSON(file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch {
-		return null;
-	}
-	try {
-		return asObject(JSON.parse(text));
-	} catch {
-		return null;
-	}
-}
-
-/**
  * @param {string} checker
  * @param {{outcome: Outcome, text?: string, finishedAt?: Date|string,
  *   durationMs?: number|null, stamp?: string|null,
@@ -157,7 +140,7 @@ function readStamps(v) {
  * @returns {Report|null}
  */
 function readReport(checker) {
-	const record = readJSON(reportFile(checker));
+	const record = asObject(dataOrNull(readJson(reportFile(checker))));
 	if (
 		!record ||
 		typeof record.checker !== "string" ||
@@ -235,7 +218,7 @@ function closeRun(checker) {
  * @returns {RunRecord|null}
  */
 function readRun(checker) {
-	const record = readJSON(runFile(checker));
+	const record = asObject(dataOrNull(readJson(runFile(checker))));
 	if (
 		!record ||
 		typeof record.pid !== "number" ||
@@ -272,7 +255,6 @@ module.exports = {
 	LONG_STALE_MS,
 	DEFAULT_STALE_MS,
 	atomicWriteJSON,
-	readJSON,
 	base,
 	slug,
 	list,

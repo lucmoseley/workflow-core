@@ -7,6 +7,7 @@ const { worktreeRoot } = require("./lib/host-root.js");
 const { coreRoot, scriptPath } = require("./lib/script-path.js");
 const { isCoreRoot } = require("./lib/core-hooks.js");
 const { caught } = require("./lib/caught.js");
+const { readText } = require("./lib/file-read.js");
 const { ghJson } = require("./lib/gh.js");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
 const { findTrackingIssue } = require("./lib/tracking-issue.js");
@@ -179,14 +180,12 @@ const SPEC = {
 			declaresTest: () => readTest().command !== null,
 			read: (side) => {
 				const at = path.join(roots[side], DOCS[side]);
-				try {
-					return fs.readFileSync(at, "utf8");
-				} catch (e) {
-					if (caught(e).code === "ENOENT") return null;
+				const got = readText(at);
+				if (got.state === "unreadable")
 					return ctx.broken(
-						`${at} could not be read (${caught(e).message}) — nothing was judged`,
+						`${at} could not be read (${got.message}) — nothing was judged`,
 					);
-				}
+				return got.state === "read" ? got.data : null;
 			},
 			exists: (side, rel) => fs.existsSync(path.join(roots[side], rel)),
 		});

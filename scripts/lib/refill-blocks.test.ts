@@ -16,6 +16,7 @@ import {
 	IDLE_PROMPT,
 } from "./loop-prompts.js";
 import { NET_PROBE_OFFLINE_LINE } from "./net-probe-fake.ts";
+import { noop } from "./noop.js";
 import { isHeld } from "./refill-block-core.js";
 import {
 	actOnBlocks,
@@ -56,7 +57,7 @@ type StepResume<C extends import("./refill-blocks.js").StepCause> =
 type SwapHold = import("./admission.js").SwapHold;
 type LimitHeld = import("./refill-limits.js").LimitHeld;
 
-const unrecorded = () => undefined;
+const unrecorded = noop;
 
 const ids = (ls: Launch[]) => ls.map((l) => l.jobId);
 

@@ -1,12 +1,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { fileThrough } = require("./file-through.js");
-const { findFiledLine } = require("./filed-line.js");
+const { fileThrough, readFilerOutcome } = require("./file-through.js");
 const { readText } = require("./file-read.js");
 const { procRoot } = require("./proc-root.mts");
 const { hostRoot } = require("./host-root.js");
 const { runCommand } = require("./run-command.js");
+const { systemctl } = require("./systemd-bins.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 
 const LOG_NAME = "wsl-compact.log";
@@ -111,7 +111,7 @@ function readProcLines(rel) {
 /** @returns {number | null | {why: string}} */
 function readLastTrim() {
 	const r = runCommand(
-		process.env.WFC_SYSTEMCTL || "systemctl",
+		systemctl(),
 		["show", "fstrim.timer", "-p", "LastTriggerUSec", "--value"],
 		{ env: { ...process.env, TZ: "UTC" } },
 	);
@@ -156,12 +156,8 @@ function fileSparseTicket(title, body, spawn) {
 		hostRoot(),
 		spawn,
 	);
-	const filed = findFiledLine(ran.stdout ?? "");
-	if (filed !== null) return filed.url;
-	const why = [ran.stderr, ran.error?.message]
-		.map((t) => (t ?? "").trim())
-		.find((t) => t !== "");
-	return { why: why ?? `file-issue.js exited ${ran.status}` };
+	const outcome = readFilerOutcome(ran);
+	return "why" in outcome ? { why: outcome.why } : outcome.url;
 }
 
 module.exports = {

@@ -9,7 +9,7 @@ import { denyOf, latchWritesOf } from "./decision-testkit.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { decide } from "./unchecked-rm.js";
 
 const FALLBACK =

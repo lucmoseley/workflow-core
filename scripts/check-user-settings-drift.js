@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
 const { worktreeRoot } = require("./lib/host-root");
 const { coreRoot } = require("./lib/script-path");
+const { configDir } = require("./lib/config-dir.js");
+const { machineMarkerPath } = require("./lib/machine-marker.js");
 const { readText } = require("./lib/file-read.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const {
@@ -19,6 +20,10 @@ const { copyBlockPattern } = require("./lib/settings-copy");
 const { trimEndRun } = require("./lib/trim-run.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
+
+/** @param {string[]} live */
+const machinePath = (live) =>
+	machineMarkerPath(path.join(...live), process.env);
 
 const JSON_BLOCK = /```json\n([\s\S]*?)\n```/;
 const COPIES = [
@@ -47,6 +52,10 @@ const SOURCED = [
 	{
 		live: ["hooks", "practice-guard.sh"],
 		source: path.join("scripts", "practice-guard.sh"),
+	},
+	{
+		live: ["hooks", "lib", "config-dir.sh"],
+		source: path.join("scripts", "lib", "config-dir.sh"),
 	},
 	{
 		live: ["practice-crafts.md"],
@@ -264,7 +273,7 @@ function compareCopy(
 	{ doc, docPath },
 	{ live, fence, missingIsDrift, ruleSectionsCut },
 ) {
-	const livePath = path.join(os.homedir(), ".claude", ...live);
+	const livePath = path.join(configDir(), ...live);
 	const name = path.basename(livePath);
 	const pattern = copyBlockPattern(name, fence);
 	const found = doc.match(pattern);
@@ -346,7 +355,7 @@ function compareSourcedFiles(ctx) {
 	const notes = [];
 	const differences = [];
 	for (const { live, source } of SOURCED) {
-		const livePath = path.join(os.homedir(), ".claude", ...live);
+		const livePath = machinePath(live);
 		const name = path.basename(livePath);
 		const want = readOrBreak(ctx, path.join(PLUGIN_ROOT, source));
 		const got = readOrBreak(ctx, livePath);
@@ -368,7 +377,7 @@ function compareSourcedFiles(ctx) {
  * @returns {{ note: string, differences: string[] }}
  */
 function compareRuleSections(ctx) {
-	const claudeMd = path.join(os.homedir(), ".claude", "CLAUDE.md");
+	const claudeMd = path.join(configDir(), "CLAUDE.md");
 	const liveText = readOrBreak(ctx, claudeMd);
 	const contract = readOrBreak(ctx, path.join(PLUGIN_ROOT, CONTRACT));
 	if (liveText === null || contract === null)
@@ -403,8 +412,7 @@ const SPEC = {
 		"node check-user-settings-drift.js [--warn] [<doc.md>] [<settings.json>]",
 	run(/** @type {Ctx} */ ctx) {
 		const { docPath, docFile, declared } = snapshotAt(ctx);
-		const settingsPath =
-			ctx.args[1] || path.join(os.homedir(), ".claude", "settings.json");
+		const settingsPath = ctx.args[1] || path.join(configDir(), "settings.json");
 
 		const { doc, docJson } = readSnapshot(ctx, { docPath, docFile, declared });
 

@@ -13,6 +13,7 @@ import {
 	runReleaseDue,
 } from "./gate-sweep.js";
 import { SINCE_SKEW_MS } from "./gh.js";
+import { noop } from "./noop.js";
 import { launchBatch } from "./refill-batch.js";
 import { decideTick, type Launch } from "./refill-decide.js";
 import { buildSizedSeat, ticked } from "./refill-loop-fixture.ts";
@@ -459,7 +460,7 @@ describe("the store across ticks and restarts", () => {
 			file,
 			runCloses: noCloses,
 			runRoot: async () => ({ stdout }),
-			log: () => undefined,
+			log: noop,
 			cadenceMs: GATE_SWEEP_MS,
 		});
 		expect(restarted.startIfDue([WFC], NOW + GATE_SWEEP_MS - 1)).toBeNull();
@@ -489,7 +490,7 @@ describe("never inside a tick", () => {
 			runCloses: noCloses,
 			runRoot: (root: string) =>
 				runCheckGates(root, { env: process.env, script }),
-			log: () => undefined,
+			log: noop,
 			cadenceMs: GATE_SWEEP_MS,
 		});
 		let done = false;
@@ -643,7 +644,7 @@ describe("a judgement refused on admission stays queued (#5125)", () => {
 			env: {},
 			run: () => ({ failed: null, out }),
 			entriesOf: () => [],
-			sessionOf: () => undefined,
+			sessionOf: noop,
 			now: () => NOW,
 		});
 		dropTried(file, r.tried, throwOnLog);
@@ -800,6 +801,53 @@ describe("a close that names a gated issue (#6539)", () => {
 		const pruned = await sweepCloses(closes([]), NOW + GATE_SWEEP_MS);
 		expect(pruned.store.pending.map((j) => j.prompt)).toEqual([
 			expect.stringMatching(/^\/triage 2046 — #516 closed/),
+		]);
+	});
+
+	it("queues no close on a Gated on: check whose reading is unchanged since its last judgement, and the reading sweep queues it once the reading moves (#7473)", async () => {
+		seed({ readings: { [`${WFC}#108`]: "first step-1 session None" } });
+		const unmoved = await sweepCloses(
+			closes([[744, [108]]]),
+			NOW,
+			envelope([buildRow(108, "first step-1 session None")]),
+		);
+		expect(unmoved.store.pending).toEqual([]);
+		expect(unmoved.lines).toEqual([]);
+		const moved = await sweepCloses(
+			closes([]),
+			NOW + GATE_SWEEP_MS,
+			envelope([buildRow(108, "first step-1 session 2026-12-10")]),
+		);
+		expect(moved.store.pending.map((j) => j.prompt)).toEqual([
+			expect.stringMatching(/^\/triage 108 — its Gated on: reading changed/),
+		]);
+	});
+
+	it("queues a close on a stored reading where check-gates.js returns no rows, the reading unknown", async () => {
+		seed({ readings: { [`${WFC}#108`]: "first step-1 session None" } });
+		const { store } = await sweepCloses(
+			closes([[744, [108]]]),
+			NOW,
+			"not json",
+		);
+		expect(store.pending.map((j) => [j.number, j.closes])).toEqual([
+			[108, [744]],
+		]);
+	});
+
+	it("still queues a close on a Gated on: gate in an unchanged repair state or with no check:", async () => {
+		seed({
+			readings: { [`${WFC}#108`]: "[DEAD]", [`${WFC}#109`]: "[NOT-STATED]" },
+			queuedAt: { [`${WFC}#108`]: NOW, [`${WFC}#109`]: NOW },
+		});
+		const { store } = await sweepCloses(
+			closes([[744, [108, 109]]]),
+			NOW,
+			envelope([buildRow(108, "", "DEAD"), buildRow(109, "", "NOT-STATED")]),
+		);
+		expect(store.pending.map((j) => [j.number, j.closes])).toEqual([
+			[108, [744]],
+			[109, [744]],
 		]);
 	});
 

@@ -38,7 +38,7 @@ const CARD_ID = /^[a-z0-9][a-z0-9-]*$/;
  */
 function decide(command, ctx) {
 	/** @type {Run} */
-	const run = { parsed: parseCommand(command, [], ctx.vars), ctx };
+	const run = { parsed: parseCommand(command, ctx.vars), ctx };
 	return (
 		walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
 			...ctx,

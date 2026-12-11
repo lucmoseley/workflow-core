@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { gitleaksBin } = require("./gitleaks-bin.mts");
 const path = require("node:path");
 const {
 	commitRoute,
@@ -132,7 +133,7 @@ const GITLEAKS_STAGED = ["git", "--staged", "--redact"];
  * @returns {RowResult}
  */
 function replayScan(ctx) {
-	const bin = ctx.env.WFC_GITLEAKS || "gitleaks";
+	const bin = gitleaksBin(ctx.env);
 	const r = spawnSync(bin, GITLEAKS_STAGED, {
 		cwd: ctx.cwd,
 		env: ctx.env,

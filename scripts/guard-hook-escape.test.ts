@@ -85,6 +85,44 @@ describe("an escape set behind eval (#6785)", () => {
 	});
 });
 
+describe("an escape set by a mapfile -C callback (#7555)", () => {
+	it.each([
+		'mapfile -C "export WFC_ALLOW_BRANCH=1;:" -c1 <<<a; git commit',
+		"readarray -t -C'export WFC_ALLOW_BRANCH=1;:' a <<<a",
+		'builtin mapfile -tC "export WFC_ALLOW_BRANCH" a <<<a',
+	])("refuses %j's callback as code run in the current shell", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it.each([
+		'mapfile -C "$X" a <<<a',
+		"mapfile -t -C export -c1 <<<WFC_ALLOW_BRANCH=1; git commit",
+		"mapfile -t -C 'declare -x' a < f",
+	])(
+		"passes %j, whose callback text or input line it cannot read, recorded as unjudged",
+		(command) => {
+			expect(emission(command)).toBeNull();
+			expect(readFailOpenLog(config, dir)).toContain("went unjudged");
+		},
+	);
+
+	it("passes a -C after the options end, logging nothing", () => {
+		expect(
+			emission('mapfile -- -C "export WFC_ALLOW_BRANCH=1;:" a'),
+		).toBeNull();
+		expect(fs.existsSync(failOpenLogPath(config, dir))).toBe(false);
+	});
+});
+
+describe("an escape in a script bash reads from a pipe or /dev/stdin (#7530)", () => {
+	it.each([
+		"cat <<END | bash\nWFC_ALLOW_BRANCH=1 git commit\nEND",
+		"bash /dev/stdin <<END\nWFC_ALLOW_BRANCH=1 git commit\nEND",
+	])("refuses %j as it refuses bash <<END", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+});
+
 describe("an escape inside a double-quoted substitution (#6789)", () => {
 	it("refuses the substitution's run and passes the plain quoted text", () => {
 		expect(

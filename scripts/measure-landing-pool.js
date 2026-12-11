@@ -2,14 +2,20 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { parseOrCode } = require("./lib/cli-args.js");
+const {
+	CliExit,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const { now } = require("./lib/clock.js");
 const { commitSha } = require("./lib/commit-sha.js");
 const { SHORT_SHA, execGit, gitCommonDir, gitOrNull } = require("./lib/git.js");
 const { readJsonl } = require("./lib/jsonl.js");
 const { isAncestor } = require("./lib/lander-git.js");
 const { landerLog, parseStartedCode } = require("./lib/lander-start.js");
-const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state.js");
+const { findPin, isCoreHost } = require("./lib/plugin-state.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { queueLogFile, readQueueRows } = require("./lib/queue-log.js");
 const { readAdopterCheckouts } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
@@ -135,7 +141,7 @@ function parseJsonOrNull(text) {
  */
 function readCarriedSince(root, carry) {
 	const file = path.join(root, SETTINGS);
-	const pin = pinRef(readJsonSafe(file));
+	const pin = pinRef(dataOrNull(readJson(file)));
 	if (pin === null) return { why: "it has no workflow-core pin" };
 	const current = carry(pin);
 	if ("unread" in current)
@@ -353,34 +359,28 @@ function countReaps(home, since) {
 /**
  * @param {string} home
  * @param {string} since
- * @returns {{data: object, lines: string[]}|string}
+ * @returns {{data: object, lines: string[]}|InstanceType<typeof CliExit>}
  */
 const readReaps = (home, since) =>
 	ISO_TIME_RE.test(since)
 		? countReaps(home, Date.parse(since))
-		: buildIsoRefusal("since", since);
-
-/** @param {string} text */
-const refuse = (text) => {
-	writeFd(2, `${text}\n`);
-	return 2;
-};
+		: usageRefusal(USAGE, buildIsoRefusal("since", since));
 
 /**
  * @param {string|undefined} command
  * @param {string|true|undefined} ref
  * @param {string} home
  * @param {string} since
- * @returns {{data: object, lines: string[]}|string}
+ * @returns {{data: object, lines: string[]}|InstanceType<typeof CliExit>|string}
  */
 function readPooled(command, ref, home, since) {
 	const w = windowOf({ since }, now());
-	if (typeof w === "string") return w;
+	if (typeof w === "string") return usageRefusal(USAGE, w);
 	const core = repoRoot();
 	if (core === null || !isCoreHost(core))
 		return "measure-landing-pool.js runs in workflow-core: it reads its release tags.";
 	if (typeof ref !== "string")
-		return `${command} needs --carrying <sha>\n\n${USAGE}`;
+		return usageRefusal(USAGE, `${command} needs --carrying <sha>`);
 	const sha = commitSha(core, ref);
 	if (sha === null) return `${ref} names no commit in ${core}`;
 	const carry = buildTagCarrier(core, sha);
@@ -399,13 +399,17 @@ function main(argv) {
 	const { command, flags } = parsed;
 	const since = flags["--since"];
 	if (typeof since !== "string")
-		return refuse(`--since is required\n\n${USAGE}`);
+		return printExit(usageRefusal(USAGE, "--since is required"));
 	const home = homeDir();
 	const out =
 		command === "reaps"
 			? readReaps(home, since)
 			: readPooled(command, flags["--carrying"], home, since);
-	if (typeof out === "string") return refuse(out);
+	if (out instanceof CliExit) return printExit(out);
+	if (typeof out === "string") {
+		writeFd(2, `${out}\n`);
+		return 1;
+	}
 	writeFd(
 		1,
 		flags["--json"]

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import {
 	ghRuns,
 	parseCommand,
@@ -251,7 +251,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 
 	it("walks a -c string's moves when its word starts unquoted (#6530)", () => {
 		const command = `flock /l -c cd' /a; '"x\ngh x"`;
-		expect(parseCommand(command, [], {}).segments).toHaveLength(1);
+		expect(parseCommand(command, {}).segments).toHaveLength(1);
 		expect(runDirs(command)?.at(-1)).toEqual(["/a"]);
 	});
 
@@ -715,6 +715,41 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		]);
 	});
 
+	it.each([
+		[["sh", "-c", "find . -exec tsc \\;"], [["tsc"]]],
+		[
+			["sh", "-c", "find . -exec tsc \\; -exec rm {} \\;"],
+			[["tsc"], ["rm", "{}"]],
+		],
+		[["flock", "l", "-c", "find . -exec tsc \\;"], [["tsc"]]],
+		[["watch", "find . -exec tsc \\;"], [["tsc"]]],
+	])(
+		"ends an argv's script find -exec at its \\;, %j (#7495)",
+		(argv, runs) => {
+			expect(
+				unwrapArgv(argv)
+					.slice(1)
+					.map((r) => r.words),
+			).toEqual(runs);
+		},
+	);
+
+	it("keeps an argv's \\; word as written, ending no find -exec (#7495)", () => {
+		const argv = ["find", ".", "-exec", "tsc", "\\;"];
+		expect(unwrapArgv(argv).map((r) => r.words)).toEqual([argv]);
+	});
+
+	it("decodes a backslash in an argv's script word as the shell would (#7495)", () => {
+		expect(unwrapArgv(["sh", "-c", "cd a\\ b && tsc"])[0]?.words).toEqual([
+			"cd",
+			"a b",
+		]);
+	});
+
+	it("keeps a backslash in an argv's own word as written (#7495)", () => {
+		expect(unwrapArgv(["npx", "t\\sc"])[0]?.words).toEqual(["npx", "t\\sc"]);
+	});
+
 	it("moves an argv's find -execdir to the parent of a $ start dir (#7256)", () => {
 		const runs = unwrapArgv(["find", "$D/y", "-execdir", "tsc", ";"]);
 		expect(tscDirs(runs)).toContainEqual(["$D"]);
@@ -840,7 +875,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	});
 
 	it("unwraps the words once, however often it is asked", () => {
-		const parsed = parseCommand(`flock /l -c 'cd /a; gh x'`, [], {});
+		const parsed = parseCommand(`flock /l -c 'cd /a; gh x'`, {});
 		walkCommands(
 			parsed,
 			(cmd) => {
@@ -857,7 +892,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 describe("Command.runs — a -c string's cds stand its commands where the walk would (#5082)", () => {
 	const isDir = (p: string) => p === "/h" || p === "/a";
 	const eachRun = (command: string) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		const out: string[][] = [];
 		walkCommands(
 			parsed,
@@ -905,7 +940,7 @@ describe("Command.runs — a -c string's cds stand its commands where the walk w
 
 describe("ghRuns — each gh call a command runs, its echoed text and cwd (#6663)", () => {
 	const eachGh = (command: string) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		const out: {
 			args: string[];
 			repo: string | null;

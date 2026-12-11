@@ -68,7 +68,7 @@ function refusal({ spent, cap, day }, echoed, ctx) {
  * @returns {Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	/** @type {Decision | null} */
 	let verdict = null;
 	const firesOf = perCommand(sweepFires);

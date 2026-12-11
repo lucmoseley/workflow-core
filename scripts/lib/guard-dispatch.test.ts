@@ -30,6 +30,7 @@ import { shellQuote } from "./sh-quote.mts";
 
 const require = createRequire(import.meta.url);
 // #6718
+const shellParse: typeof import("./shell-parse.js") = require("./shell-parse.js");
 const {
 	memoScriptParse,
 }: typeof import("./script-parse-memo.mts") = require("./script-parse-memo.mts");
@@ -158,6 +159,70 @@ describe("the merge (vendor §PreToolUse decision control)", () => {
 			updatedInput: { command: "ls -a" },
 			additionalContext: "note\n\nr says",
 		});
+	});
+});
+
+describe("a refused Bash call that chains several commands (#7513)", () => {
+	const notice =
+		"Nothing in this command ran: the refusal dropped all of it, the steps no guard named included. Rerun those too, not just the corrected step.";
+	const refusing = [buildCore("a", answers({ deny: "why a" }))];
+	const pre = (command: string, over: Record<string, unknown> = {}) =>
+		buildPayload({
+			hook_event_name: "PreToolUse",
+			tool_input: { command },
+			...over,
+		});
+
+	it.each([
+		["an && chain", "python3 edit.py && npx biome check --write a.ts"],
+		["a substitution beside a chained step", "cd x && echo $(date)"],
+		["a ; list", "cd x; git commit -m m"],
+		["a pipeline", "git log | head"],
+	])("says nothing in %s ran", (_, command) => {
+		expect(run(refusing, { p: pre(command) })?.permissionDecisionReason).toBe(
+			`why a\n\n${notice}`,
+		);
+	});
+
+	it("adds it once beneath every core's refusal", () => {
+		expect(
+			run([...refusing, buildCore("b", answers({ deny: "why b" }))], {
+				p: pre("a && b"),
+			})?.permissionDecisionReason,
+		).toBe(`why a\n\nwhy b\n\n${notice}`);
+	});
+
+	it.each([
+		["a lone command", pre("npx biome check a.ts"), "Bash"],
+		["a lone command with a substitution", pre("echo $(date)"), "Bash"],
+		["a heredoc body", pre("python3 - <<EOF\na; b\nEOF"), "Bash"],
+		[
+			"a PostToolUse block",
+			pre("a && b", { hook_event_name: "PostToolUse" }),
+			"Bash",
+		],
+		["a tool other than Bash", pre("a && b", { tool_name: "Write" }), "Write"],
+	])("leaves %s's refusal as written", (_, p, tools) => {
+		const core = buildCore("a", answers({ deny: "why a" }), { tools });
+		expect(run([core], { p })?.permissionDecisionReason).toBe("why a");
+	});
+
+	it("says it where the command will not parse", () => {
+		vi.spyOn(shellParse, "countSteps").mockImplementation(() => {
+			throw new Error("unparseable");
+		});
+		expect(
+			run(refusing, { p: pre("npx biome check a.ts") })
+				?.permissionDecisionReason,
+		).toBe(`why a\n\n${notice}`);
+	});
+
+	it("leaves a chained call no core refused alone", () => {
+		expect(
+			run([buildCore("a", answers({ context: "note" }))], {
+				p: pre("a && b"),
+			}),
+		).toEqual({ additionalContext: "note" });
 	});
 });
 

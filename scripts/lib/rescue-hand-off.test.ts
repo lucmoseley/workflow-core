@@ -163,7 +163,8 @@ describe("hand-off (#2659)", () => {
 			stoppedSession();
 			fs.rmSync(path.join(plan(), "jobs"), { recursive: true });
 			const r = await handOff(["--session", SID]);
-			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("has no jobs/ directory");
+			expect(r.status).toBe(1);
 			expect(commented()).toBe(false);
 		});
 	});
