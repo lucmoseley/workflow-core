@@ -21,7 +21,7 @@ const {
 } = require("./lib/container-retag.mts");
 const {
 	censusRefusal,
-	readExpiredRows,
+	readCensusExpiry,
 	hasCensusLine,
 } = require("./lib/census-digest.js");
 const {
@@ -336,12 +336,12 @@ function checkNoOpenChildOrFail(repo, n) {
  */
 function checkCensusOrFail(comment, issue, n) {
 	if (hasCensusLine(comment)) return;
-	checkRefusalOrFail("census", n, () => {
-		const rows = readExpiredRows(worktreeRoot(), n, {
-			since: issue.createdAt,
-		});
-		return rows.length > 0 ? censusRefusal(n, rows) : "";
-	});
+	checkRefusalOrFail("census", n, () =>
+		censusRefusal(
+			n,
+			readCensusExpiry(worktreeRoot(), n, { since: issue.createdAt }),
+		),
+	);
 }
 
 /**
