@@ -159,7 +159,7 @@ Outside it: a test that reads a fixture's or shipped file's frontmatter by hand 
 
 ### §LG19 · A bash command line is split, in Python, through the one splitter — **hard**
 
-**Every code kind, in Python.** Code that reads the commands inside a bash command line calls `commands` in `scripts/lib/shell_words.py` or a helper the Primitives row names there, which hand back the JS reader's answer through `scripts/lib/shell-bridge.mts`. Its own split on `;`, `&&` or `|`, its own quote or heredoc tracking, or its own wrapper-stepping or git-global-option-stepping list is the breach (#7449, #7805).
+**Every code kind, in Python.** Code that reads the commands inside a bash command line calls `commands` in `scripts/lib/shell_words.py` or a helper the Primitives row names there. Its own split on `;`, `&&` or `|`, its own quote or heredoc tracking, or its own wrapper-stepping or git-global-option-stepping list is the breach (#7449, #7805).
 
 Outside it: a regex searched over the whole command text that splits nothing, such as `scripts/measure-docmap-bookkeeping/scan_arbiter.py`'s.
 
