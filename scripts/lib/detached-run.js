@@ -57,7 +57,7 @@ function isRunRecord(v) {
 }
 
 /** @returns {import("./keyed-ledger.mts").Ledger<RunRecord>} */
-const ledger = () => ({
+const buildRunLedger = () => ({
 	file: runPath(),
 	isRow: isRunRecord,
 	keyOf: (row) => row.job,
@@ -94,7 +94,7 @@ function deathCount(prior, graceMs, now) {
  * @returns {RunRecord}
  */
 function openRun(job, now = Date.now()) {
-	return updateLedger(ledger(), (rows) => {
+	return updateLedger(buildRunLedger(), (rows) => {
 		const prior = rows[job];
 		const priorFinish = prior?.finishedAt || prior?.lastFinishedAt;
 		const { deaths, openedSince } = deathCount(prior, INFLIGHT_MS, now);
@@ -123,7 +123,7 @@ function closeRun(record, outcome) {
 		ok: outcome.ok,
 	};
 	if (outcome.error) closed.error = outcome.error;
-	updateLedger(ledger(), () => closed);
+	updateLedger(buildRunLedger(), () => closed);
 }
 
 /**
