@@ -156,7 +156,7 @@ function appendMapLine(repo, map, n, decision) {
 
 /** @typedef {import("./lib/tracker-ops.js").Issue} Issue */
 
-const ANSWERED_ROUND = /\banswered Round\b|\bQ\d+ \([A-Z]\)/;
+const ANSWERED_ROUND = /\banswered Round\b|(?<!#\d+ )\bQ\d+ \([A-Z]\)/;
 const REGISTER_CITED = /\bR[1-9]\d*\b|^[ \t]*\**Rulings:\**[ \t]*none\b/m;
 
 /**
