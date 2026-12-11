@@ -328,6 +328,27 @@ describe("bare pins — the hunk digest", () => {
 		expect(r.out).toContain("no bare pin matches it");
 	});
 
+	it("refuses to anchor a pin whose cited lines are all blank, naming the repin", () => {
+		track("lib/a.ts", "const x = 1;\n\nconst y = 2;\n");
+		doc("Rule — `lib/a.ts:2`\n");
+		const r = run("--review");
+		expect(r.out).toContain("refused lib/a.ts:2");
+		expect(readAnchors()).toEqual({});
+		expect(run().out).toContain("UNANCHORED");
+	});
+
+	it("keeps a pin's last anchor when its lines turn blank, so MOVED still fires", () => {
+		track("lib/a.ts", "const x = 1;\nconst y = 2;\n");
+		doc("Rule — `lib/a.ts:2`\n");
+		run("--review");
+		const was = readAnchors()["lib/a.ts:2"];
+		track("lib/a.ts", "const x = 1;\n\nconst y = 2;\n");
+		run("--review", "lib/a.ts:2");
+		run("--review");
+		expect(readAnchors()["lib/a.ts:2"]).toBe(was);
+		expect(run().out).toContain("MOVED");
+	});
+
 	it("never anchors a quotation-paired pin, which is verified verbatim instead", () => {
 		track("lib/a.ts", SUBJECT);
 		doc('Rule — `lib/a.ts:2-4` *"the quoted sentence lives here"*\n');
