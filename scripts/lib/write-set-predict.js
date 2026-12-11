@@ -1,3 +1,5 @@
+const crypto = require("node:crypto");
+const fs = require("node:fs");
 const cache = require("./write-set-cache");
 const { requiredGroup } = require("./regex-group.mts");
 
@@ -131,6 +133,19 @@ function predict(issue, tracked) {
 	};
 }
 
+const RULE_HASH = crypto
+	.createHash("sha256")
+	.update(fs.readFileSync(__filename))
+	.digest("hex");
+
+// #7501
+/** @param {Issue} issue */
+const predictKey = (issue) =>
+	crypto
+		.createHash("sha256")
+		.update(`${RULE_HASH}\n${issue?.title ?? ""}`)
+		.digest("hex");
+
 /** @param {string} root @param {Issue} issue @param {Tracked} tracked */
 function storeProvisional(root, issue, tracked) {
 	if (typeof issue?.number !== "number")
@@ -155,6 +170,7 @@ function storeProvisional(root, issue, tracked) {
 		predictedSize: p.predictedSize,
 		gist: issue?.title ? String(issue.title) : null,
 		provisional: true,
+		predictKey: predictKey(issue),
 	});
 	return r.ok ? { ok: true, entry: r.entry } : { ok: false, why: r.error };
 }
@@ -163,5 +179,6 @@ module.exports = {
 	DOC_MAP_HINT,
 	pathsNamedIn,
 	predict,
+	predictKey,
 	storeProvisional,
 };

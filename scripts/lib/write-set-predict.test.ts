@@ -10,6 +10,7 @@ import {
 	DOC_MAP_HINT,
 	pathsNamedIn,
 	predict,
+	predictKey,
 	storeProvisional,
 } from "./write-set-predict.js";
 
@@ -227,6 +228,11 @@ describe("storeProvisional", () => {
 		const e = present(readEntry(root, 7));
 		expect(e.sizeBand).toBeNull();
 		expect(e.predictedSize).toBe("small");
+	});
+
+	it("stores the key of the rule and title it was derived under (#7501)", () => {
+		storeProvisional(root, issue, buildTracked(REPO));
+		expect(present(readEntry(root, 7)).predictKey).toBe(predictKey(issue));
 	});
 
 	it("uses the title as the gist, which is the only one available unread", () => {
