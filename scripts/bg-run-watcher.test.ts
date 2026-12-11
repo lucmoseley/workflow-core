@@ -184,7 +184,8 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 		}
 
 		const relaunch = second;
-		if (relaunch && relaunch.exitCode === null) await exitCodeOf(relaunch);
+		if (relaunch && relaunch.exitCode === null && relaunch.signalCode === null)
+			await exitCodeOf(relaunch);
 	});
 
 	it("records nothing against a relaunch that republishes between the old watcher's token check and its record (#1352)", async () => {
