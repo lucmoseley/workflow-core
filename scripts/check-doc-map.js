@@ -126,7 +126,7 @@ const generatorCommand = (name) =>
  * @typedef {{
  *   ctx: Ctx,
  *   root: string,
- *   underRoot: (p: string) => string,
+ *   underMaterialisedTree: (p: string) => string,
  *   mapPath: string,
  *   dataDir: string,
  *   text: string,
@@ -220,15 +220,17 @@ const splitByGrace = (items, dateItem) => {
 function resolveLocations(ctx) {
 	const rootFlag = ctx.value("--root");
 	const materialisedTree = rootFlag ? path.resolve(rootFlag) : null;
-	const underRoot = (/** @type {string} */ p) =>
+	const underMaterialisedTree = (/** @type {string} */ p) =>
 		materialisedTree && !path.isAbsolute(p)
 			? path.join(materialisedTree, p)
 			: p;
 
 	const mapArg = ctx.args[0] || "docs/doc-map.md";
-	const mapPath = underRoot(mapArg);
-	const dataDir = underRoot(ctx.value("--data-dir", path.dirname(mapArg)));
-	return { materialisedTree, underRoot, mapPath, dataDir };
+	const mapPath = underMaterialisedTree(mapArg);
+	const dataDir = underMaterialisedTree(
+		ctx.value("--data-dir", path.dirname(mapArg)),
+	);
+	return { materialisedTree, underMaterialisedTree, mapPath, dataDir };
 }
 
 /**
@@ -271,12 +273,12 @@ function readMap(ctx, mapPath) {
 
 /**
  * @param {Ctx} ctx
- * @param {{ dataDir: string, underRoot: (p: string) => string }} where
+ * @param {{ dataDir: string, underMaterialisedTree: (p: string) => string }} where
  */
-function readClassSidecar(ctx, { dataDir, underRoot }) {
+function readClassSidecar(ctx, { dataDir, underMaterialisedTree }) {
 	const inDataDir = path.join(dataDir, CLASSES_FILE);
 	const candidates = [
-		...new Set([inDataDir, underRoot(`docs/${CLASSES_FILE}`)]),
+		...new Set([inDataDir, underMaterialisedTree(`docs/${CLASSES_FILE}`)]),
 	];
 	const classesFile = candidates.find((f) => fs.existsSync(f)) || inDataDir;
 	let classesText;
@@ -775,13 +777,16 @@ function checkLineLocators(r, { restatementData, figures }) {
  * @returns {{ entry: string, path: string, phrase: string }[]}
  */
 function collectDeadAnchors(r, { id, item }, anchorFileText) {
-	const { allTracked, underRoot } = r;
+	const { allTracked, underMaterialisedTree } = r;
 	if (typeof item.locator !== "string" || !item.locator.includes('"'))
 		return [];
 	const [file, other] = allTracked.filter(citationMatcher(item.path));
 	if (file === undefined || other !== undefined) return [];
 	if (!anchorFileText.has(file))
-		anchorFileText.set(file, fs.readFileSync(underRoot(file), "utf8"));
+		anchorFileText.set(
+			file,
+			fs.readFileSync(underMaterialisedTree(file), "utf8"),
+		);
 	const body = /** @type {string} */ (anchorFileText.get(file));
 	const quoted = /"([^"]+)"/g;
 	/** @type {{ entry: string, path: string, phrase: string }[]} */
@@ -823,7 +828,7 @@ function checkDeadAnchors(r, restatementData) {
 
 /** @param {Run} r */
 function readCitingFiles(r) {
-	const { classesJson, allTracked, underRoot } = r;
+	const { classesJson, allTracked, underMaterialisedTree } = r;
 	const refExempt = Object.entries(classesJson)
 		.filter(
 			([, v]) => /** @type {{ class?: unknown }} */ (v)?.class === BINARY_CLASS,
@@ -838,7 +843,7 @@ function readCitingFiles(r) {
 			continue;
 		let body;
 		try {
-			body = fs.readFileSync(underRoot(file), "utf8");
+			body = fs.readFileSync(underMaterialisedTree(file), "utf8");
 		} catch {
 			continue;
 		}
@@ -2022,18 +2027,18 @@ runCheck({
 /** @param {Ctx} ctx */
 function runChecks(ctx) {
 	const root = process.cwd();
-	const { materialisedTree, underRoot, mapPath, dataDir } =
+	const { materialisedTree, underMaterialisedTree, mapPath, dataDir } =
 		resolveLocations(ctx);
 	skipOnConflict(ctx, root);
 	const { text, stamp, entries } = readMap(ctx, mapPath);
 	primeHeadReads(root, mapPath, markFileIn(dataDir));
-	const sidecar = readClassSidecar(ctx, { dataDir, underRoot });
+	const sidecar = readClassSidecar(ctx, { dataDir, underMaterialisedTree });
 	const { allTracked, resolvable } = walkTree(ctx, root, materialisedTree);
 	/** @type {Run} */
 	const r = {
 		ctx,
 		root,
-		underRoot,
+		underMaterialisedTree,
 		mapPath,
 		dataDir,
 		text,

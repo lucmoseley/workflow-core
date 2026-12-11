@@ -15,7 +15,7 @@
 	"scripts/check-ci-status.js": "51a5d6e1f2847f9c",
 	"scripts/check-citation-tracker.js": "da0201f68a63652b",
 	"scripts/check-digest-version.js": "0bc9bb21dd3607ee",
-	"scripts/check-doc-map.js": "d58fe7b8b370f75f",
+	"scripts/check-doc-map.js": "3290c12143bde31b",
 	"scripts/check-gate-switches.js": "8f603b8cada46cf1",
 	"scripts/check-guard-registry.js": "caccccd03ea39a62",
 	"scripts/check-harness-canary.js": "09630bebfaead999",
