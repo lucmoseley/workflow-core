@@ -100,7 +100,11 @@ function readComments(repo: string, n: number): Comment[] {
 	);
 }
 
-function closedIssues(repo: string, since: string, until: string | null) {
+function closedIssues(
+	repo: string,
+	since: string,
+	until: string | null,
+): Closed[] {
 	return objectsIn(
 		ghIssueListAll("closed issues", [
 			"--repo",
@@ -115,7 +119,7 @@ function closedIssues(repo: string, since: string, until: string | null) {
 	).map((r) => ({
 		number: Number(r.number),
 		closedAt: stringOrEmpty(r.closedAt),
-	})) as Closed[];
+	}));
 }
 
 function commentBody(l: LedgerLine): string | null {
@@ -326,9 +330,8 @@ function apply(arg: string, flags: Flags): number {
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
 	writeTexts(root, w.texts);
 	fs.rmSync(batchFile(d.file), { force: true });
-	const unconfirmed = (plan.drafts ?? []).flatMap((x, i) =>
-		x.confirmed ? [] : [w.ids[i]],
-	);
+	const drafts = plan.drafts ?? [];
+	const unconfirmed = w.ids.filter((_, i) => drafts[i]?.confirmed === false);
 	io.out(
 		`Wrote ${w.ids.join(", ") || "no entries"} and moved the watermark.\n${unconfirmed.length > 0 ? `Unconfirmed, for the founder's next round: ${unconfirmed.join(", ")}.\n` : ""}`,
 	);

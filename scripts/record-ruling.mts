@@ -37,7 +37,7 @@ import {
 	recordPaid,
 	type Want,
 } from "./lib/rulings-owed.mts";
-import { ID } from "./lib/rulings-paths.js";
+import { ID } from "./lib/rulings-paths.mts";
 import {
 	type Draft,
 	type Plan,
@@ -58,7 +58,7 @@ const USAGE = `usage:
   node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--verbatim "<his words>"] [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes R<n> | --reverses R<n>] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes R<n>] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
-  node ${SELF} <n> [--question <q>] --confirm R<n>,… [--class-of R<n>=binding|evidence,…] [--reject R<n>,…]`;
+  node ${SELF} <n> --question <q> --confirm R<n>,… [--class-of R<n>=binding|evidence,…] [--reject R<n>,…]`;
 
 const FLAGS = {
 	"--question": "value",
@@ -468,6 +468,10 @@ function plan(flags: Flags, newKeys: string[], texts: Texts) {
 	const built: Built = confirming
 		? { plan: buildConfirm(flags, faults), retire: null, pending: false }
 		: buildWrite(flags, newKeys, faults, localDate(new Date(now())));
+	if (confirming && !owesFounder(flags))
+		faults.push(
+			"--confirm and --reject record his answer: name the owed round or GitHub question it answers with --question <q>",
+		);
 	faults.push(...buildFaults(flags, texts, built.retire));
 	if (faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);

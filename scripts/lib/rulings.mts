@@ -6,8 +6,7 @@ import { parseJsonl } from "./jsonl.js";
 import { withoutFences } from "./markdown-fence.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 
-import { DATE, ID, REGISTER_REL } from "./rulings-paths.js";
-export const KEYS_REL = ".claude/rulings/keys.json";
+import { DATE, ID, KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
 
 // guess, #7728
 export const OVERSIZE_ENTRIES = 600;
@@ -127,72 +126,84 @@ const keysOf = (row: Record<string, unknown>) =>
 
 type Row = Record<string, unknown>;
 
-const ENTRY_RULES: [(row: Row) => boolean, string | ((row: Row) => string)][] =
+type Rule = [(row: Row) => boolean, string | ((row: Row) => string)];
+
+const DRAFT_RULES: Rule[] = [
 	[
-		[(r) => isMatching(r.id, ID), "id must be R<n>"],
-		[
-			(r) => KINDS.includes(String(r.kind)),
-			`kind must be one of ${KINDS.join(", ")}`,
-		],
-		[
-			(r) => CLASSES.includes(String(r.class)),
-			`class must be one of ${CLASSES.join(", ")}`,
-		],
-		[
-			(r) => STATUSES.includes(String(r.status)),
-			`status must be one of ${STATUSES.join(", ")}`,
-		],
-		[(r) => isText(r.statement), "statement must be non-empty text"],
-		[(r) => isText(r.source), "source must be non-empty text"],
-		[(r) => isMatching(r.date, DATE), "date must be YYYY-MM-DD"],
-		[
-			(r) => typeof r.confirmed === "boolean",
-			"confirmed must be true or false",
-		],
-		[(r) => isWords(r.governs), "governs must be a list of paths"],
-		[(r) => isWords(r.keys), "keys must be a list of keys"],
-		[
-			(r) => r.verbatim === undefined || isText(r.verbatim),
-			"verbatim must be non-empty text",
-		],
-		[
-			(r) => r.kind !== "ruling" || WORDS_KINDS.includes(String(r.wordsKind)),
-			`wordsKind must be one of ${WORDS_KINDS.join(", ")}`,
-		],
-		[
-			(r) => r.kind !== "delegated" || r.class === "evidence",
-			"a delegated entry is always class evidence",
-		],
-		[
-			(r) => r.kind !== "delegated" || r.wordsKind === undefined,
-			"a delegated entry carries no wordsKind",
-		],
-		[
-			(r) => r.kind !== "delegated" || keysOf(r).length === 0,
-			"a delegated entry carries no keys",
-		],
-		[
-			(r) => !isRetired(r) || isMatching(r.supersededBy, ID),
-			(r) => `a ${String(r.status)} entry names its successor in supersededBy`,
-		],
-		[
-			(r) => isRetired(r) || r.supersededBy === undefined,
-			(r) => `a ${String(r.status)} entry carries no supersededBy`,
-		],
-		[
-			(r) =>
-				r.replaces === undefined ||
-				(isObject(r.replaces) &&
-					isMatching(r.replaces.id, ID) &&
-					RETIRING.includes(String(r.replaces.as))),
-			"replaces names the entry it retires and how: {id: R<n>, as: superseded|reversed}",
-		],
-	];
+		(r) => KINDS.includes(String(r.kind)),
+		`kind must be one of ${KINDS.join(", ")}`,
+	],
+	[
+		(r) => CLASSES.includes(String(r.class)),
+		`class must be one of ${CLASSES.join(", ")}`,
+	],
+	[(r) => isText(r.statement), "statement must be non-empty text"],
+	[(r) => isText(r.source), "source must be non-empty text"],
+	[(r) => isMatching(r.date, DATE), "date must be YYYY-MM-DD"],
+	[(r) => typeof r.confirmed === "boolean", "confirmed must be true or false"],
+	[(r) => isWords(r.governs), "governs must be a list of paths"],
+	[(r) => isWords(r.keys), "keys must be a list of keys"],
+	[
+		(r) => r.verbatim === undefined || isText(r.verbatim),
+		"verbatim must be non-empty text",
+	],
+	[
+		(r) => r.kind !== "ruling" || WORDS_KINDS.includes(String(r.wordsKind)),
+		`wordsKind must be one of ${WORDS_KINDS.join(", ")}`,
+	],
+	[
+		(r) => r.kind !== "delegated" || r.class === "evidence",
+		"a delegated entry is always class evidence",
+	],
+	[
+		(r) => r.kind !== "delegated" || r.wordsKind === undefined,
+		"a delegated entry carries no wordsKind",
+	],
+	[
+		(r) => r.kind !== "delegated" || keysOf(r).length === 0,
+		"a delegated entry carries no keys",
+	],
+	[
+		(r) =>
+			r.replaces === undefined ||
+			(isObject(r.replaces) &&
+				isMatching(r.replaces.id, ID) &&
+				RETIRING.includes(String(r.replaces.as))),
+		"replaces names the entry it retires and how: {id: R<n>, as: superseded|reversed}",
+	],
+];
+
+const ENTRY_RULES: Rule[] = [
+	[(r) => isMatching(r.id, ID), "id must be R<n>"],
+	[
+		(r) => STATUSES.includes(String(r.status)),
+		`status must be one of ${STATUSES.join(", ")}`,
+	],
+	...DRAFT_RULES,
+	[
+		(r) => !isRetired(r) || isMatching(r.supersededBy, ID),
+		(r) => `a ${String(r.status)} entry names its successor in supersededBy`,
+	],
+	[
+		(r) => isRetired(r) || r.supersededBy === undefined,
+		(r) => `a ${String(r.status)} entry carries no supersededBy`,
+	],
+];
+
+const faultsOf = (rules: readonly Rule[], row: Row): string[] =>
+	rules.flatMap(([holds, said]) =>
+		holds(row) ? [] : [typeof said === "string" ? said : said(row)],
+	);
+
+export const draftFaults = (row: Row): string[] => faultsOf(DRAFT_RULES, row);
+
+export const isDraftEntry = (
+	row: Row,
+): row is Row & Omit<Entry, "id" | "status" | "supersededBy"> =>
+	draftFaults(row).length === 0;
 
 const entryFaults = (row: Row, keys: Record<string, string[]>): string[] => [
-	...ENTRY_RULES.flatMap(([holds, said]) =>
-		holds(row) ? [] : [typeof said === "string" ? said : said(row)],
-	),
+	...faultsOf(ENTRY_RULES, row),
 	...keysOf(row)
 		.filter((k) => !(k in keys))
 		.map((k) => `key ${k} is not in ${KEYS_REL}`),

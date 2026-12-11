@@ -7,7 +7,7 @@ import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl, readJsonl } from "./jsonl.js";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { digestOf, type Register } from "./rulings.mts";
-import { owedFile, owedStore } from "./rulings-paths.js";
+import { owedFile, owedStore } from "./rulings-paths.mts";
 
 const PAID_LEDGER = "rulings-paid.jsonl";
 
@@ -143,14 +143,8 @@ export function paidSources(root?: string): Set<string> {
 	);
 }
 
-interface Turn {
-	type?: unknown;
-	isSidechain?: unknown;
-	message?: { content?: unknown };
-}
-
-const textOf = (rec: Turn): string[] => {
-	const content = rec.message?.content;
+const textOf = (rec: Record<string, unknown>): string[] => {
+	const content = isObject(rec.message) ? rec.message.content : undefined;
 	if (!Array.isArray(content)) return [];
 	return content.flatMap((p) =>
 		isObject(p) && p.type === "text" && typeof p.text === "string"
@@ -160,7 +154,7 @@ const textOf = (rec: Turn): string[] => {
 };
 
 export function lastReply(transcript: string): string {
-	const rows = parseJsonl(transcript).rows as Turn[];
+	const { rows } = parseJsonl(transcript);
 	const parts: string[] = [];
 	let seen = false;
 	for (const rec of rows.reverse()) {

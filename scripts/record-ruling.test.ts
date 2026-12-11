@@ -205,6 +205,11 @@ describe("paying with --none", () => {
 	});
 });
 
+const owedRound = () => {
+	addDebt("s1", { cause: "round", source: "c", questions: ["2"] }, dir);
+	return ["--question", "2"];
+};
+
 describe("superseding and reversing", () => {
 	const buildOld = (over: Row = {}) =>
 		buildEntry("R1", { governs: ["guides/move.html"], ...over });
@@ -346,7 +351,7 @@ describe("superseding and reversing", () => {
 			["R2", "pending"],
 		]);
 		expect(calls()).toEqual([]);
-		const r = run(["--confirm", "R2"]);
+		const r = run([...owedRound(), "--confirm", "R2"]);
 		expect(r.status).toBe(0);
 		expect(entries()).toEqual([
 			expect.objectContaining({
@@ -373,7 +378,7 @@ describe("superseding and reversing", () => {
 				replaces: { id: "R1", as: "reversed" },
 			}),
 		]);
-		expect(run(["--reject", "R2"]).status).toBe(0);
+		expect(run([...owedRound(), "--reject", "R2"]).status).toBe(0);
 		expect(entries().map((e) => [e.id, e.status])).toEqual([
 			["R1", "in-force"],
 			["R2", "reversed"],
@@ -384,22 +389,33 @@ describe("superseding and reversing", () => {
 describe("confirming", () => {
 	it("sets confirmed, and a corrected class, from his answer", () => {
 		seed([buildEntry("R1", { confirmed: false })]);
-		expect(run(["--confirm", "R1", "--class-of", "R1=evidence"]).status).toBe(
-			0,
-		);
+		expect(
+			run([...owedRound(), "--confirm", "R1", "--class-of", "R1=evidence"])
+				.status,
+		).toBe(0);
 		expect(entries()[0]).toMatchObject({ confirmed: true, class: "evidence" });
 	});
 
 	it("pays no owed reversal: a confirmation is no reversal", () => {
 		seed([buildEntry("R1", { confirmed: false })]);
 		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
-		expect(run(["--confirm", "R1"]).status).toBe(0);
-		expect(readOwed("s1", dir)).toHaveLength(1);
+		expect(run([...owedRound(), "--confirm", "R1"]).status).toBe(0);
+		expect(readOwed("s1", dir)).toEqual([
+			expect.objectContaining({ cause: "reversal" }),
+		]);
+	});
+
+	it("refuses a confirmation no owed answer of his backs", () => {
+		seed([buildEntry("R1", { confirmed: false })]);
+		const r = run(["--confirm", "R1", "--class-of", "R1=evidence"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--confirm and --reject record his answer");
+		expect(entries()[0]).toMatchObject({ confirmed: false, class: "binding" });
 	});
 
 	it("refuses an entry confirmed already", () => {
 		seed([buildEntry("R1")]);
-		const r = run(["--confirm", "R1"]);
+		const r = run([...owedRound(), "--confirm", "R1"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("R1 is confirmed already");
 	});

@@ -2,8 +2,8 @@ import type { LedgerLine as Line } from "./delegated-decision.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { hasRoundMarker } from "./round-marker.js";
-import { digestOf } from "./rulings.mts";
-import { DATE } from "./rulings-paths.js";
+import { digestOf, draftFaults, isDraftEntry } from "./rulings.mts";
+import { DATE } from "./rulings-paths.mts";
 import {
 	type Draft,
 	type Plan,
@@ -171,11 +171,16 @@ function shapeFaults(row: Record<string, unknown>): string[] {
 	return faults;
 }
 
-function toRow(row: Record<string, unknown>, line: number): DraftRow {
+function toRow(
+	row: Record<string, unknown>,
+	line: number,
+): DraftRow | string[] {
 	const { unsureClass, newKeys, confirmed: _, ...rest } = row;
+	const draft = { ...rest, confirmed: true };
+	if (!isDraftEntry(draft)) return draftFaults(draft);
 	return {
 		line,
-		draft: { ...rest, confirmed: true } as Draft,
+		draft,
 		unsureClass: unsureClass === true,
 		newKeys: isKeyMap(newKeys) ? newKeys : {},
 	};
@@ -189,9 +194,11 @@ export function readDrafts(text: string): {
 	const faults = read.bad.map((n) => `line ${n}: not a JSON object`);
 	const rows: DraftRow[] = [];
 	for (const { row, line } of read.entries) {
-		const bad = shapeFaults(row);
-		faults.push(...bad.map((f) => `line ${line}: ${f}`));
-		if (bad.length === 0) rows.push(toRow(row, line));
+		const shape = shapeFaults(row);
+		const got = shape.length === 0 ? toRow(row, line) : shape;
+		if (Array.isArray(got))
+			faults.push(...got.map((f) => `line ${line}: ${f}`));
+		else rows.push(got);
 	}
 	return { rows, faults };
 }

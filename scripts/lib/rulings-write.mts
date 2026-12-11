@@ -2,14 +2,8 @@ import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
 import { readText } from "./file-read.js";
 import { parseJsonl } from "./jsonl.js";
-import {
-	byId,
-	type Entry,
-	KEYS_REL,
-	parseRegister,
-	type Register,
-} from "./rulings.mts";
-import { REGISTER_REL } from "./rulings-paths.js";
+import { byId, type Entry, parseRegister, type Register } from "./rulings.mts";
+import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
 
 type Retirement = "superseded" | "reversed";
 type Class = Entry["class"];
