@@ -31,7 +31,11 @@ it("files the ticket where none is open for the refill loop to take, naming main
 		},
 	}).fileBaseRed(M, ["scripts/x.test.ts", "scripts/y.test.ts"]);
 
-	expect(ticket).toEqual({ line: "Filed #9: https://x/9", n: 9 });
+	expect(ticket).toEqual({
+		line: "Filed #9: https://x/9",
+		n: 9,
+		url: "https://x/9",
+	});
 	const [{ args, body }] = filed;
 	expect(args).toEqual(
 		expect.arrayContaining(["urgent", "bug", "takes:implement"]),
