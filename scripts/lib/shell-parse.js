@@ -9342,7 +9342,7 @@ function hasDefinitionAt(parsed, segIdx) {
  * @property {FoundSpan[]} bodies
  */
 
-/** @typedef {{ name: string, at: number, end: number }} Definition */
+/** @typedef {{ name: string, at: number, end: number, opensBefore: number }} Definition */
 
 /** @type {WeakMap<Parsed, ShellDefinitions>} */
 const shellDefinitionsMemo = new WeakMap();
@@ -9359,6 +9359,10 @@ function shellDefinitions(parsed) {
 			name: definition.name,
 			at,
 			end: definitionEnd(parsed, at, definition),
+			opensBefore:
+				definition.form === "keyword"
+					? definition.opensBefore
+					: Number.POSITIVE_INFINITY,
 		})),
 	);
 	const holdsFirst = parsed.segments.map((segment) =>
@@ -9410,7 +9414,7 @@ function shellDefinitions(parsed) {
 			return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
-		else if (!isInSubshell(parsed, owner, def.at)) {
+		else if (!isInSubshell(parsed, owner, def)) {
 			const names = out.bodyDefs.get(owner.name) ?? [];
 			out.bodyDefs.set(owner.name, [...names, def.name]);
 		}
@@ -9418,6 +9422,29 @@ function shellDefinitions(parsed) {
 	shellDefinitionsMemo.set(parsed, out);
 	return out;
 }
+
+/**
+ * #7520
+ * @param {Parsed} parsed @param {Definition} owner @param {Definition} def
+ */
+const isInCoproc = (parsed, owner, def) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		(compoundSpans(parsed, extglobOn) ?? []).some(
+			({ from, to, coproc }) =>
+				coproc &&
+				owner.at < from &&
+				(from < def.at ||
+					(from === def.at && isCoprocOpenedBefore(parsed, def))) &&
+				def.end <= to &&
+				to <= owner.end,
+		),
+	);
+
+/** @param {Parsed} parsed @param {Definition} def */
+const isCoprocOpenedBefore = ({ segments }, { at, opensBefore }) =>
+	[...compoundWords(segmentAt(segments, at)).coprocs].some(
+		(n) => n < opensBefore,
+	);
 
 /** @type {WeakMap<Parsed, Compound[][]>} */
 const runApartMemo = new WeakMap();
@@ -9596,16 +9623,20 @@ const isSubshellOpen = (before) =>
 /**
  * @param {Parsed} parsed
  * @param {Definition} owner
- * @param {number} at
+ * @param {Definition} def
  */
-function isInSubshell(parsed, owner, at) {
+function isInSubshell(parsed, owner, def) {
 	const { segments } = parsed;
-	return scopeMarks(parsed).some((mark, i) => {
-		if (i <= owner.at || i >= at || mark !== "open") return false;
-		if (!isSubshellOpen(textBefore(segments, i))) return false;
-		const close = closingBracket(parsed, i);
-		return close >= at && close <= owner.end;
-	});
+	const { at } = def;
+	return (
+		isInCoproc(parsed, owner, def) ||
+		scopeMarks(parsed).some((mark, i) => {
+			if (i <= owner.at || i >= at || mark !== "open") return false;
+			if (!isSubshellOpen(textBefore(segments, i))) return false;
+			const close = closingBracket(parsed, i);
+			return close >= at && close <= owner.end;
+		})
+	);
 }
 
 /**
