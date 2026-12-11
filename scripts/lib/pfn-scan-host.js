@@ -1,5 +1,8 @@
 // #5804
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
+const { gh } = require("./gh.js");
+const { requireKey } = require("./workflow-core-config.js");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
@@ -167,7 +170,48 @@ function earlierFlagged(dump) {
 	return seen;
 }
 
+/**
+ * @param {number} issue
+ * @param {string} body
+ */
+function postComment(issue, body) {
+	gh(
+		[
+			"issue",
+			"comment",
+			String(issue),
+			"--repo",
+			requireKey("tracker"),
+			"--body-file",
+			"-",
+		],
+		{ input: body, stdio: ["pipe", "pipe", "pipe"] },
+	);
+}
+
+/**
+ * @param {string} dump
+ * @param {number | undefined} post
+ * @returns {{report: string, flagged: number}}
+ */
+function scanAndReport(dump, post) {
+	const earlier = earlierFlagged(dump);
+	const result = scanDump(dump);
+	writeFileAtomic(
+		`${dump}.pfnscan.json`,
+		`${JSON.stringify(scan.toJson(result), null, "\t")}\n`,
+	);
+	const report = scan.formatReport(result, {
+		dump: dump.split("/").pop() ?? dump,
+		earlier,
+	});
+	if (post !== undefined) postComment(post, report);
+	return { report, flagged: result.flagged.length };
+}
+
 module.exports = {
+	postComment,
+	scanAndReport,
 	diagDir,
 	earlierFlagged,
 	fetchSymbols,

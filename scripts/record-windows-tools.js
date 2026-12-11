@@ -113,6 +113,9 @@ function recordPowershell() {
 	const cwd = diagDir();
 	if (!fs.existsSync(cwd))
 		throw new Error(`${cwd} is absent: powershell.exe runs from it`);
+	const ps1 = path.join(cwd, "live-dump.ps1");
+	if (!fs.existsSync(ps1))
+		throw new Error(`${ps1} is absent: run scripts/install-pfn-watch.sh`);
 	return {
 		command: call(
 			ps,
@@ -122,6 +125,18 @@ function recordPowershell() {
 		failing: call(ps, ["-NoProfile", "-Command", "& 'cmd.exe' /c 'exit 3'"], {
 			cwd,
 		}),
+		check: call(
+			ps,
+			[
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				toWin(ps1),
+				"-Check",
+			],
+			{ cwd },
+		),
 	};
 }
 
