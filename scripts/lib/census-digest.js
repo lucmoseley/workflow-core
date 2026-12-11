@@ -748,10 +748,14 @@ function inputReaders(snap, rels, entriesOf) {
 /**
  * @typedef {{ digest: string, verdictKey: string, payloads: unknown }} AnchorRow
  * @typedef {{ sha: string, payloads: string[] }} MovedAt
- * @typedef {{ rel: string, moved?: MovedAt }} ExpiredRow
+ * @typedef {{ kind: "moved", sha: string, payloads: string[] } | { kind: "unchecked", sha: string }} QuietAt
+ * @typedef {{ rel: string, kind: "unanchored" } | ({ rel: string } & QuietAt)} ExpiredRow
  * @typedef {{ added: string[], dropped: string[] }} ReadsDrift
  * @typedef {{ rows: ExpiredRow[], reads: ReadsDrift | null }} CensusExpiry
- * @typedef {{ sha: string, before: Snapshot, quiet: string[] }} QuietCommit
+ * @typedef {{ move: "unchecked" } | { move: "replay", payloads: import("./census-replay.mts").Payload[] }} QuietMove
+ * @typedef {{ move: "moved" } | { move: "still" } | QuietMove} RowMove
+ * @typedef {{ rel: string, move: QuietMove | { move: "fault", fault: unknown } }} QuietRow
+ * @typedef {{ sha: string, before: Snapshot, quiet: QuietRow[] }} QuietCommit
  */
 
 /**
@@ -856,7 +860,7 @@ function readExpiryByTicket(
 		]),
 		[headSnap(), reached],
 	]);
-	const { changed, quiet } = splitByDigest(commits);
+	const { changed, quiet } = splitByDigest(commits, guards);
 	const unanchored = new Set(
 		rels.filter(
 			(rel) =>
@@ -868,11 +872,13 @@ function readExpiryByTicket(
 		ceiling,
 	});
 	return {
-		rows: rels.flatMap((rel) => {
-			if (unanchored.has(rel)) return [{ rel }];
-			const at = moved.get(rel);
-			return at ? [{ rel, moved: at }] : [];
-		}),
+		rows: rels.flatMap(
+			/** @returns {ExpiredRow[]} */ (rel) => {
+				if (unanchored.has(rel)) return [{ rel, kind: "unanchored" }];
+				const at = moved.get(rel);
+				return at === undefined ? [] : [{ rel, ...at }];
+			},
+		),
 		reads: drift,
 	};
 }
@@ -911,32 +917,38 @@ function readCommitsReaching(root, log, readersOf, ceiling) {
 }
 
 /**
- * @param {ReachingCommit} commit
+ * #7746
  * @param {string} rel
- * @returns {"moved" | "quiet" | "still"}
+ * @param {{ was: string | null, now: string | null, unhashed: boolean }} at
+ * @param {unknown} payloads
+ * @returns {RowMove}
  */
-function digestMoveAt({ unhashed, before, after }, rel) {
-	const now = digestAt(after, rel);
-	if (digestAt(before, rel) !== now) return "moved";
-	return now !== null && unhashed.has(rel) ? "quiet" : "still";
+function classifyTouchedRow(rel, { was, now, unhashed }, payloads) {
+	if (was !== now) return { move: "moved" };
+	if (now === null || !unhashed) return { move: "still" };
+	const picked = replayLib().payloadsOf(rel, payloads);
+	return picked.length > 0
+		? { move: "replay", payloads: picked }
+		: { move: "unchecked" };
 }
 
 /**
  * @param {ReachingCommit[]} commits
+ * @param {Record<string, AnchorRow>} guards
  * @returns {{ changed: Set<string>, quiet: QuietCommit[] }}
  */
-function splitByDigest(commits) {
+function splitByDigest(commits, guards) {
 	/** @type {Set<string>} */
 	const changed = new Set();
 	/** @type {QuietCommit[]} */
 	const quiet = [];
 	for (const commit of commits) {
-		/** @type {string[]} */
+		/** @type {QuietRow[]} */
 		const rows = [];
 		for (const rel of commit.touched) {
-			const move = digestMoveAt(commit, rel);
-			if (move === "moved") changed.add(rel);
-			else if (move === "quiet") rows.push(rel);
+			const row = classifyAtCommit(commit, rel, guards[rel]?.payloads);
+			if (row.move === "moved") changed.add(rel);
+			else if (row.move !== "still") rows.push({ rel, move: row });
 		}
 		if (rows.length > 0)
 			quiet.push({ sha: commit.sha, before: commit.before, quiet: rows });
@@ -945,11 +957,31 @@ function splitByDigest(commits) {
 }
 
 /**
+ * @param {ReachingCommit} commit
+ * @param {string} rel
+ * @param {unknown} payloads
+ * @returns {RowMove | { move: "fault", fault: unknown }}
+ */
+function classifyAtCommit({ unhashed, before, after }, rel, payloads) {
+	const at = {
+		was: digestAt(before, rel),
+		now: digestAt(after, rel),
+		unhashed: unhashed.has(rel),
+	};
+	try {
+		return classifyTouchedRow(rel, at, payloads);
+	} catch (e) {
+		if (!(e instanceof replayLib().PayloadFault)) throw e;
+		return { move: "fault", fault: e };
+	}
+}
+
+/**
  * @param {string} root
  * @param {Record<string, AnchorRow>} guards
  * @param {QuietCommit[]} commits
  * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
- * @returns {Map<string, MovedAt>}
+ * @returns {Map<string, QuietAt>}
  */
 function readRowsMovedOrNone(root, guards, commits, opts) {
 	try {
@@ -966,23 +998,27 @@ function readRowsMovedOrNone(root, guards, commits, opts) {
  * @param {Record<string, AnchorRow>} guards
  * @param {QuietCommit[]} commits
  * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
- * @returns {Map<string, MovedAt>}
+ * @returns {Map<string, QuietAt>}
  */
 function readRowsMoved(root, guards, commits, { skip, ceiling }) {
-	/** @type {Map<string, MovedAt>} */
+	/** @type {Map<string, QuietAt>} */
 	const moved = new Map();
 	for (const { sha, before, quiet } of commits) {
 		const was = readAnchorRowsAt(before);
-		const rows = payloadsToReplay(
-			guards,
-			quiet.filter(
-				(rel) =>
-					!skip.has(rel) &&
-					!moved.has(rel) &&
-					// #7477
-					was[rel]?.verdictKey === guards[rel]?.verdictKey,
-			),
+		/** @type {Record<string, import("./census-replay.mts").Payload[]>} */
+		const rows = {};
+		const open = quiet.filter(
+			({ rel }) =>
+				!skip.has(rel) &&
+				!moved.has(rel) &&
+				// #7477
+				was[rel]?.verdictKey === guards[rel]?.verdictKey,
 		);
+		for (const { rel, move } of open) {
+			if (move.move === "fault") throw move.fault;
+			if (move.move === "replay") rows[rel] = move.payloads;
+			else moved.set(rel, { kind: "unchecked", sha });
+		}
 		if (Object.keys(rows).length === 0) continue;
 		const out = replayLib().replayMoved(
 			root,
@@ -991,24 +1027,9 @@ function readRowsMoved(root, guards, commits, { skip, ceiling }) {
 			{ ceiling },
 		);
 		for (const [rel, payloads] of Object.entries(out))
-			moved.set(rel, { sha, payloads });
+			moved.set(rel, { kind: "moved", sha, payloads });
 	}
 	return moved;
-}
-
-/**
- * @param {Record<string, AnchorRow>} guards
- * @param {string[]} rels
- * @returns {Record<string, import("./census-replay.mts").Payload[]>}
- */
-function payloadsToReplay(guards, rels) {
-	/** @type {Record<string, import("./census-replay.mts").Payload[]>} */
-	const rows = {};
-	for (const rel of rels) {
-		const payloads = replayLib().payloadsOf(rel, guards[rel]?.payloads);
-		if (payloads.length > 0) rows[rel] = payloads;
-	}
-	return rows;
 }
 
 /**
@@ -1136,6 +1157,15 @@ function buildMovedPart(n, moved) {
 	return `#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map(({ rel, sha, payloads }) => `  ${rel}: ${payloads.join(", ")} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\nCheck each new output is the one meant (node ${scriptPath(CENSUS_SCRIPT)} --touched-by <its commit> prints it), then rewrite the row's verdict in ${SURFACE_ANCHORS} from it and commit ${SURFACE_ANCHORS}. Its digest did not move, so no re-anchor is owed.`;
 }
 
+/**
+ * @param {number} n
+ * @param {{ rel: string, sha: string }[]} unchecked
+ */
+function buildUncheckedPart(n, unchecked) {
+	const one = unchecked.length === 1;
+	return `#${n}'s commits reached ${unchecked.length} census row${one ? "" : "s"} only through a file the digest leaves out, and ${one ? "it carries" : "they carry"} no payloads to replay, so whether ${one ? "its" : "their"} output moved went unchecked:\n${unchecked.map(({ rel, sha }) => `  ${rel} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\nGive each row payloads in ${SURFACE_ANCHORS} (node ${scriptPath(CENSUS_SCRIPT)} --touched-by <its commit> then replays them) and commit ${SURFACE_ANCHORS}.`;
+}
+
 /** @param {string} anchors */
 const buildReachReadsRemedy = (anchors) =>
 	`No verdict rests on that record: refresh it with  node ${scriptPath(CENSUS_SCRIPT)} --rebaseline --only ${REACH_READS}  and commit ${anchors}.`;
@@ -1150,13 +1180,15 @@ const buildReadsPart = (drift) =>
  * @returns {string}
  */
 function censusRefusal(n, { rows, reads }) {
-	const unanchored = rows.filter((r) => !r.moved).map(({ rel }) => rel);
-	const moved = rows.flatMap(({ rel, moved: at }) =>
-		at ? [{ rel, ...at }] : [],
+	const unanchored = rows.flatMap((r) =>
+		r.kind === "unanchored" ? [r.rel] : [],
 	);
+	const moved = rows.flatMap((r) => (r.kind === "moved" ? [r] : []));
+	const unchecked = rows.flatMap((r) => (r.kind === "unchecked" ? [r] : []));
 	const parts = [
 		...(unanchored.length > 0 ? [buildUnanchoredPart(n, unanchored)] : []),
 		...(moved.length > 0 ? [buildMovedPart(n, moved)] : []),
+		...(unchecked.length > 0 ? [buildUncheckedPart(n, unchecked)] : []),
 		...(reads === null ? [] : [buildReadsPart(reads)]),
 	];
 	if (parts.length === 0) return "";
@@ -1182,6 +1214,7 @@ module.exports = {
 	readSnapshot,
 	digestAt,
 	readCensusExpiry,
+	classifyTouchedRow,
 	entriesIn,
 	guardsChangedBy,
 	hasCensusLine,

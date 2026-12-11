@@ -19,6 +19,7 @@ const {
 	prefetchAcross,
 	prefetchReach,
 	digestAt,
+	classifyTouchedRow,
 	entriesIn,
 	guardsChangedBy,
 	parseReachReads,
@@ -1151,15 +1152,6 @@ function readReached(touched, guardsOf) {
 }
 
 /**
- * @param {string[]} unreplayed
- * @returns {string}
- */
-function unreplayedNote(unreplayed) {
-	const one = unreplayed.length === 1;
-	return `${unreplayed.length} row${one ? "" : "s"} it reached only through a lib or data file the digest leaves out carr${one ? "ies" : "y"} no payloads, so went unchecked: ${unreplayed.join(", ")}.`;
-}
-
-/**
  * @param {import("./lib/check").Ctx} ctx
  * @param {string} rev
  * @param {Record<string, string[]>} moved
@@ -1177,6 +1169,25 @@ function warnMoved(ctx, rev, moved, through) {
 			`GUARD-OUTPUT-MOVED\t${rel}`,
 		);
 		return `  GUARD-OUTPUT-MOVED  ${message}`;
+	});
+}
+
+/**
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {string[]} unchecked
+ * @param {Map<string, string[]>} through
+ * @returns {string[]}
+ */
+function warnUnchecked(ctx, unchecked, through) {
+	return unchecked.map((rel) => {
+		const message = `${rel} carries no payloads to replay, so whether its output moved through ${(through.get(rel) ?? []).join(", ")} went unchecked.`;
+		ctx.warn(
+			"GUARD-OUTPUT-UNCHECKED",
+			message,
+			{ path: rel },
+			`GUARD-OUTPUT-UNCHECKED\t${rel}`,
+		);
+		return `  GUARD-OUTPUT-UNCHECKED  ${message}`;
 	});
 }
 
@@ -1206,7 +1217,7 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 			through,
 			throughUnhashed,
 			replay: {},
-			unreplayed: [],
+			unchecked: [],
 			sha: null,
 		};
 	const at = readSnapshot(root, rev, { ceiling });
@@ -1224,20 +1235,22 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 	/** @type {Record<string, import("./lib/census-replay.mts").Payload[]>} */
 	const replay = {};
 	/** @type {string[]} */
-	const unreplayed = [];
+	const unchecked = [];
 	for (const [rel, anchor] of Object.entries(anchored)) {
 		if (!reached.has(rel)) continue;
 		const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
 		const was = digestAt(parent, rel);
-		if (now !== was) {
+		const row = classifyTouchedRow(
+			rel,
+			{ was, now, unhashed: throughUnhashed.has(rel) },
+			anchor.payloads,
+		);
+		if (row.move === "moved") {
 			guards[rel] = anchor;
 			digests[rel] = now;
 			before[rel] = was;
-		} else if (now !== null && throughUnhashed.has(rel)) {
-			const payloads = replayLib().payloadsOf(rel, anchor.payloads);
-			if (payloads.length > 0) replay[rel] = payloads;
-			else unreplayed.push(rel);
-		}
+		} else if (row.move === "replay") replay[rel] = row.payloads;
+		else if (row.move === "unchecked") unchecked.push(rel);
 	}
 	return {
 		guards,
@@ -1246,7 +1259,7 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 		through,
 		throughUnhashed,
 		replay,
-		unreplayed,
+		unchecked,
 		sha: at.commit,
 		liveReads: liveReads(),
 	};
@@ -1315,7 +1328,7 @@ function runTouched(ctx, root, file, baseline) {
  * @param {ReturnType<typeof rowsTouched> & { moved: Record<string, string[]> }} rows
  */
 function reportTouched(ctx, { rev, anchors }, baseline, rows) {
-	const { guards, digests, throughUnhashed, unreplayed, liveReads, moved } =
+	const { guards, digests, throughUnhashed, unchecked, liveReads, moved } =
 		rows;
 	/** @type {string[]} */
 	const lines = [];
@@ -1334,15 +1347,27 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		for (const line of lines.splice(0)) ctx.say(line);
 		sayReanchors(ctx, anchors, baseline, rows);
 	}
+	if (unchecked.length > 0) {
+		ctx.say(
+			"This commit reached a census row only through a file the digest leaves out, and the row carries no payloads to replay (#7746):",
+		);
+		for (const line of warnUnchecked(ctx, unchecked, throughUnhashed))
+			ctx.say(line);
+		for (const rel of unchecked)
+			ctx.say(
+				`  Give ${rel} payloads in ${anchors} from ${baseline.measuredAt?.document ?? "the census"} Part 2, so a replay checks its output, and commit ${anchors}.`,
+			);
+	}
 	if (liveReads !== null) checkReachReads(raise, liveReads, baseline, anchors);
 	for (const line of lines) ctx.say(line);
 	if (ctx.findings.length === 0)
 		return {
-			okLine: `${rev} left every guard the census measured as anchored.${unreplayed.length > 0 ? ` ${unreplayedNote(unreplayed)}` : ""}`,
+			okLine: `${rev} left every guard the census measured as anchored.`,
 		};
-	if (unreplayed.length > 0) ctx.say(unreplayedNote(unreplayed));
-	return expired > 0
-		? { noun: "census row this commit expired", count: expired }
+	if (expired > 0)
+		return { noun: "census row this commit expired", count: expired };
+	return unchecked.length > 0
+		? { noun: "census row this commit left unchecked", count: unchecked.length }
 		: { noun: "census record this commit left stale", count: 1 };
 }
 
