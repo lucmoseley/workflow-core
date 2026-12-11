@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { runCheck } = require("./lib/check");
 const { readCitationFindings } = require("./lib/citation-findings-cache");
+const { parseCitations, replaceCitations } = require("./lib/cited-issues");
 const { raiseGhFailure } = require("./lib/gh");
 const { titleFirstLinks } = require("./lib/title-first-links");
 const { requireKey } = require("./lib/workflow-core-config");
@@ -13,7 +14,7 @@ let tracker = "";
 const BLOCKER_LINE =
 	/^[*_\-\s]*(?:un)?block(?:(?:ed by|s)\b|ing(?:\s+[^\W_]+){0,3}[*_]*:)/i;
 const HEADING = /^\s{0,3}#{1,6}\s/;
-const CITED = /#\d+\s*(?:\([^)]*\))?/g;
+const GLOSS_AFTER_CITATION = /^\s*\([^)]*\)|^\s+/;
 const REFERRING_PHRASE =
 	/\bthe\s+[\w'-]+(?:\s+[\w'-]+){0,3}\s+(ticket|decision|route|question|audit|check|clean|issue)\b/i;
 const NO_BLOCKER = new RegExp(
@@ -21,6 +22,18 @@ const NO_BLOCKER = new RegExp(
 		`(?:none|nothing|no blockers?)\\b[*_\`'")\\]]*\\s*(?:$|([.;:,(—–-]))`,
 	"i",
 );
+
+/** @param {string} text */
+function withoutCitations(text) {
+	/** @type {import("./lib/cited-issues").Citation[]} */
+	const spans = [];
+	for (const c of parseCitations(text)) {
+		if (c.index < (spans.at(-1)?.end ?? 0)) continue;
+		const gloss = GLOSS_AFTER_CITATION.exec(text.slice(c.end));
+		spans.push({ ...c, end: c.end + (gloss?.[0].length ?? 0) });
+	}
+	return replaceCitations(text, spans, () => " ");
+}
 
 /** @param {string} line */
 function statesNoBlocker(line) {
@@ -30,7 +43,7 @@ function statesNoBlocker(line) {
 	const [sentence = ""] = line
 		.slice(m.index + m[0].length)
 		.split(/[.?!](?:\s|$)/);
-	return !REFERRING_PHRASE.test(sentence.replace(CITED, " "));
+	return !REFERRING_PHRASE.test(withoutCitations(sentence));
 }
 
 /** @param {string} text */
@@ -41,7 +54,10 @@ function numberlessBlockers(text) {
 		if (!line || HEADING.test(line)) continue;
 		if (!BLOCKER_LINE.test(line)) continue;
 		if (statesNoBlocker(line)) continue;
-		if (/#\d+/.test(line) && !REFERRING_PHRASE.test(line.replace(CITED, " ")))
+		if (
+			parseCitations(line).length > 0 &&
+			!REFERRING_PHRASE.test(withoutCitations(line))
+		)
 			continue;
 		found.push(line.slice(0, 120));
 	}
@@ -53,6 +69,7 @@ const buildScanner = () => ({
 	version: crypto
 		.createHash("sha256")
 		.update(fs.readFileSync(__filename))
+		.update(fs.readFileSync(require.resolve("./lib/cited-issues")))
 		.update(fs.readFileSync(require.resolve("./lib/title-first-links")))
 		.update(fs.readFileSync(require.resolve("./lib/regex-group.mts")))
 		.digest("hex")

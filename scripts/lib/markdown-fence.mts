@@ -29,7 +29,7 @@ export const isFenceClose = (open: string, line: string): boolean => {
 	return !!f && !f.item && f.run.startsWith(open) && f.rest.trim() === "";
 };
 
-export function openFenceAfter(fence: string, line: string): string {
+function openFenceAfter(fence: string, line: string): string {
 	if (!fence) return fenceRun(line) ?? "";
 	return isFenceClose(fence, line) ? "" : fence;
 }

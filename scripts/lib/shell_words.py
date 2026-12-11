@@ -302,16 +302,18 @@ class _Lexer:
                 single = not single
                 text.append(ch)
                 i += 1
-            elif ch == '"':
+            elif ch in "$`" and (
+                found := self.expansion(i, quoted=quoted and ch == "$")
+            ):
+                piece, i = found
+                text.append(piece)
+            elif ch == '"' and not single:
                 _, j = self.double_quoted(i + 1)
                 text.append(self.without_bodies(i, j))
                 i = j
-            elif ch == "\\":
+            elif ch == "\\" and not single:
                 text.append(cmd[i : i + 2])
                 i += 2
-            elif ch in "$`" and (found := self.expansion(i, quoted=quoted)):
-                piece, i = found
-                text.append(piece)
             else:
                 text.append(ch)
                 i += 1

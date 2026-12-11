@@ -215,6 +215,10 @@ describe("a founder round cited against the bound", () => {
 		expect(verdictFor("set by #4925 Q2")).toBe("pass");
 	});
 
+	it("reads no founder round in an HTML entity", () => {
+		expect(verdictFor("past &#4925 Q2")).toBe("unreachable");
+	});
+
 	it("exempts the bound's numbers cited on another repo", () => {
 		expect(verdictFor("set by o/r#5687 Q1")).toBe("pass");
 	});

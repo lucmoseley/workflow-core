@@ -26,7 +26,7 @@ export class PayloadFault extends Error {}
 // guess, #7020: the 10s most hook entries in hooks/hooks.json carry
 const PAYLOAD_TIMEOUT_MS = 10_000;
 const SHAPE =
-	"a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }: argv runs from the tree's root, a leading node as node itself; $TREE and $STATE in stdin, env and files name the tree and the payload's own fresh state directory, which holds HOME, TMPDIR, CLAUDE_CONFIG_DIR and the files; each mask regex blanks a per-call tag in stdout";
+	"a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }: argv runs from the tree's root, a leading node as node itself; $TREE and $STATE in stdin, env and files name the tree and the payload's own fresh state directory, which holds HOME, TMPDIR, CLAUDE_CONFIG_DIR and the files, a file opening on #! executable, as a WFC_GH stub needs; each mask regex blanks a per-call tag in stdout";
 const shapeFault = (fault: string, options?: ErrorOptions) =>
 	new PayloadFault(`${fault} (${SHAPE})`, options);
 const LEFTOVER_PREFIX = "census-replay-";
@@ -136,7 +136,9 @@ function writePayloadState(payload: Payload, at: Place): void {
 	for (const [rel, text] of Object.entries(fillAll(payload.files, at))) {
 		const file = path.join(at.state, rel);
 		fs.mkdirSync(path.dirname(file), { recursive: true });
-		fs.writeFileSync(file, text);
+		fs.writeFileSync(file, text, {
+			mode: text.startsWith("#!") ? 0o755 : 0o644,
+		});
 	}
 }
 

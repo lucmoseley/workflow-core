@@ -168,6 +168,26 @@ def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
             id="single-quote-literal-in-quoted-parameter",
         ),
         pytest.param("echo ${x; d", [], id="unterminated-parameter"),
+        pytest.param(
+            'echo "${x:-\'"\'}"; d',
+            [["echo", "${x:-'\"'}"], ["d"]],
+            id="double-quote-literal-in-single-quote-in-quoted-parameter",
+        ),
+        pytest.param(
+            "echo \"${x:-'\\'}\"; d",
+            [["echo", "${x:-'\\'}"], ["d"]],
+            id="backslash-literal-in-single-quote-in-quoted-parameter",
+        ),
+        pytest.param(
+            'echo "${x:-\'it"s\'}"; d',
+            [["echo", "${x:-'it\"s'}"], ["d"]],
+            id="lone-double-quote-in-single-quote-in-quoted-parameter",
+        ),
+        pytest.param(
+            'echo "${x:-`echo \\"a;gh y\\"`}"',
+            [["echo", '"a'], ["gh", 'y"'], ["echo", '${x:-`echo \\"a;gh y\\"`}']],
+            id="backtick-in-quoted-parameter-keeps-escaped-quote",
+        ),
     ],
 )
 def test_backticks_and_substitutions_inside_parameters_are_descended(cmd, want):
