@@ -142,6 +142,21 @@ describe("owned reports", () => {
 		expect(deliver().out).toBe("");
 	});
 
+	it("says a parseable file that is no report is unknown once, and an absent one nothing", () => {
+		fs.writeFileSync(
+			reportFile("ci-status"),
+			JSON.stringify({ outcome: "MAYBE" }),
+		);
+		const first = deliver();
+		expect(first.out).toContain(
+			"ci-status's persisted report could not be read",
+		);
+		expect(deliver().out).toBe("");
+
+		fs.rmSync(reportFile("ci-status"));
+		expect(deliver("other").out).toBe("");
+	});
+
 	it("says the store is unreadable once, never an empty all-clear", () => {
 		const slug = projectSlug(hostRoot());
 		fs.rmSync(base(), { recursive: true, force: true });

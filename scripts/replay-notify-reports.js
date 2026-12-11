@@ -2,7 +2,6 @@
 // #5865
 
 const crypto = require("node:crypto");
-const fs = require("node:fs");
 const path = require("node:path");
 
 // lucmoseley/mantahostels#1976
@@ -185,11 +184,13 @@ function readGate() {
  * @param {string} key
  */
 function replayKey(pass, key) {
-	const report = notify.readReport(key);
-	if (!report) {
+	const got = notify.loadReport(key);
+	if (got.state === "absent") return;
+	if (got.state === "unreadable") {
 		noteUnreadable(pass, key);
 		return;
 	}
+	const report = got.data;
 	const r = readingOf(pass, key, report);
 	const wedged = isWedged(pass, key, report, r);
 	const tooOld = notify.isStale(
@@ -226,7 +227,7 @@ function offer(pass, report, r, held) {
  * @param {string} key
  */
 function noteUnreadable(pass, key) {
-	if (pass.gated(key) && fs.existsSync(notify.reportFile(key))) {
+	if (pass.gated(key)) {
 		pass.unreadable.push(key);
 		pass.ctx.warn(
 			"UNREADABLE",
