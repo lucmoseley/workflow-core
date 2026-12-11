@@ -157,8 +157,9 @@ function appendMapLine(repo, map, n, decision) {
 
 /** @typedef {import("./lib/tracker-ops.js").Issue} Issue */
 
-const ROUND_ANSWER = /\bQ\d+\s*\([A-Z]\)/g;
-const CITES_ROUND = /^(?:'s)?\s+$/;
+const ANSWERED_ROUND_LINE = /\banswered Round\b/;
+const ROUND_ANSWER = /\bQ\d+[^\S\r\n]*\([A-Z]\)/g;
+const CITATION_ROUND_GAP = /^(?:'s)?[^\S\r\n]+$/;
 const REGISTER_CITED = /\bR[1-9]\d*\b|^[ \t]*\**Rulings:\**[ \t]*none\b/m;
 
 /**
@@ -167,13 +168,14 @@ const REGISTER_CITED = /\bR[1-9]\d*\b|^[ \t]*\**Rulings:\**[ \t]*none\b/m;
  * @param {number} n
  */
 function recordsAnsweredRound(comment, n) {
-	if (/\banswered Round\b/.test(comment)) return true;
+	if (ANSWERED_ROUND_LINE.test(comment)) return true;
 	const citations = parseCitations(comment);
 	return [...comment.matchAll(ROUND_ANSWER)].some(({ index }) => {
 		const cited = citations.find(
-			(c) => c.end <= index && CITES_ROUND.test(comment.slice(c.end, index)),
+			(c) =>
+				c.end <= index && CITATION_ROUND_GAP.test(comment.slice(c.end, index)),
 		);
-		return !cited || (cited.bare && cited.n === n);
+		return !cited || cited.n === n;
 	});
 }
 
