@@ -41,6 +41,7 @@ function repoOf(text) {
 }
 
 /** @param {{ session: string, env: Record<string, string | undefined> }} ctx */
-const sessionOf = (ctx) => ctx.session || ctx.env.CLAUDE_CODE_SESSION_ID || "";
+const sessionOf = (ctx) =>
+	ctx.session || require("./session-id.js").fromEnv(ctx.env);
 
 module.exports = { ISSUE_VALUE_FLAGS, issueWord, repoOf, sessionOf };

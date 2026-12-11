@@ -24,6 +24,7 @@ const {
 	SYNTHETIC_AFTER_MINUTES,
 	findSyntheticStops,
 } = require("./lib/synthetic-jobs.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 /** @typedef {NonNullable<ReturnType<typeof readJobs>>} Jobs */
@@ -125,7 +126,7 @@ function ghostOf(
  */
 function judgeJob(
 	/** @type {WorkingJob} */ entry,
-	/** @type {{ids: Set<string>, pids: Map<string, number>, me: string | undefined, minutes: number}} */ live,
+	/** @type {{ids: Set<string>, pids: Map<string, number>, me: string | null, minutes: number}} */ live,
 ) {
 	const { seat, job, rec } = entry;
 	const { ids, pids, me, minutes } = live;
@@ -163,7 +164,7 @@ function judgeWorking(
 		};
 	const ids = live.ids;
 	const pids = /** @type {Map<string, number>} */ (live.pids);
-	const me = process.env.CLAUDE_CODE_SESSION_ID;
+	const me = fromEnv();
 
 	const hung = findHungJobs(jobs, { ids, pids }, { hungMinutes, minutes });
 

@@ -30,6 +30,7 @@ const { byCodeUnit } = require("./lib/by-code-unit.js");
 const { orFallback } = require("./lib/caught.js");
 const { execGit } = require("./lib/git.js");
 const { errMessage, now: checkNow } = require("./lib/check");
+const { fromEnv } = require("./lib/session-id.js");
 
 const USAGE = `Usage: node ${scriptPath("pick-retro-sessions.js")} [--week <date>] [--top <n>]
   [--calibrate [--seed <s>]] [--config-dir <dir>]...
@@ -266,7 +267,7 @@ function topOf(topFlag, refuse) {
  * @returns {{ candidates: Candidate[], unreadable: string[], unlisted: { refused: string[], absent: string[] } }}
  */
 function poolCandidates(seats, start, end) {
-	const me = process.env.CLAUDE_CODE_SESSION_ID;
+	const me = fromEnv();
 	/** @type {Candidate[]} */
 	const candidates = [];
 	/** @type {string[]} */

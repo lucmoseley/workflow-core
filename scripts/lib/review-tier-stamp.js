@@ -9,7 +9,7 @@ const STALE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * @param {string} gitDir
- * @param {string | undefined} sessionId
+ * @param {string | null} sessionId
  * @returns {string | null}
  */
 function reviewTierStamp(gitDir, sessionId) {

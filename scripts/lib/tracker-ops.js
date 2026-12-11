@@ -18,6 +18,7 @@ const {
 	objectsOrThrow,
 } = require("./json-shape.mts");
 const { malformedAnswerError } = require("./outcome-error");
+const { fromEnv } = require("./session-id.js");
 
 /**
  * @typedef {{number: number, title: string, state: string, labels: string[],
@@ -212,7 +213,7 @@ const findOwnComment = (repo, n, comment) =>
 
 /** @param {ScriptIo} io @param {number} n */
 function releaseOwnClaim(io, n) {
-	const sessionId = process.env.CLAUDE_CODE_SESSION_ID;
+	const sessionId = fromEnv();
 	if (!sessionId) {
 		io.out(
 			"No session id (CLAUDE_CODE_SESSION_ID is unset), so no arbiter claim was released.\n",
@@ -235,7 +236,7 @@ function releaseOwnClaim(io, n) {
 
 /** @param {ScriptIo} io @returns {0|1} */
 function releaseCleanFileClaims(io) {
-	const sessionId = process.env.CLAUDE_CODE_SESSION_ID;
+	const sessionId = fromEnv();
 	if (!sessionId) return 0;
 	const clean = readHeldClean(sessionId);
 	if (clean === null) {
