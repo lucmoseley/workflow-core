@@ -4,6 +4,7 @@ import { denyOf } from "./decision-testkit.ts";
 import { loadedCores } from "./guard-core-testkit.ts";
 import { fallbackPathOf } from "./guard-verdict.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { noop } from "./noop.js";
 import { isCommandCore } from "./parse-fallback-tally.mts";
 import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
@@ -101,7 +102,7 @@ const TRIGGERS: Record<
 			({
 				env: { CLAUDE_JOB_DIR: "/job" },
 				home: "/home/x",
-				readFile: () => undefined,
+				readFile: noop,
 				isLatchWritable: () => true,
 				readHoldLines: () => [],
 			}) as Partial<CoreContext>,
@@ -125,7 +126,7 @@ const TRIGGERS: Record<
 						comments: [],
 						labels: [],
 					}),
-				tracker: () => undefined,
+				tracker: noop,
 				tree: () => fakeTreePorts({}),
 			}) as Partial<CoreContext>,
 	},

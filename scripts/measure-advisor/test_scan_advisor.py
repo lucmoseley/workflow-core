@@ -2,6 +2,7 @@ import json
 import os
 import sys
 from collections import Counter
+from datetime import UTC, datetime
 
 import pytest
 
@@ -11,6 +12,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "measure-burn"))
 
 import scan_burn as sb  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
 import scan_advisor as sa  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 def rec(
@@ -219,12 +222,38 @@ def test_window_filters_on_the_requests_earliest_record(corpus):
             )
         ],
     )
-    calls = [
-        r
-        for r in sa.requests_with_advisor(Counter(), ("2026-08-23", "9999"))
-        if r["n"] > 0
-    ]
+    window = sa.parse_window("2026-08-23", None, NOW)
+    calls = [r for r in sa.requests_with_advisor(Counter(), window) if r["n"] > 0]
     assert {r["owner"] for r in calls} == {"new"}
+
+
+def test_an_offset_bound_is_compared_as_an_instant(corpus):
+    corpus(
+        "edge",
+        [
+            rec(
+                "e0",
+                ts="2026-08-22T23:00:00.000Z",
+                advisor_iterations=[advisor_round()],
+            )
+        ],
+    )
+    window = sa.parse_window("2026-08-23T06:00:00+08:00", None, NOW)
+    calls = [r for r in sa.requests_with_advisor(Counter(), window) if r["n"] > 0]
+    assert {r["owner"] for r in calls} == {"edge"}
+
+
+def test_main_defaults_the_window_to_its_own_since(corpus, capsys):
+    corpus("sess", [rec("a", advisor_iterations=[advisor_round()])])
+    sa.main([])
+    assert "window: from 2026-08-23T00:00:00.000Z to " in capsys.readouterr().out
+
+
+def test_main_refuses_a_zoneless_since(capsys):
+    with pytest.raises(SystemExit) as stop:
+        sa.main(["--since", "2026-08-23T00:00"])
+    assert stop.value.code == 2
+    assert "--since takes an RFC 3339 time" in capsys.readouterr().err
 
 
 def test_one_transcript_under_two_seat_roots_is_counted_once(seat_roots):

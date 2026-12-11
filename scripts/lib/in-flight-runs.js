@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { pidAlive } = require("./arbiter-proc.js");
 const { vitestRunner } = require("./vitest-runner.js");
@@ -60,8 +61,7 @@ function recordRun({
 	const start = readStartTimeOf(pid);
 	const file = path.join(queueDir, `${RUN_PREFIX}${pid}-${start}.json`);
 	try {
-		fs.mkdirSync(queueDir, { recursive: true });
-		fs.writeFileSync(
+		writeFileAtomic(
 			file,
 			JSON.stringify({
 				pid,
@@ -70,6 +70,7 @@ function recordRun({
 				session,
 				args,
 			}),
+			{ mkdir: true },
 		);
 	} catch (e) {
 		warn(

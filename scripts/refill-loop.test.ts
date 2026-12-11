@@ -155,11 +155,11 @@ describe("start", () => {
 		expect(readControl().seats).toEqual([path.join(dir, ".claude")]);
 	});
 
-	it("takes an empty CLAUDE_CONFIG_DIR as set, as Claude Code reads it (#2095)", async () => {
+	it("takes an empty CLAUDE_CONFIG_DIR as unset, as Claude Code 2.1.341 reads it (#7387)", async () => {
 		holdPidfile();
 		const r = await runEnv({ CLAUDE_CONFIG_DIR: "" }, "start");
 		expect(r.status).toBe(0);
-		expect(readControl().seats).toEqual([""]);
+		expect(readControl().seats).toEqual([path.join(dir, ".claude")]);
 	});
 });
 

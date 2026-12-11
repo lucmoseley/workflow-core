@@ -1,8 +1,8 @@
-const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { readInProgress } = require("./commit-in-progress.js");
 const {
@@ -235,14 +235,14 @@ function readMainCommit(dir, at) {
  * @param {string[]} guards
  */
 function reanchorMerge(dir, guards) {
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[scriptPath("check-guard-registry.js"), "--review", ...guards],
 		{
 			cwd: dir,
 			env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
-			encoding: "utf8",
 			stdio: ["ignore", "pipe", "pipe"],
+			timeout: NO_TIMEOUT,
 		},
 	);
 	if (r.error) throw r.error;

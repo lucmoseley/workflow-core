@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import type { Command } from "./shell-parse.js";
 import {
 	isBareRedirect,
@@ -23,6 +23,21 @@ import {
 	walkMap,
 } from "./shell-parse-testkit.ts";
 import { literal, QUOTED } from "./shell-words.js";
+
+describe("bareAssignments — a statement of assignments alone, walked as a command (#7420)", () => {
+	const leading = (command: string, bareAssignments: boolean) =>
+		walkMap(command, (c) => `${bracket(c.leading)}${bracket(c.words)}`, {
+			bareAssignments,
+		});
+
+	it("hands the walk its assignments, with no words, only where asked", () => {
+		expect(leading("p=1 q=2; gh x", true)).toEqual([
+			"[p=1][q=2][]",
+			"[][gh][x]",
+		]);
+		expect(leading("p=1 q=2; gh x", false)).toEqual(["[][gh][x]"]);
+	});
+});
 
 describe("Command.redirects — redirections out of the words and into a lookup (#1488)", () => {
 	const redirs = (command: string, bare = false, from = "/start") => {

@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { requiredGroup } = require("./regex-group.mts");
 const { asObject, objectOrThrow } = require("./json-shape.mts");
@@ -107,7 +108,7 @@ function applyContractResidue(contract, { root, out }) {
 	const at = path.join(root, CONFIG_PATH);
 	const json = objectAt(at);
 	if (json.contract === contract) return;
-	fs.writeFileSync(at, formatConfigJson({ ...json, contract }));
+	writeFileAtomic(at, formatConfigJson({ ...json, contract }));
 	out(`residue  contract -> ${contract}`);
 }
 
@@ -131,7 +132,7 @@ function applyRoadmapMajorPinResidue({ root, out }) {
 		return;
 	}
 	const major = Number.parseInt(requiredGroup(m, 1, docmeta), 10);
-	fs.writeFileSync(at, formatConfigJson({ ...config, roadmapMajorPin: major }));
+	writeFileAtomic(at, formatConfigJson({ ...config, roadmapMajorPin: major }));
 	out(`residue  roadmapMajorPin backfilled from ${htmlPath} -> ${major}`);
 }
 
@@ -445,7 +446,7 @@ function advanceWalkedTo(root, tag) {
 	const current = objectAt(at);
 	const recorded = /** @type {{walkedTo?: unknown}} */ (current).walkedTo;
 	if (typeof recorded === "string" && semverCompare(tag, recorded) <= 0) return;
-	fs.writeFileSync(at, formatConfigJson({ ...current, walkedTo: tag }));
+	writeFileAtomic(at, formatConfigJson({ ...current, walkedTo: tag }));
 }
 
 /**

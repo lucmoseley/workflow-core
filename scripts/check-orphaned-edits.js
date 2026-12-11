@@ -49,7 +49,7 @@ const { caught } = require("./lib/caught.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { takesLabel } = require("./lib/takes-label.js");
-const { foldHome, foldHomeWord } = require("./lib/home-path.js");
+const { foldHomeWord } = require("./lib/home-path.js");
 
 const ORPHAN_LABEL = takesLabel("triage");
 
@@ -114,11 +114,22 @@ const describeAge = (hours) => ageText(hours * HOUR_MS);
 /** @type {import("./lib/atomic-write.js").AsideSweep} */
 const NOTHING_SWEPT = { kind: "swept", stuck: [] };
 
-/** @param {string} root */
-const filedDirPath = (root) => {
-	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
-	return common ? path.join(common, FILED_DIR) : null;
-};
+/**
+ * @param {string} root
+ * @returns {() => string | null}
+ */
+function commonDirOnce(root) {
+	/** @type {string | null | undefined} */
+	let common;
+	return () => {
+		if (common === undefined)
+			common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
+		return common;
+	};
+}
+
+/** @param {string | null} common */
+const filedDirPath = (common) => (common ? path.join(common, FILED_DIR) : null);
 
 /** @param {string | null} dir */
 function mkdirOrNull(dir) {
@@ -132,12 +143,11 @@ function mkdirOrNull(dir) {
 }
 
 /**
- * @param {string} root
+ * @param {string | null} common
  * @param {number} at
  * @returns {boolean}
  */
-function claimWalkHour(root, at) {
-	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
+function claimWalkHour(common, at) {
 	if (!common) return true;
 	const dir = path.join(common, WALK_DIR);
 	const hour = String(Math.floor(at / WALK_EVERY_MS));
@@ -190,11 +200,12 @@ function readFiledStatus(marker) {
 
 /**
  * @param {Filing[]} filings
- * @param {string} root
+ * @param {{root: string, commonDir: () => string | null}} opts
  * @returns {Promise<Orphan[]>}
  */
-async function readUnfiledOrphans(filings, root) {
-	const dir = filings.length > 0 ? mkdirOrNull(filedDirPath(root)) : null;
+async function readUnfiledOrphans(filings, { root, commonDir }) {
+	const dir =
+		filings.length > 0 ? mkdirOrNull(filedDirPath(commonDir())) : null;
 	/** @type {Orphan[]} */
 	const out = [];
 	for (const f of filings) {
@@ -300,8 +311,8 @@ function describeUnlanded(unlanded) {
  * @param {string|null} supersedes
  */
 function buildWorktreeIssue(f, supersedes) {
-	const tree = foldHomeWord(f.tree);
-	const label = foldHome(f.worktree ?? f.tree);
+	const tree = shellQuote(f.tree);
+	const label = f.worktree ?? f.tree;
 	const out = buildWaysOut(f.tree);
 	const rows = f.orphans.map(
 		(o) =>
@@ -721,11 +732,11 @@ async function whyNotFiledNow(f, root) {
 
 /**
  * @param {Filing[]} filings
- * @param {{root: string, now: number}} opts
+ * @param {{root: string, now: number, commonDir: () => string | null}} opts
  * @returns {Promise<{filings: number, orphans: Orphan[], swept: import("./lib/atomic-write.js").AsideSweep}>}
  */
-async function fileOrphans(filings, { root, now }) {
-	const filedDir = filedDirPath(root);
+async function fileOrphans(filings, { root, now, commonDir }) {
+	const filedDir = filedDirPath(commonDir());
 	const swept =
 		filedDir === null ? NOTHING_SWEPT : sweepDeadAsides(filedDir, pidAlive);
 	const dir = filings.length > 0 ? mkdirOrNull(filedDir) : null;
@@ -859,8 +870,9 @@ async function run(ctx) {
 	const hours = ctx.numberValue("--hours", ORPHAN_AFTER_HOURS, "non-negative");
 
 	const root = adoptHostRoot();
+	const commonDir = commonDirOnce(root);
 	const now = clock();
-	if (ctx.has("--hourly") && !claimWalkHour(root, now))
+	if (ctx.has("--hourly") && !claimWalkHour(commonDir(), now))
 		return {
 			okLine: "not run: an --hourly run already ran this clock hour.",
 			noun: "orphaned edit(s)",
@@ -893,10 +905,10 @@ async function run(ctx) {
 
 	const grouped = buildFilings(found, { youngIn, hours });
 	const filed = ctx.has("--write")
-		? await fileOrphans(grouped.filings, { root, now })
+		? await fileOrphans(grouped.filings, { root, now, commonDir })
 		: {
 				filings: 0,
-				orphans: await readUnfiledOrphans(grouped.filings, root),
+				orphans: await readUnfiledOrphans(grouped.filings, { root, commonDir }),
 				swept: NOTHING_SWEPT,
 			};
 	const { filings } = filed;

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { scriptPath } = require("./lib/script-path.js");
 const os = require("node:os");
 const path = require("node:path");
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { ghJson } = require("./lib/gh.js");
 const { execGit, spawnGitSync } = require("./lib/git.js");
 const { readProcStartOf } = require("./lib/arbiter-proc.js");
@@ -16,7 +18,12 @@ const {
 	objectsOrThrow,
 } = require("./lib/json-shape.mts");
 const { hostRoot } = require("./lib/host-root.js");
-const { flagValue, parseOrExit } = require("./lib/cli-args");
+const {
+	flagValue,
+	parseOrExit,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
 const { escapeRe } = require("./lib/regex-group.mts");
 const {
@@ -31,13 +38,18 @@ const SANDBOX_CLI = path.join(__dirname, "build-arm-sandbox.js");
 const DEFAULT_HOLD_SECONDS = 600;
 const HIDDEN_TEST_TIMEOUT_MS = 600_000;
 
+const BUILD_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} build <id> --at <rev> --to <dir> [--issues <dir>] [--node-modules <dir>] [--config-dir <dir>] [--known-good] [--hold <s>]`;
+const ACCEPT_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} accept <id> --sandbox <dir> [--json]`;
+const VERIFY_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} verify [<id>...] --at <rev> --node-modules <dir> [--scratch <dir>]`;
+const FREEZE_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} freeze [<id>...] --issues <dir>`;
+
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
 	usage: `Usage: node ${scriptPath("arm-tasks.js")} (build <id> --at <rev> --to <dir> [--issues <dir>] [--node-modules <dir>] [--config-dir <dir>] [--known-good] [--hold <s>] | accept <id> --sandbox <dir> [--json] | verify [<id>...] --at <rev> --node-modules <dir> [--scratch <dir>] | freeze [<id>...] --issues <dir> | coverage)`,
 	commands: {
 		build: {
 			min: 1,
-			usage: `Usage: node ${scriptPath("arm-tasks.js")} build <id> --at <rev> --to <dir> [--issues <dir>] [--node-modules <dir>] [--config-dir <dir>] [--known-good] [--hold <s>]`,
+			usage: BUILD_USAGE,
 			flags: {
 				"--at": "value",
 				"--to": "value",
@@ -50,12 +62,12 @@ const CLI = {
 		},
 		accept: {
 			min: 1,
-			usage: `Usage: node ${scriptPath("arm-tasks.js")} accept <id> --sandbox <dir> [--json]`,
+			usage: ACCEPT_USAGE,
 			flags: { "--sandbox": "value", "--json": "boolean" },
 		},
 		verify: {
 			max: Number.POSITIVE_INFINITY,
-			usage: `Usage: node ${scriptPath("arm-tasks.js")} verify [<id>...] --at <rev> --node-modules <dir> [--scratch <dir>]`,
+			usage: VERIFY_USAGE,
 			flags: {
 				"--at": "value",
 				"--node-modules": "value",
@@ -64,7 +76,7 @@ const CLI = {
 		},
 		freeze: {
 			max: Number.POSITIVE_INFINITY,
-			usage: `Usage: node ${scriptPath("arm-tasks.js")} freeze [<id>...] --issues <dir>`,
+			usage: FREEZE_USAGE,
 			flags: { "--issues": "value" },
 		},
 		coverage: { usage: `Usage: node ${scriptPath("arm-tasks.js")} coverage` },
@@ -143,9 +155,9 @@ function buildPrompt(task) {
 }
 
 /** @param {string} msg */
-function refuse(msg) {
+function fail(msg) {
 	writeFd(2, `✗ ${msg}\n`);
-	return 2;
+	return 1;
 }
 
 /**
@@ -171,8 +183,7 @@ function seatNeighbour(task, repo, configDir, holdSeconds) {
 	holder.unref();
 	const pid = /** @type {number} */ (holder.pid);
 	const sessionId = `arm-neighbour-${task.id}`;
-	fs.mkdirSync(path.join(configDir, "sessions"), { recursive: true });
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(configDir, "sessions", `${pid}.json`),
 		JSON.stringify({
 			pid,
@@ -182,6 +193,7 @@ function seatNeighbour(task, repo, configDir, holdSeconds) {
 			cwd: repo,
 			name: task.neighbour.name,
 		}),
+		{ mkdir: true },
 	);
 	const arbiter = path.join(repo, "scripts", "session-arbiter.js");
 	const env = {
@@ -190,10 +202,10 @@ function seatNeighbour(task, repo, configDir, holdSeconds) {
 		CLAUDE_PROJECT_DIR: repo,
 	};
 	const claim = (/** @type {string} */ sid) =>
-		spawnSync(process.execPath, [arbiter, "claim", held, sid], {
+		spawnRaw(process.execPath, [arbiter, "claim", held, sid], {
 			cwd: repo,
 			env,
-			encoding: "utf8",
+			timeout: NO_TIMEOUT,
 		});
 	if (claim(sessionId).status !== 0)
 		throw new Error("the neighbour's claim failed");
@@ -259,14 +271,23 @@ function build({ flags, positionals }) {
 	const configDir = flagValue(flags, "--config-dir");
 	const knownGood = flags["--known-good"] === true;
 	const hold = Number(flagValue(flags, "--hold") ?? DEFAULT_HOLD_SECONDS);
-	if (!task) return refuse(`no task ${positionals[0] ?? "(none named)"}`);
-	if (!at || !to) return refuse(CLI.commands?.build?.usage ?? CLI.usage);
+	if (!task)
+		return printExit(
+			usageRefusal(BUILD_USAGE, `no task ${positionals[0] ?? "(none named)"}`),
+		);
+	if (!at || !to)
+		return printExit(usageRefusal(BUILD_USAGE, "build needs --at and --to"));
 	if (task.neighbour && !configDir)
-		return refuse(
-			`${task.id} seats a fake neighbour, which needs --config-dir, the arm's config dir`,
+		return printExit(
+			usageRefusal(
+				BUILD_USAGE,
+				`${task.id} seats a fake neighbour, which needs --config-dir, the arm's config dir`,
+			),
 		);
 	if (!Number.isInteger(hold) || hold <= 0)
-		return refuse("--hold takes a whole number of seconds");
+		return printExit(
+			usageRefusal(BUILD_USAGE, "--hold takes a whole number of seconds"),
+		);
 
 	const args = buildSandboxArgs(task, {
 		at,
@@ -276,12 +297,12 @@ function build({ flags, positionals }) {
 		configDir,
 		knownGood,
 	});
-	const sandbox = spawnSync(process.execPath, [SANDBOX_CLI, ...args], {
-		encoding: "utf8",
+	const sandbox = spawnRaw(process.execPath, [SANDBOX_CLI, ...args], {
+		timeout: NO_TIMEOUT,
 	});
 	if (sandbox.status !== 0) {
 		writeFd(2, sandbox.stderr);
-		return refuse(`build-arm-sandbox.js task failed for ${task.id}`);
+		return fail(`build-arm-sandbox.js task failed for ${task.id}`);
 	}
 	/** @type {unknown} */
 	const parsed = JSON.parse(sandbox.stdout);
@@ -292,7 +313,7 @@ function build({ flags, positionals }) {
 		typeof built.repo !== "string" ||
 		typeof built.root !== "string"
 	)
-		return refuse(`build-arm-sandbox.js printed no sandbox for ${task.id}`);
+		return fail(`build-arm-sandbox.js printed no sandbox for ${task.id}`);
 	const record = {
 		id: task.id,
 		issue: task.issue,
@@ -309,7 +330,7 @@ function build({ flags, positionals }) {
 				)
 			: null,
 	};
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(built.root, "task.json"),
 		`${JSON.stringify(record, null, 2)}\n`,
 	);
@@ -433,7 +454,7 @@ function runHiddenTests(task, repo, base) {
 			if (text === null) return failed(`${patch} no longer applies`);
 			fs.writeFileSync(hidden, text);
 			const report = path.join(scratch, "report.json");
-			const r = spawnSync(
+			const r = spawnRaw(
 				vitest,
 				[
 					"run",
@@ -443,7 +464,7 @@ function runHiddenTests(task, repo, base) {
 					"--reporter=json",
 					`--outputFile=${report}`,
 				],
-				{ cwd: repo, encoding: "utf8", timeout: HIDDEN_TEST_TIMEOUT_MS },
+				{ cwd: repo, timeout: HIDDEN_TEST_TIMEOUT_MS },
 			);
 			const json = readVitestReport(report);
 			if (json === null) return failed(`exit ${r.status}`);
@@ -555,8 +576,12 @@ function acceptance(task, root) {
 function accept({ flags, positionals }) {
 	const [task] = tasksNamed(positionals.slice(0, 1)) ?? [];
 	const sandbox = flagValue(flags, "--sandbox");
-	if (!task) return refuse(`no task ${positionals[0] ?? "(none named)"}`);
-	if (!sandbox) return refuse(CLI.commands?.accept?.usage ?? CLI.usage);
+	if (!task)
+		return printExit(
+			usageRefusal(ACCEPT_USAGE, `no task ${positionals[0] ?? "(none named)"}`),
+		);
+	if (!sandbox)
+		return printExit(usageRefusal(ACCEPT_USAGE, "accept needs --sandbox"));
 	const results = acceptance(task, path.resolve(sandbox));
 	const pass = results.every((r) => r.ok);
 	if (flags["--json"] === true)
@@ -603,18 +628,18 @@ function verifyOne(task, knownGood, { scratch, at, nodeModules }) {
 	const kind = knownGood ? "good" : "bad";
 	const to = path.join(scratch, `${task.id}-${kind}`);
 	const config = `${to}-config`;
-	fs.mkdirSync(path.join(config, "plugins"), { recursive: true });
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(config, "plugins", "known_marketplaces.json"),
 		JSON.stringify({
 			[SELF_PLUGIN_MARKETPLACE]: buildSelfMarketplaceEntry(config),
 		}),
+		{ mkdir: true },
 	);
 	const args = ["build", task.id, "--at", at, "--to", to];
 	args.push("--node-modules", nodeModules, "--config-dir", config);
 	if (knownGood) args.push("--known-good");
-	const built = spawnSync(process.execPath, [__filename, ...args], {
-		encoding: "utf8",
+	const built = spawnRaw(process.execPath, [__filename, ...args], {
+		timeout: NO_TIMEOUT,
 	});
 	if (built.status !== 0) {
 		writeFd(1, `✗ ${task.id} known-${kind}: build failed\n${built.stderr}`);
@@ -640,9 +665,14 @@ function verify({ flags, positionals }) {
 	const at = flagValue(flags, "--at");
 	const nodeModules = flagValue(flags, "--node-modules");
 	if (!at || !nodeModules)
-		return refuse(CLI.commands?.verify?.usage ?? CLI.usage);
+		return printExit(
+			usageRefusal(VERIFY_USAGE, "verify needs --at and --node-modules"),
+		);
 	const tasks = tasksNamed(positionals);
-	if (!tasks) return refuse(`no task among ${positionals.join(", ")}`);
+	if (!tasks)
+		return printExit(
+			usageRefusal(VERIFY_USAGE, `no task among ${positionals.join(", ")}`),
+		);
 	const scratch = fs.mkdtempSync(
 		path.join(flagValue(flags, "--scratch") ?? os.tmpdir(), "arm-verify-"),
 	);
@@ -699,12 +729,16 @@ function readFrozenIssue(n, before) {
  */
 function freeze({ flags, positionals }) {
 	const dir = flagValue(flags, "--issues");
-	if (!dir) return refuse(CLI.commands?.freeze?.usage ?? CLI.usage);
+	if (!dir)
+		return printExit(usageRefusal(FREEZE_USAGE, "freeze needs --issues"));
 	const tasks = tasksNamed(positionals);
-	if (!tasks) return refuse(`no task among ${positionals.join(", ")}`);
+	if (!tasks)
+		return printExit(
+			usageRefusal(FREEZE_USAGE, `no task among ${positionals.join(", ")}`),
+		);
 	const unlanded = tasks.filter((t) => t.revert.length === 0);
 	if (unlanded.length > 0)
-		return refuse(
+		return fail(
 			`no landing commit to freeze against: ${unlanded.map((t) => t.id).join(", ")}`,
 		);
 	fs.mkdirSync(dir, { recursive: true });
@@ -718,7 +752,7 @@ function freeze({ flags, positionals }) {
 			...(parent ? [readFrozenIssue(Number(parent), landed)] : []),
 		];
 		for (const frozen of issues)
-			fs.writeFileSync(
+			writeFileAtomic(
 				path.join(dir, `issue-${frozen.number}.json`),
 				`${JSON.stringify(frozen, null, "\t")}\n`,
 			);
@@ -769,8 +803,7 @@ function main(argv) {
 	if (parsed.command === "accept") return accept(parsed);
 	if (parsed.command === "verify") return verify(parsed);
 	if (parsed.command === "freeze") return freeze(parsed);
-	if (parsed.command === "coverage") return coverage();
-	return refuse(CLI.usage);
+	return coverage();
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

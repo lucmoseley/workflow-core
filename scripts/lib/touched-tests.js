@@ -1,4 +1,3 @@
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -20,6 +19,7 @@ const {
 	readDefaultChangedBase,
 } = require("./changed-selection.js");
 const { readVitestCollected } = require("./vitest-collected.js");
+const { execProgram } = require("./git.js");
 const { gitRead, readUntrackedFiles } = require("./dirty-tree.js");
 const { readOwnWork } = require("./own-work.js");
 const { readMergeParents } = require("./merge-heads.js");
@@ -278,7 +278,7 @@ function resolveTouched(
 	changed,
 	{
 		suite = "vitest",
-		execFn = execFileSync,
+		execFn = execProgram,
 		loadEdges = () => readCommittedEdges(root),
 		renderEdges = () => liveEdges(root),
 	} = {},
@@ -386,10 +386,7 @@ const readTouchedBase = () =>
  *  ownWork?: OwnSet|null, env?: NodeJS.ProcessEnv }} options
  * @returns {{ base: string, changed: string[], merge: MergeState }}
  */
-function readTouchedPaths(
-	at,
-	{ from, execFn = execFileSync, env, ...options },
-) {
+function readTouchedPaths(at, { from, execFn = execProgram, env, ...options }) {
 	if (from === "head") {
 		const head = gitRead(["rev-parse", "HEAD"], at, execFn)?.trim();
 		if (!head) throw new Error("git would not name HEAD");

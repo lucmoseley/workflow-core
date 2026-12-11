@@ -51,6 +51,7 @@ unsigned int64 0x30
       +0x000 EntireField : Uint8B
 @@pte
    +0x000 Valid           : Pos 0, 1 Bit
+   +0x000 NotLargePage    : Pos 1, 1 Bit
    +0x000 PageFrameNumber : Pos 12, 36 Bits
 @@ptebase
 Evaluate expression: -1649267441664 = fffffe80\`00000000

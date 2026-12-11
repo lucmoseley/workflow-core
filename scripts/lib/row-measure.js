@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
@@ -44,7 +45,7 @@ function keepRun(dir, run, { env = process.env, err = process.stderr } = {}) {
 		}
 		const to = path.join(keep, path.basename(dir));
 		fs.cpSync(dir, to, { recursive: true });
-		fs.writeFileSync(
+		writeFileAtomic(
 			path.join(to, RUN_FILE),
 			JSON.stringify({
 				...run,

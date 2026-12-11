@@ -110,7 +110,8 @@ describe("put", () => {
 
 	it("refuses without a key, naming a key flag to pass, rather than storing one it invented", () => {
 		const r = run("put", "7", "--write-set", "scripts/a.js");
-		expect(r.status).toBe(1);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("usage:");
 		expect(r.out).toMatch(/--body-hash|--body-file/);
 		expect(readEntry(root, 7)).toBeNull();
 	});
@@ -119,7 +120,8 @@ describe("put", () => {
 		const f = path.join(root, "body.md");
 		fs.writeFileSync(f, "a body");
 		const r = run("put", "7", "--body-hash", HASH_A, "--body-file", f);
-		expect(r.status).toBe(1);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("usage:");
 		expect(readEntry(root, 7)).toBeNull();
 	});
 
@@ -141,8 +143,17 @@ describe("put", () => {
 
 	it("refuses a key that is not the 64-hex one the script printed, and stores nothing", () => {
 		const r = run("put", "7", "--body-hash", "abc");
-		expect(r.status).toBe(1);
+		expect(r.status).toBe(2);
+		expect(r.out).toContain("usage:");
 		expect(readEntry(root, 7)).toBeNull();
+	});
+
+	it("fails with exit 1 where the entry cannot be written", () => {
+		fs.mkdirSync(path.dirname(cacheDir(root)), { recursive: true });
+		fs.writeFileSync(cacheDir(root), "");
+		const r = run("put", "7", "--body-hash", HASH_A);
+		expect(r.status).toBe(1);
+		expect(r.out).toMatch(/could not write the entry/);
 	});
 
 	it("leaves no scratch file behind, the write going through a rename", () => {
@@ -178,9 +189,16 @@ describe("get and list", () => {
 });
 
 describe("bad invocation", () => {
-	it("exits non-zero on an unknown command and on a missing number", () => {
-		expect(run("frobnicate", "7").status).toBe(1);
-		expect(run("put").status).toBe(1);
-		expect(run("get", "not-a-number").status).toBe(1);
+	it("refuses an unknown command, no command and a missing number with exit 2 and the usage", () => {
+		for (const args of [
+			["frobnicate", "7"],
+			[],
+			["put"],
+			["get", "not-a-number"],
+		]) {
+			const r = run(...args);
+			expect(r.status).toBe(2);
+			expect(r.out).toContain("usage:");
+		}
 	});
 });

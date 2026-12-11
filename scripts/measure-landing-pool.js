@@ -2,7 +2,12 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { parseOrCode } = require("./lib/cli-args.js");
+const {
+	CliExit,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const { now } = require("./lib/clock.js");
 const { commitSha } = require("./lib/commit-sha.js");
 const { SHORT_SHA, execGit, gitCommonDir, gitOrNull } = require("./lib/git.js");
@@ -16,9 +21,7 @@ const { readAdopterCheckouts } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
 const { repoRoot } = require("./lib/test-pass-marker.js");
 const {
-	ISO_TIME_RE,
 	TARGET_MULTIPLE,
-	buildIsoRefusal,
 	greenSuiteSpans,
 	memberStays,
 	overCountNeeded,
@@ -26,8 +29,12 @@ const {
 	readLogSince,
 	judgeTimeToLand,
 	secs,
-	windowOf,
 } = require("./lib/time-to-land.js");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { REAPED_RECORD } = require("./lib/worktree-reaper.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -36,8 +43,8 @@ const PLUGIN = "workflow-core";
 const SETTINGS = ".claude/settings.json";
 
 const USAGE = [
-	"usage: node scripts/measure-landing-pool.js stays --since <ISO> --carrying <sha> [--json]",
-	"       node scripts/measure-landing-pool.js reaps --since <ISO> [--json]",
+	"usage: node scripts/measure-landing-pool.js stays --since <time|date|Nd> --carrying <sha> [--json]",
+	"       node scripts/measure-landing-pool.js reaps --since <time|date|Nd> [--json]",
 ].join("\n");
 const POOLED = { "--carrying": /** @type {"value"} */ ("value") };
 /** @type {import("./lib/cli-args.js").CliSpec} */
@@ -251,7 +258,7 @@ const leftLine = (left) =>
 
 /**
  * @param {Member[]} members
- * @param {{since: number, until: number}} w
+ * @param {import("./lib/window-arg.mts").StartedWindow} w
  * @param {string} sha
  * @param {(code: string) => boolean} codeCarries
  */
@@ -278,7 +285,7 @@ function poolStays(members, w, sha, codeCarries) {
 				admit(s.take, s.at),
 			),
 			greenSuiteSpans(events).filter((g) => admit(g.from, g.at)),
-			{ since: w.since, until: w.until, label: "" },
+			w,
 		);
 		const reading = r.judged
 			? `${r.stays} stay(s), ${r.overTarget} over its target of ${secs(r.targetMs)} s (${TARGET_MULTIPLE} times its green p50 of ${secs(r.greenP50Ms)} s over ${r.greens} run(s))`
@@ -316,7 +323,7 @@ function poolStays(members, w, sha, codeCarries) {
 			left,
 		},
 		lines: [
-			`queue stays taken and landed or dropped since ${iso(w.since)}, every checkout running ${sha.slice(0, SHORT_SHA)}, each against its own target:`,
+			`queue stays taken and landed or dropped ${w.label}, half-open, every checkout running ${sha.slice(0, SHORT_SHA)}, each against its own target:`,
 			...repos.map((r) => `  ${r.name}: ${r.line}`),
 			...leftLine(left),
 			`pooled: ${overTarget} of ${stays} stay(s) over their checkout's target; ${overNeeded} would call it over`,
@@ -326,23 +333,27 @@ function poolStays(members, w, sha, codeCarries) {
 
 /**
  * @param {string} home
- * @param {number} since
+ * @param {import("./lib/window-arg.mts").StartedWindow} w
  */
-function countReaps(home, since) {
+function countReaps(home, w) {
+	const since = w.since;
 	const repos = readAdopterCheckouts(home).included.map((root) => {
 		const common = gitCommonDir(root);
 		const rows = common
 			? (readJsonl(path.join(common, REAPED_RECORD))?.rows ?? null)
 			: null;
 		const count =
-			rows?.filter((r) => Date.parse(String(r.at)) > since).length ?? 0;
+			rows?.filter((r) => {
+				const t = parseInstant(r.at);
+				return t !== null && isInWindow(w, t);
+			}).length ?? 0;
 		return { name: path.basename(root), count, logged: rows !== null };
 	});
 	const total = repos.reduce((n, r) => n + r.count, 0);
 	return {
-		data: { since: iso(since), total, repos },
+		data: { since: iso(since), until: iso(w.until), total, repos },
 		lines: [
-			`worktree reaps logged since ${iso(since)}, every workflow-core checkout under ${home}:`,
+			`worktree reaps logged ${w.label}, half-open, every workflow-core checkout under ${home}:`,
 			...repos.map(
 				(r) => `  ${r.name}: ${r.logged ? r.count : `0 (no ${REAPED_RECORD})`}`,
 			),
@@ -354,34 +365,28 @@ function countReaps(home, since) {
 /**
  * @param {string} home
  * @param {string} since
- * @returns {{data: object, lines: string[]}|string}
+ * @returns {{data: object, lines: string[]}|InstanceType<typeof CliExit>}
  */
-const readReaps = (home, since) =>
-	ISO_TIME_RE.test(since)
-		? countReaps(home, Date.parse(since))
-		: buildIsoRefusal("since", since);
-
-/** @param {string} text */
-const refuse = (text) => {
-	writeFd(2, `${text}\n`);
-	return 2;
-};
+function readReaps(home, since) {
+	const w = parseWindow({ since, now: now() });
+	return typeof w === "string" ? usageRefusal(USAGE, w) : countReaps(home, w);
+}
 
 /**
  * @param {string|undefined} command
  * @param {string|true|undefined} ref
  * @param {string} home
  * @param {string} since
- * @returns {{data: object, lines: string[]}|string}
+ * @returns {{data: object, lines: string[]}|InstanceType<typeof CliExit>|string}
  */
 function readPooled(command, ref, home, since) {
-	const w = windowOf({ since }, now());
-	if (typeof w === "string") return w;
+	const w = parseWindow({ since, now: now() });
+	if (typeof w === "string") return usageRefusal(USAGE, w);
 	const core = repoRoot();
 	if (core === null || !isCoreHost(core))
 		return "measure-landing-pool.js runs in workflow-core: it reads its release tags.";
 	if (typeof ref !== "string")
-		return `${command} needs --carrying <sha>\n\n${USAGE}`;
+		return usageRefusal(USAGE, `${command} needs --carrying <sha>`);
 	const sha = commitSha(core, ref);
 	if (sha === null) return `${ref} names no commit in ${core}`;
 	const carry = buildTagCarrier(core, sha);
@@ -400,13 +405,17 @@ function main(argv) {
 	const { command, flags } = parsed;
 	const since = flags["--since"];
 	if (typeof since !== "string")
-		return refuse(`--since is required\n\n${USAGE}`);
+		return printExit(usageRefusal(USAGE, "--since is required"));
 	const home = homeDir();
 	const out =
 		command === "reaps"
 			? readReaps(home, since)
 			: readPooled(command, flags["--carrying"], home, since);
-	if (typeof out === "string") return refuse(out);
+	if (out instanceof CliExit) return printExit(out);
+	if (typeof out === "string") {
+		writeFd(2, `${out}\n`);
+		return 1;
+	}
 	writeFd(
 		1,
 		flags["--json"]

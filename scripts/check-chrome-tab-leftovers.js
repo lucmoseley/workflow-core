@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check.js");
-const { sinceWindow } = require("./lib/since-window.js");
+const { now } = require("./lib/clock.js");
+const { parseWindow } = require("./lib/window-arg.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { readCensus, readTurnarounds } = require("./lib/chrome-child-census.js");
 const { named } = require("./lib/chrome-child.js");
@@ -21,6 +22,25 @@ function turnaround(ctx) {
 	};
 }
 
+/**
+ * @param {Ctx} ctx
+ * @returns {{since: number|null, until: number}}
+ */
+function readWindow(ctx) {
+	if (ctx.has("--all")) {
+		if (ctx.has("--since"))
+			ctx.usageError("--since and --all contradict each other; pass one");
+		return { since: null, until: now() };
+	}
+	const w = parseWindow({
+		since: ctx.value("--since"),
+		now: now(),
+		defaultSince: "30d",
+	});
+	if (typeof w === "string") ctx.usageError(w);
+	return w;
+}
+
 /** @param {Ctx} ctx */
 async function run(ctx) {
 	if (ctx.has("--turnaround")) {
@@ -30,11 +50,14 @@ async function run(ctx) {
 			);
 		return turnaround(ctx);
 	}
-	const { fromMs: windowMs } = sinceWindow(ctx, 30);
+	const window = readWindow(ctx);
 	const firstLaunch = readFirstLaunch();
 	if (firstLaunch === null)
 		ctx.skip("no Chrome child has run under the recording launcher yet.");
-	const fromMs = Math.max(windowMs ?? firstLaunch, firstLaunch);
+	const fromMs = Math.max(window.since ?? firstLaunch, firstLaunch);
+	const since = new Date(fromMs).toISOString();
+	const until = new Date(window.until).toISOString();
+	ctx.say(`window: from ${since} to ${until}, half-open.`);
 	const census = await readCensus(fromMs);
 	if (census.listed === 0)
 		ctx.skip(
@@ -71,22 +94,21 @@ async function run(ctx) {
 		`given up: ${of("given-up").length} child(ren) whose tabs no closer could close.`,
 	);
 	const counted = census.children.length - of("running").length;
-	const since = new Date(fromMs).toISOString();
 	if (ctx.findings.length === 0)
 		return {
-			okLine: `no Chrome child since ${since} left a tab unexplained (${counted} counted, ${of("clean").length} clean).`,
+			okLine: `no Chrome child from ${since} to ${until} left a tab unexplained (${counted} counted, ${of("clean").length} clean).`,
 		};
 	return {
 		noun: "Chrome child(ren) with a tab left unexplained",
 		count: unexplained.length,
-		data: { since, counted },
+		data: { since, until, counted },
 	};
 }
 
 const SPEC = {
 	name: "chrome-tab-leftovers",
 	usage:
-		"node check-chrome-tab-leftovers.js [--since <days> | --all | --turnaround] [--json] [--warn]",
+		"node check-chrome-tab-leftovers.js [--since <time|date|Nd> | --all | --turnaround] [--json] [--warn]",
 	valueFlags: ["--since"],
 	flags: ["--turnaround", "--all"],
 	run,

@@ -2,7 +2,12 @@
 const { caught, parseErrorText } = require("./lib/caught.js");
 const { now } = require("./lib/check.js");
 const arbiterLedger = require("./lib/arbiter-ledger.js");
-const { flagValue, parseOrCode } = require("./lib/cli-args.js");
+const {
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const { readTopLevel } = require("./lib/git-tree.js");
 const {
 	commitStates,
@@ -34,6 +39,7 @@ const {
 	shaState,
 	waitForLanding,
 } = require("./lib/landing-wait.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 /**
  * @typedef {import("./lib/landing-wait.js").Reading} Reading
@@ -69,14 +75,14 @@ function main(argv = process.argv.slice(2)) {
 		fail("not in a git checkout");
 		return 1;
 	}
-	const sessionId =
-		flagValue(parsed.flags, "--session") || process.env.CLAUDE_CODE_SESSION_ID;
-	if (!sessionId) {
-		fail(
-			`no session id: pass --session <id> or run inside a session\n${USAGE}`,
+	const sessionId = flagValue(parsed.flags, "--session") || fromEnv();
+	if (!sessionId)
+		return printExit(
+			usageRefusal(
+				USAGE,
+				"no session id: pass --session <id> or run inside a session",
+			),
 		);
-		return 2;
-	}
 	const read = () => readLanding(root, sessionId);
 	if (parsed.flags["--wait"] === undefined) {
 		const r = read();

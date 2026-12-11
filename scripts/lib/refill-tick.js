@@ -192,7 +192,7 @@ const levelMain = (root) =>
 const startWarmPass = (root) =>
 	startDetached(
 		`warming the dependency store in ${root}`,
-		[path.join(SCRIPTS, "session-checkout.js"), "warm"],
+		[path.join(SCRIPTS, "session-checkout.js"), "warm", "--changes-only"],
 		root,
 	);
 
@@ -200,7 +200,7 @@ const startWarmPass = (root) =>
 const startReapPass = (root) =>
 	startDetached(
 		`reaping worktrees in ${root}`,
-		[path.join(SCRIPTS, "session-checkout.js"), "reap"],
+		[path.join(SCRIPTS, "session-checkout.js"), "reap", "--changes-only"],
 		root,
 	);
 

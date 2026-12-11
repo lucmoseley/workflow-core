@@ -19,7 +19,7 @@ childDirFixture();
 describe("the launch's auth (#2236)", () => {
 	it.each(REFUSED_AUTH)("refuses under %s, launching nothing", (name, env) => {
 		const r = run(["usage", "--config-dir", seat], env);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(`${name} is set`);
 		expect(r.stderr).toContain("#2236");
 		expect(hasLaunched()).toBe(false);
@@ -28,14 +28,14 @@ describe("the launch's auth (#2236)", () => {
 	it("refuses an apiKeyHelper in the seat's settings", () => {
 		writeSeatHelper(seat);
 		const r = run(["usage", "--config-dir", seat]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("apiKeyHelper");
 		expect(hasLaunched()).toBe(false);
 	});
 
 	it("refuses /usage on an overflow job's seat with no login, naming the seat (#6831)", () => {
 		const r = run(["usage", "--config-dir", seat], buildOverflowJobEnv());
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toMatch(OVERFLOW_REFUSAL);
 		expect(r.stderr).toContain("plan bars");
 		expect(hasLaunched()).toBe(false);

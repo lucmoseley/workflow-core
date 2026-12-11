@@ -15,6 +15,11 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 const SCRIPT = path.resolve(__dirname, "named-gates.mts");
 const API = "repos/lucmoseley/health-and-fitness/issues";
 const SINCE = "2026-12-03T00:00:00Z";
+const NOW = "2026-12-10T08:00:00+08:00";
+const WINDOW = {
+	since: "2026-12-03T00:00:00.000Z",
+	until: "2026-12-10T00:00:00.000Z",
+};
 const HOLDING =
 	"**Gated until:** 2999-12-06 — only the republish to both fixed links is left";
 const LAPSED = "**Gated until:** 2000-01-01 — long past";
@@ -92,6 +97,7 @@ const run = (args: string[], stub = routes()) => {
 				...process.env,
 				...stub.env,
 				CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR,
+				WFC_NOW: NOW,
 			},
 		},
 	);
@@ -109,6 +115,7 @@ describe("named-gates.mts on a tracker", () => {
 		const r = run(["--since", SINCE]);
 		expect(r.status).toBe(0);
 		expect(r.json).toEqual({
+			...WINDOW,
 			unread: [],
 			closes: [
 				{
@@ -121,6 +128,34 @@ describe("named-gates.mts on a tracker", () => {
 				},
 			],
 		});
+	});
+
+	it("reads no names from a wayfinder:map parent's body, whose list names most of its children, where a spec parent's names count as in the health-and-fitness#516 → #385 case (#7473)", () => {
+		const r = run(
+			["--since", SINCE],
+			routes({
+				[`${API}/514`]: {
+					kind: "issue",
+					value: { ...PARENT, labels: [{ name: "wayfinder:map" }] },
+				},
+				[`${API}/516/comments*`]: buildPage("commentsPage", [
+					{
+						id: 1,
+						body: "Evidence sits in #388.",
+						user: { login: "x" },
+						created_at: "2026-12-03T08:00:00Z",
+					},
+				]),
+			}),
+		);
+		expect(r.status).toBe(0);
+		expect(r.json.closes).toEqual([
+			{
+				closing: 516,
+				closedAt: "2026-12-03T09:00:00Z",
+				gated: [{ number: 388, title: "issue 388", gateLine: GATED_ON }],
+			},
+		]);
 	});
 
 	it("reports a close it cannot read and exits 0", () => {
@@ -151,7 +186,17 @@ describe("named-gates.mts on a tracker", () => {
 	it("exits 2 on a --since that is no time", () => {
 		const r = run(["--since", "yesterday"]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--since takes an ISO time");
+		expect(r.stderr).toContain(
+			"--since takes an RFC 3339 time with its offset",
+		);
+	});
+
+	it("exits 2 on a zoneless --since rather than reading it as local", () => {
+		const r = run(["--since", "2026-12-03T00:00:00"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"--since takes an RFC 3339 time with its offset",
+		);
 	});
 });
 
@@ -161,6 +206,6 @@ describe("named-gates.mts where the checkout names no tracker", () => {
 	it("prints no closes and exits 0", () => {
 		const r = run(["--since", SINCE]);
 		expect(r.status).toBe(0);
-		expect(r.json).toEqual({ closes: [], unread: [] });
+		expect(r.json).toEqual({ ...WINDOW, closes: [], unread: [] });
 	});
 });

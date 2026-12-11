@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");
 const { runCheck, errMessage } = require("./lib/check");
 const { gh, isNotFound, parseGhFailureReason } = require("./lib/gh");
@@ -101,7 +102,7 @@ function fileHash(file) {
  * @param {unknown} value
  */
 function writeJson(file, value) {
-	fs.writeFileSync(file, `${JSON.stringify(value, null, "\t")}\n`);
+	writeFileAtomic(file, `${JSON.stringify(value, null, "\t")}\n`);
 }
 
 /**
@@ -444,7 +445,7 @@ function revendorFrom(root, rev, from) {
 	sidecar.vendoredAt = `${source}@${short}${sha.startsWith(rev) ? "" : ` (${rev})`}`;
 	sidecar.vendored = sortKeys(vendored);
 	writeJson(path.join(root, SIDECAR), sidecar);
-	fs.writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+	writeFileAtomic(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
 	const lockLine =
 		moved.length > 0
 			? `${LOCK} takes a new computedHash for ${moved.join(", ")}`

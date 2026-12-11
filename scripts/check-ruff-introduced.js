@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 const { runCheck } = require("./lib/check");
-const { RUFF, readRuffExcludeArgs } = require("./lib/formatters");
+const { readRuffExcludeArgs, ruffBin } = require("./lib/formatters");
 const {
 	readBlob,
 	readRenameSources,
@@ -85,6 +85,7 @@ runCheck({
 		const config = ctx.value("--config");
 		if (config) base.push("--config", config);
 		base.push(...readRuffExcludeArgs((line) => ctx.say(line)));
+		const ruff = ruffBin();
 
 		/**
 		 * @param {string} name
@@ -92,19 +93,19 @@ runCheck({
 		 * @returns {Diagnostic[]}
 		 */
 		const lint = (name, source) => {
-			const r = spawn(RUFF, [...base, "--stdin-filename", name, "-"], source);
-			if (r.error) ctx.broken(`cannot run ${RUFF}: ${r.error.message}`);
+			const r = spawn(ruff, [...base, "--stdin-filename", name, "-"], source);
+			if (r.error) ctx.broken(`cannot run ${ruff}: ${r.error.message}`);
 			if (r.status !== 0)
-				ctx.broken(`${RUFF} exited ${r.status} on ${name}: ${r.stderr}`);
+				ctx.broken(`${ruff} exited ${r.status} on ${name}: ${r.stderr}`);
 			/** @type {unknown} */
 			let diagnostics;
 			try {
 				diagnostics = JSON.parse(r.stdout);
 			} catch (e) {
-				ctx.broken(`${RUFF} printed no JSON for ${name}: ${caught(e).message}`);
+				ctx.broken(`${ruff} printed no JSON for ${name}: ${caught(e).message}`);
 			}
 			if (!Array.isArray(diagnostics) || !diagnostics.every(isDiagnostic))
-				ctx.broken(`${RUFF} printed no diagnostic list for ${name}`);
+				ctx.broken(`${ruff} printed no diagnostic list for ${name}`);
 			return diagnostics;
 		};
 

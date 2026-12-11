@@ -14,15 +14,17 @@ import {
 	buildOwnClaimsEnv,
 	commitInto,
 	hooksWiring,
+	perCaseRoots,
 	readAnchors,
 	region,
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
-	scratchPerCase,
 } from "./lib/guard-registry-testkit.ts";
 import { parseGateRefusal } from "./lib/lander-git.js";
 import { runInProcess } from "./lib/run-in-process.js";
+
+const { mint } = perCaseRoots("guard-registry-carry-");
 
 const GUARD = "scripts/guard-pair.sh";
 const REMEDY = Array.from({ length: 100 }, (_, i) => `remedy ${i}`);
@@ -46,8 +48,6 @@ beforeAll(() => {
 	sharedCache = fs.mkdtempSync(path.join(os.tmpdir(), "carry-baseline-cache-"));
 });
 afterAll(() => fs.rmSync(sharedCache, { recursive: true, force: true }));
-
-const scratch = scratchPerCase("guard-registry-carry-");
 
 const base = defineTemplate(
 	(root) => {
@@ -92,7 +92,7 @@ const base = defineTemplate(
 );
 
 const repoFrom = (template: TemplateHandle) =>
-	repoAt(template.instantiate(scratch()));
+	repoAt(template.instantiate(mint("repo-")));
 
 const mergeRepo = () => repoFrom(base);
 

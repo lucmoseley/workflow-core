@@ -44,7 +44,8 @@ const BINPRM_BUF_SIZE = 256;
 
 const SHFMT_OPTIONS = { indent: 2, switchCaseIndent: true };
 
-const RUFF = process.env.WFC_RUFF || "ruff";
+/** @param {NodeJS.ProcessEnv} [env] */
+const ruffBin = (env = process.env) => env.WFC_RUFF || "ruff";
 const SHFMT_MODULE = process.env.WFC_SHFMT;
 
 const SHFMT_INSTALL =
@@ -308,7 +309,7 @@ function readRuffExcludeArgs(say) {
 
 /** @returns {boolean} whether `ruff` runs at all */
 function hasRuff() {
-	return !spawnSync(RUFF, ["--version"], { stdio: "ignore" }).error;
+	return !spawnSync(ruffBin(), ["--version"], { stdio: "ignore" }).error;
 }
 
 /**
@@ -329,17 +330,18 @@ function skipFlags() {
  */
 function lintMissing() {
 	const ci = readCiRuns(process.cwd()).ruffCheck;
+	const ruff = ruffBin();
 	if (ci.length > 0) {
 		writeFd(
 			2,
-			`pre-commit: ${RUFF} is not on PATH — the ruff gate is SKIPPED, this commit is NOT blocked.\n` +
+			`pre-commit: ${ruff} is not on PATH — the ruff gate is SKIPPED, this commit is NOT blocked.\n` +
 				`  ruff check runs in ${ci.join(", ")}, which can catch what this lets through when it next runs. Install it: ${RUFF_INSTALL}\n`,
 		);
 		return "skip";
 	}
 	writeFd(
 		2,
-		`pre-commit: ${RUFF} is not on PATH and nothing CI runs reaches ruff check, so the ruff gate refused this commit.\n` +
+		`pre-commit: ${ruff} is not on PATH and nothing CI runs reaches ruff check, so the ruff gate refused this commit.\n` +
 			`  Install it: ${RUFF_INSTALL}\n` +
 			`  Or, ${ciRunsHint("ruffCheck")}.\n`,
 	);
@@ -393,7 +395,7 @@ function formatWritten(file) {
 	}
 	if (rel.endsWith(".py"))
 		spawnSync(
-			process.env.WFC_RUFF || "ruff",
+			ruffBin(),
 			["format", ...ruffConfigArgs(), ...readRuffExcludeArgs(noop), "--", rel],
 			{ stdio: "ignore", timeout: WRITE_FORMAT_TIMEOUT_MS },
 		);
@@ -419,7 +421,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-	RUFF,
+	ruffBin,
 	RUFF_INSTALL,
 	SHFMT_INSTALL,
 	WRITE_FORMAT_TIMEOUT_MS,

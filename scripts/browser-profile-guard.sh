@@ -18,9 +18,13 @@ deny() {
 
 grep -qiE 'chrome\.exe|xdg-open|wslview|explorer\.exe|cmd\.exe|start-process|url\.dll|auth +login|npm +login' <<<"$cmd" || exit 0
 
-config_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
-claude_json=$config_dir/.claude.json
-[[ -z "${CLAUDE_CONFIG_DIR:-}" ]] && [[ ! -f "$claude_json" ]] && claude_json=$HOME/.claude.json
+# shellcheck source=scripts/lib/config-dir.sh
+if ! source "${BASH_SOURCE[0]%/*}/lib/config-dir.sh" 2>/dev/null; then
+  echo "browser-profile-guard: no lib/config-dir.sh beside it, so nothing is judged" >&2
+  exit 0
+fi
+claude_json=
+config_json claude_json
 email=$(jq -r '.oauthAccount.emailAddress // empty' "$claude_json" 2>/dev/null)
 profile='' profile_email=''
 if [[ -n "$email" ]]; then

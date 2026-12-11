@@ -58,6 +58,7 @@ import {
 import { defineTemplate } from "./git-fixture.ts";
 
 const docRepo = defineTemplate({ main: docRepoBuilds.main });
+const ROOT = path.join(__dirname, "..", "..");
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -257,7 +258,6 @@ const scopeIn = (opts: {
 		fs.mkdtempSync(path.join(os.tmpdir(), "scan-scope-")),
 		"main",
 	);
-	const cwd = process.cwd();
 	try {
 		for (const rel of opts.files) {
 			fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -268,7 +268,6 @@ const scopeIn = (opts: {
 			fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
 			writeSidecar(path.join(dir, "docs", CLASSES_FILE), opts.sidecar);
 		}
-		process.chdir(dir);
 		return scanScope(
 			{
 				broken: (m: string) => {
@@ -279,10 +278,10 @@ const scopeIn = (opts: {
 				text: opts.text,
 				mapPath: opts.mapPath ?? "docs/doc-map.md",
 				checker: opts.checker ?? "none",
+				root: dir,
 			},
 		);
 	} finally {
-		process.chdir(cwd);
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 };
@@ -1029,9 +1028,14 @@ describe("readTextLines", () => {
 
 describe("repoRelative", () => {
 	it("normalises the spellings of one path to what git states", () => {
-		expect(repoRelative("./docs/doc-map.md")).toBe("docs/doc-map.md");
-		expect(repoRelative("docs/doc-map.md")).toBe("docs/doc-map.md");
-		expect(repoRelative("docs/../docs/doc-map.md")).toBe("docs/doc-map.md");
+		expect(repoRelative(ROOT, "./docs/doc-map.md")).toBe("docs/doc-map.md");
+		expect(repoRelative(ROOT, "docs/doc-map.md")).toBe("docs/doc-map.md");
+		expect(repoRelative(ROOT, "docs/../docs/doc-map.md")).toBe(
+			"docs/doc-map.md",
+		);
+		expect(repoRelative(ROOT, path.join(ROOT, "docs/doc-map.md"))).toBe(
+			"docs/doc-map.md",
+		);
 	});
 });
 
@@ -1144,6 +1148,7 @@ describe("scanScope", () => {
 			text: map,
 			mapPath: "docs/doc-map.md",
 			checker: "check-superseded-values",
+			root: ROOT,
 		});
 		expect(files).not.toContain("scripts/check-superseded-values.js");
 		expect(files).not.toContain("scripts/check-superseded-values.test.ts");
@@ -1170,12 +1175,13 @@ describe("scanScope", () => {
 
 	it("drops the dependency lockfiles from a scope that otherwise holds them", () => {
 		const ctx = stubCtx();
-		expect(readTrackedFiles()).toContain("package-lock.json");
-		expect(readTrackedFiles()).toContain("skills-lock.json");
+		expect(readTrackedFiles(ROOT)).toContain("package-lock.json");
+		expect(readTrackedFiles(ROOT)).toContain("skills-lock.json");
 		const { files } = scanScope(ctx, {
 			text: map,
 			mapPath: "docs/doc-map.md",
 			checker: "check-superseded-values",
+			root: ROOT,
 		});
 		expect(files).not.toContain("package-lock.json");
 		expect(files).not.toContain("skills-lock.json");
@@ -1197,11 +1203,12 @@ describe("scanScope", () => {
 
 	it("drops the recorded session transcripts from a scope that otherwise holds them", () => {
 		const recording = "scripts/fixtures/arm-secondary/recorded-69f9fc0f.jsonl";
-		expect(readTrackedFiles()).toContain(recording);
+		expect(readTrackedFiles(ROOT)).toContain(recording);
 		const { files } = scanScope(stubCtx(), {
 			text: map,
 			mapPath: "docs/doc-map.md",
 			checker: "check-machinery-superseded",
+			root: ROOT,
 		});
 		expect(files).not.toContain(recording);
 		expect(files).toContain("scripts/lib/arm-secondary.test.ts");
@@ -1243,11 +1250,12 @@ describe("scanScope", () => {
 		]);
 	});
 
-	it("drops a dated docs/data snapshot's recorded data and keeps its prose and undated data (#6238)", () => {
+	it("drops a dated docs/data snapshot's recorded data, a same-day rerun's lettered folder included, and keeps its prose and undated data (#6238, #7492)", () => {
 		const { files } = scopeIn({
 			text: map,
 			files: [
 				"docs/data/x-baseline-2030-01-02/windows.jsonl",
+				"docs/data/x-baseline-2030-01-02b/windows.jsonl",
 				"docs/data/x-rounds-2030-01-02/rounds.json",
 				"docs/data/x-memory-2030-01-02/w1/base.csv",
 				"docs/data/x-census-2030-01-02/rates.md",
@@ -1279,6 +1287,7 @@ describe("scanScope", () => {
 				].join("\n"),
 				mapPath: scratchMap,
 				checker: "check-superseded-values",
+				root: ROOT,
 			});
 			expect(files).not.toContain(target);
 		} finally {
@@ -1293,6 +1302,7 @@ describe("scanScope", () => {
 				text: "## Section A\n\nNo register yet.\n\n## Section B",
 				mapPath: "docs/doc-map.md",
 				checker: "check-superseded-values",
+				root: ROOT,
 			}),
 		).toThrow();
 		expect(ctx.messages[0]).toContain("no Section A row parsed");
@@ -1314,7 +1324,7 @@ describe("coverageMatchers — the core classes", () => {
 
 describe("readTrackedFiles", () => {
 	it("lists the tracked tree", () => {
-		expect(readTrackedFiles()).toContain("package.json");
+		expect(readTrackedFiles(ROOT)).toContain("package.json");
 	});
 });
 
@@ -2019,12 +2029,9 @@ describe("the data-file loaders", () => {
 describe("readConflictedPaths outside a repo", () => {
 	it("answers empty rather than throwing", () => {
 		const outside = fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-norepo-"));
-		const cwd = process.cwd();
 		try {
-			process.chdir(outside);
-			expect(readConflictedPaths()).toEqual([]);
+			expect(readConflictedPaths(outside)).toEqual([]);
 		} finally {
-			process.chdir(cwd);
 			fs.rmSync(outside, { recursive: true, force: true });
 		}
 	});

@@ -3,12 +3,13 @@ const path = require("node:path");
 const { expandHome } = require("./home-path.js");
 
 /**
+ * #7387
  * @param {string|null|undefined} value
  * @param {string} [home]
  * @returns {string}
  */
 function configDirFrom(value, home = os.homedir()) {
-	return value ?? path.join(home, ".claude");
+	return value || path.join(home, ".claude");
 }
 
 /**

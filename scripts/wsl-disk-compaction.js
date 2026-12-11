@@ -20,8 +20,8 @@ const { runCompaction, runSparseWatch } = require("./lib/wsl-disk.js");
 const host = require("./lib/wsl-disk-host.js");
 const {
 	WSL_BUDGET_MS,
-	WSL_EXE,
 	readInstalled,
+	wslBin,
 } = require("./lib/wsl-version.js");
 const { runTask } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -36,8 +36,6 @@ const WAITING_STATES = new Set(["blocked", "needs_input"]);
 const RELEASES_READ = 30;
 
 const USAGE = `usage: node ${scriptPath("wsl-disk-compaction.js")} run [--now]`;
-
-const wslExe = () => process.env.WFC_WSL_EXE || WSL_EXE;
 
 /**
  * @template T
@@ -54,7 +52,7 @@ function ghRead(read) {
 
 /** @type {import("./lib/wsl-disk.js").SparsePorts} */
 const sparsePorts = {
-	readInstalled: () => readInstalled(wslExe(), WSL_BUDGET_MS),
+	readInstalled: () => readInstalled(wslBin(), WSL_BUDGET_MS),
 	readIssue: (n) =>
 		ghRead(() => {
 			const { number, state, state_reason } = objectOrThrow(
@@ -124,7 +122,7 @@ const runPorts = {
 	hold: () => setLaunchHold(HOLDER, "hold"),
 	release: () => setLaunchHold(HOLDER, "release"),
 	sleep: sleepSync,
-	trim: () => runCommand(wslExe(), ["-u", "root", "fstrim", "-av"]),
+	trim: () => runCommand(wslBin(), ["-u", "root", "fstrim", "-av"]),
 	startTask: () => runTask(TASK),
 	say: (line) => writeFd(2, `${new Date(now()).toISOString()} ${line}\n`),
 };

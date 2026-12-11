@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const { scriptPath } = require("./script-path.js");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
-const { flagValue } = require("./cli-args");
+const { flagValue, usageRefusal } = require("./cli-args");
 const { isTerminalAgent } = require("./agent-liveness.js");
 const { forgetSession } = require("./session-id.js");
 const { CHILD_ERROR_CHARS } = require("./child-buffer.mts");
@@ -74,12 +74,16 @@ const STOP_TRIES = 3;
 // guess, #2045
 const READ_TIMEOUT_MS = 900_000;
 
+const PLAN_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} plan --root <dir> --tasks <ids> --runs <n> --arm A=<rev>@<dir> --arm B=<rev>@<dir> [--seed <n>]`;
+const LAUNCH_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} launch <pair>… --root <dir> --issues <dir> --node-modules <dir>`;
+const RUN_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} run --root <dir> --issues <dir> --node-modules <dir> [--ceiling-min <n>] [--pace-min <n>] [--max-running <n>] [--poll-sec <n>] [--limit-min <n>]`;
+const REPORT_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} report --root <dir> --baseline <arm> [--json] [--drop <fraction>] [--every-version] [--periods <pair>,…] [--ceiling-min <n>]`;
 /** @type {import("./cli-args").CliSpec} */
 const CLI = {
 	usage: `Usage: node ${scriptPath("run-arm-test.js")} (plan --root <dir> --tasks <ids> --runs <n> --arm A=<rev>@<dir> --arm B=<rev>@<dir> [--seed <n>] | launch <pair>… --root <dir> --issues <dir> --node-modules <dir> | run --root <dir> --issues <dir> --node-modules <dir> [--ceiling-min <n>] [--pace-min <n>] [--max-running <n>] [--poll-sec <n>] [--limit-min <n>] | report --root <dir> --baseline <arm> [--json] [--drop <fraction>] [--every-version] [--periods <pair>,…] [--ceiling-min <n>])`,
 	commands: {
 		plan: {
-			usage: `Usage: node ${scriptPath("run-arm-test.js")} plan --root <dir> --tasks <ids> --runs <n> --arm A=<rev>@<dir> --arm B=<rev>@<dir> [--seed <n>]`,
+			usage: PLAN_USAGE,
 			flags: {
 				"--root": "value",
 				"--tasks": "value",
@@ -89,7 +93,7 @@ const CLI = {
 			},
 		},
 		launch: {
-			usage: `Usage: node ${scriptPath("run-arm-test.js")} launch <pair>… --root <dir> --issues <dir> --node-modules <dir>`,
+			usage: LAUNCH_USAGE,
 			min: 1,
 			max: Number.POSITIVE_INFINITY,
 			flags: {
@@ -99,7 +103,7 @@ const CLI = {
 			},
 		},
 		run: {
-			usage: `Usage: node ${scriptPath("run-arm-test.js")} run --root <dir> --issues <dir> --node-modules <dir> [--ceiling-min <n>] [--pace-min <n>] [--max-running <n>] [--poll-sec <n>] [--limit-min <n>]`,
+			usage: RUN_USAGE,
 			flags: {
 				"--root": "value",
 				"--issues": "value",
@@ -112,7 +116,7 @@ const CLI = {
 			},
 		},
 		report: {
-			usage: `Usage: node ${scriptPath("run-arm-test.js")} report --root <dir> --baseline <arm> [--json] [--drop <fraction>] [--every-version] [--periods <pair>,…] [--ceiling-min <n>]`,
+			usage: REPORT_USAGE,
 			flags: {
 				"--root": "value",
 				"--baseline": "value",
@@ -367,9 +371,12 @@ function runOptions(flags) {
 		fallback: DEFAULT_MAX_RUNNING,
 		min: PAIR_SIZE,
 	});
-	const usage = CLI.commands?.run?.usage ?? CLI.usage;
-	if (!root || !issues || !nodeModules) return usage;
-	if (ceilingMs === null || paceMs === null || pollMs === null) return usage;
+	if (!root || !issues || !nodeModules)
+		return "run needs --root, --issues and --node-modules";
+	if (ceilingMs === null)
+		return `--ceiling-min takes minutes, at least ${MIN_CEILING_MIN}, got ${flagValue(flags, "--ceiling-min")}`;
+	if (paceMs === null || pollMs === null)
+		return "--pace-min and --poll-sec take a number, at least 0";
 	if (maxRunning === null || maxRunning % PAIR_SIZE !== 0)
 		return `--max-running takes a whole number of pairs' sessions, at least one pair's ${PAIR_SIZE}`;
 	return {
@@ -552,9 +559,20 @@ function byPeriod(scored, starts, baseline) {
  * @param {Ports} p
  * @param {string} msg
  */
-function refuse(p, msg) {
+function fail(p, msg) {
 	p.err(`✗ ${msg}\n`);
-	return 2;
+	return 1;
+}
+
+/**
+ * @param {Ports} p
+ * @param {string} usage
+ * @param {string} msg
+ */
+function refuseUsage(p, usage, msg) {
+	const e = usageRefusal(usage, msg);
+	p.err(e.text);
+	return e.code;
 }
 
 /** @param {Ports} p @returns {Cli | string} */
@@ -597,20 +615,25 @@ function plan(p, { flags, lists }) {
 	}
 	const seed = Number(flagValue(flags, "--seed") ?? p.now() % 2 ** 31);
 	if (!root || tasks.length === 0 || !Number.isInteger(runs) || runs < 1)
-		return refuse(p, CLI.usage);
-	if (arms.length !== PAIR_SIZE || (lists["--arm"] ?? []).length !== PAIR_SIZE)
-		return refuse(
+		return refuseUsage(
 			p,
+			PLAN_USAGE,
+			"plan needs --root, --tasks and --runs, a whole number above 0",
+		);
+	if (arms.length !== PAIR_SIZE || (lists["--arm"] ?? []).length !== PAIR_SIZE)
+		return refuseUsage(
+			p,
+			PLAN_USAGE,
 			"--arm takes <name>=<rev>@<config dir>, exactly twice: one per arm",
 		);
 	const file = path.join(path.resolve(root), "plan.json");
 	if (fs.existsSync(file))
-		return refuse(
+		return fail(
 			p,
 			`${file} exists; a plan is written once, so give a new --root`,
 		);
 	const cli = resolveCli(p);
-	if (typeof cli === "string") return refuse(p, cli);
+	if (typeof cli === "string") return fail(p, cli);
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	const made = buildPlan({
 		tasks,
@@ -619,7 +642,7 @@ function plan(p, { flags, lists }) {
 		seed,
 		root: path.resolve(root),
 	});
-	fs.writeFileSync(file, `${JSON.stringify({ ...made, cli }, null, 2)}\n`);
+	writeFileAtomic(file, `${JSON.stringify({ ...made, cli }, null, 2)}\n`);
 	p.out(`${made.runs.map((r) => r.id).join("\n")}\n`);
 	return 0;
 }
@@ -677,10 +700,10 @@ function prepare(p, run, { issues, nodeModules }) {
 		return noTask;
 	const repo = fs.realpathSync(sandboxRepo);
 	const local = path.join(repo, ".claude", "settings.local.json");
-	fs.mkdirSync(path.dirname(local), { recursive: true });
-	fs.writeFileSync(
+	writeFileAtomic(
 		local,
 		`${JSON.stringify({ env: sandboxEnv(run.sandbox, p.env) }, null, 2)}\n`,
+		{ mkdir: true },
 	);
 	trust(run.configDir, repo);
 	return { ok: true, repo, prompt: task.prompt };
@@ -763,7 +786,7 @@ function launchPair(p, members, { dir, opts, bin }) {
 			ok = false;
 			continue;
 		}
-		fs.writeFileSync(
+		writeFileAtomic(
 			path.join(dir, `${run.id}.json`),
 			`${JSON.stringify(s.record, null, 2)}\n`,
 		);
@@ -780,14 +803,20 @@ function launch(p, { flags, positionals }) {
 	const root = flagValue(flags, "--root");
 	const issues = flagValue(flags, "--issues");
 	const nodeModules = flagValue(flags, "--node-modules");
-	if (!root || !issues || !nodeModules) return refuse(p, CLI.usage);
+	if (!root || !issues || !nodeModules)
+		return refuseUsage(
+			p,
+			LAUNCH_USAGE,
+			"launch needs --root, --issues and --node-modules",
+		);
 	const at = path.resolve(root);
 	const { cli, runs } = readPlan(at);
 	const pairs = positionals.map(Number);
 	const last = Math.max(...runs.map((r) => r.pair));
 	if (runs.filter((r) => pairs.includes(r.pair)).length !== pairs.length * 2)
-		return refuse(
+		return refuseUsage(
 			p,
+			LAUNCH_USAGE,
 			`no such pair among ${positionals.join(", ")}: pairs run 1 to ${last}`,
 		);
 	const dir = path.join(at, "launched");
@@ -799,8 +828,7 @@ function launch(p, { flags, positionals }) {
 	let failed = 0;
 	for (const pair of pairs) {
 		const live = liveCli(cli);
-		if ("gone" in live)
-			return refuse(p, `pair ${pair} and after: ${live.gone}`);
+		if ("gone" in live) return fail(p, `pair ${pair} and after: ${live.gone}`);
 		const members = runs.filter((r) => r.pair === pair);
 		const done = members.filter((r) =>
 			fs.existsSync(path.join(dir, `${r.id}.json`)),
@@ -836,7 +864,7 @@ function stopAndMark(p, rec, { root, bin, mark }) {
 		spawn: p.claude,
 	});
 	if (!r.ok && !r.noJob) return r.why;
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(root, "launched", `${rec.id}.json`),
 		`${JSON.stringify({ ...rec, [mark]: new Date(p.now()).toISOString() }, null, 2)}\n`,
 	);
@@ -925,11 +953,11 @@ function stopAtLimit(p, root, bin, { limitMs, pollMs, failed }) {
  * @param {string} root
  * @returns {{ cli: Cli } | { exit: number }}
  */
-function refuseGoneCli(p, cli, root) {
+function failGoneCli(p, cli, root) {
 	const live = liveCli(cli);
 	if ("cli" in live) return live;
 	nameStillGoing(p, root);
-	return { exit: refuse(p, live.gone) };
+	return { exit: fail(p, live.gone) };
 }
 
 /** @param {Ports} p @param {string} root */
@@ -1012,7 +1040,7 @@ function runPass(p, { cli, runs }, o) {
 	const next = Math.min(...pending.map((r) => r.pair));
 	const members = runs.filter((r) => r.pair === next);
 	if (members.some((r) => started.has(r.id)))
-		return refuse(
+		return fail(
 			p,
 			`pair ${next} is half-launched; once its running member has ended, remove its record from ${path.join(o.root, "launched")} and run again`,
 		);
@@ -1056,7 +1084,7 @@ function logHeld(p, step, lastHeld) {
 /** @param {Ports} p @param {import("./cli-args").Parsed} parsed */
 function runAll(p, parsed) {
 	const setup = runSetup(p, parsed.flags);
-	if (typeof setup === "string") return refuse(p, setup);
+	if (typeof setup === "string") return refuseUsage(p, RUN_USAGE, setup);
 	try {
 		return runLoop(p, setup);
 	} catch (e) {
@@ -1081,7 +1109,7 @@ function runLoop(p, { o, planned, limitMs }) {
 	let lastHeld = "";
 	let failed = 0;
 	while (true) {
-		const live = refuseGoneCli(p, planned.cli, o.root);
+		const live = failGoneCli(p, planned.cli, o.root);
 		if ("exit" in live) return live.exit;
 		const { cli } = live;
 		if (p.clock() - startedAt >= limitMs)
@@ -1208,17 +1236,23 @@ function report(p, { flags }) {
 		unitMs: MS_PER_MIN,
 		min: MIN_CEILING_MIN,
 	});
-	const usage = CLI.commands?.report?.usage ?? CLI.usage;
-	if (!root || !baseline || !(drop > 0 && drop < 1)) return refuse(p, usage);
-	if (!periods)
-		return refuse(
+	if (!root || !baseline || !(drop > 0 && drop < 1))
+		return refuseUsage(
 			p,
-			`--periods takes whole pair numbers above 1, got ${periodsFlag}\n${usage}`,
+			REPORT_USAGE,
+			"report needs --root and --baseline, and --drop takes a fraction between 0 and 1",
+		);
+	if (!periods)
+		return refuseUsage(
+			p,
+			REPORT_USAGE,
+			`--periods takes whole pair numbers above 1, got ${periodsFlag}`,
 		);
 	if (ceilingMs === null)
-		return refuse(
+		return refuseUsage(
 			p,
-			`--ceiling-min takes minutes, at least ${MIN_CEILING_MIN}, got ${flagValue(flags, "--ceiling-min")}\n${usage}`,
+			REPORT_USAGE,
+			`--ceiling-min takes minutes, at least ${MIN_CEILING_MIN}, got ${flagValue(flags, "--ceiling-min")}`,
 		);
 	const recs = readLaunched(path.resolve(root));
 	const states = readStatesByConfigDir(p, recs, claudeBin(p.env));
@@ -1400,7 +1434,6 @@ module.exports = {
 	CLI,
 	launch,
 	plan,
-	refuse,
 	report,
 	run: runAll,
 };

@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { MARKERS_REL } = require("./marker-root.js");
 const { isSafeId } = require("./safe-id.js");
 const path = require("node:path");
@@ -53,8 +54,7 @@ function record(root, { sessionId, frontier, slots, noCommand }) {
 	const file = markerPath(root, sessionId);
 	if (!file) return false;
 	try {
-		fs.mkdirSync(path.dirname(file), { recursive: true });
-		fs.writeFileSync(
+		writeFileAtomic(
 			file,
 			`${JSON.stringify({
 				sessionId,
@@ -63,6 +63,7 @@ function record(root, { sessionId, frontier, slots, noCommand }) {
 				noCommand: Number.isInteger(noCommand) ? noCommand : null,
 				at: new Date().toISOString(),
 			})}\n`,
+			{ mkdir: true },
 		);
 	} catch {
 		return false;
@@ -114,7 +115,7 @@ function patch(root, sessionId, fields) {
 	try {
 		const parsed = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
 		if (!parsed) return false;
-		fs.writeFileSync(file, `${JSON.stringify({ ...parsed, ...fields })}\n`);
+		writeFileAtomic(file, `${JSON.stringify({ ...parsed, ...fields })}\n`);
 	} catch {
 		return false;
 	}

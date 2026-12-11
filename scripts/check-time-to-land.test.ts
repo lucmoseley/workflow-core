@@ -124,7 +124,7 @@ it("reads only the stays begun and ended in the window it is given, counting tho
 	expect(JSON.parse(late.stdout)).toMatchObject({ stays: 84, overTarget: 0 });
 	expect([zoneless.status, future.status]).toEqual([2, 2]);
 	expect(zoneless.stdout + zoneless.stderr).toContain(
-		"--since takes an ISO time with its zone",
+		"--since takes an RFC 3339 time with its offset",
 	);
 	expect(future.stdout + future.stderr).toContain("--since must fall before");
 });
@@ -144,4 +144,18 @@ it("reports the window's batches and queue refs against the target, and refuses 
 		"target: p90 first take -> land or drop at or under 3 x the green suite's p50 = 540 s",
 	);
 	expect(bad.status).toBe(2);
+});
+
+it("accepts a bare date and <N>d as the window's start in the check and the report", () => {
+	writeLogs(541);
+	const date = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+
+	for (const since of ["1d", date]) {
+		const check = run(CHECK, ["--since", since, "--json"]);
+		expect(check.status, check.stderr).toBe(0);
+		expect(JSON.parse(check.stdout)).toMatchObject({ stays: 100 });
+		const report = run(REPORT, ["--since", since]);
+		expect(report.status, report.stderr).toBe(0);
+		expect(report.stdout).toMatch(/first take -> land or drop\s+n= 100/);
+	}
 });

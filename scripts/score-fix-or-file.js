@@ -3,6 +3,7 @@
 
 const { spawnRaw } = require("./lib/child-spawn.js");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { asObject } = require("./lib/json-shape.mts");
 const os = require("node:os");
 const path = require("node:path");
@@ -203,7 +204,7 @@ async function score() {
 		ask,
 	});
 	if (values.out)
-		fs.writeFileSync(
+		writeFileAtomic(
 			values.out,
 			`${scored.map((s) => JSON.stringify(s)).join("\n")}\n`,
 		);

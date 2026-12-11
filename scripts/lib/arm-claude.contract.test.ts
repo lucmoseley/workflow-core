@@ -27,6 +27,7 @@ import {
 } from "./claude-stub.ts";
 import { readClaudeVersionOrWhy } from "./claude-version.js";
 import { launchAuthRefusal } from "./launch-auth.js";
+import { noop } from "./noop.js";
 
 let dir: string;
 beforeEach(() => {
@@ -47,9 +48,9 @@ const buildPortsOn = (spawn: typeof spawnRaw) => ({
 	},
 	clock: () => 0,
 	now: () => 0,
-	sleep: () => undefined,
-	out: () => undefined,
-	err: () => undefined,
+	sleep: noop,
+	out: noop,
+	err: noop,
 	hostRoot: () => dir,
 });
 

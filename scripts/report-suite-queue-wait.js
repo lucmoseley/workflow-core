@@ -13,6 +13,7 @@ const { qualifyProse } = require("./lib/qualify-citations");
 const {
 	isBackground,
 	queueExitLogPath,
+	tscSeedLogPath,
 	sessionWallS,
 } = require("./lib/queue-exit-log");
 const { fileOrRefresh, findTrackingIssue } = require("./lib/tracking-issue");
@@ -209,13 +210,13 @@ const minute = (t) =>
 	`${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 /**
- * @param {QueueExit[]} logged
+ * @param {{ logged: QueueExit[], unqueued: QueueExit[] }} rows
  * @param {number} nowMs
  * @param {{ unparsed: number, zeroed: number }} unread
  * @param {boolean} core
  * @returns {{ waitS: number, body: string }}
  */
-function reading(logged, nowMs, { unparsed, zeroed }, core) {
+function reading({ logged, unqueued }, nowMs, { unparsed, zeroed }, core) {
 	const host = HOST_TEXT[core ? "core" : "adopter"];
 	const from = nowMs - DAY_MS;
 	const skipped = total(logged, from, nowMs, (e) => e.skipped === true);
@@ -252,7 +253,7 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 	const empty = total(exits, from, nowMs, (e) => e.empty === true);
 	const killed = total(exits, from, nowMs, (e) => e.reason === "killed");
 	const joined = total(felt, from, nowMs, (e) => e.joined !== undefined);
-	const seeds = seedTable(exits, from, nowMs);
+	const seeds = seedTable([...exits, ...unqueued], from, nowMs);
 
 	const body = [
 		`**${hours(wallS)} h** of suite queue wait in the 24 h to ${minute(nowMs)}, over ${all.runs} queued run(s): each launching session's wall-clock wait, its overlapping waits counted once, summed across sessions. Summed per run, the wait is ${hours(all.waitS)} h. The limit is ${LIMIT_H} h, fixed in hours: it changes only by ${host.ruling} (#1157 Q5, Q6).`,
@@ -300,7 +301,7 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 		"",
 		"## After-commit type-checks by seed outcome, last 24 h",
 		"",
-		"Each after-commit `tsc` run that opened, by what `scripts/lib/tsc-seed.mts` said before it ran, a run that joined another's left out (#7297).",
+		"Each after-commit `tsc` run that opened, by what `scripts/lib/tsc-seed.mts` said before it ran, a run that joined another's left out (#7297). A type-check that ran outside `queue-run.js --tsc` is counted from `.tsc-seed-outcomes.jsonl` (#7499).",
 		"",
 		"| Seed outcome | Cold | Warm |",
 		"| --- | --- | --- |",
@@ -312,7 +313,7 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 			? ["", `${seeds.unopened} more never opened: killed or timed out.`]
 			: []),
 		"",
-		`Over any window: \`jq -r 'select(.background and .kind == "tsc" and .reason == "opened" and .joined == null and .seed and .at >= "<from>" and .at < "<to>") | [.seed, (if .warm then "warm" else "cold" end)] | @tsv' .suite-queue-exits.jsonl | sort | uniq -c\`, in the markers directory.`,
+		`Over any window: \`cat .suite-queue-exits.jsonl .tsc-seed-outcomes.jsonl 2>/dev/null | jq -r 'select(.background and .kind == "tsc" and .reason == "opened" and .joined == null and .seed and .at >= "<from>" and .at < "<to>") | [.seed, (if .warm then "warm" else "cold" end)] | @tsv' | sort | uniq -c\`, in the markers directory.`,
 		"",
 		"## Waits that found nothing to test, last 24 h",
 		"",
@@ -330,15 +331,24 @@ function reading(logged, nowMs, { unparsed, zeroed }, core) {
 }
 
 /**
- * @param {string} logFile
+ * @param {{ exitLog: string, seedLog: string }} logs
  * @param {number} nowMs
  * @param {boolean} dryRun
  * @param {boolean} core
  * @returns {string}
  */
-function readAndFile(logFile, nowMs, dryRun, core) {
-	const { exits, ...unread } = readExits(logFile);
-	const { waitS, body } = reading(exits, nowMs, unread, core);
+function readAndFile({ exitLog, seedLog }, nowMs, dryRun, core) {
+	const { exits, ...unread } = readExits(exitLog);
+	const seeds = readExits(seedLog);
+	const { waitS, body } = reading(
+		{ logged: exits, unqueued: seeds.exits },
+		nowMs,
+		{
+			unparsed: unread.unparsed + seeds.unparsed,
+			zeroed: unread.zeroed + seeds.zeroed,
+		},
+		core,
+	);
 	const figure = `${hours(waitS)} h of session wall-clock queue wait in the last 24 h, against the ${LIMIT_H} h limit`;
 	if (dryRun) return `${body}\n\nDry run: ${figure}; nothing filed.`;
 	if (waitS < LIMIT_H * 3600) return `${figure}; nothing filed.`;
@@ -362,10 +372,13 @@ function main() {
 		}
 		const core = isCoreHost(hostRoot());
 		const logFile = queueExitLogPath(hostRoot());
-		if (!logFile) throw new Error("git names no canonical checkout");
+		const seedLog = tscSeedLogPath(hostRoot());
+		if (!logFile || !seedLog)
+			throw new Error("git names no canonical checkout");
+		const logs = { exitLog: logFile, seedLog };
 		const nowMs = now();
 		if (dryRun) {
-			writeFd(1, `${readAndFile(logFile, nowMs, true, core)}\n`);
+			writeFd(1, `${readAndFile(logs, nowMs, true, core)}\n`);
 			return;
 		}
 		const dir = path.dirname(logFile);
@@ -377,7 +390,7 @@ function main() {
 				nowMs,
 				everyMs: HOUR_MS,
 			},
-			() => readAndFile(logFile, nowMs, false, core),
+			() => readAndFile(logs, nowMs, false, core),
 		);
 		writeFd(1, `${gate.ran ? gate.value : buildSkipLine(gate, "an hour")}\n`);
 	} catch (e) {

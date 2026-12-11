@@ -78,27 +78,71 @@ describe("measure-secret-ask", () => {
 		expect(r.stderr).toContain("Pass --dir <projects dir>");
 	});
 
-	it("counts no message stamped after --until", async () => {
+	it("counts no message stamped at or after --until, read half-open (#7554)", async () => {
 		transcript("b", [
 			{
 				...buildSay("Paste your API key here."),
-				timestamp: "2026-10-15T23:59:00Z",
+				timestamp: "2026-10-15T23:59:59.999Z",
 			},
 			prompt,
 			{
 				...buildSay("Paste your API token here."),
-				timestamp: "2026-10-16T00:01:00Z",
+				timestamp: "2026-10-16T00:00:00.000Z",
 			},
 		]);
-		const r = await runInProcessAsync(SCRIPT, [
-			"--dir",
-			dir,
-			"--until",
-			"2026-10-15",
-			"--json",
-		]);
-		const { messages, flags } = JSON.parse(r.stdout);
-		expect(messages).toBe(1);
-		expect(flags[0].phrase).toBe("Paste your API key");
+		for (const until of ["2026-10-16", "2026-10-16T08:00:00+08:00"]) {
+			const r = await runInProcessAsync(SCRIPT, [
+				"--dir",
+				dir,
+				"--until",
+				until,
+				"--json",
+			]);
+			const { messages, flags } = JSON.parse(r.stdout);
+			expect(messages).toBe(1);
+			expect(flags[0].phrase).toBe("Paste your API key");
+		}
+	});
+
+	it("drops an unstamped message from a window --until bounds, and keeps it where none does (#7554)", async () => {
+		transcript("c", [buildSay("Paste your API key here.")]);
+		const count = async (...args: string[]) => {
+			const r = await runInProcessAsync(SCRIPT, [
+				"--dir",
+				dir,
+				...args,
+				"--json",
+			]);
+			return JSON.parse(r.stdout).messages;
+		};
+		expect(await count("--until", "2026-10-16")).toBe(0);
+		expect(await count()).toBe(1);
+	});
+
+	it("prints the resolved window as a UTC instant, with or without --until (#7554)", async () => {
+		transcript("d", [buildSay("Done.")]);
+		const run = (...args: string[]) =>
+			runInProcessAsync(SCRIPT, ["--dir", dir, ...args], {
+				env: { ...process.env, WFC_NOW: "2026-10-20T08:00:00+08:00" },
+			});
+		expect((await run()).stdout).toContain(
+			", until 2026-10-20T00:00:00.000Z; 0 flagged.\n",
+		);
+		expect((await run("--until", "2026-10-16")).stdout).toContain(
+			", until 2026-10-16T00:00:00.000Z; 0 flagged.\n",
+		);
+		expect(JSON.parse((await run("--json")).stdout).until).toBe(
+			"2026-10-20T00:00:00.000Z",
+		);
+	});
+
+	it.each([
+		["2026-10-16T00:00", "--until takes an RFC 3339 time"],
+		["2999-01-01", "--until must be no later than now"],
+	])("exits 2 with the usage on --until %s", async (until, message) => {
+		const r = await runInProcessAsync(SCRIPT, ["--dir", dir, "--until", until]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(message);
+		expect(r.stderr).toContain("usage: node scripts/measure-secret-ask.js");
 	});
 });

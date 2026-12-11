@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { isJsPath, isProgramPath } = require("./lib/test-kind.mts");
@@ -14,7 +15,6 @@ const {
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
 const {
-	MAX_BUFFER,
 	againstRevs,
 	brokenError,
 	envInputs,
@@ -58,6 +58,7 @@ const {
 	writeSettled,
 } = require("./lib/registry-carry.js");
 const { readStaleAtHead } = require("./lib/stale-at-head.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 let root = worktreeRoot();
 
@@ -339,7 +340,6 @@ function listGit() {
 		],
 		{
 			encoding: "utf8",
-			maxBuffer: MAX_BUFFER,
 			env: { ...process.env, LC_ALL: "C" },
 		},
 	);
@@ -1178,8 +1178,9 @@ function loadAnchors() {
 
 /** @param {Record<string, string>} anchors */
 function saveAnchors(anchors) {
-	fs.mkdirSync(path.dirname(path.join(root, ANCHORS)), { recursive: true });
-	fs.writeFileSync(path.join(root, ANCHORS), buildAnchorsText(anchors));
+	writeFileAtomic(path.join(root, ANCHORS), buildAnchorsText(anchors), {
+		mkdir: true,
+	});
 }
 
 /**
@@ -2349,7 +2350,7 @@ function claimsByNeighbours(locks, self, wanted, nameFor) {
  * @returns {string | null}
  */
 function sortClaims(found, snap, wanted, ours) {
-	const self = process.env.CLAUDE_CODE_SESSION_ID || "";
+	const self = fromEnv() ?? "";
 	const injected = process.env.WFC_ANCHOR_LOCKS;
 	/** @type {import("./lib/tree-drift.js").Lock[] | null} */
 	const locks = injected
@@ -2474,7 +2475,7 @@ const COMMIT_THEN_REVIEW =
  * @returns {string | null}
  */
 function takingRecordPath() {
-	const self = process.env.CLAUDE_CODE_SESSION_ID;
+	const self = fromEnv();
 	if (!self) return null;
 	const r = spawnGitSync(
 		[
@@ -2498,8 +2499,9 @@ function saveTaking(taking) {
 	const file = takingRecordPath();
 	if (!file) return "this session or its git directory is unknown";
 	try {
-		fs.mkdirSync(path.dirname(file), { recursive: true });
-		fs.writeFileSync(file, JSON.stringify(Object.fromEntries(taking)));
+		writeFileAtomic(file, JSON.stringify(Object.fromEntries(taking)), {
+			mkdir: true,
+		});
 		return null;
 	} catch (e) {
 		return caught(e).message;
@@ -3389,7 +3391,6 @@ function gitUnder(ctx, ceiling, what, args) {
 			["-C", root, ...args],
 			{
 				encoding: "utf8",
-				maxBuffer: MAX_BUFFER,
 				stdio: ["ignore", "pipe", "pipe"],
 			},
 			`git ${args[0]}`,

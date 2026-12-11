@@ -4,8 +4,19 @@ const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { mainChainRecords, standingContext } = require("./lib/transcript.js");
-const { flagValue, parseOrExit } = require("./lib/cli-args.js");
+const {
+	flagValue,
+	parseOrExit,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
+const { now } = require("./lib/clock.js");
 const { writesByTtl } = require("./lib/session-spend.js");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 const { corpusDirs, listTranscripts } = require("./lib/project-dirs.js");
 
 const out = (/** @type {string} */ text) => writeFd(1, `${text}\n`);
@@ -13,7 +24,9 @@ const fail = (/** @type {string} */ text) => writeFd(2, `${text}\n`);
 
 const RATES = { input: 15, output: 75, write: 18.75, write1h: 30, read: 1.5 };
 
-const USAGE = `Usage: node ${scriptPath("measure-bundle-cost.js")} [--since <YYYY-MM-DD>]`;
+const USAGE = `Usage: node ${scriptPath("measure-bundle-cost.js")} [--since <time>]
+  --since  sessions from this time: an RFC 3339 time with its offset,
+           a date (00:00 UTC) or <N>d (default: the whole corpus)`;
 
 const CLOSE = /gh\s+issue\s+close\s+(?:--\S+\s+\S+\s+)*?#?(\d{2,5})/g;
 
@@ -36,7 +49,7 @@ function sessionRow(text) {
 
 	for (const record of mainChainRecords(text, "main")) {
 		if (record.type === "user") hasUser = true;
-		if (!firstAt && record.timestamp) firstAt = Date.parse(record.timestamp);
+		if (firstAt === null) firstAt = parseInstant(record.timestamp);
 		const message = record.message;
 		if (record.type !== "assistant" || !message) continue;
 		if (message.usage) billTurn(bill, message);
@@ -125,15 +138,14 @@ const kTokens = (/** @type {number} */ n) => `${Math.round(n / 1000)}k`;
  * @returns {number}
  */
 function main(argv) {
-	const given = flagValue(
-		parseOrExit(argv, { usage: USAGE, flags: { "--since": "value" } }).flags,
-		"--since",
-	);
-	const since = given === undefined ? 0 : Date.parse(`${given}T00:00:00Z`);
-	if (Number.isNaN(since)) {
-		fail("--since needs an ISO date, e.g. 2026-08-18.");
-		return 2;
-	}
+	const window = parseWindow({
+		since: flagValue(
+			parseOrExit(argv, { usage: USAGE, flags: { "--since": "value" } }).flags,
+			"--since",
+		),
+		now: now(),
+	});
+	if (typeof window === "string") return printExit(usageRefusal(USAGE, window));
 	const dirs = corpusDirs(process.env.WFC_TRANSCRIPT_DIR);
 	const where = dirs.join(", ");
 
@@ -141,7 +153,7 @@ function main(argv) {
 	const missed = [...listing.absent, ...listing.unreadable];
 	if (missed.length > 0) {
 		fail(`Cannot read the transcript corpus at ${missed.join(", ")}.`);
-		return 2;
+		return 1;
 	}
 	const files = listing.found;
 
@@ -155,15 +167,22 @@ function main(argv) {
 			continue;
 		}
 		const r = sessionRow(text);
-		if (!r.hasUser || !r.members || !r.firstAt || r.firstAt < since) continue;
+		if (
+			!r.hasUser ||
+			!r.members ||
+			!r.firstAt ||
+			!isInWindow(window, r.firstAt)
+		)
+			continue;
 		rows.push(r);
 	}
 	if (rows.length === 0) {
 		fail(`No issue-closing session in ${where} since the window opened.`);
-		return 2;
+		return 1;
 	}
 
 	out(`Corpus: ${files.length} transcripts in ${where}`);
+	out(`Window: ${window.label}, half-open`);
 	out(
 		`${rows.length} issue-closing \`cli\` sessions, ${rows.reduce((a, r) => a + r.members, 0)} issues closed\n`,
 	);

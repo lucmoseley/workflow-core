@@ -196,6 +196,7 @@ const CLI = {
 
 /** @param {import("./lib/cli-args").Parsed} args */
 function main({ flags, positionals }) {
+	const root = process.cwd();
 	const mapPath = positionals[0] || "docs/doc-map.md";
 
 	let text;
@@ -229,7 +230,7 @@ function main({ flags, positionals }) {
 
 	try {
 		const entries = sectionBEntryCount(text);
-		const rate = sectionBEntryRate(mapPath, entries);
+		const rate = sectionBEntryRate(root, mapPath, entries);
 		const overCap = overCapEntries(text);
 		const takes = takesNow(overCap);
 		writeFd(
@@ -243,7 +244,7 @@ function main({ flags, positionals }) {
 					body: body(words, overCap, {
 						entries,
 						rate,
-						births: readSectionBBirths(mapPath),
+						births: readSectionBBirths(root, mapPath),
 						malformedMarkers: malformedExemptionMarkers(text),
 					}),
 				}).text

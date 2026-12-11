@@ -253,6 +253,11 @@ it("judges each checkout's stays against its own target and pools the counts", (
 
 it("prints each checkout's count and the left-out ones in its text reading", () => {
 	const r = run(["stays", "--since", iso(SINCE), "--carrying", measured]);
+	expect(r.stdout).toMatch(
+		new RegExp(
+			`^queue stays taken and landed or dropped from ${iso(SINCE).replace(/\./g, "\\.")} to \\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z, half-open, every checkout`,
+		),
+	);
 	expect(r.stdout).toContain("  lodge: 5 stay(s), 2 over its target of 30 s");
 	expect(r.stdout).toContain("when its pin v2.3.0 first carried it");
 	expect(r.stdout).toContain("behind (its pin v2.2.0 does not carry the sha");
@@ -264,23 +269,66 @@ it("prints each checkout's count and the left-out ones in its text reading", () 
 	);
 });
 
-it("counts reaps in every checkout's record, naming one with none, and none from a start still ahead", () => {
+it("counts reaps in every checkout's record, naming one with none", () => {
 	const d = json(["reaps", "--since", iso(SINCE)]);
 	expect(d.total).toBe(3);
+	expect(d.since).toBe(iso(SINCE));
+	expect(Date.parse(d.until)).toBeGreaterThan(SINCE);
 	const r = run(["reaps", "--since", iso(SINCE)]);
+	expect(r.stdout).toContain(
+		`worktree reaps logged from ${iso(SINCE)} to ${d.until.slice(0, 11)}`,
+	);
 	expect(r.stdout).toContain("  behind: 0 (no wfc-reaped-worktrees.jsonl)");
 	expect(r.stdout).toContain("  workflow-core: 2");
-	expect(json(["reaps", "--since", iso(NOW + 3600 * S)]).total).toBe(0);
 });
 
-it("refuses a pooled reading outside workflow-core, and one with no --carrying", () => {
+it("accepts a bare date and <N>d for --since", () => {
+	expect(json(["reaps", "--since", "2d"]).total).toBe(4);
+	expect(
+		json(["reaps", "--since", iso(NOW - 2 * 86_400_000).slice(0, 10)]).total,
+	).toBe(4);
+});
+
+it("fails a pooled reading outside workflow-core, or of a sha naming no commit, with exit 1", () => {
 	const outside = run(
 		["stays", "--since", iso(SINCE), "--carrying", measured],
 		path.join(home, "lodge"),
 	);
-	expect(outside.status).toBe(2);
+	expect(outside.status).toBe(1);
 	expect(outside.stderr).toContain("runs in workflow-core");
-	const bare = run(["stays", "--since", iso(SINCE)]);
-	expect(bare.status).toBe(2);
-	expect(bare.stderr).toContain("needs --carrying");
+	const unknown = run([
+		"stays",
+		"--since",
+		iso(SINCE),
+		"--carrying",
+		"0".repeat(40),
+	]);
+	expect(unknown.status).toBe(1);
+	expect(unknown.stderr).toContain("names no commit");
+});
+
+it.each([
+	[["stays", "--since", iso(SINCE)], "stays needs --carrying <sha>"],
+	[["reaps"], "--since is required"],
+	[["reaps", "--since", "yesterday"], "--since takes an RFC 3339 time"],
+	[
+		["reaps", "--since", iso(SINCE).slice(0, 19)],
+		"--since takes an RFC 3339 time",
+	],
+	[
+		["stays", "--since", "yesterday", "--carrying", "HEAD"],
+		"--since takes an RFC 3339 time",
+	],
+	[["reaps", "--since", iso(NOW + 3600 * S)], "--since must fall before"],
+	[
+		["stays", "--since", iso(NOW + 3600 * S), "--carrying", "HEAD"],
+		"--since must fall before",
+	],
+])("refuses the command line %j with exit 2 and the usage", (args, why) => {
+	const r = run(args);
+	expect(r.status).toBe(2);
+	expect(r.stderr).toContain(why);
+	expect(r.stderr).toContain(
+		"\n\nusage: node scripts/measure-landing-pool.js stays",
+	);
 });

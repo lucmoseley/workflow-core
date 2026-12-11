@@ -131,7 +131,7 @@ const args = (...extra: string[]) => [
 	"--since",
 	"2026-08-12",
 	"--until",
-	"2026-08-13",
+	"2026-08-14",
 	...extra,
 ];
 
@@ -145,34 +145,81 @@ describe("the command line", () => {
 		expect(readCalledDays()).toEqual(["2026-08-12", "2026-08-13"]);
 	});
 
-	it("requires both ends of the window", async () => {
-		await refuses(["--since", "2026-08-01"], /--until/);
-		await refuses(["--until", "2026-08-13"], /--since/);
+	it("requires --since", async () => {
+		await refuses(["--until", "2026-08-13"], "--since is required");
 	});
 
-	it("rejects an unpadded date, naming the YYYY-MM-DD form, before any API call, rather than projecting from NaN", async () => {
+	it("rejects an unpadded date, naming the accepted forms, before any API call, rather than projecting from NaN", async () => {
 		await refuses(
 			["--since", "2026-8-1", "--until", "2026-08-13"],
-			/YYYY-MM-DD/,
+			/--since takes an RFC 3339 time .*: 2026-8-1/,
 		);
 	});
 
 	it("rejects a date that is not a real day before making any API call", async () => {
 		await refuses(
 			["--since", "2026-13-45", "--until", "2026-08-13"],
-			/not a real date/,
+			/--since takes an RFC 3339 time .*: 2026-13-45/,
 		);
 	});
 
-	it("rejects a reversed window before making any API call", async () => {
+	it("rejects a reversed or empty window before making any API call", async () => {
 		await refuses(
 			["--since", "2026-08-13", "--until", "2026-08-01"],
-			/is after/,
+			"--since must fall before --until",
 		);
+		await refuses(
+			["--since", "2026-08-13", "--until", "2026-08-13"],
+			"--since must fall before --until",
+		);
+	});
+
+	it.each([
+		["--since", "2026-08-12T06:00:00Z", "2026-08-14"],
+		["--until", "2026-08-12", "2026-08-14T00:00:01+00:00"],
+		["--since", "2026-08-12T00:00:00+08:00", "2026-08-14"],
+	])(
+		"refuses a %s off 00:00 UTC, naming whole days, before any API call (#7554)",
+		async (flag, since, until) => {
+			await refuses(
+				["--since", since, "--until", until],
+				`${flag} ${flag === "--since" ? since : until} does not fall on 00:00 UTC; this program counts whole UTC days`,
+			);
+		},
+	);
+
+	it("takes an RFC 3339 bound on 00:00 UTC, its offset converted", async () => {
+		await json(
+			"--since",
+			"2026-08-12T08:00:00+08:00",
+			"--until",
+			"2026-08-14T00:00:00Z",
+		);
+		expect(readCalledDays()).toEqual(["2026-08-12", "2026-08-13"]);
+	});
+
+	it("reads --until half-open, so 1 to 8 December bills 1-7 December (#7554)", async () => {
+		vi.stubEnv("WFC_NOW", "2026-12-11T12:00:00Z");
+		const out = await json("--since", "2026-12-01", "--until", "2026-12-08");
+		expect(out.args.until).toBe("2026-12-07");
+		expect(out.args.window).toEqual({
+			since: "2026-12-01T00:00:00.000Z",
+			until: "2026-12-08T00:00:00.000Z",
+			label: "from 2026-12-01T00:00:00.000Z to 2026-12-08T00:00:00.000Z",
+		});
+		expect(readCalledDays()).toEqual([
+			"2026-12-01",
+			"2026-12-02",
+			"2026-12-03",
+			"2026-12-04",
+			"2026-12-05",
+			"2026-12-06",
+			"2026-12-07",
+		]);
 	});
 
 	it("accepts a single-day window", async () => {
-		const out = await json("--since", "2026-08-13", "--until", "2026-08-13");
+		const out = await json("--since", "2026-08-13", "--until", "2026-08-14");
 		expect(out.args.since).toBe("2026-08-13");
 		expect(readCalledDays()).toEqual(["2026-08-13"]);
 	});
@@ -254,7 +301,7 @@ describe("the command line", () => {
 });
 
 describe("fetching the window", () => {
-	const window = ["--since", "2026-08-14", "--until", "2026-08-16", "--no-git"];
+	const window = ["--since", "2026-08-14", "--until", "2026-08-17", "--no-git"];
 
 	it("asks for one day at a time rather than the whole window", async () => {
 		await json(...window);
@@ -377,31 +424,30 @@ describe("the window that can be measured today", () => {
 			"--since",
 			isoDay(-3),
 			"--until",
-			isoDay(-2),
+			isoDay(-1),
 			"--no-git",
 		);
 		expect(r.status).toBe(0);
-		expect(r.stdout).not.toContain("clamped");
 		expect(readCalledDays()).toEqual([isoDay(-3), isoDay(-2)]);
 	});
 
-	it("pulls a window running into today back to the last finished day", async () => {
-		const r = await run(
-			"--since",
-			isoDay(-2),
-			"--until",
-			isoDay(5),
-			"--no-git",
-		);
+	it("defaults --until to now, billing through the last finished day", async () => {
+		const r = await run("--since", isoDay(-2), "--no-git");
 		expect(r.status).toBe(0);
-		expect(r.stdout).toContain(`--until ${isoDay(5)} clamped to ${isoDay(-1)}`);
 		expect(readCalledDays()).toEqual([isoDay(-2), isoDay(-1)]);
 	});
 
-	it("refuses a window the clamp empties rather than censusing nothing, naming the last day whose billing is final, before any API call", async () => {
+	it("refuses a --since of today, whose billing is not final", async () => {
 		await refuses(
-			["--since", isoDay(0), "--until", isoDay(0)],
-			/last day whose billing is final/,
+			["--since", isoDay(0)],
+			"the last day whose billing is final",
+		);
+	});
+
+	it("refuses an --until after now before any API call", async () => {
+		await refuses(
+			["--since", isoDay(-2), "--until", isoDay(5)],
+			"--until must be no later than now",
 		);
 	});
 });
@@ -456,7 +502,7 @@ describe("pushes against this checkout's history", () => {
 				],
 			},
 		]);
-		const out = await json("--since", day, "--until", day);
+		const out = await json("--since", day, "--until", "2026-08-15");
 		expect(out.gitError).toBeNull();
 		expect(out.pushCommits.missingHeads).toBe(2);
 	});
@@ -468,7 +514,7 @@ describe("pushes against this checkout's history", () => {
 				workflow_runs: [buildRunOf("1", day, { head_sha: undefined })],
 			},
 		]);
-		const out = await json("--since", day, "--until", day);
+		const out = await json("--since", day, "--until", "2026-08-15");
 		expect(out.pushCommits.missingHeads).toBe(0);
 	});
 
@@ -485,7 +531,7 @@ describe("pushes against this checkout's history", () => {
 				],
 			},
 		]);
-		const out = await json("--since", day, "--until", day);
+		const out = await json("--since", day, "--until", "2026-08-15");
 		expect(out.pushCommits).toMatchObject({
 			pushes: 1,
 			commits: 2,
@@ -499,7 +545,7 @@ describe("pushes against this checkout's history", () => {
 
 describe("the response cache", () => {
 	const day = "2026-08-14";
-	const window = ["--since", day, "--until", day, "--no-git"];
+	const window = ["--since", day, "--until", "2026-08-15", "--no-git"];
 	const completed = [{ total_count: 1, workflow_runs: [buildRunOf("1", day)] }];
 	const inFlight = [
 		{
@@ -583,11 +629,20 @@ describe("the response cache", () => {
 			"--since",
 			"2026-08-14",
 			"--until",
-			"2026-08-15",
+			"2026-08-16",
 			"--no-git",
 		);
 		expect(r.stdout).toContain(
 			"2 response(s) covered runs that had not finished",
+		);
+	});
+
+	it("prints the billed window as UTC instants beside its whole days (#7554)", async () => {
+		serveDay(day, completed);
+		const r = await run(...window);
+		expect(r.stdout).toContain(" 2026-08-14..2026-08-14 ");
+		expect(r.stdout).toContain(
+			"  window from 2026-08-14T00:00:00.000Z to 2026-08-15T00:00:00.000Z, half-open\n",
 		);
 	});
 

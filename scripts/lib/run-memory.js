@@ -3,7 +3,7 @@ const path = require("node:path");
 const { readCurrentBootId } = require("./arbiter-proc.js");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, ignoreFailure } = require("./caught.js");
-const { readText } = require("./file-read.js");
+const { readJson, readText } = require("./file-read.js");
 const { procRoot } = require("./proc-root.mts");
 const { readParentOf } = require("./proc-stat.js");
 const { refillPath } = require("./refill-dir.js");
@@ -313,18 +313,12 @@ function readStoreFiles({ named, shaped, dir = storeDir() }) {
 	}
 	/** @type {T[]} */
 	const items = [];
-	for (const name of names.filter((n) => n.endsWith(".json") && named(n)))
-		try {
-			/** @type {unknown} */
-			const parsed = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
-			if (shaped(parsed)) items.push(parsed);
-		} catch (error) {
-			if (caught(error).code === "ENOENT") continue;
-			return {
-				items: [],
-				why: `the test run store: ${name}: ${caught(error).message}`,
-			};
-		}
+	for (const name of names.filter((n) => n.endsWith(".json") && named(n))) {
+		const got = readJson(path.join(dir, name));
+		if (got.state === "unreadable")
+			return { items: [], why: `the test run store: ${name}: ${got.message}` };
+		if (got.state === "read" && shaped(got.data)) items.push(got.data);
+	}
 	return { items, why: null };
 }
 

@@ -11,13 +11,18 @@ const { FIELD, readStatFields } = require("./proc-stat.js");
 const {
 	LIMIT_MESSAGE,
 	STUCK_STATES,
-	die,
 	readJobs,
+	refuseUsage,
 } = require("./rescue-jobs.js");
 const { bufferedIo, collectIo } = require("./tracker-ops.js");
 const { trimEndRun } = require("./trim-run.mts");
+const { fromEnv } = require("./session-id.js");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
+
+const HOLDER_USAGE = "(--issue <n> | --session <id>) [--interval <s>]";
+const PROBE_USAGE = `usage: rescue-sessions.js probe ${HOLDER_USAGE}`;
+const TAKEOVER_USAGE = `usage: rescue-sessions.js takeover ${HOLDER_USAGE} [--confirm-within <s>] [--despite SLOW|ASKING --reason "<text>"]`;
 /** @typedef {import("./rescue-jobs.js").RescuePorts} RescuePorts */
 /** @typedef {import("./rescue-jobs.js").Outcome} Outcome */
 /** @typedef {import("./rescue-jobs.js").Job} Job */
@@ -460,13 +465,13 @@ function probeEvidence(before, after) {
  * @param {string[]} dirs
  * @param {Listing} listing
  * @param {{cmd: string, ports: RescuePorts}} how
- * @returns {{sessionId: string, issue: number | null} | {refuse: string}}
+ * @returns {{sessionId: string, issue: number | null} | {refuse: string, usage?: true}}
  */
 function resolveHolder(args, dirs, listing, { cmd, ports }) {
-	const me = ports.env.CLAUDE_CODE_SESSION_ID || "";
+	const me = fromEnv(ports.env) ?? "";
 	const issue = args.issue === undefined ? null : Number(args.issue);
 	if (issue !== null && !(Number.isInteger(issue) && issue > 0))
-		return { refuse: "--issue takes an issue number" };
+		return { refuse: "--issue takes an issue number", usage: true };
 
 	if (typeof args.session !== "string" || !args.session)
 		return holderOfIssue(issue, me, cmd, dirs);
@@ -499,12 +504,15 @@ function resolveHolder(args, dirs, listing, { cmd, ports }) {
  * @param {string} me
  * @param {string} cmd
  * @param {string[]} dirs
- * @returns {{sessionId: string, issue: number} | {refuse: string}}
+ * @returns {{sessionId: string, issue: number} | {refuse: string, usage?: true}}
  */
 function holderOfIssue(issue, me, cmd, dirs) {
 	const claims = require("./arbiter-issue-claims");
 	if (issue === null)
-		return { refuse: `${cmd} needs --issue <n> or --session <id>` };
+		return {
+			refuse: `${cmd} needs --issue <n> or --session <id>`,
+			usage: true,
+		};
 	const claimed = claims
 		.readIssueClaims(issue)
 		.map((e) => e.record?.sessionId ?? "")
@@ -596,7 +604,7 @@ function addListedMatches(full, id, listing) {
  * @param {string} sessionId
  * @param {Set<number>} held
  * @param {{cmd: string, gh: GhRun}} how
- * @returns {{sessionId: string, issue: number} | {refuse: string}}
+ * @returns {{sessionId: string, issue: number} | {refuse: string, usage?: true}}
  */
 function onlyOpenClaim(id, sessionId, held, { cmd, gh }) {
 	const tickets = [...held].map((n) => `#${n}`).join(", ");
@@ -678,21 +686,25 @@ function ghostVerdict(listing, sample, { dirs, sessionId, now }) {
 /**
  * @param {BufferedIo} io
  * @param {ParsedArgs} args
- * @param {string} cmd
+ * @param {{cmd: string, usage: string}} how
  * @param {RescuePorts} ports
  */
-async function sampleHolder(io, args, cmd, ports) {
+async function sampleHolder(io, args, { cmd, usage }, ports) {
 	const { sessionDirs } = require("./arbiter-core");
 	const interval =
 		args.interval === undefined ? PROBE_INTERVAL_S : Number(args.interval);
 	if (!(Number.isFinite(interval) && interval > 0))
-		die(io, "--interval takes a positive number of seconds");
+		refuseUsage(io, usage, "--interval takes a positive number of seconds");
 	const dirs = sessionDirs().filter((d) => fs.existsSync(d));
 
 	const oracle = { run: ports.oracle };
 	const first = listedAgents(oracle);
 	const who = resolveHolder(args, dirs, first, { cmd, ports });
-	if ("refuse" in who) return die(io, who.refuse);
+	if ("refuse" in who) {
+		if (who.usage) return refuseUsage(io, usage, who.refuse);
+		io.err(`rescue-sessions: ${who.refuse}\n`);
+		return io.exit(2);
+	}
 	const before = takeSample(first, dirs, who.sessionId, ports.procRoot);
 	const ghost = ghostVerdict(first, before, {
 		dirs,
@@ -723,7 +735,12 @@ const buildVerdictText = (v) =>
  * @param {RescuePorts} ports
  */
 async function probeHolder(io, args, ports) {
-	const v = await sampleHolder(io, args, "probe", ports);
+	const v = await sampleHolder(
+		io,
+		args,
+		{ cmd: "probe", usage: PROBE_USAGE },
+		ports,
+	);
 	io.out(buildVerdictText(v));
 	return PROBE_EXIT[v.verdict];
 }
@@ -746,6 +763,8 @@ async function probe(args, ports) {
 module.exports = {
 	INTENT_ISSUES,
 	PROBE_EXIT,
+	PROBE_USAGE,
+	TAKEOVER_USAGE,
 	buildVerdictText,
 	probe,
 	readTranscriptOf,

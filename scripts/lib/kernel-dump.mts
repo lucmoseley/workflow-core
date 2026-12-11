@@ -1,7 +1,8 @@
 import fs from "node:fs";
 
-// _SUMMARY_DUMP offsets, as volatility3's crash layer reads them:
+// _DMP_HEADER64 and _SUMMARY_DUMP offsets, as volatility3's crash layer reads them:
 // https://github.com/volatilityfoundation/volatility3/blob/develop/volatility3/framework/layers/crash.py
+const DIRECTORY_TABLE_BASE_AT = 0x10;
 const SUMMARY_AT = 0x20_00;
 const SUMMARY_BYTES = 0x38;
 const PAGE_BYTES = 4096;
@@ -9,6 +10,7 @@ const PAGE_BYTES = 4096;
 interface PhysicalPages {
 	present: (pfn: number) => boolean;
 	readPage: (pfn: number) => Buffer | null;
+	directoryTableBase: bigint;
 	close: () => void;
 }
 
@@ -20,6 +22,8 @@ function popcount32(x: number): number {
 
 export function openBitmapDump(file: string): PhysicalPages | { why: string } {
 	const fd = fs.openSync(file, "r");
+	const base = Buffer.alloc(8);
+	fs.readSync(fd, base, 0, 8, DIRECTORY_TABLE_BASE_AT);
 	const head = Buffer.alloc(SUMMARY_BYTES);
 	fs.readSync(fd, head, 0, SUMMARY_BYTES, SUMMARY_AT);
 	const sig = head.toString("latin1", 0, 8);
@@ -60,6 +64,7 @@ export function openBitmapDump(file: string): PhysicalPages | { why: string } {
 				? page
 				: null;
 		},
+		directoryTableBase: base.readBigUInt64LE(0),
 		close: () => fs.closeSync(fd),
 	};
 }

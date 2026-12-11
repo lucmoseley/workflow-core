@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { parseErrLine, gh, ghIssueListAll } = require("./gh.js");
@@ -213,7 +214,7 @@ function writeParkedBy(
 		...(cause ? [`cause ${cause}`] : []),
 		...new Set(numbers),
 	];
-	fs.writeFileSync(file, `${lines.join("\n")}\n`);
+	writeFileAtomic(file, `${lines.join("\n")}\n`);
 }
 
 /**

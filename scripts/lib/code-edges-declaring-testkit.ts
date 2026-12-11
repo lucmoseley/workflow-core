@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileReach } from "./file-reach.js";
+import { noop } from "./noop.js";
 
 export const ROOT = path.resolve(__dirname, "..", "..");
 
@@ -40,7 +41,7 @@ export const DECLARING: Record<string, string> = {
 };
 
 export const reach = (at: string, text: string) =>
-	fileReach(at, text, () => undefined, null);
+	fileReach(at, text, noop, null);
 
 export interface MarkerLine {
 	line: string;

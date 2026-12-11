@@ -2572,7 +2572,7 @@ describe("queue-run.js", () => {
 				const queueFs = {
 					...fs,
 					writeFileSync: (file: string, data: string) => {
-						if (path.basename(file).startsWith("wfc-tsc-join-"))
+						if (path.basename(file).includes("wfc-tsc-join-"))
 							throw new Error("ENOSPC");
 						return fs.writeFileSync(file, data);
 					},

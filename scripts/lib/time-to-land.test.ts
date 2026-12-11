@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	BASELINE_DAYS,
 	greenSuiteSpans,
 	judgeTimeToLand,
 	memberStays,
@@ -11,8 +12,8 @@ import {
 	readLogSince,
 	replayBatches,
 	TARGET_MULTIPLE,
-	windowOf,
 } from "./time-to-land.js";
+import { parseWindow } from "./window-arg.mts";
 
 const NOW = Date.parse("2026-11-10T12:00:00Z");
 const S = 1000;
@@ -241,7 +242,7 @@ describe("the reading against the target", () => {
 	const greens = [{ from: NOW - 400 * S, at: NOW - 220 * S }];
 	const target = TARGET_MULTIPLE * 180;
 	const week = (at = NOW) => {
-		const w = windowOf({}, at);
+		const w = parseWindow({ now: at, defaultSince: `${BASELINE_DAYS}d` });
 		if (typeof w === "string") throw new Error(w);
 		return w;
 	};
@@ -295,23 +296,6 @@ describe("the reading against the target", () => {
 			null,
 			false,
 		]);
-	});
-
-	it("takes only an ISO time with its zone, a start before its end and an end no later than now", () => {
-		const iso = (t: number) => new Date(t).toISOString();
-
-		expect(windowOf({ since: iso(NOW - 60 * S) }, NOW)).toMatchObject({
-			since: NOW - 60 * S,
-			until: NOW,
-			label: `from ${iso(NOW - 60 * S)} to ${iso(NOW)}`,
-		});
-		expect(week().label).toBe("in 7 days");
-		for (const since of ["2026-11-10", "2026-11-10T11:00:00", "Nov 10 2026"])
-			expect(windowOf({ since }, NOW)).toMatch(
-				/takes an ISO time with its zone/,
-			);
-		expect(windowOf({ since: iso(NOW + S) }, NOW)).toMatch(/must fall before/);
-		expect(windowOf({ until: iso(NOW + S) }, NOW)).toMatch(/no later than now/);
 	});
 
 	it("judges nothing on no green run, or on stays older than the week", () => {

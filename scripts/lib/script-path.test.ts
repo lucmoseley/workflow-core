@@ -20,11 +20,12 @@ import {
 } from "./script-path.js";
 import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
+import { braced } from "./shell-braced.mts";
 
 const SH = path.join(__dirname, "script-path.sh");
 const RULE_SH = path.join(__dirname, "rule-text.sh");
 const SCRIPTS = path.join(__dirname, "..");
-const UNSET_X = `\${${"X"}}`;
+const UNSET_X = braced("X");
 
 const temps: string[] = [];
 
@@ -109,6 +110,12 @@ describe("in a source checkout", () => {
 		expect(
 			foldPostedText(`node ${SCRIPTS}/peak-tripwire.js; ${SCRIPTS}/x.js`),
 		).toBe("node scripts/peak-tripwire.js; scripts/x.js");
+	});
+
+	it("folds this checkout's path behind any runner repo-relative (#7474)", () => {
+		expect(
+			foldPostedText(`bash ${SCRIPTS}/x.sh; node --inspect ${SCRIPTS}/x.js`),
+		).toBe("bash scripts/x.sh; node --inspect scripts/x.js");
 	});
 
 	it("names a doc repo-relative", () => {
@@ -351,6 +358,27 @@ describe("in a plugin install", () => {
 		expect(
 			foldPostedText(`see \`${root}/scripts/x.js\`; /tmp${root}/scripts/x.js`),
 		).toBe(`see \`workflow-core's scripts/x.js\`; /tmp${root}/scripts/x.js`);
+	});
+
+	it("cites a plugin path under hooks/ or .claude/, never a checkout's worktree (#7474)", () => {
+		const root = install(["x.js"]);
+		vi.stubEnv("WFC_SCRIPT_ROOT", root);
+		expect(
+			foldPostedText(
+				`${root}/hooks/hooks.json, ${root}/.claude/skills/a/SKILL.md, ${root}/.claude/worktrees/w/x`,
+			),
+		).toBe(
+			`workflow-core's hooks/hooks.json, workflow-core's .claude/skills/a/SKILL.md, ${root}/.claude/worktrees/w/x`,
+		);
+	});
+
+	it("keeps a plugin path runnable behind bash, sh or node with flags (#7474)", () => {
+		const root = install(["x.js"]);
+		vi.stubEnv("WFC_SCRIPT_ROOT", root);
+		for (const runner of ["bash", "sh", "node --inspect"])
+			expect(foldPostedText(`${runner} ${root}/scripts/x.sh`)).toBe(
+				`${runner} ${root}/scripts/x.sh`,
+			);
 	});
 
 	it("names a doc under the plugin root (#1010)", () => {

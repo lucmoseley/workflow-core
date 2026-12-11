@@ -70,6 +70,62 @@ describe("the walk descends into the scripts a command runs (#7344)", () => {
 		]);
 	});
 
+	it.each([
+		["mapfile -C 'gh x;:' a"],
+		["readarray -tc1 -C'gh x;:' a"],
+		["mapfile -C 'cd /;:' -C 'gh x;:' a"],
+	])("walks %j's -C callback as same-shell code (#7555)", (command) => {
+		const inner = walkMap(command, (c) => c, descend).filter(
+			(c) => c.nest !== null,
+		);
+		expect(inner.map(head)).toContain("gh");
+	});
+
+	it.each([["mapfile -t -- -C 'gh x' a"], ["mapfile -d -C 'gh x' a"]])(
+		"leaves %j's -C, an operand or another option's argument, unwalked (#7555)",
+		(command) => {
+			expect(walkMap(command, (c) => c.nest, descend)).toEqual([null]);
+		},
+	);
+
+	it("reports a mapfile callback it cannot read as unread (#7555)", () => {
+		const onUnread = vi.fn();
+		walkMap('mapfile -C "$X" a', head, { descend: { onUnread } });
+		expect(onUnread).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		["trap 'gh x' EXIT"],
+		["trap -- 'gh x' INT TERM"],
+		["command trap 'gh x' DEBUG"],
+		["trap $n 'gh x' EXIT"],
+	])("walks %j's action as same-shell code (#7548)", (command) => {
+		const inner = walkMap(command, (c) => c, descend).filter(
+			(c) => c.nest !== null,
+		);
+		expect(inner.map(head)).toContain("gh");
+	});
+
+	it.each([
+		["trap -p 'gh x' EXIT"],
+		["trap -lp"],
+		["trap 'gh x'"],
+		["trap 15 'gh x'"],
+		["trap - EXIT"],
+		["trap '' EXIT"],
+	])("leaves %j, which sets no action, unwalked (#7548)", (command) => {
+		expect(walkMap(command, (c) => c.nest, descend)).toEqual([null]);
+	});
+
+	it.each([['trap "$X" EXIT'], ["trap 'gh x' EXIT"]])(
+		"reports %j's action as unread, its run-time state unknown (#7548)",
+		(command) => {
+			const onUnread = vi.fn();
+			walkMap(command, head, { descend: { onUnread } });
+			expect(onUnread).toHaveBeenCalledOnce();
+		},
+	);
+
 	it("reports an unread script once, not again from inside it", () => {
 		const onUnread = vi.fn();
 		walkMap('eval "$X"', head, { descend: { onUnread } });

@@ -493,6 +493,38 @@ describe("takeover: refusals before any write", () => {
 	);
 });
 
+describe("takeover: a malformed command line", () => {
+	it.each([
+		[
+			["--confirm-within", "0"],
+			"rescue-sessions: --confirm-within takes a positive number of seconds",
+		],
+		[
+			["--reason", "stuck"],
+			"rescue-sessions: --reason goes with --despite SLOW|ASKING. Nothing written.",
+		],
+		[
+			["--despite", "FROZEN", "--reason", "stuck"],
+			"rescue-sessions: --despite takes SLOW or ASKING, not FROZEN. Nothing written.",
+		],
+		[
+			["--despite", "SLOW"],
+			`rescue-sessions: --despite needs --reason "<the founder's ruling that it is stuck>". Nothing written.`,
+		],
+	])(
+		"refuses %j with exit 2, the message and the takeover usage",
+		async (extra, says) => {
+			frozenHolder();
+			const r = await takeover(["--issue", String(N), ...extra]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(
+				`${says}\n\nusage: rescue-sessions.js takeover `,
+			);
+			expect(stopped()).toBe(false);
+		},
+	);
+});
+
 describe("takeover --despite: the founder overrules SLOW or ASKING (#622)", () => {
 	const slow = () =>
 		world().between(plan(), () => fs.appendFileSync(transcript(), "x\n"));

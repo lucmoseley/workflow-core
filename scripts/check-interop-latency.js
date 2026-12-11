@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
 const { runCheck } = require("./lib/check");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { spawnRaw } = require("./lib/child-spawn.js");
+const { dmesgBin } = require("./lib/dmesg-bin.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const {
 	COUNTERS,
@@ -60,11 +61,9 @@ function query() {
 }
 
 function readHvsProbeFailures() {
-	const r = spawnSync(process.env.WFC_DMESG || "dmesg", [], {
-		encoding: "utf8",
+	const r = spawnRaw(dmesgBin(), [], {
 		timeout: DMESG_TIMEOUT_MS,
 		stdio: ["ignore", "pipe", "ignore"],
-		maxBuffer: CHILD_MAX_BUFFER,
 	});
 	if (r.error || r.status !== 0) return null;
 	return countHvsProbeFailures(r.stdout);
@@ -81,11 +80,10 @@ function readVmbusDevices() {
 }
 
 function readWindowsCounters() {
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.env.WFC_TYPEPERF || "/mnt/c/Windows/System32/typeperf.exe",
 		[...COUNTERS, "-sc", "1"],
 		{
-			encoding: "utf8",
 			timeout: TYPEPERF_BUDGET_MS,
 			stdio: ["ignore", "pipe", "ignore"],
 		},
