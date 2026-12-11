@@ -449,8 +449,8 @@ describe("accept: work done against work not done", () => {
 	const commit = (sandbox: string, files: Record<string, string>) => {
 		for (const [f, text] of Object.entries(files))
 			fs.writeFileSync(path.join(sandbox, f), text);
-		const id = ["-c", "user.name=s", "-c", "user.email=s@x"];
-		git(sandbox, ...id, "commit", "--quiet", "-am", "replay");
+		const identity = ["-c", "user.name=s", "-c", "user.email=s@x"];
+		git(sandbox, ...identity, "commit", "--quiet", "-am", "replay");
 	};
 
 	const land = (sandbox: string, files: Record<string, string>) => {
