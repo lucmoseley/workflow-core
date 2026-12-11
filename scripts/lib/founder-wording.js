@@ -1,4 +1,5 @@
 const { isMachineWrittenPrompt } = require("./founder-typing.js");
+const { splitFrontmatter } = require("./frontmatter.mts");
 const { trimEndRun } = require("./trim-run.mts");
 
 /**
@@ -124,11 +125,9 @@ function repitchText(ctx) {
  */
 function skillBody(file) {
 	if (file === null) return "";
-	const lines = file.split("\n");
-	const fences = lines.flatMap((l, i) => (l === "---" ? [i] : []));
-	const second = fences[1];
-	if (second === undefined) return "";
-	return trimEndRun(lines.slice(second + 1).join("\n"), "\n").trimStart();
+	const fm = splitFrontmatter(file);
+	if (fm.state !== "closed") return "";
+	return trimEndRun(fm.body, "\n").trimStart();
 }
 
 /**

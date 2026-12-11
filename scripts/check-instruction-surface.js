@@ -11,6 +11,7 @@ const path = require("node:path");
 const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
 const { SURFACE_ANCHORS } = require("./lib/surface-anchors-file.mts");
 const { isUnder } = require("./lib/is-under.mts");
+const { frontmatterValue } = require("./lib/frontmatter.mts");
 const {
 	DigestUnavailable,
 	readAt,
@@ -355,7 +356,8 @@ function tallySkills(entries) {
 		if (text === null) continue;
 		if (link) vendored++;
 		else own++;
-		if (/^disable-model-invocation:\s*true\s*$/m.test(text)) disabled++;
+		if (frontmatterValue(text, "disable-model-invocation") === "true")
+			disabled++;
 	}
 	return { distinct: own + vendored, own, vendored, disabled };
 }
