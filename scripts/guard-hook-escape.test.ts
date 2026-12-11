@@ -153,6 +153,25 @@ describe("an escape in a script bash reads from a pipe or /dev/stdin (#7530)", (
 	});
 });
 
+describe("an escape in a script . or source reads from /dev/stdin (#7640)", () => {
+	it.each([
+		". /dev/stdin <<<'WFC_ALLOW_BRANCH=1 git commit'",
+		"source /dev/stdin <<IN\nWFC_ALLOW_BRANCH=1 git commit\nIN",
+	])("refuses %j as it refuses bash /dev/stdin <<END", (command) => {
+		expect(emission(command).permissionDecision).toBe("deny");
+	});
+
+	it.each([
+		'. "$F"; git commit WFC_ALLOW_BRANCH=1',
+		'. /dev/stdin <<<"$K"; git commit WFC_ALLOW_BRANCH=1',
+	])(
+		"refuses a keyword-mode escape after unread sourced text: %j",
+		(command) => {
+			expect(emission(command).permissionDecision).toBe("deny");
+		},
+	);
+});
+
 describe("an escape inside a double-quoted substitution (#6789)", () => {
 	it("refuses the substitution's run and passes the plain quoted text", () => {
 		expect(

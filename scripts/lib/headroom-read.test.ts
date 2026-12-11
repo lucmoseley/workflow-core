@@ -27,6 +27,10 @@ describe("a memory reading is handed the rule", () => {
 		["grep MemAvailable /proc/meminfo", "the same reading by file"],
 		["cat /proc/meminfo", "and by another reader of it"],
 		["node -e 'x' && free -m", "the tail of a chain"],
+		["bash -c 'free -m'", "inside a -c string (#7521)"],
+		['eval "free -m"', "inside an eval (#7521)"],
+		["bash <<< 'free -m'", "in a here-string fed to bash (#7766)"],
+		["bash <<'E'\nfree -m\nE", "in a heredoc fed to bash (#7766)"],
 	])("%s — %s", (command) => {
 		expect(decide(command, PORTS)).toEqual(RULE);
 	});
@@ -48,6 +52,10 @@ describe("it stays silent where no memory is read", () => {
 	])("%s — %s", (command) => {
 		expect(decide(command, PORTS)).toBeNull();
 	});
+});
+
+it("refuses a guessed command that opens a script, which it cannot read (#7521)", () => {
+	expect(decide(`echo "a\nbash -c 'ls'`, PORTS)).toHaveProperty("deny");
 });
 
 const carries = (clause: string) =>

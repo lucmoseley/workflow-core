@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreFile } from "./lib/core-path-testkit.ts";
+import { DROPPED_PREFIX } from "./lib/landing-refs.js";
 import {
 	code,
 	ME,
@@ -26,6 +27,10 @@ const {
 	declareRls,
 	owed,
 } = reviewFixture();
+
+const startFile = () =>
+	path.join(f.shared, ".claude", "tmp", "markers", `.concision-base-${ME}`);
+const startAt = (sha: string) => fs.writeFileSync(startFile(), sha);
 
 describe("what the adapter answers (#1163)", () => {
 	it("names the files, the start point and the standard tier where this session's pushed code has no marker", () => {
@@ -112,10 +117,7 @@ describe("what the adapter answers (#1163)", () => {
 			DeclarationPath,
 			fs.readFileSync(path.join(f.shared, DeclarationPath), "utf8"),
 		);
-		fs.writeFileSync(
-			path.join(f.shared, ".claude", "tmp", "markers", `.concision-base-${ME}`),
-			git(f.shared, "rev-parse", "HEAD").trim(),
-		);
+		startAt(git(f.shared, "rev-parse", "HEAD").trim());
 		commitBy(DeclarationPath, JSON.stringify({ sensitivePaths: [] }));
 		const o = owed();
 		expect(o?.tier).toBe("escalated");
@@ -131,10 +133,7 @@ describe("what the adapter answers (#1163)", () => {
 			"utf8",
 		);
 		commitFile(DeclarationPath, declaring, f.worktree);
-		fs.writeFileSync(
-			path.join(f.shared, ".claude", "tmp", "markers", `.concision-base-${ME}`),
-			git(f.worktree, "rev-parse", "HEAD").trim(),
-		);
+		startAt(git(f.worktree, "rev-parse", "HEAD").trim());
 		commitBy(
 			DeclarationPath,
 			JSON.stringify({ sensitivePaths: [] }),
@@ -281,6 +280,41 @@ describe("what the adapter answers (#1163)", () => {
 		},
 	);
 
+	it.each([
+		["is silent where a dropped ref names", true, null],
+		[
+			"rejects as off this session's line of history where no dropped ref names",
+			false,
+			"its base= is not on this session's line of history",
+		],
+	])(
+		"%s the tip a re-landed merge's marker takes as base= (#7627)",
+		(_, refKept, fault) => {
+			const fork = f.base;
+			commitFile("scripts/dropped.ts", code(PAST_FLOOR));
+			const tip = git(f.shared, "rev-parse", "HEAD").trim();
+			if (refKept)
+				git(
+					f.shared,
+					"update-ref",
+					`refs/remotes/origin/${DROPPED_PREFIX}x`,
+					tip,
+				);
+			git(f.shared, "reset", "-q", "--hard", fork);
+			commitFile("docs/main.md", "main moves on\n");
+			const start = git(f.shared, "rev-parse", "HEAD").trim();
+			startAt(start);
+			git(f.shared, "checkout", "-q", "--detach", tip);
+			git(f.shared, "merge", "-q", "--no-ff", "-m", "merge main", start);
+			ledgerHead(ME);
+			commitBy("scripts/mine.ts", code(PAST_FLOOR));
+			marker(`base=${tip}\nfindings=1\npaths=scripts/mine.ts\n`);
+			const o = owed();
+			if (fault === null) expect(o).toBeNull();
+			else expect(o?.passFault).toContain(fault);
+		},
+	);
+
 	it("rejects a worktree's first-commit marker at the start point with tree= and no paths=, naming the missing paths= line", () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR), ME, f.worktree);
 		const tree = git(f.worktree, "rev-parse", "HEAD^{tree}").trim();
@@ -298,9 +332,7 @@ describe("what the adapter answers (#1163)", () => {
 
 	it("is silent, and logs nothing, with no start point recorded", () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
-		fs.rmSync(
-			path.join(f.shared, ".claude", "tmp", "markers", `.concision-base-${ME}`),
-		);
+		fs.rmSync(startFile());
 		expect(owed()).toBeNull();
 		expect(f.logs).toEqual([]);
 	});
