@@ -28,6 +28,9 @@ const UNSET_REMEDY = "Unset what set it, or launch from a shell without it.";
 // guess, #2236
 const OFF = ["0", "false", "no", "off"];
 
+// guess, #7769
+const UNRUNNABLE = ["ENOENT", "EACCES", "ENOTDIR"];
+
 /**
  * @param {string|undefined} v
  * @returns {v is string}
@@ -39,7 +42,7 @@ const isSet = (v) => v !== undefined && v !== "";
  * @param {NodeJS.ProcessEnv} env
  * @param {string} cwd
  * @param {typeof spawnRaw} spawn
- * @returns {{why: string}|{status: {authMethod?: string, apiProvider?: string}}}
+ * @returns {{why: string, error?: Error}|{status: {authMethod?: string, apiProvider?: string}}}
  */
 function readAuthStatus(bin, env, cwd, spawn) {
 	const r = spawn(bin, ["auth", "status", "--json"], {
@@ -49,7 +52,10 @@ function readAuthStatus(bin, env, cwd, spawn) {
 		timeout: STATUS_TIMEOUT_MS,
 	});
 	if (r.error)
-		return { why: `\`${bin} auth status\` failed: ${r.error.message}` };
+		return {
+			why: `\`${bin} auth status\` failed: ${r.error.message}`,
+			error: r.error,
+		};
 	try {
 		const read = asObject(JSON.parse(r.stdout));
 		if (read === null) throw new Error("no JSON object");
@@ -114,7 +120,7 @@ const providerFlags = (env) =>
  * @param {NodeJS.ProcessEnv} env
  * @param {string} cwd
  * @param {typeof spawnRaw} spawn
- * @returns {string|null}
+ * @returns {{why: string, error?: Error}|null}
  */
 function daemonRefusal(bin, env, cwd, spawn) {
 	const r = spawn(bin, ["daemon", "status"], {
@@ -123,18 +129,25 @@ function daemonRefusal(bin, env, cwd, spawn) {
 		stdio: ["ignore", "pipe", "pipe"],
 		timeout: STATUS_TIMEOUT_MS,
 	});
-	if (r.error) return `\`${bin} daemon status\` failed: ${r.error.message}`;
+	if (r.error)
+		return {
+			why: `\`${bin} daemon status\` failed: ${r.error.message}`,
+			error: r.error,
+		};
 	const out = String(r.stdout ?? "");
 	const status = parseDaemonStatus(out);
 	if (status.state === "none") return null;
 	if (status.state === "unread") {
 		const said = (String(r.stderr ?? "") || out).trim().split("\n")[0];
-		return `\`${bin} daemon status\` named no daemon pid (exit ${r.status}${said ? `: ${said}` : ""})`;
+		return {
+			why: `\`${bin} daemon status\` named no daemon pid (exit ${r.status}${said ? `: ${said}` : ""})`,
+		};
 	}
 	const { pid } = status;
 	const daemon = `the Claude daemon (pid ${pid}) this --bg launch hands its session to`;
 	const read = readEnviron(pid);
-	if (!read.ok) return `${daemon} has an environment that will not read`;
+	if (!read.ok)
+		return { why: `${daemon} has an environment that will not read` };
 	const set = [
 		...[
 			"ANTHROPIC_API_KEY",
@@ -144,7 +157,18 @@ function daemonRefusal(bin, env, cwd, spawn) {
 		...providerFlags(read.env),
 	];
 	if (set.length === 0) return null;
-	return `${daemon} has ${set.join(", ")} set in its environment`;
+	return { why: `${daemon} has ${set.join(", ")} set in its environment` };
+}
+
+/**
+ * @param {string} bin
+ * @param {Error|undefined} error
+ * @returns {string|null}
+ */
+function unrunnableRefusal(bin, error) {
+	const code = error && "code" in error ? String(error.code) : "";
+	if (!UNRUNNABLE.includes(code)) return null;
+	return `this model launch cannot run its claude binary \`${bin}\` (${code}). Point WFC_CLAUDE_BIN at a claude binary, or install one.`;
 }
 
 /**
@@ -201,6 +225,18 @@ function sourceOf(status, env) {
 }
 
 /**
+ * @param {string|undefined} method
+ * @param {NodeJS.ProcessEnv} env
+ * @param {boolean} seatHelper
+ */
+const isSeatBilled = (method, env, seatHelper) =>
+	method === "claude.ai" ||
+	(seatHelper && method === "none") ||
+	(method === "oauth_token" &&
+		isSet(env.CLAUDE_CODE_OAUTH_TOKEN) &&
+		!isSet(env.ANTHROPIC_AUTH_TOKEN));
+
+/**
  * @param {{bin: string, env: NodeJS.ProcessEnv, cwd: string,
  *   settings?: string, bg: boolean, spawn?: typeof spawnRaw}} launch
  * @returns {string|null}
@@ -211,11 +247,14 @@ function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
 	if (isSet(env.ANTHROPIC_BASE_URL))
 		return refused("ANTHROPIC_BASE_URL is set");
 	if (bg) {
-		const why = daemonRefusal(bin, env, cwd, spawn);
-		if (why)
-			return refused(
-				why,
-				"The daemon keeps the environment it started with: let it idle-exit (`claude daemon status` names what holds it open), then launch from a shell without it.",
+		const daemon = daemonRefusal(bin, env, cwd, spawn);
+		if (daemon)
+			return (
+				unrunnableRefusal(bin, daemon.error) ??
+				refused(
+					daemon.why,
+					"The daemon keeps the environment it started with: let it idle-exit (`claude daemon status` names what holds it open), then launch from a shell without it.",
+				)
 			);
 	}
 	const parsed = parseSettingsHelper(settings);
@@ -227,17 +266,10 @@ function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
 			"an apiKeyHelper in --settings is in force, and is no declared overflow seat's on this config dir",
 		);
 	const read = readAuthStatus(bin, env, cwd, spawn);
-	if ("why" in read) return refused(read.why);
+	if ("why" in read)
+		return unrunnableRefusal(bin, read.error) ?? refused(read.why);
 	const { status } = read;
-	const method = status.authMethod;
-	if (method === "claude.ai") return null;
-	if (seatHelper && method === "none") return null;
-	if (
-		method === "oauth_token" &&
-		isSet(env.CLAUDE_CODE_OAUTH_TOKEN) &&
-		!isSet(env.ANTHROPIC_AUTH_TOKEN)
-	)
-		return null;
+	if (isSeatBilled(status.authMethod, env, seatHelper)) return null;
 	const source = sourceOf(status, env);
 	return refused(source.why, source.remedy);
 }

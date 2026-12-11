@@ -32,6 +32,16 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
+const buildTimeoutResult = (file: string) => ({
+	status: null,
+	signal: "SIGKILL" as const,
+	stdout: "",
+	stderr: "",
+	error: Object.assign(new Error(`spawnSync ${file} ETIMEDOUT`), {
+		code: "ETIMEDOUT",
+	}),
+});
+
 const refusal = (extra: Record<string, string> = {}, cwd = dir) =>
 	launchAuthRefusal({
 		bin,
@@ -227,9 +237,42 @@ describe("a status that will not read", () => {
 		expect(refusal()).toContain("printed no JSON (exit 0: null)");
 	});
 
-	it("refuses where the binary is missing", () => {
-		fs.rmSync(bin);
-		expect(refusal()).toContain("auth status` failed");
+	it.each([
+		["missing", () => fs.rmSync(bin), "ENOENT"],
+		["not executable", () => fs.chmodSync(bin, 0o644), "EACCES"],
+		[
+			"under a file",
+			() => {
+				fs.rmSync(bin);
+				fs.writeFileSync(bin, "");
+				bin = path.join(bin, "claude");
+			},
+			"ENOTDIR",
+		],
+	])(
+		"names a binary that is %s as unrunnable, with its own fix and no billing remedy, where a timeout below keeps the billing refusal — #7769",
+		(_, breakIt, code) => {
+			breakIt();
+			const why = refusal();
+			expect(why).toBe(
+				`this model launch cannot run its claude binary \`${bin}\` (${code}). Point WFC_CLAUDE_BIN at a claude binary, or install one.`,
+			);
+			expect(why).not.toContain("would not bill the subscription");
+			expect(why).not.toContain("Unset what set it");
+		},
+	);
+
+	it("keeps the billing refusal for a spawn error past the binary's start, as a timeout is, where a missing binary above is named unrunnable — #7769", () => {
+		const why = launchAuthRefusal({
+			bin,
+			env: { PATH: process.env.PATH, HOME: home },
+			cwd: dir,
+			bg: false,
+			spawn: buildTimeoutResult,
+		});
+		expect(why).toContain(
+			`this model launch would not bill the subscription: \`${bin} auth status\` failed: spawnSync ${bin} ETIMEDOUT. Unset what set it`,
+		);
 	});
 });
 
@@ -296,6 +339,24 @@ describe("a --bg launch, which runs under the daemon's environment (#5607)", () 
 	it("refuses a status that names no daemon pid, quoting it", () => {
 		expect(bgRefusal({ WFC_FAKE_DAEMON_GARBLED: "1" })).toContain(
 			"daemon status` named no daemon pid (exit 3: daemon: confused)",
+		);
+	});
+
+	it("names a missing binary as unrunnable at the daemon probe, where a timeout keeps the daemon's remedy — #7769", () => {
+		fs.rmSync(bin);
+		const why = bgRefusal();
+		expect(why).toContain(`cannot run its claude binary \`${bin}\` (ENOENT)`);
+		expect(why).not.toContain("idle-exit");
+		expect(
+			launchAuthRefusal({
+				bin,
+				env: { PATH: process.env.PATH, HOME: home },
+				cwd: dir,
+				bg: true,
+				spawn: buildTimeoutResult,
+			}),
+		).toContain(
+			`\`${bin} daemon status\` failed: spawnSync ${bin} ETIMEDOUT. The daemon keeps`,
 		);
 	});
 
