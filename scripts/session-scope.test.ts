@@ -134,6 +134,13 @@ describe("session-scope.js", () => {
 		expect(watch).toContain(" --property=OOMScoreAdjust=0 ");
 	});
 
+	it("describes the scope by its leader pid where the session id is empty (#7393)", () => {
+		const proc = fakeProc();
+		const { env, calls } = fakeTools(proc.root);
+		adopt({ CLAUDE_PID: "500", CLAUDE_CODE_SESSION_ID: "" }, env, proc.root);
+		expect(calls()[0]).toContain(" Description s Claude session 500 ");
+	});
+
 	// #4590
 	it("makes the scope with its memory bound, no swap and OOMPolicy continue", () => {
 		const proc = fakeProc();

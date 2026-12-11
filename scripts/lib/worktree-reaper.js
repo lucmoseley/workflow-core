@@ -586,7 +586,7 @@ function reap(cwd) {
 
 /** @param {UnfinishedTree} t */
 const reportOf = (t) =>
-	JSON.stringify([t.dirty, t.unlanded, t.last, t.filed, t.unread]);
+	JSON.stringify([t.dirty, t.unlanded, t.last, t.filed, t.unread !== null]);
 
 // #7438
 /**

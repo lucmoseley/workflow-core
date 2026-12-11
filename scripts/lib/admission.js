@@ -55,6 +55,7 @@ const {
 	heldFields,
 } = require("./admission-figures.js");
 const { descendantsPssKb } = require("./descendants-pss-kb.js");
+const { fromEnv } = require("./session-id.js");
 
 /**
  * @typedef {import("./cpu-sample.js").LoadReading} LoadReading
@@ -244,10 +245,7 @@ function readLiveSessionDraw(id, cwd, byRoot) {
 
 /** @param {Set<string>} ids */
 function selfId(ids) {
-	return (
-		process.env.CLAUDE_CODE_SESSION_ID ||
-		(ids.size === 1 ? [...ids][0] : undefined)
-	);
+	return fromEnv() || (ids.size === 1 ? [...ids][0] : undefined);
 }
 
 // at most 2 together 90% of the time measured, #5283
@@ -265,7 +263,7 @@ function liveDraw(
 	/** @type {LiveDraw} */
 	const draw = { ...NO_LIVE_DRAW, problems: [] };
 	if (!ids) return { ...draw, refused: true };
-	const me = process.env.CLAUDE_CODE_SESSION_ID;
+	const me = fromEnv();
 	const ended = terminal ?? new Set();
 	/** @type {Map<string, SessionDraw>} */
 	const byRoot = new Map();
@@ -678,10 +676,10 @@ function undrawnTreeKb({ pssKbOf, children, sessionPids, selfPid }) {
 
 /**
  * @param {Map<string, number> | undefined} pids
- * @param {string | undefined} id
+ * @param {string | null} id
  */
 const selfPidOf = (pids, id) => {
-	const pid = id === undefined ? undefined : pids?.get(id);
+	const pid = id ? pids?.get(id) : undefined;
 	return pid === undefined ? undefined : String(pid);
 };
 
@@ -1526,7 +1524,7 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 		pssKbOf: readPssKb,
 		children,
 		sessionPids: new Set([...(listed.pids?.values() ?? [])].map(String)),
-		selfPid: selfPidOf(listed.pids, process.env.CLAUDE_CODE_SESSION_ID),
+		selfPid: selfPidOf(listed.pids, fromEnv()),
 	};
 	const reserveReadings = {
 		windows: readWindowsMemory(),

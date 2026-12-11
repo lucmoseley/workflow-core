@@ -20,6 +20,7 @@ const { readState } = require("./lib/refill-state.js");
 const { reviewArtefactPath } = require("./lib/review-artefact.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { relativeUnder } = require("./lib/is-under.mts");
+const { fromEnv } = require("./lib/session-id.js");
 
 const USAGE = `usage: node ${scriptPath("write-review-marker.js")} --base <rev> --findings <n> [--reviewed <rev>] [--no-spec] [--skipped deletion|rename] [--tier escalated|mission-critical --areas <a,b>] [--paths <p,q> [--patch <file>]]`;
 
@@ -363,7 +364,7 @@ function main() {
 		usage: USAGE,
 		flags: FLAGS,
 	});
-	const sid = process.env.CLAUDE_CODE_SESSION_ID ?? "";
+	const sid = fromEnv();
 	if (!sid) fail("CLAUDE_CODE_SESSION_ID is not set. Nothing written.");
 	const o = optionsOrFail(flags);
 

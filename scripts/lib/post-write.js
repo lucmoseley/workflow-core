@@ -42,7 +42,7 @@ function decide(written, ctx) {
 	const biome = inside && ctx.hasBiome(root);
 	if (biome) ctx.runBiome(root, file);
 	const kind = inside ? ctx.formatOther(root, file) : "";
-	const session = ctx.session || ctx.env.CLAUDE_CODE_SESSION_ID;
+	const session = ctx.session || require("./session-id.js").fromEnv(ctx.env);
 	if (session) ctx.recordWrite(written, session);
 	const fault = inside ? ctx.scanFaults(root, file) : "";
 
