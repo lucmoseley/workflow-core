@@ -8,7 +8,13 @@ const { caught } = require("./caught.js");
 const { printExitTo, usageRefusal } = require("./cli-args.js");
 const { asObject, stringMembers } = require("./json-shape.mts");
 const { stopOn } = require("./claude-stop.js");
-const { dataOrNull, readJson, readText } = require("./file-read.js");
+const {
+	dataOrNull,
+	dataOrThrow,
+	readBytes,
+	readJson,
+	readText,
+} = require("./file-read.js");
 const { expandHome } = require("./home-path.js");
 const { jobStatePath, jobStorePath } = require("./job-paths.js");
 const { parseJsonl } = require("./jsonl.js");
@@ -492,18 +498,13 @@ function listJobs(io, args, ports) {
  * @returns {{ job: Job, narrationBytes: number }}
  */
 function snapshotJob(io, dir, out, j) {
-	const state = jobStatePath(dir, j.short);
-	if (fs.existsSync(state))
-		writeFileAtomic(
-			path.join(out, `${j.short}.state.json`),
-			fs.readFileSync(state),
-		);
-	if (!j.transcript || !fs.existsSync(j.transcript))
+	const state = dataOrThrow(readBytes(jobStatePath(dir, j.short)));
+	if (state !== null)
+		writeFileAtomic(path.join(out, `${j.short}.state.json`), state);
+	const transcript = j.transcript ? dataOrThrow(readBytes(j.transcript)) : null;
+	if (!j.transcript || transcript === null)
 		return { job: j, narrationBytes: 0 };
-	writeFileAtomic(
-		path.join(out, `${j.short}.transcript.jsonl`),
-		fs.readFileSync(j.transcript),
-	);
+	writeFileAtomic(path.join(out, `${j.short}.transcript.jsonl`), transcript);
 	const records = readTranscriptRecords(j.transcript);
 	const narration = extractNarration(records);
 	writeFileAtomic(path.join(out, `${j.short}.narration.txt`), narration);

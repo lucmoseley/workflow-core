@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { deadPid } from "../../../../scripts/lib/dead-pid-testkit.ts";
 import {
 	BASHRC,
 	builtThrough,
@@ -66,6 +67,19 @@ describe("new-repo.js checks its arguments against the saved ones", () => {
 		expect(r.stdout).toContain(
 			`saved: --resume gives "tides" where "tides-old" was saved\n`,
 		);
+	});
+
+	it("sweeps a dead writer's aside of the saved record on --resume and keeps a live one (#7648)", () => {
+		const s = builtThrough("clone");
+		const git = path.join(s.clone, ".git");
+		const dead = path.join(git, `.new-repo.json.${deadPid()}.0badc0de.tmp`);
+		const live = path.join(git, `.new-repo.json.${process.pid}.0badc0de.tmp`);
+		fs.writeFileSync(dead, "{}");
+		fs.writeFileSync(live, "{}");
+		const r = s.resume();
+		expect(r.status, r.stdout).toBe(0);
+		expect(fs.existsSync(dead)).toBe(false);
+		expect(fs.existsSync(live)).toBe(true);
 	});
 
 	it("refuses, exit 2, --resume where the run never reached its clone, and sends the founder back to /new-repo", () => {
