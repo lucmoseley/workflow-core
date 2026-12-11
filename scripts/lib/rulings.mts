@@ -3,6 +3,7 @@ import path from "node:path";
 import { readText } from "./file-read.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
+import { withoutFences } from "./markdown-fence.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 
 const REGISTER_REL = ".claude/rulings/register.jsonl";
@@ -423,7 +424,7 @@ function matchEntries(reg: Register, a: Artefact): Match {
 }
 
 const LINE_LABEL = (name: string) =>
-	new RegExp(`^\\s*(?:[-*]\\s+)?\\**${name}:\\**\\s*(.*)$`, "i");
+	new RegExp(`^\\s*(?:[-*]\\s+)?\\**${name}:\\**\\s*(.*)$`);
 const RULINGS_LABEL = LINE_LABEL("Rulings");
 const KEYS_LABEL = LINE_LABEL("Keys");
 const PATHS_LABEL = LINE_LABEL("Paths");
@@ -440,10 +441,12 @@ const listOf = (value: string) =>
 		.filter(Boolean);
 
 const labelled = (text: string, label: RegExp): string[] =>
-	text.split("\n").flatMap((l) => {
-		const m = label.exec(l);
-		return m ? [requiredGroup(m, 1, label).trim()] : [];
-	});
+	withoutFences(text)
+		.split("\n")
+		.flatMap((l) => {
+			const m = label.exec(l);
+			return m ? [requiredGroup(m, 1, label).trim()] : [];
+		});
 
 type Item =
 	| { honoured: Honoured }
@@ -629,9 +632,10 @@ export function closeAdvice(
 	issueBody: string,
 	comment: string,
 ): string | null {
-	if (isInert(reg)) return null;
-	if (reg.faults.length > 0)
-		return `The rulings register is malformed, so this close was not checked against it:\n${reg.faults.map((f) => `  ${f}`).join("\n")}\n`;
+	const early = verdictBeforeMatch(reg);
+	if (early?.refusals.length === 0) return null;
+	if (early)
+		return `The rulings register is malformed, so this close was not checked against it:\n${early.refusals.map((f) => `  ${f}`).join("\n")}\n`;
 	const { artefact } = parseArtefact(`${issueBody}\n${comment}`);
 	const m = matchEntries(reg, artefact);
 	const cited = entriesNamed(reg, artefact.cited).filter(
