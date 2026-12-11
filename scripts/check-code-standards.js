@@ -2,6 +2,7 @@
 const crypto = require("node:crypto");
 const { writeFd } = require("./lib/write-fd.js");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");
 const { runCheck, errMessage, baselineOf } = require("./lib/check");
 const { readText: readFile } = require("./lib/file-read.js");
@@ -184,10 +185,10 @@ function saveAnchors(file, anchors) {
 			.sort()
 			.map((k) => [k, anchors[k]]),
 	);
-	fs.mkdirSync(path.dirname(path.join(root(), file)), { recursive: true });
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(root(), file),
 		`${JSON.stringify(sorted, null, "\t")}\n`,
+		{ mkdir: true },
 	);
 }
 

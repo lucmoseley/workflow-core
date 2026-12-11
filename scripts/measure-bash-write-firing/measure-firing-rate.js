@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
+const { writeFileAtomic } = require("../lib/atomic-write.js");
 const { writeFd } = require("../lib/write-fd.js");
 const readline = require("node:readline");
 const { isZeroed, parseJsonlRow } = require("../lib/jsonl.js");
@@ -182,6 +183,6 @@ rl.on("close", () => {
 			2,
 		)}\n`,
 	);
-	fs.writeFileSync(firesPath, samples.map((x) => JSON.stringify(x)).join("\n"));
+	writeFileAtomic(firesPath, samples.map((x) => JSON.stringify(x)).join("\n"));
 	writeFd(2, `samples=${samples.length}\n`);
 });

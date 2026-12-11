@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { createFileExclusive, writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { configDir } = require("./config-dir.js");
 const { gitAnswer } = require("./git.js");
@@ -325,10 +326,9 @@ const buildRecordText = (body) => `${JSON.stringify(body)}\n`;
 /**
  * @param {string} file
  * @param {object} body
- * @param {import("node:fs").WriteFileOptions} [options]
  */
-function writeRecord(file, body, options = {}) {
-	fs.writeFileSync(file, buildRecordText(body), options);
+function writeRecord(file, body) {
+	writeFileAtomic(file, buildRecordText(body));
 }
 
 /**
@@ -336,19 +336,12 @@ function writeRecord(file, body, options = {}) {
  * @param {object} body
  */
 function createOnce(file, body) {
-	const tmp = path.join(
-		path.dirname(file),
-		`.tmp-${process.pid}-${crypto.randomBytes(6).toString("hex")}`,
-	);
-	writeRecord(tmp, body);
 	try {
-		fs.linkSync(tmp, file);
+		createFileExclusive(file, buildRecordText(body));
 		return true;
 	} catch (e) {
 		if (caught(e).code === "EEXIST") return false;
 		throw e;
-	} finally {
-		ignoreFailure(() => fs.unlinkSync(tmp));
 	}
 }
 

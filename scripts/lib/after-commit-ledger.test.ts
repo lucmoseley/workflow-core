@@ -50,6 +50,16 @@ const age = (file: string) => {
 };
 
 describe("the after-commit run ledger (#6271)", () => {
+	it("reaps an aside a dead writer left in the ledgers directory when it opens a ledger", () => {
+		const first = open();
+		const dir = path.dirname(first);
+		const dead = path.join(dir, `.${SID}.0000.${deadPid()}.0a1b2c3d.tmp`);
+		fs.writeFileSync(dead, "half a ledger");
+		const next = open();
+		expect(fs.existsSync(dead)).toBe(false);
+		expect(fs.existsSync(next)).toBe(true);
+	});
+
 	it("reports the unrun steps of a claimed run whose process is gone", () => {
 		const file = open();
 		notePid(file, deadPid());

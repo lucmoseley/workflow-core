@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const os = require("node:os");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
@@ -868,7 +869,7 @@ function install() {
 				if (!isOwner) return;
 				const file = path.join(dir, `${owner}.standing.json`);
 				const gitAt = sizeOf(path.join(dir, `${owner}.git`));
-				fs.writeFileSync(file, JSON.stringify({ env: standing, gitAt }));
+				writeFileAtomic(file, JSON.stringify({ env: standing, gitAt }));
 				process.env.WFC_READ_AUDIT_STANDING = file;
 			});
 		},
