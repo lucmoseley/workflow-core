@@ -322,6 +322,11 @@ describe("a failed call leaves the pattern faults alone, with a reason", () => {
 	it.each<[string, Plan, string]>([
 		["a non-zero exit", { exit: 3 }, "the judge exited 3"],
 		[
+			"a usage refusal, no launch refusal (#7589)",
+			{ exit: 2 },
+			"the judge exited 2",
+		],
+		[
 			"a reply that is not JSON",
 			{ stdout: "Sorry, I cannot." },
 			"was not JSON",

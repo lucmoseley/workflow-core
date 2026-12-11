@@ -232,7 +232,7 @@ async function closeSession(sessionId, { trap, launchFor }) {
 				outcome: "refused",
 				reason: "its launcher still runs; it closes its own tabs",
 			},
-			exit: 2,
+			exit: 1,
 		};
 	const done = await closeRecord(record, trap ? "trap" : "done", launchFor);
 	return {
