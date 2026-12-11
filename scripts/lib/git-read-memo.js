@@ -33,6 +33,7 @@ const REPLAYED_OPTIONS = new Set([
 	"encoding",
 	"env",
 	"input",
+	"killSignal",
 	"maxBuffer",
 	"stdio",
 	"timeout",
@@ -157,7 +158,7 @@ function consultMemo(args, opts, spawn) {
 		return null;
 	}
 	if (!isReplayable(opts)) return null;
-	const { cwd, env, timeout } = opts;
+	const { cwd, env, timeout, killSignal } = opts;
 	const wait = timeout ?? Number.POSITIVE_INFINITY;
 	const key = JSON.stringify([path.resolve(String(cwd ?? ".")), args, env]);
 	let hit = kept.get(key);
@@ -170,6 +171,7 @@ function consultMemo(args, opts, spawn) {
 				cwd,
 				env,
 				timeout,
+				killSignal,
 				maxBuffer: CHILD_MAX_BUFFER,
 				encoding: "buffer",
 				stdio: ["ignore", "pipe", "pipe"],

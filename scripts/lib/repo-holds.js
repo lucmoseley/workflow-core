@@ -2,7 +2,12 @@ const { AsyncLocalStorage } = require("node:async_hooks");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash, randomBytes } = require("node:crypto");
-const { createFileExclusive, writeFileAtomic } = require("./atomic-write.js");
+const {
+	createFileExclusive,
+	sweepDeadAsides,
+	writeFileAtomic,
+} = require("./atomic-write.js");
+const { pidAlive } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
 const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.mts");
 const { dataOrNull, readJson, readText } = require("./file-read.js");
@@ -1362,6 +1367,10 @@ function tendHolds(roots, served, now, { log, probe = guardProbe }) {
 		readReplayFailure: probe.readReplayFailure,
 	};
 	for (const root of readStoreRoots(roots)) {
+		const asides = sweepDeadAsides(holdsDir(root), pidAlive);
+		if (asides.kind === "swept")
+			for (const at of asides.stuck)
+				log(`repo holds: a dead writer's aside would not remove: ${at}`);
 		const { holds, unread } = readHolds(root);
 		for (const why of unread)
 			log(`repo holds unread, read as not open this tick: ${why}`);
