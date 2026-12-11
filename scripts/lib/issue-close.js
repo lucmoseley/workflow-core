@@ -575,7 +575,7 @@ const CENSUS_RULE = {
 	capMs: CENSUS_CALL_MS,
 	readsIssue: true,
 	opening: "This close leaves census rows its commits expired",
-	remedy: "each row is re-anchored",
+	remedy: "each row is re-measured",
 };
 
 /** @type {RefusalRule} */

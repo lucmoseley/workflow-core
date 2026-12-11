@@ -1,25 +1,43 @@
-const FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})/;
+import { requiredGroup } from "./regex-group.mts";
 
-export const fenceRun = (line: string): string | null =>
-	FENCE_OPEN.exec(line)?.[1] ?? null;
+const FENCE_LINE = /^[ \t]*([-*+][ \t]+)?(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
+
+function parseFence(line: string) {
+	const m = FENCE_LINE.exec(line.replace(/\r$/, ""));
+	if (!m) return null;
+	return {
+		item: m[1] !== undefined,
+		run: requiredGroup(m, 2, FENCE_LINE),
+		rest: requiredGroup(m, 3, FENCE_LINE),
+	};
+}
+
+export const fenceRun = (line: string): string | null => {
+	const f = parseFence(line);
+	return f && !(f.run.startsWith("`") && f.rest.includes("`")) ? f.run : null;
+};
 
 export const isFenceClose = (open: string, line: string): boolean => {
-	const close = fenceRun(line);
-	return close?.startsWith(open) ?? false;
+	const f = parseFence(line);
+	return !!f && !f.item && f.run.startsWith(open) && f.rest.trim() === "";
 };
+
+export function openFenceAfter(fence: string, line: string): string {
+	if (!fence) return fenceRun(line) ?? "";
+	return isFenceClose(fence, line) ? "" : fence;
+}
+
+export const isFencedAt = (text: string, index: number): boolean =>
+	text.slice(0, index).split("\n").reduce(openFenceAfter, "") !== "";
 
 export function* linesOutsideFences(
 	lines: string[],
 ): Generator<[number, string]> {
 	let fence = "";
 	for (const [i, line] of lines.entries()) {
-		if (fence) {
-			if (isFenceClose(fence, line)) fence = "";
-			continue;
-		}
-		const open = fenceRun(line);
-		if (open) fence = open;
-		else yield [i, line];
+		const before = fence;
+		fence = openFenceAfter(fence, line);
+		if (!before && !fence) yield [i, line];
 	}
 }
 
