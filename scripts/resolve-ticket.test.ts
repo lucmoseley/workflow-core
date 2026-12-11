@@ -1125,7 +1125,12 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 			fs.writeFileSync(path.join(root, rel), body);
 		};
-		const writeRow = (verdict: string, root: string) =>
+		const printsWord = [
+			"node",
+			"-e",
+			'process.stdout.write(require("./scripts/lib/words.json").word)',
+		];
+		const writeRow = (verdict: string, root: string, argv = printsWord) =>
 			write(
 				anchorsRel,
 				JSON.stringify({
@@ -1133,17 +1138,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 						[jsGuard]: {
 							digest: digestAt(readSnapshot(root, "HEAD"), jsGuard),
 							verdict,
-							payloads: [
-								{
-									name: "word",
-									argv: [
-										"node",
-										"-e",
-										'process.stdout.write(require("./scripts/lib/words.json").word)',
-									],
-									stdin: "",
-								},
-							],
+							payloads: [{ name: "word", argv, stdin: "" }],
 						},
 					},
 				}),
@@ -1195,21 +1190,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 					[jsGuard]: 'process.stdout.write("guard");\n',
 					[printer]: 'process.stdout.write("one");\n',
 				});
-				write(
-					anchorsRel,
-					JSON.stringify({
-						guards: {
-							[jsGuard]: {
-								digest: digestAt(readSnapshot(repo, "HEAD"), jsGuard),
-								verdict: "prints one",
-								payloads: [
-									{ name: "word", argv: ["node", printer], stdin: "" },
-								],
-							},
-						},
-					}),
-					repo,
-				);
+				writeRow("prints one", repo, ["node", printer]);
 				commitAll({ repo }, "anchor");
 			},
 		});
