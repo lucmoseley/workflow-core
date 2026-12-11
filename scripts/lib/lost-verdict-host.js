@@ -11,7 +11,7 @@ function buildHostPorts({ root, payload, log }) {
 	/** @type {string | undefined} */
 	let logRoot;
 	const readLogRoot = () => {
-		logRoot ??= require("./test-pass-marker.js").repoRoot(root) ?? root;
+		logRoot ??= require("./git.js").repoRoot(root) ?? root;
 		return logRoot;
 	};
 	return {

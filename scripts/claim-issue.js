@@ -10,7 +10,8 @@ const {
 const { parseOrExit } = require("./lib/cli-args");
 const { scriptPath } = require("./lib/script-path.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
-const { parseErrLine } = require("./lib/gh.js");
+const { ghApiSlurp, parseErrLine } = require("./lib/gh.js");
+const { objectsOrThrow } = require("./lib/json-shape.mts");
 const { PARKED_LABEL, setParked } = require("./lib/parked.js");
 const { WATCH_CLOSED_LABEL } = require("./lib/watch-label.js");
 const { fromEnv } = require("./lib/session-id.js");
@@ -52,6 +53,46 @@ function main() {
 	);
 
 	printParent(issue, n);
+	oweGithubAnswer(repo, n);
+}
+
+/**
+ * @param {string} repo
+ * @param {number} n
+ */
+function oweGithubAnswer(repo, n) {
+	const sid = fromEnv();
+	if (!sid) return;
+	const owed = require("./lib/rulings-owed.mts");
+	const { loadRegister } = require("./lib/rulings.mts");
+	const { worktreeRoot } = require("./lib/host-root.js");
+	let comments;
+	try {
+		comments = objectsOrThrow(
+			ghApiSlurp([`repos/${repo}/issues/${n}/comments`]),
+			`${repo}#${n}'s comments`,
+		).map((c) => ({
+			body: String(c.body ?? ""),
+			html_url: String(c.html_url ?? ""),
+			created_at: String(c.created_at ?? ""),
+		}));
+	} catch (e) {
+		io.warn(
+			`#${n}'s comments were not read for a round answered on GitHub (${parseErrLine(e)}): read them, and record any answer with record-ruling.mts.`,
+		);
+		return;
+	}
+	const debt = owed.githubDebt(
+		n,
+		comments,
+		loadRegister(worktreeRoot()),
+		owed.paidSources(),
+	);
+	if (!debt) return;
+	owed.addDebt(sid, debt);
+	io.out(
+		`\n#${n} holds a round answered on GitHub (${debt.source}), and no rulings-register entry records it. Read the answer, and record it before this turn ends: \`node ${scriptPath("record-ruling.mts")} ${n} --question <q> …\`, or \`--none "<why>"\` where it rules nothing.\n`,
+	);
 }
 
 /**

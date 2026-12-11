@@ -6,7 +6,8 @@ const { readJsonl } = require("./lib/jsonl.js");
 const { markersDir } = require("./lib/marker-root.js");
 const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { RUN_LEDGER } = require("./lib/run-ledger.js");
-const { ARCHIVE_MS, repoRoot } = require("./lib/test-pass-marker.js");
+const { ARCHIVE_MS } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 
 const WINDOW_DAYS = ARCHIVE_MS / DAY_MS;
 

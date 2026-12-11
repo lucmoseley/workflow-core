@@ -24,6 +24,8 @@ The map is an **index**, not a store. It lists the decisions made and points at 
 
 **Where the map, its child tickets, blocking, and frontier queries physically live is tracker-specific.** The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`. Consult the tracker doc's "Wayfinding operations" section for how _this_ repo expresses them. If no tracker has been provided, default to the local-markdown tracker.
 
+Every issue you file carries a `Rulings:` line naming the rulings-register entries (`.claude/rulings/register.jsonl`) on its subject: `Rulings: R<n>[, R<n>…]`; a departure from an evidence entry as `R<n> departed — superseded|modified|distinguished: <reason>`; or `Rulings: none — keys checked: <key>[, <key>…]`. Declare its subject keys on a `Keys:` line and the paths it governs on a `Paths:` line. A binding entry is never departed from, narrowed or excepted: only a round asking the founder to reverse it gets past one. `file-issue.js` refuses a line that leaves an entry out. Filing a map first prints the whole in-force ruling set: read it, then re-run with the `--rulings-read <digest>` it names. Each ticket filed under the map copies the map's `Rulings:` line.
+
 ### The map body
 
 The whole map at low resolution, loaded once per session. Open tickets are **not** listed: they are open child issues, found by query.

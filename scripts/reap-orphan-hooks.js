@@ -13,7 +13,7 @@ const { markersDir } = require("./lib/marker-root.js");
 const { readRunningHooks } = require("./lib/core-hooks.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { DAY_MS, appendRetained } = require("./lib/retained-jsonl.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const {
 	ARGV_SHOWN,
 	findOrphanHooks,
