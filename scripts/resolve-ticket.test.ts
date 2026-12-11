@@ -15,6 +15,7 @@ import {
 } from "./lib/arbiter-testkit.ts";
 import { GRAPHQL_FAKE } from "./lib/gh-fake.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { hexShaCommit } from "./lib/hex-sha-fixture.ts";
 import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -27,13 +28,15 @@ const {
 const SCRIPT = path.resolve(__dirname, "resolve-ticket.js");
 const ME = "sess-me";
 
-const sb = freshSandbox((s) => {
-	fs.mkdirSync(path.join(s.repo, ".claude"), { recursive: true });
+const writeConfig = (repo: string) => {
+	fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
 	fs.writeFileSync(
-		path.join(s.repo, ".claude", "workflow-core.json"),
+		path.join(repo, ".claude", "workflow-core.json"),
 		JSON.stringify({ contract: 1, founder: "T", tracker: "acme/widgets" }),
 	);
-});
+};
+
+const sb = freshSandbox((s) => writeConfig(s.repo));
 
 const state = (name: string) => path.join(sb.dir, "gh", name);
 const put = (name: string, value: string | object) => {
@@ -1118,17 +1121,17 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 	describe("a payload replay through a file the digest leaves out (#7477)", () => {
 		const jsGuard = "scripts/guard-words.js";
 		const words = "scripts/lib/words.json";
-		const write = (rel: string, body: string) => {
-			fs.mkdirSync(path.dirname(path.join(sb.repo, rel)), { recursive: true });
-			fs.writeFileSync(path.join(sb.repo, rel), body);
+		const write = (rel: string, body: string, root = sb.repo) => {
+			fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+			fs.writeFileSync(path.join(root, rel), body);
 		};
-		const writeRow = (verdict: string) =>
+		const writeRow = (verdict: string, root = sb.repo) =>
 			write(
 				anchorsRel,
 				JSON.stringify({
 					guards: {
 						[jsGuard]: {
-							digest: digestAt(readSnapshot(sb.repo, "HEAD"), jsGuard),
+							digest: digestAt(readSnapshot(root, "HEAD"), jsGuard),
 							verdict,
 							payloads: [
 								{
@@ -1144,18 +1147,22 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 						},
 					},
 				}),
+				root,
 			);
-		const anchoredWords = () => {
-			gitRepo(sb);
+		const wordsRepo = defineTemplate((repo) => {
+			identityRepoTemplate(repo);
+			writeConfig(repo);
 			write(
 				jsGuard,
 				'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n',
+				repo,
 			);
-			write(words, '{ "word": "one", "unread": 1 }\n');
-			commitAll(sb, "seed");
-			writeRow("prints one");
-			commitAll(sb, "anchor");
-		};
+			write(words, '{ "word": "one", "unread": 1 }\n', repo);
+			commitAll({ repo }, "seed");
+			writeRow("prints one", repo);
+			commitAll({ repo }, "anchor");
+		});
+		const anchoredWords = () => wordsRepo.instantiate(sb.repo);
 
 		it("refuses a close whose commit moved a payload's output, naming the row, the payload and the verdict to rewrite", () => {
 			setUp({ parentLabels: null });

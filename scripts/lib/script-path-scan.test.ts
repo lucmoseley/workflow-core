@@ -73,7 +73,7 @@ describe("messages a shipped script prints", () => {
 
 	const EmittedThrough: Record<string, string> = {
 		"tracker-inject-text.js": "inject-tracker-docs.js",
-		"scratch-stem.mts": "dispatch-rewrite.js",
+		"scratch-stem.mts": "dispatch-gate.js",
 	};
 	const resolvedByEmitter = (file: string) => {
 		const emitter = EmittedThrough[path.basename(file)];

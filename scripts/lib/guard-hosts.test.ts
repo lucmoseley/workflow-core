@@ -26,9 +26,8 @@ const HOSTS = {
 		m.buildHostPorts,
 	"cpu-load-host.js": (m: typeof import("./cpu-load-host.js")) =>
 		m.buildHostPorts,
-	"dispatch-rewrite-host.js": (
-		m: typeof import("./dispatch-rewrite-host.js"),
-	) => m.buildHostPorts,
+	"dispatch-gate-host.js": (m: typeof import("./dispatch-gate-host.js")) =>
+		m.buildHostPorts,
 	"echo-call-host.js": (m: typeof import("./echo-call-host.js")) =>
 		m.buildHostPorts,
 	"echo-record-host.js": (m: typeof import("./echo-record-host.js")) =>

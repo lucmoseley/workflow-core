@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
-import { decide } from "./dispatch-rewrite.js";
+import { decide } from "./dispatch-gate.js";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { noop } from "./noop.js";
@@ -101,7 +101,7 @@ function decideWith(
 
 type Opts = Parameters<typeof decideWith>[1];
 
-function rewrite(input: unknown, opts: Opts) {
+function gate(input: unknown, opts: Opts) {
 	const { out, made, logged } = decideWith(input, opts);
 	if (out && "deny" in out) throw new Error(`refused: ${out.deny}`);
 	return out
@@ -120,7 +120,7 @@ function refusal(input: unknown, opts: Opts) {
 	return { deny: out.deny, made };
 }
 
-describe("the composed rewrite", () => {
+describe("the composed gate", () => {
 	it("refuses a prompt naming no artefact and a routed model in one deny, naming both and making its directory (#7369, #7536)", () => {
 		const out = refusal(
 			{ prompt: stemmed("Do it."), description: "d", model: "haiku" },
@@ -140,7 +140,7 @@ describe("the composed rewrite", () => {
 			model: "haiku",
 		};
 		const first = refusal(call, { file: FILE, burn: true });
-		const out = rewrite(
+		const out = gate(
 			{
 				...call,
 				...fieldsOf(first.deny),
@@ -181,7 +181,7 @@ describe("the composed rewrite", () => {
 	});
 
 	it("tells the watch on a prompt's own artefact, changing nothing (#2013, #7369)", () => {
-		const out = rewrite(
+		const out = gate(
 			{ prompt: ready("Artefact: a/b.md"), model: "haiku", effort: "low" },
 			{ file: FILE, burn: false },
 		);
@@ -195,7 +195,7 @@ describe("the composed rewrite", () => {
 			const file = path.join(home, "x", "a.md");
 			fs.mkdirSync(path.dirname(file));
 			fs.writeFileSync(file, "found");
-			const out = rewrite({ prompt: stemmed("Artefact: ~/x/a.md") }, { home });
+			const out = gate({ prompt: stemmed("Artefact: ~/x/a.md") }, { home });
 			expect(out?.prelude).toContain(`names its artefact: ${file}.`);
 			const watched = /watch-artefact\.js'? '?([^' ]+)'? 120/.exec(
 				out?.prelude ?? "",
@@ -215,7 +215,7 @@ describe("the composed rewrite", () => {
 	});
 
 	it("leaves a `~/` artefact as written where HOME is relative", () => {
-		const out = rewrite(
+		const out = gate(
 			{ prompt: stemmed("Artefact: ~/x/a.md") },
 			{ home: "rel" },
 		);
@@ -223,7 +223,7 @@ describe("the composed rewrite", () => {
 	});
 
 	it("tells an agent with no artefact to watch to end the turn", () => {
-		const out = rewrite(
+		const out = gate(
 			{ prompt: stemmed("Find it."), subagent_type: "Explore" },
 			{ file: FILE, burn: false },
 		);
@@ -231,7 +231,7 @@ describe("the composed rewrite", () => {
 	});
 
 	it("hands a web-fetch agent, which cannot write a file, no artefact watch (#5496)", () => {
-		const out = rewrite(
+		const out = gate(
 			{ prompt: "Read https://example.com.", subagent_type: "web-fetch" },
 			{ file: FILE },
 		);
@@ -247,9 +247,7 @@ describe("the composed rewrite", () => {
 		});
 
 		it("prescribes a backgrounded watch while work remains, a foreground one once idle, for the prompt's own artefact, never ending the turn (#5554)", () => {
-			const prelude = String(
-				rewrite({ prompt: ready() }, { job: true })?.prelude,
-			);
+			const prelude = String(gate({ prompt: ready() }, { job: true })?.prelude);
 			expect(prelude).toMatch(/hold the turn on `node .*watch-artefact\.js/);
 			expect(prelude).toContain(
 				"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).",
@@ -260,7 +258,7 @@ describe("the composed rewrite", () => {
 
 		it("hands an agent with no artefact a log-only wait, foreground once idle (#5515, #5554)", () => {
 			const prelude = String(
-				rewrite(
+				gate(
 					{ prompt: stemmed("Find it."), subagent_type: "Explore" },
 					{ job: true },
 				)?.prelude,
@@ -288,7 +286,7 @@ describe("the composed rewrite", () => {
 		],
 		["neither", { model: "haiku", prompt: "Do it." }, []],
 	])("names the rules %s trips", (_n, call, rules) => {
-		const out = rewrite(
+		const out = gate(
 			{ ...call, prompt: ready(call.prompt) },
 			{ file: FILE, burn: false },
 		);
@@ -299,7 +297,7 @@ describe("the composed rewrite", () => {
 		const call = { prompt: ready(), model: "opus", description: "d" };
 		const first = refusal(call, { file: FILE, burn: true });
 		expect(fieldsOf(first.deny)).toEqual({ model: "sonnet" });
-		const out = rewrite(
+		const out = gate(
 			{ ...call, ...fieldsOf(first.deny) },
 			{ file: FILE, burn: true },
 		);
@@ -310,14 +308,14 @@ describe("the composed rewrite", () => {
 		["a non-object", "x"],
 		["null", null],
 	])("is null for %s", (_n, input) => {
-		expect(rewrite(input, { file: FILE, burn: true })).toBeNull();
+		expect(gate(input, { file: FILE, burn: true })).toBeNull();
 	});
 });
 
 const watchCommand = (named: string, home?: string) =>
 	/backgrounded `([^`]+)`/.exec(
 		String(
-			rewrite({ prompt: stemmed(`Artefact: ${named}`) }, home ? { home } : {})
+			gate({ prompt: stemmed(`Artefact: ${named}`) }, home ? { home } : {})
 				?.prelude,
 		),
 	)?.[1] ?? expect.fail("the context names no backgrounded watch");
@@ -332,7 +330,7 @@ describe("a routed-away session, in either mode (#4992)", () => {
 			expect(first.deny).toContain("would have inherited");
 			expect(fieldsOf(first.deny)).toEqual({ model: "opus" });
 			expect(
-				rewrite({ ...call, model: "opus" }, { model: Away, burn }),
+				gate({ ...call, model: "opus" }, { model: Away, burn }),
 			).not.toBeNull();
 		},
 	);
@@ -362,7 +360,7 @@ describe("a routed-away session, in either mode (#4992)", () => {
 	});
 
 	it("lets a fork through from a session not routed away", () => {
-		const v = rewrite(
+		const v = gate(
 			{ subagent_type: "fork", prompt: ready("p"), description: "d" },
 			{ model: "test-opus-2" },
 		);
@@ -451,7 +449,7 @@ describe("a routed model, refused and its re-send passed, on the shipped routing
 	])(
 		"lets a routed call launch as written, logged, where its record %s, so burn never loops on a target it cannot keep",
 		(_n, fails, line) => {
-			const out = rewrite(
+			const out = gate(
 				{ description: "d", prompt: ready(), model: "opus" },
 				{ burn: true, ...fails },
 			);
@@ -535,7 +533,7 @@ describe("the watch command", () => {
 		const job = String(
 			/hold the turn on `([^`]+)`/.exec(
 				String(
-					rewrite({ prompt: stemmed(`Artefact: ${FILE}`) }, { job: true })
+					gate({ prompt: stemmed(`Artefact: ${FILE}`) }, { job: true })
 						?.prelude,
 				),
 			)?.[1],
@@ -572,7 +570,7 @@ let logs: string[];
 
 beforeEach(() => {
 	dir = fs.realpathSync(
-		fs.mkdtempSync(path.join(os.tmpdir(), "dispatch-rewrite-")),
+		fs.mkdtempSync(path.join(os.tmpdir(), "dispatch-gate-")),
 	);
 	project = path.join(dir, "project");
 	fs.mkdirSync(project);
@@ -598,7 +596,7 @@ const run = (
 	payload: Record<string, unknown>,
 	env: Record<string, string> = { WFC_BURN_MARKER: marker },
 ) => {
-	const r = runCore("guard-dispatch-rewrite", payload, { root: project, env });
+	const r = runCore("guard-dispatch-gate", payload, { root: project, env });
 	logs.push(...r.logs);
 	return r.output;
 };
@@ -795,7 +793,7 @@ describe("a dispatch whose prompt lacks a scratch stem of its own (#7432, #7369)
 	});
 
 	it("lets a dispatch with a stem launch, logged, where the stem cannot be recorded (#7432)", () => {
-		const out = rewrite({ prompt: ready() }, { claimFails: true });
+		const out = gate({ prompt: ready() }, { claimFails: true });
 		expect(out?.prelude).toContain("names its artefact");
 		expect(out?.logged).toEqual([
 			"scratch stem not recorded — a prompt copied from this dispatch may share its stem: EROFS",
@@ -863,7 +861,7 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 		"writes this session's record, holding the dispatch time, for the %s axis",
 		(axis) => {
 			const r = runCore(
-				"guard-dispatch-rewrite",
+				"guard-dispatch-gate",
 				buildDispatch({
 					prompt: `Review it.\nArtefact: .claude/tmp/review-${axis}-s1.md`,
 				}),
@@ -889,7 +887,7 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 	});
 
 	it("lets the dispatch launch and logs why where the record cannot be written", () => {
-		const out = rewrite(
+		const out = gate(
 			{
 				prompt: stemmed("Review it.\nArtefact: .claude/tmp/review-spec-s1.md"),
 			},
@@ -928,7 +926,7 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 	});
 });
 
-describe("burn mode, in the same rewrite", () => {
+describe("burn mode, in the same gate", () => {
 	it("refuses a routed model, never rewriting the call, and passes the same call re-sent with the fields it names, though burn would route it again (#7536)", () => {
 		burnOn();
 		const sent = buildDispatch({ model: "opus", effort: "high" });
@@ -1075,7 +1073,7 @@ describe("the dispatch rules, printed at the call (#2013)", () => {
 			prompt: "Search the repo for the figure.",
 		});
 		const v = envelopeOf(sent);
-		const notes = rewrite(sent.tool_input, { burn: false })?.prelude;
+		const notes = gate(sent.tool_input, { burn: false })?.prelude;
 		expect(v.additionalContext).toBe(
 			`${notes}\n\n${readFragment("dispatch-tier")}\n\n${readFragment("dispatch-search-tracker")}`,
 		);
@@ -1139,7 +1137,7 @@ describe("failing open", () => {
 			run({ tool_name: "Agent", session_id: "s1", tool_input: input }),
 		).toBeNull();
 		expect(logs).toContain(
-			"dispatch rewrite threw — dispatch left as written: broken",
+			"dispatch gate threw — dispatch left as written: broken",
 		);
 	});
 
@@ -1283,7 +1281,7 @@ describe("from a linked worktree, the artefact is the main checkout's (#4242)", 
 	});
 
 	it("names an artefact under the main checkout's .claude/tmp/agents, never the worktree's", () => {
-		const out = runCore("guard-dispatch-rewrite", buildBareDispatch({}), {
+		const out = runCore("guard-dispatch-gate", buildBareDispatch({}), {
 			root: at.main,
 			worktree: at.worktree,
 			env: { WFC_BURN_MARKER: marker },
