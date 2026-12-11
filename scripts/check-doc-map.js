@@ -125,7 +125,8 @@ const generatorCommand = (name) =>
 /**
  * @typedef {{
  *   ctx: Ctx,
- *   underRoot: (p: string) => string,
+ *   root: string,
+ *   underMaterialisedTree: (p: string) => string,
  *   mapPath: string,
  *   dataDir: string,
  *   text: string,
@@ -218,19 +219,26 @@ const splitByGrace = (items, dateItem) => {
 /** @param {Ctx} ctx */
 function resolveLocations(ctx) {
 	const rootFlag = ctx.value("--root");
-	const root = rootFlag ? path.resolve(rootFlag) : null;
-	const underRoot = (/** @type {string} */ p) =>
-		root && !path.isAbsolute(p) ? path.join(root, p) : p;
+	const materialisedTree = rootFlag ? path.resolve(rootFlag) : null;
+	const underMaterialisedTree = (/** @type {string} */ p) =>
+		materialisedTree && !path.isAbsolute(p)
+			? path.join(materialisedTree, p)
+			: p;
 
 	const mapArg = ctx.args[0] || "docs/doc-map.md";
-	const mapPath = underRoot(mapArg);
-	const dataDir = underRoot(ctx.value("--data-dir", path.dirname(mapArg)));
-	return { root, underRoot, mapPath, dataDir };
+	const mapPath = underMaterialisedTree(mapArg);
+	const dataDir = underMaterialisedTree(
+		ctx.value("--data-dir", path.dirname(mapArg)),
+	);
+	return { materialisedTree, underMaterialisedTree, mapPath, dataDir };
 }
 
-/** @param {Ctx} ctx */
-function skipOnConflict(ctx) {
-	const conflicted = readConflictedPaths();
+/**
+ * @param {Ctx} ctx
+ * @param {string} root
+ */
+function skipOnConflict(ctx, root) {
+	const conflicted = readConflictedPaths(root);
 	if (conflicted.length > 0)
 		ctx.skip(
 			`the index holds ${conflicted.length} conflicted path(s), so there is ` +
@@ -265,12 +273,12 @@ function readMap(ctx, mapPath) {
 
 /**
  * @param {Ctx} ctx
- * @param {{ dataDir: string, underRoot: (p: string) => string }} where
+ * @param {{ dataDir: string, underMaterialisedTree: (p: string) => string }} where
  */
-function readClassSidecar(ctx, { dataDir, underRoot }) {
+function readClassSidecar(ctx, { dataDir, underMaterialisedTree }) {
 	const inDataDir = path.join(dataDir, CLASSES_FILE);
 	const candidates = [
-		...new Set([inDataDir, underRoot(`docs/${CLASSES_FILE}`)]),
+		...new Set([inDataDir, underMaterialisedTree(`docs/${CLASSES_FILE}`)]),
 	];
 	const classesFile = candidates.find((f) => fs.existsSync(f)) || inDataDir;
 	let classesText;
@@ -311,17 +319,18 @@ function readClassSidecar(ctx, { dataDir, underRoot }) {
 
 /**
  * @param {Ctx} ctx
- * @param {string | null} root
+ * @param {string} root
+ * @param {string | null} materialisedTree
  */
-function walkTree(ctx, root) {
+function walkTree(ctx, root, materialisedTree) {
 	let allTracked;
 	try {
-		allTracked = readTrackedFiles(root);
+		allTracked = readTrackedFiles(root, materialisedTree);
 	} catch (e) {
 		const { message } = caught(e);
 		ctx.broken(
-			root
-				? `could not walk the materialised tree at ${root} — ${message}. No coverage conclusion drawn.`
+			materialisedTree
+				? `could not walk the materialised tree at ${materialisedTree} — ${message}. No coverage conclusion drawn.`
 				: `git ls-files failed — ${message}. No coverage conclusion drawn.`,
 		);
 	}
@@ -336,11 +345,12 @@ function walkTree(ctx, root) {
 	return { allTracked, resolvable };
 }
 
-function untrackedMatcher() {
+/** @param {string} root */
+function untrackedMatcher(root) {
 	/** @type {string[] | null} */
 	let untrackedOnDisk = null;
 	const presentUntracked = (/** @type {string} */ p) => {
-		if (untrackedOnDisk === null) untrackedOnDisk = readUntrackedFiles();
+		if (untrackedOnDisk === null) untrackedOnDisk = readUntrackedFiles(root);
 		return untrackedOnDisk.some(citationMatcher(p));
 	};
 	return presentUntracked;
@@ -348,7 +358,7 @@ function untrackedMatcher() {
 
 /** @param {Run} r */
 function checkCoverage(r) {
-	const { ctx, tracked, entries, sidecarKeys, mapPath } = r;
+	const { ctx, root, tracked, entries, sidecarKeys, mapPath } = r;
 	const covered = coverageMatchers(sidecarKeys);
 	const matchers = entries.map((e) => ({
 		entry: e,
@@ -364,7 +374,7 @@ function checkCoverage(r) {
 		.filter((m) => entryPresentOnDisk(m.entry))
 		.map((m) => m.entry);
 
-	const uncoveredSplit = splitByGrace(uncovered, buildFileAgeReader());
+	const uncoveredSplit = splitByGrace(uncovered, buildFileAgeReader(root));
 	const uncoveredAge = new Map(
 		uncoveredSplit.inGrace.map((d) => [d.item, d.ageMs]),
 	);
@@ -408,7 +418,7 @@ function checkCoverage(r) {
 	});
 
 	const deadSplit = splitByGrace(dead, (/** @type {string} */ e) =>
-		pairingHalfAgeMs(e, mapPath),
+		pairingHalfAgeMs(root, e, mapPath),
 	);
 	const deadAge = new Map(deadSplit.inGrace.map((d) => [d.item, d.ageMs]));
 
@@ -767,13 +777,16 @@ function checkLineLocators(r, { restatementData, figures }) {
  * @returns {{ entry: string, path: string, phrase: string }[]}
  */
 function collectDeadAnchors(r, { id, item }, anchorFileText) {
-	const { allTracked, underRoot } = r;
+	const { allTracked, underMaterialisedTree } = r;
 	if (typeof item.locator !== "string" || !item.locator.includes('"'))
 		return [];
 	const [file, other] = allTracked.filter(citationMatcher(item.path));
 	if (file === undefined || other !== undefined) return [];
 	if (!anchorFileText.has(file))
-		anchorFileText.set(file, fs.readFileSync(underRoot(file), "utf8"));
+		anchorFileText.set(
+			file,
+			fs.readFileSync(underMaterialisedTree(file), "utf8"),
+		);
 	const body = /** @type {string} */ (anchorFileText.get(file));
 	const quoted = /"([^"]+)"/g;
 	/** @type {{ entry: string, path: string, phrase: string }[]} */
@@ -815,7 +828,7 @@ function checkDeadAnchors(r, restatementData) {
 
 /** @param {Run} r */
 function readCitingFiles(r) {
-	const { classesJson, allTracked, underRoot } = r;
+	const { classesJson, allTracked, underMaterialisedTree } = r;
 	const refExempt = Object.entries(classesJson)
 		.filter(
 			([, v]) => /** @type {{ class?: unknown }} */ (v)?.class === BINARY_CLASS,
@@ -830,7 +843,7 @@ function readCitingFiles(r) {
 			continue;
 		let body;
 		try {
-			body = fs.readFileSync(underRoot(file), "utf8");
+			body = fs.readFileSync(underMaterialisedTree(file), "utf8");
 		} catch {
 			continue;
 		}
@@ -1309,12 +1322,12 @@ function readHighWaterMark(ctx, markFile) {
 
 /** @param {Run} r */
 function checkHighWaterMark(r) {
-	const { ctx, text, mapPath, dataDir } = r;
+	const { ctx, root, text, mapPath, dataDir } = r;
 	const markFile = markFileIn(dataDir);
 	const mark = readHighWaterMark(ctx, markFile);
 
-	const reusedOrNull = newIdsAtOrBelowMark(text, mapPath, mark);
-	const removedOrNull = idsRemovedSinceHead(text, mapPath);
+	const reusedOrNull = newIdsAtOrBelowMark(root, text, mapPath, mark);
+	const removedOrNull = idsRemovedSinceHead(root, text, mapPath);
 	if (reusedOrNull === null || removedOrNull === null)
 		ctx.say(
 			`\nHEAD holds no copy of ${mapPath} to compare against, so whether ` +
@@ -1333,7 +1346,7 @@ function checkHighWaterMark(r) {
 			`  ${buildArbiterCommand`alloc-entry ${mapPath}`}`,
 	});
 
-	const headMark = readHeadHighWaterMark(markFile);
+	const headMark = readHeadHighWaterMark(root, markFile);
 	const removedAbove = (removedOrNull || []).filter(
 		(id) => idNumber(id) > mark,
 	);
@@ -1494,8 +1507,8 @@ function reportPointerShape(r, pointerFaults, mapDirty) {
 
 /** @param {Run} r */
 function checkNewEntryCap(r) {
-	const { ctx, text, mapPath } = r;
-	const newOverCapOrNull = newOverCapEntries(text, mapPath);
+	const { ctx, root, text, mapPath } = r;
+	const newOverCapOrNull = newOverCapEntries(root, text, mapPath);
 	const newOverCap = newOverCapOrNull || [];
 	if (newOverCapOrNull === null)
 		ctx.say(
@@ -1533,7 +1546,7 @@ function checkNewEntryCap(r) {
  * @param {Figure[]} figures
  */
 function checkAdmissions(r, figures) {
-	const { ctx, text, mapPath, dataDir } = r;
+	const { ctx, root, text, mapPath, dataDir } = r;
 	const admissionsFile = path.join(dataDir, DATA_FILES.admissions);
 	const got = readJson(admissionsFile);
 	if (got.state === "unreadable")
@@ -1560,12 +1573,10 @@ function checkAdmissions(r, figures) {
 		if (nums.length > 0) settledIssues[f.id] = nums;
 	}
 
-	const unrecordedOrNull = unrecordedAdmissions(
-		text,
-		mapPath,
-		admissionsData,
+	const unrecordedOrNull = unrecordedAdmissions(root, text, mapPath, {
+		admissions: admissionsData,
 		settledIssues,
-	);
+	});
 	const unrecorded = unrecordedOrNull || [];
 	if (unrecordedOrNull === null)
 		ctx.say(
@@ -1655,8 +1666,8 @@ function checkMalformedMarkers(r) {
 
 /** @param {Run} r */
 function checkGrownEntries(r) {
-	const { ctx, text, mapPath } = r;
-	const grownOrNull = grownExemptEntries(text, mapPath);
+	const { ctx, root, text, mapPath } = r;
+	const grownOrNull = grownExemptEntries(root, text, mapPath);
 	const grown = grownOrNull || [];
 	if (grownOrNull === null)
 		ctx.say(
@@ -1687,8 +1698,8 @@ function checkGrownEntries(r) {
 
 /** @param {Run} r */
 function checkDroppedMarkers(r) {
-	const { ctx, text, mapPath } = r;
-	const droppedOrNull = droppedExemptionMarkers(text, mapPath);
+	const { ctx, root, text, mapPath } = r;
+	const droppedOrNull = droppedExemptionMarkers(root, text, mapPath);
 	const dropped = droppedOrNull || [];
 	if (droppedOrNull === null)
 		ctx.say(
@@ -1759,8 +1770,8 @@ function checkLedgerCap(r) {
 
 /** @param {Run} r */
 function checkTriggerVerdict(r) {
-	const { ctx, text, mapPath } = r;
-	const revs = readParentRevs();
+	const { ctx, root, text, mapPath } = r;
+	const revs = readParentRevs(root);
 	const poolDelta = stagedPoolDelta(revs);
 	const ledgerEntries = shedLedgerEntries(text);
 	/** @type {{ label: string, fault: string }[]} */
@@ -1780,7 +1791,9 @@ function checkTriggerVerdict(r) {
 		triggerFaults = triggerVerdictFaults(
 			ledgerEntries,
 			revs
-				.map((rev) => shedLedgerEntries(readMapTextAt(rev, mapPath) || ""))
+				.map((rev) =>
+					shedLedgerEntries(readMapTextAt(root, rev, mapPath) || ""),
+				)
 				.filter((e) => e !== null),
 		);
 
@@ -1814,13 +1827,13 @@ function checkTriggerVerdict(r) {
  * @param {string[][] | null} ledgerEntries
  */
 function checkCompactionVerdict(r, ledgerEntries) {
-	const { ctx, mapPath } = r;
+	const { ctx, root, mapPath } = r;
 	const compactionFaults =
 		ledgerEntries === null
 			? []
 			: compactionVerdictFaults(
 					ledgerEntries,
-					shedLedgerEntries(readMapTextAt("HEAD", mapPath) || ""),
+					shedLedgerEntries(readMapTextAt(root, "HEAD", mapPath) || ""),
 				);
 
 	reportFault(ctx, {
@@ -2013,16 +2026,19 @@ runCheck({
 
 /** @param {Ctx} ctx */
 function runChecks(ctx) {
-	const { root, underRoot, mapPath, dataDir } = resolveLocations(ctx);
-	skipOnConflict(ctx);
+	const root = process.cwd();
+	const { materialisedTree, underMaterialisedTree, mapPath, dataDir } =
+		resolveLocations(ctx);
+	skipOnConflict(ctx, root);
 	const { text, stamp, entries } = readMap(ctx, mapPath);
-	primeHeadReads(mapPath, markFileIn(dataDir));
-	const sidecar = readClassSidecar(ctx, { dataDir, underRoot });
-	const { allTracked, resolvable } = walkTree(ctx, root);
+	primeHeadReads(root, mapPath, markFileIn(dataDir));
+	const sidecar = readClassSidecar(ctx, { dataDir, underMaterialisedTree });
+	const { allTracked, resolvable } = walkTree(ctx, root, materialisedTree);
 	/** @type {Run} */
 	const r = {
 		ctx,
-		underRoot,
+		root,
+		underMaterialisedTree,
 		mapPath,
 		dataDir,
 		text,
@@ -2031,7 +2047,7 @@ function runChecks(ctx) {
 		allTracked,
 		resolvable,
 		tracked: inScope(allTracked),
-		presentUntracked: untrackedMatcher(),
+		presentUntracked: untrackedMatcher(root),
 	};
 	const { tracked } = r;
 
@@ -2067,7 +2083,7 @@ function runChecks(ctx) {
 	const strays = checkStrays(ctx, headings);
 	const settledMissing = checkSettledAt(ctx, figures);
 	const pointers = checkPointerShapes(r, { restatementData, figures });
-	const mapDirty = () => ctx.has("--map-dirty") || isDirty(mapPath);
+	const mapDirty = () => ctx.has("--map-dirty") || isDirty(root, mapPath);
 	const pointerFaults = [
 		...pointers.pointerFaults,
 		...reconcilePointerSidecars(r, figures, pointers),
