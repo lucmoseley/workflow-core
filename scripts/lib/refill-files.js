@@ -4,8 +4,8 @@ const { readCurrentBootId } = require("./arbiter-proc.js");
 const { pidLock, waitForLock } = require("./pid-lock.js");
 const { CODE_DIR, PID_FILE } = require("./refill-control-code.js");
 const { refillPath } = require("./refill-dir.js");
-const { dataOrNull, readJson: readJsonFile } = require("./file-read.js");
-const { oneLine, readJson, writeJson } = require("./refill-json.js");
+const { dataOrNull, readJson } = require("./file-read.js");
+const { oneLine, readJsonLogged, writeJson } = require("./refill-json.js");
 const { parseControl } = require("./refill-loop.js");
 const scopeRecord = require("./refill-scope-record.mts");
 const { isObject } = require("./json-shape.mts");
@@ -46,7 +46,7 @@ const REVIEW_RUNNER = "refill-review-run.js";
  */
 function readControlChecked(log) {
 	const file = loopFiles().control;
-	const got = readJsonFile(file);
+	const got = readJson(file);
 	const value = dataOrNull(got);
 	const control = parseControl(value);
 	let why = null;
@@ -76,7 +76,7 @@ const readControlFile = (log) => readControlChecked(log).control;
  */
 function writeControlFile(control, { source, log, now }) {
 	const file = loopFiles().control;
-	const read = readJsonFile(file);
+	const read = readJson(file);
 	const before =
 		read.state === "absent"
 			? []
@@ -127,7 +127,7 @@ const writeManagerRestart = (at) =>
  */
 const readManagerRestart = (log) =>
 	/** @type {ManagerRestart|null} */ (
-		readJson(loopFiles().managerRestart, log)
+		readJsonLogged(loopFiles().managerRestart, log)
 	);
 
 /**

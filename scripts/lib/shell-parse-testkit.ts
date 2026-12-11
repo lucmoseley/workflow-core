@@ -241,7 +241,7 @@ export const lastRun = (command: string, over: WalkOver = {}) =>
 		over,
 	).at(-1);
 
-export const lastEval = (command: string) => {
+export const lastWalkedScript = (command: string) => {
 	const last = descended(command).findLast(
 		(d) => d.unread || d.inner.length > 0,
 	);

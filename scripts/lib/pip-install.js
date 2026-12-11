@@ -967,7 +967,7 @@ function decide(command, ctx) {
 			const install = /** @type {Install} */ (installOf(cmd));
 			verdict = judge(install, cmd, declared, ctx);
 		},
-		{ ...ctx, judged: (cmd) => installOf(cmd) !== null },
+		{ ...ctx, judged: (cmd) => installOf(cmd) !== null, descend: {} },
 	);
 	return fell === null ? verdict : fallbackDeny(ctx, fell);
 }

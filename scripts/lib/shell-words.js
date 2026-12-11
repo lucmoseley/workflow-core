@@ -1332,8 +1332,18 @@ const REDIRECT_FD = `(?:[0-9]+|\\{${NAME}\\})`;
 const operatorAt = (table, text, at) =>
 	table.find((op) => text.startsWith(op, at));
 
-/** @param {string} text */
-const redirectOperatorAt = (text) => operatorAt(REDIRECT_OPERATORS, text, 0);
+/** @param {string} text @param {number} [at] */
+const redirectOperatorAt = (text, at = 0) =>
+	operatorAt(REDIRECT_OPERATORS, text, at);
+
+/** @param {string} text @returns {number} */
+function redirectStartIn(text) {
+	for (let at = 0; at < text.length; at++) {
+		if (text[at] === "\\") at++;
+		else if (redirectOperatorAt(text, at)) return at;
+	}
+	return -1;
+}
 
 const PARALLEL_NAMES = new Set(["parallel", "sem"]);
 
@@ -1841,6 +1851,7 @@ module.exports = {
 	REDIRECT_OPERATOR_KINDS,
 	REDIRECT_FD,
 	redirectOperatorAt,
+	redirectStartIn,
 	operatorAt,
 	gitRunWords,
 	PARALLEL_NAMES,

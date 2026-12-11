@@ -46,7 +46,7 @@ A test runs a Node program through `runInProcess` from `scripts/lib/run-in-proce
 
 ## Reading the clock
 
-A program reads the time through `now()` from `scripts/lib/clock.js`, so a test pins it with `WFC_NOW`; a guard core passes its injected env, `now(ctx.env)`. The pre-commit's `check-clock-copies.js` refuses any other read of `WFC_NOW` in your `scripts/`. A program times a span on the clock `durationClock()` returns, so a test fixes each span with `WFC_STEP_MS`, every read that many ms past the last; a program that spawns deletes `WFC_STEP_MS` from `process.env` once it has built its clock, so no child inherits it.
+A program reads the time through `now()` from `scripts/lib/clock.js`, so a test pins it with `WFC_NOW`; a guard core passes its injected env, `now(ctx.env)`. The pre-commit's `check-clock-copies.js` refuses any other read of `WFC_NOW` in your `scripts/`. A program times a span on the clock `durationClock()` returns, so a test fixes each span with `WFC_STEP_MS`, every read that many ms past the last; a program that spawns deletes `WFC_STEP_MS` from `process.env` once it has built its clock, so no child inherits it. Residual: the variable is process-wide, so a session that exports `WFC_STEP_MS` turns every clock built off the default env into a read counter. A budget timed on one, every git ceiling's included (`scripts/lib/git-ceiling.js`), counts reads instead of time: a small step never trips it, a large one trips it early and a guard reading under it skips its check. A malformed value throws inside whichever program built the clock (#7621).
 
 ## Reading the session id
 

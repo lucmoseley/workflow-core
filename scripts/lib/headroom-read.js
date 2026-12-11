@@ -22,7 +22,7 @@ function decide(command, ctx) {
 		() => {
 			reads = true;
 		},
-		{ ...ctx, judged: (cmd) => isMemoryRead(cmd.words) },
+		{ ...ctx, judged: (cmd) => isMemoryRead(cmd.words), descend: {} },
 	);
 	if (refused !== null) return fallbackDeny(ctx, refused);
 	return reads ? { injectRules: ["headroom-reap"] } : null;
