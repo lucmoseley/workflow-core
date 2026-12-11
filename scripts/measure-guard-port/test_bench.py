@@ -37,6 +37,16 @@ def test_one_call_runs_every_hook_on_the_payload_and_counts_its_denies(tmp_path)
     assert call["cpu"] >= call["sys"] >= 0
 
 
+def test_a_child_running_before_the_call_is_not_counted_as_detached(tmp_path):
+    held = subprocess.Popen(["sleep", "30"])
+    try:
+        call = one_call(["cat >/dev/null"], b"", dict(os.environ), str(tmp_path))
+    finally:
+        held.kill()
+        held.wait()
+    assert call["detached"] == 0
+
+
 def test_a_post_call_payload_carries_the_answer_and_a_file_tool_its_path(tmp_path):
     pre = json.loads(
         payload(str(tmp_path), "t", event="PreToolUse", tool="Bash", cmd="ls")
@@ -174,7 +184,7 @@ while stat.read_text().split(") ")[1][0] != "Z":
 waitpid = os.waitpid
 os.waitpid = lambda pid, opts: (0, 0) if pid == -1 else waitpid(pid, opts)
 r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
-assert bench.reap_orphans() == 0
+assert bench.live_children() == frozenset()
 r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
 cpu = (r1.ru_utime - r0.ru_utime + r1.ru_stime - r0.ru_stime) * 1000
 assert cpu > {BURN_CPU_FLOOR_MS}, cpu
@@ -457,7 +467,7 @@ def test_each_git_shape_is_reset_to_the_same_state_after_every_call(tmp_path):
         fx = gitop.Fixture(str(work), root, shape)
         start, entries = fx.state(), set(os.listdir(fx.gitdir))
         for _ in range(2):
-            done = gitop.timed_call(fx, lambda: 0)
+            done = gitop.timed_call(fx, frozenset)
             assert done["exit"] == 0, (shape, done["stderr"])
             assert fx.state() == start, shape
             assert set(os.listdir(fx.gitdir)) == entries, shape
@@ -471,8 +481,8 @@ def test_a_git_pair_whose_exit_codes_differ_is_refused(tmp_path):
         (tmp_path / name / "work").mkdir()
         fx[name] = gitop.Fixture(str(tmp_path / name / "work"), root, "commit")
     out = run_paired(
-        lambda: gitop.timed_call(fx["old"], lambda: 0),
-        lambda: gitop.timed_call(fx["new"], lambda: 0),
+        lambda: gitop.timed_call(fx["old"], frozenset),
+        lambda: gitop.timed_call(fx["new"], frozenset),
         False,
         random.Random(0),
     )
@@ -508,7 +518,7 @@ def test_hook_cpu_reports_each_hook_that_fired_by_name(tmp_path):
     root = stub_root(tmp_path, "side", {"pre-commit": BURN, "pre-push": "exit 1"})
     (tmp_path / "work").mkdir()
     fx = gitop.Fixture(str(tmp_path / "work"), root, "commit")
-    cpu = gitop.hook_cpu(fx, 2, str(tmp_path / "work"), lambda: 0)
+    cpu = gitop.hook_cpu(fx, 2, str(tmp_path / "work"), frozenset)
     assert list(cpu) == ["pre-commit"] and cpu["pre-commit"] > BURN_CPU_FLOOR_MS
     assert gitop.git(fx.repo, "config", "--local", "core.hooksPath") == fx.hooks
 
@@ -555,7 +565,7 @@ def test_no_child_at_all_counts_none_running():
             sys.executable,
             "-c",
             f"import sys; sys.path.insert(0, {str(HERE)!r}); import bench;"
-            " print(bench.reap_orphans())",
+            " print(len(bench.live_children()))",
         ],
         capture_output=True,
         text=True,
@@ -573,7 +583,7 @@ def test_a_process_gone_before_its_stat_is_read_is_skipped(monkeypatch, capsys):
             raise FileNotFoundError(2, "No such file or directory", str(self))
 
         monkeypatch.setattr(bench.Path, "read_text", gone)
-        assert bench.reap_orphans() == 0
+        assert bench.live_children() == frozenset()
     finally:
         child.kill()
         child.wait()
