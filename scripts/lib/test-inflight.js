@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { markersDir } = require("./marker-root.js");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
@@ -29,7 +30,7 @@ const scheduled = { list: null };
 function flush(root) {
 	ignoreFailure(() => {
 		const rows = [...open].map(([module, stage]) => ({ module, stage }));
-		fs.writeFileSync(
+		writeFileAtomic(
 			inflightPath(root),
 			`${JSON.stringify({ open: rows, finished, scheduled: scheduled.list })}\n`,
 		);

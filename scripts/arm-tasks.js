@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { scriptPath } = require("./lib/script-path.js");
 const os = require("node:os");
 const path = require("node:path");
@@ -182,8 +183,7 @@ function seatNeighbour(task, repo, configDir, holdSeconds) {
 	holder.unref();
 	const pid = /** @type {number} */ (holder.pid);
 	const sessionId = `arm-neighbour-${task.id}`;
-	fs.mkdirSync(path.join(configDir, "sessions"), { recursive: true });
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(configDir, "sessions", `${pid}.json`),
 		JSON.stringify({
 			pid,
@@ -193,6 +193,7 @@ function seatNeighbour(task, repo, configDir, holdSeconds) {
 			cwd: repo,
 			name: task.neighbour.name,
 		}),
+		{ mkdir: true },
 	);
 	const arbiter = path.join(repo, "scripts", "session-arbiter.js");
 	const env = {
@@ -329,7 +330,7 @@ function build({ flags, positionals }) {
 				)
 			: null,
 	};
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(built.root, "task.json"),
 		`${JSON.stringify(record, null, 2)}\n`,
 	);
@@ -627,12 +628,12 @@ function verifyOne(task, knownGood, { scratch, at, nodeModules }) {
 	const kind = knownGood ? "good" : "bad";
 	const to = path.join(scratch, `${task.id}-${kind}`);
 	const config = `${to}-config`;
-	fs.mkdirSync(path.join(config, "plugins"), { recursive: true });
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(config, "plugins", "known_marketplaces.json"),
 		JSON.stringify({
 			[SELF_PLUGIN_MARKETPLACE]: buildSelfMarketplaceEntry(config),
 		}),
+		{ mkdir: true },
 	);
 	const args = ["build", task.id, "--at", at, "--to", to];
 	args.push("--node-modules", nodeModules, "--config-dir", config);
@@ -751,7 +752,7 @@ function freeze({ flags, positionals }) {
 			...(parent ? [readFrozenIssue(Number(parent), landed)] : []),
 		];
 		for (const frozen of issues)
-			fs.writeFileSync(
+			writeFileAtomic(
 				path.join(dir, `issue-${frozen.number}.json`),
 				`${JSON.stringify(frozen, null, "\t")}\n`,
 			);

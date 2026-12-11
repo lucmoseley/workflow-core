@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 
 const { markersDir } = require("./marker-root.js");
@@ -43,7 +44,7 @@ function readSeen(file) {
  */
 function writeSeen(file, seen) {
 	try {
-		fs.writeFileSync(file, `${[...seen].join("\n")}\n`);
+		writeFileAtomic(file, `${[...seen].join("\n")}\n`);
 		return true;
 	} catch {
 		return false;

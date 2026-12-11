@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { writeFd } = require("./write-fd.js");
 const { EMPTY_TREE, execGit } = require("./git.js");
@@ -46,7 +47,7 @@ const stampFile = (gate, gitDir, run) =>
  * @param {string} file
  * @param {string} key
  */
-const writeStamp = (file, key) => fs.writeFileSync(file, `${key}\n`);
+const writeStamp = (file, key) => writeFileAtomic(file, `${key}\n`);
 
 /**
  * @param {{env?: NodeJS.ProcessEnv}} opts
@@ -160,7 +161,7 @@ const gatesStampFile = (opts = {}) =>
  * @param {string[]} ids
  */
 const writeGatesStamp = (file, key, ids) =>
-	fs.writeFileSync(file, [key, ...ids].map((l) => `${l}\n`).join(""));
+	writeFileAtomic(file, [key, ...ids].map((l) => `${l}\n`).join(""));
 
 /**
  * @param {string} file
