@@ -21,6 +21,7 @@ from is_under import relative_under
 from shell_words import commands, script_args
 from ticket_commands import claim_of, close_of, lands
 from wfc_bin import bin_path
+from window_arg import parse_instant, parse_window
 
 TOOL_CAP_S = 610  # #6184 guess: the harness's 600 s foreground Bash cap plus 10 s slack
 READ_CAP_S = 120  # #6184 guess: no Read, Edit, Write or Grep call runs past 2 min
@@ -117,6 +118,9 @@ ROLL = {
     "tool:founder_tool": "FOUNDER",
 }
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
+AGENT_TOOLS = ("Agent", "Task")
+AGENT_ID = re.compile(r"agentId: (\w+)")
+AGENT_MESSAGE = re.compile(r'<agent-message from="([^"]+)"')
 ASYNC_RESULT = re.compile(r"(?i)async|launched|running in the background")
 JOB_DIR_SCRATCH = "job directory's own tmp folder"
 
@@ -134,6 +138,14 @@ def repo_flag(words):
         if flag in ("-R", "--repo") and REPO_NAME.fullmatch(value):
             return value
     return None
+
+
+def is_review_watch(cmd):
+    for words in commands(cmd):
+        args = script_args(words, "watch-artefact.js")
+        if args and os.path.basename(args[0]).startswith("review-"):
+            return True
+    return False
 
 
 def assigns_self(words):
@@ -169,8 +181,12 @@ def text_of(content, sep=" "):
     return ""
 
 
+def is_reviewer(name, key):
+    return name in AGENT_TOOLS and bool(REVIEWER.match(key))
+
+
 def review_key(name, inp):
-    if name in ("Agent", "Task"):
+    if name in AGENT_TOOLS:
         return "%s|%s|%s|%s" % (
             inp.get("subagent_type"),
             inp.get("run_in_background"),
@@ -187,6 +203,14 @@ class ToolUse(NamedTuple):
     id: str
     name: str
     key: str
+
+
+class Segment(NamedTuple):
+    start: float
+    end: float
+    cls: str
+    mid: str | None = None
+    review_wait: bool = False
 
 
 class ToolResult(NamedTuple):
@@ -208,6 +232,7 @@ class Session:
         self.uses = []
         self.results = {}
         self.notifs = []
+        self.agent_tools = {}
 
     def feed(self, line, r):
         if line.startswith(SKIP_PREFIXES) or r.get("isSidechain"):
@@ -216,7 +241,7 @@ class Session:
         if not tss:
             return
         ts = ts_of(tss)
-        if ts > self.until:
+        if ts >= self.until:
             return
         if self.meta["cwd"] is None and r.get("cwd"):
             self.meta["cwd"] = r["cwd"]
@@ -253,14 +278,15 @@ class Session:
                 continue
             inp = b.get("input") or {}
             name = b.get("name") or ""
-            self.uses.append(ToolUse(ts, b.get("id"), name, review_key(name, inp)))
-            self._tool_use(ts, b, mid)
+            key = review_key(name, inp)
+            self.uses.append(ToolUse(ts, b.get("id"), name, key))
+            self._tool_use(ts, b, mid, key)
             ids.append(b["id"])
         self.ev.append(
             (ts, "A", {"mid": mid, "tools": ids, "stop": m.get("stop_reason")})
         )
 
-    def _tool_use(self, ts, b, mid):
+    def _tool_use(self, ts, b, mid, key):
         inp = b.get("input") or {}
         name = b.get("name") or ""
         cls = tool_class(name, inp)
@@ -280,6 +306,8 @@ class Session:
             "bg": bool(inp.get("run_in_background")),
             "name": name,
             "mid": mid,
+            "review": is_reviewer(name, key)
+            or (name == "Bash" and is_review_watch(cmd)),
         }
         if name != "Bash":
             return
@@ -315,6 +343,9 @@ class Session:
                 )
                 if tid in self.tools and self.tools[tid]["end"] is None:
                     self.tools[tid]["end"] = ts
+                ma = AGENT_ID.search(text_of(b.get("content")))
+                if ma and (self.tools.get(tid) or {}).get("name") in AGENT_TOOLS:
+                    self.agent_tools.setdefault(ma.group(1), tid)
                 if tid in self.pending_assign:
                     mm = ISSUE_URL.search(text_of(c))
                     if mm:
@@ -355,7 +386,10 @@ class Session:
             if origin == "task-notification" or "<task-notification>" in txt:
                 self._notif(ts, txt)
             elif origin == "peer":
-                self.ev.append((ts, "P", None))
+                mm = AGENT_MESSAGE.match(txt.lstrip())
+                self.ev.append(
+                    (ts, "P", self.agent_tools.get(mm.group(1)) if mm else None)
+                )
             elif origin == "human":
                 self.ev.append((ts, "H", None))
             else:
@@ -420,16 +454,20 @@ def _binding(outstanding, tools):
     return tools[best]
 
 
-def _tool_segments(tb, ts, nts):
+def _tool_segments(tb, ts, nts, review_wait):
     cap = None
     if tb["name"] in ("Bash", "TaskOutput", "BashOutput") and not tb["bg"]:
         cap = tb["start"] + TOOL_CAP_S
     elif tb["cls"] == "read_edit":
         cap = tb["start"] + READ_CAP_S
     if cap is not None and nts > cap:
-        out = [(ts, cap, "tool:" + tb["cls"], None)] if cap > ts else []
-        return out + [(max(ts, cap), nts, "stall:" + tb["cls"], None)]
-    return [(ts, nts, "tool:" + tb["cls"], None)]
+        out = (
+            [Segment(ts, cap, "tool:" + tb["cls"], review_wait=review_wait)]
+            if cap > ts
+            else []
+        )
+        return out + [Segment(max(ts, cap), nts, "stall:" + tb["cls"])]
+    return [Segment(ts, nts, "tool:" + tb["cls"], review_wait=review_wait)]
 
 
 def _decided(nkind, ndata, *, idle, idle_gap, msgs, tools):
@@ -479,9 +517,16 @@ def attribute(ev, tools, msgs):
             continue
         if outstanding:
             if pending_start is not None:
-                segs.append((pending_start, ts, "model", None))
+                segs.append(Segment(pending_start, ts, "model"))
                 pending_start = None
-            segs.extend(_tool_segments(_binding(outstanding, tools), ts, nts))
+            segs.extend(
+                _tool_segments(
+                    _binding(outstanding, tools),
+                    ts,
+                    nts,
+                    all(tools[t]["review"] and not tools[t]["bg"] for t in outstanding),
+                )
+            )
             continue
         if pending_start is None:
             pending_start = ts
@@ -494,7 +539,14 @@ def attribute(ev, tools, msgs):
             tools=tools,
         )
         if decided:
-            segs.append((pending_start, nts, decided, mid))
+            review_wait = (
+                idle
+                and nkind in ("N", "P")
+                and (tools.get(ndata) or {}).get("review", False)
+            )
+            segs.append(
+                Segment(pending_start, nts, decided, mid, review_wait=review_wait)
+            )
             pending_start = None
     return segs
 
@@ -519,9 +571,7 @@ def review_rounds(s, t0, t1):
             if m and m.group(1) not in notif_at:
                 notif_at[m.group(1)] = t
     useseq = [u for u in s.uses if t0 <= u.ts <= t1]
-    revdisp = [
-        u for u in useseq if u.name in ("Agent", "Task") and REVIEWER.match(u.key)
-    ]
+    revdisp = [u for u in useseq if is_reviewer(u.name, u.key)]
     skills = [u.ts for u in useseq if u.name == "Skill" and "code-review" in u.key]
 
     def done_at(u):
@@ -545,8 +595,17 @@ def review_rounds(s, t0, t1):
     out = []
     for j, (st, en) in enumerate(clusters):
         nxt = clusters[j + 1][0] if j + 1 < len(clusters) else t1
-        out.append((min(en, nxt) - st) / 60)
+        out.append((st, min(en, nxt)))
     return out
+
+
+def review_blocked(segs, rounds):
+    tot = 0.0
+    for g in segs:
+        if g.review_wait:
+            for st, en in rounds:
+                tot += max(0.0, min(g.end, en) - max(g.start, st))
+    return tot
 
 
 def job_dir_denies(s, t0, t1):
@@ -569,12 +628,12 @@ def window_row(s, w, segs):
     a, b = w["start"], w["end"]
     cls = defaultdict(float)
     mids = set()
-    for s0, s1, c, mid in segs:
-        lo, hi = max(s0, a), min(s1, b)
+    for g in segs:
+        lo, hi = max(g.start, a), min(g.end, b)
         if hi > lo:
-            cls[roll(c)] += hi - lo
-            if mid and c == "model":
-                mids.add(mid)
+            cls[roll(g.cls)] += hi - lo
+            if g.mid and g.cls == "model":
+                mids.add(g.mid)
     calls = [t for t in s.tools.values() if a <= t["start"] <= b]
     per_msg = Counter(t["mid"] for t in calls)
     founder, stall = cls.pop("FOUNDER", 0.0), cls.pop("stall_over_cap", 0.0)
@@ -598,7 +657,8 @@ def window_row(s, w, segs):
         "tool_responses": len(per_msg),
         "multi_call_responses": sum(1 for v in per_msg.values() if v > 1),
         "review_rounds": len(rounds),
-        "review_wait_min": round(sum(rounds), 2),
+        "review_span_min": round(sum(en - st for st, en in rounds) / 60, 2),
+        "review_blocked_min": round(review_blocked(segs, rounds) / 60, 2),
         "job_dir_scratch_denies": job_dir_denies(s, a, b),
     }
 
@@ -824,13 +884,14 @@ FIELDS = (
     "tool_responses",
     "multi_call_responses",
     "review_rounds",
-    "review_wait_min",
+    "review_span_min",
+    "review_blocked_min",
     "job_dir_scratch_denies",
 )
 
 
-def extract(args):
-    since, until = ts_of(args.since), ts_of(args.until)
+def extract(args, window):
+    since, until = window.since.timestamp(), window.until.timestamp()
     home = os.path.expanduser("~")
     seat_dirs = args.seat or list(tc.seats())
     rows, unclosed = [], []
@@ -857,6 +918,7 @@ def extract(args):
         json.dump({"until": iso(until), "open": opened}, fh, separators=(",", ":"))
         fh.write("\n")
     mean = sum(r["processing_min"] for r in rows) / len(rows) if rows else 0.0
+    print(f"Window: {window.label}, half-open")
     print(
         f"{len(rows)} closed windows, mean processing {mean:.1f} min -> {args.out}; "
         f"{len(opened)} claims open at --until -> {open_path(args.out)} "
@@ -898,7 +960,7 @@ def still_open(unclosed, *, until, home):
             return True
         node = found[key]
         return node is not None and (
-            node["closedAt"] is None or ts_of(node["closedAt"]) > until
+            node["closedAt"] is None or ts_of(node["closedAt"]) >= until
         )
 
     return [o for (t, n), o in first.items() if is_open(t, n)]
@@ -929,8 +991,15 @@ LIVE_LEVERS = ("A", "B", "E")
 LIVE_FROM = re.compile(rf"([{''.join(LIVE_LEVERS)}]):([^=]+)=(.+)")
 LEVERS = (
     ("A", "tool calls per tool-calling response", "rose", 0),
-    ("B", "review-wait minutes per reviewed ticket", "fell", REVIEWED_MIN),
+    ("B", "review-blocked minutes per reviewed ticket", "fell", REVIEWED_MIN),
 )
+
+
+REVIEW_FIGURES = {
+    "B": "review_blocked_min",
+    "span": "review_span_min",
+    "rounds": "review_rounds",
+}
 
 
 def stratum(r):
@@ -940,10 +1009,8 @@ def stratum(r):
 def ratio_parts(lever, r):
     if lever == "A":
         return r["tool_calls"], r["tool_responses"]
-    if lever == "B":
-        return r["review_wait_min"], 1 if r["review_rounds"] else 0
-    if lever == "rounds":
-        return r["review_rounds"], 1 if r["review_rounds"] else 0
+    if lever in REVIEW_FIGURES:
+        return r[REVIEW_FIGURES[lever]], 1 if r["review_rounds"] else 0
     if lever == "batch":
         return r["multi_call_responses"], r["tool_responses"]
     if lever == "E":
@@ -1264,6 +1331,10 @@ def compare(base, after, live, open_doc):
             )
         if key == "B" and rd:
             print_reading(
+                "   context: review-span minutes per reviewed ticket",
+                reading(base, rows, "span", rng),
+            )
+            print_reading(
                 "   context: review rounds per reviewed ticket",
                 reading(base, rows, "rounds", rng),
             )
@@ -1358,11 +1429,13 @@ def main(argv=None):
         "--live-from",
         action="append",
         default=[],
-        metavar="LEVER:REPO=ISO",
+        metavar="LEVER:REPO=TIME",
         help="with --compare: lever A, B or E went live in a repo here (repeatable)",
     )
-    ap.add_argument("--since", help="claims at or after this ISO time")
-    ap.add_argument("--until", help="ignore records stamped after this ISO time")
+    ap.add_argument("--since", help="claims at or after this time")
+    ap.add_argument(
+        "--until", help="ignore records stamped at or after this time (default: now)"
+    )
     ap.add_argument(
         "--out",
         help="rows file to write (JSONL); the claims still open at --until go beside it as <stem>.open.json",
@@ -1380,14 +1453,18 @@ def main(argv=None):
         live = {lv: {} for lv in LIVE_LEVERS}
         for item in args.live_from:
             m = LIVE_FROM.fullmatch(item)
-            if not m:
+            when = parse_instant(m[3]) if m else None
+            if when is None:
                 ap.error(
-                    f"--live-from takes LEVER:REPO=ISO, LEVER one of {', '.join(LIVE_LEVERS)}, not {item!r}"
+                    f"--live-from takes LEVER:REPO=TIME, LEVER one of {', '.join(LIVE_LEVERS)} and TIME an RFC 3339 time with its offset or a date read as 00:00 UTC, not {item!r}"
                 )
-            live[m[1]][m[2]] = ts_of(m[3])
+            live[m[1]][m[2]] = when.timestamp()
         base, after = (load_rows(p) for p in args.compare)
         if not base or not after:
             sys.exit("compare: both row files must hold rows")
+        for path, rows in zip(args.compare, (base, after), strict=True):
+            if "review_blocked_min" not in rows[0]:
+                sys.exit(f"compare: {path} has no review_blocked_min; re-extract it")
         try:
             with open(open_path(args.compare[1])) as fh:
                 open_doc = json.load(fh)
@@ -1397,9 +1474,12 @@ def main(argv=None):
             )
         compare(base, after, live, open_doc)
         return
-    if not (args.since and args.until and args.out):
-        ap.error("extract needs --since, --until and --out (or use --compare)")
-    extract(args)
+    if not (args.since and args.out):
+        ap.error("extract needs --since and --out (or use --compare)")
+    window = parse_window(args.since, args.until, datetime.now(UTC))
+    if isinstance(window, str):
+        ap.error(window)
+    extract(args, window)
 
 
 if __name__ == "__main__":

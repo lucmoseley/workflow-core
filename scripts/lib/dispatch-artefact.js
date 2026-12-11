@@ -116,29 +116,17 @@ function artefactFile(
 
 /**
  * @param {string} prompt
- * @param {string} file
  * @returns {string|null}
  */
-function withArtefact(prompt, file) {
-	if (artefactPath(prompt) !== null) return null;
-	const lines = prompt.split("\n");
-	for (const [i, raw] of lines.entries()) {
+function unfilledMarker(prompt) {
+	for (const raw of prompt.split("\n")) {
 		const line = raw.replace(/\r$/, "");
 		const m = MARKER.exec(line);
 		if (!m) continue;
-		const value = requiredGroup(m, 1, MARKER);
-		const token = firstToken(value);
-		if (!token || !isUnfilled(token)) continue;
-		const head = line.slice(0, line.length - value.length);
-		lines.splice(
-			i,
-			1,
-			`${head}${value.replace(token, () => file)}`,
-			ARTEFACT_INSTRUCTIONS,
-		);
-		return lines.join("\n");
+		const token = firstToken(requiredGroup(m, 1, MARKER));
+		if (token && isUnfilled(token)) return line.trim();
 	}
-	return `${prompt.trimEnd()}\n\nArtefact: ${file}\n${ARTEFACT_INSTRUCTIONS}\n`;
+	return null;
 }
 
 /**
@@ -181,17 +169,13 @@ function buildWatchSentence(file, watch, job) {
 /**
  * @param {Record<string, unknown>} call
  * @param {string} file
- * @param {(file: string, job?: boolean) => string} watch
- * @param {boolean} [job]
- * @returns {null | {input: Record<string, unknown>, note: string}}
+ * @returns {null | {lines: string, unfilled: string | null}}
  */
-function injectArtefact(call, file, watch, job = false) {
-	if (!isWatchable(call)) return null;
-	const prompt = withArtefact(call.prompt, file);
-	if (prompt === null) return null;
+function missingArtefact(call, file) {
+	if (!isWatchable(call) || artefactPath(call.prompt) !== null) return null;
 	return {
-		input: { ...call, prompt },
-		note: `This dispatch's prompt named no usable artefact, so the dispatch hook gave it one: ${file}. ${buildWatchSentence(file, watch, job)}`,
+		lines: `Artefact: ${file}\n${ARTEFACT_INSTRUCTIONS}`,
+		unfilled: unfilledMarker(call.prompt),
 	};
 }
 
@@ -214,7 +198,7 @@ module.exports = {
 	agentTypeOf,
 	artefactFile,
 	artefactPath,
-	injectArtefact,
+	missingArtefact,
 	buildWatchNote,
 	JOB_WAIT,
 	SHELL_LESS_TYPES,

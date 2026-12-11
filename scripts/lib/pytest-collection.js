@@ -1,6 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
-const { caught } = require("./caught.js");
+const { dataOrThrow, readText } = require("./file-read.js");
 const { asObject } = require("./json-shape.mts");
 const { pythonBin } = require("./python-bin.js");
 const { requiredGroup } = require("./regex-group.mts");
@@ -103,19 +102,6 @@ function readPyprojectOptions(file, execFn) {
 }
 
 /**
- * @param {string} file
- * @returns {string|null}
- */
-function readIfPresent(file) {
-	try {
-		return fs.readFileSync(file, "utf8");
-	} catch (error) {
-		if (caught(error).code === "ENOENT") return null;
-		throw error;
-	}
-}
-
-/**
  * @param {string} root
  * @param {ExecFn} execFn
  * @returns {Record<string, string[]>}
@@ -123,7 +109,7 @@ function readIfPresent(file) {
 function readPytestConfig(root, execFn) {
 	for (const [name, section] of PYTEST_CONFIGS) {
 		const file = path.join(root, String(name));
-		const text = readIfPresent(file);
+		const text = dataOrThrow(readText(file));
 		if (text === null) continue;
 		if (name === "pyproject.toml") {
 			if (/^\[tool\.pytest\.ini_options\]/m.test(text))

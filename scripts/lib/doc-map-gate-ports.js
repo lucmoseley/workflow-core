@@ -2,8 +2,8 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
-const { gitBinary, gitSpawnOptions } = require("./git.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
+const { spawnGitSync } = require("./git.js");
 const { substituted } = require("./precommit-gate-verdicts.js");
 const { childStatus, signalStatus } = require("./signal-status.js");
 
@@ -18,7 +18,7 @@ class Interrupted extends Error {
 }
 
 /**
- * @template {import("node:child_process").SpawnSyncReturns<unknown>} T
+ * @template {{ error?: Error, signal?: NodeJS.Signals | null }} T
  * @param {T} run
  * @param {string} command
  * @returns {T}
@@ -48,18 +48,11 @@ function realPorts(scripts, made, { cwd, env }) {
 	 */
 	const git = (args, extra) =>
 		ranOrThrow(
-			spawnSync(
-				gitBinary(),
-				args,
-				gitSpawnOptions(
-					{
-						cwd,
-						stdio: /** @type {const} */ (["ignore", "pipe", "ignore"]),
-						env: extra ? { ...env, ...extra } : env,
-					},
-					args,
-				),
-			),
+			spawnGitSync(args, {
+				cwd,
+				stdio: ["ignore", "pipe", "ignore"],
+				env: extra ? { ...env, ...extra } : env,
+			}),
 			`git ${args[0]}`,
 		);
 
@@ -135,7 +128,7 @@ function realPorts(scripts, made, { cwd, env }) {
 		read: (out) => fs.readFileSync(out, "utf8"),
 		newFaults: (staged, baseline) => {
 			const run = ranOrThrow(
-				spawnSync(
+				spawnRaw(
 					process.execPath,
 					[
 						path.join(scripts, "checker-new-faults.js"),
@@ -147,16 +140,15 @@ function realPorts(scripts, made, { cwd, env }) {
 						cwd,
 						stdio: ["ignore", "pipe", "pipe"],
 						env,
-						encoding: "utf8",
-						maxBuffer: CHILD_MAX_BUFFER,
+						timeout: NO_TIMEOUT,
 					},
 				),
 				"checker-new-faults.js",
 			);
 			return {
 				status: childStatus(run.status, run.signal, 2),
-				stdout: run.stdout ?? "",
-				stderr: run.stderr ?? "",
+				stdout: run.stdout,
+				stderr: run.stderr,
 			};
 		},
 		readHeadMap: () => {

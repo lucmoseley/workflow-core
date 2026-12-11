@@ -15,8 +15,10 @@ import { ledgerPath, readOverflowLookup } from "./lib/dispatch-ledger.js";
 import { buildFiledLine } from "./lib/filed-line.js";
 import { readGhAnswer } from "./lib/gh-fake.ts";
 import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
+import { foldHome } from "./lib/home-path.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { HOLD_PROMPT, LIMIT_PROMPT, MOVED_PROMPT } from "./lib/loop-prompts.js";
+import { noop } from "./lib/noop.js";
 import { projectSlug } from "./lib/project-slug.js";
 import {
 	arbiterAs,
@@ -173,7 +175,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 	const tickRun = async (
 		gh: string,
 		over: NodeJS.ProcessEnv = {},
-		onTicked: () => Promise<void> = async () => undefined,
+		onTicked: () => Promise<void> = () => Promise.resolve(),
 	) => {
 		fs.rmSync(stateFile(), { force: true });
 		return tickOnState(gh, over, onTicked);
@@ -182,7 +184,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 	const tickOnState = async (
 		gh: string,
 		over: NodeJS.ProcessEnv = {},
-		onTicked: () => Promise<void> = async () => undefined,
+		onTicked: () => Promise<void> = () => Promise.resolve(),
 	) => {
 		updateControl({ stopRequested: false });
 		const running = run(1, { ...over, ...(gh ? { WFC_GH: gh } : {}) });
@@ -229,7 +231,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 			returnFocus: answer,
 			height: () => 200,
 			columns: () => 200,
-			onChange: () => undefined,
+			onChange: noop,
 		});
 		await panel.refreshStatus();
 		return panel.buildViewRows()[3]?.text;
@@ -265,8 +267,7 @@ process.stdout.write(${JSON.stringify(`${buildFiledLine(Issue, `https://github.c
 		const filed = readFiled();
 		expect(filed).toHaveLength(1);
 		expect(filed[0]?.args).toContain("takes:triage");
-		expect(filed[0]?.body).toContain("main checkout `~/repo`");
-		expect(filed[0]?.body).not.toContain(repo);
+		expect(filed[0]?.body).toContain(`main checkout \`${repo}\``);
 		expect(filed[0]?.body).toContain("resolve main:");
 		expect(filed[0]?.body).not.toContain("resolve main: names no commit");
 
@@ -1080,7 +1081,9 @@ describe("a session held on its seat's limit (#3735)", () => {
 			});
 			const comments = readLines(at("gh-calls")).join("\n");
 			expect(comments).toContain("issue comment 7 --repo o/r");
-			expect(comments).toContain(`from ${seat} to ${target()}`);
+			expect(comments).toContain(
+				`from ${foldHome(seat, dir)} to ${foldHome(target(), dir)}`,
+			);
 			expect(comments).toMatch(/weekly limit \(reset /);
 			expect(comments).toContain("Lost: ");
 			expect(r.stdout).toContain(`moved ${Job}`);
@@ -1141,7 +1144,9 @@ describe("a session held on its seat's limit (#3735)", () => {
 				JSON.parse(readLines(ledgerPath(repo)).at(-1) ?? ""),
 			).toMatchObject({ issues: [], jobId, kind: "overflow" });
 			const comments = readLines(at("gh-calls")).join("\n");
-			expect(comments).toContain(`to ${seat} on overflow key K2`);
+			expect(comments).toContain(
+				`to ${foldHome(seat, dir)} on overflow key K2`,
+			);
 			expect(comments).toContain("its allowance there $");
 		});
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const {
 	CHUNK_MB,
 	decide,
@@ -19,6 +20,7 @@ const {
 	parseReading,
 	workersFor,
 } = require("./lib/away-load.js");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { gitBinary, gitDirs, gitSpawnOptions } = require("./lib/git.js");
 const { runCommand } = require("./lib/run-command.js");
@@ -31,15 +33,17 @@ const {
 } = require("./lib/systemd-user-units.js");
 const { MinuteTail } = require("./lib/minute-tail.js");
 const { minuteLogPath } = require("./lib/windows-memory.js");
+const { wevtutilBin } = require("./lib/windows-host.js");
 const { readText } = require("./lib/file-read.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 const UNIT = "away-load.service";
 const USAGE = `usage: node ${scriptPath("away-load.js")} run | recover | sweep | hand-start [--minutes N] | arm --ticket N --minutes M | gate | status | install`;
 // guess: reads a settled band off three or four minute lines, #5472
 const HAND_MINUTES = 20;
 // guess: the reading it waits on changes once a minute, #5472
-const POLL_MS = Number(process.env.WFC_AWAY_LOAD_POLL_MS) || 5000;
+const POLL_MS = envNumber("WFC_AWAY_LOAD_POLL_MS", 5000);
 // guess: past this an fsck's output repeats the same fault, #5472
 const FSCK_OUT_CHARS = 4000;
 // guess: twice the longest 4 Nov fsck, #5472
@@ -69,7 +73,7 @@ function paths(env = process.env) {
 		testlimit: env.WFC_TESTLIMIT || "/mnt/c/diag/testlimit/Testlimit64.exe",
 		taskkill: env.WFC_TASKKILL || `${WIN}/taskkill.exe`,
 		tasklist: env.WFC_TASKLIST || `${WIN}/tasklist.exe`,
-		wevtutil: env.WFC_WEVTUTIL || `${WIN}/wevtutil.exe`,
+		wevtutil: wevtutilBin(env),
 		worker: env.WFC_AWAY_LOAD_WORKER || "while :; do :; done",
 		repos: env.WFC_AWAY_LOAD_REPOS_ROOT || os.homedir(),
 	};
@@ -120,16 +124,6 @@ const buildMinuteTail = (file, gate) =>
 		file,
 		(row) => gate !== null && isPreconditionMinute(row, gate),
 	);
-
-/**
- * @param {string} file
- * @param {string} text
- */
-function writeAtomic(file, text) {
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(`${file}.tmp`, text);
-	fs.renameSync(`${file}.tmp`, file);
-}
 
 /**
  * @param {ReturnType<typeof paths>} p
@@ -216,7 +210,7 @@ class Runner {
 
 	/** @param {string|null} done */
 	writeStatus(done) {
-		writeAtomic(
+		writeFileAtomic(
 			this.p.status,
 			`${JSON.stringify({
 				updatedAt: new Date().toISOString(),
@@ -231,6 +225,7 @@ class Runner {
 				gateMinutes: this.gate?.minutes ?? null,
 				done,
 			})}\n`,
+			{ mkdir: true },
 		);
 	}
 
@@ -302,7 +297,8 @@ class Runner {
 			return;
 		}
 		if (verdict.kind === "none") return;
-		if (verdict.kind === "finish") writeAtomic(this.p.done, `${verdict.why}\n`);
+		if (verdict.kind === "finish")
+			writeFileAtomic(this.p.done, `${verdict.why}\n`, { mkdir: true });
 		if (this.running || verdict.kind === "finish")
 			logEvent(this.p, verdict.kind, {
 				why: verdict.why,
@@ -423,12 +419,12 @@ function reposUnder(p, root) {
 /** @param {ReturnType<typeof paths>} p @param {string} repo */
 function fsck(p, repo) {
 	const args = ["-C", repo, "fsck", "--no-progress", "--no-dangling"];
-	const r = spawnSync(
+	const r = spawnRaw(
 		"nice",
 		["-n", "19", gitBinary(), ...args],
-		gitSpawnOptions({ encoding: "utf8", timeout: FSCK_TIMEOUT_MS }, args),
+		gitSpawnOptions({ timeout: FSCK_TIMEOUT_MS }, args),
 	);
-	const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+	const out = `${r.stdout}${r.stderr}`.trim();
 	logEvent(p, "fsck", {
 		repo,
 		ok: r.status === 0,
@@ -449,15 +445,16 @@ function recover() {
 	const isNew = lastSeen === null || reset > lastSeen;
 	const gate = parseArmedGate(textOf(p.gate));
 	if (isNew && gate !== null && isGateReset(reset, gate))
-		writeAtomic(
+		writeFileAtomic(
 			p.done,
 			`Kernel-Power 41 at ${reset}: the gate met (reset) (#${gate.ticket})\n`,
+			{ mkdir: true },
 		);
 	if (lastSeen !== null && isNew) {
 		logEvent(p, "reset", { at: reset });
 		for (const repo of reposUnder(p, p.repos)) fsck(p, repo);
 	}
-	writeAtomic(p.seen, `${reset}\n`);
+	writeFileAtomic(p.seen, `${reset}\n`, { mkdir: true });
 	return 0;
 }
 
@@ -465,7 +462,7 @@ function recover() {
 function handStart(minutes) {
 	const p = paths();
 	const until = Math.floor(Date.now() / 1000) + minutes * 60;
-	writeAtomic(p.hand, `${until}\n`);
+	writeFileAtomic(p.hand, `${until}\n`, { mkdir: true });
 	writeFd(
 		1,
 		`hand start: runs until ${new Date(until * 1000).toISOString()} whatever the input\n`,
@@ -488,7 +485,7 @@ function arm(ticket, minutes) {
 		minutes,
 		resetAfter: reset ?? "",
 	};
-	writeAtomic(p.gate, `${JSON.stringify(gate)}\n`);
+	writeFileAtomic(p.gate, `${JSON.stringify(gate)}\n`, { mkdir: true });
 	fs.rmSync(p.done, { force: true });
 	fs.rmSync(p.hand, { force: true });
 	logEvent(p, "arm", gate);

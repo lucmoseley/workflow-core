@@ -19,6 +19,7 @@ import {
 	seedCanary,
 } from "./lib/settings-lockout-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.resolve(__dirname, "session-checkout.js");
 
@@ -318,6 +319,24 @@ it("warms the store for origin/main's lockfile, so a no-build launch then cuts w
 	expect(readInstalls()).toHaveLength(1);
 });
 
+it("keeps a loop-launched warm pass silent while its store stands, still printing a build (#7438)", () => {
+	landOnOrigin({ "package-lock.json": "lock-3\n" });
+
+	const built = run(main, "warm", "--changes-only");
+	const standing = run(main, "warm", "--changes-only");
+	const manual = run(main, "warm");
+
+	expect(built.status, built.stderr).toBe(0);
+	expect(built.stderr).toMatch(
+		/^session checkout: origin\/main's lockfile uses \S+, built now\n$/,
+	);
+	expect(standing.status, standing.stderr).toBe(0);
+	expect(standing.stderr).toBe("");
+	expect(manual.stderr).toMatch(
+		/^session checkout: origin\/main's lockfile uses \S+\n$/,
+	);
+});
+
 it("refuses a no-build launch that meets no store at once, naming the warm route, with no install and no worktree left (#4318)", () => {
 	const r = run(main, "launch-dir", "--no-build", "/implement 4318");
 
@@ -491,8 +510,7 @@ it("waits on a live builder of the same store and reuses what it built, running 
 		],
 		{ stdio: "ignore" },
 	);
-	while (!fs.existsSync(lock))
-		await new Promise((done) => setTimeout(done, 20));
+	await waitUntil("the holder to take the lock", () => fs.existsSync(lock));
 	fs.writeFileSync(npmCalls, "");
 	fs.writeFileSync(path.join(worktree("one"), "package-lock.json"), "lock-1\n");
 

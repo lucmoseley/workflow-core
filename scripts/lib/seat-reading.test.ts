@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAllowance, STALE_MS } from "./allowance.js";
+import { DEFAULT_CEILINGS } from "./dispatch-sessions.js";
 import { decideTick, FULL, hasRoom } from "./refill-decide.js";
 import { buildRow, buildSeat, MIN, NOW } from "./refill-loop-fixture.ts";
 import { seatIdOf } from "./refill-seats.js";
@@ -890,6 +891,15 @@ describe("dispatch's cap thresholds", () => {
 				WFC_DISPATCH_SESSION_CEILING: "70",
 			}),
 		).toEqual({ week: 80, session: 70 });
+	});
+
+	it("keeps the defaults for a garbled override, so the ceiling still trips", () => {
+		expect(
+			ceilingsOf({
+				WFC_DISPATCH_WEEK_CEILING: "8o",
+				WFC_DISPATCH_SESSION_CEILING: "-5",
+			}),
+		).toEqual(DEFAULT_CEILINGS);
 	});
 });
 

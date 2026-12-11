@@ -1,7 +1,9 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { requiredGroup } = require("./regex-group.mts");
-const { asObject } = require("./json-shape.mts");
+const { asObject, objectOrThrow } = require("./json-shape.mts");
+const { readJson } = require("./file-read.js");
 const { runVerify } = require("./verify-run.js");
 const { CONFIG_PATH, MIGRATIONS_DIR } = require("./workflow-core-config.js");
 const { bringCoreFiles, readIfPresent } = require("./core-owned-files.js");
@@ -16,31 +18,24 @@ const { compareVersions, parseTag } = require("./compare-versions.js");
 const { noop } = require("./noop.js");
 const { rulePointer } = require("./rule-text.js");
 
+/**
+ * @param {string} at
+ * @returns {Record<string, unknown>}
+ */
+function objectAt(at) {
+	const got = readJson(at);
+	if (got.state === "unreadable")
+		throw new Error(`${at} does not parse: ${got.message}`, {
+			cause: got.error,
+		});
+	return objectOrThrow(got.state === "read" ? got.data : {}, at);
+}
+
 /** @param {string} a @param {string} b */
 function semverCompare(a, b) {
 	const pa = parseTag(a);
 	const pb = parseTag(b);
 	return pa && pb ? compareVersions(pa, pb) : Number.NaN;
-}
-
-/**
- * @param {string} root
- * @param {string} rel
- * @param {Record<string, unknown>} [fallback]
- * @returns {{path: string, json: Record<string, unknown>}}
- */
-function readJson(root, rel, fallback = {}) {
-	const at = path.join(root, rel);
-	try {
-		const json = asObject(JSON.parse(fs.readFileSync(at, "utf8")));
-		if (!json) throw new Error("not a JSON object");
-		return { path: at, json };
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return { path: at, json: fallback };
-		throw new Error(`${at} does not parse: ${caught(err).message}`, {
-			cause: err,
-		});
-	}
 }
 
 /**
@@ -110,15 +105,17 @@ const EVERY_RUN = /** @type {const} */ ([
  * @param {{root: string, out: (line: string) => void}} at
  */
 function applyContractResidue(contract, { root, out }) {
-	const { path: at, json } = readJson(root, CONFIG_PATH);
+	const at = path.join(root, CONFIG_PATH);
+	const json = objectAt(at);
 	if (json.contract === contract) return;
-	fs.writeFileSync(at, formatConfigJson({ ...json, contract }));
+	writeFileAtomic(at, formatConfigJson({ ...json, contract }));
 	out(`residue  contract -> ${contract}`);
 }
 
 /** @param {{root: string, out: (line: string) => void}} at */
 function applyRoadmapMajorPinResidue({ root, out }) {
-	const { path: at, json: config } = readJson(root, CONFIG_PATH);
+	const at = path.join(root, CONFIG_PATH);
+	const config = objectAt(at);
 	const owed =
 		!("roadmapMajorPin" in config) &&
 		Array.isArray(config.modules) &&
@@ -135,7 +132,7 @@ function applyRoadmapMajorPinResidue({ root, out }) {
 		return;
 	}
 	const major = Number.parseInt(requiredGroup(m, 1, docmeta), 10);
-	fs.writeFileSync(at, formatConfigJson({ ...config, roadmapMajorPin: major }));
+	writeFileAtomic(at, formatConfigJson({ ...config, roadmapMajorPin: major }));
 	out(`residue  roadmapMajorPin backfilled from ${htmlPath} -> ${major}`);
 }
 
@@ -165,7 +162,8 @@ function upgrade({
 
 	reportForkDrift({ root, pluginRoot, out });
 
-	const { json: settings } = readJson(root, ".claude/settings.json");
+	const at = path.join(root, ".claude/settings.json");
+	const settings = objectAt(at);
 	const {
 		marketplace,
 		ref: pinned,
@@ -378,7 +376,8 @@ function planWalk({
 
 /** @param {string} root @returns {string|null} */
 function readWalkedTo(root) {
-	const { json: wfConfig } = readJson(root, CONFIG_PATH);
+	const at = path.join(root, CONFIG_PATH);
+	const wfConfig = objectAt(at);
 	return typeof (/** @type {any} */ (wfConfig).walkedTo) === "string"
 		? /** @type {any} */ (wfConfig).walkedTo
 		: null;
@@ -443,10 +442,11 @@ function reportDirectoryFloor(pluginRoot, installed, out) {
 
 /** @param {string} root @param {string} tag */
 function advanceWalkedTo(root, tag) {
-	const { path: at, json: current } = readJson(root, CONFIG_PATH);
+	const at = path.join(root, CONFIG_PATH);
+	const current = objectAt(at);
 	const recorded = /** @type {{walkedTo?: unknown}} */ (current).walkedTo;
 	if (typeof recorded === "string" && semverCompare(tag, recorded) <= 0) return;
-	fs.writeFileSync(at, formatConfigJson({ ...current, walkedTo: tag }));
+	writeFileAtomic(at, formatConfigJson({ ...current, walkedTo: tag }));
 }
 
 /**

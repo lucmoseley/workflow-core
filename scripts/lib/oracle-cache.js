@@ -1,12 +1,12 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { writeFileAtomic } = require("./atomic-write.js");
+const { isAside, writeFileAtomic } = require("./atomic-write.js");
 const { storeConfigDir } = require("./arbiter-core.js");
 const { sleepSync } = require("./sleep-sync.mts");
 const { caught, ignoreFailure } = require("./caught.js");
 const { budgetMs } = require("./hook-deadline.js");
-const { capMs } = require("./cap-ms.js");
+const { envNumber } = require("./env-number.mts");
 const { asObject } = require("./json-shape.mts");
 
 /** @typedef {{raw: string, at: number}} Hit */
@@ -24,16 +24,16 @@ const lockPath = (key) =>
 	path.join(storeConfigDir(), `wfc-oracle-cache-${keyOf(key)}.lock`);
 
 // guess, #3561
-const ttlMs = () => capMs("WFC_ORACLE_CACHE_TTL_MS", 30_000);
+const ttlMs = () => envNumber("WFC_ORACLE_CACHE_TTL_MS", 30_000);
 
 // measured 2.75 s warm spawn at lucmoseley/mantahostels#1921, 0.78-1.21 s at #1446
-const waitMs = () => capMs("WFC_ORACLE_CACHE_WAIT_MS", 4000);
+const waitMs = () => envNumber("WFC_ORACLE_CACHE_WAIT_MS", 4000);
 
 // guess, lucmoseley/mantahostels#1920
-const lockStaleMs = () => capMs("WFC_ORACLE_CACHE_LOCK_STALE_MS", 60_000);
+const lockStaleMs = () => envNumber("WFC_ORACLE_CACHE_LOCK_STALE_MS", 60_000);
 
 // guess, lucmoseley/mantahostels#1924
-const pollMs = () => capMs("WFC_ORACLE_CACHE_POLL_MS", 100);
+const pollMs = () => envNumber("WFC_ORACLE_CACHE_POLL_MS", 100);
 
 const isDisabled = () => process.env.WFC_ORACLE_CACHE === "0";
 
@@ -158,15 +158,23 @@ function publish(key, fields) {
 }
 
 // guess, lucmoseley/mantahostels#1924
-const keepMs = () => capMs("WFC_ORACLE_CACHE_KEEP_MS", 300_000);
+const keepMs = () => envNumber("WFC_ORACLE_CACHE_KEEP_MS", 300_000);
+
+/** @param {string} name */
+function isCacheFile(name) {
+	const aside = isAside(name);
+	return (
+		(aside ? name.slice(1) : name).startsWith("wfc-oracle-cache-") &&
+		(aside || name.endsWith(".json"))
+	);
+}
 
 function sweep() {
 	ignoreFailure(() => {
 		const dir = storeConfigDir();
 		const cutoff = Date.now() - keepMs();
 		for (const name of fs.readdirSync(dir)) {
-			if (!name.startsWith("wfc-oracle-cache-")) continue;
-			if (!name.endsWith(".json") && !name.endsWith(".tmp")) continue;
+			if (!isCacheFile(name)) continue;
 			const full = path.join(dir, name);
 			if (fs.statSync(full).mtimeMs < cutoff) fs.rmSync(full, { force: true });
 		}

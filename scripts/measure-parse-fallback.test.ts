@@ -164,7 +164,9 @@ describe("the parse-fallback replay (#7141)", () => {
 	])("exits 2 on %s %s", (flag, value) => {
 		const r = runReplay(["--dir", dir, flag, value]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--days must be above 0 and --top at least 0");
+		expect(r.stderr).toContain(
+			"--days must be above 0 and --top at least 0\n\nusage: node scripts/measure-parse-fallback.mts",
+		);
 	});
 
 	it("refuses a transcript directory it cannot read rather than reporting zero", async () => {

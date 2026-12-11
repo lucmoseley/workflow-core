@@ -3,6 +3,7 @@ const path = require("node:path");
 const { failOpenLogger } = require("./fail-open-logger.js");
 const { asObject } = require("./json-shape.mts");
 const { trimEndRun } = require("./trim-run.mts");
+const { envNumber } = require("./env-number.mts");
 
 // guess, #2268
 const TAKES_GH_TIMEOUT_S = 4;
@@ -23,8 +24,7 @@ function buildHostPorts(log) {
 	return {
 		takesLabel: ({ issue, repo, cwd }) => {
 			if (cwd !== "" && !isDir(cwd)) return "";
-			const giveUp =
-				Number(process.env.WFC_TAKES_GH_TIMEOUT_S) || TAKES_GH_TIMEOUT_S;
+			const giveUp = envNumber("WFC_TAKES_GH_TIMEOUT_S", TAKES_GH_TIMEOUT_S);
 			try {
 				return trimEndRun(
 					require("./gh.js").gh(
@@ -56,7 +56,8 @@ function buildHostPorts(log) {
 				process.env.WFC_REVIEW_TIER_HOOK ||
 				path.join(__dirname, "..", "guard-dispatch.js");
 			if (!fs.statSync(hook, { throwIfNoEntry: false })?.isFile()) return "";
-			const r = require("node:child_process").spawnSync(
+			const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
+			const r = spawnRaw(
 				"timeout",
 				[
 					String(TIER_HOOK_TIMEOUT_S),
@@ -68,8 +69,8 @@ function buildHostPorts(log) {
 				{
 					cwd: isDir(cwd) ? cwd : undefined,
 					input: payload,
-					encoding: "utf8",
 					stdio: ["pipe", "pipe", "ignore"],
+					timeout: NO_TIMEOUT,
 				},
 			);
 			if (r.status === TIMED_OUT)
@@ -78,7 +79,7 @@ function buildHostPorts(log) {
 				);
 			try {
 				const c = asObject(
-					asObject(JSON.parse(r.stdout ?? ""))?.hookSpecificOutput,
+					asObject(JSON.parse(r.stdout))?.hookSpecificOutput,
 				)?.additionalContext;
 				return typeof c === "string" ? c : "";
 			} catch {

@@ -24,6 +24,7 @@ const {
 	named,
 } = require("./chrome-child.js");
 const { STREAM_ARGS, startStreamChild } = require("./chrome-stream.js");
+const { envNumber } = require("./env-number.mts");
 
 // guess, #5529
 const CHILD_WAIT_MS = 5000;
@@ -52,10 +53,9 @@ const RESUME_TOOLS = [
  */
 
 const closeCaps = () => ({
-	capMs: Number(process.env.WFC_CHROME_CLOSE_CAP_MS) || CLOSE_CAP_MS,
+	capMs: envNumber("WFC_CHROME_CLOSE_CAP_MS", CLOSE_CAP_MS),
 	capAssistants: CLOSE_CAP_ASSISTANTS,
-	graceMs:
-		Number(process.env.WFC_CHROME_INTERRUPT_WAIT_MS) || INTERRUPT_WAIT_MS,
+	graceMs: envNumber("WFC_CHROME_INTERRUPT_WAIT_MS", INTERRUPT_WAIT_MS),
 });
 
 /**
@@ -232,7 +232,7 @@ async function closeSession(sessionId, { trap, launchFor }) {
 				outcome: "refused",
 				reason: "its launcher still runs; it closes its own tabs",
 			},
-			exit: 2,
+			exit: 1,
 		};
 	const done = await closeRecord(record, trap ? "trap" : "done", launchFor);
 	return {

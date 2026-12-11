@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { retroLaunches } from "./retro-bundles.js";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 
 const ROOT = path.resolve(__dirname, "../..");
 const MAP = path.join(__dirname, "launch-models.sh");

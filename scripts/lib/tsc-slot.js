@@ -3,16 +3,16 @@ const os = require("node:os");
 const path = require("node:path");
 const { orFallback } = require("./caught.js");
 const { asObject, stringOrNull } = require("./json-shape.mts");
-const { chargeMb, warmTscMb } = require("./launch-charge.js");
+const { chargeMb } = require("./launch-charge.js");
+const { hostRoot } = require("./host-root.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { unwrapArgv } = require("./shell-parse.js");
 const { rungMb } = require("./suite-ladder.js");
+const { warmTscMb } = require("./tsc-charge.mts");
 const { windowsShortfall } = require("./windows-memory.js");
 
-/** @param {number | null} major */
-const tscPeakMb = (major) => chargeMb({ kind: "tsc", major });
-
-const TSC_PEAK_MB = chargeMb({ kind: "tsc" });
+/** @param {number | null} major @param {string} root */
+const tscPeakMb = (major, root) => chargeMb({ kind: "tsc", major, root });
 
 // #3163 guess
 const TSC_MAX = 1;
@@ -148,11 +148,11 @@ const readTscMajor = (binTsc) => majorOf(readTscVersion(binTsc));
  * @param {(binTsc: string) => number | null} [readMajor]
  */
 function runnerPeakMb(row, readMajor = readTscMajor) {
-	if (TSC_NATIVE.test(row.args)) return tscPeakMb(7);
+	if (TSC_NATIVE.test(row.args)) return tscPeakMb(7, hostRoot());
 	const m = TSC_LAUNCHER.exec(row.args);
 	const script =
 		m === null ? null : scriptOf(row, requiredGroup(m, 1, TSC_LAUNCHER));
-	return tscPeakMb(script === null ? null : readMajor(script));
+	return tscPeakMb(script === null ? null : readMajor(script), hostRoot());
 }
 
 /** @param {string} dir @param {string} name */
@@ -247,7 +247,27 @@ function readNewestConfigMs(dir) {
  */
 function isWarm(dir, words, version) {
 	const infos = buildInfosOf(dir, words);
-	if (infos === null) return false;
+	return infos !== null && infosCurrent(dir, infos, version);
+}
+
+/**
+ * #7499
+ * @param {string} dir
+ * @param {readonly string[]} infos
+ * @returns {boolean}
+ */
+function buildInfosCurrent(dir, infos) {
+	const bin = findBin(dir, "tsc");
+	const version = bin === null ? null : readTscVersion(bin);
+	return version !== null && infosCurrent(dir, infos, version);
+}
+
+/**
+ * @param {string} dir
+ * @param {readonly string[]} infos
+ * @param {string} version
+ */
+function infosCurrent(dir, infos, version) {
 	return orFallback(() => {
 		const newestConfigMs = readNewestConfigMs(dir);
 		return infos.every(
@@ -259,7 +279,7 @@ function isWarm(dir, words, version) {
 }
 
 /**
- * @typedef {{ major: number | null, warm: boolean, chargeMb: number, capMb: number | null }} TscLaunch
+ * @typedef {{ major: number | null, warm: boolean, chargeMb: number, capMb: number | null, coldMb: number }} TscLaunch
  */
 
 /**
@@ -269,26 +289,39 @@ function isWarm(dir, words, version) {
  * @returns {TscLaunch}
  */
 function tscLaunch(dir, words, { scoped }) {
-	const bin = findBin(dir, tscLaunchBin([...words]) ?? "tsc");
-	const version = bin === null ? null : readTscVersion(bin);
-	const major = majorOf(version);
+	const packages = launchPackages(words);
+	const { version, major } =
+		packages.length > 0
+			? { version: null, major: compilerMajor(packages) }
+			: checkoutCompiler(dir, words);
+	const coldMb = chargeMb({ kind: "tsc", major, root: dir });
 	const capMb =
 		scoped && version !== null && isWarm(dir, words, version)
-			? warmTscMb(major)
+			? warmTscMb(major, dir)
 			: null;
-	return buildTscLaunch(major, capMb);
+	return {
+		major,
+		warm: capMb !== null,
+		chargeMb: capMb ?? coldMb,
+		capMb,
+		coldMb,
+	};
 }
 
-/** @param {number | null} major @param {number | null} capMb @returns {TscLaunch} */
-const buildTscLaunch = (major, capMb) => ({
-	major,
-	warm: capMb !== null,
-	chargeMb: chargeMb({ kind: "tsc", major, warm: capMb !== null }),
-	capMb,
-});
+/** @param {string} dir @param {readonly string[]} words */
+function checkoutCompiler(dir, words) {
+	const bin = findBin(dir, tscLaunchBin([...words]) ?? "tsc");
+	const version = bin === null ? null : readTscVersion(bin);
+	return { version, major: majorOf(version) };
+}
 
 /** @param {TscLaunch} launch @returns {TscLaunch} */
-const coldLaunch = ({ major }) => buildTscLaunch(major, null);
+const coldLaunch = (launch) => ({
+	...launch,
+	warm: false,
+	chargeMb: launch.coldMb,
+	capMb: null,
+});
 
 const CAP_KILL_LEAD = "this warm type-check passed its ";
 const CAP_KILL_TAIL = " MB cap and was killed inside its own scope";
@@ -303,21 +336,21 @@ const CAP_KILL_SAID = new RegExp(
 /** @param {string} dir */
 function checkoutPeakMb(dir) {
 	const bin = findBin(dir, "tsc");
-	return bin === null ? 0 : tscPeakMb(readTscMajor(bin));
+	return bin === null ? 0 : tscPeakMb(readTscMajor(bin), dir);
 }
 
 /**
  * @param {import("./suite-ladder.js").PsRow[] | null} rows
  * @param {number | null} mb
- * @param {number} [climbMb]
- * @param {{ windows?: import("./windows-memory.js").WindowsRead, peakMb?: number }} [limbs]
+ * @param {number} climbMb
+ * @param {{ windows?: import("./windows-memory.js").WindowsRead, peakMb: number }} limbs
  * @returns {import("./gate-wait.js").GateDenial | null}
  */
 function tscDenial(
 	rows,
 	mb,
-	climbMb = 0,
-	{ windows = { state: "absent" }, peakMb = TSC_PEAK_MB } = {},
+	climbMb,
+	{ windows = { state: "absent" }, peakMb },
 ) {
 	const running = rows === null ? [] : runningTsc(rows);
 	if (running.length >= TSC_MAX) {
@@ -353,6 +386,84 @@ function memoryShortfall(mb, climbMb, peakMb) {
 }
 
 const TSC_WORD = /(?:^|\/)(tsc6?)$/;
+const SPEC_MAJOR = /^[\^~=v]?(\d+)(?:\.(?:\d+|[xX*])){0,2}(?:-[\w.]+)?$/;
+const COMPILER_PACKAGES = new Set([
+	"typescript",
+	"@typescript/native-preview",
+	"@typescript/typescript6",
+]);
+const PACKAGE_JOINED = "--package=";
+const VALUED_OPTIONS = new Set([
+	"-c",
+	"--call",
+	"-w",
+	"--workspace",
+	"--cache",
+	"--prefix",
+	"--registry",
+	"--userconfig",
+	"--loglevel",
+]);
+const NPX_PACKAGE_FLAGS = new Set(["-p", "--package"]);
+const NPM_EXEC_PACKAGE_FLAGS = new Set(["--package"]);
+
+/** @param {readonly string[]} words @returns {{ start: number, packageFlags: Set<string> } | null} */
+function launcherOf(words) {
+	const [w0 = "", w1 = ""] = words;
+	if (w0 === "npx") return { start: 1, packageFlags: NPX_PACKAGE_FLAGS };
+	return w0 === "npm" && w1 === "exec"
+		? { start: 2, packageFlags: NPM_EXEC_PACKAGE_FLAGS }
+		: null;
+}
+
+/**
+ * @param {readonly string[]} words
+ * @param {number} i
+ * @param {Set<string>} packageFlags
+ * @returns {{ width: number, spec: string | undefined }}
+ */
+function optionAt(words, i, packageFlags) {
+	const word = words[i] ?? "";
+	if (word.startsWith(PACKAGE_JOINED))
+		return { width: 1, spec: word.slice(PACKAGE_JOINED.length) };
+	if (packageFlags.has(word)) return { width: 2, spec: words[i + 1] };
+	if (VALUED_OPTIONS.has(word)) return { width: 2, spec: undefined };
+	return { width: word.startsWith("-") ? 1 : 0, spec: undefined };
+}
+
+/** @param {readonly string[]} words @returns {string[]} */
+function launchPackages(words) {
+	const launcher = launcherOf(words);
+	if (launcher === null) return [];
+	/** @type {string[]} */
+	const packages = [];
+	for (let i = launcher.start; i < words.length; ) {
+		const { width, spec } = optionAt(words, i, launcher.packageFlags);
+		if (width === 0) break;
+		if (spec !== undefined) packages.push(spec);
+		i += width;
+	}
+	return packages;
+}
+
+/** @param {string} spec */
+function splitSpec(spec) {
+	const at = spec.lastIndexOf("@");
+	return at <= 0
+		? { name: spec, range: "" }
+		: { name: spec.slice(0, at), range: spec.slice(at + 1) };
+}
+
+/** @param {readonly string[]} packages @returns {number | null} */
+function compilerMajor(packages) {
+	const compilers = packages
+		.map(splitSpec)
+		.filter(({ name }) => COMPILER_PACKAGES.has(name));
+	const [only, ...more] = compilers;
+	if (only === undefined || more.length > 0) return null;
+	const m = SPEC_MAJOR.exec(only.range);
+	return m === null ? null : Number(requiredGroup(m, 1, SPEC_MAJOR));
+}
 
 /** @param {string[]} words @returns {string | null} */
 function tscLaunchBin(words) {
@@ -369,6 +480,7 @@ function tscLaunchBin(words) {
 }
 
 module.exports = {
+	buildInfosCurrent,
 	CAP_KILL_SAID,
 	CHECKOUT_TSCONFIGS,
 	TSC_QUEUE_NAME,

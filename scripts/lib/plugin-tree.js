@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { builtinModules } = require("node:module");
 const { exemptHint } = require("./exempt-markers.js");
@@ -17,6 +18,7 @@ const {
 	parseLinePins,
 } = require("./standards-pins.js");
 const { JS_SPEC, jsSpecifier } = require("./file-reach.js");
+const { braced } = require("./shell-braced.mts");
 const {
 	surfaceClosureFaults,
 	unshippedReachFaults,
@@ -100,9 +102,8 @@ const REWRITTEN = /^\.claude\/skills\/.*\.md$/;
 const SKIPPED_FILE =
 	/\.c?tsx?$|^__precommit-gate-harness-test-fixture-\d+\.js$/;
 
-const shellVar = (/** @type {string} */ name) => `\${${name}}`;
-const PLUGIN_ROOT = shellVar("CLAUDE_PLUGIN_ROOT");
-const SKILL_DIR = shellVar("CLAUDE_SKILL_DIR");
+const PLUGIN_ROOT = braced("CLAUDE_PLUGIN_ROOT");
+const SKILL_DIR = braced("CLAUDE_SKILL_DIR");
 const EDGE = "(?<![\\w./$}-])";
 const SKILLS_PATH = new RegExp(`${EDGE}\\.claude/skills/`, "g");
 const SCRIPTS_PATH = new RegExp(
@@ -704,7 +705,7 @@ function writeManifest(root, out) {
 	if (read.state === "absent") return;
 	if (read.state === "unreadable") throw read.error;
 	const engines = asObject(JSON.parse(read.data))?.engines;
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(out, ENGINES),
 		`${JSON.stringify({ engines }, null, "\t")}\n`,
 	);

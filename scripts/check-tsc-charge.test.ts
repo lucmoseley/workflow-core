@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { chargeMb } from "./lib/launch-charge.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "check-tsc-charge.js");
-const CHARGE = chargeMb({ kind: "tsc", major: 7 });
-const WARM_CAP = chargeMb({ kind: "tsc", major: 7, warm: true });
+const CHARGE = 2050;
+const WARM_CAP = CHARGE - 300;
+const HOUR_MS = 60 * 60 * 1000;
 
 let host: string;
 beforeEach(() => {
@@ -18,8 +18,8 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(host, { recursive: true, force: true }));
 
-const buildRow = (peakMb: number, cold: boolean) => ({
-	at: "2026-11-30T00:00:00.000Z",
+const buildRow = (peakMb: number, cold: boolean, hoursAgo = 1) => ({
+	at: new Date(Date.now() - hoursAgo * HOUR_MS).toISOString(),
 	session: "s1",
 	peakMb,
 	cold,
@@ -63,25 +63,43 @@ describe("check-tsc-charge", () => {
 		expect(r.stdout).toContain("none reads as a `tsc` peak");
 	});
 
-	it("holds while every peak is within the charge", () => {
+	const drifting = (runs: number, overs: number) =>
+		Array.from({ length: runs }, (_, i) =>
+			buildRow(
+				i >= runs - overs ? CHARGE + 50 : CHARGE - 50,
+				true,
+				(runs - i) / 2,
+			),
+		);
+
+	it("holds while the runs stay within the charge derived from those before them", () => {
 		const r = run([buildRow(CHARGE, true), buildRow(CHARGE - 500, false)]);
 		expect(envelope(r).outcome).toBe("OK");
 		expect(r.stdout).toContain(
-			`the highest of 2 run(s), 1 cold, peaked at ${CHARGE} MB`,
+			"the `tsc` charge holds over the last 7 days: 0 of 1 cold run(s) peaked above",
 		);
 	});
 
-	it("warns once a cold peak outgrows the charge, naming the highest", () => {
-		const r = run([buildRow(CHARGE + 1, true), buildRow(CHARGE + 40, false)]);
+	it("warns once over 1% of at least 100 cold runs outgrow their derived charge, naming the margin", () => {
+		const r = run(drifting(304, 4));
 		expect(r.status).toBe(0);
 		const e = envelope(r);
 		expect(e.outcome).toBe("WARN");
 		expect(JSON.stringify(e)).toContain(
-			`2 of 2 \`tsc\` run(s) peaked above their charge, the highest ${CHARGE + 40} MB, warm,`,
+			`4 of 304 cold run(s) peaked above what the derivation charged from the runs before them (1.3%) over the last 7 days, past 1.0% over at least 100, the highest ${CHARGE + 50} MB`,
 		);
 		expect(r.stdout).toContain(
-			"re-measure a cold `commands.typecheck`, every `*.tsbuildinfo` deleted first, and raise the charge in workflow-core itself (#5997)",
+			"widen `TSC_MARGIN_MB` in `scripts/lib/tsc-charge.mts`",
 		);
+	});
+
+	it("holds under 100 cold runs whatever their share", () => {
+		expect(envelope(run(drifting(99, 2))).outcome).toBe("OK");
+	});
+
+	it("leaves out runs older than 7 days", () => {
+		const r = run([buildRow(CHARGE + 900, true, 8 * 24)]);
+		expect(r.stdout).toContain("0 of 0 cold run(s)");
 	});
 
 	describe("the share of capped warm runs the cap killed (#6090)", () => {
@@ -97,9 +115,7 @@ describe("check-tsc-charge", () => {
 		it("reports the share alongside a holding charge", () => {
 			const r = run(runs(10, 1));
 			expect(envelope(r).outcome).toBe("OK");
-			expect(r.stdout).toContain(
-				"the cap killed 1 of 10 warm run(s) under the cap in force (10.0%)",
-			);
+			expect(r.stdout).toContain("the cap killed 1 of 10 warm run(s) (10.0%)");
 		});
 
 		it("warns once the share passes 5% over at least 59 capped runs", () => {
@@ -107,7 +123,7 @@ describe("check-tsc-charge", () => {
 			const e = envelope(r);
 			expect(e.outcome).toBe("WARN");
 			expect(JSON.stringify(e)).toContain(
-				"the cap killed 3 of 59 warm run(s) under the cap in force (5.1%), past 5% over at least 59",
+				"the cap killed 3 of 59 warm run(s) (5.1%) over the last 7 days, past 5.0% over at least 59",
 			);
 		});
 

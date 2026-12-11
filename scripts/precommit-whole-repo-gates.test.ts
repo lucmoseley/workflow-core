@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { orFallback } from "./lib/caught.js";
 import { PROFILES } from "./lib/fault-profiles.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { noop } from "./lib/noop.js";
 import { dispatch } from "./lib/precommit-dispatch.js";
 import { factsAt } from "./lib/precommit-dispatch-ports.js";
 import {
@@ -31,7 +32,7 @@ async function arms(gate: Gate, root: string): Promise<boolean> {
 		rows: [gate],
 		gates: "all",
 		ports: buildRepoPorts(root, {
-			fact: factsAt(root, () => undefined),
+			fact: factsAt(root, noop),
 			load: () => () => {
 				ran = true;
 				return { exit: 0, stdout: "", stderr: "" };
@@ -131,13 +132,14 @@ const HOOK_ERE: Record<string, string> = {
 	"scripts/check-registrations.js": String.raw`^(\.claude/(settings|registrations|guard-fire-needles)\.json$|self-plugin/hooks/hooks\.json$|scripts/|\.husky/|\.github/workflows/)`,
 	"scripts/check-cli-args.js": String.raw`^scripts/[^/]+\.[cm]?[jt]sx?$`,
 	"scripts/check-test-spawn.js": String.raw`^(scripts|\.claude/skills)/.*$JS_TEST_ERE`,
-	"scripts/check-jsonl-reads.js": String.raw`^scripts/.+\.[cm]?js$`,
+	"scripts/check-jsonl-reads.js": String.raw`^scripts/.+\.[cm]?[jt]s$`,
 	"scripts/check-gh-route.js": String.raw`^(scripts|\.claude/skills|\.husky|hooks)/`,
-	"scripts/check-arbiter-commands.js": String.raw`^scripts/.+\.[cm]?js$`,
-	"scripts/check-clock-copies.js": String.raw`^scripts/.+\.[cm]?js$`,
-	"scripts/check-report-programs.js": String.raw`^scripts/report-[^/]+\.[cm]?js$`,
-	"scripts/check-family-contracts.js": String.raw`^(scripts/[^/]+\.[cm]?js|hooks/hooks\.json|\.claude/settings\.json)$`,
-	"scripts/check-program-output.js": String.raw`^(scripts|\.claude/skills/[^/]+/scripts)/.+\.[cm]?js$`,
+	"scripts/check-arbiter-commands.js": String.raw`^scripts/.+\.[cm]?[jt]s$`,
+	"scripts/check-clock-copies.js": String.raw`^scripts/.+\.[cm]?[jt]s$`,
+	"scripts/check-session-id-reads.mts": String.raw`^(scripts|\.claude/skills/[^/]+/scripts)/.+\.[cm]?[jt]s$`,
+	"scripts/check-report-programs.js": String.raw`^scripts/report-[^/]+\.[cm]?[jt]s$`,
+	"scripts/check-family-contracts.js": String.raw`^(scripts/[^/]+\.[cm]?[jt]s|hooks/hooks\.json|\.claude/settings\.json)$`,
+	"scripts/check-program-output.js": String.raw`^(scripts|\.claude/skills/[^/]+/scripts)/.+\.[cm]?[jt]s$`,
 	"scripts/check-precommit-exit.js": String.raw`^\.husky/pre-commit(\.local)?$`,
 	"scripts/check-roadmap-valid.js": String.raw`^docs/reference-roadmap\.html$`,
 	"scripts/check-research-added.js": "^docs/research/",

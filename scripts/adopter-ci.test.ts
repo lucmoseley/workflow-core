@@ -85,6 +85,15 @@ describe("the declared commands", () => {
 		expect(fs.existsSync(path.join(root, "test.ran"))).toBe(true);
 	});
 
+	it("names a step killed by a signal as killed, beside the case that fails naming the red one (#7383)", () => {
+		config({ commands: { lint: "kill -9 $$" } });
+		const r = run();
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			"commands.lint: kill -9 $$ (killed by signal 9)",
+		);
+	});
+
 	it("passes where every declared command does", () => {
 		config({ commands: { check: "true", test: "true" } });
 		const r = run();

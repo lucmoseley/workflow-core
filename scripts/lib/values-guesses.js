@@ -1,6 +1,7 @@
 const { buildLineRe } = require("./marker-line.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { takesLabel } = require("./takes-label.js");
+const { withoutFences } = require("./markdown-fence.mts");
 
 const BUILD_LABELS = ["wayfinder:task", takesLabel("implement")];
 
@@ -12,27 +13,6 @@ const GUESS = /\b(?:untraced|guess(?:es|ed)?|estimate[sd]?)\b/i;
 const TAG = /\bdelegated[ \t]*—[ \t]*\S|\bhouse:[ \t]*[\w./-]*#\d+/i;
 
 const CODE_SPAN = /`[^`\n]*`/g;
-
-const FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})/;
-
-/**
- * @param {string} text
- * @returns {string}
- */
-function withoutFences(text) {
-	/** @type {string[]} */
-	const kept = [];
-	let fence = "";
-	for (const line of text.split("\n")) {
-		const open = FENCE_OPEN.exec(line)?.[1];
-		if (fence) {
-			if (open && open[0] === fence[0] && open.length >= fence.length)
-				fence = "";
-		} else if (open) fence = open;
-		else kept.push(line);
-	}
-	return kept.join("\n");
-}
 
 /**
  * @param {string[]} labels

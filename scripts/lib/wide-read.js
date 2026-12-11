@@ -4,6 +4,7 @@ const { perCommand } = require("./per-command.mts");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, literalGlob } = require("./shell-words.js");
 const { shellQuoteAlways } = require("./sh-quote.mts");
+const { envNumber } = require("./env-number.mts");
 
 /**
  * @typedef {object} WideReadPorts
@@ -38,10 +39,8 @@ const FOOTER =
  * @returns {Thresholds}
  */
 function thresholds(env) {
-	const read = (/** @type {string} */ name, /** @type {number} */ dflt) => {
-		const v = env[name];
-		return v && /^[0-9]+$/.test(v) ? Number(v) : dflt;
-	};
+	const read = (/** @type {string} */ name, /** @type {number} */ dflt) =>
+		envNumber(name, dflt, { allowZero: true, integer: true, env });
 	return {
 		bytes: read("WFC_WIDE_READ_BYTES", 20_000), // lucmoseley/mantahostels#2571 guess
 		lines: read("WFC_WIDE_READ_LINES", 200), // lucmoseley/mantahostels#2571 guess
@@ -61,7 +60,7 @@ function decide(subject, ctx) {
 	const t = thresholds(ctx.env);
 	if (ctx.tool === "Read") return judgeRead(subject, ctx, t);
 	if (subject.includes("|") || subject.includes(">")) return null;
-	const parsed = parseCommand(subject, [], ctx.vars);
+	const parsed = parseCommand(subject, ctx.vars);
 	/** @type {string[]} */
 	const findings = [];
 	const findingsOf = perCommand(

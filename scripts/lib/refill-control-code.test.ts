@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeProcRoot, writeCwd } from "./proc-fake.ts";
 import {
+	handOff,
 	readPinnedCopyOrSay,
 	readRunningProgram,
 } from "./refill-control-code.js";
@@ -120,5 +121,35 @@ describe("readPinnedCopyOrSay (#7110)", () => {
 				/^refill-panel\.js: no pinned copy read, running .*: ELOOP/,
 			),
 		]);
+	});
+});
+
+describe("handOff (#7383)", () => {
+	let refillDir: string;
+	const handOffTo = (program: string) => {
+		const pinned = path.join(refillDir, ".refill-loop-code", "a".repeat(40));
+		fs.mkdirSync(path.join(pinned, "scripts"), { recursive: true });
+		fs.writeFileSync(path.join(pinned, "scripts", "refill-loop.js"), program);
+		fs.symlinkSync(pinned, path.join(refillDir, ".refill-loop-code.current"));
+		const self = path.join(refillDir, "checkout-refill-loop.js");
+		fs.writeFileSync(self, "");
+		return handOff(["status"], self);
+	};
+
+	beforeEach(() => {
+		refillDir = fs.mkdtempSync(path.join(os.tmpdir(), "hand-off-"));
+		vi.stubEnv("WFC_REFILL_DIR", refillDir);
+	});
+
+	afterEach(() => {
+		fs.rmSync(refillDir, { recursive: true, force: true });
+	});
+
+	it("passes on the live program's own exit code", () => {
+		expect(handOffTo("process.exit(3);\n")).toBe(3);
+	});
+
+	it("passes on a live program killed by a signal as 128+n, not 1, beside its own exit code's case", () => {
+		expect(handOffTo('process.kill(process.pid, "SIGKILL");\n')).toBe(137);
 	});
 });

@@ -5,7 +5,8 @@
  * @param {string} [lead]
  */
 const buildLineRe = (marker, value, flags = "m", lead = "") =>
-	new RegExp(`^[ \\t]*${lead}\\*\\*${marker}:\\*\\*[ \\t]*${value}`, flags);
+	// Four spaces of indent make a code block: https://spec.commonmark.org/0.31.2/#indented-code-blocks
+	new RegExp(`^[ \\t]{0,3}${lead}\\*\\*${marker}:\\*\\*[ \\t]*${value}`, flags);
 
 /**
  * @param {string} comment

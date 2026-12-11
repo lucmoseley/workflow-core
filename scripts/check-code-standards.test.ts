@@ -328,6 +328,48 @@ describe("bare pins — the hunk digest", () => {
 		expect(r.out).toContain("no bare pin matches it");
 	});
 
+	it("refuses to anchor a pin whose cited lines are all blank, naming the repin #7452", () => {
+		track("lib/a.ts", "const x = 1;\n\nconst y = 2;\n");
+		doc("Rule — `lib/a.ts:2`\n");
+		const r = run("--review");
+		expect(r.out).toContain("refused lib/a.ts:2");
+		expect(r.out).toContain(`repin the citation at ${DOC}:1`);
+		expect(readAnchors()).toEqual({});
+		expect(run().out).toContain("UNANCHORED");
+	});
+
+	it("keeps a pin's last anchor when its lines turn blank, so MOVED still fires #7452", () => {
+		track("lib/a.ts", "const x = 1;\nconst y = 2;\n");
+		doc("Rule — `lib/a.ts:2`\n");
+		run("--review");
+		const was = readAnchors()["lib/a.ts:2"];
+		track("lib/a.ts", "const x = 1;\n\nconst y = 2;\n");
+		run("--review", "lib/a.ts:2");
+		run("--review");
+		expect(readAnchors()["lib/a.ts:2"]).toBe(was);
+		expect(run().out).toContain("MOVED");
+	});
+
+	it("drops an anchor already taken on the blank lines, so the pin reads UNANCHORED #7452", () => {
+		track("lib/a.ts", "const x = 1;\n\nconst y = 2;\n");
+		doc("Rule — `lib/a.ts:2`\n");
+		track(ANCHORS, '{\n\t"lib/a.ts:2": "e3b0c44298fc1c14"\n}\n');
+		expect(run().out).toContain("OK:");
+		run("--review", "lib/a.ts:2");
+		expect(readAnchors()).toEqual({});
+		expect(run().out).toContain("UNANCHORED");
+	});
+
+	it("keeps a pin's anchor on a full --review when its file cannot be read", () => {
+		track("lib/a.ts", SUBJECT);
+		doc("Rule — `lib/a.ts:5-6`\n");
+		run("--review");
+		const was = readAnchors()["lib/a.ts:5-6"];
+		fs.rmSync(path.join(repo, "lib/a.ts"));
+		expect(run("--review").out).toContain("skipped lib/a.ts:5-6");
+		expect(readAnchors()["lib/a.ts:5-6"]).toBe(was);
+	});
+
 	it("never anchors a quotation-paired pin, which is verified verbatim instead", () => {
 		track("lib/a.ts", SUBJECT);
 		doc('Rule — `lib/a.ts:2-4` *"the quoted sentence lives here"*\n');

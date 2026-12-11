@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -690,35 +691,72 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		...extra,
 	});
 	const quiet = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "0" };
+	const ready = (prompt: string) =>
+		`${prompt}\nScratch stem: \`s1-${crypto.randomBytes(3).toString("hex")}\`.`;
 
-	it("hands back the rewritten input on an allow, the artefact's directory made and burn mode read from the env's marker", () => {
-		const marker = path.join(dir, "burn-mode");
-		fs.writeFileSync(marker, "");
-		const out = emission(
-			buildAgent({ prompt: "Do the work.", model: "opus" }),
-			{
-				...quiet,
-				WFC_BURN_MARKER: marker,
-			},
-		);
-		expect(out.permissionDecision).toBe("allow");
-		expect(out.updatedInput.model).toBe("fable");
-		const file = /^Artefact: (\S+)$/m.exec(out.updatedInput.prompt)?.[1];
+	it("refuses a prompt naming no artefact, never rewriting it, the artefact's directory made (#7369)", () => {
+		const out = emission(buildAgent({ prompt: ready("Do the work.") }), quiet);
+		expect(out.permissionDecision).toBe("deny");
+		const file = /^Artefact: (\S+)$/m.exec(out.permissionDecisionReason)?.[1];
 		expect(file?.startsWith(`${dir}/.claude/tmp/agents/do-a-thing-`)).toBe(
 			true,
 		);
 		expect(fs.statSync(path.dirname(file as string)).isDirectory()).toBe(true);
-		expect(out.additionalContext).toContain(
-			`${file} 120 --log <output_file>\``,
+	});
+
+	it("refuses a routed model naming its target, burn mode read from the env's marker, and passes the re-send as named, unrouted (#7536)", () => {
+		const marker = path.join(dir, "burn-mode");
+		fs.writeFileSync(marker, "");
+		const env = { ...quiet, WFC_BURN_MARKER: marker };
+		const prompt = ready(`Do the work.\nArtefact: ${dir}/x.md`);
+		const out = emission(buildAgent({ prompt, model: "opus" }), env);
+		expect(out.permissionDecision).toBe("deny");
+		expect(out.permissionDecisionReason).toContain(
+			'```\nmodel: "fable"\neffort: "low"\n```',
+		);
+		const again = emission(
+			buildAgent({ prompt, model: "fable", effort: "low" }),
+			env,
+		);
+		expect(again).not.toHaveProperty("permissionDecision");
+		expect(again.additionalContext).toContain(
+			`${dir}/x.md 120 --log <output_file>\``,
+		);
+		const unrecorded = emission(
+			buildAgent({
+				prompt: ready(`Other work.\nArtefact: ${dir}/x.md`),
+				description: "another thing",
+				model: "fable",
+				effort: "low",
+			}),
+			env,
+		);
+		expect(unrecorded.permissionDecisionReason).toContain('model: "opus"');
+	});
+
+	it("claims a stem once for the session, refusing the same prompt sent again (#7432, #7369)", () => {
+		const call = buildAgent({
+			prompt: ready(`Do the work.\nArtefact: ${dir}/x.md`),
+		});
+		const first = emission(call, quiet);
+		expect(first).not.toHaveProperty("permissionDecision");
+		expect(first.additionalContext).toContain("names its artefact");
+		const again = emission(call, quiet);
+		expect(again.permissionDecision).toBe("deny");
+		expect(again.permissionDecisionReason).toContain(
+			"an earlier send this session claimed its stem",
 		);
 	});
 
 	it("tells a background job to hold its turn on the watch's own ceiling", () => {
-		const out = emission(buildAgent({ prompt: "Do the work." }), {
-			...quiet,
-			CLAUDE_JOB_DIR: path.join(dir, "job"),
-		});
-		const file = /^Artefact: (\S+)$/m.exec(out.updatedInput.prompt)?.[1];
+		const file = `${dir}/x.md`;
+		const out = emission(
+			buildAgent({ prompt: ready(`Do the work.\nArtefact: ${file}`) }),
+			{
+				...quiet,
+				CLAUDE_JOB_DIR: path.join(dir, "job"),
+			},
+		);
 		expect(out.additionalContext).toContain(
 			`${file} 120 530 --log <output_file>\``,
 		);
@@ -749,14 +787,16 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 			expect(out.permissionDecisionReason).toContain(
 				"Set C005 to a score of 1",
 			);
-			expect(out).not.toHaveProperty("updatedInput");
 		});
 
 		it("passes it where the env turns the snapshot off", () => {
-			const out = emission(buildAgent({ prompt: "Score C005 blind." }), {
-				CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1",
-			});
-			expect(out.permissionDecision).toBe("allow");
+			const out = emission(
+				buildAgent({
+					prompt: ready("Score C005 blind.\nArtefact: .claude/tmp/x.md"),
+				}),
+				{ CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" },
+			);
+			expect(out).not.toHaveProperty("permissionDecision");
 		});
 	});
 });

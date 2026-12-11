@@ -161,6 +161,7 @@ describe("fileSparseTicket — filing through the refusal's own hint (#7286)", (
 	const filedOut = "Filed #9: https://github.com/x/y/issues/9\n";
 	const buildRun = (status: number, stdout: string, stderr = ""): FilerRun => ({
 		status,
+		signal: null,
 		stdout,
 		stderr,
 	});
@@ -194,13 +195,6 @@ describe("fileSparseTicket — filing through the refusal's own hint (#7286)", (
 		expect(calls).toHaveLength(2);
 		expect(calls[1]?.slice(-2)).toEqual(["--distinct-from", "3,4"]);
 		expect(calls.flat()).not.toContain("--check");
-	});
-
-	it("names the filer's reason where it files nothing", () => {
-		const { spawn } = buildRecordingSpawn(() =>
-			buildRun(1, "", "gh: offline\n"),
-		);
-		expect(fileSparseTicket("T", "B", spawn)).toEqual({ why: "gh: offline" });
 	});
 
 	it("names the exit status where the filer says nothing", () => {

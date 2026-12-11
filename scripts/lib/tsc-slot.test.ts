@@ -43,7 +43,11 @@ describe("lib/tsc-slot.js", () => {
 	])(
 		"counts a TypeScript 7 runner %s as one runner (#4892)",
 		(_label, line) => {
-			expect(tscDenial([{ pid: 7, args: line }], 9000)).toEqual({
+			expect(
+				tscDenial([{ pid: 7, args: line }], 9000, 0, {
+					peakMb: HIGHEST_PEAK_MB,
+				}),
+			).toEqual({
 				limb: "count",
 				pids: [7],
 			});
@@ -55,9 +59,16 @@ describe("lib/tsc-slot.js", () => {
 			{ pid: 7, args: launcher7 },
 			{ pid: 8, args: native7 },
 		];
-		expect(tscDenial(pair, 9000)).toEqual({ limb: "count", pids: [7] });
+		expect(tscDenial(pair, 9000, 0, { peakMb: HIGHEST_PEAK_MB })).toEqual({
+			limb: "count",
+			pids: [7],
+		});
 		const other = native7.replace("/w/", "/v/");
-		expect(tscDenial([...pair, { pid: 9, args: other }], 9000)).toEqual({
+		expect(
+			tscDenial([...pair, { pid: 9, args: other }], 9000, 0, {
+				peakMb: HIGHEST_PEAK_MB,
+			}),
+		).toEqual({
 			limb: "count",
 			pids: [7, 9],
 		});
@@ -91,7 +102,7 @@ describe("lib/tsc-slot.js", () => {
 					args: `${store}/@typescript/typescript-linux-arm64/lib/tsc --noEmit`,
 				},
 			];
-			expect(tscDenial(pair, 9000)).toEqual({
+			expect(tscDenial(pair, 9000, 0, { peakMb: HIGHEST_PEAK_MB })).toEqual({
 				limb: "count",
 				pids: [process.pid],
 			});
@@ -107,7 +118,7 @@ describe("lib/tsc-slot.js", () => {
 			`sh -c ${native7}`,
 			`timeout 300 ${native7}`,
 		);
-		expect(tscDenial(decoys, 9000)).toBeNull();
+		expect(tscDenial(decoys, 9000, 0, { peakMb: HIGHEST_PEAK_MB })).toBeNull();
 	});
 
 	it("reads a command memwatch cut inside the native compiler's path as a runner, and no other (#5217)", () => {
@@ -229,13 +240,17 @@ describe("lib/tsc-slot.js", () => {
 			"timeout 300 node /r/node_modules/.bin/tsc",
 			"node scripts/queue-run.js --tsc -- node_modules/.bin/tsc -p . --noEmit",
 		);
-		expect(tscDenial(decoys, 9000)).toBeNull();
+		expect(tscDenial(decoys, 9000, 0, { peakMb: HIGHEST_PEAK_MB })).toBeNull();
 		for (const runner of [
 			"node /r/node_modules/.bin/tsc --noEmit",
 			"/usr/bin/node /r/node_modules/typescript/bin/tsc -p hooks/tsconfig.json",
 			"node /r/.claude/worktrees/implement-1-3fa9c1/node_modules/.bin/tsc --noEmit",
 		])
-			expect(tscDenial([...decoys, ...rows(runner)], 9000)).toEqual({
+			expect(
+				tscDenial([...decoys, ...rows(runner)], 9000, 0, {
+					peakMb: HIGHEST_PEAK_MB,
+				}),
+			).toEqual({
 				limb: "count",
 				pids: [null],
 			});
@@ -267,18 +282,22 @@ describe("lib/tsc-slot.js", () => {
 		["neither", rows("bash -l"), rung5, null],
 		["`ps` and MemAvailable both unread", null, null, null],
 	])("denies on %s", (_label, ps, mb, expected) => {
-		expect(tscDenial(ps, mb)).toEqual(expected);
+		expect(tscDenial(ps, mb, 0, { peakMb: HIGHEST_PEAK_MB })).toEqual(expected);
 	});
 
 	it("charges what a climbing suite has yet to draw on the rung, naming it apart (#3416)", () => {
 		const mb = rung5 + 250;
-		expect(tscDenial(rows("bash -l"), mb, 251)).toEqual({
+		expect(
+			tscDenial(rows("bash -l"), mb, 251, { peakMb: HIGHEST_PEAK_MB }),
+		).toEqual({
 			limb: "memory",
 			mb,
 			rungMb: rung5,
 			climbMb: 251,
 		});
-		expect(tscDenial(rows("bash -l"), mb, 250)).toBeNull();
+		expect(
+			tscDenial(rows("bash -l"), mb, 250, { peakMb: HIGHEST_PEAK_MB }),
+		).toBeNull();
 	});
 
 	it("holds a `tsc` the guest admits while Windows is under its floor (#4557, #4850)", () => {
@@ -288,16 +307,25 @@ describe("lib/tsc-slot.js", () => {
 			ageS: 30,
 		});
 		expect(
-			tscDenial(rows("bash -l"), 9000, 100, { windows: buildWindows(749) }),
+			tscDenial(rows("bash -l"), 9000, 100, {
+				windows: buildWindows(749),
+				peakMb: HIGHEST_PEAK_MB,
+			}),
 		).toEqual({
 			limb: "windows",
 			mb: 749,
 		});
 		expect(
-			tscDenial(rows("bash -l"), 9000, 100, { windows: buildWindows(750) }),
+			tscDenial(rows("bash -l"), 9000, 100, {
+				windows: buildWindows(750),
+				peakMb: HIGHEST_PEAK_MB,
+			}),
 		).toBeNull();
 		expect(
-			tscDenial(rows("bash -l"), rung5 - 1, 0, { windows: buildWindows(10) }),
+			tscDenial(rows("bash -l"), rung5 - 1, 0, {
+				windows: buildWindows(10),
+				peakMb: HIGHEST_PEAK_MB,
+			}),
 		).toMatchObject({
 			limb: "memory",
 		});
@@ -308,7 +336,12 @@ describe("lib/tsc-slot.js", () => {
 			{ state: "absent" as const },
 			{ state: "stale" as const, why: "old" },
 		])
-			expect(tscDenial(rows("bash -l"), 9000, 0, { windows })).toBeNull();
+			expect(
+				tscDenial(rows("bash -l"), 9000, 0, {
+					windows,
+					peakMb: HIGHEST_PEAK_MB,
+				}),
+			).toBeNull();
 	});
 
 	it.each([
@@ -346,13 +379,15 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		"tsc --noEmit --checkers $C && tsc -p tsconfig.strict.json --noEmit && node scripts/typecheck-mods.js",
 	];
 	const warmMb = chargeMb({ kind: "tsc", major: 7, warm: true });
-	const Warm = { major: 7, warm: true, chargeMb: warmMb, capMb: warmMb };
-	const Cold = {
+	const coldMb = chargeMb({ kind: "tsc", major: 7 });
+	const Warm = {
 		major: 7,
-		warm: false,
-		chargeMb: chargeMb({ kind: "tsc", major: 7 }),
-		capMb: null,
+		warm: true,
+		chargeMb: warmMb,
+		capMb: warmMb,
+		coldMb,
 	};
+	const Cold = { major: 7, warm: false, chargeMb: coldMb, capMb: null, coldMb };
 
 	const checkout = () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tsc-warm-"));
@@ -468,6 +503,50 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		within(({ dir }) => {
 			fs.rmSync(path.join(dir, ".git"), { recursive: true });
 			expect(tscLaunch(dir, Typecheck, { scoped: true })).toEqual(Cold);
+		});
+	});
+
+	const packageLaunch = (command: string, major: number | null) =>
+		within(({ dir }) => {
+			const charged = chargeMb({ kind: "tsc", major, root: dir });
+			expect(tscLaunch(dir, command.split(" "), { scoped: true })).toEqual({
+				major,
+				warm: false,
+				chargeMb: charged,
+				capMb: null,
+				coldMb: charged,
+			});
+		});
+
+	it.each([
+		["npx -p typescript@5.4.2 tsc --noEmit", 5],
+		["npx --yes --package=typescript@^6.0 tsc", 6],
+		["npm exec --package typescript@~7.0.2 -- tsc", 7],
+		["npx -p @typescript/native-preview@7.0.0-dev.1 tsgo", 7],
+		["npx --cache /tmp/c -p typescript@5 tsc", 5],
+		["npx -p ts-node@10 -p typescript@5 tsc", 5],
+		["npx -p @typescript/vfs@1 -p typescript@5 tsc", 5],
+	])(
+		"charges `%s` as the major its compiler package pins, where `npx tsc` reads the checkout's (#7534)",
+		(command, major) => packageLaunch(command, major),
+	);
+
+	it.each([
+		"npx -p typescript tsc --noEmit -p tsconfig.json",
+		"npx -p typescript@latest tsc",
+		"npx -p typescript@>=5 tsc",
+		"npx -p @typescript/native tsc",
+		"npx -p typescript@5 -p typescript@7 tsc",
+		"npx -p ts-node@10 tsc",
+		"npx -p @typescript/vfs@1 tsc",
+	])(
+		"charges `%s` at no major, its compiler unread before launch, where `npx tsc` reads the checkout's (#7534)",
+		(command) => packageLaunch(command, null),
+	);
+
+	it("charges a plain `npx tsc` as the checkout's own compiler", () => {
+		within(({ dir }) => {
+			expect(tscLaunch(dir, ["npx", "tsc"], { scoped: true })).toEqual(Warm);
 		});
 	});
 

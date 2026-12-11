@@ -32,7 +32,6 @@ import {
 	liveRun,
 	loopControlFile,
 	markerPath,
-	POLL_MS,
 	polled,
 	readLines,
 	readLoopState,
@@ -68,6 +67,7 @@ import {
 } from "./lib/shortlist-fake.ts";
 import { OUTCOME_PREFIX } from "./lib/usage-probe.js";
 import { buildUsageCache, buildUsageText } from "./lib/usage-probe-fake.ts";
+import { WAIT_POLL_MS } from "./lib/wait-for.ts";
 import { readProgramLibs } from "./lib-closure-fixture.ts";
 
 refillSandbox();
@@ -101,18 +101,18 @@ describe("run (#2435)", () => {
 		]);
 		await polled(
 			() => readLines(at("levelled")).length > 0,
-			"no levelling pass started",
+			"a levelling pass",
 		);
 		expect(readLines(at("levelled"))).toEqual([
 			`${fs.realpathSync(repo)} --quiet`,
 		]);
 		await polled(
 			() => readLines(at("reaped")).length > 1,
-			"no warm and reap passes started",
+			"the warm and reap passes",
 		);
 		expect(readLines(at("reaped")).sort()).toEqual([
-			`${fs.realpathSync(repo)} reap`,
-			`${fs.realpathSync(repo)} warm`,
+			`${fs.realpathSync(repo)} reap --changes-only`,
+			`${fs.realpathSync(repo)} warm --changes-only`,
 		]);
 		expect(r.stdout).toContain(
 			`landing in ${repo}: exit 0\n  started the lander`,
@@ -300,7 +300,7 @@ process.stdout.write("Process runaway from 2026-10-29 19:07 UTC: filed #9.");\n`
 		const resultFile = () => at(".refill-review-result.json");
 
 		const appeared = (file: string) =>
-			polled(() => fs.existsSync(file), `${file} never appeared`);
+			polled(() => fs.existsSync(file), `${file} to appear`);
 
 		const buildReviewRecorder = (name: string) =>
 			`const fs = require("node:fs");
@@ -316,7 +316,7 @@ fs.appendFileSync(${JSON.stringify(at("reviews"))}, ${JSON.stringify(`${name}\n`
 			stub(
 				"file-morning-review.js",
 				`${buildReviewRecorder("file-morning-review.js")}
-while (!fs.existsSync(${release})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${POLL_MS});
+while (!fs.existsSync(${release})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${WAIT_POLL_MS});
 process.stdout.write("filed #900");\n`,
 			);
 		};
@@ -684,7 +684,7 @@ describe("a due Console read on the real tick (#4071)", () => {
 		expect((await dueReadTick()).status).toBe(0);
 		await polled(
 			() => readLines(runnerCallsFile()).length > 0,
-			"the runner never started",
+			"the runner to start",
 		);
 		expect(readLines(runnerCallsFile())).toEqual(["WFC_TEST_KEY"]);
 		expect(readLines(consoleLogFile()).map((l) => JSON.parse(l))).toEqual([
@@ -737,13 +737,13 @@ ${buildShortlistStub(buildShortlist())}`,
 		const running = startRun();
 		await polled(
 			() => readLines(at("picks")).length > 0,
-			"no tick read the frontier",
+			"a tick reading the frontier",
 		);
 		writeScope({ mode: "normal", repos: [repo], goal: null });
 		fs.appendFileSync(at(".refill-loop-wake"), `${Date.now()}\n`);
 		await polled(
 			() => readLines(at("picks")).at(-1) === "--json",
-			"no tick read the frontier bare",
+			"a tick reading the frontier bare",
 		);
 		requestStop();
 		expect((await settled(running, "run reading the goal")).status).toBe(0);
@@ -1240,12 +1240,12 @@ describe("`start` with no process (#3868)", () => {
 	const stopOnceHolding = async () => {
 		await polled(
 			() => fs.existsSync(at(".refill-loop.pid")),
-			"the started loop never held the pidfile",
+			"the started loop to hold the pidfile",
 		);
 		await commandFromRepo("stop");
 		await polled(
 			() => !fs.existsSync(at(".refill-loop.pid")),
-			"the stopped loop did not end",
+			"the stopped loop to end",
 		);
 	};
 
@@ -1352,7 +1352,7 @@ describe("a case's end (#4140)", () => {
 		const started = await running;
 		if (started.status !== 0)
 			throw new Error(`start exited ${started.status}: ${started.stderr}`);
-		await polled(hasTicked, "the started loop never ticked");
+		await polled(hasTicked, "the started loop's first tick");
 		fail(running, readPidsNaming(dir).length > 0);
 	});
 
@@ -1404,7 +1404,7 @@ describe("a paused loop on the real tick (#3856)", () => {
 		);
 	const readState = () => JSON.parse(fs.readFileSync(stateFile(), "utf8"));
 	const ticksDone = () =>
-		polled(() => fs.existsSync(stateFile()), "no paused tick wrote its state");
+		polled(() => fs.existsSync(stateFile()), "a paused tick's state");
 	const setCommand = (flag: string) =>
 		keptSpawn("concurrent").spawnSync(
 			process.execPath,
@@ -1465,7 +1465,7 @@ describe("a ticked repo its owner opts out, on the real tick (#4188)", () => {
 		const running = run(1);
 		await polled(
 			() => readControl().scope.repos.length === 0,
-			"no tick unticked the opted-out repo",
+			"a tick unticking the opted-out repo",
 		);
 		writeConfig({});
 		requestStop();
@@ -1500,7 +1500,7 @@ describe("a control change on the real tick, under a held lock (#4846, #4188)", 
 			const running = run(1);
 			await polled(
 				() => fs.existsSync(at(".refill-loop-state.json")),
-				"no tick wrote its state",
+				"a tick's state",
 			);
 			expect(readControl().scope.repos).toContain(repo);
 
@@ -1508,7 +1508,7 @@ describe("a control change on the real tick, under a held lock (#4846, #4188)", 
 			wake();
 			await polled(
 				() => readControl().scope.repos.length === 0,
-				"no tick unticked the opted-out repo",
+				"a tick unticking the opted-out repo",
 			);
 			requestStop();
 			const r = await settled(running, "run past a held lock");
@@ -1517,5 +1517,27 @@ describe("a control change on the real tick, under a held lock (#4846, #4188)", 
 		} finally {
 			holder.kill();
 		}
+	});
+});
+
+describe("a running loop's log (#7438)", () => {
+	it("trims an over-cap log on a tick, in place, to whole lines within half the cap", async () => {
+		const log = at(".refill-loop.log");
+		const line = (i: number) => `line ${String(i).padStart(7, "0")}\n`;
+		fs.writeFileSync(
+			log,
+			Array.from({ length: 120_000 }, (_, i) => line(i)).join(""),
+		);
+		expect(fs.statSync(log).size).toBeGreaterThan(1024 * 1024);
+		const inode = fs.statSync(log).ino;
+
+		const r = await settled(run(1), "run over an over-cap log");
+
+		expect(r.status).toBe(0);
+		const text = fs.readFileSync(log, "utf8");
+		expect(Buffer.byteLength(text)).toBeLessThanOrEqual(512 * 1024);
+		expect(text).toMatch(/^line \d{7}\n/);
+		expect(text.endsWith(line(119_999))).toBe(true);
+		expect(fs.statSync(log).ino).toBe(inode);
 	});
 });

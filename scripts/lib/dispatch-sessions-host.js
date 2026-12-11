@@ -1,6 +1,7 @@
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { ignoreFailure } = require("./caught.js");
+const { CHILD_TIMEOUT_MS, NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { childStatus, signalStatus } = require("./signal-status.js");
 
 const SCRIPTS = path.resolve(__dirname, "..");
@@ -15,8 +16,6 @@ const INTEROP_SCRIPT = [
 
 // guess, #5529
 const KILL_GRACE_SECONDS = 5;
-// guess, #5529
-const HELPER_OUTPUT_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
  * @param {string} script
@@ -24,26 +23,25 @@ const HELPER_OUTPUT_MAX_BYTES = 64 * 1024 * 1024;
  * @param {{env: NodeJS.ProcessEnv, cwd: string, stdin?: string}} opts
  */
 function node(script, args, { env, cwd, stdin }) {
-	const r = spawnSync(process.execPath, [path.join(SCRIPTS, script), ...args], {
+	const r = spawnRaw(process.execPath, [path.join(SCRIPTS, script), ...args], {
 		cwd,
 		env,
 		input: stdin ?? "",
-		encoding: "utf8",
-		maxBuffer: HELPER_OUTPUT_MAX_BYTES,
+		timeout: NO_TIMEOUT,
 	});
 	return {
 		status: childStatus(r.status, r.signal, signalStatus("SIGKILL")),
-		stdout: r.stdout ?? "",
-		stderr: r.stderr ?? (r.error ? `${r.error.message}\n` : ""),
+		stdout: r.stdout,
+		stderr: r.stderr || (r.error ? `${r.error.message}\n` : ""),
 	};
 }
 
 /** @param {string} [library] */
 function interopProbe(library = path.join(SCRIPTS, "lib", "interop-probe.sh")) {
 	return (/** @type {NodeJS.ProcessEnv} */ env) => {
-		const r = spawnSync("bash", ["-c", INTEROP_SCRIPT, "interop", library], {
+		const r = spawnRaw("bash", ["-c", INTEROP_SCRIPT, "interop", library], {
 			env,
-			encoding: "utf8",
+			timeout: CHILD_TIMEOUT_MS,
 			stdio: ["ignore", "ignore", "pipe"],
 		});
 		return {

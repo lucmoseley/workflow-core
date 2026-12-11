@@ -180,7 +180,7 @@ function judge(payload, ports) {
  * @param {VerdictContext} ctx
  */
 function countLaunches(subject, ctx) {
-	const parsed = parseCommand(subject, [], ctx.vars);
+	const parsed = parseCommand(subject, ctx.vars);
 	let launches = 0;
 	walkCommands(
 		parsed,

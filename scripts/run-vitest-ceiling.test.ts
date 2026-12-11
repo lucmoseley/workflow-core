@@ -139,7 +139,7 @@ describe("the suite ceiling", () => {
 		});
 		expect(reds[0].stalled).toBeUndefined();
 		expect(reds[0].scope).toEqual({
-			full: "flag",
+			full: true,
 			fullCause: "coverage",
 			resolvedFiles: 0,
 		});
@@ -160,7 +160,7 @@ describe("the suite ceiling", () => {
 		expect(reds).toHaveLength(1);
 		expect(reds[0]).toMatchObject({
 			ceilingKill: true,
-			scope: { full: "flag" },
+			scope: { full: true },
 		});
 	});
 

@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { ignoreFailure } = require("./caught.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { asObject } = require("./json-shape.mts");
@@ -60,8 +61,10 @@ const joinMarkerPath = (dir, pid) =>
 function writeJoinMarker(dir, record, queueFs = fs) {
 	const file = joinMarkerPath(dir, record.pid);
 	try {
-		queueFs.mkdirSync(dir, { recursive: true });
-		queueFs.writeFileSync(file, JSON.stringify(record));
+		writeFileAtomic(file, JSON.stringify(record), {
+			mkdir: true,
+			fs: queueFs,
+		});
 		return file;
 	} catch (error) {
 		return error instanceof Error ? error : new Error(String(error));
@@ -156,11 +159,11 @@ function openCapture(dir, run, { queueFs = fs, say, label }) {
 			const opened = fds !== null;
 			close();
 			if (!opened || result.code === null) return;
-			const tmp = `${files.result}.${process.pid}.tmp`;
-			ignoreFailure(() => {
-				queueFs.writeFileSync(tmp, JSON.stringify(result));
-				queueFs.renameSync(tmp, files.result);
-			});
+			ignoreFailure(() =>
+				writeFileAtomic(files.result, JSON.stringify(result), {
+					fs: queueFs,
+				}),
+			);
 		},
 		close,
 	};

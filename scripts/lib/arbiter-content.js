@@ -105,7 +105,12 @@ function recordSubjectContent(rel, me) {
 		`record content ${rel}`,
 		isLockRecord,
 	);
-	if (!existing || !me.sessionId || existing.sessionId !== me.sessionId)
+	if (
+		!existing ||
+		!me.sessionId ||
+		existing.sessionId !== me.sessionId ||
+		core.recordTree(existing) !== core.treeRoot()
+	)
 		return null;
 
 	const sha = pinContent(rel, existing.claimId);
@@ -121,12 +126,13 @@ function recordSubjectContent(rel, me) {
 
 /**
  * @param {string} rel
- * @param {{blob: string|null}|null} lock
+ * @param {{blob: string|null, tree?: string}|null} lock
  * @returns {ContentState}
  */
 function contentState(rel, lock) {
-	const was = lock?.blob;
-	if (!was) return { state: "unknown", was: null };
+	if (!lock?.blob || core.recordTree(lock) !== core.treeRoot())
+		return { state: "unknown", was: null };
+	const was = lock.blob;
 
 	if (!fs.existsSync(path.join(core.treeRoot(), core.subjectPath(rel))))
 		return { state: "changed", was };

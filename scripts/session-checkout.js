@@ -10,16 +10,25 @@ const { describeAge } = require("./lib/level-main.js");
 const { CheckoutError } = require("./lib/checkout-repo.js");
 const { attach, relink, warm } = require("./lib/dep-store.js");
 const { cut, land, launchDir, reopen } = require("./lib/session-checkout.js");
-const { reap } = require("./lib/worktree-reaper.js");
+const {
+	readReported,
+	reap,
+	reportedRecordOf,
+	selectChanged,
+	writeReported,
+} = require("./lib/worktree-reaper.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { REMOTE, VERIFIED_REF } = require("./lib/landing-refs.js");
 const { scriptPath } = require("./lib/script-path.js");
+const { childStatus } = require("./lib/signal-status.js");
 const { fromEnv } = require("./lib/session-id.js");
+const { noop } = require("./lib/noop.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 /** @type {import("./lib/cli-args.js").CliSpec} */
 const CLI = {
-	usage: `usage: node ${scriptPath("session-checkout.js")} cut <session-name> | launch-dir [--no-build] [--into <worktree>] <prompt> | warm | attach [<worktree>] | relink | land [--review <main-sha> <guard>…] | reap | reopen <job-id>`,
+	usage: `usage: node ${scriptPath("session-checkout.js")} cut <session-name> | launch-dir [--no-build] [--into <worktree>] <prompt> | warm [--changes-only] | attach [<worktree>] | relink | land [--review <main-sha> <guard>…] | reap [--changes-only] | reopen <job-id>`,
 	commands: {
 		cut: {
 			usage: `usage: node ${scriptPath("session-checkout.js")} cut <session-name>`,
@@ -31,7 +40,8 @@ const CLI = {
 			flags: { "--no-build": "boolean", "--into": "value" },
 		},
 		warm: {
-			usage: `usage: node ${scriptPath("session-checkout.js")} warm`,
+			usage: `usage: node ${scriptPath("session-checkout.js")} warm [--changes-only]`,
+			flags: { "--changes-only": "boolean" },
 		},
 		attach: {
 			usage: `usage: node ${scriptPath("session-checkout.js")} attach [<worktree>]`,
@@ -46,7 +56,8 @@ const CLI = {
 			flags: { "--review": "value" },
 		},
 		reap: {
-			usage: `usage: node ${scriptPath("session-checkout.js")} reap`,
+			usage: `usage: node ${scriptPath("session-checkout.js")} reap [--changes-only]`,
+			flags: { "--changes-only": "boolean" },
 		},
 		reopen: {
 			usage: `usage: node ${scriptPath("session-checkout.js")} reopen <job-id>`,
@@ -57,9 +68,10 @@ const CLI = {
 
 /**
  * @param {Exclude<ReturnType<typeof reap>, { busy: number | null }>} r
+ * @param {string[]} cleared
  * @returns {string[]}
  */
-function renderReaped(r) {
+function renderReaped(r, cleared) {
 	const name = (/** @type {string} */ dir) => path.basename(dir);
 	/** @type {[string[], string][]} */
 	const counted = [
@@ -81,6 +93,18 @@ function renderReaped(r) {
 					]
 				: [],
 		),
+		...r.archived.map(
+			(a) =>
+				`archived stranded worktree: ${name(a.path)} — idle ${describeAge(a.idleMs)}, its session gone and its ticket closed or unnamed; HEAD kept at ${a.ref}. Restore with \`${[
+					`git worktree add ${shellQuote(a.path)} ${a.ref}`,
+					...(a.patch
+						? [`git -C ${shellQuote(a.path)} apply ${shellQuote(a.patch)}`]
+						: []),
+					...(a.untracked
+						? [`tar -xf ${shellQuote(a.untracked)} -C ${shellQuote(a.path)}`]
+						: []),
+				].join(" && ")}\``,
+		),
 		...r.unfinished.map(
 			(s) =>
 				`stranded: ${name(s.dir)} — ${[
@@ -97,15 +121,42 @@ function renderReaped(r) {
 					)}; idle ${describeAge(s.idleMs)}; last commit ${s.last} — ${
 					s.filed
 						? `its orphaned-edit issue ${s.filed} carries the decision`
-						: `its session is gone: land it with \`${buildWaysOut(s.dir).land}\`, or, judged worthless, \`${buildWaysOut(s.dir).remove}\``
+						: `${s.unread ? `its ticket would not read (${s.unread}), so it is kept` : "its session is gone"}: land it with \`${buildWaysOut(s.dir).land}\`, or, judged worthless, \`${buildWaysOut(s.dir).remove}\``
 				}`,
 		),
+		...cleared.map((dir) => `no longer stranded: ${name(dir)}`),
 		...r.unregistered.map(
 			(dir) =>
 				`unregistered checkout: ${name(dir)} has a .git file but no registration, so git cannot read its uncommitted work — look through it, then remove it by hand`,
 		),
 		...r.failed.map((f) => `could not reap ${f}`),
 	];
+}
+
+/**
+ * #7438
+ * @param {string} cwd
+ * @param {Exclude<ReturnType<typeof reap>, { busy: number | null }>} r
+ */
+function reportChanges(cwd, r) {
+	const file = reportedRecordOf(cwd);
+	const { reported, unreadable } = readReported(file);
+	const changed = selectChanged(r.unfinished, reported);
+	const archived = new Set(r.archived.map((a) => a.path));
+	return {
+		lines: [
+			...(unreadable === null
+				? []
+				: [
+						`${file} will not parse (${unreadable}), so every stranded worktree prints again`,
+					]),
+			...renderReaped(
+				{ ...r, unfinished: changed.unfinished },
+				changed.cleared.filter((dir) => !archived.has(dir)),
+			),
+		],
+		save: () => writeReported(file, changed.reported),
+	};
 }
 
 /**
@@ -125,6 +176,18 @@ const WARMED = {
 	building: ", which another process is building",
 };
 
+/**
+ * @param {ReturnType<typeof warm>} made
+ * @param {boolean} changesOnly
+ * @returns {string | null}
+ */
+function renderWarmed(made, changesOnly) {
+	if (made === null)
+		return `session checkout: no lockfile on ${VERIFIED_REF}, so no store is warmed\n`;
+	if (made.state === "standing" && changesOnly) return null;
+	return `session checkout: ${VERIFIED_REF}'s lockfile uses ${made.store}${WARMED[made.state]}\n`;
+}
+
 /** @type {Record<string, (named: string | undefined, flags: Record<string, string | true>, positionals: string[]) => number | void>} */
 const RUN = {
 	cut: (named) => {
@@ -143,14 +206,12 @@ const RUN = {
 			})}\n`,
 		);
 	},
-	warm: () => {
-		const made = warm(process.cwd());
-		writeFd(
-			2,
-			made === null
-				? `session checkout: no lockfile on ${VERIFIED_REF}, so no store is warmed\n`
-				: `session checkout: ${VERIFIED_REF}'s lockfile uses ${made.store}${WARMED[made.state]}\n`,
+	warm: (_named, flags) => {
+		const line = renderWarmed(
+			warm(process.cwd()),
+			flags["--changes-only"] === true,
 		);
+		if (line !== null) writeFd(2, line);
 	},
 	attach: (named) => {
 		const made = attach(path.resolve(named ?? process.cwd()));
@@ -191,7 +252,7 @@ const RUN = {
 		);
 		return 0;
 	},
-	reap: () => {
+	reap: (_named, flags) => {
 		const r = reap(process.cwd());
 		if ("busy" in r) {
 			writeFd(
@@ -200,8 +261,12 @@ const RUN = {
 			);
 			return;
 		}
-		for (const line of renderReaped(r))
-			writeFd(2, `session checkout: ${line}\n`);
+		const report =
+			flags["--changes-only"] === true
+				? reportChanges(process.cwd(), r)
+				: { lines: renderReaped(r, []), save: noop };
+		for (const line of report.lines) writeFd(2, `session checkout: ${line}\n`);
+		report.save();
 		if (r.failed.length > 0)
 			throw new Error(
 				`${r.failed.length} item${r.failed.length === 1 ? "" : "s"} could not be reaped, named above — clear what each names; the next pass tries again`,
@@ -222,7 +287,7 @@ const RUN = {
 			env,
 		});
 		if (r.error) throw r.error;
-		return r.status ?? 1;
+		return childStatus(r.status, r.signal, 1);
 	},
 };
 

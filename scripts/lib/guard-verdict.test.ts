@@ -8,6 +8,7 @@ import {
 	ruleOrFallback,
 	walkVerdict,
 } from "./guard-verdict.js";
+import { noop } from "./noop.js";
 import type { Command } from "./shell-parse.js";
 import { parseCommand, walkCommands } from "./shell-parse.js";
 
@@ -15,7 +16,6 @@ const WALK = {
 	judged: null,
 	cwd: "/repo",
 	fallbackCwd: "/repo",
-	vars: {},
 	isDir: () => true,
 };
 
@@ -33,8 +33,8 @@ const VERDICT_PORTS = {
 describe("walkVerdict", () => {
 	it("answers the walk's refusal of a fallback-read command with the shared deny (#7141)", () => {
 		const out = walkVerdict(
-			parseCommand('x="a\nb"; echo hi; echo "\ngit s"', [], {}),
-			() => undefined,
+			parseCommand('x="a\nb"; echo hi; echo "\ngit s"', {}),
+			noop,
 			{ ...VERDICT_PORTS, judged: (cmd: Command) => cmd.words[1] === "hi" },
 		);
 		expect(out).toEqual({
@@ -45,7 +45,7 @@ describe("walkVerdict", () => {
 	it("answers the first Stop's decision, judging no command after it", () => {
 		const seen: string[] = [];
 		const out = walkVerdict(
-			parseCommand("echo a; echo b; echo c", [], {}),
+			parseCommand("echo a; echo b; echo c", {}),
 			(cmd: Command) => {
 				seen.push(cmd.words[1] ?? "");
 				if (cmd.words[1] === "b") deny(ctx, cmd, "no: @CMD@");
@@ -60,7 +60,7 @@ describe("walkVerdict", () => {
 		const judged: string[] = [];
 		expect(
 			walkVerdict(
-				parseCommand("echo a; echo b", [], {}),
+				parseCommand("echo a; echo b", {}),
 				(cmd: Command) => judged.push(cmd.segment),
 				VERDICT_PORTS,
 			),
@@ -68,7 +68,7 @@ describe("walkVerdict", () => {
 		expect(judged).toHaveLength(2);
 		const logs: string[] = [];
 		const out = walkVerdict(
-			parseCommand("echo a", [], {}),
+			parseCommand("echo a", {}),
 			() => open({ log: (w: string) => logs.push(w) }, "unread — allowed"),
 			VERDICT_PORTS,
 		);
@@ -79,7 +79,7 @@ describe("walkVerdict", () => {
 	it("lets any other throw through", () => {
 		expect(() =>
 			walkVerdict(
-				parseCommand("echo a", [], {}),
+				parseCommand("echo a", {}),
 				() => {
 					throw new Error("broke");
 				},
@@ -103,7 +103,7 @@ describe("denyText", () => {
 	it("splices the segment as unmask shows it, after the path rewrite", () => {
 		const echoed: Command[] = [];
 		walkCommands(
-			parseCommand("gh issue edit 1 --body @P@ 'quoted'", [], {}),
+			parseCommand("gh issue edit 1 --body @P@ 'quoted'", {}),
 			(c: Command) => {
 				echoed.push(c);
 			},

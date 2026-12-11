@@ -1,4 +1,3 @@
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -7,7 +6,11 @@ const {
 	readCurrentBootId,
 	readProcStartOf,
 } = require("./arbiter-proc.js");
-const { asidePath } = require("./atomic-write.js");
+const {
+	createFileExclusive,
+	newAside,
+	writeFileAtomic,
+} = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 const { REAL_PROC } = require("./proc-root.mts");
@@ -120,31 +123,19 @@ function pidLock(file, marker) {
 		return readText(file);
 	};
 
-	const aside = () =>
-		asidePath(file, process.pid, crypto.randomBytes(4).toString("hex"));
-
-	const writeReady = () => {
-		const ready = aside();
-		fs.writeFileSync(ready, buildOwnRecord(), { flag: "wx" });
-		return ready;
-	};
-
 	const create = () => {
-		const ready = writeReady();
 		try {
-			fs.linkSync(ready, file);
+			createFileExclusive(file, buildOwnRecord());
 			return true;
 		} catch (err) {
 			if (caught(err).code !== "EEXIST") throw err;
 			return false;
-		} finally {
-			fs.rmSync(ready, { force: true });
 		}
 	};
 
 	/** @param {string|null} seen */
 	const removeStale = (seen) => {
-		const moved = aside();
+		const moved = newAside(file);
 		try {
 			fs.renameSync(file, moved);
 		} catch (err) {
@@ -161,7 +152,7 @@ function pidLock(file, marker) {
 
 	/** @param {string|null} seen */
 	const keepOwn = (seen) => {
-		if (seen !== buildOwnRecord()) fs.renameSync(writeReady(), file);
+		if (seen !== buildOwnRecord()) writeFileAtomic(file, buildOwnRecord());
 		return true;
 	};
 

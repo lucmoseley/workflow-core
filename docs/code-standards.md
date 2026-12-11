@@ -24,7 +24,7 @@ The core's own primitives, beside the base's table.
 | Job | Primitive | Exemplar | Rule | Enforcing check |
 |---|---|---|---|---|
 | Quoting a word for sh | `shellQuote` in `scripts/lib/sh-quote.mts`, or `shellQuoteAlways` there for a run spliced into a live glob word; `sp_shell_word` in `scripts/lib/script-path.sh` in shell | `scripts/guard-plugin-gap.js`, `scripts/lib/script-path.sh` | §LG1 | Standards axis criterion |
-| Reading a file that may be absent | `readText` or `readBytes` in `scripts/lib/file-read.js`, answering absent, read or unreadable; `readTail` there for a file's last N bytes; `dataOrThrow` there where an unreadable file should throw; a session's tree ports' `read` in `scripts/lib/guard-host-ports.js` for a file under its tree | `scripts/lib/agent-poll-host.js` | §LG2 | Standards axis criterion |
+| Reading a file that may be absent | `readText`, `readBytes` or `readJson` in `scripts/lib/file-read.js`, answering absent, read or unreadable, a JSON parse failure unreadable; `readTail` there for a file's last N bytes; `dataOrThrow` there where an unreadable file should throw, `dataOrNull` where a read only reports; a session's tree ports' `read` in `scripts/lib/guard-host-ports.js` for a file under its tree | `scripts/lib/agent-poll-host.js` | §LG2 | Standards axis criterion |
 | Whether a path sits inside a directory | `isUnder` for a path and a set of roots spelt alike, `relativeUnder` for a root and a path wanted relative to it, in `scripts/lib/is-under.mts`; in Python, `relative_under` in `scripts/lib/is_under.py` | `scripts/lib/session-worktrees.js`, `scripts/lib/call_cost_harness.py` | §LG3 | Standards axis criterion |
 | Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.mts` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
 | Escaping a literal into a regex | `escapeRe` in `scripts/lib/regex-group.mts` | `scripts/lib/run-cost-report.js` | §LG5 | Standards axis criterion |
@@ -33,8 +33,20 @@ The core's own primitives, beside the base's table.
 | A callback with nothing to do | `noop` in `scripts/lib/noop.js` | `scripts/queue-run.js` | §LG6 | Standards axis criterion |
 | A throw nothing reads | `ignoreFailure` for a side effect, `orFallback` for a read with a default, in `scripts/lib/caught.js` | `scripts/lib/atomic-write.js` | §LG6 | Standards axis criterion |
 | Checking the shape of an untyped value read from JSON | `isObject`, `isStrings` and `isStringRecord` in `scripts/lib/json-shape.mts`; a reader there such as `asObject`, `objectsIn`, `stringMembers` or `stringRecord` to keep what fits, `objectOrThrow` or `objectsOrThrow` to refuse what does not | `scripts/lib/arbiter-records.js` | §LG7 | Standards axis criterion |
+| Passing a child's ending on as an exit status | `childStatus` in `scripts/lib/signal-status.js`, 128+n for a signal; `statusSignal` there to read one back | `scripts/queue-run.js` | §LG8 | Standards axis criterion |
+| Recognising a session UUID | `UUID` in `scripts/lib/session-uuid.js` for a whole value; `UUID_SOURCE` there, spliced into a pattern flagged `i`, where the id sits inside a longer one | `scripts/lib/refill-decide.js`, `scripts/lib/family-brake.mts` | §G2 | Standards axis criterion |
+| Reading a `**Label:**` marker line in an issue, comment, commit message or tracked file | `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js` | `scripts/resolve-ticket.js` | §LG9 | Standards axis criterion |
+| Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
+| Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `spawnOrThrow` there where a failure should throw as `execFileSync` does, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git, `execProgram` there for the `ExecFn` port | `scripts/check-always-loaded-pass.js` | §LG13 | Standards axis criterion |
+| Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
+| Finding the Claude config dir | `configDir`, or `configDirFrom` for another process's or an injected environ, in `scripts/lib/config-dir.js`; `config_dir`, and `config_json` for the global config file, in `scripts/lib/config-dir.sh` in shell; `config_dir` in `scripts/lib/config_dir.py` in Python | `scripts/lib/presence.js`, `scripts/practice-guard.sh`, `scripts/lib/transcript_corpus.py` | §LG14 | Standards axis criterion |
+| Pulling `#N` issue citations out of prose | `citedIssues` in `scripts/lib/cited-issues.js` for the bare issues a text names; `parseBareCitations` or `parseCitations` there for each one's span, the latter repo-qualified ones included, and `replaceCitations` to rewrite those spans; `buildBareCitationGrep` there for `git log --grep` | `scripts/lib/dispatch-ledger.js` | §LG15 | Standards axis criterion |
+| Writing a whole file another process reads | `writeFileAtomic` in `scripts/lib/atomic-write.js`, its `fs` option where the caller writes through an injected fs; `createFileExclusive` there for a file created once | `scripts/lib/repo-holds.js` | §LG16 | Standards axis criterion |
+| Reading a measurement window's `--since` / `--until` | `parseWindow` in `scripts/lib/window-arg.mts`, `isInWindow` there to test an instant against it and `parseInstant` for any other time a program reads; `parse_window` and `parse_instant` in `scripts/lib/window_arg.py` in Python | `scripts/measure-dispatch-compliance.js`, `scripts/measure-effort-arms/scan_rework.py` | §LG17 | Standards axis criterion |
+| Reading a markdown file's frontmatter | `splitFrontmatter` in `scripts/lib/frontmatter.mts` for the fenced block and the body, `frontmatterValue` there for one top-level scalar | `scripts/lib/output-styles.js` | §LG18 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
+| Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
 
 ## Local rules
 
@@ -46,7 +58,7 @@ Outside it: an expansion in a shell script, which is §S1; quoting for anything 
 
 ### §LG2 · A file that may be absent is read through the one reader — **judgement**
 
-**Every code kind.** A read of a file that may be absent goes through `readText`, `readBytes` or, for its last N bytes, `readTail` in `scripts/lib/file-read.js`, or a session's tree ports' `read`, and maps its absent, read and unreadable answers onto the caller's own values. A hand-written ENOENT catch, or an `existsSync` test before the read, is the breach (#3902).
+**Every code kind.** A read of a file that may be absent goes through `readText`, `readBytes`, `readJson` or, for its last N bytes, `readTail` in `scripts/lib/file-read.js`, or a session's tree ports' `read`, and maps its absent, read and unreadable answers onto the caller's own values. A hand-written ENOENT catch, or an `existsSync` test before the read, is the breach (#3902).
 
 Outside it: a catch that guards more than the one read, such as a rename then a read, a `readdir`, a `readlink`, or a JSON parse inside the same `try`; and `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504).
 
@@ -77,6 +89,72 @@ Outside it: escaping for another syntax or a narrower slot — a POSIX ERE (`scr
 **Every code kind but shell and Python.** Code that tests whether an untyped value is a plain object (neither `null` nor an array), a list of strings or a record of strings, or reads one as such, calls `isObject`, `isStrings`, `isStringRecord` or a reader in `scripts/lib/json-shape.mts`; a stricter test, such as non-empty strings, runs after one of them. A hand-written `typeof v === "object"` test carrying its `null` and `Array.isArray` clauses, or an `every` or `filter` keeping `typeof x === "string"` over an untyped list or record's values, or a loop copying a record's string values, is the breach (#6383).
 
 Outside it: a test for any non-null object, arrays included, such as reading a field off a caught error; a filter over a list the code builds itself, such as one field projected from each of several objects; a walker that branches on each JSON type in turn rather than testing for one shape, such as `scripts/lib/canonical-json.js`; `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504); and a mod's hooks module, such as `.claude/skills/wfc-liveness/hooks/register.tsx`, which loads no core library.
+
+### §LG8 · A child's ending passed on as a status goes through the one converter — **hard**
+
+**Every code kind but shell and Python.** Code that passes on a `spawnSync` or `spawn` child's ending as its own status calls `childStatus` in `scripts/lib/signal-status.js`. A hand-written `.status ?? <n>` is the breach (#7383).
+
+Outside it: a child whose kill is the caller's own ending, such as `scripts/lib/chrome-child.js`'s; code that reads `signal` before the fallback; and `scripts/lib/resolve-core.js`, which loads node builtins only, as it runs before the core is found (#5504).
+
+### §LG9 · A marker line is read through the one reader — **hard**
+
+**Every code kind but shell.** Code that reads a `**Label:**` marker line in an issue, comment, commit message or tracked file builds its regex with `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js`, which anchors it at a line head indented 0–3 (CommonMark §4.4). A hand-written `\*\*Label:\*\*` reader regex is the breach (#7385).
+
+Outside it: a pattern that finds mentions mid-line or in a quoted span, such as `scripts/lib/review-findings.js`'s record heads, read after `maskMentions`, and `scripts/lib/ticketed-tags.js`'s `HEADS`; a grammar where the bold is optional, such as `scripts/lib/hand-off.js`'s fields; and `docs/doc-map.md`'s bullet grammar (`scripts/check-doc-map.js`, `scripts/lib/doc-map.js`).
+
+### §LG10 · A child fed on stdin is judged through the late-EPIPE strip — **hard**
+
+**Every code kind but shell and Python.** A synchronous child given `input` that exits before reading it all comes back with an EPIPE `error` beside the status it really ended with. Code that reads `.error` before the status spawns through `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js`, which strip it, or wraps its `spawnSync` in `withoutLateEpipe` from `scripts/lib/child-failure.js`. A bare `spawnSync` given `input` whose `.error` reads as "could not run" is the breach (#7384).
+
+Outside it: code that judges the status before `.error`; an async `spawn`; and a sweep whose verdict must cover every byte it is fed, where a child that stops reading has not swept, such as `scripts/lib/jev-gateway.js`'s secret sweep.
+
+### §LG11 · A numeric tunable read from the environment goes through the one reader — **hard**
+
+**Every code kind but shell and Python.** Code that reads a number from an environment variable to override a default calls `envNumber` in `scripts/lib/env-number.mts`, its floor picked from how the value is used: `allowZero` where 0 means none, as a test's sleep does. It reads a plain decimal only, so `1e3` or `0x10` keeps the default. A hand-written `Number(process.env.X)` with `||`, `??` or its own range test is the breach (#7386).
+
+Outside it: a variable that is no tunable, such as a pid, an issue number or a file descriptor; and a read that refuses a bad value aloud rather than falling back, such as `scripts/lib/clock.js`'s `WFC_STEP_MS`.
+
+### §LG12 · A test waits for a condition through the one waiter — **hard**
+
+**Every code kind's tests.** A test that waits for a condition calls `waitUntil` in `scripts/lib/wait-for.ts`, which rejects on timeout naming what it waited for. It takes the file's ceiling unless the case needs another limit, passed through a named constant carrying its derivation (§G2). A hand-written poll loop on `Date.now()` or a retry count, a direct `vi.waitFor`, or a timeout literal at the call is the breach (#7389).
+
+Outside it: a busy-spin waiting for the clock to tick, not for a condition, such as `scripts/lib/cpu-sample.test.ts`'s; a wait inside a child process's script string or shell text, such as the child in `scripts/lib/arbiter-locks.test.ts` or a `shWaitFor` command; and a test asserting that something does not happen within a window.
+
+### §LG13 · A child whose output is read spawns through the one primitive — **hard**
+
+**Every code kind but test, shell and Python.** A synchronous child's piped output past Node's 1 MiB `maxBuffer` default kills it with `ENOBUFS` and loses what it printed (#1440). Code that reads a synchronous child's stdout, stderr or a further descriptor spawns through `spawnRaw`, `spawnChild` or `spawnOrThrow` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, or `execProgram` there behind the `ExecFn` port, which set `CHILD_MAX_BUFFER`. A direct `spawnSync`, `execFileSync` or `execSync` with piped output is the breach (#7396).
+
+Outside it: an async `spawn` or `execFile`, which sets its own buffer; a child whose output is inherited or ignored, nothing read; the git primitive's own memo, `scripts/lib/git-read-memo.js`; `scripts/lib/resolve-core.js`, which adopters copy and which loads Node built-ins alone; and `scripts/lib/wsl-version.js`, which decodes bytes in whichever encoding WSL chose.
+
+### §LG14 · The Claude config dir is found through the one rule — **hard**
+
+**Every code kind.** Code that finds the config dir of the seat it runs under calls `configDir` or `configDirFrom` in `scripts/lib/config-dir.js`; in shell it sources `scripts/lib/config-dir.sh` and calls `config_dir`, or `config_json` for the global config file; in Python it calls `config_dir` in `scripts/lib/config_dir.py`. All three read an empty `CLAUDE_CONFIG_DIR` as unset. A hand-written `CLAUDE_CONFIG_DIR` fallback or `~/.claude` join is the breach (#7387).
+
+Outside it: the machine's own `~/.claude`, shared by every seat, which `machineMarkerPath` in `scripts/lib/machine-marker.js` names, as do its shell copy in `scripts/refill-wake.sh`, the machine copies `scripts/check-user-settings-drift.js` compares and `scripts/practice-guard.sh`'s craft list; `scripts/lib/resolve-core.js` and `scripts/lib/resolve_core.py`, which load builtins only, as they run before the core is found (#5504); a test fake that records or forwards `CLAUDE_CONFIG_DIR`; and `scripts/lib/transcript_corpus.py`'s list of every seat.
+
+### §LG15 · A `#N` citation in prose is found through the one extractor — **hard**
+
+**Every code kind but shell and Python.** Code that pulls the issue numbers cited as `#N` out of free prose calls `citedIssues`, `parseBareCitations` or `parseCitations` in `scripts/lib/cited-issues.js`, and a `git log --grep` for one builds its pattern with `buildBareCitationGrep` there. A hand-written `#(\d+)` regex over prose is the breach (#7392).
+
+Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line or a commit subject's `(#N)` tail.
+
+### §LG16 · A whole-file write another process reads goes through the one atomic writer — **judgement**
+
+**Every code kind but shell and Python.** Code that writes a whole file another process or a later run reads calls `writeFileAtomic`, or `createFileExclusive` for a file that must be created once, in `scripts/lib/atomic-write.js`. A bare `writeFileSync` over such a file, or its own write-aside then rename or link, is the breach (#2085, #7382).
+
+Outside it: an append; an empty marker created with `flag: "wx"`; another program's lock protocol, such as git's `<ref>.lock` in `scripts/repair-main.js`; a test fixture a `record-*` script writes, or a test-only stub; and a file written inside a staging directory that is itself renamed into place whole, such as `scripts/lib/tsc-seed.mts`.
+
+### §LG17 · A measurement window is read through the one parser — **hard**
+
+**Every code kind but shell.** A program that reads a `--since` / `--until` window itself passes the raw flag strings to `parseWindow` in `scripts/lib/window-arg.mts`, or `parse_window` in `scripts/lib/window_arg.py`, and compares instants half-open, through `isInWindow` or `Window.holds` where it tests both bounds. A hand-written date grammar, a bare `Date.parse` or `fromisoformat` on such a flag, or a timestamp compared as a string is the breach (#7554).
+
+Outside it: a flag passed straight to `git`, `gh` or `journalctl`, which keeps that tool's grammar; and a date that bounds no window, such as `scan_machine.py`'s `--since-config`.
+
+### §LG18 · A markdown file's frontmatter is read through the one reader — **hard**
+
+**Every code kind but shell and Python.** Code that reads a skill, agent, output-style or other markdown file's frontmatter calls `splitFrontmatter` or `frontmatterValue` in `scripts/lib/frontmatter.mts`, which agree on a BOM, CRLF, a closing fence with trailing blanks and a `---` in the body. A hand-written fence split or `^key:` regex is the breach (#7391). A program that validates the block as YAML takes `splitFrontmatter`'s text and hands it to js-yaml, as `scripts/check-skill-frontmatter.js` does.
+
+Outside it: a test that reads a fixture's or shipped file's frontmatter by hand as an oracle independent of the reader, such as `scripts/lib/founder-wording.test.ts`'s fence strip.
 
 ---
 
@@ -145,7 +223,7 @@ Every push to a `lander/batch-<k>` ref, a queue lander batch, runs the full suit
 
 ### Biome's effective set is wider than `biome.json`
 
-`biome.json` names `recommended` plus 227 explicit entries, 14 of them `nursery`. **On top of that, Biome's `react` and `next` domains auto-enable off the installed dependencies**, so rules fire that the config never names: `correctness/useHookAtTopLevel` and `correctness/useExhaustiveDependencies` both fire at `error` on `app/**/*.tsx`, deliberately kept out of `biome.json` since they already fire this way (mantahostels#1616). Read the effective set, never the config file.
+**Beyond `biome.json`, Biome's `react` and `next` domains auto-enable off the installed dependencies**, so rules fire that the config never names: `correctness/useHookAtTopLevel` and `correctness/useExhaustiveDependencies` both fire at `error` on `app/**/*.tsx`, deliberately kept out of `biome.json` since they already fire this way (mantahostels#1616). Read the effective set, never the config file.
 
 Deriving it: `biome lint --only=<rule>` **cannot** verify a rule's config took effect — it forces the rule on globally and ignores both configured severity and `overrides` (mantahostels#1518). Write a probe file at a real repo path and read `biome lint --reporter=json`. `--stdin-file-path` does not work with that reporter, and a probe outside the repo matches no `overrides` glob, so neither can test a path-scoped rule.
 
@@ -203,7 +281,7 @@ Deriving it: `biome lint --only=<rule>` **cannot** verify a rule's config took e
 
 Baseline smells this repo's practice deliberately contradicts. **Do not raise these** — a documented repo standard overrides the baseline.
 
-- **Middle Man**, on `scripts/lib/gh.js`, which wraps the `gh` binary and adds little of its own. That is the point — every call reaches the binary through `ghBinary()` (`scripts/lib/gh.js:95`), never by naming it, which is what makes `WFC_GH` injection possible (base §N7).
+- **Middle Man**, on `scripts/lib/gh.js`, which wraps the `gh` binary and adds little of its own. That is the point — every call reaches the binary through `ghBinary()` (`scripts/lib/gh.js:101`), never by naming it, which is what makes `WFC_GH` injection possible (base §N7).
 - **Primitive Obsession**, on the three-value exit-code alphabet in `scripts/lib/check.js:10-15`. The integers are the process contract with CI and with the shell; wrapping them in a type would not survive the `process.exit` boundary.
 
 ## Out of scope

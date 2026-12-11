@@ -25,7 +25,7 @@ import { literal, SCOPE_MARK } from "./shell-words.js";
 describe("logical lines (mantahostels#182)", () => {
 	const lines = (command: string) => {
 		let depth = 0;
-		return parseCommand(command, [], {}).segments.filter((seg) => {
+		return parseCommand(command, {}).segments.filter((seg) => {
 			if (seg === "\x02(") depth++;
 			else if (seg === "\x02)") depth--;
 			else return depth === 0 && seg.trim() !== "";
@@ -33,7 +33,7 @@ describe("logical lines (mantahostels#182)", () => {
 		});
 	};
 	const segmentsWithScopes = (command: string) =>
-		parseCommand(command, [], {}).segments.filter((seg) => seg.trim() !== "");
+		parseCommand(command, {}).segments.filter((seg) => seg.trim() !== "");
 
 	it("keeps a multi-line quoted argument on one segment with what follows it", () => {
 		const command = 'git commit -m "Subject line\n\nBody." -- a.md';
@@ -258,7 +258,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"reads a command after an open quote as prose behind a closed substitution in its word: %s (#6585)",
 		(opener) => {
 			const command = `${opener}\ngit checkout -b evil' -- f`;
-			expect(parseCommand(command, [], {}).segments).toContainEqual(
+			expect(parseCommand(command, {}).segments).toContainEqual(
 				expect.stringMatching(/ -- f$/),
 			);
 			expect(runsOf(command)).not.toContainEqual(
@@ -271,8 +271,8 @@ describe("logical lines (mantahostels#182)", () => {
 		const buildEvilCommand = (opener: string) =>
 			`${opener}\ngit checkout -b evil' -- f`;
 		const open = buildEvilCommand("git commit -m x`echo $(pwd`'");
-		expect(parseCommand(open, [], {}).segments).toEqual(
-			parseCommand(buildEvilCommand("git commit -m x`echo $(pwd)`'"), [], {})
+		expect(parseCommand(open, {}).segments).toEqual(
+			parseCommand(buildEvilCommand("git commit -m x`echo $(pwd)`'"), {})
 				.segments,
 		);
 		expect(runsOf(open)).not.toContainEqual(
@@ -309,7 +309,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"reads a command after an open quote as prose behind a closed substitution in an earlier word: %s (#6646)",
 		(opener) => {
 			const command = `${opener}\ngit checkout -b evil' -- f`;
-			expect(parseCommand(command, [], {}).segments).toContainEqual(
+			expect(parseCommand(command, {}).segments).toContainEqual(
 				expect.stringMatching(/ -- f$/),
 			);
 			expect(runsOf(command)).not.toContainEqual(
@@ -578,7 +578,7 @@ describe("logical lines (mantahostels#182)", () => {
 	});
 
 	const runsOf = (command: string) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		const runs: string[][] = [];
 		walkCommands(
 			parsed,
@@ -795,7 +795,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"still splits an unquoted-start message word inside an array literal, unlike a quote-first -m: %s (#6530)",
 		(opener) => {
 			expect(
-				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`, [], {})
+				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`, {})
 					.segments,
 			).toContainEqual(expect.stringMatching(/^git checkout -b evil/));
 		},
@@ -812,7 +812,7 @@ describe("logical lines (mantahostels#182)", () => {
 		"keeps the join where the array rule does not reach: %s (#6530)",
 		(opener) => {
 			expect(
-				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`, [], {})
+				parseCommand(`${opener}\ngit checkout -b evil'); eval "$a"`, {})
 					.segments,
 			).not.toContainEqual(expect.stringMatching(/^git checkout -b evil/));
 		},
@@ -826,7 +826,7 @@ describe("logical lines (mantahostels#182)", () => {
 
 	it("walks a shell's script as a subshell behind a closed substitution in its word (#6585)", () => {
 		expect(
-			parseCommand("bash -c x$(pwd)'\ngit checkout -b evil'", [], {}).segments,
+			parseCommand("bash -c x$(pwd)'\ngit checkout -b evil'", {}).segments,
 		).toEqual([
 			"bash -c $",
 			"\x02(",
@@ -849,7 +849,7 @@ describe("logical lines (mantahostels#182)", () => {
 
 	it("gives up the join on a shell's script, walking its lines as a subshell (#4978, #6505)", () => {
 		expect(
-			parseCommand('bash -c "true\ngit push origin :main"', [], {}).segments,
+			parseCommand('bash -c "true\ngit push origin :main"', {}).segments,
 		).toEqual([
 			"bash -c ",
 			"",
@@ -951,7 +951,7 @@ describe("logical lines (mantahostels#182)", () => {
 			return lex.call(this, text);
 		};
 		try {
-			parseCommand(command, [], {});
+			parseCommand(command, {});
 		} finally {
 			Lexer.prototype.lex = lex;
 		}

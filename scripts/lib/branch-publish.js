@@ -11,14 +11,11 @@ const {
 	QUEUE_PREFIX,
 } = require("./landing-refs.js");
 const { remoteRewindRule } = require("./main-rewind.js");
-const { perCommand } = require("./per-command.mts");
 const { readPush } = require("./push-dests.js");
 const { shellQuote } = require("./sh-quote.mts");
 const {
 	ghWords,
 	parseCommand,
-	runScripts,
-	buildStatementClears,
 	unmask,
 	walkCommands,
 	walkGit,
@@ -42,7 +39,6 @@ const { WORKTREES } = require("./worktree-dirs.js");
  * @typedef {import("./core-contract.js").CoreContext & BranchPublishPorts} BranchPublishContext
  * @typedef {{ reason: string, segment: string }} Refusal
  * @typedef {import("./shell-parse.js").Command} Command
- * @typedef {Refusal | import("./shell-parse.js").Fell} GhRefusal
  */
 
 const MERGE_VALUE_FLAGS =
@@ -151,8 +147,8 @@ const dependabotMerge = (ctx, segment) => ({
  * @returns {import("./guard-entry.js").Decision | null}
  */
 function decide(command, ctx) {
-	const parsed = parseCommand(command, [], ctx.vars);
-	/** @type {GhRefusal | null} */
+	const parsed = parseCommand(command, ctx.vars);
+	/** @type {Refusal | null} */
 	let refused = null;
 	/** @type {BranchPublishContext} */
 	const quiet = {
@@ -181,16 +177,14 @@ function decide(command, ctx) {
 		const fell = walkCommands(
 			parsed,
 			(cmd) => {
-				refused ??= judgeGh(quiet, cmd, NO_RUN_ENV);
+				refused ??= judgeGh(quiet, cmd);
 			},
-			{ ...quiet, ...replayPorts, judged: isGhJudged },
+			{ ...quiet, ...replayPorts, judged: isGhJudged, descend: {} },
 		);
 		if (fell !== null) return fallbackDeny(ctx, fell);
 	}
 	if (!refused) return null;
-	const found = /** @type {GhRefusal} */ (refused);
-	if ("fell" in found) return fallbackDeny(ctx, found.fell);
-	const { reason, segment } = found;
+	const { reason, segment } = /** @type {Refusal} */ (refused);
 	return { deny: denyText(ctx, { segment, spans: parsed.spans }, reason) };
 }
 
@@ -209,10 +203,7 @@ const replaySpent = (ctx, segment) =>
 const isGhJudged = (cmd) =>
 	ghWords(cmd).some((gh) =>
 		["api", "pr"].includes(literal(gh.args[0] ?? "", cmd.spans).text),
-	) ||
-	cmd
-		.runs()
-		.some((run) => runScripts(run, cmd).some(({ text }) => text !== null));
+	);
 
 /** @param {string} ref */
 const isMain = (ref) =>
@@ -377,73 +368,16 @@ function judgeDestination(ctx, segment, { ref, forced, bare }) {
 /**
  * @param {BranchPublishContext} ctx
  * @param {import("./shell-parse.js").Command} cmd
- * @param {import("./shell-words.js").RunEnv} outer
- * @returns {GhRefusal | null}
+ * @returns {Refusal | null}
  */
-function judgeGh(ctx, cmd, outer) {
+function judgeGh(ctx, cmd) {
+	const echoed = cmd.nest?.outer ?? cmd;
 	for (const gh of ghWords(cmd)) {
-		const env = nestRun(outer, cmd.leading, gh);
+		const env = nestRun(cmd.nest?.env ?? NO_RUN_ENV, cmd.leading, gh);
 		const refusal = judgeGhRun(ctx, { ...gh, ...env }, cmd);
-		if (refusal) return refusal;
-	}
-	for (const run of cmd.runs()) {
-		for (const script of runScripts(run, cmd)) {
-			if (script.text === null) continue;
-			const refusal = judgeScriptText(
-				ctx,
-				{ ...script, ...nestRun(outer, [], script) },
-				cmd.segment,
-			);
-			if (refusal) return refusal;
-		}
+		if (refusal) return { ...refusal, segment: echoed.segment };
 	}
 	return null;
-}
-
-/**
- * @param {BranchPublishContext} ctx
- * @param {import("./shell-parse.js").ReadScript} script
- * @param {string} segment
- * @returns {GhRefusal | null}
- */
-function judgeScriptText(
-	ctx,
-	{ text, callerScope, fallback, wrapperWords, envClears, cwds, launch },
-	segment,
-) {
-	/** @type {GhRefusal | null} */
-	let refused = null;
-	const clearsBefore = buildStatementClears(envClears, wrapperWords.length);
-	const clearsAt = perCommand(
-		/** @param {import("./shell-parse.js").Command} inner */
-		(inner) => clearsBefore(inner.words, inner.spans),
-	);
-	const fell = walkCommands(
-		parseCommand(text, [], ctx.vars),
-		(inner) => {
-			refused ??= judgeGh(ctx, inner, {
-				wrapperWords,
-				envClears: clearsAt(inner),
-			});
-		},
-		{
-			...ctx,
-			everyPass: {
-				onSpent: () => {
-					refused ??= replaySpent(ctx, segment);
-				},
-			},
-			cwds,
-			callerScope,
-			fallback,
-			launch,
-			judged: isGhJudged,
-			observe: clearsAt,
-		},
-	);
-	if (fell !== null) return { fell };
-	const found = /** @type {GhRefusal | null} */ (refused);
-	return found === null || "fell" in found ? found : { ...found, segment };
 }
 
 /**

@@ -43,6 +43,17 @@ Researched: 2026-10-22
 - Linux: `CLOCK_REALTIME` "is affected by discontinuous jumps in the system time"; `CLOCK_MONOTONIC` is not, and "does not count time that the system is suspended"; `CLOCK_BOOTTIME` is monotonic and does count it. So pick `CLOCK_BOOTTIME` only where suspended time must count. man7.org/linux/man-pages/man2/clock_gettime.2.html [standard or field body]
 - Python: a program timing a timeout or a duration on system time "may fail to run events at the right moment or stop the timeout too early or too late"; use `time.monotonic()`. peps.python.org/pep-0418/ [named expert]
 
+## Date and window arguments
+
+Researched: 2026-12-11 for this section.
+
+- RFC 3339: "Since the interpretation of an unqualified local time zone will fail in approximately 23/24 of the globe", a zoneless time is out of the format (§4.4). `-00:00` means the time is in UTC with the local offset unknown (§4.3). §5.6 gives the grammar: `full-date "T" partial-time time-offset`, with `time-secfrac` optional. rfc-editor.org/rfc/rfc3339 [standard or field body]
+- JavaScript `Date.parse`: "When the time zone offset is absent, date-only forms are interpreted as a UTC time and date-time forms are interpreted as a local time." developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse [standard or field body]
+- Python `datetime.fromisoformat` returns a naive datetime for a string with no offset, so it does not refuse a zoneless time. docs.python.org/3/library/datetime.html §datetime.fromisoformat [standard or field body]
+- Dijkstra, EWD831: write a range as `lower ≤ i < upper`, so adjacent ranges share a bound and neither overlap nor leave a gap. cs.utexas.edu/~EWD/transcriptions/EWD08xx/EWD831.html [named expert]
+- systemd.time(7) accepts a count with a unit suffix (`5d`) as a time span, a precedent for a relative `<N>d` bound. man7.org/linux/man-pages/man7/systemd.time.7.html [standard or field body]
+- Thus a `--since` / `--until` flag goes through `scripts/lib/window-arg.mts`, or its twin `scripts/lib/window_arg.py`, and through nothing else: an RFC 3339 time with its offset, a bare date as 00:00 UTC, or `<N>d`; any other form refused with the shared text; every window half-open; corpus timestamps compared as instants, never as strings. Both twins are tested against `scripts/lib/fixtures/window-cases.json`. #7554
+
 ## Where a CLI keeps credentials
 
 - Per-user config goes under `$XDG_CONFIG_HOME`: "If `$XDG_CONFIG_HOME` is either not set or empty, a default equal to `$HOME`/.config should be used." "All paths set in these environment variables must be absolute"; a relative one is "invalid" and ignored. A missing directory is created "with permission `0700`"; an existing one's permissions "should not be changed". specifications.freedesktop.org/basedir/latest/ [standard or field body]
@@ -105,6 +116,15 @@ Researched: 2026-12-04 for this section.
 - Profile allocation, not the heap at exit: the sampling heap profiler "record[s] allocation activity across a period of time", summarised by stack trace "to focus on functions with the most heap allocations". nodejs.org/learn/diagnostics/memory/using-heap-profiler [standard or field body]
 - By default a sample report keeps only objects alive when it is read; `includeObjectsCollectedByMajorGC` and `includeObjectsCollectedByMinorGC` add the collected ones. `--heap-prof` sets neither, so churn needs `HeapProfiler.startSampling` through `node:inspector`. chromedevtools.github.io/devtools-protocol/v8/HeapProfiler [standard or field body]
 - Thus: find the allocating functions with collected objects included, cut the allocation there, and measure peak RSS (`/usr/bin/time -f %M`) in interleaved before/after pairs. A heap cap only bounds a live set that is itself bounded. #6786, so it sets no default [unverified]
+
+## Trimming a log that live processes append to
+
+Researched: 2026-12-11 for this section.
+
+- Where a writer cannot be told to close and reopen its log, trim in place: logrotate's `copytruncate` truncates "the original log file ... in place after creating a copy"; renaming leaves such a writer "writing (appending) to the previous log file forever". Its cost: "a very small time slice between copying the file and truncating it, so some logging data might be lost." man7.org/linux/man-pages/man8/logrotate.8.html [standard or field body]
+- In-place trimming is safe only for writers holding `O_APPEND`: "the file offset shall be set to the end of the file prior to each write", atomically. pubs.opengroup.org/onlinepubs/9799919799/functions/write.html [standard or field body]; man7.org/linux/man-pages/man2/open.2.html [standard or field body]
+- A writer without `O_APPEND` keeps its old offset across a truncate ("The file offset is not changed"), and its next write leaves a gap that "reads as null bytes". man7.org/linux/man-pages/man2/truncate.2.html [standard or field body]
+- Thus: keep the newest bytes, cut at a newline, rewrite them at offset 0 and `ftruncate` to their length; stat first and read only an over-cap file. Lines appended between the read and the truncate are lost, the same window copytruncate names. `scripts/lib/log-trim.mts`, #7438.
 
 ## A caught condition on the normal path versus a fault
 

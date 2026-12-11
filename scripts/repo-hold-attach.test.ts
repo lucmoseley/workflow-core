@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildLiveEnv } from "./lib/agents-stop-fake.ts";
 import { stubGhScript } from "./lib/gh-stub.ts";
 import { buildToolCall, runCore } from "./lib/guard-core-testkit.ts";
 import { parseHoldId } from "./lib/repo-hold-fixture.ts";
@@ -60,14 +61,34 @@ const buildEnding = (attachOutput: string) =>
 		.replaceAll("#<yours>", "#31")
 		.trimEnd()}`;
 
-const stop = (guard: string, message: string, job = attacher) =>
+const stop = (
+	guard: string,
+	message: string,
+	job = attacher,
+	env: NodeJS.ProcessEnv = {},
+) =>
 	readStopGuardReason(guard, {
 		dir,
 		sid: SID,
 		message,
 		job,
-		env: { WFC_GH: gh, WFC_REFILL_DIR: store },
+		env: { WFC_GH: gh, WFC_REFILL_DIR: store, ...env },
 	});
+
+const claimAs = (n: number, session: string) => {
+	const claimed = runInProcess(ARBITER, ["claim-issue", String(n)], {
+		cwd: dir,
+		env: {
+			...process.env,
+			CLAUDE_CONFIG_DIR: path.join(dir, "config"),
+			CLAUDE_PROJECT_DIR: dir,
+			WFC_REPO_ROOT: dir,
+			CLAUDE_CODE_SESSION_ID: session,
+		},
+		stdin: "",
+	});
+	expect(claimed.status, claimed.stderr).toBe(0);
+};
 
 const readCalls = () => {
 	const at = path.join(dir, "calls");
@@ -118,18 +139,7 @@ beforeEach(() => {
 	fs.writeFileSync(path.join(dir, "round.md"), `${ROUND}\n`);
 	vi.stubEnv("WFC_REFILL_DIR", store);
 	serve();
-	const claimed = runInProcess(ARBITER, ["claim-issue", "31"], {
-		cwd: dir,
-		env: {
-			...process.env,
-			CLAUDE_CONFIG_DIR: path.join(dir, "config"),
-			CLAUDE_PROJECT_DIR: dir,
-			WFC_REPO_ROOT: dir,
-			CLAUDE_CODE_SESSION_ID: SID,
-		},
-		stdin: "",
-	});
-	expect(claimed.status, claimed.stderr).toBe(0);
+	claimAs(31, SID);
 });
 
 afterEach(() => {
@@ -191,6 +201,24 @@ describe("an attached session's ending", () => {
 		const unclaimed = parked.replaceAll("#31", "#40");
 
 		expect(stop(INVENTORY, unclaimed)).toContain("claim-issue.js");
+	});
+
+	it("is refused on a ticket only a dead session claims, naming the claim", () => {
+		claimAs(40, "session-c");
+		const unclaimed = parked.replaceAll("#31", "#40");
+
+		expect(
+			stop(INVENTORY, unclaimed, attacher, buildLiveEnv(dir, SID)),
+		).toContain("claim-issue.js");
+	});
+
+	it("passes on a ticket a live session other than this one claims, the collision being the holder's (#7485)", () => {
+		claimAs(40, "session-c");
+		const collided = parked.replaceAll("#31", "#40");
+
+		expect(
+			stop(INVENTORY, collided, attacher, buildLiveEnv(dir, SID, "session-c")),
+		).toBe("");
 	});
 
 	it("is refused where it also puts a decision by letter", () => {

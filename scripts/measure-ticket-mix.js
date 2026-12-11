@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { parseOrCode } = require("./lib/cli-args");
 const { errMessage } = require("./lib/check");
 const { worktreeRoot } = require("./lib/host-root");
+const { readJson } = require("./lib/file-read.js");
 const { readJsonl } = require("./lib/jsonl.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { asObject, isStringRecord } = require("./lib/json-shape.mts");
@@ -23,13 +23,10 @@ const CONSTANTS = /** @type {const} */ ({
 	TREND_POINTS: 6,
 	PARETO_SHARE: 0.8,
 	PARETO_MAX: 3,
-	FLIP_RUNS: 4,
 	TEMPLATES_SHOWN: 30,
 });
 
 const DEFAULT_KINDS = "docs/data/ticket-kinds.json";
-const DROP_BAR =
-	"fewer than 2 of the tickets it filed closed with a landed commit";
 
 const MASKS = /** @type {const} */ ([
 	[/\b[\w.-]+\/[\w.-]+#\d+\b|#\d+\b/g, "<issue>"],
@@ -47,13 +44,12 @@ const MASKS = /** @type {const} */ ([
 
 const USAGE = `usage: node ${scriptPath("measure-ticket-mix.js")} --issues <owner/name>=<file> [--issues ...]
     --week-start <iso> --week-end <iso> [--runs <file>] [--kinds <file>]
-    [--assigned <file>] [--this-run] [--json]
+    [--assigned <file>] [--json]
   --issues      one repo's tracker snapshot (gh issue list --json ...,createdAt); repeat per repo
   --week-start  first instant of the week; --week-end the instant after its last
   --runs        the run record (default ${RUN_RECORD})
   --kinds       the kept list of kinds (default ${DEFAULT_KINDS})
   --assigned    the model's assignment {"<owner/name>#<n>": "<kind id>"}: adds the triggers
-  --this-run    count this run toward the flip check
   --json        print the report as JSON`;
 
 /**
@@ -74,14 +70,14 @@ class ReadFailure extends Error {}
  * @param {string} what
  * @returns {unknown}
  */
-function readJson(file, what) {
-	try {
-		return JSON.parse(fs.readFileSync(file, "utf8"));
-	} catch (e) {
-		throw new ReadFailure(`${what} ${file} will not read: ${errMessage(e)}`, {
-			cause: e,
-		});
-	}
+function jsonOrFail(file, what) {
+	const got = readJson(file);
+	if (got.state === "read") return got.data;
+	if (got.state === "absent")
+		throw new ReadFailure(`${what} will not read: absent`);
+	throw new ReadFailure(`${what} will not read: ${got.message}`, {
+		cause: got.error,
+	});
 }
 
 /**
@@ -182,6 +178,28 @@ const isoMs = (s) =>
 	/^\d{4}-\d{2}-\d{2}/.test(s) ? Date.parse(s) : Number.NaN;
 
 /**
+ * @param {string} repo
+ * @param {string} file
+ * @returns {Issue[]}
+ */
+function readSnapshot(repo, file) {
+	const data = jsonOrFail(file, `the ${repo} snapshot ${file}`);
+	if (!Array.isArray(data))
+		throw new ReadFailure(
+			`the ${repo} snapshot ${file} is not a JSON array of issues`,
+		);
+	const issues = /** @type {Issue[]} */ (data);
+	const undated = issues.filter(
+		(i) => typeof i.createdAt !== "string" || Number.isNaN(isoMs(i.createdAt)),
+	);
+	if (undated.length > 0)
+		throw new ReadFailure(
+			`the ${repo} snapshot ${file} has ${undated.length} issue(s) with no readable createdAt (first #${undated[0]?.number}); re-take it with createdAt in --json`,
+		);
+	return issues;
+}
+
+/**
  * @param {Snapshot[]} snapshots
  * @param {{start: number, end: number}} week
  * @returns {{ref: string, repo: string, issue: Issue}[]}
@@ -189,34 +207,19 @@ const isoMs = (s) =>
 function readWeek(snapshots, week) {
 	/** @type {{ref: string, repo: string, issue: Issue}[]} */
 	const out = [];
-	for (const { repo, file } of snapshots) {
-		const data = readJson(file, `the ${repo} snapshot`);
-		if (!Array.isArray(data))
-			throw new ReadFailure(
-				`the ${repo} snapshot ${file} is not a JSON array of issues`,
-			);
-		const issues = /** @type {Issue[]} */ (data);
-		const undated = issues.filter(
-			(i) =>
-				typeof i.createdAt !== "string" || Number.isNaN(isoMs(i.createdAt)),
-		);
-		if (undated.length > 0)
-			throw new ReadFailure(
-				`the ${repo} snapshot ${file} has ${undated.length} issue(s) with no readable createdAt (first #${undated[0]?.number}); re-take it with createdAt in --json`,
-			);
-		for (const issue of issues) {
+	for (const { repo, file } of snapshots)
+		for (const issue of readSnapshot(repo, file)) {
 			const at = isoMs(/** @type {string} */ (issue.createdAt));
 			if (at >= week.start && at < week.end)
 				out.push({ ref: `${repo}#${issue.number}`, repo, issue });
 		}
-	}
 	return out;
 }
 
 /**
  * @param {string} file
  * @param {number} weekStart
- * @returns {{prior: RunPoint[], stepRuns: number, bad: string[]}}
+ * @returns {{prior: RunPoint[], bad: string[]}}
  */
 function readRuns(file, weekStart) {
 	let log;
@@ -237,7 +240,6 @@ function readRuns(file, weekStart) {
 	];
 	/** @type {RunPoint[]} */
 	const prior = [];
-	let stepRuns = 0;
 	for (const { row, line } of log.entries) {
 		const read = readRunLine(row);
 		if (read === "no week") {
@@ -246,27 +248,25 @@ function readRuns(file, weekStart) {
 			);
 			continue;
 		}
-		if (!read) continue;
-		if (read.step) stepRuns += 1;
-		if (read.point && read.point.start < weekStart) prior.push(read.point);
+		if (read && read.start < weekStart) prior.push(read);
 	}
 	prior.sort((a, b) => a.start - b.start);
-	return { prior, stepRuns, bad };
+	return { prior, bad };
 }
 
 /**
  * @param {Record<string, unknown>} line
- * @returns {{step: boolean, point: RunPoint | null} | null | "no week"}
+ * @returns {RunPoint | null | "no week"}
  */
 function readRunLine(line) {
 	if (line.mode !== "weekly") return null;
 	const step = asObject(line.ticketMixStep);
 	const kinds = parsePointKinds(line.kinds);
 	const total = typeof step?.total === "number" ? step.total : null;
-	if (!kinds && total === null) return { step: Boolean(step), point: null };
+	if (!kinds && total === null) return null;
 	const start = isoMs(String(asObject(line.week)?.start ?? ""));
 	if (Number.isNaN(start)) return "no week";
-	return { step: Boolean(step), point: { start, kinds, total } };
+	return { start, kinds, total };
 }
 
 /** @param {unknown} v @returns {number | undefined} */
@@ -292,7 +292,7 @@ function parsePointKinds(v) {
  * @returns {Kind[]}
  */
 function readKinds(file) {
-	const data = readJson(file, "the kept list of kinds");
+	const data = jsonOrFail(file, `the kept list of kinds ${file}`);
 	if (
 		!Array.isArray(data) ||
 		data.some((k) => typeof k?.id !== "string" || !k.id)
@@ -308,7 +308,7 @@ function readKinds(file) {
  * @returns {Record<string, string>}
  */
 function readAssigned(file) {
-	const data = readJson(file, "the assignment");
+	const data = jsonOrFail(file, `the assignment ${file}`);
 	if (!isStringRecord(data))
 		throw new ReadFailure(
 			`the assignment ${file} is not an object of "<owner/name>#<n>": "<kind id>"`,
@@ -368,7 +368,7 @@ function direction(series) {
  * @typedef {{ start: number, end: number, startIso: string, endIso: string }} Week
  * @typedef {{ repo: string, file: string }} Snapshot
  * @typedef {{ issues: Snapshot[], week: Week, runs: string, kinds: string,
- *   assigned: string | null, thisRun: boolean }} Options
+ *   assigned: string | null }} Options
  */
 
 /**
@@ -376,7 +376,7 @@ function direction(series) {
  */
 function buildReport(o) {
 	const week = readWeek(o.issues, o.week);
-	const { prior, stepRuns, bad } = readRuns(o.runs, o.week.start);
+	const { prior, bad } = readRuns(o.runs, o.week.start);
 	const kinds = readKinds(o.kinds);
 	const assigned = o.assigned === null ? null : readAssigned(o.assigned);
 	const total = week.length;
@@ -403,7 +403,6 @@ function buildReport(o) {
 		};
 	});
 
-	const runs = stepRuns + (o.thisRun ? 1 : 0);
 	const report = {
 		week: { start: o.week.startIso, end: o.week.endIso },
 		total,
@@ -423,7 +422,6 @@ function buildReport(o) {
 			points,
 			limits,
 		})),
-		flip: { runs, due: runs >= CONSTANTS.FLIP_RUNS, bar: DROP_BAR },
 		badRunLines: bad,
 		/** @type {ReturnType<typeof buildTriggers> | null} */
 		triggers: null,
@@ -653,10 +651,6 @@ function render(r) {
 			);
 		out.push(`Run line kinds: ${JSON.stringify(t.runLine.kinds)}`);
 	}
-	out.push(
-		"",
-		`Flip check: ${r.flip.runs} of ${CONSTANTS.FLIP_RUNS} weekly runs with the step — ${r.flip.due ? "DUE" : "not due"}; drops to on-demand if ${r.flip.bar}.`,
-	);
 	return `${out.join("\n")}\n`;
 }
 
@@ -693,7 +687,6 @@ function main(argv) {
 			"--runs": "value",
 			"--kinds": "value",
 			"--assigned": "value",
-			"--this-run": "boolean",
 			"--json": "boolean",
 		},
 	});
@@ -734,7 +727,6 @@ function main(argv) {
 			runs: file("--runs", RUN_RECORD),
 			kinds: file("--kinds", DEFAULT_KINDS),
 			assigned: typeof assigned === "string" ? path.resolve(assigned) : null,
-			thisRun: parsed.flags["--this-run"] === true,
 		});
 	} catch (e) {
 		if (!(e instanceof ReadFailure)) throw e;

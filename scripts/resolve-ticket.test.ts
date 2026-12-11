@@ -834,6 +834,12 @@ describe("refusals, all before any write", () => {
 
 	it.each([
 		["no decision line", [] as string[], "--decision"],
+		// #7471
+		[
+			"a decision line that is only its own #534 prefix",
+			["--decision", "#534 —"],
+			'--decision "<one-line gist>" is required',
+		],
 		[
 			"a multi-line decision line",
 			["--decision", "one\ntwo"],
@@ -855,7 +861,7 @@ describe("refusals, all before any write", () => {
 		const r = run(["--no-such-flag", "one call resolves"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("unexpected argument '--no-such-flag'");
-		expect(r.stderr).toContain('--decision "<one line>"');
+		expect(r.stderr).toContain('--decision "<gist>"');
 		untouched();
 	});
 
@@ -1515,14 +1521,26 @@ describe("the gated issues a close names (#6539)", () => {
 		]);
 
 	it("prints the gated sibling its parent's body names, with its gate line, and not one left unnamed", () => {
-		setUp({ map: `${MAP}\nThe pages' layout is #385's.\n` });
+		setUp({
+			parentLabels: ["kind:spec"],
+			map: "The pages' layout is #385's.\n",
+		});
 		putOpen();
-		const r = run(DECISION);
+		const r = run([]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("GATES TO RE-JUDGE — #534's close names 1");
 		expect(r.stdout).toContain("#385  Widen two reference pages");
 		expect(r.stdout).toContain(Gate);
 		expect(r.stdout).not.toContain("#400");
+	});
+
+	it("prints no gate a wayfinder:map parent's body names, whose list names most of its children (#7473)", () => {
+		setUp({ map: `${MAP}\nThe pages' layout is #385's.\n` });
+		putOpen();
+		const r = run(DECISION);
+		expect(r.status).toBe(0);
+		expect(r.stdout).not.toContain("GATES TO RE-JUDGE");
+		expect(r.stdout).not.toContain("#385");
 	});
 
 	it("prints the gated issue its resolution comment names", () => {
@@ -1533,9 +1551,9 @@ describe("the gated issues a close names (#6539)", () => {
 	});
 
 	it("warns and still closes where the open issues cannot be read", () => {
-		setUp({ map: `${MAP}\n#385\n` });
+		setUp({ parentLabels: ["kind:spec"], map: "#385\n" });
 		put("open-fail", "");
-		const r = run(DECISION);
+		const r = run([]);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
 			"#534 is closed, but the open gated issues it names were not read",
@@ -1640,5 +1658,27 @@ describe("the **Compactions:** line", () => {
 		expect(lastPosted()).toBe(
 			`${quoted.trimEnd()}\n\n**Compactions:** 1 (session ${ME})\n`,
 		);
+	});
+});
+
+describe("the founder's-words conditions (#7409)", () => {
+	const wordsBody = `${BODY}\n## T's words\n\n> Make it blue\n`;
+
+	it("refuses a close of a ticket quoting the founder with no Conditions block, writing nothing", () => {
+		setUp({ body: wordsBody, parentLabels: null });
+		const r = run([]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("has no **Conditions:** block");
+		untouched();
+	});
+
+	it("closes one whose Conditions block gives each condition its evidence", () => {
+		setUp({ body: wordsBody, parentLabels: null });
+		const r = run(
+			[],
+			`${COMMENT}\n**Conditions:**\n- "Make it blue" — \`colour: blue\`\n`,
+		);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
 	});
 });

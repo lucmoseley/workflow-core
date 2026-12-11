@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
-import { braced } from "./shell-expansion-testkit.ts";
-import type { GitWalkOpts } from "./shell-parse.js";
+import { braced } from "./shell-braced.mts";
+import type { GitWalkOpts, GitWalkPorts } from "./shell-parse.js";
 import { asWritten, parseCommand, walkGit } from "./shell-parse.js";
 import type { GitWalkRun } from "./shell-parse-testkit.ts";
 import {
@@ -215,6 +215,9 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 		[`D=${WORKTREE}; bash -c '${dashC}'`, "logged"],
 		[`${exportD} bash -c 'D=${SHARED}; ${dashC}'`, SHARED],
 		[`${exportD} bash -c 'unset D; ${dashC}'`, "logged"],
+		[`${exportD} bash -c '${dashC}; D=${SHARED}'`, WORKTREE],
+		[`${exportD} bash -c 'cd "$D"; git push; D=${SHARED}'`, WORKTREE],
+		[`${exportD} bash -c 'D=${SHARED} ${dashC}'`, WORKTREE],
 		[`${exportGitDir} bash -c 'GIT_DIR=/z; git push'`, "logged"],
 		[`${exportGitDir} bash -c 'unset GIT_DIR; git push'`, "logged"],
 		[`${exportGitDir} bash -c 'f() { unset GIT_DIR; }; git push'`, "logged"],
@@ -234,6 +237,70 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 			expect(pushTreeOrLogged(command)).toBe(tree);
 		},
 	);
+
+	it.each([
+		[
+			`${exportD} bash -c 'while true; do ${dashC}; D=${SHARED}; done'`,
+			"logged",
+		],
+		[`${exportD} bash -c 'while ${dashC}; do D=${SHARED}; done'`, "logged"],
+		[`${exportD} bash -c 'f() { ${dashC}; }; D=${SHARED}; f'`, "logged"],
+		[`${exportD} bash -c 'D=${SHARED} GIT_DIR=$D/.git git push'`, "logged"],
+		[
+			`${exportD} bash -c 'D=${SHARED} bash -c "git -C \\"\\$D\\" push"'`,
+			SHARED,
+		],
+		[`${exportD} bash -c 'read D; bash -c "git -C \\"\\$D\\" push"'`, "logged"],
+		[
+			`${exportD} bash -c 'f() { D=${SHARED}; }; f; bash -c "git -C \\"\\$D\\" push"'`,
+			"logged",
+		],
+		[`${exportD} bash -c "git -C \\"\\$D\\" push; echo $((D=7))"`, "logged"],
+		[
+			`${exportD} bash -c 'for D in ${SHARED}; do bash -c "git -C \\"\\$D\\" push"; done'`,
+			"logged",
+		],
+	])(
+		"never reads the outer value where a script write may reach the read (#7494): %s",
+		(command, tree) => {
+			expect(pushTreeOrLogged(command)).toBe(tree);
+		},
+	);
+
+	it.each([
+		`${exportGitDir} GIT_DIR=/x export -n GIT_DIR; cd ${ELSEWHERE}; git push`,
+		`${exportGitDir} GIT_DIR=/x unset GIT_DIR; git push`,
+		`${exportGitDir} GIT_DIR=/x declare +x GIT_DIR; git push`,
+	])(
+		"keeps a name exported where its drop carries its prefix assignment, unlike a bare export -n GIT_DIR (#7491): %s",
+		(command) => {
+			expect(pushTreeOrLogged(command)).toBe(WORKTREE);
+		},
+	);
+
+	it.each([
+		`export GIT_DIR=/x; GIT_DIR=/y export -n GIT_DIR=${WORKTREE}/.git; git push`,
+		`${exportGitDir} GIT_DIR=/y declare +x GIT_DIR=/x; git push`,
+	])(
+		"keeps an export -n NAME=v's value under a prefix of NAME, and the earlier value under declare +x NAME=v (#7491): %s",
+		(command) => {
+			expect(pushTreeOrLogged(command)).toBe(WORKTREE);
+		},
+	);
+
+	it("drops a name a bare export -n takes back, the pair of the prefixed drop (#7491)", () => {
+		expect(
+			pushTreeOrLogged(`${exportGitDir} export -n GIT_DIR; git push`),
+		).toBe(SHARED);
+	});
+
+	it("leaves a doubted export doubted where a prefixed export -n gives a value (#7491)", () => {
+		expect(
+			pushTreeOrLogged(
+				`c || export GIT_DIR=/x; GIT_DIR=/y export -n GIT_DIR=${WORKTREE}/.git; git push`,
+			),
+		).toBe("logged");
+	});
 });
 
 describe("the unresolved-tree record's fourth field (#320)", () => {
@@ -281,7 +348,7 @@ describe("the unresolved-tree record's fourth field (#320)", () => {
 		["escaped outside every quote", "echo \\\x01QSTR\x010\x01 'x'"],
 		["in a quote that never closes", "echo 'x' \"\x01QSTR\x010\x01"],
 	])("gives back a sentinel typed %s as typed (#4278)", (_where, command) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		expect(asWritten(parsed.masked, parsed.spans)).toBe(command);
 	});
 
@@ -295,7 +362,7 @@ describe("the unresolved-tree record's fourth field (#320)", () => {
 
 	it("reads a word holding a typed sentinel byte as that byte (#4278)", () => {
 		const command = "echo a\x01QSTR\x010\x01b 'x'";
-		const { spans } = parseCommand(command, [], {});
+		const { spans } = parseCommand(command, {});
 		expect(
 			walkMap(command, (c) => literal(c.words[1] ?? "", spans).text),
 		).toEqual(["a\x01QSTR\x010\x01b"]);
@@ -505,7 +572,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 			const command = 'git -C "$UNSET_325" checkout x';
 			let inner: GitWalkRun | undefined;
 			walkGit(
-				parseCommand(command, [], {}),
+				parseCommand(command, {}),
 				() => {
 					inner = walkGitRun(command, { scope });
 				},
@@ -734,11 +801,57 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 		},
 	);
 
+	it.each([
+		`g() { git checkout x; }; export GIT_DIR=${WORKTREE}/.git; g`,
+		`f() { export GIT_DIR=${WORKTREE}/.git; }; g() { git checkout x; }; f; g`,
+		"g() { git checkout x; }; read GIT_DIR; g",
+		"g() { git checkout x; }; . f; g",
+		`g() { git checkout x; }; eval "$X"; g`,
+		`g() { git checkout x; }; export "$N=${WORKTREE}/.git"; g`,
+		"g() { git checkout x; }; read $V; g",
+		`g() { git checkout x; }; GIT_DIR=${WORKTREE}/.git g`,
+		`for i in 1 2; do git checkout x; export GIT_DIR=${WORKTREE}/.git; done`,
+	])(
+		"doubts a body's git env, with no replay port, where it may change before a call: %s (#7496)",
+		(command) => {
+			const run = walkGitRun(command, { scope: "repo" });
+			expect(run.calls.map((c) => c.tree)).toEqual([SHARED]);
+			expect(run.logged).toHaveLength(1);
+		},
+	);
+
+	it("settles a body's own git env export over the definition's doubt (#7496)", () => {
+		expect(
+			trees(
+				`g() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; export GIT_DIR=/z/.git; g`,
+			),
+		).toEqual([WORKTREE, SHARED]);
+	});
+
+	it("keeps the definition's git env doubt out of the body's moves, so a call re-doubts nothing the body leaves alone (#7496)", () => {
+		const judged = (ports: Partial<GitWalkPorts>) =>
+			walkGitWith(
+				`g() { git checkout x; }; eval "export GIT_DIR=${WORKTREE}/.git"; g; git checkout y`,
+				{ scope: "repo", strict: true },
+				ports,
+			).calls.map((c) => c.tree);
+		expect(judged({})).toEqual(["", SHARED, WORKTREE, SHARED]);
+		expect(judged(replayPorts(true))).toEqual([
+			"",
+			SHARED,
+			WORKTREE,
+			SHARED,
+			WORKTREE,
+			SHARED,
+		]);
+	});
+
+	const replayed = (command: string) =>
+		walkGitWith(command, { scope: "repo" }, replayPorts(true)).calls.map(
+			(c) => c.tree,
+		);
+
 	it("settles a function body's or loop's export on each replay as it settles a like assignment there (#7247)", () => {
-		const replayed = (command: string) =>
-			walkGitWith(command, { scope: "repo" }, replayPorts(true)).calls.map(
-				(c) => c.tree,
-			);
 		expect(
 			replayed(
 				`f() { export GIT_DIR=${WORKTREE}/.git; git checkout x; }; f; f`,
@@ -754,6 +867,37 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			expect(
 				replayed(`for i in 1 2; do git checkout x; ${move}; done`),
 			).toEqual([SHARED, SHARED, WORKTREE, SHARED]);
+	});
+
+	it.each([
+		`export GIT_DIR=${WORKTREE}/.git & git checkout x`,
+		`c || export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+		`if c; then export GIT_DIR=${WORKTREE}/.git; fi; git checkout x`,
+		`d=${WORKTREE}/.git & GIT_DIR=$d git checkout x`,
+		`c || d=${WORKTREE}/.git; GIT_DIR=$d git checkout x`,
+		`if c; then d=${WORKTREE}/.git; fi; GIT_DIR=$d git checkout x`,
+		`{ export GIT_DIR=${WORKTREE}/.git; } & git checkout x`,
+		`{ export GIT_DIR=${WORKTREE}/.git; } | c; git checkout x`,
+		`{ d=${WORKTREE}/.git; } & GIT_DIR=$d git checkout x`,
+		`{ d=${WORKTREE}/.git; } | c; GIT_DIR=$d git checkout x`,
+	])(
+		"keeps the &, ||, if and pipe doubt on a replay of a function body or loop, where a sure write settles (#7247): %s (#7490)",
+		(body) => {
+			expect(replayed(`f() { ${body}; }; f`)).toEqual([SHARED, SHARED]);
+			expect(replayed(`for i in 1 2; do ${body}; done`)).toEqual([
+				SHARED,
+				SHARED,
+				SHARED,
+			]);
+		},
+	);
+
+	it("settles a brace group's write that opens a function body on each replay (#7490)", () => {
+		expect(
+			replayed(
+				`f() { { export GIT_DIR=${WORKTREE}/.git; }; git checkout x; }; f`,
+			),
+		).toEqual([WORKTREE, SHARED, WORKTREE, SHARED]);
 	});
 
 	const judgedBareAndInC = (command: string) =>

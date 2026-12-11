@@ -481,7 +481,7 @@ describe("prune", () => {
 
 	it("sweeps a scratch file a crash left behind", () => {
 		put(1, "one");
-		const orphan = path.join(cacheDir(root), "2.json.999.tmp");
+		const orphan = path.join(cacheDir(root), ".2.json.999.0a1b2c3d.tmp");
 		fs.writeFileSync(orphan, "half a write");
 		prune(root, [1]);
 		expect(fs.existsSync(orphan)).toBe(false);

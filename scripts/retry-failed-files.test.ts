@@ -23,6 +23,7 @@ fs.appendFileSync("ran.log", files.join(" ") + "\\n");
 const out = process.env.WFC_VITEST_JSON;
 if (out) fs.writeFileSync(out, JSON.stringify({ testResults: files.map((f) => ({
 	name: path.resolve(f), status: failing.includes(f) ? "failed" : "passed" })) }));
+if (process.env.STUB_SIGNAL) process.kill(process.pid, process.env.STUB_SIGNAL);
 if (process.env.STUB_EXIT) process.exit(Number(process.env.STUB_EXIT));
 process.exit(files.some((f) => failing.includes(f)) ? 1 : 0);
 `;
@@ -51,13 +52,18 @@ function repo(failed: string[], under = ""): { root: string; report: string } {
 	return { root, report };
 }
 
-const run = (root: string, report: string, stubFail = "", stubExit = "") =>
+const run = (
+	root: string,
+	report: string,
+	stub: { fail?: string; exit?: string; signal?: string } = {},
+) =>
 	runInProcess(SCRIPT, [report], {
 		cwd: root,
 		env: {
 			...process.env,
-			STUB_FAIL: stubFail,
-			STUB_EXIT: stubExit,
+			STUB_FAIL: stub.fail ?? "",
+			STUB_EXIT: stub.exit ?? "",
+			STUB_SIGNAL: stub.signal ?? "",
 			WFC_VITEST_JSON: "",
 		},
 	});
@@ -76,7 +82,7 @@ it("re-runs only the failed files once, exiting 0 and naming none still failing 
 
 it("names only the files the retry failed again, exiting with the re-run's code", () => {
 	const { root, report } = repo(["a.test.ts", "b.test.ts"]);
-	const r = run(root, report, "b.test.ts");
+	const r = run(root, report, { fail: "b.test.ts" });
 	expect(r.status).toBe(1);
 	expect(r.stdout).toContain(
 		"retry-failed-files: cleared by one retry: a.test.ts\nretry-failed-files: still failing after one retry: b.test.ts",
@@ -98,11 +104,31 @@ it("re-runs a file an isolated worktree's report names by its path in this check
 
 it("names the first run's files still failing where the re-run fails naming no failure (#4560)", () => {
 	const { root, report } = repo(["a.test.ts"]);
-	const r = run(root, report, "", "1");
+	const r = run(root, report, { exit: "1" });
 	expect(r.status).toBe(1);
 	expect(r.stdout).toContain(
 		"retry-failed-files: still failing after one retry: a.test.ts",
 	);
+});
+
+it('judges no file where the re-run is killed, exiting with its 128+n code, beside "exiting with the re-run\'s code" (#7383)', () => {
+	const { root, report } = repo(["a.test.ts"]);
+	const r = run(root, report, { signal: "SIGKILL" });
+	expect(r.status).toBe(137);
+	expect(r.stderr).toContain(
+		"retry-failed-files: the retry ended on signal 9 (exit 137), so it judged no file.",
+	);
+	expect(r.stdout).not.toContain("still failing after one retry");
+});
+
+it("judges no file where the re-run was refused before the suite ran, exiting 75 (#7383)", () => {
+	const { root, report } = repo(["a.test.ts"]);
+	const r = run(root, report, { exit: "75" });
+	expect(r.status).toBe(75);
+	expect(r.stderr).toContain(
+		"retry-failed-files: the retry exited 75, refused before the suite ran, so it judged no file.",
+	);
+	expect(r.stdout).not.toContain("still failing after one retry");
 });
 
 it("re-runs nothing where the report marks no file failed, saying so", () => {

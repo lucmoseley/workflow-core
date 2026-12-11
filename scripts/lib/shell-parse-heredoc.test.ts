@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { parseCommand, placeSegments } from "./shell-parse.js";
 import {
 	checkouts,
@@ -17,7 +17,7 @@ import { QUOTED, SCOPE_MARK, SENTINEL_BYTE } from "./shell-words.js";
 
 describe("heredoc openers (mantahostels#201)", () => {
 	const at = (command: string) => [
-		...parseCommand(command, [], {}).heredocLines.keys(),
+		...parseCommand(command, {}).heredocLines.keys(),
 	];
 
 	it.each([
@@ -47,7 +47,6 @@ describe("heredoc openers (mantahostels#201)", () => {
 		expect(
 			parseCommand(
 				'((cat <<EOF\n x) ; y)\nEOF\necho "a\nb" ; git push "c\nd"',
-				[],
 				{},
 			)
 				.segments.map((s) => s.trim())
@@ -67,11 +66,11 @@ describe("heredoc openers (mantahostels#201)", () => {
 	it("starts a body opened before multi-line arithmetic after the line it closes on (#6479)", () => {
 		const subject = "cat <<EOF; echo $((1 +\n 2)); touch M\nbody\nEOF";
 		expect(at(subject)).toEqual([2, 3]);
-		expect(parseCommand(subject, [], {}).segments.at(-1)).toBe(" touch M");
+		expect(parseCommand(subject, {}).segments.at(-1)).toBe(" touch M");
 		const twin =
 			"((cat <<EOF\n echo A) ; echo B)\nbody\nEOF\n((cat <<EOF\n+1))\ngit push";
 		expect(at(twin)).toEqual([2, 3]);
-		expect(parseCommand(twin, [], {}).segments.at(-1)).toBe("git push");
+		expect(parseCommand(twin, {}).segments.at(-1)).toBe("git push");
 	});
 
 	it("reads heredocs opened inside a plain subshell in the order they open (#6479)", () => {
@@ -83,7 +82,7 @@ describe("heredoc openers (mantahostels#201)", () => {
 	it("reads a process substitution's heredoc before the line's own, as $( does (#6479)", () => {
 		const subject = "cat <<A; cat <(cat <<B\nb\nB\n)\na\nA\ngit push";
 		expect(at(subject)).toEqual([1, 2, 4, 5]);
-		expect(parseCommand(subject, [], {}).segments.at(-1)).toBe("git push");
+		expect(parseCommand(subject, {}).segments.at(-1)).toBe("git push");
 	});
 
 	it("still opens one from a << outside any string", () => {
@@ -180,7 +179,6 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	it("gives each later body to its own opener past openers a backtick closes", () => {
 		const parsed = parseCommand(
 			"x=`cat <<A <<B\nhi\nA`; cat <<C\n$(git push)\nC\ngit status",
-			[],
 			{},
 		);
 		const at = parsed.segments.indexOf("git push");
@@ -230,7 +228,6 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		expect(
 			parseCommand(
 				'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<B\n$(git b)\nB\ngit status',
-				[],
 				{},
 			).segments,
 		).toEqual([
@@ -264,7 +261,6 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	it("gives no body to an opener the line reader read inside a quote (#6478)", () => {
 		const parsed = parseCommand(
 			'echo "a <<EOF\ngit push\n"; cat <<B\n$(git b)\nB\ngit status',
-			[],
 			{},
 		);
 		const at = parsed.segments.indexOf("git b");
@@ -279,7 +275,6 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 	it("walks a body whose opener a line kept on its own hides in a quote under that opener (#6478, #6520)", () => {
 		const parsed = parseCommand(
 			'x="$(cat <<EOF\n$(git a)\nEOF\n)"; cat <<A; echo "\ngit log\n"\n$(git z)\nA\ngit s',
-			[],
 			{},
 		);
 		const at = parsed.segments.indexOf("git z");
@@ -297,13 +292,23 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		).toEqual(["git a", "cat", "git status"]);
 	});
 
-	it("places the opener's own segment past the lifted body", () => {
-		const parsed = parseCommand("cat <<EOF\n$(git push)\nEOF", [], {});
+	it("places the lifted body's command in the body, and the opener's own segment on its line (#7455)", () => {
+		const parsed = parseCommand("cat <<EOF\n$(git push)\nEOF", {});
+		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+			null,
+			[12, 20],
+			null,
+			[0, 9],
+		]);
+	});
+
+	it("leaves a body unplaced whose typed text is not its read text (#7455)", () => {
+		const parsed = parseCommand("cat <<-EOF\n\t$(git push)\n\tEOF", {});
 		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
 			null,
 			null,
 			null,
-			[0, 9],
+			[0, 10],
 		]);
 	});
 });

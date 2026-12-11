@@ -450,6 +450,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 			rungMb: 2000,
 			climbMb: 0,
 			samples: 40,
+			perFileMb: 0,
 		};
 		const exits: unknown[][] = [];
 		await waitForGate({
@@ -479,6 +480,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 					bucket: "1",
 					p99Mb: 609,
 					samples: 683,
+					perFileMb: 0,
 				},
 			},
 			null,

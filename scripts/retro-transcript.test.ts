@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { API_PROMPT, IDLE_PROMPT, scriptPrompt } from "./lib/loop-prompts.js";
+import { noop } from "./lib/noop.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { buildBashCall } from "./lib/transcript-testkit.ts";
 
@@ -950,7 +951,7 @@ describe("output path from a linked worktree (#5424)", () => {
 	const log = () => sessionLog([KEPT[0]]);
 	const scratch = () => `${path.join(tree, ".claude/tmp")}${path.sep}`;
 	const envs = [
-		["no CLAUDE_PROJECT_DIR", () => undefined],
+		["no CLAUDE_PROJECT_DIR", noop],
 		["CLAUDE_PROJECT_DIR naming the worktree", () => tree],
 		["CLAUDE_PROJECT_DIR naming the main checkout", () => repo],
 	] as const;

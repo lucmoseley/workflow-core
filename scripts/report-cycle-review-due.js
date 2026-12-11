@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { buildLineRe } = require("./lib/marker-line.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { writeFd } = require("./lib/write-fd.js");
@@ -24,9 +25,12 @@ const AREA = "Strategy & Brand";
 
 const HEADING =
 	/^## Cycle (\d+) — (\d{4}-\d{2}-\d{2}) (?:→|->) (\d{4}-\d{2}-\d{2})\s*$/;
-const STATUS = /^\*\*Status:\*\*\s*(open|closed)\b/m;
-const PAUSED =
-	/^\*\*Paused:\*\* (\d{4}-\d{2}-\d{2}) — re-ask (\d{4}-\d{2}-\d{2}) — ((?:[\w.-]+(?:\/[\w.-]+)?)?#\d+ Q\d+)\s*$/;
+const STATUS = buildLineRe("Status", "(open|closed)\\b");
+const PAUSED = buildLineRe(
+	"Paused",
+	String.raw`(?<=\*\* )(\d{4}-\d{2}-\d{2}) — re-ask (\d{4}-\d{2}-\d{2}) — ((?:[\w.-]+(?:\/[\w.-]+)?)?#\d+ Q\d+)\s*$`,
+	"",
+);
 const PAUSED_SPELLING =
 	'"**Paused:** YYYY-MM-DD — re-ask YYYY-MM-DD — <owner>#<n> Q<k>"';
 

@@ -109,6 +109,7 @@ describe("a write it refuses", () => {
 		'flock /l -c "GH_REPO=anthropics/claude-code gh issue create --title x --body y"',
 		'flock /l -c "export GH_REPO=anthropics/claude-code; export GH_REPO; gh issue create --title x --body y"',
 		'flock /l -c "GH_REPO=anthropics/claude-code; export GH_REPO; gh issue create --title x --body y"',
+		"GH_REPO=anthropics/claude-code; gh issue create --title x",
 		'gh -R anthropics/claude-code issue create --title "x" --body "y"',
 		'gh --repo=anthropics/claude-code pr create --title "x" --body "y"',
 		'gh "--repo=anthropics/claude-code" issue create --title "x" --body "y"',
@@ -223,6 +224,79 @@ describe("a write naming no repo, run inside a clone", () => {
 		const at = clone("https://github.com/anthropics/claude-code.git");
 		expect(verdict(call, at)).toBe("deny");
 	});
+
+	it("refuses it where GH_REPO is assigned but never exported (#7355)", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(
+			readDenyReason("GH_REPO=me/x; gh issue create --title x", at),
+		).toContain("(anthropics/claude-code)");
+	});
+
+	it("refuses it where GH_REPO's export is taken back by declare +x (#7355)", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(
+			verdict(
+				"export GH_REPO=me/x; declare +x GH_REPO; gh issue create --title x",
+				at,
+			),
+		).toBe("deny");
+	});
+
+	it("lets an exported GH_REPO override the clone (#7355)", () => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(verdict("export GH_REPO=me/x; gh issue create --title x", at)).toBe(
+			"allow",
+		);
+		expect(faults).toEqual([]);
+	});
+
+	it.each([
+		"export GH_REPO=me/x; env -u GH_REPO gh issue create --title x",
+		"export GH_REPO=me/x; env --unset=GH_REPO gh issue create --title x",
+		"export GH_REPO=me/x; env -i gh issue create --title x",
+		"GH_REPO=me/x env -i gh issue create --title x",
+		"env GH_REPO=me/x env -u GH_REPO gh issue create --title x",
+		"export GH_REPO=me/x; env -u GH_REPO bash -c 'gh issue create --title x'",
+	])("refuses it where an env wrapper clears GH_REPO (#7525): %s", (call) => {
+		const at = clone("https://github.com/anthropics/claude-code.git");
+		expect(readDenyReason(call, at)).toContain("(anthropics/claude-code)");
+	});
+
+	it.each([
+		"env -i GH_REPO=me/x gh issue create --title x",
+		"export GH_REPO=me/x; env -u OTHER gh issue create --title x",
+		"export GH_REPO=me/x; sudo -E gh issue create --title x",
+		"export GH_REPO=me/x; sudo --preserve-env=GH_REPO gh issue create --title x",
+		"sudo GH_REPO=me/x gh issue create --title x",
+	])(
+		"lets a GH_REPO the env wrapper leaves set override the clone (#7525): %s",
+		(call) => {
+			const at = clone("https://github.com/anthropics/claude-code.git");
+			expect(verdict(call, at)).toBe("allow");
+			expect(faults).toEqual([]);
+		},
+	);
+
+	it.each([
+		'export GH_REPO=anthropics/claude-code; env -u "$X" gh issue create --title x',
+		"export GH_REPO=anthropics/claude-code; sudo gh issue create --title x",
+	])(
+		"still reads the shell's GH_REPO past a clear that may not reach it (#7525): %s",
+		(call) => {
+			expect(readDenyReason(call)).toContain("(anthropics/claude-code)");
+		},
+	);
+
+	it.each([
+		'export GH_REPO=me/x; env -u "$X" gh issue create --title x',
+		"export GH_REPO=me/x; sudo gh issue create --title x",
+	])(
+		"checks the clone past a clear that may reach GH_REPO (#7525): %s",
+		(call) => {
+			const at = clone("https://github.com/anthropics/claude-code.git");
+			expect(readDenyReason(call, at)).toContain("(anthropics/claude-code)");
+		},
+	);
 
 	it("follows a cd into the clone", () => {
 		const at = clone("git@github.com:anthropics/claude-code.git");

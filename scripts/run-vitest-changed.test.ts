@@ -692,6 +692,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				rungMb: 1750,
 				climbMb: 0,
 				samples: 683,
+				perFileMb: 0,
 			};
 			const ladder: PartAdmission = {
 				mode: "ladder",

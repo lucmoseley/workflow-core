@@ -66,6 +66,7 @@ const run = (
 		env: {
 			...process.env,
 			HOME: dir,
+			CLAUDE_CONFIG_DIR: path.join(dir, ".claude"),
 			WFC_MODEL_ROUTING: FIXTURE,
 			...env,
 		},
@@ -158,7 +159,12 @@ describe("the routed keys, judged against the routing file", () => {
 		fs.writeFileSync(docPath, doc({ theme: "dark" }));
 		fs.writeFileSync(livePath, JSON.stringify({ ...STANDARD, theme: "light" }));
 		const r = runInProcess(SCRIPT, ["--warn", docPath, livePath], {
-			env: { ...process.env, HOME: dir, WFC_MODEL_ROUTING: FIXTURE },
+			env: {
+				...process.env,
+				HOME: dir,
+				CLAUDE_CONFIG_DIR: path.join(dir, ".claude"),
+				WFC_MODEL_ROUTING: FIXTURE,
+			},
 		});
 		expect(r.status).toBe(0);
 		expect(`${r.stdout}${r.stderr}`).toMatch(/^WARN:/m);
@@ -422,6 +428,7 @@ describe("the snapshot path with no argument (#447)", () => {
 			env: {
 				...process.env,
 				HOME: dir,
+				CLAUDE_CONFIG_DIR: path.join(dir, ".claude"),
 				CLAUDE_PROJECT_DIR: dir,
 				WFC_MODEL_ROUTING: FIXTURE,
 			},

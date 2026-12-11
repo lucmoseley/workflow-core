@@ -2,6 +2,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { outlivingEnv, REPORT_OWNER, reportOwner } = require("./session-id.js");
 const { REAL_PROC } = require("./proc-root.mts");
 const { RUN_MS } = require("./repo-checks-run.js");
@@ -12,6 +13,7 @@ const {
 	systemdRun,
 } = require("./systemd-bins.js");
 const { writeFd } = require("./write-fd.js");
+const { envNumber } = require("./env-number.mts");
 
 const USER_SCOPE = ["--user", "--scope", "--quiet"];
 
@@ -88,8 +90,11 @@ function spawnOutliving(
  * @returns {number}
  */
 function tasksMax(env = process.env) {
-	const n = Number(env[TASKS_MAX_ENV]);
-	return Number.isInteger(n) && n > 0 && n < TASKS_MAX ? n : TASKS_MAX;
+	return envNumber(TASKS_MAX_ENV, TASKS_MAX, {
+		integer: true,
+		below: TASKS_MAX,
+		env,
+	});
 }
 
 /**
@@ -245,12 +250,12 @@ function armExitKill() {
 
 /** @param {string} unit @returns {string|null} */
 function dirOfUnit(unit) {
-	const { stdout } = spawnSync(
+	const { stdout } = spawnRaw(
 		systemctl(),
 		["--user", "show", "-p", "ControlGroup", "--value", `${unit}.scope`],
-		{ encoding: "utf8", timeout: MANAGER_TIMEOUT_MS },
+		{ timeout: MANAGER_TIMEOUT_MS },
 	);
-	const cgroup = (stdout ?? "").trim();
+	const cgroup = stdout.trim();
 	return cgroup ? path.join(CGROUP_ROOT, cgroup) : null;
 }
 

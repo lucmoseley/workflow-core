@@ -230,7 +230,7 @@ const expectFixFirst = (command: string, reason: string) => {
 			/^(?:Run instead|Run the command with this launch in place of its own): (.+?)(?: --)? --queue$/,
 		) ??
 		first.match(
-			/, then re-run(?: the command with this launch in place of its own)?: (.+) — a watcher never finishes, so no queue takes it\.$/,
+			/, then re-run(?: the command with this launch in place of its own)? — a watcher never finishes, so no queue takes it: (.+)$/,
 		) ??
 		first.match(
 			/^(?:Run instead|Run the command with this launch in place of its own): (?:[A-Za-z_]\w*=\S* )*node \S*queue-run\.js -- (.+)$/,
@@ -429,7 +429,7 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 
 	it("tells a watcher to free memory first, no queue taking one", () => {
 		expect(readDenyReason("npm run test:watch", 1000).split("\n")[0]).toMatch(
-			/^Reap finished sessions .* or wait for MemAvailable to reach ~3350 MB, then re-run: npm run test:watch/,
+			/^Reap finished sessions .* or wait for MemAvailable to reach ~3350 MB, then re-run — a watcher never finishes, so no queue takes it: npm run test:watch$/,
 		);
 	});
 
@@ -1441,6 +1441,26 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 				).toBe(`Run instead: ${fix}`);
 		});
 
+		it("fences a launch spanning lines, where `opens with the launch as typed` keeps a one-line launch inline (#7405)", () => {
+			for (const t of ['-t "a\nb"', "-t 'a \\\nb'"])
+				for (const [command, opener] of [
+					[`npm run test -- ${t}`, "Run instead:"],
+					[
+						`cd x && npm run test -- ${t} | tail -5`,
+						"Run the command with this launch in place of its own:",
+					],
+				]) {
+					const want = `${opener}\n\`\`\`\nnpm run test -- ${t} --queue\n\`\`\`\n`;
+					expect(
+						readDenyReason(command, 8000, NEIGHBOURS_AT_CAP).slice(
+							0,
+							want.length,
+						),
+						command,
+					).toBe(want);
+				}
+		});
+
 		it("tells a compound command to keep its other parts", () => {
 			expect(
 				readDenyReason(compound, 8000, NEIGHBOURS_AT_CAP).split("\n")[0],
@@ -1508,7 +1528,7 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 					"\n",
 				)[0],
 			).toBe(
-				"Wait for one to finish, then re-run: npm run test:watch — a watcher never finishes, so no queue takes it.",
+				"Wait for one to finish, then re-run — a watcher never finishes, so no queue takes it: npm run test:watch",
 			);
 		});
 
@@ -1613,6 +1633,15 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 		);
 	});
 
+	it("fences a queue-run.js launch spanning lines, where `offers an adopter's plain-vitest `test` queue-run.js, not the flag` keeps a one-line launch inline (#7405)", () => {
+		scripts("vitest run");
+		expect(
+			readDenyReason('npm run test -- -t "a\nb"', 8000, NEIGHBOURS_AT_CAP),
+		).toMatch(
+			/^Run instead:\n```\nnode scripts\/queue-run\.js -- npm run test -- -t "a\nb"\n```\n/,
+		);
+	});
+
 	it("exempts no `--queue` the plain script would refuse, and re-issues the launch through queue-run.js without it", () => {
 		scripts("vitest run");
 		expect(
@@ -1641,7 +1670,7 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 
 	it("gives a watcher the wait, not queue-run.js, whichever body its script has (#1927)", () => {
 		const wait =
-			"Wait for one to finish, then re-run: npm run test:watch — a watcher never finishes, so no queue takes it.";
+			"Wait for one to finish, then re-run — a watcher never finishes, so no queue takes it: npm run test:watch";
 		for (const body of [
 			"NODE_OPTIONS=--max-old-space-size=2048 vitest",
 			"node scripts/run-vitest.js --watch",
@@ -1663,9 +1692,22 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 				).split("\n")[0],
 				body,
 			).toBe(
-				"Wait for one to finish, then re-run the command with this launch in place of its own: npm run test:watch — a watcher never finishes, so no queue takes it.",
+				"Wait for one to finish, then re-run the command with this launch in place of its own — a watcher never finishes, so no queue takes it: npm run test:watch",
 			);
 		}
+	});
+
+	it("fences a watcher's launch spanning lines, the clause above the fence, where `gives a watcher the wait, not queue-run.js, whichever body its script has` keeps a one-line launch inline (#7570)", () => {
+		scripts("vitest", "test:watch");
+		expect(
+			readDenyReason(
+				'npm run test:watch -- -t "a\nb"',
+				8000,
+				NEIGHBOURS_AT_CAP,
+			),
+		).toMatch(
+			/^Wait for one to finish, then re-run — a watcher never finishes, so no queue takes it:\n```\nnpm run test:watch -- -t "a\nb"\n```\n/,
+		);
 	});
 
 	it("still offers the flag where the script reaches the runner through the resolver", () => {
@@ -2715,6 +2757,13 @@ describe("a bare `tsc` the type-check slot would hold is sent to `queue-run.js -
 		);
 	});
 
+	it("fences a launch spanning lines, where `%s beside a running `tsc` is denied, line one the wrapped form` keeps a one-line launch inline (#7405)", () => {
+		const { text } = judge('tsc --noEmit -p "a\nb"', ROOMY_MB, running);
+		expect(text).toMatch(
+			/^Run instead:\n```\nnode scripts\/queue-run\.js --tsc -- tsc --noEmit -p "a\nb"\n```\n/,
+		);
+	});
+
 	it("keeps the rest of a compound command", () => {
 		const { text } = judge("cd app && npx tsc --noEmit", ROOMY_MB, running);
 		expect(text.split("\n")[0]).toBe(
@@ -2897,6 +2946,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 	const Peak: Omit<PartPeak, "kind" | "sizedBy"> = {
 		p99Mb: 609,
 		samples: 683,
+		perFileMb: 0,
 		bucket: "1",
 	};
 	const PeakRung = rungMb(Peak.p99Mb);
@@ -2942,6 +2992,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 				rungMb: PeakRung,
 				climbMb: 0,
 				samples: Peak.samples,
+				perFileMb: Peak.perFileMb,
 			},
 		]);
 		const thin = run(Named, { partPeak: () => ({ peak: null }) });
@@ -2963,6 +3014,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 				bucket: "1",
 				p99Mb: 609,
 				samples: 683,
+				perFileMb: 0,
 			},
 		});
 		for (const figure of [
@@ -2992,7 +3044,7 @@ describe("judges a part-suite on its own measured peak (#5366)", () => {
 			peak: { sizedBy: "named", wrapperGapMb: 180 },
 		});
 		expect(text).toContain(
-			"charged 609 MB: the peak of 683 named runs of that size in 7 days, the higher of their p99 peak and the highest of the last 200, plus 180 MB its wrapper's median peak runs above theirs",
+			"charged 609 MB: the peak of 683 named runs of that size in 7 days, the higher of their p99 peak and the highest of the last 200, each of those raised 0 MB, the bucket's fitted peak per file, for every file this run has over its own (#7518), plus 180 MB its wrapper's median peak runs above theirs",
 		);
 	});
 

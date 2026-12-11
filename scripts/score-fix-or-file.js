@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // #5827, #5833
 
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { asObject } = require("./lib/json-shape.mts");
 const os = require("node:os");
 const path = require("node:path");
@@ -102,10 +103,9 @@ function jevAsk(question) {
 function claudeAsk(question, model) {
 	const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "fix-or-file-claude-"));
 	return async (message) => {
-		const res = spawnSync(claudeBin(), claudeArgs({ model }), {
+		const res = spawnRaw(claudeBin(), claudeArgs({ model }), {
 			cwd,
 			input: claudePrompt(question, message),
-			encoding: "utf8",
 			timeout: CLAUDE_MS,
 		});
 		if (res.error) throw res.error;
@@ -204,7 +204,7 @@ async function score() {
 		ask,
 	});
 	if (values.out)
-		fs.writeFileSync(
+		writeFileAtomic(
 			values.out,
 			`${scored.map((s) => JSON.stringify(s)).join("\n")}\n`,
 		);

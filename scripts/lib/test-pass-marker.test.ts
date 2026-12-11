@@ -1075,7 +1075,7 @@ describe("an admissible filtered run (mantahostels#2146, mantahostels#2207)", ()
 describe("why a full run was full (mantahostels#3207)", () => {
 	it("leaves isFullRun's verdict unaffected by the scope's full key", () => {
 		expect(
-			isFullRun(buildCertificate({ scope: buildFullScope({ full: "flag" }) })),
+			isFullRun(buildCertificate({ scope: buildFullScope({ full: true }) })),
 		).toBe(isFullRun(buildCertificate()));
 	});
 
@@ -1088,7 +1088,7 @@ describe("why a full run was full (mantahostels#3207)", () => {
 			modulesRun: 4,
 			fileFilters: ["scripts/lib/test-pass-marker.test.ts"],
 			admissible: true,
-			full: "flag",
+			full: true,
 		});
 		expect(isAdmissibleRun(buildCertificate({ scope }))).toBe(false);
 	});
@@ -1097,7 +1097,7 @@ describe("why a full run was full (mantahostels#3207)", () => {
 		expect(
 			isFullRun(
 				buildCertificate({
-					scope: buildFullScope({ admissible: true, full: "flag" }),
+					scope: buildFullScope({ admissible: true, full: true }),
 				}),
 			),
 		).toBe(true);

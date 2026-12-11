@@ -18,8 +18,10 @@ const { recordRun, JOB_PRUNE_MARKERS } = require("./lib/detached-run.js");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { fromEnv } = require("./lib/session-id.js");
 const { runProgram } = require("./lib/program-scope.js");
 const { caught, ignoreFailure } = require("./lib/caught.js");
+const { readText } = require("./lib/file-read.js");
 const { noop } = require("./lib/noop.js");
 const { envelope } = require("./lib/hook-envelope.js");
 const { readOwnPaths } = require("./lib/own-work.js");
@@ -30,7 +32,7 @@ const { appendRetained, DAY_MS } = require("./lib/retained-jsonl.js");
 function detachPrune() {
 	ignoreFailure(() => {
 		const { spawnOutliving } = require("./lib/user-scope.js");
-		const starter = require("./lib/session-id.js").fromEnv();
+		const starter = fromEnv();
 		const child = spawnOutliving(
 			process.execPath,
 			[__filename, "prune-markers", ...(starter ? ["--spare", starter] : [])],
@@ -60,6 +62,7 @@ const {
 	idNumber,
 	parseHighWaterMark,
 } = require("./lib/doc-map.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 // lucmoseley/mantahostels#411
 // lucmoseley/mantahostels#1960
@@ -1300,7 +1303,7 @@ const WAIT_ORACLE_EVERY_S = 30;
 const WAIT_CEILING_S = 30 * 60;
 
 // #540 guess
-const WAIT_POLL_S = Number(process.env.WFC_ARBITER_WAIT_POLL_S) || 2;
+const WAIT_POLL_S = envNumber("WFC_ARBITER_WAIT_POLL_S", 2);
 
 /**
  * @typedef {object} WaitRun
@@ -1600,20 +1603,19 @@ function readHighWaterMarkFor(rel) {
 		path.dirname(rel),
 		DATA_FILES.highWater,
 	);
-	try {
-		const mark = parseHighWaterMark(fs.readFileSync(file, "utf8"));
-		if (mark !== null) return mark;
+	const got = readText(file);
+	const mark = got.state === "read" ? parseHighWaterMark(got.data) : null;
+	if (mark !== null) return mark;
+	if (got.state === "read")
 		writeStderr(
 			`session-arbiter: ${file} holds no \`highWaterMark\`, so the id below may be one a removed entry held; check-doc-map.js will refuse it if so.\n`,
 		);
-	} catch (e) {
-		const { code, message } = caught(e);
+	else
 		writeStderr(
-			code === "ENOENT"
+			got.state === "absent"
 				? `session-arbiter: ${file} is missing, so the id below may be one a removed entry held, and check-doc-map.js reads the map BROKEN until it exists. ${HIGH_WATER_MARK_REMEDY}\n`
-				: `session-arbiter: ${file} could not be read (${code || message}), so the id below may be one a removed entry held; check-doc-map.js will refuse it if so.\n`,
+				: `session-arbiter: ${file} could not be read (${caught(got.error).code || got.message}), so the id below may be one a removed entry held; check-doc-map.js will refuse it if so.\n`,
 		);
-	}
 	return 0;
 }
 
@@ -1776,7 +1778,7 @@ function cmdPruneMarkers(detach, spare) {
 
 /** @param {string[]} argv */
 function main(argv) {
-	const sessionId = process.env.CLAUDE_CODE_SESSION_ID || "";
+	const sessionId = fromEnv() ?? "";
 	const [command] = argv;
 	if (command !== undefined && Object.hasOwn(PASS_THROUGH, command))
 		return passThrough(argv, sessionId);

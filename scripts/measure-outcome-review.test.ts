@@ -39,7 +39,7 @@ const emptyRepo = defineTemplate(emptyRepoTemplate);
 
 const serveGh = installGhStubServer(`const fs = require("node:fs");
 const path = require("node:path");
-const { issues, upstream, failingView, failingList, failingCommits, failingLog } = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "gh-fixture.json"), "utf8"));
+const { issues, upstream, failingView, failingList, failingCommits, failingLog, failingPaths } = JSON.parse(fs.readFileSync(path.join(env.GH_STUB_DIR, "gh-fixture.json"), "utf8"));
 const notFound = ${JSON.stringify(GH_NOT_FOUND)};
 const forbidden = ${JSON.stringify(FORBIDDEN)};
 const commitRow = ${JSON.stringify(COMMIT_ROW)};
@@ -49,8 +49,13 @@ const flag = (f) => argv[argv.indexOf(f) + 1];
 const inRepo = issues.filter((i) => (i.repo ?? ${JSON.stringify(TRACKER)}) === flag("--repo"));
 const created = (i) => i.createdAt ?? ${JSON.stringify(d(0))};
 const row = (i) => ({ number: i.number, title: i.title, body: i.body ?? "", createdAt: created(i), closedAt: i.closedAt ?? "", labels: (i.labels ?? []).map((name) => ({ name })), comments: (i.comments ?? []).map((body) => ({ body })) });
+const detail = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/commits\\/([0-9a-f]+)$/);
 const api = argv[0] === "api" && argv.find((a) => a.startsWith("repos/"))?.match(/^repos\\/([^/]+\\/[^/]+)\\/(commits|contents\\/[^?]+)\\?(.*)$/);
-if (api && api[2] === "commits") {
+if (detail && argv[2] === "--jq" && argv[3] === ".files[].filename") {
+  const c = (upstream.commits[detail[1]] ?? []).find((x) => x.sha === detail[2]);
+  if (!c || failingPaths.includes(c.sha)) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
+  out((c.files ?? ["scripts/fix.js"]).map((p) => p + "\\n").join(""));
+} else if (api && api[2] === "commits") {
   const q = new URLSearchParams(api[3]);
   if (q.get("since")) fs.appendFileSync(path.join(env.GH_STUB_DIR, "sinces"), api[1] + " " + q.get("since") + "\\n");
   if (api[1] === failingCommits) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
@@ -101,7 +106,10 @@ interface Issue {
 }
 
 interface Upstream {
-	commits: Record<string, { sha: string; at: string; message: string }[]>;
+	commits: Record<
+		string,
+		{ sha: string; at: string; message: string; files?: string[] }[]
+	>;
 	logs: Record<string, string>;
 }
 
@@ -120,11 +128,11 @@ function fixtureRepo(
 	const code = codeRepo ?? tracker;
 	upstream.commits[code] ??= [];
 	const main = upstream.commits[code];
-	const commit = (message: string, day: number) => {
+	const commit = (message: string, day: number, files?: string[]) => {
 		const sha = createHash("sha1")
 			.update(`${code} ${main.length} ${message}`)
 			.digest("hex");
-		main.push({ sha, at: d(day), message });
+		main.push({ sha, at: d(day), message, ...(files && { files }) });
 		return sha;
 	};
 	return {
@@ -175,7 +183,8 @@ function scratch() {
 		root,
 		seats,
 		issues,
-		commit: (message: string, day: number) => main.commit(message, day),
+		commit: (message: string, day: number, files?: string[]) =>
+			main.commit(message, day, files),
 		signatureLine: main.signatureLine,
 		adopter(name: string, tracker: string, codeRepo?: string) {
 			const repo = fixtureRepo(
@@ -240,11 +249,13 @@ function scratch() {
 			failingList = "",
 			failingCommits = "",
 			failingLog = "",
+			failingPaths = [],
 		}: {
 			failingView?: boolean;
 			failingList?: string;
 			failingCommits?: string;
 			failingLog?: string;
+			failingPaths?: string[];
 		} = {}) {
 			fs.writeFileSync(
 				path.join(home, "gh-fixture.json"),
@@ -255,6 +266,7 @@ function scratch() {
 					failingList,
 					failingCommits,
 					failingLog,
+					failingPaths,
 				}),
 			);
 			const { env } = serveGh(home);
@@ -331,6 +343,84 @@ describe("measure-outcome-review.js", () => {
 			fixAt: d(56),
 			why: `first reading from ${d(63).slice(0, 10)}`,
 		});
+	});
+
+	it("takes no commit touching only docs/data/ records as a finding's fix, and still takes one changing a data file code reads (#7374)", () => {
+		const f = scratch();
+		f.issues.push(
+			{ number: 1, title: "a" },
+			{ number: 2, title: "b" },
+			{ number: 3, title: "c" },
+			{ number: 4, title: "d" },
+		);
+		for (const n of [1, 2, 3, 4]) f.signatureLine(n);
+		const records = ["docs/data/outcome-signatures.jsonl"];
+		f.commit("Record #1's fault signature", FILED, records);
+		const fix = f.commit("Stop b (#2)", FIXED);
+		f.commit("Log #2's fault signature", FIXED + 5, [
+			...records,
+			"docs/data/claim-to-close-baseline-2026-12-01/rows.json",
+		]);
+		const input = f.commit("Price c's session (#3)", FIXED, [
+			"docs/data/session-cost-table.json",
+		]);
+		const mixed = f.commit("Stop d (#4)", FIXED, [
+			...records,
+			"scripts/fix.js",
+		]);
+		const { out } = f.run();
+		expect(outcome(out, 1)).toMatchObject({
+			verdict: "waiting",
+			fixSha: null,
+			why: "no commit on main cites it",
+		});
+		expect(outcome(out, 2)).toMatchObject({ fixSha: fix, fixAt: d(FIXED) });
+		expect(outcome(out, 3)).toMatchObject({ fixSha: input });
+		expect(outcome(out, 4)).toMatchObject({ fixSha: mixed });
+	});
+
+	it("takes a later commit changing only tests as a finding's fix only where no commit changing code cites it (#7532)", () => {
+		const f = scratch();
+		f.issues.push({ number: 1, title: "a" }, { number: 2, title: "b" });
+		for (const n of [1, 2]) f.signatureLine(n);
+		const fix = f.commit("Stop a (#1)", FIXED);
+		f.commit("Assert a's new wording (#1)", FIXED + 5, [
+			"scripts/fix.test.ts",
+			"scripts/lib/fix-testkit.ts",
+			"docs/data/outcome-signatures.jsonl",
+		]);
+		const flaky = f.commit("Steady b's test (#2)", FIXED, [
+			"scripts/lib/test_b.py",
+		]);
+		f.commit("Assert b again (#2)", FIXED - 2, ["scripts/b.test.ts"]);
+		const { out } = f.run();
+		expect(outcome(out, 1)).toMatchObject({ fixSha: fix, fixAt: d(FIXED) });
+		expect(outcome(out, 2)).toMatchObject({ fixSha: flaky });
+	});
+
+	it("holds a finding waiting, and its tracker's misses unread, and exits 1, where a citing commit's paths will not read (#7374)", () => {
+		const f = scratch();
+		f.issues.push(
+			{ number: 1, title: "a" },
+			{
+				number: 20,
+				title: "Lander loses a ref",
+				createdAt: d(50),
+				closedAt: d(56),
+				labels: ["bug"],
+			},
+		);
+		f.signatureLine(1);
+		const sha = f.commit("Record #1's fault signature", FILED, [
+			"docs/data/outcome-signatures.jsonl",
+		]);
+		const miss = f.commit("Keep the ref (#20)", 56);
+		const { status, out } = f.run({ failingPaths: [sha, miss] });
+		const why = `${TRACKER} ${sha.slice(0, 9)}'s paths unread: `;
+		expect(status).toBe(1);
+		expect(outcome(out, 1)).toMatchObject({ verdict: "waiting", fixSha: null });
+		expect(outcome(out, 1)?.why).toContain(why);
+		expect(out.missesUnread).toEqual([TRACKER]);
 	});
 
 	it("keeps a fix whose count fell to zero against 3 expected", () => {
@@ -668,6 +758,24 @@ describe("measure-outcome-review.js", () => {
 			callSession(`a${i}`, FIXED + 2 + i, [ClosingCall]);
 		const { out } = f.run();
 		expect(outcome(out)).toMatchObject({ sessions: 3, observed: 1 });
+	});
+
+	it("counts no read of a signature record whose pattern matches itself, only the fault (#7542)", () => {
+		const f = scratch();
+		baselineOfOne(f);
+		fixedFinding(f);
+		afterFix(f, 1, 0);
+		const row = `{"issue":"${TRACKER}#1","signature":${JSON.stringify(SIG)},"prediction":"no BOOM"}`;
+		f.session("a-log", FIXED + 2, 3, {
+			word: `     3\t${row}\n+${row}\n${row.slice(0, 60)}`,
+		});
+		f.session("a-live", FIXED + 3, 1, { word: `${row}\nBOOM` });
+		const { out } = f.run();
+		expect(outcome(out)).toMatchObject({
+			sessions: 3,
+			observed: 1,
+			expected: 3,
+		});
 	});
 
 	it("grows the window until the baseline predicts 3", () => {
@@ -1300,6 +1408,15 @@ describe("measure-outcome-review.js", () => {
 				[TRACKER, f.root],
 				[ADOPTER_TRACKER, path.join(home, "adopter")],
 			]);
+		});
+
+		it("takes the second repo's code fix over a later test-only commit in the first that cites it (#7532)", () => {
+			const { f, sha } = adopterFinding();
+			f.commit(`Assert the adopter's boom wording (${ref(5)})`, FIXED + 5, [
+				"scripts/boom.test.ts",
+			]);
+			const { out } = f.run();
+			expect(outcomeOf(out, 5)).toMatchObject({ fixSha: sha });
 		});
 
 		it("keeps the first log's line for a ref two logs hold, with a note", () => {

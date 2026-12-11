@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // #5865
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { asObject } = require("./lib/json-shape.mts");
 const { buildErrorText, ignoreFailure } = require("./lib/caught.js");
@@ -27,7 +28,7 @@ const { readTail } = require("./lib/file-read.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { persisting: sharedPersisting } = require("./lib/persist-mode.js");
-const { reportOwner } = require("./lib/session-id.js");
+const { fromEnv, reportOwner } = require("./lib/session-id.js");
 const { DEGRADED, openedRecord, reap } = require("./lib/reaper.js");
 const { journalReapedJobs } = require("./lib/reaped-jobs.js");
 
@@ -76,8 +77,9 @@ function readState() {
 /** @param {State} state */
 function writeState(state) {
 	ignoreFailure(() => {
-		fs.mkdirSync(configDir(), { recursive: true });
-		fs.writeFileSync(statePath(), `${JSON.stringify(state, null, "\t")}\n`);
+		writeFileAtomic(statePath(), `${JSON.stringify(state, null, "\t")}\n`, {
+			mkdir: true,
+		});
 	});
 }
 
@@ -116,10 +118,11 @@ function readRuns() {
 /** @param {RunRecord} record */
 function writeRuns(record) {
 	ignoreFailure(() => {
-		fs.mkdirSync(configDir(), { recursive: true });
 		const all = readRuns();
 		all[record.mode] = record;
-		fs.writeFileSync(runPath(), `${JSON.stringify(all, null, "\t")}\n`);
+		writeFileAtomic(runPath(), `${JSON.stringify(all, null, "\t")}\n`, {
+			mkdir: true,
+		});
 	});
 }
 
@@ -284,9 +287,7 @@ function main(argv) {
 			argv,
 			listed: readRegistryAgents(),
 			claims: claimHolders(),
-			self:
-				process.env.CLAUDE_CODE_SESSION_ID ||
-				(flags["--not-a-session"] ? null : undefined),
+			self: fromEnv() || (flags["--not-a-session"] ? null : undefined),
 			now: Date.now(),
 			state: readState(),
 			stop: stopSession,

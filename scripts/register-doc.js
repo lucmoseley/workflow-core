@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { asObject, isObject } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
@@ -122,7 +123,7 @@ function writeSidecar(dataFile, sidecar) {
 	/** @type {Record<string, unknown>} */
 	const sorted = {};
 	for (const key of Object.keys(sidecar).sort()) sorted[key] = sidecar[key];
-	fs.writeFileSync(dataFile, `${JSON.stringify(sorted, null, "\t")}\n`);
+	writeFileAtomic(dataFile, `${JSON.stringify(sorted, null, "\t")}\n`);
 }
 
 const VALUE_FLAGS = [

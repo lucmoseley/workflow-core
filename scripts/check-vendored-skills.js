@@ -2,10 +2,17 @@
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");
 const { runCheck, errMessage } = require("./lib/check");
 const { gh, isNotFound, parseGhFailureReason } = require("./lib/gh");
 const { caught } = require("./lib/caught.js");
+const {
+	dataOrThrow,
+	readBytes,
+	readJson,
+	readText,
+} = require("./lib/file-read.js");
 const { asObject, isStringRecord } = require("./lib/json-shape.mts");
 const {
 	LOCK,
@@ -86,12 +93,8 @@ const coveredHashes = (locate) =>
  * @returns {string | null}
  */
 function fileHash(file) {
-	try {
-		return sha256(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		throw e;
-	}
+	const text = dataOrThrow(readText(file));
+	return text === null ? null : sha256(text.replace(/\r\n/g, "\n"));
 }
 
 /**
@@ -99,7 +102,7 @@ function fileHash(file) {
  * @param {unknown} value
  */
 function writeJson(file, value) {
-	fs.writeFileSync(file, `${JSON.stringify(value, null, "\t")}\n`);
+	writeFileAtomic(file, `${JSON.stringify(value, null, "\t")}\n`);
 }
 
 /**
@@ -177,15 +180,29 @@ function collectSkillFiles(dir, cur, files) {
  * @returns {Sidecar}
  */
 function loadSidecar(root) {
-	const file = path.join(root, SIDECAR);
-	let raw;
-	try {
-		raw = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		throw new Error(`cannot read ${SIDECAR}: ${errMessage(e)}`, {
-			cause: e,
+	const sidecar = readSidecar(root);
+	if (sidecar === null) throw new Error(`cannot read ${SIDECAR}: absent`);
+	return sidecar;
+}
+
+/**
+ * @param {string} root
+ * @returns {Sidecar | null}
+ */
+function readSidecar(root) {
+	const got = readText(path.join(root, SIDECAR));
+	if (got.state === "unreadable")
+		throw new Error(`cannot read ${SIDECAR}: ${got.message}`, {
+			cause: got.error,
 		});
-	}
+	return got.state === "read" ? sidecarFrom(got.data) : null;
+}
+
+/**
+ * @param {string} raw
+ * @returns {Sidecar}
+ */
+function sidecarFrom(raw) {
 	const parsed = asObject(JSON.parse(raw));
 	if (parsed) parsed.edits ||= {};
 	if (!isSidecar(parsed))
@@ -200,22 +217,17 @@ function loadSidecar(root) {
 function readLockRoster(root) {
 	const lockFile = path.join(root, LOCK);
 	const base = path.join(root, SKILLS_DIR);
-	if (!fs.existsSync(lockFile) || !fs.existsSync(base)) return null;
-	let locked;
+	const lock = readJson(lockFile);
+	if (lock.state === "absent" || !fs.existsSync(base)) return null;
+	if (lock.state === "unreadable") return { unreadable: lock.message };
+	const skills = asObject(asObject(lock.data)?.skills);
+	if (!skills) return { unreadable: `${LOCK} holds no skills map` };
+	const locked = Object.keys(skills);
 	/** @type {Record<string, string>} */
 	const hashes = {};
-	try {
-		const skills = asObject(
-			asObject(JSON.parse(fs.readFileSync(lockFile, "utf8")))?.skills,
-		);
-		if (!skills) throw new Error(`${LOCK} holds no skills map`);
-		locked = Object.keys(skills);
-		for (const [name, e] of Object.entries(skills)) {
-			const h = asObject(e)?.computedHash;
-			if (typeof h === "string") hashes[name] = h;
-		}
-	} catch (e) {
-		return { unreadable: errMessage(e) };
+	for (const [name, e] of Object.entries(skills)) {
+		const h = asObject(e)?.computedHash;
+		if (typeof h === "string") hashes[name] = h;
 	}
 	const onDisk = fs
 		.readdirSync(base, { withFileTypes: true })
@@ -232,9 +244,9 @@ function readLockRoster(root) {
  */
 function declare(root, rel, issue, why) {
 	const sidecar = loadSidecar(root);
-	const abs = path.join(root, rel);
-	if (!fs.existsSync(abs)) throw new Error(`no such file: ${rel}`);
-	const disk = sha256(fs.readFileSync(abs));
+	const bytes = dataOrThrow(readBytes(path.join(root, rel)));
+	if (bytes === null) throw new Error(`no such file: ${rel}`);
+	const disk = sha256(bytes);
 	if (sidecar.vendored[rel] === disk)
 		throw new Error(
 			`${rel} matches the vendored bytes — there is no edit to declare.`,
@@ -313,9 +325,9 @@ function revendor(root, rev) {
 	/** @type {Record<string, string>} */
 	const vendored = {};
 	for (const b of blobs) vendored[b.file] = sha256(b.content);
-	const sidecar = fs.existsSync(path.join(root, SIDECAR))
-		? loadSidecar(root)
-		: /** @type {Sidecar} */ ({ vendoredAt: at, vendored: {}, edits: {} });
+	const sidecar =
+		readSidecar(root) ??
+		/** @type {Sidecar} */ ({ vendoredAt: at, vendored: {}, edits: {} });
 	sidecar.vendoredAt = at;
 	sidecar.vendored = sortKeys(vendored);
 	writeJson(path.join(root, SIDECAR), sidecar);
@@ -433,7 +445,7 @@ function revendorFrom(root, rev, from) {
 	sidecar.vendoredAt = `${source}@${short}${sha.startsWith(rev) ? "" : ` (${rev})`}`;
 	sidecar.vendored = sortKeys(vendored);
 	writeJson(path.join(root, SIDECAR), sidecar);
-	fs.writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+	writeFileAtomic(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
 	const lockLine =
 		moved.length > 0
 			? `${LOCK} takes a new computedHash for ${moved.join(", ")}`
@@ -1059,13 +1071,9 @@ function runCovered(ctx, dir) {
  * @returns {{ tag: string, why: string } | null}
  */
 function recordFault(file, staged) {
-	let raw;
-	try {
-		raw = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code !== "ENOENT") throw e;
+	const raw = dataOrThrow(readText(file));
+	if (raw === null)
 		return { tag: "RECORD-MISSING", why: `${RECORD} is not staged` };
-	}
 	/** @type {unknown} */
 	let parsed;
 	try {

@@ -4,19 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import { chargeMb } from "./launch-charge.js";
 import {
 	buildMeasuredArgv,
-	capKills,
 	hasScratchOperand,
 	oomKillsOf,
-	outgrown,
 	peakMbOf,
-	readTscPeaks,
 } from "./tsc-peak.js";
 import { managerAnswersOnce } from "./user-scope.js";
-
-const WARM_CAP = chargeMb({ kind: "tsc", major: 7, warm: true });
+import { waitUntil } from "./wait-for.ts";
 
 let dir: string;
 beforeEach(() => {
@@ -38,9 +33,9 @@ interface Stall {
 // guess, #6510
 const STALL_US = 300_000;
 // guess, #6510
-const SEND_POLLS = 200;
-// guess, #6510
 const SEND_POLL_MS = 10;
+// guess, #6510
+const SEND_WAIT_MS = 200 * SEND_POLL_MS;
 
 const buildStalledArgv = (
 	{ syscalls, from = 1 }: Pick<Stall, "syscalls" | "from">,
@@ -78,15 +73,17 @@ const sendStalled = async (
 	const pid = Number(
 		fs.readFileSync(`/proc/${stracePid}/task/${stracePid}/children`, "utf8"),
 	);
-	for (let i = 0; i < SEND_POLLS; i++) {
-		if (fs.readFileSync(`/proc/${pid}/wchan`, "utf8").startsWith(sendIn)) {
-			process.kill(pid, sig);
-			return;
-		}
-		await new Promise((r) => setTimeout(r, SEND_POLL_MS));
+	try {
+		await waitUntil(
+			`the wrapper to sit in ${sendIn}`,
+			() => fs.readFileSync(`/proc/${pid}/wchan`, "utf8").startsWith(sendIn),
+			{ timeoutMs: SEND_WAIT_MS, intervalMs: SEND_POLL_MS },
+		);
+	} catch (e) {
+		process.kill(pid, "SIGKILL");
+		throw e;
 	}
-	process.kill(pid, "SIGKILL");
-	throw new Error(`the wrapper never sat in ${sendIn}`);
+	process.kill(pid, sig);
 };
 
 const TRAPS_TERM = [
@@ -259,86 +256,6 @@ describe("oomKillsOf", () => {
 		expect(oomKillsOf("62914560\noom_kill 0\n")).toBe(0);
 		expect(oomKillsOf("62914560\n")).toBe(0);
 		expect(peakMbOf("62914560\noom_kill 1\n")).toBe(60);
-	});
-});
-
-const buildRow = (peakMb: number, cold: boolean, major: number | null = 7) => ({
-	at: "2026-11-30T00:00:00.000Z",
-	session: "s1",
-	peakMb,
-	cold,
-	major,
-	chargeMb: 1849,
-	code: 0,
-	wallS: 12,
-	command: "sh -c tsc",
-});
-
-describe("outgrown", () => {
-	it("flags any run whose peak is above its own charge today, capped or not", () => {
-		const buildCappedRow = (peakMb: number) => ({
-			...buildRow(peakMb, false),
-			capMb: WARM_CAP,
-		});
-		const cold = chargeMb({ kind: "tsc", major: 7 });
-		const rows = [
-			buildRow(cold + 1, true),
-			buildRow(cold, true),
-			buildCappedRow(WARM_CAP + 1),
-			buildCappedRow(WARM_CAP),
-			buildRow(2000, true, 5),
-		];
-		expect(outgrown(rows)).toEqual([
-			{ ...rows[0], nowMb: cold },
-			{ ...rows[2], nowMb: WARM_CAP },
-		]);
-	});
-
-	it("judges a warm-labelled run that ran uncapped against the cold charge", () => {
-		expect(outgrown([buildRow(1700, false)])).toEqual([]);
-	});
-
-	it("leaves out a run its cap killed, whose peak is the cap", () => {
-		expect(outgrown([{ ...buildRow(1700, false), capKilled: true }])).toEqual(
-			[],
-		);
-	});
-});
-
-describe("capKills", () => {
-	it("counts only the runs under the cap in force, and those it killed (#6377)", () => {
-		const capped = {
-			...buildRow(900, false),
-			capMb: WARM_CAP,
-			capKilled: false,
-		};
-		const retired = {
-			...capped,
-			peakMb: WARM_CAP - 150,
-			capMb: WARM_CAP - 150,
-		};
-		expect(
-			capKills([
-				buildRow(900, false),
-				buildRow(1800, true),
-				capped,
-				{ ...capped, peakMb: WARM_CAP, capKilled: true },
-				{ ...retired, capKilled: true },
-				{ ...capped, major: null, capKilled: true },
-			]),
-		).toEqual({ capped: 2, killed: 1 });
-	});
-});
-
-describe("readTscPeaks", () => {
-	it("is null where no log exists, and counts rows without a peak as bad", () => {
-		const file = path.join(dir, "peaks.jsonl");
-		expect(readTscPeaks(file)).toBeNull();
-		fs.writeFileSync(
-			file,
-			`${JSON.stringify(buildRow(1, true))}\n{"at":"x"}\nnot json\n`,
-		);
-		expect(readTscPeaks(file)).toEqual({ rows: [buildRow(1, true)], bad: 2 });
 	});
 });
 

@@ -1856,15 +1856,6 @@
 						"needle": "400 B"
 					}
 				]
-			},
-			{
-				"path": "scripts/instruction-surface-anchors.json",
-				"anchors": [
-					{
-						"anchor": "at 9000 MB 401 to 400 B",
-						"needle": "400 B"
-					}
-				]
 			}
 		]
 	},
@@ -2883,6 +2874,29 @@
 			{
 				"needle": "holds **400 MB** (`scripts/lib/launch-charge.js`)",
 				"scanned": true
+			}
+		]
+	},
+	"suite-peak-charge": {
+		"needles": [
+			{
+				"needle": "1929 MB",
+				"scanned": true
+			},
+			{
+				"needle": "1,929 MB",
+				"scanned": true
+			}
+		],
+		"allowlist": [
+			{
+				"path": "migrations/v3.2.3.md",
+				"anchors": [
+					{
+						"anchor": "its own measured whole-run peak, or 1,929 MB under 10",
+						"needle": "1,929 MB"
+					}
+				]
 			}
 		]
 	}

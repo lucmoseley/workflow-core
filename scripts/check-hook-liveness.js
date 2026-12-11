@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");
 const { configDirs, stateDir } = require("./lib/arbiter-store");
 const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
@@ -20,7 +21,7 @@ const { hostRoot } = require("./lib/host-root.js");
 const { resolveMarketplace } = require("./lib/plugin-state.js");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { asObject, objectsIn, stringMembers } = require("./lib/json-shape.mts");
-const { readText } = require("./lib/file-read.js");
+const { dataOrNull, readJson, readText } = require("./lib/file-read.js");
 const { parseJsonlRow } = require("./lib/jsonl.js");
 const {
 	flattenHooks,
@@ -119,11 +120,7 @@ function isCache(v) {
  * @returns {Cache}
  */
 function readCache(file) {
-	/** @type {unknown} */
-	const c = orFallback(
-		/** @returns {unknown} */ () => JSON.parse(fs.readFileSync(file, "utf8")),
-		null,
-	);
+	const c = dataOrNull(readJson(file));
 	if (isCache(c)) return c;
 	return { version: CACHE_VERSION, files: {} };
 }
@@ -545,8 +542,7 @@ function addFileTotals(totals, days, windowCutoff) {
  */
 function writeCensusCache(cacheFile, next) {
 	ignoreFailure(() => {
-		fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-		fs.writeFileSync(cacheFile, JSON.stringify(next));
+		writeFileAtomic(cacheFile, JSON.stringify(next), { mkdir: true });
 	});
 }
 
@@ -655,17 +651,15 @@ function reportFailingHooks(ctx, bad, days, corpus) {
  */
 function readPluginSource(marketplaceDir, name) {
 	const at = path.join(marketplaceDir, ".claude-plugin", "marketplace.json");
-	/** @type {unknown} */
-	let doc;
-	try {
-		doc = JSON.parse(fs.readFileSync(at, "utf8"));
-	} catch (e) {
+	const got = readJson(at);
+	if (got.state !== "read")
 		return {
-			unverifiable: `${at} could not be read: ${caught(e).message}`,
+			unverifiable: `${at} could not be read: ${got.state === "absent" ? "it is absent" : got.message}`,
 			unreadable: true,
 		};
-	}
-	const entry = objectsIn(asObject(doc)?.plugins).find((p) => p.name === name);
+	const entry = objectsIn(asObject(got.data)?.plugins).find(
+		(p) => p.name === name,
+	);
 	if (!entry) return { unverifiable: `${name} is not listed in ${at}` };
 	if (typeof entry.source !== "string")
 		return {
@@ -760,20 +754,17 @@ function readEnabledPluginsFor(ctx, cfg, warned) {
 		path.join(repoRoot(), ".claude", "settings.json"),
 		path.join(repoRoot(), ".claude", "settings.local.json"),
 	]) {
-		/** @type {unknown} */
-		let doc;
-		try {
-			doc = JSON.parse(fs.readFileSync(at, "utf8"));
-		} catch (e) {
-			const { code, message } = caught(e);
-			if (code === "ENOENT" || warned.has(at)) continue;
+		const got = readJson(at);
+		if (got.state === "absent") continue;
+		if (got.state === "unreadable") {
+			if (warned.has(at)) continue;
 			warned.add(at);
-			const line = `${at} does not parse, so no plugin it enables is audited: ${message}`;
+			const line = `${at} does not parse, so no plugin it enables is audited: ${got.message}`;
 			ctx.warn("SETTINGS-UNPARSEABLE", line, { path: at }, at);
 			if (!ctx.inActions) ctx.say(line);
 			continue;
 		}
-		const ep = asObject(asObject(doc)?.enabledPlugins);
+		const ep = asObject(asObject(got.data)?.enabledPlugins);
 		if (ep) Object.assign(merged, ep);
 	}
 	return merged;
@@ -911,14 +902,7 @@ function auditConfigDir(ctx, audit, cfg, scope) {
 	const { root, warnedSettings } = scope;
 	const pluginsDir = path.join(cfg, "plugins");
 	const installed = path.join(pluginsDir, "installed_plugins.json");
-	/** @type {unknown} */
-	let raw;
-	try {
-		raw = JSON.parse(fs.readFileSync(installed, "utf8"));
-	} catch {
-		return;
-	}
-	const doc = asObject(raw);
+	const doc = asObject(dataOrNull(readJson(installed)));
 	if (!doc) return;
 	audit.manifests++;
 	const enabledPlugins = readEnabledPluginsFor(ctx, cfg, warnedSettings);
@@ -1425,26 +1409,20 @@ function reapAssertion(ctx) {
  * @returns {{ doc: Record<string, unknown> | null, unreadable: UnreadableRecord | null }}
  */
 function readRunRecord(at, keyedBy) {
-	/** @type {unknown} */
-	let doc;
-	try {
-		doc = JSON.parse(fs.readFileSync(at, "utf8"));
-	} catch (e) {
-		const { code, message } = caught(e);
-		if (code !== "ENOENT" && code !== "ENOTDIR")
-			return {
-				doc: null,
-				unreadable: { at, why: message, unread: true },
-			};
-		return { doc: null, unreadable: null };
-	}
-	const record = asObject(doc);
+	const got = readJson(at);
+	if (got.state === "absent") return { doc: null, unreadable: null };
+	if (got.state === "unreadable")
+		return {
+			doc: null,
+			unreadable: { at, why: got.message, unread: true },
+		};
+	const record = asObject(got.data);
 	if (!record)
 		return {
 			doc: null,
 			unreadable: {
 				at,
-				why: `it parsed to ${Array.isArray(doc) ? "an array" : typeof doc}, not an object keyed by ${keyedBy}`,
+				why: `it parsed to ${Array.isArray(got.data) ? "an array" : typeof got.data}, not an object keyed by ${keyedBy}`,
 				unread: false,
 			},
 		};

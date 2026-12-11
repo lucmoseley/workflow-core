@@ -178,23 +178,45 @@ it("models the per-session cap from --cap-from, a window before it landed read a
 });
 
 describe("refuses with exit 2 and the usage", () => {
+	const Forms =
+		"an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d)";
 	it.each([
-		["no window", []],
-		["an unreadable time", ["--since", "yesterday", "--until", UNTIL]],
-		["a window ending before it starts", ["--since", UNTIL, "--until", SINCE]],
+		["no window", [], "--since is required"],
+		[
+			"an unreadable time",
+			["--since", "yesterday", "--until", UNTIL],
+			`--since takes ${Forms}: yesterday`,
+		],
+		[
+			"a zoneless time",
+			["--since", "2026-10-27T00:00", "--until", UNTIL],
+			`--since takes ${Forms}: 2026-10-27T00:00`,
+		],
+		[
+			"a window ending before it starts",
+			["--since", UNTIL, "--until", SINCE],
+			"--since must fall before --until",
+		],
 		[
 			"an era with no label",
 			["--since", SINCE, "--until", UNTIL, "--era", `=${SINCE}`],
+			`--era takes <label>=<time>, the time an RFC 3339 time with its offset or a date read as 00:00 UTC: =${SINCE}`,
+		],
+		[
+			"an era whose time is unreadable",
+			["--since", SINCE, "--until", UNTIL, "--era", "gate=2026-12-01T00:00"],
+			"--era takes <label>=<time>, the time an RFC 3339 time with its offset or a date read as 00:00 UTC: gate=2026-12-01T00:00",
 		],
 		[
 			"an unreadable --cap-from",
 			["--since", SINCE, "--until", UNTIL, "--cap-from", "soon"],
+			"--cap-from takes an RFC 3339 time with its offset or a date read as 00:00 UTC: soon",
 		],
-	])("on %s", (_, args) => {
+	])("on %s", (_, args, message) => {
 		const r = run(...args);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			"usage: node scripts/replay-suite-queue-wait.js",
+			`${message}\n\nusage: node scripts/replay-suite-queue-wait.js`,
 		);
 		expect(r.stdout).toBe("");
 	});

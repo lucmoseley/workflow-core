@@ -27,7 +27,7 @@ describe("chrome", () => {
 	it("refuses on an overflow job's seat with no login, naming the seat and why the job's key cannot stand in (#6831)", () => {
 		writeTurns([[buildResultRow()]]);
 		const r = chrome(buildOverflowJobEnv());
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toMatch(OVERFLOW_REFUSAL);
 		expect(r.stderr).toContain("keeps --chrome off on an API key");
 		expect(r.stderr).not.toContain("the seat is not logged in");
@@ -36,7 +36,7 @@ describe("chrome", () => {
 
 	it("says the seat is not logged in off an overflow job", () => {
 		const r = chrome({ WFC_FAKE_AUTH_NO_LOGIN: "1" });
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("the seat is not logged in");
 		expect(hasLaunched()).toBe(false);
 	});
@@ -85,6 +85,7 @@ describe("chrome", () => {
 		]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(says);
+		expect(r.stderr).toContain("usage: node");
 		expect(hasLaunched()).toBe(false);
 	});
 
@@ -98,7 +99,7 @@ describe("chrome", () => {
 			"--prompt-file",
 			path.join(dir, "nope.md"),
 		]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("could not read the prompt file");
 		expect(hasLaunched()).toBe(false);
 		expect(readRecords()).toEqual([]);

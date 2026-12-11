@@ -506,30 +506,30 @@ describe("repo-checks: the clobbers window", () => {
 			.launched()
 			.filter(([id]) => id === "clobbers")
 			.map((argv) => argv.slice(1));
-	const windows = (f: Fixture) => clobbersArgv(f).map(([, days]) => days);
+	const windows = (f: Fixture) => clobbersArgv(f).map(([, since]) => since);
 	const at = (f: Fixture, iso: string) => run(f, { env: { WFC_NOW: iso } });
 
-	it("passes --since 30 on a repo's first reading and keeps that reading's start beside the stamp", () => {
+	it("passes --since 30d on a repo's first reading and keeps that reading's start beside the stamp", () => {
 		const f = fixture({ config: trackerOnly });
 		run(f);
-		expect(clobbersArgv(f)).toEqual([["--since", "30", "--json"]]);
+		expect(clobbersArgv(f)).toEqual([["--since", "30d", "--json"]]);
 		expect(
 			JSON.parse(fs.readFileSync(path.join(f.common, sinceFile), "utf8")),
 		).toEqual({ clobbers: new Date(NOW).toISOString() });
 	});
 
-	it("widens the window across a multi-day gap between readings", () => {
+	it("starts the next reading's window at the last reading's start, as a UTC instant", () => {
 		const f = fixture({ config: trackerOnly });
 		run(f);
 		at(f, "2026-10-22T07:00:00Z");
-		expect(windows(f)).toEqual(["30", "11"]);
+		expect(windows(f)).toEqual(["30d", new Date(NOW).toISOString()]);
 	});
 
-	it("falls back to 30 days on a since file that will not parse, and logs it", () => {
+	it("falls back to 30d on a since file that will not parse, and logs it", () => {
 		const f = fixture({ config: trackerOnly });
 		fs.writeFileSync(path.join(f.common, sinceFile), "{");
 		run(f);
-		expect(clobbersArgv(f)).toEqual([["--since", "30", "--json"]]);
+		expect(clobbersArgv(f)).toEqual([["--since", "30d", "--json"]]);
 		expect(readGuardErrorsLog(f.config)).toContain(sinceFile);
 	});
 
@@ -564,7 +564,19 @@ describe("repo-checks: the clobbers window", () => {
 		fs.writeFileSync(path.join(f.common, ".repo-checks-rescan.json"), "{");
 		run(f);
 		expect(rescans(f)).toEqual([null]);
-		expect(readGuardErrorsLog(f.config)).toContain(".repo-checks-rescan.json");
+		expect(readGuardErrorsLog(f.config)).toMatch(
+			/\.repo-checks-rescan\.json will not read \(.*\); nothing is re-scanned/,
+		);
+	});
+
+	it("re-scans nothing on a re-scan file holding no JSON object, and logs it", () => {
+		const f = fixture({ config: trackerOnly });
+		fs.writeFileSync(path.join(f.common, ".repo-checks-rescan.json"), "[]");
+		run(f);
+		expect(rescans(f)).toEqual([null]);
+		expect(readGuardErrorsLog(f.config)).toContain(
+			".repo-checks-rescan.json is not a JSON object; nothing is re-scanned",
+		);
 	});
 
 	it("leaves `npm run check:clobbers` scanning --all as the hand route", () => {

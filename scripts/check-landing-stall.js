@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 
 const { now, runCheck } = require("./lib/check");
-const { readQueue, stallFindings } = require("./lib/landing-stall.js");
+const {
+	readQueue,
+	stallFindings,
+	startGraceMs,
+} = require("./lib/landing-stall.js");
 const { queueBranch } = require("./lib/landing-refs.js");
 const {
 	buildCrossingLines,
@@ -12,9 +16,6 @@ const { scriptPath } = require("./lib/script-path.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { repoRoot } = require("./lib/test-pass-marker.js");
 
-// guess: a lander's first beat comes well under a second in, #2406
-const START_GRACE_MS = 15 * 1000;
-
 runCheck({
 	name: "landing-stall",
 	usage: "node check-landing-stall.js [--notify] [--json]",
@@ -23,9 +24,7 @@ runCheck({
 		let queue = readQueue(root, now());
 		let found = stallFindings(queue);
 		if (found.some((f) => f.tag === "LANDER-DEAD")) {
-			sleepSync(
-				Number(process.env.WFC_LANDER_START_GRACE_MS ?? START_GRACE_MS),
-			);
+			sleepSync(startGraceMs());
 			queue = readQueue(root, now());
 			found = stallFindings(queue);
 		}

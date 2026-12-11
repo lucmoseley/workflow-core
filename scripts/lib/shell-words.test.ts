@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import type { Command } from "./shell-parse.js";
 import {
 	commitPathsArgs,
@@ -22,6 +22,7 @@ import {
 	literal,
 	literalPlaces,
 	programSource,
+	redirectOperatorAt,
 	scanFlags,
 	shellStringAt,
 	stepGitOptions,
@@ -32,13 +33,12 @@ const each = <T>(
 	command: string,
 	fn: (cmd: Command, spans: string[]) => T,
 ): T[] => {
-	const parsed = parseCommand(command, [], {});
+	const parsed = parseCommand(command, {});
 	const out: T[] = [];
 	walkCommands(parsed, (c) => out.push(fn(c, parsed.spans)), {
 		judged: null,
 		cwd: "/start",
 		fallbackCwd: "/fx/shared",
-		vars: {},
 		isDir: () => false,
 	});
 	return out;
@@ -68,7 +68,7 @@ describe("commandName (#2885)", () => {
 	});
 });
 
-describe("programSource (#3456, #4479)", () => {
+describe("programSource (#3456, #4479, #7530)", () => {
 	it.each([
 		["node", ["-e", "x"], "inline"],
 		["node", ["--no-warnings", "--eval=x"], "inline"],
@@ -98,6 +98,10 @@ describe("programSource (#3456, #4479)", () => {
 		["python3", ["-m", "pip", "install", "-c", "x"], "script"],
 		["python3", ["-u"], "stdin"],
 		["python3", ["-", "arg"], "stdin"],
+		["bash", ["/dev/stdin", "arg"], "stdin"],
+		["sh", ["-e", "/proc/self/fd/0"], "stdin"],
+		["node", ["/dev/fd/0"], "stdin"],
+		["python3", ["--", "/dev/stdin"], "stdin"],
 		["lua", ["-e", "x"], null],
 	])("%s %j reads its program from %s", (interpreter, words, source) => {
 		expect(programSource(interpreter, words)?.source ?? null).toBe(source);
@@ -132,6 +136,22 @@ describe("a shell bundle's valued letters each take the next word (#6874)", () =
 	])("shellStringAt(bash, %j) is %j", (words, at) => {
 		expect(shellStringAt("bash", words)).toBe(at);
 	});
+
+	it.each([
+		[["-e", null, "-c", "x"], 3],
+		[[null, "-c", "x"], 2],
+		[["-c", null, "x"], 1],
+		[["-e", null, "x"], null],
+		[[null, null, "-o", "posix", "-c", "x"], 5],
+		[["-s", null, "-c", "x"], 3],
+		[[null, "posix", "-c", "x"], 3],
+		[["--version", null, "-c", "x"], null],
+	] as const)(
+		"shellStringAt(bash, %j), past an unread option word, is %j (#7550)",
+		(words, at) => {
+			expect(shellStringAt("bash", [...words])).toBe(at);
+		},
+	);
 
 	it.each([
 		["bash", ["-Ox", "lastpipe", "a.sh"], "script", "a.sh"],
@@ -472,7 +492,6 @@ const buildUnwrapped = (over: Partial<Unwrapped>): Unwrapped => ({
 	unread: [],
 	watched: false,
 	launched: null,
-	opensScript: false,
 	fallback: null,
 	envClears: [],
 	scriptVars: null,
@@ -907,13 +926,28 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 						wrapperWords: ["A=1"],
 						envClears: [],
 						chdirs: [{ dir: "/d", read: true, holds: "always" }],
-						launch: { lastpipe: false, lastpipeEnv: false },
+						launch: { lastpipe: false, lastpipeEnv: false, keyword: false },
 						allexport: null,
 					},
-					innermost: { lastpipe: false, lastpipeEnv: false, ownEnvFrom: 1 },
+					innermost: {
+						lastpipe: false,
+						lastpipeEnv: false,
+						keyword: false,
+						ownEnvFrom: 1,
+					},
+					opens: false,
 				},
-				scriptVars: new Map(),
-				scriptEnv: { wrapperWords: ["A=1"], envClears: [], outermost: true },
+				scriptVars: new Map([
+					["true", null],
+					["git", null],
+					["push", null],
+				]),
+				scriptEnv: {
+					wrapperWords: ["A=1"],
+					envClears: [],
+					outermost: true,
+					typedWords: ['"true; git push"'],
+				},
 			}),
 		);
 	});
@@ -1499,11 +1533,7 @@ describe("literal and literalPlaces (#6786)", () => {
 	});
 
 	it("places each kept character at its typed offsets across an escape and a quoted span", () => {
-		const { segments, spans } = parseCommand(
-			String.raw`echo a\bc"d\$e"f`,
-			[],
-			{},
-		);
+		const { segments, spans } = parseCommand(String.raw`echo a\bc"d\$e"f`, {});
 		const word = String(segments[0]).split(" ")[1] ?? "";
 		expect(literalPlaces(word, spans)).toEqual({
 			text: "abcd$ef",
@@ -1517,5 +1547,28 @@ describe("literal and literalPlaces (#6786)", () => {
 				[10, 11],
 			],
 		});
+	});
+});
+
+describe("redirectOperatorAt", () => {
+	it.each([
+		["&>>x", "&>>"],
+		["&>x", "&>"],
+		[">>x", ">>"],
+		[">|x", ">|"],
+		[">&2", ">&"],
+		["<<<x", "<<<"],
+		["<<-EOF", "<<-"],
+		["<<EOF", "<<"],
+		["<>x", "<>"],
+		["<&0", "<&"],
+		[">x", ">"],
+		["<x", "<"],
+	])("reads %s as the whole operator %s", (text, op) => {
+		expect(redirectOperatorAt(text)).toBe(op);
+	});
+
+	it("reads no operator from text no redirect opens", () => {
+		expect(redirectOperatorAt("&x")).toBeUndefined();
 	});
 });

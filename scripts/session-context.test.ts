@@ -119,7 +119,7 @@ describe("session-context", () => {
 	it("refuses to read a missing transcript as a low figure", () => {
 		const cfg = configDir();
 		const r = run(cfg);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stdout + r.stderr).toMatch(/not a low reading/i);
 		expect(r.stdout + r.stderr).not.toMatch(/UNDER/);
 	});
@@ -128,7 +128,7 @@ describe("session-context", () => {
 		const cfg = configDir();
 		writeTranscript(cfg, SID, { type: "user", message: { content: "hi" } });
 		const r = run(cfg);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stdout + r.stderr).toMatch(/not a low reading/i);
 	});
 
@@ -142,7 +142,17 @@ describe("session-context", () => {
 			},
 		});
 		expect(r.status).toBe(2);
-		expect(r.stdout + r.stderr).toMatch(/CLAUDE_CODE_SESSION_ID/);
+		expect(r.stderr).toMatch(/CLAUDE_CODE_SESSION_ID/);
+		expect(r.stderr).toContain("This is NOT a low reading");
+		expect(r.stderr).toContain("session-context.js [<session-id>]");
+	});
+
+	it("refuses a --cap that is not a positive number with exit 2 and the usage", () => {
+		const r = run(configDir(), ["--cap", "0"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--cap needs a positive number.");
+		expect(r.stderr).toContain("This is NOT a low reading");
+		expect(r.stderr).toContain("session-context.js [<session-id>]");
 	});
 
 	it("carries the verdict in --json", () => {

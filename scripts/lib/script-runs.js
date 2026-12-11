@@ -7,7 +7,7 @@ const { absolute, literal } = require("./shell-words.js");
  *   opts: string[], direct: boolean }} Run
  * @typedef {import("./shell-parse.js").Command} Command
  * @typedef {Run[] | import("./shell-parse.js").Fell} Runs
- * @typedef {import("./shell-parse.js").WalkBase & {
+ * @typedef {import("./shell-parse.js").WalkBase & import("./shell-parse.js").ParseEnv & {
  *   isFile: (abs: string) => boolean }} RunPorts
  * @typedef {{ interpreters: Set<string>,
  *   onUnmatched?: (head: string, rest: string[], spans: string[]) => void }} Routes
@@ -37,7 +37,7 @@ const WRAPPERS = new Map([
  * @returns {Runs}
  */
 function scriptRuns(command, ports, routes) {
-	const parsed = parseCommand(command, [], ports.vars);
+	const parsed = parseCommand(command, ports.vars);
 	/** @type {Run[]} */
 	const out = [];
 	/** @type {import("./shell-parse.js").RefusedCommand | null} */

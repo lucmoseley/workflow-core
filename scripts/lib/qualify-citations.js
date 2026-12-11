@@ -1,12 +1,9 @@
 const { CITATION_REPO, exemptMarker } = require("./exempt-markers.js");
-const { requiredGroup } = require("./regex-group.mts");
+const { parseBareCitations, replaceCitations } = require("./cited-issues.js");
 
 const JS_COMMENT_LINE = /^\s*(\/\/|\/?\*)/;
 const JS_TS_FILE = /\.[cm]?[jt]sx?$/;
 const HASH_COMMENT_LINE = /^\s*#/;
-const BARE_CITATION = /(?<![\w$&{#])#(\d+)(?!\w)/g;
-/** @param {number} n */
-const bareCitationGrep = (n) => `(^|[^[:alnum:]_$&{#])#${n}([^[:alnum:]_]|$)`;
 const QUOTE_OPEN = /"""|[`"“]/g;
 const TRIPLE_QUOTE = /"""|'''/g;
 const FENCE = /^\s*(```|~~~)/;
@@ -17,8 +14,10 @@ const CITATION_CEILING = 10_000;
 
 /** @param {string} text */
 const qualifySpan = (text) =>
-	text.replace(BARE_CITATION, (whole, n) =>
-		Number(n) > CITATION_CEILING ? whole : `${CITATION_REPO}#${n}`,
+	replaceCitations(
+		text,
+		parseBareCitations(text).filter((c) => c.n <= CITATION_CEILING),
+		(c) => `${CITATION_REPO}${c.written}`,
 	);
 
 const SYNTAX_PAREN_BEFORE = /[\w$=]/;
@@ -55,16 +54,13 @@ const excused = (above, citable) => citable(above) && EXEMPT.test(above);
  */
 function codeCitations(line) {
 	const pairs = bracketPairs(line);
-	return [...line.matchAll(BARE_CITATION)]
-		.filter((m) => Number(m[1]) <= CITATION_CEILING)
-		.map((m) => {
-			const index = m.index ?? 0;
-			return {
-				index,
-				n: requiredGroup(m, 1, BARE_CITATION),
-				bracketed: pairs.some(([a, b]) => a < index && index < b),
-			};
-		});
+	return parseBareCitations(line)
+		.filter((c) => c.n <= CITATION_CEILING)
+		.map(({ index, n }) => ({
+			index,
+			n: String(n),
+			bracketed: pairs.some(([a, b]) => a < index && index < b),
+		}));
 }
 
 /** @param {string} line */
@@ -249,7 +245,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-	bareCitationGrep,
 	CITATION_CEILING,
 	buildCitableLineTest,
 	HASH_COMMENT_LINE,

@@ -1,5 +1,5 @@
-const fs = require("node:fs");
 const path = require("node:path");
+const { dataOrThrow, readBytes } = require("./file-read.js");
 const { readJsonl } = require("./jsonl.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path.js");
@@ -258,9 +258,9 @@ function readMemwatch(files, unread) {
 	/** @type {Map<number, MemBlock>} */
 	const mem = new Map();
 	for (const file of files) {
-		if (fs.existsSync(file))
-			parseMemwatch(fs.readFileSync(file, "latin1"), mem);
-		else unread.absent.push(file);
+		const bytes = dataOrThrow(readBytes(file));
+		if (bytes === null) unread.absent.push(file);
+		else parseMemwatch(bytes.toString("latin1"), mem);
 	}
 	return mem;
 }
@@ -982,7 +982,7 @@ function peakOf(waiters, w) {
 function waitersOf(logs, w) {
 	const touching = logs.exits.filter((e) => {
 		const en = Date.parse(e.at);
-		return en <= w.until && en >= w.since && en - e.waitS * 1000 < w.until;
+		return en < w.until && en >= w.since && en - e.waitS * 1000 < w.until;
 	});
 	const runs = logs.runs.map((r) => {
 		const whole = isWhole(r);

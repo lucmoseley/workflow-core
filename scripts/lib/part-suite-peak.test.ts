@@ -60,6 +60,7 @@ describe("partSuitePeak", () => {
 			p99Mb: 297,
 			samples: 300,
 			bucket: "1",
+			perFileMb: 0,
 		});
 	});
 
@@ -69,6 +70,32 @@ describe("partSuitePeak", () => {
 		expect(partSuitePeak(stepped, named1)?.p99Mb).toBe(1500);
 		const passed = [...stepped, ...lines(200, { sum: 1000 })];
 		expect(partSuitePeak(passed, named1)?.p99Mb).toBe(1000);
+	});
+
+	const fiveAndTen = (five: number, ten: number) => [
+		...lines(15, { resolvedFiles: 5, sum: five }),
+		...lines(15, { resolvedFiles: 10, sum: ten }),
+	];
+
+	it("raises each run by the bucket's fitted MB per file for every file the charged run has over it (#7518)", () => {
+		const named15 = { kind: "named", files: 15, now: NOW } as const;
+		expect(partSuitePeak(fiveAndTen(1000, 1500), named15)).toMatchObject({
+			p99Mb: 2000,
+			perFileMb: 100,
+		});
+	});
+
+	it("never charges a smaller run less than a larger run's peak (#7518)", () => {
+		const named5 = { kind: "named", files: 5, now: NOW } as const;
+		expect(partSuitePeak(fiveAndTen(1000, 1500), named5)?.p99Mb).toBe(1500);
+	});
+
+	it("floors a falling slope at none (#7518)", () => {
+		const named15 = { kind: "named", files: 15, now: NOW } as const;
+		expect(partSuitePeak(fiveAndTen(1500, 1000), named15)).toMatchObject({
+			p99Mb: 1500,
+			perFileMb: 0,
+		});
 	});
 
 	it("is none under the minimum sample count", () => {
@@ -97,6 +124,7 @@ describe("partSuitePeak", () => {
 			p99Mb: 30,
 			samples: 30,
 			bucket: "1",
+			perFileMb: 0,
 			wrapperGapMb: 0,
 		});
 	});
@@ -139,6 +167,7 @@ describe("partSuitePeak", () => {
 			p99Mb: 900,
 			samples: 3,
 			bucket: "1",
+			perFileMb: 0,
 		});
 		const light = [
 			...touchedElsewhere(),
@@ -218,6 +247,7 @@ describe("readPartSuitePeak", () => {
 				p99Mb: 30,
 				samples: 30,
 				bucket: "1",
+				perFileMb: 0,
 			},
 		});
 	});

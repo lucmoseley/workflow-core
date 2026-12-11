@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	artefactFile,
 	buildWatchNote,
-	injectArtefact,
+	missingArtefact,
 } from "./dispatch-artefact.js";
 
 const FILE = "/repo/.claude/tmp/agents/do-a-thing-0badf00d.md";
@@ -12,10 +12,7 @@ const READ_LINE =
 	"Save a long fetched or local source to disk and search it, rather than reading it whole into your context.";
 const ARTEFACT_INSTRUCTIONS = `Append your findings to that file as each one lands; never hold them back for the final report.\n${READ_LINE}`;
 
-const given = (prompt: string) =>
-	(injectArtefact({ prompt }, FILE, watch)?.input.prompt as
-		| string
-		| undefined) ?? null;
+const given = (prompt: string) => missingArtefact({ prompt }, FILE);
 
 const kept = (prompt: string) => given(prompt) === null;
 
@@ -107,15 +104,12 @@ describe("the marker's value", () => {
 	});
 });
 
-describe("the prompt given a line", () => {
-	it("leaves a usable marker exactly as written", () => {
-		expect(given("Do it.\nArtefact: .claude/tmp/x.md")).toBeNull();
-	});
-
-	it("appends the line and the instruction where there is no marker", () => {
-		expect(given("Do it.\n\n")).toBe(
-			`Do it.\n\nArtefact: ${FILE}\n${ARTEFACT_INSTRUCTIONS}\n`,
-		);
+describe("missingArtefact — the lines a refused dispatch is told to add (#7369)", () => {
+	it("is the line and its instructions where there is no marker", () => {
+		expect(given("Do it.\n\n")).toEqual({
+			lines: `Artefact: ${FILE}\n${ARTEFACT_INSTRUCTIONS}`,
+			unfilled: null,
+		});
 	});
 
 	it.each([
@@ -123,74 +117,32 @@ describe("the prompt given a line", () => {
 		["an angle-bracket template", "Artefact: <path>"],
 		["none", "Artefact: none"],
 		["a multi-word template", "Artefact: <path to file>"],
-	])("replaces %s in place rather than adding a second line", (_n, line) => {
-		const out = given(`Do it.\n${line}\nThen report.`);
-		expect(out).toBe(
-			`Do it.\nArtefact: ${FILE}\n${ARTEFACT_INSTRUCTIONS}\nThen report.`,
-		);
-		expect(kept(out as string)).toBe(true);
+		["a bulleted bold template", "- **Artefact:** <path>, appended as you go"],
+	])("names %s as the line it replaces", (_n, line) => {
+		expect(given(`Do it.\n  ${line}\r\nThen report.`)?.unfilled).toBe(line);
 	});
-
-	it("keeps the bullet, the bold and the trailing clause of a replaced line", () => {
-		expect(given("- **Artefact:** <path>, appended as you go")).toBe(
-			`- **Artefact:** ${FILE}, appended as you go\n${ARTEFACT_INSTRUCTIONS}`,
-		);
-	});
-
-	it("appends rather than fill an empty marker", () => {
-		const out = given("Artefacts:\n- a.md\n- b.md");
-		expect(out?.startsWith("Artefacts:\n- a.md\n- b.md\n")).toBe(true);
-		expect(out).toContain(`\nArtefact: ${FILE}\n${ARTEFACT_INSTRUCTIONS}\n`);
-	});
-
-	it("appends rather than overwrite a marker whose value is prose", () => {
-		const out = given("Artifacts: the three files below\n- a");
-		expect(out?.startsWith("Artifacts: the three files below\n- a\n")).toBe(
-			true,
-		);
-		expect(out).toContain(`\nArtefact: ${FILE}\n${ARTEFACT_INSTRUCTIONS}\n`);
-	});
-});
-
-describe("the reading instruction (#1789)", () => {
-	const count = (s: string | null) => (s ?? "").split(READ_LINE).length - 1;
 
 	it.each([
-		["an appended line", "Do it."],
-		["a replaced placeholder", "Do it.\nArtefact: TBD\nThen report."],
-	])("rides %s exactly once", (_n, prompt) => {
-		expect(count(given(prompt))).toBe(1);
+		["an empty marker", "Artefacts:\n- a.md\n- b.md"],
+		["a marker whose value is prose", "Artifacts: the three files below\n- a"],
+	])("names no line to replace on %s", (_n, prompt) => {
+		expect(given(prompt)).toMatchObject({ unfilled: null });
 	});
 
-	it("adds nothing to a prompt whose marker is already usable", () => {
-		expect(given("Read the chapters.\nArtefact: .claude/tmp/x.md")).toBeNull();
-	});
-});
-
-describe("injectArtefact — the transform over one Agent call", () => {
-	it("carries every other field through and tells the path and the check", () => {
-		const out = injectArtefact(
-			{ prompt: "Do it.", description: "d", model: "sonnet" },
-			FILE,
-			watch,
-		);
-		expect(out?.input).toMatchObject({ description: "d", model: "sonnet" });
-		expect(out?.input.prompt).toBe(
-			`Do it.\n\nArtefact: ${FILE}\n${ARTEFACT_INSTRUCTIONS}\n`,
-		);
-		expect(out?.note).toContain(FILE);
-		expect(out?.note).toContain(`\`watch ${FILE}\``);
+	it("gives the reading instruction exactly once (#1789)", () => {
+		const lines = given("Do it.\nArtefact: TBD")?.lines ?? "";
+		expect(lines.split(READ_LINE)).toHaveLength(2);
 	});
 
 	it("gives a fork the line too", () => {
 		expect(
-			injectArtefact({ prompt: "Do it.", subagent_type: "fork" }, FILE, watch),
+			missingArtefact({ prompt: "Do it.", subagent_type: "fork" }, FILE),
 		).not.toBeNull();
 	});
 
 	it("gives a remote dispatch the line (#5521)", () => {
 		expect(
-			injectArtefact({ prompt: "Do it.", isolation: "remote" }, FILE, watch),
+			missingArtefact({ prompt: "Do it.", isolation: "remote" }, FILE),
 		).not.toBeNull();
 	});
 
@@ -216,7 +168,7 @@ describe("injectArtefact — the transform over one Agent call", () => {
 		["a blank prompt", { prompt: "  " }],
 		["a non-string prompt", { prompt: 42 }],
 	])("is null for %s", (_n, call) => {
-		expect(injectArtefact(call, FILE, watch)).toBeNull();
+		expect(missingArtefact(call, FILE)).toBeNull();
 	});
 });
 

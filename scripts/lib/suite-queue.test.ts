@@ -21,6 +21,7 @@ import { writePsStub } from "./ps-stub.ts";
 import { runInProcess } from "./run-in-process.js";
 import { resolvedFileCount, weighFiles } from "./suite-bounded.js";
 import { readGate } from "./suite-concurrency-host.js";
+import { rungMb } from "./suite-ladder.js";
 import type { GateDenial, MarkerFs } from "./suite-queue.js";
 import {
 	armSeatSignals,
@@ -1950,6 +1951,9 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 
 	it("admits a `tsc` beside two small part-suites and holds it beside a whole suite still climbing (#3806)", async () => {
 		const { suiteDir, tscDir } = queues();
+		const smallClimbMb =
+			2 * (launchChargeMb({ kind: "part", files: 2, workers: 2 }) - 500);
+		const freeMb = rungMb(TSC_PEAK_MB) + smallClimbMb;
 		const waitOnce = async () => {
 			const exits: unknown[][] = [];
 			const outcome = await waitForGate({
@@ -1961,7 +1965,10 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 					ps: buildNoRunners,
 					treePssKb: () => 500 * 1024,
 				}),
-				gate: (climbMb: number) => tscDenial([], 4000, climbMb),
+				gate: (climbMb: number) =>
+					tscDenial([], freeMb, climbMb, {
+						peakMb: launchChargeMb({ kind: "tsc" }),
+					}),
 				sleepFn: () => Promise.resolve(),
 				out: { write: () => true },
 				onExit: (...args: unknown[]) => exits.push(args),
@@ -2696,6 +2703,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 			rungMb: 1750,
 			climbMb: 0,
 			samples: 683,
+			perFileMb: 0,
 		};
 		const ladder = { ...peak, mode: "ladder", cause: "tripped" };
 		const heard: unknown[] = [];

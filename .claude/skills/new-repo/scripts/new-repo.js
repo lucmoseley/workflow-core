@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
+const {
+	NO_TIMEOUT,
+	spawnRaw,
+} = require("../../../../scripts/lib/child-spawn.js");
 const { findFiledLine } = require("../../../../scripts/lib/filed-line.js");
 const {
 	buildScriptFilerArgv,
 } = require("../../../../scripts/lib/script-filer-argv.js");
 const { execGit, spawnGitSync } = require("../../../../scripts/lib/git.js");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("../../../../scripts/lib/atomic-write.js");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { GIT_MODE } = require("../../../../scripts/lib/git-mode.js");
+const { childStatus } = require("../../../../scripts/lib/signal-status.js");
+const { configDir } = require("../../../../scripts/lib/config-dir.js");
 const os = require("node:os");
 const path = require("node:path");
 const {
@@ -421,7 +427,7 @@ const runChild = (cwd, args, env, timeout) => {
 	const [command, ...rest] = args;
 	if (command === undefined) throw new Error("runChild was given no command");
 	return reported(
-		spawnSync(command, rest, { cwd, encoding: "utf8", env, timeout }),
+		spawnRaw(command, rest, { cwd, env, timeout: timeout ?? NO_TIMEOUT }),
 	);
 };
 
@@ -433,9 +439,9 @@ const runChild = (cwd, args, env, timeout) => {
 const runGit = (cwd, args, env) =>
 	reported(spawnGitSync(args, { cwd, encoding: "utf8", env }));
 
-/** @param {import("node:child_process").SpawnSyncReturns<string>} r */
+/** @param {{ status: number | null, signal?: NodeJS.Signals | null, stdout?: string, stderr?: string, error?: Error }} r */
 const reported = (r) => ({
-	status: r.status ?? 1,
+	status: childStatus(r.status, r.signal, 1),
 	output: `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? String(r.error) : ""}`,
 });
 
@@ -1129,16 +1135,12 @@ function planDirective({ clone, from, was }, file, dest, moves) {
 	const raw =
 		git(clone, ["hash-object", `--path=${from}`, "--", file]) === was.blob;
 	if (!raw || hasShellName(fs.readFileSync(file))) return;
-	const tmp = path.join(clone, ".git", "new-repo-hook.tmp");
-	moves.acts.push(() => {
-		fs.rmSync(tmp, { force: true });
-		fs.writeFileSync(
-			tmp,
+	moves.acts.push(() =>
+		writeFileAtomic(
+			dest,
 			Buffer.concat([Buffer.from(SHELL_DIRECTIVE), fs.readFileSync(dest)]),
-			{ mode: fs.statSync(dest).mode },
-		);
-		fs.renameSync(tmp, dest);
-	});
+		),
+	);
 	const line = `${SHELL_DIRECTIVE.trim()} added to ${path.relative(clone, dest)}`;
 	(file === dest ? moves.repairs : moves.done).push(line);
 }
@@ -1767,8 +1769,9 @@ function pluginReads(clone, dry = false) {
 		...permissions,
 		allow: [...allow, ...missing],
 	};
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+	writeFileAtomic(file, `${JSON.stringify(settings, null, 2)}\n`, {
+		mkdir: true,
+	});
 	report(
 		"plugin reads",
 		"done",
@@ -2150,7 +2153,7 @@ function launchAliases(inp, dryRun) {
 }
 
 function planDigit() {
-	const dir = path.basename(process.env.CLAUDE_CONFIG_DIR ?? ".claude");
+	const dir = path.basename(configDir());
 	return /^\.claude([23])$/.exec(dir)?.[1] ?? "1";
 }
 
@@ -2261,7 +2264,7 @@ function steps(inp, pre, clone, { env, noInstall, resumeCmd, dry, at }) {
 	}
 	if (!dry) {
 		if (!fs.existsSync(recordPath(clone)))
-			fs.writeFileSync(recordPath(clone), `${JSON.stringify(inp, null, 2)}\n`);
+			writeFileAtomic(recordPath(clone), `${JSON.stringify(inp, null, 2)}\n`);
 		if (revParse(clone, "HEAD") === null)
 			git(clone, ["symbolic-ref", "HEAD", "refs/heads/main"]);
 	}

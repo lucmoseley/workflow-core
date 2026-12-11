@@ -8,10 +8,16 @@ const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
 const { listedSessionIds, isListedLive } = require("./lib/agent-liveness");
 const { readLiveSessionIds } = require("./lib/arbiter-core");
-const { parseOrExit, exitWith, flagValue, CliExit } = require("./lib/cli-args");
+const {
+	parseOrExit,
+	exitWith,
+	flagValue,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { streamRecords } = require("./lib/encoding-use");
 const { readSessionHead, repoRootOf } = require("./lib/session-head.js");
-const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state");
+const { findPin, isCoreHost } = require("./lib/plugin-state");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { isPrefixedPrompt } = require("./lib/loop-prompts");
 const { readSeatTranscripts } = require("./lib/project-dirs");
 const { seatsFrom } = require("./lib/seat-args");
@@ -24,6 +30,7 @@ const { byCodeUnit } = require("./lib/by-code-unit.js");
 const { orFallback } = require("./lib/caught.js");
 const { execGit } = require("./lib/git.js");
 const { errMessage, now: checkNow } = require("./lib/check");
+const { fromEnv } = require("./lib/session-id.js");
 
 const USAGE = `Usage: node ${scriptPath("pick-retro-sessions.js")} [--week <date>] [--top <n>]
   [--calibrate [--seed <s>]] [--config-dir <dir>]...
@@ -69,7 +76,8 @@ function now() {
 	try {
 		return checkNow();
 	} catch (e) {
-		return exitWith(new CliExit(2, `${errMessage(e)}\n`));
+		writeFd(2, `${errMessage(e)}\n`);
+		return process.exit(1);
 	}
 }
 
@@ -113,7 +121,7 @@ function readSettingsAt(root, at) {
 		return settings;
 	}, undefined);
 	if (committed !== undefined) return committed;
-	return readJsonSafe(path.join(root, rel));
+	return dataOrNull(readJson(path.join(root, rel)));
 }
 
 /**
@@ -203,7 +211,7 @@ function parseArgs(argv) {
 		},
 	});
 	const refuse = (/** @type {string} */ why) =>
-		exitWith(new CliExit(2, `${why}\n\n${USAGE}\n`));
+		exitWith(usageRefusal(USAGE, why));
 
 	const t = now();
 	const start = weekStart(flagValue(flags, "--week"), t, refuse);
@@ -259,7 +267,7 @@ function topOf(topFlag, refuse) {
  * @returns {{ candidates: Candidate[], unreadable: string[], unlisted: { refused: string[], absent: string[] } }}
  */
 function poolCandidates(seats, start, end) {
-	const me = process.env.CLAUDE_CODE_SESSION_ID;
+	const me = fromEnv();
 	/** @type {Candidate[]} */
 	const candidates = [];
 	/** @type {string[]} */

@@ -7,6 +7,7 @@ const { linkOf } = require("./pinned-code.js");
 const { procRoot } = require("./proc-root.mts");
 const { refillPath } = require("./refill-dir.js");
 const { relativeUnder } = require("./is-under.mts");
+const { childStatus } = require("./signal-status.js");
 
 const PROGRAM_NAME = "refill-loop.js";
 const PROGRAM = path.join("scripts", PROGRAM_NAME);
@@ -164,7 +165,7 @@ function handOff(argv, self) {
 		stdio: "inherit",
 	});
 	if (r.error) throw r.error;
-	return r.status ?? 1;
+	return childStatus(r.status, r.signal, 1);
 }
 
 module.exports = {

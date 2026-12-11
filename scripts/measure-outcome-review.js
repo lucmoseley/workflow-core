@@ -39,6 +39,7 @@ const { parseQualifiedRef } = require("./lib/issue-ref.mts");
 const { readNeedles, readSubagentFiles } = require("./lib/guard-fires");
 const { subagentDirOf } = require("./lib/transcript");
 const { escapeRe } = require("./lib/regex-group.mts");
+const { isTestKind } = require("./lib/test-kind.mts");
 const {
 	SIGNATURE_LOG,
 	checkSignature,
@@ -118,7 +119,14 @@ const USAGE = `usage: node ${scriptPath("measure-outcome-review.js")} [--now <is
  * @typedef {{repo: string, number: number}} Ref
  * @typedef {{tracker: string, codeRepo: string, root: string,
  *   sigRows: Row[] | string, dirs: string[]}} Tracker
- * @typedef {Tracker & {main: string | null, commits: Commit[] | string}} Repo
+ * @typedef {"record" | "test" | "code"} PathsKind
+ * @typedef {PathsKind | {unread: string}} PathsRead
+ * @typedef {(c: Commit) => PathsRead} ReadPathsKind
+ * @typedef {{fix: Commit, testOnly: boolean}} FixFound
+ * @typedef {Tracker & {main: string | null, commits: Commit[] | string,
+ *   readPathsKind: ReadPathsKind}} Repo
+ * @typedef {{commits: Commit[], tracker: string,
+ *   readPathsKind: ReadPathsKind}} MainRead
  */
 
 const iso = (/** @type {number} */ ms) => new Date(ms).toISOString();
@@ -239,6 +247,51 @@ function readMain(codeRepo, sinceMs, nowMs) {
 	const head = asCommit(tip.out[0]);
 	if (!head) return unread("main's tip has no sha or date");
 	return { main: head.sha, commits };
+}
+
+const RECORD_FILE = new RegExp(
+	`^${escapeRe(path.posix.dirname(SIGNATURE_LOG))}/(?:[\\w-]+\\.jsonl$|[\\w-]+-\\d{4}-\\d{2}-\\d{2}(?:[/.]|$))`,
+);
+
+/**
+ * @param {string[]} paths
+ * @returns {PathsKind}
+ */
+function kindOf(paths) {
+	const nonRecord = paths.filter((p) => !RECORD_FILE.test(p));
+	if (paths.length > 0 && nonRecord.length === 0) return "record";
+	if (nonRecord.length > 0 && nonRecord.every(isTestKind)) return "test";
+	return "code";
+}
+
+/**
+ * @param {string} codeRepo
+ * @param {string[]} failures
+ * @returns {ReadPathsKind}
+ */
+function buildReadPathsKind(codeRepo, failures) {
+	/** @type {Map<string, PathsRead>} */
+	const seen = new Map();
+	return (c) => {
+		const known = seen.get(c.sha);
+		if (known !== undefined) return known;
+		const paths = readOrWhy(
+			`${codeRepo} ${c.sha.slice(0, 9)}'s paths unread`,
+			() =>
+				gh([
+					"api",
+					`repos/${codeRepo}/commits/${c.sha}`,
+					"--jq",
+					".files[].filename",
+				])
+					.split("\n")
+					.filter(Boolean),
+			failures,
+		);
+		const kind = typeof paths === "string" ? { unread: paths } : kindOf(paths);
+		seen.set(c.sha, kind);
+		return kind;
+	};
 }
 
 /**
@@ -495,14 +548,22 @@ const REVERT = new RegExp(`^Revert "|${REVERTS_COMMIT}`, "m");
 const REVERTED_SHAS = new RegExp(REVERTS_COMMIT, "g");
 
 /**
- * @param {Commit[]} commits
+ * @param {MainRead} read
  * @param {{repo: string, number: number}} ref
- * @param {string} tracker
+ * @returns {FixFound | string | null}
  */
-const fixOf = (commits, ref, tracker) =>
-	commits.find(
-		(c) => !REVERT.test(c.message) && cites(c.message, ref, tracker),
-	);
+function fixOf({ commits, tracker, readPathsKind }, ref) {
+	/** @type {FixFound | null} */
+	let testOnly = null;
+	for (const c of commits) {
+		if (REVERT.test(c.message) || !cites(c.message, ref, tracker)) continue;
+		const kind = readPathsKind(c);
+		if (typeof kind === "object") return kind.unread;
+		if (kind === "code") return { fix: c, testOnly: false };
+		if (kind === "test") testOnly ??= { fix: c, testOnly: true };
+	}
+	return testOnly;
+}
 
 /**
  * @param {Commit[]} commits
@@ -701,19 +762,30 @@ function judge({ observed, expected, harm, extendedBefore }) {
  */
 
 /**
+ * @param {FixFound} a
+ * @param {FixFound} b
+ */
+function outranks(a, b) {
+	if (a.testOnly !== b.testOnly) return b.testOnly;
+	return a.fix.at > b.fix.at;
+}
+
+/**
  * @param {Map<string, Repo>} repos
  * @param {{repo: string, number: number}} ref
- * @returns {{fix: Commit, commits: Commit[]} | null}
+ * @returns {{fix: Commit, commits: Commit[]} | string | null}
  */
 function latestFix(repos, ref) {
-	/** @type {{fix: Commit, commits: Commit[]} | null} */
+	/** @type {(FixFound & {commits: Commit[]}) | null} */
 	let best = null;
-	for (const { commits, tracker } of repos.values()) {
+	for (const repo of repos.values()) {
+		const { commits } = repo;
 		if (typeof commits === "string") continue;
-		const fix = fixOf(commits, ref, tracker);
-		if (fix && (!best || fix.at > best.fix.at)) best = { fix, commits };
+		const found = fixOf({ ...repo, commits }, ref);
+		if (typeof found === "string") return found;
+		if (found && (!best || outranks(found, best))) best = { ...found, commits };
 	}
-	return best;
+	return best && { fix: best.fix, commits: best.commits };
 }
 
 /**
@@ -722,7 +794,10 @@ function latestFix(repos, ref) {
  * @returns {number | null}
  */
 function earliestFix(findings, repos) {
-	const ats = findings.flatMap((f) => latestFix(repos, f)?.fix.at ?? []);
+	const ats = findings.flatMap((f) => {
+		const found = latestFix(repos, f);
+		return typeof found === "object" && found ? found.fix.at : [];
+	});
 	return ats.length > 0 ? Math.min(...ats) : null;
 }
 
@@ -774,6 +849,7 @@ function stageFinding(f, { issues, repos, bugs, nowMs, failures }) {
 	}
 	if (typeof home.commits === "string") return waiting(f, home.commits);
 	const found = latestFix(repos, f);
+	if (typeof found === "string") return waiting(f, found);
 	if (!found) return waiting(f, "no commit on main cites it");
 	const { fix, commits } = found;
 	const fixed = { fixSha: fix.sha, fixAt: iso(fix.at) };
@@ -1055,14 +1131,18 @@ function missCandidates(closed, at) {
 
 /**
  * @param {IssueRow[]} candidates
- * @param {{commits: Commit[], tracker: string}} at
+ * @param {MainRead} read
+ * @returns {Array<{issue: string, title: string, fixSha: string, why: string[]}> | null}
  */
-function missesOf(candidates, { commits, tracker }) {
+function missesOf(candidates, read) {
+	const { tracker } = read;
 	const out = [];
 	for (const i of candidates) {
 		const ref = `${tracker}#${i.number}`;
-		const fix = fixOf(commits, { repo: tracker, number: i.number }, tracker);
-		if (!fix) continue;
+		const found = fixOf(read, { repo: tracker, number: i.number });
+		if (typeof found === "string") return null;
+		if (!found) continue;
+		const { fix } = found;
 		const why = [
 			labelsOf(i).includes("bug") && "bug",
 			FAULT_SHAPE.test(i.title) && "fault-shaped title",
@@ -1427,9 +1507,9 @@ function backstopsOf(reads, { signed, rollout, nowMs, notes }) {
 		}
 		for (const i of closed)
 			closedAt.set(`${repo.tracker}#${i.number}`, Date.parse(i.closedAt ?? ""));
-		listedMisses.push(
-			...missesOf(candidates, { tracker: repo.tracker, commits: repo.commits }),
-		);
+		const misses = missesOf(candidates, { ...repo, commits: repo.commits });
+		if (misses) listedMisses.push(...misses);
+		else missesUnread.push(repo.tracker);
 		listedNoFault.push(...noFaultBugsOf(closed, at));
 	}
 	const oldestFirst = (
@@ -1535,7 +1615,11 @@ function review({ root, seats, nowMs, tracker }) {
 		const read = readMain(tracked.codeRepo, sinceMs, nowMs);
 		if (typeof read.commits === "string") failures.push(read.commits);
 		/** @type {Repo} */
-		const repo = { ...tracked, ...read };
+		const repo = {
+			...tracked,
+			...read,
+			readPathsKind: buildReadPathsKind(tracked.codeRepo, failures),
+		};
 		return { repo, ...issueLists };
 	});
 	const repos = reads.map((r) => r.repo);

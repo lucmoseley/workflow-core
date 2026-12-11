@@ -29,7 +29,7 @@ import {
 import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
 import { writeIn } from "./repo-tree-testkit.ts";
-import { sleepSync } from "./sleep-sync.mts";
+import { waitUntil } from "./wait-for.ts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {
@@ -580,8 +580,8 @@ describe("debris — what a process killed mid-break leaves behind", () => {
 		return p;
 	};
 
-	it("removes .tmp- and .stale- files old enough to be certainly abandoned", () => {
-		const tmp = plant(".tmp-999-deadbeef", 2 * 60 * 60 * 1000);
+	it("removes asides and .stale- files old enough to be certainly abandoned", () => {
+		const tmp = plant(".abc123.json.999.deadbeef.tmp", 2 * 60 * 60 * 1000);
 		const stale = plant("abc123.json.stale-deadbeef", 2 * 60 * 60 * 1000);
 		sweep();
 		expect(fs.existsSync(tmp)).toBe(false);
@@ -589,7 +589,7 @@ describe("debris — what a process killed mid-break leaves behind", () => {
 	});
 
 	it("leaves recent debris alone — it may be a claim in flight", () => {
-		const inflight = plant(".tmp-1000-cafe01", 30 * 60 * 1000);
+		const inflight = plant(".abc123.json.1000.cafe0123.tmp", 30 * 60 * 1000);
 		sweep();
 		expect(fs.existsSync(inflight)).toBe(true);
 	});
@@ -609,7 +609,7 @@ describe("debris — what a process killed mid-break leaves behind", () => {
 	});
 
 	it("is actually run by acquire(), not merely available to it", () => {
-		const old = plant(".tmp-999-abandoned", 2 * 60 * 60 * 1000);
+		const old = plant(".abc123.json.999.abad0123.tmp", 2 * 60 * 60 * 1000);
 		registerSession(sb, "alice", process.pid);
 		store.acquire("docs/doc-map.md", store.identify("alice"));
 		expect(fs.existsSync(old)).toBe(false);
@@ -940,7 +940,7 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 		).toEqual([]);
 	});
 
-	it("still refuses the file when the unparseable record was a TORN write, recording no break and leaving the live lock in place", () => {
+	it("still refuses the file when the unparseable record was a TORN write, recording no break and leaving the live lock in place", async () => {
 		registerSession(sb, "a", process.pid);
 		const p = corrupt("");
 		const good = JSON.stringify(
@@ -965,9 +965,7 @@ describe("a lock record that will never parse (mantahostels#1691)", () => {
 			{ stdio: "ignore" },
 		);
 		try {
-			const deadline = Date.now() + 10_000;
-			while (!fs.existsSync(ready) && Date.now() < deadline) sleepSync(1);
-			expect(fs.existsSync(ready)).toBe(true);
+			await waitUntil("the child to be ready", () => fs.existsSync(ready));
 			fs.writeFileSync(go, "1");
 
 			const began = Date.now();

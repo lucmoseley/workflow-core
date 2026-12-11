@@ -11,7 +11,7 @@ import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
-import { list, snapshot } from "./rescue-jobs.js";
+import { list, snapshot, stop } from "./rescue-jobs.js";
 import { createRescuePorts } from "./rescue-ports-fake.ts";
 import {
 	MODEL_LIMIT_LINE,
@@ -250,7 +250,7 @@ describe("the jobs list reads", () => {
 		expect(r.stderr).toContain(
 			`${join(userInfo().homedir, absent)} has no jobs/ directory`,
 		);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 	});
 
 	it("sorts newest first", async () => {
@@ -558,5 +558,44 @@ describe("the commits snapshot says were attempted and landed", () => {
 		);
 		expect(entry.commitsLanded).toBeNull();
 		expect(res.stdout).toContain("commits landed: unreadable");
+	});
+});
+
+describe("refusing a command line", () => {
+	it.each([
+		["a snapshot with no --out", "snapshot", {}, "snapshot needs --out <dir>"],
+		["a stop with no --ids", "stop", {}, "stop needs --ids"],
+		[
+			"a flag passed as an id",
+			"stop",
+			{ ids: "a,--force" },
+			"--ids takes job ids",
+		],
+	] as const)(
+		"refuses %s with exit 2 and the usage",
+		async (_, verb, extra, says) => {
+			const cfg = configDirOf({});
+			const run = verb === "snapshot" ? snapshot : stop;
+			const res = await run({ _: [verb], from: cfg, ...extra }, ports());
+			expect(res.status).toBe(2);
+			expect(res.stderr).toContain(says);
+			expect(res.stderr).toContain(`usage: rescue-sessions.js ${verb}`);
+		},
+	);
+
+	it("refuses a --from-less call with no $CLAUDE_CONFIG_DIR with exit 2 and the usage", async () => {
+		const p = ports();
+		const res = await list({ _: ["list"] }, { ...p, env: {} });
+		expect(res.status).toBe(2);
+		expect(res.stderr).toContain("--from needs a config dir");
+		expect(res.stderr).toContain("usage: rescue-sessions.js list");
+	});
+
+	it("fails a snapshot with nothing to take with exit 1", async () => {
+		const cfg = configDirOf({});
+		const out = tempDir("rescue-out-");
+		const res = await snapshot({ _: ["snapshot"], from: cfg, out }, ports());
+		expect(res.status).toBe(1);
+		expect(res.stderr).toContain("nothing to snapshot");
 	});
 });

@@ -1,5 +1,4 @@
 // @vitest-environment node
-import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { callCostAsync } from "./lib/call-cost-harness.js";
@@ -18,9 +17,7 @@ beforeEach(() => {
 	c = commitFixture("commit-dispatch-cost-");
 });
 
-afterEach(() => {
-	fs.rmSync(c.fx.dir, { recursive: true, force: true });
-});
+afterEach(() => c.remove());
 
 const dispatcher = (name: string, args: string[] = []) =>
 	callCostAsync(path.join(__dirname, name), args, {
@@ -53,6 +50,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/arbiter-core.js",
 			"lib/arbiter-proc.js",
 			"lib/assignment-word.js",
+			"lib/atomic-write.js",
 			"lib/backtick-run.js",
 			"lib/biome-allowlist.js",
 			"lib/bracket-units.js",
@@ -63,9 +61,11 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/check.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
+			"lib/child-spawn.js",
 			"lib/ci-runs.js",
 			"lib/ci-workflow.js",
 			"lib/citation-tracker.js",
+			"lib/cited-issues.js",
 			"lib/claude-bin.js",
 			"lib/cli-args.js",
 			"lib/clock.js",
@@ -92,9 +92,11 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/family-brake-label.mts",
 			"lib/file-read.js",
 			"lib/formatters.js",
+			"lib/frontmatter.mts",
 			"lib/full-gc.mts",
 			"lib/gate-subjects.js",
 			"lib/gh-binary.js",
+			"lib/gh-posted.mts",
 			"lib/gh.js",
 			"lib/git-attributes.js",
 			"lib/git-file.js",
@@ -103,6 +105,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/git-options.js",
 			"lib/git-read-memo.js",
 			"lib/git.js",
+			"lib/gitleaks-bin.mts",
 			"lib/heresy-sweep.js",
 			"lib/home-path.js",
 			"lib/hook-deadline.js",
@@ -126,6 +129,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/list-entry.mts",
 			"lib/machine-mirrored-rules.js",
 			"lib/main-checkout.js",
+			"lib/marker-line.js",
 			"lib/marker-root.js",
 			"lib/materialise-plugin.js",
 			"lib/merge-heads.js",
@@ -226,6 +230,9 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/check-sink.js",
 			"lib/check.js",
 			"lib/child-buffer.mts",
+			"lib/child-failure.js",
+			"lib/child-spawn.js",
+			"lib/cited-issues.js",
 			"lib/cli-args.js",
 			"lib/clock.js",
 			"lib/closing-keyword.js",
@@ -235,6 +242,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/commit-sha.js",
 			"lib/cut-at.js",
 			"lib/deref.js",
+			"lib/env-number.mts",
 			"lib/envelope-frame-keys.js",
 			"lib/exempt-markers.js",
 			"lib/file-read.js",
@@ -244,6 +252,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/git-options.js",
 			"lib/git-read-memo.js",
 			"lib/git.js",
+			"lib/gitleaks-bin.mts",
 			"lib/grouped-child.js",
 			"lib/hook-deadline.js",
 			"lib/hook-entry.js",
@@ -299,6 +308,9 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/check-sink.js",
 			"lib/check.js",
 			"lib/child-buffer.mts",
+			"lib/child-failure.js",
+			"lib/child-spawn.js",
+			"lib/cited-issues.js",
 			"lib/cli-args.js",
 			"lib/clock.js",
 			"lib/closing-keyword.js",
@@ -391,7 +403,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/backtick-run.js",
 			"lib/build-arbiter-command.js",
 			"lib/by-code-unit.js",
-			"lib/cap-ms.js",
 			"lib/caught.js",
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
@@ -413,8 +424,10 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/dirty-tree.js",
 			"lib/doc-map-regions.js",
 			"lib/doc-map.js",
+			"lib/env-number.mts",
 			"lib/file-read.js",
 			"lib/gh-binary.js",
+			"lib/gh-posted.mts",
 			"lib/gh.js",
 			"lib/git-mode.js",
 			"lib/git-objects.js",

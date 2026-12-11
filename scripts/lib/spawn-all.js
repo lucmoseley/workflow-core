@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const os = require("node:os");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
-const { withoutLateEpipe } = require("./child-failure.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { readFdAll } = require("./read-fd.js");
 const { writeFd } = require("./write-fd.js");
 const { caught } = require("./caught.js");
@@ -59,13 +59,10 @@ function isJob(value) {
 /** @param {Job[]} jobs @returns {JobResult[]} */
 function spawnAllSync(jobs) {
 	if (jobs.length === 0) return [];
-	const r = withoutLateEpipe(
-		spawnSync(process.execPath, [__filename], {
-			input: JSON.stringify(jobs),
-			encoding: "utf8",
-			maxBuffer: CHILD_MAX_BUFFER,
-		}),
-	);
+	const r = spawnRaw(process.execPath, [__filename], {
+		input: JSON.stringify(jobs),
+		timeout: NO_TIMEOUT,
+	});
 	if (r.error) throw r.error;
 	if (r.status !== 0)
 		throw new Error(

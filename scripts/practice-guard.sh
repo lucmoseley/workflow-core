@@ -10,6 +10,7 @@ plugin_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P
 if [[ -n $plugin_root && -f $plugin_root/docs/practice-crafts.md ]]; then
   list_file=$plugin_root/docs/practice-crafts.md
 else
+  # #7387
   plugin_root='' list_file=$HOME/.claude/practice-crafts.md
 fi
 note_where="docs/practice/<craft>.md at the work tree's root"
@@ -28,6 +29,11 @@ if ! command -v jq >/dev/null; then
 fi
 if ! jq -e 'type == "object"' <<<"$input" >/dev/null 2>&1; then
   echo "practice-guard: the hook payload is not a JSON object, so nothing is judged" >&2
+  exit 0
+fi
+# shellcheck source=scripts/lib/config-dir.sh
+if ! source "${BASH_SOURCE[0]%/*}/lib/config-dir.sh" 2>/dev/null; then
+  echo "practice-guard: no lib/config-dir.sh beside it, so nothing is judged" >&2
   exit 0
 fi
 
@@ -249,8 +255,9 @@ fault_in() {
 
 # #5410
 plugin_guard_pinned_at() {
-  local file merged='{"plugins":{},"markets":{}}' layer
-  for file in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "$1/.claude/settings.json" "$1/.claude/settings.local.json"; do
+  local file merged='{"plugins":{},"markets":{}}' layer user
+  config_dir user
+  for file in "$user/settings.json" "$1/.claude/settings.json" "$1/.claude/settings.local.json"; do
     [[ -e "$file" ]] || continue
     if ! layer=$(jq -cs 'def field($k): if (.[$k] | type) == "object" then .[$k] else {} end;
       if length == 1 and (.[0] | type) == "object" then .[0] else {} end

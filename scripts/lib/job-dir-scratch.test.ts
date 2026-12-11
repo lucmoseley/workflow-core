@@ -10,7 +10,7 @@ import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { decide } from "./job-dir-scratch.js";
 import { latchPath } from "./kit-context.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { TreeUnresolved } from "./tree-or.js";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 

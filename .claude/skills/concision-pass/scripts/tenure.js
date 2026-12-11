@@ -2,10 +2,11 @@
 
 const fs = require("node:fs");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("../../../../scripts/lib/child-spawn.js");
 const { execGit } = require("../../../../scripts/lib/git.js");
 const { gh: runGh, GH_TIMEOUT_MS } = require("../../../../scripts/lib/gh.js");
-const { capMs } = require("../../../../scripts/lib/cap-ms.js");
+const { envNumber } = require("../../../../scripts/lib/env-number.mts");
 const {
 	escapeRe,
 	requiredGroup,
@@ -25,14 +26,15 @@ const MAX_BODY_CHARS = 600;
 const MIN_NEEDLE_CHARS = 12;
 // guess, lucmoseley/mantahostels#3155
 const MAX_IDENTIFIER_COMMIT_MATCHES = 20;
-// guess: orders above the repo-wide git log it reads, lucmoseley/mantahostels#3155
-const MAX_BUFFER = 64e6;
 
 const GREP_TARGETS = ["scripts", "docs/doc-map.md"];
 
-const LOOKUP_TIMEOUT_MS = capMs("WFC_TENURE_LOOKUP_TIMEOUT_MS", GH_TIMEOUT_MS);
+const LOOKUP_TIMEOUT_MS = envNumber(
+	"WFC_TENURE_LOOKUP_TIMEOUT_MS",
+	GH_TIMEOUT_MS,
+);
 // guess: two slow lookups, #5311
-const CEILING_MS = capMs("WFC_TENURE_CEILING_MS", 600e3);
+const CEILING_MS = envNumber("WFC_TENURE_CEILING_MS", 600e3);
 const WORKER_ENV = "TENURE_WORKER";
 
 let readerGone = false;
@@ -50,7 +52,6 @@ const out = (s) => {
 /** @type {import("node:child_process").ExecFileSyncOptionsWithStringEncoding} */
 const READ_OPTS = {
 	encoding: "utf8",
-	maxBuffer: MAX_BUFFER,
 	stdio: ["ignore", "pipe", "pipe"],
 	timeout: LOOKUP_TIMEOUT_MS,
 	killSignal: "SIGKILL",
@@ -59,11 +60,34 @@ const READ_OPTS = {
 /**
  * @param {string} bin
  * @param {string[]} args
+ * @returns {{ status: number | null, stdout: string, stderr: string }}
  */
-const run = (bin, args) => settle(() => execFileSync(bin, args, READ_OPTS));
+function run(bin, args) {
+	const r = spawnRaw(bin, args, {
+		stdio: READ_OPTS.stdio,
+		timeout: LOOKUP_TIMEOUT_MS,
+		killSignal: "SIGKILL",
+	});
+	if (caught(r.error).code === "ETIMEDOUT") return TIMED_OUT;
+	if (!r.error && r.status === 0)
+		return { status: 0, stdout: r.stdout, stderr: "" };
+	return {
+		status: r.status,
+		stdout: r.stdout,
+		stderr:
+			r.stderr ||
+			(r.error?.message ?? `Command failed: ${[bin, ...args].join(" ")}`),
+	};
+}
 
 /** @param {string[]} args */
 const runGit = (args) => settle(() => execGit(args, READ_OPTS));
+
+const TIMED_OUT = {
+	status: null,
+	stdout: "",
+	stderr: `timed out after ${LOOKUP_TIMEOUT_MS / 1000} s and was killed`,
+};
 
 /**
  * @param {() => string} read
@@ -77,13 +101,7 @@ function settle(read) {
 			/** @type {{ status?: unknown, stdout?: unknown, stderr?: unknown, message?: unknown, code?: unknown }} */ (
 				err
 			);
-		if (e.code === "ETIMEDOUT") {
-			return {
-				status: null,
-				stdout: "",
-				stderr: `timed out after ${LOOKUP_TIMEOUT_MS / 1000} s and was killed`,
-			};
-		}
+		if (e.code === "ETIMEDOUT") return TIMED_OUT;
 		return {
 			status: typeof e.status === "number" ? e.status : null,
 			stdout: typeof e.stdout === "string" ? e.stdout : "",

@@ -3,6 +3,7 @@ const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { cutAt } = require("./cut-at.js");
 const { exemptHint, exemptMarker } = require("./exempt-markers.js");
 const { isTestKind } = require("./test-kind.mts");
+const { braced } = require("./shell-braced.mts");
 
 /**
  * @typedef {"SECOND-VAR" | "NODE-COPY" | "SHELL-BARE" | "PATH-STUB"} Shape
@@ -57,7 +58,7 @@ function buildRoute({
 		fix: {
 			"SECOND-VAR": `name the binary through ${envVar}, the one var ${reader} reads, as ${exemplar} and ${shellExemplar} do.`,
 			"NODE-COPY": `call ${calls} from ${primitive}, as ${exemplar} does.`,
-			"SHELL-BARE": `run "\${${envVar}:-${bin}}", the var ${reader} reads, as ${shellExemplar} does; or mark it ${exemptHint(/** @type {const} */ (`${bin}-route`))} where \`${bin}\` is only text.`,
+			"SHELL-BARE": `run "${braced(`${envVar}:-${bin}`)}", the var ${reader} reads, as ${shellExemplar} does; or mark it ${exemptHint(/** @type {const} */ (`${bin}-route`))} where \`${bin}\` is only text.`,
 			"PATH-STUB": `point ${envVar} at the stub executable, never PATH.`,
 		},
 		secondVar,

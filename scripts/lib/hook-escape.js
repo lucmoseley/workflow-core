@@ -3,24 +3,29 @@ const {
 	fallbackDeny,
 	ruleOrFallback,
 } = require("./guard-verdict.js");
-const { noop } = require("./noop.js");
 const { perCommand } = require("./per-command.mts");
 const {
 	asWritten,
 	parseCommand,
-	runScripts,
 	settledWordText,
 	walkCommands,
 } = require("./shell-parse.js");
 const { escapeRe } = require("./regex-group.mts");
-const { isAssignment, SHELLS, WRAPPERS } = require("./shell-words.js");
+const {
+	isAssignment,
+	SHELLS,
+	UNKNOWN_IN_SCRIPT,
+	WRAPPERS,
+} = require("./shell-words.js");
 
-const ESCAPE_NAMES = "WFC_ALLOW_BRANCH|WFC_ALLOW_GATE_INPUT_DELETE";
+const ESCAPES = ["WFC_ALLOW_BRANCH", "WFC_ALLOW_GATE_INPUT_DELETE"];
+const ESCAPE_NAMES = ESCAPES.map(escapeRe).join("|");
 
 const MENTION_RE = new RegExp(
 	`(^|[^A-Za-z0-9_])(${ESCAPE_NAMES})([^A-Za-z0-9_]|$)`,
 );
-const EVAL_RE = /(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)/;
+const SAME_SHELL_RUNNER_RE =
+	/(^|[^A-Za-z0-9_])(eval|mapfile|readarray|trap)([^A-Za-z0-9_]|$)/;
 const SCRIPT_WRAPPERS = [...WRAPPERS]
 	.filter(([, grammar]) => "command" in grammar)
 	.map(([name]) => name);
@@ -28,8 +33,12 @@ const SCRIPT_RUNNER_RE = new RegExp(
 	`(^|[^A-Za-z0-9_.-])(${[...SHELLS, ...SCRIPT_WRAPPERS].map(escapeRe).join("|")})(?![A-Za-z0-9_.-])`,
 );
 const QUOTE_MARKS_RE = /\\\n|\$(?=['"])|['"\\]/g;
-const ASSIGNS_RE = new RegExp(`^(${ESCAPE_NAMES})\\+?=`);
-const NAMES_RE = new RegExp(`^(${ESCAPE_NAMES})(\\+?=|$)`);
+const OUTER_UNKNOWN = escapeRe(UNKNOWN_IN_SCRIPT);
+const NAME_PART_RE = new RegExp(
+	`^(?:[A-Za-z_]|${OUTER_UNKNOWN})(?:[A-Za-z0-9_]|${OUTER_UNKNOWN})*`,
+);
+const ASSIGN_TAIL_RE = /^\+?=/;
+const EXPORT_TAIL_RE = /^(\+?=|$)/;
 const RAW_QUOTE_RE = /(^|[^\\])(\\\\)*['"]/;
 const QUOTED_OR_ESCAPED_RE =
 	/\$\$|\$'(?:\\[\s\S]?|[^'\\])*'?|'[^']*'?|"(?:\\[\s\S]?|[^"\\])*"?|\\[\s\S]?/g;
@@ -52,7 +61,9 @@ const isNamed = (text) =>
 function isTrigger(text) {
 	const unmarked = text.replace(QUOTE_MARKS_RE, "");
 	return (
-		isNamed(text) || EVAL_RE.test(unmarked) || SCRIPT_RUNNER_RE.test(unmarked)
+		isNamed(text) ||
+		SAME_SHELL_RUNNER_RE.test(unmarked) ||
+		SCRIPT_RUNNER_RE.test(unmarked)
 	);
 }
 
@@ -63,7 +74,7 @@ function isTrigger(text) {
  */
 function decide(command, ctx) {
 	if (!isTrigger(command)) return null;
-	const refused = escapeSetter(command, [], ctx);
+	const refused = escapeSetter(command, ctx);
 	if (refused === null) return null;
 	return "fell" in refused
 		? fallbackDeny(ctx, refused.fell)
@@ -73,81 +84,45 @@ function decide(command, ctx) {
 /**
  * #6785
  * @param {string} command
- * @param {string[]} spans
  * @param {HookEscapeContext} ctx
  * @returns {Refusal | null}
  */
-function escapeSetter(command, spans, ctx) {
+function escapeSetter(command, ctx) {
 	const bare = MENTION_RE.test(unquotedText(command));
-	const parsed = parseCommand(command, spans, ctx.vars);
+	const parsed = parseCommand(command, ctx.vars);
 	const firstUnbalanced = parsed.segments.findIndex(
 		(s, i) => parsed.fallbacks[i] === "line-split" && RAW_QUOTE_RE.test(s),
 	);
-	/** @param {import("./shell-parse.js").Command} cmd */
+	/** @param {Command} cmd */
 	const isJudged = (cmd) =>
 		bare ||
+		cmd.nest !== null ||
 		parsed.lifted[cmd.segIdx] === true ||
 		firstUnbalanced < 0 ||
 		cmd.segIdx < firstUnbalanced;
 	/** @type {Refusal | null} */
 	let refused = null;
-	/** @type {Refusal | null} */
-	let inner = null;
-	/**
-	 * @param {Command} cmd
-	 * @param {import("./shell-parse.js").CommandRun} run
-	 */
-	const isEscapingScript = (cmd, run) => {
-		const scripts = runScripts(run, cmd);
-		const unread = scripts.some((script) => script.unread);
-		if (unread)
-			ctx.log(
-				"hook-escape: a script's text, or a command name that may be eval, could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
-				asWritten(cmd.segment, parsed.spans).trim(),
-			);
-		const log = unread ? noop : ctx.log;
-		return scripts.some(({ text, callerScope, fallback }) => {
-			if (text === null) return false;
-			inner = escapeSetter(text, parsed.spans, {
-				...ctx,
-				callerScope,
-				fallback,
-				log,
-			});
-			return inner !== null;
-		});
-	};
-	/** @param {import("./shell-parse.js").Command} cmd @param {import("./shell-parse.js").CommandRun} run */
+	/** @param {Command} cmd @param {import("./shell-parse.js").CommandRun} run */
 	const isSettingRun = (cmd, run) =>
-		((isJudged(cmd) || run.launched !== null) &&
-			isEscapeRun(
-				run,
-				(w) => settledWordText(w, parsed.spans, cmd.settleWord) ?? w,
-			)) ||
-		isEscapingScript(cmd, run);
+		(isJudged(cmd) || run.launched !== null) &&
+		isEscapeRun(
+			run,
+			(w) => settledWordText(w, cmd.spans, cmd.settleWord) ?? w,
+			cmd.keyword,
+		);
 	/** @param {Command} cmd @returns {Refusal | null} */
 	const settingVerdict = (cmd) => {
-		inner = null;
 		const sets =
-			(isJudged(cmd) && cmd.leading.some((w) => ASSIGNS_RE.test(w))) ||
+			(isJudged(cmd) &&
+				cmd.leading.some((w) => namesEscape(w, ASSIGN_TAIL_RE))) ||
 			cmd.runs().some((run) => isSettingRun(cmd, run));
-		if (!sets) return null;
-		return inner !== null && "fell" in inner ? inner : { setter: cmd };
+		return sets ? { setter: cmd.nest?.outer ?? cmd } : null;
 	};
 	const verdictOf = perCommand(settingVerdict);
 	/** @param {Command} cmd */
-	const isNamedTrigger = (cmd) => {
-		const named = isNamed(asWritten(cmd.segment, cmd.spans));
-		return (
-			(named && isJudged(cmd)) ||
-			cmd
-				.runs()
-				.some(
-					(run) =>
-						runScripts(run, cmd).length > 0 || (named && run.launched !== null),
-				)
-		);
-	};
+	const isNamedTrigger = (cmd) =>
+		isNamed(asWritten(cmd.segment, cmd.spans)) &&
+		(isJudged(cmd) || cmd.runs().some((run) => run.launched !== null));
 	const fell = walkCommands(
 		parsed,
 		(cmd) => {
@@ -160,6 +135,13 @@ function escapeSetter(command, spans, ctx) {
 					ctx.log(
 						"hook-escape: a loop or function body ran past the replay budget — its later passes went unjudged",
 						command,
+					),
+			},
+			descend: {
+				onUnread: (cmd) =>
+					ctx.log(
+						"hook-escape: a script's text, a command name that may be eval, or the state a trap action runs in could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
+						asWritten(cmd.segment, cmd.spans).trim(),
 					),
 			},
 			judged: (cmd) => isNamedTrigger(cmd) || verdictOf(cmd) !== null,
@@ -176,18 +158,54 @@ function unquotedText(s) {
 /**
  * @param {{ words: string[], wrapperWords: string[] }} run
  * @param {(w: string) => string} text
+ * @param {boolean} keyword
  */
-const isEscapeRun = ({ words: run, wrapperWords }, text) =>
-	wrapperWords.some((w) => ASSIGNS_RE.test(text(w))) ||
-	(run.length > 0 && (leadingSets(run) || exportsEscape(run.map(text))));
+const isEscapeRun = ({ words: run, wrapperWords }, text, keyword) =>
+	wrapperWords.some((w) => namesEscape(text(w), ASSIGN_TAIL_RE)) ||
+	(run.length > 0 &&
+		(assignedSets(run, keyword) || exportsEscape(run.map(text))));
 
-/** @param {string[]} words */
-function leadingSets(words) {
+/**
+ * #7357
+ * @param {string[]} words @param {boolean} keyword
+ */
+function assignedSets(words, keyword) {
+	let sets = false;
+	let commanded = false;
 	for (const w of words) {
-		if (!isAssignment(w)) return false;
-		if (ASSIGNS_RE.test(w)) return true;
+		const name = namePart(w, ASSIGN_TAIL_RE);
+		if (!isAssignment(w) && !name?.includes(UNKNOWN_IN_SCRIPT)) {
+			if (!keyword) return sets;
+			commanded = true;
+		} else if (name !== null && mayBeEscape(name)) sets = true;
 	}
-	return false;
+	return sets && commanded;
+}
+
+/**
+ * @param {string} word @param {RegExp} after
+ * @returns {string | null}
+ */
+function namePart(word, after) {
+	const name = NAME_PART_RE.exec(word)?.[0];
+	if (name === undefined) return null;
+	const opensUnknown =
+		name.endsWith(UNKNOWN_IN_SCRIPT) &&
+		name.replaceAll(UNKNOWN_IN_SCRIPT, "") !== "";
+	return opensUnknown || after.test(word.slice(name.length)) ? name : null;
+}
+
+/** @param {string} word @param {RegExp} after */
+function namesEscape(word, after) {
+	const name = namePart(word, after);
+	return name !== null && mayBeEscape(name);
+}
+
+/** #7531 @param {string} name */
+function mayBeEscape(name) {
+	const pieces = name.split(UNKNOWN_IN_SCRIPT).map(escapeRe);
+	const shape = new RegExp(`^${pieces.join(".*")}$`);
+	return ESCAPES.some((n) => shape.test(n));
 }
 
 /** @param {string[]} run */
@@ -198,7 +216,7 @@ function exportsEscape(run) {
 	let exporting = cmd === "export";
 	for (const w of run.slice(1))
 		if (w.startsWith("-")) exporting = flagExports(w, exporting);
-		else if (exporting && NAMES_RE.test(w)) return true;
+		else if (exporting && namesEscape(w, EXPORT_TAIL_RE)) return true;
 	return false;
 }
 

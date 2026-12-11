@@ -1,5 +1,6 @@
 const { INVENTORY } = require("./inventory-format.js");
 const { gh, parseGhFailureReason, parseErrLine } = require("./gh.js");
+const { buildLineRe } = require("./marker-line.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
@@ -27,7 +28,7 @@ const hexWord = (lead) =>
 	new RegExp(`(?<![\\w-])${lead}${SHA_SHAPE}(?![\\w-])`);
 const HEX_WORD_RE = hexWord("");
 const SHA_WORD_RE = hexWord("(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])");
-const MARKER_RE = /^[ \t]*\*\*Outstanding:\*\*(.*)$/;
+const MARKER_RE = buildLineRe("Outstanding", "(.*)$", "");
 const FENCE_RE = /^[ \t]{0,3}(```|~~~)/;
 
 /**

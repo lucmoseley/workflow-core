@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const { gitleaksBin } = require("./gitleaks-bin.mts");
 const path = require("node:path");
 const {
 	commitRoute,
@@ -16,6 +17,7 @@ const { dispatch } = require("./precommit-dispatch.js");
 const { precommitStamp, takePrecommitStamp } = require("./precommit-stamp.js");
 const { takeHookPause } = require("./run-budgeted.js");
 const { childStatus } = require("./signal-status.js");
+const { fromEnv } = require("./session-id.js");
 
 const HOOK = "prepare-commit-msg";
 
@@ -131,7 +133,7 @@ const GITLEAKS_STAGED = ["git", "--staged", "--redact"];
  * @returns {RowResult}
  */
 function replayScan(ctx) {
-	const bin = ctx.env.WFC_GITLEAKS || "gitleaks";
+	const bin = gitleaksBin(ctx.env);
 	const r = spawnSync(bin, GITLEAKS_STAGED, {
 		cwd: ctx.cwd,
 		env: ctx.env,
@@ -215,7 +217,7 @@ function trailerIdle(ctx) {
 	if (!ctx.file) return true;
 	if (!ctx.gitDir) return false;
 	const { reviewTierStamp } = require("./review-tier-stamp.js");
-	const stamp = reviewTierStamp(ctx.gitDir, ctx.env.CLAUDE_CODE_SESSION_ID);
+	const stamp = reviewTierStamp(ctx.gitDir, fromEnv(ctx.env));
 	if (stamp !== null && fs.existsSync(stamp)) return false;
 	const read = readText(ctx.file);
 	if (read.state !== "read") return false;

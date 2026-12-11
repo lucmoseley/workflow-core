@@ -1,7 +1,8 @@
-/** @typedef {{status: number|null, signal?: NodeJS.Signals|null, error?: Error, stdout?: string, stderr?: string}} ChildResult */
+/** @typedef {{status: number|null, signal?: NodeJS.Signals|null, error?: Error}} ChildEnding */
+/** @typedef {ChildEnding & {stdout?: string, stderr?: string}} ChildResult */
 
 /**
- * @template {ChildResult} R
+ * @template {ChildEnding} R
  * @param {R} run
  * @returns {R}
  */

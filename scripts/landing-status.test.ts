@@ -246,7 +246,20 @@ it("refuses to run with no session id, naming --session as the way out", () => {
 	const r = runInProcess(STATUS, [], { cwd: work, env });
 
 	expect(r.status).toBe(2);
-	expect(r.stderr).toMatch(/no session id: pass --session <id>/);
+	expect(r.stderr).toMatch(
+		/^no session id: pass --session <id> or run inside a session\n\nusage: node /,
+	);
+});
+
+it("fails with exit 1 outside a git checkout", () => {
+	const outside = fs.mkdtempSync(path.join(os.tmpdir(), "landing-status-out-"));
+	try {
+		const r = runStatus(["--session", SESSION], outside);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("landing-status: not in a git checkout");
+	} finally {
+		fs.rmSync(outside, { recursive: true, force: true });
+	}
 });
 
 it("reads the session's own queue ref as queued, before the queue's line", () => {

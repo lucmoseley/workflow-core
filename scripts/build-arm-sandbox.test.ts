@@ -192,9 +192,40 @@ describe("config: an arm's config dir", () => {
 			["config", "--from", seat, "--to", to, "--override", `../escape=${tmp}`],
 			{ ...process.env, HOME: home },
 		);
-		expect(r.code).toBe(1);
+		expect(r.code).toBe(2);
 		expect(r.err).toContain("--override takes");
+		expect(r.err).toContain("build-arm-sandbox.js config --from <config dir>");
 		expect(fs.existsSync(to)).toBe(false);
+	});
+
+	it("fails an override naming a file that is not there with exit 1, and writes nothing", () => {
+		const { home, seat } = liveLayer();
+		const to = path.join(tmp, "arm-a");
+		const absent = path.join(tmp, "absent.json");
+		const r = run(
+			[
+				"config",
+				"--from",
+				seat,
+				"--to",
+				to,
+				"--override",
+				`settings.json=${absent}`,
+			],
+			{ ...process.env, HOME: home },
+		);
+		expect(r.code).toBe(1);
+		expect(r.err).toBe(
+			`✗ --override settings.json=${absent}: no file ${absent}\n`,
+		);
+		expect(fs.existsSync(to)).toBe(false);
+	});
+
+	it("refuses a missing --to with exit 2 and the usage", () => {
+		const r = run(["config", "--from", tmp]);
+		expect(r.code).toBe(2);
+		expect(r.err).toContain("config needs --from and --to");
+		expect(r.err).toContain("build-arm-sandbox.js config --from <config dir>");
 	});
 
 	it("refuses without HOME, naming it, and writes nothing", () => {
@@ -251,6 +282,32 @@ describe("task: one run's sandbox", () => {
 	const sourceRepo = (
 		prepare: "hooksPath" | "noop" | "breaksConfig" = "hooksPath",
 	) => sources.instantiate(path.join(tmp, "source"), prepare);
+
+	it("refuses a missing required flag with exit 2 and the usage", () => {
+		const r = run(["task", "--issue", "bad"]);
+		expect(r.code).toBe(2);
+		expect(r.err).toContain("task needs --repo, --at and --to");
+		expect(r.err).toContain("build-arm-sandbox.js task --repo <repo>");
+	});
+
+	it("refuses a malformed --issue with exit 2 and the usage, and builds nothing", () => {
+		const to = path.join(tmp, "run-1");
+		const r = run([
+			"task",
+			"--repo",
+			sourceRepo(),
+			"--at",
+			"HEAD",
+			"--to",
+			to,
+			"--issue",
+			"bad",
+		]);
+		expect(r.code).toBe(2);
+		expect(r.err).toContain("--issue takes <n>=<file>, got bad");
+		expect(r.err).toContain("build-arm-sandbox.js task --repo <repo>");
+		expect(fs.existsSync(to)).toBe(false);
+	});
 
 	const buildTask = (repo: string, ...extra: string[]) =>
 		run([

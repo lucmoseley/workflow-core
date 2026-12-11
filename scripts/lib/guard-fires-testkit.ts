@@ -1,10 +1,10 @@
-import fs from "node:fs";
 import path from "node:path";
+import { dataOrThrow, readJson } from "./file-read.js";
 import { subjectsFor, transcriptFires } from "./guard-fires.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const readJson = (rel: string) =>
-	JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"));
+type Needles = Parameters<typeof subjectsFor>[0];
+type Settings = Parameters<typeof subjectsFor>[1];
 
 export const buildDenyRecord = (text: string, isError = true) => ({
 	type: "user",
@@ -18,8 +18,12 @@ export const buildDenyRecord = (text: string, isError = true) => ({
 
 export function denyFires(reason: string): string[] {
 	const subjects = subjectsFor(
-		readJson("scripts/guard-fire-needles.json"),
-		readJson("self-plugin/hooks/hooks.json"),
+		dataOrThrow(
+			readJson(path.join(ROOT, "scripts/guard-fire-needles.json")),
+		) as Needles,
+		dataOrThrow(
+			readJson(path.join(ROOT, "self-plugin/hooks/hooks.json")),
+		) as Settings,
 	);
 	return transcriptFires(
 		JSON.stringify(buildDenyRecord(reason)),

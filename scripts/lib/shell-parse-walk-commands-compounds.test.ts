@@ -68,7 +68,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a loop's whole word list past a substitution in its header: %s (#6381)",
 		(command, held) => {
-			const parsed = parseCommand(command, [], {});
+			const parsed = parseCommand(command, {});
 			const loops: { name: string; list: string[] }[][] = [];
 			walkCommands(
 				parsed,
@@ -94,7 +94,7 @@ describe("walkCommands", () => {
 	])(
 		"reads a loop's whole word list past a process substitution in its header: %s (#6509)",
 		(command, list) => {
-			const parsed = parseCommand(command, [], {});
+			const parsed = parseCommand(command, {});
 			const lists = gitLoops(command).flatMap(([, around]) =>
 				around.map((loop) => loop.list),
 			);
@@ -303,6 +303,13 @@ describe("walkCommands", () => {
 		).toEqual(["UNSET"]);
 	});
 
+	it("reads the environment the command was parsed under (#7458)", () => {
+		const parsed = parseCommand('echo "$X"', { X: "v" });
+		const settled: (string | null)[] = [];
+		walkCommands(parsed, (c) => settled.push(c.settleWord("$X")), buildPorts());
+		expect(settled).toEqual(["v"]);
+	});
+
 	it("settles a blank-holding value into the fields bash splits it into, and none in quotes or holding a glob (#6006)", () => {
 		expect(
 			walkMap(
@@ -366,4 +373,76 @@ describe("walkCommands", () => {
 			[null, "gh"],
 		]);
 	});
+});
+
+describe("a case pattern's parens beside a substitution's own (#7358)", () => {
+	const cwdRuns = (command: string) =>
+		walkMap(command, (c) => `${c.words[0]}@${c.cwd}`, { isDir: () => true });
+	const expectCwdRuns = (command: string, runs: string[]) => {
+		expect(cwdRuns(command)).toEqual(runs);
+	};
+
+	it.each([
+		[
+			'(cd /x; case x in (a|"$(true)") git log;; esac; git status); git push',
+			["cd@/start", "true@/x", "git@/x", "git@/x", "git@/start"],
+		],
+		[
+			'(cd /x; case x in (a|"$(true)"|"$(false)") git log;; esac; git status); git push',
+			["cd@/start", "true@/x", "false@/x", "git@/x", "git@/x", "git@/start"],
+		],
+		[
+			"(cd /x; case x in (a|$(true)) git log;; esac; git status); git push",
+			["cd@/start", "true@/x", "git@/x", "git@/x", "git@/start"],
+		],
+		[
+			"(cd /x; case x in (a|b) git log;; esac; git status); git push",
+			["cd@/start", "git@/x", "git@/x", "git@/start"],
+		],
+	])(
+		"opens a scope at a quoted substitution's paren in a pattern, as at an unquoted $( , and reads a plain pattern's paren as the pattern's: %j",
+		expectCwdRuns,
+	);
+
+	it.each([
+		[
+			'echo "$(case y in (q) cd /t;; esac; true)"; git status',
+			["cd@/start", "true@/t", "echo@/start", "git@/start"],
+		],
+		[
+			'(cd /x; case x in (a) git log;; esac; echo "$(case y in (q) cd /t;; esac; true)"; git status); git push',
+			[
+				"cd@/start",
+				"git@/x",
+				"cd@/x",
+				"true@/t",
+				"echo@/x",
+				"git@/x",
+				"git@/start",
+			],
+		],
+		[
+			'(cd /x; case x in ("$(case y in (q) cd /t;; esac; true)") git log;; esac; git status); git push',
+			["cd@/start", "cd@/x", "true@/t", "git@/x", "git@/x", "git@/start"],
+		],
+		[
+			'echo "$(case y in ("$(deep)") cd /t;; esac; true)"; git status',
+			["deep@/start", "cd@/start", "true@/t", "echo@/start", "git@/start"],
+		],
+		[
+			'(cd /x; echo "$(case y in ("$(deep)") cd /t;; esac; true)"; git status); git push',
+			[
+				"cd@/start",
+				"deep@/x",
+				"cd@/x",
+				"true@/t",
+				"echo@/x",
+				"git@/x",
+				"git@/start",
+			],
+		],
+	])(
+		"reads a case's own pattern paren inside a quoted substitution as that pattern's, each substitution's own paren still opening a scope: %j",
+		expectCwdRuns,
+	);
 });

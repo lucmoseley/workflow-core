@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { createFileExclusive, writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { configDir } = require("./config-dir.js");
 const { gitAnswer } = require("./git.js");
@@ -12,6 +13,7 @@ const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { relativeUnder } = require("./is-under.mts");
 const { isObject } = require("./json-shape.mts");
+const { dataOrNull, dataOrThrow, readText } = require("./file-read.js");
 
 /** @typedef {import("./arbiter-records.js").LockRecord} LockRecord */
 /** @typedef {import("./arbiter-records.js").Identity} Identity */
@@ -74,9 +76,15 @@ const stateDirOf = (root) => (root ? stateDirFor(root) : stateDir());
 const isSeat = (dir) =>
 	seatCandidates().some((s) => realKey(s) === realKey(dir));
 
+const KEY_HEX = 16;
+
 /** @param {string} rel */
 function keyFor(rel) {
-	return crypto.createHash("sha256").update(rel).digest("hex").slice(0, 16);
+	return crypto
+		.createHash("sha256")
+		.update(rel)
+		.digest("hex")
+		.slice(0, KEY_HEX);
 }
 
 /** @param {string} id */
@@ -92,6 +100,17 @@ function pairFile(rel, id) {
 
 /** @param {string} id */
 const pairSuffix = (id) => `-${idSlug(id)}.json`;
+
+/**
+ * @param {string} tree
+ * @returns {string}
+ */
+const treeTag = (tree) => (tree === repoRoot() ? "" : `.${keyFor(tree)}`);
+
+const TREE_TAG = new RegExp(`\\.[0-9a-f]{${KEY_HEX}}(?=\\.[a-z]+$)`);
+
+/** @param {string} file */
+const dropTreeTag = (file) => file.replace(TREE_TAG, "");
 
 const paths = {
 	repoRoot,
@@ -133,14 +152,21 @@ const paths = {
 	/**
 	 * @param {string} rel
 	 * @param {string} sessionId
+	 * @param {string} [tree]
 	 */
-	observation: (rel, sessionId) =>
-		path.join(paths.observationsDir(), pairFile(rel, sessionId)),
+	observation: (rel, sessionId, tree = treeRoot()) =>
+		path.join(
+			paths.observationsDir(),
+			pairFile(`${rel}${treeTag(tree)}`, sessionId),
+		),
 
 	snapshotsDir: () => path.join(stateDir(), "snapshots"),
-	/** @param {string} sessionId */
-	snapshot: (sessionId) =>
-		path.join(paths.snapshotsDir(), `${idSlug(sessionId)}.txt`),
+	/**
+	 * @param {string} sessionId
+	 * @param {string} [tree]
+	 */
+	snapshot: (sessionId, tree = treeRoot()) =>
+		path.join(paths.snapshotsDir(), `${idSlug(sessionId)}${treeTag(tree)}.txt`),
 
 	/**
 	 * @param {string} rel
@@ -198,13 +224,8 @@ const paths = {
  * @returns {unknown}
  */
 function readRecord(file) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		throw e;
-	}
+	const text = dataOrThrow(readText(file));
+	if (text === null) return null;
 	try {
 		/** @type {unknown} */
 		const record = JSON.parse(text);
@@ -221,13 +242,8 @@ function readRecord(file) {
  * @returns {{state: "ok", record: T}|{state: "absent"|"unparseable", record: null}}
  */
 function probeRecord(file, guard) {
-	let text;
-	try {
-		text = fs.readFileSync(file, "utf8");
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return { state: "absent", record: null };
-		throw e;
-	}
+	const text = dataOrThrow(readText(file));
+	if (text === null) return { state: "absent", record: null };
 	try {
 		/** @type {unknown} */
 		const record = JSON.parse(text);
@@ -310,10 +326,9 @@ const buildRecordText = (body) => `${JSON.stringify(body)}\n`;
 /**
  * @param {string} file
  * @param {object} body
- * @param {import("node:fs").WriteFileOptions} [options]
  */
-function writeRecord(file, body, options = {}) {
-	fs.writeFileSync(file, buildRecordText(body), options);
+function writeRecord(file, body) {
+	writeFileAtomic(file, buildRecordText(body));
 }
 
 /**
@@ -321,19 +336,12 @@ function writeRecord(file, body, options = {}) {
  * @param {object} body
  */
 function createOnce(file, body) {
-	const tmp = path.join(
-		path.dirname(file),
-		`.tmp-${process.pid}-${crypto.randomBytes(6).toString("hex")}`,
-	);
-	writeRecord(tmp, body);
 	try {
-		fs.linkSync(tmp, file);
+		createFileExclusive(file, buildRecordText(body));
 		return true;
 	} catch (e) {
 		if (caught(e).code === "EEXIST") return false;
 		throw e;
-	} finally {
-		ignoreFailure(() => fs.unlinkSync(tmp));
 	}
 }
 
@@ -623,12 +631,8 @@ function subjectDirty(subject) {
 	const head = gitRaw(["show", `HEAD:${rel}`]);
 	const staged = gitRaw(["show", `:${rel}`]);
 	if (head === null || staged === null) return gitDirty(rel);
-	let worktree;
-	try {
-		worktree = fs.readFileSync(path.join(treeRoot(), rel), "utf8");
-	} catch {
-		return gitDirty(rel);
-	}
+	const worktree = dataOrNull(readText(path.join(treeRoot(), rel)));
+	if (worktree === null) return gitDirty(rel);
 	const committed = regions.parseRegionText(head, region, rel);
 	for (const revision of [worktree, staged]) {
 		const mine = regions.parseRegionText(revision, region, rel);
@@ -877,13 +881,25 @@ function readLiveOrLog(name) {
  * @param {string} name
  * @param {string} dir
  * @param {number} ageMs
+ * @param {(live: Set<string>) => (file: string) => boolean} sparedBy
+ */
+function sweepSparing(name, dir, ageMs, sparedBy) {
+	const live = readLiveOrLog(name);
+	if (live === null) return;
+	sweepAged(dir, ageMs, sparedBy(live));
+}
+
+/**
+ * @param {string} name
+ * @param {string} dir
+ * @param {number} ageMs
  * @param {(id: string) => string} nameFor
  */
 function sweepSparingLive(name, dir, ageMs, nameFor) {
-	const live = readLiveOrLog(name);
-	if (live === null) return;
-	const spared = new Set([...live].map(nameFor));
-	sweepAged(dir, ageMs, (f) => spared.has(f));
+	sweepSparing(name, dir, ageMs, (live) => {
+		const spared = new Set([...live].map(nameFor));
+		return (f) => spared.has(f);
+	});
 }
 
 /** @returns {(sessionId: string|null) => string} */
@@ -915,6 +931,7 @@ function registryLookup() {
 }
 
 module.exports = {
+	dropTreeTag,
 	agedUnspared,
 	DETECT_ONLY,
 	entryPid,
@@ -967,6 +984,7 @@ module.exports = {
 	subjectPath,
 	subjectsOverlap,
 	sweepAged,
+	sweepSparing,
 	sweepSparingLive,
 	under,
 	withGitTimeout,

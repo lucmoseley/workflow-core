@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // #5857
 
-const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { listedSessionIds } = require("./lib/agent-liveness.js");
 const {
@@ -9,7 +8,7 @@ const {
 	releaseIssue,
 } = require("./lib/arbiter-issue-claims.js");
 const { caught, orFallback } = require("./lib/caught.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { now: clockNow } = require("./lib/clock.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { readHistory } = require("./lib/gate-projection.js");
@@ -27,7 +26,8 @@ const { refKey } = require("./lib/issue-ref.mts");
 const { readLinksMany } = require("./lib/link-batch.js");
 const { ORIGIN_LABELS, originLabel } = require("./lib/issue-origin.js");
 const { readParkMarkers } = require("./lib/parked.js");
-const { findPin, isCoreHost, readJsonSafe } = require("./lib/plugin-state.js");
+const { findPin, isCoreHost } = require("./lib/plugin-state.js");
+const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { readShortlist } = require("./lib/refill-frontier.js");
 const { readControlChecked, loopFiles } = require("./lib/refill-files.js");
 const { scopeRoots } = require("./lib/refill-loop.js");
@@ -81,11 +81,9 @@ const warn = (line) => writeFd(2, `${line}\n`);
  * @returns {Record<string, unknown>|null}
  */
 function runJson(script, args, root) {
-	const r = spawnSync(process.execPath, [childScript(script), ...args], {
+	const r = spawnRaw(process.execPath, [childScript(script), ...args], {
 		cwd: root,
 		env: buildCheckoutEnv(root),
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
 		timeout: CHECK_TIMEOUT_MS,
 	});
 	const out = orFallback(() => asObject(JSON.parse(r.stdout)), null);
@@ -367,7 +365,10 @@ function readGateRows(root, tracker, run) {
 function readPin(root) {
 	if (isCoreHost(root)) return null;
 	return labelPin(
-		findPin(readJsonSafe(path.join(root, ".claude", "settings.json")), PLUGIN),
+		findPin(
+			dataOrNull(readJson(path.join(root, ".claude", "settings.json"))),
+			PLUGIN,
+		),
 	);
 }
 

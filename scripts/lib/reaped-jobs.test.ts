@@ -3,9 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { noop } from "./noop.js";
 import { journalReapedJobs, readReaped } from "./reaped-jobs.js";
 
-const readReapedJobs = () => readReaped(() => undefined).jobs;
+const readReapedJobs = () => readReaped(noop).jobs;
 
 const HOUR = 60 * 60_000;
 const row = {
@@ -50,6 +51,13 @@ it("drops entries older than a day on its next write, and keeps the rest", () =>
 		["f1", NOW - 23 * HOUR],
 		["f2", NOW],
 	]);
+});
+
+it("leaves a malformed journal as it is, rather than reading it as empty and overwriting it", () => {
+	const file = path.join(dir, ".reaped-jobs.json");
+	fs.writeFileSync(file, "[{not json");
+	expect(journalReapedJobs([row], NOW)).toMatch(/unreadable/);
+	expect(fs.readFileSync(file, "utf8")).toBe("[{not json");
 });
 
 it("adds no entry for a row that names no seat or cwd, and reads no malformed one", () => {

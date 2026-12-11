@@ -1,7 +1,7 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
-const { fileThrough } = require("./file-through.js");
-const { findFiledLine } = require("./filed-line.js");
+const { fileThrough, readFilerOutcome } = require("./file-through.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { gh, buildGhReaders, parseErrLine } = require("./gh.js");
 const { gitCommonDir } = require("./git.js");
@@ -52,16 +52,13 @@ function fileOne(title, body, standalone, root) {
 		body,
 		root,
 	);
-	const n = findFiledLine(ran.stdout ?? "")?.n;
-	if (n === undefined) {
-		writeFd(
-			2,
-			`${title}: not filed: ${(ran.stderr || ran.error?.message || "").trim()}\n`,
-		);
+	const outcome = readFilerOutcome(ran);
+	if ("why" in outcome) {
+		writeFd(2, `${title}: not filed: ${outcome.why}\n`);
 		return null;
 	}
-	writeFd(1, `${title}: filed #${n}.\n`);
-	return n;
+	writeFd(1, `${title}: filed #${outcome.n}.\n`);
+	return outcome.n;
 }
 
 /**
@@ -123,7 +120,7 @@ function fileIncidents({
 				code = 1;
 				continue;
 			}
-			fs.writeFileSync(
+			writeFileAtomic(
 				markerFile,
 				`${JSON.stringify({ ...readMarker(markerFile), [title]: n })}\n`,
 			);

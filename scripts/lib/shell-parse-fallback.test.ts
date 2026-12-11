@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
 import { escapeRe } from "./regex-group.mts";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import type { GitWalkPorts, WalkPorts } from "./shell-parse.js";
 import {
 	asWritten,
@@ -103,7 +103,7 @@ describe("a line the per-line fallback keeps from inside a quote (#6520)", () =>
 		"rebuilds an opener whose word holds an extglob group: flock -w %s(5) (#6596)",
 		(glob) => {
 			const command = `flock -w ${glob}(5) "/l\nb" git push; echo "\ngit s"`;
-			const segments = parseCommand(command, [], {}).segments.filter(
+			const segments = parseCommand(command, {}).segments.filter(
 				(seg) => seg !== "",
 			);
 			expect(segments).toEqual([
@@ -556,6 +556,21 @@ describe("a quoted multi-line substitution the per-line fallback closes: the par
 		"closes no scope opened before the quote where its text closes one twice (#6754): %j",
 		expectEnclosingCwds,
 	);
+
+	it.each([
+		[
+			'(cd /x; case x in (a|"$(cd /tmp; flock "a\nb" true)") git log;; esac; git status)',
+			["/x", "/x"],
+		],
+		[
+			'(cd /x; case x in a|"$(cd /tmp; flock "a\nb" true)") git log;; esac; git status)',
+			["/x", "/x"],
+		],
+		["(cd /x; case x in (a|b) git log;; esac; git status)", ["/x", "/x"]],
+	])(
+		"reads a quoted substitution in a case pattern as its own scope, and a plain pattern's paren as the pattern's (#7358): %j",
+		expectEnclosingCwds,
+	);
 });
 
 describe("a quoted multi-line substitution inside a bare backtick opened before it (#6764, #7009)", () => {
@@ -743,7 +758,7 @@ describe("a backtick inside a single-quoted multi-line word (#6745)", () => {
 
 describe("the fallback path that read each walked command (#7141)", () => {
 	const fallbacks = (command: string, over: Partial<WalkPorts> = {}) => {
-		const parsed = parseCommand(command, [], {});
+		const parsed = parseCommand(command, {});
 		return walkMap(
 			command,
 			(c) => [asWritten(c.words.join(" "), parsed.spans), c.fallback],
@@ -752,7 +767,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	};
 
 	const walkedWords = (command: string) => {
-		const { spans } = parseCommand(command, [], {});
+		const { spans } = parseCommand(command, {});
 		return walkMap(command, (c) => [
 			c.words.map((w) => asWritten(w, spans)),
 			c.fallback,
@@ -897,7 +912,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 
 	it("returns a judged command a fallback path read, never handing it to fn", () => {
-		const parsed = parseCommand('x="a\nb"; git push; echo "\ngit s"', [], {});
+		const parsed = parseCommand('x="a\nb"; git push; echo "\ngit s"', {});
 		const seen: string[] = [];
 		const refused = walkCommands(
 			parsed,
@@ -909,11 +924,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 
 	it("hands fn only the commands its predicate accepts, on the main and fallback reads (#7321)", () => {
-		const parsed = parseCommand(
-			"ls; rm f; echo `a \\`rm g\\` c`; ls h",
-			[],
-			{},
-		);
+		const parsed = parseCommand("ls; rm f; echo `a \\`rm g\\` c`; ls h", {});
 		const seen: string[] = [];
 		expect(
 			walkCommands(
@@ -926,7 +937,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 
 	it("hands every command to fn and refuses none where judged is null", () => {
-		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"', [], {});
+		const parsed = parseCommand('x="a\nb"; ls; echo "\ngit s"', {});
 		const seen: string[] = [];
 		expect(
 			walkCommands(parsed, (c) => seen.push(c.words[0] ?? ""), buildPorts()),
@@ -935,7 +946,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 	});
 
 	it("hands observe every command in walk order, each before fn, the fallback-read ones included (#7321)", () => {
-		const parsed = parseCommand("ls; rm f; echo `a \\`ls g\\` c`", [], {});
+		const parsed = parseCommand("ls; rm f; echo `a \\`ls g\\` c`", {});
 		const order: string[] = [];
 		walkCommands(
 			parsed,
@@ -969,7 +980,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			(command, path) => {
 				const runs: [string, string | null][] = [];
 				walkCommands(
-					parseCommand(command, [], {}),
+					parseCommand(command, {}),
 					(c) => {
 						expect(c.fallback).toBeNull();
 						for (const run of c.runs())
@@ -986,7 +997,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			(command) => {
 				const seen: string[] = [];
 				const refused = walkCommands(
-					parseCommand(command, [], {}),
+					parseCommand(command, {}),
 					(c) => seen.push(c.words.join(" ")),
 					buildPorts({
 						judged: (c) => c.runs().some((run) => run.words[0] === "git"),
@@ -1003,7 +1014,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			const seen: string[] = [];
 			expect(
 				walkCommands(
-					parseCommand(Heredoc, [], {}),
+					parseCommand(Heredoc, {}),
 					(c) => seen.push(c.words.join(" ")),
 					buildPorts({
 						judged: (c) =>
@@ -1017,7 +1028,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		it("judges the runs a stop list leaves, where none of them fell back", () => {
 			expect(
 				walkCommands(
-					parseCommand(Heredoc, [], {}),
+					parseCommand(Heredoc, {}),
 					noop,
 					buildPorts({
 						judged: (c) =>
@@ -1031,7 +1042,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			const seen: string[] = [];
 			expect(
 				walkCommands(
-					parseCommand(Heredoc, [], {}),
+					parseCommand(Heredoc, {}),
 					(c) => seen.push(c.words.join(" ")),
 					buildPorts({
 						judged: (c) => c.runs().some((run) => run.words[0] === "rm"),
@@ -1044,7 +1055,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 		it("returns a git call in that script as walkGit's refusal", () => {
 			const calls: string[] = [];
 			const refused = walkGit(
-				parseCommand(Heredoc, [], {}),
+				parseCommand(Heredoc, {}),
 				(c) => calls.push(c.sub),
 				{
 					...buildBase(),
@@ -1066,7 +1077,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 			order: string[],
 		) =>
 			walkGit(
-				parseCommand(command, [], {}),
+				parseCommand(command, {}),
 				(c) => order.push(`fn ${c.sub}`),
 				{
 					...buildBase(),

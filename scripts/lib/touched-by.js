@@ -8,6 +8,7 @@ const {
 const { buildGitCeiling } = require("./git-ceiling.js");
 const { MANIFEST_REL, readManifest } = require("./guard-cores.js");
 const { ReadFault } = require("./guard-digest.js");
+const { envNumber } = require("./env-number.mts");
 
 // #2210 measured 0.5s for the census over a commit adding two rule files; ~60x that
 const TOUCHED_BY_CEILING_MS = 30_000;
@@ -16,7 +17,7 @@ const TOUCHED_BY_CEILING_MS = 30_000;
 function touchedByCeiling() {
 	return buildGitCeiling({
 		label: "--touched-by",
-		ms: Number(process.env.WFC_TOUCHED_BY_CEILING_MS) || TOUCHED_BY_CEILING_MS,
+		ms: envNumber("WFC_TOUCHED_BY_CEILING_MS", TOUCHED_BY_CEILING_MS),
 	});
 }
 

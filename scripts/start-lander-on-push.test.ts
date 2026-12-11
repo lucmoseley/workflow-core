@@ -10,18 +10,18 @@ import {
 } from "./lib/git-fixture.ts";
 import { buildBashPayload, spawnGuard } from "./lib/pretool-guard-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const HOOK = path.resolve(__dirname, "start-lander-on-push.js");
 // guess: far above the hook's sub-second run, #2405
 const HOOK_TIMEOUT_MS = 20_000;
-const LAUNCH_WAIT_MS = 10_000;
 // guess, #2675
 const STUB_POLL_S = 0.05;
 const STUB_POLLS = 60 / STUB_POLL_S;
 
 let dir: string;
 let repo: string;
-let stubs: string;
+let node: string;
 let gate: string;
 let launches: string;
 
@@ -33,7 +33,7 @@ const run = (command: string) =>
 		project: repo,
 		config: path.join(dir, "config"),
 		cwd: repo,
-		env: { PATH: `${stubs}:${process.env.PATH}`, WFC_MODULES: "" },
+		env: { WFC_NODE: node, WFC_MODULES: "" },
 		timeout: HOOK_TIMEOUT_MS,
 	});
 
@@ -43,12 +43,7 @@ const readLaunches = () =>
 		: [];
 
 const launchRecorded = async () => {
-	for (
-		let waited = 0;
-		waited < LAUNCH_WAIT_MS && readLaunches().length === 0;
-		waited += 50
-	)
-		await new Promise((resolve) => setTimeout(resolve, 50));
+	await waitUntil("a lander launch", () => readLaunches().length > 0);
 	return readLaunches();
 };
 
@@ -74,17 +69,16 @@ const template = defineTemplate((at) => {
 beforeEach(() => {
 	dir = mkScratchDir("start-lander-on-push-");
 	repo = path.join(dir, "repo");
-	stubs = path.join(dir, "stubs");
+	node = path.join(dir, "node");
 	gate = path.join(dir, "gate");
 	launches = path.join(dir, "launches");
-	fs.mkdirSync(stubs);
 	fs.mkdirSync(path.join(dir, "config"));
 	template.instantiate(repo);
 	fs.writeFileSync(
-		path.join(stubs, "node"),
-		`#!/bin/sh\ncase "$1" in\n  */start-lander.js)\n    i=0\n    while [ ! -e ${shellQuote(gate)} ] && [ -d ${shellQuote(dir)} ] && [ $i -lt ${STUB_POLLS} ]; do sleep ${STUB_POLL_S}; i=$((i+1)); done\n    [ -e ${shellQuote(gate)} ] && echo "$*" >> ${shellQuote(launches)} ;;\n  *) exec ${shellQuote(process.execPath)} "$@" ;;\nesac\n`,
+		node,
+		`#!/bin/sh\ni=0\nwhile [ ! -e ${shellQuote(gate)} ] && [ -d ${shellQuote(dir)} ] && [ $i -lt ${STUB_POLLS} ]; do sleep ${STUB_POLL_S}; i=$((i+1)); done\n[ -e ${shellQuote(gate)} ] && echo "$*" >> ${shellQuote(launches)}\n`,
+		{ mode: 0o755 },
 	);
-	fs.chmodSync(path.join(stubs, "node"), 0o755);
 });
 
 afterEach(() => {
@@ -143,7 +137,7 @@ it("reads a bare push's branch in the payload's linked worktree, not the main ch
 			project: repo,
 			config: path.join(dir, "config"),
 			cwd: repo,
-			env: { PATH: `${stubs}:${process.env.PATH}`, WFC_MODULES: "" },
+			env: { WFC_NODE: node, WFC_MODULES: "" },
 			timeout: HOOK_TIMEOUT_MS,
 		},
 	);

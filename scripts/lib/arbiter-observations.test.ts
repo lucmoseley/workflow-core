@@ -9,8 +9,10 @@ import {
 	freshSandbox,
 	live,
 	readLockAt,
+	seededWorktreesRepo,
 	store,
 } from "./arbiter-testkit.ts";
+import { seenFrom } from "./core-path-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 
 const sb = freshSandbox();
@@ -277,5 +279,61 @@ describe("readObservedBy reads its own records, not the whole store (mantahostel
 		} finally {
 			fs.chmodSync(store.paths.observationsDir(), 0o755);
 		}
+	});
+});
+
+describe("one session's observations in two worktrees (#7367)", () => {
+	const rel = "scripts/evidence-audit.py";
+	let wt = "";
+	const withWorktree = seededWorktreesRepo({ [rel]: "seeded\n" }, ["s1"]);
+
+	beforeEach(() => {
+		withWorktree.instantiate(sb.repo);
+		wt = fs.realpathSync(path.join(sb.repo, ".claude", "worktrees", "s1"));
+	});
+
+	const observeIn = (tree: string, text: string) => {
+		fs.writeFileSync(path.join(tree, rel), text);
+		return seenFrom(tree, () =>
+			store.recordObservation(rel, live(sb, "alice"), { viaBash: true }),
+		);
+	};
+
+	it("keeps each tree's record, so neither overwrites the other", () => {
+		observeIn(sb.repo, "the main checkout's copy\n");
+		observeIn(wt, "the worktree's copy\n");
+
+		expect(
+			seenFrom(sb.repo, () => store.observationState(rel, "alice").state),
+		).toBe("same");
+		expect(seenFrom(wt, () => store.observationState(rel, "alice").state)).toBe(
+			"same",
+		);
+		expect(seenFrom(wt, () => store.readObservedBy("alice"))).toEqual([rel]);
+		expect(seenFrom(sb.repo, () => store.readObservedBy("alice"))).toEqual([
+			rel,
+		]);
+	});
+
+	it("reads a record another tree wrote under this tree's name as absent", () => {
+		observeIn(wt, "the worktree's copy\n");
+		const legacy = fs.readFileSync(
+			store.paths.observation(rel, "alice", wt),
+			"utf8",
+		);
+		fs.writeFileSync(store.paths.observation(rel, "alice", sb.repo), legacy);
+
+		seenFrom(sb.repo, () => {
+			expect(store.observationState(rel, "alice").state).toBe("unknown");
+			expect(store.observedVersions(rel, "alice")).toBeNull();
+		});
+	});
+
+	it("still reports a change in its own tree", () => {
+		observeIn(wt, "the worktree's copy\n");
+		fs.writeFileSync(path.join(wt, rel), "restored from a backup\n");
+		expect(seenFrom(wt, () => store.observationState(rel, "alice").state)).toBe(
+			"changed",
+		);
 	});
 });

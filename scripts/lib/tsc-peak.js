@@ -1,15 +1,10 @@
 const path = require("node:path");
-const { chargeMb, warmTscMb } = require("./launch-charge.js");
-const { readJsonl } = require("./jsonl.js");
 const { SCRATCH_DIR, isScratch } = require("./scratch-dir.js");
 const { unwrapArgv } = require("./shell-parse.js");
-const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { systemdRun } = require("./systemd-bins.js");
-const { repoRoot } = require("./test-pass-marker.js");
 const { tscLaunchBin } = require("./tsc-slot.js");
 
-const TSC_PEAK_LOG = ".tsc-peaks.jsonl";
 // guess, #6022
 const TSC_PEAK_RETAIN_MS = 30 * DAY_MS;
 const PEAK_FD = 3;
@@ -28,11 +23,7 @@ cat "$d/memory.peak" >&${PEAK_FD} 2>/dev/null
 grep '^oom_kill ' "$d/memory.events" >&${PEAK_FD} 2>/dev/null
 exit $s`;
 
-/**
- * @typedef {{ at: string, session: string|null, peakMb: number, cold: boolean,
- *   major: number|null, chargeMb: number, capMb?: number|null,
- *   capKilled?: boolean, code: number, wallS: number, command: string }} TscPeak
- */
+/** @typedef {import("./tsc-charge.mts").TscPeak} TscPeak */
 
 const SCRATCH_ROOT = SCRATCH_DIR.slice(0, -1);
 
@@ -71,15 +62,6 @@ const hasScratchOperand = (words) =>
 			inScratch(path.posix.join(...run.chdirs.map((c) => c.dir), operand))
 		);
 	});
-
-/**
- * @param {string} root
- * @returns {string|null}
- */
-function tscPeakLogPath(root) {
-	const canonical = repoRoot(root);
-	return canonical ? path.join(markersDir(canonical), TSC_PEAK_LOG) : null;
-}
 
 /**
  * #6090
@@ -145,62 +127,13 @@ function oomKillsOf(text) {
  * @returns {boolean}
  */
 const recordTscPeak = (file, row) =>
-	appendRetained(file, row, TSC_PEAK_RETAIN_MS);
-
-/**
- * @param {string} file
- * @returns {{ rows: TscPeak[], bad: number } | null}
- */
-function readTscPeaks(file) {
-	const read = readJsonl(file);
-	if (read === null) return null;
-	const rows = /** @type {TscPeak[]} */ (
-		read.rows.filter(
-			(r) => typeof r.peakMb === "number" && typeof r.cold === "boolean",
-		)
-	);
-	return { rows, bad: read.bad.length + read.rows.length - rows.length };
-}
-
-/**
- * @param {readonly TscPeak[]} rows
- * @param {(row: TscPeak) => number} [charge]
- * @returns {(TscPeak & { nowMb: number })[]}
- */
-const outgrown = (
-	rows,
-	charge = (r) =>
-		chargeMb({
-			kind: "tsc",
-			major: r.major,
-			warm: typeof r.capMb === "number",
-		}),
-) =>
-	rows
-		.filter((r) => r.capKilled !== true)
-		.map((r) => ({ ...r, nowMb: charge(r) }))
-		.filter((r) => r.peakMb > r.nowMb);
-
-/** @param {readonly TscPeak[]} rows */
-function capKills(rows) {
-	const capped = rows.filter(
-		(r) => typeof r.capMb === "number" && r.capMb === warmTscMb(r.major),
-	);
-	return {
-		capped: capped.length,
-		killed: capped.filter((r) => r.capKilled === true).length,
-	};
-}
+	appendRetained(file, { ...row }, TSC_PEAK_RETAIN_MS);
 
 module.exports = {
 	PEAK_FD,
 	buildMeasuredArgv,
-	capKills,
 	hasScratchOperand,
 	oomKillsOf,
-	outgrown,
 	peakMbOf,
-	readTscPeaks,
 	recordTscPeak,
-	tscPeakLogPath,
 };

@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { markersDir } = require("./marker-root.js");
@@ -81,7 +82,7 @@ function charge({ prefix, sessionId, max = MAX_BLOCKS }) {
 	const count = readCount(prefix, sessionId);
 	if (count >= max) return false;
 	try {
-		fs.writeFileSync(counterPath(prefix, sessionId), `${String(count + 1)}\n`);
+		writeFileAtomic(counterPath(prefix, sessionId), `${String(count + 1)}\n`);
 	} catch {
 		return false;
 	}
@@ -106,7 +107,7 @@ function blockStop({ prefix, sessionId, reason, max = MAX_BLOCKS }) {
 	if (count >= max) return false;
 	const isLast = isLastBlock({ prefix, sessionId, max });
 	try {
-		fs.writeFileSync(counter, `${String(count + 1)}\n`);
+		writeFileAtomic(counter, `${String(count + 1)}\n`);
 	} catch {
 		return false;
 	}

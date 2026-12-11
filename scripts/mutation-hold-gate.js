@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const {
 	execGit,
 	gitCommonDirOrThrow,
@@ -13,9 +13,8 @@ const { pathToFileURL } = require("node:url");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { caught } = require("./lib/caught.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
 const { commitRoute, isReplayRoute } = require("./lib/commit-route.js");
-const { readText } = require("./lib/file-read.js");
+const { readBytes, readText } = require("./lib/file-read.js");
 const { compareVersions } = require("./lib/compare-versions.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
 const { failOpenLogger } = require("./lib/fail-open-logger.js");
@@ -35,6 +34,7 @@ const {
 } = require("./lib/stryker-directive.js");
 const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { envNumber } = require("./lib/env-number.mts");
 
 const USAGE =
 	"usage: node mutation-hold-gate.js [--due | --pre-lock | --seed]   (from .husky/pre-commit, commit-paths with a flag, or --seed by hand)\n";
@@ -367,14 +367,14 @@ function scriptsOf(file, source) {
  * @returns {{files: ReadComments} | {error: string}}
  */
 function readCommentsInChild(root, strykerConfig, entries) {
-	const timeout =
-		Number(process.env.WFC_MUTATION_COMMENTS_TIMEOUT_MS) || COMMENTS_TIMEOUT_MS;
-	const r = spawnSync(process.execPath, [STRYKER_COMMENTS], {
+	const timeout = envNumber(
+		"WFC_MUTATION_COMMENTS_TIMEOUT_MS",
+		COMMENTS_TIMEOUT_MS,
+	);
+	const r = spawnRaw(process.execPath, [STRYKER_COMMENTS], {
 		input: JSON.stringify({ root, strykerConfig, entries }),
-		encoding: "utf8",
 		// #2727
 		stdio: ["pipe", "ignore", "pipe", "pipe"],
-		maxBuffer: CHILD_MAX_BUFFER,
 		timeout,
 	});
 	if (caught(r.error).code === "ETIMEDOUT")
@@ -382,7 +382,7 @@ function readCommentsInChild(root, strykerConfig, entries) {
 	/** @type {unknown} */
 	let answer;
 	try {
-		answer = JSON.parse(r.output[RESULT_FD] ?? "");
+		answer = JSON.parse(r.output?.[RESULT_FD] ?? "");
 	} catch {
 		answer = null;
 	}
@@ -729,19 +729,24 @@ export default {
  * @param {Voice} voice
  */
 function seedCache(cache, copy, voice) {
+	const got = readBytes(cache);
+	// #1907
+	if (got.state === "unreadable")
+		writeFd(
+			2,
+			`${voice.prefix}: the mutation hold could not read its cache at ${cache} (${got.message}), so Stryker runs cold.\n`,
+		);
+	if (got.state !== "read") return null;
 	try {
-		const bytes = fs.readFileSync(cache);
-		fs.writeFileSync(copy, bytes);
-		return bytes;
+		fs.writeFileSync(copy, got.data);
 	} catch (e) {
-		// #1907
-		if (caught(e).code !== "ENOENT")
-			writeFd(
-				2,
-				`${voice.prefix}: the mutation hold could not read its cache at ${cache} (${caught(e).message}), so Stryker runs cold.\n`,
-			);
+		writeFd(
+			2,
+			`${voice.prefix}: the mutation hold could not copy its cache to ${copy} (${caught(e).message}), so Stryker runs cold.\n`,
+		);
 		return null;
 	}
+	return got.data;
 }
 
 /**
@@ -751,18 +756,15 @@ function seedCache(cache, copy, voice) {
  * @param {Voice} voice
  */
 function writeBackCache(copy, cache, seeded, voice) {
-	let bytes;
-	try {
-		bytes = fs.readFileSync(copy);
-	} catch (e) {
-		// #1907
-		if (caught(e).code !== "ENOENT")
-			writeFd(
-				2,
-				`${voice.prefix}: the mutation hold kept its cache at ${cache} unchanged, as this run's would not read (${caught(e).message}).\n`,
-			);
-		return;
-	}
+	const got = readBytes(copy);
+	// #1907
+	if (got.state === "unreadable")
+		writeFd(
+			2,
+			`${voice.prefix}: the mutation hold kept its cache at ${cache} unchanged, as this run's would not read (${got.message}).\n`,
+		);
+	if (got.state !== "read") return;
+	const bytes = got.data;
 	if (seeded?.equals(bytes)) return;
 	try {
 		JSON.parse(bytes.toString("utf8"));

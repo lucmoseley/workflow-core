@@ -2,10 +2,10 @@ const { AsyncLocalStorage } = require("node:async_hooks");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash, randomBytes } = require("node:crypto");
-const { writeFileAtomic } = require("./atomic-write.js");
+const { createFileExclusive, writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.mts");
-const { readText } = require("./file-read.js");
+const { dataOrNull, readJson, readText } = require("./file-read.js");
 const { spawnChild } = require("./child-spawn.js");
 const { deref } = require("./deref.js");
 const {
@@ -16,8 +16,7 @@ const {
 	readRegistrations,
 	readRegistrationCommonDir,
 } = require("./git-file.js");
-const { fileThrough } = require("./file-through.js");
-const { findFiledLine } = require("./filed-line.js");
+const { fileThrough, readFilerOutcome } = require("./file-through.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { gh, ghJson, parseErrLine } = require("./gh.js");
 const { gitCommonDir } = require("./git.js");
@@ -35,7 +34,6 @@ const {
 } = require("./run-budgeted.js");
 const { takesLabel } = require("./takes-label.js");
 const { resolveKey } = require("./workflow-core-config.js");
-const { foldHome } = require("./home-path.js");
 const { foldPostedText, scriptCommand } = require("./script-path.js");
 
 /**
@@ -455,13 +453,9 @@ const isNotice = (value) => {
  * @returns {HoldNotice}
  */
 function readNotice(file) {
-	try {
-		/** @type {unknown} */
-		const value = JSON.parse(fs.readFileSync(file, "utf8"));
-		return isNotice(value) ? value : UNREAD_NOTICE;
-	} catch (err) {
-		return caught(err).code === "ENOENT" ? NO_NOTICE : UNREAD_NOTICE;
-	}
+	const got = readJson(file);
+	if (got.state === "absent") return NO_NOTICE;
+	return got.state === "read" && isNotice(got.data) ? got.data : UNREAD_NOTICE;
 }
 
 /**
@@ -571,15 +565,12 @@ function readStoreHolds(dir) {
  * @returns {{hold: RepoHold}|{torn: string}|null}
  */
 function readHoldFile(file, name) {
-	try {
-		/** @type {unknown} */
-		const value = JSON.parse(fs.readFileSync(file, "utf8"));
-		return isHold(value, name) ? { hold: value } : { torn: "not a hold" };
-	} catch (err) {
-		if (err instanceof SyntaxError) return { torn: err.message };
-		if (caught(err).code === "ENOENT") return null;
-		throw err;
-	}
+	const got = readJson(file);
+	if (got.state === "absent") return null;
+	if (got.state === "read")
+		return isHold(got.data, name) ? { hold: got.data } : { torn: "not a hold" };
+	if (got.error instanceof SyntaxError) return { torn: got.message };
+	throw got.error;
 }
 
 /** @param {ClearCheck} check */
@@ -748,15 +739,11 @@ function removeHold(root, id) {
  * @returns {string[]|null}
  */
 function readLiftedRecordJobs(file, log) {
-	try {
-		/** @type {unknown} */
-		const record = JSON.parse(fs.readFileSync(file, "utf8"));
-		return stringMembers(asObject(record)?.sessions);
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return [];
-		log(`lifted repo hold unread: ${file}: ${caught(err).message}`);
-		return err instanceof SyntaxError ? [] : null;
-	}
+	const got = readJson(file);
+	if (got.state === "read") return stringMembers(asObject(got.data)?.sessions);
+	if (got.state === "absent") return [];
+	log(`lifted repo hold unread: ${file}: ${got.message}`);
+	return got.error instanceof SyntaxError ? [] : null;
 }
 
 /**
@@ -1030,10 +1017,9 @@ function readHoldReplays(root, id) {
 function keepProbeReplay(root, job, call) {
 	if (!JOB_PATTERN.test(job)) throw new Error(`not a job id: ${job}`);
 	try {
-		fs.writeFileSync(
+		createFileExclusive(
 			path.join(holdsDir(root), `${buildReplayPrefix(PROBE_ID)}${job}`),
 			JSON.stringify(call),
-			{ flag: "wx" },
 		);
 	} catch (err) {
 		if (caught(err).code !== "EEXIST") throw err;
@@ -1096,7 +1082,7 @@ function readProbeHold(root) {
  * @param {string} failure
  */
 const buildProbeIssueBody = (root, failure) =>
-	`The refill loop's probe of the main checkout \`${foldHome(root)}\` failed, so the loop launches nothing into that checkout until it passes.
+	`The refill loop's probe of the main checkout \`${root}\` failed, so the loop launches nothing into that checkout until it passes.
 
 **Failure:** ${foldPostedText(failure, process.env, root)}
 
@@ -1152,10 +1138,10 @@ function fileIncidentIssue(root, { title, body, why }) {
 		body,
 		root,
 	);
-	const number = findFiledLine(filed.stdout ?? "")?.n;
-	return number === undefined
-		? (filed.stderr || filed.error?.message || "no reason given").trim()
-		: { number, isTakenUp: false };
+	const outcome = readFilerOutcome(filed);
+	return "why" in outcome
+		? outcome.why
+		: { number: outcome.n, isTakenUp: false };
 }
 
 /**
@@ -1213,21 +1199,18 @@ function fileProbeIssue(root, hold, failure, log) {
  * @param {Log} log
  */
 function readOutageSince(file, now, log) {
-	try {
-		/** @type {unknown} */
-		const record = JSON.parse(fs.readFileSync(file, "utf8"));
-		const { since, last } = asObject(record) ?? {};
-		return typeof since === "number" &&
-			typeof last === "number" &&
-			now - last <= OUTAGE_HOLD_AFTER_MS
-			? since
-			: now;
-	} catch (err) {
-		if (caught(err).code === "ENOENT") return now;
-		if (!(err instanceof SyntaxError)) throw err;
+	const got = readJson(file);
+	if (got.state === "unreadable") {
+		if (!(got.error instanceof SyntaxError)) throw got.error;
 		log(`outage record torn, begun anew: ${file}`);
 		return now;
 	}
+	const { since, last } = asObject(dataOrNull(got)) ?? {};
+	return typeof since === "number" &&
+		typeof last === "number" &&
+		now - last <= OUTAGE_HOLD_AFTER_MS
+		? since
+		: now;
 }
 
 /**

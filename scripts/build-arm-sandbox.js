@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { NO_TIMEOUT, spawnOrThrow, spawnRaw } = require("./lib/child-spawn.js");
 const { readCommit } = require("./lib/commit-sha.js");
 const { execGit, gitReader, spawnGitSync } = require("./lib/git.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
@@ -12,7 +13,12 @@ const {
 	readTrackerRemotes,
 	fetchTrackerCommand,
 } = require("./lib/tracker-remotes.js");
-const { flagValue, parseOrExit } = require("./lib/cli-args");
+const {
+	flagValue,
+	parseOrExit,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
 const { jobStorePath } = require("./lib/job-paths.js");
 const { isUnder, relativeUnder } = require("./lib/is-under.mts");
@@ -27,6 +33,7 @@ const {
 } = require("./lib/core-hooks.js");
 const { selfPluginRoot } = require("./lib/hook-env.js");
 const { asObject, objectsIn } = require("./lib/json-shape.mts");
+const { dataOrThrow, readJson, readText } = require("./lib/file-read.js");
 
 const CONFIG_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} config --from <config dir> --to <new dir> [--override <path>=<file>]...`;
 const TASK_USAGE = `Usage: node ${scriptPath("build-arm-sandbox.js")} task --repo <repo> --at <rev> --to <new dir> [--revert <sha>]... [--unapply <patch>]... [--issue <n>=<file>]... [--node-modules <dir>] [--config-dir <arm config dir>]`;
@@ -75,7 +82,7 @@ const PATH_FILES = [
 ];
 
 /** @param {string} msg */
-function refuse(msg) {
+function fail(msg) {
 	writeFd(2, `✗ ${msg}\n`);
 	return 1;
 }
@@ -219,10 +226,9 @@ function rewriteLivePaths(dest, aliases, home) {
 		: [];
 	for (const rel of [...PATH_FILES, ...hookFiles]) {
 		const p = path.join(dest, rel);
-		if (!fs.existsSync(p)) continue;
-		const text = fs
-			.readFileSync(p, "utf8")
-			.replace(liveSpelling, (m) => String(aliases.get(m)));
+		const held = dataOrThrow(readText(p));
+		if (held === null) continue;
+		const text = held.replace(liveSpelling, (m) => String(aliases.get(m)));
 		fs.writeFileSync(p, text);
 		for (const [ref] of text.matchAll(leftoverRef))
 			if (!ref.startsWith(dest)) liveRefs.push(`${rel}: ${ref}`);
@@ -233,7 +239,7 @@ function rewriteLivePaths(dest, aliases, home) {
 /**
  * @param {string[]} specs
  * @param {string} dest
- * @returns {{ target: string, file: string }[] | string}
+ * @returns {{ spec: string, target: string, file: string }[] | string}
  */
 function parseOverrides(specs, dest) {
 	const out = [];
@@ -244,8 +250,7 @@ function parseOverrides(specs, dest) {
 		const target = path.resolve(dest, rel);
 		if (eq <= 0 || !file || !relativeUnder(dest, target))
 			return `--override takes <path inside the config dir>=<file>, got ${spec}`;
-		if (!fs.existsSync(file)) return `--override ${spec}: no file ${file}`;
-		out.push({ target, file });
+		out.push({ spec, target, file });
 	}
 	return out;
 }
@@ -257,14 +262,20 @@ function parseOverrides(specs, dest) {
 function buildConfig({ flags, lists }) {
 	const from = flagValue(flags, "--from");
 	const to = flagValue(flags, "--to");
-	if (!from || !to) return refuse(CONFIG_USAGE);
-	const home = process.env.HOME;
-	if (!home)
-		return refuse("HOME is not set, so there is no live ~/.claude to copy.");
-	if (!isEmptyOrAbsent(to)) return refuse(`${to} exists and is not empty.`);
+	if (!from || !to)
+		return printExit(
+			usageRefusal(CONFIG_USAGE, "config needs --from and --to"),
+		);
 	const dest = path.resolve(to);
 	const overrides = parseOverrides(lists["--override"] ?? [], dest);
-	if (typeof overrides === "string") return refuse(overrides);
+	if (typeof overrides === "string")
+		return printExit(usageRefusal(CONFIG_USAGE, overrides));
+	const home = process.env.HOME;
+	if (!home)
+		return fail("HOME is not set, so there is no live ~/.claude to copy.");
+	if (!isEmptyOrAbsent(to)) return fail(`${to} exists and is not empty.`);
+	const absent = overrides.find(({ file }) => !fs.existsSync(file));
+	if (absent) return fail(`--override ${absent.spec}: no file ${absent.file}`);
 	fs.mkdirSync(dest, { recursive: true });
 
 	/** @type {string[]} */
@@ -282,7 +293,7 @@ function buildConfig({ flags, lists }) {
 
 	const links = readSymlinksUnder(dest);
 	if (links.length > 0)
-		return refuse(`symlinks survived the copy: ${links.join(", ")}`);
+		return fail(`symlinks survived the copy: ${links.join(", ")}`);
 	writeFd(
 		1,
 		`${JSON.stringify({ to: dest, copied: [...copied.keys()], skipped, liveRefs, login: "owed: no credentials are copied" }, null, 2)}\n`,
@@ -365,9 +376,8 @@ function refuseMissing(repo, missing) {
 /** @param {string} clone */
 function isSelfPluginEnabled(clone) {
 	const p = path.join(clone, ".claude", "settings.json");
-	if (!fs.existsSync(p)) return false;
-	/** @type {unknown} */
-	const raw = JSON.parse(fs.readFileSync(p, "utf8"));
+	const raw = dataOrThrow(readJson(p));
+	if (raw === null) return false;
 	return asObject(asObject(raw)?.enabledPlugins)?.[SELF_PLUGIN_ID] === true;
 }
 
@@ -376,9 +386,8 @@ function isSelfPluginEnabled(clone) {
  * @param {string} dir
  */
 function pointDeclaredSelfMarketplace(settingsFile, dir) {
-	if (!fs.existsSync(settingsFile)) return;
-	/** @type {unknown} */
-	const settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+	const settings = dataOrThrow(readJson(settingsFile));
+	if (settings === null) return;
 	const declared = asObject(
 		asObject(asObject(settings)?.extraKnownMarketplaces)?.[
 			SELF_PLUGIN_MARKETPLACE
@@ -386,7 +395,7 @@ function pointDeclaredSelfMarketplace(settingsFile, dir) {
 	);
 	if (!declared) return;
 	declared.source = { ...asObject(declared.source), path: dir };
-	fs.writeFileSync(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
+	writeFileAtomic(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
 }
 
 /**
@@ -400,11 +409,7 @@ function pointSelfPlugin(configDir, clone) {
 		return { unpointed: `the revision has no ${SELF_PLUGIN_DIR}/` };
 	pointDeclaredSelfMarketplace(path.join(configDir, "settings.json"), dir);
 	const knownFile = path.join(configDir, "plugins", "known_marketplaces.json");
-	/** @type {unknown} */
-	let knownRaw = {};
-	if (fs.existsSync(knownFile))
-		knownRaw = JSON.parse(fs.readFileSync(knownFile, "utf8"));
-	const known = asObject(knownRaw);
+	const known = asObject(dataOrThrow(readJson(knownFile)) ?? {});
 	const entry = asObject(known?.[SELF_PLUGIN_MARKETPLACE]);
 	if (!known || !entry)
 		return {
@@ -417,21 +422,20 @@ function pointSelfPlugin(configDir, clone) {
 		...pointed,
 		source: { ...asObject(entry.source), ...pointed.source },
 	};
-	fs.writeFileSync(knownFile, `${JSON.stringify(known, null, 2)}\n`);
+	writeFileAtomic(knownFile, `${JSON.stringify(known, null, 2)}\n`);
 	const installedFile = path.join(
 		configDir,
 		"plugins",
 		"installed_plugins.json",
 	);
-	if (!fs.existsSync(installedFile)) return { dir };
-	/** @type {unknown} */
-	const installedRaw = JSON.parse(fs.readFileSync(installedFile, "utf8"));
+	const installedRaw = dataOrThrow(readJson(installedFile));
+	if (installedRaw === null) return { dir };
 	const installed = asObject(installedRaw);
 	const records = asObject(installed?.plugins)?.[SELF_PLUGIN_ID];
 	if (Array.isArray(records)) {
 		for (const r of objectsIn(records))
 			if (r.installPath === was) r.installPath = dir;
-		fs.writeFileSync(installedFile, `${JSON.stringify(installed, null, 2)}\n`);
+		writeFileAtomic(installedFile, `${JSON.stringify(installed, null, 2)}\n`);
 	}
 	return { dir };
 }
@@ -460,9 +464,8 @@ function armSelfPlugin(configDir, clone) {
 function regenerateStart(clone, at, identity) {
 	for (const [file, { generator }] of REGENERATED_FILES) {
 		if (!fs.existsSync(path.join(clone, file))) continue;
-		const r = spawnSync(process.execPath, [path.join(clone, generator)], {
+		const r = spawnRaw(process.execPath, [path.join(clone, generator)], {
 			cwd: clone,
-			encoding: "utf8",
 			timeout: GENERATOR_TIMEOUT_MS,
 		});
 		if (r.status !== 0)
@@ -537,6 +540,31 @@ function taskRefusal({ repo, at, to, reverts, unapplied }) {
 	return null;
 }
 
+/** @param {string} clone */
+function runPrepare(clone) {
+	spawnOrThrow("npm", ["run", "--silent", "--if-present", "prepare"], {
+		cwd: clone,
+		timeout: NO_TIMEOUT,
+	});
+}
+
+/**
+ * @param {string[]} specs
+ * @returns {{ n: string, file: string }[] | string}
+ */
+function parseIssues(specs) {
+	const out = [];
+	for (const spec of specs) {
+		const eq = spec.indexOf("=");
+		const n = spec.slice(0, eq);
+		const file = spec.slice(eq + 1);
+		if (eq === -1 || !/^\d+$/.test(n) || !file)
+			return `--issue takes <n>=<file>, got ${spec}`;
+		out.push({ n, file });
+	}
+	return out;
+}
+
 /**
  * @param {import("./lib/cli-args").Parsed} parsed
  * @returns {number}
@@ -547,11 +575,17 @@ function buildTask({ flags, lists }) {
 	const to = flagValue(flags, "--to");
 	const nodeModules = flagValue(flags, "--node-modules");
 	const configDir = flagValue(flags, "--config-dir");
-	if (!repo || !at || !to) return refuse(TASK_USAGE);
+	if (!repo || !at || !to)
+		return printExit(
+			usageRefusal(TASK_USAGE, "task needs --repo, --at and --to"),
+		);
+	const issues = parseIssues(lists["--issue"] ?? []);
+	if (typeof issues === "string")
+		return printExit(usageRefusal(TASK_USAGE, issues));
 	const reverts = lists["--revert"] ?? [];
 	const unapplied = (lists["--unapply"] ?? []).map((p) => path.resolve(p));
 	const refusal = taskRefusal({ repo, at, to, reverts, unapplied });
-	if (refusal) return refuse(refusal);
+	if (refusal) return fail(refusal);
 	const base = readCommitSha(repo, at);
 	if (base === null) throw new Error(`${at} names no commit in ${repo}`);
 
@@ -567,7 +601,7 @@ function buildTask({ flags, lists }) {
 	const unstarted = startTask(clone, reverts, unapplied, at);
 	if (unstarted) {
 		unbuild(root, preexisting);
-		return refuse(unstarted);
+		return fail(unstarted);
 	}
 	git(clone, ["remote", "set-url", "origin", origin]);
 	git(clone, ["push", "--quiet", "origin", "main"]);
@@ -577,24 +611,15 @@ function buildTask({ flags, lists }) {
 		"unarmed: no --node-modules, so the clone's prepare cannot run";
 	if (nodeModules) {
 		fs.symlinkSync(path.resolve(nodeModules), path.join(clone, "node_modules"));
-		execFileSync("npm", ["run", "--silent", "--if-present", "prepare"], {
-			cwd: clone,
-			stdio: "pipe",
-		});
+		runPrepare(clone);
 		hooksPath = readHooksPath(clone);
 	}
 
-	for (const spec of lists["--issue"] ?? []) {
-		const eq = spec.indexOf("=");
-		const n = spec.slice(0, eq);
-		const file = spec.slice(eq + 1);
-		if (eq === -1 || !/^\d+$/.test(n) || !file)
-			return refuse(`--issue takes <n>=<file>, got ${spec}`);
+	for (const { n, file } of issues)
 		fs.copyFileSync(file, path.join(root, "gh-fixtures", `issue-${n}.json`));
-	}
 
 	const selfPlugin = armSelfPlugin(configDir, clone);
-	if ("refusal" in selfPlugin) return refuse(selfPlugin.refusal);
+	if ("refusal" in selfPlugin) return fail(selfPlugin.refusal);
 
 	const gh = path.join(root, "bin", "gh");
 	fs.copyFileSync(path.join(__dirname, "lib", "arm-gh-stub.js"), gh);
@@ -617,8 +642,7 @@ function buildTask({ flags, lists }) {
 function main(argv) {
 	const parsed = parseOrExit(argv, CLI);
 	if (parsed.command === "config") return buildConfig(parsed);
-	if (parsed.command === "task") return buildTask(parsed);
-	return refuse(CLI.usage);
+	return buildTask(parsed);
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

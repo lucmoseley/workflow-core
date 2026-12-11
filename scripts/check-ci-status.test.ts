@@ -19,8 +19,8 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { base as notifyBase, readReport } from "./lib/notify-report.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { sleepSync } from "./lib/sleep-sync.mts";
 import { SWEEP_GH_TIMEOUT_MS } from "./lib/sweep-ledger.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { LABEL, SUITE_JOB, SWEEP_NAME, TITLE } from "./report-red-suite.js";
 
 const SCRIPT = path.join(__dirname, "check-ci-status.js");
@@ -62,6 +62,11 @@ execFileSync("git", ["-C", BEHIND_REPO, "checkout", "-q", "--detach", SHAS[3]]);
 const HEAD = back(0);
 
 const OTHER = "0123456789abcdef0123456789abcdef01234567";
+
+const CODE_REPO = "o/sandbox-code";
+
+// guess: far under the stub's 12 s sleep, so the call always times out, #7503
+const STUB_GH_TIMEOUT_MS = "500";
 
 let runsFile: string;
 let sweepsFile: string;
@@ -112,6 +117,11 @@ beforeEach(() => {
 	fs.rmSync(jobsFile, { force: true });
 	fs.rmSync(issueArgsFile, { force: true });
 	fs.rmSync(AUTOFIRE_MARKER, { force: true, recursive: true });
+	fs.mkdirSync(path.join(sb.repo, ".claude"), { recursive: true });
+	fs.writeFileSync(
+		path.join(sb.repo, ".claude", "workflow-core.json"),
+		JSON.stringify({ codeRepo: CODE_REPO }),
+	);
 	vi.stubEnv(
 		"WFC_GH",
 		stubGhScript(
@@ -515,9 +525,9 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 	});
 
 	it("says SKIP, naming the timeout, when a gh call times out, as it does when GitHub is unreachable (#6208)", () => {
-		stubGhScript(sb.dir, "#!/bin/sh\nsleep 12\n");
+		stubGhScript(sb.dir, "#!/bin/sh\nexec sleep 12\n");
 
-		const r = check([]);
+		const r = check([], { WFC_SWEEP_GH_TIMEOUT_MS: STUB_GH_TIMEOUT_MS });
 		expect(r.stderr).toContain("SKIP");
 		expect(r.stderr).toContain("did not answer within the timeout");
 		expect(r.stderr).not.toContain("BROKEN");
@@ -572,6 +582,17 @@ describe("a check that cannot see CI never claims all-clear (mantahostels#143)",
 			/Math\.min\(\s*SWEEP_GH_TIMEOUT_MS,\s*remaining\s*\)/,
 		);
 		expect(SWEEP_GH_TIMEOUT_MS).toBeLessThanOrEqual(8000);
+	});
+
+	it("holds the 8000ms cap however high WFC_SWEEP_GH_TIMEOUT_MS is set (#7503)", () => {
+		vi.stubEnv("WFC_SWEEP_GH_TIMEOUT_MS", "9000");
+		const ledger = require.resolve("./lib/sweep-ledger.js");
+		delete require.cache[ledger];
+		try {
+			expect(require(ledger).SWEEP_GH_TIMEOUT_MS).toBeLessThanOrEqual(8000);
+		} finally {
+			delete require.cache[ledger];
+		}
 	});
 });
 
@@ -786,16 +807,12 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 						: [],
 				}),
 			);
-		const filerRan = () => {
-			// guess, #2480
-			const until = Date.now() + 5000;
-			while (
-				!fs.existsSync(log) ||
-				!fs.readFileSync(log, "utf8").includes("Filed")
-			) {
-				if (Date.now() > until) return false;
-				sleepSync(50);
-			}
+		const filerRan = async () => {
+			await waitUntil(
+				"the filer to log Filed",
+				() =>
+					fs.existsSync(log) && fs.readFileSync(log, "utf8").includes("Filed"),
+			);
 			return fs.existsSync(launchedFile());
 		};
 		const checkAt = (iso: string) => {
@@ -821,7 +838,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			for (const f of [reading, stamp, log]) fs.rmSync(f, { force: true });
 		});
 
-		it("launches the filer from the host checkout where the reading records it BROKEN, naming the failure", () => {
+		it("launches the filer from the host checkout where the reading records it BROKEN, naming the failure", async () => {
 			setReading("2026-10-23T06:00:00Z", "BROKEN");
 
 			const out = checkAt(readAt).stdout;
@@ -830,7 +847,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 					`no open issue covers this: the daily reading of 2026-10-23T06:00:00Z recorded ${loadFailure} — filing from here now, in the background; its output lands in ${log} (#2480)`,
 				),
 			);
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 			expect(fs.readFileSync(launchedFile(), "utf8")).toBe(RANGE_REPO);
 		});
 
@@ -850,7 +867,7 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			expect(fs.existsSync(launchedFile())).toBe(false);
 		});
 
-		it("launches it at most once a run, however many red runs name the suite job", () => {
+		it("launches it at most once a run, however many red runs name the suite job", async () => {
 			setReading("2026-10-23T06:00:00Z", "MISSING");
 			setSweeps([
 				{
@@ -864,13 +881,13 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			const out = checkAt(readAt).stdout;
 			expect(out).toContain("filing from here now");
 			expect(out).not.toContain("left no open issue");
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 		});
 
-		it("shows the last launch's last line, and launches nothing, inside the hour after it", () => {
+		it("shows the last launch's last line, and launches nothing, inside the hour after it", async () => {
 			setReading("2026-10-23T06:00:00Z", "BROKEN");
 			checkAt(readAt);
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 			fs.rmSync(launchedFile());
 
 			const out = checkAt("2026-10-23T09:30:00Z").stdout;
@@ -880,18 +897,18 @@ describe("a red run says whether an open issue already covers it (#532)", () => 
 			expect(fs.existsSync(launchedFile())).toBe(false);
 		});
 
-		it("launches it where no reading exists, or where the reading is over a day and a half old", () => {
+		it("launches it where no reading exists, or where the reading is over a day and a half old", async () => {
 			expect(checkAt(readAt).stdout).toContain(
 				"no daily repo-checks reading exists — filing from here now",
 			);
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 
 			fs.rmSync(stamp);
 			setReading("2026-10-21T20:00:00Z", "OK");
 			expect(checkAt(readAt).stdout).toContain(
 				"the daily repo-checks reading is stale (collected 2026-10-21T20:00:00Z) — filing from here now",
 			);
-			expect(filerRan()).toBe(true);
+			expect(await filerRan()).toBe(true);
 		});
 
 		it("leaves filing to the daily run where its fresh reading records the filer OK", () => {
@@ -2810,9 +2827,10 @@ describe("aggregate gh() latency under --notify is budgeted (mantahostels#2177)"
 			"no check-ci-status.js SessionStart hook in self-plugin/hooks/hooks.json",
 		).not.toBeNull();
 
-		const declared = /const NOTIFY_BUDGET_MS =[\s\S]*?\|\|\s*(\d[\d_]*);/.exec(
-			fs.readFileSync(SCRIPT, "utf8"),
-		);
+		const declared =
+			/const NOTIFY_BUDGET_MS = envNumber\(\s*"WFC_NOTIFY_BUDGET_MS",\s*(\d[\d_]*)/.exec(
+				fs.readFileSync(SCRIPT, "utf8"),
+			);
 		expect(
 			declared,
 			"no NOTIFY_BUDGET_MS in check-ci-status.js",

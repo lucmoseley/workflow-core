@@ -30,6 +30,7 @@ import {
 	registerSession,
 	removeSandbox,
 	SCRIPT,
+	seededWorktreesRepo,
 	store,
 } from "./lib/arbiter-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
@@ -52,6 +53,7 @@ import {
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const sb = freshSandbox();
 const buildOracleKey = (bin: string) =>
@@ -1912,10 +1914,9 @@ describe("prune-markers --detach, the SessionStart form", () => {
 
 		expect(cli(["prune-markers", "--detach"]).status).toBe(0);
 
-		const deadline = Date.now() + 20_000;
-		while (readRefs().length > 0 && Date.now() < deadline)
-			await new Promise((r) => setTimeout(r, 100));
-		expect(readRefs()).toEqual([]);
+		await waitUntil("the detached sweep to clear the refs", () =>
+			expect(readRefs()).toEqual([]),
+		);
 	}, 30_000);
 
 	it("launches its sweep outside the session's scope, as no session, owned by the starter, capped", async () => {
@@ -1926,7 +1927,9 @@ describe("prune-markers --detach, the SessionStart form", () => {
 			CLAUDE_JOB_DIR: "/the/job",
 		});
 		expect(r.status).toBe(0);
-		await vi.waitFor(() => expect(fake.calls()).toHaveLength(1));
+		await waitUntil("one systemd-run call", () =>
+			expect(fake.calls()).toHaveLength(1),
+		);
 		expect(fake.calls()[0]).toMatchObject({
 			words: "--user --scope --quiet -p RuntimeMaxSec=2700 --",
 			command: expect.stringMatching(
@@ -2052,6 +2055,74 @@ describe("the Bash-only writer, end to end — refresh scans, check reports (man
 		write(auditScript, "changed long before carol started\n");
 		out(["refresh", "carol"]);
 		expect(out(["check", inRepo(auditScript), "carol"])).toBe("");
+	});
+});
+
+describe("one session in two worktrees — each tree's records its own (#7367)", () => {
+	const rel = "scripts/evidence-audit.py";
+	const twoTrees = seededWorktreesRepo({ [rel]: "seeded\n" }, ["a", "b"]);
+	let treeA = "";
+	let treeB = "";
+
+	const outIn = (tree: string, args: string[]) => {
+		const r = runInProcess(SCRIPT, args, { cwd: tree });
+		if (r.status !== 0)
+			throw new Error(
+				`session-arbiter.js ${args.join(" ")} exited ${r.status}\n${r.stdout}${r.stderr}`,
+			);
+		return r.stdout;
+	};
+	const writeIn = (tree: string, text: string) =>
+		fs.writeFileSync(path.join(tree, rel), text);
+	const editIn = (tree: string, text: string) => {
+		const pre = outIn(tree, ["check", path.join(tree, rel), "alice"]);
+		writeIn(tree, text);
+		outIn(tree, ["record", path.join(tree, rel), "alice"]);
+		return pre;
+	};
+
+	beforeEach(() => {
+		twoTrees.instantiate(sb.repo);
+		treeA = fs.realpathSync(path.join(sb.repo, ".claude", "worktrees", "a"));
+		treeB = fs.realpathSync(path.join(sb.repo, ".claude", "worktrees", "b"));
+		registerSession(sb, "alice", process.pid);
+		outIn(treeA, ["refresh", "alice"]);
+		outIn(treeB, ["refresh", "alice"]);
+	});
+
+	it("says nothing in tree A after a Bash refresh in tree B rewrote nothing of A's", () => {
+		editIn(treeA, "A's first edit\n");
+		writeIn(treeB, "B's own copy\n");
+		outIn(treeB, ["refresh", "alice"]);
+		expect(editIn(treeA, "A's second edit\n")).toBe("");
+	});
+
+	it("says nothing in tree B, whose copy never matched the record tree A made", () => {
+		editIn(treeA, "A's edit\n");
+		writeIn(treeB, "B's own copy\n");
+		expect(outIn(treeB, ["check", path.join(treeB, rel), "alice"])).toBe("");
+	});
+
+	it("still reports a clobber in tree A, after tree B's refresh", () => {
+		editIn(treeA, "A's work\n");
+		outIn(treeB, ["refresh", "alice"]);
+		writeIn(treeA, "restored from a backup\n");
+		const seen = JSON.parse(
+			outIn(treeA, ["check", path.join(treeA, rel), "alice"]),
+		).hookSpecificOutput;
+		expect(seen.additionalContext).toContain("has changed since this session");
+		expect(readRecoveredBlob(seen.additionalContext)).toBe("A's work\n");
+	});
+
+	it("still reports a clobber in tree B, on what tree B's own refresh recorded", () => {
+		editIn(treeA, "A's work\n");
+		writeIn(treeB, "B's sed\n");
+		outIn(treeB, ["refresh", "alice"]);
+		writeIn(treeB, "restored from a backup\n");
+		const seen = JSON.parse(
+			outIn(treeB, ["check", path.join(treeB, rel), "alice"]),
+		).hookSpecificOutput;
+		expect(readRecoveredBlob(seen.additionalContext)).toBe("B's sed\n");
 	});
 });
 
@@ -3984,11 +4055,8 @@ describe("wait: one call waits on an issue claim (#540)", () => {
 			.stdout.split("\n")
 			.find((l) => l.startsWith(`WAITING  ${sid} wants `)) ?? null;
 
-	const started = async (sid: string) => {
-		for (let i = 0; i < 200 && wantOf(sid) === null; i++)
-			await new Promise((r) => setTimeout(r, 25));
-		expect(wantOf(sid)).not.toBeNull();
-	};
+	const started = (sid: string) =>
+		waitUntil(`${sid}'s wait to be listed`, () => wantOf(sid));
 
 	const aliceHolds = () => {
 		const alice = live(sb, "alice");
@@ -4120,9 +4188,7 @@ describe("wait: one call waits on an issue claim (#540)", () => {
 			const first = waitAs("bob", ["540", "2"], env);
 			const published = () =>
 				readFresh(buildOracleKey(env.WFC_CLAUDE_BIN)) !== null;
-			for (let i = 0; i < 200 && !published(); i++)
-				await new Promise((r) => setTimeout(r, 25));
-			expect(published()).toBe(true);
+			await waitUntil("the oracle listing to publish", () => published());
 			const later = ["carol", "dave"].map(
 				(sid) => waitAs(sid, ["540", "1"], env).done,
 			);

@@ -1,4 +1,4 @@
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./child-spawn.js");
 const { entryAt } = require("./list-entry.mts");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -11,7 +11,7 @@ const { caught } = require("./caught.js");
 const { claudeBin } = require("./claude-bin.js");
 const { killGroup } = require("./grouped-child.js");
 const { budgetMs } = require("./hook-deadline.js");
-const { capMs } = require("./cap-ms.js");
+const { envNumber } = require("./env-number.mts");
 const { buildSeatEnv } = require("./seat-claude.js");
 const { signalStatus } = require("./signal-status.js");
 const { seatDir } = require("./config-dir.js");
@@ -47,8 +47,9 @@ const QUOTE_CHARS = 200;
 const oracleCall = () => `\`${claudeBin()} agents --json\``;
 
 // guess, lucmoseley/mantahostels#1900
-const oracleTimeoutMs = () => capMs("WFC_ORACLE_TIMEOUT_MS", 10_000);
-const oracleRetryTimeoutMs = () => capMs("WFC_ORACLE_RETRY_TIMEOUT_MS", 20_000);
+const oracleTimeoutMs = () => envNumber("WFC_ORACLE_TIMEOUT_MS", 10_000);
+const oracleRetryTimeoutMs = () =>
+	envNumber("WFC_ORACLE_RETRY_TIMEOUT_MS", 20_000);
 
 const READ_EVERY_DIR = `
 out=$1 bin=$2 blocks=$3
@@ -101,16 +102,15 @@ function oracleCacheKey(bin = claudeBin(), dirs = oracleDirs()) {
 function runOracle(bin, timeoutMs, dirs) {
 	const seat = entryAt(dirs, 0, "config dir given runOracle");
 	const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "oracle-"));
-	/** @type {import("node:child_process").SpawnSyncOptionsWithStringEncoding & {detached: boolean}} */
+	/** @type {import("node:child_process").SpawnSyncOptions & {timeout: number, detached: boolean}} */
 	const opts = {
 		detached: true,
-		encoding: "utf8",
 		timeout: timeoutMs,
 		stdio: ["ignore", "ignore", "pipe"],
 		env: buildSeatEnv(process.env, seat),
 	};
 	try {
-		const r = spawnSync(
+		const r = spawnRaw(
 			"/bin/sh",
 			[
 				"-c",
@@ -375,7 +375,7 @@ function classifyRaw(raw, call, opts, headlessAgents) {
  * @returns {Listing}
  */
 function mergedListing(agents, headlessAgents, call, opts) {
-	const me = process.env.CLAUDE_CODE_SESSION_ID;
+	const me = require("./session-id.js").fromEnv();
 	const meHeadless =
 		Boolean(me) && headlessAgents.some((a) => a.sessionId === me);
 	if (agents.length === 0) {
@@ -655,7 +655,7 @@ function sweepSessionIds(opts, starter) {
 		/** @type {Map<string, string>} */
 		const names = new Map();
 		for (const a of listed.agents) if (a.name) names.set(a.sessionId, a.name);
-		const me = starter || process.env.CLAUDE_CODE_SESSION_ID;
+		const me = starter || require("./session-id.js").fromEnv();
 		if (me) ids.add(me);
 		const finished = new Set(
 			listed.agents.filter(isFinishedAgent).map((a) => a.sessionId),

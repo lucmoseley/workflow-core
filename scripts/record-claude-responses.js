@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const { asObject, isStrings } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { parseResumed } = require("./lib/bg-resume.js");
 const { caught } = require("./lib/caught.js");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const {
 	ATTACH_TIMEOUT_MS,
 	buildTypedAttach,
@@ -13,7 +13,7 @@ const {
 const { claudeBin } = require("./lib/claude-bin.js");
 const { NO_JOB_ANSWER } = require("./lib/claude-stop.js");
 const { configDir } = require("./lib/config-dir.js");
-const { readText } = require("./lib/file-read.js");
+const { readJson, readText } = require("./lib/file-read.js");
 const { sessionTree } = require("./lib/host-root.js");
 const { jobDirPath, readJobRecord } = require("./lib/job-paths.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
@@ -53,7 +53,7 @@ const POLL_MS = 1000;
  * @param {number} [timeout]
  */
 function claude(args, timeout) {
-	const r = spawnSync(claudeBin(), args, { encoding: "utf8", timeout });
+	const r = spawnRaw(claudeBin(), args, { timeout: timeout ?? NO_TIMEOUT });
 	if (r.error) throw r.error;
 	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
@@ -278,7 +278,7 @@ function resume(sessionId, original, copy, flags = []) {
 function attachExits(id) {
 	const offTerminal = claude(["attach", id], ATTACH_TIMEOUT_MS);
 	const [file, args, opts] = buildTypedAttach(id, SCRIPTED_PROMPT);
-	const onTerminal = spawnSync(file, args, { ...opts, encoding: "utf8" });
+	const onTerminal = spawnRaw(file, args, opts);
 	if (onTerminal.error) throw onTerminal.error;
 	return {
 		offTerminal: { status: offTerminal.status },
@@ -299,23 +299,20 @@ function stopAll(ids) {
 /** @param {Row[]} rows */
 function lostShapes(rows) {
 	const now = new Set(rows.map(shapeOf));
-	try {
-		/** @type {unknown} */
-		const before = JSON.parse(fs.readFileSync(AGENTS_STOP_FIXTURE, "utf8"));
-		const recorded = asObject(before)?.rows;
-		if (!Array.isArray(recorded)) throw new Error("it holds no rows");
-		return [...new Set(recorded.filter(isRow).map(shapeOf))].filter(
-			(s) => !now.has(s),
+	const got = readJson(AGENTS_STOP_FIXTURE);
+	if (got.state === "absent") return [];
+	const recorded = got.state === "read" ? asObject(got.data)?.rows : null;
+	if (!Array.isArray(recorded)) {
+		const why = got.state === "unreadable" ? got.message : "it holds no rows";
+		writeFd(
+			2,
+			`could not read ${AGENTS_STOP_FIXTURE} for its shapes: ${why}\n`,
 		);
-	} catch (e) {
-		const c = caught(e);
-		if (c.code !== "ENOENT")
-			writeFd(
-				2,
-				`could not read ${AGENTS_STOP_FIXTURE} for its shapes: ${c.message}\n`,
-			);
 		return [];
 	}
+	return [...new Set(recorded.filter(isRow).map(shapeOf))].filter(
+		(s) => !now.has(s),
+	);
 }
 
 // guess: past the probe's 58-117 s rewrite band, #2189
@@ -379,9 +376,8 @@ async function recordUsage() {
 	)
 		await new Promise((done) => setTimeout(done, USAGE_REFRESH_AGE_MS - ageMs));
 	const startMs = Date.now();
-	const r = spawnSync(claudeBin(), PROBE_ARGV, {
+	const r = spawnRaw(claudeBin(), PROBE_ARGV, {
 		cwd: PROBE_CWD,
-		encoding: "utf8",
 		stdio: ["ignore", "pipe", "pipe"],
 		timeout: PROBE_TIMEOUT_MS,
 	});

@@ -676,16 +676,16 @@
 					"text": "NEVER RUN A RECURSIVE `find`/`grep`/watch ACROSS `node_modules`"
 				},
 				{
-					"id": "artefact-supplied",
+					"id": "dispatch-lines-missing",
 					"core": "guard-dispatch-rewrite",
-					"kind": "warn",
-					"text": "so the dispatch hook gave it one"
+					"kind": "deny",
+					"text": "in its prompt, as written —"
 				},
 				{
-					"id": "burn-remap",
+					"id": "dispatch-model-routed",
 					"core": "guard-dispatch-rewrite",
-					"kind": "warn",
-					"text": "Burn mode moved this dispatch from"
+					"kind": "deny",
+					"text": "the routing file runs this dispatch on other settings."
 				},
 				{
 					"id": "artefact-own-watch",

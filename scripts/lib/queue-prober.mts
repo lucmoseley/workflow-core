@@ -1,7 +1,6 @@
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { SelectionFailed } from "./changed-selection.js";
-import { CHILD_MAX_BUFFER } from "./child-buffer.mts";
+import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { asObject, isStrings } from "./json-shape.mts";
 import type { LaunchRoute } from "./launch-route.js";
 
@@ -28,7 +27,7 @@ const QUEUE_PROBE = path.join(import.meta.dirname, "..", "queue-probe.mts");
 export const unprobedLine = (error: unknown) =>
 	`--queue: the selection could not be probed (${error}) — the run waits for its slot (#1016).\n`;
 
-export function parseQueuePlan(value: unknown): QueuePlan | null {
+function parseQueuePlan(value: unknown): QueuePlan | null {
 	const plan = asObject(value);
 	const weight = asObject(plan?.weight);
 	if (!plan || !weight) return null;
@@ -64,7 +63,7 @@ export function childProber<O extends RequestOptions>(
 		route: LaunchRoute,
 		options: O,
 	): unknown => {
-		const result = spawnSync(process.execPath, [script], {
+		const result = spawnRaw(process.execPath, [script], {
 			input: JSON.stringify({
 				mode,
 				argv: options.launch.argv ?? [],
@@ -73,7 +72,7 @@ export function childProber<O extends RequestOptions>(
 				root: options.root ?? null,
 			}),
 			stdio: ["pipe", "inherit", "inherit", "pipe"],
-			maxBuffer: CHILD_MAX_BUFFER,
+			timeout: NO_TIMEOUT,
 		});
 		if (result.error) throw result.error;
 		const reply = parseReply(String(result.output?.[3] ?? ""));

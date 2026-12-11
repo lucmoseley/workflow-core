@@ -7,6 +7,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -389,7 +390,23 @@ describe("a bad invocation", () => {
 		const r = await runInProcessAsync(SCRIPT, args);
 		expect(r.status).toBe(EXIT.USAGE);
 		expect(r.stdout).toBe("");
-		expect(r.stderr).toMatch(/^watch-artefact: .*\nusage: /);
+		expect(r.stderr).toMatch(/^watch-artefact: .*\n\nusage: /);
+	});
+
+	it("fails with exit 1 where the artefact path is a directory", async () => {
+		const r = await runInProcessAsync(SCRIPT, [tmpdir(), "1"]);
+		expect(r.status).toBe(1);
+		expect(r.stdout).toBe("");
+		expect(r.stderr).toContain("is not a regular file");
+	});
+
+	it("fails with exit 1, naming the errno, where the artefact path cannot be stat'd", async () => {
+		const loop = join(root, "loop.md");
+		symlinkSync(loop, loop);
+		const r = await runInProcessAsync(SCRIPT, [loop, "1"]);
+		expect(r.status).toBe(1);
+		expect(r.stdout).toBe("");
+		expect(r.stderr).toBe(`watch-artefact: cannot stat ${loop}: ELOOP\n`);
 	});
 
 	it.each([
@@ -416,7 +433,7 @@ describe("a bad invocation", () => {
 			expect(r.status).toBe(EXIT.USAGE);
 			expect(r.stdout).toBe("");
 			expect(r.stderr).toMatch(
-				new RegExp(`^watch-artefact: ${escapeRe(why)}\n`),
+				new RegExp(`^watch-artefact: ${escapeRe(why)}\n\nusage: `),
 			);
 		},
 	);

@@ -20,7 +20,6 @@ const docRepo = defineTemplate({ configured: docRepoBuilds.configured });
 
 describe("the new-entry cap's git readers", () => {
 	let repo: string;
-	let cwd: string;
 	const mapPath = "docs/doc-map.md";
 
 	const git = (args: string[]) =>
@@ -68,7 +67,6 @@ describe("the new-entry cap's git readers", () => {
 				daysAgo: seeded.daysAgo?.toString(),
 			});
 		else docRepo.instantiate(repo, "configured");
-		process.chdir(repo);
 	};
 
 	const seed = (entries: [string, number][], daysAgo: number) =>
@@ -76,11 +74,9 @@ describe("the new-entry cap's git readers", () => {
 
 	beforeEach(() => {
 		repo = fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-births-"));
-		cwd = process.cwd();
 	});
 
 	afterEach(() => {
-		process.chdir(cwd);
 		fs.rmSync(repo, { recursive: true, force: true });
 	});
 
@@ -92,7 +88,7 @@ describe("the new-entry cap's git readers", () => {
 				["B2", 400],
 			]);
 			fs.writeFileSync(path.join(repo, mapPath), staged);
-			expect(newOverCapEntries(staged, mapPath)).toEqual([
+			expect(newOverCapEntries(repo, staged, mapPath)).toEqual([
 				{ id: "B2", words: 400, excess: 100 },
 			]);
 		});
@@ -101,19 +97,20 @@ describe("the new-entry cap's git readers", () => {
 			seed([["B1", 10]], 1);
 			const copy = path.join(repo, "scratch-map.md");
 			fs.writeFileSync(copy, doc([["B1", 900]]));
-			expect(newOverCapEntries(doc([["B1", 900]]), copy)).toEqual([]);
+			expect(newOverCapEntries(repo, doc([["B1", 900]]), copy)).toEqual([]);
 		});
 	});
 
 	describe("newOverCapEntries", () => {
 		it("is null where HEAD holds no copy, never an empty list", () => {
 			enter();
-			expect(newOverCapEntries(doc([["B1", 900]]), mapPath)).toBeNull();
+			expect(newOverCapEntries(repo, doc([["B1", 900]]), mapPath)).toBeNull();
 		});
 
 		it("names an added entry over the cap, with its excess", () => {
 			seed([["B1", 10]], 1);
 			const result = newOverCapEntries(
+				repo,
 				doc([
 					["B1", 10],
 					["B2", 400],
@@ -125,13 +122,14 @@ describe("the new-entry cap's git readers", () => {
 
 		it("ignores an entry HEAD already holds, however far over the cap", () => {
 			seed([["B1", 900]], 1);
-			expect(newOverCapEntries(doc([["B1", 950]]), mapPath)).toEqual([]);
+			expect(newOverCapEntries(repo, doc([["B1", 950]]), mapPath)).toEqual([]);
 		});
 
 		it("ignores an added entry at the cap exactly", () => {
 			seed([["B1", 10]], 1);
 			expect(
 				newOverCapEntries(
+					repo,
 					doc([
 						["B1", 10],
 						["B2", 300],
@@ -160,12 +158,13 @@ describe("the new-entry cap's git readers", () => {
 			git(["merge", "-q", "--no-commit", "--no-ff", "other"]);
 
 			const merged = fs.readFileSync(path.join(repo, mapPath), "utf8");
-			expect(newOverCapEntries(merged, mapPath)).toEqual([]);
+			expect(newOverCapEntries(repo, merged, mapPath)).toEqual([]);
 		});
 
 		it("orders by excess, heaviest first", () => {
 			seed([["B1", 10]], 1);
 			const result = newOverCapEntries(
+				repo,
 				doc([
 					["B1", 10],
 					["B2", 400],
@@ -206,14 +205,14 @@ describe("the new-entry cap's git readers", () => {
 		it("is null where HEAD holds no copy, never an empty list", () => {
 			enter();
 			expect(
-				grownExemptEntries(markedDoc([["B1", 400, true]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 400, true]]), mapPath),
 			).toBeNull();
 		});
 
 		it("names a marked entry that grew, with what it was and by how much", () => {
 			seedMarked([["B1", 400, true]]);
 			expect(
-				grownExemptEntries(markedDoc([["B1", 420, true]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 420, true]]), mapPath),
 			).toEqual([
 				{ id: "B1", words: 420, was: 400, growth: 20, exemptedAt: 1911 },
 			]);
@@ -222,21 +221,21 @@ describe("the new-entry cap's git readers", () => {
 		it("ignores growth in an over-cap entry carrying no marker", () => {
 			seedMarked([["B1", 400, false]]);
 			expect(
-				grownExemptEntries(markedDoc([["B1", 420, false]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 420, false]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("ignores a marked entry that shrank", () => {
 			seedMarked([["B1", 420, true]]);
 			expect(
-				grownExemptEntries(markedDoc([["B1", 400, true]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 400, true]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("ignores a marked entry that held steady", () => {
 			seedMarked([["B1", 400, true]]);
 			expect(
-				grownExemptEntries(markedDoc([["B1", 400, true]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 400, true]]), mapPath),
 			).toEqual([]);
 		});
 
@@ -244,6 +243,7 @@ describe("the new-entry cap's git readers", () => {
 			seedMarked([["B1", 400, true]]);
 			expect(
 				grownExemptEntries(
+					repo,
 					markedDoc([
 						["B1", 400, true],
 						["B2", 500, true],
@@ -256,7 +256,7 @@ describe("the new-entry cap's git readers", () => {
 		it("ignores a marked entry that grew but is still under the cap", () => {
 			seedMarked([["B1", 200, true]]);
 			expect(
-				grownExemptEntries(markedDoc([["B1", 250, true]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 250, true]]), mapPath),
 			).toEqual([]);
 		});
 
@@ -276,7 +276,7 @@ describe("the new-entry cap's git readers", () => {
 			git(["merge", "-q", "--no-commit", "--no-ff", "other"]);
 
 			const merged = fs.readFileSync(path.join(repo, mapPath), "utf8");
-			expect(grownExemptEntries(merged, mapPath)).toEqual([]);
+			expect(grownExemptEntries(repo, merged, mapPath)).toEqual([]);
 		});
 
 		it("reads growth a cherry-pick brings in, never taking its source as baseline", () => {
@@ -291,7 +291,7 @@ describe("the new-entry cap's git readers", () => {
 				git(["rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD"]).trim(),
 			).toBe(sha);
 			expect(
-				grownExemptEntries(markedDoc([["B1", 450, true]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 450, true]]), mapPath),
 			).toEqual([
 				{ id: "B1", words: 450, was: 410, growth: 40, exemptedAt: 1911 },
 			]);
@@ -300,14 +300,14 @@ describe("the new-entry cap's git readers", () => {
 		it("ignores the commit that first marks an unmarked over-cap entry", () => {
 			seedMarked([["B1", 400, false]]);
 			expect(
-				grownExemptEntries(markedDoc([["B1", 400, true]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 400, true]]), mapPath),
 			).toEqual([]);
 		});
 
 		it("still ignores a first marking that also grew the entry", () => {
 			seedMarked([["B1", 400, false]]);
 			expect(
-				grownExemptEntries(markedDoc([["B1", 450, true]]), mapPath),
+				grownExemptEntries(repo, markedDoc([["B1", 450, true]]), mapPath),
 			).toEqual([]);
 		});
 
@@ -317,6 +317,7 @@ describe("the new-entry cap's git readers", () => {
 				["B2", 400, true],
 			]);
 			const result = grownExemptEntries(
+				repo,
 				markedDoc([
 					["B1", 410, true],
 					["B2", 450, true],
@@ -330,42 +331,66 @@ describe("the new-entry cap's git readers", () => {
 			it("is null where HEAD holds no copy, never an empty list", () => {
 				enter();
 				expect(
-					droppedExemptionMarkers(markedDoc([["B1", 400, false]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B1", 400, false]]),
+						mapPath,
+					),
 				).toBeNull();
 			});
 
 			it("names an over-cap entry whose marker went, and the ruling it cited", () => {
 				seedMarked([["B1", 400, true]]);
 				expect(
-					droppedExemptionMarkers(markedDoc([["B1", 400, false]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B1", 400, false]]),
+						mapPath,
+					),
 				).toEqual([{ id: "B1", words: 400, exemptedAt: 1911 }]);
 			});
 
 			it("names it even where the entry did not grow or shrink", () => {
 				seedMarked([["B1", 400, true]]);
 				expect(
-					droppedExemptionMarkers(markedDoc([["B1", 380, false]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B1", 380, false]]),
+						mapPath,
+					),
 				).toEqual([{ id: "B1", words: 380, exemptedAt: 1911 }]);
 			});
 
 			it("ignores an entry drained under the cap in the same commit", () => {
 				seedMarked([["B1", 400, true]]);
 				expect(
-					droppedExemptionMarkers(markedDoc([["B1", 250, false]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B1", 250, false]]),
+						mapPath,
+					),
 				).toEqual([]);
 			});
 
 			it("ignores an over-cap entry no baseline rev marked", () => {
 				seedMarked([["B1", 400, false]]);
 				expect(
-					droppedExemptionMarkers(markedDoc([["B1", 420, false]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B1", 420, false]]),
+						mapPath,
+					),
 				).toEqual([]);
 			});
 
 			it("ignores an entry that still carries its marker", () => {
 				seedMarked([["B1", 400, true]]);
 				expect(
-					droppedExemptionMarkers(markedDoc([["B1", 420, true]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B1", 420, true]]),
+						mapPath,
+					),
 				).toEqual([]);
 			});
 
@@ -375,7 +400,7 @@ describe("the new-entry cap's git readers", () => {
 					exemptMarker,
 					` ${exemptMarker}`,
 				);
-				expect(droppedExemptionMarkers(indented, mapPath)).toEqual([
+				expect(droppedExemptionMarkers(repo, indented, mapPath)).toEqual([
 					{ id: "B1", words: 400 - markerWords, exemptedAt: 1911 },
 				]);
 			});
@@ -396,7 +421,11 @@ describe("the new-entry cap's git readers", () => {
 				git(["merge", "-q", "--no-commit", "--no-ff", "other"]);
 
 				expect(
-					droppedExemptionMarkers(markedDoc([["B1", 400, false]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B1", 400, false]]),
+						mapPath,
+					),
 				).toEqual([]);
 			});
 
@@ -404,6 +433,7 @@ describe("the new-entry cap's git readers", () => {
 				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(
+						repo,
 						markedDoc([["B1", PROSE_CAP_WORDS, false]]),
 						mapPath,
 					),
@@ -414,6 +444,7 @@ describe("the new-entry cap's git readers", () => {
 				seedMarked([["B1", 400, true]]);
 				expect(
 					droppedExemptionMarkers(
+						repo,
 						markedDoc([["B1", PROSE_CAP_WORDS + 1, false]]),
 						mapPath,
 					),
@@ -426,25 +457,33 @@ describe("the new-entry cap's git readers", () => {
 					["B2", 400, true],
 				]);
 				expect(
-					droppedExemptionMarkers(markedDoc([["B2", 400, true]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B2", 400, true]]),
+						mapPath,
+					),
 				).toEqual([]);
 			});
 
 			it("warns on the drop alone across the drop / grow / re-mark sequence", () => {
 				seedMarked([["B1", 400, true]]);
 				expect(
-					droppedExemptionMarkers(markedDoc([["B1", 400, false]]), mapPath),
+					droppedExemptionMarkers(
+						repo,
+						markedDoc([["B1", 400, false]]),
+						mapPath,
+					),
 				).toHaveLength(1);
 
 				commitMarked([["B1", 400, false]]);
 				const grown = markedDoc([["B1", 600, false]]);
-				expect(droppedExemptionMarkers(grown, mapPath)).toEqual([]);
-				expect(grownExemptEntries(grown, mapPath)).toEqual([]);
+				expect(droppedExemptionMarkers(repo, grown, mapPath)).toEqual([]);
+				expect(grownExemptEntries(repo, grown, mapPath)).toEqual([]);
 
 				commitMarked([["B1", 600, false]]);
 				const reMarked = markedDoc([["B1", 600, true]]);
-				expect(droppedExemptionMarkers(reMarked, mapPath)).toEqual([]);
-				expect(grownExemptEntries(reMarked, mapPath)).toEqual([]);
+				expect(droppedExemptionMarkers(repo, reMarked, mapPath)).toEqual([]);
+				expect(grownExemptEntries(repo, reMarked, mapPath)).toEqual([]);
 			});
 
 			it("orders by size, largest first", () => {
@@ -453,6 +492,7 @@ describe("the new-entry cap's git readers", () => {
 					["B2", 500, true],
 				]);
 				const result = droppedExemptionMarkers(
+					repo,
 					markedDoc([
 						["B1", 400, false],
 						["B2", 500, false],
@@ -466,13 +506,10 @@ describe("the new-entry cap's git readers", () => {
 
 	describe("readSectionBBirths", () => {
 		it("is null outside a git repo", () => {
-			process.chdir(cwd);
 			const outside = fs.mkdtempSync(path.join(os.tmpdir(), "no-births-"));
-			process.chdir(outside);
 			try {
-				expect(readSectionBBirths(mapPath)).toBeNull();
+				expect(readSectionBBirths(outside, mapPath)).toBeNull();
 			} finally {
-				process.chdir(cwd);
 				fs.rmSync(outside, { recursive: true, force: true });
 			}
 		});
@@ -481,7 +518,7 @@ describe("the new-entry cap's git readers", () => {
 			seed([["B1", 900]], 3);
 			commit([["B1", 20]], 1);
 
-			const result = readSectionBBirths(mapPath);
+			const result = readSectionBBirths(repo, mapPath);
 			expect(result?.born).toEqual([
 				{ id: "B1", words: 900, sha: expect.any(String) },
 			]);
@@ -498,7 +535,9 @@ describe("the new-entry cap's git readers", () => {
 			);
 
 			expect(
-				readSectionBBirths(mapPath)?.born.map((b: { id: string }) => b.id),
+				readSectionBBirths(repo, mapPath)?.born.map(
+					(b: { id: string }) => b.id,
+				),
 			).toEqual(["B2"]);
 		});
 
@@ -518,12 +557,12 @@ describe("the new-entry cap's git readers", () => {
 				1,
 			);
 
-			expect(readSectionBBirths(mapPath)?.born).toEqual([]);
+			expect(readSectionBBirths(repo, mapPath)?.born).toEqual([]);
 		});
 
 		it("reports the window it measured over", () => {
 			seed([["B1", 10]], 1);
-			expect(readSectionBBirths(mapPath)?.days).toBe(7);
+			expect(readSectionBBirths(repo, mapPath)?.days).toBe(7);
 		});
 
 		it("honours a window the caller narrows", () => {
@@ -536,7 +575,7 @@ describe("the new-entry cap's git readers", () => {
 				1,
 			);
 
-			const day2 = readSectionBBirths(mapPath, 2 * 24 * 60 * 60 * 1000);
+			const day2 = readSectionBBirths(repo, mapPath, 2 * 24 * 60 * 60 * 1000);
 			expect(day2?.days).toBe(2);
 			expect(day2?.born.map((b: { id: string }) => b.id)).toEqual(["B2"]);
 		});

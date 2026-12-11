@@ -2,37 +2,31 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { defineTemplate } from "./lib/git-fixture.ts";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture.ts";
 import {
 	ANCHORS,
-	build,
+	buildInto,
 	buildLock,
 	commitInto,
-	committedRepo,
 	type Fixture,
 	hooksWiring,
 	NEIGHBOUR,
 	ownLocks,
+	perCaseRoots,
 	readAnchors,
 	region,
-	removeTemps,
 	reviewEnv,
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
-	scratchPerCase,
 	TWO_GUARDS,
-	temps,
 } from "./lib/guard-registry-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
-afterEach(removeTemps);
-
-const scratch = scratchPerCase("guard-registry-stale-");
+const { build, committedRepo, mint } = perCaseRoots("guard-registry-stale-");
 
 describe("stale prose — has the guard moved since anyone confirmed the sentence", () => {
 	const guardFixture: Fixture = {
@@ -69,8 +63,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const shared = committedRepo(guardFixture);
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: shared, encoding: "utf8" });
-		const tree = fs.mkdtempSync(path.join(os.tmpdir(), "guard-registry-wt-"));
-		temps.push(tree);
+		const tree = mint("wt-");
 		git("worktree", "add", "-q", "--detach", tree);
 		fs.writeFileSync(
 			path.join(shared, "scripts", "guard-branch.sh"),
@@ -299,8 +292,8 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	describe("--review --stale, the list and the re-anchor in one call (#4170)", () => {
 		let bare = "";
 		beforeAll(() => {
-			bare = build({ claude: region() });
-			temps.splice(temps.indexOf(bare), 1);
+			bare = mkDirOutsideRepo("guard-registry-stale-bare-");
+			buildInto(bare, { claude: region() });
 		});
 		afterAll(() => fs.rmSync(bare, { recursive: true, force: true }));
 
@@ -411,7 +404,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	}
 
 	it("--review <path> leaves every entry but the named one byte-identical (mantahostels#2636)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = fs.readFileSync(path.join(root, ANCHORS), "utf8");
 		dirty(root, "guard-a.sh");
@@ -428,7 +421,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("counts what the run wrote, not what the anchors file holds (mantahostels#2636)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const out = reviewIn(root, ["scripts/guard-a.sh"], buildEnv([]));
 		expect(out).toContain("1 path(s) re-anchored");
@@ -437,7 +430,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("will not anchor a path a live neighbour holds dirty, and says whose", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -454,7 +447,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("anchors the named path when the claim is on a DIFFERENT file", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -475,7 +468,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("tells a reader a GONE holder will never release", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		dirty(root, "guard-a.sh");
 		const out = reviewIn(
@@ -489,7 +482,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("a bare --review carries a held path's anchor over rather than dropping it", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -501,7 +494,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("anchors nothing dirty when it could not ask who holds what, and says so (#3339)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -515,7 +508,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("anchors nothing through a dirty input no claim covers, so no anchor departs from HEAD's digest (#3339)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -533,7 +526,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("routes a dirty input a live neighbour claims in another tree to --own, never to a claim that cannot take it (#6293)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -554,7 +547,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("--sole-writer reads every dirty input as the caller's, as init-adopter's fresh tree needs", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -566,7 +559,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("--own reads a named dirty input as the caller's, though no claim names it (#4078)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -585,7 +578,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("--own takes no path a live neighbour holds dirty (#4078)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -734,7 +727,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("--own is refused where the claims went unread, so a neighbour's hold is unknown (#4078)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -768,7 +761,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("--sole-writer is refused where another session holds a live claim, or the claims went unread (#3339)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -800,7 +793,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("--sole-writer anchors for an unidentified caller where no other session holds a claim, as init run from a terminal needs (#3474)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");
@@ -869,7 +862,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			reviewIn(root, ["scripts/guard-branch.sh"], claimAllButIncoming(root));
 
 		it("re-anchors the row to the merged index's digest, and the merge then commits", () => {
-			const root = midMerge.instantiate(scratch());
+			const root = midMerge.instantiate(mint("repo-"));
 			const before = readAnchors(root)["scripts/guard-branch.sh"];
 			const out = review(root);
 			expect(out).toContain("anchored scripts/guard-branch.sh @");
@@ -886,7 +879,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		])(
 			"still refuses, by name, a closure file %s to match neither parent",
 			(_, staged) => {
-				const root = midMerge.instantiate(scratch());
+				const root = midMerge.instantiate(mint("repo-"));
 				const before = readAnchors(root);
 				write(root, "scripts/lib/extra.sh", "extra() { exit 4; }\n");
 				if (staged) git(root, "add", "scripts/lib/extra.sh");
@@ -898,7 +891,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		);
 
 		it("still refuses a closure file the merge left conflicted", () => {
-			const root = midMerge.instantiate(scratch());
+			const root = midMerge.instantiate(mint("repo-"));
 			git(root, "reset", "-q", "--hard");
 			const before = readAnchors(root);
 			write(root, "scripts/lib/extra.sh", "extra() { exit 5; }\n");
@@ -918,7 +911,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("reads a dead neighbour's claim aged past use as nobody's, not as a pass (#3339)", () => {
-		const root = twoGuards.instantiate(scratch());
+		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
 		dirty(root, "guard-a.sh");

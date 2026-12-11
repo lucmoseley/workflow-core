@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // cli-args-exempt: #1161
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const { spawnGitSync } = require("./lib/git.js");
+const { childStatus } = require("./lib/signal-status.js");
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
+const { printExit, usageRefusal } = require("./lib/cli-args.js");
 const path = require("node:path");
 
 const core = require("./lib/arbiter-core.js");
@@ -16,7 +18,7 @@ const { isUnder } = require("./lib/is-under.mts");
 const { numstatPaths } = require("./lib/patch-files.js");
 const { notInTree } = require("./lib/patch-in-tree.js");
 const { formatHeader, parseHeader } = require("./lib/hunk-header.js");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { caught, ignoreFailure } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const {
@@ -120,7 +122,7 @@ function removeHookStamps() {
 		return;
 	}
 	const stamps = [precommitStamp(gitDir)];
-	const review = reviewTierStamp(gitDir, process.env.CLAUDE_CODE_SESSION_ID);
+	const review = reviewTierStamp(gitDir, idSeam.fromEnv());
 	if (review !== null) stamps.push(review);
 	for (const stamp of stamps) {
 		const read = readText(stamp);
@@ -178,6 +180,14 @@ const fail = (text, code) => {
 	return finish(code);
 };
 
+/**
+ * @param {string} text
+ * @returns {never}
+ */
+function refuseUsage(text) {
+	return finish(printExit(usageRefusal(USAGE, `${NAME}: ${text}`)));
+}
+
 let owedPostCommit = false;
 const owePostCommit = () => {
 	owedPostCommit = true;
@@ -209,7 +219,11 @@ function git(args, index, input, extra) {
 		input,
 	});
 	if (r.error) fail(`could not run git (${r.error.message})`, touched ? 3 : 2);
-	return { status: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
+	return {
+		status: childStatus(r.status, r.signal, 1),
+		stdout: r.stdout,
+		stderr: r.stderr,
+	};
 }
 
 /** @param {number} ms */
@@ -258,15 +272,14 @@ function parseArgs(argv) {
 		}
 		refuseOption(opt, { patch, message });
 		const value = argv[++i];
-		if (value === undefined) fail(`${opt} needs a value.\n${USAGE}`, 2);
+		if (value === undefined) refuseUsage(`${opt} needs a value.`);
 		if (opt === "--patch") patch = readArgFile(value, value, "patch");
 		else message = readMessageOf(opt, value);
 	}
 	const paths = dash === -1 ? [] : argv.slice(dash + 1);
 	if (tree && check)
-		fail(
-			`give --tree or --check, not both: one prints the tree, the other runs its gates. Nothing written.\n${USAGE}`,
-			2,
+		refuseUsage(
+			"give --tree or --check, not both: one prints the tree, the other runs its gates. Nothing written.",
 		);
 	const given = requireMessage(message, { tree, check });
 	refuseNoPaths({ patch, dash, paths });
@@ -290,12 +303,12 @@ const readMessageOf = (opt, value) =>
 function requireMessage(message, { tree, check }) {
 	if (tree) {
 		if (message !== null)
-			fail(`--tree commits nothing, so it takes no message.\n${USAGE}`, 2);
+			refuseUsage("--tree commits nothing, so it takes no message.");
 		return "";
 	}
 	if (check && message === null) return "";
 	if (message === null || !message.trim())
-		fail(`no commit message. Nothing written.\n${USAGE}`, 2);
+		refuseUsage("no commit message. Nothing written.");
 	return message;
 }
 
@@ -304,9 +317,8 @@ function requireMessage(message, { tree, check }) {
  */
 function refuseNoPaths({ patch, dash, paths }) {
 	if (patch === null && (dash === -1 || paths.length === 0))
-		fail(
-			`no paths after \`--\`. A commit with none would take whatever the index holds. Nothing written.\n${USAGE}`,
-			2,
+		refuseUsage(
+			"no paths after `--`. A commit with none would take whatever the index holds. Nothing written.",
 		);
 }
 
@@ -316,14 +328,13 @@ function refuseNoPaths({ patch, dash, paths }) {
  */
 function refuseOption(opt, { patch, message }) {
 	if (opt !== "-m" && opt !== "-F" && opt !== "--patch")
-		fail(`unknown option ${opt}. Nothing written.\n${USAGE}`, 2);
+		refuseUsage(`unknown option ${opt}. Nothing written.`);
 	if (opt === "--patch" && patch !== null)
-		fail(
-			`give --patch once; one patch may cover several files. Nothing written.\n${USAGE}`,
-			2,
+		refuseUsage(
+			"give --patch once; one patch may cover several files. Nothing written.",
 		);
 	if (opt !== "--patch" && message !== null)
-		fail(`give the message once, by -m or -F. Nothing written.\n${USAGE}`, 2);
+		refuseUsage("give the message once, by -m or -F. Nothing written.");
 }
 
 /**
@@ -1076,12 +1087,11 @@ function isHoldArmed() {
  * @param {"--due"|"--pre-lock"} mode
  */
 const runHold = (root, env, mode) =>
-	spawnSync(process.execPath, [MUTATION_HOLD, mode], {
+	spawnRaw(process.execPath, [MUTATION_HOLD, mode], {
 		cwd: root,
 		env,
 		stdio: ["ignore", "pipe", "pipe"],
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
+		timeout: NO_TIMEOUT,
 	});
 
 /**
@@ -1392,12 +1402,11 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 	err(
 		`${NAME}: running the pre-commit hook's gates but its slow ones, before ${slowLabel}.\n`,
 	);
-	const r = spawnSync("sh", ["-c", 'sh -e "$1" </dev/null 2>&1', "sh", gates], {
+	const r = spawnRaw("sh", ["-c", 'sh -e "$1" </dev/null 2>&1', "sh", gates], {
 		cwd: root,
 		env: { ...gatesEnv, GIT_INDEX_FILE: index, WFC_GATE_RECORD: record },
 		stdio: ["ignore", "pipe", "inherit"],
-		encoding: "utf8",
-		maxBuffer: CHILD_MAX_BUFFER,
+		timeout: NO_TIMEOUT,
 	});
 	fs.rmSync(gates, { force: true });
 	if (r.status === 0) return promoteGateRecord(record);

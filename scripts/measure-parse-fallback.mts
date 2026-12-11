@@ -2,7 +2,12 @@
 
 import fs from "node:fs";
 import readline from "node:readline";
-import { flagValue, parseOrExit } from "./lib/cli-args.js";
+import {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { withGitReadMemo } from "./lib/git-read-memo.js";
 import { loadCores } from "./lib/guard-core-load.js";
@@ -126,15 +131,17 @@ function writeText(out: Report) {
 	writeFd(1, `${lines.join("\n")}\n`);
 }
 
-const fail = (text: string, code: number): never => {
+const USAGE =
+	"usage: node scripts/measure-parse-fallback.mts [--days <n>] [--dir <path>] [--top <n>] [--json]";
+
+const fail = (text: string): never => {
 	writeFd(2, `measure-parse-fallback: ${text}\n`);
-	process.exit(code);
+	process.exit(1);
 };
 
 async function main() {
 	const { flags } = parseOrExit(process.argv.slice(2), {
-		usage:
-			"usage: node scripts/measure-parse-fallback.mts [--days <n>] [--dir <path>] [--top <n>] [--json]",
+		usage: USAGE,
 		flags: {
 			"--days": "value",
 			"--dir": "value",
@@ -145,14 +152,15 @@ async function main() {
 	const days = Number(flagValue(flags, "--days") ?? DEFAULT_DAYS);
 	const top = Number(flagValue(flags, "--top") ?? DEFAULT_TOP);
 	if (!(days > 0) || !(top >= 0))
-		fail("--days must be above 0 and --top at least 0", 2);
+		exitWith(
+			usageRefusal(USAGE, "--days must be above 0 and --top at least 0"),
+		);
 	const given = flagValue(flags, "--dir");
 	const dirs = given ? [given] : transcriptDirs();
 	const { files, unreadable } = readTranscriptCorpus(dirs);
 	if (unreadable.length > 0)
 		fail(
 			`cannot read ${unreadable.join(", ")} — name a readable transcript directory with --dir`,
-			1,
 		);
 	const since = now() - days * DAY_MS;
 	const recent = files.filter(({ file }) => fs.statSync(file).mtimeMs >= since);
@@ -178,5 +186,5 @@ async function main() {
 
 if (import.meta.main)
 	main().catch((e: unknown) =>
-		fail(e instanceof Error && e.stack ? e.stack : String(e), 1),
+		fail(e instanceof Error && e.stack ? e.stack : String(e)),
 	);

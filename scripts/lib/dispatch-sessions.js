@@ -1,8 +1,10 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { bgLaunchId } = require("./bg-launch-id.js");
 const { claudeBin } = require("./claude-bin.js");
+const { configDirFrom } = require("./config-dir.js");
 const { readText } = require("./file-read.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -201,7 +203,7 @@ class Dispatch {
 		delete e.WFC_SEAT_KEY;
 		delete e.WFC_DISPATCH_NO_BUILD;
 		delete e.WFC_DISPATCH_LOOP_CONTROL;
-		this.seatDir = e.CLAUDE_CONFIG_DIR || `${e.HOME || ""}/.claude`;
+		this.seatDir = configDirFrom(e.CLAUDE_CONFIG_DIR, e.HOME ?? os.homedir());
 		this.seatLabel = "";
 		this.overflow = false;
 		/** @type {string[]} */
@@ -888,9 +890,11 @@ class Dispatch {
 		const { buildControlBarText } = require("./refill-decide.js");
 		const { now } = require("./clock.js");
 		const { parseControl } = require("./refill-loop.js");
-		const { readJsonOutcome } = require("./refill-json.js");
-		const { value } = readJsonOutcome(this.loopControl);
-		const bar = buildControlBarText(parseControl(value), now(this.env));
+		const { dataOrNull, readJson } = require("./file-read.js");
+		const bar = buildControlBarText(
+			parseControl(dataOrNull(readJson(this.loopControl))),
+			now(this.env),
+		);
 		if (bar === null) return false;
 		this.err(`${memberRefused(prompt)}\n  ${LOOP_BARRED}${bar}\n`);
 		return true;
@@ -990,7 +994,7 @@ class Dispatch {
 				launcher: "the headless launcher",
 				cmd: [
 					...this.launchEnv,
-					"node",
+					process.execPath,
 					`${SCRIPTS}/lib/headless-sessions.js`,
 					"launch",
 					"--key",

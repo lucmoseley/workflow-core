@@ -6,7 +6,7 @@ const { markersDir } = require("./marker-root.js");
 const { STOP_FEEDBACK, mainChainRecords } = require("./transcript");
 const { isFounderMessage } = require("./tool-calls-since.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { caught } = require("./caught.js");
+const { readJson } = require("./file-read.js");
 const { readJsonl } = require("./jsonl.js");
 const { asObject, isOptionalNumber } = require("./json-shape.mts");
 
@@ -389,15 +389,10 @@ function isIndexedItem(v) {
  * @returns {{ at: string, unreadable?: number, items: IndexedItem[] } | null}
  */
 function readItems(root) {
-	/** @type {unknown} */
-	let raw;
-	try {
-		raw = JSON.parse(fs.readFileSync(itemsPath(root), "utf8"));
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		throw e;
-	}
-	const index = asObject(raw);
+	const got = readJson(itemsPath(root));
+	if (got.state === "absent") return null;
+	if (got.state === "unreadable") throw got.error;
+	const index = asObject(got.data);
 	const at = index?.at;
 	const unreadable = index?.unreadable;
 	const items = index?.items;

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { asWritten, parseCommand, unwrap } from "./shell-parse.js";
 import {
 	bracket,
@@ -177,7 +177,7 @@ describe("walkCommands", () => {
 	});
 
 	const pushLeading = (command: string) => {
-		const { spans } = parseCommand(command, [], {});
+		const { spans } = parseCommand(command, {});
 		return walkMap(command, (c) => [
 			c.words.join(" "),
 			c.leading.map((w) => asWritten(w, spans)),
@@ -230,7 +230,7 @@ describe("walkCommands", () => {
 
 	it("keeps a compound assignment prefix inside a bash -c script (#6787)", () => {
 		const command = "bash -c 'x=1 a=(1) git push'";
-		const { spans } = parseCommand(command, [], {});
+		const { spans } = parseCommand(command, {});
 		expect(
 			walkMap(command, (c) =>
 				unwrap(c.words, spans).map((r) => [

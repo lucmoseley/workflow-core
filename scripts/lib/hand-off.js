@@ -1,4 +1,5 @@
 const { fenceFor } = require("./md-fence.mts");
+const { buildLineRe } = require("./marker-line.js");
 const { SHA_RE, SHA_SHAPE } = require("./git.js");
 
 const HEADER = "**Hand-off:**";
@@ -15,7 +16,7 @@ const FIELDS = /** @type {const} */ ([
 const FIELD_RE = new RegExp(
 	String.raw`^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(${FIELDS.join("|")}):(?:\*\*)?(.*)$`,
 );
-const HEADER_LINE_RE = /^[ \t]*\*\*Hand-off:\*\*/gm;
+const HEADER_LINE_RE = buildLineRe("Hand-off", "", "gm");
 const DIFF_OPEN_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*diff[ \t]*$/;
 
 const HAND_OFF_SHAPE = [
