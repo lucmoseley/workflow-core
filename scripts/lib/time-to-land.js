@@ -4,7 +4,7 @@ const { LANDER_BATCH_PREFIX, QUEUE_PREFIX } = require("./landing-refs.js");
 const { RED_PATH_KINDS } = require("./queue-lander.js");
 const { BASELINE_MS, percentile } = require("./queue-log.js");
 const { DAY_MS } = require("./retained-jsonl.js");
-const { inWindow } = require("./window-arg.mts");
+const { isInWindow } = require("./window-arg.mts");
 const { escapeRe } = require("./regex-group.mts");
 
 /** @typedef {import("./window-arg.mts").Window} Window */
@@ -143,7 +143,7 @@ const BASELINE_DAYS = BASELINE_MS / DAY_MS;
  * @param {number} to
  * @returns {boolean}
  */
-const isSpanIn = (w, from, to) => inWindow(w, from) && to < w.until;
+const isSpanIn = (w, from, to) => isInWindow(w, from) && to < w.until;
 
 /** @param {number} n @returns {number} */
 function overCountNeeded(n) {

@@ -5,6 +5,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import scan_rework as sr
+from window_arg import parse_window
 
 DAY = sr.DAY
 UNBOUNDED = 10_000
@@ -73,7 +74,7 @@ def main():
     # guess, lucmoseley/mantahostels#1215
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
-    window = sr.parse_window(a.since, None, dt.datetime.now(dt.UTC), sr.DEFAULT_SINCE)
+    window = parse_window(a.since, None, dt.datetime.now(dt.UTC), sr.DEFAULT_SINCE)
     if isinstance(window, str):
         ap.error(window)
     a.repo = a.repo or sr.config_tracker()

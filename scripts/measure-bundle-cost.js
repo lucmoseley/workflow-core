@@ -12,7 +12,11 @@ const {
 } = require("./lib/cli-args.js");
 const { now } = require("./lib/clock.js");
 const { writesByTtl } = require("./lib/session-spend.js");
-const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 const { corpusDirs, listTranscripts } = require("./lib/project-dirs.js");
 
 const out = (/** @type {string} */ text) => writeFd(1, `${text}\n`);
@@ -163,7 +167,12 @@ function main(argv) {
 			continue;
 		}
 		const r = sessionRow(text);
-		if (!r.hasUser || !r.members || !r.firstAt || !inWindow(window, r.firstAt))
+		if (
+			!r.hasUser ||
+			!r.members ||
+			!r.firstAt ||
+			!isInWindow(window, r.firstAt)
+		)
 			continue;
 		rows.push(r);
 	}

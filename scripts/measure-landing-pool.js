@@ -30,7 +30,11 @@ const {
 	judgeTimeToLand,
 	secs,
 } = require("./lib/time-to-land.js");
-const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { REAPED_RECORD } = require("./lib/worktree-reaper.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -329,10 +333,10 @@ function poolStays(members, w, sha, codeCarries) {
 
 /**
  * @param {string} home
- * @param {import("./lib/window-arg.mts").Window} w
+ * @param {import("./lib/window-arg.mts").StartedWindow} w
  */
 function countReaps(home, w) {
-	const since = /** @type {number} */ (w.since);
+	const since = w.since;
 	const repos = readAdopterCheckouts(home).included.map((root) => {
 		const common = gitCommonDir(root);
 		const rows = common
@@ -341,7 +345,7 @@ function countReaps(home, w) {
 		const count =
 			rows?.filter((r) => {
 				const t = parseInstant(r.at);
-				return t !== null && inWindow(w, t);
+				return t !== null && isInWindow(w, t);
 			}).length ?? 0;
 		return { name: path.basename(root), count, logged: rows !== null };
 	});
@@ -388,7 +392,7 @@ function readPooled(command, ref, home, since) {
 	const carry = buildTagCarrier(core, sha);
 	return poolStays(
 		readPool(home, carry, sha),
-		{ since: /** @type {number} */ (w.since), until: w.until },
+		{ since: w.since, until: w.until },
 		sha,
 		buildCodeCarrier(core, sha, carry),
 	);

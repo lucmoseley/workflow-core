@@ -751,7 +751,7 @@ function windowStart(ctx) {
 		defaultSince: "30d",
 	});
 	if (typeof w === "string") ctx.usageError(w);
-	return new Date(w.since ?? 0);
+	return new Date(w.since);
 }
 
 const SPEC = {

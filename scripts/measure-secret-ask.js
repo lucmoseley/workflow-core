@@ -16,7 +16,11 @@ const { readPlanDirs } = require("./lib/plan-dirs");
 const { caught } = require("./lib/caught");
 const { writeFd } = require("./lib/write-fd");
 const { proseAsk } = require("./lib/secret-ask");
-const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 
 /** @typedef {import("./lib/transcript.js").TranscriptRecord} TranscriptRecord */
 
@@ -125,7 +129,7 @@ async function scan(dirs, window) {
 	for (const file of dirs.flatMap(readTranscripts))
 		for await (const { text, line, at } of readEndingMessages(file)) {
 			const t = parseInstant(at);
-			if (t !== null && !inWindow(window, t)) continue;
+			if (t !== null && !isInWindow(window, t)) continue;
 			if (seen.has(text)) continue;
 			seen.add(text);
 			messages++;

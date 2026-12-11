@@ -25,7 +25,7 @@ function main(argv: string[]) {
 		writeFd(2, `named-gates: ${w}\n\n${CLI.usage}\n`);
 		return 2;
 	}
-	const since = w.since as number;
+	const since = w.since;
 	const repo = readHostTracker(worktreeRoot());
 	if (!repo) {
 		writeFd(1, `${JSON.stringify({ closes: [], unread: [] })}\n`);

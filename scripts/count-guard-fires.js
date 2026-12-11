@@ -30,7 +30,11 @@ const {
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { now } = require("./lib/clock.js");
-const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
+const {
+	isInWindow,
+	parseInstant,
+	parseWindow,
+} = require("./lib/window-arg.mts");
 
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
@@ -66,7 +70,7 @@ const day = (iso) => (iso ? iso.slice(0, 10) : "never");
 function windowVerdict(at, window) {
 	const t = parseInstant(at);
 	if (t === null) return "undated";
-	return inWindow(window, t) ? "keep" : "outside";
+	return isInWindow(window, t) ? "keep" : "outside";
 }
 
 /**
@@ -86,7 +90,7 @@ function readTranscript(file) {
  * @param {import("./lib/window-arg.mts").Window | null} window
  * @returns {boolean}
  */
-function isInWindow(item, window) {
+function isItemInWindow(item, window) {
 	if (!window) return true;
 	return windowVerdict(item.at, window) === "keep";
 }
@@ -132,7 +136,7 @@ function addSession(sessions, key, sessionKey) {
  */
 function scanFires(state, text, { file, tier }) {
 	for (const f of transcriptFires(text, state.subjects, tier)) {
-		if (!isInWindow(f, state.window)) {
+		if (!isItemInWindow(f, state.window)) {
 			tallyIfUndated(f, state.undatedFires);
 			continue;
 		}
@@ -151,7 +155,7 @@ function scanFires(state, text, { file, tier }) {
  */
 function scanMentions(state, text, tier) {
 	for (const m of transcriptMentions(text, state.subjects, tier)) {
-		if (!isInWindow(m, state.window)) {
+		if (!isItemInWindow(m, state.window)) {
 			tallyIfUndated(m, state.undatedMentions);
 			continue;
 		}

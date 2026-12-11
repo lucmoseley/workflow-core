@@ -1,6 +1,6 @@
 [
 	{
-		"name": "rfc3339 Z since",
+		"name": "an RFC 3339 Z time is accepted as since",
 		"since": "2026-11-10T16:13:04Z",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -12,7 +12,7 @@
 		}
 	},
 	{
-		"name": "+08:00 converted",
+		"name": "a +08:00 offset is converted to UTC",
 		"since": "2026-11-10T16:13:04+08:00",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -24,7 +24,7 @@
 		}
 	},
 	{
-		"name": "-05:30 converted",
+		"name": "a -05:30 offset is converted to UTC",
 		"since": "2026-11-10T16:13:04-05:30",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -36,7 +36,7 @@
 		}
 	},
 	{
-		"name": "-00:00 is UTC",
+		"name": "a -00:00 offset is read as UTC",
 		"since": "2026-11-10T16:13:04-00:00",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -48,7 +48,7 @@
 		}
 	},
 	{
-		"name": "seconds optional",
+		"name": "a time without seconds is accepted",
 		"since": "2026-11-10T16:13Z",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -60,7 +60,7 @@
 		}
 	},
 	{
-		"name": "fraction",
+		"name": "a fraction of a second is kept",
 		"since": "2026-11-10T16:13:04.5Z",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -72,7 +72,7 @@
 		}
 	},
 	{
-		"name": "fraction past ms truncated",
+		"name": "a fraction past milliseconds is truncated",
 		"since": "2026-11-10T16:13:04.123456Z",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -84,7 +84,7 @@
 		}
 	},
 	{
-		"name": "bare date since",
+		"name": "a bare date since is its 00:00 UTC",
 		"since": "2026-11-10",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -96,7 +96,7 @@
 		}
 	},
 	{
-		"name": "days since",
+		"name": "Nd since is N x 24 hours before now",
 		"since": "30d",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -108,7 +108,7 @@
 		}
 	},
 	{
-		"name": "rfc3339 until",
+		"name": "an RFC 3339 time is accepted as until",
 		"since": "2026-11-01",
 		"until": "2026-11-10T16:13:04+08:00",
 		"now": "2026-12-11T12:00:00.000Z",
@@ -138,7 +138,7 @@
 		}
 	},
 	{
-		"name": "days until",
+		"name": "Nd until is N x 24 hours before now",
 		"since": "30d",
 		"until": "7d",
 		"now": "2026-12-11T12:00:00.000Z",
@@ -162,7 +162,7 @@
 		}
 	},
 	{
-		"name": "since absent, no default: open start",
+		"name": "an absent since with no default leaves the start open",
 		"since": null,
 		"until": "2026-12-01",
 		"now": "2026-12-11T12:00:00.000Z",
@@ -190,7 +190,7 @@
 		}
 	},
 	{
-		"name": "default date",
+		"name": "a default given as a date is its 00:00 UTC",
 		"since": null,
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",
@@ -226,7 +226,7 @@
 		}
 	},
 	{
-		"name": "leap day",
+		"name": "a leap day is accepted as a real date",
 		"since": "2024-02-29",
 		"until": null,
 		"now": "2026-12-11T12:00:00.000Z",

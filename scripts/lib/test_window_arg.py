@@ -1,13 +1,18 @@
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from window_arg import iso, parse_instant, parse_window
+from window_arg import parse_instant, parse_window
+
+
+def iso(t):
+    return t.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "fixtures", "window-cases.json"), encoding="utf-8") as f:

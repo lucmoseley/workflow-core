@@ -91,7 +91,7 @@ function main() {
 		now: at,
 	});
 	if (typeof window === "string") return printExit(usageRefusal(USAGE, window));
-	const since = /** @type {number} */ (window.since);
+	const since = window.since;
 	const { until } = window;
 	const eras = parseEras(lists["--era"] ?? []);
 	if (typeof eras === "string") return printExit(usageRefusal(USAGE, eras));
