@@ -577,8 +577,6 @@ describe("the host seam", () => {
 				vi.stubEnv(name, undefined);
 		});
 
-		afterEach(() => vi.unstubAllEnvs());
-
 		it("gives a main checkout its .git directory as both", () => {
 			const dotGit = path.join(at.shared, ".git");
 			expect(readGitDirs(at.shared)).toEqual({
@@ -595,6 +593,15 @@ describe("the host seam", () => {
 			expect(path.dirname(String(dirs?.gitDir))).toBe(
 				path.join(String(dirs?.commonDir), "worktrees"),
 			);
+		});
+
+		it("gives a .git file with no commondir its gitdir as both", () => {
+			const tree = path.join(
+				submoduleShaped.instantiate(path.join(dir, "sm")),
+				"tree",
+			);
+			const gitDir = fs.realpathSync(path.join(dir, "sm", "modules", "sub"));
+			expect(readGitDirs(tree)).toEqual({ gitDir, commonDir: gitDir });
 		});
 
 		it("reads nothing where no .git sits at the directory", () => {
