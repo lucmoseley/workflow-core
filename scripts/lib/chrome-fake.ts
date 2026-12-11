@@ -1,5 +1,3 @@
-import type { ChildProcess } from "node:child_process";
-import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { writeFakeBin } from "./fake-bin.ts";
@@ -18,5 +16,3 @@ export const readChromeLaunches = (dir: string): string[] =>
 	fs.existsSync(argLog(dir))
 		? fs.readFileSync(argLog(dir), "utf8").trim().split("\n")
 		: [];
-
-export const untilLauncherExits = (child: ChildProcess) => once(child, "exit");
