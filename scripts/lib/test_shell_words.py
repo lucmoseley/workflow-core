@@ -1,11 +1,20 @@
 import os
+import re
 import sys
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from shell_words import commands, from_program, git_subcommand, script_args
+from shell_words import (
+    VALUED_FLAGS_OF_WRAPPER,
+    VALUED_GIT_OPTIONS,
+    commands,
+    from_program,
+    git_subcommand,
+    heredocs,
+    script_args,
+)
 
 
 # #7443
@@ -54,7 +63,7 @@ from shell_words import commands, from_program, git_subcommand, script_args
             'git commit -m "$(cat <<\'EOF\'\nsays "hi; b\nEOF\n)"\nd',
             [
                 ["cat"],
-                ["git", "commit", "-m", "$(cat <<'EOF'\nsays \"hi; b\nEOF\n)"],
+                ["git", "commit", "-m", "$(cat <<'EOF'\n)"],
                 ["d"],
             ],
             id="heredoc-in-quoted-substitution",
@@ -89,6 +98,30 @@ def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
     assert commands(cmd) == want
 
 
+# #7449
+@pytest.mark.parametrize(
+    ("cmd", "want"),
+    [
+        pytest.param("cat <<EOF > x\nb; c\n  d\nEOF\ne", ["b; c\n  d\n"], id="body"),
+        pytest.param(
+            "cat <<'E' <<-\"F\"\nb\nE\n\tc\n\tF\nd", ["b\n", "\tc\n"], id="two"
+        ),
+        pytest.param(
+            "x \"$(cat <<'E'\nb\nE\n)\"; cat <<F\nc",
+            ["b\n", "c"],
+            id="nested-and-unclosed",
+        ),
+        pytest.param(
+            "bash -c 'python3 - <<P\nb\nP'", ["b\n"], id="inside-bash-c-payload"
+        ),
+        pytest.param("echo b <<< c", [], id="here-string"),
+        pytest.param("cat <<E\nb\nE\necho 'open", [], id="unterminated-quote"),
+    ],
+)
+def test_heredoc_bodies_are_handed_back_in_order(cmd, want):
+    assert heredocs(cmd) == want
+
+
 # #7443
 @pytest.mark.parametrize(
     ("words", "want"),
@@ -107,6 +140,11 @@ def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
             ["scripts/bg-run.sh", "wait", "n"],
             id="bg-run-wait",
         ),
+        pytest.param(["sudo", "-u", "x", "-E", "a"], ["a"], id="sudo"),
+        pytest.param(["sudo", "--user", "x", "-T", "9", "a"], ["a"], id="sudo-long"),
+        pytest.param(["sudo", "-c", "cls", "a"], ["a"], id="sudo-login-class"),
+        pytest.param(["sudo", "-h", "a", "b"], ["a", "b"], id="sudo-bare-host"),
+        pytest.param(["sudo", "-hbox", "a"], ["a"], id="sudo-attached-host"),
         pytest.param(["setsid", "nohup"], [], id="wrappers-only"),
     ],
 )
@@ -137,19 +175,36 @@ def test_a_scripts_arguments_are_read_past_its_interpreter_and_launcher(words, w
     assert script_args(words, "x.js") == want
 
 
+# #7449, #7450
 @pytest.mark.parametrize(
     ("words", "want"),
     [
         pytest.param(
             ["git", "-C", "w", "-c", "a=b", "commit", "-m", "x"],
             ["commit", "-m", "x"],
-            id="valued-options",
+            id="valued",
         ),
-        pytest.param(["git", "--no-pager", "log"], ["log"], id="flag"),
+        pytest.param(["git", "--git-dir", "/w/.git", "push"], ["push"], id="git-dir"),
+        pytest.param(["git", "--attr-source", "t", "log"], ["log"], id="attr-source"),
+        pytest.param(["git", "--no-pager", "diff"], ["diff"], id="flag"),
         pytest.param(["env", "X=1", "git", "push"], ["push"], id="wrapped"),
+        pytest.param(["X=1", "/usr/bin/git", "show"], ["show"], id="by-path"),
         pytest.param(["git"], [], id="bare"),
         pytest.param(["echo", "git", "push"], [], id="not-git"),
     ],
 )
 def test_the_git_subcommand_starts_past_gits_own_options(words, want):
     assert git_subcommand(words) == want
+
+
+def test_gits_valued_options_are_the_set_the_js_guards_step():
+    with open(os.path.join(os.path.dirname(__file__), "git-options.js")) as f:
+        js = re.findall(r'^\t"(-[^"]+)",$', f.read(), re.M)
+    assert sorted(VALUED_GIT_OPTIONS) == sorted(js)
+
+
+def test_sudos_valued_options_are_the_set_the_js_splitter_steps():
+    with open(os.path.join(os.path.dirname(__file__), "shell-words.js")) as f:
+        js = re.search(r'^\t\t\t"(-C [^"]+)",$', f.read(), re.M).group(1)
+    want = sorted(flag for flag in js.split() if not flag.endswith("?"))
+    assert sorted(VALUED_FLAGS_OF_WRAPPER["sudo"]) == want

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { isDenyCapableIn, isDenyingCore } from "./deny-capable.js";
 import { corePath, readManifest } from "./guard-cores.js";
 import { RATES } from "./guard-deny-rates.js";
+import { tableRowCells } from "./markdown-table.mts";
 
 const SCRIPTS = path.join(__dirname, "..");
 const isDenyCapable = isDenyCapableIn([SCRIPTS]);
@@ -54,10 +55,7 @@ function isLiveDenier(name: string): boolean {
 function readCensusRows(): Record<string, Row> {
 	const out: Record<string, Row> = {};
 	for (const line of fs.readFileSync(CENSUS, "utf8").split("\n")) {
-		const cells = line
-			.split("|")
-			.map((c) => c.trim())
-			.filter(Boolean);
+		const cells = tableRowCells(line).filter(Boolean);
 		if (cells.length !== 6 || !cells[0].startsWith("guard-")) continue;
 		const rate = RATE_CELL.exec(cells[4]);
 		if (!rate) continue;

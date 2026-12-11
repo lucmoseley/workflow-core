@@ -39,14 +39,16 @@ The core's own primitives, beside the base's table.
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
 | Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `spawnOrThrow` there where a failure should throw as `execFileSync` does, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git, `execProgram` there for the `ExecFn` port | `scripts/check-always-loaded-pass.js` | §LG13 | Standards axis criterion |
 | Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
-| Finding the Claude config dir | `configDir`, or `configDirFrom` for another process's or an injected environ, in `scripts/lib/config-dir.js`; `config_dir`, and `config_json` for the global config file, in `scripts/lib/config-dir.sh` in shell; `config_dir` in `scripts/lib/config_dir.py` in Python | `scripts/lib/presence.js`, `scripts/practice-guard.sh`, `scripts/lib/transcript_corpus.py` | §LG14 | Standards axis criterion |
+| Finding the Claude config dir | `configDir`, or `configDirFrom` for another process's or an injected environ, and `configJson` or `configJsonFrom` for the global config file, in `scripts/lib/config-dir.js`; `config_dir`, and `config_json` for the global config file, in `scripts/lib/config-dir.sh` in shell; `config_dir` in `scripts/lib/config_dir.py` in Python | `scripts/lib/presence.js`, `scripts/practice-guard.sh`, `scripts/lib/transcript_corpus.py` | §LG14 | Standards axis criterion |
 | Pulling `#N` issue citations out of prose | `citedIssues` in `scripts/lib/cited-issues.js` for the bare issues a text names; `parseBareCitations` or `parseCitations` there for each one's span, the latter repo-qualified ones included, and `replaceCitations` to rewrite those spans; `buildBareCitationGrep` there for `git log --grep` | `scripts/lib/dispatch-ledger.js` | §LG15 | Standards axis criterion |
 | Writing a whole file another process reads | `writeFileAtomic` in `scripts/lib/atomic-write.js`, its `fs` option where the caller writes through an injected fs; `createFileExclusive` there for a file created once | `scripts/lib/repo-holds.js` | §LG16 | Standards axis criterion |
 | Reading a measurement window's `--since` / `--until` | `parseWindow` in `scripts/lib/window-arg.mts`, `isInWindow` there to test an instant against it and `parseInstant` for any other time a program reads; `parse_window` and `parse_instant` in `scripts/lib/window_arg.py` in Python | `scripts/measure-dispatch-compliance.js`, `scripts/measure-effort-arms/scan_rework.py` | §LG17 | Standards axis criterion |
 | Reading a markdown file's frontmatter | `splitFrontmatter` in `scripts/lib/frontmatter.mts` for the fenced block and the body, `frontmatterValue` there for one top-level scalar | `scripts/lib/output-styles.js` | §LG18 | Standards axis criterion |
+| Splitting a markdown table row into cells | `tableRowCells` in `scripts/lib/markdown-table.mts`, which reads `\|` and `\\` as a literal pipe and backslash; `escapeTableCell` there writes a cell it reads back | `scripts/lib/doc-map.js` | §LG20 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 | Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
+| Splitting a bash command line into its commands, in Python | `commands` in `scripts/lib/shell_words.py`, `from_program` there to step wrappers and assignments, `script_args` for a script's arguments, `git_subcommand` for git's words from its subcommand on, past its global options, `heredocs` for heredoc bodies | `scripts/measure-docmap-bookkeeping/scan_bookkeeping.py` | §LG19 | Standards axis criterion |
 
 ## Local rules
 
@@ -128,7 +130,7 @@ Outside it: an async `spawn` or `execFile`, which sets its own buffer; a child w
 
 ### §LG14 · The Claude config dir is found through the one rule — **hard**
 
-**Every code kind.** Code that finds the config dir of the seat it runs under calls `configDir` or `configDirFrom` in `scripts/lib/config-dir.js`; in shell it sources `scripts/lib/config-dir.sh` and calls `config_dir`, or `config_json` for the global config file; in Python it calls `config_dir` in `scripts/lib/config_dir.py`. All three read an empty `CLAUDE_CONFIG_DIR` as unset. A hand-written `CLAUDE_CONFIG_DIR` fallback or `~/.claude` join is the breach (#7387).
+**Every code kind.** Code that finds the config dir of the seat it runs under calls `configDir` or `configDirFrom` in `scripts/lib/config-dir.js`, or `configJson` or `configJsonFrom` for the global config file, which takes a seat's `CLAUDE_CONFIG_DIR` value rather than its resolved dir; in shell it sources `scripts/lib/config-dir.sh` and calls `config_dir`, or `config_json` for the global config file; in Python it calls `config_dir` in `scripts/lib/config_dir.py`. All three read an empty `CLAUDE_CONFIG_DIR` as unset. A hand-written `CLAUDE_CONFIG_DIR` fallback or `~/.claude` join is the breach (#7387).
 
 Outside it: the machine's own `~/.claude`, shared by every seat, which `machineMarkerPath` in `scripts/lib/machine-marker.js` names, as do its shell copy in `scripts/refill-wake.sh`, the machine copies `scripts/check-user-settings-drift.js` compares and `scripts/practice-guard.sh`'s craft list; `scripts/lib/resolve-core.js` and `scripts/lib/resolve_core.py`, which load builtins only, as they run before the core is found (#5504); a test fake that records or forwards `CLAUDE_CONFIG_DIR`; and `scripts/lib/transcript_corpus.py`'s list of every seat.
 
@@ -155,6 +157,18 @@ Outside it: a flag passed straight to `git`, `gh` or `journalctl`, which keeps t
 **Every code kind but shell and Python.** Code that reads a skill, agent, output-style or other markdown file's frontmatter calls `splitFrontmatter` or `frontmatterValue` in `scripts/lib/frontmatter.mts`, which agree on a BOM, CRLF, a closing fence with trailing blanks and a `---` in the body. A hand-written fence split or `^key:` regex is the breach (#7391). A program that validates the block as YAML takes `splitFrontmatter`'s text and hands it to js-yaml, as `scripts/check-skill-frontmatter.js` does.
 
 Outside it: a test that reads a fixture's or shipped file's frontmatter by hand as an oracle independent of the reader, such as `scripts/lib/founder-wording.test.ts`'s fence strip.
+
+### §LG19 · A bash command line is split, in Python, through the one splitter — **hard**
+
+**Every code kind, in Python.** Code that reads the commands inside a bash command line calls `commands` in `scripts/lib/shell_words.py` or a helper the Primitives row names there. Its own split on `;`, `&&` or `|`, its own quote or heredoc tracking, or its own wrapper-stepping or git-global-option-stepping list is the breach (#7449).
+
+Outside it: a regex searched over the whole command text that splits nothing, such as `scripts/measure-docmap-bookkeeping/scan_arbiter.py`'s.
+
+### §LG20 · A markdown table row is split through the one cell reader — **hard**
+
+**Every code kind but shell and Python.** Code that splits a markdown table row into cells calls `tableRowCells` in `scripts/lib/markdown-table.mts`. A hand-written `.split("|")` over a row is the breach: an escaped `\|` in a cell shifts every later cell (#7399).
+
+Outside it: a split of a matcher or glob alternation, such as `scripts/lib/registrations.js`'s, and a test fixture reading a row it wrote.
 
 ---
 

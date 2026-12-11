@@ -230,7 +230,7 @@ const expectFixFirst = (command: string, reason: string) => {
 			/^(?:Run instead|Run the command with this launch in place of its own): (.+?)(?: --)? --queue$/,
 		) ??
 		first.match(
-			/, then re-run(?: the command with this launch in place of its own)?: (.+) — a watcher never finishes, so no queue takes it\.$/,
+			/, then re-run(?: the command with this launch in place of its own)? — a watcher never finishes, so no queue takes it: (.+)$/,
 		) ??
 		first.match(
 			/^(?:Run instead|Run the command with this launch in place of its own): (?:[A-Za-z_]\w*=\S* )*node \S*queue-run\.js -- (.+)$/,
@@ -429,7 +429,7 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 
 	it("tells a watcher to free memory first, no queue taking one", () => {
 		expect(readDenyReason("npm run test:watch", 1000).split("\n")[0]).toMatch(
-			/^Reap finished sessions .* or wait for MemAvailable to reach ~3350 MB, then re-run: npm run test:watch/,
+			/^Reap finished sessions .* or wait for MemAvailable to reach ~3350 MB, then re-run — a watcher never finishes, so no queue takes it: npm run test:watch$/,
 		);
 	});
 
@@ -1528,7 +1528,7 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 					"\n",
 				)[0],
 			).toBe(
-				"Wait for one to finish, then re-run: npm run test:watch — a watcher never finishes, so no queue takes it.",
+				"Wait for one to finish, then re-run — a watcher never finishes, so no queue takes it: npm run test:watch",
 			);
 		});
 
@@ -1670,7 +1670,7 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 
 	it("gives a watcher the wait, not queue-run.js, whichever body its script has (#1927)", () => {
 		const wait =
-			"Wait for one to finish, then re-run: npm run test:watch — a watcher never finishes, so no queue takes it.";
+			"Wait for one to finish, then re-run — a watcher never finishes, so no queue takes it: npm run test:watch";
 		for (const body of [
 			"NODE_OPTIONS=--max-old-space-size=2048 vitest",
 			"node scripts/run-vitest.js --watch",
@@ -1692,9 +1692,22 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 				).split("\n")[0],
 				body,
 			).toBe(
-				"Wait for one to finish, then re-run the command with this launch in place of its own: npm run test:watch — a watcher never finishes, so no queue takes it.",
+				"Wait for one to finish, then re-run the command with this launch in place of its own — a watcher never finishes, so no queue takes it: npm run test:watch",
 			);
 		}
+	});
+
+	it("fences a watcher's launch spanning lines, the clause above the fence, where `gives a watcher the wait, not queue-run.js, whichever body its script has` keeps a one-line launch inline (#7570)", () => {
+		scripts("vitest", "test:watch");
+		expect(
+			readDenyReason(
+				'npm run test:watch -- -t "a\nb"',
+				8000,
+				NEIGHBOURS_AT_CAP,
+			),
+		).toMatch(
+			/^Wait for one to finish, then re-run — a watcher never finishes, so no queue takes it:\n```\nnpm run test:watch -- -t "a\nb"\n```\n/,
+		);
 	});
 
 	it("still offers the flag where the script reaches the runner through the resolver", () => {

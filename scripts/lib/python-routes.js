@@ -2,6 +2,7 @@ const { globMatches } = require("./pathspec-glob.js");
 const { PYTHON_KINDS } = require("./workflow-core-config.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { beforeMatch } = require("./cut-at.js");
+const { tableRowCells } = require("./markdown-table.mts");
 
 /** @typedef {import("./workflow-core-config.js").PythonKind} PythonKind */
 /** @typedef {{ glob: string, kind: string, line: number }} RouteRow */
@@ -34,7 +35,7 @@ const isPythonReachable = (glob) => {
  * @param {{ rows: RouteRow[], unread: number[] }} into
  */
 function readRow(line, at, { rows, unread }) {
-	const [paths, kind] = line.slice(1, -1).split("|");
+	const [paths, kind] = tableRowCells(line);
 	const globs =
 		paths === undefined
 			? []

@@ -302,13 +302,33 @@ describe("an unquoted heredoc body's substitutions (#6458)", () => {
 		]);
 	});
 
-	it("leaves a body unplaced whose typed text is not its read text (#7455)", () => {
-		const parsed = parseCommand("cat <<-EOF\n\t$(git push)\n\tEOF", {});
+	it.each([
+		["a tab-stripped body", "cat <<-EOF\n\t$(git push)\n\tEOF", 14, 10],
+		["a joined body line", "cat <<EOF\nx \\\n$(git push)\nEOF", 16, 9],
+	])(
+		"places %s's command where it is typed (#7590)",
+		(_label, command, at, openerEnd) => {
+			const parsed = parseCommand(command, {});
+			expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+				null,
+				[at, at + 8],
+				null,
+				[0, openerEnd],
+			]);
+		},
+	);
+
+	it("places a body opened inside a backtick in the backtick's own lines, and skips them after (#7590)", () => {
+		const parsed = parseCommand("echo `cat <<A\n$(git push)\nA\ngit push`", {});
 		expect(placeSegments(parsed).map((p) => p && [p.from, p.to])).toEqual([
+			[0, 5],
 			null,
 			null,
+			[16, 24],
 			null,
-			[0, 10],
+			[6, 13],
+			[28, 36],
+			null,
 		]);
 	});
 });

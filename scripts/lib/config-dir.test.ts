@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { configDirFrom } from "./config-dir.js";
+import { configDirFrom, configJsonFrom } from "./config-dir.js";
 import { keptSpawn } from "./kept-spawn.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -32,15 +32,18 @@ const spawned = (bin: string, args: string[], env: NodeJS.ProcessEnv) => {
 	return r.stdout;
 };
 
-const readAll = (env: NodeJS.ProcessEnv) => ({
-	js: spawned(
+const js = (fn: string, env: NodeJS.ProcessEnv) =>
+	spawned(
 		process.execPath,
 		[
 			"-e",
-			`process.stdout.write(require(${JSON.stringify(path.join(LIB, "config-dir.js"))}).configDir())`,
+			`process.stdout.write(require(${JSON.stringify(path.join(LIB, "config-dir.js"))}).${fn}())`,
 		],
 		env,
-	),
+	);
+
+const readAll = (env: NodeJS.ProcessEnv) => ({
+	js: js("configDir", env),
 	sh: shell("config_dir", env),
 	py: spawned(
 		"python3",
@@ -87,7 +90,7 @@ describe("configDir, config_dir.sh and config_dir.py", () => {
 	});
 });
 
-describe("config_json", () => {
+describe("configJson and config_json", () => {
 	it.each([
 		[
 			"sits inside a named config dir",
@@ -105,7 +108,20 @@ describe("config_json", () => {
 			"/h/.claude.json",
 		],
 	])("%s", (_case, env, want) => {
-		expect(shell("config_json", env)).toBe(want);
+		expect({
+			js: js("configJson", env),
+			sh: shell("config_json", env),
+		}).toEqual({ js: want, sh: want });
+	});
+});
+
+describe("configJsonFrom", () => {
+	it("reads an environ's unset null as unset", () => {
+		expect(configJsonFrom(null, "/h")).toBe(path.join("/h", ".claude.json"));
+	});
+
+	it("joins a set value even where it names the default dir, as Claude Code does (#7553)", () => {
+		expect(configJsonFrom("/h/.claude", "/h")).toBe("/h/.claude/.claude.json");
 	});
 });
 

@@ -1,4 +1,4 @@
-const path = require("node:path");
+const { configJsonFrom } = require("./config-dir.js");
 const { readJson } = require("./file-read.js");
 const { asObject, stringOrNull } = require("./json-shape.mts");
 
@@ -10,9 +10,9 @@ const { asObject, stringOrNull } = require("./json-shape.mts");
  * @typedef {{ state: "missing" } | { state: "unreadable" } | { state: "ok", fetchedAtMs: number | null, accountUuid: string | null, bars: LimitBar[] }} UsageCache
  */
 
-/** @param {string} configDir @returns {UsageCache} */
+/** @param {import("./config-dir.js").ConfigDirValue} configDir @returns {UsageCache} */
 function readUsageCache(configDir) {
-	const got = readJson(path.join(configDir, ".claude.json"));
+	const got = readJson(configJsonFrom(configDir));
 	if (got.state === "absent") return { state: "missing" };
 	if (got.state === "unreadable") return { state: "unreadable" };
 	const cache = asObject(asObject(got.data)?.cachedUsageUtilization);
