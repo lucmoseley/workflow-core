@@ -56,7 +56,7 @@ def test_bookkeeping_routes_stay_separated():
 
 
 # #7449
-def test_git_with_a_dir_option_routes_as_plain_git_does():
+def test_git_with_a_dir_option_routes_as_plain_git_diff_does():
     assert classify("git -C /w log -- docs/doc-map.md", DOCMAP) == (
         "git_history",
         "log",
@@ -74,7 +74,7 @@ def test_path_only_inside_a_heredoc_body_is_not_a_read():
 
 
 # #7449
-def test_wrappers_redirections_and_inline_scripts_reach_the_reading_verb():
+def test_wrappers_redirections_and_inline_scripts_reach_the_reading_verb_as_bare_grep_does():
     assert route("timeout 9 nice -n 5 cat docs/doc-map.md 2>&1 | head") == "read"
     assert route("bash -lc 'grep -n x docs/doc-map.md'") == "read"
     assert route("echo $(wc -l < docs/doc-map.md)") == "size"

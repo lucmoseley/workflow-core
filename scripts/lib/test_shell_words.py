@@ -7,6 +7,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from shell_words import (
+    VALUED_FLAGS_OF_WRAPPER,
     VALUED_GIT_OPTIONS,
     commands,
     from_program,
@@ -141,6 +142,7 @@ def test_heredoc_bodies_are_handed_back_in_order(cmd, want):
         ),
         pytest.param(["sudo", "-u", "x", "-E", "a"], ["a"], id="sudo"),
         pytest.param(["sudo", "--user", "x", "-T", "9", "a"], ["a"], id="sudo-long"),
+        pytest.param(["sudo", "-c", "cls", "a"], ["a"], id="sudo-login-class"),
         pytest.param(["setsid", "nohup"], [], id="wrappers-only"),
     ],
 )
@@ -197,3 +199,10 @@ def test_gits_valued_options_are_the_set_the_js_guards_step():
     with open(os.path.join(os.path.dirname(__file__), "git-options.js")) as f:
         js = re.findall(r'^\t"(-[^"]+)",$', f.read(), re.M)
     assert sorted(VALUED_GIT_OPTIONS) == sorted(js)
+
+
+def test_sudos_valued_options_are_the_set_the_js_splitter_steps():
+    with open(os.path.join(os.path.dirname(__file__), "shell-words.js")) as f:
+        js = re.search(r'^\t\t\t"(-C [^"]+)",$', f.read(), re.M).group(1)
+    want = sorted(flag.rstrip("?") for flag in js.split())
+    assert sorted(VALUED_FLAGS_OF_WRAPPER["sudo"]) == want
