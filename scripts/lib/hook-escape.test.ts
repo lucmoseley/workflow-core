@@ -1024,6 +1024,17 @@ describe("an alias body is judged where the alias is used (#7556)", () => {
 		expect(log).not.toHaveBeenCalled();
 	});
 
+	it("a use of an alias whose definition holds an unsettled expansion passes logged as unjudged", () => {
+		const log = vi.fn();
+		expect(
+			denial('alias q="true $x"\nq; echo WFC_ALLOW_BRANCH', { log }),
+		).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("an alias body"),
+			"q",
+		);
+	});
+
 	it("a use after an alias table it cannot read passes logged as unjudged", () => {
 		const log = vi.fn();
 		expect(denial('alias "$x"\necho WFC_ALLOW_BRANCH', { log })).toBeNull();

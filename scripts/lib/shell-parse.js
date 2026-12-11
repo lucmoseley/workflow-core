@@ -26,7 +26,6 @@ const {
 	hasBraceExpansion,
 	isVanishable,
 	UNKNOWN_IN_SCRIPT,
-	unexpandedText,
 	typedWord,
 	commandName,
 	stepGitOptions,
@@ -10480,9 +10479,9 @@ const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
  * @param {ReadCommand} command
  * @returns {AliasValue[] | null}
  */
-function literalAliases({ words, texts, at, spans }) {
+function literalAliases({ texts, at }) {
 	if (texts[at] !== "alias") return null;
-	const args = words.slice(at + 1).map((word) => unexpandedText(word, spans));
+	const args = texts.slice(at + 1);
 	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
 		return null;
 	return /** @type {string[]} */ (args)
@@ -10519,7 +10518,7 @@ function aliasLookup(word, bindings) {
 /**
  * @param {string | undefined} word @param {string[]} spans @param {AliasBindings} bindings
  */
-function aliasValuesOf(word, spans, bindings) {
+function unquotedAliasLookup(word, spans, bindings) {
 	if (word === undefined) return NOT_ALIAS;
 	const { text, known } = literal(word, spans);
 	return known && text === word ? aliasLookup(word, bindings) : NOT_ALIAS;
@@ -13968,7 +13967,7 @@ function runScripts(run, cmd) {
  */
 function aliasScripts(cmd) {
 	const head = cmd.words[0];
-	const values = aliasValuesOf(head, cmd.spans, cmd.aliases);
+	const values = unquotedAliasLookup(head, cmd.spans, cmd.aliases);
 	if (head === undefined || values === NOT_ALIAS) return [];
 	const rest = cmd.words.slice(1).map((w) => asWritten(w, cmd.spans));
 	const bodies =
@@ -13978,13 +13977,14 @@ function aliasScripts(cmd) {
 		...nestRun(NO_RUN_ENV, cmd.leading, NO_RUN_ENV),
 		cwds: cmd.cwds,
 	};
+	const aliases = withoutAlias(cmd.aliases, head);
 	return bodies.map((text) => ({
 		text,
 		unread: text === null,
 		callerScope: cmd.evalScope(),
 		...context,
 		launch: cmd.shellLaunch(),
-		aliases: withoutAlias(cmd.aliases, head),
+		aliases,
 	}));
 }
 
@@ -13998,7 +13998,7 @@ const ALIAS_CHAINS_NEXT_WORD = /\s$/;
  */
 function aliasBodies(values, writtenRest, bindings) {
 	const next = writtenRest[0];
-	const nextValues = aliasValuesOf(next, [], bindings);
+	const nextValues = unquotedAliasLookup(next, [], bindings);
 	return values.flatMap((value) => {
 		if (
 			next === undefined ||
