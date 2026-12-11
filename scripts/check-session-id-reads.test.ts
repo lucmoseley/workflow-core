@@ -3,10 +3,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sessionIdReadsSpec } from "./check-session-id-reads.mts";
-import { checkInProcess } from "./lib/check.js";
-import { inProcess, inRepo } from "./lib/check-in-process-testkit.ts";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { inProcess, spawned } from "./lib/check-in-process-testkit.ts";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-session-id-reads.mts");
 
@@ -96,28 +104,6 @@ describe("check-session-id-reads", () => {
 		expect(r.out).toContain("outside fromEnv(): scripts/lib/read.mjs:3.");
 	});
 
-	it("warns NOT-RUN where typescript is missing, still judging member reads (#7587)", async () => {
-		program("scripts/raw.js", RAW);
-		program(
-			"scripts/param.js",
-			"const owner = ({ CLAUDE_CODE_SESSION_ID: id }) => id;\n",
-		);
-		const spec = sessionIdReadsSpec(() => ({
-			ok: false,
-			message: "no typescript here.",
-		}));
-		const r = await inRepo(root, () =>
-			checkInProcess(spec, [], { script: SCRIPT }),
-		);
-		const out = `${r.stdout}${r.stderr}`;
-		expect(r.exit).toBe(1);
-		expect(out).toContain(
-			"WARN did not judge destructured reads: no typescript here.",
-		);
-		expect(out).toContain("outside fromEnv(): scripts/raw.js:1.");
-		expect(out).not.toContain("scripts/param.js");
-	});
-
 	it("FAILs a raw read in a skill's script", async () => {
 		program(".claude/skills/x/scripts/mark.js", RAW);
 		const r = await run();
@@ -161,5 +147,38 @@ describe("check-session-id-reads", () => {
 		expect(r.out).toContain(
 			"OK: 11 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
 		);
+	});
+});
+
+describe("the shipped copy, in an adopter with no typescript", () => {
+	let cache: string;
+	beforeAll(() => {
+		cache = fs.mkdtempSync(path.join(os.tmpdir(), "session-id-reads-plugin-"));
+		copyRequireClosure(cache, path.resolve(__dirname, ".."), [
+			"scripts/check-session-id-reads.mts",
+		]);
+	});
+	afterAll(() => fs.rmSync(cache, { recursive: true, force: true }));
+
+	it("warns that it did not judge destructured reads, still failing a member read (#7587)", () => {
+		program("scripts/raw.js", RAW);
+		program(
+			"scripts/param.js",
+			"const owner = ({ CLAUDE_CODE_SESSION_ID: id }) => id;\n",
+		);
+
+		const r = spawned(
+			path.join(cache, "scripts", "check-session-id-reads.mts"),
+			[],
+			root,
+		);
+		const out = `${r.stdout}${r.stderr}`;
+
+		expect(r.exit).toBe(1);
+		expect(out).toContain(
+			`WARN did not judge destructured reads: typescript is not installed in ${root}`,
+		);
+		expect(out).toContain("outside fromEnv(): scripts/raw.js:1.");
+		expect(out).not.toContain("scripts/param.js");
 	});
 });

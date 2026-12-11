@@ -2,6 +2,7 @@
 import type * as Ts from "typescript";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
+import type { Program } from "./lib/heresy-scan.js";
 import { heresySpec, parseLineSites } from "./lib/heresy-scan.js";
 import { hostPackage } from "./lib/host-package.js";
 
@@ -73,58 +74,50 @@ const SESSION_ID_LIB = "scripts/lib/session-id.js";
 
 const FIX = `call fromEnv() from ${SESSION_ID_LIB}, as scripts/session-arbiter.js does, or reportOwner() where the program reports for a session; pass a port's env as scripts/lib/post-commit-steps.js's fromEnv(io.env) does. Its null is the one "no session" (#7393).`;
 
-type Loaded = ReturnType<typeof hostPackage>;
+const MAY_DESTRUCTURE = new RegExp(`[{,]\\s*(?:\\[\\s*)?["'\`]?${VAR}\\b`);
 
-export function sessionIdReadsSpec(loadTypescript: () => Loaded): CheckSpec {
-	let loaded: Loaded | null = null;
-	const typescript = () => {
-		loaded ??= loadTypescript();
-		return loaded;
-	};
-	const destructureLines = (rel: string, source: string) => {
-		if (!source.includes(VAR)) return new Set<number>();
-		const ts = typescript();
-		return ts.ok
-			? parseDestructureLines(ts.module, rel, source)
-			: new Set<number>();
-	};
-	return heresySpec({
-		name: "session-id-reads",
-		dirs: ["scripts", ".claude/skills"],
-		skip: [SESSION_ID_LIB],
-		breaches: [
-			{
-				tag: "SESSION-ID-READ",
-				sites: (program, rel) => {
-					const destructured = destructureLines(rel, program.source);
-					return parseLineSites(program, (line, i) => {
-						const kept = line.replace(DELETE, "");
-						return (
-							destructured.has(i + 1) || READ_SHAPES.some((re) => re.test(kept))
-						);
-					});
-				},
-				message: (rel, site) =>
-					`${rel}:${site.line} reads CLAUDE_CODE_SESSION_ID itself (\`${site.text}\`). Fix: ${FIX}`,
-			},
-		],
-		summary: { phrase: `read ${VAR} outside fromEnv()`, fix: FIX },
-		finish(ctx, scanned) {
-			if (loaded && !loaded.ok) {
-				const missing = `did not judge destructured reads: ${loaded.message}`;
-				ctx.say(`WARN ${missing}`);
-				ctx.warn("NOT-RUN", missing);
-			}
-			return {
-				okLine: `${scanned} program(s), no ${VAR} read outside fromEnv().`,
-				noun: `${VAR} read(s) outside fromEnv()`,
-			};
-		},
-	});
+let loaded: ReturnType<typeof hostPackage> | null = null;
+
+function destructureLines(rel: string, { source, code }: Program) {
+	if (!MAY_DESTRUCTURE.test(code)) return new Set<number>();
+	loaded ??= hostPackage("typescript", import.meta.dirname);
+	return loaded.ok
+		? parseDestructureLines(loaded.module, rel, source)
+		: new Set<number>();
 }
 
-export const SPEC = sessionIdReadsSpec(() =>
-	hostPackage("typescript", import.meta.dirname),
-);
+export const SPEC: CheckSpec = heresySpec({
+	name: "session-id-reads",
+	dirs: ["scripts", ".claude/skills"],
+	skip: [SESSION_ID_LIB],
+	breaches: [
+		{
+			tag: "SESSION-ID-READ",
+			sites: (program, rel) => {
+				const destructured = destructureLines(rel, program);
+				return parseLineSites(program, (line, i) => {
+					const kept = line.replace(DELETE, "");
+					return (
+						destructured.has(i + 1) || READ_SHAPES.some((re) => re.test(kept))
+					);
+				});
+			},
+			message: (rel, site) =>
+				`${rel}:${site.line} reads CLAUDE_CODE_SESSION_ID itself (\`${site.text}\`). Fix: ${FIX}`,
+		},
+	],
+	summary: { phrase: `read ${VAR} outside fromEnv()`, fix: FIX },
+	finish(ctx, scanned) {
+		if (loaded && !loaded.ok) {
+			const missing = `did not judge destructured reads: ${loaded.message}`;
+			ctx.say(`WARN ${missing}`);
+			ctx.warn("NOT-RUN", missing);
+		}
+		return {
+			okLine: `${scanned} program(s), no ${VAR} read outside fromEnv().`,
+			noun: `${VAR} read(s) outside fromEnv()`,
+		};
+	},
+});
 
 if (import.meta.main) runCheck(SPEC);
