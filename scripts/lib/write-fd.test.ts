@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
+import { closeCodeOf } from "./process-fixture.ts";
 import { writeFd, writeTerminal } from "./write-fd.js";
 
 const PAUSES_TO_CEILING = 10_000 / 10;
@@ -26,9 +27,7 @@ const refusingGate = () => {
 	child.stderr.on("data", (chunk: Buffer) => {
 		stderr += chunk;
 	});
-	const status = new Promise<number | null>((resolve) =>
-		child.on("close", resolve),
-	);
+	const status = closeCodeOf(child);
 	return { child, status, stderr: status.then(() => stderr) };
 };
 
