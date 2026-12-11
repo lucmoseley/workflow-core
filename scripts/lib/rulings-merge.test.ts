@@ -59,9 +59,9 @@ function settleStages(
 	}
 }
 
-const mergeRegisterText = (base: string, trunk: string, branch: string) =>
+const settleRegister = (base: string, trunk: string, branch: string) =>
 	settleStages(REGISTER_REL, base, trunk, branch);
-const mergeKeysText = (base: string, trunk: string, branch: string) =>
+const settleKeys = (base: string, trunk: string, branch: string) =>
 	settleStages(KEYS_REL, base, trunk, branch);
 
 describe("minting ids (#7822)", () => {
@@ -93,12 +93,12 @@ describe("minting ids (#7822)", () => {
 	});
 });
 
-describe("mergeRegisterText", () => {
+describe("settleRegister", () => {
 	const ours = buildEntry("R10-1");
 	const theirs = buildEntry("R11-1");
 
 	it("keeps both sides' new rows and a status flip made on one side", () => {
-		const merged = mergeRegisterText(
+		const merged = settleRegister(
 			jsonl([R1]),
 			jsonl([R1, ours]),
 			jsonl([RETIRED_R1, theirs]),
@@ -108,7 +108,7 @@ describe("mergeRegisterText", () => {
 
 	it("merges two sides' changes to different fields of one row", () => {
 		const confirmed = { ...R1, confirmed: false };
-		const merged = mergeRegisterText(
+		const merged = settleRegister(
 			jsonl([confirmed]),
 			jsonl([{ ...confirmed, confirmed: true }]),
 			jsonl([{ ...confirmed, class: "binding" }]),
@@ -129,7 +129,7 @@ describe("mergeRegisterText", () => {
 		],
 		["a side that is no register", jsonl([R1, ours]), "not json\n"],
 	])("refuses %s", (_name, o, t) => {
-		expect(mergeRegisterText(jsonl([R1]), o, t)).toBeNull();
+		expect(settleRegister(jsonl([R1]), o, t)).toBeNull();
 	});
 
 	it("merges the watermark by source", () => {
@@ -137,7 +137,7 @@ describe("mergeRegisterText", () => {
 			watermark: { issues, ledger },
 		});
 		expect(
-			mergeRegisterText(
+			settleRegister(
 				jsonl([R1, buildMark(null, null)]),
 				jsonl([R1, buildMark(null, null), ours]),
 				jsonl([R1, buildMark("2026-12-01", null)]),
@@ -148,10 +148,10 @@ describe("mergeRegisterText", () => {
 	});
 });
 
-describe("mergeKeysText", () => {
+describe("settleKeys", () => {
 	it("keeps each side's new key", () => {
 		expect(
-			mergeKeysText(
+			settleKeys(
 				'{"a":["x"]}',
 				'{"a":["x"],"b":["y"]}',
 				'{"a":["x"],"c":["z"]}',
@@ -160,7 +160,7 @@ describe("mergeKeysText", () => {
 	});
 
 	it("refuses one key given two synonym lists", () => {
-		expect(mergeKeysText("{}", '{"b":["y"]}', '{"b":["z"]}')).toBeNull();
+		expect(settleKeys("{}", '{"b":["y"]}', '{"b":["z"]}')).toBeNull();
 	});
 });
 

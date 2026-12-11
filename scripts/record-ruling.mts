@@ -226,7 +226,9 @@ function buildConfirm(flags: Flags, faults: string[]): Plan {
 	for (const pair of flagList(flags, "--class-of")) {
 		const [id = "", cls = ""] = pair.split("=").map((s) => s.trim());
 		if (!ID.test(id) || (cls !== "binding" && cls !== "evidence"))
-			faults.push(`--class-of ${pair} must be <id>=binding|evidence`);
+			faults.push(
+				`--class-of ${pair} must be <id>=binding|evidence, an <id> being ${ID_FORM}`,
+			);
 		else classes[id] = cls;
 	}
 	return { confirm, reject, classes };
