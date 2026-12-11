@@ -19,6 +19,7 @@ const {
 	prefetchAcross,
 	prefetchReach,
 	digestAt,
+	entriesIn,
 	guardsChangedBy,
 } = require("./lib/census-digest");
 const { brokenError, runCheck, errMessage } = require("./lib/check");
@@ -68,15 +69,6 @@ const replayLib = () => require("./lib/census-replay.mts");
  * }} Tree
  */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
-
-/**
- * @param {Record<string, GuardAnchor>} guards
- * @returns {(rel: string) => string[]}
- */
-const entriesIn = (guards) => (rel) =>
-	guards[rel]?.payloads === undefined
-		? []
-		: replayLib().entryProgramsOf(guards[rel].payloads);
 
 // guess, lucmoseley/mantahostels#1771
 const DEFAULT_THRESHOLD_PCT = 10;

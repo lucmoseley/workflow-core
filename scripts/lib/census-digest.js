@@ -761,9 +761,7 @@ function readRowsExpiredByTicket(
 	const commits = readCommitsReaching(
 		root,
 		log,
-		readersAt(headSnap, rels, (rel) =>
-			replayLib().entryProgramsOf(guards[rel]?.payloads),
-		),
+		readersAt(headSnap, rels, entriesIn(guards)),
 		ceiling,
 	);
 	if (commits.length === 0) return [];
@@ -939,6 +937,13 @@ function readAnchorRowsAt(snap) {
 
 const replayLib = () => require("./census-replay.mts");
 
+/**
+ * @param {Record<string, { payloads?: unknown }>} guards
+ * @returns {EntriesOf}
+ */
+const entriesIn = (guards) => (rel) =>
+	replayLib().entryProgramsOf(guards[rel]?.payloads);
+
 /** @param {string} file */
 const isReachInput = (file) =>
 	isProgramPath(file) ||
@@ -1034,6 +1039,7 @@ module.exports = {
 	readSnapshot,
 	digestAt,
 	readExpiredRows,
+	entriesIn,
 	guardsChangedBy,
 	hasCensusLine,
 };

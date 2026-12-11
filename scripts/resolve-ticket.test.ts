@@ -1213,7 +1213,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			untouched();
 		});
 
-		it("refuses a close whose commit moved a payload's output through the program the payload runs", () => {
+		it("refuses a close whose commit changed only the program a payload runs, naming the row and the payload", () => {
 			setUp({ parentLabels: null });
 			gitRepo(sb);
 			const printer = "scripts/print-word.js";
@@ -1238,6 +1238,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			const r = run([]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
+			expect(r.stderr).toContain(`rewrite the row's verdict in ${anchorsRel}`);
 			untouched();
 		});
 
