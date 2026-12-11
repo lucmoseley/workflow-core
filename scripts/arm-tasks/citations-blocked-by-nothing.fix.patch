@@ -1,9 +1,9 @@
 diff --git a/scripts/check-issue-citations.js b/scripts/check-issue-citations.js
-index b48dc58d5b68003a4ddcc4f1e4c249d3e90da245..ca8a9bc136d90dd5d9533950280aa03d6e1bed43 100644
+index 29cd6d95ab4fe32f757c586ce9c1fb6edbd954f2..5507262af6871df10c1c97fc3b3d8196f7652b0c 100644
 --- a/scripts/check-issue-citations.js
 +++ b/scripts/check-issue-citations.js
-@@ -15,6 +15,22 @@ const HEADING = /^\s{0,3}#{1,6}\s/;
- const CITED = /#\d+\s*(?:\([^)]*\))?/g;
+@@ -17,6 +17,12 @@
+ const GLOSS_AFTER_CITATION = /^\s*\([^)]*\)|^\s+/;
  const REFERRING_PHRASE =
  	/\bthe\s+[\w'-]+(?:\s+[\w'-]+){0,3}\s+(ticket|decision|route|question|audit|check|clean|issue)\b/i;
 +const NO_BLOCKER = new RegExp(
@@ -12,6 +12,13 @@ index b48dc58d5b68003a4ddcc4f1e4c249d3e90da245..ca8a9bc136d90dd5d9533950280aa03d
 +	"i",
 +);
 +
+ /** @param {string} text */
+ function withoutCitations(text) {
+ 	/** @type {import("./lib/cited-issues").Citation[]} */
+@@ -29,6 +35,17 @@
+ 	return replaceCitations(text, spans, () => " ");
+ }
+ 
 +/** @param {string} line */
 +function statesNoBlocker(line) {
 +	const m = NO_BLOCKER.exec(line);
@@ -20,20 +27,21 @@ index b48dc58d5b68003a4ddcc4f1e4c249d3e90da245..ca8a9bc136d90dd5d9533950280aa03d
 +	const [sentence = ""] = line
 +		.slice(m.index + m[0].length)
 +		.split(/[.?!](?:\s|$)/);
-+	return !REFERRING_PHRASE.test(sentence.replace(CITED, " "));
++	return !REFERRING_PHRASE.test(withoutCitations(sentence));
 +}
- 
++
  /** @param {string} text */
  function numberlessBlockers(text) {
-@@ -23,7 +39,7 @@ function numberlessBlockers(text) {
+ 	const found = [];
+@@ -36,7 +53,7 @@
  		const line = raw.trim();
  		if (!line || HEADING.test(line)) continue;
  		if (!BLOCKER_LINE.test(line)) continue;
 -		if (/\bnone\b/i.test(line)) continue;
 +		if (statesNoBlocker(line)) continue;
- 		if (/#\d+/.test(line) && !REFERRING_PHRASE.test(line.replace(CITED, " ")))
- 			continue;
- 		found.push(line.slice(0, 120));
+ 		if (
+ 			parseCitations(line).length > 0 &&
+ 			!REFERRING_PHRASE.test(withoutCitations(line))
 diff --git a/scripts/check-issue-citations.test.ts b/scripts/check-issue-citations.test.ts
 index 67da706d42ffff8c18b7b82213cfc7acd2bb8687..8a3f5628442d9a3ecfdb71beff42f3aff62b9851 100644
 --- a/scripts/check-issue-citations.test.ts

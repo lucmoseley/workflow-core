@@ -139,7 +139,7 @@ Outside it: the machine's own `~/.claude`, shared by every seat, which `machineM
 
 **Every code kind but shell and Python.** Code that pulls the issue numbers cited as `#N` out of free prose calls `citedIssues`, `parseBareCitations` or `parseCitations` in `scripts/lib/cited-issues.js`, and a `git log --grep` for one builds its pattern with `buildBareCitationGrep` there. A hand-written `#(\d+)` regex over prose is the breach (#7392).
 
-Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line or a commit subject's `(#N)` tail.
+Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line, a commit subject's `(#N)` tail or the shed ledger's `**#N, <date>` entry head in `scripts/lib/always-loaded-pool.js`.
 
 ### §LG16 · A whole-file write another process reads goes through the one atomic writer — **judgement**
 

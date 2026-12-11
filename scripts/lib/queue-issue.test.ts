@@ -28,7 +28,7 @@ const filer = (
 		addLabels,
 		close: noop,
 	});
-	return { line: file(ISSUE, "body"), filed };
+	return { line: file(ISSUE, "body").line, filed };
 };
 
 it("files the issue urgent and bug", () => {
