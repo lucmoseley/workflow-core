@@ -4,14 +4,67 @@ const {
 	optionSpans,
 	parseOptionBody,
 } = require("./round-marker.js");
+const { entryAt } = require("./list-entry.mts");
 const { SHELL_VAR_NAME } = require("./shell-var-name.js");
-
-const FENCE_OPEN = String.raw`^[ \t]*(\`{3,}|~{3,}(?!~))(?:(?<=\`)[^\`\n]*|(?<=~)[^\n]*)$`;
-const FENCE_CLOSED = String.raw`${FENCE_OPEN}\n[\s\S]*?^[ \t]*\1(?:(?<=\`)\`*|(?<=~)~*)[ \t\r]*$`;
-const FENCE = String.raw`${FENCE_OPEN}(?:\n[\s\S]*?^[ \t]*\1(?:(?<=\`)\`*|(?<=~)~*)[ \t\r]*$|[\s\S]*)`;
+const {
+	fenceBlocks,
+	fenceOpen,
+	isFenceClose,
+} = require("./markdown-fence.mts");
 
 const INLINE_SPAN = /`[^`\n]+`/g;
-const CODE_SPAN = new RegExp(`${FENCE}|${INLINE_SPAN.source}`, "gm");
+
+/** @typedef {{ kind: "inline" | "fence" | "open-fence", index: number, text: string }} CodeSpan */
+
+/**
+ * @param {string} text
+ * @returns {CodeSpan[]}
+ */
+function codeSpans(text) {
+	const lines = text.split("\n");
+	const blocks = new Map(fenceBlocks(lines).map((b) => [b.start, b]));
+	/** @type {CodeSpan[]} */
+	const spans = [];
+	/** @type {{ kind: CodeSpan["kind"], index: number, end: number, lines: string[] } | null} */
+	let open = null;
+	let at = 0;
+	for (const [i, line] of lines.entries()) {
+		const block = blocks.get(i);
+		if (block)
+			open = {
+				kind: block.closed ? "fence" : "open-fence",
+				index: at,
+				end: block.end,
+				lines: [],
+			};
+		if (open) {
+			open.lines.push(line);
+			if (i === open.end) {
+				const { kind, index, lines: fenced } = open;
+				spans.push({ kind, index, text: fenced.join("\n") });
+				open = null;
+			}
+		} else
+			for (const m of line.matchAll(INLINE_SPAN))
+				spans.push({ kind: "inline", index: at + m.index, text: m[0] });
+		at += line.length + 1;
+	}
+	return spans;
+}
+
+/**
+ * @param {string} text
+ * @param {(span: CodeSpan) => string} replacer
+ */
+function replaceCodeSpans(text, replacer) {
+	let out = "";
+	let kept = 0;
+	for (const span of codeSpans(text)) {
+		out += text.slice(kept, span.index) + replacer(span);
+		kept = span.index + span.text.length;
+	}
+	return out + text.slice(kept);
+}
 
 // #1817 guess, to span "the command from my"
 const CLAUSE_REACH = 40;
@@ -41,10 +94,10 @@ const BANG_AHEAD = new RegExp(
 
 /** @param {string} code */
 function parseCommandLines(code) {
-	const body = /^[ \t]*(?:```|~~~)/.test(code)
-		? code.split("\n").slice(1)
-		: [code.slice(1, -1)];
-	if (/^\s*(?:`{3,}|~{3,})\s*$/.test(body.at(-1) ?? "")) body.pop();
+	const spanLines = code.split("\n");
+	const open = fenceOpen(entryAt(spanLines, 0, "a span's first line"));
+	const body = open ? spanLines.slice(1) : [code.slice(1, -1)];
+	if (open && isFenceClose(open.run, body.at(-1) ?? "")) body.pop();
 	/** @type {string[]} */
 	const lines = [];
 	for (const line of body.map((l) => l.trim())) {
@@ -102,11 +155,10 @@ function feedsRoute(line) {
  * @returns {("runnable" | "bang" | "broken")[]}
  */
 const messageKinds = (text) => [
-	...[...text.matchAll(CODE_SPAN)].flatMap((m) =>
-		routeKinds(m[0], text.slice(0, m.index)),
+	...codeSpans(text).flatMap((span) =>
+		routeKinds(span.text, text.slice(0, span.index)),
 	),
-	...text
-		.replace(CODE_SPAN, ",")
+	...replaceCodeSpans(text, () => ",")
 		.split("\n")
 		.filter(feedsRoute)
 		.map(() => /** @type {const} */ ("broken")),
@@ -138,10 +190,13 @@ const withoutConfidence = (text) =>
  */
 const askPhrase = (text) => text.replace(/’/g, "'").match(SECRET_ASK)?.[0];
 
-const SHOWN = new RegExp(
-	String.raw`${FENCE_CLOSED}|^[^\S\n\r\u2028\u2029]*>.*$`,
-	"gm",
-);
+const QUOTED = /^[^\S\n\r\u2028\u2029]*>.*$/gm;
+
+/** @param {string} text */
+const withoutShown = (text) =>
+	replaceCodeSpans(text, (span) =>
+		span.kind === "fence" ? "" : span.text,
+	).replace(QUOTED, "");
 
 /**
  * @param {string} message
@@ -154,12 +209,13 @@ function proseAsk(message) {
 		for (const option of optionSpans(block.lines))
 			prose = prose.replace(parseOptionBody(option.span), "");
 	return askPhrase(
-		withoutConfidence(prose).replace(SHOWN, "").replace(INLINE_SPAN, ","),
+		withoutShown(withoutConfidence(prose)).replace(INLINE_SPAN, ","),
 	);
 }
 
 module.exports = {
-	CODE_SPAN,
+	codeSpans,
+	replaceCodeSpans,
 	CLAUSE_REACH,
 	hasSecretRoute,
 	hasBangSecretRoute,
