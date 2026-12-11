@@ -20,6 +20,19 @@
 			"status": 1,
 			"stdout": "",
 			"stderr": ""
+		},
+		"check": {
+			"argv": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-File",
+				"C:\\diag\\5743\\live-dump.ps1",
+				"-Check"
+			],
+			"status": 0,
+			"stdout": "missing: task 'PFN watch live dump'\r\n",
+			"stderr": ""
 		}
 	}
 }
