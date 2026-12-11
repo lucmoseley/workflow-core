@@ -81,6 +81,7 @@ function buildRunFile(
 		pids: { wrapper: 10, main: 11, workers: [] },
 		peaksMiB: { wrapper: 0, main: 0, worker: 0, sum: 0 },
 		workerFile: null,
+		filePeaksMiB: {},
 		at: iso(from),
 		bootId: "b",
 		sampledAt: iso(to),

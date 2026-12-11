@@ -278,9 +278,14 @@ ${RULE}`,
 		"bash -c 'pip install left-pad'",
 		"eval 'pip install left-pad'",
 		"find . -exec sh -c 'pip install left-pad' \\;",
-	])("refuses the same install inside a script, %s (#7521)", (command) => {
-		expect(denial(command)).toMatch(/does not carry `--only-binary :all:`/);
-	});
+		"bash <<< 'pip install left-pad'",
+		"sh <<'E'\npip install left-pad\nE",
+	])(
+		"refuses the same install inside a script, %s (#7521, #7766)",
+		(command) => {
+			expect(denial(command)).toMatch(/does not carry `--only-binary :all:`/);
+		},
+	);
 
 	it("asks nothing of PyPI before it refuses", () => {
 		expect(callsOf("pip install left-pad")).toEqual([]);

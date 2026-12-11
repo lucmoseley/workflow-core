@@ -15,14 +15,14 @@ index 7111e544240b5f69bb9729eae903a28b1071d2dc..cec8e82dd48c34f4ee6af9565da43c4b
  - **run** — a gate invokes the checker;
  - **refuses** — that gate fails rather than warns.
  
--A rule can be on and never run (nothing gated ESLint until mantahostels#1133), or run and never refuse (`tsc` in `.husky/pre-commit` is warn-only by design, mantahostels#1062).
-+A rule can be on and never run (nothing gated ESLint until mantahostels#1133), or run and never refuse (`tsc` at commit: base §0's `commands.typecheck` row).
+-A rule can be on and never run, or run and never refuse (`tsc` in `.husky/pre-commit` is warn-only by design, mantahostels#1062).
++A rule can be on and never run, or run and never refuse (`tsc` at commit: base §0's `commands.typecheck` row).
  
  ### Which checker sees which surface
  
 @@ -70,21 +70,27 @@ Shell is shellcheck's (mantahostels#1134), which `npm run check:sh` runs in CI a
  
- Excluded from everything: `docs/`, `public/`, `skills-lock.json`, `hooks/hooks.json` (#946 — the plugin hook manifest, rendered by `scripts/generate-plugin-hooks.js`), `scripts/fixtures`, `scripts/templates` (#5 — an adopter skeleton's templates, whose `{{placeholder}}` does not parse as the language they template), `.claude/worktrees`, `.claude/tmp`, `.claude/settings*.json`, `.claude/skills/*/.claude-plugin/types` (#854 — a mod's untracked copy of the engine's API declarations, #1960), `.local` (mantahostels#2206 — sessions put throwaway git worktrees there, and a worktree's own `biome.json` reads as a nested root configuration Biome refuses on repo-wide, blocking every commit in the tree). `.claude/` as a whole is not excluded (mantahostels#1138), and Biome cannot re-include inside an excluded path, so no narrower spelling exists.
+ Excluded from everything: `docs/`, `public/`, `skills-lock.json`, `hooks/hooks.json` (#946 — the plugin hook manifest, rendered by `scripts/generate-plugin-hooks.js`), `scripts/fixtures`, `scripts/templates` (#5 — an adopter skeleton's templates, whose `{{placeholder}}` does not parse as the language they template), `.claude/worktrees`, `.claude/tmp`, `.claude/settings*.json`, `.claude/skills/*/.claude-plugin/types` (#854 — a mod's untracked copy of the engine's API declarations, #1960), `.local` (mantahostels#2206 — sessions put throwaway git worktrees there). `.claude/` as a whole is not excluded (mantahostels#1138), and Biome cannot re-include inside an excluded path, so no narrower spelling exists.
  
 -### Which gate runs it, and which refuses
 -
