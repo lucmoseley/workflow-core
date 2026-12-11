@@ -3,8 +3,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inProcess } from "./lib/check-in-process-testkit.ts";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { inProcess, spawned } from "./lib/check-in-process-testkit.ts";
+import { copyRequireClosure } from "./lib/require-closure-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-session-id-reads.mts");
 
@@ -65,8 +75,16 @@ describe("check-session-id-reads", () => {
 			"const { CLAUDE_CODE_SESSION_ID, x: { y } } = process.env;\n",
 		],
 		[
-			"a destructuring read wrapped over lines",
-			"const {\n\tCLAUDE_CODE_SESSION_ID,\n\tHOME,\n} = process.env;\n",
+			"a destructured parameter (#7587)",
+			"function owner({ CLAUDE_CODE_SESSION_ID }) { return CLAUDE_CODE_SESSION_ID; }\n",
+		],
+		[
+			"a renaming destructured arrow parameter (#7587)",
+			"const owner = ({ CLAUDE_CODE_SESSION_ID: id }) => id;\n",
+		],
+		[
+			"a destructuring assignment (#7587)",
+			"({ CLAUDE_CODE_SESSION_ID: me } = env);\n",
 		],
 		["a test of the read", "if (!io.env.CLAUDE_CODE_SESSION_ID) return;\n"],
 	])("FAILs %s, naming its file and line", async (_, body) => {
@@ -74,6 +92,16 @@ describe("check-session-id-reads", () => {
 		const r = await run();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("outside fromEnv(): scripts/lib/read.mjs:1.");
+	});
+
+	it("FAILs a destructuring read wrapped over lines at the line naming the variable (#7587)", async () => {
+		program(
+			"scripts/lib/read.mjs",
+			"const {\n\tHOME,\n\tCLAUDE_CODE_SESSION_ID,\n} = process.env;\n",
+		);
+		const r = await run();
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("outside fromEnv(): scripts/lib/read.mjs:3.");
 	});
 
 	it("FAILs a raw read in a skill's script", async () => {
@@ -103,13 +131,71 @@ describe("check-session-id-reads", () => {
 			"scripts/drop-wrapped.js",
 			"const {\n\tCLAUDE_CODE_SESSION_ID: _,\n\t...rest\n} = env;\n",
 		);
+		program(
+			"scripts/child-shorthand.js",
+			'spawn("x", { env: { CLAUDE_CODE_SESSION_ID } });\n',
+		);
+		program(
+			"scripts/drop-param.js",
+			"const rest = ({ CLAUDE_CODE_SESSION_ID: _, ...r }) => r;\n",
+		);
 		program("scripts/cites.js", "/* process.env.CLAUDE_CODE_SESSION_ID */\n");
 		program("scripts/raw.test.js", RAW);
 		program("scripts/lib/session-id.js", RAW);
 		const r = await run();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
-			"OK: 9 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
+			"OK: 11 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
 		);
+	});
+});
+
+describe("the shipped copy, in an adopter with no typescript", () => {
+	let cache: string;
+	beforeAll(() => {
+		cache = fs.mkdtempSync(path.join(os.tmpdir(), "session-id-reads-plugin-"));
+		copyRequireClosure(cache, path.resolve(__dirname, ".."), [
+			"scripts/check-session-id-reads.mts",
+		]);
+	});
+	afterAll(() => fs.rmSync(cache, { recursive: true, force: true }));
+
+	it("warns that it did not judge destructured reads, still failing a member read (#7587)", () => {
+		program("scripts/raw.js", RAW);
+		program(
+			"scripts/param.js",
+			"const owner = ({ CLAUDE_CODE_SESSION_ID: id }) => id;\n",
+		);
+
+		const r = spawned(
+			path.join(cache, "scripts", "check-session-id-reads.mts"),
+			[],
+			root,
+		);
+		const out = `${r.stdout}${r.stderr}`;
+
+		expect(r.exit).toBe(1);
+		expect(out).toContain(
+			`WARN did not judge destructured reads: typescript is not installed in ${root}`,
+		);
+		expect(out).toContain("outside fromEnv(): scripts/raw.js:1.");
+		expect(out).not.toContain("scripts/param.js");
+	});
+
+	it("loads no typescript for a tree that never names the variable, where a tree naming it warns (#7587)", () => {
+		program("scripts/on.js", "const home = process.env.HOME;\n");
+
+		const r = spawned(
+			path.join(cache, "scripts", "check-session-id-reads.mts"),
+			[],
+			root,
+		);
+
+		const out = `${r.stdout}${r.stderr}`;
+		expect(r.exit).toBe(0);
+		expect(out).toContain(
+			"OK: 1 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
+		);
+		expect(out).not.toContain("did not judge");
 	});
 });

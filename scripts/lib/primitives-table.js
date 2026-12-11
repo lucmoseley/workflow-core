@@ -1,6 +1,7 @@
 const { asObject, objectsIn } = require("./json-shape.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { COLLECTED_TEST } = require("./test-kind.mts");
+const { tableRowCells } = require("./markdown-table.mts");
 
 const COLUMNS = ["Job", "Primitive", "Exemplar", "Rule", "Enforcing check"];
 
@@ -39,15 +40,6 @@ const BACKTICKED = /`([^`]+)`/g;
  */
 
 /** @param {string} line */
-const cellsOf = (line) =>
-	line
-		.trim()
-		.replace(/^\|/, "")
-		.replace(/\|$/, "")
-		.split("|")
-		.map((c) => c.trim());
-
-/** @param {string} line */
 const isTableLine = (line) => line.trim().startsWith("|");
 
 /**
@@ -67,14 +59,14 @@ function parseTable(side, text) {
 	const header = lines[at];
 	if (header === undefined || !isTableLine(header))
 		return { unreadable: "its Primitives section holds no table" };
-	if (cellsOf(header).join("|") !== COLUMNS.join("|"))
+	if (tableRowCells(header).join("|") !== COLUMNS.join("|"))
 		return {
 			unreadable: `its Primitives table's header is not | ${COLUMNS.join(" | ")} |`,
 		};
 	/** @type {Row[]} */
 	const rows = [];
 	for (let i = at + 2; i < lines.length && isTableLine(lines[i] ?? ""); i++) {
-		const cells = cellsOf(lines[i] ?? "");
+		const cells = tableRowCells(lines[i] ?? "");
 		const [job = "", primitive = "", exemplar = "", rule = "", check = ""] =
 			cells;
 		rows.push({ side, line: i + 1, job, primitive, exemplar, rule, check });

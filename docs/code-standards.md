@@ -44,9 +44,11 @@ The core's own primitives, beside the base's table.
 | Writing a whole file another process reads | `writeFileAtomic` in `scripts/lib/atomic-write.js`, its `fs` option where the caller writes through an injected fs; `createFileExclusive` there for a file created once | `scripts/lib/repo-holds.js` | §LG16 | Standards axis criterion |
 | Reading a measurement window's `--since` / `--until` | `parseWindow` in `scripts/lib/window-arg.mts`, `isInWindow` there to test an instant against it and `parseInstant` for any other time a program reads; `parse_window` and `parse_instant` in `scripts/lib/window_arg.py` in Python | `scripts/measure-dispatch-compliance.js`, `scripts/measure-effort-arms/scan_rework.py` | §LG17 | Standards axis criterion |
 | Reading a markdown file's frontmatter | `splitFrontmatter` in `scripts/lib/frontmatter.mts` for the fenced block and the body, `frontmatterValue` there for one top-level scalar | `scripts/lib/output-styles.js` | §LG18 | Standards axis criterion |
+| Splitting a markdown table row into cells | `tableRowCells` in `scripts/lib/markdown-table.mts`, which reads `\|` and `\\` as a literal pipe and backslash; `escapeTableCell` there writes a cell it reads back | `scripts/lib/doc-map.js` | §LG20 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 | Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
+| Splitting a bash command line into its commands, in Python | `commands` in `scripts/lib/shell_words.py`, `from_program` there to step wrappers and assignments, `script_args` for a script's arguments, `git_subcommand` for git's words from its subcommand on, past its global options, `heredocs` for heredoc bodies | `scripts/measure-docmap-bookkeeping/scan_bookkeeping.py` | §LG19 | Standards axis criterion |
 
 ## Local rules
 
@@ -155,6 +157,18 @@ Outside it: a flag passed straight to `git`, `gh` or `journalctl`, which keeps t
 **Every code kind but shell and Python.** Code that reads a skill, agent, output-style or other markdown file's frontmatter calls `splitFrontmatter` or `frontmatterValue` in `scripts/lib/frontmatter.mts`, which agree on a BOM, CRLF, a closing fence with trailing blanks and a `---` in the body. A hand-written fence split or `^key:` regex is the breach (#7391). A program that validates the block as YAML takes `splitFrontmatter`'s text and hands it to js-yaml, as `scripts/check-skill-frontmatter.js` does.
 
 Outside it: a test that reads a fixture's or shipped file's frontmatter by hand as an oracle independent of the reader, such as `scripts/lib/founder-wording.test.ts`'s fence strip.
+
+### §LG19 · A bash command line is split, in Python, through the one splitter — **hard**
+
+**Every code kind, in Python.** Code that reads the commands inside a bash command line calls `commands` in `scripts/lib/shell_words.py` or a helper the Primitives row names there. Its own split on `;`, `&&` or `|`, its own quote or heredoc tracking, or its own wrapper-stepping or git-global-option-stepping list is the breach (#7449).
+
+Outside it: a regex searched over the whole command text that splits nothing, such as `scripts/measure-docmap-bookkeeping/scan_arbiter.py`'s.
+
+### §LG20 · A markdown table row is split through the one cell reader — **hard**
+
+**Every code kind but shell and Python.** Code that splits a markdown table row into cells calls `tableRowCells` in `scripts/lib/markdown-table.mts`. A hand-written `.split("|")` over a row is the breach: an escaped `\|` in a cell shifts every later cell (#7399).
+
+Outside it: a split of a matcher or glob alternation, such as `scripts/lib/registrations.js`'s, and a test fixture reading a row it wrote.
 
 ---
 
