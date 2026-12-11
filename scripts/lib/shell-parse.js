@@ -882,6 +882,7 @@ const isWriteRedirect = (kind) =>
  * @property {string[]} segments
  * @property {Map<number, number>} bodyLifted
  * @property {Map<number, LiftedFrom>} liftedFrom
+ * @property {Set<number>} substitutionOpens - #7524
  * @property {Map<number, string[]>} expandingBodies
  * @property {Map<number, HeredocBody[]>} heredocBodies
  * @property {number} conditional
@@ -1201,6 +1202,8 @@ function parseOnce(subject, spans) {
 	const bodyLifted = new Map();
 	/** @type {Map<number, LiftedFrom>} */
 	const liftedFrom = new Map();
+	/** @type {Set<number>} */
+	const substitutionOpens = new Set();
 	/** @type {Map<number, string[]>} */
 	const expandingBodies = new Map();
 	/** @type {Map<number, HeredocBody[]>} */
@@ -1212,7 +1215,9 @@ function parseOnce(subject, spans) {
 		const { lifts, bodyLifts, expanding, heredocs, own } = liftedRun;
 		if (i === before) conditional = segments.length;
 		const run = [...lifts, ...bodyLifts, own];
-		run.forEach(({ chainFromHead, fromSpan, liftedFrom: from }, n) => {
+		run.forEach((sub, n) => {
+			const { chainFromHead, fromSpan, liftedFrom: from } = sub;
+			if (sub.opensSubstitution) substitutionOpens.add(segments.length + n);
 			if (chainFromHead)
 				addChain(chains, shiftChain(chainFromHead, segments.length + n));
 			const lift =
@@ -1248,6 +1253,7 @@ function parseOnce(subject, spans) {
 		lifted,
 		bodyLifted,
 		liftedFrom,
+		substitutionOpens,
 		expandingBodies,
 		heredocBodies,
 		fallbacks,
@@ -1505,7 +1511,7 @@ function flatSegments(masked) {
 }
 
 /**
- * @typedef {{ segment: string, join: Join, chainFromHead?: HeldChain, fallback?: FallbackPath | null, fromSpan?: number, liftedFrom?: LiftedFrom }} JoinedSegment
+ * @typedef {{ segment: string, join: Join, chainFromHead?: HeldChain, fallback?: FallbackPath | null, fromSpan?: number, liftedFrom?: LiftedFrom, opensSubstitution?: boolean }} JoinedSegment
  * @typedef {{ span: number, hostAfter: number }} LiftedFrom
  */
 
@@ -1577,13 +1583,19 @@ function liftInner(subs, spans, fromSpan) {
 	for (const { text: inner } of subs) {
 		const body = parseWithoutVars(inner, spans);
 		const firstOwn = body.lifted.indexOf(false);
-		lifted.push({ segment: SCOPE_OPEN, join: JOIN.OPEN, fromSpan });
+		lifted.push({
+			segment: SCOPE_OPEN,
+			join: JOIN.OPEN,
+			fromSpan,
+			opensSubstitution: true,
+		});
 		body.segments.forEach((segment, i) => {
 			const own = joinAt(body.joins, i);
 			const join = i === firstOwn ? JOIN.OPEN : own;
 			const chain = body.chains.get(i);
 			const fallback = body.fallbacks[i] ?? null;
 			const liftedFrom = body.liftedFrom.get(i);
+			const opensSubstitution = body.substitutionOpens.has(i);
 			lifted.push(
 				chain?.head === i
 					? {
@@ -1591,9 +1603,10 @@ function liftInner(subs, spans, fromSpan) {
 							join,
 							fallback,
 							liftedFrom,
+							opensSubstitution,
 							chainFromHead: shiftChain(chain, -i),
 						}
-					: { segment, join, fallback, liftedFrom },
+					: { segment, join, fallback, liftedFrom, opensSubstitution },
 			);
 		});
 		lifted.push({ segment: SCOPE_CLOSE, join: JOIN.OPEN });
@@ -9632,7 +9645,10 @@ function isInSubshell(parsed, owner, def) {
 		isInCoproc(parsed, owner, def) ||
 		scopeMarks(parsed).some((mark, i) => {
 			if (i <= owner.at || i >= at || mark !== "open") return false;
-			if (!parsed.liftedFrom.has(i) && !isSubshellOpen(textBefore(segments, i)))
+			if (
+				!parsed.substitutionOpens.has(i) &&
+				!isSubshellOpen(textBefore(segments, i))
+			)
 				return false;
 			const close = closingBracket(parsed, i);
 			return close >= at && close <= owner.end;
@@ -10887,7 +10903,7 @@ function isExitOnlyTrap(args) {
 function commandStarts(parsed, extglobOn) {
 	const { segments, joins } = parsed;
 	const caseWords = caseWordMarks(parsed);
-	/** @type {{ from: number, holds: boolean, afterBefore: boolean }[]} */
+	/** @type {{ from: number, holds: boolean, afterBracketAtOpen: boolean }[]} */
 	const brackets = [];
 	let afterBracket = false;
 	return scopeMarks(parsed).map((mark, i) => {
@@ -10895,17 +10911,17 @@ function commandStarts(parsed, extglobOn) {
 			brackets.push({
 				from: i,
 				holds: isCommandBracket(segments, i),
-				afterBefore: afterBracket,
+				afterBracketAtOpen: afterBracket,
 			});
 			return false;
 		}
 		if (mark === "close") {
 			const closed = brackets.pop();
-			afterBracket =
-				closed !== undefined && parsed.liftedFrom.has(closed.from)
-					? closed.afterBefore
-					: closed !== undefined &&
-						!isFunctionParens(segments, closed.from, i, extglobOn);
+			if (closed === undefined) afterBracket = false;
+			else if (parsed.substitutionOpens.has(closed.from))
+				afterBracket = closed.afterBracketAtOpen;
+			else
+				afterBracket = !isFunctionParens(segments, closed.from, i, extglobOn);
 			return false;
 		}
 		if (entryAt(caseWords, i, "case-word mark")) {
