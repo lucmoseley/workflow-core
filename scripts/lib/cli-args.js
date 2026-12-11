@@ -153,14 +153,29 @@ function countPositionals(positionals, counted, usage) {
 	if (positionals.length < min) throw usageRefusal(usage, "missing argument");
 }
 
+/** @typedef {{ out: (text: string) => void, err: (text: string) => void }} ExitPort */
+
+/** @type {ExitPort} */
+const STDIO = {
+	out: (text) => writeFd(1, text),
+	err: (text) => writeFd(2, text),
+};
+
+/**
+ * @param {ExitPort} port
+ * @param {CliExit} e
+ * @returns {0 | 2}
+ */
+function printExitTo(port, e) {
+	(e.code === 0 ? port.out : port.err)(e.text);
+	return e.code;
+}
+
 /**
  * @param {CliExit} e
  * @returns {0 | 2}
  */
-function printExit(e) {
-	writeFd(e.code === 0 ? 1 : 2, e.text);
-	return e.code;
-}
+const printExit = (e) => printExitTo(STDIO, e);
 
 /**
  * @param {CliExit} e
@@ -216,6 +231,7 @@ module.exports = {
 	flagValue,
 	exitWith,
 	printExit,
+	printExitTo,
 	CliExit,
 	usageRefusal,
 };

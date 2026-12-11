@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const { scriptPath } = require("./script-path.js");
 const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
-const { flagValue, usageRefusal } = require("./cli-args");
+const { flagValue, printExitTo, usageRefusal } = require("./cli-args");
 const { isTerminalAgent } = require("./agent-liveness.js");
 const { forgetSession } = require("./session-id.js");
 const { CHILD_ERROR_CHARS } = require("./child-buffer.mts");
@@ -81,7 +81,7 @@ const RUN_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} run --root <dir>
 const REPORT_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} report --root <dir> --baseline <arm> [--json] [--drop <fraction>] [--every-version] [--periods <pair>,…] [--ceiling-min <n>]`;
 /** @type {import("./cli-args").CliSpec} */
 const CLI = {
-	usage: `Usage: node ${scriptPath("run-arm-test.js")} (plan --root <dir> --tasks <ids> --runs <n> --arm A=<rev>@<dir> --arm B=<rev>@<dir> [--seed <n>] | launch <pair>… --root <dir> --issues <dir> --node-modules <dir> | run --root <dir> --issues <dir> --node-modules <dir> [--ceiling-min <n>] [--pace-min <n>] [--max-running <n>] [--poll-sec <n>] [--limit-min <n>] | report --root <dir> --baseline <arm> [--json] [--drop <fraction>] [--every-version] [--periods <pair>,…] [--ceiling-min <n>])`,
+	usage: [PLAN_USAGE, LAUNCH_USAGE, RUN_USAGE, REPORT_USAGE].join("\n"),
 	commands: {
 		plan: {
 			usage: PLAN_USAGE,
@@ -571,9 +571,7 @@ function fail(p, msg) {
  * @param {string} msg
  */
 function refuseUsage(p, usage, msg) {
-	const e = usageRefusal(usage, msg);
-	p.err(e.text);
-	return e.code;
+	return printExitTo(p, usageRefusal(usage, msg));
 }
 
 /** @param {Ports} p @returns {Cli | string} */
