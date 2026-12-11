@@ -4476,6 +4476,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
  * @property {() => string[]} chained
+ * @property {() => string[]} bodies - #7805
  * @property {ScriptNest | null} nest
  * @property {boolean} keyword - #7357
  * @property {AliasBindings} aliases
@@ -6384,6 +6385,7 @@ function walkNest(parsed, fn, ports, within) {
 				callers: [...(walk.replay?.callers ?? [])],
 				chained: () =>
 					chainAt(parsed, segIdx).members.map((m) => parsed.segments[m] ?? ""),
+				bodies: () => segmentBodies(parsed, segIdx).map((body) => body.text),
 				nest: nestOf(within, own, scope.spans),
 				keyword: atCommand,
 				aliases: walk.bindings,

@@ -47,7 +47,7 @@ The core's own choices beside the plugin's standards base, `docs/code-standards-
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 | Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
-| Splitting a bash command line into its commands, in Python | `commands` in `scripts/lib/shell_words.py`, `from_program` there to step wrappers and assignments, `script_args` for a script's arguments, `git_subcommand` for git's words from its subcommand on, past its global options, `heredocs` for heredoc bodies | `scripts/measure-docmap-bookkeeping/scan_bookkeeping.py` | §LG19 | Standards axis criterion |
+| Splitting a bash command line into its commands, in Python | `commands` in `scripts/lib/shell_words.py`, each command's words from its program on as `scripts/lib/shell-bridge.mts` reads them through `shell-parse.js`; `script_args` there for a script's arguments, `git_subcommand` for git's words from its subcommand on, `heredocs` for heredoc bodies | `scripts/measure-docmap-bookkeeping/scan_bookkeeping.py` | §LG19 | Standards axis criterion |
 
 ## Local rules
 
@@ -159,7 +159,7 @@ Outside it: a test that reads a fixture's or shipped file's frontmatter by hand 
 
 ### §LG19 · A bash command line is split, in Python, through the one splitter — **hard**
 
-**Every code kind, in Python.** Code that reads the commands inside a bash command line calls `commands` in `scripts/lib/shell_words.py` or a helper the Primitives row names there. Its own split on `;`, `&&` or `|`, its own quote or heredoc tracking, or its own wrapper-stepping or git-global-option-stepping list is the breach (#7449).
+**Every code kind, in Python.** Code that reads the commands inside a bash command line calls `commands` in `scripts/lib/shell_words.py` or a helper the Primitives row names there, which hand back the JS reader's answer through `scripts/lib/shell-bridge.mts`. Its own split on `;`, `&&` or `|`, its own quote or heredoc tracking, or its own wrapper-stepping or git-global-option-stepping list is the breach (#7449, #7805).
 
 Outside it: a regex searched over the whole command text that splits nothing, such as `scripts/measure-docmap-bookkeeping/scan_arbiter.py`'s.
 

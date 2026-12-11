@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
-from shell_words import commands, from_program, git_subcommand, heredocs, script_args
+from shell_words import commands, git_subcommand, heredocs, script_args
 
 OUTDIR = os.environ.get("CLAUDE_JOB_DIR", "/tmp") + "/tmp"
 
@@ -78,8 +78,7 @@ def script_named(run):
     return None
 
 
-def route_of(words):
-    run = from_program(words)
+def route_of(run):
     verb = os.path.basename(run[0]) if run else ""
     if verb in READ_VERBS:
         return ("read", verb)
@@ -103,7 +102,7 @@ def route_of(words):
 def classify(cmd, target_re):
     best = ("other", "")
     for words in commands(cmd):
-        if any(target_re.search(w) for w in words):
+        if any(target_re.search(w) for w in words + words.redirects):
             cand = route_of(words)
             if PRIORITY[cand[0]] < PRIORITY[best[0]]:
                 best = cand

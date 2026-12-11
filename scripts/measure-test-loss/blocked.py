@@ -9,13 +9,7 @@ sys.path.insert(
 )
 import corpus
 from corpus import epoch
-from shell_words import (
-    commands,
-    from_program,
-    git_subcommand,
-    script_args,
-    short_flag_cluster,
-)
+from shell_words import commands, git_subcommand, script_args, short_flag_cluster
 
 # guess, #2812
 CMD_CHARS = 160
@@ -31,7 +25,7 @@ COMMIT_CLASS = "commit"
 
 
 def segments(cmd):
-    return [run for words in commands(cmd) if (run := from_program(words))]
+    return [words for words in commands(cmd) if words]
 
 
 def runs_script(words, names):
