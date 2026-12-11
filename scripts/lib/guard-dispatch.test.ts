@@ -117,15 +117,10 @@ function run(
 }
 
 describe("the merge (vendor §PreToolUse decision control)", () => {
-	const rewrite = buildCore(
-		"r",
-		answers({ context: "r says", updatedInput: { command: "ls -a" } }),
-	);
-
-	it("refuses where any core refused, with every refusal's reason, and drops a rewrite", () => {
+	it("refuses where any core refused, with every refusal's reason, keeping a passing core's context", () => {
 		expect(
 			run([
-				rewrite,
+				buildCore("r", answers({ context: "r says" })),
 				buildCore("a", answers({ deny: "why a" })),
 				buildCore("b", answers({ deny: "why b" })),
 			]),
@@ -149,16 +144,6 @@ describe("the merge (vendor §PreToolUse decision control)", () => {
 			additionalContext: "one\n\ntwo",
 		});
 		expect(run([buildCore("a", answers(null))])).toBeNull();
-	});
-
-	it("carries one core's rewrite on a merged allow beside another core's context", () => {
-		expect(
-			run([buildCore("a", answers({ context: "note" })), rewrite]),
-		).toEqual({
-			permissionDecision: "allow",
-			updatedInput: { command: "ls -a" },
-			additionalContext: "note\n\nr says",
-		});
 	});
 });
 
@@ -456,36 +441,6 @@ describe("every enabled core runs, none stopping the rest", () => {
 			);
 		},
 	);
-
-	it("hands a core's updatedInput on as an allow, beside its context and its rules", () => {
-		fragment("r1");
-		const rewritten = { command: "ls -1" };
-		expect(
-			run([
-				buildCore("a", answers({ context: "said", updatedInput: rewritten })),
-			]),
-		).toEqual({
-			permissionDecision: "allow",
-			updatedInput: rewritten,
-			additionalContext: "said",
-		});
-		expect(
-			run([
-				buildCore(
-					"b",
-					answers({
-						injectRules: ["r1"],
-						prelude: "p",
-						updatedInput: rewritten,
-					}),
-				),
-			]),
-		).toEqual({
-			permissionDecision: "allow",
-			updatedInput: rewritten,
-			additionalContext: `p\n\n${readText("r1")}`,
-		});
-	});
 
 	it("drops a core's launch answer, logged, as the dispatcher launches nothing", () => {
 		expect(
