@@ -1587,6 +1587,27 @@ describe("measure-outcome-review.js", () => {
 	});
 });
 
+describe("the review's command line", () => {
+	const runCli = (args: string[]) =>
+		runInProcess(SCRIPT, args, { env: { ...process.env } });
+
+	it("refuses a --now that is not a date, exit 2", () => {
+		const f = scratch();
+		const r = runCli(["--now", "not-a-date", "--root", f.root]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toMatch(/--now is not a date/);
+	});
+
+	it("refuses a root that declares no tracker, exit 2", () => {
+		scratch();
+		const bare = path.join(home, "bare");
+		fs.mkdirSync(bare);
+		const r = runCli(["--now", NOW, "--root", bare]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toMatch(/declares no "tracker"/);
+	});
+});
+
 describe("--baseline, a finding's baseline at filing", () => {
 	function runBaseline(f: Fixture, content: unknown) {
 		const file = path.join(home, "sig.json");

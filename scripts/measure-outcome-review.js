@@ -14,7 +14,7 @@ const { RUN_RECORD } = require("./lib/retro-record");
 const {
 	buildBaselineText,
 	buildText,
-	readFilingBaseline,
+	filingBaseline,
 	review,
 } = require("./lib/outcome-review.js");
 
@@ -41,13 +41,17 @@ function baselineMain({ file, filedAt, root, seats, json }) {
 		);
 		return 2;
 	}
-	const r = readFilingBaseline({ file, filedAt: at, root, seats });
+	const r = filingBaseline({ file, filedAt: at, root, seats });
 	if ("error" in r) {
 		writeFd(2, `measure-outcome-review: ${r.error}\n`);
 		return 2;
 	}
-	writeFd(1, json ? `${JSON.stringify(r, null, 2)}\n` : buildBaselineText(r));
-	return r.failures.length > 0 ? 1 : 0;
+	const { report, code } = r;
+	writeFd(
+		1,
+		json ? `${JSON.stringify(report, null, 2)}\n` : buildBaselineText(report),
+	);
+	return code;
 }
 
 /**

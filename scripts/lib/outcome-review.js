@@ -104,7 +104,7 @@ const START_PROBE_BYTES = 65_536;
  * @typedef {{commits: Commit[], tracker: string,
  *   readPathsKind: ReadPathsKind}} MainRead
  * @typedef {import("./gh").GhRun} GhRun
- * @typedef {ReturnType<typeof buildGhReaders> & {run: GhRun}} Gh
+ * @typedef {ReturnType<typeof buildGhReaders> & {run: GhRun}} Reader
  */
 
 const iso = (/** @type {number} */ ms) => new Date(ms).toISOString();
@@ -198,7 +198,7 @@ function readOrWhy(label, once, failures) {
 }
 
 /**
- * @param {Gh} reader
+ * @param {Reader} reader
  * @param {string} codeRepo
  * @param {number} sinceMs
  * @param {number} nowMs
@@ -246,7 +246,7 @@ function kindOf(paths) {
 }
 
 /**
- * @param {Gh} reader
+ * @param {Reader} reader
  * @param {string} codeRepo
  * @param {string[]} failures
  * @returns {ReadPathsKind}
@@ -278,7 +278,7 @@ function buildReadPathsKind(reader, codeRepo, failures) {
 }
 
 /**
- * @param {Gh} reader
+ * @param {Reader} reader
  * @param {string} codeRepo
  * @param {string[]} failures
  * @returns {Row[] | string}
@@ -354,7 +354,7 @@ function findRoots(root, seats, failures) {
 }
 
 /**
- * @param {{root: string, seats: string[], failures: string[], reader: Gh}} at
+ * @param {{root: string, seats: string[], failures: string[], reader: Reader}} at
  * @returns {Tracker[]}
  */
 function readTrackers({ root, seats, failures, reader }) {
@@ -786,7 +786,7 @@ function earliestFix(findings, repos) {
 }
 
 /**
- * @param {Gh} reader
+ * @param {Reader} reader
  * @param {Finding} f
  * @param {string[]} failures
  * @returns {{state?: string, createdAt?: string} | string}
@@ -1325,7 +1325,7 @@ const parseIssueRows = (rows) =>
 	}));
 
 /**
- * @param {Gh} reader
+ * @param {Reader} reader
  * @param {string} tracker
  * @param {string[]} failures
  */
@@ -1343,7 +1343,7 @@ const buildIssueLister =
 		);
 
 /**
- * @param {Gh} reader
+ * @param {Reader} reader
  * @param {string} tracker
  * @param {number} fixMs
  * @param {string[]} failures
@@ -1370,7 +1370,7 @@ function readBugs(reader, tracker, fixMs, failures) {
 }
 
 /**
- * @param {Gh} reader
+ * @param {Reader} reader
  * @param {string} tracker
  * @param {number} nowMs
  * @param {string[]} failures
@@ -1560,12 +1560,15 @@ function unreadLogFindings(trackers, prior, findings) {
 	});
 }
 
+/** @param {string[]} failures */
+const exitOf = (failures) => (failures.length > 0 ? 1 : 0);
+
 /**
  * @param {{root: string, seats: string[], nowMs: number, tracker: string,
  *   run: GhRun}} at
  */
 function review({ root, seats, nowMs, tracker, run }) {
-	/** @type {Gh} */
+	/** @type {Reader} */
 	const reader = { run, ...buildGhReaders(run) };
 	/** @type {string[]} */
 	const failures = [];
@@ -1681,7 +1684,7 @@ function review({ root, seats, nowMs, tracker, run }) {
 		notes: [...new Set(notes)],
 		failures: [...new Set(failures)],
 	};
-	return { report, code: report.failures.length > 0 ? 1 : 0 };
+	return { report, code: exitOf(report.failures) };
 }
 
 /**
@@ -1745,4 +1748,10 @@ function buildBaselineText(r) {
 	return `${out.join("\n")}\n`;
 }
 
-module.exports = { review, readFilingBaseline, buildText, buildBaselineText };
+/** @param {Parameters<typeof readFilingBaseline>[0]} at */
+function filingBaseline(at) {
+	const r = readFilingBaseline(at);
+	return "error" in r ? r : { report: r, code: exitOf(r.failures) };
+}
+
+module.exports = { review, filingBaseline, buildText, buildBaselineText };
