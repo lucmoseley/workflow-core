@@ -8,7 +8,7 @@ const { now: clockNow } = require("./clock.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
-const { REPO_QUALIFIER } = require("./exempt-markers.js");
+const { QUALIFIER_AT_END } = require("./repo-qualifier.js");
 const { isSameRepo } = require("./issue-ref.mts");
 const {
 	UPSTREAM_CODE_REPO,
@@ -272,7 +272,6 @@ const reachableFloor = (a, ratePerDay) =>
 const BOUND_ROUND = { issue: 5687, round: 1 };
 const ROUND_AFTER_CITATION_RE = /^\s+Q(\d+)\b/;
 const GITHUB_SLUG_MAX = 140;
-const QUALIFIER_AT_END = new RegExp(`(?:${REPO_QUALIFIER})$`, "i");
 const PASS_CLAUSE_RE = /\bpass\s*=([^;]*)/i;
 const STATED_TIME_RES = [
 	/\((?:about\s+)?(\d+(?:\.\d+)?)\s+(days?|weeks?)\s+at\b/gi,

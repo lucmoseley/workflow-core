@@ -26,6 +26,7 @@ const LABELS = [URGENT_LABEL, "bug", takesLabel("implement"), "kind:ticket"];
  * @property {(n: number, body: string) => string} refresh
  * @property {(n: number, labels: string[]) => void} addLabels
  * @property {(n: number, comment: string) => void} close
+ * @typedef {{line: string, n: number}} FiledIssue
  * @typedef {object} QueueIssue
  * @property {string} title
  * @property {string} standalone
@@ -36,7 +37,7 @@ const LABELS = [URGENT_LABEL, "bug", takesLabel("implement"), "kind:ticket"];
 
 /**
  * @param {QueueIssueDeps} deps
- * @returns {(issue: QueueIssue, body: string) => {line: string, n: number}}
+ * @returns {(issue: QueueIssue, body: string) => FiledIssue}
  */
 function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
 	return ({ title, standalone, noun, subject, origin }, text) => {

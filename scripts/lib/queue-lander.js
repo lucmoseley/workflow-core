@@ -1987,7 +1987,8 @@ function stepOrEnd(s) {
  * @property {(ticket: number, d: Drop, landed: Carriage|null,
  *   ports: {isClaimed: (n: number) => boolean,
  *   say: (line: string) => void}) => void} closeCitedTickets
- * @property {(sha: string, files: readonly string[]) => {line: string, n: number}} fileBaseRed
+ * @property {(sha: string, files: readonly string[]) =>
+ *   import("./queue-issue.js").FiledIssue} fileBaseRed
  * @property {(n: number) => "open" | "closed"} stateOf
  * @typedef {"take" | "land" | "drop" | "settle" | "close"} LanderEvent
  * @typedef {"working" | "stopped"} OwningSessionState
