@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
+import { closeCodeOf } from "./process-fixture.ts";
 import {
 	makeRunRoot,
 	removeRunRoot,
@@ -122,7 +123,7 @@ describe("sweepDeadRunRoots", () => {
 				stdio: "ignore",
 			},
 		);
-		const closed = new Promise((resolve) => child.on("close", resolve));
+		const closed = closeCodeOf(child);
 		try {
 			await waitUntil(
 				"the dead pid's root to be removed",

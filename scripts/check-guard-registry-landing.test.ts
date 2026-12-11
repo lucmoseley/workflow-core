@@ -23,6 +23,7 @@ import {
 	TWO_GUARDS,
 } from "./lib/guard-registry-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const { build, committedRepo, mint } = perCaseRoots("guard-registry-landing-");
@@ -722,9 +723,7 @@ describe("scripts/landing-registry-gate.js judges a push to a queue ref on main'
 				env: buildGateEnv(root),
 			},
 		);
-		const status = new Promise<number | null>((resolve) =>
-			child.on("close", resolve),
-		);
+		const status = closeCodeOf(child);
 		child.stderr.destroy();
 		child.stdin.end(`HEAD ${sha} refs/heads/queue/wt-a ${Zero}\n`);
 		expect(await status).toBe(2);

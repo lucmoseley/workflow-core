@@ -37,6 +37,7 @@ import { buildPrintedAnswer } from "./lib/gh-stub.ts";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import { recordsDir } from "./lib/hook-record.js";
 import { markersDir } from "./lib/marker-root.js";
+import { closeCodeOf } from "./lib/process-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
@@ -139,7 +140,7 @@ describe("the sandbox's isolation from the machine (mantahostels#1902)", () => {
 				child.stderr.on("data", (chunk) => {
 					stderr += chunk;
 				});
-				const closed = new Promise((resolve) => child.on("close", resolve));
+				const closed = closeCodeOf(child);
 				removeSandbox(sb.dir);
 				child.stdin.end("go\n");
 				expect(await closed).toBe(1);
