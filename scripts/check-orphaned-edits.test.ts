@@ -535,9 +535,10 @@ describe("check-orphaned-edits", () => {
 			'console.error("warning: slow\\ngh: offline"); process.exit(1);\n',
 		);
 		vi.stubEnv("WFC_ORPHAN_FILER", bin);
-		const { out } = await run();
+		const { out, status } = await run();
 		expect(out).toContain("filing failed, retried next run: gh: offline");
 		expect(out).not.toContain("warning: slow");
+		expect(status).toBe(0);
 	});
 
 	it("never retries a filing whose filer exited 0 naming no issue, where a Filed line records its URL", async () => {

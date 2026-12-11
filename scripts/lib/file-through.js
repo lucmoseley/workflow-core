@@ -47,7 +47,8 @@ function readFilerOutcome(run) {
 			why: "file-issue.js exited 0 but printed no Filed #<n> line",
 			status: 0,
 		};
-	const why = [run.stderr, run.error?.message]
+	const said = [run.stderr, run.error?.message];
+	const why = (run.status === null ? said.reverse() : said)
 		.map((t) => (t ?? "").trim())
 		.find((t) => t !== "");
 	return {
