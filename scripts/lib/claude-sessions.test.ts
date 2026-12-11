@@ -4,13 +4,8 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-	countSessions,
-	readProcCwd,
-	sessionsOff,
-	sparePairs,
-} from "./claude-sessions.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sessionsOff, sparePairs } from "./claude-sessions.js";
 import { GIT_TIMEOUT_MS } from "./git.js";
 import { writeCwd } from "./proc-fake.ts";
 import { writePsStub } from "./ps-stub.ts";
@@ -47,10 +42,14 @@ function countSh(rows: string[], column?: number, root = proc): string {
 	).trim();
 }
 
-const countJs = (rows: string[]): string =>
-	String(
-		countSessions(`${rows.join("\n")}\n`, (pid) => readProcCwd(pid, proc)),
-	);
+const countJs = (rows: string[]): string => {
+	vi.stubEnv("WFC_PROC", proc);
+	try {
+		return String(sessionsOff(writePsStub(dir, rows), GIT_TIMEOUT_MS));
+	} finally {
+		vi.unstubAllEnvs();
+	}
+};
 
 const host = (pid: number, sock: string) =>
 	`${pid} 1 claude bg-pty-host --bg-pty-host ${spareDir}/${sock}.pty.sock 200 50`;
@@ -59,7 +58,7 @@ const child = (pid: number, ppid: number, sock: string) =>
 
 describe.each([
 	["wfc_session_count", countSh],
-	["countSessions", countJs],
+	["sessionsOff", countJs],
 ])("%s", (_name, count) => {
 	it("leaves out a host whose bg-spare still sits in its claim socket's directory (#1798)", () => {
 		const rows = [host(10, "a"), child(999_999, 10, "a")];
