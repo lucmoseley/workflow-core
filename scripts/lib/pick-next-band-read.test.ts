@@ -9,7 +9,8 @@ import {
 	prewarm,
 } from "./pick-next-band-read.js";
 import type { TrackedFiles } from "./pick-next-collisions.js";
-import { bodyHash } from "./write-set-cache.js";
+import { bodyHash, readEntry } from "./write-set-cache.js";
+import { predictKey } from "./write-set-predict.js";
 
 let dir: string;
 beforeEach(() => {
@@ -53,6 +54,7 @@ describe("the prediction stored over each miss (mantahostels#1001)", () => {
 			writeSet: [],
 			provisional: true,
 			unrevalidated: false,
+			predictKey: predictKey(buildIssue(1, "one")),
 		};
 		const r = prewarm(dir, [buildIssue(1, "one")], {
 			tracked,
@@ -74,6 +76,65 @@ describe("the prediction stored over each miss (mantahostels#1001)", () => {
 		expect(r.skipped).toEqual([
 			{ number: 1, why: expect.stringMatching(/wayfinder:map/) },
 		]);
+	});
+});
+
+describe("a provisional entry derived under an older rule (#7501)", () => {
+	const body = "edit `a.js`";
+	const stale = {
+		number: 1,
+		writeSet: ["scripts/old.js"],
+		provisional: true,
+		unrevalidated: false,
+		predictKey: "derived-before-the-rule-changed",
+	};
+
+	it("is re-derived under the current rule instead of served", () => {
+		const r = prewarm(dir, [buildIssue(1, body)], {
+			tracked,
+			split: { warm: [stale], cold: [] },
+			enabled: true,
+		});
+		expect(r.provisional.map((p) => [p.writeSet, p.replaced])).toEqual([
+			[["scripts/a.js"], "predict-inputs-changed"],
+		]);
+		expect(readEntry(dir, 1)?.predictKey).toBe(predictKey(buildIssue(1, body)));
+	});
+
+	it("is re-derived when only the title changed, since the rule reads it", () => {
+		const issue = buildIssue(1, body);
+		const r = prewarm(dir, [{ ...issue, title: "a new title" }], {
+			tracked,
+			split: {
+				warm: [{ ...stale, predictKey: predictKey(issue) }],
+				cold: [],
+			},
+			enabled: true,
+		});
+		expect(r.provisional[0]?.replaced).toBe("predict-inputs-changed");
+	});
+
+	it("keeps serving the stale entry where it cannot be re-derived, and says so", () => {
+		const r = prewarm(dir, [buildIssue(1, body)], {
+			tracked: { ok: false, error: "git ls-files failed" },
+			split: { warm: [stale], cold: [] },
+			enabled: true,
+		});
+		expect(r.provisional).toEqual([stale]);
+		expect(r.skipped).toEqual([
+			{ number: 1, why: expect.stringMatching(/stale prediction is kept/) },
+		]);
+	});
+
+	it("leaves a band-read entry alone, whatever its key", () => {
+		const banded = { ...stale, provisional: false };
+		const r = prewarm(dir, [buildIssue(1, body)], {
+			tracked,
+			split: { warm: [banded], cold: [] },
+			enabled: true,
+		});
+		expect(r.warm).toEqual([banded]);
+		expect(readEntry(dir, 1)).toBeNull();
 	});
 });
 
