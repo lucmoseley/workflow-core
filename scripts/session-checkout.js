@@ -14,6 +14,8 @@ const {
 	readReported,
 	reap,
 	reportedRecordOf,
+	buildRestoreSteps,
+	renderSteps,
 	selectChanged,
 	writeReported,
 } = require("./lib/worktree-reaper.js");
@@ -23,7 +25,6 @@ const { scriptPath } = require("./lib/script-path.js");
 const { childStatus } = require("./lib/signal-status.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { noop } = require("./lib/noop.js");
-const { shellQuote } = require("./lib/sh-quote.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 /** @type {import("./lib/cli-args.js").CliSpec} */
@@ -95,15 +96,12 @@ function renderReaped(r, cleared) {
 		),
 		...r.archived.map(
 			(a) =>
-				`archived stranded worktree: ${name(a.path)} — idle ${describeAge(a.idleMs)}, its session gone and its ticket closed or unnamed; HEAD kept at ${a.ref}. Restore with \`${[
-					`git worktree add ${shellQuote(a.path)} ${a.ref}`,
-					...(a.patch
-						? [`git -C ${shellQuote(a.path)} apply ${shellQuote(a.patch)}`]
-						: []),
-					...(a.untracked
-						? [`tar -xf ${shellQuote(a.untracked)} -C ${shellQuote(a.path)}`]
-						: []),
-				].join(" && ")}\``,
+				`archived stranded worktree: ${name(a.path)} — idle ${describeAge(a.idleMs)}, its session gone and its ticket closed or unnamed; HEAD kept at ${a.ref}. Restore with \`${renderSteps(
+					[
+						{ program: "git", args: ["worktree", "add", a.path, a.ref] },
+						...buildRestoreSteps(a.path, a),
+					],
+				)}\``,
 		),
 		...r.unfinished.map(
 			(s) =>
@@ -277,9 +275,11 @@ const RUN = {
 		const made = reopen(process.cwd(), named);
 		writeFd(
 			2,
-			made.restored
-				? `session checkout: rebuilt ${made.dir} at its recorded sha\n`
-				: `session checkout: ${made.dir} is still there\n`,
+			{
+				standing: `session checkout: ${made.dir} is still there\n`,
+				rebuilt: `session checkout: rebuilt ${made.dir} at its recorded sha\n`,
+				"rebuilt with changes": `session checkout: rebuilt ${made.dir} at its recorded sha, with the uncommitted changes the reaper archived\n`,
+			}[made.outcome],
 		);
 		const env = buildSeatEnv(process.env, made.seat);
 		const r = spawnSync(claudeBin(env), ["attach", named], {
