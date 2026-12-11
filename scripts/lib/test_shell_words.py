@@ -98,6 +98,82 @@ def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
     assert commands(cmd) == want
 
 
+# #7601
+@pytest.mark.parametrize(
+    ("cmd", "want"),
+    [
+        pytest.param(
+            "n=`gh x 2`; d", [["gh", "x", "2"], ["n=`gh x 2`"], ["d"]], id="backtick"
+        ),
+        pytest.param(
+            'echo "a `gh x` b"',
+            [["gh", "x"], ["echo", "a `gh x` b"]],
+            id="quoted-backtick",
+        ),
+        pytest.param(
+            'gh pr create --body "`cat <<EOF\nb; c\nEOF\n`"',
+            [["cat"], ["gh", "pr", "create", "--body", "`cat <<EOF\n`"]],
+            id="heredoc-in-backtick",
+        ),
+        pytest.param(
+            "echo ${x:-$(gh y)} d",
+            [["gh", "y"], ["echo", "${x:-$(gh y)}", "d"]],
+            id="substitution-in-parameter",
+        ),
+        pytest.param(
+            "echo ${x:-`gh y`}",
+            [["gh", "y"], ["echo", "${x:-`gh y`}"]],
+            id="backtick-in-parameter",
+        ),
+        pytest.param(
+            "echo ${x:-$(cat <<EOF\nb }\nEOF\n)}",
+            [["cat"], ["echo", "${x:-$(cat <<EOF\n)}"]],
+            id="heredoc-in-parameter",
+        ),
+        pytest.param(
+            "echo ${x:-${y:-$(gh z)}}",
+            [["gh", "z"], ["echo", "${x:-${y:-$(gh z)}}"]],
+            id="nested-parameter",
+        ),
+        pytest.param('echo "\\`gh x\\`"', [["echo", "`gh x`"]], id="escaped-backtick"),
+        pytest.param("echo `b", [], id="unterminated-backtick"),
+        pytest.param(
+            "echo `x # y`\ngh z",
+            [["x"], ["echo", "`x # y`"], ["gh", "z"]],
+            id="comment-in-backtick",
+        ),
+        pytest.param(
+            "echo `echo \\`gh y\\``",
+            [["gh", "y"], ["echo", "`gh y`"], ["echo", "`echo `gh y``"]],
+            id="nested-backtick",
+        ),
+        pytest.param(
+            'echo "`echo \\"q\\"`"',
+            [["echo", "q"], ["echo", '`echo "q"`']],
+            id="quote-escaped-in-backtick",
+        ),
+        pytest.param(
+            "echo ${x:-'}'} ${y:-\"}\"}; d",
+            [["echo", "${x:-'}'}", '${y:-"}"}'], ["d"]],
+            id="quoted-brace-in-parameter",
+        ),
+        pytest.param(
+            "echo ${x:-'$(gh y)'}",
+            [["echo", "${x:-'$(gh y)'}"]],
+            id="single-quoted-in-parameter",
+        ),
+        pytest.param(
+            "echo \"${x:-'$(gh y)'}\"",
+            [["gh", "y"], ["echo", "${x:-'$(gh y)'}"]],
+            id="single-quote-literal-in-quoted-parameter",
+        ),
+        pytest.param("echo ${x; d", [], id="unterminated-parameter"),
+    ],
+)
+def test_backticks_and_substitutions_inside_parameters_are_descended(cmd, want):
+    assert commands(cmd) == want
+
+
 # #7449
 @pytest.mark.parametrize(
     ("cmd", "want"),
@@ -116,6 +192,11 @@ def test_a_command_line_splits_into_the_simple_commands_bash_runs(cmd, want):
         ),
         pytest.param("echo b <<< c", [], id="here-string"),
         pytest.param("cat <<E\nb\nE\necho 'open", [], id="unterminated-quote"),
+        pytest.param(
+            'gh pr create --body "`cat <<EOF\nb\nEOF\n`"', ["b\n"], id="in-backtick"
+        ),
+        pytest.param("echo ${x:-$(cat <<EOF\nb\nEOF\n)}", ["b\n"], id="in-parameter"),
+        pytest.param("x=`cat <<E\nb\nE`; d", ["b\n"], id="closed-by-backtick"),
     ],
 )
 def test_heredoc_bodies_are_handed_back_in_order(cmd, want):

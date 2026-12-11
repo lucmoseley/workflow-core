@@ -99,6 +99,11 @@ describe("conditionsRefusal (#7409)", () => {
 		expect(refuse(pass("`FAIL plan.test.ts:12 expected 3`"))).toBe("");
 	});
 
+	it("reads no item inside a fence an item line opens (#7575)", () => {
+		const comment = `**Conditions:**\n- \`\`\`\n- "Not his words at all" — \`ok\`\n\`\`\`\n`;
+		expect(refuse(comment)).not.toContain("Not his words at all");
+	});
+
 	it("takes a fenced block under a line as its output, and an indented line as its evidence", () => {
 		const comment = `**Conditions:**\n- "Please actually fix it this time" — the suite:\n\n\`\`\`\n3 passed\n\`\`\`\n\n- "Add a towel line, and verify it works via computer use" —\n  unmet — not run\n`;
 		expect(refuse(comment)).toBe("");

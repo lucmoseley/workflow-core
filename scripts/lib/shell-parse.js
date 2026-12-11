@@ -4449,17 +4449,23 @@ function settleWord(word, scope, mode = "split") {
  * @property {(words?: string[], cwd?: string, opts?: TargetOpts) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
- * @property {(word: string, mode: ScriptWordMode) => string | null} settleScriptWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
- * @property {() => ScriptLaunch} shellLaunch
- * @property {(run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars} childScope
+ * @property {(run: CommandRun) => boolean} readsScript
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
  * @property {() => string[]} chained
  * @property {ScriptNest | null} nest
  * @property {boolean} keyword - #7357
  * @property {AliasBindings} aliases
+ */
+
+/**
+ * @typedef {Command & {
+ *   settleScriptWord: (word: string, mode: ScriptWordMode) => string | null,
+ *   shellLaunch: () => ScriptLaunch,
+ *   childScope: (run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars,
+ * }} WalkedCommand
  */
 
 /**
@@ -5496,7 +5502,7 @@ function trackGitEnv(walk, { words, wi, ran, assignStart, assignEnd }, segIdx) {
 		markRepoVarsUnread(walk, words, false);
 }
 
-/** @typedef {Pick<Command, "spans" | "settleWord" | "settleScriptWord">} Settlers */
+/** @typedef {Pick<WalkedCommand, "spans" | "settleWord" | "settleScriptWord">} Settlers */
 
 /** @param {Scope} scope @returns {Settlers} */
 const buildSettlers = (scope) => ({
@@ -6251,7 +6257,7 @@ function walkNest(parsed, fn, ports, within) {
 			/** @param {string} cwd */
 			const at = (cwd) => (/** @type {string} */ word) =>
 				absoluteIn(cwd, word, scope);
-			/** @type {Command} */
+			/** @type {WalkedCommand} */
 			const cmd = {
 				segment,
 				segIdx,
@@ -6286,6 +6292,8 @@ function walkNest(parsed, fn, ports, within) {
 				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
+				readsScript: (run) =>
+					runScripts(run, cmd).some((script) => script.text !== null),
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
 					lastpipeEnv: isLastpipeEnvOn(),
@@ -6320,7 +6328,7 @@ function walkNest(parsed, fn, ports, within) {
 }
 
 /**
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
  * @param {Parsed} parsed
@@ -6347,7 +6355,7 @@ const nestOf = (within, words, spans) =>
 
 /**
  * #7344
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
  * @param {Parsed} parsed
@@ -9334,7 +9342,7 @@ function hasDefinitionAt(parsed, segIdx) {
  * @property {FoundSpan[]} bodies
  */
 
-/** @typedef {{ name: string, at: number, end: number }} Definition */
+/** @typedef {{ name: string, at: number, end: number, opensBefore: number }} Definition */
 
 /** @type {WeakMap<Parsed, ShellDefinitions>} */
 const shellDefinitionsMemo = new WeakMap();
@@ -9351,6 +9359,10 @@ function shellDefinitions(parsed) {
 			name: definition.name,
 			at,
 			end: definitionEnd(parsed, at, definition),
+			opensBefore:
+				definition.form === "keyword"
+					? definition.opensBefore
+					: Number.POSITIVE_INFINITY,
 		})),
 	);
 	const holdsFirst = parsed.segments.map((segment) =>
@@ -9402,7 +9414,7 @@ function shellDefinitions(parsed) {
 			return;
 		const owner = defs.slice(0, k).findLast(({ end }) => end >= def.at);
 		if (!owner) out.shellLevelDefs.set(def.at, def.name);
-		else if (!isInSubshell(parsed, owner, def.at)) {
+		else if (!isInSubshell(parsed, owner, def)) {
 			const names = out.bodyDefs.get(owner.name) ?? [];
 			out.bodyDefs.set(owner.name, [...names, def.name]);
 		}
@@ -9410,6 +9422,29 @@ function shellDefinitions(parsed) {
 	shellDefinitionsMemo.set(parsed, out);
 	return out;
 }
+
+/**
+ * #7520
+ * @param {Parsed} parsed @param {Definition} owner @param {Definition} def
+ */
+const isInCoproc = (parsed, owner, def) =>
+	extglobReadings(parsed).every((extglobOn) =>
+		(compoundSpans(parsed, extglobOn) ?? []).some(
+			({ from, to, coproc }) =>
+				coproc &&
+				owner.at < from &&
+				(from < def.at ||
+					(from === def.at && isCoprocOpenedBefore(parsed, def))) &&
+				def.end <= to &&
+				to <= owner.end,
+		),
+	);
+
+/** @param {Parsed} parsed @param {Definition} def */
+const isCoprocOpenedBefore = ({ segments }, { at, opensBefore }) =>
+	[...compoundWords(segmentAt(segments, at)).coprocs].some(
+		(n) => n < opensBefore,
+	);
 
 /** @type {WeakMap<Parsed, Compound[][]>} */
 const runApartMemo = new WeakMap();
@@ -9588,16 +9623,20 @@ const isSubshellOpen = (before) =>
 /**
  * @param {Parsed} parsed
  * @param {Definition} owner
- * @param {number} at
+ * @param {Definition} def
  */
-function isInSubshell(parsed, owner, at) {
+function isInSubshell(parsed, owner, def) {
 	const { segments } = parsed;
-	return scopeMarks(parsed).some((mark, i) => {
-		if (i <= owner.at || i >= at || mark !== "open") return false;
-		if (!isSubshellOpen(textBefore(segments, i))) return false;
-		const close = closingBracket(parsed, i);
-		return close >= at && close <= owner.end;
-	});
+	const { at } = def;
+	return (
+		isInCoproc(parsed, owner, def) ||
+		scopeMarks(parsed).some((mark, i) => {
+			if (i <= owner.at || i >= at || mark !== "open") return false;
+			if (!isSubshellOpen(textBefore(segments, i))) return false;
+			const close = closingBracket(parsed, i);
+			return close >= at && close <= owner.end;
+		})
+	);
 }
 
 /**
@@ -14018,7 +14057,7 @@ const NOT_IN_VARIABLE = Symbol("not in a variable");
 
 /**
  * @param {Launched} launched
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @returns {ScriptRead | typeof NOT_IN_VARIABLE}
  */
 function scriptInVariable(launched, cmd) {
@@ -14049,7 +14088,7 @@ function scriptInVariable(launched, cmd) {
  * #6840
  * @param {Launched} launched
  * @param {CommandRun} run
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @returns {RunScript[]}
  */
 function firstRunScript(launched, run, cmd) {
@@ -14075,7 +14114,7 @@ const isScriptRead = (read) => typeof read !== "symbol";
 /**
  * #6828, #6904, #7008
  * @param {CommandRun} run
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
@@ -14112,7 +14151,7 @@ function runScripts(run, cmd) {
 
 /**
  * #7556
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @returns {RunScript[]}
  */
 function aliasScripts(cmd) {
@@ -14186,7 +14225,7 @@ function buildRunContext(run, cmd) {
 /**
  * #7346
  * @param {CommandRun} run
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @param {ReturnType<typeof buildRunContext>} [context]
  * @returns {RunScript[]}
  */
@@ -14245,7 +14284,6 @@ module.exports = {
 	wrapperScript,
 	gitWords,
 	ghWords,
-	runScripts,
 	settledWordText,
 	evalText,
 	literalSettlers,

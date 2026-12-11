@@ -729,7 +729,8 @@ function inputReaders(snap, rels, entriesOf) {
 
 /**
  * @typedef {{ digest: string, verdictKey: string, payloads: unknown }} AnchorRow
- * @typedef {{ rel: string, moved?: { sha: string, payloads: string[] } }} ExpiredRow
+ * @typedef {{ sha: string, payloads: string[] }} MovedAt
+ * @typedef {{ rel: string, moved?: MovedAt }} ExpiredRow
  * @typedef {{ sha: string, before: Snapshot, quiet: string[] }} QuietCommit
  */
 
@@ -909,27 +910,27 @@ function splitByDigest(commits) {
  * @param {Record<string, AnchorRow>} guards
  * @param {QuietCommit[]} commits
  * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
- * @returns {Map<string, { sha: string, payloads: string[] }>}
+ * @returns {Map<string, MovedAt>}
  */
 function readRowsMovedOrNone(root, guards, commits, opts) {
 	try {
 		return readRowsMoved(root, guards, commits, opts);
 	} catch (e) {
-		if (opts.skip.size === 0) throw e;
+		if (opts.skip.size === 0 || !(e instanceof replayLib().PayloadFault))
+			throw e;
 		return new Map();
 	}
 }
 
 /**
- * #7477
  * @param {string} root
  * @param {Record<string, AnchorRow>} guards
  * @param {QuietCommit[]} commits
  * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
- * @returns {Map<string, { sha: string, payloads: string[] }>}
+ * @returns {Map<string, MovedAt>}
  */
 function readRowsMoved(root, guards, commits, { skip, ceiling }) {
-	/** @type {Map<string, { sha: string, payloads: string[] }>} */
+	/** @type {Map<string, MovedAt>} */
 	const moved = new Map();
 	for (const { sha, before, quiet } of commits) {
 		const was = readAnchorRowsAt(before);
@@ -939,6 +940,7 @@ function readRowsMoved(root, guards, commits, { skip, ceiling }) {
 				(rel) =>
 					!skip.has(rel) &&
 					!moved.has(rel) &&
+					// #7477
 					was[rel]?.verdictKey === guards[rel]?.verdictKey,
 			),
 		);
