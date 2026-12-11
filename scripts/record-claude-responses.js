@@ -188,11 +188,10 @@ async function resumeRemoved(sessionId, original) {
 		(rec) => rec?.state !== "working",
 		"still working",
 	);
-	for (const cmd of ["stop", "rm"]) {
-		const r = claude([cmd, original]);
-		if (r.status !== 0)
-			throw new Error(`could not ${cmd} ${original}: ${r.stderr.trim()}`);
-	}
+	await stop(original);
+	const removed = claude(["rm", original]);
+	if (removed.status !== 0)
+		throw new Error(`could not rm ${original}: ${removed.stderr.trim()}`);
 	const r = resume(sessionId, original, false, [
 		"--name",
 		OWN_ID_NAME,
