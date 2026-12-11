@@ -1364,11 +1364,22 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		return {
 			okLine: `${rev} left every guard the census measured as anchored.`,
 		};
-	if (expired > 0)
-		return { noun: "census row this commit expired", count: expired };
-	return unchecked.length > 0
-		? { noun: "census row this commit left unchecked", count: unchecked.length }
-		: { noun: "census record this commit left stale", count: 1 };
+	return touchedTally(expired, unchecked.length);
+}
+
+/**
+ * @param {number} expired
+ * @param {number} unchecked
+ */
+function touchedTally(expired, unchecked) {
+	const count = expired + unchecked;
+	if (count === 0)
+		return { noun: "census record this commit left stale", count: 1 };
+	/** @type {string[]} */
+	const what = [];
+	if (expired > 0) what.push("expired");
+	if (unchecked > 0) what.push("left unchecked");
+	return { noun: `census row this commit ${what.join(" or ")}`, count };
 }
 
 /**
