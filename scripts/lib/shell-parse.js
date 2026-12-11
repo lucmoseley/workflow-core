@@ -11187,10 +11187,10 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 	const floor = ownRun
 		? enclosing
 				.filter(
-					({ from, opener, body }) =>
-						opener === "(" ||
-						LOOP_OPENERS.has(opener) ||
-						(opener === "{" && isDefinedBody(parsed, from, body)),
+					(span) =>
+						span.opener === "(" ||
+						LOOP_OPENERS.has(span.opener) ||
+						(span.opener === "{" && isDefinedBody(parsed, groups, span)),
 				)
 				.reduce(
 					(/** @type {Compound | null} */ inner, span) =>
@@ -11202,12 +11202,13 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 					null,
 				)
 		: null;
-	return enclosing.every(({ from, to, opener, body }) => {
+	return enclosing.every((span) => {
+		const { from, to, opener } = span;
 		if (floor !== null && from <= floor.from && to >= floor.to) return true;
 		if (opener !== "{") return false;
 		const before = joinAt(parsed.joins, from);
 		return (
-			!isDefinedBody(parsed, from, body) &&
+			!isDefinedBody(parsed, groups, span) &&
 			!isInList(before) &&
 			joinAfter(parsed, to) !== JOIN.PIPE &&
 			!isListBackgroundedUnder(parsed, to, extglobOn)
@@ -11215,9 +11216,13 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 	});
 }
 
-/** @param {Parsed} parsed @param {number} from @param {boolean} body */
-function isDefinedBody(parsed, from, body) {
+/**
+ * @param {Parsed} parsed @param {Compound[]} groups
+ * @param {Compound} span
+ */
+function isDefinedBody(parsed, groups, { from, to, body }) {
 	if (body) return true;
+	if (groups.some((g) => g.from === from && g.to > to)) return false;
 	const before = joinAt(parsed.joins, from);
 	if (before !== JOIN.NONE && before !== JOIN.AFTER_CLOSE) return false;
 	let prev = prevInList(parsed, from);
