@@ -1,7 +1,7 @@
 const fs = require("node:fs");
-const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { builtinModules } = require("node:module");
+const { caught } = require("./caught.js");
 const { exemptHint } = require("./exempt-markers.js");
 const { ENTRY, renderAt } = require("./plugin-hooks-render.js");
 const {
@@ -705,7 +705,7 @@ function writeManifest(root, out) {
 	if (read.state === "absent") return;
 	if (read.state === "unreadable") throw read.error;
 	const engines = asObject(JSON.parse(read.data))?.engines;
-	writeFileAtomic(
+	fs.writeFileSync(
 		path.join(out, ENGINES),
 		`${JSON.stringify({ engines }, null, "\t")}\n`,
 	);
@@ -716,9 +716,15 @@ function writeManifest(root, out) {
  * @param {string} out
  */
 function buildTree(root, out) {
-	if (fs.existsSync(out)) throw new Error(`${out} already exists`);
 	const hooks = renderAt(root);
-	fs.mkdirSync(out, { recursive: true });
+	fs.mkdirSync(path.dirname(out), { recursive: true });
+	try {
+		fs.mkdirSync(out);
+	} catch (err) {
+		if (caught(err).code === "EEXIST")
+			throw new Error(`${out} already exists`, { cause: err });
+		throw err;
+	}
 	try {
 		/** @type {string[]} */
 		const faults = [];

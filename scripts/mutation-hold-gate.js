@@ -738,7 +738,7 @@ function seedCache(cache, copy, voice) {
 		);
 	if (got.state !== "read") return null;
 	try {
-		fs.writeFileSync(copy, got.data);
+		writeFileAtomic(copy, got.data);
 	} catch (e) {
 		writeFd(
 			2,
@@ -811,7 +811,7 @@ function runStryker({ root, work, mutate, tree, voice }) {
 		concurrency: CONCURRENCY,
 		thresholds: { high: 0, low: 0, break: null },
 	};
-	fs.writeFileSync(
+	writeFileAtomic(
 		configPath,
 		buildWrapperConfig(readHostConfig(tree), controlled),
 	);
