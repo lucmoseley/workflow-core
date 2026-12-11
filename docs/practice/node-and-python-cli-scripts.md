@@ -134,6 +134,15 @@ Researched: 2026-12-11 for this section.
 - A writer without `O_APPEND` keeps its old offset across a truncate ("The file offset is not changed"), and its next write leaves a gap that "reads as null bytes". man7.org/linux/man-pages/man2/truncate.2.html [standard or field body]
 - Thus: keep the newest bytes, cut at a newline, rewrite them at offset 0 and `ftruncate` to their length; stat first and read only an over-cap file. Lines appended between the read and the truncate are lost, the same window copytruncate names. `scripts/lib/log-trim.mts`, #7438.
 
+## Killing a child at its timeout
+
+Researched: 2026-12-11 for this section.
+
+- The convention is TERM, a grace period, then KILL: coreutils `timeout -k` sends KILL "if the monitored command is still running" after the first signal, because TERM can be caught or ignored. gnu.org/software/coreutils/manual/html_node/timeout-invocation.html [standard or field body]
+- Git removes its lock files on a catchable signal through its signal and atexit handlers. SIGKILL cannot be caught, so a killed git can leave `index.lock` behind. lore.kernel.org git list threads on lockfile cleanup in signal handlers [named expert]; issues.jenkins.io/browse/JENKINS-12513, one adopter [unverified]
+- Node's `spawnSync`, `execFileSync`, and `execFile`/`spawn` with a `timeout` send one `killSignal` (default SIGTERM) and never escalate; the sync forms block until the child exits. nodejs.org/api/child_process.html [standard or field body]. Measured here: a child running `trap "" TERM; sleep 6` held a 500 ms `spawnSync` for 6 s under SIGTERM and for 0.5 s under SIGKILL (#7682).
+- Thus, where a sync spawn must meet a deadline, SIGKILL is the only signal that bounds it, and a stale lock is the price. The git seam pays it: `gitSpawnOptions` and resolve-core's `readGitRoots` send SIGKILL whenever a timeout is set, a caller's own `killSignal` kept (#7682). An async spawn can escalate with its own timer.
+
 ## A caught condition on the normal path versus a fault
 
 - Python style catches the expected case: EAFP "assumes the existence of valid keys or attributes and catches exceptions if the assumption proves false". docs.python.org/3/glossary.html §EAFP [standard or field body]
