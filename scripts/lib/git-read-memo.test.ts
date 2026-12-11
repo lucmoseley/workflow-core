@@ -199,7 +199,7 @@ describe("one memo's reads", () => {
 	});
 
 	it.each([
-		["an option a replay would drop", { killSignal: "SIGKILL" }],
+		["an option a replay would drop", { windowsHide: true }],
 		["an inherited stdin", { stdio: ["inherit", "pipe", "pipe"] }],
 	])("leaves a read with %s to its own spawn", (_, extra) => {
 		loggingGit();
@@ -332,6 +332,28 @@ describe("a replay answers as the caller's own spawn would", () => {
 				expect(b).toEqual(a);
 				expect(c).toMatchObject({ ok: false, isUnrun: true });
 				expect(hits()).toBe(1);
+			},
+			LOADED_CASE_MS,
+		);
+
+		it(
+			"kills a timed-out read that ignores SIGTERM with SIGKILL, as its own spawn would (#7682)",
+			() => {
+				vi.stubEnv(
+					"WFC_GIT",
+					writeFaultyGit(
+						{ all: true },
+						{ script: `trap "" TERM\nexec sleep ${HANG_S}` },
+						{ under: dir },
+					).git,
+				);
+				const r = withGitReadMemo(() =>
+					spawnGitSync(["rev-parse", "HEAD"], {
+						cwd: repo,
+						timeout: SHORT_WAIT_MS,
+					}),
+				);
+				expect(r.signal).toBe("SIGKILL");
 			},
 			LOADED_CASE_MS,
 		);
