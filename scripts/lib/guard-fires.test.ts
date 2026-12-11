@@ -661,6 +661,16 @@ describe("transcriptMatches — the regex route", () => {
 		).toHaveLength(1);
 	});
 
+	it("tries the pattern on each string with the cut text removed", () => {
+		const text = [
+			said("u1", At, '{"pattern":"BOOM"}\nquiet'),
+			said("u2", At, '{"pattern":"BOOM"}\nBOOM'),
+		].join("\n");
+		expect(
+			transcriptMatches(text, /BOOM/, "main", { cut: /^.*"pattern".*$/gm }),
+		).toHaveLength(1);
+	});
+
 	const typed = (uuid: string, content: string, extra: object = {}) =>
 		line({ type: "user", uuid, timestamp: At, message: { content }, ...extra });
 

@@ -760,6 +760,24 @@ describe("measure-outcome-review.js", () => {
 		expect(outcome(out)).toMatchObject({ sessions: 3, observed: 1 });
 	});
 
+	it("counts no read of a signature record whose pattern matches itself, only the fault (#7542)", () => {
+		const f = scratch();
+		baselineOfOne(f);
+		fixedFinding(f);
+		afterFix(f, 1, 0);
+		const row = `{"issue":"${TRACKER}#1","signature":${JSON.stringify(SIG)},"prediction":"no BOOM"}`;
+		f.session("a-log", FIXED + 2, 3, {
+			word: `     3\t${row}\n+${row}\n${row.slice(0, 60)}`,
+		});
+		f.session("a-live", FIXED + 3, 1, { word: `${row}\nBOOM` });
+		const { out } = f.run();
+		expect(outcome(out)).toMatchObject({
+			sessions: 3,
+			observed: 1,
+			expected: 3,
+		});
+	});
+
 	it("grows the window until the baseline predicts 3", () => {
 		const f = scratch();
 		for (const [i, day] of [21, 23, 25, 27].entries())
