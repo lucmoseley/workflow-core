@@ -56,13 +56,17 @@ function instantOf(value: string, now: number): number | null {
 		const n = Number(days[1]);
 		return n > 0 ? bounded(now - n * DAY_MS) : null;
 	}
+	return dateOrTimeOf(value);
+}
+
+function dateOrTimeOf(value: string): number | null {
 	const date = DATE_RE.exec(value);
 	if (date) return utcDay(Number(date[1]), Number(date[2]), Number(date[3]));
 	return timeOf(value);
 }
 
 export const parseInstant = (stamp: unknown): number | null =>
-	typeof stamp === "string" ? timeOf(stamp) : null;
+	typeof stamp === "string" ? dateOrTimeOf(stamp) : null;
 
 const iso = (t: number): string => new Date(t).toISOString();
 

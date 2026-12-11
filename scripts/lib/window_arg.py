@@ -75,6 +75,10 @@ def instant_of(value: str, now: datetime) -> datetime | None:
         return (
             now - timedelta(days=n) if n > 0 and _at(_ms_of(now) - n * DAY_MS) else None
         )
+    return _date_or_time_of(value)
+
+
+def _date_or_time_of(value: str) -> datetime | None:
     if date := DATE_RE.fullmatch(value):
         return _at(_utc_day(date[1], date[2], date[3]))
     return _time_of(value)
@@ -120,4 +124,4 @@ def parse_window(
 
 
 def parse_instant(stamp: object) -> datetime | None:
-    return _time_of(stamp) if isinstance(stamp, str) else None
+    return _date_or_time_of(stamp) if isinstance(stamp, str) else None

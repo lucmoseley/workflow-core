@@ -48,6 +48,7 @@ def test_bad_default_raises():
         pytest.param(
             "2026-12-01T00:00:00.123456Z", "2026-12-01T00:00:00.123Z", id="fraction"
         ),
+        pytest.param("2026-12-01", "2026-12-01T00:00:00.000Z", id="date"),
         pytest.param("2026-12-01T00:00:00", None, id="zoneless"),
         pytest.param("garbage", None, id="garbage"),
         pytest.param(None, None, id="absent"),
