@@ -30,7 +30,11 @@ const { scriptPath } = require("./lib/script-path.js");
 const { persisting: sharedPersisting } = require("./lib/persist-mode.js");
 const { fromEnv, reportOwner } = require("./lib/session-id.js");
 const { DEGRADED, openedRecord, reap } = require("./lib/reaper.js");
-const { readLedger, updateLedger } = require("./lib/keyed-ledger.mts");
+const {
+	closeLedgerRow,
+	readLedger,
+	updateLedger,
+} = require("./lib/keyed-ledger.mts");
 const { journalReapedJobs } = require("./lib/reaped-jobs.js");
 
 const CHECKER = "reap-finished-sessions";
@@ -109,8 +113,8 @@ const buildRunLedger = () => ({
 });
 
 /** @param {RunRecord} record */
-const writeRuns = (record) => {
-	updateLedger(buildRunLedger(), () => record);
+const closeRun = (record) => {
+	closeLedgerRow(buildRunLedger(), record);
 };
 
 /**
@@ -284,7 +288,7 @@ function main(argv) {
 			isDirty: claimDirty,
 			runs,
 			startedAt,
-			recordRun: writeRuns,
+			recordRun: closeRun,
 			recordStopped: journalReapedJobs,
 			log: notify
 				? (/** @type {string} */ line) => lines.push(line)

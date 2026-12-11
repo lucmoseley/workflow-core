@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Ledger, updateLedger } from "./keyed-ledger.mts";
+import { closeLedgerRow, type Ledger, updateLedger } from "./keyed-ledger.mts";
 
 interface Row {
 	key: string;
@@ -69,4 +69,58 @@ describe("updateLedger", () => {
 			expect(readRows()).toEqual({ a: { key: "a", n: 1 } });
 		},
 	);
+});
+
+describe("closeLedgerRow (#7730)", () => {
+	interface Run {
+		key: string;
+		startedAt: string;
+		finishedAt?: string;
+	}
+	const buildRunLedger = (): Ledger<Run> => ({
+		file: path.join(dir, "runs.json"),
+		isRow: (v): v is Run =>
+			typeof v === "object" && v !== null && "key" in v && "startedAt" in v,
+		keyOf: (row) => row.key,
+		mkdir: false,
+	});
+	const readRuns = () =>
+		JSON.parse(fs.readFileSync(buildRunLedger().file, "utf8")) as Record<
+			string,
+			Run
+		>;
+	const open = (startedAt: string) =>
+		updateLedger(buildRunLedger(), () => ({ key: "a", startedAt }));
+
+	it("closes the row its own open wrote", () => {
+		const mine = open("t1");
+		closeLedgerRow(buildRunLedger(), { ...mine, finishedAt: "t2" });
+		expect(readRuns().a).toEqual({
+			key: "a",
+			startedAt: "t1",
+			finishedAt: "t2",
+		});
+	});
+
+	it("leaves a newer open of the same key intact, returning it", () => {
+		const mine = open("t1");
+		const newer = open("t2");
+		expect(
+			closeLedgerRow(buildRunLedger(), { ...mine, finishedAt: "t3" }),
+		).toEqual(newer);
+		expect(readRuns().a).toEqual(newer);
+	});
+
+	it("lands the close where the row is gone", () => {
+		closeLedgerRow(buildRunLedger(), {
+			key: "a",
+			startedAt: "t1",
+			finishedAt: "t2",
+		});
+		expect(readRuns().a).toEqual({
+			key: "a",
+			startedAt: "t1",
+			finishedAt: "t2",
+		});
+	});
 });

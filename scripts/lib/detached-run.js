@@ -2,7 +2,7 @@ const path = require("node:path");
 const { configDir } = require("./config-dir.js");
 const { caught } = require("./caught.js");
 const { asObject, isOptionalString } = require("./json-shape.mts");
-const { updateLedger } = require("./keyed-ledger.mts");
+const { closeLedgerRow, updateLedger } = require("./keyed-ledger.mts");
 
 const RUN_FILE = "wfc-detached-run.json";
 
@@ -123,7 +123,7 @@ function closeRun(record, outcome) {
 		ok: outcome.ok,
 	};
 	if (outcome.error) closed.error = outcome.error;
-	updateLedger(buildRunLedger(), () => closed);
+	closeLedgerRow(buildRunLedger(), closed);
 }
 
 /**
