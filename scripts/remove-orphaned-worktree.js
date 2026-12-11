@@ -33,7 +33,6 @@ const { readOwnedByLive, treeOfKey } = require("./lib/orphan-owners.js");
 const { procRoot } = require("./lib/proc-root.mts");
 const { recordOwnAct } = require("./lib/own-acts.js");
 const { scriptPath, scriptCommand } = require("./lib/script-path.js");
-const { foldHome } = require("./lib/home-path.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
 const { worktreeLabel, worktreeOwners } = require("./lib/session-worktrees.js");
 const { releaseOwnClaim, scriptIo } = require("./lib/tracker-ops.js");
@@ -227,7 +226,7 @@ function closeFiling(ref, target) {
 	}
 	const { repo } = filing;
 	const n = String(filing.number);
-	const comment = `Removed \`${foldHome(target)}\` with \`${scriptCommand("remove-orphaned-worktree.js")}\`: its \`HEAD\` and every change in it were on \`${LANDED_REF}\`, nothing untracked stood in it, and no live process or session held it.`;
+	const comment = `Removed \`${target}\` with \`${scriptCommand("remove-orphaned-worktree.js")}\`: its \`HEAD\` and every change in it were on \`${LANDED_REF}\`, nothing untracked stood in it, and no live process or session held it.`;
 	try {
 		gh([
 			"issue",

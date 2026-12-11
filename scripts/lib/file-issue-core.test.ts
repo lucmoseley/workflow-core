@@ -121,6 +121,21 @@ describe("a contradicted label pair (#5935)", () => {
 });
 
 describe("the body", () => {
+	it("folds a home path in the body and the title before it posts them (#7474)", () => {
+		setUp();
+		const home = path.join(sb.dir, "home");
+		const args = filing(["takes:implement"]);
+		args[1] = `Probe failing in ${home}/repo`;
+		const r = run(args, {
+			stdin: `The probe of \`${home}/repo\` failed.\n`,
+			extraEnv: { HOME: home },
+		});
+		expect(r.status).toBe(0);
+		expect(readBodySeen()).toContain("The probe of `~/repo` failed.");
+		expect(readBodySeen()).not.toContain(home);
+		expect(readCreates()[0]).toContain("Probe failing in ~/repo");
+	});
+
 	it("refuses an empty body with exit 2", () => {
 		setUp();
 		const r = run(filing(["takes:implement"]), { stdin: " \n\n" });

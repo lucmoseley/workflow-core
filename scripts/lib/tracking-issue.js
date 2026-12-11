@@ -9,6 +9,7 @@ const {
 	ghIssuesWithLabel,
 } = require("./gh");
 const { asObject, labelNames, stringOrEmpty } = require("./json-shape.mts");
+const { foldPostedText } = require("./script-path.js");
 
 const issueBodyScript = () =>
 	process.env.WFC_ISSUE_BODY || path.join(__dirname, "..", "issue-body.js");
@@ -126,7 +127,7 @@ function refresh(number, wanted, { repo } = {}) {
 		"--jq",
 		".body",
 	]);
-	if (current.trim() === wanted.trim())
+	if (current.trim() === foldPostedText(wanted).trim())
 		return `#${number} is open and current.`;
 
 	const tmp = path.join(os.tmpdir(), `tracking-issue-${process.pid}.md`);
