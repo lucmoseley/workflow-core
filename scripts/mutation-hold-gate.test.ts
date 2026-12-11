@@ -1148,7 +1148,7 @@ describe("mutation-hold-gate.js — seeding the cache (#1912)", () => {
 		const spy = vi
 			.spyOn(fs, "writeFileSync")
 			.mockImplementation((p, ...rest) => {
-				if (String(p).endsWith("stryker.wfc-hold.mjs"))
+				if (String(p).includes("stryker.wfc-hold.mjs"))
 					throw new TypeError("planted");
 				return real(p, ...rest);
 			});
