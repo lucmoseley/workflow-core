@@ -258,6 +258,12 @@
 		"DEFEAT": "the host's `disabled` list naming `inject-founder-wording`; otherwise none — keyed to the prompt's wording.",
 		"TREE": "host — injects rule texts and the host root's corpus config"
 	},
+	"scripts/inject-isolation-shape.mts": {
+		"IMPLICIT": "at SubagentStart, for an agent dispatched with isolation \"worktree\" (its cwd is <project>/.claude/worktrees/agent-<agent_id>), pastes the Bash command shape the harness's worktree verifier runs: one plain command per call, no `cd … &&` prefix, Edit or Write over heredoc scripts, no loop or chain naming git, without the agent asking (#7366).",
+		"JUSTIFIED": "fail-safe — the harness refuses a compound command it cannot prove stays in the worktree, and each refusal costs a re-send; 41 such refusals across five agents of one session (#7366). Refuses nothing.",
+		"DEFEAT": "none; silent for any agent not in its own harness worktree. A payload that does not parse prints nothing and logs to the guard-error log `npm run check:guard-errors` reads.",
+		"TREE": "none — reads only the payload's cwd and agent_id"
+	},
 	"scripts/inject-job-scratch-path.mts": {
 		"IMPLICIT": "in a background job (a set, readable CLAUDE_JOB_DIR), at every SessionStart source, pastes a notice naming the preamble's job-dir tmp/ as not for scratch, the session tree's .claude/tmp/ and the -<first eight session-id characters> name ending, without the session asking (#6217).",
 		"JUSTIFIED": "fail-safe — the harness preamble sends scratch to the job dir, which the job-dir-scratch deny refuses; telling the session first spares the refused call. Refuses nothing.",
