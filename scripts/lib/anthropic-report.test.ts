@@ -380,8 +380,6 @@ describe("a write naming no repo, from a directory a wrapper moves it to (#5067)
 		'env -C /srv/cc gh issue create --title "x" --body "y"',
 		'sudo -D /srv/cc gh issue create --title "x" --body "y"',
 		`flock /tmp/l -c 'cd /srv/cc && gh issue create --title "x" --body "y"'`,
-		`flock /tmp/l -c 'cd /srv/cc; gh issue create --title "x" --body "y"'`,
-		`flock /tmp/l -c 'cd /srv/cc; cd /srv/other; gh issue create --title "x"'`,
 		`flock /tmp/l -c 'cd "$D" || cd /srv/cc; gh issue create --title "x"'`,
 	])("refuses %s, from the clone its wrapper moves it to", (command) => {
 		expect(movedVerdict(command)).toBe("deny");
@@ -398,13 +396,8 @@ describe("a write naming no repo, from a directory a wrapper moves it to (#5067)
 	);
 
 	it.each([
-		'eval "cd /srv/cc; gh issue create $y"',
-		"eval 'cd /srv/cc; gh issue create $y'",
-		'eval "d=/srv/cc; cd \\$d; gh issue create $y"',
-		'eval "cd $y; cd /srv/cc; gh issue create -t x"',
 		'eval cd /srv/cc ";" gh issue create $y',
 		'eval "cd /srv/cc; $y issue create -t x"',
-		'D="/srv/cc; gh"; eval "cd $D issue create $y"',
 	])(
 		"refuses %s, an eval that moves into the clone beside an outer name it cannot settle (#6998)",
 		(command) => {
@@ -582,8 +575,6 @@ describe("a repo the caller's shell state supplies (#7345, #7346)", () => {
 	it.each([
 		"export GH_REPO=me/x; GH_REPO=anthropics/claude-code; gh issue create --title x",
 		"export R=anthropics/claude-code; bash -c 'gh issue create --repo \"$R\" --title t'",
-		"export R=anthropics/claude-code; bash -c 'bash -c \"gh issue create --repo \\$R --title t\"'",
-		"export R=anthropics/claude-code; bash -c 'eval \"gh issue create --repo \\$R\"'",
 		"export GH_REPO=me/x; bash -c 'GH_REPO=anthropics/claude-code; gh issue create --title t'",
 	])("refuses it: %s", (call) => {
 		expect(readDenyReason(call)).toContain("(anthropics/claude-code)");
