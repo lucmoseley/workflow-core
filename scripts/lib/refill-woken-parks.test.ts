@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { IDLE_TRIES } from "./block-act.js";
 import { parkedPromptOf } from "./loop-prompts.js";
 import {
 	type Agents,
@@ -13,9 +14,10 @@ import {
 	NO_HOLD,
 	NOW,
 } from "./refill-blocks-fixture.ts";
-import { actOnWokenParks } from "./refill-woken-parks.js";
+import { actOnWokenParks } from "./refill-woken-parks.mts";
 
-const PARKED_AT = NOW - 14 * 60 * MIN;
+const HOUR = 60 * MIN;
+const PARKED_AT = NOW - 14 * HOUR;
 
 const parkedOnPermission = (over: Partial<Launch> = {}) =>
 	buildRecord({
@@ -47,7 +49,7 @@ function tick(
 		},
 		...over,
 	});
-	const out = actOnWokenParks(launches, {
+	const out = actOnWokenParks(launches, "away", {
 		agents,
 		now,
 		io,
@@ -61,11 +63,11 @@ describe("a PERMISSION-parked session woken by claude attach and left idle (#770
 		const seen = tick([parkedOnPermission()]);
 		expect(seen.typed).toEqual([]);
 		const [noted] = seen.out;
-		const later = tick([noted], { now: NOW + 5 * MIN });
+		const later = tick([noted], { now: NOW + HOUR });
 		expect(later.typed).toEqual([`p ${parkedPromptOf("PERMISSION")}`]);
 		expect(later.out[0].wokenPark).toMatchObject({
 			tries: 1,
-			typedAt: NOW + 5 * MIN,
+			typedAt: NOW + HOUR,
 		});
 		expect(
 			later.calls.some((c) => c.startsWith("comment ") && c.includes("woken")),
@@ -107,14 +109,41 @@ describe("a PERMISSION-parked session woken by claude attach and left idle (#770
 		expect(typed).toEqual([]);
 	});
 
-	it("stops typing after its tries, saying so once", () => {
+	it("stops typing after its tries, labelling it parked again once", () => {
 		const spent = parkedOnPermission({
-			wokenPark: { seenAt: NOW - 30 * MIN, tries: 2, typedAt: NOW - 10 * MIN },
+			wokenPark: {
+				seenAt: NOW - 2 * HOUR,
+				tries: IDLE_TRIES,
+				typedAt: NOW - HOUR,
+			},
 		});
-		const first = tick([spent]);
+		const labelled: (number | undefined)[] = [];
+		const relabel = {
+			labelParked: (l: Launch) => {
+				labelled.push(l.issues[0]);
+				return [];
+			},
+		};
+		const first = tick([spent], { io: relabel });
 		expect(first.typed).toEqual([]);
+		expect(labelled).toEqual([42]);
 		expect(logs(first.calls)).toHaveLength(1);
-		const again = tick(first.out);
+		const again = tick(first.out, { now: NOW + HOUR, io: relabel });
+		expect(labelled).toEqual([42]);
 		expect(logs(again.calls)).toEqual([]);
+	});
+
+	it("leaves a park attached to a lockout's hold to that hold", () => {
+		const { typed } = tick([
+			parkedOnPermission({
+				block: {
+					cause: "LOCKED_OUT",
+					since: PARKED_AT,
+					lockout: { refusal: "r", call: null },
+				},
+				wokenPark: { seenAt: NOW - HOUR, tries: 0 },
+			}),
+		]);
+		expect(typed).toEqual([]);
 	});
 });

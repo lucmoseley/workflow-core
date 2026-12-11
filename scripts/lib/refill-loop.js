@@ -62,7 +62,7 @@ const { isObject, stringMembers } = require("./json-shape.mts");
  *   relaunchedAt?: number, slotTakenAt?: number, movedAt?: number, pastSessionIds?: string[],
  *   resumeStarted?: import("./refill-blocks.js").ResumeStarted, leftListing?: true,
  *   synthetic?: import("./refill-synthetic.js").SyntheticResumes,
- *   wokenPark?: import("./refill-woken-parks.js").WokenPark,
+ *   wokenPark?: import("./refill-woken-parks.mts").WokenPark,
  *   unretired?: import("./refill-blocks.js").Unretired[],
  *   actsBefore?: Record<string, number>|typeof UNREAD}} LoopLaunch
  * @typedef {(sessionId: string, roots: string[]) =>
