@@ -1,4 +1,7 @@
 const { parseJsonlRow } = require("./jsonl.js");
+const { inWindow, parseInstant } = require("./window-arg.mts");
+
+/** @typedef {import("./window-arg.mts").Window} Window */
 
 const COMPLIANCE_RE = /incrementally|as you go|as they land|append each/i;
 
@@ -60,42 +63,26 @@ function isDispatch(block) {
 }
 
 /**
- * @param {unknown} value
- * @returns {number|null}
- */
-function toMs(value) {
-	if (typeof value !== "string") return null;
-	const ms = Date.parse(value);
-	return Number.isNaN(ms) ? null : ms;
-}
-
-/**
  * @param {{timestamp: string}} dispatch
- * @param {{since?: string, until?: string}} window
+ * @param {Window|null} window
  * @returns {boolean}
  */
-function inWindow(dispatch, window) {
-	const since = toMs(window.since);
-	const until = toMs(window.until);
-	if (since === null && until === null) return true;
-
-	const ms = toMs(dispatch.timestamp);
-	if (ms === null) return false;
-	if (since !== null && ms < since) return false;
-	if (until !== null && ms >= until) return false;
-	return true;
+function counted(dispatch, window) {
+	if (window === null) return true;
+	const ms = parseInstant(dispatch.timestamp);
+	return ms !== null && inWindow(window, ms);
 }
 
 /**
  * @param {{timestamp: string, prompt: string}[]} dispatches
- * @param {{since?: string, until?: string}} [window]
+ * @param {Window|null} [window]
  * @returns {{total: number, compliant: number, rate: number|null}}
  */
-function summarise(dispatches, window = {}) {
+function summarise(dispatches, window = null) {
 	let total = 0;
 	let compliant = 0;
 	for (const d of dispatches) {
-		if (!inWindow(d, window)) continue;
+		if (!counted(d, window)) continue;
 		total += 1;
 		if (isCompliant(d.prompt)) compliant += 1;
 	}
@@ -104,13 +91,13 @@ function summarise(dispatches, window = {}) {
 
 /**
  * @param {{timestamp: string, prompt: string}[]} dispatches
- * @param {{since?: string, until?: string}} [window]
+ * @param {Window|null} [window]
  * @returns {{day: string, total: number, compliant: number, rate: number|null}[]}
  */
-function groupByDay(dispatches, window = {}) {
+function groupByDay(dispatches, window = null) {
 	const byDay = new Map();
 	for (const d of dispatches) {
-		if (!inWindow(d, window)) continue;
+		if (!counted(d, window)) continue;
 		if (typeof d.timestamp !== "string") continue;
 		const day = d.timestamp.slice(0, 10);
 		if (!byDay.has(day)) byDay.set(day, []);

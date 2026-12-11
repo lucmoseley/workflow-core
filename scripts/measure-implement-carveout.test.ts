@@ -43,15 +43,17 @@ describe("measure-implement-carveout window", () => {
 		["--since", ["--since", "garbage"]],
 		["--until", ["--until", "garbage"]],
 		["--until", ["--since", "2026-09-01", "--until", "2026-13-45x"]],
+		["--since", ["--since", "2026-09-01T00:00:00"]],
 	])(
-		"refuses an unparseable %s, naming the flag and the value (#1521)",
+		"refuses an unparseable or zoneless %s, naming the flag and the value (#1521)",
 		(flag, args) => {
 			const r = run(...args);
 			const bad = args.at(-1);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(
-				`${flag} needs an ISO date or timestamp, not "${bad}"`,
+				`${flag} takes an RFC 3339 time with its offset`,
 			);
+			expect(r.stderr).toContain(`: ${bad}`);
 			expect(r.stdout).toBe("");
 		},
 	);
@@ -69,7 +71,7 @@ describe("measure-implement-carveout window", () => {
 	it("applies the default --since when none is given, naming it in the Window line", () => {
 		const r = run();
 		expect(r.status).toBe(0);
-		expect(r.stdout).toContain("Window: since 2026-08-25T04:48:06Z\n");
+		expect(r.stdout).toContain("Window: from 2026-08-25T04:48:06.000Z to ");
 		expect(r.stdout).toContain("/implement sessions: 1 (1 opus)");
 	});
 });

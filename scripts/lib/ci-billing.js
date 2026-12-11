@@ -409,16 +409,6 @@ function dailySeries(perDay, since, until) {
 }
 
 /**
- * @param {string} until
- * @param {Date} [now]
- */
-function clampUntil(until, now = new Date()) {
-	const last = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
-	if (until > last) return last;
-	return until;
-}
-
-/**
  * @param {string} since
  * @param {string} until
  */
@@ -461,7 +451,6 @@ function dailyMeanBand(values) {
 
 module.exports = {
 	PUSH_EVENTS,
-	clampUntil,
 	dayWindows,
 	windowSpanDays,
 	summarise,

@@ -314,6 +314,50 @@ describe("the --since/--until window", () => {
 			last: "2026-08-15T00:00:00.000Z",
 		});
 	});
+
+	it("reads --until half-open, excluding a record stamped on it", () => {
+		const r = cli(
+			root,
+			[
+				buildLostRecord("denier.sh", "tu1", "2026-09-04T23:59:59.999Z"),
+				buildLostRecord("denier.sh", "tu2", "2026-09-05T00:00:00.000Z"),
+			],
+			"--json",
+			"--until",
+			"2026-09-05",
+		);
+		expect(r.status).toBe(0);
+		expect(rowOf(r, "denier.sh").lost).toBe(1);
+	});
+
+	it("converts a +08:00 bound to UTC and compares corpus timestamps as instants", () => {
+		const r = cli(
+			root,
+			[
+				buildLostRecord("denier.sh", "tu1", "2026-08-14T15:59:59.999Z"),
+				buildLostRecord("denier.sh", "tu2", "2026-08-14T16:00:00Z"),
+			],
+			"--json",
+			"--since",
+			"2026-08-15T00:00:00+08:00",
+			"--until",
+			"2026-09-05T00:00:00Z",
+		);
+		expect(r.status).toBe(0);
+		expect(rowOf(r, "denier.sh").lost).toBe(1);
+		expect(r.json().corpus.window).toEqual({
+			since: "2026-08-14T16:00:00.000Z",
+			until: "2026-09-05T00:00:00.000Z",
+		});
+	});
+
+	it("refuses a zoneless time with the shared text, naming the flag", () => {
+		const r = cli(root, [undated], "--until", "2026-09-05T00:00:00");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"--until takes an RFC 3339 time with its offset",
+		);
+	});
 });
 
 describe("the needle registry, as a run reads it", () => {

@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // code-edges loads: ../self-plugin/hooks/hooks.json
 // code-edges loads: ../hooks/hooks.json
-import { parseSince, rows, scan } from "./count-guard-fires.js";
+import { rows, scan } from "./count-guard-fires.js";
 import { readRunningHooks } from "./lib/core-hooks.js";
 import { readManifest } from "./lib/guard-cores.js";
 import {
@@ -226,10 +226,14 @@ describe("every needle is text this repo still prints", () => {
 describe("the CLI, run as a command", () => {
 	const cliPath = path.join(ROOT, "scripts", "count-guard-fires.js");
 
-	const run = (args: string[], host?: string) => {
+	const run = (
+		args: string[],
+		host?: string,
+		extraEnv: Record<string, string> = {},
+	) => {
 		const r = runInProcess(cliPath, args, {
 			cwd: host ?? ROOT,
-			env: { ...process.env, CLAUDE_PROJECT_DIR: host ?? ROOT },
+			env: { ...process.env, CLAUDE_PROJECT_DIR: host ?? ROOT, ...extraEnv },
 		});
 		return { out: r.stdout, err: r.stderr, code: r.status };
 	};
@@ -757,7 +761,7 @@ describe("the CLI, run as a command", () => {
 			expect(err).toContain("--since needs a value");
 		});
 
-		it("refuses a spelling it cannot confidently place, rather than sorting it wrong", () => {
+		it("refuses a spelling outside the shared grammar with the shared text", () => {
 			const { err, code } = run([
 				"--dir",
 				corpus,
@@ -765,72 +769,50 @@ describe("the CLI, run as a command", () => {
 				"2026-08-22 12:00:00",
 			]);
 			expect(code).toBe(2);
-			expect(err).toContain("--since needs an ISO date");
+			expect(err).toContain("--since takes an RFC 3339 time with its offset");
 		});
 
-		it("refuses a non-UTC offset, naming --since, rather than reading it as UTC", () => {
+		it("refuses a zoneless time rather than reading it as local", () => {
 			const { err, code } = run([
 				"--dir",
 				corpus,
 				"--since",
-				"2026-08-22T00:00:00+07:00",
+				"2026-08-22T00:00:00",
 			]);
 			expect(code).toBe(2);
-			expect(err).toContain("--since must be UTC");
+			expect(err).toContain("--since takes an RFC 3339 time with its offset");
 		});
-	});
-});
 
-describe("parseSince", () => {
-	it("normalises a bare date to midnight UTC", () => {
-		expect(parseSince("2026-08-22")).toEqual({
-			ok: true,
-			since: "2026-08-22T00:00:00.000Z",
+		it("converts a +08:00 bound to its UTC instant and compares corpus timestamps as instants", () => {
+			withDenyAt("before.jsonl", "2026-08-21T15:59:59.999Z");
+			withDenyAt("edge.jsonl", "2026-08-21T16:00:00.000Z");
+			withDenyAt("after.jsonl", "2026-08-21T17:00:00Z");
+			const { out, code } = run([
+				"--dir",
+				corpus,
+				"--since",
+				"2026-08-22T00:00:00+08:00",
+				"--json",
+			]);
+			expect(code).toBe(0);
+			const parsed = JSON.parse(out);
+			expect(parsed.corpus.since).toBe("2026-08-21T16:00:00.000Z");
+			const dispatch = parsed.guards.find(
+				(g: { key: string }) => g.key === "guard-dispatch.js",
+			);
+			expect(dispatch).toMatchObject({ total: 2 });
 		});
-	});
 
-	it("accepts the corpus's own timestamp shape unchanged", () => {
-		expect(parseSince("2026-08-22T13:04:05.123Z")).toEqual({
-			ok: true,
-			since: "2026-08-22T13:04:05.123Z",
+		it("accepts <N>d as N days before now", () => {
+			withDenyAt("dated.jsonl", "2026-09-01T00:00:00.000Z");
+			const { out, code } = run(
+				["--dir", corpus, "--since", "30d", "--json"],
+				undefined,
+				{ WFC_NOW: "2026-09-10T00:00:00Z" },
+			);
+			expect(code).toBe(0);
+			expect(JSON.parse(out).corpus.since).toBe("2026-08-11T00:00:00.000Z");
 		});
-	});
-
-	it("pads a short fractional-second spelling rather than misreading its magnitude", () => {
-		expect(parseSince("2026-08-22T00:00:00.5Z")).toEqual({
-			ok: true,
-			since: "2026-08-22T00:00:00.500Z",
-		});
-	});
-
-	it("accepts a +00:00 offset as the same thing as Z", () => {
-		expect(parseSince("2026-08-22T00:00:00+00:00")).toEqual({
-			ok: true,
-			since: "2026-08-22T00:00:00.000Z",
-		});
-	});
-
-	it("refuses a non-UTC offset instead of reading it as UTC, naming --since", () => {
-		const r = parseSince("2026-08-22T00:00:00+07:00");
-		if (r.ok) throw new Error("expected --since to be refused");
-		expect(r.error).toContain("--since must be UTC");
-	});
-
-	it("refuses a date that does not exist rather than rolling it forward", () => {
-		const r = parseSince("2026-02-30");
-		if (r.ok) throw new Error("expected --since to be refused");
-		expect(r.error).toContain("not a real date/time");
-	});
-
-	it("refuses a space-separated spelling", () => {
-		const r = parseSince("2026-08-22 12:00:00");
-		if (r.ok) throw new Error("expected --since to be refused");
-		expect(r.error).toContain("--since needs an ISO date");
-	});
-
-	it("refuses basic-format and week-date spellings rather than sorting them wrong", () => {
-		expect(parseSince("20260822").ok).toBe(false);
-		expect(parseSince("2026-W35-1").ok).toBe(false);
 	});
 });
 

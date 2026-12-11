@@ -69,7 +69,7 @@ run-name: ${{ inputs.slot && format('sweep slot {0}', inputs.slot) || ' ' }}
 # Any future push-rate figure must come from git history.
 #
 # VERIFY A TRIGGER WAS NOT MISSED:
-#   node scripts/measure-ci-billing.js --since <d> --until <d> --branch all \
+#   node scripts/measure-ci-billing.js --since <d> --until <d+1> --branch all \
 #     --exclude-event pull_request
 # over a full day — on `main` the `event` split must read `schedule` near 100%
 # and `push` small, its runs all `Warm caches` in the `workflow` split;

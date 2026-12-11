@@ -43,6 +43,17 @@ Researched: 2026-10-22
 - Linux: `CLOCK_REALTIME` "is affected by discontinuous jumps in the system time"; `CLOCK_MONOTONIC` is not, and "does not count time that the system is suspended"; `CLOCK_BOOTTIME` is monotonic and does count it. So pick `CLOCK_BOOTTIME` only where suspended time must count. man7.org/linux/man-pages/man2/clock_gettime.2.html [standard or field body]
 - Python: a program timing a timeout or a duration on system time "may fail to run events at the right moment or stop the timeout too early or too late"; use `time.monotonic()`. peps.python.org/pep-0418/ [named expert]
 
+## Date and window arguments
+
+Researched: 2026-12-11 for this section.
+
+- RFC 3339: a timestamp carries its offset. "Since the interpretation of an unqualified local time zone will fail in approximately 23/24 of the globe", a zoneless time is out of the format (§4.4). `-00:00` means the time is in UTC with the local offset unknown (§4.3). §5.6 gives the grammar: `full-date "T" partial-time time-offset`, with `time-secfrac` optional. rfc-editor.org/rfc/rfc3339 [standard or field body]
+- JavaScript `Date.parse`: "When the time zone offset is absent, date-only forms are interpreted as a UTC time and date-time forms are interpreted as a local time." So a zoneless time handed straight to it moves with the machine's zone. developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse [standard or field body]
+- Python `datetime.fromisoformat` returns a naive datetime for a string with no offset, and since 3.11 accepts most ISO 8601 forms, so it neither refuses a zoneless time nor matches JavaScript's grammar. docs.python.org/3/library/datetime.html §datetime.fromisoformat [standard or field body]
+- Dijkstra, EWD831: write a range as `lower ≤ i < upper`, so adjacent ranges share a bound and neither overlap nor leave a gap. cs.utexas.edu/~EWD/transcriptions/EWD08xx/EWD831.html [named expert]
+- systemd.time(7) accepts a count with a unit suffix (`5d`) as a time span, a precedent for a relative `<N>d` bound. man7.org/linux/man-pages/man7/systemd.time.7.html [standard or field body]
+- Thus a `--since` / `--until` flag goes through `scripts/lib/window-arg.mts`, or its twin `scripts/lib/window_arg.py`, and through nothing else: an RFC 3339 time with its offset, a bare date as 00:00 UTC, or `<N>d`; any other form refused with the shared text; every window half-open; corpus timestamps compared as instants, never as strings. Both twins are tested against `scripts/lib/fixtures/window-cases.json`. #7554
+
 ## Where a CLI keeps credentials
 
 - Per-user config goes under `$XDG_CONFIG_HOME`: "If `$XDG_CONFIG_HOME` is either not set or empty, a default equal to `$HOME`/.config should be used." "All paths set in these environment variables must be absolute"; a relative one is "invalid" and ignored. A missing directory is created "with permission `0700`"; an existing one's permissions "should not be changed". specifications.freedesktop.org/basedir/latest/ [standard or field body]

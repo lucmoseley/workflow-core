@@ -3,14 +3,14 @@ import os
 import subprocess
 import sys
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 import dense_minute as d
 
-T0 = 1_800_000_000
+T0 = 1_789_948_800
 REPO = Path(__file__).resolve().parent.parent
 
 
@@ -155,7 +155,14 @@ def test_program_prints_one_line_a_minute_and_the_skip_counts(corpus):
     )
     os.utime(f, (T0 + 10, T0 + 10))
     out = subprocess.run(
-        [sys.executable, str(REPO / "scripts/dense_minute.py"), "--since", str(T0 - 1)],
+        [
+            sys.executable,
+            str(REPO / "scripts/dense_minute.py"),
+            "--since",
+            _iso(T0 - 1),
+            "--until",
+            _iso(T0 + 8),
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -165,3 +172,39 @@ def test_program_prints_one_line_a_minute_and_the_skip_counts(corpus):
     assert row["bash_n"] == 2 and row["bash_p50"] == 3.0
     assert row["bash_s"] == [2.0, 4.0]
     assert "unreadable files: 0, unparsed lines: 0" in out.stderr
+
+
+def test_program_converts_an_offset_and_reads_its_window_half_open(corpus):
+    f = corpus(
+        "s1",
+        call(1, "Bash", (T0, T0 + 2), "x") + call(2, "Bash", (T0 + 3, T0 + 7), "x"),
+    )
+    os.utime(f, (T0 + 10, T0 + 10))
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(REPO / "scripts/dense_minute.py"),
+            "--since",
+            datetime.fromtimestamp(T0 + 2, timezone(timedelta(hours=8))).isoformat(),
+            "--until",
+            _iso(T0 + 7),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=os.environ,
+    )
+    (row,) = [json.loads(line) for line in out.stdout.splitlines()]
+    assert row["bash_s"] == [2.0]
+
+
+@pytest.mark.parametrize("since", [str(T0), "2026-11-10T00:00"])
+def test_program_refuses_an_epoch_or_zoneless_since(since):
+    out = subprocess.run(
+        [sys.executable, str(REPO / "scripts/dense_minute.py"), "--since", since],
+        capture_output=True,
+        text=True,
+        env=os.environ,
+    )
+    assert out.returncode == 2
+    assert "--since takes an RFC 3339 time with its offset" in out.stderr
