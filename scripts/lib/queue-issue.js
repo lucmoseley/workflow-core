@@ -26,6 +26,7 @@ const LABELS = [URGENT_LABEL, "bug", takesLabel("implement"), "kind:ticket"];
  * @property {(n: number, body: string) => string} refresh
  * @property {(n: number, labels: string[]) => void} addLabels
  * @property {(n: number, comment: string) => void} close
+ * @typedef {{line: string, n: number}} FiledIssue
  * @typedef {object} QueueIssue
  * @property {string} title
  * @property {string} standalone
@@ -36,7 +37,7 @@ const LABELS = [URGENT_LABEL, "bug", takesLabel("implement"), "kind:ticket"];
 
 /**
  * @param {QueueIssueDeps} deps
- * @returns {(issue: QueueIssue, body: string) => string}
+ * @returns {(issue: QueueIssue, body: string) => FiledIssue}
  */
 function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
 	return ({ title, standalone, noun, subject, origin }, text) => {
@@ -45,7 +46,10 @@ function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
 		if (found !== null) {
 			const gateLines = gateLinesOf(found.body);
 			const kept = gateLines === null ? body : `${body}\n${gateLines}\n`;
-			return `${noun}: ${refresh(found.number, kept)}${relabel(found, addLabels)}`;
+			return {
+				line: `${noun}: ${refresh(found.number, kept)}${relabel(found, addLabels)}`,
+				n: found.number,
+			};
 		}
 		const args = buildScriptFilerArgv({
 			title,
@@ -54,7 +58,10 @@ function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
 			origin,
 		});
 		const ran = fileDistinctFromSimilar(args, (a) => fileIssue(a, body));
-		if (ran.status === 0) return parseFiledLine(ran.stdout).line;
+		if (ran.status === 0) {
+			const { line, n } = parseFiledLine(ran.stdout);
+			return { line, n };
+		}
 		throw new Error(
 			`file-issue refused it for ${subject}: ${parseFirstLine(ran.stderr)}`,
 		);

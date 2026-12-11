@@ -24,7 +24,7 @@ The core's own primitives, beside the base's table.
 | Job | Primitive | Exemplar | Rule | Enforcing check |
 |---|---|---|---|---|
 | Quoting a word for sh | `shellQuote` in `scripts/lib/sh-quote.mts`, or `shellQuoteAlways` there for a run spliced into a live glob word; `sp_shell_word` in `scripts/lib/script-path.sh` in shell | `scripts/guard-plugin-gap.js`, `scripts/lib/script-path.sh` | §LG1 | Standards axis criterion |
-| Writing a literal shell `${…}` into a string | `braced` in `scripts/lib/shell-braced.mts` | `scripts/check-host-root.js` | §LG21 | Standards axis criterion |
+| Splicing a computed name or word into a literal shell `${…}` in a template string | `braced` in `scripts/lib/shell-braced.mts` | `scripts/check-host-root.js` | §LG21 | Standards axis criterion |
 | Reading a file that may be absent | `readText`, `readBytes` or `readJson` in `scripts/lib/file-read.js`, answering absent, read or unreadable, a JSON parse failure unreadable; `readTail` there for a file's last N bytes; `dataOrThrow` there where an unreadable file should throw, `dataOrNull` where a read only reports; a session's tree ports' `read` in `scripts/lib/guard-host-ports.js` for a file under its tree | `scripts/lib/agent-poll-host.js` | §LG2 | Standards axis criterion |
 | Whether a path sits inside a directory | `isUnder` for a path and a set of roots spelt alike, `relativeUnder` for a root and a path wanted relative to it, in `scripts/lib/is-under.mts`; in Python, `relative_under` in `scripts/lib/is_under.py` | `scripts/lib/session-worktrees.js`, `scripts/lib/call_cost_harness.py` | §LG3 | Standards axis criterion |
 | Blocking the thread for a wait | `sleepSync` in `scripts/lib/sleep-sync.mts` | `scripts/check-kernel-stall.js` | §LG4 | Standards axis criterion |
@@ -139,7 +139,7 @@ Outside it: the machine's own `~/.claude`, shared by every seat, which `machineM
 
 **Every code kind but shell and Python.** Code that pulls the issue numbers cited as `#N` out of free prose calls `citedIssues`, `parseBareCitations` or `parseCitations` in `scripts/lib/cited-issues.js`, and a `git log --grep` for one builds its pattern with `buildBareCitationGrep` there. A hand-written `#(\d+)` regex over prose is the breach (#7392).
 
-Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line or a commit subject's `(#N)` tail.
+Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` marker line, a commit subject's `(#N)` tail or the shed ledger's `**#N, <date>` entry head in `scripts/lib/always-loaded-pool.js`.
 
 ### §LG16 · A whole-file write another process reads goes through the one atomic writer — **judgement**
 
@@ -171,11 +171,11 @@ Outside it: a regex searched over the whole command text that splits nothing, su
 
 Outside it: a split of a matcher or glob alternation, such as `scripts/lib/registrations.js`'s, and a test fixture reading a row it wrote.
 
-### §LG21 · A literal shell `${…}` is spelt through the one speller — **hard**
+### §LG21 · A literal shell `${…}` round a computed inner is spelt through the one speller — **hard**
 
-**Every code kind but shell and Python.** Code that writes a literal shell `${…}` into a template string calls `braced` in `scripts/lib/shell-braced.mts`. A local helper of its own, or an inline `` `\${${x}}` `` or `` `$\{${x}}` ``, is the breach (#7472).
+**Every code kind but shell and Python.** Code that splices a computed name or word into a literal shell `${…}` in a template string calls `braced` in `scripts/lib/shell-braced.mts`. A local helper of its own, or an inline `` `\${${x}}` `` or `` `$\{${x}}` ``, is the breach (#7472).
 
-Outside it: a regex that matches a `${…}`, such as `scripts/check-host-root.js`'s; a GitHub Actions `${{ … }}` expression or a JavaScript template written out as generated code, such as `scripts/lib/adopter-ci.js`'s; and a plain quoted string holding a `${…}`, which no template expands.
+Outside it: a regex that matches a `${…}`, such as `scripts/check-host-root.js`'s; a GitHub Actions `${{ … }}` expression or a JavaScript template written out as generated code, such as `scripts/lib/adopter-ci.js`'s; and a fixed `\${NAME}` escape.
 
 ---
 
