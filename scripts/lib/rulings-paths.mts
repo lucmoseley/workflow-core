@@ -6,7 +6,13 @@ import { markersDir } from "./marker-root.js";
 const OWED_PREFIX = ".ruling-owed-";
 export const REGISTER_REL = ".claude/rulings/register.jsonl";
 export const KEYS_REL = ".claude/rulings/keys.json";
-export const ID = /^R[1-9]\d*$/;
+// #7822
+export const ID_SOURCE = String.raw`R[1-9]\d*(?:-[1-9]\d*)?`;
+export const ID = new RegExp(`^${ID_SOURCE}$`);
+export const ID_FORM = "R<ticket>-<k> or R<n>";
+export const mintPrefix = (issue: number) => `R${issue}-`;
+export const mintedId = (issue: number, k: number) =>
+	`${mintPrefix(issue)}${k}`;
 export const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function owedStore(root?: string): string {

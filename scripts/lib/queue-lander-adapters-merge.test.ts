@@ -32,6 +32,7 @@ import {
 	stubGatedGit,
 } from "./queue-lander-adapters-testkit.ts";
 import { copyRequireClosure } from "./require-closure-testkit.ts";
+import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
 // #4485
@@ -54,6 +55,44 @@ const onBatchPass = (body: string) =>
 	`case "$*" in --gates=*) ;; *) ${body} ;; esac\n`;
 
 describe("merging a batch", () => {
+	it("merges two members that each record a ruling from one register state, conflict-free and keeping both entries (#7822)", () => {
+		const record = (rows: readonly Row[]) => () =>
+			writeRegister(work, rows, {});
+		const base = commitAt(
+			"register",
+			git(work, "rev-parse", "HEAD"),
+			record([buildEntry("R1")]),
+		);
+		const members = [
+			{
+				name: "a",
+				sha: commitAt(
+					"a",
+					base,
+					record([buildEntry("R1"), buildEntry("R10-1")]),
+				),
+				pushedAt: 1,
+			},
+			{
+				name: "b",
+				sha: commitAt(
+					"b",
+					base,
+					record([buildEntry("R1"), buildEntry("R11-1")]),
+				),
+				pushedAt: 2,
+			},
+		];
+		const sha = mergedSha(stubGatedGit().mergeMembers(base, members).result);
+		const register = git(work, "show", `${sha}:.claude/rulings/register.jsonl`);
+		expect(
+			register
+				.trim()
+				.split("\n")
+				.map((l) => JSON.parse(l).id),
+		).toEqual(["R1", "R10-1", "R11-1"]);
+	});
+
 	it("merges past a pre-commit hook it cannot execute, as git commits past one, saying no gate ran (#4545)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = ["a", "b"].map((name, i) => ({

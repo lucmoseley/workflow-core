@@ -74,7 +74,7 @@ describe("loading the register", () => {
 	);
 
 	it.each([
-		["a bad id", buildEntry("12"), "id must be R<n>"],
+		["a bad id", buildEntry("12"), "id must be R<ticket>-<k>"],
 		[
 			"a missing statement",
 			buildEntry("R1", { statement: "" }),
