@@ -274,6 +274,14 @@ ${RULE}`,
 		);
 	});
 
+	it.each([
+		"bash -c 'pip install left-pad'",
+		"eval 'pip install left-pad'",
+		"find . -exec sh -c 'pip install left-pad' \\;",
+	])("refuses the same install inside a script, %s (#7521)", (command) => {
+		expect(denial(command)).toMatch(/does not carry `--only-binary :all:`/);
+	});
+
 	it("asks nothing of PyPI before it refuses", () => {
 		expect(callsOf("pip install left-pad")).toEqual([]);
 	});
@@ -979,11 +987,7 @@ describe("its deliberate limits", () => {
 		expect(denial(command)).toMatch(/does not carry/);
 	});
 
-	it.each([
-		"sudo pip install left-pad",
-		"env pip install left-pad",
-		"sh -c 'pip install left-pad'",
-	])(
+	it.each(["sudo pip install left-pad", "env pip install left-pad"])(
 		"reads only a command's own first word, so `%s` goes unjudged",
 		(command) => {
 			expect(allows(command, { created: "404" })).toBe(true);
