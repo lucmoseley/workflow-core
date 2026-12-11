@@ -13569,6 +13569,19 @@ function evalArgsText(args, toText) {
 
 const NOT_EVAL = Symbol("not eval");
 
+/**
+ * @param {string[]} words @param {Settlers} settlers
+ * @returns {{ head: string | null, rest: string[] } | null}
+ */
+function runHead(words, settlers) {
+	const [first, ...rest] = words;
+	if (first === undefined) return null;
+	return {
+		head: settledWordText(first, settlers.spans, settlers.settleWord),
+		rest,
+	};
+}
+
 /** @param {string[]} spans @returns {Settlers} */
 const literalSettlers = (spans) => ({
 	spans,
@@ -13585,9 +13598,9 @@ const literalSettlers = (spans) => ({
  */
 function evalText({ words, launched }, settlers, opts = {}) {
 	const { spans } = settlers;
-	const [first, ...rest] = words;
-	if (first === undefined) return NOT_EVAL;
-	const head = settledWordText(first, spans, settlers.settleWord);
+	const ran = runHead(words, settlers);
+	if (ran === null) return NOT_EVAL;
+	const { head, rest } = ran;
 	if (head !== "eval")
 		return head === null && launched === null
 			? { text: null, unread: true }
@@ -13612,10 +13625,10 @@ const NO_CALLBACK = Symbol("no callback");
  */
 function mapfileCallbackText({ words }, settlers) {
 	const { spans } = settlers;
-	const [first, ...rest] = words;
-	if (first === undefined) return NO_CALLBACK;
-	const head = settledWordText(first, spans, settlers.settleWord);
-	if (head === null || !MAPFILE_NAMES.has(head)) return NO_CALLBACK;
+	const ran = runHead(words, settlers);
+	if (ran === null || ran.head === null || !MAPFILE_NAMES.has(ran.head))
+		return NO_CALLBACK;
+	const { rest } = ran;
 	const callback = mapfileCallbackAt(
 		rest.map((w) => settledWordText(w, spans, settlers.settleWord)),
 	);
@@ -13668,13 +13681,64 @@ function mapfileOption(text) {
  * @returns {ScriptRead}
  */
 function callbackRead(word, skip, settlers) {
+	const read = unreadWordRead(word, settlers);
+	return read.text === null
+		? read
+		: { text: `${read.text.slice(skip)} 0 ''`, unread: true };
+}
+
+/**
+ * @param {string} word @param {Settlers} settlers
+ * @returns {ScriptRead}
+ */
+function unreadWordRead(word, settlers) {
 	const read = readScript([word], settlers, {
 		join: joinedWords,
 		scriptFallback: (w) => literal(w, settlers.spans).text,
 	});
-	return read.text === null
-		? read
-		: { text: `${read.text.slice(skip)} 0 ''`, unread: true };
+	return read.text === null ? read : { text: read.text, unread: true };
+}
+
+const NO_TRAP_ACTION = Symbol("no trap action");
+
+/**
+ * #7548
+ * @param {Pick<CommandRun, "words">} run
+ * @param {Settlers} settlers
+ * @returns {ScriptRead | typeof NO_TRAP_ACTION}
+ */
+function trapActionText({ words }, settlers) {
+	const ran = runHead(words, settlers);
+	if (ran === null || ran.head !== "trap") return NO_TRAP_ACTION;
+	const { rest } = ran;
+	const action = trapActionAt(
+		rest.map((w) => settledWordText(w, settlers.spans, settlers.settleWord)),
+	);
+	if (action.kind === "none") return NO_TRAP_ACTION;
+	if (action.kind === "unread") return { text: null, unread: true };
+	const word = entryAt(rest, action.at, "trap action word");
+	return unreadWordRead(word, settlers);
+}
+
+/**
+ * @typedef {{ kind: "found", at: number } | { kind: "unread" } | { kind: "none" }} TrapActionAt
+ */
+
+/** @param {(string | null)[]} texts @returns {TrapActionAt} */
+function trapActionAt(texts) {
+	const [first] = texts;
+	if (first === null) {
+		if (texts.length > 2) return { kind: "found", at: 1 };
+		return texts.length > 1 ? { kind: "unread" } : { kind: "none" };
+	}
+	const at = first === "--" ? 1 : 0;
+	if (texts.length <= at + 1) return { kind: "none" };
+	const action = texts[at];
+	if (typeof action !== "string") return { kind: "unread" };
+	const option = at === 0 && action.length > 1 && action.startsWith("-");
+	return option || action === "" || action === "-" || /^\d+$/.test(action)
+		? { kind: "none" }
+		: { kind: "found", at };
 }
 
 /**
@@ -13788,6 +13852,7 @@ function runScripts(run, cmd) {
 	const sameShell = [
 		evalText(run, cmd, { keepUnsettled: true }),
 		mapfileCallbackText(run, cmd),
+		trapActionText(run, cmd),
 	].filter(isScriptRead);
 	const context = buildRunContext(run, cmd);
 	const shellLaunch = () => run.launched?.innermost ?? cmd.shellLaunch();
