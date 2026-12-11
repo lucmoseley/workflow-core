@@ -75,6 +75,8 @@ const iso = (t) => new Date(t).toISOString();
  * @typedef {{carries: boolean} | {unread: string}} Carry
  */
 
+const { TAG_RE } = require("./lib/release-tag-shape.mts");
+
 const releaseTags = () => require("./lib/release-tags.js");
 
 /**
@@ -105,7 +107,6 @@ function buildTagCarrier(core, sha) {
  * @returns {(code: string) => boolean}
  */
 function buildCodeCarrier(core, sha, carry) {
-	const { TAG_RE } = releaseTags();
 	/** @type {Map<string, boolean>} */
 	const seen = new Map();
 	return (code) => {

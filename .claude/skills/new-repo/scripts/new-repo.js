@@ -66,7 +66,7 @@ const {
 	UNFILLED_DESTINATION,
 } = require("../../../../scripts/lib/issue-gate.js");
 const { shellQuote } = require("../../../../scripts/lib/sh-quote.mts");
-const { newestTag } = require("../../../../scripts/lib/release-tags.js");
+const { newestTag } = require("../../../../scripts/lib/release-tag-shape.mts");
 const {
 	TRACKER_SHAPE,
 	UPSTREAM_CODE_REPO,

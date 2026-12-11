@@ -37,9 +37,9 @@ const { SIGNATURE_LABEL } = require("./signature-label");
 const { canonicalJson } = require("./canonical-json");
 const { parseCauseShas } = require("./cause-line");
 const { SHA_SHAPE } = require("./git.js");
-const { RENDERED_FROM, sortedReleaseTags } = require("./release-tags.js");
+const { RENDERED_FROM, sortedReleaseTags } = require("./release-tag-shape.mts");
 const { compareVersions, parseTag } = require("./compare-versions.js");
-const { readJson } = require("./file-read.js");
+const { readJson, readText } = require("./file-read.js");
 
 const DAY_MS = 86_400_000;
 // guess, #4796
@@ -263,27 +263,24 @@ function kindOf(paths) {
 function buildReadPathsKind(reader, codeRepo, failures) {
 	/** @type {Map<string, PathsRead>} */
 	const seen = new Map();
-	return (c) => {
-		const known = seen.get(c.sha);
-		if (known !== undefined) return known;
-		const paths = readOrWhy(
-			`${codeRepo} ${c.sha.slice(0, 9)}'s paths unread`,
-			() =>
-				reader
-					.run([
-						"api",
-						`repos/${codeRepo}/commits/${c.sha}`,
-						"--jq",
-						".files[].filename",
-					])
-					.split("\n")
-					.filter(Boolean),
-			failures,
-		);
-		const kind = typeof paths === "string" ? { unread: paths } : kindOf(paths);
-		seen.set(c.sha, kind);
-		return kind;
-	};
+	return (c) =>
+		cachedRead(seen, c.sha, () => {
+			const paths = readOrWhy(
+				`${codeRepo} ${c.sha.slice(0, 9)}'s paths unread`,
+				() =>
+					reader
+						.run([
+							"api",
+							`repos/${codeRepo}/commits/${c.sha}`,
+							"--jq",
+							".files[].filename",
+						])
+						.split("\n")
+						.filter(Boolean),
+				failures,
+			);
+			return typeof paths === "string" ? { unread: paths } : kindOf(paths);
+		});
 }
 
 /**
@@ -929,16 +926,16 @@ function buildReadInstalledRelease(failures) {
 	const seen = new Map();
 	return (file, plugin) =>
 		cachedRead(seen, `${plugin} ${file}`, () => {
-			let text;
-			try {
-				text = fs.readFileSync(file, "utf8");
-			} catch (e) {
-				failures.push(`transcript unreadable: ${file} ${unreadable(e)}`);
+			const got = readText(file);
+			if (got.state !== "read") {
+				failures.push(
+					`transcript unreadable: ${file} (${got.state === "absent" ? "absent" : got.message})`,
+				);
 				return null;
 			}
 			const m = new RegExp(
 				`plugins/cache/[^/\\s"'\\\\]+/${escapeRe(plugin)}/(\\d+\\.\\d+\\.\\d+)/`,
-			).exec(text);
+			).exec(got.data);
 			return m?.[1] ? parseTag(m[1]) : null;
 		});
 }
