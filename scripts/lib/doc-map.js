@@ -203,8 +203,7 @@ function buildSidecarClassText(entry) {
  * @param {Set<string>} registered
  */
 function registerRowPath(line, registered) {
-	if (!line.startsWith("|")) return null;
-	const cell = tableRowCells(line)[PATH_CELL] || "";
+	const cell = registerRowCells(line)[PATH_CELL] || "";
 	for (const m of cell.matchAll(BACKTICKED)) {
 		const token = requiredGroup(m, 1, BACKTICKED).trim();
 		if (registered.has(token)) return token;

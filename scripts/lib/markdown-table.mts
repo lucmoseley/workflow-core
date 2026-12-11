@@ -1,5 +1,3 @@
-// A cell holds a literal pipe as `\|` (GFM tables: https://github.github.com/gfm/#tables-extension-).
-
 export function escapeTableCell(s: string): string {
 	return s.replace(/[\\|]/g, "\\$&");
 }
@@ -13,6 +11,7 @@ export function tableRowCells(line: string): string[] {
 		const ch = row[i];
 		const next = row[i + 1];
 		endsOnPipe = false;
+		// A cell holds a literal pipe as `\|` (GFM tables: https://github.github.com/gfm/#tables-extension-).
 		if (ch === "\\" && (next === "|" || next === "\\")) {
 			cell += next;
 			i++;
