@@ -15,6 +15,7 @@ const {
 	GH_TIMEOUT_MS,
 } = require("./gh-binary.js");
 const { spawnTimeout } = require("./hook-deadline.js");
+const { foldPostedCall } = require("./gh-posted.mts");
 const { codeRepoArgs } = require("./workflow-core-config.js");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
 
@@ -92,12 +93,19 @@ function gh(args, opts = {}) {
  * @returns {Promise<string>}
  */
 async function ghAsync(args, opts = {}) {
-	const { stdout } = await pExecFile(ghBinary(), routed(args), {
+	const posted = foldPostedCall(routed(args), opts);
+	const { input, ...spawnOpts } =
+		/** @type {import("node:child_process").ExecFileOptions & {input?: string | NodeJS.ArrayBufferView}} */ (
+			posted.opts
+		);
+	const running = pExecFile(ghBinary(), posted.args, {
 		encoding: "utf8",
 		maxBuffer: MAX_BUFFER,
-		...opts,
+		...spawnOpts,
 		timeout: spawnTimeout(opts.timeout ?? GH_TIMEOUT_MS),
 	});
+	if (input !== undefined) running.child.stdin?.end(input);
+	const { stdout } = await running;
 	return /** @type {string} */ (/** @type {unknown} */ (stdout));
 }
 

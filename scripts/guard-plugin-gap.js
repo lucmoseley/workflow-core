@@ -14,6 +14,7 @@ const { HOOK_GIT_TIMEOUT_MS } = require("./lib/git.js");
 const {
 	budgetMs,
 	ENTRY_BUDGET_MS,
+	SPENT_MS,
 	startEntryClock,
 } = require("./lib/hook-deadline.js");
 const { isDeclined, readPendingConsent } = require("./lib/adopter-consent.js");
@@ -250,7 +251,7 @@ function buildShimBlock(root) {
 	if (shims.length === 0) return null;
 	const named = shims.map((hook) => `.husky/${hook}`).join(", ");
 	const timeout = budgetMs(HOOK_GIT_TIMEOUT_MS);
-	if (timeout === 1)
+	if (timeout === SPENT_MS)
 		return `WARN: ${named} could not be checked: this hook's ${ENTRY_BUDGET_MS.SessionStart} ms budget was spent before their workflow-core lookup could run.`;
 	const r = spawnRaw(
 		process.execPath,
