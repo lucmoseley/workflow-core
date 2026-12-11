@@ -382,12 +382,16 @@ const printOverflow = (total, label) => {
 const cacheEntryJson = (w) => ({
 	number: w.number,
 	writeSet: w.writeSet,
-	sizeBand: w.provisional ? null : w.sizeBand,
-	predictedSize: w.provisional ? w.predictedSize : null,
+	...(w.provisional
+		? {
+				sizeBand: null,
+				predictedSize: w.predictedSize,
+				replaced: w.replaced ?? null,
+			}
+		: { sizeBand: w.sizeBand, predictedSize: null, replaced: null }),
 	gist: w.gist,
 	derivedAt: w.derivedAt,
 	provisional: w.provisional,
-	replaced: w.provisional ? (w.replaced ?? null) : null,
 	unrevalidated: w.unrevalidated === true,
 });
 
