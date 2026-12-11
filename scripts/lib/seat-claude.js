@@ -7,7 +7,7 @@ const { forgetSession } = require("./session-id.js");
 
 /**
  * @param {NodeJS.ProcessEnv} env
- * @param {string} seat
+ * @param {string|undefined} seat
  * @param {Record<string, string>} [over]
  * @returns {NodeJS.ProcessEnv}
  */
