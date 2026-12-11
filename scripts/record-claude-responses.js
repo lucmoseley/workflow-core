@@ -12,7 +12,7 @@ const {
 } = require("./lib/claude-attach.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { NO_JOB_ANSWER } = require("./lib/claude-stop.js");
-const { configDir } = require("./lib/config-dir.js");
+const { configDir, configJson } = require("./lib/config-dir.js");
 const { readJson, readText } = require("./lib/file-read.js");
 const { sessionTree } = require("./lib/host-root.js");
 const { jobDirPath, readJobRecord } = require("./lib/job-paths.js");
@@ -352,27 +352,25 @@ function isRecording(v) {
 }
 
 /**
- * @param {string} seat
+ * @param {string} file
  * @returns {Record<string, unknown> & {fetchedAtMs: number}}
  */
-function readUsageCacheOf(seat) {
+function readUsageCacheOf(file) {
 	/** @type {unknown} */
-	const claudeJson = JSON.parse(
-		fs.readFileSync(path.join(seat, ".claude.json"), "utf8"),
-	);
+	const claudeJson = JSON.parse(fs.readFileSync(file, "utf8"));
 	const cache = asObject(asObject(claudeJson)?.cachedUsageUtilization);
 	const fetchedAtMs = cache?.fetchedAtMs;
 	if (!cache || typeof fetchedAtMs !== "number")
-		throw new Error(`${seat}/.claude.json holds no stamped usage cache`);
+		throw new Error(`${file} holds no stamped usage cache`);
 	return { ...cache, fetchedAtMs };
 }
 
 async function recordUsage() {
-	const seat = configDir();
+	const file = configJson();
 	for (
-		let ageMs = Date.now() - readUsageCacheOf(seat).fetchedAtMs;
+		let ageMs = Date.now() - readUsageCacheOf(file).fetchedAtMs;
 		ageMs < USAGE_REFRESH_AGE_MS;
-		ageMs = Date.now() - readUsageCacheOf(seat).fetchedAtMs
+		ageMs = Date.now() - readUsageCacheOf(file).fetchedAtMs
 	)
 		await new Promise((done) => setTimeout(done, USAGE_REFRESH_AGE_MS - ageMs));
 	const startMs = Date.now();
@@ -384,9 +382,9 @@ async function recordUsage() {
 	if (r.error) throw r.error;
 	if (r.status !== 0)
 		throw new Error(`claude -p /usage exited ${r.status}: ${r.stderr.trim()}`);
-	const cache = readUsageCacheOf(seat);
+	const cache = readUsageCacheOf(file);
 	if (!(cache.fetchedAtMs > startMs))
-		throw new Error(`claude -p /usage left ${seat}'s cache stamp unmoved`);
+		throw new Error(`claude -p /usage left ${file}'s cache stamp unmoved`);
 	return {
 		refreshedAfterMs: cache.fetchedAtMs - startMs,
 		printed: r.stdout.split("\n").filter((l) => l.startsWith("Current ")),
