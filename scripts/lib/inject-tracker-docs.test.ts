@@ -1159,17 +1159,21 @@ describe("the SessionStart/UserPromptSubmit double-fire (mantahostels#1117)", ()
 		expect(fire(s, "/wayfinder 1117", "SessionStart")).toBe("");
 	});
 
+	// guess, lucmoseley/mantahostels#1083: five seconds either side of the hook's 60 s dedupe window
+	const insideWindowS = 55;
+	const pastWindowS = 65;
+
 	it("still suppresses a firing just inside the window", () => {
 		const s = "just-inside";
 		expect(fire(s, "/implement 1117", "SessionStart")).toContain("PRICED");
-		age(marker(s, "implement"), 55);
+		age(marker(s, "implement"), insideWindowS);
 		expect(fire(s, "/implement 1117")).toBe("");
 	});
 
 	it("injects again once the window has passed", () => {
 		const s = "just-outside";
 		expect(fire(s, "/implement 1117", "SessionStart")).toContain("PRICED");
-		age(marker(s, "implement"), 65);
+		age(marker(s, "implement"), pastWindowS);
 		expect(fire(s, "/implement 1117")).toContain("PRICED OPTIONS");
 	});
 
