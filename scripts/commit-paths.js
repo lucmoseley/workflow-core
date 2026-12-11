@@ -607,7 +607,7 @@ function renumberHeader(line, shift) {
  * @returns {never}
  */
 function commitPatch(message, cut, whole) {
-	const { patch, root, sections } = preparePatch(cut, whole);
+	const { patch, root, sections, named } = preparePatch(cut, whole);
 
 	const files = sweptRunFiles();
 	const { index } = files;
@@ -625,7 +625,7 @@ function commitPatch(message, cut, whole) {
 	const stampEnv = preLockRun(
 		() => files,
 		(privateIndex) => buildIndex({ ...patchBuild, index: privateIndex }, base),
-		{ paths: whole, toAdd: [], created: createdFiles(root, sections) },
+		named,
 	);
 
 	const changed = nulList(
@@ -789,19 +789,14 @@ function preparePatch(cut, whole) {
 			`${outside.marker} is set: a merge, cherry-pick or revert is in progress, and --patch commits outside one. Finish or abort it first. Nothing written.`,
 			2,
 		);
-	return { patch, root, sections };
+	/** @type {NamedPaths} */
+	const named = { paths: whole, toAdd: [], created: createdSections(sections) };
+	return { patch, root, sections, named };
 }
 
 /** @param {PatchSection[]} sections */
 const createdSections = (sections) =>
 	sections.filter((s) => /^new file mode /m.test(s.section)).map((s) => s.file);
-
-/**
- * @param {string} root
- * @param {PatchSection[]} sections
- */
-const createdFiles = (root, sections) =>
-	createdSections(sections).map((f) => path.join(root, f));
 
 /**
  * #4338 #4339
@@ -1502,7 +1497,10 @@ function prepareWhole(paths, { refuseUnchanged }) {
  * @returns {string[]}
  */
 function readNewFiles({ paths, toAdd, created }) {
-	const newFiles = [...toAdd.map((p) => path.resolve(p)), ...created];
+	const newFiles = [
+		...toAdd.map((p) => path.resolve(p)),
+		...created.map((f) => path.join(readRoot(), f)),
+	];
 	if (paths.length === 0) return newFiles;
 	const specs = paths.map(literal);
 	const r = hasHeadCommit()
@@ -1598,7 +1596,7 @@ function checkCommit(whole, cut, message) {
  */
 function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 	if (cut !== null) {
-		const { patch, root, sections } = preparePatch(cut, whole);
+		const { patch, root, sections, named } = preparePatch(cut, whole);
 		const patchBuild = {
 			index,
 			whole,
@@ -1611,7 +1609,7 @@ function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 		return {
 			base,
 			build: (i) => buildIndex({ ...patchBuild, index: i }, base),
-			named: { paths: whole, toAdd: [], created: createdFiles(root, sections) },
+			named,
 		};
 	}
 	const { toAdd, specs } = prepareWhole(whole, { refuseUnchanged });

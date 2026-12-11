@@ -6,6 +6,7 @@ import { digestOf, draftFaults, isDraftEntry } from "./rulings.mts";
 import { DATE } from "./rulings-paths.mts";
 import {
 	type Draft,
+	NO_RESERVE,
 	type Plan,
 	planWrite,
 	type Texts,
@@ -215,6 +216,7 @@ export function checkDrafts(texts: Texts, rows: readonly DraftRow[]): string[] {
 			at,
 			{ drafts: [r.draft], newKeys: r.newKeys },
 			DRY_RUN_ISSUE,
+			NO_RESERVE,
 		);
 		if ("faults" in w)
 			faults.push(

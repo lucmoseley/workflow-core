@@ -58,24 +58,24 @@ afterEach(() => {
 		fs.rmSync(d, { recursive: true, force: true });
 });
 
-const run = (args: string[], sid = "s1") =>
+const run = (args: string[], sid = "s1", cwd = dir) =>
 	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, "12", ...args], {
-		cwd: dir,
+		cwd,
 		encoding: "utf8",
 		env: {
 			...process.env,
 			...serveGh(stubs).env,
 			STUB_DIR: stubs,
-			CLAUDE_PROJECT_DIR: dir,
-			WFC_REPO_ROOT: dir,
+			CLAUDE_PROJECT_DIR: cwd,
+			WFC_REPO_ROOT: cwd,
 			CLAUDE_CODE_SESSION_ID: sid,
 			WFC_PLUGIN_ROOT: path.join(__dirname, ".."),
 		},
 	});
 
-const entries = (): Row[] =>
+const entries = (root = dir): Row[] =>
 	fs
-		.readFileSync(path.join(dir, ".claude/rulings/register.jsonl"), "utf8")
+		.readFileSync(path.join(root, ".claude/rulings/register.jsonl"), "utf8")
 		.split("\n")
 		.filter(Boolean)
 		.map((l) => JSON.parse(l));
@@ -153,6 +153,36 @@ describe("writing an answered question (#7737)", () => {
 			["R12-1", "binding", "Every move's video explains form aloud."],
 			["R12-2", "evidence", "Record the voice with a lapel mic."],
 		]);
+	});
+
+	it("gives a session in another worktree, recording against the same ticket from the same register state, the next id (#7823)", () => {
+		const other = path.join(mkScratchDir("record-ruling-wt-"), "wt");
+		execFileSync("git", ["worktree", "add", "-q", other], { cwd: dir });
+		expect(run(RULING, "s1").status).toBe(0);
+		const r = run(RULING, "s2", other);
+		expect(r.stderr).toBe("");
+		expect(entries().map((e) => e.id)).toEqual(["R12-1"]);
+		expect(entries(other).map((e) => e.id)).toEqual(["R12-2"]);
+		fs.rmSync(path.dirname(other), { recursive: true, force: true });
+	});
+
+	it("mints past the branch's own ids where the machine's mint ledger is missing", () => {
+		expect(run(RULING).status).toBe(0);
+		fs.rmSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json"));
+		expect(run(RULING).status).toBe(0);
+		expect(entries().map((e) => e.id)).toEqual(["R12-1", "R12-2"]);
+	});
+
+	it("refuses, writing nothing, where the mint ledger cannot be written", () => {
+		fs.mkdirSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json"), {
+			recursive: true,
+		});
+		const r = run(RULING);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("no id was reserved");
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
 	});
 
 	it("refuses a key outside the closed list, writing nothing", () => {

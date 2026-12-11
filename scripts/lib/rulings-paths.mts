@@ -4,6 +4,7 @@ import { hostRoot } from "./host-root.js";
 import { markersDir } from "./marker-root.js";
 
 const OWED_PREFIX = ".ruling-owed-";
+const MINTED_FILE = "rulings-minted.json";
 export const REGISTER_REL = ".claude/rulings/register.jsonl";
 export const KEYS_REL = ".claude/rulings/keys.json";
 // #7822
@@ -22,3 +23,6 @@ export function owedStore(root?: string): string {
 
 export const owedFile = (sessionId: string, root?: string): string =>
 	path.join(owedStore(root), `${OWED_PREFIX}${sessionId}`);
+
+export const mintedFile = (root?: string): string =>
+	path.join(owedStore(root), MINTED_FILE);
