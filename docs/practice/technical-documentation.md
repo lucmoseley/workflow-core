@@ -50,7 +50,7 @@ Not read: ISO/IEC/IEEE 42010:2022 (paywalled).
 
 Researched: 2026-12-11 for this section. Fewer than three sources: two on the first bullet, one on the second.
 
-- A record of what a thing does now is reference. Its parts follow the structure of the thing it describes, not the order they were written or measured. Procida, Diátaxis, "Reference" (diataxis.fr/reference: "the structure of the documentation should mirror the structure of the product") [named expert]; GOV.UK Service Manual, "Writing API reference documentation" (gov.uk/guidance/writing-api-reference-documentation: generate the reference from the code "so it's easier to keep your API reference in sync with your API code") [standard or field body]
+- A record of what a thing does now is reference. Its parts follow the structure of the thing it describes, not the order they were written or measured. Procida, Diátaxis, "Reference" (diataxis.fr/reference: "the structure of the documentation should mirror the structure of the product") [named expert]; GOV.UK Service Manual, "Writing API reference documentation" (gov.uk/guidance/writing-api-reference-documentation: the reference is laid out by the API's resources, "Underneath each resource description, list all of the endpoints related to that resource") [standard or field body]
 - Newest-first is the order of a record of change. Keep a Changelog 1.1.0 ("The latest version comes first"; within a release, entries grouped by type of change) [standard or field body]. It is the only source here for that order
 
 ## In workflow-core
