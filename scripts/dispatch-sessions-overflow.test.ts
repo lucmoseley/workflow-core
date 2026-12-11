@@ -284,7 +284,7 @@ describe("an overflow seat (#2610)", () => {
 		const env = overflowEnv(200);
 		const { codeDir, dispatcher } = loopCodeTip(env);
 		const r = throughLoop(1, env, [], dispatcher);
-		expect(r.failed).toBe("exit 2");
+		expect(r.failed).toBe("exit 1");
 		expect(r.out).toContain(
 			`no key helper at ${codeDir}.current/scripts/lib/overflow-key.js`,
 		);
@@ -308,7 +308,7 @@ describe("an overflow seat (#2610)", () => {
 		stub();
 		const { main, dispatcher } = sessionWorktree({ mainCopy: false });
 		const r = throughLoop(1, overflowEnv(200), [], dispatcher);
-		expect(r.failed).toBe("exit 2");
+		expect(r.failed).toBe("exit 1");
 		expect(r.out).toContain(
 			`no key helper at ${path.join(main, "scripts/lib/overflow-key.js")}`,
 		);
@@ -439,14 +439,14 @@ describe("an overflow seat (#2610)", () => {
 	);
 
 	it.each(["haiku", "test-opus-1", "opusish"])(
-		"refuses %s before the duplicate and budget gates, exit 2",
+		"refuses %s before the duplicate and budget gates, exit 1",
 		async (spelling) => {
 			stub();
 			const r = await fx.runCoreUnder([spelling, "/implement 341"], {
 				cwd: fx.dir,
 				env: buildBaseEnv({ ...overflowEnv(200), ...ROUTING }),
 			});
-			expect(r.code).toBe(2);
+			expect(r.code).toBe(1);
 			expect(r.stderr).toContain(
 				`REFUSED: ${label()} is an overflow seat, which launches Opus alone (#1920); ${spelling} is not.`,
 			);
@@ -516,7 +516,7 @@ describe("an overflow seat (#2610)", () => {
 	it("refuses the set where the key is missing from the secrets file, naming the variable", () => {
 		stub();
 		const r = throughLoop(1, overflowEnv(200, { key: false }));
-		expect(r.failed).toBe("exit 2");
+		expect(r.failed).toBe("exit 1");
 		expect(r.out).toContain(
 			`REFUSED: overflow seat ${label()}: ${KEY_VAR} is not set in ${secrets()}`,
 		);
@@ -530,7 +530,7 @@ describe("an overflow seat (#2610)", () => {
 			...overflowEnv(200),
 			ANTHROPIC_BASE_URL: "https://elsewhere.example",
 		});
-		expect(r.failed).toBe("exit 2");
+		expect(r.failed).toBe("exit 1");
 		expect(r.out).toContain("ANTHROPIC_BASE_URL is set");
 		expect(readAnyLaunches()).toEqual([]);
 	});
@@ -563,7 +563,7 @@ describe("an overflow line naming a dir with no plan line (#3701)", () => {
 			cwd: process.cwd(),
 			env: buildBaseEnv(env),
 		});
-		expect(r.code).toBe(2);
+		expect(r.code).toBe(1);
 		expect(r.stderr).toContain(`${file}:2: ~/.claude2 has no plan seat line`);
 		expect(readArgvLines()).toEqual([]);
 	});

@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
 from fail_open import tallied
-from window_arg import iso, parse_window
+from window_arg import Window, window_between, iso, parse_instant, parse_window
 
 UTC = dt.timezone.utc
 SGT = dt.timezone(dt.timedelta(hours=8))
@@ -48,7 +48,7 @@ _EARLYOOM = re.compile(
 
 _FREE = re.compile(r"^Mem:\s+(\d+)\s+\d+\s+\d+\s+\d+\s+\d+\s+(\d+)\s*$", re.M)
 
-_TIMESTAMP = re.compile(r'"timestamp":"([0-9TZ:.\-]+)"')
+_TIMESTAMP = re.compile(r'"timestamp":"([0-9TZ:.+\-]+)"')
 
 
 @dataclass(frozen=True)
@@ -66,10 +66,9 @@ def parse_earlyoom_kill(line: str, tally) -> Kill | None:
     m = _EARLYOOM.match(line)
     if not m:
         return None
-    try:
-        when = dt.datetime.fromisoformat(m.group("ts"))
-    except ValueError as e:
-        tallied(e, tally, "undated kills")
+    when = parse_instant(m.group("ts"))
+    if when is None:
+        tally["undated kills"] += 1
         return None
     return Kill(when=when, name=m.group("name"), rss_mib=int(m.group("rss")))
 
@@ -101,7 +100,7 @@ def free_available_mb(text: str, total_mb: int = MEM_TOTAL_MB) -> list[int]:
 def transcript_spans(
     corpus: str | None,
     tally,
-    since: dt.datetime | None = None,
+    window: Window | None = None,
     subagents: bool = True,
 ):
     spans = []
@@ -121,14 +120,15 @@ def transcript_spans(
             continue
         if not first or not last:
             continue
-        try:
-            a = dt.datetime.fromisoformat(first.replace("Z", "+00:00"))
-            b = dt.datetime.fromisoformat(last.replace("Z", "+00:00"))
-        except ValueError as e:
-            tallied(e, tally, "undated files")
+        a, b = parse_instant(first), parse_instant(last)
+        if a is None or b is None:
+            tally["undated files"] += 1
             continue
-        if since and b < since:
-            continue
+        if window:
+            if (window.since and b < window.since) or a >= window.until:
+                continue
+            a = max(a, window.since or a)
+            b = min(b, window.until)
         spans.append((a, b))
     return spans
 
@@ -177,45 +177,38 @@ def _transcript_files(corpus: str | None, subagents: bool = True):
     return [p for p, _ in tc.files(corpus, subagents)]
 
 
+def _instant_in_window(rec, tally, window: Window | None) -> dt.datetime | None:
+    when = parse_instant(rec.get("timestamp"))
+    if when is None:
+        tally["undated records"] += 1
+        return None
+    return when if window is None or window.holds(when) else None
+
+
 def headroom_readings(
     corpus: str | None,
     tally,
-    since: dt.datetime | None = None,
-    until: dt.datetime | None = None,
+    window: Window | None = None,
 ) -> list[int]:
     out = []
     for path in _transcript_files(corpus):
         for line, rec in tc.records_with_lines(path, tally, needle="Mem:"):
-            try:
-                when = dt.datetime.fromisoformat(
-                    rec.get("timestamp", "").replace("Z", "+00:00")
-                )
-            except ValueError as e:
-                tallied(e, tally, "undated records")
-                continue
-            if since and when < since:
-                continue
-            if until and when >= until:
+            when = _instant_in_window(rec, tally, window)
+            if when is None:
                 continue
             out.extend(free_available_mb(line.replace("\\n", "\n")))
     return out
 
 
 def scan_bash_commands(
-    corpus: str | None, patterns, tally, since: dt.datetime | None = None
+    corpus: str | None, patterns, tally, window: Window | None = None
 ):
     compiled = {k: re.compile(v) for k, v in patterns.items()}
     per_day = collections.defaultdict(collections.Counter)
     for path in _transcript_files(corpus):
         for rec in tc.records(path, tally, needle='"Bash"'):
-            try:
-                when = dt.datetime.fromisoformat(
-                    rec.get("timestamp", "").replace("Z", "+00:00")
-                )
-            except ValueError as e:
-                tallied(e, tally, "undated records")
-                continue
-            if since and when < since:
+            when = _instant_in_window(rec, tally, window)
+            if when is None:
                 continue
             content = rec.get("message", {}).get("content")
             if not isinstance(content, list):
@@ -268,11 +261,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = ap.parse_args(argv)
 
-    window = parse_window(None, args.until, dt.datetime.now(UTC))
-    if isinstance(window, str):
-        ap.error(window)
-    now = window.until
+    pinned = parse_window(None, args.until, dt.datetime.now(UTC))
+    if isinstance(pinned, str):
+        ap.error(pinned)
+    now = pinned.until
     since = now - dt.timedelta(days=args.days)
+    window = window_between(since, now)
     config_day = dt.date.fromisoformat(args.since_config)
 
     print(
@@ -284,7 +278,8 @@ def main(argv: list[str] | None = None) -> None:
     kills = []
     for line in read_syslogs(tally, args.syslogs):
         if k := parse_earlyoom_kill(line, tally):
-            kills.append(k)
+            if k.when < now:
+                kills.append(k)
     sessions = [k for k in kills if k.is_session]
     recent = [k for k in sessions if k.when.astimezone(SGT).date() >= config_day]
     print("## 1. earlyoom kills — the machine stopping work outright")
@@ -308,10 +303,10 @@ def main(argv: list[str] | None = None) -> None:
 
     print("\n## 2. Headroom actually observed, from every `free -m` a session ran")
     tally = collections.Counter()
-    readings = headroom_readings(args.corpus, tally, since=since, until=now)
+    readings = headroom_readings(args.corpus, tally, window)
     print(
-        f"window: last {args.days} days, from {iso(since)} to "
-        f"{iso(now)}, half-open · n={len(readings)}  "
+        f"window: last {args.days} days, {window.label}, "
+        f"half-open · n={len(readings)}  "
         f"{tc.counts_line(tally, tc.UNREADABLE, tc.UNPARSED, 'undated records')}"
     )
     if readings:
@@ -326,12 +321,9 @@ def main(argv: list[str] | None = None) -> None:
     print("\n## 3. Parallel sessions actually running")
     for label, subagents in (("sessions only", False), ("sessions + subagents", True)):
         tally = collections.Counter()
-        spans = transcript_spans(args.corpus, tally, since=since, subagents=subagents)
+        spans = transcript_spans(args.corpus, tally, window, subagents=subagents)
         dist = collections.Counter()
         for a, b, c in concurrency_timeline(spans):
-            a = max(a, since)
-            if b <= a:
-                continue
             dist[c] += (b - a).total_seconds()
         total = sum(dist.values())
         print(
@@ -349,7 +341,7 @@ def main(argv: list[str] | None = None) -> None:
 
     print("\n## 4. Heavy work running locally (what a hosted runner would absorb)")
     tally = collections.Counter()
-    per_day = scan_bash_commands(args.corpus, HEAVY, tally, since=since)
+    per_day = scan_bash_commands(args.corpus, HEAVY, tally, window)
     print(f"  {tc.counts_line(tally, tc.UNREADABLE, tc.UNPARSED, 'undated records')}")
     totals = collections.Counter()
     for day in sorted(per_day):
