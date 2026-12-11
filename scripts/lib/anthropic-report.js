@@ -195,7 +195,7 @@ function judge(run, cmd) {
  * @param {Command} cmd
  */
 const descendsInto = (cmdRun, cmd) =>
-	cmdRun.launched?.opens === true && cmd.readsScript(cmdRun);
+	cmdRun.launched?.opens === true && cmd.hasReadableScript(cmdRun);
 
 const EMPTYABLE_EXPANSION = "{_}";
 

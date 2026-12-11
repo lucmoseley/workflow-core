@@ -52,6 +52,10 @@ describe("it stays silent where no memory is read", () => {
 	});
 });
 
+it("refuses a guessed command that opens a script, which it cannot read (#7521)", () => {
+	expect(decide(`echo "a\nbash -c 'ls'`, PORTS)).toHaveProperty("deny");
+});
+
 const carries = (clause: string) =>
 	expect(readRuleText("headroom-reap").replace(/\s+/g, " ")).toContain(clause);
 

@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { braced } from "./shell-braced.mts";
 import {
-	lastEval,
 	lastRun,
+	lastWalkedScript,
 	SHARED,
 	WORKTREE,
 	walkGitWith,
@@ -50,8 +50,8 @@ describe("a scalar copied from a whole array expansion settles to the elements b
 			"gh pr create",
 		],
 		[`x="\${b[*]}"; eval "$x"`, null],
-	])("reads %s's eval text as %j", (command, text) => {
-		expect(lastEval(command)).toEqual(text);
+	])("walks %s's eval text as the commands %j", (command, text) => {
+		expect(lastWalkedScript(command)).toEqual(text);
 	});
 });
 
@@ -259,17 +259,17 @@ describe("a declaration builtin's assignment whose value holds a space settles i
 		[`x='a;gh pr create'; export y=$x; eval "$y"`, "a; gh pr create"],
 		[`f() { x='a;gh pr create'; local y="$x"; eval "$y"; }`, "a; gh pr create"],
 		[`x='$z'; export y=$x; z='gh pr create'; eval $y`, "$z"],
-	])("reads %s's eval text as %j", (command, text) => {
-		expect(lastEval(command)).toEqual(text);
+	])("walks %s's eval text as the commands %j", (command, text) => {
+		expect(lastWalkedScript(command)).toEqual(text);
 	});
 
 	it.each([
 		`v="gh pr create"; x=q; export "$o" y="$v"; eval "$x"`,
 		`v="gh pr create"; x=q; declare $o y="$v"; eval "$x"`,
 	])(
-		"leaves %s's eval text unknown past an unsettled option word",
+		"leaves %s's eval text unread past an unsettled option word",
 		(command) => {
-			expect(lastEval(command)).toBeNull();
+			expect(lastWalkedScript(command)).toBeNull();
 		},
 	);
 

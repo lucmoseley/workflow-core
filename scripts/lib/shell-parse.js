@@ -4451,7 +4451,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {(word: string) => string | null} settleWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
- * @property {(run: CommandRun) => boolean} readsScript
+ * @property {(run: CommandRun) => boolean} hasReadableScript
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
  * @property {() => string[]} chained
@@ -6292,7 +6292,7 @@ function walkNest(parsed, fn, ports, within) {
 				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
-				readsScript: (run) =>
+				hasReadableScript: (run) =>
 					runScripts(run, cmd).some((script) => script.text !== null),
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
@@ -6824,7 +6824,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 			...emptyBound(),
 			cdAt: -1,
 		},
-		{ spans, out, stdin },
+		{ spans, into: out, stdin },
 	);
 	return {
 		commands: out,
@@ -6836,10 +6836,10 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 /**
  * @param {Parsed} parsed
  * @param {ScriptState} initial
- * @param {{ spans: string[], out: ScriptCommand[], stdin: string | null }} run
+ * @param {{ spans: string[], into: ScriptCommand[], stdin: string | null }} at
  * @returns {ScriptState}
  */
-function stepScriptParsed(parsed, initial, { spans, out, stdin }) {
+function stepScriptParsed(parsed, initial, { spans, into: out, stdin }) {
 	const scriptScope = buildScope(parsed, {}, false);
 	let state = initial;
 	/** @type {ScriptState[]} */
@@ -7344,7 +7344,7 @@ function stepScript(state, cw, where) {
 		? evalText({ words: own, launched: null }, literalSettlers(spans))
 		: NOT_EVAL;
 	if (typeof read !== "symbol" && read.text !== null)
-		return evalInScript(state, read.text, where);
+		return evalInScript(state, { own, text: read.text }, where);
 	const texts = [head, ...rest];
 	if (isCwdMovingCommand(texts)) return cdInScript(state, own, where, false);
 	const stepped = isMaybeCd(own, {
@@ -7374,22 +7374,55 @@ function stepScript(state, cw, where) {
 /**
  * #7521
  * @param {ScriptState} state
- * @param {string} text
+ * @param {{ own: string[], text: string }} evaluated
  * @param {ScriptAt} where
  * @returns {ScriptState}
  */
-function evalInScript(state, text, where) {
+function evalInScript(state, { own, text }, where) {
 	const { coprocRedefinable } = state.bindings;
 	if (isNeverReached(where.parsed, where.segIdx, coprocRedefinable))
 		return state;
 	const { spans } = where;
-	const after = stepScriptParsed(parseCommand(text, {}, spans, false), state, {
+	const inner = stepScriptParsed(parseCommand(text, {}, spans, false), state, {
 		spans,
-		out: [],
+		into: [],
 		stdin: null,
 	});
+	const after = atEvalPosition(state, inner, own, where);
 	if (isSureAssignment(where, coprocRedefinable)) return after;
 	return doubtScriptMoves(after, scriptMoves(after, scriptSnapshot(state)));
+}
+
+/**
+ * #7521
+ * @param {ScriptState} before
+ * @param {ScriptState} inner
+ * @param {string[]} own
+ * @param {ScriptAt} where
+ * @returns {ScriptState}
+ */
+function atEvalPosition(before, inner, own, where) {
+	const added = inner.chdirs.slice(before.chdirs.length);
+	if (added.length === 0)
+		return { ...inner, pending: before.pending, cdAt: before.cdAt };
+	const { afterFailed, chained, depth, cdAt } = classifyCd(
+		where.parsed,
+		where.segIdx,
+		own,
+		before,
+	);
+	const placed = added.map(({ afterFailed: _f, chained: _c, ...cd }) => ({
+		...cd,
+		depth,
+		...(afterFailed ? { afterFailed } : {}),
+		...(chained ? { chained } : {}),
+	}));
+	return {
+		...inner,
+		chdirs: [...before.chdirs, ...placed],
+		pending: chained ? [...before.pending, { depth }] : before.pending,
+		cdAt: added.some((cd) => cd.holds === "maybe") ? -1 : cdAt,
+	};
 }
 
 /**

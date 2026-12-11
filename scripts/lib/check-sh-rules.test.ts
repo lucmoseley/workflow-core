@@ -49,6 +49,10 @@ describe("a shell-gate run is handed the rules, and refused nothing", () => {
 	});
 });
 
+it("refuses a guessed command that opens a script, which it cannot read (#7521)", () => {
+	expect(decide(`echo "a\nbash -c 'ls'`, ctx)).toHaveProperty("deny");
+});
+
 describe("things that are not the shell gate", () => {
 	it.each([
 		["npm run lint", "lint never sees a .sh file (CLAUDE.md §Commands)"],

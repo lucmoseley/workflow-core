@@ -17,7 +17,7 @@ const { SHELL_NAME, pgrepSelects, readPgrepArgs } = require("./pgrep-args.js");
 
 const PS_GREP = /** @type {RegExp} */ (
 	compileEre(
-		"(^|[;&|(!{\n]|\\b(while|until|if|elif|then|else|do)[[:space:]])[[:space:]]*ps([[:space:]]+[A-Za-z0-9_.,:=+*/-]+)*[[:space:]]*\\|[[:space:]]*[ef]?grep\\b",
+		"(^|[;&|(!{\n'\"]|\\b(while|until|if|elif|then|else|do)[[:space:]])[[:space:]]*ps([[:space:]]+[A-Za-z0-9_.,:=+*/-]+)*[[:space:]]*\\|[[:space:]]*[ef]?grep\\b",
 	)
 );
 
@@ -389,10 +389,10 @@ function pgrepWarning(kind, cmd) {
 function decide(whole, ctx) {
 	const parsed = parseCommand(whole, ctx.vars);
 	const st = newState(whole);
-	const refused = walkCommands(parsed, (c) => judge(st, c, parsed.spans), {
+	const refused = walkCommands(parsed, (c) => judge(st, c, c.spans), {
 		...ctx,
 		judged: (c) => isJudged(st, c),
-		observe: (c) => observe(st, c, parsed.spans),
+		observe: (c) => observe(st, c, c.spans),
 		descend: {},
 	});
 	if (refused !== null) return fallbackDeny(ctx, refused);

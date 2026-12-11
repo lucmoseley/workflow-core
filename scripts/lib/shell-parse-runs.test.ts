@@ -133,6 +133,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		`flock /l -c 'eval "cd /x"; find . -x'`,
 		`flock /l -c 'eval "cd /"; find . -x'`,
 		`flock /l -c 'eval "cd /missing"; find . -x'`,
+		`flock /l -c 'a; b; eval "cd /x" || find . -x'`,
 	])(
 		"moves a -c string's later run through an eval's cd as through the cd written bare: %s (#7521)",
 		(command) => {
@@ -145,6 +146,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	it.each([
 		[String.raw`flock /l -c 'eval "\\cd /x"; find . -x'`, ["/x"]],
 		[`flock /l -c 'c && eval "cd /x"; find . -x'`, ["", "/x"]],
+		[`flock /l -c 'a && eval "cd /x" && find . -x; find . -x'`, ["", "/x"]],
 	])(
 		"moves a -c string's later run through an eval's cd, %s (#7521)",
 		(command, dirs) => {
