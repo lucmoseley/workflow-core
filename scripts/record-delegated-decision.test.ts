@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -51,6 +52,7 @@ const FIELDS: Record<string, string> = {
 	"--rung-subagent": "none",
 	"--still-caught": "yes",
 	"--reverse": "switch the key to issue alone in pick-next.js",
+	"--governs": "none",
 };
 
 const run = (fields: Record<string, string> = FIELDS, n = "534") => {
@@ -88,6 +90,7 @@ const COMMENT = `**Delegated decision:**
 - Rung 3, fresh subagent: none
 - Still caught: yes
 - To reverse: switch the key to issue alone in pick-next.js
+- Governs: none
 `;
 
 describe("a recorded decision", () => {
@@ -220,5 +223,75 @@ describe("a failed write", () => {
 		expect(r.stderr).toContain("HALF DONE");
 		expect(r.stderr).toContain("Re-run the same command");
 		expect(readLedger()).toEqual([]);
+	});
+});
+
+describe("the paths a decision governs (#7737)", () => {
+	const register = () =>
+		path.join(sb.repo, ".claude", "rulings", "register.jsonl");
+	const readRegister = () =>
+		fs.existsSync(register())
+			? fs
+					.readFileSync(register(), "utf8")
+					.split("\n")
+					.filter(Boolean)
+					.map((l) => JSON.parse(l))
+			: [];
+	const gitIn = (...args: string[]) =>
+		spawnSync("git", args, { cwd: sb.repo, encoding: "utf8" });
+	const initRepo = () => {
+		gitIn("init", "-q");
+		gitIn("config", "user.email", "t@t");
+		gitIn("config", "user.name", "t");
+		gitIn("add", ".");
+		gitIn("commit", "-qm", "init");
+	};
+
+	it("refuses a decision with no --governs, naming the flag", () => {
+		const { "--governs": _, ...rest } = FIELDS;
+		const r = run(rest);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--governs is missing or empty");
+		expect(readPosted()).toEqual([]);
+	});
+
+	it("keeps a decision governing none in the ledger alone", () => {
+		expect(run().status).toBe(0);
+		expect(readLedger()[0].governs).toEqual([]);
+		expect(readRegister()).toEqual([]);
+	});
+
+	it("writes a delegated evidence entry, with no keys, for the paths it sets, and commits it", () => {
+		initRepo();
+		const r = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(readPosted()[0].body).toContain(
+			"- Governs: docs/guide.md#Cache key\n",
+		);
+		expect(readRegister()).toEqual([
+			expect.objectContaining({
+				id: "R1",
+				kind: "delegated",
+				class: "evidence",
+				statement: "(A) key on repo and issue",
+				source: "https://github.com/acme/widgets/issues/534#issuecomment-1",
+				governs: ["docs/guide.md#Cache key"],
+				keys: [],
+				status: "in-force",
+			}),
+		]);
+		expect(gitIn("log", "-1", "--format=%s").stdout.trim()).toBe(
+			"Record R1 in the rulings register (#534)",
+		);
+		const again = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
+		expect(again.status).toBe(0);
+		expect(readRegister()).toHaveLength(1);
+	});
+
+	it("refuses --supersedes with --governs none", () => {
+		const r = run({ ...FIELDS, "--supersedes": "R1" });
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--supersedes departs from a register entry");
 	});
 });

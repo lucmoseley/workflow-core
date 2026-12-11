@@ -1,0 +1,243 @@
+// @vitest-environment node
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
+import {
+	addDebt,
+	delegatedSource,
+	githubDebt,
+	lastReply,
+	payDebt,
+	readOwed,
+	roundDebt,
+} from "./rulings-owed.mts";
+import { buildEntry, buildRegister } from "./rulings-testkit.ts";
+
+const HOOK = path.resolve(__dirname, "../mark-ruling-owed.mts");
+
+const runHook = (payload: object) =>
+	keptSpawn("boundary").spawnSync(process.execPath, [HOOK], {
+		cwd: dir,
+		input: JSON.stringify(payload),
+		encoding: "utf8",
+		env: {
+			...process.env,
+			CLAUDE_PROJECT_DIR: dir,
+			WFC_REPO_ROOT: dir,
+			CLAUDE_CONFIG_DIR: path.join(dir, "config"),
+		},
+	});
+
+let dir: string;
+beforeEach(() => {
+	dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "owed-")));
+});
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+const ROUND =
+	"Findings.\n\n❓ **Q1** — Key shape?\n\n(A) Repo and issue.\n\n❓ **Q2** — Log level?\n\n(A) Info.";
+
+const turn = (type: string, text: string, extra: object = {}) =>
+	JSON.stringify({
+		type,
+		message: { content: [{ type: "text", text }] },
+		...extra,
+	});
+const transcript = (...rows: string[]) => `${rows.join("\n")}\n`;
+
+describe("the round a founder's message answers", () => {
+	it.each([
+		[
+			"the last reply, with the new prompt not yet written",
+			transcript(turn("user", "go"), turn("assistant", ROUND)),
+		],
+		[
+			"the last reply, with the new prompt already written",
+			transcript(turn("assistant", ROUND), turn("user", "A, A")),
+		],
+		[
+			"the reply after a tool call, skipping a subagent's turn",
+			transcript(
+				turn("user", "tool result"),
+				turn("assistant", ROUND),
+				turn("assistant", "side", { isSidechain: true }),
+			),
+		],
+	])("reads %s", (_, text) => {
+		expect(lastReply(text)).toBe(ROUND);
+	});
+
+	it("owes one entry per question, named by number", () => {
+		const debt = roundDebt(ROUND);
+		expect(debt?.cause).toBe("round");
+		expect(debt?.questions).toEqual(["1", "2"]);
+	});
+
+	it("owes nothing for a reply holding no round marker", () => {
+		expect(roundDebt("Done: tests pass.")).toBeNull();
+	});
+});
+
+describe("paying an owed entry", () => {
+	const owe = () =>
+		addDebt("s1", { cause: "round", source: "r", questions: ["1", "2"] }, dir);
+
+	it("pays question by question, dropping the debt with its last", () => {
+		owe();
+		expect(payDebt("s1", { question: "2" }, dir)).toMatchObject({
+			paid: { source: "r" },
+		});
+		expect(readOwed("s1", dir)[0]?.questions).toEqual(["1"]);
+		payDebt("s1", { question: "1" }, dir);
+		expect(readOwed("s1", dir)).toEqual([]);
+	});
+
+	it("refuses a question no owed round asks, naming the owed ones", () => {
+		owe();
+		const r = payDebt("s1", { question: "3" }, dir);
+		expect(r).toEqual({
+			why: "no owed round asks Q3; owed: an answered round (r), questions still unrecorded: Q1, Q2",
+		});
+	});
+
+	it("pays a reversal only by a reversal, never by a question's answer", () => {
+		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
+		expect(payDebt("s1", { question: "1" }, dir)).toHaveProperty("why");
+		expect(payDebt("s1", { cause: "reversal" }, dir)).toMatchObject({
+			paid: { source: "prose x" },
+		});
+	});
+
+	it("leaves a 'you decide' owed to its issue's delegated decision alone", () => {
+		addDebt(
+			"s1",
+			{ cause: "delegated", source: delegatedSource(7), questions: [] },
+			dir,
+		);
+		expect(payDebt("s1", { cause: "reversal" }, dir)).toHaveProperty("why");
+		expect(payDebt("s1", { cause: "delegated", issue: 8 }, dir)).toHaveProperty(
+			"why",
+		);
+		expect(payDebt("s1", { cause: "delegated", issue: 7 }, dir)).toHaveProperty(
+			"paid",
+		);
+	});
+
+	it("records one debt per source, however often the hook fires", () => {
+		owe();
+		expect(owe()).toBe(false);
+		expect(readOwed("s1", dir)).toHaveLength(1);
+	});
+});
+
+describe("a round answered on GitHub alone", () => {
+	const buildComment = (n: number, body: string, day = "2026-12-01") => ({
+		body,
+		html_url: `https://github.com/acme/w/issues/9#issuecomment-${n}`,
+		created_at: `${day}T10:00:00Z`,
+	});
+	const empty = buildRegister([], {});
+
+	it("owes the last round a later comment answers", () => {
+		const debt = githubDebt(
+			9,
+			[buildComment(1, ROUND), buildComment(2, "A then B")],
+			empty,
+			new Set(),
+		);
+		expect(debt).toEqual({
+			cause: "github",
+			source: buildComment(1, "").html_url,
+			questions: ["1", "2"],
+		});
+	});
+
+	it.each([
+		[
+			"an unanswered round",
+			[buildComment(1, "x"), buildComment(2, ROUND)],
+			empty,
+			new Set<string>(),
+		],
+		[
+			"no round at all",
+			[buildComment(1, "x"), buildComment(2, "y")],
+			empty,
+			new Set<string>(),
+		],
+		[
+			"a round the register cites by link",
+			[buildComment(1, ROUND), buildComment(2, "A")],
+			buildRegister(
+				[
+					buildEntry("R1", {
+						source: `acme/w#9 Q1 (A), ${buildComment(1, "").html_url}`,
+					}),
+				],
+				{},
+			),
+			new Set<string>(),
+		],
+		[
+			"a round the register cites by issue since that day",
+			[buildComment(1, ROUND), buildComment(2, "A")],
+			buildRegister(
+				[buildEntry("R1", { source: "acme/w#9 Q1 (A)", date: "2026-12-02" })],
+				{},
+			),
+			new Set<string>(),
+		],
+		[
+			"a round paid with --none",
+			[buildComment(1, ROUND), buildComment(2, "A")],
+			empty,
+			new Set([buildComment(1, "").html_url]),
+		],
+	])("owes nothing for %s", (_, comments, reg, paid) => {
+		expect(githubDebt(9, comments, reg, paid)).toBeNull();
+	});
+});
+
+describe("the prompt hook's entry", () => {
+	const fire = (prompt: string, text: string) => {
+		const file = path.join(dir, "t.jsonl");
+		fs.writeFileSync(file, text);
+		return runHook({
+			session_id: "s9",
+			prompt,
+			transcript_path: file,
+		});
+	};
+
+	it("marks an entry owed when the founder answers a round, printing nothing", () => {
+		const r = fire("A then B", transcript(turn("assistant", ROUND)));
+		expect(r.stdout).toBe("");
+		expect(readOwed("s9", dir)[0]?.questions).toEqual(["1", "2"]);
+	});
+
+	it("marks nothing for a message after a reply with no round", () => {
+		fire("thanks", transcript(turn("assistant", "Done.")));
+		expect(readOwed("s9", dir)).toEqual([]);
+	});
+
+	it("fails open, owing nothing, where the transcript is missing", () => {
+		const r = runHook({
+			session_id: "s9",
+			prompt: "A then B",
+			transcript_path: path.join(dir, "gone.jsonl"),
+		});
+		expect(r.status).toBe(0);
+		expect(readOwed("s9", dir)).toEqual([]);
+	});
+
+	it("marks nothing for a harness-written prompt", () => {
+		fire(
+			"<task-notification>done</task-notification>",
+			transcript(turn("assistant", ROUND)),
+		);
+		expect(readOwed("s9", dir)).toEqual([]);
+	});
+});

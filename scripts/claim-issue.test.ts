@@ -418,7 +418,35 @@ describe("the tracker", () => {
 			"api repos/acme/widgets/issues/530",
 			"issue edit 530 --repo acme/widgets --add-assignee @me",
 			"api repos/acme/widgets/issues/528",
+			"api repos/acme/widgets/issues/530/comments --paginate --slurp",
 		]);
+	});
+});
+
+describe("a round answered on GitHub (#7737)", () => {
+	const buildComment = (day: number, body: string) => ({
+		body,
+		html_url: `https://github.com/acme/widgets/issues/530#issuecomment-${day}`,
+		created_at: `2026-12-0${day}T10:00:00Z`,
+	});
+	const Round = "❓ **Q1** — Key shape?\n\n(A) Repo and issue.";
+
+	it("says the answer is owed to the register when a later comment follows the round", () => {
+		setUp();
+		serve("repos/acme/widgets/issues/530/comments", [
+			[buildComment(1, Round), buildComment(2, "A")],
+		]);
+		const r = run();
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"#530 holds a round answered on GitHub (https://github.com/acme/widgets/issues/530#issuecomment-1)",
+		);
+	});
+
+	it("owes nothing for a round no comment follows yet", () => {
+		setUp();
+		serve("repos/acme/widgets/issues/530/comments", [[buildComment(1, Round)]]);
+		expect(run().stdout).not.toContain("answered on GitHub");
 	});
 });
 

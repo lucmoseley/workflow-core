@@ -6,11 +6,11 @@ const os = require("node:os");
 const path = require("node:path");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
-const { execGit } = require("./lib/git.js");
+const { execGit, repoRoot } = require("./lib/git.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { WHOLE_SLOT_FILES } = require("./lib/suite-bounded.js");
-const { readMarkers, repoRoot } = require("./lib/test-pass-marker.js");
+const { readMarkers } = require("./lib/test-pass-marker.js");
 const {
 	KEEP_ENV,
 	WINDOW_DAYS,

@@ -74,15 +74,21 @@ const buildScanner = () => ({
 		.update(fs.readFileSync(require.resolve("./lib/regex-group.mts")))
 		.digest("hex")
 		.slice(0, 16),
-	/** @param {string} text */
-	body(text) {
-		const links = titleFirstLinks(text, tracker);
+	/**
+	 * @param {string} text
+	 * @param {number} host
+	 */
+	body(text, host) {
+		const links = titleFirstLinks(text, tracker, host);
 		const lines = numberlessBlockers(text);
 		return links.length > 0 || lines.length > 0 ? { links, lines } : null;
 	},
-	/** @param {string} text */
-	comment(text) {
-		const links = titleFirstLinks(text, tracker);
+	/**
+	 * @param {string} text
+	 * @param {number} host
+	 */
+	comment(text, host) {
+		const links = titleFirstLinks(text, tracker, host);
 		return links.length > 0 ? { links } : null;
 	},
 });

@@ -28,7 +28,7 @@ const {
 	readQueueRefStates,
 } = require("./lib/queue-ref-status.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { isNetworkFault } = require("./lib/network-fault.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");

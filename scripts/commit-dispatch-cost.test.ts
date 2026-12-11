@@ -126,6 +126,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 				"lib/notify-report.js": "#1974",
 				"lib/read-fd.js": "#4017",
 				"lib/sleep-sync.mts": "#6148",
+				"lib/test-pass-marker.js": "#7798",
 				"lib/tree-listing.js": "#6237",
 			},
 			// measured 278611, #7718

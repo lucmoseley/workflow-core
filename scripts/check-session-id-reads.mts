@@ -3,7 +3,11 @@ import type * as Ts from "typescript";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { heresySpec, parseLineSites } from "./lib/heresy-scan.js";
-import { hostPackage } from "./lib/host-package.js";
+import {
+	hostTypescript,
+	type LoadedTypescript,
+	warnNotRun,
+} from "./lib/host-typescript.mts";
 
 const VAR = "CLAUDE_CODE_SESSION_ID";
 const DELETE = /\bdelete\s[^;,)]*/g;
@@ -73,13 +77,13 @@ const SESSION_ID_LIB = "scripts/lib/session-id.js";
 
 const FIX = `call fromEnv() from ${SESSION_ID_LIB}, as scripts/session-arbiter.js does, or reportOwner() where the program reports for a session; pass a port's env as scripts/lib/post-commit-steps.js's fromEnv(io.env) does. Its null is the one "no session" (#7393).`;
 
-let loaded: ReturnType<typeof hostPackage> | null = null;
+let loaded: LoadedTypescript | null = null;
 
 function findDestructureLines(rel: string, source: string) {
 	if (!source.includes(VAR)) return new Set<number>();
-	loaded ??= hostPackage("typescript", import.meta.dirname);
+	loaded ??= hostTypescript(import.meta.dirname);
 	return loaded.ok
-		? parseDestructureLines(loaded.module, rel, source)
+		? parseDestructureLines(loaded.ts, rel, source)
 		: new Set<number>();
 }
 
@@ -105,11 +109,8 @@ export const SPEC: CheckSpec = heresySpec({
 	],
 	summary: { phrase: `read ${VAR} outside fromEnv()`, fix: FIX },
 	finish(ctx, scanned) {
-		if (loaded && !loaded.ok) {
-			const missing = `did not judge destructured reads: ${loaded.message}`;
-			ctx.say(`WARN ${missing}`);
-			ctx.warn("NOT-RUN", missing);
-		}
+		if (loaded && !loaded.ok)
+			warnNotRun(ctx, `did not judge destructured reads: ${loaded.message}`);
 		return {
 			okLine: `${scanned} program(s), no ${VAR} read outside fromEnv().`,
 			noun: `${VAR} read(s) outside fromEnv()`,

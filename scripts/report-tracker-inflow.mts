@@ -5,6 +5,7 @@ import { logError } from "./lib/arbiter-core.js";
 import { errMessage, now } from "./lib/check.js";
 import { parseOrExit } from "./lib/cli-args.js";
 import { ghDefaultRepo, ghJson, SEARCH_CAP } from "./lib/gh.js";
+import { repoRoot } from "./lib/git.js";
 import { hostRoot } from "./lib/host-root.js";
 import { asObject, labelNames } from "./lib/json-shape.mts";
 import { markersDir } from "./lib/marker-root.js";
@@ -13,7 +14,6 @@ import { isCoreHost } from "./lib/plugin-state.js";
 import { qualifyProse } from "./lib/qualify-citations.js";
 import { scriptPath } from "./lib/script-path.js";
 import { takesLabel } from "./lib/takes-label.js";
-import { repoRoot } from "./lib/test-pass-marker.js";
 import {
 	type Created,
 	createdRange,

@@ -9,7 +9,7 @@ const {
 	execProgram,
 	gitBinary,
 	gitSpawnOptions,
-	gitCommonDir,
+	repoRoot,
 	WIDE_SHA,
 } = require("./git.js");
 const { delta: cpuDelta } = require("./cpu-sample.js");
@@ -136,15 +136,6 @@ const suiteMeta = (id) =>
 		name: String(id).toUpperCase(),
 		gate: () => `the ${id} suite`,
 	};
-
-/**
- * @param {string} [cwd]
- * @returns {string|null}
- */
-function repoRoot(cwd = process.cwd()) {
-	const common = gitCommonDir(cwd);
-	return common === null ? null : path.dirname(common);
-}
 
 /** @param {string} root @param {string} [store] */
 const storePath = (root, store = STORE) => path.join(markersDir(root), store);
@@ -1277,7 +1268,6 @@ module.exports = {
 	recordFailure,
 	recordKill,
 	failureRecoveryCommand,
-	repoRoot,
 	storePath,
 	record,
 	readMarkers,

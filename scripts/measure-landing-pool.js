@@ -10,7 +10,13 @@ const {
 } = require("./lib/cli-args.js");
 const { now } = require("./lib/clock.js");
 const { commitSha } = require("./lib/commit-sha.js");
-const { SHORT_SHA, execGit, gitCommonDir, gitOrNull } = require("./lib/git.js");
+const {
+	SHORT_SHA,
+	execGit,
+	gitCommonDir,
+	gitOrNull,
+	repoRoot,
+} = require("./lib/git.js");
 const { readJsonl } = require("./lib/jsonl.js");
 const { isAncestor } = require("./lib/lander-git.js");
 const { landerLog, parseStartedCode } = require("./lib/lander-start.js");
@@ -19,7 +25,6 @@ const { dataOrNull, readJson } = require("./lib/file-read.js");
 const { queueLogFile, readQueueRows } = require("./lib/queue-log.js");
 const { readAdopterCheckouts } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
 const {
 	TARGET_MULTIPLE,
 	greenSuiteSpans,
