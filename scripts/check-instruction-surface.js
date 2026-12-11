@@ -19,6 +19,7 @@ const {
 	prefetchAcross,
 	prefetchReach,
 	digestAt,
+	entriesIn,
 	guardsChangedBy,
 	parseReachReads,
 	REACH_READS,
@@ -72,15 +73,6 @@ const replayLib = () => require("./lib/census-replay.mts");
  * }} Tree
  */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
-
-/**
- * @param {Record<string, GuardAnchor>} guards
- * @returns {(rel: string) => string[]}
- */
-const entriesIn = (guards) => (rel) =>
-	guards[rel]?.payloads === undefined
-		? []
-		: replayLib().entryProgramsOf(guards[rel].payloads);
 
 const REACH_READS_TAG = "REACH-READS-MOVED";
 
