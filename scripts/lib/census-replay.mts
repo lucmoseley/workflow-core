@@ -186,10 +186,12 @@ function outcomeOf(
 	r: JobResult,
 	side: string,
 ): string {
-	if (r.error || r.signal !== null)
+	if (r.error || r.signal !== null) {
+		const why = r.stderr.trim();
 		throw new PayloadFault(
-			`${rel}'s payload ${payload.name} did not finish at ${side}: ${r.error ? r.error.message : `killed by ${r.signal}`}`,
+			`${rel}'s payload ${payload.name} did not finish at ${side}: ${r.error ? r.error.message : `killed by ${r.signal}`}${why ? `: ${why}` : ""}`,
 		);
+	}
 	const stdout = (payload.mask ?? []).reduce(
 		(out, re) => out.replace(re, "<masked>"),
 		r.stdout,

@@ -189,12 +189,17 @@ process.stdout.write(fs.existsSync(p) ? "latched" : "first"); fs.writeFileSync(p
 		).toEqual({ "scripts/guard.js": ["bare"] });
 	});
 
-	it("refuses, naming the payload, one that did not finish (#7020)", () => {
+	it("refuses, naming the payload and the reason it gives on stderr, one that did not finish (#7020, #7752)", () => {
 		commit("scripts/a.txt", "1\n");
 		commit("scripts/a.txt", "2\n");
 		const fault = (() => {
 			try {
-				replay([buildEchoing("dies", "process.kill(process.pid, 'SIGKILL')")]);
+				replay([
+					buildEchoing(
+						"dies",
+						"process.stderr.write('re-aim it\\n'); process.kill(process.pid, 'SIGKILL')",
+					),
+				]);
 			} catch (e) {
 				return e;
 			}
@@ -203,7 +208,7 @@ process.stdout.write(fs.existsSync(p) ? "latched" : "first"); fs.writeFileSync(p
 		expect(fault).toBeInstanceOf(PayloadFault);
 		expect(fault).toHaveProperty(
 			"message",
-			"scripts/guard.js's payload dies did not finish at HEAD^: killed by SIGKILL",
+			"scripts/guard.js's payload dies did not finish at HEAD^: killed by SIGKILL: re-aim it",
 		);
 	});
 
