@@ -93,7 +93,8 @@ def main():
 
     reworked = [r for r in rows if r["lag"] is not None]
     max_exposure = max(r["exposure"] for r in rows)
-    print(f"\nn = {len(rows)} closed issues; {len(reworked)} show rework at any lag.")
+    print(f"\nWindow: {window.label}, half-open")
+    print(f"n = {len(rows)} closed issues; {len(reworked)} show rework at any lag.")
     print(
         f"Corpus depth: longest exposure since close is "
         f"{max_exposure:.1f} days — nothing beyond that is observable."

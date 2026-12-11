@@ -404,7 +404,14 @@ def test_counts_job_dir_scratch_denies(ticket):
 
 def test_the_summary_line_names_the_count_and_the_mean(ticket):
     _, out = ticket
-    assert out.startswith("1 closed windows, mean processing 8.0 min")
+    assert out.splitlines()[1].startswith("1 closed windows, mean processing 8.0 min")
+
+
+def test_the_summary_opens_on_the_resolved_window_as_utc_instants(ticket):
+    _, out = ticket
+    assert out.splitlines()[0] == (
+        "Window: from 2026-11-17T00:00:00.000Z to 2026-11-21T00:00:00.000Z, half-open"
+    )
 
 
 def test_records_after_until_are_not_read(tmp_path, monkeypatch):
@@ -736,7 +743,9 @@ def test_an_unreadable_transcript_is_skipped_and_reported(
     captured = capsys.readouterr()
     assert out.read_text() == ""
     assert "s1.jsonl skipped" in captured.err
-    assert captured.out.startswith("0 closed windows, mean processing 0.0 min")
+    assert captured.out.splitlines()[1].startswith(
+        "0 closed windows, mean processing 0.0 min"
+    )
 
 
 def test_extract_without_its_window_is_a_usage_error(capsys):
@@ -1067,4 +1076,7 @@ def test_a_zoneless_live_time_is_refused(tmp_path, capsys):
             tmp_path, capsys, [after_row()], live=live_from(when="2026-11-17T00:00")
         )
     assert stop.value.code == 2
-    assert "an RFC 3339 time with its offset" in capsys.readouterr().err
+    assert (
+        "an RFC 3339 time with its offset or a date read as 00:00 UTC"
+        in capsys.readouterr().err
+    )

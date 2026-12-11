@@ -38,7 +38,7 @@ const {
 
 /** @type {import("./lib/cli-args").CliSpec} */
 const CLI = {
-	usage: `Usage: node ${scriptPath("count-guard-fires.js")} [--dir <path>] [--json] [--mentions] [--since <date>]`,
+	usage: `Usage: node ${scriptPath("count-guard-fires.js")} [--dir <path>] [--json] [--mentions] [--since <time|date|Nd>]`,
 	flags: {
 		"--dir": "value",
 		"--json": "boolean",
@@ -268,7 +268,7 @@ function rows(needles, settings, scanned) {
 }
 
 /**
- * @typedef {{dirs: string[], files: number, unreadable: string[], mentions: boolean, since: string | null, undatedFires: number, undatedMentions: number}} Corpus
+ * @typedef {{dirs: string[], files: number, unreadable: string[], mentions: boolean, since: string | null, until: string | null, undatedFires: number, undatedMentions: number}} Corpus
  * @typedef {ReturnType<typeof rows>["guards"][number]} GuardRow
  */
 
@@ -299,7 +299,7 @@ function buildCorpusLines(corpus) {
  */
 function buildWindowLines(corpus) {
 	const out = [
-		`        WINDOW  since ${corpus.since} — every fire and mention before it is excluded.`,
+		`        WINDOW  from ${corpus.since} to ${corpus.until}, half-open — every fire and mention outside it is excluded.`,
 	];
 	if (corpus.undatedFires)
 		out.push(
@@ -516,6 +516,7 @@ function main(argv) {
 	const { window } = sinceArg;
 	const since =
 		window?.since == null ? null : new Date(window.since).toISOString();
+	const until = window ? new Date(window.until).toISOString() : null;
 
 	const wantMentions = Boolean(flags["--mentions"]);
 	const scanned = scan(
@@ -536,6 +537,7 @@ function main(argv) {
 						unreadable: scanned.unreadable,
 						read: new Date().toISOString(),
 						since,
+						until,
 						undatedFires: scanned.undatedFires,
 						undatedMentions: scanned.undatedMentions,
 					},
@@ -555,6 +557,7 @@ function main(argv) {
 			unreadable: scanned.unreadable,
 			mentions: wantMentions,
 			since,
+			until,
 			undatedFires: scanned.undatedFires,
 			undatedMentions: scanned.undatedMentions,
 		}),

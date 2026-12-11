@@ -117,19 +117,29 @@ function flagOf(text, file, line) {
 }
 
 /**
+ * @param {string | null | undefined} at
+ * @param {import("./lib/window-arg.mts").Window} window
+ * @param {boolean} dropsUndated
+ */
+function isKept(at, window, dropsUndated) {
+	const t = parseInstant(at);
+	return t === null ? !dropsUndated : isInWindow(window, t);
+}
+
+/**
  * @param {string[]} dirs
  * @param {import("./lib/window-arg.mts").Window} window
+ * @param {boolean} dropsUndated
  * @returns {Promise<{ messages: number, flags: NonNullable<ReturnType<typeof flagOf>>[] }>}
  */
-async function scan(dirs, window) {
+async function scan(dirs, window, dropsUndated) {
 	const seen = new Set();
 	let messages = 0;
 	/** @type {NonNullable<ReturnType<typeof flagOf>>[]} */
 	const flags = [];
 	for (const file of dirs.flatMap(readTranscripts))
 		for await (const { text, line, at } of readEndingMessages(file)) {
-			const t = parseInstant(at);
-			if (t !== null && !isInWindow(window, t)) continue;
+			if (!isKept(at, window, dropsUndated)) continue;
 			if (seen.has(text)) continue;
 			seen.add(text);
 			messages++;
@@ -157,9 +167,13 @@ async function main() {
 		);
 		process.exit(1);
 	}
-	const { messages, flags } = await scan(readable, window);
+	const { messages, flags } = await scan(readable, window, until !== undefined);
 	if (given["--json"]) {
-		writeFd(1, `${JSON.stringify({ messages, flags }, null, 2)}\n`);
+		const bound = new Date(window.until).toISOString();
+		writeFd(
+			1,
+			`${JSON.stringify({ until: bound, messages, flags }, null, 2)}\n`,
+		);
 		return;
 	}
 	for (const f of flags)
@@ -167,7 +181,7 @@ async function main() {
 	writeFd(
 		1,
 		`${messages} ending messages in ${readable.join(", ")}` +
-			`${until ? `, ${window.label}` : ""}; ${flags.length} flagged.\n`,
+			`, ${window.label}; ${flags.length} flagged.\n`,
 	);
 }
 

@@ -34,6 +34,9 @@ const USAGE = `usage: node ${scriptPath("replay-suite-queue-wait.js")} --since <
   --cap-from <time>  model the per-session cap from this time, to read a
                      window before it landed against it (default: its commit time)`;
 
+const INSTANT_FORMS =
+	"an RFC 3339 time with its offset or a date read as 00:00 UTC";
+
 /**
  * @param {Parameters<typeof flagValue>[0]} flags
  * @param {Record<string, string[]>} lists
@@ -57,7 +60,8 @@ function parseEras(specs) {
 	for (const spec of specs) {
 		const i = spec.lastIndexOf("=");
 		const from = parseInstant(spec.slice(i + 1));
-		if (i < 1 || from === null) return `--era ${spec} is not <label>=<time>`;
+		if (i < 1 || from === null)
+			return `--era takes <label>=<time>, the time ${INSTANT_FORMS}: ${spec}`;
 		eras.push({ label: spec.slice(0, i), from });
 	}
 	return eras;
@@ -106,7 +110,7 @@ function main() {
 	const capFrom = capGiven === undefined ? null : parseInstant(capGiven);
 	if (capFrom === null && capGiven !== undefined)
 		return printExit(
-			usageRefusal(USAGE, `--cap-from ${capGiven} is not a time`),
+			usageRefusal(USAGE, `--cap-from takes ${INSTANT_FORMS}: ${capGiven}`),
 		);
 	const memTotal = flagValue(flags, "--mem-total-mb");
 	const ceiling = flagValue(flags, "--load-ceiling");

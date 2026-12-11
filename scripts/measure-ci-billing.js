@@ -34,9 +34,10 @@ const {
  * @typedef {{branch: string, attempts: string, excludeEvents: string[],
  *   git: boolean, cache: string, json: boolean, refresh: boolean,
  *   "max-cache-age": string, since?: string, until?: string,
- *   maxCacheAgeMs?: number}} Args
- * @typedef {Args & {since: string, until: string,
+ *   window?: BilledWindow, maxCacheAgeMs?: number}} Args
+ * @typedef {Args & {since: string, until: string, window: BilledWindow,
  *   maxCacheAgeMs: number}} ParsedArgs
+ * @typedef {{since: string, until: string, label: string}} BilledWindow
  * @typedef {{cache: string, refresh: boolean, maxCacheAgeMs: number}} CacheOpts
  * @typedef {import("./lib/ci-billing").Run} Run
  */
@@ -60,7 +61,7 @@ const USAGE = `usage: node scripts/measure-ci-billing.js --since <day> [--until 
  * @param {string | undefined} since
  * @param {string | undefined} until
  * @param {number} at
- * @returns {{since: string, until: string}}
+ * @returns {{since: string, until: string, window: BilledWindow}}
  */
 function wholeDays(since, until, at) {
 	if (since === undefined) throw new Error("--since is required");
@@ -83,7 +84,15 @@ function wholeDays(since, until, at) {
 		throw new Error(
 			`--since ${since} is after ${day(last)}, the last day whose billing is final — today is still accruing minutes`,
 		);
-	return { since: day(sinceMs), until: day(last) };
+	const window = {
+		since: new Date(sinceMs).toISOString(),
+		until: new Date(last + DAY_MS).toISOString(),
+	};
+	return {
+		since: day(sinceMs),
+		until: day(last),
+		window: { ...window, label: `from ${window.since} to ${window.until}` },
+	};
 }
 
 /** @param {string[]} events */
@@ -451,6 +460,7 @@ async function main() {
 		1,
 		`${args.branch} ${since}..${until}  (${spanDays.toFixed(2)} days, attempts=${args.attempts}${args.excludeEvents.length > 0 ? `, minus ${args.excludeEvents.join("/")} runs` : ""})\n`,
 	);
+	writeFd(1, `  window ${args.window.label}, half-open\n`);
 	if (truncated) {
 		writeFd(
 			1,

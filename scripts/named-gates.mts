@@ -26,9 +26,13 @@ function main(argv: string[]) {
 		return 2;
 	}
 	const since = w.since;
+	const window = {
+		since: new Date(since).toISOString(),
+		until: new Date(w.until).toISOString(),
+	};
 	const repo = readHostTracker(worktreeRoot());
 	if (!repo) {
-		writeFd(1, `${JSON.stringify({ closes: [], unread: [] })}\n`);
+		writeFd(1, `${JSON.stringify({ ...window, closes: [], unread: [] })}\n`);
 		return 0;
 	}
 	let read: ReturnType<typeof readClosesNaming>;
@@ -38,7 +42,7 @@ function main(argv: string[]) {
 		writeFd(2, `named-gates: ${parseErrLine(e)}\n`);
 		return 1;
 	}
-	writeFd(1, `${JSON.stringify(read)}\n`);
+	writeFd(1, `${JSON.stringify({ ...window, ...read })}\n`);
 	return 0;
 }
 

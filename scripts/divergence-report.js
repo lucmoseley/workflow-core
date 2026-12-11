@@ -226,10 +226,11 @@ function main() {
 	if (asJson) {
 		writeFd(
 			1,
-			`${JSON.stringify({ since: bound, byRepo, rows }, null, "\t")}\n`,
+			`${JSON.stringify({ since: bound, until: new Date(w.until).toISOString(), byRepo, rows }, null, "\t")}\n`,
 		);
 		return;
 	}
+	writeFd(1, `Window: ${w.label}, half-open\n`);
 	print(byRepo, rows, showRows);
 }
 

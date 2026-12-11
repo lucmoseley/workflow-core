@@ -258,7 +258,7 @@ const leftLine = (left) =>
 
 /**
  * @param {Member[]} members
- * @param {{since: number, until: number}} w
+ * @param {import("./lib/window-arg.mts").StartedWindow} w
  * @param {string} sha
  * @param {(code: string) => boolean} codeCarries
  */
@@ -285,7 +285,7 @@ function poolStays(members, w, sha, codeCarries) {
 				admit(s.take, s.at),
 			),
 			greenSuiteSpans(events).filter((g) => admit(g.from, g.at)),
-			{ since: w.since, until: w.until, label: "" },
+			w,
 		);
 		const reading = r.judged
 			? `${r.stays} stay(s), ${r.overTarget} over its target of ${secs(r.targetMs)} s (${TARGET_MULTIPLE} times its green p50 of ${secs(r.greenP50Ms)} s over ${r.greens} run(s))`
@@ -323,7 +323,7 @@ function poolStays(members, w, sha, codeCarries) {
 			left,
 		},
 		lines: [
-			`queue stays taken and landed or dropped since ${iso(w.since)}, every checkout running ${sha.slice(0, SHORT_SHA)}, each against its own target:`,
+			`queue stays taken and landed or dropped ${w.label}, half-open, every checkout running ${sha.slice(0, SHORT_SHA)}, each against its own target:`,
 			...repos.map((r) => `  ${r.name}: ${r.line}`),
 			...leftLine(left),
 			`pooled: ${overTarget} of ${stays} stay(s) over their checkout's target; ${overNeeded} would call it over`,
@@ -351,9 +351,9 @@ function countReaps(home, w) {
 	});
 	const total = repos.reduce((n, r) => n + r.count, 0);
 	return {
-		data: { since: iso(since), total, repos },
+		data: { since: iso(since), until: iso(w.until), total, repos },
 		lines: [
-			`worktree reaps logged since ${iso(since)}, every workflow-core checkout under ${home}:`,
+			`worktree reaps logged ${w.label}, half-open, every workflow-core checkout under ${home}:`,
 			...repos.map(
 				(r) => `  ${r.name}: ${r.logged ? r.count : `0 (no ${REAPED_RECORD})`}`,
 			),
@@ -392,7 +392,7 @@ function readPooled(command, ref, home, since) {
 	const carry = buildTagCarrier(core, sha);
 	return poolStays(
 		readPool(home, carry, sha),
-		{ since: w.since, until: w.until },
+		w,
 		sha,
 		buildCodeCarrier(core, sha, carry),
 	);

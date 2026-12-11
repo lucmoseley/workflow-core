@@ -182,6 +182,7 @@ function main(argv) {
 	}
 
 	out(`Corpus: ${files.length} transcripts in ${where}`);
+	out(`Window: ${window.label}, half-open`);
 	out(
 		`${rows.length} issue-closing \`cli\` sessions, ${rows.reduce((a, r) => a + r.members, 0)} issues closed\n`,
 	);
