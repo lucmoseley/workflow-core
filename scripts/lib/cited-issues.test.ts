@@ -1,8 +1,5 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	buildBareCitationGrep,
@@ -11,6 +8,11 @@ import {
 } from "./cited-issues.js";
 import { issuesIn } from "./dispatch-ledger.js";
 import { CITATION_REPO } from "./exempt-markers.js";
+import {
+	defineTemplate,
+	identityRepoTemplate,
+	scratchPerCase,
+} from "./git-fixture.ts";
 import { compileEre } from "./posix-ere.js";
 import { qualifyProse } from "./qualify-citations.js";
 
@@ -72,38 +74,36 @@ describe("the extractors built on it agree with citedIssues", () => {
 });
 
 describe("git's own grep under a UTF-8 locale (#7668)", () => {
+	const env = { ...process.env, LC_ALL: "C.UTF-8" };
+	const git = (repo: string, ...args: string[]) =>
+		execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env });
+	const casesRepo = defineTemplate((dir) => {
+		identityRepoTemplate(dir);
+		for (const [text] of CASES)
+			git(
+				dir,
+				"commit",
+				"-q",
+				"--allow-empty",
+				"--cleanup=verbatim",
+				"-m",
+				text,
+			);
+	});
+	const scratch = scratchPerCase("cited-grep-");
+
 	it("finds the same commits the parser cites, non-ASCII letters included", () => {
-		const repo = fs.mkdtempSync(path.join(os.tmpdir(), "cited-grep-"));
-		const env = { ...process.env, LC_ALL: "C.UTF-8" };
-		const git = (...args: string[]) =>
-			execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env });
-		try {
-			git("init", "-q");
-			for (const [text] of CASES)
-				git(
-					"-c",
-					"user.name=t",
-					"-c",
-					"user.email=t@t",
-					"commit",
-					"-q",
-					"--allow-empty",
-					"--cleanup=verbatim",
-					"-m",
-					text,
-				);
-			for (const n of new Set([12, ...CASES.flatMap(([, want]) => want)])) {
-				const found = git(
-					"log",
-					"-E",
-					"--format=%s",
-					`--grep=${buildBareCitationGrep(n)}`,
-				);
-				const want = CASES.filter(([, w]) => w.includes(n)).map(([t]) => t);
-				expect(found.split("\n").filter(Boolean).sort()).toEqual(want.sort());
-			}
-		} finally {
-			fs.rmSync(repo, { recursive: true, force: true });
+		const repo = casesRepo.instantiate(scratch());
+		for (const n of new Set(CASES.flatMap(([, want]) => want))) {
+			const found = git(
+				repo,
+				"log",
+				"-E",
+				"--format=%s",
+				`--grep=${buildBareCitationGrep(n)}`,
+			);
+			const want = CASES.filter(([, w]) => w.includes(n)).map(([t]) => t);
+			expect(found.split("\n").filter(Boolean).sort()).toEqual(want.sort());
 		}
 	});
 });
