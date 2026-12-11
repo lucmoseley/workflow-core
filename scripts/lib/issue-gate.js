@@ -6,6 +6,8 @@ const { caught } = require("./caught.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
 const { buildLineRe } = require("./marker-line.js");
+const { parseCitations, replaceCitations } = require("./cited-issues.js");
+/** @typedef {import("./cited-issues.js").Citation} Citation */
 const {
 	REF_FORMS,
 	refKey,
@@ -382,8 +384,6 @@ function durationsIn(body, at, opts = {}) {
 const basisRule = () =>
 	`Every gate line, and every wait written as prose, carries a \`**Gate basis:**\` line on its own line — beneath the gate line where there is one — and the basis names every window the gate and the waits write, an \`abandon if:\` clause's included (#823). Wait windows are the shortest the data defends (#616, #672). The wording patterns read the basis's form, each window named and a warrant present; a model reading also asks which sentences make work wait and whether each basis derives its window, and refuses a wait or basis it faults. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue. ${require("./rule-text.js").readRuleTextOr("gate-basis-line", "The line is `**Gate basis:** <what sets the window, with its warrant>`", "issue-gate")}`;
 
-const ISSUE_REF_RE = /#(\d+)\b/g;
-const REPO_BEFORE_REF_RE = /[\w.-]$/;
 const SHA_WORD_RE = new RegExp(
 	`\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])${SHA_SHAPE}\\b`,
 );
@@ -415,12 +415,12 @@ const COUNT_OF_RE = new RegExp(
 
 /**
  * @param {string} basis
- * @param {RegExpMatchArray} ref
+ * @param {Citation} ref
  * @returns {boolean}
  */
 function isEventAnchor(basis, ref) {
-	const at = ref.index ?? 0;
-	const end = at + ref[0].length;
+	const at = ref.index;
+	const end = ref.end;
 	if (EVENT_AFTER_REF_RE.test(basis.slice(end))) return true;
 	const before = basis.slice(0, at);
 	if (TEMPORAL_BEFORE_REF_RE.test(before)) return true;
@@ -440,14 +440,10 @@ function isEventAnchor(basis, ref) {
 /**
  * @param {string} basis
  * @param {number | undefined} own
- * @returns {RegExpMatchArray[]}
+ * @returns {Citation[]}
  */
-function otherIssueRefs(basis, own) {
-	return [...basis.matchAll(ISSUE_REF_RE)].filter(
-		(m) =>
-			Number(m[1]) !== own || REPO_BEFORE_REF_RE.test(basis.slice(0, m.index)),
-	);
-}
+const otherIssueRefs = (basis, own) =>
+	parseCitations(basis).filter((c) => c.n !== own || !c.bare);
 
 /**
  * @param {string} basis
@@ -464,7 +460,7 @@ function warrantOf(basis, own) {
 
 /**
  * @param {string} basis
- * @param {RegExpMatchArray[]} refs
+ * @param {Citation[]} refs
  * @returns {"count"|"cycle"|null}
  */
 function ownWarrantOf(basis, refs) {
@@ -478,8 +474,7 @@ function ownWarrantOf(basis, refs) {
 	const hasBound = PERCENT_RE.test(basis) || RATE_RE.test(basis);
 	if (fractions.length > 0 && hasBound) {
 		const baseline = new Set(fractions.flatMap((m) => [m[1], m[2]]));
-		const counts = basis
-			.replace(ISSUE_REF_RE, "")
+		const counts = replaceCitations(basis, parseCitations(basis), () => "")
 			.replace(WINDOW_RE, "~")
 			.matchAll(COUNT_OF_RE);
 		for (const c of counts) if (!baseline.has(c[1])) return "count";
@@ -525,17 +520,17 @@ const citedKey = (ref) => `${ref.repo}#${ref.number}`;
 function citedRefsOf(basis, own, tracker) {
 	const home = tracker.toLowerCase();
 	return otherIssueRefs(basis, own)
-		.filter((m) => !isEventAnchor(basis, m))
-		.map((m) => {
-			const at = m.index ?? 0;
-			const prefix = REPO_PREFIX_RE.exec(basis.slice(0, at))?.[1] ?? "";
-			const round =
-				ROUND_AFTER_REF_RE.exec(basis.slice(at + m[0].length))?.[1] ?? null;
+		.filter((c) => !isEventAnchor(basis, c))
+		.map((c) => {
+			const prefix = c.bare
+				? ""
+				: (REPO_PREFIX_RE.exec(basis.slice(0, c.index))?.[1] ?? "");
+			const round = ROUND_AFTER_REF_RE.exec(basis.slice(c.end))?.[1] ?? null;
 			return {
 				repo: citedRepo(prefix, tracker),
-				number: Number(m[1]),
+				number: c.n,
 				round,
-				written: `${prefix}${m[0]}${round ? ` ${round}` : ""}`,
+				written: `${prefix}${c.written}${round ? ` ${round}` : ""}`,
 			};
 		})
 		.filter((ref) => ref.repo !== home || ref.number !== own);

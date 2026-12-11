@@ -68,6 +68,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/child-buffer.mts",
 			"lib/child-failure.js",
 			"lib/child-spawn.js",
+			"lib/cited-issues.js",
 			"lib/claude-argv0.js",
 			"lib/claude-bin.js",
 			"lib/claude-sessions.js",
