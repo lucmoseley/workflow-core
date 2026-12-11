@@ -9,6 +9,7 @@ import {
 	isStuckRedirectOpener,
 	parseCommand,
 	walkCommands,
+	wordBeforeRedirect,
 } from "./shell-parse.js";
 import {
 	bracket,
@@ -716,4 +717,17 @@ describe("redirect-opener predicates (#7292)", () => {
 			isBareRedirect(word),
 		]).toEqual([opens, stuck, bare]);
 	});
+
+	it.each([
+		["a&>f", "a"],
+		["a\\&>f", "a\\&"],
+		["a\\\\&>f", "a\\\\"],
+		["2&>f", "2"],
+		["a\\>f", "a\\>f"],
+	])(
+		"%s keeps %s before its redirect, as bash reads its escapes (#7547)",
+		(word, before) => {
+			expect(wordBeforeRedirect(word)).toBe(before);
+		},
+	);
 });
