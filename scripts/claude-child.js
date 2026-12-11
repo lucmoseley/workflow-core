@@ -52,7 +52,11 @@ const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const { configDirs } = require("./lib/arbiter-store.js");
-const { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } = require("./lib/gate-judge-mode.js");
+const {
+	JUDGE_ARGS,
+	JUDGE_REFUSED_EXIT,
+	JUDGE_TIMEOUT_EXIT,
+} = require("./lib/gate-judge-mode.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { realKey } = require("./lib/deref.js");
 const {
@@ -81,7 +85,7 @@ const maxTurns = (pages) => 10 * pages + 5;
 
 /**
  * @param {string} message
- * @param {1 | 2 | typeof JUDGE_TIMEOUT_EXIT} code
+ * @param {1 | 2 | typeof JUDGE_TIMEOUT_EXIT | typeof JUDGE_REFUSED_EXIT} code
  * @returns {never}
  */
 function fail(message, code) {
@@ -583,7 +587,7 @@ async function launchChrome(seat, flags) {
 	const handOver = flags["--hand-over"] === true;
 	const prompt = promptOrFail(flags["--prompt-file"]);
 	const launch = seatLaunch(seat, process.cwd(), CHROME_NEEDS_LOGIN);
-	if (typeof launch === "string") return fail(launch, 2);
+	if (typeof launch === "string") return fail(launch, 1);
 	const { bin, env } = launch;
 	const note = await profileNote(seat);
 	return runStreamChild(
@@ -749,7 +753,7 @@ async function launchDesktop(seat, flags) {
 	const runId = crypto.randomBytes(6).toString("hex");
 	const runDir = desktopRunDir(runId);
 	const launch = seatLaunch(seat, runDir, null);
-	if (typeof launch === "string") return fail(launch, 2);
+	if (typeof launch === "string") return fail(launch, 1);
 	return runStreamChild(
 		desktopChild({
 			launch,
@@ -813,15 +817,18 @@ async function main() {
 	let boundMs;
 	/** @type {string | null} */
 	let loginNeed = "/usage reads plan bars, which an API key has none of";
+	/** @type {1 | typeof JUDGE_REFUSED_EXIT} */
+	let refusedExit = 1;
 	if (command === "judge") {
 		loginNeed = null;
+		refusedExit = JUDGE_REFUSED_EXIT;
 		boundMs = timeoutOrFail(flags["--timeout-ms"]);
 		args = JUDGE_ARGS;
 		let cwd;
 		try {
 			cwd = emptyDir("gate-judge");
 		} catch (e) {
-			return fail(caught(e).message, 2);
+			return fail(caught(e).message, JUDGE_REFUSED_EXIT);
 		}
 		opts = { stdio: "inherit", cwd, killSignal: "SIGKILL" };
 	} else {
@@ -841,7 +848,8 @@ async function main() {
 		typeof opts.cwd === "string" ? opts.cwd : process.cwd(),
 		loginNeed,
 	);
-	if (typeof launch === "string") return fail(`${launch}${cached}`, 2);
+	if (typeof launch === "string")
+		return fail(`${launch}${cached}`, refusedExit);
 	const { bin, env } = launch;
 	if (boundMs !== undefined)
 		opts.timeout = Math.max(1, boundMs - (Date.now() - startedAt));
