@@ -21,11 +21,13 @@ import {
 	registerSession,
 	SCRIPT,
 	seededRepo,
+	seededRepoBuild,
 	store,
 	writeOracle,
 } from "./lib/arbiter-testkit.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { throughFullPipe } from "./lib/full-pipe-testkit.ts";
+import { defineKeyedTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { markersDir } from "./lib/marker-root.js";
 import { readFresh, write as writeOracleCache } from "./lib/oracle-cache.js";
@@ -60,21 +62,18 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 			body,
 		},
 	});
-	const sliceOne = (cites: string) =>
-		seededRepo(
+	const sliceOne = defineKeyedTemplate(({ cites }: { cites: string }) =>
+		seededRepoBuild(
 			{ "docs/b.md": "slice one\n" },
 			{ message: `Do slice one (${cites})` },
-		);
-	const sliceOneCiting = {
-		"Refs #645": sliceOne("Refs #645"),
-		"Refs mantahostels#645": sliceOne("Refs mantahostels#645"),
-	};
+		),
+	);
 	const claimAs = (
 		sid: string,
 		{
 			started = true,
 			cites = "Refs #645",
-		}: { started?: boolean; cites?: keyof typeof sliceOneCiting } = {},
+		}: { started?: boolean; cites?: string } = {},
 	) => {
 		fs.mkdirSync(path.join(sb.repo, ".claude"), { recursive: true });
 		fs.writeFileSync(
@@ -84,7 +83,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		registerSession(sb, sid, process.pid);
 		cli(["claim-issue", "645"], { CLAUDE_CODE_SESSION_ID: sid });
 		if (!started) return;
-		sliceOneCiting[cites].instantiate(sb.repo);
+		sliceOne.instantiate(sb.repo, { cites });
 		const head = execFileSync("git", ["rev-parse", "HEAD"], {
 			cwd: sb.repo,
 			encoding: "utf8",
