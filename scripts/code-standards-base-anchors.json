@@ -13,7 +13,7 @@
 	"scripts/lib/claude-bin.js:2": "b7e8a8c016c00695",
 	"scripts/lib/gh-binary.js:11": "c98a68595b15b099",
 	"scripts/lib/gh.js:356": "74904d00bd2c2475",
-	"scripts/lib/hook-envelope.js:9-24": "f3a622d13a0d315b",
+	"scripts/lib/hook-envelope.js:9-24": "c74bdebbd2db0d33",
 	"scripts/lib/outcome-error.js:11-28": "81cd69021a2f8ddd",
 	"scripts/lib/standards-pins.js:117": "7033c4610b0d5372",
 	"scripts/lib/suite-handoff.js:152-166": "6f7565ae9722b933",
