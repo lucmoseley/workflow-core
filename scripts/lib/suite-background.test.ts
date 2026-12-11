@@ -1222,13 +1222,37 @@ describe("lib/suite-background.js", () => {
 			expect(readFix(command), command).toBe(fix);
 	});
 
+	it("drops a detacher inside a heredoc body whose typed text is not its read text (#7590)", () => {
+		for (const [command, fix] of [
+			[
+				"cat <<-EOF\n\t$(nohup npm run test)\n\tEOF",
+				"cat <<-EOF\n\t$(npm run test)\n\tEOF",
+			],
+			[
+				"cat <<-A; cat <<'B'\n\t$(nohup npm run test)\n\tA\n$(nohup npm run test)\nB",
+				"cat <<-A; cat <<'B'\n\t$(npm run test)\n\tA\n$(nohup npm run test)\nB",
+			],
+			[
+				"cat <<EOF\nx \\\n$(nohup npm run test)\nEOF",
+				"cat <<EOF\nx \\\n$(npm run test)\nEOF",
+			],
+			[
+				"echo `cat <<A\n$(nohup npm run test)\nA\n`; cat <<'B'\n$(nohup npm run test)\nB",
+				"echo `cat <<A\n$(npm run test)\nA\n`; cat <<'B'\n$(nohup npm run test)\nB",
+			],
+			[
+				"echo $(echo `cat <<A\n$(nohup npm run test)\nA\n`)",
+				"echo $(echo `cat <<A\n$(npm run test)\nA\n`)",
+			],
+		] as const)
+			expect(readFix(command), command).toBe(fix);
+	});
+
 	it("re-issues as typed, and logs it, a detacher in a heredoc body the walk cannot place in typed order (#7455)", () => {
 		const live = "$(nohup npm run test)";
 		for (const command of [
-			`cat <<-EOF\n\t${live}\n\tEOF`,
-			`cat <<-A; cat <<'B'\n\t${live}\n\tA\n${live}\nB`,
-			`echo \`cat <<A\n${live}\nA\n\`; cat <<'B'\n${live}\nB`,
 			`cat <<A; echo $(cat <<'B'\n${live}\nB\n)\n${live}\nA`,
+			`cat <<A; echo \`cat <<B\n${live}\nB\n\`\n${live}\nA`,
 		]) {
 			const { reason, logs } = readLoggedDeny(command);
 			expect(logs, command).toContain(

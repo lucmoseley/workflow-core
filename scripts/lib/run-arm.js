@@ -11,6 +11,7 @@ const { stopOn } = require("./claude-stop.js");
 const { claudeBin } = require("./claude-bin.js");
 const { readClaudeVersionOrWhy } = require("./claude-version.js");
 const { jobDirPath } = require("./job-paths.js");
+const { configJsonFrom } = require("./config-dir.js");
 const { parseJsonl } = require("./jsonl.js");
 const { orFallback } = require("./caught.js");
 const { asObject, isOptionalString, isStrings } = require("./json-shape.mts");
@@ -308,7 +309,7 @@ function launchedFiles(root) {
 
 /** @param {string} configDir @param {string} dir */
 function trust(configDir, dir) {
-	const file = path.join(configDir, ".claude.json");
+	const file = configJsonFrom(configDir);
 	const state = asObject(JSON.parse(fs.readFileSync(file, "utf8")));
 	if (!state) throw new Error(`${file} is not a JSON object`);
 	const projects = asObject(state.projects) ?? {};
@@ -654,7 +655,7 @@ function plan(p, { flags, lists }) {
  * @returns {{ ok: true, repo: string, prompt: string } | { ok: false, why: string }}
  */
 function prepare(p, run, { issues, nodeModules }) {
-	if (!fs.existsSync(path.join(run.configDir, ".claude.json")))
+	if (!fs.existsSync(configJsonFrom(run.configDir)))
 		return {
 			ok: false,
 			why: `${run.configDir} holds no .claude.json: log it in first (CLAUDE_CONFIG_DIR=${run.configDir} claude auth login)`,

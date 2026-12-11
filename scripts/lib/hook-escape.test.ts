@@ -997,3 +997,53 @@ describe("a command it judges that the parser read only through a fallback path 
 		).toMatch(new RegExp(`^${FRAMING}: WFC_ALLOW_BRANCH=1 git commit`));
 	});
 });
+
+describe("an alias body is judged where the alias is used (#7556)", () => {
+	it.each([
+		'shopt -s expand_aliases; alias q="export WFC_ALLOW_BRANCH=1"\nq; git commit',
+		'alias q="WFC_ALLOW_BRANCH=1"\nq git commit -m x',
+		"alias q='export \"WFC_ALLOW_BRANCH\"=1'\nq",
+		'alias q="export WFC_ALLOW_BRANCH=1"\nalias r=q\nr',
+		'alias s="command "\nalias q="export WFC_ALLOW_BRANCH=1"\ns q',
+		'alias q="export WFC_ALLOW_BRANCH=1"\neval q',
+		'alias e=export\ne "WFC_ALLOW_BRANCH=1"',
+		'alias q="bash -c"\nq "WFC_ALLOW_BRANCH=1 git commit"',
+		'alias s="command "\nalias q="export WFC_ALLOW_BRANCH=1"\ns s q',
+		'x=WFC_ALLOW_BRANCH; alias q="export $x=1"; x=OTHER\nq; git commit',
+	])("%s is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it.each([
+		'alias ls="ls -l"\nls; echo WFC_ALLOW_BRANCH',
+		'alias q="echo WFC_ALLOW_BRANCH"\nq "a b"',
+		'alias q="export WFC_ALLOW_BRANCH=1"\n\\q',
+		'alias q=echo\nq "WFC_ALLOW_BRANCH=1"',
+		'x=OTHER; alias q="export $x=1"; x=WFC_ALLOW_BRANCH\nq; git commit',
+	])("%s passes, logging nothing", (command) => {
+		const log = vi.fn();
+		expect(denial(command, { log })).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it("a use of an alias whose definition holds an unsettled expansion passes logged as unjudged", () => {
+		const log = vi.fn();
+		expect(
+			denial('alias q="true $x"\nq; echo WFC_ALLOW_BRANCH', { log }),
+		).toBeNull();
+		expect(log).toHaveBeenCalledWith(
+			expect.stringContaining("an alias body"),
+			"q",
+		);
+	});
+
+	it("a use after an alias table it cannot read passes logged as unjudged", () => {
+		const log = vi.fn();
+		expect(denial('alias "$x"\necho WFC_ALLOW_BRANCH', { log })).toBeNull();
+		expect(log).toHaveBeenCalledOnce();
+		expect(log.mock.calls[0]).toEqual([
+			expect.stringContaining("an alias body"),
+			"echo WFC_ALLOW_BRANCH",
+		]);
+	});
+});

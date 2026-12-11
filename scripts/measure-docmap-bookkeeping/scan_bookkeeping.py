@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
+from shell_words import commands, from_program, git_subcommand, heredocs, script_args
 
 OUTDIR = os.environ.get("CLAUDE_JOB_DIR", "/tmp") + "/tmp"
 
@@ -49,142 +50,64 @@ READ_VERBS = {
 SIZE_VERBS = {"wc", "ls", "stat", "du", "file", "find"}
 
 
-def strip_heredocs(cmd):
-    bodies = []
-    out = cmd
-    for m in re.finditer(r"<<-?\s*'?\"?([A-Za-z_][A-Za-z0-9_]*)'?\"?", cmd):
-        tag = m.group(1)
-        end = re.search(r"\n\s*" + re.escape(tag) + r"\s*(\n|$)", cmd[m.end() :])
-        if end:
-            body = cmd[m.end() : m.end() + end.start()]
-            bodies.append(body)
-            out = out.replace(body, "\n")
-    return out, "\n".join(bodies)
-
-
-def split_unquoted(s, seps):
-    parts, buf = [], []
-    i, n = 0, len(s)
-    q = None
-    while i < n:
-        c = s[i]
-        if q:
-            buf.append(c)
-            if c == q and (i == 0 or s[i - 1] != "\\"):
-                q = None
-            i += 1
-            continue
-        if c in "'\"":
-            q = c
-            buf.append(c)
-            i += 1
-            continue
-        hit = None
-        for sep in seps:
-            if s.startswith(sep, i):
-                hit = sep
-                break
-        if hit:
-            parts.append("".join(buf))
-            buf = []
-            i += len(hit)
-            continue
-        buf.append(c)
-        i += 1
-    parts.append("".join(buf))
-    return parts
-
-
-LEADING_KEYWORDS = {
-    "do",
-    "then",
-    "else",
-    "elif",
-    "if",
-    "while",
-    "for",
-    "time",
-    "!",
-    "{",
-    "(",
-    "sudo",
-    "command",
-    "exec",
+HISTORY_SUBCOMMANDS = ("log", "show", "diff", "blame")
+SCRIPT_RUNNERS = ("node", "npm", "npx", "bash", "sh")
+WRITE_VERBS = ("tee", "cp", "mv", "rm", "touch", "mkdir", "echo", "printf")
+ARBITER = "session-arbiter.js"
+SCRIPT_PATH = re.compile(r"scripts/[\w.-]+")
+NPM_SCRIPT = re.compile(r"[\w:-]+")
+PRIORITY = {
+    "read": 0,
+    "git_history": 1,
+    "script_read": 2,
+    "arbiter": 3,
+    "gh": 4,
+    "git_plumbing": 5,
+    "size": 6,
+    "write": 7,
+    "other": 8,
 }
-ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=\S*$")
 
 
-def head_verb(stage):
-    toks = stage.strip().split()
-    for t in toks:
-        t = t.strip("()${}")
-        if not t:
-            continue
-        if t in LEADING_KEYWORDS or ASSIGN_RE.match(t):
-            continue
-        return os.path.basename(t)
-    return ""
+def script_named(run):
+    for word, after in zip(run, [*run[1:], ""], strict=True):
+        if path := SCRIPT_PATH.search(word):
+            return path.group(0)
+        if word == "run" and (name := NPM_SCRIPT.match(after)):
+            return "run " + name.group(0)
+    return None
 
 
-ARBITER_RE = re.compile(r"session-arbiter\.js\s+(\S+)")
-GIT_SUB_RE = re.compile(r"\bgit\s+(?:-\S+\s+)*([a-z-]+)")
+def route_of(words):
+    run = from_program(words)
+    verb = os.path.basename(run[0]) if run else ""
+    if verb in READ_VERBS:
+        return ("read", verb)
+    if verb in SIZE_VERBS:
+        return ("size", verb)
+    if verb == "git":
+        sub = (git_subcommand(run) or ["?"])[0]
+        return ("git_history" if sub in HISTORY_SUBCOMMANDS else "git_plumbing", sub)
+    if verb in SCRIPT_RUNNERS:
+        arbiter_args = script_args(run, ARBITER)
+        if arbiter_args:
+            return ("arbiter", arbiter_args[0])
+        return ("script_read", script_named(run) or verb)
+    if verb == "gh":
+        return ("gh", run[1] if run[1:] else "?")
+    if verb in WRITE_VERBS:
+        return ("write", verb)
+    return ("other", verb or "?")
 
 
 def classify(cmd, target_re):
-    body_stripped, heredoc = strip_heredocs(cmd)
-    in_heredoc_only = bool(
-        heredoc and target_re.search(heredoc) and not target_re.search(body_stripped)
-    )
-
     best = ("other", "")
-    priority = {
-        "read": 0,
-        "git_history": 1,
-        "script_read": 2,
-        "arbiter": 3,
-        "gh": 4,
-        "git_plumbing": 5,
-        "size": 6,
-        "write": 7,
-        "other": 8,
-    }
-
-    for seg in split_unquoted(body_stripped, [";", "\n", "&&", "||"]):
-        if not target_re.search(seg):
-            continue
-        stages = split_unquoted(seg, ["|"])
-        for st in stages:
-            if not target_re.search(st):
-                continue
-            v = head_verb(st)
-            cand = None
-            if v in READ_VERBS:
-                cand = ("read", v)
-            elif v in SIZE_VERBS:
-                cand = ("size", v)
-            elif v == "git":
-                m = GIT_SUB_RE.search(st)
-                sub = m.group(1) if m else "?"
-                if sub in ("log", "show", "diff", "blame"):
-                    cand = ("git_history", sub)
-                else:
-                    cand = ("git_plumbing", sub)
-            elif v in ("node", "npm", "npx", "bash", "sh"):
-                am = ARBITER_RE.search(st)
-                if am:
-                    cand = ("arbiter", am.group(1))
-                else:
-                    sm = re.search(r"(scripts/[\w.-]+|run\s+[\w:-]+)", st)
-                    cand = ("script_read", sm.group(1) if sm else v)
-            elif v == "gh":
-                cand = ("gh", (st.strip().split() + ["?", "?"])[1])
-            elif v in ("tee", "cp", "mv", "rm", "touch", "mkdir", "echo", "printf"):
-                cand = ("write", v)
-            else:
-                cand = ("other", v or "?")
-            if priority[cand[0]] < priority[best[0]]:
+    for words in commands(cmd):
+        if any(target_re.search(w) for w in words):
+            cand = route_of(words)
+            if PRIORITY[cand[0]] < PRIORITY[best[0]]:
                 best = cand
-    if best[0] == "other" and in_heredoc_only:
+    if best == ("other", "") and any(target_re.search(b) for b in heredocs(cmd)):
         best = ("other", "heredoc")
     return best
 

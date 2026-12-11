@@ -140,7 +140,7 @@ function escapeSetter(command, ctx) {
 			descend: {
 				onUnread: (cmd) =>
 					ctx.log(
-						"hook-escape: a script's text, a command name that may be eval, or the state a trap action runs in could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
+						"hook-escape: a script's text, an alias body, a command name that may be eval, or the state a trap action runs in could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
 						asWritten(cmd.segment, cmd.spans).trim(),
 					),
 			},

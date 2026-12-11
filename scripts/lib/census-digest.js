@@ -8,14 +8,9 @@ const { loadShfmt } = require("./formatters.js");
 const { SHORT_SHA } = require("./git.js");
 const { NO_CEILING } = require("./git-ceiling.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStrings } = require("./json-shape.mts");
 const { hasLine } = require("./marker-line.js");
-const {
-	isTopLevel,
-	parseEdges,
-	walkReach,
-	walkReachAll,
-} = require("./guard-reach.js");
+const { parseEdges, walkReach, walkReachAll } = require("./guard-reach.js");
 const {
 	firstUnreadInjection,
 	namesAnEmission,
@@ -613,36 +608,86 @@ function digestAt(snap, rel) {
 
 /**
  * @typedef {(rel: string) => string[]} EntriesOf
+ * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string> }} ReachIndex
+ * @typedef {{ readersOf: (file: string) => Reader[], liveReads: () => string[] | null }} ChangedBy
  */
 
 /**
  * @param {string} root
  * @param {string[]} rels
  * @param {string} rev
- * @param {CensusReadOpts & { entriesOf: EntriesOf }} opts
- * @returns {(file: string) => Reader[]}
+ * @param {CensusReadOpts & ReachIndex & { entriesOf: EntriesOf }} opts
+ * @returns {ChangedBy}
  */
-function guardsChangedBy(root, rels, rev, { entriesOf, ...opts }) {
-	return readersAt(() => readSnapshot(root, rev, opts), rels, entriesOf);
+function guardsChangedBy(root, rels, rev, { entriesOf, reads, ...opts }) {
+	return readersAt(() => readSnapshot(root, rev, opts), rels, {
+		entriesOf,
+		reads,
+	});
 }
 
 /**
  * @param {() => Snapshot} snapOf
  * @param {string[]} rels
- * @param {EntriesOf} [entriesOf]
- * @returns {(file: string) => Reader[]}
+ * @param {ReachIndex} index
+ * @returns {ChangedBy}
  */
-function readersAt(snapOf, rels, entriesOf = () => []) {
+function readersAt(snapOf, rels, { entriesOf = () => [], reads }) {
 	const anchored = new Set(rels);
-	/** @type {Map<string, Reader[]> | undefined} */
-	let readers;
-	return (file) => {
-		if (anchored.has(file)) return [{ rel: file, unhashed: false }];
-		if (!isUnder(file, [RULES_DIR]) && !isReachInput(file)) return [];
-		readers ??= inputReaders(snapOf(), rels, entriesOf);
-		return readers.get(file) ?? [];
+	const recorded = new Set(reads);
+	/** @type {{ snap: Snapshot, readers: Map<string, Reader[]> } | undefined} */
+	let built;
+	return {
+		readersOf: (file) => {
+			if (anchored.has(file)) return [{ rel: file, unhashed: false }];
+			if (!isPathAdmitted(file) && !recorded.has(file)) return [];
+			if (built === undefined) {
+				const snap = snapOf();
+				built = { snap, readers: inputReaders(snap, rels, entriesOf) };
+			}
+			return built.readers.get(file) ?? [];
+		},
+		liveReads: () => (built ? readsIn(built.snap, rels, built.readers) : null),
 	};
 }
+
+/**
+ * @param {Snapshot} snap
+ * @param {string[]} rels
+ * @param {EntriesOf} entriesOf
+ * @returns {string[]}
+ */
+function readReachReads(snap, rels, entriesOf) {
+	return readsIn(snap, rels, inputReaders(snap, rels, entriesOf));
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {string[]} rels
+ * @param {Map<string, Reader[]>} readers
+ * @returns {string[]}
+ */
+function readsIn(snap, rels, readers) {
+	const reads = new Set(
+		[...readers.keys()].filter((file) => !isPathAdmitted(file)),
+	);
+	for (const rel of new Set([...rels, ...readers.keys()])) {
+		const code = isJsPath(rel) ? readAt(snap, rel) : null;
+		if (code === null) continue;
+		for (const { to } of parseEdges(rel, code.toString("utf8"), {
+			kinds: ["root-file"],
+		}))
+			if (isUnbornFile(snap, to)) reads.add(to);
+	}
+	return [...reads].sort();
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {string} rel
+ */
+const isUnbornFile = (snap, rel) =>
+	!isPathAdmitted(rel) && path.posix.extname(rel) !== "" && !hasFile(snap, rel);
 
 /**
  * @param {Snapshot} snap
@@ -706,14 +751,14 @@ function readEntryReach(snap, entries) {
 
 /**
  * @param {string} root
- * @param {Record<string, AnchorRow>} guards
+ * @param {{ guards: Record<string, AnchorRow>, reads: string[] }} anchors
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
  * @returns {ExpiredRow[]}
  */
 function readRowsExpiredByTicket(
 	root,
-	guards,
+	{ guards, reads },
 	n,
 	{ since, ceiling = NO_CEILING },
 ) {
@@ -761,7 +806,8 @@ function readRowsExpiredByTicket(
 	const commits = readCommitsReaching(
 		root,
 		log,
-		readersAt(headSnap, rels, entriesIn(guards)),
+		readersAt(headSnap, rels, { entriesOf: entriesIn(guards), reads })
+			.readersOf,
 		ceiling,
 	);
 	if (commits.length === 0) return [];
@@ -942,14 +988,15 @@ const replayLib = () => require("./census-replay.mts");
  * @returns {EntriesOf}
  */
 const entriesIn = (guards) => (rel) =>
-	replayLib().entryProgramsOf(guards[rel]?.payloads);
+	guards[rel]?.payloads === undefined
+		? []
+		: replayLib().entryProgramsOf(guards[rel].payloads);
 
 /** @param {string} file */
-const isReachInput = (file) =>
+const isPathAdmitted = (file) =>
 	isProgramPath(file) ||
 	file === MANIFEST_REL ||
-	isUnder(file, [SCRIPTS_DIR]) ||
-	isTopLevel(file);
+	isUnder(file, [SCRIPTS_DIR, RULES_DIR]);
 
 /** @param {string} text */
 const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
@@ -965,12 +1012,33 @@ function readExpiredRows(root, n, opts) {
 		throw new Error(
 			`#${n} gives no creation time to bound its commit walk (${opts.since || "none"})`,
 		);
+	const bytes = readAt(
+		readSnapshot(root, "HEAD", { ...opts, disk: false }),
+		SURFACE_ANCHORS,
+	);
+	if (bytes === null) return [];
+	const raw = JSON.parse(bytes.toString("utf8"));
 	return readRowsExpiredByTicket(
 		root,
-		readAnchorRowsAt(readSnapshot(root, "HEAD", { ...opts, disk: false })),
+		{ guards: parseAnchorGuards(raw), reads: parseReachReads(raw) },
 		n,
 		opts,
 	);
+}
+
+const REACH_READS = "reachReads";
+
+/**
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+function parseReachReads(raw) {
+	const reads = asObject(raw)?.[REACH_READS] ?? [];
+	if (!isStrings(reads))
+		throw new Error(
+			`${SURFACE_ANCHORS}'s ${REACH_READS} is not a list of paths`,
+		);
+	return reads;
 }
 
 /**
@@ -1031,6 +1099,9 @@ module.exports = {
 	DIGEST_HEX_LENGTH,
 	DigestUnavailable,
 	GIT_MAX_BUFFER,
+	REACH_READS,
+	parseReachReads,
+	readReachReads,
 	censusRefusal,
 	prefetchAcross,
 	prefetchReach,

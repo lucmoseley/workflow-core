@@ -21,6 +21,9 @@ const {
 	digestAt,
 	entriesIn,
 	guardsChangedBy,
+	parseReachReads,
+	REACH_READS,
+	readReachReads,
 } = require("./lib/census-digest");
 const { brokenError, runCheck, errMessage } = require("./lib/check");
 const { readCommitOrBroken } = require("./lib/commit-sha.js");
@@ -54,6 +57,7 @@ const replayLib = () => require("./lib/census-replay.mts");
  *   hookCommands: Record<string, string>,
  *   skills: SkillCounts,
  *   guards: Record<string, GuardAnchor>,
+ *   reachReads: string[],
  *   measuredAt?: { date?: string, census?: string, document?: string },
  *   [section: string]: unknown,
  * }} Baseline
@@ -69,6 +73,8 @@ const replayLib = () => require("./lib/census-replay.mts");
  * }} Tree
  */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
+
+const REACH_READS_TAG = "REACH-READS-MOVED";
 
 // guess, lucmoseley/mantahostels#1771
 const DEFAULT_THRESHOLD_PCT = 10;
@@ -429,6 +435,11 @@ function readBaseline(ctx, file) {
 		return ctx.broken(
 			`${file} is missing ${missing.join(", ")}, or holds one that is not an object — nothing to compare against.`,
 		);
+	try {
+		baseline.reachReads = parseReachReads(baseline);
+	} catch (e) {
+		return ctx.broken(errMessage(e));
+	}
 	return /** @type {Baseline} */ (baseline);
 }
 
@@ -566,7 +577,7 @@ function rebaseline(tree, file, baseline, { claim, rev, only }) {
 		...guards.anchored,
 		...poolFiles.anchored,
 		...hookCommands.anchored,
-		...Object.keys(COUNTERS).filter((k) => only?.has(k)),
+		...[...Object.keys(COUNTERS), REACH_READS].filter((k) => only?.has(k)),
 	]);
 	const goneNamed = new Set([...guards.goneNamed, ...poolFiles.goneNamed]);
 	if (only)
@@ -581,6 +592,7 @@ function rebaseline(tree, file, baseline, { claim, rev, only }) {
 		poolFiles: poolFiles.rows,
 		hookCommands: hookCommands.rows,
 		guards: guards.rows,
+		[REACH_READS]: liveReachReads(tree, guards.rows, rev),
 		...Object.fromEntries(
 			Object.entries(COUNTERS).map(([k, count]) => [
 				k,
@@ -705,11 +717,13 @@ function readUncommittedInputs(tree, anchors, baseline, only) {
 	]);
 	if (changed.length === 0 && untracked.length === 0) return [];
 	const isNamed = (/** @type {string} */ k) => !only || only.has(k);
-	const readersOf = guardsChangedBy(
+	const { readersOf } = guardsChangedBy(
 		root,
-		Object.keys(baseline.guards).filter(isNamed),
+		Object.keys(baseline.guards).filter(
+			(rel) => isNamed(rel) || isNamed(REACH_READS),
+		),
 		"HEAD",
-		{ entriesOf: entriesIn(baseline.guards) },
+		{ entriesOf: entriesIn(baseline.guards), reads: baseline.reachReads },
 	);
 	const pool = new Set(Object.keys(baseline.poolFiles).filter(isNamed));
 	const liveHookCommands = readHookCommandsPlain(tree, "HEAD");
@@ -803,6 +817,7 @@ function runRebaseline(ctx, tree, file, baseline) {
 function refuseUnknownOnlyKeys(ctx, tree, baseline, { only, rev }) {
 	const known = new Set([
 		...Object.keys(COUNTERS),
+		REACH_READS,
 		...Object.keys(baseline.guards),
 		...Object.keys(baseline.hookCommands),
 		...Object.keys(baseline.poolFiles),
@@ -1044,6 +1059,38 @@ function checkGuards(raise, digests, baseline) {
 }
 
 /**
+ * @param {Tree} tree
+ * @param {Record<string, GuardAnchor>} guards
+ * @param {string} [rev]
+ * @returns {string[]}
+ */
+const liveReachReads = (tree, guards, rev) =>
+	readReachReads(tree.readSnapAt(rev), Object.keys(guards), entriesIn(guards));
+
+/**
+ * @param {Raise} raise
+ * @param {string[]} live
+ * @param {Pick<Baseline, "reachReads">} baseline
+ * @param {string} anchors
+ */
+function checkReachReads(raise, live, baseline, anchors) {
+	const recorded = new Set(baseline.reachReads);
+	const added = live.filter((rel) => !recorded.has(rel));
+	const dropped = [...recorded].filter((rel) => !live.includes(rel));
+	if (added.length === 0 && dropped.length === 0) return;
+	const moved = [
+		...added.map((rel) => `+${rel}`),
+		...dropped.map((rel) => `-${rel}`),
+	].join(", ");
+	raise(
+		REACH_READS_TAG,
+		`the files outside scripts/ that measured guards read moved since ${anchors} recorded them (${moved}), and --touched-by skips a commit touching only an unrecorded one. No verdict moved: refresh the record with  node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${REACH_READS}  and commit ${anchors}.`,
+		{ added, dropped },
+		REACH_READS_TAG,
+	);
+}
+
+/**
  * @param {Raise} raise
  * @param {Pick<Baseline, "guards">} baseline
  */
@@ -1142,18 +1189,20 @@ function warnMoved(ctx, rev, moved, through) {
  * @param {Map<string, string>} touched
  * @param {object} from
  * @param {Record<string, GuardAnchor>} from.anchored
+ * @param {string[]} from.reads
  * @param {import("./lib/git-ceiling.js").GitCeiling} from.ceiling
  */
-function rowsTouched(root, rev, touched, { anchored, ceiling }) {
-	const { reached, through, throughUnhashed } = readReached(
-		touched,
-		guardsChangedBy(root, Object.keys(anchored), rev, {
-			ceiling,
-			entriesOf: entriesIn(anchored),
-		}),
+function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
+	const { readersOf, liveReads } = guardsChangedBy(
+		root,
+		Object.keys(anchored),
+		rev,
+		{ ceiling, entriesOf: entriesIn(anchored), reads },
 	);
+	const { reached, through, throughUnhashed } = readReached(touched, readersOf);
 	if (reached.size === 0)
 		return {
+			liveReads: liveReads(),
 			guards: {},
 			digests: {},
 			before: {},
@@ -1202,6 +1251,7 @@ function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 		replay,
 		unreplayed,
 		sha: at.commit,
+		liveReads: liveReads(),
 	};
 }
 
@@ -1221,7 +1271,7 @@ function replayRows(root, rev, { replay, sha }, ceiling) {
  * @param {import("./lib/check").Ctx} ctx
  * @param {string} root
  * @param {string} file
- * @param {{ guards: Record<string, GuardAnchor>, measuredAt?: { document?: string } }} baseline
+ * @param {Pick<Baseline, "guards" | "reachReads" | "measuredAt">} baseline
  */
 function runTouched(ctx, root, file, baseline) {
 	const rev = ctx.value("--touched-by", "HEAD");
@@ -1240,6 +1290,7 @@ function runTouched(ctx, root, file, baseline) {
 	try {
 		rows = rowsTouched(root, rev, touched, {
 			anchored: baseline.guards,
+			reads: baseline.reachReads,
 			ceiling,
 		});
 		moved = replayRows(root, rev, rows, ceiling);
@@ -1249,32 +1300,53 @@ function runTouched(ctx, root, file, baseline) {
 			`${errMessage(e)}. Fix the payload in ${path.relative(root, file)}.`,
 		);
 	}
-	const { guards, digests, throughUnhashed, unreplayed } = rows;
+	return reportTouched(
+		ctx,
+		{ rev, anchors: path.relative(root, file) },
+		baseline,
+		{
+			...rows,
+			moved,
+		},
+	);
+}
+
+/**
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {{ rev: string, anchors: string }} at
+ * @param {Pick<Baseline, "guards" | "reachReads" | "measuredAt">} baseline
+ * @param {ReturnType<typeof rowsTouched> & { moved: Record<string, string[]> }} rows
+ */
+function reportTouched(ctx, { rev, anchors }, baseline, rows) {
+	const { guards, digests, throughUnhashed, unreplayed, liveReads, moved } =
+		rows;
 	/** @type {string[]} */
 	const lines = [];
-	checkGuards(
-		(tag, message, detail, key) => {
-			ctx.warn(tag, message, detail, key);
-			lines.push(`  ${tag}  ${message}`);
-		},
-		digests,
-		{ guards },
-	);
+	/** @type {Raise} */
+	const raise = (tag, message, detail, key) => {
+		ctx.warn(tag, message, detail, key);
+		lines.push(`  ${tag}  ${message}`);
+	};
+	checkGuards(raise, digests, { guards });
 	lines.push(...warnMoved(ctx, rev, moved, throughUnhashed));
+	const expired = Object.keys(guards).length + Object.keys(moved).length;
+	if (expired > 0) {
+		ctx.say(
+			"This commit changed a guard the instruction-surface census measured, or a rule file one prints (#1810, #1914):",
+		);
+		for (const line of lines.splice(0)) ctx.say(line);
+		sayReanchors(ctx, anchors, baseline, rows);
+	}
+	if (liveReads !== null) checkReachReads(raise, liveReads, baseline, anchors);
+	for (const line of lines) ctx.say(line);
 	if (ctx.findings.length === 0)
 		return {
 			okLine: `${rev} left every guard the census measured as anchored.${unreplayed.length > 0 ? ` ${unreplayedNote(unreplayed)}` : ""}`,
 		};
-	ctx.say(
-		"This commit changed a guard the instruction-surface census measured, or a rule file one prints (#1810, #1914):",
-	);
-	for (const line of lines) ctx.say(line);
-	sayReanchors(ctx, path.relative(root, file), baseline, { ...rows, moved });
 	if (unreplayed.length > 0) ctx.say(unreplayedNote(unreplayed));
-	return {
-		noun: "census row this commit expired",
-		count: Object.keys(guards).length + Object.keys(moved).length,
-	};
+	return expired > 0
+		? { noun: "census row this commit expired", count: expired }
+		: { noun: "census record this commit left stale", count: 1 };
 }
 
 /**
@@ -1428,6 +1500,13 @@ function runChecks(ctx) {
 	checkPoolFiles(raise, pool, baseline, threshold);
 
 	checkGuards(raise, digests, baseline);
+
+	checkReachReads(
+		raise,
+		liveReachReads(tree, baseline.guards),
+		baseline,
+		path.relative(root, file),
+	);
 
 	checkVerdictSizes(raise, baseline);
 

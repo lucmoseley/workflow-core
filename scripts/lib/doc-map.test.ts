@@ -56,6 +56,7 @@ import {
 	writeSidecar,
 } from "./doc-map-testkit.ts";
 import { defineTemplate } from "./git-fixture.ts";
+import { tableRowCells } from "./markdown-table.mts";
 
 const docRepo = defineTemplate({ main: docRepoBuilds.main });
 const ROOT = path.join(__dirname, "..", "..");
@@ -396,16 +397,23 @@ describe("the class sidecar as the register's class source", () => {
 		for (const f of fromMarkdown) expect(fromSidecar.has(f)).toBe(true);
 	});
 
-	it("misreads the Class cell of a row whose Role prose holds an escaped `\\|`", () => {
-		const map = [
-			"## Section A",
-			"",
-			"| `docs/a.md` | Role text with an escaped \\| pipe | `binary-asset` | Direct |",
-			"",
-			"## Section B",
-		].join("\n");
-		expect(exemptSet(map, ["docs/a.md"])).toEqual(new Set());
-	});
+	it.each([
+		[
+			"Role",
+			"| `docs/a.md` | Role with an escaped \\| pipe | `binary-asset` | Direct |",
+		],
+		[
+			"Path cell",
+			"| `docs/a.md` (a \\| b) | a doc | `binary-asset` | Direct |",
+		],
+	])(
+		"reads the Class cell of a row whose %s holds an escaped `\\|`, against the plain rows above #7399 (rows split on every pipe)",
+		(_, row) => {
+			expect(exemptSet(buildSectionAText([row]), ["docs/a.md"])).toEqual(
+				new Set(["docs/a.md"]),
+			);
+		},
+	);
 
 	it("falls back to the tracked sidecar where none sits beside the map", () => {
 		const paths = syntheticPaths(3);
@@ -2092,7 +2100,7 @@ describe("Section A rendering", () => {
 		expect.fail(`no rendered row for ${p}`);
 
 	const defaultRole = (p: string) =>
-		renderedRow(p, buildEntry()).split(" | ")[1];
+		tableRowCells(renderedRow(p, buildEntry()))[1];
 
 	describe("the default Role", () => {
 		it("names a research note by its stem and its directory's kind", () => {
@@ -2200,7 +2208,7 @@ describe("Section A rendering", () => {
 				buildEntry({ classQualifier: "· restates `a | b`" }),
 			);
 			expect(line).toContain("`a \\| b`");
-			expect(line.split(/(?<!\\)\|/)).toHaveLength(7);
+			expect(tableRowCells(line)).toHaveLength(5);
 		});
 
 		it("escapes a `|` inside a cell, which would otherwise split the row (mantahostels#1863)", () => {
@@ -2209,7 +2217,7 @@ describe("Section A rendering", () => {
 				buildEntry({ role: "it split pipelines on a bare `|`" }),
 			);
 			expect(line).toContain("bare `\\|`");
-			expect(line.split(/(?<!\\)\|/)).toHaveLength(7);
+			expect(tableRowCells(line)).toHaveLength(5);
 		});
 
 		it("escapes a `\\` before a `|`, which would otherwise unescape the break (#3364)", () => {
@@ -2264,7 +2272,7 @@ describe("Section A rendering", () => {
 				}),
 			);
 			expect(line).toContain("`a \\| b` (split \\| here)");
-			expect(line.split(/(?<!\\)\|/)).toHaveLength(7);
+			expect(tableRowCells(line)).toHaveLength(5);
 		});
 
 		it("renders a null Consumes as the em dash, as 63 rows rely on", () => {

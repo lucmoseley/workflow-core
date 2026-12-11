@@ -1,9 +1,8 @@
-const fs = require("node:fs");
-const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { configDir } = require("./config-dir.js");
-const { caught, ignoreFailure } = require("./caught.js");
+const { caught } = require("./caught.js");
 const { asObject, isOptionalString } = require("./json-shape.mts");
+const { updateLedger } = require("./keyed-ledger.mts");
 
 const RUN_FILE = "wfc-detached-run.json";
 
@@ -57,28 +56,13 @@ function isRunRecord(v) {
 	);
 }
 
-/** @returns {Record<string, RunRecord>} */
-function readRuns() {
-	try {
-		const rows = asObject(JSON.parse(fs.readFileSync(runPath(), "utf8")));
-		/** @type {Record<string, RunRecord>} */
-		const runs = {};
-		for (const [job, row] of Object.entries(rows ?? {}))
-			if (isRunRecord(row)) runs[job] = row;
-		return runs;
-	} catch {
-		return {};
-	}
-}
-
-/** @param {RunRecord} record */
-function writeRuns(record) {
-	ignoreFailure(() => {
-		const all = readRuns();
-		all[record.job] = record;
-		writeFileAtomic(runPath(), `${JSON.stringify(all, null, "\t")}\n`);
-	});
-}
+/** @returns {import("./keyed-ledger.mts").Ledger<RunRecord>} */
+const buildRunLedger = () => ({
+	file: runPath(),
+	isRow: isRunRecord,
+	keyOf: (row) => row.job,
+	mkdir: false,
+});
 
 /**
  * @param {{deaths?: unknown, openedSince?: string, finishedAt?: string} | undefined} prior
@@ -110,20 +94,21 @@ function deathCount(prior, graceMs, now) {
  * @returns {RunRecord}
  */
 function openRun(job, now = Date.now()) {
-	const prior = readRuns()[job];
-	const priorFinish = prior?.finishedAt || prior?.lastFinishedAt;
-	const { deaths, openedSince } = deathCount(prior, INFLIGHT_MS, now);
+	return updateLedger(buildRunLedger(), (rows) => {
+		const prior = rows[job];
+		const priorFinish = prior?.finishedAt || prior?.lastFinishedAt;
+		const { deaths, openedSince } = deathCount(prior, INFLIGHT_MS, now);
 
-	/** @type {RunRecord} */
-	const record = {
-		job,
-		startedAt: new Date(now).toISOString(),
-		openedSince,
-		deaths,
-	};
-	if (priorFinish) record.lastFinishedAt = priorFinish;
-	writeRuns(record);
-	return record;
+		/** @type {RunRecord} */
+		const record = {
+			job,
+			startedAt: new Date(now).toISOString(),
+			openedSince,
+			deaths,
+		};
+		if (priorFinish) record.lastFinishedAt = priorFinish;
+		return record;
+	});
 }
 
 /**
@@ -138,7 +123,7 @@ function closeRun(record, outcome) {
 		ok: outcome.ok,
 	};
 	if (outcome.error) closed.error = outcome.error;
-	writeRuns(closed);
+	updateLedger(buildRunLedger(), () => closed);
 }
 
 /**

@@ -24,9 +24,9 @@ const {
 	literal,
 	decodedWords,
 	hasBraceExpansion,
+	fansOut,
 	isVanishable,
 	UNKNOWN_IN_SCRIPT,
-	unexpandedText,
 	typedWord,
 	commandName,
 	stepGitOptions,
@@ -1297,11 +1297,17 @@ function withScratchSpans(spans, read) {
 }
 
 /** @param {string} subject @param {string[]} spans */
-function maskSubject(subject, spans) {
+function lexCommandLines(subject, spans) {
 	const lx = new Lexer(spans, { heredocBodiesStripped: true });
-	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
-		parseCommandLines(subject, lx),
-	);
+	return {
+		lx,
+		...withScratchSpans(spans, () => parseCommandLines(subject, lx)),
+	};
+}
+
+/** @param {string} subject @param {string[]} spans */
+function maskSubject(subject, spans) {
+	const { lx, commandLines, heredocLines } = lexCommandLines(subject, spans);
 	const { kept, bodies, paths } = joinLogicalLines(commandLines, lx, spans);
 	const masked = trimEndRun(kept.join("\n"), "\n");
 	return { masked, heredocLines, bodies, fallen: keptRanges(kept, paths) };
@@ -1611,39 +1617,51 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @param {SegmentList} parsed
  * @param {string} text
  * @param {number} start
- * @param {number} [escapeDepth]
+ * @param {{ escapeDepth?: number, walksBodies?: boolean }} [options]
  * @returns {(Place | null)[]}
  */
-function placeFrom(parsed, text, start, escapeDepth = 0) {
+function placeFrom(
+	parsed,
+	text,
+	start,
+	{ escapeDepth = 0, walksBodies = true } = {},
+) {
 	const { segments, lifted, spans } = parsed;
-	const firstLine = text.slice(0, start).split("\n").length - 1;
-	const { skips, heredocLineStarts } = heredocLayout(
-		text,
-		parsed.heredocLines,
-		firstLine,
-	);
+	const layout = heredocLayout(text, parsed.heredocLines, lineOf(text, start));
 	/** @type {(Place | null)[]} */
 	const places = [];
 	/** @type {number | null} */
 	let cursor = start;
 	let liftedFrom = 0;
-	/** @type {number | null} */
-	let bodyFrom = hasScopedHeredoc(parsed) ? null : start;
+	/** @type {BodyWalk} */
+	const walk = {
+		bodyFrom: walksBodies ? start : null,
+		frames: [],
+		walksBodies,
+		restarts: false,
+		...layout,
+	};
+	const { skips } = walk;
 	/** @type {(BacktickBody | null)[]} */
 	const backtickBodies = [];
 	segments.forEach((segment, i) => {
-		if (isLifted(lifted, i)) return;
+		if (isLifted(lifted, i) || walk.restarts) return;
 		const liftedCount = i - liftedFrom;
 		liftedFrom = i + 1;
 		if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) {
-			cursor = passScope(segment === SCOPE_OPEN, cursor, {
+			cursor = crossScope(parsed, i, {
+				cursor,
 				places,
 				text,
 				backtickBodies,
+				plain: escapeDepth === 0,
+				walk,
 			});
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
+		walk.restarts = walksBodies && hasForeignBody(parsed, i, walk);
+		if (walk.restarts) return;
 		const escapes = escapesFor(escapeDepth, backtickBodies);
 		const place =
 			cursor === null
@@ -1661,9 +1679,13 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 			parsed,
 			i,
 			{ text, escapeDepth: escapes.depth },
-			{ lineStarts: heredocLineStarts, from: bodyFrom, opener: place },
+			{
+				lineStarts: walk.heredocLineStarts,
+				from: walk.bodyFrom,
+				opener: place,
+			},
 		);
-		bodyFrom = bodyLifts.bodyFrom;
+		walk.bodyFrom = bodyLifts.bodyFrom;
 		places.push(
 			...placeLifted(
 				segment,
@@ -1676,17 +1698,110 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 		);
 		cursor = place?.to ?? null;
 	});
-	return places;
+	return walk.restarts
+		? placeFrom(parsed, text, start, { escapeDepth, walksBodies: false })
+		: places;
 }
 
-/** @param {SegmentList} parsed */
-function hasScopedHeredoc({ segments, heredocBodies }) {
+/**
+ * @param {SegmentList} parsed @param {number} scopeAt
+ * @param {{ cursor: number | null, places: (Place | null)[], text: string, backtickBodies: (BacktickBody | null)[], plain: boolean, walk: BodyWalk }} at
+ * @returns {number | null}
+ */
+function crossScope(
+	parsed,
+	scopeAt,
+	{ cursor, places, text, backtickBodies, plain, walk },
+) {
+	const opens = parsed.segments[scopeAt] === SCOPE_OPEN;
+	const closing = opens ? null : (backtickBodies.at(-1) ?? null);
+	const next = passScope(opens, cursor, { places, text, backtickBodies });
+	if (opens)
+		enterBodyScope(parsed, scopeAt, backtickBodies.at(-1) ?? null, {
+			text,
+			plain,
+			walk,
+		});
+	else leaveBodyScope(closing, walk);
+	return next;
+}
+
+/**
+ * @typedef {{ from: number | null, readsOwnBodies: boolean, walksOwnHeredoc: boolean }} BodyFrame
+ * @typedef {{ bodyFrom: number | null, frames: BodyFrame[], walksBodies: boolean, restarts: boolean, skips: Map<number, number>, heredocLineStarts: number[] }} BodyWalk
+ */
+
+/**
+ * @param {SegmentList} parsed @param {number} open
+ * @param {BacktickBody | null} body
+ * @param {{ text: string, plain: boolean, walk: BodyWalk }} at
+ */
+function enterBodyScope(parsed, open, body, { text, plain, walk }) {
+	const readsOwnBodies = body !== null;
+	const walksOwnHeredoc = readsOwnBodies && hasHeredocInScope(parsed, open);
+	walk.frames.push({ from: walk.bodyFrom, readsOwnBodies, walksOwnHeredoc });
+	if (!walksOwnHeredoc) return;
+	if ((walk.bodyFrom ?? -1) > body.bodyStart) {
+		walk.restarts = walk.walksBodies;
+		return;
+	}
+	const readable = walk.bodyFrom !== null && plain && body.depth === 1;
+	walk.bodyFrom = readable ? body.bodyStart : null;
+	if (readable) addBacktickLayout(text, body, parsed.spans, walk);
+}
+
+/** @param {BacktickBody | null} closing @param {BodyWalk} walk */
+function leaveBodyScope(closing, walk) {
+	const frame = walk.frames.pop();
+	if (
+		frame?.walksOwnHeredoc &&
+		closing !== null &&
+		walk.bodyFrom !== null &&
+		walk.bodyFrom > closing.closerEnd
+	)
+		walk.restarts = true;
+	walk.bodyFrom = frame ? frame.from : null;
+}
+
+/**
+ * @param {string} text @param {BacktickBody} body @param {string[]} spans
+ * @param {BodyWalk} walk
+ */
+function addBacktickLayout(text, body, spans, walk) {
+	const inside = text.slice(body.bodyStart, body.closerStart);
+	const { heredocLines } = lexCommandLines(inside, spans);
+	const layout = heredocLayout(
+		text,
+		heredocLines,
+		lineOf(text, body.bodyStart),
+	);
+	for (const [from, to] of layout.skips) walk.skips.set(from, to);
+	walk.heredocLineStarts = [
+		...new Set([...walk.heredocLineStarts, ...layout.heredocLineStarts]),
+	].sort((a, b) => a - b);
+}
+
+/** @param {string} text @param {number} at */
+const lineOf = (text, at) => text.slice(0, at).split("\n").length - 1;
+
+/**
+ * @param {SegmentList} parsed @param {number} segIdx @param {BodyWalk} walk
+ */
+const hasForeignBody = (parsed, segIdx, walk) =>
+	walk.frames.at(-1)?.readsOwnBodies === false &&
+	segmentBodies(parsed, segIdx).length > 0;
+
+/**
+ * @param {SegmentList} parsed @param {number} open
+ */
+function hasHeredocInScope({ segments, heredocBodies }, open) {
 	let depth = 0;
-	return segments.some((segment, i) => {
-		if (segment === SCOPE_OPEN) depth++;
-		if (segment === SCOPE_CLOSE) depth--;
-		return depth > 0 && heredocBodies.has(i);
-	});
+	for (let i = open; i < segments.length; i++) {
+		if (segments[i] === SCOPE_OPEN) depth++;
+		if (segments[i] === SCOPE_CLOSE && --depth === 0) return false;
+		if (heredocBodies.has(i)) return true;
+	}
+	return false;
 }
 
 /**
@@ -1706,12 +1821,12 @@ function placeBodyLifts(parsed, segIdx, source, { lineStarts, from, opener }) {
 	const places = [];
 	let cursor = Math.max(from, opener.to);
 	for (const body of bodies) {
-		const found = locateBody(source.text, body.text, cursor, lineStarts);
+		const found = locateBody(source.text, body, cursor, lineStarts);
 		if (found === null) return { places: unplaced, bodyFrom: null };
 		cursor = found.next;
 		if (body.expands)
 			for (const sub of substitutionsFrom(body.text, 0, { quoted: false }))
-				places.push(...placeSubstitution(sub, source, found.at + sub.from));
+				places.push(...placeSubstitution(sub, source, found.typedAt[sub.from]));
 	}
 	return places.length === unplaced.length
 		? { places, bodyFrom: cursor }
@@ -1741,24 +1856,52 @@ function placeSubstitution(sub, { text, escapeDepth }, bodyAt) {
 	const inner =
 		bodyAt === undefined
 			? parsed.segments.map(() => null)
-			: placeFrom(parsed, text, bodyAt, escapeDepth + (sub.backtick ? 1 : 0));
+			: placeFrom(parsed, text, bodyAt, {
+					escapeDepth: escapeDepth + (sub.backtick ? 1 : 0),
+				});
 	return [null, ...inner, null];
 }
 
 /**
- * @param {string} text @param {string} body @param {number} from
+ * #7590
+ * @param {string} text @param {HeredocBody} body @param {number} from
  * @param {number[]} heredocLineStarts
- * @returns {{ at: number, next: number } | null}
+ * @returns {{ typedAt: number[], next: number } | null}
  */
 function locateBody(text, body, from, heredocLineStarts) {
 	const at = heredocLineStarts.find((lineStart) => lineStart >= from);
-	if (at === undefined || body === "") return null;
-	const closer = at + body.length + 1;
-	if (!text.startsWith(`${body}\n`, at) || !heredocLineStarts.includes(closer))
+	if (at === undefined || body.text === "") return null;
+	const typedAt = typedOffsets(text, body, at);
+	const end = typedAt && lastEntry(typedAt, "typed body offset") + 1;
+	if (!end || text[end] !== "\n" || !heredocLineStarts.includes(end + 1))
 		return null;
-	const eol = text.indexOf("\n", closer);
-	return { at, next: eol < 0 ? text.length : eol + 1 };
+	const eol = text.indexOf("\n", end + 1);
+	return { typedAt, next: eol < 0 ? text.length : eol + 1 };
 }
+
+/**
+ * #7590
+ * @param {string} text @param {HeredocBody} body @param {number} at
+ * @returns {number[] | null}
+ */
+function typedOffsets(text, body, at) {
+	/** @type {number[]} */
+	const typedAt = [];
+	let t = at;
+	for (let r = 0; r < body.text.length; r++) {
+		const lineStart = r === 0 || body.text[r - 1] === "\n";
+		if (lineStart && body.text[r] !== "\t") while (text[t] === "\t") t++;
+		while (body.expands && isContinuation(text, t)) t += 2;
+		if (text[t] !== body.text[r]) return null;
+		typedAt.push(t++);
+	}
+	return typedAt;
+}
+
+/** @param {string} text @param {number} at */
+const isContinuation = (text, at) =>
+	text.startsWith("\\\n", at) &&
+	hasOddTrailingBackslashes(text.slice(text.lastIndexOf("\n", at) + 1, at + 1));
 
 /** @typedef {{ bodyStart: number, closerStart: number, closerEnd: number, depth: number }} BacktickBody */
 
@@ -4316,6 +4459,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {() => string[]} chained
  * @property {ScriptNest | null} nest
  * @property {boolean} keyword - #7357
+ * @property {AliasBindings} aliases
  */
 
 /**
@@ -4352,6 +4496,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {FallbackPath | null} [fallback]
  * @property {Descend} [descend]
  * @property {boolean} [keyword] - #7357
+ * @property {AliasBindings} [aliases]
  */
 
 /**
@@ -6076,6 +6221,7 @@ function walkNest(parsed, fn, ports, within) {
 		ports.launch?.keyword === true ||
 		isKeywordMaybeOn(parsed);
 	const walk = buildWalk(launched, seed, false);
+	if (ports.aliases) walk.bindings = { ...walk.bindings, ...ports.aliases };
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
@@ -6161,6 +6307,7 @@ function walkNest(parsed, fn, ports, within) {
 					chainAt(parsed, segIdx).members.map((m) => parsed.segments[m] ?? ""),
 				nest: nestOf(within, own, scope.spans),
 				keyword: atCommand,
+				aliases: walk.bindings,
 			};
 			refused = visitDescending(cmd, fn, ports, parsed);
 			if (refused !== null) return;
@@ -6209,7 +6356,10 @@ const nestOf = (within, words, spans) =>
 function descendScripts(cmd, fn, ports, parsed) {
 	const { descend } = ports;
 	if (!descend) return null;
-	const scripts = cmd.runs().flatMap((run) => runScripts(run, cmd));
+	const scripts = [
+		...cmd.runs().flatMap((run) => runScripts(run, cmd)),
+		...aliasScripts(cmd),
+	];
 	if (scripts.length === 0) return null;
 	if (cmd.fallback !== null && ports.judged !== null)
 		return /** @type {RefusedCommand} */ (cmd);
@@ -6229,6 +6379,7 @@ function descendScripts(cmd, fn, ports, parsed) {
 				fallback: script.fallback,
 				descend: unread ? {} : descend,
 				keyword: cmd.keyword,
+				aliases: script.aliases,
 			},
 			{
 				outer: cmd.nest?.outer ?? cmd,
@@ -9427,8 +9578,12 @@ const isSurelyRunApart = (parsed, end) =>
 	);
 
 const COMMAND_START = new RegExp(
-	`(?:^|[;&|]|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
+	`(?:^|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
 );
+
+/** @param {string} before */
+const isSubshellOpen = (before) =>
+	SUBSTITUTION_SIGIL.test(before) || COMMAND_START.test(before.trimEnd());
 
 /**
  * @param {Parsed} parsed
@@ -9439,7 +9594,7 @@ function isInSubshell(parsed, owner, at) {
 	const { segments } = parsed;
 	return scopeMarks(parsed).some((mark, i) => {
 		if (i <= owner.at || i >= at || mark !== "open") return false;
-		if (!COMMAND_START.test(textBefore(segments, i).trimEnd())) return false;
+		if (!isSubshellOpen(textBefore(segments, i))) return false;
 		const close = closingBracket(parsed, i);
 		return close >= at && close <= owner.end;
 	});
@@ -10474,7 +10629,10 @@ const UNREAD_ALIAS_OPTION = /^-(?!p$|-$)/;
  */
 function literalAliases({ words, texts, at, spans }) {
 	if (texts[at] !== "alias") return null;
-	const args = words.slice(at + 1).map((word) => unexpandedText(word, spans));
+	const operands = texts.slice(at + 1);
+	const args = words
+		.slice(at + 1)
+		.map((word, i) => (fansOut(word, spans) ? null : (operands[i] ?? null)));
 	if (args.some((arg) => arg === null || UNREAD_ALIAS_OPTION.test(arg)))
 		return null;
 	return /** @type {string[]} */ (args)
@@ -10497,10 +10655,29 @@ const isCwdMover = (word) => CWD_MOVERS.has(word);
 
 /** @typedef {Pick<Bindings, "aliases" | "aliasValues" | "aliasesUnread">} AliasBindings */
 
+const NOT_ALIAS = Symbol("not an alias");
+
+/**
+ * @param {string} word @param {AliasBindings} bindings
+ * @returns {readonly string[] | null | typeof NOT_ALIAS}
+ */
+function aliasLookup(word, bindings) {
+	if (bindings.aliases.has(word)) return bindings.aliasValues.get(word) ?? null;
+	return bindings.aliasesUnread && ALIAS_NAME.test(word) ? null : NOT_ALIAS;
+}
+
+/**
+ * @param {string | undefined} word @param {string[]} spans @param {AliasBindings} bindings
+ */
+function unquotedAliasLookup(word, spans, bindings) {
+	if (word === undefined) return NOT_ALIAS;
+	const { text, known } = literal(word, spans);
+	return known && text === word ? aliasLookup(word, bindings) : NOT_ALIAS;
+}
+
 /** @param {string} word @param {AliasBindings} bindings */
 const isAliasCall = (word, bindings) =>
-	bindings.aliases.has(word) ||
-	(bindings.aliasesUnread && ALIAS_NAME.test(word));
+	aliasLookup(word, bindings) !== NOT_ALIAS;
 
 /** @param {string[]} called @param {AliasBindings} bindings */
 const isAliasCallMovingCwd = (called, bindings) =>
@@ -11906,8 +12083,7 @@ function chdirArg(cd, scope, prefix) {
 			resolved: cd.dir ? { path: cd.dir } : { empty: true },
 			emptyNames: [],
 		};
-	if (isGlobPattern(cd.dir) || hasBraceExpansion(cd.dir, scope.spans))
-		return none;
+	if (fansOut(cd.dir, scope.spans)) return none;
 	const inner = cd.vars ? buildScriptScope(cd, scope, prefix) : scope;
 	const r = pathArg(cd.dir, inner);
 	if (r && "path" in r && r.path.startsWith("-")) return none;
@@ -13862,6 +14038,7 @@ function scriptInVariable(launched, cmd) {
  * @property {import("./shell-dirs.js").Dirs} cwds
  * @property {ScriptLaunch} launch
  * @property {boolean} unread
+ * @property {AliasBindings | undefined} aliases
  */
 
 /** @typedef {ScriptContext & { text: string }} ReadScript */
@@ -13882,6 +14059,7 @@ function firstRunScript(launched, run, cmd) {
 		{
 			text: launched.text,
 			unread: false,
+			aliases: undefined,
 			callerScope: cmd.childScope(entry),
 			fallback: cmd.fallback,
 			...env,
@@ -13914,6 +14092,7 @@ function runScripts(run, cmd) {
 			callerScope: cmd.evalScope(),
 			...context,
 			launch: shellLaunch(),
+			aliases: cmd.aliases,
 		})),
 		...(run.stdinScriptUnread
 			? [
@@ -13921,6 +14100,7 @@ function runScripts(run, cmd) {
 						text: null,
 						unread: true,
 						callerScope: undefined,
+						aliases: undefined,
 						...context,
 						launch: shellLaunch(),
 					},
@@ -13928,6 +14108,73 @@ function runScripts(run, cmd) {
 			: []),
 		...shellScripts(run, cmd, context),
 	];
+}
+
+/**
+ * #7556
+ * @param {Command} cmd
+ * @returns {RunScript[]}
+ */
+function aliasScripts(cmd) {
+	const head = cmd.words[0];
+	const values = unquotedAliasLookup(head, cmd.spans, cmd.aliases);
+	if (head === undefined || values === NOT_ALIAS) return [];
+	const rest = cmd.words.slice(1).map((w) => asWritten(w, cmd.spans));
+	const bodies =
+		values === null ? [null] : aliasBodies(values, rest, cmd.aliases);
+	const context = {
+		fallback: cmd.fallback,
+		...nestRun(NO_RUN_ENV, cmd.leading, NO_RUN_ENV),
+		cwds: cmd.cwds,
+	};
+	const aliases = withoutAlias(cmd.aliases, head);
+	return bodies.map((text) => ({
+		text,
+		unread: text === null,
+		callerScope: cmd.evalScope(),
+		...context,
+		launch: cmd.shellLaunch(),
+		aliases,
+	}));
+}
+
+const ALIAS_CHAINS_NEXT_WORD = /\s$/;
+
+/**
+ * @param {readonly string[]} values
+ * @param {string[]} writtenRest
+ * @param {AliasBindings} bindings
+ * @returns {(string | null)[]}
+ */
+function aliasBodies(values, writtenRest, bindings) {
+	const next = writtenRest[0];
+	const nextValues = unquotedAliasLookup(next, [], bindings);
+	return values.flatMap((value) => {
+		if (
+			next === undefined ||
+			nextValues === NOT_ALIAS ||
+			!ALIAS_CHAINS_NEXT_WORD.test(value)
+		)
+			return [[value, ...writtenRest].join(" ")];
+		if (nextValues === null) return [null];
+		return aliasBodies(nextValues, writtenRest.slice(1), bindings).map(
+			(body) => (body === null ? null : value + body),
+		);
+	});
+}
+
+/**
+ * @param {AliasBindings} bindings @param {string} name
+ * @returns {AliasBindings}
+ */
+function withoutAlias(bindings, name) {
+	const aliasValues = new Map(bindings.aliasValues);
+	aliasValues.delete(name);
+	return {
+		aliases: new Set([...bindings.aliases].filter((n) => n !== name)),
+		aliasValues,
+		aliasesUnread: bindings.aliasesUnread,
+	};
 }
 
 /** @param {CommandRun} run @param {Command} cmd */
@@ -13957,6 +14204,7 @@ function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
 			}),
 			...context,
 			launch: launched.entry.launch,
+			aliases: undefined,
 		},
 	];
 }

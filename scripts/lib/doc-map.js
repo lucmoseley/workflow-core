@@ -8,6 +8,7 @@ const {
 } = require("./always-loaded-pool.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { trimEndRun } = require("./trim-run.mts");
+const { escapeTableCell, tableRowCells } = require("./markdown-table.mts");
 const { cutAt } = require("./cut-at.js");
 const { byCodeUnit } = require("./by-code-unit.js");
 const { caught, orFallback } = require("./caught.js");
@@ -38,8 +39,8 @@ const BACKTICKED = /`([^`]+)`/g;
  * @typedef {{id: string, heading: string, lines: string[]}} Entry
  */
 
-const CLASS_CELL = 3;
-const PATH_CELL = 1;
+const CLASS_CELL = 2;
+const PATH_CELL = 0;
 const BINARY_CLASS = "binary-asset";
 
 /** @param {string} entry */
@@ -74,8 +75,17 @@ function citationMatcher(token) {
 
 /** @param {string} line */
 function registerRowPaths(line) {
-	if (!line.startsWith("|")) return [];
-	return [...(line.split("|")[PATH_CELL] || "").matchAll(BACKTICKED)]
+	return cellPaths(registerRowCells(line));
+}
+
+/** @param {string} line */
+function registerRowCells(line) {
+	return line.startsWith("|") ? tableRowCells(line) : [];
+}
+
+/** @param {string[]} cells */
+function cellPaths(cells) {
+	return [...(cells[PATH_CELL] || "").matchAll(BACKTICKED)]
 		.map((m) => requiredGroup(m, 1, BACKTICKED).trim())
 		.filter((p) => p.includes("/") || p.endsWith(".md"));
 }
@@ -170,15 +180,14 @@ function registerListRow(line, listClass, sidecar) {
  * @returns {RegisterRow|null}
  */
 function registerTableRow(line, sidecar) {
-	const paths = registerRowPaths(line);
+	const cells = registerRowCells(line);
+	const paths = cellPaths(cells);
 	const [first] = paths;
 	if (first === undefined) return null;
 	const keyed = sidecar ? sidecar[first] : null;
 	return {
 		paths,
-		cls: keyed
-			? buildSidecarClassText(keyed)
-			: (line.split("|")[CLASS_CELL] || "").trim(),
+		cls: keyed ? buildSidecarClassText(keyed) : cells[CLASS_CELL] || "",
 	};
 }
 
@@ -194,8 +203,7 @@ function buildSidecarClassText(entry) {
  * @param {Set<string>} registered
  */
 function registerRowPath(line, registered) {
-	if (!line.startsWith("|")) return null;
-	const cell = line.split("|")[PATH_CELL] || "";
+	const cell = registerRowCells(line)[PATH_CELL] || "";
 	for (const m of cell.matchAll(BACKTICKED)) {
 		const token = requiredGroup(m, 1, BACKTICKED).trim();
 		if (registered.has(token)) return token;
@@ -2612,11 +2620,6 @@ function renderRole(p) {
 	return kind ? `${buildPathTitle(p)} — ${kind}` : buildPathTitle(p);
 }
 
-/** @param {string} s */
-function escapeCell(s) {
-	return s.replace(/[\\|]/g, "\\$&");
-}
-
 /** @param {ConsumesRef} r */
 function renderConsumesRef(r) {
 	let ref = `\`${r.ref}\``;
@@ -2839,13 +2842,13 @@ function deadFigureFault(doc, ref) {
 function renderRegisterRow(p, entry) {
 	const cls =
 		`\`${entry.class}\`` +
-		(entry.classQualifier ? ` ${escapeCell(entry.classQualifier)}` : "");
+		(entry.classQualifier ? ` ${escapeTableCell(entry.classQualifier)}` : "");
 	const cells = [
 		`\`${p}\``,
-		escapeCell(entry.role || renderRole(p)),
+		escapeTableCell(entry.role || renderRole(p)),
 		cls,
-		escapeCell(entry.route || CLASS_ROUTE[entry.class] || "Direct"),
-		escapeCell(renderConsumes(entry.consumes)),
+		escapeTableCell(entry.route || CLASS_ROUTE[entry.class] || "Direct"),
+		escapeTableCell(renderConsumes(entry.consumes)),
 	];
 	return `| ${cells.join(" | ")} |`;
 }

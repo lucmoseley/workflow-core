@@ -1,18 +1,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { configJsonFrom } = require("./config-dir.js");
 const { asObject } = require("./json-shape.mts");
 
 /**
- * @param {string} seat
+ * @param {import("./config-dir.js").ConfigDirValue} seat
  * @param {string} dir
  */
 function isUntrusted(seat, dir) {
 	/** @type {unknown} */
 	let seatConfig;
 	try {
-		seatConfig = JSON.parse(
-			fs.readFileSync(path.join(seat, ".claude.json"), "utf8"),
-		);
+		seatConfig = JSON.parse(fs.readFileSync(configJsonFrom(seat), "utf8"));
 	} catch {
 		return false;
 	}

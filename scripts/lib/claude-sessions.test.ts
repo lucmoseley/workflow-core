@@ -5,8 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { countSessions, readProcCwd, sparePairs } from "./claude-sessions.js";
+import {
+	countSessions,
+	readProcCwd,
+	sessionsOff,
+	sparePairs,
+} from "./claude-sessions.js";
+import { GIT_TIMEOUT_MS } from "./git.js";
 import { writeCwd } from "./proc-fake.ts";
+import { writePsStub } from "./ps-stub.ts";
 
 const LIB = path.resolve(__dirname, "claude-sessions.sh");
 
@@ -87,6 +94,24 @@ describe.each([
 
 	it("prints 0 on no input", () => {
 		expect(count([])).toBe("0");
+	});
+});
+
+describe("sessionsOff", () => {
+	it("counts the Claude hosts off the ps it is given, under its caller's timeout (#1305)", () => {
+		const ps = writePsStub(dir, [
+			"1 0 /home/u/.local/share/claude/versions/2.1.234 bg-pty-host --job a",
+			"2 0 C:\\Users\\u\\claude.exe bg-pty-host --job b",
+			"3 2 claude bg-spare",
+			"4 0 vim bg-pty-host",
+		]);
+		expect(sessionsOff(ps, GIT_TIMEOUT_MS)).toBe(2);
+	});
+
+	it("answers null where the ps fails or is absent", () => {
+		const ps = writePsStub(dir, [], { name: "ps-failing", fails: true });
+		expect(sessionsOff(ps, GIT_TIMEOUT_MS)).toBeNull();
+		expect(sessionsOff(path.join(dir, "absent"), GIT_TIMEOUT_MS)).toBeNull();
 	});
 });
 

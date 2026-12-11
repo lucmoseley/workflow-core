@@ -1,11 +1,9 @@
 #!/usr/bin/env node
+import type * as Ts from "typescript";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
-import {
-	heresySpec,
-	parseLineSites,
-	parseMatchSites,
-} from "./lib/heresy-scan.js";
+import { heresySpec, parseLineSites } from "./lib/heresy-scan.js";
+import { hostPackage } from "./lib/host-package.js";
 
 const VAR = "CLAUDE_CODE_SESSION_ID";
 const DELETE = /\bdelete\s[^;,)]*/g;
@@ -14,14 +12,76 @@ const READ_SHAPES = [
 	new RegExp(`\\.${VAR}\\b${NOT_WRITE}`),
 	new RegExp(`\\[\\s*(["'\`])${VAR}\\1\\s*\\]${NOT_WRITE}`),
 ];
-const PATTERN_BODY = String.raw`(?:[^{}]|\{[^{}]*\})*`;
-const DESTRUCTURE = new RegExp(
-	`\\{${PATTERN_BODY}\\b${VAR}\\b(?!\\s*:\\s*_\\b)${PATTERN_BODY}\\}\\s*=(?![=>])`,
-	"g",
-);
+
+const keyText = (ts: typeof Ts, key: Ts.Node | undefined): string | null => {
+	if (!key) return null;
+	if (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) return key.text;
+	if (ts.isComputedPropertyName(key) && ts.isStringLiteralLike(key.expression))
+		return key.expression.text;
+	return null;
+};
+
+const isDropped = (ts: typeof Ts, target: Ts.Node) =>
+	ts.isIdentifier(target) && target.text === "_";
+
+function isAssignmentTarget(ts: typeof Ts, node: Ts.Node): boolean {
+	const up = node.parent;
+	if (ts.isBinaryExpression(up))
+		return (
+			up.left === node && up.operatorToken.kind === ts.SyntaxKind.EqualsToken
+		);
+	if (ts.isForOfStatement(up) || ts.isForInStatement(up))
+		return up.initializer === node;
+	if (ts.isPropertyAssignment(up))
+		return up.initializer === node && isAssignmentTarget(ts, up.parent);
+	if (ts.isArrayLiteralExpression(up) || ts.isSpreadElement(up))
+		return isAssignmentTarget(ts, up);
+	return false;
+}
+
+const isVarBinding = (ts: typeof Ts, node: Ts.Node) =>
+	ts.isBindingElement(node) &&
+	ts.isObjectBindingPattern(node.parent) &&
+	keyText(ts, node.propertyName ?? node.name) === VAR &&
+	!isDropped(ts, node.name);
+
+const isVarAssignment = (ts: typeof Ts, node: Ts.Node) =>
+	(ts.isShorthandPropertyAssignment(node) && node.name.text === VAR) ||
+	(ts.isPropertyAssignment(node) &&
+		keyText(ts, node.name) === VAR &&
+		!isDropped(ts, node.initializer));
+
+const isVarAssignmentTarget = (ts: typeof Ts, node: Ts.Node) =>
+	isVarAssignment(ts, node) &&
+	ts.isObjectLiteralExpression(node.parent) &&
+	isAssignmentTarget(ts, node.parent);
+
+function parseDestructureLines(ts: typeof Ts, rel: string, source: string) {
+	const file = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true);
+	const lines = new Set<number>();
+	const mark = (node: Ts.Node) =>
+		lines.add(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1);
+	const visit = (node: Ts.Node) => {
+		if (isVarBinding(ts, node) || isVarAssignmentTarget(ts, node)) mark(node);
+		ts.forEachChild(node, visit);
+	};
+	visit(file);
+	return lines;
+}
+
 const SESSION_ID_LIB = "scripts/lib/session-id.js";
 
 const FIX = `call fromEnv() from ${SESSION_ID_LIB}, as scripts/session-arbiter.js does, or reportOwner() where the program reports for a session; pass a port's env as scripts/lib/post-commit-steps.js's fromEnv(io.env) does. Its null is the one "no session" (#7393).`;
+
+let loaded: ReturnType<typeof hostPackage> | null = null;
+
+function findDestructureLines(rel: string, source: string) {
+	if (!source.includes(VAR)) return new Set<number>();
+	loaded ??= hostPackage("typescript", import.meta.dirname);
+	return loaded.ok
+		? parseDestructureLines(loaded.module, rel, source)
+		: new Set<number>();
+}
 
 export const SPEC: CheckSpec = heresySpec({
 	name: "session-id-reads",
@@ -30,25 +90,26 @@ export const SPEC: CheckSpec = heresySpec({
 	breaches: [
 		{
 			tag: "SESSION-ID-READ",
-			sites: (program) => {
-				const sites = parseLineSites(program, (line) => {
+			sites: (program, rel) => {
+				const destructured = findDestructureLines(rel, program.source);
+				return parseLineSites(program, (line, i) => {
 					const kept = line.replace(DELETE, "");
-					return READ_SHAPES.some((re) => re.test(kept));
+					return (
+						destructured.has(i + 1) || READ_SHAPES.some((re) => re.test(kept))
+					);
 				});
-				const seen = new Set(sites.map((s) => s.line));
-				return [
-					...sites,
-					...parseMatchSites(program, DESTRUCTURE).filter(
-						(s) => !seen.has(s.line),
-					),
-				].sort((a, b) => a.line - b.line);
 			},
 			message: (rel, site) =>
 				`${rel}:${site.line} reads CLAUDE_CODE_SESSION_ID itself (\`${site.text}\`). Fix: ${FIX}`,
 		},
 	],
 	summary: { phrase: `read ${VAR} outside fromEnv()`, fix: FIX },
-	finish(_ctx, scanned) {
+	finish(ctx, scanned) {
+		if (loaded && !loaded.ok) {
+			const missing = `did not judge destructured reads: ${loaded.message}`;
+			ctx.say(`WARN ${missing}`);
+			ctx.warn("NOT-RUN", missing);
+		}
 		return {
 			okLine: `${scanned} program(s), no ${VAR} read outside fromEnv().`,
 			noun: `${VAR} read(s) outside fromEnv()`,
