@@ -7,6 +7,8 @@ const ENTRY_BUDGET_MS = {
 	SessionStart: 7000,
 };
 
+const SPENT_MS = 1;
+
 /** @type {number | null} */
 let startedAt = null;
 let budget = 0;
@@ -33,7 +35,7 @@ const entryStartedAt = () => startedAt;
 const budgetMs = (cap, now = Date.now()) =>
 	startedAt === null
 		? cap
-		: Math.max(1, Math.min(cap, Math.floor(budget - (now - startedAt))));
+		: Math.max(SPENT_MS, Math.min(cap, Math.floor(budget - (now - startedAt))));
 
 /**
  * @param {number | undefined} ms
@@ -47,6 +49,7 @@ module.exports = {
 	budgetMs,
 	ENTRY_BUDGET_MS,
 	entryStartedAt,
+	SPENT_MS,
 	spawnTimeout,
 	startEntryClock,
 };

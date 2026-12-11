@@ -12,6 +12,7 @@ const {
 	describePair,
 } = require("./label-contradictions.js");
 const { parseErrLine, ghApiSlurp } = require("./gh.js");
+const { foldPostedText } = require("./script-path.js");
 const { buildSimilarRefusal } = require("./similar-titles.js");
 const {
 	buildStandaloneLine,
@@ -319,7 +320,7 @@ function parseIssueList(io, flag, csvs) {
  */
 function readBody(io, ports, file) {
 	try {
-		return ports.readBody(file);
+		return foldPostedText(ports.readBody(file));
 	} catch (e) {
 		const { code, message } = caught(e);
 		return io.fail(
@@ -416,6 +417,7 @@ function routeToBrake(io, ports, { opts, body, repo, labels }) {
 function checkFiling(io, ports, parsed) {
 	const opts = readOpts(io, parsed);
 	if (isStop(opts)) return opts;
+	opts.title = foldPostedText(/** @type {string} */ (opts.title));
 	const pairStop = checkContradictions(io, opts.labels);
 	if (pairStop) return pairStop;
 	const body = readBody(io, ports, /** @type {string} */ (opts.bodyFile));

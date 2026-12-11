@@ -107,6 +107,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 			"lib/gate-sweep.js",
 			"lib/gate-window.js",
 			"lib/gh-binary.js",
+			"lib/gh-posted.mts",
 			"lib/gh.js",
 			"lib/git-file.js",
 			"lib/git-mode.js",
