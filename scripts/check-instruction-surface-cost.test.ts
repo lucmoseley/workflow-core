@@ -52,14 +52,12 @@ const buildAnchored = (payloads?: unknown[]) => (at: string) => {
 	gitIn(at, "commit", "-qam", "anchor");
 };
 
-const anchored = defineTemplate(buildAnchored());
-
-// #7624
-const anchoredWithPayloads = defineTemplate(
-	buildAnchored([
+const anchored = defineTemplate({
+	bare: buildAnchored(),
+	payloads: buildAnchored([
 		{ name: "named", argv: ["node", PAYLOAD_PROGRAM], stdin: "" },
 	]),
-);
+});
 
 let dir: string;
 
@@ -81,7 +79,7 @@ const commitAndMeasure = (rel: string, body: string) => {
 
 describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", () => {
 	it("costs a commit that reaches no measured guard these modules and starts", () => {
-		anchored.instantiate(dir);
+		anchored.instantiate(dir, "bare");
 		const r = commitAndMeasure("CLAUDE.md", "x".repeat(1200));
 		expect(r.stderr).toMatch(/^OK: /m);
 		// #1497
@@ -179,12 +177,11 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"lib/workflow-core-config.js",
 			"lib/write-fd.js",
 		]);
-		// #7592
 		expect(r.children).toEqual(["git -C"]);
 	});
 
 	it("starts these children for a commit that changes one measured guard", () => {
-		anchored.instantiate(dir);
+		anchored.instantiate(dir, "bare");
 		const r = commitAndMeasure(GUARD, "#!/bin/sh\necho reworded\n");
 		expect(r.stderr).toMatch(/GUARD-CHANGED\s+scripts\/guard-one\.sh/);
 		expect(r.children).toEqual([
@@ -197,7 +194,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 		]);
 	});
 	it("starts one child for a commit to a top-level file no row reads, where a row carries payloads (#7624)", () => {
-		anchoredWithPayloads.instantiate(dir);
+		anchored.instantiate(dir, "payloads");
 		const r = commitAndMeasure("CLAUDE.md", "x".repeat(1200));
 		expect(r.stderr).toMatch(/^OK: /m);
 		expect(r.modules).not.toContain("lib/census-replay.mts");
@@ -205,7 +202,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 	});
 
 	it("starts these children replaying a payload through a root file its program reads (#7624)", () => {
-		anchoredWithPayloads.instantiate(dir);
+		anchored.instantiate(dir, "payloads");
 		const r = commitAndMeasure("package.json", '{ "name": "two" }\n');
 		expect(r.stderr).toMatch(/GUARD-OUTPUT-MOVED/);
 		expect(r.modules).toContain("lib/census-replay.mts");

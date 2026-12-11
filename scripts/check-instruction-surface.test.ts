@@ -2372,6 +2372,31 @@ describe("reading git rather than the working tree", () => {
 				);
 			});
 
+			it("names a row whose payload prints differently through a root-relative file the commit creates (#7592)", () => {
+				startFrom(libCoreRepo);
+				write(
+					"scripts/lib/shell-parse.js",
+					'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nconst at = path.join(root, ".claude-plugin", "plugin.json");\nmodule.exports = { parseCommand: (c) => c, name: () => (fs.existsSync(at) ? "named" : "none") };\n',
+				);
+				write(
+					"scripts/lib/shell-parse.js",
+					'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => (fs.existsSync(path.join(root, ".claude-plugin", "plugin.json")) ? "named" : "none") };\n',
+				);
+				anchorPayloads([
+					{
+						name: "named",
+						...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
+					},
+				]);
+				write(".claude-plugin/plugin.json", "{}\n");
+				commit("create the plugin manifest");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain(
+					"payload named prints differently at HEAD than at its parent, through .claude-plugin/plugin.json",
+				);
+			});
+
 			it("flags a root-relative read the anchors have not recorded, until --only reachReads records it (#7592)", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(undefined);
