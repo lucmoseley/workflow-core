@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-const { spawnRaw } = require("./lib/child-spawn.js");
 const fs = require("node:fs");
 const zlib = require("node:zlib");
 const { runCheck } = require("./lib/check");
@@ -13,7 +12,7 @@ const {
 const { REAL_PROC } = require("./lib/proc-root.mts");
 const { docPath } = require("./lib/script-path.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
-const { wevtutilBin } = require("./lib/windows-host.js");
+const { readWindowsBoots } = require("./lib/windows-host.js");
 
 /** @typedef {{ runtime: number, busy: number }} Clock */
 
@@ -40,9 +39,6 @@ const YOUNG_VM_S = 600;
 
 // guess, twice the measured 1.6% widest gap, #4081
 const LEAP_GAP = 0.03;
-
-// measured 0.12 s, 3.9 s on a degraded bridge, #4081
-const WINDOWS_READ_TIMEOUT_MS = 5000;
 
 const UNKNOWN_TIME = "an unknown time";
 
@@ -247,30 +243,6 @@ function readKernelHz() {
 	} catch {
 		return null;
 	}
-}
-
-/**
- * @returns {number[]}
- */
-function readWindowsBoots() {
-	const res = spawnRaw(
-		wevtutilBin(),
-		[
-			"qe",
-			"System",
-			"/q:*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12]]",
-			"/f:xml",
-		],
-		{
-			timeout: WINDOWS_READ_TIMEOUT_MS,
-			killSignal: "SIGKILL",
-			stdio: ["ignore", "pipe", "ignore"],
-		},
-	);
-	if (res.error || res.status !== 0) return [];
-	return [...res.stdout.matchAll(/<TimeCreated SystemTime='([^']+)'/g)]
-		.flatMap((m) => (m[1] ? [Date.parse(m[1])] : []))
-		.filter(Number.isFinite);
 }
 
 /** @typedef {"clock-leap" | "large-t" | "ordinary" | "unconverted"} StallKind */
