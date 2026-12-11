@@ -129,18 +129,30 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		).toEqual(["/"]);
 	});
 
+	it.each([
+		`flock /l -c 'eval "cd /x"; find . -x'`,
+		`flock /l -c 'eval "cd /"; find . -x'`,
+		`flock /l -c 'eval "cd /missing"; find . -x'`,
+	])(
+		"moves a -c string's later run through an eval's cd as through the cd written bare: %s (#7521)",
+		(command) => {
+			expect(runDirs(command)?.at(-1)).toEqual(
+				runDirs(command.replace(/eval "(.*?)"/, "$1"))?.at(-1),
+			);
+		},
+	);
+
+	it.each([
+		[String.raw`flock /l -c 'eval "\\cd /x"; find . -x'`, ["/x"]],
+		[`flock /l -c 'c && eval "cd /x"; find . -x'`, ["", "/x"]],
+	])(
+		"moves a -c string's later run through an eval's cd, %s (#7521)",
+		(command, dirs) => {
+			expect(runDirs(command)?.at(-1)).toEqual(dirs);
+		},
+	);
+
 	it("makes a -c string's later run's directory unknown after code that may cd, and keeps it after an eval that reads as none (#6714)", () => {
-		expect(runDirs(`flock /l -c 'eval "cd /x"; find . -x'`)?.at(-1)).toEqual([
-			"",
-			"/start",
-		]);
-		expect(runDirs(`flock /l -c 'eval "cd /"; find . -x'`)?.at(-1)).toEqual([
-			"",
-			"/start",
-		]);
-		expect(
-			runDirs(String.raw`flock /l -c 'eval "\\cd /x"; find . -x'`)?.at(-1),
-		).toEqual(["", "/start"]);
 		expect(runDirs("flock /l -c 'source ./y; find . -x'")?.at(-1)).toEqual([
 			"",
 			"/start",

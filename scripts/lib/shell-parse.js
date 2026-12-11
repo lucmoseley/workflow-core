@@ -6808,22 +6808,40 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 				launchAt: null,
 			});
 	if (launched.lastpipe) parsed.launchedLastpipe = true;
-	const scriptScope = buildScope(parsed, {}, false);
 	/** @type {ScriptCommand[]} */
 	const out = [];
-	/** @type {ScriptState} */
-	let state = {
-		chdirs: [],
-		pending: [],
-		subshellOpened: false,
-		exports: new Map(),
-		allexport: launched.allexport,
-		locals: new Map(),
-		lost: [],
-		unread: [],
-		...emptyBound(),
-		cdAt: -1,
+	stepScriptParsed(
+		parsed,
+		{
+			chdirs: [],
+			pending: [],
+			subshellOpened: false,
+			exports: new Map(),
+			allexport: launched.allexport,
+			locals: new Map(),
+			lost: [],
+			unread: [],
+			...emptyBound(),
+			cdAt: -1,
+		},
+		{ spans, out, stdin },
+	);
+	return {
+		commands: out,
+		lastpipe: isLastpipeMaybeOn(parsed),
+		lastpipeEnv: isLastpipeEnvExportedIn(parsed),
 	};
+}
+
+/**
+ * @param {Parsed} parsed
+ * @param {ScriptState} initial
+ * @param {{ spans: string[], out: ScriptCommand[], stdin: string | null }} run
+ * @returns {ScriptState}
+ */
+function stepScriptParsed(parsed, initial, { spans, out, stdin }) {
+	const scriptScope = buildScope(parsed, {}, false);
+	let state = initial;
 	/** @type {ScriptState[]} */
 	const stack = [];
 	/** @type {(ScriptSnapshot & ApartSpan)[]} */
@@ -6887,11 +6905,7 @@ function parseScriptCommands({ script, marked }, spans, stdin, launched) {
 		state = left.state;
 		bodyMoves.push(...left.bodies);
 	});
-	return {
-		commands: out,
-		lastpipe: isLastpipeMaybeOn(parsed),
-		lastpipeEnv: isLastpipeEnvExportedIn(parsed),
-	};
+	return state;
 }
 
 /**
@@ -7325,6 +7339,12 @@ function stepScript(state, cw, where) {
 			cw.words.slice(cw.assignStart, cw.assignEnd),
 			spans,
 		);
+	const evaluated = head === "eval" && cw.assignStart === cw.assignEnd;
+	const read = evaluated
+		? evalText({ words: own, launched: null }, literalSettlers(spans))
+		: NOT_EVAL;
+	if (typeof read !== "symbol" && read.text !== null)
+		return evalInScript(state, read.text, where);
 	const texts = [head, ...rest];
 	if (isCwdMovingCommand(texts)) return cdInScript(state, own, where, false);
 	const stepped = isMaybeCd(own, {
@@ -7349,6 +7369,27 @@ function stepScript(state, cw, where) {
 		false,
 		spans,
 	);
+}
+
+/**
+ * #7521
+ * @param {ScriptState} state
+ * @param {string} text
+ * @param {ScriptAt} where
+ * @returns {ScriptState}
+ */
+function evalInScript(state, text, where) {
+	const { coprocRedefinable } = state.bindings;
+	if (isNeverReached(where.parsed, where.segIdx, coprocRedefinable))
+		return state;
+	const { spans } = where;
+	const after = stepScriptParsed(parseCommand(text, {}, spans, false), state, {
+		spans,
+		out: [],
+		stdin: null,
+	});
+	if (isSureAssignment(where, coprocRedefinable)) return after;
+	return doubtScriptMoves(after, scriptMoves(after, scriptSnapshot(state)));
 }
 
 /**
