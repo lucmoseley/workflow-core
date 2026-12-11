@@ -29,16 +29,13 @@ function main(): number {
 	const root = worktreeRoot();
 	const reg = loadRegister(root);
 	if (isInert(reg)) {
-		writeFd(
-			1,
-			"The rulings register holds no in-force entry, so the Spec axis has no ruling to check the diff against.\n",
-		);
+		writeFd(1, "The rulings register holds no in-force entry.\n");
 		return 0;
 	}
 	if (reg.faults.length > 0) {
 		writeFd(
 			2,
-			`The rulings register is malformed, so no entry can be handed to review:\n${reg.faults.map((f) => `  ${f}`).join("\n")}\n`,
+			`The rulings register is malformed:\n${reg.faults.map((f) => `  ${f}`).join("\n")}\n`,
 		);
 		return 1;
 	}

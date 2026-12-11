@@ -31,11 +31,11 @@ interface Size {
 
 const buildReviewBody = (reg: Register, whole: Size) => `## What to build
 
-The whole in-force ruling set a map or spec filing prints now holds ${whole.count} entries, about ${whole.tokens} tokens: past the ${OVERSIZE_ENTRIES}-entry or ${OVERSIZE_TOKENS}-token limit (#7728). Re-measure what the whole-set read costs at map and spec filing, and decide whether the read rule changes (#7511).
+The whole in-force ruling set a map or spec filing prints now holds ${whole.count} entries, about ${whole.tokens} tokens: past the ${OVERSIZE_ENTRIES}-entry or ${OVERSIZE_TOKENS}-token limit (#7728).
 
 ## Acceptance criteria
 
-- [ ] The whole-set read rule is re-measured at today's register size, and kept or changed on that measurement.
+- [ ] The whole-set read rule (#7511) is re-measured at today's register size, and kept or changed on that measurement.
 
 Rulings: none — keys checked: ${Object.keys(reg.keys).join(", ")}
 `;
