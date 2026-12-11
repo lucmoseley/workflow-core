@@ -20,7 +20,10 @@ const { parseCommandWords } = require("./shell-parse.js");
  * @typedef {object} CostOptions
  * @property {number} [expectStatus]
  * @property {boolean} [allowStderr]
- * @typedef {RunResult & { modules: string[], children: string[] }} CostResult
+ * @typedef {RunResult & { modules: string[], sizes: Record<string, number>, bytes: number, children: string[] }} CostResult
+ * @typedef {object} Pin
+ * @property {Record<string, string>} deny
+ * @property {number} maxBytes
  */
 
 const STARTERS = /** @type {const} */ ([
@@ -140,14 +143,46 @@ function recordStarts(children, root, cwd) {
 }
 
 /** @param {string} root */
-function pinnedModulesUnder(root) {
-	return loadedUnder(root)
+function loadOf(root) {
+	const modules = loadedUnder(root)
 		.filter(
 			(rel) =>
 				!rel.split("/").includes("node_modules") &&
 				!HARNESS.has(path.join(root, rel)),
 		)
 		.sort();
+	/** @type {Record<string, number>} */
+	const sizes = {};
+	let bytes = 0;
+	for (const rel of modules) {
+		sizes[rel] = fs.statSync(path.join(root, rel)).size;
+		bytes += sizes[rel];
+	}
+	return { modules, sizes, bytes };
+}
+
+/**
+ * @param {Pick<CostResult, "modules" | "sizes" | "bytes">} r
+ * @param {Pin} pin
+ */
+function assertPin(r, pin) {
+	const problems = Object.entries(pin.deny)
+		.filter(([module]) => r.modules.includes(module))
+		.map(
+			([module, issue]) =>
+				`loaded ${module}, off the common path since ${issue}`,
+		);
+	if (r.bytes > pin.maxBytes) {
+		const largest = Object.entries(r.sizes)
+			.sort(([, a], [, b]) => b - a)
+			.slice(0, 10)
+			.map(([module, size]) => `  ${size}\t${module}`);
+		problems.push(
+			`loaded ${r.bytes} bytes of modules, over its budget of ${pin.maxBytes}; the largest:\n${largest.join("\n")}`,
+		);
+	}
+	if (problems.length > 0)
+		throw new Error(`assertPin: the call ${problems.join("\nand ")}`);
 }
 
 /**
@@ -197,7 +232,7 @@ function callCost(scriptPath, args, options) {
 		restore();
 	}
 	refuseBroken(path.relative(root, script), r, options);
-	return { ...r, modules: pinnedModulesUnder(root), children };
+	return { ...r, ...loadOf(root), children };
 }
 
 /**
@@ -216,7 +251,7 @@ async function callCostAsync(scriptPath, args, options) {
 		restore();
 	}
 	refuseBroken(path.relative(root, script), r, options);
-	return { ...r, modules: pinnedModulesUnder(root), children };
+	return { ...r, ...loadOf(root), children };
 }
 
 const WATCHED = ["node", "python3", "git", "gh"];
@@ -348,4 +383,4 @@ function shellCallCost(scriptPath, args, options) {
 	}
 }
 
-module.exports = { callCost, callCostAsync, shellCallCost };
+module.exports = { assertPin, callCost, callCostAsync, shellCallCost };

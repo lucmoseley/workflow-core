@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from call_cost_harness import CallCostError, call_cost
+from call_cost_harness import CallCostError, assert_pin, call_cost
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 STARTS = FIXTURES / "call_cost_starts.py"
@@ -56,6 +56,40 @@ def test_a_lazy_import_shows_on_the_rare_call(tmp_path):
         "lib/fixtures/call_cost_lazy.py",
         "lib/fixtures/call_cost_rare.py",
     ]
+
+
+def test_the_load_weight_sums_each_module_s_size_on_disk(tmp_path):
+    r = call_cost(LAZY, ["rare"], cwd=tmp_path)
+    scripts = FIXTURES.parent.parent
+    assert r.sizes == {m: (scripts / m).stat().st_size for m in r.modules}
+    assert r.bytes == sum(r.sizes.values())
+
+
+RARE = "lib/fixtures/call_cost_rare.py"
+
+
+def test_a_pin_passes_a_call_within_it(tmp_path):
+    r = call_cost(LAZY, cwd=tmp_path)
+    assert_pin(r, {RARE: "#7718"}, r.bytes)
+
+
+def test_a_pin_names_a_deny_listed_module_that_loads(tmp_path):
+    r = call_cost(LAZY, ["rare"], cwd=tmp_path)
+    with pytest.raises(
+        AssertionError, match=f"loaded {RARE}, off the common path since #7718"
+    ):
+        assert_pin(r, {RARE: "#7718"}, r.bytes)
+
+
+def test_a_pin_over_budget_prints_total_budget_and_largest(tmp_path):
+    r = call_cost(LAZY, ["rare"], cwd=tmp_path)
+    module, size = max(r.sizes.items(), key=lambda kv: kv[1])
+    with pytest.raises(AssertionError) as raised:
+        assert_pin(r, {}, r.bytes - 1)
+    assert (
+        f"loaded {r.bytes} bytes of modules, over its budget of {r.bytes - 1}; "
+        f"the largest:\n  {size}\t{module}"
+    ) in str(raised.value)
 
 
 def test_each_call_reads_its_load_set_from_a_purged_registry(tmp_path, monkeypatch):

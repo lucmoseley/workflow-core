@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { callCost } from "./lib/call-cost-harness.js";
+import { assertPin, callCost } from "./lib/call-cost-harness.js";
 import {
 	type CostFixture,
 	defineCostFixture,
@@ -38,55 +38,30 @@ const guard = (script: string) =>
 
 // #6035
 describe("the PostToolUse Bash guards' per-call cost on a plain call (#6015)", () => {
-	it("costs start-lander-on-push.js these modules and starts", () => {
+	it("keeps start-lander-on-push.js within its load pin, and starts nothing", () => {
 		const r = guard("start-lander-on-push.js");
 		expect(r.stdout).toBe("");
-		expect(r.modules).toEqual([
-			"lib/ansi-c.js",
-			"lib/assignment-word.js",
-			"lib/caught.js",
-			"lib/child-buffer.mts",
-			"lib/child-failure.js",
-			"lib/deref.js",
-			"lib/entry-input.js",
-			"lib/file-read.js",
-			"lib/git-alias.js",
-			"lib/git-options.js",
-			"lib/git-read-memo.js",
-			"lib/git-tree.js",
-			"lib/git.js",
-			"lib/guard-cores.js",
-			"lib/guard-entry.js",
-			"lib/home-path.js",
-			"lib/hook-deadline.js",
-			"lib/host-root.js",
-			"lib/if-clause.js",
-			"lib/is-under.mts",
-			"lib/json-shape.mts",
-			"lib/kit-context.js",
-			"lib/lander-on-push.js",
-			"lib/list-entry.mts",
-			"lib/main-checkout.js",
-			"lib/noop.js",
-			"lib/outcome-error.js",
-			"lib/push-dests.js",
-			"lib/read-fd.js",
-			"lib/regex-group.mts",
-			"lib/repo-path.js",
-			"lib/review-suffix.js",
-			"lib/script-parse-memo.mts",
-			"lib/sh-quote.mts",
-			"lib/shell-body-words.mts",
-			"lib/shell-braced.mts",
-			"lib/shell-dirs.js",
-			"lib/shell-lexer.js",
-			"lib/shell-parse.js",
-			"lib/shell-top-scopes.mts",
-			"lib/shell-words.js",
-			"lib/trim-run.mts",
-			"lib/workflow-core-config.js",
-			"start-lander-on-push.js",
-		]);
+		assertPin(r, {
+			deny: {
+				"lib/arbiter-core.js": "#2899",
+				"lib/deny-capable.js": "#3272",
+				"lib/gh-binary.js": "#5564",
+				"lib/git-file.js": "#5933",
+				"lib/git-objects.js": "#3139",
+				"lib/guard-render.js": "#6015",
+				"lib/hook-envelope.js": "#2786",
+				"lib/hook-events.js": "#3438",
+				"lib/landing-refs.js": "#4485",
+				"lib/marker-root.js": "#2784",
+				"lib/npm-options.js": "#6628",
+				"lib/refuse-on-throw.js": "#3137",
+				"lib/rule-text.js": "#3137",
+				"lib/script-path.js": "#2799",
+				"lib/write-fd.js": "#4127",
+			},
+			// measured 692834, #7718
+			maxBytes: 867_000,
+		});
 		expect(r.children).toEqual([]);
 	});
 });

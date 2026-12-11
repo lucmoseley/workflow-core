@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { callCost } from "./lib/call-cost-harness.js";
+import { assertPin, callCost } from "./lib/call-cost-harness.js";
 import {
 	type CostFixture,
 	defineCostFixture,
@@ -35,34 +35,33 @@ const guard = (payload: Record<string, unknown>) =>
 		}),
 	});
 
-const GUARD_MODULES = [
-	"guard-failed-call-rules.js",
-	"lib/caught.js",
-	"lib/child-buffer.mts",
-	"lib/child-failure.js",
-	"lib/deref.js",
-	"lib/entry-input.js",
-	"lib/failed-call-rules.js",
-	"lib/file-read.js",
-	"lib/git-read-memo.js",
-	"lib/git.js",
-	"lib/guard-cores.js",
-	"lib/guard-entry.js",
-	"lib/hook-deadline.js",
-	"lib/host-root.js",
-	"lib/json-shape.mts",
-	"lib/kit-context.js",
-	"lib/main-checkout.js",
-	"lib/noop.js",
-	"lib/outcome-error.js",
-	"lib/read-fd.js",
-	"lib/repo-path.js",
-	"lib/review-suffix.js",
-	"lib/workflow-core-config.js",
-];
+const PIN = {
+	deny: {
+		"lib/arbiter-core.js": "#2899",
+		"lib/deny-capable.js": "#3272",
+		"lib/gh-binary.js": "#5564",
+		"lib/git-file.js": "#5933",
+		"lib/git-objects.js": "#3139",
+		"lib/git-options.js": "#5933",
+		"lib/git-tree.js": "#3137",
+		"lib/guard-render.js": "#6015",
+		"lib/hook-envelope.js": "#2786",
+		"lib/hook-events.js": "#3438",
+		"lib/if-clause.js": "#3224",
+		"lib/marker-root.js": "#2784",
+		"lib/refuse-on-throw.js": "#3137",
+		"lib/rule-text.js": "#3137",
+		"lib/script-path.js": "#2799",
+		"lib/shell-parse.js": "#3137",
+		"lib/trim-run.mts": "#6148",
+		"lib/write-fd.js": "#4127",
+	},
+	// measured 103760, #7718
+	maxBytes: 130_000,
+};
 
 describe("guard-failed-call-rules.js's per-call cost (#5338)", () => {
-	it("costs an ordinary failed Bash call under PostToolUseFailure these modules and starts", () => {
+	it("keeps an ordinary failed Bash call under PostToolUseFailure within its load pin, and starts nothing", () => {
 		const r = guard({
 			hook_event_name: "PostToolUseFailure",
 			tool_name: "Bash",
@@ -73,11 +72,11 @@ describe("guard-failed-call-rules.js's per-call cost (#5338)", () => {
 		});
 		expect(r.stdout).toBe("");
 		// #1497
-		expect(r.modules).toEqual(GUARD_MODULES);
+		assertPin(r, PIN);
 		expect(r.children).toEqual([]);
 	});
 
-	it("costs an ordinary PostToolBatch these modules and starts", () => {
+	it("keeps an ordinary PostToolBatch within its load pin, and starts nothing", () => {
 		const r = guard({
 			hook_event_name: "PostToolBatch",
 			tool_calls: [
@@ -97,7 +96,7 @@ describe("guard-failed-call-rules.js's per-call cost (#5338)", () => {
 		});
 		expect(r.stdout).toBe("");
 		// #1497
-		expect(r.modules).toEqual(GUARD_MODULES);
+		assertPin(r, PIN);
 		expect(r.children).toEqual([]);
 	});
 });
