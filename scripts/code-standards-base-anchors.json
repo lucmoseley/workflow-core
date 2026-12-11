@@ -3,15 +3,15 @@
 	"scripts/check-hook-liveness.js:202": "6eeec2425fcb3c5e",
 	"scripts/lib/arbiter-core.js:221-236": "7f3374f46527995c",
 	"scripts/lib/check.js:10-15": "bc624cdf147db90c",
-	"scripts/lib/check.js:1360": "29c79d4dce4cc607",
+	"scripts/lib/check.js:1361": "29c79d4dce4cc607",
 	"scripts/lib/check.js:17-25": "1f11bceb2087b535",
-	"scripts/lib/check.js:1784": "3b1a6a62a2e6da39",
+	"scripts/lib/check.js:1785": "3b1a6a62a2e6da39",
 	"scripts/lib/check.js:200-202": "bd21fab873ef823c",
 	"scripts/lib/check.js:27-30": "d7df7b3f13554e77",
 	"scripts/lib/check.js:319-320": "e38c4a7fef43e336",
 	"scripts/lib/check.js:32-36": "b6e1b941856eec63",
 	"scripts/lib/claude-bin.js:2": "b7e8a8c016c00695",
-	"scripts/lib/gh-binary.js:11": "c98a68595b15b099",
+	"scripts/lib/gh-binary.js:10": "c98a68595b15b099",
 	"scripts/lib/gh.js:348": "74904d00bd2c2475",
 	"scripts/lib/hook-envelope.js:9-24": "f3a622d13a0d315b",
 	"scripts/lib/outcome-error.js:11-28": "81cd69021a2f8ddd",
@@ -21,5 +21,5 @@
 	"scripts/lib/ts-module-loads.mts:277-278": "7ee14b3fc6b38cd7",
 	"scripts/lib/write-fd.js:48": "c80d7fc1bd7db41d",
 	"scripts/lib/write-fd.js:6-7": "7da848051042f6b7",
-	"scripts/session-arbiter.js:67-77": "a15dfdbe5317c0ee"
+	"scripts/session-arbiter.js:69-79": "a15dfdbe5317c0ee"
 }
