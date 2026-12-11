@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { exitCodeOf } from "./process-fixture.ts";
+import { closeCodeOf, exitCodeOf } from "./process-fixture.ts";
 import {
 	adoptedLine,
 	attachThenRelease,
@@ -404,7 +404,7 @@ describe("the watcher", () => {
 		watcher.stdout.on("data", (b) => {
 			out += String(b);
 		});
-		const exited = exitCodeOf(watcher);
+		const exited = closeCodeOf(watcher);
 		await new Promise((r) => setTimeout(r, 500));
 		fs.rmSync(path.join(m.dir, "memory.peak"));
 		fs.rmSync(path.join(m.dir, "memory.events"));
