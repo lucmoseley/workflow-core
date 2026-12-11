@@ -34,6 +34,7 @@ const {
 	killPid,
 	sweepOrphanedRuns,
 } = require("./lib/suite-ceiling.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 // #2922 guess
 const RETAIN_MS = 30 * DAY_MS;
@@ -208,7 +209,7 @@ runCheck({
 					});
 		const at = { fixture, logFile };
 		const unseen =
-			fixture || !ctx.notify || !process.env.CLAUDE_CODE_SESSION_ID
+			fixture || !ctx.notify || !fromEnv()
 				? null
 				: unseenSessionKills(canonical, sessionLog);
 

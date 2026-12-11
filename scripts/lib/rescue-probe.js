@@ -16,6 +16,7 @@ const {
 } = require("./rescue-jobs.js");
 const { bufferedIo, collectIo } = require("./tracker-ops.js");
 const { trimEndRun } = require("./trim-run.mts");
+const { fromEnv } = require("./session-id.js");
 
 /** @typedef {import("./rescue-jobs.js").ParsedArgs} ParsedArgs */
 
@@ -467,7 +468,7 @@ function probeEvidence(before, after) {
  * @returns {{sessionId: string, issue: number | null} | {refuse: string, usage?: true}}
  */
 function resolveHolder(args, dirs, listing, { cmd, ports }) {
-	const me = ports.env.CLAUDE_CODE_SESSION_ID || "";
+	const me = fromEnv(ports.env) ?? "";
 	const issue = args.issue === undefined ? null : Number(args.issue);
 	if (issue !== null && !(Number.isInteger(issue) && issue > 0))
 		return { refuse: "--issue takes an issue number", usage: true };

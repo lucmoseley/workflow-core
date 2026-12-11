@@ -574,6 +574,27 @@ const GATES = [
 		floor: true,
 	},
 	{
+		id: "session-id-reads",
+		script: "scripts/check-session-id-reads.mts",
+		lander: "batch",
+		args: ["--index"],
+		arm: {
+			pattern: /^(scripts|\.claude\/skills\/[^/]+\/scripts)\/.+\.[cm]?[jt]s$/,
+		},
+		policy: "gate",
+		indexOnly: true,
+		kind: "checker",
+		staged: ".claude/skills/s/scripts/a.js",
+		refusals: ["reads CLAUDE_CODE_SESSION_ID itself"],
+		notice: {
+			scope:
+				"every CLAUDE_CODE_SESSION_ID read outside lib/session-id.js's fromEnv()",
+			cite: "(#7393)",
+			cost: "refuses every other session's commit staging a scripts/ or skill program until that read goes through fromEnv()",
+		},
+		floor: true,
+	},
+	{
 		id: "report-programs",
 		script: "scripts/check-report-programs.js",
 		lander: "batch",

@@ -2,7 +2,7 @@ const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @typedef {object} TrailerPorts
- * @property {string} sessionId
+ * @property {string | null} sessionId
  * @property {() => string} gitDir
  * @property {(gitDir: string) => string} route
  * @property {(msg: string) => string} readMessage

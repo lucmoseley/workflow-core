@@ -17,6 +17,7 @@ const { dispatch } = require("./precommit-dispatch.js");
 const { precommitStamp, takePrecommitStamp } = require("./precommit-stamp.js");
 const { takeHookPause } = require("./run-budgeted.js");
 const { childStatus } = require("./signal-status.js");
+const { fromEnv } = require("./session-id.js");
 
 const HOOK = "prepare-commit-msg";
 
@@ -216,7 +217,7 @@ function trailerIdle(ctx) {
 	if (!ctx.file) return true;
 	if (!ctx.gitDir) return false;
 	const { reviewTierStamp } = require("./review-tier-stamp.js");
-	const stamp = reviewTierStamp(ctx.gitDir, ctx.env.CLAUDE_CODE_SESSION_ID);
+	const stamp = reviewTierStamp(ctx.gitDir, fromEnv(ctx.env));
 	if (stamp !== null && fs.existsSync(stamp)) return false;
 	const read = readText(ctx.file);
 	if (read.state !== "read") return false;

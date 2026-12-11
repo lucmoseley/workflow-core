@@ -118,7 +118,7 @@ function parityGap(
 		path.join(ROOT, "scripts", "lib", "doc-map.js"),
 		"utf8",
 	),
-	tracked: string[] = readTrackedFiles(),
+	tracked: string[] = readTrackedFiles(ROOT),
 ): string | null {
 	const decl = /const SCOPE = \[([^\]]*)\]/.exec(checker);
 	if (!decl) return "SCOPE no longer parses out of lib/doc-map.js";

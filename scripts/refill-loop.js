@@ -101,7 +101,7 @@ const {
 const refillBatch = require("./lib/refill-batch.js");
 const { buildHoldLines, readCheckout } = require("./lib/repo-holds.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { outlivingEnv } = require("./lib/session-id.js");
+const { fromEnv, outlivingEnv } = require("./lib/session-id.js");
 const { writeFd } = require("./lib/write-fd.js");
 const commands = require("./lib/refill-commands.js");
 const { files, log, say, servedRoots } = require("./lib/refill-io.js");
@@ -266,8 +266,7 @@ function parseSetAsk(parsed) {
 		if (isNotice(minutes)) return minutes;
 		ask.holdMinutes = minutes;
 	}
-	if (ask.holdMinutes !== undefined)
-		ask.holder = process.env.CLAUDE_CODE_SESSION_ID || null;
+	if (ask.holdMinutes !== undefined) ask.holder = fromEnv();
 	for (const [flag, field, refusalOf] of /** @type {const} */ ([
 		["--repos", "repos", readTickRefusal],
 		["--tick", "tick", readTickRefusal],

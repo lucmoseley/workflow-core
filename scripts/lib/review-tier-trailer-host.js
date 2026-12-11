@@ -7,6 +7,7 @@ const { runHold } = require("./review-hold.js");
 const { buildHoldPorts } = require("./review-hold-host.js");
 const { scriptPath } = require("./script-path.js");
 const { orFallback } = require("./caught.js");
+const { fromEnv } = require("./session-id.js");
 
 /**
  * @param {{ cwd: string, env: NodeJS.ProcessEnv }} opts
@@ -28,8 +29,9 @@ function buildTrailerPorts({ cwd, env }) {
 		if (r.status !== 0) throw new Error(String(r.stderr).trim());
 		return String(r.stdout).trim();
 	};
+	const sessionId = fromEnv(env);
 	return {
-		sessionId: env.CLAUDE_CODE_SESSION_ID ?? "",
+		sessionId,
 		gitDir: () => out(["rev-parse", "--absolute-git-dir"]).trim(),
 		route: (gitDir) => commitRoute("prepare-commit-msg", gitDir, { env }),
 		readMessage: (msg) => fs.readFileSync(msg, "utf8"),
@@ -44,7 +46,7 @@ function buildTrailerPorts({ cwd, env }) {
 				? out(["log", "-1", "--format=%B", "HEAD"])
 				: "";
 		},
-		stampPath: (gitDir) => reviewTierStamp(gitDir, env.CLAUDE_CODE_SESSION_ID),
+		stampPath: (gitDir) => reviewTierStamp(gitDir, sessionId),
 		readStamp: (stamp) => {
 			const read = readText(stamp);
 			if (read.state === "absent") return null;
