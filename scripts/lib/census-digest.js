@@ -5,6 +5,7 @@ const path = require("node:path");
 const { caught, orFallback } = require("./caught.js");
 const { readCommit } = require("./commit-sha.js");
 const { loadShfmt } = require("./formatters.js");
+const { SHORT_SHA } = require("./git.js");
 const { NO_CEILING } = require("./git-ceiling.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
 const { asObject, isStrings } = require("./json-shape.mts");
@@ -335,17 +336,6 @@ function readManifestAt(snap) {
 	}
 }
 
-/**
- * @param {string} root
- * @param {string} rel
- * @param {string} [rev]
- * @param {CensusReadOpts} [opts]
- * @returns {Buffer | null}
- */
-function readCommittedBytes(root, rel, rev = "HEAD", opts = {}) {
-	return readAt(readSnapshot(root, rev, opts), rel);
-}
-
 /** @type {any} */
 let typescript;
 
@@ -640,17 +630,6 @@ function guardsChangedBy(root, rels, rev, { entriesOf, reads, ...opts }) {
  * @param {() => Snapshot} snapOf
  * @param {string[]} rels
  * @param {ReachIndex} index
- * @returns {(file: string) => string[]}
- */
-function guardsChangedAt(snapOf, rels, index) {
-	const { readersOf } = readersAt(snapOf, rels, index);
-	return (file) => readersOf(file).map(({ rel }) => rel);
-}
-
-/**
- * @param {() => Snapshot} snapOf
- * @param {string[]} rels
- * @param {ReachIndex} index
  * @returns {ChangedBy}
  */
 function readersAt(snapOf, rels, { entriesOf = () => [], reads }) {
@@ -749,6 +728,12 @@ function inputReaders(snap, rels, entriesOf) {
 }
 
 /**
+ * @typedef {{ digest: string, verdictKey: string, payloads: unknown }} AnchorRow
+ * @typedef {{ rel: string, moved?: { sha: string, payloads: string[] } }} ExpiredRow
+ * @typedef {{ sha: string, before: Snapshot, quiet: string[] }} QuietCommit
+ */
+
+/**
  * @param {Snapshot} snap
  * @param {string[]} entries
  * @returns {string[]}
@@ -766,10 +751,10 @@ function readEntryReach(snap, entries) {
 
 /**
  * @param {string} root
- * @param {{ guards: Record<string, { digest: string }>, reads: string[] }} anchors
+ * @param {{ guards: Record<string, AnchorRow>, reads: string[] }} anchors
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
- * @returns {string[]}
+ * @returns {ExpiredRow[]}
  */
 function readRowsExpiredByTicket(
 	root,
@@ -818,22 +803,13 @@ function readRowsExpiredByTicket(
 		head ??= readSnapshot(root, "HEAD", { ceiling });
 		return head;
 	};
-	const guardsOf = guardsChangedAt(headSnap, rels, { reads });
-	const commits = log
-		.split("\0")
-		.slice(1)
-		.flatMap((entry) => {
-			const [sha, ...files] = entry.split("\n").filter(Boolean);
-			const touched = [...new Set(files.flatMap(guardsOf))];
-			if (sha === undefined || touched.length === 0) return [];
-			return [
-				{
-					touched,
-					before: readSnapshot(root, `${sha}^`, { disk: false, ceiling }),
-					after: readSnapshot(root, sha, { ceiling }),
-				},
-			];
-		});
+	const commits = readCommitsReaching(
+		root,
+		log,
+		readersAt(headSnap, rels, { entriesOf: entriesIn(guards), reads })
+			.readersOf,
+		ceiling,
+	);
 	if (commits.length === 0) return [];
 	const reached = [...new Set(commits.flatMap((c) => c.touched))];
 	prefetchReach([
@@ -843,17 +819,178 @@ function readRowsExpiredByTicket(
 		]),
 		[headSnap(), reached],
 	]);
+	const { changed, quiet } = splitByDigest(commits);
+	const unanchored = new Set(
+		rels.filter(
+			(rel) =>
+				changed.has(rel) && digestAt(headSnap(), rel) !== guards[rel]?.digest,
+		),
+	);
+	const moved = readRowsMovedOrNone(root, guards, quiet, {
+		skip: unanchored,
+		ceiling,
+	});
+	return rels.flatMap((rel) => {
+		if (unanchored.has(rel)) return [{ rel }];
+		const at = moved.get(rel);
+		return at ? [{ rel, moved: at }] : [];
+	});
+}
+
+/**
+ * @typedef {{ sha: string, touched: string[], unhashed: Set<string>, before: Snapshot, after: Snapshot }} ReachingCommit
+ */
+
+/**
+ * @param {string} root
+ * @param {string} log
+ * @param {(file: string) => Reader[]} readersOf
+ * @param {import("./git-ceiling.js").GitCeiling} ceiling
+ * @returns {ReachingCommit[]}
+ */
+function readCommitsReaching(root, log, readersOf, ceiling) {
+	return log
+		.split("\0")
+		.slice(1)
+		.flatMap((entry) => {
+			const [sha, ...files] = entry.split("\n").filter(Boolean);
+			const readers = files.flatMap(readersOf);
+			if (sha === undefined || readers.length === 0) return [];
+			return [
+				{
+					sha,
+					touched: [...new Set(readers.map(({ rel }) => rel))],
+					unhashed: new Set(
+						readers.filter((r) => r.unhashed).map(({ rel }) => rel),
+					),
+					before: readSnapshot(root, `${sha}^`, { disk: false, ceiling }),
+					after: readSnapshot(root, sha, { ceiling }),
+				},
+			];
+		});
+}
+
+/**
+ * @param {ReachingCommit} commit
+ * @param {string} rel
+ * @returns {"moved" | "quiet" | "still"}
+ */
+function digestMoveAt({ unhashed, before, after }, rel) {
+	const now = digestAt(after, rel);
+	if (digestAt(before, rel) !== now) return "moved";
+	return now !== null && unhashed.has(rel) ? "quiet" : "still";
+}
+
+/**
+ * @param {ReachingCommit[]} commits
+ * @returns {{ changed: Set<string>, quiet: QuietCommit[] }}
+ */
+function splitByDigest(commits) {
 	/** @type {Set<string>} */
 	const changed = new Set();
-	for (const { touched, before, after } of commits)
-		for (const rel of touched)
-			if (!changed.has(rel) && digestAt(before, rel) !== digestAt(after, rel))
-				changed.add(rel);
-	return rels.filter(
-		(rel) =>
-			changed.has(rel) && digestAt(headSnap(), rel) !== guards[rel]?.digest,
-	);
+	/** @type {QuietCommit[]} */
+	const quiet = [];
+	for (const commit of commits) {
+		/** @type {string[]} */
+		const rows = [];
+		for (const rel of commit.touched) {
+			const move = digestMoveAt(commit, rel);
+			if (move === "moved") changed.add(rel);
+			else if (move === "quiet") rows.push(rel);
+		}
+		if (rows.length > 0)
+			quiet.push({ sha: commit.sha, before: commit.before, quiet: rows });
+	}
+	return { changed, quiet };
 }
+
+/**
+ * @param {string} root
+ * @param {Record<string, AnchorRow>} guards
+ * @param {QuietCommit[]} commits
+ * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
+ * @returns {Map<string, { sha: string, payloads: string[] }>}
+ */
+function readRowsMovedOrNone(root, guards, commits, opts) {
+	try {
+		return readRowsMoved(root, guards, commits, opts);
+	} catch (e) {
+		if (opts.skip.size === 0) throw e;
+		return new Map();
+	}
+}
+
+/**
+ * #7477
+ * @param {string} root
+ * @param {Record<string, AnchorRow>} guards
+ * @param {QuietCommit[]} commits
+ * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
+ * @returns {Map<string, { sha: string, payloads: string[] }>}
+ */
+function readRowsMoved(root, guards, commits, { skip, ceiling }) {
+	/** @type {Map<string, { sha: string, payloads: string[] }>} */
+	const moved = new Map();
+	for (const { sha, before, quiet } of commits) {
+		const was = readAnchorRowsAt(before);
+		const rows = payloadsToReplay(
+			guards,
+			quiet.filter(
+				(rel) =>
+					!skip.has(rel) &&
+					!moved.has(rel) &&
+					was[rel]?.verdictKey === guards[rel]?.verdictKey,
+			),
+		);
+		if (Object.keys(rows).length === 0) continue;
+		const out = replayLib().replayMoved(
+			root,
+			{ sha, rev: sha.slice(0, SHORT_SHA) },
+			rows,
+			{ ceiling },
+		);
+		for (const [rel, payloads] of Object.entries(out))
+			moved.set(rel, { sha, payloads });
+	}
+	return moved;
+}
+
+/**
+ * @param {Record<string, AnchorRow>} guards
+ * @param {string[]} rels
+ * @returns {Record<string, import("./census-replay.mts").Payload[]>}
+ */
+function payloadsToReplay(guards, rels) {
+	/** @type {Record<string, import("./census-replay.mts").Payload[]>} */
+	const rows = {};
+	for (const rel of rels) {
+		const payloads = replayLib().payloadsOf(rel, guards[rel]?.payloads);
+		if (payloads.length > 0) rows[rel] = payloads;
+	}
+	return rows;
+}
+
+/**
+ * @param {Snapshot} snap
+ * @returns {Record<string, AnchorRow>}
+ */
+function readAnchorRowsAt(snap) {
+	const bytes = readAt(snap, SURFACE_ANCHORS);
+	return bytes === null
+		? {}
+		: parseAnchorGuards(JSON.parse(bytes.toString("utf8")));
+}
+
+const replayLib = () => require("./census-replay.mts");
+
+/**
+ * @param {Record<string, { payloads?: unknown }>} guards
+ * @returns {EntriesOf}
+ */
+const entriesIn = (guards) => (rel) =>
+	guards[rel]?.payloads === undefined
+		? []
+		: replayLib().entryProgramsOf(guards[rel].payloads);
 
 /** @param {string} file */
 const isPathAdmitted = (file) =>
@@ -868,17 +1005,17 @@ const hasCensusLine = (text) => hasLine(text, "Census", "\\S");
  * @param {string} root
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
- * @returns {string[]}
+ * @returns {ExpiredRow[]}
  */
 function readExpiredRows(root, n, opts) {
 	if (Number.isNaN(Date.parse(opts.since)))
 		throw new Error(
 			`#${n} gives no creation time to bound its commit walk (${opts.since || "none"})`,
 		);
-	const bytes = readCommittedBytes(root, SURFACE_ANCHORS, "HEAD", {
-		...opts,
-		disk: false,
-	});
+	const bytes = readAt(
+		readSnapshot(root, "HEAD", { ...opts, disk: false }),
+		SURFACE_ANCHORS,
+	);
 	if (bytes === null) return [];
 	const raw = JSON.parse(bytes.toString("utf8"));
 	return readRowsExpiredByTicket(
@@ -906,7 +1043,7 @@ function parseReachReads(raw) {
 
 /**
  * @param {unknown} raw
- * @returns {Record<string, { digest: string }>}
+ * @returns {Record<string, AnchorRow>}
  */
 function parseAnchorGuards(raw) {
 	const anchors = asObject(raw);
@@ -915,25 +1052,47 @@ function parseAnchorGuards(raw) {
 	const guards = asObject(anchors.guards ?? {});
 	if (guards === null)
 		throw new Error(`${SURFACE_ANCHORS}'s guards is not a JSON object`);
-	/** @type {Record<string, { digest: string }>} */
+	/** @type {Record<string, AnchorRow>} */
 	const out = {};
-	for (const [rel, row] of Object.entries(guards)) {
-		const digest = asObject(row)?.digest;
+	for (const [rel, value] of Object.entries(guards)) {
+		const row = asObject(value);
+		const digest = row?.digest;
 		if (typeof digest !== "string")
 			throw new Error(`${SURFACE_ANCHORS} gives ${rel} no digest`);
-		out[rel] = { digest };
+		out[rel] = {
+			digest,
+			verdictKey: JSON.stringify([row?.verdict, row?.selfSufficient]),
+			payloads: row?.payloads,
+		};
 	}
 	return out;
 }
 
 /**
  * @param {number} n
- * @param {string[]} rows
+ * @param {ExpiredRow[]} rows
  */
 function censusRefusal(n, rows) {
-	const one = rows.length === 1;
 	const censusScript = scriptPath("check-instruction-surface.js");
-	return `#${n}'s commits changed what ${rows.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${rows.map((r) => `  ${r}`).join("\n")}\nRe-measure each (node ${censusScript} --touched-by <its commit> says how), then  node ${censusScript} --rebaseline --only ${rows.join(",")}  and commit ${SURFACE_ANCHORS}. Or, leaving ${one ? "it" : "them"} for another ticket, add "**Census:** <why not re-anchored, and which ticket owns it>" to the comment.`;
+	const unanchored = rows.filter((r) => !r.moved).map(({ rel }) => rel);
+	const moved = rows.flatMap(({ rel, moved: at }) =>
+		at ? [{ rel, ...at }] : [],
+	);
+	/** @type {string[]} */
+	const parts = [];
+	if (unanchored.length > 0) {
+		const one = unanchored.length === 1;
+		parts.push(
+			`#${n}'s commits changed what ${unanchored.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${unanchored.map((r) => `  ${r}`).join("\n")}\nRe-measure each (node ${censusScript} --touched-by <its commit> says how), then  node ${censusScript} --rebaseline --only ${unanchored.join(",")}  and commit ${SURFACE_ANCHORS}.`,
+		);
+	}
+	if (moved.length > 0) {
+		const one = moved.length === 1;
+		parts.push(
+			`#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map(({ rel, sha, payloads }) => `  ${rel}: ${payloads.join(", ")} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\nCheck each new output is the one meant (node ${censusScript} --touched-by <its commit> prints it), then rewrite the row's verdict in ${SURFACE_ANCHORS} from it and commit ${SURFACE_ANCHORS}. Its digest did not move, so no re-anchor is owed.`,
+		);
+	}
+	return `${parts.join("\n")} Or, leaving ${rows.length === 1 ? "it" : "them"} for another ticket, add "**Census:** <why not re-anchored, and which ticket owns it>" to the comment.`;
 }
 
 module.exports = {
@@ -951,6 +1110,7 @@ module.exports = {
 	readSnapshot,
 	digestAt,
 	readExpiredRows,
+	entriesIn,
 	guardsChangedBy,
 	hasCensusLine,
 };
