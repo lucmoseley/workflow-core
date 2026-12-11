@@ -5340,9 +5340,14 @@ function settledGitEnv(outer, inner, written, keeps) {
  * #7249
  * @param {Walk} walk @param {CommandWords} cw @param {number} segIdx
  */
-function trackGitEnv(walk, { words, wi, ran }, segIdx) {
+function trackGitEnv(walk, { words, wi, ran, assignStart, assignEnd }, segIdx) {
 	if (!ran) markRepoVarsUnread(walk, words, true);
-	else if (!trackExport(walk, words.slice(wi), segIdx))
+	else if (
+		!trackExport(walk, words.slice(wi), {
+			segIdx,
+			prefix: words.slice(assignStart, assignEnd),
+		})
+	)
 		markRepoVarsUnread(walk, words, false);
 }
 
@@ -5796,6 +5801,7 @@ function harvestExport(scope, parsed, own, { segIdx, sure, prefix }) {
 	if (effect === "none") return;
 	const unsets = effect === "unsets";
 	const outlives = unsets ? "dies" : prefixOutlives(head, rest);
+	const named = prefixNames(prefix, parsed.spans);
 	const how = {
 		expansion: buildScratchScope(scope, copyVars(scope)),
 		sure,
@@ -5809,7 +5815,8 @@ function harvestExport(scope, parsed, own, { segIdx, sure, prefix }) {
 		if (!isName(name)) continue;
 		harvestExportValue(scope, arg, how);
 		if (kind === "export" && sure) scope.exported.add(name);
-		else if (kind === "drop") scope.exported.delete(name);
+		else if (kind === "drop" && !named.includes(name))
+			scope.exported.delete(name);
 	}
 }
 
@@ -6970,11 +6977,7 @@ const losePrefixNames = (state, prefix, spans) =>
 		? state
 		: {
 				...state,
-				lost: settleLost(
-					state.lost,
-					prefix.map((w) => assignedName(w, spans)),
-					false,
-				),
+				lost: settleLost(state.lost, prefixNames(prefix, spans), false),
 			};
 
 /** @param {ScriptState} state */
@@ -7477,6 +7480,10 @@ const exportArgs = (args, spans) =>
 const assignedName = (w, spans) =>
 	beforeFirst(literal(w, spans).text, "=").replace(/\+$/, "");
 
+/** @param {string[]} prefix @param {string[]} spans */
+const prefixNames = (prefix, spans) =>
+	prefix.map((w) => assignedName(w, spans));
+
 /** @param {{ words: string[] }} run */
 function isGitRun({ words: [head] }) {
 	return head !== undefined && commandName(head) === "git";
@@ -7645,7 +7652,7 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
  */
 function parseGitSegment(
 	walk,
-	{ words, wi, assignEnd, redirs, ran, execClearsEnv },
+	{ words, wi, assignStart, assignEnd, redirs, ran, execClearsEnv },
 	segIdx,
 	how,
 ) {
@@ -7657,7 +7664,7 @@ function parseGitSegment(
 	if (stepCwd(walk, own, segIdx, how.isDir)) return [];
 	const gits = parseGitRuns(
 		walk,
-		{ words, wi, assignEnd, redirs, execClearsEnv },
+		{ words, wi, assignStart, assignEnd, redirs, execClearsEnv },
 		segIdx,
 		how,
 	);
@@ -7667,19 +7674,20 @@ function parseGitSegment(
 
 /**
  * @param {Walk} walk
- * @param {Pick<CommandWords, "words" | "wi" | "assignEnd" | "redirs" | "execClearsEnv">} cw
+ * @param {Pick<CommandWords, "words" | "wi" | "assignStart" | "assignEnd" | "redirs" | "execClearsEnv">} cw
  * @param {number} segIdx
  * @param {GitSegmentHow} how
  * @returns {(GitTarget & { sub: string, args: string[], fallback: FallbackPath | null })[]}
  */
 function parseGitRuns(
 	walk,
-	{ words, wi, assignEnd, redirs, execClearsEnv },
+	{ words, wi, assignStart, assignEnd, redirs, execClearsEnv },
 	segIdx,
 	how,
 ) {
 	const own = words.slice(wi);
-	if (trackExport(walk, own, segIdx)) return [];
+	const prefix = words.slice(assignStart, assignEnd);
+	if (trackExport(walk, own, { segIdx, prefix })) return [];
 	const leading = words.slice(0, assignEnd);
 	const scopes = leadingScopes(walk, leading);
 	const stdin = commandStdin(walk.parsed, walk.scope, { redirs, segIdx });
@@ -11708,8 +11716,11 @@ function exportKind(head, rest) {
 	return rest.includes("-n") || undeclares ? "drop" : "export";
 }
 
-/** @param {Walk} walk @param {string[]} own @param {number} segIdx */
-function trackExport(walk, own, segIdx) {
+/**
+ * @param {Walk} walk @param {string[]} own
+ * @param {{ segIdx: number, prefix: string[] }} write
+ */
+function trackExport(walk, own, { segIdx, prefix }) {
 	const { head, rest } = splitHead(own, "trackExport");
 	const kind = exportKind(head, rest);
 	if (kind === null) return false;
@@ -11729,6 +11740,8 @@ function trackExport(walk, own, segIdx) {
 	walk.gitEnv = exportedGitEnv(walk.gitEnv, args, {
 		kind,
 		sure: sure || chainEnd !== null,
+		named: prefixNames(prefix, walk.scope.spans),
+		takesValue: head === "export",
 	});
 	if (chainEnd !== null && args.length > 0)
 		holdOver(walk, {
@@ -11741,16 +11754,18 @@ function trackExport(walk, own, segIdx) {
 
 /**
  * @param {GitEnv} gitEnv @param {ExportArg[]} args
- * @param {{ kind: "export" | "drop", sure: boolean }} how
+ * @param {{ kind: "export" | "drop", sure: boolean, named: string[], takesValue: boolean }} how
  * @returns {GitEnv}
  */
-function exportedGitEnv(gitEnv, args, { kind, sure }) {
+function exportedGitEnv(gitEnv, args, { kind, sure, named, takesValue }) {
 	const env = new Map(gitEnv);
 	for (const { text, name, appends } of args) {
+		const value = text === name ? `$${name}` : text.slice(name.length + 1);
 		if (!sure || appends) env.set(name, null);
-		else if (kind === "drop") env.delete(name);
-		else
-			env.set(name, text === name ? `$${name}` : text.slice(name.length + 1));
+		else if (kind === "export") env.set(name, value);
+		else if (!named.includes(name)) env.delete(name);
+		else if (takesValue && text !== name && env.get(name) != null)
+			env.set(name, value);
 	}
 	return env;
 }
