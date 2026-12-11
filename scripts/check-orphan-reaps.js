@@ -5,7 +5,7 @@ const { describeSession, sessionReapLog } = require("./lib/ended-sessions.js");
 const { readJsonl } = require("./lib/jsonl.js");
 const { ARGV_SHOWN, reapLogPath } = require("./lib/orphan-hooks.js");
 const { DAY_MS } = require("./lib/retained-jsonl.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 
 // guess: a week spans a weekend away from the machine, #4342
 const WINDOW_DAYS = 7;

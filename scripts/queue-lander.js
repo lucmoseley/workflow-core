@@ -15,7 +15,7 @@ const { levelNow } = require("./lib/level-main.js");
 const { buildLanderDeps } = require("./lib/queue-lander-deps.js");
 const { runQueueLander } = require("./lib/queue-lander.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 /** @param {string} line */

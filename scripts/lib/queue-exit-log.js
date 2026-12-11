@@ -6,7 +6,7 @@ const path = require("node:path");
 const { caught } = require("./caught.js");
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
-const { repoRoot } = require("./test-pass-marker.js");
+const { repoRoot } = require("./git.js");
 
 const QUEUE_EXIT_LOG = ".suite-queue-exits.jsonl";
 const BACKGROUND_ENV = "WFC_QUEUE_BACKGROUND";

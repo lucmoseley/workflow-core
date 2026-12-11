@@ -5,13 +5,12 @@ import { pidAlive, readProcStartOf } from "./arbiter-proc.js";
 import { createFileExclusive, sweepDeadAsides } from "./atomic-write.js";
 import { caught, ignoreFailure } from "./caught.js";
 import { readText } from "./file-read.js";
-import { SHORT_SHA } from "./git.js";
+import { repoRoot, SHORT_SHA } from "./git.js";
 import {
 	AFTER_COMMIT_LEDGER_DIR,
 	AFTER_COMMIT_LOG_DIR,
 	markersDir,
 } from "./marker-root.js";
-import { repoRoot } from "./test-pass-marker.js";
 
 // guess, #6271: the hook, or else the run as its first act, appends the pid within a second of the ledger's write
 const START_GRACE_MS = 60_000;

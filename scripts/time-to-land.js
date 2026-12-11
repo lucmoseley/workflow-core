@@ -9,7 +9,7 @@ const {
 } = require("./lib/queue-log.js");
 const { DAY_MS } = require("./lib/retained-jsonl.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const {
 	BASELINE_DAYS,
 	TARGET_MULTIPLE,

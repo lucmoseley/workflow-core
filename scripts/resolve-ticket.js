@@ -156,6 +156,9 @@ function appendMapLine(repo, map, n, decision) {
 
 /** @typedef {import("./lib/tracker-ops.js").Issue} Issue */
 
+const ANSWERED_ROUND = /\banswered Round\b|\bQ\d+ \([A-Z]\)/;
+const REGISTER_CITED = /\bR[1-9]\d*\b|^[ \t]*\**Rulings:\**[ \t]*none\b/m;
+
 /**
  * @param {string} comment
  * @param {boolean} notPlanned
@@ -165,6 +168,11 @@ function checkCommentOrFail(comment, notPlanned) {
 	if (!hasLine(comment, "Bound", "\\S"))
 		io.fail(
 			"the comment has no **Bound:** line, or an empty one — say on that line what you read in full and what you only sampled or cited. Nothing written.",
+			2,
+		);
+	if (ANSWERED_ROUND.test(comment) && !REGISTER_CITED.test(comment))
+		io.fail(
+			`the comment records an answered round but cites no rulings-register entry. Record each answered question first (\`node ${scriptPath("record-ruling.mts")} <n> --question <q> …\`, or \`--none "<why>"\` where the answer rules nothing), then name the entry ids it wrote, as R<n>, in the comment; where every answer ruled nothing, say so on a \`Rulings: none — keys checked: <key>, …\` line. Nothing written.`,
 			2,
 		);
 	const ticketed = ticketedRefusal(comment);

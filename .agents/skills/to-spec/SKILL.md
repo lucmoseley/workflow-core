@@ -18,6 +18,8 @@ Where research leaves the seams open, check with the user that they match their 
 
 3. Write the spec using the template below, then publish it to the project issue tracker. Apply the `ready-for-agent` triage label - no need for additional triage.
 
+Every issue you file carries a `Rulings:` line naming the rulings-register entries (`.claude/rulings/register.jsonl`) on its subject: `Rulings: R<n>[, R<n>…]`; a departure from an evidence entry as `R<n> departed — superseded|modified|distinguished: <reason>`; or `Rulings: none — keys checked: <key>[, <key>…]`. Declare its subject keys on a `Keys:` line and the paths it governs on a `Paths:` line. A binding entry is never departed from, narrowed or excepted: only a round asking the founder to reverse it gets past one. `file-issue.js` refuses a line that leaves an entry out. Filing a spec first prints the whole in-force ruling set: read it, then re-run with the `--rulings-read <digest>` it names.
+
 <spec-template>
 
 ## Problem Statement

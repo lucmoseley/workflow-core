@@ -11,5 +11,5 @@ run({
 	top: true,
 	name: "inject-founder-wording",
 	decide: decidePrompt,
-	ports: ({ root }) => buildHostPorts({ root }),
+	ports: ({ root, payload }) => buildHostPorts({ root, payload }),
 });

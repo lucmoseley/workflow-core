@@ -4,9 +4,9 @@ const { runCheck } = require("./lib/check");
 const {
 	STORE,
 	FAIL_STORE,
-	repoRoot,
 	countMalformed,
 } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const { MARKERS_REL } = require("./lib/marker-root.js");
 
 runCheck({

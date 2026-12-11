@@ -275,6 +275,15 @@ function gitCommonDir(cwd, opts = {}) {
 }
 
 /**
+ * @param {string} [cwd]
+ * @returns {string|null}
+ */
+function repoRoot(cwd = process.cwd()) {
+	const common = gitCommonDir(cwd);
+	return common === null ? null : path.dirname(common);
+}
+
+/**
  * @param {string} cwd
  * @returns {{ gitDir: string, common: string } | null}
  */
@@ -468,6 +477,7 @@ module.exports = {
 	BOTH_DIRS_ARGS,
 	parseGitDirs,
 	gitCommonDirOrThrow,
+	repoRoot,
 	revParseWithCommonDirOrThrow,
 	spawnGitSync,
 	gitOutcome,
