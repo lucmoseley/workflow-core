@@ -3,7 +3,10 @@ import { entryAt } from "./list-entry.mts";
 import { requiredGroup } from "./regex-group.mts";
 import { headingsAt, type Register, type Touch } from "./rulings.mts";
 
-type Span = { from: string; to: string } | null;
+interface Span {
+	from: string;
+	to: string;
+}
 interface Change {
 	path: string;
 	from: string | null;
@@ -18,9 +21,10 @@ const git = (cwd: string, args: readonly string[]) =>
 		}),
 	);
 
-const diffSide = (span: Span) => (span ? [span.from, span.to] : ["--cached"]);
+const diffSide = (span: Span | null) =>
+	span ? [span.from, span.to] : ["--cached"];
 
-function readChanges(cwd: string, span: Span): Change[] {
+function readChanges(cwd: string, span: Span | null): Change[] {
 	const fields = git(cwd, [
 		"diff",
 		...diffSide(span),
@@ -74,7 +78,7 @@ function parseHunkLines(diff: string): { old: number[]; new: number[] } {
 
 function readHeadings(
 	cwd: string,
-	span: Span,
+	span: Span | null,
 	change: Change,
 ): string[] | null {
 	if (change.from === null || change.deleted) return null;
@@ -105,7 +109,11 @@ const isHeadingGoverned = (reg: Register, file: string) =>
 	/\.md$/i.test(file) &&
 	reg.entries.some((e) => e.governs.some((g) => g.startsWith(`${file}#`)));
 
-export function readTouches(reg: Register, cwd: string, span: Span): Touch[] {
+export function readTouches(
+	reg: Register,
+	cwd: string,
+	span: Span | null,
+): Touch[] {
 	return readChanges(cwd, span).flatMap((c) => {
 		const touches: Touch[] = [
 			{
