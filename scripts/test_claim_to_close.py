@@ -1057,4 +1057,14 @@ def test_a_live_date_names_its_lever(tmp_path, capsys):
     with pytest.raises(SystemExit) as stop:
         compare(tmp_path, capsys, [after_row()], live=["--live-from", "r=2026-11-17"])
     assert stop.value.code == 2
-    assert "--live-from takes LEVER:REPO=ISO" in capsys.readouterr().err
+    assert "--live-from takes LEVER:REPO=TIME" in capsys.readouterr().err
+
+
+# #7584
+def test_a_zoneless_live_time_is_refused(tmp_path, capsys):
+    with pytest.raises(SystemExit) as stop:
+        compare(
+            tmp_path, capsys, [after_row()], live=live_from(when="2026-11-17T00:00")
+        )
+    assert stop.value.code == 2
+    assert "an RFC 3339 time with its offset" in capsys.readouterr().err

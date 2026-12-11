@@ -21,7 +21,7 @@ from is_under import relative_under
 from shell_words import commands, script_args
 from ticket_commands import claim_of, close_of, lands
 from wfc_bin import bin_path
-from window_arg import parse_window
+from window_arg import parse_instant, parse_window
 
 TOOL_CAP_S = 610  # #6184 guess: the harness's 600 s foreground Bash cap plus 10 s slack
 READ_CAP_S = 120  # #6184 guess: no Read, Edit, Write or Grep call runs past 2 min
@@ -1428,7 +1428,7 @@ def main(argv=None):
         "--live-from",
         action="append",
         default=[],
-        metavar="LEVER:REPO=ISO",
+        metavar="LEVER:REPO=TIME",
         help="with --compare: lever A, B or E went live in a repo here (repeatable)",
     )
     ap.add_argument("--since", help="claims at or after this time")
@@ -1452,11 +1452,12 @@ def main(argv=None):
         live = {lv: {} for lv in LIVE_LEVERS}
         for item in args.live_from:
             m = LIVE_FROM.fullmatch(item)
-            if not m:
+            when = parse_instant(m[3]) if m else None
+            if when is None:
                 ap.error(
-                    f"--live-from takes LEVER:REPO=ISO, LEVER one of {', '.join(LIVE_LEVERS)}, not {item!r}"
+                    f"--live-from takes LEVER:REPO=TIME, LEVER one of {', '.join(LIVE_LEVERS)} and TIME an RFC 3339 time with its offset, not {item!r}"
                 )
-            live[m[1]][m[2]] = ts_of(m[3])
+            live[m[1]][m[2]] = when.timestamp()
         base, after = (load_rows(p) for p in args.compare)
         if not base or not after:
             sys.exit("compare: both row files must hold rows")
