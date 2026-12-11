@@ -12,8 +12,10 @@ import { readLaunch, takeRunReport } from "./lib/suite-handoff.js";
 import {
 	beat,
 	INFLIGHT_ENV,
+	type Pace,
 	stallMs,
 	tearingDown,
+	UNPACED,
 } from "./lib/test-inflight.js";
 import {
 	FAIL_STORE,
@@ -69,16 +71,16 @@ const nameTeardownStep = (label: string) => {
 	if (process.env[INFLIGHT_ENV]) tearingDown(treeRoot, label);
 };
 
-let recordingDeadline = Number.POSITIVE_INFINITY;
-
-const beatIfWatched = () => {
-	if (!process.env[INFLIGHT_ENV]) return;
-	if (performance.now() > recordingDeadline)
-		throw new Error(
-			`still recording after ${stallMs() / 1000} s, the stall window`,
-		);
-	beat(treeRoot);
-};
+function paceWithin(window: number): Pace {
+	if (!process.env[INFLIGHT_ENV]) return UNPACED;
+	const deadline = window
+		? performance.now() + window
+		: Number.POSITIVE_INFINITY;
+	return {
+		beat: () => beat(treeRoot),
+		spent: () => performance.now() > deadline,
+	};
+}
 
 /* `vitest` awaits the forks workers' exit only after globalSetup teardown, and
  * `pool` is private to it; its own later `close()` finds nothing left. #6357 */
@@ -145,24 +147,18 @@ function recordFiles(
 		clean: files.clean,
 		steadiness,
 	};
-	const window = stallMs();
-	recordingDeadline = window
-		? performance.now() + window
-		: Number.POSITIVE_INFINITY;
+	const pace = paceWithin(stallMs());
 	nameTeardownStep("reading the read audit (vitest-tree-watch.ts)");
-	const audits = readAuditsOrNone();
+	const audits = readAuditsOrNone(pace);
 	nameTeardownStep("recording pass-store rows (vitest-tree-watch.ts)");
-	recordFileResults(
-		{ ...run, audits },
-		{ storeRoot: root, onStep: beatIfWatched },
-	);
+	recordFileResults({ ...run, audits }, { storeRoot: root, pace });
 	return run;
 }
 
-function readAuditsOrNone() {
+function readAuditsOrNone(pace: Pace) {
 	if (auditDir === null) return null;
 	try {
-		return readAudits(auditDir, treeRoot, { onOwner: beatIfWatched });
+		return readAudits(auditDir, treeRoot, { pace });
 	} catch (e) {
 		process.stderr.write(
 			`vitest-tree-watch: the read audit will not read (${caught(e).message ?? e}), so no file records a row (#4916)\n`,
@@ -221,8 +217,12 @@ export function runTeardown(rootOverride?: string | null) {
 		const marker = markerFrom(before, after, drifted, buildMarkerRun());
 		const written = recordFailure(marker, { root });
 		recorded = recordFiles(marker, report.files, { steadiness, root });
-		if (root !== null)
+		if (root !== null) {
+			nameTeardownStep(
+				"naming failures already red on the base (vitest-tree-watch.ts)",
+			);
 			reportFailure(marker, root, written && rootOverride == null);
+		}
 	}
 	nameTeardownStep(
 		"keeping and removing the read audit (vitest-tree-watch.ts)",

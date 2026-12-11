@@ -9,6 +9,7 @@ const { envNumber } = require("./env-number.mts");
 /**
  * @typedef {{ open: { module: string, stage: string }[], finished: string[],
  *   scheduled: string[]|null, teardown: string|null }} InflightRecord
+ * @typedef {{ beat: () => void, spent: () => boolean }} Pace
  */
 
 const INFLIGHT_FILE = ".test-inflight.json";
@@ -19,6 +20,9 @@ const STALL_MS = 300_000;
 const STALL_ENV = "WFC_TEST_STALL_MS";
 
 const stallMs = () => envNumber(STALL_ENV, STALL_MS, { allowZero: true });
+
+/** @type {Pace} */
+const UNPACED = { beat: () => undefined, spent: () => false };
 
 /** @param {string} root */
 const inflightPath = (root) =>
@@ -169,6 +173,7 @@ function clearFile(file) {
 module.exports = {
 	INFLIGHT_ENV,
 	STALL_ENV,
+	UNPACED,
 	beat,
 	begin,
 	clearFile,

@@ -326,11 +326,12 @@ function buildCeilingReport(record, { ceiling, elapsed, root, machine }) {
 		`${ceilingHeadline("vitest", { elapsed, ceiling })}; ${load}.`,
 		"",
 	];
-	if (record.open.length > 0) {
+	const stopped = whereStopped(record);
+	if (stopped === "open") {
 		lines.push("In flight:");
 		for (const row of record.open)
 			lines.push(`  ${rel(row.module)} — ${row.stage}`);
-	} else if (whereStopped(record) === "teardown")
+	} else if (stopped === "teardown")
 		lines.push(
 			`No file was in flight: the run was in teardown, at: ${record.teardown}.`,
 		);

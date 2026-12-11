@@ -4,6 +4,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { pidAlive } = require("./arbiter-proc.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
+const { UNPACED } = require("./test-inflight.js");
 const { parseShebang, scriptLanguage } = require("./file-reach.js");
 const { readText } = require("./file-read.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
@@ -116,14 +117,13 @@ function sweep(tmp, now = Date.now()) {
 }
 
 /**
- * #7658
  * @param {string} dir
  * @param {string} root
  * @param {{ clock?: import("./read-audit-trace.js").Clock,
- *   onOwner?: () => void }} [options]
+ *   pace?: import("./test-inflight.js").Pace }} [options]
  * @returns {Map<string, Audit>}
  */
-function readAudits(dir, root, { clock, onOwner } = {}) {
+function readAudits(dir, root, { clock, pace = UNPACED } = {}) {
 	const real = fs.realpathSync(root);
 	const readers = {
 		trace: buildTraceReader(dir, real, clock),
@@ -132,6 +132,7 @@ function readAudits(dir, root, { clock, onOwner } = {}) {
 	/** @type {Map<string, Audit>} */
 	const out = new Map();
 	for (const [owner, files] of readOwnerFiles(dir)) {
+		if (pace.spent()) break;
 		const held = readOwner(dir, files);
 		const { logs } = held;
 		const own = logs.get(Number(owner));
@@ -147,7 +148,7 @@ function readAudits(dir, root, { clock, onOwner } = {}) {
 		else audit = { doubt: "its process ran more than one test file" };
 		for (const f of named)
 			out.set(f, out.has(f) ? { doubt: "two processes claimed it" } : audit);
-		onOwner?.();
+		pace.beat();
 	}
 	return out;
 }
@@ -159,7 +160,10 @@ function readAudits(dir, root, { clock, onOwner } = {}) {
  */
 const OWNED = /^(\d+)\.(?:(git)|(standing)\.json|(\d+)\.jsonl)$/;
 
-/** @typedef {{name: string, kind: "git"|"standing"|"log", pid: number}} OwnedFile */
+/**
+ * @typedef {{name: string, kind: "git"} | {name: string, kind: "standing"}
+ *   | {name: string, kind: "log", pid: number}} OwnedFile
+ */
 
 /**
  * @param {string} name
@@ -167,8 +171,8 @@ const OWNED = /^(\d+)\.(?:(git)|(standing)\.json|(\d+)\.jsonl)$/;
  * @returns {OwnedFile}
  */
 function ownedFile(name, m) {
-	if (m[2]) return { name, kind: "git", pid: 0 };
-	if (m[3]) return { name, kind: "standing", pid: 0 };
+	if (m[2]) return { name, kind: "git" };
+	if (m[3]) return { name, kind: "standing" };
 	return { name, kind: "log", pid: Number(requiredGroup(m, 4, OWNED)) };
 }
 
@@ -199,16 +203,16 @@ function readOwnerFiles(dir) {
 function readOwner(dir, files) {
 	/** @type {Owner} */
 	const owner = { logs: new Map(), git: [], standing: parseStanding("") };
-	for (const { name, kind, pid } of files) {
-		const file = path.join(dir, name);
-		if (kind === "git")
+	for (const owned of files) {
+		const file = path.join(dir, owned.name);
+		if (owned.kind === "git")
 			owner.git.push(...parseGitRecords(fs.readFileSync(file)));
-		else if (kind === "standing")
+		else if (owned.kind === "standing")
 			owner.standing = parseStanding(fs.readFileSync(file, "utf8"));
 		else {
 			const { rows, bad, zeroed } = parseJsonl(fs.readFileSync(file, "utf8"));
 			if (bad.length + zeroed.length > 0) rows.push({ k: "fault" });
-			owner.logs.set(pid, /** @type {Entry[]} */ (rows));
+			owner.logs.set(owned.pid, /** @type {Entry[]} */ (rows));
 		}
 	}
 	return owner;

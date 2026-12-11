@@ -21,7 +21,7 @@ const {
 	isSameContent,
 } = require("./content-ids.js");
 const { caught } = require("./caught.js");
-const { noop } = require("./noop.js");
+const { UNPACED } = require("./test-inflight.js");
 const { readRunReach } = require("./code-edges.js");
 const { isScript, languageOf, pythonVersion } = require("./file-reach.js");
 const {
@@ -70,7 +70,7 @@ const CACHED_ENV = "WFC_PASS_STORE_CACHED";
  * @typedef {{cached: Cached[], run: string[], refused: string[],
  *   notice: string|null}} Lookup
  * @typedef {{values?: Record<string, string>, rowless?: boolean,
- *   onStep?: () => void}} Seams
+ *   pace?: import("./test-inflight.js").Pace}} Seams
  * @typedef {{base: Record<string, string>, python: () => string|null}} Values
  */
 
@@ -446,13 +446,14 @@ function gatherInputs(
  */
 
 /**
- * #7658
  * @param {Run} run
  * @param {FileResult[]} files
- * @param {() => void} [onStep]
- * @returns {RunInputs}
+ * @param {import("./test-inflight.js").Pace} [pace]
+ * @returns {RunInputs|null}
  */
-function readRunInputs(run, files, onStep = noop) {
+function readRunInputs(run, files, pace = UNPACED) {
+	pace.beat();
+	if (pace.spent()) return null;
 	const reads = readManifestReads(
 		run.root,
 		files.map((f) => f.file),
@@ -463,18 +464,15 @@ function readRunInputs(run, files, onStep = noop) {
 	const working = buildWorkingAt(run.root);
 	const steadyUnder = (/** @type {string} */ top) =>
 		isSteadyUnder(run.steadiness, top);
-	const gathered = files.map((f) => {
-		const g = gatherInputs(f, {
-			run,
-			reads,
-			reach,
-			listings,
-			working,
-			steadyUnder,
-		});
-		onStep();
-		return g;
-	});
+	/** @type {Gathered[]} */
+	const gathered = [];
+	for (const f of files) {
+		gathered.push(
+			gatherInputs(f, { run, reads, reach, listings, working, steadyUnder }),
+		);
+		pace.beat();
+		if (pace.spent()) return null;
+	}
 	const edges = (/** @type {Gathered} */ g) =>
 		g.reached.flatMap((r) => r.edges);
 	const all = [
@@ -492,12 +490,13 @@ function readRunInputs(run, files, onStep = noop) {
 	const ids = readWorkingIds(
 		(args, input) => {
 			const out = hash(args, input);
-			onStep();
+			pace.beat();
 			return out;
 		},
 		run.root,
 		tried,
 	);
+	if (pace.spent()) return null;
 	const steady = readSteady(run.steadiness, run.root, tried);
 	const { isSteady } = steady;
 	return {
@@ -671,7 +670,11 @@ function record(run, { storeRoot, err = process.stderr, ...seams }) {
 	/** @type {RunInputs|null} */
 	let inputs = null;
 	try {
-		inputs = readRunInputs(run, files, seams.onStep);
+		inputs = readRunInputs(run, files, seams.pace);
+		if (inputs === null)
+			err.write(
+				"pass-store.js: recording outlasted the stall window, so this run records no pass (#7658)\n",
+			);
 	} catch (e) {
 		err.write(
 			`pass-store.js: this run's inputs will not read (${caught(e).message ?? e}), so it records no pass (#4790)\n`,

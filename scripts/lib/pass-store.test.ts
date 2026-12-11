@@ -26,6 +26,7 @@ import {
 	watched,
 } from "./pass-store-testkit.ts";
 import { present } from "./present-testkit.ts";
+import type { Pace } from "./test-inflight.js";
 import { EDGES_FILE, repoRoot } from "./test-pass-marker.js";
 
 const dirs: string[] = [];
@@ -113,7 +114,7 @@ function run(
 		storeRoot = dir,
 		at = nextAt(),
 		audits = {} as Record<string, Audit> | null,
-		onStep = undefined as (() => void) | undefined,
+		pace = undefined as Pace | undefined,
 	} = {},
 ) {
 	return record(
@@ -137,7 +138,7 @@ function run(
 							files.map((file) => [file, audits[file] ?? { reads: NO_READS }]),
 						),
 		},
-		{ storeRoot, values, rowless: false, ...(onStep ? { onStep } : {}) },
+		{ storeRoot, values, rowless: false, ...(pace ? { pace } : {}) },
 	);
 }
 
@@ -208,30 +209,31 @@ describe("a recorded pass on identical inputs", () => {
 });
 
 describe("a long recording (#7658)", () => {
-	it("steps after each file and each hashing call, so it is never silence", () => {
+	it("beats before it starts, after each file and after each hashing call, so it is never silence", () => {
 		const dir = repo();
-		let steps = 0;
+		let beats = 0;
 
-		expect(run(dir, [A, B], { onStep: () => steps++ })).toBe(2);
+		const recorded = run(dir, [A, B], {
+			pace: { beat: () => beats++, spent: () => false },
+		});
 
-		expect(steps).toBe(3);
+		expect(recorded).toBe(2);
+		expect(beats).toBe(4);
 	});
 
-	it("stops where a step throws, keeping a failure's voiding row and no pass", () => {
+	it("stops once its pace is spent, keeping a failure's voiding row and recording no pass", () => {
 		const dir = repo();
+		let beats = 0;
 		const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
 		const recorded = run(dir, [A, B], {
 			failing: [B],
-			clean: false,
-			onStep: () => {
-				throw new Error("still recording after 300 s, the stall window");
-			},
+			pace: { beat: () => beats++, spent: () => beats > 1 },
 		});
 		const said = err.mock.calls.map(([c]) => String(c)).join("");
 		err.mockRestore();
 
 		expect(recorded).toBe(1);
-		expect(said).toContain("still recording after 300 s");
+		expect(said).toContain("recording outlasted the stall window");
 		expect(cachedOf(dir, [A, B])).toEqual([]);
 	});
 });
