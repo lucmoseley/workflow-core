@@ -3,7 +3,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { pidAlive } = require("./arbiter-proc.js");
-const { escapeRe } = require("./regex-group.mts");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
+const { UNPACED } = require("./test-inflight.js");
 const { parseShebang, scriptLanguage } = require("./file-reach.js");
 const { readText } = require("./file-read.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
@@ -118,11 +119,11 @@ function sweep(tmp, now = Date.now()) {
 /**
  * @param {string} dir
  * @param {string} root
- * @param {import("./read-audit-trace.js").Clock} [clock]
+ * @param {{ clock?: import("./read-audit-trace.js").Clock,
+ *   pace?: import("./test-inflight.js").Pace }} [options]
  * @returns {Map<string, Audit>}
  */
-function readAudits(dir, root, clock) {
-	const owners = readOwners(dir);
+function readAudits(dir, root, { clock, pace = UNPACED } = {}) {
 	const real = fs.realpathSync(root);
 	const readers = {
 		trace: buildTraceReader(dir, real, clock),
@@ -130,7 +131,9 @@ function readAudits(dir, root, clock) {
 	};
 	/** @type {Map<string, Audit>} */
 	const out = new Map();
-	for (const [owner, held] of owners) {
+	for (const [owner, files] of readOwnerFiles(dir)) {
+		if (pace.spent()) break;
+		const held = readOwner(dir, files);
 		const { logs } = held;
 		const own = logs.get(Number(owner));
 		const claimsIn = (/** @type {Entry[]} */ entries) =>
@@ -145,6 +148,7 @@ function readAudits(dir, root, clock) {
 		else audit = { doubt: "its process ran more than one test file" };
 		for (const f of named)
 			out.set(f, out.has(f) ? { doubt: "two processes claimed it" } : audit);
+		pace.beat();
 	}
 	return out;
 }
@@ -154,39 +158,64 @@ function readAudits(dir, root, clock) {
  * @typedef {{logs: Map<number, Entry[]>, git: GitRecord[],
  *   standing: Standing}} Owner
  */
+const OWNED = /^(\d+)\.(?:(git)|(standing)\.json|(\d+)\.jsonl)$/;
+
+/**
+ * @typedef {{name: string, kind: "git"} | {name: string, kind: "standing"}
+ *   | {name: string, kind: "log", pid: number}} OwnedFile
+ */
+
+/**
+ * @param {string} name
+ * @param {RegExpExecArray} m
+ * @returns {OwnedFile}
+ */
+function ownedFile(name, m) {
+	if (m[2]) return { name, kind: "git" };
+	if (m[3]) return { name, kind: "standing" };
+	return { name, kind: "log", pid: Number(requiredGroup(m, 4, OWNED)) };
+}
+
 /**
  * @param {string} dir
- * @returns {Map<string, Owner>}
+ * @returns {Map<string, OwnedFile[]>}
  */
-function readOwners(dir) {
-	/** @type {Map<string, Owner>} */
-	const owners = new Map();
-	const at = (/** @type {string} */ owner) => {
-		/** @type {Owner} */
-		const o = owners.get(owner) ?? {
-			logs: new Map(),
-			git: [],
-			standing: parseStanding(""),
-		};
-		owners.set(owner, o);
-		return o;
-	};
+function readOwnerFiles(dir) {
+	/** @type {Map<string, OwnedFile[]>} */
+	const byOwner = new Map();
 	for (const name of fs.readdirSync(dir)) {
-		const text = () => fs.readFileSync(path.join(dir, name), "utf8");
-		const git = /^(\d+)\.git$/.exec(name);
-		if (git)
-			at(String(git[1])).git.push(
-				...parseGitRecords(fs.readFileSync(path.join(dir, name))),
-			);
-		const standing = /^(\d+)\.standing\.json$/.exec(name);
-		if (standing) at(String(standing[1])).standing = parseStanding(text());
-		const log = /^(\d+)\.(\d+)\.jsonl$/.exec(name);
-		if (!log) continue;
-		const { rows, bad, zeroed } = parseJsonl(text());
-		if (bad.length + zeroed.length > 0) rows.push({ k: "fault" });
-		at(String(log[1])).logs.set(Number(log[2]), /** @type {Entry[]} */ (rows));
+		const m = OWNED.exec(name);
+		if (!m) continue;
+		const owner = requiredGroup(m, 1, OWNED);
+		const file = ownedFile(name, m);
+		const files = byOwner.get(owner) ?? [];
+		files.push(file);
+		byOwner.set(owner, files);
 	}
-	return owners;
+	return byOwner;
+}
+
+/**
+ * @param {string} dir
+ * @param {OwnedFile[]} files
+ * @returns {Owner}
+ */
+function readOwner(dir, files) {
+	/** @type {Owner} */
+	const owner = { logs: new Map(), git: [], standing: parseStanding("") };
+	for (const owned of files) {
+		const file = path.join(dir, owned.name);
+		if (owned.kind === "git")
+			owner.git.push(...parseGitRecords(fs.readFileSync(file)));
+		else if (owned.kind === "standing")
+			owner.standing = parseStanding(fs.readFileSync(file, "utf8"));
+		else {
+			const { rows, bad, zeroed } = parseJsonl(fs.readFileSync(file, "utf8"));
+			if (bad.length + zeroed.length > 0) rows.push({ k: "fault" });
+			owner.logs.set(owned.pid, /** @type {Entry[]} */ (rows));
+		}
+	}
+	return owner;
 }
 
 /** @typedef {import("./read-audit-git.js").GitRecord} GitRecord */

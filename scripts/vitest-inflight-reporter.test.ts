@@ -72,6 +72,28 @@ it.each([
 	expect(lastBeat(file)).toBeGreaterThan(past.getTime() + 30_000);
 });
 
+it("marks the record as tearing down at the run's end, keeping what finished (#7658)", async () => {
+	dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wfc-end-")));
+	const file = path.join(dir, "inflight.json");
+	vi.stubEnv(INFLIGHT_ENV, file);
+	vi.stubEnv(TIMINGS_ENV, "");
+	const { default: Reporter } = await import("./vitest-inflight-reporter.ts");
+	const reporter = new Reporter();
+	const module = { moduleId: path.join(dir, "a.test.ts") };
+
+	reporter.onTestRunStart();
+	reporter.onTestModuleQueued(module);
+	reporter.onTestModuleEnd(module);
+	reporter.onTestRunEnd();
+	takeRunReport();
+
+	expect(readRecord(file)).toMatchObject({
+		open: [],
+		finished: [module.moduleId],
+		teardown: "the reporters' end of run",
+	});
+});
+
 it("records the files the run scheduled as it starts (#2696)", async () => {
 	dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wfc-sched-")));
 	const file = path.join(dir, "inflight.json");

@@ -26,6 +26,7 @@ import {
 	watched,
 } from "./pass-store-testkit.ts";
 import { present } from "./present-testkit.ts";
+import type { Pace } from "./test-inflight.js";
 import { EDGES_FILE, repoRoot } from "./test-pass-marker.js";
 
 const dirs: string[] = [];
@@ -113,6 +114,7 @@ function run(
 		storeRoot = dir,
 		at = nextAt(),
 		audits = {} as Record<string, Audit> | null,
+		pace = undefined as Pace | undefined,
 	} = {},
 ) {
 	return record(
@@ -136,7 +138,7 @@ function run(
 							files.map((file) => [file, audits[file] ?? { reads: NO_READS }]),
 						),
 		},
-		{ storeRoot, values, rowless: false },
+		{ storeRoot, values, rowless: false, ...(pace ? { pace } : {}) },
 	);
 }
 
@@ -203,6 +205,36 @@ describe("a recorded pass on identical inputs", () => {
 		expect(cachedOf(dir, [A])).toEqual([A]);
 		git(dir, "stash", "-q");
 		expect(cachedOf(dir, [A])).toEqual([]);
+	});
+});
+
+describe("a long recording (#7658)", () => {
+	it("beats before it starts, after each file and after each hashing call, so it is never silence", () => {
+		const dir = repo();
+		let beats = 0;
+
+		const recorded = run(dir, [A, B], {
+			pace: { beat: () => beats++, spent: () => false },
+		});
+
+		expect(recorded).toBe(2);
+		expect(beats).toBe(4);
+	});
+
+	it("stops once its pace is spent, keeping a failure's voiding row and recording no pass", () => {
+		const dir = repo();
+		let beats = 0;
+		const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		const recorded = run(dir, [A, B], {
+			failing: [B],
+			pace: { beat: () => beats++, spent: () => beats > 1 },
+		});
+		const said = err.mock.calls.map(([c]) => String(c)).join("");
+		err.mockRestore();
+
+		expect(recorded).toBe(1);
+		expect(said).toContain("recording outlasted the stall window");
+		expect(cachedOf(dir, [A, B])).toEqual([]);
 	});
 });
 

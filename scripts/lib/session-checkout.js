@@ -480,7 +480,9 @@ function reopen(cwd, id) {
 function restoreSaved(dir, saved) {
 	if (!saved) return "rebuilt";
 	try {
-		restoreStranded(dir, saved);
+		return restoreStranded(dir, saved).length > 0
+			? "rebuilt with changes"
+			: "rebuilt";
 	} catch (err) {
 		if (!(err instanceof RestoreError)) throw err;
 		throw new CheckoutError(
@@ -488,7 +490,6 @@ function restoreSaved(dir, saved) {
 			{ cause: err },
 		);
 	}
-	return saved.patch || saved.untracked ? "rebuilt with changes" : "rebuilt";
 }
 
 module.exports = { cut, land, launchDir, reopen };
