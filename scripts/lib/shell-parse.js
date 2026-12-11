@@ -1297,7 +1297,7 @@ function withScratchSpans(spans, read) {
 }
 
 /** @param {string} subject @param {string[]} spans */
-function readCommandLines(subject, spans) {
+function lexCommandLines(subject, spans) {
 	const lx = new Lexer(spans, { heredocBodiesStripped: true });
 	return {
 		lx,
@@ -1307,7 +1307,7 @@ function readCommandLines(subject, spans) {
 
 /** @param {string} subject @param {string[]} spans */
 function maskSubject(subject, spans) {
-	const { lx, commandLines, heredocLines } = readCommandLines(subject, spans);
+	const { lx, commandLines, heredocLines } = lexCommandLines(subject, spans);
 	const { kept, bodies, paths } = joinLogicalLines(commandLines, lx, spans);
 	const masked = trimEndRun(kept.join("\n"), "\n");
 	return { masked, heredocLines, bodies, fallen: keptRanges(kept, paths) };
@@ -1660,7 +1660,7 @@ function placeFrom(
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
-		walk.restarts = walksBodies && opensForeignBody(parsed, i, walk);
+		walk.restarts = walksBodies && hasForeignBody(parsed, i, walk);
 		if (walk.restarts) return;
 		const escapes = escapesFor(escapeDepth, backtickBodies);
 		const place =
@@ -1727,7 +1727,7 @@ function crossScope(
 }
 
 /**
- * @typedef {{ from: number | null, readsOwnBodies: boolean, holdsHeredoc: boolean }} BodyFrame
+ * @typedef {{ from: number | null, readsOwnBodies: boolean, walksOwnHeredoc: boolean }} BodyFrame
  * @typedef {{ bodyFrom: number | null, frames: BodyFrame[], walksBodies: boolean, restarts: boolean, skips: Map<number, number>, heredocLineStarts: number[] }} BodyWalk
  */
 
@@ -1738,9 +1738,9 @@ function crossScope(
  */
 function enterBodyScope(parsed, open, body, { text, plain, walk }) {
 	const readsOwnBodies = body !== null;
-	const holdsHeredoc = readsOwnBodies && hasHeredocInScope(parsed, open);
-	walk.frames.push({ from: walk.bodyFrom, readsOwnBodies, holdsHeredoc });
-	if (!holdsHeredoc) return;
+	const walksOwnHeredoc = readsOwnBodies && hasHeredocInScope(parsed, open);
+	walk.frames.push({ from: walk.bodyFrom, readsOwnBodies, walksOwnHeredoc });
+	if (!walksOwnHeredoc) return;
 	if ((walk.bodyFrom ?? -1) > body.bodyStart) {
 		walk.restarts = walk.walksBodies;
 		return;
@@ -1754,7 +1754,7 @@ function enterBodyScope(parsed, open, body, { text, plain, walk }) {
 function leaveBodyScope(closing, walk) {
 	const frame = walk.frames.pop();
 	if (
-		frame?.holdsHeredoc &&
+		frame?.walksOwnHeredoc &&
 		closing !== null &&
 		walk.bodyFrom !== null &&
 		walk.bodyFrom > closing.closerEnd
@@ -1769,7 +1769,7 @@ function leaveBodyScope(closing, walk) {
  */
 function addBacktickLayout(text, body, spans, walk) {
 	const inside = text.slice(body.bodyStart, body.closerStart);
-	const { heredocLines } = readCommandLines(inside, spans);
+	const { heredocLines } = lexCommandLines(inside, spans);
 	const layout = heredocLayout(
 		text,
 		heredocLines,
@@ -1787,7 +1787,7 @@ const lineOf = (text, at) => text.slice(0, at).split("\n").length - 1;
 /**
  * @param {SegmentList} parsed @param {number} segIdx @param {BodyWalk} walk
  */
-const opensForeignBody = (parsed, segIdx, walk) =>
+const hasForeignBody = (parsed, segIdx, walk) =>
 	walk.frames.at(-1)?.readsOwnBodies === false &&
 	segmentBodies(parsed, segIdx).length > 0;
 
