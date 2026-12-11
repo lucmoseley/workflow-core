@@ -2100,7 +2100,7 @@ describe("Section A rendering", () => {
 		expect.fail(`no rendered row for ${p}`);
 
 	const defaultRole = (p: string) =>
-		renderedRow(p, buildEntry()).split(" | ")[1];
+		tableRowCells(renderedRow(p, buildEntry()))[1];
 
 	describe("the default Role", () => {
 		it("names a research note by its stem and its directory's kind", () => {

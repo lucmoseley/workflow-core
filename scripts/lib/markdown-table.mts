@@ -8,8 +8,8 @@ export function tableRowCells(line: string): string[] {
 	let endsOnPipe = false;
 	const row = line.trim();
 	for (let i = 0; i < row.length; i++) {
-		const ch = row[i];
-		const next = row[i + 1];
+		const ch = row.charAt(i);
+		const next = row.charAt(i + 1);
 		endsOnPipe = false;
 		// A cell holds a literal pipe as `\|` (GFM tables: https://github.github.com/gfm/#tables-extension-).
 		if (ch === "\\" && (next === "|" || next === "\\")) {
