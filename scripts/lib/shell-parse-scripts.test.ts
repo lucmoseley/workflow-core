@@ -20,6 +20,9 @@ import {
 } from "./shell-parse-testkit.ts";
 import { literal } from "./shell-words.js";
 
+const runWords = (command: string) =>
+	walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
+
 describe("a `function NAME { … }` body's braces pair (#6385)", () => {
 	it.each([
 		["function f { x; }", 0, [1]],
@@ -104,9 +107,6 @@ describe("a heredoc or here-string a shell reads as its script (#6528)", () => {
 });
 
 describe("a stdin script a shell inside another shell's script reads (#6565)", () => {
-	const words = (command: string) =>
-		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
-
 	it.each([
 		"bash <<OUT\nbash <<IN\ngh x\nIN\nOUT",
 		"bash <<OUT\nbash <<<'gh x'\nOUT",
@@ -114,14 +114,16 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 		"bash -c \"bash <<<'gh x'\"",
 		"bash -c \"true; bash <<<'gh x'\"",
 	])("walks %j down to the inner shell's command", (command) => {
-		expect(words(command)).toContain("gh x");
+		expect(runWords(command)).toContain("gh x");
 	});
 
 	it("leaves a nested body no shell reads unread", () => {
-		expect(words("bash <<OUT\ncat <<IN\ngh x\nIN\nOUT")).not.toContain("gh x");
+		expect(runWords("bash <<OUT\ncat <<IN\ngh x\nIN\nOUT")).not.toContain(
+			"gh x",
+		);
 	});
 	it("hands a script command with no fd-0 redirect its enclosing shell's stdin", () => {
-		expect(words("bash -c \"true; bash\" <<<'gh x'")).toContain("gh x");
+		expect(runWords("bash -c \"true; bash\" <<<'gh x'")).toContain("gh x");
 	});
 
 	it.each([
@@ -131,7 +133,7 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 	])(
 		"hands no stdin to a script command whose fd 0 %j reads a file, unlike one with no fd-0 redirect (#6680)",
 		(command) => {
-			expect(words(command)).not.toContain("gh x");
+			expect(runWords(command)).not.toContain("gh x");
 		},
 	);
 
@@ -146,19 +148,16 @@ describe("a stdin script a shell inside another shell's script reads (#6565)", (
 	])(
 		"hands the script command in %j the enclosing stdin, erring to a read (#6680)",
 		(command) => {
-			expect(words(command)).toContain("gh x");
+			expect(runWords(command)).toContain("gh x");
 		},
 	);
 
 	it("still hands it that stdin where an earlier command drains it, erring to a read", () => {
-		expect(words("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
+		expect(runWords("bash -c \"cat; bash\" <<<'gh x'")).toContain("gh x");
 	});
 });
 
 describe("a script a shell reads from a cat pipe or a stdin path (#7530)", () => {
-	const words = (command: string) =>
-		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
-
 	it.each([
 		"cat <<IN | bash\ngh x\nIN",
 		"cat - <<<'gh x' | /bin/bash",
@@ -167,7 +166,7 @@ describe("a script a shell reads from a cat pipe or a stdin path (#7530)", () =>
 		"bash /dev/stdin <<IN\ngh x\nIN",
 		"bash -e /dev/fd/0 a <<<'gh x'",
 	])("reads the script bash takes from %j", (command) => {
-		expect(words(command)).toContain("gh x");
+		expect(runWords(command)).toContain("gh x");
 	});
 
 	it.each([
@@ -176,18 +175,37 @@ describe("a script a shell reads from a cat pipe or a stdin path (#7530)", () =>
 		"cat <<IN >f | bash\ngh x\nIN",
 		"cat <<IN &>f | bash\ngh x\nIN",
 	])("leaves %j unread, cat writing other text to the pipe", (command) => {
-		expect(words(command)).not.toContain("gh x");
+		expect(runWords(command)).not.toContain("gh x");
 	});
 
 	it("hands bash its enclosing stdin where cat is fed nothing it can read, erring to a read", () => {
-		expect(words("bash -c \"cat f | bash\" <<<'gh x'")).toContain("gh x");
+		expect(runWords("bash -c \"cat f | bash\" <<<'gh x'")).toContain("gh x");
+	});
+});
+
+describe("a script . or source reads from a stdin path (#7640)", () => {
+	it.each([
+		". /dev/stdin <<<'gh x'",
+		"source /dev/stdin <<IN\ngh x\nIN",
+		"source -p /x -- /dev/fd/0 a <<<'gh x'",
+		"echo 'gh x' | . /proc/self/fd/0",
+	])("reads the script sourced from %j", (command) => {
+		expect(runWords(command)).toContain("gh x");
+	});
+
+	it("leaves a sourced file's own text to the file", () => {
+		expect(runWords(". f <<<'gh x'")).toEqual([". f"]);
+	});
+
+	it("marks the script unread where nothing readable feeds it", () => {
+		const unread = walkMap("cat f | . /dev/stdin", (c) =>
+			c.runs().some((r) => r.stdinScriptUnread === true),
+		);
+		expect(unread).toContain(true);
 	});
 });
 
 describe("a stdin a compound or a called function hands the shell inside it (#6660)", () => {
-	const words = (command: string) =>
-		walkMap(command, (c) => c.runs().map((r) => r.words.join(" "))).flat();
-
 	it.each([
 		"{ bash; } <<IN\ngh x\nIN",
 		"{ bash; } <<<'gh x'",
@@ -202,7 +220,7 @@ describe("a stdin a compound or a called function hands the shell inside it (#66
 		"f() { bash; }; g() { f; }; g <<IN\ngh x\nIN",
 		"bash <<OUT\n{ bash; } <<IN\ngh x\nIN\nOUT",
 	])("walks %j down to the inner shell's command", (command) => {
-		expect(words(command)).toContain("gh x");
+		expect(runWords(command)).toContain("gh x");
 	});
 
 	it.each([
@@ -210,7 +228,7 @@ describe("a stdin a compound or a called function hands the shell inside it (#66
 		"{ bash <f; } <<IN\ngh x\nIN",
 		"{ f() { bash; }; } <<IN\ngh x\nIN\nf",
 	])("leaves %j unread, its shell reading another stdin", (command) => {
-		expect(words(command)).not.toContain("gh x");
+		expect(runWords(command)).not.toContain("gh x");
 	});
 });
 
