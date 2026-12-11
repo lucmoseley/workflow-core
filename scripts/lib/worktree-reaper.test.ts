@@ -1,47 +1,43 @@
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type FaultyGit, writeFaultyGit } from "./git-fault-fake.ts";
 import { RestoreError, restoreStranded } from "./worktree-reaper.js";
 
 describe("restoreStranded (#7622, #7785)", () => {
-	let dir: string;
-	let log: string;
+	const apply = ["-C", "/tree", "apply", "/saved.patch"];
+	let fake: FaultyGit;
 
-	beforeEach(() => {
-		dir = fs.mkdtempSync(path.join(os.tmpdir(), "reaper-restore-"));
-		log = path.join(dir, "git.log");
-		const stub = path.join(dir, "git");
-		fs.writeFileSync(
-			stub,
-			`#!/bin/sh\necho "$*" >> ${log}\n[ -n "$STUB_FAIL" ] && exit 1\nexit 0\n`,
-		);
-		fs.chmodSync(stub, 0o755);
-		vi.stubEnv("WFC_GIT", stub);
-	});
+	const gitAnswering = (exit: number) => {
+		fake = writeFaultyGit({ every: apply }, { exit });
+		vi.stubEnv("WFC_GIT", fake.git);
+	};
+
 	afterEach(() => {
 		vi.unstubAllEnvs();
-		fs.rmSync(dir, { recursive: true, force: true });
+		fs.rmSync(fake.dir, { recursive: true, force: true });
 	});
 
 	it("applies the saved patch through the git at WFC_GIT", () => {
+		gitAnswering(0);
+
 		restoreStranded("/tree", { patch: "/saved.patch", untracked: null });
 
-		expect(fs.readFileSync(log, "utf8")).toBe("-C /tree apply /saved.patch\n");
+		expect(fake.hits()).toBe(1);
 	});
 
 	it("throws a RestoreError carrying every step left when the patch will not apply", () => {
-		vi.stubEnv("STUB_FAIL", "1");
+		gitAnswering(1);
 		const saved = { patch: "/saved.patch", untracked: "/untracked.tar" };
 
 		expect(() => restoreStranded("/tree", saved)).toThrow(
 			expect.objectContaining({
 				constructor: RestoreError,
 				unrestored: [
-					{ program: "git", args: ["-C", "/tree", "apply", "/saved.patch"] },
+					{ program: "git", args: apply },
 					{ program: "tar", args: ["-xf", "/untracked.tar", "-C", "/tree"] },
 				],
 			}),
 		);
+		expect(fake.hits()).toBe(1);
 	});
 });
