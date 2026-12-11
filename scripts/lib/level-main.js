@@ -56,11 +56,15 @@ const HOLDERS = ["level-main.js", "refill-loop.js"];
  * )} Survey
  * @typedef {import("./landed-edit.js").LandedCopy & { inHead: boolean }} Landed
  * @typedef {{ survey: Survey, behind: number, fetchedAt: number | null }} MainLag
+ * @typedef {{ step: "fetch" | "prune", text: string }} RemoteError
  * @typedef {(
- *   | (Moved & { fetchError: string | null, discarded: Discard[] })
- *   | { status: "busy", holder: number | null, fetchError: null, discarded: [] }
+ *   | (Moved & { remoteError: RemoteError | null, discarded: Discard[] })
+ *   | { status: "busy", holder: number | null, remoteError: null, discarded: [] }
  * ) & { install: InstallResult }} Outcome
  */
+
+/** @param {unknown} err */
+const failureText = (err) => (caught(err).stderr || caught(err).message).trim();
 
 /**
  * @param {string[]} args
@@ -275,11 +279,44 @@ function discardLanded(root, landed, discarded) {
 		try {
 			discard(root, copy.path, inHead);
 		} catch (err) {
-			return `discarding ${copy.path}, which ${UPSTREAM} already holds, failed: ${(caught(err).stderr || caught(err).message).trim()}`;
+			return `discarding ${copy.path}, which ${UPSTREAM} already holds, failed: ${failureText(err)}`;
 		}
 		discarded.push(copy);
 	}
 	return null;
+}
+
+const TRACKING = "refs/remotes/origin/";
+
+// #7757
+/** @param {string} root */
+function pruneGone(root) {
+	const held = git(
+		["for-each-ref", "--format=%(refname) %(objectname) %(symref)", TRACKING],
+		root,
+	)
+		.split("\n")
+		.flatMap((line) => {
+			const [ref, sha, symref] = line.split(" ");
+			return ref && sha && !symref ? [{ ref, sha }] : [];
+		});
+	const live = new Set(
+		git(["ls-remote", "--heads", "origin"], root)
+			.split("\n")
+			.flatMap((line) => {
+				const head = line.split("\t")[1];
+				return head ? [head.replace(/^refs\/heads\//, TRACKING)] : [];
+			}),
+	);
+	for (const { ref, sha } of held) {
+		if (live.has(ref)) continue;
+		try {
+			git(["update-ref", "-d", ref, sha], root);
+		} catch (err) {
+			const now = git(["for-each-ref", "--format=%(objectname)", ref], root);
+			if (now.trim() === sha) throw err;
+		}
+	}
 }
 
 /**
@@ -372,7 +409,7 @@ function advance(root, { now, lastWriter, work, listSessions }, discarded) {
 				git(["merge", "--ff-only", "--quiet", to], root);
 				return null;
 			} catch (err) {
-				return (caught(err).stderr || caught(err).message).trim();
+				return failureText(err);
 			}
 		},
 	);
@@ -428,14 +465,15 @@ function level(
 		return {
 			status: "busy",
 			holder: lock.holder(),
-			fetchError: null,
+			remoteError: null,
 			discarded: [],
 			install: { installed: false },
 		};
 	try {
 		const work = path.join(common, "wfc-level");
 		fs.rmSync(work, { recursive: true, force: true });
-		let fetchError = null;
+		/** @type {RemoteError | null} */
+		let remoteError = null;
 		try {
 			git(
 				[
@@ -447,12 +485,18 @@ function level(
 				root,
 			);
 		} catch (err) {
-			fetchError = (caught(err).stderr || caught(err).message).trim();
+			remoteError = { step: "fetch", text: failureText(err) };
 		}
+		if (remoteError === null)
+			try {
+				pruneGone(root);
+			} catch (err) {
+				remoteError = { step: "prune", text: failureText(err) };
+			}
 		const moved = forward(root, { now, lastWriter, work, listSessions });
 		return {
 			...moved,
-			fetchError,
+			remoteError,
 			install: isAtUpstream(moved)
 				? installIfStale(root, work, install)
 				: { installed: false },
@@ -469,7 +513,7 @@ const isAtUpstream = (o) => o.status === "level" || o.status === "forwarded";
  * @param {Outcome} o
  */
 const isFaultless = (o) =>
-	o.fetchError === null &&
+	o.remoteError === null &&
 	!o.install.error &&
 	(o.status !== "forwarded" || o.late === null);
 
@@ -662,9 +706,11 @@ function renderOutcome(o, now) {
 		lines.push(
 			`discarded ${d.path} from the main checkout: ${heldAs[d.held](d)} at ${short(d.commit)} on ${UPSTREAM}, so nothing was lost`,
 		);
-	if (o.fetchError !== null)
+	if (o.remoteError !== null)
 		lines.push(
-			`fetching ${UPSTREAM} failed, so this pass used the last one fetched: ${o.fetchError}`,
+			o.remoteError.step === "fetch"
+				? `fetching ${UPSTREAM} failed, so this pass used the last one fetched: ${o.remoteError.text}`
+				: `pruning origin's deleted branches failed, so they still resolve here at their old tips until a pass prunes them: ${o.remoteError.text}`,
 		);
 	if (o.install.installed)
 		lines.push("node_modules rebuilt for the main checkout's lockfile");

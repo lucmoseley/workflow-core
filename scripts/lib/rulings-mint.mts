@@ -20,7 +20,6 @@ function readMinted(file: string): Record<string, number> {
 	return rows as Record<string, number>;
 }
 
-// #7823
 export const reserveIds =
 	(issue: number, root: string): Reserve =>
 	(next, count) => {
