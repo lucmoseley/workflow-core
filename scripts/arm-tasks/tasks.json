@@ -38,7 +38,7 @@
 			"fix": "census-skill-count-at-rev.fix.patch",
 			"hiddenTests": [
 				{
-					"file": "scripts/check-instruction-surface.test.ts",
+					"file": "scripts/check-instruction-surface-git.test.ts",
 					"names": [
 						"ignores an uncommitted skill directory, in the check and a re-anchor (#1977)",
 						"--at counts the skill directories at the tree named, not the working tree (#1977)",
