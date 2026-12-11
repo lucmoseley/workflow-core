@@ -146,7 +146,7 @@ Copy a row's exemplar, never the nearest file doing the same job (**Primitive**,
 | Writing a program's output | `writeFd` in `scripts/lib/write-fd.js`; `writeTerminal` there on a path only a person at a terminal reads | `scripts/upgrade.js` | §N6 | `scripts/check-program-output.js` |
 | A `report-*` program filing an issue | `createIssue` in `scripts/lib/tracking-issue.js`, or its `fileOrRefresh` | `scripts/report-remeasure-due.js` | §N3 | `scripts/check-report-programs.js` |
 | Running a program under test | `runInProcess` in `scripts/lib/run-in-process.js`, `runInProcessAsync` for an async entry; a spawn §X3 keeps, `keptSpawn` in `scripts/lib/kept-spawn.js` | `scripts/lib/run-in-process.js`, its header's contract | §X3 | `scripts/check-test-spawn.js` |
-| Pinning a hot-path program's per-call load and starts | `callCost` or `callCostAsync` in `scripts/lib/call-cost-harness.js`, its `shellCallCost` for a shell program; `call_cost` in `scripts/lib/call_cost_harness.py` | `scripts/lib/call-cost-harness.js`, `scripts/lib/call_cost_harness.py` | §G13 | Standards axis criterion |
+| Pinning a hot-path program's per-call load and starts | `callCost` or `callCostAsync` with `assertPin` in `scripts/lib/call-cost-harness.js`, its `shellCallCost` for a shell program; `call_cost` with `assert_pin` in `scripts/lib/call_cost_harness.py` | `scripts/lib/call-cost-harness.js`, `scripts/lib/call_cost_harness.py` | §G13 | Standards axis criterion |
 | A pre-commit gate line | the checker's own exit code passed on, `exit "$?"`, or `staged_gate`'s `status` mode in `scripts/lib/precommit-gate.sh`; a literal `exit 2` where the hook reads a probe's or lister's output, since a crash's own code may be 1 | `.husky/pre-commit` | §N4 | `scripts/check-precommit-exit.js` |
 | A pre-commit gate staging blobs out of the index | `staged_gate` in `scripts/lib/precommit-gate.sh` | `.husky/pre-commit` | §S6 | Standards axis criterion |
 | Ending a Stop hook with a block | `blockStop` in `scripts/lib/hook-block.js`, with its `charge` and `capSpent` | `scripts/guard-uncommitted-work.js` | §G10 | Standards axis criterion |
@@ -280,7 +280,7 @@ A hot-path program is one the harness or git runs per tool call or per commit, o
 2. A new guard or gate joins the existing dispatcher process rather than registering its own hook entry (#2786, #5166). No child process where an in-process core serves (#2186).
 3. One pass over a shared input, as §X8 (3).
 4. A change made for speed records a before/after median per call, old and new alternating, on its ticket (#2797).
-5. Each hot-path program has a pin test asserting the modules one common-path call loads and the child processes it starts. The pin fails a run; no timing figure ever refuses (mantahostels#2255).
+5. Each hot-path program has a pin test over one common-path call, asserting a deny-list, a byte budget and the exact child processes it starts; a shell program's pin asserts its children alone. The deny-list maps each module the call must not load, those the program defers per (1) and any its issue names, to the issue that took it off the path. The budget caps the on-disk bytes of the repo modules it loads at the measured total plus 25%. The pin fails a run; no timing figure ever refuses (mantahostels#2255).
 
 - *House, Node programs only*: pin through `callCost` (or `callCostAsync`) in the plugin's pin harness, `scripts/lib/call-cost-harness.js`.
 - *House, Python programs only*: pin through `call_cost` in the harness's Python half, `scripts/lib/call_cost_harness.py`.

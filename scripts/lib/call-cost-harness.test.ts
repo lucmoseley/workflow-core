@@ -5,7 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { callCost, callCostAsync, shellCallCost } from "./call-cost-harness.js";
+import {
+	assertPin,
+	callCost,
+	callCostAsync,
+	shellCallCost,
+} from "./call-cost-harness.js";
 
 const FIXTURES = path.resolve(__dirname, "fixtures");
 const STARTS = path.join(FIXTURES, "call-cost-starts.js");
@@ -87,6 +92,46 @@ describe("callCost's modules", () => {
 		];
 		expect(callCost(ESM, [], { cwd: tmpdir() }).modules).toEqual(loads);
 		expect(callCost(ESM, [], { cwd: tmpdir() }).modules).toEqual(loads);
+	});
+});
+
+describe("callCost's load weight", () => {
+	it("sums the on-disk size of each module the call loads", () => {
+		const r = callCost(LAZY, ["rare"], { cwd: tmpdir() });
+		const sizes = Object.fromEntries(
+			r.modules.map((m) => [
+				m,
+				fs.statSync(path.join(FIXTURES, "..", "..", m)).size,
+			]),
+		);
+		expect(r.sizes).toEqual(sizes);
+		expect(r.bytes).toBe(Object.values(sizes).reduce((a, b) => a + b, 0));
+	});
+});
+
+describe("assertPin", () => {
+	const Rare = "lib/fixtures/call-cost-rare.js";
+
+	it("passes a call that loads no deny-listed module, within its budget", () => {
+		const r = callCost(LAZY, [], { cwd: tmpdir() });
+		expect(() =>
+			assertPin(r, { deny: { [Rare]: "#7718" }, maxBytes: r.bytes }),
+		).not.toThrow();
+	});
+
+	it("fails a call that loads a deny-listed module, naming it and its issue", () => {
+		const r = callCost(LAZY, ["rare"], { cwd: tmpdir() });
+		expect(() =>
+			assertPin(r, { deny: { [Rare]: "#7718" }, maxBytes: r.bytes }),
+		).toThrow(`loaded ${Rare}, off the common path since #7718`);
+	});
+
+	it("fails a call over its budget, printing the total, the budget and the largest modules", () => {
+		const r = callCost(LAZY, ["rare"], { cwd: tmpdir() });
+		const largest = Object.entries(r.sizes).sort(([, a], [, b]) => b - a)[0];
+		expect(() => assertPin(r, { deny: {}, maxBytes: r.bytes - 1 })).toThrow(
+			`loaded ${r.bytes} bytes of modules, over its budget of ${r.bytes - 1}; the largest:\n  ${largest?.[1]}\t${largest?.[0]}`,
+		);
 	});
 });
 

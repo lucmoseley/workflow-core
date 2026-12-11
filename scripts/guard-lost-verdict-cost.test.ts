@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { callCost } from "./lib/call-cost-harness.js";
+import { assertPin, callCost } from "./lib/call-cost-harness.js";
 import {
 	type CostFixture,
 	defineCostFixture,
@@ -38,66 +38,44 @@ const guard = (payload: Record<string, unknown>) =>
 		}),
 	});
 
+const PIN = {
+	deny: {
+		"lib/arbiter-core.js": "#2899",
+		"lib/deny-capable.js": "#3272",
+		"lib/gh-binary.js": "#5564",
+		"lib/git-file.js": "#5933",
+		"lib/git-objects.js": "#3139",
+		"lib/git-tree.js": "#3137",
+		"lib/guard-render.js": "#6015",
+		"lib/hook-envelope.js": "#2786",
+		"lib/hook-events.js": "#3438",
+		"lib/launch-route.js": "#5800",
+		"lib/marker-root.js": "#2784",
+		"lib/refuse-on-throw.js": "#3137",
+		"lib/rule-text.js": "#3137",
+		"lib/script-path.js": "#2799",
+		"lib/suite-ceiling.js": "#2696",
+		"lib/test-log.js": "#2799",
+		"lib/test-pass-marker.js": "#2799",
+		"lib/write-fd.js": "#4127",
+	},
+	// measured 722872, #7718
+	maxBytes: 904_000,
+};
+
 describe("guard-lost-verdict.js's per-call cost (#5338)", () => {
-	it("costs a plain Bash call under PostToolUse these modules and starts", () => {
+	it("keeps a plain Bash call under PostToolUse within its load pin, and starts nothing", () => {
 		const r = guard({
 			hook_event_name: "PostToolUse",
 			tool_response: { stdout: "README.md\n", stderr: "" },
 		});
 		expect(r.stdout).toBe("");
 		// #1497
-		expect(r.modules).toEqual([
-			"guard-lost-verdict.js",
-			"lib/ansi-c.js",
-			"lib/assignment-word.js",
-			"lib/caught.js",
-			"lib/child-buffer.mts",
-			"lib/child-failure.js",
-			"lib/deref.js",
-			"lib/entry-input.js",
-			"lib/file-read.js",
-			"lib/git-alias.js",
-			"lib/git-options.js",
-			"lib/git-read-memo.js",
-			"lib/git.js",
-			"lib/guard-cores.js",
-			"lib/guard-entry.js",
-			"lib/home-path.js",
-			"lib/hook-deadline.js",
-			"lib/host-root.js",
-			"lib/if-clause.js",
-			"lib/is-under.mts",
-			"lib/json-shape.mts",
-			"lib/kit-context.js",
-			"lib/list-entry.mts",
-			"lib/lost-verdict-host.js",
-			"lib/lost-verdict.js",
-			"lib/main-checkout.js",
-			"lib/noop.js",
-			"lib/npm-options.js",
-			"lib/outcome-error.js",
-			"lib/read-fd.js",
-			"lib/regex-group.mts",
-			"lib/repo-path.js",
-			"lib/review-suffix.js",
-			"lib/script-parse-memo.mts",
-			"lib/sh-quote.mts",
-			"lib/shell-body-words.mts",
-			"lib/shell-braced.mts",
-			"lib/shell-dirs.js",
-			"lib/shell-lexer.js",
-			"lib/shell-parse.js",
-			"lib/shell-top-scopes.mts",
-			"lib/shell-words.js",
-			"lib/suite-launch.js",
-			"lib/test-kind.mts",
-			"lib/trim-run.mts",
-			"lib/workflow-core-config.js",
-		]);
+		assertPin(r, PIN);
 		expect(r.children).toEqual([]);
 	});
 
-	it("costs a plain failed Bash call under PostToolUseFailure these modules and starts", () => {
+	it("keeps a plain failed Bash call under PostToolUseFailure within its load pin, and starts nothing", () => {
 		const r = guard({
 			hook_event_name: "PostToolUseFailure",
 			error:
@@ -106,54 +84,7 @@ describe("guard-lost-verdict.js's per-call cost (#5338)", () => {
 		});
 		expect(r.stdout).toBe("");
 		// #1497
-		expect(r.modules).toEqual([
-			"guard-lost-verdict.js",
-			"lib/ansi-c.js",
-			"lib/assignment-word.js",
-			"lib/caught.js",
-			"lib/child-buffer.mts",
-			"lib/child-failure.js",
-			"lib/deref.js",
-			"lib/entry-input.js",
-			"lib/file-read.js",
-			"lib/git-alias.js",
-			"lib/git-options.js",
-			"lib/git-read-memo.js",
-			"lib/git.js",
-			"lib/guard-cores.js",
-			"lib/guard-entry.js",
-			"lib/home-path.js",
-			"lib/hook-deadline.js",
-			"lib/host-root.js",
-			"lib/if-clause.js",
-			"lib/is-under.mts",
-			"lib/json-shape.mts",
-			"lib/kit-context.js",
-			"lib/list-entry.mts",
-			"lib/lost-verdict-host.js",
-			"lib/lost-verdict.js",
-			"lib/main-checkout.js",
-			"lib/noop.js",
-			"lib/npm-options.js",
-			"lib/outcome-error.js",
-			"lib/read-fd.js",
-			"lib/regex-group.mts",
-			"lib/repo-path.js",
-			"lib/review-suffix.js",
-			"lib/script-parse-memo.mts",
-			"lib/sh-quote.mts",
-			"lib/shell-body-words.mts",
-			"lib/shell-braced.mts",
-			"lib/shell-dirs.js",
-			"lib/shell-lexer.js",
-			"lib/shell-parse.js",
-			"lib/shell-top-scopes.mts",
-			"lib/shell-words.js",
-			"lib/suite-launch.js",
-			"lib/test-kind.mts",
-			"lib/trim-run.mts",
-			"lib/workflow-core-config.js",
-		]);
+		assertPin(r, PIN);
 		expect(r.children).toEqual([]);
 	});
 });
