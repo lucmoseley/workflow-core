@@ -353,8 +353,10 @@ function resolveCommitHost(cwd = process.cwd()) {
 
 module.exports = {
 	adoptHostRoot,
+	GIT_LOCATORS,
 	gitTopLevel,
 	hostRoot,
+	isAnyEnvSet,
 	resolveCommitHost,
 	sessionDir,
 	sessionTree,
