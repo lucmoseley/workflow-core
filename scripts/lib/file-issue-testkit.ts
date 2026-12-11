@@ -289,7 +289,9 @@ export function declarationFixtures(kit: ReturnType<typeof fileIssueKit>) {
 			],
 		},
 	};
-	const seatTranscript = () => {
+	const seatTranscript = (
+		lead: object = { type: "user", uuid: "u0", message: { content: "hi" } },
+	) => {
 		const dir = path.join(
 			path.dirname(kit.sb.home),
 			".claude2",
@@ -299,11 +301,7 @@ export function declarationFixtures(kit: ReturnType<typeof fileIssueKit>) {
 		fs.mkdirSync(dir, { recursive: true });
 		fs.writeFileSync(
 			path.join(dir, `${Session}.jsonl`),
-			[
-				{ type: "user", uuid: "u0", message: { content: "hi" } },
-				caseRecord,
-				callRecord,
-			]
+			[lead, caseRecord, callRecord]
 				.map((r) => `${JSON.stringify(r)}\n`)
 				.join(""),
 		);
