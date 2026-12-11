@@ -62,12 +62,13 @@ public static class Exec {
 	// guess: deeper than any UIA ancestry a window has, a stop on a cyclic tree, #6308
 	const int MaxAncestors = 64;
 
-	// a host that starts per-monitor v1 refuses the process-wide raise, #7703; each request may run on another thread
-	static bool raised;
+	static readonly IntPtr PerMonitorV2 = new IntPtr(-4);
+	// #7703
+	static bool perMonitorV2Set;
 
 	public static string Handle(string request) {
 		Dictionary<string, object> reply;
-		if (raised) SetThreadDpiAwarenessContext(new IntPtr(-4));
+		if (perMonitorV2Set) SetThreadDpiAwarenessContext(PerMonitorV2);
 		try {
 			var req = (Dictionary<string, object>)Json.DeserializeObject(request);
 			reply = Dispatch((string)req["op"], req);
@@ -105,7 +106,7 @@ public static class Exec {
 
 	static string Awareness() {
 		IntPtr c = GetThreadDpiAwarenessContext();
-		if (AreDpiAwarenessContextsEqual(c, new IntPtr(-4))) return "per-monitor-v2";
+		if (AreDpiAwarenessContextsEqual(c, PerMonitorV2)) return "per-monitor-v2";
 		if (AreDpiAwarenessContextsEqual(c, new IntPtr(-3))) return "per-monitor";
 		if (AreDpiAwarenessContextsEqual(c, new IntPtr(-2))) return "system";
 		if (AreDpiAwarenessContextsEqual(c, new IntPtr(-1))) return "unaware";
@@ -114,9 +115,9 @@ public static class Exec {
 
 	static Dictionary<string, object> Dpi(bool set) {
 		if (set) {
-			SetProcessDpiAwarenessContext(new IntPtr(-4));
-			SetThreadDpiAwarenessContext(new IntPtr(-4));
-			raised = true;
+			SetProcessDpiAwarenessContext(PerMonitorV2);
+			SetThreadDpiAwarenessContext(PerMonitorV2);
+			perMonitorV2Set = true;
 		}
 		return Bag("awareness", Awareness());
 	}
