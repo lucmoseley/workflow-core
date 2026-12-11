@@ -182,7 +182,7 @@ describe("the shipped copy, in an adopter with no typescript", () => {
 		expect(out).not.toContain("scripts/param.js");
 	});
 
-	it("loads no typescript for a tree that never names the variable (#7587)", () => {
+	it("loads no typescript for a tree that never names the variable, where a tree naming it warns (#7587)", () => {
 		program("scripts/on.js", "const home = process.env.HOME;\n");
 
 		const r = spawned(
@@ -191,7 +191,11 @@ describe("the shipped copy, in an adopter with no typescript", () => {
 			root,
 		);
 
+		const out = `${r.stdout}${r.stderr}`;
 		expect(r.exit).toBe(0);
-		expect(`${r.stdout}${r.stderr}`).not.toContain("did not judge");
+		expect(out).toContain(
+			"OK: 1 program(s), no CLAUDE_CODE_SESSION_ID read outside fromEnv().",
+		);
+		expect(out).not.toContain("did not judge");
 	});
 });
