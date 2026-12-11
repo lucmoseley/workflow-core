@@ -56,7 +56,7 @@ const replayLib = () => require("./lib/census-replay.mts");
  *   hookCommands: Record<string, string>,
  *   skills: SkillCounts,
  *   guards: Record<string, GuardAnchor>,
- *   reachReads?: string[],
+ *   reachReads: string[],
  *   measuredAt?: { date?: string, census?: string, document?: string },
  *   [section: string]: unknown,
  * }} Baseline
@@ -444,7 +444,7 @@ function readBaseline(ctx, file) {
 			`${file} is missing ${missing.join(", ")}, or holds one that is not an object — nothing to compare against.`,
 		);
 	try {
-		parseReachReads(baseline);
+		baseline.reachReads = parseReachReads(baseline);
 	} catch (e) {
 		return ctx.broken(errMessage(e));
 	}
@@ -600,12 +600,7 @@ function rebaseline(tree, file, baseline, { claim, rev, only }) {
 		poolFiles: poolFiles.rows,
 		hookCommands: hookCommands.rows,
 		guards: guards.rows,
-		// #7592
-		[REACH_READS]: readReachReads(
-			tree.readSnapAt(rev),
-			Object.keys(guards.rows),
-			entriesIn(guards.rows),
-		),
+		[REACH_READS]: liveReachReads(tree, guards.rows, rev),
 		...Object.fromEntries(
 			Object.entries(COUNTERS).map(([k, count]) => [
 				k,
@@ -736,7 +731,7 @@ function readUncommittedInputs(tree, anchors, baseline, only) {
 			(rel) => isNamed(rel) || isNamed(REACH_READS),
 		),
 		"HEAD",
-		{ entriesOf: entriesIn(baseline.guards), reads: baseline.reachReads ?? [] },
+		{ entriesOf: entriesIn(baseline.guards), reads: baseline.reachReads },
 	);
 	const pool = new Set(Object.keys(baseline.poolFiles).filter(isNamed));
 	const liveHookCommands = readHookCommandsPlain(tree, "HEAD");
@@ -1072,14 +1067,22 @@ function checkGuards(raise, digests, baseline) {
 }
 
 /**
- * #7592
+ * @param {Tree} tree
+ * @param {Record<string, GuardAnchor>} guards
+ * @param {string} [rev]
+ * @returns {string[]}
+ */
+const liveReachReads = (tree, guards, rev) =>
+	readReachReads(tree.readSnapAt(rev), Object.keys(guards), entriesIn(guards));
+
+/**
  * @param {Raise} raise
  * @param {string[]} live
  * @param {Pick<Baseline, "reachReads">} baseline
  * @param {string} anchors
  */
 function checkReachReads(raise, live, baseline, anchors) {
-	const recorded = new Set(baseline.reachReads ?? []);
+	const recorded = new Set(baseline.reachReads);
 	const added = live.filter((rel) => !recorded.has(rel));
 	const dropped = [...recorded].filter((rel) => !live.includes(rel));
 	if (added.length === 0 && dropped.length === 0) return;
@@ -1295,7 +1298,7 @@ function runTouched(ctx, root, file, baseline) {
 	try {
 		rows = rowsTouched(root, rev, touched, {
 			anchored: baseline.guards,
-			reads: baseline.reachReads ?? [],
+			reads: baseline.reachReads,
 			ceiling,
 		});
 		moved = replayRows(root, rev, rows, ceiling);
@@ -1508,11 +1511,7 @@ function runChecks(ctx) {
 
 	checkReachReads(
 		raise,
-		readReachReads(
-			tree.readSnapAt(),
-			Object.keys(baseline.guards),
-			entriesIn(baseline.guards),
-		),
+		liveReachReads(tree, baseline.guards),
 		baseline,
 		path.relative(root, file),
 	);

@@ -7,7 +7,7 @@ const { readCommit } = require("./commit-sha.js");
 const { loadShfmt } = require("./formatters.js");
 const { NO_CEILING } = require("./git-ceiling.js");
 const { MANIFEST_REL, parseManifest } = require("./guard-cores.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, isStrings } = require("./json-shape.mts");
 const { hasLine } = require("./marker-line.js");
 const { parseEdges, walkReach, walkReachAll } = require("./guard-reach.js");
 const {
@@ -648,7 +648,6 @@ function guardsChangedAt(snapOf, rels, index) {
 }
 
 /**
- * #7592
  * @param {() => Snapshot} snapOf
  * @param {string[]} rels
  * @param {ReachIndex} index
@@ -657,36 +656,59 @@ function guardsChangedAt(snapOf, rels, index) {
 function readersAt(snapOf, rels, { entriesOf = () => [], reads }) {
 	const anchored = new Set(rels);
 	const recorded = new Set(reads);
-	/** @type {Map<string, Reader[]> | undefined} */
-	let readers;
+	/** @type {{ snap: Snapshot, readers: Map<string, Reader[]> } | undefined} */
+	let built;
 	return {
 		readersOf: (file) => {
 			if (anchored.has(file)) return [{ rel: file, unhashed: false }];
 			if (!isPathAdmitted(file) && !recorded.has(file)) return [];
-			readers ??= inputReaders(snapOf(), rels, entriesOf);
-			return readers.get(file) ?? [];
+			if (built === undefined) {
+				const snap = snapOf();
+				built = { snap, readers: inputReaders(snap, rels, entriesOf) };
+			}
+			return built.readers.get(file) ?? [];
 		},
-		liveReads: () => (readers ? readsIn(readers) : null),
+		liveReads: () => (built ? readsIn(built.snap, rels, built.readers) : null),
 	};
 }
 
 /**
- * #7592
  * @param {Snapshot} snap
  * @param {string[]} rels
  * @param {EntriesOf} entriesOf
  * @returns {string[]}
  */
 function readReachReads(snap, rels, entriesOf) {
-	return readsIn(inputReaders(snap, rels, entriesOf));
+	return readsIn(snap, rels, inputReaders(snap, rels, entriesOf));
 }
 
 /**
+ * @param {Snapshot} snap
+ * @param {string[]} rels
  * @param {Map<string, Reader[]>} readers
  * @returns {string[]}
  */
-const readsIn = (readers) =>
-	[...readers.keys()].filter((file) => !isPathAdmitted(file)).sort();
+function readsIn(snap, rels, readers) {
+	const reads = new Set(
+		[...readers.keys()].filter((file) => !isPathAdmitted(file)),
+	);
+	for (const rel of new Set([...rels, ...readers.keys()])) {
+		const code = isJsPath(rel) ? readAt(snap, rel) : null;
+		if (code === null) continue;
+		for (const { to } of parseEdges(rel, code.toString("utf8"), {
+			kinds: ["root-file"],
+		}))
+			if (isUnbornFile(snap, to)) reads.add(to);
+	}
+	return [...reads].sort();
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {string} rel
+ */
+const isUnbornFile = (snap, rel) =>
+	!isPathAdmitted(rel) && path.posix.extname(rel) !== "" && !hasFile(snap, rel);
 
 /**
  * @param {Snapshot} snap
@@ -875,7 +897,7 @@ const REACH_READS = "reachReads";
  */
 function parseReachReads(raw) {
 	const reads = asObject(raw)?.[REACH_READS] ?? [];
-	if (!Array.isArray(reads) || reads.some((r) => typeof r !== "string"))
+	if (!isStrings(reads))
 		throw new Error(
 			`${SURFACE_ANCHORS}'s ${REACH_READS} is not a list of paths`,
 		);
