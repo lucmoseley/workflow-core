@@ -4471,6 +4471,8 @@ function settleWord(word, scope, mode = "split") {
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
  * @property {(run: CommandRun) => boolean} hasReadableScript
+ * @property {() => boolean} hasReadableScripts
+ * @property {() => boolean} isSubstituted
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
  * @property {() => string[]} chained
@@ -6265,7 +6267,7 @@ function walkCommands(parsed, fn, ports) {
 
 /**
  * #7344
- * @typedef {{ outer: Command, wrapperWords: string[], clearsBefore: ReturnType<typeof buildStatementClears> }} Within
+ * @typedef {{ outer: Command, wrapperWords: string[], clearsBefore: ReturnType<typeof buildStatementClears>, isSubstituted: () => boolean }} Within
  */
 
 /**
@@ -6303,11 +6305,12 @@ function walkNest(parsed, fn, ports, within) {
 		walk,
 		(
 			segment,
-			{ words, typed, wi, assignEnd, redirs, ran, execClearsEnv },
+			{ words, typed, wi, assignStart, assignEnd, redirs, ran, execClearsEnv },
 			segIdx,
 		) => {
 			if (refused !== null) return;
-			if (!ran && !isWalkedBare(ports, redirs.length, assignEnd)) return;
+			if (!ran && !isWalkedBare(ports, redirs.length, assignEnd - assignStart))
+				return;
 			const own = ran ? words.slice(wi) : [];
 			const leading = words.slice(0, assignEnd);
 			const atCommand = keyword;
@@ -6358,6 +6361,10 @@ function walkNest(parsed, fn, ports, within) {
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
 				hasReadableScript: (run) =>
 					runScripts(run, cmd).some((script) => script.text !== null),
+				hasReadableScripts: () =>
+					commandScripts(cmd).some((script) => script.text !== null),
+				isSubstituted: () =>
+					within?.isSubstituted() === true || inSubstitution(parsed, segIdx),
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
 					lastpipeEnv: isLastpipeEnvOn(),
@@ -6428,10 +6435,7 @@ const nestOf = (within, words, spans) =>
 function descendScripts(cmd, fn, ports, parsed) {
 	const { descend } = ports;
 	if (!descend) return null;
-	const scripts = [
-		...cmd.runs().flatMap((run) => runScripts(run, cmd)),
-		...aliasScripts(cmd),
-	];
+	const scripts = commandScripts(cmd);
 	if (scripts.length === 0) return null;
 	if (cmd.fallback !== null && ports.judged !== null)
 		return /** @type {RefusedCommand} */ (cmd);
@@ -6460,12 +6464,19 @@ function descendScripts(cmd, fn, ports, parsed) {
 					env.envClears,
 					env.wrapperWords.length,
 				),
+				isSubstituted: cmd.isSubstituted,
 			},
 		);
 		if (refused !== null) return refused;
 	}
 	return null;
 }
+
+/** @param {WalkedCommand} cmd @returns {RunScript[]} */
+const commandScripts = (cmd) => [
+	...cmd.runs().flatMap((run) => runScripts(run, cmd)),
+	...aliasScripts(cmd),
+];
 
 /**
  * #7321
@@ -6701,22 +6712,37 @@ function parseCommandWords(text) {
  * @param {string} text
  */
 function countSteps(text) {
-	const parsed = parseCommand(text, {});
 	let steps = 0;
 	walkCommands(
-		parsed,
-		({ segIdx }) => {
-			if (!inSubstitution(parsed, segIdx)) steps++;
+		parseCommand(text, {}),
+		(cmd) => {
+			if (
+				!cmd.isSubstituted() &&
+				!cmd.hasReadableScripts() &&
+				!isCompoundClose(cmd)
+			)
+				steps++;
 		},
-		TEXT_ONLY_PORTS,
+		{
+			...TEXT_ONLY_PORTS,
+			bareAssignments: true,
+			bareRedirects: true,
+			descend: {},
+		},
 	);
 	return steps;
 }
 
+/** @param {Command} cmd */
+const isCompoundClose = ({ words, leading }) =>
+	words.length === 0 && leading.some((word) => CLOSERS.has(word));
+
 /** @param {Parsed} parsed @param {number} segIdx */
 const inSubstitution = (parsed, segIdx) =>
-	enclosingOpens(parsed, segIdx).some((open) =>
-		SUBSTITUTION_SIGIL.test(textBefore(parsed.segments, open)),
+	enclosingOpens(parsed, segIdx).some(
+		(open) =>
+			parsed.substitutionOpens.has(open) ||
+			SUBSTITUTION_SIGIL.test(textBefore(parsed.segments, open)),
 	);
 
 /**
