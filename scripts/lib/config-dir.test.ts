@@ -1,9 +1,15 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { configDirFrom, configJsonFrom } from "./config-dir.js";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	configDirFrom,
+	configJsonFrom,
+	seatConfigJsons,
+	seatConfigJsonsNewestFirst,
+} from "./config-dir.js";
 import { keptSpawn } from "./kept-spawn.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -134,5 +140,38 @@ describe("configDirFrom", () => {
 	it("resolves an unset value under the home it is given", () => {
 		expect(configDirFrom(undefined, "/h")).toBe(path.join("/h", ".claude"));
 		expect(configDirFrom("/c", "/h")).toBe("/c");
+	});
+});
+
+describe("seatConfigJsons (#7717)", () => {
+	it("names both files a default-seat session may write, for the dir and an unset value", () => {
+		const both = ["/h/.claude.json", "/h/.claude/.claude.json"];
+		expect(seatConfigJsons("/h/.claude", "/h")).toEqual(both);
+		expect(seatConfigJsons(null, "/h")).toEqual(both);
+	});
+
+	it("names only a named seat's own file", () => {
+		expect(seatConfigJsons("/h/.claude2", "/h")).toEqual([
+			"/h/.claude2/.claude.json",
+		]);
+	});
+});
+
+describe("seatConfigJsonsNewestFirst (#7717)", () => {
+	let home: string;
+	afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+	it("orders the default seat's files by when each was written", () => {
+		home = fs.mkdtempSync(path.join(os.tmpdir(), "config-dir-"));
+		const bare = path.join(home, ".claude.json");
+		const inner = path.join(home, ".claude", ".claude.json");
+		fs.mkdirSync(path.dirname(inner));
+		fs.writeFileSync(bare, "{}");
+		fs.writeFileSync(inner, "{}");
+		fs.utimesSync(inner, 1, 1);
+		const seat = path.join(home, ".claude");
+		expect(seatConfigJsonsNewestFirst(seat, home)).toEqual([bare, inner]);
+		fs.utimesSync(bare, 0, 0);
+		expect(seatConfigJsonsNewestFirst(seat, home)).toEqual([inner, bare]);
 	});
 });

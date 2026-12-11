@@ -79,6 +79,54 @@ describe("readUsageCache (#377 ruling 3)", () => {
 	});
 });
 
+describe("readUsageCache on the default seat (#7717)", () => {
+	const cacheAt = (file: string, fetchedAtMs: number) => {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(
+			file,
+			JSON.stringify({
+				cachedUsageUtilization: {
+					fetchedAtMs,
+					utilization: { limits: [] },
+				},
+			}),
+		);
+	};
+	const bare = () => path.join(dir, ".claude.json");
+	const inner = () => path.join(dir, ".claude", ".claude.json");
+	const stampOf = (value: string | undefined) => {
+		const got = readUsageCache(value, dir);
+		return got.state === "ok" ? got.fetchedAtMs : got.state;
+	};
+
+	it("reads the later fetchedAtMs of ~/.claude.json and ~/.claude/.claude.json, for the dir and for an unset value alike", () => {
+		cacheAt(inner(), 1);
+		cacheAt(bare(), 2);
+		expect(stampOf(path.join(dir, ".claude"))).toBe(2);
+		expect(stampOf(undefined)).toBe(2);
+		cacheAt(inner(), 3);
+		expect(stampOf(path.join(dir, ".claude"))).toBe(3);
+	});
+
+	it("goes by fetchedAtMs, not by which file was written last", () => {
+		cacheAt(inner(), 5);
+		cacheAt(bare(), 4);
+		expect(stampOf(path.join(dir, ".claude"))).toBe(5);
+	});
+
+	it("reads the one file that holds a cache where the other is absent or unreadable", () => {
+		cacheAt(inner(), 1);
+		expect(stampOf(path.join(dir, ".claude"))).toBe(1);
+		fs.writeFileSync(bare(), "{}");
+		expect(stampOf(path.join(dir, ".claude"))).toBe(1);
+	});
+
+	it("reads only a named seat's own file", () => {
+		cacheAt(bare(), 9);
+		expect(stampOf(path.join(dir, ".claude2"))).toBe("missing");
+	});
+});
+
 describe("hasResetPassed (#377 ruling 2)", () => {
 	const at = "2026-09-26T12:00:00Z";
 	it("is true at and after the reset, false before it", () => {
