@@ -251,7 +251,7 @@ const grouped = (rows: readonly DraftRow[]) =>
 			groupOf(a).localeCompare(groupOf(b)),
 	);
 
-export interface BatchItem {
+interface BatchItem {
 	item: number;
 	line: number;
 	why: string[];

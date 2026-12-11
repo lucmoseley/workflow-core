@@ -89,7 +89,7 @@ function unpaidWhy(want: Want): string {
 	return `no "you decide" answer on #${want.issue} is owed`;
 }
 
-export type Payment = { paid: Debt } | { why: string };
+type Payment = { paid: Debt } | { why: string };
 
 export function payDebt(sessionId: string, want: Want, root?: string): Payment {
 	const debts = readOwed(sessionId, root);
