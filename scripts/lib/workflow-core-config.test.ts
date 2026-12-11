@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeFaultyGit } from "./git-fault-fake.ts";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
 import type { Config } from "./workflow-core-config.js";
@@ -829,6 +830,35 @@ describe("resolveKey — derivation", () => {
 		writeConfig(dir, config);
 		git("remote", "add", "origin", "git@github.com:owner/remote.git");
 		expect(resolveKey("codeRepo", { root: dir })).toBe("owner/remote");
+	});
+
+	it("reads the origin remote once per root until the remote changes (#7623)", () => {
+		initRepo();
+		git("remote", "add", "origin", "git@github.com:owner/first.git");
+		const { git: faulty, hits: calls } = writeFaultyGit(
+			{ words: ["config", "--get", "remote.origin.url"] },
+			{ script: 'exec "$REAL_GIT" "$@"' },
+			{ under: dir },
+		);
+		vi.stubEnv("WFC_GIT", faulty);
+		for (const name of ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"])
+			vi.stubEnv(name, undefined);
+		expect(codeRepoArgs({ root: dir })).toEqual(["--repo", "owner/first"]);
+		expect(codeRepoArgs({ root: dir })).toEqual(["--repo", "owner/first"]);
+		expect(resolveKey("codeRepo", { root: dir })).toBe("owner/first");
+		expect(calls()).toBe(1);
+		git("remote", "set-url", "origin", "git@github.com:owner/second.git");
+		expect(resolveKey("codeRepo", { root: dir })).toBe("owner/second");
+		expect(calls()).toBe(2);
+		git("config", "extensions.worktreeConfig", "true");
+		resolveKey("codeRepo", { root: dir });
+		git(
+			"config",
+			"--worktree",
+			"remote.origin.url",
+			"git@github.com:owner/third.git",
+		);
+		expect(resolveKey("codeRepo", { root: dir })).toBe("owner/third");
 	});
 
 	it("builds the clone URL from codeRepo, never the tracker", () => {

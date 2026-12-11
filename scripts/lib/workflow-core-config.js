@@ -3,9 +3,10 @@ const path = require("node:path");
 const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 const { noop } = require("./noop.js");
 const { isRepoPath, isRepoPathList } = require("./repo-path.js");
-const { hostRoot } = require("./host-root.js");
+const { GIT_LOCATORS, hostRoot, isAnyEnvSet } = require("./host-root.js");
 const { caught, orFallback } = require("./caught.js");
 const { readText } = require("./file-read.js");
+const { readGitDirCommonDir, readWorkTreeGitDir } = require("./git-file.js");
 const { isObject, isStringRecord, isStrings } = require("./json-shape.mts");
 
 /** @type {typeof import("./write-fd.js").writeFd} */
@@ -1080,8 +1081,42 @@ function repoSlug(spec) {
 	return r;
 }
 
+/** @type {Map<string, {stamp: string, tracker: string | undefined}>} */
+const derivedTrackers = new Map();
+
+/** @param {string} file */
+function fileStamp(file) {
+	const st = fs.statSync(file, { throwIfNoEntry: false });
+	return st ? `${file}\0${st.ino}\0${st.size}\0${st.mtimeMs}` : `${file}\0`;
+}
+
+/** @param {string} root */
+function readConfigStamp(root) {
+	if (isAnyEnvSet(GIT_LOCATORS)) return null;
+	return orFallback(() => {
+		const gitDir = readWorkTreeGitDir(root);
+		if (!gitDir) return null;
+		return [
+			path.join(readGitDirCommonDir(gitDir), "config"),
+			path.join(gitDir, "config.worktree"),
+		]
+			.map(fileStamp)
+			.join("\0");
+	}, null);
+}
+
 /** @param {string} root */
 function deriveTracker(root) {
+	const stamp = readConfigStamp(root);
+	const kept = derivedTrackers.get(root);
+	if (stamp !== null && kept?.stamp === stamp) return kept.tracker;
+	const tracker = readOriginTracker(root);
+	if (stamp !== null) derivedTrackers.set(root, { stamp, tracker });
+	return tracker;
+}
+
+/** @param {string} root */
+function readOriginTracker(root) {
 	let url = "";
 	try {
 		url = execGit(["-C", root, "config", "--get", "remote.origin.url"], {
