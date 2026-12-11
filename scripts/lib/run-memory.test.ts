@@ -166,7 +166,7 @@ describe("startSampler (#5183)", () => {
 		sampler.stop();
 	});
 
-	it("keys each claimed file to its worker's peak, the higher where two pids ran it, and null where no sample read its pid (#7781)", async () => {
+	it("keys each claimed file to its worker's peak, the higher where two pids ran it, both where one pid ran two, and null where no sample read its pid (#7781)", async () => {
 		const tree = await startTree();
 		const sampler = startSampler(launch, {
 			dir: path.join(dir, "store"),
@@ -184,21 +184,22 @@ describe("startSampler (#5183)", () => {
 		claim("light.test.ts", tree.main);
 		sampler.sample();
 		claim("gone.test.ts", 999_999_998);
+		claim("after.test.ts", tree.main);
+		const killed = sampler.current();
 		const beforeStop = readRunMemory({ [MEMORY_ENV]: sampler.file });
 		const got = sampler.stop();
 
-		const light = got.filePeaksMiB["light.test.ts"];
-		expect(got.filePeaksMiB).toEqual({
-			"both.test.ts": got.peaksMiB.worker,
-			"light.test.ts": got.peaksMiB.main,
-			"gone.test.ts": null,
-		});
-		expect(light).toBeLessThan(got.peaksMiB.worker);
-		expect(beforeStop?.filePeaksMiB).toEqual({
+		const light = got.peaksMiB.main;
+		const expected = {
 			"both.test.ts": got.peaksMiB.worker,
 			"light.test.ts": light,
+			"after.test.ts": light,
 			"gone.test.ts": null,
-		});
+		};
+		expect(got.filePeaksMiB).toEqual(expected);
+		expect(light).toBeLessThan(got.peaksMiB.worker);
+		expect(killed.filePeaksMiB).toEqual(expected);
+		expect(beforeStop?.filePeaksMiB).toEqual(expected);
 	});
 
 	it("discards the file of a wrapper that spawned nothing", () => {
