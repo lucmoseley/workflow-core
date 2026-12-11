@@ -412,8 +412,6 @@ const GUARDED_HEADS = ["git", "gh"];
 
 const IFS_WORD = /[^ \t\n]+/g;
 
-const REDIRECT_RE = /^((?:\\.|[^\\<>])*)([<>].*)$/s;
-
 /** @param {string} p */
 const basename = (p) => p.slice(p.lastIndexOf("/") + 1);
 
@@ -676,16 +674,19 @@ function cutRedirects(word, words, start, { out, redirs }) {
 
 const WHOLE_REDIRECT_FD = new RegExp(`^${REDIRECT_FD}$`);
 
+/** @param {string} text @returns {number} */
+function unescapedRedirectAt(text) {
+	for (let at = 0; at < text.length; at++) {
+		if (text[at] === "\\") at++;
+		else if (redirectOperatorAt(text, at)) return at;
+	}
+	return -1;
+}
+
 /** @param {string} word */
 function parseFirstRedirect(word) {
-	const m = REDIRECT_RE.exec(word);
-	return (
-		m &&
-		parseOperator(
-			requiredGroup(m, 1, REDIRECT_RE),
-			requiredGroup(m, 2, REDIRECT_RE),
-		)
-	);
+	const at = unescapedRedirectAt(word);
+	return at < 0 ? null : parseOperator(word.slice(0, at), word.slice(at));
 }
 
 /** @param {string} word */
@@ -709,16 +710,10 @@ const isStuckRedirectOpener = (text) => {
 /** @param {string} word */
 const isBareRedirect = (word) => parseLeadingRedirect(word)?.rest === "";
 
-/** @param {string} before @param {string} from */
-function parseOperator(before, from) {
+/** @param {string} before @param {string} rest */
+function parseOperator(before, rest) {
 	let pre = before;
-	let rest = from;
-	let fd = "";
-	if (pre.endsWith("&") && !pre.endsWith("\\&") && rest.startsWith(">")) {
-		pre = pre.slice(0, -1);
-		rest = `&${rest}`;
-		fd = "&";
-	}
+	let fd = rest.startsWith("&") ? "&" : "";
 	if (!fd && WHOLE_REDIRECT_FD.test(pre)) {
 		fd = pre;
 		pre = "";
@@ -736,13 +731,9 @@ function parseOperator(before, from) {
  */
 function parseTarget(rest, words, i) {
 	if (rest) {
-		const r = REDIRECT_RE.exec(rest);
-		if (!r) return { target: rest, w: "", next: i };
-		const target = requiredGroup(r, 1, REDIRECT_RE);
-		const w = rest.slice(target.length);
-		if (target.endsWith("&") && w.startsWith(">"))
-			return { target: target.slice(0, -1), w: `&${w}`, next: i };
-		return { target, w, next: i };
+		const at = unescapedRedirectAt(rest);
+		if (at < 0) return { target: rest, w: "", next: i };
+		return { target: rest.slice(0, at), w: rest.slice(at), next: i };
 	}
 	const target = words[i];
 	if (target === undefined) return null;
@@ -1523,7 +1514,7 @@ const withLifted = (joined, spans) => [
 ];
 
 /**
- * @typedef {HeredocBody & { lifts: number }} LiftedBody
+ * @typedef {HeredocBody & { liftCount: number }} LiftedBody
  * @typedef {{ lifts: JoinedSegment[], bodyLifts: JoinedSegment[], heredocs: LiftedBody[], stray: LiftedBody[], own: JoinedSegment }} LiftedRun
  */
 
@@ -1563,7 +1554,7 @@ function liftBody(body, spans) {
 	const lifted = body.expands
 		? liftInner(substitutionsFrom(body.text, 0, { quoted: false }), spans)
 		: [];
-	return { body: { ...body, lifts: lifted.length }, lifted };
+	return { body: { ...body, liftCount: lifted.length }, lifted };
 }
 
 /** @param {string} segment @param {string[]} spans @returns {JoinedSegment[]} */
@@ -1831,9 +1822,9 @@ function hasHeredocInScope({ segments, heredocBodies }, open) {
  */
 function placeBodyLifts(parsed, segIdx, source, { lineStarts, from, opener }) {
 	const bodies = segmentBodies(parsed, segIdx);
-	const lifts = bodies.reduce((n, body) => n + body.lifts, 0);
+	const liftCount = bodies.reduce((n, body) => n + body.liftCount, 0);
 	/** @type {(Place | null)[]} */
-	const unplaced = new Array(lifts).fill(null);
+	const unplaced = new Array(liftCount).fill(null);
 	if (bodies.length === 0) return { places: unplaced, bodyFrom: from };
 	if (opener === null || from === null)
 		return { places: unplaced, bodyFrom: null };
@@ -1844,15 +1835,13 @@ function placeBodyLifts(parsed, segIdx, source, { lineStarts, from, opener }) {
 		const found = locateBody(source.text, body, cursor, lineStarts);
 		if (found === null) return { places: unplaced, bodyFrom: null };
 		cursor = found.next;
-		if (!body.expands) continue;
-		const placed = substitutionsFrom(body.text, 0, { quoted: false }).flatMap(
-			(sub) => placeSubstitution(sub, source, found.typedAt[sub.from]),
-		);
-		if (placed.length !== body.lifts)
-			return { places: unplaced, bodyFrom: null };
-		places.push(...placed);
+		if (body.expands)
+			for (const sub of substitutionsFrom(body.text, 0, { quoted: false }))
+				places.push(...placeSubstitution(sub, source, found.typedAt[sub.from]));
 	}
-	return { places, bodyFrom: cursor };
+	return places.length === unplaced.length
+		? { places, bodyFrom: cursor }
+		: { places: unplaced, bodyFrom: null };
 }
 
 /**
