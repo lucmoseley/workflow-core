@@ -358,19 +358,14 @@ const UNWALKED = new Set<string>([
 
 // #7188
 const STDIN_SCRIPT_BLIND = new Set<string>([
-	"guard-check-sh",
 	"guard-claimed-bash-write",
 	"guard-cpu-load",
-	"guard-headroom-read",
 	"guard-job-dir-scratch",
-	"guard-npm-install",
 	"guard-main-checkout-write",
 	"guard-node-modules-stray",
-	"guard-pip-install",
 	"guard-rm-unchecked",
 	"guard-root-scratch",
 	"guard-scratch-git",
-	"guard-self-match",
 	"guard-suite-background",
 	"guard-ugrep-pattern",
 ]);
