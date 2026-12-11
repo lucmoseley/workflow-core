@@ -1240,6 +1240,10 @@ describe("lib/suite-background.js", () => {
 				"echo `cat <<A\n$(nohup npm run test)\nA\n`; cat <<'B'\n$(nohup npm run test)\nB",
 				"echo `cat <<A\n$(npm run test)\nA\n`; cat <<'B'\n$(nohup npm run test)\nB",
 			],
+			[
+				"echo $(echo `cat <<A\n$(nohup npm run test)\nA\n`)",
+				"echo $(echo `cat <<A\n$(npm run test)\nA\n`)",
+			],
 		] as const)
 			expect(readFix(command), command).toBe(fix);
 	});

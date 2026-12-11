@@ -35,6 +35,7 @@ describe("Windows-side script tooling is declined (mantahostels#1131)", () => {
 		expect(readTracked("scripts/win-interop-watchdog/*")).toEqual([
 			"scripts/win-interop-watchdog/compact-disk.ps1",
 			"scripts/win-interop-watchdog/launcher.vbs",
+			"scripts/win-interop-watchdog/live-dump.ps1",
 			"scripts/win-interop-watchdog/rebuild-disk.ps1",
 			"scripts/win-interop-watchdog/task.xml.template",
 			"scripts/win-interop-watchdog/watchdog.ps1",
@@ -106,6 +107,7 @@ describe("Windows-side script tooling is declined (mantahostels#1131)", () => {
 	it("keeps shellcheck on the installer while leaving the payload unchecked", () => {
 		const shellCorpus = readTracked("scripts/*.sh");
 		expect(shellCorpus).toContain("scripts/install-interop-watchdog.sh");
+		expect(shellCorpus).toContain("scripts/install-pfn-watch.sh");
 		expect(shellCorpus.some((f) => WINDOWS_EXTENSIONS.test(f))).toBe(false);
 	});
 
