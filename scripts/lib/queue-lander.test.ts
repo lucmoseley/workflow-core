@@ -480,7 +480,7 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 			},
 			fileBaseRed: (sha, files) => {
 				disk.baseRed.push(`${sha} ${files.join(",")}`);
-				return "base-red issue: filed #90";
+				return { line: "base-red issue: filed #90", n: 90 };
 			},
 			stateOf: (n) => {
 				const state = disk.tickets.get(n);
