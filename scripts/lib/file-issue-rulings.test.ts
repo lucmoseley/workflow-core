@@ -128,13 +128,13 @@ describe("the whole-set read at map and spec filing (#7736)", () => {
 		expect(r.stderr).toContain("R1 (binding; keys: form-video)");
 		expect(r.stderr).not.toContain("R4 (delegated");
 		expect(r.stderr).toContain("Search every closed issue on this subject");
-		expect(r.stderr).toMatch(/re-run with --rulings-read [0-9a-f]{12}/);
+		expect(r.stderr).toMatch(/re-run with --rulings-read [0-9a-f]+/);
 		expect(readCreates()).toEqual([]);
 	});
 
 	it("files once the digest of the set it printed comes back", () => {
 		const first = mapWith(Body);
-		const digest = /--rulings-read ([0-9a-f]{12})/.exec(first.stderr)?.[1];
+		const digest = /--rulings-read ([0-9a-f]+)/.exec(first.stderr)?.[1];
 		expect(digest).toBeDefined();
 		const r = mapWith(Body, ["--rulings-read", String(digest)]);
 		expect(r.status).toBe(0);

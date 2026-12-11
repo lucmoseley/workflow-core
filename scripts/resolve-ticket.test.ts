@@ -1861,6 +1861,7 @@ describe("the rulings in force on the ticket, read before its close posts (#7736
 		expect(first.stderr).toContain("Nothing written.");
 		untouched();
 		const digest = /--rulings-read ([0-9a-f]+)/.exec(first.stderr)?.[1];
+		expect(digest).toBeDefined();
 		const r = run(["--rulings-read", String(digest)], Pick);
 		expect(r.status).toBe(0);
 		expect(JSON.parse(read("issue.json")).state).toBe("closed");

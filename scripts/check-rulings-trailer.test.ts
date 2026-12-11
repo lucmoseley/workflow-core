@@ -44,7 +44,7 @@ const commit = (message: string) => {
 const head = () => git(["rev-parse", "-q", "--verify", "HEAD"]).out.trim();
 
 describe("the governed-path commit-msg row (#7736)", () => {
-	const register = (rows: object[]) => writeRegister(dir, rows as Row[]);
+	const register = (rows: Row[]) => writeRegister(dir, rows);
 	const editDoc = (body: string, message: string) => {
 		fs.writeFileSync(path.join(dir, "doc.md"), body);
 		git(["add", "doc.md"]);
@@ -68,6 +68,7 @@ describe("the governed-path commit-msg row (#7736)", () => {
 		expect(r.out).toContain(
 			'R1 (binding; governs: a.md) — "Every move\'s video explains form aloud."',
 		);
+		expect(r.out).toContain("Back-fill incomplete");
 		expect(head()).toBe(before);
 	});
 
