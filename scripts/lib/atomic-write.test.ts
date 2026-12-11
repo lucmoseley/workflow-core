@@ -129,7 +129,7 @@ describe("createFileExclusive", () => {
 });
 
 describe("sweepDeadAsides", () => {
-	it("removes a dead writer's aside file, keeping a live writer's, a directory, an undotted name and the target", () => {
+	it("removes a dead writer's aside file, keeping a live writer's, a directory, an undotted name and the target (#7572)", () => {
 		const dead = path.join(dir, ".record.json.99999999.0a1b2c3d.tmp");
 		const live = path.join(dir, `.record.json.${process.pid}.0a1b2c3d.tmp`);
 		const deadDir = path.join(dir, ".record.json.99999998.0a1b2c3d.tmp");

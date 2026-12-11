@@ -601,6 +601,21 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
+		["f() { x=gh; }; x=git; f && $x pr create --fill &", null],
+		["f() { x=gh; }; x=git && f && $x &", null],
+		["f() { x=gh; }; c && x=git && f && $x &", null],
+		["x=hub; f() { x=gh; }; f & $x", "hub"],
+		["x=hub; f() { x=gh; }; f && d & $x", "hub"],
+		["x=hub; f() { x=gh; }; f && $x & wait; $x", "hub"],
+		["x=hub; f() { x=gh; }; c && f | d && $x &", "hub"],
+	])(
+		"reads a function's writes for the rest of its own backgrounded list alone: %s (#7488)",
+		(command, head) => {
+			expect(walkMap(command, (c) => c.settleWord("$x")).at(-1)).toBe(head);
+		},
+	);
+
+	it.each([
 		["cd /a && echo $PWD &", "/a"],
 		["cd /a && echo $PWD & echo $PWD", null],
 	])(

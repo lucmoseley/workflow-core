@@ -1009,12 +1009,14 @@ function isQuotedAtPin(pin, { rel, lines, parts, tracked }) {
 	return false;
 }
 
+/** @typedef {{rel: string, from: number, to: number, docLine: number}} LiveSpot */
+
 /**
  * @param {LinePin[]} pins
  * @param {{set: Set<string>, byBase: Map<string, string[]>}} tracked
  */
 function liveBarePins(pins, tracked) {
-	/** @type {Map<string, {rel: string, from: number, to: number, docLine: number}>} */
+	/** @type {Map<string, LiveSpot>} */
 	const live = new Map();
 	for (const pin of pins) {
 		if (pin.quotes.length > 0) continue;
@@ -1042,23 +1044,24 @@ function isTargetOf(target, key) {
 /**
  * @param {string} doc
  * @param {string} key
- * @param {NonNullable<ReturnType<ReturnType<typeof liveBarePins>["get"]>>} spot
- * @returns {string|null}
+ * @param {LiveSpot} spot
+ * @param {string|undefined} prior
+ * @returns {string|undefined}
  */
-function pinDigest(doc, key, spot) {
+function pinDigest(doc, key, spot, prior) {
 	const lines = readLines(spot.rel);
 	if (lines === null) {
 		writeFd(1, `skipped ${key} — cannot read ${spot.rel}\n`);
-		return null;
+		return prior;
 	}
+	const digest = hunkDigest(lines, spot.from, spot.to);
 	if (lines.slice(spot.from - 1, spot.to).every((l) => l.trim() === "")) {
 		writeFd(
 			1,
-			`refused ${key} — its lines are blank; repin the citation at ${doc}:${spot.docLine} to the code it means\n`,
+			`refused ${key} — its lines are blank or past the file's end; repin the citation at ${doc}:${spot.docLine} to the code it means\n`,
 		);
-		return null;
+		return prior === digest ? undefined : prior;
 	}
-	const digest = hunkDigest(lines, spot.from, spot.to);
 	writeFd(
 		1,
 		`anchored ${key} @ ${digest}  (cited at ${doc}:${spot.docLine})\n`,
@@ -1091,8 +1094,9 @@ function reanchor(doc, targets, pins, tracked) {
 	for (const key of wanted.sort()) {
 		const spot = live.get(key);
 		if (!spot) continue;
-		const digest = pinDigest(doc, key, spot) ?? anchors[key];
-		if (digest !== undefined) next[key] = digest;
+		const digest = pinDigest(doc, key, spot, anchors[key]);
+		if (digest === undefined) delete next[key];
+		else next[key] = digest;
 	}
 
 	if (targets.length === 0)
