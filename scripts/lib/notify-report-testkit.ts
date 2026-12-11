@@ -1,8 +1,8 @@
-import { reportFile } from "./notify-report.js";
+import path from "node:path";
+import { base, slug } from "./notify-report.js";
 
-export function runRecordFile(checker: string): string {
-	const report: string = reportFile(checker);
-	if (!report.endsWith(".report.json"))
-		throw new Error(`${report} no longer ends .report.json`);
-	return `${report.slice(0, -".report.json".length)}.run.json`;
-}
+export const reportFile = (checker: string): string =>
+	path.join(base(), `${slug(checker)}.report.json`);
+
+export const runRecordFile = (checker: string): string =>
+	path.join(base(), `${slug(checker)}.run.json`);

@@ -6,7 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configDirs, stateDir } from "./lib/arbiter-store.js";
 import { hostRoot } from "./lib/host-root.js";
-import { base, reportFile, writeReport } from "./lib/notify-report.js";
+import { base, writeReport } from "./lib/notify-report.js";
+import { reportFile } from "./lib/notify-report-testkit.ts";
 import { projectSlug } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -140,6 +141,21 @@ describe("owned reports", () => {
 		);
 		expect(first.out).toContain("node scripts/replay-notify-reports.js");
 		expect(deliver().out).toBe("");
+	});
+
+	it("says a parseable file that is no report is unknown once, and an absent one nothing", () => {
+		fs.writeFileSync(
+			reportFile("ci-status"),
+			JSON.stringify({ outcome: "MAYBE" }),
+		);
+		const first = deliver();
+		expect(first.out).toContain(
+			"ci-status's persisted report could not be read",
+		);
+		expect(deliver().out).toBe("");
+
+		fs.rmSync(reportFile("ci-status"));
+		expect(deliver("other").out).toBe("");
 	});
 
 	it("says the store is unreadable once, never an empty all-clear", () => {

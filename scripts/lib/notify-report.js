@@ -137,37 +137,51 @@ function readStamps(v) {
 
 /**
  * @param {string} checker
- * @returns {Report|null}
+ * @returns {import("./file-read.js").FileRead<Report>}
  */
-function readReport(checker) {
-	const record = asObject(dataOrNull(readJson(reportFile(checker))));
+function loadReport(checker) {
+	const file = reportFile(checker);
+	const got = readJson(file);
+	if (got.state !== "read") return got;
+	const record = asObject(got.data);
 	if (
 		!record ||
 		typeof record.checker !== "string" ||
 		!isOutcome(record.outcome) ||
 		typeof record.text !== "string" ||
 		typeof record.at !== "string"
-	)
-		return null;
+	) {
+		const message = `${file} is not a report`;
+		return { state: "unreadable", error: new Error(message), message };
+	}
 	return {
-		checker: record.checker,
-		outcome: record.outcome,
-		text: record.text,
-		at: record.at,
-		durationMs:
-			typeof record.durationMs === "number" ? record.durationMs : null,
-		stamp: typeof record.stamp === "string" ? record.stamp : null,
-		stamps: readStamps(record.stamps),
-		owner:
-			typeof record.owner === "string" && record.owner ? record.owner : null,
-		maxAgeMs:
-			typeof record.maxAgeMs === "number" &&
-			Number.isFinite(record.maxAgeMs) &&
-			record.maxAgeMs > 0
-				? record.maxAgeMs
-				: null,
+		state: "read",
+		data: {
+			checker: record.checker,
+			outcome: record.outcome,
+			text: record.text,
+			at: record.at,
+			durationMs:
+				typeof record.durationMs === "number" ? record.durationMs : null,
+			stamp: typeof record.stamp === "string" ? record.stamp : null,
+			stamps: readStamps(record.stamps),
+			owner:
+				typeof record.owner === "string" && record.owner ? record.owner : null,
+			maxAgeMs:
+				typeof record.maxAgeMs === "number" &&
+				Number.isFinite(record.maxAgeMs) &&
+				record.maxAgeMs > 0
+					? record.maxAgeMs
+					: null,
+		},
 	};
 }
+
+/**
+ * @param {string} checker
+ * @returns {Report|null}
+ */
+const readReport = (checker) => dataOrNull(loadReport(checker));
 
 /**
  * @param {Report|null} report
@@ -258,8 +272,8 @@ module.exports = {
 	base,
 	slug,
 	list,
-	reportFile,
 	writeReport,
+	loadReport,
 	readReport,
 	ageMs,
 	isStale,
