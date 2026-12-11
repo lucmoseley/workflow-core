@@ -98,7 +98,7 @@ const START_PROBE_BYTES = 65_536;
  * @typedef {"record" | "test" | "code"} PathsKind
  * @typedef {PathsKind | {unread: string}} PathsRead
  * @typedef {(c: Commit) => PathsRead} ReadPathsKind
- * @typedef {{fix: Commit, testOnly: boolean, named: boolean}} FixFound
+ * @typedef {{fix: Commit, testOnly: boolean, inTrailer: boolean}} FixFound
  * @typedef {Tracker & {main: string | null, commits: Commit[] | string,
  *   readPathsKind: ReadPathsKind}} Repo
  * @typedef {{commits: Commit[], tracker: string,
@@ -527,6 +527,8 @@ function hitsFor(requests, registry, failures) {
 	});
 }
 
+// #7379
+const SUBJECT_TICKETS = /\(([^()]*)\)\s*$/;
 const REVERTS_COMMIT = `This reverts commit (${SHA_SHAPE})`;
 const REVERT = new RegExp(`^Revert "|${REVERTS_COMMIT}`, "m");
 const REVERTED_SHAS = new RegExp(REVERTS_COMMIT, "g");
@@ -547,10 +549,14 @@ function fixOf({ commits, tracker, readPathsKind }, ref) {
 		const found = {
 			fix: c,
 			testOnly: kind === "test",
-			named: cites(c.subject, ref, tracker),
+			inTrailer: cites(
+				c.subject.match(SUBJECT_TICKETS)?.[1] ?? "",
+				ref,
+				tracker,
+			),
 		};
 		if (!best || outranks(found, best)) best = found;
-		if (!found.testOnly && found.named) break;
+		if (!found.testOnly && found.inTrailer) break;
 	}
 	return best;
 }
@@ -757,7 +763,7 @@ function judge({ observed, expected, harm, extendedBefore }) {
  */
 function outranks(a, b) {
 	if (a.testOnly !== b.testOnly) return b.testOnly;
-	if (a.named !== b.named) return a.named;
+	if (a.inTrailer !== b.inTrailer) return a.inTrailer;
 	return a.fix.at > b.fix.at;
 }
 

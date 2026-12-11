@@ -416,16 +416,18 @@ describe("measure-outcome-review.js", () => {
 		expect(outcome(out, 2)).toMatchObject({ fixSha: flaky });
 	});
 
-	it("takes the commit whose subject names a finding over a later one citing it only in its body (#7379)", () => {
+	it("takes the commit whose subject's closing ticket list names a finding over later ones citing it elsewhere (#7379)", () => {
 		const f = scratch();
 		f.issues.push({ number: 1, title: "a" }, { number: 2, title: "b" });
 		for (const n of [1, 2]) f.signatureLine(n);
 		const fix = f.commit("Stop a (#1)", FIXED);
-		const named = f.commit(
-			"Re-read a's floor (#2)\n\nUnder the rate #1's floor admitted.",
+		f.commit("Cut #1's evidence to the ticket", FIXED + 1);
+		f.commit(
+			"Re-read a's floor (#5)\n\nUnder the rate #1's floor admitted.",
 			FIXED + 3,
 		);
-		f.commit("Tune b\n\nAs #2 asked.", FIXED);
+		const named = f.commit("Tune b (#7, #2)", FIXED - 1);
+		f.commit("Tune b again\n\nAs #2 asked.", FIXED + 2);
 		const { out } = f.run();
 		expect(outcome(out, 1)).toMatchObject({ fixSha: fix, fixAt: d(FIXED) });
 		expect(outcome(out, 2)).toMatchObject({ fixSha: named });
