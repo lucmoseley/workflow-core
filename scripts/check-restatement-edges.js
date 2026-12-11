@@ -301,8 +301,9 @@ runCheck({
 	usage: "node check-restatement-edges.js [<doc-map.md>] [--data-dir <dir>]",
 	valueFlags: ["--data-dir"],
 	run(/** @type {Ctx} */ ctx) {
+		const root = process.cwd();
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
-		const mapRel = repoRelative(mapPath);
+		const mapRel = repoRelative(root, mapPath);
 
 		const text = readMap(ctx, mapPath);
 
@@ -332,8 +333,9 @@ runCheck({
 			text,
 			mapPath,
 			checker: "check-restatement-edges",
+			root,
 		});
-		const dataExempt = dataFileSelfExemption(dataDir);
+		const dataExempt = dataFileSelfExemption(root, dataDir);
 		const files = scope.files.filter((f) => !dataExempt.has(f));
 
 		const { hits, anchorNotes, pinNotes, wholeFileNotes, allowed } = scanFiles({

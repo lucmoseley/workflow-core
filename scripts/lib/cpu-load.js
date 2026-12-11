@@ -2,7 +2,7 @@ const {
 	commandHead,
 	evalText,
 	isMarkSegment,
-	LITERAL_SETTLERS,
+	literalSettlers,
 	operatorAfter,
 	parseCommand,
 	buildSegmentPlace,
@@ -343,7 +343,7 @@ const judgeSource = (at, words, spans, scan) =>
 
 /** @type {Judge} */
 function judgeEval(at, words, spans, scan) {
-	const read = evalText({ words, launched: null }, spans, LITERAL_SETTLERS, {
+	const read = evalText({ words, launched: null }, literalSettlers(spans), {
 		keepUnsettled: true,
 	});
 	if (typeof read === "symbol" || read.text === null) return null;
