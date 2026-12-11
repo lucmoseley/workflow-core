@@ -540,6 +540,34 @@ def test_a_session_books_to_the_root_whose_history_names_it(corpus, seats, capsy
     assert sb.UNATTRIBUTED not in block
 
 
+def test_the_default_seat_names_the_account_its_latest_session_wrote(
+    corpus, seats, capsys, monkeypatch
+):
+    corpus("s1", [rec("r1", session="s1")])
+    seats(".claude", ["s1"], email="stale@example.com")
+    home = Path(os.environ["CLAUDE_CONFIG_DIR"]).parent
+    os.utime(home / ".claude" / ".claude.json", (1, 1))
+    (home / ".claude.json").write_text(
+        json.dumps({"oauthAccount": {"emailAddress": "live@example.com"}})
+    )
+    monkeypatch.setenv("HOME", str(home))
+    block = seat_block(run_main(capsys, "--all", "--by-seat"))
+    assert "plan A live@example.com" in block
+
+
+def test_the_default_seat_falls_back_to_the_older_file_for_its_account(
+    corpus, seats, capsys, monkeypatch
+):
+    corpus("s1", [rec("r1", session="s1")])
+    seats(".claude", ["s1"], email="only@example.com")
+    home = Path(os.environ["CLAUDE_CONFIG_DIR"]).parent
+    os.utime(home / ".claude" / ".claude.json", (1, 1))
+    (home / ".claude.json").write_text("{}")
+    monkeypatch.setenv("HOME", str(home))
+    block = seat_block(run_main(capsys, "--all", "--by-seat"))
+    assert "plan A only@example.com" in block
+
+
 def test_a_session_no_root_names_is_unattributed_rather_than_guessed(
     corpus, seats, capsys
 ):

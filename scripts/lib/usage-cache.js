@@ -1,4 +1,5 @@
-const { configJsonFrom } = require("./config-dir.js");
+const os = require("node:os");
+const { seatConfigJsons } = require("./config-dir.js");
 const { readJson } = require("./file-read.js");
 const { asObject, stringOrNull } = require("./json-shape.mts");
 
@@ -10,9 +11,30 @@ const { asObject, stringOrNull } = require("./json-shape.mts");
  * @typedef {{ state: "missing" } | { state: "unreadable" } | { state: "ok", fetchedAtMs: number | null, accountUuid: string | null, bars: LimitBar[] }} UsageCache
  */
 
-/** @param {import("./config-dir.js").ConfigDirValue} configDir @returns {UsageCache} */
-function readUsageCache(configDir) {
-	const got = readJson(configJsonFrom(configDir));
+/**
+ * @param {import("./config-dir.js").ConfigDirValue} configDir
+ * @param {string} [home]
+ * @returns {UsageCache}
+ */
+function readUsageCache(configDir, home = os.homedir()) {
+	/** @type {UsageCache} */
+	let best = { state: "missing" };
+	for (const file of seatConfigJsons(configDir, home)) {
+		const got = readUsageFile(file);
+		if (got.state === "ok") {
+			if (
+				best.state !== "ok" ||
+				(got.fetchedAtMs ?? -1) > (best.fetchedAtMs ?? -1)
+			)
+				best = got;
+		} else if (best.state === "missing") best = got;
+	}
+	return best;
+}
+
+/** @param {string} file @returns {UsageCache} */
+function readUsageFile(file) {
+	const got = readJson(file);
 	if (got.state === "absent") return { state: "missing" };
 	if (got.state === "unreadable") return { state: "unreadable" };
 	const cache = asObject(asObject(got.data)?.cachedUsageUtilization);
