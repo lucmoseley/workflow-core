@@ -44,13 +44,14 @@ const commit = (message: string) => {
 const head = () => git(["rev-parse", "-q", "--verify", "HEAD"]).out.trim();
 
 describe("the registry", () => {
-	it("gates on all three checks in the hook's order", () => {
+	it("gates on all four checks in the hook's order", () => {
 		expect(
 			ROWS.map((r) => [r.id, r.policy, r.when?.unlessRoutes ?? null]),
 		).toEqual([
 			["closing-keyword", "gate", ["replay"]],
 			["subject", "gate", ["replay"]],
 			["weakens-line", "gate", ["replay", "merge"]],
+			["rulings-trailer", "gate", ["replay", "merge"]],
 		]);
 	});
 });

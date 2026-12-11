@@ -34,7 +34,7 @@ describe("refusal script paths in an install (#1993)", () => {
 	}
 
 	it("names the census checker at the plugin root", () => {
-		expect(namedScripts(censusRefusal(5, ["guard-x.sh"]))).toEqual([
+		expect(namedScripts(censusRefusal(5, [{ rel: "guard-x.sh" }]))).toEqual([
 			`${root}/scripts/check-instruction-surface.js`,
 			`${root}/scripts/check-instruction-surface.js`,
 		]);

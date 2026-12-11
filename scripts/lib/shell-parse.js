@@ -4449,17 +4449,23 @@ function settleWord(word, scope, mode = "split") {
  * @property {(words?: string[], cwd?: string, opts?: TargetOpts) => WriteTarget[]} writeTargets
  * @property {(word: string) => string | null} resolveWord
  * @property {(word: string) => string | null} settleWord
- * @property {(word: string, mode: ScriptWordMode) => string | null} settleScriptWord
  * @property {(name: string) => boolean} assigned
  * @property {() => ScopeVars} evalScope
- * @property {() => ScriptLaunch} shellLaunch
- * @property {(run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars} childScope
+ * @property {(run: CommandRun) => boolean} readsScript
  * @property {() => ForLoop[]} loops
  * @property {number[]} callers
  * @property {() => string[]} chained
  * @property {ScriptNest | null} nest
  * @property {boolean} keyword - #7357
  * @property {AliasBindings} aliases
+ */
+
+/**
+ * @typedef {Command & {
+ *   settleScriptWord: (word: string, mode: ScriptWordMode) => string | null,
+ *   shellLaunch: () => ScriptLaunch,
+ *   childScope: (run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars,
+ * }} WalkedCommand
  */
 
 /**
@@ -5496,7 +5502,7 @@ function trackGitEnv(walk, { words, wi, ran, assignStart, assignEnd }, segIdx) {
 		markRepoVarsUnread(walk, words, false);
 }
 
-/** @typedef {Pick<Command, "spans" | "settleWord" | "settleScriptWord">} Settlers */
+/** @typedef {Pick<WalkedCommand, "spans" | "settleWord" | "settleScriptWord">} Settlers */
 
 /** @param {Scope} scope @returns {Settlers} */
 const buildSettlers = (scope) => ({
@@ -6251,7 +6257,7 @@ function walkNest(parsed, fn, ports, within) {
 			/** @param {string} cwd */
 			const at = (cwd) => (/** @type {string} */ word) =>
 				absoluteIn(cwd, word, scope);
-			/** @type {Command} */
+			/** @type {WalkedCommand} */
 			const cmd = {
 				segment,
 				segIdx,
@@ -6286,6 +6292,8 @@ function walkNest(parsed, fn, ports, within) {
 				...buildSettlers(scope),
 				assigned: (name) => scope.locals.has(name),
 				evalScope: () => evalScopeAt(walk, leading, segIdx),
+				readsScript: (run) =>
+					runScripts(run, cmd).some((script) => script.text !== null),
 				shellLaunch: () => ({
 					lastpipe: isLastpipeMaybeOn(walk.parsed),
 					lastpipeEnv: isLastpipeEnvOn(),
@@ -6320,7 +6328,7 @@ function walkNest(parsed, fn, ports, within) {
 }
 
 /**
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
  * @param {Parsed} parsed
@@ -6347,7 +6355,7 @@ const nestOf = (within, words, spans) =>
 
 /**
  * #7344
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @param {(cmd: Command) => void} fn
  * @param {WalkPorts} ports
  * @param {Parsed} parsed
@@ -14018,7 +14026,7 @@ const NOT_IN_VARIABLE = Symbol("not in a variable");
 
 /**
  * @param {Launched} launched
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @returns {ScriptRead | typeof NOT_IN_VARIABLE}
  */
 function scriptInVariable(launched, cmd) {
@@ -14049,7 +14057,7 @@ function scriptInVariable(launched, cmd) {
  * #6840
  * @param {Launched} launched
  * @param {CommandRun} run
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @returns {RunScript[]}
  */
 function firstRunScript(launched, run, cmd) {
@@ -14075,7 +14083,7 @@ const isScriptRead = (read) => typeof read !== "symbol";
 /**
  * #6828, #6904, #7008
  * @param {CommandRun} run
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @returns {RunScript[]}
  */
 function runScripts(run, cmd) {
@@ -14112,7 +14120,7 @@ function runScripts(run, cmd) {
 
 /**
  * #7556
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @returns {RunScript[]}
  */
 function aliasScripts(cmd) {
@@ -14186,7 +14194,7 @@ function buildRunContext(run, cmd) {
 /**
  * #7346
  * @param {CommandRun} run
- * @param {Command} cmd
+ * @param {WalkedCommand} cmd
  * @param {ReturnType<typeof buildRunContext>} [context]
  * @returns {RunScript[]}
  */
@@ -14245,7 +14253,6 @@ module.exports = {
 	wrapperScript,
 	gitWords,
 	ghWords,
-	runScripts,
 	settledWordText,
 	evalText,
 	literalSettlers,

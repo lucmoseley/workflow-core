@@ -146,8 +146,10 @@ function collectDrafts(lines: string[]): Draft[] {
 		}
 		const item = ITEM.exec(line)?.[1];
 		const open = fenceRun(line);
-		if (item !== undefined) drafts.push({ text: item.trim(), fenced: false });
-		else if (open && last) fence = open;
+		if (item !== undefined) {
+			drafts.push({ text: item.trim(), fenced: false });
+			fence = open ?? "";
+		} else if (open && last) fence = open;
 		else if (!appendContinuation(last, line)) break;
 	}
 	return drafts;

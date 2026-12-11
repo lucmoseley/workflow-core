@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { SPEC: CLOSES } = require("../check-commit-message-closes.js");
+const { SPEC: RULINGS } = require("../check-rulings-trailer.js");
 const { SPEC: WEAKENS } = require("../check-weakens-line.js");
 const { checkInProcess } = require("./check.js");
 const { checkSubject } = require("./commit-subject.js");
@@ -46,6 +47,18 @@ const ROWS = [
 		run: (file) =>
 			checkInProcess(WEAKENS, [file], {
 				script: path.join(__dirname, "..", "check-weakens-line.js"),
+			}),
+	},
+	{
+		id: "rulings-trailer",
+		script: "scripts/check-rulings-trailer.js",
+		arm: { always: true },
+		when: { unlessRoutes: ["replay", "merge"] },
+		policy: "gate",
+		quietPass: true,
+		run: (file) =>
+			checkInProcess(RULINGS, [file], {
+				script: path.join(__dirname, "..", "check-rulings-trailer.js"),
 			}),
 	},
 ];

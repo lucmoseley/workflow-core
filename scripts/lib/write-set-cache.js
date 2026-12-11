@@ -11,7 +11,7 @@ const { asObject, isStrings } = require("./json-shape.mts");
  * @typedef {{issue: number, bodyHash: string, derivedAt: string,
  *   writeSet: string[], trackedAtDerive: string[], sizeBand: string|null,
  *   predictedSize: string|null, gist: string|null,
- *   provisional: boolean}} Entry
+ *   provisional: boolean, predictKey: string|null}} Entry
  * @typedef {{number: number, body?: string|null}} IssueRef
  * @typedef {{ok: true, files: string[]} | {ok: false, error: string}} Tracked
  * @typedef {{state: "cold", entry: null, unrevalidated?: undefined,
@@ -74,6 +74,9 @@ function isEntry(value, issue) {
 		isStrings(e.writeSet) &&
 		(e.trackedAtDerive === undefined || isStrings(e.trackedAtDerive)) &&
 		(e.provisional === undefined || typeof e.provisional === "boolean") &&
+		(e.predictKey === undefined ||
+			e.predictKey === null ||
+			typeof e.predictKey === "string") &&
 		(e.predictedSize === undefined ||
 			e.predictedSize === null ||
 			(typeof e.predictedSize === "string" &&
@@ -110,6 +113,7 @@ function readEntry(root, n) {
  *   gist?: string | null,
  *   derivedAt?: string,
  *   provisional?: boolean,
+ *   predictKey?: string | null,
  * }} options
  * @returns {{ok: true, path: string, entry: Entry}
  *   | {ok: false, error: string}}
@@ -126,6 +130,7 @@ function writeEntry(
 		gist,
 		derivedAt,
 		provisional,
+		predictKey,
 	},
 ) {
 	const entry = {
@@ -141,6 +146,7 @@ function writeEntry(
 				: null,
 		gist: gist ?? null,
 		provisional: provisional === true,
+		predictKey: predictKey ?? null,
 	};
 	try {
 		const target = entryPath(root, entry.issue);

@@ -42,6 +42,25 @@ describe("buildHandOffComment (#2659)", () => {
 		expect(body).toContain("A: Reading the ticket.");
 	});
 
+	it("opens a diff on a tilde fence with a padded info string, and on no other fence (#7575)", () => {
+		const body = [
+			"**Hand-off:**",
+			"- Base: abc1234",
+			"```js",
+			"-not a diff",
+			"```",
+			"~~~~  diff ",
+			DIFF,
+			"~~~~",
+		].join("\n");
+		expect(parseHandOff(body)?.diff).toBe(`${DIFF}\n`);
+	});
+
+	it("reads a diff past a context line that is a fence", () => {
+		const diff = DIFF.replace("-old", " ```\n-old");
+		expect(parseHandOff(comment({ diff }) ?? "")).toMatchObject({ diff });
+	});
+
 	it("writes `Uncommitted: none` and no diff where no file is uncommitted", () => {
 		const body = comment({ files: [], diff: "" }) ?? "";
 		expect(handOffFaults(body)).toEqual([]);
