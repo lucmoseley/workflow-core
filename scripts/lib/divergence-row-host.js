@@ -8,22 +8,6 @@ const git = (args) => {
 	return out === null ? null : require("./trim-run.mts").trimEndRun(out, "\n");
 };
 
-/**
- * @param {string} ps
- * @param {number} timeout
- * @returns {number | null}
- */
-function sessionsOff(ps, timeout) {
-	const { spawnRaw } = require("./child-spawn.js");
-	const { countSessions, readProcCwd } = require("./claude-sessions.js");
-	const r = spawnRaw(ps, ["-eo", "pid=,ppid=,args="], {
-		stdio: ["ignore", "pipe", "ignore"],
-		timeout,
-	});
-	if (r.error || r.status !== 0) return null;
-	return countSessions(r.stdout, (pid) => readProcCwd(pid));
-}
-
 /** @returns {Date} */
 const clock = () => {
 	const { now } = require("./check.js");
@@ -69,7 +53,7 @@ function buildHostPorts(env) {
 		counts: (top, ref) =>
 			git(["-C", top, "rev-list", "--left-right", "--count", `HEAD...${ref}`]),
 		sessions: () =>
-			sessionsOff(
+			require("./claude-sessions.js").sessionsOff(
 				require("./ps-bin.mts").psBin(env),
 				require("./git.js").HOOK_GIT_TIMEOUT_MS,
 			),
@@ -88,4 +72,4 @@ function appendRow(row) {
 	});
 }
 
-module.exports = { appendRow, buildHostPorts, sessionsOff };
+module.exports = { appendRow, buildHostPorts };
