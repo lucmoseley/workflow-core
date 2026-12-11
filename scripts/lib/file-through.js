@@ -42,7 +42,13 @@ const fileThrough = (args, body, root, spawn = buildFilerSpawn(body, root)) =>
 function readFilerOutcome(run) {
 	const filed = findFiledLine(run.stdout);
 	if (filed !== null) return { n: filed.n, url: filed.url };
-	const why = [run.stderr, run.error?.message]
+	if (run.status === 0)
+		return {
+			why: "file-issue.js exited 0 but printed no Filed #<n> line",
+			status: 0,
+		};
+	const said = [run.stderr, run.error?.message];
+	const why = (run.status === null ? said.reverse() : said)
 		.map((t) => (t ?? "").trim())
 		.find((t) => t !== "");
 	return {
