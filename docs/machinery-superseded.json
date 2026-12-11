@@ -1823,7 +1823,17 @@
 				"scanned": true
 			}
 		],
-		"allowlist": []
+		"allowlist": [
+			{
+				"path": "scripts/instruction-surface-anchors.json",
+				"anchors": [
+					{
+						"anchor": "under #7461 at 1,780 then 338 latched",
+						"needle": "~1,780"
+					}
+				]
+			}
+		]
 	},
 	"ledger-entry-cap": {
 		"needles": [
