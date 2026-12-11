@@ -817,7 +817,10 @@ describe("write-secret", () => {
 		"refuses by name with exit 1 where the file's directory has mode %i (%s), so no search (#3822)",
 		(mode) => {
 			const dir = makeStoreDir();
-			fs.writeFileSync(path.join(dir, "secrets.env.999999.abcd.tmp"), "A=1\n");
+			fs.writeFileSync(
+				path.join(dir, ".secrets.env.999999.0a1b2c3d.tmp"),
+				"A=1\n",
+			);
 			fs.chmodSync(dir, mode);
 			try {
 				const r = run(["K"], SECRET);
@@ -1490,7 +1493,7 @@ describe("write-secret", () => {
 	const DeadPid = 4_194_305;
 
 	const aside = (pid: number, tag = "0a1b2c3d") =>
-		path.join(config, "workflow-core", `secrets.env.${pid}.${tag}.tmp`);
+		path.join(config, "workflow-core", `.secrets.env.${pid}.${tag}.tmp`);
 	const left = "a copy of the secrets file an earlier interrupted write left";
 	const plant = (p: string) => {
 		makeStoreDir();

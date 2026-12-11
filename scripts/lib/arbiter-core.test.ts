@@ -425,13 +425,14 @@ describe("one naming scheme, one reader, one writer", () => {
 		expect(core.readRecord(f)).toEqual({ a: 1 });
 	});
 
-	it("refuses to overwrite under the wx flag, leaving the first record as it was, which is what makes a stub stick", () => {
+	it("creates a record once, leaving the first as it was, which is what makes a stub stick", () => {
 		const f = path.join(sb.dir, "rec.json");
-		core.writeRecord(f, { first: true }, { flag: "wx" });
-		expect(() =>
-			core.writeRecord(f, { second: true }, { flag: "wx" }),
-		).toThrow();
+		expect(core.createOnce(f, { first: true })).toBe(true);
+		expect(core.createOnce(f, { second: true })).toBe(false);
 		expect(core.readRecord(f)).toEqual({ first: true });
+		expect(fs.readdirSync(sb.dir).filter((n) => n.endsWith(".tmp"))).toEqual(
+			[],
+		);
 	});
 });
 

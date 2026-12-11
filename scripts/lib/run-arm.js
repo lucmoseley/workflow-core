@@ -642,7 +642,7 @@ function plan(p, { flags, lists }) {
 		seed,
 		root: path.resolve(root),
 	});
-	fs.writeFileSync(file, `${JSON.stringify({ ...made, cli }, null, 2)}\n`);
+	writeFileAtomic(file, `${JSON.stringify({ ...made, cli }, null, 2)}\n`);
 	p.out(`${made.runs.map((r) => r.id).join("\n")}\n`);
 	return 0;
 }
@@ -700,10 +700,10 @@ function prepare(p, run, { issues, nodeModules }) {
 		return noTask;
 	const repo = fs.realpathSync(sandboxRepo);
 	const local = path.join(repo, ".claude", "settings.local.json");
-	fs.mkdirSync(path.dirname(local), { recursive: true });
-	fs.writeFileSync(
+	writeFileAtomic(
 		local,
 		`${JSON.stringify({ env: sandboxEnv(run.sandbox, p.env) }, null, 2)}\n`,
+		{ mkdir: true },
 	);
 	trust(run.configDir, repo);
 	return { ok: true, repo, prompt: task.prompt };
@@ -786,7 +786,7 @@ function launchPair(p, members, { dir, opts, bin }) {
 			ok = false;
 			continue;
 		}
-		fs.writeFileSync(
+		writeFileAtomic(
 			path.join(dir, `${run.id}.json`),
 			`${JSON.stringify(s.record, null, 2)}\n`,
 		);
@@ -864,7 +864,7 @@ function stopAndMark(p, rec, { root, bin, mark }) {
 		spawn: p.claude,
 	});
 	if (!r.ok && !r.noJob) return r.why;
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(root, "launched", `${rec.id}.json`),
 		`${JSON.stringify({ ...rec, [mark]: new Date(p.now()).toISOString() }, null, 2)}\n`,
 	);

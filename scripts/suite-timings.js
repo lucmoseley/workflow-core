@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { vitestRunner } = require("./lib/vitest-runner.js");
 const { caught } = require("./lib/caught.js");
@@ -89,11 +90,11 @@ function latest(target, beforeRun) {
 		err(
 			`${annotation}suite-timings: no timings read — this shard plans by file count`,
 		);
-		fs.writeFileSync(target, toCsv([], { run: "none" }));
+		writeFileAtomic(target, toCsv([], { run: "none" }));
 		out(`an empty dataset → ${target}`);
 		return 0;
 	}
-	fs.writeFileSync(
+	writeFileAtomic(
 		target,
 		toCsv(found.rows, { run: found.run, sha: found.sha }),
 	);
@@ -131,7 +132,7 @@ function main(argv = process.argv.slice(2)) {
 			return 1;
 		}
 		const rows = readReports(source, ROOT);
-		fs.writeFileSync(target, toCsv(rows, meta));
+		writeFileAtomic(target, toCsv(rows, meta));
 		out(`${rows.length} files → ${target}`);
 		out(formatShares(shares(rows)));
 		return 0;

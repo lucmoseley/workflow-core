@@ -6,6 +6,7 @@ const { asObject } = require("./lib/json-shape.mts");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
 const { dataOrNull, dataOrThrow, readText } = require("./lib/file-read.js");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");
 const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
 const { SURFACE_ANCHORS } = require("./lib/surface-anchors-file.mts");
@@ -594,7 +595,7 @@ function rebaseline(tree, file, baseline, { claim, rev, only }) {
 		),
 	};
 	if (claim) claimDataFile(file);
-	fs.writeFileSync(file, `${JSON.stringify(next, null, "\t")}\n`);
+	writeFileAtomic(file, `${JSON.stringify(next, null, "\t")}\n`);
 	return { next, anchored, goneNamed };
 }
 

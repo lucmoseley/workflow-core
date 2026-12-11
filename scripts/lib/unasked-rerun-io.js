@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { ownSelection } = require("./own-selection.js");
 const store = require("./arbiter-store");
@@ -66,7 +67,7 @@ function judgeIO(root, { tree = root, timeoutMs = HOOK_GIT_TIMEOUT_MS } = {}) {
 
 	return {
 		latched: (sid) => fs.existsSync(latchPath(sid)),
-		latch: (sid, at) => fs.writeFileSync(latchPath(sid), `${at}\n`),
+		latch: (sid, at) => writeFileAtomic(latchPath(sid), `${at}\n`),
 		logRefusal: (record) =>
 			fs.appendFileSync(
 				path.join(markersDir(root), REFUSAL_LOG),
