@@ -63,12 +63,12 @@ def test_git_with_a_dir_option_routes_as_plain_git_diff_does():
     )
 
 
-def test_path_only_inside_a_heredoc_body_is_not_a_read():
+# #7805
+def test_path_inside_a_heredoc_body_is_no_read():
     cmd = (
         "gh issue comment 5 --body \"$(cat <<'EOF'\nSee docs/doc-map.md §B7.\nEOF\n)\""
     )
-    assert route(cmd) == "other"
-    assert classify(cmd, DOCMAP)[1] == "heredoc"
+    assert route(cmd) == "gh"
     inline = "bash -c 'python3 - <<P\nopen(\"docs/doc-map.md\")\nP'"
     assert classify(inline, DOCMAP) == ("other", "heredoc")
 

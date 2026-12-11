@@ -1,6 +1,6 @@
 import re
 
-from shell_words import from_program, git_subcommand, script_args
+from shell_words import git_subcommand, script_args
 
 ISSUE_NUMBER = re.compile(r"#?\d+")
 VALUE_FLAGS = ("--comment-file", "--decision", "--reason")
@@ -17,7 +17,6 @@ def _issue_arg(args):
 
 
 def _gh_issue(words, verb):
-    words = from_program(words)
     if words[:3] == ["gh", "issue", verb] and len(words) > 3 and words[3].isdigit():
         return int(words[3])
     return None
