@@ -2,30 +2,19 @@
 
 import { describe, expect, it } from "vitest";
 import { fileIssueKit, filing } from "./file-issue-testkit.ts";
-import { parseRegister, renderInForce } from "./rulings.js";
-import { digestOf } from "./rulings-filing.js";
+import { digestOf, renderInForce } from "./rulings.mts";
+import {
+	buildDelegated,
+	buildEntry,
+	buildRegister,
+} from "./rulings-testkit.ts";
 
 const kit = fileIssueKit();
 const { setUp, readCreates, readGhCalls } = kit;
 
 const KEYS = { "form-video": ["silent clip", "narrated"], dose: ["squeezes"] };
 
-const buildEntry = (id: string, over: object = {}) => ({
-	id,
-	kind: "ruling",
-	class: "binding",
-	statement: `statement of ${id}`,
-	wordsKind: "founder-words",
-	confirmed: true,
-	source: "acme/widgets#387",
-	date: "2026-12-01",
-	governs: [],
-	keys: [],
-	status: "in-force",
-	...over,
-});
-
-const REGISTER = parseRegister(
+const REGISTER = buildRegister(
 	[
 		buildEntry("R1", {
 			keys: ["form-video"],
@@ -37,16 +26,9 @@ const REGISTER = parseRegister(
 			keys: ["dose"],
 			governs: ["plan/ramp.md"],
 		}),
-		buildEntry("R4", {
-			kind: "delegated",
-			class: "evidence",
-			wordsKind: undefined,
-			governs: ["guides/page.html"],
-		}),
-	]
-		.map((e) => JSON.stringify(e))
-		.join("\n"),
-	JSON.stringify(KEYS),
+		buildDelegated("R4", { governs: ["guides/page.html"] }),
+	],
+	KEYS,
 );
 
 const fileWith = (
@@ -100,6 +82,7 @@ describe("the filing refusal on the rulings register (#7736)", () => {
 		);
 		expect(r.status).toBe(0);
 		expect(readCreates()).toHaveLength(1);
+		expect(r.stderr).toContain("file-issue: Back-fill incomplete");
 	});
 
 	it("files a synonym-only hit with an advisory", () => {
@@ -114,11 +97,9 @@ describe("the filing refusal on the rulings register (#7736)", () => {
 	});
 
 	it("files anything against an inert register", () => {
-		const inert = parseRegister(
-			JSON.stringify(
-				buildEntry("R1", { status: "superseded", supersededBy: "R1" }),
-			),
-			JSON.stringify(KEYS),
+		const inert = buildRegister(
+			[buildEntry("R1", { status: "superseded", supersededBy: "R1" })],
+			KEYS,
 		);
 		const r = fileWith("No line at all.\n", undefined, [], inert);
 		expect(r.status).toBe(0);
@@ -172,11 +153,11 @@ describe("the whole-set read at map and spec filing (#7736)", () => {
 	});
 
 	it("files a found-in-passing review once the set passes its size limit", () => {
-		const big = parseRegister(
+		const big = buildRegister(
 			Array.from({ length: 601 }, (_, i) =>
-				JSON.stringify(buildEntry(`R${i + 1}`, { statement: "x" })),
-			).join("\n"),
-			JSON.stringify(KEYS),
+				buildEntry(`R${i + 1}`, { statement: "x" }),
+			),
+			KEYS,
 		);
 		const filed: { title: string; body: string }[] = [];
 		const r = mapWith(Body, [], {

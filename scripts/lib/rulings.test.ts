@@ -1,7 +1,6 @@
 // @vitest-environment node
 import fs from "node:fs";
-import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
 import {
 	closeAdvice,
@@ -9,77 +8,44 @@ import {
 	filingVerdict,
 	headingsAt,
 	isInert,
-	KEYS_REL,
 	loadRegister,
-	match,
-	parseRegister,
-	parseRulings,
-	REGISTER_REL,
-	readArtefact,
+	type Register,
 	renderInForce,
+	reviewEntries,
 	unsweptSearch,
 	watermarkLine,
-} from "./rulings.js";
+} from "./rulings.mts";
+import {
+	buildDelegated,
+	buildEntry,
+	buildRegister,
+	type Row,
+} from "./rulings-testkit.ts";
 
 const KEYS = {
 	"form-video": ["narrated", "silent clip", "voiceover"],
 	dose: ["squeezes", "reps"],
 };
 
-type Row = Record<string, unknown>;
-
-const buildEntry = (id: string, over: Row = {}): Row => ({
-	id,
-	kind: "ruling",
-	class: "binding",
-	statement: `statement of ${id}`,
-	wordsKind: "founder-words",
-	confirmed: true,
-	source: "acme/widgets#1 Q1 (A)",
-	date: "2026-12-01",
-	governs: [],
-	keys: [],
-	status: "in-force",
-	...over,
-});
-
-const reg = (rows: Row[], keys: object = KEYS) =>
-	parseRegister(
-		rows.map((r) => JSON.stringify(r)).join("\n"),
-		JSON.stringify(keys),
-	);
+const reg = (rows: readonly (Row | string)[], keys: object = KEYS): Register =>
+	buildRegister(rows, keys);
 
 const COMPLETE = { watermark: { issues: "complete", ledger: "complete" } };
-
-const dirs: string[] = [];
-afterEach(() => {
-	for (const d of dirs.splice(0))
-		fs.rmSync(d, { recursive: true, force: true });
-});
+const ids = (es: readonly { id: string }[]) => es.map((e) => e.id);
 
 describe("loading the register", () => {
 	it("reads a repo with no register as empty and inert", () => {
 		const root = mkScratchDir("rulings-");
-		dirs.push(root);
 		const r = loadRegister(root);
+		fs.rmSync(root, { recursive: true, force: true });
 		expect(r.entries).toEqual([]);
 		expect(isInert(r)).toBe(true);
 	});
 
 	it("reads the register and key list from their fixed paths", () => {
-		const root = mkScratchDir("rulings-");
-		dirs.push(root);
-		fs.mkdirSync(path.join(root, path.dirname(REGISTER_REL)), {
-			recursive: true,
-		});
-		fs.writeFileSync(
-			path.join(root, REGISTER_REL),
-			`${JSON.stringify(buildEntry("R1", { keys: ["dose"] }))}\n`,
-		);
-		fs.writeFileSync(path.join(root, KEYS_REL), JSON.stringify(KEYS));
-		const r = loadRegister(root);
+		const r = reg([buildEntry("R1", { keys: ["dose"] })]);
 		expect(r.faults).toEqual([]);
-		expect(r.entries.map((e) => e.id)).toEqual(["R1"]);
+		expect(ids(r.entries)).toEqual(["R1"]);
 		expect(isInert(r)).toBe(false);
 	});
 
@@ -100,12 +66,12 @@ describe("loading the register", () => {
 		],
 		["one in-force entry", [buildEntry("R1")], false],
 		["a malformed line beside nothing in force", ["{not json"], false],
-	])("is inert on %s: %s", (_name, rows, inert) => {
-		const text = rows
-			.map((r) => (typeof r === "string" ? r : JSON.stringify(r)))
-			.join("\n");
-		expect(isInert(parseRegister(text, JSON.stringify(KEYS)))).toBe(inert);
-	});
+	] as [string, (Row | string)[], boolean][])(
+		"is inert on %s: %s",
+		(_name, rows, inert) => {
+			expect(isInert(reg(rows))).toBe(inert);
+		},
+	);
 
 	it.each([
 		["a bad id", buildEntry("12"), "id must be R<n>"],
@@ -117,7 +83,7 @@ describe("loading the register", () => {
 		[
 			"an unknown key",
 			buildEntry("R1", { keys: ["colour"] }),
-			`key colour is not in ${KEYS_REL}`,
+			"key colour is not in .claude/rulings/keys.json",
 		],
 		[
 			"a binding delegated entry",
@@ -126,12 +92,7 @@ describe("loading the register", () => {
 		],
 		[
 			"a delegated entry with keys",
-			buildEntry("R1", {
-				kind: "delegated",
-				class: "evidence",
-				wordsKind: undefined,
-				keys: ["dose"],
-			}),
+			buildDelegated("R1", { keys: ["dose"] }),
 			"a delegated entry carries no keys",
 		],
 		[
@@ -190,140 +151,117 @@ describe("the four-layer matcher", () => {
 		}),
 		buildEntry("R2", { status: "superseded", supersededBy: "R3" }),
 		buildEntry("R3", { keys: ["dose"] }),
-		buildEntry("R4", {
-			kind: "delegated",
-			class: "evidence",
-			wordsKind: undefined,
-			governs: ["plan/"],
-		}),
+		buildDelegated("R4", { governs: ["plan/ramp.md"] }),
 		buildEntry("R5", { governs: ["guides/page.html"] }),
 	]);
-	const ids = (es: { id: string }[]) => es.map((e) => e.id);
-	const buildArt = (over: object) => ({
-		cited: [],
-		touches: [],
-		keys: [],
-		body: "",
-		...over,
-	});
 
 	it.each([
-		["a cited in-force id", buildArt({ cited: ["R1"] }), [], [], []],
-		["a cited superseded id", buildArt({ cited: ["R2"] }), [], ["R2>R3"], []],
-		["a cited unknown id", buildArt({ cited: ["R9"] }), [], [], ["R9"]],
+		["a cited in-force id", "Rulings: R1", [], [], []],
+		["a cited superseded id", "Rulings: R2", [], ["R2>R3"], []],
+		["a cited unknown id", "Rulings: R9", [], [], ["R9"]],
 		[
 			"a whole file whose heading is governed",
-			buildArt({
-				touches: [{ path: "docs/practice/video.md", headings: null }],
-			}),
+			"Paths: docs/practice/video.md",
 			["R1"],
 			[],
 			[],
 		],
 		[
 			"the governed heading",
-			buildArt({
-				touches: [
-					{ path: "docs/practice/video.md", headings: ["Form  video"] },
-				],
-			}),
+			"Paths: docs/practice/video.md#Form  video",
 			["R1"],
 			[],
 			[],
 		],
 		[
 			"another heading in the same file",
-			buildArt({
-				touches: [{ path: "docs/practice/video.md", headings: ["Sources"] }],
-			}),
+			"Paths: docs/practice/video.md#Sources",
 			[],
 			[],
 			[],
 		],
-		[
-			"a file under a governed folder",
-			buildArt({ touches: [{ path: "plan/ramp.md", headings: null }] }),
-			["R4"],
-			[],
-			[],
-		],
+		["a governed file", "Paths: plan/ramp.md", ["R4"], [], []],
+		["a file beside a governed one", "Paths: plan/routine.md", [], [], []],
 		[
 			"a heading in a governed non-markdown file",
-			buildArt({
-				touches: [{ path: "guides/page.html", headings: ["Side plank"] }],
-			}),
+			"Paths: guides/page.html#Side plank",
 			["R5"],
 			[],
 			[],
 		],
-		["a declared key", buildArt({ keys: ["dose"] }), ["R3"], [], []],
-	])("matches %s", (_name, a, ...want) => {
+		["a declared key", "Keys: dose", ["R3"], [], []],
+	])("matches %s", (_name, body, ...want) => {
 		const [required, stale, unknown] = want;
-		const m = match(r, a);
-		expect(ids(m.required)).toEqual(required);
-		expect(m.stale.map((s) => `${s.id}>${s.successor?.id}`)).toEqual(stale);
-		expect(m.unknown).toEqual(unknown);
+		const m = filingVerdict(r, body).match;
+		expect(ids(m?.required ?? [])).toEqual(required);
+		expect(m?.stale.map((s) => `${s.id}>${s.successor?.id}`)).toEqual(stale);
+		expect(m?.unknown).toEqual(unknown);
 	});
 
 	it("advises on a synonym hit with no declared key", () => {
-		const m = match(
-			r,
-			buildArt({ body: "Pick a Silent clip for the stretch." }),
-		);
-		expect(m.required).toEqual([]);
-		expect(m.advisories.map((a) => [a.key, a.hits, ids(a.entries)])).toEqual([
+		const m = filingVerdict(r, "Pick a Silent clip for the stretch.").match;
+		expect(m?.required).toEqual([]);
+		expect(m?.advisories.map((a) => [a.key, a.hits, ids(a.entries)])).toEqual([
 			["form-video", ["silent clip"], ["R1"]],
 		]);
 	});
 
 	it("gives no advisory on a key the artefact declares", () => {
-		const m = match(
-			r,
-			buildArt({ keys: ["form-video"], body: "a narrated video" }),
+		const m = filingVerdict(r, "Keys: form-video\na narrated video").match;
+		expect(m?.advisories).toEqual([]);
+		expect(ids(m?.required ?? [])).toEqual(["R1"]);
+	});
+
+	it("carries the watermark while back-fill is incomplete", () => {
+		expect(filingVerdict(r, "Keys: dose").match?.watermark).toContain(
+			"Back-fill incomplete",
 		);
-		expect(m.advisories).toEqual([]);
-		expect(ids(m.required)).toEqual(["R1"]);
 	});
 });
 
 describe("the Rulings: grammar", () => {
+	const r = reg([
+		...["R1", "R2", "R3", "R4", "R12"].map((id) =>
+			buildEntry(id, { class: "evidence" }),
+		),
+		COMPLETE,
+	]);
+
 	it.each([
 		[
 			"honoured ids",
 			"Rulings: R1, R12 (form video aloud)",
-			{ honoured: ["R1", "R12"] },
+			{ named: ["R1", "R12"] },
 		],
 		[
 			"each departure effect",
 			"Rulings: R1, R2 departed — superseded: newer study, R3 departed -- modified: kept the goal, R4 departed – distinguished: a different page",
 			{
-				honoured: ["R1"],
+				named: ["R1", "R2", "R3", "R4"],
 				departed: ["R2:superseded", "R3:modified", "R4:distinguished"],
 			},
 		],
 		[
 			"none with keys",
 			"**Rulings:** none — keys checked: dose, form-video",
-			{ none: ["dose", "form-video"] },
+			{},
 		],
 		[
 			"two lines read together",
 			"Rulings: R1\nRulings: R2",
-			{ honoured: ["R1", "R2"] },
+			{ named: ["R1", "R2"] },
 		],
-	] as [
-		string,
-		string,
-		{ honoured?: string[]; departed?: string[]; none?: string[] },
-	][])("parses %s", (_name, text, want) => {
-		const line = parseRulings(text);
-		expect(line?.errors).toEqual([]);
-		expect(line?.honoured.map((h) => h.id)).toEqual(want.honoured ?? []);
-		expect(line?.departed.map((d) => `${d.id}:${d.effect}`)).toEqual(
-			want.departed ?? [],
-		);
-		expect(line?.none).toEqual(want.none ?? null);
-	});
+	] as [string, string, { named?: string[]; departed?: string[] }][])(
+		"accepts %s",
+		(_name, text, want) => {
+			expect(filingVerdict(r, text).refusals).toEqual([]);
+			const read = reviewEntries(r, [], text);
+			expect(ids(read.entries)).toEqual(want.named ?? []);
+			expect(read.departed.map((d) => `${d.id}:${d.effect}`)).toEqual(
+				want.departed ?? [],
+			);
+		},
+	);
 
 	it.each([
 		["a malformed item", "Rulings: #387", '"#387" is not an entry id'],
@@ -337,23 +275,23 @@ describe("the Rulings: grammar", () => {
 			"Rulings: R1\nRulings: none — keys checked: dose",
 			"names no entry",
 		],
+		["no line", "Body.", "carries no `Rulings:` line"],
 	])("rejects %s", (_name, text, error) => {
-		expect(parseRulings(text)?.errors.join("\n")).toContain(error);
-	});
-
-	it("reads no line as null", () => {
-		expect(parseRulings("Body.")).toBeNull();
+		expect(filingVerdict(r, text).refusals.join("\n")).toContain(error);
 	});
 
 	it("reads the Keys: and Paths: lines", () => {
-		const { artefact } = readArtefact(
-			"Keys: dose, form-video\n**Paths:** `plan/ramp.md`, docs/x.md#Gate\n",
-		);
-		expect(artefact.keys).toEqual(["dose", "form-video"]);
-		expect(artefact.touches).toEqual([
-			{ path: "plan/ramp.md", headings: null },
-			{ path: "docs/x.md", headings: ["Gate"] },
+		const withPaths = reg([
+			buildEntry("R3", { keys: ["dose"] }),
+			buildDelegated("R4", { governs: ["plan/ramp.md"] }),
+			buildEntry("R6", { governs: ["docs/x.md#Gate"] }),
+			buildEntry("R7", { governs: ["docs/x.md#Other"] }),
 		]);
+		const m = filingVerdict(
+			withPaths,
+			"Keys: dose\n**Paths:** `plan/ramp.md`, docs/x.md#Gate\n",
+		).match;
+		expect(ids(m?.required ?? [])).toEqual(["R3", "R4", "R6"]);
 	});
 });
 
@@ -391,6 +329,11 @@ describe("the filing verdict", () => {
 			"Rulings: none — keys checked: colour\n",
 			"key colour is not in",
 		],
+		[
+			"a declared key not in the list",
+			"Keys: form-vid\nRulings: none — keys checked: dose\n",
+			"key form-vid on the Keys: line is not in .claude/rulings/keys.json",
+		],
 	])("refuses %s", (_name, body, said) => {
 		expect(filingVerdict(r, body).refusals.join("\n")).toContain(said);
 	});
@@ -426,9 +369,9 @@ describe("the filing verdict", () => {
 	});
 
 	it("refuses every filing while the register is malformed", () => {
-		const bad = parseRegister("{oops", "{}");
 		expect(
-			filingVerdict(bad, "Rulings: none — keys checked: x").refusals[0],
+			filingVerdict(reg(["{oops"], {}), "Rulings: none — keys checked: x")
+				.refusals[0],
 		).toContain("the register is malformed");
 	});
 });
@@ -439,20 +382,12 @@ describe("the commit verdict", () => {
 			governs: ["docs/practice/video.md"],
 			statement: "Every move's video explains form aloud.",
 		}),
-		buildEntry("R2", {
-			kind: "delegated",
-			class: "evidence",
-			wordsKind: undefined,
+		buildDelegated("R2", {
 			governs: ["plan/ramp.md"],
 			status: "superseded",
 			supersededBy: "R3",
 		}),
-		buildEntry("R3", {
-			kind: "delegated",
-			class: "evidence",
-			wordsKind: undefined,
-			governs: ["plan/ramp.md"],
-		}),
+		buildDelegated("R3", { governs: ["plan/ramp.md"] }),
 	]);
 	const touch = (p: string) => [{ path: p, headings: null }];
 
@@ -492,6 +427,24 @@ describe("the commit verdict", () => {
 	it("passes an ungoverned commit with no trailer", () => {
 		expect(commitVerdict(r, touch("src/a.js"), "Edit\n").refusals).toEqual([]);
 	});
+
+	it("passes an ungoverned commit quoting a free-form Rulings: line", () => {
+		expect(
+			commitVerdict(
+				r,
+				touch("src/a.js"),
+				"Edit\n\n**Rulings:** none — the register holds no entry yet\n",
+			).refusals,
+		).toEqual([]);
+	});
+
+	it("still refuses a superseded id on an ungoverned commit", () => {
+		expect(
+			commitVerdict(r, touch("src/a.js"), "Edit\n\nRulings: R2\n").refusals,
+		).toEqual([
+			expect.stringContaining("R2 is superseded; cite its successor R3"),
+		]);
+	});
 });
 
 describe("the close advisory", () => {
@@ -527,12 +480,7 @@ describe("the whole in-force render", () => {
 		const r = reg([
 			buildEntry("R1"),
 			buildEntry("R2", { status: "superseded", supersededBy: "R1" }),
-			buildEntry("R3", {
-				kind: "delegated",
-				class: "evidence",
-				wordsKind: undefined,
-				governs: ["a.md"],
-			}),
+			buildDelegated("R3", { governs: ["a.md"] }),
 			buildEntry("R4", { confirmed: false, wordsKind: "founder-prose" }),
 		]);
 		const out = renderInForce(r);

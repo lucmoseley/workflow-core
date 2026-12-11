@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installCommitMsgHook } from "./lib/commit-msg-testkit.ts";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 
 let dir: string;
 let hooks: string;
@@ -43,28 +44,7 @@ const commit = (message: string) => {
 const head = () => git(["rev-parse", "-q", "--verify", "HEAD"]).out.trim();
 
 describe("the governed-path commit-msg row (#7736)", () => {
-	const entry = (id: string, over: object) =>
-		JSON.stringify({
-			id,
-			kind: "ruling",
-			class: "binding",
-			statement: `statement of ${id}`,
-			wordsKind: "founder-words",
-			confirmed: true,
-			source: "acme/widgets#387",
-			date: "2026-12-01",
-			governs: [],
-			keys: [],
-			status: "in-force",
-			...over,
-		});
-	const register = (lines: string[]) => {
-		fs.mkdirSync(path.join(dir, ".claude", "rulings"), { recursive: true });
-		fs.writeFileSync(
-			path.join(dir, ".claude", "rulings", "register.jsonl"),
-			`${lines.join("\n")}\n`,
-		);
-	};
+	const register = (rows: object[]) => writeRegister(dir, rows as Row[]);
 	const editDoc = (body: string, message: string) => {
 		fs.writeFileSync(path.join(dir, "doc.md"), body);
 		git(["add", "doc.md"]);
@@ -74,7 +54,7 @@ describe("the governed-path commit-msg row (#7736)", () => {
 
 	it("refuses a commit touching a governed path with no trailer, printing the statement", () => {
 		register([
-			entry("R1", {
+			buildEntry("R1", {
 				governs: ["a.md"],
 				statement: "Every move's video explains form aloud.",
 			}),
@@ -92,18 +72,18 @@ describe("the governed-path commit-msg row (#7736)", () => {
 	});
 
 	it("lands the commit once its trailer names every governing entry", () => {
-		register([entry("R1", { governs: ["a.md"] })]);
+		register([buildEntry("R1", { governs: ["a.md"] })]);
 		expect(commit("Edit a\n\nRulings: R1\n").status).toBe(0);
 	});
 
 	it("refuses a superseded id, naming its successor", () => {
 		register([
-			entry("R1", {
+			buildEntry("R1", {
 				governs: ["a.md"],
 				status: "superseded",
 				supersededBy: "R2",
 			}),
-			entry("R2", { governs: ["a.md"] }),
+			buildEntry("R2", { governs: ["a.md"] }),
 		]);
 		const r = commit("Edit a\n\nRulings: R1, R2\n");
 		expect(r.status).toBe(1);
@@ -112,7 +92,7 @@ describe("the governed-path commit-msg row (#7736)", () => {
 
 	it("reads a governed heading from the section the change falls in", () => {
 		expect(editDoc(Doc, "Add doc").status).toBe(0);
-		register([entry("R1", { governs: ["doc.md#Gate"] })]);
+		register([buildEntry("R1", { governs: ["doc.md#Gate"] })]);
 		expect(editDoc(Doc.replace("hello", "hi"), "Edit intro").status).toBe(0);
 		const r = editDoc(Doc.replace("talks", "is silent"), "Edit gate");
 		expect(r.status).toBe(1);
@@ -121,7 +101,7 @@ describe("the governed-path commit-msg row (#7736)", () => {
 
 	it("passes every commit while the register holds no in-force entry", () => {
 		register([
-			entry("R1", {
+			buildEntry("R1", {
 				governs: ["a.md"],
 				status: "superseded",
 				supersededBy: "R1",

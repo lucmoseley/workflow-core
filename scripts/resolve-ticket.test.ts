@@ -16,6 +16,7 @@ import {
 import { GRAPHQL_FAKE } from "./lib/gh-fake.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { hexShaCommit } from "./lib/hex-sha-fixture.ts";
+import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const {
@@ -1820,68 +1821,64 @@ describe("the founder's-words conditions (#7409)", () => {
 	});
 });
 
-describe("the rulings in force on the ticket, beside its close (#7736)", () => {
-	const writeRegister = (status: string) => {
-		const dir = path.join(sb.repo, ".claude", "rulings");
-		fs.mkdirSync(dir, { recursive: true });
-		fs.writeFileSync(
-			path.join(dir, "keys.json"),
-			JSON.stringify({ "form-video": ["narrated"] }),
+describe("the rulings in force on the ticket, read before its close posts (#7736)", () => {
+	const seedRegister = (status: string) =>
+		writeRegister(
+			sb.repo,
+			[
+				buildEntry("R1", {
+					statement: "Every move's form video explains form aloud.",
+					governs: ["guides/page.html"],
+					keys: ["form-video"],
+					status,
+					...(status === "in-force" ? {} : { supersededBy: "R1" }),
+				}),
+			],
+			{ "form-video": ["narrated"] },
 		);
-		fs.writeFileSync(
-			path.join(dir, "register.jsonl"),
-			`${JSON.stringify({
-				id: "R1",
-				kind: "ruling",
-				class: "binding",
-				statement: "Every move's form video explains form aloud.",
-				wordsKind: "founder-words",
-				confirmed: true,
-				source: "acme/widgets#387",
-				date: "2026-12-01",
-				governs: ["guides/page.html"],
-				keys: ["form-video"],
-				status,
-				...(status === "in-force" ? {} : { supersededBy: "R1" }),
-			})}\n`,
-		);
-	};
 	afterEach(() =>
 		fs.rmSync(path.join(sb.repo, ".claude", "rulings"), {
 			recursive: true,
 			force: true,
 		}),
 	);
+	const Pick = COMMENT.replace(
+		"Done.",
+		"Pick: a clinic clip (0:14, no voice).",
+	);
 
-	it("prints the entries on its keys and paths as advice, and still closes", () => {
-		writeRegister("in-force");
+	it("prints the entries on its keys and paths before anything posts, then closes on the digest", () => {
+		seedRegister("in-force");
 		setUp({ body: `${BODY}\nKeys: form-video\n`, parentLabels: null });
-		const r = run(
-			[],
-			COMMENT.replace("Done.", "Pick: a clinic clip (0:14, no voice)."),
-		);
-		expect(r.status).toBe(0);
-		expect(r.stdout).toContain(
+		const first = run([], Pick);
+		expect(first.status).toBe(2);
+		expect(first.stdout).toContain(
 			"Rulings in force on this ticket's keys and paths",
 		);
-		expect(r.stdout).toContain(
+		expect(first.stdout).toContain(
 			'R1 (binding; keys: form-video; governs: guides/page.html) — "Every move\'s form video explains form aloud."',
 		);
+		expect(first.stderr).toContain("Nothing written.");
+		untouched();
+		const digest = /--rulings-read ([0-9a-f]+)/.exec(first.stderr)?.[1];
+		const r = run(["--rulings-read", String(digest)], Pick);
+		expect(r.status).toBe(0);
 		expect(JSON.parse(read("issue.json")).state).toBe("closed");
 	});
 
 	it("matches a governed path the close comment declares", () => {
-		writeRegister("in-force");
+		seedRegister("in-force");
 		setUp({ parentLabels: null });
 		const r = run(
 			[],
 			COMMENT.replace("Done.", "Done.\n\nPaths: guides/page.html"),
 		);
+		expect(r.status).toBe(2);
 		expect(r.stdout).toContain("R1 (binding;");
 	});
 
-	it("prints nothing while the register holds no in-force entry", () => {
-		writeRegister("superseded");
+	it("asks for no read while the register holds no in-force entry", () => {
+		seedRegister("superseded");
 		setUp({ body: `${BODY}\nKeys: form-video\n`, parentLabels: null });
 		const r = run([]);
 		expect(r.status).toBe(0);

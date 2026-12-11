@@ -4,9 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
-import { runInProcess } from "./lib/run-in-process.js";
+import { keptSpawn } from "./lib/kept-spawn.js";
+import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 
-const SCRIPT = path.join(__dirname, "rulings-review.js");
+const SCRIPT = path.join(__dirname, "rulings-review.mts");
 
 let dir: string;
 beforeEach(() => {
@@ -18,27 +19,8 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 const git = (...a: string[]) =>
 	execFileSync("git", a, { cwd: dir, encoding: "utf8" }).trim();
 
-const buildEntry = (id: string, over: object) => ({
-	id,
-	kind: "ruling",
-	class: "binding",
-	statement: `statement of ${id}`,
-	wordsKind: "founder-words",
-	confirmed: true,
-	source: "acme/widgets#387",
-	date: "2026-12-01",
-	governs: [],
-	keys: [],
-	status: "in-force",
-	...over,
-});
-
 const seed = (entries: object[]) => {
-	fs.mkdirSync(path.join(dir, ".claude", "rulings"), { recursive: true });
-	fs.writeFileSync(
-		path.join(dir, ".claude", "rulings", "register.jsonl"),
-		entries.map((e) => `${JSON.stringify(e)}\n`).join(""),
-	);
+	writeRegister(dir, entries as Row[]);
 	fs.writeFileSync(path.join(dir, "guide.html"), "<p>no arch</p>\n");
 	fs.writeFileSync(path.join(dir, "other.md"), "x\n");
 	git("add", "-A");
@@ -47,8 +29,9 @@ const seed = (entries: object[]) => {
 };
 
 const review = (args: string[]) =>
-	runInProcess(SCRIPT, args, {
+	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, ...args], {
 		cwd: dir,
+		encoding: "utf8",
 		env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
 	});
 

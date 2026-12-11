@@ -8,9 +8,8 @@ const { gitReader } = require("./git.js");
 const { readCommit } = require("./commit-sha.js");
 const { readSessionCalls } = require("./session-calls.mts");
 const { worktreeRoot } = require("./host-root.js");
-const { loadRegister } = require("./rulings.js");
+const { loadRegister } = require("./rulings.mts");
 const { requireKey } = require("./workflow-core-config.js");
-const { objectsOrThrow } = require("./json-shape.mts");
 
 /** @type {import("./file-issue-core.js").FileIssuePorts["link"]} */
 function link(repo, parent, child) {
@@ -23,26 +22,9 @@ function link(repo, parent, child) {
 
 /** @type {import("./file-issue-core.js").FileIssuePorts["fileRuleReview"]} */
 function fileRuleReview(title, body) {
-	const repo = requireKey("tracker");
-	const listed = objectsOrThrow(
-		JSON.parse(
-			gh([
-				"issue",
-				"list",
-				"--repo",
-				repo,
-				"--state",
-				"open",
-				"--search",
-				`"${title}" in:title`,
-				"--json",
-				"number,title",
-			]),
-		),
-		"gh issue list",
-	);
-	const same = listed.find((i) => i.title === title);
-	if (same) return { open: Number(same.number) };
+	const { openTrackingIssue } = require("./tracking-issue.js");
+	const same = openTrackingIssue({ title, repo: requireKey("tracker") });
+	if (same) return { open: same.number };
 	const { fileThrough, readFilerOutcome } = require("./file-through.js");
 	const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 	const { takesLabel } = require("./takes-label.js");

@@ -6,21 +6,13 @@ import {
 	closeAdvice,
 	commitVerdict,
 	headingsAt,
-	parseRegister,
-} from "./rulings.js";
-import { checkRulingsFiling } from "./rulings-filing.js";
+	loadRegister,
+} from "./rulings.mts";
+import { checkRulingsFiling } from "./rulings-filing.mts";
 
 // #7507 #7511
-const FIXTURE = path.join(__dirname, "..", "fixtures", "rulings-replay");
-const REGISTER = parseRegister(
-	fs.readFileSync(
-		path.join(__dirname, "..", "fixtures", "rulings-replay", "register.jsonl"),
-		"utf8",
-	),
-	fs.readFileSync(
-		path.join(__dirname, "..", "fixtures", "rulings-replay", "keys.json"),
-		"utf8",
-	),
+const REGISTER = loadRegister(
+	path.join(__dirname, "..", "fixtures", "rulings-replay"),
 );
 const NOTE = fs.readFileSync(
 	path.join(
@@ -44,7 +36,7 @@ const file = (labels: string[], body: string, readDigest?: string) =>
 
 const fileMap = (body: string) => {
 	const first = file(["wayfinder:map"], body);
-	const digest = /--rulings-read ([0-9a-f]{12})/.exec(first.refusal ?? "")?.[1];
+	const digest = /--rulings-read ([0-9a-f]+)/.exec(first.refusal ?? "")?.[1];
 	return { first, second: file(["wayfinder:map"], body, digest) };
 };
 
@@ -63,7 +55,6 @@ const commitTo = (paths: string[], message: string, noteLines?: number[]) =>
 
 describe("the seven-case replay (#7736)", () => {
 	it("loads a clean fixture register", () => {
-		expect(fs.existsSync(FIXTURE)).toBe(true);
 		expect(REGISTER.faults).toEqual([]);
 		expect(REGISTER.entries.map((e) => e.id)).toEqual(["R1", "R2", "R3", "R4"]);
 	});
@@ -154,7 +145,9 @@ describe("the seven-case replay (#7736)", () => {
 			file(
 				["kind:spec"],
 				`## Solution\n\nRebuild the page as a list-and-detail view.\n\nPaths: ${GUIDE}\nRulings: R1, R2\n`,
-				fileMap("x").first.refusal?.match(/[0-9a-f]{12}/)?.[0],
+				/--rulings-read ([0-9a-f]+)/.exec(
+					fileMap("x").first.refusal ?? "",
+				)?.[1],
 			).refusal,
 		).toContain("it leaves out R4");
 		const v = commitTo([GUIDE], "Rebuild the page (#446)\n\nRulings: R1, R2\n");
