@@ -9,12 +9,12 @@ const POLL_MS = 10_000;
 // guess, #7712
 const DUMP_WAIT_MINUTES = 30;
 
-export type DumpState = "clean" | "dirty" | "repeat" | "failed" | "unscanned";
+type DumpState = "clean" | "dirty" | "repeat" | "failed" | "unscanned";
 export interface Dump {
 	name: string;
 	state: DumpState;
 }
-export interface Scanned {
+interface Scanned {
 	report: string;
 	flagged: number;
 	seconds: number;
