@@ -18,10 +18,10 @@ import {
 	freshSandbox,
 	ghCallCount,
 	gitRepo,
-	listedPaths,
 	live,
 	readBreakAt,
 	readLockAt,
+	readLockedPaths,
 	registerSession,
 	removeSandbox,
 	SCRIPT,
@@ -327,7 +327,7 @@ describe("the release CLI, as the skill loops invoke it", () => {
 		const r = run(["release", docMap(), "alice"], liveId("bob"));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toMatch(/^unexpected argument: alice\n/);
-		expect(listedPaths().includes("docs/doc-map.md")).toBe(true);
+		expect(readLockedPaths().includes("docs/doc-map.md")).toBe(true);
 	});
 
 	it("exits 1 with the reason when the path is dirty", () => {
@@ -1092,7 +1092,7 @@ describe("the argument reader — the caller's own flags parsed, the hook's free
 		expect(r.stderr).toBe(
 			"unknown flag: --forse\n\nusage: session-arbiter.js release [--generator] [--not-mine] <path>\n",
 		);
-		expect(listedPaths()).toEqual(["docs/a.md"]);
+		expect(readLockedPaths()).toEqual(["docs/a.md"]);
 	});
 
 	it.each([
@@ -1174,7 +1174,7 @@ describe("the argument reader — the caller's own flags parsed, the hook's free
 			expect(r.status).toBe(0);
 			expect(r.stdout).toBe("");
 			expect(r.stderr).toBe("");
-			expect(listedPaths()).toEqual(["docs/other.md"]);
+			expect(readLockedPaths()).toEqual(["docs/other.md"]);
 		},
 	);
 });
@@ -1444,7 +1444,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 			notes(out(["check", inRepo(auditScript), "bob"])).permissionDecision,
 		).toBeUndefined();
 
-		expect(listedPaths().includes(auditScript)).toBe(true);
+		expect(readLockedPaths().includes(auditScript)).toBe(true);
 	});
 
 	it("warns of the held file on the guarded tier, never denying (#4249)", () => {
@@ -1478,7 +1478,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 	it("lets a script claim a detect-only path, and names its holder to a second claimant (#6293)", () => {
 		fs.writeFileSync(inRepo("scripts/tool.js"), "alice's\n");
 		expect(cli(["claim", inRepo("scripts/tool.js"), "alice"]).status).toBe(0);
-		expect(listedPaths().includes("scripts/tool.js")).toBe(true);
+		expect(readLockedPaths().includes("scripts/tool.js")).toBe(true);
 		expect(out(["writes", "alice"])).toContain("scripts/tool.js");
 
 		aliceWrites("docs/doc-map.md", "alice's\n");
@@ -1626,7 +1626,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 			expect(r.stdout).toContain("Released scripts/evidence-audit.py");
 			expect(r.stderr).toContain("has changed since this session");
 
-			expect(listedPaths().includes(auditScript)).toBe(false);
+			expect(readLockedPaths().includes(auditScript)).toBe(false);
 
 			const sha = r.stderr.match(/git cat-file -p ([0-9a-f]{40,64})/)?.[1];
 			expect(
@@ -1669,7 +1669,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 				r.stderr.indexOf("has uncommitted changes"),
 			);
 
-			expect(listedPaths().includes(auditScript)).toBe(true);
+			expect(readLockedPaths().includes(auditScript)).toBe(true);
 			const sha = r.stderr.match(/git cat-file -p ([0-9a-f]{40,64})/)?.[1];
 			expect(
 				execFileSync("git", ["cat-file", "-p", sha as string], {
@@ -1693,7 +1693,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 				r.stderr.indexOf("could not read git status"),
 			);
 			expect(r.stderr).toContain("the claim and its pin both stand");
-			expect(listedPaths().includes(auditScript)).toBe(true);
+			expect(readLockedPaths().includes(auditScript)).toBe(true);
 		});
 
 		it("says nothing extra on an uncheckable refusal nobody clobbered", () => {

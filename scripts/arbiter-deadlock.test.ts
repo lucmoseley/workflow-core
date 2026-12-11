@@ -1,7 +1,6 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	breaks,
@@ -15,9 +14,8 @@ import {
 
 const sb = freshSandbox();
 
-const { cli, readListing } = buildArbiterCli(sb);
+const { cli, readListing, inRepo } = buildArbiterCli(sb);
 
-const inRepo = (rel: string) => path.join(sb.repo, rel);
 const readHeldPaths = () =>
 	(store.readLocks() ?? [])
 		.flatMap((l) => (l.unreadable ? [] : [l.path]))
