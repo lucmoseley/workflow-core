@@ -1297,11 +1297,17 @@ function withScratchSpans(spans, read) {
 }
 
 /** @param {string} subject @param {string[]} spans */
-function maskSubject(subject, spans) {
+function readCommandLines(subject, spans) {
 	const lx = new Lexer(spans, { heredocBodiesStripped: true });
-	const { commandLines, heredocLines } = withScratchSpans(spans, () =>
-		parseCommandLines(subject, lx),
-	);
+	return {
+		lx,
+		...withScratchSpans(spans, () => parseCommandLines(subject, lx)),
+	};
+}
+
+/** @param {string} subject @param {string[]} spans */
+function maskSubject(subject, spans) {
+	const { lx, commandLines, heredocLines } = readCommandLines(subject, spans);
 	const { kept, bodies, paths } = joinLogicalLines(commandLines, lx, spans);
 	const masked = trimEndRun(kept.join("\n"), "\n");
 	return { masked, heredocLines, bodies, fallen: keptRanges(kept, paths) };
@@ -1611,7 +1617,7 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @param {SegmentList} parsed
  * @param {string} text
  * @param {number} start
- * @param {{ escapeDepth?: number, walksBodies?: boolean }} [options] - #7590
+ * @param {{ escapeDepth?: number, walksBodies?: boolean }} [options]
  * @returns {(Place | null)[]}
  */
 function placeFrom(
@@ -1621,8 +1627,7 @@ function placeFrom(
 	{ escapeDepth = 0, walksBodies = true } = {},
 ) {
 	const { segments, lifted, spans } = parsed;
-	const firstLine = text.slice(0, start).split("\n").length - 1;
-	const layout = heredocLayout(text, parsed.heredocLines, firstLine);
+	const layout = heredocLayout(text, parsed.heredocLines, lineOf(text, start));
 	/** @type {(Place | null)[]} */
 	const places = [];
 	/** @type {number | null} */
@@ -1655,6 +1660,8 @@ function placeFrom(
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
 		}
+		walk.restarts = walksBodies && opensForeignBody(parsed, i, walk);
+		if (walk.restarts) return;
 		const escapes = escapesFor(escapeDepth, backtickBodies);
 		const place =
 			cursor === null
@@ -1720,21 +1727,21 @@ function crossScope(
 }
 
 /**
- * @typedef {{ from: number | null, opensHeredoc: boolean }} BodyFrame
+ * @typedef {{ from: number | null, readsOwnBodies: boolean, holdsHeredoc: boolean }} BodyFrame
  * @typedef {{ bodyFrom: number | null, frames: BodyFrame[], walksBodies: boolean, restarts: boolean, skips: Map<number, number>, heredocLineStarts: number[] }} BodyWalk
  */
 
 /**
- * #7590
  * @param {SegmentList} parsed @param {number} open
  * @param {BacktickBody | null} body
  * @param {{ text: string, plain: boolean, walk: BodyWalk }} at
  */
 function enterBodyScope(parsed, open, body, { text, plain, walk }) {
-	const opensHeredoc = scopeOpensHeredoc(parsed, open);
-	walk.frames.push({ from: walk.bodyFrom, opensHeredoc });
-	if (!opensHeredoc) return;
-	if (body === null || (walk.bodyFrom ?? -1) > body.bodyStart) {
+	const readsOwnBodies = body !== null;
+	const holdsHeredoc = readsOwnBodies && hasHeredocInScope(parsed, open);
+	walk.frames.push({ from: walk.bodyFrom, readsOwnBodies, holdsHeredoc });
+	if (!holdsHeredoc) return;
+	if ((walk.bodyFrom ?? -1) > body.bodyStart) {
 		walk.restarts = walk.walksBodies;
 		return;
 	}
@@ -1747,7 +1754,7 @@ function enterBodyScope(parsed, open, body, { text, plain, walk }) {
 function leaveBodyScope(closing, walk) {
 	const frame = walk.frames.pop();
 	if (
-		frame?.opensHeredoc &&
+		frame?.holdsHeredoc &&
 		closing !== null &&
 		walk.bodyFrom !== null &&
 		walk.bodyFrom > closing.closerEnd
@@ -1762,25 +1769,32 @@ function leaveBodyScope(closing, walk) {
  */
 function addBacktickLayout(text, body, spans, walk) {
 	const inside = text.slice(body.bodyStart, body.closerStart);
-	const { heredocLines } = withScratchSpans(spans, () =>
-		parseCommandLines(
-			inside,
-			new Lexer(spans, { heredocBodiesStripped: true }),
-		),
+	const { heredocLines } = readCommandLines(inside, spans);
+	const layout = heredocLayout(
+		text,
+		heredocLines,
+		lineOf(text, body.bodyStart),
 	);
-	const firstLine = text.slice(0, body.bodyStart).split("\n").length - 1;
-	const layout = heredocLayout(text, heredocLines, firstLine);
 	for (const [from, to] of layout.skips) walk.skips.set(from, to);
 	walk.heredocLineStarts = [
 		...new Set([...walk.heredocLineStarts, ...layout.heredocLineStarts]),
 	].sort((a, b) => a - b);
 }
 
+/** @param {string} text @param {number} at */
+const lineOf = (text, at) => text.slice(0, at).split("\n").length - 1;
+
 /**
- * #7590
+ * @param {SegmentList} parsed @param {number} segIdx @param {BodyWalk} walk
+ */
+const opensForeignBody = (parsed, segIdx, walk) =>
+	walk.frames.at(-1)?.readsOwnBodies === false &&
+	segmentBodies(parsed, segIdx).length > 0;
+
+/**
  * @param {SegmentList} parsed @param {number} open
  */
-function scopeOpensHeredoc({ segments, heredocBodies }, open) {
+function hasHeredocInScope({ segments, heredocBodies }, open) {
 	let depth = 0;
 	for (let i = open; i < segments.length; i++) {
 		if (segments[i] === SCOPE_OPEN) depth++;
@@ -1858,7 +1872,7 @@ function locateBody(text, body, from, heredocLineStarts) {
 	const at = heredocLineStarts.find((lineStart) => lineStart >= from);
 	if (at === undefined || body.text === "") return null;
 	const typedAt = typedOffsets(text, body, at);
-	const end = typedAt && (typedAt.at(-1) ?? at) + 1;
+	const end = typedAt && lastEntry(typedAt, "typed body offset") + 1;
 	if (!end || text[end] !== "\n" || !heredocLineStarts.includes(end + 1))
 		return null;
 	const eol = text.indexOf("\n", end + 1);
