@@ -1903,6 +1903,14 @@ describe("a close recording an answered round (#7737)", () => {
 			"a round cited by this ticket's own number (#7791)",
 			"Done: the founder took #534 Q1 (B).",
 		],
+		[
+			"a round cited by this ticket's repo-qualified number (#7791)",
+			"Done: the founder took owner/repo#534 Q1 (B).",
+		],
+		[
+			"a round on the line after a citation (#7791)",
+			"Done: read #7722\nQ1 (B) taken.",
+		],
 	])("refuses %s citing no register id, writing nothing", (_, said) => {
 		setUp({ parentLabels: null });
 		const r = run([], COMMENT.replace("Done.", said));
