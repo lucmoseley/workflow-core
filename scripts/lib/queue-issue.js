@@ -58,10 +58,7 @@ function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
 			origin,
 		});
 		const ran = fileDistinctFromSimilar(args, (a) => fileIssue(a, body));
-		if (ran.status === 0) {
-			const { line, n } = parseFiledLine(ran.stdout);
-			return { line, n };
-		}
+		if (ran.status === 0) return parseFiledLine(ran.stdout);
 		throw new Error(
 			`file-issue refused it for ${subject}: ${parseFirstLine(ran.stderr)}`,
 		);
