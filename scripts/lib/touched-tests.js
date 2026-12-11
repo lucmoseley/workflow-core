@@ -51,7 +51,7 @@ const CHECKER_ONLY = [
 	{
 		file: SURFACE_ANCHORS,
 		checkers: [
-			"scripts/check-instruction-surface.test.ts",
+			/^scripts\/check-instruction-surface(?:-[\w-]+)?\.test\.ts$/,
 			"scripts/lib/generated-rule-copies.test.ts",
 		],
 	},
