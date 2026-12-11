@@ -1484,17 +1484,33 @@ function prepareWhole(paths, { refuseUnchanged }) {
 }
 
 /**
- * @param {string[]} toAdd
+ * #5891, #7734
+ * @param {{toAdd: string[], specs: string[]}} named
  */
-function recordIntentAdds(toAdd) {
+function recordNewFiles({ toAdd, specs }) {
 	const sessionId = idSeam.fromEnv();
-	if (!sessionId) return;
+	if (!sessionId || specs.length === 0) return;
+	const own = toAdd.map((p) => path.resolve(p));
 	try {
-		for (const p of toAdd) recordWrite(path.resolve(p), sessionId);
+		const r = hasHeadCommit()
+			? git([
+					"diff",
+					"--name-only",
+					"-z",
+					"--no-renames",
+					"--diff-filter=A",
+					"HEAD",
+					"--",
+					...specs,
+				])
+			: git(["ls-files", "-z", "--full-name", "--", ...specs]);
+		if (r.status !== 0) throw new Error(r.stderr.trim());
+		for (const f of nulList(r.stdout)) own.push(path.join(readRoot(), f));
+		for (const p of new Set(own)) recordWrite(p, sessionId);
 	} catch (e) {
-		core.logError("record intent-add", e);
+		core.logError("record new files", e);
 		err(
-			`${NAME}: the intent-add of ${toAdd.join(", ")} was not recorded as this session's (${caught(e).message}), so the next test run's freshen leaves its read edges out until it is committed (#5891).\n`,
+			`${NAME}: the new files among ${specs.length} named path(s) were not recorded as this session's (${caught(e).message}), so a test run's freshen leaves their read edges out until they are committed (#5891).\n`,
 		);
 	}
 }
@@ -1523,9 +1539,10 @@ function printTree(whole, cut) {
  */
 function checkCommit(whole, cut, message) {
 	const files = sweptRunFiles();
-	const { base, build } = buildPrivateIndex(whole, cut, files.index, {
+	const { base, build, named } = buildPrivateIndex(whole, cut, files.index, {
 		refuseUnchanged: true,
 	});
+	recordNewFiles(named);
 	const stampEnv = preLockRun(() => files, build);
 	armStampRemoval(files);
 	runCommitHooks(
@@ -1550,7 +1567,8 @@ function checkCommit(whole, cut, message) {
  * @param {string|null} cut
  * @param {string} index
  * @param {{refuseUnchanged: boolean}} mode
- * @returns {{base: string|null, build: (index: string) => void}}
+ * @returns {{base: string|null, build: (index: string) => void,
+ *   named: {toAdd: string[], specs: string[]}}}
  */
 function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 	if (cut !== null) {
@@ -1567,6 +1585,7 @@ function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 		return {
 			base,
 			build: (i) => buildIndex({ ...patchBuild, index: i }, base),
+			named: { toAdd: [], specs: [] },
 		};
 	}
 	const { toAdd, specs } = prepareWhole(whole, { refuseUnchanged });
@@ -1580,7 +1599,7 @@ function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 	} catch (e) {
 		fail(`${caught(e).message}. Nothing written.`, 2);
 	}
-	return { base, build };
+	return { base, build, named: { toAdd, specs } };
 }
 
 function main() {
@@ -1599,6 +1618,7 @@ function main() {
 	if (patch !== null) commitPatch(message, patch, paths);
 
 	const { toAdd, specs } = prepareWhole(paths, { refuseUnchanged: true });
+	recordNewFiles({ toAdd, specs });
 
 	const stampEnv = preLockRun(sweptRunFiles, (index) =>
 		buildCommitIndex({ index, specs, toAdd }),
@@ -1619,7 +1639,6 @@ function main() {
 			);
 		}
 		markTouched();
-		recordIntentAdds(toAdd);
 	}
 
 	const r = git(

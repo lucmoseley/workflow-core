@@ -46,7 +46,7 @@
 	"scripts/claim-issue.js": "b77e437737c18176",
 	"scripts/clear-rule-latch.sh": "485368044deac09b",
 	"scripts/commit-msg-dispatch.js": "c877d74081a2fee5",
-	"scripts/commit-paths.js": "744d8b70cb92163d",
+	"scripts/commit-paths.js": "29760975300ef3c1",
 	"scripts/concision-backstop.sh": "856209bd41f1973d",
 	"scripts/cutover-main-checkout.js": "74e7be28d96be246",
 	"scripts/export-compile-cache.sh": "51cbcdef8630b606",
