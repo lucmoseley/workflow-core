@@ -175,7 +175,7 @@ Outside it: a split of a matcher or glob alternation, such as `scripts/lib/regis
 
 **Every code kind but shell and Python.** Code that splices a computed name or word into a literal shell `${…}` in a template string calls `braced` in `scripts/lib/shell-braced.mts`. A local helper of its own, or an inline `` `\${${x}}` `` or `` `$\{${x}}` ``, is the breach (#7472).
 
-Outside it: a regex that matches a `${…}`, such as `scripts/check-host-root.js`'s; a GitHub Actions `${{ … }}` expression or a JavaScript template written out as generated code, such as `scripts/lib/adopter-ci.js`'s; and a fixed `\${NAME}` escape, whose inner is no computed value.
+Outside it: a regex that matches a `${…}`, such as `scripts/check-host-root.js`'s; a GitHub Actions `${{ … }}` expression or a JavaScript template written out as generated code, such as `scripts/lib/adopter-ci.js`'s; and a fixed `\${NAME}` escape.
 
 ---
 
