@@ -714,17 +714,22 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 	});
 
 	it.each([
-		["a word", "f() { echo ( cd() { :; } ); }; f; cd /tmp", "gh="],
-		["a redirect's &", "f() { echo 2>& ( cd() { :; } ); }; f; cd /tmp", "gh="],
-		[
-			"a substitution's )",
-			"f() { x=$(:) ( cd() { :; } ); }; f; cd /tmp",
-			"gh=/tmp",
-		],
+		["a word", "f() { echo ( cd() { :; } ); }; f; cd /tmp"],
+		["a redirect's &", "f() { echo 2>& ( cd() { :; } ); }; f; cd /tmp"],
 	])(
-		"settles a ( after %s, a line bash refuses, as its segments fall (#7352)",
-		(_, lead, cwd) => {
-			expect(headCwds(`${lead}; gh x`).at(-1)).toBe(cwd);
+		"reads a ( after %s, a line bash refuses, as no subshell (#7352)",
+		(_, lead) => {
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
+		},
+	);
+
+	it.each([
+		["a substitution's )", "f() { x=$(:) ( cd() { :; } ); }; f; cd /tmp"],
+		["$$", "f() { echo $$( cd() { :; } ); }; f; cd /tmp"],
+	])(
+		"reads a ( after %s, a line bash refuses, as a subshell (#7352)",
+		(_, lead) => {
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
 		},
 	);
 

@@ -8840,11 +8840,9 @@ const COMMAND_START = new RegExp(
 	`(?:^|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
 );
 
-const SUBSTITUTION_SIGIL_END = /[$<>]$/;
-
 /** @param {string} before */
 const isSubshellOpen = (before) =>
-	SUBSTITUTION_SIGIL_END.test(before) || COMMAND_START.test(before.trimEnd());
+	SUBSTITUTION_SIGIL.test(before) || COMMAND_START.test(before.trimEnd());
 
 /**
  * @param {Parsed} parsed
