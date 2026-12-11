@@ -5,6 +5,7 @@ const { buildTickRecord } = require("./concurrency.js");
 const { neverStartedJobs } = require("./hung-jobs.js");
 const blocks = require("./refill-blocks.js");
 const synthetic = require("./refill-synthetic.js");
+const wokenParks = require("./refill-woken-parks.js");
 const { isLimitHeld, launchName } = require("./refill-block-core.js");
 const limits = require("./refill-limits.js");
 const { stepBreakers } = require("./refill-breaker.js");
@@ -398,9 +399,12 @@ function actOnLaunches(
 	io.tendClosedParks(served);
 	const tried = retireOriginals(listed, seen.io);
 	const acted = io.releaseAwayParks(
-		acts.actOnSynthetic(
-			acts.actOnIdle(acts.actOnBlocks(tried, mode, seen), mode, seen),
-			mode,
+		acts.actOnWokenParks(
+			acts.actOnSynthetic(
+				acts.actOnIdle(acts.actOnBlocks(tried, mode, seen), mode, seen),
+				mode,
+				seen,
+			),
 			seen,
 		),
 		mode,
@@ -862,6 +866,7 @@ const DRY_BLOCK_ACTS = {
  *   actOnBlocks: typeof blocks.actOnBlocks,
  *   actOnIdle: typeof blocks.actOnIdle,
  *   actOnSynthetic: typeof synthetic.actOnSynthetic,
+ *   actOnWokenParks: typeof wokenParks.actOnWokenParks,
  *   actOnLimits: typeof limits.actOnLimits,
  *   releaseEndedHolds: typeof limits.releaseEndedHolds,
  *   parkOverBudget: typeof parkOverBudget,
@@ -874,6 +879,7 @@ const LIVE_LAUNCH_ACTS = {
 	actOnBlocks: blocks.actOnBlocks,
 	actOnIdle: blocks.actOnIdle,
 	actOnSynthetic: synthetic.actOnSynthetic,
+	actOnWokenParks: wokenParks.actOnWokenParks,
 	actOnLimits: limits.actOnLimits,
 	releaseEndedHolds: limits.releaseEndedHolds,
 	parkOverBudget,
@@ -886,6 +892,7 @@ const SKIPPED_LAUNCH_ACTS = {
 	actOnBlocks: (launches) => launches,
 	actOnIdle: (launches) => launches,
 	actOnSynthetic: (launches) => launches,
+	actOnWokenParks: (launches) => launches,
 	actOnLimits: (launches, _mode, { slots }) => ({
 		launches,
 		slots,

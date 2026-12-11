@@ -121,11 +121,11 @@ const LISTING_GRACE_MS = 2 * 60 * 1000;
  * @typedef {object} BlockReads
  * @property {(l: SessionRef) => ResumeTarget} resumeTargetOf
  * @property {(root: string) => string|null} admitResume
- * @property {(l: SessionRef) => {state?: unknown, detail?: unknown}|null} jobStateOf
+ * @property {(l: SessionRef) => {state?: unknown, detail?: unknown, tempo?: unknown}|null} jobStateOf
  * @property {(l: SessionRef) => unknown[]|null} readTimeline
  * @property {(l: JobLaunch) => import("./block-cause.js").IdleReading | null} idleSince
  * @property {(l: SessionRef) => import("./block-cause.js").IdleReading | null} syntheticStopOf
- * @property {(l: SessionRef, at: number) => boolean} hasTurnedSince
+ * @property {(l: SessionRef, at: number) => boolean|null} hasTurnedSince
  * @property {(l: SessionRef, at: number) => boolean|null} hasRepliedSince
  * @property {(seat: string, jobId: string) => string|null} readJobCwd
  * @property {(root: string) => import("./parked.js").ParkMarkerRead[]|null} readParkMarkers
