@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { commitAll, freshSandbox, gitRepo } from "./lib/arbiter-testkit.ts";
+import { repoRoot } from "./lib/git.js";
 import { noop } from "./lib/noop.js";
 import { fillRunReport, takeRunReport } from "./lib/suite-handoff.js";
 import { stubLaunch } from "./lib/suite-handoff-testkit.ts";
@@ -16,7 +17,6 @@ import {
 	readFailures,
 	readMarkers,
 	recordFailure,
-	repoRoot,
 	storePath,
 } from "./lib/test-pass-marker.js";
 import { runTeardown, setup, teardown } from "./vitest-tree-watch.ts";

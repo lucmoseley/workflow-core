@@ -19,7 +19,7 @@ const { isDeferredToOwningSession } = require("./lib/queue-lander.js");
 const { queueGit } = require("./lib/queue-lander-adapters.js");
 const { readOwningSessionState } = require("./lib/queue-owning-session.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE = `usage: node ${scriptPath("start-lander.js")} [--tester <command>] [--launched-by <name>]`;

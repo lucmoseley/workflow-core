@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
+const path = require("node:path");
 const { parseErrLine, gh } = require("./lib/gh.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { parseOrExit } = require("./lib/cli-args.js");
@@ -10,7 +12,7 @@ const decision = require("./lib/delegated-decision.js");
 const { LOW_TOP } = require("./lib/close-rivals.js");
 const { fromEnv } = require("./lib/session-id.js");
 
-const USAGE = `usage: node ${scriptPath("record-delegated-decision.js")} <n> --question "<q>" --taken "<option>" --taken-figure <n>% --runner-up "<option>" --runner-up-figure <n>% --rung-rulings "<fact>|none" --rung-web "<fact>|none" --rung-subagent "<fact>|none" --still-caught yes|no (yes: top two rivals still close, or no option above ${LOW_TOP}%) --reverse "<how>"`;
+const USAGE = `usage: node ${scriptPath("record-delegated-decision.js")} <n> --question "<q>" --taken "<option>" --taken-figure <n>% --runner-up "<option>" --runner-up-figure <n>% --rung-rulings "<fact>|none" --rung-web "<fact>|none" --rung-subagent "<fact>|none" --still-caught yes|no (yes: top two rivals still close, or no option above ${LOW_TOP}%) --reverse "<how>" --governs <path[#heading]>,…|none [--supersedes R<n>] (a decision departing from a delegated register entry names it)`;
 
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
 const io = scriptIo("record-delegated-decision");
@@ -84,6 +86,8 @@ function main() {
 	try {
 		if (decision.hasEntry(file, url)) {
 			io.out(`#${n}: the ledger holds this decision already — ${file}\n`);
+			writeRegisterEntry(n, url, entry, flags);
+			payYouDecide(n);
 			return;
 		}
 		decision.appendEntry(file, {
@@ -102,6 +106,64 @@ function main() {
 		);
 	}
 	io.out(`#${n}: ledger line appended — ${file}\n`);
+	writeRegisterEntry(n, url, entry, flags);
+	payYouDecide(n);
+}
+
+/** @param {number} n */
+function payYouDecide(n) {
+	const sid = fromEnv();
+	if (!sid) return;
+	const { payDebt } = require("./lib/rulings-owed.mts");
+	if ("paid" in payDebt(sid, { cause: "delegated", issue: n }))
+		io.out(`#${n}: paid the "you decide" answer this decision records.\n`);
+}
+
+/**
+ * @param {number} n
+ * @param {string} url
+ * @param {import("./lib/delegated-decision.js").Entry} entry
+ * @param {Record<string, string | true>} flags
+ */
+function writeRegisterEntry(n, url, entry, flags) {
+	const governs = entry.governs ?? [];
+	if (governs.length === 0) return;
+	const { loadRegister } = require("./lib/rulings.mts");
+	const { worktreeRoot } = require("./lib/host-root.js");
+	const root = worktreeRoot();
+	if (loadRegister(root).entries.some((e) => e.source === url)) {
+		io.out(`#${n}: the rulings register holds this decision already.\n`);
+		return;
+	}
+	const supersedes = flags["--supersedes"];
+	const r = spawnRaw(
+		process.execPath,
+		[
+			path.join(__dirname, "record-ruling.mts"),
+			String(n),
+			"--delegated",
+			url,
+			"--statement",
+			entry.taken.option,
+			"--governs",
+			governs.join(","),
+			...(typeof supersedes === "string"
+				? ["--supersedes", supersedes, "--build-ticket", String(n)]
+				: []),
+		],
+		{
+			cwd: root,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+			timeout: NO_TIMEOUT,
+		},
+	);
+	io.out(r.stdout);
+	if (r.status !== 0)
+		io.fail(
+			`HALF DONE: the comment and ledger line are written (${url}), but the rulings-register entry for the paths it governs was not:\n${r.error ? `${r.error.message}\n` : ""}${r.stderr}Re-run the same command to write it.`,
+			1,
+		);
 }
 
 main();

@@ -10,7 +10,7 @@ const {
 	TYPECHECK_WAIT_MS,
 } = require("./lib/after-commit-notice-host.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
-const { repoRoot } = require("./lib/test-pass-marker.js");
+const { repoRoot } = require("./lib/git.js");
 const { envNumber } = require("./lib/env-number.mts");
 
 const RED_PREFIX = ".typecheck-owed-nagged-";
