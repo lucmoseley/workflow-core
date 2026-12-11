@@ -59,7 +59,7 @@ def heredocs(cmd):
 def _lexed(cmd):
     lexer = _Lexer(cmd)
     try:
-        lexer.parse(0, inner=False)
+        lexer.parse(0, closer=None)
     except _UnterminatedError as error:
         expected(error, "an unterminated quote or substitution runs no command")
         return None
@@ -139,7 +139,7 @@ class _Lexer:
         self.delims = []
         self.bodies = []
 
-    def parse(self, i, *, inner):
+    def parse(self, i, *, closer):
         cmd = self.cmd
         words, word = [], None
 
@@ -164,7 +164,7 @@ class _Lexer:
             elif ch == "\n":
                 end_command()
                 i = self.past_heredocs(i + 1)
-            elif ch == ")" and inner:
+            elif ch == closer:
                 end_command()
                 return i + 1
             elif cmd.startswith("((", i) and word is None:
@@ -207,13 +207,13 @@ class _Lexer:
             elif cmd.startswith("$'", i):
                 text, i = self.ansi_quoted(i + 2)
                 word = (word or "") + text
-            elif ch == "$" and (j := self.expansion_end(i)) is not None:
+            elif (j := self.expansion_end(i)) is not None:
                 word = (word or "") + self.without_bodies(i, j)
                 i = j
             else:
                 word = (word or "") + ch
                 i += 1
-        if inner:
+        if closer:
             raise _UnterminatedError
         end_command()
         return i
@@ -229,7 +229,7 @@ class _Lexer:
                 if nxt != "\n":
                     text.append(nxt if nxt in '$`"\\' else ch + nxt)
                 i += 2
-            elif ch == "$" and (j := self.expansion_end(i)) is not None:
+            elif (j := self.expansion_end(i)) is not None:
                 text.append(self.without_bodies(i, j))
                 i = j
             else:
@@ -257,13 +257,19 @@ class _Lexer:
         if cmd.startswith("$((", i):
             return self.arith_end(i + 3)
         if cmd.startswith("$(", i):
-            return self.parse(i + 2, inner=True)
+            return self.parse(i + 2, closer=")")
+        if cmd.startswith("`", i):
+            return self.parse(i + 1, closer="`")
         if cmd.startswith("${", i):
-            depth, j = 1, i + 2
-            while j < len(cmd) and depth:
-                depth += {"{": 1, "}": -1}.get(cmd[j], 0)
-                j += 1
-            return j
+            j = i + 2
+            while j < len(cmd) and cmd[j] != "}":
+                if cmd[j] == "\\":
+                    j += 2
+                elif (k := self.expansion_end(j)) is not None:
+                    j = k
+                else:
+                    j += 1
+            return min(j + 1, len(cmd))
         return None
 
     def arith_end(self, i):

@@ -1,12 +1,12 @@
 const { CITATION_REPO, exemptMarker } = require("./exempt-markers.js");
 const { parseBareCitations, replaceCitations } = require("./cited-issues.js");
+const { fencedLines } = require("./markdown-fence.mts");
 
 const JS_COMMENT_LINE = /^\s*(\/\/|\/?\*)/;
 const JS_TS_FILE = /\.[cm]?[jt]sx?$/;
 const HASH_COMMENT_LINE = /^\s*#/;
 const QUOTE_OPEN = /"""|[`"“]/g;
 const TRIPLE_QUOTE = /"""|'''/g;
-const FENCE = /^\s*(```|~~~)/;
 const HUSKY_HOOK = /^\.husky\/[^/.]+$/;
 const EXEMPT = exemptMarker("bare-citation");
 // measured ~95 issues a day, #5356
@@ -219,13 +219,11 @@ function qualifyProse(body) {
  */
 function qualifyLines(body, citable, { fences, code }) {
 	let inSpan = false;
-	let inFence = false;
 	const lines = body.split("\n");
+	const fenced = fences ? fencedLines(lines) : [];
 	return lines
 		.map((line, i) => {
-			const fence = fences && FENCE.test(line);
-			if (fence) inFence = !inFence;
-			if (inFence || fence || !citable(line, i) || !line.trim()) {
+			if (fenced[i] || !citable(line, i) || !line.trim()) {
 				inSpan = false;
 				return code && !citable(line, i)
 					? code(line, lines[i - 1] ?? "")

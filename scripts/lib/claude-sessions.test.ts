@@ -4,13 +4,8 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-	countSessions,
-	readProcCwd,
-	sessionsOff,
-	sparePairs,
-} from "./claude-sessions.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sessionsOff, sparePairs } from "./claude-sessions.js";
 import { GIT_TIMEOUT_MS } from "./git.js";
 import { writeCwd } from "./proc-fake.ts";
 import { writePsStub } from "./ps-stub.ts";
@@ -47,10 +42,14 @@ function countSh(rows: string[], column?: number, root = proc): string {
 	).trim();
 }
 
-const countJs = (rows: string[]): string =>
-	String(
-		countSessions(`${rows.join("\n")}\n`, (pid) => readProcCwd(pid, proc)),
-	);
+const countJs = (rows: string[]): string => {
+	vi.stubEnv("WFC_PROC", proc);
+	try {
+		return String(sessionsOff(writePsStub(dir, rows), GIT_TIMEOUT_MS));
+	} finally {
+		vi.unstubAllEnvs();
+	}
+};
 
 const host = (pid: number, sock: string) =>
 	`${pid} 1 claude bg-pty-host --bg-pty-host ${spareDir}/${sock}.pty.sock 200 50`;
@@ -59,7 +58,7 @@ const child = (pid: number, ppid: number, sock: string) =>
 
 describe.each([
 	["wfc_session_count", countSh],
-	["countSessions", countJs],
+	["sessionsOff", countJs],
 ])("%s", (_name, count) => {
 	it("leaves out a host whose bg-spare still sits in its claim socket's directory (#1798)", () => {
 		const rows = [host(10, "a"), child(999_999, 10, "a")];
@@ -88,6 +87,7 @@ describe.each([
 				"2 0 C:\\Users\\u\\claude.exe bg-pty-host --job b",
 				"3 0 claude agents --json",
 				"4 0 /bin/bash -c ps -eo args= | grep bg-pty-host",
+				"5 0 vim bg-pty-host",
 			]),
 		).toBe("2");
 	});
@@ -98,16 +98,6 @@ describe.each([
 });
 
 describe("sessionsOff", () => {
-	it("counts the Claude hosts off the ps it is given, under its caller's timeout (#1305)", () => {
-		const ps = writePsStub(dir, [
-			"1 0 /home/u/.local/share/claude/versions/2.1.234 bg-pty-host --job a",
-			"2 0 C:\\Users\\u\\claude.exe bg-pty-host --job b",
-			"3 2 claude bg-spare",
-			"4 0 vim bg-pty-host",
-		]);
-		expect(sessionsOff(ps, GIT_TIMEOUT_MS)).toBe(2);
-	});
-
 	it("answers null where the ps fails or is absent", () => {
 		const ps = writePsStub(dir, [], { name: "ps-failing", fails: true });
 		expect(sessionsOff(ps, GIT_TIMEOUT_MS)).toBeNull();

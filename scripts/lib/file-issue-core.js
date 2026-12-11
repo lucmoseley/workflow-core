@@ -66,10 +66,11 @@ const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { buildCauseLine } = require("./cause-line.js");
 const { SHA_RE } = require("./git.js");
+const { checkRulingsFiling } = require("./rulings-filing.js");
 
 const HUMAN_LABEL = takesLabel("human");
 
-const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
+const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]] [--rulings-read <digest>]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
 
 /** @type {import("./cli-args.js").CliSpec} */
 const SPEC = {
@@ -88,6 +89,7 @@ const SPEC = {
 		"--no-fault": "boolean",
 		"--caused-by": "list",
 		"--check": "list",
+		"--rulings-read": "value",
 	},
 };
 
@@ -102,6 +104,8 @@ const SPEC = {
  * @property {(rev: string) => ReturnType<typeof import("./commit-sha.js").readCommit>} readCommit
  * @property {() => number} now
  * @property {(session: string) => import("./family-brake.mts").SessionCalls | null} readSession
+ * @property {import("./rulings-filing.js").RulingsPorts["readRulings"]} readRulings
+ * @property {import("./rulings-filing.js").RulingsPorts["fileRuleReview"]} fileRuleReview
  */
 
 /** @typedef {{stop: number}} Stop */
@@ -148,7 +152,7 @@ function buildStreams() {
  * @typedef {{title?: string, labels: string[], parent?: number,
  *   standalone?: string, bodyFile?: string, assignSelf: boolean,
  *   distinct: Set<number>, sizeChecked: Set<number>, origin?: string,
- *   signatureFile?: string, noFault: boolean}} Opts
+ *   signatureFile?: string, noFault: boolean, rulingsRead?: string}} Opts
  */
 
 class FileIssueCrash extends Error {
@@ -240,6 +244,7 @@ function readOpts(io, { flags, lists }) {
 		standalone: flagValue(flags, "--standalone"),
 		bodyFile: flagValue(flags, "--body-file"),
 		assignSelf: flags["--assign-self"] === true,
+		rulingsRead: flagValue(flags, "--rulings-read"),
 		distinct,
 		sizeChecked,
 	};
@@ -434,6 +439,7 @@ function checkFiling(io, ports, parsed) {
 		labels: opts.labels,
 		body,
 		title: /** @type {string} */ (opts.title),
+		rulingsRead: opts.rulingsRead,
 	});
 	if (bodyStop) return bodyStop;
 	const declared = checkSignatureFile(io, opts.signatureFile);
@@ -612,10 +618,11 @@ function logSignature(io, pending, issue) {
 /**
  * @param {Streams} io
  * @param {FileIssuePorts} ports
- * @param {{repo: string, labels: string[], body: string, title: string}} filing
+ * @param {{repo: string, labels: string[], body: string, title: string,
+ *   rulingsRead?: string}} filing
  * @returns {Stop | null}
  */
-function checkBody(io, ports, { repo, labels, body, title }) {
+function checkBody(io, ports, { repo, labels, body, title, rulingsRead }) {
 	if (labels.includes(HUMAN_LABEL))
 		io.raw(`${readRuleText("founder-deliverable")}\n\n`);
 	const takes = takesRefusal(labels, body);
@@ -637,7 +644,20 @@ function checkBody(io, ports, { repo, labels, body, title }) {
 	for (const w of checks.warnings) io.warn(w);
 	if (checks.refusals.length > 0)
 		return io.fail(`Nothing filed: ${checks.refusals.join(" ")}`, 2);
-	return null;
+	return checkRulings(io, ports, { labels, body, readDigest: rulingsRead });
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {{labels: string[], body: string, readDigest?: string}} filing
+ * @returns {Stop | null}
+ */
+function checkRulings(io, ports, filing) {
+	const { refusal, said, warnings } = checkRulingsFiling(filing, ports);
+	if (said) io.raw(said);
+	for (const w of warnings) io.warn(w);
+	return refusal ? io.fail(`${refusal}\nNothing filed.`, 2) : null;
 }
 
 /**
