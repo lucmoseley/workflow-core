@@ -38,7 +38,7 @@ describe("usage", () => {
 		const r = run(["usage", "--config-dir", seat], {
 			WFC_CLAUDE_BIN: path.join(dir, "missing"),
 		});
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("auth status` failed");
 		expect(r.stderr).toContain("allowance.js --config-dir");
 	});

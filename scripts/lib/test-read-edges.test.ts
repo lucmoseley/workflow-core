@@ -1529,6 +1529,11 @@ describe("buildManifest's unseen read sites (#1881)", () => {
 		expect(sitesOf(body)).toEqual([]);
 	});
 
+	it("reports nothing for an it.each over Object.entries of a literal-keyed object the literal pass reads (#7583)", () => {
+		const body = `${anchored}const O = { "${DOC}": 1 };\nit.each(Object.entries(O))("%s", (f, n) => {\n\tfs.readFileSync(path.join(ROOT, f));\n});`;
+		expect(sitesOf(body)).toEqual([]);
+	});
+
 	it("reports nothing for a loop's destructured cell of literal rows the literal pass reads (#7583)", () => {
 		const body = `${anchored}for (const [n, f] of [[1, "${DOC}"]]) fs.readFileSync(path.join(ROOT, f));`;
 		expect(sitesOf(body)).toEqual([]);
@@ -1537,6 +1542,7 @@ describe("buildManifest's unseen read sites (#1881)", () => {
 	it.each([
 		["a computed key", "const O = { [name]: 1 };"],
 		["a spread entry", "const O = { ...name };"],
+		["a quoted key no literal read takes", 'const O = { "a\\\\b": 1 };'],
 		["a reassigned object", `let O = { "${DOC}": 1 };\nO = pick();`],
 	])(
 		"reports destructured Object.entries keys of an object holding %s (#7583)",

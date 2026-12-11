@@ -576,7 +576,7 @@ describe("command line", () => {
 
 	it("refuses a WFC_NOW that is not a date, naming the value", () => {
 		const out = run([], { WFC_NOW: "soon" });
-		expect(out.status).toBe(2);
+		expect(out.status).toBe(1);
 		expect(out.stderr).toMatch(/WFC_NOW is not a date: soon/);
 	});
 

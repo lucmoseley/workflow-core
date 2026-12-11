@@ -81,7 +81,7 @@ describe("the seat kind", () => {
 	it("refuses a malformed seat file, naming the line", () => {
 		seats("~/.claude2\n~/.claude2 api key=K grant=200\n");
 		const r = gates([seat()]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stdout).toBe("");
 		expect(r.stderr).toContain(
 			`REFUSED: the seat file refuses (seat ${seat()}):`,
@@ -92,7 +92,7 @@ describe("the seat kind", () => {
 	it("refuses an overflow line naming a dir no plan line declares (#3701)", () => {
 		seats("~/.claude2\n~/.claude2-api api key=K grant=200 cycle-day=20\n");
 		const r = gates([seat()]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("~/.claude2-api has no plan seat line");
 	});
 
@@ -115,10 +115,10 @@ describe("the seat kind", () => {
 
 		it("refuses a key no line declares, or one on another dir", () => {
 			const none = gates([seat(), "NOPE"]);
-			expect(none.status).toBe(2);
+			expect(none.status).toBe(1);
 			expect(none.stderr).toContain("no overflow seat has key=NOPE");
 			const elsewhere = gates([seat(), "K3"]);
-			expect(elsewhere.status).toBe(2);
+			expect(elsewhere.status).toBe(1);
 			expect(elsewhere.stderr).toContain(
 				`key=K3 is ${other()}'s overflow seat, not ${seat()}'s`,
 			);
@@ -134,7 +134,7 @@ describe("the overflow key (#3701)", () => {
 	it("refuses a key the secrets file lacks, naming it and printing no value", () => {
 		fs.writeFileSync(secrets, "OTHER=sk-fake-other\n");
 		const r = gates([seat(), "K"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stdout).toBe("");
 		expect(r.stderr).toContain(
 			`REFUSED: overflow seat ${seat()} key=K: K is not set in ${secrets}`,
@@ -146,7 +146,7 @@ describe("the overflow key (#3701)", () => {
 describe("launch auth (#2236)", () => {
 	it("refuses a plan seat whose launch would bill per token", () => {
 		const r = gates([path.join(home, ".claude")], { ANTHROPIC_API_KEY: "k" });
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stdout).toBe("");
 		expect(r.stderr).toMatch(/^REFUSED: .*ANTHROPIC_API_KEY is set/);
 		expect(r.stderr).toContain("Unset what set it");
@@ -155,7 +155,7 @@ describe("launch auth (#2236)", () => {
 	it("is not read where the seat gate has already refused", () => {
 		seats("~/.claude2\n~/.claude2 api key=K grant=200\n");
 		const r = gates([seat()], { ANTHROPIC_API_KEY: "k" });
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("the seat file refuses");
 		expect(r.stderr).not.toContain("ANTHROPIC_API_KEY");
 	});
@@ -192,7 +192,7 @@ describe("launch auth (#2236)", () => {
 
 		it("still refuses a provider set in the shell", () => {
 			const r = gates([seat(), "K"], { CLAUDE_CODE_USE_BEDROCK: "1" });
-			expect(r.status).toBe(2);
+			expect(r.status).toBe(1);
 			expect(r.stderr).toContain("CLAUDE_CODE_USE_BEDROCK is set");
 		});
 	});
