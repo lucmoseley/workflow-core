@@ -8,6 +8,7 @@
 - monitoring-and-alerting: detecting that a scheduled job, failover or alerting path failed, and how and when a person is told: heartbeats and dead-man switches, alert routing and severity, alert fatigue, and testing the alert path.
 - crash-and-os-incident-diagnosis: reading why a machine crashed, hung or reset: bug checks and crash-dump analysis, event-log and trace forensics, hardware-watchdog and unclean-shutdown resets, and pinning a cause across repeated incidents.
 - ci-and-repo-quality-gates: linters, pre-commit/CI gates, repo health checks, coding-standards enforcement.
+- git-repository-integrity: checking and repairing a git object store: reading fsck output, stale commit-graphs, gc, prune and maintenance safety, shared object stores, and recovering missing objects.
 - dependency-and-release-management: npm/pip dependencies, plugin packaging, version pins, releases.
 - code-refactoring-and-architecture: restructuring code, module design, software architecture.
 - code-review-process: how code review is run, review agents and checklists.

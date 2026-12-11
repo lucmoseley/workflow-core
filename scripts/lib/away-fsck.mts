@@ -17,7 +17,7 @@ interface FsckRun {
 	out: string;
 }
 
-export type Recheck =
+type Recheck =
 	| { kind: "none" }
 	| { kind: "unrun"; named: string[] }
 	| { kind: "ran"; missing: string[] };
