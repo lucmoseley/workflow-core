@@ -2,15 +2,23 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { noop } from "./noop.js";
+import { braced } from "./shell-braced.mts";
 import type { Command } from "./shell-parse.js";
 import { asWritten, parseCommand, walkCommands } from "./shell-parse.js";
-import { buildPorts, walkMap } from "./shell-parse-testkit.ts";
+import { buildPorts, replayPorts, walkMap } from "./shell-parse-testkit.ts";
 import { literal } from "./shell-words.js";
 
 const head = (c: Command) => literal(c.words[0] ?? "", c.spans).text;
 const descend = { descend: {} };
+// guess: 2^11 calls pass REPLAY_STEPS' 2000 steps, #7756
+const PAST_REPLAY_BUDGET = 11;
 const settled = (c: Command, at: number) =>
 	c.settleWord(c.words[at] ?? "") ?? null;
+const nestedGh = (command: string) =>
+	walkMap(command, (c) => c, descend)
+		.filter((c) => c.nest !== null && head(c) === "gh")
+		.map((c) => [settled(c, 0), settled(c, 1)].join(" "))
+		.filter((gh, at, all) => all.indexOf(gh) === at);
 
 describe("the walk descends into the scripts a command runs (#7344)", () => {
 	it.each([
@@ -21,6 +29,16 @@ describe("the walk descends into the scripts a command runs (#7344)", () => {
 		["bash -c \"bash -c 'gh x'\""],
 		["bash <<IN\ngh x\nIN"],
 		["bash -c 'eval \"gh x\"'"],
+		["echo 'gh x' | bash"],
+		["echo -n gh x | /bin/sh"],
+		["cat <<<'gh x' | bash"],
+		["eval gh x"],
+		["eval -- gh x"],
+		["builtin eval 'gh x'"],
+		["git status && eval 'gh x'"],
+		["eval \"eval 'gh x'\""],
+		["e=eval; $e 'gh x'"],
+		["watch 'gh x'"],
 	])(
 		"hands the visitor %j's inner gh, tagged with its outermost command",
 		(command) => {
@@ -35,6 +53,120 @@ describe("the walk descends into the scripts a command runs (#7344)", () => {
 					literal(c.nest?.outer.words[0] ?? "", c.spans).text,
 				);
 			}
+		},
+	);
+
+	it.each([
+		['echo "$X" | bash'],
+		["echo -e 'gh\\x20x' | bash"],
+		["echo 'gh x' >f | bash"],
+		["echo() { :; }; echo 'gh x' | bash"],
+		["cat() { :; }; cat <<<'gh x' | bash"],
+	])(
+		"reports %j's piped script, whose text echo leaves unknown, as unread, where echo 'gh x' | bash is read (#7756)",
+		(command) => {
+			const onUnread = vi.fn();
+			const heads = walkMap(command, head, { descend: { onUnread } });
+			expect(onUnread).toHaveBeenCalledOnce();
+			expect(heads).not.toContain("gh");
+		},
+	);
+
+	it("replays a loop inside a descended script on an everyPass walk (#7756)", () => {
+		const settles = (everyPass: boolean) =>
+			walkMap(
+				"eval 'x=A; for i in 1 2; do export $x=1; x=B; done'",
+				(c) => c.words.map((w) => c.settleWord(w)),
+				{ ...replayPorts(everyPass), ...descend },
+			).flat();
+		expect(settles(true)).toContain("B=1");
+		expect(settles(false)).not.toContain("B=1");
+	});
+
+	it.each([
+		[PAST_REPLAY_BUDGET, 1],
+		[3, 0],
+	])(
+		"reports a replay budget spent inside a descended script, %i doublings deep, %i time(s) (#7756)",
+		(depth, spent) => {
+			const defs = Array.from(
+				{ length: depth },
+				(_, n) => `f${n + 1}() { f${n}; f${n}; }`,
+			);
+			const onSpent = vi.fn();
+			walkMap(`bash -c 'f0() { :; }; ${defs.join("; ")}; f${depth}'`, head, {
+				everyPass: { onSpent },
+				...descend,
+			});
+			expect(onSpent).toHaveBeenCalledTimes(spent);
+		},
+	);
+
+	it("hands an echo-fed shell echo's text, not the enclosing stdin (#7756)", () => {
+		expect(nestedGh("bash -c \"echo | bash\" <<<'gh x'")).toEqual([]);
+	});
+
+	it.each([
+		['X=gh; eval "$X x"', "#6828"],
+		["X=gh eval '$X x'", "#6828"],
+		[`x="gh x"; eval '$x'`, "#6828"],
+		[`x="gh x"; eval 'eval "$x"'`, "#6828"],
+		[`x="gh x" eval '$x'`, "#6828"],
+		[`x="gh y"; x=gh z=$x eval '$z x'`, "#6828"],
+		[`x="gh y"; eval 'x="gh x"; $x'`, "#6828"],
+		[`x=1; eval 'x="gh x"; $x'`, "#6828"],
+		[`a=(gh x); eval '"${braced("a[@]")}"'`, "#6828"],
+		[`a=(1); eval 'a=(gh x); "${braced("a[@]")}"'`, "#6828"],
+		[`x=$(date); eval 'x="gh x"; $x'`, "#6828"],
+		[`x="gh y"; eval "x=\\"gh x\\"; \\$x"`, "#6828"],
+		[`x="gh y"; eval 'eval "x=\\"gh x\\"; \\$x"'`, "#6828"],
+		[`x='$y'; y="gh x"; eval $x`, "#6852"],
+		[`x='a;gh x'; eval $x`, "#6852"],
+		[`x='$(gh x)'; eval echo $x`, "#6852"],
+		[`x='y=gh; $y x'; eval "$x"`, "#6852"],
+		[`x='y=gh; $y x'; eval $x`, "#6852"],
+		[`x='a;gh x'; bash -c "$x"`, "#6852"],
+		[`x='a;gh x'; bash -c "echo $x"`, "#6852"],
+		[`bash -c "x=gh; \\$x x"`, "#6840"],
+		[`bash -c 'bash -c "x=\\"gh x\\"; \\$x"'`, "#6840"],
+		["bash <<'OUT'\nx='gh x'; $x\nOUT", "#6840"],
+		[`flock /l -c 'x="gh x"; $x'`, "#6840"],
+		["S=gh bash -c '$S x'", "#7038"],
+		[`export S=gh; bash -c '$S x '"$1"`, "#7038"],
+		["export e=gh; bash <<<'$e x'", "#7038"],
+		["e=gh bash -c '$e x'", "#7038"],
+		["env e=gh bash -c '$e x'", "#7038"],
+		["env -i e=gh bash -c '$e x'", "#7038"],
+		["export e=gh; echo e; bash -c '$e x'", "#7038"],
+		["export e=gh; bash -c '$e x e'", "#7038"],
+		["export e=gh; eval true; bash -c '$e x'", "#7038"],
+		["export e=gh; bash -c '$e x'; source /dev/null", "#7038"],
+		["export e=gh; bash -c '$e x; . /dev/null'", "#7038"],
+		["x=gh; e=$x bash -c '$e x'", "#7038"],
+		["A=gh B=$A bash -c '$B x'", "#7038"],
+		[`export S="gh x"; bash -c 'e=eval; $e "$S"'`, "#7038"],
+		[`export S="gh x"; echo S; bash -c 'e=eval; $e "$S"'`, "#7038"],
+		["export R=x; bash -c 'bash -c \"gh \\$R\"'", "#7345"],
+		["export R=x; bash -c 'eval \"gh \\$R\"'", "#7345"],
+	])(
+		"hands the visitor %j's inner gh, read from the scope its launch gives (%s)",
+		(command) => {
+			expect(nestedGh(command)).toEqual(["gh x"]);
+		},
+	);
+
+	it.each([
+		["export e=gh; env -i bash -c '$e x'"],
+		["export e=gh; env -u e bash -c '$e x'"],
+		["e=gh env -i bash -c '$e x'"],
+		["export e=gh; exec -c bash -c '$e x'"],
+		["env A=gh B=$A bash -c '$B x'"],
+		["A=gh env B=$A bash -c '$B x'"],
+		["export _=gh; bash -c '$_ x'"],
+	])(
+		"leaves %j's script head unsettled, its launch not passing the variable (#7038)",
+		(command) => {
+			expect(nestedGh(command)).toEqual([]);
 		},
 	);
 
@@ -132,14 +264,24 @@ describe("the walk descends into the scripts a command runs (#7344)", () => {
 		expect(onUnread).toHaveBeenCalledOnce();
 	});
 
-	it("enters a -c script in the directory its launch runs from", () => {
-		const cwds = walkMap("cd /a && bash -c 'cd b; gh x'", (c) => c, {
+	it.each([
+		["bash -c 'cd b; gh x'", "/a/b", "#7344"],
+		["flock /l -c 'cd b; gh x'", "/a/b", "#5067"],
+		["flock /l -c 'cd /c; cd /d; gh x'", "/d", "#5067"],
+		['eval "cd b; gh x $y"', "/a/b", "#6998"],
+		["eval 'cd b; gh x $y'", "/a/b", "#6998"],
+		['eval "d=b; cd \\$d; gh x $y"', "/a/b", "#6998"],
+		['eval "cd $y; cd /c; gh x"', "/c", "#6998"],
+		['eval cd b ";" gh x $y', "/a/b", "#6998"],
+		['D="b; gh"; eval "cd $D x $y"', "/a/b", "#6998"],
+	])("enters %j's script in the directory it moves to (%s)", (command, cwd) => {
+		const cwds = walkMap(`cd /a; ${command}`, (c) => c, {
 			...buildPorts({ isDir: () => true }),
 			...descend,
 		})
 			.filter((c) => head(c) === "gh")
 			.map((c) => c.cwd);
-		expect(cwds).toEqual(["/a/b"]);
+		expect(cwds).toEqual([cwd]);
 	});
 
 	it.each([
