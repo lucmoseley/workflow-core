@@ -586,14 +586,40 @@ describe("dirname-path edges (#6488)", () => {
 });
 
 describe("root-file edges (#7479)", () => {
-	it("reads each top-level file a module joins onto a root from literals alone", () => {
+	it("reads each file a module joins onto a root from literals alone, nested ones included (#7592)", () => {
 		expect(
 			targets(
 				"scripts/lib/x.js",
-				'path.join(root, "package.json");\npath.resolve(ctx.root, "tsconfig.json");\npath.join(pluginRoot, ".claude-plugin", "plugin.json");\npath.join(root, name);\npath.join(rootDir, "ruff.toml");\npath.join(dir, "x.json");\npath.join(REPO_ROOT, "biome.json");\n',
+				'path.join(root, "package.json");\npath.resolve(ctx.root, "tsconfig.json");\npath.join(pluginRoot, ".claude-plugin", "plugin.json");\npath.join(root, "docs/doc-map.md");\npath.join(root, name);\npath.join(rootDir, "ruff.toml");\npath.join(dir, "x.json");\npath.join(REPO_ROOT, "biome.json");\n',
 				"root-file",
 			),
-		).toEqual(["biome.json", "package.json", "tsconfig.json"]);
+		).toEqual([
+			".claude-plugin/plugin.json",
+			"biome.json",
+			"docs/doc-map.md",
+			"package.json",
+			"tsconfig.json",
+		]);
+	});
+
+	it("reads a literal joined onto process.cwd(), or handed to readAt with a root or to a tree's read (#7592)", () => {
+		expect(
+			targets(
+				"scripts/lib/x.js",
+				'path.join(process.cwd(), "package.json");\nreadAt(root, ".claude", "settings.json");\nreadAt(snap, "x.json");\ntree().read("pyproject.toml");\nview.read(name);\n',
+				"root-file",
+			),
+		).toEqual([".claude/settings.json", "package.json", "pyproject.toml"]);
+	});
+
+	it("drops a root-relative literal that climbs out of the tree (#7592)", () => {
+		expect(
+			targets(
+				"scripts/lib/x.js",
+				'path.join(root, "..", "up.json");\ntree().read("../up.json");\n',
+				"root-file",
+			),
+		).toEqual([]);
 	});
 
 	it("takes any root-named identifier for the tree's root, over-reaching rather than missing a read", () => {
