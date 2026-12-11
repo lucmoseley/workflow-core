@@ -4,12 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	readChromeLaunches,
-	untilLauncherExits,
-	writeFakeChrome,
-} from "./chrome-fake.ts";
+import { readChromeLaunches, writeFakeChrome } from "./chrome-fake.ts";
 import { wakeChromeProfile } from "./chrome-profile.js";
+import { exitCodeOf } from "./process-fixture.ts";
 
 const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");
 
@@ -48,7 +45,7 @@ const libProfile = async (
 	const why = await wakeChromeProfile(seat, {
 		usersDir: users,
 		chromeExe: writeFakeChrome(dir, 3),
-		pairWait: untilLauncherExits,
+		pairWait: exitCodeOf,
 	});
 	const [launch, ...more] = readChromeLaunches(dir);
 	if (launch === undefined) {

@@ -4,12 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	readChromeLaunches,
-	untilLauncherExits,
-	writeFakeChrome,
-} from "./chrome-fake.ts";
+import { readChromeLaunches, writeFakeChrome } from "./chrome-fake.ts";
 import { wakeChromeProfile } from "./chrome-profile.js";
+import { exitCodeOf } from "./process-fixture.ts";
 
 let dir = "";
 let users = "";
@@ -19,7 +16,7 @@ let exe = "";
 let pairWaitsDone = 0;
 
 const countedPairWait = async (child: ChildProcess) => {
-	await untilLauncherExits(child);
+	await exitCodeOf(child);
 	pairWaitsDone += 1;
 };
 
@@ -106,7 +103,7 @@ describe("wakeChromeProfile", () => {
 			await wakeChromeProfile(seat, {
 				...buildDeps(),
 				pairWait: async (child) => {
-					await untilLauncherExits(child);
+					await exitCodeOf(child);
 					throw new Error("boom");
 				},
 			}),
