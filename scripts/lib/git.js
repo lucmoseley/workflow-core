@@ -1,4 +1,4 @@
-const { execFile, execFileSync, spawnSync } = require("node:child_process");
+const { execFile, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { fileURLToPath } = require("node:url");
@@ -27,6 +27,18 @@ function stdoutOrThrow(r, argv) {
 		);
 	}
 	return r.stdout;
+}
+
+/**
+ * @param {import("node:child_process").SpawnSyncReturns<string | Buffer>} r
+ * @param {readonly string[]} argv
+ * @param {import("node:child_process").ExecFileSyncOptions} opts
+ * @returns {string | Buffer}
+ */
+function execSyncAnswer(r, argv, opts) {
+	if (opts.stdio === undefined && r.stderr?.length)
+		require("./write-fd.js").writeFd(2, r.stderr.toString());
+	return stdoutOrThrow(r, argv);
 }
 
 const GIT_REDIRECTS = ["GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE"];
@@ -158,10 +170,7 @@ const gitSpawnOptions = (opts, args) => {
  * @returns {string | Buffer}
  */
 function execGit(args, opts = {}) {
-	const read = spawnGitSync(args, opts);
-	if (opts.stdio === undefined && read.stderr?.length)
-		require("./write-fd.js").writeFd(2, read.stderr.toString());
-	return stdoutOrThrow(read, [gitBinary(), ...args]);
+	return execSyncAnswer(spawnGitSync(args, opts), [gitBinary(), ...args], opts);
 }
 
 /**
@@ -187,7 +196,13 @@ const consultGitMemo = (args, opts) =>
 function execProgram(file, args, opts) {
 	if (file === gitBinary()) return execGit(args, opts);
 	dropKeptReads();
-	return execFileSync(file, args, { maxBuffer: CHILD_MAX_BUFFER, ...opts });
+	return execSyncAnswer(
+		withoutLateEpipe(
+			spawnSync(file, args, { maxBuffer: CHILD_MAX_BUFFER, ...opts }),
+		),
+		[file, ...args],
+		opts,
+	);
 }
 
 /**
