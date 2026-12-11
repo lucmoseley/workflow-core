@@ -27,6 +27,7 @@ const { relativeUnder } = require("./is-under.mts");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { short } = require("./lander-git.js");
+const { settleRulingsConflicts } = require("./rulings-merge.mts");
 const { runStartLander } = require("./lander-start.js");
 const {
 	ownQueueRef,
@@ -200,7 +201,10 @@ function isMerging(dir) {
 function mergeMain(dir, review) {
 	const rev = review === null ? VERIFIED_REF : readMainCommit(dir, review.at);
 	const named = review === null ? VERIFIED_REF : short(rev);
-	if (gitShown(["merge", "--no-commit", "--no-ff", rev], dir).ok) {
+	if (
+		gitShown(["merge", "--no-commit", "--no-ff", rev], dir).ok ||
+		settledRulings(dir)
+	) {
 		if (review !== null) reanchorMerge(dir, review.guards);
 		if (gitShown(["commit", "--no-edit"], dir).ok) return;
 	}
@@ -214,6 +218,24 @@ function mergeMain(dir, review) {
 			? `merging ${named} conflicts in ${conflicted.split("\n").join(", ")} — resolve them and \`git commit\` (it runs the pre-commit gates), or \`git merge --abort\`, then land again`
 			: `the merge of ${named} was refused, its output above — fix the finding and \`git commit\` (it runs the same gates), or \`git merge --abort\`, then land again`,
 	);
+}
+
+/**
+ * @param {string} dir
+ * @returns {boolean}
+ */
+// #7822
+function settledRulings(dir) {
+	if (!isMerging(dir)) return false;
+	const files = git(["diff", "--name-only", "--diff-filter=U"], dir)
+		.split("\n")
+		.filter(Boolean);
+	if (files.length === 0) return false;
+	const tree = {
+		root: dir,
+		git: (/** @type {string[]} */ args) => git(args, dir),
+	};
+	return settleRulingsConflicts(tree, files, "theirs").length === 0;
 }
 
 /**

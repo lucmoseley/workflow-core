@@ -271,7 +271,7 @@ describe("the paths a decision governs (#7737)", () => {
 		);
 		expect(readRegister()).toEqual([
 			expect.objectContaining({
-				id: "R1",
+				id: "R534-1",
 				kind: "delegated",
 				class: "evidence",
 				statement: "(A) key on repo and issue",
@@ -282,7 +282,7 @@ describe("the paths a decision governs (#7737)", () => {
 			}),
 		]);
 		expect(gitIn("log", "-1", "--format=%s").stdout.trim()).toBe(
-			"Record R1 in the rulings register (#534)",
+			"Record R534-1 in the rulings register (#534)",
 		);
 		const again = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
 		expect(again.status).toBe(0);

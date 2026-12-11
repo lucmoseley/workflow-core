@@ -13,6 +13,7 @@ import {
 } from "./lib/pretool-guard-testkit.ts";
 import { exitCodeOf } from "./lib/process-fixture.ts";
 import { escapeRe } from "./lib/regex-group.mts";
+import { buildEntry } from "./lib/rulings-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	breakCanaryPath,
@@ -1003,6 +1004,27 @@ it("refuses a --review land naming no guard, a guard without --review, a sha off
 	);
 	for (const r of [off, notCommit, holds]) expect(r.status).toBe(1);
 	expect(queueTip()).toBe("");
+});
+
+it("settles a register both sides recorded a ruling in, main's entry first, and lands (#7822)", () => {
+	const buildRegisterFiles = (...ids: string[]) => ({
+		".claude/rulings/register.jsonl": ids
+			.map((id) => `${JSON.stringify(buildEntry(id))}\n`)
+			.join(""),
+	});
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, buildRegisterFiles("R10-1"), "mine");
+	landOnOrigin(buildRegisterFiles("R11-1"));
+
+	const r = run(dir, "land");
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(
+		git(origin, "show", "queue/one:.claude/rulings/register.jsonl")
+			.split("\n")
+			.map((l) => JSON.parse(l).id),
+	).toEqual(["R11-1", "R10-1"]);
 });
 
 it("leaves any other conflict for the session to resolve and commit, naming the files, then lands", () => {
