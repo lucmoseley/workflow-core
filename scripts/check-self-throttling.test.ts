@@ -7,6 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hookIsWired, registrationsOf } from "./lib/hook-wiring-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
 import { waitUntil } from "./lib/wait-for.ts";
@@ -266,16 +267,12 @@ describe("--notify", () => {
 
 	it("lets exactly one of several simultaneous starts kick", async () => {
 		throttled();
-		const starts = Array.from(
-			{ length: 6 },
-			() =>
-				new Promise((resolve) =>
-					keptSpawn("concurrent")
-						.spawn(process.execPath, [SCRIPT, "--notify"], {
-							env: buildRunEnv(),
-						})
-						.on("exit", resolve),
-				),
+		const starts = Array.from({ length: 6 }, () =>
+			exitCodeOf(
+				keptSpawn("concurrent").spawn(process.execPath, [SCRIPT, "--notify"], {
+					env: buildRunEnv(),
+				}),
+			),
 		);
 		await Promise.all(starts);
 		await waitForFile(state());

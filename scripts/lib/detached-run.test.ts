@@ -3,12 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	exitCodeOf,
-	runConcurrently,
-	startNode,
-} from "./concurrent-writers-fixture.ts";
+import { runConcurrently, startNode } from "./concurrent-writers-fixture.ts";
 import { JOBS, openRun, RUN_FILE, recordRun } from "./detached-run.js";
+import { exitCodeOf } from "./process-fixture.ts";
 import { waitUntil } from "./wait-for.ts";
 
 let cfg: string;

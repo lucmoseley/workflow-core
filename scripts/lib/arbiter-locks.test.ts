@@ -12,11 +12,11 @@ import {
 	core,
 	DEAD,
 	freshSandbox,
-	listedLocks,
 	live,
 	lockFiles,
 	proc,
 	readBreakAt,
+	readListedLocks,
 	readLockAt,
 	registerSession,
 	store,
@@ -1022,7 +1022,7 @@ describe("release — the second exit from a claim", () => {
 		sandboxRepo.instantiate(sb.repo);
 	});
 
-	const held = (rel: string) => listedLocks().some((l) => l.path === rel);
+	const held = (rel: string) => readListedLocks().some((l) => l.path === rel);
 
 	it("drops the claim, and the next session can then take the file", () => {
 		const me = live(sb, "alice");
@@ -1103,14 +1103,14 @@ describe("listLocks", () => {
 			procStart: "1",
 			durable: true,
 		});
-		const held = listedLocks();
+		const held = readListedLocks();
 		const aliveAt = (rel: string) => held.find((l) => l.path === rel)?.alive;
 		expect(aliveAt("docs/a-live.md")).toBe(true);
 		expect(aliveAt("docs/b-dead.md")).toBe(false);
 	});
 
 	const aliveOf = (rel: string) =>
-		listedLocks().find((l) => l.path === rel)?.alive;
+		readListedLocks().find((l) => l.path === rel)?.alive;
 
 	it("calls a RESUMED holder's claim live, so `list` cannot print it STALE (mantahostels#359)", () => {
 		registerSession(sb, "resumed", process.pid);
@@ -1390,7 +1390,7 @@ describe("a region claim's cleanliness is its own region's, not the file's (mant
 				),
 			);
 		const stillHeld = (subject: string) =>
-			listedLocks().some((l) => l.path === subject);
+			readListedLocks().some((l) => l.path === subject);
 
 		it("drops a dirty §A claim under --generator", () => {
 			const me = live(sb, "alice");

@@ -14,6 +14,7 @@ import {
 	registerTempCleanup,
 	type TempRepo,
 } from "./lib/precommit-gate-harness.js";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import {
 	CHECKERS_ENV,
 	run,
@@ -291,7 +292,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 				);
 				const pid = child.pid as number;
 				const killed = await killOnceWorktreeExists(child, pid);
-				await new Promise((r) => child.on("exit", r));
+				await exitCodeOf(child);
 				if (killed && readLeftovers(`dm-${pid}-`).length > 0) return pid;
 			}
 			throw new Error("no attempt landed a SIGKILL while the worktree existed");

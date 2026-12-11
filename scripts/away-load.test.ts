@@ -14,6 +14,7 @@ import {
 import { gitBinary, gitSpawnOptions } from "./lib/git.js";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { writeSystemctl } from "./lib/systemctl-fake.ts";
 import { waitUntil } from "./lib/wait-for.ts";
@@ -66,7 +67,7 @@ describe("run", () => {
 			env: { ...process.env, ...env },
 			stdio: "ignore",
 		});
-		const exited = new Promise((r) => child.on("exit", r));
+		const exited = exitCodeOf(child);
 		try {
 			await waitUntil("the start", () =>
 				events(env.WFC_AWAY_LOAD_LOG).some((e) => e.event === "hold"),
@@ -120,7 +121,7 @@ describe("run, by its readings", () => {
 			env: { ...process.env, ...env },
 			stdio: "ignore",
 		});
-		const exited = new Promise((r) => child.on("exit", r));
+		const exited = exitCodeOf(child);
 		try {
 			await waitUntil(what, test);
 		} finally {

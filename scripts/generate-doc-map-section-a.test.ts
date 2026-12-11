@@ -9,8 +9,8 @@ import {
 	core,
 	freshSandbox,
 	gitRepo,
-	listedLocks,
 	live,
+	readListedLocks,
 } from "./lib/arbiter-testkit.ts";
 import {
 	syntheticDocMap,
@@ -144,7 +144,7 @@ describe("the claim it gives back, against the real arbiter (mantahostels#2428)"
 	});
 
 	const heldSubjects = () =>
-		listedLocks()
+		readListedLocks()
 			.map((l) => l.path)
 			.filter((p) => p.startsWith("docs/doc-map.md"));
 

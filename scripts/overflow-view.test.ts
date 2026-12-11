@@ -21,6 +21,7 @@ import {
 } from "./lib/headless-runs-testkit.ts";
 import { sendReply, stopRun } from "./lib/overflow-actions.js";
 import { openViewer } from "./lib/overflow-viewer.js";
+import { exitCodeOf } from "./lib/process-fixture.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { waitUntil } from "./lib/wait-for.ts";
 
@@ -383,7 +384,7 @@ describe("a stop", () => {
 	it("ends the run's process group through the stop routing", async () => {
 		const child = spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
 		const pid = child.pid as number;
-		const exited = new Promise((r) => child.on("exit", r));
+		const exited = exitCodeOf(child);
 		writeRun(WORKING, [says("working")], {
 			live: true,
 			prompt: "/implement 8",

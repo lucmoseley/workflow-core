@@ -13,6 +13,7 @@ import {
 	writeMemwatchReading,
 } from "./away-load-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
+import { exitCodeOf } from "./process-fixture.ts";
 import { runInProcessAsync } from "./run-in-process.js";
 import { waitUntil } from "./wait-for.ts";
 import { writeWindowsTasks } from "./windows-tasks-fake.ts";
@@ -101,7 +102,7 @@ describe.each([
 				env: { ...process.env, ...env },
 				stdio: "ignore",
 			});
-			const ran = new Promise((r) => runner.on("exit", r));
+			const ran = exitCodeOf(runner);
 			let stray: ChildProcess | null = null;
 			try {
 				await until("the hold", () => kinds().includes("hold"));
@@ -120,7 +121,7 @@ describe.each([
 				read(2, 891);
 				await until("the second hold", () => kinds().length === 4);
 				stray = spawn(p.testlimit, STRAY_ARGS, { stdio: "ignore" });
-				const strayEnded = new Promise((r) => stray?.on("exit", r));
+				const strayEnded = exitCodeOf(stray);
 				await until("the stray on Windows", () => onWindows() === 2);
 				read(3, 850);
 				await until("the strays", () => kinds().includes("strays"));

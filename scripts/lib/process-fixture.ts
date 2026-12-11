@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { ignoreFailure, orFallback } from "./caught.js";
 import { isUnder } from "./is-under.mts";
@@ -7,6 +7,18 @@ import { REAL_PROC } from "./proc-root.mts";
 import { FIELD, readStatFields } from "./proc-stat.js";
 import { readProcTable } from "./proc-table.js";
 import { shellQuote } from "./sh-quote.mts";
+
+export const exitCodeOf = (child: ChildProcess) =>
+	new Promise<number | null>((resolve, reject) => {
+		child.on("error", reject);
+		child.on("exit", resolve);
+	});
+
+export const closeCodeOf = (child: ChildProcess) =>
+	new Promise<number | null>((resolve, reject) => {
+		child.on("error", reject);
+		child.on("close", resolve);
+	});
 
 export function readStat(pid: number | string) {
 	const fields = readStatFields(pid, REAL_PROC);

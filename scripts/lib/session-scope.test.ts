@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { closeCodeOf, exitCodeOf } from "./process-fixture.ts";
 import {
 	adoptedLine,
 	attachThenRelease,
@@ -403,9 +404,7 @@ describe("the watcher", () => {
 		watcher.stdout.on("data", (b) => {
 			out += String(b);
 		});
-		const exited = new Promise<number | null>((resolve) =>
-			watcher.on("exit", resolve),
-		);
+		const exited = closeCodeOf(watcher);
 		await new Promise((r) => setTimeout(r, 500));
 		fs.rmSync(path.join(m.dir, "memory.peak"));
 		fs.rmSync(path.join(m.dir, "memory.events"));
@@ -440,9 +439,7 @@ describe("the watcher", () => {
 			env: m.env,
 		});
 		cleanups.push(() => watcher.kill("SIGKILL"));
-		const exited = new Promise<number | null>((resolve) =>
-			watcher.on("exit", resolve),
-		);
+		const exited = exitCodeOf(watcher);
 		await new Promise((r) => setTimeout(r, 500));
 		expect(watcher.exitCode).toBeNull();
 		fs.rmSync(stat);

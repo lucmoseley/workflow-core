@@ -48,7 +48,7 @@ import { ignoreFailure } from "./lib/caught.js";
 import { monotonicMs } from "./lib/clock.js";
 import { readText } from "./lib/file-read.js";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
-import { isDead } from "./lib/process-fixture.ts";
+import { exitCodeOf, isDead } from "./lib/process-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
 import { waitUntil } from "./lib/wait-for.ts";
@@ -135,7 +135,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 		expect(lines).toHaveLength(0);
 		expect(check("reused").status).toBe(2);
 
-		const exited = new Promise((resolve) => second.on("exit", resolve));
+		const exited = exitCodeOf(second);
 		writeFileSync(go, "");
 		await exited;
 	});
@@ -184,8 +184,8 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 		}
 
 		const relaunch = second;
-		if (relaunch && relaunch.exitCode === null)
-			await new Promise((resolve) => relaunch.on("exit", resolve));
+		if (relaunch && relaunch.exitCode === null && relaunch.signalCode === null)
+			await exitCodeOf(relaunch);
 	});
 
 	it("records nothing against a relaunch that republishes between the old watcher's token check and its record (#1352)", async () => {
