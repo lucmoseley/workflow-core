@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import { caught } from "./lib/caught.js";
-import type { CheckSpec } from "./lib/check.js";
+import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
 import {
@@ -10,8 +10,28 @@ import {
 	describeEntry,
 	isInert,
 	loadRegister,
+	type Verdict,
 } from "./lib/rulings.mts";
 import { readTouches } from "./lib/rulings-touches.mts";
+
+function sayRefusals(ctx: Ctx, verdict: Verdict, mark: string | null): void {
+	const governing = verdict.match?.required ?? [];
+	ctx.say("This commit does not hold against the rulings register:");
+	for (const r of verdict.refusals) {
+		ctx.fail("RULINGS", r, { key: `RULINGS ${r}` });
+		ctx.say(`  - ${r}`);
+	}
+	if (governing.length > 0) {
+		ctx.say("");
+		ctx.say("The entries governing what it touches:");
+		for (const e of governing) ctx.say(`  ${describeEntry(e)}`);
+	}
+	if (mark) ctx.say(mark);
+	ctx.say("");
+	ctx.say(
+		"Name each on a trailer — `Rulings: R<n>[, R<n>…]` — once the change honours it. A departure from an evidence entry is `R<n> departed — superseded|modified|distinguished: <reason>`; a binding entry is departed from only through a round asking the founder to reverse it.",
+	);
+}
 
 export const SPEC: CheckSpec = {
 	name: "rulings-trailer",
@@ -45,27 +65,15 @@ export const SPEC: CheckSpec = {
 			recordedLines(message).join("\n"),
 		);
 		const governing = verdict.match?.required ?? [];
+		const mark = verdict.match?.watermark ?? null;
 		if (verdict.refusals.length === 0)
 			return {
 				okLine:
 					governing.length > 0
-						? `${governing.length} governing ruling(s), each named on the Rulings: trailer.`
+						? `${governing.length} governing ruling(s), each named on the Rulings: trailer.${mark ? ` ${mark}` : ""}`
 						: "no governed path staged.",
 			};
-		ctx.say("This commit does not hold against the rulings register:");
-		for (const r of verdict.refusals) {
-			ctx.fail("RULINGS", r, { key: `RULINGS ${r}` });
-			ctx.say(`  - ${r}`);
-		}
-		if (governing.length > 0) {
-			ctx.say("");
-			ctx.say("The entries governing what it touches:");
-			for (const e of governing) ctx.say(`  ${describeEntry(e)}`);
-		}
-		ctx.say("");
-		ctx.say(
-			"Name each on a trailer — `Rulings: R<n>[, R<n>…]` — once the change honours it. A departure from an evidence entry is `R<n> departed — superseded|modified|distinguished: <reason>`; a binding entry is departed from only through a round asking the founder to reverse it.",
-		);
+		sayRefusals(ctx, verdict, mark);
 		return { noun: "rulings fault(s)", count: verdict.refusals.length };
 	},
 };

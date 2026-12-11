@@ -407,6 +407,35 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		},
 	);
 
+	it.each([
+		'eval "$$ WFC_ALLOW_BRANCH=1 git commit"',
+		'eval "$u$$ WFC_ALLOW_BRANCH=1 git commit"',
+		'bash -c "$# WFC_ALLOW_BRANCH=1 git commit"',
+		'eval "$? WFC_ALLOW_BRANCH=1 git commit"',
+		"bash <<END\n$$ WFC_ALLOW_BRANCH=1 git commit\nEND",
+		'bash <<<"$$ WFC_ALLOW_BRANCH=1 git commit"',
+		"bash <<END\n$? WFC_ALLOW_BRANCH=1 git commit\nEND",
+		'bash <<<"$# WFC_ALLOW_BRANCH=1 git commit"',
+		`eval "${braced("$")} WFC_ALLOW_BRANCH=1 git commit"`,
+	])(
+		"%s, whose head the outer shell expands to a never-empty number, sets no escape (#7526)",
+		(command) => {
+			expect(denial(command)).toBeNull();
+		},
+	);
+
+	it.each([
+		'eval "$! WFC_ALLOW_BRANCH=1 git commit"',
+		'eval "$@ WFC_ALLOW_BRANCH=1 git commit"',
+		"bash <<END\n$! WFC_ALLOW_BRANCH=1 git commit\nEND",
+		'bash <<<"$! WFC_ALLOW_BRANCH=1 git commit"',
+	])(
+		"%s, whose outer special parameter may expand to nothing, is refused (#7526)",
+		(command) => {
+			expect(denial(command)).toContain(FRAMING);
+		},
+	);
+
 	it("names the eval segment in the refusal", () => {
 		expect(
 			denial("git status; eval 'WFC_ALLOW_BRANCH=1 git commit -m x'"),
