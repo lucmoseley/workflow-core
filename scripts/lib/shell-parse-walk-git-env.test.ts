@@ -833,6 +833,29 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			).toEqual([SHARED, SHARED, WORKTREE, SHARED]);
 	});
 
+	it.each([
+		`export GIT_DIR=${WORKTREE}/.git & git checkout x`,
+		`c || export GIT_DIR=${WORKTREE}/.git; git checkout x`,
+		`if c; then export GIT_DIR=${WORKTREE}/.git; fi; git checkout x`,
+		`d=${WORKTREE}/.git & GIT_DIR=$d git checkout x`,
+		`c || d=${WORKTREE}/.git; GIT_DIR=$d git checkout x`,
+		`if c; then d=${WORKTREE}/.git; fi; GIT_DIR=$d git checkout x`,
+	])(
+		"keeps the &, || and if doubt on a replay of a function body or loop: %s (#7490)",
+		(body) => {
+			const replayed = (command: string) =>
+				walkGitWith(command, { scope: "repo" }, replayPorts(true)).calls.map(
+					(c) => c.tree,
+				);
+			expect(replayed(`f() { ${body}; }; f`)).toEqual([SHARED, SHARED]);
+			expect(replayed(`for i in 1 2; do ${body}; done`)).toEqual([
+				SHARED,
+				SHARED,
+				SHARED,
+			]);
+		},
+	);
+
 	const judgedBareAndInC = (command: string) =>
 		[command, `bash -c '${command}'`].map((run) =>
 			walkGitRun(run, { scope: "repo", strict: true, unwrap: true }).calls.map(
