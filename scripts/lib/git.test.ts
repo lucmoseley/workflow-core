@@ -27,7 +27,7 @@ import {
 } from "./git.js";
 
 const ROOT = path.resolve(__dirname, "../..");
-// past a pipe's 64 KiB default capacity, so the write meets EPIPE: https://man7.org/linux/man-pages/man7/pipe.7.html
+// guess, #7545
 const PAST_PIPE_BUFFER_BYTES = 1024 * 1024;
 
 const TRACKED_SCRIPTS = [
@@ -109,6 +109,12 @@ describe("the binary at WFC_GIT (#2589, #2636)", () => {
 		expect(
 			execProgram("sh", ["-c", "echo early"], { input, encoding: "utf8" }),
 		).toBe("early\n");
+		expect(() =>
+			execProgram("sh", ["-c", "exit 1"], {
+				input,
+				stdio: ["pipe", "pipe", "ignore"],
+			}),
+		).toThrow(/Command failed/);
 	});
 });
 

@@ -35,7 +35,7 @@ function stdoutOrThrow(r, argv) {
  * @param {import("node:child_process").ExecFileSyncOptions} opts
  * @returns {string | Buffer}
  */
-function execSyncAnswer(r, argv, opts) {
+function echoedStdoutOrThrow(r, argv, opts) {
 	if (opts.stdio === undefined && r.stderr?.length)
 		require("./write-fd.js").writeFd(2, r.stderr.toString());
 	return stdoutOrThrow(r, argv);
@@ -170,7 +170,11 @@ const gitSpawnOptions = (opts, args) => {
  * @returns {string | Buffer}
  */
 function execGit(args, opts = {}) {
-	return execSyncAnswer(spawnGitSync(args, opts), [gitBinary(), ...args], opts);
+	return echoedStdoutOrThrow(
+		spawnGitSync(args, opts),
+		[gitBinary(), ...args],
+		opts,
+	);
 }
 
 /**
@@ -196,7 +200,7 @@ const consultGitMemo = (args, opts) =>
 function execProgram(file, args, opts) {
 	if (file === gitBinary()) return execGit(args, opts);
 	dropKeptReads();
-	return execSyncAnswer(
+	return echoedStdoutOrThrow(
 		withoutLateEpipe(
 			spawnSync(file, args, { maxBuffer: CHILD_MAX_BUFFER, ...opts }),
 		),
