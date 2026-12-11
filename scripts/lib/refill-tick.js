@@ -98,7 +98,7 @@ const {
 	withControlLock,
 	writeControlFile,
 } = require("./refill-files.js");
-const { readJson, writeJson } = require("./refill-json.js");
+const { readJsonLogged, writeJson } = require("./refill-json.js");
 const { actOnOutside } = require("./refill-outside.js");
 const { OUTSIDE_FILE, refillPath } = require("./refill-dir.js");
 const { readReaped, writeReapedRead } = require("./reaped-jobs.js");
@@ -359,7 +359,7 @@ function takeReviewResult() {
 	}
 	try {
 		return /** @type {import("./refill-loop.js").ReviewResult|null} */ (
-			readJson(taken, log)
+			readJsonLogged(taken, log)
 		);
 	} finally {
 		fs.rmSync(taken, { force: true });
@@ -560,7 +560,7 @@ function typeResume(l, prompt) {
 
 /** @returns {import("./refill-outside.js").Outside[]} */
 function readOutside() {
-	const raw = readJson(refillPath(OUTSIDE_FILE), log);
+	const raw = readJsonLogged(refillPath(OUTSIDE_FILE), log);
 	return Array.isArray(raw) ? raw : [];
 }
 

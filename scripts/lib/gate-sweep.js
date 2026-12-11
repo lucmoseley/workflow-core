@@ -9,7 +9,7 @@ const {
 	parseVerdict,
 } = require("./gate-check.js");
 const { SINCE_SKEW_MS } = require("./gh.js");
-const { readJson, writeJson } = require("./refill-json.js");
+const { readJsonLogged, writeJson } = require("./refill-json.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
 const { asObject, stringRecord } = require("./json-shape.mts");
 
@@ -149,7 +149,7 @@ function numberRecord(raw) {
  * @returns {GateStore}
  */
 function readGateStore(file, log) {
-	const raw = recordOf(readJson(file, log));
+	const raw = recordOf(readJsonLogged(file, log));
 	return {
 		readings: stringRecord(raw.readings),
 		queuedAt: numberRecord(raw.queuedAt),

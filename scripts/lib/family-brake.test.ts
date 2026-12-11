@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+	areaOf,
 	brakeCloseRefusal,
 	brakeForTitle,
 	brakesOf,
@@ -15,6 +16,7 @@ import {
 	replay as replayFilings,
 	routeFinding,
 } from "./family-brake.mts";
+import { trackAreaFiles } from "./family-brake-testkit.ts";
 import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
 
 const NOW = Date.parse("2026-12-07T03:00:00Z");
@@ -28,6 +30,7 @@ const MIN_FILED = 8;
 let dir: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "family-brake-"));
+	trackAreaFiles(dir);
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -78,6 +81,19 @@ const corners = (n: number, createdH = 5) =>
 	);
 
 describe("the area a title names", () => {
+	it("is the first word naming a camelCase symbol or a tracked file, wherever it stands", () => {
+		expect(
+			[
+				"walkGit drops a cwd",
+				"Keep shell-parse.js from losing a cwd",
+				"Re-measure the brake, then fix hook-escape",
+				"Re-measure the multi-line corner",
+				"GitHub rejects a label",
+				"e.g. a corner",
+			].map(areaOf),
+		).toEqual(["walk-git", "shell-parse", "hook-escape", null, null, null]);
+	});
+
 	const brakes = new Map([
 		["shell-parse", 90],
 		["branch-publish", 91],
@@ -97,11 +113,12 @@ describe("the area a title names", () => {
 				"guard-branch-publish passes gh behind an empty head",
 				"Keep a redirect stuck",
 				"hook-escape: a corner",
+				"Re-feed shell-parse a heredoc",
 			].map((t) => brakeForTitle(t, brakes)),
-		).toEqual([90, 90, 90, 90, 90, 90, 90, 90, 91, null, null]);
+		).toEqual([90, 90, 90, 90, 90, 90, 90, 90, 91, null, null, 90]);
 	});
 
-	it("keys the trip count on the title's leading identifier, siblings together", () => {
+	it("keys the trip count on the title's first code word, siblings together, and no untracked hyphenated word", () => {
 		const titled = (titles: string[]) =>
 			titles.map((t, i) => buildFinding(i + 1, t, 40 - i));
 		const tripped = replay(
@@ -114,6 +131,7 @@ describe("the area a title names", () => {
 				"shellParse: x",
 				"guard-shell-parse misses a redirect",
 				...Array.from({ length: 8 }, () => "Suite-detach the run"),
+				...Array.from({ length: 8 }, () => "Re-measure the multi-line read"),
 				...Array.from({ length: 8 }, () => "cut a corner"),
 			]),
 		);
@@ -317,6 +335,15 @@ describe("routeFinding", () => {
 			warning: expect.stringContaining("502"),
 		});
 	});
+
+	it("hands back a warning, reading no brake, where the tracked files cannot be read", () => {
+		fs.writeFileSync(path.join(dir, ".git", "index"), "not an index");
+		expect(routeFinding(base, gh())).toMatchObject({
+			kind: "unread",
+			warning: expect.stringContaining("cannot read the files"),
+		});
+		expect(ghCalls()).toEqual([]);
+	});
 });
 
 describe("reachRefusal", () => {
@@ -373,6 +400,12 @@ describe("reachRefusal", () => {
 				typed(["git -C ../x status"], ["/r/scripts/lib/shell-parse.js"]),
 			),
 		).toContain("edited /r/scripts/lib/shell-parse.js");
+		expect(
+			reachRefusal(
+				{ ...finding, title: "Keep .claude/settings.json whole" },
+				typed(["git -C ../x status"], ["/r/.claude/settings.json"]),
+			),
+		).toContain("edited /r/.claude/settings.json");
 	});
 });
 

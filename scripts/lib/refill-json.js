@@ -1,4 +1,4 @@
-const { dataOrNull, readJson: readJsonFile } = require("./file-read.js");
+const { dataOrNull, readJson } = require("./file-read.js");
 const { writeFileAtomic } = require("./atomic-write.js");
 
 /**
@@ -6,8 +6,8 @@ const { writeFileAtomic } = require("./atomic-write.js");
  * @param {(line: string) => void} log
  * @returns {unknown}
  */
-function readJson(file, log) {
-	const got = readJsonFile(file);
+function readJsonLogged(file, log) {
+	const got = readJson(file);
 	if (got.state === "unreadable")
 		log(
 			`${file} is damaged (${oneLine(got.message)}); read as absent, so its defaults stand until its next write replaces it`,
@@ -29,4 +29,4 @@ function writeJson(file, value) {
 	});
 }
 
-module.exports = { oneLine, readJson, writeJson };
+module.exports = { oneLine, readJsonLogged, writeJson };
