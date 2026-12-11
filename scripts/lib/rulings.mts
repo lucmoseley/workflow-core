@@ -6,8 +6,7 @@ import { parseJsonl } from "./jsonl.js";
 import { withoutFences } from "./markdown-fence.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 
-const REGISTER_REL = ".claude/rulings/register.jsonl";
-const KEYS_REL = ".claude/rulings/keys.json";
+import { DATE, ID, KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
 
 // guess, #7728
 export const OVERSIZE_ENTRIES = 600;
@@ -21,16 +20,19 @@ const DIGEST_HEX = 12;
 export const digestOf = (text: string) =>
 	createHash("sha256").update(text).digest("hex").slice(0, DIGEST_HEX);
 
-const ID = /^R[1-9]\d*$/;
 const KINDS = ["ruling", "delegated"];
 const CLASSES = ["binding", "evidence"];
-const WORDS_KINDS = ["founder-words", "accepted-option", "founder-prose"];
+export const WORDS_KINDS = [
+	"founder-words",
+	"accepted-option",
+	"founder-prose",
+];
 const STATUSES = ["in-force", "pending", "superseded", "reversed"];
+const RETIRING = ["superseded", "reversed"];
 const EFFECTS = ["superseded", "modified", "distinguished"];
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DASH = "(?:—|–|--?)";
 
-interface Entry {
+export interface Entry {
 	id: string;
 	kind: "ruling" | "delegated";
 	class: "binding" | "evidence";
@@ -44,6 +46,7 @@ interface Entry {
 	keys: string[];
 	status: "in-force" | "pending" | "superseded" | "reversed";
 	supersededBy?: string;
+	replaces?: { id: string; as: "superseded" | "reversed" };
 }
 type SourceMark = "complete" | string | null;
 interface Watermark {
@@ -116,71 +119,91 @@ const isMatching = (v: unknown, re: RegExp) =>
 	typeof v === "string" && re.test(v);
 
 const isRetired = (row: Record<string, unknown>) =>
-	row.status === "superseded" || row.status === "reversed";
+	RETIRING.includes(String(row.status));
 
 const keysOf = (row: Record<string, unknown>) =>
 	isWords(row.keys) ? row.keys : [];
 
 type Row = Record<string, unknown>;
 
-const ENTRY_RULES: [(row: Row) => boolean, string | ((row: Row) => string)][] =
+type Rule = [(row: Row) => boolean, string | ((row: Row) => string)];
+
+const DRAFT_RULES: Rule[] = [
 	[
-		[(r) => isMatching(r.id, ID), "id must be R<n>"],
-		[
-			(r) => KINDS.includes(String(r.kind)),
-			`kind must be one of ${KINDS.join(", ")}`,
-		],
-		[
-			(r) => CLASSES.includes(String(r.class)),
-			`class must be one of ${CLASSES.join(", ")}`,
-		],
-		[
-			(r) => STATUSES.includes(String(r.status)),
-			`status must be one of ${STATUSES.join(", ")}`,
-		],
-		[(r) => isText(r.statement), "statement must be non-empty text"],
-		[(r) => isText(r.source), "source must be non-empty text"],
-		[(r) => isMatching(r.date, DATE), "date must be YYYY-MM-DD"],
-		[
-			(r) => typeof r.confirmed === "boolean",
-			"confirmed must be true or false",
-		],
-		[(r) => isWords(r.governs), "governs must be a list of paths"],
-		[(r) => isWords(r.keys), "keys must be a list of keys"],
-		[
-			(r) => r.verbatim === undefined || isText(r.verbatim),
-			"verbatim must be non-empty text",
-		],
-		[
-			(r) => r.kind !== "ruling" || WORDS_KINDS.includes(String(r.wordsKind)),
-			`wordsKind must be one of ${WORDS_KINDS.join(", ")}`,
-		],
-		[
-			(r) => r.kind !== "delegated" || r.class === "evidence",
-			"a delegated entry is always class evidence",
-		],
-		[
-			(r) => r.kind !== "delegated" || r.wordsKind === undefined,
-			"a delegated entry carries no wordsKind",
-		],
-		[
-			(r) => r.kind !== "delegated" || keysOf(r).length === 0,
-			"a delegated entry carries no keys",
-		],
-		[
-			(r) => !isRetired(r) || isMatching(r.supersededBy, ID),
-			(r) => `a ${String(r.status)} entry names its successor in supersededBy`,
-		],
-		[
-			(r) => isRetired(r) || r.supersededBy === undefined,
-			(r) => `a ${String(r.status)} entry carries no supersededBy`,
-		],
-	];
+		(r) => KINDS.includes(String(r.kind)),
+		`kind must be one of ${KINDS.join(", ")}`,
+	],
+	[
+		(r) => CLASSES.includes(String(r.class)),
+		`class must be one of ${CLASSES.join(", ")}`,
+	],
+	[(r) => isText(r.statement), "statement must be non-empty text"],
+	[(r) => isText(r.source), "source must be non-empty text"],
+	[(r) => isMatching(r.date, DATE), "date must be YYYY-MM-DD"],
+	[(r) => typeof r.confirmed === "boolean", "confirmed must be true or false"],
+	[(r) => isWords(r.governs), "governs must be a list of paths"],
+	[(r) => isWords(r.keys), "keys must be a list of keys"],
+	[
+		(r) => r.verbatim === undefined || isText(r.verbatim),
+		"verbatim must be non-empty text",
+	],
+	[
+		(r) => r.kind !== "ruling" || WORDS_KINDS.includes(String(r.wordsKind)),
+		`wordsKind must be one of ${WORDS_KINDS.join(", ")}`,
+	],
+	[
+		(r) => r.kind !== "delegated" || r.class === "evidence",
+		"a delegated entry is always class evidence",
+	],
+	[
+		(r) => r.kind !== "delegated" || r.wordsKind === undefined,
+		"a delegated entry carries no wordsKind",
+	],
+	[
+		(r) => r.kind !== "delegated" || keysOf(r).length === 0,
+		"a delegated entry carries no keys",
+	],
+	[
+		(r) =>
+			r.replaces === undefined ||
+			(isObject(r.replaces) &&
+				isMatching(r.replaces.id, ID) &&
+				RETIRING.includes(String(r.replaces.as))),
+		"replaces names the entry it retires and how: {id: R<n>, as: superseded|reversed}",
+	],
+];
+
+const ENTRY_RULES: Rule[] = [
+	[(r) => isMatching(r.id, ID), "id must be R<n>"],
+	[
+		(r) => STATUSES.includes(String(r.status)),
+		`status must be one of ${STATUSES.join(", ")}`,
+	],
+	...DRAFT_RULES,
+	[
+		(r) => !isRetired(r) || isMatching(r.supersededBy, ID),
+		(r) => `a ${String(r.status)} entry names its successor in supersededBy`,
+	],
+	[
+		(r) => isRetired(r) || r.supersededBy === undefined,
+		(r) => `a ${String(r.status)} entry carries no supersededBy`,
+	],
+];
+
+const faultsOf = (rules: readonly Rule[], row: Row): string[] =>
+	rules.flatMap(([holds, said]) =>
+		holds(row) ? [] : [typeof said === "string" ? said : said(row)],
+	);
+
+export const draftFaults = (row: Row): string[] => faultsOf(DRAFT_RULES, row);
+
+export const isDraftEntry = (
+	row: Row,
+): row is Row & Omit<Entry, "id" | "status" | "supersededBy"> =>
+	draftFaults(row).length === 0;
 
 const entryFaults = (row: Row, keys: Record<string, string[]>): string[] => [
-	...ENTRY_RULES.flatMap(([holds, said]) =>
-		holds(row) ? [] : [typeof said === "string" ? said : said(row)],
-	),
+	...faultsOf(ENTRY_RULES, row),
 	...keysOf(row)
 		.filter((k) => !(k in keys))
 		.map((k) => `key ${k} is not in ${KEYS_REL}`),
@@ -248,7 +271,10 @@ function parseRow(
 	return { entry: row };
 }
 
-function parseRegister(registerText: string, keysText: string): Register {
+export function parseRegister(
+	registerText: string,
+	keysText: string,
+): Register {
 	const { keys, faults } = keysText
 		? parseKeys(keysText)
 		: { keys: {}, faults: [] };
@@ -371,7 +397,7 @@ export function headingsAt(text: string, lines: readonly number[]): string[] {
 const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 	e.governs.some((g) => touches.some((t) => isGoverning(g, t)));
 
-const byId = (reg: Register, id: string) =>
+export const byId = (reg: Register, id: string) =>
 	reg.entries.find((e) => e.id === id);
 
 function successorOf(reg: Register, e: Entry): Entry | null {
@@ -506,6 +532,8 @@ const citedIn = (line: RulingsLine | null) =>
 	line
 		? [...line.honoured.map((h) => h.id), ...line.departed.map((d) => d.id)]
 		: [];
+
+export const citedIds = (text: string) => citedIn(parseRulings(text));
 
 function parseArtefact(
 	text: string,

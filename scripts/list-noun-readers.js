@@ -6,7 +6,7 @@ const path = require("node:path");
 
 const { parseOrCode } = require("./lib/cli-args.js");
 const { execGit } = require("./lib/git.js");
-const { hostPackage } = require("./lib/host-package.js");
+const { hostTypescript } = require("./lib/host-typescript.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 /** @typedef {typeof import("typescript")} Ts */
@@ -249,13 +249,12 @@ function main() {
 		max: Number.POSITIVE_INFINITY,
 	});
 	if (typeof parsed === "number") return parsed;
-	const loaded = hostPackage("typescript", __dirname);
+	const loaded = hostTypescript(__dirname);
 	if (!loaded.ok) {
 		writeFd(2, `${loaded.message}\n`);
 		return 1;
 	}
-	/** @type {Ts} */
-	const ts = loaded.module;
+	const { ts } = loaded;
 	let files;
 	try {
 		files = execGit(["ls-files", "-z", "--", ...parsed.positionals], {

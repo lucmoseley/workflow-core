@@ -5,10 +5,10 @@ import { NOTICE_DIR, type RedTry } from "./after-commit-notice.js";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import type { HostEnv } from "./core-contract.js";
+import { repoRoot } from "./git.js";
 import { asObject } from "./json-shape.mts";
 import { markersDir } from "./marker-root.js";
 import { fromEnv } from "./session-id.js";
-import { repoRoot } from "./test-pass-marker.js";
 
 const PREFIX = ".typecheck-red-";
 // #3824 guess

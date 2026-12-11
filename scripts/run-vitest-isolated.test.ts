@@ -4,6 +4,7 @@ import cp from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { repoRoot } from "./lib/git.js";
 import {
 	createIsolated,
 	removeIsolated,
@@ -21,7 +22,7 @@ import {
 	sink,
 	worktreeOf,
 } from "./lib/run-vitest-testkit.ts";
-import { markerFrom, repoRoot } from "./lib/test-pass-marker.js";
+import { markerFrom } from "./lib/test-pass-marker.js";
 import { drift, readTreeSnapshot } from "./lib/tree-drift.js";
 import { main } from "./run-vitest.js";
 

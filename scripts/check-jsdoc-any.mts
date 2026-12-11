@@ -12,8 +12,9 @@ import type {
 } from "./lib/check.js";
 import { baselineOf, runCheck } from "./lib/check.js";
 import { spawnGitSync } from "./lib/git.js";
-import { hostPackage, resolveHostPackage } from "./lib/host-package.js";
+import { resolveHostPackage } from "./lib/host-package.js";
 import { worktreeRoot } from "./lib/host-root.js";
+import { hostTypescript, type Typescript } from "./lib/host-typescript.mts";
 import { relativeUnder } from "./lib/is-under.mts";
 import { isTestKind } from "./lib/test-kind.mts";
 import {
@@ -21,8 +22,6 @@ import {
 	readOnDisk,
 	tsconfigScope,
 } from "./lib/tsconfig-scope.mts";
-
-type Typescript = typeof Ts;
 
 interface Site {
 	readonly line: number;
@@ -47,22 +46,6 @@ function scopeOf(
 	return scope.ok
 		? (rel: string) => isJsProgram(rel) && scope.covers(rel)
 		: { message: scope.message };
-}
-
-function asTypescript(mod: unknown): Typescript | null {
-	if (typeof mod !== "object" || mod === null) return null;
-	return typeof Reflect.get(mod, "createSourceFile") === "function"
-		? (mod as Typescript)
-		: null;
-}
-
-function loadTypescript(): { ts: Typescript } | { message: string } {
-	const loaded = hostPackage("typescript", import.meta.dirname);
-	if (!loaded.ok) return { message: loaded.message };
-	const ts = asTypescript(loaded.module as unknown);
-	return ts
-		? { ts }
-		: { message: "the host's typescript exposes no createSourceFile" };
 }
 
 const JSDOC_BODY = /\/\*\*(?=([\s\S]*?)\*\/)/g;
@@ -153,8 +136,8 @@ function heldSites(
 		}))
 		.filter((t) => mayCarryJsdocAny(t.text));
 	if (candidates.length === 0) return { held: [] };
-	const loaded = loadTypescript();
-	if ("message" in loaded) return loaded;
+	const loaded = hostTypescript(import.meta.dirname);
+	if (!loaded.ok) return { message: loaded.message };
 	return {
 		held: candidates
 			.map(({ rel, text }) => ({ rel, sites: jsdocAnySites(loaded.ts, text) }))

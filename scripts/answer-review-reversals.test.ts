@@ -9,6 +9,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { localDate } from "./lib/local-date.js";
 import { buildReviewTitle } from "./lib/morning-review.js";
 import { morningReviewFixture } from "./lib/morning-review-fixture.ts";
+import { buildDelegated, writeRegister } from "./lib/rulings-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { waitUntil } from "./lib/wait-for.ts";
 
@@ -104,6 +105,31 @@ describe("answer-review-reversals.js (#2017)", () => {
 			"**Reversal not filed:** entry 9, for [#5 request]",
 		);
 		expect(notFiled).toContain("the review lists no entry 9");
+	});
+
+	it("routes a decision the rulings register holds through record-ruling.mts, citing its entry (#7737)", async () => {
+		seed([buildOpenReview()]);
+		writeRegister(wfc(), [
+			buildDelegated("R1", {
+				source: "https://github.com/acme/wfc/issues/2#issuecomment-1",
+				governs: ["docs/a.md"],
+			}),
+		]);
+		const r = await run();
+		expect(r.status).toBe(0);
+		const [ticket] = readCreated();
+		expect(ticket.body).toContain(
+			`record-ruling.mts <this ticket> --reverses R1 --words founder-words --statement "<the runner-up, as built>" --source "${Request}"`,
+		);
+		expect(ticket.body).toContain("\nRulings: R1\n");
+	});
+
+	it("names no register step for a decision the register does not hold", async () => {
+		seed([buildOpenReview()]);
+		await run();
+		const [ticket] = readCreated();
+		expect(ticket.body).not.toContain("record-ruling.mts");
+		expect(ticket.body).not.toContain("Rulings:");
 	});
 
 	it("files a primitives-table entry's reversal in that entry's repo, off the review line alone (#3465)", async () => {

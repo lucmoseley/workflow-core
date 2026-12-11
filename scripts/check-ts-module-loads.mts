@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 // #6160
 import path from "node:path";
-import type * as Ts from "typescript";
 import { readChangedPaths } from "./lib/changed-paths.mts";
 import type { CheckSpec, Ctx, FaultItem, Sides } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { dataOrThrow, readText } from "./lib/file-read.js";
-import { hostPackage } from "./lib/host-package.js";
+import { hostTypescript, warnNotRun } from "./lib/host-typescript.mts";
 import { readRuleTextOr } from "./lib/rule-text.js";
 import { scriptPath } from "./lib/script-path.js";
 import { readTrackedScripts } from "./lib/tracked-scripts.js";
@@ -96,14 +95,15 @@ function printList(ctx: Ctx, byModule: Map<string, Site[]>, total: number) {
 }
 
 function run(ctx: Ctx) {
-	const loaded = hostPackage("typescript", import.meta.dirname);
+	const loaded = hostTypescript(import.meta.dirname);
 	if (!loaded.ok) {
-		const message = `did not run: ${loaded.message} No .ts module load was judged.`;
-		ctx.say(`WARN ${message}`);
-		ctx.warn("NOT-RUN", message);
+		warnNotRun(
+			ctx,
+			`did not run: ${loaded.message} No .ts module load was judged.`,
+		);
 		return { noun: "run(s) skipped" };
 	}
-	const ts: typeof Ts = loaded.module;
+	const { ts } = loaded;
 	const { root, files } = readTrackedScripts(ctx, inScope, "");
 	const byModule = new Map<string, Site[]>();
 	let total = 0;

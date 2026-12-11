@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { noop } from "./noop.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import type { GitWalkOpts, GitWalkPorts } from "./shell-parse.js";
 import { asWritten, parseCommand, walkGit } from "./shell-parse.js";
 import type { GitWalkRun } from "./shell-parse-testkit.ts";
@@ -392,7 +392,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 	it.each([
 		'cd "$UNSET_325" && git checkout x',
 		'git -C "$UNSET_325" checkout x',
-		`git -C "${braced("UNSET_325")}" checkout x`,
+		`git -C "${dollarBrace("UNSET_325")}" checkout x`,
 		'git -C "$UNSET_325$UNSET_325B" checkout x',
 	])("judges %s in the cwd, unlogged", (command) => {
 		const r = walkEmpty(command, SHARED);
@@ -413,14 +413,30 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 	);
 
 	it.each([
-		[`git -C "${braced(`UNSET_325:-${SHARED}`)}" checkout x`, ELSEWHERE, true],
-		[`git -C "${braced(`UNSET_325-${SHARED}`)}" checkout x`, ELSEWHERE, true],
-		[`v=; git -C "${braced(`v:-${SHARED}`)}" checkout x`, ELSEWHERE, true],
-		[`v=; git -C "${braced(`v-${SHARED}`)}" checkout x`, ELSEWHERE, false],
-		[`git -C "${braced(`UNSET_325:+${ELSEWHERE}`)}" checkout x`, SHARED, true],
-		[`git -C "${braced(`UNSET_325+${ELSEWHERE}`)}" checkout x`, SHARED, true],
-		[`v=; git -C "${braced(`v:+${ELSEWHERE}`)}" checkout x`, SHARED, true],
-		[`v=; git -C "${braced(`v+${ELSEWHERE}`)}" checkout x`, SHARED, false],
+		[
+			`git -C "${dollarBrace(`UNSET_325:-${SHARED}`)}" checkout x`,
+			ELSEWHERE,
+			true,
+		],
+		[
+			`git -C "${dollarBrace(`UNSET_325-${SHARED}`)}" checkout x`,
+			ELSEWHERE,
+			true,
+		],
+		[`v=; git -C "${dollarBrace(`v:-${SHARED}`)}" checkout x`, ELSEWHERE, true],
+		[`v=; git -C "${dollarBrace(`v-${SHARED}`)}" checkout x`, ELSEWHERE, false],
+		[
+			`git -C "${dollarBrace(`UNSET_325:+${ELSEWHERE}`)}" checkout x`,
+			SHARED,
+			true,
+		],
+		[
+			`git -C "${dollarBrace(`UNSET_325+${ELSEWHERE}`)}" checkout x`,
+			SHARED,
+			true,
+		],
+		[`v=; git -C "${dollarBrace(`v:+${ELSEWHERE}`)}" checkout x`, SHARED, true],
+		[`v=; git -C "${dollarBrace(`v+${ELSEWHERE}`)}" checkout x`, SHARED, false],
 	])(
 		"settles %s past an operator on an empty or unset name (#7042)",
 		(command, cwd, shared) => {
@@ -478,7 +494,7 @@ describe("--empty-unset reads a provably empty target as the cwd (#310, #325)", 
 		],
 		[
 			"an operator form past a `||`",
-			`true || true; git -C "${braced("UNSET_325:-/x")}" checkout x`,
+			`true || true; git -C "${dollarBrace("UNSET_325:-/x")}" checkout x`,
 		],
 		["a name assigned from $(…)", 'U=$(pwd); git -C "$U" checkout x'],
 		["a name set empty twice over", 'U=; U=; git -C "$U" checkout x'],

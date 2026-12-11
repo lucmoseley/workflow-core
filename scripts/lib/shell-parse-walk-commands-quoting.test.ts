@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import { heredocEnd, Lexer, parseHeredocDelimiter } from "./shell-lexer.js";
 import { asWritten, parseCommand, walkCommands } from "./shell-parse.js";
 import {
@@ -689,21 +689,21 @@ describe("walkCommands", () => {
 	);
 
 	it.each([
-		[`x=gh; ${braced("x:-zz")}`, "gh"],
-		[`x=gh; ${braced("x-zz")}`, "gh"],
-		[`x=gh; ${braced("x:+zz")}`, "zz"],
-		[`x=gh; ${braced("x+zz")}`, "zz"],
-		[`y=gh; x=1; ${braced("x:+$y")}`, "gh"],
-		[`y=gh; x=1; ${braced(`x:+${braced("y")}`)}`, "gh"],
-		[`y=gh; x=1; ${braced(`x:+${braced("x:+$y")}`)}`, "gh"],
-		[`c && x=gh; ${braced("x:-zz")}`, null],
-		[`c && x=gh; ${braced("x:+zz")}`, null],
-		[braced("x:-zz"), null],
-		[`x=1; ${braced("x:+'zz'")}`, null],
-		[`x=1; ${braced("x:+~")}`, null],
-		[`x=1; ${braced("x:+*")}`, null],
-		[`x=1; ${braced("x:+$1")}`, null],
-		[`x=gh; ${braced("x:-$(date)")}`, null],
+		[`x=gh; ${dollarBrace("x:-zz")}`, "gh"],
+		[`x=gh; ${dollarBrace("x-zz")}`, "gh"],
+		[`x=gh; ${dollarBrace("x:+zz")}`, "zz"],
+		[`x=gh; ${dollarBrace("x+zz")}`, "zz"],
+		[`y=gh; x=1; ${dollarBrace("x:+$y")}`, "gh"],
+		[`y=gh; x=1; ${dollarBrace(`x:+${dollarBrace("y")}`)}`, "gh"],
+		[`y=gh; x=1; ${dollarBrace(`x:+${dollarBrace("x:+$y")}`)}`, "gh"],
+		[`c && x=gh; ${dollarBrace("x:-zz")}`, null],
+		[`c && x=gh; ${dollarBrace("x:+zz")}`, null],
+		[dollarBrace("x:-zz"), null],
+		[`x=1; ${dollarBrace("x:+'zz'")}`, null],
+		[`x=1; ${dollarBrace("x:+~")}`, null],
+		[`x=1; ${dollarBrace("x:+*")}`, null],
+		[`x=1; ${dollarBrace("x:+$1")}`, null],
+		[`x=gh; ${dollarBrace("x:-$(date)")}`, null],
 	])("reads %s through its operator as %s (#7042)", (command, settled) => {
 		expect(
 			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
@@ -711,7 +711,7 @@ describe("walkCommands", () => {
 	});
 
 	it("reads an operator on a name eval has emptied as unknown or empty, where x=gh reads it as its operand (#7042)", () => {
-		const command = `x=gh; eval x=; gh pr ${braced("x:+view")}`;
+		const command = `x=gh; eval x=; gh pr ${dollarBrace("x:+view")}`;
 		expect([null, ""]).toContain(
 			walkMap(command, (c) => c.settleWord(c.words.at(-1) ?? "")).at(-1),
 		);
@@ -719,7 +719,7 @@ describe("walkCommands", () => {
 
 	it("splits an unquoted operand into fields (#7042)", () => {
 		expect(
-			walkMap(`x=1; echo ${braced("x:+a b")}`, (c) => c.words).at(-1),
+			walkMap(`x=1; echo ${dollarBrace("x:+a b")}`, (c) => c.words).at(-1),
 		).toEqual(["echo", "a", "b"]);
 	});
 

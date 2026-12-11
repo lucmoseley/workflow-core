@@ -1,4 +1,4 @@
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 
 export const projectScript = (name: string): string =>
-	`${braced("CLAUDE_PROJECT_DIR")}/scripts/${name}`;
+	`${dollarBrace("CLAUDE_PROJECT_DIR")}/scripts/${name}`;

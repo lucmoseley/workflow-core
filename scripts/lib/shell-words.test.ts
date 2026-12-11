@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import type { Command } from "./shell-parse.js";
 import {
 	commitPathsArgs,
@@ -380,7 +380,7 @@ describe("tildeLiteral (#6574)", () => {
 		},
 	);
 
-	it.each(["cat a[x[0]]=~/b.md", `cat a[${braced("x:-{]")}]=~/b.md`])(
+	it.each(["cat a[x[0]]=~/b.md", `cat a[${dollarBrace("x:-{]")}]=~/b.md`])(
 		"returns null for %s, whose subscript closes where bash closes it, so the tilde expands (#6583)",
 		(command) => {
 			expect(read(command)).toBeNull();
