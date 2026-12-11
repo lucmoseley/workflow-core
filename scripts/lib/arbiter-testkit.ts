@@ -15,6 +15,7 @@ import { caught } from "./caught.js";
 import { writeClaudeStub } from "./claude-stub.ts";
 import { type RouteAnswer, stubGhRoutes, stubGhScript } from "./gh-stub.ts";
 import {
+	type BuildFn,
 	cutWorktree,
 	defineTemplate,
 	identityRepoTemplate,
@@ -401,17 +402,24 @@ export function sweptMarkers(names: string[], running = "running"): string[] {
 	}
 }
 
-export const seededWorktreesRepo = (
-	files: Record<string, string>,
-	worktrees: string[],
-) =>
-	defineTemplate((dir) => {
+export const seededRepoBuild =
+	(
+		files: Record<string, string>,
+		{
+			worktrees = [],
+			message = "seed",
+		}: { worktrees?: string[]; message?: string } = {},
+	): BuildFn =>
+	(dir) => {
 		identityRepoTemplate(dir);
 		for (const [rel, text] of Object.entries(files)) {
 			fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
 			fs.writeFileSync(path.join(dir, rel), text);
 		}
 		execFileSync("git", ["add", "-A"], { cwd: dir });
-		execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
+		execFileSync("git", ["commit", "-qm", message], { cwd: dir });
 		for (const name of worktrees) cutWorktree(dir, name);
-	});
+	};
+
+export const seededRepo = (...args: Parameters<typeof seededRepoBuild>) =>
+	defineTemplate(seededRepoBuild(...args));
