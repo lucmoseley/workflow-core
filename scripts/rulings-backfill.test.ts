@@ -524,9 +524,9 @@ exit(1);
 			.split("\n")
 			.map((l) => JSON.parse(l));
 		expect(lines).toHaveLength(16);
-		expect(lines[1]).toMatchObject({ id: "R2", confirmed: false });
-		expect(lines[2]).toMatchObject({ id: "R3", confirmed: true });
-		expect(lines[14]).toMatchObject({ id: "R15", kind: "delegated" });
+		expect(lines[1]).toMatchObject({ id: "R7-1", confirmed: false });
+		expect(lines[2]).toMatchObject({ id: "R7-2", confirmed: true });
+		expect(lines[14]).toMatchObject({ id: "R7-14", kind: "delegated" });
 		expect(lines[15]).toEqual({
 			watermark: { issues: "complete", ledger: "2026-10-15" },
 		});

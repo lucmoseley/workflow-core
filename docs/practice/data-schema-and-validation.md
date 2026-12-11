@@ -1,0 +1,11 @@
+# data-schema-and-validation
+
+Researched: 2026-12-11
+
+## Ids for records minted on concurrent branches
+
+- Never mint an id as max+1 on a branch: two branches from one state mint the same id. Rails moved migrations to UTC timestamps "to as good as eliminate the problem of multiple migrations getting the same version assigned in different branches" (github.com/rails/rails, 2-1-stable activerecord/CHANGELOG); log4brains dropped `NNNN` numbering for `YYYYMMDD-slug` over merge conflicts (github.com/thomvaill/log4brains README and ADR 20201016); Beads replaced `bd-1` with short hash ids in 0.20.1 and removed its renumbering code (github.com/steveyegge/beads CHANGELOG) [named expert]. adr-tools still mints max+1 and its collision report (#102) stands unfixed [unverified].
+- Mint from no shared counter: a central minter such as the tracker number (towncrier names fragments by issue, github.com/twisted/towncrier docs/tutorial.rst), a random name (changesets: the id "merely needs to be a unique hash to avoid git conflicts", packages/write/src/index.ts) or a time prefix [named expert]. UUIDv7 and ULID need no coordination but run 26–36 characters, long for a commit trailer (RFC 9562 [standard or field body]; github.com/ulid/spec [named expert]).
+- No source renumbers after a collision. Every switch kept old ids valid and changed only how a new one is minted [named expert, the sources above].
+- One JSON Lines file edited in place merges safely only through an id-aware merge. git's `merge=union` keeps both versions of a line two branches changed, with no conflict marker, and leaves lines in random order (git Documentation/gitattributes.adoc) [standard or field body]. A custom merge driver lives in each clone's git config, and Beads needed `bd doctor` to repair stale driver config [named expert]. Django and Alembic instead detect two heads after a merge and refuse until a merge record joins them (django docs/topics/migrations.txt; alembic docs) [named expert].
+- In this repo: the rulings register mints `R<ticket>-<k>` from the ticket in hand, and the lander and a session's land merge the register and key list row by row in plugin code, so no clone needs a driver installed (#7822).

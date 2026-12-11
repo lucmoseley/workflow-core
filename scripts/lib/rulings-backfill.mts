@@ -205,11 +205,17 @@ export function readDrafts(text: string): {
 
 const withoutRegisterLine = (f: string) => f.replace(/^\S+:\d+: /, "");
 
+const DRY_RUN_ISSUE = 1;
+
 export function checkDrafts(texts: Texts, rows: readonly DraftRow[]): string[] {
 	let at = texts;
 	const faults: string[] = [];
 	for (const r of rows) {
-		const w = planWrite(at, { drafts: [r.draft], newKeys: r.newKeys });
+		const w = planWrite(
+			at,
+			{ drafts: [r.draft], newKeys: r.newKeys },
+			DRY_RUN_ISSUE,
+		);
 		if ("faults" in w)
 			faults.push(
 				...w.faults.map((f) => `line ${r.line}: ${withoutRegisterLine(f)}`),
