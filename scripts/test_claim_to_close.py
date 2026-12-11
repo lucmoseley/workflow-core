@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 import claim_to_close as c
+from window_arg import form_refusal
 
 
 def stamp(second):
@@ -447,10 +448,22 @@ def test_a_claim_closed_on_the_tracker_by_until_is_not_open(tmp_path, monkeypatc
     assert open_doc(tmp_path)["open"] == []
 
 
-def test_a_claim_closed_on_the_tracker_at_until_is_not_open(tmp_path, monkeypatch):
+def test_a_claim_closed_on_the_tracker_at_until_is_open(tmp_path, monkeypatch):
     closed_at(tmp_path, monkeypatch, stamp(500))
     extract(tmp_path, monkeypatch, ticket_session(), until=stamp(500))
+    assert open_doc(tmp_path)["open"] == [OPEN_42]
+
+
+def test_a_record_stamped_at_until_is_not_read(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, None)
+    extract(tmp_path, monkeypatch, ticket_session(), until=stamp(0))
     assert open_doc(tmp_path)["open"] == []
+
+
+def test_an_offset_until_is_converted_to_utc(tmp_path, monkeypatch):
+    closed_at(tmp_path, monkeypatch, None)
+    extract(tmp_path, monkeypatch, ticket_session(), until="2026-11-20T18:08:20+08:00")
+    assert open_doc(tmp_path) == {"until": stamp(500), "open": [OPEN_42]}
 
 
 def test_a_claim_of_no_issue_on_the_tracker_is_not_open(tmp_path, monkeypatch, capsys):
@@ -728,9 +741,21 @@ def test_an_unreadable_transcript_is_skipped_and_reported(
 
 def test_extract_without_its_window_is_a_usage_error(capsys):
     with pytest.raises(SystemExit) as stop:
-        c.main(["--since", "2026-11-17T00:00:00Z"])
+        c.main(["--until", "2026-11-17T00:00:00Z", "--out", "rows.jsonl"])
     assert stop.value.code == 2
-    assert "extract needs --since, --until and --out" in capsys.readouterr().err
+    assert "extract needs --since and --out" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [("--since", "2026-11-17T00:00"), ("--until", "2026-11-21T00:00:00")],
+)
+def test_a_zoneless_bound_is_refused_with_the_shared_text(capsys, flag, value):
+    argv = ["--since", "2026-11-17T00:00:00Z", "--out", "rows.jsonl"]
+    with pytest.raises(SystemExit) as stop:
+        c.main([*argv, flag, value])
+    assert stop.value.code == 2
+    assert form_refusal(flag, value) in capsys.readouterr().err
 
 
 def row(**kw):

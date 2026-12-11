@@ -12,9 +12,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
 from fail_open import expected, fail_open, tallied
+from window_arg import parse_instant, parse_window
 
 WEIGHTS = {"fi": 15.0, "out": 75.0, "cw": 18.75, "cw1h": 30.0, "cr": 1.50}
-WINDOW = ("2026-07-22", "2026-08-20T12:09")
+WINDOW = ("2026-07-22", "2026-08-20T12:09Z")
 CLASSES = ("fi", "out", "cw", "cr")
 TOKEN_FIELDS = CLASSES + ("cw5m", "cw1h")
 SYNTHETIC = "<synthetic>"
@@ -148,7 +149,7 @@ def overflow_sessions(session_ids):
 
 def _in_window(agg, window):
     for r in agg.values():
-        if window and not (window[0] <= r["ts"] < window[1]):
+        if window and not ((t := parse_instant(r["ts"])) and window.holds(t)):
             continue
         yield r
 
@@ -564,26 +565,6 @@ def seat_report(reqs, tally):
         print(f"  {label(seat):<44} ${peak:>9,.0f}  window opens {when}")
 
 
-def normalise_bound(ap, raw, flag):
-    if not raw:
-        return None
-    try:
-        parsed = dt.datetime.fromisoformat(raw)
-    except ValueError:
-        ap.error(
-            f"{flag} needs an ISO date or timestamp, not {raw!r}: write it as "
-            "2026-08-22 or 2026-08-22T12:00:00Z."
-        )
-    if parsed.utcoffset() not in (None, dt.timedelta(0)):
-        ap.error(
-            f"{flag} must be UTC. Every corpus timestamp ends in Z, and the "
-            f"filter compares strings, so {raw!r} would be read as its "
-            "local wall clock rather than converted — up to 14h of spend in or "
-            "out. Convert it to UTC and end it in Z."
-        )
-    return parsed.replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument(
@@ -591,10 +572,8 @@ def main(argv=None):
     )
     ap.add_argument(
         "--since",
-        metavar="ISO",
-        help="everything from this UTC date or timestamp onward, e.g. "
-        "2026-08-22 — a rolling reading, where the default is "
-        "mantahostels#830's fixed window",
+        help="everything from this time onward, e.g. 2026-08-22 or 30d — "
+        "a rolling reading, where the default is mantahostels#830's fixed window",
     )
     ap.add_argument(
         "--by-seat",
@@ -604,10 +583,9 @@ def main(argv=None):
     )
     ap.add_argument(
         "--until",
-        metavar="ISO",
-        help="exclusive upper bound, same UTC rules as --since; with it a "
-        "route that has since been replaced can be priced over its "
-        "own era rather than to today",
+        help="exclusive upper bound, same forms as --since (default: now); "
+        "with it a route that has since been replaced can be priced over "
+        "its own era rather than to today",
     )
     ap.add_argument(
         "--audit",
@@ -626,30 +604,17 @@ def main(argv=None):
             "half-overriding it would price a period nobody chose. Add a --since, or drop "
             "--until to keep the fixed window."
         )
-    since = normalise_bound(ap, args.since, "--since")
-    until = normalise_bound(ap, args.until, "--until")
-    if since and until and until <= since:
-        ap.error(
-            f"--until {args.until!r} is at or before --since {args.since!r}, so the window is empty. "
-            "Move --until later than --since."
-        )
-    if since:
-        window = (since, until or "9999")
-    elif args.all:
-        window = None
-    else:
-        window = WINDOW
+    window = None
+    if not args.all:
+        since, until = (args.since, args.until) if args.since else WINDOW
+        window = parse_window(since, until, dt.datetime.now(dt.UTC))
+        if isinstance(window, str):
+            ap.error(window)
     tally = Counter()
     reqs = list(requests(tally, window, keep_records=args.audit))
     overflow = overflow_sessions({r["owner"] for r in reqs})
     reqs = [r for r in reqs if r["owner"] not in overflow]
-    if window is None:
-        label = "whole corpus"
-    elif since:
-        label = f"{since} to {until}" if until else f"{since} onward"
-    else:
-        label = " to ".join(WINDOW)
-    print(f"window: {label}")
+    print(f"window: {window.label if window else 'whole corpus'}")
     home = os.path.expanduser("~")
     counts = [
         f"{r.replace(home, '~', 1)} {n:,}"
