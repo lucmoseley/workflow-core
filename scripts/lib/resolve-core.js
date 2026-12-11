@@ -99,6 +99,7 @@ function readGitRoots({ cwd, env }) {
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "ignore"],
 			timeout: HOOK_GIT_TIMEOUT_MS,
+			killSignal: "SIGKILL",
 		},
 	);
 	if (

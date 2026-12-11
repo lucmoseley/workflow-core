@@ -143,7 +143,7 @@ Outside it: a pattern that reads a fixed line format, such as a `**Label:** #N` 
 
 **Every code kind but shell and Python.** Code that writes a whole file another process or a later run reads calls `writeFileAtomic`, or `createFileExclusive` for a file that must be created once, in `scripts/lib/atomic-write.js`. A bare `writeFileSync` over such a file, or its own write-aside then rename or link, is the breach (#2085, #7382).
 
-Outside it: an append; an empty marker created with `flag: "wx"`; another program's lock protocol, such as git's `<ref>.lock` in `scripts/repair-main.js`; a test fixture a `record-*` script writes, or a test-only stub; and a file written inside a staging directory that is itself renamed into place whole, such as `scripts/lib/tsc-seed.mts`.
+Outside it: an append; an empty marker created with `flag: "wx"`; another program's lock protocol, such as git's `<ref>.lock` in `scripts/repair-main.js`; a test fixture a `record-*` script writes, or a test-only stub; and a file written inside a fresh directory no reader opens until its builder returns, which renames it into place whole or removes it whole on failure, such as `scripts/lib/tsc-seed.mts`'s staging directory and `scripts/lib/plugin-tree.js`'s `buildTree` output.
 
 ### §LG17 · A measurement window is read through the one parser — **hard**
 
