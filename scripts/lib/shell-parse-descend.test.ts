@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { noop } from "./noop.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import type { Command } from "./shell-parse.js";
 import { asWritten, parseCommand, walkCommands } from "./shell-parse.js";
 import { buildPorts, replayPorts, walkMap } from "./shell-parse-testkit.ts";
@@ -115,8 +115,8 @@ describe("the walk descends into the scripts a command runs (#7344)", () => {
 		[`x="gh y"; x=gh z=$x eval '$z x'`, "#6828"],
 		[`x="gh y"; eval 'x="gh x"; $x'`, "#6828"],
 		[`x=1; eval 'x="gh x"; $x'`, "#6828"],
-		[`a=(gh x); eval '"${braced("a[@]")}"'`, "#6828"],
-		[`a=(1); eval 'a=(gh x); "${braced("a[@]")}"'`, "#6828"],
+		[`a=(gh x); eval '"${dollarBrace("a[@]")}"'`, "#6828"],
+		[`a=(1); eval 'a=(gh x); "${dollarBrace("a[@]")}"'`, "#6828"],
 		[`x=$(date); eval 'x="gh x"; $x'`, "#6828"],
 		[`x="gh y"; eval "x=\\"gh x\\"; \\$x"`, "#6828"],
 		[`x="gh y"; eval 'eval "x=\\"gh x\\"; \\$x"'`, "#6828"],

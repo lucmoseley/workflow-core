@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import { walkMap } from "./shell-parse-testkit.ts";
 
 const runWords = (command: string) =>
@@ -27,7 +27,7 @@ describe("bash's keyword option, which makes every NAME=value word an assignment
 		"set $'-\\x6b'; git commit",
 		"set -o key*; git commit",
 		"s=set; $s -o key$x; git commit",
-		`a="set -o key"; ${braced("a")}word; git commit`,
+		`a="set -o key"; ${dollarBrace("a")}word; git commit`,
 		"if x; then $s -k; fi; git commit",
 	])("reads keyword mode as maybe on by the last command of %s", (command) => {
 		expect(keywords(command).at(-1)).toBe(true);

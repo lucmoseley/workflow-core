@@ -1,6 +1,5 @@
 const { posix } = require("node:path");
 const { entryAt, lastEntry } = require("./list-entry.mts");
-const { braced } = require("./shell-braced.mts");
 const {
 	QUOTED,
 	SENTINEL_BYTE,
@@ -93,7 +92,7 @@ const {
 	stepDirs,
 	widenDirs,
 } = require("./shell-dirs.js");
-const { shellQuoteAlways } = require("./sh-quote.mts");
+const { dollarBrace, shellQuoteAlways } = require("./sh-quote.mts");
 const { endRun, trimEndRun, trimStartRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { isArrayAssignEnd } = require("./shell-top-scopes.mts");
@@ -1015,7 +1014,7 @@ const SPLICE_RE = markRe(SPLICE_MARK);
 const PROBE_RE = markRe(PROBE_MARK);
 
 /** @param {string} mark @param {number} n */
-const markText = (mark, n) => braced(`${mark}${n}`);
+const markText = (mark, n) => dollarBrace(`${mark}${n}`);
 const UNREAD_SPLICE = markText(SPLICE_MARK, 0);
 
 /**
@@ -3764,7 +3763,7 @@ function closedPiecesValue(word, spans, splice, substitutes = false) {
  */
 const joinAtName = (text, openName, next) =>
 	openName !== null && NAME_CHAR.test(next.charAt(0))
-		? `${text.slice(0, -openName.length - 1)}${braced(openName)}${next}`
+		? `${text.slice(0, -openName.length - 1)}${dollarBrace(openName)}${next}`
 		: text + next;
 
 /** @param {string} text */
@@ -3820,7 +3819,7 @@ const EMPTY_SUBSTITUTION = "$()";
  * @param {{ double: boolean, splice: SpliceWord | null }} how
  */
 function expandedName(raw, end, name, { double, splice }) {
-	const written = braced(name);
+	const written = dollarBrace(name);
 	if (splice)
 		return { text: splice({ name, written, double }), end, runs: null };
 	const escaped =
