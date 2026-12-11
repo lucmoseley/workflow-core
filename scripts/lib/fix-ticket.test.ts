@@ -349,7 +349,7 @@ describe("dropTicketFiler", () => {
 		);
 	});
 
-	it("files an unrecorded drop's ticket saying why is unknown", () => {
+	it("files an unrecorded drop's ticket saying why is unknown and naming the fixer's own queue ref as its route (#7764)", () => {
 		const f = dropFiler(["Add the widget"]);
 
 		f.said({ cause: { kind: "unrecorded", name: "wt-1" } });

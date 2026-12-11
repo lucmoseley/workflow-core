@@ -208,9 +208,9 @@ function buildOwedPass({ files, typecheck }) {
 }
 
 /**
- * #7764
  * @param {Pick<import("./lander-records.js").Drop, "sha" | "cause">} d
  */
+// #7764
 function buildDropAcceptance({ sha, cause }) {
 	return `${short(sha)}'s change${buildOwedClause(cause)} and is pushed to the fixing session's own queue ref, descending from ${short(sha)} or carrying a \`${RELANDS_TRAILER}: ${sha}\` line.`;
 }
