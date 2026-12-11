@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFileAliases } from "./git-alias.js";
 import { noop } from "./noop.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import type { GitWalkOpts, GitWalkPorts } from "./shell-parse.js";
 import { parseCommand, walkCommands, walkGit } from "./shell-parse.js";
 import type { GitWalkRun } from "./shell-parse-testkit.ts";
@@ -619,7 +619,7 @@ describe('walkGit, scope "shared"', () => {
 			).toEqual([SHARED]);
 			expect(
 				trees(
-					`flock /l -c 'X=${SHARED}; export X; echo $X ${braced("X")}; cd "$X"; git checkout x'`,
+					`flock /l -c 'X=${SHARED}; export X; echo $X ${dollarBrace("X")}; cd "$X"; git checkout x'`,
 					DIR,
 					X,
 				).trees,
@@ -720,11 +720,11 @@ describe("path resolution through the git walk", () => {
 		],
 		[
 			"the braced spelling",
-			`cd "${braced("CLAUDE_PROJECT_DIR")}" && git checkout x`,
+			`cd "${dollarBrace("CLAUDE_PROJECT_DIR")}" && git checkout x`,
 		],
 		[
 			"a brace-operator form on the set variable (#7042)",
-			`cd "${braced("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`,
+			`cd "${dollarBrace("CLAUDE_PROJECT_DIR:-/tmp")}" && git checkout x`,
 		],
 		["a variable in git -C", 'git -C "$CLAUDE_PROJECT_DIR" checkout x'],
 		[

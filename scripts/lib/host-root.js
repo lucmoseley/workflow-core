@@ -91,18 +91,31 @@ function commonDirOf(gitDir) {
 	);
 }
 
+/**
+ * @param {string} dir
+ * @returns {{gitDir: string, commonDir: string} | null}
+ */
+function readGitDirs(dir) {
+	if (isAnyEnvSet(GIT_LOCATORS)) return null;
+	return orFallback(() => {
+		const dotGit = path.join(dir, ".git");
+		if (fs.statSync(dotGit).isDirectory())
+			return { gitDir: dotGit, commonDir: dotGit };
+		const gitDir = pointedGitDir(dir);
+		return gitDir ? { gitDir, commonDir: commonDirOf(gitDir) ?? gitDir } : null;
+	}, null);
+}
+
 // #6014
 /**
  * @param {string} dir
  * @returns {string | null}
  */
 function readCheckoutFromFiles(dir) {
-	if (isAnyEnvSet(GIT_LOCATORS)) return null;
+	const dirs = readGitDirs(dir);
+	if (!dirs || dirs.gitDir === dirs.commonDir) return null;
+	const { gitDir, commonDir } = dirs;
 	return orFallback(() => {
-		const gitDir = pointedGitDir(dir);
-		if (!gitDir) return null;
-		const commonDir = commonDirOf(gitDir);
-		if (!commonDir) return null;
 		if (![gitDir, commonDir].every((d) => fs.existsSync(path.join(d, "HEAD"))))
 			return null;
 		return deref(checkoutOfCommonDir(commonDir) ?? dir);
@@ -355,6 +368,7 @@ module.exports = {
 	adoptHostRoot,
 	gitTopLevel,
 	hostRoot,
+	readGitDirs,
 	resolveCommitHost,
 	sessionDir,
 	sessionTree,

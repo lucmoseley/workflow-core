@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import twin from "./job-dir.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 
 interface Where {
 	jobDir?: string;
@@ -23,7 +23,7 @@ describe("isJobDir", () => {
 	describe("the unexpanded spelling, which survives with no variable at all", () => {
 		it.each([
 			["$CLAUDE_JOB_DIR/tmp/x.out", "the bare variable"],
-			[`${braced("CLAUDE_JOB_DIR")}/tmp/x.out`, "a braced expansion"],
+			[`${dollarBrace("CLAUDE_JOB_DIR")}/tmp/x.out`, "a braced expansion"],
 		])("%s is under the job directory — %s", (p) => {
 			expect(isJobDir(p, {})).toBe(true);
 		});
@@ -132,7 +132,11 @@ const jobRel = (p: string, jobDir: string | undefined, cwd?: string) =>
 describe("jobRel — where under the job directory a path sits", () => {
 	it.each([
 		["$CLAUDE_JOB_DIR/tmp/a.md", undefined, "the unexpanded variable"],
-		[`${braced("CLAUDE_JOB_DIR")}/tmp/a.md`, undefined, "a braced expansion"],
+		[
+			`${dollarBrace("CLAUDE_JOB_DIR")}/tmp/a.md`,
+			undefined,
+			"a braced expansion",
+		],
 		["/srv/jobdir/tmp/a.md", "/srv/jobdir", "the live variable"],
 		["/home/u/.claude2/jobs/abc/tmp/a.md", undefined, "the shape"],
 	])("places %s at tmp/a.md — %s", (p, jobDir, _label) => {

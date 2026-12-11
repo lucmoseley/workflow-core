@@ -10,7 +10,7 @@ import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { decide } from "./job-dir-scratch.js";
 import { latchPath } from "./kit-context.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 import { TreeUnresolved } from "./tree-or.js";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 
@@ -95,7 +95,7 @@ describe("a Bash redirect straight into the job's tmp folder", () => {
 	it.each([
 		["gh issue view 1 > $CLAUDE_JOB_DIR/tmp/x.out", "the bare variable"],
 		[
-			`gh issue view 1 > ${braced("CLAUDE_JOB_DIR")}/tmp/x.out`,
+			`gh issue view 1 > ${dollarBrace("CLAUDE_JOB_DIR")}/tmp/x.out`,
 			"a braced expansion",
 		],
 		['echo hi > "$CLAUDE_JOB_DIR/tmp/x.out"', "a double-quoted span"],
@@ -408,7 +408,7 @@ describe("a redirect target resolved as the shell lands it", () => {
 	it.each([
 		["T=$CLAUDE_JOB_DIR/tmp; cat > $T/prof.js", "the bare variable"],
 		[
-			`T=$CLAUDE_JOB_DIR/tmp; cat > ${braced("T")}/prof.js`,
+			`T=$CLAUDE_JOB_DIR/tmp; cat > ${dollarBrace("T")}/prof.js`,
 			"a braced expansion",
 		],
 		['T="$CLAUDE_JOB_DIR/tmp" && cat > "$T/prof.js"', "both quoted"],

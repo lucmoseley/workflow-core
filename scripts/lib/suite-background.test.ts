@@ -14,7 +14,7 @@ import {
 	writeHostConfig,
 } from "./guard-core-testkit.ts";
 import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 
 let dir: string;
 
@@ -33,7 +33,7 @@ const run = (command: string, background?: boolean) =>
 		{ root: dir },
 	).output;
 
-const DEFAULTED = braced("y:-$(a)");
+const DEFAULTED = dollarBrace("y:-$(a)");
 
 const FIX_OPENER =
 	/^Run instead, in the foreground with the Bash tool's `timeout: (30000|600000)`: /;
@@ -376,7 +376,7 @@ describe("lib/suite-background.js", () => {
 	});
 
 	it("re-issues an operator inside a parameter expansion as typed (#6172)", () => {
-		const fix = `npm run test ${braced("x//&/y")}`;
+		const fix = `npm run test ${dollarBrace("x//&/y")}`;
 		expect(readFix(`${fix} &`)).toBe(fix);
 	});
 
@@ -637,7 +637,7 @@ describe("lib/suite-background.js", () => {
 		const template = Array.from({ length: templateLines }, (_, i) =>
 			i % blankEvery === 0
 				? ""
-				: `const v${i} = \`${braced(`a${i}`)} and ${braced("b")}\`;`,
+				: `const v${i} = \`${dollarBrace(`a${i}`)} and ${dollarBrace("b")}\`;`,
 		).join("\n");
 		const substituted = (inner: string, tail = "") =>
 			`echo "$(cat <<'EOF'\na\n\nb\nEOF\n${inner}\n)"${tail}`;
@@ -1195,8 +1195,8 @@ describe("lib/suite-background.js", () => {
 				"cat <<EOF; echo\n$(npm run test)\nEOF",
 			],
 			[
-				`cat <<EOF\n${braced("x:-$(nohup npm run test)")}\nEOF`,
-				`cat <<EOF\n${braced("x:-$(npm run test)")}\nEOF`,
+				`cat <<EOF\n${dollarBrace("x:-$(nohup npm run test)")}\nEOF`,
+				`cat <<EOF\n${dollarBrace("x:-$(npm run test)")}\nEOF`,
 			],
 			[
 				"cat <<'A' <<B\n$(nohup npm run test)\nA\n$(nohup npm run test)\nB",

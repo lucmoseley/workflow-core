@@ -5,3 +5,5 @@ export function shellQuote(s: string): string {
 export function shellQuoteAlways(s: string): string {
 	return `'${s.replace(/'/g, `'\\''`)}'`;
 }
+
+export const dollarBrace = (inner: string): string => `$\{${inner}}`;

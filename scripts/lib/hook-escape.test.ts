@@ -9,7 +9,7 @@ import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { decide } from "./hook-escape.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
-import { braced } from "./shell-braced.mts";
+import { dollarBrace } from "./sh-quote.mts";
 
 const FRAMING = "This command sets a git-hook escape";
 
@@ -94,11 +94,11 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	it.each([
 		"x=a\\ b WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"a[x[0]]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
-		`a[${braced("x:-]")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${braced("x:-{")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${braced("x:+{]")}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
-		`a[${braced("x#{")}]=1 export WFC_ALLOW_BRANCH=1`,
-		`sudo a[${braced("x/{/")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${dollarBrace("x:-]")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${dollarBrace("x:-{")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${dollarBrace("x:+{]")}1]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
+		`a[${dollarBrace("x#{")}]=1 export WFC_ALLOW_BRANCH=1`,
+		`sudo a[${dollarBrace("x/{/")}]=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a`,
 		"env A-B=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
 		"env -i a.b=1 WFC_ALLOW_BRANCH=1 git push",
 		"env 1x=1 WFC_ALLOW_BRANCH=1 git commit -m x -- a",
@@ -134,7 +134,7 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 		"a[0\n]=1 WFC_ALLOW_BRANCH=1 git commit -m x|git log",
 		"a[1 +\n1]=1 WFC_ALLOW_BRANCH=1 git commit -m x; git log",
 		"a[`cat <<E\nb\nE\n`]=1 x\nWFC_ALLOW_BRANCH=1 git commit -m x",
-		`a[${braced("x:-]")} y]=1 WFC_ALLOW_BRANCH=1 git commit -m x`,
+		`a[${dollarBrace("x:-]")} y]=1 WFC_ALLOW_BRANCH=1 git commit -m x`,
 	])(
 		"%s, its subscript read to the balancing ] as bash reads it (#6664)",
 		(command) => {
@@ -251,7 +251,7 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 
 	it.each([
 		"bash <<END\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
-		`bash <<END\n${braced("u")} WFC_ALLOW_BRANCH=1 git commit\nEND`,
+		`bash <<END\n${dollarBrace("u")} WFC_ALLOW_BRANCH=1 git commit\nEND`,
 		"bash <<END\n$(x) WFC_ALLOW_BRANCH=1 git commit\nEND",
 		"bash <<END\n`x` WFC_ALLOW_BRANCH=1 git commit\nEND",
 		"u=; bash <<END\n$u WFC_ALLOW_BRANCH=1 git commit\nEND",
@@ -279,14 +279,14 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 
 	it.each([
-		`eval "${braced("u")}WFC_ALLOW_BRANCH=1 git commit"`,
-		`eval ${braced("u")}WFC_ALLOW_BRANCH=1 git commit`,
-		`bash -c "${braced("u")}WFC_ALLOW_BRANCH=1 git commit"`,
-		`bash <<END\n${braced("u")}WFC_ALLOW_BRANCH=1 git commit\nEND`,
+		`eval "${dollarBrace("u")}WFC_ALLOW_BRANCH=1 git commit"`,
+		`eval ${dollarBrace("u")}WFC_ALLOW_BRANCH=1 git commit`,
+		`bash -c "${dollarBrace("u")}WFC_ALLOW_BRANCH=1 git commit"`,
+		`bash <<END\n${dollarBrace("u")}WFC_ALLOW_BRANCH=1 git commit\nEND`,
 		`eval "$u=1 git commit"`,
 		`eval "WFC_$u=1 git commit"`,
-		`eval "x=1 ${braced("u")}y=1 WFC_ALLOW_BRANCH=1 git commit"`,
-		`eval "export ${braced("u")}WFC_ALLOW_GATE_INPUT_DELETE"`,
+		`eval "x=1 ${dollarBrace("u")}y=1 WFC_ALLOW_BRANCH=1 git commit"`,
+		`eval "export ${dollarBrace("u")}WFC_ALLOW_GATE_INPUT_DELETE"`,
 		'bash -c "true; export $S"',
 		`eval "WFC_ALLOW_BRANCH$u git commit"`,
 		`eval "WFC_ALLOW_$u git commit"`,
@@ -301,10 +301,10 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 	);
 
 	it.each([
-		`eval '${braced("u")}WFC_ALLOW_BRANCH=1 git commit'`,
-		`${braced("u")}WFC_ALLOW_BRANCH=1 git commit`,
-		`eval "${braced("u")}x=1 git commit"`,
-		`eval "${braced("u")}WFC_ALLOW_BRANCHES=1 git commit"`,
+		`eval '${dollarBrace("u")}WFC_ALLOW_BRANCH=1 git commit'`,
+		`${dollarBrace("u")}WFC_ALLOW_BRANCH=1 git commit`,
+		`eval "${dollarBrace("u")}x=1 git commit"`,
+		`eval "${dollarBrace("u")}WFC_ALLOW_BRANCHES=1 git commit"`,
 		`eval "$u=1"`,
 		`eval "$1=\\$2"`,
 		`eval "$name=\\"\\$val\\""`,
@@ -381,7 +381,7 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		'bash <<<"$$ WFC_ALLOW_BRANCH=1 git commit"',
 		"bash <<END\n$? WFC_ALLOW_BRANCH=1 git commit\nEND",
 		'bash <<<"$# WFC_ALLOW_BRANCH=1 git commit"',
-		`eval "${braced("$")} WFC_ALLOW_BRANCH=1 git commit"`,
+		`eval "${dollarBrace("$")} WFC_ALLOW_BRANCH=1 git commit"`,
 	])(
 		"%s, whose head the outer shell expands to a never-empty number, sets no escape (#7526)",
 		(command) => {
@@ -451,7 +451,7 @@ describe("an escape set past the command word under bash's keyword option (#7357
 		"set -o keyword; git commit -m x WFC_ALLOW_GATE_INPUT_DELETE=1",
 		"o=-k; set $o; git commit WFC_ALLOW_BRANCH=1",
 		"s=set; x=word; $s -o key$x; git commit WFC_ALLOW_BRANCH=1",
-		`a="set -o key"; ${braced("a")}word; git commit WFC_ALLOW_BRANCH=1`,
+		`a="set -o key"; ${dollarBrace("a")}word; git commit WFC_ALLOW_BRANCH=1`,
 		"set -{e,k}; git commit WFC_ALLOW_BRANCH=1",
 		"e=t; x=word; se$e -o key$x; git commit WFC_ALLOW_BRANCH=1",
 		"s=set; x=word; command $s -o key$x; git commit WFC_ALLOW_BRANCH=1",
@@ -462,7 +462,7 @@ describe("an escape set past the command word under bash's keyword option (#7357
 		"x=word; shopt -so key$x; git commit WFC_ALLOW_BRANCH=1",
 		"x=word; bash -o key$x -c 'git commit WFC_ALLOW_BRANCH=1'",
 		". ./f; git commit WFC_ALLOW_BRANCH=1",
-		`v=SHELLOPT; x=word; env ${braced("v")}S=key$x bash -c 'git commit WFC_ALLOW_BRANCH=1'`,
+		`v=SHELLOPT; x=word; env ${dollarBrace("v")}S=key$x bash -c 'git commit WFC_ALLOW_BRANCH=1'`,
 		"env SHELLOPT{S,S}=key{word,word} bash -c 'git commit WFC_ALLOW_BRANCH=1'",
 		"env $v bash -c 'git commit WFC_ALLOW_BRANCH=1'",
 		"bash -c 's=set; $s -o key$x; git commit WFC_ALLOW_BRANCH=1'",
@@ -657,9 +657,9 @@ describe("a quoted export or env argument and a -c script in a variable (#6796)"
 		'git status && export "WFC_ALLOW_BRANCH=1"',
 		'S="WFC_ALLOW_BRANCH=1 git commit -m x"; bash -c "$S"',
 		'S="export WFC_ALLOW_BRANCH=1"; sudo bash -c "$S"',
-		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; bash --norc -c "$S"`,
-		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; flock /tmp/l -c "$S"`,
-		`A=WFC_ALLOW_; S="${braced("A")}BRANCH=1 git commit"; bash</dev/null --norc -c "$S"`,
+		`A=WFC_ALLOW_; S="${dollarBrace("A")}BRANCH=1 git commit"; bash --norc -c "$S"`,
+		`A=WFC_ALLOW_; S="${dollarBrace("A")}BRANCH=1 git commit"; flock /tmp/l -c "$S"`,
+		`A=WFC_ALLOW_; S="${dollarBrace("A")}BRANCH=1 git commit"; bash</dev/null --norc -c "$S"`,
 	])("%s is refused", (command) => {
 		expect(denial(command)).toContain(FRAMING);
 	});
