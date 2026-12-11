@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,7 +12,6 @@ import {
 	commitAll,
 	DEAD,
 	freshSandbox,
-	gitRepo,
 	proc,
 	putLock,
 	registerSession,
@@ -20,6 +19,7 @@ import {
 } from "./lib/arbiter-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { buildFiledLine } from "./lib/filed-line.js";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { readWorktreeEdits, readWorktreeFiling } from "./lib/orphan-filings.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
@@ -29,16 +29,21 @@ import { buildSimilarRefusal } from "./lib/similar-titles.js";
 const SCRIPT = path.join(__dirname, "check-orphaned-edits.js");
 const HOUR = 3_600_000;
 
+const seededRepo = defineTemplate((dir) => {
+	identityRepoTemplate(dir);
+	fs.mkdirSync(path.join(dir, "docs"));
+	fs.writeFileSync(path.join(dir, "a.txt"), "seed\n");
+	fs.writeFileSync(path.join(dir, "docs", "b.md"), "seed\n");
+	fs.writeFileSync(path.join(dir, "c.txt"), "seed\n");
+	commitAll({ repo: dir });
+	execFileSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
+		cwd: dir,
+	});
+});
+
 const sb = freshSandbox((fresh) => {
 	fs.mkdirSync(path.join(fresh.dir, "bin"), { recursive: true });
-	fs.writeFileSync(path.join(fresh.repo, "a.txt"), "seed\n");
-	fs.writeFileSync(path.join(fresh.repo, "docs", "b.md"), "seed\n");
-	fs.writeFileSync(path.join(fresh.repo, "c.txt"), "seed\n");
-	gitRepo(fresh);
-	commitAll(fresh);
-	spawnSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
-		cwd: fresh.repo,
-	});
+	seededRepo.instantiate(fresh.repo);
 	fakeClaude("bystander");
 	fakeFiler();
 });
@@ -95,16 +100,40 @@ function dirty(rel: string, hours: number, content = "edited\n") {
 }
 
 function landOnOrigin(...commits: Record<string, string>[]) {
-	const git = (...args: string[]) =>
-		spawnSync("git", args, { cwd: sb.repo, encoding: "utf8" });
-	const head = git("rev-parse", "HEAD").stdout.trim();
-	for (const files of commits) {
-		for (const [rel, content] of Object.entries(files))
-			fs.writeFileSync(path.join(sb.repo, rel), content);
-		commitAll(sb, "landed");
-	}
-	git("update-ref", "refs/remotes/origin/main", "HEAD");
-	git("reset", "-q", "--hard", head);
+	const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+	const stream = commits.map(
+		(files, i) =>
+			`commit refs/remotes/origin/main\ncommitter t <t@t> now\n${data("landed")}${
+				i === 0 ? "from HEAD^0\n" : ""
+			}${Object.entries(files)
+				.map(([rel, content]) => `M 100644 inline ${rel}\n${data(content)}`)
+				.join("")}`,
+	);
+	execFileSync("git", ["fast-import", "--quiet", "--date-format=now"], {
+		cwd: sb.repo,
+		input: stream.join(""),
+	});
+}
+
+function loggedGit() {
+	const log = path.join(sb.dir, "git-calls");
+	const bin = path.join(sb.dir, "bin", "git-logged");
+	fs.writeFileSync(
+		bin,
+		`#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexec git "$@"\n`,
+	);
+	fs.chmodSync(bin, 0o755);
+	const calls = () =>
+		(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "")
+			.split("\n")
+			.filter(Boolean);
+	return {
+		env: { WFC_GIT: bin },
+		calls,
+		landedReads: () =>
+			calls().filter((c) => /^(log --format= --raw|cat-file)/.test(c)),
+		reset: () => fs.rmSync(log, { force: true }),
+	};
 }
 
 const run = async (
@@ -413,6 +442,18 @@ describe("check-orphaned-edits", () => {
 
 			await hourly(60);
 			expect(readFilings()).toHaveLength(1);
+		});
+
+		it("reads the git common dir once in a run that claims the hour and files (#7543)", async () => {
+			dirty("a.txt", 30);
+			const git = loggedGit();
+
+			await run(["--hourly"], true, { ...buildAt(0), ...git.env });
+
+			expect(readFilings()).toHaveLength(1);
+			expect(
+				git.calls().filter((c) => c.endsWith("--git-common-dir")),
+			).toHaveLength(1);
 		});
 
 		it("lets one of two runs started together through", async () => {
@@ -881,24 +922,6 @@ describe("a linked worktree's dirt", () => {
 		expect(body).toContain("| yes, its change in place |");
 		expect(body).toContain(`scripts/remove-orphaned-worktree.js ${wt}`);
 	});
-
-	function loggedGit() {
-		const log = path.join(sb.dir, "git-calls");
-		const bin = path.join(sb.dir, "bin", "git-logged");
-		fs.writeFileSync(
-			bin,
-			`#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexec git "$@"\n`,
-		);
-		fs.chmodSync(bin, 0o755);
-		return {
-			env: { WFC_GIT: bin },
-			landedReads: () =>
-				(fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "")
-					.split("\n")
-					.filter((c) => /^(log --format= --raw|cat-file)/.test(c)),
-			reset: () => fs.rmSync(log, { force: true }),
-		};
-	}
 
 	it("reads every file's landed versions in a worktree through one cat-file batch (#4542)", async () => {
 		landOnOrigin({
