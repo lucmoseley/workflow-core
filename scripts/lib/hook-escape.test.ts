@@ -496,6 +496,24 @@ describe("an escape set past the command word under bash's keyword option (#7357
 	);
 });
 
+describe("a -c script behind a shell option word it cannot read (#7550)", () => {
+	it.each([
+		"bash -e $f -c 'WFC_ALLOW_BRANCH=1 git commit'",
+		"bash $f -o posix -c 'WFC_ALLOW_BRANCH=1 git commit'",
+		"bash -s $f -c 'WFC_ALLOW_BRANCH=1 git commit'",
+		"bash $f posix -c 'WFC_ALLOW_BRANCH=1 git commit'",
+		"bash $f -- -c 'WFC_ALLOW_BRANCH=1 git commit'",
+		"bash -e * -c 'WFC_ALLOW_BRANCH=1 git commit'",
+		"bash -e $f -c 'git commit WFC_ALLOW_BRANCH=1'",
+	])("%s is refused, the unread word read as any options", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it("bash -e $f -c 'git commit -m x' passes", () => {
+		expect(denial("bash -e $f -c 'git commit -m x'")).toBeNull();
+	});
+});
+
 describe("an export's words are read before its own assignments land (#6928)", () => {
 	it.each([
 		"x=WFC_ALLOW_BRANCH; export $x=1 $y",

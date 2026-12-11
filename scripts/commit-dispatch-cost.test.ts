@@ -92,6 +92,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"lib/family-brake-label.mts",
 			"lib/file-read.js",
 			"lib/formatters.js",
+			"lib/frontmatter.mts",
 			"lib/full-gc.mts",
 			"lib/gate-subjects.js",
 			"lib/gh-binary.js",

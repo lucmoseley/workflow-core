@@ -717,7 +717,7 @@ function programSource(interpreter, words) {
 
 /**
  * @param {string} shell
- * @param {string[]} words
+ * @param {(string | null)[]} words
  * @returns {number | null}
  */
 function shellStringAt(shell, words) {
@@ -725,11 +725,11 @@ function shellStringAt(shell, words) {
 	return at !== null && at < words.length ? at : null;
 }
 
-/** @param {string} shell @param {string[]} words */
+/** @param {string} shell @param {(string | null)[]} words */
 const isShellStringAwaited = (shell, words) =>
 	inlineOperandAt(shell, words) === words.length;
 
-/** @param {string} shell @param {string[]} words @returns {number | null} */
+/** @param {string} shell @param {(string | null)[]} words @returns {number | null} */
 function inlineOperandAt(shell, words) {
 	if (!SHELLS.includes(shell)) return null;
 	const { at, inline } = shellOperandAt(words);
@@ -784,12 +784,20 @@ function shellProgramSource(words) {
 }
 
 /**
- * @param {string[]} words
+ * #7550
+ * @param {(string | null)[]} words
  * @returns {{ at: number, inline: boolean }}
  */
 function shellOperandAt(words) {
-	const { options, at } = parseShellOptions(words);
-	return { at, inline: optionProgramSource(options) === "inline" };
+	const { options, at, unknown } = parseShellOptions(words);
+	const source = optionProgramSource(options);
+	if (source === "inline" || source === "none" || !unknown)
+		return { at, inline: source === "inline" };
+	for (const skip of [1, 2]) {
+		const past = shellOperandAt(words.slice(at + skip));
+		if (past.inline) return { at: at + skip + past.at, inline: true };
+	}
+	return { at, inline: false };
 }
 
 /** @param {(string | null)[]} flags */

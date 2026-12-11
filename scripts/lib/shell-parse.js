@@ -11768,7 +11768,7 @@ function trackExport(walk, own, { segIdx, prefix }) {
 		kind,
 		sure: sure || chainEnd !== null,
 		named: prefixNames(prefix, walk.scope.spans),
-		takesValue: head === "export",
+		dropAssigns: head === "export",
 	});
 	if (chainEnd !== null && args.length > 0)
 		holdOver(walk, {
@@ -11781,18 +11781,19 @@ function trackExport(walk, own, { segIdx, prefix }) {
 
 /**
  * @param {GitEnv} gitEnv @param {ExportArg[]} args
- * @param {{ kind: "export" | "drop", sure: boolean, named: string[], takesValue: boolean }} how
+ * @param {{ kind: "export" | "drop", sure: boolean, named: string[], dropAssigns: boolean }} how
  * @returns {GitEnv}
  */
-function exportedGitEnv(gitEnv, args, { kind, sure, named, takesValue }) {
+function exportedGitEnv(gitEnv, args, { kind, sure, named, dropAssigns }) {
 	const env = new Map(gitEnv);
 	for (const { text, name, appends } of args) {
 		const value = text === name ? `$${name}` : text.slice(name.length + 1);
+		const assignsExported =
+			dropAssigns && text !== name && env.get(name) != null;
 		if (!sure || appends) env.set(name, null);
 		else if (kind === "export") env.set(name, value);
 		else if (!named.includes(name)) env.delete(name);
-		else if (takesValue && text !== name && env.get(name) != null)
-			env.set(name, value);
+		else if (assignsExported) env.set(name, value);
 	}
 	return env;
 }
@@ -12746,8 +12747,14 @@ function isShellScriptNext(words, spans) {
 
 /** @param {Strip} st @param {string[]} spans @returns {boolean} */
 function isShellScriptHead(st, spans) {
-	const [head, ...args] = decodedWords(st.ws, spans);
-	return head !== undefined && isShellStringAwaited(afterSlash(head), args);
+	const [head] = decodedWords(st.ws, spans);
+	return (
+		head !== undefined &&
+		isShellStringAwaited(
+			afterSlash(head),
+			st.ws.slice(1).map(unglobbedText(spans)),
+		)
+	);
 }
 
 /**
@@ -13151,7 +13158,7 @@ const buildPendingRun = (
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
 const shellStringIn = (st, w, spans) =>
-	shellStringAt(w, decodedWords(st.ws.slice(1), spans));
+	shellStringAt(w, st.ws.slice(1).map(unglobbedText(spans)));
 
 /**
  * #6642, #7136

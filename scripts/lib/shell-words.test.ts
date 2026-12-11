@@ -138,6 +138,22 @@ describe("a shell bundle's valued letters each take the next word (#6874)", () =
 	});
 
 	it.each([
+		[["-e", null, "-c", "x"], 3],
+		[[null, "-c", "x"], 2],
+		[["-c", null, "x"], 1],
+		[["-e", null, "x"], null],
+		[[null, null, "-o", "posix", "-c", "x"], 5],
+		[["-s", null, "-c", "x"], 3],
+		[[null, "posix", "-c", "x"], 3],
+		[["--version", null, "-c", "x"], null],
+	] as const)(
+		"shellStringAt(bash, %j), past an unread option word, is %j (#7550)",
+		(words, at) => {
+			expect(shellStringAt("bash", [...words])).toBe(at);
+		},
+	);
+
+	it.each([
 		["bash", ["-Ox", "lastpipe", "a.sh"], "script", "a.sh"],
 		["bash", ["-", "a.sh"], "script", "a.sh"],
 		["bash", ["-"], "stdin", undefined],

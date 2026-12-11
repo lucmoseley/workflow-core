@@ -43,6 +43,7 @@ The core's own primitives, beside the base's table.
 | Pulling `#N` issue citations out of prose | `citedIssues` in `scripts/lib/cited-issues.js` for the bare issues a text names; `parseBareCitations` or `parseCitations` there for each one's span, the latter repo-qualified ones included, and `replaceCitations` to rewrite those spans; `buildBareCitationGrep` there for `git log --grep` | `scripts/lib/dispatch-ledger.js` | §LG15 | Standards axis criterion |
 | Writing a whole file another process reads | `writeFileAtomic` in `scripts/lib/atomic-write.js`, its `fs` option where the caller writes through an injected fs; `createFileExclusive` there for a file created once | `scripts/lib/repo-holds.js` | §LG16 | Standards axis criterion |
 | Reading a measurement window's `--since` / `--until` | `parseWindow` in `scripts/lib/window-arg.mts`, `isInWindow` there to test an instant against it and `parseInstant` for any other time a program reads; `parse_window` and `parse_instant` in `scripts/lib/window_arg.py` in Python | `scripts/measure-dispatch-compliance.js`, `scripts/measure-effort-arms/scan_rework.py` | §LG17 | Standards axis criterion |
+| Reading a markdown file's frontmatter | `splitFrontmatter` in `scripts/lib/frontmatter.mts` for the fenced block and the body, `frontmatterValue` there for one top-level scalar | `scripts/lib/output-styles.js` | §LG18 | Standards axis criterion |
 | Building a git repo for a test | `defineTemplate` in `scripts/lib/git-fixture.ts` (`defineKeyedTemplate` where each case names its repo's shape by a key) at module or describe scope, never inside a hook or `it`, building the repo once per file; `instantiate` copies it into the directory each `beforeEach` mints | `scripts/review-hold-gate.test.ts` | §X8 | Standards axis criterion |
 | Setting an environment variable in a test | `vi.stubEnv`, `undefined` to unset, undone before each test by `unstubEnvs: true` in `vitest.config.ts` | `scripts/lib/wait-loop.test.ts` | §X2 | `scripts/check-test-env-writes.js` |
 | Waiting in a test for a condition | `waitUntil(what, check)` in `scripts/lib/wait-for.ts`, its ceiling `WAIT_CEILING_MS` and interval `WAIT_POLL_MS`; a shorter or longer limit through a named constant carrying its derivation | `scripts/lib/wait-for.ts` | §LG12 | Standards axis criterion |
@@ -148,6 +149,12 @@ Outside it: an append; an empty marker created with `flag: "wx"`; another progra
 **Every code kind but shell.** A program that reads a `--since` / `--until` window itself passes the raw flag strings to `parseWindow` in `scripts/lib/window-arg.mts`, or `parse_window` in `scripts/lib/window_arg.py`, and compares instants half-open, through `isInWindow` or `Window.holds` where it tests both bounds. A hand-written date grammar, a bare `Date.parse` or `fromisoformat` on such a flag, or a timestamp compared as a string is the breach (#7554).
 
 Outside it: a flag passed straight to `git`, `gh` or `journalctl`, which keeps that tool's grammar; and a date that bounds no window, such as `scan_machine.py`'s `--since-config`.
+
+### §LG18 · A markdown file's frontmatter is read through the one reader — **hard**
+
+**Every code kind but shell and Python.** Code that reads a skill, agent, output-style or other markdown file's frontmatter calls `splitFrontmatter` or `frontmatterValue` in `scripts/lib/frontmatter.mts`, which agree on a BOM, CRLF, a closing fence with trailing blanks and a `---` in the body. A hand-written fence split or `^key:` regex is the breach (#7391). A program that validates the block as YAML takes `splitFrontmatter`'s text and hands it to js-yaml, as `scripts/check-skill-frontmatter.js` does.
+
+Outside it: a test that reads a fixture's or shipped file's frontmatter by hand as an oracle independent of the reader, such as `scripts/lib/founder-wording.test.ts`'s fence strip.
 
 ---
 
