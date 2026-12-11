@@ -281,6 +281,11 @@ describe("number-less blockers", () => {
 		expect((await run([], stub)).status).toBe(0);
 	});
 
+	it("flags a blocker line whose only `#N` is an HTML entity, which cites nothing", async () => {
+		const stub = stubGh([{ number: 43, body: "Blocked by upstream &#37;" }]);
+		expect((await run([], stub)).status).toBe(1);
+	});
+
 	it("flags `Blocks <description>` too, not only `Blocked by`", async () => {
 		const stub = stubGh([
 			{ number: 16, body: "Blocks the card-depth decision." },

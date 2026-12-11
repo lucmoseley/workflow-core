@@ -1,3 +1,4 @@
+const { parseCitations } = require("./cited-issues.js");
 const { CALLER_BODY, LOADS_BODY } = require("./code-edges-pragmas.js");
 const { DENIES_THROUGH_BODY } = require("./deny-capable.js");
 const { SHIM_MARK } = require("./hook-shim.js");
@@ -1028,8 +1029,6 @@ function barePointers(text) {
 const LICENCE = /SPDX-License-Identifier:|\bcopyright\b|©/i;
 const DERIVATION = /\b(?:measured|guess)\b/i;
 const RULED = new RegExp(String.raw`^ruled, ${ISSUE_REF} Q\d+$`, "i");
-const ISSUE = new RegExp(String.raw`(?<![\w&])${ISSUE_REF}`);
-const ANY_ISSUE = /(?<!&)#\d+/;
 const URL = /\bhttps?:\/\/\S/;
 const POINTER_LINK = new RegExp(
 	String.raw`\[${ISSUE_REF}\](?:\([^)\s]*\)|:\s*\S+)`,
@@ -1057,7 +1056,10 @@ function declaredName(line, lang) {
  * @param {FileFacts} facts
  */
 function isUsageBlock(prose, facts) {
-	if (facts.fileName === "" || prose.some((line) => ANY_ISSUE.test(line)))
+	if (
+		facts.fileName === "" ||
+		prose.some((line) => parseCitations(line).length > 0)
+	)
 		return false;
 	const file = escapeRe(facts.fileName);
 	const stem = escapeRe(facts.fileName.replace(/\.[^.]+$/, ""));
@@ -1154,7 +1156,11 @@ function proseBreach(unit, prose, facts) {
 					why: `ADR-${missing.join(", ADR-")} names no file under docs/adr/`,
 				};
 	}
-	if (prose.length === 1 && DERIVATION.test(text) && ISSUE.test(text))
+	if (
+		prose.length === 1 &&
+		DERIVATION.test(text) &&
+		parseCitations(text).length > 0
+	)
 		return null;
 	if (prose.length === 1 && RULED.test(text)) return null;
 	if (isSourceNote(prose, facts)) return null;

@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { writeFileAtomic } = require("./atomic-write.js");
+const { parseCitations } = require("./cited-issues.js");
 const { parseErrorFirstLine } = require("./first-line.js");
 const { now: clockNow } = require("./clock.js");
 const { readJsonl } = require("./jsonl.js");
@@ -268,7 +269,7 @@ const reachableFloor = (a, ratePerDay) =>
 	a + Math.floor(Math.max(0, ratePerDay) * BOUND_DAYS);
 
 const BOUND_ROUND = { issue: 5687, round: 1 };
-const FOUNDER_ROUND_RE = /#(\d+)\s+Q(\d+)\b/g;
+const ROUND_AFTER_CITATION_RE = /^\s+Q(\d+)\b/;
 const GITHUB_SLUG_MAX = 140;
 const QUALIFIER_AT_END = new RegExp(`(?:${REPO_QUALIFIER})$`, "i");
 const PASS_CLAUSE_RE = /\bpass\s*=([^;]*)/i;
@@ -296,12 +297,15 @@ function isBoundRepoRef(textBefore, gateRepo) {
  * @param {string} gateRepo
  */
 const citesOtherFounderRound = (basis, gateRepo) =>
-	[...basis.matchAll(FOUNDER_ROUND_RE)].some(
-		({ 1: issue, 2: round, index }) =>
-			!isBoundRepoRef(basis.slice(0, index), gateRepo) ||
-			Number(issue) !== BOUND_ROUND.issue ||
-			Number(round) !== BOUND_ROUND.round,
-	);
+	parseCitations(basis).some((c) => {
+		const round = ROUND_AFTER_CITATION_RE.exec(basis.slice(c.end))?.[1];
+		return (
+			round !== undefined &&
+			(!isBoundRepoRef(basis.slice(0, c.index), gateRepo) ||
+				c.n !== BOUND_ROUND.issue ||
+				Number(round) !== BOUND_ROUND.round)
+		);
+	});
 
 /**
  * @param {string} basis

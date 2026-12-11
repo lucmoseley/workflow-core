@@ -1,4 +1,5 @@
 const { caught, parseErrorText } = require("./caught.js");
+const { parseBareCitations } = require("./cited-issues.js");
 const { FilingRefusedError } = require("./filing-refused.js");
 const { HEARTBEAT_MS } = require("./lander-files.js");
 const { EARLIER_SETTLING, redPathAtRest } = require("./lander-records.js");
@@ -2671,8 +2672,6 @@ function testIsolated(deps, { runs, files, pass }, run) {
 	}, run);
 }
 
-const FILED = /#(\d+)/;
-
 /**
  * @param {BatchDeps} deps
  * @param {string} sha
@@ -2686,8 +2685,8 @@ function fileBaseRed(deps, sha, files, run) {
 	try {
 		const line = deps.tracker.fileBaseRed(sha, files);
 		say(line);
-		const n = Number(FILED.exec(line)?.[1]);
-		return { ...run, baseFiled, baseTicket: Number.isInteger(n) ? n : null };
+		const baseTicket = parseBareCitations(line)[0]?.n ?? null;
+		return { ...run, baseFiled, baseTicket };
 	} catch (err) {
 		if (isTransientFault(err)) throw err;
 		say(
