@@ -22,6 +22,7 @@ const BLOCK_AFTER = new Set([
 	"=>",
 	";",
 	"}",
+	">",
 	"",
 	"else",
 	"do",
@@ -56,6 +57,7 @@ const JSX_NAME = /[\w$.:-]/;
  *   prev: string,
  *   parens: boolean[],
  *   braces: boolean[],
+ *   questions: number[],
  * }} State
  */
 
@@ -155,7 +157,10 @@ function longPunctuatorEnd(st, i) {
 	}
 	const pair = source.slice(i, i + 2);
 	if (pair === "++" || pair === "--") st.prev = pair;
-	else if (
+	else if (pair === "??") {
+		st.regexOk = true;
+		st.prev = pair;
+	} else if (
 		pair === "=>" ||
 		(pair === "?." && !/\d/.test(source.charAt(i + 2)))
 	) {
@@ -182,12 +187,29 @@ function lineBreakBefore(source, i) {
 }
 
 /** @param {State} st @param {string} c */
+function ternaryToken(st, c) {
+	const open = st.questions.length - 1;
+	const pending = st.questions[open] ?? 0;
+	if (c === "?") st.questions[open] = pending + 1;
+	else if (c === ":" && pending > 0) {
+		st.questions[open] = pending - 1;
+		return "?:";
+	}
+	return c;
+}
+
+/** @param {State} st @param {string} c */
 function readPunctuator(st, c) {
 	if (c === "(") st.parens.push(STATEMENT_HEADS.has(st.prev));
-	else if (c === "{") st.braces.push(braceIsBlock(st));
+	else if (c === "{") {
+		st.braces.push(braceIsBlock(st));
+		st.questions.push(0);
+	}
 	if (c === ")") st.regexOk = st.parens.pop() === true;
-	else if (c === "}") st.regexOk = st.braces.pop() !== false;
-	else st.regexOk = c !== "]";
+	else if (c === "}") {
+		st.regexOk = st.braces.pop() !== false;
+		if (st.questions.length > 1) st.questions.pop();
+	} else st.regexOk = c !== "]";
 }
 
 /** @param {State} st @param {number} i */
@@ -206,7 +228,7 @@ function punctuatorEnd(st, i) {
 	const postfixBang =
 		c === "!" && source.charAt(i + 1) !== "=" && !lineBreakBefore(source, i);
 	if (!postfixBang) readPunctuator(st, c);
-	st.prev = c;
+	st.prev = ternaryToken(st, c);
 	return i + 1;
 }
 
@@ -277,9 +299,11 @@ function jsxChildrenEnd(st, i) {
 
 /** @param {string} source @param {number} i @param {number} nameEnd */
 function opensJsx(source, i, nameEnd) {
-	if (/^(?:,|\s+extends\s)/.test(source.slice(nameEnd, nameEnd + 9)))
+	const name = source.slice(i + 1, nameEnd);
+	const after = source.slice(nameEnd, nameEnd + 9);
+	if (name === "const" || /^(?:,|\s*=(?!>)|\s+extends\s)/.test(after))
 		return false;
-	return source.includes(`</${source.slice(i + 1, nameEnd)}>`, nameEnd);
+	return source.includes(`</${name}>`, nameEnd);
 }
 
 /**
@@ -367,6 +391,7 @@ const startState = (source) => ({
 	prev: "",
 	parens: [],
 	braces: [],
+	questions: [0],
 });
 
 /** @param {string} source @returns {Scan} */

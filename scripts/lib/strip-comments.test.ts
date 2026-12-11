@@ -104,6 +104,9 @@ describe("scanJs regex or division (#7665)", () => {
 		["a.in / 2; f(); 3 / 4"],
 		["a?.return / 2; f(); 3 / 4"],
 		["f(x) / 2; g(); 3 / 4"],
+		["x = c ? {} : {}\n/ 2; f(); 3 / 4"],
+		["f(c ? {} : {\n}\n/ 2); g(); 3 / 4"],
+		["x = { a: c ? {} : {} }\n/ 2; f(); 3 / 4"],
 	])("reads a slash as division in %j", (source) => {
 		expect(inertText(source)).toEqual([]);
 	});
@@ -115,6 +118,9 @@ describe("scanJs regex or division (#7665)", () => {
 		["x = !/'/.test(y); 'z'", ["/'/", "'z'"]],
 		["f(() => /'/); 'z'", ["/'/", "'z'"]],
 		["switch (a) { case 1: {}\n/'/.test(c); 'z' }", ["/'/", "'z'"]],
+		["x = a ?? b\nlbl: {}\n/'/.test(c); 'z'", ["/'/", "'z'"]],
+		["class A<T> {}\n/'/.test(c); 'z'", ["/'/", "'z'"]],
+		["function f(): Promise<void> {\n}\n/'/.test(c); 'z'", ["/'/", "'z'"]],
 		["lbl: { a() }\n/'/.test(c); 'z'", ["/'/", "'z'"]],
 		["x = a\n!/'/.test(y); 'z'", ["/'/", "'z'"]],
 		["for await (const a of b) /'/.test(a); 'z'", ["/'/", "'z'"]],
@@ -137,10 +143,13 @@ describe("scanJs regex or division (#7665)", () => {
 		expect(inertText("x = <T>y / 2; 3 / 4")).toEqual([]);
 	});
 
-	it("reads a generic arrow as code where a closing tag of its name follows", () => {
-		const source = "f = <T,>(x: T) => x / 2; g = <T>a's</T>;";
-		expect(inertText(source)).toEqual(["a's"]);
-	});
+	it.each([["<T,>"], ["<T = unknown>"], ["<T extends U>"], ["<const T,>"]])(
+		"reads the generic arrow %s as code where a closing tag of its name follows",
+		(params) => {
+			const source = `f = ${params}(x: T) => x / 2; g = <T>a's</T>;`;
+			expect(inertText(source)).toEqual(["a's"]);
+		},
+	);
 
 	it("reads a self-closing element inside JSX, and a fragment", () => {
 		const source = "a = <p>a<br />b's</p>; b = <>it's</>; 'c'";
