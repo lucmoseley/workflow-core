@@ -76,7 +76,7 @@ const UNREAD_EDITS = "\0unread";
  * @typedef {{ dir: string, idleMs: number, last: string, dirty: number,
  *   unlanded: number, filed: string | null, unread: string | null }} UnfinishedTree
  * @typedef {{ patch: string | null, untracked: string | null }} SavedChanges
- * @typedef {[string, ...string[]]} Argv
+ * @typedef {{ program: "git" | "tar", args: string[] }} RestoreStep
  * @typedef {SavedChanges & { path: string, ref: string, head: string,
  *   idleMs: number, at: string }} ArchivedTree
  * @typedef {{ removed: string[], archived: ArchivedTree[], unfinished: UnfinishedTree[], unregistered: string[],
@@ -516,24 +516,27 @@ function readStranded(common, reaped) {
 
 /**
  * @param {string} dir @param {SavedChanges} saved
- * @returns {Argv[]}
+ * @returns {RestoreStep[]}
  */
 function buildRestoreSteps(dir, { patch, untracked }) {
-	/** @type {Argv[]} */
+	/** @type {RestoreStep[]} */
 	const steps = [];
-	if (patch) steps.push(["git", "-C", dir, "apply", patch]);
-	if (untracked) steps.push(["tar", "-xf", untracked, "-C", dir]);
+	if (patch) steps.push({ program: "git", args: ["-C", dir, "apply", patch] });
+	if (untracked)
+		steps.push({ program: "tar", args: ["-xf", untracked, "-C", dir] });
 	return steps;
 }
 
-/** @param {Argv[]} steps */
+/** @param {RestoreStep[]} steps */
 const renderSteps = (steps) =>
-	steps.map((argv) => argv.map(shellQuote).join(" ")).join(" && ");
+	steps
+		.map(({ program, args }) => [program, ...args].map(shellQuote).join(" "))
+		.join(" && ");
 
 class RestoreError extends Error {
 	/**
 	 * @param {string} message
-	 * @param {{ unrestored: Argv[], cause?: unknown }} how
+	 * @param {{ unrestored: RestoreStep[], cause?: unknown }} how
 	 */
 	constructor(message, { unrestored, cause }) {
 		super(message, { cause });
@@ -544,18 +547,20 @@ class RestoreError extends Error {
 /** @param {string} dir @param {SavedChanges} saved */
 function restoreStranded(dir, saved) {
 	const steps = buildRestoreSteps(dir, saved);
-	steps.forEach(([bin, ...args], i) => {
+	steps.forEach(({ program, args }, i) => {
 		const how = {
 			encoding: /** @type {const} */ ("utf8"),
 			timeout: GIT_TIMEOUT_MS,
 		};
 		const failed = childFailure(
 			childVerdict(
-				bin === "git" ? spawnGitSync(args, how) : spawnRaw(bin, args, how),
+				program === "git"
+					? spawnGitSync(args, how)
+					: spawnRaw(program, args, how),
 			),
 		);
 		if (failed)
-			throw new RestoreError(`${bin}: ${failed}`, {
+			throw new RestoreError(`${program}: ${failed}`, {
 				unrestored: steps.slice(i),
 			});
 	});

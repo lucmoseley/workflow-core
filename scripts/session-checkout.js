@@ -98,7 +98,7 @@ function renderReaped(r, cleared) {
 			(a) =>
 				`archived stranded worktree: ${name(a.path)} — idle ${describeAge(a.idleMs)}, its session gone and its ticket closed or unnamed; HEAD kept at ${a.ref}. Restore with \`${renderSteps(
 					[
-						["git", "worktree", "add", a.path, a.ref],
+						{ program: "git", args: ["worktree", "add", a.path, a.ref] },
 						...buildRestoreSteps(a.path, a),
 					],
 				)}\``,
