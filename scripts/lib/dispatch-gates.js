@@ -75,7 +75,7 @@ if (require.main === module) {
 	}
 	if ("why" in outcome) {
 		writeFd(2, `REFUSED: ${outcome.why}`);
-		process.exit(2);
+		process.exit(1);
 	}
 	writeFd(1, `${outcome.kind}\n`);
 	const unset = [...ROOT_VARS, ...(outcome.overflow?.unset ?? [])];

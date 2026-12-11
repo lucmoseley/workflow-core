@@ -555,6 +555,7 @@ describe("an unqueued run's direct marker, from its start to its exit (#7323)", 
 						rungMb: 2200,
 						climbMb: 0,
 						samples: 30,
+						perFileMb: 0,
 					};
 				},
 				root: repo(),

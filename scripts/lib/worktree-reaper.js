@@ -10,7 +10,7 @@ const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
 const { childFailure, childVerdict } = require("./child-failure.js");
 const { spawnRaw } = require("./child-spawn.js");
-const { asObject } = require("./json-shape.mts");
+const { asObject, stringRecord } = require("./json-shape.mts");
 const {
 	adminDirOf,
 	fetchShared,
@@ -27,6 +27,7 @@ const {
 	YOUNG_MS,
 } = require("./dep-store.js");
 const { deref } = require("./deref.js");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { readText } = require("./file-read.js");
 const { gh } = require("./gh.js");
 const {
@@ -59,6 +60,7 @@ const { requireKey } = require("./workflow-core-config.js");
 // #4366 guess
 const KEEP_MS = 3 * 24 * 60 * 60_000;
 const REAPED_RECORD = "wfc-reaped-worktrees.jsonl";
+const REPORTED_RECORD = "wfc-reap-reported.json";
 // #7478 guess
 const STRANDED_MS = KEEP_MS;
 const STRANDED_RECORD = "wfc-stranded-worktrees.jsonl";
@@ -535,7 +537,10 @@ function prune(root) {
 	);
 }
 
-/** @param {string} cwd @returns {Reaped | { busy: number | null }} */
+/**
+ * @param {string} cwd
+ * @returns {Reaped | { busy: number | null }}
+ */
 function reap(cwd) {
 	const now = Date.now();
 	const root = rootOf(cwd);
@@ -579,10 +584,60 @@ function reap(cwd) {
 	}
 }
 
+/** @param {UnfinishedTree} t */
+const reportOf = (t) =>
+	JSON.stringify([t.dirty, t.unlanded, t.last, t.filed, t.unread]);
+
+// #7438
+/**
+ * @param {UnfinishedTree[]} unfinished
+ * @param {Record<string, string>} reported
+ */
+function selectChanged(unfinished, reported) {
+	/** @type {Record<string, string>} */
+	const next = {};
+	for (const t of unfinished) next[t.dir] = reportOf(t);
+	return {
+		unfinished: unfinished.filter((t) => reported[t.dir] !== next[t.dir]),
+		cleared: Object.keys(reported).filter((dir) => !(dir in next)),
+		reported: next,
+	};
+}
+
+/** @param {string} cwd */
+const reportedRecordOf = (cwd) =>
+	path.join(
+		gitCommonDirOrThrow(rootOf(cwd), { timeout: GIT_TIMEOUT_MS }),
+		REPORTED_RECORD,
+	);
+
+/**
+ * @param {string} file
+ * @returns {{ reported: Record<string, string>, unreadable: string | null }}
+ */
+function readReported(file) {
+	const read = readText(file);
+	if (read.state === "absent") return { reported: {}, unreadable: null };
+	try {
+		if (read.state === "unreadable") throw read.error;
+		return { reported: stringRecord(JSON.parse(read.data)), unreadable: null };
+	} catch (err) {
+		return { reported: {}, unreadable: caught(err).message };
+	}
+}
+
+/** @param {string} file @param {Record<string, string>} reported */
+const writeReported = (file, reported) =>
+	writeFileAtomic(file, `${JSON.stringify(reported)}\n`);
+
 module.exports = {
 	prune,
 	reap,
 	readReaped,
+	readReported,
+	reportedRecordOf,
+	selectChanged,
+	writeReported,
 	REAPED_RECORD,
 	writeHolder,
 };
