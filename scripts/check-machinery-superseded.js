@@ -89,6 +89,7 @@ runCheck({
 	valueFlags: ["--data-file"],
 	/** @param {any} ctx */
 	run(ctx) {
+		const root = process.cwd();
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
 
 		const text = readMap(ctx, mapPath);
@@ -115,10 +116,11 @@ runCheck({
 			text,
 			mapPath,
 			checker: "check-machinery-superseded",
+			root,
 		});
-		const selfPath = repoRelative(dataFile);
+		const selfPath = repoRelative(root, dataFile);
 		const files = scope.files.filter((f) => f !== selfPath);
-		const mapRel = repoRelative(mapPath);
+		const mapRel = repoRelative(root, mapPath);
 
 		const raw = scanNeedles({
 			files,

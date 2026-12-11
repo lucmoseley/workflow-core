@@ -35,7 +35,6 @@ const docRepo = defineTemplate({
 
 describe("sectionBEntryRate", () => {
 	let repo: string;
-	let cwd: string;
 	const mapPath = "docs/doc-map.md";
 
 	const git = (args: string[], env?: Record<string, string>) =>
@@ -70,23 +69,17 @@ describe("sectionBEntryRate", () => {
 			fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-rate-")),
 			"configured",
 		);
-		cwd = process.cwd();
-		process.chdir(repo);
 	});
 
 	afterEach(() => {
-		process.chdir(cwd);
 		fs.rmSync(repo, { recursive: true, force: true });
 	});
 
 	it("returns null outside a git repo", () => {
-		process.chdir(cwd);
 		const outside = fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-norate-"));
-		process.chdir(outside);
 		try {
-			expect(sectionBEntryRate(mapPath, 5)).toBeNull();
+			expect(sectionBEntryRate(outside, mapPath, 5)).toBeNull();
 		} finally {
-			process.chdir(cwd);
 			fs.rmSync(outside, { recursive: true, force: true });
 		}
 	});
@@ -96,7 +89,7 @@ describe("sectionBEntryRate", () => {
 		commitMap(5, 7);
 		commitMap(12, 0);
 
-		const result = sectionBEntryRate(mapPath, 12);
+		const result = sectionBEntryRate(repo, mapPath, 12);
 		expect(result).not.toBeNull();
 		expect(result?.days).toBeCloseTo(7, 1);
 		expect(result?.rate).toBeCloseTo((12 - 5) / 7, 1);
@@ -106,7 +99,7 @@ describe("sectionBEntryRate", () => {
 		commitMap(2, 3);
 		commitMap(9, 0);
 
-		const result = sectionBEntryRate(mapPath, 9);
+		const result = sectionBEntryRate(repo, mapPath, 9);
 		expect(result).not.toBeNull();
 		expect(result?.days).toBeCloseTo(3, 1);
 		expect(result?.rate).toBeCloseTo((9 - 2) / 3, 1);
@@ -114,14 +107,14 @@ describe("sectionBEntryRate", () => {
 
 	it("returns null with under a day of history — too little span to divide by", () => {
 		commitMap(4, 0);
-		expect(sectionBEntryRate(mapPath, 4)).toBeNull();
+		expect(sectionBEntryRate(repo, mapPath, 4)).toBeNull();
 	});
 
 	it("divides by the actual elapsed span, not a capped 7, when the baseline is far older than 7 days", () => {
 		commitMap(1, 20);
 		commitMap(15, 0);
 
-		const result = sectionBEntryRate(mapPath, 15);
+		const result = sectionBEntryRate(repo, mapPath, 15);
 		expect(result).not.toBeNull();
 		expect(result?.days).toBeCloseTo(20, 1);
 		expect(result?.rate).toBeCloseTo((15 - 1) / 20, 1);
@@ -143,13 +136,12 @@ describe("sectionBEntryRate", () => {
 		git(["commit", "-qm", "renamed to its current name"]);
 		commitMap(9, 0);
 
-		expect(sectionBEntryRate(mapPath, 9)).toBeNull();
+		expect(sectionBEntryRate(repo, mapPath, 9)).toBeNull();
 	});
 });
 
 describe("the pairing faults' datings", () => {
 	let repo: string;
-	let cwd: string;
 	const mapPath = "docs/doc-map.md";
 
 	const git = (args: string[], env?: Record<string, string>) =>
@@ -183,12 +175,9 @@ describe("the pairing faults' datings", () => {
 			fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-pairing-")),
 			"configured",
 		);
-		cwd = process.cwd();
-		process.chdir(repo);
 	});
 
 	afterEach(() => {
-		process.chdir(cwd);
 		fs.rmSync(repo, { recursive: true, force: true });
 	});
 
@@ -198,7 +187,7 @@ describe("the pairing faults' datings", () => {
 		commitFile("docs/notes.md", 3);
 
 		const now = Date.now();
-		const ageMs = buildFileAgeReader(now)("docs/notes.md");
+		const ageMs = buildFileAgeReader(repo, now)("docs/notes.md");
 		expect(ageMs).not.toBeNull();
 		expect((ageMs as number) / (60 * 60 * 1000)).toBeCloseTo(3, 1);
 	});
@@ -228,7 +217,7 @@ describe("the pairing faults' datings", () => {
 		commitFile(mapPath, 2, "add ghost row");
 
 		const now = Date.now();
-		const ageMs = pairingHalfAgeMs("docs/ghost.md", mapPath, now);
+		const ageMs = pairingHalfAgeMs(repo, "docs/ghost.md", mapPath, now);
 		expect(ageMs).not.toBeNull();
 		expect((ageMs as number) / (60 * 60 * 1000)).toBeCloseTo(2, 1);
 	});
@@ -247,23 +236,25 @@ describe("the pairing faults' datings", () => {
 		commitFile(mapPath, 1, "add the actual §A row");
 
 		const now = Date.now();
-		const ageMs = pairingHalfAgeMs("docs/ghost.md", mapPath, now) as number;
+		const ageMs = pairingHalfAgeMs(
+			repo,
+			"docs/ghost.md",
+			mapPath,
+			now,
+		) as number;
 		expect(ageMs).not.toBeNull();
 		expect(ageMs / (60 * 60 * 1000)).toBeCloseTo(1, 1);
 	});
 
 	it("returns null when no commit ever touches the path", () => {
-		expect(buildFileAgeReader()("docs/never-committed.md")).toBeNull();
+		expect(buildFileAgeReader(repo)("docs/never-committed.md")).toBeNull();
 	});
 
 	it("returns null outside a git repo", () => {
-		process.chdir(cwd);
 		const outside = fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-nogit-"));
-		process.chdir(outside);
 		try {
-			expect(buildFileAgeReader()("docs/whatever.md")).toBeNull();
+			expect(buildFileAgeReader(outside)("docs/whatever.md")).toBeNull();
 		} finally {
-			process.chdir(cwd);
 			fs.rmSync(outside, { recursive: true, force: true });
 		}
 	});
@@ -286,7 +277,7 @@ describe("the pairing faults' datings", () => {
 		);
 		try {
 			const now = Date.now();
-			const ageMs = pairingHalfAgeMs("docs/ghost.md", tempCopy, now);
+			const ageMs = pairingHalfAgeMs(repo, "docs/ghost.md", tempCopy, now);
 			expect(ageMs).not.toBeNull();
 			expect((ageMs as number) / (60 * 60 * 1000)).toBeCloseTo(1, 1);
 		} finally {
@@ -300,7 +291,7 @@ describe("the pairing faults' datings", () => {
 		commitFile("docs/notes.md", 3);
 
 		const frozen = Date.now() + 4 * 60 * 60 * 1000;
-		const ageMs = buildFileAgeReader(frozen)("docs/notes.md") as number;
+		const ageMs = buildFileAgeReader(repo, frozen)("docs/notes.md") as number;
 		expect(ageMs / (60 * 60 * 1000)).toBeCloseTo(7, 0);
 	});
 
@@ -317,7 +308,7 @@ describe("the pairing faults' datings", () => {
 		commitFile("docs/a.md", 1);
 
 		const now = Date.now();
-		const ageOf = buildFileAgeReader(now);
+		const ageOf = buildFileAgeReader(repo, now);
 		expect(hours(ageOf("docs/a.md"))).toBeCloseTo(9, 1);
 
 		fs.rmSync(path.join(repo, ".git"), { recursive: true, force: true });
@@ -332,7 +323,7 @@ describe("the pairing faults' datings", () => {
 		git(["mv", "docs/old.md", "docs/new.md"]);
 		commitDated(2, "rename");
 
-		const ageOf = buildFileAgeReader();
+		const ageOf = buildFileAgeReader(repo);
 		expect(hours(ageOf("docs/new.md"))).toBeCloseTo(2, 1);
 		expect(hours(ageOf("docs/old.md"))).toBeCloseTo(9, 1);
 	});
@@ -351,7 +342,7 @@ describe("the pairing faults' datings", () => {
 		git(["add", "merged.md"]);
 		commitDated(5, "merge");
 
-		expect(hours(buildFileAgeReader()("merged.md"))).toBeCloseTo(5, 1);
+		expect(hours(buildFileAgeReader(repo)("merged.md"))).toBeCloseTo(5, 1);
 	});
 
 	it("counts a commit on a merged side branch whose merge left the file as main had it", () => {
@@ -365,18 +356,17 @@ describe("the pairing faults' datings", () => {
 		commitFile("both.md", 3);
 		git(["merge", "-q", "--no-edit", "side"]);
 
-		expect(hours(buildFileAgeReader()("both.md"))).toBeCloseTo(9, 1);
+		expect(hours(buildFileAgeReader(repo)("both.md"))).toBeCloseTo(9, 1);
 	});
 
-	it("reads paths relative to the cwd, as ls-files lists them", () => {
+	it("reads paths relative to the root it is handed, as ls-files lists them", () => {
 		fs.mkdirSync(path.join(repo, "docs"), { recursive: true });
 		fs.writeFileSync(path.join(repo, "docs", "notes.md"), "x\n");
 		commitFile("docs/notes.md", 3);
 		fs.writeFileSync(path.join(repo, "above.md"), "x\n");
 		commitFile("above.md", 3);
 
-		process.chdir(path.join(repo, "docs"));
-		const ageOf = buildFileAgeReader();
+		const ageOf = buildFileAgeReader(path.join(repo, "docs"));
 		expect(hours(ageOf("notes.md"))).toBeCloseTo(3, 1);
 		expect(ageOf("above.md")).toBeNull();
 	});
@@ -385,7 +375,7 @@ describe("the pairing faults' datings", () => {
 		fs.writeFileSync(path.join(repo, "caf\u00e9 b.md"), "x\n");
 		commitFile("caf\u00e9 b.md", 3);
 
-		expect(hours(buildFileAgeReader()("caf\u00e9 b.md"))).toBeCloseTo(3, 1);
+		expect(hours(buildFileAgeReader(repo)("caf\u00e9 b.md"))).toBeCloseTo(3, 1);
 	});
 
 	it("PAIRING_GRACE_MS is 6 hours", () => {
@@ -397,13 +387,12 @@ describe("the pairing faults' datings", () => {
 		fs.writeFileSync(path.join(repo, "docs", "notes.md"), "x\n");
 		commitFile("docs/notes.md", -3);
 
-		expect(buildFileAgeReader()("docs/notes.md")).toBeNull();
+		expect(buildFileAgeReader(repo)("docs/notes.md")).toBeNull();
 	});
 });
 
 describe("a conflicted index", () => {
 	let repo: string;
-	let cwd: string;
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 
@@ -413,46 +402,41 @@ describe("a conflicted index", () => {
 			"conflicted",
 		);
 		expect(git("ls-files", "--unmerged")).not.toBe("");
-
-		cwd = process.cwd();
-		process.chdir(repo);
 	});
 
 	afterEach(() => {
-		process.chdir(cwd);
 		fs.rmSync(repo, { recursive: true, force: true });
 	});
 
 	it("counts a conflicted file once, not once per stage", () => {
-		const files: string[] = readTrackedFiles();
+		const files: string[] = readTrackedFiles(repo);
 		expect(files.filter((f: string) => f === "contested.md")).toHaveLength(1);
 		expect(files).toEqual(["clean.md", "contested.md"]);
 	});
 
 	it("names the conflicted paths, and only those", () => {
-		expect(readConflictedPaths()).toEqual(["contested.md"]);
+		expect(readConflictedPaths(repo)).toEqual(["contested.md"]);
 	});
 
 	it("returns a path holding a tab unescaped", () => {
 		const odd = "sp ace\ttab.md";
 		fs.writeFileSync(path.join(repo, odd), "ours\n");
 		git("add", "--", odd);
-		expect(readConflictedPaths()).toEqual(["contested.md"]);
-		expect(readTrackedFiles()).toContain(odd);
+		expect(readConflictedPaths(repo)).toEqual(["contested.md"]);
+		expect(readTrackedFiles(repo)).toContain(odd);
 	});
 
 	it("reports no conflict once the merge is committed", () => {
 		fs.writeFileSync(path.join(repo, "contested.md"), "resolved\n");
 		git("add", "--", "contested.md");
 		git("commit", "-qm", "resolved");
-		expect(readConflictedPaths()).toEqual([]);
-		expect(readTrackedFiles()).toEqual(["clean.md", "contested.md"]);
+		expect(readConflictedPaths(repo)).toEqual([]);
+		expect(readTrackedFiles(repo)).toEqual(["clean.md", "contested.md"]);
 	});
 });
 
 describe("primeHeadReads", () => {
 	let repo: string;
-	let cwd: string;
 	let calls: string;
 	const spawned = (sub: string) =>
 		fs.existsSync(calls)
@@ -480,12 +464,9 @@ describe("primeHeadReads", () => {
 		);
 		calls = path.join(repo, ".git", "calls");
 		logGit();
-		cwd = process.cwd();
-		process.chdir(repo);
 	};
 
 	afterEach(() => {
-		process.chdir(cwd);
 		vi.unstubAllEnvs();
 		fs.rmSync(repo, { recursive: true, force: true });
 	});
@@ -495,10 +476,10 @@ describe("primeHeadReads", () => {
 
 		it("serves HEAD's map, and an absent mark as absent, from one cat-file", () => {
 			const [map, mark] = withGitReadMemo(() => {
-				primeHeadReads(PRIMED_MAP, PRIMED_MARK);
+				primeHeadReads(repo, PRIMED_MAP, PRIMED_MARK);
 				return [
-					readMapTextAt("HEAD", PRIMED_MAP),
-					readHeadHighWaterMark(PRIMED_MARK),
+					readMapTextAt(repo, "HEAD", PRIMED_MAP),
+					readHeadHighWaterMark(repo, PRIMED_MARK),
 				];
 			});
 			expect(map).toBe("# Doc map\n");
@@ -513,14 +494,14 @@ describe("primeHeadReads", () => {
 
 		it("reads HEAD afresh once a git write drops what it primed", () => {
 			const marks = withGitReadMemo(() => {
-				primeHeadReads(PRIMED_MAP, PRIMED_MARK);
-				const before = readHeadHighWaterMark(PRIMED_MARK);
+				primeHeadReads(repo, PRIMED_MAP, PRIMED_MARK);
+				const before = readHeadHighWaterMark(repo, PRIMED_MARK);
 				fs.writeFileSync(
 					path.join(repo, PRIMED_MARK),
 					'{ "highWaterMark": 4 }\n',
 				);
-				execGit(["commit", "-qam", "raise"]);
-				return [before, readHeadHighWaterMark(PRIMED_MARK)];
+				execGit(["commit", "-qam", "raise"], { cwd: repo });
+				return [before, readHeadHighWaterMark(repo, PRIMED_MARK)];
 			});
 			expect(marks).toEqual([3, 4]);
 			expect(spawned("show")).toHaveLength(1);
@@ -529,10 +510,10 @@ describe("primeHeadReads", () => {
 		it("reads by show where the batch fails, as before it was primed", () => {
 			logGit('[ "$1" = cat-file ] && exit 128\n');
 			const read = withGitReadMemo(() => {
-				primeHeadReads(PRIMED_MAP, PRIMED_MARK);
+				primeHeadReads(repo, PRIMED_MAP, PRIMED_MARK);
 				return [
-					readMapTextAt("HEAD", PRIMED_MAP),
-					readHeadHighWaterMark(PRIMED_MARK),
+					readMapTextAt(repo, "HEAD", PRIMED_MAP),
+					readHeadHighWaterMark(repo, PRIMED_MARK),
 				];
 			});
 			expect(read).toEqual(["# Doc map\n", 3]);
