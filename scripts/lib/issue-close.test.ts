@@ -1547,11 +1547,15 @@ describe("the repo a close names", () => {
 		it("stands down for an issue on a repo other than the tracker", () => {
 			writeTracker({ tracker: "lucmoseley/workflow-core" });
 			expect(cardClose("gh issue close 12 --repo owner/other")).toBe("allow");
+			expect(
+				cardClose("gh issue close https://github.com/owner/other/issues/12"),
+			).toBe("allow");
 		});
 
 		it("still refuses the tracker's own issue, however the repo is spelled", () => {
 			writeTracker({ tracker: "lucmoseley/workflow-core" });
 			for (const command of [
+				"gh issue close https://github.com/lucmoseley/workflow-core/issues/12",
 				"gh issue close 12 --repo lucmoseley/workflow-core",
 				"gh issue close 12 -R LucMoseley/Workflow-Core",
 				"gh issue close 12 --repo github.com/lucmoseley/workflow-core",

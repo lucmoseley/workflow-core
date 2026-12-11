@@ -1561,6 +1561,74 @@ describe("buildManifest's unseen read sites (#1881)", () => {
 		]);
 	});
 
+	it.each([
+		[
+			"a loop binding reassigned in its body",
+			`const L = ["${DOC}"];\nfor (let f of L) { f = pick(); fs.readFileSync(path.join(ROOT, f)); }`,
+		],
+		[
+			"a loop's destructured key reassigned in its body",
+			`const O = { "${DOC}": 1 };\nfor (let [f] of Object.entries(O)) { f = pick(); fs.readFileSync(path.join(ROOT, f)); }`,
+		],
+		[
+			"a callback's destructured key reassigned in its body",
+			`const O = { "${DOC}": 1 };\nObject.entries(O).forEach(([f]) => { f = pick(); fs.readFileSync(path.join(ROOT, f)); });`,
+		],
+		[
+			"a loop binding reassigned by destructuring in its body",
+			`for (let f of ["${DOC}"]) { [f] = pick(); fs.readFileSync(path.join(ROOT, f)); }`,
+		],
+		[
+			"a loop binding reassigned by object destructuring in its body",
+			`for (let f of ["${DOC}"]) { ({ f } = pick()); fs.readFileSync(path.join(ROOT, f)); }`,
+		],
+		[
+			"a callback binding updated in its body",
+			`["${DOC}"].forEach((f) => { f += pick(); fs.readFileSync(path.join(ROOT, f)); });`,
+		],
+		[
+			"a callback binding an inner function parameter shadows",
+			`["${DOC}"].forEach((f) => { const h = (f) => fs.readFileSync(path.join(ROOT, f)); h(pick()); });`,
+		],
+		[
+			"a loop binding a catch parameter shadows",
+			`for (const f of ["${DOC}"]) { try { go(); } catch (f) { fs.readFileSync(path.join(ROOT, f)); } }`,
+		],
+		[
+			"a loop over a function parameter a top-level array shares a name with",
+			`const L = ["${DOC}"];\nfunction g(L) { for (const f of L) fs.readFileSync(path.join(ROOT, f)); }`,
+		],
+	])("reports %s as a path segment held in its name (#7666)", (_, walk) => {
+		const body = `${anchored}${walk}`;
+		expect(sitesOf(body).map((s) => s.shape)).toEqual([
+			"a path segment held in `f`",
+		]);
+	});
+
+	it("reports a read of a function parameter a top-level constant shares a name with (#7666)", () => {
+		const body = `${anchored}const f = "${DOC}";\nfunction g(f) { fs.readFileSync(path.join(ROOT, f)); }\ng(pick());`;
+		expect(sitesOf(body).map((s) => s.shape)).toEqual([
+			"a path segment held in `f`",
+		]);
+	});
+
+	it("composes no path through a declaration a function parameter shadows (#7666)", () => {
+		const body = `${anchored}const D = path.join(ROOT, "${dir}");\nfunction g(D) { fs.readFileSync(path.join(D, "${file}")); }\ng(pick());`;
+		expect(sitesOf(body).map((s) => s.shape)).not.toContain(
+			"a path composed through a declared name",
+		);
+	});
+
+	it("reports nothing for a loop binding used as a computed key it writes (#7666)", () => {
+		const body = `${anchored}const S: Record<string, string> = {};\nfor (const f of ["${DOC}"]) {\n\tS[f] = fs.readFileSync(path.join(ROOT, f), "utf8");\n}`;
+		expect(sitesOf(body)).toEqual([]);
+	});
+
+	it("reports nothing for a loop binding whose body reassigns only an inner name (#7666)", () => {
+		const body = `${anchored}for (const f of ["${DOC}"]) { let g = f; g = pick(); fs.readFileSync(path.join(ROOT, f)); }`;
+		expect(sitesOf(body)).toEqual([]);
+	});
+
 	it("reports nothing for a loop over an array naming a constant that holds a literal (#6064)", () => {
 		const body = `${anchored}const ONE = "${DOC}";\nconst L = [ONE, "${DOC}"];\nfor (const f of L) fs.readFileSync(path.join(ROOT, f));`;
 		expect(sitesOf(body)).toEqual([]);
