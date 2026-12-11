@@ -1,6 +1,6 @@
 const { CITATION_REPO, exemptMarker } = require("./exempt-markers.js");
 const { parseBareCitations, replaceCitations } = require("./cited-issues.js");
-const { openFenceAfter } = require("./markdown-fence.mts");
+const { fencedLines } = require("./markdown-fence.mts");
 
 const JS_COMMENT_LINE = /^\s*(\/\/|\/?\*)/;
 const JS_TS_FILE = /\.[cm]?[jt]sx?$/;
@@ -219,13 +219,11 @@ function qualifyProse(body) {
  */
 function qualifyLines(body, citable, { fences, code }) {
 	let inSpan = false;
-	let fence = "";
 	const lines = body.split("\n");
+	const fenced = fences ? fencedLines(lines) : [];
 	return lines
 		.map((line, i) => {
-			const before = fence;
-			if (fences) fence = openFenceAfter(fence, line);
-			if (before || fence || !citable(line, i) || !line.trim()) {
+			if (fenced[i] || !citable(line, i) || !line.trim()) {
 				inSpan = false;
 				return code && !citable(line, i)
 					? code(line, lines[i - 1] ?? "")
