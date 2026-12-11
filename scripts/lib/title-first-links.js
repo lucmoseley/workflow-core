@@ -12,18 +12,17 @@ const LEADS_WITH_NUMBER = /^\s*#\d+/;
 /**
  * @param {string} text
  * @param {string} repo
+ * @param {number} [host]
  * @returns {Array<{ target: number, linkText: string }>}
  */
-function titleFirstLinks(text, repo) {
+function titleFirstLinks(text, repo, host) {
 	const issueLink = issueLinkPattern(repo);
 	const found = [];
 	for (const m of text.matchAll(issueLink)) {
 		const linkText = requiredGroup(m, 1, issueLink);
-		if (LEADS_WITH_NUMBER.test(linkText)) continue;
-		found.push({
-			target: Number(requiredGroup(m, 2, issueLink)),
-			linkText: linkText.slice(0, 80),
-		});
+		const target = Number(requiredGroup(m, 2, issueLink));
+		if (target === host || LEADS_WITH_NUMBER.test(linkText)) continue;
+		found.push({ target, linkText: linkText.slice(0, 80) });
 	}
 	return found;
 }
