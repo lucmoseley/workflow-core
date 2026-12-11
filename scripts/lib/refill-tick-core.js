@@ -893,7 +893,7 @@ const SKIPPED_LAUNCH_ACTS = {
 	actOnBlocks: (launches) => launches,
 	actOnIdle: (launches) => launches,
 	actOnSynthetic: (launches) => launches,
-	actOnWokenParks: (launches) => launches,
+	actOnWokenParks: (launches) => [...launches],
 	actOnLimits: (launches, _mode, { slots }) => ({
 		launches,
 		slots,
