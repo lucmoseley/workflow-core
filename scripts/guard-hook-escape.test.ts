@@ -161,12 +161,15 @@ describe("an escape in a script . or source reads from /dev/stdin (#7640)", () =
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
 
-	it('refuses a keyword-mode escape after unread sourced text as it refuses one after . "$F"', () => {
-		expect(
-			emission('. /dev/stdin <<<"$K"; git commit WFC_ALLOW_BRANCH=1')
-				.permissionDecision,
-		).toBe("deny");
-	});
+	it.each([
+		'. "$F"; git commit WFC_ALLOW_BRANCH=1',
+		'. /dev/stdin <<<"$K"; git commit WFC_ALLOW_BRANCH=1',
+	])(
+		"refuses a keyword-mode escape after unread sourced text: %j",
+		(command) => {
+			expect(emission(command).permissionDecision).toBe("deny");
+		},
+	);
 });
 
 describe("an escape inside a double-quoted substitution (#6789)", () => {

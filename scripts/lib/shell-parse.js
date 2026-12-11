@@ -10318,7 +10318,7 @@ function commandWrites(command, headExpanded) {
 		const declArgs = declarationArgs(command, headExpanded);
 		if (isPlainDeclaration(head, declArgs)) return declaredWrites(declArgs);
 	}
-	if (head === "source" || head === ".")
+	if (typeof head === "string" && SOURCERS.has(head))
 		return { harvested: [], unmodelled: [null] };
 	/** @type {(string | null)[]} */
 	const unmodelled = [];
@@ -10605,7 +10605,8 @@ const isKeywordMaybeOn = ({ subject, vars }) =>
 	KEYWORD_SETTER.test(subject.replace(KEYWORD_QUOTE_MARKS, ""));
 
 const KEYWORD_OPTION_SETTERS = new Set(["set", "shopt"]);
-const SAME_SHELL_RUNNERS = new Set([".", "source", "eval"]);
+const SOURCERS = new Set([".", "source"]);
+const SAME_SHELL_RUNNERS = new Set([...SOURCERS, "eval"]);
 
 /**
  * #7357
@@ -10643,7 +10644,7 @@ function isSourcing(cmd) {
 		settledWordText(w, cmd.spans, cmd.settleWord),
 	);
 	const head = texts[commandHeadAt(texts)];
-	return head === "." || head === "source";
+	return typeof head === "string" && SOURCERS.has(head);
 }
 
 /** @param {(string | null)[]} options */
@@ -13637,7 +13638,7 @@ function stripShellIn(st, w, spans) {
  * @param {string} head @param {string[]} args
  */
 const isStdinSourced = (head, args) => {
-	if (head !== "." && head !== "source") return false;
+	if (!SOURCERS.has(head)) return false;
 	const file = parseSourcedFile(args);
 	return file !== null && STDIN_PATHS.has(file);
 };
