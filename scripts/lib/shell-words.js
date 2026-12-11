@@ -1338,8 +1338,10 @@ const redirectOperatorAt = (text, at = 0) =>
 
 /** @param {string} text @returns {number} */
 function redirectStartIn(text) {
-	for (let at = 0; at < text.length; at++)
-		if (redirectOperatorAt(text, at)) return at;
+	for (let at = 0; at < text.length; at++) {
+		if (text[at] === "\\") at++;
+		else if (redirectOperatorAt(text, at)) return at;
+	}
 	return -1;
 }
 
