@@ -775,8 +775,10 @@ const blockIo = (served) => ({
 		const job = readJobRecordOf(l);
 		return syntheticStopAt({ job, rows: () => readTranscriptRows(l, job) });
 	},
-	hasTurnedSince: (l, at) =>
-		hasTurnedSince(readTranscriptRows(l, readJobRecordOf(l)), at),
+	hasTurnedSince: (l, at) => {
+		const rows = readTranscriptRows(l, readJobRecordOf(l));
+		return rows === null ? null : hasTurnedSince(rows, at);
+	},
 	hasRepliedSince: (l, at) =>
 		hasRepliedSince(readTranscriptRows(l, readJobRecordOf(l)), at),
 	probeNetwork,
