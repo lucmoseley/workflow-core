@@ -13,14 +13,11 @@ import {
 	run,
 	skillIn,
 	startFrom,
-	surfaceDirFixture,
 	TAKES_LABEL,
-	TwoOnly,
+	TWO_ONLY,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
 import { writeIn } from "./lib/repo-tree-testkit.ts";
-
-surfaceDirFixture();
 
 describe("reading git rather than the working tree", () => {
 	const { anchoredRepo, anchoredLibCoreRepo } = gitRepoFixture();
@@ -35,11 +32,11 @@ describe("reading git rather than the working tree", () => {
 				startFrom(anchoredRepo);
 				reword("reworded");
 				if (stage) git("add", "scripts/guard-two.sh");
-				expectUncommittedRefused(TwoOnly, "scripts/guard-two.sh");
+				expectUncommittedRefused(TWO_ONLY, "scripts/guard-two.sh");
 				expectUncommittedRefused([], "scripts/guard-two.sh");
 
 				commitGuard("reword");
-				expect(run("--rebaseline", "--no-claim", ...TwoOnly).status).toBe(0);
+				expect(run("--rebaseline", "--no-claim", ...TWO_ONLY).status).toBe(0);
 				git("commit", "-q", "-m", "re-anchor", "--", BASELINE);
 				expect(run().out).not.toMatch(/GUARD-CHANGED/);
 			},
@@ -63,7 +60,7 @@ describe("reading git rather than the working tree", () => {
 		it("refuses on a staged rename of a named guard, naming its old path", () => {
 			startFrom(anchoredRepo);
 			git("mv", "scripts/guard-two.sh", "scripts/guard-moved.sh");
-			expectUncommittedRefused(TwoOnly, "scripts/guard-two.sh");
+			expectUncommittedRefused(TWO_ONLY, "scripts/guard-two.sh");
 		});
 
 		it("refuses on an untracked skill the skills count would miss at HEAD", () => {
@@ -78,7 +75,7 @@ describe("reading git rather than the working tree", () => {
 		it("re-anchors a named row whose inputs are committed, whatever else is dirty", () => {
 			startFrom(anchoredRepo);
 			writeIn(dir, "scripts/guard-one.sh", "#!/bin/sh\necho one, reworded\n");
-			const r = run("--rebaseline", "--no-claim", ...TwoOnly);
+			const r = run("--rebaseline", "--no-claim", ...TWO_ONLY);
 			expect(r.status).toBe(0);
 			expect(r.out).toMatch(/re-anchored/);
 		});
@@ -86,7 +83,7 @@ describe("reading git rather than the working tree", () => {
 		it("--at HEAD anchors HEAD as it stands, dirt and all", () => {
 			startFrom(anchoredRepo);
 			reword("reworded");
-			const r = run("--rebaseline", "--no-claim", "--at", "HEAD", ...TwoOnly);
+			const r = run("--rebaseline", "--no-claim", "--at", "HEAD", ...TWO_ONLY);
 			expect(r.status).toBe(0);
 			expect(r.out).toMatch(/re-anchored/);
 		});

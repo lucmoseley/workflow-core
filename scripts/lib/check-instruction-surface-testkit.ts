@@ -56,7 +56,7 @@ export const buildTreeIn = (at: string) => {
 	writeIn(at, "scripts/guard-one.sh", "#!/bin/sh\necho rule one\n");
 	writeIn(at, "scripts/guard-two.sh", "#!/bin/sh\necho rule two\n");
 };
-export const buildTree = () => buildTreeIn(dir);
+const buildTree = () => buildTreeIn(dir);
 
 export const BASELINE = "scripts/instruction-surface-anchors.json";
 
@@ -209,10 +209,11 @@ export const commitIn = (at: string, msg: string) => {
 	gitIn(at, "add", "-A");
 	gitIn(at, "commit", "-q", "-m", msg);
 };
+export const commit = (msg: string) => commitIn(dir, msg);
 
-export const rewordIn = (at: string, wording: string) =>
+const rewordIn = (at: string, wording: string) =>
 	writeIn(at, "scripts/guard-two.sh", `#!/bin/sh\necho ${wording}\n`);
-export const commitGuardIn = (at: string, msg: string) =>
+const commitGuardIn = (at: string, msg: string) =>
 	gitIn(at, "commit", "-q", "-m", msg, "--", "scripts/guard-two.sh");
 export const reword = (wording: string) => rewordIn(dir, wording);
 export const commitGuard = (msg: string) => commitGuardIn(dir, msg);
@@ -231,7 +232,7 @@ export const expectRefused = (inProgress: string, finish: string) => {
 	expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
 };
 
-export const TwoOnly = ["--only", "scripts/guard-two.sh"];
+export const TWO_ONLY = ["--only", "scripts/guard-two.sh"];
 export const expectUncommittedRefused = (args: string[], files: string) => {
 	const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
 	const r = run("--rebaseline", "--no-claim", ...args);
@@ -260,6 +261,7 @@ export const resolveGuard = () => {
 };
 
 export const gitRepoFixture = () => {
+	surfaceDirFixture();
 	const committedTree = defineTemplate((at) => {
 		const gitAt = (...args: string[]) => gitIn(at, ...args);
 		buildTreeIn(at);

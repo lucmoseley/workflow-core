@@ -5,25 +5,20 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	BASELINE,
-	commitIn,
+	commit,
 	dir,
 	gitRepoFixture,
 	LIB_CORE,
 	run,
 	startFrom,
-	surfaceDirFixture,
 	TAKES_LABEL,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
-
-surfaceDirFixture();
 
 describe("reading git rather than the working tree", () => {
 	const { libCoreRepo } = gitRepoFixture();
 
 	describe("--touched-by, the post-commit notice (#1810)", () => {
-		const commit = (msg: string) => commitIn(dir, msg);
-
 		describe("a row's payloads replay where an unhashed input changed (#7020)", () => {
 			const Words = "scripts/lib/words.json";
 			const buildPrinting = (expr: string) => ({

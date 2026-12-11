@@ -3,26 +3,21 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-	commitIn,
+	commit,
 	dir,
 	gitRepoFixture,
 	run,
 	SCRIPT,
 	startFrom,
-	surfaceDirFixture,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
-surfaceDirFixture();
-
 describe("reading git rather than the working tree", () => {
 	const { baselinedRepo, anchoredRepo } = gitRepoFixture();
 
 	describe("--touched-by, the post-commit notice (#1810)", () => {
-		const commit = (msg: string) => commitIn(dir, msg);
-
 		it("is BROKEN beside --rebaseline", () => {
 			startFrom(anchoredRepo);
 			const r = run("--rebaseline", "--no-claim", "--touched-by", "HEAD");

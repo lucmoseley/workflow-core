@@ -15,13 +15,10 @@ import {
 	settings,
 	skill,
 	startFrom,
-	surfaceDirFixture,
 	write,
 	writeBaseline,
 } from "./lib/check-instruction-surface-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-
-surfaceDirFixture();
 
 describe("reading git rather than the working tree", () => {
 	const { baselinedRepo } = gitRepoFixture();

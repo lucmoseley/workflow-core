@@ -1,15 +1,13 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	anchorLibCoreIn,
 	anchorMtsLibCoreIn,
 	BASELINE,
 	buildBaseline,
-	buildTreeIn,
 	dir,
 	MTS_LIB,
 	run,
@@ -424,12 +422,8 @@ describe("the behavioural verdicts", () => {
 
 	describe("a dispatched core's digest folds its manifest host, and the rule files deeper libs name (#3167)", () => {
 		const core = "scripts/lib/four.js";
-		let template: string;
-		beforeAll(() => {
-			template = fs.mkdtempSync(path.join(os.tmpdir(), "instr-surface-"));
-			const writeTemplate = (p: string, body: string) =>
-				writeIn(template, p, body);
-			buildTreeIn(template);
+		const dispatchedTree = treeWith((at) => {
+			const writeTemplate = (p: string, body: string) => writeIn(at, p, body);
 			writeTemplate(core, "module.exports = { decide: () => null };\n");
 			writeTemplate(
 				"scripts/lib/four-host.js",
@@ -495,10 +489,9 @@ describe("the behavioural verdicts", () => {
 					"\t",
 				),
 			);
-			runIn(template, "--rebaseline", "--no-claim");
+			runIn(at, "--rebaseline", "--no-claim");
 		});
-		afterAll(() => fs.rmSync(template, { recursive: true, force: true }));
-		const anchorCore = () => fs.cpSync(template, dir, { recursive: true });
+		const anchorCore = () => startFrom(dispatchedTree);
 		const expectExpired = () => {
 			const r = run();
 			expect(r.status).toBe(0);

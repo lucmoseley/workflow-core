@@ -86,7 +86,7 @@ index 792861e952..24480125b2 100644
  	let names;
  	try {
 diff --git a/scripts/check-instruction-surface-git.test.ts b/scripts/check-instruction-surface-git.test.ts
-index 29f3d257687d623f4381fe893a11719737d713cd..1d7563c51a1c88f8f0f3eae5978d135835a25613 100644
+index 2da17e347c3bb75b86e35b1fdec5e86aad8e5b27..eac6570e5645be2de5002e49d8170caccc9d9fca 100644
 --- a/scripts/check-instruction-surface-git.test.ts
 +++ b/scripts/check-instruction-surface-git.test.ts
 @@ -1,5 +1,8 @@
@@ -98,19 +98,18 @@ index 29f3d257687d623f4381fe893a11719737d713cd..1d7563c51a1c88f8f0f3eae5978d1358
  import { describe, expect, it } from "vitest";
  import {
  	BASELINE,
-@@ -10,9 +13,11 @@ import {
+@@ -10,8 +13,10 @@ import {
  	run,
  	SCRIPT,
  	settings,
 +	skill,
  	startFrom,
- 	surfaceDirFixture,
  	write,
 +	writeBaseline,
  } from "./lib/check-instruction-surface-testkit.ts";
  import { runInProcess } from "./lib/run-in-process.js";
  
-@@ -118,4 +123,145 @@ describe("reading git rather than the working tree", () => {
+@@ -115,4 +120,145 @@ describe("reading git rather than the working tree", () => {
  		expect(r.status).toBe(2);
  		expect(r.out).toMatch(/no \.claude\/settings\.json at HEAD/);
  	});

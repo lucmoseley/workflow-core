@@ -15,10 +15,7 @@ import {
 	reword,
 	run,
 	startFrom,
-	surfaceDirFixture,
 } from "./lib/check-instruction-surface-testkit.ts";
-
-surfaceDirFixture();
 
 describe("reading git rather than the working tree", () => {
 	const { baselinedRepo, divergeOnGuard } = gitRepoFixture();
