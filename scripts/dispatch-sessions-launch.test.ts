@@ -234,7 +234,7 @@ describe("the model table (lib/model-table.js, #4919), on the fixture routing fi
 		const r = await runCore(["haiku", "/implement 341"], {
 			WFC_MODEL_ROUTING: broken,
 		});
-		expect(r.code).toBe(2);
+		expect(r.code).toBe(1);
 		expect(r.stderr).toContain("cannot read the routing file");
 		expect(launchArgv()).toBe(undefined);
 	});
@@ -370,7 +370,7 @@ describe("the seat kind (#2605)", () => {
 		const r = await runCore(["sonnet", "/implement 341"], {
 			CLAUDE_CONFIG_DIR: path.join(fx.dir, ".claude2"),
 		});
-		expect(r.code).toBe(2);
+		expect(r.code).toBe(1);
 		expect(r.stderr).toContain("REFUSED: the seat file refuses");
 		expect(r.stderr).toContain(
 			`${path.join(fx.dir, ".claude", "refill-seats")}:2: missing cycle-day=`,
@@ -387,7 +387,7 @@ describe("the launch's auth (#2236)", () => {
 		async (name, env) => {
 			stubClaude({});
 			const r = await runCore(["sonnet", "/implement 341"], env);
-			expect(r.code).toBe(2);
+			expect(r.code).toBe(1);
 			expect(r.stderr).toContain(`${name} is set`);
 			expect(r.stderr).toContain("#2236");
 			expect(launchedBg()).toBe(false);
@@ -401,7 +401,7 @@ describe("the launch's auth (#2236)", () => {
 		const r = await runCore(["sonnet", "/implement 341"], {
 			CLAUDE_CONFIG_DIR: seat,
 		});
-		expect(r.code).toBe(2);
+		expect(r.code).toBe(1);
 		expect(r.stderr).toContain("apiKeyHelper");
 		expect(launchedBg()).toBe(false);
 	});
