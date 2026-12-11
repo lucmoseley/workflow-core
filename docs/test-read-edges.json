@@ -12929,6 +12929,21 @@
 			"scripts/lib/refill-breaker.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
+		"scripts/fixtures/rulings-replay/keys.json": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/rulings-replay.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
+		"scripts/fixtures/rulings-replay/learning-curation.md": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/rulings-replay.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
+		"scripts/fixtures/rulings-replay/register.jsonl": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/rulings-replay.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
 		"scripts/fixtures/session-breaches/recorded-05970a71.jsonl": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
