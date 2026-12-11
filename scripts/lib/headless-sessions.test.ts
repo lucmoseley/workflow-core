@@ -135,6 +135,38 @@ const dispatcherJobId = (stdout: string) =>
 		{ input: stdout, encoding: "utf8" },
 	).stdout.trim();
 
+describe("refusing a command line", () => {
+	it.each([
+		[
+			"a launch with no --budget",
+			["launch", "--key", "K", "--cwd", ".", "go"],
+			"launch needs --key, --cwd, a --budget above 0",
+		],
+		[
+			"a budget of nothing",
+			["launch", "--key", "K", "--cwd", ".", "--budget", "0", "go"],
+			"a --budget above 0",
+		],
+		[
+			"a second prompt",
+			["launch", "--key", "K", "--cwd", ".", "--budget", "1", "a", "b"],
+			"unexpected argument: b",
+		],
+		["an unknown flag", ["launch", "--model", "x"], "unknown flag: --model"],
+		["a stop naming no job", ["stop"], "missing argument"],
+		["an unknown command", ["kill", "j1"], "unknown command: kill"],
+	])(
+		"refuses %s with exit 2 and the usage, launching nothing",
+		async (_, args, says) => {
+			const r = await cli(args);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(says);
+			expect(r.stderr).toContain("headless-sessions.js launch --key <key var>");
+			expect(readSeenOrNull()).toBeNull();
+		},
+	);
+});
+
 describe("launch", () => {
 	it("prints a job id the dispatcher's parse reads, and spawns claude -p with the run's flags", async () => {
 		const r = await launch({ WFC_SECRETS_FILE: "", XDG_CONFIG_HOME: config });

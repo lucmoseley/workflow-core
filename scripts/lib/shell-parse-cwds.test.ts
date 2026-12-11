@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import { walkMap } from "./shell-parse-testkit.ts";
 
 describe("Command.cwds — every directory a doubted cd leaves the command in (#4980)", () => {

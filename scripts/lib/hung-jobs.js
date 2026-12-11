@@ -8,6 +8,7 @@ const {
 	stringOrNull,
 	stringOrUndefined,
 } = require("./json-shape.mts");
+const { fromEnv } = require("./session-id.js");
 
 /**
  * @typedef {{state?: string, sessionId?: string, createdAt?: string, updatedAt?: string, intent?: string, detail?: string, cwd?: string}} JobFields
@@ -181,7 +182,7 @@ function ghostTest(
  * @returns {Array<{job: string, seat: string, sessionId: string, intent: string | null, age: number | null}>}
  */
 function neverStartedJobs(jobs, { live, seats }) {
-	const me = process.env.CLAUDE_CODE_SESSION_ID;
+	const me = fromEnv();
 	const read = new Set(seats.map((s) => path.resolve(s)));
 	const out = [];
 	for (const { seat, job, rec } of jobs) {
@@ -198,7 +199,7 @@ function neverStartedJobs(jobs, { live, seats }) {
 
 /**
  * @param {JobFields | undefined} rec
- * @param {string | undefined} me
+ * @param {string | null} me
  * @returns {string | null}
  */
 function workingSessionOf(rec, me) {
@@ -212,7 +213,7 @@ function workingSessionOf(rec, me) {
 /**
  * @param {JobFields | undefined} rec
  * @param {Listed} listed
- * @param {string | undefined} me
+ * @param {string | null} me
  * @returns {string | null}
  */
 function liveWorkingSession(rec, listed, me) {
@@ -254,7 +255,7 @@ function buildHungJob({ job, seat, sessionId, rec, pid, quietFor, silence }) {
 function findHungJobs(jobs, listed, opts = {}) {
 	const hungMinutes = opts.hungMinutes ?? HUNG_AFTER_MINUTES;
 	const ghostMinutes = opts.minutes ?? GHOST_AFTER_MINUTES;
-	const me = process.env.CLAUDE_CODE_SESSION_ID;
+	const me = fromEnv();
 	/** @type {HungJob[]} */
 	const hung = [];
 

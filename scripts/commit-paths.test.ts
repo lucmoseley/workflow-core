@@ -49,6 +49,7 @@ const run = (
 	{ cwd = sb.repo, stdin }: { cwd?: string; stdin?: string } = {},
 ) => runInProcess(SCRIPT, args, { cwd, env: { ...process.env }, stdin });
 
+const USAGE_LINE = "\n\nusage: node scripts/commit-paths.js";
 const readIndex = () => git("ls-files", "--stage");
 const readHead = () => git("rev-parse", "HEAD").trim();
 const readCommitted = (ref = "HEAD") =>
@@ -181,16 +182,23 @@ describe("refusals — exit 2, nothing written to the index", () => {
 	it("refuses --amend, -a and --no-verify as unknown options", () => {
 		write("a.md", "edited\n");
 		for (const flag of ["--amend", "-a", "--no-verify"])
-			refused(
-				[flag, "-m", "x", "--", "a.md"],
-				new RegExp(`unknown option ${flag}`),
-			);
+			expect(
+				refused(
+					[flag, "-m", "x", "--", "a.md"],
+					new RegExp(`unknown option ${flag}`),
+				).stderr,
+			).toContain(USAGE_LINE);
 	});
 
 	it("refuses an empty message and a message given twice", () => {
 		write("a.md", "edited\n");
-		refused(["-m", "  ", "--", "a.md"], /no commit message/);
-		refused(["-m", "x", "-m", "y", "--", "a.md"], /give the message once/);
+		expect(
+			refused(["-m", "  ", "--", "a.md"], /no commit message/).stderr,
+		).toContain(USAGE_LINE);
+		expect(
+			refused(["-m", "x", "-m", "y", "--", "a.md"], /give the message once/)
+				.stderr,
+		).toContain(USAGE_LINE);
 	});
 });
 
@@ -771,6 +779,7 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 		const r = run(["-m", "x", "--patch", patch, "--patch", patch]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toMatch(/give --patch once/);
+		expect(r.stderr).toContain(USAGE_LINE);
 		expect(readIndex()).toBe(before);
 	});
 
@@ -1165,6 +1174,7 @@ describe("--tree: the tree the commit would carry, nothing written (#1695)", () 
 		const r = run(["--tree", ...args]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(why);
+		expect(r.stderr).toContain(USAGE_LINE);
 		expect(r.stdout).toBe("");
 		expect(readLog()).toBe(before);
 	});

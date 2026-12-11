@@ -8,7 +8,9 @@ const {
 } = require("./arbiter-core.js");
 const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
-const { asObject } = require("./json-shape.mts");
+const { childFailure, childVerdict } = require("./child-failure.js");
+const { spawnRaw } = require("./child-spawn.js");
+const { asObject, stringRecord } = require("./json-shape.mts");
 const {
 	adminDirOf,
 	fetchShared,
@@ -25,13 +27,17 @@ const {
 	YOUNG_MS,
 } = require("./dep-store.js");
 const { deref } = require("./deref.js");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { readText } = require("./file-read.js");
+const { gh } = require("./gh.js");
 const {
 	GIT_TIMEOUT_MS,
 	gitCommonDirOrThrow,
 	spawnGitSync,
+	WIDE_SHA,
 } = require("./git.js");
 const { readJsonl } = require("./jsonl.js");
+const { ownerTicketOf } = require("./owner-ticket.mts");
 const { pushedRef, VERIFIED_REF } = require("./landing-refs.js");
 const {
 	readWorktreeEdits,
@@ -49,10 +55,16 @@ const {
 	STORES,
 	WORKTREES,
 } = require("./worktree-dirs.js");
+const { requireKey } = require("./workflow-core-config.js");
 
 // #4366 guess
 const KEEP_MS = 3 * 24 * 60 * 60_000;
 const REAPED_RECORD = "wfc-reaped-worktrees.jsonl";
+const REPORTED_RECORD = "wfc-reap-reported.json";
+// #7478 guess
+const STRANDED_MS = KEEP_MS;
+const STRANDED_RECORD = "wfc-stranded-worktrees.jsonl";
+const STRANDED_DIR = "wfc-stranded";
 const HOLDER_RECORD = "wfc-holder.json";
 const ISOLATED = /^isolated-/;
 const ENDED = new Set(["done", "failed"]);
@@ -61,8 +73,10 @@ const UNREAD_EDITS = "\0unread";
 
 /**
  * @typedef {{ dir: string, idleMs: number, last: string, dirty: number,
- *   unlanded: number, filed: string | null }} UnfinishedTree
- * @typedef {{ removed: string[], unfinished: UnfinishedTree[], unregistered: string[],
+ *   unlanded: number, filed: string | null, unread: string | null }} UnfinishedTree
+ * @typedef {{ path: string, ref: string, head: string, patch: string | null,
+ *   untracked: string | null, idleMs: number, at: string }} ArchivedTree
+ * @typedef {{ removed: string[], archived: ArchivedTree[], unfinished: UnfinishedTree[], unregistered: string[],
  *   pruned: string[], strays: string[], stores: string[], failed: string[],
  *   fetchFailed: string | null }} Reaped
  * @typedef {{ now: number, cwds: string[], record: string, common: string }}
@@ -85,7 +99,7 @@ function writeHolder(admin, sessionId) {
 				procStart !== null &&
 				readProcStartOf(pid) === String(procStart),
 		);
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(admin, HOLDER_RECORD),
 		`${JSON.stringify({ sessionId, pid: own?.pid ?? null, procStart: own?.procStart ?? null })}\n`,
 	);
@@ -127,7 +141,7 @@ function isHeldByLiveSession(admin, live) {
 /**
  * @param {string} dir
  * @param {number} now
- * @returns {Omit<UnfinishedTree, "filed">}
+ * @returns {Omit<UnfinishedTree, "filed" | "unread">}
  */
 function readWorktreeState(dir, now) {
 	const dirty = git(
@@ -196,61 +210,37 @@ function holdForUnread(unread, out) {
 }
 
 /**
+ * @typedef {{ pass: Pass, jobs: import("./session-worktrees.js").JobCwd[],
+ *   held: boolean, live: Set<string> | null }} TreeCtx
+ */
+
+/**
  * @param {string} root
  * @param {Pass} pass
  * @param {Reaped} out
  * @returns {string[]}
  */
-function reapWorktrees(root, { cwds, now, record, common }, out) {
+function reapWorktrees(root, pass, out) {
 	const registered = readWorktreesOrThrow(root);
-	const { jobs, occupied, unread } = readOccupied(cwds, now);
-	const held = holdForUnread(unread, out);
-	const live = readLiveOrLog("session-checkout reap");
+	const { jobs, occupied, unread } = readOccupied(pass.cwds, pass.now);
+	/** @type {TreeCtx} */
+	const ctx = {
+		pass,
+		jobs,
+		held: holdForUnread(unread, out),
+		live: readLiveOrLog("session-checkout reap"),
+	};
 	/** @type {string[]} */
 	const standing = [];
 	for (const dir of registered) {
-		if (
+		const stands =
 			!isSessionWorktreeDir(root, dir) ||
 			ISOLATED.test(path.basename(dir)) ||
 			!fs.existsSync(dir) ||
-			ageOf(dir, now) < YOUNG_MS ||
-			occupied.some((cwd) => worktreeHolding(cwd, [dir]))
-		) {
-			standing.push(dir);
-			continue;
-		}
-		try {
-			const admin = adminDirOf(dir);
-			if (
-				fs.existsSync(path.join(admin, "locked")) ||
-				isHeldByLiveSession(admin, live)
-			) {
-				standing.push(dir);
-				continue;
-			}
-			const state = readWorktreeState(dir, now);
-			if (state.dirty > 0 || state.unlanded > 0) {
-				out.unfinished.push({
-					...state,
-					filed: readWorktreeFiling(
-						common,
-						worktreeLabel(root, dir),
-						readWorktreeEdits(dir) ?? [UNREAD_EDITS],
-					),
-				});
-				standing.push(dir);
-				continue;
-			}
-			if (held) {
-				standing.push(dir);
-				continue;
-			}
-			removeWorktree(root, dir, { record, now }, jobs);
-			out.removed.push(dir);
-		} catch (err) {
-			out.failed.push(`${dir}: ${caught(err).message.trim()}`);
-			standing.push(dir);
-		}
+			ageOf(dir, pass.now) < YOUNG_MS ||
+			occupied.some((cwd) => worktreeHolding(cwd, [dir])) ||
+			reapTree(root, dir, ctx, out);
+		if (stands) standing.push(dir);
 	}
 	return standing;
 }
@@ -258,17 +248,207 @@ function reapWorktrees(root, { cwds, now, record, common }, out) {
 /**
  * @param {string} root
  * @param {string} dir
- * @param {Pick<Pass, "record" | "now">} pass
- * @param {import("./session-worktrees.js").JobCwd[]} jobs
+ * @param {TreeCtx} ctx
+ * @param {Reaped} out
  */
-function removeWorktree(root, dir, pass, jobs) {
+function reapTree(root, dir, { pass, jobs, held, live }, out) {
+	try {
+		const admin = adminDirOf(dir);
+		if (
+			fs.existsSync(path.join(admin, "locked")) ||
+			isHeldByLiveSession(admin, live)
+		)
+			return true;
+		const state = readWorktreeState(dir, pass.now);
+		if (state.dirty > 0 || state.unlanded > 0) {
+			const filed = readWorktreeFiling(
+				pass.common,
+				worktreeLabel(root, dir),
+				readWorktreeEdits(dir) ?? [UNREAD_EDITS],
+			);
+			const ticket =
+				filed === null && !held && state.idleMs >= STRANDED_MS
+					? readTicketDone(root, dir)
+					: { done: false, unread: null };
+			if (ticket.done) {
+				out.archived.push(archiveWorktree(root, dir, { pass, jobs, state }));
+				return false;
+			}
+			out.unfinished.push({ ...state, filed, unread: ticket.unread });
+			return true;
+		}
+		if (held) return true;
+		removeWorktree(root, dir, { pass, jobs, force: false });
+		out.removed.push(dir);
+		return false;
+	} catch (err) {
+		out.failed.push(`${dir}: ${caught(err).message.trim()}`);
+		return true;
+	}
+}
+
+/**
+ * @param {string} root
+ * @param {string} dir
+ * @param {{ pass: Pick<Pass, "record" | "now">,
+ *   jobs: import("./session-worktrees.js").JobCwd[], force: boolean }} how
+ */
+function removeWorktree(root, dir, { pass, jobs, force }) {
 	recordReaped(
 		pass,
 		dir,
 		jobs.filter((j) => worktreeHolding(j.cwd, [dir])),
 	);
 	unlinkDepLink(dir);
-	git(["worktree", "remove", dir], root);
+	git(["worktree", "remove", ...(force ? ["--force"] : []), dir], root);
+}
+
+/**
+ * @param {string} root @param {string} dir
+ * @returns {{ done: boolean, unread: string | null }}
+ */
+function readTicketDone(root, dir) {
+	const n = ownerTicketOf(path.basename(dir));
+	if (n === null) return { done: true, unread: null };
+	try {
+		const repo = requireKey("tracker", { root });
+		const state = gh(
+			[
+				"issue",
+				"view",
+				String(n),
+				"--repo",
+				repo,
+				"--json",
+				"state",
+				"--jq",
+				".state",
+			],
+			{ cwd: root },
+		).trim();
+		if (state === "CLOSED") return { done: true, unread: null };
+		if (state === "OPEN") return { done: false, unread: null };
+		return { done: false, unread: `#${n} read as "${state}"` };
+	} catch (err) {
+		return {
+			done: false,
+			unread: `#${n}: ${caught(err).message.trim().split("\n")[0]}`,
+		};
+	}
+}
+
+/**
+ * @param {string} common @param {string} name @param {string} head
+ */
+function buildStrandedKey(common, name, head) {
+	const taken = (/** @type {string} */ candidate) =>
+		fs.existsSync(path.join(common, STRANDED_DIR, candidate)) ||
+		spawnGitSync(
+			["show-ref", "--verify", "--quiet", `refs/stranded/${candidate}`],
+			{
+				cwd: common,
+				stdio: "ignore",
+				timeout: GIT_TIMEOUT_MS,
+			},
+		).status === 0;
+	const stem = `${name}-${head.slice(0, WIDE_SHA)}`;
+	let key = taken(name) ? stem : name;
+	for (let i = 2; taken(key); i++) key = `${stem}-${i}`;
+	return key;
+}
+
+/**
+ * @param {string} dir @param {string} archive
+ * @returns {string | null}
+ */
+function saveUntracked(dir, archive) {
+	const listed = git(
+		[
+			"ls-files",
+			"-z",
+			"--others",
+			"--exclude-standard",
+			"--",
+			".",
+			":(top,exclude)node_modules",
+		],
+		dir,
+	);
+	if (listed === "") return null;
+	const tarball = path.join(archive, "untracked.tar");
+	const failed = childFailure(
+		childVerdict(
+			spawnRaw("tar", ["--null", "-T", "-", "-cf", tarball], {
+				cwd: dir,
+				input: listed,
+				timeout: GIT_TIMEOUT_MS,
+			}),
+		),
+	);
+	if (failed) throw new Error(`tar of untracked files: ${failed}`);
+	return tarball;
+}
+
+/**
+ * @param {string} dir @param {string} archive
+ * @returns {string | null}
+ */
+function saveChanges(dir, archive) {
+	const changes = path.join(archive, "changes.patch");
+	git(
+		[
+			"diff",
+			"HEAD",
+			"--binary",
+			"--no-ext-diff",
+			"--no-textconv",
+			"--src-prefix=a/",
+			"--dst-prefix=b/",
+			`--output=${changes}`,
+		],
+		dir,
+	);
+	if (fs.statSync(changes).size > 0) return changes;
+	fs.rmSync(changes);
+	return null;
+}
+
+/**
+ * @param {string} root
+ * @param {string} dir
+ * @param {{ pass: Pass, jobs: import("./session-worktrees.js").JobCwd[],
+ *   state: { idleMs: number } }} how
+ * @returns {ArchivedTree}
+ */
+function archiveWorktree(root, dir, { pass, jobs, state }) {
+	const head = git(["rev-parse", "HEAD"], dir);
+	const key = buildStrandedKey(pass.common, path.basename(dir), head);
+	const ref = `refs/stranded/${key}`;
+	const archive = path.join(pass.common, STRANDED_DIR, key);
+	fs.mkdirSync(archive, { recursive: true });
+	/** @type {ArchivedTree} */
+	let disposed;
+	try {
+		disposed = {
+			path: dir,
+			ref,
+			head,
+			patch: saveChanges(dir, archive),
+			untracked: saveUntracked(dir, archive),
+			idleMs: state.idleMs,
+			at: new Date(pass.now).toISOString(),
+		};
+		git(["update-ref", ref, head], root);
+	} catch (err) {
+		fs.rmSync(archive, { recursive: true, force: true });
+		throw err;
+	}
+	fs.appendFileSync(
+		path.join(pass.common, STRANDED_RECORD),
+		`${JSON.stringify(disposed)}\n`,
+	);
+	removeWorktree(root, dir, { pass, jobs, force: true });
+	return disposed;
 }
 
 /**
@@ -357,7 +537,10 @@ function prune(root) {
 	);
 }
 
-/** @param {string} cwd @returns {Reaped | { busy: number | null }} */
+/**
+ * @param {string} cwd
+ * @returns {Reaped | { busy: number | null }}
+ */
 function reap(cwd) {
 	const now = Date.now();
 	const root = rootOf(cwd);
@@ -368,6 +551,7 @@ function reap(cwd) {
 		/** @type {Reaped} */
 		const out = {
 			removed: [],
+			archived: [],
 			unfinished: [],
 			unregistered: [],
 			pruned: [],
@@ -400,10 +584,60 @@ function reap(cwd) {
 	}
 }
 
+/** @param {UnfinishedTree} t */
+const reportOf = (t) =>
+	JSON.stringify([t.dirty, t.unlanded, t.last, t.filed, t.unread !== null]);
+
+// #7438
+/**
+ * @param {UnfinishedTree[]} unfinished
+ * @param {Record<string, string>} reported
+ */
+function selectChanged(unfinished, reported) {
+	/** @type {Record<string, string>} */
+	const next = {};
+	for (const t of unfinished) next[t.dir] = reportOf(t);
+	return {
+		unfinished: unfinished.filter((t) => reported[t.dir] !== next[t.dir]),
+		cleared: Object.keys(reported).filter((dir) => !(dir in next)),
+		reported: next,
+	};
+}
+
+/** @param {string} cwd */
+const reportedRecordOf = (cwd) =>
+	path.join(
+		gitCommonDirOrThrow(rootOf(cwd), { timeout: GIT_TIMEOUT_MS }),
+		REPORTED_RECORD,
+	);
+
+/**
+ * @param {string} file
+ * @returns {{ reported: Record<string, string>, unreadable: string | null }}
+ */
+function readReported(file) {
+	const read = readText(file);
+	if (read.state === "absent") return { reported: {}, unreadable: null };
+	try {
+		if (read.state === "unreadable") throw read.error;
+		return { reported: stringRecord(JSON.parse(read.data)), unreadable: null };
+	} catch (err) {
+		return { reported: {}, unreadable: caught(err).message };
+	}
+}
+
+/** @param {string} file @param {Record<string, string>} reported */
+const writeReported = (file, reported) =>
+	writeFileAtomic(file, `${JSON.stringify(reported)}\n`);
+
 module.exports = {
 	prune,
 	reap,
 	readReaped,
+	readReported,
+	reportedRecordOf,
+	selectChanged,
+	writeReported,
 	REAPED_RECORD,
 	writeHolder,
 };

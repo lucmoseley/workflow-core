@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+from config_dir import config_dir
 from fail_open import expected
 from host_root import host_root
 
@@ -21,7 +22,7 @@ SUBCOMMAND_SPLIT = re.compile(r"&&|\|\||;|\|")
 
 def layer_paths(root: str, environ: dict) -> list[str]:
     plugin = environ.get("CLAUDE_PLUGIN_ROOT") or os.path.join(root, "self-plugin")
-    config = environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    config = config_dir(environ)
     return [
         os.path.join(plugin, "hooks", "hooks.json"),
         os.path.join(root, ".claude", "settings.json"),

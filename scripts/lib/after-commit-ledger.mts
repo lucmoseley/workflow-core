@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pidAlive, readProcStartOf } from "./arbiter-proc.js";
+import { createFileExclusive, sweepDeadAsides } from "./atomic-write.js";
 import { caught, ignoreFailure } from "./caught.js";
 import { readText } from "./file-read.js";
 import { SHORT_SHA } from "./git.js";
@@ -89,13 +90,13 @@ export function openLedger(
 	fs.mkdirSync(logsIn(markers), { recursive: true });
 	const owner = sid ?? UNSESSIONED;
 	dropOrphanLogs(markers, owner);
+	sweepDeadAsides(dir, pidAlive);
 	const file = path.join(dir, `${owner}.${randomUUID()}`);
-	fs.writeFileSync(
+	createFileExclusive(
 		file,
 		[`${TAG.commit}${commit}`, ...armed.map((id) => `${TAG.armed}${id}`)]
 			.map((l) => `${l}\n`)
 			.join(""),
-		{ flag: "wx" },
 	);
 	return file;
 }

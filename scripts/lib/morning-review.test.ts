@@ -531,10 +531,10 @@ describe("renderReview (#2011)", () => {
 			render(repos, [], 7, {
 				incidents: [],
 				tickets: new Map(),
-				why: "journalctl -u earlyoom: exit 1",
+				why: "journalctl _SYSTEMD_UNIT=earlyoom.service: exit 1",
 			}),
 		).toContain(
-			"## Memory kills\n\nNot read: `journalctl -u earlyoom: exit 1`.\n",
+			"## Memory kills\n\nNot read: `journalctl _SYSTEMD_UNIT=earlyoom.service: exit 1`.\n",
 		);
 	});
 

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { REFUSED_AUTH } from "./lib/auth-status-fake.ts";
+import { REFUSED_AUTH, writeSeatHelper } from "./lib/auth-status-fake.ts";
 import {
 	childDirFixture,
 	dir,
@@ -15,7 +15,11 @@ import {
 	type JudgeFakePlan,
 	readJudgeCalls,
 } from "./lib/gate-judge-fake.ts";
-import { JUDGE_ARGS, JUDGE_TIMEOUT_EXIT } from "./lib/gate-judge-mode.js";
+import {
+	JUDGE_ARGS,
+	JUDGE_REFUSED_EXIT,
+	JUDGE_TIMEOUT_EXIT,
+} from "./lib/gate-judge-mode.js";
 
 const judgeFake = installJudgeFake();
 
@@ -91,14 +95,33 @@ describe("judge", () => {
 	])("refuses %s, launching nothing", (_, args) => {
 		const r = run(args.map((a) => (a === "SEAT" ? seat : a)));
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--timeout-ms is a whole number");
+		expect(r.stderr).toContain(
+			"claude-child: --timeout-ms is a whole number of milliseconds, 1 or more.\n\nusage: node",
+		);
 		expect(hasLaunched()).toBe(false);
 	});
 
 	it.each(REFUSED_AUTH)("refuses under %s, launching nothing", (name, env) => {
 		const r = judge("60000", env);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
 		expect(r.stderr).toContain(`${name} is set`);
+		expect(readJudgeCalls(judgeLog())).toEqual([]);
+	});
+
+	it("refuses an apiKeyHelper in the seat's settings, launching nothing", () => {
+		writeSeatHelper(seat);
+		const r = judge();
+		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
+		expect(r.stderr).toContain("apiKeyHelper");
+		expect(readJudgeCalls(judgeLog())).toEqual([]);
+	});
+
+	it("refuses where its working directory cannot be made ready, launching nothing", () => {
+		const notDir = path.join(dir, "not-a-dir");
+		fs.writeFileSync(notDir, "x\n");
+		const r = judge("60000", { TMPDIR: notDir });
+		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
+		expect(r.stderr).toContain("could not be made ready");
 		expect(readJudgeCalls(judgeLog())).toEqual([]);
 	});
 });

@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan_effort_arms as sea
@@ -16,6 +17,7 @@ sys.path.insert(
 )
 import transcript_corpus as tc
 from wfc_bin import bin_path
+from window_arg import parse_window
 
 LOW_TURNS = [
     47,
@@ -76,7 +78,8 @@ def gh_issue_numbers(label, state="closed"):
     return {line.strip() for line in out.stdout.splitlines() if line.strip()}
 
 
-def build_frame(tally, window=("2026-08-12", "2026-08-23")):
+def build_frame(tally, window=None):
+    window = window or parse_window("2026-08-12", "2026-08-23", datetime.now(UTC))
     rows = sea.sessions(tally, window, skill="implement", model="opus")
     medium = [
         r

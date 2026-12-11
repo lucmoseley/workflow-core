@@ -20,11 +20,12 @@ import {
 } from "./script-path.js";
 import { COMMAND_SHAPED, PLAIN_POINTER } from "./script-path-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
+import { braced } from "./shell-braced.mts";
 
 const SH = path.join(__dirname, "script-path.sh");
 const RULE_SH = path.join(__dirname, "rule-text.sh");
 const SCRIPTS = path.join(__dirname, "..");
-const UNSET_X = `\${${"X"}}`;
+const UNSET_X = braced("X");
 
 const temps: string[] = [];
 

@@ -10,7 +10,6 @@ const {
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
 const { execGit } = require("./lib/git.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { buildTree } = require("./lib/plugin-tree.js");
@@ -46,7 +45,7 @@ const { isCoreHost } = require("./lib/plugin-state.js");
 const { caught } = require("./lib/caught.js");
 const { isMalformedAnswer } = require("./lib/outcome-error.js");
 const { isSameRepo } = require("./lib/issue-ref.mts");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { NO_TIMEOUT, spawnOrThrow, spawnRaw } = require("./lib/child-spawn.js");
 
 const MIGRATION_LABEL = takesLabel("implement");
 const HOLD_REL = `${MIGRATIONS_DIR}/hold.txt`;
@@ -106,13 +105,13 @@ function verifyOrThrow(root, command, label, env) {
 // #463
 /** @param {string} root */
 function surfaceContractOrThrow(root) {
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[path.join(__dirname, "check-surface-contract.js"), "--json"],
 		{
 			cwd: root,
 			env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-			encoding: "utf8",
+			timeout: NO_TIMEOUT,
 		},
 	);
 	if (r.status === 0) return;
@@ -272,7 +271,7 @@ function walkAdopter(dryRunAdopter, tmp, outDir, verifyEnv) {
 	git(adopterCopy, ["init", "-q"]);
 	// #6300
 	const { WFC_SCRIPT_ROOT: _, ...env } = verifyEnv;
-	const walk = spawnSync(
+	const walk = spawnRaw(
 		process.execPath,
 		[
 			path.join(outDir, "scripts/lib/resolve-core.js"),
@@ -288,14 +287,12 @@ function walkAdopter(dryRunAdopter, tmp, outDir, verifyEnv) {
 				CLAUDE_PROJECT_DIR: adopterCopy,
 				WORKFLOW_CORE_DIR: outDir,
 			},
-			encoding: "utf8",
 			timeout: VERIFY_TIMEOUT_MS,
-			maxBuffer: CHILD_MAX_BUFFER,
 		},
 	);
 	if (walk.status !== 0) {
 		const ended = walk.error?.message ?? `exit ${walk.status ?? walk.signal}`;
-		const said = walk.stderr?.trim();
+		const said = walk.stderr.trim();
 		throw refusal(
 			`dry-run adopter walk failed (${ended})${said ? `: ${said}` : ""}`,
 		);
@@ -387,7 +384,9 @@ function release(root, { dryRunAdopter } = {}) {
 		const tar = path.join(tmp, "head.tar");
 		fs.mkdirSync(src);
 		git(root, ["archive", "--format=tar", "-o", tar, "HEAD"]);
-		execFileSync("tar", ["-x", "-f", tar, "-C", src]);
+		spawnOrThrow("tar", ["-x", "-f", tar, "-C", src], {
+			timeout: NO_TIMEOUT,
+		});
 		buildTree(src, outDir);
 
 		const adopterLine = dryRunAdopter

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll } from "vitest";
+import { afterAll, afterEach, beforeEach } from "vitest";
 
 export type BuildFn = (dir: string) => void;
 
@@ -77,6 +77,24 @@ export function mkDirOutsideRepo(prefix: string, base = os.tmpdir()): string {
 		}
 		if (path.dirname(p) === p) return at;
 	}
+}
+
+export function scratchPerCase(
+	prefix: string,
+	{ outsideRepo = false }: { outsideRepo?: boolean } = {},
+): () => string {
+	let dir = "";
+	beforeEach(() => {
+		dir = outsideRepo ? mkDirOutsideRepo(prefix) : mkScratchDir(prefix);
+	});
+	afterEach(() => {
+		fs.rmSync(dir, { recursive: true, force: true });
+		dir = "";
+	});
+	return () => {
+		if (dir === "") throw new Error(`${prefix} scratch read outside a case`);
+		return dir;
+	};
 }
 
 class Template {

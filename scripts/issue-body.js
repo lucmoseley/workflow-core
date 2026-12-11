@@ -5,6 +5,7 @@ const { asObject } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const os = require("node:os");
 const path = require("node:path");
+const { createFileExclusive } = require("./lib/atomic-write.js");
 const { configDir } = require("./lib/config-dir.js");
 const { readJobDir } = require("./lib/job-paths.js");
 
@@ -26,6 +27,7 @@ const { addedCheckVerdict } = require("./lib/gate-check.js");
 const { isReachAdded, reachRefusal } = require("./lib/family-brake.mts");
 const { readSessionCalls } = require("./lib/session-calls.mts");
 const { envNumber } = require("./lib/env-number.mts");
+const { fromEnv } = require("./lib/session-id.js");
 
 /**
  * @typedef {{command?: string, issue?: string, repo?: string, file?: string,
@@ -361,13 +363,10 @@ function olderThan(file, ms) {
 // lucmoseley/mantahostels#139
 /** @param {string} file */
 function createLock(file) {
-	const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`;
-	fs.writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now() }));
-	try {
-		fs.linkSync(tmp, file);
-	} finally {
-		ignoreFailure(() => fs.rmSync(tmp, { force: true }));
-	}
+	createFileExclusive(
+		file,
+		JSON.stringify({ pid: process.pid, at: Date.now() }),
+	);
 }
 
 /**
@@ -846,8 +845,7 @@ function refuseGateFaults(before, after, repo, issue) {
  * @param {string} after
  */
 function recordNewGate(issue, repo, before, after) {
-	if (!process.env.CLAUDE_CODE_SESSION_ID || !isNewlyGated(before, after))
-		return;
+	if (!fromEnv() || !isNewlyGated(before, after)) return;
 	let named = repo;
 	try {
 		named ??= ghDefaultRepo({ timeout: GH_TIMEOUT_MS });

@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
 const { markersDir } = require("./marker-root.js");
 const {
@@ -12,7 +13,6 @@ const { readText } = require("./file-read.js");
 const { isUnder } = require("./is-under.mts");
 const { isSteadyUnder, readSteady } = require("./run-steadiness.js");
 const { execGit, spawnGitSync, GIT_TIMEOUT_MS } = require("./git.js");
-const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const {
 	ABSENT,
 	absentAsId,
@@ -133,7 +133,6 @@ const stdinOptions = (root, input) => ({
 		"ignore",
 	]),
 	timeout: GIT_TIMEOUT_MS,
-	maxBuffer: CHILD_MAX_BUFFER,
 });
 
 /**
@@ -1039,7 +1038,7 @@ const buildPragmaRefusal = (files) =>
 function writeCachedHandoff(cached, file, err = process.stderr) {
 	if (cached === null) return null;
 	try {
-		fs.writeFileSync(file, JSON.stringify(cached));
+		writeFileAtomic(file, JSON.stringify(cached));
 		return { [CACHED_ENV]: file };
 	} catch (e) {
 		err.write(

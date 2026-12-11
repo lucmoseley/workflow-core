@@ -13,6 +13,7 @@ const { parseIssueNumber } = require("./lib/issue-number.js");
 const { parseErrLine } = require("./lib/gh.js");
 const { PARKED_LABEL, setParked } = require("./lib/parked.js");
 const { WATCH_CLOSED_LABEL } = require("./lib/watch-label.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
 const io = scriptIo("claim-issue");
@@ -34,7 +35,7 @@ function main() {
 
 	const issue = readOpenIssue(repo, n);
 
-	const recorded = recordClaim(n, process.env.CLAUDE_CODE_SESSION_ID);
+	const recorded = recordClaim(n, fromEnv());
 
 	const assignError = assignSelf(repo, n);
 	if (assignError)
@@ -80,7 +81,7 @@ function readOpenIssue(repo, n) {
 
 /**
  * @param {number} n
- * @param {string | undefined} sessionId
+ * @param {string | null} sessionId
  * @returns {string}
  */
 function recordClaim(n, sessionId) {

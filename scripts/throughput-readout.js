@@ -1,12 +1,18 @@
 #!/usr/bin/env node
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { CHILD_MAX_BUFFER } = require("./lib/child-buffer.mts");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { childFailure, childVerdict } = require("./lib/child-failure.js");
 const { citedIssues } = require("./lib/cited-issues.js");
-const { flagValue, parseOrCode } = require("./lib/cli-args.js");
+const { now } = require("./lib/clock.js");
+const {
+	CliExit,
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
 const {
 	concurrencyFiles,
 	readMinuteLines,
@@ -35,12 +41,14 @@ const {
 	THIN_HOURS,
 	readout,
 } = require("./lib/throughput-readout.js");
+const { parseInstant, parseWindow } = require("./lib/window-arg.mts");
 const { resolveKey } = require("./lib/workflow-core-config.js");
 const { writeFd } = require("./lib/write-fd.js");
 
-const USAGE = `usage: node ${scriptPath("throughput-readout.js")} --since <utc> --until <utc> [options]
-  --since, --until      the window, ISO UTC
-  --era <label>=<utc>   split the bands where a change landed; repeatable
+const USAGE = `usage: node ${scriptPath("throughput-readout.js")} --since <time> [--until <time>] [options]
+  --since, --until      the window [since, until): an RFC 3339 time with its
+                        offset, a date (00:00 UTC) or <N>d; --until defaults to now
+  --era <label>=<time>  split the bands where a change landed; repeatable
   --json                print the bands as JSON
   --owner <login>       whose repos' closes count (default: the tracker's owner)
   --checkout <owner/repo>=<dir>
@@ -59,24 +67,6 @@ const COMMIT_LOOKBACK_MS = 30 * DAY_MS;
 const DENSE_TIMEOUT_MS = 60 * 60_000;
 const REVERTS = /This reverts commit ([0-9a-f]{40})/;
 const REVERT_SUBJECT = /^Revert "(.+)"$/;
-
-/**
- * @param {string | undefined} s
- * @returns {number | null}
- */
-function parseUtc(s) {
-	const t = Date.parse(s ?? "");
-	return Number.isNaN(t) ? null : t;
-}
-
-/**
- * @param {string} message
- * @returns {2}
- */
-function refuse(message) {
-	writeFd(2, `${message}\n\n${USAGE}\n`);
-	return 2;
-}
 
 /** @param {string} spec */
 function parsePair(spec) {
@@ -264,20 +254,16 @@ function readJobRow(seat, id) {
  * @param {number} until
  */
 function readTranscripts(since, until) {
-	const r = spawnSync(
+	const r = spawnRaw(
 		pythonBin(),
 		[
 			path.join(__dirname, "dense_minute.py"),
 			"--since",
-			String(since / 1000),
+			new Date(since).toISOString(),
 			"--until",
-			String(until / 1000),
+			new Date(until).toISOString(),
 		],
-		{
-			encoding: "utf8",
-			maxBuffer: CHILD_MAX_BUFFER,
-			timeout: DENSE_TIMEOUT_MS,
-		},
+		{ timeout: DENSE_TIMEOUT_MS },
 	);
 	if (r.status !== 0)
 		return { rows: null, why: childFailure(childVerdict(r)) || "no output" };
@@ -438,14 +424,14 @@ function render(r) {
  * @param {string[] | undefined} specs
  * @param {(p: { left: string, right: string }) => T | null} check
  * @param {string} shape
- * @returns {T[] | 2}
+ * @returns {T[] | InstanceType<typeof CliExit>}
  */
 function parsePairs(specs, check, shape) {
 	const out = [];
 	for (const spec of specs ?? []) {
 		const p = parsePair(spec);
 		const v = p && check(p);
-		if (v === null) return refuse(`${spec} is not ${shape}`);
+		if (v === null) return usageRefusal(USAGE, `${spec} is not ${shape}`);
 		out.push(v);
 	}
 	return out;
@@ -454,7 +440,7 @@ function parsePairs(specs, check, shape) {
 /**
  * @param {Record<string, string | true>} flags
  * @param {{ repo: string, dir: string }[]} checkouts
- * @returns {{ owner: string, markers: string } | 2}
+ * @returns {{ owner: string, markers: string } | InstanceType<typeof CliExit>}
  */
 function homeOf(flags, checkouts) {
 	const root = hostRoot();
@@ -465,12 +451,16 @@ function homeOf(flags, checkouts) {
 		checkouts.push({ repo: tracker, dir: root });
 	const owner =
 		given ?? (typeof tracker === "string" ? tracker.split("/")[0] : undefined);
-	if (!owner) return refuse("no tracker resolves an owner; pass --owner");
+	if (!owner)
+		return usageRefusal(USAGE, "no tracker resolves an owner; pass --owner");
 	const named = flagValue(flags, "--markers");
 	const exitLog = named ? null : queueExitLogPath(root);
 	const markers = named ?? (exitLog && path.dirname(exitLog));
 	if (!markers)
-		return refuse("git names no canonical checkout; pass --markers");
+		return usageRefusal(
+			USAGE,
+			"git names no canonical checkout; pass --markers",
+		);
 	return { owner, markers };
 }
 
@@ -494,30 +484,36 @@ function readArgs(argv) {
 	});
 	if (typeof parsed === "number") return parsed;
 	const { flags, lists } = parsed;
-	const since = parseUtc(flagValue(flags, "--since"));
-	const until = parseUtc(flagValue(flags, "--until"));
-	if (since === null || until === null || since >= until)
-		return refuse("--since and --until must each be a time, --since first");
+	const at = now();
+	const sinceFlag = flagValue(flags, "--since");
+	if (sinceFlag === undefined)
+		return printExit(usageRefusal(USAGE, "--since is required"));
+	const w = parseWindow({
+		since: sinceFlag,
+		until: flagValue(flags, "--until"),
+		now: at,
+	});
+	if (typeof w === "string") return printExit(usageRefusal(USAGE, w));
 	const eras = parsePairs(
 		lists["--era"],
 		(p) => {
-			const from = parseUtc(p.right);
+			const from = parseInstant(p.right);
 			return from === null ? null : { label: p.left, from };
 		},
-		"<label>=<utc>",
+		"<label>=<time>",
 	);
-	if (eras === 2) return 2;
+	if (eras instanceof CliExit) return printExit(eras);
 	const checkouts = parsePairs(
 		lists["--checkout"],
 		(p) => (p.left.includes("/") ? { repo: p.left, dir: p.right } : null),
 		"<owner/repo>=<dir>",
 	);
-	if (checkouts === 2) return 2;
+	if (checkouts instanceof CliExit) return printExit(checkouts);
 	const home = homeOf(flags, checkouts);
-	if (home === 2) return 2;
+	if (home instanceof CliExit) return printExit(home);
 	return {
-		since,
-		until,
+		since: /** @type {number} */ (w.since),
+		until: w.until,
 		json: flags["--json"] === true,
 		eras,
 		...home,

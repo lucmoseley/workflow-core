@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // #5865
 
-const { spawnSync } = require("node:child_process");
+const { spawnRaw } = require("./lib/child-spawn.js");
 const { asObject, stringMembers } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
@@ -23,7 +23,7 @@ const { periodicReading, buildSkipLine } = require("./lib/periodic-reading");
 const { projectSlug } = require("./lib/project-slug");
 const { dataOrNull, readJson } = require("./lib/file-read.js");
 const {
-	FIRST_SINCE_DAYS,
+	FIRST_SINCE,
 	carriedArgs,
 	carriedNext,
 } = require("./lib/repo-checks-carry");
@@ -200,7 +200,6 @@ function launch(entry, { root, spawn }, limit, extra) {
 		],
 		{
 			cwd: root,
-			encoding: "utf8",
 			stdio: ["ignore", "pipe", "pipe"],
 			timeout: limit.ms,
 			killSignal: "SIGKILL",
@@ -270,7 +269,7 @@ function storedObject(file, consequence) {
  * @returns {Record<string, unknown>}
  */
 const readLastStarts = (file) =>
-	storedObject(file, `windows restart at ${FIRST_SINCE_DAYS} days`) ?? {};
+	storedObject(file, `windows restart at ${FIRST_SINCE}`) ?? {};
 
 /**
  * @param {string} file
@@ -550,14 +549,12 @@ function writeStandingIssue(host, jobs, { file, startMs }) {
 
 /**
  * @typedef {{ root: string, spawn: Spawn }} Launcher
- * @typedef {(file: string, args: string[],
- *   options: import("node:child_process").SpawnSyncOptionsWithStringEncoding)
- *   => import("node:child_process").SpawnSyncReturns<string>} Spawn
+ * @typedef {typeof spawnRaw} Spawn
  */
 
 // #5734
 /** @param {Spawn} [spawn] */
-function main(spawn = spawnSync) {
+function main(spawn = spawnRaw) {
 	try {
 		const root = adoptHostRoot();
 		const dir = gitCommonDirOrThrow(root);

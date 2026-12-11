@@ -374,6 +374,29 @@ describe("an underivable profile still refuses, naming none (#5339)", () => {
 	});
 });
 
+describe("the default seat's account (#7387)", () => {
+	it("is read from ~/.claude.json, never a stale ~/.claude/.claude.json", () => {
+		const home = tree({
+			".claude.json": buildAccount(ACCOUNT),
+			".claude/.claude.json": buildAccount("stale@example.test"),
+		});
+		const users = tree({ [`u0/${LOCAL_STATE}`]: buildStore(INFO_CACHE) });
+		const { CLAUDE_CONFIG_DIR: _seat, ...env } = process.env;
+		const r = spawnSync("bash", [HOOK], {
+			input: JSON.stringify({
+				tool_input: { command: "chrome.exe https://x" },
+			}),
+			env: { ...env, HOME: home, BROWSER_GUARD_WINDOWS_USERS: users },
+			encoding: "utf8",
+			timeout: 10_000,
+		});
+		expect(r.stderr).toBe("");
+		expect(
+			JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason,
+		).toContain('--profile-directory="Profile 1"');
+	});
+});
+
 describe("a command naming no trigger reads neither store", () => {
 	it("allows it without touching .claude.json or Local State", () => {
 		const r = run("git status", {}, ["-x"]);
@@ -412,6 +435,21 @@ describe("a payload with nothing to judge passes", () => {
 			);
 		},
 	);
+
+	it("names a missing lib/config-dir.sh on stderr as unjudged", () => {
+		const lone = path.join(tree({}), "browser-profile-guard.sh");
+		fs.copyFileSync(HOOK, lone);
+		const r = spawnSync("bash", [lone], {
+			input: JSON.stringify({ tool_input: { command: "npm login" } }),
+			encoding: "utf8",
+			timeout: 10_000,
+		});
+		expect([r.status, r.stdout, r.stderr]).toEqual([
+			0,
+			"",
+			"browser-profile-guard: no lib/config-dir.sh beside it, so nothing is judged\n",
+		]);
+	});
 
 	it("names a missing jq on stderr as unjudged", () => {
 		const bin = tree({});

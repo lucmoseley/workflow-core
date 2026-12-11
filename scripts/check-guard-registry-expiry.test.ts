@@ -3,29 +3,31 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import { DISPATCH_ENTRY, MANIFEST_REL } from "./lib/guard-cores.js";
 import {
 	ANCHORS,
 	anchorExpiryKit,
 	buildLock,
-	committedRepo,
 	hooksWiring,
 	readAnchors,
 	region,
-	removeTemps,
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
-	temps,
 } from "./lib/guard-registry-testkit.ts";
 
-afterEach(removeTemps);
-
 describe("--against HEAD refuses the commit that expires an anchor (#2617)", () => {
-	const { stagingRepo, buildClaimsEnv, gate, review, added } =
-		anchorExpiryKit();
+	const {
+		stagingRepo,
+		buildClaimsEnv,
+		gate,
+		review,
+		added,
+		committedRepo,
+		mint,
+	} = anchorExpiryKit();
 	it("refuses a library change that expires a guard's anchor, naming the path, its rule, the --review line and the pathspec", () => {
 		const { root, stage } = stagingRepo();
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
@@ -121,8 +123,8 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const failing = writeFaultyGit(
 			{ words: ["diff", "--cached", "--name-only", "-z", "HEAD"] },
 			{ exit: 7 },
+			{ under: mint("faulty-git-") },
 		);
-		temps.push(failing.dir);
 		const r = run(root, ["--against", "HEAD"], {
 			cwd: root,
 			env: { ...buildClaimsEnv(), WFC_GIT: failing.git },

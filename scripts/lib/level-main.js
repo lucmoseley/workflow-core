@@ -1,4 +1,3 @@
-const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { describeAge: describeAgeText, HOUR_MS } = require("./age-text.js");
@@ -6,6 +5,7 @@ const { remarkAroundMove } = require("./canary-remark.js");
 const { buildHostPorts: buildRemarkPorts } = require("./canary-remark-host.js");
 const { porcelainEntries } = require("./dirty-tree.js");
 const { caught } = require("./caught.js");
+const { spawnRaw } = require("./child-spawn.js");
 const { readText } = require("./file-read.js");
 const {
 	execGit,
@@ -515,10 +515,9 @@ const LEVEL_NOW_TIMEOUT_MS = INSTALL_TIMEOUT_MS + 60_000;
  * @returns {string|null}
  */
 function levelNow(root) {
-	const r = spawnSync(process.execPath, [levelScript(), "--quiet"], {
+	const r = spawnRaw(process.execPath, [levelScript(), "--quiet"], {
 		cwd: root,
 		env: buildCheckoutEnv(root),
-		encoding: "utf8",
 		timeout: LEVEL_NOW_TIMEOUT_MS,
 	});
 	return r.status === 0

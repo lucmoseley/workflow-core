@@ -76,11 +76,27 @@ describe("pricing each cache write at its own TTL (#1203)", () => {
 	});
 });
 
+describe("a mid-day --since (#7554)", () => {
+	it.each([
+		["2026-09-30T12:00:00+08:00", 0],
+		["2026-10-01T00:00:00Z", 0],
+		["2026-10-01T00:00:00.001Z", 1],
+	])(
+		"from %s exits %i on a session opened at 2026-10-01T00:00:00Z",
+		(since, status) => {
+			session({ cache_creation_input_tokens: 1_000_000 });
+			expect(run(["--since", since]).status).toBe(status);
+		},
+	);
+});
+
 describe("refusals", () => {
-	it("exits 2 naming the date format on a --since that is not a date", () => {
+	it("exits 2 naming the accepted forms on a --since that is not one", () => {
 		const r = run(["--since", "nope"]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--since needs an ISO date, e.g. 2026-08-18.");
+		expect(r.stderr).toContain(
+			"--since takes an RFC 3339 time with its offset (2026-11-10T16:13:04Z), a date read as 00:00 UTC (2026-11-10), or <N>d for N days before now (30d): nope\n\nUsage: node scripts/measure-bundle-cost.js",
+		);
 	});
 
 	it("exits 2 with the usage on an unknown flag", () => {
@@ -88,5 +104,21 @@ describe("refusals", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("unknown flag: --until");
 		expect(r.stderr).toContain("Usage: node scripts/measure-bundle-cost.js");
+	});
+});
+
+describe("runtime failures", () => {
+	it("exits 1 on a corpus it cannot read", () => {
+		const r = runInProcess(SCRIPT, [], {
+			env: { ...process.env, WFC_TRANSCRIPT_DIR: path.join(corpus, "gone") },
+		});
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("Cannot read the transcript corpus");
+	});
+
+	it("exits 1 when no issue-closing session falls in the window", () => {
+		const r = run(["--since", "2026-09-01"]);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("No issue-closing session");
 	});
 });

@@ -1,5 +1,5 @@
-const { parseArgs } = require("node:util");
-const { caught, orFallback } = require("./caught.js");
+const { caught } = require("./caught.js");
+const { parseOrExit } = require("./cli-args.js");
 const { claudeBin } = require("./claude-bin.js");
 const { ROOT_VARS } = require("./inherited-roots.js");
 const { launchAuthRefusal } = require("./launch-auth.js");
@@ -50,23 +50,13 @@ function gateOutcome(dir, keyVar) {
 	return { kind: seat.kind, label: buildSeatLabel(seat), overflow };
 }
 
-/** @returns {never} */
-function usage() {
-	writeFd(
-		2,
-		`usage: node ${scriptPath("lib/dispatch-gates.js")} -- <config dir> [<key var>]\n`,
-	);
-	process.exit(2);
-}
-
 /** @returns {[string, string | undefined]} */
 function readArgs() {
-	const positionals = orFallback(
-		() => parseArgs({ allowPositionals: true, strict: true }).positionals,
-		/** @type {string[]} */ ([]),
-	);
-	const [dir, keyVar, ...rest] = positionals;
-	if (!dir || rest.length > 0) return usage();
+	const [dir = "", keyVar] = parseOrExit(process.argv.slice(2), {
+		usage: `usage: node ${scriptPath("lib/dispatch-gates.js")} -- <config dir> [<key var>]`,
+		min: 1,
+		max: 2,
+	}).positionals;
 	return [dir, keyVar];
 }
 
@@ -85,7 +75,7 @@ if (require.main === module) {
 	}
 	if ("why" in outcome) {
 		writeFd(2, `REFUSED: ${outcome.why}`);
-		process.exit(2);
+		process.exit(1);
 	}
 	writeFd(1, `${outcome.kind}\n`);
 	const unset = [...ROOT_VARS, ...(outcome.overflow?.unset ?? [])];

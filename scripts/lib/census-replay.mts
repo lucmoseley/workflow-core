@@ -10,6 +10,7 @@ import { entryAt } from "./list-entry.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import type { Job, JobResult } from "./spawn-all.js";
 import { spawnAllSync } from "./spawn-all.js";
+import { isProgramPath } from "./test-kind.mts";
 
 export interface Payload {
 	name: string;
@@ -60,6 +61,28 @@ function masksOf(raw: unknown, where: string): RegExp[] | undefined {
 				cause: e,
 			});
 		}
+	});
+}
+
+const NODE = "node";
+const EVAL_FLAGS = new Set(["-e", "--eval", "-p", "--print"]);
+
+export function entryProgramsOf(raw: unknown): string[] {
+	if (!Array.isArray(raw)) return [];
+	return raw.flatMap((item) => {
+		const argv = asObject(item)?.argv;
+		if (!isStrings(argv)) return [];
+		const [head, ...args] = argv;
+		const entry =
+			head === NODE
+				? args.find((a) => EVAL_FLAGS.has(a) || !a.startsWith("-"))
+				: head;
+		return entry !== undefined &&
+			isProgramPath(entry) &&
+			!path.isAbsolute(entry) &&
+			!entry.includes("$")
+			? [path.posix.normalize(entry)]
+			: [];
 	});
 }
 
@@ -120,7 +143,7 @@ function writePayloadState(payload: Payload, at: Place): void {
 function buildJob(payload: Payload, at: Place, timeoutMs: number): Job {
 	const [head, ...args] = payload.argv;
 	return {
-		file: head === "node" ? process.execPath : head,
+		file: head === NODE ? process.execPath : head,
 		args,
 		cwd: at.tree,
 		env: {

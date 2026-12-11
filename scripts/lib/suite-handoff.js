@@ -2,11 +2,7 @@ const { readEnvironVar } = require("./proc-environ.js");
 const { procRoot } = require("./proc-root.mts");
 const { orFallback } = require("./caught.js");
 const { asObject, stringsOrNull } = require("./json-shape.mts");
-const {
-	FULL_REASONS,
-	FULL_CAUSES,
-	TOUCHED_BASES,
-} = require("./test-pass-marker.js");
+const { FULL_CAUSES, TOUCHED_BASES } = require("./test-pass-marker.js");
 
 const LAUNCH_ENV = "WFC_SUITE_LAUNCH";
 
@@ -16,7 +12,7 @@ const LAUNCH_ENV = "WFC_SUITE_LAUNCH";
  *   isolated: boolean,
  *   viaChanged: boolean,
  *   touched: boolean,
- *   full: string|null,
+ *   full: boolean,
  *   fullCause: string|null,
  *   argv: string[]|null,
  *   resolvedFiles: number|null,
@@ -41,7 +37,7 @@ function validLaunch(raw) {
 		isolated: raw.isolated === true,
 		viaChanged: raw.viaChanged === true,
 		touched: raw.touched === true,
-		full: oneOf(FULL_REASONS, raw.full),
+		full: raw.full === true,
 		fullCause: oneOf(FULL_CAUSES, raw.fullCause),
 		argv: stringsOrNull(raw.argv),
 		resolvedFiles:
@@ -92,12 +88,12 @@ const buildLaunchScope = (launch) => ({
 	...(launch.leftOut ? { leftOut: launch.leftOut } : {}),
 	...(launch.boundedFrom ? { boundedFrom: launch.boundedFrom } : {}),
 	...(launch.touchedBase ? { touchedBase: launch.touchedBase } : {}),
-	...(launch.full === null
-		? {}
-		: /** @type {Pick<Scope, "full"|"fullCause">} */ ({
-				full: launch.full,
+	...(launch.full
+		? /** @type {Pick<Scope, "full"|"fullCause">} */ ({
+				full: true,
 				fullCause: launch.fullCause,
-			})),
+			})
+		: {}),
 });
 
 /** @typedef {Pick<Launch, "resolvedFiles"|"wholeSlot">} CarriedWeight */

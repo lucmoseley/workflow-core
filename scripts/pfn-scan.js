@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { caught } = require("./lib/caught.js");
 const { parseOrCode, flagValue } = require("./lib/cli-args.js");
 const { gh } = require("./lib/gh.js");
@@ -39,7 +39,7 @@ function postComment(issue, body) {
 function scanAndReport(dump, post) {
 	const earlier = earlierFlagged(dump);
 	const scan = scanDump(dump);
-	fs.writeFileSync(
+	writeFileAtomic(
 		`${dump}.pfnscan.json`,
 		`${JSON.stringify(toJson(scan), null, "\t")}\n`,
 	);

@@ -28,9 +28,10 @@ import { hexShaCommit } from "./hex-sha-fixture.ts";
 import { decide } from "./issue-close.js";
 import { buildHostPorts } from "./issue-close-host.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { noop } from "./noop.js";
 import { readRuleText } from "./rule-text.js";
 
-const treeAt = (at: string) => () => hostAdapters(at, () => undefined);
+const treeAt = (at: string) => () => hostAdapters(at, noop);
 
 const ISSUE_BODY = path.join(__dirname, "fixtures/gh/issue-body.json");
 const LOGGED_OUT = path.join(__dirname, "fixtures/gh/logged-out.json");

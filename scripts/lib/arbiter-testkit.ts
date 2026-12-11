@@ -254,7 +254,7 @@ export function gitRepo(sb: Sandbox) {
 	identifiedRepo.instantiate(sb.repo);
 }
 
-export function commitAll(sb: Sandbox, message = "seed") {
+export function commitAll(sb: Pick<Sandbox, "repo">, message = "seed") {
 	execFileSync("git", ["add", "-A"], { cwd: sb.repo });
 	execFileSync(
 		"git",

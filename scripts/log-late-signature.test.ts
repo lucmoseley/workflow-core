@@ -184,10 +184,46 @@ describe("log-late-signature.js", () => {
 		expect(fs.existsSync(log())).toBe(false);
 	});
 
+	it.each([
+		[["--filed-at", "2026-11-01T00:00:00Z"], "--issue is <owner/name>#<n>."],
+		[
+			["--issue", "widgets#7", "--filed-at", "x", "--fault-signature", "f"],
+			"--issue is <owner/name>#<n>.",
+		],
+		[
+			[
+				"--issue",
+				"acme/widgets#7",
+				"--filed-at",
+				"soon",
+				"--fault-signature",
+				"f",
+			],
+			"--filed-at is the ticket's createdAt",
+		],
+		[
+			["--issue", "acme/widgets#7", "--filed-at", "2026-11-01T00:00:00Z"],
+			"--fault-signature is required.",
+		],
+		[
+			["--restore", "acme/widgets#7", "--issue", "acme/widgets#7"],
+			"--restore takes no other flag.",
+		],
+		[["--restore", "widgets#7"], "--restore is <owner/name>#<n>."],
+	])("refuses the command line %j with exit 2 and the usage", (args, why) => {
+		const r = runWith(args);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(`${why}`);
+		expect(r.stderr).toContain("\n\nusage: node ");
+		expect(fs.existsSync(log())).toBe(false);
+		expect(fs.existsSync(at("edits"))).toBe(false);
+	});
+
 	it("refuses a signature that misses its case, logging nothing", () => {
 		const r = run("never said");
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("does not match its case");
+		expect(r.stderr).not.toContain("usage:");
 		expect(fs.existsSync(log())).toBe(false);
 	});
 });

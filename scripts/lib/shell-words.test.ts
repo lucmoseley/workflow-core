@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { braced } from "./shell-expansion-testkit.ts";
+import { braced } from "./shell-braced.mts";
 import type { Command } from "./shell-parse.js";
 import {
 	commitPathsArgs,
@@ -68,7 +68,7 @@ describe("commandName (#2885)", () => {
 	});
 });
 
-describe("programSource (#3456, #4479)", () => {
+describe("programSource (#3456, #4479, #7530)", () => {
 	it.each([
 		["node", ["-e", "x"], "inline"],
 		["node", ["--no-warnings", "--eval=x"], "inline"],
@@ -98,6 +98,10 @@ describe("programSource (#3456, #4479)", () => {
 		["python3", ["-m", "pip", "install", "-c", "x"], "script"],
 		["python3", ["-u"], "stdin"],
 		["python3", ["-", "arg"], "stdin"],
+		["bash", ["/dev/stdin", "arg"], "stdin"],
+		["sh", ["-e", "/proc/self/fd/0"], "stdin"],
+		["node", ["/dev/fd/0"], "stdin"],
+		["python3", ["--", "/dev/stdin"], "stdin"],
 		["lua", ["-e", "x"], null],
 	])("%s %j reads its program from %s", (interpreter, words, source) => {
 		expect(programSource(interpreter, words)?.source ?? null).toBe(source);
@@ -472,7 +476,6 @@ const buildUnwrapped = (over: Partial<Unwrapped>): Unwrapped => ({
 	unread: [],
 	watched: false,
 	launched: null,
-	opensScript: false,
 	fallback: null,
 	envClears: [],
 	scriptVars: null,
@@ -916,6 +919,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 						keyword: false,
 						ownEnvFrom: 1,
 					},
+					opens: false,
 				},
 				scriptVars: new Map([
 					["true", null],

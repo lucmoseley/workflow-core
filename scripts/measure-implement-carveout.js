@@ -14,28 +14,21 @@ const {
 	oneCopyEach,
 	projectDirs,
 } = require("./lib/project-dirs.js");
-const { CliExit, exitWith, flagValue, parseOrExit } = require("./lib/cli-args");
+const {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} = require("./lib/cli-args");
+const { now } = require("./lib/clock.js");
+const { inWindow, parseWindow } = require("./lib/window-arg.mts");
 
 const COMMAND = "implement";
 
 const DEFAULT_SINCE = "2026-08-25T04:48:06Z";
 
 const USAGE =
-	"usage: node scripts/measure-implement-carveout.js [--since <iso>] [--until <iso>] [--dir <path>]";
-
-/**
- * @param {string} flag
- * @param {string} raw
- */
-function refuseUnparseable(flag, raw) {
-	if (!Number.isNaN(Date.parse(raw))) return;
-	exitWith(
-		new CliExit(
-			2,
-			`${flag} needs an ISO date or timestamp, not ${JSON.stringify(raw)}.\n\n${USAGE}\n`,
-		),
-	);
-}
+	"usage: node scripts/measure-implement-carveout.js [--since <time|date|Nd>] [--until <time|date|Nd>] [--dir <path>]";
 
 /**
  * @param {string[]} argv
@@ -45,15 +38,14 @@ function parseArgs(argv) {
 		usage: USAGE,
 		flags: { "--dir": "value", "--since": "value", "--until": "value" },
 	});
-	const since = flagValue(flags, "--since") ?? DEFAULT_SINCE;
-	const until = flagValue(flags, "--until");
-	refuseUnparseable("--since", since);
-	if (until !== undefined) refuseUnparseable("--until", until);
-	return {
-		dir: flagValue(flags, "--dir"),
-		since,
-		until,
-	};
+	const window = parseWindow({
+		since: flagValue(flags, "--since"),
+		until: flagValue(flags, "--until"),
+		now: now(),
+		defaultSince: DEFAULT_SINCE,
+	});
+	if (typeof window === "string") return exitWith(usageRefusal(USAGE, window));
+	return { dir: flagValue(flags, "--dir"), window };
 }
 
 /**
@@ -68,17 +60,6 @@ function parseArgs(argv) {
  * @property {number} unparseableStart
  * @property {{ file: string, paths: string[] }[]} misses
  */
-
-/**
- * @param {number} startedAt
- * @param {number} sinceMs
- * @param {number | null} untilMs
- * @returns {boolean}
- */
-function isOutsideWindow(startedAt, sinceMs, untilMs) {
-	if (startedAt < sinceMs) return true;
-	return untilMs !== null && startedAt >= untilMs;
-}
 
 /**
  * @param {Tally} t
@@ -105,11 +86,10 @@ function classifySession(t, file, s) {
 
 /**
  * @param {string[]} files
- * @param {number} sinceMs
- * @param {number | null} untilMs
+ * @param {import("./lib/window-arg.mts").Window} window
  * @returns {Tally}
  */
-function tallySessions(files, sinceMs, untilMs) {
+function tallySessions(files, window) {
 	/** @type {Tally} */
 	const t = {
 		total: 0,
@@ -137,7 +117,7 @@ function tallySessions(files, sinceMs, untilMs) {
 			t.unparseableStart += 1;
 			continue;
 		}
-		if (isOutsideWindow(s.startedAt, sinceMs, untilMs)) continue;
+		if (!inWindow(window, s.startedAt)) continue;
 		classifySession(t, file, s);
 	}
 	return t;
@@ -153,10 +133,7 @@ function printReport({ dirs, unreadableDirs, opts, t }) {
 			1,
 			`  (${unreadableDirs.length} directory(ies) unreadable, excluded: ${unreadableDirs.join("; ")})\n`,
 		);
-	writeFd(
-		1,
-		`Window: since ${opts.since}${opts.until ? ` until ${opts.until}` : ""}\n`,
-	);
+	writeFd(1, `Window: ${opts.window.label}, half-open\n`);
 	writeFd(1, `/implement sessions: ${t.total} (${t.opusCount} opus)\n`);
 	writeFd(1, `  hard carve-out (widened list): ${t.hard}\n`);
 	writeFd(1, `  adjacent only: ${t.adjacentOnly}\n`);
@@ -201,9 +178,7 @@ function main() {
 
 	const files = oneCopyEach(found);
 
-	const sinceMs = Date.parse(opts.since);
-	const untilMs = opts.until ? Date.parse(opts.until) : null;
-	const t = tallySessions(files, sinceMs, untilMs);
+	const t = tallySessions(files, opts.window);
 
 	printReport({ dirs, unreadableDirs, opts, t });
 }

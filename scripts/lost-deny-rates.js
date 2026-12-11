@@ -30,7 +30,8 @@ const {
 } = require("./lib/guard-triggers.js");
 const { manifestAt } = require("./lib/guard-cores.js");
 const { coreHost } = require("./lib/workflow-core-config.js");
-const { parseSince } = require("./count-guard-fires.js");
+const { now } = require("./lib/clock.js");
+const { inWindow, parseInstant, parseWindow } = require("./lib/window-arg.mts");
 const rateTable = require("./lib/guard-deny-rates.js");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
@@ -146,15 +147,14 @@ function callIds(record) {
 
 /**
  * @param {string | null} at
- * @param {{since: string | null, until: string | null}} window
- * @returns {"keep" | "before" | "after" | "undated"}
+ * @param {import("./lib/window-arg.mts").Window | null} window
+ * @returns {"keep" | "outside" | "undated"}
  */
 function windowVerdict(at, window) {
-	if (!window.since && !window.until) return "keep";
-	if (!at) return "undated";
-	if (window.since && at < window.since) return "before";
-	if (window.until && at > window.until) return "after";
-	return "keep";
+	if (!window) return "keep";
+	const t = parseInstant(at);
+	if (t === null) return "undated";
+	return inWindow(window, t) ? "keep" : "outside";
 }
 
 /**
@@ -259,7 +259,7 @@ function hookTool(a, event) {
 		: "(no tool)";
 }
 
-/** @typedef {{window: {since: string | null, until: string | null}, event?: string, classify?: Map<string, Map<string, boolean>> | null, union?: boolean}} ScanOptions */
+/** @typedef {{window: import("./lib/window-arg.mts").Window | null, event?: string, classify?: Map<string, Map<string, boolean>> | null, union?: boolean}} ScanOptions */
 
 /** @typedef {{lost: Map<string, number>, denyCalls: Map<string, Set<string>>, anyCalls: Map<string, Set<string>>, population: Map<string, number>, lostCalls: Set<string>, failures: Map<string, number>, union: Map<string, UnionEntry>, undated: number, unresolved: number, first: string | null, last: string | null, skipped: number, zeroed: number}} ScanAcc */
 
@@ -761,7 +761,7 @@ function num(n, dp) {
 /**
  * @param {ReturnType<typeof rows>} data
  * @param {{dirs: string[], event: string, files: number, scanned: number, unreadable: string[],
- *   window: {since: string|null, until: string|null}, undated: number,
+ *   window: import("./lib/window-arg.mts").Window | null, undated: number,
  *   first: string|null, last: string|null, lostCalls: number, unresolved: number,
  *   unpinned: string[], skipped: number, zeroed: number, scope: string, guards: number}} corpus
  * @returns {string}
@@ -784,9 +784,9 @@ function render(data, corpus) {
 		lines.push(
 			`        ${corpus.zeroed} record(s) zeroed by a crash within otherwise-readable transcripts`,
 		);
-	if (corpus.window.since || corpus.window.until)
+	if (corpus.window)
 		lines.push(
-			`WINDOW  ${corpus.window.since ?? "(open)"} .. ${corpus.window.until ?? "(open)"} — ${corpus.undated} undated records excluded`,
+			`WINDOW  ${corpus.window.label}, half-open — ${corpus.undated} undated records excluded`,
 		);
 	else lines.push("        whole corpus, no window");
 	lines.push(
@@ -925,8 +925,9 @@ function main(argv) {
 	/** @param {string} s */
 	const err = (s) => writeFd(2, `${s}\n`);
 
-	const window = parseWindow(flags, err);
-	if (!window) return 2;
+	const read = readWindow(flags, err);
+	if (!read) return 2;
+	const { window } = read;
 	const chosen = scopeAndEvent(flags, err);
 	if (!chosen) return 2;
 	const { scope, event } = chosen;
@@ -1024,22 +1025,18 @@ function main(argv) {
 /**
  * @param {import("./lib/cli-args").Parsed["flags"]} flags
  * @param {(s: string) => void} err
- * @returns {{since: string|null, until: string|null} | null}
+ * @returns {{window: import("./lib/window-arg.mts").Window | null} | null}
  */
-function parseWindow(flags, err) {
-	/** @type {{since: string|null, until: string|null}} */
-	const window = { since: null, until: null };
-	for (const flag of ["--since", "--until"]) {
-		const raw = flagValue(flags, flag);
-		if (raw === undefined) continue;
-		const parsed = parseSince(raw);
-		if (!parsed.ok) {
-			err(parsed.error.replace("--since", flag));
-			return null;
-		}
-		window[flag === "--since" ? "since" : "until"] = parsed.since;
+function readWindow(flags, err) {
+	const since = flagValue(flags, "--since");
+	const until = flagValue(flags, "--until");
+	if (since === undefined && until === undefined) return { window: null };
+	const window = parseWindow({ since, until, now: now() });
+	if (typeof window === "string") {
+		err(window);
+		return null;
 	}
-	return window;
+	return { window };
 }
 
 /**
@@ -1137,7 +1134,17 @@ function failureClassifier(settings, dirs) {
  */
 function buildJsonReport(corpus, data, { acc, classify, unionReport }) {
 	return {
-		corpus: { ...corpus, unreadable: corpus.unreadable.length },
+		corpus: {
+			...corpus,
+			unreadable: corpus.unreadable.length,
+			window: corpus.window && {
+				since:
+					corpus.window.since === null
+						? null
+						: new Date(corpus.window.since).toISOString(),
+				until: new Date(corpus.window.until).toISOString(),
+			},
+		},
 		rows: data,
 		...(classify ? { failures: failureShare(acc.failures) } : {}),
 		...(unionReport ? { union: unionReport } : {}),

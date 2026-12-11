@@ -11,9 +11,11 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
 )
 from wfc_bin import bin_path
+from window_arg import parse_window
 
 LOW_LABEL = "measured:effort-low"
 DAY = dt.timedelta(days=1)
+DEFAULT_SINCE = "2026-08-01"
 
 
 def parse_ts(s):
@@ -163,7 +165,8 @@ def numbers_for_label(label, repo, since):
             "--limit",
             "1000",
             "--search",
-            f"closed:>={since}",
+            # https://docs.github.com/en/search-github/getting-started-with-searching-on-github/understanding-the-search-syntax#query-for-dates
+            f"closed:>={since:%Y-%m-%dT%H:%M:%S+00:00}",
             "--json",
             "number",
         ]
@@ -248,8 +251,7 @@ def main(argv=None):
     )
     ap.add_argument(
         "--since",
-        default="2026-08-01",
-        help="earliest close date to consider for the control",
+        help=f"earliest close to consider for the control (default: {DEFAULT_SINCE})",
     )
     ap.add_argument(
         "--control-label",
@@ -266,13 +268,16 @@ def main(argv=None):
     )
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    now = dt.datetime.now(dt.timezone.utc)
+    window = parse_window(a.since, None, now, DEFAULT_SINCE)
+    if isinstance(window, str):
+        ap.error(window)
     a.repo = a.repo or config_tracker()
 
-    now = dt.datetime.now(dt.timezone.utc)
-    low_nums = numbers_for_label(LOW_LABEL, a.repo, a.since)
+    low_nums = numbers_for_label(LOW_LABEL, a.repo, window.since)
     ctl_all = [
         n
-        for n in numbers_for_label(a.control_label, a.repo, a.since)
+        for n in numbers_for_label(a.control_label, a.repo, window.since)
         if n not in low_nums
     ]
     ctl_nums = sample(ctl_all, a.control_sample)
@@ -301,8 +306,8 @@ def main(argv=None):
 
     print(
         f"Rework horizon: {a.horizon} days after close, counting rework "
-        f"from {a.min_lag:g} day(s) after it.\nCloses considered from "
-        f"{a.since}."
+        f"from {a.min_lag:g} day(s) after it.\nCloses considered "
+        f"{window.label}."
     )
     label = f"control ({a.control_label}, unlabelled)"
     if len(ctl_nums) < len(ctl_all):

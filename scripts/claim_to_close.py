@@ -21,6 +21,7 @@ from is_under import relative_under
 from shell_words import commands, script_args
 from ticket_commands import claim_of, close_of, lands
 from wfc_bin import bin_path
+from window_arg import parse_instant, parse_window
 
 TOOL_CAP_S = 610  # #6184 guess: the harness's 600 s foreground Bash cap plus 10 s slack
 READ_CAP_S = 120  # #6184 guess: no Read, Edit, Write or Grep call runs past 2 min
@@ -117,7 +118,7 @@ ROLL = {
     "tool:founder_tool": "FOUNDER",
 }
 REVIEWER = re.compile(r"(?:[\w-]+:)?code-reviewer\|")
-REVIEW_WATCH = re.compile(r"watch-artefact\.js[^\n;&|]*review-")
+AGENT_TOOLS = ("Agent", "Task")
 AGENT_ID = re.compile(r"agentId: (\w+)")
 AGENT_MESSAGE = re.compile(r'<agent-message from="([^"]+)"')
 ASYNC_RESULT = re.compile(r"(?i)async|launched|running in the background")
@@ -137,6 +138,14 @@ def repo_flag(words):
         if flag in ("-R", "--repo") and REPO_NAME.fullmatch(value):
             return value
     return None
+
+
+def is_review_watch(cmd):
+    for words in commands(cmd):
+        args = script_args(words, "watch-artefact.js")
+        if args and os.path.basename(args[0]).startswith("review-"):
+            return True
+    return False
 
 
 def assigns_self(words):
@@ -173,11 +182,11 @@ def text_of(content, sep=" "):
 
 
 def is_reviewer(name, key):
-    return name in ("Agent", "Task") and bool(REVIEWER.match(key))
+    return name in AGENT_TOOLS and bool(REVIEWER.match(key))
 
 
 def review_key(name, inp):
-    if name in ("Agent", "Task"):
+    if name in AGENT_TOOLS:
         return "%s|%s|%s|%s" % (
             inp.get("subagent_type"),
             inp.get("run_in_background"),
@@ -232,7 +241,7 @@ class Session:
         if not tss:
             return
         ts = ts_of(tss)
-        if ts > self.until:
+        if ts >= self.until:
             return
         if self.meta["cwd"] is None and r.get("cwd"):
             self.meta["cwd"] = r["cwd"]
@@ -298,7 +307,7 @@ class Session:
             "name": name,
             "mid": mid,
             "review": is_reviewer(name, key)
-            or bool(name == "Bash" and REVIEW_WATCH.search(cmd)),
+            or (name == "Bash" and is_review_watch(cmd)),
         }
         if name != "Bash":
             return
@@ -335,7 +344,7 @@ class Session:
                 if tid in self.tools and self.tools[tid]["end"] is None:
                     self.tools[tid]["end"] = ts
                 ma = AGENT_ID.search(text_of(b.get("content")))
-                if ma and (self.tools.get(tid) or {}).get("name") in ("Agent", "Task"):
+                if ma and (self.tools.get(tid) or {}).get("name") in AGENT_TOOLS:
                     self.agent_tools.setdefault(ma.group(1), tid)
                 if tid in self.pending_assign:
                     mm = ISSUE_URL.search(text_of(c))
@@ -881,8 +890,8 @@ FIELDS = (
 )
 
 
-def extract(args):
-    since, until = ts_of(args.since), ts_of(args.until)
+def extract(args, window):
+    since, until = window.since.timestamp(), window.until.timestamp()
     home = os.path.expanduser("~")
     seat_dirs = args.seat or list(tc.seats())
     rows, unclosed = [], []
@@ -950,7 +959,7 @@ def still_open(unclosed, *, until, home):
             return True
         node = found[key]
         return node is not None and (
-            node["closedAt"] is None or ts_of(node["closedAt"]) > until
+            node["closedAt"] is None or ts_of(node["closedAt"]) >= until
         )
 
     return [o for (t, n), o in first.items() if is_open(t, n)]
@@ -1419,11 +1428,13 @@ def main(argv=None):
         "--live-from",
         action="append",
         default=[],
-        metavar="LEVER:REPO=ISO",
+        metavar="LEVER:REPO=TIME",
         help="with --compare: lever A, B or E went live in a repo here (repeatable)",
     )
-    ap.add_argument("--since", help="claims at or after this ISO time")
-    ap.add_argument("--until", help="ignore records stamped after this ISO time")
+    ap.add_argument("--since", help="claims at or after this time")
+    ap.add_argument(
+        "--until", help="ignore records stamped at or after this time (default: now)"
+    )
     ap.add_argument(
         "--out",
         help="rows file to write (JSONL); the claims still open at --until go beside it as <stem>.open.json",
@@ -1441,11 +1452,12 @@ def main(argv=None):
         live = {lv: {} for lv in LIVE_LEVERS}
         for item in args.live_from:
             m = LIVE_FROM.fullmatch(item)
-            if not m:
+            when = parse_instant(m[3]) if m else None
+            if when is None:
                 ap.error(
-                    f"--live-from takes LEVER:REPO=ISO, LEVER one of {', '.join(LIVE_LEVERS)}, not {item!r}"
+                    f"--live-from takes LEVER:REPO=TIME, LEVER one of {', '.join(LIVE_LEVERS)} and TIME an RFC 3339 time with its offset, not {item!r}"
                 )
-            live[m[1]][m[2]] = ts_of(m[3])
+            live[m[1]][m[2]] = when.timestamp()
         base, after = (load_rows(p) for p in args.compare)
         if not base or not after:
             sys.exit("compare: both row files must hold rows")
@@ -1461,9 +1473,12 @@ def main(argv=None):
             )
         compare(base, after, live, open_doc)
         return
-    if not (args.since and args.until and args.out):
-        ap.error("extract needs --since, --until and --out (or use --compare)")
-    extract(args)
+    if not (args.since and args.out):
+        ap.error("extract needs --since and --out (or use --compare)")
+    window = parse_window(args.since, args.until, datetime.now(UTC))
+    if isinstance(window, str):
+        ap.error(window)
+    extract(args, window)
 
 
 if __name__ == "__main__":

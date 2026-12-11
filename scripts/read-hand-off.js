@@ -18,6 +18,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { sessionTree } = require("./lib/host-root.js");
 const { pushedRef } = require("./lib/landing-refs.js");
 const { scriptIo } = require("./lib/tracker-ops.js");
+const { fromEnv } = require("./lib/session-id.js");
 
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
 const io = scriptIo("read-hand-off");
@@ -41,7 +42,7 @@ function git(args) {
  * @param {string} diff
  */
 function writeDiff(n, diff) {
-	const sid = (process.env.CLAUDE_CODE_SESSION_ID ?? "nosession").slice(0, 8);
+	const sid = (fromEnv() ?? "nosession").slice(0, 8);
 	const file = path.join(
 		repoRoot(),
 		".claude",

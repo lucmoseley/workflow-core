@@ -185,7 +185,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 			leftOut: null,
 			boundedFrom: null,
 			touchedBase: null,
-			full: null,
+			full: false,
 			fullCause: null,
 			argv,
 			resolvedFiles: 1,
@@ -232,7 +232,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 			leftOut: null,
 			boundedFrom: null,
 			touchedBase: null,
-			full: "flag",
+			full: true,
 			fullCause: "coverage",
 			argv,
 			resolvedFiles: 0,
@@ -247,7 +247,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 			execFn: fakeExec({ hasOrigin: true }),
 		});
 		expect(readLaunch(env)).toMatchObject({
-			full: "flag",
+			full: true,
 			changedPaths: null,
 			base: "merge-base-sha",
 		});
@@ -325,7 +325,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 			leftOut: null,
 			boundedFrom: null,
 			touchedBase: null,
-			full: null,
+			full: false,
 			fullCause: null,
 			argv,
 			resolvedFiles: 0,

@@ -2,6 +2,7 @@ import json
 import os
 import sys
 from collections import Counter
+from datetime import UTC, datetime
 
 import pytest
 
@@ -11,6 +12,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "measure-burn"))
 
 import scan_burn as sb  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
 import scan_effort_arms as sea  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 def rec(
@@ -142,7 +145,8 @@ def test_min_turns_drops_a_session_that_died_at_launch(corpus):
 def test_window_filters_on_the_requests_earliest_record(corpus):
     corpus("old", [rec(f"o{i}", ts="2026-08-01T10:00:00.000Z") for i in range(6)])
     corpus("new", [rec(f"n{i}", ts="2026-08-23T10:00:00.000Z") for i in range(6)])
-    ids = {r["id"] for r in sea.sessions(Counter(), ("2026-08-20", "2026-08-25"))}
+    window = sea.parse_window("2026-08-20", "2026-08-25", NOW)
+    ids = {r["id"] for r in sea.sessions(Counter(), window)}
     assert ids == {"new"}
 
 

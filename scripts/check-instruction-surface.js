@@ -6,6 +6,7 @@ const { asObject } = require("./lib/json-shape.mts");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const fs = require("node:fs");
 const { dataOrNull, dataOrThrow, readText } = require("./lib/file-read.js");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const path = require("node:path");
 const { PROGRAM_EXT_SOURCE } = require("./lib/test-kind.mts");
 const { SURFACE_ANCHORS } = require("./lib/surface-anchors-file.mts");
@@ -67,6 +68,15 @@ const replayLib = () => require("./lib/census-replay.mts");
  * }} Tree
  */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
+
+/**
+ * @param {Record<string, GuardAnchor>} guards
+ * @returns {(rel: string) => string[]}
+ */
+const entriesIn = (guards) => (rel) =>
+	guards[rel]?.payloads === undefined
+		? []
+		: replayLib().entryProgramsOf(guards[rel].payloads);
 
 // guess, lucmoseley/mantahostels#1771
 const DEFAULT_THRESHOLD_PCT = 10;
@@ -587,7 +597,7 @@ function rebaseline(tree, file, baseline, { claim, rev, only }) {
 		),
 	};
 	if (claim) claimDataFile(file);
-	fs.writeFileSync(file, `${JSON.stringify(next, null, "\t")}\n`);
+	writeFileAtomic(file, `${JSON.stringify(next, null, "\t")}\n`);
 	return { next, anchored, goneNamed };
 }
 
@@ -706,6 +716,8 @@ function readUncommittedInputs(tree, anchors, baseline, only) {
 	const readersOf = guardsChangedBy(
 		root,
 		Object.keys(baseline.guards).filter(isNamed),
+		"HEAD",
+		{ entriesOf: entriesIn(baseline.guards) },
 	);
 	const pool = new Set(Object.keys(baseline.poolFiles).filter(isNamed));
 	const liveHookCommands = readHookCommandsPlain(tree, "HEAD");
@@ -1143,7 +1155,10 @@ function warnMoved(ctx, rev, moved, through) {
 function rowsTouched(root, rev, touched, { anchored, ceiling }) {
 	const { reached, through, throughUnhashed } = readReached(
 		touched,
-		guardsChangedBy(root, Object.keys(anchored), rev, { ceiling }),
+		guardsChangedBy(root, Object.keys(anchored), rev, {
+			ceiling,
+			entriesOf: entriesIn(anchored),
+		}),
 	);
 	if (reached.size === 0)
 		return {

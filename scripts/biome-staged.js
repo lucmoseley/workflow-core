@@ -8,6 +8,7 @@ const { spawnSync } = require("node:child_process");
 const { extractTree, git, indexTree } = require("./lib/check");
 const { listTree } = require("./lib/git-objects");
 const { caught } = require("./lib/caught.js");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { awaitBiomeRoom } = require("./lib/biome-wait.mts");
 const {
 	biomeCommand,
@@ -65,10 +66,10 @@ function buildBiomeLaunch(tree, env, check) {
 		"sh",
 		source,
 	];
-	const probe = spawnSync("unshare", [...mount, "true"], {
+	const probe = spawnRaw("unshare", [...mount, "true"], {
 		cwd: tree,
 		env,
-		encoding: "utf8",
+		timeout: CHILD_TIMEOUT_MS,
 	});
 	if (probe.status === 0)
 		return { command: "unshare", args: [...mount, biome, ...check] };

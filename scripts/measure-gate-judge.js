@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 
-const { spawn, spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { asObject, isNumberOrNull } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { readText } = require("./lib/file-read.js");
@@ -71,9 +73,9 @@ function readResults(dir) {
 }
 
 const harnessVersion = () =>
-	(
-		spawnSync(claudeBin(), ["--version"], { encoding: "utf8" }).stdout ?? ""
-	).trim() || "an unknown harness";
+	spawnRaw(claudeBin(), ["--version"], {
+		timeout: CHILD_TIMEOUT_MS,
+	}).stdout.trim() || "an unknown harness";
 
 /**
  * @param {string} inFile
@@ -114,7 +116,7 @@ async function judgeAll(items, { dir, jobs, boundMs }) {
 		await Promise.all(
 			Array.from({ length: left.length > 0 ? jobs : 0 }, (_, i) => {
 				const inFile = path.join(dir, `items-${i}.jsonl`);
-				fs.writeFileSync(
+				writeFileAtomic(
 					inFile,
 					left
 						.filter((_item, at) => at % jobs === i)
@@ -299,7 +301,7 @@ async function validate({ part, runs, jobs, boundMs, dir: given }) {
 		out(
 			`The #4963 and #4949 escapes: ${escapes.map((c) => `${c.id} ${c.flags}/${c.ran}`).join(", ")}`,
 		);
-	fs.writeFileSync(
+	writeFileAtomic(
 		path.join(dir, "scored.json"),
 		`${JSON.stringify({ part, runs, prompt, harness, cases: scored }, null, "\t")}\n`,
 	);
@@ -329,8 +331,7 @@ function fetchCorpusOnce(dir) {
 		"--json",
 		"number,state,body",
 	]);
-	fs.mkdirSync(dir, { recursive: true });
-	fs.writeFileSync(file, JSON.stringify(issues));
+	writeFileAtomic(file, JSON.stringify(issues), { mkdir: true });
 	return Array.isArray(issues) ? issues.filter(isCorpusIssue) : [];
 }
 

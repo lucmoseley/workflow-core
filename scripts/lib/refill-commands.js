@@ -55,6 +55,7 @@ const {
 	buildSeatName,
 	seatIdOf,
 } = require("./refill-seats.js");
+const { fromEnv } = require("./session-id.js");
 
 // guess, #2012
 const STATUS_LAUNCHES = 10;
@@ -113,7 +114,7 @@ const withPanelSource = (env) => ({ ...env, [PANEL_SOURCE_ENV]: "1" });
 /** @param {NodeJS.ProcessEnv} env */
 const buildSetSource = (env) => {
 	if (env[PANEL_SOURCE_ENV] === "1") return "the panel";
-	const session = env.CLAUDE_CODE_SESSION_ID;
+	const session = fromEnv(env);
 	return session
 		? `a command in session ${session}`
 		: "a command outside any session";

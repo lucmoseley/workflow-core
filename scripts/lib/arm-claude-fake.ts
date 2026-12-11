@@ -35,6 +35,7 @@ export interface ArmClaudeOptions {
 
 const buildAnswer = (status: number, stdout = "", stderr = ""): Answer => ({
 	status,
+	signal: null,
 	stdout,
 	stderr,
 	error: undefined,

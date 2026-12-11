@@ -223,14 +223,15 @@ function isSidecarClass(v) {
 }
 
 /**
+ * @param {string} root
  * @param {string} mapPath
  * @returns {Record<string, {class?: string, classQualifier?: string|null}>|null}
  */
-function readSidecarBeside(mapPath) {
+function readSidecarBeside(root, mapPath) {
 	/** @type {[string, string]} */
 	const candidates = [
-		path.join(path.dirname(mapPath), CLASSES_FILE),
-		`docs/${CLASSES_FILE}`,
+		path.resolve(root, path.dirname(mapPath), CLASSES_FILE),
+		path.join(root, "docs", CLASSES_FILE),
 	];
 	try {
 		const file = candidates.find((f) => fs.existsSync(f)) || candidates[0];
@@ -286,7 +287,7 @@ const FROZEN_CORPORA = [
 	/^scripts\/fixtures\/(?:[^/]+\/)*recorded-[^/]+\.jsonl$/,
 	/^scripts\/fixtures\/gate-judge-cases\.json$/,
 	/^scripts\/arm-tasks\/[^/]+\.patch$/,
-	/^docs\/data\/[^/]+-\d{4}-\d{2}-\d{2}\/(?:[^/]+\/)*[^/]+\.(?:jsonl?|csv)$/,
+	/^docs\/data\/[^/]+-\d{4}-\d{2}-\d{2}[a-z]?\/(?:[^/]+\/)*[^/]+\.(?:jsonl?|csv)$/,
 ];
 
 /** @param {string} file */
@@ -296,10 +297,10 @@ function isFrozenCorpus(file) {
 
 /**
  * @param {Pick<CheckContext, "broken">} ctx
- * @param {{text: string, mapPath: string, checker: string}} spec
+ * @param {{text: string, mapPath: string, checker: string, root: string}} spec
  */
-function scanScope(ctx, { text, mapPath, checker }) {
-	const register = parseRegister(text, readSidecarBeside(mapPath));
+function scanScope(ctx, { text, mapPath, checker, root }) {
+	const register = parseRegister(text, readSidecarBeside(root, mapPath));
 	if (register.length === 0)
 		ctx.broken(
 			`no Section A row parsed from ${mapPath}. ` +
@@ -309,7 +310,7 @@ function scanScope(ctx, { text, mapPath, checker }) {
 
 	let tracked;
 	try {
-		tracked = readTrackedFiles();
+		tracked = readTrackedFiles(root);
 	} catch (e) {
 		return ctx.broken(
 			`git ls-files failed — ${caught(e).message}. No scan run.`,
@@ -441,20 +442,17 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const MIN_SPAN_DAYS = 1;
 
 /**
+ * @param {string} root
  * @param {string} mapPath
  * @param {number} currentEntries
  * @returns {{ rate: number, days: number } | null}
  */
-function sectionBEntryRate(mapPath, currentEntries) {
-	const relPath = repoRelative(mapPath);
+function sectionBEntryRate(root, mapPath, currentEntries) {
+	const relPath = repoRelative(root, mapPath);
 
-	const log = gitOrNull([
-		"log",
-		"--format=%H %cI",
-		"--follow",
-		"--",
-		relPath,
-	])?.trim();
+	const log = gitOrNull(["log", "--format=%H %cI", "--follow", "--", relPath], {
+		cwd: root,
+	})?.trim();
 	if (!log) return null;
 
 	const commits = log.split("\n").map((line) => {
@@ -473,7 +471,9 @@ function sectionBEntryRate(mapPath, currentEntries) {
 	const days = (now - baseline.date.getTime()) / (24 * 60 * 60 * 1000);
 	if (days < MIN_SPAN_DAYS) return null;
 
-	const oldText = gitOrNull(["show", `${baseline.sha}:${relPath}`]);
+	const oldText = gitOrNull(["show", `${baseline.sha}:${relPath}`], {
+		cwd: root,
+	});
 	if (oldText === null) return null;
 
 	const oldEntries = sectionBEntryCount(oldText);
@@ -714,25 +714,31 @@ function compactionVerdictFaults(entries, committed) {
 const DEFAULT_MAP_PATH = "docs/doc-map.md";
 
 /**
+ * @param {string} root
  * @param {string} rev
  * @param {string} file
  * @param {string} fallback
  */
-const committedSpecs = (rev, file, fallback) =>
-	[...new Set([repoRelative(file), fallback])].map((p) => `${rev}:${p}`);
+const committedSpecs = (root, rev, file, fallback) =>
+	[...new Set([repoRelative(root, file), fallback])].map((p) => `${rev}:${p}`);
 
-const primedTexts = () =>
+/** @param {string} root */
+const primedTexts = (root) =>
 	derivedValue(
-		`doc-map committed texts in ${process.cwd()}`,
+		`doc-map committed texts in ${path.resolve(root)}`,
 		() => /** @type {Map<string, string | null>} */ (new Map()),
 	);
 
-/** @param {string[]} specs */
-function primeCommittedTexts(specs) {
-	const texts = primedTexts();
+/**
+ * @param {string} root
+ * @param {string[]} specs
+ */
+function primeCommittedTexts(root, specs) {
+	const texts = primedTexts(root);
 	if (texts === null) return;
 	const objects = orFallback(
-		() => readObjectBatch(specs, "the doc map's committed files"),
+		() =>
+			readObjectBatch(specs, "the doc map's committed files", { cwd: root }),
 		null,
 	);
 	if (objects === null) return;
@@ -744,19 +750,21 @@ function primeCommittedTexts(specs) {
 }
 
 /**
+ * @param {string} root
  * @param {string} rev
  * @param {string} file
  * @param {string} fallback
  * @returns {string | null}
  */
-function readCommittedTextAt(rev, file, fallback) {
-	const primed = primedTexts();
-	for (const spec of committedSpecs(rev, file, fallback)) {
+function readCommittedTextAt(root, rev, file, fallback) {
+	const primed = primedTexts(root);
+	for (const spec of committedSpecs(root, rev, file, fallback)) {
 		const text = primed?.has(spec)
 			? (primed.get(spec) ?? null)
 			: orFallback(
 					() =>
 						execGit(["show", spec], {
+							cwd: root,
 							encoding: "utf8",
 							stdio: ["ignore", "pipe", "ignore"],
 						}),
@@ -768,26 +776,31 @@ function readCommittedTextAt(rev, file, fallback) {
 }
 
 /**
+ * @param {string} root
  * @param {string} rev
  * @param {string} mapPath
  * @returns {string | null}
  */
-function readMapTextAt(rev, mapPath) {
-	return readCommittedTextAt(rev, mapPath, DEFAULT_MAP_PATH);
+function readMapTextAt(root, rev, mapPath) {
+	return readCommittedTextAt(root, rev, mapPath, DEFAULT_MAP_PATH);
 }
 
 /**
+ * @param {string} root
  * @param {string} mapPath
  * @returns {string | null}
  */
-function readHeadMapText(mapPath) {
-	return readMapTextAt("HEAD", mapPath);
+function readHeadMapText(root, mapPath) {
+	return readMapTextAt(root, "HEAD", mapPath);
 }
 
-/** @returns {string[]} */
-function readParentRevs() {
-	const sides = readMergeHeadLines().map((line) => {
-		const sha = readCommitOrBroken(line);
+/**
+ * @param {string} root
+ * @returns {string[]}
+ */
+function readParentRevs(root) {
+	const sides = readMergeHeadLines(root).map((line) => {
+		const sha = readCommitOrBroken(line, root);
 		if (sha === null)
 			throw brokenError(
 				`MERGE_HEAD names ${line}, which is no commit — run \`git rev-parse --git-path MERGE_HEAD\` and read the file`,
@@ -798,15 +811,16 @@ function readParentRevs() {
 }
 
 /**
+ * @param {string} root
  * @param {string} mapPath
  * @returns {Set<string> | null}
  */
-function readCommittedEntryIds(mapPath) {
-	const head = readHeadMapText(mapPath);
+function readCommittedEntryIds(root, mapPath) {
+	const head = readHeadMapText(root, mapPath);
 	if (head === null) return null;
 	const ids = new Set();
-	for (const rev of readParentRevs()) {
-		const t = rev === "HEAD" ? head : readMapTextAt(rev, mapPath);
+	for (const rev of readParentRevs(root)) {
+		const t = rev === "HEAD" ? head : readMapTextAt(root, rev, mapPath);
 		if (t === null) continue;
 		for (const id of Object.keys(sectionBEntryProseWords(t))) ids.add(id);
 	}
@@ -814,12 +828,13 @@ function readCommittedEntryIds(mapPath) {
 }
 
 /**
+ * @param {string} root
  * @param {string} text
  * @param {string} mapPath
  * @returns {{ id: string, words: number, excess: number }[] | null}
  */
-function newOverCapEntries(text, mapPath) {
-	const headIds = readCommittedEntryIds(mapPath);
+function newOverCapEntries(root, text, mapPath) {
+	const headIds = readCommittedEntryIds(root, mapPath);
 	if (headIds === null) return null;
 	return Object.entries(sectionBEntryProseWords(text))
 		.filter(([id, words]) => !headIds.has(id) && words > PROSE_CAP_WORDS)
@@ -849,11 +864,12 @@ const HIGH_WATER_MARK_REMEDY =
 	"§B id ever removed from the map (0 where none has been).";
 
 /**
+ * @param {string} root
  * @param {string} file
  * @returns {number | null}
  */
-function readHeadHighWaterMark(file) {
-	const raw = readCommittedTextAt("HEAD", file, defaultHighWaterPath());
+function readHeadHighWaterMark(root, file) {
+	const raw = readCommittedTextAt(root, "HEAD", file, defaultHighWaterPath());
 	return raw === null ? null : parseHighWaterMark(raw);
 }
 
@@ -861,14 +877,15 @@ const defaultHighWaterPath = () =>
 	path.posix.join(path.posix.dirname(DEFAULT_MAP_PATH), DATA_FILES.highWater);
 
 /**
+ * @param {string} root
  * @param {string} mapPath
  * @param {string} markFile
  */
-function primeHeadReads(mapPath, markFile) {
-	primeCommittedTexts([
+function primeHeadReads(root, mapPath, markFile) {
+	primeCommittedTexts(root, [
 		...new Set([
-			...committedSpecs("HEAD", mapPath, DEFAULT_MAP_PATH),
-			...committedSpecs("HEAD", markFile, defaultHighWaterPath()),
+			...committedSpecs(root, "HEAD", mapPath, DEFAULT_MAP_PATH),
+			...committedSpecs(root, "HEAD", markFile, defaultHighWaterPath()),
 		]),
 	]);
 }
@@ -881,13 +898,14 @@ const sortedByIdNumber = (ids) =>
 	[...ids].sort((a, b) => idNumber(a) - idNumber(b));
 
 /**
+ * @param {string} root
  * @param {string} text
  * @param {string} mapPath
  * @param {number} mark
  * @returns {string[] | null}
  */
-function newIdsAtOrBelowMark(text, mapPath, mark) {
-	const headIds = readCommittedEntryIds(mapPath);
+function newIdsAtOrBelowMark(root, text, mapPath, mark) {
+	const headIds = readCommittedEntryIds(root, mapPath);
 	if (headIds === null) return null;
 	return sortedByIdNumber(
 		Object.keys(sectionBEntryProseWords(text)).filter(
@@ -897,12 +915,13 @@ function newIdsAtOrBelowMark(text, mapPath, mark) {
 }
 
 /**
+ * @param {string} root
  * @param {string} text
  * @param {string} mapPath
  * @returns {string[] | null}
  */
-function idsRemovedSinceHead(text, mapPath) {
-	const head = readHeadMapText(mapPath);
+function idsRemovedSinceHead(root, text, mapPath) {
+	const head = readHeadMapText(root, mapPath);
 	if (head === null) return null;
 	const live = sectionBEntryProseWords(text);
 	return sortedByIdNumber(
@@ -914,14 +933,19 @@ const ADMISSION_COMMENT_URL =
 	/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/(\d+)#issuecomment-\d+$/;
 
 /**
+ * @param {string} root
  * @param {string} text
  * @param {string} mapPath
- * @param {Record<string, unknown> | null} admissions
- * @param {Record<string, number[]>} [settledIssues]
+ * @param {{ admissions: Record<string, unknown> | null, settledIssues: Record<string, number[]> }} named
  * @returns {{ id: string, why: string }[] | null}
  */
-function unrecordedAdmissions(text, mapPath, admissions, settledIssues = {}) {
-	const headIds = readCommittedEntryIds(mapPath);
+function unrecordedAdmissions(
+	root,
+	text,
+	mapPath,
+	{ admissions, settledIssues },
+) {
+	const headIds = readCommittedEntryIds(root, mapPath);
 	if (headIds === null) return null;
 	/** @type {{ id: string, why: string }[]} */
 	const faults = [];
@@ -965,14 +989,15 @@ function admissionRowFault(row, named) {
 }
 
 /**
+ * @param {string} root
  * @param {string} text
  * @param {string} mapPath
  * @returns {{ id: string, words: number, was: number, growth: number, exemptedAt: number }[] | null}
  */
-function grownExemptEntries(text, mapPath) {
-	const head = readHeadMapText(mapPath);
+function grownExemptEntries(root, text, mapPath) {
+	const head = readHeadMapText(root, mapPath);
 	if (head === null) return null;
-	const baseline = exemptBaseline(head, mapPath);
+	const baseline = exemptBaseline(root, head, mapPath);
 	const out = [];
 	for (const entry of parseEntries(text, FIGURE_ID)) {
 		const exemptedAt = entryExemptedAt(entry.lines);
@@ -993,14 +1018,15 @@ function grownExemptEntries(text, mapPath) {
 }
 
 /**
+ * @param {string} root
  * @param {string} head
  * @param {string} mapPath
  */
-function exemptBaseline(head, mapPath) {
+function exemptBaseline(root, head, mapPath) {
 	/** @type {Record<string, { words: number, marked: boolean }>} */
 	const baseline = {};
-	for (const rev of readParentRevs()) {
-		const t = rev === "HEAD" ? head : readMapTextAt(rev, mapPath);
+	for (const rev of readParentRevs(root)) {
+		const t = rev === "HEAD" ? head : readMapTextAt(root, rev, mapPath);
 		if (t === null) continue;
 		for (const entry of parseEntries(t, FIGURE_ID)) {
 			const words = entryProseWords(entry.lines);
@@ -1016,12 +1042,13 @@ function exemptBaseline(head, mapPath) {
 }
 
 /**
+ * @param {string} root
  * @param {string} text
  * @param {string} mapPath
  * @returns {{ id: string, words: number, exemptedAt: number }[] | null}
  */
-function droppedExemptionMarkers(text, mapPath) {
-	const head = readHeadMapText(mapPath);
+function droppedExemptionMarkers(root, text, mapPath) {
+	const head = readHeadMapText(root, mapPath);
 	if (head === null) return null;
 	/** @type {Record<string, number>} */
 	const markedAt = {};
@@ -1044,12 +1071,13 @@ function droppedExemptionMarkers(text, mapPath) {
 const LOG_RECORD_SEP = "\x1e";
 
 /**
+ * @param {string} root
  * @param {string} mapPath
  * @param {number} [windowMs]
  * @returns {{ born: {id: string, words: number, sha: string}[], days: number } | null}
  */
-function readSectionBBirths(mapPath, windowMs = SEVEN_DAYS_MS) {
-	const relPath = repoRelative(mapPath);
+function readSectionBBirths(root, mapPath, windowMs = SEVEN_DAYS_MS) {
+	const relPath = repoRelative(root, mapPath);
 	const since = new Date(Date.now() - windowMs).toISOString();
 
 	const log = gitOrNull(
@@ -1063,12 +1091,13 @@ function readSectionBBirths(mapPath, windowMs = SEVEN_DAYS_MS) {
 			relPath,
 		],
 		{
+			cwd: root,
 			maxBuffer: 256 * 1024 * 1024,
 		},
 	);
 	if (log === null) return null;
 
-	const show = cachedGitShow();
+	const show = cachedGitShow(root);
 	/** @param {string} rev */
 	const blob = (rev) => show(`${rev}:${relPath}`);
 
@@ -1122,9 +1151,12 @@ function commitBirths(sha, added, blob) {
 // guess, lucmoseley/mantahostels#1785
 const PAIRING_GRACE_MS = 6 * 60 * 60 * 1000;
 
-/** @param {string} sha */
-function readCommitterDateSec(sha) {
-	const out = gitOrNull(["show", "-s", "--format=%ct", sha]);
+/**
+ * @param {string} root
+ * @param {string} sha
+ */
+function readCommitterDateSec(root, sha) {
+	const out = gitOrNull(["show", "-s", "--format=%ct", sha], { cwd: root });
 	if (out === null) return null;
 	const sec = Number(out.trim());
 	return Number.isFinite(sec) ? sec : null;
@@ -1141,18 +1173,22 @@ function ageFromSec(sec, nowMs) {
 }
 
 /**
+ * @param {string} root
  * @param {string} target
  * @param {string} mapPath
  * @param {number} [now]
  * @returns {number | null}
  */
-function pairingHalfAgeMs(target, mapPath, now = Date.now()) {
-	const show = cachedGitShow();
+function pairingHalfAgeMs(root, target, mapPath, now = Date.now()) {
+	const show = cachedGitShow(root);
 
-	for (const p of [...new Set([repoRelative(mapPath), DEFAULT_MAP_PATH])]) {
+	for (const p of [
+		...new Set([repoRelative(root, mapPath), DEFAULT_MAP_PATH]),
+	]) {
 		let shaOut;
 		try {
 			shaOut = execGit(["log", `-S${target}`, "--format=%H", "--", p], {
+				cwd: root,
 				encoding: "utf8",
 				stdio: ["ignore", "pipe", "ignore"],
 			});
@@ -1161,35 +1197,43 @@ function pairingHalfAgeMs(target, mapPath, now = Date.now()) {
 		}
 		const shas = shaOut.split("\n").filter(Boolean).reverse();
 		const sha = shas.find((s) => isRegisterBirth(show, s, p, target));
-		if (sha !== undefined) return ageFromSec(readCommitterDateSec(sha), now);
+		if (sha !== undefined)
+			return ageFromSec(readCommitterDateSec(root, sha), now);
 	}
 	return null;
 }
 
 /**
+ * @param {string} root
  * @param {number} [now]
  * @returns {(target: string) => number | null}
  */
-function buildFileAgeReader(now = Date.now()) {
+function buildFileAgeReader(root, now = Date.now()) {
 	/** @type {Map<string, number> | undefined} */
 	let oldestSec;
 	return (target) => {
-		oldestSec ??= readOldestTouchSecs();
+		oldestSec ??= readOldestTouchSecs(root);
 		return ageFromSec(oldestSec.get(target) ?? null, now);
 	};
 }
 
-/** @returns {Map<string, number>} */
-function readOldestTouchSecs() {
-	const out = gitOrNull([
-		"log",
-		"--format=%x01%ct",
-		"--name-only",
-		"--no-renames",
-		"--diff-merges=combined",
-		"--relative",
-		"-z",
-	]);
+/**
+ * @param {string} root
+ * @returns {Map<string, number>}
+ */
+function readOldestTouchSecs(root) {
+	const out = gitOrNull(
+		[
+			"log",
+			"--format=%x01%ct",
+			"--name-only",
+			"--no-renames",
+			"--diff-merges=combined",
+			"--relative",
+			"-z",
+		],
+		{ cwd: root },
+	);
 	/** @type {Map<string, number>} */
 	const oldest = new Map();
 	for (const commit of (out ?? "").split("\x01").slice(1)) {
@@ -1218,8 +1262,11 @@ function isRegisterBirth(show, sha, p, target) {
 	return !parentHadIt;
 }
 
-/** @returns {(spec: string) => string | null} */
-function cachedGitShow() {
+/**
+ * @param {string} root
+ * @returns {(spec: string) => string | null}
+ */
+function cachedGitShow(root) {
 	/** @type {Map<string, string | null>} */
 	const blobs = new Map();
 	return (spec) => {
@@ -1228,6 +1275,7 @@ function cachedGitShow() {
 				blobs.set(
 					spec,
 					execGit(["show", spec], {
+						cwd: root,
 						encoding: "utf8",
 						stdio: ["ignore", "pipe", "ignore"],
 					}),
@@ -1310,9 +1358,12 @@ function figureHeadings(lines) {
 	return found;
 }
 
-/** @param {string} p */
-function repoRelative(p) {
-	return path.relative(process.cwd(), path.resolve(p));
+/**
+ * @param {string} root
+ * @param {string} p
+ */
+function repoRelative(root, p) {
+	return path.relative(root, path.resolve(root, p));
 }
 
 const UNWALKED_DIRS = new Set([".git", "node_modules", ".next", "__pycache__"]);
@@ -1362,12 +1413,13 @@ function childRel(rel, name) {
 }
 
 /**
- * @param {{ quiet: boolean }} how
+ * @param {{ root: string, quiet: boolean }} how
  * @returns {import("./git-objects.js").IndexEntry[]}
  */
-function readIndexEntries({ quiet }) {
+function readIndexEntries({ root, quiet }) {
 	return parseIndexEntries(
 		execGit(["ls-files", "--stage", "-z"], {
+			cwd: root,
 			encoding: "utf8",
 			...(quiet ? { stdio: ["ignore", "pipe", "ignore"] } : {}),
 		}),
@@ -1377,10 +1429,15 @@ function readIndexEntries({ quiet }) {
 /** @param {string} out */
 const nulList = (out) => out.split("\0").filter(Boolean);
 
-/** @param {string | null} [root] */
-function readTrackedFiles(root) {
-	if (root) return walkTracked(root);
-	return [...new Set(readIndexEntries({ quiet: false }).map((e) => e.path))];
+/**
+ * @param {string} root
+ * @param {string | null} [materialisedTree]
+ */
+function readTrackedFiles(root, materialisedTree = null) {
+	if (materialisedTree) return walkTracked(materialisedTree);
+	return [
+		...new Set(readIndexEntries({ root, quiet: false }).map((e) => e.path)),
+	];
 }
 
 /**
@@ -1401,10 +1458,12 @@ function readPluginFiles(root) {
 	return nulList(listed).sort();
 }
 
-function readUntrackedFiles() {
+/** @param {string} root */
+function readUntrackedFiles(root) {
 	try {
 		return nulList(
 			execGit(["ls-files", "--others", "--exclude-standard", "-z"], {
+				cwd: root,
 				encoding: "utf8",
 				stdio: ["ignore", "pipe", "ignore"],
 			}),
@@ -1414,11 +1473,12 @@ function readUntrackedFiles() {
 	}
 }
 
-function readConflictedPaths() {
+/** @param {string} root */
+function readConflictedPaths(root) {
 	try {
 		return [
 			...new Set(
-				readIndexEntries({ quiet: true })
+				readIndexEntries({ root, quiet: true })
 					.filter((e) => e.stage !== "0")
 					.map((e) => e.path),
 			),
@@ -1428,10 +1488,14 @@ function readConflictedPaths() {
 	}
 }
 
-/** @param {string} relPath */
-function isDirty(relPath) {
+/**
+ * @param {string} root
+ * @param {string} relPath
+ */
+function isDirty(root, relPath) {
 	try {
 		execGit(["diff", "--quiet", "HEAD", "--", relPath], {
+			cwd: root,
 			stdio: ["ignore", "ignore", "ignore"],
 		});
 		return false;
@@ -1561,10 +1625,15 @@ const DATA_FILES = {
 	admissions: "doc-map-admissions.json",
 };
 
-/** @param {string} dataDir */
-function dataFileSelfExemption(dataDir) {
+/**
+ * @param {string} root
+ * @param {string} dataDir
+ */
+function dataFileSelfExemption(root, dataDir) {
 	return new Set(
-		Object.values(DATA_FILES).map((n) => repoRelative(path.join(dataDir, n))),
+		Object.values(DATA_FILES).map((n) =>
+			repoRelative(root, path.join(dataDir, n)),
+		),
 	);
 }
 

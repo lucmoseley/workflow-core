@@ -37,9 +37,9 @@ export const NO_STORE = "no store";
 export type SeedOutcome = Seeded["outcome"] | typeof NO_STORE;
 
 type Seeded =
+	| { outcome: "seeded"; files: string[] }
 	| {
 			outcome:
-				| "seeded"
 				| "no entry"
 				| "not the parent"
 				| "past the merge walk"
@@ -95,7 +95,7 @@ function copyInto(store: string, tree: string, files: string[]): Seeded {
 			);
 			copied.push(to);
 		}
-		return { outcome: "seeded" };
+		return { outcome: "seeded", files };
 	} catch (e) {
 		return { outcome: "copy failed", fault: caught(e).message };
 	} finally {

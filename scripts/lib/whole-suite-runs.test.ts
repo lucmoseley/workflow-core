@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { latestLoneSuite } from "./whole-suite-runs.js";
 
 const scope = {
-	full: "flag" as const,
+	full: true as const,
 	modulesRun: 9,
 	modulesTotal: 9,
 	tests: 9,
@@ -50,7 +50,7 @@ it("takes a ceiling kill of a lone whole suite after the green", () => {
 		sha: "k",
 		at: "2026-11-02",
 		ceilingKill: true,
-		scope: { full: "flag" as const },
+		scope: { full: true as const },
 		durationMs: 840_000,
 		argv: ["--full=other"],
 	};

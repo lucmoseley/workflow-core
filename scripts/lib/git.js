@@ -189,7 +189,7 @@ const consultGitMemo = (args, opts) =>
 function execProgram(file, args, opts) {
 	if (file === gitBinary()) return execGit(args, opts);
 	dropKeptReads();
-	return execFileSync(file, args, opts ?? {});
+	return execFileSync(file, args, { maxBuffer: CHILD_MAX_BUFFER, ...opts });
 }
 
 /**

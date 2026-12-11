@@ -111,8 +111,8 @@ describe("run (#2435)", () => {
 			"the warm and reap passes",
 		);
 		expect(readLines(at("reaped")).sort()).toEqual([
-			`${fs.realpathSync(repo)} reap`,
-			`${fs.realpathSync(repo)} warm`,
+			`${fs.realpathSync(repo)} reap --changes-only`,
+			`${fs.realpathSync(repo)} warm --changes-only`,
 		]);
 		expect(r.stdout).toContain(
 			`landing in ${repo}: exit 0\n  started the lander`,
@@ -1517,5 +1517,27 @@ describe("a control change on the real tick, under a held lock (#4846, #4188)", 
 		} finally {
 			holder.kill();
 		}
+	});
+});
+
+describe("a running loop's log (#7438)", () => {
+	it("trims an over-cap log on a tick, in place, to whole lines within half the cap", async () => {
+		const log = at(".refill-loop.log");
+		const line = (i: number) => `line ${String(i).padStart(7, "0")}\n`;
+		fs.writeFileSync(
+			log,
+			Array.from({ length: 120_000 }, (_, i) => line(i)).join(""),
+		);
+		expect(fs.statSync(log).size).toBeGreaterThan(1024 * 1024);
+		const inode = fs.statSync(log).ino;
+
+		const r = await settled(run(1), "run over an over-cap log");
+
+		expect(r.status).toBe(0);
+		const text = fs.readFileSync(log, "utf8");
+		expect(Buffer.byteLength(text)).toBeLessThanOrEqual(512 * 1024);
+		expect(text).toMatch(/^line \d{7}\n/);
+		expect(text.endsWith(line(119_999))).toBe(true);
+		expect(fs.statSync(log).ino).toBe(inode);
 	});
 });

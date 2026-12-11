@@ -13,15 +13,12 @@ const git = (args) => {
  * @returns {number | null}
  */
 function sessionsOff(ps) {
-	const { spawnSync } = require("node:child_process");
-	const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+	const { spawnRaw } = require("./child-spawn.js");
 	const { countSessions, readProcCwd } = require("./claude-sessions.js");
 	const { HOOK_GIT_TIMEOUT_MS } = require("./git.js");
-	const r = spawnSync(ps, ["-eo", "pid=,ppid=,args="], {
-		encoding: "utf8",
+	const r = spawnRaw(ps, ["-eo", "pid=,ppid=,args="], {
 		stdio: ["ignore", "pipe", "ignore"],
 		timeout: HOOK_GIT_TIMEOUT_MS,
-		maxBuffer: CHILD_MAX_BUFFER,
 	});
 	if (r.error || r.status !== 0) return null;
 	return countSessions(r.stdout, (pid) => readProcCwd(pid));
@@ -71,7 +68,7 @@ function buildHostPorts(env) {
 			]),
 		counts: (top, ref) =>
 			git(["-C", top, "rev-list", "--left-right", "--count", `HEAD...${ref}`]),
-		sessions: () => sessionsOff(env.WFC_PS || "ps"),
+		sessions: () => sessionsOff(require("./ps-bin.mts").psBin(env)),
 		now: clock,
 		projectDir: (top) => require("./arbiter-core.js").stateDirFor(top),
 	};

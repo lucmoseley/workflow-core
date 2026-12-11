@@ -5,6 +5,7 @@ import os
 import statistics as st
 import sys
 from collections import Counter, defaultdict
+from datetime import UTC, datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "measure-burn"))
@@ -12,6 +13,7 @@ import scan_burn as sb  # noqa: E402 - imported after HERE, which the sys.path.i
 
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import transcript_corpus as tc  # noqa: E402 - imported after HERE, which the sys.path.insert above reads (#1272)
+from window_arg import parse_instant, parse_window  # noqa: E402
 
 DEFAULT_SINCE = "2026-08-23"
 
@@ -61,14 +63,14 @@ def requests_with_advisor(tally, window=None):
             if ts and ts < cur["ts"]:
                 cur["ts"] = ts
     for r in agg.values():
-        if window and not (window[0] <= r["ts"] < window[1]):
+        if window and not ((t := parse_instant(r["ts"])) and window.holds(t)):
             continue
         for tok in r.pop("rounds"):
             sb.add_request(r, tok)
         yield r
 
 
-def report(reqs, since, tally):
+def report(reqs, label, tally):
     reqs = list(reqs)
     firing = [r for r in reqs if r["n"] > 0]
     rounds_total = sum(r["n"] for r in firing)
@@ -78,8 +80,7 @@ def report(reqs, since, tally):
     cost = sb.usd(tot)
 
     print(
-        f"window: {since} onward ({len(reqs):,} requests scanned)  "
-        f"{tc.counts_line(tally)}\n"
+        f"window: {label} ({len(reqs):,} requests scanned)  {tc.counts_line(tally)}\n"
     )
     print(
         f"advisor-firing requests: {len(firing):,}  (advisor rounds: {rounds_total:,})"
@@ -137,23 +138,26 @@ def report(reqs, since, tally):
         )
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Measure the Opus advisor's real cost across this machine's transcripts."
     )
     ap.add_argument(
         "--since",
-        default=DEFAULT_SINCE,
-        help=f"ISO date/time, inclusive (default: {DEFAULT_SINCE}, "
+        help=f"start of the window, inclusive (default: {DEFAULT_SINCE}, "
         "when mantahostels#1102 landed)",
     )
     ap.add_argument("--all", action="store_true", help="whole corpus, no window")
-    args = ap.parse_args()
-    window = None if args.all else (args.since, "9999")
+    args = ap.parse_args(argv)
+    window = None
+    if not args.all:
+        window = parse_window(args.since, None, datetime.now(UTC), DEFAULT_SINCE)
+        if isinstance(window, str):
+            ap.error(window)
     tally = Counter()
     report(
         requests_with_advisor(tally, window),
-        "whole corpus" if args.all else args.since,
+        window.label if window else "whole corpus",
         tally,
     )
 

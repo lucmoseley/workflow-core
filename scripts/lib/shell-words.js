@@ -707,7 +707,7 @@ function programSource(interpreter, words) {
 		const word = words[i];
 		if (word === undefined) break;
 		if (word === "--") return scriptAt(words, i + 1);
-		if (!isOption(flags, word)) return { source: "script", script: word };
+		if (!isOption(flags, word)) return operandSource(word);
 		const option = parseOption(flags, word);
 		if ("source" in option) return { source: option.source };
 		if (option.takesNext) i++;
@@ -874,8 +874,17 @@ function scriptAt(words, at) {
 	const script = words[at];
 	return script === undefined
 		? { source: /** @type {const} */ ("stdin") }
-		: { source: /** @type {const} */ ("script"), script };
+		: operandSource(script);
 }
+
+const STDIN_PATHS = new Set(["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]);
+
+/**
+ * @param {string} script
+ * @returns {{ source: "stdin" } | { source: "script", script: string }}
+ */
+const operandSource = (script) =>
+	STDIN_PATHS.has(script) ? { source: "stdin" } : { source: "script", script };
 
 /**
  * @typedef {object} WrapperGrammar
@@ -984,7 +993,6 @@ const WRAPPERS = new Map([
  * @property {string[]} unread
  * @property {boolean} watched
  * @property {Launched | null} launched
- * @property {boolean} opensScript
  * @property {EnvClear[]} envClears
  * @property {true} [unplacedReset]
  * @property {true} [lastpipeEnv]
@@ -1000,6 +1008,7 @@ const WRAPPERS = new Map([
  * @property {string} text
  * @property {ScriptEntry} entry
  * @property {InnerLaunch} innermost
+ * @property {boolean} opens
  */
 
 /**
@@ -1020,7 +1029,7 @@ const WRAPPERS = new Map([
 
 /** @typedef {ScriptLaunch & { ownEnvFrom: number }} InnerLaunch */
 
-/** @typedef {{ at: number, only: string | null, except: string[], inScript?: true }} EnvClear */
+/** @typedef {{ at: number, only: string | null, except: string[], inScript?: true, possible?: true }} EnvClear */
 
 /** @typedef {Pick<Unwrapped, "wrapperWords" | "envClears">} RunEnv */
 
@@ -1201,15 +1210,33 @@ function stepEnvEscape(split, next) {
  * @param {RunEnv} run
  */
 function carriesVar(name, leading, run) {
-	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
-	const from = Math.max(
-		0,
-		...envClears.filter((c) => clearsName(c, name)).map((c) => c.at),
-	);
-	const last = wrapperWords
-		.slice(from)
-		.findLast((w) => w.startsWith(`${name}=`));
+	const [afterLast] = envReadings(name, leading, run);
+	const last = afterLast.words.findLast((w) => w.startsWith(`${name}=`));
 	return last !== undefined && last.length > name.length + 1;
+}
+
+/** @typedef {{ words: string[], cleared: boolean }} EnvReading */
+
+/**
+ * #7525
+ * @param {string} name
+ * @param {string[]} leading
+ * @param {RunEnv} run
+ * @returns {[afterLast: EnvReading] | [afterLast: EnvReading, afterSure: EnvReading]}
+ */
+function envReadings(name, leading, run) {
+	const { wrapperWords, envClears } = nestRun(NO_RUN_ENV, leading, run);
+	const clears = envClears.filter((c) => clearsName(c, name));
+	/** @param {EnvClear[]} cs */
+	const lastAt = (cs) => Math.max(-1, ...cs.map((c) => c.at));
+	/** @param {number} at @returns {EnvReading} */
+	const readFrom = (at) =>
+		at < 0
+			? { words: wrapperWords, cleared: false }
+			: { words: wrapperWords.slice(at), cleared: true };
+	const last = lastAt(clears);
+	const sure = lastAt(clears.filter((c) => !c.possible));
+	return last === sure ? [readFrom(sure)] : [readFrom(last), readFrom(sure)];
 }
 
 /**
@@ -1859,6 +1886,7 @@ module.exports = {
 	commandName,
 	typedWord,
 	programSource,
+	STDIN_PATHS,
 	shellStringAt,
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,
@@ -1881,4 +1909,5 @@ module.exports = {
 	findStarts,
 	scanFlags,
 	gitValueFlags,
+	envReadings,
 };

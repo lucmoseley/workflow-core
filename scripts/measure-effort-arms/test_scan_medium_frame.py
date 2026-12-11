@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 import os
 import sys
 
@@ -35,3 +36,19 @@ def test_the_frame_report_prints_what_the_corpus_skipped(
     monkeypatch.setenv("WFC_GH", path)
     assert smf.main(["--seed", "1", "--n", "0"]) == 0
     assert "(unreadable files: 0, unparsed lines: 1)" in capsys.readouterr().out
+
+
+# #7584
+def test_the_default_frame_window_reads_a_dated_request(
+    seat_roots, stub_bin, monkeypatch
+):
+    path, _ = stub_bin("gh", "")
+    monkeypatch.setenv("WFC_GH", path)
+    rec = {
+        "type": "assistant",
+        "timestamp": "2026-08-15T00:00:00Z",
+        "requestId": "r1",
+        "message": {"model": "claude-opus-4", "usage": {"output_tokens": 1}},
+    }
+    (seat_roots(1)[0] / "s1.jsonl").write_text(json.dumps(rec) + "\n")
+    assert isinstance(smf.build_frame(Counter()), list)

@@ -1,6 +1,6 @@
-const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { writeFileAtomic } = require("./atomic-write.js");
 const os = require("node:os");
 const path = require("node:path");
 const {
@@ -10,6 +10,7 @@ const {
 	MatcherError,
 	SELF_PLUGIN_DIR,
 } = require("./core-hooks.js");
+const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { parseFirstLine } = require("./first-line.js");
 const { gitOrNull } = require("./git.js");
 const {
@@ -113,7 +114,7 @@ function decisionOf(stdout) {
 
 /**
  * @param {HookEntry} line
- * @param {import("node:child_process").SpawnSyncReturns<string>} r
+ * @param {ReturnType<typeof spawnRaw>} r
  * @param {{ budgetS: number, saying: string }} run
  * @returns {string | null}
  */
@@ -130,7 +131,7 @@ function failureOf(line, r, { budgetS, saying }) {
 
 /**
  * @param {HookEntry} line
- * @param {import("node:child_process").SpawnSyncReturns<string>} r
+ * @param {ReturnType<typeof spawnRaw>} r
  * @param {number} budgetS
  * @returns {string | null}
  */
@@ -154,7 +155,7 @@ function verdictOf(line, { dir, env, input }) {
 		Number(line.timeout ?? DEFAULT_TIMEOUT_S),
 		PROBE_CAP_S,
 	);
-	const r = spawnSync(
+	const r = spawnRaw(
 		process.execPath,
 		[
 			RUN_BUDGETED,
@@ -165,7 +166,7 @@ function verdictOf(line, { dir, env, input }) {
 			`exec <"$0"\n${line.command}`,
 			input,
 		],
-		{ cwd: dir, env, encoding: "utf8" },
+		{ cwd: dir, env, timeout: NO_TIMEOUT },
 	);
 	if (r.error) return { unrun: r.error.message };
 	if (isRunnerFailure(r)) return { unrun: parseFirstLine(r.stderr) };
@@ -218,19 +219,15 @@ function probeLines(dir, main, { own, landed }) {
 		CLAUDE_PROJECT_DIR: dir,
 		CLAUDE_PLUGIN_ROOT: path.join(main, SELF_PLUGIN_DIR),
 	};
-	const marked = spawnSync(
-		"bash",
-		[path.join(main, "scripts", MARKER_WRITER)],
-		{
-			cwd: dir,
-			env,
-			encoding: "utf8",
-			input: JSON.stringify({
-				session_id: sid,
-				hook_event_name: "SessionStart",
-			}),
-		},
-	);
+	const marked = spawnRaw("bash", [path.join(main, "scripts", MARKER_WRITER)], {
+		cwd: dir,
+		env,
+		timeout: NO_TIMEOUT,
+		input: JSON.stringify({
+			session_id: sid,
+			hook_event_name: "SessionStart",
+		}),
+	});
 	const marker = path.join(dir, MARKERS_REL, `${SELF_PLUGIN_PREFIX}${sid}`);
 	/** @type {string | null} */
 	let scratch = null;
@@ -241,7 +238,7 @@ function probeLines(dir, main, { own, landed }) {
 			};
 		scratch = fs.mkdtempSync(path.join(os.tmpdir(), "settings-probe-"));
 		const input = path.join(scratch, "input.json");
-		fs.writeFileSync(
+		writeFileAtomic(
 			input,
 			JSON.stringify({ session_id: sid, cwd: dir, ...PROBE_CALL }),
 		);

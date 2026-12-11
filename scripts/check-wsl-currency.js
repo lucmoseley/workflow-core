@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
 const path = require("node:path");
-const { caught } = require("./lib/caught.js");
+const { dataOrNull, readText } = require("./lib/file-read.js");
 const { runCheck } = require("./lib/check");
 const { ghJson, parseErrLine } = require("./lib/gh");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
@@ -10,23 +9,17 @@ const { procRoot } = require("./lib/proc-root.mts");
 const { RELEASE_READS, judgeCurrency } = require("./lib/wsl-currency.js");
 const {
 	WSL_BUDGET_MS,
-	WSL_EXE,
 	readInstalled,
+	wslBin,
 } = require("./lib/wsl-version.js");
 
 // #4082 guess
 const GH_BUDGET_MS = 80_000;
 
 function readKernelRelease() {
-	try {
-		return fs.readFileSync(
-			path.join(procRoot(), "sys/kernel/osrelease"),
-			"utf8",
-		);
-	} catch (e) {
-		const { code, message } = caught(e);
-		return code === "ENOENT" ? "" : { why: message };
-	}
+	const got = readText(path.join(procRoot(), "sys/kernel/osrelease"));
+	if (got.state === "unreadable") return { why: got.message };
+	return dataOrNull(got) ?? "";
 }
 
 /**
@@ -62,8 +55,7 @@ runCheck({
 	run(ctx) {
 		const { state, lines } = judgeCurrency({
 			readKernelRelease,
-			readInstalled: () =>
-				readInstalled(process.env.WFC_WSL_EXE || WSL_EXE, WSL_BUDGET_MS),
+			readInstalled: () => readInstalled(wslBin(), WSL_BUDGET_MS),
 			readLatest: () =>
 				readRelease(RELEASE_READS.latest, (raw) => ({
 					tag_name: asObject(raw)?.tag_name,
