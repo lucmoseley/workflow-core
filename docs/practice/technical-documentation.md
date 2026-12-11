@@ -46,6 +46,14 @@ Researched: 2026-11-21 for this section.
 
 Not read: ISO/IEC/IEEE 42010:2022 (paywalled).
 
+## Order inside a current-state record
+
+Researched: 2026-12-11 for this section. Two sources, not three.
+
+- A record of what a thing does now is reference: its parts follow the structure of the thing described, never the order they were written or measured. Procida, Diátaxis, "Reference" (diataxis.fr/reference: "the structure of the documentation should mirror the structure of the product") [named expert]
+- Newest-first belongs to a record of change: Keep a Changelog 1.1.0 ("The latest version comes first") [standard or field body]. It also groups each release's entries by kind of change, not by date. So a record that keeps both kinds holds the current state by structure and leaves the history to its own changelog
+- **In workflow-core, #7446:** a census verdict (`scripts/instruction-surface-anchors.json`, `$comment` "7") is reference. Its passages run by behaviour, each naming its commit. The `source` list of issues and git history are its changelog
+
 ## In workflow-core
 
 Ruled on the map #5453 (cut code comments to what code cannot say).
