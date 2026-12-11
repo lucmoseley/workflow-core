@@ -745,9 +745,7 @@ describe("guard-plugin-gap.js checks that the hook shims resolve a core (#1839)"
 		).toBeNull();
 	});
 
-	it("WARNs where git hangs, not the FAIL a lookup that finds no core prints (#7394)", () => {
-		const { root, pluginRoot, configDir } = fixture(closed);
-		installShims(root, ["pre-commit"]);
+	const hungLookupEnv = () => {
 		const bin = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-gap-bin-"));
 		onTestFinished(() => fs.rmSync(bin, { recursive: true, force: true }));
 		const realGit = execFileSync("sh", ["-c", "command -v git"], {
@@ -763,17 +761,52 @@ describe("guard-plugin-gap.js checks that the hook shims resolve a core (#1839)"
 			].join("\n"),
 			{ mode: 0o755 },
 		);
+		return { PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+	};
 
-		const text = report({
-			root,
-			pluginRoot,
-			configDir,
-			env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+	const withHookClockSpent = (spentS: number) => {
+		const real = process.uptime.bind(process);
+		let first = true;
+		vi.spyOn(process, "uptime").mockImplementation(() => {
+			const extra = first ? 0 : spentS;
+			first = false;
+			return real() + extra;
 		});
+		onTestFinished(() => vi.restoreAllMocks());
+	};
+
+	it("WARNs where git hangs, not the FAIL a lookup that finds no core prints (#7394)", () => {
+		const { root, pluginRoot, configDir } = fixture(closed);
+		installShims(root, ["pre-commit"]);
+
+		const text = report({ root, pluginRoot, configDir, env: hungLookupEnv() });
 		expect(text).toContain(
 			"WARN: .husky/pre-commit could not be checked: their workflow-core lookup did not finish within 3000 ms.",
 		);
 		expect(text).not.toContain("FAIL:");
+	});
+
+	it("gives a hung lookup only what the hook's SessionStart budget leaves (#7557)", () => {
+		const { root, pluginRoot, configDir } = fixture(closed);
+		installShims(root, ["pre-commit"]);
+		withHookClockSpent(6.5);
+
+		const text = report({ root, pluginRoot, configDir, env: hungLookupEnv() });
+		const allowed = Number(text?.match(/did not finish within (\d+) ms/)?.[1]);
+		expect(allowed).toBeGreaterThan(1);
+		expect(allowed).toBeLessThanOrEqual(500);
+	});
+
+	it("WARNs without spawning the lookup where the budget is already spent (#7557)", () => {
+		const { root, pluginRoot, configDir } = fixture(closed);
+		installShims(root, ["pre-commit"]);
+		withHookClockSpent(8);
+
+		expect(
+			report({ root, pluginRoot, configDir, env: hungLookupEnv() }),
+		).toContain(
+			"WARN: .husky/pre-commit could not be checked: this hook's 7000 ms budget was spent before their workflow-core lookup could run.",
+		);
 	});
 
 	it("FAILs every shim where no core resolves, with resolve-core's reason and both fixes", () => {
