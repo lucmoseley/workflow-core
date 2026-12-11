@@ -535,6 +535,8 @@ const citedIn = (line: RulingsLine | null) =>
 
 export const citedIds = (text: string) => citedIn(parseRulings(text));
 
+export const hasRulingsLine = (text: string) => parseRulings(text) !== null;
+
 function parseArtefact(
 	text: string,
 	touched: readonly Touch[] = [],

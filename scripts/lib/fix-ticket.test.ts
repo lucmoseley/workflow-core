@@ -816,12 +816,23 @@ describe("dropTicketFiler", () => {
 		expect(flag(g.files[0].args, "--size-line-checked")).toBe("20");
 	});
 
-	it("throws a FilingRefusedError where file-issue refuses it standalone too, exiting 2", () => {
+	it("throws a FilingRefusedError carrying file-issue's whole refusal where it refuses it standalone too, exiting 2", () => {
 		const f = dropFiler(["Add the widget (#12)"], { 12: "open" }, [], {
 			status: 2,
+			stderr:
+				"file-issue: the Rulings: line does not hold:\n  - it leaves out R1\nNothing filed.\n",
 		});
 
-		expect(() => f.said()).toThrow(FilingRefusedError);
+		let thrown: unknown;
+		try {
+			f.said();
+		} catch (err) {
+			thrown = err;
+		}
+		expect(thrown).toBeInstanceOf(FilingRefusedError);
+		expect(String(thrown)).toContain(
+			"not filed: file-issue: the Rulings: line does not hold:\n  - it leaves out R1\nNothing filed.",
+		);
 		expect(f.files.map((r) => r.args.includes("--standalone"))).toEqual([
 			false,
 			true,
