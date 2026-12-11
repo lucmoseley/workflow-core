@@ -37,7 +37,7 @@ describe("refusal script paths in an install (#1993)", () => {
 		expect(
 			namedScripts(
 				censusRefusal(5, {
-					rows: [{ rel: "guard-x.sh" }],
+					rows: [{ rel: "guard-x.sh", kind: "unanchored" }],
 					reads: { added: ["docs/x.json"], dropped: [] },
 				}),
 			),

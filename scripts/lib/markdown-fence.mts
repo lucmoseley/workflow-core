@@ -46,6 +46,26 @@ export function fencedLines(lines: readonly string[]): boolean[] {
 	});
 }
 
+export interface FenceBlock {
+	start: number;
+	end: number;
+	closed: boolean;
+}
+
+export function fenceBlocks(lines: readonly string[]): FenceBlock[] {
+	const blocks: FenceBlock[] = [];
+	let fence = "";
+	let start = 0;
+	for (const [i, line] of lines.entries()) {
+		const next = openFenceAfter(fence, line);
+		if (!fence && next) start = i;
+		else if (fence && !next) blocks.push({ start, end: i, closed: true });
+		fence = next;
+	}
+	if (fence) blocks.push({ start, end: lines.length - 1, closed: false });
+	return blocks;
+}
+
 export function* linesOutsideFences(
 	lines: string[],
 ): Generator<[number, string]> {
