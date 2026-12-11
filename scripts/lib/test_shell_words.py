@@ -143,6 +143,8 @@ def test_heredoc_bodies_are_handed_back_in_order(cmd, want):
         pytest.param(["sudo", "-u", "x", "-E", "a"], ["a"], id="sudo"),
         pytest.param(["sudo", "--user", "x", "-T", "9", "a"], ["a"], id="sudo-long"),
         pytest.param(["sudo", "-c", "cls", "a"], ["a"], id="sudo-login-class"),
+        pytest.param(["sudo", "-h", "a", "b"], ["a", "b"], id="sudo-bare-host"),
+        pytest.param(["sudo", "-hbox", "a"], ["a"], id="sudo-attached-host"),
         pytest.param(["setsid", "nohup"], [], id="wrappers-only"),
     ],
 )
@@ -204,5 +206,5 @@ def test_gits_valued_options_are_the_set_the_js_guards_step():
 def test_sudos_valued_options_are_the_set_the_js_splitter_steps():
     with open(os.path.join(os.path.dirname(__file__), "shell-words.js")) as f:
         js = re.search(r'^\t\t\t"(-C [^"]+)",$', f.read(), re.M).group(1)
-    want = sorted(flag.rstrip("?") for flag in js.split())
+    want = sorted(flag for flag in js.split() if not flag.endswith("?"))
     assert sorted(VALUED_FLAGS_OF_WRAPPER["sudo"]) == want

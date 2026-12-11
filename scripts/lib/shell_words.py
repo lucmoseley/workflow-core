@@ -12,7 +12,7 @@ VALUED_FLAGS_OF_WRAPPER = {
     "timeout": ("-k", "-s"),
     "nice": ("-n",),
     "ionice": ("-c", "-n", "-p"),
-    "sudo": ("-u", "-g", "-c", "-C", "-D", "-h", "-p", "-r", "-t", "-U", "-R", "-T")
+    "sudo": ("-u", "-g", "-c", "-C", "-D", "-p", "-r", "-t", "-U", "-R", "-T")
     + ("--user", "--group", "--close-from", "--chdir", "--host", "--prompt")
     + ("--role", "--type", "--other-user", "--chroot", "--command-timeout")
     + ("--login-class",),
