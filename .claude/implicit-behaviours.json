@@ -253,7 +253,7 @@
 		"TREE": "host — reads a compaction marker in the host root's markers and the transcript"
 	},
 	"scripts/inject-founder-wording.js": {
-		"IMPLICIT": "injects the four recurrence checks and this host's tracker corpus into a session whose prompt names a fault coming back, or starts with `/diagnosing-bugs`, and the `/wait-what` re-pitch into one whose prompt asks for a simpler re-pitch — without the session asking.",
+		"IMPLICIT": "injects the four recurrence checks and this host's tracker corpus into a session whose prompt names a fault coming back, or starts with `/diagnosing-bugs`, the `/wait-what` re-pitch into one whose prompt asks for a simpler re-pitch, and the record-ruling instructions into one whose prompt may reverse an earlier ruling, marking a rulings-register entry owed for that session — without the session asking.",
 		"JUSTIFIED": "fail-safe — a recurrence diagnosed from scratch repeats the earlier fix's blind spot; a reply that missed is otherwise re-pitched from the agent's own defaults, since the founder never types `/wait-what` (#628).",
 		"DEFEAT": "the host's `disabled` list naming `inject-founder-wording`; otherwise none — keyed to the prompt's wording.",
 		"TREE": "host — injects rule texts and the host root's corpus config"
@@ -287,6 +287,12 @@
 		"JUSTIFIED": "fail-safe — a missed prompt reads him as away (#1995).",
 		"DEFEAT": "none needed — it never blocks; `disabled` in .claude/workflow-core.json stands it down.",
 		"TREE": "host — stamps machine-wide founder presence under the host root's config switch"
+	},
+	"scripts/mark-ruling-owed.mts": {
+		"IMPLICIT": "at every prompt the founder types, where the session's last reply held a question round, marks a rulings-register entry owed for each of its questions in this session's `.ruling-owed-` marker.",
+		"JUSTIFIED": "fail-safe — an answer left unrecorded lives only in the transcript, and the next session to touch the subject cannot find the ruling (#7737).",
+		"DEFEAT": "none needed — it never blocks; `disabled` in .claude/workflow-core.json stands it down, and a debt is paid with record-ruling.mts --none.",
+		"TREE": "host — writes this session's owed marker in the host root's markers"
 	},
 	"scripts/export-compile-cache.sh": {
 		"IMPLICIT": "at every SessionStart, appends an `export NODE_COMPILE_CACHE=…` line, the hook line's own per-user cache, to the file Claude Code sources before each Bash call, so every node a Bash call starts loads .mts libs from Node's compile cache.",

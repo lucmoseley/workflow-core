@@ -6,8 +6,8 @@ import { parseJsonl } from "./jsonl.js";
 import { withoutFences } from "./markdown-fence.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 
-const REGISTER_REL = ".claude/rulings/register.jsonl";
-const KEYS_REL = ".claude/rulings/keys.json";
+import { DATE, ID, REGISTER_REL } from "./rulings-paths.js";
+export const KEYS_REL = ".claude/rulings/keys.json";
 
 // guess, #7728
 export const OVERSIZE_ENTRIES = 600;
@@ -21,16 +21,19 @@ const DIGEST_HEX = 12;
 export const digestOf = (text: string) =>
 	createHash("sha256").update(text).digest("hex").slice(0, DIGEST_HEX);
 
-const ID = /^R[1-9]\d*$/;
 const KINDS = ["ruling", "delegated"];
 const CLASSES = ["binding", "evidence"];
-const WORDS_KINDS = ["founder-words", "accepted-option", "founder-prose"];
+export const WORDS_KINDS = [
+	"founder-words",
+	"accepted-option",
+	"founder-prose",
+];
 const STATUSES = ["in-force", "pending", "superseded", "reversed"];
+const RETIRING = ["superseded", "reversed"];
 const EFFECTS = ["superseded", "modified", "distinguished"];
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DASH = "(?:—|–|--?)";
 
-interface Entry {
+export interface Entry {
 	id: string;
 	kind: "ruling" | "delegated";
 	class: "binding" | "evidence";
@@ -44,6 +47,7 @@ interface Entry {
 	keys: string[];
 	status: "in-force" | "pending" | "superseded" | "reversed";
 	supersededBy?: string;
+	replaces?: { id: string; as: "superseded" | "reversed" };
 }
 type SourceMark = "complete" | string | null;
 interface Watermark {
@@ -116,7 +120,7 @@ const isMatching = (v: unknown, re: RegExp) =>
 	typeof v === "string" && re.test(v);
 
 const isRetired = (row: Record<string, unknown>) =>
-	row.status === "superseded" || row.status === "reversed";
+	RETIRING.includes(String(row.status));
 
 const keysOf = (row: Record<string, unknown>) =>
 	isWords(row.keys) ? row.keys : [];
@@ -174,6 +178,14 @@ const ENTRY_RULES: [(row: Row) => boolean, string | ((row: Row) => string)][] =
 		[
 			(r) => isRetired(r) || r.supersededBy === undefined,
 			(r) => `a ${String(r.status)} entry carries no supersededBy`,
+		],
+		[
+			(r) =>
+				r.replaces === undefined ||
+				(isObject(r.replaces) &&
+					isMatching(r.replaces.id, ID) &&
+					RETIRING.includes(String(r.replaces.as))),
+			"replaces names the entry it retires and how: {id: R<n>, as: superseded|reversed}",
 		],
 	];
 
@@ -248,7 +260,10 @@ function parseRow(
 	return { entry: row };
 }
 
-function parseRegister(registerText: string, keysText: string): Register {
+export function parseRegister(
+	registerText: string,
+	keysText: string,
+): Register {
 	const { keys, faults } = keysText
 		? parseKeys(keysText)
 		: { keys: {}, faults: [] };
@@ -371,7 +386,7 @@ export function headingsAt(text: string, lines: readonly number[]): string[] {
 const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 	e.governs.some((g) => touches.some((t) => isGoverning(g, t)));
 
-const byId = (reg: Register, id: string) =>
+export const byId = (reg: Register, id: string) =>
 	reg.entries.find((e) => e.id === id);
 
 function successorOf(reg: Register, e: Entry): Entry | null {
@@ -506,6 +521,8 @@ const citedIn = (line: RulingsLine | null) =>
 	line
 		? [...line.honoured.map((h) => h.id), ...line.departed.map((d) => d.id)]
 		: [];
+
+export const citedIds = (text: string) => citedIn(parseRulings(text));
 
 function parseArtefact(
 	text: string,

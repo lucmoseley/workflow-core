@@ -4,11 +4,19 @@ const path = require("node:path");
 const { coreRoot } = require("./script-path.js");
 
 /**
- * @param {{ root: string }} env
- * @returns {Pick<import("./founder-wording.js").WordingPorts, "corpus" | "skillFile">}
+ * @param {{ root: string, payload?: unknown }} env
+ * @returns {Pick<import("./founder-wording.js").WordingPorts, "corpus" | "skillFile" | "oweRuling">}
  */
-function buildHostPorts({ root }) {
+function buildHostPorts({ root, payload }) {
 	return {
+		oweRuling: (prompt) => {
+			const sid = require("./session-id.js").fromPayload(
+				/** @type {{session_id?: string} | null} */ (payload),
+			);
+			if (!sid) return;
+			const owed = require("./rulings-owed.mts");
+			owed.addDebt(sid, owed.reversalDebt(prompt), root);
+		},
 		corpus: () =>
 			require("./workflow-core-config.js").resolveCorpus({ root, quiet: true }),
 		skillFile: (name) => {

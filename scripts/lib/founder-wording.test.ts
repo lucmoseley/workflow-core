@@ -543,3 +543,53 @@ describe("a session in its own worktree (#4242)", () => {
 		expect(fromWorktree()).toBeUndefined();
 	});
 });
+
+describe("the ruling-reversal pattern (#7737)", () => {
+	const owed: string[] = [];
+	const fire = (prompt: string) =>
+		injected(prompt, { oweRuling: (p: string) => owed.push(p) });
+	beforeEach(() => {
+		owed.length = 0;
+	});
+
+	it.each([
+		"Actually I've changed my mind about the silent videos.",
+		"Please reverse that decision on the cache key.",
+		"I take it back — keep the old shape.",
+		"Ignore what I said about clips last week.",
+		"We no longer need the voiceover.",
+	])("marks an entry owed and says how to record it: %s", (prompt) => {
+		const text = fire(prompt);
+		expect(text).toContain("may reverse or change one of his earlier rulings");
+		expect(text).toContain("--words founder-prose");
+		expect(text).toContain("It is written pending");
+		expect(owed).toEqual([prompt]);
+	});
+
+	it.each([
+		"Reverse the list order in the output.",
+		"Did the change land?",
+		"Never mind the typo.",
+	])("stays silent, owing nothing, on a near-miss: %s", (prompt) => {
+		expect(fire(prompt)).toBeUndefined();
+		expect(owed).toEqual([]);
+	});
+
+	it("owes nothing on a harness-written prompt quoting the phrase", () => {
+		expect(fire(scriptPrompt("I've changed my mind"))).toBeUndefined();
+		expect(owed).toEqual([]);
+	});
+
+	it("writes the debt for the prompt's session through the host port", () => {
+		const { oweRuling } = buildHostPorts({
+			root: host,
+			payload: { session_id: "sess-r" },
+		});
+		oweRuling("I've changed my mind");
+		const marker = path.join(host, ".claude/tmp/markers/.ruling-owed-sess-r");
+		expect(JSON.parse(fs.readFileSync(marker, "utf8"))[0]).toMatchObject({
+			cause: "reversal",
+			questions: [],
+		});
+	});
+});

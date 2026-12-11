@@ -150,9 +150,14 @@
 			"why": "the superseded Status section and the mark-superseded Supersession step removed; a deepened or corrected understanding edits the earlier record in place, or deletes it where a later record covers it; a deleted record's number is never reused (#2259 rows 1-2, #3358)"
 		},
 		".agents/skills/to-spec/SKILL.md": {
-			"editedHash": "a546178b81f1c8fbbf407c366c74f01ab237373ff4e1957b5c36f6815a003601",
-			"issue": 1701,
-			"why": "the seam check put to the user only where research leaves the seams open; the template gains a ## Values section listing the house and untraced values the spec relies on (#1701, built at #1706)"
+			"editedHash": "920adff19ee2bdf7c67a62f128542f8730d5176fd9fbb2224a9f6c8a504fce05",
+			"issue": 7737,
+			"why": "the seam check put to the user only where research leaves the seams open; the template gains a ## Values section listing the house and untraced values the spec relies on (#1701, built at #1706); step 3 says every filing carries a Rulings: line naming the rulings-register entries on its subject, with Keys: and Paths: lines, and reads the in-force set before filing (#7737)"
+		},
+		".agents/skills/to-tickets/SKILL.md": {
+			"editedHash": "8f447c1e388b73c9f7eda19712d3d75f52c67ebf8df0285fdf59a6b8622da923",
+			"issue": 7737,
+			"why": "step 5 says every ticket carries a Rulings: line naming the rulings-register entries on its subject, with Keys: and Paths: lines, copying its parent's line (#7737)"
 		},
 		".agents/skills/triage/AGENT-BRIEF.md": {
 			"editedHash": "701073c11c7758e21c07140908f3227b4a10f1baf9f1329caef74ccc3bfe8ed3",
@@ -165,9 +170,9 @@
 			"why": "an out-of-scope entry states the current rule citing the requesting issues by number, with no prior-requests list (#2259 row 1, #3358)"
 		},
 		".agents/skills/wayfinder/SKILL.md": {
-			"editedHash": "31d5baf72b94834784a850b413cfbe33f6dae4a6bbd5ffec5ac75c5d4d6d78bc",
-			"issue": 7431,
-			"why": "the hand-off check after claiming (#2391, #4244, #4506); the HITL paragraph's house-decision gloss and its research-settled ticket line (#1701, #1706); v1.3.2's line that wayfinder: labels are the only labels a map and its tickets carry declined, since every map and ticket here also carries a takes: label (docs/agents/triage-labels.md); step 5's research subagent appends to .claude/tmp/research-<name>.md, posted on the ticket, in place of a pushed research/<name> branch, which branch-publish refuses (#2335, #4633); the Task type and step 5 file a build as wayfinder:task + kind:ticket + takes:implement, off the frontier, blocking what waits on it (#7431)"
+			"editedHash": "bd1dc7088dc87de1e66ea0d08ff3c160a37fa02937219815d09c00f6742c4bb5",
+			"issue": 7737,
+			"why": "the hand-off check after claiming (#2391, #4244, #4506); the HITL paragraph's house-decision gloss and its research-settled ticket line (#1701, #1706); v1.3.2's line that wayfinder: labels are the only labels a map and its tickets carry declined, since every map and ticket here also carries a takes: label (docs/agents/triage-labels.md); step 5's research subagent appends to .claude/tmp/research-<name>.md, posted on the ticket, in place of a pushed research/<name> branch, which branch-publish refuses (#2335, #4633); the Task type and step 5 file a build as wayfinder:task + kind:ticket + takes:implement, off the frontier, blocking what waits on it (#7431); a map and its tickets carry a Rulings: line naming the rulings-register entries on their subject, read from the in-force set before filing (#7737)"
 		},
 		".agents/skills/writing-for-agents/SKILL.md": {
 			"editedHash": "132fe4536311a1f8c04ea6343104bed4d05a3402cb711474828d75bb4605280b",
