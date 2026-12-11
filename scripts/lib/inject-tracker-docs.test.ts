@@ -1159,7 +1159,7 @@ describe("the SessionStart/UserPromptSubmit double-fire (mantahostels#1117)", ()
 		expect(fire(s, "/wayfinder 1117", "SessionStart")).toBe("");
 	});
 
-	// guess, lucmoseley/mantahostels#1083: five seconds either side of the hook's 60 s dedupe window
+	// guess, #7709: five seconds either side of the hook's 60 s dedupe window
 	const insideWindowS = 55;
 	const pastWindowS = 65;
 
