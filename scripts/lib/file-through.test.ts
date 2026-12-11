@@ -43,6 +43,21 @@ describe("readFilerOutcome — filed, or why not (#7463)", () => {
 		});
 	});
 
+	it("names the missing Filed line where the filer exited 0, over its stderr", () => {
+		expect(
+			readFilerOutcome(
+				buildRun({
+					status: 0,
+					stdout: "#7 is unassigned.\n",
+					stderr: "warn\n",
+				}),
+			),
+		).toEqual({
+			why: "file-issue.js exited 0 but printed no Filed #<n> line",
+			status: 0,
+		});
+	});
+
 	it("names the signal where the filer was killed", () => {
 		expect(
 			readFilerOutcome(buildRun({ status: null, signal: "SIGKILL" })),
