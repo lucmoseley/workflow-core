@@ -305,8 +305,11 @@ function mountAccessWhy(d) {
 	const kind = REMOTE_ACCESS_MOUNTS.get(type >>> 0);
 	if (kind !== undefined)
 		return `lies on a ${kind} mount, whose server decides access whatever its mode shows`;
-	if (type !== NFS_SUPER_MAGIC || !isAclMarkingLs() || isAclUnmarked(d))
-		return null;
+	if (type !== NFS_SUPER_MAGIC) return null;
+	const marking = lsAclMarking();
+	if (marking === "unread")
+		return "lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows, and no trusted `ls` answered to show whether it carries one";
+	if (marking === "unmarked" || isAclUnmarked(d)) return null;
 	return "carries an ACL on NFS, where an NFSv4 entry can grant another user access no mode bit shows";
 }
 
@@ -315,11 +318,13 @@ function mountAccessWhy(d) {
  * @returns {boolean}
  */
 function hasAcl(d) {
-	return !isAclMarkingLs() || !isAclUnmarked(d);
+	return lsAclMarking() !== "marks" || !isAclUnmarked(d);
 }
 
-/** @type {boolean | undefined} */
-let marksAcl;
+/** @typedef {"marks" | "unmarked" | "unread"} AclMarking */
+
+/** @type {AclMarking | undefined} */
+let aclMarking;
 
 const LS_PATHS = ["/usr/bin/ls", "/bin/ls"];
 
@@ -348,20 +353,23 @@ function ls(...args) {
 	});
 }
 
-function isAclMarkingLs() {
-	if (marksAcl !== undefined) return marksAcl;
+/** @returns {AclMarking} */
+function lsAclMarking() {
+	if (aclMarking !== undefined) return aclMarking;
 	try {
 		const version = ls("--version");
 		const [, major, minor, patch] =
 			/^ls \(uutils coreutils\) (\d+)\.(\d+)\.(\d+)/.exec(version) ?? [];
-		marksAcl =
+		aclMarking =
 			/^ls \(GNU coreutils\) /.test(version) ||
 			(patch !== undefined &&
-				(Number(major) > 0 || Number(minor) > 0 || Number(patch) >= 24));
+				(Number(major) > 0 || Number(minor) > 0 || Number(patch) >= 24))
+				? "marks"
+				: "unmarked";
 	} catch {
-		marksAcl = false;
+		aclMarking = "unread";
 	}
-	return marksAcl;
+	return aclMarking;
 }
 
 /** @param {string} d */
