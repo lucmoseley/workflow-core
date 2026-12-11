@@ -29,9 +29,10 @@ const FILES_KEPT = 10;
  *   files: string[], fileCount: number, repo: string,
  *   mode?: "peak" | "ladder",
  *   admission?: import("./part-suite-peak.js").PartAdmission }} RunLaunch
- * @typedef {RunLaunch & RunMemory & { at: string, bootId: string|null,
- *   sampledAt: string, workersSeenAt: Record<string, string>,
- *   endedAt?: string }} RunFile
+ * @typedef {RunLaunch & Omit<RunMemory, "filePeaksMiB"> & { at: string,
+ *   bootId: string|null, sampledAt: string, workersSeenAt: Record<string, string>,
+ *   workerPeaksMiB?: Record<string, number>,
+ *   filePeaksMiB?: Record<string, number|null>, endedAt?: string }} RunFile
  * @typedef {"wrapper"|"main"|"worker"} Role
  */
 
@@ -68,7 +69,7 @@ function readChildren(proc, parent) {
 	);
 }
 
-/** @param {string} file @returns {Map<number, string>} */
+/** @param {string} file @returns {Map<number, string[]>} */
 function readClaims(file) {
 	let names;
 	try {
@@ -79,8 +80,10 @@ function readClaims(file) {
 	return new Map(
 		names.flatMap((name) => {
 			const claim = readText(path.join(claimsDir(file), name));
-			return claim.state === "read" && /^\d+$/.test(name)
-				? [[Number(name), claim.data.trim()]]
+			const files =
+				claim.state === "read" ? claim.data.split("\n").filter(Boolean) : [];
+			return /^\d+$/.test(name) && files.length > 0
+				? [[Number(name), files]]
 				: [];
 		}),
 	);
@@ -100,9 +103,9 @@ function sampleOwn(proc, wrapper, main) {
 /**
  * @param {string} proc
  * @param {RunFile} run
- * @param {{ at: string, claims: Map<number, string>, workerHwm: Map<number, number> }} sampling
+ * @param {{ at: string, claims: Map<number, string[]>, workerPeaks: Record<string, number> }} sampling
  */
-function sampleWorkers(proc, run, { at, claims, workerHwm }) {
+function sampleWorkers(proc, run, { at, claims, workerPeaks }) {
 	const main = run.pids.main;
 	const workers = new Set([
 		...(main === null ? [] : readChildren(proc, main)),
@@ -118,31 +121,38 @@ function sampleWorkers(proc, run, { at, claims, workerHwm }) {
 		}
 		run.workersSeenAt[pid] = at;
 		rss += mem.rss;
-		workerHwm.set(pid, Math.max(workerHwm.get(pid) ?? 0, mem.hwm));
+		workerPeaks[pid] = Math.max(workerPeaks[pid] ?? 0, toMiB(mem.hwm));
 	}
 	return rss;
 }
 
 /**
- * @param {Record<string, number|null>} peaks
- * @param {Map<number, string>} claims
- * @param {Map<number, number>} workerHwm
+ * @param {Record<string, number|null>} prior
+ * @param {Map<number, string[]>} claims
+ * @param {Record<string, number>} workerPeaks
+ * @returns {Record<string, number|null>}
  */
-function recordFilePeaks(peaks, claims, workerHwm) {
-	for (const [pid, file] of claims) {
-		const hwm = workerHwm.get(pid);
-		const seen = hwm === undefined ? null : toMiB(hwm);
-		const prior = peaks[file] ?? null;
-		peaks[file] = prior === null ? seen : Math.max(prior, seen ?? 0);
-	}
+function withFilePeaks(prior, claims, workerPeaks) {
+	const peaks = { ...prior };
+	for (const [pid, files] of claims)
+		for (const file of files) {
+			const seen = workerPeaks[pid] ?? null;
+			const known = peaks[file] ?? null;
+			peaks[file] = known === null ? seen : Math.max(known, seen ?? 0);
+		}
+	return peaks;
 }
 
-/** @param {RunFile} run @returns {RunMemory} */
-const memoryOf = ({ pids, peaksMiB, workerFile, filePeaksMiB }) => ({
-	pids,
-	peaksMiB,
-	workerFile,
-	filePeaksMiB,
+/** @param {string} file @param {RunFile} run @returns {RunMemory} */
+const memoryOf = (file, run) => ({
+	pids: run.pids,
+	peaksMiB: run.peaksMiB,
+	workerFile: run.workerFile,
+	filePeaksMiB: withFilePeaks(
+		run.filePeaksMiB ?? {},
+		readClaims(file),
+		run.workerPeaksMiB ?? {},
+	),
 });
 
 /** @param {string} file @param {RunFile} run */
@@ -200,6 +210,8 @@ function startSampler(
 	sweep(dir, startedAt);
 	const file = path.join(dir, `${wrapper}-${startedAt}.json`);
 	const stamp = () => new Date(now()).toISOString();
+	/** @type {Record<string, number>} */
+	const workerPeaks = {};
 	/** @type {RunFile} */
 	const run = {
 		at: new Date(startedAt).toISOString(),
@@ -209,12 +221,11 @@ function startSampler(
 		pids: { wrapper, main: null, workers: [] },
 		peaksMiB: { wrapper: 0, main: 0, worker: 0, sum: 0 },
 		workerFile: null,
+		workerPeaksMiB: workerPeaks,
 		filePeaksMiB: {},
 		sampledAt: stamp(),
 		workersSeenAt: {},
 	};
-	/** @type {Map<number, number>} */
-	const workerHwm = new Map();
 	const sample = () => {
 		const at = stamp();
 		const peaks = run.peaksMiB;
@@ -222,13 +233,17 @@ function startSampler(
 		const own = sampleOwn(proc, wrapper, run.pids.main);
 		peaks.wrapper = Math.max(peaks.wrapper, toMiB(own.wrapperHwm));
 		peaks.main = Math.max(peaks.main, toMiB(own.mainHwm));
-		const workersRss = sampleWorkers(proc, run, { at, claims, workerHwm });
-		const [largest] = [...workerHwm].sort((a, b) => b[1] - a[1]);
+		const workersRss = sampleWorkers(proc, run, { at, claims, workerPeaks });
+		const [largest] = Object.entries(workerPeaks).sort((a, b) => b[1] - a[1]);
 		if (largest) {
-			peaks.worker = Math.max(peaks.worker, toMiB(largest[1]));
-			run.workerFile = claims.get(largest[0]) ?? run.workerFile;
+			peaks.worker = Math.max(peaks.worker, largest[1]);
+			run.workerFile = claims.get(Number(largest[0]))?.at(-1) ?? run.workerFile;
 		}
-		recordFilePeaks(run.filePeaksMiB, claims, workerHwm);
+		run.filePeaksMiB = withFilePeaks(
+			run.filePeaksMiB ?? {},
+			claims,
+			workerPeaks,
+		);
 		peaks.sum = Math.max(peaks.sum, toMiB(own.rss + workersRss));
 		run.sampledAt = at;
 		writeRun(file, run);
@@ -251,13 +266,13 @@ function startSampler(
 			run.pids.main = pid;
 			writeRun(file, run);
 		},
-		current: () => memoryOf(run),
+		current: () => memoryOf(file, run),
 		stop: () => {
 			sample();
 			end();
 			run.endedAt = stamp();
 			writeRun(file, run);
-			return memoryOf(run);
+			return memoryOf(file, run);
 		},
 		discard: () => {
 			end();
@@ -273,11 +288,7 @@ function readRunMemory(env = process.env) {
 	try {
 		/** @type {unknown} */
 		const run = JSON.parse(fs.readFileSync(file, "utf8"));
-		if (!isRunFile(run)) return null;
-		const memory = memoryOf(run);
-		const filePeaksMiB = { ...memory.filePeaksMiB };
-		recordFilePeaks(filePeaksMiB, readClaims(file), new Map());
-		return { ...memory, filePeaksMiB };
+		return isRunFile(run) ? memoryOf(file, run) : null;
 	} catch {
 		return null;
 	}
@@ -311,9 +322,9 @@ function claimFile(
 	if (!file) return;
 	ignoreFailure(() => {
 		fs.mkdirSync(claimsDir(file), { recursive: true });
-		fs.writeFileSync(
+		fs.appendFileSync(
 			path.join(claimsDir(file), String(pid)),
-			path.relative(cwd, testPath),
+			`${path.relative(cwd, testPath)}\n`,
 		);
 	});
 }
