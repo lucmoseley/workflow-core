@@ -674,18 +674,9 @@ function cutRedirects(word, words, start, { out, redirs }) {
 
 const WHOLE_REDIRECT_FD = new RegExp(`^${REDIRECT_FD}$`);
 
-/** @param {string} text @returns {number} */
-function unescapedRedirectAt(text) {
-	for (let at = 0; at < text.length; at++) {
-		if (text[at] === "\\") at++;
-		else if (redirectOperatorAt(text, at)) return at;
-	}
-	return -1;
-}
-
 /** @param {string} word */
 function parseFirstRedirect(word) {
-	const at = unescapedRedirectAt(word);
+	const at = redirectStartIn(word);
 	return at < 0 ? null : parseOperator(word.slice(0, at), word.slice(at));
 }
 
@@ -731,7 +722,7 @@ function parseOperator(before, rest) {
  */
 function parseTarget(rest, words, i) {
 	if (rest) {
-		const at = unescapedRedirectAt(rest);
+		const at = redirectStartIn(rest);
 		if (at < 0) return { target: rest, w: "", next: i };
 		return { target: rest.slice(0, at), w: rest.slice(at), next: i };
 	}
