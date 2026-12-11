@@ -45,6 +45,7 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 				"lib/git-options.js": "#5933",
 				"lib/hung-jobs.js": "#3498",
 				"lib/launch-route.js": "#5800",
+				"lib/log-trim.mts": "#7617",
 				"lib/morning-review.js": "#4821",
 				"lib/notify-report.js": "#1974",
 				"lib/part-suite-peak.js": "#5366",
