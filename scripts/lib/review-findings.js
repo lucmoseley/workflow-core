@@ -3,6 +3,7 @@ const { objectsOrThrow } = require("./json-shape.mts");
 const { readCommit } = require("./commit-sha.js");
 const { SHA_SHAPE, gitOutcome, gitReader } = require("./git.js");
 const { requiredGroup } = require("./regex-group.mts");
+const { openFenceAfter } = require("./markdown-fence.mts");
 const { rulePointer } = require("./rule-text.js");
 const { scriptPath } = require("./script-path.js");
 const { isUnder } = require("./is-under.mts");
@@ -39,7 +40,6 @@ const RECORD_START = new RegExp(RECORD_HEAD);
 const RECORD_MENTION = new RegExp(RECORD_HEAD, "g");
 const TIER_MENTION = new RegExp(TIER.source);
 const FORM_HEAD = /\*\*(?:Review findings|Review tier|Escaped defect):\*\*/;
-const FENCE_LINE = /^\s*(?:[-*+]\s+)?(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 const QUOTE_LINE = /^ {0,3}>/;
 const FORM_HEAD_AT = new RegExp(FORM_HEAD.source, "y");
 const LINE_END = /[\n\r\u2028\u2029]/g;
@@ -79,17 +79,6 @@ const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /** @param {string} text */
 const blanked = (text) => text.replace(/[^\n]/g, " ");
-
-/** @param {string} line */
-function parseFence(line) {
-	const m = FENCE_LINE.exec(line.trimEnd());
-	return m
-		? {
-				run: requiredGroup(m, 1, FENCE_LINE),
-				rest: requiredGroup(m, 2, FENCE_LINE),
-			}
-		: null;
-}
 
 /**
  * @param {string} line
@@ -204,20 +193,13 @@ function replaceQuotedSpans(line, replace) {
  * @param {RegExp} [head]
  */
 function maskMentions(body, head = FORM_HEAD) {
-	/** @type {string | null} */
-	let fence = null;
+	let fence = "";
 	return body
 		.split("\n")
 		.map((line) => {
-			const f = parseFence(line);
-			if (fence !== null) {
-				if (f?.run.startsWith(fence) && f.rest === "") fence = null;
-				return blanked(line);
-			}
-			if (f && !(f.run.startsWith("`") && f.rest.includes("`"))) {
-				fence = f.run;
-				return blanked(line);
-			}
+			const before = fence;
+			fence = openFenceAfter(fence, line);
+			if (before || fence) return blanked(line);
 			if (QUOTE_LINE.test(line)) return blanked(line);
 			return replaceQuotedSpans(line, (span) =>
 				head.test(span) ? blanked(span) : span,

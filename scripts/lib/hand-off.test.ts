@@ -42,6 +42,11 @@ describe("buildHandOffComment (#2659)", () => {
 		expect(body).toContain("A: Reading the ticket.");
 	});
 
+	it("reads a diff past a context line that is a fence", () => {
+		const diff = DIFF.replace("-old", " ```\n-old");
+		expect(parseHandOff(comment({ diff }) ?? "")).toMatchObject({ diff });
+	});
+
 	it("writes `Uncommitted: none` and no diff where no file is uncommitted", () => {
 		const body = comment({ files: [], diff: "" }) ?? "";
 		expect(handOffFaults(body)).toEqual([]);
