@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 import transcript_corpus as tc
+from config_dir import seat_config_jsons_newest_first
 from fail_open import expected, fail_open, tallied
 from window_arg import parse_instant, parse_window
 
@@ -461,18 +462,27 @@ def seat_map(tally):
 def seat_accounts():
     out = {}
     for cfg, label in tc.seats().items():
-        try:
-            with open(os.path.join(cfg, ".claude.json"), errors="replace") as fh:
-                acct = (json.load(fh) or {}).get("oauthAccount") or {}
-                if isinstance(acct, dict) and acct.get("emailAddress"):
-                    out[label] = acct["emailAddress"]
-        except FileNotFoundError as e:
-            expected(e, f"seat {label} never signed in, or was never created")
-            continue
-        except (OSError, ValueError, AttributeError) as e:
-            fail_open(e, f"seat {label} account read as unknown")
-            continue
+        for path in seat_config_jsons_newest_first(cfg):
+            email = _account_in(path, label)
+            if email:
+                out[label] = email
+                break
     return out
+
+
+def _account_in(path, label):
+    try:
+        with open(path, errors="replace") as fh:
+            acct = (json.load(fh) or {}).get("oauthAccount") or {}
+    except FileNotFoundError as e:
+        expected(e, f"seat {label} never signed in, or was never created")
+        return None
+    except (OSError, ValueError, AttributeError) as e:
+        fail_open(e, f"seat {label} account read as unknown")
+        return None
+    if isinstance(acct, dict) and acct.get("emailAddress"):
+        return acct["emailAddress"]
+    return None
 
 
 def peak_window(points, hours=5):

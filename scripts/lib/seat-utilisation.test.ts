@@ -3,10 +3,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScopedBar, Seat } from "./seat-utilisation.js";
 import {
 	readHistory,
+	readSeats,
 	scopedVerdict,
 	trialReview,
 	trialVerdict,
@@ -548,5 +549,40 @@ describe("scopedVerdict — #298's second state (#304)", () => {
 		expect(v.allExhausted).toBe(false);
 		expect(v.panelNeeded).toBe(false);
 		expect(scopedVerdict(seats).fired).toBe(true);
+	});
+});
+
+describe("readSeats on the default ~/.claude candidate (#7717)", () => {
+	let home: string;
+	beforeEach(() => {
+		home = fs.mkdtempSync(path.join(os.tmpdir(), "seat-home-"));
+		vi.stubEnv("HOME", home);
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		fs.rmSync(home, { recursive: true, force: true });
+	});
+
+	const cache = (file: string, percent: number, fetchedAtMs: number) => {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(
+			file,
+			JSON.stringify({
+				cachedUsageUtilization: {
+					fetchedAtMs,
+					accountUuid: "acct-1",
+					utilization: {
+						limits: [{ kind: "weekly_all", percent, resets_at: FAR }],
+					},
+				},
+			}),
+		);
+	};
+
+	it("reads a /usage run with CLAUDE_CONFIG_DIR unset, written to ~/.claude.json", () => {
+		cache(path.join(home, ".claude", ".claude.json"), 10, NOW - 720 * HOUR);
+		cache(path.join(home, ".claude.json"), 55, NOW - HOUR);
+		const [seat] = readSeats(NOW, [path.join(home, ".claude")]);
+		expect(seat).toMatchObject({ dir: ".claude", sevenDay: 55, staleHours: 1 });
 	});
 });

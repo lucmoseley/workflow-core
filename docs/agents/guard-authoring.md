@@ -66,9 +66,9 @@ bodies are 70–670 lines of bespoke judgement.
      `timeout 60 gh issue create` unjudged in silence, so they keep a
      wrapper-tolerant `Bash(*gh *)`, and `guard-anthropic-report` adds
      `Bash(*$*)`, ``Bash(*`*)`` and `Bash(*{*)`, since no glob settles
-     `x=gh; $x` or `{gh,issue}` (#5980, #5981); the `guard-pull-form` and
-     `guard-registry-atomicity` cores keep `Bash(*git *)` for the same reason
-     (#4009, #4879). **Match the `if` to what the guard's own
+     `x=gh; $x` or `{gh,issue}` (#5980, #5981); the `guard-pull-form`,
+     `guard-registry-atomicity` and `guard-branch` cores keep `Bash(*git *)`
+     for the same reason (#4009, #4879, #7678). **Match the `if` to what the guard's own
      walker reads, not to the tool word.** A
      guard whose script has a row in `.claude/implicit-behaviours.json` lists
      the narrowing in that row's `IF` array, beside the DEFEAT it bounds

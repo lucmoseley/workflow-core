@@ -358,7 +358,6 @@ const UNWALKED = new Set<string>([
 
 // #7188
 const STDIN_SCRIPT_BLIND = new Set<string>([
-	"guard-claimed-bash-write",
 	"guard-cpu-load",
 	"guard-job-dir-scratch",
 	"guard-main-checkout-write",

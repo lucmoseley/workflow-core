@@ -1,6 +1,11 @@
 const { perCommand } = require("./per-command.mts");
 const { normAbs, parseCommand, walkCommands } = require("./shell-parse.js");
-const { decodedWords, literal, programSource } = require("./shell-words.js");
+const {
+	decodedWords,
+	gitRunWords,
+	literal,
+	programSource,
+} = require("./shell-words.js");
 const { treeOrHost } = require("./tree-or.js");
 const { isScratch } = require("./scratch-dir.js");
 const { relativeUnder } = require("./is-under.mts");
@@ -72,17 +77,14 @@ function inlineInterp(prog, args, redirects) {
  */
 
 /**
- * @param {string} word
+ * @param {Pick<import("./shell-parse.js").WriteTarget, "target" | "path">} at
  * @param {Reading} rd
- * @param {string} dir
  * @returns {Place | null}
  */
-function place(word, rd, dir) {
-	const lit = literal(word, rd.spans);
-	if (!lit.known || !lit.text || lit.text.startsWith("-")) return null;
-	const text = lit.text.replace(/^\.\//, "");
-	if (!text.startsWith("/") && !dir) return null;
-	const abs = text.startsWith("/") ? text : `${normAbs(dir)}/${text}`;
+function place({ target, path }, rd) {
+	const lit = literal(target, rd.spans);
+	if (!lit.known || !lit.text || lit.text.startsWith("-") || !path) return null;
+	const abs = normAbs(path);
 	const rel = relPath(abs, rd.tree().root);
 	return rel === null ? null : { abs, rel };
 }
@@ -127,29 +129,34 @@ function onlyDir(dirs) {
 }
 
 /**
+ * #7678
  * @param {import("./shell-parse.js").Command} cmd
  * @param {Reading} rd
  * @returns {boolean}
  */
 function readCommand(cmd, rd) {
-	const dir = onlyDir(cmd.cwds);
-	const rows = cmd.writeTargets();
-	for (const t of rows)
-		addTarget(
-			place(t.target, rd, dir),
-			t.mode === "delete" ? "delete" : "write",
-			rd.out,
-		);
-	noteRestores(cmd.words, rows, rd, dir);
-	const prog = commandName(cmd.words[0] ?? "", rd.spans);
-	return (
-		INTERPRETER.test(prog) &&
-		inlineInterp(
-			prog,
-			decodedWords(cmd.words.slice(1), rd.spans),
-			cmd.redirects,
-		)
-	);
+	/** @param {import("./shell-parse.js").WriteTarget} t */
+	const add = (t) =>
+		addTarget(place(t, rd), t.mode === "delete" ? "delete" : "write", rd.out);
+	cmd.writeTargets([], onlyDir(cmd.cwds)).forEach(add);
+	let inline = false;
+	for (const run of cmd.runs()) {
+		const dir = onlyDir(run.dirs());
+		const rows = cmd
+			.writeTargets(run.words, dir)
+			.filter((t) => t.route !== "redirect");
+		rows.forEach(add);
+		noteRestores(run.words, rows, { cmd, rd, dir });
+		const prog = commandName(run.words[0] ?? "", rd.spans);
+		inline ||=
+			INTERPRETER.test(prog) &&
+			inlineInterp(
+				prog,
+				decodedWords(run.words.slice(1), rd.spans),
+				cmd.redirects,
+			);
+	}
+	return inline;
 }
 
 /**
@@ -192,34 +199,54 @@ function writes(subject, ctx, tree) {
 		const raw = { ...rd, spans: [] };
 		const dir = onlyDir(inlineDirs);
 		for (const tok of quotedTokens(subject))
-			addTarget(place(tok, raw, dir), "candidate", rd.out);
+			addTarget(
+				place({ target: tok, path: underDir(tok, dir) }, raw),
+				"candidate",
+				rd.out,
+			);
 	}
 	return rd.out;
+}
+
+/** @param {string} word @param {string} dir */
+function underDir(word, dir) {
+	const text = word.replace(/^\.\//, "");
+	if (text.startsWith("/")) return text;
+	return dir ? `${normAbs(dir)}/${text}` : "";
 }
 
 /**
  * @param {string[]} words
  * @param {import("./shell-parse.js").WriteTarget[]} rows
- * @param {Reading} rd
- * @param {string} dir
+ * @param {{ cmd: import("./shell-parse.js").Command, rd: Reading, dir: string }} at
  */
-function noteRestores(words, rows, rd, dir) {
-	/** @param {string} word */
-	const note = (word) => {
-		const at = place(word, rd, dir);
+function noteRestores(words, rows, { cmd, rd, dir }) {
+	/** @param {import("./shell-parse.js").WriteTarget} t */
+	const note = (t) => {
+		const at = place(t, rd);
 		if (at) rd.out.restored.push(at.rel);
 	};
 	for (const t of rows)
-		if (t.mode === "write" && RESTORE_ROUTES.includes(t.route)) note(t.target);
-	const [git = "", sub = "", ...rest] = words;
-	if (commandName(git, rd.spans) !== "git") return;
-	if (literal(sub, rd.spans).text !== "checkout" || rest.includes("--")) return;
+		if (t.mode === "write" && RESTORE_ROUTES.includes(t.route)) note(t);
+	const git = gitRunWords(words, rd.spans);
+	if (git?.sub !== "checkout" || git.args.includes("--")) return;
+	const head = words.slice(0, words.length - git.args.length);
+	const asPaths = [...head, "--", ...checkoutOperands(git.args)];
+	for (const t of cmd.writeTargets(asPaths, dir))
+		if (t.route === "git checkout") note(t);
+}
+
+/** @param {string[]} args */
+function checkoutOperands(args) {
+	/** @type {string[]} */
+	const operands = [];
 	let value = false;
-	for (const word of rest) {
+	for (const word of args) {
 		if (value) value = false;
 		else if (["-b", "-B", "--orphan"].includes(word)) value = true;
-		else if (!word.startsWith("-")) note(word);
+		else if (!word.startsWith("-")) operands.push(word);
 	}
+	return operands;
 }
 
 /**
