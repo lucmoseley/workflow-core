@@ -92,12 +92,15 @@ function currentNeedle(heading) {
 
 /**
  * @param {Ctx} ctx
+ * @param {string} root
  * @param {string} restatementFile
  * @param {boolean} allowEmpty
  */
-function loadRestatementData(ctx, restatementFile, allowEmpty) {
+function loadRestatementData(ctx, root, restatementFile, allowEmpty) {
 	try {
-		return loadRestatements(restatementFile, { allowEmpty });
+		return loadRestatements(path.resolve(root, restatementFile), {
+			allowEmpty,
+		});
 	} catch (e) {
 		const { code, message } = caught(e);
 		return ctx.broken(
@@ -233,10 +236,10 @@ function scanNeedle(file, lines, s, tally) {
 }
 
 /**
- * @param {{files: string[], mapRel: string, scanned: Scan[]}} at
+ * @param {{root: string, files: string[], mapRel: string, scanned: Scan[]}} at
  * @returns {Tally}
  */
-function scanFiles({ files, mapRel, scanned }) {
+function scanFiles({ root, files, mapRel, scanned }) {
 	/** @type {Tally} */
 	const tally = {
 		hits: [],
@@ -247,7 +250,7 @@ function scanFiles({ files, mapRel, scanned }) {
 	};
 	for (const file of files) {
 		if (file === mapRel) continue;
-		const lines = readTextLines(file);
+		const lines = readTextLines(root, file);
 		if (!lines) continue;
 		for (const s of scanned) {
 			if (s.named.some((m) => m(file))) continue;
@@ -305,7 +308,7 @@ runCheck({
 		const mapPath = ctx.args[0] || "docs/doc-map.md";
 		const mapRel = repoRelative(root, mapPath);
 
-		const text = readMap(ctx, mapPath);
+		const text = readMap(ctx, root, mapPath);
 
 		const dataDir = ctx.value("--data-dir", path.dirname(mapPath));
 		const figures = parseEntries(text, FIGURE_ID);
@@ -313,6 +316,7 @@ runCheck({
 		const restatementFile = path.join(dataDir, DATA_FILES.restatements);
 		const restatements = loadRestatementData(
 			ctx,
+			root,
 			restatementFile,
 			figures.length === 0,
 		);
@@ -339,6 +343,7 @@ runCheck({
 		const files = scope.files.filter((f) => !dataExempt.has(f));
 
 		const { hits, anchorNotes, pinNotes, wholeFileNotes, allowed } = scanFiles({
+			root,
 			files,
 			mapRel,
 			scanned,
