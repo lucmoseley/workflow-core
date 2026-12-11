@@ -2,7 +2,12 @@ const { parseCitations } = require("./cited-issues.js");
 const { CALLER_BODY, LOADS_BODY } = require("./code-edges-pragmas.js");
 const { DENIES_THROUGH_BODY } = require("./deny-capable.js");
 const { SHIM_MARK } = require("./hook-shim.js");
-const { EXEMPT_MARKERS, ISSUE_REF, POINTER } = require("./exempt-markers.js");
+const {
+	EXEMPT_MARKERS,
+	ISSUE_REF,
+	POINTER,
+	REPO_QUALIFIER,
+} = require("./exempt-markers.js");
 const { escapeRe } = require("./regex-group.mts");
 const { docPath, scriptPath } = require("./script-path.js");
 const { scanJs } = require("./strip-comments.js");
@@ -1029,6 +1034,7 @@ function barePointers(text) {
 const LICENCE = /SPDX-License-Identifier:|\bcopyright\b|©/i;
 const DERIVATION = /\b(?:measured|guess)\b/i;
 const RULED = new RegExp(String.raw`^ruled, ${ISSUE_REF} Q\d+$`, "i");
+const QUALIFIER_AT_END = new RegExp(`(?:${REPO_QUALIFIER})$`);
 const URL = /\bhttps?:\/\/\S/;
 const POINTER_LINK = new RegExp(
 	String.raw`\[${ISSUE_REF}\](?:\([^)\s]*\)|:\s*\S+)`,
@@ -1159,7 +1165,9 @@ function proseBreach(unit, prose, facts) {
 	if (
 		prose.length === 1 &&
 		DERIVATION.test(text) &&
-		parseCitations(text).length > 0
+		parseCitations(text).some(
+			(c) => c.bare || QUALIFIER_AT_END.test(text.slice(0, c.index)),
+		)
 	)
 		return null;
 	if (prose.length === 1 && RULED.test(text)) return null;

@@ -69,6 +69,7 @@ describe("the permitted shapes", () => {
 			tags("const CAP = 5; // measured: 4.1 s at p95 (#812)\n", "js"),
 		).toEqual([]);
 		expect(tags("# A guess, see #77\nLIMIT = 3\n", "py")).toEqual([]);
+		expect(tags("// guess: 2 s, o/r#77\nconst a = 1;\n", "js")).toEqual([]);
 		expect(
 			tags("# measured 3 s\n# over two lines (#77)\nLIMIT = 3\n", "py"),
 		).toEqual(["COMMENT@1"]);
@@ -118,6 +119,9 @@ describe("the permitted shapes", () => {
 		expect(tags(src, "js")).toEqual([]);
 		expect(tags(qualifyCitations(src, "scripts/lib/x.js"), "js")).toEqual([]);
 		expect(tags("/* repo#12 */\nconst a = 1;\n", "js")).toEqual(["COMMENT@1"]);
+		expect(tags("// guess: 2 s, repo#12\nconst a = 1;\n", "js")).toEqual([
+			"COMMENT@1",
+		]);
 	});
 
 	it("refuses a pointer with reasoning prose beside it", () => {

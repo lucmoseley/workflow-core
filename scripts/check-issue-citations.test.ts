@@ -286,6 +286,13 @@ describe("number-less blockers", () => {
 		expect((await run([], stub)).status).toBe(1);
 	});
 
+	it("flags a referring phrase after a gloss that itself cites an issue", async () => {
+		const stub = stubGh([
+			{ number: 44, body: "Blocked by #12 (and #1234) the deploy ticket" },
+		]);
+		expect((await run([], stub)).status).toBe(1);
+	});
+
 	it("flags `Blocks <description>` too, not only `Blocked by`", async () => {
 		const stub = stubGh([
 			{ number: 16, body: "Blocks the card-depth decision." },

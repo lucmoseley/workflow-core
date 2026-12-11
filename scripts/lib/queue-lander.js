@@ -1,5 +1,4 @@
 const { caught, parseErrorText } = require("./caught.js");
-const { parseBareCitations } = require("./cited-issues.js");
 const { FilingRefusedError } = require("./filing-refused.js");
 const { HEARTBEAT_MS } = require("./lander-files.js");
 const { EARLIER_SETTLING, redPathAtRest } = require("./lander-records.js");
@@ -1988,7 +1987,7 @@ function stepOrEnd(s) {
  * @property {(ticket: number, d: Drop, landed: Carriage|null,
  *   ports: {isClaimed: (n: number) => boolean,
  *   say: (line: string) => void}) => void} closeCitedTickets
- * @property {(sha: string, files: readonly string[]) => string} fileBaseRed
+ * @property {(sha: string, files: readonly string[]) => {line: string, n: number}} fileBaseRed
  * @property {(n: number) => "open" | "closed"} stateOf
  * @typedef {"take" | "land" | "drop" | "settle" | "close"} LanderEvent
  * @typedef {"working" | "stopped"} OwningSessionState
@@ -2683,10 +2682,9 @@ function fileBaseRed(deps, sha, files, run) {
 	const { say = noop } = deps;
 	const baseFiled = [...run.baseFiled, baseKey(sha, files)];
 	try {
-		const line = deps.tracker.fileBaseRed(sha, files);
+		const { line, n } = deps.tracker.fileBaseRed(sha, files);
 		say(line);
-		const baseTicket = parseBareCitations(line)[0]?.n ?? null;
-		return { ...run, baseFiled, baseTicket };
+		return { ...run, baseFiled, baseTicket: n };
 	} catch (err) {
 		if (isTransientFault(err)) throw err;
 		say(

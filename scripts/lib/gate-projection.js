@@ -5,6 +5,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { parseCitations } = require("./cited-issues.js");
 const { parseErrorFirstLine } = require("./first-line.js");
 const { now: clockNow } = require("./clock.js");
+const { requiredGroup } = require("./regex-group.mts");
 const { readJsonl } = require("./jsonl.js");
 const { refillPath } = require("./refill-dir.js");
 const { REPO_QUALIFIER } = require("./exempt-markers.js");
@@ -298,12 +299,13 @@ function isBoundRepoRef(textBefore, gateRepo) {
  */
 const citesOtherFounderRound = (basis, gateRepo) =>
 	parseCitations(basis).some((c) => {
-		const round = ROUND_AFTER_CITATION_RE.exec(basis.slice(c.end))?.[1];
+		const m = ROUND_AFTER_CITATION_RE.exec(basis.slice(c.end));
+		if (m === null) return false;
+		const round = Number(requiredGroup(m, 1, ROUND_AFTER_CITATION_RE));
 		return (
-			round !== undefined &&
-			(!isBoundRepoRef(basis.slice(0, c.index), gateRepo) ||
-				c.n !== BOUND_ROUND.issue ||
-				Number(round) !== BOUND_ROUND.round)
+			!isBoundRepoRef(basis.slice(0, c.index), gateRepo) ||
+			c.n !== BOUND_ROUND.issue ||
+			round !== BOUND_ROUND.round
 		);
 	});
 
