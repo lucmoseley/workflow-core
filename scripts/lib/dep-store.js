@@ -442,8 +442,9 @@ function reapStores(root, standing, now, out) {
 	removeUnusedStores(storesDir, kept, now, out);
 	sweepBuildFailures(storesDir, kept);
 	const asides = sweepDeadAsides(storesDir, pidAlive);
-	if (asides.kind === "swept")
-		for (const at of asides.stuck) out.failed.push(`${at}: not removable`);
+	if (asides.kind === "unreadable")
+		out.failed.push(`${asides.dir}: not readable for dead asides`);
+	else for (const at of asides.stuck) out.failed.push(`${at}: not removable`);
 }
 
 /**

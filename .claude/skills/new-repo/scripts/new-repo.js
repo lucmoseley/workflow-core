@@ -12,8 +12,10 @@ const { execGit, spawnGitSync } = require("../../../../scripts/lib/git.js");
 const fs = require("node:fs");
 const {
 	createFileExclusive,
+	sweepDeadAsides,
 	writeFileAtomic,
 } = require("../../../../scripts/lib/atomic-write.js");
+const { pidAlive } = require("../../../../scripts/lib/arbiter-proc.js");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { caught } = require("../../../../scripts/lib/caught.js");
 const { GIT_MODE } = require("../../../../scripts/lib/git-mode.js");
@@ -2241,6 +2243,7 @@ function initAdopter({ inp, clone, env, dry, noInstall }, pre) {
  * @param {Inputs} inp
  */
 function keepRecord(clone, inp) {
+	sweepDeadAsides(path.dirname(recordPath(clone)), pidAlive);
 	try {
 		createFileExclusive(recordPath(clone), `${JSON.stringify(inp, null, 2)}\n`);
 	} catch (err) {

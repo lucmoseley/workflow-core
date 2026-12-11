@@ -10,7 +10,7 @@ import { seenFrom } from "./core-path-testkit.ts";
 import { deadPid } from "./dead-pid-testkit.ts";
 import { initGitRepo } from "./git-fixture.ts";
 import { HOOK_PERSIST_CHARS as PERSIST_CHARS } from "./hook-limits.js";
-import { injectTrackerDocs } from "./inject-tracker-docs.js";
+import { injectTrackerDocs, SWEEP_AGE_S } from "./inject-tracker-docs.js";
 import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit.ts";
 import { TIGHT_HEADROOM_CHARS } from "./injector-margin.js";
 import { readRuleText as readRuleTextAt } from "./rule-text.js";
@@ -1181,7 +1181,7 @@ describe("the SessionStart/UserPromptSubmit double-fire (mantahostels#1117)", ()
 		);
 		expect(fire(s, "/implement 1117", "SessionStart")).toContain("PRICED");
 		fs.writeFileSync(aside, "1117");
-		age(aside, 25 * 60 * 60);
+		age(aside, SWEEP_AGE_S + 60 * 60);
 
 		expect(fire("after-stale-aside", "/implement 1117")).toContain("PRICED");
 
