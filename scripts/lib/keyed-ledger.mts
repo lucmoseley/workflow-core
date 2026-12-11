@@ -56,3 +56,14 @@ export function updateLedger<R>(
 		throw e;
 	}
 }
+
+// #7730
+export function closeLedgerRow<R extends { startedAt: string }>(
+	ledger: Ledger<R>,
+	closed: R,
+): R {
+	return updateLedger(ledger, (rows) => {
+		const current = rows[ledger.keyOf(closed)];
+		return current && current.startedAt !== closed.startedAt ? current : closed;
+	});
+}
