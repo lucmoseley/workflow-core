@@ -1,18 +1,9 @@
 // @vitest-environment node
 
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readHidden } from "./read-hidden.js";
-import { requiredGroup } from "./regex-group.mts";
-
-const SETTLE_LINE = /^const SETTLE_MS = (\d+);$/m;
-const settleLine = SETTLE_LINE.exec(
-	fs.readFileSync(path.join(__dirname, "read-hidden.js"), "utf8"),
-);
-if (!settleLine) throw new Error("read-hidden.js declares no SETTLE_MS");
-const SETTLE_MS = Number(requiredGroup(settleLine, 1, SETTLE_LINE));
+import { SETTLE_MS } from "./read-hidden-testkit.ts";
 
 const fakeTty = () =>
 	Object.assign(new EventEmitter(), {
