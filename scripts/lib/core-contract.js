@@ -4,7 +4,7 @@
  * @typedef {import("./guard-cores.js").CoreRow} CoreRow
  * @typedef {import("./guard-host-ports.js").TreePorts} TreePorts
  * @typedef {import("./guard-host-ports.js").CorePorts} CorePorts
- * @typedef {Decision & { updatedInput?: Record<string, unknown> }} CoreDecision
+ * @typedef {Decision} CoreDecision
  * @typedef {KitContext & CorePorts & { session: string,
  * tree: () => TreePorts }} CoreContext
  * @typedef {CoreRow & { field: string | string[], noun: string, top?: boolean,

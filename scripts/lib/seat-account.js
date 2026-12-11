@@ -1,15 +1,15 @@
 const fs = require("node:fs");
-const path = require("node:path");
+const { configJsonFrom } = require("./config-dir.js");
 const { asObject } = require("./json-shape.mts");
 
 /**
- * @param {string} seat
+ * @param {import("./config-dir.js").ConfigDirValue} seat
  * @returns {string|null}
  */
 function readSeatAccount(seat) {
 	try {
 		const parsed = asObject(
-			JSON.parse(fs.readFileSync(path.join(seat, ".claude.json"), "utf8")),
+			JSON.parse(fs.readFileSync(configJsonFrom(seat), "utf8")),
 		);
 		const email = asObject(parsed?.oauthAccount)?.emailAddress;
 		return typeof email === "string" ? email : null;

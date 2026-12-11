@@ -78,6 +78,15 @@ Read 2026-12-02.
 - Find order dependence with a shuffle. Vitest `sequence.shuffle` "may be useful to track tests that accidentally depend on another test run previously"; pin `sequence.seed` to replay one order. pytest gives `pytest-randomly`. vitest.dev/config/sequence [standard or field body]; docs.pytest.org/en/stable/explanation/flaky.html [named expert]
 - pytest-xdist runs each worker in its own process. It "does not have a builtin support for ensuring a session-scoped fixture is executed exactly once"; use a `FileLock` and the `worker_id` fixture to share or split resources. pytest-xdist.readthedocs.io/en/stable/how-to.html [standard or field body]
 
+## Change-detector tests and load pins
+
+Read 2026-12-11.
+
+- A test that restates the code under test fails on every change without checking behaviour: rewrite it to assert the property it guards, or delete it. Alex Eagle, Testing on the Toilet, "Change-Detector Tests Considered Harmful", 2015, testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html [named expert]; Software Engineering at Google, ch. 12 ("the ideal test is unchanging"), abseil.io/resources/swe-book/html/ch12.html [named expert]
+- For start-up imports, the guarded property is the modules that must not load: assert those, each citing the issue that took it off the path. Pin a whole list only where each new entry needs an owner's review for a correctness rule. CPython's `test_startup_imports` asserts `re`, `locale` and `copyreg` absent; Node.js core's `test-bootstrap-modules.js` pins its exact set for start-up snapshot safety. [unverified]
+- To catch slow growth a deny-list misses, add one deterministic budget: bytes loaded, with module count as a second limit. Set it at the measured total plus headroom (size-limit: +25% for an application). On failure, list the largest contributors. size-limit, github.com/ai/size-limit [named expert]; web.dev "Performance budgets 101" [standard or field body]
+- A large snapshot gets regenerated without review: keep snapshots short (Jest's `no-large-snapshots` default is 50 lines). Kent C. Dodds, "Effective Snapshot Testing" [named expert]; jestjs.io/docs/snapshot-testing [standard or field body]
+
 ## Removing redundant tests
 
 - Reduce to a set that still kills every killed mutant, never to one that keeps coverage. Shi et al., FSE 2014 (mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), 18 Java projects: keeping statement coverage cut suites 62.9% and lost up to 20.5% of killed mutants; keeping killed mutants cut about 51% and lost none. Rothermel et al., STVR 2002, lost about 48% of fault detection keeping edge coverage (the figure is from a secondary source). [named expert]

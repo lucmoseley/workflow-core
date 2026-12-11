@@ -474,16 +474,20 @@ describe("cases a mutant must not survive", () => {
 		expect(injected("/wait-whatever simpler")).toContain(FRAMING);
 	});
 
-	it("takes a skill file's body after its second fence, trimmed", () => {
+	it("takes a skill file's body after its frontmatter, trimmed", () => {
 		const body = (file: string) =>
 			injected("simpler please", { skillFile: () => file });
-		expect(body("---\nname: x\n---\n\n  body\nline\n\n")).toBe(
-			`${FRAMING}\nbody\nline`,
-		);
+		for (const file of [
+			"---\nname: x\n---\n\n  body\nline\n\n",
+			"---\r\nname: x\r\n---\r\n\r\n  body\r\nline\r\n",
+			"\uFEFF---\nname: x\n---\nbody\nline\n",
+		])
+			expect(body(file)).toBe(`${FRAMING}\nbody\nline`);
 		for (const empty of [
 			"---\nname: x\n---\n \n\n",
 			"no fence\n",
 			"---\nonly one\n",
+			"intro\n---\nname: x\n---\nbody\n",
 		])
 			expect(body(empty)).toBeUndefined();
 	});

@@ -17,7 +17,6 @@ const {
 const { INTERRUPT_WAIT_MS } = require("./lib/chrome-close.js");
 const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
 const { readJsonl } = require("./lib/jsonl.js");
-const { configDir } = require("./lib/config-dir.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { overflowSeatsOf, readDeclaredSeats } = require("./lib/refill-seats.js");
@@ -128,7 +127,7 @@ function synthesise(row) {
 }
 
 async function recordInterrupt() {
-	const env = buildSeatEnv(process.env, configDir());
+	const env = buildSeatEnv(process.env, process.env.CLAUDE_CONFIG_DIR);
 	const bin = claudeBin(env);
 	const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "headless-record-"));
 	/** @type {ReturnType<typeof startStreamChild> | undefined} */

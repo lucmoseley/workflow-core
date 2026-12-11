@@ -33,7 +33,7 @@ const STAMP_POLL_MS = 250;
  */
 
 /**
- * @param {{ configDir: string, claudeBin: string, claudeArgs?: string[], timeoutMs?: number, signal?: AbortSignal, now?: number }} opts
+ * @param {{ configDir: string | undefined, claudeBin: string, claudeArgs?: string[], timeoutMs?: number, signal?: AbortSignal, now?: number }} opts
  * @returns {Promise<{ outcome: ProbeOutcome, text: string, error?: string }>}
  */
 async function probeUsage({

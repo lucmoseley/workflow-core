@@ -3,8 +3,7 @@
  * `decision: "block"`, which hands the reason to the session beside the result
  * (vendor hooks reference §PostToolUse decision control).
  * @param {string} event
- * @param {Record<string, unknown>} output the merged output, a rewrite's
- *   `updatedInput` included
+ * @param {Record<string, unknown>} output
  */
 function envelope(event, output) {
 	if (event !== "PostToolUse")

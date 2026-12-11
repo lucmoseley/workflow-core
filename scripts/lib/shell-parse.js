@@ -1611,35 +1611,46 @@ const placeSegments = (parsed, text = parsed.subject) =>
  * @param {SegmentList} parsed
  * @param {string} text
  * @param {number} start
- * @param {number} [escapeDepth]
+ * @param {{ escapeDepth?: number, walksBodies?: boolean }} [options] - #7590
  * @returns {(Place | null)[]}
  */
-function placeFrom(parsed, text, start, escapeDepth = 0) {
+function placeFrom(
+	parsed,
+	text,
+	start,
+	{ escapeDepth = 0, walksBodies = true } = {},
+) {
 	const { segments, lifted, spans } = parsed;
 	const firstLine = text.slice(0, start).split("\n").length - 1;
-	const { skips, heredocLineStarts } = heredocLayout(
-		text,
-		parsed.heredocLines,
-		firstLine,
-	);
+	const layout = heredocLayout(text, parsed.heredocLines, firstLine);
 	/** @type {(Place | null)[]} */
 	const places = [];
 	/** @type {number | null} */
 	let cursor = start;
 	let liftedFrom = 0;
-	/** @type {number | null} */
-	let bodyFrom = hasScopedHeredoc(parsed) ? null : start;
+	/** @type {BodyWalk} */
+	const walk = {
+		bodyFrom: walksBodies ? start : null,
+		frames: [],
+		walksBodies,
+		restarts: false,
+		...layout,
+	};
+	const { skips } = walk;
 	/** @type {(BacktickBody | null)[]} */
 	const backtickBodies = [];
 	segments.forEach((segment, i) => {
-		if (isLifted(lifted, i)) return;
+		if (isLifted(lifted, i) || walk.restarts) return;
 		const liftedCount = i - liftedFrom;
 		liftedFrom = i + 1;
 		if (segment === SCOPE_OPEN || segment === SCOPE_CLOSE) {
-			cursor = passScope(segment === SCOPE_OPEN, cursor, {
+			cursor = crossScope(parsed, i, {
+				cursor,
 				places,
 				text,
 				backtickBodies,
+				plain: escapeDepth === 0,
+				walk,
 			});
 			places.push(...new Array(liftedCount + 1).fill(null));
 			return;
@@ -1661,9 +1672,13 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 			parsed,
 			i,
 			{ text, escapeDepth: escapes.depth },
-			{ lineStarts: heredocLineStarts, from: bodyFrom, opener: place },
+			{
+				lineStarts: walk.heredocLineStarts,
+				from: walk.bodyFrom,
+				opener: place,
+			},
 		);
-		bodyFrom = bodyLifts.bodyFrom;
+		walk.bodyFrom = bodyLifts.bodyFrom;
 		places.push(
 			...placeLifted(
 				segment,
@@ -1676,17 +1691,103 @@ function placeFrom(parsed, text, start, escapeDepth = 0) {
 		);
 		cursor = place?.to ?? null;
 	});
-	return places;
+	return walk.restarts
+		? placeFrom(parsed, text, start, { escapeDepth, walksBodies: false })
+		: places;
 }
 
-/** @param {SegmentList} parsed */
-function hasScopedHeredoc({ segments, heredocBodies }) {
+/**
+ * @param {SegmentList} parsed @param {number} scopeAt
+ * @param {{ cursor: number | null, places: (Place | null)[], text: string, backtickBodies: (BacktickBody | null)[], plain: boolean, walk: BodyWalk }} at
+ * @returns {number | null}
+ */
+function crossScope(
+	parsed,
+	scopeAt,
+	{ cursor, places, text, backtickBodies, plain, walk },
+) {
+	const opens = parsed.segments[scopeAt] === SCOPE_OPEN;
+	const closing = opens ? null : (backtickBodies.at(-1) ?? null);
+	const next = passScope(opens, cursor, { places, text, backtickBodies });
+	if (opens)
+		enterBodyScope(parsed, scopeAt, backtickBodies.at(-1) ?? null, {
+			text,
+			plain,
+			walk,
+		});
+	else leaveBodyScope(closing, walk);
+	return next;
+}
+
+/**
+ * @typedef {{ from: number | null, opensHeredoc: boolean }} BodyFrame
+ * @typedef {{ bodyFrom: number | null, frames: BodyFrame[], walksBodies: boolean, restarts: boolean, skips: Map<number, number>, heredocLineStarts: number[] }} BodyWalk
+ */
+
+/**
+ * #7590
+ * @param {SegmentList} parsed @param {number} open
+ * @param {BacktickBody | null} body
+ * @param {{ text: string, plain: boolean, walk: BodyWalk }} at
+ */
+function enterBodyScope(parsed, open, body, { text, plain, walk }) {
+	const opensHeredoc = scopeOpensHeredoc(parsed, open);
+	walk.frames.push({ from: walk.bodyFrom, opensHeredoc });
+	if (!opensHeredoc) return;
+	if (body === null || (walk.bodyFrom ?? -1) > body.bodyStart) {
+		walk.restarts = walk.walksBodies;
+		return;
+	}
+	const readable = walk.bodyFrom !== null && plain && body.depth === 1;
+	walk.bodyFrom = readable ? body.bodyStart : null;
+	if (readable) addBacktickLayout(text, body, parsed.spans, walk);
+}
+
+/** @param {BacktickBody | null} closing @param {BodyWalk} walk */
+function leaveBodyScope(closing, walk) {
+	const frame = walk.frames.pop();
+	if (
+		frame?.opensHeredoc &&
+		closing !== null &&
+		walk.bodyFrom !== null &&
+		walk.bodyFrom > closing.closerEnd
+	)
+		walk.restarts = true;
+	walk.bodyFrom = frame ? frame.from : null;
+}
+
+/**
+ * @param {string} text @param {BacktickBody} body @param {string[]} spans
+ * @param {BodyWalk} walk
+ */
+function addBacktickLayout(text, body, spans, walk) {
+	const inside = text.slice(body.bodyStart, body.closerStart);
+	const { heredocLines } = withScratchSpans(spans, () =>
+		parseCommandLines(
+			inside,
+			new Lexer(spans, { heredocBodiesStripped: true }),
+		),
+	);
+	const firstLine = text.slice(0, body.bodyStart).split("\n").length - 1;
+	const layout = heredocLayout(text, heredocLines, firstLine);
+	for (const [from, to] of layout.skips) walk.skips.set(from, to);
+	walk.heredocLineStarts = [
+		...new Set([...walk.heredocLineStarts, ...layout.heredocLineStarts]),
+	].sort((a, b) => a - b);
+}
+
+/**
+ * #7590
+ * @param {SegmentList} parsed @param {number} open
+ */
+function scopeOpensHeredoc({ segments, heredocBodies }, open) {
 	let depth = 0;
-	return segments.some((segment, i) => {
-		if (segment === SCOPE_OPEN) depth++;
-		if (segment === SCOPE_CLOSE) depth--;
-		return depth > 0 && heredocBodies.has(i);
-	});
+	for (let i = open; i < segments.length; i++) {
+		if (segments[i] === SCOPE_OPEN) depth++;
+		if (segments[i] === SCOPE_CLOSE && --depth === 0) return false;
+		if (heredocBodies.has(i)) return true;
+	}
+	return false;
 }
 
 /**
@@ -1706,12 +1807,12 @@ function placeBodyLifts(parsed, segIdx, source, { lineStarts, from, opener }) {
 	const places = [];
 	let cursor = Math.max(from, opener.to);
 	for (const body of bodies) {
-		const found = locateBody(source.text, body.text, cursor, lineStarts);
+		const found = locateBody(source.text, body, cursor, lineStarts);
 		if (found === null) return { places: unplaced, bodyFrom: null };
 		cursor = found.next;
 		if (body.expands)
 			for (const sub of substitutionsFrom(body.text, 0, { quoted: false }))
-				places.push(...placeSubstitution(sub, source, found.at + sub.from));
+				places.push(...placeSubstitution(sub, source, found.typedAt[sub.from]));
 	}
 	return places.length === unplaced.length
 		? { places, bodyFrom: cursor }
@@ -1741,24 +1842,52 @@ function placeSubstitution(sub, { text, escapeDepth }, bodyAt) {
 	const inner =
 		bodyAt === undefined
 			? parsed.segments.map(() => null)
-			: placeFrom(parsed, text, bodyAt, escapeDepth + (sub.backtick ? 1 : 0));
+			: placeFrom(parsed, text, bodyAt, {
+					escapeDepth: escapeDepth + (sub.backtick ? 1 : 0),
+				});
 	return [null, ...inner, null];
 }
 
 /**
- * @param {string} text @param {string} body @param {number} from
+ * #7590
+ * @param {string} text @param {HeredocBody} body @param {number} from
  * @param {number[]} heredocLineStarts
- * @returns {{ at: number, next: number } | null}
+ * @returns {{ typedAt: number[], next: number } | null}
  */
 function locateBody(text, body, from, heredocLineStarts) {
 	const at = heredocLineStarts.find((lineStart) => lineStart >= from);
-	if (at === undefined || body === "") return null;
-	const closer = at + body.length + 1;
-	if (!text.startsWith(`${body}\n`, at) || !heredocLineStarts.includes(closer))
+	if (at === undefined || body.text === "") return null;
+	const typedAt = typedOffsets(text, body, at);
+	const end = typedAt && (typedAt.at(-1) ?? at) + 1;
+	if (!end || text[end] !== "\n" || !heredocLineStarts.includes(end + 1))
 		return null;
-	const eol = text.indexOf("\n", closer);
-	return { at, next: eol < 0 ? text.length : eol + 1 };
+	const eol = text.indexOf("\n", end + 1);
+	return { typedAt, next: eol < 0 ? text.length : eol + 1 };
 }
+
+/**
+ * #7590
+ * @param {string} text @param {HeredocBody} body @param {number} at
+ * @returns {number[] | null}
+ */
+function typedOffsets(text, body, at) {
+	/** @type {number[]} */
+	const typedAt = [];
+	let t = at;
+	for (let r = 0; r < body.text.length; r++) {
+		const lineStart = r === 0 || body.text[r - 1] === "\n";
+		if (lineStart && body.text[r] !== "\t") while (text[t] === "\t") t++;
+		while (body.expands && isContinuation(text, t)) t += 2;
+		if (text[t] !== body.text[r]) return null;
+		typedAt.push(t++);
+	}
+	return typedAt;
+}
+
+/** @param {string} text @param {number} at */
+const isContinuation = (text, at) =>
+	text.startsWith("\\\n", at) &&
+	hasOddTrailingBackslashes(text.slice(text.lastIndexOf("\n", at) + 1, at + 1));
 
 /** @typedef {{ bodyStart: number, closerStart: number, closerEnd: number, depth: number }} BacktickBody */
 
@@ -9427,8 +9556,12 @@ const isSurelyRunApart = (parsed, end) =>
 	);
 
 const COMMAND_START = new RegExp(
-	`(?:^|[;&|]|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
+	`(?:^|(?:^|\\s)(?:${buildCommandOpenerAlternation([])}|${NAMED_COPROC_SOURCE}))$`,
 );
+
+/** @param {string} before */
+const isSubshellOpen = (before) =>
+	SUBSTITUTION_SIGIL.test(before) || COMMAND_START.test(before.trimEnd());
 
 /**
  * @param {Parsed} parsed
@@ -9439,7 +9572,7 @@ function isInSubshell(parsed, owner, at) {
 	const { segments } = parsed;
 	return scopeMarks(parsed).some((mark, i) => {
 		if (i <= owner.at || i >= at || mark !== "open") return false;
-		if (!COMMAND_START.test(textBefore(segments, i).trimEnd())) return false;
+		if (!isSubshellOpen(textBefore(segments, i))) return false;
 		const close = closingBracket(parsed, i);
 		return close >= at && close <= owner.end;
 	});
@@ -11741,7 +11874,7 @@ function trackExport(walk, own, { segIdx, prefix }) {
 		kind,
 		sure: sure || chainEnd !== null,
 		named: prefixNames(prefix, walk.scope.spans),
-		takesValue: head === "export",
+		dropAssigns: head === "export",
 	});
 	if (chainEnd !== null && args.length > 0)
 		holdOver(walk, {
@@ -11754,18 +11887,19 @@ function trackExport(walk, own, { segIdx, prefix }) {
 
 /**
  * @param {GitEnv} gitEnv @param {ExportArg[]} args
- * @param {{ kind: "export" | "drop", sure: boolean, named: string[], takesValue: boolean }} how
+ * @param {{ kind: "export" | "drop", sure: boolean, named: string[], dropAssigns: boolean }} how
  * @returns {GitEnv}
  */
-function exportedGitEnv(gitEnv, args, { kind, sure, named, takesValue }) {
+function exportedGitEnv(gitEnv, args, { kind, sure, named, dropAssigns }) {
 	const env = new Map(gitEnv);
 	for (const { text, name, appends } of args) {
 		const value = text === name ? `$${name}` : text.slice(name.length + 1);
+		const assignsExported =
+			dropAssigns && text !== name && env.get(name) != null;
 		if (!sure || appends) env.set(name, null);
 		else if (kind === "export") env.set(name, value);
 		else if (!named.includes(name)) env.delete(name);
-		else if (takesValue && text !== name && env.get(name) != null)
-			env.set(name, value);
+		else if (assignsExported) env.set(name, value);
 	}
 	return env;
 }
@@ -12719,8 +12853,14 @@ function isShellScriptNext(words, spans) {
 
 /** @param {Strip} st @param {string[]} spans @returns {boolean} */
 function isShellScriptHead(st, spans) {
-	const [head, ...args] = decodedWords(st.ws, spans);
-	return head !== undefined && isShellStringAwaited(afterSlash(head), args);
+	const [head] = decodedWords(st.ws, spans);
+	return (
+		head !== undefined &&
+		isShellStringAwaited(
+			afterSlash(head),
+			st.ws.slice(1).map(unglobbedText(spans)),
+		)
+	);
 }
 
 /**
@@ -13124,7 +13264,7 @@ const buildPendingRun = (
 
 /** @param {Strip} st @param {string} w @param {string[]} spans */
 const shellStringIn = (st, w, spans) =>
-	shellStringAt(w, decodedWords(st.ws.slice(1), spans));
+	shellStringAt(w, st.ws.slice(1).map(unglobbedText(spans)));
 
 /**
  * #6642, #7136

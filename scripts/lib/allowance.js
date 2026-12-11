@@ -1,4 +1,3 @@
-const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { hasResetPassed, readUsageCache } = require("./usage-cache.js");
 const { requiredGroup } = require("./regex-group.mts");
 
@@ -69,12 +68,12 @@ function parseBar(usageText, textPrefix) {
 }
 
 /**
- * @param {{ configDir?: string, usageText?: string, now?: number }} [opts]
+ * @param {{ configDir?: import("./config-dir.js").ConfigDirValue, usageText?: string, now?: number }} [opts]
  * @returns {{ session: Bar, weekly_all: Bar }}
  */
 function readAllowance(opts = {}) {
 	const {
-		configDir = defaultConfigDir(),
+		configDir = process.env.CLAUDE_CONFIG_DIR,
 		usageText = "",
 		now = Date.now(),
 	} = opts;

@@ -288,6 +288,17 @@ describe("skill descriptions", () => {
 		expect(d.vendoredWords).toBe(2);
 	});
 
+	it("counts a CRLF skill's description (#7391)", () => {
+		pool(CAP - 1000);
+		const at = path.join(dir, ".claude", "skills", "crlf-thing");
+		fs.mkdirSync(at, { recursive: true });
+		fs.writeFileSync(
+			path.join(at, "SKILL.md"),
+			"---\r\nname: crlf-thing\r\ndescription: one two three\r\n---\r\n\r\n# crlf-thing\r\n",
+		);
+		expect(run("--json").json().descriptions.ownWords).toBe(3);
+	});
+
 	it("counts nothing for a skill the model cannot invoke, own or vendored", () => {
 		pool(CAP - 1000);
 		skill("house-thing", "one two three four");
