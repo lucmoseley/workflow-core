@@ -132,7 +132,7 @@ describe("title-first links", () => {
 		expect((await run([], stub)).status).toBe(1);
 	});
 
-	it("ignores a link to a comment on the issue it sits on, which cites no other issue (#7696)", async () => {
+	it("ignores a link to a comment on the issue it sits on, which cites no other issue, where a prose-led deep link to another issue still flags (#7696)", async () => {
 		const stub = stubGh([
 			{
 				number: 36,
