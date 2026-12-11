@@ -129,7 +129,6 @@ function sessionsOff(ps, timeout) {
 }
 
 module.exports = {
-	countSessions,
 	sessionsOff,
 	sparePairs,
 	isDaemon,
