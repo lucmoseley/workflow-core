@@ -466,9 +466,9 @@ def test_an_offset_stamped_span_is_read_and_clipped_in_utc(tmp_path):
     )
     tally = Counter()
     w = _window()
-    assert transcript_spans(str(tmp_path), tally, w) == [
-        (dt.datetime(2026, 8, 21, tzinfo=dt.timezone.utc), w.until)
-    ]
+    spans = transcript_spans(str(tmp_path), tally, w)
+    assert spans == [(dt.datetime(2026, 8, 21, tzinfo=dt.timezone.utc), w.until)]
+    assert all(t.tzinfo == dt.timezone.utc for t in spans[0])
     assert tally == {}
 
 
