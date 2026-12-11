@@ -23,6 +23,8 @@ const {
 	guardsChangedBy,
 	parseReachReads,
 	REACH_READS,
+	listDrift,
+	reachReadsDrift,
 	readReachReads,
 } = require("./lib/census-digest");
 const { brokenError, runCheck, errMessage } = require("./lib/check");
@@ -1074,18 +1076,12 @@ const liveReachReads = (tree, guards, rev) =>
  * @param {string} anchors
  */
 function checkReachReads(raise, live, baseline, anchors) {
-	const recorded = new Set(baseline.reachReads);
-	const added = live.filter((rel) => !recorded.has(rel));
-	const dropped = [...recorded].filter((rel) => !live.includes(rel));
-	if (added.length === 0 && dropped.length === 0) return;
-	const moved = [
-		...added.map((rel) => `+${rel}`),
-		...dropped.map((rel) => `-${rel}`),
-	].join(", ");
+	const drift = reachReadsDrift(live, baseline.reachReads);
+	if (drift === null) return;
 	raise(
 		REACH_READS_TAG,
-		`the files outside scripts/ that measured guards read moved since ${anchors} recorded them (${moved}), and --touched-by skips a commit touching only an unrecorded one. No verdict moved: refresh the record with  node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${REACH_READS}  and commit ${anchors}.`,
-		{ added, dropped },
+		`the files outside scripts/ that measured guards read moved since ${anchors} recorded them (${listDrift(drift)}), and --touched-by skips a commit touching only an unrecorded one. No verdict moved: refresh the record with  node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${REACH_READS}  and commit ${anchors}.`,
+		drift,
 		REACH_READS_TAG,
 	);
 }
