@@ -10,6 +10,10 @@ import { projectSlug } from "./lib/project-slug.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "measure-worktree-model.js");
+// guess, #7554: far enough ahead that a commit made mid-test falls inside the window
+const UNTIL_AHEAD_MS = 60_000;
+// guess, #7554: past UNTIL_AHEAD_MS, as the parser refuses an --until later than now
+const CLOCK_AHEAD_MS = 120_000;
 
 let tmp: string;
 let main: string;
@@ -30,7 +34,7 @@ const run = (...args: string[]) =>
 			WFC_CLAUDE_CONFIG_B: path.join(tmp, "seat-b"),
 			WFC_CLAUDE_CONFIG_C: path.join(tmp, "seat-c"),
 			WFC_REFILL_DIR: path.join(tmp, "refill"),
-			WFC_NOW: new Date(Date.now() + 120_000).toISOString(),
+			WFC_NOW: new Date(Date.now() + CLOCK_AHEAD_MS).toISOString(),
 		},
 	});
 
@@ -100,7 +104,7 @@ afterEach(() => {
 it("passes a main checkout no session wrote, and times its Edit", async () => {
 	const r = await run(
 		"--until",
-		new Date(Date.now() + 60_000).toISOString(),
+		new Date(Date.now() + UNTIL_AHEAD_MS).toISOString(),
 		"--json",
 	);
 
@@ -115,7 +119,10 @@ it("fails on a commit made on main, and says so on stderr", async () => {
 	fs.writeFileSync(path.join(main, "a.txt"), "v2\n");
 	git(main, "commit", "-qam", "on main");
 
-	const r = await run("--until", new Date(Date.now() + 60_000).toISOString());
+	const r = await run(
+		"--until",
+		new Date(Date.now() + UNTIL_AHEAD_MS).toISOString(),
+	);
 
 	expect(r.status, r.stderr).toBe(1);
 	expect(r.stderr).toMatch(/^FAIL commits on main not on origin\/main: 1 /m);
@@ -152,7 +159,7 @@ it("reads not-moved lines from the lander log's rotated generation, then its liv
 
 	const r = await run(
 		"--until",
-		new Date(Date.now() + 60_000).toISOString(),
+		new Date(Date.now() + UNTIL_AHEAD_MS).toISOString(),
 		"--json",
 	);
 

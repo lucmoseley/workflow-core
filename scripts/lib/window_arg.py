@@ -55,7 +55,7 @@ def _utc_day(y: str, mo: str, d: str) -> int | None:
     return _ms_of(datetime(year, month, day, tzinfo=UTC))
 
 
-def _time_of(value: str) -> datetime | None:
+def _parse_time(value: str) -> datetime | None:
     m = FULL_TIME_RE.fullmatch(value)
     if not m:
         return None
@@ -69,19 +69,19 @@ def _time_of(value: str) -> datetime | None:
     return _at(day + ((h * 60 + mi) * 60 + s) * 1000 + ms - offset)
 
 
-def instant_of(value: str, now: datetime) -> datetime | None:
+def _parse_bound(value: str, now: datetime) -> datetime | None:
     if days := DAYS_RE.fullmatch(value):
         n = int(days[1])
         return (
             now - timedelta(days=n) if n > 0 and _at(_ms_of(now) - n * DAY_MS) else None
         )
-    return _date_or_time_of(value)
+    return _parse_date_or_time(value)
 
 
-def _date_or_time_of(value: str) -> datetime | None:
+def _parse_date_or_time(value: str) -> datetime | None:
     if date := DATE_RE.fullmatch(value):
         return _at(_utc_day(date[1], date[2], date[3]))
-    return _time_of(value)
+    return _parse_time(value)
 
 
 def iso(t: datetime) -> str:
@@ -99,16 +99,16 @@ def parse_window(
     now: datetime,
     default_since: str | None = None,
 ) -> Window | str:
-    until_t = now if until is None else instant_of(until, now)
+    until_t = now if until is None else _parse_bound(until, now)
     if until_t is None:
         return form_refusal("--until", str(until))
     since_t = None
     if since is not None:
-        since_t = instant_of(since, now)
+        since_t = _parse_bound(since, now)
         if since_t is None:
             return form_refusal("--since", since)
     elif default_since is not None:
-        since_t = instant_of(default_since, now)
+        since_t = _parse_bound(default_since, now)
         if since_t is None:
             raise ValueError(f"default since is not an accepted form: {default_since}")
     if until_t > now:
@@ -124,4 +124,4 @@ def parse_window(
 
 
 def parse_instant(stamp: object) -> datetime | None:
-    return _date_or_time_of(stamp) if isinstance(stamp, str) else None
+    return _parse_date_or_time(stamp) if isinstance(stamp, str) else None

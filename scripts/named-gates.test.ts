@@ -15,6 +15,11 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 const SCRIPT = path.resolve(__dirname, "named-gates.mts");
 const API = "repos/lucmoseley/health-and-fitness/issues";
 const SINCE = "2026-12-03T00:00:00Z";
+const NOW = "2026-12-10T08:00:00+08:00";
+const WINDOW = {
+	since: "2026-12-03T00:00:00.000Z",
+	until: "2026-12-10T00:00:00.000Z",
+};
 const HOLDING =
 	"**Gated until:** 2999-12-06 — only the republish to both fixed links is left";
 const LAPSED = "**Gated until:** 2000-01-01 — long past";
@@ -92,6 +97,7 @@ const run = (args: string[], stub = routes()) => {
 				...process.env,
 				...stub.env,
 				CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR,
+				WFC_NOW: NOW,
 			},
 		},
 	);
@@ -109,6 +115,7 @@ describe("named-gates.mts on a tracker", () => {
 		const r = run(["--since", SINCE]);
 		expect(r.status).toBe(0);
 		expect(r.json).toEqual({
+			...WINDOW,
 			unread: [],
 			closes: [
 				{
@@ -199,6 +206,6 @@ describe("named-gates.mts where the checkout names no tracker", () => {
 	it("prints no closes and exits 0", () => {
 		const r = run(["--since", SINCE]);
 		expect(r.status).toBe(0);
-		expect(r.json).toEqual({ closes: [], unread: [] });
+		expect(r.json).toEqual({ ...WINDOW, closes: [], unread: [] });
 	});
 });

@@ -3825,7 +3825,6 @@ function asWritten(text, spans) {
  * @property {boolean} emptyUnset
  * @property {string[]} emptyNames
  * @property {boolean} inFunction
- * @property {boolean} [replaying]
  */
 
 /**
@@ -4720,7 +4719,6 @@ function replayRuns(walk, { segIdx, stepped }, fn) {
 	const called = calledDefinition(walk, stepped, segIdx);
 	if (loops.length === 0 && called === null) return;
 	const saved = saveWalk(walk);
-	walk.scope.replaying = true;
 	for (const loop of loops) {
 		const entry = walk.openLoops.findLast(
 			({ from, end }) => from === loop.from && end === loop.to,
@@ -4818,7 +4816,6 @@ const saveWalk = (walk) => ({
 		...copyVars(walk.scope),
 		harvested: new Map(walk.scope.harvested),
 		emptyNames: [...walk.scope.emptyNames],
-		replaying: walk.scope.replaying === true,
 	},
 });
 
@@ -7140,8 +7137,7 @@ const isSureAssignment = ({ parsed, segIdx }, coprocRedefinable) =>
 	isSureMove(parsed, segIdx, { coprocRedefinable, ownRun: false });
 
 /** @param {Walk} walk @param {number} segIdx @param {{ ownRun: boolean }} how */
-const isSureWrite = ({ parsed, bindings, scope }, segIdx, { ownRun }) =>
-	scope.replaying === true ||
+const isSureWrite = ({ parsed, bindings }, segIdx, { ownRun }) =>
 	isSureMove(parsed, segIdx, {
 		coprocRedefinable: bindings.coprocRedefinable,
 		ownRun,
@@ -11199,10 +11195,10 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 	const floor = ownRun
 		? enclosing
 				.filter(
-					({ from, opener, body }) =>
-						opener === "(" ||
-						LOOP_OPENERS.has(opener) ||
-						(opener === "{" && isDefinedBody(parsed, from, body)),
+					(span) =>
+						span.opener === "(" ||
+						LOOP_OPENERS.has(span.opener) ||
+						(span.opener === "{" && isDefinedBody(parsed, groups, span)),
 				)
 				.reduce(
 					(/** @type {Compound | null} */ inner, span) =>
@@ -11214,12 +11210,13 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 					null,
 				)
 		: null;
-	return enclosing.every(({ from, to, opener, body }) => {
+	return enclosing.every((span) => {
+		const { from, to, opener } = span;
 		if (floor !== null && from <= floor.from && to >= floor.to) return true;
 		if (opener !== "{") return false;
 		const before = joinAt(parsed.joins, from);
 		return (
-			!isDefinedBody(parsed, from, body) &&
+			!isDefinedBody(parsed, groups, span) &&
 			!isInList(before) &&
 			joinAfter(parsed, to) !== JOIN.PIPE &&
 			!isListBackgroundedUnder(parsed, to, extglobOn)
@@ -11227,9 +11224,13 @@ function isEnclosedSureUnder(parsed, segIdx, extglobOn, ownRun) {
 	});
 }
 
-/** @param {Parsed} parsed @param {number} from @param {boolean} body */
-function isDefinedBody(parsed, from, body) {
+/**
+ * @param {Parsed} parsed @param {Compound[]} groups
+ * @param {Compound} span
+ */
+function isDefinedBody(parsed, groups, { from, to, body }) {
 	if (body) return true;
+	if (groups.some((g) => g.from === from && g.to > to)) return false;
 	const before = joinAt(parsed.joins, from);
 	if (before !== JOIN.NONE && before !== JOIN.AFTER_CLOSE) return false;
 	let prev = prevInList(parsed, from);

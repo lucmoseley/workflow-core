@@ -1,5 +1,5 @@
 const { parseJsonlRow } = require("./jsonl.js");
-const { inWindow, parseInstant } = require("./window-arg.mts");
+const { isInWindow, parseInstant } = require("./window-arg.mts");
 
 /** @typedef {import("./window-arg.mts").Window} Window */
 
@@ -67,10 +67,10 @@ function isDispatch(block) {
  * @param {Window|null} window
  * @returns {boolean}
  */
-function counted(dispatch, window) {
+function isCounted(dispatch, window) {
 	if (window === null) return true;
 	const ms = parseInstant(dispatch.timestamp);
-	return ms !== null && inWindow(window, ms);
+	return ms !== null && isInWindow(window, ms);
 }
 
 /**
@@ -82,7 +82,7 @@ function summarise(dispatches, window = null) {
 	let total = 0;
 	let compliant = 0;
 	for (const d of dispatches) {
-		if (!counted(d, window)) continue;
+		if (!isCounted(d, window)) continue;
 		total += 1;
 		if (isCompliant(d.prompt)) compliant += 1;
 	}
@@ -97,7 +97,7 @@ function summarise(dispatches, window = null) {
 function groupByDay(dispatches, window = null) {
 	const byDay = new Map();
 	for (const d of dispatches) {
-		if (!counted(d, window)) continue;
+		if (!isCounted(d, window)) continue;
 		if (typeof d.timestamp !== "string") continue;
 		const day = d.timestamp.slice(0, 10);
 		if (!byDay.has(day)) byDay.set(day, []);

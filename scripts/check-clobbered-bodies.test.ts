@@ -473,6 +473,26 @@ describe("scope", () => {
 		expect(all.out).toContain("CLOBBERED");
 	});
 
+	it("prints the window it read as UTC instants (#7554)", () => {
+		const r = run(["--since", "2d"], stubGh([OLD_CLOBBER]));
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			"edited from 2026-07-30T12:00:00.000Z to 2026-08-01T12:00:00.000Z, half-open.",
+		);
+		const json = runInProcess(SCRIPT, ["--json", "--since", "2d"], {
+			env: {
+				...process.env,
+				CLAUDE_PROJECT_DIR: hostRoot(),
+				WFC_NOW: NOW,
+				...stubGh([OLD_CLOBBER]).env,
+			},
+		});
+		expect(JSON.parse(json.stdout)).toMatchObject({
+			window: "2026-07-30T12:00:00.000Z",
+			until: "2026-08-01T12:00:00.000Z",
+		});
+	});
+
 	it("closes the --since window as the injected clock, not real time, moves past it", () => {
 		const farFuture = run([], stubGh([CLOBBER]), {
 			WFC_NOW: "2027-01-01T00:00:00Z",
