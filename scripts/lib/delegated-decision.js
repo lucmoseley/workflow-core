@@ -5,7 +5,7 @@ const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
 const { MARKERS_REL, markersDir } = require("./marker-root.js");
-const { repoRoot } = require("./test-pass-marker.js");
+const { repoRoot } = require("./git.js");
 
 const LEDGER = "delegated-decisions.jsonl";
 

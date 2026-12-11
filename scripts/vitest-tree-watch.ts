@@ -1,5 +1,6 @@
 import { readAlreadyRedLines } from "./lib/already-red.js";
 import { caught } from "./lib/caught.js";
+import { repoRoot } from "./lib/git.js";
 import type { FileResult } from "./lib/pass-store.js";
 import { isRowlessRun, record as recordFileResults } from "./lib/pass-store.js";
 import { install, readAudits, remove } from "./lib/read-audit.js";
@@ -15,7 +16,6 @@ import {
 	markerFrom,
 	record,
 	recordFailure,
-	repoRoot,
 	storePath,
 } from "./lib/test-pass-marker.js";
 import { endOfRunTreeIdentity, format } from "./lib/tree-drift.js";

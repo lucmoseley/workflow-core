@@ -7,12 +7,12 @@ const {
 	gitBinary,
 	gitSpawnOptions,
 	GIT_TIMEOUT_MS,
+	repoRoot,
 } = require("./lib/git.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {
-	repoRoot,
 	FULL_CAUSES,
 	DEFAULT_SUITE,
 	recordFailure,

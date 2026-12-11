@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { repoRoot } from "./git.js";
 import { defineTemplate } from "./git-fixture.ts";
 import { listingId } from "./listing-id.js";
 import { markersDir } from "./marker-root.js";
@@ -26,7 +27,7 @@ import {
 	watched,
 } from "./pass-store-testkit.ts";
 import { present } from "./present-testkit.ts";
-import { EDGES_FILE, repoRoot } from "./test-pass-marker.js";
+import { EDGES_FILE } from "./test-pass-marker.js";
 
 const dirs: string[] = [];
 afterEach(() => {

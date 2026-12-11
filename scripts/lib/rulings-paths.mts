@@ -1,7 +1,7 @@
 import path from "node:path";
+import { repoRoot } from "./git.js";
 import { hostRoot } from "./host-root.js";
 import { markersDir } from "./marker-root.js";
-import { repoRoot } from "./test-pass-marker.js";
 
 const OWED_PREFIX = ".ruling-owed-";
 export const REGISTER_REL = ".claude/rulings/register.jsonl";

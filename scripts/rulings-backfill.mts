@@ -7,6 +7,7 @@ import { now } from "./lib/clock.js";
 import { readLedger } from "./lib/delegated-decision.js";
 import { readText } from "./lib/file-read.js";
 import { ghApiSlurp, ghIssueListAll, ghJson, parseErrLine } from "./lib/gh.js";
+import { repoRoot } from "./lib/git.js";
 import { hostRoot, worktreeRoot } from "./lib/host-root.js";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { asObject, objectsIn, stringOrEmpty } from "./lib/json-shape.mts";
@@ -49,7 +50,6 @@ import {
 	writeTexts,
 } from "./lib/rulings-write.mts";
 import { scriptPath } from "./lib/script-path.js";
-import { repoRoot } from "./lib/test-pass-marker.js";
 import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("rulings-backfill.mts");
