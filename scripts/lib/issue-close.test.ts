@@ -133,7 +133,8 @@ const run = (command: string, setup: Gh, ports: Record<string, unknown> = {}) =>
 			vars: { ...process.env },
 			isDir: (p: string) =>
 				fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false,
-			log: (what: string) => faults.push(what),
+			log: (what: string, detail?: string) =>
+				faults.push(detail === undefined ? what : `${what}: ${detail}`),
 			gh: ghPort(setup),
 			now: () => clock,
 			tree: treeAt(shared),
@@ -1179,33 +1180,19 @@ describe("the census rows it reads", () => {
 		expect(faults).toEqual([]);
 	});
 
-	it("fails open, recorded, where the census read faults", () => {
-		reword();
-		fs.writeFileSync(
-			path.join(shared, "scripts/instruction-surface-anchors.json"),
-			"{ not json",
-		);
-		git("commit", "-qam", "Break the anchors");
-		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		expect(verdict("gh issue close 12", lined)).toBe("allow");
-		expect(faults).toHaveLength(1);
-		expect(faults[0]).toMatch(
-			/^the census reader gave no verdict on #12 — census rows unchecked: .*JSON/,
-		);
-	});
-
 	it.each([
-		["[]", "scripts/instruction-surface-anchors.json is not a JSON object"],
+		["{ not json", /: .*JSON/],
+		["[]", ": scripts/instruction-surface-anchors.json is not a JSON object"],
 		[
 			'{"guards": []}',
-			"scripts/instruction-surface-anchors.json's guards is not a JSON object",
+			": scripts/instruction-surface-anchors.json's guards is not a JSON object",
 		],
 		[
 			'{"guards": {"scripts/lib/x.js": {}}}',
-			"scripts/instruction-surface-anchors.json gives scripts/lib/x.js no digest",
+			": scripts/instruction-surface-anchors.json gives scripts/lib/x.js no digest",
 		],
 	])(
-		"fails open, logging the parse failure, over the malformed anchors %s (#7404)",
+		"fails open, logging the read's failure, over the committed anchors %s (#7404)",
 		(anchors, why) => {
 			reword();
 			fs.writeFileSync(
@@ -1215,9 +1202,13 @@ describe("the census rows it reads", () => {
 			git("commit", "-qam", "Malform the anchors");
 			git("update-ref", "refs/remotes/origin/main", "HEAD");
 			expect(verdict("gh issue close 12", lined)).toBe("allow");
-			expect(faults).toEqual([
-				`the census reader gave no verdict on #12 — census rows unchecked: ${why}`,
-			]);
+			const prefix =
+				"the census reader gave no verdict on #12 — census rows unchecked";
+			expect(faults).toHaveLength(1);
+			expect(faults[0]?.startsWith(prefix)).toBe(true);
+			const tail = faults[0]?.slice(prefix.length);
+			if (typeof why === "string") expect(tail).toBe(why);
+			else expect(tail).toMatch(why);
 		},
 	);
 

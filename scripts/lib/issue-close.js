@@ -623,13 +623,14 @@ function judgeRefusalRule(run, close, rule) {
 		);
 		return;
 	}
-	/** @param {string} [why] */
+	/** @param {string} why */
 	const noVerdict = (why) =>
 		run.ctx.log(
-			`${rule.reader} gave no verdict on ${at} — ${rule.unchecked}${why ? `: ${why}` : ""}`,
+			`${rule.reader} gave no verdict on ${at} — ${rule.unchecked}`,
+			why,
 		);
 	const n = Number(close.issue);
-	if (n < 1) return noVerdict();
+	if (n < 1) return noVerdict(`${close.issue} is no issue number`);
 	const said = `${close.comment}\n\n${newest}`;
 	if (rule.hasLine(said)) return;
 	const unread = () =>
