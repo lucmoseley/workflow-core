@@ -11,6 +11,7 @@ const { readJobDir } = require("./lib/job-paths.js");
 
 const { parse, exitWith, CliExit } = require("./lib/cli-args");
 const { gh: ghRun, ghDefaultRepo } = require("./lib/gh");
+const { foldPostedText } = require("./lib/script-path.js");
 const {
 	gateRuleHandover,
 	isNewlyGated,
@@ -536,12 +537,14 @@ function editIssueBody({
 			`attempts must be a positive whole number: ${attempts}`,
 		);
 
+	/** @param {string} body */
+	const asPosted = (body) => foldPostedText(transform(body));
 	const run = () => {
 		const before = fetchBody(issue, repo);
 		let current = before;
 
-		const once = transform(current);
-		const twice = transform(once);
+		const once = asPosted(current);
+		const twice = asPosted(once);
 		if (once !== twice)
 			throw new CallerError(
 				"transform is not idempotent — applying it twice differs from once, " +
@@ -565,7 +568,7 @@ function editIssueBody({
 		for (let n = 1; n <= attempts; n++) {
 			writeBody(issue, repo, desired);
 			current = fetchBody(issue, repo);
-			const reapplied = transform(current);
+			const reapplied = asPosted(current);
 			if (reapplied === current)
 				return { changed: true, attempts: n, body: current, before, base };
 			desired = reapplied;
@@ -687,8 +690,9 @@ function parseArgs(argv) {
  * @returns {string}
  */
 const readTextOf = (o) => {
-	if (o.text !== undefined) return o.text;
-	if (o.file !== undefined) return fs.readFileSync(o.file, "utf8");
+	if (o.text !== undefined) return foldPostedText(o.text);
+	if (o.file !== undefined)
+		return foldPostedText(fs.readFileSync(o.file, "utf8"));
 	throw new CallerError("need --text or --file");
 };
 
@@ -722,11 +726,12 @@ function buildTransform(o) {
 /**
  * @param {number|string} issue
  * @param {string|undefined} repo
- * @param {string} next
+ * @param {string} given
  * @param {boolean} [dryRun]
  * @returns {number}
  */
-function replaceWhole(issue, repo, next, dryRun = false) {
+function replaceWhole(issue, repo, given, dryRun = false) {
+	const next = foldPostedText(given);
 	const run = () => {
 		const before = fetchBody(issue, repo);
 		refuseGateFaults(before, next, repo, issue);
