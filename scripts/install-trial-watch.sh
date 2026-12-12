@@ -40,6 +40,7 @@ done
 
 SYSTEMCTL="${WFC_SYSTEMCTL:-systemctl}"
 mkdir -p "$unit_dir"
+# guess, #7839
 cat >"$unit_dir/trial-watch.service" <<UNIT
 [Unit]
 Description=memoryPageSize trial early-stop check (workflow-core#7839)

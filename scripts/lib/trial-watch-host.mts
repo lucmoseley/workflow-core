@@ -9,9 +9,11 @@ import { ghJson } from "./gh.js";
 import { asObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { diagDir, postComment, readFlagged } from "./pfn-scan-host.js";
-import type { Ports, PowerEvent, ScannedDump } from "./trial-watch.mts";
+import { requiredGroup } from "./regex-group.mts";
+import type { LiveDump, Ports } from "./trial-watch.mts";
 import { READ_ISSUE } from "./trial-watch.mts";
-import { wevtutilBin } from "./windows-host.js";
+import { parseInstant } from "./window-arg.mts";
+import { readKernelPowerResets } from "./windows-host.js";
 import {
 	isWindowsFresh,
 	minuteLogPath,
@@ -20,14 +22,11 @@ import {
 import { requireKey } from "./workflow-core-config.js";
 import { writeFd } from "./write-fd.js";
 
-// guess: a minute line runs ~1 KB, so 7 days is ~10 MB; 3x headroom, #7839
+// guess, #7839
 const MEMORY_TAIL_BYTES = 32 * 1024 * 1024;
-// guess: wevtutil answers in 0.12 s, 3.9 s on a degraded bridge (#4081); #7839
-const WEVTUTIL_TIMEOUT_MS = 30_000;
-// guess: systemctl and rm, #7839
+// guess, #7839
 const REMOVE_TIMEOUT_MS = 60_000;
-const SCAN_NAME =
-	/^watch-(\d\d)(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.dmp\.pfnscan\.json$/;
+const DUMP_STEM = /^watch-(\d\d)(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.dmp/;
 
 const trialDir = () => process.env.WFC_TRIAL_DIR || "/mnt/c/diag/7744";
 const windowsRoot = () => process.env.WFC_WINDOWS_ROOT || "/mnt/c";
@@ -39,15 +38,15 @@ function readOrEmpty(file: string): string {
 	return r.state === "read" ? r.data : "";
 }
 
-function trialStart(): number | null {
+function readTrialStart(): number | null {
 	const text = readOrEmpty(path.join(trialDir(), "trial-start.txt")).trim();
 	if (text === "") return null;
-	const ms = Date.parse(text);
-	if (Number.isNaN(ms)) throw new Error(`trial-start.txt reads '${text}'`);
+	const ms = parseInstant(text);
+	if (ms === null) throw new Error(`trial-start.txt reads '${text}'`);
 	return ms;
 }
 
-function dumpsIn(dir: string): string[] {
+function listDumpsIn(dir: string): string[] {
 	if (!fs.existsSync(dir)) return [];
 	return fs
 		.readdirSync(dir)
@@ -55,69 +54,49 @@ function dumpsIn(dir: string): string[] {
 		.map((n) => path.join(dir, n));
 }
 
-function crashDumps(): { path: string; at: number }[] {
+function listCrashDumps(): { path: string; at: number }[] {
 	const win = path.join(windowsRoot(), "Windows");
+	const memory = path.join(win, "MEMORY.DMP");
 	const files = [
-		...dumpsIn(
+		...listDumpsIn(
 			path.join(windowsRoot(), "Users", os.userInfo().username, "crashdumps"),
 		),
-		...dumpsIn(path.join(win, "Minidump")),
-		...(fs.existsSync(path.join(win, "MEMORY.DMP"))
-			? [path.join(win, "MEMORY.DMP")]
-			: []),
+		...listDumpsIn(path.join(win, "Minidump")),
+		...(fs.existsSync(memory) ? [memory] : []),
 	];
 	return files.map((f) => ({ path: f, at: fs.statSync(f).mtimeMs }));
 }
 
-function powerEvents(since: number): PowerEvent[] {
-	const query = `*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=41 or EventID=142) and TimeCreated[@SystemTime>='${new Date(since).toISOString()}']]]`;
-	const r = spawnRaw(wevtutilBin(), ["qe", "System", `/q:${query}`, "/f:xml"], {
-		timeout: WEVTUTIL_TIMEOUT_MS,
-		killSignal: "SIGKILL",
-	});
-	if (r.error) throw new Error(`wevtutil: ${r.error.message}`);
-	if (r.status !== 0)
-		throw new Error(`wevtutil exited ${r.status}: ${r.stderr.trim()}`);
-	return r.stdout.split("</Event>").flatMap((ev): PowerEvent[] => {
-		const id = Number(/<EventID>(\d+)<\/EventID>/.exec(ev)?.[1]);
-		const at = Date.parse(/SystemTime='([^']+)'/.exec(ev)?.[1] ?? "");
-		if ((id !== 41 && id !== 142) || Number.isNaN(at)) return [];
-		const field = id === 41 ? "BugcheckCode" : "ResetReasonMask";
-		const value = new RegExp(`Name='${field}'>([^<]*)<`).exec(ev)?.[1];
-		return [{ id, at, detail: `${field} ${value ?? "unread"}` }];
-	});
+function stampOf(m: RegExpExecArray): number {
+	const g = (n: number) => Number(requiredGroup(m, n, DUMP_STEM));
+	return new Date(2000 + g(1), g(2) - 1, g(3), g(4), g(5), g(6)).getTime();
 }
 
-function scannedDumps(): ScannedDump[] {
+function listLiveDumps(): LiveDump[] {
 	const dir = path.join(diagDir(), "dumps");
 	if (!fs.existsSync(dir)) return [];
-	return fs.readdirSync(dir).flatMap((n): ScannedDump[] => {
-		const m = SCAN_NAME.exec(n);
-		const flagged = m ? readFlagged(path.join(dir, n)) : null;
-		if (!m || flagged === null) return [];
-		const [yy, mo, dd, hh, mi, ss] = m.slice(1).map(Number);
-		const at = new Date(
-			2000 + (yy ?? 0),
-			(mo ?? 1) - 1,
-			dd,
-			hh,
-			mi,
-			ss,
-		).getTime();
-		return [{ name: n.slice(0, -".pfnscan.json".length), at, flagged }];
-	});
+	const byStem = new Map<string, number>();
+	for (const n of fs.readdirSync(dir)) {
+		const m = DUMP_STEM.exec(n);
+		if (m) byStem.set(m[0], stampOf(m));
+	}
+	return [...byStem].map(([name, at]) => ({
+		name,
+		at,
+		flagged: readFlagged(path.join(dir, `${name}.pfnscan.json`)),
+	}));
 }
 
-function memoryReadings(since: number): number[] {
+function readWindowsAvailMb(since: number): number[] {
 	const file = minuteLogPath();
 	const tail = readTail(file, MEMORY_TAIL_BYTES);
 	if (tail.state === "absent") throw new Error(`${file} is absent`);
 	if (tail.state === "unreadable") throw new Error(`${file}: ${tail.message}`);
 	const rows = parseJsonl(tail.data.text).rows;
 	const first = Date.parse(String(rows[0]?.ts));
-	if (tail.data.partial && first > since)
+	if (tail.data.partial && !(first <= since))
 		throw new Error(
-			`${file}'s last ${MEMORY_TAIL_BYTES} bytes start after the 7-day window`,
+			`${file}'s last ${MEMORY_TAIL_BYTES} bytes do not reach back to the window's start`,
 		);
 	return rows.flatMap((row) => {
 		const reading = windowsReadingOf(row);
@@ -154,12 +133,12 @@ function removeSelf(): string | null {
 
 export const ports: Ports = {
 	now,
-	trialStart,
+	readTrialStart,
 	readIssueState,
-	crashDumps,
-	powerEvents,
-	scannedDumps,
-	memoryReadings,
+	listCrashDumps,
+	readPowerEvents: readKernelPowerResets,
+	listLiveDumps,
+	readWindowsAvailMb,
 	lastRecords: () => readOrEmpty(watchLog()).split("\n").filter(Boolean),
 	record: (line) => fs.appendFileSync(watchLog(), `${line}\n`),
 	post: (body) => {
