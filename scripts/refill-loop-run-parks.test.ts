@@ -184,7 +184,7 @@ describe("a parked launch (#2699)", () => {
 			parkedAMinuteAgo();
 			fs.mkdirSync(transcript());
 			fakeClaude([LISTED]);
-			const r = await oneTick();
+			const r = await twoTicks();
 			expect(r.status).toBe(0);
 			expect(readLines(at("gh-calls"))).not.toContain(Unlabel);
 			expect(r.stdout).toContain("transcript unread for s-job7");
