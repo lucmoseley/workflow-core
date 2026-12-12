@@ -22,7 +22,7 @@ const SMALL_COMMAND_BYTES = 3000;
 const MIN_FILL = 0.99;
 // guess, #6688
 const RUNS = 2;
-// measured CI worst work 13.9 s, doubled, #7847
+// measured CI worst work 13.9 s, doubled as a guess, #7847
 const FOURFOLD_HANG_MS = 30_000;
 
 describe("measureStages", () => {
