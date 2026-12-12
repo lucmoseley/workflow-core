@@ -241,22 +241,26 @@ function buildConfirm(flags: Flags, faults: string[]): Plan {
 
 interface Commit {
 	root: string;
-	n: number;
-	w: Written;
+	issue: number;
+	written: Written;
 	what: string;
 	ledgered: boolean;
 }
 
-function commit({ root, n, w, what, ledgered }: Commit): void {
-	const subject = `Record ${what} in the rulings register (#${n})`;
+function commit({ root, issue, written, what, ledgered }: Commit): void {
+	const subject = `Record ${what} in the rulings register (#${issue})`;
 	const paths = ledgered ? [...REGISTER_PATHS, PAID_REL] : REGISTER_PATHS;
 	const done = commitRulings(root, subject, paths);
 	if (!done.ok)
 		io.fail(
-			halfDone(`the register (${w.ids.join(", ") || what})`, done, `#${n}`),
+			halfDone(
+				`the register (${written.ids.join(", ") || what})`,
+				done,
+				`#${issue}`,
+			),
 			1,
 		);
-	io.out(`Committed: ${subject}. ${landHint(n)}\n`);
+	io.out(`Committed: ${subject}. ${landHint(issue)}\n`);
 }
 
 function citers(repo: string, old: string): number[] {
@@ -427,14 +431,9 @@ interface OwedPayment {
 	sid: string;
 	want: Want;
 	debt: Debt;
-	ledgered: boolean;
 }
 
-function owedFor(
-	flags: Flags,
-	mustPay: boolean,
-	why: string,
-): OwedPayment | null {
+function owedFor(flags: Flags, mustPay: boolean): OwedPayment | null {
 	const sid = fromEnv();
 	const want = flags["--delegated"] === undefined ? wantOf(flags) : null;
 	if (!sid || !want) {
@@ -453,11 +452,10 @@ function owedFor(
 		io.out(`Note: this write paid no owed entry (${owed.why}).\n`);
 		return null;
 	}
-	const ledgered = ledgerPayment(owed.paid, want, why, sid);
-	return { sid, want, debt: owed.paid, ledgered };
+	return { sid, want, debt: owed.debt };
 }
 
-function ledgerPayment(debt: Debt, want: Want, why: string, sid: string) {
+function ledgerPayment({ debt, want, sid }: OwedPayment, why: string) {
 	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
 	if (ask) recordPaid({ source: askSource(ask), why, session: sid });
 	const whole =
@@ -484,9 +482,9 @@ function runNone(flags: Flags, issue: number): number {
 	const none = text(flags, "--none");
 	if (!none)
 		io.fail("--none says why the answer rules nothing. Nothing written.", 2);
-	const owed = owedFor(flags, true, none);
+	const owed = owedFor(flags, true);
 	if (owed) {
-		if (owed.ledgered) commitPaid(issue);
+		if (ledgerPayment(owed, none)) commitPaid(issue);
 		payDebt(owed.sid, owed.want);
 		io.out(`Paid: ${describeDebt(owed.debt)} — it rules nothing: ${none}\n`);
 	}
@@ -552,13 +550,13 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 		? `confirmation of ${[...(built.plan.confirm ?? []), ...(built.plan.reject ?? [])].join(", ")}`
 		: written.ids.join(", ");
 	io.out(report(built, written, confirming));
-	const owed = owedFor(flags, false, what);
+	const owed = owedFor(flags, false);
 	commit({
 		root,
-		n: issue,
-		w: written,
+		issue,
+		written,
 		what,
-		ledgered: owed?.ledgered ?? false,
+		ledgered: owed !== null && ledgerPayment(owed, what),
 	});
 	followThrough({ flags, issue, root, written });
 	if (owed) {
