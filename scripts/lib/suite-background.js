@@ -799,7 +799,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 		const inherited = cmd.nest?.script.by.fallback ?? null;
 		if (commandFallback(parsed, cmd.segIdx, inherited) !== null) return true;
 		const detaches =
-			backgroundPlaces(parsed, chainAt(parsed, cmd.segIdx).head).length > 0 ||
+			backgroundPlaces(parsed, chainAt(parsed, cmd.segIdx).from).length > 0 ||
 			run.typedWrappers.some((took) =>
 				isDetacherWord(wrapperHead(cmd, took), DETACHERS),
 			);

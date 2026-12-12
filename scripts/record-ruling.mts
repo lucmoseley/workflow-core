@@ -29,12 +29,14 @@ import {
 import { reserveIds } from "./lib/rulings-mint.mts";
 import {
 	addDebt,
+	askSource,
 	type Debt,
 	delegatedSource,
 	describeDebt,
 	findDebt,
 	owedDebt,
 	payDebt,
+	questionsLeft,
 	readOwed,
 	recordPaid,
 	type Want,
@@ -451,15 +453,17 @@ function owedFor(
 		io.out(`Note: this write paid no owed entry (${owed.why}).\n`);
 		return null;
 	}
-	const ledgered = owed.paid.cause === "github" && "question" in want;
-	if (ledgered)
-		recordPaid({
-			source: owed.paid.source,
-			question: want.question,
-			why,
-			session: sid,
-		});
+	const ledgered = ledgerPayment(owed.paid, want, why, sid);
 	return { sid, want, debt: owed.paid, ledgered };
+}
+
+function ledgerPayment(debt: Debt, want: Want, why: string, sid: string) {
+	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
+	if (ask) recordPaid({ source: askSource(ask), why, session: sid });
+	const whole =
+		debt.cause === "github" && questionsLeft(debt, want).length === 0;
+	if (whole) recordPaid({ source: debt.source, why, session: sid });
+	return ask !== undefined || whole;
 }
 
 const landHint = (n: number) =>

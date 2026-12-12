@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 import {
 	addDebt,
+	askSource,
 	delegatedSource,
 	githubDebt,
 	lastReply,
@@ -198,6 +199,7 @@ describe("a round answered on GitHub alone", () => {
 			cause: "github",
 			source: buildComment(1, "").html_url,
 			questions: ["1", "2"],
+			asks: roundDebt(ROUND)?.asks,
 		});
 	});
 
@@ -227,13 +229,13 @@ describe("a round answered on GitHub alone", () => {
 			"an unanswered round",
 			[buildComment(1, "x"), buildComment(2, ROUND)],
 			empty,
-			new Map(),
+			new Map<string, string>(),
 		],
 		[
 			"no round at all",
 			[buildComment(1, "x"), buildComment(2, "y")],
 			empty,
-			new Map(),
+			new Map<string, string>(),
 		],
 		[
 			"a round the register cites by link",
@@ -246,7 +248,7 @@ describe("a round answered on GitHub alone", () => {
 				],
 				{},
 			),
-			new Map(),
+			new Map<string, string>(),
 		],
 		[
 			"a round the register cites by issue since that day",
@@ -255,30 +257,71 @@ describe("a round answered on GitHub alone", () => {
 				[buildEntry("R1", { source: "acme/w#9 Q1 (A)", date: "2026-12-02" })],
 				{},
 			),
-			new Map(),
+			new Map<string, string>(),
 		],
 		[
 			"a round confirming an entry since confirmed",
 			[buildComment(1, `${ROUND}\nConfirms R9-1.`), buildComment(2, "A")],
 			buildRegister([buildEntry("R9-1", { source: "acme/w#9 Q1 (A)" })], {}),
-			new Map(),
+			new Map<string, string>(),
 		],
 		[
 			"a round paid with --none",
 			[buildComment(1, ROUND), buildComment(2, "A")],
 			empty,
-			new Map([[buildComment(1, "").html_url, new Set(["1", "2"])]]),
+			new Map([[buildComment(1, "").html_url, "2026-12-02T09:00:00.000Z"]]),
 		],
 	])("owes nothing for %s", (_, comments, reg, paid) => {
 		expect(githubDebt(9, comments, reg, paid)).toBeNull();
 	});
 
-	it("owes only the questions of a round no payment covers yet (#7855)", () => {
-		const paid = new Map([[buildComment(1, "").html_url, new Set(["1"])]]);
+	const asksPaid = (
+		reply: string,
+		qs: string[],
+		at = "2026-12-01T10:05:00.000Z",
+	) =>
+		new Map(qs.map((q) => [askSource(roundDebt(reply)?.asks?.[q] ?? ""), at]));
+	const posted = `Posted here too.\n\n${ROUND.replace("Findings.", "").replaceAll("❓ **", "❓**").replace(" — Key shape", " - key Shape")}`;
+
+	it.each([
+		["after it was posted", "2026-12-01T10:05:00.000Z"],
+		[
+			"just before it, by this machine's lagging clock",
+			"2026-12-01T09:58:00.000Z",
+		],
+	])(
+		"owes nothing for a round answered in chat whose every question was paid %s (#7854)",
+		(_, at) => {
+			expect(
+				githubDebt(
+					9,
+					[buildComment(1, posted), buildComment(2, "A")],
+					empty,
+					asksPaid(ROUND, ["1", "2"], at),
+				),
+			).toBeNull();
+		},
+	);
+
+	it.each([
+		["only some of its questions were paid", asksPaid(ROUND, ["1"])],
+		[
+			"another round's questions were paid",
+			asksPaid("❓ **Q1** — Other?\n\n❓ **Q2** — Else?", ["1", "2"]),
+		],
+		[
+			"its questions were paid before it was posted, past the clock allowance",
+			asksPaid(ROUND, ["1", "2"], "2026-12-01T09:50:00.000Z"),
+		],
+	])("still owes a round where %s", (_, paid) => {
 		expect(
-			githubDebt(9, [buildComment(1, ROUND), buildComment(2, "A")], empty, paid)
-				?.questions,
-		).toEqual(["2"]);
+			githubDebt(
+				9,
+				[buildComment(1, posted), buildComment(2, "A")],
+				empty,
+				paid,
+			),
+		).not.toBeNull();
 	});
 });
 

@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { addDebt, paidQuestions, readOwed } from "./lib/rulings-owed.mts";
+import {
+	addDebt,
+	askSource,
+	paidAt,
+	readOwed,
+	roundDebt,
+} from "./lib/rulings-owed.mts";
 import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "record-ruling.mts");
@@ -200,13 +206,40 @@ describe("writing an answered question (#7737)", () => {
 		expect(run([...RULING, "--question", "1"]).status).toBe(0);
 		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
 		expect(lastCommit()).toContain(".claude/rulings/register.jsonl");
-		expect(paidQuestions(dir)).toEqual(new Map([[url, new Set(["1"])]]));
+		expect([...paidAt(dir).keys()]).toEqual([url]);
 	});
 
 	it("pays the owed question it records, leaving the others owed", () => {
 		addDebt("s1", { cause: "round", source: "r", questions: ["1", "2"] }, dir);
 		expect(run([...RULING, "--question", "1"]).status).toBe(0);
 		expect(readOwed("s1", dir)[0]?.questions).toEqual(["2"]);
+	});
+});
+
+const askedRound = () => {
+	const debt = roundDebt("❓ **Q1** — Clip?\n\n❓ **Q2** — Voice?");
+	if (!debt) throw new Error("no round");
+	addDebt("s1", debt, dir);
+	return debt.asks ?? {};
+};
+
+describe("leaving a record a GitHub copy of the round can find (#7854)", () => {
+	it("records each question paid, by its ask, for --none and for a write", () => {
+		const asks = askedRound();
+		expect(run(["--question", "1", "--none", "asked back"]).status).toBe(0);
+		expect([...paidAt(dir).keys()]).toEqual([askSource(asks["1"] ?? "")]);
+		expect(run([...RULING, "--question", "2"]).status).toBe(0);
+		expect([...paidAt(dir).keys()]).toEqual([
+			askSource(asks["1"] ?? ""),
+			askSource(asks["2"] ?? ""),
+		]);
+	});
+
+	it("records the question a confirmation answers", () => {
+		seed([buildEntry("R1", { confirmed: false })]);
+		const asks = askedRound();
+		expect(run(["--question", "2", "--confirm", "R1"]).status).toBe(0);
+		expect([...paidAt(dir).keys()]).toEqual([askSource(asks["2"] ?? "")]);
 	});
 });
 
@@ -246,7 +279,7 @@ describe("paying with --none", () => {
 			"Committed: Record that #12's round rules nothing (#12)",
 		);
 		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
-		expect(paidQuestions(dir)).toEqual(new Map([[url, new Set(["1"])]]));
+		expect([...paidAt(dir).keys()]).toEqual([url]);
 	});
 
 	it("leaves the round owed where the payment's commit fails, so a rerun pays it (#7855)", () => {

@@ -18,6 +18,7 @@ export interface Debt {
 	cause: Cause;
 	source: string;
 	questions: string[];
+	asks?: Record<string, string>;
 	at: string;
 }
 
@@ -26,6 +27,9 @@ const isDebt = (v: unknown): v is Debt =>
 	CAUSES.includes(v.cause as Cause) &&
 	typeof v.source === "string" &&
 	isStrings(v.questions) &&
+	(v.asks === undefined ||
+		(isObject(v.asks) &&
+			Object.values(v.asks).every((a) => typeof a === "string"))) &&
 	typeof v.at === "string";
 
 export function readOwed(sessionId: string, root?: string): Debt[] {
@@ -105,12 +109,14 @@ export function owedDebt(
 		: { paid: debt };
 }
 
+export const questionsLeft = (debt: Debt, want: Want) =>
+	"question" in want ? debt.questions.filter((q) => q !== want.question) : [];
+
 export function payDebt(sessionId: string, want: Want, root?: string): Payment {
 	const owed = owedDebt(sessionId, want, root);
 	if ("why" in owed) return owed;
 	const debt = owed.paid;
-	const left =
-		"question" in want ? debt.questions.filter((q) => q !== want.question) : [];
+	const left = questionsLeft(debt, want);
 	const rest = readOwed(sessionId, root).filter(
 		(d) => d.source !== debt.source,
 	);
@@ -138,10 +144,9 @@ const describeDebts = (debts: readonly Debt[]) =>
 const paidFile = (root?: string) => path.join(root ?? worktreeRoot(), PAID_REL);
 
 export function recordPaid(
-	row: { source: string; question: string; why: string; session: string },
+	row: { source: string; why: string; session: string | null },
 	root?: string,
 ) {
-	if (paidQuestions(root).get(row.source)?.has(row.question)) return;
 	fs.mkdirSync(path.dirname(paidFile(root)), { recursive: true });
 	fs.appendFileSync(
 		paidFile(root),
@@ -149,14 +154,17 @@ export function recordPaid(
 	);
 }
 
-export type PaidQuestions = ReadonlyMap<string, ReadonlySet<string>>;
+export const askSource = (ask: string) => `ask ${ask}`;
 
-export function paidQuestions(root?: string): PaidQuestions {
-	const paid = new Map<string, Set<string>>();
-	for (const r of readJsonl(paidFile(root))?.rows ?? [])
-		if (typeof r.source === "string" && typeof r.question === "string")
-			paid.set(r.source, (paid.get(r.source) ?? new Set()).add(r.question));
-	return paid;
+export function paidAt(root?: string): Map<string, string> {
+	const read = readJsonl(paidFile(root));
+	return new Map(
+		(read?.rows ?? []).flatMap((r: Record<string, unknown>) =>
+			typeof r.source === "string" && typeof r.at === "string"
+				? [[r.source, r.at] as const]
+				: [],
+		),
+	);
 }
 
 const textOf = (rec: Record<string, unknown>): string[] => {
@@ -183,13 +191,30 @@ export function lastReply(transcript: string): string {
 	return parts.join("\n");
 }
 
+type Block = ReturnType<typeof splitQuestions>[number];
+
+// #7854
+const CLOCK_SKEW_MS = 5 * 60_000;
+
+const DASHES = /[\u2010-\u2015-]/g;
+
+const askOf = (b: Block) =>
+	digestOf(
+		(b.lines[0] ?? "").replace(DASHES, "-").replace(/\s+/g, "").toLowerCase(),
+	);
+
+const asksOf = (blocks: readonly Block[]) =>
+	Object.fromEntries(blocks.map((b) => [b.number, askOf(b)]));
+
 export function roundDebt(reply: string): Omit<Debt, "at"> | null {
-	const questions = splitQuestions(reply).map((b) => b.number);
+	const blocks = splitQuestions(reply);
+	const questions = blocks.map((b) => b.number);
 	if (questions.length === 0) return null;
 	return {
 		cause: "round",
 		source: `round ${digestOf(reply)}: ${questionList(questions)}`,
 		questions,
+		asks: asksOf(blocks),
 	};
 }
 
@@ -254,7 +279,7 @@ export function githubDebt(
 	n: number,
 	comments: readonly IssueComment[],
 	reg: Register,
-	paid: PaidQuestions,
+	paid: ReadonlyMap<string, string>,
 ): Omit<Debt, "at"> | null {
 	const at = comments.findLastIndex((c) => hasRoundMarker(c.body));
 	const round = comments[at];
@@ -267,10 +292,18 @@ export function githubDebt(
 			(e.source.includes(round.html_url) ||
 				(cites.test(e.source) && e.date >= day)),
 	);
-	const settled = paid.get(round.html_url);
-	const questions = splitQuestions(round.body)
-		.map((b) => b.number)
-		.filter((q) => !settled?.has(q));
-	if (recorded || (settled && questions.length === 0)) return null;
-	return { cause: "github", source: round.html_url, questions };
+	const blocks = splitQuestions(round.body);
+	const posted = Date.parse(round.created_at) - CLOCK_SKEW_MS;
+	const paidSince = (source: string) =>
+		Date.parse(paid.get(source) ?? "") >= posted;
+	const settledByPayment =
+		paid.has(round.html_url) ||
+		(blocks.length > 0 && blocks.every((b) => paidSince(askSource(askOf(b)))));
+	if (recorded || settledByPayment) return null;
+	return {
+		cause: "github",
+		source: round.html_url,
+		questions: blocks.map((b) => b.number),
+		asks: asksOf(blocks),
+	};
 }

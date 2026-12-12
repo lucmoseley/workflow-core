@@ -16,7 +16,7 @@ export const flagList = (flags: Flags, name: string) =>
 export const bulleted = (lines: readonly string[]) =>
 	lines.map((l) => `  - ${l}`).join("\n");
 
-export interface Failed {
+interface Failed {
 	ok: false;
 	why: string;
 	paths: readonly string[];

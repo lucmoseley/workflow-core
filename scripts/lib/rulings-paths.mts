@@ -17,7 +17,7 @@ export const mintedId = (issue: number, k: number) =>
 	`${mintPrefix(issue)}${k}`;
 export const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function owedStore(root?: string): string {
+function owedStore(root?: string): string {
 	const host = root ?? hostRoot();
 	return markersDir(repoRoot(host) ?? host);
 }

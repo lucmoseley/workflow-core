@@ -86,7 +86,7 @@ function oweGithubAnswer(repo, n) {
 		n,
 		comments,
 		loadRegister(worktreeRoot()),
-		owed.paidQuestions(),
+		owed.paidAt(),
 	);
 	if (!debt) return;
 	owed.addDebt(sid, debt);
