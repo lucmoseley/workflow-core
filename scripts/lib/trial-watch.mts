@@ -12,7 +12,7 @@ const MEDIAN_FLOOR_MB = 1030;
 // guess, #7839
 const PAIR_MS = 60_000;
 
-export interface PowerEvent {
+interface PowerEvent {
 	id: 41 | 142;
 	at: number;
 	detail: string;
