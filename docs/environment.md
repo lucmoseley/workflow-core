@@ -32,11 +32,14 @@ guiApplications=false
 [experimental]
 autoMemoryReclaim=disabled
 sparseVhd=false
+memoryPageSize=medium
 [general]
 instanceIdleTimeout=-1
 ```
 
 `debugConsoleLogFile`: the guest kernel's console in a Windows file, the one record a VM freeze leaves where the journal cannot flush (#5041). It carries only messages above the console log level (`/proc/sys/kernel/printk`'s first field, 4), so warnings such as `page allocation failure` never reach it: read those from `journalctl -k` (#5091).
+
+`memoryPageSize=medium` (WSL 3.1.0 or later): the host backs guest RAM with 2 MiB pages, on trial against the PFN-entry writer until #7840 reads it (#7744). The guest's `/proc/cmdline` shows `page_reporting.page_reporting_order=9` while it is live. Undo: delete the line, then `wsl --shutdown`.
 
 `defaultVhdSize`: the virtual size `wsl --import` gives a new disk, set by `scripts/win-interop-watchdog/rebuild-disk.ps1`. A dynamic VHDX never grows past its virtual size, so dead space cannot grow `ext4.vhdx` past 224 GiB and fill C: (#5428). `check-wsl-disk.js` warns once the guest's `/` passes 85% of it; grow it with `wsl --shutdown`, then `wsl --manage Ubuntu --resize <N>GB`.
 
