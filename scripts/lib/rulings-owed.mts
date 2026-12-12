@@ -177,12 +177,15 @@ const textOf = (rec: Record<string, unknown>): string[] => {
 	);
 };
 
-export function lastReply(transcript: string): string {
+function* mainRowsNewestFirst(transcript: string) {
 	const { rows } = parseJsonl(transcript);
+	for (const rec of rows.reverse()) if (!rec.isSidechain) yield rec;
+}
+
+export function lastReply(transcript: string): string {
 	const parts: string[] = [];
 	let seen = false;
-	for (const rec of rows.reverse()) {
-		if (rec.isSidechain) continue;
+	for (const rec of mainRowsNewestFirst(transcript)) {
 		if (rec.type === "assistant") {
 			seen = true;
 			parts.unshift(...textOf(rec));
@@ -243,21 +246,20 @@ function pointedQuestions(reply: string): string[] {
 	return [...out];
 }
 
-// #7856
 function printedAsks(
 	transcript: string,
 	questions: readonly string[],
 ): Record<string, string> {
-	const asks: Record<string, string> = {};
-	const { rows } = parseJsonl(transcript);
-	for (const rec of rows.reverse()) {
-		if (rec.isSidechain || rec.type !== "assistant") continue;
-		for (const text of textOf(rec).reverse())
-			for (const b of splitQuestions(text).reverse())
-				if (questions.includes(b.number) && !(b.number in asks))
-					asks[b.number] = askOf(b);
+	for (const rec of mainRowsNewestFirst(transcript)) {
+		if (rec.type !== "assistant") continue;
+		for (const text of textOf(rec).reverse()) {
+			const blocks = splitQuestions(text).filter((b) =>
+				questions.includes(b.number),
+			);
+			if (blocks.length === questions.length) return asksOf(blocks);
+		}
 	}
-	return asks;
+	return {};
 }
 
 export function pointerDebt(

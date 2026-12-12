@@ -134,9 +134,22 @@ describe("a resumed reply that points at its round by number", () => {
 			}),
 			turn("assistant", reply),
 		);
-		expect(pointerDebt(reply, [], text)?.asks).toEqual({
-			"2": roundDebt(ROUND)?.asks?.["2"],
-		});
+		const ask = roundDebt(ROUND)?.asks?.["2"];
+		expect(ask).toBeDefined();
+		expect(pointerDebt(reply, [], text)?.asks).toStrictEqual({ "2": ask });
+	});
+
+	it("takes the asks from the newest round printing every pointed question", () => {
+		const reply = "needs input: Q1–Q2 above — waits on you: #9";
+		const text = transcript(
+			turn("assistant", ROUND),
+			turn("user", "later"),
+			turn("assistant", "❓ **Q2** — A newer, lone question?"),
+			turn("assistant", reply),
+		);
+		expect(pointerDebt(reply, [], text)?.asks).toStrictEqual(
+			roundDebt(ROUND)?.asks,
+		);
 	});
 
 	it.each([
