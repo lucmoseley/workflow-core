@@ -171,7 +171,14 @@ process.stdout.write(JSON.stringify({ ...${JSON.stringify(ADMISSION_VERDICT)}, s
 			"allowance.js",
 			"process.stdout.write(JSON.stringify({ cap: { launch: 1 } }));\n",
 		);
-		stub("reap-finished-sessions.js", "");
+		stub(
+			"reap-finished-sessions.js",
+			`const fs = require("node:fs");
+fs.appendFileSync(${JSON.stringify(at("tick-starts"))}, "tick\\n");
+const stopAt = Number(process.env.FAKE_STOP_AT_TICK);
+if (stopAt && fs.readFileSync(${JSON.stringify(at("tick-starts"))}, "utf8").split("\\n").filter(Boolean).length >= stopAt)
+	require(${JSON.stringify(path.join(scripts, "request-stop.js"))});\n`,
+		);
 		stub("check-gates.js", "");
 		stub(
 			"supervise-landing.js",
@@ -292,6 +299,13 @@ export const polled = (isDone: () => boolean, what: string) =>
 
 export const ticked = (n: number) =>
 	polled(() => readLines(at("ticks")).length >= n, `tick ${n}`);
+
+// #7846
+export const runTicks = (n: number, slots = 0, over: NodeJS.ProcessEnv = {}) =>
+	run(slots, {
+		FAKE_STOP_AT_TICK: String(readLines(at("tick-starts")).length + n),
+		...over,
+	});
 
 export const weekAt = (week: number) =>
 	fs.writeFileSync(
