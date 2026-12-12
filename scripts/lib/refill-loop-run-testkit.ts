@@ -301,7 +301,11 @@ export const ticked = (n: number) =>
 	polled(() => readLines(at("ticks")).length >= n, `tick ${n}`);
 
 // #7846
-export const runTicks = (n: number, slots = 0, over: NodeJS.ProcessEnv = {}) =>
+export const runTicks = (
+	n: number,
+	slots: number,
+	over: NodeJS.ProcessEnv = {},
+) =>
 	run(slots, {
 		FAKE_STOP_AT_TICK: String(readLines(at("tick-starts")).length + n),
 		...over,
