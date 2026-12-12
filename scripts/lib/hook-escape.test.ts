@@ -1070,7 +1070,7 @@ describe("an alias a same-shell script defines is judged where the alias is used
 			denial(`bash -c '. /dev/stdin <<<"$K"'\ng commit`, { log }),
 		).toBeNull();
 		expect(log).toHaveBeenCalledOnce();
-		expect(log.mock.calls[0]?.[1]).not.toBe("g commit");
+		expect(log).toHaveBeenCalledWith(expect.any(String), dollarBrace(""));
 	});
 
 	it.each(['. /dev/stdin <<<"$K"\ng commit', 'eval "$X"\ng commit'])(

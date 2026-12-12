@@ -4550,7 +4550,6 @@ function settleWord(word, scope, mode = "split") {
  */
 
 /**
- * #7783
  * @typedef {{ aliases: AliasBindings,
  *   bindAliases: (bindings: AliasBindings) => void }} SameShell
  */
