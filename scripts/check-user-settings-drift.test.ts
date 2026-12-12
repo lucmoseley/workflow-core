@@ -227,12 +227,25 @@ describe("machine copies of shipped files, against their repo sources (#5344)", 
 		expect(out).toContain("practice-guard.sh not compared");
 	});
 
-	it("reports the absent lib beside a hook that sources it", () => {
+	it("reports the absent lib beside a hook that sources it, naming the hook and the copy to make (#7777: a hook without its lib judges nothing)", () => {
 		writeCopy("hooks/practice-guard.sh", source("scripts/practice-guard.sh"));
 		const { status, out } = run({ theme: "dark" }, { theme: "dark" });
 		expect(status).toBe(1);
 		expect(out).toMatch(
 			/config-dir\.sh: .* is absent, so practice-guard\.sh judges nothing: copy scripts\/lib\/config-dir\.sh there/,
+		);
+	});
+
+	it("names both hooks where both are installed without the lib", () => {
+		writeCopy(
+			"hooks/browser-profile-guard.sh",
+			source("scripts/browser-profile-guard.sh"),
+		);
+		writeCopy("hooks/practice-guard.sh", source("scripts/practice-guard.sh"));
+		const { status, out } = run({ theme: "dark" }, { theme: "dark" });
+		expect(status).toBe(1);
+		expect(out).toContain(
+			"so browser-profile-guard.sh and practice-guard.sh judge nothing",
 		);
 	});
 

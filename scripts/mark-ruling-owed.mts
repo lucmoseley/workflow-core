@@ -6,7 +6,13 @@ import { readText } from "./lib/file-read.js";
 import { isFounderTyping } from "./lib/founder-typing.js";
 import { readPayload, transcriptPath } from "./lib/hook-message.js";
 import { hostRoot } from "./lib/host-root.js";
-import { addDebt, lastReply, roundDebt } from "./lib/rulings-owed.mts";
+import {
+	addDebt,
+	lastReply,
+	pointerDebt,
+	readOwed,
+	roundDebt,
+} from "./lib/rulings-owed.mts";
 import { fromPayload } from "./lib/session-id.js";
 import { guardDisabled } from "./lib/workflow-core-config.js";
 
@@ -23,7 +29,8 @@ function main(): void {
 	if (transcript.state === "unreadable")
 		logFailOpen("transcript unreadable", new Error(transcript.message));
 	if (transcript.state !== "read") return;
-	const debt = roundDebt(lastReply(transcript.data));
+	const reply = lastReply(transcript.data);
+	const debt = roundDebt(reply) ?? pointerDebt(reply, readOwed(sid));
 	if (debt) addDebt(sid, debt);
 }
 

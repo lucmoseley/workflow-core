@@ -5,8 +5,9 @@ import { now } from "./clock.js";
 import { readText } from "./file-read.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl, readJsonl } from "./jsonl.js";
+import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
-import { digestOf, type Register } from "./rulings.mts";
+import { digestOf, type Entry, type Register } from "./rulings.mts";
 import { owedFile, owedStore } from "./rulings-paths.mts";
 
 const PAID_LEDGER = "rulings-paid.jsonl";
@@ -61,6 +62,11 @@ export function addDebt(
 	return true;
 }
 
+const asksQuestions = (d: Debt) => d.cause === "round" || d.cause === "github";
+
+const questionList = (qs: readonly string[]) =>
+	qs.map((q) => `Q${q}`).join(", ");
+
 export type Want =
 	| { question: string }
 	| { cause: "reversal" }
@@ -68,10 +74,7 @@ export type Want =
 
 const wants = (want: Want) => (d: Debt) => {
 	if ("question" in want)
-		return (
-			(d.cause === "round" || d.cause === "github") &&
-			d.questions.includes(want.question)
-		);
+		return asksQuestions(d) && d.questions.includes(want.question);
 	if (want.cause === "delegated")
 		return d.cause === "delegated" && d.source === delegatedSource(want.issue);
 	return d.cause === "reversal";
@@ -168,12 +171,52 @@ export function lastReply(transcript: string): string {
 }
 
 export function roundDebt(reply: string): Omit<Debt, "at"> | null {
-	const blocks = splitQuestions(reply);
-	if (blocks.length === 0) return null;
+	const questions = splitQuestions(reply).map((b) => b.number);
+	if (questions.length === 0) return null;
 	return {
 		cause: "round",
-		source: `round ${digestOf(reply)}: ${blocks.map((b) => `Q${b.number}`).join(", ")}`,
-		questions: blocks.map((b) => b.number),
+		source: `round ${digestOf(reply)}: ${questionList(questions)}`,
+		questions,
+	};
+}
+
+// #7852
+const Q_REF = "[*`]*Q\\d+[*`]*";
+const POINTER = new RegExp(
+	`needs input:\\s*(${Q_REF}(?:\\s*(?:[-–—,&/]|and|to)\\s*${Q_REF})*)\\s+above\\b`,
+	"gu",
+);
+const Q_NUMBER = /Q(\d+)/gu;
+const RANGE = /[-–—]|\bto\b/u;
+
+function pointedQuestions(reply: string): string[] {
+	const out = new Set<string>();
+	for (const m of reply.matchAll(POINTER)) {
+		const list = requiredGroup(m, 1, POINTER);
+		let last: { n: number; end: number } | null = null;
+		for (const q of list.matchAll(Q_NUMBER)) {
+			const n = Number(requiredGroup(q, 1, Q_NUMBER));
+			if (last && RANGE.test(list.slice(last.end, q.index)))
+				for (let k = last.n + 1; k < n; k++) out.add(String(k));
+			out.add(String(n));
+			last = { n, end: q.index + q[0].length };
+		}
+	}
+	return [...out];
+}
+
+export function pointerDebt(
+	reply: string,
+	owed: readonly Debt[],
+): Omit<Debt, "at"> | null {
+	if (hasRoundMarker(reply)) return null;
+	const asked = new Set(owed.filter(asksQuestions).flatMap((d) => d.questions));
+	const questions = pointedQuestions(reply).filter((q) => !asked.has(q));
+	if (questions.length === 0) return null;
+	return {
+		cause: "round",
+		source: `round pointed at ${digestOf(reply)}: ${questionList(questions)}`,
+		questions,
 	};
 }
 
@@ -189,6 +232,11 @@ interface IssueComment {
 	created_at: string;
 }
 
+// #7852
+const awaitsConfirming = (round: string, e: Entry) =>
+	!e.confirmed &&
+	new RegExp(`(?<![\\w-])${escapeRe(e.id)}(?![\\w-])`).test(round);
+
 export function githubDebt(
 	n: number,
 	comments: readonly IssueComment[],
@@ -202,8 +250,9 @@ export function githubDebt(
 	const cites = new RegExp(`#${n}\\b`);
 	const recorded = reg.entries.some(
 		(e) =>
-			e.source.includes(round.html_url) ||
-			(cites.test(e.source) && e.date >= day),
+			!awaitsConfirming(round.body, e) &&
+			(e.source.includes(round.html_url) ||
+				(cites.test(e.source) && e.date >= day)),
 	);
 	if (recorded || paid.has(round.html_url)) return null;
 	return {
