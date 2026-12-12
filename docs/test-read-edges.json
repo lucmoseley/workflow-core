@@ -1414,6 +1414,7 @@
 			"scripts/start-lander.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/supervise-landing.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts",
 			"scripts/vitest-tree-watch.test.ts",
 			"scripts/wayfinder-frontier.test.ts",
@@ -5210,6 +5211,7 @@
 			"scripts/precommit-test-stamp.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/browser-profile-guard.sh": [
@@ -20232,6 +20234,35 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/lib/away-fsck.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/queue-lander-adapters-merge.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/lib/away-load-fixture.ts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
@@ -28567,6 +28598,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/config-json.test.ts": [
@@ -29609,6 +29641,7 @@
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/score-session-breaches.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/core-hooks.test.ts": [
@@ -34096,6 +34129,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/family-brake-testkit.ts": [
@@ -43923,6 +43957,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/hook-shims.js": [
@@ -46966,6 +47001,7 @@
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
@@ -48223,6 +48259,7 @@
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts",
 			"scripts/warm-caches-workflow.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
@@ -51799,6 +51836,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/machine-mirrored-rules.test.ts": [
@@ -55377,6 +55415,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/output-styles.test.ts": [
@@ -63696,6 +63735,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/reaped-jobs.js": [
@@ -67184,6 +67224,7 @@
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/spec-commits.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts",
 			"scripts/warm-caches-workflow.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts",
@@ -69041,6 +69082,7 @@
 			"scripts/start-lander.test.ts",
 			"scripts/status-report.test.ts",
 			"scripts/supervise-landing.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/resolve-core.test.ts": [
@@ -69119,6 +69161,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/resume-expected.js": [
@@ -71617,6 +71660,35 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/queue-lander-adapters-merge.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/rulings-mint.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters-merge.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -76058,6 +76130,7 @@
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/spec-commits.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
@@ -77784,6 +77857,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/similar-titles.js": [
@@ -83331,6 +83405,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/tree-drift.js": [
@@ -85159,6 +85234,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/urgent-label.test.ts": [
@@ -86297,6 +86373,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/website-copy.js": [
@@ -87397,6 +87474,7 @@
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/status-report.test.ts",
+			"scripts/tooling-matrix.test.ts",
 			"scripts/upgrade.test.ts",
 			"scripts/warm-caches-workflow.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"

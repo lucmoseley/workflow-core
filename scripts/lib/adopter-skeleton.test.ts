@@ -65,6 +65,15 @@ describe("the plugin provenance record (#108)", () => {
 		).toBeNull();
 	});
 
+	it("counts the husky hooks from the list it shims (#7772)", () => {
+		const block = renderPluginRecord({
+			source: "url",
+			ref: "v1.3.8",
+			resolvedSha: null,
+		});
+		expect(block).toContain(`- all ${HOOKS.length} husky hooks run from`);
+	});
+
 	it("describes a directory source by its HEAD sha and dirty flag", () => {
 		expect(
 			describePluginRecord({

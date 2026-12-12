@@ -709,9 +709,12 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["$", "f() { x=$( cd() { :; } ); }; f; cd /tmp"],
 		["<", "f() { cat <( cd() { :; } ); }; f; cd /tmp"],
 		[">", "f() { tee >( cd() { :; } ); }; f; cd /tmp"],
-	])("reads a ( after %s as a subshell (#7352)", (_, lead) => {
-		expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
-	});
+	])(
+		"reads a ( after %s as a subshell, paired with the body-level f() { cd() { :; }; }; f; cd /tmp case (#7352)",
+		(_, lead) => {
+			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
+		},
+	);
 
 	it.each([
 		["a double quote", 'f() { x="$( cd() { :; } )"; }; f; cd /tmp'],
@@ -740,7 +743,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["a word", "f() { echo ( cd() { :; } ); }; f; cd /tmp"],
 		["a redirect's &", "f() { echo 2>& ( cd() { :; } ); }; f; cd /tmp"],
 	])(
-		"reads a ( after %s, a line bash refuses, as no subshell (#7352)",
+		"reads a ( after %s, a line bash refuses, as no subshell, paired with the body-level f() { cd() { :; }; }; f; cd /tmp case (#7352)",
 		(_, lead) => {
 			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=");
 		},
@@ -750,7 +753,7 @@ describe("Command.cwd — the directory the walk's command runs in (mantahostels
 		["a substitution's )", "f() { x=$(:) ( cd() { :; } ); }; f; cd /tmp"],
 		["$$", "f() { echo $$( cd() { :; } ); }; f; cd /tmp"],
 	])(
-		"reads a ( after %s, a line bash refuses, as a subshell (#7352)",
+		"reads a ( after %s, a line bash refuses, as a subshell, paired with the body-level f() { cd() { :; }; }; f; cd /tmp case (#7352)",
 		(_, lead) => {
 			expect(headCwds(`${lead}; gh x`).at(-1)).toBe("gh=/tmp");
 		},

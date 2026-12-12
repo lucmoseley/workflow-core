@@ -39,7 +39,7 @@ describe("usage", () => {
 			WFC_CLAUDE_BIN: path.join(dir, "missing"),
 		});
 		expect(r.status).toBe(1);
-		expect(r.stderr).toContain("auth status` failed");
+		expect(r.stderr).toContain("cannot run its claude binary");
 		expect(r.stderr).toContain("allowance.js --config-dir");
 	});
 

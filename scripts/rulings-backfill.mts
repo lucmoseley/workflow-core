@@ -43,6 +43,7 @@ import {
 	halfDone,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
+import { reserveIds } from "./lib/rulings-mint.mts";
 import {
 	planWrite,
 	readTexts,
@@ -325,7 +326,7 @@ function apply(arg: string, flags: Flags): number {
 		...(marks.issues ? { issues: marks.issues } : {}),
 		...(marks.ledger ? { ledger: marks.ledger } : {}),
 	});
-	const w = planWrite(readTexts(root), plan, issue);
+	const w = planWrite(readTexts(root), plan, issue, reserveIds(issue, root));
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
 	writeTexts(root, w.texts);

@@ -5,6 +5,9 @@ const { now: clockNow, runCheck } = require("./lib/check");
 const { dataOrNull, readText } = require("./lib/file-read.js");
 const { noop } = require("./lib/noop.js");
 const hookMessage = require("./lib/hook-message");
+const { writeFileAtomic } = require("./lib/atomic-write.js");
+const { readFsckFailures, readFsckSeen } = require("./lib/away-fsck.mts");
+const { awayFiles } = require("./lib/away-load.js");
 const { isFounderNoticeHeld } = require("./lib/background-start.js");
 const {
 	buildOverflowStartLines,
@@ -95,6 +98,52 @@ function reportLoggedOut(ctx, loggedOut, seenFile) {
 	return Math.max(...fresh.map(([, since]) => since));
 }
 
+// guess: enough of an fsck's output to name its fault, #7758
+const FSCK_LINES = 6;
+
+/** @param {import("./lib/away-fsck.mts").FsckFailure} f */
+function buildRecheckText({ recheck, unexplained }) {
+	const rest =
+		unexplained > 0
+			? `, and ${unexplained} line(s) name no missing object`
+			: "";
+	if (recheck.kind === "none") return `it named no missing object${rest}`;
+	if (recheck.kind === "unrun")
+		return `the re-check of the ${recheck.named.length} missing object(s) it named would not run${rest}`;
+	return `${recheck.missing.length} object(s) it named as missing are missing still${rest}`;
+}
+
+/**
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {ReturnType<typeof awayFiles>} files
+ * @param {(line: string) => void} reportDamaged
+ */
+function reportFsckFailures(ctx, files, reportDamaged) {
+	const seen = readFsckSeen(files.fsckSeen, reportDamaged);
+	const { fresh, stamp } = readFsckFailures(files.log, seen);
+	for (const f of fresh) {
+		ctx.warn(
+			"AWAY-FSCK-FAILED",
+			`the away-load runner's post-reset fsck of ${f.repo} failed at ${f.ts}`,
+			{ repo: f.repo, ts: f.ts, status: f.status, recheck: f.recheck },
+		);
+		const out = f.out.split("\n").slice(0, FSCK_LINES);
+		ctx.sayNotice(
+			`AWAY-FSCK-FAILED — the away-load runner's fsck after a reset failed in ${f.repo} at ${f.ts} (exit ${f.status ?? "none"}); ${buildRecheckText(f)}. Its first lines:\n` +
+				[
+					...out.map((l) => `  ${l}`),
+					`Re-run it: git -C ${f.repo} fsck --no-dangling`,
+				]
+					.map((l) => `  ${l}\n`)
+					.join(""),
+		);
+	}
+	return {
+		failing: stamp,
+		changed: JSON.stringify(stamp) !== JSON.stringify(seen),
+	};
+}
+
 runCheck({
 	name: CHECKER,
 	usage: "node check-refill-loop-stop.js [--notify] [--json]",
@@ -153,6 +202,8 @@ runCheck({
 			files.overflowSeen,
 		);
 		const loggedOutAt = reportLoggedOut(ctx, loggedOut, files.loggedOutSeen);
+		const away = awayFiles();
+		const fsck = reportFsckFailures(ctx, away, reportDamaged);
 		return {
 			afterReport() {
 				if (!ctx.notify) return;
@@ -161,11 +212,15 @@ runCheck({
 					fs.writeFileSync(files.overflowSeen, `${overflowAt}\n`);
 				if (loggedOutAt !== null)
 					fs.writeFileSync(files.loggedOutSeen, `${loggedOutAt}\n`);
+				if (fsck.changed)
+					writeFileAtomic(away.fsckSeen, `${JSON.stringify(fsck.failing)}\n`, {
+						mkdir: true,
+					});
 			},
 			okLine:
-				"no refill loop stop, pause, overflow start, logged-out seat or restart wait to name.",
-			noun: "refill loop stop(s), pause(s), overflow start(s), logged-out seat(s), restart wait(s) or damaged file(s)",
-			data: { stopped, overflowStart, loggedOut },
+				"no refill loop stop, pause, overflow start, logged-out seat, restart wait or failed away-load fsck to name.",
+			noun: "refill loop stop(s), pause(s), overflow start(s), logged-out seat(s), restart wait(s), failed away-load fsck(s) or damaged file(s)",
+			data: { stopped, overflowStart, loggedOut, fsckFailing: fsck.failing },
 		};
 	},
 });

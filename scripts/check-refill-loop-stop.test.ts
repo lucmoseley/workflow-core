@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +8,7 @@ import {
 	buildStartEnv,
 	writeJobRecord,
 } from "./lib/background-start-testkit.ts";
+import { defineTemplate } from "./lib/git-fixture.ts";
 import { spawnLoopHolder } from "./lib/refill-loop-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -43,6 +45,8 @@ const run = (
 			...process.env,
 			GITHUB_ACTIONS: "",
 			WFC_REFILL_DIR: dir,
+			WFC_AWAY_LOAD_LOG: path.join(dir, "away-load.jsonl"),
+			WFC_AWAY_LOAD_STATE_DIR: path.join(dir, "away-load"),
 			...buildStartEnv(jobDir),
 			...env,
 		},
@@ -486,5 +490,121 @@ describe("a plain run", () => {
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("REFILL-LOOP-STOPPED");
 		expect(run(["--notify"]).stdout).toContain("REFILL-LOOP-STOPPED");
+	});
+});
+
+const fsckRepo = defineTemplate((repo) => {
+	execFileSync("git", ["init", "-q", repo]);
+	execFileSync("git", ["-C", repo, "hash-object", "-w", "--stdin"], {
+		input: "an object\n",
+	});
+});
+
+describe("a failed away-load fsck (#7758)", () => {
+	const absentSha = "332edf702fb6a50ec37b85402942975979f5dd19";
+	const presentSha = execFileSync("git", ["hash-object", "--stdin"], {
+		input: "an object\n",
+		encoding: "utf8",
+	}).trim();
+	let repo: string;
+	beforeEach(() => {
+		repo = path.join(dir, "repo");
+		fs.mkdirSync(repo);
+		fsckRepo.instantiate(repo);
+	});
+	const writeFsck = (
+		...runs: { ok: boolean; out?: string; ts?: string; at?: string }[]
+	) =>
+		fs.writeFileSync(
+			path.join(dir, "away-load.jsonl"),
+			`${runs
+				.map(({ ok, out = "", ts = "2026-12-08T01:18:59.179Z", at = repo }) =>
+					JSON.stringify({
+						ts,
+						event: "fsck",
+						repo: at,
+						ok,
+						status: ok ? 0 : 16,
+						out,
+					}),
+				)
+				.join("\n")}\n`,
+		);
+	const failing = `error: Could not read ${absentSha}\nfailed to parse commit ${absentSha} from object database for commit-graph`;
+
+	it("names the repo, the fsck's first lines and the re-run, once", () => {
+		writeFsck({ ok: false, out: failing });
+		const r = run(["--notify"]);
+		expect(r.status).toBe(0);
+		const { systemMessage } = JSON.parse(r.stdout);
+		expect(systemMessage).toContain(
+			`AWAY-FSCK-FAILED — the away-load runner's fsck after a reset failed in ${repo} at 2026-12-08T01:18:59.179Z (exit 16); 1 object(s) it named as missing are missing still.`,
+		);
+		expect(systemMessage).toContain(`    error: Could not read ${absentSha}\n`);
+		expect(systemMessage).toContain(
+			`  Re-run it: git -C ${repo} fsck --no-dangling\n`,
+		);
+		expect(run(["--notify"]).stdout).not.toContain("AWAY-FSCK-FAILED");
+	});
+
+	it("says nothing where every object the fsck named as missing exists now", () => {
+		writeFsck({
+			ok: false,
+			out: `missing commit ${presentSha}\nbroken link from    tree ${absentSha}\n              to    blob ${presentSha}`,
+		});
+		expect(run(["--notify"]).stdout).not.toContain("AWAY-FSCK-FAILED");
+	});
+
+	it("names a fault in an object that exists", () => {
+		writeFsck({
+			ok: false,
+			out: `error in commit ${presentSha}: badDate: invalid author/committer line - bad date`,
+		});
+		expect(run(["--notify"]).stdout).toContain(
+			"it named no missing object, and 1 line(s) name no missing object",
+		);
+	});
+
+	it("names a run whose re-check will not run", () => {
+		writeFsck({
+			ok: false,
+			out: failing,
+			at: path.join(dir, "not-a-repo"),
+		});
+		expect(run(["--notify"]).stdout).toContain(
+			"the re-check of the 1 missing object(s) it named would not run",
+		);
+	});
+
+	it("names each failing fsck once, and a passing one clears the stamp", () => {
+		writeFsck(
+			{ ok: false, out: failing },
+			{ ok: true, ts: "2026-12-09T00:00:00Z" },
+		);
+		expect(run(["--notify"]).stdout).not.toContain("AWAY-FSCK-FAILED");
+		writeFsck({ ok: false, out: failing });
+		expect(run(["--notify"]).stdout).toContain("AWAY-FSCK-FAILED");
+		writeFsck({ ok: false, out: failing, ts: "2026-12-10T00:00:00Z" });
+		expect(run(["--notify"]).stdout).toContain("AWAY-FSCK-FAILED");
+		expect(run(["--notify"]).stdout).not.toContain("AWAY-FSCK-FAILED");
+		const stamp = path.join(dir, "away-load", "fsck-seen.json");
+		writeFsck({ ok: true, ts: "2026-12-11T00:00:00Z" });
+		run(["--notify"]);
+		expect(JSON.parse(fs.readFileSync(stamp, "utf8"))).toEqual({});
+	});
+
+	it("names an unreadable stamp and the failure it can no longer hold back", () => {
+		writeFsck({ ok: false, out: failing });
+		fs.mkdirSync(path.join(dir, "away-load"));
+		fs.writeFileSync(path.join(dir, "away-load", "fsck-seen.json"), "{torn");
+		const out = run(["--notify"]).stdout;
+		expect(out).toContain("fsck-seen.json will not read as the fsck stamp");
+		expect(out).toContain("AWAY-FSCK-FAILED");
+	});
+
+	it("stamps nothing on a plain run", () => {
+		writeFsck({ ok: false, out: failing });
+		expect(run([]).stderr).toContain("AWAY-FSCK-FAILED");
+		expect(run(["--notify"]).stdout).toContain("AWAY-FSCK-FAILED");
 	});
 });
