@@ -43,14 +43,20 @@ const OUTLIVES_KEY = "WFC_OUTLIVES";
 const outlivesMark = (leader, ceilingS) =>
 	`${String(leader)}:${ceilingS === null ? "" : String(ceilingS)}`;
 
+const OUTLIVES_RE = /^(\d+):(\d*)$/;
+
 /**
  * @param {string|null} value
  * @returns {{ leader: number, ceilingS: number|null }|null}
  */
 function parseOutlives(value) {
-	const m = /^(\d+):(\d*)$/.exec(value ?? "");
+	const m = OUTLIVES_RE.exec(value ?? "");
 	if (!m) return null;
-	return { leader: Number(m[1]), ceilingS: m[2] === "" ? null : Number(m[2]) };
+	const ceiling = requiredGroup(m, 2, OUTLIVES_RE);
+	return {
+		leader: Number(requiredGroup(m, 1, OUTLIVES_RE)),
+		ceilingS: ceiling === "" ? null : Number(ceiling),
+	};
 }
 
 /** @param {number} root @param {number} startTicks */
