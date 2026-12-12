@@ -20,9 +20,9 @@ import {
 } from "./lander-testkit.ts";
 import {
 	buildMember,
-	guard,
+	PAIR_GUARD,
 	realRegistryGit,
-	staleRow,
+	STALE_ROW,
 	stubGatedGit,
 } from "./queue-lander-adapters-testkit.ts";
 
@@ -36,13 +36,13 @@ describe("merging a batch", () => {
 					"- Pairs hold. **Enforced** (#4807): `scripts/guard-pair.sh` denies it.",
 				),
 				files: {
-					[guard]: "#!/bin/sh\nexit 2\n",
-					[SELF_PLUGIN_HOOKS]: hooksWiring(guard),
+					[PAIR_GUARD]: "#!/bin/sh\nexit 2\n",
+					[SELF_PLUGIN_HOOKS]: hooksWiring(PAIR_GUARD),
 				},
 			});
-			reviewIn(work, [guard], buildOwnClaimsEnv(work));
+			reviewIn(work, [PAIR_GUARD], buildOwnClaimsEnv(work));
 			commit("registry");
-			fs.writeFileSync(path.join(work, guard), "#!/bin/sh\nexit 3\n");
+			fs.writeFileSync(path.join(work, PAIR_GUARD), "#!/bin/sh\nexit 3\n");
 			const main = commit("expire the row");
 			git(work, "push", "-q", "origin", `${main}:main`);
 			return main;
@@ -58,7 +58,7 @@ describe("merging a batch", () => {
 			expect(r.kind).toBe("stale-base");
 			if (r.kind !== "stale-base") return;
 			expect(r.onto).toBe(main);
-			expect(r.rows).toEqual([expect.stringContaining(guard)]);
+			expect(r.rows).toEqual([expect.stringContaining(PAIR_GUARD)]);
 		});
 
 		describe("off a seeded reading of each tree's faults (#7334)", () => {
@@ -78,7 +78,7 @@ describe("merging a batch", () => {
 				commitAt(
 					"expire the row",
 					git(work, "rev-parse", "HEAD"),
-					writeFaults(staleRow),
+					writeFaults(STALE_ROW),
 				);
 
 			it("holds a merged batch whose only stale row main holds too as stale-base, naming the row", () => {
@@ -93,18 +93,18 @@ describe("merging a batch", () => {
 				expect(r.kind).toBe("stale-base");
 				if (r.kind !== "stale-base") return;
 				expect(r.onto).toBe(main);
-				expect(r.rows).toEqual([expect.stringContaining(guard)]);
+				expect(r.rows).toEqual([expect.stringContaining(PAIR_GUARD)]);
 			});
 
 			it("refuses a batch adding a stale row a clean main lacks, naming its member", () => {
 				const clean = git(work, "rev-parse", "HEAD");
-				const a = commitAt("a", clean, writeFaults(staleRow));
+				const a = commitAt("a", clean, writeFaults(STALE_ROW));
 
 				const r = stubGatedGit({ readRegistry }).mergeMembers(clean, [
 					buildMember("a", a),
 				]).result;
 				expect(r).toMatchObject({ kind: "refused", name: "a" });
-				expect(r.kind === "refused" && r.reason).toContain(guard);
+				expect(r.kind === "refused" && r.reason).toContain(PAIR_GUARD);
 			});
 
 			it("merges a batch carrying the re-anchor", () => {
