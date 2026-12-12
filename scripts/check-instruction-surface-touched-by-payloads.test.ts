@@ -43,11 +43,13 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toMatch(
 					/GUARD-OUTPUT-MOVED\s+scripts\/lib\/issue-create-label\.js/,
 				);
-				expect(r.out).toContain(
-					`payload word prints differently at HEAD than at its parent, through ${WORDS}`,
+				expect(r.out).toMatch(
+					/payload word prints differently at HEAD than at its anchor [0-9a-f]{9}, through scripts\/lib\/words\.json/,
 				);
 				expect(r.out).not.toMatch(/GUARD-CHANGED/);
-				expect(r.out).toContain("no re-anchor is owed");
+				expect(r.out).toContain(
+					"so its anchor commit moves to the output you measured",
+				);
 			});
 
 			it("names a row whose payload prints differently through the program its argv runs (#7479)", () => {
@@ -70,8 +72,8 @@ describe("reading git rather than the working tree", () => {
 				commit("change the payload's program kit");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
-				expect(r.out).toContain(
-					"payload ran prints differently at HEAD than at its parent, through scripts/lib/run-kit.js",
+				expect(r.out).toMatch(
+					/payload ran prints differently at HEAD than at its anchor [0-9a-f]{9}, through scripts\/lib\/run-kit\.js/,
 				);
 			});
 
@@ -84,7 +86,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-one\.sh/);
 				expect(r.out).toContain(
-					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads to replay`,
+					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads, or no anchor commit, to replay`,
 				);
 			});
 
@@ -118,8 +120,8 @@ describe("reading git rather than the working tree", () => {
 				commit("change the kit lib");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
-				expect(r.out).toContain(
-					"payload parsed prints differently at HEAD than at its parent, through scripts/lib/shell-parse.js",
+				expect(r.out).toMatch(
+					/payload parsed prints differently at HEAD than at its anchor [0-9a-f]{9}, through scripts\/lib\/shell-parse\.js/,
 				);
 			});
 
@@ -156,7 +158,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toContain(
-					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads to replay, so whether its output moved through ${WORDS} went unchecked.`,
+					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads, or no anchor commit, to replay, so whether its output moved through ${WORDS} went unchecked.`,
 				);
 				expect(r.out).toContain(`Give ${LIB_CORE} payloads in ${BASELINE}`);
 				expect(r.out).not.toContain(

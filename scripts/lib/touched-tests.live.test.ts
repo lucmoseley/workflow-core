@@ -50,8 +50,10 @@ it("the instruction-surface anchors select their checker tests and the generated
 	expect(selectedBy("scripts/instruction-surface-anchors.json")).toEqual([
 		"scripts/check-instruction-surface-cost.test.ts",
 		"scripts/check-instruction-surface-git.test.ts",
+		"scripts/check-instruction-surface-reanchor-replayed.test.ts",
 		"scripts/check-instruction-surface-reanchor-stops.test.ts",
 		"scripts/check-instruction-surface-reanchor-uncommitted.test.ts",
+		"scripts/check-instruction-surface-replay-anchor.test.ts",
 		"scripts/check-instruction-surface-touched-by-broken.test.ts",
 		"scripts/check-instruction-surface-touched-by-closure.test.ts",
 		"scripts/check-instruction-surface-touched-by-payloads.test.ts",

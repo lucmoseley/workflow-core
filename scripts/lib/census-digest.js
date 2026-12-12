@@ -746,7 +746,7 @@ function inputReaders(snap, rels, entriesOf) {
 }
 
 /**
- * @typedef {{ digest: string, verdictKey: string, payloads: unknown }} AnchorRow
+ * @typedef {{ digest: string, anchoredAt?: string, verdictKey: string, payloads: unknown }} AnchorRow
  * @typedef {{ sha: string, payloads: string[] }} MovedAt
  * @typedef {{ kind: "moved", sha: string, payloads: string[] } | { kind: "unchecked", sha: string }} QuietAt
  * @typedef {{ rel: string, kind: "unanchored" } | ({ rel: string } & QuietAt)} ExpiredRow
@@ -862,11 +862,14 @@ function readExpiryByTicket(
 		[headSnap(), reached],
 	]);
 	const { changed, quiet } = splitByDigest(commits, guards);
-	const unanchored = new Set(
+	const unanchored = keepMovedSinceAnchor(
+		root,
+		{ head: headSnap(), guards },
 		rels.filter(
 			(rel) =>
 				changed.has(rel) && digestAt(headSnap(), rel) !== guards[rel]?.digest,
 		),
+		ceiling,
 	);
 	const moved = readRowsMovedOrNone(root, guards, quiet, {
 		skip: unanchored,
@@ -882,6 +885,39 @@ function readExpiryByTicket(
 		),
 		reads: drift,
 	};
+}
+
+/**
+ * #7775
+ * @param {string} root
+ * @param {{ head: Snapshot, guards: Record<string, AnchorRow> }} at
+ * @param {string[]} rels
+ * @param {import("./git-ceiling.js").GitCeiling} ceiling
+ * @returns {Set<string>}
+ */
+function keepMovedSinceAnchor(root, { head, guards }, rels, ceiling) {
+	if (rels.length === 0 || head.commit === null) return new Set(rels);
+	const { replayRowOf, splitPresent } = replayLib();
+	/** @type {Record<string, import("./census-replay.mts").ReplayRow>} */
+	const rows = {};
+	try {
+		for (const rel of rels) {
+			const anchor = guards[rel];
+			const row = anchor && replayRowOf(rel, anchor);
+			if (row) rows[rel] = row;
+		}
+		const { present } = splitPresent(root, rows, ceiling);
+		const moved = replayLib().replayMoved(
+			root,
+			{ sha: head.commit, rev: "HEAD" },
+			present,
+			{ ceiling },
+		);
+		return new Set(rels.filter((rel) => !(rel in present) || rel in moved));
+	} catch (e) {
+		if (!(e instanceof replayLib().PayloadFault)) throw e;
+		return new Set(rels);
+	}
 }
 
 /**
@@ -1006,7 +1042,7 @@ function readRowsMoved(root, guards, commits, { skip, ceiling }) {
 	const moved = new Map();
 	for (const { sha, before, quiet } of commits) {
 		const was = readAnchorRowsAt(before);
-		/** @type {Record<string, import("./census-replay.mts").Payload[]>} */
+		/** @type {Record<string, import("./census-replay.mts").ReplayRow>} */
 		const rows = {};
 		const open = quiet.filter(
 			({ rel }) =>
@@ -1017,7 +1053,8 @@ function readRowsMoved(root, guards, commits, { skip, ceiling }) {
 		);
 		for (const row of open) {
 			if (row.move === "fault") throw row.fault;
-			if (row.move === "replay") rows[row.rel] = row.payloads;
+			if (row.move === "replay")
+				rows[row.rel] = { anchor: `${sha}^`, payloads: row.payloads };
 			else moved.set(row.rel, { kind: "unchecked", sha });
 		}
 		if (Object.keys(rows).length === 0) continue;
@@ -1122,8 +1159,10 @@ function parseAnchorGuards(raw) {
 		const digest = row?.digest;
 		if (typeof digest !== "string")
 			throw new Error(`${SURFACE_ANCHORS} gives ${rel} no digest`);
+		const anchoredAt = row?.anchoredAt;
 		out[rel] = {
 			digest,
+			...(typeof anchoredAt === "string" && { anchoredAt }),
 			verdictKey: JSON.stringify([row?.verdict, row?.selfSufficient]),
 			payloads: row?.payloads,
 		};
