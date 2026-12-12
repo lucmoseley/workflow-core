@@ -437,7 +437,7 @@ process.exitCode = ${status};\n`,
 		);
 	};
 	const nextTick = async () => {
-		const r = await settled(runTicks(1), "run");
+		const r = await settled(runTicks(1, 0), "run");
 		expect(r.status).toBe(0);
 		return r;
 	};
@@ -465,6 +465,7 @@ process.exitCode = ${status};\n`,
 		const started = Date.now();
 		const first = await nextTick();
 		expect(first.stdout).toContain(`${at("behind")}: finished (stamp unmoved)`);
+		await nextTick();
 		await nextTick();
 		expect(readLines(at("probes"))).toEqual([at("behind"), at("behind")]);
 		expect(readLoopState().seatTriedAt[at("behind")]).toBeGreaterThan(started);
@@ -643,7 +644,7 @@ describe("a due Console read on the real tick (#4071)", () => {
 	const consoleLogFile = () =>
 		at(".overflow-ledger/WFC_TEST_KEY.console.jsonl");
 	const runnerCallsFile = () => at("console-runs");
-	const dueReadTick = () => settled(runTicks(1), "run with a due read");
+	const dueReadTick = () => settled(runTicks(1, 0), "run with a due read");
 
 	beforeEach(() => {
 		writeSeatFile(2);
