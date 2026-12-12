@@ -175,8 +175,10 @@ describe("machine copies of shipped files, against their repo sources (#5344)", 
 	const Live = {
 		"hooks/browser-profile-guard.sh": "scripts/browser-profile-guard.sh",
 		"hooks/practice-guard.sh": "scripts/practice-guard.sh",
+		"hooks/lib/config-dir.sh": "scripts/lib/config-dir.sh",
 		"practice-crafts.md": "docs/practice-crafts.md",
 	};
+	const Lib = "hooks/lib/config-dir.sh";
 	const Sources = Object.entries(Live);
 	const sourceText = new Map(
 		Object.values(Live).map((rel) => [
@@ -196,6 +198,7 @@ describe("machine copies of shipped files, against their repo sources (#5344)", 
 	};
 
 	it.each(Sources)("passes a live %s equal to %s", (live, rel) => {
+		writeCopy(Lib, source(Live[Lib]));
 		writeCopy(live, source(rel));
 		const { status, out } = run({ theme: "dark" }, { theme: "dark" });
 		expect(status).toBe(0);
@@ -203,6 +206,7 @@ describe("machine copies of shipped files, against their repo sources (#5344)", 
 	});
 
 	it.each(Sources)("reports a live %s one byte off %s", (live, rel) => {
+		writeCopy(Lib, source(Live[Lib]));
 		writeCopy(live, source(rel).replace("e", "f"));
 		const { status, out } = run({ theme: "dark" }, { theme: "dark" });
 		expect(status).toBe(1);
@@ -221,6 +225,28 @@ describe("machine copies of shipped files, against their repo sources (#5344)", 
 		const { status, out } = run({ theme: "dark" }, { theme: "dark" });
 		expect(status).toBe(0);
 		expect(out).toContain("practice-guard.sh not compared");
+	});
+
+	it("reports the absent lib beside a hook that sources it, naming the hook and the copy to make (#7777: a hook without its lib judges nothing)", () => {
+		writeCopy("hooks/practice-guard.sh", source("scripts/practice-guard.sh"));
+		const { status, out } = run({ theme: "dark" }, { theme: "dark" });
+		expect(status).toBe(1);
+		expect(out).toMatch(
+			/config-dir\.sh: .* is absent, so practice-guard\.sh judges nothing: copy scripts\/lib\/config-dir\.sh there/,
+		);
+	});
+
+	it("names both hooks where both are installed without the lib", () => {
+		writeCopy(
+			"hooks/browser-profile-guard.sh",
+			source("scripts/browser-profile-guard.sh"),
+		);
+		writeCopy("hooks/practice-guard.sh", source("scripts/practice-guard.sh"));
+		const { status, out } = run({ theme: "dark" }, { theme: "dark" });
+		expect(status).toBe(1);
+		expect(out).toContain(
+			"so browser-profile-guard.sh and practice-guard.sh judge nothing",
+		);
 	});
 
 	it("is BROKEN where a live copy is there but unreadable", () => {
