@@ -37,7 +37,7 @@ import {
 } from "./lib/rulings-backfill.mts";
 import {
 	bulleted,
-	commitRegister,
+	commitRulings,
 	type Flags,
 	flagList,
 	halfDone,
@@ -46,6 +46,7 @@ import {
 import { reserveIds } from "./lib/rulings-mint.mts";
 import {
 	planWrite,
+	REGISTER_PATHS,
 	readTexts,
 	type Written,
 	writeTexts,
@@ -263,8 +264,16 @@ function itemsOf(flags: Flags, f: string, faults: string[]): number[] {
 
 function commit(root: string, w: Written, issue: number): void {
 	const subject = `Back-fill the rulings register: ${w.ids.length} entries (#${issue})`;
-	const done = commitRegister(root, subject);
-	if (!done.ok) io.fail(halfDone(w, "the watermark", done.why, `#${issue}`), 1);
+	const done = commitRulings(root, subject, REGISTER_PATHS);
+	if (!done.ok)
+		io.fail(
+			halfDone(
+				`the register (${w.ids.join(", ") || "the watermark"})`,
+				done,
+				`#${issue}`,
+			),
+			1,
+		);
 	io.out(`Committed: ${subject}.\n`);
 }
 

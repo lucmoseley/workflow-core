@@ -20,7 +20,7 @@ import {
 } from "./lib/rulings.mts";
 import {
 	bulleted,
-	commitRegister,
+	commitRulings,
 	type Flags,
 	flagList,
 	halfDone,
@@ -34,16 +34,19 @@ import {
 	delegatedSource,
 	describeDebt,
 	findDebt,
+	owedDebt,
 	payDebt,
+	questionsLeft,
 	readOwed,
 	recordPaid,
 	type Want,
 } from "./lib/rulings-owed.mts";
-import { ID, ID_FORM } from "./lib/rulings-paths.mts";
+import { ID, ID_FORM, PAID_REL } from "./lib/rulings-paths.mts";
 import {
 	type Draft,
 	type Plan,
 	planWrite,
+	REGISTER_PATHS,
 	readTexts,
 	type Texts,
 	type Written,
@@ -236,13 +239,24 @@ function buildConfirm(flags: Flags, faults: string[]): Plan {
 	return { confirm, reject, classes };
 }
 
-function commit(root: string, n: number, w: Written, what: string): void {
+interface Commit {
+	root: string;
+	n: number;
+	w: Written;
+	what: string;
+	ledgered: boolean;
+}
+
+function commit({ root, n, w, what, ledgered }: Commit): void {
 	const subject = `Record ${what} in the rulings register (#${n})`;
-	const done = commitRegister(root, subject);
-	if (!done.ok) io.fail(halfDone(w, what, done.why, `#${n}`), 1);
-	io.out(
-		`Committed: ${subject}. It cites #${n}, so the close waits until it lands through your queue ref (\`node ${scriptPath("session-checkout.js")} land\`).\n`,
-	);
+	const paths = ledgered ? [...REGISTER_PATHS, PAID_REL] : REGISTER_PATHS;
+	const done = commitRulings(root, subject, paths);
+	if (!done.ok)
+		io.fail(
+			halfDone(`the register (${w.ids.join(", ") || what})`, done, `#${n}`),
+			1,
+		);
+	io.out(`Committed: ${subject}. ${landHint(n)}\n`);
 }
 
 function citers(repo: string, old: string): number[] {
@@ -409,7 +423,18 @@ function wantOf(flags: Flags): Want | null {
 		: null;
 }
 
-function pay(flags: Flags, mustPay: boolean, why: string): Debt | null {
+interface OwedPayment {
+	sid: string;
+	want: Want;
+	debt: Debt;
+	ledgered: boolean;
+}
+
+function owedFor(
+	flags: Flags,
+	mustPay: boolean,
+	why: string,
+): OwedPayment | null {
 	const sid = fromEnv();
 	const want = flags["--delegated"] === undefined ? wantOf(flags) : null;
 	if (!sid || !want) {
@@ -422,28 +447,49 @@ function pay(flags: Flags, mustPay: boolean, why: string): Debt | null {
 			);
 		return null;
 	}
-	const paid = payDebt(sid, want);
-	if ("why" in paid) {
-		if (mustPay) io.fail(`${paid.why}. Nothing written.`, 2);
-		io.out(`Note: this write paid no owed entry (${paid.why}).\n`);
+	const owed = owedDebt(sid, want);
+	if ("why" in owed) {
+		if (mustPay) io.fail(`${owed.why}. Nothing written.`, 2);
+		io.out(`Note: this write paid no owed entry (${owed.why}).\n`);
 		return null;
 	}
-	const ask = "question" in want ? paid.paid.asks?.[want.question] : undefined;
+	const ledgered = ledgerPayment(owed.paid, want, why, sid);
+	return { sid, want, debt: owed.paid, ledgered };
+}
+
+function ledgerPayment(debt: Debt, want: Want, why: string, sid: string) {
+	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
 	if (ask) recordPaid({ source: askSource(ask), why, session: sid });
-	if (
-		paid.paid.cause === "github" &&
-		!readOwed(sid).some((d) => d.source === paid.paid.source)
-	)
-		recordPaid({ source: paid.paid.source, why, session: sid });
-	return paid.paid;
+	const whole =
+		debt.cause === "github" && questionsLeft(debt, want).length === 0;
+	if (whole) recordPaid({ source: debt.source, why, session: sid });
+	return ask !== undefined || whole;
+}
+
+const landHint = (n: number) =>
+	`It cites #${n}, so the close waits until it lands through your queue ref (\`node ${scriptPath("session-checkout.js")} land\`).`;
+
+function commitPaid(issue: number): void {
+	const subject = `Record that #${issue}'s round rules nothing (#${issue})`;
+	const done = commitRulings(worktreeRoot(), subject, [PAID_REL]);
+	if (!done.ok)
+		io.fail(
+			`${halfDone("the payment", done, `#${issue}`)} Then run this command again: the round stays owed until it does.`,
+			1,
+		);
+	io.out(`Committed: ${subject}. ${landHint(issue)}\n`);
 }
 
 function runNone(flags: Flags, issue: number): number {
 	const none = text(flags, "--none");
 	if (!none)
 		io.fail("--none says why the answer rules nothing. Nothing written.", 2);
-	const debt = pay(flags, true, none);
-	if (debt) io.out(`Paid: ${describeDebt(debt)} — it rules nothing: ${none}\n`);
+	const owed = owedFor(flags, true, none);
+	if (owed) {
+		if (owed.ledgered) commitPaid(issue);
+		payDebt(owed.sid, owed.want);
+		io.out(`Paid: ${describeDebt(owed.debt)} — it rules nothing: ${none}\n`);
+	}
 	const sid = fromEnv() ?? "";
 	if (flags["--you-decide"] === true) {
 		addDebt(sid, {
@@ -506,10 +552,19 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 		? `confirmation of ${[...(built.plan.confirm ?? []), ...(built.plan.reject ?? [])].join(", ")}`
 		: written.ids.join(", ");
 	io.out(report(built, written, confirming));
-	commit(root, issue, written, what);
+	const owed = owedFor(flags, false, what);
+	commit({
+		root,
+		n: issue,
+		w: written,
+		what,
+		ledgered: owed?.ledgered ?? false,
+	});
 	followThrough({ flags, issue, root, written });
-	const debt = pay(flags, false, what);
-	if (debt) io.out(`Paid: ${describeDebt(debt)}\n`);
+	if (owed) {
+		payDebt(owed.sid, owed.want);
+		io.out(`Paid: ${describeDebt(owed.debt)}\n`);
+	}
 	if (!confirming && built.plan.drafts?.some((d) => !d.confirmed))
 		io.out(
 			`Put ${written.ids.join(", ")} to the founder as one lettered confirmation option in the next round he answers — statement, class${Object.keys(built.plan.newKeys ?? {}).length > 0 ? " and new key" : ""} — and record his answer with --confirm.\n`,

@@ -3,14 +3,13 @@ import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
 import { now } from "./clock.js";
 import { readText } from "./file-read.js";
+import { worktreeRoot } from "./host-root.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl, readJsonl } from "./jsonl.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { digestOf, type Entry, type Register } from "./rulings.mts";
-import { owedFile, owedStore } from "./rulings-paths.mts";
-
-const PAID_LEDGER = "rulings-paid.jsonl";
+import { owedFile, PAID_REL } from "./rulings-paths.mts";
 
 const CAUSES = ["round", "reversal", "github", "delegated"] as const;
 type Cause = (typeof CAUSES)[number];
@@ -98,16 +97,29 @@ function unpaidWhy(want: Want): string {
 
 type Payment = { paid: Debt } | { why: string };
 
-export function payDebt(sessionId: string, want: Want, root?: string): Payment {
+export function owedDebt(
+	sessionId: string,
+	want: Want,
+	root?: string,
+): Payment {
 	const debts = readOwed(sessionId, root);
 	const debt = findDebt(debts, want);
-	if (debt === undefined)
-		return {
-			why: `${unpaidWhy(want)}; owed: ${describeDebts(debts)}`,
-		};
-	const left =
-		"question" in want ? debt.questions.filter((q) => q !== want.question) : [];
-	const rest = debts.filter((d) => d !== debt);
+	return debt === undefined
+		? { why: `${unpaidWhy(want)}; owed: ${describeDebts(debts)}` }
+		: { paid: debt };
+}
+
+export const questionsLeft = (debt: Debt, want: Want) =>
+	"question" in want ? debt.questions.filter((q) => q !== want.question) : [];
+
+export function payDebt(sessionId: string, want: Want, root?: string): Payment {
+	const owed = owedDebt(sessionId, want, root);
+	if ("why" in owed) return owed;
+	const debt = owed.paid;
+	const left = questionsLeft(debt, want);
+	const rest = readOwed(sessionId, root).filter(
+		(d) => d.source !== debt.source,
+	);
 	writeOwed(
 		sessionId,
 		left.length > 0 ? [...rest, { ...debt, questions: left }] : rest,
@@ -129,12 +141,13 @@ export const describeDebt = (d: Debt) =>
 const describeDebts = (debts: readonly Debt[]) =>
 	debts.length === 0 ? "none" : debts.map(describeDebt).join("; ");
 
-const paidFile = (root?: string) => path.join(owedStore(root), PAID_LEDGER);
+const paidFile = (root?: string) => path.join(root ?? worktreeRoot(), PAID_REL);
 
 export function recordPaid(
 	row: { source: string; why: string; session: string | null },
 	root?: string,
 ) {
+	fs.mkdirSync(path.dirname(paidFile(root)), { recursive: true });
 	fs.appendFileSync(
 		paidFile(root),
 		`${JSON.stringify({ ...row, at: new Date(now()).toISOString() })}\n`,
@@ -180,7 +193,7 @@ export function lastReply(transcript: string): string {
 
 type Block = ReturnType<typeof splitQuestions>[number];
 
-// #7854
+// guess, #7854: WSL2's clock drift against GitHub's
 const CLOCK_SKEW_MS = 5 * 60_000;
 
 const DASHES = /[\u2010-\u2015-]/g;
@@ -280,9 +293,9 @@ export function githubDebt(
 				(cites.test(e.source) && e.date >= day)),
 	);
 	const blocks = splitQuestions(round.body);
-	const posted = Date.parse(round.created_at) - CLOCK_SKEW_MS;
+	const countsFrom = Date.parse(round.created_at) - CLOCK_SKEW_MS;
 	const paidSince = (source: string) =>
-		Date.parse(paid.get(source) ?? "") >= posted;
+		Date.parse(paid.get(source) ?? "") >= countsFrom;
 	const settledByPayment =
 		paid.has(round.html_url) ||
 		(blocks.length > 0 && blocks.every((b) => paidSince(askSource(askOf(b)))));
