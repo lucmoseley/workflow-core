@@ -9329,18 +9329,18 @@ const isSubshellOpen = (before) =>
  */
 function isInSubshell(parsed, owner, def) {
 	const { segments } = parsed;
-	const at = def.from;
+	const { from } = def;
 	return (
 		isInCoproc(parsed, owner, def) ||
 		scopeMarks(parsed).some((mark, i) => {
-			if (i <= owner.from || i >= at || mark !== "open") return false;
+			if (i <= owner.from || i >= from || mark !== "open") return false;
 			if (
 				!parsed.substitutionOpens.has(i) &&
 				!isSubshellOpen(textBefore(segments, i))
 			)
 				return false;
 			const close = closingBracket(parsed, i);
-			return close >= at && close <= owner.to;
+			return close >= from && close <= owner.to;
 		})
 	);
 }
