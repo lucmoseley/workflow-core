@@ -66,8 +66,9 @@ if (AFTER_COMMIT_SETTLE_MS >= TEST_TIMEOUT_MS)
 
 /* #7844 */
 function readAfterCommitPids(sandboxes: string[]): number[] {
-	const procs = readProcTable("/proc")?.procs.values() ?? [];
-	return [...procs]
+	const table = readProcTable("/proc");
+	if (table === null) throw new Error("/proc is unreadable");
+	return [...table.procs.values()]
 		.filter(
 			({ argv }) =>
 				argv.some((a) => path.basename(a) === "after-commit-run.mts") &&
