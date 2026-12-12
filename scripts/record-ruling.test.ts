@@ -58,6 +58,9 @@ beforeEach(() => {
 	fs.writeFileSync(path.join(stubs, "citers.json"), "[]");
 	execFileSync("git", ["add", "."], { cwd: dir });
 	execFileSync("git", ["commit", "-qm", "init"], { cwd: dir });
+	execFileSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
+		cwd: dir,
+	});
 });
 afterEach(() => {
 	for (const d of [dir, hooks, stubs])
@@ -188,6 +191,20 @@ describe("writing an answered question (#7737)", () => {
 		expect(r.stderr).toContain("no id was reserved");
 		expect(
 			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+	});
+
+	it("refuses in a cut-over main checkout before writing anything, naming the cut — paired with 'writes one unconfirmed binding entry on an empty register' (#7865 (the register written where its commit is refused))", () => {
+		execFileSync("git", ["config", "--unset", "branch.main.merge"], {
+			cwd: dir,
+		});
+		const r = run(RULING);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("which takes no commits");
+		expect(r.stderr).toContain("session-checkout.js cut");
+		expect(fs.existsSync(path.join(dir, ".claude/rulings"))).toBe(false);
+		expect(
+			fs.existsSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json")),
 		).toBe(false);
 	});
 

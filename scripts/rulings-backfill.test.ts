@@ -376,6 +376,9 @@ exit(1);
 		dir = mkScratchDir("rulings-backfill-");
 		hooks = mkScratchDir("rulings-backfill-hooks-");
 		initGitRepo(dir, hooks);
+		execFileSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
+			cwd: dir,
+		});
 		fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
 		fs.writeFileSync(
 			path.join(dir, ".claude", "workflow-core.json"),
@@ -537,6 +540,29 @@ exit(1);
 			}).trim(),
 		).toBe("Back-fill the rulings register: 14 entries (#7)");
 		expect(fs.existsSync(`${drafts()}.batch.json`)).toBe(false);
+	});
+
+	it("refuses apply in a cut-over main checkout, writing nothing — paired with 'writes and commits every draft with the watermark when the batch passes' (#7865 (the register written where its commit is refused))", () => {
+		fs.writeFileSync(drafts(), jsonl(Drafts));
+		expect(run(["batch", drafts(), "--seed", "4"]).status).toBe(0);
+		execFileSync("git", ["config", "--unset", "branch.main.merge"], {
+			cwd: dir,
+		});
+		const r = run([
+			"apply",
+			drafts(),
+			"--issue",
+			"7",
+			"--issues-mark",
+			"complete",
+		]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("which takes no commits");
+		expect(r.stderr).toContain("session-checkout.js cut");
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+		expect(fs.existsSync(`${drafts()}.batch.json`)).toBe(true);
 	});
 
 	it("refuses apply without the sweep's ticket for the commit to cite", () => {
