@@ -3,6 +3,7 @@
 import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
+import { readHomeRefusal } from "./lib/commit-home.mts";
 import { fileThrough, readFilerOutcome } from "./lib/file-through.js";
 import { gh, ghIssueListAll, parseErrLine } from "./lib/gh.js";
 import { worktreeRoot } from "./lib/host-root.js";
@@ -584,6 +585,8 @@ function main(): number {
 			`'${parsed.positionals[0]}' is not an issue number.\n${USAGE}`,
 			2,
 		);
+	const refused = readHomeRefusal(worktreeRoot());
+	if (refused !== null) return io.fail(refused, 2);
 	const flags: Flags = { ...parsed.flags };
 	if (flags["--none"] !== undefined) return runNone(flags, issue);
 	return runWrite(flags, parsed.lists["--new-key"] ?? [], issue);
