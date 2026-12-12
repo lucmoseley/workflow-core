@@ -1781,21 +1781,21 @@ function checkLedgerCap(r) {
 /** @param {Run} r */
 function checkTriggerVerdict(r) {
 	const { ctx, root, text, mapPath } = r;
-	const revs = readParentRevs(root);
-	const poolDelta = stagedPoolDelta(revs);
 	const ledgerEntries = shedLedgerEntries(text);
+	const revs = ledgerEntries === null ? [] : readParentRevs(root);
+	const poolDelta = ledgerEntries === null ? null : stagedPoolDelta(revs);
 	/** @type {{ label: string, fault: string }[]} */
 	let triggerFaults = [];
-	if (poolDelta === null)
+	if (ledgerEntries === null)
+		ctx.say(
+			`\n${mapPath} carries no \`Sheds paid, most recent first:\` line, so ` +
+				"the §5 trigger verdict was not checked.",
+		);
+	else if (poolDelta === null)
 		ctx.say(
 			"\nNo committed rev resolves, so whether this commit adds " +
 				"always-loaded pool bytes could not be read — the §5 trigger " +
 				"verdict was not checked.",
-		);
-	else if (ledgerEntries === null)
-		ctx.say(
-			`\n${mapPath} carries no \`Sheds paid, most recent first:\` line, so ` +
-				"the §5 trigger verdict was not checked.",
 		);
 	else if (poolDelta > 0)
 		triggerFaults = triggerVerdictFaults(
