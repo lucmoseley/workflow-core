@@ -388,6 +388,17 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		expect(readCalls()).toContain("pr view 12 --json");
 	});
 
+	it("allows GH_REPO=o/r env GH_REPO='o/r' gh pr merge 12 unlooked-up, pair of the quoted empty (#7850)", () => {
+		expect(
+			denial(
+				"GH_REPO=o/r env GH_REPO='o/r' gh pr merge 12",
+				shared,
+				ghAnswering("echo true"),
+			),
+		).toBeNull();
+		expect(logs.join("\n")).toContain("GH_REPO override");
+	});
+
 	it.each([
 		"env GH_REPO=o/r gh pr merge 12",
 		"env -i GH_REPO=o/r gh pr merge 12",

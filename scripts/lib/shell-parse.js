@@ -7095,16 +7095,16 @@ function walkScriptOnce({ script, marked }, spans, at) {
 function scriptCommandOf(cmd, { callerScope, root }, spans) {
 	const held = cmd.evalScope();
 	/** @type {Map<string, string | null>} */
-	const words = new Map();
+	const heldWords = new Map();
 	/** @param {string} name */
 	const word = (name) => {
-		if (words.has(name)) return words.get(name) ?? null;
+		if (heldWords.has(name)) return heldWords.get(name) ?? null;
 		const val = held.locals.get(name);
 		const w =
 			typeof val !== "string" || val.includes(SCRIPT_ROOT)
 				? null
 				: `${name}=${bareOrSpanWord(val, spans)}`;
-		words.set(name, w);
+		heldWords.set(name, w);
 		return w;
 	};
 	/** @type {Map<string, string | null>} */
