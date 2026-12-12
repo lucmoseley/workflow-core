@@ -7,48 +7,47 @@ import { readCensusExpiry } from "./lib/census-digest.js";
 import {
 	anchorPayloads,
 	BASELINE,
-	buildPrinting,
 	commit,
 	dir,
 	git,
 	gitRepoFixture,
 	LIB_CORE,
+	labelTakes,
+	NEW_TRIED_OUTPUT,
+	readLibCoreRow,
 	run,
+	SAME_TRIED_OUTPUT,
 	startFrom,
-	TAKES_LABEL,
+	TRIED_PAYLOADS,
+	WORDS,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
 
-const readRow = () =>
-	JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8")).guards[
-		LIB_CORE
-	];
-const tried = [
-	{
-		name: "tried",
-		...buildPrinting(`require("./${TAKES_LABEL}").TRIED_WAY`),
+const {
+	CeilingPassed,
+	NO_CEILING,
+}: typeof import("./lib/git-ceiling.js") = require("./lib/git-ceiling.js");
+const buildReplayOnlyCeiling = () => ({
+	msLeft: () => Number.POSITIVE_INFINITY,
+	git: (args: string[], opts: object, what: string) => {
+		if (what === "git clone --shared")
+			throw new CeilingPassed("the replay passed its ceiling");
+		return NO_CEILING.git(args, opts, what);
 	},
-];
-const labelled = (expr: string) =>
-	write(
-		TAKES_LABEL,
-		`const { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: ${expr} };\n`,
-	);
-const SAME_OUTPUT = '["List what you tried, ", word].join("")';
-const NEW_OUTPUT = '"Say what you tried, " + word';
+});
 
 describe("a census row anchored at a commit, before the lander re-anchors it (#7775)", () => {
 	const { libCoreRepo } = gitRepoFixture();
 
 	it("records the commit --rebaseline anchored each row at", () => {
 		startFrom(libCoreRepo);
-		anchorPayloads(tried);
-		expect(readRow().anchoredAt).toBe(git("rev-parse", "HEAD^").trim());
+		anchorPayloads(TRIED_PAYLOADS);
+		expect(readLibCoreRow().anchoredAt).toBe(git("rev-parse", "HEAD^").trim());
 	});
 
 	it("refuses while the anchors file differs from HEAD's", () => {
 		startFrom(libCoreRepo);
-		anchorPayloads(tried);
+		anchorPayloads(TRIED_PAYLOADS);
 		write(BASELINE, `${fs.readFileSync(path.join(dir, BASELINE), "utf8")} `);
 		const r = run("--reanchor-replayed");
 		expect(r.status).toBe(2);
@@ -57,8 +56,8 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 
 	it("tells --touched-by that a digest-moved row replaying unchanged owes no re-measure", () => {
 		startFrom(libCoreRepo);
-		anchorPayloads(tried);
-		labelled(SAME_OUTPUT);
+		anchorPayloads(TRIED_PAYLOADS);
+		labelTakes(SAME_TRIED_OUTPUT);
 		commit("restructure the lib, same output");
 		const r = run("--touched-by", "HEAD");
 		expect(r.status).toBe(0);
@@ -69,19 +68,50 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 
 	it("lets a ticket close past a row its commit moved when the payloads replay unchanged since its anchor", () => {
 		startFrom(libCoreRepo);
-		anchorPayloads(tried);
-		labelled(SAME_OUTPUT);
+		anchorPayloads(TRIED_PAYLOADS);
+		labelTakes(SAME_TRIED_OUTPUT);
 		commit("restructure the lib, same output (#42)");
 		expect(readCensusExpiry(dir, 42, { since: "2000-01-01" }).rows).toEqual([]);
 	});
 
 	it("still refuses a ticket's close past a row whose payload output its commit moved", () => {
 		startFrom(libCoreRepo);
-		anchorPayloads(tried);
-		labelled(NEW_OUTPUT);
+		anchorPayloads(TRIED_PAYLOADS);
+		labelTakes(NEW_TRIED_OUTPUT);
 		commit("reword the lib (#42)");
 		expect(readCensusExpiry(dir, 42, { since: "2000-01-01" }).rows).toEqual([
 			{ rel: LIB_CORE, kind: "unanchored" },
 		]);
+	});
+
+	it("tells a reached row with payloads but no anchor commit to re-anchor, not to gain payloads", () => {
+		startFrom(libCoreRepo);
+		anchorPayloads(TRIED_PAYLOADS);
+		const live = JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
+		delete live.guards[LIB_CORE].anchoredAt;
+		write(BASELINE, JSON.stringify(live, null, "\t"));
+		commit("drop the anchor commit");
+		write(WORDS, '{ "word": "two" }\n');
+		commit("change the data");
+		const r = run("--touched-by", "HEAD");
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE}`);
+		expect(r.out).toContain(
+			`--rebaseline --only ${LIB_CORE}  so it records an anchor commit this repository holds`,
+		);
+		expect(r.out).not.toContain(`Give ${LIB_CORE} payloads`);
+	});
+
+	it("refuses a ticket's close when the replay passes the close's ceiling", () => {
+		startFrom(libCoreRepo);
+		anchorPayloads(TRIED_PAYLOADS);
+		labelTakes(SAME_TRIED_OUTPUT);
+		commit("restructure the lib, same output (#42)");
+		expect(
+			readCensusExpiry(dir, 42, {
+				since: "2000-01-01",
+				ceiling: buildReplayOnlyCeiling(),
+			}).rows,
+		).toEqual([{ rel: LIB_CORE, kind: "unanchored" }]);
 	});
 });

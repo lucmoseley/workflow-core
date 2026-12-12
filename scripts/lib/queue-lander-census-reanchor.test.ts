@@ -1,7 +1,7 @@
 // @vitest-environment node
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	BASELINE,
 	buildPrinting,
@@ -82,7 +82,25 @@ const mergeTwo = (seed: string, a: string, b: string) => {
 	);
 };
 
+const captureStderr = () => {
+	const real = fs.writeSync.bind(fs);
+	let said = "";
+	vi.spyOn(fs, "writeSync").mockImplementation(((
+		fd: number,
+		bytes: Buffer,
+		offset?: number | null,
+	) => {
+		const from = offset ?? 0;
+		if (fd !== 2) return real(fd, bytes, from);
+		said += bytes.subarray(from).toString();
+		return bytes.length - from;
+	}) as typeof fs.writeSync);
+	return () => said;
+};
+
 describe("the lander's census re-anchor (#7775)", () => {
+	afterEach(() => vi.restoreAllMocks());
+
 	it("re-anchors in the batch a row whose payloads a lib change left printing the same", () => {
 		const seed = seedCensus();
 		const was = rowAt(seed);
@@ -109,6 +127,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 		const seed = seedCensus();
 		const a = commitAt("a", seed, () => label('"Say what you tried, " + word'));
 		const b = commitAt("b", seed);
+		const logged = captureStderr();
 
 		const sha = mergeTwo(seed, a, b);
 
@@ -116,5 +135,8 @@ describe("the lander's census re-anchor (#7775)", () => {
 			/^Re-anchor census rows/,
 		);
 		expect(rowAt(sha)).toEqual(rowAt(seed));
+		expect(logged()).toMatch(
+			/^queue-lander: GUARD-CHANGED {2}scripts\/lib\/issue-create-label\.js has changed since it was measured .*census payload tried prints differently/m,
+		);
 	});
 });
