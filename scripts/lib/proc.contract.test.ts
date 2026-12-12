@@ -23,6 +23,7 @@ import { FIELD, parseStatFields } from "./proc-stat.js";
 import {
 	ageSeconds,
 	readArgv,
+	readCgroup,
 	readProcTable,
 	readUptime,
 } from "./proc-table.js";
@@ -161,6 +162,15 @@ describe.skipIf(!hasProc)("a fake /proc entry for this process", () => {
 
 		expect(readProcTable(fake.root)?.procs.get(process.pid)).toEqual(live);
 		expect(readUptime(fake.root)).toBe(uptime);
+	});
+
+	it("reads its cgroup through readCgroup as from /proc (#7860)", () => {
+		const real = readCgroup(process.pid);
+		expect(real).toMatch(/^\//);
+		fake = makeProcRoot();
+		fake.proc(process.pid, { cgroup: real ?? "" });
+
+		expect(readCgroup(process.pid, fake.root)).toBe(real);
 	});
 
 	it("reads one pid's argv through readArgv as from /proc, and null for a pid with no entry (#5973)", () => {

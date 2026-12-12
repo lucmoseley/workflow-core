@@ -143,6 +143,9 @@ export function writeGuestDisk(
 	);
 }
 
+export const startTicksOf = (ageS: number, uptime = UPTIME) =>
+	Math.round((uptime - ageS) * USER_HZ);
+
 export function makeProcRoot(uptime = UPTIME) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "proc-fake-"));
 	fs.writeFileSync(path.join(root, "uptime"), buildUptimeLine(uptime));
@@ -155,7 +158,7 @@ export function makeProcRoot(uptime = UPTIME) {
 		fs.mkdirSync(dir, { recursive: true });
 		const words = Array.isArray(argv) ? argv : argv.split(" ");
 		fs.writeFileSync(path.join(dir, "cmdline"), `${words.join("\0")}\0`);
-		const startTicks = Math.round((uptime - ageS) * USER_HZ);
+		const startTicks = startTicksOf(ageS, uptime);
 		fs.writeFileSync(
 			path.join(dir, "stat"),
 			stat ?? buildStatLine(pid, { ...fields, startTicks }),

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeProcRoot, type ProcSpec, USER_HZ } from "./lib/proc-fake.ts";
+import { makeProcRoot, type ProcSpec, startTicksOf } from "./lib/proc-fake.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { unitOf, watcherArgv } from "./lib/session-scope.js";
 
@@ -23,6 +23,10 @@ beforeEach(() => {
 afterEach(() => {
 	fixture.remove();
 });
+
+const Leader = 660_083;
+const LeaderAgeS = 3600;
+const startOf = (ageS: number) => startTicksOf(ageS, fixture.uptime);
 
 function proc(
 	pid: number,
@@ -216,11 +220,6 @@ describe("check-orphan-wait-loops", () => {
 	});
 
 	describe("a session-scope watcher (#4670)", () => {
-		const Leader = 660_083;
-		const LeaderAgeS = 3600;
-		const startOf = (ageS: number) =>
-			Math.round((fixture.uptime - ageS) * USER_HZ);
-
 		function watcher(start: number, script?: string) {
 			const argv = watcherArgv(Leader, start);
 			if (script !== undefined) argv[2] = script;
@@ -267,11 +266,6 @@ describe("check-orphan-wait-loops", () => {
 	});
 
 	describe("a loop a live session detached, still in its scope (#7860)", () => {
-		const Leader = 660_083;
-		const LeaderAgeS = 3600;
-		const startOf = (ageS: number) =>
-			Math.round((fixture.uptime - ageS) * USER_HZ);
-
 		function detached(cgroup: string) {
 			proc(223, { argv: "/usr/lib/systemd/systemd --user" });
 			proc(4242, { ppid: 223, cgroup });
