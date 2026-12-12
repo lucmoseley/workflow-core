@@ -1021,6 +1021,7 @@ const WRAPPERS = new Map([
  * @property {ChdirLaunch | null} scriptEnv
  * @property {true} [stdinScriptUnread]
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
+ * @property {import("./shell-dirs.js").Dirs} [walkedDirs] - #7755
  */
 
 /**

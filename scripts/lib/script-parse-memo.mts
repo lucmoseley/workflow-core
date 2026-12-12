@@ -1,4 +1,11 @@
-let kept: Map<string, unknown> | null = null;
+type IsDir = (path: string) => boolean;
+
+interface Kept {
+	asked: [string, boolean][];
+	value: unknown;
+}
+
+let kept: Map<string, Kept[]> | null = null;
 
 export function withScriptParseMemo<T>(fn: () => T): T {
 	const outer = kept;
@@ -10,9 +17,26 @@ export function withScriptParseMemo<T>(fn: () => T): T {
 	}
 }
 
-export function memoScriptParse<T>(inputs: unknown[], compute: () => T): T {
-	if (kept === null) return compute();
+const noDirs: IsDir = () => false;
+
+/** #7755 */
+export function memoScriptParse<T>(
+	inputs: unknown[],
+	compute: (isDir: IsDir) => T,
+	isDir: IsDir = noDirs,
+): T {
+	if (kept === null) return compute(isDir);
 	const key = JSON.stringify(inputs);
-	if (!kept.has(key)) kept.set(key, compute());
-	return structuredClone(kept.get(key) as T);
+	const entries = kept.get(key) ?? [];
+	const hit = entries.find((e) => e.asked.every(([p, a]) => isDir(p) === a));
+	if (hit) return structuredClone(hit.value as T);
+	const asked: [string, boolean][] = [];
+	const value = compute((path) => {
+		const answer = isDir(path);
+		asked.push([path, answer]);
+		return answer;
+	});
+	entries.push({ asked, value });
+	kept.set(key, entries);
+	return structuredClone(value);
 }

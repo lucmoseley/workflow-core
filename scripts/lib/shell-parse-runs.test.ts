@@ -83,7 +83,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	});
 
 	it.each([
-		["flock /l -c 'cd /x; env -C $PWD find . -x'", [""]],
+		["flock /l -c 'cd /x; env -C $PWD find . -x'", ["/x"]],
 		[`flock /l -c 'eval "cd /x"; env -C $PWD find . -x'`, [""]],
 		[`flock /l -c 'source ./y; env -C "$OLDPWD" find . -x'`, [""]],
 		["X=/o; flock /l -c 'X=/a; env -C $X find . -x'", ["/a"]],
@@ -130,27 +130,22 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	});
 
 	it.each([
-		`flock /l -c 'eval "cd /x"; find . -x'`,
-		`flock /l -c 'eval "cd /"; find . -x'`,
-		`flock /l -c 'eval "cd /missing"; find . -x'`,
-		`flock /l -c 'a; b; eval "cd /x" || find . -x'`,
+		'eval "cd /x"; find . -x',
+		'eval "cd /"; find . -x',
+		'eval "cd /missing"; find . -x',
+		'a; b; eval "cd /x" || find . -x',
+		String.raw`eval "\cd /x"; find . -x`,
+		'c && eval "cd /x"; find . -x',
+		'a && eval "cd /x" && find . -x; find . -x',
+		"X=$X; cd $X; find . -x",
+		"cd /usr; cd $PWD; find . -x",
 	])(
-		"moves a -c string's later run through an eval's cd as through the cd written bare: %s (#7521)",
-		(command) => {
-			expect(runDirs(command)?.at(-1)).toEqual(
-				runDirs(command.replace(/eval "(.*?)"/, "$1"))?.at(-1),
+		"places a -c string's later run where the bare walk places it: %s (#7755)",
+		(script) => {
+			const vars = { X: "/x", PWD: "/p" };
+			expect(runDirs(`flock /l -c '${script}'`, vars)?.at(-1)).toEqual(
+				runDirs(script, vars)?.at(-1),
 			);
-		},
-	);
-
-	it.each([
-		[String.raw`flock /l -c 'eval "\\cd /x"; find . -x'`, ["/x"]],
-		[`flock /l -c 'c && eval "cd /x"; find . -x'`, ["", "/x"]],
-		[`flock /l -c 'a && eval "cd /x" && find . -x; find . -x'`, ["", "/x"]],
-	])(
-		"moves a -c string's later run through an eval's cd, %s (#7521)",
-		(command, dirs) => {
-			expect(runDirs(command)?.at(-1)).toEqual(dirs);
 		},
 	);
 
@@ -371,17 +366,26 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		"bash -c 'n=/usr; read n; cd $n; gh x'",
 		"bash -c 'n=/usr; printf -v n /a; cd $n; gh x'",
 		"bash -c 'n=/usr; command read n; cd $n; gh x'",
-		"bash -c 'n=/usr; foo read n; cd $n; gh x'",
 		"bash -c 'n=/usr; eval n=/a; cd $n; gh x'",
 		"bash -c 'n=/usr; $f n; cd $n; gh x'",
 		"bash -c 'n=/usr; read $m n; cd $n; gh x'",
-		"bash -c 'n=/usr; declare n=/a; cd $n; gh x'",
-		"bash -c 'n=/usr; readonly n=/a; cd $n; gh x'",
 		"bash -c 'n=/usr; printf -v n[0] /a; cd $n; gh x'",
+		`bash -c 'n=/usr; read "n[0]"; cd $n; gh x'`,
 	])(
 		"doubts a -c script's name a command may write through: %s (#7148)",
 		(command) => {
 			expect(ghRunDirs(command)).toEqual([["", "/start"]]);
+		},
+	);
+
+	it.each([
+		["bash -c 'n=/usr; foo read n; cd $n; gh x'", "/usr"],
+		["bash -c 'n=/usr; declare n=/a; cd $n; gh x'", "/a"],
+		["bash -c 'n=/usr; readonly n=/a; cd $n; gh x'", "/a"],
+	])(
+		"reads a -c script's name a command writes, or cannot, as bash does: %s (#7755)",
+		(command, dir) => {
+			expect(ghRunDirs(command)).toEqual([[dir]]);
 		},
 	);
 
@@ -527,7 +531,7 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 	);
 
 	it.each([
-		["cd /missing && f@() { true; f@() } && gh x", ["/missing", "/start"]],
+		["cd /missing && f@() { true; f@() } && gh x", ["", "/missing", "/start"]],
 		["cd /missing && { f@() { :; f@() }; true; } && gh x", ["/missing"]],
 	])(
 		"settles a -c string's chain only at a ; some extglob reading leaves outside every compound, %s (#6513)",
@@ -871,10 +875,8 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 
 	it.each([
 		["env -C $X find . -x", {}],
-		["flock /l -c 'X=$X; cd $X; find . -x'", { X: "/x" }],
 		["flock /l -c 'X=/; read X; cd $X; find . -x'", {}],
 		["X=/; flock /l -c 'cd $X; find . -x'", { X: "/x" }],
-		["flock /l -c 'cd /usr; cd $PWD; find . -x'", { PWD: "/p" }],
 		["sudo flock /l -c 'cd $X; find . -x'", { X: "/x" }],
 	])("names no directory a word does not give whole: %s", (command, vars) => {
 		expect(runDirs(command, vars)?.at(-1)?.[0]).toBe("");
