@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import { withIgnoreBlock } from "../../../../scripts/lib/adopter-skeleton.js";
+import { ignoreFailure } from "../../../../scripts/lib/caught.js";
 import { commandPath } from "../../../../scripts/lib/command-path-testkit.ts";
 import {
 	LINK_READ_FAKE,
@@ -14,10 +15,13 @@ import {
 	serveGhServer,
 	stubGhScript,
 } from "../../../../scripts/lib/gh-stub.ts";
+import { isUnder } from "../../../../scripts/lib/is-under.mts";
 import { installPathFor } from "../../../../scripts/lib/plugin-state.js";
+import { readProcTable } from "../../../../scripts/lib/proc-table.js";
 import { requiredGroup } from "../../../../scripts/lib/regex-group.mts";
 import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
 import type { StubServer } from "../../../../scripts/lib/stub-server-kit.ts";
+import { TEST_TIMEOUT_MS } from "../../../../scripts/lib/test-ceiling.js";
 import { waitUntil } from "../../../../scripts/lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "new-repo.js");
@@ -54,24 +58,22 @@ const made: string[] = [];
 // guess: one run commits through the real hook stack, #4297
 export const RUN_TIMEOUT_MS = 170_000;
 
-// guess, #7844: a loaded CI runner's after-commit run, ~2 s unloaded
+// guess, #7844
 const AFTER_COMMIT_SETTLE_MS = 60_000;
 
+if (AFTER_COMMIT_SETTLE_MS >= TEST_TIMEOUT_MS)
+	throw new Error("the after-commit wait must sit under the hook timeout");
+
 /* #7844 */
-function afterCommitRunsIn(sb: string): string[] {
-	return fs.readdirSync("/proc").filter((pid) => {
-		if (!/^\d+$/.test(pid)) return false;
-		let argv: string[];
-		try {
-			argv = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
-		} catch {
-			return false;
-		}
-		return (
-			argv.some((a) => path.basename(a) === "after-commit-run.mts") &&
-			argv.some((a) => a.startsWith(sb + path.sep))
-		);
-	});
+function readAfterCommitPids(sandboxes: string[]): number[] {
+	const procs = readProcTable("/proc")?.procs.values() ?? [];
+	return [...procs]
+		.filter(
+			({ argv }) =>
+				argv.some((a) => path.basename(a) === "after-commit-run.mts") &&
+				argv.some((a) => isUnder(a, sandboxes)),
+		)
+		.map(({ pid }) => pid);
 }
 
 const STUB = String.raw`
@@ -205,19 +207,27 @@ export function newRepoSuite(): void {
 		await ghServer?.close();
 	});
 	afterEach(async () => {
-		for (const dir of made.splice(0)) {
+		const sandboxes = made.splice(0);
+		const remove = () => {
+			for (const dir of sandboxes)
+				fs.rmSync(dir, { recursive: true, force: true });
+		};
+		try {
 			await waitUntil(
-				`the after-commit runs in ${dir} to end`,
+				"the after-commit runs in this case's sandboxes to end",
 				() => {
-					const live = afterCommitRunsIn(dir);
+					const live = readAfterCommitPids(sandboxes);
 					if (live.length > 0)
 						throw new Error(`pid ${live.join(", ")} still runs`);
 					return true;
 				},
 				{ timeoutMs: AFTER_COMMIT_SETTLE_MS },
 			);
-			fs.rmSync(dir, { recursive: true, force: true });
+		} catch (e) {
+			ignoreFailure(remove);
+			throw e;
 		}
+		remove();
 	});
 }
 
