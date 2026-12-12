@@ -14,7 +14,7 @@ The manifest's `commands` lists the core scripts whose argv is promised, beside 
 
 A core command a migration note's `[act]` step has an adopter write into its own code or config — a hook, a test, CI, an npm script, a `.claude/workflow-core.json` command — is listed here before the note ships, as `biome-staged.js` is (#4616). A file a step has an adopter import or source goes on `entryPoints` the same way, with the names the step gives, as `rule-text.sh` and `rule-text.js` are (#4780). A command a step has someone run once by hand, such as a breach lister, stays unlisted: they run it while reading the step, so a changed argv fails in front of them, not in an unattended call.
 
-The seven husky hooks and the commands `.claude/workflow-core.md` and `.claude/workflow-core.reference.md` name run core scripts too, but each hook is a shim running the resolved core's own (#1839), and `init` and `upgrade` render the rules file from the release they call, so their argv is internal and unlisted (#663). An adopter's own forwarder that passes a session's argv straight to a core script is left with no caller once `upgrade` has spelled the rules file's commands at the plugin (#654): delete it then.
+The husky hooks and the commands `.claude/workflow-core.md` and `.claude/workflow-core.reference.md` name run core scripts too, but each hook is a shim running the resolved core's own (#1839), and `init` and `upgrade` render the rules file from the release they call, so their argv is internal and unlisted (#663). An adopter's own forwarder that passes a session's argv straight to a core script is left with no caller once `upgrade` has spelled the rules file's commands at the plugin (#654): delete it then.
 
 Each entry is the command's **argv contract**:
 

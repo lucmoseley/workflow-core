@@ -145,7 +145,7 @@ function renderPluginRecord(at) {
 		PROVENANCE_HEADING,
 		"",
 		`- ${describePluginRecord(at)}`,
-		"- the seven husky hooks run from `WFC_PLUGIN_ROOT` in both branches, so this is what the last init or upgrade installed, not what the hooks run today",
+		`- all ${HOOKS.length} husky hooks run from \`WFC_PLUGIN_ROOT\` in both branches, so this is what the last init or upgrade installed, not what the hooks run today`,
 		"",
 	].join("\n");
 }
