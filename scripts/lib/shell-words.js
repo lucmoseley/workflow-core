@@ -299,15 +299,16 @@ const PLAIN_WORD = /^[\w./,:=@%+-]*$/;
  * @typedef {(word: string) => WordRead} WordReader
  */
 
-/** @param {string} word */
-const isPlainWord = (word) => PLAIN_WORD.test(word);
-
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
-	if (isPlainWord(word)) return { text: word, known: true, head: word };
+	if (PLAIN_WORD.test(word)) return { text: word, known: true, head: word };
 	const { text, known, head } = parseLiteral(word, spans);
 	return { text, known, head };
 }
+
+/** @param {string} text @param {string[]} spans */
+const bareOrSpanWord = (text, spans) =>
+	PLAIN_WORD.test(text) ? text : buildSpanWord(spans.push(`'${text}`) - 1);
 
 /** @param {string[]} words @param {string[]} spans @returns {string[]} */
 const decodedWords = (words, spans) => words.map((w) => literal(w, spans).text);
@@ -1919,7 +1920,7 @@ module.exports = {
 	literalPlaces,
 	runText,
 	carriesVar,
-	isPlainWord,
+	bareOrSpanWord,
 	clearsName,
 	nestRun,
 	NO_RUN_ENV,

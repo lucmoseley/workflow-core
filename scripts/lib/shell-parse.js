@@ -21,7 +21,7 @@ const {
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
-	isPlainWord,
+	bareOrSpanWord,
 	decodedWords,
 	hasBraceExpansion,
 	fansOut,
@@ -7094,13 +7094,18 @@ function walkScriptOnce({ script, marked }, spans, at) {
  */
 function scriptCommandOf(cmd, { callerScope, root }, spans) {
 	const held = cmd.evalScope();
+	/** @type {Map<string, string | null>} */
+	const heldWords = new Map();
 	/** @param {string} name */
 	const word = (name) => {
+		if (heldWords.has(name)) return heldWords.get(name) ?? null;
 		const val = held.locals.get(name);
-		if (typeof val !== "string" || val.includes(SCRIPT_ROOT)) return null;
-		return isPlainWord(val)
-			? `${name}=${val}`
-			: `${name}=${buildSpanWord(spans.push(`'${val}`) - 1)}`;
+		const w =
+			typeof val !== "string" || val.includes(SCRIPT_ROOT)
+				? null
+				: `${name}=${bareOrSpanWord(val, spans)}`;
+		heldWords.set(name, w);
+		return w;
 	};
 	/** @type {Map<string, string | null>} */
 	const vars = new Map();

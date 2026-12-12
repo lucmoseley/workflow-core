@@ -366,8 +366,6 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"GH_REPO=o/r GH_REPO= gh pr merge 12",
 		"GH_REPO=o/r env GH_REPO= gh pr merge 12",
 		"GH_REPO=o/r bash -c 'export GH_REPO=; gh pr merge 12'",
-		"GH_REPO=o/r env GH_REPO='' gh pr merge 12",
-		`GH_REPO=o/r bash -c 'export GH_REPO=""; gh pr merge 12'`,
 		`x="gh pr merge 12"; GH_REPO=o/r env -i bash -c "$x"`,
 		`GH_REPO=o/r env -i bash -c 'x="gh pr merge 12"; $x'`,
 		`GH_REPO=o/r env -i bash -c 'eval "gh pr merge 12"'`,
@@ -380,6 +378,26 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 			expect(readCalls()).toContain("pr view 12 --json");
 		},
 	);
+
+	it.each([
+		"GH_REPO=o/r env GH_REPO='' gh pr merge 12",
+		`GH_REPO=o/r bash -c 'export GH_REPO=""; gh pr merge 12'`,
+	])("%s, its GH_REPO quoted empty, is looked up (#7850)", (command) => {
+		const why = denial(command, shared, ghAnswering("echo true"));
+		expect(why).toContain(readRuleText("dependabot-merge"));
+		expect(readCalls()).toContain("pr view 12 --json");
+	});
+
+	it("allows GH_REPO=o/r env GH_REPO='o/r' gh pr merge 12 unlooked-up, pair of the quoted empty (#7850)", () => {
+		expect(
+			denial(
+				"GH_REPO=o/r env GH_REPO='o/r' gh pr merge 12",
+				shared,
+				ghAnswering("echo true"),
+			),
+		).toBeNull();
+		expect(logs.join("\n")).toContain("GH_REPO override");
+	});
 
 	it.each([
 		"env GH_REPO=o/r gh pr merge 12",
