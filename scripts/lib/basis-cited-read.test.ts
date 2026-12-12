@@ -300,6 +300,20 @@ describe("readBasisFaults's read", () => {
 		expect(got.why).toBe(why);
 	});
 
+	it.each([
+		["", "GitHub's answer was empty"],
+		["<html>rate limited</html>", "GitHub's answer was not JSON"],
+		[JSON.stringify({ errors: [] }), "GitHub's answer held no data"],
+	])(
+		"names an exit-0 answer it cannot use by what it held, where a failed read names its exit: %j — #7770 (unparseable answer called a failed read)",
+		(stdout, why) => {
+			serving({}, { status: 0, stdout, stderr: "" });
+			const got = one("#1 set a week");
+			expect(got.unread.map((w) => w.key)).toEqual(["o/r#1"]);
+			expect(got.why).toBe(why);
+		},
+	);
+
 	it("leaves an issue whose comment rows are malformed unread, never reading fewer comments", () => {
 		const issue = {
 			__typename: "Issue",
