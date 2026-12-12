@@ -64527,7 +64527,7 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
-			"scripts/lib/queue-lander-adapters-merge.test.ts",
+			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
 			"scripts/lib/refill-code.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
