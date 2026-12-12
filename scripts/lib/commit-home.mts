@@ -6,7 +6,7 @@ import { checkoutOfCommonDir } from "./main-checkout.js";
 import { brokenError } from "./outcome-error.js";
 import { WORKTREES } from "./worktree-dirs.js";
 
-export type CommitHome =
+type CommitHome =
 	| { refused: false; okLine: string }
 	| { refused: true; top: string };
 
