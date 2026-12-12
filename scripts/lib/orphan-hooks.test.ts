@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { findOrphanHooks, killReaps, readRegistry } from "./orphan-hooks.js";
-import { buildStatLine, makeProcRoot, USER_HZ } from "./proc-fake.ts";
+import { buildStatLine, makeProcRoot, startTicksOf } from "./proc-fake.ts";
 import { readProcTable, readUptime } from "./proc-table.js";
 import {
 	isGroupDead,
@@ -49,7 +49,7 @@ function buildProc(
 		pid,
 		ppid,
 		pgid,
-		startTicks: Math.round((BOOT_AGO - ageS) * USER_HZ),
+		startTicks: startTicksOf(ageS, BOOT_AGO),
 		argv: Array.isArray(argv) ? argv : argv.split(" "),
 	};
 }

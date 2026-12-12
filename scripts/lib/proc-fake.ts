@@ -143,7 +143,7 @@ export function writeGuestDisk(
 	);
 }
 
-export const startTicksOf = (ageS: number, uptime = UPTIME) =>
+export const startTicksOf = (ageS: number, uptime: number) =>
 	Math.round((uptime - ageS) * USER_HZ);
 
 export function makeProcRoot(uptime = UPTIME) {
