@@ -193,7 +193,7 @@ export function lastReply(transcript: string): string {
 
 type Block = ReturnType<typeof splitQuestions>[number];
 
-// #7854
+// guess, #7854: WSL2's clock drift against GitHub's
 const CLOCK_SKEW_MS = 5 * 60_000;
 
 const DASHES = /[\u2010-\u2015-]/g;
@@ -293,9 +293,9 @@ export function githubDebt(
 				(cites.test(e.source) && e.date >= day)),
 	);
 	const blocks = splitQuestions(round.body);
-	const posted = Date.parse(round.created_at) - CLOCK_SKEW_MS;
+	const countsFrom = Date.parse(round.created_at) - CLOCK_SKEW_MS;
 	const paidSince = (source: string) =>
-		Date.parse(paid.get(source) ?? "") >= posted;
+		Date.parse(paid.get(source) ?? "") >= countsFrom;
 	const settledByPayment =
 		paid.has(round.html_url) ||
 		(blocks.length > 0 && blocks.every((b) => paidSince(askSource(askOf(b)))));
