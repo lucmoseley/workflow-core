@@ -282,6 +282,31 @@ describe("paying with --none", () => {
 		expect([...paidAt(dir).keys()]).toEqual([url]);
 	});
 
+	it("commits a paid question's ask row for a round asked in the session (#7855)", () => {
+		const debt = roundDebt("❓ **Q1** — Clip?");
+		if (!debt) throw new Error("no round");
+		addDebt("s1", debt, dir);
+		expect(run(["--question", "1", "--none", "asked back"]).status).toBe(0);
+		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
+		expect([...paidAt(dir).keys()]).toEqual([
+			askSource(debt.asks?.["1"] ?? ""),
+		]);
+	});
+
+	it("leaves a write's round owed where its commit fails (#7855)", () => {
+		const url = "https://github.com/acme/widgets/issues/12#issuecomment-3";
+		addDebt("s1", { cause: "github", source: url, questions: ["1"] }, dir);
+		fs.writeFileSync(path.join(hooks, "pre-commit"), "#!/bin/sh\nexit 1\n", {
+			mode: 0o755,
+		});
+		const r = run([...RULING, "--question", "1"]);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(".claude/rulings/paid.jsonl by hand");
+		expect(readOwed("s1", dir)).toEqual([
+			expect.objectContaining({ source: url, questions: ["1"] }),
+		]);
+	});
+
 	it("leaves the round owed where the payment's commit fails, so a rerun pays it (#7855)", () => {
 		const url = "https://github.com/acme/widgets/issues/12#issuecomment-3";
 		addDebt("s1", { cause: "github", source: url, questions: ["1"] }, dir);
