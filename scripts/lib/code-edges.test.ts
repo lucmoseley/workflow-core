@@ -938,6 +938,10 @@ describe("a shell script's loads", () => {
 			'source "$(git rev-parse --show-toplevel)/a.sh"\n',
 		],
 		["a variable the walk cannot read", 'node "$UNSET/x.js"\n'],
+		[
+			"a load past a refused here-string, which opens no heredoc",
+			'cat <<<(x)\nnode "$UNSET/x.js"\n',
+		],
 		["a path built off an argument", 'node "$1/x.js"\n'],
 		["a path relative to the working directory", "node scripts/x.js\n"],
 		["a program on stdin", "printf x | node\n"],

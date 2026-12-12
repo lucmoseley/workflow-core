@@ -38,7 +38,7 @@ const {
 	wordOf,
 	writtenCommands,
 } = require("./shell-tokens.js");
-const { PARALLEL_NAMES } = require("./shell-words.js");
+const { HEREDOC_OPERATORS, PARALLEL_NAMES } = require("./shell-words.js");
 const { escapeRe } = require("./regex-group.mts");
 const { writeFd } = require("./write-fd.js");
 
@@ -192,8 +192,6 @@ const XARGS_VALUE_FLAGS = new Set([
 	"--max-chars",
 ]);
 
-const HEREDOCS = new Set(["<<", "<<-"]);
-
 /**
  * @param {RegExp} re
  * @param {string} text
@@ -285,7 +283,7 @@ const isUnreadable = (hop, tree) =>
 	hop.tokens.some((t) => {
 		const word = wordOf(t);
 		return (
-			(t.type === "redirect" && HEREDOCS.has(t.op)) ||
+			(t.type === "redirect" && HEREDOC_OPERATORS.has(t.op)) ||
 			(word?.type === "word" && isUnreadWord(word))
 		);
 	}) ||
