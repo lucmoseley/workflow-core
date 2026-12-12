@@ -72,8 +72,8 @@ UNIT
 cat <<EOF
 
 Installed: a daily check of the memoryPageSize trial's fail and memory-stop
-terms; a firing one is posted on workflow-core#7840, and the watch removes
-itself once #7840 closes.
+terms; a firing one is posted on the trial read (workflow-core#7840), and
+the watch removes itself once that issue closes.
 
   Run now     : systemctl --user start trial-watch.service
   Log         : $TRIAL_DIR/trial-watch.log; journalctl --user -u trial-watch.service
