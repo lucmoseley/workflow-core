@@ -53,8 +53,8 @@ const cacheSeenByBashCall = () =>
 		{ encoding: "utf8" },
 	).stdout;
 
-const initCheckout = () => {
-	const checkout = path.join(dir, "checkout");
+const initCheckout = (name = "checkout") => {
+	const checkout = path.join(dir, name);
 	fs.mkdirSync(checkout);
 	spawnSync("git", ["init", "-q", checkout]);
 	return checkout;
@@ -62,6 +62,17 @@ const initCheckout = () => {
 
 it("hands every Bash call its checkout's own cache, in that checkout's git dir", () => {
 	const checkout = initCheckout();
+
+	const r = runHook({ CLAUDE_ENV_FILE: envFile, CLAUDE_PROJECT_DIR: checkout });
+
+	expect(r.status).toBe(0);
+	expect(cacheSeenByBashCall()).toBe(
+		path.join(fs.realpathSync(checkout), ".git/node-compile-cache"),
+	);
+});
+
+it("keeps a checkout path's spaces and quotes intact for the Bash call (#7836)", () => {
+	const checkout = initCheckout(`it's a "checkout"`);
 
 	const r = runHook({ CLAUDE_ENV_FILE: envFile, CLAUDE_PROJECT_DIR: checkout });
 

@@ -10,7 +10,7 @@ const {
 	HOLD_FREE_FRACTION,
 	isBelow,
 	readDiskFree,
-} = require("./disk-free.js");
+} = require("./disk-free.mts");
 const {
 	WINDOWS_FLOOR_MB,
 	buildWindowsUnreadNote,
@@ -1455,11 +1455,10 @@ function strictAdmission(mem, procs, readings = {}) {
 	const { disk } = readings;
 	if (disk && !disk.ok)
 		return { ok: false, error: `disk unreadable: ${disk.dir}: ${disk.error}` };
-	if (disk?.ok && isBelow(disk, HOLD_FREE_FRACTION))
-		return {
-			ok: false,
-			error: `disk low: ${describeBelow(disk, HOLD_FREE_FRACTION)} — a session that starts now can fill it (#7836)`,
-		};
+	const diskHold =
+		disk?.ok && isBelow(disk, HOLD_FREE_FRACTION)
+			? `disk low: ${describeBelow(disk, HOLD_FREE_FRACTION)}, so no session is added until space is freed (#7836)`
+			: null;
 	const { load, cpu, held, reservedMb, reclaimedMb } = f;
 	const creditedNote = `${
 		reclaimedMb ? `, credited ${reclaimedMb} MB about to be reclaimed` : ""
@@ -1498,12 +1497,13 @@ function strictAdmission(mem, procs, readings = {}) {
 		sessions: procs.sessions,
 		processes: procs.processes,
 		processesError: procs.processesError,
-		slots: f.slots,
+		slots: diskHold ? 0 : f.slots,
 		load,
 		cpu,
-		cpuIsSoleHold: f.slots === 0 && f.memorySlots > 0 && f.testsHeld === 0,
-		admit: f.slots > 0,
-		reason: buildStrictReason(f, memoryReason),
+		cpuIsSoleHold:
+			!diskHold && f.slots === 0 && f.memorySlots > 0 && f.testsHeld === 0,
+		admit: !diskHold && f.slots > 0,
+		reason: diskHold ?? buildStrictReason(f, memoryReason),
 		suites: suiteCapacity(f.effectiveMb, reclaimedMb, f.availableMb),
 	};
 }
