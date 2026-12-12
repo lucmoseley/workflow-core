@@ -13,7 +13,7 @@ import {
 import {
 	buildMember,
 	realRegistryGit,
-	staleRow,
+	STALE_ROW,
 	stubCoreScript,
 } from "./queue-lander-adapters-testkit.ts";
 import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
@@ -43,7 +43,7 @@ describe("merging a batch", () => {
 				const main = git(work, "rev-parse", "HEAD");
 				const a = commitWithoutCheckout("a", main);
 				checker(
-					`process.stdout.write(${JSON.stringify(JSON.stringify({ outcome: "SKIP", summary: "SKIP: stub", findings: [staleRow] }))});\n`,
+					`process.stdout.write(${JSON.stringify(JSON.stringify({ outcome: "SKIP", summary: "SKIP: stub", findings: [STALE_ROW] }))});\n`,
 				);
 				const stderr = spyStderr();
 				try {
