@@ -56,13 +56,17 @@ const CASES: { name: string; check: (a: Answers) => void }[] = [
 	{
 		name: "a DPI-aware capture is larger than an unaware start's crop, and equal to an aware start's",
 		check({ dpi, capture }) {
-			const size = (c: Reply) => [Number(c.width), Number(c.height)];
-			const [aw, ah] = size(capture.aware);
-			const [uw, uh] = size(capture.unaware);
+			const { aware, unaware } = capture;
 			if (dpi.unaware.awareness === "unaware") {
-				expect(aw).toBeGreaterThan(uw);
-				expect(ah).toBeGreaterThan(uh);
-			} else expect([aw, ah]).toEqual([uw, uh]);
+				expect(Number(aware.width)).toBeGreaterThan(Number(unaware.width));
+				expect(Number(aware.height)).toBeGreaterThan(Number(unaware.height));
+			} else {
+				expect(dpi.unaware.awareness).toBe("per-monitor");
+				expect([aware.width, aware.height]).toEqual([
+					unaware.width,
+					unaware.height,
+				]);
+			}
 		},
 	},
 	{
@@ -197,6 +201,20 @@ describe("the in-process fake executor", () => {
 	const got: { answers?: Answers } = {};
 	beforeAll(async () => {
 		got.answers = await answersFrom(fakeDesktopExecutor(SCENARIO).executor);
+	});
+	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
+});
+
+describe("the in-process fake executor, on a host that starts per-monitor aware", () => {
+	const got: { answers?: Answers } = {};
+	beforeAll(async () => {
+		got.answers = await answersFrom(
+			fakeDesktopExecutor({
+				...SCENARIO,
+				dpiUnaware: { awareness: "per-monitor" },
+				captureUnaware: SCENARIO.captureAware,
+			}).executor,
+		);
 	});
 	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
 });
