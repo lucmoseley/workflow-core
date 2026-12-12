@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { addDebt, paidAt, readOwed, roundDebt } from "./lib/rulings-owed.mts";
+import {
+	addDebt,
+	askSource,
+	paidAt,
+	readOwed,
+	roundDebt,
+} from "./lib/rulings-owed.mts";
 import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "record-ruling.mts");
@@ -212,11 +218,11 @@ describe("leaving a record a GitHub copy of the round can find (#7854)", () => {
 	it("records each question paid, by its ask, for --none and for a write", () => {
 		const asks = askedRound();
 		expect(run(["--question", "1", "--none", "asked back"]).status).toBe(0);
-		expect([...paidAt(dir).keys()]).toEqual([`ask ${asks["1"]}`]);
+		expect([...paidAt(dir).keys()]).toEqual([askSource(asks["1"] ?? "")]);
 		expect(run([...RULING, "--question", "2"]).status).toBe(0);
 		expect([...paidAt(dir).keys()]).toEqual([
-			`ask ${asks["1"]}`,
-			`ask ${asks["2"]}`,
+			askSource(asks["1"] ?? ""),
+			askSource(asks["2"] ?? ""),
 		]);
 	});
 
@@ -224,7 +230,7 @@ describe("leaving a record a GitHub copy of the round can find (#7854)", () => {
 		seed([buildEntry("R1", { confirmed: false })]);
 		const asks = askedRound();
 		expect(run(["--question", "2", "--confirm", "R1"]).status).toBe(0);
-		expect([...paidAt(dir).keys()]).toEqual([`ask ${asks["2"]}`]);
+		expect([...paidAt(dir).keys()]).toEqual([askSource(asks["2"] ?? "")]);
 	});
 });
 
