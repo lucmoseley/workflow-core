@@ -19,17 +19,21 @@ const WORK_TIMER = path.join(__dirname, "work-timer-harness.js");
 export interface ChildWork {
 	setup: string;
 	work: string;
+	hangMs?: number;
 }
 
-export function judgeWorkWithinHangTimeout(out: SpawnSyncReturns<string>) {
+export function judgeWorkWithinHangTimeout(
+	out: SpawnSyncReturns<string>,
+	hangMs = HANG_TIMEOUT_MS,
+) {
 	expect(out.signal, "the child ran past CHILD_KILL_MS").toBeNull();
 	const at = out.stderr.lastIndexOf(WORK_MS_LEAD);
 	expect(at, out.stderr).toBeGreaterThanOrEqual(0);
 	// #6284
 	expect(
 		Number.parseFloat(out.stderr.slice(at + WORK_MS_LEAD.length)),
-		"the work ran past HANG_TIMEOUT_MS",
-	).toBeLessThan(HANG_TIMEOUT_MS);
+		`the work ran past its ${hangMs} ms hang ceiling`,
+	).toBeLessThan(hangMs);
 	return {
 		status: out.status,
 		stdout: out.stdout,
@@ -37,7 +41,7 @@ export function judgeWorkWithinHangTimeout(out: SpawnSyncReturns<string>) {
 	};
 }
 
-export function runWorkWithinHangTimeout({ setup, work }: ChildWork) {
+export function runWorkWithinHangTimeout({ setup, work, hangMs }: ChildWork) {
 	const script = `${setup}
 require(${JSON.stringify(WORK_TIMER)}).startWorkTimer();
 ${work}`;
@@ -46,5 +50,6 @@ ${work}`;
 			encoding: "utf8",
 			timeout: CHILD_KILL_MS,
 		}),
+		hangMs,
 	);
 }

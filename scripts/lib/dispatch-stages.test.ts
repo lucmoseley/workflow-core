@@ -22,6 +22,8 @@ const SMALL_COMMAND_BYTES = 3000;
 const MIN_FILL = 0.99;
 // guess, #6688
 const RUNS = 2;
+// measured CI worst work 13.9 s, doubled, #7847
+const FOURFOLD_HANG_MS = 30_000;
 
 describe("measureStages", () => {
 	it("times a payload whose command is padded to the size asked", () => {
@@ -60,6 +62,7 @@ const decideMs = (bytes) => measureCores(buildBashCWordsCommand(bytes), "guard-i
 decideMs(${WARM_BYTES});`,
 			work: `const pairs = Array.from({ length: ${RUNS} }, () => [decideMs(${FOURFOLD_FROM_BYTES}), decideMs(${4 * FOURFOLD_FROM_BYTES})]);
 process.stdout.write(JSON.stringify([0, 1].map((i) => Math.min(...pairs.map((p) => p[i])))));`,
+			hangMs: FOURFOLD_HANG_MS,
 		});
 		expect(out.status, out.stderr).toBe(0);
 		const [smallMs, largeMs] = JSON.parse(out.stdout);
