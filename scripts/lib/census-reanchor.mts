@@ -10,7 +10,7 @@ import {
 import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 
-export interface Row {
+interface Row {
 	digest: string;
 	anchoredAt?: string;
 	source?: string;
