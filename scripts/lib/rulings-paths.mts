@@ -7,6 +7,7 @@ const OWED_PREFIX = ".ruling-owed-";
 const MINTED_FILE = "rulings-minted.json";
 export const REGISTER_REL = ".claude/rulings/register.jsonl";
 export const KEYS_REL = ".claude/rulings/keys.json";
+export const PAID_REL = ".claude/rulings/paid.jsonl";
 // #7822
 export const ID_SOURCE = String.raw`R[1-9]\d*(?:-[1-9]\d*)?`;
 export const ID = new RegExp(`^${ID_SOURCE}$`);
@@ -16,7 +17,7 @@ export const mintedId = (issue: number, k: number) =>
 	`${mintPrefix(issue)}${k}`;
 export const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function owedStore(root?: string): string {
+function owedStore(root?: string): string {
 	const host = root ?? hostRoot();
 	return markersDir(repoRoot(host) ?? host);
 }
