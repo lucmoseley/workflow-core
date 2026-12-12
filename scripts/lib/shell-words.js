@@ -1340,6 +1340,11 @@ const REDIRECT_OPERATORS = /** @type {RedirectOperator[]} */ (
 	Object.keys(REDIRECT_OPERATOR_KINDS)
 );
 
+/** @type {ReadonlySet<string>} */
+const HEREDOC_OPERATORS = new Set(
+	REDIRECT_OPERATORS.filter((op) => REDIRECT_OPERATOR_KINDS[op] === "heredoc"),
+);
+
 const REDIRECT_FD = `(?:[0-9]+|\\{${NAME}\\})`;
 
 /**
@@ -1866,6 +1871,7 @@ module.exports = {
 	WORD_START_AFTER,
 	REDIRECT_OPERATORS,
 	REDIRECT_OPERATOR_KINDS,
+	HEREDOC_OPERATORS,
 	REDIRECT_FD,
 	redirectOperatorAt,
 	redirectStartIn,
