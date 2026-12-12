@@ -366,6 +366,8 @@ describe("a merge of a Dependabot pull request is denied with the Dependabot rul
 		"GH_REPO=o/r GH_REPO= gh pr merge 12",
 		"GH_REPO=o/r env GH_REPO= gh pr merge 12",
 		"GH_REPO=o/r bash -c 'export GH_REPO=; gh pr merge 12'",
+		"GH_REPO=o/r env GH_REPO='' gh pr merge 12",
+		`GH_REPO=o/r bash -c 'export GH_REPO=""; gh pr merge 12'`,
 		`x="gh pr merge 12"; GH_REPO=o/r env -i bash -c "$x"`,
 		`GH_REPO=o/r env -i bash -c 'x="gh pr merge 12"; $x'`,
 		`GH_REPO=o/r env -i bash -c 'eval "gh pr merge 12"'`,

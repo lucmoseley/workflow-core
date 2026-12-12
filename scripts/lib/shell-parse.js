@@ -21,6 +21,7 @@ const {
 	scanSentinels,
 	decodeDollarQuote,
 	literal,
+	isPlainWord,
 	decodedWords,
 	hasBraceExpansion,
 	fansOut,
@@ -92,7 +93,7 @@ const {
 	stepDirs,
 	widenDirs,
 } = require("./shell-dirs.js");
-const { dollarBrace, shellQuote, shellQuoteAlways } = require("./sh-quote.mts");
+const { dollarBrace, shellQuoteAlways } = require("./sh-quote.mts");
 const { endRun, trimEndRun, trimStartRun } = require("./trim-run.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { isArrayAssignEnd } = require("./shell-top-scopes.mts");
@@ -7061,7 +7062,9 @@ function walkScriptOnce({ script, marked }, spans, at) {
 	walkNest(
 		parsed,
 		(cmd) => {
-			commands.push(scriptCommandOf(/** @type {WalkedCommand} */ (cmd), at));
+			commands.push(
+				scriptCommandOf(/** @type {WalkedCommand} */ (cmd), at, spans),
+			);
 		},
 		{
 			...TEXT_ONLY_PORTS,
@@ -7086,16 +7089,18 @@ function walkScriptOnce({ script, marked }, spans, at) {
  * #7755
  * @param {WalkedCommand} cmd
  * @param {{ callerScope: ScopeVars, root: string | null }} at
+ * @param {string[]} spans
  * @returns {ScriptCommand}
  */
-function scriptCommandOf(cmd, { callerScope, root }) {
+function scriptCommandOf(cmd, { callerScope, root }, spans) {
 	const held = cmd.evalScope();
 	/** @param {string} name */
 	const word = (name) => {
 		const val = held.locals.get(name);
-		return typeof val === "string" && !val.includes(SCRIPT_ROOT)
-			? `${name}=${shellQuote(val)}`
-			: null;
+		if (typeof val !== "string" || val.includes(SCRIPT_ROOT)) return null;
+		return isPlainWord(val)
+			? `${name}=${val}`
+			: `${name}=${buildSpanWord(spans.push(`'${val}`) - 1)}`;
 	};
 	/** @type {Map<string, string | null>} */
 	const vars = new Map();

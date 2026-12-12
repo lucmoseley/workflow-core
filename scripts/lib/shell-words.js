@@ -299,9 +299,12 @@ const PLAIN_WORD = /^[\w./,:=@%+-]*$/;
  * @typedef {(word: string) => WordRead} WordReader
  */
 
+/** @param {string} word */
+const isPlainWord = (word) => PLAIN_WORD.test(word);
+
 /** @param {string} word @param {string[]} spans */
 function literal(word, spans) {
-	if (PLAIN_WORD.test(word)) return { text: word, known: true, head: word };
+	if (isPlainWord(word)) return { text: word, known: true, head: word };
 	const { text, known, head } = parseLiteral(word, spans);
 	return { text, known, head };
 }
@@ -1230,11 +1233,14 @@ function stepEnvEscape(split, next) {
  * @param {string} name
  * @param {string[]} leading
  * @param {RunEnv} run
+ * @param {string[]} spans
  */
-function carriesVar(name, leading, run) {
+function carriesVar(name, leading, run, spans) {
 	const [afterLast] = envReadings(name, leading, run);
 	const last = afterLast.words.findLast((w) => w.startsWith(`${name}=`));
-	return last !== undefined && last.length > name.length + 1;
+	if (last === undefined) return false;
+	const { known, text } = literal(last.slice(name.length + 1), spans);
+	return !known || text !== "";
 }
 
 /** @typedef {{ words: string[], cleared: boolean }} EnvReading */
@@ -1913,6 +1919,7 @@ module.exports = {
 	literalPlaces,
 	runText,
 	carriesVar,
+	isPlainWord,
 	clearsName,
 	nestRun,
 	NO_RUN_ENV,

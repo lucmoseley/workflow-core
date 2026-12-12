@@ -432,7 +432,9 @@ describe("stepGitOptions (#5076)", () => {
 describe("carriesVar (#1499)", () => {
 	const carriesFoo = (command: string) =>
 		each(command, (c, spans) =>
-			carriesVar("FOO", c.leading, unwrap(c.words, spans)[0]) ? "yes" : "no",
+			carriesVar("FOO", c.leading, unwrap(c.words, spans)[0], spans)
+				? "yes"
+				: "no",
 		);
 
 	it.each([
@@ -466,6 +468,11 @@ describe("carriesVar (#1499)", () => {
 		["FOO=1 FOO= npm run test", "a later empty value (#6854)"],
 		["FOO=1 env FOO= npm run test", "a later empty value env carried (#6854)"],
 		["FOO=1 bash -c 'FOO= npm run test'", "a script's empty prefix (#6854)"],
+		["env FOO='' npm run test", "a quoted empty value (#7850)"],
+		[
+			`FOO=1 bash -c 'FOO="" npm run test'`,
+			"a script's quoted empty prefix (#7850)",
+		],
 	])("answers no for %s (%s)", (command) => {
 		expect(carriesFoo(command)).toEqual(["no"]);
 	});
@@ -478,7 +485,7 @@ describe("carriesVar (#1499)", () => {
 	});
 	it("drops it for a script's runs after an unset in that script (#6854)", () => {
 		const runs = each(`FOO=1 bash -c 'npm t; unset FOO; npm t'`, (c, spans) =>
-			unwrap(c.words, spans).map((r) => carriesVar("FOO", c.leading, r)),
+			unwrap(c.words, spans).map((r) => carriesVar("FOO", c.leading, r, spans)),
 		);
 		expect(runs).toEqual([[true, true, false]]);
 	});

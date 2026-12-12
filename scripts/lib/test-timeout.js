@@ -49,7 +49,7 @@ function snapshotLaunches(command, ctx) {
 				const own =
 					isSnapshotLaunch(launch, ws) &&
 					(launch.kind === "wrapper" || callsWrapper(launch.script)) &&
-					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, run);
+					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, run, cmd.spans);
 				if (own) snapshot = true;
 				else other = true;
 			}
