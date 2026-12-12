@@ -11,6 +11,7 @@ const { findOwnComment, scriptIo } = require("./lib/tracker-ops.js");
 const decision = require("./lib/delegated-decision.js");
 const { LOW_TOP } = require("./lib/close-rivals.js");
 const { fromEnv } = require("./lib/session-id.js");
+const { worktreeRoot } = require("./lib/host-root.js");
 
 const USAGE = `usage: node ${scriptPath("record-delegated-decision.js")} <n> --question "<q>" --taken "<option>" --taken-figure <n>% --runner-up "<option>" --runner-up-figure <n>% --rung-rulings "<fact>|none" --rung-web "<fact>|none" --rung-subagent "<fact>|none" --still-caught yes|no (yes: top two rivals still close, or no option above ${LOW_TOP}%) --reverse "<how>" --governs <path[#heading]>,…|none [--supersedes <id>] (a decision departing from a delegated register entry names it)`;
 
@@ -80,7 +81,6 @@ function main() {
 	const { entry } = parsed;
 	if ((entry.governs ?? []).length > 0) {
 		const { readHomeRefusal } = require("./lib/commit-home.mts");
-		const { worktreeRoot } = require("./lib/host-root.js");
 		const refused = readHomeRefusal(worktreeRoot());
 		if (refused !== null) io.fail(refused, 2);
 	}
@@ -135,7 +135,6 @@ function writeRegisterEntry(n, url, entry, flags) {
 	const governs = entry.governs ?? [];
 	if (governs.length === 0) return;
 	const { loadRegister } = require("./lib/rulings.mts");
-	const { worktreeRoot } = require("./lib/host-root.js");
 	const root = worktreeRoot();
 	if (loadRegister(root).entries.some((e) => e.source === url)) {
 		io.out(`#${n}: the rulings register holds this decision already.\n`);

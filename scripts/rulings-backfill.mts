@@ -333,7 +333,7 @@ function apply(arg: string, flags: Flags): number {
 		io.fail(`refused, nothing written:\n${bulleted(verdict.faults)}`, 2);
 	const root = worktreeRoot();
 	const refused = readHomeRefusal(root);
-	if (refused !== null) return io.fail(refused, 2);
+	if (refused !== null) io.fail(refused, 2);
 	const plan = backfillPlan(d.rows, b, confirmed, {
 		...(marks.issues ? { issues: marks.issues } : {}),
 		...(marks.ledger ? { ledger: marks.ledger } : {}),
