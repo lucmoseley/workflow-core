@@ -45,17 +45,17 @@ const { MIRRORED_SECTIONS } = require("./lib/machine-mirrored-rules.js");
 const PLUGIN_ROOT = coreRoot();
 const CONTRACT = path.join("docs", "working-contract.md");
 const CONFIG_DIR_LIB = path.join("scripts", "lib", "config-dir.sh");
-/** @type {{ live: string[], source: string, sources?: string }[]} */
+/** @type {{ live: string[], source: string, needsLib?: string }[]} */
 const SOURCED = [
 	{
 		live: ["hooks", "browser-profile-guard.sh"],
 		source: path.join("scripts", "browser-profile-guard.sh"),
-		sources: CONFIG_DIR_LIB,
+		needsLib: CONFIG_DIR_LIB,
 	},
 	{
 		live: ["hooks", "practice-guard.sh"],
 		source: path.join("scripts", "practice-guard.sh"),
-		sources: CONFIG_DIR_LIB,
+		needsLib: CONFIG_DIR_LIB,
 	},
 	{
 		live: ["hooks", "lib", "config-dir.sh"],
@@ -358,7 +358,7 @@ function firstDifference(expected, live) {
 function compareSourcedFiles(ctx) {
 	const notes = [];
 	const differences = [];
-	const read = SOURCED.map((entry) => {
+	const entries = SOURCED.map((entry) => {
 		const livePath = machinePath(entry.live);
 		return {
 			...entry,
@@ -368,9 +368,9 @@ function compareSourcedFiles(ctx) {
 			got: readOrBreak(ctx, livePath),
 		};
 	});
-	for (const { livePath, name, source, want, got } of read) {
-		const installedSourcers = read
-			.filter((other) => other.sources === source && other.got !== null)
+	for (const { livePath, name, source, want, got } of entries) {
+		const installedSourcers = entries
+			.filter((other) => other.needsLib === source && other.got !== null)
 			.map((other) => other.name);
 		if (got === null && installedSourcers.length > 0) {
 			const verb = installedSourcers.length > 1 ? "judge" : "judges";
