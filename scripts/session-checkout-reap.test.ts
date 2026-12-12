@@ -735,6 +735,48 @@ it("drops the compile cache of a tree it keeps for an ended job, and leaves a ru
 	expect(r.stderr).not.toContain("disk low");
 });
 
+it("names an unreadable disk and keeps ended jobs' trees for their 3-day hold (#7836)", () => {
+	const ended = cut("ended-unread-disk");
+	recordJob("j1", ended, "done", Date.now());
+
+	const r = run(["reap"], { WFC_DISK_FREE: "unreadable" });
+
+	expect(r.stderr).toMatch(
+		/could not reap disk unreadable: .+: WFC_DISK_FREE is unreadable/,
+	);
+	expect(registered()).toEqual(expect.arrayContaining([ended]));
+});
+
+it("sweeps a shared compile cache a killed pass left half-removed (#7836)", () => {
+	cut("any-tree");
+	const parent = path.join(tmp, "xdg-cache");
+	const leftover = path.join(parent, "node-compile-cache.reaping-999999");
+	fs.mkdirSync(leftover, { recursive: true });
+	fs.writeFileSync(path.join(leftover, "entry"), "x");
+
+	const r = reap();
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(fs.existsSync(leftover)).toBe(false);
+});
+
+it("names a shared compile cache it cannot move aside under disk pressure (#7836)", () => {
+	cut("any-tree");
+	const parent = path.join(tmp, "xdg-cache");
+	const shared = path.join(parent, "node-compile-cache");
+	fs.mkdirSync(shared, { recursive: true });
+	fs.chmodSync(parent, 0o555);
+	let r: ReturnType<typeof run>;
+	try {
+		r = run(["reap"], { WFC_DISK_FREE: `${29 * GB}/${200 * GB}` });
+	} finally {
+		fs.chmodSync(parent, 0o755);
+	}
+
+	expect(r.stderr).toContain(`could not reap ${shared}: EACCES`);
+	expect(fs.existsSync(shared)).toBe(true);
+});
+
 it("removes a landed tree no job names with no record line, and leaves a tree standing where its record cannot be written", () => {
 	const unnamed = cut("no-job");
 	const named = cut("named-job");
