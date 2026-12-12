@@ -242,6 +242,12 @@
 			"scripts/lib/rulings-merge.test.ts",
 			"scripts/record-ruling.test.ts"
 		],
+		".claude/rulings/paid.jsonl": [
+			"scripts/guard-priced-options-rulings.test.ts",
+			"scripts/lib/rulings-merge.test.ts",
+			"scripts/lib/rulings-owed.test.ts",
+			"scripts/record-ruling.test.ts"
+		],
 		".claude/rulings/register.jsonl": [
 			"scripts/lib/rulings-merge.test.ts",
 			"scripts/record-ruling.test.ts",
