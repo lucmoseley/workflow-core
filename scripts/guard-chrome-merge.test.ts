@@ -106,6 +106,28 @@ describe("a launch with stderr merged", () => {
 			"2>&1 on a call inside a function's body (#6409)",
 			`f() { ${LAUNCH}; }; g() { f 2>&1; }; g`,
 		],
+		["2>&1 inside a bash -c script (#7780)", `bash -c '${LAUNCH} 2>&1'`],
+		["2>&1 inside an eval (#7780)", `eval '${LAUNCH} 2>&1'`],
+		["2>&1 inside a here-string script (#7780)", `bash <<< '${LAUNCH} 2>&1'`],
+		["2>&1 inside a heredoc script (#7780)", `bash <<'E'\n${LAUNCH} 2>&1\nE`],
+		["|& inside a bash -c script (#7780)", `bash -c '${LAUNCH} |& cat'`],
+		["2>&1 on the bash -c (#7780)", `bash -c '${LAUNCH}' 2>&1`],
+		["2>&1 on the eval (#7780)", `eval '${LAUNCH}' 2>&1`],
+		["2>&1 on the here-string's bash (#7780)", `bash <<< '${LAUNCH}' 2>&1`],
+		["|& after the eval (#7780)", `eval '${LAUNCH}' |& cat`],
+		["2>&1 on a group around the eval (#7780)", `{ eval '${LAUNCH}'; } 2>&1`],
+		[
+			"2>&1 on a call to a function running the eval (#7780)",
+			`f() { eval '${LAUNCH}'; }; f 2>&1`,
+		],
+		[
+			"2>&1 on a bash -c around an eval (#7780)",
+			`bash -c "eval '${LAUNCH}'" 2>&1`,
+		],
+		[
+			"2>&1 on a call inside a bash -c script (#7780)",
+			`bash -c 'f() { ${LAUNCH}; }; f 2>&1'`,
+		],
 	])("is refused: %s", (_label, command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
@@ -144,6 +166,14 @@ describe("what passes", () => {
 			"a merge on a call to a quiet redefinition (#6409)",
 			`f() { ${LAUNCH}; }; f() { ls; }; f 2>&1`,
 		],
+		["a bash -c script alone (#7780)", `bash -c '${LAUNCH}'`],
+		["a here-string script alone (#7780)", `bash <<< '${LAUNCH}'`],
+		["a merge on an earlier bash -c (#7780)", `bash -c 'ls' 2>&1; ${LAUNCH}`],
+		[
+			"a merge in a bash -c script before the launch (#7780)",
+			`bash -c 'ls 2>&1; ${LAUNCH}'`,
+		],
+		["a merge on a later eval (#7780)", `eval '${LAUNCH}'; eval 'ls' 2>&1`],
 	])("passes %s", (_label, command) => {
 		expect(emission(command)).toBeNull();
 	});
@@ -165,6 +195,22 @@ describe("a call to a launching function with stderr merged", () => {
 		).toBeNull();
 		expect(fs.readFileSync(failOpenLogPath(config, dir), "utf8")).toContain(
 			"past the replay budget",
+		);
+	});
+});
+
+describe("a launch inside a nested script with stderr merged (#7780)", () => {
+	it("is refused, naming the opener whose stderr is merged", () => {
+		expect(emission(`eval '${LAUNCH}' 2>&1`).permissionDecisionReason).toMatch(
+			/^This runs a script that launches a Chrome child, with its stderr merged into stdout: eval .* 2>&1\n\nRead the launcher's stdout alone/,
+		);
+	});
+
+	it("is refused, naming the launch merged inside its script", () => {
+		expect(
+			emission(`bash <<< '${LAUNCH} 2>&1'`).permissionDecisionReason,
+		).toMatch(
+			/^This launches a Chrome child with its stderr merged into stdout: node scripts\/claude-child\.js chrome .* 2>&1\n\n/,
 		);
 	});
 });

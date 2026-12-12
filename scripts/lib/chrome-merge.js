@@ -12,6 +12,7 @@ const { literal, nodeScriptArgs } = require("./shell-words.js");
 /**
  * @typedef {import("./kit-context.js").KitContext} ChromeMergeContext
  * @typedef {import("./shell-parse.js").Command} Command
+ * @typedef {import("./shell-parse.js").Parsed} Parsed
  * @typedef {import("./shell-parse.js").Redirect} Redirect
  */
 
@@ -21,6 +22,10 @@ const REASON =
 	"Read the launcher's stdout alone: it is exactly one JSON line on every end path, and its `claude-child:` notes are mirrored inside that line under `notes`, so stderr need not be merged (#5381). Merged, the notes reach the JSON reader as extra lines and the parse fails. Run it again without the `2>&1`, `&>` or `|&`.";
 
 /**
+ * @typedef {{ merged: Set<number>, sites: Map<number, Command>, isMerged: (segIdx: number) => boolean }} Frame
+ */
+
+/**
  * @param {string} command
  * @param {ChromeMergeContext} ctx
  * @returns {import("./guard-entry.js").Decision | null}
@@ -28,11 +33,17 @@ const REASON =
 function decide(command, ctx) {
 	if (!command.includes(LAUNCHER)) return null;
 	const parsed = parseCommand(command, ctx.vars);
-	const places = typedPlaces(parsed);
-	/** @type {Set<number>} */
-	const merged = new Set();
-	/** @type {Map<number, Command>} */
-	const sites = new Map();
+	/** @type {Map<Parsed, Frame>} */
+	const frames = new Map();
+	/** @param {Command} cmd */
+	const frameOf = (cmd) => {
+		const at = cmd.nest?.script.parsed ?? parsed;
+		const known = frames.get(at);
+		if (known) return known;
+		const frame = buildFrame(at);
+		frames.set(at, frame);
+		return frame;
+	};
 	/** @type {Command[]} */
 	const launches = [];
 	const refused = walkCommands(
@@ -50,14 +61,67 @@ function decide(command, ctx) {
 						command,
 					),
 			},
-			judged: (cmd) => isChromeLaunch(cmd, parsed.spans),
+			judged: (cmd) => isChromeLaunch(cmd, cmd.spans),
 			observe: (cmd) => {
+				const { sites, merged } = frameOf(cmd);
 				if (!sites.has(cmd.segIdx)) sites.set(cmd.segIdx, cmd);
 				if (cmd.redirects().some(isStderrMerge)) merged.add(cmd.segIdx);
 			},
+			descend: {},
 		},
 	);
 	if (refused !== null) return fallbackDeny(ctx, refused);
+	for (const launch of launches) {
+		const found = mergeAbove(launch, frameOf);
+		if (found === null) continue;
+		const { cmd, at } = found;
+		const call = at === cmd.segIdx ? undefined : frameOf(cmd).sites.get(at);
+		const opening = openingOf(launch, cmd, call);
+		return {
+			deny: denyText(ctx, call ?? cmd, `${opening}: @CMD@\n\n${REASON}`),
+		};
+	}
+	return null;
+}
+
+/**
+ * @param {Command} launch
+ * @param {Command} merged
+ * @param {Command | undefined} call
+ */
+function openingOf(launch, merged, call) {
+	if (call)
+		return `This calls \`${literal(call.words[0] ?? "", call.spans).text}\`, a function that launches a Chrome child, with its stderr merged into stdout`;
+	if (merged === launch)
+		return "This launches a Chrome child with its stderr merged into stdout";
+	return "This runs a script that launches a Chrome child, with its stderr merged into stdout";
+}
+
+/**
+ * #7780
+ * @param {Command} launch
+ * @param {(cmd: Command) => Frame} frameOf
+ * @returns {{ cmd: Command, at: number } | null}
+ */
+function mergeAbove(launch, frameOf) {
+	for (let cmd = launch; ; ) {
+		const { isMerged } = frameOf(cmd);
+		const at = [cmd.segIdx, ...cmd.callers.toReversed()].find(isMerged);
+		if (at !== undefined) return { cmd, at };
+		const by = cmd.nest?.script.by;
+		if (!by) return null;
+		cmd = by;
+	}
+}
+
+/**
+ * @param {Parsed} parsed
+ * @returns {Frame}
+ */
+function buildFrame(parsed) {
+	const places = typedPlaces(parsed);
+	/** @type {Set<number>} */
+	const merged = new Set();
 	/** @param {number} segIdx */
 	const isMerged = (segIdx) =>
 		[segIdx, ...enclosingTails(parsed, segIdx)].some(
@@ -66,18 +130,7 @@ function decide(command, ctx) {
 				operatorAfter(parsed.subject, places[chainAt(parsed, at).to])?.op ===
 					"|&",
 		);
-	for (const launch of launches) {
-		const at = [launch.segIdx, ...launch.callers.toReversed()].find(isMerged);
-		if (at === undefined) continue;
-		const call = at === launch.segIdx ? undefined : sites.get(at);
-		const opening = call
-			? `This calls \`${literal(call.words[0] ?? "", parsed.spans).text}\`, a function that launches a Chrome child, with its stderr merged into stdout`
-			: "This launches a Chrome child with its stderr merged into stdout";
-		return {
-			deny: denyText(ctx, call ?? launch, `${opening}: @CMD@\n\n${REASON}`),
-		};
-	}
-	return null;
+	return { merged, sites: new Map(), isMerged };
 }
 
 /**
