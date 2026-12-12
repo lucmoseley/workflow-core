@@ -68,7 +68,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The rulings register's paid ledger: one JSON line per question of a round answered on GitHub that a session paid, so `scripts/claim-issue.js` on any clone owes it no more",
+		"role": "The rulings register's paid ledger: one JSON line per round question a session paid (`ask <digest>`), and one per round answered on GitHub it paid in full, so `scripts/claim-issue.js` on any clone owes neither again",
 		"route": "Appended by `scripts/record-ruling.mts`, committed by pathspec with the payment; never hand-edited",
 		"consumes": null
 	},

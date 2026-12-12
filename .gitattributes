@@ -7,3 +7,6 @@
 # Appended by file-issue.js from many sessions at once; a union merge keeps
 # every side's lines (#4796).
 docs/data/outcome-signatures.jsonl merge=union
+# Appended by record-ruling.mts from many sessions at once; each row stands
+# alone, so a union merge keeps every side's rows (#7855).
+.claude/rulings/paid.jsonl merge=union

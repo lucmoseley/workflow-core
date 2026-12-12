@@ -101,12 +101,12 @@ export function owedDebt(
 	sessionId: string,
 	want: Want,
 	root?: string,
-): Payment {
+): { debt: Debt } | { why: string } {
 	const debts = readOwed(sessionId, root);
 	const debt = findDebt(debts, want);
 	return debt === undefined
 		? { why: `${unpaidWhy(want)}; owed: ${describeDebts(debts)}` }
-		: { paid: debt };
+		: { debt };
 }
 
 export const questionsLeft = (debt: Debt, want: Want) =>
@@ -115,7 +115,7 @@ export const questionsLeft = (debt: Debt, want: Want) =>
 export function payDebt(sessionId: string, want: Want, root?: string): Payment {
 	const owed = owedDebt(sessionId, want, root);
 	if ("why" in owed) return owed;
-	const debt = owed.paid;
+	const { debt } = owed;
 	const left = questionsLeft(debt, want);
 	const rest = readOwed(sessionId, root).filter(
 		(d) => d.source !== debt.source,
