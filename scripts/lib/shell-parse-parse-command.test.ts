@@ -384,10 +384,10 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const joined = joinPlaces(
 			[first, second],
 			{
-				head: 0,
+				from: 0,
 				members: [0, 1],
 				openEnd: false,
-				end: 1,
+				to: 1,
 				kinds: substitutionKinds(),
 			},
 			"",
@@ -414,10 +414,10 @@ describe("joining a command's places across substitutions (#6174)", () => {
 		const closed = joinPlaces(
 			[first, second],
 			{
-				head: 0,
+				from: 0,
 				members: [0, 1],
 				openEnd: false,
-				end: 1,
+				to: 1,
 				kinds: substitutionKinds(),
 			},
 			"",
@@ -435,10 +435,10 @@ describe("joining a command's places across substitutions (#6174)", () => {
 				},
 			],
 			{
-				head: 0,
+				from: 0,
 				members: [0],
 				openEnd: true,
-				end: 0,
+				to: 0,
 				kinds: substitutionKinds(),
 			},
 			text,

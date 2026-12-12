@@ -63,7 +63,7 @@ function decide(command, ctx) {
 		[segIdx, ...enclosingTails(parsed, segIdx)].some(
 			(at) =>
 				merged.has(at) ||
-				operatorAfter(parsed.subject, places[chainAt(parsed, at).end])?.op ===
+				operatorAfter(parsed.subject, places[chainAt(parsed, at).to])?.op ===
 					"|&",
 		);
 	for (const launch of launches) {
