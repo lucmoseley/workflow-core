@@ -214,6 +214,7 @@ async function recordDesktopHelper() {
 		const dpiUnaware = await ask(ex, { op: "dpi" });
 		const dpiAware = await ask(ex, { op: "dpi", set: true });
 		const aware = sizeOf(await ask(ex, { op: "capture", hwnd: "desktop" }));
+		const dpiAfterSet = await ask(ex, { op: "dpi" });
 		const all = (await ask(ex, { op: "windows" })).windows ?? [];
 		const term = all.find(
 			(/** @type {Win} */ w) => w.process === "WindowsTerminal.exe",
@@ -250,6 +251,7 @@ async function recordDesktopHelper() {
 		return {
 			dpiUnaware,
 			dpiAware,
+			dpiAfterSet,
 			captureUnaware: unaware,
 			captureAware: aware,
 			terminal: await ask(ex, { op: "facts", hwnd: term.hwnd }),

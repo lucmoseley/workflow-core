@@ -9,6 +9,10 @@
 			"awareness": "per-monitor-v2",
 			"ok": true
 		},
+		"dpiAfterSet": {
+			"awareness": "per-monitor-v2",
+			"ok": true
+		},
 		"captureUnaware": {
 			"width": 1536,
 			"height": 1024
@@ -18,8 +22,8 @@
 			"height": 1280
 		},
 		"terminal": {
-			"hwnd": 2097352,
-			"pid": 3604,
+			"hwnd": 460012,
+			"pid": 17068,
 			"process": "WindowsTerminal.exe",
 			"className": "CASCADIA_HOSTING_WINDOW_CLASS",
 			"aumid": "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
@@ -28,13 +32,39 @@
 				"",
 				"TitleBar"
 			],
-			"focusInWindow": false,
-			"focusChain": [],
+			"focusInWindow": true,
+			"focusChain": [
+				{
+					"type": "Text",
+					"automationId": "",
+					"className": "TermControl"
+				},
+				{
+					"type": "Custom",
+					"automationId": "",
+					"className": ""
+				},
+				{
+					"type": "Pane",
+					"automationId": "",
+					"className": "Windows.UI.Input.InputSite.WindowClass"
+				},
+				{
+					"type": "Pane",
+					"automationId": "",
+					"className": "Windows.UI.Composition.DesktopWindowContentBridge"
+				},
+				{
+					"type": "Window",
+					"automationId": "",
+					"className": "CASCADIA_HOSTING_WINDOW_CLASS"
+				}
+			],
 			"ok": true
 		},
 		"runDialog": {
-			"hwnd": 5964988,
-			"pid": 8324,
+			"hwnd": 4392174,
+			"pid": 10276,
 			"process": "explorer.exe",
 			"className": "#32770",
 			"aumid": "",
@@ -70,8 +100,8 @@
 			"ok": true
 		},
 		"explorerAddressBar": {
-			"hwnd": 17432750,
-			"pid": 14628,
+			"hwnd": 983830,
+			"pid": 18184,
 			"process": "explorer.exe",
 			"className": "CabinetWClass",
 			"aumid": "",
@@ -113,8 +143,8 @@
 			"ok": true
 		},
 		"explorerSearchBox": {
-			"hwnd": 17432750,
-			"pid": 14628,
+			"hwnd": 983830,
+			"pid": 18184,
 			"process": "explorer.exe",
 			"className": "CabinetWClass",
 			"aumid": "",
