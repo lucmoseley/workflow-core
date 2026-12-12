@@ -450,6 +450,14 @@ describe("carriesVar (#1499)", () => {
 			"a NAME set again after its unset (#6854)",
 		],
 		["FOO=1 sudo -E npm run test", "sudo -E keeping it (#6854)"],
+		[
+			"env FOO='1' npm run test",
+			"a quoted value, pair of the quoted empty (#7850)",
+		],
+		[
+			`bash -c 'FOO="1" npm run test'`,
+			"a script's quoted prefix, pair of its quoted empty (#7850)",
+		],
 	])("answers yes for %s (%s)", (command) => {
 		expect(carriesFoo(command)).toEqual(["yes"]);
 	});
