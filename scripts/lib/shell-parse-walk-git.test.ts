@@ -531,6 +531,7 @@ describe('walkGit, scope "shared"', () => {
 			[`eval 'export GIT_DIR=${SHARED}/.git'; git checkout x`, WORKTREE],
 			[`c && eval 'export GIT_DIR=${SHARED}/.git'; git checkout x`, WORKTREE],
 			[`eval 'c && export GIT_DIR=${SHARED}/.git' && git checkout x`, WORKTREE],
+			[`c && export GIT_DIR=${SHARED}/.git; git checkout x`, WORKTREE],
 			[`eval 'cd ${SHARED}'; git checkout x`, WORKTREE],
 			[`eval 'cd ${WORKTREE}'; git checkout x`, SHARED],
 		])("%s, from %s", (bare, cwd) => {
@@ -650,6 +651,16 @@ describe('walkGit, scope "shared"', () => {
 			expect(
 				trees(`export X=${SHARED}; flock /l -c 'cd $X; git checkout x'`, DIR, X)
 					.trees,
+			).toEqual([SHARED]);
+		});
+
+		it("keeps a name a subshell sets only inside itself (#7755)", () => {
+			expect(
+				trees(
+					`flock /l -c 'X=${SHARED}; (X=/a); cd $X; git checkout x'`,
+					WORKTREE,
+					{ ...ENV, X: ELSEWHERE },
+				).trees,
 			).toEqual([SHARED]);
 		});
 

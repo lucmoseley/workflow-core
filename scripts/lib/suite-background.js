@@ -516,7 +516,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 		const { words } = run;
 		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
-		if (carriesVar("WFC_SUITE_DETACH", leading, run)) escaped = true;
+		if (carriesVar("WFC_SUITE_DETACH", leading, run, spans)) escaped = true;
 		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
 		foundSuite = true;
 		return launch;
@@ -615,7 +615,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 		cmd,
 		{ run, words, literals, body, parsedBody, inner },
 	) => {
-		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)) return null;
+		if (carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run, spans)) return null;
 		if (inner.timed.length === 0) return null;
 		const untimed = applyTimed(
 			{ text: body, parsed: parsedBody },
@@ -804,7 +804,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 				isDetacherWord(wrapperHead(cmd, took), DETACHERS),
 			);
 		return (
-			(detaches && !carriesVar("WFC_SUITE_DETACH", cmd.leading, run)) ||
+			(detaches && !carriesVar("WFC_SUITE_DETACH", cmd.leading, run, spans)) ||
 			isTypedTimed(cmd, run, launch)
 		);
 	};
@@ -826,7 +826,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	 * @param {Run} run
 	 */
 	const unescapedTimeoutWrappers = (cmd, run) =>
-		carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run)
+		carriesVar("WFC_SUITE_TIMEOUT", cmd.leading, run, spans)
 			? []
 			: run.typedWrappers.filter((took) =>
 					isTimeoutWord(wrapperHead(cmd, took)),

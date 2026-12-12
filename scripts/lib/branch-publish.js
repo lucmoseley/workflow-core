@@ -387,7 +387,7 @@ function judgeGh(ctx, cmd) {
  * @returns {Refusal | null}
  */
 function judgeGhRun(ctx, gh, { segment, spans }) {
-	const repoEnv = carriesVar("GH_REPO", [], gh);
+	const repoEnv = carriesVar("GH_REPO", [], gh, spans);
 	/** @param {string | undefined} w */
 	const lit = (w) => literal(w ?? "", spans).text;
 	const first = lit(gh.args[0]);

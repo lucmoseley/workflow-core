@@ -1,7 +1,6 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import type { ScriptOptions } from "./shell-parse.js";
 
 const {
 	memoScriptParse,
@@ -13,6 +12,8 @@ const {
 	unmask,
 	walkCommands,
 }: typeof import("./shell-parse.js") = require("./shell-parse.js");
+
+const noDirs = () => false;
 
 function counted() {
 	let calls = 0;
@@ -75,37 +76,53 @@ describe("memoScriptParse", () => {
 	it("computes equal inputs once inside the scope, and every time outside it returning the built value as is", () => {
 		const inside = counted();
 		withScriptParseMemo(() => {
-			memoScriptParse(["s", ["a"], null], inside.compute);
+			memoScriptParse(["s", ["a"], null], inside.compute, noDirs);
 			withScriptParseMemo(() =>
-				memoScriptParse(["s", ["a"], null], inside.compute),
+				memoScriptParse(["s", ["a"], null], inside.compute, noDirs),
 			);
-			memoScriptParse(["s", ["b"], null], inside.compute);
+			memoScriptParse(["s", ["b"], null], inside.compute, noDirs);
 		});
 		expect(inside.calls()).toBe(2);
 		const outside = counted();
-		memoScriptParse(["s", ["a"], null], outside.compute);
-		memoScriptParse(["s", ["a"], null], outside.compute);
+		memoScriptParse(["s", ["a"], null], outside.compute, noDirs);
+		memoScriptParse(["s", ["a"], null], outside.compute, noDirs);
 		expect(outside.calls()).toBe(2);
 		const built = {};
-		expect(memoScriptParse(["s"], () => built)).toBe(built);
+		expect(memoScriptParse(["s"], () => built, noDirs)).toBe(built);
 	});
 
 	it("hands each call inside the scope its own copy of the kept value", () => {
 		const [first, second] = withScriptParseMemo(() => {
 			const buildValue = () => ({ list: [{ map: new Map([["k", "v"]]) }] });
-			const a = memoScriptParse(["s"], buildValue);
+			const a = memoScriptParse(["s"], buildValue, noDirs);
 			a.list[0].map.set("k", "edited");
 			a.list.push({ map: new Map() });
-			return [a, memoScriptParse(["s"], buildValue)];
+			return [a, memoScriptParse(["s"], buildValue, noDirs)];
 		});
 		expect(second).toEqual({ list: [{ map: new Map([["k", "v"]]) }] });
 		expect(second.list[0]).not.toBe(first.list[0]);
 	});
 
+	it("reuses a kept value only where isDir answers every question its compute asked as it did then (#7755)", () => {
+		let calls = 0;
+		const compute = (isDir: (p: string) => boolean) => {
+			calls += 1;
+			return isDir("/a");
+		};
+		const got = withScriptParseMemo(() => [
+			memoScriptParse(["s"], compute, () => true),
+			memoScriptParse(["s"], compute, (p) => p === "/a"),
+			memoScriptParse(["s"], compute, () => false),
+			memoScriptParse(["s"], compute, (p) => p !== "/a"),
+		]);
+		expect(got).toEqual([true, true, false, false]);
+		expect(calls).toBe(2);
+	});
+
 	it("starts each scope empty", () => {
 		const twice = counted();
-		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute));
-		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute));
+		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute, noDirs));
+		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute, noDirs));
 		expect(twice.calls()).toBe(2);
 	});
 });
@@ -122,7 +139,7 @@ describe("a shared script parse", () => {
 		expect(alone.map((run) => run.words[0])).toEqual(["cd", "x", "ls"]);
 	});
 
-	it("keeps one core's edits to its runs out of the next core's (#6718; the memo is hit: 'reads a bash -c script's commands through the dispatch memo')", () => {
+	it("keeps one core's edits to its runs out of the next core's (#6718; the memo is hit: 'gives each core the dirs its own isDir gives')", () => {
 		const alone = walkRuns(CD_AND_ARRAY_COMMAND);
 		const next = withScriptParseMemo(() => {
 			walkParsedCommand(CD_AND_ARRAY_COMMAND, (cmd) => {
@@ -164,36 +181,26 @@ describe("a shared script parse", () => {
 		expect(plain).not.toEqual(allexport);
 	});
 
-	it("reads a bash -c script's commands through the dispatch memo (#6718)", () => {
-		const parsed = parseCommand(`bash -c 'echo hi'`, {});
-		const spans = [...parsed.spans];
-		const words: string[][] = [];
-		withScriptParseMemo(() => {
-			const launched: ScriptOptions = { lastpipe: false, allexport: false };
-			memoScriptParse(
-				[{ script: "echo hi", marked: "echo hi" }, spans, null, launched],
-				() => ({
-					commands: [
-						{
-							words: ["seeded"],
-							leading: [],
-							chdirs: [],
-							unread: [],
-							stdin: null,
-						},
-					],
-					lastpipeEnv: false,
-					spansAfter: spans,
-				}),
-			);
+	it("gives each core the dirs its own isDir gives, sharing a walk only where they agree (#7755)", () => {
+		const command = `bash -c 'cd /t; gh x'`;
+		const ghAt = (isDir: (p: string) => boolean) => {
+			const dirs: unknown[] = [];
 			walkCommands(
-				parsed,
+				parseCommand(command, {}),
 				(cmd) => {
-					for (const run of cmd.runs()) words.push(run.words);
+					for (const run of cmd.runs())
+						if (run.words[0] === "gh") dirs.push(run.dirs());
 				},
-				WALK_PORTS,
+				{ ...WALK_PORTS, isDir },
 			);
-		});
-		expect(words).toEqual([["seeded"]]);
+			return dirs;
+		};
+		const isT = (p: string) => p === "/t";
+		const none = () => false;
+		const alone = [ghAt(isT), ghAt(none)];
+		expect(alone[0]).not.toEqual(alone[1]);
+		expect(
+			withScriptParseMemo(() => [ghAt(isT), ghAt(none), ghAt(isT)]),
+		).toEqual([...alone, alone[0]]);
 	});
 });

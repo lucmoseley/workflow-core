@@ -143,7 +143,7 @@ function decide(command, ctx) {
 				if (args !== null && !isUnservable(args))
 					hits.push({
 						refused:
-							!carriesVar(BARE_ESCAPE_VAR, cmd.leading, run) &&
+							!carriesVar(BARE_ESCAPE_VAR, cmd.leading, run, cmd.spans) &&
 							testCallsWrapper(run)("test"),
 						echoed: { segment: runText(run, cmd.segment), spans: cmd.spans },
 						args,

@@ -432,7 +432,9 @@ describe("stepGitOptions (#5076)", () => {
 describe("carriesVar (#1499)", () => {
 	const carriesFoo = (command: string) =>
 		each(command, (c, spans) =>
-			carriesVar("FOO", c.leading, unwrap(c.words, spans)[0]) ? "yes" : "no",
+			carriesVar("FOO", c.leading, unwrap(c.words, spans)[0], spans)
+				? "yes"
+				: "no",
 		);
 
 	it.each([
@@ -448,6 +450,14 @@ describe("carriesVar (#1499)", () => {
 			"a NAME set again after its unset (#6854)",
 		],
 		["FOO=1 sudo -E npm run test", "sudo -E keeping it (#6854)"],
+		[
+			"env FOO='1' npm run test",
+			"a quoted value, pair of the quoted empty (#7850)",
+		],
+		[
+			`bash -c 'FOO="1" npm run test'`,
+			"a script's quoted prefix, pair of its quoted empty (#7850)",
+		],
 	])("answers yes for %s (%s)", (command) => {
 		expect(carriesFoo(command)).toEqual(["yes"]);
 	});
@@ -466,6 +476,11 @@ describe("carriesVar (#1499)", () => {
 		["FOO=1 FOO= npm run test", "a later empty value (#6854)"],
 		["FOO=1 env FOO= npm run test", "a later empty value env carried (#6854)"],
 		["FOO=1 bash -c 'FOO= npm run test'", "a script's empty prefix (#6854)"],
+		["env FOO='' npm run test", "a quoted empty value (#7850)"],
+		[
+			`FOO=1 bash -c 'FOO="" npm run test'`,
+			"a script's quoted empty prefix (#7850)",
+		],
 	])("answers no for %s (%s)", (command) => {
 		expect(carriesFoo(command)).toEqual(["no"]);
 	});
@@ -478,7 +493,7 @@ describe("carriesVar (#1499)", () => {
 	});
 	it("drops it for a script's runs after an unset in that script (#6854)", () => {
 		const runs = each(`FOO=1 bash -c 'npm t; unset FOO; npm t'`, (c, spans) =>
-			unwrap(c.words, spans).map((r) => carriesVar("FOO", c.leading, r)),
+			unwrap(c.words, spans).map((r) => carriesVar("FOO", c.leading, r, spans)),
 		);
 		expect(runs).toEqual([[true, true, false]]);
 	});
@@ -937,11 +952,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 					},
 					opens: false,
 				},
-				scriptVars: new Map([
-					["true", null],
-					["git", null],
-					["push", null],
-				]),
+				scriptVars: new Map(),
 				scriptEnv: {
 					wrapperWords: ["A=1"],
 					envClears: [],
@@ -1009,7 +1020,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 		["sudo -D ~/w git status", false],
 		["env -C /a* git status", false],
 		["env -C '/a*' git status", true],
-		['flock /l -c "cd /d; git status"', false],
+		['flock /l -c "cd /d; git status"', true],
 	])(
 		"says whether %s names its directory in words read whole (#4869)",
 		(command, whole) => {
@@ -1084,68 +1095,67 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 		},
 	);
 
-	it("moves the runs after a cd, and not those a subshell or pipe ends (#4863)", () => {
+	it("spells a -c string's moves from where it started, a relative one as written (#7755)", () => {
 		expect(
-			read(`flock /l -c "cd /s; git a; (cd /t; git b); cd /u | true; git c"`),
+			read(`flock /l -c "cd sub; git a; cd /b && git c; cd ..; git d"`),
 		).toEqual([
-			"[cd][/s]||",
-			"[git][a]||[/s if-dir]",
-			"[cd][/t]||[/s if-dir]",
-			"[git][b]||[/s if-dir][/t if-dir opens]",
-			"[cd][/u]||[/s if-dir]",
-			"[true]||[/s if-dir]",
-			"[git][c]||[/s if-dir]",
+			"[cd][sub]||",
+			"[git][a]||[sub if-dir]",
+			"[cd][/b]||[sub if-dir]",
+			"[git][c]||[/b if-dir]",
+			"[cd][..]||[/b if-dir]",
+			"[git][d]||[/b/.. if-dir]",
 		]);
 	});
 
-	it("ends a cd in a subshell's case arm at the subshell's close, as one with no subshell does not (#6386)", () => {
-		expect(
-			read(`flock /l -c "( case x in x) cd /t;; esac ); git b"`).at(-1),
-		).toBe("[git][b]||");
-		expect(read(`flock /l -c "case x in x) cd /t;; esac; git b"`).at(-1)).toBe(
-			"[git][b]||[/t maybe depth 1]",
-		);
-	});
+	it.each([
+		"c && cd b; git a",
+		"cd a; c && cd b; git a",
+		'cd "$X"; git a',
+		'cd sub; D=$OLDPWD; cd "$D"; git a',
+	])(
+		"spells a -c string's move it cannot place as unknown: %s (#7755)",
+		(script) => {
+			expect(read(`flock /l -c '${script}'`).at(-1)).toBe(
+				"[git][a]||[- maybe]",
+			);
+		},
+	);
 
-	it("reads a cd whose target no word gives as unresolved (#4863)", () => {
-		expect(read(`flock /l -c "cd -; git a"`).at(1)).toBe(
-			"[git][a]||[$(cd -) if-dir]",
-		);
-	});
-
-	it("marks a cd its && chain chains off, and settled where the chain ends (#5082)", () => {
-		expect(read(`flock /l -c "cd /a && git x; git y"`).slice(1)).toEqual([
-			"[git][x]||[/a if-dir chained]",
-			"[git][y]||[/a if-dir chained settles 0]",
-		]);
-	});
-
-	it("marks a cd inside a { …; } group with its depth, settled there (#5095)", () => {
-		expect(
-			read(`flock /l -c "cd /a && { cd /b && true; git x; }"`).at(-1),
-		).toBe("[git][x]||[/a if-dir chained][/b maybe chained depth 1 settles 1]");
-	});
-
-	it("marks the first cd a subshell's command stands behind as opening it (#5102)", () => {
-		expect(
-			read(`flock /l -c "cd /a && ( (cd /x); cd /b && true; git x)"`).at(-1),
-		).toBe("[git][x]||[/a if-dir chained][/b if-dir chained opens settles 0]");
-	});
-
-	it("marks a cd behind an && or inside an if as maybe (#4863)", () => {
-		expect(read(`flock /l -c "true && cd /a; git x"`).at(-1)).toBe(
-			"[git][x]||[/a maybe]",
-		);
-		expect(read(`flock /l -c "if true; then cd /a; fi; git x"`).at(-1)).toBe(
-			"[git][x]||[/a maybe depth 1]",
-		);
-	});
-
-	it("holds a cd after a closed if as if-dir, unlike one inside it (#6501)", () => {
-		expect(read(`flock /l -c "if c; then :; fi; cd /a; git x"`).at(-1)).toBe(
-			"[git][x]||[/a if-dir]",
-		);
-	});
+	it.each([
+		"cd /s; git a; (cd /t; git b); cd /u | true; git c",
+		"( case x in x) cd /t;; esac ); git b",
+		"case x in x) cd /t;; esac; git b",
+		"cd -; git a",
+		"cd /a && git x; git y",
+		"cd /a && { cd /b && true; git x; }",
+		"cd /a && ( (cd /x); cd /b && true; git x)",
+		"true && cd /a; git x",
+		"if true; then cd /a; fi; git x",
+		"if c; then :; fi; cd /a; git x",
+	])(
+		"places each run of a -c string where the bare walk places it: %s (#7755)",
+		(script) => {
+			const dirs = (command: string) => {
+				const out: unknown[] = [];
+				walkCommands(
+					parseCommand(command, {}),
+					(cmd) => {
+						for (const run of cmd.runs())
+							out.push([run.words.join(" "), run.dirs()]);
+					},
+					{
+						cwd: "/r",
+						fallbackCwd: "/r",
+						isDir: (p) => p !== "/b",
+						judged: null,
+					},
+				);
+				return out;
+			};
+			expect(dirs(`flock /l -c "${script}"`)).toEqual(dirs(script));
+		},
+	);
 
 	it("reads an eval's export as the export written bare (#7521)", () => {
 		expect(read(`flock /l -c "eval export GIT_DIR=/x; git a"`).at(-1)).toBe(
@@ -1161,17 +1171,6 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 			"[gh][a]|[A=3]|",
 		);
 	});
-
-	it.each([
-		[`flock /l -c "GIT_DIR=/x; git a"`, "an assignment alone"],
-		[`flock /l -c "export GIT_DIR=/y; set -a; GIT_DIR=/x; git a"`, "set -a"],
-	])(
-		"marks a repo variable %s moves unread for the runs after it (#4863)",
-		(command) => {
-			const unread = one(command, (c, spans) => unwrap(c.words, spans).at(-1));
-			expect(unread?.unread).toEqual(["GIT_DIR"]);
-		},
-	);
 
 	it("reads each export and unset in order (#4863)", () => {
 		expect(

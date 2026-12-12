@@ -306,6 +306,10 @@ function literal(word, spans) {
 	return { text, known, head };
 }
 
+/** @param {string} text @param {string[]} spans */
+const bareOrSpanWord = (text, spans) =>
+	PLAIN_WORD.test(text) ? text : buildSpanWord(spans.push(`'${text}`) - 1);
+
 /** @param {string[]} words @param {string[]} spans @returns {string[]} */
 const decodedWords = (words, spans) => words.map((w) => literal(w, spans).text);
 
@@ -1021,6 +1025,7 @@ const WRAPPERS = new Map([
  * @property {ChdirLaunch | null} scriptEnv
  * @property {true} [stdinScriptUnread]
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
+ * @property {import("./shell-dirs.js").Dirs} [walkedDirs] - #7755
  */
 
 /**
@@ -1229,11 +1234,14 @@ function stepEnvEscape(split, next) {
  * @param {string} name
  * @param {string[]} leading
  * @param {RunEnv} run
+ * @param {string[]} spans
  */
-function carriesVar(name, leading, run) {
+function carriesVar(name, leading, run, spans) {
 	const [afterLast] = envReadings(name, leading, run);
 	const last = afterLast.words.findLast((w) => w.startsWith(`${name}=`));
-	return last !== undefined && last.length > name.length + 1;
+	if (last === undefined) return false;
+	const { known, text } = literal(last.slice(name.length + 1), spans);
+	return !known || text !== "";
 }
 
 /** @typedef {{ words: string[], cleared: boolean }} EnvReading */
@@ -1912,6 +1920,7 @@ module.exports = {
 	literalPlaces,
 	runText,
 	carriesVar,
+	bareOrSpanWord,
 	clearsName,
 	nestRun,
 	NO_RUN_ENV,
