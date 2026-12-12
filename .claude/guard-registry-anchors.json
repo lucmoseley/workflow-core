@@ -88,7 +88,7 @@
 	"scripts/reap-finished-sessions.js": "ce6ce903fe90cddd",
 	"scripts/reap-orphan-hooks.js": "2826afeba6573d67",
 	"scripts/reconcile-plugin.js": "039ee681c4178e4d",
-	"scripts/record-delegated-decision.js": "efe36a8f66a59461",
+	"scripts/record-delegated-decision.js": "87acd0be63cf06a4",
 	"scripts/record-divergence.js": "b000ff87b8c3ee66",
 	"scripts/refill-wake.sh": "765e7860f2146e34",
 	"scripts/register-doc.js": "97ab29449d5878f3",
