@@ -1,4 +1,5 @@
 const { isClaudeArgv0 } = require("./claude-argv0.js");
+const { escapeRe, requiredGroup } = require("./regex-group.mts");
 
 const UNIT_PREFIX = "wfc-session-";
 const SLICE = "wfc-sessions.slice";
@@ -21,16 +22,18 @@ const MAX_PASSES = 5;
 const unitOf = (leader, startTicks) =>
 	`${UNIT_PREFIX}${String(leader)}-${String(startTicks)}.scope`;
 
+const UNIT_RE = new RegExp(`^${escapeRe(UNIT_PREFIX)}(\\d+)-(\\d+)\\.scope$`);
+
 /**
  * @param {string|null} cgroup
  * @returns {{ pid: number, startTicks: number }|null}
  */
 function parseUnitOf(cgroup) {
 	const unit = (cgroup ?? "").split("/").pop() ?? "";
-	const m = /^wfc-session-(\d+)-(\d+)\.scope$/.exec(unit);
+	const m = UNIT_RE.exec(unit);
 	if (!m) return null;
-	const pid = Number(m[1]);
-	const startTicks = Number(m[2]);
+	const pid = Number(requiredGroup(m, 1, UNIT_RE));
+	const startTicks = Number(requiredGroup(m, 2, UNIT_RE));
 	return unit === unitOf(pid, startTicks) ? { pid, startTicks } : null;
 }
 
