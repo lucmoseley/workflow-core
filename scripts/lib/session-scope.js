@@ -21,6 +21,19 @@ const MAX_PASSES = 5;
 const unitOf = (leader, startTicks) =>
 	`${UNIT_PREFIX}${String(leader)}-${String(startTicks)}.scope`;
 
+/**
+ * @param {string|null} cgroup
+ * @returns {{ pid: number, startTicks: number }|null}
+ */
+function parseUnitOf(cgroup) {
+	const unit = (cgroup ?? "").split("/").pop() ?? "";
+	const m = /^wfc-session-(\d+)-(\d+)\.scope$/.exec(unit);
+	if (!m) return null;
+	const pid = Number(m[1]);
+	const startTicks = Number(m[2]);
+	return unit === unitOf(pid, startTicks) ? { pid, startTicks } : null;
+}
+
 const OUTLIVES_KEY = "WFC_OUTLIVES";
 
 /** @param {number|string} leader @param {number|null} ceilingS */
@@ -328,6 +341,7 @@ module.exports = {
 	watcherArgv,
 	parseWatcherArgv,
 	unitOf,
+	parseUnitOf,
 	watcherOf,
 	isSessionProcess,
 	membersOf,

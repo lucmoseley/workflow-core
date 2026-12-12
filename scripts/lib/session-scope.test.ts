@@ -11,8 +11,10 @@ import {
 	isSessionProcess,
 	membersOf,
 	outlivesMark,
+	parseUnitOf,
 	releaseUnitArgs,
 	straysOf,
+	unitOf,
 	watcherArgv,
 } from "./session-scope.js";
 import { systemctlCalls, writeSystemctl } from "./systemctl-fake.ts";
@@ -38,6 +40,28 @@ describe("isSessionProcess", () => {
 			isSessionProcess(["/home/u/.local/share/claude/versions/2.1.319"]),
 		).toBe(true);
 		expect(isSessionProcess(["node", "claude"])).toBe(false);
+	});
+});
+
+describe("parseUnitOf", () => {
+	it("reads back the leader a session scope's cgroup path names", () => {
+		expect(
+			parseUnitOf(
+				`/user.slice/wfc-sessions.slice/${unitOf(3_807_563, 2_101_018)}`,
+			),
+		).toEqual({ pid: 3_807_563, startTicks: 2_101_018 });
+	});
+
+	it.each([
+		["no cgroup", null],
+		["another scope", "/user.slice/user@1000.service/init.scope"],
+		["a release scope", "/wfc-sessions.slice/wfc-outlive-12-34.scope"],
+		[
+			"a name unitOf never builds",
+			"/wfc-sessions.slice/wfc-session-012-34.scope",
+		],
+	])("reads %s as no leader", (_, cgroup) => {
+		expect(parseUnitOf(cgroup)).toBeNull();
 	});
 });
 
