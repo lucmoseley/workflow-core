@@ -6,6 +6,12 @@ const { readEnvironVar } = require("./proc-environ.js");
 const { procRoot } = require("./proc-root.mts");
 const { availableFrom, readMeminfoKb } = require("./meminfo.js");
 const {
+	describeBelow,
+	HOLD_FREE_FRACTION,
+	isBelow,
+	readDiskFree,
+} = require("./disk-free.js");
+const {
 	WINDOWS_FLOOR_MB,
 	buildWindowsUnreadNote,
 	readWindowsMemory,
@@ -1446,6 +1452,14 @@ function strictAdmission(mem, procs, readings = {}) {
 	if (!f.memRead) return { ok: false, error: `memory unreadable: ${f.error}` };
 	if (!procs.ok)
 		return { ok: false, error: `session count unreadable: ${procs.error}` };
+	const { disk } = readings;
+	if (disk && !disk.ok)
+		return { ok: false, error: `disk unreadable: ${disk.dir}: ${disk.error}` };
+	if (disk?.ok && isBelow(disk, HOLD_FREE_FRACTION))
+		return {
+			ok: false,
+			error: `disk low: ${describeBelow(disk, HOLD_FREE_FRACTION)} — a session that starts now can fill it (#7836)`,
+		};
 	const { load, cpu, held, reservedMb, reclaimedMb } = f;
 	const creditedNote = `${
 		reclaimedMb ? `, credited ${reclaimedMb} MB about to be reclaimed` : ""
@@ -1545,6 +1559,7 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 		cpu,
 		held,
 		...reserveReadings,
+		disk: readDiskFree(),
 	});
 	const memory = memoryBreakdown({
 		meminfo,

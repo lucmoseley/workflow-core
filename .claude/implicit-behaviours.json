@@ -295,9 +295,9 @@
 		"TREE": "host — writes this session's owed marker in the host root's markers"
 	},
 	"scripts/export-compile-cache.sh": {
-		"IMPLICIT": "at every SessionStart, appends an `export NODE_COMPILE_CACHE=…` line, the hook line's own per-user cache, to the file Claude Code sources before each Bash call, so every node a Bash call starts loads .mts libs from Node's compile cache.",
+		"IMPLICIT": "at every SessionStart, appends an `export NODE_COMPILE_CACHE=…` line naming a cache in the session checkout's git dir to the file Claude Code sources before each Bash call, so every node a Bash call starts loads .mts libs from Node's compile cache, and the cache goes with the checkout (#7836).",
 		"JUSTIFIED": "convenience — a script run by hand starts the TypeScript stripper cold otherwise, about 50 ms more per node launch that loads an .mts lib (#6256).",
-		"DEFEAT": "none needed — it never blocks; silent where the harness hands no CLAUDE_ENV_FILE, and a NODE_COMPILE_CACHE the session already set is the one it passes on.",
+		"DEFEAT": "none needed — it never blocks; silent where the harness hands no CLAUDE_ENV_FILE or the session is outside a git checkout.",
 		"TREE": "none — it writes only the harness's own session env file"
 	},
 	"scripts/name-issue-session.sh": {

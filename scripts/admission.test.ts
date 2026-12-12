@@ -142,6 +142,7 @@ interface Machine {
 	typechecks?: Typecheck[];
 	states?: Record<string, string>;
 	windowsMb?: number;
+	diskFreeGb?: number;
 	queueUnreadable?: boolean;
 	psPath?: string;
 }
@@ -173,6 +174,7 @@ const machineEnv = (m: Machine) => {
 		states = {},
 		windowsMb,
 		psPath,
+		diskFreeGb = 100,
 	} = m;
 	const host = writeHostRepo(dir, hostConfig);
 	const minuteLog = path.join(dir, "memwatch-minute.jsonl");
@@ -199,6 +201,7 @@ const machineEnv = (m: Machine) => {
 		}),
 		WFC_LOADAVG: writeLoadavg(dir, load),
 		WFC_SESSION_CEILING: sessionCeiling,
+		WFC_DISK_FREE: `${diskFreeGb * 2 ** 30}/${200 * 2 ** 30}`,
 		CLAUDE_CODE_SESSION_ID: self,
 		CLAUDE_PROJECT_DIR: host,
 	};
@@ -1593,6 +1596,18 @@ describe("fails closed", () => {
 		expect(r.json.ok).toBe(false);
 		expect(r.json.error).toMatch(/memory unreadable/);
 		expect(r.json.slots).toBeUndefined();
+	});
+
+	it("refuses — exit 2 — under 10% free disk, naming the space and its floor", () => {
+		const r = run({ diskFreeGb: 19 });
+		expect(r.status).toBe(2);
+		expect(r.json.error).toMatch(
+			/^disk low: 19\.0 GB free on .+'s filesystem, under its 20\.0 GB floor \(10% of 200\.0 GB\)/,
+		);
+	});
+
+	it("admits at 10% free disk and over", () => {
+		expect(run({ diskFreeGb: 20 }).status).not.toBe(2);
 	});
 
 	it("refuses — exit 2 — where the session oracle will not answer", () => {
