@@ -243,9 +243,27 @@ function pointedQuestions(reply: string): string[] {
 	return [...out];
 }
 
+// #7856
+function printedAsks(
+	transcript: string,
+	questions: readonly string[],
+): Record<string, string> {
+	const asks: Record<string, string> = {};
+	const { rows } = parseJsonl(transcript);
+	for (const rec of rows.reverse()) {
+		if (rec.isSidechain || rec.type !== "assistant") continue;
+		for (const text of textOf(rec).reverse())
+			for (const b of splitQuestions(text).reverse())
+				if (questions.includes(b.number) && !(b.number in asks))
+					asks[b.number] = askOf(b);
+	}
+	return asks;
+}
+
 export function pointerDebt(
 	reply: string,
 	owed: readonly Debt[],
+	transcript: string,
 ): Omit<Debt, "at"> | null {
 	if (hasRoundMarker(reply)) return null;
 	const asked = new Set(owed.filter(asksQuestions).flatMap((d) => d.questions));
@@ -255,6 +273,7 @@ export function pointerDebt(
 		cause: "round",
 		source: `round pointed at ${digestOf(reply)}: ${questionList(questions)}`,
 		questions,
+		asks: printedAsks(transcript, questions),
 	};
 }
 

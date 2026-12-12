@@ -106,17 +106,37 @@ describe("a resumed reply that points at its round by number", () => {
 			["1", "2"],
 		],
 	])("owes each question %s names, #7852", (_, reply, questions) => {
-		expect(pointerDebt(reply, [])).toMatchObject({ cause: "round", questions });
+		expect(pointerDebt(reply, [], "")).toMatchObject({
+			cause: "round",
+			questions,
+		});
 	});
 
 	it("owes only the pointed questions no owed round already asks", () => {
 		const owed = [
 			{ cause: "round" as const, source: "r", questions: ["1"], at: "t" },
 		];
-		expect(pointerDebt("needs input: Q1–Q2 above", owed)?.questions).toEqual([
-			"2",
-		]);
-		expect(pointerDebt("needs input: Q1 above", owed)).toBeNull();
+		expect(
+			pointerDebt("needs input: Q1–Q2 above", owed, "")?.questions,
+		).toEqual(["2"]);
+		expect(pointerDebt("needs input: Q1 above", owed, "")).toBeNull();
+	});
+
+	it("carries the asks of the round it points at, so GitHub's copy reads as paid, #7856", () => {
+		const reply = "needs input: Q2 above — waits on you: #9";
+		const text = transcript(
+			turn("assistant", "❓ **Q2** — An older round?"),
+			turn("user", "later"),
+			turn("assistant", ROUND),
+			turn("user", "resume"),
+			turn("assistant", "❓ **Q2** — A subagent's round?", {
+				isSidechain: true,
+			}),
+			turn("assistant", reply),
+		);
+		expect(pointerDebt(reply, [], text)?.asks).toEqual({
+			"2": roundDebt(ROUND)?.asks?.["2"],
+		});
 	});
 
 	it.each([
@@ -124,7 +144,7 @@ describe("a resumed reply that points at its round by number", () => {
 		["a lower-case pointer", "needs input: q2 above"],
 		["a reply that prints its round", ROUND],
 	])("owes nothing for %s", (_, reply) => {
-		expect(pointerDebt(reply, [])).toBeNull();
+		expect(pointerDebt(reply, [], "")).toBeNull();
 	});
 });
 
