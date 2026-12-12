@@ -45,6 +45,21 @@ function buildQuery(repos, pages) {
 }
 
 /**
+ * @param {string} out
+ * @returns {{data: Record<string, unknown>}|{why: string}}
+ */
+function parseAnswer(out) {
+	if (!out.trim()) return { why: "GitHub's answer was empty" };
+	const answer = orFallback(
+		() => ({ object: asObject(JSON.parse(out)) }),
+		null,
+	);
+	if (!answer) return { why: "GitHub's answer was not JSON" };
+	const data = asObject(answer.object?.data);
+	return data ? { data } : { why: "GitHub's answer held no data" };
+}
+
+/**
  * @param {import("./caught.js").Caught} err
  * @param {number} timeoutMs
  */
@@ -63,28 +78,17 @@ function failedWhy(err, timeoutMs) {
  * @returns {{data: Record<string, unknown>}|{why: string}}
  */
 function runQuery(query, timeoutMs, run) {
+	let out;
 	try {
-		const data = asObject(
-			asObject(
-				JSON.parse(
-					run(["api", "graphql", "-f", `query=${query}`], {
-						timeout: timeoutMs,
-					}),
-				),
-			)?.data,
-		);
-		return data ? { data } : { why: "GitHub's answer held no data" };
+		out = run(["api", "graphql", "-f", `query=${query}`], {
+			timeout: timeoutMs,
+		});
 	} catch (e) {
-		const data = orFallback(
-			() =>
-				asObject(
-					asObject(JSON.parse(caught(e).stdout?.toString() ?? ""))?.data,
-				),
-			null,
-		);
-		if (data) return { data };
+		const salvaged = parseAnswer(caught(e).stdout?.toString() ?? "");
+		if ("data" in salvaged) return salvaged;
 		return { why: failedWhy(caught(e), timeoutMs) };
 	}
+	return parseAnswer(out);
 }
 
 /**
