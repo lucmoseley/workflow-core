@@ -4490,6 +4490,7 @@ function settleWord(word, scope, mode = "split") {
  *   shellLaunch: () => ScriptLaunch,
  *   childScope: (run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars,
  *   stdin: () => string | null,
+ *   bindAliases: (bindings: AliasBindings) => void,
  * }} WalkedCommand
  */
 
@@ -4530,7 +4531,6 @@ function settleWord(word, scope, mode = "split") {
  * @property {{ onSpent: () => void }} [everyPass]
  * @property {Descend} [descend]
  * @property {boolean} [keyword] - #7357
- * @property {AliasBindings} [aliases]
  */
 
 /**
@@ -4546,7 +4546,13 @@ function settleWord(word, scope, mode = "split") {
  * #7344
  * @typedef {WalkPorts & { launch?: ScriptLaunch, callerScope?: ScopeVars,
  *   cwds?: import("./shell-dirs.js").Dirs, fallback?: FallbackPath | null,
- *   stdin?: string | null }} NestPorts
+ *   stdin?: string | null, sameShell?: SameShell }} NestPorts
+ */
+
+/**
+ * #7783
+ * @typedef {{ aliases: AliasBindings,
+ *   bindAliases: (bindings: AliasBindings) => void }} SameShell
  */
 
 /** @type {WalkPorts} */
@@ -6299,7 +6305,8 @@ function walkNest(parsed, fn, ports, within) {
 		ports.launch?.keyword === true ||
 		isKeywordMaybeOn(parsed);
 	const walk = buildWalk(launched, seed, false);
-	if (ports.aliases) walk.bindings = { ...walk.bindings, ...ports.aliases };
+	if (ports.sameShell)
+		walk.bindings = { ...walk.bindings, ...ports.sameShell.aliases };
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
@@ -6401,6 +6408,10 @@ function walkNest(parsed, fn, ports, within) {
 				nest: nestOf(within, own, scope.spans),
 				keyword: atCommand,
 				aliases: walk.bindings,
+				bindAliases: (bindings) => {
+					if (!isRunApart(walk.parsed, segIdx))
+						walk.bindings = withAliasBindings(walk.bindings, bindings);
+				},
 				walkInPlace: (text, visit, inner) =>
 					walkNest(
 						text,
@@ -6421,6 +6432,7 @@ function walkNest(parsed, fn, ports, within) {
 			stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
+	if (refused === null) ports.sameShell?.bindAliases(walk.bindings);
 	return refused;
 }
 
@@ -6469,37 +6481,59 @@ function descendScripts(cmd, fn, ports, parsed) {
 		return /** @type {RefusedCommand} */ (cmd);
 	const unread = scripts.some((script) => script.unread);
 	if (unread) descend.onUnread?.(cmd);
+	const how = {
+		fn,
+		ports: {
+			...ports,
+			descend: unread ? { literalOnly: descend.literalOnly } : descend,
+		},
+		vars: parsed.vars,
+	};
 	for (const script of scripts) {
-		if (script.text === null) continue;
-		const env = nestRun(cmd.nest?.env ?? NO_RUN_ENV, [], script);
-		const inner = parseCommand(script.text, parsed.vars, cmd.spans);
-		const refused = walkNest(
-			inner,
-			fn,
-			{
-				...ports,
-				callerScope: script.callerScope,
-				cwds: script.cwds,
-				launch: script.launch,
-				fallback: script.fallback,
-				descend: unread ? { literalOnly: descend.literalOnly } : descend,
-				keyword: cmd.keyword,
-				aliases: script.aliases,
-			},
-			{
-				outer: cmd.nest?.outer ?? cmd,
-				wrapperWords: env.wrapperWords,
-				clearsBefore: buildStatementClears(
-					env.envClears,
-					env.wrapperWords.length,
-				),
-				isSubstituted: cmd.isSubstituted,
-				script: { parsed: inner, by: cmd, words: script.words },
-			},
-		);
+		const refused = descendScript(cmd, script, how);
 		if (refused !== null) return refused;
 	}
 	return null;
+}
+
+/**
+ * @param {WalkedCommand} cmd
+ * @param {RunScript} script
+ * @param {{ fn: (cmd: Command) => void, ports: WalkPorts, vars: Parsed["vars"] }} how
+ * @returns {RefusedCommand | null}
+ */
+function descendScript(cmd, script, { fn, ports, vars }) {
+	const { aliases } = script;
+	if (aliases !== undefined && script.unread) cmd.bindAliases(UNREAD_ALIASES);
+	if (script.text === null) return null;
+	const env = nestRun(cmd.nest?.env ?? NO_RUN_ENV, [], script);
+	const inner = parseCommand(script.text, vars, cmd.spans);
+	return walkNest(
+		inner,
+		fn,
+		{
+			...ports,
+			callerScope: script.callerScope,
+			cwds: script.cwds,
+			launch: script.launch,
+			fallback: script.fallback,
+			keyword: cmd.keyword,
+			sameShell:
+				aliases === undefined
+					? undefined
+					: { aliases, bindAliases: cmd.bindAliases },
+		},
+		{
+			outer: cmd.nest?.outer ?? cmd,
+			wrapperWords: env.wrapperWords,
+			clearsBefore: buildStatementClears(
+				env.envClears,
+				env.wrapperWords.length,
+			),
+			isSubstituted: cmd.isSubstituted,
+			script: { parsed: inner, by: cmd, words: script.words },
+		},
+	);
 }
 
 /**
@@ -12585,6 +12619,7 @@ function addIntoTarget(src, { base, dpath }, add, ctx) {
  * @typedef {import("./shell-words.js").WrapperGrammar} WrapperGrammar
  * @typedef {import("./shell-words.js").WrapperOption} WrapperOption
  * @typedef {import("./shell-words.js").Launched} Launched
+ * @typedef {import("./shell-words.js").UnreadStdinScript} UnreadStdinScript
  * @typedef {import("./shell-words.js").ScriptLaunch} ScriptLaunch
  */
 
@@ -12677,9 +12712,7 @@ function stripRun(
 		envClears: st.envClears,
 		scriptVars: st.scriptVars,
 		scriptEnv: st.scriptEnv,
-		...(st.stdinScriptUnread && {
-			stdinScriptUnread: /** @type {const} */ (true),
-		}),
+		...(st.stdinScriptUnread && { stdinScriptUnread: st.stdinScriptUnread }),
 	};
 }
 
@@ -12860,7 +12893,7 @@ const typedIndices = (wordAt) => wordAt.flatMap((i) => (i === null ? [] : [i]));
  * @property {Map<string, string | null> | null} scriptVars
  * @property {ChdirLaunch | null} scriptEnv
  * @property {string | null} stdin
- * @property {boolean} stdinScriptUnread
+ * @property {false | UnreadStdinScript} stdinScriptUnread
  * @property {FallbackPath | null} fallback
  * @property {ExpandScript} expand #7755
  * @property {import("./shell-dirs.js").Dirs} [walkedDirs] - #7755
@@ -13245,8 +13278,10 @@ function stripShellIn(st, w, spans) {
 	const sourced = isStdinSourced(w, args);
 	if (!sourced && !isStdinShell(w, args)) return null;
 	const startup = sourced ? [] : st.ws.slice(1);
-	if (st.stdin !== null) return stripStdinShell(st, st.stdin, startup, spans);
-	st.stdinScriptUnread = true;
+	if (st.stdin !== null)
+		return stripStdinShell(st, st.stdin, { startup, sourced }, spans);
+	st.stdinScriptUnread =
+		sourced && (st.launched?.sourced ?? true) ? "sourced" : "launched";
 	return "done";
 }
 
@@ -13278,11 +13313,11 @@ function parseSourcedFile(args) {
 /**
  * @param {Strip} st
  * @param {string} stdin
- * @param {string[]} startup
+ * @param {{ startup: string[], sourced: boolean }} how
  * @param {string[]} spans
  * @returns {"next"}
  */
-function stripStdinShell(st, stdin, startup, spans) {
+function stripStdinShell(st, stdin, { startup, sourced }, spans) {
 	st.inEnv = false;
 	st.stdin = null;
 	unreadKeywordArgs(st, startup, spans);
@@ -13294,6 +13329,7 @@ function stripStdinShell(st, stdin, startup, spans) {
 			typedWords: null,
 			from: [],
 			flags: startup.map(unglobbedText(spans)),
+			sourced,
 		},
 		spans,
 	);
@@ -13407,10 +13443,14 @@ function passesShellopts(w, spans) {
 
 /**
  * @param {Strip} st
- * @param {TypedScript & { from: number[], flags: (string | null)[] }} source
+ * @param {TypedScript & { from: number[], flags: (string | null)[], sourced?: boolean }} source
  * @param {string[]} spans
  */
-function runScript(st, { script, marked, typedWords, from, flags }, spans) {
+function runScript(
+	st,
+	{ script, marked, typedWords, from, flags, sourced = false },
+	spans,
+) {
 	st.script = script;
 	const outer = st.launched;
 	const launchedLastpipe =
@@ -13461,6 +13501,7 @@ function runScript(st, { script, marked, typedWords, from, flags }, spans) {
 			ownEnvFrom: st.wrapperWords.length,
 		},
 		opens: outer?.opens ?? true,
+		sourced: outer?.sourced ?? sourced,
 	};
 	st.scriptEnv = scriptEnv;
 	/** @type {PendingRun[]} */
@@ -13945,7 +13986,7 @@ function firstRunScript(launched, run, cmd) {
 		{
 			text: launched.text,
 			unread: false,
-			aliases: undefined,
+			aliases: launched.sourced ? cmd.aliases : undefined,
 			callerScope: cmd.childScope(entry),
 			fallback: cmd.fallback,
 			...env,
@@ -13987,7 +14028,8 @@ function runScripts(run, cmd) {
 						text: null,
 						unread: true,
 						callerScope: undefined,
-						aliases: undefined,
+						aliases:
+							run.stdinScriptUnread === "sourced" ? cmd.aliases : undefined,
 						...context,
 						launch: shellLaunch(),
 					},
@@ -14062,6 +14104,36 @@ function withoutAlias(bindings, name) {
 		aliases: new Set([...bindings.aliases].filter((n) => n !== name)),
 		aliasValues,
 		aliasesUnread: bindings.aliasesUnread,
+	};
+}
+
+/** @type {AliasBindings} */
+const UNREAD_ALIASES = {
+	aliases: new Set(),
+	aliasValues: new Map(),
+	aliasesUnread: true,
+};
+
+/**
+ * #7783
+ * @template {AliasBindings} B
+ * @param {B} bindings @param {AliasBindings} added
+ * @returns {B}
+ */
+function withAliasBindings(bindings, added) {
+	const aliasValues = new Map(bindings.aliasValues);
+	for (const [name, values] of added.aliasValues) {
+		const known = aliasValues.get(name) ?? [];
+		aliasValues.set(name, [
+			...known,
+			...values.filter((value) => !known.includes(value)),
+		]);
+	}
+	return {
+		...bindings,
+		aliases: withNames(bindings.aliases, [...added.aliases]),
+		aliasValues,
+		aliasesUnread: bindings.aliasesUnread || added.aliasesUnread,
 	};
 }
 

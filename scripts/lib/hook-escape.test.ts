@@ -1042,3 +1042,46 @@ describe("an alias body is judged where the alias is used (#7556)", () => {
 		]);
 	});
 });
+
+describe("an alias a same-shell script defines is judged where the alias is used (#7783)", () => {
+	it.each([
+		`. /dev/stdin <<<"shopt -s expand_aliases; alias g='WFC_ALLOW_BRANCH=1 git'"\ng commit`,
+		`eval "shopt -s expand_aliases; alias g='WFC_ALLOW_BRANCH=1 git'"\ng commit`,
+		"source /dev/stdin <<IN\nalias g='export WFC_ALLOW_BRANCH=1'\nIN\ng; git commit",
+		`eval "eval \\"alias g='export WFC_ALLOW_BRANCH=1'\\""\ng; git commit`,
+		`{ eval "alias g='export WFC_ALLOW_BRANCH=1'"; }\ng; git commit`,
+	])("%s is refused", (command) => {
+		expect(denial(command)).toContain(FRAMING);
+	});
+
+	it.each([
+		`bash -c "alias g='export WFC_ALLOW_BRANCH=1'"\ng; git commit`,
+		`(eval "alias g='export WFC_ALLOW_BRANCH=1'")\ng; git commit`,
+		`eval "alias g='export WFC_ALLOW_BRANCH=1'" | cat\ng; git commit`,
+	])("%s passes, logging nothing: the alias dies with its shell", (command) => {
+		const log = vi.fn();
+		expect(denial(command, { log })).toBeNull();
+		expect(log).not.toHaveBeenCalled();
+	});
+
+	it("a use after unread text sourced in a child shell passes, logging only that text", () => {
+		const log = vi.fn();
+		expect(
+			denial(`bash -c '. /dev/stdin <<<"$K"'\ng commit`, { log }),
+		).toBeNull();
+		expect(log).toHaveBeenCalledOnce();
+		expect(log.mock.calls[0]?.[1]).not.toBe("g commit");
+	});
+
+	it.each(['. /dev/stdin <<<"$K"\ng commit', 'eval "$X"\ng commit'])(
+		"a use after %j, whose text it cannot read, passes logged as unjudged",
+		(command) => {
+			const log = vi.fn();
+			expect(denial(command, { log })).toBeNull();
+			expect(log).toHaveBeenCalledWith(
+				expect.stringContaining("an alias body"),
+				"g commit",
+			);
+		},
+	);
+});

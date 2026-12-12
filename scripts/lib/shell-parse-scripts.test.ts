@@ -199,7 +199,7 @@ describe("a script . or source reads from a stdin path (#7640)", () => {
 
 	it("marks the script unread where nothing readable feeds it", () => {
 		const unread = walkMap("cat f | . /dev/stdin", (c) =>
-			c.runs().some((r) => r.stdinScriptUnread === true),
+			c.runs().some((r) => r.stdinScriptUnread === "sourced"),
 		);
 		expect(unread).toContain(true);
 	});
@@ -388,7 +388,7 @@ describe("the walk reads a command held in an array or a variable as the words b
 		).toEqual([
 			{ inner: ["gh pr create"], unread: false },
 			{ inner: [dollarBrace("")], unread: true },
-			{ inner: [], unread: false },
+			{ inner: [], unread: true },
 		]);
 	});
 
