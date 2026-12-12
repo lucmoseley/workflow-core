@@ -78,6 +78,12 @@ function main() {
 			2,
 		);
 	const { entry } = parsed;
+	if ((entry.governs ?? []).length > 0) {
+		const { readHomeRefusal } = require("./lib/commit-home.mts");
+		const { worktreeRoot } = require("./lib/host-root.js");
+		const refused = readHomeRefusal(worktreeRoot());
+		if (refused !== null) io.fail(refused, 2);
+	}
 
 	const repo = io.trackerOrFail();
 	const file = decision.ledgerPath();

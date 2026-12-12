@@ -245,6 +245,7 @@ describe("the paths a decision governs (#7737)", () => {
 		gitIn("config", "user.name", "t");
 		gitIn("add", ".");
 		gitIn("commit", "-qm", "init");
+		gitIn("config", "branch.main.merge", "refs/heads/landing");
 	};
 
 	it("refuses a decision with no --governs, naming the flag", () => {
@@ -287,6 +288,18 @@ describe("the paths a decision governs (#7737)", () => {
 		const again = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
 		expect(again.status).toBe(0);
 		expect(readRegister()).toHaveLength(1);
+	});
+
+	it("refuses a governing decision in a cut-over main checkout before posting anything — paired with 'writes a delegated evidence entry, with no keys, for the paths it sets, and commits it' (#7865 (the register written where its commit is refused))", () => {
+		initRepo();
+		gitIn("config", "--unset", "branch.main.merge");
+		const r = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("which takes no commits");
+		expect(r.stderr).toContain("session-checkout.js cut");
+		expect(readPosted()).toEqual([]);
+		expect(readLedger()).toEqual([]);
+		expect(readRegister()).toEqual([]);
 	});
 
 	it("refuses --supersedes with --governs none", () => {
