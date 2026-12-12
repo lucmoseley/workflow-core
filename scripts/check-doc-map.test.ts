@@ -4095,7 +4095,18 @@ describe("the pool-tranche trigger verdict", () => {
 		writeMap(baselineRows, ledger(bullet(9)));
 		const r = check();
 		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			"No committed rev resolves, so whether this commit adds",
+		);
 		expect(r.out).toContain("the §5 trigger verdict was not checked");
+	});
+
+	it("names the missing ledger stem before any committed rev is read", () => {
+		writeMap(baselineRows);
+		const r = check();
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("carries no `Sheds paid, most recent first:` line");
+		expect(r.out).not.toContain("No committed rev resolves");
 	});
 
 	it("says the verdict went unchecked where the map carries no ledger stem", () => {
@@ -4104,6 +4115,7 @@ describe("the pool-tranche trigger verdict", () => {
 		writeMap(baselineRows);
 		const r = check();
 		expect(r.status).toBe(0);
+		expect(r.out).toContain("carries no `Sheds paid, most recent first:` line");
 		expect(r.out).toContain("the §5 trigger verdict was not checked");
 	});
 
