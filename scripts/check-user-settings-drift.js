@@ -56,6 +56,7 @@ const SOURCED = [
 	{
 		live: ["hooks", "lib", "config-dir.sh"],
 		source: path.join("scripts", "lib", "config-dir.sh"),
+		sourcedBy: ["browser-profile-guard.sh", "practice-guard.sh"],
 	},
 	{
 		live: ["practice-crafts.md"],
@@ -354,11 +355,20 @@ function firstDifference(expected, live) {
 function compareSourcedFiles(ctx) {
 	const notes = [];
 	const differences = [];
-	for (const { live, source } of SOURCED) {
+	for (const { live, source, sourcedBy = [] } of SOURCED) {
 		const livePath = machinePath(live);
 		const name = path.basename(livePath);
 		const want = readOrBreak(ctx, path.join(PLUGIN_ROOT, source));
 		const got = readOrBreak(ctx, livePath);
+		const users = sourcedBy.filter((hook) =>
+			fs.existsSync(machinePath(["hooks", hook])),
+		);
+		if (got === null && users.length > 0) {
+			differences.push(
+				`${name}: ${livePath} is absent, so ${users.join(" and ")} ${users.length > 1 ? "judge" : "judges"} nothing: copy ${source} there`,
+			);
+			continue;
+		}
 		if (want === null || got === null) {
 			notes.push(`, ${name} not compared`);
 			continue;
