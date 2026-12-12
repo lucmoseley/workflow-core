@@ -146,7 +146,7 @@ describe("a round answered on GitHub alone", () => {
 			9,
 			[buildComment(1, ROUND), buildComment(2, "A then B")],
 			empty,
-			new Set(),
+			new Map(),
 		);
 		expect(debt).toEqual({
 			cause: "github",
@@ -161,13 +161,13 @@ describe("a round answered on GitHub alone", () => {
 			"an unanswered round",
 			[buildComment(1, "x"), buildComment(2, ROUND)],
 			empty,
-			new Set<string>(),
+			new Map<string, string>(),
 		],
 		[
 			"no round at all",
 			[buildComment(1, "x"), buildComment(2, "y")],
 			empty,
-			new Set<string>(),
+			new Map<string, string>(),
 		],
 		[
 			"a round the register cites by link",
@@ -180,7 +180,7 @@ describe("a round answered on GitHub alone", () => {
 				],
 				{},
 			),
-			new Set<string>(),
+			new Map<string, string>(),
 		],
 		[
 			"a round the register cites by issue since that day",
@@ -189,27 +189,30 @@ describe("a round answered on GitHub alone", () => {
 				[buildEntry("R1", { source: "acme/w#9 Q1 (A)", date: "2026-12-02" })],
 				{},
 			),
-			new Set<string>(),
+			new Map<string, string>(),
 		],
 		[
 			"a round paid with --none",
 			[buildComment(1, ROUND), buildComment(2, "A")],
 			empty,
-			new Set([buildComment(1, "").html_url]),
+			new Map([[buildComment(1, "").html_url, "2026-12-02T09:00:00.000Z"]]),
 		],
 	])("owes nothing for %s", (_, comments, reg, paid) => {
 		expect(githubDebt(9, comments, reg, paid)).toBeNull();
 	});
 
-	const asksPaid = (reply: string, qs: string[]) =>
-		new Set(qs.map((q) => `ask ${roundDebt(reply)?.asks?.[q]}`));
-	const posted = `Posted here too.\n\n${ROUND.replace("Findings.", "")}`;
+	const asksPaid = (
+		reply: string,
+		qs: string[],
+		at = "2026-12-01T10:05:00.000Z",
+	) => new Map(qs.map((q) => [`ask ${roundDebt(reply)?.asks?.[q]}`, at]));
+	const posted = `Posted here too.\n\n${ROUND.replace("Findings.", "").replaceAll("❓ **", "❓**").replace(" — Key", " - Key")}`;
 
 	it("owes nothing for a round answered in chat whose every question was paid (#7854)", () => {
 		expect(
 			githubDebt(
 				9,
-				[buildComment(1, posted), buildComment(2, "later note")],
+				[buildComment(1, posted), buildComment(2, "A")],
 				empty,
 				asksPaid(ROUND, ["1", "2"]),
 			),
@@ -221,6 +224,10 @@ describe("a round answered on GitHub alone", () => {
 		[
 			"another round's questions were paid",
 			asksPaid("❓ **Q1** — Other?\n\n❓ **Q2** — Else?", ["1", "2"]),
+		],
+		[
+			"its questions were paid before it was posted",
+			asksPaid(ROUND, ["1", "2"], "2026-12-01T09:59:59.000Z"),
 		],
 	])("still owes a round where %s", (_, paid) => {
 		expect(

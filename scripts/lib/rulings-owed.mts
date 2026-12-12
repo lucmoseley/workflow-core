@@ -140,11 +140,13 @@ export function recordPaid(
 
 export const askSource = (ask: string) => `ask ${ask}`;
 
-export function paidSources(root?: string): Set<string> {
+export function paidAt(root?: string): Map<string, string> {
 	const read = readJsonl(paidFile(root));
-	return new Set(
+	return new Map(
 		(read?.rows ?? []).flatMap((r: Record<string, unknown>) =>
-			typeof r.source === "string" ? [r.source] : [],
+			typeof r.source === "string" && typeof r.at === "string"
+				? [[r.source, r.at] as const]
+				: [],
 		),
 	);
 }
@@ -176,7 +178,12 @@ export function lastReply(transcript: string): string {
 type Block = ReturnType<typeof splitQuestions>[number];
 
 const askOf = (b: Block) =>
-	digestOf((b.lines[0] ?? "").replace(/\s+/g, " ").trim());
+	digestOf(
+		(b.lines[0] ?? "")
+			.replace(/[\u2010-\u2015-]/g, "-")
+			.replace(/\s+/g, "")
+			.toLowerCase(),
+	);
 
 const asksOf = (blocks: readonly Block[]) =>
 	Object.fromEntries(blocks.map((b) => [b.number, askOf(b)]));
@@ -208,7 +215,7 @@ export function githubDebt(
 	n: number,
 	comments: readonly IssueComment[],
 	reg: Register,
-	paid: ReadonlySet<string>,
+	paid: ReadonlyMap<string, string>,
 ): Omit<Debt, "at"> | null {
 	const at = comments.findLastIndex((c) => hasRoundMarker(c.body));
 	const round = comments[at];
@@ -221,10 +228,13 @@ export function githubDebt(
 			(cites.test(e.source) && e.date >= day),
 	);
 	const blocks = splitQuestions(round.body);
-	const answered =
+	const posted = Date.parse(round.created_at);
+	const paidSince = (source: string) =>
+		Date.parse(paid.get(source) ?? "") >= posted;
+	const settledByPayment =
 		paid.has(round.html_url) ||
-		(blocks.length > 0 && blocks.every((b) => paid.has(askSource(askOf(b)))));
-	if (recorded || answered) return null;
+		(blocks.length > 0 && blocks.every((b) => paidSince(askSource(askOf(b)))));
+	if (recorded || settledByPayment) return null;
 	return {
 		cause: "github",
 		source: round.html_url,
