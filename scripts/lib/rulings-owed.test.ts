@@ -11,6 +11,7 @@ import {
 	githubDebt,
 	lastReply,
 	payDebt,
+	pointerDebt,
 	readOwed,
 	roundDebt,
 } from "./rulings-owed.mts";
@@ -78,6 +79,51 @@ describe("the round a founder's message answers", () => {
 
 	it("owes nothing for a reply holding no round marker", () => {
 		expect(roundDebt("Done: tests pass.")).toBeNull();
+	});
+});
+
+describe("a resumed reply that points at its round by number", () => {
+	it.each([
+		[
+			"one question",
+			"needs input: Q2 above — log level — waits on you: #9",
+			["2"],
+		],
+		[
+			"a range",
+			"needs input: Q1–Q3 above — the shape — waits on you: #9",
+			["1", "2", "3"],
+		],
+		[
+			"a list",
+			"needs input: Q1, Q2 and Q4 above — waits on you: #9",
+			["1", "2", "4"],
+		],
+		[
+			"a bolded or slashed list",
+			"needs input: **Q1**/`Q2` above — waits on you: #9",
+			["1", "2"],
+		],
+	])("owes each question %s names, #7852", (_, reply, questions) => {
+		expect(pointerDebt(reply, [])).toMatchObject({ cause: "round", questions });
+	});
+
+	it("owes only the pointed questions no owed round already asks", () => {
+		const owed = [
+			{ cause: "round" as const, source: "r", questions: ["1"], at: "t" },
+		];
+		expect(pointerDebt("needs input: Q1–Q2 above", owed)?.questions).toEqual([
+			"2",
+		]);
+		expect(pointerDebt("needs input: Q1 above", owed)).toBeNull();
+	});
+
+	it.each([
+		["a reply naming a question in passing", "Recorded Q2 above as R9-1."],
+		["a lower-case pointer", "needs input: q2 above"],
+		["a reply that prints its round", ROUND],
+	])("owes nothing for %s", (_, reply) => {
+		expect(pointerDebt(reply, [])).toBeNull();
 	});
 });
 
@@ -155,6 +201,27 @@ describe("a round answered on GitHub alone", () => {
 		});
 	});
 
+	it("owes a round asking to confirm an entry that cites the same issue, #7852", () => {
+		const reg = buildRegister(
+			[
+				buildEntry("R9-1", {
+					source: "acme/w#9 prose",
+					confirmed: false,
+					wordsKind: "founder-prose",
+				}),
+			],
+			{},
+		);
+		const comments = [
+			buildComment(1, `${ROUND}\n(A) Confirm R9-1 as written.`),
+			buildComment(2, "A"),
+		];
+		expect(githubDebt(9, comments, reg, new Set())?.questions).toEqual([
+			"1",
+			"2",
+		]);
+	});
+
 	it.each([
 		[
 			"an unanswered round",
@@ -191,6 +258,12 @@ describe("a round answered on GitHub alone", () => {
 			new Set<string>(),
 		],
 		[
+			"a round confirming an entry since confirmed",
+			[buildComment(1, `${ROUND}\nConfirms R9-1.`), buildComment(2, "A")],
+			buildRegister([buildEntry("R9-1", { source: "acme/w#9 Q1 (A)" })], {}),
+			new Set<string>(),
+		],
+		[
 			"a round paid with --none",
 			[buildComment(1, ROUND), buildComment(2, "A")],
 			empty,
@@ -215,6 +288,18 @@ describe("the prompt hook's entry", () => {
 	it("marks an entry owed when the founder answers a round, printing nothing", () => {
 		const r = fire("A then B", transcript(turn("assistant", ROUND)));
 		expect(r.stdout).toBe("");
+		expect(readOwed("s9", dir)[0]?.questions).toEqual(["1", "2"]);
+	});
+
+	it("marks the pointed questions owed when the founder answers after a resume pointer, #7852", () => {
+		fire(
+			"accept recommendations",
+			transcript(
+				turn("assistant", ROUND),
+				turn("user", "resume"),
+				turn("assistant", "needs input: Q1–Q2 above — waits on you: #9"),
+			),
+		);
 		expect(readOwed("s9", dir)[0]?.questions).toEqual(["1", "2"]);
 	});
 

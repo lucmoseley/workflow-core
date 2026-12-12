@@ -289,7 +289,7 @@
 		"TREE": "host — stamps machine-wide founder presence under the host root's config switch"
 	},
 	"scripts/mark-ruling-owed.mts": {
-		"IMPLICIT": "at every prompt the founder types, where the session's last reply held a question round, marks a rulings-register entry owed for each of its questions in this session's `.ruling-owed-` marker.",
+		"IMPLICIT": "at every prompt the founder types, where the session's last reply held a question round or pointed at one by number (`Q1–Q3 above`), marks a rulings-register entry owed for each of its questions in this session's `.ruling-owed-` marker.",
 		"JUSTIFIED": "fail-safe — an answer left unrecorded lives only in the transcript, and the next session to touch the subject cannot find the ruling (#7737).",
 		"DEFEAT": "none needed — it never blocks; `disabled` in .claude/workflow-core.json stands it down, and a debt is paid with record-ruling.mts --none.",
 		"TREE": "host — writes this session's owed marker in the host root's markers"
