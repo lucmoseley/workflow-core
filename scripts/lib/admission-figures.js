@@ -51,7 +51,7 @@ const NO_LIVE_DRAW = {
 };
 
 /**
- * @typedef {{ overhead?: MbResult, reclaimable?: MbResult, live?: LiveDraw, host?: SessionDraw, load?: LoadReading, cpu?: CpuSlots, held?: HeldReserve[], typecheckChargeMb?: number, testsHeld?: number, windows?: WindowsRead, guestFreeMb?: number | null }} AdmissionReadings
+ * @typedef {{ overhead?: MbResult, reclaimable?: MbResult, live?: LiveDraw, host?: SessionDraw, load?: LoadReading, cpu?: CpuSlots, held?: HeldReserve[], typecheckChargeMb?: number, testsHeld?: number, windows?: WindowsRead, guestFreeMb?: number | null, disk?: import("./disk-free.js").DiskFree }} AdmissionReadings
  */
 
 // 658 − 535 MB measured, #5950
