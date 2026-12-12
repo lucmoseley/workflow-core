@@ -44,19 +44,22 @@ const COPIES = [
 const { MIRRORED_SECTIONS } = require("./lib/machine-mirrored-rules.js");
 const PLUGIN_ROOT = coreRoot();
 const CONTRACT = path.join("docs", "working-contract.md");
+const CONFIG_DIR_LIB = path.join("scripts", "lib", "config-dir.sh");
+/** @type {{ live: string[], source: string, sources?: string }[]} */
 const SOURCED = [
 	{
 		live: ["hooks", "browser-profile-guard.sh"],
 		source: path.join("scripts", "browser-profile-guard.sh"),
+		sources: CONFIG_DIR_LIB,
 	},
 	{
 		live: ["hooks", "practice-guard.sh"],
 		source: path.join("scripts", "practice-guard.sh"),
+		sources: CONFIG_DIR_LIB,
 	},
 	{
 		live: ["hooks", "lib", "config-dir.sh"],
-		source: path.join("scripts", "lib", "config-dir.sh"),
-		sourcedBy: ["browser-profile-guard.sh", "practice-guard.sh"],
+		source: CONFIG_DIR_LIB,
 	},
 	{
 		live: ["practice-crafts.md"],
@@ -355,17 +358,24 @@ function firstDifference(expected, live) {
 function compareSourcedFiles(ctx) {
 	const notes = [];
 	const differences = [];
-	for (const { live, source, sourcedBy = [] } of SOURCED) {
-		const livePath = machinePath(live);
-		const name = path.basename(livePath);
-		const want = readOrBreak(ctx, path.join(PLUGIN_ROOT, source));
-		const got = readOrBreak(ctx, livePath);
-		const users = sourcedBy.filter((hook) =>
-			fs.existsSync(machinePath(["hooks", hook])),
-		);
-		if (got === null && users.length > 0) {
+	const read = SOURCED.map((entry) => {
+		const livePath = machinePath(entry.live);
+		return {
+			...entry,
+			livePath,
+			name: path.basename(livePath),
+			want: readOrBreak(ctx, path.join(PLUGIN_ROOT, entry.source)),
+			got: readOrBreak(ctx, livePath),
+		};
+	});
+	for (const { livePath, name, source, want, got } of read) {
+		const installedSourcers = read
+			.filter((other) => other.sources === source && other.got !== null)
+			.map((other) => other.name);
+		if (got === null && installedSourcers.length > 0) {
+			const verb = installedSourcers.length > 1 ? "judge" : "judges";
 			differences.push(
-				`${name}: ${livePath} is absent, so ${users.join(" and ")} ${users.length > 1 ? "judge" : "judges"} nothing: copy ${source} there`,
+				`${name}: ${livePath} is absent, so ${installedSourcers.join(" and ")} ${verb} nothing: copy ${source} there`,
 			);
 			continue;
 		}
