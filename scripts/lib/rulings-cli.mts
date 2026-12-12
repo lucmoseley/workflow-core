@@ -1,6 +1,5 @@
 import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { flagValue } from "./cli-args.js";
-import { REGISTER_PATHS, type Written } from "./rulings-write.mts";
 import { coreRoot } from "./script-path.js";
 
 export type Flags = Record<string, string | true>;
@@ -17,18 +16,21 @@ export const flagList = (flags: Flags, name: string) =>
 export const bulleted = (lines: readonly string[]) =>
 	lines.map((l) => `  - ${l}`).join("\n");
 
-export type Committed = { ok: true } | { ok: false; why: string };
+export interface Failed {
+	ok: false;
+	why: string;
+	paths: readonly string[];
+}
+export type Committed = { ok: true } | Failed;
 
-export function commitRegister(root: string, subject: string): Committed {
+export function commitRulings(
+	root: string,
+	subject: string,
+	paths: readonly string[],
+): Committed {
 	const r = spawnRaw(
 		process.execPath,
-		[
-			`${coreRoot()}/scripts/commit-paths.js`,
-			"-m",
-			subject,
-			"--",
-			...REGISTER_PATHS,
-		],
+		[`${coreRoot()}/scripts/commit-paths.js`, "-m", subject, "--", ...paths],
 		{
 			cwd: root,
 			encoding: "utf8",
@@ -40,8 +42,9 @@ export function commitRegister(root: string, subject: string): Committed {
 	return {
 		ok: false,
 		why: `${r.error ? `${r.error.message}\n` : ""}${r.stdout}${r.stderr}`,
+		paths,
 	};
 }
 
-export const halfDone = (w: Written, what: string, why: string, cite: string) =>
-	`HALF DONE: the register is written (${w.ids.join(", ") || what}) but not committed — commit-paths.js said:\n${why}\nCommit ${REGISTER_PATHS.join(" and ")} by hand, citing ${cite}.`;
+export const halfDone = (written: string, f: Failed, cite: string) =>
+	`HALF DONE: ${written} is written but not committed — commit-paths.js said:\n${f.why}\nCommit ${f.paths.join(" and ")} by hand, citing ${cite}.`;

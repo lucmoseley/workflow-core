@@ -192,7 +192,7 @@ describe("a round answered on GitHub alone", () => {
 			9,
 			[buildComment(1, ROUND), buildComment(2, "A then B")],
 			empty,
-			new Set(),
+			new Map(),
 		);
 		expect(debt).toEqual({
 			cause: "github",
@@ -216,7 +216,7 @@ describe("a round answered on GitHub alone", () => {
 			buildComment(1, `${ROUND}\n(A) Confirm R9-1 as written.`),
 			buildComment(2, "A"),
 		];
-		expect(githubDebt(9, comments, reg, new Set())?.questions).toEqual([
+		expect(githubDebt(9, comments, reg, new Map())?.questions).toEqual([
 			"1",
 			"2",
 		]);
@@ -227,13 +227,13 @@ describe("a round answered on GitHub alone", () => {
 			"an unanswered round",
 			[buildComment(1, "x"), buildComment(2, ROUND)],
 			empty,
-			new Set<string>(),
+			new Map(),
 		],
 		[
 			"no round at all",
 			[buildComment(1, "x"), buildComment(2, "y")],
 			empty,
-			new Set<string>(),
+			new Map(),
 		],
 		[
 			"a round the register cites by link",
@@ -246,7 +246,7 @@ describe("a round answered on GitHub alone", () => {
 				],
 				{},
 			),
-			new Set<string>(),
+			new Map(),
 		],
 		[
 			"a round the register cites by issue since that day",
@@ -255,22 +255,30 @@ describe("a round answered on GitHub alone", () => {
 				[buildEntry("R1", { source: "acme/w#9 Q1 (A)", date: "2026-12-02" })],
 				{},
 			),
-			new Set<string>(),
+			new Map(),
 		],
 		[
 			"a round confirming an entry since confirmed",
 			[buildComment(1, `${ROUND}\nConfirms R9-1.`), buildComment(2, "A")],
 			buildRegister([buildEntry("R9-1", { source: "acme/w#9 Q1 (A)" })], {}),
-			new Set<string>(),
+			new Map(),
 		],
 		[
 			"a round paid with --none",
 			[buildComment(1, ROUND), buildComment(2, "A")],
 			empty,
-			new Set([buildComment(1, "").html_url]),
+			new Map([[buildComment(1, "").html_url, new Set(["1", "2"])]]),
 		],
 	])("owes nothing for %s", (_, comments, reg, paid) => {
 		expect(githubDebt(9, comments, reg, paid)).toBeNull();
+	});
+
+	it("owes only the questions of a round no payment covers yet (#7855)", () => {
+		const paid = new Map([[buildComment(1, "").html_url, new Set(["1"])]]);
+		expect(
+			githubDebt(9, [buildComment(1, ROUND), buildComment(2, "A")], empty, paid)
+				?.questions,
+		).toEqual(["2"]);
 	});
 });
 

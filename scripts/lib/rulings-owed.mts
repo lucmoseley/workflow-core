@@ -3,14 +3,13 @@ import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
 import { now } from "./clock.js";
 import { readText } from "./file-read.js";
+import { worktreeRoot } from "./host-root.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl, readJsonl } from "./jsonl.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { digestOf, type Entry, type Register } from "./rulings.mts";
-import { owedFile, owedStore } from "./rulings-paths.mts";
-
-const PAID_LEDGER = "rulings-paid.jsonl";
+import { owedFile, PAID_REL } from "./rulings-paths.mts";
 
 const CAUSES = ["round", "reversal", "github", "delegated"] as const;
 type Cause = (typeof CAUSES)[number];
@@ -94,16 +93,27 @@ function unpaidWhy(want: Want): string {
 
 type Payment = { paid: Debt } | { why: string };
 
-export function payDebt(sessionId: string, want: Want, root?: string): Payment {
+export function owedDebt(
+	sessionId: string,
+	want: Want,
+	root?: string,
+): Payment {
 	const debts = readOwed(sessionId, root);
 	const debt = findDebt(debts, want);
-	if (debt === undefined)
-		return {
-			why: `${unpaidWhy(want)}; owed: ${describeDebts(debts)}`,
-		};
+	return debt === undefined
+		? { why: `${unpaidWhy(want)}; owed: ${describeDebts(debts)}` }
+		: { paid: debt };
+}
+
+export function payDebt(sessionId: string, want: Want, root?: string): Payment {
+	const owed = owedDebt(sessionId, want, root);
+	if ("why" in owed) return owed;
+	const debt = owed.paid;
 	const left =
 		"question" in want ? debt.questions.filter((q) => q !== want.question) : [];
-	const rest = debts.filter((d) => d !== debt);
+	const rest = readOwed(sessionId, root).filter(
+		(d) => d.source !== debt.source,
+	);
 	writeOwed(
 		sessionId,
 		left.length > 0 ? [...rest, { ...debt, questions: left }] : rest,
@@ -125,25 +135,28 @@ export const describeDebt = (d: Debt) =>
 const describeDebts = (debts: readonly Debt[]) =>
 	debts.length === 0 ? "none" : debts.map(describeDebt).join("; ");
 
-const paidFile = (root?: string) => path.join(owedStore(root), PAID_LEDGER);
+const paidFile = (root?: string) => path.join(root ?? worktreeRoot(), PAID_REL);
 
 export function recordPaid(
-	row: { source: string; why: string; session: string | null },
+	row: { source: string; question: string; why: string; session: string },
 	root?: string,
 ) {
+	if (paidQuestions(root).get(row.source)?.has(row.question)) return;
+	fs.mkdirSync(path.dirname(paidFile(root)), { recursive: true });
 	fs.appendFileSync(
 		paidFile(root),
 		`${JSON.stringify({ ...row, at: new Date(now()).toISOString() })}\n`,
 	);
 }
 
-export function paidSources(root?: string): Set<string> {
-	const read = readJsonl(paidFile(root));
-	return new Set(
-		(read?.rows ?? []).flatMap((r: Record<string, unknown>) =>
-			typeof r.source === "string" ? [r.source] : [],
-		),
-	);
+export type PaidQuestions = ReadonlyMap<string, ReadonlySet<string>>;
+
+export function paidQuestions(root?: string): PaidQuestions {
+	const paid = new Map<string, Set<string>>();
+	for (const r of readJsonl(paidFile(root))?.rows ?? [])
+		if (typeof r.source === "string" && typeof r.question === "string")
+			paid.set(r.source, (paid.get(r.source) ?? new Set()).add(r.question));
+	return paid;
 }
 
 const textOf = (rec: Record<string, unknown>): string[] => {
@@ -241,7 +254,7 @@ export function githubDebt(
 	n: number,
 	comments: readonly IssueComment[],
 	reg: Register,
-	paid: ReadonlySet<string>,
+	paid: PaidQuestions,
 ): Omit<Debt, "at"> | null {
 	const at = comments.findLastIndex((c) => hasRoundMarker(c.body));
 	const round = comments[at];
@@ -254,10 +267,10 @@ export function githubDebt(
 			(e.source.includes(round.html_url) ||
 				(cites.test(e.source) && e.date >= day)),
 	);
-	if (recorded || paid.has(round.html_url)) return null;
-	return {
-		cause: "github",
-		source: round.html_url,
-		questions: splitQuestions(round.body).map((b) => b.number),
-	};
+	const settled = paid.get(round.html_url);
+	const questions = splitQuestions(round.body)
+		.map((b) => b.number)
+		.filter((q) => !settled?.has(q));
+	if (recorded || (settled && questions.length === 0)) return null;
+	return { cause: "github", source: round.html_url, questions };
 }

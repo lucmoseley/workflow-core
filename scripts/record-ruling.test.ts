@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { addDebt, readOwed } from "./lib/rulings-owed.mts";
+import { addDebt, paidQuestions, readOwed } from "./lib/rulings-owed.mts";
 import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "record-ruling.mts");
@@ -194,6 +194,15 @@ describe("writing an answered question (#7737)", () => {
 		).toBe(false);
 	});
 
+	it("commits a GitHub round's payment in the register write's own commit (#7855)", () => {
+		const url = "https://github.com/acme/widgets/issues/12#issuecomment-3";
+		addDebt("s1", { cause: "github", source: url, questions: ["1"] }, dir);
+		expect(run([...RULING, "--question", "1"]).status).toBe(0);
+		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
+		expect(lastCommit()).toContain(".claude/rulings/register.jsonl");
+		expect(paidQuestions(dir)).toEqual(new Map([[url, new Set(["1"])]]));
+	});
+
 	it("pays the owed question it records, leaving the others owed", () => {
 		addDebt("s1", { cause: "round", source: "r", questions: ["1", "2"] }, dir);
 		expect(run([...RULING, "--question", "1"]).status).toBe(0);
@@ -225,6 +234,35 @@ describe("paying with --none", () => {
 		expect(r.stdout).toContain("record-delegated-decision.js 12");
 		expect(readOwed("s1", dir)).toEqual([
 			expect.objectContaining({ cause: "delegated" }),
+		]);
+	});
+
+	it("commits the payment of a round answered on GitHub, so another clone's claim owes it no more (#7855)", () => {
+		const url = "https://github.com/acme/widgets/issues/12#issuecomment-3";
+		addDebt("s1", { cause: "github", source: url, questions: ["1"] }, dir);
+		const r = run(["--question", "1", "--none", "he asked a question back"]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"Committed: Record that #12's round rules nothing (#12)",
+		);
+		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
+		expect(paidQuestions(dir)).toEqual(new Map([[url, new Set(["1"])]]));
+	});
+
+	it("leaves the round owed where the payment's commit fails, so a rerun pays it (#7855)", () => {
+		const url = "https://github.com/acme/widgets/issues/12#issuecomment-3";
+		addDebt("s1", { cause: "github", source: url, questions: ["1"] }, dir);
+		fs.writeFileSync(path.join(hooks, "pre-commit"), "#!/bin/sh\nexit 1\n", {
+			mode: 0o755,
+		});
+		const r = run(["--question", "1", "--none", "he asked a question back"]);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			"HALF DONE: the payment is written but not committed",
+		);
+		expect(r.stderr).toContain("Then run this command again");
+		expect(readOwed("s1", dir)).toEqual([
+			expect.objectContaining({ source: url, questions: ["1"] }),
 		]);
 	});
 
