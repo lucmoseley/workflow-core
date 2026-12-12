@@ -55,6 +55,7 @@ export interface ProcSpec {
 	ageS?: number;
 	utime?: number;
 	stat?: string;
+	cgroup?: string;
 }
 
 export function buildStatLine(
@@ -148,7 +149,7 @@ export function makeProcRoot(uptime = UPTIME) {
 
 	function proc(
 		pid: number,
-		{ argv = "bash", ageS = 3600, stat, ...fields }: ProcSpec,
+		{ argv = "bash", ageS = 3600, stat, cgroup, ...fields }: ProcSpec,
 	) {
 		const dir = path.join(root, String(pid));
 		fs.mkdirSync(dir, { recursive: true });
@@ -159,6 +160,8 @@ export function makeProcRoot(uptime = UPTIME) {
 			path.join(dir, "stat"),
 			stat ?? buildStatLine(pid, { ...fields, startTicks }),
 		);
+		if (cgroup !== undefined)
+			fs.writeFileSync(path.join(dir, "cgroup"), `0::${cgroup}\n`);
 	}
 
 	function real(pid: number) {

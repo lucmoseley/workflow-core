@@ -274,8 +274,7 @@ describe("check-orphan-wait-loops", () => {
 
 		function detached(cgroup: string) {
 			proc(223, { argv: "/usr/lib/systemd/systemd --user" });
-			proc(4242, { ppid: 223 });
-			fs.writeFileSync(path.join(root, "4242", "cgroup"), `0::${cgroup}\n`);
+			proc(4242, { ppid: 223, cgroup });
 		}
 
 		const scopeOf = (start: number) =>

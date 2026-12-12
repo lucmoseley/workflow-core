@@ -51,11 +51,11 @@ const isLiveLeader = (leader, table) =>
 /**
  * @param {import("./lib/proc-table.js").Proc} proc
  * @param {Map<number, import("./lib/proc-table.js").Proc>} table
- * @param {string} root
+ * @param {(pid: number) => string|null} readCgroupOf
  */
-const belongsToLiveSession = (proc, table, root) =>
+const isInLiveSession = (proc, table, readCgroupOf) =>
 	isLiveLeader(parseWatcherArgv(proc.argv), table) ||
-	isLiveLeader(parseUnitOf(readCgroup(root, proc.pid)), table);
+	isLiveLeader(parseUnitOf(readCgroupOf(proc.pid)), table);
 
 /**
  * @typedef {{ pid: number, ageMinutes: number, argv: string, kill: string }} Orphan
@@ -64,9 +64,10 @@ const belongsToLiveSession = (proc, table, root) =>
 /**
  * @param {Map<number, import("./lib/proc-table.js").Proc>} table
  * @param {Set<number>} mine
- * @param {{ bootAgo: number, minutes: number, root: string }} at
+ * @param {{ bootAgo: number, minutes: number,
+ *   readCgroupOf: (pid: number) => string|null }} at
  */
-function findOrphans(table, mine, { bootAgo, minutes, root }) {
+function findOrphans(table, mine, { bootAgo, minutes, readCgroupOf }) {
 	/** @type {Orphan[]} */
 	const orphans = [];
 	let young = 0;
@@ -76,7 +77,7 @@ function findOrphans(table, mine, { bootAgo, minutes, root }) {
 		if (!isInit(proc.ppid, table.get(proc.ppid)?.argv[0])) continue;
 		const argv = proc.argv.join(" ");
 		if (!isWaitLoop(argv)) continue;
-		if (belongsToLiveSession(proc, table, root)) continue;
+		if (isInLiveSession(proc, table, readCgroupOf)) continue;
 		const ageMinutes = ageSeconds(proc, bootAgo) / 60;
 		if (ageMinutes < minutes) {
 			young++;
@@ -165,7 +166,7 @@ runCheck({
 		const { orphans, young } = findOrphans(table, mine, {
 			bootAgo,
 			minutes,
-			root,
+			readCgroupOf: (pid) => readCgroup(pid, root),
 		});
 
 		const listed = orphans.slice(0, MAX_LISTED);

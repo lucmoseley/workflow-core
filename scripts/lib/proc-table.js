@@ -83,11 +83,11 @@ function readArgv(pid, root = "/proc") {
 }
 
 /**
- * @param {string} root
  * @param {number} pid
+ * @param {string} [root]
  * @returns {string|null}
  */
-function readCgroup(root, pid) {
+function readCgroup(pid, root = "/proc") {
 	const read = readText(path.join(root, String(pid), "cgroup"));
 	if (read.state !== "read") return null;
 	const line = read.data.split("\n").find((l) => l.startsWith("0::"));

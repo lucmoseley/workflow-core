@@ -95,7 +95,7 @@ function adopt(env) {
 			`CLAUDE_PID ${String(leader)} is no live Claude process: ${UNCONTAINED}`,
 		);
 	const unit = unitOf(leader, self.startTicks);
-	const home = readCgroup(proc, leader);
+	const home = readCgroup(leader, proc);
 	if (home?.endsWith(`/${unit}`)) {
 		if (
 			run(systemctl(), ["--user", "is-active", "--quiet", watcherOf(unit)]).ok
@@ -131,7 +131,7 @@ function adopt(env) {
 				leader,
 				home,
 				self: process.pid,
-				readCgroup: (pid) => readCgroup(proc, pid),
+				readCgroup: (pid) => readCgroup(pid, proc),
 				readClaudePid: environOf("CLAUDE_PID"),
 				readOutlives,
 			});
@@ -140,13 +140,13 @@ function adopt(env) {
 			busCall(["AttachProcessesToUnit", "ssau", unit, "", ...pidArgs(pids)]).ok,
 		strays: () => {
 			const now = readProcTable(proc);
-			const scope = readCgroup(proc, leader);
+			const scope = readCgroup(leader, proc);
 			if (!now || !scope) return [];
 			return straysOf({
 				procs: now.procs,
 				leader,
 				scope,
-				readCgroup: (pid) => readCgroup(proc, pid),
+				readCgroup: (pid) => readCgroup(pid, proc),
 				readOutlives,
 			});
 		},
