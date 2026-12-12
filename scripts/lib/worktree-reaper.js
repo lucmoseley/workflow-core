@@ -33,7 +33,7 @@ const {
 	isBelow,
 	PRESSURE_FREE_FRACTION,
 	readDiskFree,
-} = require("./disk-free.js");
+} = require("./disk-free.mts");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { readText } = require("./file-read.js");
 const { gh } = require("./gh.js");
@@ -195,43 +195,73 @@ function readWorktreeState(dir, now) {
 /** @param {import("./session-worktrees.js").JobCwd} j */
 const isRunning = (j) => j.state === null || !ENDED.has(j.state) || j.at === 0;
 
-/** @param {string[]} cwds @param {number} now @param {boolean} pressed */
-function readOccupied(cwds, now, pressed) {
+/** @param {string[]} cwds @param {number} now @param {boolean} underDiskPressure */
+function readOccupied(cwds, now, underDiskPressure) {
 	const { jobs, unread } = readJobCwds();
 	const running = [...cwds, ...jobs.filter(isRunning).map((j) => j.cwd)];
+	const ended = jobs.filter((j) => !isRunning(j)).map((j) => j.cwd);
 	const occupied = [
 		...running,
 		...jobs
-			.filter((j) => !isRunning(j) && !pressed && now - j.at < KEEP_MS)
+			.filter(
+				(j) => !isRunning(j) && !underDiskPressure && now - j.at < KEEP_MS,
+			)
 			.map((j) => j.cwd),
 	];
-	return { jobs, occupied, running, unread };
+	return { ended, jobs, occupied, running, unread };
 }
 
 // #7836
-function clearSharedCompileCache() {
-	const shared = path.join(
-		process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
-		COMPILE_CACHE,
-	);
+const CACHE_DIR = "node-compile-cache";
+
+const sharedCacheParent = () =>
+	process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+
+/** @param {unknown} err */
+const isMissing = (err) =>
+	/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT";
+
+/** @param {Reaped} out */
+function sweepReapingCaches(out) {
+	const parent = sharedCacheParent();
+	/** @type {string[]} */
+	let names;
+	try {
+		names = fs.readdirSync(parent);
+	} catch (err) {
+		if (!isMissing(err))
+			out.failed.push(`${parent}: ${caught(err).message.trim()}`);
+		return;
+	}
+	for (const name of names)
+		if (name.startsWith(`${CACHE_DIR}.reaping-`))
+			fs.rmSync(path.join(parent, name), { recursive: true, force: true });
+}
+
+/** @param {Reaped} out */
+function clearSharedCompileCache(out) {
+	const shared = path.join(sharedCacheParent(), CACHE_DIR);
 	const doomed = `${shared}.reaping-${process.pid}`;
 	try {
 		fs.renameSync(shared, doomed);
-	} catch {
+	} catch (err) {
+		if (!isMissing(err))
+			out.failed.push(`${shared}: ${caught(err).message.trim()}`);
 		return;
 	}
 	fs.rmSync(doomed, { recursive: true, force: true });
 }
 
-// #7836
-const COMPILE_CACHE = "node-compile-cache";
-
-/** @param {string} dir */
-function dropCompileCache(dir) {
-	fs.rmSync(path.join(adminDirOf(dir), COMPILE_CACHE), {
-		recursive: true,
-		force: true,
-	});
+/** @param {string} dir @param {Reaped} out */
+function dropCompileCache(dir, out) {
+	try {
+		fs.rmSync(path.join(adminDirOf(dir), CACHE_DIR), {
+			recursive: true,
+			force: true,
+		});
+	} catch (err) {
+		out.failed.push(`${dir}: ${caught(err).message.trim()}`);
+	}
 }
 
 /** @param {string[]} unread @param {Reaped} out */
@@ -257,11 +287,15 @@ function holdForUnread(unread, out) {
 function reapWorktrees(root, pass, out) {
 	const registered = readWorktreesOrThrow(root);
 	const disk = readDiskFree(root);
-	const pressed = isBelow(disk, PRESSURE_FREE_FRACTION);
-	const { jobs, occupied, running, unread } = readOccupied(
+	if (!disk.ok)
+		out.failed.push(
+			`disk unreadable: ${disk.dir}: ${disk.error} — ended jobs' worktrees keep their 3-day hold this pass`,
+		);
+	const underDiskPressure = isBelow(disk, PRESSURE_FREE_FRACTION);
+	const { ended, jobs, occupied, running, unread } = readOccupied(
 		pass.cwds,
 		pass.now,
-		pressed,
+		underDiskPressure,
 	);
 	/** @type {TreeCtx} */
 	const ctx = {
@@ -282,15 +316,15 @@ function reapWorktrees(root, pass, out) {
 			reapTree(root, dir, ctx, out);
 		if (!stands) continue;
 		standing.push(dir);
-		if (
-			fs.existsSync(dir) &&
-			!running.some((cwd) => worktreeHolding(cwd, [dir]))
-		)
-			dropCompileCache(dir);
+		const holds = (/** @type {string} */ cwd) => worktreeHolding(cwd, [dir]);
+		if (fs.existsSync(dir) && ended.some(holds) && !running.some(holds))
+			dropCompileCache(dir, out);
 	}
-	if (pressed) clearSharedCompileCache();
-	if (pressed && disk.ok)
+	sweepReapingCaches(out);
+	if (disk.ok && underDiskPressure) {
+		clearSharedCompileCache(out);
 		out.pressure = describeBelow(disk, PRESSURE_FREE_FRACTION);
+	}
 	return standing;
 }
 
