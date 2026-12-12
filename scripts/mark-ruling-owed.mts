@@ -30,7 +30,8 @@ function main(): void {
 		logFailOpen("transcript unreadable", new Error(transcript.message));
 	if (transcript.state !== "read") return;
 	const reply = lastReply(transcript.data);
-	const debt = roundDebt(reply) ?? pointerDebt(reply, readOwed(sid));
+	const debt =
+		roundDebt(reply) ?? pointerDebt(reply, readOwed(sid), transcript.data);
 	if (debt) addDebt(sid, debt);
 }
 
