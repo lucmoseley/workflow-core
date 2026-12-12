@@ -1085,13 +1085,27 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 			read(`flock /l -c "cd sub; git a; cd /b && git c; cd ..; git d"`),
 		).toEqual([
 			"[cd][sub]||",
-			"[git][a]||[sub always]",
-			"[cd][/b]||[sub always]",
-			"[git][c]||[/b always]",
-			"[cd][..]||[/b always]",
-			"[git][d]||[/b/.. always]",
+			"[git][a]||[sub if-dir]",
+			"[cd][/b]||[sub if-dir]",
+			"[git][c]||[/b if-dir]",
+			"[cd][..]||[/b if-dir]",
+			"[git][d]||[/b/.. if-dir]",
 		]);
 	});
+
+	it.each([
+		"c && cd b; git a",
+		"cd a; c && cd b; git a",
+		'cd "$X"; git a',
+		'cd sub; D=$OLDPWD; cd "$D"; git a',
+	])(
+		"spells a -c string's move it cannot place as unknown: %s (#7755)",
+		(script) => {
+			expect(read(`flock /l -c '${script}'`).at(-1)).toBe(
+				"[git][a]||[- maybe]",
+			);
+		},
+	);
 
 	it.each([
 		"cd /s; git a; (cd /t; git b); cd /u | true; git c",

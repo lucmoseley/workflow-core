@@ -13,6 +13,8 @@ const {
 	walkCommands,
 }: typeof import("./shell-parse.js") = require("./shell-parse.js");
 
+const noDirs = () => false;
+
 function counted() {
 	let calls = 0;
 	const compute = () => {
@@ -74,28 +76,28 @@ describe("memoScriptParse", () => {
 	it("computes equal inputs once inside the scope, and every time outside it returning the built value as is", () => {
 		const inside = counted();
 		withScriptParseMemo(() => {
-			memoScriptParse(["s", ["a"], null], inside.compute);
+			memoScriptParse(["s", ["a"], null], inside.compute, noDirs);
 			withScriptParseMemo(() =>
-				memoScriptParse(["s", ["a"], null], inside.compute),
+				memoScriptParse(["s", ["a"], null], inside.compute, noDirs),
 			);
-			memoScriptParse(["s", ["b"], null], inside.compute);
+			memoScriptParse(["s", ["b"], null], inside.compute, noDirs);
 		});
 		expect(inside.calls()).toBe(2);
 		const outside = counted();
-		memoScriptParse(["s", ["a"], null], outside.compute);
-		memoScriptParse(["s", ["a"], null], outside.compute);
+		memoScriptParse(["s", ["a"], null], outside.compute, noDirs);
+		memoScriptParse(["s", ["a"], null], outside.compute, noDirs);
 		expect(outside.calls()).toBe(2);
 		const built = {};
-		expect(memoScriptParse(["s"], () => built)).toBe(built);
+		expect(memoScriptParse(["s"], () => built, noDirs)).toBe(built);
 	});
 
 	it("hands each call inside the scope its own copy of the kept value", () => {
 		const [first, second] = withScriptParseMemo(() => {
 			const buildValue = () => ({ list: [{ map: new Map([["k", "v"]]) }] });
-			const a = memoScriptParse(["s"], buildValue);
+			const a = memoScriptParse(["s"], buildValue, noDirs);
 			a.list[0].map.set("k", "edited");
 			a.list.push({ map: new Map() });
-			return [a, memoScriptParse(["s"], buildValue)];
+			return [a, memoScriptParse(["s"], buildValue, noDirs)];
 		});
 		expect(second).toEqual({ list: [{ map: new Map([["k", "v"]]) }] });
 		expect(second.list[0]).not.toBe(first.list[0]);
@@ -119,8 +121,8 @@ describe("memoScriptParse", () => {
 
 	it("starts each scope empty", () => {
 		const twice = counted();
-		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute));
-		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute));
+		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute, noDirs));
+		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute, noDirs));
 		expect(twice.calls()).toBe(2);
 	});
 });

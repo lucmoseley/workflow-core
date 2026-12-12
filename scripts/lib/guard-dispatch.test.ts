@@ -313,9 +313,13 @@ describe("every enabled core runs, none stopping the rest", () => {
 	it("computes a script parse once for all of one dispatch's cores (#6718)", () => {
 		let parses = 0;
 		const parse = () => {
-			memoScriptParse(["bash -c script", [], null], () => {
-				parses += 1;
-			});
+			memoScriptParse(
+				["bash -c script", [], null],
+				() => {
+					parses += 1;
+				},
+				() => false,
+			);
 			return null;
 		};
 		run([buildCore("a", parse), buildCore("b", parse), buildCore("c", parse)]);

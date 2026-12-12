@@ -6970,7 +6970,6 @@ function commandRuns(
  * @property {string[]} words
  * @property {string[]} leading
  * @property {Chdir[]} chdirs
- * @property {string[]} unread
  * @property {string | null} stdin
  * @property {Map<string, string | null>} vars
  * @property {FallbackPath | null} fallback
@@ -7094,7 +7093,9 @@ function scriptCommandOf(cmd, { callerScope, root }) {
 	/** @param {string} name */
 	const word = (name) => {
 		const val = held.locals.get(name);
-		return typeof val === "string" ? `${name}=${shellQuote(val)}` : null;
+		return typeof val === "string" && !val.includes(SCRIPT_ROOT)
+			? `${name}=${shellQuote(val)}`
+			: null;
 	};
 	/** @type {Map<string, string | null>} */
 	const vars = new Map();
@@ -7115,7 +7116,6 @@ function scriptCommandOf(cmd, { callerScope, root }) {
 		...(root === null
 			? { chdirs: [], walkedDirs: cmd.cwds }
 			: { chdirs: chdirsOf(cmd.cwds, root) }),
-		unread: [],
 		vars,
 		stdin: cmd.stdin(),
 		fallback: cmd.fallback,
@@ -7129,20 +7129,20 @@ function scriptCommandOf(cmd, { callerScope, root }) {
  */
 function chdirsOf([first, ...rest], root) {
 	if (first === root && rest.length === 0) return [];
-	/** @param {string} dir */
-	const spelt = (dir) => {
-		if (dir === root) return ".";
-		return dir.startsWith(`${root}/`) ? dir.slice(root.length + 1) : dir;
-	};
+	const under = first.startsWith(`${root}/`);
+	if (rest.length > 0 || first === "" || (!under && first.includes(root)))
+		return [UNKNOWN_CHDIR];
 	return [
-		{ dir: spelt(first), read: true, holds: "always" },
-		...rest.map((dir) => ({
-			dir: spelt(dir),
+		{
+			dir: under ? first.slice(root.length + 1) : first,
 			read: true,
-			holds: /** @type {const} */ ("maybe"),
-		})),
+			holds: "if-dir",
+		},
 	];
 }
+
+/** @type {Chdir} */
+const UNKNOWN_CHDIR = Object.freeze({ dir: "-", read: true, holds: "maybe" });
 
 /** @type {ExpandScript} */
 const expandContextFree = (received, at, spans) =>
@@ -7204,6 +7204,9 @@ const isSureWrite = ({ parsed, bindings }, segIdx, { ownRun }) =>
 
 const BARE_NAME = /(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*/g;
 
+// guess, #7755
+const BARE_NAME_COUNTS_KEPT = 16;
+
 /** @type {Map<string, ReadonlyMap<string, number>>} */
 const bareNameCountsKept = new Map();
 
@@ -7218,7 +7221,8 @@ function bareNameCounts(text) {
 			continue;
 		counts.set(m[0], (counts.get(m[0]) ?? 0) + 1);
 	}
-	if (bareNameCountsKept.size >= 16) bareNameCountsKept.clear();
+	if (bareNameCountsKept.size >= BARE_NAME_COUNTS_KEPT)
+		bareNameCountsKept.clear();
 	bareNameCountsKept.set(text, counts);
 	return counts;
 }
@@ -12937,7 +12941,6 @@ function queuePastVanishableHead(st, first, spans) {
 			wordAt: st.wordAt.slice(1),
 			leading: [],
 			chdirs: [],
-			unread: [],
 			stdin: st.stdin,
 			lastpipeEnv: st.lastpipeEnv,
 			fallback: null,
@@ -13013,7 +13016,6 @@ function queueFindExecs(st, spans) {
 						words: st.ws.slice(i + 1, end),
 						leading: [],
 						chdirs,
-						unread: [],
 						stdin: null,
 						lastpipeEnv: st.lastpipeEnv,
 						fallback: null,
@@ -13082,7 +13084,7 @@ function buildStartDirs(starts) {
 
 /**
  * @param {Strip} st
- * @param {{ words: string[], leading: string[], chdirs: Chdir[], unread: string[],
+ * @param {{ words: string[], leading: string[], chdirs: Chdir[],
  *   stdin: string | null, lastpipeEnv: boolean, fallback: FallbackPath | null,
  *   envClears: EnvClear[],
  *   vars: Map<string, string | null> | null, wordAt?: (number | null)[],
@@ -13096,7 +13098,6 @@ const buildPendingRun = (
 		words,
 		leading,
 		chdirs,
-		unread,
 		stdin,
 		lastpipeEnv,
 		fallback,
@@ -13118,7 +13119,7 @@ const buildPendingRun = (
 	...((walkedDirs ?? st.walkedDirs) && {
 		walkedDirs: walkedDirs ?? st.walkedDirs,
 	}),
-	unread: [...st.unread, ...unread],
+	unread: [...st.unread],
 	watched: st.watched,
 	launched: st.launched && { ...st.launched, opens: false },
 	stdin,

@@ -17,13 +17,11 @@ export function withScriptParseMemo<T>(fn: () => T): T {
 	}
 }
 
-const noDirs: IsDir = () => false;
-
 /** #7755 */
 export function memoScriptParse<T>(
 	inputs: unknown[],
 	compute: (isDir: IsDir) => T,
-	isDir: IsDir = noDirs,
+	isDir: IsDir,
 ): T {
 	if (kept === null) return compute(isDir);
 	const key = JSON.stringify(inputs);
