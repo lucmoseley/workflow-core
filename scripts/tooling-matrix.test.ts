@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { HOOKS } from "./lib/adopter-skeleton.js";
 import { rowsNamed } from "./lib/after-commit-rows.mts";
 import { copyBiomeConfig } from "./lib/biome-config-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
@@ -753,7 +754,7 @@ describe("§W — which checker sees which surface", () => {
 		expect(table("lint")).not.toMatch(/^preview\s*=/m);
 	});
 
-	it("hands shellcheck every tracked shell file: all seven husky hooks, and no vendored skill (#1828)", () => {
+	it("hands shellcheck every tracked shell file: every husky hook, and no vendored skill (#1828)", () => {
 		const checkSh = JSON.parse(read("package.json")).scripts["check:sh"];
 		expect(checkSh).toContain(
 			"$(node scripts/lib/formatters.js shell-files --tracked)",
@@ -763,15 +764,7 @@ describe("§W — which checker sees which surface", () => {
 			["shell-files", "--tracked"],
 			{ cwd: ROOT },
 		).stdout.split("\n");
-		for (const hook of [
-			"pre-commit",
-			"prepare-commit-msg",
-			"pre-merge-commit",
-			"pre-applypatch",
-			"post-commit",
-			"pre-push",
-			"commit-msg",
-		]) {
+		for (const hook of HOOKS) {
 			expect(set, hook).toContain(`.husky/${hook}`);
 		}
 		expect(set.filter((p) => p.startsWith(".agents/"))).toEqual([]);
