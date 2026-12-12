@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { pidAlive } from "./arbiter-proc.js";
 import { ignoreFailure } from "./caught.js";
+import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
 import { asObject, isStringRecord, isStrings } from "./json-shape.mts";
@@ -176,11 +177,6 @@ function sweepLeftovers(): void {
 	}
 }
 
-interface Entry {
-	rel: string;
-	payload: Payload;
-}
-
 function outcomeOf(
 	{ rel, payload }: Entry,
 	r: JobResult,
@@ -199,14 +195,26 @@ function outcomeOf(
 	return `exit ${r.status}\0${stdout}`;
 }
 
+export interface ReplayRow {
+	anchor: string;
+	payloads: Payload[];
+}
+
+interface Entry {
+	rel: string;
+	anchor: string;
+	payload: Payload;
+}
+
 export function replayMoved(
 	root: string,
 	{ sha, rev }: { sha: string; rev: string },
-	rows: Record<string, Payload[]>,
+	rows: Record<string, ReplayRow>,
 	{ ceiling }: { ceiling: GitCeiling },
 ): Record<string, string[]> {
-	const entries: Entry[] = Object.entries(rows).flatMap(([rel, payloads]) =>
-		payloads.map((payload) => ({ rel, payload })),
+	const entries: Entry[] = Object.entries(rows).flatMap(
+		([rel, { anchor, payloads }]) =>
+			payloads.map((payload) => ({ rel, anchor, payload })),
 	);
 	if (entries.length === 0) return {};
 	const git = (args: string[], what: string) =>
@@ -230,7 +238,7 @@ export function replayMoved(
 		const modules = path.join(root, "node_modules");
 		if (fs.existsSync(modules))
 			fs.symlinkSync(modules, path.join(tree, "node_modules"));
-		const runSide = (at: string, side: string) => {
+		const runSide = (at: string, side: string, picked: Entry[]) => {
 			git(
 				["-C", tree, "checkout", "--detach", "--quiet", at],
 				`git checkout ${side}`,
@@ -242,7 +250,7 @@ export function replayMoved(
 				1,
 				Math.min(PAYLOAD_TIMEOUT_MS, ceiling.msLeft()),
 			);
-			const jobs = entries.map(({ payload }, i) => {
+			const jobs = picked.map(({ payload }, i) => {
 				const place = { tree, state: path.join(stateRoot, String(i)) };
 				writePayloadState(payload, place);
 				return buildJob(payload, place, timeoutMs);
@@ -250,21 +258,67 @@ export function replayMoved(
 			const results = spawnAllSync(jobs);
 			if (ceiling.msLeft() <= 0)
 				throw new CeilingPassed(
-					`--touched-by passed its ceiling replaying ${entries.length} census payloads; nothing it found is reported.`,
+					`the census replay passed its ceiling replaying ${entries.length} payloads; nothing it found is reported.`,
 				);
-			return entries.map((entry, i) =>
-				outcomeOf(entry, entryAt(results, i, "replay result"), side),
+			return new Map(
+				picked.map((entry, i) => [
+					entry,
+					outcomeOf(entry, entryAt(results, i, "replay result"), side),
+				]),
 			);
 		};
-		const before = runSide(`${sha}^`, `${rev}^`);
-		const after = runSide(sha, rev);
+		const after = runSide(sha, rev, entries);
 		const moved: Record<string, string[]> = {};
-		entries.forEach(({ rel, payload }, i) => {
-			if (before[i] !== after[i])
-				moved[rel] = [...(moved[rel] ?? []), payload.name];
-		});
+		for (const anchor of new Set(entries.map((e) => e.anchor))) {
+			const picked = entries.filter((e) => e.anchor === anchor);
+			const before = runSide(
+				anchor,
+				`its anchor ${anchor.slice(0, SHORT_SHA)}`,
+				picked,
+			);
+			for (const entry of picked)
+				if (before.get(entry) !== after.get(entry))
+					moved[entry.rel] = [...(moved[entry.rel] ?? []), entry.payload.name];
+		}
 		return moved;
 	} finally {
 		fs.rmSync(scratch, { recursive: true, force: true });
 	}
+}
+
+export function replayRowOf(
+	rel: string,
+	row: { anchoredAt?: string; payloads?: unknown },
+): ReplayRow | null {
+	if (!row.anchoredAt) return null;
+	const payloads = payloadsOf(rel, row.payloads);
+	return payloads.length > 0 ? { anchor: row.anchoredAt, payloads } : null;
+}
+
+export function splitPresent<T extends ReplayRow>(
+	root: string,
+	rows: Record<string, T>,
+	ceiling: GitCeiling,
+): { present: Record<string, T>; absent: Record<string, T> } {
+	const wanted = [...new Set(Object.values(rows).map((r) => r.anchor))];
+	if (wanted.length === 0) return { present: rows, absent: {} };
+	const answers = String(
+		ceiling.git(
+			["-C", root, "cat-file", "--batch-check"],
+			{
+				encoding: "utf8",
+				input: wanted.map((sha) => `${sha}^{commit}`).join("\n"),
+				stdio: ["pipe", "pipe", "pipe"],
+			},
+			"git cat-file --batch-check",
+		),
+	).split("\n");
+	const known = new Set(
+		wanted.filter((_, i) => !/ missing$/.test(answers[i] ?? "")),
+	);
+	const present: Record<string, T> = {};
+	const absent: Record<string, T> = {};
+	for (const [rel, row] of Object.entries(rows))
+		(known.has(row.anchor) ? present : absent)[rel] = row;
+	return { present, absent };
 }

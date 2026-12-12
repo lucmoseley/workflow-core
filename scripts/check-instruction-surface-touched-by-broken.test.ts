@@ -22,7 +22,7 @@ describe("reading git rather than the working tree", () => {
 			startFrom(anchoredRepo);
 			const r = run("--rebaseline", "--no-claim", "--touched-by", "HEAD");
 			expect(r.status).toBe(2);
-			expect(r.out).toMatch(/does not combine with --rebaseline/);
+			expect(r.out).toMatch(/--touched-by and --rebaseline are separate modes/);
 		});
 
 		it.each([

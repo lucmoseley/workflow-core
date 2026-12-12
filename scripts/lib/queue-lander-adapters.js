@@ -95,8 +95,19 @@ const BROKEN_OBJECT =
 	/(?:object file|stored in) \S*?([0-9a-f]{2})\/([0-9a-f]{38,62})\)? is (?:empty|corrupt)/;
 
 const ANCHOR_FILES = [ANCHORS, SURFACE_ANCHORS];
+const CENSUS_CHECKER = "scripts/check-instruction-surface.js";
 
 /** @typedef {"merge" | "batch" | "tested" | "all"} GateSet */
+
+/**
+ * @param {ReturnType<typeof spawnRaw>} r
+ * @returns {string | null}
+ */
+function censusReplayFault(r) {
+	if (r.error) return `did not finish (${r.error.message})`;
+	if (r.signal !== null) return `was killed by ${r.signal}`;
+	return r.status === 0 || r.status === 1 ? null : `exited ${r.status}`;
+}
 
 // guess, #5308
 const PIPE_CLOSE_MARGIN_MS = 10_000;
@@ -570,7 +581,10 @@ function queueGit(
 				const unrendered =
 					last &&
 					head !== onto &&
-					mergeFailure(last, inTree, () => regenerate(dir, inTree, gateCopy));
+					mergeFailure(last, inTree, () => {
+						regenerate(dir, inTree, gateCopy);
+						reanchorCensus(dir, inTree, gateCopy);
+					});
 				if (unrendered)
 					return { result: unrendered, byMember: false, deferred, alone: null };
 				const sha = inTree(["rev-parse", "HEAD"]).trim();
@@ -841,6 +855,53 @@ function queueGit(
 				"--quiet",
 				"-m",
 				"Regenerate the batch's derived files",
+			],
+			mergeTimeoutMs,
+		);
+	}
+
+	/**
+	 * @param {string} dir
+	 * @param {MergeTree["inTree"]} inTree
+	 * @param {(rel: string) => string} gateCopy
+	 */
+	function reanchorCensus(dir, inTree, gateCopy) {
+		if (!fs.existsSync(path.join(dir, SURFACE_ANCHORS))) return;
+		const checker = gateCopy(CENSUS_CHECKER);
+		if (!fs.existsSync(checker)) return;
+		const at = short(inTree(["rev-parse", "HEAD"]).trim());
+		beat();
+		const r = spawnRaw(
+			process.execPath,
+			[checker, "--root", dir, "--reanchor-replayed"],
+			{ cwd: dir, stdio: ["ignore", "pipe", "pipe"], timeout: mergeTimeoutMs },
+		);
+		const failed = censusReplayFault(r);
+		const lines = String(r.stdout ?? "")
+			.trim()
+			.split("\n");
+		const said = lines.at(-1) ?? "";
+		const stays = lines.filter((l) => l.startsWith("  GUARD-CHANGED  "));
+		writeFd(
+			2,
+			`queue-lander: census replay at ${at}: ${failed === null ? said : `${failed}, so no row is re-anchored: ${said || String(r.stderr ?? "").trim()}`}\n${stays.map((l) => `queue-lander: ${l.trim()}\n`).join("")}`,
+		);
+		if (
+			failed !== null ||
+			inTree(["status", "--porcelain", "--", SURFACE_ANCHORS]).trim() === ""
+		) {
+			inTree(["checkout", "--", SURFACE_ANCHORS]);
+			return;
+		}
+		inTree(["add", "--", SURFACE_ANCHORS]);
+		inTree(
+			[
+				"-c",
+				"core.hooksPath=/dev/null",
+				"commit",
+				"--quiet",
+				"-m",
+				`Re-anchor census rows whose payloads replay unchanged at ${at}`,
 			],
 			mergeTimeoutMs,
 		);

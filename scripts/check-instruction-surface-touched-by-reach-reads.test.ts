@@ -40,8 +40,8 @@ describe("reading git rather than the working tree", () => {
 				commit("rename the package");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
-				expect(r.out).toContain(
-					"payload named prints differently at HEAD than at its parent, through package.json",
+				expect(r.out).toMatch(
+					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through package\.json/,
 				);
 			});
 
@@ -66,8 +66,8 @@ describe("reading git rather than the working tree", () => {
 				commit("rename the plugin");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
-				expect(r.out).toContain(
-					"payload named prints differently at HEAD than at its parent, through .claude-plugin/plugin.json",
+				expect(r.out).toMatch(
+					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
 				);
 			});
 
@@ -84,8 +84,8 @@ describe("reading git rather than the working tree", () => {
 				commit("create the plugin manifest");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
-				expect(r.out).toContain(
-					"payload named prints differently at HEAD than at its parent, through .claude-plugin/plugin.json",
+				expect(r.out).toMatch(
+					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
 				);
 			});
 
@@ -103,8 +103,8 @@ describe("reading git rather than the working tree", () => {
 				commit("delete the plugin manifest");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
-				expect(r.out).toContain(
-					"payload named prints differently at HEAD than at its parent, through .claude-plugin/plugin.json",
+				expect(r.out).toMatch(
+					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
 				);
 			});
 

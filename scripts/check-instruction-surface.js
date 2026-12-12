@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const { gitOutcome } = require("./lib/git.js");
+const { gitOutcome, SHORT_SHA } = require("./lib/git.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { ignoreFailure } = require("./lib/caught.js");
 const { asObject } = require("./lib/json-shape.mts");
@@ -39,7 +39,8 @@ const {
 	hooksOf,
 	ownHooksFile,
 } = require("./lib/core-hooks.js");
-const { CeilingPassed } = require("./lib/git-ceiling.js");
+const { CeilingPassed, buildGitCeiling } = require("./lib/git-ceiling.js");
+const { envNumber } = require("./lib/env-number.mts");
 const {
 	TOUCHED_BY_CEILING_MS,
 	readTouchedBy,
@@ -48,8 +49,9 @@ const {
 const { buildHookCommandLine } = require("./lib/rule-emission");
 /** #6526 */
 const replayLib = () => require("./lib/census-replay.mts");
+const reanchorLib = () => require("./lib/census-reanchor.mts");
 
-/** @typedef {{ digest: string, verdict: string, selfSufficient?: string, source?: string, payloads?: unknown }} GuardAnchor */
+/** @typedef {{ digest: string, anchoredAt?: string, verdict: string, selfSufficient?: string, source?: string, payloads?: unknown }} GuardAnchor */
 /** @typedef {{ total: number, byEvent: Record<string, number> }} HookCounts */
 /** @typedef {{ distinct: number, own: number, vendored: number, disabled: number }} SkillCounts */
 /** @typedef {{ link: boolean, text: string | null }} SkillEntry */
@@ -77,6 +79,9 @@ const replayLib = () => require("./lib/census-replay.mts");
  * }} Tree
  */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
+/**
+ * @typedef {ReturnType<typeof rowsTouched> & ReturnType<typeof settleReplay>} Touched
+ */
 
 const REACH_READS_TAG = "REACH-READS-MOVED";
 
@@ -102,6 +107,8 @@ const REQUIRED_SECTIONS = [
 const VERDICT_CAP = 8000;
 // guess, #6878
 const EXCERPT_CHARS = 160;
+// guess, #7775
+const REANCHOR_REPLAY_CEILING_MS = 180_000;
 
 /**
  * @param {string} text
@@ -477,7 +484,12 @@ function rebaselineGuards(tree, baseline, { rev, only }) {
 			if (only) goneNamed.push(rel);
 			continue;
 		}
-		guards[rel] = { ...anchor, digest };
+		const { digest: _d, anchoredAt: _a, ...rest } = anchor;
+		guards[rel] = {
+			digest,
+			...(snap.commit !== null && { anchoredAt: snap.commit }),
+			...rest,
+		};
 		if (only) anchored.push(rel);
 	}
 	return { rows: guards, anchored, goneNamed };
@@ -1155,13 +1167,12 @@ function readReached(touched, guardsOf) {
  * @param {import("./lib/check").Ctx} ctx
  * @param {string} rev
  * @param {Record<string, string[]>} moved
- * @param {Map<string, string[]>} through
+ * @param {{ through: Map<string, string[]>, anchored: Record<string, GuardAnchor> }} by
  * @returns {string[]}
  */
-function warnMoved(ctx, rev, moved, through) {
+function warnMoved(ctx, rev, moved, { through, anchored }) {
 	return Object.entries(moved).map(([rel, names]) => {
-		const one = names.length === 1;
-		const message = `${rel}'s census payload${one ? "" : "s"} ${names.join(", ")} print${one ? "s" : ""} differently at ${rev} than at its parent, through ${(through.get(rel) ?? []).join(", ")}.`;
+		const message = `${rel}'s ${printsDifferently(names, rev, anchored[rel])}, through ${(through.get(rel) ?? []).join(", ")}.`;
 		ctx.warn(
 			"GUARD-OUTPUT-MOVED",
 			message,
@@ -1173,6 +1184,28 @@ function warnMoved(ctx, rev, moved, through) {
 }
 
 /**
+ * @param {string[]} names
+ * @param {string} rev
+ * @param {GuardAnchor | undefined} anchor
+ */
+function printsDifferently(names, rev, anchor) {
+	const one = names.length === 1;
+	return `census payload${one ? "" : "s"} ${names.join(", ")} print${one ? "s" : ""} differently at ${rev} than at its anchor ${anchor?.anchoredAt?.slice(0, SHORT_SHA)}`;
+}
+
+/**
+ * @param {string} rel
+ * @param {Pick<Baseline, "guards" | "measuredAt">} baseline
+ * @param {string} anchors
+ */
+function uncheckedRemedy(rel, baseline, anchors) {
+	const row = baseline.guards[rel];
+	if (Array.isArray(row?.payloads) && row.payloads.length > 0)
+		return `  Re-measure ${rel}, then re-anchor that row alone with  node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${rel}  so it records an anchor commit this repository holds, and commit ${anchors}.`;
+	return `  Give ${rel} payloads in ${anchors} from ${baseline.measuredAt?.document ?? "the census"} Part 2, so a replay checks its output, and commit ${anchors}.`;
+}
+
+/**
  * @param {import("./lib/check").Ctx} ctx
  * @param {string[]} unchecked
  * @param {Map<string, string[]>} through
@@ -1180,7 +1213,7 @@ function warnMoved(ctx, rev, moved, through) {
  */
 function warnUnchecked(ctx, unchecked, through) {
 	return unchecked.map((rel) => {
-		const message = `${rel} carries no payloads to replay, so whether its output moved through ${(through.get(rel) ?? []).join(", ")} went unchecked.`;
+		const message = `${rel} carries no payloads, or no anchor commit, to replay, so whether its output moved through ${(through.get(rel) ?? []).join(", ")} went unchecked.`;
 		ctx.warn(
 			"GUARD-OUTPUT-UNCHECKED",
 			message,
@@ -1191,6 +1224,90 @@ function warnUnchecked(ctx, unchecked, through) {
 	});
 }
 
+/**
+ * @param {string} root
+ * @param {{ replay: Record<string, import("./lib/census-replay.mts").ReplayRow>, recheck: Record<string, import("./lib/census-replay.mts").ReplayRow> }} rows
+ * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
+ */
+function dropAbsentAnchors(root, { replay, recheck }, ceiling) {
+	if (Object.keys(replay).length + Object.keys(recheck).length === 0)
+		return { replay, recheck, absent: [] };
+	const kept = replayLib().splitPresent(root, replay, ceiling);
+	return {
+		replay: kept.present,
+		recheck: replayLib().splitPresent(root, recheck, ceiling).present,
+		absent: Object.keys(kept.absent),
+	};
+}
+
+/**
+ * @param {Record<string, GuardAnchor>} anchored
+ * @param {{ reached: Set<string>, touched: Map<string, string>, throughUnhashed: Map<string, string[]> }} reach
+ * @param {{ at: Snapshot, parent: Snapshot }} sides
+ */
+function classifyTouched(
+	anchored,
+	{ reached, touched, throughUnhashed },
+	{ at, parent },
+) {
+	const rows = Object.entries(anchored)
+		.filter(([rel]) => reached.has(rel))
+		.map(([rel, anchor]) => {
+			const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
+			const was = digestAt(parent, rel);
+			const { move } = classifyTouchedRow(
+				rel,
+				{ was, now, unhashed: throughUnhashed.has(rel) },
+				anchor.payloads,
+			);
+			return {
+				rel,
+				anchor,
+				now,
+				was,
+				move,
+				replay: replayOf(rel, anchor, { move, now }),
+			};
+		});
+	const moved = rows.filter((r) => r.move === "moved");
+	/**
+	 * @template T
+	 * @param {(r: (typeof rows)[number]) => T} pick
+	 * @returns {Record<string, T>}
+	 */
+	const byRel = (pick) =>
+		Object.fromEntries(moved.map((r) => [r.rel, pick(r)]));
+	/** @type {Record<string, import("./lib/census-replay.mts").ReplayRow>} */
+	const recheck = {};
+	/** @type {Record<string, import("./lib/census-replay.mts").ReplayRow>} */
+	const replay = {};
+	for (const r of rows)
+		if (r.replay) (r.move === "moved" ? recheck : replay)[r.rel] = r.replay;
+	return {
+		guards: byRel((r) => r.anchor),
+		digests: byRel((r) => r.now),
+		before: byRel((r) => r.was),
+		replay,
+		recheck,
+		unchecked: rows
+			.filter(
+				(r) => r.move === "unchecked" || (r.move === "replay" && !r.replay),
+			)
+			.map((r) => r.rel),
+	};
+}
+
+/**
+ * #7775
+ * @param {string} rel
+ * @param {GuardAnchor} anchor
+ * @param {{ move: string, now: string | null }} at
+ */
+function replayOf(rel, anchor, { move, now }) {
+	if (move === "replay") return replayLib().replayRowOf(rel, anchor);
+	if (move !== "moved" || now === null || now === anchor.digest) return null;
+	return replayLib().replayRowOf(rel, anchor);
+}
 /**
  * @param {string} root
  * @param {string} rev
@@ -1217,6 +1334,7 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 			through,
 			throughUnhashed,
 			replay: {},
+			recheck: {},
 			unchecked: [],
 			sha: null,
 		};
@@ -1226,40 +1344,22 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 		[at, [...reached]],
 		[parent, [...reached]],
 	]);
-	/** @type {Record<string, GuardAnchor>} */
-	const guards = {};
-	/** @type {Record<string, string | null>} */
-	const digests = {};
-	/** @type {Record<string, string | null>} */
-	const before = {};
-	/** @type {Record<string, import("./lib/census-replay.mts").Payload[]>} */
-	const replay = {};
-	/** @type {string[]} */
-	const unchecked = [];
-	for (const [rel, anchor] of Object.entries(anchored)) {
-		if (!reached.has(rel)) continue;
-		const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
-		const was = digestAt(parent, rel);
-		const row = classifyTouchedRow(
-			rel,
-			{ was, now, unhashed: throughUnhashed.has(rel) },
-			anchor.payloads,
+	const { guards, digests, before, replay, recheck, unchecked } =
+		classifyTouched(
+			anchored,
+			{ reached, touched, throughUnhashed },
+			{ at, parent },
 		);
-		if (row.move === "moved") {
-			guards[rel] = anchor;
-			digests[rel] = now;
-			before[rel] = was;
-		} else if (row.move === "replay") replay[rel] = row.payloads;
-		else if (row.move === "unchecked") unchecked.push(rel);
-	}
+	const present = dropAbsentAnchors(root, { replay, recheck }, ceiling);
 	return {
 		guards,
 		digests,
 		before,
 		through,
 		throughUnhashed,
-		replay,
-		unchecked,
+		replay: present.replay,
+		recheck: present.recheck,
+		unchecked: [...unchecked, ...present.absent],
 		sha: at.commit,
 		liveReads: liveReads(),
 	};
@@ -1272,9 +1372,30 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
  * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
  * @returns {Record<string, string[]>}
  */
-function replayRows(root, rev, { replay, sha }, ceiling) {
-	if (sha === null || Object.keys(replay).length === 0) return {};
-	return replayLib().replayMoved(root, { sha, rev }, replay, { ceiling });
+function replayRows(root, rev, { replay, recheck, sha }, ceiling) {
+	const rows = { ...replay, ...recheck };
+	if (sha === null || Object.keys(rows).length === 0) return {};
+	return replayLib().replayMoved(root, { sha, rev }, rows, { ceiling });
+}
+
+/**
+ * @param {ReturnType<typeof rowsTouched>} rows
+ * @param {Record<string, string[]>} out
+ */
+function settleReplay({ guards, recheck }, out) {
+	const replayed = Object.keys(recheck).filter((rel) => !(rel in out));
+	return {
+		guards: Object.fromEntries(
+			Object.entries(guards).filter(([rel]) => !replayed.includes(rel)),
+		),
+		moved: Object.fromEntries(
+			Object.entries(out).filter(([rel]) => !(rel in recheck)),
+		),
+		recheckMoved: Object.fromEntries(
+			Object.entries(out).filter(([rel]) => rel in recheck),
+		),
+		replayed,
+	};
 }
 
 /**
@@ -1314,10 +1435,7 @@ function runTouched(ctx, root, file, baseline) {
 		ctx,
 		{ rev, anchors: path.relative(root, file) },
 		baseline,
-		{
-			...rows,
-			moved,
-		},
+		{ ...rows, ...settleReplay(rows, moved) },
 	);
 }
 
@@ -1325,11 +1443,18 @@ function runTouched(ctx, root, file, baseline) {
  * @param {import("./lib/check").Ctx} ctx
  * @param {{ rev: string, anchors: string }} at
  * @param {Pick<Baseline, "guards" | "reachReads" | "measuredAt">} baseline
- * @param {ReturnType<typeof rowsTouched> & { moved: Record<string, string[]> }} rows
+ * @param {Touched} rows
  */
 function reportTouched(ctx, { rev, anchors }, baseline, rows) {
-	const { guards, digests, throughUnhashed, unchecked, liveReads, moved } =
-		rows;
+	const {
+		guards,
+		digests,
+		throughUnhashed,
+		unchecked,
+		liveReads,
+		moved,
+		replayed,
+	} = rows;
 	/** @type {string[]} */
 	const lines = [];
 	/** @type {Raise} */
@@ -1338,33 +1463,57 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		lines.push(`  ${tag}  ${message}`);
 	};
 	checkGuards(raise, digests, { guards });
-	lines.push(...warnMoved(ctx, rev, moved, throughUnhashed));
+	lines.push(
+		...warnMoved(ctx, rev, moved, {
+			through: throughUnhashed,
+			anchored: baseline.guards,
+		}),
+	);
 	const expired = Object.keys(guards).length + Object.keys(moved).length;
 	if (expired > 0) {
 		ctx.say(
 			"This commit changed a guard the instruction-surface census measured, or a rule file one prints (#1810, #1914):",
 		);
 		for (const line of lines.splice(0)) ctx.say(line);
-		sayReanchors(ctx, anchors, baseline, rows);
+		sayReanchors(ctx, { rev, anchors }, baseline, rows);
 	}
+	sayReplayed(ctx, rev, baseline.guards, { replayed, digests });
 	if (unchecked.length > 0) {
 		ctx.say(
-			"This commit reached a census row only through a file the digest leaves out, and the row carries no payloads to replay (#7746):",
+			"This commit reached a census row only through a file the digest leaves out, and the row carries no payloads, or no anchor commit, to replay (#7746):",
 		);
 		for (const line of warnUnchecked(ctx, unchecked, throughUnhashed))
 			ctx.say(line);
 		for (const rel of unchecked)
-			ctx.say(
-				`  Give ${rel} payloads in ${anchors} from ${baseline.measuredAt?.document ?? "the census"} Part 2, so a replay checks its output, and commit ${anchors}.`,
-			);
+			ctx.say(uncheckedRemedy(rel, baseline, anchors));
 	}
 	if (liveReads !== null) checkReachReads(raise, liveReads, baseline, anchors);
 	for (const line of lines) ctx.say(line);
 	if (ctx.findings.length === 0)
 		return {
-			okLine: `${rev} left every guard the census measured as anchored.`,
+			okLine:
+				replayed.length > 0
+					? `${rev} left no census row owing a re-measure: ${replayed.length} replay unchanged, for the lander to re-anchor.`
+					: `${rev} left every guard the census measured as anchored.`,
 		};
 	return touchedTally(expired, unchecked.length);
+}
+
+/**
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {string} rev
+ * @param {Record<string, GuardAnchor>} anchored
+ * @param {Pick<Touched, "replayed" | "digests">} rows
+ */
+function sayReplayed(ctx, rev, anchored, { replayed, digests }) {
+	if (replayed.length === 0) return;
+	ctx.say(
+		"This commit changed a census row's guard, but its payloads print as they did at its anchor commit, so the lander re-anchors it on landing (#7775):",
+	);
+	for (const rel of replayed)
+		ctx.say(
+			`  ${rel} (anchored ${anchored[rel]?.digest}, now ${digests[rel]}): its payloads print the same at ${rev} as at its anchor ${anchored[rel]?.anchoredAt?.slice(0, SHORT_SHA)}. No re-measure is owed.`,
+		);
 }
 
 /**
@@ -1384,15 +1533,15 @@ function touchedTally(expired, unchecked) {
 
 /**
  * @param {import("./lib/check").Ctx} ctx
- * @param {string} anchors
+ * @param {{ rev: string, anchors: string }} at
  * @param {{ measuredAt?: { document?: string } }} baseline
- * @param {ReturnType<typeof rowsTouched> & { moved: Record<string, string[]> }} rows
+ * @param {Touched} rows
  */
 function sayReanchors(
 	ctx,
-	anchors,
+	{ rev, anchors },
 	baseline,
-	{ guards, digests, before, through, moved },
+	{ guards, digests, before, through, moved, recheckMoved },
 ) {
 	for (const rel of Object.keys(guards)) {
 		const reanchor = `node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${rel}`;
@@ -1407,24 +1556,110 @@ function sayReanchors(
 				? "one aimed at what you changed"
 				: "one aimed at every change since its row was anchored, which was already stale before this commit";
 		const via = through.get(rel);
+		const names = recheckMoved[rel];
+		const replayed = names
+			? ` Its ${printsDifferently(names, rev, guards[rel])}, so the lander will not re-anchor it.`
+			: "";
 		ctx.say(
-			`  Once your changes to ${rel}${via ? ` (through ${via.join(", ")})` : ""} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and ${since}; rewrite its row in ${anchors} from what it prints; commit your change without ${anchors}, then re-anchor that row alone with  ${reanchor}  and commit ${anchors}.`,
+			`  Once your changes to ${rel}${via ? ` (through ${via.join(", ")})` : ""} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and ${since}; rewrite its row in ${anchors} from what it prints; commit your change without ${anchors}, then re-anchor that row alone with  ${reanchor}  and commit ${anchors}.${replayed}`,
 		);
 	}
 	for (const rel of Object.keys(moved))
 		ctx.say(
-			`  Check that ${rel}'s new output is the one you meant, then rewrite its verdict in ${anchors} from it and commit ${anchors}. Its digest did not move, so no re-anchor is owed.`,
+			`  Check that ${rel}'s new output is the one you meant, then rewrite its verdict in ${anchors} from it, re-anchor that row alone with  node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${rel}  so its anchor commit moves to the output you measured, and commit ${anchors}.`,
 		);
 }
 
+/**
+ * @param {Ctx} ctx
+ * @param {string} at
+ * @param {import("./lib/census-reanchor.mts").Stay<GuardAnchor>[]} stays
+ * @returns {string[]}
+ */
+function warnStays(ctx, at, stays) {
+	return stays.map(({ rel, row: anchor, now, why, payloads, fault }) => {
+		const reason =
+			why === "output-moved"
+				? printsDifferently(payloads ?? [], at, anchor)
+				: `${reanchorLib().STAY_WHY[why]}${fault ? ` (${fault})` : ""}`;
+		const message = `${rel} has changed since it was measured (anchored ${anchor.digest}, now ${now ?? "gone"}), and no replay re-anchors it: ${reason}. Its verdict — ${verdictOf(anchor)} — is unverified until the guard is fed a triggering payload again.`;
+		ctx.warn(
+			"GUARD-CHANGED",
+			message,
+			{ path: rel, why, payloads },
+			`GUARD-CHANGED\t${rel}`,
+		);
+		return `  GUARD-CHANGED  ${message}`;
+	});
+}
+
+/**
+ * @param {Ctx} ctx
+ * @param {string} root
+ * @param {string} file
+ * @param {Baseline} baseline
+ */
+function runReanchorReplayed(ctx, root, file, baseline) {
+	const anchors = path.relative(root, file);
+	const head = readAt(readSnapshot(root, "HEAD", { disk: false }), anchors);
+	const disk = fs.readFileSync(file);
+	if (head === null || !head.equals(disk))
+		return ctx.broken(
+			`${anchors} differs from HEAD's: a replay re-anchor rewrites the committed file, so commit or discard that change first.`,
+		);
+	const ceiling = buildGitCeiling({
+		label: "--reanchor-replayed",
+		ms: envNumber("WFC_REANCHOR_REPLAY_CEILING_MS", REANCHOR_REPLAY_CEILING_MS),
+	});
+	let out;
+	try {
+		out = reanchorLib().reanchorReplayed(root, baseline.guards, { ceiling });
+	} catch (e) {
+		if (!(e instanceof replayLib().PayloadFault)) throw e;
+		return ctx.broken(`${errMessage(e)}. Fix the payload in ${anchors}.`);
+	}
+	const { sha, guards, reanchored, stays } = out;
+	const at = sha.slice(0, SHORT_SHA);
+	if (reanchored.length > 0) {
+		writeFileAtomic(
+			file,
+			`${JSON.stringify({ ...baseline, guards }, null, "\t")}\n`,
+		);
+		ctx.say(
+			`Re-anchored at ${at}, its payloads printing as they did at its anchor commit (#7767): ${reanchored.join(", ")}.`,
+		);
+	}
+	const lines = warnStays(ctx, at, stays);
+	if (stays.length > 0)
+		sayFindings(
+			ctx,
+			`${baseline.measuredAt?.document ?? "the instruction-surface census"} as anchored in ${anchors}`,
+			`${Object.keys(guards).length} measured guards at ${at}`,
+			lines,
+		);
+	if (ctx.findings.length === 0)
+		return {
+			okLine:
+				reanchored.length > 0
+					? `re-anchored ${reanchored.length} census row(s) at ${at} on an unchanged replay; none stays expired.`
+					: `no census row is expired at ${at}.`,
+			data: { reanchored },
+		};
+	return {
+		noun: "census row a replay leaves expired",
+		count: stays.length,
+		data: { reanchored },
+	};
+}
+
 const REBASELINE_ONLY_FLAGS = ["--at", "--only", "--no-claim"];
+const REPORT_MODES = ["--touched-by", "--rebaseline", "--reanchor-replayed"];
 
 /** @param {import("./lib/check").Ctx} ctx */
 function refuseFlagClashes(ctx) {
-	if (ctx.has("--touched-by") && ctx.has("--rebaseline"))
-		ctx.usageError(
-			"--touched-by reports; it does not combine with --rebaseline.",
-		);
+	const modes = REPORT_MODES.filter((f) => ctx.has(f));
+	if (modes.length > 1)
+		ctx.usageError(`${modes.join(" and ")} are separate modes; pass one.`);
 	if (ctx.has("--rebaseline")) return;
 	const flag = REBASELINE_ONLY_FLAGS.find((f) => ctx.has(f));
 	if (!flag) return;
@@ -1444,7 +1679,7 @@ function refuseFlagClashes(ctx) {
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "instruction-surface",
-	usage: `node check-instruction-surface.js [--root <dir>] [--baseline <file>] [--threshold <pct>] [--json] [--warn] | --touched-by <rev> (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s) | --rebaseline [--at <rev>] [--no-claim] [--only <key>[,<key>...]]`,
+	usage: `node check-instruction-surface.js [--root <dir>] [--baseline <file>] [--threshold <pct>] [--json] [--warn] | --touched-by <rev> (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s) | --rebaseline [--at <rev>] [--no-claim] [--only <key>[,<key>...]] | --reanchor-replayed`,
 	valueFlags: [
 		"--root",
 		"--baseline",
@@ -1453,7 +1688,7 @@ const SPEC = {
 		"--only",
 		"--touched-by",
 	],
-	flags: ["--no-claim", "--rebaseline"],
+	flags: ["--no-claim", "--rebaseline", "--reanchor-replayed"],
 	run(ctx) {
 		try {
 			return runChecks(ctx);
@@ -1480,6 +1715,8 @@ function runChecks(ctx) {
 	const baseline = readBaseline(ctx, file);
 
 	if (ctx.has("--touched-by")) return runTouched(ctx, root, file, baseline);
+	if (ctx.has("--reanchor-replayed"))
+		return runReanchorReplayed(ctx, root, file, baseline);
 	const tree = openTree(root);
 	if (ctx.has("--rebaseline")) return runRebaseline(ctx, tree, file, baseline);
 

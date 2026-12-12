@@ -33,11 +33,18 @@ const buildEchoing = (name: string, script: string, extra = {}) => ({
 	...extra,
 });
 
-const replay = (payloads: unknown[]) =>
+const shaOf = (rev: string) => gitIn(dir, "rev-parse", rev).trim();
+
+const replay = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
 	replayMoved(
 		dir,
-		{ sha: gitIn(dir, "rev-parse", "HEAD").trim(), rev: "HEAD" },
-		{ "scripts/guard.js": payloadsOf("scripts/guard.js", payloads) },
+		{ sha: shaOf("HEAD"), rev: "HEAD" },
+		{
+			"scripts/guard.js": {
+				anchor,
+				payloads: payloadsOf("scripts/guard.js", payloads),
+			},
+		},
 		{ ceiling: NO_CEILING },
 	);
 
@@ -105,6 +112,34 @@ describe("entryProgramsOf (#7479)", () => {
 });
 
 describe("replayMoved (#7020)", () => {
+	it("compares each row with its own anchor commit, not the tip's parent (#7775)", () => {
+		commit("scripts/data.json", '{ "a": 1 }\n');
+		const anchor = shaOf("HEAD");
+		commit("scripts/data.json", '{ "a": 2 }\n');
+		commit("scripts/other.txt", "unread\n");
+		const read = buildEchoing(
+			"a",
+			'process.stdout.write(String(require("./scripts/data.json").a))',
+		);
+		expect(
+			replayMoved(
+				dir,
+				{ sha: shaOf("HEAD"), rev: "HEAD" },
+				{
+					"scripts/old.js": {
+						anchor,
+						payloads: payloadsOf("scripts/old.js", [read]),
+					},
+					"scripts/new.js": {
+						anchor: shaOf("HEAD^"),
+						payloads: payloadsOf("scripts/new.js", [read]),
+					},
+				},
+				{ ceiling: NO_CEILING },
+			),
+		).toEqual({ "scripts/old.js": ["a"] });
+	});
+
 	it("names only the payloads whose stdout moved between the parent and the commit", () => {
 		commit("scripts/data.json", '{ "a": 1, "b": 1 }\n');
 		commit("scripts/data.json", '{ "a": 2, "b": 1 }\n');
@@ -208,7 +243,7 @@ process.stdout.write(fs.existsSync(p) ? "latched" : "first"); fs.writeFileSync(p
 		expect(fault).toBeInstanceOf(PayloadFault);
 		expect(fault).toHaveProperty(
 			"message",
-			"scripts/guard.js's payload dies did not finish at HEAD^: killed by SIGKILL: re-aim it",
+			"scripts/guard.js's payload dies did not finish at HEAD: killed by SIGKILL: re-aim it",
 		);
 	});
 
