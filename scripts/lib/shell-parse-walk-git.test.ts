@@ -530,6 +530,9 @@ describe('walkGit, scope "shared"', () => {
 			[`eval export GIT_DIR=${SHARED}/.git; git checkout x`, WORKTREE],
 			[`eval 'export GIT_DIR=${SHARED}/.git'; git checkout x`, WORKTREE],
 			[`c && eval 'export GIT_DIR=${SHARED}/.git'; git checkout x`, WORKTREE],
+			[`eval 'c && export GIT_DIR=${SHARED}/.git' && git checkout x`, WORKTREE],
+			[`eval 'cd ${SHARED}'; git checkout x`, WORKTREE],
+			[`eval 'cd ${WORKTREE}'; git checkout x`, SHARED],
 		])("%s, from %s", (bare, cwd) => {
 			for (const isDir of [true, false]) {
 				const wrapped = judged(`flock /l -c "${bare}"`, cwd, isDir);
@@ -629,8 +632,8 @@ describe('walkGit, scope "shared"', () => {
 					`flock /l -c 'X=${DIR}; Y=$X/shared; cd $Y; git checkout x'`,
 					WORKTREE,
 					X,
-				),
-			).toEqual(lost);
+				).trees,
+			).toEqual([SHARED]);
 		});
 
 		it("reads a name the script did not set at the exported environment", () => {
@@ -664,7 +667,6 @@ describe('walkGit, scope "shared"', () => {
 				`flock /l -c 'X=${ELSEWHERE}; export X+=/a; cd $X; git checkout x'`,
 				`flock /l -c 'X=${ELSEWHERE}; ((X=1)); cd $X; git checkout x'`,
 				`flock /l -c 'X=${ELSEWHERE}; : $((X=1)); cd $X; git checkout x'`,
-				`flock /l -c 'X=${ELSEWHERE}; (X=/a); cd $X; git checkout x'`,
 				`env -i flock /l -c 'cd $X; git checkout x'`,
 				`env -u X flock /l -c 'cd $X; git checkout x'`,
 				`sudo flock /l -c 'cd $X; git checkout x'`,

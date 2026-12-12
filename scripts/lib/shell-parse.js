@@ -5415,7 +5415,7 @@ function harvestSegment(walk, cw, segIdx) {
 		headText(w, scope),
 	);
 	const sureAlready = isSureWrite(walk, segIdx, { ownRun: true });
-	if (cw.ran)
+	if (cw.ran && !isRunApart(parsed, segIdx))
 		scope.allexport = allexportAfter(scope.allexport, command, {
 			sure: sureAlready,
 			functions: walk.bindings.functions,
@@ -7978,12 +7978,29 @@ function walkGit(parsed, fn, ports, opts) {
 	const judging = (call) => {
 		if (refused === null) refused = visitGated(call, fn, ports, gitRefusalOf);
 	};
+	walkGitOver(walk, ports, opts, { judging, outer: null });
+	return refused;
+}
+
+/**
+ * #7755
+ * @param {Walk} walk
+ * @param {GitWalkPorts} ports
+ * @param {GitWalkOpts} opts
+ * @param {{ judging: (call: GitCall) => void, outer: FallbackPath | null }} at
+ */
+function walkGitOver(walk, ports, opts, { judging, outer }) {
 	eachSegment(walk, (segment, cw, segIdx) => {
+		const fallback = commandFallback(walk.parsed, segIdx, outer);
 		const gits = parseGitSegment(walk, cw, segIdx, {
 			unwrapped: opts.unwrap ?? false,
 			isDir: ports.isDir,
+			descend: (run, prefix) =>
+				walkGitOver(buildScriptWalk(walk, run, prefix, ports), ports, opts, {
+					judging,
+					outer: fallback,
+				}),
 		});
-		const fallback = commandFallback(parsed, segIdx, null);
 		for (const git of gits)
 			judgeGit(walk, segment, git, {
 				fn: judging,
@@ -7992,7 +8009,63 @@ function walkGit(parsed, fn, ports, opts) {
 				fallback: likelierFallback(fallback, git.fallback),
 			});
 	});
-	return refused;
+}
+
+/**
+ * #7755
+ * @param {Walk} walk @param {OpeningRun} run @param {LaunchPrefix} prefix
+ * @param {GitWalkPorts} ports
+ * @returns {Walk}
+ */
+function buildScriptWalk(walk, { launched, scriptEnv }, prefix, ports) {
+	const { text, entry } = launched;
+	const launch = buildLaunchEnv(prefix.leading, entry, {
+		execClearsEnv: prefix.execClearsEnv,
+		unplacedReset: false,
+		allexport: entry.allexport,
+	});
+	const callerScope = buildChildScope(
+		walk.scope,
+		launch,
+		"whole-command",
+		scriptEnv?.typedWords ?? [],
+	);
+	const parsed = parseCommand(text, walk.parsed.vars, walk.scope.spans);
+	const inner = buildWalk(
+		entry.launch.lastpipe ? { ...parsed, launchedLastpipe: true } : parsed,
+		cwdOf(walk),
+		walk.scope.emptyUnset,
+	);
+	Object.assign(inner.scope, copyVars(callerScope));
+	inner.dirs = startDirs(
+		runCwd(walk.dirs.dirs, entry.chdirs, {
+			scope: walk.scope,
+			isDir: ports.isDir,
+			prefix,
+		}),
+	);
+	inner.gitEnv = childGitEnv(walk.gitEnv, callerScope, launchNames(launch));
+	inner.replay = buildReplay(ports);
+	return inner;
+}
+
+/**
+ * #7755
+ * @param {GitEnv} outer @param {ScopeVars} child @param {string[]} launched
+ * @returns {GitEnv}
+ */
+function childGitEnv(outer, child, launched) {
+	/** @type {GitEnv} */
+	const env = new Map();
+	for (const name of new Set([...outer.keys(), ...launched])) {
+		if (!GIT_ENV_NAME.test(name) || !child.exported.has(name)) continue;
+		const doubted =
+			child.dead.has(name) ||
+			child.exportDoubted.has(name) ||
+			(outer.get(name) === null && !launched.includes(name));
+		env.set(name, doubted ? null : `$${name}`);
+	}
+	return env;
 }
 
 /**
@@ -8085,7 +8158,15 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
  * @property {import("./git-alias.js").AliasTable} aliases
  */
 
-/** @typedef {{ unwrapped: boolean, isDir: (path: string) => boolean }} GitSegmentHow */
+/** @typedef {Unwrapped & { launched: Launched }} OpeningRun */
+
+/** @param {Unwrapped} run @returns {run is OpeningRun} */
+const isOpeningRun = (run) => run.launched?.opens === true;
+
+/**
+ * @typedef {{ unwrapped: boolean, isDir: (path: string) => boolean,
+ *   descend: (run: OpeningRun, prefix: LaunchPrefix) => void }} GitSegmentHow
+ */
 
 /**
  * @param {Walk} walk
@@ -8141,9 +8222,10 @@ function parseGitRuns(
 		[],
 		{ stdin },
 	);
+	const scripts = unwrapped.filter((run) => run.launched !== null);
 	const runs = how.unwrapped
-		? unwrapped
-		: [buildBareRun(own), ...unwrapped.filter((run) => run.launched !== null)];
+		? unwrapped.filter((run) => run.launched === null)
+		: [buildBareRun(own)];
 	const gitRuns = runs.filter(isGitRun);
 	const gits = gitRuns.flatMap((run) => {
 		const git = parseGitRun(
@@ -8154,7 +8236,10 @@ function parseGitRuns(
 		);
 		return git ? [{ ...git, fallback: run.fallback }] : [];
 	});
-	if (gitRuns.length < runs.length) markRepoVarsUnread(walk, words, false);
+	const opening = scripts.find(isOpeningRun);
+	if (opening) how.descend(opening, { leading, execClearsEnv });
+	if (gitRuns.length < runs.length || !scripts.every(isGitRun))
+		markRepoVarsUnread(walk, words, false);
 	return gits;
 }
 
