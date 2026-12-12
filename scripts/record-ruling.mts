@@ -585,7 +585,7 @@ function main(): number {
 			`'${parsed.positionals[0]}' is not an issue number.\n${USAGE}`,
 			2,
 		);
-	const refused = readHomeRefusal(worktreeRoot(), "rulings files");
+	const refused = readHomeRefusal(worktreeRoot());
 	if (refused !== null) return io.fail(refused, 2);
 	const flags: Flags = { ...parsed.flags };
 	if (flags["--none"] !== undefined) return runNone(flags, issue);

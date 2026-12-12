@@ -45,7 +45,7 @@ export const buildNoCommitsLine = (top: string) =>
 export const buildWorktreeRoute = () =>
 	`your session's worktree under ${WORKTREES}/; ${buildCutCommand()} cuts one and prints its path`;
 
-export function readHomeRefusal(root: string, writes: string): string | null {
+export function readHomeRefusal(root: string): string | null {
 	let home: CommitHome;
 	try {
 		home = readCommitHome(root);
@@ -53,5 +53,5 @@ export function readHomeRefusal(root: string, writes: string): string | null {
 		return `refused, nothing written: whether ${root} takes commits could not be read (${caught(e).message}).`;
 	}
 	if (!home.refused) return null;
-	return `refused, nothing written: this is ${buildNoCommitsLine(home.top)}, and this command commits ${writes}. Run it from ${buildWorktreeRoute()}.`;
+	return `refused, nothing written: this is ${buildNoCommitsLine(home.top)}. Run this command from ${buildWorktreeRoute()}.`;
 }

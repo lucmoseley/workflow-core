@@ -332,7 +332,7 @@ function apply(arg: string, flags: Flags): number {
 	if (verdict.faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(verdict.faults)}`, 2);
 	const root = worktreeRoot();
-	const refused = readHomeRefusal(root, "the rulings register");
+	const refused = readHomeRefusal(root);
 	if (refused !== null) return io.fail(refused, 2);
 	const plan = backfillPlan(d.rows, b, confirmed, {
 		...(marks.issues ? { issues: marks.issues } : {}),
