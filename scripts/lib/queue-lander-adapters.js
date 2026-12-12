@@ -877,14 +877,14 @@ function queueGit(
 			{ cwd: dir, stdio: ["ignore", "pipe", "pipe"], timeout: mergeTimeoutMs },
 		);
 		const failed = censusReplayFault(r);
-		const lines = String(r.stdout ?? "")
+		const lines = String(r.stderr ?? "")
 			.trim()
 			.split("\n");
 		const said = lines.at(-1) ?? "";
 		const stays = lines.filter((l) => l.startsWith("  GUARD-CHANGED  "));
 		writeFd(
 			2,
-			`queue-lander: census replay at ${at}: ${failed === null ? said : `${failed}, so no row is re-anchored: ${said || String(r.stderr ?? "").trim()}`}\n${stays.map((l) => `queue-lander: ${l.trim()}\n`).join("")}`,
+			`queue-lander: census replay at ${at}: ${failed === null ? said : `${failed}, so no row is re-anchored: ${said}`}\n${stays.map((l) => `queue-lander: ${l.trim()}\n`).join("")}`,
 		);
 		if (
 			failed !== null ||

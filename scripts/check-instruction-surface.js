@@ -1232,11 +1232,18 @@ function warnUnchecked(ctx, unchecked, through) {
 function dropAbsentAnchors(root, { replay, recheck }, ceiling) {
 	if (Object.keys(replay).length + Object.keys(recheck).length === 0)
 		return { replay, recheck, absent: [] };
-	const kept = replayLib().splitPresent(root, replay, ceiling);
+	const { present, absent } = replayLib().splitPresent(
+		root,
+		{ ...replay, ...recheck },
+		ceiling,
+	);
+	/** @param {Record<string, unknown>} of */
+	const kept = (of) =>
+		Object.fromEntries(Object.entries(present).filter(([rel]) => rel in of));
 	return {
-		replay: kept.present,
-		recheck: replayLib().splitPresent(root, recheck, ceiling).present,
-		absent: Object.keys(kept.absent),
+		replay: kept(replay),
+		recheck: kept(recheck),
+		absent: Object.keys(absent).filter((rel) => rel in replay),
 	};
 }
 
@@ -1350,16 +1357,16 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 			{ reached, touched, throughUnhashed },
 			{ at, parent },
 		);
-	const present = dropAbsentAnchors(root, { replay, recheck }, ceiling);
+	const split = dropAbsentAnchors(root, { replay, recheck }, ceiling);
 	return {
 		guards,
 		digests,
 		before,
 		through,
 		throughUnhashed,
-		replay: present.replay,
-		recheck: present.recheck,
-		unchecked: [...unchecked, ...present.absent],
+		replay: split.replay,
+		recheck: split.recheck,
+		unchecked: [...unchecked, ...split.absent],
 		sha: at.commit,
 		liveReads: liveReads(),
 	};

@@ -338,3 +338,21 @@ export const anchorPayloads = (payloads: unknown) => {
 	write(BASELINE, JSON.stringify(live, null, "\t"));
 	commit("anchor");
 };
+
+export const readLibCoreRow = () =>
+	JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8")).guards[
+		LIB_CORE
+	];
+export const TRIED_PAYLOADS = [
+	{
+		name: "tried",
+		...buildPrinting(`require("./${TAKES_LABEL}").TRIED_WAY`),
+	},
+];
+export const labelTakes = (expr: string) =>
+	write(
+		TAKES_LABEL,
+		`const { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: ${expr} };\n`,
+	);
+export const SAME_TRIED_OUTPUT = '["List what you tried, ", word].join("")';
+export const NEW_TRIED_OUTPUT = '"Say what you tried, " + word';

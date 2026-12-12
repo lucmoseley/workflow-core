@@ -25,7 +25,7 @@ type Why =
 	| "payload-fault"
 	| "output-moved";
 
-export interface Stay<R extends Row = Row> {
+export interface Stay<R extends Row> {
 	rel: string;
 	row: R;
 	now: string | null;
@@ -82,9 +82,9 @@ function classifyExpired<R extends Row>(
 	for (const [rel, row] of Object.entries(guards)) {
 		const now = digestAt(tip, rel);
 		if (now === row.digest) continue;
-		const sorted = classifyRow(rel, row, now);
-		if ("why" in sorted) stays.push(sorted);
-		else replay[rel] = sorted;
+		const classified = classifyRow(rel, row, now);
+		if ("why" in classified) stays.push(classified);
+		else replay[rel] = classified;
 	}
 	return { stays, replay };
 }
