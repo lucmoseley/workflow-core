@@ -53,6 +53,7 @@ const {
 	renderRoadmap,
 	RULES_FILE: RULES,
 	TOOLS,
+	HOOKS,
 } = require("./adopter-skeleton.js");
 const {
 	bringCoreFiles,
@@ -747,7 +748,7 @@ function costMeasurer({ at, result, claudeBin }) {
 function anchorHooks({ root, pluginRoot, dryRun, out, ports }) {
 	const registry = path.join(pluginRoot, "scripts/check-guard-registry.js");
 	if (dryRun) {
-		out(`would  anchor the seven hooks in ${ANCHORS}`);
+		out(`would  anchor the ${HOOKS.length} hooks in ${ANCHORS}`);
 		return true;
 	}
 	const git = (/** @type {string[]} */ args) =>
@@ -769,11 +770,11 @@ function anchorHooks({ root, pluginRoot, dryRun, out, ports }) {
 		ports.runNode(root, registry, ["--review", "--sole-writer"], {
 			quiet: true,
 		});
-		out(`wrote   ${ANCHORS} (the seven hooks anchored)`);
+		out(`wrote   ${ANCHORS} (the ${HOOKS.length} hooks anchored)`);
 		return true;
 	} catch (err) {
 		out(
-			`FAILED anchoring the hooks: ${reason(err)} — the first commit will report seven unread hook headers; clear them with \`node <plugin>/scripts/check-guard-registry.js --review\``,
+			`FAILED anchoring the hooks: ${reason(err)} — the first commit will report ${HOOKS.length} unread hook headers; clear them with \`node <plugin>/scripts/check-guard-registry.js --review\``,
 		);
 		return false;
 	} finally {
