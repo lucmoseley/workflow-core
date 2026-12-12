@@ -2,6 +2,7 @@ const {
 	REDIRECT_FD,
 	REDIRECT_OPERATORS,
 	REDIRECT_OPERATOR_KINDS,
+	redirectOperatorAt,
 } = require("./shell-words.js");
 const { escapeRe } = require("./regex-group.mts");
 
@@ -15,7 +16,7 @@ const { escapeRe } = require("./regex-group.mts");
 
 const SH_OPERATOR = /&&|\|\||;;&?|;&|\|&|[;&|]/y;
 const SH_REDIRECT = new RegExp(
-	`(?:${REDIRECT_FD})?(${REDIRECT_OPERATORS.map(escapeRe).join("|")})(?!\\()`,
+	`${REDIRECT_FD}?(?=(${REDIRECT_OPERATORS.map(escapeRe).join("|")}))\\1(?!\\()`,
 	"y",
 );
 const SH_BLANKS = /[ \t]*/y;
@@ -171,12 +172,14 @@ class ShLexer {
 	}
 
 	redirect() {
-		const op = /** @type {import("./shell-words.js").RedirectOperator} */ (
-			this.lastMatch?.[1]
-		);
+		const op = redirectOperatorAt(this.lastMatch?.[1] ?? "");
 		this.sticky(this.re.blanks);
 		const target = this.word();
-		if (REDIRECT_OPERATOR_KINDS[op] === "heredoc" && target !== null)
+		if (
+			op !== undefined &&
+			REDIRECT_OPERATOR_KINDS[op] === "heredoc" &&
+			target !== null
+		)
 			this.heredocs.push({
 				delimiter: target.text.replace(/^["']|["']$/g, ""),
 				strip: op === "<<-",

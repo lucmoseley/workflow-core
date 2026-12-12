@@ -38,7 +38,11 @@ const {
 	wordOf,
 	writtenCommands,
 } = require("./shell-tokens.js");
-const { PARALLEL_NAMES } = require("./shell-words.js");
+const {
+	PARALLEL_NAMES,
+	REDIRECT_OPERATORS,
+	REDIRECT_OPERATOR_KINDS,
+} = require("./shell-words.js");
 const { escapeRe } = require("./regex-group.mts");
 const { writeFd } = require("./write-fd.js");
 
@@ -192,7 +196,10 @@ const XARGS_VALUE_FLAGS = new Set([
 	"--max-chars",
 ]);
 
-const HEREDOCS = new Set(["<<", "<<-"]);
+/** @type {ReadonlySet<string>} */
+const HEREDOCS = new Set(
+	REDIRECT_OPERATORS.filter((op) => REDIRECT_OPERATOR_KINDS[op] === "heredoc"),
+);
 
 /**
  * @param {RegExp} re
