@@ -1960,16 +1960,16 @@
 			"source": "#2097, #4049, #4090, #4279, #4615, #5359, #6232, #6241, #6229, #7416",
 			"payloads": [
 				{
-					"name": "prose-60-words",
+					"name": "code-30-lines",
 					"argv": [
 						"sh",
 						"-c",
-						"t=\"$PWD\"; r=\"$S/repo\"; git init -q -b main \"$r\" && cd \"$r\" && git config core.hooksPath \"$S/no-hooks\" && echo seed >seed.md && git add seed.md && git commit -qm init && \"$t/scripts/concision-backstop.sh\" start <\"$S/e.json\" && mkdir docs && cp \"$S/prose.md\" docs/mine.md && node \"$t/scripts/session-arbiter.js\" record docs/mine.md \"$I\" && exec \"$t/scripts/concision-backstop.sh\" stop <\"$S/e.json\""
+						"r=\"$S/repo\"; git init -q -b main \"$r\" && cd \"$r\" && echo seed >seed.md && git add seed.md && git commit -qm init && bash \"$T/scripts/concision-backstop.sh\" start <\"$S/e.json\" && mkdir scripts && cp \"$S/mine.ts\" scripts/mine.ts && node \"$T/scripts/session-arbiter.js\" record scripts/mine.ts replay-concision-backstop-code-30-ln && exec bash \"$T/scripts/concision-backstop.sh\" stop <\"$S/e.json\""
 					],
 					"stdin": "",
 					"env": {
 						"S": "$STATE",
-						"I": "replay-concision-backstop-prose-0001",
+						"T": "$TREE",
 						"CLAUDE_PROJECT_DIR": "$STATE/repo",
 						"GIT_AUTHOR_NAME": "F",
 						"GIT_AUTHOR_EMAIL": "f@x",
@@ -1980,9 +1980,12 @@
 						"GIT_CONFIG_NOSYSTEM": "1"
 					},
 					"files": {
-						"e.json": "{\"session_id\":\"replay-concision-backstop-prose-0001\"}",
-						"prose.md": "word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 word58 word59\n"
-					}
+						"e.json": "{\"session_id\":\"replay-concision-backstop-code-30-ln\"}",
+						"mine.ts": "export const x0 = 0;\nexport const x1 = 1;\nexport const x2 = 2;\nexport const x3 = 3;\nexport const x4 = 4;\nexport const x5 = 5;\nexport const x6 = 6;\nexport const x7 = 7;\nexport const x8 = 8;\nexport const x9 = 9;\nexport const x10 = 10;\nexport const x11 = 11;\nexport const x12 = 12;\nexport const x13 = 13;\nexport const x14 = 14;\nexport const x15 = 15;\nexport const x16 = 16;\nexport const x17 = 17;\nexport const x18 = 18;\nexport const x19 = 19;\nexport const x20 = 20;\nexport const x21 = 21;\nexport const x22 = 22;\nexport const x23 = 23;\nexport const x24 = 24;\nexport const x25 = 25;\nexport const x26 = 26;\nexport const x27 = 27;\nexport const x28 = 28;\nexport const x29 = 29;"
+					},
+					"mask": [
+						"[^\\s'\"]*/census-replay-\\d+-[A-Za-z0-9]+"
+					]
 				}
 			]
 		},
@@ -2214,7 +2217,10 @@
 						"tool_input": {
 							"command": "ls"
 						}
-					}
+					},
+					"mask": [
+						"[^\\s'\"]*/census-replay-\\d+-[A-Za-z0-9]+"
+					]
 				}
 			]
 		},
@@ -2835,7 +2841,7 @@
 					],
 					"stdin": {
 						"hook_event_name": "PreToolUse",
-						"session_id": "replay-browser-profile-xdg-open",
+						"session_id": "replay-browser-profile-guard-xdg-open-underived",
 						"tool_name": "Bash",
 						"tool_input": {
 							"command": "xdg-open https://example.com"
@@ -2864,13 +2870,16 @@
 					],
 					"stdin": {
 						"hook_event_name": "PreToolUse",
-						"session_id": "replay-practice-guard-first-touch",
+						"session_id": "replay-practice-guard-first-touch-ls",
 						"tool_name": "Bash",
 						"tool_input": {
 							"command": "ls docs/practice/"
 						},
 						"cwd": "$TREE"
-					}
+					},
+					"mask": [
+						"[^\\s'\"]*/census-replay-\\d+-[A-Za-z0-9]+"
+					]
 				}
 			]
 		},
