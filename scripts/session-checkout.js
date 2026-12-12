@@ -127,6 +127,11 @@ function renderReaped(r, cleared) {
 			(dir) =>
 				`unregistered checkout: ${name(dir)} has a .git file but no registration, so git cannot read its uncommitted work — look through it, then remove it by hand`,
 		),
+		...(r.pressure
+			? [
+					`disk low: ${r.pressure}, so ended jobs' worktrees went without their 3-day keep (#4366) and the shared compile cache was cleared (#7836); \`node ${scriptPath("session-checkout.js")} reopen <job-id>\` rebuilds a removed one`,
+				]
+			: []),
 		...r.failed.map((f) => `could not reap ${f}`),
 	];
 }

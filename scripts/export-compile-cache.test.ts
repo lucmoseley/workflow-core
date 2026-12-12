@@ -35,7 +35,13 @@ const shippedHookCommand = (): string => {
 const runHook = (env: Record<string, string>) => {
 	const { NODE_COMPILE_CACHE: _, XDG_CACHE_HOME: __, ...base } = process.env;
 	return spawnSync("sh", ["-c", shippedHookCommand()], {
-		env: { ...base, HOME: dir, CLAUDE_PLUGIN_ROOT: ROOT, ...env },
+		env: {
+			...base,
+			HOME: dir,
+			CLAUDE_PLUGIN_ROOT: ROOT,
+			GIT_CEILING_DIRECTORIES: path.dirname(dir),
+			...env,
+		},
 		encoding: "utf8",
 	});
 };
@@ -47,25 +53,33 @@ const cacheSeenByBashCall = () =>
 		{ encoding: "utf8" },
 	).stdout;
 
-it("hands every Bash call the per-user cache the hook lines use", () => {
-	const r = runHook({ CLAUDE_ENV_FILE: envFile });
+const initCheckout = () => {
+	const checkout = path.join(dir, "checkout");
+	fs.mkdirSync(checkout);
+	spawnSync("git", ["init", "-q", checkout]);
+	return checkout;
+};
+
+it("hands every Bash call its checkout's own cache, in that checkout's git dir", () => {
+	const checkout = initCheckout();
+
+	const r = runHook({ CLAUDE_ENV_FILE: envFile, CLAUDE_PROJECT_DIR: checkout });
 
 	expect(r.status).toBe(0);
 	expect(cacheSeenByBashCall()).toBe(
-		path.join(dir, ".cache/node-compile-cache"),
+		path.join(fs.realpathSync(checkout), ".git/node-compile-cache"),
 	);
 });
 
-it("keeps a cache the session already set, its quotes and spaces intact", () => {
-	const own = path.join(dir, `it's a "cache" $HOME`);
+it("writes nothing and exits 0 outside a git checkout", () => {
+	const r = runHook({ CLAUDE_ENV_FILE: envFile, CLAUDE_PROJECT_DIR: dir });
 
-	runHook({ CLAUDE_ENV_FILE: envFile, NODE_COMPILE_CACHE: own });
-
-	expect(cacheSeenByBashCall()).toBe(own);
+	expect(r.status).toBe(0);
+	expect(fs.existsSync(envFile)).toBe(false);
 });
 
 it("writes nothing and exits 0 where the harness gives no env file", () => {
-	const r = runHook({});
+	const r = runHook({ CLAUDE_PROJECT_DIR: initCheckout() });
 
 	expect(r.status).toBe(0);
 	expect(fs.existsSync(envFile)).toBe(false);

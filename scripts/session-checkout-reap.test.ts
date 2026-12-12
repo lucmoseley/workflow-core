@@ -49,6 +49,8 @@ const commitIn = (cwd: string, name: string, message: string) => {
 	);
 };
 
+const GB = 2 ** 30;
+const ROOMY_DISK = `${100 * GB}/${200 * GB}`;
 const run = (args: string[], env: Record<string, string> = {}) =>
 	runInProcess(SCRIPT, args, {
 		cwd: main,
@@ -59,6 +61,8 @@ const run = (args: string[], env: Record<string, string> = {}) =>
 			WFC_NPM: npmStub,
 			WFC_MODULES: "",
 			CLAUDE_CODE_SESSION_ID: "",
+			WFC_DISK_FREE: ROOMY_DISK,
+			XDG_CACHE_HOME: path.join(tmp, "xdg-cache"),
 			...env,
 		},
 	});
@@ -678,6 +682,57 @@ it("keeps a landed, clean worktree whose job finished under 3 days ago, and reco
 			at: expect.any(String),
 		},
 	]);
+});
+
+it("under 15% free disk, removes an ended job's landed tree inside its 3-day keep, keeps a running job's, and clears the shared compile cache (#7836)", () => {
+	const ended = cut("ended-recently");
+	const running = cut("still-running");
+	recordJob("j1", ended, "done", Date.now());
+	recordJob("j2", running, "running", Date.now());
+	const shared = path.join(tmp, "xdg-cache", "node-compile-cache");
+	fs.mkdirSync(shared, { recursive: true });
+	fs.writeFileSync(path.join(shared, "entry"), "x");
+
+	vi.setSystemTime(Date.now() + HOUR);
+	let r: ReturnType<typeof run>;
+	try {
+		r = run(["reap"], { WFC_DISK_FREE: `${29 * GB}/${200 * GB}` });
+	} finally {
+		vi.useRealTimers();
+		vi.useFakeTimers({ toFake: ["Date"] });
+	}
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stderr).toContain("removed landed worktree: ended-recently");
+	expect(r.stderr).toMatch(
+		/disk low: 29\.0 GB free .* under its 30\.0 GB floor/,
+	);
+	expect(registered()).toEqual([main, running]);
+	expect(fs.existsSync(shared)).toBe(false);
+});
+
+it("drops the compile cache of a tree it keeps for an ended job, and leaves a running job's (#7836)", () => {
+	const ended = cut("ended-kept");
+	const running = cut("running-kept");
+	recordJob("j1", ended, "done", Date.now());
+	recordJob("j2", running, "running", Date.now());
+	const cacheOf = (dir: string) =>
+		path.join(
+			git(dir, "rev-parse", "--absolute-git-dir"),
+			"node-compile-cache",
+		);
+	for (const dir of [ended, running]) {
+		fs.mkdirSync(cacheOf(dir), { recursive: true });
+		fs.writeFileSync(path.join(cacheOf(dir), "entry"), "x");
+	}
+
+	const r = reap();
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(registered()).toEqual(expect.arrayContaining([ended, running]));
+	expect(fs.existsSync(cacheOf(ended))).toBe(false);
+	expect(fs.existsSync(cacheOf(running))).toBe(true);
+	expect(r.stderr).not.toContain("disk low");
 });
 
 it("removes a landed tree no job names with no record line, and leaves a tree standing where its record cannot be written", () => {

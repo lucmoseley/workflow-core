@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const {
 	entryPid,
@@ -27,6 +28,12 @@ const {
 	YOUNG_MS,
 } = require("./dep-store.js");
 const { deref } = require("./deref.js");
+const {
+	describeBelow,
+	isBelow,
+	PRESSURE_FREE_FRACTION,
+	readDiskFree,
+} = require("./disk-free.js");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { readText } = require("./file-read.js");
 const { gh } = require("./gh.js");
@@ -81,7 +88,7 @@ const UNREAD_EDITS = "\0unread";
  *   idleMs: number, at: string }} ArchivedTree
  * @typedef {{ removed: string[], archived: ArchivedTree[], unfinished: UnfinishedTree[], unregistered: string[],
  *   pruned: string[], strays: string[], stores: string[], failed: string[],
- *   fetchFailed: string | null }} Reaped
+ *   fetchFailed: string | null, pressure: string | null }} Reaped
  * @typedef {{ now: number, cwds: string[], record: string, common: string }}
  *   Pass
  * @typedef {{ job: string, seat: string, path: string, head: string,
@@ -185,22 +192,46 @@ function readWorktreeState(dir, now) {
 	};
 }
 
-/** @param {string[]} cwds @param {number} now */
-function readOccupied(cwds, now) {
+/** @param {import("./session-worktrees.js").JobCwd} j */
+const isRunning = (j) => j.state === null || !ENDED.has(j.state) || j.at === 0;
+
+/** @param {string[]} cwds @param {number} now @param {boolean} pressed */
+function readOccupied(cwds, now, pressed) {
 	const { jobs, unread } = readJobCwds();
+	const running = [...cwds, ...jobs.filter(isRunning).map((j) => j.cwd)];
 	const occupied = [
-		...cwds,
+		...running,
 		...jobs
-			.filter(
-				(j) =>
-					j.state === null ||
-					!ENDED.has(j.state) ||
-					j.at === 0 ||
-					now - j.at < KEEP_MS,
-			)
+			.filter((j) => !isRunning(j) && !pressed && now - j.at < KEEP_MS)
 			.map((j) => j.cwd),
 	];
-	return { jobs, occupied, unread };
+	return { jobs, occupied, running, unread };
+}
+
+// #7836
+function clearSharedCompileCache() {
+	const shared = path.join(
+		process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"),
+		COMPILE_CACHE,
+	);
+	const doomed = `${shared}.reaping-${process.pid}`;
+	try {
+		fs.renameSync(shared, doomed);
+	} catch {
+		return;
+	}
+	fs.rmSync(doomed, { recursive: true, force: true });
+}
+
+// #7836
+const COMPILE_CACHE = "node-compile-cache";
+
+/** @param {string} dir */
+function dropCompileCache(dir) {
+	fs.rmSync(path.join(adminDirOf(dir), COMPILE_CACHE), {
+		recursive: true,
+		force: true,
+	});
 }
 
 /** @param {string[]} unread @param {Reaped} out */
@@ -225,7 +256,13 @@ function holdForUnread(unread, out) {
  */
 function reapWorktrees(root, pass, out) {
 	const registered = readWorktreesOrThrow(root);
-	const { jobs, occupied, unread } = readOccupied(pass.cwds, pass.now);
+	const disk = readDiskFree(root);
+	const pressed = isBelow(disk, PRESSURE_FREE_FRACTION);
+	const { jobs, occupied, running, unread } = readOccupied(
+		pass.cwds,
+		pass.now,
+		pressed,
+	);
 	/** @type {TreeCtx} */
 	const ctx = {
 		pass,
@@ -243,8 +280,17 @@ function reapWorktrees(root, pass, out) {
 			ageOf(dir, pass.now) < YOUNG_MS ||
 			occupied.some((cwd) => worktreeHolding(cwd, [dir])) ||
 			reapTree(root, dir, ctx, out);
-		if (stands) standing.push(dir);
+		if (!stands) continue;
+		standing.push(dir);
+		if (
+			fs.existsSync(dir) &&
+			!running.some((cwd) => worktreeHolding(cwd, [dir]))
+		)
+			dropCompileCache(dir);
 	}
+	if (pressed) clearSharedCompileCache();
+	if (pressed && disk.ok)
+		out.pressure = describeBelow(disk, PRESSURE_FREE_FRACTION);
 	return standing;
 }
 
@@ -640,6 +686,7 @@ function reap(cwd) {
 			stores: [],
 			failed: [],
 			fetchFailed: null,
+			pressure: null,
 		};
 		const record = path.join(common, REAPED_RECORD);
 		try {
