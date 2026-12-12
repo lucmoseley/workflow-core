@@ -1024,7 +1024,7 @@ const WRAPPERS = new Map([
  * @property {true} [lastpipeEnv]
  * @property {Map<string, string | null> | null} scriptVars
  * @property {ChdirLaunch | null} scriptEnv
- * @property {true} [stdinScriptUnread]
+ * @property {UnreadStdinScript} [stdinScriptUnread]
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
  * @property {import("./shell-dirs.js").Dirs} [walkedDirs] - #7755
  */
@@ -1036,7 +1036,10 @@ const WRAPPERS = new Map([
  * @property {ScriptEntry} entry
  * @property {InnerLaunch} innermost
  * @property {boolean} opens
+ * @property {boolean} sourced
  */
+
+/** @typedef {"sourced" | "launched"} UnreadStdinScript - #7783 */
 
 /**
  * @typedef {object} ScriptEntry

@@ -38,3 +38,20 @@ export const stubGatedGit = (options: Parameters<typeof queueGit>[1] = {}) =>
 		readRegistry: () => ({ outcome: "PASS", findings: [] }),
 		...options,
 	});
+
+export const onBatchPass = (body: string) =>
+	`case "$*" in --gates=*) ;; *) ${body} ;; esac\n`;
+
+export const PAIR_GUARD = "scripts/guard-pair.sh";
+export const buildMember = (name: string, sha: string) => ({
+	name,
+	sha,
+	pushedAt: 1,
+});
+export const STALE_ROW = {
+	severity: "FAIL",
+	tag: "stale",
+	file: PAIR_GUARD,
+	match: PAIR_GUARD,
+	message: `${PAIR_GUARD}'s row is stale`,
+};

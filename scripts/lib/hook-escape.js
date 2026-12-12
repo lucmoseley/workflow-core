@@ -25,7 +25,7 @@ const MENTION_RE = new RegExp(
 	`(^|[^A-Za-z0-9_])(${ESCAPE_NAMES})([^A-Za-z0-9_]|$)`,
 );
 const SAME_SHELL_RUNNER_RE =
-	/(^|[^A-Za-z0-9_])(eval|mapfile|readarray|trap)([^A-Za-z0-9_]|$)/;
+	/(^|[^A-Za-z0-9_])(eval|mapfile|readarray|trap|source)([^A-Za-z0-9_]|$)|(^|[\s;&|(){}])\.(?=\s)/;
 const SCRIPT_WRAPPERS = [...WRAPPERS]
 	.filter(([, grammar]) => "command" in grammar)
 	.map(([name]) => name);

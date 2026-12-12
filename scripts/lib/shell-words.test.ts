@@ -951,6 +951,7 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 						ownEnvFrom: 1,
 					},
 					opens: false,
+					sourced: false,
 				},
 				scriptVars: new Map(),
 				scriptEnv: {

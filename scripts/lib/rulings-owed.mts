@@ -177,12 +177,15 @@ const textOf = (rec: Record<string, unknown>): string[] => {
 	);
 };
 
-export function lastReply(transcript: string): string {
+function* mainRowsNewestFirst(transcript: string) {
 	const { rows } = parseJsonl(transcript);
+	for (const rec of rows.reverse()) if (!rec.isSidechain) yield rec;
+}
+
+export function lastReply(transcript: string): string {
 	const parts: string[] = [];
 	let seen = false;
-	for (const rec of rows.reverse()) {
-		if (rec.isSidechain) continue;
+	for (const rec of mainRowsNewestFirst(transcript)) {
 		if (rec.type === "assistant") {
 			seen = true;
 			parts.unshift(...textOf(rec));
@@ -243,9 +246,26 @@ function pointedQuestions(reply: string): string[] {
 	return [...out];
 }
 
+function printedAsks(
+	transcript: string,
+	questions: readonly string[],
+): Record<string, string> {
+	for (const rec of mainRowsNewestFirst(transcript)) {
+		if (rec.type !== "assistant") continue;
+		for (const text of textOf(rec).reverse()) {
+			const blocks = splitQuestions(text).filter((b) =>
+				questions.includes(b.number),
+			);
+			if (blocks.length === questions.length) return asksOf(blocks);
+		}
+	}
+	return {};
+}
+
 export function pointerDebt(
 	reply: string,
 	owed: readonly Debt[],
+	transcript: string,
 ): Omit<Debt, "at"> | null {
 	if (hasRoundMarker(reply)) return null;
 	const asked = new Set(owed.filter(asksQuestions).flatMap((d) => d.questions));
@@ -255,6 +275,7 @@ export function pointerDebt(
 		cause: "round",
 		source: `round pointed at ${digestOf(reply)}: ${questionList(questions)}`,
 		questions,
+		asks: printedAsks(transcript, questions),
 	};
 }
 
