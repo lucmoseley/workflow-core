@@ -18,6 +18,7 @@ export interface Debt {
 	cause: Cause;
 	source: string;
 	questions: string[];
+	asks?: Record<string, string>;
 	at: string;
 }
 
@@ -26,6 +27,9 @@ const isDebt = (v: unknown): v is Debt =>
 	CAUSES.includes(v.cause as Cause) &&
 	typeof v.source === "string" &&
 	isStrings(v.questions) &&
+	(v.asks === undefined ||
+		(isObject(v.asks) &&
+			Object.values(v.asks).every((a) => typeof a === "string"))) &&
 	typeof v.at === "string";
 
 export function readOwed(sessionId: string, root?: string): Debt[] {
@@ -134,6 +138,8 @@ export function recordPaid(
 	);
 }
 
+export const askSource = (ask: string) => `ask ${ask}`;
+
 export function paidSources(root?: string): Set<string> {
 	const read = readJsonl(paidFile(root));
 	return new Set(
@@ -167,6 +173,14 @@ export function lastReply(transcript: string): string {
 	return parts.join("\n");
 }
 
+type Block = ReturnType<typeof splitQuestions>[number];
+
+const askOf = (b: Block) =>
+	digestOf((b.lines[0] ?? "").replace(/\s+/g, " ").trim());
+
+const asksOf = (blocks: readonly Block[]) =>
+	Object.fromEntries(blocks.map((b) => [b.number, askOf(b)]));
+
 export function roundDebt(reply: string): Omit<Debt, "at"> | null {
 	const blocks = splitQuestions(reply);
 	if (blocks.length === 0) return null;
@@ -174,6 +188,7 @@ export function roundDebt(reply: string): Omit<Debt, "at"> | null {
 		cause: "round",
 		source: `round ${digestOf(reply)}: ${blocks.map((b) => `Q${b.number}`).join(", ")}`,
 		questions: blocks.map((b) => b.number),
+		asks: asksOf(blocks),
 	};
 }
 
@@ -205,10 +220,15 @@ export function githubDebt(
 			e.source.includes(round.html_url) ||
 			(cites.test(e.source) && e.date >= day),
 	);
-	if (recorded || paid.has(round.html_url)) return null;
+	const blocks = splitQuestions(round.body);
+	const answered =
+		paid.has(round.html_url) ||
+		(blocks.length > 0 && blocks.every((b) => paid.has(askSource(askOf(b)))));
+	if (recorded || answered) return null;
 	return {
 		cause: "github",
 		source: round.html_url,
-		questions: splitQuestions(round.body).map((b) => b.number),
+		questions: blocks.map((b) => b.number),
+		asks: asksOf(blocks),
 	};
 }

@@ -152,6 +152,7 @@ describe("a round answered on GitHub alone", () => {
 			cause: "github",
 			source: buildComment(1, "").html_url,
 			questions: ["1", "2"],
+			asks: roundDebt(ROUND)?.asks,
 		});
 	});
 
@@ -198,6 +199,38 @@ describe("a round answered on GitHub alone", () => {
 		],
 	])("owes nothing for %s", (_, comments, reg, paid) => {
 		expect(githubDebt(9, comments, reg, paid)).toBeNull();
+	});
+
+	const asksPaid = (reply: string, qs: string[]) =>
+		new Set(qs.map((q) => `ask ${roundDebt(reply)?.asks?.[q]}`));
+	const posted = `Posted here too.\n\n${ROUND.replace("Findings.", "")}`;
+
+	it("owes nothing for a round answered in chat whose every question was paid (#7854)", () => {
+		expect(
+			githubDebt(
+				9,
+				[buildComment(1, posted), buildComment(2, "later note")],
+				empty,
+				asksPaid(ROUND, ["1", "2"]),
+			),
+		).toBeNull();
+	});
+
+	it.each([
+		["only some of its questions were paid", asksPaid(ROUND, ["1"])],
+		[
+			"another round's questions were paid",
+			asksPaid("❓ **Q1** — Other?\n\n❓ **Q2** — Else?", ["1", "2"]),
+		],
+	])("still owes a round where %s", (_, paid) => {
+		expect(
+			githubDebt(
+				9,
+				[buildComment(1, posted), buildComment(2, "A")],
+				empty,
+				paid,
+			),
+		).not.toBeNull();
 	});
 });
 

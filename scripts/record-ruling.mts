@@ -29,6 +29,7 @@ import {
 import { reserveIds } from "./lib/rulings-mint.mts";
 import {
 	addDebt,
+	askSource,
 	type Debt,
 	delegatedSource,
 	describeDebt,
@@ -427,6 +428,8 @@ function pay(flags: Flags, mustPay: boolean, why: string): Debt | null {
 		io.out(`Note: this write paid no owed entry (${paid.why}).\n`);
 		return null;
 	}
+	const ask = "question" in want ? paid.paid.asks?.[want.question] : undefined;
+	if (ask) recordPaid({ source: askSource(ask), why, session: sid });
 	if (
 		paid.paid.cause === "github" &&
 		!readOwed(sid).some((d) => d.source === paid.paid.source)
