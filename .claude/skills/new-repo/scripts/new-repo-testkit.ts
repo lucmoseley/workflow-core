@@ -18,6 +18,7 @@ import { installPathFor } from "../../../../scripts/lib/plugin-state.js";
 import { requiredGroup } from "../../../../scripts/lib/regex-group.mts";
 import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
 import type { StubServer } from "../../../../scripts/lib/stub-server-kit.ts";
+import { waitUntil } from "../../../../scripts/lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "new-repo.js");
 export const IDEA =
@@ -52,6 +53,26 @@ const made: string[] = [];
 
 // guess: one run commits through the real hook stack, #4297
 export const RUN_TIMEOUT_MS = 170_000;
+
+// guess, #7844: a loaded CI runner's after-commit run, ~2 s unloaded
+const AFTER_COMMIT_SETTLE_MS = 60_000;
+
+/* #7844 */
+function afterCommitRunsIn(sb: string): string[] {
+	return fs.readdirSync("/proc").filter((pid) => {
+		if (!/^\d+$/.test(pid)) return false;
+		let argv: string[];
+		try {
+			argv = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+		} catch {
+			return false;
+		}
+		return (
+			argv.some((a) => path.basename(a) === "after-commit-run.mts") &&
+			argv.some((a) => a.startsWith(sb + path.sep))
+		);
+	});
+}
 
 const STUB = String.raw`
 ${LINK_READ_FAKE}
@@ -183,9 +204,20 @@ export function newRepoSuite(): void {
 	afterAll(async () => {
 		await ghServer?.close();
 	});
-	afterEach(() => {
-		for (const dir of made.splice(0))
+	afterEach(async () => {
+		for (const dir of made.splice(0)) {
+			await waitUntil(
+				`the after-commit runs in ${dir} to end`,
+				() => {
+					const live = afterCommitRunsIn(dir);
+					if (live.length > 0)
+						throw new Error(`pid ${live.join(", ")} still runs`);
+					return true;
+				},
+				{ timeoutMs: AFTER_COMMIT_SETTLE_MS },
+			);
 			fs.rmSync(dir, { recursive: true, force: true });
+		}
 	});
 }
 
