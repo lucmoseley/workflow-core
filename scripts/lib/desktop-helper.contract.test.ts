@@ -27,7 +27,7 @@ import {
 
 type Reply = Record<string, unknown>;
 interface Answers {
-	dpi: { unaware: Reply; aware: Reply };
+	dpi: { unaware: Reply; aware: Reply; afterSet: Reply };
 	capture: { unaware: Reply; aware: Reply };
 	facts: Reply;
 	refused: { terminal?: Reply; runDialog?: Reply; addressBar?: Reply };
@@ -48,14 +48,25 @@ const CASES: { name: string; check: (a: Answers) => void }[] = [
 		},
 	},
 	{
-		name: "a DPI-aware capture is larger than the unaware crop on both sides",
-		check({ capture }) {
-			expect(Number(capture.aware.width)).toBeGreaterThan(
-				Number(capture.unaware.width),
-			);
-			expect(Number(capture.aware.height)).toBeGreaterThan(
-				Number(capture.unaware.height),
-			);
+		name: "a later request still runs per-monitor-v2 once it is set",
+		check({ dpi }) {
+			expect(dpi.afterSet.awareness).toBe("per-monitor-v2");
+		},
+	},
+	{
+		name: "a DPI-aware capture is larger than an unaware start's crop, and equal to an aware start's",
+		check({ dpi, capture }) {
+			const { aware, unaware } = capture;
+			if (dpi.unaware.awareness === "unaware") {
+				expect(Number(aware.width)).toBeGreaterThan(Number(unaware.width));
+				expect(Number(aware.height)).toBeGreaterThan(Number(unaware.height));
+			} else {
+				expect(dpi.unaware.awareness).toBe("per-monitor");
+				expect([aware.width, aware.height]).toEqual([
+					unaware.width,
+					unaware.height,
+				]);
+			}
 		},
 	},
 	{
@@ -102,6 +113,7 @@ async function answersFrom(ex: Executor): Promise<Answers> {
 		const dpiUnaware = await call({ op: "dpi" });
 		const dpiAware = await call({ op: "dpi", set: true });
 		const captureAware = await call({ op: "capture", hwnd: "desktop" });
+		const dpiAfterSet = await call({ op: "dpi" });
 		const windows = (await call({ op: "windows" })).windows as Reply[];
 		const first = windows.find((w) => w.process);
 		const terminal = windows.find((w) => w.process === "WindowsTerminal.exe");
@@ -122,7 +134,7 @@ async function answersFrom(ex: Executor): Promise<Answers> {
 				});
 		}
 		return {
-			dpi: { unaware: dpiUnaware, aware: dpiAware },
+			dpi: { unaware: dpiUnaware, aware: dpiAware, afterSet: dpiAfterSet },
 			capture: { unaware: captureUnaware, aware: captureAware },
 			facts: first ? await call({ op: "facts", hwnd: first.hwnd }) : {},
 			refused,
@@ -139,7 +151,11 @@ afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 describe("the recorded executor", () => {
 	itNamesItsRecorder(recorded, "desktop-helper");
 	const answers: Answers = {
-		dpi: { unaware: r.dpiUnaware ?? {}, aware: r.dpiAware ?? {} },
+		dpi: {
+			unaware: r.dpiUnaware ?? {},
+			aware: r.dpiAware ?? {},
+			afterSet: r.dpiAfterSet ?? {},
+		},
 		capture: { unaware: r.captureUnaware ?? {}, aware: r.captureAware ?? {} },
 		facts: r.terminal ?? {},
 		refused: {
@@ -185,6 +201,20 @@ describe("the in-process fake executor", () => {
 	const got: { answers?: Answers } = {};
 	beforeAll(async () => {
 		got.answers = await answersFrom(fakeDesktopExecutor(SCENARIO).executor);
+	});
+	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
+});
+
+describe("the in-process fake executor, on a host that starts per-monitor aware", () => {
+	const got: { answers?: Answers } = {};
+	beforeAll(async () => {
+		got.answers = await answersFrom(
+			fakeDesktopExecutor({
+				...SCENARIO,
+				dpiUnaware: { awareness: "per-monitor" },
+				captureUnaware: SCENARIO.captureAware,
+			}).executor,
+		);
 	});
 	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
 });
