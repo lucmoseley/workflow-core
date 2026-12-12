@@ -629,6 +629,25 @@ describe("where it looks", () => {
 		expect(refusal("./capped.sh & ./capped.sh")).toContain("two caps add up");
 	});
 
+	it("reads an eval or shell string through the variable that holds it (#7754)", () => {
+		expect(refusal(`X='yes >/dev/null &'; eval "$X"`)).toBe(
+			refused8('yes >/dev/null & (in eval "…")'),
+		);
+		expect(refusal(`S='yes &'; bash -c "$S"`)).toContain(G);
+		expect(refusal(`S='yes | head'; bash -c "$S"`)).toBeNull();
+	});
+
+	it.each([
+		"flock /l taskset -c 0 bash -c 'yes >/dev/null &'",
+		"flock /l systemd-run --user --scope -p CPUQuota=100% bash -c 'yes >/dev/null &'",
+		"nice flock /l taskset -c 0-1 bash -c 'yes & yes &'",
+	])(
+		"reads the cap a script wrapper runs before its script: %s (#7754)",
+		(command) => {
+			expect(refusal(command)).toBeNull();
+		},
+	);
+
 	it("reads eval's text past one leading `--`, and keeps a word it cannot read as written (#6790)", () => {
 		expect(refusal("eval -- yes")).toContain(G);
 		expect(refusal('eval yes "$CMD"')).toContain(G);
