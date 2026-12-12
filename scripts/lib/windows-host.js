@@ -38,6 +38,50 @@ function readWindowsBoots() {
 		.filter(Number.isFinite);
 }
 
+/**
+ * @param {number} since
+ * @returns {{ id: 41 | 142, at: number, detail: string }[]}
+ */
+function readKernelPowerResets(since) {
+	const res = spawnRaw(
+		wevtutilBin(),
+		[
+			"qe",
+			"System",
+			`/q:*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=41 or EventID=142) and TimeCreated[@SystemTime>='${new Date(since).toISOString()}']]]`,
+			"/f:xml",
+		],
+		{
+			timeout: WINDOWS_READ_TIMEOUT_MS,
+			killSignal: "SIGKILL",
+			stdio: ["ignore", "pipe", "pipe"],
+		},
+	);
+	if (res.error) throw new Error(`wevtutil: ${res.error.message}`);
+	if (res.status !== 0)
+		throw new Error(`wevtutil exited ${res.status}: ${res.stderr.trim()}`);
+	/** @type {{ id: 41 | 142, at: number, detail: string }[]} */
+	const events = [];
+	for (const ev of res.stdout.split("</Event>")) {
+		const id = Number(/<EventID>(\d+)<\/EventID>/.exec(ev)?.[1]);
+		const at = Date.parse(/SystemTime='([^']+)'/.exec(ev)?.[1] ?? "");
+		if (Number.isNaN(at)) continue;
+		if (id === 41)
+			events.push({
+				id,
+				at,
+				detail: `BugcheckCode ${/Name='BugcheckCode'>([^<]*)</.exec(ev)?.[1] ?? "unread"}`,
+			});
+		if (id === 142)
+			events.push({
+				id,
+				at,
+				detail: `ResetReasonMask ${/Name='ResetReasonMask'>([^<]*)</.exec(ev)?.[1] ?? "unread"}`,
+			});
+	}
+	return events;
+}
+
 const schtasksBin = () =>
 	process.env.WFC_SCHTASKS || "/mnt/c/Windows/System32/schtasks.exe";
 
@@ -58,6 +102,7 @@ function toWin(p) {
 module.exports = {
 	CHROME_EXE,
 	powershellBin,
+	readKernelPowerResets,
 	readWindowsBoots,
 	runTask,
 	toWin,
