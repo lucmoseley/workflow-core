@@ -73,21 +73,36 @@ describe("walkGit — a shell an unsplit bash -c script launches reads the varia
 	);
 
 	it.each([
-		`env D=${WORKTREE} bash -c 'D=/z; bash -c "cd ${SHARED}; cd \\"\\$D\\"; git push"'`,
-		`bash -c $'export D=${WORKTREE}; bash -c \\'D=/z; bash -c "cd ${SHARED}; cd \\\\$D; git push"\\''`,
-		`bash -c $'export D=${WORKTREE}; set -k; bash -c \\'cd ${SHARED}; cd "$D"; git push\\' D=/z'`,
-		`bash -c $'export D=${WORKTREE}; D=/z export D; cd ${SHARED}; cd "$D"; git push'`,
-		`bash -c $'export D=${WORKTREE}; D[0]=/z; cd ${SHARED}; cd "$D"; git push'`,
+		[
+			`env D=${WORKTREE} bash -c 'D=/z; bash -c "cd ${SHARED}; cd \\"\\$D\\"; git push"'`,
+			0,
+		],
+		[
+			`bash -c $'export D=${WORKTREE}; bash -c \\'D=/z; bash -c "cd ${SHARED}; cd \\\\$D; git push"\\''`,
+			0,
+		],
+		[
+			`bash -c $'export D=${WORKTREE}; set -k; bash -c \\'cd ${SHARED}; cd "$D"; git push\\' D=/z'`,
+			1,
+		],
+		[
+			`bash -c $'export D=${WORKTREE}; D=/z export D; cd ${SHARED}; cd "$D"; git push'`,
+			0,
+		],
+		[
+			`bash -c $'export D=${WORKTREE}; D[0]=/z; cd ${SHARED}; cd "$D"; git push'`,
+			1,
+		],
 	])(
-		"leaves the inner cd unresolved where a launcher between may have reset the name: %s",
-		(command) => {
+		"leaves the inner cd where it stood once a launcher between resets the name: %s",
+		(command, logged) => {
 			const run = walkGitWith(
 				command,
 				{ subs: ["push"], noun: "push", scope: "repo" },
 				{},
 			);
 			expect(run.calls[0]?.tree).toBe(SHARED);
-			expect(run.logged).toHaveLength(1);
+			expect(run.logged).toHaveLength(logged);
 		},
 	);
 });
@@ -219,17 +234,17 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 		[`${exportD} bash -c 'cd "$D"; git push; D=${SHARED}'`, WORKTREE],
 		[`${exportD} bash -c 'D=${SHARED} ${dashC}'`, WORKTREE],
 		[`${exportGitDir} bash -c 'GIT_DIR=/z; git push'`, "logged"],
-		[`${exportGitDir} bash -c 'unset GIT_DIR; git push'`, "logged"],
-		[`${exportGitDir} bash -c 'f() { unset GIT_DIR; }; git push'`, "logged"],
-		[`${exportGitDir} bash -c '(unset GIT_DIR); git push'`, "logged"],
-		[`${exportGitDir} bash -c 'unset GIT_DIR | cat; git push'`, "logged"],
+		[`${exportGitDir} bash -c 'unset GIT_DIR; git push'`, SHARED],
+		[`${exportGitDir} bash -c 'f() { unset GIT_DIR; }; git push'`, WORKTREE],
+		[`${exportGitDir} bash -c '(unset GIT_DIR); git push'`, WORKTREE],
+		[`${exportGitDir} bash -c 'unset GIT_DIR | cat; git push'`, WORKTREE],
 		[
 			`${exportGitDir} bash -c '(export -n GIT_DIR); bash -c "git push"'`,
-			"logged",
+			WORKTREE,
 		],
 		[
 			`export D=/q; bash -c 'D=${WORKTREE}; env GIT_DIR=$D/.git bash -c "git push"'`,
-			"logged",
+			WORKTREE,
 		],
 	])(
 		"reads a launched script's names as that script holds them: %s",
@@ -245,7 +260,7 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 		],
 		[`${exportD} bash -c 'while ${dashC}; do D=${SHARED}; done'`, "logged"],
 		[`${exportD} bash -c 'f() { ${dashC}; }; D=${SHARED}; f'`, "logged"],
-		[`${exportD} bash -c 'D=${SHARED} GIT_DIR=$D/.git git push'`, "logged"],
+		[`${exportD} bash -c 'D=${SHARED} GIT_DIR=$D/.git git push'`, SHARED],
 		[
 			`${exportD} bash -c 'D=${SHARED} bash -c "git -C \\"\\$D\\" push"'`,
 			SHARED,
