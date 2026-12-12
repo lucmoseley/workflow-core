@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-const fs = require("node:fs");
-const path = require("node:path");
 const { logError } = require("./lib/arbiter-core.js");
 const { spawnRaw } = require("./lib/child-spawn.js");
 const { readEnvironVar } = require("./lib/proc-environ.js");
 const { procRoot } = require("./lib/proc-root.mts");
-const { readProcTable } = require("./lib/proc-table.js");
+const { readCgroup, readProcTable } = require("./lib/proc-table.js");
 const {
 	OUTLIVES_KEY,
 	adoptedLine,
@@ -27,28 +25,6 @@ const {
 } = require("./lib/systemd-bins.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { fromEnv } = require("./lib/session-id.js");
-
-/**
- * @param {string} proc
- * @param {number} pid
- * @returns {string|null}
- */
-function readCgroup(proc, pid) {
-	try {
-		const text = fs.readFileSync(
-			path.join(proc, String(pid), "cgroup"),
-			"utf8",
-		);
-		for (const line of text.split("\n")) {
-			const fields = line.split(":", 3);
-			if (fields.length === 3 && fields[0] === "0" && fields[1] === "")
-				return line.slice(3);
-		}
-		return null;
-	} catch {
-		return null;
-	}
-}
 
 /**
  * @param {string} cmd @param {string[]} args

@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeProcRoot, type ProcSpec, USER_HZ } from "./lib/proc-fake.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-import { watcherArgv } from "./lib/session-scope.js";
+import { unitOf, watcherArgv } from "./lib/session-scope.js";
 
 const SCRIPT = path.join(__dirname, "check-orphan-wait-loops.js");
 
@@ -261,6 +261,56 @@ describe("check-orphan-wait-loops", () => {
 		it("is reported once its leader's pid is reused", () => {
 			proc(Leader, { ppid: 900, argv: "claude bg-spare", ageS: 60 });
 			watcher(startOf(LeaderAgeS));
+
+			expect(json().orphans.map((o) => o.pid)).toEqual([4242]);
+		});
+	});
+
+	describe("a loop a live session detached, still in its scope (#7860)", () => {
+		const Leader = 660_083;
+		const LeaderAgeS = 3600;
+		const startOf = (ageS: number) =>
+			Math.round((fixture.uptime - ageS) * USER_HZ);
+
+		function detached(cgroup: string) {
+			proc(223, { argv: "/usr/lib/systemd/systemd --user" });
+			proc(4242, { ppid: 223 });
+			fs.writeFileSync(path.join(root, "4242", "cgroup"), `0::${cgroup}\n`);
+		}
+
+		const scopeOf = (start: number) =>
+			`/user.slice/user-1000.slice/user@1000.service/wfc.slice/wfc-sessions.slice/${unitOf(Leader, start)}`;
+
+		it("is not reported while its leader lives", () => {
+			proc(Leader, { ppid: 900, argv: "claude bg-spare", ageS: LeaderAgeS });
+			detached(scopeOf(startOf(LeaderAgeS)));
+
+			expect(json().orphanCount).toBe(0);
+		});
+
+		it("is reported once its leader is gone", () => {
+			detached(scopeOf(startOf(LeaderAgeS)));
+
+			expect(json().orphans.map((o) => o.pid)).toEqual([4242]);
+		});
+
+		it("is reported once its leader is a zombie", () => {
+			proc(Leader, { ppid: 900, state: "Z", ageS: LeaderAgeS });
+			detached(scopeOf(startOf(LeaderAgeS)));
+
+			expect(json().orphans.map((o) => o.pid)).toEqual([4242]);
+		});
+
+		it("is reported once its leader's pid is reused", () => {
+			proc(Leader, { ppid: 900, argv: "claude bg-spare", ageS: 60 });
+			detached(scopeOf(startOf(LeaderAgeS)));
+
+			expect(json().orphans.map((o) => o.pid)).toEqual([4242]);
+		});
+
+		it("is reported in a cgroup that is no session scope", () => {
+			proc(Leader, { ppid: 900, argv: "claude bg-spare", ageS: LeaderAgeS });
+			detached("/user.slice/user-1000.slice/user@1000.service/init.scope");
 
 			expect(json().orphans.map((o) => o.pid)).toEqual([4242]);
 		});

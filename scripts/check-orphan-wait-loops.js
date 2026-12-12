@@ -7,12 +7,13 @@ const { describeAge, MINUTE_MS } = require("./lib/age-text.js");
 const {
 	ageSeconds,
 	ownTree,
+	readCgroup,
 	readProcTable,
 	readUptime,
 } = require("./lib/proc-table.js");
 const { procRoot } = require("./lib/proc-root.mts");
 const { scriptPath } = require("./lib/script-path.js");
-const { parseWatcherArgv } = require("./lib/session-scope.js");
+const { parseUnitOf, parseWatcherArgv } = require("./lib/session-scope.js");
 
 // guess, lucmoseley/mantahostels#2012
 const ORPHAN_AFTER_MINUTES = 30;
@@ -40,15 +41,21 @@ function shorten(argv) {
 }
 
 /**
- * @param {import("./lib/proc-table.js").Proc} proc
+ * @param {{ pid: number, startTicks: number }|null} leader
  * @param {Map<number, import("./lib/proc-table.js").Proc>} table
  */
-function isLiveLeaderWatcher(proc, table) {
-	const leader = parseWatcherArgv(proc.argv);
-	return (
-		leader !== null && table.get(leader.pid)?.startTicks === leader.startTicks
-	);
-}
+const isLiveLeader = (leader, table) =>
+	leader !== null && table.get(leader.pid)?.startTicks === leader.startTicks;
+
+// #7860
+/**
+ * @param {import("./lib/proc-table.js").Proc} proc
+ * @param {Map<number, import("./lib/proc-table.js").Proc>} table
+ * @param {string} root
+ */
+const belongsToLiveSession = (proc, table, root) =>
+	isLiveLeader(parseWatcherArgv(proc.argv), table) ||
+	isLiveLeader(parseUnitOf(readCgroup(root, proc.pid)), table);
 
 /**
  * @typedef {{ pid: number, ageMinutes: number, argv: string, kill: string }} Orphan
@@ -57,9 +64,9 @@ function isLiveLeaderWatcher(proc, table) {
 /**
  * @param {Map<number, import("./lib/proc-table.js").Proc>} table
  * @param {Set<number>} mine
- * @param {{ bootAgo: number, minutes: number }} at
+ * @param {{ bootAgo: number, minutes: number, root: string }} at
  */
-function findOrphans(table, mine, { bootAgo, minutes }) {
+function findOrphans(table, mine, { bootAgo, minutes, root }) {
 	/** @type {Orphan[]} */
 	const orphans = [];
 	let young = 0;
@@ -69,7 +76,7 @@ function findOrphans(table, mine, { bootAgo, minutes }) {
 		if (!isInit(proc.ppid, table.get(proc.ppid)?.argv[0])) continue;
 		const argv = proc.argv.join(" ");
 		if (!isWaitLoop(argv)) continue;
-		if (isLiveLeaderWatcher(proc, table)) continue;
+		if (belongsToLiveSession(proc, table, root)) continue;
 		const ageMinutes = ageSeconds(proc, bootAgo) / 60;
 		if (ageMinutes < minutes) {
 			young++;
@@ -155,7 +162,11 @@ runCheck({
 		const bootAgo = /** @type {number} */ (uptime);
 
 		const mine = ownTree(table);
-		const { orphans, young } = findOrphans(table, mine, { bootAgo, minutes });
+		const { orphans, young } = findOrphans(table, mine, {
+			bootAgo,
+			minutes,
+			root,
+		});
 
 		const listed = orphans.slice(0, MAX_LISTED);
 		const hidden = orphans.length - listed.length;
