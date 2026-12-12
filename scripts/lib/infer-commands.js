@@ -38,7 +38,8 @@ const {
 	wordOf,
 	writtenCommands,
 } = require("./shell-tokens.js");
-const { HEREDOC_OPERATORS, PARALLEL_NAMES } = require("./shell-words.js");
+const { HEREDOC_OPERATORS } = require("./redirect-operators.mts");
+const { PARALLEL_NAMES } = require("./shell-words.js");
 const { escapeRe } = require("./regex-group.mts");
 const { writeFd } = require("./write-fd.js");
 

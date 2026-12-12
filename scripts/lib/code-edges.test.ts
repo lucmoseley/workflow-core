@@ -939,7 +939,7 @@ describe("a shell script's loads", () => {
 		],
 		["a variable the walk cannot read", 'node "$UNSET/x.js"\n'],
 		[
-			"a load past a refused here-string, which opens no heredoc",
+			"the row above past a refused here-string, which opens no heredoc (#7779)",
 			'cat <<<(x)\nnode "$UNSET/x.js"\n',
 		],
 		["a path built off an argument", 'node "$1/x.js"\n'],

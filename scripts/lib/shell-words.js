@@ -5,6 +5,7 @@ const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup, escapeRe } = require("./regex-group.mts");
 const { parseAssignment, NAME } = require("./assignment-word.js");
+const { REDIRECT_OPERATORS } = require("./redirect-operators.mts");
 
 const QUOTED = "\x01QSTR\x01";
 
@@ -1316,37 +1317,6 @@ const SPACE = " \t\n\v\f\r";
 
 const WORD_START_AFTER = `${SPACE};&|()`;
 
-const REDIRECT_OPERATOR_KINDS = /** @type {const} */ ({
-	"&>>": "append",
-	"&>": "truncate",
-	">>": "append",
-	">|": "clobber",
-	">&": "descriptor-copy",
-	"<<<": "here-string",
-	"<<-": "heredoc",
-	"<<": "heredoc",
-	"<>": "read-write",
-	"<&": "descriptor-copy",
-	">": "truncate",
-	"<": "read",
-});
-
-/**
- * @typedef {keyof typeof REDIRECT_OPERATOR_KINDS} RedirectOperator
- * @typedef {Exclude<(typeof REDIRECT_OPERATOR_KINDS)[RedirectOperator], "descriptor-copy">} OperatorKind
- */
-
-const REDIRECT_OPERATORS = /** @type {RedirectOperator[]} */ (
-	Object.keys(REDIRECT_OPERATOR_KINDS)
-);
-
-/** @type {ReadonlySet<string>} */
-const HEREDOC_OPERATORS = new Set(
-	REDIRECT_OPERATORS.filter((op) => REDIRECT_OPERATOR_KINDS[op] === "heredoc"),
-);
-
-const REDIRECT_FD = `(?:[0-9]+|\\{${NAME}\\})`;
-
 /**
  * @template {string} T
  * @param {readonly T[]} table @param {string} text @param {number} at
@@ -1869,10 +1839,6 @@ module.exports = {
 	EXPANSION_PAIRS,
 	SPACE,
 	WORD_START_AFTER,
-	REDIRECT_OPERATORS,
-	REDIRECT_OPERATOR_KINDS,
-	HEREDOC_OPERATORS,
-	REDIRECT_FD,
 	redirectOperatorAt,
 	redirectStartIn,
 	operatorAt,

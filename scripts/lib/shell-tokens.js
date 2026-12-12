@@ -1,7 +1,7 @@
 const { decodeAnsiC } = require("./ansi-c.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { NAME: NAME_PATTERN } = require("./assignment-word.js");
-const { REDIRECT_OPERATORS } = require("./shell-words.js");
+const { REDIRECT_OPERATORS } = require("./redirect-operators.mts");
 
 /**
  * @typedef {{type: "word", value: string, raw: string, quoted: boolean,
@@ -29,7 +29,7 @@ function tokenise(src) {
 	return lexList(src, 0, false).tokens;
 }
 
-/** @param {string} src @param {number} i @param {string[]} list */
+/** @param {string} src @param {number} i @param {readonly string[]} list */
 const startsAt = (src, i, list) => list.find((s) => src.startsWith(s, i));
 
 /** @param {string} chars @param {string} src @param {number} i */

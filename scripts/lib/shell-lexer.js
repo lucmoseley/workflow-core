@@ -6,12 +6,12 @@ const {
 	EXTGLOB_SIGILS,
 	backtickEscapes,
 	isAssignment,
-	REDIRECT_FD,
 	redirectOperatorAt,
 	restoreSpans,
 	SPACE,
 	WORD_START_AFTER,
 } = require("./shell-words.js");
+const { REDIRECT_FD } = require("./redirect-operators.mts");
 const { NAME_CHAR, isName } = require("./assignment-word.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");

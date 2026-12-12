@@ -63,9 +63,6 @@ const {
 	NO_RUN_ENV,
 	clearsName,
 	PARALLEL_NAMES,
-	REDIRECT_OPERATORS,
-	REDIRECT_OPERATOR_KINDS,
-	REDIRECT_FD,
 	redirectOperatorAt,
 	redirectStartIn,
 	operatorAt,
@@ -73,6 +70,11 @@ const {
 	SPACE,
 	WORD_START_AFTER,
 } = require("./shell-words.js");
+const {
+	REDIRECT_FD,
+	REDIRECT_OPERATOR_KINDS,
+	REDIRECT_OPERATORS,
+} = require("./redirect-operators.mts");
 const {
 	NAME,
 	NAME_CHAR,
@@ -594,8 +596,8 @@ const isChainEnd = (joins, segIdx) =>
  */
 
 /**
- * @typedef {import("./shell-words.js").RedirectOperator} RedirectOperator
- * @typedef {import("./shell-words.js").OperatorKind} OperatorKind
+ * @typedef {import("./redirect-operators.mts").RedirectOperator} RedirectOperator
+ * @typedef {import("./redirect-operators.mts").OperatorKind} OperatorKind
  */
 
 /**

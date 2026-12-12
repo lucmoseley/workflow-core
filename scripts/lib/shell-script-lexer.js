@@ -2,7 +2,7 @@ const {
 	HEREDOC_OPERATORS,
 	REDIRECT_FD,
 	REDIRECT_OPERATORS,
-} = require("./shell-words.js");
+} = require("./redirect-operators.mts");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 
 /**
