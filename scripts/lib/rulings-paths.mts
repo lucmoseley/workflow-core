@@ -27,3 +27,6 @@ export const owedFile = (sessionId: string, root?: string): string =>
 
 export const mintedFile = (root?: string): string =>
 	path.join(owedStore(root), MINTED_FILE);
+
+export const STATEMENT_HINT =
+	"<his intent, as a short rule an agent can act on>";
