@@ -1,5 +1,20 @@
 const fs = require("node:fs");
+const path = require("node:path");
 const { relativeUnder } = require("./is-under.mts");
+
+const STATIC_IMPORT = /\b(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g;
+
+/**
+ * @param {string} file
+ * @param {string} source
+ * @returns {string[]}
+ */
+function esmImports(file, source) {
+	if (!file.endsWith(".mts")) return [];
+	return [...source.matchAll(STATIC_IMPORT)].flatMap(([, spec]) =>
+		spec ? [path.resolve(path.dirname(file), spec)].filter(fs.existsSync) : [],
+	);
+}
 
 /**
  * @param {string[]} entries
@@ -9,14 +24,17 @@ const { relativeUnder } = require("./is-under.mts");
 function loadedSources(entries, root) {
 	/** @type {Map<string, string>} */
 	const loaded = new Map();
-	/** @param {NodeJS.Module | undefined} mod */
-	const walk = (mod) => {
-		const rel = mod && relativeUnder(root, mod.filename);
-		if (!mod || !rel || loaded.has(rel) || rel.includes("node_modules")) return;
-		loaded.set(rel, fs.readFileSync(mod.filename, "utf8"));
-		for (const child of mod.children) walk(child);
+	/** @param {string} file */
+	const walk = (file) => {
+		const rel = relativeUnder(root, file);
+		if (!rel || loaded.has(rel) || rel.includes("node_modules")) return;
+		const source = fs.readFileSync(file, "utf8");
+		loaded.set(rel, source);
+		for (const child of require.cache[file]?.children ?? [])
+			walk(child.filename);
+		for (const imported of esmImports(file, source)) walk(imported);
 	};
-	for (const entry of entries) walk(require.cache[entry]);
+	for (const entry of entries) if (require.cache[entry]) walk(entry);
 	return loaded;
 }
 

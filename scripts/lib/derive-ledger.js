@@ -1,4 +1,4 @@
-// #6740
+const { isObject, isStrings } = require("./json-shape.mts");
 
 /**
  * @typedef {{ prefix: string } | { under: string } | { specs: string[], dir: string }} ListSpec
@@ -6,6 +6,20 @@
  *   lists: Map<string, ListSpec>, warnings: Set<string> }} Frame
  * @typedef {(spec: ListSpec) => (p: string) => boolean} ListFilter
  */
+
+/** @param {unknown} v @returns {ListSpec} */
+function listSpec(v) {
+	if (isObject(v)) {
+		const keys = Object.keys(v).sort().join(",");
+		if (keys === "prefix" && typeof v.prefix === "string")
+			return { prefix: v.prefix };
+		if (keys === "under" && typeof v.under === "string")
+			return { under: v.under };
+		if (keys === "dir,specs" && typeof v.dir === "string" && isStrings(v.specs))
+			return { specs: v.specs, dir: v.dir };
+	}
+	throw new Error(`a listing reads ${JSON.stringify(v)}`);
+}
 
 /** @returns {Frame} */
 const newFrame = () => ({
@@ -134,4 +148,11 @@ function traced(ledger, fn) {
 	};
 }
 
-module.exports = { TracedPaths, listTracked, newFrame, newLedger, traced };
+module.exports = {
+	TracedPaths,
+	listSpec,
+	listTracked,
+	newFrame,
+	newLedger,
+	traced,
+};

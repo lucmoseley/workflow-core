@@ -1,4 +1,3 @@
-// #6740
 const crypto = require("node:crypto");
 const { entryAt } = require("./list-entry.mts");
 const fs = require("node:fs");
@@ -7,7 +6,7 @@ const { pidAlive } = require("./arbiter-proc.js");
 const { sweepDeadAsides, writeFileAtomic } = require("./atomic-write.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { newFrame } = require("./derive-ledger.js");
+const { listSpec, newFrame } = require("./derive-ledger.js");
 const { GIT_TIMEOUT_MS, gitCommonDir } = require("./git.js");
 const { loadedSources } = require("./loaded-graph.js");
 const { coreRoot } = require("./script-path.js");
@@ -141,7 +140,11 @@ function decode(raw) {
 		const at = asText(depthsAt, `${t}'s depths`)
 			.split(",")
 			.filter(Boolean)
-			.map(Number);
+			.map((d) => {
+				const n = Number(d);
+				if (!Number.isInteger(n)) throw new Error(`${t}'s depth reads ${d}`);
+				return n;
+			});
 		const depthPaths = ids(depthIds, `${t}'s depth paths`);
 		if (depthPaths.length !== at.length)
 			throw new Error(`${t}'s depths do not pair with their paths`);
@@ -160,7 +163,9 @@ function decode(raw) {
 			),
 			lists: list(lists, `${t}'s listings`).map((l) => {
 				const [key, sha] = list(l, "a listing");
-				return [asText(key, "a listing key"), asText(sha, "a listing sha")];
+				const text = asText(key, "a listing key");
+				listSpec(JSON.parse(text));
+				return [text, asText(sha, "a listing sha")];
 			}),
 		});
 	}

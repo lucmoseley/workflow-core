@@ -378,6 +378,9 @@ describe("the injected rules still carry their operative clauses", () => {
 			.split("\n")
 			.filter((l) => l.startsWith("  "))
 			.map((l) => l.trim());
+		const checks = commands.slice(0, -2);
+		expect(checks.length).toBeLessThanOrEqual(1);
+		for (const c of checks) expect(c).toMatch(/\bcheck$/);
 		expect(commands.slice(-2)).toEqual([
 			"<the edited file's own checker>",
 			"node scripts/session-checkout.js land",
