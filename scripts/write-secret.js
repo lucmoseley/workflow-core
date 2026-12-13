@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { dataOrNull, readText } = require("./lib/file-read.js");
 const { pidAlive } = require("./lib/arbiter-proc.js");
-const { CHILD_TIMEOUT_MS, spawnOrThrow } = require("./lib/child-spawn.js");
+const { CHILD_TIMEOUT_MS, spawnRaw } = require("./lib/child-spawn.js");
 const { asidePid, writeFileAtomic } = require("./lib/atomic-write.js");
 const {
 	LOCK_WAIT_MS,
@@ -309,10 +309,17 @@ function mountAccessWhy(d) {
 	if (kind !== undefined)
 		return `lies on a ${kind} mount, whose server decides access whatever its mode shows`;
 	if (type !== NFS_SUPER_MAGIC) return null;
+	const unseen =
+		"lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows";
 	const marking = lsAclMarking();
 	if (marking === "unread")
-		return "lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows, and no trusted `ls` answered to show whether it carries one";
-	if (marking === "unmarked" || isAclUnmarked(d)) return null;
+		return `${unseen}, and no trusted \`ls\` answered to show whether it carries one`;
+	if (marking !== "nfs4")
+		return `${unseen}, and the trusted \`ls\` cannot show one`;
+	const lsAnswer = lsAclShown(d);
+	if (lsAnswer === "unread")
+		return `${unseen}, and the trusted \`ls\` could not read whether it carries one`;
+	if (lsAnswer === "unshown") return null;
 	return "carries an ACL on NFS, where an NFSv4 entry can grant another user access no mode bit shows";
 }
 
@@ -321,10 +328,13 @@ function mountAccessWhy(d) {
  * @returns {boolean}
  */
 function hasAcl(d) {
-	return lsAclMarking() !== "marks" || !isAclUnmarked(d);
+	const marking = lsAclMarking();
+	return (
+		(marking !== "posix" && marking !== "nfs4") || lsAclShown(d) !== "unshown"
+	);
 }
 
-/** @typedef {"marks" | "unmarked" | "unread"} AclMarking */
+/** @typedef {"nfs4" | "posix" | "none" | "unread"} AclMarking */
 
 /** @type {AclMarking | undefined} */
 let aclMarking;
@@ -349,11 +359,41 @@ function trustedLs() {
 function ls(...args) {
 	const bin = trustedLs();
 	if (bin === null) throw new Error("no root-owned ls at a fixed path");
-	return spawnOrThrow(bin, args, {
+	const r = spawnRaw(bin, args, {
 		env: { LC_ALL: "C" },
-		stdio: ["ignore", "pipe", "ignore"],
+		stdio: ["ignore", "pipe", "pipe"],
 		timeout: CHILD_TIMEOUT_MS,
 	});
+	if (r.error) throw r.error;
+	// coreutils 9.4-9.5 report an unread NFS ACL on stderr yet exit 0: https://github.com/coreutils/coreutils/blob/master/NEWS
+	if (r.status !== 0 || r.stderr !== "")
+		throw new Error(`ls ${args.join(" ")} failed: ${r.stderr}`);
+	return r.stdout;
+}
+
+// GNU `ls` reads `system.nfs4_acl` from coreutils 9.2: https://github.com/coreutils/gnulib/commit/b0604a8e134dbcc307c0ffdd5ebd3693e9de7081
+const GNU_NFS4_ACL_FLOOR = [9, 2];
+// uutils `ls` marks an ACL with `+` from 0.0.24: https://github.com/uutils/coreutils/pull/5816
+const UUTILS_ACL_FLOOR = [0, 0, 24];
+
+/**
+ * @param {string} banner
+ * @param {RegExp} pattern
+ * @returns {number[] | null}
+ */
+function parseBannerVersion(banner, pattern) {
+	const m = pattern.exec(banner);
+	return m === null ? null : m.slice(1).map(Number);
+}
+
+/**
+ * @param {number[]} v
+ * @param {number[]} floor
+ */
+function isVersionAtLeast(v, floor) {
+	for (const [i, f] of floor.entries())
+		if ((v[i] ?? 0) !== f) return (v[i] ?? 0) > f;
+	return true;
 }
 
 /** @returns {AclMarking} */
@@ -361,28 +401,39 @@ function lsAclMarking() {
 	if (aclMarking !== undefined) return aclMarking;
 	try {
 		const version = ls("--version");
-		const [, major, minor, patch] =
-			/^ls \(uutils coreutils\) (\d+)\.(\d+)\.(\d+)/.exec(version) ?? [];
-		aclMarking =
-			/^ls \(GNU coreutils\) /.test(version) ||
-			(patch !== undefined &&
-				(Number(major) > 0 || Number(minor) > 0 || Number(patch) >= 24))
-				? "marks"
-				: "unmarked";
+		const gnu = parseBannerVersion(
+			version,
+			/^ls \(GNU coreutils\) (\d+)\.(\d+)/,
+		);
+		const uutils = parseBannerVersion(
+			version,
+			/^ls \(uutils coreutils\) (\d+)\.(\d+)\.(\d+)/,
+		);
+		if (gnu !== null)
+			aclMarking = isVersionAtLeast(gnu, GNU_NFS4_ACL_FLOOR) ? "nfs4" : "posix";
+		// #7787
+		else if (uutils !== null && isVersionAtLeast(uutils, UUTILS_ACL_FLOOR))
+			aclMarking = "posix";
+		else aclMarking = "none";
 	} catch {
 		aclMarking = "unread";
 	}
 	return aclMarking;
 }
 
-/** @param {string} d */
-function isAclUnmarked(d) {
+/**
+ * @param {string} d
+ * @returns {"shown" | "unshown" | "unread"}
+ */
+function lsAclShown(d) {
+	let line;
 	try {
 		// uutils' `ls -L` read a link's own attributes until https://github.com/uutils/coreutils/pull/13368
-		return /^d[-rwxsStT]{9}\.? /.test(ls("-ld", "--", fs.realpathSync(d)));
+		line = ls("-ld", "--", fs.realpathSync(d));
 	} catch {
-		return false;
+		return "unread";
 	}
+	return /^d[-rwxsStT]{9}\.? /.test(line) ? "unshown" : "shown";
 }
 
 /** @returns {import("./lib/private-group.js").UserDb} */
