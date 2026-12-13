@@ -18,6 +18,7 @@ const {
 const { gitReader, spawnGitSync, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 const { MANIFEST_REL } = require("./lib/guard-cores.js");
+const { relativeUnder } = require("./lib/is-under.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 /** @typedef {{ kind: string, name: string, what: string }} Weakening */
@@ -185,7 +186,7 @@ function modulesOff(ctx, { before, after }) {
 	];
 }
 
-/** @typedef {{ event: string, name: string, core: string, tools: string }} ManifestRow */
+/** @typedef {{ event: string, name: string, core: string, tools: string, filter: string }} ManifestRow */
 
 /**
  * @param {Ctx} ctx
@@ -204,6 +205,7 @@ function manifestRows(ctx, text, side) {
 							name: r.name,
 							core: String(r.core ?? ""),
 							tools: String(r.tools ?? ""),
+							filter: JSON.stringify(r.if ?? null),
 						},
 					]
 				: [],
@@ -230,23 +232,29 @@ function coresDropped(ctx, { before, after }, changes) {
 	/** @param {string} core */
 	const renamedCore = (core) => {
 		const to = movedTo.get(path.posix.join(coreDir, core));
-		return to !== undefined && path.posix.dirname(to) === coreDir
-			? path.posix.basename(to)
-			: core;
+		return (to === undefined ? null : relativeUnder(coreDir, to)) ?? core;
 	};
 	/** @param {{ event: string, name: string }} r */
 	const key = (r) => `${r.event}\0${r.name}`;
 	/** @param {ManifestRow} r @param {string} core */
-	const slot = (r, core) => `${r.event}\0${r.tools}\0${core}`;
+	const runsKey = (r, core) => `${r.event}\0${r.tools}\0${r.filter}\0${core}`;
 	const wasKeys = new Set(was.map(key));
 	const nowKeys = new Set(now.map(key));
-	const added = new Set(
-		now.filter((r) => !wasKeys.has(key(r))).map((r) => slot(r, r.core)),
-	);
+	/** @type {Map<string, number>} */
+	const unpaired = new Map();
+	for (const row of now.filter((r) => !wasKeys.has(key(r)))) {
+		const k = runsKey(row, row.core);
+		unpaired.set(k, (unpaired.get(k) ?? 0) + 1);
+	}
+	/** @param {ManifestRow} r */
+	const pairsWithAdded = (r) => {
+		const k = runsKey(r, renamedCore(r.core));
+		const n = unpaired.get(k) ?? 0;
+		if (n > 0) unpaired.set(k, n - 1);
+		return n > 0;
+	};
 	return was
-		.filter(
-			(r) => !nowKeys.has(key(r)) && !added.has(slot(r, renamedCore(r.core))),
-		)
+		.filter((r) => !nowKeys.has(key(r)) && !pairsWithAdded(r))
 		.map((r) => ({
 			kind: "GUARD-GONE",
 			name: r.name,
