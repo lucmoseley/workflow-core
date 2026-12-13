@@ -7,7 +7,13 @@ import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
 import { readLedger } from "./lib/delegated-decision.js";
 import { readText } from "./lib/file-read.js";
-import { ghApiSlurp, ghIssueListAll, ghJson, parseErrLine } from "./lib/gh.js";
+import {
+	ghApiSlurp,
+	ghIssueListAll,
+	ghJson,
+	parseErrLine,
+	SEARCH_CAP,
+} from "./lib/gh.js";
 import { repoRoot } from "./lib/git.js";
 import { hostRoot, worktreeRoot } from "./lib/host-root.js";
 import { parseIssueNumber } from "./lib/issue-number.js";
@@ -93,14 +99,62 @@ const SPEC = {
 
 const io = scriptIo("rulings-backfill");
 
-function readComments(repo: string, n: number): Comment[] {
+// GraphQL first must be 1-100: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
+const COMMENTS_PAGE = 100;
+// guess, #7738: keeps each answer to a few MB on a tracker of long comments
+const ISSUES_PER_QUERY = 25;
+
+const toComment = (
+	c: Record<string, unknown>,
+	url: unknown,
+	login: unknown,
+) => ({
+	url: stringOrEmpty(url),
+	author: stringOrEmpty(login),
+	body: stringOrEmpty(c.body),
+});
+
+function restComments(repo: string, n: number): Comment[] {
 	return objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).map(
-		(c) => ({
-			url: stringOrEmpty(c.html_url),
-			author: stringOrEmpty(asObject(c.user)?.login),
-			body: stringOrEmpty(c.body),
-		}),
+		(c) => toComment(c, c.html_url, asObject(c.user)?.login),
 	);
+}
+
+function commentsQuery(repo: string, numbers: readonly number[]): string {
+	const [owner, name] = repo.split("/");
+	const issues = numbers.map(
+		(n) =>
+			`n${n}: issue(number: ${n}) { comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { url body author { login } } } }`,
+	);
+	return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${issues.join(" ")} } }`;
+}
+
+function readComments(
+	repo: string,
+	numbers: readonly number[],
+): Map<number, Comment[]> {
+	const got = new Map<number, Comment[]>();
+	for (let i = 0; i < numbers.length; i += ISSUES_PER_QUERY) {
+		const chunk = numbers.slice(i, i + ISSUES_PER_QUERY);
+		const answer = asObject(
+			ghJson(["api", "graphql", "-f", `query=${commentsQuery(repo, chunk)}`]),
+		);
+		const repoNode = asObject(asObject(answer?.data)?.repository);
+		for (const n of chunk) {
+			const comments = asObject(asObject(repoNode?.[`n${n}`])?.comments);
+			if (!comments || asObject(comments.pageInfo)?.hasNextPage !== false) {
+				got.set(n, restComments(repo, n));
+				continue;
+			}
+			got.set(
+				n,
+				objectsIn(comments.nodes).map((c) =>
+					toComment(c, c.url, asObject(c.author)?.login),
+				),
+			);
+		}
+	}
+	return got;
 }
 
 function closedIssues(
@@ -161,9 +215,19 @@ function rangeOf(flags: Flags) {
 function candidates(flags: Flags): number {
 	const { since, until, limit } = rangeOf(flags);
 	const repo = io.trackerOrFail();
-	const swept = sweepOrder(closedIssues(repo, since, until), limit);
+	const closed = closedIssues(repo, since, until);
+	if (closed.length >= SEARCH_CAP)
+		io.fail(
+			`refused: ${closed.length} closed issues in the range reach search's ${SEARCH_CAP}-result cap, so some were not listed. Sweep a narrower range with --until, then the next range on.`,
+			2,
+		);
+	const swept = sweepOrder(closed, limit);
+	const comments = readComments(
+		repo,
+		swept.issues.map((i) => i.number),
+	);
 	for (const { number } of swept.issues)
-		for (const c of issueCandidates(repo, number, readComments(repo, number)))
+		for (const c of issueCandidates(repo, number, comments.get(number) ?? []))
 			io.out(`${JSON.stringify(c)}\n`);
 	const host = hostRoot();
 	const ledger = ledgerInRange(
