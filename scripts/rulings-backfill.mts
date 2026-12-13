@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./lib/atomic-write.js";
+import { orFallback } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
@@ -179,17 +180,25 @@ function closedIssues(
 	}));
 }
 
-function commentBody(l: LedgerLine): string | null {
+const readCommentBody = (repo: string, id: string) =>
+	stringOrEmpty(
+		asObject(ghJson(["api", `repos/${repo}/issues/comments/${id}`]))?.body,
+	);
+
+function commentBody(l: LedgerLine, tracker: string): string | null {
 	const id = commentIdOf(stringOrEmpty(l.comment));
 	if (!id) {
 		io.warn(`${l.comment} names no comment, so its body was not read.`);
 		return null;
 	}
 	try {
-		return stringOrEmpty(
-			asObject(ghJson(["api", `repos/${l.repo}/issues/comments/${id}`]))?.body,
-		);
+		return readCommentBody(l.repo, id);
 	} catch (e) {
+		const moved =
+			l.repo === tracker
+				? null
+				: orFallback(() => readCommentBody(tracker, id), null);
+		if (moved !== null) return moved;
 		io.warn(`${l.comment} was not read (${parseErrLine(e)}).`);
 		return null;
 	}
@@ -236,7 +245,7 @@ function candidates(flags: Flags): number {
 		until,
 	);
 	for (const l of ledger)
-		io.out(`${JSON.stringify(ledgerCandidate(l, commentBody(l)))}\n`);
+		io.out(`${JSON.stringify(ledgerCandidate(l, commentBody(l, repo)))}\n`);
 	const issuesMark = swept.mark ?? since;
 	io.warn(
 		`read ${swept.issues.length} closed issues back to ${issuesMark} and ${ledger.length} ledger lines back to ${since}${until ? `, up to ${until}` : ""}. Once drafted, apply with --issues-mark ${issuesMark} --ledger-mark ${since}, or complete where the sweep reached the source's start.`,
