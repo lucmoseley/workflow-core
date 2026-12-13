@@ -608,6 +608,24 @@ describe("unwrap (mantahostels#2511, mantahostels#2524, mantahostels#2552)", () 
 		},
 	);
 
+	it.each([
+		["bash scripts/bg-run.sh run n a b", ["a", "b"]],
+		["sh ./scripts/bg-run.sh run n npm test", ["npm", "test"]],
+	])(
+		"strips the shell head of %s as the bare launch (#7809)",
+		(command, words) => {
+			expect(strip(command).words).toEqual(words);
+		},
+	);
+
+	it.each([
+		"bash scripts/bg-run.sh status n",
+		"bash scripts/bg-run.sh run n",
+		"bash scripts/bg-run.sh wait n",
+	])("leaves %s standing (#7809)", (command) => {
+		expect(strip(command).words).toEqual(command.split(" "));
+	});
+
 	it("splits env -S's string, not skipping it", () => {
 		expect(strip(`env -S 'FOO=1 npm run test'`)).toEqual(
 			buildUnwrapped({
