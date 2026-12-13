@@ -26,7 +26,7 @@ type Judged =
 	| (Named & { readonly eligible: true })
 	| (Named & { readonly eligible: false; readonly why: string });
 
-export interface Tree {
+interface Tree {
 	readonly isFile: (rel: string) => boolean;
 	readonly isReached: (rel: string) => boolean;
 }
@@ -157,7 +157,7 @@ export function gateLines(ticket: number): string {
 	].join("\n");
 }
 
-export interface RefState {
+interface RefState {
 	readonly queuedSha: string | null;
 	readonly droppedSha: string | null;
 	readonly lastEvent: {

@@ -4,10 +4,12 @@ import {
 	implementTickets,
 	isDroppedBranchOf,
 	pickReport,
-	type RefState,
+	type Reading,
 	statusReport,
 	threadMessage,
 } from "./duet-dispatch.mts";
+
+type RefState = Extract<Reading, { ok: true }>["state"];
 
 const buildTicket = (body: string, number = 7830) => ({
 	number,
