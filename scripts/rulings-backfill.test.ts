@@ -8,15 +8,12 @@ import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	backfillPlan,
-	buildBatch,
 	checkDrafts,
 	type DraftRow,
 	issueCandidates,
 	ledgerInRange,
 	readDrafts,
-	renderBatch,
 	sweepOrder,
-	verdictFaults,
 } from "./lib/rulings-backfill.mts";
 import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 
@@ -173,7 +170,7 @@ describe("readDrafts and checkDrafts", () => {
 		{
 			name: "a delegated draft with newKeys",
 			row: delegated({ newKeys: { x: ["y"] } }),
-			fault: "carries no unsureClass or newKeys",
+			fault: "carries no newKeys",
 		},
 	])("refuses $name", ({ row, fault }) => {
 		const r = readDrafts(jsonl([row]));
@@ -202,154 +199,16 @@ describe("readDrafts and checkDrafts", () => {
 	});
 });
 
-describe("why a ruling is put to the founder", () => {
-	it.each([
-		{ row: ruling(), want: [["spot-check"]] },
-		{ row: ruling({ wordsKind: "founder-prose" }), want: [["prose"]] },
-		{ row: ruling({ unsureClass: true }), want: [["unsure class"]] },
-		{
-			row: ruling({ keys: ["k"], newKeys: { k: ["s"] } }),
-			want: [["new key"]],
-		},
-		{
-			row: ruling({
-				wordsKind: "founder-prose",
-				unsureClass: true,
-				keys: ["k"],
-				newKeys: { k: ["s"] },
-			}),
-			want: [["prose", "unsure class", "new key"]],
-		},
-		{ row: delegated(), want: [] },
-	])("$want", ({ row, want }) => {
-		expect(buildBatch("", rowsOf([row]), 1).items.map((i) => i.why)).toEqual(
-			want,
-		);
-	});
-});
-
-describe("drawing the batch", () => {
-	const pickBatch = (rows: readonly DraftRow[], seed: number) =>
-		buildBatch("", rows, seed).items;
-
-	it("draws the same spot-checks from the same seed", () => {
-		const rows = rowsOf(
-			Array.from({ length: 50 }, (_, i) => ruling({ statement: `s ${i}` })),
-		);
-		const a = pickBatch(rows, 7);
-		expect(a).toHaveLength(5);
-		expect(pickBatch(rows, 7)).toEqual(a);
-	});
-
-	const plain = (n: number, key: string) =>
-		Array.from({ length: n }, (_, i) =>
-			ruling({ statement: `${key} ${i}`, keys: key ? [key] : [] }),
-		);
-
-	it.each([
-		{ plainCount: 0, spot: 0 },
-		{ plainCount: 1, spot: 1 },
-		{ plainCount: 10, spot: 1 },
-		{ plainCount: 11, spot: 2 },
-		{ plainCount: 25, spot: 3 },
-	])(
-		"spot-checks ceil($plainCount / 10) unflagged rulings",
-		({ plainCount, spot }) => {
-			const rows = rowsOf([...plain(plainCount, ""), delegated()]);
-			const items = pickBatch(rows, 3);
-			expect(items.filter((i) => i.why.includes("spot-check"))).toHaveLength(
-				spot,
-			);
-		},
-	);
-
-	it("holds every flagged ruling, never a delegated one, grouped by first key with no key last", () => {
-		const rows = rowsOf([
-			ruling({ statement: "bare", wordsKind: "founder-prose" }),
-			ruling({ statement: "v", keys: ["voice"], unsureClass: true }),
+it("backfillPlan writes every draft as drafted, with each new key and the watermark", () => {
+	const { rows } = readDrafts(
+		jsonl([
+			ruling({ statement: "a", keys: ["k"], newKeys: { k: ["s"] } }),
 			delegated(),
-			ruling({
-				statement: "c",
-				keys: ["cost"],
-				newKeys: { cost: ["price"] },
-			}),
-		]);
-		const items = pickBatch(rows, 1);
-		expect(items).toEqual([
-			{ item: 1, line: 4, why: ["new key"] },
-			{ item: 2, line: 2, why: ["unsure class"] },
-			{ item: 3, line: 1, why: ["prose"] },
-		]);
-		const md = renderBatch(rows, items);
-		expect(md.indexOf("## cost")).toBeLessThan(md.indexOf("## voice"));
-		expect(md.indexOf("## voice")).toBeLessThan(md.indexOf("## no key"));
-		expect(md).toContain("1. c\n");
-		expect(md).toContain("(new: cost = price)");
-		expect(md).toContain("picked: new key");
-	});
-});
-
-describe("verdictFaults", () => {
-	const batch = {
-		digest: "",
-		seed: 1,
-		items: [
-			{ item: 1, line: 1, why: ["prose"] },
-			{ item: 2, line: 2, why: ["spot-check"] },
-		],
-	};
-	it.each([
-		{ errors: [], confirmed: [1], full: false, faults: [] },
-		{ errors: [2], confirmed: [], full: true, faults: [] },
-		{ errors: [1, 2], confirmed: [], full: true, faults: [] },
-		{
-			errors: [1],
-			confirmed: [],
-			full: false,
-			faults: ["item 1 is flagged, not a spot-check"],
-		},
-		{
-			errors: [],
-			confirmed: [2],
-			full: false,
-			faults: ["item 2 is a spot-check"],
-		},
-		{
-			errors: [],
-			confirmed: [9],
-			full: false,
-			faults: ["item 9 is not in the batch"],
-		},
-	])(
-		"errors $errors, confirmed $confirmed",
-		({ errors, confirmed, full, faults }) => {
-			const v = verdictFaults(batch, errors, confirmed);
-			expect(v.fullReview).toBe(full);
-			expect(v.faults).toHaveLength(faults.length);
-			for (const [i, f] of faults.entries()) expect(v.faults[i]).toContain(f);
-		},
+		]),
 	);
-});
-
-it("backfillPlan confirms unflagged and delegated drafts, and flagged ones only when named", () => {
-	const text = jsonl([
-		ruling({ wordsKind: "founder-prose", statement: "a" }),
-		ruling({ unsureClass: true, statement: "b" }),
-		ruling({ statement: "c" }),
-		delegated(),
-	]);
-	const { rows } = readDrafts(text);
-	const b = buildBatch(text, rows, 1);
-	const confirmedItem = b.items.find((i) => i.line === 2)?.item ?? Number.NaN;
-	const plan = backfillPlan(rows, b, [confirmedItem], {
-		issues: "complete",
-	});
-	expect(plan.drafts?.map((d) => d.confirmed)).toEqual([
-		false,
-		true,
-		true,
-		true,
-	]);
+	const plan = backfillPlan(rows, { issues: "complete" });
+	expect(plan.drafts).toEqual(rows.map((r) => r.draft));
+	expect(plan.newKeys).toEqual({ k: ["s"] });
 	expect(plan.watermark).toEqual({ issues: "complete" });
 });
 
@@ -562,47 +421,15 @@ exit(1);
 	});
 
 	const Drafts = [
-		ruling({ statement: "flagged", wordsKind: "founder-prose" }),
+		ruling({ statement: "prose", wordsKind: "founder-prose" }),
 		...Array.from({ length: 12 }, (_, i) =>
 			ruling({ statement: `plain ${i}` }),
 		),
 		delegated({ statement: "deleg" }),
 	];
-	const spotItem = () => {
-		const b = JSON.parse(fs.readFileSync(`${drafts()}.batch.json`, "utf8")) as {
-			items: { item: number; why: string[] }[];
-		};
-		return b.items.find((i) => i.why.includes("spot-check"))?.item;
-	};
-
-	it("sends the batch to full review on a spot-check error, writing nothing", () => {
-		fs.writeFileSync(drafts(), jsonl(Drafts));
-		const b = run(["batch", drafts(), "--seed", "4"]);
-		expect(b.status).toBe(0);
-		expect(b.stdout).toContain("seed 4");
-		expect(b.stdout).toContain("picked: prose");
-		const r = run([
-			"apply",
-			drafts(),
-			"--issue",
-			"7",
-			"--issues-mark",
-			"complete",
-			"--spot-check-errors",
-			String(spotItem()),
-		]);
-		expect(r.status).toBe(1);
-		expect(r.stdout).toContain("# Back-fill full review");
-		expect(r.stdout).toContain("plain 11");
-		expect(
-			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
-		).toBe(false);
-	});
-
-	it("writes and commits every draft with the watermark when the batch passes", () => {
+	it("writes and commits every draft with the watermark", () => {
 		writeRegister(dir, [buildEntry("R1")]);
 		fs.writeFileSync(drafts(), jsonl(Drafts));
-		expect(run(["batch", drafts(), "--seed", "4"]).status).toBe(0);
 		const r = run([
 			"apply",
 			drafts(),
@@ -620,8 +447,7 @@ exit(1);
 			.split("\n")
 			.map((l) => JSON.parse(l));
 		expect(lines).toHaveLength(16);
-		expect(lines[1]).toMatchObject({ id: "R7-1", confirmed: false });
-		expect(lines[2]).toMatchObject({ id: "R7-2", confirmed: true });
+		expect(lines[1]).toMatchObject({ id: "R7-1", statement: "prose" });
 		expect(lines[14]).toMatchObject({ id: "R7-14", kind: "delegated" });
 		expect(lines[15]).toEqual({
 			watermark: { issues: "complete", ledger: "2026-10-15" },
@@ -632,12 +458,10 @@ exit(1);
 				encoding: "utf8",
 			}).trim(),
 		).toBe("Back-fill the rulings register: 14 entries (#7)");
-		expect(fs.existsSync(`${drafts()}.batch.json`)).toBe(false);
 	});
 
 	it("refuses apply in a cut-over main checkout, writing nothing (#7865 (the register written where its commit is refused))", () => {
 		fs.writeFileSync(drafts(), jsonl(Drafts));
-		expect(run(["batch", drafts(), "--seed", "4"]).status).toBe(0);
 		execFileSync("git", ["config", "--unset", "branch.main.merge"], {
 			cwd: dir,
 		});
@@ -655,28 +479,11 @@ exit(1);
 		expect(
 			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
 		).toBe(false);
-		expect(fs.existsSync(`${drafts()}.batch.json`)).toBe(true);
 	});
 
 	it("refuses apply without the sweep's ticket for the commit to cite", () => {
 		const r = run(["apply", drafts(), "--issues-mark", "complete"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("--issue <n> names the sweep's ticket");
-	});
-
-	it("refuses apply when the drafts changed since the batch", () => {
-		fs.writeFileSync(drafts(), jsonl(Drafts));
-		run(["batch", drafts(), "--seed", "4"]);
-		fs.writeFileSync(drafts(), jsonl(Drafts.slice(1)));
-		const r = run([
-			"apply",
-			drafts(),
-			"--issue",
-			"7",
-			"--issues-mark",
-			"complete",
-		]);
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("the drafts changed since the batch");
 	});
 });

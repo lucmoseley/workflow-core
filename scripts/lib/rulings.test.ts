@@ -59,11 +59,6 @@ describe("loading the register", () => {
 			],
 			true,
 		],
-		[
-			"one holding only a pending entry",
-			[buildEntry("R1", { status: "pending" })],
-			true,
-		],
 		["one in-force entry", [buildEntry("R1")], false],
 		["a malformed line beside nothing in force", ["{not json"], false],
 	] as [string, (Row | string)[], boolean][])(
@@ -494,13 +489,13 @@ describe("the whole in-force render", () => {
 			buildEntry("R1"),
 			buildEntry("R2", { status: "superseded", supersededBy: "R1" }),
 			buildDelegated("R3", { governs: ["a.md"] }),
-			buildEntry("R4", { confirmed: false, wordsKind: "founder-prose" }),
+			buildEntry("R4", { wordsKind: "founder-prose" }),
 		]);
 		const out = renderInForce(r);
 		expect(out.count).toBe(2);
 		expect(out.text).toContain("R1 (binding)");
 		expect(out.text).toContain(
-			'R4 (binding) — "statement of R4" — acme/widgets#1 Q1 (A) [unconfirmed]',
+			'R4 (binding) — "statement of R4" — acme/widgets#1 Q1 (A)',
 		);
 		expect(out.text).not.toContain("R2");
 		expect(out.text).not.toContain("R3");

@@ -34,7 +34,7 @@ export const WORDS_KINDS = [
 	"accepted-option",
 	"founder-prose",
 ];
-const STATUSES = ["in-force", "pending", "superseded", "reversed"];
+const STATUSES = ["in-force", "superseded", "reversed"];
 const RETIRING = ["superseded", "reversed"];
 const EFFECTS = ["superseded", "modified", "distinguished"];
 const DASH = "(?:—|–|--?)";
@@ -46,14 +46,12 @@ export interface Entry {
 	statement: string;
 	wordsKind?: string;
 	verbatim?: string;
-	confirmed: boolean;
 	source: string;
 	date: string;
 	governs: string[];
 	keys: string[];
-	status: "in-force" | "pending" | "superseded" | "reversed";
+	status: "in-force" | "superseded" | "reversed";
 	supersededBy?: string;
-	replaces?: { id: string; as: "superseded" | "reversed" };
 }
 type SourceMark = "complete" | string | null;
 interface Watermark {
@@ -147,7 +145,6 @@ const DRAFT_RULES: Rule[] = [
 	[(r) => isText(r.statement), "statement must be non-empty text"],
 	[(r) => isText(r.source), "source must be non-empty text"],
 	[(r) => isMatching(r.date, DATE), "date must be YYYY-MM-DD"],
-	[(r) => typeof r.confirmed === "boolean", "confirmed must be true or false"],
 	[(r) => isWords(r.governs), "governs must be a list of paths"],
 	[(r) => isWords(r.keys), "keys must be a list of keys"],
 	[
@@ -169,14 +166,6 @@ const DRAFT_RULES: Rule[] = [
 	[
 		(r) => r.kind !== "delegated" || keysOf(r).length === 0,
 		"a delegated entry carries no keys",
-	],
-	[
-		(r) =>
-			r.replaces === undefined ||
-			(isObject(r.replaces) &&
-				isMatching(r.replaces.id, ID) &&
-				RETIRING.includes(String(r.replaces.as))),
-		`replaces names the entry it retires and how: {id: ${ID_FORM}, as: superseded|reversed}`,
 	],
 ];
 
@@ -713,9 +702,7 @@ export function renderInForce(reg: Register): {
 	const mark = watermarkLine(reg);
 	const lines = [
 		`The rulings register holds ${rulings.length} in-force ruling(s):`,
-		...rulings.map(
-			(e) => `  ${describeEntry(e)}${e.confirmed ? "" : " [unconfirmed]"}`,
-		),
+		...rulings.map((e) => `  ${describeEntry(e)}`),
 		...(mark ? [mark] : []),
 	];
 	const text = `${lines.join("\n")}\n`;

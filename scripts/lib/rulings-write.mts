@@ -12,19 +12,13 @@ import {
 } from "./rulings-paths.mts";
 
 type Retirement = "superseded" | "reversed";
-type Class = Entry["class"];
 
-export type Draft = Omit<Entry, "id" | "status" | "supersededBy"> & {
-	status?: "in-force" | "pending";
-};
+export type Draft = Omit<Entry, "id" | "status" | "supersededBy">;
 
 export interface Plan {
 	drafts?: Draft[];
 	newKeys?: Record<string, string[]>;
 	retire?: { id: string; as: Retirement; byFounder: boolean };
-	confirm?: string[];
-	classes?: Record<string, Class>;
-	reject?: string[];
 	watermark?: { issues?: string | null; ledger?: string | null };
 }
 
@@ -101,42 +95,15 @@ function retireFaults(
 	return [];
 }
 
-function confirmFaults(reg: Register, ids: readonly string[]): string[] {
-	return ids.flatMap((id) => {
-		const e = byId(reg, id);
-		if (!e) return [`${id} is not in the register`];
-		if (e.confirmed) return [`${id} is confirmed already`];
-		return [];
-	});
-}
-
-function rejectFaults(reg: Register, ids: readonly string[]): string[] {
-	return ids.flatMap((id) => {
-		const e = byId(reg, id);
-		if (!e) return [`${id} is not in the register`];
-		if (e.status !== "pending" || !e.replaces)
-			return [
-				`${id} is not a pending replacement, so there is nothing to reject`,
-			];
-		return [];
-	});
-}
-
 function planFaults(reg: Register, plan: Plan): string[] {
-	const confirming = plan.confirm ?? [];
 	return [
 		...(plan.retire ? retireFaults(reg, plan.retire) : []),
 		...(plan.retire && (plan.drafts ?? []).length === 0
 			? ["a supersession or reversal writes its successor"]
 			: []),
-		...confirmFaults(reg, confirming),
-		...rejectFaults(reg, plan.reject ?? []),
 		...Object.keys(plan.newKeys ?? {})
 			.filter((k) => k in reg.keys)
 			.map((k) => `key ${k} is in ${KEYS_REL} already`),
-		...Object.keys(plan.classes ?? {})
-			.filter((id) => !confirming.includes(id))
-			.map((id) => `a class for ${id} is set only while confirming it`),
 	];
 }
 
@@ -148,38 +115,8 @@ function retireInto(reg: Register, plan: Plan, added: Entry[], rw: Rewrite) {
 	const first = added[0];
 	if (!plan.retire || !first) return;
 	const old = entryOf(reg, plan.retire.id);
-	if (first.status === "pending") {
-		first.replaces = { id: old.id, as: plan.retire.as };
-		return;
-	}
 	edit(rw, old.id, { status: plan.retire.as, supersededBy: first.id });
 	rw.retired.push({ old, successor: first, as: plan.retire.as });
-}
-
-function confirmInto(reg: Register, plan: Plan, rw: Rewrite) {
-	for (const id of plan.confirm ?? []) {
-		const e = entryOf(reg, id);
-		const cls = plan.classes?.[id];
-		edit(rw, id, { confirmed: true, ...(cls ? { class: cls } : {}) });
-		if (e.status !== "pending" || !e.replaces) continue;
-		edit(rw, id, { status: "in-force" });
-		const old = entryOf(reg, e.replaces.id);
-		edit(rw, old.id, { status: e.replaces.as, supersededBy: id });
-		rw.retired.push({
-			old,
-			successor: { ...e, status: "in-force" },
-			as: e.replaces.as,
-		});
-	}
-}
-
-function rejectInto(reg: Register, plan: Plan, rw: Rewrite) {
-	for (const id of plan.reject ?? [])
-		edit(rw, id, {
-			status: "reversed",
-			supersededBy: entryOf(reg, id).replaces?.id,
-			confirmed: true,
-		});
 }
 
 const markOr = (mark: string | null | undefined, was: string | null) =>
@@ -234,12 +171,10 @@ export function planWrite(
 	const added: Entry[] = drafts.map((d) => ({
 		id: mintedId(issue, k++),
 		...d,
-		status: d.status ?? "in-force",
+		status: "in-force",
 	}));
 	const rw: Rewrite = { edits: new Map(), retired: [] };
 	retireInto(reg, plan, added, rw);
-	confirmInto(reg, plan, rw);
-	rejectInto(reg, plan, rw);
 	const next: Texts = {
 		register: render(texts.register, rw, [
 			...added,

@@ -6,9 +6,9 @@ import { readText } from "./file-read.js";
 import { worktreeRoot } from "./host-root.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl, readJsonl } from "./jsonl.js";
-import { escapeRe, requiredGroup } from "./regex-group.mts";
+import { requiredGroup } from "./regex-group.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
-import { digestOf, type Entry, type Register } from "./rulings.mts";
+import { digestOf, type Register } from "./rulings.mts";
 import { owedFile, PAID_REL } from "./rulings-paths.mts";
 
 const CAUSES = ["round", "reversal", "github", "delegated"] as const;
@@ -291,11 +291,6 @@ interface IssueComment {
 	created_at: string;
 }
 
-// #7852
-const awaitsConfirming = (round: string, e: Entry) =>
-	!e.confirmed &&
-	new RegExp(`(?<![\\w-])${escapeRe(e.id)}(?![\\w-])`).test(round);
-
 export function githubDebt(
 	n: number,
 	comments: readonly IssueComment[],
@@ -309,9 +304,8 @@ export function githubDebt(
 	const cites = new RegExp(`#${n}\\b`);
 	const recorded = reg.entries.some(
 		(e) =>
-			!awaitsConfirming(round.body, e) &&
-			(e.source.includes(round.html_url) ||
-				(cites.test(e.source) && e.date >= day)),
+			e.source.includes(round.html_url) ||
+			(cites.test(e.source) && e.date >= day),
 	);
 	const blocks = splitQuestions(round.body);
 	const countsFrom = Date.parse(round.created_at) - CLOCK_SKEW_MS;

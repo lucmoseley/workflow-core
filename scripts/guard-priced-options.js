@@ -10,10 +10,8 @@ const disarmLoadFailure =
 		: require("./lib/noop.js").noop;
 
 const fs = require("node:fs");
-const path = require("node:path");
 const hookMessage = require("./lib/hook-message");
-const { worktreeRoot } = require("./lib/host-root");
-const { REGISTER_REL, owedFile } = require("./lib/rulings-paths.mts");
+const { owedFile } = require("./lib/rulings-paths.mts");
 const hookBlock = require("./lib/hook-block");
 const { founderPointer } = require("./lib/founder-pointer.js");
 const { beforeMatch } = require("./lib/cut-at.js");
@@ -85,7 +83,6 @@ const {
 	ROUND_CHECK_PREFIX,
 	RESEARCH_LADDER_PREFIX,
 	RULING_OWED_PREFIX,
-	RULING_CONFIRM_PREFIX,
 } = require("./lib/priced-options-limbs");
 const { closeRivalsTurn } = require("./lib/close-rivals");
 const { readRoundRecord, roundCheckTurn } = require("./lib/round-check");
@@ -1445,33 +1442,14 @@ function checklistTail({ sessionId, message, status, transcript }, parts) {
 
 /**
  * @param {string} sessionId
- * @param {string} message
  * @returns {Part[]}
  */
-function rulingParts(sessionId, message) {
-	/** @type {Part[]} */
-	const parts = [];
-	if (fs.existsSync(owedFile(sessionId))) {
-		const { readOwed } = require("./lib/rulings-owed.mts");
-		const { owedReason } = require("./lib/rulings-stop.mts");
-		parts.push({
-			prefix: RULING_OWED_PREFIX,
-			reason: owedReason(readOwed(sessionId)),
-		});
-	}
-	const root = worktreeRoot();
-	if (
-		splitQuestions(message).length > 0 &&
-		fs.existsSync(path.join(root, REGISTER_REL))
-	) {
-		const { loadRegister } = require("./lib/rulings.mts");
-		const { confirmReason } = require("./lib/rulings-stop.mts");
-		parts.push({
-			prefix: RULING_CONFIRM_PREFIX,
-			reason: confirmReason(loadRegister(root), message),
-		});
-	}
-	return parts.filter((p) => p.reason);
+function rulingParts(sessionId) {
+	if (!fs.existsSync(owedFile(sessionId))) return [];
+	const { readOwed } = require("./lib/rulings-owed.mts");
+	const { owedReason } = require("./lib/rulings-stop.mts");
+	const reason = owedReason(readOwed(sessionId));
+	return reason ? [{ prefix: RULING_OWED_PREFIX, reason }] : [];
 }
 
 /** @param {{sessionId: string, message: string,
@@ -1485,7 +1463,7 @@ function judge({ sessionId, message, payload }) {
 	/** @param {Part[]} verdicts */
 	const partsWith = (verdicts) => {
 		const parts = reviewParts(message, { transcript, verdicts }, status);
-		parts.push(...rulingParts(sessionId, message));
+		parts.push(...rulingParts(sessionId));
 		if (unlettered)
 			parts.push({ prefix: NEEDS_INPUT_ROUND_PREFIX, reason: unlettered });
 		return parts;

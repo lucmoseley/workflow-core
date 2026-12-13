@@ -27,7 +27,6 @@ const buildDraft = (statement: string): Draft => ({
 	class: "binding",
 	statement,
 	wordsKind: "founder-words",
-	confirmed: true,
 	source: "acme/widgets#10 Q1 (A)",
 	date: "2026-12-11",
 	governs: [],
@@ -119,13 +118,14 @@ describe("settleRegister", () => {
 	});
 
 	it("merges two sides' changes to different fields of one row", () => {
-		const confirmed = { ...R1, confirmed: false };
 		const merged = settleRegister(
-			jsonl([confirmed]),
-			jsonl([{ ...confirmed, confirmed: true }]),
-			jsonl([{ ...confirmed, class: "binding" }]),
+			jsonl([R1]),
+			jsonl([{ ...R1, statement: "edited" }]),
+			jsonl([{ ...R1, class: "binding" }]),
 		);
-		expect(merged).toBe(jsonl([{ ...R1, class: "binding" }]));
+		expect(merged).toBe(
+			jsonl([{ ...R1, statement: "edited", class: "binding" }]),
+		);
 	});
 
 	it.each([

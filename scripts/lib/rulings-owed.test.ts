@@ -236,27 +236,6 @@ describe("a round answered on GitHub alone", () => {
 		});
 	});
 
-	it("owes a round asking to confirm an entry that cites the same issue, #7852", () => {
-		const reg = buildRegister(
-			[
-				buildEntry("R9-1", {
-					source: "acme/w#9 prose",
-					confirmed: false,
-					wordsKind: "founder-prose",
-				}),
-			],
-			{},
-		);
-		const comments = [
-			buildComment(1, `${ROUND}\n(A) Confirm R9-1 as written.`),
-			buildComment(2, "A"),
-		];
-		expect(githubDebt(9, comments, reg, new Map())?.questions).toEqual([
-			"1",
-			"2",
-		]);
-	});
-
 	it.each([
 		[
 			"an unanswered round",
@@ -290,12 +269,6 @@ describe("a round answered on GitHub alone", () => {
 				[buildEntry("R1", { source: "acme/w#9 Q1 (A)", date: "2026-12-02" })],
 				{},
 			),
-			new Map<string, string>(),
-		],
-		[
-			"a round confirming an entry since confirmed",
-			[buildComment(1, `${ROUND}\nConfirms R9-1.`), buildComment(2, "A")],
-			buildRegister([buildEntry("R9-1", { source: "acme/w#9 Q1 (A)" })], {}),
 			new Map<string, string>(),
 		],
 		[

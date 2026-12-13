@@ -123,7 +123,7 @@ const RULING = [
 ];
 
 describe("writing an answered question (#7737)", () => {
-	it("writes one unconfirmed binding entry on an empty register, adding its new key, in one commit citing the ticket", () => {
+	it("writes one binding entry on an empty register, adding its new key, in one commit citing the ticket", () => {
 		const r = run([
 			...RULING,
 			"--keys",
@@ -140,7 +140,6 @@ describe("writing an answered question (#7737)", () => {
 				id: "R12-1",
 				kind: "ruling",
 				class: "binding",
-				confirmed: false,
 				wordsKind: "accepted-option",
 				keys: ["form-video"],
 				governs: ["guides/move.html"],
@@ -152,7 +151,6 @@ describe("writing an answered question (#7737)", () => {
 		expect(commit).toContain("Record R12-1 in the rulings register (#12)");
 		expect(commit).toContain(".claude/rulings/register.jsonl");
 		expect(commit).toContain(".claude/rulings/keys.json");
-		expect(r.stdout).toContain("one lettered confirmation option");
 	});
 
 	it("splits a goal and its means into a binding and an evidence entry", () => {
@@ -194,7 +192,7 @@ describe("writing an answered question (#7737)", () => {
 		).toBe(false);
 	});
 
-	it("refuses in a cut-over main checkout before writing anything, naming the cut — paired with 'writes one unconfirmed binding entry on an empty register' (#7865 (the register written where its commit is refused))", () => {
+	it("refuses in a cut-over main checkout before writing anything, naming the cut — paired with 'writes one binding entry on an empty register' (#7865 (the register written where its commit is refused))", () => {
 		execFileSync("git", ["config", "--unset", "branch.main.merge"], {
 			cwd: dir,
 		});
@@ -250,13 +248,6 @@ describe("leaving a record a GitHub copy of the round can find (#7854)", () => {
 			askSource(asks["1"] ?? ""),
 			askSource(asks["2"] ?? ""),
 		]);
-	});
-
-	it("records the question a confirmation answers", () => {
-		seed([buildEntry("R1", { confirmed: false })]);
-		const asks = askedRound();
-		expect(run(["--question", "2", "--confirm", "R1"]).status).toBe(0);
-		expect([...paidAt(dir).keys()]).toEqual([askSource(asks["2"] ?? "")]);
 	});
 });
 
@@ -347,11 +338,6 @@ describe("paying with --none", () => {
 		expect(r.stderr).toContain("no reversal in the founder's prose is owed");
 	});
 });
-
-const owedRound = () => {
-	addDebt("s1", { cause: "round", source: "c", questions: ["2"] }, dir);
-	return ["--question", "2"];
-};
 
 describe("superseding and reversing", () => {
 	const buildOld = (over: Row = {}) =>
@@ -478,90 +464,25 @@ describe("superseding and reversing", () => {
 		);
 	});
 
-	it("writes a prose reversal pending, the old entry still binding, until he confirms it", () => {
+	it("retires the old entry on a prose reversal at once", () => {
 		seed([buildOld()]);
-		const prose = [
+		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
+		const r = run([
 			"--statement",
 			"Silent clips are fine.",
 			"--words",
 			"founder-prose",
 			"--source",
 			"acme/widgets#12 comment",
-		];
-		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
-		expect(run([...prose, "--reverses", "R1"]).status).toBe(0);
-		expect(readOwed("s1", dir)).toEqual([]);
-		expect(entries().map((e) => [e.id, e.status])).toEqual([
-			["R1", "in-force"],
-			["R12-1", "pending"],
+			"--reverses",
+			"R1",
 		]);
-		expect(calls()).toEqual([]);
-		const r = run([...owedRound(), "--confirm", "R12-1"]);
 		expect(r.status).toBe(0);
-		expect(entries()).toEqual([
-			expect.objectContaining({
-				id: "R1",
-				status: "reversed",
-				supersededBy: "R12-1",
-			}),
-			expect.objectContaining({
-				id: "R12-1",
-				status: "in-force",
-				confirmed: true,
-			}),
+		expect(readOwed("s1", dir)).toEqual([]);
+		expect(entries().map((e) => [e.id, e.status, e.supersededBy])).toEqual([
+			["R1", "reversed", "R12-1"],
+			["R12-1", "in-force", undefined],
 		]);
 		expect(calls().some((c) => c.create)).toBe(true);
-	});
-
-	it("rejects a pending reversal, leaving the old entry in force", () => {
-		seed([
-			buildOld(),
-			buildEntry("R2", {
-				status: "pending",
-				confirmed: false,
-				wordsKind: "founder-prose",
-				replaces: { id: "R1", as: "reversed" },
-			}),
-		]);
-		expect(run([...owedRound(), "--reject", "R2"]).status).toBe(0);
-		expect(entries().map((e) => [e.id, e.status])).toEqual([
-			["R1", "in-force"],
-			["R2", "reversed"],
-		]);
-	});
-});
-
-describe("confirming", () => {
-	it("sets confirmed, and a corrected class, from his answer", () => {
-		seed([buildEntry("R1", { confirmed: false })]);
-		expect(
-			run([...owedRound(), "--confirm", "R1", "--class-of", "R1=evidence"])
-				.status,
-		).toBe(0);
-		expect(entries()[0]).toMatchObject({ confirmed: true, class: "evidence" });
-	});
-
-	it("pays no owed reversal: a confirmation is no reversal", () => {
-		seed([buildEntry("R1", { confirmed: false })]);
-		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
-		expect(run([...owedRound(), "--confirm", "R1"]).status).toBe(0);
-		expect(readOwed("s1", dir)).toEqual([
-			expect.objectContaining({ cause: "reversal" }),
-		]);
-	});
-
-	it("refuses a confirmation no owed answer of his backs", () => {
-		seed([buildEntry("R1", { confirmed: false })]);
-		const r = run(["--confirm", "R1", "--class-of", "R1=evidence"]);
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--confirm and --reject record his answer");
-		expect(entries()[0]).toMatchObject({ confirmed: false, class: "binding" });
-	});
-
-	it("refuses an entry confirmed already", () => {
-		seed([buildEntry("R1")]);
-		const r = run([...owedRound(), "--confirm", "R1"]);
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("R1 is confirmed already");
 	});
 });

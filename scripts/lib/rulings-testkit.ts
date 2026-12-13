@@ -11,7 +11,6 @@ export const buildEntry = (id: string, over: Row = {}): Row => ({
 	class: "binding",
 	statement: `statement of ${id}`,
 	wordsKind: "founder-words",
-	confirmed: true,
 	source: "acme/widgets#1 Q1 (A)",
 	date: "2026-12-01",
 	governs: [],

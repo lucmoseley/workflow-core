@@ -14,7 +14,6 @@ import {
 	byId,
 	citedIds,
 	describeEntry,
-	type Entry,
 	filingVerdict,
 	parseRegister,
 	WORDS_KINDS,
@@ -63,8 +62,7 @@ const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
   node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--verbatim "<his words>"] [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id> | --reverses <id>] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>] [--no-build "<why>" | --build-ticket <n>]
-  node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
-  node ${SELF} <n> --question <q> --confirm <id>,… [--class-of <id>=binding|evidence,…] [--reject <id>,…]`;
+  node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]`;
 
 const FLAGS = {
 	"--question": "value",
@@ -84,19 +82,9 @@ const FLAGS = {
 	"--delegated": "value",
 	"--none": "value",
 	"--you-decide": "boolean",
-	"--confirm": "value",
-	"--class-of": "value",
-	"--reject": "value",
 } as const;
 
 const io = scriptIo("record-ruling");
-
-const idsOf = (flags: Flags, f: string, faults: string[]) => {
-	const ids = flagList(flags, f);
-	for (const id of ids)
-		if (!ID.test(id)) faults.push(`${f}: ${id} is not an entry id ${ID_FORM}`);
-	return ids;
-};
 
 function parseNewKeys(raw: string[], faults: string[]) {
 	const keys: Record<string, string[]> = {};
@@ -132,7 +120,6 @@ function retireOf(flags: Flags, faults: string[]): Retire | null {
 interface Built {
 	plan: Plan;
 	retire: Retire | null;
-	pending: boolean;
 }
 
 function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
@@ -152,7 +139,6 @@ function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
 		kind: "ruling" as const,
 		wordsKind: words,
 		...(verbatim ? { verbatim } : {}),
-		confirmed: false,
 		source: text(flags, "--source"),
 		date: today,
 		governs: flagList(flags, "--governs"),
@@ -183,7 +169,6 @@ function delegatedDraft(flags: Flags, faults: string[], today: string): Draft {
 		kind: "delegated",
 		class: "evidence",
 		statement: text(flags, "--statement"),
-		confirmed: true,
 		source: text(flags, "--delegated"),
 		date: today,
 		governs,
@@ -211,8 +196,6 @@ function buildWrite(
 		: rulingDrafts(flags, faults, today);
 	for (const f of ["--statement", delegated ? "--delegated" : "--source"])
 		if (!text(flags, f)) faults.push(`${f} is missing or empty`);
-	const pending = retire !== null && text(flags, "--words") === "founder-prose";
-	if (pending) for (const d of draft) d.status = "pending";
 	const byFounder = !delegated && owesFounder(flags);
 	return {
 		plan: {
@@ -221,23 +204,7 @@ function buildWrite(
 			...(retire ? { retire: { ...retire, byFounder } } : {}),
 		},
 		retire,
-		pending,
 	};
-}
-
-function buildConfirm(flags: Flags, faults: string[]): Plan {
-	const confirm = idsOf(flags, "--confirm", faults);
-	const reject = idsOf(flags, "--reject", faults);
-	const classes: Record<string, Entry["class"]> = {};
-	for (const pair of flagList(flags, "--class-of")) {
-		const [id = "", cls = ""] = pair.split("=").map((s) => s.trim());
-		if (!ID.test(id) || (cls !== "binding" && cls !== "evidence"))
-			faults.push(
-				`--class-of ${pair} must be <id>=binding|evidence, an <id> being ${ID_FORM}`,
-			);
-		else classes[id] = cls;
-	}
-	return { confirm, reject, classes };
 }
 
 interface Commit {
@@ -398,9 +365,9 @@ function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
 	const faults: string[] = [];
 	const noBuild = text(flags, "--no-build");
 	const ticket = text(flags, "--build-ticket");
-	if ((noBuild || ticket) && !retire && flags["--confirm"] === undefined)
+	if ((noBuild || ticket) && !retire)
 		faults.push(
-			"--no-build and --build-ticket apply only to a supersession, a reversal or a confirmation",
+			"--no-build and --build-ticket apply only to a supersession or a reversal",
 		);
 	if (noBuild && ticket)
 		faults.push("give --no-build or --build-ticket, not both");
@@ -504,25 +471,9 @@ function runNone(flags: Flags, issue: number): number {
 	return 0;
 }
 
-function report(built: Built, written: Written, confirming: boolean): string {
-	const confirm = built.plan.confirm ?? [];
-	const reject = built.plan.reject ?? [];
-	if (confirming)
-		return `Confirmed ${confirm.join(", ") || "nothing"}${reject.length > 0 ? `; rejected ${reject.join(", ")}` : ""}.\n`;
-	return `Wrote ${written.ids.join(", ")}${built.pending ? ` as pending: ${built.retire?.id} keeps binding until the founder confirms it in a one-option round` : ""}.\n`;
-}
-
 function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
-	const confirming =
-		flags["--confirm"] !== undefined || flags["--reject"] !== undefined;
 	const faults: string[] = [];
-	const built: Built = confirming
-		? { plan: buildConfirm(flags, faults), retire: null, pending: false }
-		: buildWrite(flags, newKeys, faults, localDate(new Date(now())));
-	if (confirming && !owesFounder(flags))
-		faults.push(
-			"--confirm and --reject record his answer: name the owed round or GitHub question it answers with --question <q>",
-		);
+	const built = buildWrite(flags, newKeys, faults, localDate(new Date(now())));
 	faults.push(...buildFaults(flags, texts, built.retire));
 	if (faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);
@@ -534,7 +485,7 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
-	return { built, written: w, confirming };
+	return w;
 }
 
 function runWrite(flags: Flags, newKeys: string[], issue: number): number {
@@ -545,12 +496,10 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 	} catch (e) {
 		return io.fail(`${caught(e).message}. Nothing written.`, 1);
 	}
-	const { built, written, confirming } = plan(flags, newKeys, texts, issue);
+	const written = plan(flags, newKeys, texts, issue);
 	writeTexts(root, written.texts);
-	const what = confirming
-		? `confirmation of ${[...(built.plan.confirm ?? []), ...(built.plan.reject ?? [])].join(", ")}`
-		: written.ids.join(", ");
-	io.out(report(built, written, confirming));
+	const what = written.ids.join(", ");
+	io.out(`Wrote ${what}.\n`);
 	const owed = owedFor(flags, false);
 	commit({
 		root,
@@ -564,10 +513,6 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 		payDebt(owed.sid, owed.want);
 		io.out(`Paid: ${describeDebt(owed.debt)}\n`);
 	}
-	if (!confirming && built.plan.drafts?.some((d) => !d.confirmed))
-		io.out(
-			`Put ${written.ids.join(", ")} to the founder as one lettered confirmation option in the next round he answers — statement, class${Object.keys(built.plan.newKeys ?? {}).length > 0 ? " and new key" : ""} — and record his answer with --confirm.\n`,
-		);
 	return 0;
 }
 

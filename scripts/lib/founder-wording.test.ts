@@ -562,7 +562,6 @@ describe("the ruling-reversal pattern (#7737)", () => {
 		const text = fire(prompt);
 		expect(text).toContain("may reverse or change one of his earlier rulings");
 		expect(text).toContain("--words founder-prose");
-		expect(text).toContain("It is written pending");
 		expect(owed).toEqual([prompt]);
 	});
 

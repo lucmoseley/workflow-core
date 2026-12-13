@@ -19,7 +19,6 @@ const CLOSE_RIVALS_PREFIX = ".close-rivals-nagged-";
 const ROUND_CHECK_PREFIX = ".round-check-nagged-";
 const RESEARCH_LADDER_PREFIX = ".research-ladder-nagged-";
 const RULING_OWED_PREFIX = ".ruling-owed-nagged-";
-const RULING_CONFIRM_PREFIX = ".ruling-confirm-nagged-";
 
 const CLOSE_RIVALS_RECORD_PREFIX = ".close-rivals-record-";
 const ROUND_CHECK_RECORD_PREFIX = ".round-check-record-";
@@ -74,12 +73,6 @@ const LIMBS = [
 		tier: "outside-ceiling",
 		cap: CAP,
 		name: "ruling-owed",
-	},
-	{
-		prefix: RULING_CONFIRM_PREFIX,
-		tier: "outside-ceiling",
-		cap: CAP,
-		name: "ruling-confirmation",
 	},
 ];
 
@@ -143,5 +136,4 @@ module.exports = {
 	ROUND_CHECK_PREFIX,
 	RESEARCH_LADDER_PREFIX,
 	RULING_OWED_PREFIX,
-	RULING_CONFIRM_PREFIX,
 };
