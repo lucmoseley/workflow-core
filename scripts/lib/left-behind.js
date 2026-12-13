@@ -14,6 +14,11 @@ const LEFT_BEHIND = new Set([
 	"scripts/release-plugin.js",
 	"scripts/idle-maxworkers-bench.sh",
 	"scripts/snapshot-memory.sh",
+	"scripts/trial-watch.mts",
+	"scripts/install-trial-watch.sh",
+	"scripts/remove-trial-watch.sh",
+	"scripts/lib/trial-watch.mts",
+	"scripts/lib/trial-watch-host.mts",
 	"scripts/typecheck-mods.js",
 	".claude/skills/new-repo",
 ]);
