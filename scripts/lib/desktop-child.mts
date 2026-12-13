@@ -28,7 +28,7 @@ export const desktopLimits = (screens: number) => ({
 const helperLines = (helper: string) => [
 	`Your only tool for the desktop is the desktop helper, run through Bash as \`node ${helper} <verb> …\`; each call prints one JSON line. Verbs:`,
 	"  apps [--match <text>] · launch --app-id <AppID> · wait (--process <name.exe> | --app-id <AppID>) [--timeout-ms <n>] · focus --hwnd <n>",
-	"  tree --hwnd <n> [--depth <n>] [--max <n>] · act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v>]",
+	"  tree --hwnd <n> [--depth <n>] [--max <n>] · act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v> | --value-file <path>]",
 	"  click --hwnd <n> --path <p> [--right] · type --hwnd <n> --text <text> · key --hwnd <n> --key <ctrl+s> · screenshot --hwnd <n>",
 	"Read the tree first and act through a pattern where the element offers one; click, type and key are the fallback. Take a screenshot only to check what the tree cannot show, and Read only the file it names.",
 	"Put `--done <n>` on the last call of each brief step n; the helper keeps the highest step whose call came back ok.",

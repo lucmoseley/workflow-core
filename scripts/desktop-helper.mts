@@ -4,6 +4,7 @@ import { parseOrExit } from "./lib/cli-args.js";
 import { startExecutor } from "./lib/desktop-executor.mts";
 import { CHILD_VERBS, createHelper, VERBS } from "./lib/desktop-helper.mts";
 import { askHelper } from "./lib/desktop-server.mts";
+import { readText } from "./lib/file-read.js";
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 
@@ -16,7 +17,7 @@ const USAGE = [
 	"inside the desktop child only:",
 	"       any verb [--done <n>]: this call finishes brief step n",
 	`       ${ME} tree --hwnd <n> [--depth <n>] [--max <n>]`,
-	`       ${ME} act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v>]`,
+	`       ${ME} act --hwnd <n> --path <p> --pattern <Invoke|Toggle|SelectionItem|SetValue|ExpandCollapse> [--value <v> | --value-file <path>]`,
 	`       ${ME} click --hwnd <n> --path <p> [--right]`,
 	`       ${ME} type --hwnd <n> --text <text>`,
 	`       ${ME} key --hwnd <n> --key <ctrl+s>`,
@@ -35,6 +36,7 @@ const FLAGS: Record<string, "value" | "boolean"> = {
 	"--path": "value",
 	"--pattern": "value",
 	"--value": "value",
+	"--value-file": "value",
 	"--right": "boolean",
 	"--text": "value",
 	"--key": "value",
@@ -61,6 +63,33 @@ function argsOf(flags: Record<string, string | true>): Record<string, unknown> {
 	return args;
 }
 
+type ValueRead =
+	| { ok: true; args: Record<string, unknown> }
+	| { ok: false; failed: string; exitCode: number };
+
+function readValueFile(args: Record<string, unknown>): ValueRead {
+	const { valueFile, ...rest } = args;
+	if (valueFile === undefined) return { ok: true, args };
+	if (rest.value !== undefined)
+		return {
+			ok: false,
+			failed: "give --value or --value-file, not both",
+			exitCode: 2,
+		};
+	const got = readText(String(valueFile));
+	if (got.state === "read")
+		return {
+			ok: true,
+			args: { ...rest, value: got.data.replace(/\r?\n$/, "") },
+		};
+	const why = got.state === "absent" ? "no such file" : got.message;
+	return {
+		ok: false,
+		failed: `--value-file ${valueFile} could not be read (${why})`,
+		exitCode: 1,
+	};
+}
+
 async function main() {
 	const commands = Object.fromEntries(
 		VERBS.map((c) => [c, { usage: USAGE, flags: FLAGS }]),
@@ -70,10 +99,13 @@ async function main() {
 		commands,
 	});
 	const verb = String(command);
-	const args = argsOf(flags);
+	const read = readValueFile(argsOf(flags));
 	const socket = process.env.WFC_DESKTOP_SOCKET;
 	let reply: Record<string, unknown>;
-	if (socket) reply = await askHelper(socket, { verb, args });
+	if (!read.ok) {
+		reply = { ok: false, verb, failed: read.failed };
+		process.exitCode = read.exitCode;
+	} else if (socket) reply = await askHelper(socket, { verb, args: read.args });
 	else if (CHILD_VERBS.has(verb)) {
 		reply = {
 			ok: false,
@@ -84,7 +116,7 @@ async function main() {
 	} else {
 		const executor = await startExecutor();
 		try {
-			reply = await createHelper({ executor }).run(verb, args);
+			reply = await createHelper({ executor }).run(verb, read.args);
 		} finally {
 			executor.close();
 		}

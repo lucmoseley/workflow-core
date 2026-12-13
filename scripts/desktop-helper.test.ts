@@ -102,6 +102,90 @@ describe("desktop-helper.mts", () => {
 		}
 	});
 
+	it("sends act a --value-file's text as its value, less one trailing newline", async () => {
+		const socket = path.join(dir, "run.sock");
+		const file = path.join(dir, "message.txt");
+		fs.writeFileSync(file, 'say `hi` to $HOME\'s "world"\n');
+		const server = await serveHelper(
+			{ run: async (verb, args) => ({ ok: true, verb, args }) },
+			socket,
+		);
+		try {
+			const r = await helper(
+				[
+					"act",
+					...["--hwnd", "100", "--path", "0.1", "--pattern", "SetValue"],
+					...["--value-file", file],
+				],
+				{ WFC_DESKTOP_SOCKET: socket },
+			);
+			expect(r).toEqual({
+				status: 0,
+				reply: {
+					ok: true,
+					verb: "act",
+					args: {
+						hwnd: 100,
+						path: "0.1",
+						pattern: "SetValue",
+						value: 'say `hi` to $HOME\'s "world"',
+					},
+				},
+			});
+		} finally {
+			await server.close();
+		}
+	});
+
+	it.each([
+		{
+			name: "a missing file, exiting 1",
+			flags: () => ["--value-file", path.join(dir, "absent.txt")],
+			status: 1,
+			failed: "absent.txt could not be read (no such file)",
+		},
+		{
+			name: "a file it cannot read, exiting 1 with the reason",
+			flags: () => ["--value-file", dir],
+			status: 1,
+			failed: "could not be read (EISDIR",
+		},
+		{
+			name: "--value with --value-file, exiting 2",
+			flags: () => ["--value", "x", "--value-file", dir],
+			status: 2,
+			failed: "give --value or --value-file, not both",
+		},
+	])("refuses $name, sending nothing", async ({ flags, status, failed }) => {
+		const socket = path.join(dir, "run.sock");
+		const sent: string[] = [];
+		const server = await serveHelper(
+			{
+				run: async (verb) => {
+					sent.push(verb);
+					return { ok: true, verb };
+				},
+			},
+			socket,
+		);
+		try {
+			const r = await helper(
+				[
+					"act",
+					...["--hwnd", "100", "--path", "0.1", "--pattern", "SetValue"],
+					...flags(),
+				],
+				{ WFC_DESKTOP_SOCKET: socket },
+			);
+			expect(r.status).toBe(status);
+			expect(r.reply).toMatchObject({ ok: false, verb: "act" });
+			expect(String(r.reply.failed)).toContain(failed);
+			expect(sent).toEqual([]);
+		} finally {
+			await server.close();
+		}
+	});
+
 	it("prints a failed reply and exits 1 where the executor cannot start", async () => {
 		const r = await helper(["apps"], {
 			WFC_POWERSHELL: path.join(dir, "absent-powershell"),
