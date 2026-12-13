@@ -16,7 +16,7 @@ describe("issueWord", () => {
 			).toEqual({ number: "12", repo: "acme/tracker" });
 	});
 
-	it("reads no issue from any other word", () => {
+	it("reads no issue from a non-number or a URL of another kind", () => {
 		for (const word of [
 			"abc",
 			"https://github.com/acme/tracker/discussions/12",

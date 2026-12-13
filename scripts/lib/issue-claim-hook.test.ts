@@ -174,6 +174,10 @@ describe("the closes it releases on", () => {
 			"this repo's issue URL",
 			"gh issue close https://github.com/owner/repo/issues/706",
 		],
+		[
+			"this repo's pull-request URL, which gh reads as the issue (#7800)",
+			"gh issue close https://github.com/owner/repo/pull/706",
+		],
 		["a #-spelled number", "gh issue close '#706'"],
 		[
 			"the closing command of several",
@@ -225,10 +229,6 @@ describe("the closes it releases on", () => {
 		[
 			"another repository's URL",
 			"gh issue close https://github.com/someone/elsewhere/issues/12",
-		],
-		[
-			"a pull-request URL",
-			"gh issue close https://github.com/owner/repo/pull/706",
 		],
 		["a close naming no issue", "gh issue close"],
 	])("ignores %s", (_, command) => {
