@@ -51,7 +51,7 @@ A repo-relative path to the style file, such as `.claude/output-styles/mine.md`,
 
 ## `trackerRoots`
 
-The full shas of every root commit in the private tracker's history, where `codeRepo` and `tracker` differ. `scripts/public-push-gate.js` lets a push to the code repo through from a clone that has fetched no tracker ref only while its object store holds none of them: no tracker commit can be in the push without its root. Absent, that clone is refused. A shallow clone is refused too, since its store can hold tracker commits without their root. A push through the hooks that would give the tracker a root the list does not name is refused until the root is added; a root made another way, such as a `--no-verify` push, must be added by hand.
+The full shas of every root commit in the private tracker's history, where `codeRepo` and `tracker` differ. `scripts/public-push-gate.js` lets a push to the code repo through from a clone that has fetched no tracker ref only while its object store holds none of them. Absent, that clone is refused. A shallow clone is refused too. A push through the hooks that would give the tracker a root the list does not name is refused until the root is added; a root made another way, such as a `--no-verify` push, must be added by hand.
 
 ## `statusChecks`
 
