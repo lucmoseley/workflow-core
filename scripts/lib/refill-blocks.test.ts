@@ -1408,7 +1408,7 @@ describe("unparkAnswered (#3940)", () => {
 	) => {
 		const unparked: string[] = [];
 		const { io, calls } = fakeIo({
-			readParkMarkers: () => markers,
+			readParkMarkersOrNull: () => markers,
 			findParkTranscript: () => touched,
 			readMainChain: () => [buildReply("result: done")],
 			unparkSession: (root, sid, issues) => {
@@ -1596,7 +1596,10 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 		writtenAt: NOW - MIN,
 	};
 	const queue = (agents: Agents, over: Partial<BlockIo>) => {
-		const { io, calls } = fakeIo({ readParkMarkers: () => [marker], ...over });
+		const { io, calls } = fakeIo({
+			readParkMarkersOrNull: () => [marker],
+			...over,
+		});
 		return {
 			out: queueLifted([], [hold], { agents, now: NOW, io, swapHold: NO_HOLD }),
 			calls,
@@ -1624,7 +1627,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 			actsBefore: { "/repo s-p": 2 },
 		});
 		const { io } = fakeIo({
-			readParkMarkers: () => [marker],
+			readParkMarkersOrNull: () => [marker],
 			readActsBefore,
 		});
 		const known = {
@@ -1645,7 +1648,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 
 	it("judges nothing off a marker directory that will not read", () => {
 		const { out } = queue([buildAgent("other", "working")], {
-			readParkMarkers: () => null,
+			readParkMarkersOrNull: () => null,
 		});
 		expect(out).toEqual({ launches: [], settled: [] });
 	});
@@ -1657,7 +1660,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	});
 
 	it("queues one session once, however many lifts name it", () => {
-		const { io } = fakeIo({ readParkMarkers: () => [marker] });
+		const { io } = fakeIo({ readParkMarkersOrNull: () => [marker] });
 		const out = queueLifted([], [hold, { ...hold, id: "def" }], {
 			agents: [buildAgent("other", "working")],
 			now: NOW,
@@ -1677,7 +1680,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 		]);
 
 		const answered = queue([buildAgent("other", "working")], {
-			readParkMarkers: () => [],
+			readParkMarkersOrNull: () => [],
 		});
 		expect(answered.out.launches).toEqual([]);
 		expect(answered.out.settled).toEqual([{ hold, jobs: ["p"] }]);
@@ -1716,7 +1719,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 		});
 
 	it("finishes one due back that its marker no longer lists", () => {
-		const { io, calls } = fakeIo({ readParkMarkers: () => [] });
+		const { io, calls } = fakeIo({ readParkMarkersOrNull: () => [] });
 		const out = queueLifted([due()], [], {
 			agents: [buildAgent("other", "working")],
 			now: NOW,
@@ -1731,7 +1734,7 @@ describe("queueing the sessions parked on a lifted repo hold (#3863)", () => {
 	});
 
 	const queueOn = (launches: Launch[]) => {
-		const { io, calls } = fakeIo({ readParkMarkers: () => [marker] });
+		const { io, calls } = fakeIo({ readParkMarkersOrNull: () => [marker] });
 		return {
 			out: queueLifted(launches, [hold], {
 				agents: [buildAgent("other", "working")],
@@ -2915,7 +2918,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 
 	it("resumes a lifted repo hold's session from its park marker's cwd, not the hold's root (#4460)", () => {
 		const { io } = fakeIo({
-			readParkMarkers: () => [
+			readParkMarkersOrNull: () => [
 				{
 					issues: [7],
 					job: { seat: "/seat", jobId: "p", cwd: Own },

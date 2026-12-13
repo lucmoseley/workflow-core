@@ -795,7 +795,7 @@ const blockIo = (served) => ({
 	recordParked,
 	readJobCwd: (seat, jobId) =>
 		readLogged(log, `job ${jobId} on ${seat}`, () => readJobCwd(seat, jobId)),
-	readParkMarkers: readParkMarkersOrNull,
+	readParkMarkersOrNull,
 	findParkTranscript,
 	readMainChain,
 	unparkSession,

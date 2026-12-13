@@ -319,7 +319,7 @@ const KILLED_RESUME = buildRecord({
 
 const ANSWERED_PARK = {
 	read: {
-		readParkMarkers: () => [
+		readParkMarkersOrNull: () => [
 			{
 				sessionId: "s-parked",
 				issues: [9],

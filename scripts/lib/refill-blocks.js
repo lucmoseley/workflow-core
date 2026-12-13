@@ -128,7 +128,7 @@ const LISTING_GRACE_MS = 2 * 60 * 1000;
  * @property {(l: SessionRef, at: number) => boolean|null} hasTurnedSince
  * @property {(l: SessionRef, at: number) => boolean|null} hasRepliedSince
  * @property {(seat: string, jobId: string) => string|null} readJobCwd
- * @property {(root: string) => import("./parked.js").ParkMarkerRead[]|null} readParkMarkers
+ * @property {(root: string) => import("./parked.js").ParkMarkerRead[]|null} readParkMarkersOrNull
  * @property {(marker: import("./parked.js").ParkMarkerRead) =>
  *   {file: string, mtimeMs: number}|null} findParkTranscript
  * @property {(file: string, who: string) => Record<string, unknown>[]|null} readMainChain
@@ -1141,7 +1141,7 @@ function unparkAnswered(roots, { agents, io }) {
 			.filter(Boolean),
 	);
 	for (const root of roots) {
-		const markers = io.readParkMarkers(root) ?? [];
+		const markers = io.readParkMarkersOrNull(root) ?? [];
 		for (const marker of markers) {
 			if (running.has(marker.sessionId) || running.has(marker.job?.jobId))
 				continue;
@@ -1341,7 +1341,7 @@ function queueLifted(launches, lifted, seen) {
 	const readMarkersIn = (root) => {
 		const read = byRoot.get(root);
 		if (read !== undefined) return read;
-		const fresh = io.readParkMarkers(root);
+		const fresh = io.readParkMarkersOrNull(root);
 		byRoot.set(root, fresh);
 		return fresh;
 	};

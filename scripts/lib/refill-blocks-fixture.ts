@@ -126,7 +126,7 @@ export function fakeIo(over: Partial<BlockIo> = {}) {
 			return null;
 		},
 		readJobCwd: () => null,
-		readParkMarkers: () => [],
+		readParkMarkersOrNull: () => [],
 		unparkSession: () => null,
 		comment: (_, body) => calls.push(`comment ${body}`),
 		postHandOff: (_root, args) => {

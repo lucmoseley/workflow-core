@@ -774,7 +774,7 @@ function settleDecided(
 			runReview: io.runReview,
 			updateState: io.updateState,
 			readOmittedDirs: () => io.readOmittedDirs(declared),
-			readParkMarkersOrNull: seen.io.readParkMarkers,
+			readParkMarkersOrNull: seen.io.readParkMarkersOrNull,
 			log: io.log,
 			now: io.now,
 		},
