@@ -135,6 +135,42 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		expect(rendered().derived).toEqual([]);
 	});
 
+	it.each([
+		[
+			"a listing key that is no listing",
+			(row: unknown[]) => {
+				row[6] = [["{}", "0"]];
+			},
+		],
+		[
+			"a listing key that is no JSON",
+			(row: unknown[]) => {
+				row[6] = [["{bad", "0"]];
+			},
+		],
+		[
+			"a depth that is no whole number",
+			(row: unknown[]) => {
+				row[2] = "x";
+				row[1] = "0";
+			},
+		],
+	])("falls back to a full render on a cache holding %s", (_, spoil) => {
+		rendered();
+		for (const f of cacheFiles()) {
+			const stored = JSON.parse(fs.readFileSync(f, "utf8"));
+			spoil(stored.tests[LISTER]);
+			fs.writeFileSync(f, JSON.stringify(stored));
+		}
+		said = [];
+		const after = rendered();
+		expect(after.text).toBe(uncached());
+		expect(said).toHaveLength(1);
+		expect(said[0]).toMatch(
+			/would not read .*, so this render derives every test/,
+		);
+	});
+
 	it("falls back to a full render once the cache is deleted", () => {
 		rendered();
 		for (const f of cacheFiles()) fs.rmSync(f);
