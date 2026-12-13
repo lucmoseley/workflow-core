@@ -83,6 +83,40 @@ describe("a cut-over main checkout refuses writes to its tree (#4248)", () => {
 		).toBeNull();
 	});
 
+	it.each([
+		"timeout 5 git restore a.md",
+		"nice git checkout -- a.md",
+		"sudo git reset --hard",
+		"env git commit -m x",
+		"nohup git stash",
+		"xargs git rm a.md",
+	])("refuses a git write behind a wrapper: `%s` (#7799)", (command) => {
+		expect(
+			refusal("Bash", { command }, { worktree: at.worktree, cwd: at.main }),
+		).toContain("writes the main checkout's index, HEAD or files");
+	});
+
+	it("refuses a wrapped git write a worktree session aims at the main checkout (#7799)", () => {
+		for (const command of [
+			`timeout 5 git -C ${at.main} commit -m x`,
+			`env -C ${at.main} git restore a.md`,
+		])
+			expect(refusal("Bash", { command })).toContain(
+				"writes the main checkout's index, HEAD or files",
+			);
+		expect(
+			refusal("Bash", { command: `env -C ${at.worktree} git add a.md` }),
+		).toBeNull();
+	});
+
+	it("lets a wrapped restore to HEAD or a wrapped read through (#7799)", () => {
+		const from = { worktree: at.worktree, cwd: at.main };
+		expect(
+			refusal("Bash", { command: "timeout 5 git restore -s HEAD a.md" }, from),
+		).toBeNull();
+		expect(refusal("Bash", { command: "nice git status" }, from)).toBeNull();
+	});
+
 	it("sends a session whose cwd is the main checkout to its own worktree, or the cut", () => {
 		const reason = refusal(
 			"Bash",
