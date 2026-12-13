@@ -15,7 +15,11 @@ import {
 	readDrafts,
 	sweepOrder,
 } from "./lib/rulings-backfill.mts";
-import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
+import {
+	buildEntry,
+	guardRegister,
+	writeRegister,
+} from "./lib/rulings-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "rulings-backfill.mts");
 const EMPTY = { register: "", keys: "" };
@@ -458,6 +462,32 @@ exit(1);
 				encoding: "utf8",
 			}).trim(),
 		).toBe("Back-fill the rulings register: 14 entries (#7)");
+	});
+
+	it("commits through the rulings commit row where entries govern the register, naming them on its trailer (#7914)", () => {
+		writeRegister(dir, [
+			buildEntry("R1", { governs: [".claude/rulings/register.jsonl"] }),
+		]);
+		execFileSync("git", ["add", "."], { cwd: dir });
+		execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
+		guardRegister(hooks);
+		fs.writeFileSync(drafts(), jsonl([ruling({ statement: "plain" })]));
+		const r = run([
+			"apply",
+			drafts(),
+			"--issue",
+			"7",
+			"--issues-mark",
+			"complete",
+		]);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(
+			execFileSync("git", ["log", "-1", "--format=%B"], {
+				cwd: dir,
+				encoding: "utf8",
+			}),
+		).toContain("Rulings: R1");
 	});
 
 	it("refuses apply in a cut-over main checkout, writing nothing (#7865 (the register written where its commit is refused))", () => {

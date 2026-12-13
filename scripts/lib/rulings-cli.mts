@@ -1,5 +1,6 @@
 import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { flagValue } from "./cli-args.js";
+import { commitVerdict, loadRegister } from "./rulings.mts";
 import { coreRoot } from "./script-path.js";
 
 export type Flags = Record<string, string | true>;
@@ -23,14 +24,23 @@ interface Failed {
 }
 export type Committed = { ok: true } | Failed;
 
+function governingIds(root: string, paths: readonly string[]): string[] {
+	const touched = paths.map((p) => ({ path: p, headings: null }));
+	const verdict = commitVerdict(loadRegister(root), touched, "");
+	return (verdict.match?.required ?? []).map((e) => e.id);
+}
+
 export function commitRulings(
 	root: string,
 	subject: string,
 	paths: readonly string[],
 ): Committed {
+	const ids = governingIds(root, paths);
+	const message =
+		ids.length > 0 ? `${subject}\n\nRulings: ${ids.join(", ")}` : subject;
 	const r = spawnRaw(
 		process.execPath,
-		[`${coreRoot()}/scripts/commit-paths.js`, "-m", subject, "--", ...paths],
+		[`${coreRoot()}/scripts/commit-paths.js`, "-m", message, "--", ...paths],
 		{
 			cwd: root,
 			encoding: "utf8",

@@ -13,7 +13,12 @@ import {
 	readOwed,
 	roundDebt,
 } from "./lib/rulings-owed.mts";
-import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
+import {
+	buildEntry,
+	guardRegister,
+	type Row,
+	writeRegister,
+} from "./lib/rulings-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "record-ruling.mts");
 
@@ -103,6 +108,11 @@ const lastCommit = () =>
 		cwd: dir,
 		encoding: "utf8",
 	});
+const lastMessage = () =>
+	execFileSync("git", ["log", "-1", "--format=%B"], {
+		cwd: dir,
+		encoding: "utf8",
+	});
 const calls = (): Record<string, unknown>[] => {
 	const file = path.join(stubs, "calls.jsonl");
 	return fs.existsSync(file)
@@ -157,6 +167,19 @@ describe("writing an answered question (#7737)", () => {
 		expect(commit).toContain("Record R12-1 in the rulings register (#12)");
 		expect(commit).toContain(".claude/rulings/register.jsonl");
 		expect(commit).toContain(".claude/rulings/keys.json");
+	});
+
+	it("commits through the rulings commit row where entries govern the register, naming them on its trailer (#7914)", () => {
+		seed([
+			buildEntry("R1-1", { governs: [".claude/rulings/register.jsonl"] }),
+			buildEntry("R1-2", { governs: [".claude/rulings/keys.json"] }),
+			buildEntry("R1-3", { governs: ["guides/other.html"] }),
+		]);
+		guardRegister(hooks);
+		const r = run([...RULING, "--governs", ".claude/rulings/register.jsonl"]);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(lastMessage()).toContain("Rulings: R1-1, R1-2, R12-1");
 	});
 
 	it("splits a goal and its means into a binding and an evidence entry", () => {
