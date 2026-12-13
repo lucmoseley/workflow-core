@@ -106,17 +106,17 @@ def add_split_args(ap):
     )
 
 
-def repo_rows(ap, args, paths, tally):
+def repo_rows(ap, repos, paths, tally):
     rows = list(rows_of(paths, tally))
-    if not args.repo:
+    if not repos:
         return rows
     seen = {r["repo"] for r in rows}
-    unknown = sorted(set(args.repo) - seen)
+    unknown = sorted(set(repos) - seen)
     if unknown:
         ap.error(
             f"no row carries repo {', '.join(unknown)}; seen: {', '.join(sorted(seen))}"
         )
-    return [r for r in rows if r["repo"] in args.repo]
+    return [r for r in rows if r["repo"] in repos]
 
 
 def session_of(file):

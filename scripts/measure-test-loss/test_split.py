@@ -277,3 +277,18 @@ def test_bg_split_refuses_a_malformed_since(tmp_path):
     out = run("bg_split.py", rows, *inputs(tmp_path), "--since", "30", check=False)
     assert out.returncode == 2
     assert "did you mean 30d?" in out.stderr
+
+
+# #7918
+def test_bg_split_counts_a_row_before_the_ledger_as_unsplit(tmp_path):
+    rows = write(tmp_path / "bg_idle.jsonl", [idle_row(at="2026-10-16T10:00:00Z")])
+    out = run("bg_split.py", rows, *inputs(tmp_path), "--since", "2026-10-01")
+    assert "rest 0.00 h + unsplit 2.00 h" in out.stdout
+
+
+# #7918
+def test_bg_split_skips_a_row_whose_stamp_it_cannot_read(tmp_path):
+    rows = write(tmp_path / "bg_idle.jsonl", [idle_row(at="yesterday"), idle_row()])
+    out = run("bg_split.py", rows, *inputs(tmp_path))
+    assert "bg idle rows 1:" in out.stdout
+    assert "unparsed lines: 1" in out.stderr

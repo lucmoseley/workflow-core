@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus
-from corpus import SESSIONED_FROM, epoch, overlap_s
+from corpus import SESSIONED_FROM, overlap_s
 from window_arg import parse_instant, parse_window
 
 
@@ -21,19 +21,24 @@ class IdleSplit:
     unsplit: float = 0.0
 
 
-def split(rows, runs, qs, window):
+def split(rows, runs, qs, window, *, tally):
     by_repo = defaultdict(IdleSplit)
+    ledger_from = parse_instant(SESSIONED_FROM)
     for r in rows:
-        if r["sub"] or not window.holds(parse_instant(r["at"])):
+        t = parse_instant(r["at"])
+        if t is None:
+            tally[corpus.tc.UNPARSED] += 1
+            continue
+        if r["sub"] or not window.holds(t):
             continue
         f = r["idle_s"]
         s = by_repo[r["repo"]]
         s.rows += 1
         s.idle += f
         sid = corpus.session_of(r["file"])
-        a = epoch(r["at"])
+        a = t.timestamp()
         b = a + r["run_s"]
-        if not sid or b <= a:
+        if not sid or b <= a or t < ledger_from:
             s.unsplit += f
             continue
         w = min(overlap_s(qs.get(sid, []), a, b), b - a)
@@ -63,13 +68,14 @@ def main():
         ap.error(window)
     tally = Counter()
     by_repo = split(
-        corpus.repo_rows(ap, args, args.idle, tally),
+        corpus.repo_rows(ap, args.repo, args.idle, tally),
         {
             s: [x[:2] for x in xs]
             for s, xs in corpus.ledger_runs(args.runs, tally).items()
         },
         corpus.queue_waits(args.queue, tally),
         window,
+        tally=tally,
     )
     for repo, s in sorted(by_repo.items()):
         print(
