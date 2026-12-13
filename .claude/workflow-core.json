@@ -3,6 +3,7 @@
 	"founder": "Luc Moseley",
 	"login": "lucmoseley",
 	"tracker": "lucmoseley/workflow-core-tracker",
+	"trackerRoots": ["f46bfeab4aff66c57d6634b2f62fbbeaff833e11"],
 	"founderNotice": {
 		"workflow": "founder-notice.yml",
 		"repo": "lucmoseley/workflow-core-tracker",

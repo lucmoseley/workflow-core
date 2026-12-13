@@ -621,6 +621,20 @@ describe("readConfig — each simple key's valid, malformed and absent value (#1
 	const rows: Row[] = [
 		["founder", "F", 42, "a string", undefined],
 		["tracker", "owner/repo", 1, "a string", undefined],
+		[
+			"trackerRoots",
+			["f".repeat(40)],
+			["f".repeat(12)],
+			"a non-empty array of full 40-character commit shas",
+			undefined,
+		],
+		[
+			"trackerRoots",
+			["f".repeat(40)],
+			[],
+			"a non-empty array of full 40-character commit shas",
+			undefined,
+		],
 		["codeRepo", "owner/code", 1, "a string", undefined],
 		["login", "owner", 2, "a string", undefined],
 		["name", "Repo", 3, "a string", undefined],
