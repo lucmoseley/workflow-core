@@ -9,6 +9,9 @@ import {
 	stripComments,
 } from "./strip-comments.js";
 
+const inertText = (source: string) =>
+	scanJs(source).inert.map(([start, end]) => source.slice(start, end));
+
 describe("stripComments", () => {
 	it("drops line and block comments and keeps a comment opener inside a string", () => {
 		expect(stripComments('a /* c */ "/* k */" // x\nb')).toBe(
@@ -79,9 +82,12 @@ describe("scanJs", () => {
 
 	it("lists the stretches that are not code once each, a template whole and an unclosed one to the end (#3667)", () => {
 		const source = `a(/x/g, \`\${/* c */ "y"}\`) // z\n\`open`;
-		expect(
-			scanJs(source).inert.map(([start, end]) => source.slice(start, end)),
-		).toEqual(["/x/g", `\`\${/* c */ "y"}\``, "// z", "`open"]);
+		expect(inertText(source)).toEqual([
+			"/x/g",
+			`\`\${/* c */ "y"}\``,
+			"// z",
+			"`open",
+		]);
 	});
 
 	it("lists a template's text apart from the code in its placeholders, and the strings and comments inside them, but no regex (#7585)", () => {
@@ -93,9 +99,6 @@ describe("scanJs", () => {
 });
 
 describe("scanJs regex or division (#7665)", () => {
-	const inertText = (source: string) =>
-		scanJs(source).inert.map(([start, end]) => source.slice(start, end));
-
 	it.each([
 		["a++ / 2; f(); 3 / 4"],
 		["a-- / 2; f(); 3 / 4"],
@@ -159,6 +162,48 @@ describe("scanJs regex or division (#7665)", () => {
 	it("reads a JSX attribute string with no escapes", () => {
 		const source = `a = <p title="C:\\">it's</p>; 'c'`;
 		expect(inertText(source)).toEqual(['"C:\\"', "it's", "'c'"]);
+	});
+});
+
+describe("scanJs function expressions and JSX shapes (#7797)", () => {
+	it.each([
+		["x = function () {}\n/ 2; f(); 3 / 4"],
+		["x = function* g({ a } = {}) { if (a) {} }\n/ 2; f(); 3 / 4"],
+		["f(function () {}\n/ 2); g(); 3 / 4"],
+		["x = class A extends B {}\n/ 2; f(); 3 / 4"],
+		["x = { a: function () {} }\n/ 2; f(); 3 / 4"],
+		["x = async function () {}\n/ 2; f(); 3 / 4"],
+		["x = () => function () {}\n/ 2; f(); 3 / 4"],
+		["x = function (): { a: 1 } {}\n/ 2; f(); 3 / 4"],
+		["x = class extends B<{ a: 1 }> {}\n/ 2; f(); 3 / 4"],
+		["x = class A<T extends { a: 1 }> {}\n/ 2; f(); 3 / 4"],
+		["a = <Icon /> / 2; f(); 3 / 4"],
+		["a = <Icon d={x}\n/> / 2; f(); 3 / 4"],
+		["x = <Array<T>>y / 2; 3 / 4"],
+	])("reads a slash as division in %j", (source) => {
+		expect(inertText(source)).toEqual([]);
+	});
+
+	it.each([
+		["function f() {}\n/'/.test(c); 'z'"],
+		["class A {}\n/'/.test(c); 'z'"],
+		["function f() {\n  return\n  {}\n/'/.test(c); 'z'\n}"],
+		["async function f() {}\n/'/.test(c); 'z'"],
+		["x = { function: 1 }\nif (a) { {} }\n/'/.test(c); 'z'"],
+	])("reads a slash as a regex in %j", (source) => {
+		expect(inertText(source)).toEqual(["/'/", "'z'"]);
+	});
+
+	it("reads a comment holding a line break after return as one, so the brace opens a block", () => {
+		const source = "return /* c\n */ {}\n/'/.test(c); 'z'";
+		expect(inertText(source)).toEqual(["/* c\n */", "/'/", "'z'"]);
+	});
+
+	it.each([
+		["a = <Sel<O> v={x}>it's</Sel>; 'c'"],
+		["a = <div>it's</div\n>; 'c'"],
+	])("reads JSX text as text in %j", (source) => {
+		expect(inertText(source)).toEqual(["it's", "'c'"]);
 	});
 });
 
