@@ -97,7 +97,7 @@
 	"scripts/report-suite-queue-wait.js": "ee30ec118cba1fcd",
 	"scripts/review-hold-gate.js": "d52003b35478f4b9",
 	"scripts/run-pinned-guards.js": "d74581fdea4804da",
-	"scripts/run-vitest.js": "25f41c17a122ff46",
+	"scripts/run-vitest.js": "6feeadf18cbfbd05",
 	"scripts/self-plugin-canary.sh": "5eabec59075e9901",
 	"scripts/session-arbiter.js": "197b3412b3a28b58",
 	"scripts/session-checkout.js": "35839d9bc5fc4945",
@@ -108,7 +108,7 @@
 	"scripts/vitest-json-reporter.ts": "1cda2283c70606b3",
 	"scripts/vitest-pass-reporter.ts": "583621d61d6faf7d",
 	"scripts/vitest-temp-root.ts": "fbe4f11cee172ca6",
-	"scripts/vitest-tree-watch.ts": "851eeb900f527984",
+	"scripts/vitest-tree-watch.ts": "c87b6c0e84f24253",
 	"scripts/watch-artefact.js": "d1ffd67956e27537",
 	"scripts/write-self-plugin-marker.sh": "f62fd99234248e84"
 }
