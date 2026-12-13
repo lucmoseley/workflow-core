@@ -39,6 +39,20 @@ const isLive = (l) => l.finishedAt === null && l.jobId !== null;
 
 /**
  * @param {LoopLaunch} l
+ * @param {readonly LoopLaunch[]} launches
+ */
+const isResumedSincePark = (l, launches) => {
+	const { parkStopped } = l;
+	return (
+		parkStopped !== undefined &&
+		launches.some(
+			(x) => x !== l && x.jobId === l.jobId && x.launchedAt > parkStopped,
+		)
+	);
+};
+
+/**
+ * @param {LoopLaunch} l
  * @returns {l is JobLaunch}
  */
 const isActionable = (l) => isLive(l) && l.parkStopped === undefined;
@@ -252,6 +266,7 @@ module.exports = {
 	isHeld,
 	isLimitHeld,
 	isLive,
+	isResumedSincePark,
 	isResuming,
 	isStepResume,
 	iso,
