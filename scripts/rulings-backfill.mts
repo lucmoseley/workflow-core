@@ -115,22 +115,26 @@ const toComment = (
 	body: stringOrEmpty(c.body),
 });
 
-function restComments(repo: string, n: number): Comment[] {
-	return objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).map(
-		(c) => toComment(c, c.html_url, asObject(c.user)?.login),
-	);
+function restThread(repo: string, n: number): Comment[] {
+	const issue = asObject(ghJson(["api", `repos/${repo}/issues/${n}`])) ?? {};
+	return [
+		toComment(issue, issue.html_url, asObject(issue.user)?.login),
+		...objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).map((c) =>
+			toComment(c, c.html_url, asObject(c.user)?.login),
+		),
+	];
 }
 
 function commentsQuery(repo: string, numbers: readonly number[]): string {
 	const [owner, name] = repo.split("/");
 	const issues = numbers.map(
 		(n) =>
-			`n${n}: issue(number: ${n}) { comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { url body author { login } } } }`,
+			`n${n}: issue(number: ${n}) { url body author { login } comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { url body author { login } } } }`,
 	);
 	return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${issues.join(" ")} } }`;
 }
 
-function readComments(
+function readThreads(
 	repo: string,
 	numbers: readonly number[],
 ): Map<number, Comment[]> {
@@ -142,17 +146,22 @@ function readComments(
 		);
 		const repoNode = asObject(asObject(answer?.data)?.repository);
 		for (const n of chunk) {
-			const comments = asObject(asObject(repoNode?.[`n${n}`])?.comments);
-			if (!comments || asObject(comments.pageInfo)?.hasNextPage !== false) {
-				got.set(n, restComments(repo, n));
+			const issue = asObject(repoNode?.[`n${n}`]);
+			const comments = asObject(issue?.comments);
+			if (
+				!issue ||
+				!comments ||
+				asObject(comments.pageInfo)?.hasNextPage !== false
+			) {
+				got.set(n, restThread(repo, n));
 				continue;
 			}
-			got.set(
-				n,
-				objectsIn(comments.nodes).map((c) =>
+			got.set(n, [
+				toComment(issue, issue.url, asObject(issue.author)?.login),
+				...objectsIn(comments.nodes).map((c) =>
 					toComment(c, c.url, asObject(c.author)?.login),
 				),
-			);
+			]);
 		}
 	}
 	return got;
@@ -231,12 +240,12 @@ function candidates(flags: Flags): number {
 			2,
 		);
 	const swept = sweepOrder(closed, limit);
-	const comments = readComments(
+	const threads = readThreads(
 		repo,
 		swept.issues.map((i) => i.number),
 	);
 	for (const { number } of swept.issues)
-		for (const c of issueCandidates(repo, number, comments.get(number) ?? []))
+		for (const c of issueCandidates(repo, number, threads.get(number) ?? []))
 			io.out(`${JSON.stringify(c)}\n`);
 	const host = hostRoot();
 	const ledger = ledgerInRange(
