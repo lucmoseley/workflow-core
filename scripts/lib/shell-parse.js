@@ -6705,21 +6705,101 @@ const tailFedText = (parsed, scope, tail) =>
 function pipedText(parsed, scope, feederIdx, calling) {
 	if (feederIdx < 0) return null;
 	const { words, wi, redirs } = segmentWords(parsed, feederIdx);
+	const redirects = parseRedirects(redirs, scope, () => "");
+	if (redirects.some((r) => r.fd === "1" || r.fd === "&")) return null;
+	const group = groupEndingAt(parsed, feederIdx);
+	if (group) return groupText(parsed, scope, group, calling);
 	const typed = words.slice(wi).map((w) => literal(w, parsed.spans));
 	const headAt = commandHeadAt(typed.map((a) => (a.known ? a.text : null)));
 	if (typed.slice(0, headAt).some((a) => a.text === "builtin")) return null;
 	const [head, ...args] = typed.slice(headAt);
 	if (head === undefined || !head.known) return null;
-	const redirects = parseRedirects(redirs, scope, () => "");
-	if (redirects.some((r) => r.fd === "1" || r.fd === "&")) return null;
 	const name = afterSlash(head.text);
 	const called = headAt > 0 ? "command" : name;
 	if (shellDefinitions(parsed).definitions.some((d) => d.name === called))
 		return null;
+	if (SILENT_COMMANDS.has(name)) return "";
 	if (name === "echo") return echoedText(args);
 	if (name !== "cat" || !args.every((a) => a.known && isCatPassing(a.text)))
 		return null;
 	return commandStdin(parsed, scope, { redirs, segIdx: feederIdx }, calling);
+}
+
+const SILENT_COMMANDS = new Set([":", "true", "false"]);
+
+/** @typedef {{ open: number, tail: number, subshell: boolean }} Group */
+
+/**
+ * @param {Parsed} parsed @param {number} tail
+ * @returns {Group | null}
+ */
+function groupEndingAt(parsed, tail) {
+	if (tail < 1) return null;
+	const level = enclosingLevels(parsed, tail - 1).find((l) => l.tail === tail);
+	if (level === undefined) return null;
+	const { open } = level;
+	const subshell = segmentAt(parsed.segments, open) === SCOPE_OPEN;
+	const isGroup =
+		subshell ||
+		spansUnderEveryReading(parsed).some(
+			(span) => span.from === open && span.to === tail && span.opener === "{",
+		);
+	return isGroup ? { open, tail, subshell } : null;
+}
+
+/**
+ * #7789
+ * @param {Parsed} parsed
+ * @param {Scope} scope
+ * @param {Group} group
+ * @param {ReadonlySet<string>} calling
+ * @returns {string | null}
+ */
+function groupText(parsed, scope, group, calling) {
+	let text = "";
+	for (const at of groupStatementEnds(parsed, group)) {
+		const out = pipedText(parsed, scope, at, calling);
+		if (out === null) return null;
+		text += out === "" || out.endsWith("\n") ? out : `${out}\n`;
+	}
+	return text;
+}
+
+/** @param {Parsed} parsed @param {Group} group */
+function groupStatementEnds(parsed, group) {
+	const { subshell, open, tail } = group;
+	const last = subshell ? tail - 2 : tail - 1;
+	/** @type {number[]} */
+	const ends = [];
+	for (let at = subshell ? open + 1 : open; at <= last; at++) {
+		const nested = enclosingLevels(parsed, at).some(
+			(l) => l.tail < tail && l.tail !== at,
+		);
+		if (nested || (at < last && !isStatementEnd(parsed, at))) continue;
+		if (groupEndingAt(parsed, at) || !isWordless(parsed, at)) ends.push(at);
+	}
+	return ends;
+}
+
+/** @param {Parsed} parsed @param {number} at */
+function isStatementEnd(parsed, at) {
+	const join = joinAt(parsed.joins, at + 1);
+	if (join === JOIN.NONE) return scopeMarkAt(parsed, at + 1) === "none";
+	return STATEMENT_JOINS.has(join);
+}
+
+/** @type {ReadonlySet<Join>} */
+const STATEMENT_JOINS = new Set([
+	JOIN.AND,
+	JOIN.OR,
+	JOIN.SEMI,
+	JOIN.BACKGROUND,
+]);
+
+/** @param {Parsed} parsed @param {number} at */
+function isWordless(parsed, at) {
+	const { words, wi } = segmentWords(parsed, at);
+	return wi >= words.length;
 }
 
 /** #7639 @param {Parsed} parsed @param {number} open */

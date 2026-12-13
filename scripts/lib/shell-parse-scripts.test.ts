@@ -229,6 +229,32 @@ describe("a script a shell reads from a command-wrapped cat or into a group (#76
 	});
 });
 
+describe("a script a shell reads from a group's stages (#7789)", () => {
+	it.each([
+		["{ cat <<IN; } | bash\ngh x\nIN", "gh x"],
+		["(cat <<IN) | (bash)\ngh x\nIN", "gh x"],
+		["{ echo a; cat <<<'gh x'; } | bash", "a\ngh x"],
+		["(echo a; cat <<<'gh x' | cat) | bash", "a\ngh x"],
+		["{ { cat <<<'gh x'; }; } | bash", "gh x"],
+		["{ cat; } <<<'gh x' | bash", "gh x"],
+		["{\necho a\ncat <<<'gh x'\n} | bash", "a\ngh x"],
+		["( echo a\n  cat <<<'gh x' ) | bash", "a\ngh x"],
+		["{ cat <<<'gh x' && echo b; } | bash", "gh x\nb"],
+		["{ cat <<IN; echo b; } | bash\ngh x\nIN", "gh x\nb"],
+		["{ true; :; cat <<<'gh x'; } | bash", "gh x"],
+	])("reads the script bash takes from %j", (command, script) => {
+		expect(scriptTexts(command)).toContainEqual(script.split("\n"));
+	});
+
+	it.each([
+		"{ cat <<<'gh x' >&2; } | bash",
+		"{ cat <<<'gh x'; } >/dev/null | bash",
+		"{ date; cat <<<'gh x'; } | bash",
+	])("leaves %j unread, a stage's output unknown", (command) => {
+		expect(runWords(command)).not.toContain("gh x");
+	});
+});
+
 describe("a stdin a compound or a called function hands the shell inside it (#6660)", () => {
 	it.each([
 		"{ bash; } <<IN\ngh x\nIN",
