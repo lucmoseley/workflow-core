@@ -357,13 +357,23 @@ describe("the CLI", () => {
 	const Handler = `const a = argv;
 const say = (o) => { out(JSON.stringify(o)); exit(0); };
 const ROUND = ${JSON.stringify(ROUND)};
-if (a[0] === "issue" && a[1] === "list") say([{ number: 5, closedAt: "2026-11-02T10:00:00Z" }, { number: 6, closedAt: "2026-10-01T10:00:00Z" }]);
-if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/5/comments") say([[
-	{ html_url: "u1", user: { login: "bot" }, body: ROUND },
-	{ html_url: "u2", user: { login: "luc" }, body: "Q1 (A)" },
-	{ html_url: "u3", user: { login: "luc" }, body: "I've decided: never again." },
+if (a[0] === "issue" && a[1] === "list" && a.join(" ").includes("closed:2000-01-01"))
+	say(Array.from({ length: 1000 }, (_, i) => ({ number: i + 1, closedAt: "2026-11-02T10:00:00Z" })));
+if (a[0] === "issue" && a[1] === "list") say([{ number: 5, closedAt: "2026-11-02T10:00:00Z" }, { number: 7, closedAt: "2026-11-02T09:00:00Z" }, { number: 6, closedAt: "2026-10-01T10:00:00Z" }]);
+if (a[0] === "api" && a[1] === "graphql") {
+	const q = a.find((x) => x.startsWith("query=")) ?? "";
+	const repository = {};
+	if (q.includes("n5: issue(number: 5)")) repository.n5 = { comments: { pageInfo: { hasNextPage: false }, nodes: [
+		{ url: "u1", author: { login: "bot" }, body: ROUND },
+		{ url: "u2", author: { login: "luc" }, body: "Q1 (A)" },
+		{ url: "u3", author: { login: "luc" }, body: "I've decided: never again." },
+	] } };
+	if (q.includes("n7: issue(number: 7)")) repository.n7 = { comments: { pageInfo: { hasNextPage: true }, nodes: [] } };
+	say({ data: { repository } });
+}
+if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7/comments") say([[
+	{ html_url: "u7", user: { login: "luc" }, body: "From now on, ask first." },
 ]]);
-if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/6/comments") say([[]]);
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/comments/77") say({ body: "**Delegated decision:** set docs/a.md" });
 err("gh stub: unsupported: " + a.join(" ") + "\\n");
 exit(1);
@@ -454,11 +464,24 @@ exit(1);
 				phrases: ["I've decided", "never"],
 			}),
 			expect.objectContaining({
+				kind: "prose",
+				issue: 7,
+				comment: "u7",
+				phrases: ["from now on"],
+			}),
+			expect.objectContaining({
 				source: "ledger",
 				question: "Which path?",
 				commentBody: "**Delegated decision:** set docs/a.md",
 			}),
 		]);
+	});
+
+	it("refuses a range whose closed issues reach search's result cap", () => {
+		const r = run(["candidates", "--since", "2000-01-01"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("1000-result cap");
+		expect(r.stdout).toBe("");
 	});
 
 	it("check reports each faulty row by line", () => {
