@@ -14,6 +14,7 @@ The core's own choices beside the plugin's standards base, `docs/code-standards-
 |---|---|
 | `scripts/**/test_*.py`, `scripts/**/*_test.py`, `scripts/conftest.py`, `scripts/pytest_pass_plugin.py` | test: pytest's cases and the support files only pytest loads (#1262) |
 | `scripts/**/*.py`, shebang or not | program, the `scripts/lib/` modules included (#1262) |
+| `scripts/**/*.ps1`, `scripts/**/*.vbs` | program: the Windows-side scripts, the C# a `.ps1` compiles from a here-string included (#7807) |
 | `.claude/skills/*/types/*.d.ts` | hook module: a mod's `$.state` contract, typing the state its hooks module keeps (#3267) |
 | `.agents/skills/**` | none: vendored from `skills-lock.json`; `.agents/vendored-skill-edits.json` records its local edits, to Markdown alone, and its one script is a template agents copy before running (#1828, #5719) |
 
