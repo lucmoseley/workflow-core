@@ -1,6 +1,6 @@
 # workflow-core document map
 
-v1.24 · 10 December 2026
+v1.25 · 14 December 2026
 
 > Three things live here. **Section A** says what each document is and who may edit it, rendered from `docs/doc-map-classes.json` by `npm run gen:doc-map-section-a`. **Section B** is the figure registry: a number or claim restated in more than one place, with its owner. **Section C** routes a question to the document that answers it. `scripts/check-doc-map.js` gates all three, and refuses a `docs/doc-map.md §<name>` reference that names no section here, outside binary assets and tests. **§The propagation pass** carries a settled fact to every copy of it; **§Capture and placement**, last, says where a settled fact goes and caps what every session loads.
 
@@ -304,7 +304,7 @@ Every entry: **Owner** (the one document allowed to change it) · **Inputs** (wh
 
 - **What earns an entry: a load-bearing fact about the project's world** — product, business, catalogue, the law binding it. **A ruling about the repo's own machinery earns none**: it goes to its owner document, or to the settling ticket where that owner is always-loaded. **Ties default to no** (mantahostels#1728): unable to tell which subject a fact is, write no entry and record it on the issue you are working.
 - **The write is not unilateral** (mantahostels#1728). Record the fact on the issue you are working and report that you did; it enters §B when the founder confirms it belongs.
-- **The confirmation is written down before the entry is** (mantahostels#2884, mantahostels#3225). Post it on the settling issue first — his words verbatim, or the bare option letter where he answered a lettered round, never a paraphrase of what he meant. The commit adding a `### B<n>` id absent from HEAD adds a row to `docs/doc-map-admissions.json` — settling issue, his answer, that comment's permalink — or assertion 29 FAILs it. The checker reads the row's shape offline and never fetches the URL. A cap split is not an admission: its row carries `capSplit` and the id it came from.
+- **The confirmation is written down before the entry is** (mantahostels#2884, mantahostels#3225). Post it on the settling issue first — his words verbatim, or the bare option letter where he answered a lettered round, never a paraphrase of what he meant. The commit adding a `### B<n>` id absent from HEAD adds a row to `docs/doc-map-admissions.json` — settling issue, what he confirmed (the option letter, or his intent in one line), that comment's permalink — or assertion 29 FAILs it. The checker reads the row's shape offline and never fetches the URL. A cap split is not an admission: its row carries `capSplit` and the id it came from.
 - **The writer verifies; the handover does not.** An entry is written only by a session that has re-derived the value against the files and searched **closed** tracker issues for prior rulings on it. Re-read every entry a drafted entry cites at pasting time, not drafting time (mantahostels#767). <!-- citation-exempt: #805 -->
 
 **An entry carries at most 300 words of prose** (mantahostels#891) — the entry minus its skeleton bullets (`Owner`, `Inputs`, `Restated in`, `Supersedes`, `Settled at`). Over cap, cut or split; split only where the figures differ in provenance. A new entry over cap is refused at the commit that adds it (assertion 14).

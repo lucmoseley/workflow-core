@@ -110,7 +110,7 @@ Done when the log names an action to take, and every judgement call it made is l
 Invoke the skill and follow its loop. Supply it:
 
 - card id from step 2 → set `state:"done"`
-- the founder's text, verbatim, as `log`
+- the outcome as `log`: one past-tense line saying what the card delivered
 - MINOR version bump
 - the timestamp, **in WITA (UTC+8), not the container clock**: `TZ=Asia/Makassar date '+%-d %B %Y, %H:%M'`
 

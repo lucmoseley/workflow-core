@@ -1607,11 +1607,11 @@ function checkAdmissions(r, figures) {
 			"An entry enters §B when the founder confirms it belongs " +
 			"(docs/doc-map.md §B preamble, on mantahostels#1728), and the confirmation is " +
 			`written down before the entry is (mantahostels#2884). Add the row to ${DATA_FILES.admissions}:\n` +
-			'  "B<n>": { "settledAt": <issue>, "confirmed": "<his answer>", ' +
+			'  "B<n>": { "settledAt": <issue>, "confirmed": "<what he confirmed>", ' +
 			'"commentUrl": "https://github.com/<owner>/<repo>/issues/<issue>#issuecomment-<id>" }\n' +
-			"`confirmed` is his answer verbatim, or the bare option letter where " +
-			"he answered a lettered round — never your paraphrase of what he " +
-			"meant. `commentUrl` is the comment recording it, on the issue " +
+			"`confirmed` is the bare option letter where he answered a lettered " +
+			"round, else what he confirmed, as his intent in one line; his words " +
+			"stay in the comment. `commentUrl` is the comment recording it, on the issue " +
 			"`settledAt` names: POST THAT COMMENT FIRST, because the permalink " +
 			"does not exist until you have.\n" +
 			"A CAP SPLIT is not an admission (mantahostels#2920), and its row says so — " +
