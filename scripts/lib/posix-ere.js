@@ -1,27 +1,36 @@
+// glibc's C.UTF-8 classes, per its generator (Unicode versions can differ):
+// https://sourceware.org/git/?p=glibc.git;a=blob;f=localedata/unicode-gen/unicode_utils.py
+const NO_BREAK = "[\\u00a0\\u2007\\u202f]";
+const SPACE = `[\\p{White_Space}--[\\u0085${NO_BREAK}]]`;
+const ALNUM = "[\\p{Alphabetic}\\p{Nd}]";
+const ASSIGNED = "[^\\p{Cc}\\p{Cn}\\p{Cs}]";
+const WORD = `[${ALNUM}_]`;
+
 const CLASSES = {
-	alpha: "A-Za-z",
-	digit: "0-9",
-	alnum: "0-9A-Za-z",
-	upper: "A-Z",
-	lower: "a-z",
-	space: " \\t\\n\\r\\f\\v",
-	blank: " \\t",
-	punct: "!-\\/:-@\\[-`{-~",
-	print: "\\x20-\\x7e",
-	graph: "\\x21-\\x7e",
-	cntrl: "\\x00-\\x1f\\x7f",
-	xdigit: "0-9A-Fa-f",
+	alpha: `[${ALNUM}--[0-9]]`,
+	digit: "[0-9]",
+	alnum: ALNUM,
+	upper: "[\\p{Changes_When_Lowercased}\\p{Uppercase}]",
+	lower:
+		"[[\\p{Changes_When_Uppercased}\\p{Lowercase}]--[\\u1f88-\\u1f8f\\u1f98-\\u1f9f\\u1fa8-\\u1faf\\u1fbc\\u1fcc\\u1ffc]]",
+	space: SPACE,
+	blank: `[[\\t\\p{Zs}]--${NO_BREAK}]`,
+	punct: `[${ASSIGNED}--[${ALNUM}${SPACE}]]`,
+	print: `[${ASSIGNED}--[\\u2028\\u2029]]`,
+	graph: `[${ASSIGNED}--${SPACE}]`,
+	cntrl: "[\\p{Cc}\\u2028\\u2029]",
+	xdigit: "[0-9A-Fa-f]",
 };
 
 const GNU_ESCAPES = {
-	"<": "\\b(?=\\w)",
-	">": "\\b(?<=\\w)",
-	b: "\\b",
-	B: "\\B",
-	w: "\\w",
-	W: "\\W",
-	s: "\\s",
-	S: "\\S",
+	"<": `(?<!${WORD})(?=${WORD})`,
+	">": `(?<=${WORD})(?!${WORD})`,
+	b: `(?:(?<=${WORD})(?!${WORD})|(?<!${WORD})(?=${WORD}))`,
+	B: `(?:(?<=${WORD})(?=${WORD})|(?<!${WORD})(?!${WORD}))`,
+	w: WORD,
+	W: `[^${WORD}]`,
+	s: SPACE,
+	S: `[^${SPACE}]`,
 	"`": "^",
 	"'": "$",
 };
@@ -230,7 +239,7 @@ function compileEre(pattern, { icase = false } = {}) {
 	}
 	if (t.open.length > 0) return null;
 	try {
-		return new RegExp(t.out, icase ? "isu" : "su");
+		return new RegExp(t.out, icase ? "isv" : "sv");
 	} catch {
 		return null;
 	}

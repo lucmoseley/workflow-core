@@ -1,7 +1,12 @@
 // @vitest-environment node
 
-import { describe, expect, it } from "vitest";
+import type { spawn } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { pgrepSelects, readPgrepArgs } from "./pgrep-args.js";
+import { waitUntil } from "./wait-for.ts";
 
 const dropped = (w: string) => readPgrepArgs(["-u", w, "x"]).pattern === "";
 
@@ -99,5 +104,45 @@ describe("whether a pattern selects", () => {
 		["bash", "(", plain, "invalid"],
 	] as const)("%s by %s under %o: %s", (subject, pattern, a, expected) => {
 		expect(pgrepSelects(subject, pattern, a)).toBe(expected);
+	});
+});
+
+describe("whether a pattern selects agrees with pgrep under C.UTF-8 on a non-ASCII letter (#7794)", () => {
+	const marker = `pgrep7794-${process.pid}-é`;
+	let child: ReturnType<typeof spawn>;
+	let cmdline = "";
+	beforeAll(async () => {
+		child = keptSpawn("concurrent").spawn(process.execPath, [
+			"-e",
+			"setInterval(() => {}, 1000)",
+			marker,
+		]);
+		const read = () => fs.readFileSync(`/proc/${child.pid}/cmdline`, "utf8");
+		await waitUntil("the child's command line", () => read().includes(marker));
+		cmdline = read().replace(/\0$/, "").replaceAll("\0", " ");
+	});
+	afterAll(() => {
+		child.kill();
+	});
+	const stem = marker.slice(0, -1);
+
+	it.each([
+		[`${stem}[[:alpha:]]$`, false],
+		[`${stem}[^[:alnum:]]$`, false],
+		[`${stem}\\w$`, false],
+		[`${stem}\\b`, false],
+		[`${stem}É$`, true],
+	])("%s, -i %s, selects what pgrep -f selects", (pattern, icase) => {
+		const r = spawnSync("pgrep", [...(icase ? ["-i"] : []), "-f", pattern], {
+			encoding: "utf8",
+			env: { ...process.env, LC_ALL: "C.UTF-8" },
+		});
+		const real = r.stdout.split("\n").includes(String(child.pid));
+		const ours = pgrepSelects(cmdline, pattern, {
+			exact: false,
+			icase,
+			invert: false,
+		});
+		expect(ours).toBe(real ? "selects" : "spares");
 	});
 });

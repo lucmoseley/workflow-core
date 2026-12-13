@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -359,6 +360,36 @@ const context = (command: string) => {
 	const out = run(command);
 	return out ? JSON.parse(out).hookSpecificOutput.additionalContext : "";
 };
+
+describe("a ps | grep pattern is judged as grep reads it under C.UTF-8 on a non-ASCII letter (#7794)", () => {
+	it.each([
+		["", "x[[:alpha:]]y"],
+		["-E ", "x[^[:alpha:]]y"],
+		["-E ", "x\\wy"],
+		["-E ", "x\\bé"],
+	])(
+		"grep %s'%s' warns only where grep -q matches the shell's argv",
+		(flag, pattern) => {
+			const command = `ps -ef | grep ${flag}'${pattern}'; echo xéy`;
+			const flags = flag === "" ? [] : [flag.trim()];
+			const grep = spawnSync("grep", ["-q", ...flags, "--", pattern], {
+				input: `/bin/bash -c ${command}\n`,
+				env: { ...process.env, LC_ALL: "C.UTF-8" },
+			});
+			expect(verdict(command)).toBe(grep.status === 0 ? "warn" : "silent");
+		},
+	);
+
+	it("reads grepé as no grep, its \\b falling inside the word", () => {
+		expect(verdict("ps -ef | grepé node")).toBe("silent");
+	});
+
+	it("reads /proc/*/commé as no comm file, é being alphanumeric", () => {
+		expect(context("cat /proc/1/commé | grep -c claude")).not.toContain(
+			ruleText,
+		);
+	});
+});
 
 describe("a Claude process count matched on comm is handed the rule", () => {
 	it.each([
