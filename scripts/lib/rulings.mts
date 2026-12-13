@@ -526,7 +526,7 @@ function parseRulings(text: string): RulingsLine | null {
 	return line;
 }
 
-const parsePathsLine = (text: string): Touch[] =>
+export const parsePathsLine = (text: string): Touch[] =>
 	labelled(text, PATHS_LABEL)
 		.flatMap(listOf)
 		.map((spec) => {
