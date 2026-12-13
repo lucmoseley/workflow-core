@@ -13357,12 +13357,27 @@ function isLastpipeAssignment(word, spans) {
 }
 
 /**
+ * #7809
+ * @param {string[]} ws @param {string} head @param {string[]} spans
+ */
+const isShellBgRun = (ws, head, spans) =>
+	SHELLS.includes(head) &&
+	ws.length >= 5 &&
+	afterSlash(literal(entryAt(ws, 1, "word"), spans).text) === "bg-run.sh" &&
+	ws[2] === "run";
+
+/**
  * @param {Strip} st
  * @param {string} w
  * @param {string[]} spans
  * @returns {"next" | "done" | null}
  */
 function stripShellIn(st, w, spans) {
+	if (isShellBgRun(st.ws, w, spans)) {
+		st.inEnv = false;
+		drop(st, 4);
+		return "next";
+	}
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
 	const args = decodedWords(st.ws.slice(1), spans);
