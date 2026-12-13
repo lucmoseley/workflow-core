@@ -40,7 +40,7 @@
 	"scripts/check-stray-scratch.js": "803c33661fe7de33",
 	"scripts/check-superseded-values.js": "3a337a63ff004852",
 	"scripts/check-vendored-skills.js": "f99d495de3c37aa6",
-	"scripts/check-weakens-line.js": "1a1f24377c11fdd6",
+	"scripts/check-weakens-line.js": "576b9eea871cc383",
 	"scripts/check-website-copy.js": "5c4bfd1f7fb04afc",
 	"scripts/check-workflow-permissions.js": "8b316555ff2df658",
 	"scripts/claim-issue.js": "ad8e6e91b0c2bfbf",

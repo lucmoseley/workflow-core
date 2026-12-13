@@ -185,18 +185,27 @@ function modulesOff(ctx, { before, after }) {
 	];
 }
 
+/** @typedef {{ event: string, name: string, core: string, tools: string }} ManifestRow */
+
 /**
  * @param {Ctx} ctx
  * @param {string | null} text
  * @param {string} side
- * @returns {{ event: string, name: string, core: string }[]}
+ * @returns {ManifestRow[]}
  */
 function manifestRows(ctx, text, side) {
 	const value = asObject(parseSide(ctx, text, side, MANIFEST_REL));
 	return Object.entries(value ?? {}).flatMap(([event, rows]) =>
 		objectsIn(rows).flatMap((r) =>
 			typeof r.name === "string"
-				? [{ event, name: r.name, core: String(r.core ?? "") }]
+				? [
+						{
+							event,
+							name: r.name,
+							core: String(r.core ?? ""),
+							tools: String(r.tools ?? ""),
+						},
+					]
 				: [],
 		),
 	);
@@ -205,21 +214,38 @@ function manifestRows(ctx, text, side) {
 /**
  * @param {Ctx} ctx
  * @param {Sides} sides
+ * @param {Change[]} changes
  * @returns {Weakening[]}
  */
-function coresDropped(ctx, { before, after }) {
+function coresDropped(ctx, { before, after }, changes) {
 	const was = manifestRows(ctx, before, "HEAD's");
 	const now = manifestRows(ctx, after, "the staged");
+	const coreDir = path.posix.dirname(MANIFEST_REL);
+	/** @type {Map<string, string>} */
+	const movedTo = new Map(
+		changes.flatMap((c) =>
+			c.from !== null && c.from !== c.path ? [[c.from, c.path]] : [],
+		),
+	);
+	/** @param {string} core */
+	const renamedCore = (core) => {
+		const to = movedTo.get(path.posix.join(coreDir, core));
+		return to !== undefined && path.posix.dirname(to) === coreDir
+			? path.posix.basename(to)
+			: core;
+	};
 	/** @param {{ event: string, name: string }} r */
 	const key = (r) => `${r.event}\0${r.name}`;
+	/** @param {ManifestRow} r @param {string} core */
+	const slot = (r, core) => `${r.event}\0${r.tools}\0${core}`;
 	const wasKeys = new Set(was.map(key));
 	const nowKeys = new Set(now.map(key));
-	const renamed = new Set(
-		now.filter((r) => !wasKeys.has(key(r))).map((r) => `${r.event}\0${r.core}`),
+	const added = new Set(
+		now.filter((r) => !wasKeys.has(key(r))).map((r) => slot(r, r.core)),
 	);
 	return was
 		.filter(
-			(r) => !nowKeys.has(key(r)) && !renamed.has(`${r.event}\0${r.core}`),
+			(r) => !nowKeys.has(key(r)) && !added.has(slot(r, renamedCore(r.core))),
 		)
 		.map((r) => ({
 			kind: "GUARD-GONE",
@@ -344,7 +370,7 @@ function weakenings(ctx, changes) {
 				},
 			];
 		if (change.path === MANIFEST_REL)
-			return coresDropped(ctx, readSides(ctx, change));
+			return coresDropped(ctx, readSides(ctx, change), changes);
 		if (change.path === CONFIG_PATH)
 			return modulesOff(ctx, readSides(ctx, change));
 		if (
