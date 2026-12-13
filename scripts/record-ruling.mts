@@ -5,11 +5,13 @@ import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
 import { fileThrough, readFilerOutcome } from "./lib/file-through.js";
-import { gh, ghApiSlurp, ghIssueListAll, parseErrLine } from "./lib/gh.js";
+import { gh, ghIssueListAll, parseErrLine } from "./lib/gh.js";
 import { worktreeRoot } from "./lib/host-root.js";
+import { readIssueComments } from "./lib/issue-comments.mts";
 import { parseIssueNumber } from "./lib/issue-number.js";
-import { objectsIn, objectsOrThrow } from "./lib/json-shape.mts";
+import { objectsIn } from "./lib/json-shape.mts";
 import { localDate } from "./lib/local-date.js";
+import { requiredGroup } from "./lib/regex-group.mts";
 import {
 	byId,
 	citedIds,
@@ -177,7 +179,7 @@ function delegatedDraft(flags: Flags, faults: string[], today: string): Draft {
 	};
 }
 
-function owesFounder(flags: Flags): boolean {
+function isFounderOwed(flags: Flags): boolean {
 	const sid = fromEnv();
 	if (!sid) return false;
 	const want = wantOf(flags);
@@ -185,47 +187,41 @@ function owesFounder(flags: Flags): boolean {
 }
 
 const COMMENT_LINK =
-	/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/(\d+)#issuecomment-\d+/;
+	/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:issues|pull)\/(\d+)#issuecomment-(\d+)/i;
 
-function sourceRoundFault(flags: Flags): string {
-	const m = COMMENT_LINK.exec(text(flags, "--source"));
-	if (!m) return "--source names no issue comment link";
-	const [link, owner, repo, n] = m;
-	const home = io.trackerOrFail().split("/")[0];
-	if (owner !== home) return `${owner}/${repo} is not a ${home} tracker`;
-	let comments: { body: string; html_url: string; created_at: string }[];
+function sourceRoundFault(link: RegExpExecArray, question: string) {
+	const group = (g: number) => requiredGroup(link, g, COMMENT_LINK);
+	const [owner, repo, n, id] = [group(1), group(2), group(3), group(4)];
+	const home = io.trackerOrFail().split("/")[0] ?? "";
+	if (owner.toLowerCase() !== home.toLowerCase())
+		return `${owner}/${repo} is not a ${home} tracker`;
 	try {
-		comments = objectsOrThrow(
-			ghApiSlurp([`repos/${owner}/${repo}/issues/${n}/comments`]),
-			`${owner}/${repo}#${n}'s comments`,
-		).map((c) => ({
-			body: String(c.body ?? ""),
-			html_url: String(c.html_url ?? ""),
-			created_at: String(c.created_at ?? ""),
-		}));
+		return answeredRoundFault(
+			id,
+			readIssueComments(`${owner}/${repo}`, Number(n)),
+			question,
+		);
 	} catch (e) {
 		return `${owner}/${repo}#${n}'s comments were not read (${parseErrLine(e)})`;
 	}
-	const question = text(flags, "--question").replace(/^Q/i, "");
-	return answeredRoundFault(link, comments, question) ?? "";
 }
 
-function backedByFounder(flags: Flags, texts: Texts, retire: Retire | null) {
-	if (flags["--delegated"] !== undefined) return false;
-	if (owesFounder(flags)) return true;
-	if (!retire) return false;
-	const old = byId(parseRegister(texts.register, texts.keys), retire.id);
-	if (old?.class !== "binding") return false;
-	const fault = sourceRoundFault(flags);
+function isSourceRoundAnswered(flags: Flags): boolean {
+	const link = COMMENT_LINK.exec(text(flags, "--source"));
+	if (!link) return false;
+	const fault = sourceRoundFault(
+		link,
+		text(flags, "--question").replace(/^Q/i, ""),
+	);
 	if (fault) io.warn(`--source backs no answered round: ${fault}.`);
-	return !fault;
+	return fault === null;
 }
 
 function buildWrite(
 	flags: Flags,
 	newKeys: string[],
 	faults: string[],
-	{ texts, today }: { texts: Texts; today: string },
+	today: string,
 ): Built {
 	const delegated = flags["--delegated"] !== undefined;
 	const retire = retireOf(flags, faults);
@@ -234,7 +230,8 @@ function buildWrite(
 		: rulingDrafts(flags, faults, today);
 	for (const f of ["--statement", delegated ? "--delegated" : "--source"])
 		if (!text(flags, f)) faults.push(`${f} is missing or empty`);
-	const byFounder = backedByFounder(flags, texts, retire);
+	const byFounder = () =>
+		!delegated && (isFounderOwed(flags) || isSourceRoundAnswered(flags));
 	return {
 		plan: {
 			drafts: draft,
@@ -511,10 +508,7 @@ function runNone(flags: Flags, issue: number): number {
 
 function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	const faults: string[] = [];
-	const built = buildWrite(flags, newKeys, faults, {
-		texts,
-		today: localDate(new Date(now())),
-	});
+	const built = buildWrite(flags, newKeys, faults, localDate(new Date(now())));
 	faults.push(...buildFaults(flags, texts, built.retire));
 	if (faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);

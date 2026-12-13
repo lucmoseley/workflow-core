@@ -10,8 +10,7 @@ const {
 const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args");
 const { scriptPath } = require("./lib/script-path.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
-const { ghApiSlurp, parseErrLine } = require("./lib/gh.js");
-const { objectsOrThrow } = require("./lib/json-shape.mts");
+const { parseErrLine } = require("./lib/gh.js");
 const { PARKED_LABEL, setParked } = require("./lib/parked.js");
 const { WATCH_CLOSED_LABEL } = require("./lib/watch-label.js");
 const { fromEnv } = require("./lib/session-id.js");
@@ -70,14 +69,7 @@ function oweGithubAnswer(repo, n) {
 	const { worktreeRoot } = require("./lib/host-root.js");
 	let comments;
 	try {
-		comments = objectsOrThrow(
-			ghApiSlurp([`repos/${repo}/issues/${n}/comments`]),
-			`${repo}#${n}'s comments`,
-		).map((c) => ({
-			body: String(c.body ?? ""),
-			html_url: String(c.html_url ?? ""),
-			created_at: String(c.created_at ?? ""),
-		}));
+		comments = require("./lib/issue-comments.mts").readIssueComments(repo, n);
 	} catch (e) {
 		io.warn(
 			`#${n}'s comments were not read for a round answered on GitHub (${parseErrLine(e)}): read them, and record any answer with record-ruling.mts.`,

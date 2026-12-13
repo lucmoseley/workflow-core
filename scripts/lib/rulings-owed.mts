@@ -4,6 +4,7 @@ import { writeFileAtomic } from "./atomic-write.js";
 import { now } from "./clock.js";
 import { readText } from "./file-read.js";
 import { worktreeRoot } from "./host-root.js";
+import type { IssueComment } from "./issue-comments.mts";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl, readJsonl } from "./jsonl.js";
 import { requiredGroup } from "./regex-group.mts";
@@ -285,23 +286,22 @@ export const reversalDebt = (prompt: string): Omit<Debt, "at"> => ({
 	questions: [],
 });
 
-interface IssueComment {
-	body: string;
-	html_url: string;
-	created_at: string;
-}
-
-// #7910
 export function answeredRoundFault(
-	link: string,
+	commentId: string,
 	comments: readonly IssueComment[],
 	question: string,
 ): string | null {
-	const at = comments.findIndex((c) => c.html_url === link);
+	const link = `comment ${commentId}`;
+	const at = comments.findIndex((c) =>
+		c.html_url.endsWith(`#issuecomment-${commentId}`),
+	);
 	const round = comments[at];
 	if (!round) return `${link} is not a comment on its issue`;
 	if (!hasRoundMarker(round.body)) return `${link} carries no round marker`;
-	if (at === comments.length - 1) return `no reply follows ${link}`;
+	const reply = comments[at + 1];
+	if (!reply) return `no reply follows ${link}`;
+	if (hasRoundMarker(reply.body))
+		return `the comment after ${link} is another round, not a reply`;
 	if (
 		question &&
 		!splitQuestions(round.body).some((b) => b.number === question)

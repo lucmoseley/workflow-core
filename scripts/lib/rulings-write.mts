@@ -18,7 +18,7 @@ export type Draft = Omit<Entry, "id" | "status" | "supersededBy">;
 export interface Plan {
 	drafts?: Draft[];
 	newKeys?: Record<string, string[]>;
-	retire?: { id: string; as: Retirement; byFounder: boolean };
+	retire?: { id: string; as: Retirement; byFounder: () => boolean };
 	watermark?: { issues?: string | null; ledger?: string | null };
 }
 
@@ -88,7 +88,7 @@ function retireFaults(
 		return [
 			`${retire.id} is ${old.status}, not in force, so it cannot be ${retire.as}`,
 		];
-	if (old.class === "binding" && !retire.byFounder)
+	if (old.class === "binding" && !retire.byFounder())
 		return [
 			`${retire.id} is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may ${retire.as === "reversed" ? "reverse" : "supersede"} it`,
 		];

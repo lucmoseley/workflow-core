@@ -457,6 +457,11 @@ describe("superseding and reversing", () => {
 				["opening", Round.replace("Q3", "Q4"), "reply"],
 				"asks no Q3",
 			],
+			[
+				"the next comment is another round",
+				["opening", Round, Round.replace("Q3", "Q1"), "reply"],
+				"is another round, not a reply",
+			],
 		])("refuses where %s", (_, bodies, why) => {
 			seed([buildOld()]);
 			thread(...bodies);
@@ -465,6 +470,26 @@ describe("superseding and reversing", () => {
 			expect(r.stderr).toContain(why);
 			expect(r.stderr).toContain("R1 is binding");
 			expect(entries()[0]?.status).toBe("in-force");
+		});
+
+		it("reads a round on a pull request, its owner in any case", () => {
+			seed([buildOld()]);
+			thread("opening", Round, "reply");
+			const r = run(
+				linked(
+					"x Q3 (A), https://github.com/Acme/gadgets/pull/7#issuecomment-55",
+				),
+			);
+			expect(r.status).toBe(0);
+			expect(entries()[0]?.status).toBe("superseded");
+		});
+
+		it("says nothing of --source where it holds no comment link", () => {
+			seed([buildOld()]);
+			const r = run(linked("acme/gadgets#7 Q3 (A)"));
+			expect(r.status).toBe(2);
+			expect(r.stderr).not.toContain("--source backs no answered round");
+			expect(calls().some((c) => c.read)).toBe(false);
 		});
 
 		it("refuses a link outside the tracker's owner, reading nothing", () => {
