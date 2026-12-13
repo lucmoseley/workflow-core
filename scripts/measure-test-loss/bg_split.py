@@ -3,10 +3,12 @@ import os
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus
 from corpus import SESSIONED_FROM, epoch, overlap_s
+from window_arg import parse_instant, parse_window
 
 
 @dataclass
@@ -16,26 +18,26 @@ class IdleSplit:
     queue: float = 0.0
     vitest: float = 0.0
     rest: float = 0.0
+    unsplit: float = 0.0
 
 
-def split(rows, runs, qs, start):
+def split(rows, runs, qs, window):
     by_repo = defaultdict(IdleSplit)
     for r in rows:
-        if r["sub"] or r["at"] < start:
+        if r["sub"] or not window.holds(parse_instant(r["at"])):
             continue
-        sid = corpus.session_of(r["file"])
-        if not sid:
-            continue
-        a = epoch(r["at"])
-        b = a + r["run_s"]
-        if b <= a:
-            continue
-        w = min(overlap_s(qs.get(sid, []), a, b), b - a)
-        v = min(overlap_s(runs.get(sid, []), a, b), b - a - w)
         f = r["idle_s"]
         s = by_repo[r["repo"]]
         s.rows += 1
         s.idle += f
+        sid = corpus.session_of(r["file"])
+        a = epoch(r["at"])
+        b = a + r["run_s"]
+        if not sid or b <= a:
+            s.unsplit += f
+            continue
+        w = min(overlap_s(qs.get(sid, []), a, b), b - a)
+        v = min(overlap_s(runs.get(sid, []), a, b), b - a - w)
         s.queue += f * w / (b - a)
         s.vitest += f * v / (b - a)
         s.rest += f * (b - a - w - v) / (b - a)
@@ -48,32 +50,30 @@ def main():
         allow_abbrev=False,
     )
     ap.add_argument("idle", help="bg_idle.py rows, comma-separated paths")
-    ap.add_argument("runs", help="test-run ledgers, comma-separated paths")
+    corpus.add_split_args(ap)
     ap.add_argument(
-        "queue", help=".suite-queue-exits.jsonl logs, comma-separated paths"
+        "--since",
+        help=f"window start, an RFC 3339 time, a date or <N>d (default: {SESSIONED_FROM})",
     )
-    ap.add_argument(
-        "start",
-        nargs="?",
-        default=SESSIONED_FROM,
-        help=f"UTC ISO start (default: {SESSIONED_FROM})",
+    args = ap.parse_args()
+    window = parse_window(
+        args.since, None, datetime.now(UTC), default_since=SESSIONED_FROM
     )
-    ap.add_argument(
-        "--repo",
-        action="append",
-        help="a repo to report, repeatable (default: every repo)",
-    )
-    a = ap.parse_args()
+    if isinstance(window, str):
+        ap.error(window)
     tally = Counter()
     by_repo = split(
-        (r for r in corpus.rows_of(a.idle, tally) if not a.repo or r["repo"] in a.repo),
-        {s: [x[:2] for x in xs] for s, xs in corpus.ledger_runs(a.runs, tally).items()},
-        corpus.queue_waits(a.queue, tally),
-        a.start,
+        corpus.repo_rows(ap, args, args.idle, tally),
+        {
+            s: [x[:2] for x in xs]
+            for s, xs in corpus.ledger_runs(args.runs, tally).items()
+        },
+        corpus.queue_waits(args.queue, tally),
+        window,
     )
     for repo, s in sorted(by_repo.items()):
         print(
-            f"{repo} main-session bg idle rows {s.rows}: idle {s.idle / 3600:.2f} h = queue {s.queue / 3600:.2f} h + vitest {s.vitest / 3600:.2f} h + rest {s.rest / 3600:.2f} h"
+            f"{repo} main-session bg idle rows {s.rows}: idle {s.idle / 3600:.2f} h = queue {s.queue / 3600:.2f} h + vitest {s.vitest / 3600:.2f} h + rest {s.rest / 3600:.2f} h + unsplit {s.unsplit / 3600:.2f} h"
         )
     print("skipped:", corpus.counts_line(tally), file=sys.stderr)
 
