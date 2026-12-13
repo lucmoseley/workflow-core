@@ -102,69 +102,96 @@ const io = scriptIo("rulings-backfill");
 
 // GraphQL first must be 1-100: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
 const COMMENTS_PAGE = 100;
-// guess, #7738: keeps each answer to a few MB on a tracker of long comments
+// guess, #7738
 const ISSUES_PER_QUERY = 25;
 
-const toComment = (
-	c: Record<string, unknown>,
-	url: unknown,
-	login: unknown,
-) => ({
-	url: stringOrEmpty(url),
-	author: stringOrEmpty(login),
+const fromRest = (c: Record<string, unknown>): Comment => ({
+	url: stringOrEmpty(c.html_url),
+	author: stringOrEmpty(asObject(c.user)?.login),
 	body: stringOrEmpty(c.body),
 });
 
-function restThread(repo: string, n: number): Comment[] {
-	const issue = asObject(ghJson(["api", `repos/${repo}/issues/${n}`])) ?? {};
+const fromGraphql = (c: Record<string, unknown>): Comment => ({
+	url: stringOrEmpty(c.url),
+	author: stringOrEmpty(asObject(c.author)?.login),
+	body: stringOrEmpty(c.body),
+});
+
+function readRestThread(repo: string, n: number): Comment[] {
+	const issue = asObject(ghJson(["api", `repos/${repo}/issues/${n}`]));
+	if (!issue) throw new Error(`issue ${n} answered no object`);
 	return [
-		toComment(issue, issue.html_url, asObject(issue.user)?.login),
-		...objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).map((c) =>
-			toComment(c, c.html_url, asObject(c.user)?.login),
+		{ ...fromRest(issue), issueBody: true },
+		...objectsIn(ghApiSlurp([`repos/${repo}/issues/${n}/comments`])).map(
+			fromRest,
 		),
 	];
 }
 
-function commentsQuery(repo: string, numbers: readonly number[]): string {
-	const [owner, name] = repo.split("/");
-	const issues = numbers.map(
-		(n) =>
-			`n${n}: issue(number: ${n}) { url body author { login } comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { url body author { login } } } }`,
+const buildCommentsQuery = (numbers: readonly number[]) =>
+	`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers
+		.map(
+			(n) =>
+				`n${n}: issue(number: ${n}) { url body author { login } comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { url body author { login } } } }`,
+		)
+		.join(" ")} } }`;
+
+function readChunk(
+	repo: string,
+	chunk: readonly number[],
+): Record<string, unknown> | null {
+	const [owner = "", name = ""] = repo.split("/");
+	return orFallback(
+		() =>
+			asObject(
+				asObject(
+					asObject(
+						ghJson([
+							"api",
+							"graphql",
+							"-f",
+							`owner=${owner}`,
+							"-f",
+							`name=${name}`,
+							"-f",
+							`query=${buildCommentsQuery(chunk)}`,
+						]),
+					)?.data,
+				)?.repository,
+			),
+		null,
 	);
-	return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${issues.join(" ")} } }`;
+}
+
+function graphqlThread(node: unknown): Comment[] | null {
+	const issue = asObject(node);
+	const comments = asObject(issue?.comments);
+	if (!issue || asObject(comments?.pageInfo)?.hasNextPage !== false)
+		return null;
+	return [
+		{ ...fromGraphql(issue), issueBody: true },
+		...objectsIn(comments?.nodes).map(fromGraphql),
+	];
 }
 
 function readThreads(
 	repo: string,
 	numbers: readonly number[],
-): Map<number, Comment[]> {
-	const got = new Map<number, Comment[]>();
+): { threads: Map<number, Comment[]>; unread: number[] } {
+	const threads = new Map<number, Comment[]>();
+	const unread: number[] = [];
 	for (let i = 0; i < numbers.length; i += ISSUES_PER_QUERY) {
 		const chunk = numbers.slice(i, i + ISSUES_PER_QUERY);
-		const answer = asObject(
-			ghJson(["api", "graphql", "-f", `query=${commentsQuery(repo, chunk)}`]),
-		);
-		const repoNode = asObject(asObject(answer?.data)?.repository);
+		const repoNode = readChunk(repo, chunk);
 		for (const n of chunk) {
-			const issue = asObject(repoNode?.[`n${n}`]);
-			const comments = asObject(issue?.comments);
-			if (
-				!issue ||
-				!comments ||
-				asObject(comments.pageInfo)?.hasNextPage !== false
-			) {
-				got.set(n, restThread(repo, n));
-				continue;
-			}
-			got.set(n, [
-				toComment(issue, issue.url, asObject(issue.author)?.login),
-				...objectsIn(comments.nodes).map((c) =>
-					toComment(c, c.url, asObject(c.author)?.login),
-				),
-			]);
+			const thread =
+				graphqlThread(repoNode?.[`n${n}`]) ??
+				orFallback(() => readRestThread(repo, n), null);
+			if (thread) threads.set(n, thread);
+			else unread.push(n);
 		}
 	}
-	return got;
+	return { threads, unread };
 }
 
 function closedIssues(
@@ -203,13 +230,18 @@ function commentBody(l: LedgerLine, tracker: string): string | null {
 	try {
 		return readCommentBody(l.repo, id);
 	} catch (e) {
-		const moved =
-			l.repo === tracker
-				? null
-				: orFallback(() => readCommentBody(tracker, id), null);
-		if (moved !== null) return moved;
-		io.warn(`${l.comment} was not read (${parseErrLine(e)}).`);
-		return null;
+		if (l.repo === tracker) {
+			io.warn(`${l.comment} was not read (${parseErrLine(e)}).`);
+			return null;
+		}
+		try {
+			return readCommentBody(tracker, id);
+		} catch (moved) {
+			io.warn(
+				`${l.comment} was not read under ${l.repo} (${parseErrLine(e)}) or ${tracker} (${parseErrLine(moved)}).`,
+			);
+			return null;
+		}
 	}
 }
 
@@ -230,17 +262,30 @@ function rangeOf(flags: Flags) {
 	return { since, until, limit };
 }
 
+function markHint(
+	unread: readonly number[],
+	until: string | null,
+	issuesMark: string,
+	since: string,
+): string {
+	if (unread.length > 0)
+		return ` Issues ${unread.map((n) => `#${n}`).join(", ")} were not read, so no --issues-mark: re-run once they read.`;
+	if (until)
+		return " A range with --until moves no watermark until the sweep newer than it has run: apply its marks with that one.";
+	return ` Once drafted, apply with --issues-mark ${issuesMark} --ledger-mark ${since}, or complete where the sweep reached the source's start.`;
+}
+
 function candidates(flags: Flags): number {
 	const { since, until, limit } = rangeOf(flags);
 	const repo = io.trackerOrFail();
 	const closed = closedIssues(repo, since, until);
 	if (closed.length >= SEARCH_CAP)
 		io.fail(
-			`refused: ${closed.length} closed issues in the range reach search's ${SEARCH_CAP}-result cap, so some were not listed. Sweep a narrower range with --until, then the next range on.`,
+			`refused: ${closed.length} closed issues in the range reach search's ${SEARCH_CAP}-result cap. Sweep newest first: a later --since with no --until, then the older range with --until set to that date.`,
 			2,
 		);
 	const swept = sweepOrder(closed, limit);
-	const threads = readThreads(
+	const { threads, unread } = readThreads(
 		repo,
 		swept.issues.map((i) => i.number),
 	);
@@ -256,9 +301,8 @@ function candidates(flags: Flags): number {
 	for (const l of ledger)
 		io.out(`${JSON.stringify(ledgerCandidate(l, commentBody(l, repo)))}\n`);
 	const issuesMark = swept.mark ?? since;
-	io.warn(
-		`read ${swept.issues.length} closed issues back to ${issuesMark} and ${ledger.length} ledger lines back to ${since}${until ? `, up to ${until}` : ""}. Once drafted, apply with --issues-mark ${issuesMark} --ledger-mark ${since}, or complete where the sweep reached the source's start.`,
-	);
+	const read = `read ${swept.issues.length - unread.length} closed issues back to ${issuesMark} and ${ledger.length} ledger lines back to ${since}${until ? `, up to ${until}` : ""}.`;
+	io.warn(read + markHint(unread, until, issuesMark, since));
 	return 0;
 }
 
@@ -377,14 +421,9 @@ function applyArgs(flags: Flags): ApplyArgs {
 		if (mark && !isMark(mark))
 			faults.push(`--${source}-mark must be complete or YYYY-MM-DD`);
 	if (!marks.issues && !marks.ledger)
-		faults.push(
-			"give --issues-mark, --ledger-mark or both: the sweep moves the watermark of each source it read",
-		);
+		faults.push("give --issues-mark, --ledger-mark or both");
 	const issue = parseIssueNumber(text(flags, "--issue"));
-	if (issue === null)
-		faults.push(
-			"--issue <n> names the sweep's ticket, which the commit cites so it lands through the queue",
-		);
+	if (issue === null) faults.push("--issue <n> names the sweep's ticket");
 	const errors = itemsOf(flags, "--spot-check-errors", faults);
 	const confirmed = itemsOf(flags, "--confirmed", faults);
 	if (faults.length > 0 || issue === null)
@@ -397,7 +436,7 @@ function applyArgs(flags: Flags): ApplyArgs {
 
 function fullReview(d: Drafts, b: Batch, errors: number[]): number {
 	io.out(
-		`# Back-fill full review\n\nA spot-check item was wrong, so the whole batch goes to full review: every ruling draft below, grouped by subject key. Correct the drafts from the founder's answers, then run batch again.\n\n${renderFullReview(d.rows)}`,
+		`# Back-fill full review\n\nEvery ruling draft below, grouped by subject key. Correct the drafts from the founder's answers, then run batch again.\n\n${renderFullReview(d.rows)}`,
 	);
 	return io.fail(
 		`a spot-check error (item ${errors.filter((n) => b.items.find((i) => i.item === n)?.why.includes(SPOT_CHECK)).join(", ")}) sends the batch to full review. Nothing written.`,
