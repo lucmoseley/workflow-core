@@ -177,6 +177,12 @@ describe("scanJs function expressions and JSX shapes (#7797)", () => {
 		["x = function (): { a: 1 } {}\n/ 2; f(); 3 / 4"],
 		["x = class extends B<{ a: 1 }> {}\n/ 2; f(); 3 / 4"],
 		["x = class A<T extends { a: 1 }> {}\n/ 2; f(); 3 / 4"],
+		["x = function (): [{ a: 1 }] {}\n/ 2; f(); 3 / 4"],
+		["x = function (): () => { a: 1 } {}\n/ 2; f(); 3 / 4"],
+		["x = function (): T extends U ? { a: 1 } : { b: 2 } {}\n/ 2; f(); 3 / 4"],
+		["x = function (a): a is { b: 1 } {}\n/ 2; f(); 3 / 4"],
+		["x = class implements I<[{ a: 1 }]> {}\n/ 2; f(); 3 / 4"],
+		["x = class A<T = {}> {}\n/ 2; f(); 3 / 4"],
 		["a = <Icon /> / 2; f(); 3 / 4"],
 		["a = <Icon d={x}\n/> / 2; f(); 3 / 4"],
 		["x = <Array<T>>y / 2; 3 / 4"],
@@ -189,6 +195,7 @@ describe("scanJs function expressions and JSX shapes (#7797)", () => {
 		["class A {}\n/'/.test(c); 'z'"],
 		["function f() {\n  return\n  {}\n/'/.test(c); 'z'\n}"],
 		["async function f() {}\n/'/.test(c); 'z'"],
+		["x = async\nfunction f() {}\n/'/.test(c); 'z'"],
 		["x = { function: 1 }\nif (a) { {} }\n/'/.test(c); 'z'"],
 	])("reads a slash as a regex in %j", (source) => {
 		expect(inertText(source)).toEqual(["/'/", "'z'"]);
