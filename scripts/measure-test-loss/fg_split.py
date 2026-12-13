@@ -99,7 +99,7 @@ def main():
     args = ap.parse_args()
     tally = Counter()
     by_repo = split(
-        corpus.repo_rows(ap, args, args.blocked, tally),
+        corpus.repo_rows(ap, args.repo, args.blocked, tally),
         corpus.ledger_runs(args.runs, tally),
         corpus.queue_waits(args.queue, tally),
     )
