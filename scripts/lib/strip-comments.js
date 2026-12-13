@@ -39,7 +39,19 @@ const OBJECT = "object";
 /** @type {BraceKind} */
 const EXPRESSION_BODY = "expression body";
 
-const TYPE_BRACE_AFTER = new Set([":", "<", ",", "|", "&", "=", "extends"]);
+const BODY_HEAD_END = new Set([")", "]", "}", ">"]);
+
+const TYPE_OPERATOR_WORDS = new Set([
+	"asserts",
+	"extends",
+	"implements",
+	"infer",
+	"is",
+	"keyof",
+	"readonly",
+	"typeof",
+	"unique",
+]);
 
 const OPERAND = "operand";
 const EMBED_START = "${";
@@ -194,17 +206,24 @@ function isStatementStart(st, i) {
 
 /** @param {State} st @param {number} i */
 function isExpressionStart(st, i) {
-	if (st.prev === "async") return st.asyncExpression;
+	if (st.prev === "async")
+		return st.asyncExpression && !hasLineBreakBefore(st, i);
 	return st.prev === "=>" || !isStatementStart(st, i);
 }
 
+/** @param {string} prev */
+function isBodyHeadEnd(prev) {
+	if (BODY_HEAD_END.has(prev)) return true;
+	return WORD.test(prev.charAt(0)) && !TYPE_OPERATOR_WORDS.has(prev);
+}
+
 /** @param {State} st @param {number} i */
-function braceKind(st, i) {
+function takeBraceKind(st, i) {
 	const body = st.bodies.at(-1);
 	if (
 		body?.parens === st.parens.length &&
 		body.braces === st.braces.length &&
-		!TYPE_BRACE_AFTER.has(st.prev)
+		isBodyHeadEnd(st.prev)
 	) {
 		st.bodies.pop();
 		return EXPRESSION_BODY;
@@ -259,7 +278,7 @@ function ternaryToken(st, c) {
 function readPunctuator(st, c, i) {
 	if (c === "(") st.parens.push(STATEMENT_HEADS.has(st.prev));
 	else if (c === "{") {
-		st.braces.push(braceKind(st, i));
+		st.braces.push(takeBraceKind(st, i));
 		st.questions.push(0);
 	}
 	if (c === ")") st.regexOk = st.parens.pop() === true;
@@ -390,7 +409,10 @@ const OUTPUT_FIELD_SET = new Set(/** @type {string[]} */ (OUTPUT_FIELDS));
 
 /** @param {State} st */
 function checkpoint(st) {
-	const lengths = OUTPUT_FIELDS.map((field) => st[field].length);
+	const lengths = OUTPUT_FIELDS.map((field) => ({
+		field,
+		length: st[field].length,
+	}));
 	const saved = Object.fromEntries(
 		Object.entries(st).map(([key, value]) => [
 			key,
@@ -399,8 +421,7 @@ function checkpoint(st) {
 	);
 	return () => {
 		Object.assign(st, saved);
-		for (const [k, field] of OUTPUT_FIELDS.entries())
-			st[field].length = lengths[k] ?? 0;
+		for (const { field, length } of lengths) st[field].length = length;
 	};
 }
 
