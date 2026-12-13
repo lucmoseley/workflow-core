@@ -250,6 +250,7 @@ describe("a script a shell reads from a group's stages (#7789)", () => {
 		"{ cat <<<'gh x' >&2; } | bash",
 		"{ cat <<<'gh x'; } >/dev/null | bash",
 		"{ date; cat <<<'gh x'; } | bash",
+		"{ /bin/true --help; cat <<<'gh x'; } | bash",
 	])("leaves %j unread, a stage's output unknown", (command) => {
 		expect(runWords(command)).not.toContain("gh x");
 	});

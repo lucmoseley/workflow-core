@@ -6718,11 +6718,19 @@ function pipedText(parsed, scope, feederIdx, calling) {
 	const called = headAt > 0 ? "command" : name;
 	if (shellDefinitions(parsed).definitions.some((d) => d.name === called))
 		return null;
-	if (SILENT_COMMANDS.has(name)) return "";
+	if (SILENT_COMMANDS.has(head.text)) return "";
 	if (name === "echo") return echoedText(args);
 	if (name !== "cat" || !args.every((a) => a.known && isCatPassing(a.text)))
 		return null;
-	return commandStdin(parsed, scope, { redirs, segIdx: feederIdx }, calling);
+	const text = commandStdin(
+		parsed,
+		scope,
+		{ redirs, segIdx: feederIdx },
+		calling,
+	);
+	return text === null || text === "" || text.endsWith("\n")
+		? text
+		: `${text}\n`;
 }
 
 const SILENT_COMMANDS = new Set([":", "true", "false"]);
@@ -6760,7 +6768,7 @@ function groupText(parsed, scope, group, calling) {
 	for (const at of groupStatementEnds(parsed, group)) {
 		const out = pipedText(parsed, scope, at, calling);
 		if (out === null) return null;
-		text += out === "" || out.endsWith("\n") ? out : `${out}\n`;
+		text += out;
 	}
 	return text;
 }
@@ -6824,8 +6832,10 @@ const ECHO_OPTIONS = /^-[neE]+$/;
 function echoedText(args) {
 	if (args.some((a) => !a.known || a.text.includes("\\"))) return null;
 	const at = args.findIndex((a) => !ECHO_OPTIONS.test(a.text));
+	const options = at < 0 ? args : args.slice(0, at);
 	const operands = at < 0 ? [] : args.slice(at);
-	return `${operands.map((a) => a.text).join(" ")}\n`;
+	const ending = options.some((a) => a.text.includes("n")) ? "" : "\n";
+	return `${operands.map((a) => a.text).join(" ")}${ending}`;
 }
 
 /** @param {string} arg */
