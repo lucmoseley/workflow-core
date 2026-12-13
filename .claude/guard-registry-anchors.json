@@ -43,7 +43,7 @@
 	"scripts/check-weakens-line.js": "52037a07037e836d",
 	"scripts/check-website-copy.js": "45e31543e0717106",
 	"scripts/check-workflow-permissions.js": "14d5ea79a34ce513",
-	"scripts/claim-issue.js": "547d2dff062e5f6a",
+	"scripts/claim-issue.js": "ad8e6e91b0c2bfbf",
 	"scripts/clear-rule-latch.sh": "485368044deac09b",
 	"scripts/commit-msg-dispatch.js": "4cbebf9c8ce103cd",
 	"scripts/commit-paths.js": "138aaa031cebc34e",

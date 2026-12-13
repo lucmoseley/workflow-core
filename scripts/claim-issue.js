@@ -27,16 +27,12 @@ const buildLabelLine = (i) =>
 function main() {
 	const [arg] = parseOrExit(process.argv.slice(2), {
 		usage: USAGE,
+		min: 1,
 		max: 1,
 	}).positionals;
 	const n = parseIssueNumber(arg);
-	if (n === null)
-		return exitWith(
-			usageRefusal(
-				USAGE,
-				arg === undefined ? "missing argument" : `not an issue number: ${arg}`,
-			),
-		);
+	if (n === null || n < 1)
+		return exitWith(usageRefusal(USAGE, `not an issue number: ${arg}`));
 
 	const repo = io.trackerOrFail();
 

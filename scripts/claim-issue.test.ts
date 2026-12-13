@@ -347,7 +347,7 @@ describe("a ticket that is not an open issue", () => {
 		expect(assigned()).toBe(false);
 	});
 
-	it("is refused with exit 1 before any write", () => {
+	it("refuses a closed issue with exit 1 before any write", () => {
 		serve("repos/acme/widgets/issues/530", buildIssue({ state: "closed" }));
 		const r = run();
 		expect(r.status).toBe(1);
@@ -461,19 +461,19 @@ describe("a round answered on GitHub (#7737)", () => {
 
 describe("usage", () => {
 	it.each([
-		["a malformed", ["abc"]],
-		["a missing", []],
-	])("refuses %s issue number with exit 2 and the usage line", (_, args) => {
-		const r = runInProcess(SCRIPT, args, { env: envFor(ME, [ME]) });
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("usage: node scripts/claim-issue.js");
-		expect(readGhCalls()).toEqual([]);
-	});
-
-	it("names the malformed issue number it refuses", () => {
-		const r = runInProcess(SCRIPT, ["abc"], { env: envFor(ME, [ME]) });
-		expect(r.stderr).toContain("not an issue number: abc");
-	});
+		["a malformed", ["abc"], "not an issue number: abc"],
+		["a zero", ["0"], "not an issue number: 0"],
+		["a missing", [], "missing argument"],
+	])(
+		"refuses %s issue number with exit 2, naming it, and the usage line",
+		(_, args, message) => {
+			const r = runInProcess(SCRIPT, args, { env: envFor(ME, [ME]) });
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(message);
+			expect(r.stderr).toContain("usage: node scripts/claim-issue.js");
+			expect(readGhCalls()).toEqual([]);
+		},
+	);
 
 	it("refuses a second issue number, naming it and printing usage, rather than claiming the first", () => {
 		const r = runInProcess(SCRIPT, ["530", "531"], { env: envFor(ME, [ME]) });
