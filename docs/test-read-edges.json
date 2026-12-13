@@ -40904,6 +40904,7 @@
 			"scripts/check-guard-registry.test.ts",
 			"scripts/check-host-root.test.ts",
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
+			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-verdicts.test.ts",
 			"scripts/check-vendored-skills.test.ts",
 			"scripts/check-weakens-line.test.ts",

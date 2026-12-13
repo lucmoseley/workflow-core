@@ -3,13 +3,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readCensusExpiry } from "./lib/census-digest.js";
 import {
 	anchorPayloads,
 	BASELINE,
 	buildPrinting,
 	commit,
 	dir,
+	git,
 	gitRepoFixture,
+	LIB_CORE,
 	run,
 	startFrom,
 	write,
@@ -127,6 +130,30 @@ describe("reading git rather than the working tree", () => {
 				).toBe(0);
 				expect(run().out).not.toMatch(/REACH-READS-MOVED/);
 			});
+		});
+	});
+
+	describe("the ticket-close census, read at each cited commit", () => {
+		it("names a row moved at the citing commit where that commit deletes a root-relative file the row's payload reads (#7813)", () => {
+			startFrom(libCoreRepo);
+			write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
+			write(".claude-plugin/plugin.json", "{}\n");
+			anchorPayloads([
+				{
+					name: "named",
+					...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
+				},
+			]);
+			fs.rmSync(path.join(dir, ".claude-plugin/plugin.json"));
+			commit("delete the plugin manifest (#42)");
+			expect(readCensusExpiry(dir, 42, { since: "2000-01-01" }).rows).toEqual([
+				{
+					rel: LIB_CORE,
+					kind: "moved",
+					sha: git("rev-parse", "HEAD").trim(),
+					payloads: ["named"],
+				},
+			]);
 		});
 	});
 });
