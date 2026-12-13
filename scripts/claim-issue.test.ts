@@ -337,7 +337,16 @@ describe("when doubt stands in for an answer", () => {
 	});
 });
 
-describe("a closed issue", () => {
+describe("a ticket that is not an open issue", () => {
+	it("refuses a pull request with exit 1 before any write", () => {
+		serve("repos/acme/widgets/issues/530", buildIssue({ pull_request: {} }));
+		const r = run();
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("#530 is a pull request, not an issue.");
+		expect(readRecords()).toEqual([]);
+		expect(assigned()).toBe(false);
+	});
+
 	it("is refused with exit 1 before any write", () => {
 		serve("repos/acme/widgets/issues/530", buildIssue({ state: "closed" }));
 		const r = run();
@@ -461,21 +470,17 @@ describe("usage", () => {
 		expect(readGhCalls()).toEqual([]);
 	});
 
+	it("names the malformed issue number it refuses", () => {
+		const r = runInProcess(SCRIPT, ["abc"], { env: envFor(ME, [ME]) });
+		expect(r.stderr).toContain("not an issue number: abc");
+	});
+
 	it("refuses a second issue number, naming it and printing usage, rather than claiming the first", () => {
 		const r = runInProcess(SCRIPT, ["530", "531"], { env: envFor(ME, [ME]) });
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("unexpected argument: 531");
 		expect(r.stderr).toContain("usage:");
 		expect(readGhCalls()).toEqual([]);
-	});
-
-	it("refuses a pull request with exit 1 before any write", () => {
-		serve("repos/acme/widgets/issues/530", buildIssue({ pull_request: {} }));
-		const r = run();
-		expect(r.status).toBe(1);
-		expect(r.stderr).toContain("#530 is a pull request, not an issue.");
-		expect(readRecords()).toEqual([]);
-		expect(assigned()).toBe(false);
 	});
 });
 

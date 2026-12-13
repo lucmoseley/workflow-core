@@ -7,7 +7,7 @@ const {
 	readParent,
 	scriptIo,
 } = require("./lib/tracker-ops.js");
-const { parseOrExit } = require("./lib/cli-args");
+const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args");
 const { scriptPath } = require("./lib/script-path.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
 const { ghApiSlurp, parseErrLine } = require("./lib/gh.js");
@@ -30,7 +30,13 @@ function main() {
 		max: 1,
 	}).positionals;
 	const n = parseIssueNumber(arg);
-	if (n === null) io.fail(USAGE, 2);
+	if (n === null)
+		return exitWith(
+			usageRefusal(
+				USAGE,
+				arg === undefined ? "missing argument" : `not an issue number: ${arg}`,
+			),
+		);
 
 	const repo = io.trackerOrFail();
 
