@@ -1091,6 +1091,24 @@
 		"consumes": null,
 		"reader": "agent"
 	},
+	"docs/agents/duet-dispatch.md": {
+		"section": "Agent-skill configuration",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The daily run that hands workflow-core build tickets to Claude Duet threads (#7891)",
+		"route": null,
+		"consumes": null,
+		"reader": "agent"
+	},
+	"docs/agents/duet-thread-brief.md": {
+		"section": "Agent-skill configuration",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The brief every Duet thread follows; public, so it carries no ticket text (#7891)",
+		"route": null,
+		"consumes": null,
+		"reader": "agent"
+	},
 	"docs/agents/guard-authoring.md": {
 		"section": "Agent-skill configuration",
 		"class": "source-of-truth",
