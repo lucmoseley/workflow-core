@@ -54,8 +54,12 @@ it.runIf(process.env.CI)(
 	},
 );
 const quoted = JSON.stringify;
+const spawnsNode = (code: string) =>
+	`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(code)}]);`;
 const childLinks = (target: string, link: string) =>
-	`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(`require("node:fs").symlinkSync(${quoted(target)}, ${quoted(link)})`)}]);`;
+	spawnsNode(
+		`require("node:fs").symlinkSync(${quoted(target)}, ${quoted(link)})`,
+	);
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -982,7 +986,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const linker = `const fs = require("node:fs"); fs.mkdirSync(${quoted(staged)}); fs.symlinkSync(${quoted(root)}, ${quoted(path.join(staged, "in"))});`;
 			const body = [
 				spawns("cat", [], cwd),
-				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(linker)}]);`,
+				spawnsNode(linker),
 				`require("node:fs").renameSync(${quoted(staged)}, ${quoted(path.join(cwd, "sub"))});`,
 				spawns("cat", [], cwd),
 			].join("\n");
@@ -1043,7 +1047,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const body = [
 				spawns("cat", [], cwd),
 				childLinks(root, link),
-				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(spawns("cat", [], cwd))}]);`,
+				spawnsNode(spawns("cat", [], cwd)),
 			].join("\n");
 			const log = audited(root, T, body, {
 				env: { RULES: link },
@@ -1054,8 +1058,6 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			);
 		});
 
-		const spawnsNode = (code: string) =>
-			`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(code)}]);`;
 		const handedTo = (spawner: (report: string) => string) => {
 			const out = path.join(outsideDir(), "handed.json");
 			const report = `const fs = require("node:fs"); const f = process.env.WFC_READ_AUDIT_SETTLED; fs.writeFileSync(${quoted(out)}, f ? fs.readFileSync(f, "utf8") : "[]");`;
