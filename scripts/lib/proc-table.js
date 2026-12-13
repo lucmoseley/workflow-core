@@ -82,6 +82,18 @@ function readArgv(pid, root = "/proc") {
 	return read.state === "read" ? parseCmdline(read.data) : null;
 }
 
+/**
+ * @param {number} pid
+ * @param {string} [root]
+ * @returns {string|null}
+ */
+function readCgroup(pid, root = "/proc") {
+	const read = readText(path.join(root, String(pid), "cgroup"));
+	if (read.state !== "read") return null;
+	const line = read.data.split("\n").find((l) => l.startsWith("0::"));
+	return line === undefined ? null : line.slice(3);
+}
+
 /** @param {string} root */
 function readUptime(root) {
 	const read = readText(path.join(root, "uptime"));
@@ -110,6 +122,7 @@ module.exports = {
 	ageSeconds,
 	ownTree,
 	readArgv,
+	readCgroup,
 	readProcTable,
 	readStartTicks,
 	readUptime,

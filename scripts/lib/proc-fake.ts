@@ -55,6 +55,7 @@ export interface ProcSpec {
 	ageS?: number;
 	utime?: number;
 	stat?: string;
+	cgroup?: string;
 }
 
 export function buildStatLine(
@@ -142,23 +143,28 @@ export function writeGuestDisk(
 	);
 }
 
+export const startTicksOf = (ageS: number, uptime: number) =>
+	Math.round((uptime - ageS) * USER_HZ);
+
 export function makeProcRoot(uptime = UPTIME) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "proc-fake-"));
 	fs.writeFileSync(path.join(root, "uptime"), buildUptimeLine(uptime));
 
 	function proc(
 		pid: number,
-		{ argv = "bash", ageS = 3600, stat, ...fields }: ProcSpec,
+		{ argv = "bash", ageS = 3600, stat, cgroup, ...fields }: ProcSpec,
 	) {
 		const dir = path.join(root, String(pid));
 		fs.mkdirSync(dir, { recursive: true });
 		const words = Array.isArray(argv) ? argv : argv.split(" ");
 		fs.writeFileSync(path.join(dir, "cmdline"), `${words.join("\0")}\0`);
-		const startTicks = Math.round((uptime - ageS) * USER_HZ);
+		const startTicks = startTicksOf(ageS, uptime);
 		fs.writeFileSync(
 			path.join(dir, "stat"),
 			stat ?? buildStatLine(pid, { ...fields, startTicks }),
 		);
+		if (cgroup !== undefined)
+			fs.writeFileSync(path.join(dir, "cgroup"), `0::${cgroup}\n`);
 	}
 
 	function real(pid: number) {

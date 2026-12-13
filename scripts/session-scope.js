@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-const fs = require("node:fs");
-const path = require("node:path");
 const { logError } = require("./lib/arbiter-core.js");
 const { spawnRaw } = require("./lib/child-spawn.js");
 const { readEnvironVar } = require("./lib/proc-environ.js");
 const { procRoot } = require("./lib/proc-root.mts");
-const { readProcTable } = require("./lib/proc-table.js");
+const { readCgroup, readProcTable } = require("./lib/proc-table.js");
 const {
 	OUTLIVES_KEY,
 	adoptedLine,
@@ -27,28 +25,6 @@ const {
 } = require("./lib/systemd-bins.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { fromEnv } = require("./lib/session-id.js");
-
-/**
- * @param {string} proc
- * @param {number} pid
- * @returns {string|null}
- */
-function readCgroup(proc, pid) {
-	try {
-		const text = fs.readFileSync(
-			path.join(proc, String(pid), "cgroup"),
-			"utf8",
-		);
-		for (const line of text.split("\n")) {
-			const fields = line.split(":", 3);
-			if (fields.length === 3 && fields[0] === "0" && fields[1] === "")
-				return line.slice(3);
-		}
-		return null;
-	} catch {
-		return null;
-	}
-}
 
 /**
  * @param {string} cmd @param {string[]} args
@@ -119,7 +95,7 @@ function adopt(env) {
 			`CLAUDE_PID ${String(leader)} is no live Claude process: ${UNCONTAINED}`,
 		);
 	const unit = unitOf(leader, self.startTicks);
-	const home = readCgroup(proc, leader);
+	const home = readCgroup(leader, proc);
 	if (home?.endsWith(`/${unit}`)) {
 		if (
 			run(systemctl(), ["--user", "is-active", "--quiet", watcherOf(unit)]).ok
@@ -155,7 +131,7 @@ function adopt(env) {
 				leader,
 				home,
 				self: process.pid,
-				readCgroup: (pid) => readCgroup(proc, pid),
+				readCgroup: (pid) => readCgroup(pid, proc),
 				readClaudePid: environOf("CLAUDE_PID"),
 				readOutlives,
 			});
@@ -164,13 +140,13 @@ function adopt(env) {
 			busCall(["AttachProcessesToUnit", "ssau", unit, "", ...pidArgs(pids)]).ok,
 		strays: () => {
 			const now = readProcTable(proc);
-			const scope = readCgroup(proc, leader);
+			const scope = readCgroup(leader, proc);
 			if (!now || !scope) return [];
 			return straysOf({
 				procs: now.procs,
 				leader,
 				scope,
-				readCgroup: (pid) => readCgroup(proc, pid),
+				readCgroup: (pid) => readCgroup(pid, proc),
 				readOutlives,
 			});
 		},
