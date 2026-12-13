@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stubGhScript } from "./lib/gh-stub.ts";
-import { defineTemplate } from "./lib/git-fixture.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -354,30 +354,28 @@ const CUT_WORDING = `--- a/lib.test.ts
 `;
 
 describe("accept: work done against work not done", () => {
-	let env: NodeJS.ProcessEnv;
-	beforeAll(() => {
-		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arm-tasks-source-"));
+	const source = defineTemplate((dir) => {
 		const repo = path.join(dir, "source");
+		const must = (...args: string[]) =>
+			execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 		fs.mkdirSync(repo);
-		git(repo, "init", "--quiet", "-b", "main");
-		git(repo, "config", "user.email", "test@example.com");
-		git(repo, "config", "user.name", "test");
+		identityRepoTemplate(repo);
 		fs.writeFileSync(path.join(repo, "package.json"), '{"private":true}\n');
 		fs.writeFileSync(path.join(repo, "lib.js"), "exports.add = () => 0;\n");
 		fs.writeFileSync(path.join(repo, "notes.md"), "notes\n");
-		git(repo, "add", ".");
-		git(repo, "commit", "--quiet", "-m", "one");
+		must("add", ".");
+		must("commit", "--quiet", "-m", "one");
 		fs.writeFileSync(
 			path.join(repo, "lib.js"),
 			"exports.add = function add(a, b) {\n\treturn a + b;\n};\n",
 		);
 		fs.writeFileSync(path.join(repo, "lib.test.ts"), LANDED_TEST);
 		fs.writeFileSync(path.join(repo, "notes.md"), "notes: add sums\n");
-		git(repo, "add", ".");
-		git(repo, "commit", "--quiet", "-m", "the landing commit");
+		must("add", ".");
+		must("commit", "--quiet", "-m", "the landing commit");
 		fs.writeFileSync(
 			path.join(dir, "fix.patch"),
-			`${git(repo, "diff", "--full-index", "HEAD~1", "HEAD")}\n`,
+			`${must("diff", "--full-index", "HEAD~1", "HEAD")}\n`,
 		);
 		const tasks = path.join(dir, "tasks.json");
 		fs.writeFileSync(
@@ -387,7 +385,7 @@ describe("accept: work done against work not done", () => {
 					{
 						id: "add",
 						issue: 7,
-						revert: [git(repo, "rev-parse", "HEAD")],
+						revert: [must("rev-parse", "HEAD")],
 						hiddenTests: [
 							{ file: "lib.test.ts", names: ["adds"], patch: "lib.patch" },
 						],
@@ -414,7 +412,7 @@ describe("accept: work done against work not done", () => {
 					{
 						id: "add-stale",
 						issue: 7,
-						revert: [git(repo, "rev-parse", "HEAD")],
+						revert: [must("rev-parse", "HEAD")],
 						hiddenTests: [
 							{ file: "lib.test.ts", names: ["adds", "subtracts"] },
 							{ file: "lib.test.ts", names: ["adds"], patch: "stale.patch" },
@@ -434,8 +432,15 @@ describe("accept: work done against work not done", () => {
 			path.join(dir, "stale.patch"),
 			CUT_WORDING.replace("a + b", "a - b"),
 		);
-		env = { CLAUDE_PROJECT_DIR: repo, WFC_ARM_TASKS: tasks };
-		return () => fs.rmSync(dir, { recursive: true, force: true });
+	});
+
+	let env: NodeJS.ProcessEnv;
+	beforeEach(() => {
+		const dir = source.instantiate(path.join(tmp, "source-dir"));
+		env = {
+			CLAUDE_PROJECT_DIR: path.join(dir, "source"),
+			WFC_ARM_TASKS: path.join(dir, "tasks.json"),
+		};
 	});
 
 	const build = (name: string, ...extra: string[]) => {
