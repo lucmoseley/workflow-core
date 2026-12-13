@@ -1,5 +1,10 @@
 const { batchesOf } = require("./refill-batch.js");
-const { isLive, isStepResume, launchName } = require("./refill-block-core.js");
+const {
+	isLive,
+	isResumedSincePark,
+	isStepResume,
+	launchName,
+} = require("./refill-block-core.js");
 const {
 	buildResumeWaitLine,
 	decideTick,
@@ -110,22 +115,16 @@ const clashHoldsOf = (skipped, before, now) =>
  * @param {LoopLaunch} l
  * @param {LoopLaunch[]} launches
  */
-const isUnresumedPark = (l, launches) => {
-	const { parkStopped } = l;
-	return (
-		parkStopped !== undefined &&
-		l.jobId !== null &&
-		!launches.some(
-			(x) => x !== l && x.jobId === l.jobId && x.launchedAt > parkStopped,
-		)
-	);
-};
+const isUnresumedPark = (l, launches) =>
+	l.parkStopped !== undefined &&
+	l.jobId !== null &&
+	!isResumedSincePark(l, launches);
 
 /**
  * @param {(root: string) => ParkMarkerRead[]|null} readMarkers
  * @returns {(l: LoopLaunch) => boolean}
  */
-function parkMarkedBy(readMarkers) {
+function buildIsParkMarked(readMarkers) {
 	/** @type {Map<string, ParkMarkerRead[]|null>} */
 	const byRoot = new Map();
 	return (l) => {
@@ -449,7 +448,7 @@ const buildLastTick = (decision, at, summary) => ({
  *   updateState: (transition: import("./refill-state.js").Transition) =>
  *     LoopState,
  *   readOmittedDirs: () => string[],
- *   readParkMarkers: (root: string) => ParkMarkerRead[]|null,
+ *   readParkMarkersOrNull: (root: string) => ParkMarkerRead[]|null,
  *   log: (line: string) => void, now: () => number}} io
  * @returns {{decision: import("./refill-decide.js").Decision,
  *   launched: number, heldOnAdmission: boolean}}
@@ -471,7 +470,7 @@ function settleTick(
 ) {
 	/** @type {LoopLaunch[]} */
 	const launchedSoFar = [];
-	const isParkMarked = parkMarkedBy(io.readParkMarkers);
+	const isParkMarked = buildIsParkMarked(io.readParkMarkersOrNull);
 	/** @type {(launches: LoopLaunch[],
 	 *   launching?: import("./refill-batch.js").Launching) => LoopState} */
 	const record = (launches, launching) =>

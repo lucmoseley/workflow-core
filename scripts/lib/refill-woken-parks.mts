@@ -4,6 +4,7 @@ import { buildLoopComment } from "./loop-comment.js";
 import { parkedPromptOf } from "./loop-prompts.js";
 import {
 	iso,
+	isResumedSincePark,
 	labelledOf,
 	launchName,
 	markLabelled,
@@ -50,10 +51,11 @@ function isWokenIdle(
 		return false;
 	const job = io.jobStateOf(l);
 	if (job === null) return null;
-	const resumedByLoop = launches.some(
-		(x) => x !== l && x.jobId === l.jobId && x.launchedAt > l.parkStopped,
+	return (
+		!isResumedSincePark(l, launches) &&
+		!hasJobEnded(l, io) &&
+		job.tempo === "idle"
 	);
-	return !resumedByLoop && !hasJobEnded(l, io) && job.tempo === "idle";
 }
 
 const lastAt = (rec: WokenPark): number =>

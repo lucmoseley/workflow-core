@@ -611,7 +611,7 @@ function settleOnce(
 		readOmitted: () => string[];
 		mode: Tick["input"]["mode"];
 		awaySwitch: Tick["away"];
-		markers: ReturnType<Io["readParkMarkers"]>;
+		markers: ReturnType<Io["readParkMarkersOrNull"]>;
 	}> = {},
 ) {
 	const lines: string[] = [];
@@ -650,7 +650,7 @@ function settleOnce(
 			runReview: (lastRunOn) => lastRunOn,
 			updateState,
 			readOmittedDirs: readOmitted ?? (() => omitted),
-			readParkMarkers: () => markers,
+			readParkMarkersOrNull: () => markers,
 			log: (line) => lines.push(line),
 			now: () => NOW,
 		},
@@ -1600,7 +1600,7 @@ describe("the launches a tick keeps (#3621)", () => {
 		});
 		const keptWith = (
 			past: Launch[],
-			markers: ReturnType<Io["readParkMarkers"]>,
+			markers: ReturnType<Io["readParkMarkersOrNull"]>,
 		) =>
 			settleOnce(buildIdle("no free slot"), 0, [], { past, markers }).writes[0]
 				.launches;
@@ -1875,7 +1875,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 					waiting: false,
 				}),
 				readOmittedDirs: () => [],
-				readParkMarkers: () => [],
+				readParkMarkersOrNull: () => [],
 				runReview: (lastRunOn) => {
 					onReview(stop);
 					return lastRunOn;
@@ -1942,7 +1942,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 					waiting: false,
 				}),
 				readOmittedDirs: () => [],
-				readParkMarkers: () => [],
+				readParkMarkersOrNull: () => [],
 				runReview: (lastRunOn) => {
 					reviews.push(lastRunOn);
 					return lastRunOn;
@@ -2505,7 +2505,7 @@ describe("a resume the tick's step left held (#3855)", () => {
 				runReview: (lastRunOn) => lastRunOn,
 				updateState: stateFileFake(loopStateOf(null), writes),
 				readOmittedDirs: () => [],
-				readParkMarkers: () => [],
+				readParkMarkersOrNull: () => [],
 				log: (line) => lines.push(line),
 				now: () => NOW,
 			},
