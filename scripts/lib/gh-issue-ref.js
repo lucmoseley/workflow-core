@@ -25,8 +25,8 @@ function issueWord(word, spans) {
 	if (!known) return null;
 	let text = trimEndRun(raw, "\n").replace(/^#/, "");
 	let repo = "";
-	if (text.includes("/issues/")) {
-		const m = /(?<![^/])([^/]+)\/([^/]+)\/issues\/([0-9]+)/.exec(text);
+	if (/\/(?:issues|pull)\//.test(text)) {
+		const m = /(?<![^/])([^/]+)\/([^/]+)\/(?:issues|pull)\/([0-9]+)/.exec(text);
 		if (!m) return null;
 		repo = `${m[1]}/${m[2]}`;
 		text = m[3] ?? "";
