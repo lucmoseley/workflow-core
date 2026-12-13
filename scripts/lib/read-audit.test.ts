@@ -54,6 +54,8 @@ it.runIf(process.env.CI)(
 	},
 );
 const quoted = JSON.stringify;
+const childLinks = (target: string, link: string) =>
+	`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(`require("node:fs").symlinkSync(${quoted(target)}, ${quoted(link)})`)}]);`;
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -902,10 +904,9 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const root = checkout();
 			const cwd = outsideDir();
 			const link = path.join(cwd, "in");
-			const linker = `require("node:fs").symlinkSync(${quoted(root)}, ${quoted(link)})`;
 			const body = [
 				spawns("cat", [], cwd),
-				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(linker)}]);`,
+				childLinks(root, link),
 				spawns("cat", [], cwd, { env: { RULES: `${link}/` } }),
 			].join("\n");
 			const log = audited(root, T, body, {
@@ -922,11 +923,10 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const cwd = outsideDir();
 			const link = path.join(cwd, "in");
 			const other = outsideDir();
-			const linker = `require("node:fs").symlinkSync(${quoted(root)}, ${quoted(link)})`;
 			const moved = { RULES: `${link}${path.delimiter}${other}` };
 			const body = [
 				spawns("cat", [], cwd, { env: moved }),
-				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(linker)}]);`,
+				childLinks(root, link),
 				spawns("cat", [], cwd, { env: moved }),
 			].join("\n");
 			const log = audited(root, T, body, {
@@ -942,11 +942,10 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const root = checkout();
 			const cwd = outsideDir();
 			const link = path.join(cwd, "in");
-			const linker = `require("node:fs").symlinkSync(${quoted(root)}, ${quoted(link)})`;
 			const moved = { RULES: `${outsideDir()}${path.delimiter}${link}` };
 			const body = [
 				spawns("cat", [], cwd, { env: moved }),
-				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(linker)}]);`,
+				childLinks(root, link),
 				spawns("cat", [], cwd, { env: moved }),
 			].join("\n");
 			const log = audited(root, T, body, {
@@ -1001,10 +1000,9 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const cwd = outsideDir();
 			const link = path.join(cwd, "in");
 			const apart = outsideDir();
-			const linker = `require("node:fs").symlinkSync(${quoted(root)}, ${quoted(link)})`;
 			const body = [
 				spawns("cat", [], cwd),
-				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(linker)}]);`,
+				childLinks(root, link),
 				`require("node:fs").rmSync(${quoted(apart)}, { recursive: true });`,
 				spawns("cat", [], cwd),
 			].join("\n");
@@ -1023,10 +1021,9 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const target = outsideDir();
 			fs.symlinkSync(target, path.join(cwd, "hop"));
 			const apart = outsideDir();
-			const linker = `require("node:fs").symlinkSync(${quoted(root)}, ${quoted(path.join(target, "in"))})`;
 			const body = [
 				spawns("cat", [], cwd),
-				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(linker)}]);`,
+				childLinks(root, path.join(target, "in")),
 				`require("node:fs").rmSync(${quoted(apart)}, { recursive: true });`,
 				spawns("cat", [], cwd),
 			].join("\n");
@@ -1043,10 +1040,9 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const root = checkout();
 			const cwd = outsideDir();
 			const link = path.join(cwd, "in");
-			const linker = `require("node:fs").symlinkSync(${quoted(root)}, ${quoted(link)})`;
 			const body = [
 				spawns("cat", [], cwd),
-				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(linker)}]);`,
+				childLinks(root, link),
 				`require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(spawns("cat", [], cwd))}]);`,
 			].join("\n");
 			const log = audited(root, T, body, {
@@ -1155,6 +1151,24 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			).toMatch(/on its standard input/);
 			expect(doubtOfBody(spawns("ls", [], path.join(cwd, "in")))).toMatch(
 				/ran in the checkout/,
+			);
+		});
+
+		it("weighs afresh a variable's bare name a child linked since an earlier spawn under the same environment (#7786)", () => {
+			const root = checkout();
+			const cwd = outsideDir();
+			const env = { RULES: "in" };
+			const first = spawns("cat", [], cwd, { env });
+			expect(doubtOf(untraced(root, first)) ?? "").not.toMatch(
+				/by its environment \(RULES\)/,
+			);
+			const body = [
+				first,
+				childLinks(root, path.join(cwd, "in")),
+				spawns("cat", [], cwd, { env }),
+			].join("\n");
+			expect(doubtOf(untraced(root, body))).toMatch(
+				/by its environment \(RULES\)/,
 			);
 		});
 
@@ -1498,6 +1512,20 @@ describe("the routes still open after #4982 (#4997)", () => {
 				`c.stdin.end(Buffer.from(${quoted(file)}));`,
 			);
 			expect(doubtOf(untraced(root, asBuffer))).toMatch(/down a pipe/);
+		});
+
+		it("doubts a bare name written down a pipe again once a child linked it into the checkout mid-stream (#7786)", () => {
+			const root = checkout();
+			const cwd = outsideDir();
+			const linked = writes(cwd, ["in\n", "in\n"]).replace(
+				'c.stdin.write("in\\n");',
+				`c.stdin.write("in\\n");\n${childLinks(root, path.join(cwd, "in"))}`,
+			);
+			expect(linked).toContain("execFileSync");
+			expect(
+				doubtOf(untraced(root, writes(cwd, ["in\n", "in\n"]))) ?? "",
+			).not.toMatch(/down a pipe/);
+			expect(doubtOf(untraced(root, linked))).toMatch(/down a pipe/);
 		});
 
 		it("doubts a checkout path written down a pipe on a descriptor past the standard three", () => {
