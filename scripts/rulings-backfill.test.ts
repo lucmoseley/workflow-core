@@ -359,15 +359,18 @@ const say = (o) => { out(JSON.stringify(o)); exit(0); };
 const ROUND = ${JSON.stringify(ROUND)};
 if (a[0] === "issue" && a[1] === "list" && a.join(" ").includes("closed:2000-01-01"))
 	say(Array.from({ length: 1000 }, (_, i) => ({ number: i + 1, closedAt: "2026-11-02T10:00:00Z" })));
+if (a[0] === "issue" && a[1] === "list" && a.join(" ").includes("closed:2026-12-01"))
+	say([{ number: 9, closedAt: "2026-12-02T10:00:00Z" }]);
 if (a[0] === "issue" && a[1] === "list") say([{ number: 5, closedAt: "2026-11-02T10:00:00Z" }, { number: 7, closedAt: "2026-11-02T09:00:00Z" }, { number: 6, closedAt: "2026-10-01T10:00:00Z" }]);
 if (a[0] === "api" && a[1] === "graphql") {
 	const q = a.find((x) => x.startsWith("query=")) ?? "";
 	const repository = {};
-	if (q.includes("n5: issue(number: 5)")) repository.n5 = { url: "i5", author: { login: "luc" }, body: "From now on, every map cites its rulings.", comments: { pageInfo: { hasNextPage: false }, nodes: [
+	if (q.includes("n5: issue(number: 5)")) repository.n5 = { url: "i5", author: { login: "luc" }, body: "From now on.", comments: { pageInfo: { hasNextPage: false }, nodes: [
 		{ url: "u1", author: { login: "bot" }, body: ROUND },
 		{ url: "u2", author: { login: "luc" }, body: "Q1 (A)" },
 		{ url: "u3", author: { login: "luc" }, body: "I've decided: never again." },
 	] } };
+	if (q.includes("n6: issue(number: 6)")) repository.n6 = { url: "i6", body: "", comments: { pageInfo: { hasNextPage: false }, nodes: [] } };
 	if (q.includes("n7: issue(number: 7)")) repository.n7 = { url: "i7", body: "", comments: { pageInfo: { hasNextPage: true }, nodes: [] } };
 	say({ data: { repository } });
 }
@@ -378,6 +381,7 @@ if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7/comments") say([[
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/comments/77") say({ body: "**Delegated decision:** set docs/a.md" });
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/comments/79") say({ body: "**Delegated decision:** moved with its issue" });
 if (a[0] === "api" && a[1] === "repos/acme/code/issues/comments/79") { err("gh: Not Found (HTTP 404)\\n"); exit(1); }
+if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/9") { err("gh: Not Found (HTTP 404)\\n"); exit(1); }
 err("gh stub: unsupported: " + a.join(" ") + "\\n");
 exit(1);
 `;
@@ -433,14 +437,6 @@ exit(1);
 					at: "2026-11-03T01:00:00Z",
 				},
 				{
-					comment: "https://github.com/acme/code/issues/4#issuecomment-79",
-					question: "Transferred",
-					taken: { option: "(A)" },
-					issue: 4,
-					repo: "acme/code",
-					at: "2026-11-04T01:00:00Z",
-				},
-				{
 					comment: "https://github.com/acme/widgets/issues/5#issuecomment-78",
 					question: "Old",
 					taken: { option: "(A)" },
@@ -461,7 +457,7 @@ exit(1);
 			.map((l) => JSON.parse(l));
 		expect(rows).toEqual([
 			expect.objectContaining({
-				kind: "prose",
+				kind: "body",
 				issue: 5,
 				comment: "i5",
 				phrases: ["from now on"],
@@ -491,18 +487,70 @@ exit(1);
 				question: "Which path?",
 				commentBody: "**Delegated decision:** set docs/a.md",
 			}),
-			expect.objectContaining({
-				source: "ledger",
-				question: "Transferred",
-				commentBody: "**Delegated decision:** moved with its issue",
-			}),
 		]);
+	});
+
+	const writeLedger = (rows: Row[]) => {
+		const markers = path.join(dir, ".claude", "tmp", "markers");
+		fs.mkdirSync(markers, { recursive: true });
+		fs.writeFileSync(
+			path.join(markers, "delegated-decisions.jsonl"),
+			jsonl(rows),
+		);
+	};
+	const buildTransferred = (id: number) => ({
+		comment: `https://github.com/acme/code/issues/4#issuecomment-${id}`,
+		question: "Transferred",
+		taken: { option: "(A)" },
+		issue: 4,
+		repo: "acme/code",
+		at: "2026-11-04T01:00:00Z",
+	});
+
+	it("reads a transferred issue's ledger comment from the tracker (#7738) — paired with 'lists round, prose and ledger candidates in the range'", () => {
+		writeLedger([buildTransferred(79)]);
+		const r = run(["candidates", "--since", "2026-10-15"]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			'"commentBody":"**Delegated decision:** moved with its issue"',
+		);
+	});
+
+	it("names both repos' errors when a ledger comment reads under neither", () => {
+		writeLedger([buildTransferred(80)]);
+		const r = run(["candidates", "--since", "2026-10-15"]);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toContain(
+			"was not read under acme/code (gh stub: unsupported",
+		);
+		expect(r.stderr).toContain(") or acme/widgets (gh stub: unsupported");
+	});
+
+	it("names an issue it could not read and offers no issues mark", () => {
+		const r = run(["candidates", "--since", "2026-12-01"]);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toContain("Issues #9 were not read, so no --issues-mark");
+		expect(r.stderr).not.toContain("--issues-mark 2026");
+	});
+
+	it("offers no watermark for a range that ends before today", () => {
+		const r = run([
+			"candidates",
+			"--since",
+			"2026-10-15",
+			"--until",
+			"2026-11-30",
+		]);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toContain("moves no watermark");
+		expect(r.stderr).not.toContain("--issues-mark 2026");
 	});
 
 	it("refuses a range whose closed issues reach search's result cap", () => {
 		const r = run(["candidates", "--since", "2000-01-01"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("1000-result cap");
+		expect(r.stderr).toContain("--until set to that date");
 		expect(r.stdout).toBe("");
 	});
 
@@ -587,7 +635,7 @@ exit(1);
 		expect(fs.existsSync(`${drafts()}.batch.json`)).toBe(false);
 	});
 
-	it("refuses apply in a cut-over main checkout, writing nothing — paired with 'writes and commits every draft with the watermark when the batch passes' (#7865 (the register written where its commit is refused))", () => {
+	it("refuses apply in a cut-over main checkout, writing nothing (#7865 (the register written where its commit is refused))", () => {
 		fs.writeFileSync(drafts(), jsonl(Drafts));
 		expect(run(["batch", drafts(), "--seed", "4"]).status).toBe(0);
 		execFileSync("git", ["config", "--unset", "branch.main.merge"], {

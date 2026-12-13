@@ -30,6 +30,7 @@ export interface Comment {
 	url: string;
 	author: string;
 	body: string;
+	issueBody?: true;
 }
 
 const answerOf = (c: Comment) => ({
@@ -71,7 +72,7 @@ export function issueCandidates(
 			: [
 					{
 						source: "issues",
-						kind: "prose",
+						kind: c.issueBody ? "body" : "prose",
 						repo,
 						issue,
 						comment: c.url,
