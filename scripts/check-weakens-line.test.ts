@@ -189,6 +189,67 @@ describe("check-weakens-line (#2235)", () => {
 			expect(commit("rename it").status).toBe(0);
 		});
 
+		describe("a row renamed with its core file (#7801)", () => {
+			const body = Array.from(
+				{ length: 6 },
+				(_, i) => `// core line ${i}\n`,
+			).join("");
+			const seedRewrite = () => {
+				write("scripts/lib/rewrite.js", body);
+				write(
+					manifest,
+					config({
+						PreToolUse: [kept, buildRow("guard-rewrite", "rewrite.js")],
+					}),
+				);
+				seed();
+			};
+
+			it("passes with no Weakens: line where git pairs the core file as a rename", () => {
+				seedRewrite();
+				expect(
+					git("mv", "scripts/lib/rewrite.js", "scripts/lib/gate.js").status,
+				).toBe(0);
+				write(manifest, cores(kept, buildRow("guard-gate", "gate.js")));
+				const r = commit("rename it");
+				expect(r.status, r.out).toBe(0);
+			});
+
+			it.each<[string, () => void, object]>([
+				[
+					"its core file deleted and another added",
+					() => {
+						fs.rmSync(path.join(dir, "scripts/lib/rewrite.js"));
+						write("scripts/lib/gate.js", "export const other = 1;\n");
+					},
+					{ PreToolUse: [kept, buildRow("guard-gate", "gate.js")] },
+				],
+				[
+					"its matcher narrowed",
+					() => git("mv", "scripts/lib/rewrite.js", "scripts/lib/gate.js"),
+					{
+						PreToolUse: [
+							kept,
+							{ ...buildRow("guard-gate", "gate.js"), tools: "Write" },
+						],
+					},
+				],
+				[
+					"its event changed",
+					() => git("mv", "scripts/lib/rewrite.js", "scripts/lib/gate.js"),
+					{
+						PreToolUse: [kept],
+						PostToolUse: [buildRow("guard-gate", "gate.js")],
+					},
+				],
+			])("refuses a dropped row with %s", (_, move, after) => {
+				seedRewrite();
+				move();
+				write(manifest, config(after));
+				expectRefused(commit("rename it"), "guard-rewrite");
+			});
+		});
+
 		it("refuses a deleted scripts/guard-*.js, naming its id, and passes one git pairs as a rename", () => {
 			const body = Array.from({ length: 6 }, (_, i) => `// line ${i}\n`).join(
 				"",
