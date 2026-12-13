@@ -107,7 +107,7 @@ function readOpenIssue(repo, n) {
 	} catch (e) {
 		io.fail(`could not read #${n} from ${repo} (${parseErrLine(e)})`, 1);
 	}
-	if (issue.isPullRequest) io.fail(`#${n} is a pull request, not an issue.`, 2);
+	if (issue.isPullRequest) io.fail(`#${n} is a pull request, not an issue.`, 1);
 	if (issue.state !== "open")
 		io.fail(
 			`#${n} is ${issue.state} — nothing to claim. Nothing written.${
@@ -115,7 +115,7 @@ function readOpenIssue(repo, n) {
 					? ` It is a closed watch: judge its gate unclaimed, and on met reopen it (gh issue reopen ${n}) before claiming.`
 					: ""
 			}`,
-			2,
+			1,
 		);
 	return issue;
 }
@@ -133,7 +133,7 @@ function recordClaim(n, sessionId) {
 		const who = r.names?.get(String(r.holder.sessionId));
 		io.fail(
 			`#${n} is held by live session ${r.holder.sessionId}${who ? ` (${who})` : ""}, claimed ${r.holder.claimedAt}. Nothing written — take other work, or escalate a frozen holder.`,
-			2,
+			1,
 		);
 	}
 	if (r.status === "busy")
@@ -142,9 +142,9 @@ function recordClaim(n, sessionId) {
 			1,
 		);
 	if (r.status === "unreadable")
-		io.fail(`${r.why}. Nothing written — a claim is never taken on doubt.`, 2);
+		io.fail(`${r.why}. Nothing written — a claim is never taken on doubt.`, 1);
 	if (r.status !== "claimed" && r.status !== "reclaimed")
-		io.fail(`the arbiter would not record #${n} (${r.status}).`, 2);
+		io.fail(`the arbiter would not record #${n} (${r.status}).`, 1);
 	return r.status === "claimed"
 		? `Recorded the arbiter claim for session ${sessionId}.`
 		: `Already held by this session (${sessionId}) since ${r.record.claimedAt}; no second record.`;

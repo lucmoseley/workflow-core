@@ -128,12 +128,12 @@ const setUp = () => {
 };
 
 describe("a ticket another session holds", () => {
-	it("refuses a live holder with exit 2, naming the session and its claim time, and writes nothing", () => {
+	it("refuses a live holder with exit 1, naming the session and its claim time, and writes nothing", () => {
 		setUp();
 		const { record } = heldBy("sess-other");
 		assert(record);
 		const r = run(ME, [ME, "sess-other"]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("held by live session sess-other");
 		expect(r.stderr).toContain(record.claimedAt);
 		expect(r.stderr).toContain(
@@ -173,7 +173,7 @@ describe("a ticket another session holds", () => {
 			ME,
 			{ sessionId: "sess-busy", kind: "background", state: "working" },
 		]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("held by live session sess-busy");
 		expect(readRecords()).toEqual(["sess-busy"]);
 		expect(assigned()).toBe(false);
@@ -194,7 +194,7 @@ describe("a ticket another session holds", () => {
 			ME,
 			{ sessionId: "sess-new", kind: "background", state: "stopped" },
 		]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("held by live session sess-new");
 		expect(assigned()).toBe(false);
 	});
@@ -211,7 +211,7 @@ describe("a ticket another session holds", () => {
 			}),
 		);
 		const r = run(ME, [ME]);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("held by live session sess-new");
 		expect(readRecords()).toEqual(["sess-new"]);
 		expect(assigned()).toBe(false);
@@ -275,7 +275,7 @@ describe("two live sessions racing for one ticket", () => {
 			fs.rmSync(store.paths.issueClaimsDir(), { recursive: true, force: true });
 			const envs = live.map((s) => envFor(s, live));
 			const [a, b] = await Promise.all(envs.map(spawnClaim));
-			expect([a.code, b.code].sort()).toEqual([0, 2]);
+			expect([a.code, b.code].sort()).toEqual([0, 1]);
 			const [winner, loser] = a.code === 0 ? ["sess-a", b] : ["sess-b", a];
 			expect(loser.stderr).toContain(`held by live session ${winner}`);
 			expect(readRecords()).toEqual([winner]);
@@ -314,23 +314,23 @@ describe("two live sessions racing for one ticket", () => {
 });
 
 describe("when doubt stands in for an answer", () => {
-	it("refuses with exit 2 on an unreadable claim store, naming it, and assigns nothing", () => {
+	it("refuses with exit 1 on an unreadable claim store, naming it, and assigns nothing", () => {
 		setUp();
 		fs.mkdirSync(path.dirname(store.paths.issueClaimsDir()), {
 			recursive: true,
 		});
 		fs.writeFileSync(store.paths.issueClaimsDir(), "not a directory");
 		const r = run();
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("issue-claim store");
 		expect(r.stderr).toContain("never taken on doubt");
 		expect(assigned()).toBe(false);
 	});
 
-	it("refuses with exit 2 when session liveness cannot be read, naming it", () => {
+	it("refuses with exit 1 when session liveness cannot be read, naming it", () => {
 		setUp();
 		const r = run(ME, null);
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("session liveness could not be read");
 		expect(readRecords()).toEqual([]);
 		expect(assigned()).toBe(false);
@@ -338,10 +338,10 @@ describe("when doubt stands in for an answer", () => {
 });
 
 describe("a closed issue", () => {
-	it("is refused with exit 2 before any write", () => {
+	it("is refused with exit 1 before any write", () => {
 		serve("repos/acme/widgets/issues/530", buildIssue({ state: "closed" }));
 		const r = run();
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("#530 is closed");
 		expect(readRecords()).toEqual([]);
 		expect(readGhCalls()).toEqual(["api repos/acme/widgets/issues/530"]);
@@ -354,7 +354,7 @@ describe("a closed issue", () => {
 			buildIssue({ state: "closed", labels: [{ name: "watch:closed" }] }),
 		);
 		const r = run();
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(
 			"It is a closed watch: judge its gate unclaimed, and on met reopen it (gh issue reopen 530) before claiming.",
 		);
@@ -469,10 +469,10 @@ describe("usage", () => {
 		expect(readGhCalls()).toEqual([]);
 	});
 
-	it("refuses a pull request with exit 2 before any write", () => {
+	it("refuses a pull request with exit 1 before any write", () => {
 		serve("repos/acme/widgets/issues/530", buildIssue({ pull_request: {} }));
 		const r = run();
-		expect(r.status).toBe(2);
+		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("#530 is a pull request, not an issue.");
 		expect(readRecords()).toEqual([]);
 		expect(assigned()).toBe(false);
