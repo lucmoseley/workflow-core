@@ -114,17 +114,8 @@ export function implementTickets(
 	});
 }
 
-const UNSAFE: ReadonlyArray<readonly [RegExp, string]> = [
-	[/`/g, ""],
-	[/'/g, "’"],
-	[/"/g, "”"],
-	[/\$/g, "＄"],
-	[/\\/g, "⧵"],
-	[/\s+/g, " "],
-];
-
-const flatten = (text: string) =>
-	UNSAFE.reduce((s, [re, to]) => s.replace(re, to), text).trim();
+// #7907
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function threadMessage(
 	tickets: readonly Ticket[],
@@ -137,7 +128,7 @@ export function threadMessage(
 		`clone it with full history, not shallow; read ${brief} on its main branch and follow it exactly for your ticket number; ` +
 		"end with the report that brief asks for as your final message.";
 	const parts = tickets.map(
-		(t) => `=== TICKET ${t.number}: ${flatten(t.title)} — ${flatten(t.body)}`,
+		(t) => `=== TICKET ${t.number}: ${oneLine(t.title)} — ${oneLine(t.body)}`,
 	);
 	return [head, ...parts].join(" ");
 }
