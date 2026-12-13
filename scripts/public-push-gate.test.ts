@@ -22,7 +22,7 @@ let next: string;
 
 const git = (...args: string[]) => gitTrimmedIn(work, ...args);
 
-const writeConfig = (codeRepo: string, at = work) => {
+const writeConfig = (codeRepo: string, at = work, trackerRoots?: string[]) => {
 	const gitAt = (...args: string[]) => gitTrimmedIn(at, ...args);
 	fs.mkdirSync(path.join(at, ".claude"), { recursive: true });
 	fs.writeFileSync(
@@ -31,6 +31,7 @@ const writeConfig = (codeRepo: string, at = work) => {
 			contract: 1,
 			founder: "T",
 			tracker: "o/tracker",
+			trackerRoots,
 			codeRepo,
 		}),
 	);
@@ -178,6 +179,71 @@ it("refuses a push by url from a clone with no remotes at all", () => {
 	const r = check(buildRefLine(old));
 	expect(r.status).toBe(2);
 	expect(r.stderr).toContain(`git remote add archive ${TRACKER_URL}`);
+});
+
+const ABSENT = "e".repeat(40);
+const readSeed = () => git("rev-parse", `${old}^`);
+const unfetchTracker = () => {
+	git("remote", "remove", "archive");
+	git("update-ref", "-d", "refs/remotes/archive/main");
+};
+
+it("passes a queue ref from a clone with no tracker remote whose object store holds no tracker root", () => {
+	writeConfig("o/code", work, [ABSENT]);
+	unfetchTracker();
+	const r = check(buildRefLine(next, "refs/heads/queue/duet-1"));
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stderr).toBe("");
+});
+
+it("refuses a push from a clone holding a tracker root with no tracker ref fetched", () => {
+	writeConfig("o/code", work, [ABSENT, readSeed()]);
+	unfetchTracker();
+	const r = check(buildRefLine(next, "refs/heads/queue/duet-1"));
+	expect(r.status).toBe(2);
+	expect(r.stderr).toContain(
+		"no fetched remote here holds the tracker's history",
+	);
+	expect(r.stderr).toContain(`git remote add archive ${TRACKER_URL}`);
+});
+
+it("refuses a push from a shallow clone with no tracker ref fetched, naming the unshallow", () => {
+	writeConfig("o/code", work, [ABSENT]);
+	unfetchTracker();
+	fs.writeFileSync(path.join(work, ".git", "shallow"), `${old}\n`);
+	const r = check(buildRefLine(next, "refs/heads/queue/duet-1"));
+	expect(r.status).toBe(2);
+	expect(r.stderr).toContain("from a shallow clone");
+	expect(r.stderr).toContain("git fetch --unshallow origin");
+});
+
+it("passes a push to the tracker from a shallow clone, reading no boundary commit as a new root", () => {
+	writeConfig("o/code", work, [ABSENT]);
+	fs.writeFileSync(path.join(work, ".git", "shallow"), `${old}\n`);
+	const r = check(buildRefLine(old), TRACKER_URL);
+	expect(r.status, r.stderr).toBe(0);
+});
+
+it("refuses a push to the tracker that gives it a root trackerRoots does not name", () => {
+	writeConfig("o/code", work, [ABSENT]);
+	const r = check(buildRefLine(old), TRACKER_URL);
+	expect(r.status).toBe(2);
+	expect(r.stderr).toContain(readSeed());
+	expect(r.stderr).toContain('Add each to "trackerRoots" and commit it');
+});
+
+it("passes a push to the tracker whose every root trackerRoots names", () => {
+	writeConfig("o/code", work, [readSeed()]);
+	const r = check(buildRefLine(old), TRACKER_URL);
+	expect(r.status, r.stderr).toBe(0);
+});
+
+it("refuses a push to the tracker whose roots git cannot list, naming the fault", () => {
+	writeConfig("o/code", work, [readSeed()]);
+	const r = check(buildRefLine("1".repeat(40)), TRACKER_URL);
+	expect(r.status).toBe(2);
+	expect(r.stderr).toContain("git could not list the root commits");
+	expect(r.stderr).toContain("Fix the git fault and push again");
 });
 
 it("refuses a push to the code repo that git cannot judge, naming the fault", () => {

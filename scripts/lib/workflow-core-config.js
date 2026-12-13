@@ -93,6 +93,7 @@ const KNOWN_KEYS = [
 	"contract",
 	"founder",
 	"tracker",
+	"trackerRoots",
 	"codeRepo",
 	"login",
 	"name",
@@ -179,6 +180,7 @@ const isCommand = (name) => COMMAND_NAMES.includes(name);
  * @property {number} contract
  * @property {string} [founder]
  * @property {string} [tracker]
+ * @property {string[]} [trackerRoots]
  * @property {string} [codeRepo]
  * @property {string} [login]
  * @property {string} [name]
@@ -287,6 +289,10 @@ const isCommandList = (v) =>
 
 /** @param {unknown} v @returns {v is string[]} */
 const isTokenList = (v) => isStrings(v) && v.every((x) => /^\S+$/.test(x));
+
+/** @param {unknown} v @returns {v is string[]} */
+const isShaList = (v) =>
+	isStrings(v) && v.length > 0 && v.every((x) => /^[0-9a-f]{40}$/.test(x));
 
 /** @param {unknown} v @returns {v is CiTool[]} */
 const isCiToolList = (v) =>
@@ -976,6 +982,12 @@ function readConfig({
 	const corpus = readCorpus(cfg);
 	const founder = str("founder");
 	const tracker = str("tracker");
+	const trackerRoots = readKey(
+		cfg,
+		"trackerRoots",
+		isShaList,
+		"a non-empty array of full 40-character commit shas",
+	);
 	const codeRepo = str("codeRepo");
 	const login = str("login");
 	const name = str("name");
@@ -1013,6 +1025,7 @@ function readConfig({
 		contract,
 		founder,
 		tracker,
+		trackerRoots,
 		codeRepo,
 		login,
 		name,
@@ -1154,7 +1167,13 @@ function deriveLogin() {
  * @returns {string|undefined}
  */
 /**
- * @param {"founder"|"tracker"|"codeRepo"|"login"|"name"|"corpus"} key
+ * @overload
+ * @param {"corpus"|"trackerRoots"} key
+ * @param {ConfigOpts} [opts]
+ * @returns {string[]|undefined}
+ */
+/**
+ * @param {"founder"|"tracker"|"codeRepo"|"login"|"name"|"corpus"|"trackerRoots"} key
  * @param {ConfigOpts} [opts]
  * @returns {string|string[]|undefined}
  */

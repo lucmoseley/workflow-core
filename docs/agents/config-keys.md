@@ -49,6 +49,10 @@ Either kind of fault on `retro` stops its due report; on `archScan` only a malfo
 
 A repo-relative path to the style file, such as `.claude/output-styles/mine.md`, never a bare style name: the value must contain a `/` or `\`, must not be absolute and must not climb out with `..`. `null` or absent loads `.claude/output-styles/core-voice.md`. The `WFC_OUTPUT_STYLE` environment variable, where set, replaces the key; set empty, it reads as `null`.
 
+## `trackerRoots`
+
+The full shas of every root commit in the private tracker's history, where `codeRepo` and `tracker` differ. `scripts/public-push-gate.js` lets a push to the code repo through from a clone that has fetched no tracker ref only while its object store holds none of them: no tracker commit can be in the push without its root. Absent, that clone is refused. A shallow clone is refused too, since its store can hold tracker commits without their root. A push through the hooks that would give the tracker a root the list does not name is refused until the root is added; a root made another way, such as a `--no-verify` push, must be added by hand.
+
 ## `statusChecks`
 
 Rows the adopter adds to `npm run status`: an array of `[name, script, ...args]`, `script` a path from the repo root, run with Node from the repo root like a core row. They render in the core's table after its rows, and `--only` matches across both. A row named like a core row is dropped with a warning. Adopter rows never receive `--write`.
