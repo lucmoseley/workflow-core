@@ -22,6 +22,7 @@ const {
 } = require("./lib/check");
 const { CeilingPassed } = require("./lib/git-ceiling.js");
 const {
+	AFTER_COMMIT_CEILING_MS,
 	TOUCHED_BY_CEILING_MS,
 	readCommittedPair,
 	readTouchedBy,
@@ -3826,7 +3827,7 @@ const baselineInputs = (/** @type {Ctx} */ ctx) =>
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "guard-registry",
-	usage: `node check-guard-registry.js [--warn] [--json] [--roster] [--root <dir>] [--against <rev>] [--head <rev>] | --touched-by <rev> [--root <dir>] (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s) | --review [--sole-writer] [<path>…] [--taking <path>]… [--own <path>]… | --review --stale`,
+	usage: `node check-guard-registry.js [--warn] [--json] [--roster] [--root <dir>] [--against <rev>] [--head <rev>] | --touched-by <rev> [--root <dir>] (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s, ${AFTER_COMMIT_CEILING_MS / 1000}s after a commit) | --review [--sole-writer] [<path>…] [--taking <path>]… [--own <path>]… | --review --stale`,
 	valueFlags: ["--root", "--touched-by", "--taking", "--own"],
 	against: {
 		profile: "guard-registry",

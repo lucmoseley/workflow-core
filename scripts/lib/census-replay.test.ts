@@ -8,8 +8,10 @@ import {
 	PayloadFault,
 	payloadsOf,
 	replayMoved,
+	replaySettled,
 } from "./census-replay.mts";
-import { NO_CEILING } from "./git-ceiling.js";
+import type { GitCeiling } from "./git-ceiling.js";
+import { CeilingPassed, NO_CEILING } from "./git-ceiling.js";
 import { identityRepoTemplate } from "./git-fixture.ts";
 import { gitIn, writeIn } from "./repo-tree-testkit.ts";
 
@@ -108,6 +110,77 @@ describe("entryProgramsOf (#7479)", () => {
 			]),
 		).toEqual([]);
 		expect(entryProgramsOf(undefined)).toEqual([]);
+	});
+});
+
+describe("replaySettled past the ceiling (#7795)", () => {
+	const passing = new CeilingPassed(
+		"--touched-by passed its 1s ceiling before a read",
+	);
+	const buildCeilingPassingAt = (what: string): GitCeiling => ({
+		git: (args, opts, asked) => {
+			if (asked === what) throw passing;
+			return NO_CEILING.git(args, opts, asked);
+		},
+		msLeft: () => Number.POSITIVE_INFINITY,
+	});
+	const twoAnchors = () => {
+		commit("scripts/data.json", '{ "a": 1 }\n');
+		const first = shaOf("HEAD");
+		commit("scripts/data.json", '{ "a": 2 }\n');
+		const second = shaOf("HEAD");
+		commit("scripts/data.json", '{ "a": 3 }\n');
+		const read = buildEchoing(
+			"a",
+			'process.stdout.write(String(require("./scripts/data.json").a))',
+		);
+		const rows = {
+			"scripts/first.js": {
+				anchor: first,
+				payloads: payloadsOf("scripts/first.js", [read]),
+			},
+			"scripts/second.js": {
+				anchor: second,
+				payloads: payloadsOf("scripts/second.js", [read]),
+			},
+		};
+		return { rows, atSecond: `git checkout its anchor ${second.slice(0, 9)}` };
+	};
+	const buildAt = () => ({ sha: shaOf("HEAD"), rev: "HEAD" });
+
+	it("keeps the rows settled before the ceiling and names the rest unreplayed", () => {
+		const { rows, atSecond } = twoAnchors();
+		expect(
+			replaySettled(dir, buildAt(), rows, {
+				ceiling: buildCeilingPassingAt(atSecond),
+			}),
+		).toEqual({
+			moved: { "scripts/first.js": ["a"] },
+			unreplayed: ["scripts/second.js"],
+			passed: passing,
+		});
+	});
+
+	it("names every row unreplayed when the ceiling passes on the commit's own side", () => {
+		const { rows } = twoAnchors();
+		expect(
+			replaySettled(dir, buildAt(), rows, {
+				ceiling: buildCeilingPassingAt("git checkout HEAD"),
+			}),
+		).toEqual({
+			moved: {},
+			unreplayed: ["scripts/first.js", "scripts/second.js"],
+			passed: passing,
+		});
+	});
+
+	it("leaves replayMoved throwing the ceiling it met", () => {
+		const { rows, atSecond } = twoAnchors();
+		expect(() =>
+			replayMoved(dir, buildAt(), rows, {
+				ceiling: buildCeilingPassingAt(atSecond),
+			}),
+		).toThrow(passing);
 	});
 });
 
