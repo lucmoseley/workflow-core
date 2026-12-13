@@ -96,14 +96,19 @@ describe("a cut-over main checkout refuses writes to its tree (#4248)", () => {
 		).toContain("writes the main checkout's index, HEAD or files");
 	});
 
-	it("refuses a wrapped git write a worktree session aims at the main checkout (#7799)", () => {
-		for (const command of [
-			`timeout 5 git -C ${at.main} commit -m x`,
-			`env -C ${at.main} git restore a.md`,
-		])
-			expect(refusal("Bash", { command })).toContain(
-				"writes the main checkout's index, HEAD or files",
-			);
+	it.each([
+		"timeout 5 git -C <main> commit -m x",
+		"env -C <main> git restore a.md",
+	])(
+		"refuses a wrapped git write a worktree session aims at the main checkout: `%s` (#7799)",
+		(command) => {
+			expect(
+				refusal("Bash", { command: command.replace("<main>", at.main) }),
+			).toContain("writes the main checkout's index, HEAD or files");
+		},
+	);
+
+	it("lets a wrapped git write a worktree session aims at its own worktree through (#7799)", () => {
 		expect(
 			refusal("Bash", { command: `env -C ${at.worktree} git add a.md` }),
 		).toBeNull();
