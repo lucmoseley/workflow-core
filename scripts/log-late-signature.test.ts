@@ -157,6 +157,99 @@ describe("log-late-signature.js", () => {
 		expect(fs.existsSync(at("edits"))).toBe(false);
 	});
 
+	const writeSig = (pattern: string) => {
+		const sig = path.join(dir, "sig.json");
+		fs.writeFileSync(
+			sig,
+			JSON.stringify({
+				signature: { kind: "regex", pattern, scope: "main" },
+				prediction: "no more drops",
+				case: { session: SESSION, line: 1 },
+			}),
+		);
+		return sig;
+	};
+
+	it("--resign replaces the held line in place, keeping its filing date and marking the body", () => {
+		const other = { issue: "acme/widgets#8", signature: null, why: "x" };
+		seed(
+			{
+				issue: "acme/widgets#7",
+				filedAt: "2026-10-01T00:00:00Z",
+				signature: { kind: "regex", pattern: "old", scope: "main" },
+				baseline: { count: 4, sessions: 9 },
+				late: true,
+			},
+			other,
+		);
+		const r = runInProcess(
+			SCRIPT,
+			[
+				"--resign",
+				"acme/widgets#7",
+				"--fault-signature",
+				writeSig("lander dropped q/\\d"),
+			],
+			{
+				env: {
+					...process.env,
+					...ghEnv,
+					CLAUDE_CONFIG_DIR: seat,
+					CLAUDE_PROJECT_DIR: repo,
+					WFC_REPO_ROOT: repo,
+					WFC_NOW: "2026-12-13T08:00:00.000Z",
+				},
+				cwd: repo,
+			},
+		);
+		expect(r.status).toBe(0);
+		const lines = fs.readFileSync(log(), "utf8").trimEnd().split("\n");
+		expect(lines).toHaveLength(2);
+		const line = JSON.parse(lines[0]);
+		expect(line).toMatchObject({
+			issue: "acme/widgets#7",
+			filedAt: "2026-10-01T00:00:00Z",
+			late: true,
+			signature: { pattern: "lander dropped q/\\d" },
+		});
+		expect(line).not.toHaveProperty("baseline");
+		expect(line.resignedAt).toBe("2026-12-13T08:00:00.000Z");
+		expect(JSON.parse(lines[1])).toEqual(other);
+		const { issue: _, ...rest } = line;
+		expect(fs.readFileSync(at("body"), "utf8")).toContain(JSON.stringify(rest));
+	});
+
+	it("--resign refuses a ticket with no signature logged, naming the late route", () => {
+		const r = runWith([
+			"--resign",
+			"acme/widgets#7",
+			"--fault-signature",
+			writeSig("lander dropped q/\\d"),
+		]);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("no signature logged to re-sign");
+		expect(fs.existsSync(at("edits"))).toBe(false);
+	});
+
+	it("--resign refuses a signature that misses its case, keeping the held line", () => {
+		const held = {
+			issue: "acme/widgets#7",
+			filedAt: "2026-10-01T00:00:00Z",
+			signature: { kind: "regex", pattern: "old", scope: "main" },
+		};
+		seed(held);
+		const r = runWith([
+			"--resign",
+			"acme/widgets#7",
+			"--fault-signature",
+			writeSig("never said"),
+		]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("does not match its case");
+		expect(fs.readFileSync(log(), "utf8")).toBe(`${JSON.stringify(held)}\n`);
+		expect(fs.existsSync(at("edits"))).toBe(false);
+	});
+
 	it("logs nothing where the ticket cannot be marked", () => {
 		fs.writeFileSync(at("edit-fails"), "");
 		const r = run("lander dropped q/\\d");
@@ -210,6 +303,15 @@ describe("log-late-signature.js", () => {
 			"--restore takes no other flag.",
 		],
 		[["--restore", "widgets#7"], "--restore is <owner/name>#<n>."],
+		[
+			["--resign", "acme/widgets#7", "--filed-at", "2026-11-01T00:00:00Z"],
+			"--resign takes only --fault-signature.",
+		],
+		[["--resign", "acme/widgets#7"], "--fault-signature is required."],
+		[
+			["--resign", "widgets#7", "--fault-signature", "f"],
+			"--resign is <owner/name>#<n>.",
+		],
 	])("refuses the command line %j with exit 2 and the usage", (args, why) => {
 		const r = runWith(args);
 		expect(r.status).toBe(2);

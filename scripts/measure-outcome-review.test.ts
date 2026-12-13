@@ -37,6 +37,10 @@ const FIXED = 40;
 const NOW = d(60);
 const SIG = { kind: "regex", pattern: "BOOM", scope: "both" };
 const emptyRepo = defineTemplate(emptyRepoTemplate);
+const REWORDED = { kind: "regex", pattern: "BOOM again", scope: "both" };
+const REWORD_PATCH = {
+	"scripts/fix.js": '@@ -1 +1 @@\n-say("BOOM again")\n+say("BANG again")',
+};
 
 const GH_HANDLER = `const fs = require("node:fs");
 const path = require("node:path");
@@ -54,10 +58,10 @@ const detail = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/c
 const tagCommit = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/commits\\/(v[\\d.]+)$/);
 const compare = argv[0] === "api" && argv[1]?.match(/^repos\\/([^/]+\\/[^/]+)\\/compare\\/([0-9a-f]+)\\.\\.\\.([0-9a-f]+)$/);
 const api = argv[0] === "api" && argv.find((a) => a.startsWith("repos/"))?.match(/^repos\\/([^/]+\\/[^/]+)\\/(commits|contents\\/[^?]+)\\?(.*)$/);
-if (detail && argv[2] === "--jq" && argv[3] === ".files[].filename") {
+if (detail && argv[2] === "--jq" && argv[3] === ".files[] | {filename, patch}") {
   const c = (upstream.commits[detail[1]] ?? []).find((x) => x.sha === detail[2]);
   if (!c || failingPaths.includes(c.sha)) { out(notFound.stdout); err(notFound.stderr); exit(notFound.status); }
-  out((c.files ?? ["scripts/fix.js"]).map((p) => p + "\\n").join(""));
+  out((c.files ?? ["scripts/fix.js"]).map((p) => JSON.stringify({ filename: p, patch: c.patches?.[p] ?? null }) + "\\n").join(""));
 } else if (api && api[2] === "commits") {
   const q = new URLSearchParams(api[3]);
   if (q.get("since")) fs.appendFileSync(path.join(env.GH_STUB_DIR, "sinces"), api[1] + " " + q.get("since") + "\\n");
@@ -125,7 +129,13 @@ interface Issue {
 interface Upstream {
 	commits: Record<
 		string,
-		{ sha: string; at: string; message: string; files?: string[] }[]
+		{
+			sha: string;
+			at: string;
+			message: string;
+			files?: string[];
+			patches?: Record<string, string>;
+		}[]
 	>;
 	logs: Record<string, string>;
 	tags: Record<
@@ -156,6 +166,20 @@ function fixtureRepo(
 		main.push({ sha, at: d(day), message, ...(files && { files }) });
 		return sha;
 	};
+	const gitAt = (day: number) => {
+		const at = d(day);
+		const env = {
+			...process.env,
+			GIT_AUTHOR_NAME: "t",
+			GIT_AUTHOR_EMAIL: "t@t",
+			GIT_COMMITTER_NAME: "t",
+			GIT_COMMITTER_EMAIL: "t@t",
+			GIT_AUTHOR_DATE: at,
+			GIT_COMMITTER_DATE: at,
+		};
+		return (args: string[]) =>
+			execFileSync("git", ["-C", root, ...args], { encoding: "utf8", env });
+	};
 	return {
 		root,
 		commit,
@@ -171,20 +195,32 @@ function fixtureRepo(
 			commit("Log a signature", FILED);
 		},
 		localRef(day: number) {
-			const at = d(day);
-			const env = {
-				...process.env,
-				GIT_AUTHOR_NAME: "t",
-				GIT_AUTHOR_EMAIL: "t@t",
-				GIT_COMMITTER_NAME: "t",
-				GIT_COMMITTER_EMAIL: "t@t",
-				GIT_AUTHOR_DATE: at,
-				GIT_COMMITTER_DATE: at,
-			};
-			const git = (args: string[]) =>
-				execFileSync("git", ["-C", root, ...args], { encoding: "utf8", env });
+			const git = gitAt(day);
 			git(["commit", "-q", "--allow-empty", "-m", "Local only"]);
 			git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+		},
+		realCommit(
+			message: string,
+			day: number,
+			tree: Record<string, string>,
+			patches: Record<string, string>,
+		) {
+			const git = gitAt(day);
+			for (const [rel, text] of Object.entries(tree)) {
+				fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+				fs.writeFileSync(path.join(root, rel), text);
+			}
+			git(["add", "--", ...Object.keys(tree)]);
+			git(["commit", "-q", "-m", message]);
+			const sha = git(["rev-parse", "HEAD"]).trim();
+			main.push({
+				sha,
+				at: d(day),
+				message,
+				files: Object.keys(patches),
+				patches,
+			});
+			return sha;
 		},
 	};
 }
@@ -207,6 +243,7 @@ function scratch() {
 		commit: (message: string, day: number, files?: string[]) =>
 			main.commit(message, day, files),
 		signatureLine: main.signatureLine,
+		realCommit: main.realCommit,
 		plugin(name: string) {
 			fs.mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
 			fs.writeFileSync(
@@ -1003,6 +1040,94 @@ describe("measure-outcome-review.js", () => {
 		expect(outcome(out, 3)).toBeUndefined();
 		expect(out.settled).toEqual([
 			{ finding: `${TRACKER}#3`, verdict: "keep", late: false },
+		]);
+	});
+
+	it("holds a finding whose fix took the only text its signature needs out of the tree (#7812)", () => {
+		const f = scratch();
+		baselineOfOne(f);
+		f.issues.push({ number: 1, title: "BOOM in the lander" });
+		f.signatureLine(1, { signature: REWORDED });
+		const sha = f.realCommit(
+			"Stop the boom (#1)",
+			FIXED,
+			{ "scripts/fix.js": 'say("BANG again")\n' },
+			REWORD_PATCH,
+		);
+		afterFix(f, 5, 0);
+		const { out } = f.run();
+		expect(outcome(out)).toMatchObject({ verdict: "waiting", fixSha: sha });
+		expect(outcome(out)?.why).toContain(
+			'its fix removed "BOOM again", text the signature needs',
+		);
+		expect(outcome(out)?.why).toContain("--resign");
+	});
+
+	it("reads a finding whose fix removed its text from one file while another still holds it (#7812)", () => {
+		const f = scratch();
+		baselineOfOne(f);
+		f.issues.push({ number: 1, title: "BOOM in the lander" });
+		f.signatureLine(1, { signature: REWORDED });
+		f.realCommit(
+			"Stop the boom (#1)",
+			FIXED,
+			{
+				"scripts/fix.js": 'say("BANG again")\n',
+				"scripts/other.js": 'say("BOOM again")\n',
+			},
+			REWORD_PATCH,
+		);
+		afterFix(f, 5, 0);
+		expect(outcome(f.run().out)).toMatchObject({ verdict: "keep" });
+	});
+
+	it("holds it where only a record or a test still carries the text, and lifts the hold once re-signed after the fix (#7812)", () => {
+		const f = scratch();
+		baselineOfOne(f);
+		f.issues.push(
+			{ number: 1, title: "BOOM in the lander" },
+			{ number: 2, title: "BOOM in the queue" },
+		);
+		f.signatureLine(1, { signature: REWORDED });
+		f.signatureLine(2, { signature: REWORDED, resignedAt: d(FIXED + 2) });
+		const tree = {
+			"scripts/fix.js": 'say("BANG again")\n',
+			"docs/data/outcome-signatures.jsonl": '{"pattern":"BOOM again"}\n',
+			"scripts/fix.test.ts": 'expect(out).not.toContain("BOOM again");\n',
+		};
+		const one = f.realCommit("Stop the boom (#1)", FIXED, tree, REWORD_PATCH);
+		const two = f.realCommit(
+			"Stop the queue boom (#2)",
+			FIXED,
+			{ ...tree, "scripts/queue.js": "drain()\n" },
+			REWORD_PATCH,
+		);
+		afterFix(f, 5, 0);
+		const { out } = f.run();
+		expect(outcome(out, 1)).toMatchObject({ verdict: "waiting", fixSha: one });
+		expect(outcome(out, 1)?.why).toContain("its fix removed");
+		expect(outcome(out, 2)).toMatchObject({ verdict: "keep", fixSha: two });
+	});
+
+	it("reads a re-signed finding again, past a verdict a run line gave before the re-sign (#7812)", () => {
+		const f = scratch();
+		baselineOfOne(f);
+		f.issues.push({ number: 1, title: "BOOM in the lander" });
+		f.signatureLine(1, { resignedAt: d(50) });
+		f.issues.push({ number: 2, title: "settled after its re-sign" });
+		f.signatureLine(2, { resignedAt: d(20) });
+		f.commit("Stop the boom (#1)", FIXED);
+		f.runLine({
+			outcomes: [
+				{ finding: `${TRACKER}#1`, verdict: "unwind" },
+				{ finding: `${TRACKER}#2`, verdict: "keep" },
+			],
+		});
+		afterFix(f, 5, 0);
+		const { out } = f.run();
+		expect(outcome(out, 1)).toMatchObject({ verdict: "keep" });
+		expect(out.settled).toEqual([
+			{ finding: `${TRACKER}#2`, verdict: "keep", late: false },
 		]);
 	});
 

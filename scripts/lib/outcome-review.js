@@ -30,13 +30,14 @@ const {
 	checkSignature,
 	readDeclared,
 	parseSignatureSection,
+	requiredLiterals,
 	signatureHits,
 } = require("./fault-signature");
 const { RUN_RECORD } = require("./retro-record");
 const { SIGNATURE_LABEL } = require("./signature-label");
 const { canonicalJson } = require("./canonical-json");
 const { parseCauseShas } = require("./cause-line");
-const { SHA_SHAPE } = require("./git.js");
+const { SHA_SHAPE, spawnGitSync } = require("./git.js");
 const { RENDERED_FROM, sortedReleaseTags } = require("./release-tag-shape.mts");
 const { compareVersions, parseTag } = require("./compare-versions.js");
 const { readJson, readText } = require("./file-read.js");
@@ -83,7 +84,8 @@ const GITHUB_PAGE_MAX = 100;
  * @typedef {import("./fault-signature").Row} Row
  * @typedef {{count: number, sessions: number}} Baseline
  * @typedef {{ref: string, repo: string, number: number, filedAt: number,
- *   signature: Signature, baseline: Baseline | null, late: boolean}} Finding
+ *   signature: Signature, baseline: Baseline | null, late: boolean,
+ *   resignedAt: number | null}} Finding
  * @typedef {{sha: string, at: number, subject: string, message: string}} Commit
  * @typedef {{number: number, title: string, body?: string, createdAt?: string,
  *   closedAt?: string, labels: Array<{name: string}>,
@@ -105,9 +107,14 @@ const GITHUB_PAGE_MAX = 100;
  * @typedef {"record" | "test" | "code"} PathsKind
  * @typedef {PathsKind | {unread: string}} PathsRead
  * @typedef {(c: Commit) => PathsRead} ReadPathsKind
+ * @typedef {{filename: string, patch: string}} FileChange
+ * @typedef {(c: Commit) => FileChange[] | string} ReadFiles
+ * @typedef {(sha: string, lit: string, fold: boolean) =>
+ *   boolean | {unread: string}} SourceHolds
  * @typedef {{fix: Commit, testOnly: boolean, inTrailer: boolean}} FixFound
  * @typedef {Tracker & {main: string | null, commits: Commit[] | string,
- *   readPathsKind: ReadPathsKind}} Repo
+ *   readFiles: ReadFiles, readPathsKind: ReadPathsKind,
+ *   sourceHolds: SourceHolds}} Repo
  * @typedef {{commits: Commit[], tracker: string,
  *   readPathsKind: ReadPathsKind}} MainRead
  * @typedef {import("./gh").GhRun} GhRun
@@ -254,18 +261,29 @@ function kindOf(paths) {
 	return "code";
 }
 
+/** @param {string} line @returns {FileChange} */
+function asFileChange(line) {
+	const o = asObject(parseJsonlRow(line));
+	if (typeof o?.filename !== "string")
+		throw new Error(`no filename in ${line}`);
+	return {
+		filename: o.filename,
+		patch: typeof o.patch === "string" ? o.patch : "",
+	};
+}
+
 /**
  * @param {Reader} reader
  * @param {string} codeRepo
  * @param {string[]} failures
- * @returns {ReadPathsKind}
+ * @returns {ReadFiles}
  */
-function buildReadPathsKind(reader, codeRepo, failures) {
-	/** @type {Map<string, PathsRead>} */
+function buildReadFiles(reader, codeRepo, failures) {
+	/** @type {Map<string, FileChange[] | string>} */
 	const seen = new Map();
 	return (c) =>
-		cachedRead(seen, c.sha, () => {
-			const paths = readOrWhy(
+		cachedRead(seen, c.sha, () =>
+			readOrWhy(
 				`${codeRepo} ${c.sha.slice(0, 9)}'s paths unread`,
 				() =>
 					reader
@@ -273,15 +291,76 @@ function buildReadPathsKind(reader, codeRepo, failures) {
 							"api",
 							`repos/${codeRepo}/commits/${c.sha}`,
 							"--jq",
-							".files[].filename",
+							".files[] | {filename, patch}",
 						])
 						.split("\n")
-						.filter(Boolean),
+						.filter(Boolean)
+						.map(asFileChange),
 				failures,
-			);
-			return typeof paths === "string" ? { unread: paths } : kindOf(paths);
-		});
+			),
+		);
 }
+
+/**
+ * @param {ReadFiles} readFiles
+ * @returns {ReadPathsKind}
+ */
+const pathsKindFrom = (readFiles) => (c) => {
+	const files = readFiles(c);
+	return typeof files === "string"
+		? { unread: files }
+		: kindOf(files.map((f) => f.filename));
+};
+
+/**
+ * @param {string} patch
+ * @param {"-" | "+"} side
+ */
+const patchLines = (patch, side) =>
+	patch.split("\n").filter((l) => l.startsWith(side));
+
+/**
+ * #7812
+ * @param {Signature} sig
+ * @param {FileChange[]} files
+ * @param {(lit: string, fold: boolean) => boolean | {unread: string}} sourceHolds
+ * @returns {string | null | {unread: string}}
+ */
+function rewordedBy(sig, files, sourceHolds) {
+	const fold = sig.kind === "regex" && (sig.flags ?? "").includes("i");
+	const has = (/** @type {string} */ text, /** @type {string} */ lit) =>
+		fold ? text.toLowerCase().includes(lit.toLowerCase()) : text.includes(lit);
+	for (const lit of requiredLiterals(sig)) {
+		const lines = (/** @type {"-" | "+"} */ side) =>
+			files.flatMap((f) => patchLines(f.patch, side));
+		if (!lines("-").some((l) => has(l, lit))) continue;
+		if (lines("+").some((l) => has(l, lit))) continue;
+		const held = sourceHolds(lit, fold);
+		if (held === false) return lit;
+		if (held !== true) return held;
+	}
+	return null;
+}
+
+/**
+ * #7812
+ * @param {string} root
+ * @returns {SourceHolds}
+ */
+const buildSourceHolds = (root) => (sha, lit, fold) => {
+	const r = spawnGitSync(
+		["grep", "-l", "-F", ...(fold ? ["-i"] : []), "-e", lit, sha, "--"],
+		{ cwd: root, encoding: "utf8" },
+	);
+	if (r.status !== 0 && r.status !== 1)
+		return {
+			unread: `git grep at ${sha.slice(0, 9)} in ${root} failed: ${String(r.stderr ?? r.error ?? "").trim()}`,
+		};
+	return String(r.stdout ?? "")
+		.split("\n")
+		.map((l) => l.slice(sha.length + 1))
+		.some((p) => p !== "" && !RECORD_FILE.test(p) && !isTestKind(p));
+};
 
 /**
  * @param {Reader} reader
@@ -602,6 +681,18 @@ function followOnsOf(bugs, f, fix, { tracker, nowMs }) {
 		.map((b) => `${tracker}#${b.number}`);
 }
 
+const dateMs = (/** @type {unknown} */ v) =>
+	typeof v === "string" ? Date.parse(v) : Number.NaN;
+
+/** @param {Row} entry @param {Finding | undefined} held */
+function resignedOf(entry, held) {
+	const ms = dateMs(entry.resignedAt);
+	return Number.isNaN(ms) ? (held?.resignedAt ?? null) : ms;
+}
+
+/** @param {Row} line */
+const runLineMs = (line) => dateMs(asObject(line.week)?.end ?? line.date);
+
 /**
  * @param {Row[]} sigLines
  * @param {Row[]} weekly
@@ -671,23 +762,22 @@ function collectFindings(sigLines, weekly, registry, failures) {
 			signature: checked.signature,
 			baseline,
 			late: held?.late === true || entry.late === true,
+			resignedAt: resignedOf(entry, held),
 		});
 	};
-	const dateMs = (/** @type {unknown} */ v) =>
-		typeof v === "string" ? Date.parse(v) : Number.NaN;
 	for (const l of sigLines) add(l, dateMs(l.filedAt), "signature log line for");
 	for (const line of weekly)
 		for (const f of objectsIn(line.findings))
-			add(
-				f,
-				dateMs(asObject(line.week)?.end ?? line.date),
-				`run line ${String(line.date)} finding`,
-			);
+			add(f, runLineMs(line), `run line ${String(line.date)} finding`);
 	return { findings, signed, conflicts, rollout };
 }
 
-/** @param {Row[]} weekly */
-function readPrior(weekly) {
+/**
+ * #7812
+ * @param {Row[]} weekly
+ * @param {Map<string, Finding>} findings
+ */
+function readPrior(weekly, findings) {
 	/** @type {Map<string, Row>} */
 	const prior = new Map();
 	/** @type {Set<string>} */
@@ -695,6 +785,8 @@ function readPrior(weekly) {
 	for (const line of weekly)
 		for (const o of objectsIn(line.outcomes)) {
 			if (typeof o.finding !== "string") continue;
+			const resignedAt = findings.get(o.finding)?.resignedAt ?? null;
+			if (resignedAt !== null && !(runLineMs(line) >= resignedAt)) continue;
 			prior.set(o.finding, o);
 			if (o.verdict === "extend") extended.add(o.finding);
 		}
@@ -1022,6 +1114,26 @@ function readShipping(repo, fix, readRelease, failures) {
 
 /**
  * @param {Finding} f
+ * @param {{repo: Repo, fix: Commit, failures: string[]}} at
+ * @returns {string | null}
+ */
+function rewordingHold(f, { repo, fix, failures }) {
+	if (f.resignedAt !== null && f.resignedAt > fix.at) return null;
+	const files = repo.readFiles(fix);
+	if (typeof files === "string") return files;
+	const lost = rewordedBy(f.signature, files, (lit, fold) =>
+		repo.sourceHolds(fix.sha, lit, fold),
+	);
+	if (lost === null) return null;
+	if (typeof lost === "object") {
+		failures.push(`${f.ref}: ${lost.unread}`);
+		return lost.unread;
+	}
+	return `its fix removed ${JSON.stringify(lost)}, text the signature needs, so no window after it can match: re-sign it on wording the fix kept (log-late-signature.js --resign)`;
+}
+
+/**
+ * @param {Finding} f
  * @param {Reads} reads
  * @returns {Outcome | Reading}
  */
@@ -1044,6 +1156,8 @@ function stageFinding(
 	if (!found) return waiting(f, "no commit on main cites it");
 	const { fix, commits, repo } = found;
 	const fixed = { fixSha: fix.sha, fixAt: iso(fix.at) };
+	const reworded = rewordingHold(f, { repo, fix, failures });
+	if (reworded) return waiting(f, reworded, fixed);
 	const due = fix.at + INTERVAL_DAYS * DAY_MS;
 	if (nowMs < due) return waiting(f, `first reading from ${day(due)}`, fixed);
 	const shipping = readShipping(repo, fix, readRelease, failures);
@@ -1816,7 +1930,7 @@ function review({ root, seats, nowMs, tracker, run }) {
 		registry,
 		failures,
 	);
-	const { prior, extended, backlog: carriedIn } = readPrior(weekly);
+	const { prior, extended, backlog: carriedIn } = readPrior(weekly, findings);
 	const settled = [];
 	/** @type {Finding[]} */
 	const open = [];
@@ -1846,12 +1960,15 @@ function review({ root, seats, nowMs, tracker, run }) {
 	const sinceMs = windowStart(issues, lists, nowMs, failures);
 	const reads = lists.map(({ tracked, ...issueLists }) => {
 		const read = readMain(reader, tracked.codeRepo, sinceMs, nowMs);
+		const readFiles = buildReadFiles(reader, tracked.codeRepo, failures);
 		if (typeof read.commits === "string") failures.push(read.commits);
 		/** @type {Repo} */
 		const repo = {
 			...tracked,
 			...read,
-			readPathsKind: buildReadPathsKind(reader, tracked.codeRepo, failures),
+			readFiles,
+			readPathsKind: pathsKindFrom(readFiles),
+			sourceHolds: buildSourceHolds(tracked.root),
 		};
 		return { repo, ...issueLists };
 	});

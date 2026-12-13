@@ -400,6 +400,110 @@ function replaceNullSignatureLines(root, line) {
 }
 
 /**
+ * @param {string} root
+ * @param {Record<string, unknown> & {issue: string}} line
+ */
+function replaceSignatureLine(root, line) {
+	const { file, rows } = readLogRows(root);
+	const at = rows.findIndex((row) => row.issue === line.issue);
+	const kept = rows.filter((row) => row.issue !== line.issue);
+	kept.splice(at < 0 ? kept.length : at, 0, line);
+	writeFileAtomic(file, kept.map((r) => `${JSON.stringify(r)}\n`).join(""), {
+		mkdir: true,
+	});
+	return file;
+}
+
+// guess, #7812
+const LITERAL_MIN = 8;
+
+/** @type {Record<string, "drop" | "break">} */
+const ATOM_OF = {
+	"*": "drop",
+	"?": "drop",
+	"+": "break",
+	".": "break",
+	"^": "break",
+	$: "break",
+};
+
+/** @param {string} escaped @returns {string | null} */
+function escapeAtom(escaped) {
+	if (/[xucpPk]/.test(escaped)) return null;
+	return escaped === "" || /[A-Za-z0-9]/.test(escaped) ? "break" : escaped;
+}
+
+/** @param {string} pattern @param {number} i */
+function classEnd(pattern, i) {
+	let j = i + 1;
+	while (j < pattern.length && pattern[j] !== "]")
+		j += pattern[j] === "\\" ? 2 : 1;
+	return j;
+}
+
+/**
+ * @param {string} pattern
+ * @param {number} i
+ * @param {number} depth
+ * @returns {{atom: string | null, i: number, depth: number}}
+ */
+function stepAt(pattern, i, depth) {
+	const c = pattern[i] ?? "";
+	if (c === "\\")
+		return { atom: escapeAtom(pattern[i + 1] ?? ""), i: i + 1, depth };
+	if (c === "[") return { atom: "break", i: classEnd(pattern, i), depth };
+	if (c === "{")
+		return { atom: "drop", i: Math.max(i, pattern.indexOf("}", i)), depth };
+	if (c === "(" || c === ")")
+		return { atom: "break", i, depth: depth + (c === "(" ? 1 : -1) };
+	if (c === "|" && depth === 0) return { atom: null, i, depth };
+	return { atom: ATOM_OF[c] ?? c, i, depth };
+}
+
+/**
+ * #7812
+ * @param {string} pattern
+ * @returns {string[] | null}
+ */
+function parseAtoms(pattern) {
+	/** @type {string[]} */
+	const atoms = [];
+	let depth = 0;
+	for (let i = 0; i < pattern.length; i++) {
+		const opens = pattern[i] === "(";
+		const step = stepAt(pattern, i, depth);
+		if (step.atom === null) return null;
+		i = step.i;
+		depth = step.depth;
+		if (depth === 0 || opens) atoms.push(step.atom);
+	}
+	return atoms;
+}
+
+/**
+ * #7812
+ * @param {Signature} sig
+ * @returns {string[]}
+ */
+function requiredLiterals(sig) {
+	const atoms = sig.kind === "regex" ? parseAtoms(sig.pattern) : null;
+	/** @type {string[]} */
+	const runs = [];
+	let cur = "";
+	const flush = () => {
+		if (cur.length >= LITERAL_MIN) runs.push(cur);
+		cur = "";
+	};
+	for (const a of atoms ?? []) {
+		if (a === "drop") cur = cur.slice(0, -1);
+		if (a === "drop" || a === "break") flush();
+		else cur += a;
+	}
+	flush();
+	return runs;
+}
+
+/**
  * @param {Record<string, unknown>} line
  */
 function signatureSection(line) {
@@ -441,6 +545,8 @@ module.exports = {
 	readDeclared,
 	heldSignature,
 	replaceNullSignatureLines,
+	replaceSignatureLine,
+	requiredLiterals,
 	SECTION_HEADING,
 	parseSignatureSection,
 	signatureHits,

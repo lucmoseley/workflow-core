@@ -251,6 +251,12 @@ not take stays `waiting`. The close's `**Bound:**` line names each repo in
    `null` (UNRECOVERABLE), log it late as above. Each `.conflicts` entry names
    one issue's differing lines: keep the one without `late` (the original
    filing) and drop the other from the log.
+   **Re-sign each finding its fix reworded**, an outcome whose `why` starts
+   "its fix removed": write a signature on wording both sides of the fix
+   share, keeping its `case`, or `null` with a `why` where none survives, and
+   run `node scripts/log-late-signature.js --resign <owner/name>#<n>
+   --fault-signature "$R/resign-<k>.json"`. Run lines before the re-sign
+   no longer settle it.
 4. **Flip check:** where `.flipDue.due`, and no open or closed
    "outcome review flip check" issue covers this run (§2 snapshot), file a
    `takes:wayfinder` issue,

@@ -15,6 +15,7 @@ const {
 	readDeclared,
 	parseSignatureSection,
 	replaceNullSignatureLines,
+	replaceSignatureLine,
 	withSignatureSection,
 } = require("./lib/fault-signature.js");
 const { SIGNATURE_LABEL } = require("./lib/signature-label.js");
@@ -23,8 +24,10 @@ const { asObject } = require("./lib/json-shape.mts");
 const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
 const { parseQualifiedRef } = require("./lib/issue-ref.mts");
 const { writeFd } = require("./lib/write-fd.js");
+const { now } = require("./lib/clock.js");
 
 const USAGE = `usage: node ${scriptPath("log-late-signature.js")} --issue <owner/name>#<n> --filed-at <iso> --fault-signature <file>
+       node ${scriptPath("log-late-signature.js")} --resign <owner/name>#<n> --fault-signature <file>
        node ${scriptPath("log-late-signature.js")} --restore <owner/name>#<n>`;
 
 /** @param {string} msg @param {1 | 2} code @returns {never} */
@@ -83,6 +86,61 @@ function restore(issue) {
 }
 
 /**
+ * @param {{repo: string, number: number}} ref
+ * @param {string} body
+ */
+function markIssue(ref, body) {
+	try {
+		gh(
+			[
+				"issue",
+				"edit",
+				String(ref.number),
+				"--repo",
+				ref.repo,
+				"--add-label",
+				SIGNATURE_LABEL,
+				"--body-file",
+				"-",
+			],
+			{ input: body, stdio: ["pipe", "pipe", "pipe"] },
+		);
+	} catch (e) {
+		fail(
+			`${ref.repo}#${ref.number} was not marked (${parseErrLine(e)}), so nothing was logged. Run it again.`,
+		);
+	}
+}
+
+/**
+ * @param {string} issue
+ * @param {string} file
+ */
+function resign(issue, file) {
+	const ref = parseQualifiedRef(issue);
+	if (!ref) refuseUsage("--resign is <owner/name>#<n>.");
+	const held = heldSignature(worktreeRoot(), issue);
+	if (!held || typeof held.filedAt !== "string")
+		fail(
+			`${issue} has no signature logged to re-sign; declare one late with --issue, --filed-at and --fault-signature.`,
+		);
+	const read = readDeclared(file, { root: hostRoot() });
+	if ("error" in read) refuseSignature(read.error);
+	const line = {
+		...buildSignatureLine({
+			issue,
+			filedAt: held.filedAt,
+			declared: read.declared,
+			late: held.late === true,
+		}),
+		resignedAt: new Date(now()).toISOString(),
+	};
+	markIssue(ref, withSignatureSection(readBody(ref), line));
+	const logged = replaceSignatureLine(worktreeRoot(), line);
+	writeFd(1, `Re-signed ${issue} in ${logged}.\n`);
+}
+
+/**
  * @param {string} issue
  * @param {string} filedAt
  * @param {string} file
@@ -102,29 +160,9 @@ function logLate(issue, filedAt, file) {
 	});
 	if (heldSignature(worktreeRoot(), issue))
 		fail(
-			`${issue} already has a signature logged; a late one would conflict with it, so nothing was logged.`,
+			`${issue} already has a signature logged; a late one would conflict with it, so nothing was logged. To replace it, --resign it.`,
 		);
-	const body = withSignatureSection(readBody(ref), line);
-	try {
-		gh(
-			[
-				"issue",
-				"edit",
-				String(ref.number),
-				"--repo",
-				ref.repo,
-				"--add-label",
-				SIGNATURE_LABEL,
-				"--body-file",
-				"-",
-			],
-			{ input: body, stdio: ["pipe", "pipe", "pipe"] },
-		);
-	} catch (e) {
-		fail(
-			`${issue} was not marked (${parseErrLine(e)}), so nothing was logged. Run it again.`,
-		);
-	}
+	markIssue(ref, withSignatureSection(readBody(ref), line));
 	const logged = replaceNullSignatureLines(worktreeRoot(), line);
 	writeFd(1, `Logged ${issue} late in ${logged}.\n`);
 }
@@ -137,15 +175,23 @@ function main() {
 			"--filed-at": "value",
 			"--fault-signature": "value",
 			"--restore": "value",
+			"--resign": "value",
 		},
 	});
 	const restoring = flagValue(flags, "--restore");
+	const resigning = flagValue(flags, "--resign");
 	const issue = flagValue(flags, "--issue");
 	const filedAt = flagValue(flags, "--filed-at");
 	const file = flagValue(flags, "--fault-signature");
 	if (restoring !== undefined) {
-		if (issue || filedAt || file) refuseUsage("--restore takes no other flag.");
+		if (issue || filedAt || file || resigning !== undefined)
+			refuseUsage("--restore takes no other flag.");
 		return restore(restoring);
+	}
+	if (resigning !== undefined) {
+		if (issue || filedAt) refuseUsage("--resign takes only --fault-signature.");
+		if (!file) refuseUsage("--fault-signature is required.");
+		return resign(resigning, file);
 	}
 	if (!issue) refuseUsage("--issue is <owner/name>#<n>.");
 	if (!filedAt)
