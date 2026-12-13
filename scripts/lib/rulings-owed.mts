@@ -291,6 +291,25 @@ interface IssueComment {
 	created_at: string;
 }
 
+// #7910
+export function answeredRoundFault(
+	link: string,
+	comments: readonly IssueComment[],
+	question: string,
+): string | null {
+	const at = comments.findIndex((c) => c.html_url === link);
+	const round = comments[at];
+	if (!round) return `${link} is not a comment on its issue`;
+	if (!hasRoundMarker(round.body)) return `${link} carries no round marker`;
+	if (at === comments.length - 1) return `no reply follows ${link}`;
+	if (
+		question &&
+		!splitQuestions(round.body).some((b) => b.number === question)
+	)
+		return `${link} asks no Q${question}`;
+	return null;
+}
+
 export function githubDebt(
 	n: number,
 	comments: readonly IssueComment[],

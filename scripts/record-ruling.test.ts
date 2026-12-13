@@ -27,6 +27,12 @@ if (a[0] === "issue" && a[1] === "list" && (a[a.indexOf("--search") + 1] ?? "").
 if (a[0] === "issue" && a[1] === "comment") { log({ comment: a[2], body: stdin }); say("https://github.com/acme/widgets/issues/" + a[2] + "#issuecomment-1\\n"); }
 if (a[0] === "api" && a[1] === "repos/acme/widgets/labels") say([[{ name: "takes:implement" }, { name: "origin:founder" }]]);
 if (a[0] === "api" && a[1] === "user") say({ login: "me" });
+if (a[0] === "api" && a[1].startsWith("repos/") && a[1].endsWith("/comments")) {
+	log({ read: a[1] });
+	if (fs.existsSync(f("comments.json"))) say([JSON.parse(fs.readFileSync(f("comments.json"), "utf8"))]);
+	err("HTTP 404: Not Found\\n");
+	exit(1);
+}
 if (a[0] === "issue" && a[1] === "list") say([]);
 if (a[0] === "api" && a[1] === "graphql") say({ data: { search: { nodes: [], pageInfo: { hasNextPage: false } } } });
 if (a[0] === "api" && a[1].startsWith("repos/acme/widgets/issues") && a.some((x) => String(x).startsWith("since="))) say([[]]);
@@ -352,7 +358,7 @@ describe("superseding and reversing", () => {
 		const r = run([...RULING, "--supersedes", "R1"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			"R1 is binding: only an answered round or the founder's own prose may supersede it",
+			"R1 is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may supersede it",
 		);
 	});
 
@@ -394,6 +400,93 @@ describe("superseding and reversing", () => {
 		expect(String(filed?.body)).toContain("Paths: guides/move.html");
 	});
 
+	describe("on a round answered on another tracker repo (#7910)", () => {
+		const Link = "https://github.com/acme/gadgets/issues/7#issuecomment-55";
+		const Round =
+			"❓ **Q3** Keep asking?\n(A) Yes\nConfidence: 50% (40% - 60%). x";
+		const thread = (...bodies: string[]) =>
+			fs.writeFileSync(
+				path.join(stubs, "comments.json"),
+				JSON.stringify(
+					bodies.map((body, i) => ({
+						body,
+						html_url: `https://github.com/acme/gadgets/issues/7#issuecomment-${54 + i}`,
+						created_at: "2026-12-13T10:00:00Z",
+					})),
+				),
+			);
+		const linked = (source = `acme/gadgets#7 Q3 (A), ${Link}`) => [
+			"--statement",
+			"Judge such rulings yourself.",
+			"--words",
+			"accepted-option",
+			"--source",
+			source,
+			"--question",
+			"3",
+			"--supersedes",
+			"R1",
+			"--build-ticket",
+			"77",
+		];
+
+		it("supersedes a binding entry where --source links a round he has answered", () => {
+			seed([buildOld()]);
+			thread("opening", Round, "Stop asking me to confirm rulings.");
+			const r = run(linked());
+			expect(r.stderr).toBe("");
+			expect(r.status).toBe(0);
+			expect(entries().map((e) => [e.id, e.status])).toEqual([
+				["R1", "superseded"],
+				["R12-1", "in-force"],
+			]);
+			expect(calls().find((c) => c.read)?.read).toBe(
+				"repos/acme/gadgets/issues/7/comments",
+			);
+		});
+
+		it.each([
+			["no reply follows it", ["opening", Round], "no reply follows"],
+			[
+				"it carries no round marker",
+				["opening", "plain", "reply"],
+				"carries no round marker",
+			],
+			[
+				"it asks another question",
+				["opening", Round.replace("Q3", "Q4"), "reply"],
+				"asks no Q3",
+			],
+		])("refuses where %s", (_, bodies, why) => {
+			seed([buildOld()]);
+			thread(...bodies);
+			const r = run(linked());
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(why);
+			expect(r.stderr).toContain("R1 is binding");
+			expect(entries()[0]?.status).toBe("in-force");
+		});
+
+		it("refuses a link outside the tracker's owner, reading nothing", () => {
+			seed([buildOld()]);
+			const r = run(
+				linked(
+					"x Q3 (A), https://github.com/other/gadgets/issues/7#issuecomment-55",
+				),
+			);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("other/gadgets is not a acme tracker");
+			expect(calls().some((c) => c.read)).toBe(false);
+		});
+
+		it("refuses where the comments cannot be read", () => {
+			seed([buildOld()]);
+			const r = run(linked());
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("acme/gadgets#7's comments were not read");
+		});
+	});
+
 	it("refuses a binding entry's reversal by a session's own delegated decision", () => {
 		seed([buildOld()]);
 		const r = run([
@@ -408,7 +501,7 @@ describe("superseding and reversing", () => {
 		]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			"R1 is binding: only an answered round or the founder's own prose may supersede it",
+			"R1 is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may supersede it",
 		);
 		expect(entries()).toHaveLength(1);
 	});

@@ -90,7 +90,7 @@ function retireFaults(
 		];
 	if (old.class === "binding" && !retire.byFounder)
 		return [
-			`${retire.id} is binding: only an answered round or the founder's own prose may ${retire.as === "reversed" ? "reverse" : "supersede"} it`,
+			`${retire.id} is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may ${retire.as === "reversed" ? "reverse" : "supersede"} it`,
 		];
 	return [];
 }
