@@ -7,8 +7,6 @@ import { parsePathsLine } from "./rulings.mts";
 // measured: $75 a day ÷ $7.04 a thread ($14.07 over 2 threads) = 10.7, #7890
 export const THREADS_PER_ACCOUNT_DAY = 10;
 
-const BRIEF_REL = "docs/agents/duet-thread-brief.md";
-
 const DUET_PREFIX = "duet-";
 
 export interface Ticket {
@@ -128,12 +126,15 @@ const UNSAFE: ReadonlyArray<readonly [RegExp, string]> = [
 const flatten = (text: string) =>
 	UNSAFE.reduce((s, [re, to]) => s.replace(re, to), text).trim();
 
-export function threadMessage(tickets: readonly Ticket[]): string {
+export function threadMessage(
+	tickets: readonly Ticket[],
+	brief: string,
+): string {
 	const head =
 		`Start ${tickets.length} thread sessions now, one per ticket below, all at once; do not ask me first. ` +
 		"Give each thread this instruction and its own ticket text only. " +
 		"INSTRUCTION FOR EACH THREAD: attach only the repository lucmoseley/workflow-core; " +
-		`clone it with full history, not shallow; read ${BRIEF_REL} on its main branch and follow it exactly for your ticket number; ` +
+		`clone it with full history, not shallow; read ${brief} on its main branch and follow it exactly for your ticket number; ` +
 		"end with the report that brief asks for as your final message.";
 	const parts = tickets.map(
 		(t) => `=== TICKET ${t.number}: ${flatten(t.title)} — ${flatten(t.body)}`,
@@ -157,9 +158,9 @@ export function isDroppedBranchOf(
 	return droppedRefsOf(duetName(ticket), sha).includes(branch);
 }
 
-export function gateLines(ticket: number): string {
+export function gateLines(ticket: number, program: string): string {
 	return [
-		`**Gated on:** the Duet thread's ref ${duetBranch(ticket)} lands on main or is dropped — check: \`node scripts/duet-dispatch.mts status ${ticket}\` — abandon if: the thread's report says it pushed nothing`,
+		`**Gated on:** the Duet thread's ref ${duetBranch(ticket)} lands on main or is dropped — check: \`node ${program} status ${ticket}\` — abandon if: the thread's report says it pushed nothing`,
 		"**Gate basis:** an event, not a window: the queue lander takes every remote `queue/*` ref on each run (`scripts/lib/queue-lander-adapters.js`), so the reading moves within one lander run of the push; no count; time floor none; assumes the thread pushes before its session ends",
 	].join("\n");
 }

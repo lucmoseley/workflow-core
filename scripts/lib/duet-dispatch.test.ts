@@ -131,12 +131,15 @@ describe("implementTickets — reading pick-next's frontier", () => {
 });
 
 describe("threadMessage — the one Duet message that starts the day's threads (#7890 constraint 6)", () => {
-	const msg = threadMessage([
-		buildTicket(
-			"Line one with `code` and 'quotes' and \"double\" and $HOME and a\\b\n\nLine two",
-		),
-		buildTicket("Paths: scripts/lib/arbiter-testkit.ts", 7819),
-	]);
+	const msg = threadMessage(
+		[
+			buildTicket(
+				"Line one with `code` and 'quotes' and \"double\" and $HOME and a\\b\n\nLine two",
+			),
+			buildTicket("Paths: scripts/lib/arbiter-testkit.ts", 7819),
+		],
+		"docs/agents/duet-thread-brief.md",
+	);
 
 	it("is one line holding no quote, backtick, dollar or backslash a shell argument would trip on", () => {
 		expect(msg).not.toMatch(/[\n`'"$\\]/);
@@ -155,7 +158,9 @@ describe("threadMessage — the one Duet message that starts the day's threads (
 
 describe("gateLines — the gate that holds a handed-off ticket off the frontier", () => {
 	it("names the ref, the status check and an abandon condition, with a basis line beneath", () => {
-		const [gate, basis] = gateLines(7830).split("\n");
+		const [gate, basis] = gateLines(7830, "scripts/duet-dispatch.mts").split(
+			"\n",
+		);
 		expect(gate).toMatch(
 			/^\*\*Gated on:\*\* the Duet thread's ref queue\/duet-7830 lands/,
 		);

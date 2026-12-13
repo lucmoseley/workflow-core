@@ -33,7 +33,7 @@ import { asObject } from "./lib/json-shape.mts";
 import { entryAt } from "./lib/list-entry.mts";
 import { mainCheckout } from "./lib/main-checkout.js";
 import { queueLogFile, readQueueRows } from "./lib/queue-log.js";
-import { scriptPath } from "./lib/script-path.js";
+import { docPath, scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 
 const ME = scriptPath("duet-dispatch.mts");
@@ -166,11 +166,17 @@ function main(argv = process.argv.slice(2)): number {
 			);
 		const tickets = parsed.positionals.map(Number);
 		if (parsed.command === "message") {
-			writeFd(1, `${threadMessage(tickets.map(readTicket))}\n`);
+			writeFd(
+				1,
+				`${threadMessage(
+					tickets.map(readTicket),
+					docPath("agents/duet-thread-brief.md"),
+				)}\n`,
+			);
 			return 0;
 		}
 		if (parsed.command === "gate") {
-			writeFd(1, `${gateLines(entryAt(tickets, 0, "ticket"))}\n`);
+			writeFd(1, `${gateLines(entryAt(tickets, 0, "ticket"), ME)}\n`);
 			return 0;
 		}
 		const report = statusReport(

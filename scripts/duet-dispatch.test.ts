@@ -188,9 +188,7 @@ describe("gate", () => {
 	it("prints the Gated on line whose check is this program's status, and its basis", () => {
 		const r = run(["gate", "7830"]);
 		expect(r.status, r.stderr).toBe(0);
-		expect(r.stdout).toContain(
-			"check: `node scripts/duet-dispatch.mts status 7830`",
-		);
+		expect(r.stdout).toContain("duet-dispatch.mts status 7830` — abandon if:");
 		expect(r.stdout).toContain("**Gate basis:**");
 	});
 });
