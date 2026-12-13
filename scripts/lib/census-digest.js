@@ -844,13 +844,15 @@ function readExpiryByTicket(
 		head ??= readSnapshot(root, "HEAD", { ceiling });
 		return head;
 	};
-	const { readersOf, liveReads } = readersAt(headSnap, rels, {
-		entriesOf: entriesIn(guards),
-		reads,
-	});
-	const commits = readCommitsReaching(root, log, readersOf, ceiling);
+	const entriesOf = entriesIn(guards);
+	const { commits, reachBuilt } = readCommitsReaching(
+		root,
+		log,
+		{ rels, entriesOf, reads },
+		ceiling,
+	);
 	// #7726
-	const live = liveReads();
+	const live = reachBuilt ? readReachReads(headSnap(), rels, entriesOf) : null;
 	const drift = live === null ? null : reachReadsDrift(live, reads);
 	if (commits.length === 0) return { rows: [], reads: drift };
 	const reached = [...new Set(commits.flatMap((c) => c.touched))];
@@ -939,20 +941,43 @@ function stillUnanchored(root, { head, guards }, rels, ceiling) {
  */
 
 /**
+ * #7813
  * @param {string} root
  * @param {string} log
- * @param {(file: string) => Reader[]} readersOf
+ * @param {ReachIndex & { rels: string[] }} index
  * @param {import("./git-ceiling.js").GitCeiling} ceiling
- * @returns {ReachingCommit[]}
+ * @returns {{ commits: ReachingCommit[], reachBuilt: boolean }}
  */
-function readCommitsReaching(root, log, readersOf, ceiling) {
-	return log
+function readCommitsReaching(root, log, { rels, ...index }, ceiling) {
+	let reachBuilt = false;
+	const commits = log
 		.split("\0")
 		.slice(1)
 		.flatMap((entry) => {
 			const [sha, ...files] = entry.split("\n").filter(Boolean);
+			if (sha === undefined) return [];
+			/** @type {Snapshot | undefined} */
+			let before;
+			/** @type {Snapshot | undefined} */
+			let after;
+			const beforeOf = () => {
+				before ??= readSnapshot(root, `${sha}^`, { disk: false, ceiling });
+				return before;
+			};
+			const afterOf = () => {
+				after ??= readSnapshot(root, sha, { ceiling });
+				return after;
+			};
+			const { readersOf } = readersAt(
+				() => {
+					reachBuilt = true;
+					return afterOf();
+				},
+				rels,
+				{ ...index, priorOf: beforeOf },
+			);
 			const readers = files.flatMap(readersOf);
-			if (sha === undefined || readers.length === 0) return [];
+			if (readers.length === 0) return [];
 			return [
 				{
 					sha,
@@ -960,11 +985,12 @@ function readCommitsReaching(root, log, readersOf, ceiling) {
 					unhashed: new Set(
 						readers.filter((r) => r.unhashed).map(({ rel }) => rel),
 					),
-					before: readSnapshot(root, `${sha}^`, { disk: false, ceiling }),
-					after: readSnapshot(root, sha, { ceiling }),
+					before: beforeOf(),
+					after: afterOf(),
 				},
 			];
 		});
+	return { commits, reachBuilt };
 }
 
 /**
