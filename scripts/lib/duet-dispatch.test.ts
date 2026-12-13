@@ -141,15 +141,18 @@ describe("threadMessage — the one Duet message that starts the day's threads (
 		"docs/agents/duet-thread-brief.md",
 	);
 
-	it("is one line holding no quote, backtick, dollar or backslash a shell argument would trip on", () => {
-		expect(msg).not.toMatch(/[\n`'"$\\]/);
+	it("is one line that keeps each ticket's backticks, quotes, dollars and backslashes", () => {
+		expect(msg).not.toContain("\n");
+		expect(msg).toContain(
+			"Line one with `code` and 'quotes' and \"double\" and $HOME and a\\b Line two",
+		);
 	});
 
 	it("asks for one thread per ticket, names the brief file, and carries each ticket's number and text", () => {
 		expect(msg).toContain("Start 2 thread sessions now");
 		expect(msg).toContain("docs/agents/duet-thread-brief.md");
 		expect(msg).toContain(
-			"=== TICKET 7830: Mark a baseline unmeasurable — Line one with code and ’quotes’",
+			"=== TICKET 7830: Mark a baseline unmeasurable — Line one with `code`",
 		);
 		expect(msg).toContain("Line two");
 		expect(msg).toContain("=== TICKET 7819:");
