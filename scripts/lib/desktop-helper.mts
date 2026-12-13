@@ -368,7 +368,11 @@ export function createHelper({
 			if (typeof at !== "string")
 				return { ok: false, verb: "act", failed: "--path is required" };
 			if (pattern === "SetValue" && typeof value !== "string")
-				return { ok: false, verb: "act", failed: "SetValue takes --value" };
+				return {
+					ok: false,
+					verb: "act",
+					failed: "SetValue takes --value or --value-file",
+				};
 			const g = await gate("act", win, "act", at);
 			if ("refused" in g) return g.refused;
 			await call({
