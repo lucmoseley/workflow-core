@@ -375,6 +375,8 @@ if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7/comments") say([[
 	{ html_url: "u7", user: { login: "luc" }, body: "From now on, ask first." },
 ]]);
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/comments/77") say({ body: "**Delegated decision:** set docs/a.md" });
+if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/comments/79") say({ body: "**Delegated decision:** moved with its issue" });
+if (a[0] === "api" && a[1] === "repos/acme/code/issues/comments/79") { err("gh: Not Found (HTTP 404)\\n"); exit(1); }
 err("gh stub: unsupported: " + a.join(" ") + "\\n");
 exit(1);
 `;
@@ -430,6 +432,14 @@ exit(1);
 					at: "2026-11-03T01:00:00Z",
 				},
 				{
+					comment: "https://github.com/acme/code/issues/4#issuecomment-79",
+					question: "Transferred",
+					taken: { option: "(A)" },
+					issue: 4,
+					repo: "acme/code",
+					at: "2026-11-04T01:00:00Z",
+				},
+				{
 					comment: "https://github.com/acme/widgets/issues/5#issuecomment-78",
 					question: "Old",
 					taken: { option: "(A)" },
@@ -473,6 +483,11 @@ exit(1);
 				source: "ledger",
 				question: "Which path?",
 				commentBody: "**Delegated decision:** set docs/a.md",
+			}),
+			expect.objectContaining({
+				source: "ledger",
+				question: "Transferred",
+				commentBody: "**Delegated decision:** moved with its issue",
 			}),
 		]);
 	});
