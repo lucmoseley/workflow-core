@@ -5,7 +5,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshSandbox, ledger, store } from "./arbiter-testkit.ts";
 import { AS_ROOT } from "./as-root-testkit.ts";
+import { parkedPromptOf } from "./loop-prompts.js";
 import { noop } from "./noop.js";
+import { fakeIo, NO_HOLD } from "./refill-blocks-fixture.ts";
 import { buildStatusLines } from "./refill-commands.js";
 import { decideTick } from "./refill-decide.js";
 import {
@@ -50,6 +52,7 @@ import {
 	stopNeverStarted,
 } from "./refill-tick-core.js";
 import { settleTick } from "./refill-tick-settle.js";
+import { actOnWokenParks } from "./refill-woken-parks.mts";
 
 const buildAgent = (id: string, state: string) => ({
 	sessionId: `s-${id}`,
@@ -593,6 +596,7 @@ function settleOnce(
 		mode = "normal",
 		updateState = stateFileFake(state, writes),
 		awaySwitch,
+		markers = [],
 	}: Partial<{
 		updateState: Io["updateState"];
 		dispatch: Io["launchBatch"];
@@ -607,6 +611,7 @@ function settleOnce(
 		readOmitted: () => string[];
 		mode: Tick["input"]["mode"];
 		awaySwitch: Tick["away"];
+		markers: ReturnType<Io["readParkMarkers"]>;
 	}> = {},
 ) {
 	const lines: string[] = [];
@@ -645,6 +650,7 @@ function settleOnce(
 			runReview: (lastRunOn) => lastRunOn,
 			updateState,
 			readOmittedDirs: readOmitted ?? (() => omitted),
+			readParkMarkers: () => markers,
 			log: (line) => lines.push(line),
 			now: () => NOW,
 		},
@@ -1576,6 +1582,82 @@ describe("the launches a tick keeps (#3621)", () => {
 		expect(out).toHaveLength(50);
 		expect(out).not.toContain(jobless);
 	});
+
+	describe("a park the loop stopped, older than the 50 (#7806)", () => {
+		const parked = buildAt(1, {
+			sessionId: "s-p",
+			parked: true,
+			block: { cause: "PERMISSION", since: 1 },
+			parkStopped: 2,
+		});
+		const buildMarker = (
+			over: { sessionId?: string; jobId?: string } = {},
+		) => ({
+			issues: [1],
+			sessionId: over.sessionId ?? "s-other",
+			writtenAt: 2,
+			job: over.jobId ? { seat: "/s", jobId: over.jobId, cwd: null } : null,
+		});
+		const keptWith = (
+			past: Launch[],
+			markers: ReturnType<Io["readParkMarkers"]>,
+		) =>
+			settleOnce(buildIdle("no free slot"), 0, [], { past, markers }).writes[0]
+				.launches;
+
+		it("stays while a park marker names its session or its job", () => {
+			expect(
+				keptWith(history([parked]), [buildMarker({ sessionId: "s-p" })]),
+			).toContain(parked);
+			expect(
+				keptWith(history([parked]), [buildMarker({ jobId: "job1" })]),
+			).toContain(parked);
+		});
+
+		it("stays while its root's markers are unread", () => {
+			expect(keptWith(history([parked]), null)).toContain(parked);
+		});
+
+		it("ages out once no marker names it", () => {
+			expect(keptWith(history([parked]), [buildMarker()])).not.toContain(
+				parked,
+			);
+		});
+
+		it("ages out once a later launch under its job supersedes it", () => {
+			const resumed = buildAt(3, { jobId: "job1", finishedAt: 4 });
+			expect(
+				keptWith(history([parked, resumed]), [
+					buildMarker({ sessionId: "s-p" }),
+				]),
+			).not.toContain(parked);
+		});
+
+		it("is typed its resume prompt once woken and left idle", () => {
+			const [survivor] = keptWith(history([parked]), [
+				buildMarker({ sessionId: "s-p" }),
+			]);
+			const typed: string[] = [];
+			const { io } = fakeIo({
+				jobStateOf: () => ({ state: "working", tempo: "idle" }),
+				type: (l, prompt) => {
+					typed.push(`${l.jobId} ${prompt}`);
+					return null;
+				},
+			});
+			const seen = {
+				agents: [buildAgent("job1", "working")],
+				io,
+				swapHold: NO_HOLD,
+			};
+			const [noted] = actOnWokenParks([survivor], "away", {
+				...seen,
+				now: NOW,
+			});
+			actOnWokenParks([noted], "away", { ...seen, now: NOW + 60 * MIN });
+			expect(typed).toEqual([`job1 ${parkedPromptOf("PERMISSION")}`]);
+		});
+	});
 });
 
 describe("the seats' probe stamps on the state file (#4060)", () => {
@@ -1793,6 +1875,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 					waiting: false,
 				}),
 				readOmittedDirs: () => [],
+				readParkMarkers: () => [],
 				runReview: (lastRunOn) => {
 					onReview(stop);
 					return lastRunOn;
@@ -1859,6 +1942,7 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 					waiting: false,
 				}),
 				readOmittedDirs: () => [],
+				readParkMarkers: () => [],
 				runReview: (lastRunOn) => {
 					reviews.push(lastRunOn);
 					return lastRunOn;
@@ -2421,6 +2505,7 @@ describe("a resume the tick's step left held (#3855)", () => {
 				runReview: (lastRunOn) => lastRunOn,
 				updateState: stateFileFake(loopStateOf(null), writes),
 				readOmittedDirs: () => [],
+				readParkMarkers: () => [],
 				log: (line) => lines.push(line),
 				now: () => NOW,
 			},

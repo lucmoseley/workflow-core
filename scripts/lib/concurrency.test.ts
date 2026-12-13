@@ -929,6 +929,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 					runReview: (lastRunOn) => lastRunOn,
 					updateState: stateFileFake(state, []),
 					readOmittedDirs: () => [],
+					readParkMarkers: () => [],
 					log: noop,
 					now: () => T0,
 				},

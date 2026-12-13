@@ -47,6 +47,7 @@ const {
 /** @typedef {import("./refill-state.js").Hold} Hold */
 /** @typedef {import("./refill-batch.js").BatchOutcome} BatchOutcome */
 /** @typedef {import("./refill-loop.js").FrontierRead} FrontierRead */
+/** @typedef {import("./parked.js").ParkMarkerRead} ParkMarkerRead */
 
 // guess, #2012
 const HISTORY_KEPT = 50;
@@ -105,8 +106,47 @@ const clashHoldsOf = (skipped, before, now) =>
 		.filter(isClashSkip)
 		.map((s) => ({ ...s, since: sinceOf(s, before) ?? now }));
 
-/** @param {LoopLaunch[]} launches */
-function keptLaunches(launches) {
+/**
+ * @param {LoopLaunch} l
+ * @param {LoopLaunch[]} launches
+ */
+const isUnresumedPark = (l, launches) => {
+	const { parkStopped } = l;
+	return (
+		parkStopped !== undefined &&
+		l.jobId !== null &&
+		!launches.some(
+			(x) => x !== l && x.jobId === l.jobId && x.launchedAt > parkStopped,
+		)
+	);
+};
+
+/**
+ * @param {(root: string) => ParkMarkerRead[]|null} readMarkers
+ * @returns {(l: LoopLaunch) => boolean}
+ */
+function parkMarkedBy(readMarkers) {
+	/** @type {Map<string, ParkMarkerRead[]|null>} */
+	const byRoot = new Map();
+	return (l) => {
+		if (!byRoot.has(l.root)) byRoot.set(l.root, readMarkers(l.root));
+		const markers = byRoot.get(l.root);
+		return (
+			!markers ||
+			markers.some(
+				(m) =>
+					(l.sessionId !== undefined && m.sessionId === l.sessionId) ||
+					(l.jobId !== null && m.job?.jobId === l.jobId),
+			)
+		);
+	};
+}
+
+/**
+ * @param {LoopLaunch[]} launches
+ * @param {(l: LoopLaunch) => boolean} isParkMarked
+ */
+function keptLaunches(launches, isParkMarked) {
 	const settledAt = (/** @type {LoopLaunch} */ l) =>
 		l.finishedAt ?? l.launchedAt;
 	const capped = new Set(
@@ -116,7 +156,12 @@ function keptLaunches(launches) {
 			.slice(-HISTORY_KEPT)
 			.concat(unclosedLaunches(launches).slice(-UNCLOSED_KEPT)),
 	);
-	return launches.filter((l) => isLive(l) || capped.has(l));
+	return launches.filter(
+		(l) =>
+			isLive(l) ||
+			capped.has(l) ||
+			(isUnresumedPark(l, launches) && isParkMarked(l)),
+	);
 }
 
 /**
@@ -404,6 +449,7 @@ const buildLastTick = (decision, at, summary) => ({
  *   updateState: (transition: import("./refill-state.js").Transition) =>
  *     LoopState,
  *   readOmittedDirs: () => string[],
+ *   readParkMarkers: (root: string) => ParkMarkerRead[]|null,
  *   log: (line: string) => void, now: () => number}} io
  * @returns {{decision: import("./refill-decide.js").Decision,
  *   launched: number, heldOnAdmission: boolean}}
@@ -425,11 +471,12 @@ function settleTick(
 ) {
 	/** @type {LoopLaunch[]} */
 	const launchedSoFar = [];
+	const isParkMarked = parkMarkedBy(io.readParkMarkers);
 	/** @type {(launches: LoopLaunch[],
 	 *   launching?: import("./refill-batch.js").Launching) => LoopState} */
 	const record = (launches, launching) =>
 		io.updateState(
-			batchLaunching(keptLaunches(launches), state, {
+			batchLaunching(keptLaunches(launches, isParkMarked), state, {
 				bootedAt,
 				sameBootRestart,
 				...(launching
@@ -480,7 +527,10 @@ function settleTick(
 	const settledState = io.updateState(
 		tickSettled(
 			{
-				launches: keptLaunches([...afterResumes, ...outcome.launched]),
+				launches: keptLaunches(
+					[...afterResumes, ...outcome.launched],
+					isParkMarked,
+				),
 				lastTick: buildLastTick(decision, input.now, summary),
 				stopped: stoppedOf(decision, input.now),
 				held:
