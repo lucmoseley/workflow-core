@@ -69,16 +69,30 @@ function buildHanded(root) {
 		const isHeld = (/** @type {string} */ name) => {
 			let held = known.get(name);
 			if (held === undefined) {
-				try {
-					held = lstat(path.join(cwd, name), NO_THROW) !== undefined;
-				} catch {
-					held = false;
-				}
+				held = holds(cwd, name);
 				known.set(name, held);
 			}
 			return held;
 		};
 		const gluedBy = text ? null : isHeld;
+		const isBareHeld = text
+			? (/** @type {string} */ name) => holds(cwd, name)
+			: isHeld;
+		/**
+		 * @param {string} tried
+		 * @param {Settling} [settling]
+		 */
+		const realOfTried = (tried, settling) => {
+			const abs = path.resolve(cwd, tried);
+			if (settling?.words.has(tried)) {
+				const { cache } = settling;
+				if (!cache.has(abs)) cache.set(abs, realOf(abs, false));
+				return cache.get(abs) ?? null;
+			}
+			const isBare = !tried.includes("/") && tried !== "." && tried !== "..";
+			if (isBare && !isBareHeld(tried)) return null;
+			return realOf(abs, isBare);
+		};
 		/**
 		 * @param {string} word
 		 * @param {Settling} [settling]
@@ -87,29 +101,26 @@ function buildHanded(root) {
 		return (word, settling) => {
 			const out = new Set(spelt(word));
 			for (const tried of candidates(word, gluedBy)) {
-				const real = realOfTried(cwd, tried, settling);
+				const real = realOfTried(tried, settling);
 				const r = real === null ? null : relOf(real);
 				if (r !== null) out.add(r);
 			}
 			return [...out];
 		};
 	};
-	/**
-	 * @param {string} cwd
-	 * @param {string} tried
-	 * @param {Settling} [settling]
-	 */
-	const realOfTried = (cwd, tried, settling) => {
-		const abs = path.resolve(cwd, tried);
-		if (settling?.words.has(tried)) {
-			const { cache } = settling;
-			if (!cache.has(abs)) cache.set(abs, realOf(abs, false));
-			return cache.get(abs) ?? null;
-		}
-		const isBare = !tried.includes("/") && tried !== "." && tried !== "..";
-		return realOf(abs, isBare);
-	};
 	return { spelt, from };
+}
+
+/**
+ * @param {string} cwd
+ * @param {string} name
+ */
+function holds(cwd, name) {
+	try {
+		return lstat(path.join(cwd, name), NO_THROW) !== undefined;
+	} catch {
+		return false;
+	}
 }
 
 const UNREADABLE = Symbol("unreadable");

@@ -13,6 +13,7 @@
 {"source":"ask 3de5a76cf77b","why":"Founder asked a question back (why not adopter repos) and said he is not ready to decide; Q1 re-put widened to adopters","session":"a3fc3609-e735-48f6-8764-36b876470a9a","at":"2026-12-13T00:41:41.378Z"}
 {"source":"ask b3a81edf456c","why":"Q1 chose where the ticket lives (transfer to workflow-core-tracker); the transfer is done and it sets nothing the code or docs carry","session":"d4846254-595e-4305-99bd-7802dcd070fa","at":"2026-12-12T21:01:44.732Z"}
 {"source":"https://github.com/lucmoseley/workflow-core-tracker/issues/7860#issuecomment-7649510515","why":"Q1 chose where the ticket lives (transfer to workflow-core-tracker); the transfer is done and it sets nothing the code or docs carry","session":"d4846254-595e-4305-99bd-7802dcd070fa","at":"2026-12-12T21:01:44.732Z"}
+{"source":"ask 973918d0ce16","why":"morning review kept all three delegated decisions unchanged; nothing new is ruled, and R7854-1 already stands confirmed","session":"a776b714-68cd-4d1d-8a63-3be0fb649793","at":"2026-12-13T01:01:10.213Z"}
 {"source":"ask 3de5a76cf77b","why":"R7874-1","session":"a3fc3609-e735-48f6-8764-36b876470a9a","at":"2026-12-13T00:47:11.719Z"}
 {"source":"ask 2644930d5a54","why":"R7879-1","session":"a3fc3609-e735-48f6-8764-36b876470a9a","at":"2026-12-13T01:11:56.060Z"}
 {"source":"ask 8b2c9e342c6f","why":"confirmation of R7874-1","session":"a3fc3609-e735-48f6-8764-36b876470a9a","at":"2026-12-13T01:13:00.340Z"}
