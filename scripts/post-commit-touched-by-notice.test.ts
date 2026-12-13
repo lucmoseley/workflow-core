@@ -19,6 +19,7 @@ import {
 	buildTempRepo,
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness.js";
+import { AFTER_COMMIT_CEILING_MS } from "./lib/touched-by.js";
 
 const temps = registerTempCleanup();
 const load = createRequire(__filename);
@@ -104,6 +105,25 @@ describe.each(CHECKERS)(
 				{ GIT_DIR: ".git", GIT_WORK_TREE: "." },
 			);
 			expect(out).toBe("env: -,-,-\n");
+		});
+
+		it("hands the checker the after-commit ceiling, unless the env sets one (#7795)", async () => {
+			const { root } = hookRepo("post-commit-touched-by-ceiling-env-");
+			const buildEcho = () => ({
+				...SILENT,
+				stderr: `ceiling: ${process.env.WFC_TOUCHED_BY_CEILING_MS}\n`,
+			});
+			expect(
+				(
+					await runStep(root, buildEcho, {
+						WFC_TOUCHED_BY_CEILING_MS: undefined,
+					})
+				).out,
+			).toBe(`ceiling: ${AFTER_COMMIT_CEILING_MS}\n`);
+			expect(
+				(await runStep(root, buildEcho, { WFC_TOUCHED_BY_CEILING_MS: "5000" }))
+					.out,
+			).toBe("ceiling: 5000\n");
 		});
 
 		it("prints nothing on an OK run, the commit having expired nothing", async () => {

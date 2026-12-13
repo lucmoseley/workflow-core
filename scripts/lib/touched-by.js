@@ -12,12 +12,15 @@ const { envNumber } = require("./env-number.mts");
 
 // #2210 measured 0.5s for the census over a commit adding two rule files; ~60x that
 const TOUCHED_BY_CEILING_MS = 30_000;
+// #7795 measured 42s un-niced over 9f7a6a1e5 at load 9-14; ~3x that
+const AFTER_COMMIT_CEILING_MS = 120_000;
+const CEILING_ENV = "WFC_TOUCHED_BY_CEILING_MS";
 
 /** @returns {import("./git-ceiling.js").GitCeiling} */
 function touchedByCeiling() {
 	return buildGitCeiling({
 		label: "--touched-by",
-		ms: envNumber("WFC_TOUCHED_BY_CEILING_MS", TOUCHED_BY_CEILING_MS),
+		ms: envNumber(CEILING_ENV, TOUCHED_BY_CEILING_MS),
 	});
 }
 
@@ -122,6 +125,8 @@ function buildCommittedView(snap, rev) {
 }
 
 module.exports = {
+	AFTER_COMMIT_CEILING_MS,
+	CEILING_ENV,
 	TOUCHED_BY_CEILING_MS,
 	readCommittedPair,
 	readTouchedBy,

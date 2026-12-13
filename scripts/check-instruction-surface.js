@@ -42,6 +42,8 @@ const {
 const { CeilingPassed, buildGitCeiling } = require("./lib/git-ceiling.js");
 const { envNumber } = require("./lib/env-number.mts");
 const {
+	AFTER_COMMIT_CEILING_MS,
+	CEILING_ENV,
 	TOUCHED_BY_CEILING_MS,
 	readTouchedBy,
 	touchedByCeiling,
@@ -1377,31 +1379,39 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
  * @param {string} rev
  * @param {ReturnType<typeof rowsTouched>} rows
  * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
- * @returns {Record<string, string[]>}
+ * @returns {import("./lib/census-replay.mts").Settled}
  */
 function replayRows(root, rev, { replay, recheck, sha }, ceiling) {
 	const rows = { ...replay, ...recheck };
-	if (sha === null || Object.keys(rows).length === 0) return {};
-	return replayLib().replayMoved(root, { sha, rev }, rows, { ceiling });
+	if (sha === null || Object.keys(rows).length === 0)
+		return { moved: {}, unreplayed: [], passed: null };
+	return replayLib().replaySettled(root, { sha, rev }, rows, { ceiling });
 }
 
 /**
  * @param {ReturnType<typeof rowsTouched>} rows
- * @param {Record<string, string[]>} out
+ * @param {import("./lib/census-replay.mts").Settled} settled
  */
-function settleReplay({ guards, recheck }, out) {
-	const replayed = Object.keys(recheck).filter((rel) => !(rel in out));
+function settleReplay(
+	{ guards, replay, recheck },
+	{ moved: printedOtherwise, unreplayed, passed },
+) {
+	const replayed = Object.keys(recheck).filter(
+		(rel) => !(rel in printedOtherwise) && !unreplayed.includes(rel),
+	);
 	return {
 		guards: Object.fromEntries(
 			Object.entries(guards).filter(([rel]) => !replayed.includes(rel)),
 		),
 		moved: Object.fromEntries(
-			Object.entries(out).filter(([rel]) => !(rel in recheck)),
+			Object.entries(printedOtherwise).filter(([rel]) => !(rel in recheck)),
 		),
 		recheckMoved: Object.fromEntries(
-			Object.entries(out).filter(([rel]) => rel in recheck),
+			Object.entries(printedOtherwise).filter(([rel]) => rel in recheck),
 		),
 		replayed,
+		unreplayed: unreplayed.filter((rel) => rel in replay),
+		passed,
 	};
 }
 
@@ -1424,14 +1434,14 @@ function runTouched(ctx, root, file, baseline) {
 		);
 	}
 	let rows;
-	let moved;
+	let settled;
 	try {
 		rows = rowsTouched(root, rev, touched, {
 			anchored: baseline.guards,
 			reads: baseline.reachReads,
 			ceiling,
 		});
-		moved = replayRows(root, rev, rows, ceiling);
+		settled = replayRows(root, rev, rows, ceiling);
 	} catch (e) {
 		if (!(e instanceof replayLib().PayloadFault)) throw e;
 		return ctx.broken(
@@ -1442,7 +1452,7 @@ function runTouched(ctx, root, file, baseline) {
 		ctx,
 		{ rev, anchors: path.relative(root, file) },
 		baseline,
-		{ ...rows, ...settleReplay(rows, moved) },
+		{ ...rows, ...settleReplay(rows, settled) },
 	);
 }
 
@@ -1461,6 +1471,8 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		liveReads,
 		moved,
 		replayed,
+		unreplayed,
+		passed,
 	} = rows;
 	/** @type {string[]} */
 	const lines = [];
@@ -1485,6 +1497,7 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		sayReanchors(ctx, { rev, anchors }, baseline, rows);
 	}
 	sayReplayed(ctx, rev, baseline.guards, { replayed, digests });
+	if (passed !== null) sayUnreplayed(ctx, rev, { unreplayed, passed });
 	if (unchecked.length > 0) {
 		ctx.say(
 			"This commit reached a census row only through a file the digest leaves out, and the row carries no payloads, or no anchor commit, to replay (#7746):",
@@ -1503,7 +1516,37 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 					? `${rev} left no census row owing a re-measure: ${replayed.length} replay unchanged, for the lander to re-anchor.`
 					: `${rev} left every guard the census measured as anchored.`,
 		};
-	return touchedTally(expired, unchecked.length);
+	return touchedTally(expired, unchecked.length + unreplayed.length);
+}
+
+/**
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {string} rev
+ * @param {{ unreplayed: string[], passed: InstanceType<typeof CeilingPassed> }} rows
+ */
+function sayUnreplayed(ctx, rev, { unreplayed, passed }) {
+	const passedAt = passed.headline;
+	if (unreplayed.length === 0) {
+		ctx.say(
+			`${passedAt}: what settled before it is reported above, and a changed guard it did not replay stays expired (#7795).`,
+		);
+		return;
+	}
+	const doubled = 2 * envNumber(CEILING_ENV, AFTER_COMMIT_CEILING_MS);
+	const rerun = `${CEILING_ENV}=${doubled} node ${scriptPath("check-instruction-surface.js")} --touched-by ${rev}`;
+	ctx.say(
+		`${passedAt}: what settled before it is reported above, and the rows below went unreplayed (#7795). Replay them with  ${rerun}`,
+	);
+	for (const rel of unreplayed) {
+		const message = `${rel}'s payloads did not replay before the ceiling, so whether its output moved went unchecked.`;
+		ctx.warn(
+			"GUARD-OUTPUT-UNREPLAYED",
+			message,
+			{ path: rel },
+			`GUARD-OUTPUT-UNREPLAYED\t${rel}`,
+		);
+		ctx.say(`  GUARD-OUTPUT-UNREPLAYED  ${message}`);
+	}
 }
 
 /**
@@ -1686,7 +1729,7 @@ function refuseFlagClashes(ctx) {
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "instruction-surface",
-	usage: `node check-instruction-surface.js [--root <dir>] [--baseline <file>] [--threshold <pct>] [--json] [--warn] | --touched-by <rev> (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s) | --rebaseline [--at <rev>] [--no-claim] [--only <key>[,<key>...]] | --reanchor-replayed`,
+	usage: `node check-instruction-surface.js [--root <dir>] [--baseline <file>] [--threshold <pct>] [--json] [--warn] | --touched-by <rev> (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s, ${AFTER_COMMIT_CEILING_MS / 1000}s after a commit) | --rebaseline [--at <rev>] [--no-claim] [--only <key>[,<key>...]] | --reanchor-replayed`,
 	valueFlags: [
 		"--root",
 		"--baseline",

@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	anchorPayloads,
 	BASELINE,
@@ -148,6 +148,34 @@ describe("reading git rather than the working tree", () => {
 					`${LIB_CORE}'s payload 1 (word) has no argv of strings (a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }:`,
 				);
 				expect(r.out).toContain(`Fix the payload in ${BASELINE}.`);
+			});
+
+			it("reports a replay the ceiling cut short, naming the rows it never replayed (#7795)", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads([
+					{
+						name: "slow",
+						argv: [
+							"node",
+							"-e",
+							'const w = require("./scripts/lib/words.json").word; if (w === "two") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000); process.stdout.write(w);',
+						],
+						stdin: "",
+					},
+				]);
+				write(WORDS, '{ "word": "two" }\n');
+				commit("change the data");
+				vi.stubEnv("WFC_TOUCHED_BY_CEILING_MS", "3000");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain("passed its ceiling");
+				expect(r.out).not.toContain("nothing it found is reported");
+				expect(r.out).toContain(
+					`GUARD-OUTPUT-UNREPLAYED  ${LIB_CORE}'s payloads did not replay before the ceiling, so whether its output moved went unchecked.`,
+				);
+				expect(r.out).toContain(
+					"WFC_TOUCHED_BY_CEILING_MS=6000 node scripts/check-instruction-surface.js --touched-by HEAD",
+				);
 			});
 
 			it("warns of a reached row with no payloads as unchecked, naming where to give it payloads (#7746)", () => {
