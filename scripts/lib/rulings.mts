@@ -393,6 +393,9 @@ export function headingsAt(text: string, lines: readonly number[]): string[] {
 const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 	e.governs.some((g) => touches.some((t) => isGoverning(g, t)));
 
+export const governingEntries = (reg: Register, touches: readonly Touch[]) =>
+	inForce(reg).filter((e) => isGoverningAny(e, touches));
+
 export const byId = (reg: Register, id: string) =>
 	reg.entries.find((e) => e.id === id);
 
@@ -422,9 +425,9 @@ function matchEntries(reg: Register, a: Artefact): Match {
 		else if (e.status !== "in-force")
 			stale.push({ id, status: e.status, successor: successorOf(reg, e) });
 	}
+	const governing = governingEntries(reg, a.touches);
 	const required = live.filter(
-		(e) =>
-			isGoverningAny(e, a.touches) || e.keys.some((k) => a.keys.includes(k)),
+		(e) => governing.includes(e) || e.keys.some((k) => a.keys.includes(k)),
 	);
 	const advisories: Advisory[] = [];
 	for (const [key, synonyms] of Object.entries(reg.keys)) {

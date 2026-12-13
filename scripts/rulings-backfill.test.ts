@@ -3,8 +3,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installRulingsTrailerHook } from "./lib/commit-msg-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import {
+	initGitRepo,
+	lastCommitMessage,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	backfillPlan,
@@ -458,6 +463,27 @@ exit(1);
 				encoding: "utf8",
 			}).trim(),
 		).toBe("Back-fill the rulings register: 14 entries (#7)");
+	});
+
+	it("commits through the rulings commit row where entries govern the register, naming them on its trailer (#7914)", () => {
+		writeRegister(dir, [
+			buildEntry("R1", { governs: [".claude/rulings/register.jsonl"] }),
+		]);
+		execFileSync("git", ["add", "."], { cwd: dir });
+		execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
+		installRulingsTrailerHook(hooks);
+		fs.writeFileSync(drafts(), jsonl([ruling({ statement: "plain" })]));
+		const r = run([
+			"apply",
+			drafts(),
+			"--issue",
+			"7",
+			"--issues-mark",
+			"complete",
+		]);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(lastCommitMessage(dir)).toMatch(/^Rulings: R1$/m);
 	});
 
 	it("refuses apply in a cut-over main checkout, writing nothing (#7865 (the register written where its commit is refused))", () => {

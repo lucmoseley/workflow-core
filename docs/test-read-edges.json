@@ -867,6 +867,8 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/record-ruling.test.ts",
+			"scripts/rulings-backfill.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		".husky/post-checkout": [
@@ -9954,16 +9956,21 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-rulings-trailer.mts": [
+			"scripts/check-commit-subject.test.ts",
 			"scripts/check-rulings-trailer.test.ts",
+			"scripts/check-weakens-line.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-msg-local-gate.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/record-ruling.test.ts",
+			"scripts/rule-fallback-template.test.ts",
+			"scripts/rulings-backfill.test.ts"
 		],
 		"scripts/check-rulings-trailer.test.ts": [
 			"scripts/checker-registrations.test.ts",
