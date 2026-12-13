@@ -89,10 +89,24 @@ describe("a cut-over main checkout refuses writes to its tree (#4248)", () => {
 		"sudo git reset --hard",
 		"env git commit -m x",
 		"nohup git stash",
+		"xargs git rm a.md",
 	])("refuses a git write behind a wrapper: `%s` (#7799)", (command) => {
 		expect(
 			refusal("Bash", { command }, { worktree: at.worktree, cwd: at.main }),
 		).toContain("writes the main checkout's index, HEAD or files");
+	});
+
+	it("refuses a wrapped git write a worktree session aims at the main checkout (#7799)", () => {
+		for (const command of [
+			`timeout 5 git -C ${at.main} commit -m x`,
+			`env -C ${at.main} git restore a.md`,
+		])
+			expect(refusal("Bash", { command })).toContain(
+				"writes the main checkout's index, HEAD or files",
+			);
+		expect(
+			refusal("Bash", { command: `env -C ${at.worktree} git add a.md` }),
+		).toBeNull();
 	});
 
 	it("lets a wrapped restore to HEAD or a wrapped read through (#7799)", () => {
