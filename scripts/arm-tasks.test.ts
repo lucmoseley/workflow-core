@@ -32,7 +32,7 @@ const run = (args: string[], env: NodeJS.ProcessEnv = {}) => {
 };
 
 const git = (cwd: string, ...args: string[]) =>
-	spawnSync("git", args, { cwd, encoding: "utf8" }).stdout.trim();
+	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 const taskPatch = (name: string) => path.join(ROOT, "scripts/arm-tasks", name);
 
@@ -138,7 +138,9 @@ describe("the committed task set", () => {
 	});
 
 	const held = (sha: string) =>
-		git(ROOT, "rev-parse", "--verify", "--quiet", `${sha}^{commit}`) !== "";
+		spawnSync("git", ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`], {
+			cwd: ROOT,
+		}).status === 0;
 	const historyHeld = tasks.some((t) => t.revert.some(held));
 
 	const classes: Record<string, { class: string }> = JSON.parse(
@@ -356,26 +358,24 @@ const CUT_WORDING = `--- a/lib.test.ts
 describe("accept: work done against work not done", () => {
 	const source = defineTemplate((dir) => {
 		const repo = path.join(dir, "source");
-		const must = (...args: string[]) =>
-			execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 		fs.mkdirSync(repo);
 		identityRepoTemplate(repo);
 		fs.writeFileSync(path.join(repo, "package.json"), '{"private":true}\n');
 		fs.writeFileSync(path.join(repo, "lib.js"), "exports.add = () => 0;\n");
 		fs.writeFileSync(path.join(repo, "notes.md"), "notes\n");
-		must("add", ".");
-		must("commit", "--quiet", "-m", "one");
+		git(repo, "add", ".");
+		git(repo, "commit", "--quiet", "-m", "one");
 		fs.writeFileSync(
 			path.join(repo, "lib.js"),
 			"exports.add = function add(a, b) {\n\treturn a + b;\n};\n",
 		);
 		fs.writeFileSync(path.join(repo, "lib.test.ts"), LANDED_TEST);
 		fs.writeFileSync(path.join(repo, "notes.md"), "notes: add sums\n");
-		must("add", ".");
-		must("commit", "--quiet", "-m", "the landing commit");
+		git(repo, "add", ".");
+		git(repo, "commit", "--quiet", "-m", "the landing commit");
 		fs.writeFileSync(
 			path.join(dir, "fix.patch"),
-			`${must("diff", "--full-index", "HEAD~1", "HEAD")}\n`,
+			`${git(repo, "diff", "--full-index", "HEAD~1", "HEAD")}\n`,
 		);
 		const tasks = path.join(dir, "tasks.json");
 		fs.writeFileSync(
@@ -385,7 +385,7 @@ describe("accept: work done against work not done", () => {
 					{
 						id: "add",
 						issue: 7,
-						revert: [must("rev-parse", "HEAD")],
+						revert: [git(repo, "rev-parse", "HEAD")],
 						hiddenTests: [
 							{ file: "lib.test.ts", names: ["adds"], patch: "lib.patch" },
 						],
@@ -412,7 +412,7 @@ describe("accept: work done against work not done", () => {
 					{
 						id: "add-stale",
 						issue: 7,
-						revert: [must("rev-parse", "HEAD")],
+						revert: [git(repo, "rev-parse", "HEAD")],
 						hiddenTests: [
 							{ file: "lib.test.ts", names: ["adds", "subtracts"] },
 							{ file: "lib.test.ts", names: ["adds"], patch: "stale.patch" },
@@ -607,20 +607,18 @@ describe("accept: work done against work not done", () => {
 
 // #7700
 const oneCommitHost = defineTemplate((host) => {
-	const must = (cwd: string, ...args: string[]) =>
-		execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-	must(host, "init", "--quiet");
+	git(host, "init", "--quiet");
 	fs.writeFileSync(
 		path.join(host, ".git", "objects", "info", "alternates"),
-		`${must(ROOT, "rev-parse", "--path-format=absolute", "--git-path", "objects")}\n`,
+		`${git(ROOT, "rev-parse", "--path-format=absolute", "--git-path", "objects")}\n`,
 	);
-	must(host, "read-tree", must(ROOT, "rev-parse", "HEAD^{tree}"));
+	git(host, "read-tree", git(ROOT, "rev-parse", "HEAD^{tree}"));
 	for (const [file] of REGENERATED_FILES)
-		must(host, "rm", "--quiet", "--cached", "--ignore-unmatch", file);
+		git(host, "rm", "--quiet", "--cached", "--ignore-unmatch", file);
 	const identity = ["-c", "user.name=t", "-c", "user.email=t@x"];
-	const tree = must(host, "write-tree");
-	const commit = must(host, ...identity, "commit-tree", "-m", "host", tree);
-	must(host, "update-ref", "HEAD", commit);
+	const tree = git(host, "write-tree");
+	const commit = git(host, ...identity, "commit-tree", "-m", "host", tree);
+	git(host, "update-ref", "HEAD", commit);
 });
 
 const HOLD_SECONDS = "60";
