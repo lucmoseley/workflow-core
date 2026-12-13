@@ -190,12 +190,8 @@ describe("check-weakens-line (#2235)", () => {
 		});
 
 		describe("a row renamed with its core file (#7801)", () => {
-			const body = Array.from(
-				{ length: 6 },
-				(_, i) => `// core line ${i}\n`,
-			).join("");
 			const seedRewrite = () => {
-				write("scripts/lib/rewrite.js", body);
+				write("scripts/lib/rewrite.js", "// rewrite core\n");
 				write(
 					manifest,
 					config({
@@ -204,12 +200,14 @@ describe("check-weakens-line (#2235)", () => {
 				);
 				seed();
 			};
-
-			it("passes with no Weakens: line where git pairs the core file as a rename", () => {
-				seedRewrite();
+			const moveCore = () =>
 				expect(
 					git("mv", "scripts/lib/rewrite.js", "scripts/lib/gate.js").status,
 				).toBe(0);
+
+			it("passes with no Weakens: line where git pairs the core file as a rename", () => {
+				seedRewrite();
+				moveCore();
 				write(manifest, cores(kept, buildRow("guard-gate", "gate.js")));
 				const r = commit("rename it");
 				expect(r.status, r.out).toBe(0);
@@ -226,7 +224,7 @@ describe("check-weakens-line (#2235)", () => {
 				],
 				[
 					"its matcher narrowed",
-					() => git("mv", "scripts/lib/rewrite.js", "scripts/lib/gate.js"),
+					moveCore,
 					{
 						PreToolUse: [
 							kept,
@@ -235,8 +233,28 @@ describe("check-weakens-line (#2235)", () => {
 					},
 				],
 				[
+					"its matcher narrowed on the same core",
+					() => undefined,
+					{
+						PreToolUse: [
+							kept,
+							{ ...buildRow("guard-gate", "rewrite.js"), tools: "Write" },
+						],
+					},
+				],
+				[
+					"an if filter added",
+					moveCore,
+					{
+						PreToolUse: [
+							kept,
+							{ ...buildRow("guard-gate", "gate.js"), if: ["Bash(git *)"] },
+						],
+					},
+				],
+				[
 					"its event changed",
-					() => git("mv", "scripts/lib/rewrite.js", "scripts/lib/gate.js"),
+					moveCore,
 					{
 						PreToolUse: [kept],
 						PostToolUse: [buildRow("guard-gate", "gate.js")],
@@ -247,6 +265,20 @@ describe("check-weakens-line (#2235)", () => {
 				move();
 				write(manifest, config(after));
 				expectRefused(commit("rename it"), "guard-rewrite");
+			});
+
+			it("refuses the second of two rows on one core merged into one renamed row", () => {
+				write(
+					manifest,
+					cores(
+						kept,
+						buildRow("guard-a", "shared.js"),
+						buildRow("guard-b", "shared.js"),
+					),
+				);
+				seed();
+				write(manifest, cores(kept, buildRow("guard-ab", "shared.js")));
+				expectRefused(commit("merge them"), "guard-b");
 			});
 		});
 
