@@ -105,11 +105,22 @@ describe("implementTickets — reading pick-next's frontier", () => {
 				frontier: [
 					{ number: 1, title: "a", takes: ["implement"] },
 					{ number: 2, title: "b", takes: ["triage"] },
+					{ number: 3, takes: ["implement"] },
 				],
+				bodiesDumped: { dir: "/d", count: 3, error: null },
 			},
 			(n) => `body ${n}`,
 		);
 		expect(got).toEqual([{ number: 1, title: "a", body: "body 1" }]);
+	});
+
+	it("throws where pick-next dumped no bodies, naming its error", () => {
+		expect(() =>
+			implementTickets(
+				{ frontier: [], bodiesDumped: { error: "disk full" } },
+				() => "",
+			),
+		).toThrow("pick-next.js dumped no ticket bodies: disk full");
 	});
 
 	it("throws where the output holds no frontier", () => {
@@ -158,14 +169,17 @@ describe("gateLines — the gate that holds a handed-off ticket off the frontier
 
 describe("isDroppedBranchOf — the lander's plain and keyed drop names", () => {
 	it("matches dropped/duet-<n> and dropped/duet-<n>-<sha9>, not another ticket's", () => {
-		expect(isDroppedBranchOf(7830, "dropped/duet-7830")).toBe(true);
-		expect(isDroppedBranchOf(7830, "dropped/duet-7830-0123456ab")).toBe(true);
-		expect(isDroppedBranchOf(7830, "dropped/duet-78301")).toBe(false);
+		const sha = "0123456abcdef";
+		expect(isDroppedBranchOf(7830, "dropped/duet-7830", sha)).toBe(true);
+		expect(isDroppedBranchOf(7830, "dropped/duet-7830-0123456ab", sha)).toBe(
+			true,
+		);
+		expect(isDroppedBranchOf(7830, "dropped/duet-78301", sha)).toBe(false);
 	});
 });
 
 describe("statusReport — where each thread's ref stands", () => {
-	const none: RefState = { queuedSha: null, droppedSha: null, lastEvent: null };
+	const none: RefState = { queuedSha: null, dropped: null, lastEvent: null };
 	const sha = "0123456789abcdef";
 	const line = (state: RefState) =>
 		statusReport([[7830, { ok: true, state }]]).text;
@@ -186,11 +200,21 @@ describe("statusReport — where each thread's ref stands", () => {
 		);
 	});
 
-	it("reads a dropped/ ref or a logged drop as dropped, met", () => {
-		const dropped =
-			"met: queue/duet-7830 dropped to dropped/duet-7830 at 012345678\n";
-		expect(line({ ...none, droppedSha: sha })).toBe(dropped);
-		expect(line({ ...none, lastEvent: { event: "drop", sha } })).toBe(dropped);
+	it("reads a dropped/ ref as dropped, met, naming the ref the lander made", () => {
+		expect(
+			line({
+				...none,
+				dropped: { branch: "dropped/duet-7830-0123456ab", sha },
+			}),
+		).toBe(
+			"met: queue/duet-7830 dropped to dropped/duet-7830-0123456ab at 012345678\n",
+		);
+	});
+
+	it("reads a logged drop with no dropped/ ref left as dropped, met, naming no ref", () => {
+		expect(line({ ...none, lastEvent: { event: "drop", sha } })).toBe(
+			"met: queue/duet-7830 dropped at 012345678\n",
+		);
 	});
 
 	it("reads no ref and no logged event as not pushed, unmet", () => {

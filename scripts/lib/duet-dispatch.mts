@@ -1,6 +1,7 @@
 import path from "node:path";
 import { isUnder } from "./is-under.mts";
 import { asObject } from "./json-shape.mts";
+import { DROPPED_PREFIX, droppedRefsOf, queueBranch } from "./landing-refs.js";
 import { parsePathsLine } from "./rulings.mts";
 
 // measured: $75 a day ÷ $7.04 a thread ($14.07 over 2 threads) = 10.7, #7890
@@ -92,21 +93,26 @@ export function implementTickets(
 	pickNext: unknown,
 	bodyOf: (ticket: number) => string,
 ): Ticket[] {
-	const frontier = asObject(pickNext)?.frontier;
+	const out = asObject(pickNext);
+	const frontier = out?.frontier;
 	if (!Array.isArray(frontier))
 		throw new Error("pick-next.js --json printed no frontier");
+	const dumped = asObject(out?.bodiesDumped);
+	if (dumped === null || dumped.error !== null)
+		throw new Error(
+			`pick-next.js dumped no ticket bodies: ${String(dumped?.error ?? "no bodiesDumped field")}`,
+		);
 	return frontier.flatMap((raw): Ticket[] => {
 		const i = asObject(raw);
 		if (
 			i === null ||
 			typeof i.number !== "number" ||
+			typeof i.title !== "string" ||
 			!Array.isArray(i.takes) ||
 			!i.takes.includes("implement")
 		)
 			return [];
-		return [
-			{ number: i.number, title: String(i.title), body: bodyOf(i.number) },
-		];
+		return [{ number: i.number, title: i.title, body: bodyOf(i.number) }];
 	});
 }
 
@@ -135,19 +141,20 @@ export function threadMessage(tickets: readonly Ticket[]): string {
 	return [head, ...parts].join(" ");
 }
 
-export const duetBranch = (ticket: number) => `queue/${DUET_PREFIX}${ticket}`;
+const duetName = (ticket: number) => `${DUET_PREFIX}${ticket}`;
+
+export const duetBranch = (ticket: number): string =>
+	queueBranch(duetName(ticket));
 
 export const droppedBranch = (ticket: number) =>
-	`dropped/${DUET_PREFIX}${ticket}`;
+	`${DROPPED_PREFIX}${duetName(ticket)}`;
 
-const KEYED_SUFFIX = /^-[0-9a-f]{9}$/;
-
-export function isDroppedBranchOf(ticket: number, branch: string): boolean {
-	const plain = droppedBranch(ticket);
-	return (
-		branch === plain ||
-		(branch.startsWith(plain) && KEYED_SUFFIX.test(branch.slice(plain.length)))
-	);
+export function isDroppedBranchOf(
+	ticket: number,
+	branch: string,
+	sha: string,
+): boolean {
+	return droppedRefsOf(duetName(ticket), sha).includes(branch);
 }
 
 export function gateLines(ticket: number): string {
@@ -159,7 +166,7 @@ export function gateLines(ticket: number): string {
 
 interface RefState {
 	readonly queuedSha: string | null;
-	readonly droppedSha: string | null;
+	readonly dropped: { readonly branch: string; readonly sha: string } | null;
 	readonly lastEvent: {
 		readonly event: "land" | "drop";
 		readonly sha: string;
@@ -172,7 +179,11 @@ export type Reading =
 
 type Landing =
 	| { readonly kind: "landed"; readonly sha: string }
-	| { readonly kind: "dropped"; readonly sha: string }
+	| {
+			readonly kind: "dropped";
+			readonly branch: string | null;
+			readonly sha: string;
+	  }
 	| { readonly kind: "queued"; readonly sha: string }
 	| { readonly kind: "not-pushed" };
 
@@ -180,10 +191,9 @@ function landingOf(state: RefState): Landing {
 	if (state.queuedSha !== null) return { kind: "queued", sha: state.queuedSha };
 	if (state.lastEvent?.event === "land")
 		return { kind: "landed", sha: state.lastEvent.sha };
-	const dropped =
-		state.droppedSha ??
-		(state.lastEvent?.event === "drop" ? state.lastEvent.sha : null);
-	if (dropped !== null) return { kind: "dropped", sha: dropped };
+	if (state.dropped !== null) return { kind: "dropped", ...state.dropped };
+	if (state.lastEvent?.event === "drop")
+		return { kind: "dropped", branch: null, sha: state.lastEvent.sha };
 	return { kind: "not-pushed" };
 }
 
@@ -194,7 +204,9 @@ function landingLine(ticket: number, landing: Landing): string {
 		case "landed":
 			return `met: ${ref} landed at ${short(landing.sha)}`;
 		case "dropped":
-			return `met: ${ref} dropped to ${droppedBranch(ticket)} at ${short(landing.sha)}`;
+			return landing.branch === null
+				? `met: ${ref} dropped at ${short(landing.sha)}`
+				: `met: ${ref} dropped to ${landing.branch} at ${short(landing.sha)}`;
 		case "queued":
 			return `unmet: ${ref} queued at ${short(landing.sha)}`;
 		case "not-pushed":

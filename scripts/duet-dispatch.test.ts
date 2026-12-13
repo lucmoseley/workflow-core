@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeFakeBin } from "./lib/fake-bin.ts";
+import { GH_LOGGED_OUT_STDERR, stubGhScript } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 const SCRIPT = path.join(__dirname, "duet-dispatch.mts");
@@ -86,6 +87,7 @@ describe("status — the gate check a handed-off ticket carries", () => {
 		const sha = git(clone, "rev-parse", "HEAD");
 		git(clone, "push", "-q", "origin", "HEAD:refs/heads/dropped/duet-7830");
 		const r = run(["status", "7830"]);
+		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toBe(
 			`met: queue/duet-7830 dropped to dropped/duet-7830 at ${sha.slice(0, 9)}\n`,
 		);
@@ -119,8 +121,9 @@ describe("status — the lander's keyed drop name", () => {
 			`HEAD:refs/heads/dropped/duet-7830-${sha.slice(0, 9)}`,
 		);
 		const r = run(["status", "7830"]);
+		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toBe(
-			`met: queue/duet-7830 dropped to dropped/duet-7830 at ${sha.slice(0, 9)}\n`,
+			`met: queue/duet-7830 dropped to dropped/duet-7830-${sha.slice(0, 9)} at ${sha.slice(0, 9)}\n`,
 		);
 	});
 });
@@ -137,6 +140,7 @@ describe("pick", () => {
 		git(clone, "add", ".");
 		const frontier = JSON.stringify({
 			frontier: [{ number: 7830, title: "Fix a", takes: ["implement"] }],
+			bodiesDumped: { dir: "d", count: 1, error: null },
 		});
 		const node = writeFakeBin(
 			path.join(dir, "bin"),
@@ -160,27 +164,23 @@ describe("pick", () => {
 
 describe("message", () => {
 	it("reads each ticket through gh and prints the one-line message", () => {
-		const gh = writeFakeBin(
-			path.join(dir, "bin"),
-			"gh",
-			`printf '%s' '{"title":"Fix a","body":"Paths: scripts/a.js"}'`,
+		const { env } = stubGhScript(
+			dir,
+			`#!/bin/sh\nprintf '%s' '{"title":"Fix a","body":"Paths: scripts/a.js"}'\n`,
 		);
-		const r = run(["message", "7830"], { WFC_GH: gh });
+		const r = run(["message", "7830"], env);
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toContain(
 			"=== TICKET 7830: Fix a — Paths: scripts/a.js\n",
 		);
 	});
 
-	it("prints the fault and exits 1 where gh fails", () => {
-		const gh = writeFakeBin(
-			path.join(dir, "bin"),
-			"gh",
-			"echo 'no such issue' >&2; exit 1",
-		);
-		const r = run(["message", "7830"], { WFC_GH: gh });
+	it("prints gh's fault and exits 1 where gh fails", () => {
+		const { env } = stubGhScript(dir, "", { failing: true });
+		const r = run(["message", "7830"], env);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toMatch(/^duet-dispatch: /);
+		expect(r.stderr).toContain(GH_LOGGED_OUT_STDERR.trim().split("\n")[0]);
 	});
 });
 

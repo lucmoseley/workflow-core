@@ -80,7 +80,9 @@ function frontierTickets(root: string): Ticket[] {
 		);
 		return implementTickets(JSON.parse(out), (n) => {
 			const body = readText(path.join(dir, `${n}.md`));
-			return body.state === "read" ? body.data : "";
+			if (body.state !== "read")
+				throw new Error(`pick-next.js dumped no readable body for #${n}`);
+			return body.data;
 		});
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
@@ -108,31 +110,27 @@ function refReading(root: string, n: number): Reading {
 		.filter(Boolean)
 		.map((l) => {
 			const [sha = "", ref = ""] = l.split("\t");
-			return { sha, ref };
+			return { sha, branch: ref.replace(/^refs\/heads\//, "") };
 		});
-	const dropped = heads.find((h) =>
-		isDroppedBranchOf(n, h.ref.replace(/^refs\/heads\//, "")),
-	);
+	const dropped = heads.find((h) => isDroppedBranchOf(n, h.branch, h.sha));
 	const events = readQueueRows(queueLogFile(mainCheckout(root) ?? root)).filter(
-		(row: { ref: string; event: string }) =>
+		(row): row is typeof row & { event: "land" | "drop" } =>
 			row.ref === queued && (row.event === "land" || row.event === "drop"),
 	);
 	const last = events.at(-1);
 	return {
 		ok: true,
 		state: {
-			queuedSha: heads.find((h) => h.ref === queued)?.sha ?? null,
-			droppedSha: dropped?.sha ?? null,
+			queuedSha: heads.find((h) => h.branch === duetBranch(n))?.sha ?? null,
+			dropped: dropped ?? null,
 			lastEvent:
-				last === undefined
-					? null
-					: { event: last.event === "land" ? "land" : "drop", sha: last.sha },
+				last === undefined ? null : { event: last.event, sha: last.sha },
 		},
 	};
 }
 
 function main(argv = process.argv.slice(2)): number {
-	const many = { usage: USAGE, min: 1, max: Number.MAX_SAFE_INTEGER };
+	const many = { usage: USAGE, min: 1, max: Number.POSITIVE_INFINITY };
 	const parsed = parseOrCode(argv, {
 		usage: USAGE,
 		commands: {

@@ -36387,6 +36387,7 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/credit-chain-e2e.test.ts",
 			"scripts/deliver-to-session-ci.test.ts",
+			"scripts/duet-dispatch.test.ts",
 			"scripts/file-issue.test.ts",
 			"scripts/file-memory-kill-tickets.test.ts",
 			"scripts/file-morning-review.test.ts",
