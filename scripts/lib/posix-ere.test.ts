@@ -56,6 +56,31 @@ const CASES: [string, string][] = [
 	["node -c", "/bin/bash -c pkill -f 'node -c'"],
 	["^bash$", "bash"],
 	["BA", "bash"],
+	["^[[:alpha:]]$", "é"],
+	["^[[:alpha:]]$", "٣"],
+	["^[[:digit:]]$", "٣"],
+	["^[[:alnum:]]$", "ß"],
+	["^[^[:alnum:]]$", "é"],
+	["^[[:upper:]]$", "É"],
+	["^[[:upper:]]$", "é"],
+	["^[[:lower:]]$", "ª"],
+	["^[[:space:]]$", "\u00a0"],
+	["^[[:space:]]$", "\u2003"],
+	["^[[:blank:]]$", "\u2003"],
+	["^[[:punct:]]$", "—"],
+	["^[[:punct:]]$", "é"],
+	["^[[:print:]]$", "中"],
+	["^[[:graph:]]$", "\u00a0"],
+	["^[[:cntrl:]]$", "\u0085"],
+	["^[[:xdigit:]]$", "é"],
+	["^\\w$", "é"],
+	["^\\W$", "é"],
+	["a\\bé", "aé"],
+	["a\\Bé", "aé"],
+	["\\<é", "é"],
+	["é\\>", "éa"],
+	["^\\s$", "\u2003"],
+	["^\\S$", "\u00a0"],
 ];
 
 function readBashAnswers(icase: boolean): string[] {
@@ -72,7 +97,11 @@ while IFS= read -r line; do
   [[ "$s" =~ $p ]]; echo $?
 done`,
 		],
-		{ input: `${input}\n`, encoding: "utf8" },
+		{
+			input: `${input}\n`,
+			encoding: "utf8",
+			env: { ...process.env, LC_ALL: "C.UTF-8" },
+		},
 	);
 	return r.stdout.trim().split("\n");
 }
