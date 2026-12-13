@@ -26,25 +26,23 @@ def run(script, *args):
     )
 
 
-def inputs(tmp_path, *, torn=False):
-    runs = write(
-        tmp_path / "runs.jsonl",
-        [
-            {
-                "startedAt": "2026-11-30T10:06:00Z",
-                "at": "2026-11-30T12:00:00Z",
-                "_k": "named",
-                "_v": "green",
-                "sessionId": SID,
-            }
-        ],
-    )
+RUN = {
+    "startedAt": "2026-11-30T10:06:00Z",
+    "at": "2026-11-30T12:00:00Z",
+    "_k": "named",
+    "_v": "green",
+    "sessionId": SID,
+}
+
+
+def inputs(tmp_path, *, torn=False, runs=(RUN,)):
+    runs = write(tmp_path / "runs.jsonl", list(runs))
     exit_ = {"at": "2026-11-30T10:06:00Z", "waitS": 360, "session": SID}
     return runs, write(tmp_path / "ql.jsonl", [exit_], torn=torn)
 
 
-def fg_sums(tmp_path, *, torn=False, **over):
-    call = {
+def base_call():
+    return {
         "repo": "workflow-core",
         "sub": False,
         "at": "2026-11-30T10:00:00Z",
@@ -53,12 +51,16 @@ def fg_sums(tmp_path, *, torn=False, **over):
         "s": 1800.0,
         "file": f"x/{SID}.jsonl",
         "cmd": "npm run test -- a.test.ts",
-        **over,
     }
+
+
+def fg_sums(tmp_path, *, torn=False, runs=(RUN,), extra=(), args=(), **over):
+    call = {**base_call(), **over}
     out = run(
         "fg_split.py",
-        write(tmp_path / "blocked.jsonl", [call]),
-        *inputs(tmp_path, torn=torn),
+        write(tmp_path / "blocked.jsonl", [call, *extra]),
+        *inputs(tmp_path, torn=torn, runs=runs),
+        *args,
     )
     sums = {
         line.split(" n ")[0].strip(): line.split(" sum ")[1].split()[0]
@@ -89,7 +91,7 @@ def test_a_call_moved_while_the_gate_held_its_run_is_counted_apart(tmp_path):
 # #6836
 def test_a_moved_call_no_gate_held_past_its_end_is_not_counted_apart(tmp_path):
     sums, _ = fg_sums(tmp_path, at="2026-11-30T10:07:00Z", s=36.0, autobg=True)
-    assert not sums
+    assert (sums["moved before its run"], sums["unjoined"]) == ("0.00", "0.01")
 
 
 # #6836
@@ -101,7 +103,7 @@ def test_a_moved_type_check_or_pytest_call_is_not_counted_apart(tmp_path, kind, 
     sums, _ = fg_sums(
         tmp_path, at="2026-11-30T09:59:00Z", s=96.0, autobg=True, kind=kind, cmd=cmd
     )
-    assert not sums
+    assert (sums["moved before its run"], sums["unjoined"]) == ("0.00", "0.03")
 
 
 # #6836
@@ -117,6 +119,59 @@ def test_a_direct_vitest_call_is_counted_apart_from_a_run_inside_it(tmp_path):
     assert sums["direct vitest"] == "0.50"
 
 
+# #7918
+def test_a_call_with_no_run_inside_it_is_counted_unjoined(tmp_path):
+    sums, out = fg_sums(tmp_path, at="2026-11-30T10:07:00Z", s=36.0)
+    assert (sums["call"], sums["unjoined"], sums["foreground"]) == (
+        "0.00",
+        "0.01",
+        "0.01",
+    )
+    assert "no run 1 0.01 h  2+ runs 0 0.00 h" in out.stdout
+
+
+# #7918
+def test_a_call_with_two_runs_inside_it_is_counted_unjoined(tmp_path):
+    second = {**RUN, "startedAt": "2026-11-30T10:20:00Z"}
+    sums, out = fg_sums(tmp_path, runs=(RUN, second))
+    assert (sums["call"], sums["unjoined"]) == ("0.00", "0.50")
+    assert "no run 0 0.00 h  2+ runs 1 0.50 h" in out.stdout
+
+
+# #7918
+def test_the_classes_sum_to_the_foreground_total(tmp_path):
+    other = f"x/{SID[:-1]}b.jsonl"
+    sums, _ = fg_sums(
+        tmp_path,
+        extra=[
+            {**base_call(), "at": "2026-11-30T10:40:00Z", "s": 360.0},
+            {**base_call(), "file": other, "direct": True, "cmd": "npx vitest run"},
+        ],
+    )
+    parts = ("call", "moved before its run", "direct vitest", "unjoined")
+    assert sum(float(sums[k]) for k in parts) == pytest.approx(
+        float(sums["foreground"])
+    )
+    assert sums["foreground"] == "1.10"
+
+
+# #7918
+def test_fg_split_reports_only_the_repo_asked_for(tmp_path):
+    sums, out = fg_sums(
+        tmp_path,
+        extra=[{**base_call(), "repo": "mantahostels", "at": "2026-11-30T10:40:00Z"}],
+        args=("--repo", "mantahostels"),
+    )
+    assert "===== mantahostels" in out.stdout
+    assert "===== workflow-core" not in out.stdout
+
+
+# #7918
+@pytest.mark.parametrize("script", ["fg_split.py", "bg_split.py"])
+def test_help_prints_usage(script):
+    assert "--repo" in run(script, "--help").stdout
+
+
 # #6447
 def test_fg_split_skips_a_torn_queue_line(tmp_path):
     sums, out = fg_sums(tmp_path, torn=True)
@@ -124,9 +179,8 @@ def test_fg_split_skips_a_torn_queue_line(tmp_path):
     assert "unparsed lines: 1" in out.stderr
 
 
-# #6447
-def test_bg_split_skips_a_torn_queue_line(tmp_path):
-    idle = {
+def idle_row(**over):
+    return {
         "repo": "workflow-core",
         "sub": False,
         "at": "2026-11-30T10:00:00Z",
@@ -134,8 +188,23 @@ def test_bg_split_skips_a_torn_queue_line(tmp_path):
         "how": "bg",
         "run_s": 7200.0,
         "idle_s": 7200.0,
+        **over,
     }
-    rows = write(tmp_path / "bg_idle.jsonl", [idle])
+
+
+# #6447
+def test_bg_split_skips_a_torn_queue_line(tmp_path):
+    rows = write(tmp_path / "bg_idle.jsonl", [idle_row()])
     out = run("bg_split.py", rows, *inputs(tmp_path, torn=True))
     assert "idle 2.00 h = queue 0.10 h + vitest 1.90 h + rest 0.00 h" in out.stdout
     assert "unparsed lines: 1" in out.stderr
+
+
+# #7918
+def test_bg_split_reports_only_the_repo_asked_for(tmp_path):
+    rows = write(
+        tmp_path / "bg_idle.jsonl", [idle_row(), idle_row(repo="mantahostels")]
+    )
+    out = run("bg_split.py", rows, *inputs(tmp_path), "--repo", "workflow-core")
+    assert out.stdout.startswith("workflow-core main-session bg idle rows 1:")
+    assert "mantahostels" not in out.stdout

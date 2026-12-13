@@ -1,3 +1,4 @@
+import argparse
 import os
 import sys
 from collections import Counter, defaultdict
@@ -42,14 +43,33 @@ def split(rows, runs, qs, start):
 
 
 def main():
-    bi, rf, qf = sys.argv[1:4]
-    start = sys.argv[4] if len(sys.argv) > 4 else SESSIONED_FROM
+    ap = argparse.ArgumentParser(
+        description="Split main sessions' background idle time into queue wait, vitest and the rest, per repo.",
+        allow_abbrev=False,
+    )
+    ap.add_argument("idle", help="bg_idle.py rows, comma-separated paths")
+    ap.add_argument("runs", help="test-run ledgers, comma-separated paths")
+    ap.add_argument(
+        "queue", help=".suite-queue-exits.jsonl logs, comma-separated paths"
+    )
+    ap.add_argument(
+        "start",
+        nargs="?",
+        default=SESSIONED_FROM,
+        help=f"UTC ISO start (default: {SESSIONED_FROM})",
+    )
+    ap.add_argument(
+        "--repo",
+        action="append",
+        help="a repo to report, repeatable (default: every repo)",
+    )
+    a = ap.parse_args()
     tally = Counter()
     by_repo = split(
-        corpus.rows_of(bi, tally),
-        {s: [x[:2] for x in xs] for s, xs in corpus.ledger_runs(rf, tally).items()},
-        corpus.queue_waits(qf, tally),
-        start,
+        (r for r in corpus.rows_of(a.idle, tally) if not a.repo or r["repo"] in a.repo),
+        {s: [x[:2] for x in xs] for s, xs in corpus.ledger_runs(a.runs, tally).items()},
+        corpus.queue_waits(a.queue, tally),
+        a.start,
     )
     for repo, s in sorted(by_repo.items()):
         print(

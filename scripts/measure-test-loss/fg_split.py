@@ -1,3 +1,4 @@
+import argparse
 import collections
 import os
 import sys
@@ -37,6 +38,8 @@ class ForegroundSplit:
     moved: list = field(default_factory=list)
     moved_queue_wait: list = field(default_factory=list)
     direct: list = field(default_factory=list)
+    no_run: list = field(default_factory=list)
+    many_runs: list = field(default_factory=list)
 
 
 def held_past(spans, end):
@@ -67,6 +70,8 @@ def split(rows, runs, qs):
             s.moved_queue_wait.append(w)
             continue
         if len(inside) != 1:
+            s = by_repo[r["repo"]]
+            (s.many_runs if inside else s.no_run).append(r["s"])
             continue
         x0, x1, kind, verdict = inside[0]
         v = min(overlap_s([(x0, x1)], a, b), b - a - w)
@@ -82,10 +87,28 @@ def split(rows, runs, qs):
 
 
 def main():
-    bl, rf, qf = sys.argv[1:4]
+    ap = argparse.ArgumentParser(
+        description="Split main sessions' foreground test calls into queue wait, vitest and the rest, per repo.",
+        allow_abbrev=False,
+    )
+    ap.add_argument("blocked", help="blocked.py rows, comma-separated paths")
+    ap.add_argument("runs", help="test-run ledgers, comma-separated paths")
+    ap.add_argument(
+        "queue", help=".suite-queue-exits.jsonl logs, comma-separated paths"
+    )
+    ap.add_argument(
+        "--repo",
+        action="append",
+        help="a repo to report, repeatable (default: every repo)",
+    )
+    a = ap.parse_args()
     tally = Counter()
-    rows = list(corpus.rows_of(bl, tally))
-    by_repo = split(rows, corpus.ledger_runs(rf, tally), corpus.queue_waits(qf, tally))
+    rows = [
+        r for r in corpus.rows_of(a.blocked, tally) if not a.repo or r["repo"] in a.repo
+    ]
+    by_repo = split(
+        rows, corpus.ledger_runs(a.runs, tally), corpus.queue_waits(a.queue, tally)
+    )
     for repo, s in sorted(by_repo.items()):
         print(f"===== {repo}")
         n = len(s.rest)
@@ -106,6 +129,12 @@ def main():
             f"moved before its run n {len(s.moved)} sum {sum(s.moved) / 3600:7.2f} h  queue wait {sum(s.moved_queue_wait) / 3600:.2f} h"
         )
         print(f"direct vitest n {len(s.direct)} sum {sum(s.direct) / 3600:7.2f} h")
+        unjoined = s.no_run + s.many_runs
+        print(
+            f"unjoined n {len(unjoined)} sum {sum(unjoined) / 3600:7.2f} h  no run {len(s.no_run)} {sum(s.no_run) / 3600:.2f} h  2+ runs {len(s.many_runs)} {sum(s.many_runs) / 3600:.2f} h"
+        )
+        every = s.call + s.moved + s.direct + unjoined
+        print(f"foreground n {len(every)} sum {sum(every) / 3600:7.2f} h")
     print("skipped:", corpus.counts_line(tally), file=sys.stderr)
 
 
