@@ -609,7 +609,7 @@ function digestAt(snap, rel) {
 /**
  * @typedef {(rel: string) => string[]} EntriesOf
  * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string>, priorOf?: () => Snapshot }} ReachIndex
- * @typedef {{ readersOf: (file: string) => Reader[], liveReads: () => string[] | null }} ChangedBy
+ * @typedef {{ readersOf: (file: string) => Reader[], built: () => boolean, liveReads: () => string[] | null }} ChangedBy
  */
 
 /**
@@ -665,6 +665,7 @@ function readersAt(snapOf, rels, { entriesOf = () => [], reads, priorOf }) {
 				...(prior.get(file) ?? []).filter(({ rel }) => !known.has(rel)),
 			];
 		},
+		built: () => built !== undefined,
 		liveReads: () => (built ? readsIn(built.snap, rels, built.readers) : null),
 	};
 }
@@ -944,11 +945,11 @@ function stillUnanchored(root, { head, guards }, rels, ceiling) {
  * #7813
  * @param {string} root
  * @param {string} log
- * @param {ReachIndex & { rels: string[] }} index
+ * @param {{ rels: string[], entriesOf: EntriesOf, reads: Iterable<string> }} index
  * @param {import("./git-ceiling.js").GitCeiling} ceiling
  * @returns {{ commits: ReachingCommit[], reachBuilt: boolean }}
  */
-function readCommitsReaching(root, log, { rels, ...index }, ceiling) {
+function readCommitsReaching(root, log, { rels, entriesOf, reads }, ceiling) {
 	let reachBuilt = false;
 	const commits = log
 		.split("\0")
@@ -968,15 +969,13 @@ function readCommitsReaching(root, log, { rels, ...index }, ceiling) {
 				after ??= readSnapshot(root, sha, { ceiling });
 				return after;
 			};
-			const { readersOf } = readersAt(
-				() => {
-					reachBuilt = true;
-					return afterOf();
-				},
-				rels,
-				{ ...index, priorOf: beforeOf },
-			);
-			const readers = files.flatMap(readersOf);
+			const reach = readersAt(afterOf, rels, {
+				entriesOf,
+				reads,
+				priorOf: beforeOf,
+			});
+			const readers = files.flatMap(reach.readersOf);
+			reachBuilt ||= reach.built();
 			if (readers.length === 0) return [];
 			return [
 				{

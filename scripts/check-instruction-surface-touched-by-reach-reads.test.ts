@@ -111,30 +111,6 @@ describe("reading git rather than the working tree", () => {
 				);
 			});
 
-			it("refuses a ticket's close past a row whose payload prints differently through a root-relative file its commit deletes (#7813)", () => {
-				startFrom(libCoreRepo);
-				write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
-				write(".claude-plugin/plugin.json", "{}\n");
-				anchorPayloads([
-					{
-						name: "named",
-						...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
-					},
-				]);
-				fs.rmSync(path.join(dir, ".claude-plugin/plugin.json"));
-				commit("delete the plugin manifest (#42)");
-				expect(readCensusExpiry(dir, 42, { since: "2000-01-01" }).rows).toEqual(
-					[
-						{
-							rel: LIB_CORE,
-							kind: "moved",
-							sha: git("rev-parse", "HEAD").trim(),
-							payloads: ["named"],
-						},
-					],
-				);
-			});
-
 			it("flags a root-relative read the anchors have not recorded, until --only reachReads records it (#7592)", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(undefined);
@@ -154,6 +130,30 @@ describe("reading git rather than the working tree", () => {
 				).toBe(0);
 				expect(run().out).not.toMatch(/REACH-READS-MOVED/);
 			});
+		});
+	});
+
+	describe("the ticket-close census, read at each cited commit", () => {
+		it("names a row moved at the citing commit where that commit deletes a root-relative file the row's payload reads (#7813)", () => {
+			startFrom(libCoreRepo);
+			write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
+			write(".claude-plugin/plugin.json", "{}\n");
+			anchorPayloads([
+				{
+					name: "named",
+					...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
+				},
+			]);
+			fs.rmSync(path.join(dir, ".claude-plugin/plugin.json"));
+			commit("delete the plugin manifest (#42)");
+			expect(readCensusExpiry(dir, 42, { since: "2000-01-01" }).rows).toEqual([
+				{
+					rel: LIB_CORE,
+					kind: "moved",
+					sha: git("rev-parse", "HEAD").trim(),
+					payloads: ["named"],
+				},
+			]);
 		});
 	});
 });
