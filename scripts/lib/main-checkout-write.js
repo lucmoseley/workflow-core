@@ -251,7 +251,12 @@ function findWrite(subject, ctx) {
 			found ??= { kind: "git", git: call };
 		},
 		{ ...ctx, judged: isGitWrite },
-		{ subs: WRITERS, noun: "main-checkout write", scope: "shared" },
+		{
+			subs: WRITERS,
+			noun: "main-checkout write",
+			scope: "shared",
+			unwrap: true,
+		},
 	);
 	return found ?? (gitFell === null ? null : { fell: gitFell });
 }
