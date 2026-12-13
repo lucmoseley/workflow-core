@@ -3,8 +3,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installRulingsTrailerHook } from "./lib/commit-msg-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import {
+	initGitRepo,
+	lastCommitMessage,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	backfillPlan,
@@ -15,11 +20,7 @@ import {
 	readDrafts,
 	sweepOrder,
 } from "./lib/rulings-backfill.mts";
-import {
-	buildEntry,
-	guardRegister,
-	writeRegister,
-} from "./lib/rulings-testkit.ts";
+import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "rulings-backfill.mts");
 const EMPTY = { register: "", keys: "" };
@@ -470,7 +471,7 @@ exit(1);
 		]);
 		execFileSync("git", ["add", "."], { cwd: dir });
 		execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
-		guardRegister(hooks);
+		installRulingsTrailerHook(hooks);
 		fs.writeFileSync(drafts(), jsonl([ruling({ statement: "plain" })]));
 		const r = run([
 			"apply",
@@ -482,12 +483,7 @@ exit(1);
 		]);
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
-		expect(
-			execFileSync("git", ["log", "-1", "--format=%B"], {
-				cwd: dir,
-				encoding: "utf8",
-			}),
-		).toContain("Rulings: R1");
+		expect(lastCommitMessage(dir)).toMatch(/^Rulings: R1$/m);
 	});
 
 	it("refuses apply in a cut-over main checkout, writing nothing (#7865 (the register written where its commit is refused))", () => {

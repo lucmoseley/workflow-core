@@ -55,12 +55,3 @@ export function buildRegister(
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 }
-
-export function guardRegister(hooks: string): void {
-	const check = path.resolve(__dirname, "..", "check-rulings-trailer.mts");
-	fs.writeFileSync(
-		path.join(hooks, "commit-msg"),
-		`#!/bin/sh\nexec "${process.execPath}" "${check}" "$1"\n`,
-		{ mode: 0o755 },
-	);
-}

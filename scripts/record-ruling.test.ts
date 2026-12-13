@@ -3,8 +3,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { installRulingsTrailerHook } from "./lib/commit-msg-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import {
+	initGitRepo,
+	lastCommitMessage,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	addDebt,
@@ -13,12 +18,7 @@ import {
 	readOwed,
 	roundDebt,
 } from "./lib/rulings-owed.mts";
-import {
-	buildEntry,
-	guardRegister,
-	type Row,
-	writeRegister,
-} from "./lib/rulings-testkit.ts";
+import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "record-ruling.mts");
 
@@ -108,11 +108,6 @@ const lastCommit = () =>
 		cwd: dir,
 		encoding: "utf8",
 	});
-const lastMessage = () =>
-	execFileSync("git", ["log", "-1", "--format=%B"], {
-		cwd: dir,
-		encoding: "utf8",
-	});
 const calls = (): Record<string, unknown>[] => {
 	const file = path.join(stubs, "calls.jsonl");
 	return fs.existsSync(file)
@@ -175,11 +170,11 @@ describe("writing an answered question (#7737)", () => {
 			buildEntry("R1-2", { governs: [".claude/rulings/keys.json"] }),
 			buildEntry("R1-3", { governs: ["guides/other.html"] }),
 		]);
-		guardRegister(hooks);
+		installRulingsTrailerHook(hooks);
 		const r = run([...RULING, "--governs", ".claude/rulings/register.jsonl"]);
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
-		expect(lastMessage()).toContain("Rulings: R1-1, R1-2, R12-1");
+		expect(lastCommitMessage(dir)).toMatch(/^Rulings: R1-1, R1-2, R12-1$/m);
 	});
 
 	it("splits a goal and its means into a binding and an evidence entry", () => {
@@ -317,6 +312,17 @@ describe("paying with --none", () => {
 		);
 		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
 		expect([...paidAt(dir).keys()]).toEqual([url]);
+	});
+
+	it("commits a payment through the rulings commit row where an entry governs the paid ledger (#7914)", () => {
+		seed([buildEntry("R1-1", { governs: [".claude/rulings/paid.jsonl"] })]);
+		installRulingsTrailerHook(hooks);
+		const url = "https://github.com/acme/widgets/issues/12#issuecomment-3";
+		addDebt("s1", { cause: "github", source: url, questions: ["1"] }, dir);
+		const r = run(["--question", "1", "--none", "he asked a question back"]);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(lastCommitMessage(dir)).toMatch(/^Rulings: R1-1$/m);
 	});
 
 	it("commits a paid question's ask row for a round asked in the session (#7855)", () => {

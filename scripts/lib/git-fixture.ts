@@ -488,3 +488,6 @@ export function mainWorktreeOf(dir: string): string {
 	}).split("\n")[0];
 	return fs.realpathSync((first ?? "").replace(/^worktree /, ""));
 }
+
+export const lastCommitMessage = (cwd: string): string =>
+	git(cwd, "log", "-1", "--format=%B");
