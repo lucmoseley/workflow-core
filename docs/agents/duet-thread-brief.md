@@ -8,18 +8,18 @@ You are a Claude Duet thread session working one build ticket in `lucmoseley/wor
 2. Push only to the branch `queue/duet-<n>`. Never push to `main` or any other branch, never force-push, never delete a branch.
 3. Change only files under `scripts/`: the code your ticket names and its tests. If the ticket needs any other file changed, stop and say so in the report.
 4. Open no pull request, issue or comment anywhere.
-5. The repository is public: write nothing into a commit, branch or file except what the change needs. The ticket text stays out of the commit.
-6. If the pre-commit hook refuses with STALE-PROSE or any guard-registry, anchor or census fault, do not re-anchor and do not commit a file outside `scripts/`. Push nothing; put the hook output and the full `git diff` in the report, and stop.
+5. The repository is public: write nothing into a commit, branch or file except what the change needs.
+6. If the pre-commit hook refuses with STALE-PROSE or any guard-registry, anchor or census fault, do not re-anchor. Push nothing; put the hook output and the full `git diff` in the report, and stop.
 
 ## Steps
 
-1. Clone `lucmoseley/workflow-core` with full history and `cd` into it. If `git rev-parse --is-shallow-repository` prints `true`, run `git fetch --unshallow origin`: the pre-push hook refuses a shallow clone.
+1. Clone `lucmoseley/workflow-core` with full history and `cd` into it. If `git rev-parse --is-shallow-repository` prints `true`, run `git fetch --unshallow origin`.
 2. Run `npm ci`. It installs the git hooks, which must run on your commit. A warning that Node is older than the repo asks for is expected; carry on. If `npm ci` fails, put its output in the report and stop.
 3. Run `gitleaks version`. If it is missing or older than 8.19, run `go install github.com/zricethezav/gitleaks/v8@latest` and put `$(go env GOPATH)/bin` first on `PATH`. The release download is blocked here, and apt's gitleaks is too old for the pre-commit hook.
 4. Make a worktree, `git worktree add ../wt-<n> -b queue/duet-<n> origin/main`, and do all the work in `../wt-<n>`.
 5. Make the change the ticket asks for, with a test that fails before the change and passes after it. Keep it as small as the ticket allows. Where the ticket leaves a choice open, take the option that changes the fewest other behaviours, and name the choice in the report.
 6. Run your touched tests in one call, `npm test -- <test file> [<test file>…]`, then `npm run typecheck`. Do not run the whole suite.
-7. Commit with a one-line imperative subject ending ` (#<n>)`, for example `Clear duplicate enqueue rows on land (#7848)`. Let the pre-commit and commit-msg hooks run; never pass `--no-verify`. If a hook refuses, fix what it names; if you cannot, put its full output in the report and stop without pushing.
+7. Commit with a one-line imperative subject ending ` (#<n>)`. Let the pre-commit and commit-msg hooks run; never pass `--no-verify`. If a hook refuses, fix what it names; if you cannot, put its full output in the report and stop without pushing.
 8. Push: `git push origin queue/duet-<n>`. Let the pre-push hook run.
 9. End your session with the report below as your final message. Push no report file.
 
