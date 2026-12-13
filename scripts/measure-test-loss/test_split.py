@@ -17,12 +17,12 @@ def write(path, rows, torn=False):
     return path
 
 
-def run(script, *args):
+def run(script, *args, check=True):
     return subprocess.run(
         [sys.executable, "-I", os.path.join(HERE, script), *map(str, args)],
         capture_output=True,
         text=True,
-        check=True,
+        check=check,
     )
 
 
@@ -91,7 +91,11 @@ def test_a_call_moved_while_the_gate_held_its_run_is_counted_apart(tmp_path):
 # #6836
 def test_a_moved_call_no_gate_held_past_its_end_is_not_counted_apart(tmp_path):
     sums, _ = fg_sums(tmp_path, at="2026-11-30T10:07:00Z", s=36.0, autobg=True)
-    assert (sums["moved before its run"], sums["unjoined"]) == ("0.00", "0.01")
+    assert (sums["moved before its run"], sums["unjoined"], sums["foreground"]) == (
+        "0.00",
+        "0.01",
+        "0.01",
+    )
 
 
 # #6836
@@ -103,7 +107,11 @@ def test_a_moved_type_check_or_pytest_call_is_not_counted_apart(tmp_path, kind, 
     sums, _ = fg_sums(
         tmp_path, at="2026-11-30T09:59:00Z", s=96.0, autobg=True, kind=kind, cmd=cmd
     )
-    assert (sums["moved before its run"], sums["unjoined"]) == ("0.00", "0.03")
+    assert (sums["moved before its run"], sums["unjoined"], sums["foreground"]) == (
+        "0.00",
+        "0.03",
+        "0.03",
+    )
 
 
 # #6836
@@ -148,16 +156,22 @@ def test_the_classes_sum_to_the_foreground_total(tmp_path):
             {**base_call(), "file": other, "direct": True, "cmd": "npx vitest run"},
         ],
     )
-    parts = ("call", "moved before its run", "direct vitest", "unjoined")
+    parts = (
+        "call",
+        "moved before its run",
+        "direct vitest",
+        "unjoined",
+        "before ledger",
+    )
     assert sum(float(sums[k]) for k in parts) == pytest.approx(
-        float(sums["foreground"])
+        float(sums["foreground"]), abs=0.005 * len(parts)
     )
     assert sums["foreground"] == "1.10"
 
 
 # #7918
 def test_fg_split_reports_only_the_repo_asked_for(tmp_path):
-    sums, out = fg_sums(
+    _, out = fg_sums(
         tmp_path,
         extra=[{**base_call(), "repo": "mantahostels", "at": "2026-11-30T10:40:00Z"}],
         args=("--repo", "mantahostels"),
@@ -167,8 +181,32 @@ def test_fg_split_reports_only_the_repo_asked_for(tmp_path):
 
 
 # #7918
+def test_a_call_before_the_ledger_began_is_counted_apart(tmp_path):
+    sums, _ = fg_sums(tmp_path, at="2026-10-16T10:00:00Z", s=360.0)
+    assert (sums["call"], sums["before ledger"], sums["foreground"]) == (
+        "0.00",
+        "0.10",
+        "0.10",
+    )
+
+
+# #7918
+def test_fg_split_refuses_a_repo_no_row_carries(tmp_path):
+    out = run(
+        "fg_split.py",
+        write(tmp_path / "blocked.jsonl", [base_call()]),
+        *inputs(tmp_path),
+        "--repo",
+        "workflow-cor",
+        check=False,
+    )
+    assert out.returncode == 2
+    assert "no row carries repo workflow-cor; seen: workflow-core" in out.stderr
+
+
+# #7918
 @pytest.mark.parametrize("script", ["fg_split.py", "bg_split.py"])
-def test_help_prints_usage(script):
+def test_help_names_the_repo_flag(script):
     assert "--repo" in run(script, "--help").stdout
 
 
@@ -208,3 +246,34 @@ def test_bg_split_reports_only_the_repo_asked_for(tmp_path):
     out = run("bg_split.py", rows, *inputs(tmp_path), "--repo", "workflow-core")
     assert out.stdout.startswith("workflow-core main-session bg idle rows 1:")
     assert "mantahostels" not in out.stdout
+
+
+# #7918
+def test_bg_split_counts_a_row_it_cannot_split(tmp_path):
+    rows = write(tmp_path / "bg_idle.jsonl", [idle_row(file="x/no-session.jsonl")])
+    out = run("bg_split.py", rows, *inputs(tmp_path))
+    assert (
+        "idle 2.00 h = queue 0.00 h + vitest 0.00 h + rest 0.00 h + unsplit 2.00 h"
+        in out.stdout
+    )
+
+
+# #7918
+def test_bg_split_reads_since_as_an_instant(tmp_path):
+    rows = write(tmp_path / "bg_idle.jsonl", [idle_row()])
+    kept = run(
+        "bg_split.py", rows, *inputs(tmp_path), "--since", "2026-11-30T11:00:00+01:00"
+    )
+    assert "bg idle rows 1:" in kept.stdout
+    dropped = run(
+        "bg_split.py", rows, *inputs(tmp_path), "--since", "2026-11-30T10:00:01Z"
+    )
+    assert "bg idle rows" not in dropped.stdout
+
+
+# #7918
+def test_bg_split_refuses_a_malformed_since(tmp_path):
+    rows = write(tmp_path / "bg_idle.jsonl", [idle_row()])
+    out = run("bg_split.py", rows, *inputs(tmp_path), "--since", "30", check=False)
+    assert out.returncode == 2
+    assert "did you mean 30d?" in out.stderr
