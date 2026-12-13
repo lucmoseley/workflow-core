@@ -183,7 +183,16 @@ const touchedByRow = (script) => async (io, programs) => {
 	if (toplevel === null || !committed) return SILENT;
 	const { SPEC } = programs.load(script);
 	if (!SPEC) throw new Error(`${script} exports no SPEC`);
-	const r = await inProgramScope(scrubbed(io), () =>
+	const { AFTER_COMMIT_CEILING_MS, CEILING_ENV } = require("./touched-by.js");
+	const { cwd, env } = scrubbed(io);
+	const scope = {
+		cwd,
+		env: {
+			...env,
+			[CEILING_ENV]: env[CEILING_ENV] ?? String(AFTER_COMMIT_CEILING_MS),
+		},
+	};
+	const r = await inProgramScope(scope, () =>
 		programs.check(SPEC, ["--root", toplevel, "--touched-by", committed], {
 			script: programs.at(script),
 		}),

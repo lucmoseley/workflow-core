@@ -6,7 +6,16 @@ const { writeFd } = require("./write-fd.js");
 // guess, #2210
 const NOTICE_MS = 5000;
 
-class CeilingPassed extends Error {}
+class CeilingPassed extends Error {
+	/**
+	 * @param {string} headline
+	 * @param {ErrorOptions} [options]
+	 */
+	constructor(headline, options) {
+		super(`${headline}; nothing it found is reported.`, options);
+		this.headline = headline;
+	}
+}
 
 /**
  * @typedef {{ git: (args: string[], opts: import("node:child_process").ExecFileSyncOptions, what: string) => string | Buffer, msLeft: () => number }} GitCeiling
@@ -41,7 +50,7 @@ function buildGitCeiling({
 			const left = ms - used;
 			if (left <= 0)
 				throw new CeilingPassed(
-					`${label} passed its ${seconds} ceiling before ${what}; nothing it found is reported.`,
+					`${label} passed its ${seconds} ceiling before ${what}`,
 				);
 			if (used >= NOTICE_MS)
 				say(
@@ -57,7 +66,7 @@ function buildGitCeiling({
 			} catch (e) {
 				if (caught(e).code === "ETIMEDOUT")
 					throw new CeilingPassed(
-						`${label} passed its ${seconds} ceiling waiting on ${what}, and killed it; nothing it found is reported.`,
+						`${label} passed its ${seconds} ceiling waiting on ${what}, and killed it`,
 						{ cause: e },
 					);
 				throw e;

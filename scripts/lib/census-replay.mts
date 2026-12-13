@@ -208,15 +208,33 @@ interface Entry {
 
 export function replayMoved(
 	root: string,
-	{ sha, rev }: { sha: string; rev: string },
+	at: { sha: string; rev: string },
 	rows: Record<string, ReplayRow>,
 	{ ceiling }: { ceiling: GitCeiling },
 ): Record<string, string[]> {
+	const { moved, passed } = replaySettled(root, at, rows, { ceiling });
+	if (passed) throw passed;
+	return moved;
+}
+
+export interface Settled {
+	moved: Record<string, string[]>;
+	unreplayed: string[];
+	passed: InstanceType<typeof CeilingPassed> | null;
+}
+
+// #7795
+export function replaySettled(
+	root: string,
+	{ sha, rev }: { sha: string; rev: string },
+	rows: Record<string, ReplayRow>,
+	{ ceiling }: { ceiling: GitCeiling },
+): Settled {
 	const entries: Entry[] = Object.entries(rows).flatMap(
 		([rel, { anchor, payloads }]) =>
 			payloads.map((payload) => ({ rel, anchor, payload })),
 	);
-	if (entries.length === 0) return {};
+	if (entries.length === 0) return { moved: {}, unreplayed: [], passed: null };
 	const git = (args: string[], what: string) =>
 		String(
 			ceiling.git(
@@ -230,6 +248,9 @@ export function replayMoved(
 		path.join(os.tmpdir(), `${LEFTOVER_PREFIX}${process.pid}-`),
 	);
 	const tree = path.join(scratch, "tree");
+	const moved: Record<string, string[]> = {};
+	const anchors = [...new Set(entries.map((e) => e.anchor))];
+	let firstUnreplayed = 0;
 	try {
 		git(
 			["clone", "--quiet", "--shared", "--no-checkout", root, tree],
@@ -258,7 +279,7 @@ export function replayMoved(
 			const results = spawnAllSync(jobs);
 			if (ceiling.msLeft() <= 0)
 				throw new CeilingPassed(
-					`the census replay passed its ceiling replaying ${entries.length} payloads; nothing it found is reported.`,
+					`the census replay passed its ceiling replaying ${entries.length} payloads`,
 				);
 			return new Map(
 				picked.map((entry, i) => [
@@ -268,8 +289,7 @@ export function replayMoved(
 			);
 		};
 		const after = runSide(sha, rev, entries);
-		const moved: Record<string, string[]> = {};
-		for (const anchor of new Set(entries.map((e) => e.anchor))) {
+		for (const anchor of anchors) {
 			const picked = entries.filter((e) => e.anchor === anchor);
 			const before = runSide(
 				anchor,
@@ -279,8 +299,16 @@ export function replayMoved(
 			for (const entry of picked)
 				if (before.get(entry) !== after.get(entry))
 					moved[entry.rel] = [...(moved[entry.rel] ?? []), entry.payload.name];
+			firstUnreplayed += 1;
 		}
-		return moved;
+		return { moved, unreplayed: [], passed: null };
+	} catch (e) {
+		if (!(e instanceof CeilingPassed)) throw e;
+		const cut = anchors.slice(firstUnreplayed);
+		const rels = entries
+			.filter((x) => cut.includes(x.anchor))
+			.map((x) => x.rel);
+		return { moved, unreplayed: [...new Set(rels)], passed: e };
 	} finally {
 		fs.rmSync(scratch, { recursive: true, force: true });
 	}
