@@ -224,10 +224,11 @@ describe("the close it denies", () => {
 		expect(calls.every((c) => c.startsWith("issue view 12 "))).toBe(true);
 	});
 
-	it("denies a close naming the issue by URL, reading the URL's repo over any -R (#7680)", () => {
+	it("denies a close naming the issue by URL, reading the URL's repo over any -R (#7680, #7800)", () => {
 		const url = "https://github.com/acme/tracker/issues/12";
 		for (const command of [
 			`gh issue close ${url} --comment done`,
+			"gh issue close https://github.com/acme/tracker/pull/12",
 			`gh issue close "${url}"`,
 			`gh issue close ${url} -R other/repo`,
 			`gh -R other/repo issue close ${url}`,

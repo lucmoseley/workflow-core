@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stubGhScript } from "./lib/gh-stub.ts";
-import { defineTemplate } from "./lib/git-fixture.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -32,7 +32,7 @@ const run = (args: string[], env: NodeJS.ProcessEnv = {}) => {
 };
 
 const git = (cwd: string, ...args: string[]) =>
-	spawnSync("git", args, { cwd, encoding: "utf8" }).stdout.trim();
+	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 const taskPatch = (name: string) => path.join(ROOT, "scripts/arm-tasks", name);
 
@@ -138,7 +138,9 @@ describe("the committed task set", () => {
 	});
 
 	const held = (sha: string) =>
-		git(ROOT, "rev-parse", "--verify", "--quiet", `${sha}^{commit}`) !== "";
+		spawnSync("git", ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`], {
+			cwd: ROOT,
+		}).status === 0;
 	const historyHeld = tasks.some((t) => t.revert.some(held));
 
 	const classes: Record<string, { class: string }> = JSON.parse(
@@ -354,14 +356,10 @@ const CUT_WORDING = `--- a/lib.test.ts
 `;
 
 describe("accept: work done against work not done", () => {
-	let env: NodeJS.ProcessEnv;
-	beforeAll(() => {
-		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "arm-tasks-source-"));
+	const source = defineTemplate((dir) => {
 		const repo = path.join(dir, "source");
 		fs.mkdirSync(repo);
-		git(repo, "init", "--quiet", "-b", "main");
-		git(repo, "config", "user.email", "test@example.com");
-		git(repo, "config", "user.name", "test");
+		identityRepoTemplate(repo);
 		fs.writeFileSync(path.join(repo, "package.json"), '{"private":true}\n');
 		fs.writeFileSync(path.join(repo, "lib.js"), "exports.add = () => 0;\n");
 		fs.writeFileSync(path.join(repo, "notes.md"), "notes\n");
@@ -434,8 +432,15 @@ describe("accept: work done against work not done", () => {
 			path.join(dir, "stale.patch"),
 			CUT_WORDING.replace("a + b", "a - b"),
 		);
-		env = { CLAUDE_PROJECT_DIR: repo, WFC_ARM_TASKS: tasks };
-		return () => fs.rmSync(dir, { recursive: true, force: true });
+	});
+
+	let env: NodeJS.ProcessEnv;
+	beforeEach(() => {
+		const dir = source.instantiate(path.join(tmp, "source-dir"));
+		env = {
+			CLAUDE_PROJECT_DIR: path.join(dir, "source"),
+			WFC_ARM_TASKS: path.join(dir, "tasks.json"),
+		};
 	});
 
 	const build = (name: string, ...extra: string[]) => {
@@ -602,20 +607,18 @@ describe("accept: work done against work not done", () => {
 
 // #7700
 const oneCommitHost = defineTemplate((host) => {
-	const must = (cwd: string, ...args: string[]) =>
-		execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-	must(host, "init", "--quiet");
+	git(host, "init", "--quiet");
 	fs.writeFileSync(
 		path.join(host, ".git", "objects", "info", "alternates"),
-		`${must(ROOT, "rev-parse", "--path-format=absolute", "--git-path", "objects")}\n`,
+		`${git(ROOT, "rev-parse", "--path-format=absolute", "--git-path", "objects")}\n`,
 	);
-	must(host, "read-tree", must(ROOT, "rev-parse", "HEAD^{tree}"));
+	git(host, "read-tree", git(ROOT, "rev-parse", "HEAD^{tree}"));
 	for (const [file] of REGENERATED_FILES)
-		must(host, "rm", "--quiet", "--cached", "--ignore-unmatch", file);
+		git(host, "rm", "--quiet", "--cached", "--ignore-unmatch", file);
 	const identity = ["-c", "user.name=t", "-c", "user.email=t@x"];
-	const tree = must(host, "write-tree");
-	const commit = must(host, ...identity, "commit-tree", "-m", "host", tree);
-	must(host, "update-ref", "HEAD", commit);
+	const tree = git(host, "write-tree");
+	const commit = git(host, ...identity, "commit-tree", "-m", "host", tree);
+	git(host, "update-ref", "HEAD", commit);
 });
 
 const HOLD_SECONDS = "60";

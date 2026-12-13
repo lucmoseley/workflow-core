@@ -1,3 +1,5 @@
+const { escapeRe } = require("./regex-group.mts");
+
 const KEYWORDS_BEFORE_EXPRESSION = new Set([
 	"return",
 	"typeof",
@@ -30,6 +32,27 @@ const BLOCK_AFTER = new Set([
 	"finally",
 ]);
 
+/** @type {BraceKind} */
+const BLOCK = "block";
+/** @type {BraceKind} */
+const OBJECT = "object";
+/** @type {BraceKind} */
+const EXPRESSION_BODY = "expression body";
+
+const BODY_HEAD_END = new Set([")", "]", "}", ">"]);
+
+const TYPE_OPERATOR_WORDS = new Set([
+	"asserts",
+	"extends",
+	"implements",
+	"infer",
+	"is",
+	"keyof",
+	"readonly",
+	"typeof",
+	"unique",
+]);
+
 const OPERAND = "operand";
 const EMBED_START = "${";
 
@@ -39,6 +62,7 @@ const JSX_NAME = /[\w$.:-]/;
 
 /**
  * @typedef {{ at: number, raw: string }} Literal
+ * @typedef {"block" | "object" | "expression body"} BraceKind
  * @typedef {{
  *   comments: [number, number][],
  *   literals: Literal[],
@@ -56,8 +80,10 @@ const JSX_NAME = /[\w$.:-]/;
  *   regexOk: boolean,
  *   prev: string,
  *   parens: boolean[],
- *   braces: boolean[],
+ *   braces: BraceKind[],
  *   questions: number[],
+ *   bodies: { parens: number, braces: number }[],
+ *   asyncExpression: boolean,
  * }} State
  */
 
@@ -170,18 +196,68 @@ function longPunctuatorEnd(st, i) {
 	return i + 2;
 }
 
-/** @param {State} st */
-function braceIsBlock(st) {
-	if (st.prev === "{" || st.prev === ":") return st.braces.at(-1) !== false;
+/** @param {State} st @param {number} i */
+function isStatementStart(st, i) {
+	if (st.prev === "{" || st.prev === ":") return st.braces.at(-1) !== OBJECT;
+	if (st.prev === "return" || st.prev === "yield")
+		return hasLineBreakBefore(st, i);
 	return BLOCK_AFTER.has(st.prev) || !st.regexOk;
 }
 
-/** @param {string} source @param {number} i */
-function lineBreakBefore(source, i) {
+/** @param {State} st @param {number} i */
+function isExpressionStart(st, i) {
+	if (st.prev === "async")
+		return st.asyncExpression && !hasLineBreakBefore(st, i);
+	return st.prev === "=>" || !isStatementStart(st, i);
+}
+
+/** @param {string} prev */
+function isBodyHeadEnd(prev) {
+	if (BODY_HEAD_END.has(prev)) return true;
+	return WORD.test(prev.charAt(0)) && !TYPE_OPERATOR_WORDS.has(prev);
+}
+
+/** @param {State} st @param {number} i */
+function takeBraceKind(st, i) {
+	const body = st.bodies.at(-1);
+	if (
+		body?.parens === st.parens.length &&
+		body.braces === st.braces.length &&
+		isBodyHeadEnd(st.prev)
+	) {
+		st.bodies.pop();
+		return EXPRESSION_BODY;
+	}
+	return isStatementStart(st, i) ? BLOCK : OBJECT;
+}
+
+/** @param {State} st */
+function dropUnopenedBodies(st) {
+	let body = st.bodies.at(-1);
+	while (
+		body &&
+		(body.parens > st.parens.length || body.braces > st.braces.length)
+	) {
+		st.bodies.pop();
+		body = st.bodies.at(-1);
+	}
+}
+
+/** @param {State} st @param {number} i */
+function hasLineBreakBefore(st, i) {
+	const { source, comments } = st;
+	let c = comments.length - 1;
 	let j = i - 1;
-	while (j >= 0 && /\s/.test(source.charAt(j))) {
-		if (source.charAt(j) === "\n") return true;
-		j--;
+	while (j >= 0) {
+		const comment = comments[c];
+		if (comment?.[1] === j + 1) {
+			if (source.slice(comment[0], comment[1]).includes("\n")) return true;
+			j = comment[0] - 1;
+			c--;
+		} else if (/\s/.test(source.charAt(j))) {
+			if (source.charAt(j) === "\n") return true;
+			j--;
+		} else return false;
 	}
 	return false;
 }
@@ -198,18 +274,20 @@ function ternaryToken(st, c) {
 	return c;
 }
 
-/** @param {State} st @param {string} c */
-function readPunctuator(st, c) {
+/** @param {State} st @param {string} c @param {number} i */
+function readPunctuator(st, c, i) {
 	if (c === "(") st.parens.push(STATEMENT_HEADS.has(st.prev));
 	else if (c === "{") {
-		st.braces.push(braceIsBlock(st));
+		st.braces.push(takeBraceKind(st, i));
 		st.questions.push(0);
 	}
 	if (c === ")") st.regexOk = st.parens.pop() === true;
 	else if (c === "}") {
-		st.regexOk = st.braces.pop() !== false;
+		const kind = st.braces.pop();
+		st.regexOk = kind !== OBJECT && kind !== EXPRESSION_BODY;
 		if (st.questions.length > 1) st.questions.pop();
 	} else st.regexOk = c !== "]";
+	if (c === ")" || c === "}") dropUnopenedBodies(st);
 }
 
 /** @param {State} st @param {number} i */
@@ -226,8 +304,8 @@ function punctuatorEnd(st, i) {
 	const long = longPunctuatorEnd(st, i);
 	if (long >= 0) return long;
 	const postfixBang =
-		c === "!" && source.charAt(i + 1) !== "=" && !lineBreakBefore(source, i);
-	if (!postfixBang) readPunctuator(st, c);
+		c === "!" && source.charAt(i + 1) !== "=" && !hasLineBreakBefore(st, i);
+	if (!postfixBang) readPunctuator(st, c, i);
 	st.prev = ternaryToken(st, c);
 	return i + 1;
 }
@@ -298,12 +376,53 @@ function jsxChildrenEnd(st, i) {
 }
 
 /** @param {string} source @param {number} i @param {number} nameEnd */
-function opensJsx(source, i, nameEnd) {
+function isTypeParametersHead(source, i, nameEnd) {
 	const name = source.slice(i + 1, nameEnd);
 	const after = source.slice(nameEnd, nameEnd + 9);
-	if (name === "const" || /^(?:,|\s*=(?!>)|\s+extends\s)/.test(after))
-		return false;
-	return source.includes(`</${name}>`, nameEnd);
+	return name === "const" || /^(?:,|\s*=(?!>)|\s+extends\s)/.test(after);
+}
+
+/** @param {string} source @param {number} i @param {number} nameEnd */
+function hasClosingTag(source, i, nameEnd) {
+	const name = escapeRe(source.slice(i + 1, nameEnd));
+	const closing = new RegExp(`</\\s*${name}\\s*>`, "g");
+	closing.lastIndex = nameEnd;
+	return closing.test(source);
+}
+
+/** @param {string} source @param {number} i */
+function typeArgumentsEnd(source, i) {
+	let depth = 0;
+	for (let j = i; j < source.length; j++) {
+		const c = source.charAt(j);
+		if (c === '"' || c === "'") j = quotedEnd(source, j) - 1;
+		else if (c === "<") depth++;
+		else if (c === ">" && source.charAt(j - 1) !== "=" && --depth === 0)
+			return j + 1;
+	}
+	return source.length;
+}
+
+/** @type {("comments" | "literals" | "inert" | "textSpans")[]} */
+const OUTPUT_FIELDS = ["comments", "literals", "inert", "textSpans"];
+const OUTPUT_FIELD_SET = new Set(/** @type {string[]} */ (OUTPUT_FIELDS));
+
+/** @param {State} st */
+function checkpoint(st) {
+	const lengths = OUTPUT_FIELDS.map((field) => ({
+		field,
+		length: st[field].length,
+	}));
+	const saved = Object.fromEntries(
+		Object.entries(st).map(([key, value]) => [
+			key,
+			Array.isArray(value) && !OUTPUT_FIELD_SET.has(key) ? [...value] : value,
+		]),
+	);
+	return () => {
+		Object.assign(st, saved);
+		for (const { field, length } of lengths) st[field].length = length;
+	};
 }
 
 /**
@@ -313,11 +432,23 @@ function opensJsx(source, i, nameEnd) {
  */
 function jsxEnd(st, i, nested) {
 	const { source } = st;
-	let j = i + 1;
-	while (j < source.length && JSX_NAME.test(source.charAt(j))) j++;
-	if (!nested && !opensJsx(source, i, j)) return -1;
+	let nameEnd = i + 1;
+	while (nameEnd < source.length && JSX_NAME.test(source.charAt(nameEnd)))
+		nameEnd++;
+	if (!nested && isTypeParametersHead(source, i, nameEnd)) return -1;
+	const restore =
+		nested || hasClosingTag(source, i, nameEnd) ? null : checkpoint(st);
+	const j =
+		source.charAt(nameEnd) === "<"
+			? typeArgumentsEnd(source, nameEnd)
+			: nameEnd;
 	const tag = jsxTagEnd(st, j);
-	const end = source.startsWith("/>", tag - 2) ? tag : jsxChildrenEnd(st, tag);
+	const selfClosing = source.startsWith("/>", tag - 2);
+	if (restore && !selfClosing) {
+		restore();
+		return -1;
+	}
+	const end = selfClosing ? tag : jsxChildrenEnd(st, tag);
 	endOperand(st);
 	return end;
 }
@@ -341,6 +472,9 @@ function literalEnd(st, i, end) {
 function wordTokenEnd(st, i) {
 	const end = wordEnd(st.source, i);
 	const word = st.prev === "." ? OPERAND : st.source.slice(i, end);
+	if ((word === "function" || word === "class") && isExpressionStart(st, i))
+		st.bodies.push({ parens: st.parens.length, braces: st.braces.length });
+	if (word === "async") st.asyncExpression = isExpressionStart(st, i);
 	st.regexOk =
 		WORD_START.test(st.source.charAt(i)) &&
 		KEYWORDS_BEFORE_EXPRESSION.has(word);
@@ -392,6 +526,8 @@ const startState = (source) => ({
 	parens: [],
 	braces: [],
 	questions: [0],
+	bodies: [],
+	asyncExpression: false,
 });
 
 /** @param {string} source @returns {Scan} */

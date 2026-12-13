@@ -1,5 +1,6 @@
 - shell-scripting-and-hooks: Bash scripts, Claude Code hooks, git hooks.
 - node-and-python-cli-scripts: Node or Python command-line tools and scripts.
+- source-lexing-and-parsing: hand-written lexers and parsers for JavaScript, shell and other source text: tokenising, context-dependent tokens, error recovery, and testing them against a real parser or corpus.
 - test-design-and-reliability: writing unit/integration tests, fixing flaky tests.
 - test-and-ci-performance: making suites or CI faster or lighter.
 - measurement-and-experiment-design: sizing an observation window, a soak or a before/after measurement; sample size, stopping rules and confidence bounds for a rate or a change.
