@@ -63,7 +63,7 @@ import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
-  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--verbatim "<his words>"] [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id> | --reverses <id>] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id> | --reverses <id>] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]`;
 
@@ -72,7 +72,6 @@ const FLAGS = {
 	"--statement": "value",
 	"--words": "value",
 	"--source": "value",
-	"--verbatim": "value",
 	"--class": "value",
 	"--means": "value",
 	"--keys": "value",
@@ -137,11 +136,9 @@ function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
 		faults.push(
 			"--means splits a ruling into a binding goal and an evidence means, so the goal's --class is binding",
 		);
-	const verbatim = text(flags, "--verbatim");
 	const shared = {
 		kind: "ruling" as const,
 		wordsKind: words,
-		...(verbatim ? { verbatim } : {}),
 		source: text(flags, "--source"),
 		date: today,
 		governs: flagList(flags, "--governs"),
