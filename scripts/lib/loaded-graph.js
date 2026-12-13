@@ -12,7 +12,11 @@ const STATIC_IMPORT = /\b(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g;
 function esmImports(file, source) {
 	if (!file.endsWith(".mts")) return [];
 	return [...source.matchAll(STATIC_IMPORT)].flatMap(([, spec]) =>
-		spec ? [path.resolve(path.dirname(file), spec)].filter(fs.existsSync) : [],
+		spec
+			? [path.resolve(path.dirname(file), spec)].filter(
+					(p) => fs.statSync(p, { throwIfNoEntry: false })?.isFile() === true,
+				)
+			: [],
 	);
 }
 
