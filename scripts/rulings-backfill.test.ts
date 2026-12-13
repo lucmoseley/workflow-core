@@ -363,14 +363,15 @@ if (a[0] === "issue" && a[1] === "list") say([{ number: 5, closedAt: "2026-11-02
 if (a[0] === "api" && a[1] === "graphql") {
 	const q = a.find((x) => x.startsWith("query=")) ?? "";
 	const repository = {};
-	if (q.includes("n5: issue(number: 5)")) repository.n5 = { comments: { pageInfo: { hasNextPage: false }, nodes: [
+	if (q.includes("n5: issue(number: 5)")) repository.n5 = { url: "i5", author: { login: "luc" }, body: "From now on, every map cites its rulings.", comments: { pageInfo: { hasNextPage: false }, nodes: [
 		{ url: "u1", author: { login: "bot" }, body: ROUND },
 		{ url: "u2", author: { login: "luc" }, body: "Q1 (A)" },
 		{ url: "u3", author: { login: "luc" }, body: "I've decided: never again." },
 	] } };
-	if (q.includes("n7: issue(number: 7)")) repository.n7 = { comments: { pageInfo: { hasNextPage: true }, nodes: [] } };
+	if (q.includes("n7: issue(number: 7)")) repository.n7 = { url: "i7", body: "", comments: { pageInfo: { hasNextPage: true }, nodes: [] } };
 	say({ data: { repository } });
 }
+if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7") say({ html_url: "i7", user: { login: "bot" }, body: "Plain body." });
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7/comments") say([[
 	{ html_url: "u7", user: { login: "luc" }, body: "From now on, ask first." },
 ]]);
@@ -459,6 +460,12 @@ exit(1);
 			.split("\n")
 			.map((l) => JSON.parse(l));
 		expect(rows).toEqual([
+			expect.objectContaining({
+				kind: "prose",
+				issue: 5,
+				comment: "i5",
+				phrases: ["from now on"],
+			}),
 			expect.objectContaining({
 				kind: "round",
 				issue: 5,
