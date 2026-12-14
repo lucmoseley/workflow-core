@@ -192,7 +192,7 @@ describe("pendingSince", () => {
 	});
 
 	it.each(["land", "drop"] as const)(
-		"clears every enqueue of the sha on a %s, a re-push of it included",
+		"clears every enqueue of the sha on a %s, a re-push of it included (#7848)",
 		(leave) => {
 			const rows = [
 				buildRow(60, "enqueue", "x", A),
