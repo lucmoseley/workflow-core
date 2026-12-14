@@ -72,6 +72,15 @@ const REGISTRATIONS: Registration[] = [
 		covers: ["Bash"],
 	},
 	{
+		event: "PostToolUse",
+		id: "scripts/guard-chrome-tabs.js",
+		matcher: "mcp__claude-in-chrome__.*",
+		covers: [
+			"mcp__claude-in-chrome__tabs_create_mcp",
+			"mcp__claude-in-chrome__tabs_context_mcp",
+		],
+	},
+	{
 		// #2405
 		event: "PostToolUse",
 		id: "scripts/start-lander-on-push.js",
@@ -250,6 +259,12 @@ const REGISTRATIONS: Registration[] = [
 	{
 		event: "Stop",
 		id: "scripts/guard-session-id-prose.js",
+		matcher: null,
+		covers: [],
+	},
+	{
+		event: "Stop",
+		id: "scripts/guard-chrome-tabs.js",
 		matcher: null,
 		covers: [],
 	},

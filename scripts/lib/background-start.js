@@ -41,6 +41,7 @@ const isFounderNoticeHeld = (checker, source, env = process.env) => {
 };
 
 module.exports = {
+	isPrintMode,
 	isHisJobRecord,
 	isFounderNotice,
 	isFounderNoticeHeld,

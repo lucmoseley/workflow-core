@@ -15,6 +15,16 @@
 		],
 		"PostToolUse": [
 			{
+				"matcher": "mcp__claude-in-chrome__.*",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-chrome-tabs.js || true",
+						"timeout": 10
+					}
+				]
+			},
+			{
 				"matcher": "Bash|Read|Write|Edit|NotebookEdit|WebFetch|WebSearch",
 				"hooks": [
 					{
@@ -193,6 +203,11 @@
 					{
 						"type": "command",
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-session-id-prose.js || true",
+						"timeout": 15
+					},
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-chrome-tabs.js || true",
 						"timeout": 15
 					},
 					{
