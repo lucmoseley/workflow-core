@@ -336,7 +336,7 @@ export const anchorPayloads = (payloads: unknown) => {
 	commit("feed the row");
 	expect(run("--rebaseline", "--no-claim").status).toBe(0);
 	editAnchors((live) => {
-		live.guards[LIB_CORE].payloads = payloads;
+		live.guards[LIB_CORE] = { ...live.guards[LIB_CORE], payloads };
 	});
 	commit("anchor");
 };
