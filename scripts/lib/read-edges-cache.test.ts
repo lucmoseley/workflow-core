@@ -88,6 +88,20 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		expect(after.edges["docs/b.md"]).toEqual([ONE, THREE, TWO]);
 	});
 
+	it("re-derives every test importing a path constant once its module changes (#7928)", () => {
+		const importer =
+			'import { DOC } from "./consts.js";\nconst root = path.resolve(import.meta.dirname, "..");\nfs.readFileSync(path.join(root, DOC));\n';
+		writeIn(dir, "scripts/consts.js", 'export const DOC = "docs/a.md";\n');
+		writeIn(dir, ONE, importer);
+		writeIn(dir, TWO, importer);
+		gitIn(dir, "add", "-A");
+		rendered();
+		writeIn(dir, "scripts/consts.js", 'export const DOC = "docs/b.md";\n');
+		const after = rendered();
+		expect(after.derived).toEqual([ONE, TWO]);
+		expect(after.edges["docs/b.md"]).toEqual([ONE, THREE, TWO]);
+	});
+
 	it("re-derives the tests that list a directory once an entry is added to it", () => {
 		rendered();
 		writeIn(dir, "docs/list/y.md", "y\n");

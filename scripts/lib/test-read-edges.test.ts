@@ -2012,6 +2012,90 @@ describe("a read through an imported path constant (#6443)", () => {
 	});
 });
 
+describe("the imported-constant rebinding check, read on each file's own lex (#7928)", () => {
+	const self = "scripts/lib/a.test.ts";
+	const other = "scripts/lib/b.test.ts";
+	const consts = "scripts/lib/consts.js";
+	const root = 'const root = path.resolve(import.meta.dirname, "../..");\n';
+	const load = 'import { ANCHORS } from "./consts.js";\n';
+	const read = "fs.readFileSync(path.join(root, ANCHORS));\n";
+	const module = `export const ANCHORS = "${DOC}";\n`;
+
+	const edgesOf = (text: Record<string, string>, test = self) => {
+		const { edges } = buildManifest(
+			new Set([...tracked, ...Object.keys(text)]),
+			(p) => text[p] ?? "",
+		);
+		return Object.keys(edges).filter((p) => edges[p].includes(test));
+	};
+
+	it("keeps the edge past declarations and parameter lists that never name the import", () => {
+		const body =
+			"const a = 1, { b, c } = pick();\nlet d;\nfunction f(e, [g]) { return e; }\nconst h = (i) => i;\n";
+		expect(
+			edgesOf({ [self]: `${load}${root}${body}${read}`, [consts]: module }),
+		).toEqual([DOC]);
+	});
+
+	it("drops the edge for a destructure that names the import among other declarations", () => {
+		const body = "const a = 1;\nconst { b, ANCHORS } = pick();\nconst c = 2;\n";
+		expect(
+			edgesOf({ [self]: `${load}${root}${body}${read}`, [consts]: module }),
+		).toEqual([]);
+	});
+
+	it("gives every test importing the constant its edge, and a second render the module it reads then", () => {
+		const text = {
+			[self]: `${load}${root}${read}`,
+			[other]: `${load}${root}${read}`,
+			[consts]: module,
+		};
+		expect(edgesOf(text)).toEqual([DOC]);
+		expect(edgesOf(text, other)).toEqual([DOC]);
+		const moved = ["docs", "moved.md"].join("/");
+		expect(
+			edgesOf({
+				...text,
+				[consts]: `export const ANCHORS = "${moved}";\n`,
+				[moved]: "",
+			}),
+		).toEqual([moved]);
+	});
+
+	it("keeps the edge where a string holds what reads as a parameter list naming the import", () => {
+		const body = 'const s = "f(ANCHORS) { }";\n';
+		expect(
+			edgesOf({ [self]: `${load}${root}${body}${read}`, [consts]: module }),
+		).toEqual([DOC]);
+	});
+
+	for (const [why, body] of [
+		["a `;` inside a string", 'const s = "a;b", { ANCHORS } = pick();\n'],
+		[
+			"a line break inside a template",
+			"const s = `a\nb`, { ANCHORS } = pick();\n",
+		],
+		["a `)` inside a string", 'const s = ")", { ANCHORS } = pick();\n'],
+		["a bracket inside a string", 'const s = "(", { ANCHORS } = pick();\n'],
+	])
+		it(`drops the edge for a destructure that names the import after ${why} in the same declaration`, () => {
+			expect(
+				edgesOf({ [self]: `${load}${root}${body}${read}`, [consts]: module }),
+			).toEqual([]);
+		});
+
+	it("records a helper's edge through an imported constant where a comment there assigns the name", () => {
+		const helper = "scripts/lib/support.ts";
+		expect(
+			edgesOf({
+				[self]: 'import { readAnchors } from "./support.ts";\nreadAnchors();\n',
+				[helper]: `${load}${root}// ANCHORS = "other.md"; function f(ANCHORS) {}\nexport const readAnchors = () => ${read}`,
+				[consts]: module,
+			}),
+		).toEqual([DOC]);
+	});
+});
+
 describe("buildManifest's unseen read sites in a helper the test imports (#6829)", () => {
 	const kit = "scripts/zz/read-testkit.ts";
 	const docIn = ["docs", "kit.md"].join("/");
@@ -2231,6 +2315,24 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 						'const read = (name) => fs.readFileSync(path.join(coreRoot(), "docs", name));\nmodule.exports = { read };',
 				}),
 			).toBeUndefined();
+		});
+
+		it("reports a segment no parameter list binds, where a comment reads like one around the read (#7928)", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]: `// function f(name) {\nexports.load = () => fs.readFileSync(path.join(coreRoot(), "docs", name));\n// }`,
+				}),
+			).toEqual([{ line: 2, shape: "a path segment held in `name`", in: mod }]);
+		});
+
+		it("reports a caller's parameter a later declarator rebinds past a comment in the declaration (#7928)", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]: `exports.load = { skillFile: (name) => {\nconst a = // note\n 1, { name } = pick();\nreturn fs.readFileSync(path.join(coreRoot(), "docs", name));\n} };`,
+				}),
+			).toEqual([{ line: 4, shape: "a path segment held in `name`", in: mod }]);
 		});
 
 		it("reports a segment the module declares and cannot trace", () => {

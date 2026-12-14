@@ -7,13 +7,17 @@ const {
 	closeOf,
 	bracketCloses,
 	inertSpans,
+	isInsideInert,
+	tokenEnd,
 	topLevelArgs,
+	topLevelArgsIn,
 } = require("./js-lex.js");
 const { blankComments } = require("./strip-comments.js");
 const { parseEdges } = require("./guard-reach.js");
 const { shellOperands } = require("./shell-operands.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { byCodeUnit } = require("./by-code-unit.js");
+const { entryAt } = require("./list-entry.mts");
 const { heldInShape } = require("./read-site-shapes.js");
 const { LOADS_BODY, pragmaLine } = require("./code-edges-pragmas.js");
 const {
@@ -189,6 +193,8 @@ const ENDS_IN_FUNCTION = /\bfunction\s*\*?$/;
 
 const BODY_AFTER_TYPE = /[=]>|[{;]/;
 
+const COMMENT_START = /^\/[/*]/;
+
 const NOT_PARAMS = new Set(["if", "for", "while", "switch", "with", "return"]);
 
 /** @param {string} list @returns {{ name: string, local: string }[]} */
@@ -227,6 +233,32 @@ function exportedLiteral(text, name) {
 	);
 	const m = decl.exec(text);
 	return m && hasOwnExport(text, name) ? requiredGroup(m, 2, decl) : null;
+}
+
+/** @type {WeakMap<(p: string) => string, Map<string, string | null>>} */
+const literalsByRead = new WeakMap();
+
+// #7928
+/**
+ * @param {(p: string) => string} read
+ * @param {string} module
+ * @param {string} name
+ * @returns {string | null}
+ */
+function readExportedLiteral(read, module, name) {
+	const text = read(module);
+	let memo = literalsByRead.get(read);
+	if (!memo) {
+		memo = new Map();
+		literalsByRead.set(read, memo);
+	}
+	const key = `${module}\0${name}`;
+	let lit = memo.get(key);
+	if (lit === undefined) {
+		lit = exportedLiteral(text, name);
+		memo.set(key, lit);
+	}
+	return lit;
 }
 
 /** @param {string} code @param {number} at @returns {{ word: string, start: number }} */
@@ -314,29 +346,74 @@ function elementNames(el, typedOnly) {
 		: [];
 }
 
-/** @param {string} code @param {number} at @returns {number} */
-function declarationEnd(code, at) {
+/** @param {string} code @param {number} i @param {Map<number, number>} closes @returns {number} */
+function groupEnd(code, i, closes) {
+	if ("([{".includes(code.charAt(i)))
+		return closes.get(i) ?? (isInsideInert(code, i) ? i + 1 : closeOf(code, i));
+	const last = tokenEnd(code, i);
+	return last === i ? i : last + 1;
+}
+
+/** @param {string} code @param {number} at @param {Map<number, number>} [closes] @returns {number} */
+function declarationEnd(code, at, closes = bracketCloses(code)) {
 	let last = "";
 	for (let i = at; i < code.length; i++) {
-		const c = code.charAt(i);
-		if ("([{".includes(c)) {
-			const end = closeOf(code, i);
-			if (end === -1) return code.length;
+		const end = groupEnd(code, i, closes);
+		if (end === -1) return code.length;
+		if (end !== i) {
+			if (!COMMENT_START.test(code.slice(i, i + 2)))
+				last = code.charAt(end - 1);
 			i = end - 1;
-			last = ")";
-		} else if (c === ";" || c === ")" || (c === "\n" && !",=".includes(last))) {
+			continue;
+		}
+		const c = code.charAt(i);
+		if (c === ";" || c === ")" || (c === "\n" && !",=".includes(last)))
 			return i;
-		} else if (!/\s/.test(c)) last = c;
+		if (!/\s/.test(c)) last = c;
 	}
 	return code.length;
 }
 
-/** @param {string} code @returns {string[]} */
-const declaredNames = (code) =>
+/** @typedef {{ at: number[], length: number }[]} Mentions */
+
+/** @param {string} code @param {string[]} names @returns {Mentions} */
+function mentionsOf(code, names) {
+	return names.map((n) => {
+		const at = [];
+		for (let i = code.indexOf(n); i !== -1; i = code.indexOf(n, i + 1))
+			at.push(i);
+		return { at, length: n.length };
+	});
+}
+
+/** @param {number} from @param {number} to @param {Mentions | null} mentions */
+const hasMentionIn = (from, to, mentions) =>
+	mentions === null ||
+	mentions.some(({ at, length }) => {
+		let lo = 0;
+		let hi = at.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (entryAt(at, mid, "mention") < from) lo = mid + 1;
+			else hi = mid;
+		}
+		const first = at[lo];
+		return first !== undefined && first + length <= to;
+	});
+
+/**
+ * @param {string} code
+ * @param {Map<number, number>} [closes]
+ * @param {Mentions | null} [only]
+ * @returns {string[]}
+ */
+const declaredNames = (code, closes = bracketCloses(code), only = null) =>
 	[...code.matchAll(DECLARATION)].flatMap((m) => {
 		const at = (m.index ?? 0) + m[0].length;
-		return topLevelArgs(code.slice(at, declarationEnd(code, at))).flatMap(
-			(el) => elementNames(el, false),
+		const end = declarationEnd(code, at, closes);
+		if (!hasMentionIn(at, end, only)) return [];
+		return topLevelArgsIn(code, at, end, closes).flatMap((el) =>
+			elementNames(el, false),
 		);
 	});
 
@@ -349,37 +426,46 @@ const isFunctionHead = (code, start) =>
  *  names: string[] }} ParamGroup
  */
 
-/** @param {string} code @returns {Generator<ParamGroup>} */
-function* paramGroups(code) {
-	const closes = bracketCloses(code);
+/**
+ * @param {string} code
+ * @param {Map<number, number>} [closes]
+ * @param {Mentions | null} [only]
+ * @returns {Generator<ParamGroup>}
+ */
+function* paramGroups(code, closes = bracketCloses(code), only = null) {
 	for (let i = code.indexOf("("); i !== -1; i = code.indexOf("(", i + 1)) {
 		const { word, start } = wordBefore(code, i);
 		if (NOT_PARAMS.has(word)) continue;
-		const close = closes.get(i) ?? closeOf(code, i);
-		const kind = close === -1 ? null : bodyAfter(code, close);
+		const close = closes.get(i);
+		if (close === undefined) continue;
+		const kind = bodyAfter(code, close);
 		if (!kind) continue;
 		const callLike =
 			kind === "typed-body" &&
 			word !== "function" &&
 			!isFunctionHead(code, start);
-		const group = code.slice(i + 1, close - 1);
-		const names = topLevelArgs(group).flatMap((el) =>
-			elementNames(el, callLike),
-		);
+		const names = hasMentionIn(i + 1, close - 1, only)
+			? topLevelArgsIn(code, i + 1, close - 1, closes).flatMap((el) =>
+					elementNames(el, callLike),
+				)
+			: [];
 		yield { open: i, close, word, start, names };
 	}
 }
-
-/** @param {string} code @returns {string[]} */
-const paramNames = (code) => [...paramGroups(code)].flatMap((g) => g.names);
 
 /** @param {string} name */
 const buildAssignedName = (name) => `(?:^|[^\\w$.])${escapeRe(name)}\\s*`;
 
 // #7239
-/** @param {string} code @returns {Set<string>} */
-const boundNames = (code) =>
-	new Set([...declaredNames(code), ...paramNames(code)]);
+/** @param {string} code @param {string[]} names @returns {Set<string>} */
+const boundNames = (code, names) => {
+	const closes = bracketCloses(code);
+	const only = mentionsOf(code, names);
+	return new Set([
+		...declaredNames(code, closes, only),
+		...[...paramGroups(code, closes, only)].flatMap((g) => g.names),
+	]);
+};
 
 /** @param {string} code @param {string} name @param {Set<string>} bound @returns {boolean} */
 function isRebound(code, name, bound) {
@@ -401,16 +487,15 @@ const namedLoads = (code) =>
 	);
 
 /**
- * @param {string} source
+ * @param {string} code
  * @param {string} self
  * @param {TrackedPaths} tracked
  * @param {(p: string) => string} read
  * @returns {Map<string, string>}
  */
-function readImportedConstants(source, self, tracked, read) {
+function readImportedConstants(code, self, tracked, read) {
 	/** @type {Map<string, string>} */
 	const out = new Map();
-	const code = blankComments(source);
 	const loads = namedLoads(code);
 	let rest = code;
 	for (const { at, end, list, spec } of loads) {
@@ -418,12 +503,12 @@ function readImportedConstants(source, self, tracked, read) {
 		const module = resolveImport(self, spec, tracked);
 		if (module === null) continue;
 		for (const { name, local } of bindingsOf(list)) {
-			const lit = exportedLiteral(read(module), name);
+			const lit = readExportedLiteral(read, module, name);
 			if (lit !== null) out.set(local, lit);
 		}
 	}
 	if (out.size === 0) return out;
-	const bound = boundNames(rest);
+	const bound = boundNames(rest, [...out.keys()]);
 	for (const local of out.keys())
 		if (isRebound(rest, local, bound)) out.delete(local);
 	return out;
@@ -2899,7 +2984,12 @@ function shellReadsOf(source, tracked) {
 function fileReadsOf(file, source, tracked, read) {
 	if (!NODE_SCRIPT.test(file)) return shellReadsOf(source, tracked);
 	if (!FILE_READ.test(source)) return [];
-	const consts = readImportedConstants(source, file, tracked, read);
+	const consts = readImportedConstants(
+		blankComments(source),
+		file,
+		tracked,
+		read,
+	);
 	return nodeReadsOf(file, source, tracked, consts);
 }
 
@@ -3006,7 +3096,12 @@ function buildDeriver(tracked, given, ledger) {
 	const scan = (t, { sites: findSites = false } = {}) => {
 		const source = read(t);
 		ledger.warn(untrackedLoads(source, tracked, t));
-		const consts = readImportedConstants(source, t, tracked, read);
+		const consts = readImportedConstants(
+			blankComments(source),
+			t,
+			tracked,
+			read,
+		);
 		/** @type {TestScan} */
 		const ctx = { tracked, read, programReads: programReadsOnce, helperScan };
 		const helpers = helpersOf(t, source, ctx);

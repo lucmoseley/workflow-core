@@ -7,6 +7,7 @@ import {
 	inertSpans,
 	statementEnd,
 	topLevelArgs,
+	topLevelArgsIn,
 } from "./js-lex.js";
 
 describe("closeOf", () => {
@@ -57,6 +58,29 @@ describe("bracketCloses", () => {
 	it("names no close for a bracket never closed", () => {
 		expect(bracketCloses("f(a, (b)").has(1)).toBe(false);
 	});
+
+	it("skips the brackets of an unterminated template, the span the lexer pushes last (#7928)", () => {
+		const text = 'g("(", 1); h(`a ${[(';
+		expect(bracketCloses(text)).toEqual(new Map([[1, 9]]));
+	});
+});
+
+describe("topLevelArgsIn", () => {
+	it("splits a range of the text as topLevelArgs splits that range cut out (#7928)", () => {
+		const text = 'call( a, g(b, c), "d,e", /,/, [f, g], { h: 1 } ) + x, y';
+		const from = text.indexOf("(") + 1;
+		const to = text.indexOf(") +");
+		expect(topLevelArgsIn(text, from, to, bracketCloses(text))).toEqual(
+			topLevelArgs(text.slice(from, to)),
+		);
+	});
+
+	it("keeps a bracket closing past the range's end, and what follows it, in the last argument, as topLevelArgs keeps an unclosed one", () => {
+		const text = "a, (b, c)";
+		expect(topLevelArgsIn(text, 0, 5, bracketCloses(text))).toEqual(
+			topLevelArgs(text.slice(0, 5)),
+		);
+	});
 });
 
 describe("topLevelArgs", () => {
@@ -97,5 +121,20 @@ describe("inertSpans", () => {
 		expect(
 			inertSpans(text).map(([first, last]) => text.slice(first, last + 1)),
 		).toEqual(["/a/g", `\`\${"b"}\``, "// c"]);
+	});
+
+	it("keeps a text in use through more scans than the cache holds, evicting the oldest instead (#7928)", () => {
+		// guess, #7928: past twice the 256 scans the cache keeps
+		const Scans = 600;
+		// guess, #7928: well inside the 256 scans the cache keeps
+		const TouchEvery = 100;
+		const text = 'kept("a", /b/);';
+		const spans = inertSpans(text);
+		for (let i = 0; i < Scans; i++) {
+			inertSpans(`other${i}("x");`);
+			// #7928
+			if (i % TouchEvery === 0) expect(inertSpans(text)).toBe(spans);
+		}
+		expect(inertSpans(text)).toBe(spans);
 	});
 });

@@ -8,20 +8,30 @@ const SCANS_KEPT = 256;
 
 /** @type {Map<string, Inert>} */
 const inertByText = new Map();
+let lastText = "";
+/** @type {Inert | null} */
+let lastInert = null;
 
 /**
  * @param {string} text
  * @returns {Inert}
  */
 function inertOf(text) {
+	if (lastInert !== null && text === lastText) return lastInert;
 	let inert = inertByText.get(text);
-	if (!inert) {
-		if (inertByText.size >= SCANS_KEPT) inertByText.clear();
+	if (inert) inertByText.delete(text);
+	else {
+		if (inertByText.size >= SCANS_KEPT) {
+			const oldest = inertByText.keys().next();
+			if (!oldest.done) inertByText.delete(oldest.value);
+		}
 		/** @type {[number, number][]} */
 		const spans = scanJs(text).inert.map(([start, end]) => [start, end - 1]);
 		inert = { spans, lasts: new Map(spans) };
-		inertByText.set(text, inert);
 	}
+	inertByText.set(text, inert);
+	lastText = text;
+	lastInert = inert;
 	return inert;
 }
 
@@ -81,15 +91,24 @@ function bracketCloses(text) {
 	const closes = new Map();
 	/** @type {number[]} */
 	const open = [];
-	for (let i = 0; i < text.length; i++) {
-		const c = text.charAt(i);
-		if (tokenEnd(text, i) !== i) i = tokenEnd(text, i);
-		else if ("([{".includes(c)) open.push(i);
-		else if (")]}".includes(c)) {
-			const at = open.pop();
-			if (at !== undefined) closes.set(at, i + 1);
+	/** @param {number} from @param {number} to */
+	const scan = (from, to) => {
+		for (let i = from; i < to; i++) {
+			const c = text.charAt(i);
+			if ("([{".includes(c)) open.push(i);
+			else if (")]}".includes(c)) {
+				const at = open.pop();
+				if (at !== undefined) closes.set(at, i + 1);
+			}
 		}
+	};
+	let at = 0;
+	for (const [first, last] of inertOf(text).spans) {
+		if (first < at || first === last) continue;
+		scan(at, first);
+		at = last + 1;
 	}
+	scan(at, text.length);
 	return closes;
 }
 
@@ -113,6 +132,33 @@ function topLevelArgs(inner) {
 		}
 	}
 	const last = inner.slice(at).trim();
+	if (last) out.push(last);
+	return out;
+}
+
+/**
+ * @param {string} text
+ * @param {number} from
+ * @param {number} to
+ * @param {Map<number, number>} closes
+ * @returns {string[]}
+ */
+function topLevelArgsIn(text, from, to, closes) {
+	const out = [];
+	let at = from;
+	for (let i = from; i < to; i++) {
+		const c = text.charAt(i);
+		if ("([{".includes(c)) {
+			const end = closes.get(i);
+			if (end === undefined || end > to) break;
+			i = end - 1;
+		} else if (tokenEnd(text, i) !== i) i = tokenEnd(text, i);
+		else if (c === ",") {
+			out.push(text.slice(at, i).trim());
+			at = i + 1;
+		}
+	}
+	const last = text.slice(at, to).trim();
 	if (last) out.push(last);
 	return out;
 }
@@ -147,8 +193,11 @@ function inertSpans(text) {
 
 module.exports = {
 	closeOf,
+	isInsideInert,
+	tokenEnd,
 	bracketCloses,
 	inertSpans,
 	statementEnd,
 	topLevelArgs,
+	topLevelArgsIn,
 };
