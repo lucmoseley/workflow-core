@@ -111,10 +111,11 @@ const GITHUB_PAGE_MAX = 100;
  * @typedef {(c: Commit) => FileChange[] | string} ReadFiles
  * @typedef {(sha: string, lit: string, fold: boolean) =>
  *   boolean | {unread: string}} SourceHolds
+ * @typedef {(sha: string, ms: number) => string | null | {unread: string}} TipAt
  * @typedef {{fix: Commit, testOnly: boolean, inTrailer: boolean}} FixFound
  * @typedef {Tracker & {main: string | null, commits: Commit[] | string,
  *   readFiles: ReadFiles, readPathsKind: ReadPathsKind,
- *   sourceHolds: SourceHolds}} Repo
+ *   sourceHolds: SourceHolds, tipAt: TipAt}} Repo
  * @typedef {{commits: Commit[], tracker: string,
  *   readPathsKind: ReadPathsKind}} MainRead
  * @typedef {import("./gh").GhRun} GhRun
@@ -273,6 +274,31 @@ function asFileChange(line) {
 }
 
 /**
+ * @param {string} what
+ * @param {string} root
+ * @param {{stderr?: unknown, error?: unknown}} r
+ */
+const gitFailed = (what, root, r) =>
+	`${what} in ${root} failed: ${String(r.stderr ?? r.error ?? "").trim()}`;
+
+/**
+ * #7830
+ * @param {string} root
+ * @returns {TipAt}
+ */
+const buildTipAt = (root) => (sha, ms) => {
+	const r = spawnGitSync(
+		["rev-list", "-1", "--first-parent", `--before=${iso(ms)}`, sha],
+		{ cwd: root, encoding: "utf8" },
+	);
+	if (r.status !== 0)
+		return {
+			unread: gitFailed(`git rev-list from ${sha.slice(0, 9)}`, root, r),
+		};
+	return String(r.stdout ?? "").trim() || null;
+};
+
+/**
  * @param {Reader} reader
  * @param {string} codeRepo
  * @param {string[]} failures
@@ -319,6 +345,10 @@ const pathsKindFrom = (readFiles) => (c) => {
 const patchLines = (patch, side) =>
 	patch.split("\n").filter((l) => l.startsWith(side));
 
+/** @param {Signature} sig */
+const foldsCase = (sig) =>
+	sig.kind === "regex" && (sig.flags ?? "").includes("i");
+
 /**
  * #7812
  * @param {Signature} sig
@@ -327,7 +357,7 @@ const patchLines = (patch, side) =>
  * @returns {string | null | {unread: string}}
  */
 function rewordedBy(sig, files, sourceHolds) {
-	const fold = sig.kind === "regex" && (sig.flags ?? "").includes("i");
+	const fold = foldsCase(sig);
 	const has = (/** @type {string} */ text, /** @type {string} */ lit) =>
 		fold ? text.toLowerCase().includes(lit.toLowerCase()) : text.includes(lit);
 	for (const lit of requiredLiterals(sig)) {
@@ -354,7 +384,7 @@ const buildSourceHolds = (root) => (sha, lit, fold) => {
 	);
 	if (r.status !== 0 && r.status !== 1)
 		return {
-			unread: `git grep at ${sha.slice(0, 9)} in ${root} failed: ${String(r.stderr ?? r.error ?? "").trim()}`,
+			unread: gitFailed(`git grep at ${sha.slice(0, 9)}`, root, r),
 		};
 	return String(r.stdout ?? "")
 		.split("\n")
@@ -850,7 +880,7 @@ function judge({ observed, expected, harm, extendedBefore }) {
 }
 
 /**
- * @typedef {{f: Finding, fix: Commit, shipping: Shipping | null,
+ * @typedef {{f: Finding, fix: Commit, repo: Repo, shipping: Shipping | null,
  *   guardrails: Guardrails}} Reading
  * @typedef {{issues: Map<string, ReturnType<typeof readFindingIssue>>,
  *   repos: Map<string, Repo>, bugs: Map<string, IssueRow[] | string>,
@@ -1113,6 +1143,16 @@ function readShipping(repo, fix, readRelease, failures) {
 }
 
 /**
+ * @param {string} ref
+ * @param {{unread: string}} read
+ * @param {string[]} failures
+ */
+function noteUnread(ref, { unread }, failures) {
+	failures.push(`${ref}: ${unread}`);
+	return unread;
+}
+
+/**
  * @param {Finding} f
  * @param {{repo: Repo, fix: Commit, failures: string[]}} at
  * @returns {string | null}
@@ -1125,10 +1165,7 @@ function rewordingHold(f, { repo, fix, failures }) {
 		repo.sourceHolds(fix.sha, lit, fold),
 	);
 	if (lost === null) return null;
-	if (typeof lost === "object") {
-		failures.push(`${f.ref}: ${lost.unread}`);
-		return lost.unread;
-	}
+	if (typeof lost === "object") return noteUnread(f.ref, lost, failures);
 	return `its fix removed ${JSON.stringify(lost)}, text the signature needs, so no window after it can match: re-sign it on wording the fix kept (log-late-signature.js --resign)`;
 }
 
@@ -1172,6 +1209,7 @@ function stageFinding(
 	return {
 		f,
 		fix,
+		repo,
 		shipping,
 		guardrails: { reverts: revertsOf(commits, fix), followOns },
 	};
@@ -1179,6 +1217,45 @@ function stageFinding(
 
 const baselineFrom = (/** @type {number} */ filedAt) =>
 	filedAt - (TRIGGER_DAYS + BASELINE_WEEKS * 7) * DAY_MS;
+
+/**
+ * #7830
+ * @param {Reading} r
+ * @returns {string | null | {unread: string}}
+ */
+function postdatedLiteral({ f, fix, repo }) {
+	const lits = requiredLiterals(f.signature);
+	if (lits.length === 0) return null;
+	const tip = repo.tipAt(fix.sha, baselineFrom(f.filedAt));
+	if (tip !== null && typeof tip === "object") return tip;
+	const fold = foldsCase(f.signature);
+	const holds = (
+		/** @type {string | null} */ sha,
+		/** @type {string} */ lit,
+	) => (sha === null ? false : repo.sourceHolds(sha, lit, fold));
+	for (const lit of lits) {
+		const now = holds(fix.sha, lit);
+		if (now !== true) {
+			if (now === false) continue;
+			return now;
+		}
+		const then = holds(tip, lit);
+		if (then !== true) return then === false ? lit : then;
+	}
+	return null;
+}
+
+/**
+ * @param {Reading} r
+ * @param {string[]} failures
+ * @returns {string | null}
+ */
+function unmeasurableBaseline(r, failures) {
+	const lit = postdatedLiteral(r);
+	if (lit === null) return null;
+	if (typeof lit === "object") return noteUnread(r.f.ref, lit, failures);
+	return `baseline unmeasurable: ${JSON.stringify(lit)}, text the signature needs, was not on main when its window opened ${iso(baselineFrom(r.f.filedAt))}, so its 0 is by construction: read this outcome by hand`;
+}
 
 /**
  * @param {Array<{sig: Signature, ref?: Ref, filedAt: number}>} requests
@@ -1282,14 +1359,12 @@ const NO_COUNTS = { base: null, take: [], hits: null };
 /**
  * @param {Reading} r
  * @param {{base: Baseline | null, take: Session[], hits: number[] | null}} c
- * @param {{extended: Set<string>, nowMs: number, failures: string[]}} at
+ * @param {{extended: Set<string>, nowMs: number,
+ *   transcriptFailures: string[], reviewFailures: string[]}} at
  * @returns {Outcome}
  */
-function buildOutcome(
-	{ f, fix, shipping, guardrails },
-	{ base, take, hits },
-	at,
-) {
+function buildOutcome(r, { base, take, hits }, at) {
+	const { f, fix, shipping, guardrails } = r;
 	const fixed = {
 		fixSha: fix.sha,
 		fixAt: iso(fix.at),
@@ -1299,12 +1374,16 @@ function buildOutcome(
 		},
 		guardrails,
 	};
-	if (at.failures.length > 0 || !base || !hits)
+	if (at.transcriptFailures.length > 0 || !base || !hits)
 		return waiting(
 			f,
-			`withheld: transcripts unread (${at.failures.join("; ")})`,
+			`withheld: transcripts unread (${at.transcriptFailures.join("; ")})`,
 			{ ...fixed, baseline: base },
 		);
+	const unmeasurable =
+		base.count === 0 ? unmeasurableBaseline(r, at.reviewFailures) : null;
+	if (unmeasurable)
+		return waiting(f, unmeasurable, { ...fixed, baseline: base });
 	const observed = hits.reduce((a, b) => a + b, 0);
 	const expected = rateOf(base) * take.length;
 	const extendedBefore = at.extended.has(f.ref);
@@ -1358,7 +1437,8 @@ function readOutcomes(findings, at) {
 			? buildOutcome(s, counts[reading.indexOf(s)] ?? NO_COUNTS, {
 					extended: at.extended,
 					nowMs: at.nowMs,
-					failures: transcriptFailures,
+					transcriptFailures,
+					reviewFailures: at.failures,
 				})
 			: s,
 	);
@@ -1969,6 +2049,7 @@ function review({ root, seats, nowMs, tracker, run }) {
 			readFiles,
 			readPathsKind: pathsKindFrom(readFiles),
 			sourceHolds: buildSourceHolds(tracked.root),
+			tipAt: buildTipAt(tracked.root),
 		};
 		return { repo, ...issueLists };
 	});
