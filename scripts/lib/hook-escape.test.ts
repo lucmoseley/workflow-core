@@ -190,6 +190,12 @@ describe("an escape bash runs from a quote or eval's text is refused (#6785)", (
 		expect(denial(command)).toContain(FRAMING);
 	});
 
+	it("an escape in a script behind an unknown command word (#7833)", () => {
+		expect(
+			denial(`"$(pick)" bash -c 'WFC_ALLOW_BRANCH=1 git commit -m x'`),
+		).toContain(FRAMING);
+	});
+
 	it.each(["X=WFC_ALLOW_BRANCH=1; eval 'export $X'"])(
 		"%s, eval text reading the outer shell's variables (#6828)",
 		(command) => {
