@@ -42,6 +42,9 @@ delete process.env.WFC_PASS_STORE_CACHED;
 /* #7658 */
 delete process.env.WFC_INFLIGHT_FILE;
 
+/* #7975 */
+delete process.env.WFC_RED_SUMMARY_FILE;
+
 process.env.WFC_GATE_JUDGE = "off";
 
 process.env.WFC_GATE_CITED = "off";

@@ -61,6 +61,11 @@ const {
 const { partKindOfRoute } = require("./lib/part-suite-peak.js");
 const { readOwnPaths, readOwnWork } = require("./lib/own-work.js");
 const { readFailingOnly } = require("./lib/failing-only.mts");
+const {
+	RED_SUMMARY_ENV,
+	clearRedSummary,
+	printRedSummary,
+} = require("./lib/red-summary.mts");
 const idSeam = require("./lib/session-id.js");
 const {
 	admissionOf,
@@ -436,10 +441,11 @@ function finishAllCached(looked, { root, launch, out, session, execFn }) {
 	return 0;
 }
 
-/** @param {{ inflightFile: string, timingsFile: string, plan: Plan|null, launch: LauncherLaunch, base: string|null, cached: Record<string, string>|null, startMark: bigint|null, tmpRoot: string|null, memoryFile: string }} run */
+/** @param {{ inflightFile: string, timingsFile: string, redSummaryFile: string, plan: Plan|null, launch: LauncherLaunch, base: string|null, cached: Record<string, string>|null, startMark: bigint|null, tmpRoot: string|null, memoryFile: string }} run */
 function vitestEnv({
 	inflightFile,
 	timingsFile,
+	redSummaryFile,
 	plan,
 	launch,
 	base,
@@ -460,6 +466,7 @@ function vitestEnv({
 		[inflight.INFLIGHT_ENV]: inflightFile,
 		[OWNER_ENV]: String(process.pid),
 		[timings.TIMINGS_ENV]: timingsFile,
+		[RED_SUMMARY_ENV]: redSummaryFile,
 		...launchEnv({
 			...launch,
 			admissible: plan?.admissible === true,
@@ -608,7 +615,7 @@ function spawnFault(bin, error, depsRoot) {
 
 /**
  * @param {string[]} argv
- * @param {{ spawnFn?: SpawnVitest, root?: string, fs?: WrapperFs, bin?: string, stall?: number, ceiling?: number, inflightFile?: string, timingsFile?: string,
+ * @param {{ spawnFn?: SpawnVitest, root?: string, fs?: WrapperFs, bin?: string, stall?: number, ceiling?: number, inflightFile?: string, timingsFile?: string, redSummaryFile?: string,
  *    expand?: typeof expandChanged, out?: { write: (s: string) => unknown },
  *    execFn?: ExecFn, loadEdges?: () => Record<string, string[]>, probeConfig?: string, err?: { write: (s: string) => unknown },
  *    launch?: LauncherLaunch, onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, emptyOnly?: boolean,
@@ -630,6 +637,7 @@ function runOnce(
 		ceiling = ceilingMs(),
 		inflightFile = path.join(os.tmpdir(), `wfc-inflight-${process.pid}.json`),
 		timingsFile = path.join(os.tmpdir(), `wfc-timings-${process.pid}.json`),
+		redSummaryFile = path.join(os.tmpdir(), `wfc-red-${process.pid}.json`),
 		expand = expandChanged,
 		out = process.stdout,
 		launch = {},
@@ -705,6 +713,7 @@ function runOnce(
 		out.write(looked.banner);
 		stream?.write(looked.banner);
 	}
+	const savedLog = () => (stream ? file : null);
 	const cachedFile = path.join(os.tmpdir(), `wfc-cached-${process.pid}.json`);
 	const cached = writeCachedHandoff(looked.cached, cachedFile);
 	stream?.on("error", (error) => {
@@ -717,6 +726,7 @@ function runOnce(
 	const startedAt = new Date();
 	const startedAtMono = performance.now();
 	timings.clear(timingsFile, err);
+	clearRedSummary(redSummaryFile);
 	const dropCached = () => {
 		if (cached) fs.rmSync(cachedFile, { force: true });
 	};
@@ -743,6 +753,7 @@ function runOnce(
 		const env = vitestEnv({
 			inflightFile,
 			timingsFile,
+			redSummaryFile,
 			plan,
 			launch: weighed,
 			base: readRunBase(weighed, plan, root, expandOptions.execFn),
@@ -927,6 +938,7 @@ function runOnce(
 				stream?.write(`${report}\n`);
 			}
 			const finish = () => {
+				printRedSummary(redSummaryFile, savedLog());
 				if (stream) {
 					// #7658
 					process.stdout.write(`TEST LOG: ${file}\n`);

@@ -4,6 +4,12 @@ import { sample as sampleCpu } from "./lib/cpu-sample.js";
 import { relativeUnder } from "./lib/is-under.mts";
 import { foldCached, readCachedHandoff } from "./lib/pass-store.js";
 import {
+	collectRed,
+	RED_SUMMARY_ENV,
+	type RedModule,
+	saveRedSummary,
+} from "./lib/red-summary.mts";
+import {
 	buildLaunchScope,
 	fillRunReport,
 	readLaunch,
@@ -232,6 +238,7 @@ export default class TestPassReporter {
 		});
 
 		this.handFiles(testModules as TestModuleLike[], unhandledErrors, reason);
+		this.handRedSummary(testModules as RedModule[], unhandledErrors);
 
 		if (testModules.length === 0) {
 			try {
@@ -296,6 +303,27 @@ export default class TestPassReporter {
 			},
 			cached,
 		);
+	}
+
+	private handRedSummary(
+		testModules: RedModule[],
+		unhandledErrors: readonly unknown[],
+	) {
+		const root = this.vitest?.config?.root;
+		const rel = (file: string) =>
+			root ? path.relative(root, file).split(path.sep).join("/") : file;
+		try {
+			saveRedSummary(
+				process.env[RED_SUMMARY_ENV],
+				collectRed(testModules, unhandledErrors, rel),
+			);
+		} catch (error) {
+			ignoreFailure(() =>
+				process.stdout.write(
+					`FAIL SUMMARY UNWRITTEN (#7975) — this red run ends without its short summary; read the failures above: ${error}\n`,
+				),
+			);
+		}
 	}
 
 	private handFiles(

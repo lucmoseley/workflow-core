@@ -9,6 +9,7 @@ import { isFullRunArgv, launchRoute } from "./lib/launch-route.js";
 import { noop } from "./lib/noop.js";
 import { present } from "./lib/present-testkit.ts";
 import { writeEnviron } from "./lib/proc-fake.ts";
+import { RED_SUMMARY_ENV, saveRedSummary } from "./lib/red-summary.mts";
 import {
 	childEnv,
 	type Expand,
@@ -204,6 +205,38 @@ describe("the tee", () => {
 				stdout.mock.calls.map((c) => String(c[0])).join(""),
 			)?.[1];
 			expect(shown && path.isAbsolute(shown)).toBe(true);
+		} finally {
+			stdout.mockRestore();
+		}
+	});
+
+	it("ends a red run with its failure summary, then the TEST LOG line, so a tail keeps both (#7975)", async () => {
+		const { spawnFn: child } = spawnReturning({
+			stdoutChunks: ["vitest's own report\n"],
+			code: 1,
+		});
+		const spawnFn: typeof child = (...args) => {
+			saveRedSummary(args[2].env[RED_SUMMARY_ENV], {
+				failed: 1,
+				tests: 2,
+				entries: [{ where: "a.test.ts > adds", message: "AssertionError" }],
+			});
+			return child(...args);
+		};
+		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+		try {
+			await main(WHOLE, { spawnFn, root: repo(), fs: fakeFs() });
+			const lines = stdout.mock.calls
+				.map((c) => String(c[0]))
+				.join("")
+				.trimEnd()
+				.split("\n");
+			const log = lines.at(-1)?.replace(/^TEST LOG: /, "");
+			expect(lines.slice(-3, -1)).toEqual([
+				`RED FAIL SUMMARY (#7975): 1 of 2 tests failed; full output: ${log}`,
+				"RED FAIL a.test.ts > adds — AssertionError",
+			]);
+			expect(path.isAbsolute(log ?? "")).toBe(true);
 		} finally {
 			stdout.mockRestore();
 		}
