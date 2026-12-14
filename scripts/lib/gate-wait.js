@@ -439,12 +439,13 @@ function waitForGate({
 	};
 	/** @param {WaitExitReason} reason @param {WaitOutcome} outcome @param {HeldLimb} [limb] */
 	const exit = (reason, outcome, limb) => {
+		const heldS = trace.heldSecs(secs());
 		const heldBy = presentFields({
 			limb,
 			climbMb: climbHeldMb,
-			peerS: peerHeldS(),
-			sessionCapS: capHeldS(),
-			heldS: trace.heldSecs(secs()),
+			peerS: heldS.peer,
+			sessionCapS: heldS["session-cap"],
+			heldS,
 			windowsReleased: windowsReleased || undefined,
 			admission: heard,
 		});

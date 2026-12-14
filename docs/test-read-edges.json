@@ -73896,7 +73896,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/run-seat.js": [
+		"scripts/lib/run-origin.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -73919,7 +73919,7 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
 			"scripts/lib/refill-code.test.ts",
-			"scripts/lib/run-seat.test.ts",
+			"scripts/lib/run-origin.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
@@ -73935,7 +73935,7 @@
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
-		"scripts/lib/run-seat.test.ts": [
+		"scripts/lib/run-origin.test.ts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",

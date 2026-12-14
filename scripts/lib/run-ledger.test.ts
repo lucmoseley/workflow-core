@@ -10,7 +10,6 @@ import {
 	readRunMemory,
 	startSampler,
 } from "./run-memory.js";
-import { SEAT_ENV } from "./run-seat.js";
 import {
 	markerFrom,
 	readMarkers,
@@ -116,14 +115,14 @@ describe("the ledger beside the marker stores (#2824)", () => {
 				memory: null,
 				checkout: null,
 				bashTask: null,
-				background: null,
+				bashBackground: null,
 				repo: path.basename(root),
 			},
 			expect.objectContaining({ verdict: "red", session: null }),
 		]);
 	});
 
-	it("carries the checkout and background its launch pinned (#7979)", () => {
+	it("carries the checkout and Bash background its launch pinned (#7979)", () => {
 		const config = sandbox();
 		const project = path.join(config, "projects", "-home-u-repo");
 		fs.mkdirSync(project, { recursive: true });
@@ -133,7 +132,7 @@ describe("the ledger beside the marker stores (#2824)", () => {
 		);
 		vi.stubEnv("CLAUDE_CONFIG_DIR", config);
 		vi.stubEnv(
-			SEAT_ENV,
+			"WFC_RUN_ORIGIN",
 			JSON.stringify({
 				checkout: "linked",
 				task: { project: "-home-u-repo", session: "s-1", id: "b0aqnpbcq" },
@@ -143,13 +142,16 @@ describe("the ledger beside the marker stores (#2824)", () => {
 		expect(lineFor({})).toMatchObject({
 			checkout: "linked",
 			bashTask: "b0aqnpbcq",
-			background: "moved",
+			bashBackground: "moved",
 		});
-		vi.stubEnv(SEAT_ENV, JSON.stringify({ checkout: "main", task: null }));
+		vi.stubEnv(
+			"WFC_RUN_ORIGIN",
+			JSON.stringify({ checkout: "main", task: null }),
+		);
 		expect(lineFor({})).toMatchObject({
 			checkout: "main",
 			bashTask: null,
-			background: null,
+			bashBackground: null,
 		});
 	});
 
