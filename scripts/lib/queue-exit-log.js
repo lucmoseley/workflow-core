@@ -1,5 +1,5 @@
 /** @typedef {"opened"|"left"|"timeout"|"refused"|"killed"} QueueExitReason */
-/** @typedef {"count"|"memory"|"windows"|"peer"|"turn"|"session-cap"} HeldLimb */
+/** @typedef {"count"|"memory"|"windows"|"peer"|"turn"|"session-cap"|"load"} HeldLimb */
 
 const fs = require("node:fs");
 const path = require("node:path");

@@ -3,6 +3,7 @@ const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { gitRead } = require("./dirty-tree.js");
 const { ignoreFailure } = require("./caught.js");
+const { originFields } = require("./run-origin.mts");
 
 const RUN_LEDGER = ".test-runs.jsonl";
 // guess, #2824
@@ -102,9 +103,9 @@ const scopeFields = (scope) => ({
 
 /**
  * @param {RunRow} m
- * @param {{ green: boolean, root: string }} where
+ * @param {{ green: boolean, root: string, origin: import("./run-origin.mts").OriginFields }} where
  */
-function buildLedgerLine(m, { green, root }) {
+function buildLedgerLine(m, { green, root, origin }) {
 	const kind = kindOf(m);
 	const fullCause =
 		kind === "full" || kind === "lander" ? fullCauseOf(m) : null;
@@ -125,6 +126,7 @@ function buildLedgerLine(m, { green, root }) {
 		cachedFiles: Array.isArray(m.cached) ? m.cached.length : null,
 		memory: m.memory ?? null,
 		...(m.admission ? { admission: m.admission } : {}),
+		...origin,
 		repo: path.basename(root),
 	};
 }
@@ -135,7 +137,11 @@ function appendLedgerLine(root, marker, green) {
 	ignoreFailure(() =>
 		appendRetained(
 			path.join(markersDir(root), RUN_LEDGER),
-			buildLedgerLine(marker, { green, root }),
+			buildLedgerLine(marker, {
+				green,
+				root,
+				origin: originFields(),
+			}),
 			RETAIN_MS,
 		),
 	);
