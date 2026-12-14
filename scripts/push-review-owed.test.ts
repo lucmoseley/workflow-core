@@ -21,7 +21,7 @@ const {
 	commitFile,
 	commitUnwritten,
 	recordLedgerHead,
-	marker,
+	writeMarker,
 	recordWrite,
 	declareArea,
 	declareRls,
@@ -48,7 +48,7 @@ describe("what the adapter answers (#1163)", () => {
 
 	it("is silent where a valid marker covers the session's start point", () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
-		marker(`base=${f.base}\nfindings=3\n`);
+		writeMarker(`base=${f.base}\nfindings=3\n`);
 		expect(owed()).toBeNull();
 	});
 
@@ -60,7 +60,7 @@ describe("what the adapter answers (#1163)", () => {
 		],
 	])("quotes the validator's fault on marker %j", (body, fault) => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
-		marker(body.replace("BASE", f.base));
+		writeMarker(body.replace("BASE", f.base));
 		expect(owed()?.passFault).toContain(fault);
 	});
 
@@ -158,7 +158,7 @@ describe("what the adapter answers (#1163)", () => {
 		(_, lines, fault) => {
 			declareRls();
 			commitBy("supabase/migrations/001_rls.sql", "create policy p on t;\n");
-			marker(`base=${f.base}\nfindings=2\n${lines}`);
+			writeMarker(`base=${f.base}\nfindings=2\n${lines}`);
 			expect(owed()?.passFault).toContain(fault);
 		},
 	);
@@ -171,7 +171,7 @@ describe("what the adapter answers (#1163)", () => {
 		(lines) => {
 			declareRls();
 			commitBy("supabase/migrations/001_rls.sql", "create policy p on t;\n");
-			marker(`base=${f.base}\nfindings=2\n${lines}`);
+			writeMarker(`base=${f.base}\nfindings=2\n${lines}`);
 			expect(owed()).toBeNull();
 		},
 	);
@@ -180,7 +180,7 @@ describe("what the adapter answers (#1163)", () => {
 		const rel = "supabase/migrations/001_rls.sql";
 		declareRls(f.worktree);
 		commitBy(rel, "create policy p on t;\n", ME, f.worktree);
-		marker(`base=${f.base}\nfindings=2\ntier=standard\nareas=RLS\n`);
+		writeMarker(`base=${f.base}\nfindings=2\ntier=standard\nareas=RLS\n`);
 		const o = owed(f.worktree);
 		expect(o?.files).toBe(rel);
 		expect(o?.tier).toBe("escalated");
@@ -212,7 +212,7 @@ describe("what the adapter answers (#1163)", () => {
 			commitBy("scripts/theirs.ts", code(1), "parallel-session", tree());
 			const reviewed = git(tree(), "rev-parse", "HEAD").trim();
 			commitBy("scripts/mine.ts", code(PAST_FLOOR), ME, tree());
-			marker(`base=${reviewed}\nfindings=1\n`);
+			writeMarker(`base=${reviewed}\nfindings=1\n`);
 			const fault = owed(tree())?.passFault;
 			expect(fault).toContain(
 				"its base= is ahead of this session's start point and it has no paths= line",
@@ -226,7 +226,7 @@ describe("what the adapter answers (#1163)", () => {
 		commitBy("scripts/theirs.ts", code(1), "parallel-session");
 		const reviewed = git(f.shared, "rev-parse", "HEAD").trim();
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
-		marker(`base=${reviewed}\nfindings=1\npaths=scripts/mine.ts\n`);
+		writeMarker(`base=${reviewed}\nfindings=1\npaths=scripts/mine.ts\n`);
 		expect(owed()).toBeNull();
 	});
 
@@ -236,7 +236,7 @@ describe("what the adapter answers (#1163)", () => {
 		const reviewed = git(f.shared, "rev-parse", "HEAD").trim();
 		commitBy("scripts/shared.ts", code(PAST_FLOOR));
 		recordLedgerHead(ME);
-		marker(`base=${reviewed}\nfindings=1\npaths=scripts/shared.ts\n`);
+		writeMarker(`base=${reviewed}\nfindings=1\npaths=scripts/shared.ts\n`);
 		expect(owed()).toBeNull();
 	});
 
@@ -246,7 +246,7 @@ describe("what the adapter answers (#1163)", () => {
 		recordWrite("scripts/shared.ts");
 		const reviewed = git(f.shared, "rev-parse", "HEAD").trim();
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
-		marker(`base=${reviewed}\nfindings=1\npaths=scripts/mine.ts\n`);
+		writeMarker(`base=${reviewed}\nfindings=1\npaths=scripts/mine.ts\n`);
 		expect(owed()).toBeNull();
 	});
 
@@ -254,7 +254,7 @@ describe("what the adapter answers (#1163)", () => {
 		commitBy("scripts/shared.ts", code(1));
 		const reviewed = git(f.shared, "rev-parse", "HEAD").trim();
 		commitBy("scripts/shared.ts", code(PAST_FLOOR));
-		marker(`base=${reviewed}\nfindings=1\npaths=scripts/shared.ts\n`);
+		writeMarker(`base=${reviewed}\nfindings=1\npaths=scripts/shared.ts\n`);
 		expect(owed()).toBeNull();
 	});
 
@@ -273,7 +273,7 @@ describe("what the adapter answers (#1163)", () => {
 			if (rebased) git(f.shared, "cherry-pick", before);
 			const reviewed = git(f.shared, "rev-parse", "HEAD").trim();
 			commitBy("scripts/shared.ts", code(PAST_FLOOR));
-			marker(`base=${reviewed}\nfindings=1\npaths=scripts/shared.ts\n`);
+			writeMarker(`base=${reviewed}\nfindings=1\npaths=scripts/shared.ts\n`);
 			expect(owed()?.passFault).toContain(
 				"its base= is ahead of this session's start point, so it covered less than the session changed",
 			);
@@ -308,7 +308,7 @@ describe("what the adapter answers (#1163)", () => {
 			git(f.shared, "merge", "-q", "--no-ff", "-m", "merge main", start);
 			recordLedgerHead(ME);
 			commitBy("scripts/mine.ts", code(PAST_FLOOR));
-			marker(`base=${tip}\nfindings=1\npaths=scripts/mine.ts\n`);
+			writeMarker(`base=${tip}\nfindings=1\npaths=scripts/mine.ts\n`);
 			const o = owed();
 			if (fault === null) expect(o).toBeNull();
 			else expect(o?.passFault).toContain(fault);
@@ -318,7 +318,7 @@ describe("what the adapter answers (#1163)", () => {
 	it("rejects a worktree's first-commit marker at the start point with tree= and no paths=, naming the missing paths= line", () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR), ME, f.worktree);
 		const tree = git(f.worktree, "rev-parse", "HEAD^{tree}").trim();
-		marker(`base=${f.base}\nfindings=0\ntree=${tree}\n`);
+		writeMarker(`base=${f.base}\nfindings=0\ntree=${tree}\n`);
 		const fault = owed(f.worktree)?.passFault;
 		expect(fault).toContain("it has a tree= line and no paths= line");
 		expect(fault).toContain("names every path its diff named in paths=");
@@ -326,7 +326,7 @@ describe("what the adapter answers (#1163)", () => {
 
 	it("is silent on a marker at the start point with neither tree= nor paths=, a whole-session review", () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR), ME, f.worktree);
-		marker(`base=${f.base}\nfindings=0\n`);
+		writeMarker(`base=${f.base}\nfindings=0\n`);
 		expect(owed(f.worktree)).toBeNull();
 	});
 
@@ -440,7 +440,7 @@ describe("a review in flight (#6220)", () => {
 				const file = inFlight(ME, nowS());
 				const past = new Date(Date.now() - 60_000);
 				fs.utimesSync(file, past, past);
-				marker("base=main\nfindings=1\n");
+				writeMarker("base=main\nfindings=1\n");
 			},
 		],
 	])("warns as before %s", (_, make) => {

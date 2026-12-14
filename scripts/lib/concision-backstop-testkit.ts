@@ -56,7 +56,7 @@ const arbiter = (args: string[], e: NodeJS.ProcessEnv, cwd?: string) => {
 export const record = (rel: string, sid: string, cwd?: string) =>
 	arbiter(["record", rel, sid], buildEnv(), cwd);
 
-export const ledgerHeadOf = (sid: string) =>
+export const recordLedgerHeadOf = (sid: string) =>
 	recordLedgerHead(repo, { ...buildEnv(), CLAUDE_CODE_SESSION_ID: sid });
 
 export const write = (rel: string, body: string) => {
