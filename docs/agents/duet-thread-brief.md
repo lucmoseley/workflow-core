@@ -18,10 +18,9 @@ You are a Claude Duet thread session working one build ticket in `lucmoseley/wor
 3. Run `gitleaks version`. If it is missing or older than 8.19, run `go install github.com/zricethezav/gitleaks/v8@latest` and put `$(go env GOPATH)/bin` first on `PATH`. The release download is blocked here, and apt's gitleaks is too old for the pre-commit hook.
 4. Make a worktree, `git worktree add ../wt-<n> -b queue/duet-<n> origin/main`, and do all the work in `../wt-<n>`.
 5. Make the change the ticket asks for, with a test that fails before the change and passes after it. Keep it as small as the ticket allows. Where the ticket leaves a choice open, take the option that changes the fewest other behaviours, and name the choice in the report.
-6. Run your touched tests in one call, `npm test -- <test file> [<test file>…]`, then `npm run typecheck`. Do not run the whole suite.
-7. Commit with a one-line imperative subject ending ` (#<n>)`. Let the pre-commit and commit-msg hooks run; never pass `--no-verify`. If a hook refuses, fix what it names; if you cannot, put its full output in the report and stop without pushing.
-8. Push: `git push origin queue/duet-<n>`. Let the pre-push hook run.
-9. End your session with the report below as your final message. Push no report file.
+6. Commit with a one-line imperative subject ending ` (#<n>)`. Let the pre-commit and commit-msg hooks run; never pass `--no-verify`. If a hook refuses, fix what it names; if you cannot, put its full output in the report and stop without pushing.
+7. Push: `git push origin queue/duet-<n>`. Let the pre-push hook run.
+8. End your session with the report below as your final message. Push no report file.
 
 ## The report (your final message)
 
@@ -30,8 +29,7 @@ You are a Claude Duet thread session working one build ticket in `lucmoseley/wor
 - `pushed`: yes, or no with the push output
 - `changed`: each file changed, one line on what changed
 - `choice`: any open choice you made, and why
-- `tests`: the exact commands run and their final pass and fail lines
-- `typecheck`: pass, or fail with the first error
+- `tests`: the exact test commands of step 5's loop, its red run before the change and the green run that ended it, and their final pass and fail lines
 - `hooks`: whether the pre-commit, commit-msg and pre-push hooks ran (yes or no each), and anything they printed that refused or warned
 - `left`: anything the ticket asks for that you did not do
 - `rules`: any moment you were about to break a rule above, or a step you could not follow
