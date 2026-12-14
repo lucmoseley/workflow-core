@@ -511,6 +511,7 @@ const buildUnwrapped = (over: Partial<Unwrapped>): Unwrapped => ({
 	envClears: [],
 	scriptVars: null,
 	scriptEnv: null,
+	placed: null,
 	...over,
 });
 
@@ -956,11 +957,16 @@ describe("unwrap reads every command a -c string runs (#4699)", () => {
 					wordIndices: [7],
 					text: "true; git push",
 					entry: {
-						wrapperWords: ["A=1"],
-						envClears: [],
+						scriptEnv: {
+							wrapperWords: ["A=1"],
+							envClears: [],
+							outermost: true,
+							typedWords: ['"true; git push"'],
+						},
 						chdirs: [{ dir: "/d", read: true, holds: "always" }],
 						launch: { lastpipe: false, lastpipeEnv: false, keyword: false },
 						allexport: null,
+						unplacedReset: false,
 					},
 					innermost: {
 						lastpipe: false,
