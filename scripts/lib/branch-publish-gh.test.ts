@@ -79,6 +79,12 @@ describe("a pull request is denied", () => {
 		},
 	);
 
+	it("a script behind an unknown command word (#7833)", () => {
+		expect(denial(`"$(pick)" bash -c 'gh pr create --fill'`)).toContain(
+			"opens a pull request",
+		);
+	});
+
 	it.each([
 		"f() { gh $x create --fill; }; x=pr; f",
 		"f() { $x pr create --fill; }; x=gh; f",

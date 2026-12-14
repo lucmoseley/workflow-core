@@ -6544,11 +6544,11 @@ function descendScript(cmd, script, { fn, ports, vars }) {
 function literalScripts(cmd) {
 	/** @type {Map<string, RunScript>} */
 	const byWords = new Map();
-	/** @param {CommandRun} run @param {number} offset */
-	const add = (run, offset) => {
+	/** @param {CommandRun} run */
+	const add = (run) => {
 		const { launched } = run;
 		if (launched === null || launched.wordIndices.length === 0) return;
-		const words = launched.wordIndices.map((i) => i + offset);
+		const words = launched.wordIndices;
 		const key = words.join(" ");
 		if (byWords.has(key)) return;
 		const text = words
@@ -6558,15 +6558,39 @@ function literalScripts(cmd) {
 		for (const script of firstRunScript(launched, run, cmd))
 			byWords.set(key, { ...script, text, words });
 	};
+	for (const run of runsPastHeads(cmd)) add(run);
+	return [...byWords.values()];
+}
+
+/** @type {() => import("./shell-dirs.js").Dirs} */
+const UNKNOWN_DIRS = () => [""];
+
+/**
+ * #7303, #7833
+ * @param {Command} cmd
+ * @returns {CommandRun[]}
+ */
+function runsPastHeads(cmd) {
 	const runs = cmd.runs();
-	for (const run of runs) add(run, 0);
+	const all = [...runs];
 	for (
 		let behind = behindUnknownHead(cmd, runs[0]);
 		behind !== null;
 		behind = behindUnknownHead(cmd, behind.runs[0])
-	)
-		for (const run of behind.runs) add(run, behind.offset);
-	return [...byWords.values()];
+	) {
+		const { offset } = behind;
+		for (const run of behind.runs)
+			all.push({
+				...run,
+				dirs: UNKNOWN_DIRS,
+				entryDirs: UNKNOWN_DIRS,
+				launched: run.launched && {
+					...run.launched,
+					wordIndices: run.launched.wordIndices.map((i) => i + offset),
+				},
+			});
+	}
+	return all;
 }
 
 /**
@@ -6593,9 +6617,13 @@ function behindUnknownHead(cmd, first) {
 	};
 }
 
-/** @param {WalkedCommand} cmd @returns {RunScript[]} */
+/**
+ * #7833
+ * @param {WalkedCommand} cmd
+ * @returns {RunScript[]}
+ */
 const commandScripts = (cmd) => [
-	...cmd.runs().flatMap((run) => runScripts(run, cmd)),
+	...runsPastHeads(cmd).flatMap((run) => runScripts(run, cmd)),
 	...aliasScripts(cmd),
 ];
 

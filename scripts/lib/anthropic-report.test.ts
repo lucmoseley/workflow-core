@@ -123,6 +123,14 @@ describe("a write it refuses", () => {
 		expect(faults).toEqual([]);
 	});
 
+	it("refuses a write in a script behind an unknown command word (#7833)", () => {
+		expect(
+			readDenyReason(
+				`"$(pick)" bash -c 'gh issue create --repo anthropics/claude-code --title x'`,
+			),
+		).toContain("This writes to an Anthropic repo");
+	});
+
 	it("names the repo it read, and the command as a human reads it", () => {
 		expect(
 			readDenyReason(
