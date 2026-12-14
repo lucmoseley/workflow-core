@@ -62,6 +62,7 @@ const CHECKS = [
 	["tsc-charge", "check-tsc-charge.js"],
 	["biome-wait", "check-biome-wait.mts"],
 	["ts-module-loads", "check-ts-module-loads.mts", "--count", "--warn"],
+	["read-edges-cost", "check-read-edges-cost.mts"],
 ];
 
 const CORE_ROW_NAMES = new Set(CHECKS.map(([name]) => name));
