@@ -825,6 +825,7 @@ function runOnce(
 			finished: record.finished,
 			...(record.teardown === null ? {} : { teardown: record.teardown }),
 			argv: launch.argv ?? [],
+			...(launch.narrowedFrom ? { narrowedFrom: launch.narrowedFrom } : {}),
 			scope: buildLaunchScope(readLaunch(env)),
 			...(session ? { sessionId: session } : {}),
 			memory: memory.current(),
@@ -2240,7 +2241,7 @@ async function runSeated({
  * @returns {Promise<number>}
  */
 function main(typed = process.argv.slice(2), options = {}) {
-	const { argv, narrowedFields } = openNarrowed(typed, options);
+	const { argv, narrowedFields } = announceNarrowed(typed, options);
 	const fullWord = fullFlagWord(argv);
 	if (fullWord && refusesFullCause(fullWord, argv, options))
 		return Promise.resolve(1);
@@ -2383,12 +2384,20 @@ function main(typed = process.argv.slice(2), options = {}) {
  * @param {string[]} typed
  * @param {{ failingOnly?: import("./lib/failing-only.mts").Narrowed|null, out?: Writer }} options
  */
-function openNarrowed(typed, options) {
+function announceNarrowed(typed, options) {
 	const narrowed = options.failingOnly ?? null;
-	if (!narrowed) return { argv: typed, narrowedFields: {} };
-	(options.out ?? process.stdout).write(narrowed.note);
-	return { argv: narrowed.argv, narrowedFields: { narrowedFrom: typed } };
+	if (narrowed) (options.out ?? process.stdout).write(narrowed.note);
+	return {
+		argv: selectedArgv(typed, narrowed),
+		narrowedFields: narrowed ? { narrowedFrom: typed } : {},
+	};
 }
+
+/**
+ * @param {string[]} typed
+ * @param {import("./lib/failing-only.mts").Narrowed|null} narrowed
+ */
+const selectedArgv = (typed, narrowed) => (narrowed ? narrowed.argv : typed);
 
 /**
  * @param {string[]} argv
@@ -2422,7 +2431,7 @@ if (require.main === module) {
 		root: repoRoot(TREE_ROOT),
 		treeRoot: TREE_ROOT,
 	});
-	const argv = failingOnly ? failingOnly.argv : typed;
+	const argv = selectedArgv(typed, failingOnly);
 	const refusal =
 		npmSwallowedRefusal(typed, process.env) ??
 		noCacheRefusal(typed) ??
