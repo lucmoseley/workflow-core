@@ -102,9 +102,9 @@ find_common_from_files() {
   hgg_found=$g
 }
 
-steered_away=
-[[ -n "$GIT_DIR$GIT_WORK_TREE$GIT_COMMON_DIR" ]] && steered_away=1
-for a in "${lead[@]}"; do [[ "$a" == --git-dir* || "$a" == --work-tree* || "$a" == --bare ]] && steered_away=1; done
+repo_named=
+[[ -n "$GIT_DIR$GIT_WORK_TREE$GIT_COMMON_DIR" ]] && repo_named=1
+for a in "${lead[@]}"; do [[ "$a" == --git-dir* || "$a" == --work-tree* || "$a" == --bare ]] && repo_named=1; done
 run_dir=$PWD
 for a in "${chdirs[@]}"; do
   case "$a" in
@@ -115,7 +115,7 @@ for a in "${chdirs[@]}"; do
 done
 
 elsewhere_by_files() {
-  [[ -z "$steered_away" ]] || return 1
+  [[ -z "$repo_named" ]] || return 1
   [[ -v hgg_host_found ]] || {
     hgg_host_found=
     if [[ -n "$WFC_HOST_GIT_DIR" ]]; then
@@ -152,7 +152,7 @@ run() {
 }
 
 if ((depth == 1)) && [[ -n "$WFC_READ_AUDIT" && -n "$WFC_READ_AUDIT_OWNER" && "$sub" != init && "$sub" != clone ]]; then
-  under=$steered_away
+  under=$repo_named
   host_dir="${WFC_HOST_GIT_DIR%/.git}"
   for top in "$WFC_READ_AUDIT_ROOT" "$host_dir"; do
     [[ -n "$top" && ("$run_dir" == "$top" || "$run_dir" == "$top"/*) ]] && under=1
