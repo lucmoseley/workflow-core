@@ -82,7 +82,7 @@ beforeEach(() => {
 
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-describe("a session's own snapshot test run over 30 s", () => {
+describe("a session's own snapshot test run over 15 s", () => {
 	it.each([
 		["a touched run", "npm run test"],
 		["a named run", "npm run test -- scripts/a.test.ts scripts/b.test.ts"],
@@ -97,9 +97,14 @@ describe("a session's own snapshot test run over 30 s", () => {
 		["a run followed by a second command", "npm run test; echo done"],
 		["a run after a cd", "cd sub && npm run test -- a.test.ts"],
 		["a run in a shell timeout", "timeout 580 npm run test -- a.test.ts"],
-	])("is refused, naming the 30 s timeout: %s", (_, command) => {
+		["a --queue run", "npm run test -- --queue"],
+		[
+			"a --queue run inside bg-run.sh",
+			"scripts/bg-run.sh run q npm run test -- --queue scripts/a.test.ts",
+		],
+	])("is refused, naming the 15 s timeout: %s", (_, command) => {
 		const reason = refusal(command);
-		expect(reason).toContain("Re-send the same command with `timeout: 30000`.");
+		expect(reason).toContain("Re-send the same command with `timeout: 15000`.");
 		expect(reason).toContain("not `timeout: 600000`");
 	});
 
@@ -110,8 +115,8 @@ describe("a session's own snapshot test run over 30 s", () => {
 	});
 
 	it.each([
-		["already at 30 s", 30_000],
-		["shorter than 30 s", 10_000],
+		["already at 15 s", 15_000],
+		["shorter than 15 s", 10_000],
 	])("is let through %s", (_, timeout) => {
 		expect(refusal("npm run test", timeout)).toBeNull();
 	});
@@ -146,11 +151,7 @@ describe("a command launching no snapshot run, or another suite beside one, keep
 			"a --full run inside bg-run.sh",
 			"scripts/bg-run.sh run full npm run test -- --full=release",
 		],
-		["a --queue run", "npm run test -- --queue"],
-		[
-			"a --queue run inside bg-run.sh",
-			"scripts/bg-run.sh run q npm run test -- --queue scripts/a.test.ts",
-		],
+		["a --full run in the queue", "npm run test -- --full=release --queue"],
 		["a --shared run", "npm run test -- --shared"],
 		["an --isolated run", "npm run test -- --isolated"],
 		["a pytest run", "npm run test:py"],
@@ -221,7 +222,7 @@ describe("the package.json a run's npm script is read from (#6921)", () => {
 	it("is the one a leading cd moves to, from a shell in a repo with no wrapper", () => {
 		expect(
 			refusalFrom(fixture, `cd ${dir} && npm run test -- a.test.ts`),
-		).toContain("Re-send the same command with `timeout: 30000`.");
+		).toContain("Re-send the same command with `timeout: 15000`.");
 	});
 
 	it("is the one a leading cd moves to, from a shell in a wrapper tree", () => {
@@ -231,12 +232,12 @@ describe("the package.json a run's npm script is read from (#6921)", () => {
 	it("is the nearest one up from a subfolder, as npm finds it", () => {
 		const sub = path.join(dir, "scripts");
 		fs.mkdirSync(sub);
-		expect(refusalFrom(sub, "npm run test")).toContain("`timeout: 30000`");
+		expect(refusalFrom(sub, "npm run test")).toContain("`timeout: 15000`");
 	});
 
 	it("is the call's own where the cd's target is unknown, from a wrapper tree", () => {
 		expect(refusalFrom(dir, 'cd "$(mktemp -d)" && npm run test')).toContain(
-			"`timeout: 30000`",
+			"`timeout: 15000`",
 		);
 	});
 
@@ -248,7 +249,7 @@ describe("the package.json a run's npm script is read from (#6921)", () => {
 
 	it("is any of the folders a conditional cd may leave the run in", () => {
 		expect(refusalFrom(dir, `x && cd ${fixture}; npm run test`)).toContain(
-			"`timeout: 30000`",
+			"`timeout: 15000`",
 		);
 	});
 

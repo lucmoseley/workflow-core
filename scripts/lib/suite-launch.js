@@ -314,13 +314,11 @@ function isQueueable(words, ports) {
  * @param {string[]} words
  */
 const isSnapshotLaunch = (launch, words) => {
-	const { QUEUE_FLAG, isSnapshotArgv } = require("./launch-route.js");
-	const own = launchOwnWords(launch, words);
+	const { isSnapshotArgv } = require("./launch-route.js");
 	return (
 		(launch.kind === "wrapper" || launch.kind === "npm-vitest") &&
 		!launch.elsewhere &&
-		!own.includes(QUEUE_FLAG) &&
-		isSnapshotArgv(own)
+		isSnapshotArgv(launchOwnWords(launch, words))
 	);
 };
 

@@ -89,7 +89,7 @@ function decide(command, ctx) {
 		typeof asked === "number" ? `\`timeout: ${asked}\`` : "no `timeout`";
 	return {
 		deny: ctx.corePaths(
-			`This test run reads a launch snapshot of your tree, so it runs in the foreground with the Bash tool's \`timeout: ${SNAPSHOT_RUN_TIMEOUT_MS}\`, not ${given}: past ${SNAPSHOT_RUN_TIMEOUT_MS / 1000} s it moves to the background and notifies, and your edits meanwhile cannot touch its verdict (#5716). Re-send the same command with \`timeout: ${SNAPSHOT_RUN_TIMEOUT_MS}\`. ${buildOverrunText(ctx)} A \`--full=<cause>\` or \`--queue\` run keeps \`timeout: 600000\`. Genuinely need the longer foreground wait? Prefix the command with \`${TIMEOUT_ESCAPE_VAR}=1\`.`,
+			`This test run reads a launch snapshot of your tree, so it runs in the foreground with the Bash tool's \`timeout: ${SNAPSHOT_RUN_TIMEOUT_MS}\`, not ${given}: past ${SNAPSHOT_RUN_TIMEOUT_MS / 1000} s it moves to the background and notifies, and your edits meanwhile cannot touch its verdict (#5716). Re-send the same command with \`timeout: ${SNAPSHOT_RUN_TIMEOUT_MS}\`. ${buildOverrunText(ctx)} A \`--full=<cause>\` run keeps \`timeout: 600000\`. Genuinely need the longer foreground wait? Prefix the command with \`${TIMEOUT_ESCAPE_VAR}=1\`.`,
 		),
 	};
 }
