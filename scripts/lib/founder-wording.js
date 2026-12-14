@@ -1,6 +1,7 @@
 const { isMachineWrittenPrompt } = require("./founder-typing.js");
 const { splitFrontmatter } = require("./frontmatter.mts");
 const { trimEndRun } = require("./trim-run.mts");
+const { STATEMENT_HINT } = require("./rulings-paths.mts");
 
 /**
  * @typedef {{ trackers: string[], ownMissing: boolean }} Corpus
@@ -138,7 +139,7 @@ function repitchText(ctx) {
 function reversalText() {
 	const { scriptPath } = require("./script-path.js");
 	const record = `node ${scriptPath("record-ruling.mts")} <n>`;
-	return `The founder's message may reverse or change one of his earlier rulings (fired by its wording). Check the rulings register (\`.claude/rulings/register.jsonl\`) for the ruling it changes. If it changes one, record it now: \`${record} --reverses R<id>\` (or \`--supersedes R<id>\`) \`--words founder-prose --statement "<the new rule>" --verbatim "<his words>" --source "<where he said it>"\`. If it changes no ruling, pay the owed entry: \`${record} --none "<why>"\`. The turn cannot end until one of the two is run.`;
+	return `The founder's message may reverse or change one of his earlier rulings (fired by its wording). Check the rulings register (\`.claude/rulings/register.jsonl\`) for the ruling it changes. If it changes one, record it now: \`${record} --reverses R<id>\` (or \`--supersedes R<id>\`) \`--words founder-prose --statement "${STATEMENT_HINT}" --source "<where he said it>"\`. If it changes no ruling, pay the owed entry: \`${record} --none "<why>"\`. The turn cannot end until one of the two is run.`;
 }
 
 /**

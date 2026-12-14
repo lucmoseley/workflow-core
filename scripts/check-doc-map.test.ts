@@ -3287,7 +3287,7 @@ describe("the admission record", () => {
 	it("routes the fix to posting the comment FIRST", () => {
 		const r = admit(undefined);
 		expect(r.out).toContain("POST THAT COMMENT FIRST");
-		expect(r.out).toContain("never your paraphrase of what he meant");
+		expect(r.out).toContain("his words stay in the comment");
 		expect(r.out).toContain("it cannot prove the founder spoke");
 	});
 

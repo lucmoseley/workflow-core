@@ -45,7 +45,6 @@ export interface Entry {
 	class: "binding" | "evidence";
 	statement: string;
 	wordsKind?: string;
-	verbatim?: string;
 	source: string;
 	date: string;
 	governs: string[];
@@ -147,10 +146,6 @@ const DRAFT_RULES: Rule[] = [
 	[(r) => isMatching(r.date, DATE), "date must be YYYY-MM-DD"],
 	[(r) => isWords(r.governs), "governs must be a list of paths"],
 	[(r) => isWords(r.keys), "keys must be a list of keys"],
-	[
-		(r) => r.verbatim === undefined || isText(r.verbatim),
-		"verbatim must be non-empty text",
-	],
 	[
 		(r) => r.kind !== "ruling" || WORDS_KINDS.includes(String(r.wordsKind)),
 		`wordsKind must be one of ${WORDS_KINDS.join(", ")}`,

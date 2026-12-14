@@ -1,3 +1,4 @@
+import argparse
 import collections
 import os
 import sys
@@ -37,6 +38,9 @@ class ForegroundSplit:
     moved: list = field(default_factory=list)
     moved_queue_wait: list = field(default_factory=list)
     direct: list = field(default_factory=list)
+    before_ledger: list = field(default_factory=list)
+    no_run: list = field(default_factory=list)
+    many_runs: list = field(default_factory=list)
 
 
 def held_past(spans, end):
@@ -45,14 +49,19 @@ def held_past(spans, end):
 
 def split(rows, runs, qs):
     by_repo = collections.defaultdict(ForegroundSplit)
+    ledger_from = epoch(SESSIONED_FROM)
     for r in blocked.foreground(rows):
-        if r["sub"] or r["at"] < SESSIONED_FROM:
+        if r["sub"]:
             continue
-        sid = corpus.session_of(r["file"])
+        s = by_repo[r["repo"]]
         a = epoch(r["at"])
         b = a + r["s"]
+        if a < ledger_from:
+            s.before_ledger.append(r["s"])
+            continue
+        sid = corpus.session_of(r["file"])
         if r.get("direct"):
-            by_repo[r["repo"]].direct.append(r["s"])
+            s.direct.append(r["s"])
             continue
         inside = [x for x in runs.get(sid, []) if a <= x[0] <= b]
         w = min(overlap_s(qs.get(sid, []), a, b), b - a)
@@ -62,15 +71,14 @@ def split(rows, runs, qs):
             and r["kind"] not in NO_SESSIONED_RUN
             and held_past(qs.get(sid, []), b)
         ):
-            s = by_repo[r["repo"]]
             s.moved.append(r["s"])
             s.moved_queue_wait.append(w)
             continue
         if len(inside) != 1:
+            (s.many_runs if inside else s.no_run).append(r["s"])
             continue
         x0, x1, kind, verdict = inside[0]
         v = min(overlap_s([(x0, x1)], a, b), b - a - w)
-        s = by_repo[r["repo"]]
         s.queue_and_vitest_by_kind[kind] += v + w
         s.vitest_by_verdict[verdict] += v
         s.vitest_by_kind[kind] += v
@@ -82,10 +90,19 @@ def split(rows, runs, qs):
 
 
 def main():
-    bl, rf, qf = sys.argv[1:4]
+    ap = argparse.ArgumentParser(
+        description="Split main sessions' foreground test calls into queue wait, vitest and the rest, per repo.",
+        allow_abbrev=False,
+    )
+    ap.add_argument("blocked", help="blocked.py rows, comma-separated paths")
+    corpus.add_split_args(ap)
+    args = ap.parse_args()
     tally = Counter()
-    rows = list(corpus.rows_of(bl, tally))
-    by_repo = split(rows, corpus.ledger_runs(rf, tally), corpus.queue_waits(qf, tally))
+    by_repo = split(
+        corpus.repo_rows(ap, args.repo, args.blocked, tally),
+        corpus.ledger_runs(args.runs, tally),
+        corpus.queue_waits(args.queue, tally),
+    )
     for repo, s in sorted(by_repo.items()):
         print(f"===== {repo}")
         n = len(s.rest)
@@ -106,6 +123,15 @@ def main():
             f"moved before its run n {len(s.moved)} sum {sum(s.moved) / 3600:7.2f} h  queue wait {sum(s.moved_queue_wait) / 3600:.2f} h"
         )
         print(f"direct vitest n {len(s.direct)} sum {sum(s.direct) / 3600:7.2f} h")
+        unjoined = s.no_run + s.many_runs
+        print(
+            f"unjoined n {len(unjoined)} sum {sum(unjoined) / 3600:7.2f} h  no run {len(s.no_run)} {sum(s.no_run) / 3600:.2f} h  2+ runs {len(s.many_runs)} {sum(s.many_runs) / 3600:.2f} h"
+        )
+        print(
+            f"before ledger n {len(s.before_ledger)} sum {sum(s.before_ledger) / 3600:7.2f} h  (before {SESSIONED_FROM}, no ledger to join)"
+        )
+        every = s.call + s.moved + s.direct + unjoined + s.before_ledger
+        print(f"foreground n {len(every)} sum {sum(every) / 3600:7.2f} h")
     print("skipped:", corpus.counts_line(tally), file=sys.stderr)
 
 

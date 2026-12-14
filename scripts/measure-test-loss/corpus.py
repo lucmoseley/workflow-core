@@ -22,7 +22,7 @@ CAP_S = 1800
 FILE_KEY_CHARS = 60
 CMD_KEY_CHARS = 60
 # guess, #2823
-SESSIONED_FROM = "2026-10-17T00:39"
+SESSIONED_FROM = "2026-10-17T00:39Z"
 
 
 def epoch(iso):
@@ -92,6 +92,31 @@ def queue_waits(paths, tally):
 
 def overlap_s(spans, a, b):
     return sum(max(0, min(b, y) - max(a, x)) for x, y in spans)
+
+
+def add_split_args(ap):
+    ap.add_argument("runs", help="test-run ledgers, comma-separated paths")
+    ap.add_argument(
+        "queue", help=".suite-queue-exits.jsonl logs, comma-separated paths"
+    )
+    ap.add_argument(
+        "--repo",
+        action="append",
+        help="a repo to report, repeatable (default: every repo)",
+    )
+
+
+def repo_rows(ap, repos, paths, tally):
+    rows = list(rows_of(paths, tally))
+    if not repos:
+        return rows
+    seen = {r["repo"] for r in rows}
+    unknown = sorted(set(repos) - seen)
+    if unknown:
+        ap.error(
+            f"no row carries repo {', '.join(unknown)}; seen: {', '.join(sorted(seen))}"
+        )
+    return [r for r in rows if r["repo"] in repos]
 
 
 def session_of(file):
