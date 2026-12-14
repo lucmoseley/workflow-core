@@ -555,3 +555,32 @@ describe("the peak tripwire", () => {
 		});
 	});
 });
+
+describe("one state for the host, as earlyoom's kill is host-wide (#7853)", () => {
+	it("clears, by one `arm` from another repo, a trip a gate in one repo recorded", () => {
+		const [repoA, repoB] = ["a", "b"].map((name) => {
+			const repo = path.join(dir, name);
+			fs.mkdirSync(repo);
+			return repo;
+		});
+		vi.stubEnv("WFC_REFILL_DIR", path.join(dir, "host"));
+		vi.stubEnv("CLAUDE_PROJECT_DIR", repoA);
+		expect(
+			gateTripwire({
+				now: T0 + 10_000,
+				readIncidents: fakeIncidents(buildKill(T0)),
+				readRunFiles: fakeRunStore(
+					buildRunFile("peak", T0 - 30_000, T0 + 5000),
+				),
+			}),
+		).toMatchObject({ cause: "tripped" });
+		vi.stubEnv("CLAUDE_PROJECT_DIR", repoB);
+		expect(readTripwire().tripwire.state).toBe("tripped");
+		armTripwire({ session: "s-rearm", now: T0 + 20_000 });
+		vi.stubEnv("CLAUDE_PROJECT_DIR", repoA);
+		expect(readTripwire().tripwire).toMatchObject({
+			state: "armed",
+			armedBy: "s-rearm",
+		});
+	});
+});

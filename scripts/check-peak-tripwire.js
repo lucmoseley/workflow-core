@@ -37,7 +37,7 @@ runCheck({
 		if (ahead.length > 0)
 			warnings.push({
 				tag: "FUTURE-STAMP",
-				line: `the peak tripwire's state carries ${ahead.map((s) => `${s.field} ${s.at}`).join(", ")}, later than now: a process with its clock ahead wrote it against this host's markers; \`${status}\` shows the state, and \`${arm}\` rewrites a future armedAt or trippedAt.`,
+				line: `the peak tripwire's state carries ${ahead.map((s) => `${s.field} ${s.at}`).join(", ")}, later than now: a process with its clock ahead wrote it to this host's tripwire state; \`${status}\` shows the state, and \`${arm}\` rewrites a future armedAt or trippedAt.`,
 			});
 		if (warnings.length === 0) {
 			const okLine = "peak tripwire armed";

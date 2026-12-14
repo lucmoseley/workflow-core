@@ -1,18 +1,16 @@
 const fs = require("node:fs");
-const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { noop } = require("./noop.js");
 const { caught } = require("./caught.js");
 const { readText } = require("./file-read.js");
-const { hostRoot } = require("./host-root.js");
 const { toSecond } = require("./journalctl.js");
-const { markersDir } = require("./marker-root.js");
 const { isCapped } = require("./part-suite-peak.js");
 const { asObject, isStringOrNull } = require("./json-shape.mts");
+const { refillPath } = require("./refill-dir.js");
 const { heldUntil } = require("./run-memory.js");
 const { scriptCommand } = require("./script-path.js");
 
-const TRIPWIRE_FILE = "peak-tripwire.json";
+const TRIPWIRE_FILE = ".peak-tripwire.json";
 // guess, #5366
 const CHECK_MS = 30 * 1000;
 
@@ -51,7 +49,8 @@ const ARMED = {
 	armedAt: null,
 };
 
-const defaultFile = () => path.join(markersDir(hostRoot()), TRIPWIRE_FILE);
+// #7853
+const defaultFile = () => refillPath(TRIPWIRE_FILE);
 
 const rearmCommands = () => {
 	const cli = scriptCommand("peak-tripwire.js");
