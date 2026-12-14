@@ -57,7 +57,7 @@ async function buildReason(unnamed: OpenTab[]): Promise<string> {
 	const { named } = await import("./lib/chrome-child.js");
 	return [
 		`This session's Chrome tab group still holds ${unnamed.length} tab(s) your reply does not name: ${unnamed.map((t) => `${t.tabId} ${named(t)}`).join(", ")}.`,
-		"A session holding the Chrome tools itself closes every tab it opened, the one `tabs_context_mcp` made included, until its group is gone (browser-ladder skill §Safety). Close each with `tabs_close_mcp`, and never a tab outside your own group.",
+		"A session holding the Chrome tools itself closes every tab it opened, the one `tabs_context_mcp` made included, until its group is gone. Close each with `tabs_close_mcp`, and never a tab outside your own group.",
 		"Where you leave one open on purpose for the founder to act in, name it in your reply by title and URL, the URL exactly as listed above; a tab listed with no URL gets one once `tabs_context_mcp` lists it. A tab named once stays passed.",
 		RESEND_LINE,
 	].join("\n");
