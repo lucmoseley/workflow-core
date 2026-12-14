@@ -4,8 +4,8 @@ const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const {
 	NOT_STATED,
 	PRINTING_FIX,
-	RELEASE_ANCESTRY,
 	REPAIR_STATES,
+	SHAPE_STATES,
 	parseVerdict,
 } = require("./gate-check.js");
 const { SINCE_SKEW_MS } = require("./gh.js");
@@ -69,7 +69,7 @@ const buildJudgementPrompt = (row) =>
 
 /** @param {string} state */
 const buildRewriteStep = (state) =>
-	state === RELEASE_ANCESTRY
+	SHAPE_STATES.has(state)
 		? "rewrite the check: as its check-gates.js reading names"
 		: `rewrite the check: so that it prints what it saw (for example ${PRINTING_FIX})`;
 
