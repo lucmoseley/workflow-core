@@ -236,10 +236,8 @@ const freshenSnapshotTree = (dir, home, by) =>
 
 module.exports = {
 	driftClause,
-	freshenManifest,
 	freshenSnapshotTree,
 	rewriteSnapshotManifest,
 	shareManifest,
 	renderDrift,
-	renderFreshEdges,
 };

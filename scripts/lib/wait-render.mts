@@ -26,20 +26,20 @@ interface Writer {
 	write: (s: string) => unknown;
 }
 
-export interface Rewrite {
+interface Rewrite {
 	given: string | null;
 	text: string;
 }
 
 type Edges = Record<string, string[]>;
 
-export interface RenderRequest {
+interface RenderRequest {
 	dir: string;
 	home: string;
 	session: string | null;
 }
 
-export type RenderResult =
+type RenderResult =
 	| {
 			state: "rendered";
 			err: string;

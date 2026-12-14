@@ -14,9 +14,13 @@ import {
 import { isolateEach, qdir, worktreeOf } from "./lib/run-vitest-testkit.ts";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
-import type { RenderResult } from "./lib/wait-render.mts";
+import type { startWaitRender } from "./lib/wait-render.mts";
 
 isolateEach();
+
+type RenderResult = Awaited<
+	ReturnType<ReturnType<typeof startWaitRender>["settle"]>
+>;
 
 const fakeWaitRender = (result: RenderResult) => {
 	const discard = vi.fn();
