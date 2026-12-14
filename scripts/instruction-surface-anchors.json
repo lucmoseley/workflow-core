@@ -2975,10 +2975,10 @@
 		},
 		"scripts/guard-session-id-prose.js": {
 			"digest": "373b378c3259943a",
-			"anchoredAt": "36cc2d5f246cfff3c707345f48bbaa93da2d9182",
-			"verdict": "at need (the Stop carrying the reply, before the founder reads it). Fed at 48cb80a74 under #5371 through the guard's process, a sessions registry holding one named and one nameless session; figures are whole hook stdout, the reason text in brackets. `session 5c650936`, registered, 454 B (418), naming `Wayfinder 1162`, and `Session 08efab58`, unknown, 505 B (469), each the same at 32896d19f under #7398; `session` before a full registered UUID 482 B and an unknown one 533 B; a code span holding the id alone 454 B; a bare registered UUID 482 B; a bare nameless 8-hex word 505 B; two ids in one reply 536 B (499), one line each. 0 B for an id inside a command's code span (the same under #7398) or a fenced block, bare hex the registry does not know, a session named by its name, and `stop_hook_active`. Cap 454, 454 and 793 B, the last with the last-block notice, then 0 B. Each run 55–84 ms against the entry's 15 s. Re-fed at 32896d19f under #7398, its UUID now spliced from session-uuid.js: a 482 B UUID payload the same, and an upper-case registered UUID 482 B like its lower-case form.",
+			"anchoredAt": "ebcc5d854c1e0725b84d27c5ff35b2f2eef09e78",
+			"verdict": "at need (the Stop carrying the reply, before the founder reads it). Fed at 48cb80a74 under #5371 through the guard's process, a sessions registry holding one named and one nameless session; figures are whole hook stdout, the reason text in brackets. `session 5c650936`, registered, 454 B (418), naming `Wayfinder 1162`, and `Session 08efab58`, unknown, 505 B (469), each the same at 32896d19f under #7398; `session` before a full registered UUID 482 B and an unknown one 533 B; a code span holding the id alone 454 B; a bare registered UUID 482 B; a bare nameless 8-hex word 505 B; two ids in one reply 536 B (499), one line each; every figure in this sentence the same at ebcc5d854 under #7827. 0 B for an id inside a command's code span (the same under #7398) or a fenced block, and at ebcc5d854 under #7827, after #7747 read code spans through markdown-fence.mts, in a tilde fence, an unclosed fence or a list item's fence, which now counts as a fence (an id in prose after a closed fence still 454 B), bare hex the registry does not know, a session named by its name, and `stop_hook_active`. Cap 454, 454 and 793 B, the same at ebcc5d854, the last with the last-block notice, then 0 B. Each run 55–84 ms (88–115 ms at ebcc5d854) against the entry's 15 s. Re-fed at 32896d19f under #7398, its UUID now spliced from session-uuid.js: a 482 B UUID payload the same, and an upper-case registered UUID 482 B like its lower-case form.",
 			"selfSufficient": "yes — the Core voice §Comprehension rule is quoted whole, each id is listed with the registry's name for it or the name-it-by-role fallback, and both commands that give a name are inline.",
-			"source": "#5371, #7398; replay @36cc2d5f2",
+			"source": "#5371, #7398, #7827",
 			"payloads": [
 				{
 					"name": "registered-short-id",
@@ -2990,6 +2990,46 @@
 						"hook_event_name": "Stop",
 						"session_id": "replay-session-id-prose-registered-short-id",
 						"last_assistant_message": "I handed it to session 5c650936 for the rest.",
+						"cwd": "$TREE",
+						"stop_hook_active": false
+					},
+					"files": {
+						"config/sessions/5c650936-1111-4222-8333-444455556666.json": "{\"sessionId\": \"5c650936-1111-4222-8333-444455556666\", \"name\": \"Wayfinder 1162\"}"
+					},
+					"env": {
+						"WFC_REPO_ROOT": "$STATE/root"
+					}
+				},
+				{
+					"name": "list-item-fence-id",
+					"argv": [
+						"node",
+						"scripts/guard-session-id-prose.js"
+					],
+					"stdin": {
+						"hook_event_name": "Stop",
+						"session_id": "replay-session-id-prose-list-item-fence-id",
+						"last_assistant_message": "Steps:\n- ```sh\n  session 5c650936 done\n  ```\nDone.",
+						"cwd": "$TREE",
+						"stop_hook_active": false
+					},
+					"files": {
+						"config/sessions/5c650936-1111-4222-8333-444455556666.json": "{\"sessionId\": \"5c650936-1111-4222-8333-444455556666\", \"name\": \"Wayfinder 1162\"}"
+					},
+					"env": {
+						"WFC_REPO_ROOT": "$STATE/root"
+					}
+				},
+				{
+					"name": "prose-after-fence-id",
+					"argv": [
+						"node",
+						"scripts/guard-session-id-prose.js"
+					],
+					"stdin": {
+						"hook_event_name": "Stop",
+						"session_id": "replay-session-id-prose-prose-after-fence-id",
+						"last_assistant_message": "```\nx\n```\nsession 5c650936 is done.",
 						"cwd": "$TREE",
 						"stop_hook_active": false
 					},
