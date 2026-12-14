@@ -66,9 +66,9 @@ def tool_uses(r):
     return blocks(r, "tool_use")
 
 
-def launches_tests(b):
+def launches_tests(b, own=None):
     k = b.get("name") == "Bash" and test_kind(
-        str((b.get("input") or {}).get("command", ""))
+        str((b.get("input") or {}).get("command", "")), own
     )
     return bool(k) and k != COMMIT_CLASS
 
@@ -89,6 +89,7 @@ def resumed(r):
 
 def scan_session(paths, repo, start, end, *, tally):
     t_start, t_end = epoch(start), epoch(end)
+    own = corpus.test_command(repo)
     prev = None
     ended = False
     tests = set()
@@ -129,7 +130,7 @@ def scan_session(paths, repo, start, end, *, tally):
         running.difference_update(notified_ids(r) or ())
         if r.get("type") == "assistant":
             uses = tool_uses(r)
-            launched = {b.get("id") for b in uses if launches_tests(b)}
+            launched = {b.get("id") for b in uses if launches_tests(b, own)}
             tests |= launched
             running |= launched & notified
             ended = not uses

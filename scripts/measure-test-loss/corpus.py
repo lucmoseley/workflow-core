@@ -1,4 +1,5 @@
 import argparse
+import functools
 import heapq
 import json
 import os
@@ -11,7 +12,8 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
 )
 import transcript_corpus as tc
-from fail_open import tallied
+from fail_open import fail_open, tallied
+from shell_words import commands
 
 NOTICE = "<task-notification>"
 START = "2026-10-10T04:10:00Z"
@@ -49,6 +51,22 @@ def adopter_checkouts(home=None):
         if os.path.isfile(os.path.join(root, ".claude", "workflow-core.json")):
             found[name] = root
     return found
+
+
+@functools.cache
+def test_command(repo, home=None):
+    root = adopter_checkouts(home).get(repo)
+    if not root:
+        return None
+    cfg = os.path.join(root, ".claude", "workflow-core.json")
+    try:
+        with open(cfg) as f:
+            test = (json.load(f).get("commands") or {}).get("test")
+    except (OSError, ValueError) as e:
+        fail_open(e, f"unread {cfg}: its own test command not counted")
+        return None
+    segs = commands(test) if isinstance(test, str) else []
+    return list(segs[0]) if len(segs) == 1 and segs[0] else None
 
 
 def repo_matcher(names):

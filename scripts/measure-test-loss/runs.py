@@ -47,7 +47,7 @@ def canary_of(markers):
         return None
     try:
         with open(cfg) as f:
-            return json.load(f).get("testCanary")
+            return (json.load(f).get("commands") or {}).get("testCanary")
     except (OSError, ValueError) as e:
         fail_open(e, f"unread {cfg}: canary runs kept")
         return None
