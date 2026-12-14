@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { sweptMarkers } from "./arbiter-testkit.ts";
+import { sweepMarkers } from "./arbiter-testkit.ts";
 import { foldCached } from "./pass-store.js";
 import { judge } from "./unasked-rerun.js";
 import { rerunFixture, SID } from "./unasked-rerun-fixture.ts";
@@ -385,7 +385,7 @@ describe("over the real adapter, where selection and certificates must agree on 
 		expect(real("npm run test")).toEqual({});
 		const latches = fs.readdirSync(fx.markers()).filter((f) => f.endsWith(SID));
 		expect(latches).toHaveLength(1);
-		expect(sweptMarkers(latches)).toEqual(latches);
+		expect(sweepMarkers(latches)).toEqual(latches);
 		expect(fx.readRefusals()).toMatchObject([
 			{ session: SID, head: sha, members: [{ sha, at: "RUN-A", by: "sha" }] },
 		]);

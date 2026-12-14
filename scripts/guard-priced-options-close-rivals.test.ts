@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { sweptMarkers } from "./lib/arbiter-testkit.ts";
+import { sweepMarkers } from "./lib/arbiter-testkit.ts";
 import { seenFrom } from "./lib/core-path-testkit.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { markersDir } from "./lib/marker-root.js";
@@ -933,7 +933,7 @@ describe("the refusal record", () => {
 			["1", true],
 		]);
 		const record = path.basename(recordFile());
-		expect(sweptMarkers([record])).toEqual([record]);
+		expect(sweepMarkers([record])).toEqual([record]);
 	});
 
 	const q1AndQ2 = `${round(BOTH)}\n\n${round(BOTH, { n: 2 })}`;
@@ -1291,7 +1291,7 @@ describe("the close-check log (#1101)", () => {
 	});
 
 	it("is named outside every swept marker family", () => {
-		expect(sweptMarkers([path.basename(closeLog(dir))])).toEqual([]);
+		expect(sweepMarkers([path.basename(closeLog(dir))])).toEqual([]);
 	});
 });
 

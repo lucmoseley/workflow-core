@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenLog } from "./guard-log-fixture.ts";
-import { sweptMarkers } from "./lib/arbiter-testkit.ts";
+import { sweepMarkers } from "./lib/arbiter-testkit.ts";
 import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -440,7 +440,7 @@ describe("the marker", () => {
 			`.self-plugin-loaded-${SID}`,
 			".self-plugin-loaded-running",
 		];
-		expect(sweptMarkers(markers)).toEqual([markers[0]]);
+		expect(sweepMarkers(markers)).toEqual([markers[0]]);
 	});
 });
 
