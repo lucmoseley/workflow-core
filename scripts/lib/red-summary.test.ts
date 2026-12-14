@@ -9,9 +9,12 @@ import {
 	handRedSummary,
 	printRedSummary,
 	type RedModule,
-	type RedTest,
 } from "./red-summary.mts";
 import { parseFailingFiles } from "./suite-output.js";
+
+type RedTest = RedModule["children"]["allTests"] extends () => Iterable<infer T>
+	? T
+	: never;
 
 const buildFailed = (fullName: string, error: object): RedTest => ({
 	fullName,

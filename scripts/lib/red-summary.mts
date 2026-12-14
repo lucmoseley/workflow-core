@@ -32,7 +32,7 @@ interface ErrorLike {
 	diff?: unknown;
 }
 
-export interface RedTest {
+interface RedTest {
 	fullName?: string;
 	name?: string;
 	result?: () => { state?: string; errors?: readonly unknown[] };
