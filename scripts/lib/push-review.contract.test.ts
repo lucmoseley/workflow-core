@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ANSWERS } from "./push-review-fake.js";
 import { code, PAST_FLOOR, reviewFixture } from "./push-review-fixture.ts";
 
-const { f, commitBy, marker, declareRls, owed } = reviewFixture();
+const { f, commitBy, writeMarker, declareRls, owed } = reviewFixture();
 
 const verdict = (o: object | null) =>
 	o && { ...o, files: "<files>", base: "<base>" };
@@ -16,7 +16,7 @@ const isAnswer = (k: string): k is Answer => Object.hasOwn(ANSWERS, k);
 const SITUATIONS: Record<Answer, () => void> = {
 	none: () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
-		marker(`base=${f.base}\nfindings=3\n`);
+		writeMarker(`base=${f.base}\nfindings=3\n`);
 	},
 	standard: () => commitBy("scripts/mine.ts", code(PAST_FLOOR)),
 	escalated: () => {
@@ -25,12 +25,12 @@ const SITUATIONS: Record<Answer, () => void> = {
 	},
 	rejected: () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
-		marker("base=main\nfindings=3\n");
+		writeMarker("base=main\nfindings=3\n");
 	},
 	rejectedEscalated: () => {
 		declareRls();
 		commitBy("supabase/migrations/001_rls.sql", "create policy p on t;\n");
-		marker(`base=${f.base}\nfindings=3\ntier=standard\n`);
+		writeMarker(`base=${f.base}\nfindings=3\ntier=standard\n`);
 	},
 };
 

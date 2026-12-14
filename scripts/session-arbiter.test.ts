@@ -12,6 +12,7 @@ import {
 import { buildListedRow, buildUnrecordedRow } from "./lib/agents-stop-fake.ts";
 import {
 	buildArbiterCli,
+	buildSeededRepo,
 	commitAll,
 	fakeGh,
 	freshSandbox,
@@ -24,7 +25,6 @@ import {
 	registerSession,
 	removeSandbox,
 	SCRIPT,
-	seededRepo,
 	store,
 	writeOracle,
 } from "./lib/arbiter-testkit.ts";
@@ -1020,7 +1020,7 @@ describe("writes — an unreadable ledger is not an empty one", () => {
 		expect(fs.readFileSync(store.errorLog(), "utf8")).toContain("writes alice");
 	});
 
-	const committedB = seededRepo({ "docs/b.md": "committed\n" });
+	const committedB = buildSeededRepo({ "docs/b.md": "committed\n" });
 	const commitAsAlice = () => {
 		committedB.instantiate(sb.repo);
 		const head = execFileSync("git", ["rev-parse", "HEAD"], {
@@ -1923,7 +1923,7 @@ describe("release — the oracle read it pays for (mantahostels#317)", () => {
 			? fs.readFileSync(calls(), "utf8").split("\n").filter(Boolean).length
 			: 0;
 
-	const committed = seededRepo({ [rel]: "alice's work\n" });
+	const committed = buildSeededRepo({ [rel]: "alice's work\n" });
 
 	beforeEach(() => {
 		committed.instantiate(sb.repo);
@@ -2021,7 +2021,10 @@ describe("the Bash-only writer, end to end — refresh scans, check reports (man
 
 describe("one session in two worktrees — each tree's records its own (#7367)", () => {
 	const rel = "scripts/evidence-audit.py";
-	const twoTrees = seededRepo({ [rel]: "seeded\n" }, { worktrees: ["a", "b"] });
+	const twoTrees = buildSeededRepo(
+		{ [rel]: "seeded\n" },
+		{ worktrees: ["a", "b"] },
+	);
 	let treeA = "";
 	let treeB = "";
 
