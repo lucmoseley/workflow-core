@@ -807,7 +807,8 @@ describe("renderReview (#2011)", () => {
 		expect(body).toContain("1 closed across included repos");
 		expect(body).toContain("- acme/c: `HTTP 502`");
 		expect(body).toContain("no previous review issue");
-		expect(body).toContain("comment `reverse <entry number>`");
+		expect(body).toContain("Resolve this review yourself");
+		expect(body).toContain("comment `reverse <entry number>` after the close");
 	});
 
 	it("passes file-issue.js's basis check whatever the copied-in text says", () => {

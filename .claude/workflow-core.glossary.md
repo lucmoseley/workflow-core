@@ -167,7 +167,7 @@ Said of a session every one of whose tool calls a guard refused before it reache
 _Avoid_: parked (the ticket's state, not the session's), blocked (a native dependency edge)
 
 **Morning review issue**:
-The one issue filed each morning on workflow-core's tracker, covering every repo the refill loop may serve, that lists, since the previous one, the delegated decisions still caught after the research ladder (still close, or with no option likely right), a count of the clear ones, a count of the tickets closed with a search link per repo, and every one-way close. The founder writes `reverse <n>` against an entry he disagrees with, and closes it once read.
+The one issue filed each morning on workflow-core's tracker, covering every repo the refill loop may serve, that lists, since the previous one, the delegated decisions still caught after the research ladder (still close, or with no option likely right), a count of the clear ones, a count of the tickets closed with a search link per repo, and every one-way close. The session the refill loop launches on it resolves it, putting a round to the founder only on an entry still close after its own re-weighing whose choice turns on a house decision (#7933); he can write `reverse <n>` against any entry for two days after the close.
 _Avoid_: digest, daily report (each suggests every commit is listed)
 
 **Primitive**:

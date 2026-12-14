@@ -695,7 +695,7 @@ function renderReview({
 	return [
 		"## Question",
 		"",
-		"Do you want any delegated decision or primitives-table change below reversed? Read the still-caught entries, the primitives-table changes and the one-way closes, comment `reverse <entry number>` against any you disagree with, then close this issue.",
+		"Resolve this review yourself (#7933). Re-weigh each still-caught entry and primitives-table change with your own research. Put a round to the founder only on an entry whose top two options stay within the research ladder's `CLOSE_GAP` (`scripts/lib/close-rivals.js`) after that and whose choice turns on a house decision (his goals or limits, a fact about his world, or his preference), naming that entry alone. Keep every other entry, or reverse it yourself by filing its `takes:implement` reversal ticket where the re-weighing shows the taken option clearly wrong, then resolve this issue. The founder can still comment `reverse <entry number>` after the close.",
 		"",
 		`Window: ${since} → ${now}${previous === null ? " (no previous review issue: the last 24 hours)" : `, from #${previous}, the previous review issue`}.`,
 		...(failed.length === 0
