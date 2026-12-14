@@ -41,6 +41,15 @@ function readWindow(ctx) {
 	return w;
 }
 
+/** @param {import("./lib/chrome-child-census.js").Child} session */
+function remedyFor(session) {
+	if (session.class === "parent")
+		return "The launcher never started it: it drove Chrome itself, so no closer reaches it; close it in Chrome by hand.";
+	if (session.recorded)
+		return `Close with: node ${scriptPath("claude-child.js")} chrome-close --session ${session.sessionId}`;
+	return "No launcher record names it, so no closer can reach it: close it in Chrome by hand.";
+}
+
 /** @param {Ctx} ctx */
 async function run(ctx) {
 	if (ctx.has("--turnaround")) {
@@ -73,27 +82,15 @@ async function run(ctx) {
 	const of = (
 		/** @type {import("./lib/chrome-child-census.js").ChildClass} */ c,
 	) => census.children.filter((child) => child.class === c);
-	const unexplained = of("unexplained");
-	for (const child of unexplained) {
-		const tabs = child.left.map(named).join("; ");
-		const remedy = child.recorded
-			? `Close with: node ${scriptPath("claude-child.js")} chrome-close --session ${child.sessionId}`
-			: "No launcher record names it, so no closer can reach it: close it in Chrome by hand.";
+	const leftOpen = [...of("unexplained"), ...of("parent")];
+	for (const session of leftOpen) {
+		const tabs = session.left.map(named).join("; ");
+		const code = session.class === "parent" ? "PARENT-TAB" : "UNEXPLAINED-TAB";
 		ctx.warn(
-			"UNEXPLAINED-TAB",
-			`session ${child.sessionId} on ${child.seat} left ${child.left.length} tab(s) open: ${tabs}. ${remedy}`,
-			child,
-			`UNEXPLAINED-TAB\t${child.sessionId}\t${child.seat}\t${tabs}`,
-		);
-	}
-	const parents = of("parent");
-	for (const child of parents) {
-		const tabs = child.left.map(named).join("; ");
-		ctx.warn(
-			"PARENT-TAB",
-			`session ${child.sessionId} on ${child.seat} left ${child.left.length} tab(s) open: ${tabs}. The launcher never started it: it drove Chrome itself, so no closer reaches it; close it in Chrome by hand.`,
-			child,
-			`PARENT-TAB\t${child.sessionId}\t${child.seat}\t${tabs}`,
+			code,
+			`session ${session.sessionId} on ${session.seat} left ${session.left.length} tab(s) open: ${tabs}. ${remedyFor(session)}`,
+			session,
+			`${code}\t${session.sessionId}\t${session.seat}\t${tabs}`,
 		);
 	}
 	const hours = HOLD_MS / 3_600_000;
@@ -106,11 +103,11 @@ async function run(ctx) {
 	const counted = census.children.length - of("running").length;
 	if (ctx.findings.length === 0)
 		return {
-			okLine: `no Chrome child from ${since} to ${until} left a tab unexplained (${counted} counted, ${of("clean").length} clean).`,
+			okLine: `no Chrome session from ${since} to ${until} left a tab open unexplained (${counted} counted, ${of("clean").length} clean).`,
 		};
 	return {
-		noun: "Chrome session(s) with a tab left unexplained",
-		count: unexplained.length + parents.length,
+		noun: "Chrome session(s) with a tab left open",
+		count: leftOpen.length,
 		data: { since, until, counted },
 	};
 }

@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
 const { configDirs } = require("./arbiter-store.js");
+const { HEADLESS_ENTRYPOINT } = require("./background-start.js");
 const { caught } = require("./caught.js");
 const { createTabTally } = require("./chrome-child.js");
 const {
@@ -18,7 +19,6 @@ const { readSeatTranscripts } = require("./project-dirs.js");
 const CHROME_TOOL = "mcp__claude-in-chrome__";
 const SESSION_ID = /"sessionId":"([^"]+)"/;
 const ENTRYPOINT = /"entrypoint":"([^"]+)"/;
-const LAUNCHER_ENTRYPOINT = "sdk-cli";
 
 /**
  * @typedef {import("./chrome-child-store.js").ChildRecord} ChildRecord
@@ -79,16 +79,16 @@ function lineReader(file, seat, sessions) {
 		}
 		return s;
 	};
-	const readHead = (/** @type {string} */ line) => {
+	const noteSession = (/** @type {string} */ line) => {
 		if (!session) {
 			const id = SESSION_ID.exec(line)?.[1];
 			if (id) session = sessionOf(id);
 		}
 		if (session && !session.headless)
-			session.headless = ENTRYPOINT.exec(line)?.[1] === LAUNCHER_ENTRYPOINT;
+			session.headless = ENTRYPOINT.exec(line)?.[1] === HEADLESS_ENTRYPOINT;
 	};
 	return (line) => {
-		readHead(line);
+		noteSession(line);
 		const names = line.includes(CHROME_TOOL);
 		if (!names && !isResultLine(line, session)) return;
 		const row = parseJsonlRow(line);
@@ -132,10 +132,10 @@ function classify({
 }) {
 	if (record && launcherLive) return "running";
 	if (left.length === 0) return "clean";
-	if (!record && !headless) return "parent";
 	if (record?.heldSince && lastSweepMs < Date.parse(record.heldSince) + HOLD_MS)
 		return "held";
 	if (givenUp) return "given-up";
+	if (!record && !headless) return "parent";
 	return "unexplained";
 }
 
