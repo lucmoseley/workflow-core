@@ -25,7 +25,7 @@ export const SPEC: CheckSpec = {
 	run(ctx) {
 		const root = hostRoot();
 		if (!fs.existsSync(path.join(root, EDGES_FILE)))
-			ctx.skip(`${EDGES_FILE} is absent: this repo renders no read edges.`);
+			ctx.skip(`${EDGES_FILE} is absent.`);
 		const cost = renderCold(root);
 		const line = `a cold render's ${buildCostLine(cost)}`;
 		if (!isCostOver(cost)) return { okLine: line, data: { cost } };
