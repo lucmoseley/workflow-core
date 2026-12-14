@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox, sweptMarkers } from "./arbiter-testkit.ts";
+import { freshSandbox, sweepMarkers } from "./arbiter-testkit.ts";
 import { AS_ROOT } from "./as-root-testkit.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
@@ -187,7 +187,7 @@ describe("never refused", () => {
 describe("the record", () => {
 	it("is a marker family the markers sweep knows, so it does not pile up", () => {
 		const records = [`.scratch-written-${A}`, ".scratch-written-running"];
-		expect(sweptMarkers(records)).toEqual([records[0]]);
+		expect(sweepMarkers(records)).toEqual([records[0]]);
 	});
 });
 
