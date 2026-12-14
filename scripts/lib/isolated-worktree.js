@@ -225,9 +225,11 @@ function pruneWorktreeRegistrations(root, { execFn, err }) {
 	}
 }
 
-/** @typedef {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, tree?: string }} CreateOptions */
+/** @typedef {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, tree?: string, head?: string }} CreateOptions */
 
 /**
+ * #7973
+ *
  * @param {string} root
  * @param {CreateOptions & { pid?: number }} options
  * @returns {{ dir: string, error: null }|{ dir: null, error: string }}
@@ -262,18 +264,24 @@ const gitRunner = (execFn) => (args, cwd) =>
 function createAt(
 	root,
 	dir,
-	{ execFn = execGitFn, worktreeFs = fs, err = process.stderr, tree },
+	{
+		execFn = execGitFn,
+		worktreeFs = fs,
+		err = process.stderr,
+		tree,
+		head = "HEAD",
+	},
 ) {
 	const run = gitRunner(execFn);
 	try {
 		worktreeFs.mkdirSync(path.dirname(dir), { recursive: true });
 		/** @type {string[]} */
-		let add = ["--detach", dir, "HEAD"];
+		let add = ["--detach", dir, head];
 		if (tree !== undefined)
 			add =
-				rootHead(root, run) === null
+				rootHead(root, run, head) === null
 					? ["--orphan", dir]
-					: ["--detach", "--no-checkout", dir, "HEAD"];
+					: ["--detach", "--no-checkout", dir, head];
 		run(["worktree", "add", ...add], root);
 	} catch (error) {
 		return {
@@ -302,11 +310,12 @@ function createAt(
 /**
  * @param {string} root
  * @param {(args: string[], cwd: string) => string} run
+ * @param {string} head
  * @returns {string|null}
  */
-const rootHead = (root, run) =>
+const rootHead = (root, run, head) =>
 	orFallback(
-		() => run(["rev-parse", "--verify", "-q", "HEAD"], root).trim(),
+		() => run(["rev-parse", "--verify", "-q", `${head}^{commit}`], root).trim(),
 		null,
 	);
 
@@ -347,19 +356,19 @@ function leftGitState(dir) {
 /**
  * @param {string} root
  * @param {string} dir
- * @param {string} tree
+ * @param {{ tree: string, head: string }} at
  * @param {{ execFn: ExecFn, worktreeFs: WorktreeFs }} by
  * @returns {string|null}
  */
-function moveKept(root, dir, tree, { execFn, worktreeFs }) {
+function moveKept(root, dir, { tree, head }, { execFn, worktreeFs }) {
 	const run = gitRunner(execFn);
 	try {
 		unlinkArtefacts(dir, worktreeFs);
 		run(["clean", "-ffdxq"], dir);
 		run(["checkout-index", "-a", "-f", "-u"], dir);
 		run(["read-tree", "-u", "--reset", tree], dir);
-		const head = rootHead(root, run);
-		if (head !== null) run(["update-ref", "--no-deref", "HEAD", head], dir);
+		const sha = rootHead(root, run, head);
+		if (sha !== null) run(["update-ref", "--no-deref", "HEAD", sha], dir);
 	} catch (error) {
 		return `could not move ${dir} to ${tree}: ${error}`;
 	}
@@ -368,13 +377,20 @@ function moveKept(root, dir, tree, { execFn, worktreeFs }) {
 
 /**
  * @param {string} root
- * @param {{ owner: number, tree: string, execFn?: ExecFn, worktreeFs?: WorktreeFs,
+ * @param {{ owner: number, tree: string, head?: string, execFn?: ExecFn, worktreeFs?: WorktreeFs,
  *   err?: { write: (s: string) => unknown } }} options
  * @returns {{ dir: string, release: () => void }|null}
  */
 function openKept(
 	root,
-	{ owner, tree, execFn = execGitFn, worktreeFs = fs, err = process.stderr },
+	{
+		owner,
+		tree,
+		head = "HEAD",
+		execFn = execGitFn,
+		worktreeFs = fs,
+		err = process.stderr,
+	},
 ) {
 	const base = path.join(root, WORKTREES);
 	worktreeFs.mkdirSync(base, { recursive: true });
@@ -388,12 +404,13 @@ function openKept(
 		const release = () => lock.release();
 		if (worktreeFs.existsSync(dir)) {
 			const fault =
-				leftGitState(dir) ?? moveKept(root, dir, tree, { execFn, worktreeFs });
+				leftGitState(dir) ??
+				moveKept(root, dir, { tree, head }, { execFn, worktreeFs });
 			if (fault === null) return { dir, release };
 			err.write(`isolated worktree: ${fault} — building it afresh.\n`);
 			removeIsolated(root, dir, { execFn, worktreeFs, err });
 		}
-		const made = createAt(root, dir, { execFn, worktreeFs, err, tree });
+		const made = createAt(root, dir, { execFn, worktreeFs, err, tree, head });
 		if (made.dir !== null) return { dir, release };
 		err.write(`isolated worktree: ${made.error}\n`);
 		release();

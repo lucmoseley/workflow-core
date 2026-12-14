@@ -1,21 +1,25 @@
 // @vitest-environment node
 
+import type { ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import {
 	dirtyCheckout,
+	execFn,
 	HEAD_TEXT,
 	runSeeing,
 } from "./lib/run-vitest-snapshot-testkit.ts";
 import {
 	fakeChild,
 	isolateEach,
+	qdir,
 	worktreeOf,
 } from "./lib/run-vitest-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
 import { endOfRunTreeIdentity } from "./lib/tree-drift.js";
+import { probeQueuePlan } from "./run-vitest.js";
 
 isolateEach();
 
@@ -158,6 +162,74 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				expect(seen.read("orphan.txt")).toBe("orphan\n");
 				expect(seen.read("held.txt")).toBe("neighbour\n");
 				expect(err).not.toContain("not attributable");
+			});
+
+			it("under --queue, pins HEAD and the snapshot at launch, so an edit or a commit during the wait is not read and does not re-check the selection (#7973)", async () => {
+				const dir = dirtyCheckout({ linked: true });
+				const launchHead = gitTrimmedIn(dir, "rev-parse", "HEAD");
+				const emptied = vi.fn(() => null);
+				const seen = { head: "", mine: "", orphan: "" };
+				let closed = 2;
+				const { code } = await runSeeing(
+					dir,
+					["--queue", "brand-new.test.ts"],
+					{
+						pid: 5425,
+						sessionId: "mine",
+						queueDir: qdir(),
+						prober: { probe: probeQueuePlan, emptied },
+						gate: () => closed-- > 0,
+						sleepFn: () => {
+							if (closed === 1) {
+								fs.writeFileSync(path.join(dir, "orphan.txt"), "in the wait\n");
+								gitIn(
+									dir,
+									"commit",
+									"-q",
+									"-m",
+									"during the wait",
+									"orphan.txt",
+								);
+								fs.writeFileSync(path.join(dir, "mine.txt"), "written\n");
+							}
+							return Promise.resolve();
+						},
+						spawnFn: (_bin: string, _a: string[], opts: { cwd: string }) => {
+							seen.head = gitTrimmedIn(opts.cwd, "rev-parse", "HEAD");
+							for (const f of ["mine", "orphan"] as const)
+								seen[f] = fs.readFileSync(
+									path.join(opts.cwd, `${f}.txt`),
+									"utf8",
+								);
+							return fakeChild({ code: 0 });
+						},
+					},
+				);
+				expect(code).toBe(0);
+				expect(seen).toEqual({
+					head: launchHead,
+					mine: "mine\n",
+					orphan: "orphan\n",
+				});
+				expect(emptied).not.toHaveBeenCalled();
+			});
+
+			it("reads the working tree, saying so at launch, where git will not name HEAD (#7973)", async () => {
+				const dir = dirtyCheckout({ linked: true });
+				const { code, seen, err } = await runSeeing(dir, [], {
+					pid: 5426,
+					sessionId: "mine",
+					execFn: (file: string, args: string[], opts: ExecFileSyncOptions) => {
+						if (args.join(" ") === "rev-parse --verify --quiet HEAD")
+							throw new Error("git timed out");
+						return execFn(file, args, opts);
+					},
+				});
+				expect(code).toBe(0);
+				expect(seen.cwd).toBe(dir);
+				expect(err).toContain(
+					"touched tests: git would not name HEAD — reading the working tree instead.\n",
+				);
 			});
 		});
 	});

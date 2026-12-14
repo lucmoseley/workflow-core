@@ -18,6 +18,7 @@ import blocked
 import corpus
 import queue_wait
 from corpus import epoch
+from window_arg import parse_window
 
 
 def queue_log_of(checkout):
@@ -88,34 +89,57 @@ def floor(sessions):
     return "pass" if sessions >= FLOOR_SESSIONS else "fail"
 
 
+def live_totals(cells):
+    live = [c for c in cells if c[0] or c[1]]
+    return sum(b for b, _ in live), sum(a for _, a in live), live
+
+
 def day_rows(days):
     rows = []
     for d in sorted(days):
-        cells = [c for c in days[d].values() if c[0] or c[1]]
-        b = sum(x for x, _ in cells) / 3600
-        act = sum(x for _, x in cells) / 3600
+        b, act, live = live_totals(days[d].values())
         rows.append(
-            DayRow(d, b, act, b / act if act else None, len(cells), day_se(cells))
+            DayRow(
+                d,
+                b / 3600,
+                act / 3600,
+                b / act if act else None,
+                len(live),
+                day_se(live),
+            )
         )
     return rows
 
 
 class Verdict(NamedTuple):
     repo: str
-    basis: str | None
+    period: str | None
     share: float | None
     periods: int
 
 
-def full_weeks(start, end):
-    t0 = datetime.fromtimestamp(epoch(start), UTC)
-    monday = datetime(t0.year, t0.month, t0.day, tzinfo=UTC)
-    if monday < t0:
-        monday += timedelta(days=1)
-    monday += timedelta(days=-monday.weekday() % 7)
-    while (monday + timedelta(days=7)).timestamp() <= epoch(end):
-        yield [(monday + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
-        monday += timedelta(days=7)
+DAY = timedelta(days=1)
+
+
+def first_midnight(window):
+    t = window.since
+    midnight = datetime(t.year, t.month, t.day, tzinfo=UTC)
+    return midnight if midnight == t else midnight + DAY
+
+
+def whole_days(window):
+    day = first_midnight(window)
+    while day + DAY <= window.until:
+        yield day.strftime("%Y-%m-%d")
+        day += DAY
+
+
+def full_weeks(window):
+    day = first_midnight(window)
+    monday = day + DAY * (-day.weekday() % 7)
+    while monday + 7 * DAY <= window.until:
+        yield [(monday + i * DAY).strftime("%Y-%m-%d") for i in range(7)]
+        monday += 7 * DAY
 
 
 def week_share(days, week):
@@ -124,43 +148,39 @@ def week_share(days, week):
         for f, (b, act) in days.get(d, {}).items():
             cells[f][0] += b
             cells[f][1] += act
-    live = [c for c in cells.values() if c[0] or c[1]]
-    act = sum(x for _, x in live)
-    if len(live) < FLOOR_SESSIONS or not act:
-        return None
-    return sum(x for x, _ in live) / act
+    b, act, live = live_totals(cells.values())
+    return b / act if len(live) >= FLOOR_SESSIONS and act else None
 
 
-def verdict(repo, days, start, end):
+def verdict(repo, days, window):
+    inside = set(whole_days(window))
     daily = [
         r.share
-        for r in day_rows(days)
+        for r in day_rows({d: c for d, c in days.items() if d in inside})
         if r.sessions >= FLOOR_SESSIONS and r.share is not None
     ]
     if daily:
-        return Verdict(repo, "daily", statistics.median(daily), len(daily))
+        return Verdict(repo, "day", statistics.median(daily), len(daily))
     weekly = [
-        s
-        for s in (week_share(days, w) for w in full_weeks(start, end))
-        if s is not None
+        s for s in (week_share(days, w) for w in full_weeks(window)) if s is not None
     ]
     if weekly:
-        return Verdict(repo, "weekly", statistics.median(weekly), len(weekly))
+        return Verdict(repo, "week", statistics.median(weekly), len(weekly))
     return Verdict(repo, None, None, 0)
 
 
 def verdict_line(v):
-    if v.basis is None:
-        return f"  {v.repo:22}  no verdict: no day or full UTC week with {FLOOR_SESSIONS} main sessions"
-    unit = "day" if v.basis == "daily" else "week"
+    if v.share is None:
+        return f"  {v.repo:22}  no verdict: no whole UTC day or week with {FLOOR_SESSIONS} main sessions"
     mark = "pass" if v.share <= BAR else "fail"
-    return f"  {v.repo:22}  {v.basis:>6} median {pct_or_dash(v.share)} over {v.periods} {unit}{'s' * (v.periods != 1)}  {mark}"
+    plural = "s" if v.periods != 1 else ""
+    return f"  {v.repo:22}  median {pct_or_dash(v.share)} over {v.periods} {v.period}{plural}  {mark}"
 
 
 def overall(verdicts):
     judged = [v for v in verdicts if v.share is not None]
     if not judged:
-        return "overall: no verdict, no adopter has a day or full UTC week to read"
+        return "overall: no verdict, no adopter has a whole UTC day or week to read"
     failing = [v.repo for v in judged if v.share > BAR]
     if failing:
         return f"overall: fail, above {BAR:.1%}: {', '.join(failing)}"
@@ -210,6 +230,9 @@ def main():
         ap.error(
             f"no adopter checkout named {', '.join(unknown)}; known: {', '.join(sorted(checkouts))}"
         )
+    window = parse_window(a.start, a.end, datetime.now(UTC))
+    if isinstance(window, str):
+        ap.error(window.replace("--since", "--start").replace("--until", "--end"))
     os.nice(19)
 
     tally = Counter()
@@ -271,12 +294,14 @@ def main():
             print(
                 f"  {r:22}  {b:9.2f}  {act:8.2f}  {pct_or_dash(b / act if act else None)}  {pct_or_dash(med)}  {q:>9}"
             )
-    verdicts = [verdict(r, by_repo[r], a.start, a.end) for r in sorted(checkouts)]
+    verdicts = [verdict(r, by_repo[r], window) for r in sorted(checkouts)]
     print(f"verdict by adopter, {BAR:.1%} bar:")
     for v in verdicts:
         print(verdict_line(v))
     print(overall(verdicts))
-    print("skipped:", corpus.counts_line(tally), file=sys.stderr)
+    print(
+        "skipped, every adopter's sessions:", corpus.counts_line(tally), file=sys.stderr
+    )
 
     if a.csv:
         with open(a.csv, "w", newline="") as f:
