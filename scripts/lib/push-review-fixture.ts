@@ -97,7 +97,7 @@ export function reviewFixture() {
 		},
 		recordLedgerHead: (sid: string, tree = f.shared) =>
 			recordLedgerHead(tree, buildArbiterEnv(sid)),
-		marker: (body: string) =>
+		writeMarker: (body: string) =>
 			fs.writeFileSync(path.join(markers(), `.codereview-pass-${ME}`), body),
 		declareArea,
 		declareRls: (tree = f.shared) =>
