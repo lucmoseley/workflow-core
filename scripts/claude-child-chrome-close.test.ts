@@ -93,6 +93,41 @@ describe("chrome-close", () => {
 		expect(readClosedLog()).toEqual([]);
 	});
 
+	it("gives up a record whose resume cannot see its group, its report naming its tabs, since they may still be open (#7828; a gone group still deletes)", () => {
+		writeRecordFile({
+			tabs: [{ tabId: 8, title: "Billing", url: "https://x.test/" }],
+		});
+		resumeWith([
+			buildToolResultRow(
+				"This session has no tab group of its own. Any tabs opened earlier in this conversation may still be open in Chrome, in a group this session cannot see or control.",
+			),
+			buildResultRow(),
+		]);
+		const r = close(["--session", CLOSE_ID]);
+		expect(line(r)).toMatchObject({
+			outcome: "given-up",
+			reason: "the resumed session cannot see its tab group",
+		});
+		expect(fs.existsSync(recordAt())).toBe(false);
+		expect(readClosedLog()).toEqual([]);
+		const report = findFile(seat, `chrome-give-up-${CLOSE_ID}.report.json`);
+		const { text } = JSON.parse(fs.readFileSync(report, "utf8"));
+		expect(text).toContain('"Billing" (https://x.test/)');
+	});
+
+	it("deletes a record naming no tab whose resume cannot see its group, giving nothing up (#7828)", () => {
+		writeRecordFile({ tabs: [] });
+		resumeWith([
+			buildToolResultRow("This session has no tab group of its own."),
+			buildResultRow(),
+		]);
+		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("gone");
+		expect(fs.existsSync(recordAt())).toBe(false);
+		expect(
+			fs.existsSync(path.join(store(), "given-up", `${CLOSE_ID}.json`)),
+		).toBe(false);
+	});
+
 	it("spends no attempt where the bridge is not connected, stopping the resume by signal", () => {
 		writeRecordFile();
 		resumeWith([

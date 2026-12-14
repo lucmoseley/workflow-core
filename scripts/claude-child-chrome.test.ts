@@ -31,6 +31,7 @@ import {
 } from "./lib/headless-run-fake.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { exitCodeOf } from "./lib/process-fixture.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { waitUntil } from "./lib/wait-for.ts";
 
 childDirFixture();
@@ -168,6 +169,19 @@ describe("chrome", () => {
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("child said hello\n");
 		expect(oneLine(r)).toMatchObject({ subtype: "launcher_no_result" });
+	});
+
+	it("keeps the record of a child that exits clean mid-turn after opening a tab (#7828; a closed group deletes it)", () => {
+		writeClaudeStub(path.join(dir, "claude"), [
+			buildHeadlessBranch(
+				path.join(dir, "claude-p"),
+				`printf '%s\\n' ${shellQuote(JSON.stringify(OPEN_8))}; exit 0;`,
+			),
+		]);
+		const row = oneLine(chrome());
+		expect(row.subtype).toBe("launcher_no_result");
+		expect(row.tabsLeftOpen).toHaveLength(1);
+		expect(readRecords()).toEqual([`${row.sessionId}.json`]);
 	});
 
 	it("names the signal that killed the child, keeping its record for the sweep", () => {

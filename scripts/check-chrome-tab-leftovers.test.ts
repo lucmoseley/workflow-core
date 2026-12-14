@@ -97,13 +97,14 @@ const child = (
 	tabs: [number, string, string?][],
 	opts: Parameters<typeof transcript>[2] = {},
 	id = uuid(),
+	entrypoint = "sdk-cli",
 ) => {
 	transcript(
 		id,
 		[
-			{ type: "user", sessionId: id, message: { content: "go" } },
-			buildChromeCall(id),
-			buildResult(id, "Done.", buildTabContext(...tabs)),
+			{ type: "user", sessionId: id, entrypoint, message: { content: "go" } },
+			{ ...buildChromeCall(id), entrypoint },
+			{ ...buildResult(id, "Done.", buildTabContext(...tabs)), entrypoint },
 		],
 		opts,
 	);
@@ -183,7 +184,7 @@ describe("classing each Chrome child", () => {
 		);
 	});
 
-	it("reports a session that used the Chrome tools without the launcher", async () => {
+	it("reports a launcher child whose record is gone as unexplained, closed by hand", async () => {
 		const id = child([[3, "https://b.example/", "B"]]);
 		const r = await report();
 		expect(r.findings.map((f: { key: string }) => f.key)).toEqual([
@@ -191,6 +192,45 @@ describe("classing each Chrome child", () => {
 		]);
 		expect(r.findings[0].message).toContain("close it in Chrome by hand");
 		expect(r.findings[0].message).not.toContain("chrome-close");
+	});
+
+	it("reports a session the launcher never started under its own tag", async () => {
+		const id = child([[3, "https://b.example/", "B"]], {}, uuid(), "cli");
+		const r = await report();
+		expect(r.findings.map((f: { key: string }) => f.key)).toEqual([
+			`PARENT-TAB\t${id}\t${seatA}\t"B" (https://b.example/)`,
+		]);
+		expect(r.findings[0].message).toContain("drove Chrome itself");
+		expect(r.findings[0].message).toContain("close it in Chrome by hand");
+		expect(r.summary).toContain("1 Chrome session(s)");
+	});
+
+	it("keeps a launcher child whose record is gone unexplained after an interactive resume", async () => {
+		const id = child([[3, "https://b.example/", "B"]], {
+			at: "2026-11-24T10:00:00Z",
+		});
+		transcript(
+			id,
+			[
+				{
+					type: "user",
+					sessionId: id,
+					entrypoint: "cli",
+					message: { content: "go on" },
+				},
+			],
+			{ seat: seatB, at: "2026-11-24T11:00:00Z", name: uuid() },
+		);
+		expect(await keys()).toEqual([
+			`UNEXPLAINED-TAB\t${id}\t${seatA}\t"B" (https://b.example/)`,
+		]);
+	});
+
+	it("passes a session the launcher never started that left no tab", async () => {
+		child([], {}, uuid(), "cli");
+		const r = await report();
+		expect(r.findings).toEqual([]);
+		expect(r.summary).toContain("1 counted, 1 clean");
 	});
 
 	it("does not count a session that never called a Chrome tool", async () => {
@@ -297,7 +337,7 @@ describe("the window", () => {
 			"window: from 2026-11-23T12:00:00.000Z to 2026-11-25T12:00:00.000Z, half-open.",
 		);
 		expect(quiet.summary).toContain(
-			"no Chrome child from 2026-11-23T12:00:00.000Z to 2026-11-25T12:00:00.000Z left a tab unexplained",
+			"no Chrome session from 2026-11-23T12:00:00.000Z to 2026-11-25T12:00:00.000Z left a tab open unexplained",
 		);
 		const found = await report(["--since", "30d"]);
 		expect([found.since, found.until]).toEqual([

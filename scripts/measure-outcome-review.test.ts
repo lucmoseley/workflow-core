@@ -1109,6 +1109,86 @@ describe("measure-outcome-review.js", () => {
 		expect(outcome(out, 2)).toMatchObject({ verdict: "keep", fixSha: two });
 	});
 
+	const zeroBaseline = (f: Fixture) => {
+		for (const [i, day] of [21, 23, 25, 27].entries())
+			f.session(`b${i}`, day, 0);
+		f.issues.push({ number: 1, title: "BOOM in the lander" });
+		f.signatureLine(1, { signature: REWORDED });
+	};
+
+	it("holds a zero baseline unmeasurable, with no unwind, where its text reached main only after the window opened (#7830)", () => {
+		const f = scratch();
+		zeroBaseline(f);
+		f.runLine({ outcomes: [{ finding: `${TRACKER}#1`, verdict: "extend" }] });
+		f.realCommit("Start", 5, { "scripts/guard.js": "guard()\n" }, {});
+		const sha = f.realCommit(
+			"Stop the boom (#1)",
+			FIXED,
+			{ "scripts/fix.js": 'say("BOOM again")\n' },
+			{},
+		);
+		afterFix(f, 5, 1);
+		const { status, out } = f.run();
+		expect(status).toBe(0);
+		expect(outcome(out)).toMatchObject({
+			verdict: "waiting",
+			fixSha: sha,
+			baseline: { count: 0, sessions: 4 },
+		});
+		expect(outcome(out)?.why).toContain("baseline unmeasurable");
+		expect(outcome(out)?.why).toContain('"BOOM again"');
+	});
+
+	it("holds a zero baseline stored at filing the same way (#7830)", () => {
+		const f = scratch();
+		f.issues.push({ number: 1, title: "BOOM in the lander" });
+		f.signatureLine(1, {
+			signature: REWORDED,
+			baseline: { count: 0, sessions: 605 },
+		});
+		f.realCommit("Start", 5, { "scripts/guard.js": "guard()\n" }, {});
+		f.realCommit(
+			"Stop the boom (#1)",
+			FIXED,
+			{ "scripts/fix.js": 'say("BOOM again")\n' },
+			{},
+		);
+		afterFix(f, 5, 0);
+		const o = outcome(f.run().out);
+		expect(o).toMatchObject({ verdict: "waiting" });
+		expect(o?.why).toContain("baseline unmeasurable");
+	});
+
+	it("reads a zero baseline as before where its text was on main when the window opened (#7830)", () => {
+		const f = scratch();
+		zeroBaseline(f);
+		f.realCommit("Say it", 10, { "scripts/fix.js": 'say("BOOM again")\n' }, {});
+		f.realCommit(
+			"Stop the boom (#1)",
+			FIXED,
+			{ "scripts/guard.js": "guard()\n" },
+			{},
+		);
+		afterFix(f, 5, 0);
+		expect(outcome(f.run().out)).toMatchObject({
+			verdict: "extend",
+			baseline: { count: 0, sessions: 4 },
+		});
+	});
+
+	it("reads a finding whose signature text was built at run time, found in neither tree (#7830)", () => {
+		const f = scratch();
+		zeroBaseline(f);
+		f.realCommit(
+			"Stop the boom (#1)",
+			FIXED,
+			{ "scripts/fix.js": 'say(loud + " again")\n' },
+			{},
+		);
+		afterFix(f, 5, 0);
+		expect(outcome(f.run().out)).toMatchObject({ verdict: "extend" });
+	});
+
 	it("reads a re-signed finding again, past a verdict a run line gave before the re-sign (#7812)", () => {
 		const f = scratch();
 		baselineOfOne(f);
