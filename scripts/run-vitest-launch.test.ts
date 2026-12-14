@@ -317,6 +317,24 @@ describe("the launch record each route hands the child (#1596)", () => {
 		});
 	});
 
+	it("hands the child the narrowed argv, the typed one as narrowedFrom, and announces it (#7974)", async () => {
+		const typed = ["--isolated", "a.test.ts"];
+		const narrowed = {
+			argv: ["--isolated", "a.test.ts", "-t", "(?:x)$"],
+			note: "FAILING ONLY (#7974)\n",
+		};
+		const out: string[] = [];
+		const env = await childEnv(typed, {
+			failingOnly: narrowed,
+			out: { write: (s: string) => out.push(s) },
+		});
+		expect(readLaunch(env)).toMatchObject({
+			argv: narrowed.argv,
+			narrowedFrom: typed,
+		});
+		expect(out.join("")).toContain(narrowed.note);
+	});
+
 	it("hands the child isolated and nothing else set on an --isolated run", async () => {
 		const argv = ["--isolated", "-t", "x"];
 		expect(readLaunch(await childEnv(argv))).toEqual({

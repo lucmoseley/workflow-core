@@ -50,8 +50,8 @@ function readLastRed(session: string, root: string): Marker | null {
 			);
 	const red = newest(readFailures({ root }));
 	if (!red) return null;
-	const green = newest(readMarkers({ root }));
-	return green && atOf(green) > atOf(red) ? null : red;
+	const certificate = newest(readMarkers({ root }));
+	return certificate && atOf(certificate) > atOf(red) ? null : red;
 }
 
 function narrow(

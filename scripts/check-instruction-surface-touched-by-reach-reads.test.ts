@@ -13,13 +13,11 @@ import {
 	git,
 	gitRepoFixture,
 	LIB_CORE,
+	NAMES_IF_MANIFEST,
 	run,
 	startFrom,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
-
-const NAMES_IF_MANIFEST =
-	'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => (fs.existsSync(path.join(root, ".claude-plugin", "plugin.json")) ? "named" : "none") };\n';
 
 describe("reading git rather than the working tree", () => {
 	const { libCoreRepo } = gitRepoFixture();

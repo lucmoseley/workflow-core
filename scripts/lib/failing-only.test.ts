@@ -92,8 +92,13 @@ describe("readFailingOnly (#7974)", () => {
 		["a non-file selection word", [...BOTH, "scripts/lib"]],
 		["a full run", [...BOTH, "--full=coverage"]],
 	])("runs as typed on %s", (_why, typed) => {
-		seedRed({ argv: typed.includes("--full=coverage") ? typed : BOTH });
+		seedRed({ argv: BOTH });
 		expect(read(typed)).toBeNull();
+	});
+
+	it("runs as typed after a red that was a full run", () => {
+		seedRed({ argv: [...BOTH, "--full=coverage"] });
+		expect(read(BOTH)).toBeNull();
 	});
 
 	it.each([
