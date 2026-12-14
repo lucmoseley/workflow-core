@@ -3,14 +3,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	collectRed,
-	formatRedSummary,
+	printRedSummary,
 	type RedModule,
 	saveRedSummary,
-	takeRedSummary,
 } from "./red-summary.mts";
+import { parseFailingFiles } from "./suite-output.js";
 
 const buildFailed = (fullName: string, error: object) => ({
 	fullName,
@@ -30,6 +30,28 @@ const buildModule = (
 
 const rel = (id: string) => path.relative("/repo", id);
 
+const handOff = () =>
+	path.join(fs.mkdtempSync(path.join(os.tmpdir(), "red-")), "r.json");
+
+function printed(
+	modules: RedModule[],
+	unhandled: unknown[] = [],
+	file = handOff(),
+) {
+	saveRedSummary(file, collectRed(modules, unhandled, rel));
+	const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+	try {
+		printRedSummary(file, "/logs/r.log");
+		return stdout.mock.calls
+			.map((c) => String(c[0]))
+			.join("")
+			.split("\n")
+			.filter(Boolean);
+	} finally {
+		stdout.mockRestore();
+	}
+}
+
 const assertion = {
 	name: "AssertionError",
 	message: "expected 1 to be 2 // Object.is equality",
@@ -37,9 +59,9 @@ const assertion = {
 };
 
 describe("a red run's summary", () => {
-	it("names each failing test by file and full name, with its first error's first line", () => {
-		const run = collectRed(
-			[
+	it("names each failing test by file and full name, with its first error's first line and the first diff", () => {
+		expect(
+			printed([
 				buildModule("/repo/scripts/a.test.ts", [
 					buildFailed("outer > adds", assertion),
 					passed as never,
@@ -48,43 +70,40 @@ describe("a red run's summary", () => {
 						message: "boom\n    at somewhere",
 					}),
 				]),
-			],
-			[],
-			rel,
-		);
-		expect(run && formatRedSummary(run, "/logs/r.log")).toEqual([
-			"FAIL SUMMARY (#7975): 2 of 3 tests failed; full output: /logs/r.log",
-			"FAIL scripts/a.test.ts > outer > adds — AssertionError: expected 1 to be 2 // Object.is equality",
-			"FAIL   | - Expected",
-			"FAIL   | + Received",
-			"FAIL   | - 2",
-			"FAIL   | + 1",
-			"FAIL scripts/a.test.ts > outer > throws — Error: boom",
+			]),
+		).toEqual([
+			"RED FAIL SUMMARY (#7975): 2 of 3 tests failed; full output: /logs/r.log",
+			"RED FAIL scripts/a.test.ts > outer > adds — AssertionError: expected 1 to be 2 // Object.is equality",
+			"RED FAIL | - Expected",
+			"RED FAIL | + Received",
+			"RED FAIL | - 2",
+			"RED FAIL | + 1",
+			"RED FAIL scripts/a.test.ts > outer > throws — Error: boom",
 		]);
 	});
 
-	it("is null for a run with no failure, so a green run prints none", () => {
+	it("prints nothing for a run with no failure", () => {
 		expect(
-			collectRed([buildModule("/repo/a.test.ts", [passed as never])], [], rel),
-		).toBeNull();
+			printed([buildModule("/repo/a.test.ts", [passed as never])]),
+		).toEqual([]);
 	});
 
 	it("counts a file that errored before its tests and an unhandled error as errors outside a test", () => {
-		const run = collectRed(
-			[
-				buildModule(
-					"/repo/b.test.ts",
-					[],
-					[{ name: "SyntaxError", message: "Unexpected token" }],
-				),
-			],
-			[{ name: "Error", message: "leaked rejection" }],
-			rel,
-		);
-		expect(run && formatRedSummary(run, "/logs/r.log")).toEqual([
-			"FAIL SUMMARY (#7975): 0 of 0 tests failed, 2 error(s) outside a test; full output: /logs/r.log",
-			"FAIL b.test.ts (the file itself) — SyntaxError: Unexpected token",
-			"FAIL unhandled error — Error: leaked rejection",
+		expect(
+			printed(
+				[
+					buildModule(
+						"/repo/b.test.ts",
+						[],
+						[{ name: "SyntaxError", message: "Unexpected token" }],
+					),
+				],
+				[{ name: "Error", message: "leaked rejection" }],
+			),
+		).toEqual([
+			"RED FAIL SUMMARY (#7975): 0 of 0 tests failed, 2 error(s) outside a test; full output: /logs/r.log",
+			"RED FAIL b.test.ts (the file itself) — SyntaxError: Unexpected token",
+			"RED FAIL unhandled error — Error: leaked rejection",
 		]);
 	});
 
@@ -96,28 +115,34 @@ describe("a red run's summary", () => {
 		const tests = Array.from({ length: 9 }, (_, i) =>
 			buildFailed(`t${i}`, longDiff),
 		);
-		const run = collectRed([buildModule("/repo/c.test.ts", tests)], [], rel);
-		const lines = run ? formatRedSummary(run, "/logs/r.log") : [];
-		expect(lines.filter((l) => l.startsWith("FAIL c.test.ts"))).toHaveLength(6);
-		expect(lines.filter((l) => l.startsWith("FAIL   | line"))).toHaveLength(10);
-		expect(lines).toContain("FAIL   | … 4 more diff line(s)");
-		expect(lines.at(-1)).toBe("FAIL … and 3 more");
-		expect(lines.every((l) => l.startsWith("FAIL"))).toBe(true);
+		const lines = printed([buildModule("/repo/c.test.ts", tests)]);
+		expect(
+			lines.filter((l) => l.startsWith("RED FAIL c.test.ts")),
+		).toHaveLength(6);
+		expect(lines.filter((l) => l.startsWith("RED FAIL | line"))).toHaveLength(
+			10,
+		);
+		expect(lines).toContain("RED FAIL | … 4 more diff line(s)");
+		expect(lines.at(-1)).toBe("RED FAIL … and 3 more");
+		expect(lines.every((l) => l.startsWith("RED FAIL"))).toBe(true);
 	});
 
-	it("crosses the process boundary through its file, which the reading removes", () => {
-		const file = path.join(
-			fs.mkdtempSync(path.join(os.tmpdir(), "red-")),
-			"r.json",
+	it("names no file to a reader of `FAIL <path>` lines, such as the lander's failing-file parse", () => {
+		const lines = printed(
+			[buildModule("/repo/e.test.ts", [buildFailed("x", assertion)])],
+			[{ name: "Error", message: "leaked" }],
 		);
-		const run = collectRed(
+		expect(lines.length).toBeGreaterThan(0);
+		expect(parseFailingFiles(lines.join("\n"))).toEqual([]);
+	});
+
+	it("is read once: the printing removes the hand-off file", () => {
+		const file = handOff();
+		printed(
 			[buildModule("/repo/d.test.ts", [buildFailed("x", assertion)])],
 			[],
-			rel,
+			file,
 		);
-		saveRedSummary(file, run);
-		expect(takeRedSummary(file)).toEqual(run);
 		expect(fs.existsSync(file)).toBe(false);
-		expect(takeRedSummary(file)).toBeNull();
 	});
 });

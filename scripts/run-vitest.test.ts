@@ -233,8 +233,8 @@ describe("the tee", () => {
 				.split("\n");
 			const log = lines.at(-1)?.replace(/^TEST LOG: /, "");
 			expect(lines.slice(-3, -1)).toEqual([
-				`FAIL SUMMARY (#7975): 1 of 2 tests failed; full output: ${log}`,
-				"FAIL a.test.ts > adds — AssertionError",
+				`RED FAIL SUMMARY (#7975): 1 of 2 tests failed; full output: ${log}`,
+				"RED FAIL a.test.ts > adds — AssertionError",
 			]);
 			expect(path.isAbsolute(log ?? "")).toBe(true);
 		} finally {

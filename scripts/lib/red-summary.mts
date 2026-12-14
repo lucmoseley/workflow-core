@@ -5,18 +5,21 @@ import { ignoreFailure, orFallback } from "./caught.js";
 
 export const RED_SUMMARY_ENV = "WFC_RED_SUMMARY_FILE";
 
+// #7975
+const PREFIX = "RED FAIL";
+
 // guess, #7975
 const ENTRIES_KEPT = 6;
 const DIFF_LINES_KEPT = 10;
 const MESSAGE_CHARS = 160;
 
-export interface RedEntry {
+interface RedEntry {
 	where: string;
 	message: string;
 	diff?: string;
 }
 
-export interface RedRun {
+interface RedRun {
 	failed: number;
 	tests: number;
 	entries: RedEntry[];
@@ -95,26 +98,26 @@ export function collectRed(
 	return entries.length > 0 ? { failed, tests, entries } : null;
 }
 
-export function formatRedSummary(run: RedRun, log: string | null): string[] {
+function formatRedSummary(run: RedRun, log: string | null): string[] {
 	const outside = run.entries.length - run.failed;
 	const lines = [
-		`FAIL SUMMARY (#7975): ${run.failed} of ${run.tests} tests failed${outside > 0 ? `, ${outside} error(s) outside a test` : ""}; full output: ${log ?? "the lines above"}`,
+		`${PREFIX} SUMMARY (#7975): ${run.failed} of ${run.tests} tests failed${outside > 0 ? `, ${outside} error(s) outside a test` : ""}; full output: ${log ?? "the lines above"}`,
 	];
 	const kept = run.entries.slice(0, ENTRIES_KEPT);
 	const diffed = kept.find((e) => e.diff);
 	for (const entry of kept) {
-		lines.push(`FAIL ${entry.where} — ${entry.message}`);
+		lines.push(`${PREFIX} ${entry.where} — ${entry.message}`);
 		if (entry !== diffed || !entry.diff) continue;
 		const diff = entry.diff.split("\n").filter((l) => l.trim());
 		for (const line of diff.slice(0, DIFF_LINES_KEPT))
-			lines.push(`FAIL   | ${line}`);
+			lines.push(`${PREFIX} | ${line}`);
 		if (diff.length > DIFF_LINES_KEPT)
 			lines.push(
-				`FAIL   | … ${diff.length - DIFF_LINES_KEPT} more diff line(s)`,
+				`${PREFIX} | … ${diff.length - DIFF_LINES_KEPT} more diff line(s)`,
 			);
 	}
 	const left = run.entries.length - kept.length;
-	if (left > 0) lines.push(`FAIL … and ${left} more`);
+	if (left > 0) lines.push(`${PREFIX} … and ${left} more`);
 	return lines;
 }
 
@@ -123,7 +126,7 @@ export function saveRedSummary(file: string | undefined, run: RedRun | null) {
 	writeFileAtomic(file, `${JSON.stringify(run)}\n`);
 }
 
-export function takeRedSummary(file: string): RedRun | null {
+function takeRedSummary(file: string): RedRun | null {
 	const run = orFallback(
 		() => JSON.parse(fs.readFileSync(file, "utf8")) as RedRun,
 		null,
