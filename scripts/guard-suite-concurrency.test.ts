@@ -478,7 +478,7 @@ describe("a part-suite after earlyoom killed a peak run's worker (#6149)", () =>
 		armTripwire({
 			session: "s0",
 			now: now - 60_000,
-			file: path.join(markers(), "peak-tripwire.json"),
+			file: path.join(refill(), ".peak-tripwire.json"),
 		});
 		const store = path.join(refill(), ".test-run-memory");
 		fs.mkdirSync(store, { recursive: true });

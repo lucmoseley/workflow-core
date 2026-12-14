@@ -25,27 +25,24 @@ const ARMED = {
 	armedAt: null,
 };
 
-function run(state?: object | string) {
+function run(state?: object | string, repo = "repo-a") {
+	const store = path.join(host, "store");
 	if (state !== undefined) {
-		const file = path.join(
-			host,
-			".claude",
-			"tmp",
-			"markers",
-			"peak-tripwire.json",
-		);
-		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.mkdirSync(store, { recursive: true });
 		fs.writeFileSync(
-			file,
+			path.join(store, ".peak-tripwire.json"),
 			typeof state === "string" ? state : JSON.stringify(state),
 		);
 	}
+	const project = path.join(host, repo);
+	fs.mkdirSync(project, { recursive: true });
 	return runInProcess(SCRIPT, ["--json"], {
-		cwd: host,
+		cwd: project,
 		env: {
 			...process.env,
 			GITHUB_ACTIONS: "",
-			CLAUDE_PROJECT_DIR: host,
+			CLAUDE_PROJECT_DIR: project,
+			WFC_REFILL_DIR: store,
 			WFC_NOW: "2026-11-17T03:01:00.000Z",
 		},
 	});
@@ -74,27 +71,30 @@ describe("check-peak-tripwire", () => {
 		expect(r.stdout).not.toContain("checkedThrough");
 	});
 
-	it("WARNs on a tripped wire, naming the re-arm route", () => {
-		const r = run({
-			...ARMED,
-			state: "tripped",
-			trippedAt: "2026-11-17T03:00:10.000Z",
-			trip: {
-				at: "2026-11-17T03:00:00.000Z",
-				pid: 4242,
-				name: "MainThread",
-				rssMiB: 900,
-				testRun: {
-					role: "worker",
-					session: null,
-					kind: "named",
-					argv: [],
-					files: [],
-					fileCount: 1,
-					repo: "workflow-core",
+	it("WARNs on a tripped wire, naming the re-arm route, from a repo other than the one whose gate tripped it (#7853)", () => {
+		const r = run(
+			{
+				...ARMED,
+				state: "tripped",
+				trippedAt: "2026-11-17T03:00:10.000Z",
+				trip: {
+					at: "2026-11-17T03:00:00.000Z",
+					pid: 4242,
+					name: "MainThread",
+					rssMiB: 900,
+					testRun: {
+						role: "worker",
+						session: null,
+						kind: "named",
+						argv: [],
+						files: [],
+						fileCount: 1,
+						repo: "workflow-core",
+					},
 				},
 			},
-		});
+			"repo-b",
+		);
 		expect(r.status).toBe(0);
 		expect(envelope(r).outcome).toBe("WARN");
 		expect(r.stdout).toContain("the peak tripwire is tripped since");
@@ -118,7 +118,7 @@ describe("check-peak-tripwire", () => {
 		const torn = run("{ torn");
 		expect(envelope(torn).outcome).toBe("WARN");
 		expect(torn.stdout).toContain(
-			"the peak tripwire's state will not read, so part-suites are judged on the ladder: peak-tripwire.json unreadable",
+			"the peak tripwire's state will not read, so part-suites are judged on the ladder: .peak-tripwire.json unreadable",
 		);
 		expect(torn.stdout).toContain("peak-tripwire.js arm");
 	});
