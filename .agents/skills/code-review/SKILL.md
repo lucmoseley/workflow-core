@@ -21,7 +21,7 @@ Once a change is complete, start the review before committing it.
 1. Pin the tree the first commit will carry: `t=$(node scripts/commit-paths.js --tree -- <every path this session wrote>)`.
 2. The fixed point is the session's start point, the sha in `.claude/tmp/markers/.concision-base-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <start point> $t -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`, in place of step 2's.
 3. Run steps 3 and 4, then dispatch the axes as step 5 says, in the background, from one message.
-4. In the same turn, without waiting for the axes, run the test command, commit and land.
+4. In the same turn, without waiting for the axes, commit and land; the lander's full run is the change's test (`rule:push-cadence`).
 5. When the reports arrive, aggregate them as step 6 says. Dispose of every finding as `docs/agents/rules/review-finding-destination.txt` says (fixed, ticketed or declined) before resolving the ticket. Fixes land as follow-up commits, never as rewrites of a landed one.
 6. Record the round: `node scripts/write-review-marker.js --base <start point> --findings <n> --reviewed $t`.
 
