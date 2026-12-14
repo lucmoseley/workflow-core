@@ -7,7 +7,7 @@ import { allRegistrations } from "./lib/hook-wiring-testkit.ts";
 
 const CHECKOUT = path.resolve(__dirname, "..");
 
-it("ships one always-on PreToolUse entry, two PostToolUse, two PostToolUseFailure and one PostToolBatch", () => {
+it("ships one always-on PreToolUse entry, three PostToolUse, two PostToolUseFailure and one PostToolBatch", () => {
 	const manifest = JSON.parse(
 		fs.readFileSync(path.join(CHECKOUT, "hooks/hooks.json"), "utf8"),
 	);
@@ -20,7 +20,7 @@ it("ships one always-on PreToolUse entry, two PostToolUse, two PostToolUseFailur
 		PostToolBatch: alwaysOn("PostToolBatch"),
 	}).toEqual({
 		PreToolUse: 1,
-		PostToolUse: 2,
+		PostToolUse: 3,
 		PostToolUseFailure: 2,
 		PostToolBatch: 1,
 	});
