@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
-import { readStopGuardBlock } from "./lib/stop-guard-testkit.ts";
+import { spawnStopGuard } from "./lib/stop-guard-testkit.ts";
 
-const GUARD = path.join(__dirname, "guard-chrome-tabs.js");
+const GUARD = path.join(__dirname, "guard-chrome-tabs.mts");
 const PLAN = "https://claude.ai/artifact/plan";
 const DOCS = "https://example.com/docs";
 
@@ -32,7 +32,7 @@ const writeTranscript = (...results: string[][]) =>
 	);
 
 const callChrome = (entrypoint = "cli") =>
-	readStopGuardBlock(GUARD, {
+	spawnStopGuard(GUARD, {
 		dir,
 		sid,
 		transcript,
@@ -43,55 +43,69 @@ const callChrome = (entrypoint = "cli") =>
 		},
 	});
 
-const stop = () =>
-	readStopGuardBlock(GUARD, {
+const stop = (message = "result: done.") =>
+	spawnStopGuard(GUARD, {
 		dir,
 		sid,
 		transcript,
-		message: "result: done.",
+		message,
 		env: { CLAUDE_CODE_ENTRYPOINT: "cli" },
 	});
 
 describe("#4977: a session holding the Chrome tools is told of tabs left open", () => {
-	it("refuses the stop while the last tab listing holds a tab, naming it", () => {
+	it("refuses the stop while the last tab listing holds a tab, naming it and the way out", async () => {
 		writeTranscript(["Done.", buildTabContext([11, PLAN, "Health plan"])]);
-		expect(callChrome()).toBeNull();
-		const out = stop();
+		expect(await callChrome()).toBeNull();
+		const out = await stop();
 		expect(out?.decision).toBe("block");
 		expect(out?.reason).toContain(`11 "Health plan" (${PLAN})`);
+		expect(out?.reason).toContain("Close each with `tabs_close_mcp`");
+		expect(out?.reason).toContain("name it in your reply by title and URL");
 	});
 
-	it("lets the same tabs stand once told, and refuses again when the set changes", () => {
-		writeTranscript(["Done.", buildTabContext([11, PLAN, "Health plan"])]);
-		callChrome();
-		expect(stop()?.decision).toBe("block");
-		expect(stop()).toBeNull();
+	it("passes a tab the reply names by URL, and refuses the one it does not", async () => {
 		writeTranscript([
 			"Done.",
 			buildTabContext([11, PLAN, "Health plan"], [12, DOCS]),
 		]);
-		expect(stop()?.reason).toContain(DOCS);
+		await callChrome();
+		const partial = await stop(
+			`result: plan left open for you: "Health plan" (${PLAN}).`,
+		);
+		expect(partial?.reason).toContain(DOCS);
+		expect(partial?.reason).not.toContain(PLAN);
+		expect(
+			await stop(`result: left open for you: ${PLAN} and ${DOCS}.`),
+		).toBeNull();
+	});
+
+	it("refuses a created tab the tally knows no URL for, whatever the reply says", async () => {
+		writeTranscript(["Created new tab. Tab ID: 13"]);
+		await callChrome();
+		expect((await stop("result: left open for you."))?.reason).toContain(
+			"13 an untitled tab",
+		);
 	});
 });
 
 describe("what passes", () => {
-	it("passes a session that never called a Chrome tool, whatever its transcript holds", () => {
+	it("passes a session that never called a Chrome tool, whatever its transcript holds", async () => {
 		writeTranscript(["Done.", buildTabContext([11, PLAN])]);
-		expect(stop()).toBeNull();
+		expect(await stop()).toBeNull();
 	});
 
-	it("passes once every tab is closed", () => {
+	it("passes once every tab is closed", async () => {
 		writeTranscript(
 			["Done.", buildTabContext([11, PLAN])],
 			["Closed tab 11. Group is now empty (auto-removed)."],
 		);
-		callChrome();
-		expect(stop()).toBeNull();
+		await callChrome();
+		expect(await stop()).toBeNull();
 	});
 
-	it("passes a print-mode session, which a launcher accounts for", () => {
+	it("passes a print-mode session, which a launcher accounts for", async () => {
 		writeTranscript(["Done.", buildTabContext([11, PLAN])]);
-		callChrome("sdk-cli");
-		expect(stop()).toBeNull();
+		await callChrome("sdk-cli");
+		expect(await stop()).toBeNull();
 	});
 });

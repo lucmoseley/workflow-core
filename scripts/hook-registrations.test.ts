@@ -73,7 +73,7 @@ const REGISTRATIONS: Registration[] = [
 	},
 	{
 		event: "PostToolUse",
-		id: "scripts/guard-chrome-tabs.js",
+		id: "scripts/guard-chrome-tabs.mts",
 		matcher: "mcp__claude-in-chrome__.*",
 		covers: [
 			"mcp__claude-in-chrome__tabs_create_mcp",
@@ -264,7 +264,7 @@ const REGISTRATIONS: Registration[] = [
 	},
 	{
 		event: "Stop",
-		id: "scripts/guard-chrome-tabs.js",
+		id: "scripts/guard-chrome-tabs.mts",
 		matcher: null,
 		covers: [],
 	},

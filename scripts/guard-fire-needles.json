@@ -1841,7 +1841,7 @@
 				}
 			]
 		},
-		"guard-chrome-tabs.js": {
+		"guard-chrome-tabs.mts": {
 			"needles": [
 				{
 					"id": "chrome-tabs-left",

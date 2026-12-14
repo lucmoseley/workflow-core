@@ -19,8 +19,7 @@ const LIVE_PREFIX = ".typecheck-live-nagged-";
 const POLL_MS = 500;
 // guess, #6270
 const WAIT_CHECK_MS = 1000;
-const RESEND =
-	"Then re-send the message this turn was going to end on, its status marker included — this block discarded it.";
+const RESEND = hookBlock.RESEND_LINE;
 
 const waitMs = () =>
 	envNumber("WFC_TYPECHECK_WAIT_MS", TYPECHECK_WAIT_MS, { allowZero: true });
