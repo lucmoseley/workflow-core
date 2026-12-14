@@ -28,3 +28,4 @@
 {"source":"ask 14c3774d2390","why":"Founder delegated the call: 'This isn't a question for me. Make your own assessment and proceed'; decision recorded as R7903-1","session":"3f2dbaa1-2185-4f01-9de4-344411ecba9e","at":"2026-12-13T14:22:55.744Z"}
 {"source":"ask 44961a6d69b5","why":"already recorded as R7906-2, on main in a37bdfe386; its write's own commit was refused, so the debt marker never cleared","session":"b656889e-4354-4aca-b46e-78c6fa781068","at":"2026-12-13T15:33:46.402Z"}
 {"source":"ask 3e3d7abcc0ec","why":"R7920-1","session":"be25320e-1bed-44ca-8c25-cfdab81f9e38","at":"2026-12-14T05:44:35.285Z"}
+{"source":"ask f436ba21d6df","why":"Founder asked a question back (why the bar would not apply to all repos); Q1 re-framed as one bar read across every adopter and re-asked","session":"be25320e-1bed-44ca-8c25-cfdab81f9e38","at":"2026-12-14T05:45:18.848Z"}
