@@ -52,6 +52,7 @@ describe("readImportedFiles: an import inside a fence is no import", () => {
 	it.each([
 		["```\n@a\n```\n@b", ["b"]],
 		["- ```\n  @a\n  ```\n@b", ["b"]],
+		["1. ```\n   @a\n   ```\n@b", ["b"]],
 		["```\n@a\n``` x\n@b\n```\n@c", ["c"]],
 		["```a`b\n@a", ["a"]],
 		["~~~\n@a\n```\n@b\n~~~\n@c", ["c"]],
