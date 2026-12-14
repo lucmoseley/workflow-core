@@ -121,12 +121,11 @@ export const writeBaseline = (over: Record<string, unknown> = {}) =>
 export const LIB_CORE = "scripts/lib/issue-create-label.js";
 export const TAKES_LABEL = "scripts/lib/takes-label.js";
 
+export const LIB_CORE_CODE =
+	'const { TRIED_WAY } = require("./takes-label.js");\nconst { parseCommand } = require("./shell-parse.js");\nmodule.exports = { decide: (c) => parseCommand(c) && { deny: TRIED_WAY } };\n';
+
 export const anchorLibCoreIn = (at: string) => {
-	writeIn(
-		at,
-		LIB_CORE,
-		'const { TRIED_WAY } = require("./takes-label.js");\nconst { parseCommand } = require("./shell-parse.js");\nmodule.exports = { decide: (c) => parseCommand(c) && { deny: TRIED_WAY } };\n',
-	);
+	writeIn(at, LIB_CORE, LIB_CORE_CODE);
 	writeIn(
 		at,
 		TAKES_LABEL,
