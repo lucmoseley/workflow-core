@@ -132,6 +132,37 @@ describe("reading git rather than the working tree", () => {
 	});
 
 	describe("the ticket-close census, read at each cited commit", () => {
+		const readDataFromLibCore = (ticket: number) => {
+			startFrom(libCoreRepo);
+			anchorPayloads(undefined);
+			write("docs/data.json", "{}\n");
+			commit("seed the data file");
+			write(
+				LIB_CORE,
+				'const path = require("node:path");\nconst { TRIED_WAY } = require("./takes-label.js");\nconst { parseCommand } = require("./shell-parse.js");\nmodule.exports = { decide: (c) => parseCommand(c) && { deny: TRIED_WAY }, at: (root) => path.join(root, "docs", "data.json") };\n',
+			);
+			commit(`read a nested file root-relative (#${ticket})`);
+		};
+
+		it("names the reachReads drift where a cited commit gives an anchored guard a root-relative read of its own (#7820)", () => {
+			readDataFromLibCore(42);
+			const expiry = readCensusExpiry(dir, 42, { since: "2000-01-01" });
+			expect(expiry.reads).toEqual({ added: ["docs/data.json"], dropped: [] });
+			expect(expiry.rows).toEqual([{ rel: LIB_CORE, kind: "unanchored" }]);
+		});
+
+		it("names no drift once the row's own re-anchor, under another ticket, records the read (#7820)", () => {
+			readDataFromLibCore(42);
+			expect(run("--rebaseline", "--only", LIB_CORE, "--no-claim").status).toBe(
+				0,
+			);
+			commit("re-anchor the row (#43)");
+			expect(readCensusExpiry(dir, 42, { since: "2000-01-01" })).toEqual({
+				rows: [],
+				reads: null,
+			});
+		});
+
 		it("names a row moved at the citing commit where that commit deletes a root-relative file the row's payload reads (#7813)", () => {
 			startFrom(libCoreRepo);
 			write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
