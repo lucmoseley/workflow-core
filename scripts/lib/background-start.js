@@ -5,8 +5,10 @@ const {
 } = require("./job-paths.js");
 const { asObject } = require("./json-shape.mts");
 
+const HEADLESS_ENTRYPOINT = "sdk-cli";
+
 /** @param {NodeJS.ProcessEnv} env */
-const isPrintMode = (env) => env.CLAUDE_CODE_ENTRYPOINT === "sdk-cli";
+const isPrintMode = (env) => env.CLAUDE_CODE_ENTRYPOINT === HEADLESS_ENTRYPOINT;
 
 /** @param {NodeJS.ProcessEnv} env */
 const isBackgroundStart = (env) => isBackgroundJob(env) || isPrintMode(env);
@@ -41,6 +43,7 @@ const isFounderNoticeHeld = (checker, source, env = process.env) => {
 };
 
 module.exports = {
+	HEADLESS_ENTRYPOINT,
 	isHisJobRecord,
 	isFounderNotice,
 	isFounderNoticeHeld,

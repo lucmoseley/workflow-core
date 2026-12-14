@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	fenceBlocks,
+	fenceOpen,
 	fenceRun,
 	isFenceClose,
 	isFencedAt,
@@ -19,6 +20,14 @@ describe("markdown-fence", () => {
 	it("opens on a list item's fence but never closes on one", () => {
 		expect(fenceRun("- ```js")).toBe("```");
 		expect(isFenceClose("```", "- ```")).toBe(false);
+	});
+
+	it("opens on a numbered item's fence but never closes on one", () => {
+		expect(fenceOpen("1. ```sh")).toEqual({ run: "```", info: "sh" });
+		expect(fenceOpen("12) ~~~")).toEqual({ run: "~~~", info: "" });
+		expect(fenceRun("1234567890. ```")).toBeNull();
+		expect(isFenceClose("```", "1. ```")).toBe(false);
+		expect(isFenceClose("~~~", "2) ~~~")).toBe(false);
 	});
 
 	it("reads no fence in a backtick run whose info string holds a backtick", () => {

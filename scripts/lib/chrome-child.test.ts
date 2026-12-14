@@ -344,13 +344,21 @@ describe("createCloseReader", () => {
 			"gone",
 		],
 		[
-			"gone, where the session has no group of its own",
+			"unseen, where the session has no group of its own",
 			[
 				buildToolResultRow(
 					"This session has no tab group of its own. Any tabs opened earlier in this conversation may still be open in Chrome.",
 				),
 			],
-			"gone",
+			"unseen",
+		],
+		[
+			"unseen, where a group listed empty after it is a new one",
+			[
+				buildToolResultRow("This session has no tab group of its own."),
+				buildToolResultRow("\n\nTab Context:\n- Available tabs:\n"),
+			],
+			"unseen",
 		],
 		[
 			"not-connected, where the bridge did not answer",
