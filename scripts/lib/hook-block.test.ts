@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { sweptMarkers } from "./arbiter-testkit.ts";
+import { sweepMarkers } from "./arbiter-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { localRequires } from "./local-requires.js";
 import { runInProcess } from "./run-in-process.js";
@@ -89,7 +89,7 @@ let sweepOf: (prefix: string) => {
 beforeAll(() => {
 	const prefixes = [...new Set([...rows.map(([, p]) => p), ...naggedLiterals])];
 	const swept = new Set(
-		sweptMarkers(prefixes.flatMap((p) => [`${p}finished`, `${p}running`])),
+		sweepMarkers(prefixes.flatMap((p) => [`${p}finished`, `${p}running`])),
 	);
 	sweepOf = (p) => ({
 		finishedGone: swept.has(`${p}finished`),

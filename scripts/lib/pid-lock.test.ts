@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./arbiter-proc.js";
-import { endedPid } from "./arbiter-testkit.ts";
+import { readEndedPid } from "./arbiter-testkit.ts";
 import { NotALock, pidLock } from "./pid-lock.js";
 import { liveScriptProcess } from "./pid-lock-testkit.ts";
 
@@ -78,7 +78,7 @@ describe("pidLock", () => {
 
 	it("takes over a symlink to a regular file as a stale pidfile, leaving its target (#3715)", () => {
 		const target = path.join(dir, "target");
-		fs.writeFileSync(target, endedPid());
+		fs.writeFileSync(target, readEndedPid());
 		fs.symlinkSync(target, file);
 		expect(pidLock(file, "node").acquire()).toBe(true);
 		expect(fs.lstatSync(file).isFile()).toBe(true);
@@ -193,7 +193,7 @@ describe("pidLock", () => {
 	});
 
 	it.each([
-		["has ended", endedPid],
+		["has ended", readEndedPid],
 		["is unparseable", () => "not a pid"],
 	])("takes over a pidfile whose holder %s", (_, content) => {
 		fs.writeFileSync(file, content());
