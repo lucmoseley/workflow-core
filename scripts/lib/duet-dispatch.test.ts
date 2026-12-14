@@ -26,7 +26,7 @@ const skipLine = (body: string, reached: string[] = []) =>
 		.find((l) => l.startsWith("  #7830"));
 
 describe("pickReport — which tickets a Duet thread may take (#7891)", () => {
-	it("takes a ticket whose Paths: line names only unreached scripts/ code, listing its paths", () => {
+	it("takes a ticket whose Paths: line names only scripts/ code, listing its paths and owing no re-anchor", () => {
 		const text = pickReport(
 			[
 				buildTicket(
@@ -43,6 +43,7 @@ describe("pickReport — which tickets a Duet thread may take (#7891)", () => {
 			"  #7830  Mark a baseline unmeasurable\n      scripts/lib/outcome-review.js, scripts/lib/outcome-review.test.ts",
 		);
 		expect(text).toContain("SKIPPED (0)");
+		expect(text).not.toContain("re-anchor owed");
 	});
 
 	it("lists eligible tickets past the cap as over the cap", () => {
@@ -87,7 +88,7 @@ describe("pickReport — which tickets a Duet thread may take (#7891)", () => {
 		);
 	});
 
-	it("takes a file a guard digest reaches, marking the re-anchor its thread owes (R7903-1)", () => {
+	it("takes a file a guard digest reaches, marking the re-anchor its thread owes (#7903)", () => {
 		const text = pickReport(
 			[buildTicket("Paths: scripts/lib/queue-log.js, scripts/lib/other.js")],
 			buildTree(["scripts/lib/queue-log.js"]),
