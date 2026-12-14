@@ -17,10 +17,10 @@ import {
 	fullAttestationOf,
 	isFullScope,
 	readDocsByTest,
+	UNNAMED_TEST,
 } from "./lib/test-pass-marker.js";
 
 const UNKNOWN_MODULE = "(unknown module)";
-const UNNAMED_TEST = "(unnamed test)";
 
 const scopeUnrecorded = (failure: unknown, cached: string[]): string =>
 	[
