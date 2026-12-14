@@ -6566,7 +6566,7 @@ function literalScripts(cmd) {
 const UNKNOWN_DIRS = () => [""];
 
 /**
- * #7303, #7833
+ * #7833
  * @param {Command} cmd
  * @returns {CommandRun[]}
  */
@@ -6582,8 +6582,6 @@ function runsPastHeads(cmd) {
 		for (const run of behind.runs)
 			all.push({
 				...run,
-				dirs: UNKNOWN_DIRS,
-				entryDirs: UNKNOWN_DIRS,
 				launched: run.launched && {
 					...run.launched,
 					wordIndices: run.launched.wordIndices.map((i) => i + offset),
@@ -6606,13 +6604,13 @@ function behindUnknownHead(cmd, first) {
 	if (literal(named, cmd.spans).known) return null;
 	const [head, ...tail] = unwrap(cmd.words.slice(at + 1), cmd.spans);
 	/** @param {Unwrapped} run @returns {CommandRun} */
-	const withFirstsDirs = (run) => ({
+	const fromUnknownDir = (run) => ({
 		...run,
-		dirs: first.dirs,
-		entryDirs: first.entryDirs,
+		dirs: UNKNOWN_DIRS,
+		entryDirs: UNKNOWN_DIRS,
 	});
 	return {
-		runs: [withFirstsDirs(head), ...tail.map(withFirstsDirs)],
+		runs: [fromUnknownDir(head), ...tail.map(fromUnknownDir)],
 		offset: at + 1,
 	};
 }

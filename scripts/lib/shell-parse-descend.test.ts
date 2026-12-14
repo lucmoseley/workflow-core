@@ -349,12 +349,15 @@ describe("the full descent opens a script behind an unknown command word (#7833)
 	it.each([
 		[`"$X" bash -c 'gh x'`, [3]],
 		[`"$X" "$Y" bash -c 'gh x'`, [4]],
-	])("gives %j's script the opener's words it is", (command, words) => {
-		const [gh] = walkMap(command, (c) => c, descend).filter(
-			(c) => head(c) === "gh",
-		);
-		expect(gh?.nest?.script.words).toEqual(words);
-	});
+	])(
+		"gives %j's script the indices of the opener's words it is",
+		(command, words) => {
+			const [gh] = walkMap(command, (c) => c, descend).filter(
+				(c) => head(c) === "gh",
+			);
+			expect(gh?.nest?.script.words).toEqual(words);
+		},
+	);
 
 	it.each([
 		[`"$W" bash -c 'gh z'`, ""],
@@ -367,7 +370,7 @@ describe("the full descent opens a script behind an unknown command word (#7833)
 				...descend,
 				cwd: "/start",
 			}).filter((c) => head(c) === "gh");
-			expect(gh?.cwd ?? "").toBe(cwd);
+			expect(gh?.cwd).toBe(cwd);
 		},
 	);
 });
@@ -392,9 +395,8 @@ describe("a literalOnly descent (#7754)", () => {
 		]);
 	});
 
-	it("walks a script behind an unknown command word, which may be a wrapper (#7833)", () => {
+	it("walks a script behind an unknown command word, which may be a wrapper", () => {
 		expect(nested(`"$X" bash -c 'gh x'`, literalOnly)).toEqual(["gh x"]);
-		expect(nested(`"$X" bash -c 'gh x'`, descend)).toEqual(["gh x"]);
 	});
 });
 
