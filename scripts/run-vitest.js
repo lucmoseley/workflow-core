@@ -35,9 +35,9 @@ const {
 const { readVitestCollected } = require("./lib/vitest-collected.js");
 const {
 	driftClause,
-	freshenManifest,
+	freshenSnapshotTree,
 	renderDrift,
-	renderFreshEdges,
+	shareManifest,
 } = require("./lib/manifest-freshen.js");
 const {
 	dirPath,
@@ -148,6 +148,7 @@ const {
 	sweepIsolated,
 } = require("./lib/isolated-worktree.js");
 const { launchSnapshotTree } = require("./lib/tree-drift.js");
+const { startWaitRender } = require("./lib/wait-render.mts");
 const { readClaimedElsewhere } = require("./lib/neighbour-dirt.js");
 const arbiterStore = require("./lib/arbiter-store.js");
 const { recordRun: recordInFlight } = require("./lib/in-flight-runs.js");
@@ -1168,7 +1169,16 @@ function refuseNarrowing(options, cause) {
  *      commitLedger?: import("./lib/own-work.js").CommitLedger,
  *      claimFn?: import("./lib/manifest-freshen.js").ClaimFn,
  *      renderSnapshot?: import("./lib/manifest-freshen.js").RenderSnapshot,
- *      snapshotOwner?: number|null }} RouteOptions
+ *      snapshotOwner?: number|null,
+ *      waitRender?: typeof startWaitRender|null,
+ *      prepared?: PreparedSnapshot|null }} RouteOptions
+ */
+
+/**
+ * #7977
+ * @typedef {{ dir: string, teardown: () => void,
+ *   render: import("./lib/wait-render.mts").WaitRender,
+ *   unused: () => boolean, take: () => boolean }} PreparedSnapshot
  */
 
 /**
@@ -1517,13 +1527,8 @@ function runSnapshot(route, options) {
 	const label = snapshotLabel(route);
 	const snapshot = options.pin;
 	if (!snapshot || snapshot.error !== null) return null;
-	const { tree, head } = snapshot;
-	const made = openWorktree({
-		...options,
-		tree,
-		head,
-		owner: snapshotOwner(options),
-	});
+	const prepared = takePrepared(options);
+	const made = prepared ?? openPinned(snapshot, options);
 	if (made.error !== null) {
 		err.write(fallbackLine(label, made.error));
 		return null;
@@ -1537,18 +1542,99 @@ function runSnapshot(route, options) {
 		err.write(
 			`${label}: ${String(snapshot.atHead.length)} uncommitted file(s) another live session holds are read at HEAD's version, not theirs: ${namedList(snapshot.atHead)}\n`,
 		);
-	const edges = freshenSnapshot(dir, root, options);
 	return runThenTeardown(
 		() =>
-			runOnce(inSnapshot(route.rest, root), {
-				...withLaunch(options, { isolated: true }),
-				...(edges ? { renderEdges: () => edges } : {}),
-				root: dir,
-				depsRoot: root,
-			}),
+			renderFirst(prepared, dir, root, options).then((edges) =>
+				runOnce(inSnapshot(route.rest, root), {
+					...withLaunch(options, { isolated: true }),
+					...(edges ? { renderEdges: () => edges } : {}),
+					root: dir,
+					depsRoot: root,
+				}),
+			),
 		teardown,
 	);
 }
+
+/**
+ * @param {{ tree: string, head: string }} pin
+ * @param {RouteOptions} options
+ */
+const openPinned = ({ tree, head }, options) =>
+	openWorktree({ ...options, tree, head, owner: snapshotOwner(options) });
+
+/**
+ * @param {RouteOptions} options
+ * @returns {(PreparedSnapshot & { error: null })|null}
+ */
+function takePrepared(options) {
+	const prepared = options.prepared;
+	return prepared?.take() ? { ...prepared, error: null } : null;
+}
+
+/**
+ * @param {PreparedSnapshot|null} prepared
+ * @param {string} dir
+ * @param {string} root
+ * @param {RouteOptions} options
+ * @returns {Promise<Record<string, string[]>|null>}
+ */
+async function renderFirst(prepared, dir, root, options) {
+	const result = prepared ? await prepared.render.settle() : null;
+	if (result?.state === "rendered") {
+		const err = options.err ?? process.stderr;
+		err.write(result.err);
+		if (result.rewrite && root !== dir)
+			shareManifest(root, result.rewrite, {
+				session: sessionOf(options),
+				...(options.claimFn ? { claimFn: options.claimFn } : {}),
+				out: options.out ?? process.stdout,
+				err,
+			});
+		return result.edges;
+	}
+	if (result?.state === "skipped" || result?.state === "failed")
+		(options.err ?? process.stderr).write(
+			`--queue: the snapshot was not rendered while waiting (${result.why}) — rendering it now (#7977).\n`,
+		);
+	return freshenSnapshot(dir, root, options);
+}
+
+/**
+ * #7977
+ *
+ * @param {RouteOptions} options
+ * @returns {PreparedSnapshot|null}
+ */
+function prepareInWait(options) {
+	const { pin, waitRender } = options;
+	if (!waitRender || !pin || pin.error !== null) return null;
+	const made = openPinned(pin, options);
+	if (made.error !== null) return null;
+	const render = waitRender({
+		dir: made.dir,
+		home: options.root ?? TREE_ROOT,
+		session: sessionOf(options),
+	});
+	let taken = false;
+	return {
+		dir: made.dir,
+		render,
+		teardown: heldTeardown(() => {
+			render.discard();
+			made.teardown();
+		}),
+		unused: () => !taken,
+		take: () => {
+			if (taken) return false;
+			taken = true;
+			return true;
+		},
+	};
+}
+
+/** @param {{ sessionId?: string }} options */
+const sessionOf = (options) => options.sessionId || idSeam.fromEnv() || null;
 
 /**
  * @param {RouteOptions} options
@@ -1675,20 +1761,12 @@ function namedList(paths) {
  * @param {RouteOptions & { ledger?: Ledger }} options
  */
 function freshenSnapshot(dir, home, options) {
-	const session = options.sessionId || idSeam.fromEnv();
-	const render =
-		options.renderEdges ??
-		(() =>
-			renderFreshEdges(dir, home, {
-				sessionId: session,
-				...(options.ledger ? { ledger: options.ledger } : {}),
-			}));
-	return freshenManifest(render, {
-		root: dir,
-		home,
-		session,
-		claimFn: options.claimFn,
-		snapshot: options.renderSnapshot,
+	return freshenSnapshotTree(dir, home, {
+		session: sessionOf(options),
+		...(options.ledger ? { ledger: options.ledger } : {}),
+		...(options.renderEdges ? { render: options.renderEdges } : {}),
+		...(options.claimFn ? { claimFn: options.claimFn } : {}),
+		...(options.renderSnapshot ? { snapshot: options.renderSnapshot } : {}),
 		out: options.out ?? process.stdout,
 		err: options.err ?? process.stderr,
 	});
@@ -1918,8 +1996,12 @@ function buildQueueRecheck(route, options, emptied) {
 		const now = readTips();
 		if (now === seen) return null;
 		seen = now;
+		const prepared = options.prepared;
 		try {
-			return emptied(route, options);
+			return emptied(
+				route,
+				prepared?.unused() ? { ...options, root: prepared.dir } : options,
+			);
 		} catch (error) {
 			if (error instanceof SelectionFailed) throw error;
 			if (!warned)
@@ -2132,7 +2214,7 @@ function buildNeighbourRangeNote(route, opts) {
 /** @param {LaunchPin|null} pin */
 const refillLine = (pin) =>
 	pin?.error === null
-		? "--queue: the run's launch snapshot still selects tests the re-check of the live tree did not — joining the queue again (#1158, #7973).\n"
+		? "--queue: the run's launch snapshot still selects tests the in-wait re-check did not — joining the queue again (#1158, #7973).\n"
 		: "--queue: a commit refilled the selection after the re-check — joining the queue again (#1158).\n";
 
 /** @param {string} emptySource */
@@ -2267,7 +2349,12 @@ function main(typed = process.argv.slice(2), options = {}) {
 	};
 	const pin =
 		options.pin === undefined ? pinLaunch(route, options) : options.pin;
-	const runOptions = { ...options, launch, pin };
+	const runOptions = {
+		...options,
+		launch,
+		pin,
+		prepared: /** @type {PreparedSnapshot|null} */ (null),
+	};
 	const ranged = buildNeighbourRangeNote(route, runOptions);
 	if (ranged) (options.out ?? process.stdout).write(ranged);
 	const run = (extra = {}) => runByRoute(route, { ...runOptions, ...extra });
@@ -2314,6 +2401,7 @@ function main(typed = process.argv.slice(2), options = {}) {
 	};
 	/** @returns {Promise<number>} */
 	const queued = async () => {
+		prepareFresh(runOptions);
 		const part = !weight.wholeSlot;
 		const seat = queueSeat({
 			queue: options,
@@ -2366,23 +2454,40 @@ function main(typed = process.argv.slice(2), options = {}) {
 			seat.leave();
 		}
 	};
-	if (emptySource !== null)
-		return leaveQueue(emptySource, planned.allCached, {
+	const seated = () => {
+		prepareFresh(runOptions);
+		return runSeated({
 			options,
-			logExit,
+			words: rest,
+			weight,
+			kind: partKind,
+			session: route.sessionId,
 			run,
 			queued,
+			requeueWhole,
 		});
-	return runSeated({
-		options,
-		words: rest,
-		weight,
-		kind: partKind,
-		session: route.sessionId,
-		run,
-		queued,
-		requeueWhole,
-	});
+	};
+	const waited =
+		emptySource === null
+			? seated()
+			: leaveQueue(emptySource, planned.allCached, {
+					options,
+					logExit,
+					run,
+					queued,
+				});
+	return waited.finally(() => runOptions.prepared?.teardown());
+}
+
+/**
+ * #7977
+ *
+ * @param {RouteOptions} runOptions
+ */
+function prepareFresh(runOptions) {
+	if (runOptions.prepared?.unused()) return;
+	runOptions.prepared?.teardown();
+	runOptions.prepared = prepareInWait(runOptions);
 }
 
 /**
@@ -2464,6 +2569,7 @@ if (require.main === module) {
 						loadHold: () => holdForLoad(),
 						readAdmission: readDirectAdmission,
 						prober: childProber(),
+						waitRender: startWaitRender,
 						...(direct ? { direct } : {}),
 						...(process.env.WFC_RUN_VITEST_BIN
 							? { bin: process.env.WFC_RUN_VITEST_BIN }
