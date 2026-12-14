@@ -13,7 +13,7 @@ import {
 import type { BreakRecord, LockRecord } from "./arbiter-records.js";
 import { caught } from "./caught.js";
 import { writeClaudeStub } from "./claude-stub.ts";
-import { readText } from "./file-read.js";
+import { dataOrThrow, readText } from "./file-read.js";
 import { type RouteAnswer, stubGhRoutes, stubGhScript } from "./gh-stub.ts";
 import {
 	type BuildFn,
@@ -249,9 +249,9 @@ export function fakeGh(sb: Sandbox, routes: Record<string, RouteAnswer>) {
 }
 
 export function readGhCalls(sb: Sandbox): string[] {
-	const read = readText(path.join(sb.dir, "gh-calls"));
-	if (read.state === "unreadable") throw read.error;
-	return read.state === "read" ? read.data.split("\n").filter(Boolean) : [];
+	return (dataOrThrow(readText(path.join(sb.dir, "gh-calls"))) ?? "")
+		.split("\n")
+		.filter(Boolean);
 }
 
 export const readGhCallCount = (sb: Sandbox) => readGhCalls(sb).length;
@@ -395,7 +395,7 @@ export function sweepMarkers(names: string[], running = "running"): string[] {
 	}
 }
 
-export const seededRepoBuild =
+export const buildSeedRepoFn =
 	(
 		files: Record<string, string>,
 		{
@@ -414,5 +414,5 @@ export const seededRepoBuild =
 		for (const name of worktrees) cutWorktree(dir, name);
 	};
 
-export const seededRepo = (...args: Parameters<typeof seededRepoBuild>) =>
-	defineTemplate(seededRepoBuild(...args));
+export const buildSeededRepo = (...args: Parameters<typeof buildSeedRepoFn>) =>
+	defineTemplate(buildSeedRepoFn(...args));
