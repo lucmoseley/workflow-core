@@ -128,15 +128,20 @@ function createTabTally({ missingIsEmpty = false } = {}) {
 	};
 }
 
+/**
+ * @typedef {"closed" | "gone" | "unseen" | "not-connected"} CloseSaid
+ * @typedef {CloseSaid | "failed"} CloseOutcome
+ */
+
 function createCloseReader() {
-	/** @type {"closed" | "gone" | "not-connected" | undefined} */
+	/** @type {CloseSaid | undefined} */
 	let said;
 	return {
 		/** @param {unknown} row */
 		read(row) {
 			for (const text of toolResultTexts(row)) said = closeSaid(text, said);
 		},
-		/** @returns {"closed" | "gone" | "not-connected" | "failed"} */
+		/** @returns {CloseOutcome} */
 		outcome() {
 			return said ?? "failed";
 		},
@@ -145,11 +150,13 @@ function createCloseReader() {
 
 /**
  * @param {string} text
- * @param {"closed" | "gone" | "not-connected" | undefined} before
+ * @param {CloseSaid | undefined} before
  */
 function closeSaid(text, before) {
+	if (before === "unseen") return before;
 	if (text.includes(NOT_CONNECTED)) return "not-connected";
-	if (text.includes(GROUP_GONE) || text.includes(NO_GROUP)) return "gone";
+	if (text.includes(GROUP_GONE)) return "gone";
+	if (text.includes(NO_GROUP)) return "unseen";
 	const listed = listedTabs(text)?.size;
 	if (text.includes(EMPTIED) || listed === 0) return "closed";
 	return listed === undefined ? before : undefined;
