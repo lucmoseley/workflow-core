@@ -60,7 +60,7 @@ args=("${@:i+1}")
 lead=()
 ((i > 0)) && lead=("${@:1:i-1}")
 
-unset hgg_common hgg_host
+unset hgg_common hgg_host hgg_host_found
 read_common() {
   [[ -v hgg_common ]] ||
     hgg_common=$("$real" "${lead[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
@@ -102,6 +102,31 @@ find_common_from_files() {
   hgg_found=$g
 }
 
+steered_away=
+[[ -n "$GIT_DIR$GIT_WORK_TREE$GIT_COMMON_DIR" ]] && steered_away=1
+for a in "${lead[@]}"; do [[ "$a" == --git-dir* || "$a" == --work-tree* || "$a" == --bare ]] && steered_away=1; done
+run_dir=$PWD
+for a in "${chdirs[@]}"; do
+  case "$a" in
+    "") ;;
+    /*) run_dir=$a ;;
+    *) run_dir=$run_dir/$a ;;
+  esac
+done
+
+elsewhere_by_files() {
+  [[ -z "$steered_away" ]] || return 1
+  [[ -v hgg_host_found ]] || {
+    hgg_host_found=
+    if [[ -n "$WFC_HOST_GIT_DIR" ]]; then
+      hgg_host_found=$(cd -P -- "$WFC_HOST_GIT_DIR" 2>/dev/null && pwd -P)
+    elif find_common_from_files "${BASH_SOURCE[0]%/*}"; then
+      hgg_host_found=$hgg_found
+    fi
+  }
+  [[ -n "$hgg_host_found" ]] && find_common_from_files "$run_dir" && [[ "$hgg_found" != "$hgg_host_found" ]]
+}
+
 audit_log=
 log_call() {
   printf '%s\0' "$(($# + 4 + ${#git_env[@]}))" "$steered" "$PWD" "$$" "$1" \
@@ -127,32 +152,12 @@ run() {
 }
 
 if ((depth == 1)) && [[ -n "$WFC_READ_AUDIT" && -n "$WFC_READ_AUDIT_OWNER" && "$sub" != init && "$sub" != clone ]]; then
-  under=
-  [[ -n "$GIT_DIR$GIT_WORK_TREE$GIT_COMMON_DIR" ]] && under=1
-  for a in "${lead[@]}"; do [[ "$a" == --git-dir* || "$a" == --work-tree* ]] && under=1; done
-  run_dir=$PWD
-  for a in "${chdirs[@]}"; do
-    case "$a" in
-      "") ;;
-      /*) run_dir=$a ;;
-      *) run_dir=$run_dir/$a ;;
-    esac
-  done
+  under=$steered_away
   host_dir="${WFC_HOST_GIT_DIR%/.git}"
   for top in "$WFC_READ_AUDIT_ROOT" "$host_dir"; do
     [[ -n "$top" && ("$run_dir" == "$top" || "$run_dir" == "$top"/*) ]] && under=1
   done
-  if [[ -z "$under" && ${#chdirs[@]} -gt 0 ]]; then
-    host_found=
-    if [[ -n "$WFC_HOST_GIT_DIR" ]]; then
-      host_found=$(cd -P -- "$WFC_HOST_GIT_DIR" 2>/dev/null && pwd -P)
-    elif find_common_from_files "${BASH_SOURCE[0]%/*}"; then
-      host_found=$hgg_found
-    fi
-    if ! find_common_from_files "$run_dir" || [[ -z "$host_found" || "$hgg_found" == "$host_found" ]]; then
-      under=1
-    fi
-  fi
+  [[ -z "$under" && ${#chdirs[@]} -gt 0 ]] && ! elsewhere_by_files && under=1
   if [[ -n "$under" ]]; then
     read_common
     read_host
@@ -246,6 +251,7 @@ ambiguous_reads() {
 }
 
 ambiguous_reads "${args[@]}" && run "$@"
+[[ "$sub" != init ]] && elsewhere_by_files && run "$@"
 
 read_host
 [[ -n "$hgg_host" ]] || run "$@"
