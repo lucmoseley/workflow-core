@@ -6,15 +6,16 @@ import { describe, expect, it } from "vitest";
 import { censusRefusal, readCensusExpiry } from "./lib/census-digest.js";
 import {
 	anchorPayloads,
-	BASELINE,
 	buildPrinting,
 	commit,
 	dir,
+	editAnchors,
 	git,
 	gitRepoFixture,
 	LIB_CORE,
 	LIB_CORE_CODE,
 	NAMES_IF_MANIFEST,
+	readAnchors,
 	run,
 	startFrom,
 	write,
@@ -62,10 +63,9 @@ describe("reading git rather than the working tree", () => {
 						...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
 					},
 				]);
-				expect(
-					JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"))
-						.reachReads,
-				).toContain(".claude-plugin/plugin.json");
+				expect(readAnchors().reachReads).toContain(
+					".claude-plugin/plugin.json",
+				);
 				write(".claude-plugin/plugin.json", '{ "name": "two" }\n');
 				commit("rename the plugin");
 				const r = run("--touched-by", "HEAD");
@@ -172,11 +172,9 @@ describe("reading git rather than the working tree", () => {
 		it("builds no reach, so names no stale record, where the cited commits reach no row (#7820)", () => {
 			startFrom(libCoreRepo);
 			anchorPayloads(undefined);
-			const live = JSON.parse(
-				fs.readFileSync(path.join(dir, BASELINE), "utf8"),
-			);
-			live.reachReads = [...live.reachReads, "docs/stale.json"];
-			write(BASELINE, JSON.stringify(live, null, "\t"));
+			editAnchors((live) => {
+				live.reachReads = [...live.reachReads, "docs/stale.json"];
+			});
 			commit("leave the record stale");
 			write("notes.md", "unread\n");
 			commit("write a file no row reads (#42)");
