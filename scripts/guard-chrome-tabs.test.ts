@@ -79,6 +79,24 @@ describe("#4977: a session holding the Chrome tools is told of tabs left open", 
 		).toBeNull();
 	});
 
+	it("keeps passing a tab named once, at a later Stop whose reply does not name it", async () => {
+		writeTranscript(["Done.", buildTabContext([11, PLAN, "Health plan"])]);
+		await callChrome();
+		expect(await stop(`result: left open for you: ${PLAN}`)).toBeNull();
+		expect(await stop("result: next thing done.")).toBeNull();
+	});
+
+	it("refuses a tab whose URL the reply carries only as the start of a longer one", async () => {
+		writeTranscript(["Done.", buildTabContext([14, "https://example.com/"])]);
+		await callChrome();
+		expect(
+			(await stop("result: see https://example.com/docs."))?.reason,
+		).toContain("14");
+		expect(
+			await stop("result: left open for you: https://example.com/."),
+		).toBeNull();
+	});
+
 	it("refuses a created tab the tally knows no URL for, whatever the reply says", async () => {
 		writeTranscript(["Created new tab. Tab ID: 13"]);
 		await callChrome();
