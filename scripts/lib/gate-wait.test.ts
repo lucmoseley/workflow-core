@@ -599,7 +599,11 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 			const wait = await peerWait([Memory, null]);
 			expect(wait.outcome).toBe("refused");
 			expect(wait.exits).toEqual([
-				["refused", 30_000, { limb: "peer", peerS: 10 }],
+				[
+					"refused",
+					30_000,
+					{ limb: "peer", peerS: 10, heldS: { memory: 20, peer: 10 } },
+				],
 			]);
 			expect(wait.said).toMatch(
 				/turn still closed on an older waiter in the other queue the climb charge holds after 30s/,
@@ -609,7 +613,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 		it("names a part-suite run past the bound on `peer`", async () => {
 			const wait = await peerWait([null], { part: true });
 			expect(wait.exits).toEqual([
-				["timeout", 30_000, { limb: "peer", peerS: 30 }],
+				["timeout", 30_000, { limb: "peer", peerS: 30, heldS: { peer: 30 } }],
 			]);
 		});
 
@@ -701,5 +705,73 @@ describe("waitForGate on the turn and the climb charge it reads", () => {
 		expect(said.join("")).toMatch(
 			/\(MemAvailable 3000 MB, less 700 MB the other queue's launches have yet to draw, against the ~3250 MB rung\)/,
 		);
+	});
+});
+
+describe("waitForGate's exit row names the seconds each limb held the wait (#7979)", () => {
+	const timedWait = async (
+		polls: (GateDenial | null)[],
+		extra: Partial<WaitOptions> = {},
+	) => {
+		let now = 0;
+		const exits: unknown[][] = [];
+		const { hold } = extra;
+		const outcome = await waitForGate({
+			monoClock: () => now,
+			gate: () => polls.shift() ?? null,
+			admit: noQueue,
+			sleepFn: () => {
+				now += 10_000;
+				return Promise.resolve();
+			},
+			out: { write: () => true },
+			onExit: (...args: unknown[]) => exits.push(args),
+			...extra,
+			...(hold
+				? {
+						hold: () => {
+							now += 5000;
+							return hold();
+						},
+					}
+				: {}),
+		});
+		return { outcome, exits };
+	};
+
+	it("splits an opened wait between memory and the count cap", async () => {
+		const wait = await timedWait([
+			{ limb: "memory", mb: 1500, rungMb: 1750 },
+			{ limb: "memory", mb: 1500, rungMb: 1750 },
+			{ limb: "count" },
+			null,
+		]);
+		expect(wait.outcome).toBe("run");
+		expect(wait.exits).toEqual([
+			["opened", 30_000, { heldS: { memory: 20, count: 10 } }],
+		]);
+	});
+
+	it("names the CPU load hold's seconds as a limb of its own", async () => {
+		const wait = await timedWait([{ limb: "count" }, null, null], {
+			hold: () => Promise.resolve(true),
+		});
+		expect(wait.exits).toEqual([
+			["opened", 15_000, { heldS: { count: 10, load: 5 } }],
+		]);
+	});
+
+	it("names the load hold as the limb of a wait it refuses", async () => {
+		const wait = await timedWait([null], {
+			hold: () => Promise.resolve(false),
+		});
+		expect(wait.exits).toEqual([
+			["refused", 5000, { limb: "load", heldS: { load: 5 } }],
+		]);
+	});
+
+	it("leaves heldS off a wait the gate opened at once", async () => {
+		const wait = await timedWait([null]);
+		expect(wait.exits).toEqual([["opened", 0]]);
 	});
 });

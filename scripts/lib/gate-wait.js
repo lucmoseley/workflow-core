@@ -20,7 +20,7 @@ const { describeWindowsHold } = require("./windows-memory.js");
 /** @typedef {"run"|"left"|"refused"} WaitOutcome */
 /** @typedef {import("./queue-exit-log.js").HeldLimb} HeldLimb */
 /**
- * @typedef {{ limb?: HeldLimb, climbMb?: number, peerS?: number, sessionCapS?: number, windowsReleased?: true, admission?: import("./part-suite-peak.js").PartAdmission }} WaitHold
+ * @typedef {{ limb?: HeldLimb, climbMb?: number, peerS?: number, sessionCapS?: number, heldS?: Partial<Record<WaitLimb["limb"], number>>, windowsReleased?: true, admission?: import("./part-suite-peak.js").PartAdmission }} WaitHold
  */
 /** @typedef {"admitted"|"behind"|"ahead"} Admission */
 const HOLD_STAMPS = /** @type {const} */ ({
@@ -76,6 +76,7 @@ const LIMB_NAMES = {
 	claim: "an older touched run's first claim on memory",
 	turn: "the queue's turn",
 	yielded: "yielding to a launch admitted on the same poll",
+	load: "the CPU load hold",
 	"session-cap": "this session's own places in the queue",
 };
 
@@ -86,7 +87,7 @@ const HELD_LINE = {
 };
 
 /**
- * @typedef {GateDenial | TurnHold | SessionCapHold | { limb: "turn" } | { limb: "yielded" }} WaitLimb
+ * @typedef {GateDenial | TurnHold | SessionCapHold | { limb: "turn" } | { limb: "yielded" } | { limb: "load" }} WaitLimb
  */
 
 /** @param {(number | null)[]} pids */
@@ -230,7 +231,7 @@ function limbTrace(clock, started) {
 			}
 			accrue();
 			current = hold;
-			if (!hold || hold.limb === "yielded") {
+			if (!hold || hold.limb === "yielded" || hold.limb === "load") {
 				if (!hold) identity = "";
 				return null;
 			}
@@ -250,6 +251,16 @@ function limbTrace(clock, started) {
 		heldMs(limb) {
 			accrue();
 			return heldMs.get(limb) ?? 0;
+		},
+		/**
+		 * @param {number} wholeSecs
+		 * @returns {Partial<Record<WaitLimb["limb"], number>>}
+		 */
+		heldSecs(wholeSecs) {
+			accrue();
+			return Object.fromEntries(
+				roundedSecs([...heldMs], wholeSecs).filter(([, secs]) => secs > 0),
+			);
 		},
 		/** @param {number} wholeSecs */
 		breakdown(wholeSecs) {
@@ -309,6 +320,21 @@ function heldOnClimbMb(denial) {
  */
 function isClimbKept(limb, charged) {
 	return charged && (limb === "memory" || limb === "windows");
+}
+
+/**
+ * @param {WaitHold} fields
+ * @returns {WaitHold}
+ */
+function presentFields(fields) {
+	return Object.fromEntries(
+		Object.entries(fields).filter(
+			([, v]) =>
+				v !== undefined &&
+				v !== 0 &&
+				(typeof v !== "object" || Object.keys(v).length > 0),
+		),
+	);
 }
 
 /**
@@ -413,18 +439,15 @@ function waitForGate({
 	};
 	/** @param {WaitExitReason} reason @param {WaitOutcome} outcome @param {HeldLimb} [limb] */
 	const exit = (reason, outcome, limb) => {
-		const peerS = peerHeldS();
-		const sessionCapS = capHeldS();
-		const heldBy = {
-			...(limb ? { limb } : {}),
-			...(climbHeldMb > 0 ? { climbMb: climbHeldMb } : {}),
-			...(peerS > 0 ? { peerS } : {}),
-			...(sessionCapS > 0 ? { sessionCapS } : {}),
-			...(windowsReleased
-				? { windowsReleased: /** @type {const} */ (true) }
-				: {}),
-			...(heard ? { admission: heard } : {}),
-		};
+		const heldBy = presentFields({
+			limb,
+			climbMb: climbHeldMb,
+			peerS: peerHeldS(),
+			sessionCapS: capHeldS(),
+			heldS: trace.heldSecs(secs()),
+			windowsReleased: windowsReleased || undefined,
+			admission: heard,
+		});
 		onExit(
 			reason,
 			clock() - started,
@@ -506,7 +529,10 @@ function waitForGate({
 	const proceed = (denial, open) => {
 		if (hold && !held) {
 			held = true;
-			return hold().then((go) => (go ? step() : exit("refused", "refused")));
+			trace.see({ limb: "load" });
+			return hold().then((go) =>
+				go ? step() : exit("refused", "refused", "load"),
+			);
 		}
 		if (!open)
 			return denial?.limb === "memory" || denial?.limb === "windows"
