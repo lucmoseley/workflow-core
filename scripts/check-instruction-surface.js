@@ -741,7 +741,11 @@ function readUncommittedInputs(tree, anchors, baseline, only) {
 			(rel) => isNamed(rel) || isNamed(REACH_READS),
 		),
 		"HEAD",
-		{ entriesOf: entriesIn(baseline.guards), reads: baseline.reachReads },
+		{
+			entriesOf: entriesIn(baseline.guards),
+			reads: baseline.reachReads,
+			prior: "working-tree",
+		},
 	);
 	const pool = new Set(Object.keys(baseline.poolFiles).filter(isNamed));
 	const liveHookCommands = readHookCommandsPlain(tree, "HEAD");
@@ -760,13 +764,9 @@ function readUncommittedInputs(tree, anchors, baseline, only) {
 	// #7348
 	const isListedAtHead = (/** @type {string} */ rel) =>
 		hookFiles.has(rel) || (skillsNamed && isUnder(rel, [".claude/skills"]));
-	return [
-		...changed.filter(
-			(rel) =>
-				pool.has(rel) || isListedAtHead(rel) || readersOf(rel).length > 0,
-		),
-		...untracked.filter(isListedAtHead),
-	];
+	return [...changed, ...untracked].filter(
+		(rel) => pool.has(rel) || isListedAtHead(rel) || readersOf(rel).length > 0,
+	);
 }
 
 /**
@@ -1331,7 +1331,12 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 		root,
 		Object.keys(anchored),
 		rev,
-		{ ceiling, entriesOf: entriesIn(anchored), reads, priorRev: `${rev}^` },
+		{
+			ceiling,
+			entriesOf: entriesIn(anchored),
+			reads,
+			prior: { rev: `${rev}^` },
+		},
 	);
 	const { reached, through, throughUnhashed } = readReached(touched, readersOf);
 	if (reached.size === 0)

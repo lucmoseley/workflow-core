@@ -325,6 +325,9 @@ export const buildPrinting = (expr: string) => ({
 	argv: ["node", "-e", `process.stdout.write(String(${expr}))`],
 	stdin: "",
 });
+export const NAMES_IF_MANIFEST =
+	'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => (fs.existsSync(path.join(root, ".claude-plugin", "plugin.json")) ? "named" : "none") };\n';
+
 export const anchorPayloads = (payloads: unknown) => {
 	write(
 		TAKES_LABEL,
