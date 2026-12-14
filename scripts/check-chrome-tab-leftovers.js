@@ -86,6 +86,16 @@ async function run(ctx) {
 			`UNEXPLAINED-TAB\t${child.sessionId}\t${child.seat}\t${tabs}`,
 		);
 	}
+	const parents = of("parent");
+	for (const child of parents) {
+		const tabs = child.left.map(named).join("; ");
+		ctx.warn(
+			"PARENT-TAB",
+			`session ${child.sessionId} on ${child.seat} left ${child.left.length} tab(s) open: ${tabs}. The launcher never started it: it drove Chrome itself, so no closer reaches it; close it in Chrome by hand.`,
+			child,
+			`PARENT-TAB\t${child.sessionId}\t${child.seat}\t${tabs}`,
+		);
+	}
 	const hours = HOLD_MS / 3_600_000;
 	ctx.say(
 		`held: ${of("held").length} child(ren) holding a hand-over tab within its ${hours} h hold.`,
@@ -99,8 +109,8 @@ async function run(ctx) {
 			okLine: `no Chrome child from ${since} to ${until} left a tab unexplained (${counted} counted, ${of("clean").length} clean).`,
 		};
 	return {
-		noun: "Chrome child(ren) with a tab left unexplained",
-		count: unexplained.length,
+		noun: "Chrome session(s) with a tab left unexplained",
+		count: unexplained.length + parents.length,
 		data: { since, until, counted },
 	};
 }

@@ -17,11 +17,14 @@ const { readSeatTranscripts } = require("./project-dirs.js");
 
 const CHROME_TOOL = "mcp__claude-in-chrome__";
 const SESSION_ID = /"sessionId":"([^"]+)"/;
+const ENTRYPOINT = /"entrypoint":"([^"]+)"/;
+const LAUNCHER_ENTRYPOINT = "sdk-cli";
 
 /**
  * @typedef {import("./chrome-child-store.js").ChildRecord} ChildRecord
  * @typedef {import("./chrome-child.js").OpenTab} OpenTab
- * @typedef {"running" | "clean" | "held" | "given-up" | "unexplained"} ChildClass
+ * @typedef {"running" | "clean" | "held" | "given-up" | "unexplained"
+ *   | "parent"} ChildClass
  * @typedef {{sessionId: string, seat: string, left: OpenTab[],
  *   class: ChildClass, recorded: boolean}} Child
  * @typedef {{children: Child[], listed: number, absent: string[],
@@ -43,7 +46,7 @@ function isChromeCall(row) {
 
 /**
  * @typedef {{sessionId: string, seat: string, chrome: boolean,
- *   tally: ReturnType<typeof createTabTally>}} Session
+ *   headless: boolean, tally: ReturnType<typeof createTabTally>}} Session
  */
 
 /**
@@ -69,17 +72,23 @@ function lineReader(file, seat, sessions) {
 				sessionId: id,
 				seat,
 				chrome: false,
+				headless: false,
 				tally: createTabTally({ missingIsEmpty: true }),
 			};
 			sessions.set(id, s);
 		}
 		return s;
 	};
-	return (line) => {
+	const readHead = (/** @type {string} */ line) => {
 		if (!session) {
 			const id = SESSION_ID.exec(line)?.[1];
 			if (id) session = sessionOf(id);
 		}
+		if (session && !session.headless)
+			session.headless = ENTRYPOINT.exec(line)?.[1] === LAUNCHER_ENTRYPOINT;
+	};
+	return (line) => {
+		readHead(line);
 		const names = line.includes(CHROME_TOOL);
 		if (!names && !isResultLine(line, session)) return;
 		const row = parseJsonlRow(line);
@@ -109,13 +118,21 @@ async function readTranscript(file, seat, sessions) {
 }
 
 /**
- * @param {{left: OpenTab[], record: ChildRecord | undefined,
+ * @param {{left: OpenTab[], record: ChildRecord | undefined, headless: boolean,
  *   givenUp: boolean, lastSweepMs: number, launcherLive: boolean}} seen
  * @returns {ChildClass}
  */
-function classify({ left, record, givenUp, lastSweepMs, launcherLive }) {
+function classify({
+	left,
+	record,
+	headless,
+	givenUp,
+	lastSweepMs,
+	launcherLive,
+}) {
 	if (record && launcherLive) return "running";
 	if (left.length === 0) return "clean";
+	if (!record && !headless) return "parent";
 	if (record?.heldSince && lastSweepMs < Date.parse(record.heldSince) + HOLD_MS)
 		return "held";
 	if (givenUp) return "given-up";
@@ -167,6 +184,7 @@ async function readCensus(fromMs) {
 				class: classify({
 					left,
 					record,
+					headless: s.headless,
 					givenUp: givenUp.has(s.sessionId),
 					lastSweepMs,
 					launcherLive: record
