@@ -1,0 +1,195 @@
+import cp from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { pidAlive } from "./arbiter-proc.js";
+import { caught } from "./caught.js";
+import { asObject } from "./json-shape.mts";
+import { parseJsonlRow } from "./jsonl.js";
+import { rewriteSnapshotManifest } from "./manifest-freshen.js";
+import { readAvailableMb } from "./meminfo.js";
+import { noop } from "./noop.js";
+import { pidLock } from "./pid-lock.js";
+import { defaultQueueDir, readPeerClimbMb } from "./suite-queue.js";
+
+// guess, #7977
+const RENDER_FLOOR_MB = 1800;
+
+// guess, #7977
+const LOCK_POLL_MS = 250;
+
+const CHILD = path.join(import.meta.dirname, "..", "wait-render.mts");
+
+const lockFile = () => path.join(os.tmpdir(), "wfc-wait-render.lock");
+
+type MbResult = { ok: true; mb: number } | { ok: false; error: string };
+interface Writer {
+	write: (s: string) => unknown;
+}
+
+export interface Rewrite {
+	given: string | null;
+	text: string;
+}
+
+export interface RenderRequest {
+	dir: string;
+	home: string;
+	session: string | null;
+}
+
+export type RenderResult =
+	| { state: "rendered"; err: string; rewrite: Rewrite | null }
+	| { state: "skipped"; why: string }
+	| { state: "failed"; why: string }
+	| { state: "withdrawn" };
+
+type Phase = "locked-out" | "rendering";
+
+interface ChildSeams {
+	say: (line: Record<string, unknown>) => void;
+	lock?: { acquire: () => boolean; release: () => void };
+	availableMb?: () => MbResult;
+	climbMb?: () => number;
+	render?: (
+		request: RenderRequest,
+		err: Writer,
+	) => { drift: true } | { drift: false; rewrite: Rewrite | null };
+	sleep?: (ms: number) => Promise<void>;
+	alive?: (pid: number) => boolean;
+}
+
+function roomRefusal(availableMb: () => MbResult, climbMb: () => number) {
+	const available = availableMb();
+	if (!available.ok) return `MemAvailable would not read (${available.error})`;
+	const climb = climbMb();
+	if (available.mb - climb >= RENDER_FLOOR_MB) return null;
+	return `MemAvailable ${available.mb} MB less the gate's climb ${climb} MB is under the ${RENDER_FLOOR_MB} MB render floor`;
+}
+
+const renderInto = ({ dir, home, session }: RenderRequest, err: Writer) =>
+	rewriteSnapshotManifest(dir, home, { session, err });
+
+export async function renderWhenFree(
+	request: RenderRequest & { parent: number },
+	{
+		say,
+		lock = pidLock(lockFile(), path.basename(CHILD)),
+		availableMb = readAvailableMb,
+		climbMb = () => readPeerClimbMb(defaultQueueDir()),
+		render = renderInto,
+		sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+		alive = pidAlive,
+	}: ChildSeams,
+): Promise<void> {
+	let saidLockedOut = false;
+	while (!lock.acquire()) {
+		if (!saidLockedOut) say({ state: "locked-out" });
+		saidLockedOut = true;
+		await sleep(LOCK_POLL_MS);
+		if (!alive(request.parent)) return;
+	}
+	try {
+		const refusal = roomRefusal(availableMb, climbMb);
+		if (refusal) {
+			say({ state: "skipped", why: refusal });
+			return;
+		}
+		say({ state: "rendering" });
+		const err: string[] = [];
+		try {
+			const done = render(request, { write: (s) => err.push(s) });
+			say(
+				done.drift
+					? { state: "skipped", why: err.join("").trim() }
+					: { state: "rendered", err: err.join(""), rewrite: done.rewrite },
+			);
+		} catch (error) {
+			say({ state: "failed", why: caught(error).message });
+		}
+	} finally {
+		lock.release();
+	}
+}
+
+function parseRewrite(value: unknown): Rewrite | null {
+	const rewrite = asObject(value);
+	const given = rewrite?.given;
+	const text = rewrite?.text;
+	if (typeof text !== "string") return null;
+	return { given: typeof given === "string" ? given : null, text };
+}
+
+function parseLine(value: unknown): RenderResult | Phase | null {
+	const line = asObject(value);
+	const state = line?.state;
+	if (state === "locked-out" || state === "rendering") return state;
+	if (state === "rendered")
+		return {
+			state,
+			err: String(line?.err ?? ""),
+			rewrite: parseRewrite(line?.rewrite),
+		};
+	if (state === "skipped" || state === "failed")
+		return { state, why: String(line?.why ?? "") };
+	return null;
+}
+
+export interface WaitRender {
+	settle: () => Promise<RenderResult>;
+	discard: () => void;
+}
+
+export function startWaitRender(
+	request: RenderRequest,
+	script = CHILD,
+): WaitRender {
+	const child = cp.spawn(process.execPath, [script], {
+		stdio: ["pipe", "ignore", "inherit", "pipe"],
+	});
+	let phase: "starting" | Phase = "starting";
+	let result: RenderResult | null = null;
+	let settling = false;
+	const ended = new Promise<void>((resolve) => {
+		child.once("close", () => resolve());
+		child.once("error", (error) => {
+			result ??= { state: "failed", why: caught(error).message };
+			resolve();
+		});
+	});
+	const withdrawIfHeld = () => {
+		if (settling && phase === "locked-out" && result === null)
+			child.kill("SIGTERM");
+	};
+	let pending = "";
+	child.stdio[3]?.on("data", (chunk) => {
+		pending += String(chunk);
+		const lines = pending.split("\n");
+		pending = lines.pop() ?? "";
+		for (const text of lines) {
+			const parsed = parseLine(parseJsonlRow(text));
+			if (parsed === null) continue;
+			if (typeof parsed === "string") phase = parsed;
+			else result = parsed;
+		}
+		withdrawIfHeld();
+	});
+	child.stdin?.on("error", noop);
+	child.stdin?.end(JSON.stringify({ ...request, parent: process.pid }));
+	return {
+		async settle() {
+			settling = true;
+			withdrawIfHeld();
+			await ended;
+			if (result) return result;
+			if (phase === "locked-out") return { state: "withdrawn" };
+			return {
+				state: "failed",
+				why: "the render child exited without an answer",
+			};
+		},
+		discard() {
+			if (child.exitCode === null && child.signalCode === null)
+				child.kill("SIGKILL");
+		},
+	};
+}

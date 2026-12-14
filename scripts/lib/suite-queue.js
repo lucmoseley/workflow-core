@@ -1634,6 +1634,7 @@ module.exports = {
 	readTestsHeldOnWindows,
 	readTestsHeldOnMemory,
 	readQueuesClimbMb,
+	readPeerClimbMb,
 	readLivePrecommits,
 	isBiomeWrapperLine,
 	queuedRunnerPeakMb,

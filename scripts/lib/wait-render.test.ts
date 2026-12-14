@@ -1,0 +1,227 @@
+// @vitest-environment node
+
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { mkScratchDir } from "./git-fixture.ts";
+import { renderWhenFree, startWaitRender } from "./wait-render.mts";
+
+const REQUEST = { dir: "/snap", home: "/home", session: "s1", parent: 1 };
+
+const fakeLock = (freeAfter: number) => {
+	let tries = 0;
+	const calls = { released: 0 };
+	return {
+		calls,
+		lock: {
+			holder: () => null,
+			acquire: () => ++tries > freeAfter,
+			release: () => {
+				calls.released += 1;
+			},
+		},
+	};
+};
+
+const roomy = {
+	availableMb: () => ({ ok: true as const, mb: 4000 }),
+	climbMb: () => 0,
+};
+const noSleep = () => Promise.resolve();
+const buildUnchanged = () => ({ drift: false as const, rewrite: null });
+
+describe("the in-wait render child (#7977)", () => {
+	describe("renderWhenFree", () => {
+		it("renders once the machine's render lock is free, handing back what the render said", async () => {
+			const said: unknown[] = [];
+			const { lock, calls } = fakeLock(2);
+			await renderWhenFree(REQUEST, {
+				say: (line) => said.push(line),
+				lock,
+				...roomy,
+				sleep: noSleep,
+				alive: () => true,
+				render: (request, err) => {
+					err.write(`err ${request.dir}\n`);
+					return { drift: false, rewrite: { given: null, text: "t" } };
+				},
+			});
+			expect(said).toEqual([
+				{ state: "locked-out" },
+				{ state: "rendering" },
+				{
+					state: "rendered",
+					err: "err /snap\n",
+					rewrite: { given: null, text: "t" },
+				},
+			]);
+			expect(calls.released).toBe(1);
+		});
+
+		it("renders at the floor, MemAvailable less the gate's climb", async () => {
+			const said: unknown[] = [];
+			await renderWhenFree(REQUEST, {
+				say: (line) => said.push(line),
+				lock: fakeLock(0).lock,
+				availableMb: () => ({ ok: true, mb: 2300 }),
+				climbMb: () => 500,
+				render: buildUnchanged,
+			});
+			expect(said.at(-1)).toMatchObject({ state: "rendered" });
+		});
+
+		it("renders nothing where MemAvailable will not read", async () => {
+			const said: unknown[] = [];
+			await renderWhenFree(REQUEST, {
+				say: (line) => said.push(line),
+				lock: fakeLock(0).lock,
+				availableMb: () => ({ ok: false, error: "no proc" }),
+				render: buildUnchanged,
+			});
+			expect(said).toEqual([
+				{ state: "skipped", why: "MemAvailable would not read (no proc)" },
+			]);
+		});
+
+		it("renders nothing under the floor, and frees the lock", async () => {
+			const said: unknown[] = [];
+			const { lock, calls } = fakeLock(0);
+			let rendered = false;
+			await renderWhenFree(REQUEST, {
+				say: (line) => said.push(line),
+				lock,
+				availableMb: () => ({ ok: true, mb: 2300 }),
+				climbMb: () => 501,
+				render: () => {
+					rendered = true;
+					return buildUnchanged();
+				},
+			});
+			expect(said).toEqual([
+				{
+					state: "skipped",
+					why: "MemAvailable 2300 MB less the gate's climb 501 MB is under the 1800 MB render floor",
+				},
+			]);
+			expect(rendered).toBe(false);
+			expect(calls.released).toBe(1);
+		});
+
+		it("answers skipped where the render code differs from the tree, so the wrapper renders it (#5579)", async () => {
+			const said: unknown[] = [];
+			await renderWhenFree(REQUEST, {
+				say: (line) => said.push(line),
+				lock: fakeLock(0).lock,
+				...roomy,
+				render: (_request, err) => {
+					err.write("left alone: drift\n");
+					return { drift: true };
+				},
+			});
+			expect(said.at(-1)).toEqual({
+				state: "skipped",
+				why: "left alone: drift",
+			});
+		});
+
+		it("stops waiting for the lock once its wrapper is gone", async () => {
+			const said: unknown[] = [];
+			const { lock, calls } = fakeLock(Number.POSITIVE_INFINITY);
+			await renderWhenFree(REQUEST, {
+				say: (line) => said.push(line),
+				lock,
+				...roomy,
+				sleep: noSleep,
+				alive: () => false,
+				render: () => {
+					throw new Error("rendered");
+				},
+			});
+			expect(said).toEqual([{ state: "locked-out" }]);
+			expect(calls.released).toBe(0);
+		});
+
+		it("answers failed on a render that throws", async () => {
+			const said: unknown[] = [];
+			await renderWhenFree(REQUEST, {
+				say: (line) => said.push(line),
+				lock: fakeLock(0).lock,
+				...roomy,
+				render: () => {
+					throw new Error("no graph");
+				},
+			});
+			expect(said.at(-1)).toEqual({ state: "failed", why: "no graph" });
+		});
+	});
+
+	describe("startWaitRender, the wrapper's side", () => {
+		const made: string[] = [];
+		afterEach(() => {
+			for (const dir of made.splice(0))
+				fs.rmSync(dir, { recursive: true, force: true });
+		});
+
+		const buildChildScript = (body: string) => {
+			const dir = mkScratchDir("wait-render-");
+			made.push(dir);
+			const script = path.join(dir, "child.js");
+			fs.writeFileSync(
+				script,
+				`const fs = require("node:fs");
+const say = (line) => fs.writeSync(3, JSON.stringify(line) + "\\n");
+const request = JSON.parse(fs.readFileSync(0, "utf8"));
+${body}
+`,
+			);
+			return script;
+		};
+
+		it("waits at slot open for a child that is rendering, and takes its render", async () => {
+			const script = buildChildScript(`say({ state: "rendering" });
+setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: null, text: "t" } }));`);
+			const render = startWaitRender(
+				{ dir: "/snap", home: "/home", session: null },
+				script,
+			);
+			expect(await render.settle()).toEqual({
+				state: "rendered",
+				err: "/snap",
+				rewrite: { given: null, text: "t" },
+			});
+		});
+
+		it("withdraws at slot open a child still held behind another render", async () => {
+			const script = buildChildScript(`say({ state: "locked-out" });
+setInterval(() => {}, 1000);`);
+			const render = startWaitRender(
+				{ dir: "/snap", home: "/home", session: null },
+				script,
+			);
+			expect(await render.settle()).toEqual({ state: "withdrawn" });
+		});
+
+		it("hands back a child's skip", async () => {
+			const script = buildChildScript(`say({ state: "skipped", why: "low" });`);
+			const render = startWaitRender(
+				{ dir: "/snap", home: "/home", session: null },
+				script,
+			);
+			expect(await render.settle()).toEqual({ state: "skipped", why: "low" });
+		});
+
+		it("kills the child of a wait that will not run", async () => {
+			const script = buildChildScript(`say({ state: "rendering" });
+setInterval(() => {}, 1000);`);
+			const render = startWaitRender(
+				{ dir: "/snap", home: "/home", session: null },
+				script,
+			);
+			render.discard();
+			expect(await render.settle()).toEqual({
+				state: "failed",
+				why: "the render child exited without an answer",
+			});
+		});
+	});
+});
