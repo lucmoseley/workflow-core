@@ -36,7 +36,7 @@ const isCostOver = (cost) =>
 /** @param {RenderCost} cost */
 function buildCostLine(cost) {
 	if (!isCold(cost))
-		return `lexed/read unmeasured: the derive cache held ${cost.tests - cost.derived} of ${cost.tests} test(s), so this render is not cold (#7929)`;
+		return "lexed/read unmeasured: the derive cache served part of this render (#7929)";
 	const line = `lexed/read ${lexedPerRead(cost).toFixed(2)} (${cost.lexed} characters lexed of ${cost.read} read)`;
 	return isCostOver(cost)
 		? `${line}, above ${LEXED_PER_READ_MAX}: a render step lexes text it has lexed before (#7929)`

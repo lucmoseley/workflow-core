@@ -28,7 +28,7 @@ describe("check-read-edges-cost (#7929)", () => {
 		const r = await run();
 		expect(r.exit).toBe(0);
 		expect(envelope(r).outcome).toBe("SKIP");
-		expect(r.stdout).toContain("this repo renders no read edges");
+		expect(r.stdout).toContain(`${EDGES} is absent`);
 	});
 
 	it("passes a cold render under the threshold, naming its ratio, and leaves the shared derive cache unwritten", async () => {
