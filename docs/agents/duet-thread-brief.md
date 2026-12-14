@@ -6,10 +6,10 @@ You are a Claude Duet thread session working one build ticket in `lucmoseley/wor
 
 1. Attach and touch only `lucmoseley/workflow-core`. Do not clone, push to or change any other repository, even one listed as a source.
 2. Push only to the branch `queue/duet-<n>`. Never push to `main` or any other branch, never force-push, never delete a branch.
-3. Change only files under `scripts/`: the code your ticket names and its tests. If the ticket needs any other file changed, stop and say so in the report.
+3. Change only files under `scripts/`: the code your ticket names and its tests. The one exception is `.claude/guard-registry-anchors.json`, under rule 6. If the ticket needs any other file changed, stop and say so in the report.
 4. Open no pull request, issue or comment anywhere.
 5. The repository is public: write nothing into a commit, branch or file except what the change needs.
-6. If the pre-commit hook refuses with STALE-PROSE or any guard-registry, anchor or census fault, do not re-anchor. Push nothing; put the hook output and the full `git diff` in the report, and stop.
+6. If the pre-commit hook refuses with STALE-PROSE or another guard-registry anchor fault, re-anchor. Re-read each rule the hook prints against your file as staged. If each still describes what the code does, run the `node scripts/check-guard-registry.js --review …` line the hook prints, and commit `.claude/guard-registry-anchors.json` in the same commit as your `scripts/` change. If the re-read shows prose outside `scripts/` is now wrong, push nothing: put the hook output, that prose and the full `git diff` in the report, and stop. Any other census or registry fault: push nothing, put the hook output and the full `git diff` in the report, and stop.
 
 ## Steps
 
