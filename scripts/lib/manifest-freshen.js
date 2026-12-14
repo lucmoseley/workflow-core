@@ -112,7 +112,7 @@ function renderFreshEdges(dir, home, { sessionId, ledger = arbiterStore }) {
 /**
  * @param {() => Record<string, string[]>} render
  * @param {{ root: string, home: string, snapshot?: RenderSnapshot, err: Writer }} at
- * @returns {{ drift: true } | { drift: false, rewrite: Rewrite|null }}
+ * @returns {{ edges: null, rewrite: null } | { edges: Record<string, string[]>, rewrite: Rewrite|null }}
  */
 function rewriteManifest(render, { root, home, snapshot, err }) {
 	const drift = renderDrift(root, home, snapshot);
@@ -120,7 +120,7 @@ function rewriteManifest(render, { root, home, snapshot, err }) {
 		err.write(
 			`${EDGES_FILE} left alone: ${driftClause(drift)}, so its render is not that tree's. ${buildRefreshHint()} (#5579).\n`,
 		);
-		return { drift: true };
+		return { edges: null, rewrite: null };
 	}
 	let rendered;
 	try {
@@ -129,7 +129,7 @@ function rewriteManifest(render, { root, home, snapshot, err }) {
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (the tree would not render: ${caught(error).message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return { drift: false, rewrite: null };
+		return { edges: null, rewrite: null };
 	}
 	const text = buildManifestText(rendered);
 	const ours = readText(path.join(root, EDGES_FILE));
@@ -137,19 +137,19 @@ function rewriteManifest(render, { root, home, snapshot, err }) {
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (${ours.message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return { drift: false, rewrite: null };
+		return { edges: rendered, rewrite: null };
 	}
 	const given = dataOrNull(ours);
-	if (given === text) return { drift: false, rewrite: null };
+	if (given === text) return { edges: rendered, rewrite: null };
 	try {
 		writeFileAtomic(path.join(root, EDGES_FILE), text);
 	} catch (error) {
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (${caught(error).message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return { drift: false, rewrite: null };
+		return { edges: rendered, rewrite: null };
 	}
-	return { drift: false, rewrite: { given, text } };
+	return { edges: rendered, rewrite: { given, text } };
 }
 
 /**
@@ -213,11 +213,13 @@ const rewriteSnapshotManifest = (dir, home, by) =>
  * @param {() => Record<string, string[]>} render
  * @param {{ root: string, home: string, session: string|null, claimFn?: ClaimFn,
  *   snapshot?: RenderSnapshot, out: Writer, err: Writer }} at
+ * @returns {Record<string, string[]>|null}
  */
 function freshenManifest(render, at) {
 	const done = rewriteManifest(render, at);
-	if (done.drift || !done.rewrite || at.home === at.root) return;
-	shareManifest(at.home, done.rewrite, at);
+	if (done.rewrite && at.home !== at.root)
+		shareManifest(at.home, done.rewrite, at);
+	return done.edges;
 }
 
 /**

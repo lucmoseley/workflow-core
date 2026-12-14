@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { pidAlive } from "./arbiter-proc.js";
 import { caught } from "./caught.js";
-import { asObject } from "./json-shape.mts";
+import { asObject, isStrings } from "./json-shape.mts";
 import { parseJsonlRow } from "./jsonl.js";
 import { rewriteSnapshotManifest } from "./manifest-freshen.js";
 import { readAvailableMb } from "./meminfo.js";
@@ -31,6 +31,8 @@ export interface Rewrite {
 	text: string;
 }
 
+type Edges = Record<string, string[]>;
+
 export interface RenderRequest {
 	dir: string;
 	home: string;
@@ -38,7 +40,12 @@ export interface RenderRequest {
 }
 
 export type RenderResult =
-	| { state: "rendered"; err: string; rewrite: Rewrite | null }
+	| {
+			state: "rendered";
+			err: string;
+			rewrite: Rewrite | null;
+			edges: Edges;
+	  }
 	| { state: "skipped"; why: string }
 	| { state: "failed"; why: string }
 	| { state: "withdrawn" };
@@ -53,7 +60,7 @@ interface ChildSeams {
 	render?: (
 		request: RenderRequest,
 		err: Writer,
-	) => { drift: true } | { drift: false; rewrite: Rewrite | null };
+	) => { edges: Edges | null; rewrite: Rewrite | null };
 	sleep?: (ms: number) => Promise<void>;
 	alive?: (pid: number) => boolean;
 }
@@ -99,9 +106,14 @@ export async function renderWhenFree(
 		try {
 			const done = render(request, { write: (s) => err.push(s) });
 			say(
-				done.drift
-					? { state: "skipped", why: err.join("").trim() }
-					: { state: "rendered", err: err.join(""), rewrite: done.rewrite },
+				done.edges
+					? {
+							state: "rendered",
+							err: err.join(""),
+							rewrite: done.rewrite,
+							edges: done.edges,
+						}
+					: { state: "skipped", why: err.join("").trim() },
 			);
 		} catch (error) {
 			say({ state: "failed", why: caught(error).message });
@@ -119,15 +131,26 @@ function parseRewrite(value: unknown): Rewrite | null {
 	return { given: typeof given === "string" ? given : null, text };
 }
 
+function parseEdges(value: unknown): Edges | null {
+	const edges = asObject(value);
+	if (!edges) return null;
+	const entries = Object.entries(edges);
+	return entries.every(([, readers]) => isStrings(readers))
+		? Object.fromEntries(entries as [string, string[]][])
+		: null;
+}
+
 function parseLine(value: unknown): RenderResult | Phase | null {
 	const line = asObject(value);
 	const state = line?.state;
 	if (state === "locked-out" || state === "rendering") return state;
-	if (state === "rendered")
+	const edges = parseEdges(line?.edges);
+	if (state === "rendered" && edges)
 		return {
 			state,
 			err: String(line?.err ?? ""),
 			rewrite: parseRewrite(line?.rewrite),
+			edges,
 		};
 	if (state === "skipped" || state === "failed")
 		return { state, why: String(line?.why ?? "") };

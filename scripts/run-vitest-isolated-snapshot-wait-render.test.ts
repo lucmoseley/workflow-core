@@ -50,12 +50,14 @@ const freshening = {
 };
 
 describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)", () => {
-	it("opens the pinned worktree before the wait and takes the child's render, rendering nothing itself", async () => {
+	it("opens the pinned worktree before the wait and takes the child's render for the manifest and the selection, rendering nothing after its probe (#7969)", async () => {
 		const dir = buildStaleManifestCheckout();
+		const wrapperRender = vi.fn(freshening.renderEdges);
 		const { waitRender, requests } = fakeWaitRender({
 			state: "rendered",
 			err: "",
 			rewrite: { given: "stale\n", text: IN_WAIT },
+			edges: freshening.renderEdges(),
 		});
 		const { code, seen, out } = await runSeeing(dir, ["--queue", "--changed"], {
 			pid: 7977,
@@ -63,9 +65,11 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			snapshotOwner: null,
 			queueDir: qdir(),
 			...freshening,
+			renderEdges: wrapperRender,
 			waitRender,
 		});
 		expect(code).toBe(0);
+		expect(wrapperRender).toHaveBeenCalledTimes(1);
 		expect(requests).toEqual([
 			{ dir: worktreeOf(dir, 7977), home: dir, session: "mine" },
 		]);
@@ -102,6 +106,7 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			state: "rendered",
 			err: "",
 			rewrite: { given: "stale\n", text: IN_WAIT },
+			edges: freshening.renderEdges(),
 		});
 		const { code } = await runSeeing(dir, ["--queue", "--changed"], {
 			pid: 7979,
@@ -125,6 +130,7 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			state: "rendered",
 			err: "",
 			rewrite: null,
+			edges: buildReaders(),
 		});
 		const roots: (string | undefined)[] = [];
 		let tip = 0;

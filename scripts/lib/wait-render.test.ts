@@ -28,7 +28,8 @@ const roomy = {
 	climbMb: () => 0,
 };
 const noSleep = () => Promise.resolve();
-const buildUnchanged = () => ({ drift: false as const, rewrite: null });
+const EDGES = { "a.js": ["a.test.ts"] };
+const buildUnchanged = () => ({ edges: {}, rewrite: null });
 
 describe("the in-wait render child (#7977)", () => {
 	describe("renderWhenFree", () => {
@@ -43,7 +44,7 @@ describe("the in-wait render child (#7977)", () => {
 				alive: () => true,
 				render: (request, err) => {
 					err.write(`err ${request.dir}\n`);
-					return { drift: false, rewrite: { given: null, text: "t" } };
+					return { edges: EDGES, rewrite: { given: null, text: "t" } };
 				},
 			});
 			expect(said).toEqual([
@@ -53,6 +54,7 @@ describe("the in-wait render child (#7977)", () => {
 					state: "rendered",
 					err: "err /snap\n",
 					rewrite: { given: null, text: "t" },
+					edges: EDGES,
 				},
 			]);
 			expect(calls.released).toBe(1);
@@ -115,7 +117,7 @@ describe("the in-wait render child (#7977)", () => {
 				...roomy,
 				render: (_request, err) => {
 					err.write("left alone: drift\n");
-					return { drift: true };
+					return { edges: null, rewrite: null };
 				},
 			});
 			expect(said.at(-1)).toEqual({
@@ -179,7 +181,7 @@ ${body}
 
 		it("waits at slot open for a child that is rendering, and takes its render", async () => {
 			const script = buildChildScript(`say({ state: "rendering" });
-setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: null, text: "t" } }));`);
+setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: null, text: "t" }, edges: { "a.js": ["a.test.ts"] } }));`);
 			const render = startWaitRender(
 				{ dir: "/snap", home: "/home", session: null },
 				script,
@@ -188,6 +190,7 @@ setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: 
 				state: "rendered",
 				err: "/snap",
 				rewrite: { given: null, text: "t" },
+				edges: EDGES,
 			});
 		});
 

@@ -1227,7 +1227,10 @@ function ownOptions(options) {
 function runTouched(route, options) {
 	/** @type {typeof expandChanged} */
 	const expand = (_argv, o = {}) =>
-		planTouched(route.rest, o.root ?? options.root ?? TREE_ROOT, opts);
+		planTouched(route.rest, o.root ?? options.root ?? TREE_ROOT, {
+			...opts,
+			renderEdges: o.renderEdges ?? opts.renderEdges,
+		});
 	const opts = withRenderCheck({ ...withSession(route, options), expand });
 	return onTree(route, {
 		snapshot: () => runSnapshot(route, opts),
@@ -1539,9 +1542,10 @@ function runSnapshot(route, options) {
 		);
 	return runThenTeardown(
 		() =>
-			renderFirst(prepared, dir, root, options).then(() =>
+			renderFirst(prepared, dir, root, options).then((edges) =>
 				runOnce(inSnapshot(route.rest, root), {
 					...withLaunch(options, { isolated: true }),
+					...(edges ? { renderEdges: () => edges } : {}),
 					root: dir,
 					depsRoot: root,
 				}),
@@ -1571,7 +1575,7 @@ function takePrepared(options) {
  * @param {string} dir
  * @param {string} root
  * @param {RouteOptions} options
- * @returns {Promise<void>}
+ * @returns {Promise<Record<string, string[]>|null>}
  */
 async function renderFirst(prepared, dir, root, options) {
 	const result = prepared ? await prepared.render.settle() : null;
@@ -1585,13 +1589,13 @@ async function renderFirst(prepared, dir, root, options) {
 				out: options.out ?? process.stdout,
 				err,
 			});
-		return;
+		return result.edges;
 	}
 	if (result?.state === "skipped" || result?.state === "failed")
 		(options.err ?? process.stderr).write(
 			`--queue: the snapshot was not rendered while waiting (${result.why}) — rendering it now (#7977).\n`,
 		);
-	freshenSnapshot(dir, root, options);
+	return freshenSnapshot(dir, root, options);
 }
 
 /**
@@ -1755,7 +1759,7 @@ function namedList(paths) {
  * @param {RouteOptions & { ledger?: Ledger }} options
  */
 function freshenSnapshot(dir, home, options) {
-	freshenSnapshotTree(dir, home, {
+	return freshenSnapshotTree(dir, home, {
 		session: sessionOf(options),
 		...(options.ledger ? { ledger: options.ledger } : {}),
 		...(options.renderEdges ? { render: options.renderEdges } : {}),
