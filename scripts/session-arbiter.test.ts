@@ -15,10 +15,10 @@ import {
 	commitAll,
 	fakeGh,
 	freshSandbox,
-	ghCallCount,
 	gitRepo,
 	live,
 	readBreakAt,
+	readGhCallCount,
 	readLockAt,
 	readLockedPaths,
 	registerSession,
@@ -93,7 +93,7 @@ describe("the sandbox's isolation from the machine (mantahostels#1902)", () => {
 	it("still lets fakeGh take the gh seam from the default", () => {
 		const stub = fakeGh(sb, CLOSED);
 		expect(process.env.WFC_GH).toBe(stub);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	const refusalOf = (bin: string, stubVar: string) =>
@@ -163,7 +163,7 @@ describe("the sandbox's isolation from the machine (mantahostels#1902)", () => {
 		const r = spawnSync("gh", ["--version"], { encoding: "utf8" });
 		expect(r.status).toBe(1);
 		expect(r.stdout).toBe("");
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("stubs claude at WFC_CLAUDE_BIN alone, never on PATH", () => {

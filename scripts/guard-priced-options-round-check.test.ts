@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { sweptMarkers } from "./lib/arbiter-testkit.ts";
+import { sweepMarkers } from "./lib/arbiter-testkit.ts";
 import { coreFile, seenFrom } from "./lib/core-path-testkit.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { API_PROMPT } from "./lib/loop-prompts.js";
@@ -707,7 +707,7 @@ describe("the round-check log", () => {
 	});
 
 	it("is named outside every swept marker family, apart from the close-check log", () => {
-		expect(sweptMarkers([ROUND_CHECK_LOG])).toEqual([]);
+		expect(sweepMarkers([ROUND_CHECK_LOG])).toEqual([]);
 		expect(ROUND_CHECK_LOG).not.toBe(CLOSE_CHECK_LOG);
 	});
 });

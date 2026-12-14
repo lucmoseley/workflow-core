@@ -13,6 +13,7 @@ import {
 import type { BreakRecord, LockRecord } from "./arbiter-records.js";
 import { caught } from "./caught.js";
 import { writeClaudeStub } from "./claude-stub.ts";
+import { readText } from "./file-read.js";
 import { type RouteAnswer, stubGhRoutes, stubGhScript } from "./gh-stub.ts";
 import {
 	type BuildFn,
@@ -165,7 +166,7 @@ const arbiterOk = (
 	return r.stdout;
 };
 
-export const ledgerHead = (tree: string, env: NodeJS.ProcessEnv) => {
+export const recordLedgerHead = (tree: string, env: NodeJS.ProcessEnv) => {
 	const head = execFileSync("git", ["rev-parse", "HEAD"], {
 		cwd: tree,
 		env,
@@ -174,7 +175,7 @@ export const ledgerHead = (tree: string, env: NodeJS.ProcessEnv) => {
 	arbiterOk(["record-commit", head], { env });
 };
 
-export const endedPid = () =>
+export const readEndedPid = () =>
 	execFileSync("sh", ["-c", "echo $$"], { encoding: "utf8" }).trim();
 
 export function freshSandbox(setUp?: (sb: Sandbox) => void): Sandbox {
@@ -247,18 +248,13 @@ export function fakeGh(sb: Sandbox, routes: Record<string, RouteAnswer>) {
 	return gh;
 }
 
-export function ghCalls(sb: Sandbox): string[] {
-	try {
-		return fs
-			.readFileSync(path.join(sb.dir, "gh-calls"), "utf8")
-			.split("\n")
-			.filter(Boolean);
-	} catch {
-		return [];
-	}
+export function readGhCalls(sb: Sandbox): string[] {
+	const read = readText(path.join(sb.dir, "gh-calls"));
+	if (read.state === "unreadable") throw read.error;
+	return read.state === "read" ? read.data.split("\n").filter(Boolean) : [];
 }
 
-export const ghCallCount = (sb: Sandbox) => ghCalls(sb).length;
+export const readGhCallCount = (sb: Sandbox) => readGhCalls(sb).length;
 
 const identifiedRepo = defineTemplate(identityRepoTemplate);
 
@@ -366,7 +362,7 @@ export const buildDurableHolder = (sessionId: string) => ({
 	durable: true,
 });
 
-export function sweptMarkers(names: string[], running = "running"): string[] {
+export function sweepMarkers(names: string[], running = "running"): string[] {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "swept-markers-"));
 	try {
 		const home = path.join(dir, "home");

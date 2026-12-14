@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ledgerHead } from "./lib/arbiter-testkit.ts";
+import { recordLedgerHead } from "./lib/arbiter-testkit.ts";
 import { readShellConst } from "./lib/const-testkit.ts";
 import {
 	defineTemplate,
@@ -1139,7 +1139,10 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 			git("add", "-N", "lib/earlier.ts");
 			expect(commit(["lib/earlier.ts"]).status).toBe(0);
 			if (earlierBy === "this session")
-				ledgerHead(repo, { ...buildHookEnv(), CLAUDE_CODE_SESSION_ID: SID });
+				recordLedgerHead(repo, {
+					...buildHookEnv(),
+					CLAUDE_CODE_SESSION_ID: SID,
+				});
 			authored(PRICE, code);
 			return start;
 		};

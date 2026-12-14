@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { endedPid } from "./arbiter-testkit.ts";
+import { readEndedPid } from "./arbiter-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { periodicReading } from "./periodic-reading.js";
 import { plantDeadLock, plantLiveLock } from "./pid-lock-testkit.ts";
@@ -90,7 +90,7 @@ for (let round = 0; round < ${Rounds}; round++) {
 }
 `,
 		);
-		const dead = endedPid();
+		const dead = readEndedPid();
 		for (let round = 0; round < Rounds; round++) {
 			fs.mkdirSync(path.join(dir, String(round)));
 			fs.writeFileSync(path.join(dir, String(round), "lock"), dead);
