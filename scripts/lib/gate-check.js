@@ -34,6 +34,10 @@ const {
 	readHostTracker,
 } = require("./refill-repos.js");
 const { homeDir } = require("./home-path.js");
+const {
+	isCodeApartFromTracker,
+	resolveKey,
+} = require("./workflow-core-config.js");
 
 // guess, #2656
 const DEFAULT_TIMEOUT_S = 60;
@@ -48,12 +52,16 @@ const NOT_STATED = "NOT-STATED";
 
 const RELEASE_ANCESTRY = "RELEASE-ANCESTRY";
 
+const TRACKER_RUNS = "TRACKER-RUNS";
+
+const SHAPE_STATES = new Set([RELEASE_ANCESTRY, TRACKER_RUNS]);
+
 const REPAIR_STATES = new Set([
 	"NO-OUTPUT",
 	"NOT-A-COMMAND",
 	"DEAD",
 	"OVER-BUDGET",
-	RELEASE_ANCESTRY,
+	...SHAPE_STATES,
 ]);
 
 /**
@@ -284,15 +292,17 @@ function parseGit(words, cwd, envDir) {
 	};
 }
 
+/** @param {string[]} words */
+const commandHeadAt = (words) =>
+	words.findIndex((w) => !SHELL_KEYWORDS.has(w) && !ASSIGNMENT.test(w));
+
 /**
  * #5755
  * @param {string[]} words
  * @param {Checkout|null} cwd
  */
 function commandStart(words, cwd) {
-	const at = words.findIndex(
-		(w) => !SHELL_KEYWORDS.has(w) && !ASSIGNMENT.test(w),
-	);
+	const at = commandHeadAt(words);
 	/** @type {Checkout|null} */
 	let envDir = null;
 	for (const word of at < 0 ? words : words.slice(0, at)) {
@@ -507,9 +517,7 @@ function recordPinVars(assignments, pinVars) {
  * @returns {string|null}
  */
 function ancestryTestIn(scopeWords, pinVars) {
-	const at = scopeWords.findIndex(
-		({ text }) => !SHELL_KEYWORDS.has(text) && !ASSIGNMENT.test(text),
-	);
+	const at = commandHeadAt(scopeWords.map(({ text }) => text));
 	recordPinVars(at < 0 ? scopeWords : scopeWords.slice(0, at), pinVars);
 	if (at < 0) return null;
 	const words = scopeWords.slice(at);
@@ -563,25 +571,124 @@ const buildAncestryFix = () =>
 const buildAncestryRefusal = (command, git) =>
 	`the \`check:\` \`${command}\` on the \`**Gated on:**\` line tests a release by git ancestry (\`${git}\`): ${RELEASE_ROOT}. Ask the release instead: ${buildAncestryFix()}. Rule: ${docPath("agents/adopter-upgrade.md")} §Which release carries a commit.`;
 
+const GH_WORD = "gh";
+const GH_RUN_SUBS = new Set(["run", "workflow"]);
+const GH_REPO_NAME = "GH_REPO";
+const GH_REPO_ASSIGNED = /^GH_REPO=./;
+const REPO_FLAG = /^(?:-R|--repo(?:=|$))/;
+const GH_WRAPPERS = new Set(
+	"env timeout nice nohup sudo command exec time xargs".split(" "),
+);
+
+/** @param {string} w */
+const namesGhRepo = (w) => w === GH_REPO_NAME || GH_REPO_ASSIGNED.test(w);
+
 /**
- * @param {string} command
+ * @param {string[]} words
+ * @returns {boolean}
+ */
+const exportsGhRepo = ([head, ...rest]) =>
+	(head === "export" || (head === "declare" && rest.includes("-x"))) &&
+	rest.some(namesGhRepo);
+
+/**
+ * @param {string} w
+ * @returns {boolean}
+ */
+const isWrapperWord = (w) =>
+	GH_WRAPPERS.has(w) || /^-|^\d/.test(w) || ASSIGNMENT.test(w);
+
+/**
+ * @param {string[]} texts
+ * @param {{ghRepoExported: boolean}} shell
  * @returns {string|null}
  */
-function buildAncestryReading(command) {
-	const git = findAncestryTest(command);
-	if (git === null) return null;
-	return `tests a release by git ancestry: \`${git}\`\n${RELEASE_ROOT}\nask the release instead: ${buildAncestryFix()}`;
+function repolessGhRunIn(texts, shell) {
+	const at = commandHeadAt(texts);
+	if (at < 0) return null;
+	const words = texts.slice(at);
+	if (DECLARERS.has(words[0] ?? "")) {
+		if (exportsGhRepo(words)) shell.ghRepoExported = true;
+		return null;
+	}
+	const gh = words.findIndex(
+		(w) => !isWrapperWord(w) || path.posix.basename(w) === GH_WORD,
+	);
+	if (gh < 0 || path.posix.basename(words[gh] ?? "") !== GH_WORD) return null;
+	if (!GH_RUN_SUBS.has(words[gh + 1] ?? "") || shell.ghRepoExported)
+		return null;
+	if (texts.slice(0, at + gh).some((w) => GH_REPO_ASSIGNED.test(w)))
+		return null;
+	const call = words.slice(gh);
+	return call.some((w) => REPO_FLAG.test(w)) ? null : call.join(" ");
 }
 
 /**
  * @param {string} command
  * @returns {string|null}
  */
-function shapeFaultOf(command) {
+function findRepolessGhRun(command) {
+	const shell = { ghRepoExported: false };
+	return firstFound(command, (words) =>
+		repolessGhRunIn(
+			words.map(({ text }) => text),
+			shell,
+		),
+	);
+}
+
+/**
+ * @param {string} gh
+ * @param {string} root
+ * @returns {{gh: string, code: string, tracker: string}|null}
+ */
+function trackerRunsOf(gh, root) {
+	if (!isCodeApartFromTracker({ root })) return null;
+	const code = resolveKey("codeRepo", { root });
+	const tracker = resolveKey("tracker", { root });
+	return typeof code === "string" && typeof tracker === "string"
+		? { gh, code, tracker }
+		: null;
+}
+
+/**
+ * @param {string} command
+ * @param {string} root
+ * @returns {{state: string, reading: string}|null}
+ */
+function shapeReadingOf(command, root) {
+	const git = findAncestryTest(command);
+	if (git !== null)
+		return {
+			state: RELEASE_ANCESTRY,
+			reading: `tests a release by git ancestry: \`${git}\`\n${RELEASE_ROOT}\nask the release instead: ${buildAncestryFix()}`,
+		};
+	const gh = findRepolessGhRun(command);
+	const runs = gh === null ? null : trackerRunsOf(gh, root);
+	if (runs === null) return null;
+	return {
+		state: TRACKER_RUNS,
+		reading: `\`${runs.gh}\` names no repo, so it reads ${runs.tracker}'s Actions runs, never ${runs.code}'s\nadd \`-R ${runs.code}\` to it`,
+	};
+}
+
+/**
+ * @param {string} command
+ * @param {() => ReturnType<typeof readCheckTree>} treeOf
+ * @returns {string|null}
+ */
+function shapeFaultOf(command, treeOf) {
 	const git = findAncestryTest(command);
 	if (git !== null) return buildAncestryRefusal(command, git);
 	const unfetched = unfetchedCheckout(command);
-	return unfetched === null ? null : buildUnfetchedRefusal(command, unfetched);
+	if (unfetched !== null) return buildUnfetchedRefusal(command, unfetched);
+	const gh = findRepolessGhRun(command);
+	if (gh === null) return null;
+	const where = treeOf();
+	const runs = "why" in where ? null : trackerRunsOf(gh, where.root);
+	return runs === null
+		? null
+		: `the \`check:\` \`${command}\` on the \`**Gated on:**\` line runs \`${runs.gh}\` with no \`-R\`, so it reads ${runs.tracker}'s Actions runs, never ${runs.code}'s, and its reading never moves (#7851). Add \`-R ${runs.code}\`. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 }
 
 /**
@@ -615,6 +722,10 @@ function addedCheckVerdict(
 	const warnings = [];
 	/** @type {ReturnType<typeof readCheckTree> | undefined} */
 	let where;
+	const treeOf = () => {
+		where ??= readCheckTree(repo);
+		return where;
+	};
 	for (const line of parseAddedGateLines(before, after)) {
 		const gateOn = gateOnOf(line);
 		if (!gateOn || gateOn.malformed || !gateOn.command) continue;
@@ -623,7 +734,7 @@ function addedCheckVerdict(
 			refusals.push(buildSilentRefusal(gateOn.command, u.why, "NOT-A-COMMAND"));
 			continue;
 		}
-		const shapeFault = shapeFaultOf(u.command);
+		const shapeFault = shapeFaultOf(u.command, treeOf);
 		if (shapeFault !== null) {
 			refusals.push(shapeFault);
 			continue;
@@ -636,7 +747,7 @@ function addedCheckVerdict(
 			);
 			continue;
 		}
-		where ??= readCheckTree(repo);
+		where = treeOf();
 		if ("why" in where) {
 			refusals.push(
 				`the \`check:\` \`${u.command}\` on the \`**Gated on:**\` line was not run: ${where.why}. Clone ${repo} there with its \`.claude/workflow-core.json\`, or write the line from its checkout.`,
@@ -794,11 +905,11 @@ module.exports = {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
 	PRINTING_FIX,
-	RELEASE_ANCESTRY,
 	REPAIR_STATES,
+	SHAPE_STATES,
 	addedCheckVerdict,
-	buildAncestryReading,
 	parseVerdict,
 	runCheckCommand,
+	shapeReadingOf,
 	unwrap,
 };
