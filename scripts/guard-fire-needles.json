@@ -1841,6 +1841,15 @@
 				}
 			]
 		},
+		"guard-chrome-tabs.mts": {
+			"needles": [
+				{
+					"id": "chrome-tabs-left",
+					"kind": "block",
+					"text": "Chrome tab group still holds"
+				}
+			]
+		},
 		"guard-session-id-prose.js": {
 			"needles": [
 				{
