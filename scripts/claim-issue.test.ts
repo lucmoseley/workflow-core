@@ -7,6 +7,7 @@ import {
 	buildLiveHolder,
 	freshSandbox,
 	issueClaims,
+	readGhCalls,
 	store,
 } from "./lib/arbiter-testkit.ts";
 import { stubGhScript } from "./lib/gh-stub.ts";
@@ -101,17 +102,7 @@ const run = (sessionId: string | null = ME, live: Row[] | null = [ME]) => {
 	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 };
 
-const readGhCalls = () => {
-	try {
-		return fs
-			.readFileSync(path.join(sb.dir, "gh-calls"), "utf8")
-			.split("\n")
-			.filter(Boolean);
-	} catch {
-		return [];
-	}
-};
-const assigned = () => readGhCalls().some((c) => c.startsWith("issue edit"));
+const assigned = () => readGhCalls(sb).some((c) => c.startsWith("issue edit"));
 
 const readRecords = () =>
 	issueClaims
@@ -353,7 +344,7 @@ describe("a ticket that is not an open issue", () => {
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("#530 is closed");
 		expect(readRecords()).toEqual([]);
-		expect(readGhCalls()).toEqual(["api repos/acme/widgets/issues/530"]);
+		expect(readGhCalls(sb)).toEqual(["api repos/acme/widgets/issues/530"]);
 		expect(r.stderr).not.toContain("closed watch");
 	});
 
@@ -423,7 +414,7 @@ describe("the tracker", () => {
 	it("is read from .claude/workflow-core.json for every call", () => {
 		setUp();
 		expect(run().status).toBe(0);
-		expect(readGhCalls()).toEqual([
+		expect(readGhCalls(sb)).toEqual([
 			"api repos/acme/widgets/issues/530",
 			"issue edit 530 --repo acme/widgets --add-assignee @me",
 			"api repos/acme/widgets/issues/528",
@@ -471,7 +462,7 @@ describe("usage", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(message);
 			expect(r.stderr).toContain("usage: node scripts/claim-issue.js");
-			expect(readGhCalls()).toEqual([]);
+			expect(readGhCalls(sb)).toEqual([]);
 		},
 	);
 
@@ -480,7 +471,7 @@ describe("usage", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("unexpected argument: 531");
 		expect(r.stderr).toContain("usage:");
-		expect(readGhCalls()).toEqual([]);
+		expect(readGhCalls(sb)).toEqual([]);
 	});
 });
 
@@ -510,7 +501,7 @@ describe("claiming a parked ticket", () => {
 			buildIssue({ labels: [{ name: "takes:wayfinder" }, { name: "parked" }] }),
 		);
 	const unparked = () =>
-		readGhCalls().some((c) =>
+		readGhCalls(sb).some((c) =>
 			/^issue edit 530 .*--remove-label parked$/.test(c),
 		);
 
