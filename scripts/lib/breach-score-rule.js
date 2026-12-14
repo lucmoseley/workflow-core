@@ -12,6 +12,7 @@ const STOP_CLASS = {
 	"guard-held-ticket": "breach",
 	"guard-paste-self-match": "breach",
 	"guard-session-id-prose": "breach",
+	"guard-chrome-tabs": "breach",
 	"practice-guard": "breach",
 	"guard-session-ceiling": "notice",
 	"guard-lost-deny": "notice",

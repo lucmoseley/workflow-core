@@ -177,7 +177,7 @@ function judge({ sessionId: sid, payload }) {
 			found.map((f) => describeUnpushed(f, f.tree === tree)).join("") +
 			`${PUSH_STEP} ` +
 			"If you are holding it back — a neighbour's red suite, say — end with a message that says so and names the failing test, so the founder sees that the branch is ahead of GitHub. " +
-			"Then re-send the message this turn was going to end on, its status marker included — this block discarded it.",
+			hookBlock.RESEND_LINE,
 	});
 	if (!emitted) return;
 	for (const c of commits) seen.add(c);
