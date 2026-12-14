@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { orFallback } from "./caught.js";
 import { configDir } from "./config-dir.js";
-import { gitRead } from "./dirty-tree.js";
 import { readText } from "./file-read.js";
+import { gitDirs } from "./git.js";
 import { asObject } from "./json-shape.mts";
 import { readAncestorsOf } from "./proc-stat.js";
 import { subagentDirOf } from "./transcript.js";
@@ -48,14 +48,9 @@ function ownBashTask({
 }
 
 function checkoutKind(cwd: string): CheckoutKind | null {
-	const dirs = gitRead(
-		["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
-		cwd,
-	)
-		?.trim()
-		.split("\n");
-	if (dirs?.length !== 2) return null;
-	return dirs[0] === dirs[1] ? "main" : "linked";
+	const dirs = gitDirs(cwd);
+	if (dirs === null) return null;
+	return dirs.gitDir === dirs.common ? "main" : "linked";
 }
 
 export function originEnv(ports: OriginPorts = {}): Record<string, string> {
