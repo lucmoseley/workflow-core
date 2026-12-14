@@ -1,16 +1,17 @@
 import fs from "node:fs";
 import { stripVTControlCharacters } from "node:util";
 import { writeFileAtomic } from "./atomic-write.js";
-import { ignoreFailure, orFallback } from "./caught.js";
+import { readJson } from "./file-read.js";
 
 export const RED_SUMMARY_ENV = "WFC_RED_SUMMARY_FILE";
 
 // #7975
 const PREFIX = "RED FAIL";
 
-// guess, #7975
+// guess, #7975: header, entries, diff and two overflow lines fill a tail -20 with TEST LOG
 const ENTRIES_KEPT = 6;
 const DIFF_LINES_KEPT = 10;
+// guess, #7975
 const MESSAGE_CHARS = 160;
 
 interface RedEntry {
@@ -31,16 +32,16 @@ interface ErrorLike {
 	diff?: unknown;
 }
 
+interface RedTest {
+	fullName?: string;
+	name?: string;
+	result?: () => { state?: string; errors?: readonly unknown[] };
+}
+
 export interface RedModule {
 	moduleId?: string;
 	errors?: () => readonly unknown[];
-	children: {
-		allTests: () => Iterable<{
-			fullName?: string;
-			name?: string;
-			result?: () => { state?: string; errors?: readonly unknown[] };
-		}>;
-	};
+	children: { allTests: () => Iterable<RedTest> };
 }
 
 const plain = (text: unknown) => stripVTControlCharacters(String(text ?? ""));
@@ -103,8 +104,9 @@ function formatRedSummary(run: RedRun, log: string | null): string[] {
 	const lines = [
 		`${PREFIX} SUMMARY (#7975): ${run.failed} of ${run.tests} tests failed${outside > 0 ? `, ${outside} error(s) outside a test` : ""}; full output: ${log ?? "the lines above"}`,
 	];
+	const diffed = run.entries.find((e) => e.diff);
 	const kept = run.entries.slice(0, ENTRIES_KEPT);
-	const diffed = kept.find((e) => e.diff);
+	if (diffed && !kept.includes(diffed)) kept[ENTRIES_KEPT - 1] = diffed;
 	for (const entry of kept) {
 		lines.push(`${PREFIX} ${entry.where} — ${entry.message}`);
 		if (entry !== diffed || !entry.diff) continue;
@@ -121,27 +123,78 @@ function formatRedSummary(run: RedRun, log: string | null): string[] {
 	return lines;
 }
 
-export function saveRedSummary(file: string | undefined, run: RedRun | null) {
-	if (!file || !run) return;
-	writeFileAtomic(file, `${JSON.stringify(run)}\n`);
+interface Writer {
+	write: (text: string) => unknown;
 }
 
-function takeRedSummary(file: string): RedRun | null {
-	const run = orFallback(
-		() => JSON.parse(fs.readFileSync(file, "utf8")) as RedRun,
-		null,
+const isEntry = (e: unknown): e is RedEntry => {
+	const x = e as Partial<Record<keyof RedEntry, unknown>> | null;
+	return (
+		typeof x?.where === "string" &&
+		typeof x.message === "string" &&
+		(x.diff === undefined || typeof x.diff === "string")
 	);
-	clearRedSummary(file);
-	return run && Array.isArray(run.entries) && run.entries.length > 0
-		? run
-		: null;
+};
+
+function asRedRun(data: unknown): RedRun | null {
+	const x = data as Partial<Record<keyof RedRun, unknown>> | null;
+	if (
+		typeof x?.failed !== "number" ||
+		typeof x.tests !== "number" ||
+		!Array.isArray(x.entries) ||
+		x.entries.length === 0 ||
+		!x.entries.every(isEntry)
+	)
+		return null;
+	return { failed: x.failed, tests: x.tests, entries: x.entries };
 }
 
-export function printRedSummary(file: string, log: string | null) {
-	const run = takeRedSummary(file);
-	if (run) process.stdout.write(`${formatRedSummary(run, log).join("\n")}\n`);
+export function handRedSummary(
+	file: string | undefined,
+	collect: () => RedRun | null,
+	out: Writer = process.stdout,
+) {
+	if (!file) return;
+	try {
+		const run = collect();
+		if (run) writeFileAtomic(file, `${JSON.stringify(run)}\n`);
+	} catch (error) {
+		out.write(
+			`${PREFIX} SUMMARY UNWRITTEN (#7975) — this red run ends without its short summary; read the failures above: ${error}\n`,
+		);
+	}
 }
 
-export function clearRedSummary(file: string) {
-	ignoreFailure(() => fs.rmSync(file, { force: true }));
+function takeRedSummary(file: string, err: Writer): RedRun | null {
+	const read = readJson(file);
+	clearRedSummary(file, err);
+	if (read.state === "absent") return null;
+	const run = read.state === "read" ? asRedRun(read.data) : null;
+	if (!run)
+		err.write(
+			`the red run's summary at ${file} would not read (${read.state === "unreadable" ? read.message : "malformed"}), so this run ends without it — read the failures above\n`,
+		);
+	return run;
+}
+
+export function printRedSummary(
+	file: string,
+	log: string | null,
+	{
+		out = process.stdout,
+		err = process.stderr,
+	}: { out?: Writer; err?: Writer } = {},
+) {
+	const run = takeRedSummary(file, err);
+	if (run) out.write(`${formatRedSummary(run, log).join("\n")}\n`);
+}
+
+export function clearRedSummary(file: string, err: Writer = process.stderr) {
+	try {
+		fs.rmSync(file, { force: true });
+	} catch (error) {
+		err.write(
+			`the red-run summary at ${file} not removed (${String(error)}) — a later run may print this run's failures\n`,
+		);
+	}
 }

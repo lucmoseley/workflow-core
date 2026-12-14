@@ -220,13 +220,12 @@ describe("a write anywhere else", () => {
 });
 
 describe("the write pre-check, decided from repository files (#7815)", () => {
-	const counted = (
-		args: string[],
-		cwd: string,
-		env: NodeJS.ProcessEnv = {},
-	) => {
-		const bin = fs.mkdtempSync(path.join(dir, "counted-"));
-		const log = path.join(bin, "spawns");
+	let bin: string;
+	let log: string;
+	beforeAll(() => {
+		bin = path.join(dir, "counted");
+		log = path.join(bin, "spawns");
+		fs.mkdirSync(bin);
 		const real = execFileSync("sh", ["-c", "command -v git"], {
 			encoding: "utf8",
 			env: {
@@ -242,16 +241,22 @@ describe("the write pre-check, decided from repository files (#7815)", () => {
 			`#!/bin/sh\nprintf '%s\\n' "$*" >>${shellQuote(log)}\nexec ${shellQuote(real)} "$@"\n`,
 			{ mode: 0o755 },
 		);
+	});
+	const counted = (
+		args: string[],
+		cwd: string,
+		env: NodeJS.ProcessEnv = {},
+	) => {
+		fs.writeFileSync(log, "");
 		const r = shim(args, cwd, {
 			WFC_HOST_GIT_DIR: hostCommon,
 			PATH: [path.dirname(SHIM), bin, process.env.PATH].join(path.delimiter),
 			...env,
 		});
-		const spawns = fs.existsSync(log)
-			? fs.readFileSync(log, "utf8").split("\n").filter(Boolean)
-			: [];
+		const spawns = fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
 		return { r, spawns };
 	};
+	const preCheck = "rev-parse --path-format=absolute --git-common-dir";
 
 	it("makes one git spawn for a write to a repository of the test's own", () => {
 		const here = counted(["commit", "-q", "--allow-empty", "-m", "D"], other);
@@ -276,13 +281,20 @@ describe("the write pre-check, decided from repository files (#7815)", () => {
 	});
 
 	it("asks git where a steering variable or option names the repository", () => {
-		const gitDir = path.join(other, ".git");
 		const viaEnv = counted(["commit", "-q", "--allow-empty", "-m", "G"], dir, {
-			GIT_DIR: gitDir,
+			GIT_DIR: path.join(other, ".git"),
 			GIT_WORK_TREE: other,
 		});
 		expect(viaEnv.r.status, viaEnv.r.stderr).toBe(0);
-		expect(viaEnv.spawns).toHaveLength(2);
+		expect(viaEnv.spawns).toEqual([preCheck, "commit -q --allow-empty -m G"]);
+		const bare = counted(
+			["--bare", "update-ref", "refs/heads/z", "HEAD"],
+			other,
+		);
+		expect(bare.spawns).toEqual([
+			`--bare ${preCheck}`,
+			"--bare update-ref refs/heads/z HEAD",
+		]);
 		const viaLead = counted(
 			[
 				"--git-dir",
