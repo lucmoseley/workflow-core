@@ -178,7 +178,6 @@ const buildRefreshHint = () =>
 	`The lander regenerates it on every stack it merges; to refresh it here, run node ${scriptPath("generate-test-read-edges.js")}`;
 
 module.exports = {
-	LEXED_PER_READ_MAX,
 	buildCostLine,
 	buildManifestText,
 	isCostOver,
