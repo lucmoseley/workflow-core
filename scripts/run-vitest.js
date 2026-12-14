@@ -131,6 +131,7 @@ const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
 const { yieldToWhole } = require("./lib/cpu-yield.js");
 const { appendEmptyTouchedLine, kindOfLaunch } = require("./lib/run-ledger.js");
+const { pinRunSeat } = require("./lib/run-seat.js");
 const runMemory = require("./lib/run-memory.js");
 const { lookupLaunch, recordAllCached } = require("./lib/cached-plan.js");
 const {
@@ -2418,6 +2419,7 @@ if (require.main === module) {
 				readAudit.sweep(os.tmpdir());
 				reapBeforeSuite();
 				openWrapperMemory(argv);
+				pinRunSeat();
 				const dropRunRecord = openRunRecord(argv);
 				process.once("exit", dropRunRecord);
 				const pin = pinLaunch(launchRoute(argv, idSeam.fromEnv()), {});

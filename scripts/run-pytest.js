@@ -23,6 +23,7 @@ const { worktreeRoot } = require("./lib/host-root.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
 const { ownDefaultWork } = require("./lib/own-selection.js");
 const { appendEmptyTouchedLine } = require("./lib/run-ledger.js");
+const { pinRunSeat } = require("./lib/run-seat.js");
 const idSeam = require("./lib/session-id.js");
 const { reportForRun } = require("./lib/run-cost-report.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -42,6 +43,7 @@ const FULL = "--full";
  * @returns {Promise<void>}
  */
 async function main(argv = process.argv.slice(2)) {
+	pinRunSeat();
 	const plan = pytestPlan(argv, TREE_ROOT);
 	if (typeof plan === "number") process.exitCode = plan;
 	else await runAndRecord(plan, TREE_ROOT);

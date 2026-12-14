@@ -59,7 +59,7 @@ const WINDOWS_MAX_HOLD_MS = 10 * 60 * 1000;
 /**
  * @param {GateDenial | null} denial
  * @param {TurnHold | undefined} turnHold
- * @returns {Exclude<HeldLimb, "memory" | "windows" | "session-cap">}
+ * @returns {Exclude<HeldLimb, "memory" | "windows" | "session-cap" | "load">}
  */
 function heldLimb(denial, turnHold) {
 	if (denial) return "count";
