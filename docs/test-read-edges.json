@@ -93699,6 +93699,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/resolve-ticket-refusals.test.ts": [
+			"scripts/arm-tasks.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -93732,7 +93733,6 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/resolve-ticket.test.ts": [
-			"scripts/arm-tasks.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
