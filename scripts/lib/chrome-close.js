@@ -40,6 +40,8 @@ const KILLED_WAIT_MS = 1000;
 /** @param {string | undefined} outcome */
 const isSettled = (outcome) => outcome === "closed" || outcome === "gone";
 
+const UNSEEN_REASON = "the resumed session cannot see its tab group";
+
 const RESUME_TOOLS = [
 	"mcp__claude-in-chrome__tabs_context_mcp",
 	"mcp__claude-in-chrome__tabs_close_mcp",
@@ -47,7 +49,7 @@ const RESUME_TOOLS = [
 
 /**
  * @typedef {import("./chrome-child-store.js").ChildRecord} ChildRecord
- * @typedef {"closed" | "gone" | "not-connected" | "failed"} CloseOutcome
+ * @typedef {import("./chrome-child.js").CloseOutcome} CloseOutcome
  * @typedef {{bin: string, env: NodeJS.ProcessEnv, cwd: string}} Launch
  * @typedef {(seat: string) => Promise<Launch | string>} LaunchFor
  */
@@ -89,6 +91,7 @@ async function resume(record, launchFor) {
 	const launch = await launchFor(record.seat);
 	if (typeof launch === "string") return { outcome: "failed", reason: launch };
 	const reader = createCloseReader();
+	const namesTabs = Boolean(record.heldTab) || (record.tabs ?? []).length > 0;
 	const run = startStreamChild(
 		launch.bin,
 		[
@@ -107,18 +110,19 @@ async function resume(record, launchFor) {
 	);
 	run.send(RESUME_PROMPT);
 	const end = await run.turn(closeCaps());
-	const outcome = reader.outcome();
+	const read = reader.outcome();
+	const outcome = read === "unseen" && !namesTabs ? "gone" : read;
 	if (isSettled(outcome)) await run.finish();
 	else await run.stop();
+	if (outcome === "unseen") return { outcome, reason: UNSEEN_REASON };
+	if (outcome !== "failed") return { outcome, reason: outcome };
 	const said =
 		typeof end.result?.result === "string" ? end.result.result : undefined;
 	const reason =
-		outcome === "failed"
-			? (said ??
-				(end.capped
-					? "the resume hit its close cap"
-					: "the resume gave no result row"))
-			: outcome;
+		said ??
+		(end.capped
+			? "the resume hit its close cap"
+			: "the resume gave no result row");
 	return { outcome, reason };
 }
 
@@ -189,6 +193,7 @@ async function closeRecord(record, by, launchFor) {
 		endChild(fresh);
 		const resumed = await resume(fresh, launchFor);
 		const { outcome, reason } = resumed;
+		if (outcome === "unseen") return giveUpRecord(fresh, reason);
 		const next = settle(fresh, resumed, by, new Date(now()));
 		if (next && isSpent(next, now())) return giveUpRecord(next, reason);
 		return { sessionId, outcome, reason };
