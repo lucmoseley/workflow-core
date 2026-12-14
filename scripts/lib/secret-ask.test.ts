@@ -36,6 +36,9 @@ describe("codeSpans", () => {
 		expect(codeSpans("- ```sh\n  `x`\n  ```").map((s) => s.text)).toEqual([
 			"- ```sh\n  `x`\n  ```",
 		]);
+		expect(codeSpans("1. ```sh\n   `x`\n   ```").map((s) => s.text)).toEqual([
+			"1. ```sh\n   `x`\n   ```",
+		]);
 	});
 
 	it("replaces each span in place", () => {
