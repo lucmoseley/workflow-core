@@ -17,7 +17,7 @@ Researched: 2026-10-28
 - Validate the judge against a human on a held-out set: freeze the prompt, run once, report true positive rate and true negative rate, about 30 to 50 examples of each label, never in the prompt. Husain, hamel.dev/blog/posts/llm-judge/ (read 2026-10-28) [named expert]
 - Let the human grade real outputs before the criteria are fixed; criteria drift as people grade. Shankar et al., UIST 2024 (arXiv 2404.12272) [named expert]
 - Judges have position bias; swap the order and accept only verdicts that agree in both orders. Zheng et al., MT-Bench, NeurIPS 2023 §3.3–3.4 [named expert]
-- Judges favour their own output, and the bias grows with self-recognition. Prefer a judge from another model family or version, or report the limit. Panickssery, Bowman, Feng, NeurIPS 2024 [named expert]
+- Judges favour their own output, and the bias grows with self-recognition. Prefer a judge from another model family, or report the limit. Panickssery, Bowman, Feng, NeurIPS 2024 [named expert]
 - Correct an imperfect judge with a small gold set by prediction-powered inference, which gives valid intervals without assumptions on the judge. Angelopoulos et al., Science 2023 [named expert]
 
 ## Statistics and power
@@ -37,11 +37,20 @@ Researched: 2026-10-28
 - A rule that treats values on one side of a cutoff differently (a notch) puts excess mass on the first value that passes and leaves missing mass below the cutoff. Estimate the excess against a counterfactual fitted to the distribution outside the bunching window, with total mass kept equal, not against the share before the rule. Kleven, Waseem, QJE 128(2) 2013 [named expert]; Kleven, "Bunching", Annual Review of Economics 8 (2016) [named expert]
 - Bunching proves a response to the cutoff, but not whether it is real or only a change in what is reported; that needs outcome evidence the reporter does not control. Saez, AEJ: Economic Policy 2(3) 2010 [named expert]; Kleven 2016 [named expert]; Bernasconi et al., lab experiment, 2025 [named expert]
 
+## Plain baseline
+
+- Score every specialised method that judges or generates model output (a critic, judge, rule vault, skill or pipeline) against the plain model on the same real items, with the method the only factor removed. Report the score with the method, without it, and the difference. If the plain arm scores as well, the method is not shown to help. Claude Code docs, "plugin evals" §The no-plugin baseline (read 2026-12-14) [standard or field body]; Kapoor et al., "AI Agents That Matter", arXiv 2407.01502 (2024) [named expert]; Anthropic, "Building effective agents" [named expert]; OpenAI, "Evaluation best practices" (read 2026-12-14) [named expert]
+- Run the baseline arm when the method is built, and again when the method changes or a new model is released, not at each use. The arm doubles the runs of that eval only; drop it while you tune graders. Claude Code docs, "plugin evals" §Score against the no-plugin baseline, `--ablation none` [standard or field body]; Husain, Shankar, "AI Evals FAQ", hamel.dev (review outputs at each significant change) [named expert]
+- Do not score a method on a key its builders wrote (planted faults). Score both arms on real items, against a key pooled from both arms and judged blind. A gain over a weak or absent baseline can be illusory: 33% of the neural ranking papers studied used a baseline below the TREC median. Yang, Lu, Yang, Lin, SIGIR 2019 (arXiv 1904.09171) [named expert]; Lin, SIGIR Forum 52(2) 2018 [named expert]; Voorhees, Soboroff, Lin, arXiv 2201.11086 (2022) §3 [standard or field body]
+- Where a method loads many rules, also test a smaller rule set: adherence falls as instruction count rises (best frontier model 68% at 500 instructions) and earlier instructions win. One source, on a keyword task; it supports the extra arm but sets no rule-count limit. Jaroslawicz et al., IFScale, arXiv 2507.11538 (NeurIPS 2025) [named expert]
+- A second Claude model is not an independent check of a Claude method: similar models share mistakes and judges favour similar models. For an independent check, use a reviewer that has not seen the method's output or the plan, and where more independence is needed, a model of another family; else report the limit. Do not rely on repeated model-only critique rounds without external feedback. Goel et al., ICML 2025 (arXiv 2502.04313) [named expert]; Verga et al., arXiv 2404.18796 (2024) [named expert]; Huang et al., ICLR 2024 (arXiv 2310.01798) [named expert]; Smit et al., ICML 2024 (arXiv 2311.17371) [named expert]
+
 ## Arms and controls
 
 - Compare a variant with its control at the same team size or budget, with one factor changed. Laitenberger, El Emam, Harbich, IEEE TSE 2001 [named expert]; Naik et al., DIV-SE, arXiv 2310.07088 [named expert]
-- Log the cost of every run and report the effect per unit cost beside the effect. Derived from DIV-SE's accuracy–cost frontier; one source, so it sets no default [unverified]
+- Log the cost of every run and report it beside each arm's score; compare methods on the accuracy–cost frontier. Naik et al., DIV-SE, arXiv 2310.07088 [named expert]; Kapoor et al., arXiv 2407.01502 (2024) [named expert]
 
 ## Tools
 
-- No Claude-compatible skill, plugin or MCP server for this kind of offline replay evaluation was checked in this pass. Not searched [unverified]
+- `claude plugin eval` runs each case with and without a plugin and reports both scores and the difference; the skill-creator plugin does the same for a skill. Claude Code docs, "plugin evals" (read 2026-12-14) [standard or field body]
+- No Claude-compatible skill, plugin or MCP server for offline replay evaluation of a method outside a plugin or skill was checked. Not searched [unverified]
