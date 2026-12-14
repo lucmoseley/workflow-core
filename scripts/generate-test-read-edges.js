@@ -7,7 +7,11 @@ const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const { execGit, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { gitTopLevel } = require("./lib/host-root.js");
 const { OUT } = require("./lib/read-edges-out.mts");
-const { render } = require("./lib/read-edges-render.js");
+const {
+	buildCostLine,
+	isCostOver,
+	render,
+} = require("./lib/read-edges-render.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 /**
@@ -90,12 +94,13 @@ function main(argv = process.argv.slice(2)) {
 		return 1;
 	}
 	if (flags["--unseen"]) return listUnseen(root);
-	const { text, edges, anchored, tests, read, warnings } = render(root);
+	const { text, edges, anchored, tests, read, cost, warnings } = render(root);
 	for (const w of warnings) writeFd(2, `${OUT}: warning: ${w}\n`);
 	fs.writeFileSync(path.join(root, OUT), text);
 	writeFd(
 		1,
-		`${OUT}: ${Object.keys(edges).length} file(s) read by ${anchored} of ${tests} test file(s)\n`,
+		`${OUT}: ${Object.keys(edges).length} file(s) read by ${anchored} of ${tests} test file(s)\n` +
+			`${OUT}: ${isCostOver(cost) ? "warning: " : ""}${buildCostLine(cost)}\n`,
 	);
 	const dirty = readDirtyContributors(root, read);
 	if (dirty.length > 0)

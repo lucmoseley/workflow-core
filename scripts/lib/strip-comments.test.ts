@@ -5,6 +5,7 @@ import {
 	blankComments,
 	blankInert,
 	bracketClose,
+	lexedSoFar,
 	scanJs,
 	stripComments,
 } from "./strip-comments.js";
@@ -226,5 +227,32 @@ describe("bracketClose", () => {
 
 	it("returns -1 for a bracket never closed", () => {
 		expect(bracketClose("(a, (b)")).toBe(-1);
+	});
+});
+
+describe("lexedSoFar (#7929)", () => {
+	const lexedBy = (lex: () => unknown) => {
+		const before = lexedSoFar();
+		lex();
+		return lexedSoFar() - before;
+	};
+
+	it("counts every character scanJs steps over", () => {
+		expect(lexedBy(() => scanJs("a + b"))).toBe(5);
+	});
+
+	it("counts bracketClose up to its close, or the whole text when none closes", () => {
+		expect(lexedBy(() => bracketClose("(a) tail"))).toBe(3);
+		expect(lexedBy(() => bracketClose("(a, (b)"))).toBe(7);
+	});
+
+	it("leaves the blanking helpers uncounted, as #7924's threshold was measured", () => {
+		expect(
+			lexedBy(() => {
+				blankComments("x // y");
+				blankInert("'s'");
+				stripComments("/* c */");
+			}),
+		).toBe(0);
 	});
 });
