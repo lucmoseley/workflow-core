@@ -204,4 +204,5 @@ module.exports = {
 	classifyFailures,
 	readAlreadyRedLines,
 	readRedEvidence,
+	toRepoPath,
 };

@@ -24,6 +24,23 @@ import { EDGES_FILE } from "./lib/test-pass-marker.js";
 
 isolateEach();
 
+function renderBroke(): never {
+	throw new Error("render broke");
+}
+
+function spawnSeen() {
+	const spawned = {
+		cwd: "",
+		argv: [] as string[],
+		spawnFn: (_bin: string, a: string[], opts: { cwd: string }) => {
+			spawned.cwd = opts.cwd;
+			spawned.argv = a;
+			return fakeChild({ code: 0 });
+		},
+	};
+	return spawned;
+}
+
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the default's base and the run's selection (mantahostels#3208)", () => {
 		describe("with a session id, in a worktree built from a launch snapshot of the session's tree (#5717)", () => {
@@ -48,6 +65,45 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					expect(readLaunch(seen.env).admissible).toBe(true);
 					expect(readLaunch(seen.env).viaChanged).toBe(true);
 					expect(fs.existsSync(worktreeOf(dir, 5413))).toBe(false);
+				});
+
+				it.each([
+					["`--changed`", ["--changed"], 5431],
+					["the touched default", [], 5432],
+				])(
+					"renders the snapshot's read edges once for %s, the manifest freshen's render serving its selection too (#7969)",
+					async (_name, argv, pid) => {
+						const dir = dirtyCheckout();
+						const renderEdges = vi.fn(buildReaders);
+						const spawned = spawnSeen();
+						const { code } = await runSeeing(dir, argv, {
+							pid,
+							sessionId: "mine",
+							renderEdges,
+							spawnFn: spawned.spawnFn,
+						});
+						expect(code).toBe(0);
+						expect(spawned.cwd).toBe(worktreeOf(dir, pid));
+						expect(renderEdges).toHaveBeenCalledTimes(1);
+					},
+				);
+
+				it("renders the selection's own read edges where the manifest freshen's render threw (#7969)", async () => {
+					const dir = dirtyCheckout();
+					const renderEdges = vi
+						.fn(buildReaders)
+						.mockImplementationOnce(renderBroke);
+					const spawned = spawnSeen();
+					const { code, err } = await runSeeing(dir, ["--changed"], {
+						pid: 5433,
+						sessionId: "mine",
+						renderEdges,
+						spawnFn: spawned.spawnFn,
+					});
+					expect(code).toBe(0);
+					expect(err).toContain("the tree would not render: render broke");
+					expect(renderEdges).toHaveBeenCalledTimes(2);
+					expect(spawned.argv).toContain("mine.test.ts");
 				});
 
 				it("re-queues whole a queued run whose snapshot plan takes the whole slot (#2931)", async () => {
