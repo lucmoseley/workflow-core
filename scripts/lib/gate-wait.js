@@ -351,7 +351,7 @@ function changesOnly(listener) {
 }
 
 /**
- * @param {{ pollMs?: number, timeoutMs?: number, gate: (climbMb: number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void) => GateDenial | null, climbMb?: () => number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, turn?: () => boolean, leave?: () => string|null, hold?: () => Promise<boolean>, admit: () => Admission, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, label?: string, waiting?: string, cap?: string, part?: boolean, onClimbHeld?: (climbMb: number) => void, onPeerHeld?: (secs: number) => void, sessionCap?: () => SessionCapHold | null, onSessionCapHeld?: (secs: number) => void, onMemoryRung?: (rungMb: number) => void, onExit?: (reason: WaitExitReason, waitMs: number, heldBy?: WaitHold) => void, monoClock?: () => number, traceLimbs?: boolean, turnHold?: () => TurnHold | undefined, waitedMs?: number } & HoldListeners} options
+ * @param {{ pollMs?: number, timeoutMs?: number, gate: (climbMb: number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void) => GateDenial | null, climbMb?: () => number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, turn?: () => boolean, leave?: () => string|null, hold?: () => Promise<boolean>, admit: () => Admission, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, label?: string, waiting?: string, cap?: string, part?: boolean, onClimbHeld?: (climbMb: number) => void, onHeldS?: (heldS: NonNullable<WaitHold["heldS"]>) => void, sessionCap?: () => SessionCapHold | null, onMemoryRung?: (rungMb: number) => void, onExit?: (reason: WaitExitReason, waitMs: number, heldBy?: WaitHold) => void, monoClock?: () => number, traceLimbs?: boolean, turnHold?: () => TurnHold | undefined, waitedMs?: number } & HoldListeners} options
  * @returns {Promise<WaitOutcome>}
  */
 function waitForGate({
@@ -372,9 +372,8 @@ function waitForGate({
 	cap = "one whole suite runs at a time (#2714)",
 	part = false,
 	onClimbHeld = noop,
-	onPeerHeld = noop,
 	sessionCap = () => null,
-	onSessionCapHeld = noop,
+	onHeldS = noop,
 	onMemoryRung = noop,
 	onExit = noop,
 	monoClock: clock = monotonicMs,
@@ -430,8 +429,6 @@ function waitForGate({
 		return null;
 	};
 	const trace = limbTrace(clock, started);
-	const peerHeldS = () => Math.round(trace.heldMs("peer") / 1000);
-	const capHeldS = () => Math.round(trace.heldMs("session-cap") / 1000);
 	const breakdown = () => (traceLimbs ? trace.breakdown(secs()) : "");
 	const sayBreakdown = () => {
 		const spent = breakdown();
@@ -470,8 +467,7 @@ function waitForGate({
 	/** @param {WaitLimb | null} limb @param {WaitLimb[]} also */
 	const report = (limb, also) => {
 		const line = trace.see(limb, also);
-		onPeerHeld(peerHeldS());
-		onSessionCapHeld(capHeldS());
+		onHeldS(trace.heldSecs(secs()));
 		if (!traceLimbs || !line) return;
 		announce();
 		out.write(`${label}: after ${secs()}s, held on ${line}\n`);

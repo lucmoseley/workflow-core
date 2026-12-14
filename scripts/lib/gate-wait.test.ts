@@ -617,10 +617,10 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 			]);
 		});
 
-		it("gives a killed wait's line the peer seconds to its last poll", async () => {
+		it("gives a killed wait's line each limb's seconds to its last poll (#7979)", async () => {
 			const stamps = seatStamps({ queueDir: qdir() });
 			await peerWait([null], { ...stamps, climbMb: () => 0 });
-			expect(stamps.polledHold()).toEqual({ peerS: 30 });
+			expect(stamps.polledHold()).toEqual({ peerS: 30, heldS: { peer: 30 } });
 		});
 	});
 
