@@ -190,6 +190,20 @@ describe("pendingSince", () => {
 		expect(since.get(x)).toBe(NOW - 40 * MIN);
 		expect(since.has("refs/heads/queue/y")).toBe(false);
 	});
+
+	it.each(["land", "drop"] as const)(
+		"clears every enqueue of the sha on a %s, a re-push of it included",
+		(leave) => {
+			const rows = [
+				buildRow(60, "enqueue", "x", A),
+				buildRow(59, "enqueue", "x", A),
+				buildRow(50, leave, "x", A),
+			];
+			expect(pendingSince(rows).has(x)).toBe(false);
+			const since = pendingSince([...rows, buildRow(10, "enqueue", "x", B)]);
+			expect(since.get(x)).toBe(NOW - 10 * MIN);
+		},
+	);
 });
 
 describe("readQueueRows", () => {
