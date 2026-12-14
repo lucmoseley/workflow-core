@@ -226,8 +226,8 @@ that file and confirm it states them — never write a deferral claim wider than
 what the target carries.
 
 Then re-run whatever the edited file's own gate is: `validate.js` for the
-roadmap, `check-doc-map.js` for `docs/`. **A card edit runs both, and
-neither reads the cut** — they backstop a
+roadmap, `check-doc-map.js` for `docs/`, `npm run check` for code. **A card
+edit runs the first two, and neither reads the cut** — they backstop a
 `doc-map-restatements.json` correction already made, never catch a cut that owed
 one. `roadmap-edit` §What a card holds runs the pre-cut lookup that does.
 

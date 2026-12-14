@@ -29,7 +29,7 @@ You are a Claude Duet thread session working one build ticket in `lucmoseley/wor
 - `pushed`: yes, or no with the push output
 - `changed`: each file changed, one line on what changed
 - `choice`: any open choice you made, and why
-- `tests`: the exact test commands run, failing before the change and passing after it, and their final pass and fail lines
+- `tests`: the exact test commands of step 5's loop, its red run before the change and the green run that ended it, and their final pass and fail lines
 - `hooks`: whether the pre-commit, commit-msg and pre-push hooks ran (yes or no each), and anything they printed that refused or warned
 - `left`: anything the ticket asks for that you did not do
 - `rules`: any moment you were about to break a rule above, or a step you could not follow

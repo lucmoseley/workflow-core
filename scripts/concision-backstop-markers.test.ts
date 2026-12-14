@@ -455,7 +455,7 @@ describe("pass markers — the mantahostels#139 change", () => {
 		expect(reason).not.toContain("x".repeat(60));
 	});
 
-	it("names the standard tier's order: dispatch, then commit and land (#6220, #7916)", () => {
+	it("names the standard tier's order: dispatch, then commit and land (#6220)", () => {
 		changedCode();
 
 		expect(run("stop")).toContain(
