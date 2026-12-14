@@ -30,7 +30,7 @@ def union_s(spans):
 
 
 def scan_session(paths, repo, start, end, *, tally):
-    own = corpus.test_command(repo)
+    declared = corpus.test_command(repo)
     launches = {}
     fgtests = {}
     open_waits = {}
@@ -54,7 +54,7 @@ def scan_session(paths, repo, start, end, *, tally):
                         continue
                     inp = c.get("input") or {}
                     cmd = str(inp.get("command", ""))
-                    k = test_kind(cmd, own)
+                    k = test_kind(cmd, declared)
                     if k == COMMIT_CLASS:
                         continue
                     if k and inp.get("run_in_background"):

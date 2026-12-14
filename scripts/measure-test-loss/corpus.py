@@ -53,18 +53,24 @@ def adopter_checkouts(home=None):
     return found
 
 
+def config_commands(cfg, unread):
+    try:
+        with open(cfg) as f:
+            raw = json.load(f)
+    except (OSError, ValueError) as e:
+        fail_open(e, f"unread {cfg}: {unread}")
+        return {}
+    cmds = raw.get("commands") if isinstance(raw, dict) else None
+    return cmds if isinstance(cmds, dict) else {}
+
+
 @functools.cache
 def test_command(repo, home=None):
     root = adopter_checkouts(home).get(repo)
     if not root:
         return None
     cfg = os.path.join(root, ".claude", "workflow-core.json")
-    try:
-        with open(cfg) as f:
-            test = (json.load(f).get("commands") or {}).get("test")
-    except (OSError, ValueError) as e:
-        fail_open(e, f"unread {cfg}: its own test command not counted")
-        return None
+    test = config_commands(cfg, "its own test command not counted").get("test")
     segs = commands(test) if isinstance(test, str) else []
     return list(segs[0]) if len(segs) == 1 and segs[0] else None
 
