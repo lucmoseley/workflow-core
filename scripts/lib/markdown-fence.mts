@@ -1,6 +1,7 @@
 import { requiredGroup } from "./regex-group.mts";
 
-const FENCE_LINE = /^[ \t]*([-*+][ \t]+)?(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
+const FENCE_LINE =
+	/^[ \t]*((?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 
 function parseFence(line: string) {
 	const m = FENCE_LINE.exec(line.replace(/\r$/, ""));
