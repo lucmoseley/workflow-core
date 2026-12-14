@@ -43,6 +43,8 @@ function judgeTicket(ticket: Ticket, tree: Tree): Judged {
 		why,
 	});
 	if (paths.length === 0) return skip("no Paths: line names its files");
+	if (paths.length === 1 && paths[0] === "none")
+		return skip("changes no tracked file");
 	const outside = paths.filter(
 		(p) => path.posix.normalize(p) !== p || !isUnder(p, ["scripts"]),
 	);
