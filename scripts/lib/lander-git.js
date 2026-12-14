@@ -17,13 +17,12 @@ const { REMOTE } = require("./landing-refs.js");
 const { execGit, SHA_RE, SHORT_SHA, writeMergeTree } = require("./git.js");
 const { writeFd } = require("./write-fd.js");
 const { linkArtefacts, unlinkArtefacts } = require("./isolated-worktree.js");
+const { GATED_COMMIT_TIMEOUT_MS } = require("./run-budgeted.js");
 
 // guess, #2402
 const LANDER_GIT_TIMEOUT_MS = 120 * 1000;
 // guess, #2402
 const PUSH_TIMEOUT_MS = 20 * 60 * 1000;
-// measured to fit up to load 42-56, #3913
-const GATED_COMMIT_TIMEOUT_MS = 600 * 1000;
 
 /** @param {string} text */
 const parseRefusal = (text) => readGitLines(text)[0] ?? parseFirstLine(text);
