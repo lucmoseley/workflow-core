@@ -39,6 +39,9 @@ delete process.env.CLAUDE_CODE_SESSION_ID;
 
 delete process.env.WFC_PASS_STORE_CACHED;
 
+/* #7979 */
+delete process.env.WFC_RUN_ORIGIN;
+
 /* #7658 */
 delete process.env.WFC_INFLIGHT_FILE;
 
