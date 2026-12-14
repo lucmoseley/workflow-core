@@ -108,6 +108,7 @@ function renderFreshEdges(dir, home, { sessionId, ledger = arbiterStore }) {
  * @param {{ root: string, home: string, session: string|null, claimFn?: ClaimFn,
  *   snapshot?: RenderSnapshot,
  *   out: { write: (s: string) => unknown }, err: { write: (s: string) => unknown } }} at
+ * @returns {Record<string, string[]>|null}
  */
 function freshenManifest(
 	render,
@@ -118,7 +119,7 @@ function freshenManifest(
 		err.write(
 			`${EDGES_FILE} left alone: ${driftClause(drift)}, so its render is not that tree's. ${buildRefreshHint()} (#5579).\n`,
 		);
-		return;
+		return null;
 	}
 	let rendered;
 	try {
@@ -127,7 +128,7 @@ function freshenManifest(
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (the tree would not render: ${caught(error).message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return;
+		return null;
 	}
 	const text = buildManifestText(rendered);
 	const ours = readText(path.join(root, EDGES_FILE));
@@ -135,33 +136,34 @@ function freshenManifest(
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (${ours.message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return;
+		return rendered;
 	}
 	const given = dataOrNull(ours);
-	if (given === text) return;
+	if (given === text) return rendered;
 	try {
 		fs.writeFileSync(path.join(root, EDGES_FILE), text);
 	} catch (error) {
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (${caught(error).message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return;
+		return rendered;
 	}
 	if (
 		home === root ||
 		dataOrNull(readText(path.join(home, EDGES_FILE))) === text
 	)
-		return;
+		return rendered;
 	const why = writeShared(home, text, { given, session, claimFn, err });
 	if (why) {
 		err.write(
 			`${EDGES_FILE}: the working tree's copy is left alone — ${why}. ${buildRefreshHint()} (#1860).\n`,
 		);
-		return;
+		return rendered;
 	}
 	out.write(
 		`${EDGES_FILE} brought up to date from the read graph this tree renders, before the run (#1860) — commit it with your work.\n`,
 	);
+	return rendered;
 }
 
 module.exports = {
