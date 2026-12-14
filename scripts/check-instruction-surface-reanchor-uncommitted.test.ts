@@ -2,13 +2,16 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	anchorPayloads,
 	BASELINE,
+	commit,
 	commitGuard,
 	dir,
 	expectUncommittedRefused,
 	git,
 	gitRepoFixture,
 	LIB_CORE,
+	NAMES_IF_MANIFEST,
 	reword,
 	run,
 	skillIn,
@@ -20,7 +23,7 @@ import {
 import { writeIn } from "./lib/repo-tree-testkit.ts";
 
 describe("reading git rather than the working tree", () => {
-	const { anchoredRepo, anchoredLibCoreRepo } = gitRepoFixture();
+	const { anchoredRepo, anchoredLibCoreRepo, libCoreRepo } = gitRepoFixture();
 
 	describe("a re-anchor before the change it measures commits (#7348)", () => {
 		it.each([
@@ -61,6 +64,46 @@ describe("reading git rather than the working tree", () => {
 			startFrom(anchoredRepo);
 			git("mv", "scripts/guard-two.sh", "scripts/guard-moved.sh");
 			expectUncommittedRefused(TWO_ONLY, "scripts/guard-two.sh");
+		});
+
+		it.each([
+			["untracked", false],
+			["staged", true],
+		])(
+			"refuses on a root-relative file a named row reads, created %s, which HEAD has no reader of (#7814)",
+			(_how, stage) => {
+				startFrom(libCoreRepo);
+				write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
+				anchorPayloads(undefined);
+				write(".claude-plugin/plugin.json", "{}\n");
+				if (stage) git("add", ".claude-plugin/plugin.json");
+				expectUncommittedRefused(
+					["--only", LIB_CORE],
+					".claude-plugin/plugin.json",
+				);
+			},
+		);
+
+		it("refuses on a root-relative file a reader committed since the anchor reads, created untracked (#7814)", () => {
+			startFrom(libCoreRepo);
+			anchorPayloads(undefined);
+			write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
+			commit("read the plugin manifest");
+			write(".claude-plugin/plugin.json", "{}\n");
+			expectUncommittedRefused(
+				["--only", LIB_CORE],
+				".claude-plugin/plugin.json",
+			);
+		});
+
+		it("re-anchors a named row past an untracked file no row reads", () => {
+			startFrom(libCoreRepo);
+			write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
+			anchorPayloads(undefined);
+			write(".claude-plugin/other.json", "{}\n");
+			const r = run("--rebaseline", "--no-claim", "--only", LIB_CORE);
+			expect(r.status).toBe(0);
+			expect(r.out).toMatch(/re-anchored/);
 		});
 
 		it("refuses on an untracked skill the skills count would miss at HEAD", () => {
