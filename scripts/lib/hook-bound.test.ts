@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, initGitRepo } from "./git-fixture.ts";
+import { buildLoadavgLine } from "./proc-fake.ts";
 import { isGroupDead } from "./process-fixture.ts";
 import { waitUntil } from "./wait-for.ts";
 
@@ -40,13 +41,24 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const buildBoundEnv = (pluginRoot: string, limitS = "1") => ({
-	...process.env,
-	WFC_PLUGIN_ROOT: pluginRoot,
-	WFC_HOOK_LIMIT_S: limitS,
-});
+const CORES = os.cpus().length;
 
-function runHook(name: string, body: string, prelude = "", limitS = "1") {
+function buildBoundEnv(pluginRoot: string, limitS = "1", load1 = 0) {
+	const loadavg = path.join(dir, "loadavg");
+	fs.writeFileSync(loadavg, buildLoadavgLine(load1));
+	return {
+		...process.env,
+		WFC_PLUGIN_ROOT: pluginRoot,
+		WFC_HOOK_LIMIT_S: limitS,
+		WFC_LOADAVG: loadavg,
+	};
+}
+
+function runHook(
+	name: string,
+	body: string,
+	{ prelude = "", limitS = "1", load1 = 0 } = {},
+) {
 	const hook = path.join(dir, name);
 	fs.writeFileSync(
 		hook,
@@ -54,7 +66,7 @@ function runHook(name: string, body: string, prelude = "", limitS = "1") {
 	);
 	return spawnSync("sh", ["-e", hook], {
 		encoding: "utf8",
-		env: buildBoundEnv(ROOT, limitS),
+		env: buildBoundEnv(ROOT, limitS, load1),
 		timeout: HOOK_RUN_TIMEOUT_MS,
 	});
 }
@@ -229,6 +241,39 @@ describe("prepare-commit-msg's steps (#5213)", () => {
 	});
 });
 
+describe("a checker the load slowed (#7832)", () => {
+	it("passes where it ran past the limit with the load above the core count", () => {
+		const r = runHook(
+			"pre-commit",
+			`node -e "setTimeout(() => {}, 1000)" || exit "$?"\necho PASSED`,
+			{ limitS: "0.5", load1: 4 * CORES },
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain("PASSED");
+	});
+
+	it("stretches a pausable hook's limit across a pause", () => {
+		const r = runHook(
+			"prepare-commit-msg",
+			`node -e 'const fs = require("node:fs"); fs.writeSync(3, "p"); setTimeout(() => { fs.writeSync(3, "r"); setTimeout(() => {}, 750); }, 750)' || exit "$?"\necho PASSED`,
+			{ prelude: "hb_pausable=1\n", limitS: "0.5", load1: 4 * CORES },
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain("PASSED");
+	});
+
+	it("is killed at the stretched limit, which it names", () => {
+		const r = runHook("pre-commit", `node "${loop}" || exit "$?"`, {
+			limitS: "0.5",
+			load1: 2 * CORES,
+		});
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain(
+			`pre-commit: ${loop} ran past its 1 s limit (0.5 s, stretched for a load of 2.0 per core)`,
+		);
+	});
+});
+
 describe("a checker inside the limit (#4187)", () => {
 	it("keeps its own status, output and stdin", () => {
 		const r = runHook(
@@ -242,9 +287,10 @@ describe("a checker inside the limit (#4187)", () => {
 	it("gets no pause pipe unless its hook asks for one (#5213)", () => {
 		const probe = `node -e 'process.stdout.write(String(process.env.WFC_HOOK_PAUSE_FD))'`;
 		expect(runHook("pre-commit", probe).stdout).toBe("undefined");
-		expect(runHook("prepare-commit-msg", probe, "hb_pausable=1\n").stdout).toBe(
-			"3",
-		);
+		expect(
+			runHook("prepare-commit-msg", probe, { prelude: "hb_pausable=1\n" })
+				.stdout,
+		).toBe("3");
 	});
 
 	it("runs unbounded, `node` the binary, where the runner is missing", () => {
@@ -277,8 +323,7 @@ describe("a garbled WFC_HOOK_LIMIT_S (#7386)", () => {
 		const r = runHook(
 			"pre-commit",
 			`node -e "setTimeout(() => {}, 300)" || exit "$?"\necho PASSED`,
-			"",
-			"soon",
+			{ limitS: "soon" },
 		);
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toContain("PASSED");
