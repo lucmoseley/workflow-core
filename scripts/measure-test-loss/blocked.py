@@ -63,12 +63,14 @@ def is_typecheck(words):
     return "--tsc" in own
 
 
-def is_test(words):
+def is_test(words, declared=None):
     return not is_typecheck(words) and (
         is_npm_test(words)
         or is_vitest(words)
         or is_pytest(words)
         or runs_script(words, TEST_SCRIPTS)
+        or bool(declared)
+        and words[: len(declared)] == declared
     )
 
 
@@ -94,8 +96,8 @@ def is_wait(cmd):
     )
 
 
-def test_segments(segs):
-    return [words for words in segs if is_test(words)]
+def test_segments(segs, declared=None):
+    return [words for words in segs if is_test(words, declared)]
 
 
 def is_direct_vitest(cmd):
@@ -120,9 +122,9 @@ def kind_of(words):
     return "bare"
 
 
-def test_kind(cmd):
+def test_kind(cmd, declared=None):
     segs = segments(cmd)
-    tests = test_segments(segs)
+    tests = test_segments(segs, declared)
     if not tests:
         return None
     scratch = any(git_subcommand(words)[:1] == ["init"] for words in segs)
@@ -145,6 +147,7 @@ def refused(result):
 
 def scan_session(paths, repo, start, end, *, tally):
     sub = corpus.is_subagent(paths[0])
+    declared = corpus.test_command(repo)
     pend = {}
     rows = []
     for _line, r in corpus.session_records(
@@ -166,7 +169,7 @@ def scan_session(paths, repo, start, end, *, tally):
                 inp = c.get("input") or {}
                 if name == "Bash":
                     cmd = str(inp.get("command", ""))
-                    k = test_kind(cmd)
+                    k = test_kind(cmd, declared)
                     if not k:
                         continue
                     if inp.get("run_in_background"):

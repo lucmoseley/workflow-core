@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from collections import Counter
@@ -84,3 +85,31 @@ def test_every_checkout_with_a_config_is_an_adopter(tmp_path):
         "a": str(tmp_path / "a"),
         "c": str(tmp_path / "c"),
     }
+
+
+# #7965
+def test_an_adopters_test_command_is_read_from_its_config_as_words(tmp_path, capsys):
+    for name, cfg in [
+        ("a", {"commands": {"test": "bash test/all.sh"}}),
+        ("b", {"commands": {}}),
+        ("c", {"test": "bash top.sh"}),
+        ("f", {"commands": {"test": "cd sub && bash run.sh"}}),
+        ("g", ["commands"]),
+        ("h", {"commands": "bash test/all.sh"}),
+    ]:
+        (tmp_path / name / ".claude").mkdir(parents=True)
+        (tmp_path / name / ".claude" / "workflow-core.json").write_text(json.dumps(cfg))
+    (tmp_path / "d" / ".claude").mkdir(parents=True)
+    (tmp_path / "d" / ".claude" / "workflow-core.json").write_text("{")
+    home = str(tmp_path)
+    assert corpus.test_command("a", home) == ["bash", "test/all.sh"]
+    assert corpus.test_command("b", home) is None
+    assert corpus.test_command("c", home) is None
+    assert corpus.test_command("d", home) is None
+    assert corpus.test_command("e", home) is None
+    assert corpus.test_command("f", home) is None
+    assert corpus.test_command("g", home) is None
+    assert corpus.test_command("h", home) is None
+    assert (
+        "its own test command not counted: JSONDecodeError" in capsys.readouterr().err
+    )
