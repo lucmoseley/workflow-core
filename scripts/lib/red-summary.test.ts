@@ -3,24 +3,28 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	collectRed,
+	handRedSummary,
 	printRedSummary,
 	type RedModule,
-	saveRedSummary,
+	type RedTest,
 } from "./red-summary.mts";
 import { parseFailingFiles } from "./suite-output.js";
 
-const buildFailed = (fullName: string, error: object) => ({
+const buildFailed = (fullName: string, error: object): RedTest => ({
 	fullName,
 	result: () => ({ state: "failed", errors: [error] }),
 });
-const passed = { fullName: "fine", result: () => ({ state: "passed" }) };
+const passed: RedTest = {
+	fullName: "fine",
+	result: () => ({ state: "passed" }),
+};
 
 const buildModule = (
 	moduleId: string,
-	tests: ReturnType<typeof buildFailed>[],
+	tests: RedTest[],
 	errors: unknown[] = [],
 ): RedModule => ({
 	moduleId,
@@ -30,26 +34,32 @@ const buildModule = (
 
 const rel = (id: string) => path.relative("/repo", id);
 
-const handOff = () =>
-	path.join(fs.mkdtempSync(path.join(os.tmpdir(), "red-")), "r.json");
+const dirs: string[] = [];
+afterEach(() => {
+	for (const dir of dirs.splice(0))
+		fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function handOff() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "red-"));
+	dirs.push(dir);
+	return path.join(dir, "r.json");
+}
+
+const sink = () => {
+	const text: string[] = [];
+	return { text, write: (s: string) => text.push(s) };
+};
 
 function printed(
 	modules: RedModule[],
 	unhandled: unknown[] = [],
 	file = handOff(),
 ) {
-	saveRedSummary(file, collectRed(modules, unhandled, rel));
-	const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-	try {
-		printRedSummary(file, "/logs/r.log");
-		return stdout.mock.calls
-			.map((c) => String(c[0]))
-			.join("")
-			.split("\n")
-			.filter(Boolean);
-	} finally {
-		stdout.mockRestore();
-	}
+	handRedSummary(file, () => collectRed(modules, unhandled, rel));
+	const out = sink();
+	printRedSummary(file, "/logs/r.log", { out, err: sink() });
+	return out.text.join("").split("\n").filter(Boolean);
 }
 
 const assertion = {
@@ -64,7 +74,7 @@ describe("a red run's summary", () => {
 			printed([
 				buildModule("/repo/scripts/a.test.ts", [
 					buildFailed("outer > adds", assertion),
-					passed as never,
+					passed,
 					buildFailed("outer > throws", {
 						name: "Error",
 						message: "boom\n    at somewhere",
@@ -83,9 +93,7 @@ describe("a red run's summary", () => {
 	});
 
 	it("prints nothing for a run with no failure", () => {
-		expect(
-			printed([buildModule("/repo/a.test.ts", [passed as never])]),
-		).toEqual([]);
+		expect(printed([buildModule("/repo/a.test.ts", [passed])])).toEqual([]);
 	});
 
 	it("counts a file that errored before its tests and an unhandled error as errors outside a test", () => {
@@ -107,7 +115,7 @@ describe("a red run's summary", () => {
 		]);
 	});
 
-	it("stays short enough for a tail: six entries, the first diff alone and ten lines of it", () => {
+	it("fits a tail -20 with the TEST LOG line: six entries, the first diff alone and ten lines of it", () => {
 		const longDiff = {
 			...assertion,
 			diff: Array.from({ length: 14 }, (_, i) => `line ${i}`).join("\n"),
@@ -124,7 +132,20 @@ describe("a red run's summary", () => {
 		);
 		expect(lines).toContain("RED FAIL | … 4 more diff line(s)");
 		expect(lines.at(-1)).toBe("RED FAIL … and 3 more");
-		expect(lines.every((l) => l.startsWith("RED FAIL"))).toBe(true);
+		expect(lines.length).toBeLessThanOrEqual(19);
+	});
+
+	it("shows the first diff even where it sits past the entries kept", () => {
+		const thrown = { name: "Error", message: "no diff" };
+		const tests = [
+			...Array.from({ length: 7 }, (_, i) => buildFailed(`t${i}`, thrown)),
+			buildFailed("diffed", assertion),
+		];
+		const lines = printed([buildModule("/repo/f.test.ts", tests)]);
+		expect(lines).toContain(
+			"RED FAIL f.test.ts > diffed — AssertionError: expected 1 to be 2 // Object.is equality",
+		);
+		expect(lines).toContain("RED FAIL | - Expected");
 	});
 
 	it("names no file to a reader of `FAIL <path>` lines, such as the lander's failing-file parse", () => {
@@ -134,6 +155,34 @@ describe("a red run's summary", () => {
 		);
 		expect(lines.length).toBeGreaterThan(0);
 		expect(parseFailingFiles(lines.join("\n"))).toEqual([]);
+	});
+
+	it("says so, in a line no `FAIL <path>` reader takes, where the hand-off cannot be written", () => {
+		const out = sink();
+		handRedSummary(
+			path.join(handOff(), "no-such-dir", "r.json"),
+			() =>
+				collectRed(
+					[buildModule("/repo/g.test.ts", [buildFailed("x", assertion)])],
+					[],
+					rel,
+				),
+			out,
+		);
+		const said = out.text.join("");
+		expect(said).toContain("RED FAIL SUMMARY UNWRITTEN (#7975)");
+		expect(parseFailingFiles(said)).toEqual([]);
+	});
+
+	it("warns and prints nothing where the hand-off is torn, and removes it", () => {
+		const file = handOff();
+		fs.writeFileSync(file, '{"failed":1,"tests":');
+		const out = sink();
+		const err = sink();
+		printRedSummary(file, null, { out, err });
+		expect(out.text).toEqual([]);
+		expect(err.text.join("")).toContain("would not read");
+		expect(fs.existsSync(file)).toBe(false);
 	});
 
 	it("is read once: the printing removes the hand-off file", () => {

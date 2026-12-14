@@ -9,7 +9,7 @@ import { isFullRunArgv, launchRoute } from "./lib/launch-route.js";
 import { noop } from "./lib/noop.js";
 import { present } from "./lib/present-testkit.ts";
 import { writeEnviron } from "./lib/proc-fake.ts";
-import { RED_SUMMARY_ENV, saveRedSummary } from "./lib/red-summary.mts";
+import { handRedSummary, RED_SUMMARY_ENV } from "./lib/red-summary.mts";
 import {
 	childEnv,
 	type Expand,
@@ -216,11 +216,11 @@ describe("the tee", () => {
 			code: 1,
 		});
 		const spawnFn: typeof child = (...args) => {
-			saveRedSummary(args[2].env[RED_SUMMARY_ENV], {
+			handRedSummary(args[2].env[RED_SUMMARY_ENV], () => ({
 				failed: 1,
 				tests: 2,
 				entries: [{ where: "a.test.ts > adds", message: "AssertionError" }],
-			});
+			}));
 			return child(...args);
 		};
 		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);

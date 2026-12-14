@@ -938,7 +938,7 @@ function runOnce(
 				stream?.write(`${report}\n`);
 			}
 			const finish = () => {
-				printRedSummary(redSummaryFile, savedLog());
+				printRedSummary(redSummaryFile, savedLog(), { err });
 				if (stream) {
 					// #7658
 					process.stdout.write(`TEST LOG: ${file}\n`);

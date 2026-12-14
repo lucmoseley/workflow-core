@@ -5,9 +5,9 @@ import { relativeUnder } from "./lib/is-under.mts";
 import { foldCached, readCachedHandoff } from "./lib/pass-store.js";
 import {
 	collectRed,
+	handRedSummary,
 	RED_SUMMARY_ENV,
 	type RedModule,
-	saveRedSummary,
 } from "./lib/red-summary.mts";
 import {
 	buildLaunchScope,
@@ -27,6 +27,9 @@ import {
 } from "./lib/test-pass-marker.js";
 
 const UNKNOWN_MODULE = "(unknown module)";
+
+const relUnder = (root: string, file: string) =>
+	path.relative(root, file).split(path.sep).join("/");
 
 const scopeUnrecorded = (failure: unknown, cached: string[]): string =>
 	[
@@ -238,7 +241,11 @@ export default class TestPassReporter {
 		});
 
 		this.handFiles(testModules as TestModuleLike[], unhandledErrors, reason);
-		this.handRedSummary(testModules as RedModule[], unhandledErrors);
+		handRedSummary(process.env[RED_SUMMARY_ENV], () =>
+			collectRed(testModules as RedModule[], unhandledErrors, (file) =>
+				this.relToRoot(file),
+			),
+		);
 
 		if (testModules.length === 0) {
 			try {
@@ -261,8 +268,7 @@ export default class TestPassReporter {
 		if (scope && isFullScope(scope)) return fullAttestationOf(readLaunch());
 		const root = this.vitest?.config?.root;
 		if (!root) throw new Error("vitest reported no root to resolve against");
-		const rel = (file: string) =>
-			path.relative(root, file).split(path.sep).join("/");
+		const rel = (file: string) => relUnder(root, file);
 		const inside = (file: string) => relativeUnder(root, file) !== null;
 		const closure = new Set<string>();
 		const imports = new Map<string, Set<string>>();
@@ -305,25 +311,9 @@ export default class TestPassReporter {
 		);
 	}
 
-	private handRedSummary(
-		testModules: RedModule[],
-		unhandledErrors: readonly unknown[],
-	) {
+	private relToRoot(file: string) {
 		const root = this.vitest?.config?.root;
-		const rel = (file: string) =>
-			root ? path.relative(root, file).split(path.sep).join("/") : file;
-		try {
-			saveRedSummary(
-				process.env[RED_SUMMARY_ENV],
-				collectRed(testModules, unhandledErrors, rel),
-			);
-		} catch (error) {
-			ignoreFailure(() =>
-				process.stdout.write(
-					`FAIL SUMMARY UNWRITTEN (#7975) — this red run ends without its short summary; read the failures above: ${error}\n`,
-				),
-			);
-		}
+		return root ? relUnder(root, file) : file;
 	}
 
 	private handFiles(
@@ -353,8 +343,7 @@ export default class TestPassReporter {
 		const root = config?.root;
 		if (!root) return null;
 		const paths = {
-			rel: (file: string) =>
-				path.relative(root, file).split(path.sep).join("/"),
+			rel: (file: string) => relUnder(root, file),
 			inside: (file: string) => relativeUnder(root, file) !== null,
 		};
 		const graph = testModules.map(graphOf).find(Boolean);
