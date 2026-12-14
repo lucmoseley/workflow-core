@@ -186,7 +186,7 @@
 			"fix": "resolution-values-line.fix.patch",
 			"hiddenTests": [
 				{
-					"file": "scripts/resolve-ticket.test.ts",
+					"file": "scripts/resolve-ticket-refusals.test.ts",
 					"names": [
 						"refuses a comment naming a commit sha with an empty Door line, its label on the next (#1750)"
 					]

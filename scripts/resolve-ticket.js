@@ -53,6 +53,7 @@ const {
 	hasSessionCompactionsLine,
 } = require("./lib/compaction-set.js");
 const { caught } = require("./lib/caught.js");
+const { withGitReadMemo } = require("./lib/git-read-memo.js");
 const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
 const {
@@ -680,4 +681,4 @@ function main() {
 	process.exitCode = code;
 }
 
-main();
+withGitReadMemo(main);
