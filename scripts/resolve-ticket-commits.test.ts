@@ -505,7 +505,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			const r = run([]);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toContain("#534: census check skipped — ");
-			expect(r.stdout).toContain("a row's payloads are a list of");
+			expect(r.stdout).toContain(`${jsGuard}'s payloads is not a list`);
 			expect(r.stderr).not.toContain(steady);
 		});
 
