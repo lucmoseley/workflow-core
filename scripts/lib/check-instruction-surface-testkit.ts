@@ -121,12 +121,11 @@ export const writeBaseline = (over: Record<string, unknown> = {}) =>
 export const LIB_CORE = "scripts/lib/issue-create-label.js";
 export const TAKES_LABEL = "scripts/lib/takes-label.js";
 
+export const LIB_CORE_CODE =
+	'const { TRIED_WAY } = require("./takes-label.js");\nconst { parseCommand } = require("./shell-parse.js");\nmodule.exports = { decide: (c) => parseCommand(c) && { deny: TRIED_WAY } };\n';
+
 export const anchorLibCoreIn = (at: string) => {
-	writeIn(
-		at,
-		LIB_CORE,
-		'const { TRIED_WAY } = require("./takes-label.js");\nconst { parseCommand } = require("./shell-parse.js");\nmodule.exports = { decide: (c) => parseCommand(c) && { deny: TRIED_WAY } };\n',
-	);
+	writeIn(at, LIB_CORE, LIB_CORE_CODE);
 	writeIn(
 		at,
 		TAKES_LABEL,
@@ -336,16 +335,27 @@ export const anchorPayloads = (payloads: unknown) => {
 	write(WORDS, '{ "word": "one" }\n');
 	commit("feed the row");
 	expect(run("--rebaseline", "--no-claim").status).toBe(0);
-	const live = JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
-	live.guards[LIB_CORE].payloads = payloads;
-	write(BASELINE, JSON.stringify(live, null, "\t"));
+	editAnchors((live) => {
+		live.guards[LIB_CORE] = { ...live.guards[LIB_CORE], payloads };
+	});
 	commit("anchor");
 };
 
-export const readLibCoreRow = () =>
-	JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8")).guards[
-		LIB_CORE
-	];
+interface Anchors {
+	guards: Record<string, Record<string, unknown>>;
+	reachReads: string[];
+}
+
+export const readAnchors = (): Anchors =>
+	JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
+
+export const editAnchors = (edit: (live: Anchors) => void) => {
+	const live = readAnchors();
+	edit(live);
+	write(BASELINE, JSON.stringify(live, null, "\t"));
+};
+
+export const readLibCoreRow = () => readAnchors().guards[LIB_CORE];
 export const TRIED_PAYLOADS = [
 	{
 		name: "tried",

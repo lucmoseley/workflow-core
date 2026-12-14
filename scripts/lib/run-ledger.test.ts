@@ -113,10 +113,46 @@ describe("the ledger beside the marker stores (#2824)", () => {
 				cachedFiles: null,
 				ranFiles: 3,
 				memory: null,
+				checkout: null,
+				bashTask: null,
+				bashBackground: null,
 				repo: path.basename(root),
 			},
 			expect.objectContaining({ verdict: "red", session: null }),
 		]);
+	});
+
+	it("carries the checkout and Bash background its launch pinned (#7979)", () => {
+		const config = sandbox();
+		const project = path.join(config, "projects", "-home-u-repo");
+		fs.mkdirSync(project, { recursive: true });
+		fs.writeFileSync(
+			path.join(project, "s-1.jsonl"),
+			`${JSON.stringify({ text: "moved to the background (ID: b0aqnpbcq)." })}\n`,
+		);
+		vi.stubEnv("CLAUDE_CONFIG_DIR", config);
+		vi.stubEnv(
+			"WFC_RUN_ORIGIN",
+			JSON.stringify({
+				checkout: "linked",
+				task: { project: "-home-u-repo", session: "s-1", id: "b0aqnpbcq" },
+				atMs: 0,
+			}),
+		);
+		expect(lineFor({})).toMatchObject({
+			checkout: "linked",
+			bashTask: "b0aqnpbcq",
+			bashBackground: "moved",
+		});
+		vi.stubEnv(
+			"WFC_RUN_ORIGIN",
+			JSON.stringify({ checkout: "main", task: null }),
+		);
+		expect(lineFor({})).toMatchObject({
+			checkout: "main",
+			bashTask: null,
+			bashBackground: null,
+		});
 	});
 
 	it("carries the lander's mark, which runs.py reads its reruns off (#4757)", () => {

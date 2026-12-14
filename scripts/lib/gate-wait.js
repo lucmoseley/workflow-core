@@ -20,7 +20,7 @@ const { describeWindowsHold } = require("./windows-memory.js");
 /** @typedef {"run"|"left"|"refused"} WaitOutcome */
 /** @typedef {import("./queue-exit-log.js").HeldLimb} HeldLimb */
 /**
- * @typedef {{ limb?: HeldLimb, climbMb?: number, peerS?: number, sessionCapS?: number, windowsReleased?: true, admission?: import("./part-suite-peak.js").PartAdmission }} WaitHold
+ * @typedef {{ limb?: HeldLimb, climbMb?: number, peerS?: number, sessionCapS?: number, heldS?: Partial<Record<WaitLimb["limb"], number>>, windowsReleased?: true, admission?: import("./part-suite-peak.js").PartAdmission }} WaitHold
  */
 /** @typedef {"admitted"|"behind"|"ahead"} Admission */
 const HOLD_STAMPS = /** @type {const} */ ({
@@ -59,7 +59,7 @@ const WINDOWS_MAX_HOLD_MS = 10 * 60 * 1000;
 /**
  * @param {GateDenial | null} denial
  * @param {TurnHold | undefined} turnHold
- * @returns {Exclude<HeldLimb, "memory" | "windows" | "session-cap">}
+ * @returns {Exclude<HeldLimb, "memory" | "windows" | "session-cap" | "load">}
  */
 function heldLimb(denial, turnHold) {
 	if (denial) return "count";
@@ -76,6 +76,7 @@ const LIMB_NAMES = {
 	claim: "an older touched run's first claim on memory",
 	turn: "the queue's turn",
 	yielded: "yielding to a launch admitted on the same poll",
+	load: "the CPU load hold",
 	"session-cap": "this session's own places in the queue",
 };
 
@@ -86,7 +87,7 @@ const HELD_LINE = {
 };
 
 /**
- * @typedef {GateDenial | TurnHold | SessionCapHold | { limb: "turn" } | { limb: "yielded" }} WaitLimb
+ * @typedef {GateDenial | TurnHold | SessionCapHold | { limb: "turn" } | { limb: "yielded" } | { limb: "load" }} WaitLimb
  */
 
 /** @param {(number | null)[]} pids */
@@ -230,7 +231,7 @@ function limbTrace(clock, started) {
 			}
 			accrue();
 			current = hold;
-			if (!hold || hold.limb === "yielded") {
+			if (!hold || hold.limb === "yielded" || hold.limb === "load") {
 				if (!hold) identity = "";
 				return null;
 			}
@@ -250,6 +251,16 @@ function limbTrace(clock, started) {
 		heldMs(limb) {
 			accrue();
 			return heldMs.get(limb) ?? 0;
+		},
+		/**
+		 * @param {number} wholeSecs
+		 * @returns {Partial<Record<WaitLimb["limb"], number>>}
+		 */
+		heldSecs(wholeSecs) {
+			accrue();
+			return Object.fromEntries(
+				roundedSecs([...heldMs], wholeSecs).filter(([, secs]) => secs > 0),
+			);
 		},
 		/** @param {number} wholeSecs */
 		breakdown(wholeSecs) {
@@ -312,6 +323,21 @@ function isClimbKept(limb, charged) {
 }
 
 /**
+ * @param {WaitHold} fields
+ * @returns {WaitHold}
+ */
+function presentFields(fields) {
+	return Object.fromEntries(
+		Object.entries(fields).filter(
+			([, v]) =>
+				v !== undefined &&
+				v !== 0 &&
+				(typeof v !== "object" || Object.keys(v).length > 0),
+		),
+	);
+}
+
+/**
  * @param {(held: boolean) => void} listener
  * @returns {(held: boolean) => void}
  */
@@ -325,7 +351,7 @@ function changesOnly(listener) {
 }
 
 /**
- * @param {{ pollMs?: number, timeoutMs?: number, gate: (climbMb: number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void) => GateDenial | null, climbMb?: () => number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, turn?: () => boolean, leave?: () => string|null, hold?: () => Promise<boolean>, admit: () => Admission, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, label?: string, waiting?: string, cap?: string, part?: boolean, onClimbHeld?: (climbMb: number) => void, onPeerHeld?: (secs: number) => void, sessionCap?: () => SessionCapHold | null, onSessionCapHeld?: (secs: number) => void, onMemoryRung?: (rungMb: number) => void, onExit?: (reason: WaitExitReason, waitMs: number, heldBy?: WaitHold) => void, monoClock?: () => number, traceLimbs?: boolean, turnHold?: () => TurnHold | undefined, waitedMs?: number } & HoldListeners} options
+ * @param {{ pollMs?: number, timeoutMs?: number, gate: (climbMb: number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void) => GateDenial | null, climbMb?: () => number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, turn?: () => boolean, leave?: () => string|null, hold?: () => Promise<boolean>, admit: () => Admission, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, label?: string, waiting?: string, cap?: string, part?: boolean, onClimbHeld?: (climbMb: number) => void, onHeldS?: (heldS: NonNullable<WaitHold["heldS"]>) => void, sessionCap?: () => SessionCapHold | null, onMemoryRung?: (rungMb: number) => void, onExit?: (reason: WaitExitReason, waitMs: number, heldBy?: WaitHold) => void, monoClock?: () => number, traceLimbs?: boolean, turnHold?: () => TurnHold | undefined, waitedMs?: number } & HoldListeners} options
  * @returns {Promise<WaitOutcome>}
  */
 function waitForGate({
@@ -346,9 +372,8 @@ function waitForGate({
 	cap = "one whole suite runs at a time (#2714)",
 	part = false,
 	onClimbHeld = noop,
-	onPeerHeld = noop,
 	sessionCap = () => null,
-	onSessionCapHeld = noop,
+	onHeldS = noop,
 	onMemoryRung = noop,
 	onExit = noop,
 	monoClock: clock = monotonicMs,
@@ -404,8 +429,6 @@ function waitForGate({
 		return null;
 	};
 	const trace = limbTrace(clock, started);
-	const peerHeldS = () => Math.round(trace.heldMs("peer") / 1000);
-	const capHeldS = () => Math.round(trace.heldMs("session-cap") / 1000);
 	const breakdown = () => (traceLimbs ? trace.breakdown(secs()) : "");
 	const sayBreakdown = () => {
 		const spent = breakdown();
@@ -413,18 +436,16 @@ function waitForGate({
 	};
 	/** @param {WaitExitReason} reason @param {WaitOutcome} outcome @param {HeldLimb} [limb] */
 	const exit = (reason, outcome, limb) => {
-		const peerS = peerHeldS();
-		const sessionCapS = capHeldS();
-		const heldBy = {
-			...(limb ? { limb } : {}),
-			...(climbHeldMb > 0 ? { climbMb: climbHeldMb } : {}),
-			...(peerS > 0 ? { peerS } : {}),
-			...(sessionCapS > 0 ? { sessionCapS } : {}),
-			...(windowsReleased
-				? { windowsReleased: /** @type {const} */ (true) }
-				: {}),
-			...(heard ? { admission: heard } : {}),
-		};
+		const heldS = trace.heldSecs(secs());
+		const heldBy = presentFields({
+			limb,
+			climbMb: climbHeldMb,
+			peerS: heldS.peer,
+			sessionCapS: heldS["session-cap"],
+			heldS,
+			windowsReleased: windowsReleased || undefined,
+			admission: heard,
+		});
 		onExit(
 			reason,
 			clock() - started,
@@ -446,8 +467,7 @@ function waitForGate({
 	/** @param {WaitLimb | null} limb @param {WaitLimb[]} also */
 	const report = (limb, also) => {
 		const line = trace.see(limb, also);
-		onPeerHeld(peerHeldS());
-		onSessionCapHeld(capHeldS());
+		onHeldS(trace.heldSecs(secs()));
 		if (!traceLimbs || !line) return;
 		announce();
 		out.write(`${label}: after ${secs()}s, held on ${line}\n`);
@@ -506,7 +526,10 @@ function waitForGate({
 	const proceed = (denial, open) => {
 		if (hold && !held) {
 			held = true;
-			return hold().then((go) => (go ? step() : exit("refused", "refused")));
+			trace.see({ limb: "load" });
+			return hold().then((go) =>
+				go ? step() : exit("refused", "refused", "load"),
+			);
 		}
 		if (!open)
 			return denial?.limb === "memory" || denial?.limb === "windows"

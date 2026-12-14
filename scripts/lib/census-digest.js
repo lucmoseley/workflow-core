@@ -880,8 +880,11 @@ function readExpiryByTicket(
 		{ rels, entriesOf, reads },
 		ceiling,
 	);
-	// #7726
-	const live = reachBuilt ? readReachReads(headSnap(), rels, entriesOf) : null;
+	// #7726 #7820
+	const live =
+		reachBuilt || commits.length > 0
+			? readReachReads(headSnap(), rels, entriesOf)
+			: null;
 	const drift = live === null ? null : reachReadsDrift(live, reads);
 	if (commits.length === 0) return { rows: [], reads: drift };
 	const reached = [...new Set(commits.flatMap((c) => c.touched))];
