@@ -154,6 +154,28 @@ describe("pick", () => {
 		);
 	});
 
+	it("skips a Paths: none ticket as changing no tracked file", () => {
+		fs.mkdirSync(path.join(clone, ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(clone, ".claude", "guard-registry-anchors.json"),
+			"{}",
+		);
+		const frontier = JSON.stringify({
+			frontier: [{ number: 7944, title: "Measure a", takes: ["implement"] }],
+			bodiesDumped: { dir: "d", count: 1, error: null },
+		});
+		const node = writeFakeBin(
+			path.join(dir, "bin"),
+			"node",
+			`for a; do last=$a; done\nprintf 'Paths: none\\n' > "$last/7944.md"\nprintf '%s' '${frontier}'`,
+		);
+		const r = run(["pick"], { WFC_NODE: node });
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain(
+			"SKIPPED (1)\n  #7944  changes no tracked file\n",
+		);
+	});
+
 	it("refuses a --limit that is not a whole number above 0 with exit 2, printing the usage", () => {
 		const r = run(["pick", "--limit", "0"]);
 		expect(r.status).toBe(2);
