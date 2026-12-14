@@ -46,7 +46,7 @@ export function fencedLines(lines: readonly string[]): boolean[] {
 	});
 }
 
-export interface FenceBlock {
+interface FenceBlock {
 	start: number;
 	end: number;
 	closed: boolean;
