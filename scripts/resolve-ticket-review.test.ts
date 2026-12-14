@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #7986
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
