@@ -1217,7 +1217,10 @@ function ownOptions(options) {
 function runTouched(route, options) {
 	/** @type {typeof expandChanged} */
 	const expand = (_argv, o = {}) =>
-		planTouched(route.rest, o.root ?? options.root ?? TREE_ROOT, opts);
+		planTouched(route.rest, o.root ?? options.root ?? TREE_ROOT, {
+			...opts,
+			renderEdges: o.renderEdges ?? opts.renderEdges,
+		});
 	const opts = withRenderCheck({ ...withSession(route, options), expand });
 	return onTree(route, {
 		snapshot: () => runSnapshot(route, opts),
@@ -1532,11 +1535,12 @@ function runSnapshot(route, options) {
 		err.write(
 			`${label}: ${String(snapshot.atHead.length)} uncommitted file(s) another live session holds are read at HEAD's version, not theirs: ${namedList(snapshot.atHead)}\n`,
 		);
-	freshenSnapshot(dir, root, options);
+	const edges = freshenSnapshot(dir, root, options);
 	return runThenTeardown(
 		() =>
 			runOnce(inSnapshot(route.rest, root), {
 				...withLaunch(options, { isolated: true }),
+				...(edges ? { renderEdges: () => edges } : {}),
 				root: dir,
 				depsRoot: root,
 			}),
@@ -1677,7 +1681,7 @@ function freshenSnapshot(dir, home, options) {
 				sessionId: session,
 				...(options.ledger ? { ledger: options.ledger } : {}),
 			}));
-	freshenManifest(render, {
+	return freshenManifest(render, {
 		root: dir,
 		home,
 		session,
