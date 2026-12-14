@@ -1,8 +1,8 @@
 const PARENT_WAIT =
 	"the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845)";
 
-// guess, #5712: one notification turn's tokens against the seconds a session sits blocked
-const SNAPSHOT_RUN_TIMEOUT_MS = 30_000;
+// measured: net −0.41 pt blocked at 15 s against 30 s, 6 – 12 Dec, #7973
+const SNAPSHOT_RUN_TIMEOUT_MS = 15_000;
 
 const MOVED_RUN_WAIT =
 	"`node scripts/in-flight-runs.js wait` in the foreground with `timeout: 600000`";

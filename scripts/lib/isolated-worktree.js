@@ -207,8 +207,10 @@ function pruneWorktreeRegistrations(root, { execFn, err }) {
 }
 
 /**
+ * #7973
+ *
  * @param {string} root
- * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, pid?: number, err?: { write: (s: string) => unknown }, tree?: string }} options
+ * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, pid?: number, err?: { write: (s: string) => unknown }, tree?: string, head?: string }} options
  * @returns {{ dir: string, error: null }|{ dir: null, error: string }}
  */
 function createIsolated(
@@ -219,6 +221,7 @@ function createIsolated(
 		pid = process.pid,
 		err = process.stderr,
 		tree,
+		head = "HEAD",
 	},
 ) {
 	const dir = path.join(root, WORKTREES, `${ISOLATED_PREFIX}${String(pid)}`);
@@ -233,15 +236,13 @@ function createIsolated(
 	try {
 		worktreeFs.mkdirSync(path.dirname(dir), { recursive: true });
 		/** @type {string[]} */
-		let add = ["--detach", dir, "HEAD"];
+		let add = ["--detach", dir, head];
 		if (tree !== undefined) {
 			const born = orFallback(() => {
-				run(["rev-parse", "--verify", "-q", "HEAD"], root);
+				run(["rev-parse", "--verify", "-q", head], root);
 				return true;
 			}, false);
-			add = born
-				? ["--detach", "--no-checkout", dir, "HEAD"]
-				: ["--orphan", dir];
+			add = born ? ["--detach", "--no-checkout", dir, head] : ["--orphan", dir];
 		}
 		run(["worktree", "add", ...add], root);
 	} catch (error) {

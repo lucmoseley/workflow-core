@@ -92,7 +92,7 @@ const {
 	killPid,
 	sweepAtStart,
 } = require("./lib/suite-ceiling.js");
-const { caught, ignoreFailure } = require("./lib/caught.js");
+const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const readAudit = require("./lib/read-audit.js");
 const {
@@ -1160,6 +1160,7 @@ function refuseNarrowing(options, cause) {
 /**
  * @typedef {Parameters<typeof runOnce>[1] & Parameters<typeof runIsolated>[1] &
  *    { renderEdges?: () => Record<string, string[]>,
+ *      pin?: LaunchPin|null,
  *      commitLedger?: import("./lib/own-work.js").CommitLedger,
  *      claimFn?: import("./lib/manifest-freshen.js").ClaimFn,
  *      renderSnapshot?: import("./lib/manifest-freshen.js").RenderSnapshot }} RouteOptions
@@ -1365,7 +1366,7 @@ function sweptStatus(root, { execFn, worktreeFs, err, alive }) {
 }
 
 /**
- * @param {{ root?: string, execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, pid?: number, tree?: string }} options
+ * @param {{ root?: string, execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, pid?: number, tree?: string, head?: string }} options
  * @returns {{ dir: string, teardown: () => void, error: null }|{ dir: null, teardown: null, error: string }}
  */
 function openWorktree({
@@ -1375,6 +1376,7 @@ function openWorktree({
 	err = process.stderr,
 	pid = process.pid,
 	tree,
+	head,
 }) {
 	const made = createIsolated(root, {
 		execFn,
@@ -1382,6 +1384,7 @@ function openWorktree({
 		pid,
 		err,
 		...(tree === undefined ? {} : { tree }),
+		...(head === undefined ? {} : { head }),
 	});
 	if (made.error !== null)
 		return { dir: null, teardown: null, error: made.error };
@@ -1477,15 +1480,14 @@ function runThenTeardown(run, teardown) {
 function runSnapshot(route, options) {
 	const { root = TREE_ROOT, err = process.stderr } = options;
 	const label = snapshotLabel(route);
-	/** @param {string} why */
-	const fallback = (why) => {
-		err.write(`${label}: ${why} — reading the working tree instead.\n`);
+	const snapshot = options.pin;
+	if (!snapshot || snapshot.error !== null) return null;
+	const { tree, head } = snapshot;
+	const made = openWorktree({ ...options, tree, head });
+	if (made.error !== null) {
+		err.write(fallbackLine(label, made.error));
 		return null;
-	};
-	const snapshot = buildSnapshot(root, options);
-	if (snapshot.error !== null) return fallback(snapshot.error);
-	const made = openWorktree({ ...options, tree: snapshot.tree });
-	if (made.error !== null) return fallback(made.error);
+	}
 	const { dir, teardown } = made;
 	const out = options.out ?? process.stdout;
 	out.write(
@@ -1524,9 +1526,40 @@ const inSnapshot = (words, root) =>
 	);
 
 /**
+ * @typedef {{ tree: string, head: string, carried: number, atHead: string[], error: null }|{ error: string }} LaunchPin
+ */
+
+/**
+ * #5717, #7973
+ *
+ * @param {LaunchRoute} route
+ * @param {RouteOptions & { ledger?: Ledger }} options
+ * @returns {LaunchPin|null}
+ */
+function pinLaunch(route, options) {
+	if (route.tree !== "snapshot") return null;
+	const pin = buildSnapshot(
+		options.root ?? TREE_ROOT,
+		withSession(route, options),
+	);
+	if (pin.error !== null)
+		(options.err ?? process.stderr).write(
+			fallbackLine(snapshotLabel(route), pin.error),
+		);
+	return pin;
+}
+
+/**
+ * @param {string} label
+ * @param {string} why
+ */
+const fallbackLine = (label, why) =>
+	`${label}: ${why} — reading the working tree instead.\n`;
+
+/**
  * @param {string} root
  * @param {RouteOptions & { ledger?: Ledger }} options
- * @returns {{ tree: string, carried: number, atHead: string[], error: null }|{ error: string }}
+ * @returns {LaunchPin}
  */
 function buildSnapshot(root, options) {
 	const {
@@ -1534,6 +1567,8 @@ function buildSnapshot(root, options) {
 		worktreeFs = fs,
 		err = process.stderr,
 	} = options;
+	const head = readTip(root, "HEAD", execFn);
+	if (!head) return { error: "git would not name HEAD" };
 	const { status, untracked } = sweptStatus(root, {
 		execFn,
 		worktreeFs,
@@ -1547,6 +1582,7 @@ function buildSnapshot(root, options) {
 	try {
 		return {
 			tree: launchSnapshotTree(root, { atHead }),
+			head,
 			carried: uncommitted.size - atHead.length,
 			atHead,
 			error: null,
@@ -1776,6 +1812,35 @@ function probedPlan(route, root, options) {
 	});
 }
 
+/**
+ * @param {string} root
+ * @param {string} ref
+ * @param {ExecFn} execFn
+ * @returns {string}
+ */
+function readTip(root, ref, execFn) {
+	const args = ["rev-parse", "--verify", "--quiet", ref];
+	return orFallback(
+		() =>
+			String(
+				execFn(
+					gitBinary(),
+					args,
+					gitSpawnOptions(
+						{
+							cwd: root,
+							encoding: "utf8",
+							stdio: ["ignore", "pipe", "ignore"],
+							timeout: GIT_TIMEOUT_MS,
+						},
+						args,
+					),
+				) ?? "",
+			).trim(),
+		"",
+	);
+}
+
 const MAY_SELECT =
 	/\.(?:[cm]?[jt]sx?|sh)$|(?:^|\/)(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|vitest\.config\.[^/]+)$/;
 
@@ -1791,30 +1856,11 @@ function buildQueueRecheck(route, options, emptied) {
 		execFn = execProgram,
 		err = process.stderr,
 	} = options;
-	const readTip = (/** @type {string} */ ref) => {
-		const args = ["rev-parse", "--verify", "--quiet", ref];
-		try {
-			return String(
-				execFn(
-					gitBinary(),
-					args,
-					gitSpawnOptions(
-						{
-							cwd: root,
-							encoding: "utf8",
-							stdio: ["ignore", "pipe", "ignore"],
-							timeout: GIT_TIMEOUT_MS,
-						},
-						args,
-					),
-				) ?? "",
-			).trim();
-		} catch {
-			return "";
-		}
-	};
-	const start = VERIFIED_REF;
-	const readTips = () => `${readTip("HEAD")} ${readTip(start)}`;
+	// #7973
+	const refs =
+		options.pin?.error === null ? [VERIFIED_REF] : ["HEAD", VERIFIED_REF];
+	const readTips = () =>
+		refs.map((ref) => readTip(root, ref, execFn)).join(" ");
 	let seen = readTips();
 	let warned = false;
 	return () => {
@@ -1980,7 +2026,7 @@ function withRenderCheck(opts) {
 			return {
 				...plan,
 				admissible: false,
-				banner: `${plan.banner}Readers selected while ${driftClause(drift)}, so this run is not admissible: its certificate attests no selection. Rerun it once the tree holds the render code a run loads — after the commit a queue wait spanned, or with uncommitted render edits committed (#5635).\n`,
+				banner: `${plan.banner}Readers selected while ${driftClause(drift)}, so this run is not admissible: its certificate attests no selection. Rerun it once the tree holds the render code a run loads, uncommitted render edits committed (#5635).\n`,
 			};
 		},
 	};
@@ -2031,6 +2077,12 @@ function buildNeighbourRangeNote(route, opts) {
 	if (!own) return null;
 	return `NEIGHBOURS' COMMITS TAKEN ON — \`--changed ${ref}\` takes on ${own.dropped.length} neighbour commit(s) in its range, whose reds are theirs: ${own.dropped.map(shortSha).join(", ")}. For your own unpushed commits and uncommitted files alone, run ${nameTestCommand({ root })} (#2182).\n`;
 }
+
+/** @param {LaunchPin|null} pin */
+const refillLine = (pin) =>
+	pin?.error === null
+		? "--queue: the run's launch snapshot still selects tests the re-check of the live tree did not — joining the queue again (#1158, #7973).\n"
+		: "--queue: a commit refilled the selection after the re-check — joining the queue again (#1158).\n";
 
 /** @param {string} emptySource */
 const buildQueueSkipLine = (emptySource) =>
@@ -2160,7 +2212,9 @@ function main(argv = process.argv.slice(2), options = {}) {
 		argv,
 		passStore: isPassStoreLaunch(route, argv),
 	};
-	const runOptions = { ...options, launch };
+	const pin =
+		options.pin === undefined ? pinLaunch(route, options) : options.pin;
+	const runOptions = { ...options, launch, pin };
 	const ranged = buildNeighbourRangeNote(route, runOptions);
 	if (ranged) (options.out ?? process.stdout).write(ranged);
 	const run = (extra = {}) => runByRoute(route, { ...runOptions, ...extra });
@@ -2253,9 +2307,7 @@ function main(argv = process.argv.slice(2), options = {}) {
 			}
 			const code = await run({ emptyOnly: true });
 			if (code !== REQUEUE) return code;
-			(options.err ?? process.stderr).write(
-				"--queue: a commit refilled the selection after the re-check — joining the queue again (#1158).\n",
-			);
+			(options.err ?? process.stderr).write(refillLine(runOptions.pin));
 			return await queued();
 		} finally {
 			seat.leave();
@@ -2324,8 +2376,10 @@ if (require.main === module) {
 				openWrapperMemory(argv);
 				const dropRunRecord = openRunRecord(argv);
 				process.once("exit", dropRunRecord);
+				const pin = pinLaunch(launchRoute(argv, idSeam.fromEnv()), {});
 				return runPastLoadHold(holdForLoad, () =>
 					main(process.argv.slice(2), {
+						pin,
 						loadHold: () => holdForLoad(),
 						readAdmission: readDirectAdmission,
 						prober: childProber(),
