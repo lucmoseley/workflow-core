@@ -1,4 +1,3 @@
-const path = require("node:path");
 const { CLAIM_HELD_EXIT } = require("./arbiter-core.js");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 
@@ -7,24 +6,28 @@ const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
  */
 
 /**
+ * @typedef {{ status: number|null, stdout: string, stderr: string,
+ *   signal?: NodeJS.Signals|null, error?: Error }} ArbiterRun
+ */
+
+/**
  * @param {"claim" | "release"} verb
  * @param {string[]} args
- * @param {{ cmd?: string | null, cwd?: string, timeoutMs?: number }} opts
+ * @param {{ cmd?: string | null, cwd?: string }} opts
+ * @returns {ArbiterRun}
  */
-function runArbiter(verb, args, { cmd, cwd, timeoutMs }) {
-	const [bin, binArgs] = cmd
-		? [cmd, args]
-		: [
-				process.execPath,
-				[path.join(__dirname, "..", "session-arbiter.js"), verb, ...args],
-			];
-	return spawnRaw(bin, binArgs, {
-		cwd,
-		timeout: timeoutMs ?? NO_TIMEOUT,
+function runArbiter(verb, args, { cmd, cwd }) {
+	if (cmd) return spawnRaw(cmd, args, { cwd, timeout: NO_TIMEOUT });
+	const { PROGRAM } = require("../session-arbiter.js");
+	const r = PROGRAM({
+		cwd: cwd ?? process.cwd(),
+		env: process.env,
+		args: [verb, ...args],
 	});
+	return { status: r.exit, stdout: r.stdout, stderr: r.stderr };
 }
 
-/** @param {ReturnType<typeof spawnRaw>} r */
+/** @param {ArbiterRun} r */
 function whyFailed(r) {
 	return (
 		`${r.stderr}${r.stdout}`.trim() ||
@@ -49,17 +52,16 @@ function argsFor(subject, session, generator) {
 /**
  * @param {string} subject
  * @param {{ claimCmd?: string | null, session?: string | null, cwd?: string,
- *   timeoutMs?: number, generator?: boolean }} [opts]
+ *   generator?: boolean }} [opts]
  * @returns {ClaimResult}
  */
 function claimByArbiter(
 	subject,
-	{ claimCmd, session, cwd, timeoutMs, generator = false } = {},
+	{ claimCmd, session, cwd, generator = false } = {},
 ) {
 	const r = runArbiter("claim", argsFor(subject, session, generator), {
 		cmd: claimCmd,
 		cwd,
-		timeoutMs,
 	});
 	if (r.status === 0) {
 		const warning = r.stderr.trim();

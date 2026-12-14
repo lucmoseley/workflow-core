@@ -517,6 +517,7 @@ describe("the day-one doc-map (#662)", () => {
 		const adopter = emptyRepo.instantiate(
 			fs.mkdtempSync(path.join(os.tmpdir(), "day-one-map-")),
 		);
+		const config = fs.mkdtempSync(path.join(os.tmpdir(), "day-one-config-"));
 		try {
 			fs.mkdirSync(path.join(adopter, "docs"));
 			fs.writeFileSync(
@@ -537,7 +538,11 @@ describe("the day-one doc-map (#662)", () => {
 				[],
 				{
 					cwd: adopter,
-					env: { ...process.env, CLAUDE_PROJECT_DIR: adopter },
+					env: {
+						...process.env,
+						CLAUDE_PROJECT_DIR: adopter,
+						CLAUDE_CONFIG_DIR: config,
+					},
 				},
 			);
 			expect(generate.status, generate.stderr).toBe(0);
@@ -546,6 +551,7 @@ describe("the day-one doc-map (#662)", () => {
 			).toMatch(/^\| `docs\/doc-map\.md` \|/m);
 		} finally {
 			fs.rmSync(adopter, { recursive: true, force: true });
+			fs.rmSync(config, { recursive: true, force: true });
 		}
 	});
 });

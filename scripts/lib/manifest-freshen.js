@@ -14,9 +14,6 @@ const {
 	render: renderReadEdges,
 } = require("./read-edges-render.js");
 
-// guess, #1860
-const CLAIM_TIMEOUT_MS = 5000;
-
 // #5579
 /**
  * @typedef {{ root: string, loaded: Map<string, string> }} RenderSnapshot
@@ -63,7 +60,7 @@ const driftClause = (drift) =>
  * @type {ClaimFn}
  */
 function claimWithArbiter(file, session, cwd) {
-	return claimByArbiter(file, { session, cwd, timeoutMs: CLAIM_TIMEOUT_MS });
+	return claimByArbiter(file, { session, cwd });
 }
 
 /**

@@ -807,6 +807,14 @@ function scanOwnEntries(sessionId) {
 	return { live: null, pid, procStart, unproveable };
 }
 
+/**
+ * @param {string} sessionId
+ * @returns {number|null}
+ */
+function liveSessionPid(sessionId) {
+	return scanOwnEntries(sessionId).live?.pid ?? null;
+}
+
 /** @param {string|null} sessionId */
 function identify(sessionId) {
 	const scan = sessionId
@@ -949,6 +957,7 @@ module.exports = {
 	isReleasable,
 	keyFor,
 	readLiveEntryFor,
+	liveSessionPid,
 	readLiveOrLog,
 	readLiveSessionIds,
 	logError,

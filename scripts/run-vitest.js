@@ -141,11 +141,13 @@ const {
 const { attributeDirty, ownDefaultWork } = require("./lib/own-selection.js");
 const {
 	createIsolated,
+	openKept,
 	removeIsolated,
 	sweepIsolated,
 } = require("./lib/isolated-worktree.js");
 const { launchSnapshotTree } = require("./lib/tree-drift.js");
 const { readClaimedElsewhere } = require("./lib/neighbour-dirt.js");
+const arbiterStore = require("./lib/arbiter-store.js");
 const { recordRun: recordInFlight } = require("./lib/in-flight-runs.js");
 const {
 	REFUSAL_NAMED_MAX,
@@ -996,7 +998,7 @@ function takeWrapperMemory() {
 	return taken;
 }
 
-/** @type {Set<{ root: string, dir: string }>} */
+/** @type {Set<() => void>} */
 const heldWorktrees = new Set();
 /** @type {Map<string, typeof killPid>} */
 const heldRuns = new Map();
@@ -1045,8 +1047,7 @@ function releaseRunsAndWorktrees() {
 	}
 	for (const root of heldRoots)
 		dropRunRoot(root, { write: (s) => ignoreFailure(() => writeFd(2, s)) });
-	for (const held of heldWorktrees)
-		ignoreFailure(() => removeIsolated(held.root, held.dir));
+	for (const drop of heldWorktrees) ignoreFailure(drop);
 }
 
 /** @returns {void} */
@@ -1162,7 +1163,8 @@ function refuseNarrowing(options, cause) {
  *    { renderEdges?: () => Record<string, string[]>,
  *      commitLedger?: import("./lib/own-work.js").CommitLedger,
  *      claimFn?: import("./lib/manifest-freshen.js").ClaimFn,
- *      renderSnapshot?: import("./lib/manifest-freshen.js").RenderSnapshot }} RouteOptions
+ *      renderSnapshot?: import("./lib/manifest-freshen.js").RenderSnapshot,
+ *      snapshotOwner?: number|null }} RouteOptions
  */
 
 /**
@@ -1365,7 +1367,7 @@ function sweptStatus(root, { execFn, worktreeFs, err, alive }) {
 }
 
 /**
- * @param {{ root?: string, execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, pid?: number, tree?: string }} options
+ * @param {{ root?: string, execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, pid?: number, tree?: string, owner?: number|null }} options
  * @returns {{ dir: string, teardown: () => void, error: null }|{ dir: null, teardown: null, error: string }}
  */
 function openWorktree({
@@ -1375,7 +1377,14 @@ function openWorktree({
 	err = process.stderr,
 	pid = process.pid,
 	tree,
+	owner = null,
 }) {
+	const kept =
+		tree === undefined || owner === null
+			? null
+			: openKept(root, { owner, tree, execFn, worktreeFs, err });
+	if (kept !== null)
+		return { dir: kept.dir, teardown: heldTeardown(kept.release), error: null };
 	const made = createIsolated(root, {
 		execFn,
 		worktreeFs,
@@ -1386,17 +1395,30 @@ function openWorktree({
 	if (made.error !== null)
 		return { dir: null, teardown: null, error: made.error };
 	const dir = made.dir;
-	const held = { root, dir };
-	armSignals();
-	heldWorktrees.add(held);
-	let removed = false;
-	const teardown = () => {
-		if (removed) return;
-		removed = true;
-		heldWorktrees.delete(held);
-		removeIsolated(root, dir, { execFn, worktreeFs, err });
+	return {
+		dir,
+		teardown: heldTeardown(() =>
+			removeIsolated(root, dir, { execFn, worktreeFs, err }),
+		),
+		error: null,
 	};
-	return { dir, teardown, error: null };
+}
+
+/**
+ * @param {() => void} drop
+ * @returns {() => void}
+ */
+function heldTeardown(drop) {
+	armSignals();
+	let dropped = false;
+	const teardown = () => {
+		if (dropped) return;
+		dropped = true;
+		heldWorktrees.delete(teardown);
+		drop();
+	};
+	heldWorktrees.add(teardown);
+	return teardown;
 }
 
 /**
@@ -1484,7 +1506,11 @@ function runSnapshot(route, options) {
 	};
 	const snapshot = buildSnapshot(root, options);
 	if (snapshot.error !== null) return fallback(snapshot.error);
-	const made = openWorktree({ ...options, tree: snapshot.tree });
+	const made = openWorktree({
+		...options,
+		tree: snapshot.tree,
+		owner: snapshotOwner(options),
+	});
 	if (made.error !== null) return fallback(made.error);
 	const { dir, teardown } = made;
 	const out = options.out ?? process.stdout;
@@ -1505,6 +1531,16 @@ function runSnapshot(route, options) {
 			}),
 		teardown,
 	);
+}
+
+/**
+ * @param {RouteOptions} options
+ * @returns {number|null}
+ */
+function snapshotOwner(options) {
+	if (options.snapshotOwner !== undefined) return options.snapshotOwner;
+	const sessionId = options.sessionId || idSeam.fromEnv();
+	return sessionId ? arbiterStore.liveSessionPid(sessionId) : null;
 }
 
 /** @param {LaunchRoute} route */

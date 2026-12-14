@@ -4465,10 +4465,19 @@ describe("Section A render agreement", () => {
 			);
 			expect(r.out).toContain(`\`node ${plugin}/scripts/register-doc.js `);
 			expect(r.out).not.toContain("npm run");
+			const config = path.join(plugin, "config");
+			fs.mkdirSync(config);
 			const generate = runInProcess(
 				path.join(plugin, "scripts", "generate-doc-map-section-a.js"),
 				[],
-				{ cwd: repo, env: { ...process.env, CLAUDE_PROJECT_DIR: repo } },
+				{
+					cwd: repo,
+					env: {
+						...process.env,
+						CLAUDE_PROJECT_DIR: repo,
+						CLAUDE_CONFIG_DIR: config,
+					},
+				},
 			);
 			expect(generate.status, generate.stderr).toBe(0);
 			expect(check({ WFC_SCRIPT_ROOT: plugin }).status).toBe(0);
@@ -4889,10 +4898,12 @@ describe("register-doc.js advice in an install", () => {
 		const r = check({ WFC_SCRIPT_ROOT: plugin });
 		expect(r.out).toContain("have no doc-map register entry:");
 		expectPluginCommand(r.out);
+		const config = path.join(plugin, "config");
+		fs.mkdirSync(config);
 		const help = runInProcess(
 			path.join(plugin, "scripts", "register-doc.js"),
 			["--help"],
-			{ cwd: repo, env: process.env },
+			{ cwd: repo, env: { ...process.env, CLAUDE_CONFIG_DIR: config } },
 		);
 		expect(help.stdout + help.stderr).toMatch(/^usage: /);
 	});
