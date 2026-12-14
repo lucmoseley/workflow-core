@@ -105,7 +105,7 @@ const readQueueRows = (file) =>
  * @returns {{span: QueueSpan|null, left: LoggedRow[]}}
  */
 function leaveQueue(mine, row) {
-	const same = mine.find((r) => r.sha === row.sha);
+	const same = mine.findLast((r) => r.sha === row.sha);
 	const [start] = mine;
 	const { ref, sha, event, at } = row;
 	return {
