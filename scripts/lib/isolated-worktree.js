@@ -19,6 +19,7 @@ const { WORKTREES } = require("./worktree-dirs.js");
 const { withMergeParents } = require("./merge-heads.js");
 const { SUITE_NOT_RUN_EXIT } = require("./suite-output.js");
 const { pidLock } = require("./pid-lock.js");
+const { commitSha } = require("./commit-sha.js");
 const { sweepDeadAsides } = require("./atomic-write.js");
 const { dataOrNull, readText } = require("./file-read.js");
 const { escapeRe } = require("./regex-group.mts");
@@ -279,7 +280,7 @@ function createAt(
 		let add = ["--detach", dir, head];
 		if (tree !== undefined)
 			add =
-				rootHead(root, run, head) === null
+				commitSha(root, head, execFn) === null
 					? ["--orphan", dir]
 					: ["--detach", "--no-checkout", dir, head];
 		run(["worktree", "add", ...add], root);
@@ -306,18 +307,6 @@ function createAt(
 	}
 	return { dir, error: null };
 }
-
-/**
- * @param {string} root
- * @param {(args: string[], cwd: string) => string} run
- * @param {string} head
- * @returns {string|null}
- */
-const rootHead = (root, run, head) =>
-	orFallback(
-		() => run(["rev-parse", "--verify", "-q", `${head}^{commit}`], root).trim(),
-		null,
-	);
 
 const LOCK_SUFFIX = ".lock";
 
@@ -367,7 +356,7 @@ function moveKept(root, dir, { tree, head }, { execFn, worktreeFs }) {
 		run(["clean", "-ffdxq"], dir);
 		run(["checkout-index", "-a", "-f", "-u"], dir);
 		run(["read-tree", "-u", "--reset", tree], dir);
-		const sha = rootHead(root, run, head);
+		const sha = commitSha(root, head, execFn);
 		if (sha !== null) run(["update-ref", "--no-deref", "HEAD", sha], dir);
 	} catch (error) {
 		return `could not move ${dir} to ${tree}: ${error}`;
