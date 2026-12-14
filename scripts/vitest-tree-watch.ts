@@ -198,6 +198,7 @@ export function runTeardown(rootOverride?: string | null) {
 		...report,
 		isolated: launch.isolated,
 		argv: launch.argv,
+		narrowedFrom: launch.narrowedFrom,
 		memory: readRunMemory(),
 		admission: readRunAdmission(),
 		treeAtEnd: endOfRunTreeIdentity(treeRoot),
