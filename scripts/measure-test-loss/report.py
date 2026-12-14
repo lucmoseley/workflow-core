@@ -6,7 +6,7 @@ import statistics
 import sys
 from collections import Counter, defaultdict
 from typing import NamedTuple
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(
@@ -32,6 +32,8 @@ def day_of_hour(h):
 
 # measured: day SE plateaus at 2.0% from 50 sessions, 3.5% under, #6621
 FLOOR_SESSIONS = 50
+# ruled, #7920 Q1
+BAR = 0.02
 
 
 def daily_by_repo(roots, start, end, repos, *, checkouts, tally):
@@ -98,6 +100,73 @@ def day_rows(days):
     return rows
 
 
+class Verdict(NamedTuple):
+    repo: str
+    basis: str | None
+    share: float | None
+    periods: int
+
+
+def full_weeks(start, end):
+    t0 = datetime.fromtimestamp(epoch(start), UTC)
+    monday = datetime(t0.year, t0.month, t0.day, tzinfo=UTC)
+    if monday < t0:
+        monday += timedelta(days=1)
+    monday += timedelta(days=-monday.weekday() % 7)
+    while (monday + timedelta(days=7)).timestamp() <= epoch(end):
+        yield [(monday + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(7)]
+        monday += timedelta(days=7)
+
+
+def week_share(days, week):
+    cells = defaultdict(lambda: [0.0, 0.0])
+    for d in week:
+        for f, (b, act) in days.get(d, {}).items():
+            cells[f][0] += b
+            cells[f][1] += act
+    live = [c for c in cells.values() if c[0] or c[1]]
+    act = sum(x for _, x in live)
+    if len(live) < FLOOR_SESSIONS or not act:
+        return None
+    return sum(x for x, _ in live) / act
+
+
+def verdict(repo, days, start, end):
+    daily = [
+        r.share
+        for r in day_rows(days)
+        if r.sessions >= FLOOR_SESSIONS and r.share is not None
+    ]
+    if daily:
+        return Verdict(repo, "daily", statistics.median(daily), len(daily))
+    weekly = [
+        s
+        for s in (week_share(days, w) for w in full_weeks(start, end))
+        if s is not None
+    ]
+    if weekly:
+        return Verdict(repo, "weekly", statistics.median(weekly), len(weekly))
+    return Verdict(repo, None, None, 0)
+
+
+def verdict_line(v):
+    if v.basis is None:
+        return f"  {v.repo:22}  no verdict: no day or full UTC week with {FLOOR_SESSIONS} main sessions"
+    unit = "day" if v.basis == "daily" else "week"
+    mark = "pass" if v.share <= BAR else "fail"
+    return f"  {v.repo:22}  {v.basis:>6} median {pct_or_dash(v.share)} over {v.periods} {unit}{'s' * (v.periods != 1)}  {mark}"
+
+
+def overall(verdicts):
+    judged = [v for v in verdicts if v.share is not None]
+    if not judged:
+        return "overall: no verdict, no adopter has a day or full UTC week to read"
+    failing = [v.repo for v in judged if v.share > BAR]
+    if failing:
+        return f"overall: fail, above {BAR:.1%}: {', '.join(failing)}"
+    return f"overall: pass, every adopter with a verdict at or below {BAR:.1%}"
+
+
 def header(repos, start, end, scanned):
     return f"{' + '.join(repos)} main sessions, {start} to {end}, scanned {scanned}"
 
@@ -148,11 +217,11 @@ def main():
         a.roots or corpus.default_roots(),
         a.start,
         a.end,
-        set(repos),
+        set(checkouts),
         checkouts=checkouts,
         tally=tally,
     )
-    days = pooled(by_repo)
+    days = pooled({r: by_repo[r] for r in repos})
     rows = day_rows(days)
     shares = [r.share for r in rows if r.share is not None]
 
@@ -202,6 +271,11 @@ def main():
             print(
                 f"  {r:22}  {b:9.2f}  {act:8.2f}  {pct_or_dash(b / act if act else None)}  {pct_or_dash(med)}  {q:>9}"
             )
+    verdicts = [verdict(r, by_repo[r], a.start, a.end) for r in sorted(checkouts)]
+    print(f"verdict by adopter, {BAR:.1%} bar:")
+    for v in verdicts:
+        print(verdict_line(v))
+    print(overall(verdicts))
     print("skipped:", corpus.counts_line(tally), file=sys.stderr)
 
     if a.csv:

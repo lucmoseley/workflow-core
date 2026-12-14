@@ -478,3 +478,74 @@ def test_a_wrapper_past_the_cut_command_still_marks_the_call_wrapped(tmp_path):
     path = os.path.join(roots[0], "-home-x-workflow-core", "s1.jsonl")
     rows = scan_session([path], "workflow-core", START, END, tally=Counter())
     assert [(r["direct"], len(r["cmd"])) for r in rows] == [(False, 160)]
+
+
+def sessions_on(day, n, b, a, *, prefix="s"):
+    return {day: {f"{prefix}{i}": [b, a] for i in range(n)}}
+
+
+WEEK_START, WEEK_END = "2026-11-30T00:00:00Z", "2026-12-14T00:00:00Z"
+
+
+def test_a_repo_with_fifty_session_days_is_read_by_their_median_alone():
+    days = {
+        **sessions_on("2026-11-30", 50, 1.0, 100.0),
+        **sessions_on("2026-12-01", 50, 3.0, 100.0),
+        **sessions_on("2026-12-02", 50, 5.0, 100.0),
+        **sessions_on("2026-12-03", 49, 90.0, 100.0),
+    }
+    v = report.verdict("workflow-core", days, WEEK_START, WEEK_END)
+    assert (v.basis, v.periods) == ("daily", 3)
+    assert v.share == pytest.approx(0.03)
+
+
+def test_a_repo_with_no_fifty_session_day_is_read_over_its_full_weeks_unlike_test_a_repo_with_fifty_session_days_is_read_by_their_median_alone():
+    days = {
+        **sessions_on("2026-11-30", 30, 1.0, 100.0),
+        **sessions_on("2026-12-06", 20, 1.0, 100.0, prefix="t"),
+        **sessions_on("2026-12-07", 49, 50.0, 100.0),
+    }
+    v = report.verdict("design-vault", days, WEEK_START, WEEK_END)
+    assert (v.basis, v.periods) == ("weekly", 1)
+    assert v.share == pytest.approx(0.01)
+
+
+def test_a_session_on_two_days_of_a_week_counts_once_toward_its_floor():
+    days = {
+        **sessions_on("2026-11-30", 30, 1.0, 100.0),
+        **sessions_on("2026-12-01", 30, 1.0, 100.0),
+    }
+    v = report.verdict("design-vault", days, WEEK_START, WEEK_END)
+    assert (v.basis, v.share) == (None, None)
+
+
+def test_a_week_the_window_cuts_is_not_read():
+    days = sessions_on("2026-12-01", 49, 1.0, 100.0)
+    v = report.verdict("mantahostels", days, "2026-12-01T00:00:00Z", WEEK_END)
+    assert v.basis is None
+
+
+def test_the_overall_line_passes_at_the_bar_and_skips_a_repo_with_no_verdict():
+    vs = [
+        report.Verdict("workflow-core", "daily", 0.02, 7),
+        report.Verdict("fantasy-books", None, None, 0),
+    ]
+    assert report.overall(vs).startswith("overall: pass")
+
+
+def test_the_overall_line_names_each_repo_above_the_bar_unlike_test_the_overall_line_passes_at_the_bar_and_skips_a_repo_with_no_verdict():
+    vs = [
+        report.Verdict("workflow-core", "daily", 0.177, 12),
+        report.Verdict("health-and-fitness", "weekly", 0.019, 2),
+        report.Verdict("design-vault", "weekly", 0.17, 2),
+    ]
+    line = report.overall(vs)
+    assert line.startswith("overall: fail")
+    assert "workflow-core, design-vault" in line
+    assert "health-and-fitness" not in line
+
+
+def test_the_overall_line_gives_no_verdict_when_no_repo_has_one():
+    assert report.overall([report.Verdict("x", None, None, 0)]).startswith(
+        "overall: no verdict"
+    )
