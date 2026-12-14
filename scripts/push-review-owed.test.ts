@@ -20,7 +20,7 @@ const {
 	commitBy,
 	commitFile,
 	commitUnwritten,
-	ledgerHead,
+	recordLedgerHead,
 	marker,
 	recordWrite,
 	declareArea,
@@ -232,17 +232,17 @@ describe("what the adapter answers (#1163)", () => {
 
 	it("is silent on a marker whose base= follows a neighbour's ledgered commit to a path this session wrote, once paths= names it (#3099)", () => {
 		commitBy("scripts/shared.ts", code(1), "parallel-session");
-		ledgerHead("parallel-session");
+		recordLedgerHead("parallel-session");
 		const reviewed = git(f.shared, "rev-parse", "HEAD").trim();
 		commitBy("scripts/shared.ts", code(PAST_FLOOR));
-		ledgerHead(ME);
+		recordLedgerHead(ME);
 		marker(`base=${reviewed}\nfindings=1\npaths=scripts/shared.ts\n`);
 		expect(owed()).toBeNull();
 	});
 
 	it("is silent where paths= leaves out a path this session wrote whose only change since the start point is a neighbour's ledgered commit", () => {
 		commitBy("scripts/shared.ts", code(1), "parallel-session");
-		ledgerHead("parallel-session");
+		recordLedgerHead("parallel-session");
 		recordWrite("scripts/shared.ts");
 		const reviewed = git(f.shared, "rev-parse", "HEAD").trim();
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
@@ -265,11 +265,11 @@ describe("what the adapter answers (#1163)", () => {
 		"rejects a marker whose base= follows this session's own %s commit, though paths= names its path, naming its base= as ahead of the start point",
 		(_, rebased) => {
 			commitBy("scripts/shared.ts", code(1));
-			ledgerHead(ME);
+			recordLedgerHead(ME);
 			const before = git(f.shared, "rev-parse", "HEAD").trim();
 			if (rebased) git(f.shared, "reset", "-q", "--hard", "HEAD~1");
 			commitBy("scripts/theirs.ts", code(1), "parallel-session");
-			ledgerHead("parallel-session");
+			recordLedgerHead("parallel-session");
 			if (rebased) git(f.shared, "cherry-pick", before);
 			const reviewed = git(f.shared, "rev-parse", "HEAD").trim();
 			commitBy("scripts/shared.ts", code(PAST_FLOOR));
@@ -306,7 +306,7 @@ describe("what the adapter answers (#1163)", () => {
 			startAt(start);
 			git(f.shared, "checkout", "-q", "--detach", tip);
 			git(f.shared, "merge", "-q", "--no-ff", "-m", "merge main", start);
-			ledgerHead(ME);
+			recordLedgerHead(ME);
 			commitBy("scripts/mine.ts", code(PAST_FLOOR));
 			marker(`base=${tip}\nfindings=1\npaths=scripts/mine.ts\n`);
 			const o = owed();

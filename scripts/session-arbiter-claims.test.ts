@@ -12,10 +12,10 @@ import {
 	core,
 	fakeGh,
 	freshSandbox,
-	ghCallCount,
 	gitRepo,
 	live,
 	proc,
+	readGhCallCount,
 	readLockedPaths,
 	registerSession,
 	SCRIPT,
@@ -174,7 +174,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		const r = release();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/Released the claim on #645/);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("releases a unit no commit of this session cites, as a bundle's unstarted member, reading nothing", () => {
@@ -183,7 +183,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		const r = release();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/Released the claim on #645/);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("releases a unit only another repo's issue of that number cites as started", () => {
@@ -191,7 +191,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		fakeGh(sb, { [At]: buildUnit() });
 		const r = release();
 		expect(r.status).toBe(0);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("fails open where the issue will not read, saying the check went unrun", () => {
@@ -213,7 +213,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		expect(r.stdout).toContain("Moved the claim on #645 to session copy.");
 		expect(out(["issue-claims"])).toMatch(/^#645\tcopy/m);
 		expect(out(["issue-claims"])).not.toMatch(/alice/);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("refuses to move a started unit's claim to a session not running, keeping it", () => {
