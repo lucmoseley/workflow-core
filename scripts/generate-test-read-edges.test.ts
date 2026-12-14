@@ -7,12 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { noop } from "./lib/noop.js";
-import {
-	buildCostLine,
-	isCostOver,
-	LEXED_PER_READ_MAX,
-	render,
-} from "./lib/read-edges-render.js";
+import { buildCostLine, isCostOver, render } from "./lib/read-edges-render.js";
 import { gitIn, writeIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -77,13 +72,13 @@ describe("generate-test-read-edges.js", () => {
 
 	it("names the threshold once a cold ratio passes it, and never judges a warm one (#7929)", () => {
 		const over = {
-			lexed: 2 * LEXED_PER_READ_MAX * 100,
+			lexed: 300,
 			read: 100,
 			derived: 2,
 			tests: 2,
 		};
 		expect(isCostOver(over)).toBe(true);
-		expect(buildCostLine(over)).toContain(`above ${LEXED_PER_READ_MAX}`);
+		expect(buildCostLine(over)).toContain("above 1.2");
 		expect(isCostOver({ ...over, derived: 1 })).toBe(false);
 	});
 
