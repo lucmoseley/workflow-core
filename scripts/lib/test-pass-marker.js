@@ -38,6 +38,7 @@ const { readTreeIds, isSameContent } = require("./content-ids.js");
  *     load1AtStart?: number|null},
  *   foreign?: {path: string, why: string}[], isolated?: boolean,
  *   treeAtEnd?: string, sessionId?: string|null, lander?: boolean, argv?: string[],
+ *   narrowedFrom?: string[],
  *   closure?: "*"|string[], selected?: string[], changedPaths?: string[],
  *   imports?: Record<string, string[]>, roots?: string[],
  *   cached?: CachedSource[],
@@ -87,6 +88,8 @@ const FULL_CAUSES = [
 ];
 
 const FAIL_STORE = ".test-fail-markers.jsonl";
+
+const UNNAMED_TEST = "(unnamed test)";
 
 const EVIDENCE_NOT_LICENCE = "evidence, not a licence";
 const FLAKE_NOTE =
@@ -275,6 +278,15 @@ function countMalformed({ root, store = STORE }) {
 }
 
 /**
+ * @param {string[]|null} argv
+ * @param {string[]|null} narrowedFrom
+ */
+const argvFields = (argv, narrowedFrom) => ({
+	...(argv ? { argv } : {}),
+	...(narrowedFrom ? { narrowedFrom } : {}),
+});
+
+/**
  * @param {import("./tree-drift.js").Snapshot|null} before
  * @param {import("./tree-drift.js").Snapshot} after
  * @param {ReturnType<typeof import("./tree-drift.js").drift>} drifted
@@ -291,6 +303,7 @@ function countMalformed({ root, store = STORE }) {
  * @param {string|null} [run.sessionId]
  * @param {boolean} [run.lander]
  * @param {string[]|null} [run.argv]
+ * @param {string[]|null} [run.narrowedFrom]
  * @param {Attestation|null} [run.attestation]
  * @param {import("./test-file-timings.js").SlowFile[]|null} [run.slowest]
  * @param {import("./run-memory.js").RunMemory|null} [run.memory]
@@ -315,6 +328,7 @@ function markerFrom(
 		sessionId = idSeam.fromEnv(),
 		lander = idSeam.isLanderRun(),
 		argv = null,
+		narrowedFrom = null,
 		attestation = null,
 		slowest = null,
 		memory = null,
@@ -348,7 +362,7 @@ function markerFrom(
 		...(treeAtEnd ? { treeAtEnd } : {}),
 		...(sessionId ? { sessionId } : {}),
 		...(lander ? { lander: true } : {}),
-		...(argv ? { argv } : {}),
+		...argvFields(argv, narrowedFrom),
 		...attested,
 		...(slowest?.length ? { slowest } : {}),
 		...(memory ? { memory } : {}),
@@ -1295,4 +1309,5 @@ module.exports = {
 	formatFilteredRun,
 	formatCachedClause,
 	FRESH_HINT,
+	UNNAMED_TEST,
 };

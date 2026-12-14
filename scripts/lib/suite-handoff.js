@@ -15,6 +15,7 @@ const LAUNCH_ENV = "WFC_SUITE_LAUNCH";
  *   full: boolean,
  *   fullCause: string|null,
  *   argv: string[]|null,
+ *   narrowedFrom: string[]|null,
  *   resolvedFiles: number|null,
  *   wholeSlot: boolean,
  *   leftOut: string[]|null,
@@ -40,6 +41,7 @@ function validLaunch(raw) {
 		full: raw.full === true,
 		fullCause: oneOf(FULL_CAUSES, raw.fullCause),
 		argv: stringsOrNull(raw.argv),
+		narrowedFrom: stringsOrNull(raw.narrowedFrom),
 		resolvedFiles:
 			Number.isInteger(raw.resolvedFiles) && Number(raw.resolvedFiles) >= 0
 				? Number(raw.resolvedFiles)

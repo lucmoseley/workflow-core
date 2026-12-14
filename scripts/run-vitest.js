@@ -60,6 +60,7 @@ const {
 } = require("./lib/suite-queue.js");
 const { partKindOfRoute } = require("./lib/part-suite-peak.js");
 const { readOwnPaths, readOwnWork } = require("./lib/own-work.js");
+const { readFailingOnly } = require("./lib/failing-only.mts");
 const idSeam = require("./lib/session-id.js");
 const {
 	admissionOf,
@@ -2136,13 +2137,14 @@ async function runSeated({
  * (#2622). Absent, nothing is re-read — tests call `main()` and must not read
  * the live load.
  *
- * @param {string[]} [argv]
+ * @param {string[]} [typed]
  * `queueLog` overrides where queue exits are logged (#1215); null logs none.
  *
- * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.js").DirectRun, prober?: Prober }} [options]
+ * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.js").DirectRun, prober?: Prober, failingOnly?: import("./lib/failing-only.mts").Narrowed|null }} [options]
  * @returns {Promise<number>}
  */
-function main(argv = process.argv.slice(2), options = {}) {
+function main(typed = process.argv.slice(2), options = {}) {
+	const { argv, narrowedFields } = openNarrowed(typed, options);
 	const fullWord = fullFlagWord(argv);
 	if (fullWord && refusesFullCause(fullWord, argv, options))
 		return Promise.resolve(1);
@@ -2158,6 +2160,7 @@ function main(argv = process.argv.slice(2), options = {}) {
 		full: fullFlag,
 		fullCause: fullCauseOf(fullWord),
 		argv,
+		...narrowedFields,
 		passStore: isPassStoreLaunch(route, argv),
 	};
 	const runOptions = { ...options, launch };
@@ -2281,6 +2284,17 @@ function main(argv = process.argv.slice(2), options = {}) {
 }
 
 /**
+ * @param {string[]} typed
+ * @param {{ failingOnly?: import("./lib/failing-only.mts").Narrowed|null, out?: Writer }} options
+ */
+function openNarrowed(typed, options) {
+	const narrowed = options.failingOnly ?? null;
+	if (!narrowed) return { argv: typed, narrowedFields: {} };
+	(options.out ?? process.stdout).write(narrowed.note);
+	return { argv: narrowed.argv, narrowedFields: { narrowedFrom: typed } };
+}
+
+/**
  * @param {string[]} argv
  * @param {(extra?: { onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, admission?: PartAdmission }) => Promise<number>} run
  * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null, direct?: import("./lib/direct-run.js").DirectRun }} options
@@ -2305,10 +2319,17 @@ function openRunRecord(argv) {
 }
 
 if (require.main === module) {
-	const argv = process.argv.slice(2);
+	const typed = process.argv.slice(2);
+	const failingOnly = readFailingOnly(typed, {
+		session: idSeam.fromEnv(),
+		lander: idSeam.isLanderRun(),
+		root: repoRoot(TREE_ROOT),
+		treeRoot: TREE_ROOT,
+	});
+	const argv = failingOnly ? failingOnly.argv : typed;
 	const refusal =
-		npmSwallowedRefusal(argv, process.env) ??
-		noCacheRefusal(argv) ??
+		npmSwallowedRefusal(typed, process.env) ??
+		noCacheRefusal(typed) ??
 		selectionClashRefusal(argv);
 	if (refusal) {
 		process.stderr.write(refusal);
@@ -2325,7 +2346,8 @@ if (require.main === module) {
 				const dropRunRecord = openRunRecord(argv);
 				process.once("exit", dropRunRecord);
 				return runPastLoadHold(holdForLoad, () =>
-					main(process.argv.slice(2), {
+					main(typed, {
+						failingOnly,
 						loadHold: () => holdForLoad(),
 						readAdmission: readDirectAdmission,
 						prober: childProber(),
