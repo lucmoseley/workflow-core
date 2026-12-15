@@ -147,11 +147,13 @@ function advisory(hash) {
 }
 
 const FIX_OR_FILE_NOTICE =
-	"FIX OR FILE (rule:fix-or-file) — this reply looks like it names a problem " +
-	"it neither fixed nor recorded on an issue. Fix or file every problem you " +
-	"find, whether or not your task owns it: before the turn ends, fix it, " +
-	"comment on the open issue that owns it, or file it with " +
-	`node ${scriptPath("file-issue.js")} --origin found-in-passing. A problem ` +
+	"FIX, TICKET OR LOG (rule:fix-or-file) — this reply looks like it names a " +
+	"problem it neither fixed nor recorded. Fix, ticket or log every problem " +
+	"you find, whether or not your task owns it: before the turn ends, fix it " +
+	"when small and in files your diff touches, comment on the open issue that " +
+	`owns it, or record it with node ${scriptPath("file-issue.js")} --origin ` +
+	"found-in-passing and --severe reached|fails-open|red-main (a ticket) or " +
+	"--fingerprint-file/-check/-kind (a counted log sighting). A problem " +
 	"named only in a reply is lost, and so is one left to a ticket that has " +
 	"since closed. Where every problem the reply names is already fixed or on " +
 	"an open issue, say which and end the turn: a model raised this, and it " +

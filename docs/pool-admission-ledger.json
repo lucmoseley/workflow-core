@@ -111,8 +111,8 @@
 		},
 		{
 			"file": "docs/working-contract.md",
-			"headline": "Fix or file every problem you find, whether or not your task owns it.",
-			"claim": "A session names a problem in a reply and leaves it neither fixed nor on an issue",
+			"headline": "Fix, ticket or log every problem you find, whether or not your task owns it.",
+			"claim": "A session names a problem in a reply and leaves it neither fixed, ticketed nor logged",
 			"route": "no-trigger"
 		},
 		{

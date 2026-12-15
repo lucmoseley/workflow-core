@@ -89,7 +89,7 @@ describe("the working-pattern rules in the adopter session rules (#5294)", () =>
 	it("hold the contract's four bullets, as it words them, and nothing else", () => {
 		expect(adopterSection("Working patterns")).toEqual([
 			toAdopter(readContractLine("- Queue actionable items at the moment")),
-			toAdopter(readContractLine("- **Fix or file every problem you find")),
+			toAdopter(readContractLine("- **Fix, ticket or log every problem you find")),
 			toAdopter(readContractLine("- **Test a blocker before it ends a turn**")),
 			toAdopter(
 				readContractLine("- **Send independent tool calls in one response.**"),
