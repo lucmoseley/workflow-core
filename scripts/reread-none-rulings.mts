@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// #8142
 import fs from "node:fs";
 import path from "node:path";
 import store from "./lib/arbiter-store.js";
