@@ -180,16 +180,10 @@ bodies are 70–670 lines of bespoke judgement.
 ## The ninth surface — the machinery assessment
 
 **A `## Machinery assessment` section on the guard's ticket, written before
-the code** (#7948): the faults it would have caught, by issue number; the
-units that already catch them; its time, catch rate and impact in
-slot-seconds with its severity class; #7947's verdict on those figures; its
-form; and a review date with a success test. `rule:machinery-assessment` holds
-the fields. Unlike the eight, it is checked at commit:
+the code** (#7948), its fields the ones `rule:machinery-assessment` holds.
+Unlike the eight, it is checked at commit:
 `scripts/check-machinery-assessment.mts` refuses the commit that registers the
-guard — a hook entry, a core, a commit-path row, a `.husky/` step — unless a
-ticket its message cites carries the section and each observed fault it cites
-is an issue on the tracker. At the review date the quarterly re-score holds
-the guard to its success test, and removes it on a miss.
+guard unless a ticket its message cites carries the section.
 
 ## The proving discipline
 
