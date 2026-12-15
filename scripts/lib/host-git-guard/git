@@ -179,19 +179,19 @@ refuse() {
   exit 128
 }
 
-git_base() {
-  [[ -v hgg_base ]] && return
-  hgg_base=$("$real" "${lead[@]}" rev-parse --show-toplevel 2>/dev/null) ||
-    hgg_base=$("$real" "${lead[@]}" rev-parse --absolute-git-dir 2>/dev/null) ||
+from_git_base() {
+  hgg_from_base=$1
+  [[ "$hgg_from_base" == /* ]] && return
+  [[ -v hgg_base ]] ||
+    hgg_base=$("$real" "${lead[@]}" rev-parse --show-toplevel 2>/dev/null) ||
     hgg_base=$run_dir
+  hgg_from_base=$hgg_base/$hgg_from_base
 }
 
 resolve_physical() {
-  local p=$1 d
-  [[ "$p" == /* ]] || {
-    git_base
-    p=$hgg_base/$p
-  }
+  local p d
+  from_git_base "$1"
+  p=$hgg_from_base
   if [[ -d "$p" ]]; then
     hgg_path=$(cd -P -- "$p" 2>/dev/null && pwd -P)
   else
@@ -243,10 +243,8 @@ if [[ -n "$GIT_INDEX_FILE$GIT_OBJECT_DIRECTORY" || "$sub" == push || "$sub" == s
       while IFS= read -r url; do
         url=${url#file://}
         [[ "$url" != *://* && ("$url" != *:* || "${url%%:*}" == */*) ]] || continue
-        if [[ "$url" != /* ]]; then
-          git_base
-          url=$hgg_base/$url
-        fi
+        from_git_base "$url"
+        url=$hgg_from_base
         remote_common=$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
           "$real" -C "$url" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
         resolve_physical "$remote_common" && in_host && refuse ": its remote $url is the host"
