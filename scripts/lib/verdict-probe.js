@@ -23,7 +23,7 @@ const { shellQuote } = require("./sh-quote.mts");
 const {
 	SUITE_NOT_RUN_EXIT,
 	noVerdictWhy,
-	parseFailingFiles,
+	parseFailingRun,
 } = require("./suite-output.js");
 
 const PROBE_VAR = "WFC_VERDICT_PROBE";
@@ -309,9 +309,11 @@ function probe({ root, command, canary, run = shellRun, env = process.env }) {
 			outcome: "fail",
 			clause: `it exits 0 on a red: \`${line}\` passed with ${PROBE_VAR}=1, where the canary fails`,
 		};
-	const named = parseFailingFiles(red.out);
+	const { files: named, why: shortWhy } = parseFailingRun(red.out);
 	const namedNone = named.length === 0;
-	const unnamedClause = `on a red it prints no \`FAIL <path>\`, \`FAILED <path>::<test>\` or \`ERROR <path>\` line naming the canary ${canary}`;
+	const unnamedClause = shortWhy
+		? `on a red it names too few failures, ${shortWhy}`
+		: `on a red it prints no \`FAIL <path>\`, \`FAILED <path>::<test>\` or \`ERROR <path>\` line naming the canary ${canary}`;
 	if (named.length > 0 && !named.includes(canary))
 		return { outcome: "fail", clause: unnamedClause };
 	const others = named.filter((f) => f !== canary);
