@@ -5,9 +5,9 @@ import { logError } from "./lib/arbiter-core.js";
 import { errMessage, now } from "./lib/check.js";
 import {
 	CREDIT_MAP,
+	decideDueIssue,
 	EVERY_MS,
 	EVERY_TEXT,
-	judgeDuetDay,
 	type MapComment,
 	TITLE,
 } from "./lib/duet-dispatch-due.mts";
@@ -17,7 +17,6 @@ import { hostRoot } from "./lib/host-root.js";
 import { objectsOrThrow } from "./lib/json-shape.mts";
 import { buildSkipLine, periodicReading } from "./lib/periodic-reading.js";
 import { isCoreHost } from "./lib/plugin-state.js";
-import { buildStandaloneLine } from "./lib/standalone-line.js";
 import { takesLabel } from "./lib/takes-label.js";
 import { fileOrRefresh, openTrackingIssue } from "./lib/tracking-issue.js";
 import { writeFd } from "./lib/write-fd.js";
@@ -41,41 +40,22 @@ function readMapComments(): MapComment[] {
 	).map((c) => ({ body: c.body, createdAt: c.created_at }));
 }
 
-function buildBody(today: string): string {
-	return [
-		"Filed automatically by `scripts/report-duet-dispatch-due.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
-		"",
-		`## No Duet dispatch is recorded on the Duet credit map (#${CREDIT_MAP}) for ${today} (Pacific)`,
-		"",
-		"## What to do",
-		"",
-		"Run the procedure in `docs/agents/duet-dispatch.md`. This issue closes once step 7 records the run on the Duet credit map (#7869).",
-		"",
-		buildStandaloneLine("the Duet credit's daily dispatch (#7891)."),
-	].join("\n");
-}
-
-function closeOpen(why: string): string {
+function closeOpen(reason: string): string {
 	const open = openTrackingIssue({ title: TITLE }, { cwd: hostRoot() });
-	if (!open) return `${why}: nothing filed.`;
-	gh(["issue", "close", String(open.number), "--comment", `${why}.`]);
-	return `${why}: closed #${open.number}.`;
+	if (!open) return `${reason}: nothing filed.`;
+	gh(["issue", "close", String(open.number), "--comment", `${reason}.`]);
+	return `${reason}: closed #${open.number}.`;
 }
 
-function fileRun(nowMs: number): string {
-	const verdict = judgeDuetDay(nowMs, readMapComments);
-	if (verdict.kind === "ended")
-		return closeOpen("The Duet credit ended on 8 Jan 2027 11:59 PM PST");
-	if (verdict.kind === "run")
-		return closeOpen(
-			`A Duet run is recorded on #${CREDIT_MAP} for ${verdict.today}`,
-		);
+function settleDueIssue(nowMs: number): string {
+	const action = decideDueIssue(nowMs, readMapComments);
+	if (action.kind === "close") return closeOpen(action.reason);
 	const filed = fileOrRefresh({
 		title: TITLE,
 		labels: [takesLabel("implement")],
-		body: buildBody(verdict.today),
+		body: action.body,
 	}).text;
-	return `No Duet run on #${CREDIT_MAP} for ${verdict.today}. ${filed}`;
+	return `No Duet run on #${CREDIT_MAP} for ${action.today}. ${filed}`;
 }
 
 function main(): void {
@@ -94,7 +74,7 @@ function main(): void {
 				nowMs,
 				everyMs: EVERY_MS,
 			},
-			() => fileRun(nowMs),
+			() => settleDueIssue(nowMs),
 		);
 		writeFd(1, `${gate.ran ? gate.value : buildSkipLine(gate, EVERY_TEXT)}\n`);
 	} catch (e) {
