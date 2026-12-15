@@ -2,6 +2,8 @@
 // cli-args-exempt: #1161
 
 const { spawn } = require("node:child_process");
+const crypto = require("node:crypto");
+const os = require("node:os");
 const { readInProgress } = require("./lib/commit-in-progress.js");
 const { spawnGitSync } = require("./lib/git.js");
 const { childStatus } = require("./lib/signal-status.js");
@@ -37,6 +39,9 @@ const { trimEndRun } = require("./lib/trim-run.mts");
 const { readText } = require("./lib/file-read.js");
 const { precommitStamp } = require("./lib/precommit-stamp.js");
 const { reviewTierStamp } = require("./lib/review-tier-stamp.js");
+const { readCommonFields } = require("./lib/commit-run-fields.mts");
+const { appendRun } = require("./lib/commit-runs.mts");
+const { hookMs, readTracedHooks, traceTo } = require("./lib/hook-trace.mts");
 const { NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
 const { resolveCore } = require("./lib/resolve-core.js");
@@ -52,7 +57,7 @@ const out = (text) => writeFd(1, text);
 /** @param {string} text */
 const err = (text) => writeFd(2, text);
 
-/** @type {Record<number, string>} */
+/** @type {Record<number, import("./lib/commit-runs.mts").CommitPathRow["outcome"]>} */
 const OUTCOMES = {
 	0: "committed",
 	2: "refused",
@@ -65,6 +70,64 @@ const clockMs = durationClock();
 delete process.env.WFC_STEP_MS;
 
 let preLockMs = 0;
+
+// #8054
+const commitRun = {
+	id: crypto.randomUUID(),
+	start: new Date(),
+	startMs: clockMs(),
+	/** @type {"commit" | "patch"} */
+	mode: "commit",
+	/** @type {string|null} */
+	dir: null,
+	/** @type {import("./lib/commit-runs.mts").HookRow | null} */
+	preLock: null,
+	/** @type {string|null} */
+	refusingHook: null,
+};
+
+/**
+ * @returns {NodeJS.ProcessEnv}
+ */
+function hookEnv() {
+	commitRun.dir ??= fs.mkdtempSync(path.join(os.tmpdir(), `${NAME}-run-`));
+	return {
+		WFC_HOOK_ROUTE: NAME,
+		WFC_HOOK_RUN_ID: commitRun.id,
+		...traceTo(commitRun.dir).env,
+	};
+}
+
+/** @param {number} code */
+function logRun(code) {
+	const ran =
+		commitRun.dir === null ? [] : readTracedHooks(traceTo(commitRun.dir).file);
+	appendRun(
+		core.paths.commitRunsDir(),
+		{
+			kind: "commit-path",
+			start: commitRun.start.toISOString(),
+			end: new Date().toISOString(),
+			wall_ms: Math.round(clockMs() - commitRun.startMs),
+			...readCommonFields(process.cwd()),
+			run_id: commitRun.id,
+			mode: commitRun.mode,
+			outcome: OUTCOMES[code] ?? "failed",
+			pre_lock_ms: Math.round(preLockMs),
+			pre_lock: commitRun.preLock,
+			pre_commit_ms: hookMs(ran, (hook) => hook === "pre-commit"),
+			prepare_commit_msg_ms: hookMs(
+				ran,
+				(hook) => hook === "prepare-commit-msg",
+			),
+			commit_msg_ms: hookMs(ran, (hook) => hook === "commit-msg"),
+			post_commit_ms: hookMs(ran, (hook) => hook === "post-commit"),
+			refusing_hook:
+				commitRun.refusingHook ?? ran.find((r) => r.code !== 0)?.hook ?? null,
+		},
+		{ write: err },
+	);
+}
 /** @param {number} ms */
 function countPreLockMs(ms) {
 	preLockMs += ms;
@@ -157,20 +220,16 @@ const finish = (code) => {
 	runPostCommit();
 	removeHookStamps();
 	removeRunFiles();
-	if (commitsNothing) process.exit(code);
-	try {
-		const log = core.paths.commitPathsLog();
-		fs.mkdirSync(path.dirname(log), { recursive: true });
-		fs.appendFileSync(
-			log,
-			`${new Date().toISOString()}\t${OUTCOMES[code]}\t${(preLockMs / 1000).toFixed(1)}\n`,
-		);
-	} catch (e) {
-		const { code: errCode, message } = caught(e);
-		err(
-			`${NAME}: could not append the outcome line (${errCode ?? message}).\n`,
-		);
-	}
+	if (!commitsNothing)
+		try {
+			logRun(code);
+		} catch (e) {
+			err(
+				`${NAME}: could not write the commit-path row (${caught(e).message}).\n`,
+			);
+		}
+	if (commitRun.dir !== null)
+		fs.rmSync(commitRun.dir, { recursive: true, force: true });
 	process.exit(code);
 };
 
@@ -607,6 +666,7 @@ function renumberHeader(line, shift) {
  * @returns {never}
  */
 function commitPatch(message, cut, whole) {
+	commitRun.mode = "patch";
 	const { patch, root, sections, named } = preparePatch(cut, whole);
 
 	const files = sweptRunFiles();
@@ -703,8 +763,9 @@ function stdoutOrRefuse(r) {
  */
 function runCommitHooks({ index, messageFile }, base, stampEnv, message) {
 	const run = inIndex(index, stampEnv);
+	const runHook = inIndex(index, { ...stampEnv, ...hookEnv() });
 	const hook = (/** @type {string[]} */ ...args) => {
-		const r = run(["hook", "run", "--ignore-missing", ...args]);
+		const r = runHook(["hook", "run", "--ignore-missing", ...args]);
 		err(r.stderr);
 		return { ...r, stderr: "" };
 	};
@@ -755,7 +816,7 @@ function runPostCommit() {
 		["hook", "run", "--ignore-missing", "post-commit"],
 		undefined,
 		undefined,
-		env,
+		{ ...env, ...hookEnv() },
 	);
 	err(r.stderr);
 	git(["maintenance", "run", "--auto", "--quiet"], undefined, undefined, env);
@@ -1407,24 +1468,49 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 	err(
 		`${NAME}: running the pre-commit hook's gates but its slow ones, before ${slowLabel}.\n`,
 	);
+	const { WFC_HOOK_ROUTE, WFC_HOOK_RUN_ID } = hookEnv();
+	const row = path.join(/** @type {string} */ (commitRun.dir), "pre-lock.json");
 	const r = spawnRaw("sh", ["-c", 'sh -e "$1" </dev/null 2>&1', "sh", gates], {
 		cwd: root,
-		env: { ...gatesEnv, GIT_INDEX_FILE: index, WFC_GATE_RECORD: record },
+		env: {
+			...gatesEnv,
+			GIT_INDEX_FILE: index,
+			WFC_GATE_RECORD: record,
+			WFC_HOOK_ROUTE,
+			WFC_HOOK_RUN_ID,
+			WFC_HOOK_ROW_INTO: row,
+		},
 		stdio: ["ignore", "pipe", "inherit"],
 		timeout: NO_TIMEOUT,
 	});
 	fs.rmSync(gates, { force: true });
+	commitRun.preLock = readPreLockRow(row);
 	if (r.status === 0) return promoteGateRecord(record);
 	err(r.stdout ?? "");
 	if (r.error || r.status === null)
 		return deferToHook(
 			`the run did not finish (${r.error?.message ?? `killed by ${r.signal}`})`,
 		);
+	commitRun.refusingHook = "pre-lock";
 	fail(
 		`a pre-commit gate refused this commit (exit ${r.status}), so ${slowLabel} never started. Nothing written.
   The gates ran on what the commit would carry, in this worktree, as the hook runs them in the lock, so it would refuse the same. A gate reading the working tree rather than the commit, as tsc and ESLint do, may be red on an unsaved edit this commit does not carry (mantahostels#273). Fix the finding above, or set that edit aside, and commit again.`,
 		3,
 	);
+}
+
+/**
+ * @param {string} file
+ * @returns {import("./lib/commit-runs.mts").HookRow | null}
+ */
+function readPreLockRow(file) {
+	const read = readText(file);
+	if (read.state !== "read") return null;
+	try {
+		return JSON.parse(read.data);
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -1669,7 +1755,7 @@ function main() {
 		["commit", "-m", message, "--", ...specs],
 		undefined,
 		undefined,
-		stampEnv,
+		{ ...stampEnv, ...hookEnv() },
 	);
 	out(r.stdout);
 	err(r.stderr);

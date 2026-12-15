@@ -1,8 +1,13 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { paths } = require("./arbiter-core.js");
 const { caught } = require("./caught.js");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
+const { readCommonFields } = require("./commit-run-fields.mts");
+const { appendRun } = require("./commit-runs.mts");
+const { hookMs, readTracedHooks, traceTo } = require("./hook-trace.mts");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { readInProgress } = require("./commit-in-progress.js");
 const {
@@ -120,13 +125,15 @@ function addWorktree(root, dir, rev, how = {}) {
 /**
  * @param {string[]} args
  * @param {string} cwd
+ * @param {NodeJS.ProcessEnv} [env]
  * @returns {{ ok: boolean, output: string }}
  */
-function gitShown(args, cwd) {
+function gitShown(args, cwd, env) {
 	const r = spawnGitSync(args, {
 		cwd,
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "pipe"],
+		...(env ? { env: { ...process.env, ...env } } : {}),
 	});
 	if (r.error) throw r.error;
 	const output = `${r.stdout}${r.stderr}`;
@@ -207,9 +214,10 @@ function isMerging(dir) {
 /**
  * @param {string} dir
  * @param {Review | null} review
+ * @param {LandRun} run
  */
 // #3106 #6422 #6504
-function mergeMain(dir, review) {
+function mergeMain(dir, review, run) {
 	const rev = review === null ? VERIFIED_REF : readMainCommit(dir, review.at);
 	const named = review === null ? VERIFIED_REF : short(rev);
 	if (
@@ -217,13 +225,20 @@ function mergeMain(dir, review) {
 		settledRulings(dir)
 	) {
 		if (review !== null) reanchorMerge(dir, review.guards);
-		if (gitShown(["commit", "--no-edit"], dir).ok) return;
+		if (
+			gitShown(["commit", "--no-edit"], dir, {
+				WFC_HOOK_ROUTE: "land-merge",
+				...run.trace.env,
+			}).ok
+		)
+			return;
 	}
 	if (!isMerging(dir))
 		throw new CheckoutError(
 			`git did not start the merge of ${named}, its output above — clear what it names, then land again`,
 		);
 	const conflicted = git(["diff", "--name-only", "--diff-filter=U"], dir);
+	run.row.conflict = conflicted !== "";
 	throw new CheckoutError(
 		conflicted
 			? `merging ${named} conflicts in ${conflicted.split("\n").join(", ")} — resolve them and \`git commit\` (it runs the pre-commit gates), or \`git merge --abort\`, then land again`
@@ -305,16 +320,118 @@ function queueRefOrRefuse(dir, root) {
 }
 
 /**
+ * @typedef {{ row: import("./commit-runs.mts").LandSteps, step: string,
+ *   trace: ReturnType<typeof traceTo> }} LandRun
+ */
+
+/**
+ * @template T
+ * @param {LandRun} run
+ * @param {string} step
+ * @param {"fetch_ms" | "merge_ms" | "push_ms"} field
+ * @param {() => T} act
+ * @returns {T}
+ */
+function timed(run, step, field, act) {
+	run.step = step;
+	const began = Date.now();
+	try {
+		return act();
+	} finally {
+		run.row[field] = Date.now() - began;
+	}
+}
+
+/**
  * @param {string} cwd
  * @param {Review | null} [review]
  * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, lander: string | null }}
  */
 function land(cwd, review = null) {
+	const start = new Date();
+	const traceDir = fs.mkdtempSync(path.join(os.tmpdir(), "land-run-"));
+	/** @type {LandRun} */
+	const run = {
+		row: {
+			fetch_ms: null,
+			merged: false,
+			merge_ms: null,
+			merge_hook_ms: null,
+			conflict: false,
+			range_ms: null,
+			range_outcome: null,
+			range_refusing_row: null,
+			range_files: null,
+			range_base: null,
+			range_head: null,
+			range_skipped: null,
+			push_ms: null,
+			pre_push_ms: null,
+		},
+		step: "unlandable",
+		trace: traceTo(traceDir),
+	};
+	/** @type {string} */
+	let outcome = "noop";
+	try {
+		const made = landSteps(cwd, review, run);
+		if (made.pushed) outcome = "pushed";
+		return made;
+	} catch (e) {
+		outcome = `refused:${run.step}`;
+		throw e;
+	} finally {
+		writeLandRow(cwd, start, outcome, run);
+		fs.rmSync(traceDir, { recursive: true, force: true });
+	}
+}
+
+/**
+ * @param {string} cwd
+ * @param {Date} start
+ * @param {string} outcome
+ * @param {LandRun} run
+ */
+function writeLandRow(cwd, start, outcome, run) {
+	try {
+		const ran = readTracedHooks(run.trace.file);
+		const end = new Date();
+		appendRun(
+			paths.commitRunsDir(),
+			{
+				kind: "land",
+				start: start.toISOString(),
+				end: end.toISOString(),
+				wall_ms: end.getTime() - start.getTime(),
+				...readCommonFields(cwd),
+				...run.row,
+				merge_hook_ms: hookMs(ran, (hook) => hook !== "pre-push"),
+				pre_push_ms: hookMs(ran, (hook) => hook === "pre-push"),
+				outcome,
+			},
+			{ write: (text) => writeFd(2, text) },
+		);
+	} catch (e) {
+		writeFd(
+			2,
+			`session checkout: could not write the land row (${caught(e).message}).\n`,
+		);
+	}
+}
+
+/**
+ * @param {string} cwd
+ * @param {Review | null} review
+ * @param {LandRun} run
+ * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, lander: string | null }}
+ */
+function landSteps(cwd, review, run) {
 	const dir = gitTopLevel(cwd, GIT_TIMEOUT_MS);
 	const root = rootOf(dir);
 	refuseUnlandable(dir, root);
+	run.step = "queue-ref";
 	const queue = queueRefOrRefuse(dir, root);
-	fetchShared(root);
+	timed(run, "fetch", "fetch_ms", () => fetchShared(root));
 	const pushed = pushedRef({ tree: dir });
 	if (
 		isAncestor("HEAD", VERIFIED_REF, dir) ||
@@ -329,9 +446,13 @@ function land(cwd, review = null) {
 			lander: null,
 		};
 	const merged = review !== null || !isAncestor(VERIFIED_REF, "HEAD", dir);
-	if (merged) mergeMain(dir, review);
+	run.row.merged = merged;
+	if (merged)
+		timed(run, "merge", "merge_ms", () => mergeMain(dir, review, run));
 	const head = git(["rev-parse", "HEAD"], dir);
-	const push = pushQueueRef(dir, queue);
+	const push = timed(run, "push", "push_ms", () =>
+		pushQueueRef(dir, queue, run.trace.env),
+	);
 	if (!push.ok && MOVED.test(push.output)) {
 		recordMoved(root, dir, push.output);
 		throw new CheckoutError(
@@ -359,11 +480,16 @@ function land(cwd, review = null) {
 /**
  * @param {string} dir
  * @param {string} queue
+ * @param {NodeJS.ProcessEnv} env
  * @returns {{ ok: boolean, output: string, faulted: boolean }}
  */
-function pushQueueRef(dir, queue) {
+function pushQueueRef(dir, queue, env) {
 	for (let attempt = 1; ; attempt++) {
-		const push = gitShown(["push", REMOTE, `HEAD:refs/heads/${queue}`], dir);
+		const push = gitShown(
+			["push", REMOTE, `HEAD:refs/heads/${queue}`],
+			dir,
+			env,
+		);
 		const faulted = !push.ok && isPushFaultText(push.output);
 		if (!faulted || attempt >= REMOTE_TRIES) return { ...push, faulted };
 		const ms = remoteBackoffMs(attempt);

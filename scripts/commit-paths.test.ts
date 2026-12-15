@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox, live, store } from "./lib/arbiter-testkit.ts";
+import { readRuns } from "./lib/commit-runs-testkit.ts";
 import { readText } from "./lib/file-read.js";
 import {
 	committedRepoTemplate,
@@ -57,13 +58,10 @@ const readCommitted = (ref = "HEAD") =>
 
 const runWith = (args: string[], env: NodeJS.ProcessEnv) =>
 	runInProcess(SCRIPT, args, { cwd: sb.repo, env });
-const readLastOutcome = () =>
-	fs
-		.readFileSync(store.paths.commitPathsLog(), "utf8")
-		.trim()
-		.split("\n")
-		.at(-1)
-		?.split("\t");
+const readLastRun = () =>
+	readRuns(store.paths.commitRunsDir())
+		.filter((row) => row.kind === "commit-path")
+		.at(-1);
 
 const gate = () => {
 	const hook = path.join(hooks, "pre-commit");
@@ -913,7 +911,7 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 		);
 		expect(readCommitted()).toBe("other\nM\theld.md");
 		expect(readPrivates()).toEqual([]);
-		expect(readLastOutcome()?.[1]).toBe("git-refused");
+		expect(readLastRun()?.outcome).toBe("git-refused");
 	});
 });
 
@@ -1048,7 +1046,10 @@ describe("git's own refusals — exit 3, relayed", () => {
 		expect(r.stderr).toMatch(/index\.lock': File exists\./);
 		expect(r.stderr).toContain("git or a hook refused the commit (exit 128)");
 		expect(readHead()).toBe(tip);
-		expect(readLastOutcome()?.slice(1)).toEqual(["git-refused", "0.0"]);
+		expect(readLastRun()).toMatchObject({
+			outcome: "git-refused",
+			pre_lock_ms: 0,
+		});
 	});
 
 	it("passes a refusal of the intent-add through, saying nothing was intent-added", () => {
@@ -1067,7 +1068,10 @@ describe("git's own refusals — exit 3, relayed", () => {
 		expect(r.stderr).toMatch(/nothing was intent-added\. Re-run once/);
 		expect(r.stderr).not.toContain("left in the index");
 		expect(readIndex()).toBe(before);
-		expect(readLastOutcome()?.slice(1)).toEqual(["git-refused", "0.0"]);
+		expect(readLastRun()).toMatchObject({
+			outcome: "git-refused",
+			pre_lock_ms: 0,
+		});
 	});
 
 	it("passes a stale HEAD.lock through, relaying the git error", () => {
@@ -1087,21 +1091,43 @@ describe("git's own refusals — exit 3, relayed", () => {
 		);
 		expect(r.stderr).toContain("git or a hook refused the commit (exit 128)");
 		expect(readHead()).toBe(tip);
-		expect(readLastOutcome()?.slice(1)).toEqual(["git-refused", "0.0"]);
+		expect(readLastRun()).toMatchObject({
+			outcome: "git-refused",
+			pre_lock_ms: 0,
+		});
 	});
 
-	it("logs a commit's outcome and its pre-lock seconds", () => {
+	it("logs a commit's outcome, its pre-lock ms and the wall git timed each hook at (#8054)", () => {
+		gate();
 		write("new.md");
 		expect(run(["-m", "x", "--", "new.md"]).status).toBe(0);
-		expect(readLastOutcome()?.slice(1)).toEqual(["committed", "0.0"]);
+		const row = readLastRun();
+		expect(row).toMatchObject({
+			kind: "commit-path",
+			mode: "commit",
+			outcome: "committed",
+			pre_lock_ms: 0,
+			pre_lock: null,
+			prepare_commit_msg_ms: null,
+			refusing_hook: null,
+		});
+		expect(row?.pre_commit_ms).toEqual(expect.any(Number));
+		expect(row?.run_id).toEqual(expect.any(String));
+	});
+
+	it("names the hook that refused the commit (#8054)", () => {
+		gate();
+		fs.writeFileSync(path.join(sb.repo, "gate-refuses"), "");
+		write("new.md");
+		expect(run(["-m", "x", "--", "new.md"]).status).toBe(3);
+		expect(readLastRun()).toMatchObject({
+			outcome: "git-refused",
+			refusing_hook: "pre-commit",
+		});
 	});
 });
 
-const readLog = () => {
-	const read = readText(store.paths.commitPathsLog());
-	if (read.state === "unreadable") throw read.error;
-	return read.state === "read" ? read.data : "";
-};
+const readLog = () => JSON.stringify(readRuns(store.paths.commitRunsDir()));
 
 describe("--tree: the tree the commit would carry, nothing written (#1695)", () => {
 	const tree = (args: string[]) => {

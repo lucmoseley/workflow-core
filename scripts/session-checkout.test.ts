@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import vitestConfig from "../vitest.config.ts";
+import type { LandRow } from "./lib/commit-runs.mts";
+import { readProjectRuns } from "./lib/commit-runs-testkit.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture.ts";
 import { isUnder } from "./lib/is-under.mts";
@@ -774,6 +776,50 @@ it("reports a push refused as no fast-forward of its queue ref with the merge ro
 	const head = git(dir, "rev-parse", "HEAD");
 	expect(queueTip()).toBe(head);
 	expect(parents(dir, head)[1]).toBe(first);
+});
+
+it("writes one land row per land: pushed with its merge and the hooks git timed, a no-op, and a push refused (#8054)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	landOnOrigin({ "theirs.txt": "t" });
+	const routes = path.join(tmp, "hook-routes");
+	installHooks({
+		"pre-commit": `echo "$WFC_HOOK_ROUTE" >> ${shellQuote(routes)}`,
+		"pre-push": "true",
+	});
+
+	expect(run(dir, "land").status).toBe(0);
+	expect(fs.readFileSync(routes, "utf8")).toBe("land-merge\n");
+	expect(run(dir, "land").status).toBe(0);
+	git(dir, "reset", "-q", "--hard", "HEAD~1");
+	commitIn(dir, { "redone.txt": "r" }, "redone");
+	expect(run(dir, "land").status).toBe(1);
+
+	const rows = readProjectRuns(path.join(tmp, "config")).filter(
+		(r): r is LandRow => r.kind === "land",
+	);
+	expect(rows.map((r) => [r.outcome, r.merged, r.conflict])).toEqual([
+		["pushed", true, false],
+		["noop", false, false],
+		["refused:push", true, false],
+	]);
+	const [pushed, noop] = rows;
+	for (const field of [
+		"fetch_ms",
+		"merge_ms",
+		"merge_hook_ms",
+		"push_ms",
+		"pre_push_ms",
+	] as const)
+		expect(typeof pushed?.[field], field).toBe("number");
+	expect(noop).toMatchObject({
+		merge_ms: null,
+		push_ms: null,
+		pre_push_ms: null,
+		range_outcome: null,
+		worktree: dir,
+	});
 });
 
 it("refuses to land from a linked worktree outside the worktrees folder, which has no queue ref, pushing nothing", () => {

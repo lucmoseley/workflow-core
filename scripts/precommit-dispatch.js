@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const fs = require("node:fs");
 const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { flagValue, parseOrCode } = require("./lib/cli-args.js");
 const {
@@ -15,6 +16,7 @@ const {
 	load,
 	readStaged,
 } = require("./lib/precommit-dispatch-ports.js");
+const { readHookContext } = require("./lib/commit-run-fields.mts");
 const { GATES } = require("./lib/precommit-gates.js");
 const { catchSignals } = require("./lib/hook-entry.js");
 const { scriptPath } = require("./lib/script-path.js");
@@ -32,11 +34,27 @@ async function main() {
 	const record = process.env.WFC_GATE_RECORD;
 	delete process.env.WFC_GATE_RECORD;
 	const stamp = gateStamp(record);
+	const spoolFile = process.env.WFC_HOOK_SPOOL;
+	delete process.env.WFC_HOOK_SPOOL;
+	const spool = spoolOf(spoolFile);
+	if (spoolFile)
+		try {
+			spool(`c\t${JSON.stringify(readHookContext(cwd))}`);
+		} catch (e) {
+			writeFd(
+				2,
+				`precommit-dispatch: could not read the hook row's context (${caught(e).message}).\n`,
+			);
+		}
 	return dispatch({
 		rows: GATES,
 		gates: gateSetOf(flagValue(parsed.flags, "--gates")),
 		ports: {
-			staged: () => readStaged(cwd),
+			staged: () => {
+				const staged = readStaged(cwd);
+				spool(`f\t${staged.length}`);
+				return staged;
+			},
 			computed,
 			exists: existsUnder(cwd),
 			fact: factsAt(cwd, writeFd),
@@ -44,10 +62,20 @@ async function main() {
 			write: writeFd,
 			interrupted,
 			timing: process.env.WFC_ROW_TIMING === "1",
+			ran: (row, ms, exit) =>
+				spool(`r\t${row.id}\t${Math.round(ms)}\t${exit}\t${row.policy}`),
 			...stamp,
 		},
 	});
 }
+
+/**
+ * @param {string | undefined} file
+ * @returns {(line: string) => void}
+ */
+const spoolOf = (file) => (line) => {
+	if (file) ignoreFailure(() => fs.appendFileSync(file, `${line}\n`));
+};
 
 /**
  * @param {string | undefined} record

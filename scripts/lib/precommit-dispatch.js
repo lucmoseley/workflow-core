@@ -28,6 +28,7 @@ const { armed } = require("./precommit-arm.js");
  *   route?: () => string | null,
  *   fact?: (name: string) => boolean,
  *   timing?: boolean,
+ *   ran?: (row: R, ms: number, exit: number) => void,
  *   stamped?: () => Set<string> | null,
  *   record?: (ids: string[]) => void,
  * }} Ports
@@ -196,8 +197,10 @@ async function stepRow(row, { staged, ports, voice, stopped, ledger, route }) {
 	const before = await stopped();
 	if (before !== null) return { stop: before };
 	if (arming === "armed" && ledger.takeStandDown(row)) return { exit: 0 };
+	const began = performance.now();
 	const result =
 		arming === "armed" ? await runRow(row, ports, voice) : { exit: 2 };
+	ports.ran?.(row, performance.now() - began, result.exit);
 	ledger.ran(row, result.exit);
 	return { exit: row.policy === "warn" ? 0 : result.exit };
 }
@@ -268,7 +271,7 @@ function stampLedger(ports, voice) {
 }
 
 /**
- * @param {Omit<Ports<Row>, "load">} ports
+ * @param {Omit<Ports<Row>, "load" | "ran">} ports
  * @param {Voice} voice
  * @returns {Promise<{ staged: StagedEntry[] } | { exit: number }>}
  */
