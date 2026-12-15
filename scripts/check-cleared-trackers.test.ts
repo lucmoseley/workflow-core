@@ -477,11 +477,11 @@ describe("check-cleared-trackers", () => {
 		);
 		expect(r.status).not.toBe(0);
 		const calls = ghCalls();
-		expect(calls.filter((c) => c.startsWith("api repos/"))).toHaveLength(19);
+		expect(calls.filter((c) => c.startsWith("api repos/"))).toHaveLength(21);
 		expect(calls.filter((c) => c.includes("/actions/workflows/"))).toHaveLength(
 			1,
 		);
-		expect(calls).toHaveLength(20);
+		expect(calls).toHaveLength(22);
 	});
 
 	it("says nothing about a green suite with no ci-red issue open (mantahostels#2297)", () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// #5857, #8142
+// #5857, #8142, #8154
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseOrCode, printExit, usageRefusal } = require("./lib/cli-args.js");
@@ -16,11 +16,13 @@ const {
 	writeUserUnits,
 } = require("./lib/systemd-user-units.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { now } = require("./lib/clock.js");
+const { seedStamp } = require("./lib/none-reread-stamp.mts");
 
-/** @type {Record<string, string>} */
+/** @type {Record<string, {script: string, seed?: (date: string) => void}>} */
 const RUNS = {
-	"stale-ticket-run": "stale-ticket-run.js",
-	"none-reread": "reread-none-rulings.mts",
+	"stale-ticket-run": { script: "stale-ticket-run.js" },
+	"none-reread": { script: "reread-none-rulings.mts", seed: seedStamp },
 };
 const USAGE = `usage: node ${scriptPath("install-run-timer.js")} <${Object.keys(RUNS).join("|")}>`;
 // #4342 guess
@@ -52,11 +54,11 @@ function buildServiceText(template, { script, root }) {
 		.replace("@SCRIPT@", () => script);
 }
 
-/** @param {string} unit @param {string} run */
+/** @param {string} unit @param {(typeof RUNS)[string]} run */
 function install(unit, run) {
 	const service = `${unit}.service`;
 	const timer = `${unit}.timer`;
-	const script = runScript(run);
+	const script = runScript(run.script);
 	const root = path.dirname(path.dirname(script));
 	const fault = unquotableFault([script, root]);
 	if (fault !== null) {
@@ -77,7 +79,9 @@ function install(unit, run) {
 	);
 	const errors = [...enables, enabled].flatMap((r) => r.error ?? []);
 	for (const error of errors) writeFd(2, `${error}\n`);
-	return errors.length === 0 && enabled.out === "enabled" ? 0 : 1;
+	if (errors.length > 0 || enabled.out !== "enabled") return 1;
+	run.seed?.(new Date(now()).toISOString());
+	return 0;
 }
 
 function main(argv = process.argv.slice(2)) {
