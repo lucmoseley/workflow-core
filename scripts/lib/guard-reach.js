@@ -10,6 +10,7 @@ const {
 } = require("./rule-emission-calls.js");
 const { RULES_DIR } = require("./rule-text.js");
 const { isUnder } = require("./is-under.mts");
+const { entryAt } = require("./list-entry.mts");
 const {
 	isJsPath,
 	isProgramPath,
@@ -482,9 +483,10 @@ function walkReachAll(walks, read, policy) {
 	while (levels.some((l) => l.length > 0)) {
 		const texts = read(levels);
 		levels = levels.map((level, w) => {
-			const seen = /** @type {Map<string, string | null>} */ (reached[w]);
+			const seen = entryAt(reached, w, "walk");
+			const answers = entryAt(texts, w, "walk's answers");
 			for (const [i, rel] of level.entries())
-				seen.set(rel, texts[w]?.[i] ?? null);
+				seen.set(rel, entryAt(answers, i, `answer for ${rel}`));
 			return nextLevel(level, seen, policy);
 		});
 	}
@@ -521,12 +523,15 @@ function nextLevel(level, seen, policy) {
  * @returns {Map<string, string | null>}
  */
 function walkReach(starts, read, policy) {
-	const [only] = walkReachAll(
-		[starts],
-		(levels) => levels.map((paths) => read(paths)),
-		policy,
+	return entryAt(
+		walkReachAll(
+			[starts],
+			(levels) => levels.map((paths) => read(paths)),
+			policy,
+		),
+		0,
+		"walk",
 	);
-	return /** @type {Map<string, string | null>} */ (only);
 }
 
 module.exports = {
