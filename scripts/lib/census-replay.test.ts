@@ -255,7 +255,7 @@ process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process
 		).toEqual({});
 	});
 
-	it("gives a payload the same $STATE at the commit as at its anchor, whatever rows run beside it (#7857)", () => {
+	it("gives a payload the same $STATE at the commit as at its anchor, whatever rows run beside it, the pair of 'names only the payloads whose stdout moved' (#7857)", () => {
 		commit("scripts/a.txt", "1\n");
 		const first = shaOf("HEAD");
 		commit("scripts/a.txt", "2\n");
@@ -267,7 +267,7 @@ process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process
 				env: { AT: "$STATE" },
 			},
 		);
-		const read = buildEchoing("a", 'process.stdout.write("same")');
+		const steady = buildEchoing("steady", 'process.stdout.write("same")');
 		expect(
 			replayMoved(
 				dir,
@@ -275,7 +275,7 @@ process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process
 				{
 					"scripts/first.js": {
 						anchor: first,
-						payloads: payloadsOf("scripts/first.js", [read]),
+						payloads: payloadsOf("scripts/first.js", [steady]),
 					},
 					"scripts/second.js": {
 						anchor: shaOf("HEAD^"),
