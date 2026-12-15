@@ -66,7 +66,7 @@ function buildReason(maps) {
 		"  - **The map's destination is a hand-off to another command — a spec, tickets, an implementation:** relabel it to that command's `takes:` value (`takes:to-spec` for `/to-spec <map>`) and write no gate.\n" +
 		"  - **The map ends in several destinations, one brief filed under it per deliverable:** label each brief `kind:brief`, and the map `takes:children`.\n" +
 		"  - **The map is dormant on something outside the tracker:** write the gate line — `rule:roadmap-gating`'s condition row, the condition being what would re-open the map.\n" +
-		"Then re-send the message this turn was going to end on, its status marker included — this block discarded it."
+		hookBlock.RESEND_LINE
 	);
 }
 
