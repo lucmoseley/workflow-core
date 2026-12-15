@@ -754,12 +754,15 @@ function wordedBasisFaults(body, own, follow) {
 }
 
 const WAIVED_RE = buildLineRe("Waived check", `${PAST_BLANKS}${TAIL}`, "gim");
+/** @param {string} text */
+const waivedCheckLines = (text) =>
+	liveMatches(WAIVED_RE, text).map((m) => m[0].trim());
 /**
  * @param {string} text
  * @returns {((WaiverUndatedFault|WaiverLateFault) & {words: string})[]}
  */
 function waiverFaults(text) {
-	if (liveMatches(WAIVED_RE, text).length === 0) return [];
+	if (waivedCheckLines(text).length === 0) return [];
 	const dated = waiverDateOf(text);
 	if (!dated) return [];
 	const { line, date } = dated;
@@ -1508,6 +1511,7 @@ module.exports = {
 	gateLineOf,
 	gateOnOf,
 	isRunsByDue,
+	waivedCheckLines,
 	gateRefsOf,
 	gateLinesOf,
 	resolveGate,
