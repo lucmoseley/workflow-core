@@ -18,7 +18,7 @@ export type Draft = Omit<Entry, "id" | "status" | "supersededBy">;
 export interface Plan {
 	drafts?: Draft[];
 	newKeys?: Record<string, string[]>;
-	retire?: { id: string; as: Retirement; byFounder: () => boolean };
+	retire?: { ids: string[]; as: Retirement; byFounder: () => boolean };
 	watermark?: { issues?: string | null; ledger?: string | null };
 }
 
@@ -81,23 +81,27 @@ function entryOf(reg: Register, id: string): Entry {
 function retireFaults(
 	reg: Register,
 	retire: NonNullable<Plan["retire"]>,
+	id: string,
 ): string[] {
-	const old = byId(reg, retire.id);
-	if (!old) return [`${retire.id} is not in the register`];
+	const old = byId(reg, id);
+	if (!old) return [`${id} is not in the register`];
 	if (old.status !== "in-force")
 		return [
-			`${retire.id} is ${old.status}, not in force, so it cannot be ${retire.as}`,
+			`${id} is ${old.status}, not in force, so it cannot be ${retire.as}`,
 		];
 	if (old.class === "binding" && !retire.byFounder())
 		return [
-			`${retire.id} is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may ${retire.as === "reversed" ? "reverse" : "supersede"} it`,
+			`${id} is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may ${retire.as === "reversed" ? "reverse" : "supersede"} it`,
 		];
 	return [];
 }
 
 function planFaults(reg: Register, plan: Plan): string[] {
+	const { retire } = plan;
 	return [
-		...(plan.retire ? retireFaults(reg, plan.retire) : []),
+		...(retire
+			? retire.ids.flatMap((id) => retireFaults(reg, retire, id))
+			: []),
 		...(plan.retire && (plan.drafts ?? []).length === 0
 			? ["a supersession or reversal writes its successor"]
 			: []),
@@ -114,9 +118,11 @@ function edit(rw: Rewrite, id: string, change: Partial<Entry>) {
 function retireInto(reg: Register, plan: Plan, added: Entry[], rw: Rewrite) {
 	const first = added[0];
 	if (!plan.retire || !first) return;
-	const old = entryOf(reg, plan.retire.id);
-	edit(rw, old.id, { status: plan.retire.as, supersededBy: first.id });
-	rw.retired.push({ old, successor: first, as: plan.retire.as });
+	for (const id of plan.retire.ids) {
+		const old = entryOf(reg, id);
+		edit(rw, old.id, { status: plan.retire.as, supersededBy: first.id });
+		rw.retired.push({ old, successor: first, as: plan.retire.as });
+	}
 }
 
 const markOr = (mark: string | null | undefined, was: string | null) =>
