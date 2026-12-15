@@ -404,7 +404,11 @@ function readSourcedClosures(rels, read) {
 					texts.set(p, entryAt(answers, i, `answer for ${p}`));
 			}
 			return levels.map((paths) =>
-				paths.map((p) => entryAt([texts.get(p)], 0, `text of ${p}`)),
+				paths.map((p) => {
+					const text = texts.get(p);
+					if (text === undefined) throw new Error(`no text of ${p}`);
+					return text;
+				}),
 			);
 		},
 		SOURCED_REACH,
