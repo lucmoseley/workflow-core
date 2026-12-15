@@ -129,6 +129,8 @@ describe("a week's verdicts over last week's", () => {
 	});
 });
 
+const LIMITS = { baseline: 1.3, budget: 3 };
+
 describe("the weekly row and its put-back readings", () => {
 	it("counts escapes per 100 and traces one to its cut by sha prefix", () => {
 		const row = buildRow({
@@ -143,6 +145,7 @@ describe("the weekly row and its put-back readings", () => {
 			},
 			cuts: [buildCut({ predictedPer100: 1 })],
 			shadow: SHADOW,
+			limits: LIMITS,
 		});
 		expect(row.per100).toBe(1);
 		expect(row.founderReaching).toBe(1);
@@ -170,6 +173,7 @@ describe("the weekly row and its put-back readings", () => {
 				}),
 			],
 			shadow: new Map(),
+			limits: LIMITS,
 		});
 		expect(row.readings).toEqual([
 			expect.objectContaining({ kind: "over-budget", cut: "new" }),
@@ -185,6 +189,7 @@ describe("the weekly row and its put-back readings", () => {
 			verdicts: { "1": buildVerdict(true, { outsideVisible: true }) },
 			cuts: [buildCut({ predictedPer100: 0.4 })],
 			shadow: SHADOW,
+			limits: LIMITS,
 		});
 		expect(row.readings.map((r) => [r.kind, r.cut])).toEqual([
 			["severe", "notify"],
@@ -204,6 +209,7 @@ describe("the weekly row and its put-back readings", () => {
 			verdicts: { "1": buildVerdict(true) },
 			cuts: [buildCut({ cutAt: "2026-12-12T00:00:00Z" })],
 			shadow: SHADOW,
+			limits: LIMITS,
 		});
 		expect(row.readings.map((r) => r.kind)).toEqual(["rescore"]);
 	});
@@ -225,6 +231,7 @@ describe("a row read back from the dataset", () => {
 			verdicts: {},
 			cuts: [],
 			shadow: new Map(),
+			limits: LIMITS,
 		});
 		expect(() =>
 			newestRow([{ ...row, readings: [{ kind: "later", act: "" }] }], "rows"),
@@ -249,6 +256,7 @@ describe("the morning review's escapes line", () => {
 		verdicts: { "1": buildVerdict(true, { founderReaching: true }) },
 		cuts: [],
 		shadow: new Map(),
+		limits: LIMITS,
 	});
 
 	it("gives the rate against baseline and budget, the founder-reaching count, and a stale row's age", () => {
