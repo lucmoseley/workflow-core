@@ -103,7 +103,6 @@ function decide(command, ctx) {
 			noun: "commit",
 			scope: "repo",
 			emptyUnset: true,
-			unwrap: true,
 		},
 	);
 	if (commitFell !== null) return fallbackDeny(ctx, commitFell);
