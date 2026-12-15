@@ -338,6 +338,43 @@ describe("the walk hands each nested command the script it runs in (#7754)", () 
 	);
 });
 
+describe("the full descent opens a script behind an unknown command word (#7833)", () => {
+	it.each([[`"$X" bash -c 'gh x'`], [`"$(pick)" "$(pick)" eval 'gh x'`]])(
+		"hands the visitor %j's inner gh",
+		(command) => {
+			expect(nestedGh(command)).toEqual(["gh x"]);
+		},
+	);
+
+	it.each([
+		[`"$X" bash -c 'gh x'`, [3]],
+		[`"$X" "$Y" bash -c 'gh x'`, [4]],
+	])(
+		"gives %j's script the indices of the opener's words it is",
+		(command, words) => {
+			const [gh] = walkMap(command, (c) => c, descend).filter(
+				(c) => head(c) === "gh",
+			);
+			expect(gh?.nest?.script.words).toEqual(words);
+		},
+	);
+
+	it.each([
+		[`"$W" bash -c 'gh z'`, ""],
+		[`cd /q && "$W" bash -c 'gh z'`, ""],
+		[`"$W" bash -c 'cd /c; gh z'`, "/c"],
+	])(
+		"opens %j's script from an unknown directory (R7738-1903)",
+		(command, cwd) => {
+			const [gh] = walkMap(command, (c) => c, {
+				...descend,
+				cwd: "/start",
+			}).filter((c) => head(c) === "gh");
+			expect(gh?.cwd).toBe(cwd);
+		},
+	);
+});
+
 describe("a literalOnly descent (#7754)", () => {
 	const literalOnly = { descend: { literalOnly: true } };
 	const nested = (command: string, over: WalkOver) =>
@@ -360,7 +397,6 @@ describe("a literalOnly descent (#7754)", () => {
 
 	it("walks a script behind an unknown command word, which may be a wrapper", () => {
 		expect(nested(`"$X" bash -c 'gh x'`, literalOnly)).toEqual(["gh x"]);
-		expect(nested(`"$X" bash -c 'gh x'`, descend)).toEqual([]);
 	});
 });
 

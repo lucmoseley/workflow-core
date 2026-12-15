@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { endedPid, freshSandbox } from "./lib/arbiter-testkit.ts";
+import { freshSandbox, readEndedPid } from "./lib/arbiter-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { localDate } from "./lib/local-date.js";
@@ -372,7 +372,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 
 	it("takes a reversal lock whose holder is dead", async () => {
 		seed([buildOpenReview()]);
-		fs.writeFileSync(lockFile(), endedPid());
+		fs.writeFileSync(lockFile(), readEndedPid());
 		expect((await run()).status).toBe(0);
 		expect(readCreated()).toHaveLength(1);
 		expect(fs.existsSync(lockFile())).toBe(false);

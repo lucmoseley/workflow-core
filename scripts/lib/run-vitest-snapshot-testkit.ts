@@ -1,6 +1,7 @@
 import cp, { type ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { vi } from "vitest";
 import { main } from "../run-vitest.js";
 import { gitIn } from "./repo-tree-testkit.ts";
 import {
@@ -74,6 +75,9 @@ export async function runSeeing(
 		read: (() => null) as (f: string) => string | null,
 		tree: null as string | null,
 	};
+	const config = path.join(path.dirname(dir), "config");
+	fs.mkdirSync(config, { recursive: true });
+	vi.stubEnv("CLAUDE_CONFIG_DIR", config);
 	const out = sink();
 	const err = sink();
 	const code = await main(argv, {

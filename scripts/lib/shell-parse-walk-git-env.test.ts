@@ -138,7 +138,7 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 	const pushTreeOrLogged = (command: string) => {
 		const run = walkGitWith(
 			`cd ${SHARED}; ${command}`,
-			{ subs: ["push"], noun: "push", scope: "repo", unwrap: true },
+			{ subs: ["push"], noun: "push", scope: "repo" },
 			{},
 		);
 		return run.logged.length > 0 ? "logged" : run.calls[0]?.tree;
@@ -197,6 +197,13 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 			SHARED,
 		],
 		[exportGitDir, "env -u GIT_DIR git push", "env -u X git push", SHARED],
+		[
+			// #7849
+			exportD,
+			`sudo -E bash -c '${dashC}'`,
+			`nohup bash -c '${dashC}'`,
+			"logged",
+		],
 		[
 			`bash -c $'${exportGitDir}`,
 			`exec -c bash -c \\'git push\\''`,
@@ -933,9 +940,7 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 
 	const judgedBareAndInC = (command: string) =>
 		[command, `bash -c '${command}'`].map((run) =>
-			walkGitRun(run, { scope: "repo", strict: true, unwrap: true }).calls.map(
-				(c) => c.tree,
-			),
+			walkGitRun(run, { scope: "repo", strict: true }).calls.map((c) => c.tree),
 		);
 
 	const strictTrees = (command: string) =>
@@ -1120,7 +1125,6 @@ describe("walkGit reads the repository variables an export moves (#3997)", () =>
 			const { calls } = walkGitRun(command, {
 				scope: "repo",
 				strict: true,
-				unwrap: true,
 			});
 			expect(calls.map((c) => c.tree)).toContain("");
 		},

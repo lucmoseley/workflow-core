@@ -59,6 +59,11 @@
 					"id": "self-plugin-not-loaded",
 					"kind": "deny",
 					"text": "the wfc-self self-plugin did not load in this session"
+				},
+				{
+					"id": "self-plugin-marker-timed-out",
+					"kind": "deny",
+					"text": "the wfc-self self-plugin loaded in this session, but its start hooks timed out"
 				}
 			]
 		},
@@ -1838,6 +1843,15 @@
 					"id": "paste-self-match-screen",
 					"kind": "notice",
 					"text": "a `pkill` kills that shell before the rest runs, a `pgrep` lists it"
+				}
+			]
+		},
+		"guard-chrome-tabs.mts": {
+			"needles": [
+				{
+					"id": "chrome-tabs-left",
+					"kind": "block",
+					"text": "Chrome tab group still holds"
 				}
 			]
 		},

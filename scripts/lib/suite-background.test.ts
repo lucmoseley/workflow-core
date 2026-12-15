@@ -36,10 +36,10 @@ const run = (command: string, background?: boolean) =>
 const DEFAULTED = dollarBrace("y:-$(a)");
 
 const FIX_OPENER =
-	/^Run instead, in the foreground with the Bash tool's `timeout: (30000|600000)`: /;
+	/^Run instead, in the foreground with the Bash tool's `timeout: (15000|600000)`: /;
 
 const SNAPSHOT_OPENER =
-	"Run instead, in the foreground with the Bash tool's `timeout: 30000`: ";
+	"Run instead, in the foreground with the Bash tool's `timeout: 15000`: ";
 const HELD_OPENER =
 	"Run instead, in the foreground with the Bash tool's `timeout: 600000`: ";
 
@@ -748,7 +748,7 @@ describe("lib/suite-background.js", () => {
 		expect(reason).toContain("NO tool call");
 		expect(reason).toContain("scripts/bg-run.sh check");
 		expect(reason).toContain("before relaunching");
-		expect(reason).toContain("`--full=<cause>` or `--queue` run");
+		expect(reason).toContain("A `--full=<cause>` run may overrun");
 		expect(reason).toContain("scripts/bg-run.sh run <name>` in the same call");
 		expect(reason).not.toMatch(/will (wake|notify)/);
 	});
@@ -864,13 +864,14 @@ describe("lib/suite-background.js", () => {
 		).toBe(`${SNAPSHOT_OPENER}WFC_SUITE_DETACH=1 npm run test &`);
 	});
 
-	it("names `timeout: 30000` for a touched or named run, and `timeout: 600000` for a full, queued, shared, isolated or test:py run (#5717)", () => {
+	it("names `timeout: 15000` for a touched, named or queued run, and `timeout: 600000` for a full, shared, isolated or test:py run (#5717, #7973)", () => {
 		for (const [command, opener] of [
 			["npm run test &", SNAPSHOT_OPENER],
 			["npm run test -- scripts/a.test.ts &", SNAPSHOT_OPENER],
 			["node scripts/run-vitest.js &", SNAPSHOT_OPENER],
 			["npm run test -- --full=coverage &", HELD_OPENER],
-			["npm run test -- --queue &", HELD_OPENER],
+			["npm run test -- --queue &", SNAPSHOT_OPENER],
+			["npm run test -- --full=coverage --queue &", HELD_OPENER],
 			["npm run test:py &", HELD_OPENER],
 			["npm run test -- --shared &", HELD_OPENER],
 			["npm run test -- --isolated &", HELD_OPENER],
@@ -1490,7 +1491,7 @@ describe("lib/suite-background.js", () => {
 		it("re-issues a queued launch with the queued run's Bash timeout", () => {
 			expect(
 				readDenyReason("bash -c '$X timeout 590 npm run test -- --queue'"),
-			).toContain("timeout: 600000");
+			).toContain("timeout: 15000");
 		});
 
 		it("brings a backgrounded script to the foreground in the re-issue", () => {
@@ -1585,27 +1586,27 @@ describe("lib/suite-background.js", () => {
 
 	it("fences a re-issue spanning lines, with a fence its own backticks cannot close, and leaves a one-line re-issue inline (#6705)", () => {
 		expect(cutFixLine(readDenyReason("timeout 590 npm run \\\ntest"))).toBe(
-			"Run instead, in the foreground with the Bash tool's `timeout: 30000`:\n```\nnpm run \\\ntest\n```",
+			"Run instead, in the foreground with the Bash tool's `timeout: 15000`:\n```\nnpm run \\\ntest\n```",
 		);
 		const body = "```";
 		expect(
 			cutFixLine(readDenyReason(`${heredocWrite(body)}\nnpm run test &`)),
 		).toBe(
-			`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`:\n\`\`\`\`\n${heredocWrite(body)}\nnpm run test\n\`\`\`\``,
+			`Run instead, in the foreground with the Bash tool's \`timeout: 15000\`:\n\`\`\`\`\n${heredocWrite(body)}\nnpm run test\n\`\`\`\``,
 		);
 		for (const [command, fix] of [
 			["\ntimeout 590 npm run test", "\nnpm run test"],
 			['timeout 590 npm run test -- -t "a\rb"', 'npm run test -- -t "a\rb"'],
 		])
 			expect(cutFixLine(readDenyReason(command)), command).toBe(
-				`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`:\n\`\`\`\n${fix}\n\`\`\``,
+				`Run instead, in the foreground with the Bash tool's \`timeout: 15000\`:\n\`\`\`\n${fix}\n\`\`\``,
 			);
 		for (const command of [
 			"timeout 590 npm run test",
 			"timeout 590 npm run test\n",
 		])
 			expect(cutFixLine(readDenyReason(command)), command).toBe(
-				`Run instead, in the foreground with the Bash tool's \`timeout: 30000\`: ${command.replace(/^timeout 590 /, "")}`,
+				`Run instead, in the foreground with the Bash tool's \`timeout: 15000\`: ${command.replace(/^timeout 590 /, "")}`,
 			);
 	});
 
@@ -1932,7 +1933,7 @@ describe("its deliberate limits", () => {
 			const lines = reasonFor("npm run test &", "sub").split("\n");
 			expect(lines[0]).toBe(`${SNAPSHOT_OPENER}npm run test`);
 			expect(lines[1]).toMatch(
-				/^Past 30 s the run moves to the background; then wait inside the turn — /,
+				/^Past 15 s the run moves to the background; then wait inside the turn — /,
 			);
 			expect(lines[1]).toContain("`node scripts/in-flight-runs.js wait`");
 			expect(lines[1]).toContain("re-run on `CEILING`");
@@ -1946,7 +1947,7 @@ describe("its deliberate limits", () => {
 			(command, next) => {
 				const reason = reasonFor(command);
 				expect(reason.split("\n")[0]).toBe(`${SNAPSHOT_OPENER}npm run test`);
-				expect(reason).not.toContain("Past 30 s");
+				expect(reason).not.toContain("Past 15 s");
 				expect(reason).not.toContain("You are a subagent");
 				expect(reason).toContain(
 					`keep working on independent work; with none left, end the turn with NO tool call, or in a background job hold it on \`node scripts/in-flight-runs.js wait\` in the foreground with \`timeout: 600000\`${next}`,
@@ -1959,7 +1960,7 @@ describe("its deliberate limits", () => {
 			expect(reason.split("\n")[0]).toBe(
 				`${HELD_OPENER}npm run test -- --full=x`,
 			);
-			expect(reason).not.toContain("Past 30 s");
+			expect(reason).not.toContain("Past 15 s");
 			expect(reason).toContain("and notifies: then wait inside the turn — ");
 			expect(reason).toContain("since nothing wakes you to resume it. A ");
 		});

@@ -2,6 +2,7 @@
 
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
+const { loadPerCore } = require("./cpu-sample.js");
 const { killGroup } = require("./grouped-child.js");
 const { splitRunArgv } = require("./run-budgeted-argv.js");
 const { caught } = require("./caught.js");
@@ -17,11 +18,14 @@ const APPARATUS_EXIT = 125;
 const APPARATUS_PREFIX = "run-budgeted: ";
 const FORWARDED = /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"]);
 
-// measured 26.6-31.9 s at load 12-15, #5213
-const HOOK_SLOWEST_MS = 32_000;
+// measured 52 s, precommit-dispatch.js on a 302-path merge at load 7-8 on 8 cores, #7832
+const HOOK_SLOWEST_MS = 52_000;
 // guess, #5213
 const HOOK_LIMIT_FACTOR = 6;
 const HOOK_LIMIT_MS = HOOK_SLOWEST_MS * HOOK_LIMIT_FACTOR;
+// measured to fit up to load 42-56, #3913
+const GATED_COMMIT_TIMEOUT_MS = 600 * 1000;
+const HOOK_CEILING_MS = GATED_COMMIT_TIMEOUT_MS - HOOK_GRACE_MS;
 const SCRIPT = /\.(?:[cm]?js|sh)$/;
 const HOOK_STDERR_FD = 8;
 const PAUSE_FD = 3;
@@ -60,6 +64,15 @@ function dieBy(/** @type {NodeJS.Signals} */ signal) {
 function checkerOf(command, args) {
 	const script = args.find((a) => SCRIPT.test(a));
 	return script ? script.replace(/^\.\//, "") : command;
+}
+
+// #7832
+/** @param {number} baseMs @param {number} ratio */
+function hookLimitMs(baseMs, ratio) {
+	return Math.min(
+		baseMs * Math.max(ratio, 1),
+		Math.max(baseMs, HOOK_CEILING_MS),
+	);
 }
 
 /** @param {string[]} argv */
@@ -125,12 +138,19 @@ async function main(argv) {
 	});
 	pgid = child.pid;
 
-	const expire = () => {
+	let peakRatio = hook ? (loadPerCore() ?? 1) : 1;
+	const limitNow = () => {
+		if (!hook) return budgetMs;
+		peakRatio = Math.max(peakRatio, loadPerCore() ?? 1);
+		return hookLimitMs(budgetMs, peakRatio);
+	};
+	/** @param {number} limitMs */
+	const expire = (limitMs) => {
 		sent = "TERM";
 		if (hook)
 			writeFd(
 				hookStderr(),
-				`${hook}: ${checkerOf(command, args)} ran past its ${budgetMs / 1000} s limit, so it and every process it started are killed (#4187).\n`,
+				`${hook}: ${checkerOf(command, args)} ran past its ${+(limitMs / 1000).toFixed(1)} s limit${limitMs > budgetMs ? ` (${budgetMs / 1000} s, stretched for a load of ${peakRatio.toFixed(1)} per core)` : ""}, so it and every process it started are killed (#4187).\n`,
 			);
 		signalGroup("SIGTERM");
 		setTimeout(() => {
@@ -138,10 +158,17 @@ async function main(argv) {
 			signalGroup("SIGKILL");
 		}, killAfterMs);
 	};
-	/** @type {NodeJS.Timeout | undefined} */
-	let budget = setTimeout(expire, budgetMs);
-	let left = budgetMs;
+	let used = 0;
 	let since = performance.now();
+	/** @type {NodeJS.Timeout | undefined} */
+	let budget;
+	const check = () => {
+		const limitMs = limitNow();
+		const spent = used + (performance.now() - since);
+		if (spent < limitMs) budget = setTimeout(check, limitMs - spent);
+		else expire(limitMs);
+	};
+	budget = setTimeout(check, budgetMs);
 	const pausePipe = child.stdio[PAUSE_FD];
 	pausePipe?.on("error", noop);
 	pausePipe?.on("data", (/** @type {Buffer} */ bytes) => {
@@ -149,10 +176,10 @@ async function main(argv) {
 			if (byte === PAUSE && budget && !sent) {
 				clearTimeout(budget);
 				budget = undefined;
-				left -= performance.now() - since;
+				used += performance.now() - since;
 			} else if (byte === RESUME && !budget && !sent) {
 				since = performance.now();
-				budget = setTimeout(expire, Math.max(left, 0));
+				check();
 			}
 		}
 	});
@@ -230,6 +257,7 @@ if (require.main === module)
 	);
 
 module.exports = {
+	GATED_COMMIT_TIMEOUT_MS,
 	HOOK_GRACE_MS,
 	main,
 	RUN_BUDGETED: __filename,

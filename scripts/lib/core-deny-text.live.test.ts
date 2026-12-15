@@ -24,7 +24,7 @@ function liveCores(): string[] {
 			.map((r) => r.core),
 	);
 	for (const f of fs.readdirSync(SCRIPTS)) {
-		if (!/^guard-.*\.js$/.test(f)) continue;
+		if (!/^guard-.*\.(js|mts)$/.test(f)) continue;
 		const lib = decideModule(fs.readFileSync(path.join(SCRIPTS, f), "utf8"));
 		if (lib !== null) cores.add(path.basename(lib));
 	}

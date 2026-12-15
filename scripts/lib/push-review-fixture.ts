@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
-import { ledgerHead } from "./arbiter-testkit.ts";
+import { recordLedgerHead } from "./arbiter-testkit.ts";
 import { readShellConst } from "./const-testkit.ts";
 import { declareArea } from "./declare-area-testkit.ts";
 import { defineTemplate, mkScratchDir, trioTemplate } from "./git-fixture.ts";
@@ -93,11 +93,11 @@ export function reviewFixture() {
 		recordWrite,
 		commitUnwritten: (rel: string, sid: string) => {
 			commitFile(rel, code(PAST_FLOOR));
-			ledgerHead(f.shared, buildArbiterEnv(sid));
+			recordLedgerHead(f.shared, buildArbiterEnv(sid));
 		},
-		ledgerHead: (sid: string, tree = f.shared) =>
-			ledgerHead(tree, buildArbiterEnv(sid)),
-		marker: (body: string) =>
+		recordLedgerHead: (sid: string, tree = f.shared) =>
+			recordLedgerHead(tree, buildArbiterEnv(sid)),
+		writeMarker: (body: string) =>
 			fs.writeFileSync(path.join(markers(), `.codereview-pass-${ME}`), body),
 		declareArea,
 		declareRls: (tree = f.shared) =>

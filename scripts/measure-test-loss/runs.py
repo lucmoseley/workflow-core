@@ -9,6 +9,9 @@ sys.path.insert(
 )
 from fail_open import fail_open
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import corpus
+
 
 def pct(xs, p):
     if not xs:
@@ -45,12 +48,7 @@ def canary_of(markers):
     cfg = os.path.join(markers, "..", "..", "workflow-core.json")
     if not os.path.exists(cfg):
         return None
-    try:
-        with open(cfg) as f:
-            return json.load(f).get("testCanary")
-    except (OSError, ValueError) as e:
-        fail_open(e, f"unread {cfg}: canary runs kept")
-        return None
+    return corpus.config_commands(cfg, "canary runs kept").get("testCanary")
 
 
 canary = canary_of(d)

@@ -17,12 +17,12 @@ import {
 	gitAt,
 	INJECTOR,
 	ledgerFor,
-	ledgerHeadOf,
 	ME,
 	markersDir,
 	OTHER,
 	PARAGRAPH,
 	record,
+	recordLedgerHeadOf,
 	repo,
 	run,
 	spawnBackstop,
@@ -275,7 +275,7 @@ describe("attribution — the mantahostels#114 regression", () => {
 			write("scripts/mine.ts", `${BIG_CODE}\n`);
 			git("add", "scripts/mine.ts");
 			git("commit", "-qm", "inline-interpreter edit");
-			ledgerHeadOf(sid);
+			recordLedgerHeadOf(sid);
 		};
 
 		it("demands a review for code this session's own commit carries", () => {

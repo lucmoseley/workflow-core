@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -392,6 +392,24 @@ export function trioTemplate(options: TrioOptions = {}): BuildFn {
 		initGitRepo(path.join(root, "elsewhere"), hooks);
 		git(path.join(root, "shared"), ...worktreeArgs, path.join(root, "wt"));
 	};
+}
+
+const CUT_OVER_KEY = "branch.main.merge";
+const LANDING_REF = "refs/heads/landing";
+// https://git-scm.com/docs/git-config#_description
+const GIT_CONFIG_KEY_ABSENT = 5;
+
+export function setCutOver(dir: string, cutOver: boolean): void {
+	if (!cutOver) {
+		git(dir, "config", CUT_OVER_KEY, LANDING_REF);
+		return;
+	}
+	const r = spawnSync("git", ["config", "--unset-all", CUT_OVER_KEY], {
+		cwd: dir,
+		encoding: "utf8",
+	});
+	if (r.status !== 0 && r.status !== GIT_CONFIG_KEY_ABSENT)
+		throw new Error(`setCutOver: git config --unset-all failed: ${r.stderr}`);
 }
 
 export function cutWorktree(root: string, name = "s1"): string {

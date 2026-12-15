@@ -57,14 +57,6 @@ describe("claimByArbiter", () => {
 		).toEqual({ outcome: "held", warning: "neighbour" });
 	});
 
-	it("is not claimed where the arbiter outruns the timeout", () => {
-		const r = claimByArbiter("docs/x.md", {
-			claimCmd: stub("sleep 5"),
-			timeoutMs: 100,
-		});
-		expect(r.outcome).toBe("refused");
-	});
-
 	it("releases with the subject, then --generator, and says why on a refusal", () => {
 		expect(
 			releaseByArbiter("docs/x.md", {
@@ -92,6 +84,18 @@ describe("claimByArbiter", () => {
 			const r = claimByArbiter(file, { cwd: sb.repo });
 			expect(r.outcome).toBe("held");
 			expect(r.outcome === "held" && r.warning).toContain("claim-holder");
+		});
+
+		it("claims in this process, leaving its working directory where it was (#7967)", () => {
+			vi.stubEnv("CLAUDE_CODE_SESSION_ID", "claim-writer");
+			live(sb, "claim-writer");
+			const file = path.join(sb.repo, "docs/x.md");
+			const before = process.cwd();
+			expect(claimByArbiter(file, { cwd: sb.repo }).outcome).toBe("claimed");
+			expect(process.cwd()).toBe(before);
+			expect(
+				buildArbiterCli(sb).cli(["claim", file, "claim-holder"]).status,
+			).toBe(CLAIM_HELD_EXIT);
 		});
 	});
 });

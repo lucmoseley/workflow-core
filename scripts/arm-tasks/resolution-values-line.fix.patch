@@ -38,11 +38,11 @@ index 3c6bbbcf5960a5069eee0e8202a652ca8d8ea6d9..5fe05abe269bd8a8c6b04b156a7feec5
  	)
  		io.fail(
  			'the comment names a commit sha but has no **Door:** line reading two-way or one-way — "**Door:** two-way — <what undoing it takes>", or "**Door:** one-way — <which entry on the one-way list in docs/agents/issue-tracker.md>; <what undoing it takes, or that it cannot be undone>". Only a --reason "not planned" close is exempt. Nothing written.',
-diff --git a/scripts/resolve-ticket.test.ts b/scripts/resolve-ticket.test.ts
-index 19fbb884cd1e17704b05345b5b343a9846ac0809..365e823d179d793b857e9a04262358dcf64b3952 100644
---- a/scripts/resolve-ticket.test.ts
-+++ b/scripts/resolve-ticket.test.ts
-@@ -469,6 +469,10 @@ describe("refusals, all before any write", () => {
+diff --git a/scripts/resolve-ticket-refusals.test.ts b/scripts/resolve-ticket-refusals.test.ts
+index 0bdccb28fd23d4cf84052b83ac22e73bb5cf86df..e8408794383b2b3a97539b7b2408d1ac34ea9cb3 100644
+--- a/scripts/resolve-ticket-refusals.test.ts
++++ b/scripts/resolve-ticket-refusals.test.ts
+@@ -331,6 +331,10 @@ describe("refusals, all before any write", () => {
  	it.each([
  		["no Door line", ""],
  		["a Door line with neither label", "**Door:** probably fine.\n"],

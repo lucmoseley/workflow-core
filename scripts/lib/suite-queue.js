@@ -898,22 +898,19 @@ function weightPeakMb(weight) {
 /**
  * @param {string} file
  * @param {Parameters<typeof queueAdmit>[1] & Parameters<typeof readPeerClimbMb>[1] & { clock?: () => number, placed?: boolean }} [options]
- * @returns {{ admit: () => Admission, climbMb: () => number, sessionCap: () => SessionCapHold | null, onClimbHeld: (climbMb: number) => void, onPeerHeld: (secs: number) => void, onSessionCapHeld: (secs: number) => void, onMemoryRung: (rungMb: number) => void, polledHold: () => WaitHold } & Required<HoldListeners>}
+ * @returns {{ admit: () => Admission, climbMb: () => number, sessionCap: () => SessionCapHold | null, onClimbHeld: (climbMb: number) => void, onHeldS: (heldS: NonNullable<WaitHold["heldS"]>) => void, onMemoryRung: (rungMb: number) => void, polledHold: () => WaitHold } & Required<HoldListeners>}
  */
 function queueStamps(file, options = {}) {
 	let climbHeldMb = 0;
-	let peerS = 0;
-	let sessionCapS = 0;
+	/** @type {NonNullable<WaitHold["heldS"]>} */
+	let heldS = {};
 	let capped = false;
 	return {
 		onClimbHeld: (climbMb) => {
 			climbHeldMb = climbMb;
 		},
-		onPeerHeld: (secs) => {
-			peerS = secs;
-		},
-		onSessionCapHeld: (secs) => {
-			sessionCapS = secs;
+		onHeldS: (secs) => {
+			heldS = secs;
 		},
 		sessionCap: () => {
 			if (!file || options.placed !== true) return null;
@@ -933,8 +930,9 @@ function queueStamps(file, options = {}) {
 			stampMarker(file, { memoryRungMb: rungMb }, options),
 		polledHold: () => ({
 			...(climbHeldMb > 0 ? { climbMb: climbHeldMb } : {}),
-			...(peerS > 0 ? { peerS } : {}),
-			...(sessionCapS > 0 ? { sessionCapS } : {}),
+			...(heldS.peer ? { peerS: heldS.peer } : {}),
+			...(heldS["session-cap"] ? { sessionCapS: heldS["session-cap"] } : {}),
+			...(Object.keys(heldS).length > 0 ? { heldS } : {}),
 		}),
 		admit: () => queueAdmit(file, options),
 		...buildHoldListeners(
@@ -1634,6 +1632,7 @@ module.exports = {
 	readTestsHeldOnWindows,
 	readTestsHeldOnMemory,
 	readQueuesClimbMb,
+	readPeerClimbMb,
 	readLivePrecommits,
 	isBiomeWrapperLine,
 	queuedRunnerPeakMb,

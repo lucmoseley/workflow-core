@@ -180,13 +180,13 @@ describe("a one-shot where the repo's `test` script is the wrapper (#6920)", () 
 			"Re-send as:   npm run test -- scripts/foo.test.ts",
 		);
 		expect(reason).toContain("`rule:vitest-wrapper`");
-		expect(reason).toContain("`timeout: 30000`");
+		expect(reason).toContain("`timeout: 15000`");
 		expect(reason).toContain("`WFC_VITEST_BARE=1`");
 	});
 
 	it("is the whole refusal: why, the command, its re-send and the escape", () => {
 		expect(wrapped('npx vitest run a.test.ts -t "some name"')).toEqual({
-			deny: 'A bare vitest one-shot is refused where this repo\'s npm `test` script runs `scripts/run-vitest.js` (`rule:vitest-wrapper`, #6920): it skips the wrapper\'s stall watchdog and its launch snapshot, so it holds the session for as long as it runs. Re-send it through the `test` script, in the foreground with `timeout: 30000`:\n\nThis command: npx vitest run a.test.ts -t "…"\nRe-send as:   npm run test -- a.test.ts -t "…"\n\nNeed vitest itself, as when debugging the wrapper? Prefix the command with `WFC_VITEST_BARE=1`.',
+			deny: 'A bare vitest one-shot is refused where this repo\'s npm `test` script runs `scripts/run-vitest.js` (`rule:vitest-wrapper`, #6920): it skips the wrapper\'s stall watchdog and its launch snapshot, so it holds the session for as long as it runs. Re-send it through the `test` script, in the foreground with `timeout: 15000`:\n\nThis command: npx vitest run a.test.ts -t "…"\nRe-send as:   npm run test -- a.test.ts -t "…"\n\nNeed vitest itself, as when debugging the wrapper? Prefix the command with `WFC_VITEST_BARE=1`.',
 		});
 	});
 

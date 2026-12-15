@@ -151,3 +151,11 @@ def test_a_tsc_flag_past_the_command_separator_is_the_wrapped_commands_own():
 )
 def test_a_test_runs_by_its_program_word_not_a_substring_of_it(cmd, kind):
     assert blocked.test_kind(cmd) == kind
+
+
+# #7965
+def test_a_call_of_the_adopters_own_test_command_is_a_test_call():
+    own = ["bash", "test/all.sh"]
+    assert blocked.test_kind("bash test/all.sh 2>&1 | tail -5", own) == "bare"
+    assert blocked.test_kind("bash test/all.sh", None) is None
+    assert blocked.test_kind("bash test/other.sh", own) is None

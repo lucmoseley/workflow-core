@@ -18,6 +18,11 @@ const { readConfig } = require("./workflow-core-config.js");
 const { WORKTREES } = require("./worktree-dirs.js");
 const { withMergeParents } = require("./merge-heads.js");
 const { SUITE_NOT_RUN_EXIT } = require("./suite-output.js");
+const { pidLock } = require("./pid-lock.js");
+const { commitSha } = require("./commit-sha.js");
+const { sweepDeadAsides } = require("./atomic-write.js");
+const { dataOrNull, readText } = require("./file-read.js");
+const { escapeRe } = require("./regex-group.mts");
 
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
 
@@ -145,6 +150,10 @@ function unlinkArtefacts(dir, worktreeFs = fs) {
 		});
 }
 
+const ISOLATED_NAME = new RegExp(
+	`^${escapeRe(ISOLATED_PREFIX)}(\\d+)(?:-\\d+)?$`,
+);
+
 /**
  * @param {string} root
  * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, alive?: (pid: number) => boolean }} options
@@ -174,15 +183,26 @@ function sweepIsolated(
 	}
 	/** @type {string[]} */
 	const removed = [];
-	for (const name of entries) {
-		if (!name.startsWith(ISOLATED_PREFIX)) continue;
-		const pid = Number(name.slice(ISOLATED_PREFIX.length));
+	const stems = new Set(
+		entries.map((name) =>
+			name.endsWith(LOCK_SUFFIX) ? name.slice(0, -LOCK_SUFFIX.length) : name,
+		),
+	);
+	for (const name of stems) {
+		const pid = Number(ISOLATED_NAME.exec(name)?.[1]);
 		if (!Number.isInteger(pid) || pid <= 0) continue;
 		// lucmoseley/mantahostels#2034
 		if (pid !== process.pid && alive(pid)) continue;
-		removeIsolated(root, path.join(base, name), { execFn, worktreeFs, err });
-		removed.push(name);
+		const dir = path.join(base, name);
+		const lock = `${dir}${LOCK_SUFFIX}`;
+		if (slotLock(lock).holder() !== null) continue;
+		if (entries.includes(name)) {
+			removeIsolated(root, dir, { execFn, worktreeFs, err });
+			removed.push(name);
+		}
+		ignoreFailure(() => fs.rmSync(lock, { force: true }));
 	}
+	sweepDeadAsides(base, alive);
 	pruneWorktreeRegistrations(root, { execFn, err });
 	return removed;
 }
@@ -206,43 +226,63 @@ function pruneWorktreeRegistrations(root, { execFn, err }) {
 	}
 }
 
+/** @typedef {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, tree?: string, head?: string }} CreateOptions */
+
 /**
+ * #7973
+ *
  * @param {string} root
- * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, pid?: number, err?: { write: (s: string) => unknown }, tree?: string }} options
+ * @param {CreateOptions & { pid?: number }} options
  * @returns {{ dir: string, error: null }|{ dir: null, error: string }}
  */
-function createIsolated(
-	root,
-	{
-		execFn = execGitFn,
-		worktreeFs = fs,
-		pid = process.pid,
-		err = process.stderr,
-		tree,
-	},
-) {
-	const dir = path.join(root, WORKTREES, `${ISOLATED_PREFIX}${String(pid)}`);
-	/** @type {(args: string[], cwd: string) => void} */
-	const run = (args, cwd) => {
+function createIsolated(root, { pid = process.pid, ...options }) {
+	return createAt(
+		root,
+		path.join(root, WORKTREES, `${ISOLATED_PREFIX}${String(pid)}`),
+		options,
+	);
+}
+
+/**
+ * @param {ExecFn} execFn
+ * @returns {(args: string[], cwd: string) => string}
+ */
+const gitRunner = (execFn) => (args, cwd) =>
+	String(
 		execFn(
 			gitBinary(),
 			args,
 			gitSpawnOptions(buildIsolatedGitOptions(cwd, "pipe"), args),
-		);
-	};
+		),
+	);
+
+/**
+ * @param {string} root
+ * @param {string} dir
+ * @param {CreateOptions} options
+ * @returns {{ dir: string, error: null }|{ dir: null, error: string }}
+ */
+function createAt(
+	root,
+	dir,
+	{
+		execFn = execGitFn,
+		worktreeFs = fs,
+		err = process.stderr,
+		tree,
+		head = "HEAD",
+	},
+) {
+	const run = gitRunner(execFn);
 	try {
 		worktreeFs.mkdirSync(path.dirname(dir), { recursive: true });
 		/** @type {string[]} */
-		let add = ["--detach", dir, "HEAD"];
-		if (tree !== undefined) {
-			const born = orFallback(() => {
-				run(["rev-parse", "--verify", "-q", "HEAD"], root);
-				return true;
-			}, false);
-			add = born
-				? ["--detach", "--no-checkout", dir, "HEAD"]
-				: ["--orphan", dir];
-		}
+		let add = ["--detach", dir, head];
+		if (tree !== undefined)
+			add =
+				commitSha(root, head, execFn) === null
+					? ["--orphan", dir]
+					: ["--detach", "--no-checkout", dir, head];
 		run(["worktree", "add", ...add], root);
 	} catch (error) {
 		return {
@@ -266,6 +306,105 @@ function createIsolated(
 		return { dir: null, error: linkFault };
 	}
 	return { dir, error: null };
+}
+
+const LOCK_SUFFIX = ".lock";
+
+const KEPT_HOLDER = "run-vitest.js";
+
+// guess, #7967
+const KEPT_SLOTS = 2;
+
+/** @param {string} lock */
+const slotLock = (lock) => pidLock(lock, KEPT_HOLDER);
+
+const MID_OPERATION = [
+	"MERGE_HEAD",
+	"CHERRY_PICK_HEAD",
+	"REVERT_HEAD",
+	"BISECT_LOG",
+	"rebase-merge",
+	"rebase-apply",
+	path.join("info", "sparse-checkout"),
+];
+
+/**
+ * @param {string} dir
+ * @returns {string|null}
+ */
+function leftGitState(dir) {
+	const link = readText(path.join(dir, ".git"));
+	const gitDir = /^gitdir: (.+)$/m.exec(dataOrNull(link) ?? "")?.[1];
+	if (gitDir === undefined) return `${dir}/.git names no git directory`;
+	const left = MID_OPERATION.find((name) =>
+		fs.existsSync(path.resolve(dir, gitDir, name)),
+	);
+	return left === undefined ? null : `${dir} carries git's ${left}`;
+}
+
+/**
+ * @param {string} root
+ * @param {string} dir
+ * @param {{ tree: string, head: string }} at
+ * @param {{ execFn: ExecFn, worktreeFs: WorktreeFs }} by
+ * @returns {string|null}
+ */
+function moveKept(root, dir, { tree, head }, { execFn, worktreeFs }) {
+	const run = gitRunner(execFn);
+	try {
+		unlinkArtefacts(dir, worktreeFs);
+		run(["clean", "-ffdxq"], dir);
+		run(["checkout-index", "-a", "-f", "-u"], dir);
+		run(["read-tree", "-u", "--reset", tree], dir);
+		const sha = commitSha(root, head, execFn);
+		if (sha !== null) run(["update-ref", "--no-deref", "HEAD", sha], dir);
+	} catch (error) {
+		return `could not move ${dir} to ${tree}: ${error}`;
+	}
+	return linkArtefacts(root, dir, worktreeFs);
+}
+
+/**
+ * @param {string} root
+ * @param {{ owner: number, tree: string, head?: string, execFn?: ExecFn, worktreeFs?: WorktreeFs,
+ *   err?: { write: (s: string) => unknown } }} options
+ * @returns {{ dir: string, release: () => void }|null}
+ */
+function openKept(
+	root,
+	{
+		owner,
+		tree,
+		head = "HEAD",
+		execFn = execGitFn,
+		worktreeFs = fs,
+		err = process.stderr,
+	},
+) {
+	const base = path.join(root, WORKTREES);
+	worktreeFs.mkdirSync(base, { recursive: true });
+	for (let slot = 0; slot < KEPT_SLOTS; slot++) {
+		const dir = path.join(
+			base,
+			`${ISOLATED_PREFIX}${String(owner)}-${String(slot)}`,
+		);
+		const lock = slotLock(`${dir}${LOCK_SUFFIX}`);
+		if (!lock.acquire()) continue;
+		const release = () => lock.release();
+		if (worktreeFs.existsSync(dir)) {
+			const fault =
+				leftGitState(dir) ??
+				moveKept(root, dir, { tree, head }, { execFn, worktreeFs });
+			if (fault === null) return { dir, release };
+			err.write(`isolated worktree: ${fault} — building it afresh.\n`);
+			removeIsolated(root, dir, { execFn, worktreeFs, err });
+		}
+		const made = createAt(root, dir, { execFn, worktreeFs, err, tree, head });
+		if (made.dir !== null) return { dir, release };
+		err.write(`isolated worktree: ${made.error}\n`);
+		release();
+	}
+	return null;
 }
 
 /**
@@ -386,6 +525,7 @@ if (require.main === module) {
 
 module.exports = {
 	createIsolated,
+	openKept,
 	linkArtefacts,
 	linkedIgnorePatterns,
 	removeIsolated,

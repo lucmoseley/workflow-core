@@ -21,7 +21,7 @@ import { runInProcess } from "./run-in-process.js";
 landerSandbox({ coreHost: true });
 
 describe("the adapters", () => {
-	it("regenerates an adopter's read-edges with its resolved core's generator, WFC_PLUGIN_ROOT unset, dropping no member (#5309)", () => {
+	it("regenerates an adopter's read-edges with its resolved core's generator, WFC_PLUGIN_ROOT unset, dropping no member (#5309), relaying its cost line to the lander's log (#7929)", () => {
 		vi.stubEnv("WFC_PLUGIN_ROOT", undefined);
 		const edges = "docs/test-read-edges.json";
 		const generator = path.resolve(__dirname, "../generate-test-read-edges.js");
@@ -50,13 +50,26 @@ describe("the adapters", () => {
 		const b = pushRendered("b");
 		const g = stubGatedGit();
 		g.refs();
-
-		const r = g.mergeMembers(seed, [
-			{ name: "a", sha: a, pushedAt: 1 },
-			{ name: "b", sha: b, pushedAt: 2 },
-		]).result;
+		const said = vi.spyOn(fs, "writeSync");
+		let relayed = "";
+		const merge = () => {
+			try {
+				return g.mergeMembers(seed, [
+					{ name: "a", sha: a, pushedAt: 1 },
+					{ name: "b", sha: b, pushedAt: 2 },
+				]).result;
+			} finally {
+				relayed = said.mock.calls
+					.filter(([fd]) => fd === 2)
+					.map(([, text]) => String(text))
+					.join("");
+				said.mockRestore();
+			}
+		};
+		const r = merge();
 
 		expect(r.kind).toBe("merged");
+		expect(relayed).toContain("lexed/read");
 		const sha = r.kind === "merged" ? r.sha : "";
 		git(work, "checkout", "-q", "--detach", sha);
 		const landed = fs.readFileSync(path.join(work, edges), "utf8");

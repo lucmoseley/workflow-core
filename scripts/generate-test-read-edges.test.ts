@@ -6,6 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
+import { noop } from "./lib/noop.js";
+import { buildCostLine, isCostOver, render } from "./lib/read-edges-render.js";
 import { gitIn, writeIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -57,6 +59,38 @@ describe("generate-test-read-edges.js", () => {
 
 	it("reports the counts it rendered, so a silent empty render is visible", () => {
 		expect(run()).toMatch(/1 file\(s\) read by 1 of 2 test file\(s\)/);
+	});
+
+	it("prints a cold render's lexed/read ratio under the threshold, unwarned, and a warm one's as unmeasured (#7929)", () => {
+		const cold = run();
+		expect(cold).toMatch(
+			/lexed\/read \d+\.\d\d \(\d+ characters lexed of \d+ read\)\n/,
+		);
+		expect(cold).not.toContain("warning");
+		expect(run()).toContain("lexed/read unmeasured");
+	});
+
+	it("names the threshold once a cold ratio passes it, and never judges a warm one (#7929)", () => {
+		const over = {
+			lexed: 300,
+			read: 100,
+			derived: 2,
+			tests: 2,
+		};
+		expect(isCostOver(over)).toBe(true);
+		expect(buildCostLine(over)).toContain("above 1.2");
+		expect(isCostOver({ ...over, derived: 1 })).toBe(false);
+	});
+
+	it("keeps a render's derive cache in the directory it is given, so a cold render leaves the shared one alone (#7929)", () => {
+		const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "edges-cache-"));
+		try {
+			const { cost } = render(dir, { cacheDir, say: noop });
+			expect(cost.read).toBeGreaterThan(0);
+			expect(fs.readdirSync(cacheDir)).toHaveLength(1);
+		} finally {
+			fs.rmSync(cacheDir, { recursive: true, force: true });
+		}
 	});
 
 	it("defaults --root to the git top-level of its cwd from a subdirectory, though CLAUDE_PROJECT_DIR names another repo (#6141, #6260) — the pair of 'writes the manifest, listing the anchored reader'", () => {

@@ -8,19 +8,19 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { buildListedRow } from "./lib/agents-stop-fake.ts";
 import {
 	buildArbiterCli,
+	buildSeededRepo,
+	buildSeedRepoFn,
 	commitAll,
 	core,
 	fakeGh,
 	freshSandbox,
-	ghCallCount,
 	gitRepo,
 	live,
 	proc,
+	readGhCallCount,
 	readLockedPaths,
 	registerSession,
 	SCRIPT,
-	seededRepo,
-	seededRepoBuild,
 	store,
 	writeOracle,
 } from "./lib/arbiter-testkit.ts";
@@ -63,7 +63,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		},
 	});
 	const sliceOne = defineKeyedTemplate(({ cites }: { cites: string }) =>
-		seededRepoBuild(
+		buildSeedRepoFn(
 			{ "docs/b.md": "slice one\n" },
 			{ message: `Do slice one (${cites})` },
 		),
@@ -174,7 +174,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		const r = release();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/Released the claim on #645/);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("releases a unit no commit of this session cites, as a bundle's unstarted member, reading nothing", () => {
@@ -183,7 +183,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		const r = release();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/Released the claim on #645/);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("releases a unit only another repo's issue of that number cites as started", () => {
@@ -191,7 +191,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		fakeGh(sb, { [At]: buildUnit() });
 		const r = release();
 		expect(r.status).toBe(0);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("fails open where the issue will not read, saying the check went unrun", () => {
@@ -213,7 +213,7 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		expect(r.stdout).toContain("Moved the claim on #645 to session copy.");
 		expect(out(["issue-claims"])).toMatch(/^#645\tcopy/m);
 		expect(out(["issue-claims"])).not.toMatch(/alice/);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("refuses to move a started unit's claim to a session not running, keeping it", () => {
@@ -1357,7 +1357,7 @@ describe("releasing a region the rest of the file's dirt no longer pins (mantaho
 	const release = (subject: string, ...flags: string[]) =>
 		cli(["release", ...flags, subject], { CLAUDE_CODE_SESSION_ID: "alice" });
 
-	const committed = seededRepo({
+	const committed = buildSeededRepo({
 		[docMap]: doc("B196 as committed.", "B197 as committed."),
 	});
 
@@ -1407,7 +1407,10 @@ describe("release-committed — the claim goes back when the commit lands (manta
 		return other;
 	};
 
-	const committed = seededRepo({ [docMap]: "# doc map\n", [sidecar]: "{}\n" });
+	const committed = buildSeededRepo({
+		[docMap]: "# doc map\n",
+		[sidecar]: "{}\n",
+	});
 
 	beforeEach(() => {
 		committed.instantiate(sb.repo);
@@ -1653,7 +1656,7 @@ describe("releasing once the holder's own hunks have landed (#2148)", () => {
 	const release = (...args: string[]) =>
 		cli(["release", ...args, notes], { CLAUDE_CODE_SESSION_ID: "alice" });
 
-	const committed = seededRepo({ [notes]: seed });
+	const committed = buildSeededRepo({ [notes]: seed });
 
 	beforeEach(() => {
 		committed.instantiate(sb.repo);

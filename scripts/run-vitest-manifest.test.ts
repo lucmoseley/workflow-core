@@ -10,7 +10,7 @@ import {
 	live as liveSession,
 } from "./lib/arbiter-testkit.ts";
 import { mkScratchDir } from "./lib/git-fixture.ts";
-import { freshenManifest, renderDrift } from "./lib/manifest-freshen.js";
+import { freshenSnapshotTree, renderDrift } from "./lib/manifest-freshen.js";
 import { dirs, isolateEach } from "./lib/run-vitest-testkit.ts";
 import type { ClaimResult } from "./lib/script-claim.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
@@ -41,8 +41,8 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 		const out: string[] = [];
 		const err: string[] = [];
 		const claimed: unknown[][] = [];
-		freshenManifest(() => rendered, {
-			...at,
+		freshenSnapshotTree(at.root, at.home, {
+			render: () => rendered,
 			session: "me",
 			claimFn: (...args: unknown[]) => {
 				claimed.push(args);
@@ -126,9 +126,8 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 			).toBe(0);
 
 			const err: string[] = [];
-			freshenManifest(() => rendered, {
-				root,
-				home: sb.repo,
+			freshenSnapshotTree(root, sb.repo, {
+				render: () => rendered,
 				session: "edges-writer",
 				out: { write: () => true },
 				err: { write: (t: string) => err.push(t) },

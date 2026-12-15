@@ -255,11 +255,13 @@ function prune(dir, keep) {
 /**
  * @param {string} root
  * @param {{ tracked: Set<string>, read: (p: string) => string,
- *   filterOf: ListFilter, say: (line: string) => void }} ports
+ *   filterOf: ListFilter, say: (line: string) => void, dir?: string | null | undefined }} ports
  * @returns {{ cache: import("./test-read-edges.js").DeriveCache, save: () => void }}
  */
-function openDeriveCache(root, { tracked, read, filterOf, say }) {
-	const dir = cacheDir(root);
+function openDeriveCache(
+	root,
+	{ tracked, read, filterOf, say, dir = cacheDir(root) },
+) {
 	const file = dir && path.join(dir, `${codeVersion()}.json`);
 	/** @type {ReturnType<typeof load>} */
 	const loaded = file

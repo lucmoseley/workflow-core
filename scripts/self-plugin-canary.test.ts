@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFailOpenLog } from "./guard-log-fixture.ts";
-import { sweptMarkers } from "./lib/arbiter-testkit.ts";
+import { sweepMarkers } from "./lib/arbiter-testkit.ts";
 import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -157,6 +157,100 @@ describe("a session the self-plugin did not load", () => {
 
 	it("is refused in a cloud session too: no CLAUDE_CODE_REMOTE exemption", () => {
 		expectRefused(call(buildBash(SID), { CLAUDE_CODE_REMOTE: "true" }));
+	});
+});
+
+describe("a session whose marker writer timed out at start (#7880)", () => {
+	const writerCommand = "self-plugin/../scripts/write-self-plugin-marker.sh";
+
+	const writerAttachmentLine = (attachment: object = {}) =>
+		JSON.stringify({
+			type: "attachment",
+			attachment: {
+				type: "hook_cancelled",
+				hookName: "SessionStart:startup",
+				hookEvent: "SessionStart",
+				command: writerCommand,
+				durationMs: 11_856,
+				timedOut: true,
+				timeoutMs: 10_000,
+				...attachment,
+			},
+		});
+
+	function transcriptOf(...lines: string[]) {
+		const file = path.join(base, "transcript.jsonl");
+		fs.writeFileSync(file, `${lines.join("\n")}\n`);
+		return file;
+	}
+
+	const withTranscript = (transcript: string) =>
+		call(buildBash(SID, { transcript_path: transcript }));
+
+	it("is refused naming the timeout and the restart, with no setup line", () => {
+		const r = withTranscript(
+			transcriptOf(
+				'{"type":"user"}',
+				"{torn write-self-plugin-marker.sh",
+				'{"attachment":"write-self-plugin-marker.sh"}',
+				"5",
+				writerAttachmentLine(),
+			),
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toMatch(
+			/^Refused: the wfc-self self-plugin loaded in this session, but its start hooks timed out/,
+		);
+		expect(r.stderr).toContain("cancelled at 11856 ms against its 10000 ms");
+		expect(r.stderr).toContain("Restart the session");
+		expect(r.stderr).toContain("relaunches it");
+		expect(r.stderr).not.toContain("claude plugin marketplace add");
+		expect(r.stderr).not.toContain("did not load");
+	});
+
+	it.each([
+		[
+			"another hook was cancelled",
+			writerAttachmentLine({ command: "other-hook.sh" }),
+		],
+		[
+			"the writer was cancelled at another event",
+			writerAttachmentLine({ hookEvent: "PreToolUse" }),
+		],
+		["the writer only ran", writerAttachmentLine({ type: "hook_success" })],
+		["the writer's line is torn", "{write-self-plugin-marker.sh"],
+		[
+			"the writer's attachment is not an object",
+			'{"attachment":"write-self-plugin-marker.sh"}',
+		],
+	])("keeps the did-not-load refusal where %s", (_, line) => {
+		const r = withTranscript(transcriptOf(line));
+		expectRefused(r);
+		expect(r.stderr).not.toContain("timed out");
+	});
+
+	it.each([
+		["names no transcript", buildBash(SID)],
+		[
+			"names a transcript that does not exist",
+			buildBash(SID, { transcript_path: "/nonexistent/t.jsonl" }),
+		],
+	])("keeps the did-not-load refusal where the input %s", (_, payload) => {
+		expectRefused(call(payload));
+	});
+
+	it.skipIf(AS_ROOT)(
+		"keeps the did-not-load refusal where the transcript is unreadable",
+		() => {
+			const file = transcriptOf(writerAttachmentLine());
+			fs.chmodSync(file, 0o000);
+			expectRefused(withTranscript(file));
+		},
+	);
+
+	it("is allowed where the marker exists, whatever the transcript holds", () => {
+		startSession("startup");
+		expect(withTranscript(transcriptOf(writerAttachmentLine())).status).toBe(0);
 	});
 });
 
@@ -440,7 +534,7 @@ describe("the marker", () => {
 			`.self-plugin-loaded-${SID}`,
 			".self-plugin-loaded-running",
 		];
-		expect(sweptMarkers(markers)).toEqual([markers[0]]);
+		expect(sweepMarkers(markers)).toEqual([markers[0]]);
 	});
 });
 

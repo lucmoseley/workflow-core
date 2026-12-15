@@ -12,19 +12,19 @@ import {
 import { buildListedRow, buildUnrecordedRow } from "./lib/agents-stop-fake.ts";
 import {
 	buildArbiterCli,
+	buildSeededRepo,
 	commitAll,
 	fakeGh,
 	freshSandbox,
-	ghCallCount,
 	gitRepo,
 	live,
 	readBreakAt,
+	readGhCallCount,
 	readLockAt,
 	readLockedPaths,
 	registerSession,
 	removeSandbox,
 	SCRIPT,
-	seededRepo,
 	store,
 	writeOracle,
 } from "./lib/arbiter-testkit.ts";
@@ -93,7 +93,7 @@ describe("the sandbox's isolation from the machine (mantahostels#1902)", () => {
 	it("still lets fakeGh take the gh seam from the default", () => {
 		const stub = fakeGh(sb, CLOSED);
 		expect(process.env.WFC_GH).toBe(stub);
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	const refusalOf = (bin: string, stubVar: string) =>
@@ -163,7 +163,7 @@ describe("the sandbox's isolation from the machine (mantahostels#1902)", () => {
 		const r = spawnSync("gh", ["--version"], { encoding: "utf8" });
 		expect(r.status).toBe(1);
 		expect(r.stdout).toBe("");
-		expect(ghCallCount(sb)).toBe(0);
+		expect(readGhCallCount(sb)).toBe(0);
 	});
 
 	it("stubs claude at WFC_CLAUDE_BIN alone, never on PATH", () => {
@@ -1020,7 +1020,7 @@ describe("writes — an unreadable ledger is not an empty one", () => {
 		expect(fs.readFileSync(store.errorLog(), "utf8")).toContain("writes alice");
 	});
 
-	const committedB = seededRepo({ "docs/b.md": "committed\n" });
+	const committedB = buildSeededRepo({ "docs/b.md": "committed\n" });
 	const commitAsAlice = () => {
 		committedB.instantiate(sb.repo);
 		const head = execFileSync("git", ["rev-parse", "HEAD"], {
@@ -1923,7 +1923,7 @@ describe("release — the oracle read it pays for (mantahostels#317)", () => {
 			? fs.readFileSync(calls(), "utf8").split("\n").filter(Boolean).length
 			: 0;
 
-	const committed = seededRepo({ [rel]: "alice's work\n" });
+	const committed = buildSeededRepo({ [rel]: "alice's work\n" });
 
 	beforeEach(() => {
 		committed.instantiate(sb.repo);
@@ -2021,7 +2021,10 @@ describe("the Bash-only writer, end to end — refresh scans, check reports (man
 
 describe("one session in two worktrees — each tree's records its own (#7367)", () => {
 	const rel = "scripts/evidence-audit.py";
-	const twoTrees = seededRepo({ [rel]: "seeded\n" }, { worktrees: ["a", "b"] });
+	const twoTrees = buildSeededRepo(
+		{ [rel]: "seeded\n" },
+		{ worktrees: ["a", "b"] },
+	);
 	let treeA = "";
 	let treeB = "";
 

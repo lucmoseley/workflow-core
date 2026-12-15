@@ -60,19 +60,24 @@ const anchored = defineTemplate({
 });
 
 let dir: string;
+let config: string;
 
 beforeEach(() => {
 	dir = mkScratchDir("instr-surface-cost-");
+	config = mkScratchDir("instr-surface-cost-config-");
 });
 
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+	fs.rmSync(dir, { recursive: true, force: true });
+	fs.rmSync(config, { recursive: true, force: true });
+});
 
 const commitAndMeasure = (rel: string, body: string) => {
 	writeIn(dir, rel, body);
 	gitIn(dir, "commit", "-qam", "change");
 	return callCost(SCRIPT, ["--touched-by", "HEAD"], {
 		cwd: dir,
-		env: ENV,
+		env: { ...ENV, CLAUDE_CONFIG_DIR: config },
 		allowStderr: true,
 	});
 };

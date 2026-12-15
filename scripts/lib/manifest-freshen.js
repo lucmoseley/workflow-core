@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { claimByArbiter } = require("./script-claim.js");
+const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, orFallback } = require("./caught.js");
 const { dataOrNull, readText } = require("./file-read.js");
 const { loadedSources } = require("./loaded-graph.js");
@@ -13,9 +14,6 @@ const {
 	buildRefreshHint,
 	render: renderReadEdges,
 } = require("./read-edges-render.js");
-
-// guess, #1860
-const CLAIM_TIMEOUT_MS = 5000;
 
 // #5579
 /**
@@ -63,7 +61,7 @@ const driftClause = (drift) =>
  * @type {ClaimFn}
  */
 function claimWithArbiter(file, session, cwd) {
-	return claimByArbiter(file, { session, cwd, timeoutMs: CLAIM_TIMEOUT_MS });
+	return claimByArbiter(file, { session, cwd });
 }
 
 /**
@@ -84,7 +82,7 @@ function writeShared(home, text, { given, session, claimFn, err }) {
 	if (claim.outcome === "refused") return claim.why;
 	if (claim.warning) err.write(`${claim.warning}\n`);
 	try {
-		fs.writeFileSync(file, text);
+		writeFileAtomic(file, text);
 		return null;
 	} catch (error) {
 		return caught(error).message;
@@ -107,21 +105,22 @@ function renderFreshEdges(dir, home, { sessionId, ledger = arbiterStore }) {
 }
 
 /**
- * @param {() => Record<string, string[]>} render
- * @param {{ root: string, home: string, session: string|null, claimFn?: ClaimFn,
- *   snapshot?: RenderSnapshot,
- *   out: { write: (s: string) => unknown }, err: { write: (s: string) => unknown } }} at
+ * @typedef {{ given: string|null, text: string }} Rewrite
+ * @typedef {{ write: (s: string) => unknown }} Writer
  */
-function freshenManifest(
-	render,
-	{ root, home, session, claimFn = claimWithArbiter, snapshot, out, err },
-) {
+
+/**
+ * @param {() => Record<string, string[]>} render
+ * @param {{ root: string, home: string, snapshot?: RenderSnapshot, err: Writer }} at
+ * @returns {{ edges: null, rewrite: null } | { edges: Record<string, string[]>, rewrite: Rewrite|null }}
+ */
+function rewriteManifest(render, { root, home, snapshot, err }) {
 	const drift = renderDrift(root, home, snapshot);
 	if (drift) {
 		err.write(
 			`${EDGES_FILE} left alone: ${driftClause(drift)}, so its render is not that tree's. ${buildRefreshHint()} (#5579).\n`,
 		);
-		return;
+		return { edges: null, rewrite: null };
 	}
 	let rendered;
 	try {
@@ -130,7 +129,7 @@ function freshenManifest(
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (the tree would not render: ${caught(error).message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return;
+		return { edges: null, rewrite: null };
 	}
 	const text = buildManifestText(rendered);
 	const ours = readText(path.join(root, EDGES_FILE));
@@ -138,23 +137,32 @@ function freshenManifest(
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (${ours.message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return;
+		return { edges: rendered, rewrite: null };
 	}
 	const given = dataOrNull(ours);
-	if (given === text) return;
+	if (given === text) return { edges: rendered, rewrite: null };
 	try {
-		fs.writeFileSync(path.join(root, EDGES_FILE), text);
+		writeFileAtomic(path.join(root, EDGES_FILE), text);
 	} catch (error) {
 		err.write(
 			`${EDGES_FILE} not brought up to date before the run (${caught(error).message}). ${buildRefreshHint()} (#1860).\n`,
 		);
-		return;
+		return { edges: rendered, rewrite: null };
 	}
-	if (
-		home === root ||
-		dataOrNull(readText(path.join(home, EDGES_FILE))) === text
-	)
-		return;
+	return { edges: rendered, rewrite: { given, text } };
+}
+
+/**
+ * @param {string} home
+ * @param {Rewrite} rewrite
+ * @param {{ session: string|null, claimFn?: ClaimFn, out: Writer, err: Writer }} by
+ */
+function shareManifest(
+	home,
+	{ given, text },
+	{ session, claimFn = claimWithArbiter, out, err },
+) {
+	if (dataOrNull(readText(path.join(home, EDGES_FILE))) === text) return;
 	const why = writeShared(home, text, { given, session, claimFn, err });
 	if (why) {
 		err.write(
@@ -167,9 +175,69 @@ function freshenManifest(
 	);
 }
 
+/**
+ * @typedef {{ session: string|null,
+ *   ledger?: Pick<import("./own-selection.js").Ledger, "readWritesBy">,
+ *   render?: () => Record<string, string[]>, snapshot?: RenderSnapshot,
+ *   err: Writer }} RenderBy
+ */
+
+/**
+ * @param {string} dir
+ * @param {string} home
+ * @param {RenderBy} by
+ * @returns {() => Record<string, string[]>}
+ */
+const snapshotRender = (dir, home, { session, ledger, render }) =>
+	render ??
+	(() =>
+		renderFreshEdges(dir, home, {
+			sessionId: session,
+			...(ledger ? { ledger } : {}),
+		}));
+
+/**
+ * @param {string} dir
+ * @param {string} home
+ * @param {RenderBy} by
+ */
+const rewriteSnapshotManifest = (dir, home, by) =>
+	rewriteManifest(snapshotRender(dir, home, by), {
+		root: dir,
+		home,
+		...(by.snapshot ? { snapshot: by.snapshot } : {}),
+		err: by.err,
+	});
+
+/**
+ * @param {() => Record<string, string[]>} render
+ * @param {{ root: string, home: string, session: string|null, claimFn?: ClaimFn,
+ *   snapshot?: RenderSnapshot, out: Writer, err: Writer }} at
+ * @returns {Record<string, string[]>|null}
+ */
+function freshenManifest(render, at) {
+	const done = rewriteManifest(render, at);
+	if (done.rewrite && at.home !== at.root)
+		shareManifest(at.home, done.rewrite, at);
+	return done.edges;
+}
+
+/**
+ * @param {string} dir
+ * @param {string} home
+ * @param {RenderBy & { claimFn?: ClaimFn, out: Writer }} by
+ */
+const freshenSnapshotTree = (dir, home, by) =>
+	freshenManifest(snapshotRender(dir, home, by), {
+		...by,
+		root: dir,
+		home,
+	});
+
 module.exports = {
 	driftClause,
-	freshenManifest,
+	freshenSnapshotTree,
+	rewriteSnapshotManifest,
+	shareManifest,
 	renderDrift,
-	renderFreshEdges,
 };

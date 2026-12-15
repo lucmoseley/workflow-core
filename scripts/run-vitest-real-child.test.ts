@@ -40,6 +40,8 @@ describe("a real subprocess, piped and read slowly", {
 			].join("\n"),
 		);
 		fs.chmodSync(bin, 0o755);
+		const config = path.join(dir, "config");
+		fs.mkdirSync(config);
 
 		const child = realSpawn(
 			process.execPath,
@@ -50,6 +52,7 @@ describe("a real subprocess, piped and read slowly", {
 					...buildIsolatedEnv(dir),
 					WFC_RUN_VITEST_BIN: bin,
 					CLAUDE_PROJECT_DIR: dir,
+					CLAUDE_CONFIG_DIR: config,
 				},
 				stdio: ["ignore", "pipe", "ignore"],
 			},
@@ -94,6 +97,8 @@ describe("the runner's own reap, on its entry (#6263)", {
 		fs.chmodSync(bin, 0o755);
 		const meminfo = path.join(dir, "meminfo");
 		fs.writeFileSync(meminfo, "MemAvailable: 1024 kB\n");
+		const config = path.join(dir, "config");
+		fs.mkdirSync(config);
 		const count = path.join(dir, "reaps");
 		const reaper = path.join(dir, "reap.js");
 		fs.writeFileSync(
@@ -111,6 +116,7 @@ describe("the runner's own reap, on its entry (#6263)", {
 					WFC_MEMINFO: meminfo,
 					WFC_REAP_SCRIPT: reaper,
 					CLAUDE_PROJECT_DIR: dir,
+					CLAUDE_CONFIG_DIR: config,
 				},
 				encoding: "utf8",
 			},

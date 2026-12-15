@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeFakeBin } from "./lib/fake-bin.ts";
 import { GH_LOGGED_OUT_STDERR, stubGhScript } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "duet-dispatch.mts");
 
@@ -129,9 +130,7 @@ describe("status — the lander's keyed drop name", () => {
 });
 
 describe("pick", () => {
-	it("lists a frontier ticket naming a tracked, unreached scripts/ file as eligible", () => {
-		fs.mkdirSync(path.join(clone, "scripts"), { recursive: true });
-		fs.writeFileSync(path.join(clone, "scripts", "a.js"), "");
+	const pickOne = (number: number, title: string, body: string) => {
 		fs.mkdirSync(path.join(clone, ".claude"), { recursive: true });
 		fs.writeFileSync(
 			path.join(clone, ".claude", "guard-registry-anchors.json"),
@@ -139,18 +138,32 @@ describe("pick", () => {
 		);
 		git(clone, "add", ".");
 		const frontier = JSON.stringify({
-			frontier: [{ number: 7830, title: "Fix a", takes: ["implement"] }],
+			frontier: [{ number, title, takes: ["implement"] }],
 			bodiesDumped: { dir: "d", count: 1, error: null },
 		});
 		const node = writeFakeBin(
 			path.join(dir, "bin"),
 			"node",
-			`for a; do last=$a; done\nprintf 'Paths: scripts/a.js\\n' > "$last/7830.md"\nprintf '%s' '${frontier}'`,
+			`for a; do last=$a; done\nprintf '%s' ${shellQuote(body)} > "$last/${number}.md"\nprintf '%s' ${shellQuote(frontier)}`,
 		);
-		const r = run(["pick"], { WFC_NODE: node });
+		return run(["pick"], { WFC_NODE: node });
+	};
+
+	it("lists a frontier ticket naming a tracked, unreached scripts/ file as eligible", () => {
+		fs.mkdirSync(path.join(clone, "scripts"), { recursive: true });
+		fs.writeFileSync(path.join(clone, "scripts", "a.js"), "");
+		const r = pickOne(7830, "Fix a", "Paths: scripts/a.js\n");
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toContain(
 			"ELIGIBLE (1; taking 1, the cap is 10 a day per account)\n  #7830  Fix a\n      scripts/a.js",
+		);
+	});
+
+	it("skips a Paths: none ticket as changing no tracked file", () => {
+		const r = pickOne(7944, "Measure a", "Paths: none\n");
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).toContain(
+			"SKIPPED (1)\n  #7944  changes no tracked file\n",
 		);
 	});
 

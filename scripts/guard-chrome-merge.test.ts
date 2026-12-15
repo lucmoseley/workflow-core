@@ -128,6 +128,30 @@ describe("a launch with stderr merged", () => {
 			"2>&1 on a call inside a bash -c script (#7780)",
 			`bash -c 'f() { ${LAUNCH}; }; f 2>&1'`,
 		],
+		[
+			"2>&1 inside an eval on a call to a function defined before it (#7858)",
+			`f() { ${LAUNCH}; }; eval 'f 2>&1'`,
+		],
+		[
+			"2>&1 on an eval calling a function defined before it (#7858)",
+			`f() { ${LAUNCH}; }; eval 'f' 2>&1`,
+		],
+		[
+			"2>&1 inside an eval on a call before it redefines the function (#7858)",
+			`f() { ${LAUNCH}; }; eval 'f 2>&1; f() { :; }'`,
+		],
+		[
+			"2>&1 in a trap action on a call to a function defined before it (#7858)",
+			`f() { ${LAUNCH}; }; trap 'f 2>&1' INT`,
+		],
+		[
+			"2>&1 in an alias body on a call to a function defined before it (#7858)",
+			`f() { ${LAUNCH}; }; alias a='f 2>&1'; a`,
+		],
+		[
+			"2>&1 on a call to a function an eval defined (#7858)",
+			`eval 'f() { ${LAUNCH}; }'; f 2>&1`,
+		],
 	])("is refused: %s", (_label, command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
@@ -174,6 +198,26 @@ describe("what passes", () => {
 			`bash -c 'ls 2>&1; ${LAUNCH}'`,
 		],
 		["a merge on a later eval (#7780)", `eval '${LAUNCH}'; eval 'ls' 2>&1`],
+		[
+			"a merge in a bash -c script on a call to a function defined outside it (#7858)",
+			`f() { ${LAUNCH}; }; bash -c 'f 2>&1'`,
+		],
+		[
+			"a merge in an eval inside a bash -c script on a function defined outside it (#7858)",
+			`f() { ${LAUNCH}; }; bash -c 'eval "f 2>&1"'`,
+		],
+		[
+			"a merge in an eval inside a stdin-fed shell on a function defined outside it (#7858)",
+			`f() { ${LAUNCH}; }; echo 'eval "f 2>&1"' | bash`,
+		],
+		[
+			"a merge on a function that evals a call to itself (#7858)",
+			`f() { eval f; }; f 2>&1; ${LAUNCH}`,
+		],
+		[
+			"a merge on a call to a function an eval in a subshell defined (#7858)",
+			`( eval 'f() { ${LAUNCH}; }' ); f 2>&1`,
+		],
 	])("passes %s", (_label, command) => {
 		expect(emission(command)).toBeNull();
 	});

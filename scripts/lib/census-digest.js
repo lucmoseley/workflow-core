@@ -91,7 +91,7 @@ function readSnapshot(root, rev, { disk = true, ceiling = NO_CEILING } = {}) {
 	};
 	const r = readCommit(read, rev);
 	if (!r.ok || r.sha === null)
-		return { root, commit: null, tree: null, disk, ceiling };
+		return commitlessSnapshot(root, { disk, ceiling });
 	const commit = r.sha;
 	let tree = treeByCommit.get(commit);
 	if (tree === undefined) {
@@ -110,6 +110,22 @@ function readSnapshot(root, rev, { disk = true, ceiling = NO_CEILING } = {}) {
 	}
 	return { root, commit, tree, disk, ceiling };
 }
+
+/**
+ * @param {string} root
+ * @param {CensusReadOpts} [opts]
+ * @returns {Snapshot}
+ */
+const commitlessSnapshot = (
+	root,
+	{ disk = true, ceiling = NO_CEILING } = {},
+) => ({
+	root,
+	commit: null,
+	tree: null,
+	disk,
+	ceiling,
+});
 
 /**
  * @param {Snapshot} snap
@@ -608,7 +624,8 @@ function digestAt(snap, rel) {
 
 /**
  * @typedef {(rel: string) => string[]} EntriesOf
- * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string>, priorOf?: () => Snapshot }} ReachIndex
+ * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string>, priorOf?: () => Snapshot, gated?: boolean }} ReachIndex
+ * @typedef {{ rev: string } | "working-tree"} PriorSource
  * @typedef {{ readersOf: (file: string) => Reader[], built: () => boolean, liveReads: () => string[] | null }} ChangedBy
  */
 
@@ -616,22 +633,29 @@ function digestAt(snap, rel) {
  * @param {string} root
  * @param {string[]} rels
  * @param {string} rev
- * @param {CensusReadOpts & ReachIndex & { entriesOf: EntriesOf, priorRev?: string }} opts
+ * @param {CensusReadOpts & { entriesOf: EntriesOf, reads: Iterable<string>, prior?: PriorSource }} opts
  * @returns {ChangedBy}
  */
 function guardsChangedBy(
 	root,
 	rels,
 	rev,
-	{ entriesOf, reads, priorRev, ...opts },
+	{ entriesOf, reads, prior, ...opts },
 ) {
-	return readersAt(() => readSnapshot(root, rev, opts), rels, {
+	const snapOf = () => readSnapshot(root, rev, opts);
+	if (prior === undefined) return readersAt(snapOf, rels, { entriesOf, reads });
+	if (prior === "working-tree")
+		// #7814
+		return readersAt(snapOf, rels, {
+			entriesOf,
+			reads,
+			priorOf: () => commitlessSnapshot(root, { ...opts, disk: true }),
+			gated: false,
+		});
+	return readersAt(snapOf, rels, {
 		entriesOf,
 		reads,
-		priorOf:
-			priorRev === undefined
-				? undefined
-				: () => readSnapshot(root, priorRev, { ...opts, disk: false }),
+		priorOf: () => readSnapshot(root, prior.rev, { ...opts, disk: false }),
 	});
 }
 
@@ -641,7 +665,11 @@ function guardsChangedBy(
  * @param {ReachIndex} index
  * @returns {ChangedBy}
  */
-function readersAt(snapOf, rels, { entriesOf = () => [], reads, priorOf }) {
+function readersAt(
+	snapOf,
+	rels,
+	{ entriesOf = () => [], reads, priorOf, gated = true },
+) {
 	const anchored = new Set(rels);
 	const recorded = new Set(reads);
 	/** @type {{ snap: Snapshot, readers: Map<string, Reader[]> } | undefined} */
@@ -651,7 +679,7 @@ function readersAt(snapOf, rels, { entriesOf = () => [], reads, priorOf }) {
 	return {
 		readersOf: (file) => {
 			if (anchored.has(file)) return [{ rel: file, unhashed: false }];
-			if (!isPathAdmitted(file) && !recorded.has(file)) return [];
+			if (gated && !isPathAdmitted(file) && !recorded.has(file)) return [];
 			if (built === undefined) {
 				const snap = snapOf();
 				built = { snap, readers: inputReaders(snap, rels, entriesOf) };
@@ -852,8 +880,11 @@ function readExpiryByTicket(
 		{ rels, entriesOf, reads },
 		ceiling,
 	);
-	// #7726
-	const live = reachBuilt ? readReachReads(headSnap(), rels, entriesOf) : null;
+	// #7726 #7820
+	const live =
+		reachBuilt || commits.length > 0
+			? readReachReads(headSnap(), rels, entriesOf)
+			: null;
 	const drift = live === null ? null : reachReadsDrift(live, reads);
 	if (commits.length === 0) return { rows: [], reads: drift };
 	const reached = [...new Set(commits.flatMap((c) => c.touched))];
@@ -869,16 +900,17 @@ function readExpiryByTicket(
 		(rel) =>
 			changed.has(rel) && digestAt(headSnap(), rel) !== guards[rel]?.digest,
 	);
-	const moved = readRowsMovedOrNone(root, guards, quiet, {
-		skip: new Set(digestMoved),
-		ceiling,
-	});
 	const unanchored = stillUnanchored(
 		root,
 		{ head: headSnap(), guards },
 		digestMoved,
 		ceiling,
 	);
+	const moved = readRowsMovedOrNone(root, guards, quiet, {
+		skip: new Set(digestMoved),
+		refusing: unanchored.size > 0,
+		ceiling,
+	});
 	return {
 		rows: rels.flatMap(
 			/** @returns {ExpiredRow[]} */ (rel) => {
@@ -1053,18 +1085,18 @@ function classifyAtCommit({ unhashed, before, after }, rel, payloads) {
 }
 
 /**
+ * #7997
  * @param {string} root
  * @param {Record<string, AnchorRow>} guards
  * @param {QuietCommit[]} commits
- * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
+ * @param {{ skip: Set<string>, refusing: boolean, ceiling: import("./git-ceiling.js").GitCeiling }} opts
  * @returns {Map<string, QuietAt>}
  */
 function readRowsMovedOrNone(root, guards, commits, opts) {
 	try {
 		return readRowsMoved(root, guards, commits, opts);
 	} catch (e) {
-		if (opts.skip.size === 0 || !(e instanceof replayLib().PayloadFault))
-			throw e;
+		if (!opts.refusing || !(e instanceof replayLib().PayloadFault)) throw e;
 		return new Map();
 	}
 }

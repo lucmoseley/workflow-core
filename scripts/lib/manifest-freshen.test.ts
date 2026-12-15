@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox, store } from "./arbiter-testkit.ts";
 import { defineTemplate, initGitRepo } from "./git-fixture.ts";
-import { renderFreshEdges } from "./manifest-freshen.js";
+import { rewriteSnapshotManifest } from "./manifest-freshen.js";
 import { runInProcess } from "./run-in-process.js";
 import { launchSnapshotTree } from "./tree-drift.js";
 
@@ -46,7 +46,10 @@ function openSnapshot() {
 }
 
 const freshIn = (snapshot: string, sessionId: string | null) =>
-	renderFreshEdges(snapshot, sb.repo, { sessionId })[DOC];
+	rewriteSnapshotManifest(snapshot, sb.repo, {
+		session: sessionId,
+		err: { write: () => true },
+	}).edges?.[DOC];
 const fresh = (sessionId: string | null) => freshIn(openSnapshot(), sessionId);
 
 const unreadableLedger = () =>

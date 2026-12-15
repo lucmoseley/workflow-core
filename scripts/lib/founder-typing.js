@@ -1,4 +1,7 @@
-const { isHisJobRecord } = require("./background-start.js");
+const {
+	HEADLESS_ENTRYPOINT,
+	isHisJobRecord,
+} = require("./background-start.js");
 const { readJobDir, readJobRecordIn } = require("./job-paths.js");
 const { asObject } = require("./json-shape.mts");
 const { isPrefixedPrompt } = require("./loop-prompts.js");
@@ -28,7 +31,7 @@ const isMachineWrittenPrompt = (prompt) =>
 
 /** @param {unknown} payload */
 function isFounderTyping(payload) {
-	if (process.env.CLAUDE_CODE_ENTRYPOINT === "sdk-cli") return false;
+	if (process.env.CLAUDE_CODE_ENTRYPOINT === HEADLESS_ENTRYPOINT) return false;
 	if (isSubagentPayload(payload)) return false;
 	const raw = /** @type {{prompt?: unknown}|null} */ (payload)?.prompt;
 	const prompt = typeof raw === "string" ? raw : "";

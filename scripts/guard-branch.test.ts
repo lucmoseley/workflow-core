@@ -8,6 +8,7 @@ import { failOpenLogPath, readFailOpenLog } from "./guard-log-fixture.ts";
 import {
 	defineTemplate,
 	mkScratchDir,
+	setCutOver,
 	trioTemplate,
 } from "./lib/git-fixture.ts";
 import {
@@ -54,7 +55,7 @@ beforeEach(() => {
 	worktree = path.join(dir, "wt");
 	elsewhere = path.join(dir, "elsewhere");
 	template.instantiate(dir);
-	git(shared, "config", "branch.main.merge", "refs/heads/landing");
+	setCutOver(shared, false);
 });
 
 afterEach(() => {

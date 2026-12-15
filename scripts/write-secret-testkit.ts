@@ -26,6 +26,7 @@ export const buildIsolatedEnv = (
 	HOME: configDir,
 	XDG_CONFIG_HOME: configDir,
 	GIT_CONFIG_NOSYSTEM: "1",
+	...(process.env.WFC_PROC ? { WFC_PROC: process.env.WFC_PROC } : {}),
 	...extra,
 });
 

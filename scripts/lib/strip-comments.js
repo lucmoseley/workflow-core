@@ -89,13 +89,11 @@ const JSX_NAME = /[\w$.:-]/;
 
 /** @param {string} source @param {number} i */
 function commentEnd(source, i) {
-	if (source.charAt(i) !== "/") return -1;
-	const next = source.charAt(i + 1);
-	if (next === "/") {
+	if ((i === 0 && source.startsWith("#!")) || source.startsWith("//", i)) {
 		const end = source.indexOf("\n", i);
 		return end < 0 ? source.length : end;
 	}
-	if (next !== "*") return -1;
+	if (!source.startsWith("/*", i)) return -1;
 	const end = source.indexOf("*/", i + 2);
 	return end < 0 ? source.length : end + 2;
 }
@@ -530,8 +528,24 @@ const startState = (source) => ({
 	asyncExpression: false,
 });
 
+let lexed = 0;
+
+/** @param {number} n */
+const countLexed = (n) => {
+	lexed += n;
+};
+
+const lexedSoFar = () => lexed;
+
 /** @param {string} source @returns {Scan} */
 function scanJs(source) {
+	countLexed(source.length);
+	return scan(source);
+}
+
+// #7924
+/** @param {string} source @returns {Scan} */
+function scan(source) {
 	const st = startState(source);
 	for (let i = 0; i < source.length; ) i = step(st, i);
 	if (st.templateAt >= 0) st.inert.push([st.templateAt, source.length]);
@@ -556,10 +570,14 @@ function bracketClose(source) {
 		const next = step(st, i);
 		if (inCode && st.templateAt < 0 && next === i + 1) {
 			if ("([{".includes(c)) depth++;
-			else if (")]}".includes(c) && --depth === 0) return i + 1;
+			else if (")]}".includes(c) && --depth === 0) {
+				countLexed(i + 1);
+				return i + 1;
+			}
 		}
 		i = next;
 	}
+	countLexed(source.length);
 	return -1;
 }
 
@@ -567,7 +585,7 @@ function bracketClose(source) {
 function stripComments(source) {
 	let out = "";
 	let from = 0;
-	for (const [start, end] of scanJs(source).comments) {
+	for (const [start, end] of scan(source).comments) {
 		out += source.slice(from, start);
 		from = end;
 	}
@@ -588,15 +606,16 @@ function blankRanges(source, ranges) {
 }
 
 /** @param {string} source */
-const blankComments = (source) => blankRanges(source, scanJs(source).comments);
+const blankComments = (source) => blankRanges(source, scan(source).comments);
 
 /** @param {string} source */
-const blankInert = (source) => blankRanges(source, scanJs(source).inert);
+const blankInert = (source) => blankRanges(source, scan(source).inert);
 
 module.exports = {
 	blankComments,
 	blankInert,
 	bracketClose,
+	lexedSoFar,
 	scanJs,
 	stripComments,
 };
