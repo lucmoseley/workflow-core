@@ -138,6 +138,14 @@ describe("divergenceRow", () => {
 		expect(fields(row).slice(2, 6)).toEqual(["push", "1", "0", "ahead"]);
 	});
 
+	it("records a rejected push behind a wrapper (#7888)", () => {
+		const row = divergenceRow(
+			buildPayload("timeout 60 git push origin main", PUSH_REJECT),
+			ports(buildRepoAt(1, 0)),
+		);
+		expect(fields(row).slice(2, 6)).toEqual(["push", "1", "0", "ahead"]);
+	});
+
 	it("names the first refusal string in probe order, not the first in the text", () => {
 		const row = divergenceRow(
 			buildPayload("git push origin main", PUSH_REJECT),
