@@ -163,7 +163,7 @@ describe("the composed gate", () => {
 		expect(out.made).toEqual([]);
 	});
 
-	it('applies the standard rows while burn mode is off, naming the one field set as "it" (#7896)', () => {
+	it('applies the standard rows while burn mode is off, naming the one field set as "it", where the two-field case above says "them" (#7896)', () => {
 		const out = refusal(
 			{ prompt: ready("x"), model: "sonnet" },
 			{ file: FILE, burn: false },
