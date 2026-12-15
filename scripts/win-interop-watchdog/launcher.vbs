@@ -1,7 +1,4 @@
-' Runs watchdog.ps1 with no console window at all, then boots the WSL VM if it
-' is down (#4057).
-' Task Scheduler's "hidden" option still flashes a console briefly; wscript
-' does not, so a check every 2 minutes stays genuinely invisible.
+' wscript.exe launcher.vbs   runs watchdog.ps1 windowless, boots WSL when it is down, restarts Windows for a pending update inside the window
 Dim shell, here
 Set shell = CreateObject("WScript.Shell")
 here = Left(WScript.ScriptFullName, InStrRev(WScript.ScriptFullName, "\"))
