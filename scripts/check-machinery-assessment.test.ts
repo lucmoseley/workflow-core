@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -278,7 +278,16 @@ const hookedRepo = defineTemplate((at) => {
 		`#!/bin/sh\nexec node ${shellQuote(SCRIPT)} "$1"\n`,
 		{ mode: 0o755 },
 	);
-	initGitRepo(path.join(at, "repo"), atHooks);
+	const repo = path.join(at, "repo");
+	initGitRepo(repo, atHooks);
+	fs.mkdirSync(path.join(repo, "scripts/lib"), { recursive: true });
+	fs.writeFileSync(path.join(repo, GATES), gates("a"));
+	const seed = (...args: string[]) =>
+		execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
+			cwd: repo,
+		});
+	seed("add", "-A");
+	seed("commit", "-qm", "seed");
 });
 
 let scratch: string;
@@ -311,23 +320,18 @@ const commit = (
 	return { status: r.status, out: r.stdout + r.stderr };
 };
 
-const writeGates = (text: string) => {
-	fs.mkdirSync(path.join(dir, "scripts/lib"), { recursive: true });
+const writeGates = (text: string) =>
 	fs.writeFileSync(path.join(dir, GATES), text);
-};
-
-beforeEach(() => {
-	scratch = hookedRepo.instantiate(mkScratchDir("machinery-assessment-"));
-	dir = path.join(scratch, "repo");
-	writeGates(gates("a"));
-	const r = commit("seed (#7)", { 7: { body: SECTION }, 10: {} });
-	expect(r.status, r.out).toBe(0);
-});
-afterEach(() => {
-	fs.rmSync(scratch, { recursive: true, force: true });
-});
 
 describe("check-machinery-assessment as a commit-msg hook (#8042)", () => {
+	beforeEach(() => {
+		scratch = hookedRepo.instantiate(mkScratchDir("machinery-assessment-"));
+		dir = path.join(scratch, "repo");
+	});
+	afterEach(() => {
+		fs.rmSync(scratch, { recursive: true, force: true });
+	});
+
 	it("refuses a new row whose ticket carries no section", () => {
 		writeGates(gates("a", "b"));
 		const r = commit("Add gate b (#7)", { 7: { body: "## Values" } });
