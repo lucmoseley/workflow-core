@@ -126,6 +126,9 @@ function buildLedgerLine(m, { green, root, origin }) {
 		cachedFiles: Array.isArray(m.cached) ? m.cached.length : null,
 		memory: m.memory ?? null,
 		...(m.admission ? { admission: m.admission } : {}),
+		...(typeof m.machine?.load1AtStart === "number"
+			? { load1AtStart: m.machine.load1AtStart }
+			: {}),
 		...origin,
 		repo: path.basename(root),
 	};
