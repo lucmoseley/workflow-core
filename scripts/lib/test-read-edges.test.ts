@@ -2335,6 +2335,15 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 			).toEqual([{ line: 4, shape: "a path segment held in `name`", in: mod }]);
 		});
 
+		it("reports a caller's parameter a later declarator rebinds behind a comment that opens it (#7946)", () => {
+			expect(
+				sitesOf({
+					[T]: imports,
+					[mod]: `exports.load = { skillFile: (name) => {\nconst a = 1, // note\n{ name } = pick();\nreturn fs.readFileSync(path.join(coreRoot(), "docs", name));\n} };`,
+				}),
+			).toEqual([{ line: 4, shape: "a path segment held in `name`", in: mod }]);
+		});
+
 		it("reports a segment the module declares and cannot trace", () => {
 			expect(
 				sitesOf({
