@@ -5,7 +5,11 @@ const fs = require("node:fs");
 const { asObject } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { deref } = require("./lib/deref.js");
-const { readPluginState, resolveConfigDir } = require("./lib/plugin-state.js");
+const {
+	readPluginState,
+	readPreviousPinRef,
+	resolveConfigDir,
+} = require("./lib/plugin-state.js");
 const { readRuleText } = require("./lib/rule-text.js");
 const { walkCommand } = require("./lib/walk-command.js");
 const { ignoreFailure, orFallback } = require("./lib/caught.js");
@@ -416,6 +420,11 @@ function buildReport({ root, pluginRoot, runningRoot }) {
 	for (const cmd of commandsFor(state, state.pin.marketplace, pluginName))
 		lines.push(`  ${cmd}`);
 	lines.push(...buildRefConflictLines(state));
+	const previous = readPreviousPinRef(root, pluginName, state.pin.ref);
+	if (previous)
+		lines.push(
+			`The previous pin was ${previous}: to roll back, revert the commit that moved the pin, then materialise ${previous} with the same sequence.`,
+		);
 	if (state.contention)
 		lines.push(
 			`The supply currently sits on ${state.contention}, not this repo's pin — rotating it moves that ref too.`,
