@@ -327,6 +327,24 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			expect(readLeftovers(`tree-${pid}-`)).toEqual([]);
 		}, 60_000);
 
+		it("removes a dead run's worktree git left locked mid-add, as it removes an unlocked one (#8153)", () => {
+			const repo = docMapRepo("report-new-shared-faults-locked-");
+			const head = repo.git("rev-parse", "HEAD").toString().trim();
+			const locked = path.join(leftoverRoot(), `dm-${deadPid()}-x`);
+			repo.git("worktree", "add", "--detach", "--quiet", locked, head);
+			repo.git("worktree", "lock", "--reason", "initializing", locked);
+
+			const { code, err } = run("no-such-ref", {
+				checkers: {},
+				cwd: repo.root,
+			});
+
+			expect(code).toBe(2);
+			expect(err.join("\n")).not.toContain("locked working tree");
+			expect(readRegistered(repo)).toEqual([]);
+			expect(fs.existsSync(locked)).toBe(false);
+		}, 30_000);
+
 		it("leaves a live run's worktree and trees alone, so two concurrent runs cannot sweep each other", () => {
 			const repo = docMapRepo("report-new-shared-faults-concurrent-");
 			const head = repo.git("rev-parse", "HEAD").toString().trim();
