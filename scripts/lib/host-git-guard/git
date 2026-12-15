@@ -60,7 +60,7 @@ args=("${@:i+1}")
 lead=()
 ((i > 0)) && lead=("${@:1:i-1}")
 
-unset hgg_common hgg_host hgg_host_found
+unset hgg_common hgg_host hgg_host_found hgg_base
 read_common() {
   [[ -v hgg_common ]] ||
     hgg_common=$("$real" "${lead[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
@@ -173,6 +173,86 @@ if ((depth == 1)) && [[ -n "$WFC_READ_AUDIT" && -n "$WFC_READ_AUDIT_OWNER" && "$
   fi
 fi
 
+refuse() {
+  echo "host-git-guard: refused \`git $sub\` on the host repository ($hgg_host)$1." \
+    "A test writes only to a repository of its own (#3161)." >&2
+  exit 128
+}
+
+from_git_base() {
+  hgg_from_base=$1
+  [[ "$hgg_from_base" == /* ]] && return
+  [[ -v hgg_base ]] ||
+    hgg_base=$("$real" "${lead[@]}" rev-parse --show-toplevel 2>/dev/null) ||
+    hgg_base=$run_dir
+  hgg_from_base=$hgg_base/$hgg_from_base
+}
+
+resolve_physical() {
+  local p d
+  from_git_base "$1"
+  p=$hgg_from_base
+  if [[ -d "$p" ]]; then
+    hgg_path=$(cd -P -- "$p" 2>/dev/null && pwd -P)
+  else
+    d=${p%/*}
+    d=$(cd -P -- "${d:-/}" 2>/dev/null && pwd -P) && hgg_path=${d%/}/${p##*/}
+  fi
+}
+
+in_host() { [[ "$hgg_path" == "$host_real" || "$hgg_path" == "$host_real"/* ]]; }
+
+push_repos() {
+  local w take='' named=()
+  for w in "${args[@]}"; do
+    if [[ -n "$take" ]]; then
+      [[ "$take" == -- || "$take" == --repo ]] && named+=("$w")
+      [[ "$take" == -- ]] && break
+      take=
+      continue
+    fi
+    case "$w" in
+      -- | --repo | -o | --push-option | --receive-pack | --exec) take=$w ;;
+      --repo=*) named+=("${w#*=}") ;;
+      -*) ;;
+      *)
+        named+=("$w")
+        break
+        ;;
+    esac
+  done
+  ((${#named[@]})) || mapfile -t named < <(
+    "$real" "${lead[@]}" remote 2>/dev/null
+    "$real" "${lead[@]}" config --get-regexp '^(branch\..*\.(push)?remote|remote\.pushdefault)$' 2>/dev/null |
+      cut -d' ' -f2-
+  )
+  for w in "${named[@]}"; do
+    "$real" "${lead[@]}" remote get-url --push --all "$w" 2>/dev/null || printf '%s\n' "$w"
+  done
+}
+
+# #7987
+if [[ -n "$GIT_INDEX_FILE$GIT_OBJECT_DIRECTORY" || "$sub" == push || "$sub" == send-pack ]]; then
+  read_host
+  if [[ -n "$hgg_host" ]] && host_real=$(cd -P -- "$hgg_host" 2>/dev/null && pwd -P); then
+    for name in GIT_INDEX_FILE GIT_OBJECT_DIRECTORY; do
+      [[ -n "${!name}" ]] || continue
+      resolve_physical "${!name}" && in_host && refuse ": $name names a path inside it"
+    done
+    if [[ "$sub" == push || "$sub" == send-pack ]]; then
+      while IFS= read -r url; do
+        url=${url#file://}
+        [[ "$url" != *://* && ("$url" != *:* || "${url%%:*}" == */*) ]] || continue
+        from_git_base "$url"
+        url=$hgg_from_base
+        remote_common=$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
+          "$real" -C "$url" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
+        resolve_physical "$remote_common" && in_host && refuse ": its remote $url is the host"
+      done < <(push_repos)
+    fi
+  fi
+fi
+
 case "$sub" in
   "" | clone | version | help | status | log | show | diff | diff-tree | \
     diff-index | diff-files | rev-parse | rev-list | ls-files | ls-tree | \
@@ -277,6 +357,4 @@ else
   [[ "$hgg_common" == "$hgg_host" ]] || run "$@"
 fi
 
-echo "host-git-guard: refused \`git $sub\` on the host repository ($hgg_host)." \
-  "A test writes only to a repository of its own (#3161)." >&2
-exit 128
+refuse

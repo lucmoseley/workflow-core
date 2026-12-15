@@ -309,6 +309,172 @@ describe("the write pre-check, decided from repository files (#7815)", () => {
 	});
 });
 
+describe("a write steered into the host from a repository of the test's own (#7987)", () => {
+	let pusher: string;
+	let dest: string;
+	const hasHostRef = (ref: string) =>
+		spawnSync("git", ["-C", host, "rev-parse", "-q", "--verify", ref])
+			.status === 0;
+	const readHostObjects = () =>
+		execFileSync("git", ["-C", host, "count-objects"], { encoding: "utf8" });
+	beforeAll(() => {
+		pusher = path.join(dir, "pusher");
+		dest = path.join(dir, "dest.git");
+		initGitRepo(pusher, path.join(dir, "no-hooks"));
+		fs.mkdirSync(path.join(pusher, "sub"));
+		execFileSync("git", ["-C", pusher, "remote", "add", "h", host]);
+		execFileSync("git", ["init", "-q", "--bare", dest]);
+		execFileSync("git", [
+			"-C",
+			dest,
+			"config",
+			"receive.advertisePushOptions",
+			"true",
+		]);
+		fs.writeFileSync(path.join(pusher, "new.md"), "n\n");
+	});
+
+	it.each([
+		[
+			"an absolute GIT_INDEX_FILE, through -C",
+			() => path.join(hostCommon, "index"),
+			["-C", "pusher", "add", "new.md"],
+			"",
+		],
+		[
+			"a GIT_INDEX_FILE read from the work tree's top",
+			() => "../host/.git/index",
+			["add", "new.md"],
+			"pusher",
+		],
+		[
+			"a relative GIT_INDEX_FILE from a subdirectory",
+			() => "../host/.git/index",
+			["add", "../new.md"],
+			"pusher/sub",
+		],
+		[
+			"a linked worktree's GIT_INDEX_FILE",
+			() => path.join(hostCommon, "worktrees", "wt", "index"),
+			["add", "new.md"],
+			"pusher",
+		],
+		[
+			"a relative GIT_INDEX_FILE beside a bare repository, read from git's cwd",
+			() => "host/.git/index",
+			["--git-dir", "dest.git", "read-tree", "--empty"],
+			"",
+		],
+		[
+			"a status, which refreshes the index",
+			() => path.join(hostCommon, "index"),
+			["status", "--porcelain"],
+			"pusher",
+		],
+	])("refuses %s", (_, index, args, cwd) => {
+		const before = fs.readFileSync(path.join(hostCommon, "index"));
+		const r = shim(args, path.join(dir, cwd), {
+			WFC_HOST_GIT_DIR: hostCommon,
+			GIT_INDEX_FILE: index(),
+		});
+		expectRefused(r, args[args[0].startsWith("-") ? 2 : 0]);
+		expect(r.stderr).toContain("GIT_INDEX_FILE names a path inside it");
+		expect(fs.readFileSync(path.join(hostCommon, "index"))).toEqual(before);
+	});
+
+	it.each([
+		[["commit", "-q", "--allow-empty", "-m", "O"]],
+		[["hash-object", "-w", "--stdin"]],
+	])("refuses git %j whose GIT_OBJECT_DIRECTORY is the host's", (args) => {
+		const before = readHostObjects();
+		const r = shim(args, pusher, {
+			WFC_HOST_GIT_DIR: hostCommon,
+			GIT_OBJECT_DIRECTORY: path.join(hostCommon, "objects"),
+		});
+		expectRefused(r, args[0]);
+		expect(r.stderr).toContain("GIT_OBJECT_DIRECTORY names a path inside it");
+		expect(readHostObjects()).toBe(before);
+	});
+
+	it.each([
+		["GIT_INDEX_FILE", () => path.join(dir, "own-index"), ["add", "new.md"]],
+		[
+			"GIT_OBJECT_DIRECTORY",
+			() => path.join(pusher, ".git", "objects"),
+			["commit", "-q", "--allow-empty", "-m", "own"],
+		],
+	])(
+		"runs the refused write where %s names the test's own repository",
+		(name, value, args) => {
+			const r = shim(args, pusher, {
+				WFC_HOST_GIT_DIR: hostCommon,
+				[name]: value(),
+			});
+			expect(r.status, r.stderr).toBe(0);
+		},
+	);
+
+	it.each([
+		["its git dir", () => ["push", "-q", hostCommon], "", () => hostCommon],
+		["its work tree", () => ["push", "-q", host], "", () => host],
+		["a file URL", () => ["push", "-q", `file://${host}`], "", () => host],
+		[
+			"a path read from the work tree's top",
+			() => ["push", "-q", "../host"],
+			"",
+			() => `${pusher}/../host`,
+		],
+		[
+			"the same path from a subdirectory",
+			() => ["push", "-q", "../host"],
+			"sub",
+			() => `${pusher}/../host`,
+		],
+		["its linked worktree", () => ["push", "-q", wt], "", () => wt],
+		["--repo", () => ["push", "-q", `--repo=${host}`], "", () => host],
+		["a remote named for it", () => ["push", "-q", "h"], "", () => host],
+		[
+			"a relative path beside a bare repository, read from git's cwd",
+			() => ["--git-dir", "dest.git", "push", "-q", "host"],
+			"..",
+			() => `${dir}/host`,
+		],
+		[
+			"its git dir, through send-pack",
+			() => ["send-pack", hostCommon],
+			"",
+			() => hostCommon,
+		],
+	])("refuses a push to the host named by %s", (_, args, sub, url) => {
+		const r = shim(
+			[...args(), "HEAD:refs/heads/pushed"],
+			path.join(pusher, sub),
+		);
+		expectRefused(r, args()[args()[0].startsWith("-") ? 2 : 0]);
+		expect(r.stderr).toContain(`its remote ${url()} is the host`);
+		expect(hasHostRef("refs/heads/pushed")).toBe(false);
+	});
+
+	it("refuses a push naming no repository where a remote is the host", () => {
+		const r = shim(["push", "-q"], pusher);
+		expectRefused(r, "push");
+		expect(r.stderr).toContain(`its remote ${host} is the host`);
+	});
+
+	it("runs a push to another repository", () => {
+		const r = shim(
+			["-C", pusher, "push", "-q", "-o", "x", dest, "HEAD:refs/heads/pushed"],
+			host,
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(
+			execFileSync("git", ["-C", dest, "rev-parse", "refs/heads/pushed"], {
+				encoding: "utf8",
+			}).trim(),
+		).toBe(head(pusher));
+	});
+});
+
 describe("the host and the real git, unnamed", () => {
 	it("takes the host as the repository holding the shim", () => {
 		const r = spawnSync(SHIM, ["update-ref", "--stdin"], {
