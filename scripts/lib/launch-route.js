@@ -31,12 +31,15 @@ function fullFlagWord(argv) {
 
 const FRESH_FLAG = "--fresh";
 
+const ALL_SELECTED_FLAG = "--all-selected";
+
 const WRAPPER_FLAGS = new Set([
 	QUEUE_FLAG,
 	ISOLATED_FLAG,
 	SHARED_FLAG,
 	FULL_FLAG,
 	FRESH_FLAG,
+	ALL_SELECTED_FLAG,
 ]);
 
 /**
@@ -232,6 +235,7 @@ const isPassStoreLaunch = (route, argv, env = process.env) =>
 	!env.WFC_VERDICT_PROBE;
 
 module.exports = {
+	ALL_SELECTED_FLAG,
 	isPassStoreLaunch,
 	QUEUE_FLAG,
 	ISOLATED_FLAG,

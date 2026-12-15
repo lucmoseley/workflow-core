@@ -9,6 +9,7 @@ import {
 	initGitRepo,
 	lastCommitMessage,
 	mkScratchDir,
+	setCutOver,
 } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
@@ -257,9 +258,7 @@ exit(1);
 		dir = mkScratchDir("rulings-backfill-");
 		hooks = mkScratchDir("rulings-backfill-hooks-");
 		initGitRepo(dir, hooks);
-		execFileSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
-			cwd: dir,
-		});
+		setCutOver(dir, false);
 		fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
 		fs.writeFileSync(
 			path.join(dir, ".claude", "workflow-core.json"),
@@ -488,9 +487,7 @@ exit(1);
 
 	it("refuses apply in a cut-over main checkout, writing nothing (#7865 (the register written where its commit is refused))", () => {
 		fs.writeFileSync(drafts(), jsonl(Drafts));
-		execFileSync("git", ["config", "--unset", "branch.main.merge"], {
-			cwd: dir,
-		});
+		setCutOver(dir, true);
 		const r = run([
 			"apply",
 			drafts(),

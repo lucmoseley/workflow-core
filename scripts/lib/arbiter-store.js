@@ -40,6 +40,7 @@ module.exports = {
 	readHeldClean: locksMod.readHeldClean,
 	heldIssues: issues.heldIssues,
 	identify: core.identify,
+	liveSessionPid: core.liveSessionPid,
 	isWarned: core.isWarned,
 	isWatched: core.isWatched,
 	isReleasable: core.isReleasable,

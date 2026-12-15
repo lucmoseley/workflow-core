@@ -161,13 +161,13 @@ def test_a_torn_ledger_line_is_reported(tmp_path):
     assert f"fail-open: torn line in {ledger} skipped: JSONDecodeError" in err
 
 
-# #6447
+# #6447, #7965
 def test_the_commit_gate_canary_run_is_left_out(tmp_path):
     claude = tmp_path / ".claude"
     markers = claude / "tmp" / "markers"
     markers.mkdir(parents=True)
     (claude / "workflow-core.json").write_text(
-        json.dumps({"testCanary": "scripts/verdict-canary.test.ts"})
+        json.dumps({"commands": {"testCanary": "scripts/verdict-canary.test.ts"}})
     )
     out, dump = run(
         markers,

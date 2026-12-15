@@ -204,6 +204,7 @@ interface Entry {
 	rel: string;
 	anchor: string;
 	payload: Payload;
+	index: number;
 }
 
 export function replayMoved(
@@ -230,10 +231,11 @@ export function replaySettled(
 	rows: Record<string, ReplayRow>,
 	{ ceiling }: { ceiling: GitCeiling },
 ): Settled {
-	const entries: Entry[] = Object.entries(rows).flatMap(
-		([rel, { anchor, payloads }]) =>
+	const entries: Entry[] = Object.entries(rows)
+		.flatMap(([rel, { anchor, payloads }]) =>
 			payloads.map((payload) => ({ rel, anchor, payload })),
-	);
+		)
+		.map((entry, index) => ({ ...entry, index }));
 	if (entries.length === 0) return { moved: {}, unreplayed: [], passed: null };
 	const git = (args: string[], what: string) =>
 		String(
@@ -271,8 +273,12 @@ export function replaySettled(
 				1,
 				Math.min(PAYLOAD_TIMEOUT_MS, ceiling.msLeft()),
 			);
-			const jobs = picked.map(({ payload }, i) => {
-				const place = { tree, state: path.join(stateRoot, String(i)) };
+			const jobs = picked.map((entry) => {
+				const { payload } = entry;
+				const place = {
+					tree,
+					state: path.join(stateRoot, String(entry.index)),
+				};
 				writePayloadState(payload, place);
 				return buildJob(payload, place, timeoutMs);
 			});

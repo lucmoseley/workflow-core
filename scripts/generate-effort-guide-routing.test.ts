@@ -15,9 +15,12 @@ const AFTER = "\n\nAfter.\n";
 
 let dir: string;
 let guide: string;
+let config: string;
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "effort-routing-"));
 	guide = path.join(dir, "guide.md");
+	config = path.join(dir, "config");
+	fs.mkdirSync(config);
 	fs.writeFileSync(
 		guide,
 		`${PROSE}<!-- routing:begin -->\nstale\n<!-- routing:end -->${AFTER}`,
@@ -27,7 +30,11 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const run = (args: string[], routing = FIXTURE) =>
 	runInProcess(SCRIPT, [...args, "--guide", guide, "--no-claim"], {
-		env: { ...process.env, WFC_MODEL_ROUTING: routing },
+		env: {
+			...process.env,
+			WFC_MODEL_ROUTING: routing,
+			CLAUDE_CONFIG_DIR: config,
+		},
 	});
 
 describe("generate-effort-guide-routing", () => {
@@ -83,7 +90,11 @@ describe("generate-effort-guide-routing", () => {
 
 	it("finds the real guide's block matching the real routing file", () => {
 		const r = runInProcess(SCRIPT, ["--check", "--guide", GUIDE], {
-			env: { ...process.env, WFC_MODEL_ROUTING: REAL },
+			env: {
+				...process.env,
+				WFC_MODEL_ROUTING: REAL,
+				CLAUDE_CONFIG_DIR: config,
+			},
 		});
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);

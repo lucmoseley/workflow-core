@@ -194,7 +194,7 @@ describe("a repo whose `test` script is the wrapper (#6920)", () => {
 		return out.permissionDecisionReason as string;
 	};
 
-	it("refuses a bare run, and its re-send meets the 30 s foreground refusal", () => {
+	it("refuses a bare run, and its re-send meets the 15 s foreground refusal", () => {
 		const reason = refusal("npx vitest run scripts/foo.test.ts");
 		const resend = reason.match(/^Re-send as: +(.+)$/m)?.[1];
 		expect(resend).toBe("npm run test -- scripts/foo.test.ts");
@@ -204,7 +204,7 @@ describe("a repo whose `test` script is the wrapper (#6920)", () => {
 			{ project: dir, config, cwd: dir },
 		);
 		expect(timed?.permissionDecision).toBe("deny");
-		expect(timed.permissionDecisionReason).toContain("timeout: 30000");
+		expect(timed.permissionDecisionReason).toContain("timeout: 15000");
 	});
 
 	it("only warns on a run carrying the escape", () => {

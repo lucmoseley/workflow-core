@@ -5,10 +5,10 @@ import path from "node:path";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import {
 	buildNoSessions,
+	buildSeededRepo,
 	freshSandbox,
 	live,
 	readLockAt,
-	seededRepo,
 	store,
 } from "./arbiter-testkit.ts";
 import { AS_ROOT } from "./as-root-testkit.ts";
@@ -285,7 +285,10 @@ describe("readObservedBy reads its own records, not the whole store (mantahostel
 describe("one session's observations in two worktrees (#7367)", () => {
 	const rel = "scripts/evidence-audit.py";
 	let wt = "";
-	const withWorktree = seededRepo({ [rel]: "seeded\n" }, { worktrees: ["s1"] });
+	const withWorktree = buildSeededRepo(
+		{ [rel]: "seeded\n" },
+		{ worktrees: ["s1"] },
+	);
 
 	beforeEach(() => {
 		withWorktree.instantiate(sb.repo);

@@ -19,10 +19,9 @@ const { malformedAnswerError } = require("./lib/outcome-error.js");
 const {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
-	RELEASE_ANCESTRY,
 	REPAIR_STATES,
-	buildAncestryReading,
 	runCheckCommand,
+	shapeReadingOf,
 	unwrap,
 } = require("./lib/gate-check.js");
 const { recordReading } = require("./lib/gate-projection.js");
@@ -77,6 +76,9 @@ function buildRowLines(reading) {
 }
 
 const REPAIRS = new Set([...REPAIR_STATES, "GATES-NOTHING"]);
+const REPAIR_STATE_LIST = [...REPAIR_STATES]
+	.join(", ")
+	.replace(/, ([^,]*)$/, " or $1");
 const WARNED = new Set([...REPAIRS, NOT_STATED]);
 
 /**
@@ -147,14 +149,8 @@ function gateRow(iss, timeoutMs) {
 	if (!u.ok) {
 		return { ...row, state: "NOT-A-COMMAND", reading: u.why };
 	}
-	const ancestry = buildAncestryReading(u.command);
-	if (ancestry !== null)
-		return {
-			...row,
-			command: u.command,
-			state: RELEASE_ANCESTRY,
-			reading: ancestry,
-		};
+	const shape = shapeReadingOf(u.command, REPO_ROOT);
+	if (shape !== null) return { ...row, command: u.command, ...shape };
 	return {
 		...row,
 		command: u.command,
@@ -184,9 +180,9 @@ function printTable(ctx, rows, warned) {
 				"  on its GATED rows, or the /triage the refill loop launches on a changed\n" +
 				"  reading — or by the daily stale-ticket run on a reading that says met:\n" +
 				"  comment the evidence, strip the marker, and the issue re-enters\n" +
-				`  the batch, a closed one reopened and its \`${WATCH_CLOSED_LABEL}\` stripped first. A DEAD, NO-OUTPUT,\n` +
-				"  OVER-BUDGET, NOT-A-COMMAND or RELEASE-ANCESTRY segment is repaired or\n" +
-				"  deleted, and is never itself the blocker in either direction\n" +
+				`  the batch, a closed one reopened and its \`${WATCH_CLOSED_LABEL}\` stripped first.\n` +
+				`  A ${REPAIR_STATE_LIST} segment\n` +
+				"  is repaired or deleted, and is never itself the blocker in either direction\n" +
 				"  (mantahostels#1332).\n",
 		);
 	}

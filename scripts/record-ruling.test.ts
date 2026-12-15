@@ -9,6 +9,7 @@ import {
 	initGitRepo,
 	lastCommitMessage,
 	mkScratchDir,
+	setCutOver,
 } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
@@ -69,9 +70,7 @@ beforeEach(() => {
 	fs.writeFileSync(path.join(stubs, "citers.json"), "[]");
 	execFileSync("git", ["add", "."], { cwd: dir });
 	execFileSync("git", ["commit", "-qm", "init"], { cwd: dir });
-	execFileSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
-		cwd: dir,
-	});
+	setCutOver(dir, false);
 });
 afterEach(() => {
 	for (const d of [dir, hooks, stubs])
@@ -217,9 +216,7 @@ describe("writing an answered question (#7737)", () => {
 	});
 
 	it("refuses in a cut-over main checkout before writing anything, naming the cut — paired with 'writes one binding entry on an empty register' (#7865 (the register written where its commit is refused))", () => {
-		execFileSync("git", ["config", "--unset", "branch.main.merge"], {
-			cwd: dir,
-		});
+		setCutOver(dir, true);
 		const r = run(RULING);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("which takes no commits");

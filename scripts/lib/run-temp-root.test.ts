@@ -110,6 +110,8 @@ describe("sweepDeadRunRoots", () => {
 		const dead = staleRoot(path.join(at, `wfc-vitest-${DEAD_PID}-abcdef`));
 		const live = staleRoot(path.join(at, `wfc-vitest-${process.pid}-abcdef`));
 		const host = fs.mkdtempSync(path.join(at, "host-"));
+		const config = path.join(at, "config");
+		fs.mkdirSync(config);
 		const child = keptSpawn("signal").spawn(
 			process.execPath,
 			[path.join(__dirname, "..", "run-vitest.js"), "--shared"],
@@ -118,6 +120,7 @@ describe("sweepDeadRunRoots", () => {
 					...process.env,
 					TMPDIR: at,
 					CLAUDE_PROJECT_DIR: host,
+					CLAUDE_CONFIG_DIR: config,
 					WFC_RUN_VITEST_BIN: "/bin/true",
 				},
 				stdio: "ignore",

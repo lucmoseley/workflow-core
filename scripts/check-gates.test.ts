@@ -276,6 +276,38 @@ describe("a segment that owes a repair", () => {
 		expect(fs.existsSync(ran)).toBe(false);
 	});
 
+	it("tags a check whose gh run names no repo TRACKER-RUNS where the tracker sits apart, naming -R and running nothing, while a gh issue read runs (#7851)", () => {
+		fs.mkdirSync(path.join(dir, ".claude"));
+		fs.writeFileSync(
+			path.join(dir, ".claude", "workflow-core.json"),
+			JSON.stringify({ tracker: "o/tracker", codeRepo: "o/code" }),
+		);
+		const ran = path.join(dir, "ran");
+		const issueRead = path.join(dir, "issue-read");
+		const r = run(
+			[],
+			stubGh([
+				{
+					number: 7189,
+					body: gatedOn(
+						`\`touch ${shellQuote(ran)}; gh run list -w scheduled-checks.yml && echo met\``,
+					),
+				},
+				{
+					number: 7190,
+					body: gatedOn(
+						`\`touch ${shellQuote(issueRead)}; gh issue view 7 && echo "unmet: open"\``,
+					),
+				},
+			]),
+		);
+		expect(r.out).toContain("#7189  [TRACKER-RUNS]");
+		expect(r.out).toContain("add `-R o/code`");
+		expect(fs.existsSync(ran)).toBe(false);
+		expect(r.out).not.toContain("#7190  [TRACKER-RUNS]");
+		expect(fs.existsSync(issueRead)).toBe(true);
+	});
+
 	it("refuses an empty pair of backticks, tagging it NOT-A-COMMAND", () => {
 		const r = run([], stubGh([{ number: 7, body: gatedOn("``") }]));
 		expect(r.out).toContain("[NOT-A-COMMAND]");

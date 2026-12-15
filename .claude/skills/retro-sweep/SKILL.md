@@ -256,6 +256,13 @@ not take stays `waiting`. The close's `**Bound:**` line names each repo in
    share, keeping its `case`, or `null` with a `why` where none survives, and
    run `node scripts/log-late-signature.js --resign <owner/name>#<n>
    --fault-signature "$R/resign-<k>.json"`.
+   **Read each unmeasurable baseline by hand**, an outcome whose `why` starts
+   "baseline unmeasurable", once: where the finding's issue carries no
+   `**Hand reading:**` comment (§2 snapshot), compare the fault's rate before
+   and after the fix by evidence other than the signature, and post that
+   comment naming keep, adjust or unwind and the counts it rests on, or what
+   reading would decide it. An unwind or adjust
+   files as in step 2.
 4. **Flip check:** where `.flipDue.due`, and no open or closed
    "outcome review flip check" issue covers this run (§2 snapshot), file a
    `takes:wayfinder` issue,

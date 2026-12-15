@@ -39,6 +39,7 @@ let claimLog: string;
 let releaseLog: string;
 let claimStub: string;
 let releaseStub: string;
+let config: string;
 
 const writeStub = (file: string, log: string, code = 0) => {
 	fs.writeFileSync(
@@ -56,6 +57,8 @@ beforeEach(() => {
 	releaseLog = path.join(dir, "release.log");
 	claimStub = path.join(dir, "claim-stub.sh");
 	releaseStub = path.join(dir, "release-stub.sh");
+	config = path.join(dir, "config");
+	fs.mkdirSync(config);
 	writeStub(claimStub, claimLog);
 	writeStub(releaseStub, releaseLog);
 
@@ -68,17 +71,21 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const run = (...args: string[]) => {
-	const r = runInProcess(SCRIPT, [
-		"--map",
-		mapPath,
-		"--data-file",
-		dataFile,
-		"--claim-cmd",
-		claimStub,
-		"--release-cmd",
-		releaseStub,
-		...args,
-	]);
+	const r = runInProcess(
+		SCRIPT,
+		[
+			"--map",
+			mapPath,
+			"--data-file",
+			dataFile,
+			"--claim-cmd",
+			claimStub,
+			"--release-cmd",
+			releaseStub,
+			...args,
+		],
+		{ env: { ...process.env, CLAUDE_CONFIG_DIR: config } },
+	);
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
 

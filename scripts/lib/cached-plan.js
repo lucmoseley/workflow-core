@@ -134,6 +134,7 @@ function recordAllCached(
 		isolated: launch.isolated === true,
 		treeAtEnd: endOfRunTreeIdentity(root),
 		argv: launch.argv ?? null,
+		narrowedFrom: launch.narrowedFrom ?? null,
 		...(sessionId === undefined ? {} : { sessionId }),
 		attestation: foldCached(
 			{

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { expect } from "vitest";
 import { work } from "./lander-testkit.ts";
@@ -21,12 +22,18 @@ const runHookUnbudgeted = (
 	set: string,
 	{ dir, limitMs }: { dir: string; limitMs: number },
 ) => {
-	execFileSync(hook, set === "all" ? [] : [`--gates=${set}`], {
-		cwd: dir,
-		encoding: "utf8",
-		stdio: ["ignore", "pipe", "pipe"],
-		timeout: limitMs,
-	});
+	const config = fs.mkdtempSync(path.join(os.tmpdir(), "lander-gates-config-"));
+	try {
+		execFileSync(hook, set === "all" ? [] : [`--gates=${set}`], {
+			cwd: dir,
+			encoding: "utf8",
+			env: { ...process.env, CLAUDE_CONFIG_DIR: config },
+			stdio: ["ignore", "pipe", "pipe"],
+			timeout: limitMs,
+		});
+	} finally {
+		fs.rmSync(config, { recursive: true, force: true });
+	}
 };
 
 export const realRegistryGit = (options: Parameters<typeof queueGit>[1] = {}) =>

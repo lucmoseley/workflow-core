@@ -5,12 +5,16 @@ import {
 	blankComments,
 	blankInert,
 	bracketClose,
+	lexedSoFar,
 	scanJs,
 	stripComments,
 } from "./strip-comments.js";
 
 const inertText = (source: string) =>
 	scanJs(source).inert.map(([start, end]) => source.slice(start, end));
+
+const commentText = (source: string) =>
+	scanJs(source).comments.map(([start, end]) => source.slice(start, end));
 
 describe("stripComments", () => {
 	it("drops line and block comments and keeps a comment opener inside a string", () => {
@@ -95,6 +99,13 @@ describe("scanJs", () => {
 		expect(
 			scanJs(source).textSpans.map(([start, end]) => source.slice(start, end)),
 		).toEqual(["`t${", '"s"', "}u${", "`v`", "}`", "// z"]);
+	});
+
+	it("reads a leading #! line as a comment, and #! anywhere else as code (#7887)", () => {
+		const source = "#!node/x\nconst a = b /c/ 2;\n#!/e/";
+		expect(commentText(source)).toEqual(["#!node/x"]);
+		expect(inertText(source)).toEqual(["#!node/x", "/e/"]);
+		expect(commentText(` ${source}`)).toEqual([]);
 	});
 });
 
@@ -226,5 +237,32 @@ describe("bracketClose", () => {
 
 	it("returns -1 for a bracket never closed", () => {
 		expect(bracketClose("(a, (b)")).toBe(-1);
+	});
+});
+
+describe("lexedSoFar (#7929)", () => {
+	const lexedBy = (lex: () => unknown) => {
+		const before = lexedSoFar();
+		lex();
+		return lexedSoFar() - before;
+	};
+
+	it("counts every character scanJs steps over", () => {
+		expect(lexedBy(() => scanJs("a + b"))).toBe(5);
+	});
+
+	it("counts bracketClose up to its close, or the whole text when none closes", () => {
+		expect(lexedBy(() => bracketClose("(a) tail"))).toBe(3);
+		expect(lexedBy(() => bracketClose("(a, (b)"))).toBe(7);
+	});
+
+	it("leaves the blanking helpers uncounted, as #7924's threshold was measured", () => {
+		expect(
+			lexedBy(() => {
+				blankComments("x // y");
+				blankInert("'s'");
+				stripComments("/* c */");
+			}),
+		).toBe(0);
 	});
 });

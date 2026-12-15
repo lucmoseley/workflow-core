@@ -22,7 +22,7 @@ interface Named {
 }
 
 type Judged =
-	| (Named & { readonly eligible: true })
+	| (Named & { readonly eligible: true; readonly reached: readonly string[] })
 	| (Named & { readonly eligible: false; readonly why: string });
 
 interface Tree {
@@ -43,6 +43,8 @@ function judgeTicket(ticket: Ticket, tree: Tree): Judged {
 		why,
 	});
 	if (paths.length === 0) return skip("no Paths: line names its files");
+	if (paths.length === 1 && paths[0] === "none")
+		return skip("changes no tracked file");
 	const outside = paths.filter(
 		(p) => path.posix.normalize(p) !== p || !isUnder(p, ["scripts"]),
 	);
@@ -55,12 +57,9 @@ function judgeTicket(ticket: Ticket, tree: Tree): Judged {
 		);
 	const data = paths.filter((p) => DATA_FILE.test(p));
 	if (data.length > 0) return skip(`not code: ${data.join(", ")}`);
+	// #7903
 	const reached = paths.filter(tree.isReached);
-	if (reached.length > 0)
-		return skip(
-			`a guard digest reaches ${reached.join(", ")}, so its commit expires guard-registry anchors`,
-		);
-	return { number, title, paths, eligible: true };
+	return { number, title, paths, eligible: true, reached };
 }
 
 export function pickReport(
@@ -75,7 +74,11 @@ export function pickReport(
 	const lines = [
 		`ELIGIBLE (${eligible.length}; taking ${taken.length}, the cap is ${limit} a day per account)`,
 		...taken.map(
-			(j) => `  #${j.number}  ${j.title}\n      ${j.paths.join(", ")}`,
+			(j) =>
+				`  #${j.number}  ${j.title}\n      ${j.paths.join(", ")}` +
+				(j.reached.length > 0
+					? `\n      re-anchor owed: a guard digest reaches ${j.reached.join(", ")}`
+					: ""),
 		),
 		...eligible
 			.slice(limit)

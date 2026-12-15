@@ -7,12 +7,12 @@ import {
 	BIG_CODE,
 	backstopFixture,
 	git,
-	ledgerHeadOf,
 	ME,
 	markersDir,
 	OTHER,
 	PARAGRAPH,
 	record,
+	recordLedgerHeadOf,
 	run,
 	spawnBackstop,
 	write,
@@ -138,7 +138,7 @@ describe("pass markers — the mantahostels#139 change", () => {
 			write("scripts/dropped.ts", `${BIG_CODE}\n`);
 			git("add", "scripts/dropped.ts");
 			git("commit", "-qm", "the dropped branch's reviewed work");
-			if (tipMine) ledgerHeadOf(ME);
+			if (tipMine) recordLedgerHeadOf(ME);
 			const tip = git("rev-parse", "HEAD").trim();
 			if (refKept) git("update-ref", droppedRef, tip);
 			git("reset", "-q", "--hard", fork);
@@ -225,7 +225,7 @@ describe("pass markers — the mantahostels#139 change", () => {
 			write("scripts/mine.ts", body);
 			git("add", "scripts/mine.ts");
 			git("commit", "-qm", sid);
-			ledgerHeadOf(sid);
+			recordLedgerHeadOf(sid);
 		};
 		const reviewedAtHead = () =>
 			marker(
@@ -277,7 +277,7 @@ describe("pass markers — the mantahostels#139 change", () => {
 		it("fires where it is this session's own commit rebased to a new sha", () => {
 			record("scripts/mine.ts", ME);
 			commitMine("export const x = 1;\n");
-			ledgerHeadOf(ME);
+			recordLedgerHeadOf(ME);
 			const before = git("rev-parse", "HEAD").trim();
 			git("reset", "-q", "--hard", "HEAD~1");
 			git("commit", "-q", "--allow-empty", "-m", "neighbour");
@@ -455,7 +455,7 @@ describe("pass markers — the mantahostels#139 change", () => {
 		expect(reason).not.toContain("x".repeat(60));
 	});
 
-	it("names the standard tier's order: dispatch, then test, commit and land (#6220)", () => {
+	it("names the standard tier's order: dispatch, then commit and land (#6220)", () => {
 		changedCode();
 
 		expect(run("stop")).toContain(

@@ -146,8 +146,9 @@ tab rule under §Safety.
   or resumed by `claude-child.js chrome-close` after a kill — on a failed or
   early-stopped task too. A session holding the Chrome tools itself closes
   every tab from `tabs_create_mcp` and the one `tabs_context_mcp` made with
-  `createIfEmpty` until its group is gone. **Never close a tab or window it
-  did not open.**
+  `createIfEmpty` until its group is gone, save one it leaves for the founder
+  to act in, named in its reply by title and URL. **Never close a tab or
+  window it did not open.**
 - **The one exception is a declared hand-over** (`--hand-over`): it leaves
   exactly one tab, held in its Claude group for 2 h (#5376).
   - Your hand-over names the tab's title and URL and the child's session id,

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
+import { setCutOver } from "./git-fixture.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 let at: { main: string; worktree: string };
@@ -11,9 +12,7 @@ let at: { main: string; worktree: string };
 freshSandbox((sb) => {
 	at = splitCheckout(path.join(sb.dir, "split"));
 	execFileSync("git", ["branch", "-q", "side"], { cwd: at.main });
-	execFileSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
-		cwd: at.main,
-	});
+	setCutOver(at.main, false);
 });
 
 const branchVerdict = (opts: { worktree?: string }) =>

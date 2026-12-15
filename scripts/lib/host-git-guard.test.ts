@@ -219,6 +219,96 @@ describe("a write anywhere else", () => {
 	});
 });
 
+describe("the write pre-check, decided from repository files (#7815)", () => {
+	let bin: string;
+	let log: string;
+	beforeAll(() => {
+		bin = path.join(dir, "counted");
+		log = path.join(bin, "spawns");
+		fs.mkdirSync(bin);
+		const real = execFileSync("sh", ["-c", "command -v git"], {
+			encoding: "utf8",
+			env: {
+				...process.env,
+				PATH: (process.env.PATH ?? "")
+					.split(path.delimiter)
+					.filter((d) => d !== path.dirname(SHIM))
+					.join(path.delimiter),
+			},
+		}).trim();
+		fs.writeFileSync(
+			path.join(bin, "git"),
+			`#!/bin/sh\nprintf '%s\\n' "$*" >>${shellQuote(log)}\nexec ${shellQuote(real)} "$@"\n`,
+			{ mode: 0o755 },
+		);
+	});
+	const counted = (
+		args: string[],
+		cwd: string,
+		env: NodeJS.ProcessEnv = {},
+	) => {
+		fs.writeFileSync(log, "");
+		const r = shim(args, cwd, {
+			WFC_HOST_GIT_DIR: hostCommon,
+			PATH: [path.dirname(SHIM), bin, process.env.PATH].join(path.delimiter),
+			...env,
+		});
+		const spawns = fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
+		return { r, spawns };
+	};
+	const preCheck = "rev-parse --path-format=absolute --git-common-dir";
+
+	it("makes one git spawn for a write to a repository of the test's own", () => {
+		const here = counted(["commit", "-q", "--allow-empty", "-m", "D"], other);
+		expect(here.r.status, here.r.stderr).toBe(0);
+		expect(here.spawns).toEqual(["commit -q --allow-empty -m D"]);
+		const moved = counted(
+			["-C", other, "commit", "-q", "--allow-empty", "-m", "E"],
+			host,
+		);
+		expect(moved.r.status, moved.r.stderr).toBe(0);
+		expect(moved.spawns).toEqual([`-C ${other} commit -q --allow-empty -m E`]);
+	});
+
+	it("still refuses a host write through a linked worktree outside the host directory", () => {
+		const before = head(wt);
+		const { r } = counted(
+			["-C", wt, "commit", "-q", "--allow-empty", "-m", "F"],
+			other,
+		);
+		expectRefused(r, "commit");
+		expect(head(wt)).toBe(before);
+	});
+
+	it("asks git where a steering variable or option names the repository", () => {
+		const viaEnv = counted(["commit", "-q", "--allow-empty", "-m", "G"], dir, {
+			GIT_DIR: path.join(other, ".git"),
+			GIT_WORK_TREE: other,
+		});
+		expect(viaEnv.r.status, viaEnv.r.stderr).toBe(0);
+		expect(viaEnv.spawns).toEqual([preCheck, "commit -q --allow-empty -m G"]);
+		const bare = counted(
+			["--bare", "update-ref", "refs/heads/z", "HEAD"],
+			other,
+		);
+		expect(bare.spawns).toEqual([
+			`--bare ${preCheck}`,
+			"--bare update-ref refs/heads/z HEAD",
+		]);
+		const viaLead = counted(
+			[
+				"--git-dir",
+				path.join(host, ".git"),
+				"update-ref",
+				"refs/heads/y",
+				"HEAD",
+			],
+			other,
+		);
+		expectRefused(viaLead.r, "update-ref");
+	});
+});
+
 describe("the host and the real git, unnamed", () => {
 	it("takes the host as the repository holding the shim", () => {
 		const r = spawnSync(SHIM, ["update-ref", "--stdin"], {

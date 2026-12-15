@@ -2,7 +2,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, onTestFinished } from "vitest";
-import { endedPid } from "./arbiter-testkit.ts";
+import { readEndedPid } from "./arbiter-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
 import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
@@ -21,7 +21,7 @@ const HOLDER_CODE = `const parent = process.ppid; setInterval(() => { if (proces
 
 export function plantDeadLock(file: string) {
 	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(file, endedPid());
+	fs.writeFileSync(file, readEndedPid());
 }
 
 export async function liveScriptProcess(script: string) {

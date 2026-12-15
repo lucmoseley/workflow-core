@@ -8,6 +8,9 @@ const { resolveScriptPaths } = require("./script-path.js");
 // guess, lucmoseley/mantahostels#844
 const MAX_BLOCKS = 3;
 
+const RESEND_LINE =
+	"Then re-send the message this turn was going to end on, its status marker included — this block discarded it.";
+
 /**
  * @returns {string}
  */
@@ -120,6 +123,7 @@ function blockStop({ prefix, sessionId, reason, max = MAX_BLOCKS }) {
 }
 
 module.exports = {
+	RESEND_LINE,
 	blockStop,
 	capSpent,
 	charge,

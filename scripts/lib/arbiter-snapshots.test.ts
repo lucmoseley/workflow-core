@@ -5,12 +5,12 @@ import path from "node:path";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	buildNoSessions,
+	buildSeededRepo,
 	finished,
 	freshSandbox,
 	live,
 	readLockAt,
 	readLockedPaths,
-	seededRepo,
 	store,
 } from "./arbiter-testkit.ts";
 import { seenFrom } from "./core-path-testkit.ts";
@@ -307,7 +307,10 @@ describe("the snapshot sweep — per-session state goes with the session (mantah
 describe("the tier scan, one session in two worktrees — a baseline per tree (#7367)", () => {
 	const rel = "scripts/evidence-audit.py";
 	let wt = "";
-	const withWorktree = seededRepo({ [rel]: "seeded\n" }, { worktrees: ["s1"] });
+	const withWorktree = buildSeededRepo(
+		{ [rel]: "seeded\n" },
+		{ worktrees: ["s1"] },
+	);
 
 	beforeEach(() => {
 		withWorktree.instantiate(sb.repo);

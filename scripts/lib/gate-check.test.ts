@@ -404,6 +404,71 @@ describe("a check that tests a release by git ancestry (#6616)", () => {
 	});
 });
 
+describe("a check reading Actions runs with no repo (#7851)", () => {
+	let root: string;
+	const hostWith = (config: object) => {
+		root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-split-"));
+		fs.mkdirSync(path.join(root, ".git"));
+		fs.mkdirSync(path.join(root, ".claude"));
+		fs.writeFileSync(
+			path.join(root, ".claude", "workflow-core.json"),
+			JSON.stringify(config),
+		);
+		vi.stubEnv("CLAUDE_PROJECT_DIR", root);
+	};
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		fs.rmSync(root, { recursive: true, force: true });
+	});
+
+	it.each([
+		"gh run list -w ci.yml --json headSha | grep -q abc && echo met || echo unmet",
+		'n=$(gh workflow view ci.yml | wc -l); echo "$n of 3"',
+		"timeout 30 gh run list && echo met",
+		"bash -c 'gh run list --limit 5' && echo met",
+	])("refuses `%s` where the tracker sits apart, naming -R", (check) => {
+		hostWith({ tracker: "o/tracker", codeRepo: "o/code" });
+		const { refusals } = verdictOf("", gate(`\`${check}\``), false);
+		expect(refusals).toHaveLength(1);
+		expect(refusals[0]).toContain("reads o/tracker's Actions runs");
+		expect(refusals[0]).toContain("Add `-R o/code`");
+	});
+
+	it.each([
+		"gh run list -R o/code --limit 5 && echo met",
+		"gh run list --repo=o/code && echo met",
+		"GH_REPO=o/code gh run list && echo met",
+		"export GH_REPO=o/code; gh run list && echo met",
+		"env GH_REPO=o/code gh run list && echo met",
+		"GH_REPO=o/code; export GH_REPO; gh run list && echo met",
+		"declare -x GH_REPO=o/code; gh run list && echo met",
+		"echo gh run list && echo met",
+		"grep -c gh run && echo met",
+		"gh issue view 7 --json state | grep -q CLOSED && echo met || echo unmet",
+		"gh api repos/o/code/actions/runs && echo met",
+	])("passes `%s`", (check) => {
+		hostWith({ tracker: "o/tracker", codeRepo: "o/code" });
+		expect(verdictOf("", gate(`\`${check}\``), false).refusals).toEqual([]);
+	});
+
+	it("refuses a bare GH_REPO assignment, which gh never sees", () => {
+		hostWith({ tracker: "o/tracker", codeRepo: "o/code" });
+		const { refusals } = verdictOf(
+			"",
+			gate("`GH_REPO=o/code; gh run list && echo met`"),
+			false,
+		);
+		expect(refusals).toHaveLength(1);
+	});
+
+	it("passes it where the code repo is the tracker", () => {
+		hostWith({ tracker: "o/code", codeRepo: "o/code" });
+		expect(
+			verdictOf("", gate("`gh run list && echo met`"), false).refusals,
+		).toEqual([]);
+	});
+});
+
 describe("a check the write does not add", () => {
 	it("leaves an unchanged gate line and a gate with no check alone", () => {
 		const held = gate("true");

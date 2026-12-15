@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { paths } from "./arbiter-store.js";
-import { ledgerHead } from "./arbiter-testkit.ts";
+import { recordLedgerHead } from "./arbiter-testkit.ts";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
 import { withStubbedEnv } from "./scoped-env-testkit.ts";
@@ -56,8 +56,8 @@ const arbiter = (args: string[], e: NodeJS.ProcessEnv, cwd?: string) => {
 export const record = (rel: string, sid: string, cwd?: string) =>
 	arbiter(["record", rel, sid], buildEnv(), cwd);
 
-export const ledgerHeadOf = (sid: string) =>
-	ledgerHead(repo, { ...buildEnv(), CLAUDE_CODE_SESSION_ID: sid });
+export const recordLedgerHeadOf = (sid: string) =>
+	recordLedgerHead(repo, { ...buildEnv(), CLAUDE_CODE_SESSION_ID: sid });
 
 export const write = (rel: string, body: string) => {
 	fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });

@@ -34,6 +34,13 @@ function readLoad1() {
 	}
 }
 
+/** @returns {number|null} */
+function loadPerCore() {
+	const load1 = readLoad1();
+	const cores = os.cpus()?.length || 0;
+	return load1 === null || cores === 0 ? null : load1 / cores;
+}
+
 /** @returns {CpuSample|null} */
 function sample() {
 	let line;
@@ -255,6 +262,7 @@ function holdForLoad({
 }
 
 module.exports = {
+	loadPerCore,
 	sample,
 	delta,
 	overloadReading,

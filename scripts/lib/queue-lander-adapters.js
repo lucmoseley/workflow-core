@@ -839,11 +839,12 @@ function queueGit(
 			if (!fs.existsSync(path.join(dir, file))) continue;
 			beat();
 			const argv = [gateCopy(generator)];
-			spawnOrThrow(process.execPath, argv, {
+			const said = spawnOrThrow(process.execPath, argv, {
 				cwd: dir,
 				stdio: ["ignore", "pipe", "pipe"],
 				timeout: mergeTimeoutMs,
 			});
+			if (said) writeFd(2, said);
 			inTree(["add", "--", file]);
 		}
 		if (inTree(["diff", "--cached", "--name-only"]).trim() === "") return;

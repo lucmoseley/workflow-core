@@ -12,8 +12,8 @@ let host: string;
 let file: string;
 beforeEach(() => {
 	host = fs.mkdtempSync(path.join(os.tmpdir(), "peak-tripwire-cli-"));
-	file = path.join(host, ".claude", "tmp", "markers", "peak-tripwire.json");
-	fs.mkdirSync(path.dirname(file), { recursive: true });
+	file = path.join(host, "store", ".peak-tripwire.json");
+	fs.mkdirSync(path.dirname(file));
 	fs.writeFileSync(
 		file,
 		JSON.stringify({
@@ -59,6 +59,7 @@ const run = (args: string[], env: Record<string, string> = {}) =>
 		env: {
 			...process.env,
 			CLAUDE_PROJECT_DIR: host,
+			WFC_REFILL_DIR: path.dirname(file),
 			CLAUDE_CODE_SESSION_ID: "",
 			...env,
 		},
@@ -106,14 +107,14 @@ describe("peak-tripwire.js", () => {
 	});
 
 	it("`arm` exits 1, the wire left tripped, where the state file will not write", () => {
-		const markers = path.dirname(file);
-		fs.chmodSync(markers, 0o500);
+		const store = path.dirname(file);
+		fs.chmodSync(store, 0o500);
 		try {
 			const r = run(["arm", "--session", "s-flag"]);
 			expect(r.status).toBe(1);
 			expect(r.stderr).not.toBe("");
 		} finally {
-			fs.chmodSync(markers, 0o700);
+			fs.chmodSync(store, 0o700);
 		}
 		expect(state().state).toBe("tripped");
 	});
