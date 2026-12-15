@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check.js");
+const { readCommitHome } = require("./lib/commit-home.mts");
 const {
-	buildNoCommitsLine,
+	buildMainCheckoutLine,
 	buildWorktreeRoute,
-	readCommitHome,
-} = require("./lib/commit-home.mts");
+	MAIN_FOLLOWS,
+} = require("./lib/main-checkout-text.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 
@@ -15,9 +16,9 @@ function run(ctx) {
 	if (!home.refused) return { okLine: home.okLine };
 	const { top } = home;
 	ctx.fail("MAIN-CHECKOUT-COMMIT", `a commit in the main checkout ${top}`);
-	ctx.say(`This commit is in ${buildNoCommitsLine(top)}.`);
+	ctx.say(`This commit is in ${buildMainCheckoutLine(top, "commits")}.`);
 	ctx.say(
-		"  Its main follows origin/main by the levelling step's fast-forward alone, and a local commit is one that fast-forward cannot keep.",
+		`  ${MAIN_FOLLOWS}, and a local commit is one that fast-forward cannot keep.`,
 	);
 	ctx.say(`  Commit in ${buildWorktreeRoute()}.`);
 	ctx.say(
