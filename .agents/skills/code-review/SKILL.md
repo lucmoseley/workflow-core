@@ -8,7 +8,7 @@ Review of the diff between `HEAD` and a fixed point the user supplies, on these 
 - **Spec**: does the code faithfully implement the originating issue / spec?
 - **Comments**: is each comment the diff adds a kind `docs/comment-kinds.md` permits? It runs only where a standards source from step 4 links that file and the diff adds a comment or doc comment.
 
-Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent, given the ticket and the diff but none of the axis briefs (R8049-1).
+Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent (R8049-1).
 
 The axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 
@@ -22,7 +22,7 @@ Once a change is complete, start the review before committing it.
 
 1. Pin the tree the first commit will carry: `t=$(node scripts/commit-paths.js --tree -- <every path this session wrote>)`.
 2. The fixed point is the session's start point, the sha in `.claude/tmp/markers/.concision-base-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <start point> $t -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`, in place of step 2's.
-3. Run steps 3 and 4, then dispatch the axes, and the plain run where step 5 calls for it, in the background, from one message.
+3. Run steps 3 and 4, then dispatch the axes, and on a shell-parser diff the plain run, in the background, from one message.
 4. In the same turn, without waiting for the axes, commit and land; the lander's full run is the gate (`rule:push-cadence`).
 5. When the reports arrive, aggregate them as step 6 says. Dispose of every finding as `docs/agents/rules/review-finding-destination.txt` says (fixed, ticketed or declined) before resolving the ticket. Fixes land as follow-up commits, never as rewrites of a landed one.
 6. Record the round: `node scripts/write-review-marker.js --base <start point> --findings <n> --reviewed $t`.
@@ -100,7 +100,7 @@ path — a relative one resolves inside that worktree, out of the parent's sight
 - The diff command and commit list.
 - The path or fetched contents of the spec.
 - The output of `node scripts/rulings-review.mts <fixed point>`, given step 1's pinned tree `$t` as a second argument where it pinned one, pasted in full: the rulings-register entries the commits' `Rulings:` trailers name or must name.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong — where the diff changes code, run it on the inputs it handles, through its tests or a probe in its own language where it has none, and report here each input it gets wrong, or handles worse than the base did, with the command and its output; (d) any place the diff contradicts, narrows or carves an exception out of a listed rulings entry — under (a) where the entry is binding, whatever reason the diff gives, and where it is evidence unless a trailer records the departure with its effect and reason. Quote the spec line or the entry for each finding. Under 400 words."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong — where the diff changes code, run it on the inputs it handles, through its tests or a probe in its own language where it has none, and report here each input it gets wrong, or handles worse than the base did, with the command and its output; (d) any place the diff contradicts, narrows or carves an exception out of a listed rulings entry — under (a) where the entry is binding, whatever reason the diff gives, and where it is evidence unless a trailer records the departure with its effect and reason; (e) any skill, rule or doc line the diff adds that mandates a step a session pays for on every ticket, which no registration reveals to `scripts/check-machinery-assessment.mts`, where no ticket the commits cite carries a `## Machinery assessment` section for it. Quote the spec line or the entry for each finding. Under 400 words."
 
 **Comments sub-agent prompt**, where that axis runs, should include:
 
