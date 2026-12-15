@@ -36,6 +36,7 @@ const {
 	sweepIsolated,
 } = require("./isolated-worktree.js");
 const { relativeUnder } = require("./is-under.mts");
+const { rangeHookIn, runRangeHook } = require("./range-hook.js");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { short } = require("./lander-git.js");
@@ -530,13 +531,8 @@ function runRange(dir, run) {
 		`range-hook-row-${crypto.randomUUID()}.json`,
 	);
 	try {
-		const hook = path.resolve(
-			made.dir,
-			git(["rev-parse", "--git-path", "hooks/pre-commit"], made.dir),
-		);
-		try {
-			fs.accessSync(hook, fs.constants.X_OK);
-		} catch {
+		const { hook, executable } = rangeHookIn(made.dir);
+		if (!executable) {
 			ended("no-hook");
 			writeFd(
 				2,
@@ -548,16 +544,11 @@ function runRange(dir, run) {
 			2,
 			`session checkout: the range run — every content gate over ${short(base)}..HEAD, in ${made.dir}\n`,
 		);
-		const r = spawnRaw(hook, ["--gates=range"], {
-			cwd: made.dir,
-			env: {
-				...scrubbedGitEnv(process.env),
-				CLAUDE_PROJECT_DIR: made.dir,
-				WFC_HOOK_ROUTE: "range-run",
-				WFC_HOOK_ROW_INTO: rowFile,
-			},
-			stdio: ["ignore", "pipe", "pipe"],
-			timeout: NO_TIMEOUT,
+		const r = runRangeHook(hook, made.dir, {
+			...scrubbedGitEnv(process.env),
+			CLAUDE_PROJECT_DIR: made.dir,
+			WFC_HOOK_ROUTE: "range-run",
+			WFC_HOOK_ROW_INTO: rowFile,
 		});
 		const output = `${r.stdout}${r.stderr}`;
 		if (output) writeFd(2, output);

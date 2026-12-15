@@ -818,7 +818,7 @@
 					"id": "biome-staged-gate",
 					"core": "guard-commit-form",
 					"kind": "inject",
-					"text": "THE PRE-COMMIT BIOME GATE READS ONLY THIS COMMIT'S OWN STAGED PATHS"
+					"text": "THE BIOME GATE RUNS AT `session-checkout.js land` ON THE PATHS YOUR TICKET"
 				},
 				{
 					"id": "superseded-values-gate",
