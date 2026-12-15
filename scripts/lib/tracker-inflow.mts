@@ -1,5 +1,5 @@
-import { areaOf } from "./family-brake.mts";
 import { minute as utcMinuteBare } from "./log-reading.js";
+import { areaOf } from "./title-area.mts";
 
 export const TITLE = "Tracker inflow is far above its rate";
 const HOUR_MS = 3_600_000;
@@ -103,7 +103,7 @@ function buildBody(r: Reading, created: Created[]): string {
 	return [
 		verdictLine(r),
 		"",
-		`Read by \`scripts/report-tracker-inflow.mts\` (#7298), at session start, at most once in ${EVERY_TEXT}. While this issue is open, each tripped reading refreshes this body. Find where the flood comes from, then brake, fix or file it, and close this issue; a tripped reading over a 24 h window that starts after the close files a fresh one.`,
+		`Read by \`scripts/report-tracker-inflow.mts\` (#7298), at session start, at most once in ${EVERY_TEXT}. While this issue is open, each tripped reading refreshes this body. Find where the flood comes from, then fix or file it, and close this issue; a tripped reading over a 24 h window that starts after the close files a fresh one.`,
 		...(created.length < r.day
 			? [
 					"",
@@ -117,7 +117,7 @@ function buildBody(r: Reading, created: Created[]): string {
 		"",
 		"## Last 24 h by title area",
 		"",
-		"A title's area is its first word naming a camelCase symbol or a tracked file, as the family brake reads it (`areaOf` in `scripts/lib/family-brake.mts`).",
+		"A title's area is its first word naming a camelCase symbol or a tracked file, as `areaOf` in `scripts/lib/title-area.mts` reads it.",
 		"",
 		...table(byArea, "Area"),
 	].join("\n");

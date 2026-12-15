@@ -10,7 +10,6 @@ import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 import { freshSandbox } from "./arbiter-testkit.ts";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
 import { denyOf, preludeOf } from "./decision-testkit.ts";
-import { trackAreaFiles } from "./family-brake-testkit.ts";
 import {
 	FALLBACK_LEAD,
 	installJudgeFake,
@@ -55,7 +54,6 @@ interface Gh {
 	body?: string;
 	bodies?: Record<string, string>;
 	maps?: unknown;
-	brakes?: unknown[];
 	labels?: Record<string, unknown[]>;
 	fail?: boolean;
 	absent?: boolean;
@@ -68,7 +66,7 @@ function answering(fixture: string, stdout: string): string {
 }
 
 function answerList(setup: Gh, args: string[]) {
-	const rows = args.includes("family-brake") ? setup.brakes : setup.maps;
+	const rows = setup.maps;
 	const text = typeof rows === "string" ? rows : JSON.stringify(rows ?? []);
 	return ghFake(answering(MAP_LIST, text))(args);
 }
@@ -2448,58 +2446,9 @@ const ctx = fakeKitContext({ vars: { ...process.env }, scriptPath, corePaths: re
 	});
 });
 
-describe("the family-brake limb (#7118)", () => {
-	beforeEach(() => trackAreaFiles(path.join(dir, "host")));
-	const brakes = [
-		{
-			number: 90,
-			state: "OPEN",
-			labels: [{ name: "family-brake" }],
-			body: "**Area:** `shell-parse`",
-		},
-	];
+describe("a hand-made finding or origin-less bug", () => {
 	const create = (title: string, labels = "--label takes:implement") =>
 		`gh issue create --repo o/r --title ${shellQuote(title)} ${labels} --body b`;
-
-	it("denies a hand create whose title names an area an open brake holds, whatever its origin", () => {
-		const out = readDenyReason(create("Keep `shell-parse` from x"), { brakes });
-		expect(out).toContain("naming an area held by family brake #90");
-		expect(out).toContain("file-issue.js");
-		expect(
-			verdict(
-				create(
-					"Shell-parse misreads x",
-					"--label takes:implement --label origin:follow-up",
-				),
-				shared,
-				{ brakes },
-			),
-		).toBe("deny");
-		expect(
-			verdict(
-				"gh api --method POST repos/o/r/issues -f title='shell-parse: x' -f body=b -f 'labels[]=takes:implement'",
-				shared,
-				{ brakes },
-			),
-		).toBe("deny");
-	});
-
-	it("allows a create in an area no open brake holds, or by a script's origin", () => {
-		expect(verdict(create("Keep `shell-parse` from x"), shared, {})).toBe(
-			"allow",
-		);
-		expect(
-			verdict(
-				create(
-					"shell-parse: x",
-					"--label takes:implement --label origin:lander-script",
-				),
-				shared,
-				{ brakes },
-			),
-		).toBe("allow");
-		expect(readFaults()).toEqual([]);
-	});
 
 	it("denies a hand-made bug with no origin label, and a hand-made finding", () => {
 		expect(
@@ -2521,12 +2470,5 @@ describe("the family-brake limb (#7118)", () => {
 				),
 			),
 		).toBe("allow");
-	});
-
-	it("allows the create, logging it, where the brakes cannot be read", () => {
-		expect(verdict(create("shell-parse: x"), shared, { fail: true })).toBe(
-			"allow",
-		);
-		expect(readFaults().join("\n")).toContain("family brake unchecked");
 	});
 });

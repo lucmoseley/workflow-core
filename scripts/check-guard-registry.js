@@ -3741,7 +3741,7 @@ function sayWarnings(ctx, warnings) {
 				"  Re-read each rule above against its guard, then clear it with\n" +
 				`  ${buildReviewLine("<guard-path>")},\n` +
 				"  or every one at once with --review --stale.\n" +
-				"  Warnings here; .husky/pre-commit refuses the commit that adds one.\n",
+				"  Warnings here; land's range run refuses the change that adds one.\n",
 		);
 
 	if (reprintCount > 0)

@@ -143,7 +143,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 ## `origin:<class>`
 
-**Names the flow that filed the issue**, so the family brake, the tracker inflow alarm's breakdown and an on-demand ticket-mix run can count origins (#4796, #7118, #7298). `scripts/file-issue.js --origin <class>` stamps it on every filing, from the fixed list in `scripts/lib/issue-origin.js`; a new filing flow adds its class there, and `lib/adopter-skeleton.js`'s label plan carries every class to each adopter's tracker. `found-in-passing` and `code-review` mark a finding, which ranks apart and alone trips a brake (§`urgent`, §`family-brake`). `family-brake-script` marks a brake ticket.
+**Names the flow that filed the issue**, so the tracker inflow alarm's breakdown and an on-demand ticket-mix run can count origins (#4796, #7298). `scripts/file-issue.js --origin <class>` stamps it on every filing, from the fixed list in `scripts/lib/issue-origin.js`; a new filing flow adds its class there, and `lib/adopter-skeleton.js`'s label plan carries every class to each adopter's tracker. `found-in-passing` and `code-review` mark a finding, which is logged unless severe and ranks apart (§`urgent`, `docs/agents/issue-tracker.md` §Findings log). `findings-log-script` marks a ticket the findings log promoted.
 
 ## `fault-signature`
 
@@ -166,12 +166,6 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 <!-- rule:urgent-label:begin -->
 **Anyone may apply the `urgent` label, agent sessions included** — it carries what issue structure cannot see, and holds until the issue closes or someone removes it. It covers its descendants and blockers at any depth (#3250), and an open `bug` ranks urgent unlabelled (#2664), so neither needs labelling. A found-in-passing or code-review `bug` ranks so only with a `**Reached by:**` line (#7118). Selection reads and displays it, never writes it (mantahostels#101, mantahostels#111).
 <!-- rule:urgent-label:end -->
-
-## `family-brake`
-
-**It marks an area's brake decision ticket** (#7118). Its body's first line is `` **Area:** `<area>` ``, the area being the first word of a finding's title that names code — a camelCase symbol (`walkGit`) or a word whose name matches a tracked file's (`shell-parse:`, `hook-escape`) — normalised as `scripts/lib/family-brake.mts` reads it.
-
-**Producer: `scripts/file-issue.js`**, through `scripts/lib/family-brake.mts`, never by hand. It opens the ticket `urgent` and `takes:wayfinder`. **Consumers:** `file-issue.js`, `scripts/pick-next.js` (as `braked`), `guard-issue-create-label` and `scripts/resolve-ticket.js`. Rule: `docs/agents/issue-tracker.md` §Family brake.
 
 ## `waiting:external`
 

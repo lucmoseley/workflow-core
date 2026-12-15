@@ -38,7 +38,7 @@ const commit = (message: string) => {
 };
 
 const WAY_OUT =
-	"Every commit is refused until it exists or the local file stops naming it";
+	"Every run that sources it is refused until it exists or the local file stops naming it";
 
 const writeLocal = (body: string) =>
 	fs.writeFileSync(path.join(dir, ".husky", "commit-msg.local"), body);

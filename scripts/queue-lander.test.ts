@@ -76,7 +76,7 @@ describe("a run", () => {
 		expect(calls()).toEqual([
 			"pre-commit --gates=merge",
 			"pre-commit --gates=merge",
-			"pre-commit",
+			"pre-commit --gates=all",
 		]);
 	});
 

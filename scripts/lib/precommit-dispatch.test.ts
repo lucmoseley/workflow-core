@@ -28,7 +28,7 @@ interface StubRow {
 	};
 	policy: "gate" | "warn";
 	quietPass?: boolean;
-	indexOnly?: boolean;
+	perCommit?: true;
 	result?: { exit: number; stdout?: string; stderr?: string };
 	throws?: "load" | "run";
 }
@@ -91,14 +91,13 @@ async function run(
 	rows: StubRow[],
 	opts: {
 		dir?: string;
-		gates?: "all" | "merge" | "batch";
+		gates?: "commit" | "range" | "all" | "merge" | "batch";
 		computed?: Record<string, string[] | Error>;
 		signalIn?: string;
 		stagedFails?: "git" | "signal";
 		route?: string | null | Error;
 		facts?: string[];
 		voice?: { hook: string; noun: string };
-		stamped?: string[] | null;
 	} = {},
 ) {
 	let stagedReads = 0;
@@ -108,8 +107,6 @@ async function run(
 		opts.stagedFails === "signal" ? signalStatus("SIGTERM") : null;
 	let out = "";
 	let err = "";
-	let stampReads = 0;
-	let recorded: string[] | undefined;
 	const exit = await dispatch({
 		rows,
 		gates: opts.gates ?? "all",
@@ -150,18 +147,9 @@ async function run(
 				else err += text;
 			},
 			interrupted: async () => caught,
-			...("stamped" in opts && {
-				stamped: () => {
-					stampReads++;
-					return opts.stamped ? new Set(opts.stamped) : null;
-				},
-				record: (ids: string[]) => {
-					recorded = ids;
-				},
-			}),
 		}),
 	});
-	return { exit, ran, out, err, stagedReads, stampReads, recorded };
+	return { exit, ran, out, err, stagedReads };
 }
 
 describe("arming", () => {
@@ -286,87 +274,6 @@ describe("order and output", () => {
 
 	it("passes when every armed row passes", async () => {
 		expect((await run([buildRow("one"), buildRow("two")])).exit).toBe(0);
-	});
-});
-
-describe("the gate stamp (#6226)", () => {
-	const stoodLine = (ids: string) =>
-		`pre-commit: the gate stamp matches this commit's index, HEAD and hook code, so ${ids.split(", ").length} index-only gate(s) stood down: ${ids}.\n`;
-
-	it("stands down the index-only rows the stamp names, runs every other, and names them in one line", async () => {
-		const r = await run(
-			[
-				buildRow("plain"),
-				buildRow("indexed", { indexOnly: true }),
-				buildRow("unstamped", { indexOnly: true }),
-				buildRow("declared-not", { indexOnly: false }),
-				buildRow("again", { indexOnly: true }),
-			],
-			{ stamped: ["indexed", "again", "plain", "declared-not"] },
-		);
-		expect(r.exit).toBe(0);
-		expect(r.ran).toEqual(["plain", "unstamped", "declared-not"]);
-		expect(r.err).toContain(stoodLine("indexed, again"));
-		expect(r.stampReads).toBe(1);
-		expect(r.recorded).toEqual(["indexed", "unstamped", "again"]);
-	});
-
-	it("runs everything where no stamp matches, and records the index-only rows that passed", async () => {
-		const r = await run(
-			[buildRow("plain"), buildRow("indexed", { indexOnly: true })],
-			{ stamped: null },
-		);
-		expect(r.ran).toEqual(["plain", "indexed"]);
-		expect(r.err).not.toContain("stood down");
-		expect(r.recorded).toEqual(["indexed"]);
-	});
-
-	it("reads no stamp where no armed row is index-only", async () => {
-		const r = await run(
-			[
-				buildRow("plain"),
-				buildRow("idle", { indexOnly: true, arm: { pattern: /^none$/ } }),
-			],
-			{ stamped: ["idle"] },
-		);
-		expect(r.ran).toEqual(["plain"]);
-		expect(r.stampReads).toBe(0);
-	});
-
-	it.each([
-		"context-budget",
-		"guard-registry",
-		"gh-route",
-		"host-root",
-		"guard-test-isolation",
-		"program-output",
-		"test-spawn",
-		"arbiter-commands",
-		"clock-copies",
-		"host-root-test-isolation",
-		"git-fixture-identity",
-		"jsonl-reads",
-		"hand-callers",
-		"doc-map",
-	])(
-		"declares whether %s, timed above 500 ms weighted mean by #6196, judges the index and HEAD alone",
-		(id) => {
-			expect(typeof GATES.find((g) => g.id === id)?.indexOnly).toBe("boolean");
-		},
-	);
-
-	it("records nothing where a row refuses, and still names what it stood down", async () => {
-		const r = await run(
-			[
-				buildRow("indexed", { indexOnly: true }),
-				buildRow("red", { result: { exit: 1 } }),
-			],
-			{ stamped: ["indexed"] },
-		);
-		expect(r.exit).toBe(1);
-		expect(r.ran).toEqual(["red"]);
-		expect(r.err).toContain(stoodLine("indexed"));
-		expect(r.recorded).toBeUndefined();
 	});
 });
 
@@ -517,12 +424,56 @@ describe("the lander sets (#4545)", () => {
 	});
 
 	it.each([
-		[undefined, "all"],
+		[undefined, "commit"],
+		["commit", "commit"],
+		["range", "range"],
+		["all", "all"],
+		["tested", "all"],
 		["merge", "merge"],
 		["batch", "batch"],
-		["other", "all"],
+		["other", null],
 	] as const)("reads --gates=%s as the %s set", (value, set) => {
 		expect(gateSetOf(value)).toBe(set);
+	});
+});
+
+describe("the commit and range sets (#8106)", () => {
+	const rows = [
+		buildRow("every-commit", { lander: "every", perCommit: true }),
+		buildRow("every", { lander: "every" }),
+		buildRow("merge", { lander: "merge" }),
+		buildRow("batch-commit", { lander: "batch", perCommit: true }),
+		buildRow("batch", { lander: "batch" }),
+		buildRow("none", { lander: "none" }),
+		buildRow("unlanded"),
+	].map((r) => (r.id === "unlanded" ? { ...r, lander: undefined } : r));
+
+	it.each([
+		["commit", ["every-commit", "batch-commit"]],
+		["range", ["every", "merge", "batch", "none", "unlanded"]],
+		[
+			"all",
+			[
+				"every-commit",
+				"every",
+				"merge",
+				"batch-commit",
+				"batch",
+				"none",
+				"unlanded",
+			],
+		],
+		["merge", ["every-commit", "every", "merge", "unlanded"]],
+		["batch", ["every-commit", "every", "batch-commit", "batch", "unlanded"]],
+	] as const)("--gates=%s runs %j", async (gates, expected) => {
+		expect((await run(rows, { gates })).ran).toEqual(expected);
+	});
+
+	it("marks main-checkout-commit and review-hold per commit, and no other row", () => {
+		expect(GATES.filter((g) => g.perCommit).map((g) => g.id)).toEqual([
+			"main-checkout-commit",
+			"review-hold",
+		]);
 	});
 });
 

@@ -16,6 +16,19 @@ const { SCRATCH_DIR } = require("./scratch-dir.js");
 const { fromEnv } = require("./session-id.js");
 const { reviewSuffix } = require("./review-suffix.js");
 const { writeFileAtomic } = require("./atomic-write.js");
+const { hostFindingsStore } = require("./findings-log-store.mts");
+const {
+	fingerprintKey,
+	readFingerprint,
+	readSubsystemMap,
+	recordSighting,
+	subsystemOf,
+} = require("./findings-log.mts");
+const { readTrackedFiles } = require("./title-area.mts");
+const { appendSignatureLine } = require("./fault-signature.js");
+const { originLabel } = require("./issue-origin.js");
+const { takesLabel } = require("./takes-label.js");
+const { caught } = require("./caught.js");
 
 /** @type {import("./file-issue-core.js").FileIssuePorts["link"]} */
 function link(repo, parent, child) {
@@ -26,30 +39,57 @@ function link(repo, parent, child) {
 	return { error: r.err || "no output" };
 }
 
+/** @param {Record<string, unknown>} line */
+const appendSignature = (line) => {
+	appendSignatureLine(worktreeRoot(), line);
+};
+
 /** @type {import("./file-issue-core.js").FileIssuePorts["fileRuleReview"]} */
 function fileRuleReview(title, body) {
 	const { openTrackingIssue } = require("./tracking-issue.js");
-	const same = openTrackingIssue({ title, repo: requireKey("tracker") });
+	const repo = requireKey("tracker");
+	const same = openTrackingIssue({ title, repo });
 	if (same) return { open: same.number };
-	const { fileThrough, readFilerOutcome } = require("./file-through.js");
-	const { buildScriptFilerArgv } = require("./script-filer-argv.js");
-	const { takesLabel } = require("./takes-label.js");
-	const outcome = readFilerOutcome(
-		fileThrough(
-			buildScriptFilerArgv({
+	try {
+		const print = readFingerprint(
+			{
+				file: ".claude/rulings/register.jsonl",
+				check: "whole-set-read",
+				kind: "cost",
+			},
+			() => readTrackedFiles(),
+		);
+		if ("refusal" in print) return { why: print.refusal };
+		const fingerprint = fingerprintKey(print);
+		const { sighting } = recordSighting(
+			{
+				store: hostFindingsStore(repo),
+				gh,
+				repo,
+				now,
+				appendSignature,
+				vet: require("./file-issue-core.js").buildPromotionVet(
+					buildHostPorts(),
+					repo,
+				),
+			},
+			{
+				type: "sighting",
+				fingerprint,
+				subsystem: subsystemOf(print.file, readSubsystemMap()),
 				title,
-				labels: [takesLabel("triage")],
-				placement: {
-					standalone:
-						"the rulings register's read rule spans every repo, so no map holds its review",
-				},
-				origin: "found-in-passing",
-			}),
-			body,
-			worktreeRoot(),
-		),
-	);
-	return "n" in outcome ? { n: outcome.n } : { why: outcome.why };
+				body,
+				labels: [takesLabel("triage"), originLabel("found-in-passing")],
+				declared: null,
+				session: fromEnv(),
+				source: null,
+				time: new Date(now()).toISOString(),
+			},
+		);
+		return { logged: { fingerprint, sighting } };
+	} catch (e) {
+		return { why: caught(e).message };
+	}
 }
 
 /** @type {import("./file-issue-core.js").FileIssuePorts["writeRulingsSet"]} */
@@ -81,6 +121,11 @@ const buildHostPorts = () => ({
 	fileRuleReview,
 	writeRulingsSet,
 	readHomeRefusal: () => readHomeRefusal(worktreeRoot()),
+	findings: hostFindingsStore,
+	tracked: () => readTrackedFiles(),
+	subsystems: readSubsystemMap,
+	sessionId: () => fromEnv(),
+	appendSignature,
 });
 
 module.exports = { buildHostPorts, link };

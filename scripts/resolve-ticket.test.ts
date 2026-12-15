@@ -10,6 +10,7 @@ import {
 	readListedLocks,
 	store,
 } from "./lib/arbiter-testkit.ts";
+import { hostFindingsStore } from "./lib/findings-log-store.mts";
 import {
 	COMMENT,
 	DECISION,
@@ -436,5 +437,43 @@ describe("the **Compactions:** line", () => {
 		expect(lastPosted()).toBe(
 			`${quoted.trimEnd()}\n\n**Compactions:** 1 (session ${ME})\n`,
 		);
+	});
+});
+
+describe("the findings log's close events (#8129)", () => {
+	const closes = () =>
+		hostFindingsStore("acme/widgets")
+			.read(Date.now())
+			.filter((e) => e.type === "closed");
+
+	it("records a close for each fingerprint and the subsystem the body names, with its reason", () => {
+		setUp({
+			body: "**Subsystem:** `shell-parse`\n\n- **Fingerprint:** `scripts/lib/shell-parse.js a defect`\n- **Fingerprint:** `scripts/lib/shell-parse.js b tidy`\n",
+		});
+		const r = run(
+			[...DECISION, "--reason", "not planned"],
+			"Dropped.\n\n**Bound:** read the ticket.\n",
+		);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"#534: the findings log records its close, not planned, for `shell-parse`, `scripts/lib/shell-parse.js a defect`, `scripts/lib/shell-parse.js b tidy`.",
+		);
+		expect(closes()).toMatchObject([
+			{ subsystem: "shell-parse", ticket: 534, reason: "not-planned" },
+			{
+				fingerprint: "scripts/lib/shell-parse.js a defect",
+				reason: "not-planned",
+			},
+			{
+				fingerprint: "scripts/lib/shell-parse.js b tidy",
+				reason: "not-planned",
+			},
+		]);
+	});
+
+	it("records nothing for a body with no fingerprint or subsystem line", () => {
+		setUp();
+		expect(run(DECISION).status).toBe(0);
+		expect(closes()).toEqual([]);
 	});
 });

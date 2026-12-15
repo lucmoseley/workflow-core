@@ -539,7 +539,7 @@ describe("the fragments", () => {
 		for (const format of [
 			"`**Review tier:** <tier>`",
 			"`**Review findings:** base <marker base=>, reviewed <tree-sha>, landed <sha>, paths <marker paths=>`",
-			"`- FIXED|TICKETED #<n>|DECLINED: <defect> (<runs>)`",
+			"`- FIXED|TICKETED #<n>|LOGGED <fp>|DECLINED: <defect> (<runs>)`",
 			"`**Escaped defect:** <landed sha> — <one line>`",
 			"git update-ref refs/reviewed/$t $t",
 		]) {

@@ -165,6 +165,28 @@ export function commitThroughHooks(
 	});
 }
 
+export function rangeRunThroughHook(
+	dir: string,
+	paths: string[],
+	env = process.env,
+) {
+	execFileSync("git", ["add", "-A", "--", ...paths], { cwd: dir });
+	const config = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-config-"));
+	made.push(config);
+	const { WFC_MODULES: _suite, ...own } = env;
+	return spawnSync("sh", [".husky/pre-commit", "--gates=range"], {
+		cwd: dir,
+		encoding: "utf8",
+		env: {
+			WORKFLOW_CORE_DIR: CORE,
+			...own,
+			CLAUDE_PROJECT_DIR: dir,
+			CLAUDE_CONFIG_DIR: config,
+			TMPDIR: gateTmpdir(dir),
+		},
+	});
+}
+
 export function upgradeAfterInit(
 	dir: string,
 	labels?: Parameters<typeof upgrade>[0]["labels"],
