@@ -11,6 +11,9 @@ const NO_TIMEOUT = 0;
 // 91 s a page measured, #5529
 const CHROME_TIMEOUT_MS_A_PAGE = 300_000;
 
+// pick-next.js measured 208.7 s and 276.9 s under load, #2677
+const PICK_NEXT_TIMEOUT_MS = 300 * 1000;
+
 /**
  * @typedef {{status: number|null, signal: NodeJS.Signals|null, pid?: number, output?: (string|null)[], stdout: string, stderr: string, error: Error|undefined}} SpawnResult
  */
@@ -102,6 +105,7 @@ module.exports = {
 	CHILD_TIMEOUT_MS,
 	CHROME_TIMEOUT_MS_A_PAGE,
 	NO_TIMEOUT,
+	PICK_NEXT_TIMEOUT_MS,
 	runTickChild,
 	spawnChild,
 	spawnOrThrow,

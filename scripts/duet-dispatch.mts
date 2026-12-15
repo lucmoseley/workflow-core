@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { caught } from "./lib/caught.js";
-import { CHILD_TIMEOUT_MS, spawnOrThrow } from "./lib/child-spawn.js";
+import { PICK_NEXT_TIMEOUT_MS, spawnOrThrow } from "./lib/child-spawn.js";
 import {
 	flagValue,
 	parseOrCode,
@@ -59,10 +59,13 @@ function trackedFiles(root: string): Set<string> {
 	return new Set(r.out.split("\0").filter(Boolean));
 }
 
-function frontierTickets(root: string): Ticket[] {
+export function frontierTickets(
+	root: string,
+	spawn: typeof spawnOrThrow = spawnOrThrow,
+): Ticket[] {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "duet-pick-"));
 	try {
-		const out = spawnOrThrow(
+		const out = spawn(
 			process.env.WFC_NODE || process.execPath,
 			[
 				path.join(import.meta.dirname, "pick-next.js"),
@@ -72,7 +75,7 @@ function frontierTickets(root: string): Ticket[] {
 				"--dump-bodies",
 				dir,
 			],
-			{ cwd: root, timeout: CHILD_TIMEOUT_MS },
+			{ cwd: root, timeout: PICK_NEXT_TIMEOUT_MS },
 		);
 		return implementTickets(JSON.parse(out), (n) => {
 			const body = readText(path.join(dir, `${n}.md`));
