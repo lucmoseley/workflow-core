@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox, live, store } from "./lib/arbiter-testkit.ts";
-import { defineTemplate } from "./lib/git-fixture.ts";
+import { defineTemplate, setCutOver } from "./lib/git-fixture.ts";
 import { gitIn } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -21,7 +21,7 @@ const repo = defineTemplate((dir) => {
 	gitIn(dir, "init", "-q", "-b", "main", ".");
 	gitIn(dir, "config", "user.email", "test@example.com");
 	gitIn(dir, "config", "user.name", "test");
-	gitIn(dir, "config", "branch.main.merge", "refs/heads/landing");
+	setCutOver(dir, false);
 	fs.writeFileSync(path.join(dir, "seed.md"), "seed\n");
 	gitIn(dir, "add", "seed.md");
 	gitIn(dir, "commit", "-qm", "init");

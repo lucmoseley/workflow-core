@@ -213,4 +213,6 @@ module.exports = {
 	readCutOver,
 	isCutOverAt,
 	renderCutover,
+	SHARED_MERGE,
+	UPSTREAM_KEY,
 };

@@ -1,9 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeEach } from "vitest";
+import { SHARED_MERGE, UPSTREAM_KEY } from "./cutover.js";
 
 export type BuildFn = (dir: string) => void;
 
@@ -392,6 +393,20 @@ export function trioTemplate(options: TrioOptions = {}): BuildFn {
 		initGitRepo(path.join(root, "elsewhere"), hooks);
 		git(path.join(root, "shared"), ...worktreeArgs, path.join(root, "wt"));
 	};
+}
+
+export function setCutOver(dir: string, cutOver: boolean): void {
+	if (!cutOver) {
+		git(dir, "config", UPSTREAM_KEY, SHARED_MERGE);
+		return;
+	}
+	const r = spawnSync("git", ["config", "--unset", UPSTREAM_KEY], {
+		cwd: dir,
+		encoding: "utf8",
+	});
+	// git config --unset exits 5 when the key is already absent
+	if (r.status !== 0 && r.status !== 5)
+		throw new Error(`setCutOver: git config --unset failed: ${r.stderr}`);
 }
 
 export function cutWorktree(root: string, name = "s1"): string {

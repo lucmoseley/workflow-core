@@ -9,6 +9,7 @@ import { coreFile } from "./lib/core-path-testkit.ts";
 import {
 	defineTemplate,
 	mkScratchDir,
+	setCutOver,
 	trioTemplate,
 } from "./lib/git-fixture.ts";
 import {
@@ -81,7 +82,7 @@ beforeEach(() => {
 	worktree = path.join(dir, "wt");
 	elsewhere = path.join(dir, "elsewhere");
 	template.instantiate(dir);
-	git(shared, "config", "branch.main.merge", "refs/heads/landing");
+	setCutOver(shared, false);
 });
 
 afterEach(() => {
@@ -251,7 +252,7 @@ describe("each production read, crossed once", () => {
 	});
 
 	it("stands the reconciliation down on a resolved tree once cut over, still judging an unresolved one (#4229)", () => {
-		git(shared, "config", "--unset", "branch.main.merge");
+		setCutOver(shared, true);
 		expect(emission("git merge origin/main")).toBeNull();
 		expect(readDenyReason('git -C "$W" merge origin/main')).toContain(
 			"session-checkout.js land",
