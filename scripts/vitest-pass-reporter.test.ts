@@ -22,6 +22,19 @@ const buildTestModule = (moduleId: string, states: State[]) => ({
 	},
 });
 
+const buildWithSuiteHookError = <M extends { children: object }>(
+	module: M,
+) => ({
+	...module,
+	children: {
+		...module.children,
+		allSuites: () => [
+			{ errors: () => [] },
+			{ errors: () => [new Error("beforeAll")] },
+		],
+	},
+});
+
 const buildCtx = (over: Record<string, unknown> = {}) => ({
 	config: { testNamePattern: undefined },
 	filenamePattern: [],
@@ -372,6 +385,24 @@ describe("the failing files the reporter records (mantahostels#1942)", () => {
 		);
 
 		expect(takeRunReport().scope?.errors).toBe(2);
+	});
+
+	it("counts a file whose suite hook failed among the errors, though its tests read skipped (#7978)", async () => {
+		const reporter = new TestPassReporter();
+		reporter.onInit(buildCtx());
+		await captured(() =>
+			run(
+				reporter,
+				[
+					buildWithSuiteHookError(
+						buildTestModule("a.test.ts", ["skipped", "skipped", "passed"]),
+					),
+				],
+				"failed",
+			),
+		);
+
+		expect(takeRunReport().scope?.errors).toBe(1);
 	});
 
 	it("writes errors: 0 on a red with no module or unhandled error", async () => {
@@ -873,6 +904,26 @@ describe("the closure the reporter records (#189)", () => {
 			shared: ["lib/env.ts", "vitest.config.ts", "vitest.setup.ts"],
 			clean: true,
 		});
+	});
+
+	it("hands the pass store a fail for a file whose suite hook failed, though its tests read skipped (#7978)", async () => {
+		const { withProject } = scratch({});
+		const r = new TestPassReporter();
+		r.onInit(vitest({ config: { testNamePattern: undefined, root } }));
+		await captured(() =>
+			run(
+				r,
+				[
+					buildWithSuiteHookError(
+						withProject(path.join(root, "a.test.ts"), ["skipped", "passed"]),
+					),
+				],
+				"failed",
+			),
+		);
+		expect(present(takeRunReport().files).results).toEqual([
+			{ file: "a.test.ts", outcome: "fail", imports: [] },
+		]);
 	});
 
 	it.each([
