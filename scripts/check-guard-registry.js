@@ -3776,7 +3776,7 @@ function movedByMergeItself(sha, moved) {
 				? here
 				: new Set([...changedFromEvery].filter((f) => here.has(f)));
 	}
-	// #6784: a path taken whole from one parent was carried, never refused.
+	// #6784
 	const made = changedFromEvery ?? new Set();
 	return moved.flatMap((m) => {
 		const via = m.via.filter((f) => made.has(f));

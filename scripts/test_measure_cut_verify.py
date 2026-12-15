@@ -163,18 +163,24 @@ def test_stale_prose_matches_the_old_and_the_new_wording():
     assert not m.stale_reason("", other, True)
 
 
-def ev(t, k, o=None, sp=False):
-    """A window event at t, of kind k and outcome o; sp marks a STALE-PROSE refusal."""
-    return {"t": t, "e": t + 10, "k": k, "o": o, "sp": sp, "stale": 2 if sp else 0}
+def window_event(t, kind, outcome=None, stale_refused=False):
+    return {
+        "t": t,
+        "e": t + 10,
+        "k": kind,
+        "o": outcome,
+        "sp": stale_refused,
+        "stale": 2 if stale_refused else 0,
+    }
 
 
 def test_a_range_run_stale_prose_refusal_opens_an_episode_a_landed_commit_closes():
     w = {"n": 9, "start": 1000.0, "end": 2000.0, "close_kind": "resolve"}
     events = [
-        ev(1100, "commit", "landed"),
-        ev(1200, "land", "refused", sp=True),
-        ev(1300, "commit", "landed"),
-        ev(1400, "land", "other"),
+        window_event(1100, "commit", "landed"),
+        window_event(1200, "land", "refused", stale_refused=True),
+        window_event(1300, "commit", "landed"),
+        window_event(1400, "land", "other"),
     ]
     row, eps = m.window_rows("workflow-core", w, events)
     assert (row["sp_refusals"], row["sp_episodes"], row["landed_commits"]) == (1, 1, 2)
