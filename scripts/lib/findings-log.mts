@@ -13,6 +13,11 @@ import { lastEntry } from "./list-entry.mts";
 import { buildLineRe } from "./marker-line.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { readRuleText } from "./rule-text.js";
+import {
+	buildKeysLine,
+	buildPathsLine,
+	parseKeysLine,
+} from "./rulings-lines.mts";
 import { docPath, scriptPath } from "./script-path.js";
 import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";
@@ -30,6 +35,7 @@ const KINDS = [
 	"tidy",
 	"host",
 ] as const;
+const HOST_FILE = "host";
 type Kind = (typeof KINDS)[number];
 const SEVERE_CLASSES = ["reached", "fails-open", "red-main"] as const;
 type SevereClass = (typeof SEVERE_CLASSES)[number];
@@ -227,7 +233,7 @@ export function readFingerprint(
 			refusal: `--fingerprint-kind '${kind}' is not a kind: one of ${KINDS.join(", ")}.`,
 		};
 	const file = normaliseFile(String(given.file));
-	if (file === "host") {
+	if (file === HOST_FILE) {
 		if (kind !== "host")
 			return {
 				refusal:
@@ -284,7 +290,9 @@ export const readSubsystemMap = () => {
 export function subsystemOf(file: string, map: SubsystemMap): string {
 	for (const [name, patterns] of map)
 		if (patterns.some((re) => re.test(file))) return name;
-	return file === "host" ? "host" : normaliseCodeWord(path.basename(file));
+	return file === HOST_FILE
+		? HOST_FILE
+		: normaliseCodeWord(path.basename(file));
 }
 
 interface Sighted {
@@ -439,6 +447,8 @@ const lastCloseOf = (events: LogEvent[], key: Key) =>
 	lastOf(events, (e): e is Closed => e.type === "closed" && sameKey(e, key));
 
 const kindOf = (fingerprint: string) => fingerprint.split(" ").at(-1);
+const fileOf = (fingerprint: string) =>
+	fingerprint.split(" ", 1)[0] ?? fingerprint;
 
 function countedSightings(events: LogEvent[], fingerprint: string): Sighting[] {
 	const close = lastCloseOf(events, printKey(fingerprint));
@@ -671,6 +681,11 @@ function draftFor(action: Action): Draft | null {
 		}
 		case "cluster": {
 			const prints = [...action.prints];
+			const sightings = prints.flatMap(([, ss]) => ss);
+			const keys = new Set(sightings.flatMap((s) => parseKeysLine(s.body)));
+			const files = new Set(
+				prints.map(([f]) => fileOf(f)).filter((f) => f !== HOST_FILE),
+			);
 			return {
 				title: `Redesign or guard \`${action.subsystem}\`: ${prints.length} distinct findings in ${WINDOW_DAYS} days`,
 				labels: [
@@ -693,6 +708,9 @@ function draftFor(action: Action): Draft | null {
 					]),
 					"",
 					standalone(`promoted by the findings log's cluster count (#8101)`),
+					"",
+					...(keys.size > 0 ? [buildKeysLine(keys)] : []),
+					...(files.size > 0 ? [buildPathsLine(files)] : []),
 					"",
 				].join("\n"),
 				event: {
@@ -738,10 +756,7 @@ export interface LogPorts {
 	vet: (d: Draft) => Vetted;
 }
 
-interface Vetted {
-	refusal: string | null;
-	addendum: string;
-}
+type Vetted = { refusal: string } | { refusal: null; body: string };
 
 function postComment(ports: LogPorts, ticket: number, s: Sighting, on: string) {
 	try {
@@ -812,7 +827,7 @@ function promoteClaimed(ports: LogPorts, { draft, token }: Claim): Made {
 	try {
 		vetted = ports.vet(draft);
 	} catch (e) {
-		vetted = { refusal: parseErrLine(e), addendum: "" };
+		vetted = { refusal: parseErrLine(e) };
 	}
 	if (vetted.refusal !== null)
 		return abandon(
@@ -825,7 +840,7 @@ function promoteClaimed(ports: LogPorts, { draft, token }: Claim): Made {
 		draft.declared === null || draft.declared === undefined
 			? null
 			: pendingSignature(draft.declared, filedAt);
-	const body = draft.body + vetted.addendum;
+	const { body } = vetted;
 	let ticket: number;
 	try {
 		ticket = fileDraft(ports, {
@@ -863,14 +878,14 @@ const tally = (
 	counted: number,
 	now: number,
 ) => {
-	const file = s.fingerprint.split(" ")[0];
+	const file = fileOf(s.fingerprint);
 	const sameFile = new Map<string, number>();
 	for (const e of events)
 		if (
 			isSighting(e) &&
 			inWindow(e, now) &&
 			e.fingerprint !== s.fingerprint &&
-			e.fingerprint.split(" ")[0] === file
+			fileOf(e.fingerprint) === file
 		)
 			sameFile.set(e.fingerprint, (sameFile.get(e.fingerprint) ?? 0) + 1);
 	const others = [...sameFile]
