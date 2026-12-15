@@ -101,8 +101,8 @@ is *"real findings, deliberately not gating"* (`scripts/lib/check.js:54-60`).
   printing nothing at all on `OK` or `SKIP` (`scripts/lib/check.js:370`, `:380`).
   **So silence from a session-start hook distinguishes nothing**: it is as
   consistent with a checker that could not run as with one that ran clean.
-- **A commit landing is not a verdict either.** `.husky/pre-commit` passes a
-  `FAIL` whose fault is already in `HEAD`, printing an explanation and
+- **A land passing is not a verdict either.** `.husky/pre-commit`'s range run
+  passes a `FAIL` whose fault is already in its base, printing an explanation and
   continuing, and its `npm run typecheck` gate is warn-only by design (mantahostels#1062).
 
 `docs/agents/issue-tracker.md` rules the same thing for tracker commands

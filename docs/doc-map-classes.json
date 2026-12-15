@@ -2330,7 +2330,7 @@
 		"section": "Governance & process docs",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The admission ledger (#1943): one entry per top-level rule in the always-loaded pool, keyed by file and headline, giving its removal claim and route — no-trigger, trigger with the ticket whose guard will print it, or pre-first-tool-call. `scripts/check-context-budget.js --against HEAD` refuses a commit adding a pool rule with no entry.",
+		"role": "The admission ledger (#1943): one entry per top-level rule in the always-loaded pool, keyed by file and headline, giving its removal claim and route — no-trigger, trigger with the ticket whose guard will print it, or pre-first-tool-call. `scripts/check-context-budget.js --against HEAD`, in land's range run, refuses a ticket's range adding a pool rule with no entry.",
 		"route": "Direct, in the same commit that adds or rewords the pool rule; a headline reworded moves its entry",
 		"consumes": [
 			{

@@ -195,7 +195,7 @@ describe(".husky/pre-merge-commit", () => {
 		const before = readLog(p, "--format=%H", "-1").trim();
 
 		const r = merge(p, "side");
-		expect(r.output).toContain("the gates above refused this merge's content");
+		expect(r.output).toContain("the per-commit gates above refused this merge");
 		expect(r.code).not.toBe(0);
 		expect(readLog(p, "--format=%H", "-1").trim()).toBe(before);
 		expect(fs.existsSync(path.join(p.root, ".git", "MERGE_HEAD"))).toBe(true);
@@ -254,7 +254,7 @@ describe(".husky/pre-merge-commit", () => {
 
 			const r = merge(p, "side");
 			expect(r.output).toContain(
-				"the gates above refused this merge's content",
+				"the per-commit gates above refused this merge",
 			);
 			expect(readLog(p, "--format=%s", "-1").trim()).toBe("moved");
 		},

@@ -274,7 +274,10 @@ hrow_begin() {
   hrow_writer="$(cd "${WFC_PLUGIN_ROOT:-.}" && pwd)/scripts/hook-run-row.mts" || hrow_writer=""
   hrow_load=""
   [ ! -r /proc/loadavg ] || read -r hrow_load _ </proc/loadavg || hrow_load=""
-  hrow_spool=$(mktemp 2>/dev/null) || hrow_spool=""
+  hrow_spool=$(mktemp) || {
+    hrow_spool=""
+    echo "pre-commit: could not make the hook-row spool, so this run's row carries no gate timings." >&2
+  }
   trap 'hrow_end "$?"' EXIT
 }
 

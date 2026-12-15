@@ -99,8 +99,8 @@ jobs:
       # <script>, a hand-written stylesheet <link>, or the other 20 @next/next
       # framework rules.
       #
-      # .husky/pre-commit runs the same rules on the commit's own staged paths,
-      # and hard-fails too.
+      # .husky/pre-commit's range run at land runs the same rules on the
+      # ticket's changed paths, and hard-fails too.
       - name: ESLint
         if: ${{ !cancelled() }}
         run: npm run check:eslint

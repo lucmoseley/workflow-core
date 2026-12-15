@@ -10,7 +10,7 @@ const {
 } = require("../../../../scripts/lib/script-filer-argv.js");
 const { execGit, spawnGitSync } = require("../../../../scripts/lib/git.js");
 const {
-	rangeHookIn,
+	readPreCommitHook,
 	runRangeHook,
 } = require("../../../../scripts/lib/range-hook.js");
 const fs = require("node:fs");
@@ -1927,7 +1927,7 @@ function skeletonCommit(
  * @returns {{status: number, output: string}}
  */
 function skeletonRangeRun(dir, env) {
-	const { hook, executable } = rangeHookIn(dir);
+	const { hook, executable } = readPreCommitHook(dir);
 	return executable
 		? reported(runRangeHook(hook, dir, env))
 		: { status: 0, output: "" };

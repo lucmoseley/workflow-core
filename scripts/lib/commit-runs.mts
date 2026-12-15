@@ -97,7 +97,7 @@ interface LandRow extends CommonFields, LandSteps {
 
 type CommitRun = HookRow | CommitPathRow | LandRow;
 
-// #8054
+// guess, #8054: a quarter for #7948 plus slack
 const KEEP_DAYS = 100;
 const SHORTEST_MONTH_DAYS = 28;
 const KEEP_MONTHS = Math.ceil(KEEP_DAYS / SHORTEST_MONTH_DAYS) + 1;

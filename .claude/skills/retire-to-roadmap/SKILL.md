@@ -78,8 +78,8 @@ least one guardrail was added this run.
 
 3. **Bump the version and the digest together.** MINOR +1, the date and time
    read off the clock with `TZ=Asia/Makassar date '+%-d %B %Y, %H:%M'`, and the
-   matching line in `docs/roadmap-digest.md`. `.husky/pre-commit` fails the
-   commit if the two drift.
+   matching line in `docs/roadmap-digest.md`. Land's range run refuses the
+   ticket if the two drift.
 
 4. **Commit the roadmap.** By pathspec:
    ```bash

@@ -1,18 +1,20 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
-const { execGit } = require("./git.js");
+const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 
 /**
  * @param {string} dir
+ * @param {number} [timeout]
  * @returns {{ hook: string, executable: boolean }}
  */
-function rangeHookIn(dir) {
+function readPreCommitHook(dir, timeout = GIT_TIMEOUT_MS) {
 	const hook = path.resolve(
 		dir,
 		execGit(["rev-parse", "--git-path", "hooks/pre-commit"], {
 			cwd: dir,
 			encoding: "utf8",
+			timeout,
 		}).trim(),
 	);
 	try {
@@ -36,4 +38,4 @@ const runRangeHook = (hook, dir, env) =>
 		timeout: NO_TIMEOUT,
 	});
 
-module.exports = { rangeHookIn, runRangeHook };
+module.exports = { readPreCommitHook, runRangeHook };
