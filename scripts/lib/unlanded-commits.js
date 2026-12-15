@@ -5,6 +5,7 @@ const { hasLine } = require("./marker-line.js");
 const { HEX_WORD_RE } = require("./outstanding-line.js");
 const { buildBareCitationGrep } = require("./cited-issues.js");
 const { caught } = require("./caught.js");
+const { isBatchMerge } = require("./commit-subject.js");
 
 /**
  * @typedef {{ ok: true, out: string } | { ok: false, why: string }} GitRead
@@ -85,7 +86,7 @@ function readUnlandedCommits(tree, n, comment, { ceiling = NO_CEILING } = {}) {
 	const candidates = new Map();
 	for (const line of [...cited.split("\n"), ...named]) {
 		const [sha, at, subject] = line.trim().split("\0");
-		if (sha && at && subject !== undefined)
+		if (sha && at && subject !== undefined && !isBatchMerge(subject))
 			candidates.set(sha, { at, subject });
 	}
 	const commits =

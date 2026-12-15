@@ -15,6 +15,12 @@ const MERGE_FORMS = [
 ];
 
 /** @param {string} subject */
+const isBatchMerge = (subject) =>
+	subject.startsWith("Merge queue/") &&
+	subject.endsWith(" into the batch") &&
+	subject.length >= "Merge queue/ into the batch".length;
+
+/** @param {string} subject */
 function generated(subject) {
 	for (const word of ["Revert", "Reapply"]) {
 		const open = `${word} "`;
@@ -26,12 +32,7 @@ function generated(subject) {
 			return true;
 	}
 	if (MERGE_FORMS.some((form) => subject.startsWith(form))) return true;
-	if (
-		subject.startsWith("Merge queue/") &&
-		subject.endsWith(" into the batch") &&
-		subject.length >= "Merge queue/ into the batch".length
-	)
-		return true;
+	if (isBatchMerge(subject)) return true;
 	return ["fixup! ", "squash! ", "amend! "].some((p) => subject.startsWith(p));
 }
 
@@ -87,4 +88,4 @@ function checkSubject(argv) {
 	};
 }
 
-module.exports = { checkSubject };
+module.exports = { checkSubject, isBatchMerge };
