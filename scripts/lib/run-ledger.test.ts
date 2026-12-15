@@ -66,6 +66,16 @@ const lineFor = (over: Record<string, unknown>, green = true) => {
 };
 
 describe("the ledger beside the marker stores (#2824)", () => {
+	it("carries the load the run started under, and none where the run read no machine (#7864)", () => {
+		const machine = { load1: 30.9, load1AtStart: 21.55 };
+		expect(lineFor({ machine }).load1AtStart).toBe(21.55);
+		expect(lineFor({ machine }, false).load1AtStart).toBe(21.55);
+		expect(lineFor({})).not.toHaveProperty("load1AtStart");
+		expect(lineFor({ machine: { load1AtStart: null } })).not.toHaveProperty(
+			"load1AtStart",
+		);
+	});
+
 	it("carries the tests a touched run left to the lander (#4967)", () => {
 		const scope = { touched: true, resolvedFiles: 2, modulesRun: 2 };
 		expect(

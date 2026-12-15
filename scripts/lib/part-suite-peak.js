@@ -216,6 +216,7 @@ function buildPartPeak(kind, sizedBy, runs, { bucket, files }) {
 }
 
 module.exports = {
+	BUCKETS,
 	MIN_SAMPLES,
 	WINDOW_MS,
 	isCapped,
