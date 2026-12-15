@@ -144,8 +144,29 @@ const describeDebts = (debts: readonly Debt[]) =>
 
 const paidFile = (root?: string) => path.join(root ?? worktreeRoot(), PAID_REL);
 
+export interface PaidRow {
+	source: string;
+	why: string;
+	session: string | null;
+	at: string;
+	issue?: number;
+}
+
+const isPaidRow = (v: unknown): v is PaidRow =>
+	isObject(v) &&
+	typeof v.source === "string" &&
+	typeof v.why === "string" &&
+	(typeof v.session === "string" || v.session === null) &&
+	typeof v.at === "string" &&
+	(v.issue === undefined || Number.isInteger(v.issue));
+
+export const parsePaidRows = (text: string): PaidRow[] =>
+	parseJsonl(text).rows.filter((r): r is Record<string, unknown> & PaidRow =>
+		isPaidRow(r),
+	);
+
 export function recordPaid(
-	row: { source: string; why: string; session: string | null; issue: number },
+	row: Omit<PaidRow, "at"> & { issue: number },
 	root?: string,
 ) {
 	fs.mkdirSync(path.dirname(paidFile(root)), { recursive: true });

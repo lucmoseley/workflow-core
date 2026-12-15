@@ -2,7 +2,7 @@
 // #5857, #8142
 const fs = require("node:fs");
 const path = require("node:path");
-const { parseOrCode } = require("./lib/cli-args.js");
+const { parseOrCode, printExit, usageRefusal } = require("./lib/cli-args.js");
 const { configDir } = require("./lib/config-dir.js");
 const { hostRoot, sessionTree } = require("./lib/host-root.js");
 const { relativeUnder } = require("./lib/is-under.mts");
@@ -94,8 +94,9 @@ function main(argv = process.argv.slice(2)) {
 	const unit = parsed.positionals[0] ?? "";
 	const run = RUNS[unit];
 	if (run === undefined) {
-		writeFd(2, `'${unit}' is no timer this installs.\n${USAGE}\n`);
-		process.exitCode = 2;
+		process.exitCode = printExit(
+			usageRefusal(USAGE, `'${unit}' is no timer this installs.`),
+		);
 		return;
 	}
 	process.exitCode = install(unit, run);
