@@ -608,6 +608,11 @@ const taken = (actions: QueueAction[]) =>
 	);
 const NO_QUEUE = { kind: "exit", reason: "no queue ref waits" };
 const NOW = Date.parse("2026-11-06T12:00:00Z");
+
+const TESTERS: [string, boolean][] = [
+	["requires a CI run", true],
+	["takes any green", false],
+];
 const TORN_ASIDE =
 	"/markers/.queue-lander-batch.json.torn-2026-11-06T12:00:00.000Z";
 const DAY = 24 * 60 * 60 * 1000;
@@ -3818,10 +3823,7 @@ describe("the red path", () => {
 		);
 	});
 
-	it.each([
-		["requires a CI run", true],
-		["takes any green", false],
-	])(
+	it.each(TESTERS)(
 		"holds a batch red only where main is red too on a tester that %s, ledgering it never green, and lands the fix pushed after (#8014)",
 		async (_, requiresRun) => {
 			const remote = buildRemoteOf("m0", {
@@ -3844,6 +3846,7 @@ describe("the red path", () => {
 
 			expect(first.end).toEqual(held);
 			expect(disk.baseRed).toEqual([`m0 ${x}`]);
+			expect(first.said).toContain("base-red issue: filed #90");
 			expect(kinds(first.actions)).toContain("hold");
 			expect(kinds(first.actions)).not.toContain("start-isolation");
 			expect(again.end).toEqual(held);
@@ -4897,9 +4900,9 @@ describe("a serial step", () => {
 		expect(taken(actions)[1]).toEqual(["b@b1"]);
 	});
 
-	it.each([true, false])(
-		"checks a step red twice elsewhere at its own main, and holds where main fails those files too, requiresRun %s (#8014)",
-		async (requiresRun) => {
+	it.each(TESTERS)(
+		"checks a step red twice elsewhere at its own main, and holds where main fails those files too, on a tester that %s (#8014)",
+		async (_, requiresRun) => {
 			const r = remote();
 			const disk = buildFreshDisk();
 
