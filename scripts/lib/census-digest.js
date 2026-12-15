@@ -900,16 +900,17 @@ function readExpiryByTicket(
 		(rel) =>
 			changed.has(rel) && digestAt(headSnap(), rel) !== guards[rel]?.digest,
 	);
-	const moved = readRowsMovedOrNone(root, guards, quiet, {
-		skip: new Set(digestMoved),
-		ceiling,
-	});
 	const unanchored = stillUnanchored(
 		root,
 		{ head: headSnap(), guards },
 		digestMoved,
 		ceiling,
 	);
+	const moved = readRowsMovedOrNone(root, guards, quiet, {
+		skip: new Set(digestMoved),
+		refusing: unanchored.size > 0,
+		ceiling,
+	});
 	return {
 		rows: rels.flatMap(
 			/** @returns {ExpiredRow[]} */ (rel) => {
@@ -1084,18 +1085,18 @@ function classifyAtCommit({ unhashed, before, after }, rel, payloads) {
 }
 
 /**
+ * #7997
  * @param {string} root
  * @param {Record<string, AnchorRow>} guards
  * @param {QuietCommit[]} commits
- * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling }} opts
+ * @param {{ skip: Set<string>, refusing: boolean, ceiling: import("./git-ceiling.js").GitCeiling }} opts
  * @returns {Map<string, QuietAt>}
  */
 function readRowsMovedOrNone(root, guards, commits, opts) {
 	try {
 		return readRowsMoved(root, guards, commits, opts);
 	} catch (e) {
-		if (opts.skip.size === 0 || !(e instanceof replayLib().PayloadFault))
-			throw e;
+		if (!opts.refusing || !(e instanceof replayLib().PayloadFault)) throw e;
 		return new Map();
 	}
 }

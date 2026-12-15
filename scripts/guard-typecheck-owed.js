@@ -19,8 +19,6 @@ const LIVE_PREFIX = ".typecheck-live-nagged-";
 const POLL_MS = 500;
 // guess, #6270
 const WAIT_CHECK_MS = 1000;
-const RESEND =
-	"Then re-send the message this turn was going to end on, its status marker included — this block discarded it.";
 
 const waitMs = () =>
 	envNumber("WFC_TYPECHECK_WAIT_MS", TYPECHECK_WAIT_MS, { allowZero: true });
@@ -48,7 +46,7 @@ function waitOut(root, sid, log) {
  * @returns {string}
  */
 function buildStillRunningReason({ pid, commit }) {
-	return `Your commit ${short(commit)}'s after-commit type-check is still running. Wait for it with a Bash call that returns when its run (pid ${pid}) ends: \`node -e 'const t=setInterval(()=>{try{process.kill(${pid},0)}catch{clearInterval(t)}},${WAIT_CHECK_MS})'\` with \`timeout: 600000\`; a RED it finds is handed over on that Bash answer. ${RESEND}`;
+	return `Your commit ${short(commit)}'s after-commit type-check is still running. Wait for it with a Bash call that returns when its run (pid ${pid}) ends: \`node -e 'const t=setInterval(()=>{try{process.kill(${pid},0)}catch{clearInterval(t)}},${WAIT_CHECK_MS})'\` with \`timeout: 600000\`; a RED it finds is handed over on that Bash answer. ${hookBlock.RESEND_LINE}`;
 }
 
 /**
@@ -69,7 +67,7 @@ function judge({ sessionId: sid, root }) {
 		hookBlock.blockStop({
 			prefix: RED_PREFIX,
 			sessionId: sid,
-			reason: `${redReport(red)} ${RESEND}`,
+			reason: `${redReport(red)} ${hookBlock.RESEND_LINE}`,
 		});
 		return;
 	}

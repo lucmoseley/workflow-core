@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import GUARD_CORES from "./lib/guard-cores.json" with { type: "json" };
-import { PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";
+import { isNodePath, PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";
 import { CONTRACT } from "./lib/workflow-core-config.js";
 
 const REPO = path.resolve(__dirname, "..");
@@ -75,7 +75,7 @@ function run(guard: string, disabled: string[], contract = CONTRACT) {
 		JSON.stringify({ contract, disabled }),
 	);
 	const file = path.join(REPO, guard);
-	const js = guard.endsWith(".js");
+	const js = isNodePath(guard);
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		CLAUDE_PROJECT_DIR: host,
