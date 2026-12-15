@@ -395,7 +395,7 @@ export function trioTemplate(options: TrioOptions = {}): BuildFn {
 }
 
 const CUT_OVER_KEY = "branch.main.merge";
-// https://git-scm.com/docs/git-config#_exit_status
+// https://git-scm.com/docs/git-config#_description
 const GIT_CONFIG_KEY_ABSENT = 5;
 
 export function setCutOver(dir: string, cutOver: boolean): void {
@@ -403,12 +403,12 @@ export function setCutOver(dir: string, cutOver: boolean): void {
 		git(dir, "config", CUT_OVER_KEY, "refs/heads/landing");
 		return;
 	}
-	const r = spawnSync("git", ["config", "--unset", CUT_OVER_KEY], {
+	const r = spawnSync("git", ["config", "--unset-all", CUT_OVER_KEY], {
 		cwd: dir,
 		encoding: "utf8",
 	});
 	if (r.status !== 0 && r.status !== GIT_CONFIG_KEY_ABSENT)
-		throw new Error(`setCutOver: git config --unset failed: ${r.stderr}`);
+		throw new Error(`setCutOver: git config --unset-all failed: ${r.stderr}`);
 }
 
 export function cutWorktree(root: string, name = "s1"): string {
