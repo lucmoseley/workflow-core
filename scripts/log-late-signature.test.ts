@@ -5,10 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGhStubServer } from "./lib/gh-stub.ts";
+import {
+	committedRepoTemplate,
+	defineTemplate,
+	emptyRepoTemplate,
+} from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "log-late-signature.js");
 const SESSION = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+const unborn = defineTemplate(emptyRepoTemplate);
+const committed = defineTemplate(committedRepoTemplate);
 
 const serveGh = installGhStubServer(`const fs = require("node:fs");
 const at = (f) => require("node:path").join(env.GH_STUB_DIR, f);
@@ -27,7 +34,7 @@ beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "late-sig-"));
 	repo = path.join(dir, "repo");
 	seat = path.join(dir, "home", ".claude");
-	fs.mkdirSync(repo, { recursive: true });
+	unborn.instantiate(repo);
 	const proj = path.join(seat, "projects", "-x");
 	fs.mkdirSync(proj, { recursive: true });
 	fs.writeFileSync(
@@ -169,6 +176,42 @@ describe("log-late-signature.js", () => {
 		);
 		return sig;
 	};
+
+	it.each([
+		[
+			"a late signature",
+			() => [
+				"--issue",
+				"acme/widgets#7",
+				"--filed-at",
+				"2026-11-01T00:00:00Z",
+				"--fault-signature",
+				writeSig("lander dropped q/\\d"),
+			],
+		],
+		[
+			"--resign",
+			() => [
+				"--resign",
+				"acme/widgets#7",
+				"--fault-signature",
+				writeSig("lander dropped q/\\d"),
+			],
+		],
+		["--restore", () => ["--restore", "acme/widgets#7"]],
+	])(
+		"refuses %s in a cut-over main checkout before marking or logging anything, naming the cut — paired with 'logs a matching signature late' (#7866 (the signature log written where its commit is refused))",
+		(_, args) => {
+			fs.rmSync(repo, { recursive: true });
+			committed.instantiate(repo);
+			const r = runWith(args());
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("which takes no commits");
+			expect(r.stderr).toContain("session-checkout.js cut");
+			expect(fs.existsSync(log())).toBe(false);
+			expect(fs.existsSync(at("edits"))).toBe(false);
+		},
+	);
 
 	it("--resign replaces the held line in place, keeping its filing date and marking the body", () => {
 		const other = { issue: "acme/widgets#8", signature: null, why: "x" };

@@ -25,6 +25,7 @@ const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
 const { parseQualifiedRef } = require("./lib/issue-ref.mts");
 const { writeFd } = require("./lib/write-fd.js");
 const { now } = require("./lib/clock.js");
+const { readHomeRefusal } = require("./lib/commit-home.mts");
 
 const USAGE = `usage: node ${scriptPath("log-late-signature.js")} --issue <owner/name>#<n> --filed-at <iso> --fault-signature <file>
        node ${scriptPath("log-late-signature.js")} --resign <owner/name>#<n> --fault-signature <file>
@@ -49,6 +50,11 @@ function refuseSignature(msg) {
 /** @param {string} msg @returns {never} */
 function refuseUsage(msg) {
 	return exitWith(usageRefusal(USAGE, msg));
+}
+
+function refuseMainCheckout() {
+	const refused = readHomeRefusal(worktreeRoot());
+	if (refused !== null) exitSaying(refused, 2);
 }
 
 /** @param {{repo: string, number: number}} ref */
@@ -76,6 +82,7 @@ function readBody({ repo, number }) {
 function restore(issue) {
 	const ref = parseQualifiedRef(issue);
 	if (!ref) refuseUsage("--restore is <owner/name>#<n>.");
+	refuseMainCheckout();
 	const line = parseSignatureSection(issue, readBody(ref));
 	if (!line)
 		fail(
@@ -119,6 +126,7 @@ function markIssue(ref, body) {
 function resign(issue, file) {
 	const ref = parseQualifiedRef(issue);
 	if (!ref) refuseUsage("--resign is <owner/name>#<n>.");
+	refuseMainCheckout();
 	const held = heldSignature(worktreeRoot(), issue);
 	if (!held || typeof held.filedAt !== "string")
 		fail(
@@ -150,6 +158,7 @@ function logLate(issue, filedAt, file) {
 	if (!ref) refuseUsage("--issue is <owner/name>#<n>.");
 	if (Number.isNaN(Date.parse(filedAt)))
 		refuseUsage("--filed-at is the ticket's createdAt, an ISO time.");
+	refuseMainCheckout();
 	const read = readDeclared(file, { root: hostRoot() });
 	if ("error" in read) refuseSignature(read.error);
 	const line = buildSignatureLine({
