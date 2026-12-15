@@ -195,6 +195,8 @@ function readRunningPlugin(installPath) {
 	return typeof doc?.version === "string" ? { version: doc.version } : null;
 }
 
+const SETTINGS_REL = ".claude/settings.json";
+
 /**
  * @param {string} root
  * @param {string|null} pluginName
@@ -210,10 +212,7 @@ function readPin(root, pluginName) {
 		marketplace,
 		ref: pinRef,
 		source: pinSource,
-	} = findPin(
-		dataOrNull(readJson(path.join(root, ".claude", "settings.json"))),
-		pluginName,
-	);
+	} = findPin(dataOrNull(readJson(path.join(root, SETTINGS_REL))), pluginName);
 	const directorySourced = pinSource?.source === "directory";
 	/** @type {"tag" | "unfixed" | null} */
 	let pinRefKind = null;
@@ -229,12 +228,7 @@ function readPin(root, pluginName) {
 	return { marketplace, pinRefKind, directorySourced, pin };
 }
 
-const SETTINGS_REL = ".claude/settings.json";
-
 /**
- * The pin's tag before the most recent commit that changed it, from the
- * adopter's own history: the ref a rollback reverts to (#213 Q3). Null where
- * the pin was set only once or history cannot be read.
  * @param {string} root
  * @param {string|null} pluginName
  * @param {string} currentRef
@@ -242,15 +236,22 @@ const SETTINGS_REL = ".claude/settings.json";
  */
 function readPreviousPinRef(root, pluginName, currentRef) {
 	const opts = { cwd: root, timeout: HOOK_GIT_TIMEOUT_MS };
-	const log = gitOrNull(["log", "--format=%H", "--", SETTINGS_REL], opts);
+	const log = gitOrNull(
+		["log", "--format=%H", '-G"ref"', "--", SETTINGS_REL],
+		opts,
+	);
+	let reachedCurrent = false;
 	for (const sha of log?.split("\n").filter(Boolean) ?? []) {
 		const text = gitOrNull(["show", `${sha}:${SETTINGS_REL}`], opts);
 		if (text === null) return null;
-		const { ref } = findPin(
-			orFallback(() => JSON.parse(text), null),
-			pluginName,
-		);
-		if (ref !== currentRef) return ref !== null && isTagRef(ref) ? ref : null;
+		const settings = orFallback(() => JSON.parse(text), undefined);
+		if (settings === undefined) continue;
+		const { ref } = findPin(settings, pluginName);
+		if (ref === currentRef) {
+			reachedCurrent = true;
+			continue;
+		}
+		return reachedCurrent && isTagRef(ref) ? ref : null;
 	}
 	return null;
 }

@@ -8,6 +8,7 @@ import { decline, setPendingConsent } from "./lib/adopter-consent.js";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import { errorLog } from "./lib/arbiter-core.js";
 import { gateRepoName, gateRunLogPath } from "./lib/gate-seat.js";
+import { defineKeyedTemplate } from "./lib/git-fixture.js";
 import { SPENT_MS } from "./lib/hook-deadline.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { adopterFixtures, writeJson } from "./lib/plugin-state-testkit.js";
@@ -306,48 +307,69 @@ describe("guard-plugin-gap.js leaves an install at its pin alone (#747)", () => 
 });
 
 describe("guard-plugin-gap.js names the previous pin for a rollback (#7899)", () => {
-	const git = (root: string, cmd: string) =>
-		execFileSync(
-			"git",
-			["-c", "user.email=a@a", "-c", "user.name=a", ...cmd.split(" ")],
+	const settingsAt = (ref: string, extra: object = {}) =>
+		JSON.stringify(
 			{
-				cwd: root,
-				stdio: "ignore",
+				enabledPlugins: { "workflow-core@wc": true },
+				extraKnownMarketplaces: { wc: { source: { source: "url", ref } } },
+				...extra,
 			},
+			null,
+			2,
 		);
-	const settings = (root: string) =>
-		path.join(root, ".claude", "settings.json");
-	const commitPin = (root: string, ref: string, extra: object = {}) => {
-		const doc = JSON.parse(fs.readFileSync(settings(root), "utf8"));
-		doc.extraKnownMarketplaces.wc.source.ref = ref;
-		writeJson(settings(root), { ...doc, ...extra });
-		git(root, "add .claude/settings.json");
-		git(root, `commit -q -m pin-${ref}`);
+	const history = defineKeyedTemplate(({ pins }: { pins: string }) => (dir) => {
+		const git = (...args: string[]) =>
+			execFileSync(
+				"git",
+				["-c", "user.email=a@a", "-c", "user.name=a", ...args],
+				{ cwd: dir, stdio: "ignore" },
+			);
+		git("init", "-q", "-b", "main");
+		const file = path.join(dir, ".claude", "settings.json");
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		for (const [i, step] of pins.split(" ").entries()) {
+			const [ref, touch] = step.split("+");
+			const text =
+				ref === "broken"
+					? '{ "ref": '
+					: settingsAt(ref, touch ? { env: { n: String(i) } } : {});
+			fs.writeFileSync(file, text);
+			git("add", ".claude/settings.json");
+			git("commit", "-q", "-m", `step ${i}`);
+		}
+	});
+	const withHistory = (pins: string, pinRef = "v1.1.11") => {
+		const made = fixture({
+			pinRef,
+			installedVersion: "1.1.8",
+			supplyBranch: "main",
+		});
+		history.instantiate(made.root, { pins });
+		writeJson(
+			path.join(made.root, ".claude", "settings.json"),
+			JSON.parse(settingsAt(pinRef)),
+		);
+		return report(made);
 	};
-	const moved = {
-		pinRef: "v1.1.11",
-		installedVersion: "1.1.8",
-		supplyBranch: "main",
-	};
+	const line = (ref: string) =>
+		`The previous pin was ${ref}: to roll back, revert the commit that moved the pin`;
 
 	it("names the pin before the commit that last moved it, past a commit that left the pin alone", () => {
-		const { root, pluginRoot, configDir } = fixture(moved);
-		git(root, "init -q -b main");
-		commitPin(root, "v1.1.8");
-		commitPin(root, "v1.1.11");
-		commitPin(root, "v1.1.11", { env: {} });
+		expect(withHistory("v1.1.8 v1.1.11 v1.1.11+env")).toContain(line("v1.1.8"));
+	});
 
-		expect(report({ root, pluginRoot, configDir })).toContain(
-			"The previous pin was v1.1.8: to roll back, revert the commit that moved the pin",
-		);
+	it("walks past a commit whose settings do not parse", () => {
+		expect(withHistory("v1.1.8 broken v1.1.11")).toContain(line("v1.1.8"));
 	});
 
 	it("names no previous pin where the pin was set only once", () => {
-		const { root, pluginRoot, configDir } = fixture(moved);
-		git(root, "init -q -b main");
-		commitPin(root, "v1.1.11");
+		const text = withHistory("v1.1.11");
+		expect(text).toContain("supply behind pin");
+		expect(text).not.toContain("previous pin");
+	});
 
-		const text = report({ root, pluginRoot, configDir });
+	it("names no previous pin where the pin's move is not yet committed", () => {
+		const text = withHistory("v1.1.8 v1.1.11", "v1.1.12");
 		expect(text).toContain("supply behind pin");
 		expect(text).not.toContain("previous pin");
 	});
