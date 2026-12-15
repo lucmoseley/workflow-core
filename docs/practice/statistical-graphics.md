@@ -13,13 +13,13 @@ Research: health-and-fitness#920, its 2026-12-12 research comment (issuecomment-
 ## Point masses at a bound
 
 - Never let a density smooth a point mass into a false peak: draw the interior density from the draws outside the mass only. Wilke, *Fundamentals of Data Visualization* ch. 7 (KDEs "produce the appearance of data where none exists") [named expert]
-- Two packages mark the mass itself as a vertical stem at the bound: BMA `plot.bicreg` ("a solid line at zero, with height equal to the probability") and ggdist (point masses "rendered as point masses in both density plots and histograms"; `geom_spike()`), for how each behaves [standard or field body]. As adopters they set no default for the stem's form [unverified]; nor does writing the probability beside it ("32% at 0") and saying in the caption that the stem has its own scale, though BMA's one-axis scaling invites the misreading a number prevents. No reader study compares stem, bar and label.
+- Two packages mark the mass itself as a vertical stem at the bound: BMA `plot.bicreg` ("a solid line at zero, with height equal to the probability") and ggdist (point masses "rendered as point masses in both density plots and histograms"; `geom_spike()`), for how each behaves [standard or field body]. As adopters they set no default for the stem's form [unverified]; nor does writing the probability beside it ("32% at 0") and saying in the caption that the stem has its own scale.
 - For an exact view of a mixed distribution, an ECDF shows each mass as a jump of the right height and needs no binning or smoothing. Säilynoja, Bürkner and Vehtari, "Graphical test for discrete uniformity and its applications in goodness-of-fit evaluation and multiple sample comparison" (2022), arXiv 2103.10522 [named expert]
 
 ## Judging a fit
 
 - Judge fit with an ECDF view, the empirical CDF against the fitted one or their difference within a simultaneous band, never a histogram: "histograms can be sensitive to the number and placement of the bins", and the difference plot gives "a more dynamic range". Säilynoja et al. 2022, Fig. 3 [named expert]; Wilke ch. 8 (ECDFs and q-q plots "require no arbitrary parameter choices, and they show all of the data at once") [named expert]. ArviZ `plot_ecdf` (difference option) and bayesplot `ppc_pit_ecdf` (simultaneous bands), for how each behaves [standard or field body]
-- A fitted curve over the KDE may stay for shape; the overlay and the difference plot are used together, and no source says the difference must replace the overlay. Säilynoja et al. 2022 [named expert]
+- A fitted curve over the KDE may stay for shape; the overlay and the difference plot are used together. Säilynoja et al. 2022 [named expert]
 - A KDE at a bounded edge slopes down falsely: "an edge effect due to the density estimator used". Use a bounded estimator (ggdist's reflection method) or the ECDF there. Gabry et al. 2019, Fig. 9 [named expert]; ggdist `stat_halfeye`, for how it behaves [standard or field body]
 
 ## Prior against posterior
@@ -29,7 +29,7 @@ Research: health-and-fitness#920, its 2026-12-12 research comment (issuecomment-
 
 ## Intervals
 
-- ggdist `stat_halfeye` (`median_qi`, the interval as a bar under the density), and bayesplot `MCMC-intervals` (`point_est` "median") each show the median and a central interval from the draws, for how each behaves [standard or field body]. No named expert's reasoning for it was read, so as two adopters they set no default [unverified]. That an HDI can break into pieces with masses at a bound or several modes is the research's own reasoning [unverified].
+- ggdist `stat_halfeye` (`median_qi`, the interval as a bar under the density), and bayesplot `MCMC-intervals` (`point_est` "median") each show the median and a central interval from the draws, for how each behaves [standard or field body]. As two adopters they set no default [unverified]. That an HDI can break into pieces with masses at a bound or several modes is the research's own reasoning [unverified].
 - Interval levels differ by package: 50% + 90% (bayesplot), 66% + 95% (ggdist), 94% (ArviZ: "Friendly reminder of the arbitrary nature of commonly used values like 95%"), for how each behaves [standard or field body]. No source sets one level; stating the level once per figure is the research's own advice and sets no default [unverified].
 
 ## Small multiples
@@ -54,10 +54,10 @@ Research: health-and-fitness#920, its 2026-12-12 research comment (issuecomment-
 
 - Size chart text by the visual angle of its capitals: preferred 20–22 arcmin, minimum 15 arcmin. FAA Human Factors Design Standard (2003), ch. 5 and §5.6.1, citing ANSI 1988 and MIL-STD-1472F [standard or field body]. Convert for the target screen and viewing distance. Worked example, on inputs the research measured for one screen and font, not sourced figures [unverified]: cap height 0.70 em, 0.179 mm per CSS px, 0.5 m away; 15 arcmin is then a 17.4 px font and 20 arcmin 23.2 px.
 - Default chart text is "almost certainly" too small; check figures at their true size. Wilke ch. 24 [named expert]. Two text sizes inside a chart is the research's own inference and sets no default [unverified].
-- No source gives a line weight in px for these roles; the weights the research derived set no default [unverified].
+- No source gives a line weight in px for these roles [unverified].
 
 ## Tools
 
 - bayesplot (R), ArviZ (Python) and ggdist (R) implement the checks, ECDF bands and interval displays above; their docs are the top tier for what each does [standard or field body], and Gabry et al. and Säilynoja et al. [named expert] vouch for the checks and ECDF bands that bayesplot and ArviZ draw; no source read vouches for ggdist itself, so using it sets no default [unverified].
-- The installed `dataviz` skill carries a colour formula with a runnable palette validator, for light and dark themes; role colours (Okabe-Ito accents, grey baseline) can be run through it. The skill's description, for what it does [standard or field body]; WCAG 1.4.11 [standard or field body] and Okabe and Ito [named expert] set what a palette must meet; no source vouches for checking it by this validator, so using it sets no default [unverified].
-- Unread: Tufte, *The Visual Display of Quantitative Information* (paywalled); NUREG-0700 (download refused); HFES 100 and ISO 9241-303 (paywalled); Gelman 2016, "Why I prefer 50% rather than 95% intervals", seen only through a search summary.
+- The installed `dataviz` skill carries a colour formula with a runnable palette validator, for light and dark themes; role colours (Okabe-Ito accents, grey baseline) can be run through it. The skill's description, for what it does [standard or field body]; no source vouches for checking it by this validator, so using it sets no default [unverified].
+- Unread: Tufte, *The Visual Display of Quantitative Information* (paywalled); NUREG-0700; HFES 100 and ISO 9241-303 (paywalled); Gelman 2016, "Why I prefer 50% rather than 95% intervals".
