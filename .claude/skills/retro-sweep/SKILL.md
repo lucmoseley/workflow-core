@@ -322,7 +322,7 @@ Counts escaped behaviour faults per 100 closed tickets over 4 weeks, against
 the gates cut for speed (#8064, ruled at #7952). Budget about 10 minutes.
 
 ```
-node scripts/measure-lapse-check.js > "$R/lapse.txt"
+node scripts/measure-lapse-check.mts > "$R/lapse.txt"
 ```
 
 1. **Classify** each candidate it lists — those the last weekly row did not
@@ -330,7 +330,7 @@ node scripts/measure-lapse-check.js > "$R/lapse.txt"
    open. An escape is a behaviour fault that reached `main`, a red `main` or
    red scheduled sweep included; a style-only fault or a planned change is
    not (#7947).
-   Write `$R/lapse-classes.json`,
+   Write `$R/lapse-verdicts.json`,
    `{"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}}`:
    `founderReaching` where the fault reached the founder, `outsideVisible`
    where it is hard to undo or seen outside.
@@ -338,7 +338,7 @@ node scripts/measure-lapse-check.js > "$R/lapse.txt"
 
    ```
    node scripts/session-arbiter.js claim docs/data/lapse-check.jsonl
-   node scripts/measure-lapse-check.js --classified "$R/lapse-classes.json" --write > "$R/lapse-row.txt"
+   node scripts/measure-lapse-check.mts --classified "$R/lapse-verdicts.json" --write > "$R/lapse-row.txt"
    ```
 
    Exit 1 names a cut's shadow log it could not read: its escapes are
@@ -432,7 +432,7 @@ first.
 count; from §6a, the verdict table (finding, fix sha, observed against
 expected, verdict), late verdicts listed apart, the unwinds filed, the carried
 backlog, the miss count and the over-cap count; from §6c, the escapes per 100
-against the 1.3 baseline and 4.3 budget, each escape's trace and the tickets
+against its baseline and budget, each escape's trace and the tickets
 filed; from §6b, on a run that ran it, the tickets filed and the kinds on
 watch; and each new step's token cost against its budget.
 

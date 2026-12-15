@@ -3517,6 +3517,9 @@
 		"docs/data/issue-title-search-2026-09-27/titles.json": [
 			"scripts/lib/file-issue-core.test.ts"
 		],
+		"docs/data/lapse-check.jsonl": [
+			"scripts/lib/morning-review-filing.test.ts"
+		],
 		"docs/data/lost-deny-census-2026-09-05/rates.md": [
 			"scripts/lib/guard-deny-rates.test.ts"
 		],
@@ -36988,6 +36991,7 @@
 			"scripts/log-queue-push.test.ts",
 			"scripts/measure-ci-billing.test.ts",
 			"scripts/measure-family-brake.test.ts",
+			"scripts/measure-lapse-check.test.ts",
 			"scripts/measure-outcome-review.test.ts",
 			"scripts/measure-session-cost.test.ts",
 			"scripts/name-issue-session.test.ts",
@@ -50719,7 +50723,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/lapse-check.js": [
+		"scripts/lib/lapse-check.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -91353,12 +91357,22 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/measure-lapse-check.js": [
+		"scripts/measure-lapse-check.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/measure-lapse-check.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/measure-lapse-check.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"

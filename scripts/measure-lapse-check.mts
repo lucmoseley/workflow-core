@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { caught } from "./lib/caught.js";
+import { now as clockNow } from "./lib/check.js";
+import {
+	exitWith,
+	flagValue,
+	parseOrExit,
+	usageRefusal,
+} from "./lib/cli-args.js";
+import { dataOrThrow, readJson } from "./lib/file-read.js";
+import { gh, ghJson, SEARCH_CAP } from "./lib/gh.js";
+import { hostRoot } from "./lib/host-root.js";
+import { readJsonl } from "./lib/jsonl.js";
+import {
+	buildCandidatesText,
+	buildRow,
+	buildRowText,
+	type ClosedIssue,
+	CUTS,
+	type Cut,
+	DATASET,
+	filterCandidates,
+	mergeVerdicts,
+	parseClosed,
+	parseCuts,
+	parseVerdicts,
+	readNewestRow,
+	shasOfLog,
+	type Verdict,
+	WINDOW_DAYS,
+	type Window,
+	windowOf,
+} from "./lib/lapse-check.mts";
+import { entryAt, lastEntry } from "./lib/list-entry.mts";
+import { scriptPath } from "./lib/script-path.js";
+import { parseInstant } from "./lib/window-arg.mts";
+import { requireKey } from "./lib/workflow-core-config.js";
+import { writeFd } from "./lib/write-fd.js";
+
+const USAGE = `usage: node ${scriptPath("measure-lapse-check.mts")} [--now <iso>] [--classified <file> [--write]] [--json] [--root <dir>]
+  --now         the reading instant (default: WFC_NOW, else the clock); the window is the ${WINDOW_DAYS} whole UTC days before it
+  --classified  {"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}} for each candidate the last weekly row did not classify (it may re-classify one): print the rate and readings
+  --write       with --classified, append the weekly row to ${DATASET}
+  --json        the candidates, or the row, as JSON
+  --root        the repo whose tracker, ${CUTS} and dataset are read (default: this host)`;
+
+const FIELDS = "number,title,body,closedAt";
+
+function listClosed(
+	tracker: string,
+	search: string,
+	fields: string,
+): ClosedIssue[] {
+	const rows = parseClosed(
+		ghJson(
+			[
+				"issue",
+				"list",
+				"--repo",
+				tracker,
+				"--state",
+				"closed",
+				"--search",
+				search,
+				"--limit",
+				String(SEARCH_CAP),
+				"--json",
+				fields,
+			],
+			{},
+			gh,
+		),
+		`gh issue list --search ${search}`,
+	);
+	if (rows.length >= SEARCH_CAP)
+		throw new Error(
+			`${search}: ${SEARCH_CAP} results, search's cap: some unread`,
+		);
+	return rows;
+}
+
+function readClosed(tracker: string, window: Window) {
+	const byNumber = new Map(
+		window.days
+			.flatMap((day) => listClosed(tracker, `closed:${day}`, FIELDS))
+			.map((i) => [i.number, i]),
+	);
+	const first = entryAt(window.days, 0, "window day");
+	const last = lastEntry(window.days, "window day");
+	for (const i of listClosed(
+		tracker,
+		`"Caused by" in:comments closed:${first}..${last}`,
+		`${FIELDS},comments`,
+	))
+		if (byNumber.has(i.number)) byNumber.set(i.number, i);
+	return [...byNumber.values()];
+}
+
+const resolveLog = (file: string, root: string) =>
+	file.startsWith("~/")
+		? path.join(os.homedir(), file.slice(2))
+		: path.resolve(root, file);
+
+function readShadowLogs(cuts: Cut[], root: string) {
+	const shas = new Map<string, string[]>();
+	const unread: string[] = [];
+	for (const cut of cuts) {
+		const file = resolveLog(cut.shadowLog, root);
+		try {
+			const log = readJsonl(file);
+			if (log === null) unread.push(`${cut.id}: no shadow log at ${file}`);
+			shas.set(cut.id, shasOfLog(log?.rows ?? []));
+		} catch (e) {
+			unread.push(`${cut.id}: ${caught(e).message}`);
+		}
+	}
+	return { shas, unread };
+}
+
+function readInputs(root: string, nowMs: number, classified?: string) {
+	const window = windowOf(nowMs);
+	const cuts = parseCuts(dataOrThrow(readJson(path.join(root, CUTS))));
+	const given =
+		classified === undefined
+			? null
+			: parseVerdicts(dataOrThrow(readJson(classified)), classified);
+	const carried = readNewestRow(root)?.verdicts ?? {};
+	const issues = readClosed(requireKey("tracker", { root }), window);
+	return { window, cuts, given, carried, issues };
+}
+
+type Inputs = ReturnType<typeof readInputs>;
+
+function record(
+	{ window, cuts, carried, issues }: Inputs,
+	given: Record<string, Verdict>,
+	at: { root: string; nowMs: number; json: boolean; write: boolean },
+): 0 | 1 | 2 {
+	const candidates = filterCandidates(issues);
+	const { verdicts, faults } = mergeVerdicts(candidates, carried, given);
+	if (faults.length > 0) {
+		writeFd(
+			2,
+			`measure-lapse-check: classify every candidate, and only those:\n${faults.map((f) => `- ${f}`).join("\n")}\n`,
+		);
+		return 2;
+	}
+	const { shas, unread } = readShadowLogs(cuts, at.root);
+	for (const line of unread) writeFd(2, `shadow log unread: ${line}\n`);
+	const row = buildRow({
+		nowMs: at.nowMs,
+		window,
+		closedAts: issues.map((i) => i.closedAt),
+		candidates,
+		verdicts,
+		cuts,
+		shadow: shas,
+	});
+	if (at.write)
+		fs.appendFileSync(path.join(at.root, DATASET), `${JSON.stringify(row)}\n`);
+	writeFd(1, at.json ? `${JSON.stringify(row, null, 2)}\n` : buildRowText(row));
+	return unread.length === 0 ? 0 : 1;
+}
+
+function list({ window, carried, issues }: Inputs, json: boolean): number {
+	const report = {
+		window,
+		closed: issues.length,
+		candidates: filterCandidates(issues),
+		carried,
+	};
+	writeFd(
+		1,
+		json ? `${JSON.stringify(report, null, 2)}\n` : buildCandidatesText(report),
+	);
+	return 0;
+}
+
+function main(): number {
+	const { flags } = parseOrExit(process.argv.slice(2), {
+		usage: USAGE,
+		flags: {
+			"--now": "value",
+			"--classified": "value",
+			"--write": "boolean",
+			"--json": "boolean",
+			"--root": "value",
+		},
+	});
+	const root = path.resolve(flagValue(flags, "--root") ?? hostRoot());
+	const classified = flagValue(flags, "--classified");
+	const write = "--write" in flags;
+	if (write && classified === undefined)
+		exitWith(usageRefusal(USAGE, "--write needs --classified"));
+	const now = flagValue(flags, "--now");
+	const nowMs = now === undefined ? clockNow() : parseInstant(now);
+	if (nowMs === null)
+		return exitWith(usageRefusal(USAGE, "--now is not a date"));
+	let inputs: Inputs;
+	try {
+		inputs = readInputs(root, nowMs, classified);
+	} catch (e) {
+		writeFd(2, `measure-lapse-check: ${caught(e).message}\n`);
+		return 1;
+	}
+	const json = "--json" in flags;
+	return inputs.given === null
+		? list(inputs, json)
+		: record(inputs, inputs.given, { root, nowMs, json, write });
+}
+
+if (import.meta.main) process.exitCode = main();
