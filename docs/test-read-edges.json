@@ -54549,6 +54549,7 @@
 			"scripts/lib/guard-core-testkit.test.ts",
 			"scripts/lib/guard-dispatch.test.ts",
 			"scripts/lib/guard-entry.test.ts",
+			"scripts/lib/guard-reach.test.ts",
 			"scripts/lib/headroom-read.test.ts",
 			"scripts/lib/hook-escape.test.ts",
 			"scripts/lib/hot-path-inject.test.ts",
