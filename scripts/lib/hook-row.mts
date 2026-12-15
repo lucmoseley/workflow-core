@@ -2,7 +2,7 @@ import type { HookContext } from "./commit-run-fields.mts";
 import type { HookRoute, HookRow } from "./commit-runs.mts";
 import { asObject } from "./json-shape.mts";
 
-export interface HookArgs {
+interface HookArgs {
 	exit: string;
 	gates: string;
 	route: string;
@@ -12,7 +12,7 @@ export interface HookArgs {
 	load: string;
 }
 
-export type Spool = string[][];
+type Spool = string[][];
 
 export const parseSpool = (text: string): Spool =>
 	text
@@ -93,7 +93,7 @@ export function contextIn(spool: Spool): HookContext | null {
 		: null;
 }
 
-export interface Clock {
+interface Clock {
 	now: number;
 	uptime: number | null;
 }

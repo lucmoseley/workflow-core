@@ -78,7 +78,7 @@ export interface LandSteps {
 	pre_push_ms: number | null;
 }
 
-export interface LandRow extends CommonFields, LandSteps {
+interface LandRow extends CommonFields, LandSteps {
 	kind: "land";
 	start: string;
 	end: string;
@@ -86,7 +86,7 @@ export interface LandRow extends CommonFields, LandSteps {
 	outcome: string;
 }
 
-export type CommitRun = HookRow | CommitPathRow | LandRow;
+type CommitRun = HookRow | CommitPathRow | LandRow;
 
 // guess, #8054
 const KEEP_MONTHS = 5;

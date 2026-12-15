@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import vitestConfig from "../vitest.config.ts";
-import type { LandRow } from "./lib/commit-runs.mts";
 import { readProjectRuns } from "./lib/commit-runs-testkit.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture.ts";
@@ -797,7 +796,7 @@ it("writes one land row per land: pushed with its merge and the hooks git timed,
 	expect(run(dir, "land").status).toBe(1);
 
 	const rows = readProjectRuns(path.join(tmp, "config")).filter(
-		(r): r is LandRow => r.kind === "land",
+		(r): r is Extract<typeof r, { kind: "land" }> => r.kind === "land",
 	);
 	expect(rows.map((r) => [r.outcome, r.merged, r.conflict])).toEqual([
 		["pushed", true, false],

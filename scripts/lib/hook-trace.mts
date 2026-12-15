@@ -1,7 +1,7 @@
 import path from "node:path";
 import { readJsonl } from "./jsonl.js";
 
-export interface TracedHook {
+interface TracedHook {
 	hook: string;
 	ms: number;
 	code: number;
