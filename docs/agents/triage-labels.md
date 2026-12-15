@@ -122,7 +122,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 - `scripts/check-band-drift.js` — `takes:wayfinder`, *Price bands are narrowing — the close-rivals guard may be priced around* (#487), and *Top figures are bunching at 70 — the low-top test may be priced around* (#2329, #2519).
 - `scripts/repo-checks.js` — `takes:triage`, *Repo checks: standing findings* (#1510).
 - `scripts/report-red-suite.js` — `takes:triage`, *The scheduled full-suite run is red on main*.
-- `scripts/report-slow-test-files.mts` — `takes:implement`, *Test files over their speed budget*, from the daily repo-checks run: one rolling ticket listing every test file whose median CI time is over the 10 s budget, never one per file (#8096).
+- `scripts/report-slow-test-files.mts` — `takes:implement`, *Test files over their speed budget* (#8096).
 - `scripts/report-manual-staleness.js` — `takes:triage`, *Operating manual is stale against the roadmap*.
 - `scripts/check-orphaned-edits.js` — `takes:triage`, one `Orphaned edit: <path> (blob <sha>)` per main-checkout edit, and one `Orphaned edits: <n> file(s) in <worktree> (state <sha>)` per dead linked worktree (#4439), through `file-issue.js`.
 - `scripts/file-memory-kill-tickets.js` — `takes:triage`, one `Memory kill incident from <minute> UTC` per earlyoom kill incident, through `file-issue.js` (#3094).
