@@ -12,6 +12,7 @@ import {
 import { cutHookBlock, LIB } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
+import { escapeRe } from "./lib/regex-group.mts";
 import { PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";
 
 const temps = registerTempCleanup();
@@ -25,7 +26,7 @@ const CHECKERS = [
 
 const SCRIPT = [
 	LIB,
-	cutHookBlock("wfc_gates=all", "esac"),
+	cutHookBlock("wfc_gates=commit", "esac"),
 	cutHookBlock(
 		`node --max-semi-space-size=4 "\${WFC_PLUGIN_ROOT:-.}"/${DISPATCH}`,
 		"",
@@ -64,8 +65,15 @@ function run(...args: string[]): { code: number; ran: string[] } {
 }
 
 describe("the pre-commit gate sets", () => {
-	it("runs every gate with no argument, as git calls it", () => {
-		expect(run()).toEqual({ code: 0, ran: CHECKERS });
+	it("runs the dispatcher's per-commit set alone with no argument, as git calls it (#8106)", () => {
+		expect(run()).toEqual({ code: 0, ran: [DISPATCH] });
+	});
+
+	it("runs every content gate on the range set (#8106)", () => {
+		expect(run("--gates=range")).toEqual({
+			code: 0,
+			ran: [`${DISPATCH} --gates=range`, ...CHECKERS.slice(1)],
+		});
 	});
 
 	it("runs only the dispatcher's merge set on a lander merge (#4573)", () => {
@@ -98,7 +106,7 @@ describe("the pre-commit gate sets", () => {
 		expect(guarded[0]).toContain("scripts/lib/test-gate.js commit");
 	});
 
-	it("runs every gate on an argument it does not know", () => {
+	it("runs every gate on --gates=all, as the lander asks", () => {
 		expect(run("--gates=all")).toEqual({
 			code: 0,
 			ran: [`${DISPATCH} --gates=all`, ...CHECKERS.slice(1)],
@@ -133,7 +141,12 @@ it("skips on the batch only gates a workflow on a lander push repeats, or the me
 	].join("\n");
 	const skipped = (guard: string) =>
 		hook
-			.split(new RegExp(`^(?=if ! ${guard} )`, "m"))
+			.split(
+				new RegExp(
+					`^(?=if (?:! (?:commit|range)_set && )?! ${escapeRe(guard)} )`,
+					"m",
+				),
+			)
 			.slice(1)
 			.map((block) => {
 				const body = block.slice(0, block.search(/^fi$/m));

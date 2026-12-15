@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, "..", "..");
 
 const HOOK = fs.readFileSync(path.join(ROOT, ".husky", "pre-commit"), "utf8");
 
-const LANDER_SKIP = "(?:! lander_batch && )?";
+const LANDER_SKIP = "(?:! commit_set && )?(?:! lander_batch && )?";
 const GATE_HEAD = new RegExp(
 	`^if ${LANDER_SKIP}(armed |armed_shell;|git diff --cached)`,
 );

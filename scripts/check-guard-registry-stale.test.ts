@@ -10,6 +10,7 @@ import {
 	buildInto,
 	buildLock,
 	commitInto,
+	dropOwnDigests,
 	type Fixture,
 	hooksWiring,
 	NEIGHBOUR,
@@ -597,11 +598,12 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			git: (...a: string[]) => string;
 		}
 
-		function anchoredRepo(): Repo {
+		function anchoredRepo({ oneDigest = true } = {}): Repo {
 			const root = committedRepo(TWO_GUARDS);
 			const git = (...args: string[]) =>
 				execFileSync("git", args, { cwd: root, encoding: "utf8" });
 			reviewIn(root, [], buildEnv([]));
+			if (oneDigest) dropOwnDigests(root);
 			git("add", ANCHORS);
 			git("commit", "-qm", "anchor");
 			return { root, git };
@@ -629,6 +631,13 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 				buildEnv([]),
 			);
 		}
+
+		it("owes no re-read for a row HEAD moved only through a library (#8136)", () => {
+			const repo = anchoredRepo({ oneDigest: false });
+			write(repo.root, "scripts/lib/deny.sh", "deny() { exit 3; }\n");
+			repo.git("commit", "-qam", "change the library unread");
+			expect(reviewBranch(repo.root)).not.toContain("Already stale at HEAD");
+		});
 
 		const readAnchorsAt = (git: Repo["git"], rev: string) =>
 			JSON.parse(git("show", `${rev}:${ANCHORS}`)) as Record<string, string>;
@@ -687,6 +696,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 				["scripts/guard-branch.sh"],
 				buildEnv(ownLocks(root, self)),
 			);
+			dropOwnDigests(root);
 			git("commit", "-qm", "anchor from unstaged bytes", "--", ANCHORS);
 			git("checkout", "--", "scripts/lib/deny.sh");
 			const out = reviewBranch(root);
@@ -714,6 +724,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			git("checkout", "-q", "-");
 			git("merge", "-q", "--no-ff", "--no-commit", "side");
 			reviewIn(root, ["scripts/guard-branch.sh"], buildEnv([]));
+			dropOwnDigests(root);
 			git("add", ANCHORS);
 			git("commit", "-qm", "merge, re-anchored");
 			const merge = short(git, "HEAD");

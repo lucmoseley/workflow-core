@@ -109,6 +109,15 @@ export function readAnchors(root: string): Record<string, string> {
 	return JSON.parse(fs.readFileSync(path.join(root, ANCHORS), "utf8"));
 }
 
+export function dropOwnDigests(root: string): void {
+	const rows = readAnchors(root);
+	for (const g of Object.keys(rows)) rows[g] = rows[g]?.split(":")[0] ?? "";
+	fs.writeFileSync(
+		path.join(root, ANCHORS),
+		`${JSON.stringify(rows, null, "\t")}\n`,
+	);
+}
+
 // #7517
 export function perCaseRoots(prefix: string) {
 	const scratch = scratchPerCase(prefix, { outsideRepo: true });
@@ -339,14 +348,24 @@ export function commitInto(
 
 export function anchorExpiryKit() {
 	const anchored = defineTemplate(
-		(r) =>
-			commitInto(r, TWO_GUARDS, (at) => reviewIn(at, [], buildClaimsEnv())),
+		{
+			twoDigest: (r) =>
+				commitInto(r, TWO_GUARDS, (at) => reviewIn(at, [], buildClaimsEnv())),
+			oneDigest: (r) =>
+				commitInto(r, TWO_GUARDS, (at) => {
+					reviewIn(at, [], buildClaimsEnv());
+					dropOwnDigests(at);
+				}),
+		},
 		{ outsideRepo: true },
 	);
 	const { mint, committedRepo } = perCaseRoots("guard-registry-expiry-");
 
-	function stagingRepo() {
-		const root = anchored.instantiate(mint("repo-"));
+	function stagingRepo({ oneDigest = false } = {}) {
+		const root = anchored.instantiate(
+			mint("repo-"),
+			oneDigest ? "oneDigest" : "twoDigest",
+		);
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });
 		const stage = (files: Record<string, string>, also: string[] = []) => {

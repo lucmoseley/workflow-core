@@ -282,9 +282,9 @@ never skip them.
    hand once clean — `node scripts/session-arbiter.js release <path>`.
 
    **The commit is gated, and the gate is not this skill's validator.**
-   `.husky/pre-commit` runs `scripts/check-roadmap-valid.js` on any commit
-   staging `docs/reference-roadmap.html` (mantahostels#698). A validator **ERROR** refuses
-   the commit; **WARNINGs** — `SCHEMA DRIFT`, `VERSION TRIPWIRE`, `CARD SHAPE`,
+   `.husky/pre-commit`'s range run at land runs `scripts/check-roadmap-valid.js`
+   on any ticket whose range changes `docs/reference-roadmap.html`
+   (mantahostels#698, #8106). A validator **ERROR** refuses the land; **WARNINGs** — `SCHEMA DRIFT`, `VERSION TRIPWIRE`, `CARD SHAPE`,
    an unbumped
    version, and `PHASE-BOUNDARY` — and the list of cards added or removed print
    and pass. **`PHASE-BOUNDARY` is the one that asks for work after the commit**

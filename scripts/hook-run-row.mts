@@ -56,7 +56,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		writeFileAtomic(a.into, JSON.stringify(row));
 	} catch {
 		process.stderr.write(
-			`commit-runs: could not hand the pre-lock hook row to ${a.into}.\n`,
+			`commit-runs: could not hand the hook row to ${a.into}.\n`,
 		);
 	}
 }

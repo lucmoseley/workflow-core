@@ -9,6 +9,10 @@ const {
 	buildScriptFilerArgv,
 } = require("../../../../scripts/lib/script-filer-argv.js");
 const { execGit, spawnGitSync } = require("../../../../scripts/lib/git.js");
+const {
+	rangeHookIn,
+	runRangeHook,
+} = require("../../../../scripts/lib/range-hook.js");
 const fs = require("node:fs");
 const {
 	createFileExclusive,
@@ -1896,14 +1900,16 @@ function skeletonCommit(
 	let r;
 	if (beside) r = commitBeside(clone, spec, message, hookEnv);
 	else {
-		const add = runGit(clone, ["add", "-N", "--", ...spec], env);
+		const add = runGit(clone, ["add", "-A", "--", ...spec], env);
 		if (add.status !== 0)
 			throw new Stop("git add refused the skeleton paths", {
 				code: 2,
 				output: add.output,
 				manual,
 			});
-		r = runGit(clone, ["commit", "-q", ...message, "--", ...spec], hookEnv);
+		r = skeletonRangeRun(clone, hookEnv);
+		if (r.status === 0)
+			r = runGit(clone, ["commit", "-q", ...message, "--", ...spec], hookEnv);
 	}
 	if (r.status !== 0)
 		throw new Stop("a hook refused the skeleton commit", {
@@ -1913,6 +1919,18 @@ function skeletonCommit(
 		});
 	report("commit", "done", git(clone, ["rev-parse", "--short", "HEAD"]));
 	return true;
+}
+
+/**
+ * @param {string} dir
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {{status: number, output: string}}
+ */
+function skeletonRangeRun(dir, env) {
+	const { hook, executable } = rangeHookIn(dir);
+	return executable
+		? reported(runRangeHook(hook, dir, env))
+		: { status: 0, output: "" };
 }
 
 /**
@@ -1938,10 +1956,10 @@ function commitBeside(clone, spec, message, env) {
 		git(clone, ["worktree", "add", "-q", "--detach", tree, headSha]);
 		added = true;
 		git(tree, ["read-tree", "-u", "--reset", skeletonTree]);
-		const r = runGit(tree, ["commit", "-q", ...message], {
-			...env,
-			CLAUDE_PROJECT_DIR: tree,
-		});
+		const treeEnv = { ...env, CLAUDE_PROJECT_DIR: tree };
+		const judged = skeletonRangeRun(tree, treeEnv);
+		if (judged.status !== 0) return judged;
+		const r = runGit(tree, ["commit", "-q", ...message], treeEnv);
 		if (r.status !== 0) return r;
 		const skeletonSha = git(tree, ["rev-parse", "HEAD"]);
 		git(clone, ["update-ref", "refs/heads/main", skeletonSha, headSha]);

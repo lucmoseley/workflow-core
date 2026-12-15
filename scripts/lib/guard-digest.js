@@ -7,6 +7,7 @@ const { COMMENT_LEAD, parseHeaderLines } = require("./guard-header.js");
 const { parseEdges } = require("./guard-reach.js");
 const {
 	IMPLICIT_MANIFEST,
+	buildAnchorRow,
 	implicitRowOfText,
 	hashedRowForm,
 } = require("./registry-anchors-file.js");
@@ -149,6 +150,8 @@ function headerNamed(header) {
 /**
  * @typedef {object} Digest
  * @property {string | null} digest
+ * @property {string | null} own
+ * @property {string | null} row
  * @property {Set<string>} hashed
  * @property {Set<string>} absent
  */
@@ -170,9 +173,22 @@ function digestOf(base, rel) {
 function digestIn(view, rel) {
 	const out = { hashed: new Set(), absent: new Set() };
 	const closure = hashClosure(view, rel, out, false);
-	const digest =
-		closure === null ? null : withImplicitRow(view, rel, closure, out);
-	return { digest, ...out };
+	if (closure === null) return { digest: null, own: null, row: null, ...out };
+	const digest = withImplicitRow(view, rel, closure, out);
+	const own = withImplicitRow(view, rel, ownBytesDigest(view, rel), out);
+	return { digest, own, row: buildAnchorRow(digest, own), ...out };
+}
+
+/**
+ * @param {TreeView} view
+ * @param {string} rel
+ */
+function ownBytesDigest(view, rel) {
+	return crypto
+		.createHash("sha256")
+		.update(view.read(rel) ?? "")
+		.digest("hex")
+		.slice(0, DIGEST_CHARS);
 }
 
 /**

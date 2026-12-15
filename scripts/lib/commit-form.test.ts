@@ -1038,7 +1038,7 @@ describe("the §Gotchas rules are scoped by what the commit names (mantahostels#
 		[
 			"app/x.ts",
 			"biome-staged-gate",
-			"READS ONLY THIS COMMIT'S OWN STAGED PATHS",
+			"ON THE PATHS YOUR TICKET",
 			"the headline imperative",
 		],
 		["app/x.ts", "biome-staged-gate", "#179", "the ticket that measured it"],

@@ -604,7 +604,9 @@ describe("the rules that were already here", () => {
 		expect(ctx).toContain(
 			"and its defect at each site of a pattern it fixed or moved",
 		);
-		expect(ctx).toContain("ticket those and what else it only exposed");
+		expect(ctx).toContain(
+			"ticket those. Log what it only exposed unless severe.",
+		);
 		expect(ctx).toContain(
 			"A no-behaviour fix gets a Standards-only re-review over its diff",
 		);

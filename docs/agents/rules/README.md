@@ -146,7 +146,7 @@ Nothing asserts that a fragment also keeps a trigger line (mantahostels#2006).
    rationed mechanically by `scripts/check-context-budget.js`: it resolves each
    one, prices the reachable union per `PreToolUse` tool against
    `SESSION_CAP_BYTES` and the union across all tools against the shared
-   ratchet, and `.husky/pre-commit` refuses a commit that raises an over-cap
+   ratchet, and land's range run refuses a change that raises an over-cap
    total. So **run `npm run check:context` after adding a fragment**. An
    addition either fits the headroom or raises a cap — deliberately, which is
    the whole ration. A raise is TWO edits: the constant that gates

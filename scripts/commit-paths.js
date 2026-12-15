@@ -21,11 +21,10 @@ const { numstatPaths } = require("./lib/patch-files.js");
 const { notInTree } = require("./lib/patch-in-tree.js");
 const { formatHeader, parseHeader } = require("./lib/hunk-header.js");
 const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
-const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
+const { caught, orFallback } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const {
 	commitKey,
-	gatesStampAt,
 	stampVariable,
 	stampFile,
 	writeStamp,
@@ -36,12 +35,11 @@ const { durationClock } = require("./lib/clock.js");
 const { runInTree } = require("./lib/isolated-worktree.js");
 const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
 const { trimEndRun } = require("./lib/trim-run.mts");
-const { readJson, readText } = require("./lib/file-read.js");
-const { asObject } = require("./lib/json-shape.mts");
+const { readText } = require("./lib/file-read.js");
 const { precommitStamp } = require("./lib/precommit-stamp.js");
 const { reviewTierStamp } = require("./lib/review-tier-stamp.js");
 const { readCommonFields } = require("./lib/commit-run-fields.mts");
-const { appendRun } = require("./lib/commit-runs.mts");
+const { appendRun, readHandedHookRow } = require("./lib/commit-runs.mts");
 const { hookMs, readTracedHooks, traceTo } = require("./lib/hook-trace.mts");
 const { NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
@@ -145,7 +143,7 @@ const SLOW_GATES = /** @type {const} */ (["test", "mutation"]);
 
 const GATES_END = ": end of the gates commit-paths runs before its suite";
 
-/** @typedef {{index: string, messageFile: string, stamps: Record<SlowGate, string>, gates: string, record: string}} RunFiles */
+/** @typedef {{index: string, messageFile: string, stamps: Record<SlowGate, string>, gates: string}} RunFiles */
 
 /** @typedef {{ms: number}|{why: string}} SlowRun */
 
@@ -209,15 +207,8 @@ function removeRunFiles() {
 	for (const stamp of Object.values(runFiles.stamps))
 		fs.rmSync(stamp, { force: true });
 	fs.rmSync(runFiles.gates, { force: true });
-	fs.rmSync(runFiles.record, { force: true });
 	runFiles.sweeper.stdin?.destroy();
 }
-
-/** @param {string} record */
-const promoteGateRecord = (record) =>
-	ignoreFailure(() =>
-		fs.renameSync(record, gatesStampAt(path.dirname(record))),
-	);
 
 /**
  * @type {(code: number) => never}
@@ -1112,7 +1103,6 @@ function sweptRunFiles() {
 		)
 	);
 	const gates = named("gates");
-	const record = named("gates-record");
 	// #1680
 	const sweeper = spawn(
 		"sh",
@@ -1124,7 +1114,6 @@ function sweptRunFiles() {
 			messageFile,
 			...Object.values(stamps),
 			gates,
-			record,
 		],
 		{ detached: true, stdio: ["pipe", "ignore", "ignore"] },
 	);
@@ -1134,8 +1123,8 @@ function sweptRunFiles() {
 		);
 	sweeper.on("error", noop);
 	sweeper.unref();
-	runFiles = { index, messageFile, stamps, gates, record, sweeper };
-	return { index, messageFile, stamps, gates, record };
+	runFiles = { index, messageFile, stamps, gates, sweeper };
+	return { index, messageFile, stamps, gates };
 }
 
 const MUTATION_HOLD = path.join(__dirname, "mutation-hold-gate.js");
@@ -1186,7 +1175,7 @@ function preLockRun(runFilesNow, build, named) {
 	const command = found.gate === "commit" ? found.command : null;
 	const holdOn = isHoldArmed();
 	if (command === null && !holdOn) return;
-	const { index, stamps, gates, record } = runFilesNow();
+	const { index, stamps, gates } = runFilesNow();
 
 	try {
 		build(index);
@@ -1229,7 +1218,6 @@ function preLockRun(runFilesNow, build, named) {
 		root,
 		index,
 		gates,
-		record,
 		env: runEnv,
 		slowLabel: due.map((d) => d.label).join(" and "),
 	});
@@ -1445,9 +1433,9 @@ function readHookGatesText(root, env) {
 
 /**
  * #1763
- * @param {{root: string, index: string, gates: string, record: string, env: NodeJS.ProcessEnv, slowLabel: string}} a
+ * @param {{root: string, index: string, gates: string, env: NodeJS.ProcessEnv, slowLabel: string}} a
  */
-function preLockGates({ root, index, gates, record, env, slowLabel }) {
+function preLockGates({ root, index, gates, env, slowLabel }) {
 	/** @type {(why: string) => void} */
 	const deferToHook = (why) => {
 		err(
@@ -1482,7 +1470,6 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 		env: {
 			...gatesEnv,
 			GIT_INDEX_FILE: index,
-			WFC_GATE_RECORD: record,
 			WFC_HOOK_ROUTE,
 			WFC_HOOK_RUN_ID,
 			...(row === null ? {} : { WFC_HOOK_ROW_INTO: row }),
@@ -1492,7 +1479,7 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 	});
 	fs.rmSync(gates, { force: true });
 	commitRun.preLock = readPreLockRow(row);
-	if (r.status === 0) return promoteGateRecord(record);
+	if (r.status === 0) return;
 	err(r.stdout ?? "");
 	if (r.error || r.status === null)
 		return deferToHook(
@@ -1506,22 +1493,9 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 	);
 }
 
-/**
- * @param {string | null} file
- * @returns {import("./lib/commit-runs.mts").HookRow | null}
- */
-function readPreLockRow(file) {
-	if (file === null) return null;
-	const read = readJson(file);
-	if (read.state === "unreadable")
-		err(`${NAME}: could not read the pre-lock hook row (${read.message}).\n`);
-	const row = read.state === "read" ? asObject(read.data) : null;
-	return row?.kind === "hook"
-		? /** @type {import("./lib/commit-runs.mts").HookRow} */ (
-				/** @type {unknown} */ (row)
-			)
-		: null;
-}
+/** @param {string | null} file */
+const readPreLockRow = (file) =>
+	file === null ? null : readHandedHookRow(file, err);
 
 /**
  * @param {{index: string, specs: string[], toAdd: string[]}} b
@@ -1665,13 +1639,7 @@ function checkCommit(whole, cut, message) {
 	});
 	const stampEnv = preLockRun(() => files, build, named);
 	armStampRemoval(files);
-	runCommitHooks(
-		files,
-		base,
-		{ ...stampEnv, WFC_GATE_RECORD: files.record },
-		message,
-	);
-	promoteGateRecord(files.record);
+	runCommitHooks(files, base, stampEnv, message);
 	if (message === "")
 		err(
 			`${NAME}: no message given, so the message checks — prepare-commit-msg and commit-msg — were skipped.\n`,
@@ -1725,7 +1693,6 @@ function buildPrivateIndex(whole, cut, index, { refuseUnchanged }) {
 function main() {
 	// #1639
 	for (const gate of SLOW_GATES) delete process.env[stampVariable(gate)];
-	delete process.env.WFC_GATE_RECORD;
 	const { message, paths, patch, tree, check } = parseArgs(
 		process.argv.slice(2),
 	);

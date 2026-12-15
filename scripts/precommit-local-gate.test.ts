@@ -19,7 +19,7 @@ import {
 const temps = registerTempCleanup();
 
 const WAY_OUT =
-	"Every commit is refused until it exists or the local file stops naming it";
+	"Every run that sources it is refused until it exists or the local file stops naming it";
 
 function fixture(opts: {
 	local?: string;
@@ -47,7 +47,7 @@ function run(root: string) {
 }
 
 describe("the pre-commit.local load point", () => {
-	it("sits after every core gate and before the stand-down stamp", () => {
+	it("sits after every core gate and before the tree stamp", () => {
 		const at = HOOK.indexOf(LOCAL_GATE_OPEN);
 		expect(at).toBeGreaterThan(HOOK.indexOf("check-ruff-introduced.js"));
 		expect(at).toBeLessThan(HOOK.indexOf("wfc-precommit-stamp"));
