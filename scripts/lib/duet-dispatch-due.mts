@@ -14,7 +14,7 @@ export interface MapComment {
 	createdAt: string;
 }
 
-export type DueAction =
+type DueAction =
 	| { kind: "close"; reason: string }
 	| { kind: "file"; today: string; body: string };
 
