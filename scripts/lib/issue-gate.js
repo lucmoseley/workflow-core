@@ -37,7 +37,11 @@ const GATE_RE = buildLineRe(
 	"gim",
 );
 
-const GATE_DATE = /^(\d{4}-\d{2}-\d{2})(?:[ \t]*[—–-][ \t]*(?![ \t])(.*))?$/;
+const ISO_DAY = "\\d{4}-\\d{2}-\\d{2}";
+const GATE_DATE = new RegExp(
+	`^(${ISO_DAY})(?:[ \\t]*[—–-][ \\t]*(?![ \\t])(.*))?$`,
+);
+const WHOLE_ISO_DAY = new RegExp(`^${ISO_DAY}$`);
 
 /**
  * @param {string} iso
@@ -45,7 +49,7 @@ const GATE_DATE = /^(\d{4}-\d{2}-\d{2})(?:[ \t]*[—–-][ \t]*(?![ \t])(.*))?$/
  */
 function parseIsoDay(iso) {
 	const t = Date.parse(`${iso}T00:00:00Z`);
-	return /^\d{4}-\d{2}-\d{2}$/.test(iso) &&
+	return WHOLE_ISO_DAY.test(iso) &&
 		Number.isFinite(t) &&
 		new Date(t).toISOString().slice(0, 10) === iso
 		? t
@@ -725,9 +729,10 @@ function wordedBasisFaults(body, own, follow) {
 		];
 	}
 	const named = new Set(
-		bases.flatMap((m) =>
-			durationsIn(text, m, { determined: true }).map((d) => d.key),
-		),
+		bases.flatMap((m) => [
+			...durationsIn(text, m, { determined: true }).map((d) => d.key),
+			...daysIn(text, m),
+		]),
 	);
 	const windows = windowsOf(text);
 	/** @type {Map<string, WordedFault>} */
@@ -948,14 +953,44 @@ function liveWaits(text) {
 	);
 }
 
+const ISO_DAY_RE = new RegExp(`(?<![\\w-])${ISO_DAY}(?![\\d-])`, "g");
+
+/**
+ * @param {string} text
+ * @param {RegExpMatchArray} m
+ * @returns {string[]}
+ */
+const daysIn = (text, m) =>
+	[...m[0].matchAll(ISO_DAY_RE)]
+		.filter((d) => !inCodeSpan(text, (m.index ?? 0) + (d.index ?? 0)))
+		.map((d) => d[0]);
+
+/**
+ * @param {string} line
+ * @param {boolean} waived
+ * @returns {{written: string, key: string}[]}
+ */
+function gateDaysOf(line, waived) {
+	const on = gateOnOf(line);
+	const until = waived ? gateOf(line, 0) : null;
+	let day;
+	if (on && !on.malformed) day = on.runsBy;
+	else if (until && !until.malformed) day = until.iso;
+	return day ? [{ written: day, key: day }] : [];
+}
+
 /**
  * @param {string} text
  * @returns {{written: string, key: string, words: string}[]}
  */
 function windowsOf(text) {
+	const waived = waivedCheckLines(text).length > 0;
 	return [
 		...parseLiveGateLines(text).flatMap((m) =>
-			durationsIn(text, m).map((d) => ({ ...d, words: m[0].trim() })),
+			[...durationsIn(text, m), ...gateDaysOf(m[0], waived)].map((d) => ({
+				...d,
+				words: m[0].trim(),
+			})),
 		),
 		...liveWaits(text).flatMap((m) =>
 			durationsIn(text, m, { determined: true }).map((d) => ({
