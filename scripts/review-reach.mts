@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseOrCode } from "./lib/cli-args.js";
-import { gitOutcome, SHORT_SHA } from "./lib/git.js";
+import { gitOutcome } from "./lib/git.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import {
 	ownQueueRef,
@@ -11,69 +11,44 @@ import {
 	VERIFIED_REF,
 } from "./lib/landing-refs.js";
 import { entryAt } from "./lib/list-entry.mts";
+import { type QueuedRef, type Read, reachReport } from "./lib/review-reach.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = `usage: node ${scriptPath("review-reach.mts")} <start point> [<tree>]`;
 
 const lines = (out: string): string[] => out.split("\n").filter(Boolean);
-const short = (sha: string) => sha.slice(0, SHORT_SHA);
 
-type Read<T> = { ok: true; value: T } | { ok: false; why: string };
+function git(root: string, args: string[]): Read<string> {
+	const r = gitOutcome(args, [], root);
+	return r.ok ? { ok: true, value: r.out } : r;
+}
 
 function changedPaths(root: string, from: string, to: string): Read<string[]> {
-	const r = gitOutcome(
-		["diff", "--name-only", "--no-renames", from, to],
-		[],
-		root,
-	);
-	return r.ok ? { ok: true, value: lines(r.out) } : r;
+	const r = git(root, ["diff", "--name-only", "--no-renames", from, to]);
+	return r.ok ? { ok: true, value: lines(r.value) } : r;
 }
 
 function forkPoint(root: string, a: string, b: string): Read<string> {
-	const r = gitOutcome(["merge-base", a, b], [], root);
-	return r.ok ? { ok: true, value: r.out.trim() } : r;
+	const r = git(root, ["merge-base", a, b]);
+	return r.ok ? { ok: true, value: r.value.trim() } : r;
 }
 
 function fetchShared(root: string): void {
-	const fetched = gitOutcome(
-		[
-			"fetch",
-			"--quiet",
-			"--no-tags",
-			"--prune",
-			REMOTE,
-			trackingRefspec(VERIFIED_BRANCH),
-			QUEUE_REFSPEC,
-		],
-		[],
-		root,
-	);
+	const fetched = git(root, [
+		"fetch",
+		"--quiet",
+		"--no-tags",
+		"--prune",
+		REMOTE,
+		trackingRefspec(VERIFIED_BRANCH),
+		QUEUE_REFSPEC,
+	]);
 	if (!fetched.ok)
 		writeFd(
 			2,
 			`Fetching ${REMOTE} failed, so this reads the last fetched queue refs: ${fetched.why}\n`,
 		);
-}
-
-function siblingLines(
-	root: string,
-	name: string,
-	sha: string,
-	touched: readonly string[],
-): string[] {
-	const fork = forkPoint(root, VERIFIED_REF, sha);
-	const theirs = fork.ok ? changedPaths(root, fork.value, sha) : fork;
-	if (!theirs.ok)
-		return [
-			`  ${name} at ${short(sha)}: its change since ${VERIFIED_REF} will not read (${theirs.why}); read it by hand`,
-		];
-	const shared = theirs.value.filter((p) => touched.includes(p));
-	if (shared.length === 0 || !fork.ok) return [];
-	return [
-		`  ${name} at ${short(sha)}: ${shared.join(", ")}`,
-		`    git diff ${fork.value} ${sha} -- ${shared.join(" ")}`,
-	];
 }
 
 function main(): number {
@@ -98,37 +73,36 @@ function main(): number {
 		);
 		return 2;
 	}
-	const refs = gitOutcome(
-		[
-			"for-each-ref",
-			"--format=%(refname:lstrip=3) %(objectname)",
-			`refs/remotes/${REMOTE}/queue/`,
-		],
-		[],
-		root,
-	);
-	if (!refs.ok) {
-		writeFd(2, `Listing the queue refs failed: ${refs.why}\n`);
+	const listed = git(root, [
+		"for-each-ref",
+		"--format=%(refname:lstrip=3) %(objectname)",
+		`refs/remotes/${REMOTE}/queue/`,
+	]);
+	if (!listed.ok) {
+		writeFd(2, `Listing the queue refs failed: ${listed.why}\n`);
 		return 1;
 	}
-
-	const ownRef = ownQueueRef(root);
-	const siblings = lines(refs.out)
-		.map((line) => line.split(" "))
-		.filter(([name]) => name !== ownRef);
-	const found = siblings.flatMap(([name = "", sha = ""]) =>
-		siblingLines(root, name, sha, touched.value),
-	);
+	const refs: QueuedRef[] = lines(listed.value).map((line) => {
+		const [name = "", sha = ""] = line.split(" ");
+		return { name, sha };
+	});
 
 	writeFd(
 		1,
-		found.length === 0
-			? `No other queued ref touches a path this diff touches (${siblings.length} read).\n`
-			: [
-					"Other queued refs that touch a path this diff touches, each with the command that reads its change there:",
-					...found,
-					"",
-				].join("\n"),
+		reachReport({
+			touched: touched.value,
+			ownRef: ownQueueRef(root),
+			refs,
+			mainRef: VERIFIED_REF,
+			changeOf: ({ sha }) => {
+				const fork = forkPoint(root, VERIFIED_REF, sha);
+				if (!fork.ok) return fork;
+				const paths = changedPaths(root, fork.value, sha);
+				return paths.ok
+					? { ok: true, value: { fork: fork.value, paths: paths.value } }
+					: paths;
+			},
+		}),
 	);
 	return 0;
 }

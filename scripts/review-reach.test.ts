@@ -3,10 +3,24 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import {
+	defineTemplate,
+	initGitRepo,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 const SCRIPT = path.join(__dirname, "review-reach.mts");
+
+const fixture = defineTemplate((root) => {
+	const hooks = path.join(root, "no-hooks");
+	const at = path.join(root, "origin.git");
+	initGitRepo(path.join(root, "seed"), hooks);
+	git(root, "init", "-q", "--bare", at);
+	git(path.join(root, "seed"), "push", "-q", at, "HEAD:refs/heads/main");
+	git(root, "clone", "-q", "-b", "main", at, path.join(root, "work"));
+	git(path.join(root, "work"), "config", "core.hooksPath", hooks);
+});
 
 let dir: string;
 let origin: string;
@@ -14,15 +28,11 @@ let seed: string;
 let work: string;
 beforeEach(() => {
 	dir = fs.realpathSync(mkScratchDir("review-reach-"));
+	fixture.instantiate(dir);
 	origin = path.join(dir, "origin.git");
 	seed = path.join(dir, "seed");
 	work = path.join(dir, "work");
-	const hooks = path.join(dir, "no-hooks");
-	initGitRepo(seed, hooks);
-	git(dir, "init", "-q", "--bare", origin);
-	git(seed, "push", "-q", origin, "HEAD:refs/heads/main");
-	git(dir, "clone", "-q", "-b", "main", origin, work);
-	git(work, "config", "core.hooksPath", hooks);
+	git(work, "remote", "set-url", "origin", origin);
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
