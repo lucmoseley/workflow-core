@@ -1041,14 +1041,15 @@ it("names only failing files the tree holds, a test's printed fixture output nam
 	});
 });
 
-it("gives no verdict on a red whose named failures fall short of pytest's count, never a subset to re-test (#7904)", async () => {
+it("gives no verdict on a red whose named failures fall short of pytest's count, and a red naming its files where they meet it (#7904)", async () => {
 	write("tests/test_log.py", "");
-	write(
-		"fail.js",
-		`console.log(${JSON.stringify(["FAILED tests/test_log.py::test_bm", "2 failed, 9 passed in 1.00s"].join("\n"))}); process.exit(1);`,
-	);
+	const printed = (count: number) =>
+		`console.log(${JSON.stringify(["FAILED tests/test_log.py::test_bm", `${count} failed, 9 passed in 1.00s`].join("\n"))}); process.exit(1);`;
 	config({ commands: { test: "node fail.js" } });
+	write("fail.js", printed(2));
 	const short = commit("short");
+	write("fail.js", printed(1));
+	const whole = commit("whole");
 	const tester = localTester({
 		root: work,
 		admit: admitted().admit,
@@ -1058,6 +1059,10 @@ it("gives no verdict on a red whose named failures fall short of pytest's count,
 	expect(await tester.verdict(BATCH0, short)).toEqual({
 		kind: "unknown",
 		reason: "node fail.js exited 1 reporting 2 failures but naming 1",
+	});
+	expect(await tester.verdict(BATCH0, whole)).toMatchObject({
+		kind: "red",
+		files: ["tests/test_log.py"],
 	});
 });
 

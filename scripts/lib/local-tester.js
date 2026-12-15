@@ -20,10 +20,9 @@ const { writeFd } = require("./write-fd.js");
 const { CEILING_LINE } = require("./suite-ceiling.js");
 const {
 	noVerdictWhy,
-	parseFailingFiles,
+	parseFailingRun,
 	parseFailingTests,
 	parsePlainLines,
-	unnamedFailuresWhy,
 } = require("./suite-output.js");
 const {
 	chargeMb: launchChargeMb,
@@ -407,18 +406,18 @@ async function runEach(groups, checkout, { admit, treePss, tally, beat }) {
  * @param {string} command
  * @param {{ code: number | null, out: string }} r
  * @param {string} root
+ * @param {string | null} shortWhy
  */
-function voidProofOnNamelessRed(command, r, root) {
+function voidProofOnNamelessRed(command, r, root, shortWhy) {
 	const ceiling = parseCeilingKillReason(r.out);
 	if (ceiling !== null) return `${command} exited ${r.code} ${ceiling}`;
-	const named =
-		unnamedFailuresWhy(r.out) ?? "naming no failing file in the tree";
+	const namingWhy = shortWhy ?? "naming no failing file in the tree";
 	if (voidProof(`${command} exited ${r.code}`, path.join(root, MARKERS_REL)))
 		writeFd(
 			2,
-			`local-tester: ${command} went red ${named}, so its verdict proof is marked failed and commits run the suite again.\n`,
+			`local-tester: ${command} went red ${namingWhy}, so its verdict proof is marked failed and commits run the suite again.\n`,
 		);
-	return `${command} exited ${r.code} ${named}`;
+	return `${command} exited ${r.code} ${namingWhy}`;
 }
 
 /**
@@ -446,10 +445,10 @@ async function runInSlot(
 		if (r.code === 0) continue;
 		const noVerdict = noVerdictWhy(r.code);
 		if (noVerdict !== null) return `${command} ${noVerdict}`;
-		const files = parseFailingFiles(r.out).filter((f) =>
-			fs.existsSync(path.join(dir, f)),
-		);
-		if (files.length === 0) return voidProofOnNamelessRed(command, r, root);
+		const named = parseFailingRun(r.out);
+		const files = named.files.filter((f) => fs.existsSync(path.join(dir, f)));
+		if (files.length === 0)
+			return voidProofOnNamelessRed(command, r, root, named.why);
 		for (const f of files) failing.add(f);
 		failures.push(
 			...parseFailingTests(r.out).filter((t) => files.includes(t.file)),

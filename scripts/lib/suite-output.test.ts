@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	noVerdictWhy,
 	parseFailingFiles,
+	parseFailingRun,
 	parseFailingTests,
 	runPastLoadHold,
 	SUITE_NOT_RUN_EXIT,
-	unnamedFailuresWhy,
 } from "./suite-output.js";
 
 it("names the failing tests vitest and pytest print, each with its error's first line (#3937)", () => {
@@ -223,7 +223,7 @@ describe("a pytest failing subtest (#7904)", () => {
 			message: "AssertionError: lit",
 			signature: expect.any(String),
 		});
-		expect(unnamedFailuresWhy(out)).toBeNull();
+		expect(parseFailingRun(out).why).toBeNull();
 	});
 });
 
@@ -235,7 +235,28 @@ describe("a red whose named failures fall short of its runner's count (#7904)", 
 			"========== 2 failed, 1 error, 40 passed, 3 subtests passed in 1.20s ==========",
 		].join("\n");
 		expect(parseFailingFiles(out)).toEqual([]);
-		expect(unnamedFailuresWhy(out)).toBe("reporting 3 failures but naming 2");
+		expect(parseFailingRun(out).why).toBe("reporting 3 failures but naming 2");
+	});
+
+	it("counts no captured ERROR log line as a named failure", () => {
+		const out = [
+			"ERROR    root:test_log.py:5 boom",
+			"=========================== short test summary info ============================",
+			"FAILED tests/test_log.py::Dated::test_bm_line",
+			"========== 2 failed, 40 passed in 1.20s ==========",
+		].join("\n");
+		expect(parseFailingRun(out)).toEqual({
+			files: [],
+			why: "reporting 2 failures but naming 1",
+		});
+	});
+
+	it("reads no subtest path from inside its params", () => {
+		expect(
+			parseFailingFiles(
+				"SUBFAILED(msg='a b::c') tests/test_x.py::test_t - AssertionError",
+			),
+		).toEqual(["tests/test_x.py"]);
 	});
 
 	it("sums the counts of several pytest runs in one output", () => {
@@ -259,7 +280,7 @@ describe("a red whose named failures fall short of its runner's count (#7904)", 
 			"      Tests  3 failed | 40 passed (43)",
 		].join("\n");
 		expect(parseFailingFiles(out)).toEqual([]);
-		expect(unnamedFailuresWhy(out)).toBe(
+		expect(parseFailingRun(out).why).toBe(
 			"reporting 2 failed files but naming 1",
 		);
 	});
