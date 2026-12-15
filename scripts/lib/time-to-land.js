@@ -1,8 +1,18 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const { HOUR_MS, MINUTE_MS } = require("./age-text.js");
 const { readTail } = require("./file-read.js");
-const { generations } = require("./log-rotate.js");
+const { landerLog } = require("./lander-start.js");
+const { generations, olderGeneration } = require("./log-rotate.js");
 const { LANDER_BATCH_PREFIX, QUEUE_PREFIX } = require("./landing-refs.js");
 const { RED_PATH_KINDS } = require("./queue-lander.js");
-const { BASELINE_MS, percentile } = require("./queue-log.js");
+const {
+	BASELINE_MS,
+	percentile,
+	prunedWindow,
+	QUEUE_LOG_RETAIN_MS,
+	queueLogFile,
+} = require("./queue-log.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 const { isInWindow } = require("./window-arg.mts");
 const { escapeRe } = require("./regex-group.mts");
@@ -136,6 +146,58 @@ function greenSuiteSpans(events) {
 }
 
 const BASELINE_DAYS = BASELINE_MS / DAY_MS;
+
+/** @param {number} ms @returns {string} */
+const gapText = (ms) =>
+	ms < HOUR_MS
+		? `${Math.ceil(ms / MINUTE_MS)} min`
+		: `${Math.round(ms / HOUR_MS)} h`;
+
+/**
+ * @param {string} file
+ * @param {string} keep
+ * @param {number|null} oldest
+ * @param {{since: number, until: number}} window
+ * @returns {string}
+ */
+const partialLine = (file, keep, oldest, { since, until }) => {
+	const head = `PARTIAL WINDOW — ${path.basename(file)} ${keep}`;
+	if (oldest === null)
+		return `${head} and holds no rows, so its figures miss everything the window held`;
+	const at = new Date(oldest).toISOString();
+	if (oldest >= until)
+		return `${head} and holds nothing before ${at}, after the window closes, so its figures miss everything the window held`;
+	return `${head} and holds nothing before ${at}; the window opens ${new Date(since).toISOString()}, so its figures miss the ${gapText(oldest - since)} between. A full reading needs --since at or after ${at}`;
+};
+
+/**
+ * @param {string} root
+ * @param {{since: number, until: number, at: number}} window
+ * @param {{rows: readonly LoggedRow[], events: readonly LanderEvent[]}} logs
+ * @returns {string[]}
+ */
+function buildPartialWindowLines(root, window, { rows, events }) {
+	const lines = [];
+	const queueCut = prunedWindow(rows, window.since, window.at);
+	if (queueCut !== null)
+		lines.push(
+			partialLine(
+				queueLogFile(root),
+				`keeps ${QUEUE_LOG_RETAIN_MS / DAY_MS} days`,
+				queueCut.oldest,
+				window,
+			),
+		);
+	const lander = landerLog(root);
+	const landerOldest = events[0]?.t;
+	if (
+		landerOldest !== undefined &&
+		landerOldest > window.since &&
+		fs.existsSync(olderGeneration(lander))
+	)
+		lines.push(partialLine(lander, "rotates by size", landerOldest, window));
+	return lines;
+}
 
 /**
  * @param {Window} w
@@ -384,6 +446,7 @@ function replayBatches(events) {
 
 module.exports = {
 	BASELINE_DAYS,
+	buildPartialWindowLines,
 	TARGET_MULTIPLE,
 	greenSuiteSpans,
 	memberStays,
