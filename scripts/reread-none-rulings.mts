@@ -14,18 +14,19 @@ import { readJsonl } from "./lib/jsonl.js";
 import { machineMarkerPath } from "./lib/machine-marker.js";
 import { readAdopterCheckouts } from "./lib/refill-repos.js";
 import { ensureOriginLabel, readTracker } from "./lib/repo-tracker.js";
+import { parseRegister } from "./lib/rulings.mts";
 import { parsePaidRows } from "./lib/rulings-owed.mts";
-import { PAID_REL } from "./lib/rulings-paths.mts";
+import { KEYS_REL, PAID_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 import {
+	bindingRulings,
 	type History,
 	type LogRow,
 	OUTCOMES,
 	type Ports,
 	parseHistory,
-	parseVerdict,
+	parseJudgeReply,
 	rereadPaid,
 	sumUsage,
-	VERDICT_SCHEMA,
 } from "./lib/rulings-reread.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { takesLabel } from "./lib/takes-label.js";
@@ -51,35 +52,53 @@ function appendLog(row: LogRow) {
 	fs.appendFileSync(logFile(), `${JSON.stringify(row)}\n`);
 }
 
-function readPaidOnMain(root: string): { text: string } | { fault: string } {
-	const fetched = gitOutcome(["fetch", "--quiet", "origin", "main"], [], root);
-	if (!fetched.ok)
-		return { fault: `fetching origin main failed: ${fetched.why}` };
+type Shown = { text: string } | { fault: string };
+
+function showOnMain(root: string, rel: string): Shown {
 	const listed = gitOutcome(
-		["ls-tree", "--name-only", "origin/main", "--", PAID_REL],
+		["ls-tree", "--name-only", "origin/main", "--", rel],
 		[],
 		root,
 	);
 	if (!listed.ok) return { fault: `reading origin/main failed: ${listed.why}` };
 	if (!listed.out.trim()) return { text: "" };
-	const shown = gitOutcome(["show", `origin/main:${PAID_REL}`], [], root);
+	const shown = gitOutcome(["show", `origin/main:${rel}`], [], root);
 	return shown.ok
 		? { text: shown.out }
-		: { fault: `reading ${PAID_REL} failed: ${shown.why}` };
+		: { fault: `reading ${rel} failed: ${shown.why}` };
 }
 
-function judge(prompt: string) {
+interface OnMain {
+	paid: string;
+	register: string;
+	keys: string;
+}
+
+function readOnMain(root: string): OnMain | { fault: string } {
+	const fetched = gitOutcome(["fetch", "--quiet", "origin", "main"], [], root);
+	if (!fetched.ok)
+		return { fault: `fetching origin main failed: ${fetched.why}` };
+	const paid = showOnMain(root, PAID_REL);
+	if ("fault" in paid) return paid;
+	const register = showOnMain(root, REGISTER_REL);
+	if ("fault" in register) return register;
+	const keys = showOnMain(root, KEYS_REL);
+	if ("fault" in keys) return keys;
+	return { paid: paid.text, register: register.text, keys: keys.text };
+}
+
+function judge(prompt: string, schema: object) {
 	const r = spawnJudge(prompt, {
 		boundMs: JUDGE_BOUND_MS,
 		env: process.env,
 		model: MODEL,
-		schema: VERDICT_SCHEMA,
+		schema,
 	});
 	if (r.error || r.status !== 0)
 		return {
 			why: `the judge exited ${r.status ?? r.signal ?? r.error?.message}: ${r.stderr.trim().split("\n").at(-1) ?? ""}`,
 		};
-	return parseVerdict(r.stdout);
+	return parseJudgeReply(r.stdout);
 }
 
 const buildFiler =
@@ -117,15 +136,23 @@ function rereadRepo(
 	labelled: Set<string>,
 ): { rows: LogRow[]; fault: boolean } {
 	const name = path.basename(root);
-	const paid = readPaidOnMain(root);
-	if ("fault" in paid) {
-		say(2, `${name}: ${paid.fault}`);
+	const read = readOnMain(root);
+	if ("fault" in read) {
+		say(2, `${name}: ${read.fault}`);
+		return { rows: [], fault: true };
+	}
+	const reg = parseRegister(read.register, read.keys);
+	if (reg.faults.length > 0) {
+		say(
+			2,
+			`${name}: its register on origin/main is malformed: ${reg.faults.join("; ")}`,
+		);
 		return { rows: [], fault: true };
 	}
 	const { tracker } = readTracker(root);
 	const rows = rereadPaid(
-		{ name, tracker },
-		parsePaidRows(paid.text),
+		{ name, tracker, binding: bindingRulings(reg) },
+		parsePaidRows(read.paid),
 		history,
 		buildPorts(tracker, labelled),
 	);
@@ -133,7 +160,7 @@ function rereadRepo(
 		appendLog(row);
 		say(
 			1,
-			`${row.repo} ${row.source}: ${row.outcome}${row.outcome === "missed" ? ` → ${row.filed}` : ""} — ${row.detail}`,
+			`${row.repo} ${row.source}: ${row.outcome}${row.outcome === "missed" ? ` → ${row.filed}` : ""}${row.outcome === "held" ? ` by ${row.entry}` : ""} — ${row.detail}`,
 		);
 	}
 	return { rows, fault: false };
