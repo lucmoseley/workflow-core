@@ -11,6 +11,7 @@ import {
 	buildHookCommandLine,
 	reachableByTool,
 	readRuleCap,
+	readSourcedClosures,
 	registrationsOn,
 	WIRED_SCRIPT_RE,
 } from "./rule-emission.js";
@@ -1456,5 +1457,49 @@ describe("the core layer beneath the store (#101)", () => {
 		vi.stubEnv("WFC_RULES_FALLBACK_DIR", ambient);
 		expect(() => figures(wiring, sources, {})).toThrow(/core-only/);
 		expect(process.env.WFC_RULES_FALLBACK_DIR).toBe(ambient);
+	});
+});
+
+describe("many guards' sourced closures at once (#7917)", () => {
+	const files: Record<string, string> = {
+		"scripts/guard-a.js":
+			'require("./lib/shared.js");\nrequire("./lib/a-only.js");\n',
+		"scripts/guard-b.sh": ". lib/b.sh\n",
+		"scripts/lib/b.sh": "true\n",
+		"scripts/guard-c.js":
+			'require("./lib/shared.js");\nrequire("./lib/deep.js");\n',
+		"scripts/lib/shared.js": 'require("./deep.js");\n',
+		"scripts/lib/a-only.js": "",
+		"scripts/lib/deep.js": "",
+	};
+	const guards = [
+		"scripts/guard-a.js",
+		"scripts/guard-b.sh",
+		"scripts/guard-c.js",
+	];
+
+	it("reads each level once and every path once, a lib two guards reach at different depths included", () => {
+		const asked: string[][] = [];
+		const closures = readSourcedClosures(guards, (paths: string[]) => {
+			asked.push(paths);
+			return paths.map((p) => files[p] ?? null);
+		});
+		const libs = (...rels: string[]) =>
+			new Map(rels.map((rel) => [rel, files[rel]]));
+		expect(closures).toEqual([
+			libs(
+				"scripts/lib/shared.js",
+				"scripts/lib/a-only.js",
+				"scripts/lib/deep.js",
+			),
+			libs("scripts/lib/b.sh"),
+			libs("scripts/lib/shared.js", "scripts/lib/deep.js"),
+		]);
+		expect(asked).toHaveLength(3);
+		expect(new Set(asked.flat()).size).toBe(asked.flat().length);
+	});
+
+	it("refuses a read that answers fewer paths than it was asked", () => {
+		expect(() => readSourcedClosures(guards, () => [])).toThrow(/no answer/);
 	});
 });

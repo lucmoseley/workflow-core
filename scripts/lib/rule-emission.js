@@ -21,7 +21,8 @@ const {
 	manifestAt,
 	readManifest,
 } = require("./guard-cores.js");
-const { walkReach } = require("./guard-reach.js");
+const { walkReachAll } = require("./guard-reach.js");
+const { entryAt } = require("./list-entry.mts");
 const {
 	RULE_ARG_RE,
 	RULE_ID,
@@ -366,31 +367,63 @@ function sourceOf(sources, rel) {
  * @returns {string}
  */
 function readEffectiveSource(rel, text, readLib) {
-	return [text, ...readSourcedClosure(rel, text, readLib).values()].join("\n");
+	const libs = entryAt(
+		readSourcedClosures([rel], (paths) =>
+			paths.map((p) => (p === rel ? text : readLib(p))),
+		),
+		0,
+		`${rel}'s closure`,
+	);
+	return [text, ...libs.values()].join("\n");
+}
+
+/** @type {import("./guard-reach.js").WalkPolicy} */
+const SOURCED_REACH = {
+	follow: ["source", "require", "import"],
+	keep: (edge, from) =>
+		edge.kind === "source" ||
+		(isJsPath(from) && edge.to.startsWith("scripts/lib/")),
+};
+
+/**
+ * #7917
+ * @param {string[]} rels
+ * @param {(paths: string[]) => (string | null)[]} read
+ * @returns {Map<string, string>[]}
+ */
+function readSourcedClosures(rels, read) {
+	/** @type {Map<string, string | null>} */
+	const texts = new Map();
+	const reached = walkReachAll(
+		rels.map((rel) => [rel]),
+		(levels) => {
+			const unread = [...new Set(levels.flat())].filter((p) => !texts.has(p));
+			if (unread.length > 0) {
+				const answers = read(unread);
+				for (const [i, p] of unread.entries())
+					texts.set(p, entryAt(answers, i, `answer for ${p}`));
+			}
+			return levels.map((paths) =>
+				paths.map((p) => entryAt([texts.get(p)], 0, `text of ${p}`)),
+			);
+		},
+		SOURCED_REACH,
+	);
+	return rels.map((rel, i) =>
+		libsOf(rel, entryAt(reached, i, `walk of ${rel}`)),
+	);
 }
 
 /**
  * @param {string} rel
- * @param {string} text
- * @param {(rel: string) => string | null} readLib
+ * @param {Map<string, string | null>} reached
  * @returns {Map<string, string>}
  */
-function readSourcedClosure(rel, text, readLib) {
-	const reached = walkReach(
-		[rel],
-		(paths) => paths.map((p) => (p === rel ? text : readLib(p))),
-		{
-			follow: ["source", "require", "import"],
-			keep: (edge, from) =>
-				edge.kind === "source" ||
-				(isJsPath(from) && edge.to.startsWith("scripts/lib/")),
-		},
-	);
-	reached.delete(rel);
+function libsOf(rel, reached) {
 	/** @type {Map<string, string>} */
 	const libs = new Map();
 	for (const [lib, libText] of reached)
-		if (libText !== null) libs.set(lib, libText);
+		if (lib !== rel && libText !== null) libs.set(lib, libText);
 	return libs;
 }
 
@@ -881,7 +914,7 @@ module.exports = {
 	readRuleCap,
 	readHookPersistChars,
 	buildHookCommandLine,
-	readSourcedClosure,
+	readSourcedClosures,
 	reachableAfterCall,
 	reachableByTool,
 };
