@@ -150,6 +150,9 @@ describe("a run", () => {
 			"`main` is red: failures the queue lander blames on no member",
 		);
 		expect(ticket.body).toContain(`- Main: \`${seed}\``);
+		expect(r.stdout).toContain(
+			`exit held: red only where main at ${seed.slice(0, 9)} is too, on scripts/x.test.ts, #${ticket.number}; retaken once a new ref waits or main moves`,
+		);
 		const { search } = JSON.parse(
 			fs.readFileSync(path.join(markers(), ".queue-lander-batch.json"), "utf8"),
 		);
