@@ -38,7 +38,7 @@ const LOSING = new Set<string>(["demote", "cut", "remove"]);
 type Scoring = (typeof SCORINGS)[number];
 type RuledVerdict = (typeof VERDICTS)[number];
 
-export interface Unit {
+interface Unit {
 	id: string;
 	name: string;
 	source: string;
@@ -69,7 +69,7 @@ type Measured =
 
 type Route = "none" | "delegated" | "round";
 
-export interface Judged {
+interface Judged {
 	unit: string;
 	verdict: RuledVerdict | "pending" | "renew" | "restore" | "held";
 	route: Route;
@@ -322,7 +322,7 @@ function judgeFigures(unit: Unit, measured: Figures, renewed: boolean): Judged {
 	};
 }
 
-export function judgeUnit(
+function judgeUnit(
 	unit: Unit,
 	measured: Measured | undefined,
 	nowMs: number,
@@ -360,7 +360,7 @@ export function judgeUnit(
 	);
 }
 
-export function applyBudget(
+function applyBudget(
 	judged: Judged[],
 	spent: number,
 	limits: Limits,
@@ -392,7 +392,7 @@ export function applyBudget(
 export const parseLapseRows = (rows: unknown[], what: string): Row[] =>
 	rows.map((r, i) => parseRow(r, `${what}: row ${i}`));
 
-export function resetLimits(
+function resetLimits(
 	limits: Limits,
 	quarterRows: Row[],
 ): Limits & { why: string } {
@@ -505,11 +505,15 @@ export function judgeRun(
 		`Baseline ${next.baseline} per 100, budget ${next.budget} per 100: ${next.why}.`,
 		`Loss budget left after this run's delegated cuts: ${headroom} per 100 (active cuts already spend ${input.spent}).`,
 	].join("\n");
-	const verdicts = judged.map(({ unit, verdict, route }) => ({
-		unit,
-		verdict,
-		route,
-	}));
+	const verdicts = judged.map(
+		({ unit, verdict, route, basis, predictedPer100 }) => ({
+			unit,
+			verdict,
+			route,
+			basis,
+			predictedPer100,
+		}),
+	);
 	return {
 		text,
 		row: quarter
@@ -538,5 +542,5 @@ const LABELS: Record<Judged["verdict"], string> = {
 	held: "held under the loss budget",
 };
 
-export const buildJudgedLine = (j: Judged): string =>
+const buildJudgedLine = (j: Judged): string =>
 	`- ${j.unit}: ${LABELS[j.verdict]}${j.route === "none" ? "" : ` — ${j.route === "round" ? "a round to the founder" : "a delegated decision"}`} — ${j.basis}`;
