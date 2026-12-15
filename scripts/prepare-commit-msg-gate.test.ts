@@ -75,7 +75,7 @@ function precommitStub(log: string, code: number): string {
 	return (
 		`echo "pre-commit" >> ${shellQuote(log)}\n` +
 		(code === 0
-			? `pc_judged="$(git write-tree)"\n${parseStampBlock()}\nexit 0\n`
+			? `range_set() { false; }\npc_judged="$(git write-tree)"\n${parseStampBlock()}\nexit 0\n`
 			: `exit ${code}\n`)
 	);
 }

@@ -38,9 +38,9 @@ anything staged in those paths is unstaged with it. Where the index update is
 refused, the script exits 4 and prints the reset to run by hand: exit 4 means
 the commit landed, so never re-run the command.
 
-The hooks run against the private index, the whole `.husky/pre-commit` stack
-and the doc-map gate's own nested `GIT_INDEX_FILE` included
-(mantahostels#2523).
+The hooks run against the private index, `.husky/pre-commit`'s per-commit set
+included (mantahostels#2523); its content gates judge the ticket's range once,
+at land (#8106).
 
 The hunks left out survive the commit and stay dirty in the working tree —
 measured under the whole `.husky/pre-commit` stack at mantahostels#2384,

@@ -153,6 +153,16 @@ function tryCommit(
 	};
 }
 
+function tryRangeRun({ root, plugin }: { root: string; plugin: string }) {
+	const { HUSKY: _husky, ...inherited } = process.env;
+	const r = spawnSync("sh", [".husky/pre-commit", "--gates=range"], {
+		cwd: root,
+		encoding: "utf8",
+		env: { ...inherited, WORKFLOW_CORE_DIR: plugin },
+	});
+	return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
+}
+
 const BROKEN = { STUB_EXIT_errexit_probe: "2" };
 
 describe("an adopter's pre-commit refuses on a gate that only fails (#745)", () => {
@@ -174,17 +184,16 @@ describe("an adopter's pre-commit refuses on a gate that only fails (#745)", () 
 		expect(r.landed).toBe(false);
 	});
 
-	it("refuses on a pre-commit.local whose last command fails, passing its output through", () => {
-		const r = tryCommit(
+	it("refuses a range run on a pre-commit.local whose last command fails, passing its output through (#8106)", () => {
+		const r = tryRangeRun(
 			buildAdopter({ local: 'echo "local ran" >&2\nfalse\n' }),
 		);
 		expect(r.out).toContain("local ran");
 		expect(r.status).not.toBe(0);
-		expect(r.landed).toBe(false);
 	});
 
-	it("still refuses that commit once the core's `set -e` is removed", () => {
-		const r = tryCommit(buildAdopter({ local: "false\n", errexit: false }));
-		expect(r.landed).toBe(false);
+	it("still refuses that range run once the core's `set -e` is removed (#8106)", () => {
+		const r = tryRangeRun(buildAdopter({ local: "false\n", errexit: false }));
+		expect(r.status).not.toBe(0);
 	});
 });

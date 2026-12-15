@@ -16,11 +16,11 @@ The repo-health checkers — stranded claims, stale queue markers and git locks,
 
 ## Page checks under `site`
 
-The core's one page check is `check-website-copy.js`, which refuses a commit staging `app/` that adds a banned tell from the brand sheet's §11. Add any other to `.husky/pre-commit.local`.
+The core's one page check is `check-website-copy.js`, which refuses a land whose range adds, under `app/`, a banned tell from the brand sheet's §11. Add any other to `.husky/pre-commit.local`.
 
 ## This repo's own pre-commit gates
 
-A pre-commit gate of this repo's own goes in `.husky/pre-commit.local`, which the core never writes. On every commit git makes, the core's pre-commit hook sources it last, once every core gate has passed, in its `sh -e` shell, so any failing command or `exit 1` refuses the commit; the queue lander's merge-only run skips it. A `.js`, `.cjs`, `.mjs`, `.sh` or `.py` script under `scripts/` or `.claude/` that it names and this repo lacks refuses every commit; a path under `$WFC_PLUGIN_ROOT` is not checked.
+A pre-commit gate of this repo's own goes in `.husky/pre-commit.local`, which the core never writes. A commit does not source it: the core's pre-commit hook sources it in the range run alone, which `session-checkout.js land` makes once per land over the ticket's merged tree before its queue ref is pushed, its index that tree and HEAD the newest `main` commit it holds, so a gate reading staged content judges the ticket's whole range. It runs last, once every core gate has passed, in the hook's `sh -e` shell, so any failing command or `exit 1` refuses the land; the queue lander's every-gate run sources it too, and its merge-only run skips it. A `.js`, `.cjs`, `.mjs`, `.sh` or `.py` script under `scripts/` or `.claude/` that it names and this repo lacks refuses every range run; a path under `$WFC_PLUGIN_ROOT` is not checked.
 
 ## This repo's own commit-message refusals
 

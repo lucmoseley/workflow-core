@@ -12,6 +12,6 @@ wfc_local_hook_refuse_missing() {
   [ -z "$lh_missing" ] && return 0
   echo "$2" >&2
   printf '%s\n' "$lh_missing" | sed 's/^/  /' >&2
-  echo "  Every commit is refused until it exists or the local file stops naming it (#437)." >&2
+  echo "  Every run that sources it is refused until it exists or the local file stops naming it (#437)." >&2
   exit 1
 }

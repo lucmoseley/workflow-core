@@ -91,7 +91,7 @@ describe("gateHead and armingPattern (#1597)", () => {
 	it("reads a one-line head and its pattern", () => {
 		const pattern = "^skills-lock\\.json$";
 		expect(gateHead("scripts/check-vendored-skills.js")).toBe(
-			`if armed '${pattern}'; then\n`,
+			`if ! commit_set && armed '${pattern}'; then\n`,
 		);
 		expect(armingPattern("scripts/check-vendored-skills.js")).toBe(pattern);
 	});
