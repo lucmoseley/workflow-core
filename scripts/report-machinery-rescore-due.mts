@@ -7,7 +7,6 @@ import {
 	DUE_TITLE,
 	judgeDue,
 	parseRecord,
-	QUARTER_DAYS,
 	RECORD,
 } from "./lib/machinery-rescore.mts";
 import { malformedAnswerError } from "./lib/outcome-error.js";
@@ -38,9 +37,7 @@ const buildBody = (why: string) =>
 		"",
 		"## What to do",
 		"",
-		"From workflow-core's own checkout, run the `machinery-rescore` skill on this issue. It gives every unit in `docs/data/machinery-units.json` a verdict by the verdict rule (#7947), enacts the cuts the loss budget allows, puts any that narrow a binding ruling to the founder, re-sets the lapse check's baseline and budget, and closes this issue.",
-		"",
-		`The next re-score falls due ${QUARTER_DAYS} days after this issue closes.`,
+		"From workflow-core's own checkout, run the `machinery-rescore` skill on this issue.",
 		"",
 		buildStandaloneLine("the quarterly machinery re-score (#8065)."),
 	].join("\n");

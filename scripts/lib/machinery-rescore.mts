@@ -14,7 +14,7 @@ export const RECORD = "docs/data/machinery-rescore.jsonl";
 export const DUE_TITLE = "Machinery re-score due";
 
 // ruled, #7947 Q1
-export const QUARTER_DAYS = 91;
+const QUARTER_DAYS = 91;
 // measured, #7947: 44 min, the median fix of an escaped fault, standing for both I and L
 const ESCAPE_COST_S = 2640;
 // guess, #7947: the share of a cut unit's faults a later check still finds
