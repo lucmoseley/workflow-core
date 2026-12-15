@@ -8,7 +8,9 @@ const {
 	ghOpenIssues,
 	raiseGhFailure,
 } = require("./lib/gh");
-const { resolveGate } = require("./lib/issue-gate");
+const { isRunsByDue, resolveGate } = require("./lib/issue-gate");
+const { now } = require("./lib/clock.js");
+const { docPath } = require("./lib/script-path");
 const {
 	asObject,
 	labelNames,
@@ -19,6 +21,7 @@ const { malformedAnswerError } = require("./lib/outcome-error.js");
 const {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
+	RUNS_BY_DUE,
 	REPAIR_STATES,
 	runCheckCommand,
 	shapeReadingOf,
@@ -138,6 +141,13 @@ function gateRow(iss, timeoutMs) {
 		command: gateOn.command,
 		abandonIf: gateOn.abandonIf,
 	};
+	if (isRunsByDue(gateOn, now())) {
+		return {
+			...row,
+			state: RUNS_BY_DUE,
+			reading: `its runs-by date ${gateOn.runsBy} has come: run the waived acceptance check now on the data there is and record its result, or put the waiver back to the founder (${docPath("agents/issue-tracker.md")} §Gating an issue)`,
+		};
+	}
 	if (!gateOn.command) {
 		return {
 			...row,

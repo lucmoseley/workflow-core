@@ -4,6 +4,7 @@ const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
 const {
 	NOT_STATED,
 	PRINTING_FIX,
+	RUNS_BY_DUE,
 	REPAIR_STATES,
 	SHAPE_STATES,
 	parseVerdict,
@@ -80,6 +81,10 @@ const buildRepairPrompt = (row, state) =>
 /** @param {PromptRow} row */
 const buildUncheckedPrompt = (row) =>
 	`/triage ${row.number} — its Gated on: line carries no check:${buildWatchNote(row)}. Judge the condition by hand: met, ${buildMetAct(row)}; unmet, leave the gate, and where one command could test the condition add it as the line's check: segment so that it prints what it saw (for example ${PRINTING_FIX}), run check-gates.js --issue ${row.number} to see it print, and end.`;
+
+/** @param {PromptRow} row */
+const buildDuePrompt = (row) =>
+	`/triage ${row.number} — its Gated on: line holds a waived acceptance check whose runs-by date has come${buildWatchNote(row)}. Run the check now on the data there is and comment its result, or, where that data cannot judge it, put the waiver back to the founder as a priced round; then strip the gate line and end.`;
 
 /** @param {number[]} closes */
 const buildCloseClause = (closes) =>
@@ -162,7 +167,7 @@ function readGateStore(file, log) {
 
 /**
  * @typedef {{number: number, closed: boolean, seen: string|null} & (
- *   {kind: "reading"} | {kind: "repair", state: string} | {kind: "unchecked"}
+ *   {kind: "reading"} | {kind: "repair", state: string} | {kind: "unchecked"} | {kind: "due"}
  * )} SweptRow
  */
 
@@ -193,6 +198,8 @@ function sweptRows(stdout) {
 						state,
 					},
 				];
+			if (state === RUNS_BY_DUE)
+				return [{ number, closed, seen: buildStateSeen(state), kind: "due" }];
 			if (state === NOT_STATED)
 				return [
 					{ number, closed, seen: buildStateSeen(state), kind: "unchecked" },
@@ -219,6 +226,8 @@ function buildPrompt(row) {
 			return buildRepairPrompt(row, row.state);
 		case "unchecked":
 			return buildUncheckedPrompt(row);
+		case "due":
+			return buildDuePrompt(row);
 	}
 }
 

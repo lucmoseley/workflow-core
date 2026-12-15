@@ -61,9 +61,9 @@ const stubGh = (
 	);
 };
 
-const run = (args: string[], stub: StubGh) => {
+const run = (args: string[], stub: StubGh, env: NodeJS.ProcessEnv = {}) => {
 	const r = runInProcess(SCRIPT, args, {
-		env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ...stub?.env },
+		env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ...stub?.env, ...env },
 	});
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
@@ -155,6 +155,26 @@ describe("the reading", () => {
 		expect(r.out).toContain("[READING]");
 		expect(r.out).toContain("3 open");
 		expect(r.out).toContain("exit 1");
+	});
+
+	it("reads DUE once a waived check's runs-by date has come, running nothing, and leaves the day before to its check (#8022)", () => {
+		const marker = path.join(dir, "ran");
+		const dated = (runsBy: string) =>
+			gatedOn(`touch ${shellQuote(marker)}; echo "0 of 1 rows"`).replace(
+				" — abandon if:",
+				` — runs by: ${runsBy} — abandon if:`,
+			);
+		const at = (runsBy: string) =>
+			run([], stubGh([{ number: 365, body: dated(runsBy) }]), {
+				WFC_NOW: "2026-12-15T02:00:00Z",
+			});
+		const due = at("2026-12-15");
+		expect(due.out).toContain("#365  [DUE]");
+		expect(due.out).toContain("its runs-by date 2026-12-15 has come");
+		expect(fs.existsSync(marker)).toBe(false);
+		const before = at("2026-12-16");
+		expect(before.out).toContain("0 of 1 rows");
+		expect(fs.existsSync(marker)).toBe(true);
 	});
 
 	it("warns on a condition with no check: command, so a bare npm run status names it (#1246)", () => {

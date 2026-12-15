@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import MEASURED from "./fixtures/gate-cited-bases.json" with { type: "json" };
 import { OVERRIDE_LINE, REVIEWED_LINE } from "./gate-judge-fake.ts";
 import type {
@@ -17,6 +17,7 @@ import {
 	gateOnOf,
 	gateRuleHandover,
 	isNewlyGated,
+	isRunsByDue,
 	resolveGate,
 	secondMapVerdict,
 	selfReviewRefusal,
@@ -1400,5 +1401,98 @@ describe("selfReviewRefusal (#5674)", () => {
 			selfReviewRefusal(`${OVERRIDE_LINE}, and more\n${REVIEWED_LINE}\n`),
 		).toBeNull();
 		expect(selfReviewRefusal(`${REVIEWED_LINE}\n`)).toBeNull();
+	});
+});
+
+describe("a waived acceptance check's runs-by date (#8022)", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+	const Waived =
+		"**Waived check:** calibration against the founder's verdicts — from #268";
+	const Basis =
+		"**Gate basis:** first occurrence of one event; the runs-by date is the one-week bound (#5687 Q1)";
+	const gated = (segment: string) =>
+		`**Gated on:** the round log holds a row — check: \`echo "0 of 1 rows"\`${segment} — abandon if: the critic is replaced`;
+	const kinds = (body: string) =>
+		wordedBasisFaults(body)
+			.map((f) => f.kind)
+			.filter((k) => k.startsWith("waiver"));
+
+	it("reads the date wherever it sits before the abandon clause, keeping the command whole", () => {
+		expect(gateOnOf(gated(" — runs by: 2026-12-29"))).toEqual({
+			condition: "the round log holds a row",
+			command: '`echo "0 of 1 rows"`',
+			abandonIf: "the critic is replaced",
+			runsBy: "2026-12-29",
+		});
+		expect(
+			gateOnOf(
+				"**Gated on:** x — runs by: 2026-12-29 — check: `y` — abandon if: z",
+			),
+		).toMatchObject({ condition: "x", command: "`y`", runsBy: "2026-12-29" });
+	});
+
+	it("is malformed on a date that is no day, or on two dates", () => {
+		expect(gateOnOf(gated(" — runs by: 2026-02-30"))).toMatchObject({
+			malformed: true,
+			reason: "a `runs by:` that is not a YYYY-MM-DD date",
+		});
+		expect(
+			gateOnOf(gated(" — runs by: 2026-12-20 — runs by: 2026-12-21")),
+		).toMatchObject({ malformed: true, reason: "more than one `— runs by:`" });
+	});
+
+	it("stops holding from the date's WITA day, and holds the day before", () => {
+		const body = gated(" — runs by: 2026-08-25");
+		expect(resolveGate(body, WITA_24_UTC_23).gateOnHolds).toBe(true);
+		expect(resolveGate(body, WITA_25_UTC_24).gateOnHolds).toBe(false);
+		expect(isRunsByDue(gateOnOf(body), WITA_25_UTC_24)).toBe(true);
+		expect(resolveGate(gated(""), WITA_25_UTC_24).gateOnHolds).toBe(true);
+	});
+
+	it("refuses a gate holding a waived check with no date, and asks nothing of a gate with no waiver", () => {
+		const undated = `${Waived}\n\n${gated("")}\n${Basis}`;
+		expect(kinds(undated)).toEqual(["waiver-undated"]);
+		expect(kinds(`${gated("")}\n${Basis}`)).toEqual([]);
+		expect(basisRefusal(basisFaults(undated))).toContain(
+			"carries no `— runs by: YYYY-MM-DD` date",
+		);
+	});
+
+	it("refuses a date more than a week out, unless the basis cites another founder round", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		const late = `${Waived}\n\n${gated(" — runs by: 2026-12-23")}\n${Basis}`;
+		const [f] = wordedBasisFaults(late).filter((x) => x.kind === "waiver-late");
+		expect(f).toMatchObject({
+			late: { date: "2026-12-23", latest: "2026-12-22" },
+		});
+		expect(
+			kinds(
+				late.replace("(#5687 Q1)", "(#5687 Q1); longer wait set in #7938 Q2"),
+			),
+		).toEqual([]);
+		expect(
+			kinds(`${Waived}\n\n${gated(" — runs by: 2026-12-22")}\n${Basis}`),
+		).toEqual([]);
+	});
+
+	it("holds a waived check behind a calendar date to the same week", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		const until = (iso: string) =>
+			`${Waived}\n\n**Gated until:** ${iso} — the round runs\n${Basis}`;
+		expect(kinds(until("2027-03-01"))).toEqual(["waiver-late"]);
+		expect(kinds(until("2026-12-20"))).toEqual([]);
+	});
+
+	it("holds a fault the body already carried before the edit", () => {
+		const undated = `${Waived}\n\n${gated("")}\n${Basis}`;
+		const edited = `${undated}\n\nMore prose.`;
+		expect(
+			faultsAdded(wordedBasisFaults(edited), {
+				body: edited,
+				before: undated,
+			}).filter((f) => f.kind === "waiver-undated"),
+		).toEqual([]);
 	});
 });
