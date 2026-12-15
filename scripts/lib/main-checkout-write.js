@@ -1,5 +1,10 @@
 const path = require("node:path");
-const { buildCutCommand, readCutOver } = require("./cutover.js");
+const {
+	buildMainCheckoutLine,
+	buildWorktreeRoute,
+	MAIN_FOLLOWS,
+} = require("./main-checkout-text.mts");
+const { readCutOver } = require("./cutover.js");
 const { existingDir } = require("./existing-dir.mts");
 const { denyText, fallbackDeny } = require("./guard-verdict.js");
 const { isUnder, relativeUnder } = require("./is-under.mts");
@@ -307,7 +312,7 @@ function route(w, ctx) {
 	const own = ctx.tree().root;
 	if (own !== ctx.root)
 		return `Your session's worktree is ${own}: ${refusalOf(w).inOwn(own)}`;
-	return `This session's working directory is the main checkout. \`cd\` into your own worktree under ${path.join(ctx.root, WORKTREES)}/ where you have one; where you have none, cut one with ${buildCutCommand(ctx.scriptPath)}, which prints its path. Work and commit there.`;
+	return `This session's working directory is the main checkout. \`cd\` into ${buildWorktreeRoute(path.join(ctx.root, WORKTREES), ctx.scriptPath)}. Work and commit there.`;
 }
 
 /**
@@ -321,7 +326,7 @@ function refusalGround(ctx) {
 			"git could not read the main checkout's upstream — the cutover refusal skipped",
 		);
 	if (cutOver)
-		return "The main checkout takes no edits or commits: its `main` follows `origin/main` by the levelling step's fast-forward alone, and any edit there is an uncommitted edit that refuses it (#4229).";
+		return `This is ${buildMainCheckoutLine(ctx.root, "edits or commits")}. ${MAIN_FOLLOWS}, and any edit there is an uncommitted edit that refuses it.`;
 	const cls = ctx.treeClass(ctx.fallbackCwd);
 	if (cls === "unknown")
 		ctx.log(
