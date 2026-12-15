@@ -97,8 +97,8 @@ The findings that feed that line come from `/code-review`: every finding is **fi
 **Only a live fault keeps a spec in re-review** (#3811). From a whole-spec review's second pass on, and on a fix ticket's own `/code-review` at any pass, each finding ticketed on one of those exceptions gets one class, which picks where it is filed, never whether it is fixed:
 
 - **Live** names a route ordinary use reaches and the wrong behaviour on it. It is filed under the spec, which re-arms the review.
-- **Corner** needs an unusual input or state. It is logged where the work only exposed it, else filed standalone, its body citing the spec.
-- **Tidying** changes no behaviour. It is logged where the work only exposed it, else filed standalone as one ticket per pass or fix ticket.
+- **Corner** needs an unusual input or state. It is filed standalone, its body citing the spec.
+- **Tidying** changes no behaviour. It is filed standalone as one ticket per pass or fix ticket.
 
 From the second pass on, the first that files no live finding closes the spec, naming any open standalone tickets and logged fingerprints on `**Outstanding:**`. No pass count stops a spec; at a fifth or later pass the triage comment also says whether to redesign rather than patch.
 

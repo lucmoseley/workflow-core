@@ -550,13 +550,13 @@ describe("the rules that were already here", () => {
 			"Live: it names a route ordinary use reaches and the wrong behaviour on it; it files under the spec",
 		);
 		expect(triage).toContain(
-			"Corner: it needs an unusual input or state; it is LOGGED where the work only exposed it, else it files standalone, its body citing the spec",
+			"Corner: it needs an unusual input or state; it files standalone, its body citing the spec",
 		);
 		expect(triage).toContain(
-			"Tidying: it changes no behaviour; it is LOGGED where the work only exposed it, else it files standalone, one ticket per pass.",
+			"Tidying: it changes no behaviour; it files standalone, one ticket per pass.",
 		);
 		expect(triage).toContain(
-			"The first pass that files no live finding closes the spec, naming any open standalone tickets and logged fingerprints on `**Outstanding:**`",
+			"The first pass that files no live finding closes the spec, naming any open standalone tickets or fingerprints on `**Outstanding:**`",
 		);
 		expect(triage).toContain("No pass count stops a spec");
 		expect(triage).toContain(
@@ -578,9 +578,9 @@ describe("the rules that were already here", () => {
 		);
 	});
 
-	it("tells a whole-spec review to fix a corner or tidying finding even where the spec only exposed it (#5771)", () => {
+	it("tells a whole-spec review to fix or log a corner or tidying finding even where the spec only exposed it (#5771)", () => {
 		expect(inject("/triage 849")).toContain(
-			"On any pass, `exposed, not caused` excepts only a live fault: a corner or tidying finding with no other exception is FIXED or DECLINED, never filed",
+			"On any pass, `exposed, not caused` excepts only a live fault: a corner or tidying finding with no other exception is FIXED, LOGGED or DECLINED, never filed",
 		);
 	});
 
