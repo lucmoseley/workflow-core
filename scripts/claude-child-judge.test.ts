@@ -84,36 +84,38 @@ describe("judge", () => {
 		expect(r.stderr).toContain("the child was killed at its 1500 ms bound");
 	});
 
-	const Bound = "--timeout-ms is a whole number of milliseconds, 1 or more.";
-	const Model = "--model names the judge's model, such as haiku or sonnet.";
-	const Schema = "--schema is the judge's answer schema, a JSON object.";
+	const boundRefusal =
+		"--timeout-ms is a whole number of milliseconds, 1 or more.";
+	const modelRefusal =
+		"--model names the judge's model, such as haiku or sonnet.";
+	const schemaRefusal = "--schema is the judge's answer schema, a JSON object.";
 	const bounded = ["--timeout-ms", "60000"];
 	const modelled = ["--model", "sonnet"];
 	it.each([
-		["no bound", Bound, ["judge", "--config-dir", "SEAT", ...shape]],
+		["no bound", boundRefusal, ["judge", "--config-dir", "SEAT", ...shape]],
 		[
 			"a bound that is no number",
-			Bound,
+			boundRefusal,
 			["judge", "--config-dir", "SEAT", "--timeout-ms", "soon", ...shape],
 		],
 		[
 			"a bound of nothing",
-			Bound,
+			boundRefusal,
 			["judge", "--config-dir", "SEAT", "--timeout-ms", "0", ...shape],
 		],
 		[
 			"no model",
-			Model,
+			modelRefusal,
 			["judge", "--config-dir", "SEAT", ...bounded, "--schema", "{}"],
 		],
 		[
 			"no schema",
-			Schema,
+			schemaRefusal,
 			["judge", "--config-dir", "SEAT", ...bounded, ...modelled],
 		],
 		[
 			"a schema that is no JSON object",
-			Schema,
+			schemaRefusal,
 			[
 				"judge",
 				"--config-dir",
