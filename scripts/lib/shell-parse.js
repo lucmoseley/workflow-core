@@ -13597,14 +13597,14 @@ function runScript(
 		st.wrapperWords.some((w) => passesShellopts(w, spans));
 	noteWrapper(st, []);
 	const scriptEnv = buildScriptEnv(st, typedWords);
-	const launchAt = {
+	const launchBase = {
 		scriptEnv,
 		chdirs: [...st.chdirs],
 		allexport: allexportFlagged(flags),
 		unplacedReset: st.unplacedReset,
 	};
 	const entry = outer?.entry ?? {
-		...launchAt,
+		...launchBase,
 		launch: {
 			lastpipe: launchedLastpipe,
 			lastpipeEnv: st.lastpipeEnv,
@@ -13614,7 +13614,7 @@ function runScript(
 	const parsedScript = st.expand(
 		{ script, marked },
 		{
-			seed: { ...launchAt, vars: st.scriptVars, placed: st.placed },
+			seed: { ...launchBase, vars: st.scriptVars, placed: st.placed },
 			stdin: st.stdin,
 			lastpipe: launchedLastpipe,
 		},
