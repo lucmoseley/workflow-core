@@ -84,7 +84,7 @@ const buildUncheckedPrompt = (row) =>
 
 /** @param {PromptRow} row */
 const buildDuePrompt = (row) =>
-	`/triage ${row.number} — its Gated on: line holds a waived acceptance check whose runs-by date has come${buildWatchNote(row)}. Run the check now on the data there is and comment its result, or, where that data cannot judge it, put the waiver back to the founder as a priced round; then strip the gate line and end.`;
+	`/triage ${row.number} — its Gated on: line's runs-by date has come${buildWatchNote(row)}. Run its check now on the data there is (the waived one, where a **Waived check:** line names it) and comment its result, or, where that data cannot judge it, put the waiver or the gate back to the founder as a priced round; then strip the gate line and end.`;
 
 /** @param {number[]} closes */
 const buildCloseClause = (closes) =>
