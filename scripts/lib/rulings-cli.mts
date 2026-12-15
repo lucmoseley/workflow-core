@@ -1,6 +1,7 @@
 import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { flagValue } from "./cli-args.js";
 import { governingEntries, loadRegister } from "./rulings.mts";
+import { ID, ID_FORM } from "./rulings-paths.mts";
 import { coreRoot } from "./script-path.js";
 
 export type Flags = Record<string, string | true>;
@@ -13,6 +14,18 @@ export const flagList = (flags: Flags, name: string) =>
 		.split(",")
 		.map((s) => s.trim())
 		.filter(Boolean);
+
+export function entryIds(flags: Flags, name: string, faults: string[]) {
+	const ids = [...new Set(flagList(flags, name))];
+	if (flagText(flags, name) && ids.length === 0)
+		faults.push(`${name} names no rulings-register entry id, ${ID_FORM}`);
+	for (const id of ids)
+		if (!ID.test(id))
+			faults.push(
+				`${name} names rulings-register entry ids, ${ID_FORM}; ${id} is not one`,
+			);
+	return ids;
+}
 
 export const bulleted = (lines: readonly string[]) =>
 	lines.map((l) => `  - ${l}`).join("\n");
