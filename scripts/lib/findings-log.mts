@@ -447,7 +447,8 @@ const lastCloseOf = (events: LogEvent[], key: Key) =>
 	lastOf(events, (e): e is Closed => e.type === "closed" && sameKey(e, key));
 
 const kindOf = (fingerprint: string) => fingerprint.split(" ").at(-1);
-const fileOf = (fingerprint: string) => fingerprint.split(" ")[0];
+const fileOf = (fingerprint: string) =>
+	fingerprint.split(" ", 1)[0] ?? fingerprint;
 
 function countedSightings(events: LogEvent[], fingerprint: string): Sighting[] {
 	const close = lastCloseOf(events, printKey(fingerprint));
