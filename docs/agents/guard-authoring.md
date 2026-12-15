@@ -1,4 +1,4 @@
-# Building a guard — the eight surfaces, and the proof that it fires
+# Building a guard — the nine surfaces, and the proof that it fires
 
 A guard is a script wired to a Claude Code hook event that denies or warns on a
 tool call. Ruled at mantahostels#1239 (should this repo have a guard generator, and an
@@ -176,6 +176,14 @@ bodies are 70–670 lines of bespoke judgement.
   them, once a session; a test or test-support file so named is no guard. A
   guard created through Bash, or named otherwise, gets nothing.
 <!-- guard-registry:end -->
+
+## The ninth surface — the machinery assessment
+
+**A `## Machinery assessment` section on the guard's ticket, written before
+the code** (#7948), its fields the ones `rule:machinery-assessment` holds.
+Unlike the eight, it is checked at commit:
+`scripts/check-machinery-assessment.mts` refuses the commit that registers the
+guard unless a ticket its message cites carries the section.
 
 ## The proving discipline
 
