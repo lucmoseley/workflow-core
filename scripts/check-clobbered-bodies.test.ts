@@ -66,7 +66,7 @@ if (query.includes("issues(")) {
     : fx.nodes;
   data = { repository: { issues: page(nodes, Number(vars.cursor || 0), fx.listPage) } };
 } else if (query.includes("lastEditedAt")) {
-  const repository = {};
+  const repository = { nameWithOwner: "owner/repo" };
   const errors = [];
   for (const [, n] of query.matchAll(/i(\\d+): issue/g)) {
     repository["i" + n] = fx.nodes.find((i) => i?.number === Number(n)) || null;
@@ -82,7 +82,7 @@ if (query.includes("issues(")) {
 } else if (vars.n) {
   data = { repository: { issue: { userContentEdits: edits(vars.n, Number(vars.cursor || 0)) } } };
 } else {
-  const repository = {};
+  const repository = { nameWithOwner: "owner/repo" };
   for (const [, n] of query.matchAll(/i(\\d+): issue/g))
     repository["i" + n] = { userContentEdits: edits(n, 0) };
   data = { repository };
@@ -558,7 +558,7 @@ describe("--rescan", () => {
 		expect(
 			stub
 				.calls()
-				.filter((c) => /i8: issue\(number:8\)\{ number/.test(c.query)),
+				.filter((c) => /i8: issue\(number: 8\) \{ number/.test(c.query)),
 		).toHaveLength(1);
 		expect(r.out).toContain("#8 taglines");
 		expect(r.out).not.toContain("#2 ");
