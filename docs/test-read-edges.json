@@ -12035,7 +12035,6 @@
 			"scripts/mutation-hold-gate-disable-comment.test.ts",
 			"scripts/mutation-hold-gate.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/precommit-dispatch.test.ts",
 			"scripts/precommit-test-stamp-gates.test.ts",
 			"scripts/precommit-test-stamp-mid-run.test.ts",
 			"scripts/precommit-test-stamp-pre-lock.test.ts",

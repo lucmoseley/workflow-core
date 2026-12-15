@@ -22,7 +22,6 @@ const SITE_IDENTITY = ["severity", "tag", "file", "match"];
  * @property {"checker" | "program"} kind
  * @property {string} [side]
  * @property {boolean} [quietPass]
- * @property {boolean} [indexOnly]
  * @property {import("./precommit-dispatch.js").When} [when]
  * @typedef {(io: { cwd: string, env: NodeJS.ProcessEnv }) =>
  *   import("./precommit-dispatch.js").RowResult} Program
@@ -58,7 +57,6 @@ const GATES = [
 				/^(docs\/|\.claude\/|scripts\/|\.husky\/|self-plugin\/|AGENTS\.md$|CLAUDE\.md$)/,
 		},
 		policy: "gate",
-		indexOnly: false,
 		kind: "checker",
 		side:
 			"its judged root is a module variable --root resets and its rule store an " +
@@ -215,7 +213,6 @@ const GATES = [
 			),
 		},
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.test.ts",
 		refusals: ["without setting CLAUDE_CONFIG_DIR, so a fail-open it provokes"],
@@ -241,7 +238,6 @@ const GATES = [
 			),
 		},
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.test.ts",
 		refusals: ["without setting CLAUDE_PROJECT_DIR, so the child roots itself"],
@@ -262,7 +258,6 @@ const GATES = [
 		args: ["--against", "HEAD"],
 		arm: { pattern: new RegExp(`^scripts/.*${JS_TEST}`) },
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.test.ts",
 		refusals: ["with no identity set for it, so it fails on a runner"],
@@ -332,7 +327,6 @@ const GATES = [
 		args: ["--against", "HEAD"],
 		arm: { pattern: /^(scripts\/|\.claude\/|\.husky\/)/ },
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.js",
 		refusals: [
@@ -391,7 +385,6 @@ const GATES = [
 		args: ["--against", "HEAD"],
 		arm: { pattern: /^(scripts\/|\.claude\/skills\/[^/]+\/scripts\/)/ },
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.js",
 		identity: ["severity", "tag", "file", "match", "nth"],
@@ -487,7 +480,6 @@ const GATES = [
 			pattern: new RegExp(String.raw`^(scripts|\.claude/skills)/.*${JS_TEST}`),
 		},
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.test.ts",
 		refusals: ["spawns node"],
@@ -506,7 +498,6 @@ const GATES = [
 		args: ["--index"],
 		arm: { pattern: /^scripts\/.+\.[cm]?[jt]s$/ },
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.js",
 		refusals: ["hand-parses JSONL"],
@@ -524,7 +515,6 @@ const GATES = [
 		args: ["--index"],
 		arm: { pattern: /^(scripts|\.claude\/skills|\.husky|hooks)\// },
 		policy: "gate",
-		indexOnly: false,
 		kind: "checker",
 		staged: "scripts/a.sh",
 		refusals: ["off its one route"],
@@ -543,7 +533,6 @@ const GATES = [
 		args: ["--index"],
 		arm: { pattern: /^scripts\/.+\.[cm]?[jt]s$/ },
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.js",
 		refusals: ["spells an arbiter command by hand"],
@@ -562,7 +551,6 @@ const GATES = [
 		args: ["--index"],
 		arm: { pattern: /^scripts\/.+\.[cm]?[jt]s$/ },
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: "scripts/a.js",
 		refusals: ["reads WFC_NOW itself"],
@@ -582,7 +570,6 @@ const GATES = [
 			pattern: /^(scripts|\.claude\/skills\/[^/]+\/scripts)\/.+\.[cm]?[jt]s$/,
 		},
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: ".claude/skills/s/scripts/a.js",
 		refusals: ["reads CLAUDE_CODE_SESSION_ID itself"],
@@ -641,7 +628,6 @@ const GATES = [
 			pattern: /^(scripts|\.claude\/skills\/[^/]+\/scripts)\/.+\.[cm]?[jt]s$/,
 		},
 		policy: "gate",
-		indexOnly: true,
 		kind: "checker",
 		staged: ".claude/skills/s/scripts/a.js",
 		refusals: ["write(s) past writeFd"],
@@ -756,7 +742,6 @@ const GATES = [
 				/^(docs\/|\.claude\/|hooks\/|self-plugin\/|AGENTS\.md$|CLAUDE\.md$|PRODUCT\.md$|DESIGN\.md$|GLOSSARY\.md$)/,
 		},
 		policy: "gate",
-		indexOnly: false,
 		kind: "program",
 	},
 	{
@@ -770,7 +755,6 @@ const GATES = [
 			computed: "always-loaded-pool",
 		},
 		policy: "gate",
-		indexOnly: false,
 		kind: "checker",
 		quietPass: true,
 	},
