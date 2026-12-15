@@ -110,7 +110,9 @@ export const isRankedBug = (issue: {
 	body?: string | null;
 }) =>
 	issue.labels.includes("bug") &&
-	(!isFinding(issue.labels) || isReached(issue.body));
+	((!isFinding(issue.labels) &&
+		!issue.labels.includes(originLabel(PROMOTED_ORIGIN))) ||
+		isReached(issue.body));
 
 const firstReachLine = (body: string) =>
 	REACHED_LINE.exec(body)?.[0].trim() ?? null;

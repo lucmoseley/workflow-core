@@ -7,7 +7,7 @@ const SESSION = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
 const REACHED = `Repro.\n\n**Reached by:** \`git -C ../x status\` in session ${SESSION}\n`;
 
 describe("isRankedBug", () => {
-	it("ranks a found-in-passing or code-review bug only with a well-formed Reached by line", () => {
+	it("ranks a found-in-passing, code-review or promoted bug only with a well-formed Reached by line", () => {
 		const cases = [
 			{ labels: ["bug", FOUND], body: "a corner" },
 			{ labels: ["bug", "origin:code-review"], body: "" },
@@ -22,6 +22,8 @@ describe("isRankedBug", () => {
 			{ labels: ["bug", "origin:triage"], body: "" },
 			{ labels: ["bug"], body: "" },
 			{ labels: [FOUND], body: REACHED },
+			{ labels: ["bug", "origin:findings-log-script"], body: "seen 3 times" },
+			{ labels: ["bug", "origin:findings-log-script"], body: REACHED },
 		];
 		expect(cases.map(isRankedBug)).toEqual([
 			false,
@@ -34,6 +36,8 @@ describe("isRankedBug", () => {
 			true,
 			true,
 			false,
+			false,
+			true,
 		]);
 	});
 });
