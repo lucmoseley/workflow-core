@@ -1,9 +1,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { orFallback } = require("./caught.js");
 const { parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { dataOrNull, readJson } = require("./file-read.js");
-const { gitOrNull } = require("./git.js");
+const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { asObject, isOptionalString } = require("./json-shape.mts");
 
 /**
@@ -228,6 +229,32 @@ function readPin(root, pluginName) {
 	return { marketplace, pinRefKind, directorySourced, pin };
 }
 
+const SETTINGS_REL = ".claude/settings.json";
+
+/**
+ * The pin's tag before the most recent commit that changed it, from the
+ * adopter's own history: the ref a rollback reverts to (#213 Q3). Null where
+ * the pin was set only once or history cannot be read.
+ * @param {string} root
+ * @param {string|null} pluginName
+ * @param {string} currentRef
+ * @returns {string|null}
+ */
+function readPreviousPinRef(root, pluginName, currentRef) {
+	const opts = { cwd: root, timeout: HOOK_GIT_TIMEOUT_MS };
+	const log = gitOrNull(["log", "--format=%H", "--", SETTINGS_REL], opts);
+	for (const sha of log?.split("\n").filter(Boolean) ?? []) {
+		const text = gitOrNull(["show", `${sha}:${SETTINGS_REL}`], opts);
+		if (text === null) return null;
+		const { ref } = findPin(
+			orFallback(() => JSON.parse(text), null),
+			pluginName,
+		);
+		if (ref !== currentRef) return ref !== null && isTagRef(ref) ? ref : null;
+	}
+	return null;
+}
+
 /**
  * @param {{root: string, pluginRoot: string, configDir?: string}} at
  * @returns {{
@@ -348,6 +375,7 @@ module.exports = {
 	shipsPlugin,
 	findPin,
 	readPin,
+	readPreviousPinRef,
 	resolveMarketplace,
 	findInstallRecord,
 	releaseSha,

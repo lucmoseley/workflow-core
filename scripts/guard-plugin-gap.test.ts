@@ -305,6 +305,54 @@ describe("guard-plugin-gap.js leaves an install at its pin alone (#747)", () => 
 	});
 });
 
+describe("guard-plugin-gap.js names the previous pin for a rollback (#7899)", () => {
+	const git = (root: string, cmd: string) =>
+		execFileSync(
+			"git",
+			["-c", "user.email=a@a", "-c", "user.name=a", ...cmd.split(" ")],
+			{
+				cwd: root,
+				stdio: "ignore",
+			},
+		);
+	const settings = (root: string) =>
+		path.join(root, ".claude", "settings.json");
+	const commitPin = (root: string, ref: string, extra: object = {}) => {
+		const doc = JSON.parse(fs.readFileSync(settings(root), "utf8"));
+		doc.extraKnownMarketplaces.wc.source.ref = ref;
+		writeJson(settings(root), { ...doc, ...extra });
+		git(root, "add .claude/settings.json");
+		git(root, `commit -q -m pin-${ref}`);
+	};
+	const moved = {
+		pinRef: "v1.1.11",
+		installedVersion: "1.1.8",
+		supplyBranch: "main",
+	};
+
+	it("names the pin before the commit that last moved it, past a commit that left the pin alone", () => {
+		const { root, pluginRoot, configDir } = fixture(moved);
+		git(root, "init -q -b main");
+		commitPin(root, "v1.1.8");
+		commitPin(root, "v1.1.11");
+		commitPin(root, "v1.1.11", { env: {} });
+
+		expect(report({ root, pluginRoot, configDir })).toContain(
+			"The previous pin was v1.1.8: to roll back, revert the commit that moved the pin",
+		);
+	});
+
+	it("names no previous pin where the pin was set only once", () => {
+		const { root, pluginRoot, configDir } = fixture(moved);
+		git(root, "init -q -b main");
+		commitPin(root, "v1.1.11");
+
+		const text = report({ root, pluginRoot, configDir });
+		expect(text).toContain("supply behind pin");
+		expect(text).not.toContain("previous pin");
+	});
+});
+
 describe("guard-plugin-gap.js predicts the #258 ref conflict (#318)", () => {
 	function declareUserScope(
 		configDir: string,
