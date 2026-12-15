@@ -4493,7 +4493,7 @@ function settleWord(word, scope, mode = "split") {
  *   childScope: (run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars,
  *   stdin: () => string | null,
  *   bindAliases: (bindings: AliasBindings) => void,
- *   functionTexts: () => FunctionTexts,
+ *   textsInScope: () => FunctionTexts,
  *   bindFunctions: (texts: FunctionTexts) => void,
  *   carriedCall: () => CarriedCall | null,
  * }} WalkedCommand
@@ -4556,15 +4556,13 @@ function settleWord(word, scope, mode = "split") {
  */
 
 /**
- * #7858
  * @typedef {{ aliases: AliasBindings,
  *   bindAliases: (bindings: AliasBindings) => void,
- *   functions: FunctionTexts,
+ *   functionTexts: FunctionTexts,
  *   bindFunctions: (texts: FunctionTexts) => void }} SameShell
  */
 
 /**
- * #7858
  * @typedef {ReadonlyMap<string, string | null>} FunctionTexts
  * @typedef {{ name: string, text: string | null }} CarriedCall
  */
@@ -6326,7 +6324,7 @@ function walkNest(parsed, fn, ports, within) {
 		walk.bindings = {
 			...walk.bindings,
 			...ports.sameShell.aliases,
-			functionTexts: ports.sameShell.functions,
+			functionTexts: ports.sameShell.functionTexts,
 		};
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
@@ -6433,7 +6431,7 @@ function walkNest(parsed, fn, ports, within) {
 					if (!isRunApart(walk.parsed, segIdx))
 						walk.bindings = withAliasBindings(walk.bindings, bindings);
 				},
-				functionTexts: () =>
+				textsInScope: () =>
 					withOwnTexts(walk.bindings.functionTexts, walk.parsed, segIdx),
 				bindFunctions: (texts) => {
 					if (isRunApart(walk.parsed, segIdx)) return;
@@ -6448,7 +6446,7 @@ function walkNest(parsed, fn, ports, within) {
 					const name = own[0] === undefined ? null : headText(own[0], scope);
 					const carried = walk.bindings.functionTexts;
 					if (name === null || !carried.has(name)) return null;
-					if (definesFunction(walk.parsed, name)) return null;
+					if (hasDefinitionBefore(walk.parsed, name, segIdx)) return null;
 					const text = carried.get(name) ?? null;
 					if (text !== null && ports.expanding?.has(text)) return null;
 					return { name, text };
@@ -6486,15 +6484,13 @@ function walkNest(parsed, fn, ports, within) {
 	return refused;
 }
 
-/**
- * #7858
- * @param {Parsed} parsed @param {string} name
- */
-const definesFunction = (parsed, name) =>
-	shellDefinitions(parsed).definitions.some((def) => def.name === name);
+/** @param {Parsed} parsed @param {string} name @param {number} segIdx */
+const hasDefinitionBefore = (parsed, name, segIdx) =>
+	shellDefinitions(parsed).definitions.some(
+		(def) => def.name === name && def.from < segIdx,
+	);
 
 /**
- * #7858
  * @param {FunctionTexts} carried @param {Parsed} parsed
  * @param {number} before
  * @returns {FunctionTexts}
@@ -6605,7 +6601,7 @@ function descendScript(cmd, script, { fn, ports, vars }) {
 					: {
 							aliases,
 							bindAliases: cmd.bindAliases,
-							functions: cmd.functionTexts(),
+							functionTexts: script.functionTexts,
 							bindFunctions: cmd.bindFunctions,
 						},
 			expanding:
@@ -6724,15 +6720,7 @@ function carriedCallScripts(cmd) {
 	const called = cmd.carriedCall();
 	if (called === null) return [];
 	const { name, text } = called;
-	const context = {
-		callerScope: cmd.evalScope(),
-		fallback: cmd.fallback,
-		...nestRun(NO_RUN_ENV, cmd.leading, NO_RUN_ENV),
-		cwds: cmd.cwds,
-		launch: cmd.shellLaunch(),
-		aliases: cmd.aliases,
-		words: null,
-	};
+	const context = sameShellContext(cmd);
 	return [
 		text === null
 			? { ...context, text: null, unread: true }
@@ -14228,8 +14216,9 @@ function scriptInVariable(launched, cmd) {
  * @property {ScriptLaunch} launch
  * @property {boolean} unread
  * @property {AliasBindings | undefined} aliases
+ * @property {FunctionTexts} functionTexts
  * @property {number[] | null} words
- * @property {string} [expands] - #7858
+ * @property {string} [expands]
  */
 
 /** @typedef {ScriptContext & { text: string }} ReadScript */
@@ -14251,6 +14240,7 @@ function firstRunScript(launched, run, cmd) {
 			text: launched.text,
 			unread: false,
 			aliases: launched.sourced ? cmd.aliases : undefined,
+			functionTexts: launched.sourced ? cmd.textsInScope() : NO_FUNCTION_TEXTS,
 			callerScope: cmd.childScope({
 				...entry.scriptEnv,
 				allexport: entry.allexport,
@@ -14288,6 +14278,8 @@ function runScripts(run, cmd) {
 			...context,
 			launch: shellLaunch(),
 			aliases: cmd.aliases,
+			functionTexts:
+				run.launched === null ? cmd.textsInScope() : NO_FUNCTION_TEXTS,
 		})),
 		...(run.stdinScriptUnread
 			? [
@@ -14297,6 +14289,7 @@ function runScripts(run, cmd) {
 						callerScope: undefined,
 						aliases:
 							run.stdinScriptUnread === "sourced" ? cmd.aliases : undefined,
+						functionTexts: NO_FUNCTION_TEXTS,
 						...context,
 						launch: shellLaunch(),
 					},
@@ -14318,22 +14311,27 @@ function aliasScripts(cmd) {
 	const rest = cmd.words.slice(1).map((w) => asWritten(w, cmd.spans));
 	const bodies =
 		values === null ? [null] : aliasBodies(values, rest, cmd.aliases);
-	const context = {
-		fallback: cmd.fallback,
-		...nestRun(NO_RUN_ENV, cmd.leading, NO_RUN_ENV),
-		cwds: cmd.cwds,
-		words: null,
-	};
+	const context = sameShellContext(cmd);
 	const aliases = withoutAlias(cmd.aliases, head);
 	return bodies.map((text) => ({
 		text,
 		unread: text === null,
-		callerScope: cmd.evalScope(),
 		...context,
-		launch: cmd.shellLaunch(),
 		aliases,
 	}));
 }
+
+/** @param {WalkedCommand} cmd */
+const sameShellContext = (cmd) => ({
+	callerScope: cmd.evalScope(),
+	fallback: cmd.fallback,
+	...nestRun(NO_RUN_ENV, cmd.leading, NO_RUN_ENV),
+	cwds: cmd.cwds,
+	launch: cmd.shellLaunch(),
+	aliases: cmd.aliases,
+	functionTexts: cmd.textsInScope(),
+	words: null,
+});
 
 const ALIAS_CHAINS_NEXT_WORD = /\s$/;
 
@@ -14432,6 +14430,7 @@ function shellScripts(run, cmd, context = buildRunContext(run, cmd)) {
 			...context,
 			launch: launched.entry.launch,
 			aliases: undefined,
+			functionTexts: NO_FUNCTION_TEXTS,
 		},
 	];
 }
