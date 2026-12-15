@@ -11,7 +11,6 @@ import {
 import {
 	droppedBranch,
 	duetBranch,
-	frontierTickets,
 	gateLines,
 	isDroppedBranchOf,
 	pickReport,
@@ -28,6 +27,7 @@ import { hostRoot } from "./lib/host-root.js";
 import { asObject } from "./lib/json-shape.mts";
 import { entryAt } from "./lib/list-entry.mts";
 import { mainCheckout } from "./lib/main-checkout.js";
+import { frontierTickets } from "./lib/pick-next-frontier.mts";
 import { queueLogFile, readQueueRows } from "./lib/queue-log.js";
 import { docPath, scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
