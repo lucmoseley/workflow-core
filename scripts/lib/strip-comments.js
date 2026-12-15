@@ -91,12 +91,11 @@ const JSX_NAME = /[\w$.:-]/;
 function commentEnd(source, i) {
 	const hashbang = i === 0 && source.startsWith("#!");
 	if (source.charAt(i) !== "/" && !hashbang) return -1;
-	const next = source.charAt(i + 1);
-	if (next === "/" || hashbang) {
+	if (hashbang || source.charAt(i + 1) === "/") {
 		const end = source.indexOf("\n", i);
 		return end < 0 ? source.length : end;
 	}
-	if (next !== "*") return -1;
+	if (source.charAt(i + 1) !== "*") return -1;
 	const end = source.indexOf("*/", i + 2);
 	return end < 0 ? source.length : end + 2;
 }
