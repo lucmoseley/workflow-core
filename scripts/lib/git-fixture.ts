@@ -395,12 +395,13 @@ export function trioTemplate(options: TrioOptions = {}): BuildFn {
 }
 
 const CUT_OVER_KEY = "branch.main.merge";
+const LANDING_REF = "refs/heads/landing";
 // https://git-scm.com/docs/git-config#_description
 const GIT_CONFIG_KEY_ABSENT = 5;
 
 export function setCutOver(dir: string, cutOver: boolean): void {
 	if (!cutOver) {
-		git(dir, "config", CUT_OVER_KEY, "refs/heads/landing");
+		git(dir, "config", CUT_OVER_KEY, LANDING_REF);
 		return;
 	}
 	const r = spawnSync("git", ["config", "--unset-all", CUT_OVER_KEY], {
