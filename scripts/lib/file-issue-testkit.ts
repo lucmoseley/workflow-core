@@ -231,6 +231,7 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 			readSession: () => null,
 			readRulings: () => loadRegister(sb.repo),
 			fileRuleReview: () => ({ why: "no review filer in this test" }),
+			readHomeRefusal: () => null,
 			...ports,
 		});
 		return { status: code, stdout, stderr };

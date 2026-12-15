@@ -110,6 +110,7 @@ const SPEC = {
  * @property {(session: string) => import("./family-brake.mts").SessionCalls | null} readSession
  * @property {import("./rulings-filing.mts").RulingsPorts["readRulings"]} readRulings
  * @property {import("./rulings-filing.mts").RulingsPorts["fileRuleReview"]} fileRuleReview
+ * @property {() => string | null} readHomeRefusal
  */
 
 /** @typedef {{stop: number}} Stop */
@@ -428,6 +429,8 @@ function checkFiling(io, ports, parsed) {
 	const opts = readOpts(io, parsed);
 	if (isStop(opts)) return opts;
 	opts.title = foldPostedText(/** @type {string} */ (opts.title));
+	const homeStop = checkSignatureHome(io, ports, opts.signatureFile);
+	if (homeStop) return homeStop;
 	const pairStop = checkContradictions(io, opts.labels);
 	if (pairStop) return pairStop;
 	const body = readFilingBody(io, ports, opts);
@@ -595,6 +598,18 @@ function buildFiledBody(ports, { body, standalone, declared }) {
 	const filedAt = new Date(ports.now()).toISOString();
 	const pending = buildSignatureLine({ issue: "", filedAt, declared });
 	return { filedBody: withSignatureSection(placed, pending), pending };
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {string|undefined} file
+ * @returns {Stop | null}
+ */
+function checkSignatureHome(io, ports, file) {
+	if (file === undefined) return null;
+	const refused = ports.readHomeRefusal();
+	return refused === null ? null : io.fail(`${refused} Nothing filed.`, 2);
 }
 
 /**
