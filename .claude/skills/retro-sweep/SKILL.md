@@ -361,10 +361,7 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
    node scripts/findings-log.mts digest > "$R/findings-digest.txt"
    ```
 
-   It records the tracker's closes, makes any promotion the log missed and
-   prints the top fingerprints, the subsystems near a class ticket and the
-   promotions and regressions since the last digest. Put its output in the
-   close comment under `**Findings digest:**`.
+   Put its output in the close comment under `**Findings digest:**`.
 
 ## 7. Run record
 
