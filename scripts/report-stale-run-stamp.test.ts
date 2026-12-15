@@ -133,7 +133,8 @@ describe("the weekly none-reread timer's stamp alarm (#8154)", () => {
 			stampFile(),
 			`${JSON.stringify({ date, installed: true })}\n`,
 		);
-		const { output, calls } = run();
+		const { code, output, calls } = run();
+		expect(code).toBe(0);
 		expect(output).toContain("15 days ago, and has not run cleanly since");
 		expect(calls()).toContain(NONE_REREAD.title);
 	});

@@ -31,14 +31,14 @@ const USAGE = `usage: node ${scriptPath("report-stale-run-stamp.js")} [--dry-run
  */
 
 /** @param {Omit<StampedRun, "title">} run @returns {StampedRun} */
-const withTitle = (run) => ({
+const buildStampedRun = (run) => ({
 	...run,
 	title: `The ${run.name} has not ${run.ran} for ${run.alarmDays} days`,
 });
 
 /** @type {StampedRun[]} */
 const STAMPED_RUNS = [
-	withTitle({
+	buildStampedRun({
 		unit: "stale-ticket-run",
 		name: "daily stale-ticket run",
 		ran: "run",
@@ -47,7 +47,7 @@ const STAMPED_RUNS = [
 		alarmDays: STAMP_ALARM_DAYS,
 		record: recordPath,
 	}),
-	withTitle({
+	buildStampedRun({
 		unit: "none-reread",
 		name: 'weekly reader of "none" ruling payments',
 		ran: "run cleanly",
@@ -61,9 +61,7 @@ const STAMPED_RUNS = [
 /** @param {StampedRun} run @param {number} nowMs @returns {string|null} */
 function readFault(run, nowMs) {
 	const file = run.record();
-	const row = /** @type {{date?: unknown, installed?: unknown} | null} */ (
-		readLastJsonlRow(file)
-	);
+	const row = readLastJsonlRow(file);
 	if (typeof row?.date !== "string")
 		return `no run is recorded in ${foldHome(file)}`;
 	const days = (nowMs - Date.parse(row.date)) / DAY_MS;

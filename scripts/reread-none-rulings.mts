@@ -185,7 +185,7 @@ function main(): 0 | 1 {
 	);
 	if (runs.some((r) => r.fault) || read.some((r) => r.outcome === "failed"))
 		return 1;
-	stampRun(new Date(now()).toISOString());
+	stampRun();
 	return 0;
 }
 
