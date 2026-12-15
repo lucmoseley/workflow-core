@@ -407,7 +407,7 @@ const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 export const governingEntries = (reg: Register, touches: readonly Touch[]) =>
 	inForce(reg).filter((e) => isGoverningAny(e, touches));
 
-export const bindsOnGoalOnly = (e: Entry) =>
+const bindsOnGoalOnly = (e: Entry) =>
 	e.class === "binding" &&
 	e.wordsKind === "accepted-option" &&
 	e.pick === "recommended";
