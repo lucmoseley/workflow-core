@@ -36,7 +36,8 @@ const FLAGS = /** @type {Record<string, "value">} */ (
  * taken: {option: string, figure: number},
  * runnerUp: {option: string, figure: number},
  * rungs: {rulings: string, web: string, subagent: string},
- * stillClose: boolean, reverse: string, governs?: string[]}} Entry
+ * stillClose: boolean, reverse: string, governs?: string[],
+ * supersedes?: string[], id?: string}} Entry
  */
 
 /**
@@ -80,7 +81,7 @@ function entryFrom(flags) {
 		faults.push("--governs is none, or the paths the decision sets, not both");
 	if (supersedes.length > 0 && governs.includes("none"))
 		faults.push(
-			"--supersedes departs from a register entry, so the decision governs that entry's paths, not none",
+			"--supersedes replaces an earlier decision or ruling, so the decision governs the paths it set, not none",
 		);
 	if (faults.length > 0) return { faults };
 	return {
@@ -96,15 +97,25 @@ function entryFrom(flags) {
 			stillClose: still === "yes",
 			reverse: text("--reverse"),
 			governs: governs.includes("none") ? [] : governs,
+			...(supersedes.length > 0 ? { supersedes } : {}),
 		},
 	};
 }
+
+const ID_LINE = /^- Id: (\S+)$/m;
+
+/** @param {string} body */
+const dropIdLine = (body) => body.replace(/^- Id: \S+\r?\n/m, "");
+
+/** @param {string} body */
+const idIn = (body) => ID_LINE.exec(body)?.[1] ?? null;
 
 /** @param {Entry} e */
 const renderComment = (e) =>
 	[
 		"**Delegated decision:**",
 		"",
+		...(e.id ? [`- Id: ${e.id}`] : []),
 		`- Question: ${e.question}`,
 		`- Taken: ${e.taken.option} — ${e.taken.figure}%`,
 		`- Runner-up: ${e.runnerUp.option} — ${e.runnerUp.figure}%`,
@@ -114,6 +125,7 @@ const renderComment = (e) =>
 		`- Still caught: ${e.stillClose ? "yes" : "no"}`,
 		`- To reverse: ${e.reverse}`,
 		`- Governs: ${e.governs?.length ? e.governs.join(", ") : "none"}`,
+		...(e.supersedes ? [`- Supersedes: ${e.supersedes.join(", ")}`] : []),
 		"",
 	].join("\n");
 
@@ -168,6 +180,10 @@ const readLedger = (root) =>
 const hasEntry = (file, commentUrl) =>
 	readLedgerLines(file).lines.some((line) => line.comment === commentUrl);
 
+/** @param {string} id */
+const isDecisionId = (id) =>
+	readLedgerLines(ledgerPath()).lines.some((line) => line.id === id);
+
 /**
  * @param {string} file
  * @param {object} line
@@ -178,8 +194,11 @@ const appendEntry = (file, line) =>
 module.exports = {
 	FLAGS,
 	appendEntry,
+	dropIdLine,
 	entryFrom,
 	hasEntry,
+	idIn,
+	isDecisionId,
 	ledgerPath,
 	readLedger,
 	renderComment,

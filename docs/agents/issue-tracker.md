@@ -222,7 +222,7 @@ Both surfaces, at different densities:
 - **The GitHub issue** carries the full reasoning — options considered, what was rejected and why, the working.
 - **The roadmap card's done-log**, where the `roadmap` module is on, carries a **condensed summary only**. If a log entry needs paragraphs, it belongs on the issue with a pointer from the log.
 
-**Search the rulings register first.** `.claude/rulings/register.jsonl` holds an entry for each founder ruling and each delegated decision that sets a file's content, with its source; while its back-fill watermark is short of `complete`, the closed-issue search below still covers the unswept range.
+**Search the rulings register first, by key and governed path.** `.claude/rulings/register.jsonl` holds the founder's binding rulings — his own words, and the accepted options that settle a house decision — each with its source. A delegated decision lives on its issue, in the delegated-decision ledger, and in the `ruling:<id>` anchor on the line it governs. While the register's back-fill watermark is short of `complete`, the closed-issue search below still covers the unswept range.
 
 **So read them.** A ruling recorded only on a **closed** issue is still evidence you must weigh: re-check the reasons, impact and research it rested on rather than inheriting them (#1457, #4172). Ledger items (`C9`, `C45`…) exist nowhere else. Before writing that a figure, term or card is unsourced, undefined or undesigned, run `gh issue list --repo <tracker> --state all --search "<term>"` for every tracker the `corpus` key of `.claude/workflow-core.json` lists, and read the resolution comments on every hit; then list the repo's `docs/adr/` and read any ADR the subject touches.
 <!-- rule:decisions-search-first:end -->

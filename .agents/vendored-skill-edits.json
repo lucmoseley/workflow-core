@@ -150,14 +150,14 @@
 			"why": "the superseded Status section and the mark-superseded Supersession step removed; a deepened or corrected understanding edits the earlier record in place, or deletes it where a later record covers it; a deleted record's number is never reused (#2259 rows 1-2, #3358)"
 		},
 		".agents/skills/to-spec/SKILL.md": {
-			"editedHash": "9d92dfad6c8cf4a27342182f93314d0b22243c1687cf7d0a953dbe30e35a2ddb",
-			"issue": 8143,
-			"why": "the binding-entry line lets an entry binding on its goal be departed from on its means, as wayfinder's does"
+			"editedHash": "57e3f2857e91c5dd710ee582849182d570cfdc8e55b6703135f53ecd2a01a6f5",
+			"issue": 8175,
+			"why": "the rulings paragraph: filing prints the entries its Keys: and Paths: lines match; an entry binding on its goal is departed from on its means alone (#8143)"
 		},
 		".agents/skills/to-tickets/SKILL.md": {
-			"editedHash": "5fa13fef873483f503b1f2b569485450fc686cba19bcde9da81578dcacf88e29",
-			"issue": 8143,
-			"why": "the binding-entry line lets an entry binding on its goal be departed from on its means, as wayfinder's does"
+			"editedHash": "97028865401015c516d7faadcae4ad0c78dad046c22583488227ba6b7e212329",
+			"issue": 8175,
+			"why": "the rulings paragraph: filing prints the entries its Keys: and Paths: lines match; an entry binding on its goal is departed from on its means alone (#8143)"
 		},
 		".agents/skills/triage/AGENT-BRIEF.md": {
 			"editedHash": "701073c11c7758e21c07140908f3227b4a10f1baf9f1329caef74ccc3bfe8ed3",
@@ -170,14 +170,14 @@
 			"why": "an out-of-scope entry states the current rule citing the requesting issues by number, with no prior-requests list (#2259 row 1, #3358)"
 		},
 		".agents/skills/wayfinder/SKILL.md": {
-			"editedHash": "74b27655642280f2898e8016b7d9c93d5f3d35e9ef3d7e5d736310284a8ca156",
-			"issue": 8143,
-			"why": "the binding-entry line lets an entry binding on its goal be departed from on its means, on R<n> departed from its means"
+			"editedHash": "7d1f1c2030274d8fc1f9df6a37aa8e04489263fa6e0c76ae0823dccf79170221",
+			"issue": 8175,
+			"why": "the rulings paragraph: filing prints the entries its Keys: and Paths: lines match; an entry binding on its goal is departed from on its means alone (#8143)"
 		},
 		".agents/skills/writing-for-agents/SKILL.md": {
-			"editedHash": "132fe4536311a1f8c04ea6343104bed4d05a3402cb711474828d75bb4605280b",
-			"issue": 2030,
-			"why": "the frontmatter description removed, so the skill leaves the start listing and still loads by name (#2030)"
+			"editedHash": "699b33ee7aaf7b6e4bbd4a782914e1752af057d1edfccb6583c75a37096b087e",
+			"issue": 8175,
+			"why": "adds the register-statements section R8117-5 asks for"
 		}
 	}
 }

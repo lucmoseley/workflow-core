@@ -256,7 +256,6 @@
 			"scripts/record-ruling.test.ts"
 		],
 		".claude/rulings/register.jsonl": [
-			"scripts/lib/file-issue-link.contract.test.ts",
 			"scripts/lib/rulings-merge.test.ts",
 			"scripts/record-ruling.test.ts",
 			"scripts/rulings-backfill.test.ts",
@@ -99074,6 +99073,7 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/record-delegated-decision.test.ts",
+			"scripts/record-ruling.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/record-delegated-decision.test.ts": [

@@ -25,7 +25,6 @@ describe("buildScriptFilerArgv", () => {
 			"--origin",
 			"lander-script",
 			"--no-fault",
-			"--rulings-none",
 			"--distinct-from",
 			"3,4",
 			"--size-line-checked",
@@ -55,7 +54,6 @@ describe("buildScriptFilerArgv", () => {
 			"--origin",
 			"incident",
 			"--no-fault",
-			"--rulings-none",
 			"--body-file",
 			"/b.md",
 		]);

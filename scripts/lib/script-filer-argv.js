@@ -33,7 +33,6 @@ function buildScriptFilerArgv({
 		"--origin",
 		origin,
 		"--no-fault",
-		"--rulings-none",
 		...buildListFlag("--distinct-from", distinctFrom),
 		...buildListFlag("--size-line-checked", sizeLineChecked),
 		"--body-file",

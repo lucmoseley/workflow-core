@@ -78,16 +78,12 @@ const { docPath, scriptPath } = require("./script-path.js");
 const { buildCauseLine } = require("./cause-line.js");
 const { SHA_RE } = require("./git.js");
 const { citedLimitRefusal } = require("./cited-limits.mts");
-const {
-	checkRulingsFiling,
-	buildBodyWithNoneLine,
-	buildBodyWithRulingsLine,
-} = require("./rulings-filing.mts");
+const { checkRulingsFiling } = require("./rulings-filing.mts");
 const { STATEMENT_HINT } = require("./rulings-paths.mts");
 
 const HUMAN_LABEL = takesLabel("human");
 
-const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--severe reached|fails-open|red-main | --fingerprint-file <path> --fingerprint-check <name> --fingerprint-kind <kind>] [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]] [--rulings-read <digest>] [--rulings-none]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
+const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--severe reached|fails-open|red-main | --fingerprint-file <path> --fingerprint-check <name> --fingerprint-kind <kind>] [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
 
 /** @type {import("./cli-args.js").CliSpec} */
 const SPEC = {
@@ -106,8 +102,6 @@ const SPEC = {
 		"--no-fault": "boolean",
 		"--caused-by": "list",
 		"--check": "list",
-		"--rulings-read": "value",
-		"--rulings-none": "boolean",
 		"--severe": "value",
 		"--fingerprint-file": "value",
 		"--fingerprint-check": "value",
@@ -133,8 +127,6 @@ const SPEC = {
  * @property {(sessionId: string, repo: string, n: number) => void} oweFiling
  * @property {(line: Record<string, unknown>) => void} appendSignature
  * @property {import("./rulings-filing.mts").RulingsPorts["readRulings"]} readRulings
- * @property {import("./rulings-filing.mts").RulingsPorts["fileRuleReview"]} fileRuleReview
- * @property {import("./rulings-filing.mts").RulingsPorts["writeRulingsSet"]} writeRulingsSet
  * @property {() => string | null} readHomeRefusal
  */
 
@@ -182,7 +174,7 @@ function buildStreams() {
  * @typedef {{title?: string, labels: string[], parent?: number,
  *   standalone?: string, bodyFile?: string, assignSelf: boolean,
  *   distinct: Set<number>, sizeChecked: Set<number>, origin?: string,
- *   signatureFile?: string, noFault: boolean, rulingsRead?: string, rulingsNone: boolean,
+ *   signatureFile?: string, noFault: boolean,
  *   severe?: string}} Opts
  */
 
@@ -275,8 +267,6 @@ function readOpts(io, { flags, lists }) {
 		standalone: flagValue(flags, "--standalone"),
 		bodyFile: flagValue(flags, "--body-file"),
 		assignSelf: flags["--assign-self"] === true,
-		rulingsRead: flagValue(flags, "--rulings-read"),
-		rulingsNone: flags["--rulings-none"] === true,
 		severe: flagValue(flags, "--severe"),
 		distinct,
 		sizeChecked,
@@ -553,20 +543,13 @@ function vetQuietly(ports, repo, draft) {
  */
 function buildPromotionVet(ports, repo, checked = null) {
 	return (draft) => {
-		const authored = draft.author !== null;
-		const ruled = authored
-			? draft
-			: {
-					...draft,
-					body: buildBodyWithRulingsLine(draft.body, ports.readRulings()),
-				};
-		if (!authored || draft.author !== checked) {
-			const { refusal, said } = vetQuietly(ports, repo, ruled);
+		if (draft.author === null || draft.author !== checked) {
+			const { refusal, said } = vetQuietly(ports, repo, draft);
 			if (refusal) return { refusal: said };
 		}
 		return {
 			refusal: null,
-			body: ruled.body + similarAddendum(ports, repo, ruled),
+			body: draft.body + similarAddendum(ports, repo, draft),
 		};
 	};
 }
@@ -648,7 +631,6 @@ function checkFiling(io, ports, parsed) {
 		labels: opts.labels,
 		body,
 		title: /** @type {string} */ (opts.title),
-		rulingsRead: opts.rulingsRead,
 	});
 	if (bodyStop) return bodyStop;
 	const causes = resolveCauses(io, ports, parsed.lists["--caused-by"]);
@@ -687,9 +669,7 @@ function readFilingBody(io, ports, opts) {
 			"the body is empty — nothing to act on. Write the body into the file, or pipe it in with --body-file -.",
 			2,
 		);
-	return opts.rulingsNone
-		? buildBodyWithNoneLine(body, ports.readRulings())
-		: body;
+	return body;
 }
 
 /**
@@ -864,11 +844,10 @@ function logSignature(io, ports, pending, issue) {
 /**
  * @param {Streams} io
  * @param {FileIssuePorts} ports
- * @param {{repo: string, labels: string[], body: string, title: string,
- *   rulingsRead?: string}} filing
+ * @param {{repo: string, labels: string[], body: string, title: string}} filing
  * @returns {Stop | null}
  */
-function checkBody(io, ports, { repo, labels, body, title, rulingsRead }) {
+function checkBody(io, ports, { repo, labels, body, title }) {
 	if (labels.includes(HUMAN_LABEL))
 		io.raw(`${readRuleText("founder-deliverable")}\n\n`);
 	const takes = takesRefusal(labels, body);
@@ -892,17 +871,17 @@ function checkBody(io, ports, { repo, labels, body, title, rulingsRead }) {
 	for (const w of checks.warnings) io.warn(w);
 	if (checks.refusals.length > 0)
 		return io.fail(`Nothing filed: ${checks.refusals.join(" ")}`, 2);
-	return checkRulings(io, ports, { labels, body, readDigest: rulingsRead });
+	return checkRulings(io, ports, body);
 }
 
 /**
  * @param {Streams} io
  * @param {FileIssuePorts} ports
- * @param {{labels: string[], body: string, readDigest?: string}} filing
+ * @param {string} body
  * @returns {Stop | null}
  */
-function checkRulings(io, ports, filing) {
-	const { refusal, said, warnings } = checkRulingsFiling(filing, ports);
+function checkRulings(io, ports, body) {
+	const { refusal, said, warnings } = checkRulingsFiling({ body }, ports);
 	if (said) io.raw(said);
 	for (const w of warnings) io.warn(w);
 	return refusal ? io.fail(`${refusal}\nNothing filed.`, 2) : null;

@@ -4,6 +4,7 @@ import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
+import { isDecisionId } from "./lib/delegated-decision.js";
 import { fileThrough, readFilerOutcome } from "./lib/file-through.js";
 import { gh, ghIssueListAll, parseErrLine } from "./lib/gh.js";
 import { worktreeRoot } from "./lib/host-root.js";
@@ -14,14 +15,15 @@ import { entryAt } from "./lib/list-entry.mts";
 import { localDate } from "./lib/local-date.js";
 import { requiredGroup } from "./lib/regex-group.mts";
 import {
+	BINDING_BAR,
 	byId,
 	citedIds,
 	describeEntry,
-	filingVerdict,
 	isPick,
 	PICK_RULE,
 	PICKS,
 	parseRegister,
+	requiredFor,
 	WORDS_KINDS,
 	WORDS_RULE,
 } from "./lib/rulings.mts";
@@ -70,9 +72,8 @@ import { scriptIo } from "./lib/tracker-ops.js";
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
   node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
-  node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
-${WORDS_RULE} ${PICK_RULE}`;
+${BINDING_BAR} ${WORDS_RULE} ${PICK_RULE}`;
 
 const FLAGS = {
 	"--question": "value",
@@ -89,7 +90,6 @@ const FLAGS = {
 	"--reverses": "value",
 	"--no-build": "value",
 	"--build-ticket": "value",
-	"--delegated": "value",
 	"--none": "value",
 	"--you-decide": "boolean",
 } as const;
@@ -169,35 +169,6 @@ function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
 		: [goal];
 }
 
-function delegatedDraft(flags: Flags, faults: string[], today: string): Draft {
-	for (const f of [
-		"--words",
-		"--pick",
-		"--class",
-		"--means",
-		"--keys",
-		"--new-key",
-	])
-		if (flags[f] !== undefined)
-			faults.push(
-				`${f} does not apply to a delegated entry: it is evidence, with no keys`,
-			);
-	const governs = flagList(flags, "--governs");
-	if (governs.length === 0)
-		faults.push(
-			"a delegated entry names the paths it sets in --governs; one that sets no file's content stays in the ledger alone",
-		);
-	return {
-		kind: "delegated",
-		class: "evidence",
-		statement: text(flags, "--statement"),
-		source: text(flags, "--delegated"),
-		date: today,
-		governs,
-		keys: [],
-	};
-}
-
 function isFounderOwed(flags: Flags): boolean {
 	const sid = fromEnv();
 	if (!sid) return false;
@@ -242,20 +213,18 @@ function buildWrite(
 	faults: string[],
 	today: string,
 ): Built {
-	const delegated = flags["--delegated"] !== undefined;
 	const retire = retireOf(flags, faults);
-	const draft = delegated
-		? [delegatedDraft(flags, faults, today)]
-		: rulingDrafts(flags, faults, today);
-	for (const f of ["--statement", delegated ? "--delegated" : "--source"])
+	const draft = rulingDrafts(flags, faults, today);
+	for (const f of ["--statement", "--source"])
 		if (!text(flags, f)) faults.push(`${f} is missing or empty`);
-	const byFounder = () =>
-		!delegated && (isFounderOwed(flags) || isSourceRoundAnswered(flags));
+	const byFounder = () => isFounderOwed(flags) || isSourceRoundAnswered(flags);
 	return {
 		plan: {
 			drafts: draft,
 			newKeys: parseNewKeys(newKeys, faults),
-			...(retire ? { retire: { ...retire, byFounder } } : {}),
+			...(retire
+				? { retire: { ...retire, byFounder, isDelegated: isDecisionId } }
+				: {}),
 		},
 		retire,
 	};
@@ -315,7 +284,7 @@ function tellCiters(repo: string, { old, successor, as }: Retired): void {
 		);
 		return;
 	}
-	const body = `**Ruling replaced:** this issue's \`Rulings:\` line cites ${old.id}, which is now ${as}. Its successor is ${describeEntry(successor)}. Cite ${successor.id} in its place, and re-check the work against it.\n`;
+	const body = `**Ruling replaced:** this issue's \`Rulings:\` line cites ${old.id}, which is now ${as} and deleted from the register. Its successor is ${describeEntry(successor)}. Cite ${successor.id} in its place, and re-check the work against it.\n`;
 	for (const number of found) {
 		try {
 			gh(
@@ -370,10 +339,11 @@ Rulings: ${cited.join(", ")}
 Paths: ${paths.join(", ")}${successor.keys.length > 0 ? `\nKeys: ${successor.keys.join(", ")}` : ""}
 `;
 	const reg = parseRegister(texts.register, texts.keys);
-	const required = filingVerdict(reg, draft([successor.id])).match?.required;
 	const ids = [
 		successor.id,
-		...(required ?? []).map((e) => e.id).filter((id) => id !== successor.id),
+		...requiredFor(reg, draft([successor.id]))
+			.map((e) => e.id)
+			.filter((id) => id !== successor.id),
 	];
 	return draft(ids);
 }
@@ -496,10 +466,7 @@ function owedFor(
 	mustPay: boolean,
 ): OwedPayment | null {
 	const sid = fromEnv();
-	const want =
-		sid && flags["--delegated"] === undefined
-			? wantOf(flags, issue, sid)
-			: null;
+	const want = sid ? wantOf(flags, issue, sid) : null;
 	if (!sid || !want) {
 		if (mustPay)
 			io.fail(
@@ -618,6 +585,11 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 }
 
 function main(): number {
+	if (process.argv.includes("--delegated"))
+		return io.fail(
+			`a delegated decision earns no register entry: record it with \`node ${scriptPath("record-delegated-decision.js")} <n> …\`, which gives it an id to anchor the line it governs. ${BINDING_BAR}`,
+			2,
+		);
 	const parsed = parseOrCode(process.argv.slice(2), {
 		usage: USAGE,
 		flags: FLAGS,

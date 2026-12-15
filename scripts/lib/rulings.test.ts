@@ -3,15 +3,13 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
 import {
-	closeAdvice,
 	commitVerdict,
-	filingVerdict,
+	describeEntry,
+	filingRead,
 	headingsAt,
 	isInert,
 	loadRegister,
-	OVERSIZE_TOKENS,
 	type Register,
-	renderInForce,
 	reviewEntries,
 	watermarkLine,
 } from "./rulings.mts";
@@ -40,6 +38,17 @@ describe("loading the register", () => {
 		fs.rmSync(root, { recursive: true, force: true });
 		expect(r.entries).toEqual([]);
 		expect(isInert(r)).toBe(true);
+	});
+
+	it("reads the ids an entry overturned from supersedes, and refuses one that is not a list of ids", () => {
+		expect(
+			reg([buildEntry("R2", { supersedes: ["R1", "R7-3"] })]).faults,
+		).toEqual([]);
+		expect(
+			reg([buildEntry("R2", { supersedes: ["one"] })]).faults.join(),
+		).toContain(
+			"supersedes, where present, lists the ids the entry overturned",
+		);
 	});
 
 	it("reads the register and key list from their fixed paths", () => {
@@ -130,11 +139,6 @@ describe("the back-fill watermark", () => {
 		const r = reg([buildEntry("R1"), COMPLETE]);
 		expect(watermarkLine(r)).toBeNull();
 	});
-
-	it("names the unswept range of closed issues to search", () => {
-		const r = reg([{ watermark: { issues: "2026-10-01", ledger: null } }]);
-		expect(renderInForce(r).text).toContain("closed before 2026-10-01");
-	});
 });
 
 describe("the four-layer matcher", () => {
@@ -150,64 +154,50 @@ describe("the four-layer matcher", () => {
 	]);
 
 	it.each([
-		["a cited in-force id", "Rulings: R1", [], [], []],
-		["a cited superseded id", "Rulings: R2", [], ["R2>R3"], []],
-		["a cited unknown id", "Rulings: R9", [], [], ["R9"]],
+		["a cited in-force id", "Rulings: R1", []],
 		[
 			"a whole file whose heading is governed",
 			"Paths: docs/practice/video.md",
 			["R1"],
-			[],
-			[],
 		],
 		[
 			"the governed heading",
 			"Paths: docs/practice/video.md#Form  video",
 			["R1"],
-			[],
-			[],
 		],
 		[
 			"another heading in the same file",
 			"Paths: docs/practice/video.md#Sources",
 			[],
-			[],
-			[],
 		],
-		["a governed file", "Paths: plan/ramp.md", ["R4"], [], []],
-		["a file beside a governed one", "Paths: plan/routine.md", [], [], []],
+		["a governed file", "Paths: plan/ramp.md", ["R4"]],
+		["a file beside a governed one", "Paths: plan/routine.md", []],
 		[
 			"a heading in a governed non-markdown file",
 			"Paths: guides/page.html#Side plank",
 			["R5"],
-			[],
-			[],
 		],
-		["a declared key", "Keys: dose", ["R3"], [], []],
-	])("matches %s", (_name, body, ...want) => {
-		const [required, stale, unknown] = want;
-		const m = filingVerdict(r, body).match;
-		expect(ids(m?.required ?? [])).toEqual(required);
-		expect(m?.stale.map((s) => `${s.id}>${s.successor?.id}`)).toEqual(stale);
-		expect(m?.unknown).toEqual(unknown);
+		["a declared key", "Keys: dose", ["R3"]],
+	])("matches %s", (_name, body, required) => {
+		expect(ids(filingRead(r, body).entries)).toEqual(required);
 	});
 
 	it("advises on a synonym hit with no declared key", () => {
-		const m = filingVerdict(r, "Pick a Silent clip for the stretch.").match;
-		expect(m?.required).toEqual([]);
-		expect(m?.advisories.map((a) => [a.key, a.hits, ids(a.entries)])).toEqual([
-			["form-video", ["silent clip"], ["R1"]],
+		const read = filingRead(r, "Pick a Silent clip for the stretch.");
+		expect(read.entries).toEqual([]);
+		expect(read.advisories).toEqual([
+			'the body says "silent clip" but declares no key form-video; if it is on that subject, declare it and read R1',
 		]);
 	});
 
 	it("gives no advisory on a key the artefact declares", () => {
-		const m = filingVerdict(r, "Keys: form-video\na narrated video").match;
-		expect(m?.advisories).toEqual([]);
-		expect(ids(m?.required ?? [])).toEqual(["R1"]);
+		const read = filingRead(r, "Keys: form-video\na narrated video");
+		expect(read.advisories).toEqual([]);
+		expect(ids(read.entries)).toEqual(["R1"]);
 	});
 
 	it("carries the watermark while back-fill is incomplete", () => {
-		expect(filingVerdict(r, "Keys: dose").match?.watermark).toContain(
+		expect(filingRead(r, "Keys: dose").watermark).toContain(
 			"Back-fill incomplete",
 		);
 	});
@@ -217,6 +207,12 @@ describe("the Rulings: grammar", () => {
 	const r = reg([
 		...["R1", "R2", "R3", "R4", "R12"].map((id) =>
 			buildEntry(id, { class: "evidence" }),
+		),
+		COMPLETE,
+	]);
+	const governed = reg([
+		...["R1", "R2"].map((id) =>
+			buildEntry(id, { class: "evidence", governs: ["g.md"] }),
 		),
 		COMPLETE,
 	]);
@@ -248,7 +244,6 @@ describe("the Rulings: grammar", () => {
 	] as [string, string, { named?: string[]; departed?: string[] }][])(
 		"accepts %s",
 		(_name, text, want) => {
-			expect(filingVerdict(r, text).refusals).toEqual([]);
 			const read = reviewEntries(r, [], text);
 			expect(ids(read.entries)).toEqual(want.named ?? []);
 			expect(read.departed.map((d) => `${d.id}:${d.effect}`)).toEqual(
@@ -269,10 +264,16 @@ describe("the Rulings: grammar", () => {
 			"Rulings: R1\nRulings: none — keys checked: dose",
 			"names no entry",
 		],
-		["no line", "Body.", "carries no `Rulings:` line"],
-	])("rejects %s", (_name, text, error) => {
-		expect(filingVerdict(r, text).refusals.join("\n")).toContain(error);
-	});
+		["no line", "Body.", "carries no `Rulings:` trailer"],
+	])(
+		"rejects %s on a commit touching a governed path",
+		(_name, text, error) => {
+			const touched = [{ path: "g.md", headings: null }];
+			expect(
+				commitVerdict(governed, touched, text).refusals.join("\n"),
+			).toContain(error);
+		},
+	);
 
 	it("reads the Keys: and Paths: lines", () => {
 		const withPaths = reg([
@@ -281,107 +282,69 @@ describe("the Rulings: grammar", () => {
 			buildEntry("R6", { governs: ["docs/x.md#Gate"] }),
 			buildEntry("R7", { governs: ["docs/x.md#Other"] }),
 		]);
-		const m = filingVerdict(
+		const read = filingRead(
 			withPaths,
 			"Keys: dose\n**Paths:** `plan/ramp.md`, docs/x.md#Gate\n",
-		).match;
-		expect(ids(m?.required ?? [])).toEqual(["R3", "R4", "R6"]);
+		);
+		expect(ids(read.entries)).toEqual(["R3", "R4", "R6"]);
 	});
 });
 
-describe("the filing verdict", () => {
+describe("the filing read", () => {
 	const r = reg([
 		buildEntry("R1", { keys: ["form-video"] }),
 		buildEntry("R2", { status: "superseded", supersededBy: "R3" }),
 		buildEntry("R3", { class: "evidence", keys: ["dose"] }),
 	]);
 
+	it("refuses a declared key the key list does not hold", () => {
+		expect(filingRead(r, "Keys: form-vid\n").refusals).toEqual([
+			"key form-vid on the Keys: line is not in .claude/rulings/keys.json",
+		]);
+	});
+
 	it.each([
-		["no line", "Keys: dose\n", "carries no `Rulings:` line"],
-		[
-			"an omitted entry",
-			"Keys: dose, form-video\nRulings: R3\n",
-			"leaves out R1",
-		],
-		[
-			"a superseded id",
-			"Rulings: R2\n",
-			"R2 is superseded; cite its successor R3",
-		],
+		["no line", "Keys: dose\n"],
+		["an omitted entry", "Keys: dose, form-video\nRulings: R3\n"],
+		["a superseded id", "Rulings: R2\n"],
 		[
 			"a binding departure",
 			"Keys: form-video\nRulings: R1 departed — modified: shorter clip\n",
-			"R1 binds fully, means included, so it cannot be departed from",
 		],
 		[
 			"none on a matched key",
 			"Keys: dose\nRulings: none — keys checked: dose\n",
-			"leaves out R3",
 		],
-		[
-			"none on an unlisted key",
-			"Rulings: none — keys checked: colour\n",
-			"key colour is not in",
-		],
-		[
-			"a declared key not in the list",
-			"Keys: form-vid\nRulings: none — keys checked: dose\n",
-			"key form-vid on the Keys: line is not in .claude/rulings/keys.json",
-		],
-	])("refuses %s", (_name, body, said) => {
-		expect(filingVerdict(r, body).refusals.join("\n")).toContain(said);
+	])("refuses nothing over its Rulings: line: %s", (_name, body) => {
+		expect(filingRead(r, body).refusals).toEqual([]);
 	});
 
 	it.each([
-		["the matched ids", "Keys: dose, form-video\nRulings: R1, R3\n"],
-		[
-			"an evidence departure",
-			"Keys: dose\nRulings: R3 departed — superseded: a newer protocol\n",
-		],
-		["none with keys", "Rulings: none — keys checked: dose, form-video\n"],
-	])("passes %s", (_name, body) => {
-		expect(filingVerdict(r, body).refusals).toEqual([]);
-	});
-
-	it.each([
-		[
-			"a Keys: line inside a fenced block",
-			"```yaml\nKeys: [dose]\n```\nRulings: none — keys checked: dose\n",
-		],
-		[
-			"a lower-case keys: line",
-			"keys: [dose]\nRulings: none — keys checked: dose\n",
-		],
+		["a Keys: line inside a fenced block", "```yaml\nKeys: [dose]\n```\n"],
+		["a lower-case keys: line", "keys: [dose]\n"],
 	])("reads no declared key from %s", (_name, body) => {
-		expect(filingVerdict(r, body).refusals).toEqual([]);
+		expect(filingRead(r, body).entries).toEqual([]);
 	});
 
 	it("advises, never refuses, on a synonym-only hit", () => {
-		const v = filingVerdict(
-			r,
-			"Count the squeezes.\nRulings: none — keys checked: form-video\n",
-		);
-		expect(v.refusals).toEqual([]);
-		expect(v.advisories.join("\n")).toContain(
+		const read = filingRead(r, "Count the squeezes.\n");
+		expect(read.refusals).toEqual([]);
+		expect(read.advisories.join("\n")).toContain(
 			'"squeezes" but declares no key dose',
 		);
 	});
 
 	it("gives no advisory on a key a none line lists as checked", () => {
-		const v = filingVerdict(
+		const read = filingRead(
 			r,
 			"Count the squeezes in a silent clip.\nRulings: none — keys checked: dose, form-video\n",
 		);
-		expect(v.refusals).toEqual([]);
-		expect(v.advisories).toEqual([]);
+		expect(read.advisories).toEqual([]);
 	});
 
 	it("names an advisory's entries by id alone", () => {
-		const [advice] = filingVerdict(
-			r,
-			"Count the squeezes.\nRulings: none — keys checked: form-video\n",
-		).advisories;
-		expect(advice).toMatch(/declare it and name R3\b/);
+		const [advice] = filingRead(r, "Count the squeezes.\n").advisories;
+		expect(advice).toMatch(/declare it and read R3\b/);
 		expect(advice).not.toContain("statement of R3");
 	});
 
@@ -389,29 +352,26 @@ describe("the filing verdict", () => {
 		const many = Array.from({ length: 12 }, (_, i) =>
 			buildEntry(`R${i + 1}`, { keys: ["dose"] }),
 		);
-		const [advice] = filingVerdict(
-			reg(many),
-			"Count the squeezes.\nRulings: none — keys checked: form-video\n",
-		).advisories;
+		const [advice] = filingRead(reg(many), "Count the squeezes.\n").advisories;
 		expect(advice).not.toContain("R11");
 		expect(advice).toContain(
 			"R10 and 2 more under key dose in .claude/rulings/register.jsonl",
 		);
 	});
 
-	it("passes anything on an inert register", () => {
-		expect(filingVerdict(reg([]), "No line at all.")).toEqual({
+	it("reads nothing on an inert register", () => {
+		expect(filingRead(reg([]), "No line at all.")).toEqual({
 			refusals: [],
 			advisories: [],
-			match: null,
+			entries: [],
+			watermark: null,
 		});
 	});
 
-	it("refuses every filing while the register is malformed", () => {
-		expect(
-			filingVerdict(reg(["{oops"], {}), "Rulings: none — keys checked: x")
-				.refusals[0],
-		).toContain("the register is malformed");
+	it("advises, never refuses, while the register is malformed", () => {
+		const read = filingRead(reg(["{oops"], {}), "Body.");
+		expect(read.refusals).toEqual([]);
+		expect(read.advisories[0]).toContain("the rulings register is malformed");
 	});
 });
 
@@ -440,26 +400,14 @@ describe("how hard an accepted option binds (#8143)", () => {
 			touched,
 			`Edit\n\nRulings: ${others(id)}, ${id} ${departure}\n`,
 		).refusals.join("\n");
-	const filing = (id: string, departure: string) =>
-		filingVerdict(
-			r,
-			`Paths: a.md\nRulings: ${others(id)}, ${id} ${departure}\n`,
-		).refusals.join("\n");
-
-	it.each([
-		["commit", commit],
-		["filing", filing],
-	] as const)(
-		"passes a %s departing from a recommended pick's means with a stated reason",
-		(_name, verdict) => {
-			expect(
-				verdict(
-					"R2",
-					"departed from its means — modified: a cheaper check keeps the goal",
-				),
-			).toBe("");
-		},
-	);
+	it("passes a commit departing from a recommended pick's means with a stated reason", () => {
+		expect(
+			commit(
+				"R2",
+				"departed from its means — modified: a cheaper check keeps the goal",
+			),
+		).toBe("");
+	});
 
 	it.each([
 		[
@@ -494,12 +442,12 @@ describe("how hard an accepted option binds (#8143)", () => {
 		],
 	])("refuses a departure from %s", (_name, id, departure, said) => {
 		expect(commit(id, departure)).toContain(said);
-		expect(filing(id, departure)).toContain(said);
 	});
 
 	it("labels an entry binding on its goal in what it prints", () => {
-		expect(renderInForce(r).text).toContain("R2 (binding on its goal)");
-		expect(renderInForce(r).text).toContain("R3 (binding)");
+		const said = filingRead(r, "Paths: a.md\n").entries.map(describeEntry);
+		expect(said.join("\n")).toContain("R2 (binding on its goal;");
+		expect(said.join("\n")).toContain("R3 (binding;");
 	});
 
 	it.each([
@@ -586,79 +534,6 @@ describe("the commit verdict", () => {
 		).toEqual([
 			expect.stringContaining("R2 is superseded; cite its successor R3"),
 		]);
-	});
-});
-
-describe("the close advisory", () => {
-	const r = reg([
-		buildEntry("R1", {
-			keys: ["form-video"],
-			statement: "Every move's video explains form aloud.",
-		}),
-		buildEntry("R2", { governs: ["guides/page.html"] }),
-	]);
-
-	it("lists the entries on the ticket's keys and paths", () => {
-		const text = closeAdvice(
-			r,
-			"Keys: form-video\nPaths: guides/page.html\n",
-			"Pick: a clip (no voice).",
-		);
-		expect(text).toContain("R1 (binding; keys: form-video)");
-		expect(text).toContain("R2 (binding; governs: guides/page.html)");
-	});
-
-	it("says nothing where no entry matches", () => {
-		expect(closeAdvice(r, "Body.", "Done.")).toBeNull();
-	});
-
-	it("says nothing on an inert register", () => {
-		expect(closeAdvice(reg([]), "Keys: form-video", "Done.")).toBeNull();
-	});
-});
-
-describe("the whole in-force render", () => {
-	it("prints every in-force ruling compactly with the watermark and unswept search, delegated entries left out", () => {
-		const r = reg([
-			buildEntry("R1", { keys: ["form-video"], governs: ["a.md"] }),
-			buildEntry("R2", { status: "superseded", supersededBy: "R1" }),
-			buildDelegated("R3", { governs: ["a.md"] }),
-			buildEntry("R4", { wordsKind: "founder-prose" }),
-		]);
-		const out = renderInForce(r);
-		expect(out.count).toBe(2);
-		expect(out.text).toContain('  R1 (binding) — "statement of R1"\n');
-		expect(out.text).toContain('  R4 (binding) — "statement of R4"\n');
-		expect(out.text).not.toContain("form-video");
-		expect(out.text).not.toContain("acme/widgets#1");
-		expect(out.text).not.toContain("R2");
-		expect(out.text).not.toContain("R3");
-		expect(out.text).toContain("Back-fill incomplete");
-		expect(out.text).toContain("Search every closed issue on this subject");
-		expect(out.oversize).toBe(false);
-	});
-
-	it("leaves the watermark and search out once the back-fill is complete", () => {
-		const out = renderInForce(reg([buildEntry("R1"), COMPLETE]));
-		expect(out.text).not.toContain("Back-fill incomplete");
-		expect(out.text).not.toContain("Search");
-	});
-
-	it("counts entries alone as no reason to warn", () => {
-		const rows = Array.from({ length: 1000 }, (_, i) =>
-			buildEntry(`R${i + 1}`, { statement: "x" }),
-		);
-		expect(renderInForce(reg([...rows, COMPLETE])).oversize).toBe(false);
-	});
-
-	it("warns past OVERSIZE_TOKENS of the compact set", () => {
-		const rows = Array.from({ length: 900 }, (_, i) =>
-			buildEntry(`R${i + 1}`, { statement: "y".repeat(700) }),
-		);
-		const out = renderInForce(reg([...rows, COMPLETE]));
-		expect(out.count).toBe(900);
-		expect(out.tokens).toBeGreaterThan(OVERSIZE_TOKENS);
-		expect(out.oversize).toBe(true);
 	});
 });
 

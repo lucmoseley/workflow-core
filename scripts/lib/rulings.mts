@@ -22,12 +22,8 @@ import {
 	REGISTER_REL,
 } from "./rulings-paths.mts";
 
-// guess, #7936
-export const OVERSIZE_TOKENS = 150_000;
 // guess, #8138
 const MAX_ADVISED_IDS = 10;
-// guess, #7728
-const CHARS_PER_TOKEN = 4;
 // guess, #7736
 const DIGEST_HEX = 12;
 
@@ -44,6 +40,8 @@ export const WORDS_KINDS = [
 
 export const WORDS_RULE =
 	"--words names whose value the statement records, never the round's shape: founder-words where his own words in a round's answer or its record give the value; founder-prose where a message of his outside any round gives it, a value a round then priced included; accepted-option only where the value is the option's alone, in none of his words. A ruling joining his value to an accepted option is two entries, one per kind.";
+export const BINDING_BAR =
+	"Only a binding founder ruling earns an entry: his own words, or an accepted option that settles a house decision; pay a stock accept on an implementation value with --none and its reason, and record a decision he handed you with record-delegated-decision.js.";
 export const PICKS = ["recommended", "deliberate"] as const;
 type Pick = (typeof PICKS)[number];
 
@@ -366,14 +364,6 @@ export function watermarkLine(reg: Register): string | null {
 	return `Back-fill incomplete (${sourceMark(w.issues, "closed issues")}; ${sourceMark(w.ledger, "the delegated-decision ledger")}): the register may be missing rulings, so a match here is not an all-clear.`;
 }
 
-function unsweptSearch(reg: Register): string | null {
-	const mark = reg.watermark.issues;
-	if (mark === "complete") return null;
-	return mark === null
-		? "Search every closed issue on this subject for a founder ruling the register does not yet hold."
-		: `Search the closed issues on this subject closed before ${mark} for a founder ruling the register does not yet hold.`;
-}
-
 const slug = (s: string) =>
 	s
 		.toLowerCase()
@@ -567,8 +557,6 @@ const citedIn = (line: RulingsLine | null) =>
 
 export const citedIds = (text: string) => citedIn(parseRulings(text));
 
-export const hasRulingsLine = (text: string) => parseRulings(text) !== null;
-
 function parseArtefact(
 	text: string,
 	touched: readonly Touch[] = [],
@@ -630,11 +618,6 @@ function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
 	return out;
 }
 
-const GRAMMAR =
-	"Write it as `Rulings: <id>[, <id>…]`, a departure from an evidence entry as `<id> departed — superseded|modified|distinguished: <reason>`, a departure from the means of an entry binding on its goal as `<id> departed from its means — <effect>: <reason>`, or `Rulings: none — keys checked: <key>[, <key>…]`; declare keys on a `Keys:` line and governed paths on a `Paths:` line. An <id> is " +
-	ID_FORM +
-	".";
-
 function verdictBeforeMatch(reg: Register): Verdict | null {
 	if (isInert(reg)) return { refusals: [], advisories: [], match: null };
 	if (reg.faults.length > 0)
@@ -657,34 +640,37 @@ function describeIds({ key, entries }: Advisory): string {
 		: shown;
 }
 
-export function keysToDeclare(reg: Register, body: string): string[] {
-	const { artefact } = parseArtefact(body);
-	const advised = matchEntries(reg, artefact).advisories.map((a) => a.key);
-	return [
-		...new Set([...artefact.keys.filter((k) => k in reg.keys), ...advised]),
-	];
-}
-
 export const requiredFor = (reg: Register, body: string): Entry[] =>
 	matchEntries(reg, parseArtefact(body).artefact).required;
 
-export function filingVerdict(reg: Register, body: string): Verdict {
-	const early = verdictBeforeMatch(reg);
-	if (early) return early;
-	const { line, artefact } = parseArtefact(body);
+export interface FilingRead {
+	refusals: string[];
+	advisories: string[];
+	entries: Entry[];
+	watermark: string | null;
+}
+
+export function filingRead(reg: Register, body: string): FilingRead {
+	if (isInert(reg))
+		return { refusals: [], advisories: [], entries: [], watermark: null };
+	const { artefact } = parseArtefact(body);
 	const m = matchEntries(reg, artefact);
-	const advisories = m.advisories.map(
-		(a) =>
-			`the body says ${a.hits.map((h) => `"${h}"`).join(", ")} but declares no key ${a.key}; if it is on that subject, declare it and name ${describeIds(a)}`,
-	);
-	const keyRefusals = unlistedKeys(reg, artefact.keys).map(
+	const advisories = [
+		...reg.faults.map((f) => `the rulings register is malformed: ${f}`),
+		...m.advisories.map(
+			(a) =>
+				`the body says ${a.hits.map((h) => `"${h}"`).join(", ")} but declares no key ${a.key}; if it is on that subject, declare it and read ${describeIds(a)}`,
+		),
+	];
+	const refusals = unlistedKeys(reg, artefact.keys).map(
 		(k) => `key ${k} on the Keys: line is not in ${KEYS_REL}`,
 	);
-	const refusals =
-		line === null
-			? [`the body carries no \`Rulings:\` line. ${GRAMMAR}`]
-			: lineRefusals(reg, line, m);
-	return { refusals: [...keyRefusals, ...refusals], advisories, match: m };
+	return {
+		refusals,
+		advisories,
+		entries: m.required,
+		watermark: m.watermark,
+	};
 }
 
 export function commitVerdict(
@@ -722,25 +708,6 @@ const entriesNamed = (reg: Register, ids: readonly string[]): Entry[] =>
 		return e ? [e] : [];
 	});
 
-export function closeAdvice(
-	reg: Register,
-	issueBody: string,
-	comment: string,
-): string | null {
-	const early = verdictBeforeMatch(reg);
-	if (early?.refusals.length === 0) return null;
-	if (early)
-		return `This close was not checked against the rulings register:\n${early.refusals.map((f) => `  ${f}`).join("\n")}\n`;
-	const { artefact } = parseArtefact(`${issueBody}\n${comment}`);
-	const m = matchEntries(reg, artefact);
-	const cited = entriesNamed(reg, artefact.cited).filter(
-		(e) => e.status === "in-force",
-	);
-	const listed = [...new Set([...m.required, ...cited])];
-	if (listed.length === 0) return null;
-	return `Rulings in force on this ticket's keys and paths — check the close text does not contradict, narrow or carve an exception out of a binding one, or, for one binding on its goal, out of the goal it settles (advice):\n${listed.map((e) => `  ${describeEntry(e)}`).join("\n")}\n${m.watermark ? `${m.watermark}\n` : ""}`;
-}
-
 export function reviewEntries(
 	reg: Register,
 	touched: readonly Touch[],
@@ -758,31 +725,5 @@ export function reviewEntries(
 	return {
 		entries: [...new Set([...m.required, ...entriesNamed(reg, cited)])],
 		departed: line?.departed ?? [],
-	};
-}
-
-const compactEntry = (e: Entry) =>
-	`${e.id} (${classLabel(e)}) — "${e.statement}"`;
-
-export function renderInForce(reg: Register): {
-	text: string;
-	count: number;
-	tokens: number;
-	oversize: boolean;
-} {
-	const rulings = inForce(reg).filter((e) => e.kind === "ruling");
-	const lines = [
-		`The rulings register holds ${rulings.length} in-force ruling(s):`,
-		...rulings.map((e) => `  ${compactEntry(e)}`),
-		watermarkLine(reg),
-		unsweptSearch(reg),
-	].filter((l) => l !== null);
-	const text = `${lines.join("\n")}\n`;
-	const tokens = Math.ceil(text.length / CHARS_PER_TOKEN);
-	return {
-		text,
-		count: rulings.length,
-		tokens,
-		oversize: tokens > OVERSIZE_TOKENS,
 	};
 }

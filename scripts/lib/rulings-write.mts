@@ -18,7 +18,12 @@ export type Draft = Omit<Entry, "id" | "status" | "supersededBy">;
 export interface Plan {
 	drafts?: Draft[];
 	newKeys?: Record<string, string[]>;
-	retire?: { ids: string[]; as: Retirement; byFounder: () => boolean };
+	retire?: {
+		ids: string[];
+		as: Retirement;
+		byFounder: () => boolean;
+		isDelegated: (id: string) => boolean;
+	};
 	watermark?: { issues?: string | null; ledger?: string | null };
 }
 
@@ -37,7 +42,7 @@ export interface Written {
 	retired: { old: Entry; successor: Entry; as: Retirement }[];
 }
 
-function nextNumber(reg: Register, issue: number): number {
+export function nextNumber(reg: Register, issue: number): number {
 	const prefix = mintPrefix(issue);
 	const taken = reg.entries
 		.filter((e) => e.id.startsWith(prefix))
@@ -88,7 +93,10 @@ function retireFaults(
 	id: string,
 ): string[] {
 	const old = byId(reg, id);
-	if (!old) return [`${id} is not in the register`];
+	if (!old)
+		return retire.isDelegated(id)
+			? []
+			: [`${id} is neither in the register nor a delegated decision's id`];
 	if (old.status !== "in-force")
 		return [
 			`${id} is ${old.status}, not in force, so it cannot be ${retire.as}`,
@@ -127,6 +135,7 @@ function retireInto(reg: Register, plan: Plan, added: Entry[], rw: Rewrite) {
 	if (!plan.retire || !first) return;
 	first.supersedes = [...plan.retire.ids];
 	for (const id of plan.retire.ids) {
+		if (!byId(reg, id)) continue;
 		const old = entryOf(reg, id);
 		deleteChain(reg, old.id, rw.deleted);
 		rw.retired.push({ old, successor: first, as: plan.retire.as });
