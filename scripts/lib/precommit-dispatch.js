@@ -289,10 +289,7 @@ async function runRow(row, ports, voice) {
 	}
 }
 
-/**
- * `tested` differs from `all` only in the hook's own test gate.
- * @type {Record<string, GateSet>}
- */
+/** @type {Record<string, GateSet>} */
 const GATE_SET_OF = {
 	commit: "commit",
 	range: "range",
