@@ -138,6 +138,20 @@ function greenSuiteSpans(events) {
 const BASELINE_DAYS = BASELINE_MS / DAY_MS;
 
 /**
+ * @param {number} since
+ * @param {{log: string, oldest: number|undefined}[]} logs
+ * @returns {string[]}
+ */
+const partialWindowLines = (since, logs) =>
+	logs.flatMap(({ log, oldest }) =>
+		oldest !== undefined && oldest > since
+			? [
+					`PARTIAL-WINDOW — ${log} holds nothing before ${new Date(oldest).toISOString()}, its oldest retained row; the window opens ${new Date(since).toISOString()}, so its figures miss the ${Math.round((oldest - since) / 3_600_000)} h between`,
+				]
+			: [],
+	);
+
+/**
  * @param {Window} w
  * @param {number} from
  * @param {number} to
@@ -384,6 +398,7 @@ function replayBatches(events) {
 
 module.exports = {
 	BASELINE_DAYS,
+	partialWindowLines,
 	TARGET_MULTIPLE,
 	greenSuiteSpans,
 	memberStays,

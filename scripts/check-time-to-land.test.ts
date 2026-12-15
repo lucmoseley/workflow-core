@@ -57,6 +57,7 @@ const writeLogs = (slow: number, over = 16) => {
 			"",
 		].join("\n"),
 	);
+	return now;
 };
 
 const run = (script: string, args: string[]) => {
@@ -158,4 +159,33 @@ it("accepts a bare date and <N>d as the window's start in the check and the repo
 		expect(report.status, report.stderr).toBe(0);
 		expect(report.stdout).toMatch(/first take -> land or drop\s+n= 100/);
 	}
+});
+
+it("names each log whose oldest retained row falls after the window opens, in the check and the report, and stays quiet over a window the logs cover", () => {
+	const now = writeLogs(541);
+	const iso = (t: number) => new Date(t).toISOString();
+	const queueOldest = iso(now - 3600 * S - 541 * S);
+	const landerOldest = iso(now - 1000 * S);
+
+	const report = run(REPORT, ["--since", "2d"]);
+	const check = run(CHECK, ["--since", "2d", "--json"]);
+	const covered = run(REPORT, ["--since", iso(now - 900 * S)]);
+
+	expect(report.status, report.stderr).toBe(0);
+	for (const [log, oldest] of [
+		[".queue-log.jsonl", queueOldest],
+		[".lander.log", landerOldest],
+	]) {
+		const warning = `PARTIAL-WINDOW — ${log} holds nothing before ${oldest}, its oldest retained row`;
+		expect(report.stdout.split("\n")[0]).toContain("PARTIAL-WINDOW");
+		expect(report.stdout).toContain(warning);
+		expect(report.stderr).toContain(warning);
+		expect(
+			JSON.parse(check.stdout).partial.some((l: string) =>
+				l.includes(warning),
+			),
+		).toBe(true);
+	}
+	expect(covered.status, covered.stderr).toBe(0);
+	expect(covered.stdout + covered.stderr).not.toContain("PARTIAL-WINDOW");
 });
