@@ -1515,6 +1515,20 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 			{ kind: "unnamed-window", text: "2026-12-20" },
 			{ kind: "no-warrant" },
 		]);
+		const unwaived = until(warranted).replace(`${Waived}\n\n`, "");
+		expect(
+			faultsAdded(
+				wordedBasisFaults(until(warranted.replace("2026-12-20", "Sunday"))),
+				{
+					body: until(warranted.replace("2026-12-20", "Sunday")),
+					before: unwaived.replace("2026-12-20, ", "Sunday, "),
+				},
+			),
+		).toMatchObject([{ kind: "unnamed-window", text: "2026-12-20" }]);
+		const second = `${body(warranted)}\n\n**Gated until:** 2026-12-18 — vendor reopens\n**Gate basis:** vendor reopens (#4000)`;
+		expect(
+			basisFaults(second).filter((f) => f.kind === "unnamed-window"),
+		).toEqual([]);
 		const before = body("the round log fills up");
 		const edited = `${before}\n\nMore prose.`;
 		expect(
