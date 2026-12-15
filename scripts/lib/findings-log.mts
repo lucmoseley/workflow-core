@@ -69,6 +69,9 @@ const FINGERPRINT_LINE = buildLineRe(
 	"-?[ \\t]*",
 );
 const SUBSYSTEM_LINE = buildLineRe("Subsystem", "`([^`\\n]+)`");
+const NOT_A_CLASS_LINE = buildLineRe("Not a class", "\\S");
+
+export const isNotAClass = (comment: string) => NOT_A_CLASS_LINE.test(comment);
 
 export const isFinding = (labels: string[]) =>
 	FINDING_ORIGINS.some((o) => labels.includes(originLabel(o)));
@@ -963,19 +966,26 @@ export function makeMissing(ports: LogPorts): string[] {
 	}
 }
 
+export const subsystemLineOf = (body: string) => SUBSYSTEM_LINE.exec(body)?.[1];
+
 export function closeEventsOf(
 	body: string,
-	ticket: number,
-	reason: CloseReason,
-	time: string,
+	{
+		ticket,
+		reason,
+		time,
+		notAClass = false,
+	}: { ticket: number; reason: CloseReason; time: string; notAClass?: boolean },
 ): Closed[] {
 	const prints = [...body.matchAll(FINGERPRINT_LINE)].map((m) =>
 		requiredGroup(m, 1, FINGERPRINT_LINE),
 	);
-	const subsystem = SUBSYSTEM_LINE.exec(body)?.[1];
+	const subsystem = subsystemLineOf(body);
 	const keys = [
 		...(subsystem === undefined ? [] : [classKey(subsystem)]),
-		...[...new Set(prints)].map(printKey),
+		...(notAClass && subsystem !== undefined
+			? []
+			: [...new Set(prints)].map(printKey)),
 	];
 	return keys.map((k) => ({ type: "closed", ...k, ticket, reason, time }));
 }
@@ -992,12 +1002,15 @@ export interface TrackerState {
 	state: "open" | "closed";
 	reason: CloseReason | null;
 	closedAt: string | null;
+	notAClass: boolean;
 }
 
-const closeKeysOf = (e: Promoted): Key[] =>
-	e.kind === "cluster"
-		? [classKey(e.subsystem), ...e.fingerprints.map(printKey)]
-		: [printKey(e.fingerprint)];
+const closeKeysOf = (e: Promoted, notAClass: boolean): Key[] => {
+	if (e.kind !== "cluster") return [printKey(e.fingerprint)];
+	return notAClass
+		? [classKey(e.subsystem)]
+		: [classKey(e.subsystem), ...e.fingerprints.map(printKey)];
+};
 
 const unclosedPromotions = (events: LogEvent[]) => {
 	const closed = closedTickets(events);
@@ -1027,7 +1040,7 @@ export function reconcileCloses(
 			if (read === undefined) continue;
 			const reason = read.reason ?? "completed";
 			const time = read.closedAt ?? new Date(ports.now()).toISOString();
-			for (const k of closeKeysOf(e))
+			for (const k of closeKeysOf(e, read.notAClass))
 				append({ type: "closed", ...k, ticket: e.ticket, reason, time });
 			found.delete(e.ticket);
 			said.push(`#${e.ticket}: closed ${reason} on the tracker; recorded.`);

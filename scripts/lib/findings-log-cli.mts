@@ -3,6 +3,7 @@ import {
 	buildDigest,
 	closeReasonOf,
 	fingerprintKey,
+	isNotAClass,
 	type LogPorts,
 	makeMissing,
 	PROMOTE_AT,
@@ -70,14 +71,18 @@ function readState(ports: CliPorts, n: number): TrackerState {
 			"--repo",
 			ports.repo,
 			"--json",
-			"state,stateReason,closedAt",
+			"state,stateReason,closedAt,comments",
 		]),
 	);
 	if (!isObject(raw)) throw new Error(`gh issue view ${n} printed no object`);
+	const comments = Array.isArray(raw.comments) ? raw.comments : [];
 	return {
 		state: String(raw.state).toLowerCase() === "closed" ? "closed" : "open",
 		reason: closeReasonOf(String(raw.stateReason)),
 		closedAt: typeof raw.closedAt === "string" ? raw.closedAt : null,
+		notAClass: comments.some(
+			(c) => isObject(c) && isNotAClass(String(c.body ?? "")),
+		),
 	};
 }
 

@@ -476,4 +476,32 @@ describe("the findings log's close events (#8129)", () => {
 		expect(run(DECISION).status).toBe(0);
 		expect(closes()).toEqual([]);
 	});
+
+	it("records a close for the subsystem only when the comment says not a class (#8166)", () => {
+		setUp({
+			body: "**Subsystem:** `shell-parse`\n\n- **Fingerprint:** `scripts/lib/shell-parse.js a defect`\n",
+		});
+		const r = run(
+			[...DECISION, "--reason", "not planned"],
+			"**Not a class:** the members share only a glob.\n\n**Bound:** read the ticket.\n",
+		);
+		expect(r.status).toBe(0);
+		expect(closes()).toMatchObject([
+			{ subsystem: "shell-parse", ticket: 534, reason: "not-planned" },
+		]);
+		expect(closes()).toHaveLength(1);
+	});
+
+	it("refuses a not-a-class line on a ticket with no subsystem line (#8166)", () => {
+		setUp({
+			body: "- **Fingerprint:** `scripts/lib/shell-parse.js a defect`\n",
+		});
+		const r = run(
+			[...DECISION, "--reason", "not planned"],
+			"**Not a class:** nothing shared.\n\n**Bound:** read the ticket.\n",
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("is no class ticket");
+		expect(closes()).toEqual([]);
+	});
 });

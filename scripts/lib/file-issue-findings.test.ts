@@ -81,14 +81,15 @@ const close = (
 	ticket: number,
 	reason: CloseReason,
 	daysAgo: number,
+	{ notAClass = false } = {},
 ) =>
 	findings.store.transact(NOW, (_events, append) => {
-		for (const e of closeEventsOf(
-			body,
+		for (const e of closeEventsOf(body, {
 			ticket,
 			reason,
-			new Date(NOW - daysAgo * DAY).toISOString(),
-		))
+			time: new Date(NOW - daysAgo * DAY).toISOString(),
+			notAClass,
+		}))
 			append(e);
 	});
 
@@ -131,6 +132,11 @@ describe("logging a finding", () => {
 		expect(r.stdout).toContain(
 			"Promoted: #561 — promoted `scripts/lib/shell-parse.js read-cwd defect` on sighting 3.",
 		);
+	});
+
+	it("names a guard file as its own subsystem, by its stem (#8166)", () => {
+		const r = log([GUARD, "-", "wording"]);
+		expect(r.stdout).toContain("subsystem `branch-publish`.");
 	});
 
 	it("names a file under no subsystem pattern as its own subsystem, by its stem", () => {
@@ -516,6 +522,13 @@ describe("cluster promotion", () => {
 		const r = log([SHELL, "f", "defect"]);
 		expect(r.stdout).toContain("sighting 1 in 28 days");
 		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("keeps each member's count when the class ticket closes as not a class (#8166)", () => {
+		for (const c of five) log([SHELL, c, "defect"], { daysAgo: 5 });
+		close(readBodySeen(), NEW, "not-planned", 4, { notAClass: true });
+		const r = log([SHELL, "a", "defect"]);
+		expect(r.stdout).toContain("sighting 2 in 28 days");
 	});
 
 	it("releases the subsystem's fingerprints when the class ticket closes", () => {
