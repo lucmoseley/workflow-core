@@ -208,7 +208,7 @@ describe("the daily filing run", () => {
 		expect(code).toBe(0);
 		expect(stderr).toContain("FAILED OPEN: ");
 		expect(stderr).toContain("gh auth login");
-		expect(stderr).toContain("the next day's reading retries");
+		expect(stderr).toContain("the next reading, a day or more on, retries");
 		expect(readGuardErrorsLog(config)).toContain("report-heresy-sweep-due");
 		expect(readCreates()).toEqual([]);
 	});

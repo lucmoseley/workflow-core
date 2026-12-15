@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubGhScript } from "./lib/gh-stub.ts";
+import { readGhLog, stubGhScript } from "./lib/gh-stub.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { minute } from "./lib/log-reading.js";
@@ -740,8 +740,7 @@ describe("filing the reading (#1104)", () => {
 	let gh: Record<string, string>;
 	const filedRecord = () =>
 		path.join(roots["workflow-core"], MARKERS_REL, FILED);
-	const ghCalls = () =>
-		fs.existsSync(argvLog) ? fs.readFileSync(argvLog, "utf8") : "";
+	const ghCalls = () => readGhLog(argvLog);
 
 	const stubGh = (opts: { failing?: boolean } = {}) => {
 		argvLog = path.join(home, "gh-argv.log");
