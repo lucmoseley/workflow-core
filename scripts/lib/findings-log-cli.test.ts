@@ -44,6 +44,7 @@ function setUp(
 	seed: LogEvent[] = [],
 	issues: Record<number, Issue> = {},
 	vet: CliPorts["vet"] = buildPassedVet,
+	listFails = false,
 ) {
 	const findings = memoryFindingsStore(seed);
 	const calls: string[][] = [];
@@ -64,6 +65,10 @@ function setUp(
 			if (verb === "close") return "";
 			const issue = issues[Number(n)];
 			if (verb === "view" && issue) return JSON.stringify(issue);
+			if (verb === "list" && !listFails)
+				return JSON.stringify(
+					Object.entries(issues).map(([k, v]) => ({ number: Number(k), ...v })),
+				);
 			throw new Error(`gh: no fake for ${args.join(" ")}`);
 		},
 	};
@@ -249,6 +254,82 @@ describe("findings-log.mts digest, past a refused promotion (#8146)", () => {
 		expect(out.stdout).toContain("fails a check a filed ticket meets");
 		expect(out.stdout).toContain("Promoted: #900");
 		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
+	});
+});
+
+describe("findings-log.mts digest, past an expired promotion intent (#8149)", () => {
+	const intentAt = new Date(NOW - 31 * 60_000).toISOString();
+	const intent: LogEvent = {
+		type: "promoting",
+		on: "fingerprint",
+		fingerprint: PRINT,
+		token: "killed-session",
+		time: intentAt,
+	};
+	const sightings = [buildSighting(1), buildSighting(2), buildSighting(3)];
+
+	it("records the ticket the intent already made and creates none", () => {
+		const { run, calls, events } = setUp([...sightings, intent], {
+			77: {
+				state: "OPEN",
+				createdAt: new Date(NOW - 30 * 60_000).toISOString(),
+				body: `Seen 3.\n\n## Sightings\n\n**Fingerprint:** \`${PRINT}\`\n`,
+			},
+		});
+		const out = run("digest");
+		expect(out.code).toBe(0);
+		expect(calls.filter((c) => c[1] === "create")).toHaveLength(0);
+		expect(events).toContainEqual(
+			expect.objectContaining({
+				type: "promoted",
+				kind: "instance",
+				fingerprint: PRINT,
+				ticket: 77,
+			}),
+		);
+		expect(out.stdout).toContain("#77");
+		expect(run("digest").stdout).toMatch(
+			/Promotions found missing and made now:\n- none/,
+		);
+		expect(calls.filter((c) => c[1] === "create")).toHaveLength(0);
+	});
+
+	it("creates the ticket where the tracker holds none since the intent, settling the intent", () => {
+		const { run, calls, events } = setUp([...sightings, intent], {
+			60: {
+				state: "OPEN",
+				createdAt: daysAgo(2),
+				body: `**Fingerprint:** \`${PRINT}\`\n`,
+			},
+			61: {
+				state: "OPEN",
+				createdAt: new Date(NOW - 10 * 60_000).toISOString(),
+				body: `**Fingerprint:** \`${PRINT.replace("read-cwd", "heredoc")}\`\n`,
+			},
+		});
+		run("digest");
+		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
+		expect(events).toContainEqual(
+			expect.objectContaining({ type: "abandoned", token: "killed-session" }),
+		);
+		expect(events).toContainEqual(
+			expect.objectContaining({ type: "promoted", ticket: 900 }),
+		);
+	});
+
+	it("creates nothing where the tracker cannot be read", () => {
+		const { run, calls, events } = setUp(
+			[...sightings, intent],
+			{},
+			buildPassedVet,
+			true,
+		);
+		const out = run("digest");
+		expect(calls.filter((c) => c[1] === "create")).toHaveLength(0);
+		expect(out.stdout).toContain("not created");
+		expect(events).not.toContainEqual(
+			expect.objectContaining({ type: "abandoned", token: "killed-session" }),
+		);
 	});
 });
 
