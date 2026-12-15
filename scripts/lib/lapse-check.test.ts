@@ -2,13 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
 	buildMorningLine,
 	buildRow,
-	type Candidate,
 	type ClosedIssue,
 	type Cut,
 	filterCandidates,
 	mergeVerdicts,
+	newestRow,
 	parseCuts,
-	parseRow,
 	type Verdict,
 	windowOf,
 } from "./lapse-check.mts";
@@ -45,6 +44,7 @@ const buildVerdict = (
 	outsideVisible: false,
 	...over,
 });
+type Candidate = ReturnType<typeof filterCandidates>[number];
 const buildCand = (number: number, causedBy: string[] = []): Candidate => ({
 	number,
 	title: `t${number}`,
@@ -211,7 +211,7 @@ describe("the weekly row and its put-back readings", () => {
 
 describe("a row read back from the dataset", () => {
 	it("refuses a row of the wrong shape, naming the field", () => {
-		expect(() => parseRow({ date: 1 }, "rows")).toThrow(
+		expect(() => newestRow([{ date: 1 }], "rows")).toThrow(
 			"field date is not a string",
 		);
 	});
@@ -227,7 +227,7 @@ describe("a row read back from the dataset", () => {
 			shadow: new Map(),
 		});
 		expect(() =>
-			parseRow({ ...row, readings: [{ kind: "later", act: "" }] }, "rows"),
+			newestRow([{ ...row, readings: [{ kind: "later", act: "" }] }], "rows"),
 		).toThrow("reading kind later is unknown");
 	});
 });
@@ -252,7 +252,8 @@ describe("the morning review's escapes line", () => {
 	});
 
 	it("gives the rate against baseline and budget, the founder-reaching count, and a stale row's age", () => {
-		expect(buildMorningLine(parseRow(row, "row"), NOW + 9 * DAY)).toBe(
+		expect(newestRow([JSON.parse(JSON.stringify(row))], "row")).toEqual(row);
+		expect(buildMorningLine(row, NOW + 9 * DAY)).toBe(
 			"0.33 escapes per 100 closed tickets over the 28 days to 2026-12-15 (1 in 300), against the 1.3 baseline and the 4.3 budget; 1 reached you. The weekly row is 9 days old.",
 		);
 	});

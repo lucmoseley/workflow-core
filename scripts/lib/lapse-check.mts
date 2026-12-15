@@ -3,9 +3,9 @@ import { isObject, objectOrThrow, objectsOrThrow } from "./json-shape.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 
 // measured, #7947: 35 escapes in 2,750 closes, 15 Nov–15 Dec 2026
-export const BASELINE_PER_100 = 1.3;
+const BASELINE_PER_100 = 1.3;
 // ruled, #7947 Q1
-export const BUDGET_PER_100 = 3;
+const BUDGET_PER_100 = 3;
 // ruled, #7947 Q1
 export const WINDOW_DAYS = 28;
 // guess, #7952
@@ -37,7 +37,7 @@ export interface ClosedIssue {
 	closedAt: string;
 	comments: string[];
 }
-export interface Candidate {
+interface Candidate {
 	number: number;
 	title: string;
 	closedAt: string;
@@ -57,7 +57,7 @@ export interface Cut {
 	predictedPer100: number;
 	restoredAt: string | null;
 }
-export interface EscapedDefect {
+interface EscapedDefect {
 	issue: number;
 	causedBy: string[];
 	cuts: string[];
@@ -65,12 +65,12 @@ export interface EscapedDefect {
 	outsideVisible: boolean;
 }
 const READING_KINDS = ["over-budget", "severe", "rescore"] as const;
-export interface Reading {
+interface Reading {
 	kind: (typeof READING_KINDS)[number];
 	cut: string | null;
 	act: string;
 }
-export interface Row {
+interface Row {
 	date: string;
 	window: { start: string; end: string };
 	closed: number;
@@ -232,7 +232,7 @@ const traceCuts = (causedBy: string[], shadow: Map<string, string[]>) =>
 
 const round = (n: number) => Math.round(n * 100) / 100;
 const perHundred = (n: number, of: number) => (of === 0 ? 0 : (n / of) * 100);
-export const ceilingOf = (row: Pick<Row, "baseline" | "budget">) =>
+const ceilingOf = (row: Pick<Row, "baseline" | "budget">) =>
 	round(row.baseline + row.budget);
 
 function judgeCut(
@@ -344,7 +344,7 @@ function readingKindOf(kind: string, what: string): Reading["kind"] {
 	return known;
 }
 
-export function parseRow(v: unknown, what: string): Row {
+function parseRow(v: unknown, what: string): Row {
 	const o = objectOrThrow(v, what, {
 		date: "string",
 		closed: "number",
