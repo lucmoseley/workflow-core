@@ -1574,7 +1574,7 @@ function runSnapshot(route, options) {
 /**
  * @param {{ tree: string, head: string }} pin
  * @param {RouteOptions} options
- * @param {{ inWait?: boolean }} [at]
+ * @param {import("./lib/run-prep.mts").InWait} [at]
  */
 const openPinned = ({ tree, head }, options, at = {}) =>
 	timedSnapshot(
@@ -1642,7 +1642,9 @@ function prepareInWait(options) {
 		dir: made.dir,
 		render,
 		teardown: heldTeardown(() => {
-			render.discard();
+			const finished = render.discard();
+			if (!taken)
+				for (const spend of finished) noteRender(spend, { inWait: true });
 			made.teardown();
 		}),
 		unused: () => !taken,

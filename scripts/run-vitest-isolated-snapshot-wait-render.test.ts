@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { VERIFIED_REF } from "./lib/landing-refs.js";
 import { gitIn } from "./lib/repo-tree-testkit.ts";
+import type { RenderSpend } from "./lib/run-prep.mts";
 import {
 	buildReaders,
 	dirtyCheckout,
@@ -24,7 +25,7 @@ type RenderResult = Awaited<
 >;
 
 const fakeWaitRender = (result: RenderResult) => {
-	const discard = vi.fn();
+	const discard = vi.fn((): RenderSpend[] => []);
 	const requests: { dir: string; home: string; session: string | null }[] = [];
 	const waitRender = (request: (typeof requests)[number]) => {
 		requests.push(request);

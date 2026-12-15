@@ -272,11 +272,22 @@ setInterval(() => {}, 1000);`);
 				{ dir: "/snap", home: "/home", session: null },
 				script,
 			);
-			render.discard();
+			expect(render.discard()).toEqual([]);
 			expect(await render.settle()).toEqual({
 				state: "failed",
 				why: "the render child exited without an answer",
 			});
+		});
+
+		it("hands back on discard the renders a child already finished (#7925)", async () => {
+			const render = startWaitRender(
+				{ dir: "/snap", home: "/home", session: null },
+				buildChildScript(
+					`say({ state: "rendered", err: "", rewrite: null, edges: { "a.js": ["a.test.ts"] }, renders: [{ ms: 800, derived: 0, tests: 4 }] });`,
+				),
+			);
+			await render.settle();
+			expect(render.discard()).toEqual([{ ms: 800, derived: 0, tests: 4 }]);
 		});
 	});
 });
