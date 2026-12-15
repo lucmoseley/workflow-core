@@ -104,6 +104,16 @@ describe("entryProgramsOf (#7479)", () => {
 		]);
 	});
 
+	it("steps over a flag's value to the program it runs (#8059)", () => {
+		expect(
+			entryProgramsOf([
+				{ argv: ["node", "--require", "./scripts/pre.js", "scripts/x.js"] },
+				{ argv: ["bash", "-o", "pipefail", "-c", "node scripts/y.js"] },
+				{ argv: ["dash", "-c", "node scripts/z.js"] },
+			]),
+		).toEqual(["scripts/x.js", "scripts/y.js", "scripts/z.js"]);
+	});
+
 	it("reads no program from inline code, an absolute path or a malformed payload", () => {
 		expect(
 			entryProgramsOf([
