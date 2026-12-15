@@ -9,6 +9,11 @@ import { rewriteSnapshotManifest } from "./manifest-freshen.js";
 import { readAvailableMb } from "./meminfo.js";
 import { noop } from "./noop.js";
 import { pidLock } from "./pid-lock.js";
+import {
+	type RenderCost,
+	takeRenderCost,
+	validRenderCost,
+} from "./run-prep.js";
 import { defaultQueueDir, readPeerClimbMb } from "./suite-queue.js";
 
 // guess, #7977
@@ -45,6 +50,7 @@ type RenderResult =
 			err: string;
 			rewrite: Rewrite | null;
 			edges: Edges;
+			cost?: RenderCost;
 	  }
 	| { state: "skipped"; why: string }
 	| { state: "failed"; why: string }
@@ -61,6 +67,7 @@ interface ChildSeams {
 		request: RenderRequest,
 		err: Writer,
 	) => { edges: Edges | null; rewrite: Rewrite | null };
+	renderCost?: () => RenderCost | null;
 	sleep?: (ms: number) => Promise<void>;
 	alive?: (pid: number) => boolean;
 }
@@ -84,6 +91,7 @@ export async function renderWhenFree(
 		availableMb = readAvailableMb,
 		climbMb = () => readPeerClimbMb(defaultQueueDir()),
 		render = renderInto,
+		renderCost = takeRenderCost,
 		sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 		alive = pidAlive,
 	}: ChildSeams,
@@ -104,7 +112,9 @@ export async function renderWhenFree(
 		say({ state: "rendering" });
 		const err: string[] = [];
 		try {
+			renderCost();
 			const done = render(request, { write: (s) => err.push(s) });
+			const cost = renderCost();
 			say(
 				done.edges
 					? {
@@ -112,6 +122,7 @@ export async function renderWhenFree(
 							err: err.join(""),
 							rewrite: done.rewrite,
 							edges: done.edges,
+							...(cost ? { cost } : {}),
 						}
 					: { state: "skipped", why: err.join("").trim() },
 			);
@@ -145,12 +156,14 @@ function parseLine(value: unknown): RenderResult | Phase | null {
 	const state = line?.state;
 	if (state === "locked-out" || state === "rendering") return state;
 	const edges = parseEdges(line?.edges);
+	const cost = validRenderCost(line?.cost);
 	if (state === "rendered" && edges)
 		return {
 			state,
 			err: String(line?.err ?? ""),
 			rewrite: parseRewrite(line?.rewrite),
 			edges,
+			...(cost ? { cost } : {}),
 		};
 	if (state === "skipped" || state === "failed")
 		return { state, why: String(line?.why ?? "") };

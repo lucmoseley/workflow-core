@@ -27,6 +27,7 @@ const { readTreeIds, isSameContent } = require("./content-ids.js");
  *   viaChanged?: boolean, touched?: boolean, resolvedFiles?: number,
  *   leftOut?: string[], boundedFrom?: number, touchedBase?: TouchedBase,
  *   wholeSlot?: boolean, full?: true,
+ *   prep?: import("./run-prep.js").RunPrep,
  *   fullCause?: "push-gate"|"coverage"|"empty-diff"|"sha-moved"|"rule-edit"|"other"|null,
  *   shard?: {index: number, count: number},
  *   failures?: {file: string, tests: string[]}[], errors?: number}} Scope

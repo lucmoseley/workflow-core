@@ -76,6 +76,30 @@ describe("the ledger beside the marker stores (#2824)", () => {
 		);
 	});
 
+	it("carries what the call spent before vitest started, and none of it where nothing was measured (#7925)", () => {
+		const prep = {
+			renderS: 1.234,
+			deriveCache: "partial",
+			rowsDerived: 7,
+			snapshotS: 0.5,
+		};
+		const scope = { modulesRun: 3, modulesTotal: 300, tests: 9, skipped: 0 };
+		expect(lineFor({ scope: { ...scope, prep } })).toMatchObject(prep);
+		expect(lineFor({ scope: { ...scope, prep } }, false)).toMatchObject(prep);
+		expect(
+			lineFor({ scope: { ...scope, prep: { renderInWait: true } } }),
+		).toMatchObject({ renderInWait: true });
+		const none = lineFor({ scope });
+		for (const field of [
+			"renderS",
+			"deriveCache",
+			"rowsDerived",
+			"renderInWait",
+			"snapshotS",
+		])
+			expect(none).not.toHaveProperty(field);
+	});
+
 	it("carries the tests a touched run left to the lander (#4967)", () => {
 		const scope = { touched: true, resolvedFiles: 2, modulesRun: 2 };
 		expect(

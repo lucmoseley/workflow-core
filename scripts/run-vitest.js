@@ -26,6 +26,7 @@ const {
 	readLaunch,
 } = require("./lib/suite-handoff.js");
 const { childProber, unprobedLine } = require("./lib/queue-prober.mts");
+const { noteRender, takePrep, timedSnapshot } = require("./lib/run-prep.js");
 const { markStart, START_MARK_ENV } = require("./lib/tree-drift.js");
 const {
 	WHOLE_SUITE_WORKERS,
@@ -429,6 +430,7 @@ function finishAllCached(looked, { root, launch, out, session, execFn }) {
 			admissible: plan?.admissible === true,
 			leftOut: plan?.leftOut ?? null,
 			boundedFrom: plan?.boundedFrom ?? null,
+			prep: takePrep(),
 		},
 		changedPaths: plan ? (plan.changed ?? []) : null,
 		base: readRunBase(launch, plan, root, execFn),
@@ -696,6 +698,7 @@ function runOnce(
 			argv: launch.argv ?? [],
 			leftOut: plan.leftOut ?? [],
 			touchedBase: launch.touchedBase ?? "merge-base",
+			prep: takePrep(),
 		});
 		return Promise.resolve(0);
 	}
@@ -756,7 +759,7 @@ function runOnce(
 			timingsFile,
 			redSummaryFile,
 			plan,
-			launch: weighed,
+			launch: { ...weighed, prep: takePrep() },
 			base: readRunBase(weighed, plan, root, expandOptions.execFn),
 			cached,
 			startMark: markStart(root),
@@ -1495,7 +1498,7 @@ function runIsolated(argv, options) {
 			`--isolated: ${String(theirs.length)} tracked file(s) are uncommitted and not attributable to this session — the frozen worktree carries HEAD's version of each, not theirs: ${namedList(theirs)}\n`,
 		);
 
-	const made = openWorktree(options);
+	const made = timedSnapshot(() => openWorktree(options));
 	if (made.error !== null) {
 		err.write(`--isolated: ${made.error}\n`);
 		return Promise.resolve(1);
@@ -1573,7 +1576,9 @@ function runSnapshot(route, options) {
  * @param {RouteOptions} options
  */
 const openPinned = ({ tree, head }, options) =>
-	openWorktree({ ...options, tree, head, owner: snapshotOwner(options) });
+	timedSnapshot(() =>
+		openWorktree({ ...options, tree, head, owner: snapshotOwner(options) }),
+	);
 
 /**
  * @param {RouteOptions} options
@@ -1594,6 +1599,7 @@ function takePrepared(options) {
 async function renderFirst(prepared, dir, root, options) {
 	const result = prepared ? await prepared.render.settle() : null;
 	if (result?.state === "rendered") {
+		if (result.cost) noteRender(result.cost, { inWait: true });
 		const err = options.err ?? process.stderr;
 		err.write(result.err);
 		if (result.rewrite && root !== dir)
@@ -1687,9 +1693,8 @@ const inSnapshot = (words, root) =>
  */
 function pinLaunch(route, options) {
 	if (route.tree !== "snapshot") return null;
-	const pin = buildSnapshot(
-		options.root ?? TREE_ROOT,
-		withSession(route, options),
+	const pin = timedSnapshot(() =>
+		buildSnapshot(options.root ?? TREE_ROOT, withSession(route, options)),
 	);
 	if (pin.error !== null)
 		(options.err ?? process.stderr).write(

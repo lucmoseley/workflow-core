@@ -60,6 +60,28 @@ describe("the in-wait render child (#7977)", () => {
 			expect(calls.released).toBe(1);
 		});
 
+		it("hands back what its own render cost, and nothing an earlier render in the process cost (#7925)", async () => {
+			const said: unknown[] = [];
+			const costs = [
+				{ ms: 9000, derived: 1, tests: 1 },
+				{ ms: 1500, derived: 2, tests: 10 },
+			];
+			await renderWhenFree(REQUEST, {
+				say: (line) => said.push(line),
+				lock: fakeLock(0).lock,
+				...roomy,
+				render: () => ({ edges: EDGES, rewrite: null }),
+				renderCost: () => costs.shift() ?? null,
+			});
+			expect(said.at(-1)).toEqual({
+				state: "rendered",
+				err: "",
+				rewrite: null,
+				edges: EDGES,
+				cost: { ms: 1500, derived: 2, tests: 10 },
+			});
+		});
+
 		it("renders at the floor, MemAvailable less the gate's climb", async () => {
 			const said: unknown[] = [];
 			await renderWhenFree(REQUEST, {
@@ -190,6 +212,29 @@ setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: 
 				state: "rendered",
 				err: "/snap",
 				rewrite: { given: null, text: "t" },
+				edges: EDGES,
+			});
+		});
+
+		it("takes the child's render cost, and none it cannot read (#7925)", async () => {
+			const settled = (cost: string) =>
+				startWaitRender(
+					{ dir: "/snap", home: "/home", session: null },
+					buildChildScript(
+						`say({ state: "rendered", err: "", rewrite: null, edges: { "a.js": ["a.test.ts"] }, cost: ${cost} });`,
+					),
+				).settle();
+			expect(await settled("{ ms: 1500, derived: 2, tests: 10 }")).toEqual({
+				state: "rendered",
+				err: "",
+				rewrite: null,
+				edges: EDGES,
+				cost: { ms: 1500, derived: 2, tests: 10 },
+			});
+			expect(await settled('{ ms: "fast", derived: 2, tests: 10 }')).toEqual({
+				state: "rendered",
+				err: "",
+				rewrite: null,
 				edges: EDGES,
 			});
 		});

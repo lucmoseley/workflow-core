@@ -12,6 +12,7 @@ import {
 	runSeeing,
 } from "./lib/run-vitest-snapshot-testkit.ts";
 import { isolateEach, qdir, worktreeOf } from "./lib/run-vitest-testkit.ts";
+import { readLaunch } from "./lib/suite-handoff.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
 import type { startWaitRender } from "./lib/wait-render.mts";
@@ -81,6 +82,34 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 		expect(out).toContain(BROUGHT_UP);
 		expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toBe(IN_WAIT);
 		expect(fs.existsSync(worktreeOf(dir, 7977))).toBe(false);
+	});
+
+	it("hands vitest the child's render cost and the snapshot's time for the run's ledger row (#7925)", async () => {
+		const dir = buildStaleManifestCheckout();
+		const { waitRender } = fakeWaitRender({
+			state: "rendered",
+			err: "",
+			rewrite: { given: "stale\n", text: IN_WAIT },
+			edges: freshening.renderEdges(),
+			cost: { ms: 2500, derived: 3, tests: 10 },
+		});
+		const { code, seen } = await runSeeing(dir, ["--queue", "--changed"], {
+			pid: 7925,
+			sessionId: "mine",
+			snapshotOwner: null,
+			queueDir: qdir(),
+			...freshening,
+			waitRender,
+		});
+		expect(code).toBe(0);
+		const { prep } = readLaunch(seen.env);
+		expect(prep).toMatchObject({
+			renderS: 2.5,
+			deriveCache: "partial",
+			rowsDerived: 3,
+			renderInWait: true,
+		});
+		expect(prep?.snapshotS).toBeGreaterThan(0);
 	});
 
 	it("renders after the slot opens, as without it, where the child rendered nothing", async () => {

@@ -5,6 +5,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
 import { carrying } from "./proc-fake.ts";
 import {
+	buildLaunchScope,
 	fillRunReport,
 	launchEnv,
 	readCarriedWeight,
@@ -30,6 +31,13 @@ const LAUNCH = {
 	touchedBase: "head" as const,
 	changedPaths: ["lib/a.js", "docs/b.md"],
 	base: "b".repeat(40),
+	prep: {
+		renderS: 2.5,
+		deriveCache: "miss" as const,
+		rowsDerived: 40,
+		renderInWait: true as const,
+		snapshotS: 0.75,
+	},
 };
 
 const ABSENT = {
@@ -48,6 +56,7 @@ const ABSENT = {
 	touchedBase: null,
 	changedPaths: null,
 	base: null,
+	prep: null,
 };
 
 const readRaw = (fields: Record<string, unknown>) =>
@@ -98,6 +107,8 @@ describe("the launch record", () => {
 		["changedPaths", ["lib/a.js", null]],
 		["base", 42],
 		["base", "   "],
+		["prep", "fast"],
+		["prep", { renderS: -1, deriveCache: "warm", rowsDerived: 1.5 }],
 	])(
 		"reads a forged %s (%j) as absent and leaves the rest standing",
 		(field, value) => {
@@ -107,6 +118,22 @@ describe("the launch record", () => {
 			});
 		},
 	);
+
+	it("keeps the measured part of a half-forged prep (#7925)", () => {
+		expect(
+			readRaw({ prep: { renderS: "2", deriveCache: "hit", snapshotS: 1 } })
+				.prep,
+		).toEqual({ deriveCache: "hit", snapshotS: 1 });
+	});
+
+	it("puts the prep on the run's scope, and none where nothing was measured (#7925)", () => {
+		expect(buildLaunchScope(readLaunch(launchEnv(LAUNCH))).prep).toEqual(
+			LAUNCH.prep,
+		);
+		expect(buildLaunchScope(readLaunch(launchEnv({})))).not.toHaveProperty(
+			"prep",
+		);
+	});
 
 	it("trims the base", () => {
 		expect(readRaw({ base: " abc123\n" }).base).toBe("abc123");

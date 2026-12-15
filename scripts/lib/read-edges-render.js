@@ -1,3 +1,4 @@
+const { performance } = require("node:perf_hooks");
 const { openDeriveCache } = require("./read-edges-cache.js");
 const {
 	buildManifest,
@@ -10,6 +11,7 @@ const { lexedSoFar } = require("./strip-comments.js");
 const { GIT_TIMEOUT_MS, gitOutcome } = require("./git.js");
 const { GIT_MODE } = require("./git-mode.js");
 const { scriptPath } = require("./script-path.js");
+const { noteRender } = require("./run-prep.js");
 
 const { OUT } = require("./read-edges-out.mts");
 
@@ -120,6 +122,7 @@ function render(
 		say = (line) => process.stderr.write(`${OUT}: ${line}\n`),
 	} = {},
 ) {
+	const renderFrom = performance.now();
 	const lexedBefore = lexedSoFar();
 	const tree = readWorkingTree(root);
 	for (const p of leaveOut) tree.tracked.delete(p);
@@ -152,6 +155,11 @@ function render(
 	const read = new Set(contents.keys());
 	let readChars = 0;
 	for (const text of contents.values()) readChars += text.length;
+	noteRender({
+		ms: performance.now() - renderFrom,
+		derived: derived.length,
+		tests,
+	});
 	return {
 		text: buildManifestText(edges),
 		edges,
