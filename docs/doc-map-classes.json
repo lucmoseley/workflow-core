@@ -490,6 +490,36 @@
 		"route": "Vendored",
 		"consumes": null
 	},
+	".claude/skills/machinery-rescore/SKILL.md": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": [
+			{
+				"kind": "path",
+				"ref": "scripts/rescore-machinery.mts",
+				"gloss": "§3 and §5: the judge it runs"
+			},
+			{
+				"kind": "path",
+				"ref": "docs/data/machinery-units.json",
+				"gloss": "§1: the registry it updates"
+			},
+			{
+				"kind": "path",
+				"ref": "scripts/report-machinery-rescore-due.mts",
+				"gloss": "the reporter that files its due issue"
+			},
+			{
+				"kind": "issue",
+				"ref": "8065",
+				"gloss": "the spec it shipped under"
+			}
+		],
+		"reader": "agent"
+	},
 	".claude/skills/manual-sync/SKILL.md": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",
@@ -1948,7 +1978,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "One JSON line per weekly lapse check, oldest first (#8064, ruled at #7952): the 4-week window, closed tickets, filter candidates and their verdicts, escapes per 100, founder-reaching count, each escape's traced cuts and the put-back readings. The morning review reads the newest line; the next run carries its verdicts forward.",
+		"role": "One JSON line per weekly lapse check, oldest first (#8064, ruled at #7952): the 4-week window, closed tickets, filter candidates and their verdicts, escapes per 100 against the baseline and budget the newest seed or quarter line of `docs/data/machinery-rescore.jsonl` sets, founder-reaching count, each escape's traced cuts and the put-back readings. The morning review reads the newest line; the next run carries its verdicts forward.",
 		"route": "`node scripts/measure-lapse-check.mts --classified <file> --write`, run by retro-sweep §6c and committed with its run line",
 		"consumes": null
 	},
@@ -1966,6 +1996,22 @@
 			}
 		],
 		"reader": "agent"
+	},
+	"docs/data/machinery-rescore.jsonl": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "One JSON line per machinery re-score, oldest first (#8065, ruled at #7948): a seed line, then a quarter line per quarterly run with the re-set lapse baseline and loss budget and each unit's verdict and route, and a unit line per one-unit re-score. measure-lapse-check.mts reads its newest seed or quarter line for the baseline and budget; the due reporter reads its seed line's date.",
+		"route": "`node scripts/rescore-machinery.mts --write --issue <n>`, run by machinery-rescore §5 and committed in that session",
+		"consumes": null
+	},
+	"docs/data/machinery-units.json": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The machinery units the quarterly re-score judges (#8065), one object each: id, name, the ticket that scored it, scoring, stated seconds per ticket and true catches per 100 tickets, severity, the binding rulings it enforces, its ruled verdict, the open ticket it is pending on, and a new unit's review date and success test. Seeded from #7955's cut list.",
+		"route": "machinery-rescore §1 adds units, clears pending, sets a landed cut's verdict and drops a unit removed at sunset",
+		"consumes": null
 	},
 	"docs/data/outcome-signatures.jsonl": {
 		"section": "Evidence & data",

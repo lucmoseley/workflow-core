@@ -3,10 +3,6 @@ import { SHA_SHAPE } from "./git.js";
 import { isObject, objectOrThrow, objectsOrThrow } from "./json-shape.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 
-// measured, #7947: 35 escapes in 2,750 closes, 15 Nov–15 Dec 2026
-const BASELINE_PER_100 = 1.3;
-// ruled, #7947 Q1
-const BUDGET_PER_100 = 3;
 // ruled, #7947 Q1
 export const WINDOW_DAYS = 28;
 // guess, #7952
@@ -73,7 +69,7 @@ interface Reading {
 	cut: string | null;
 	act: string;
 }
-interface Row {
+export interface Row {
 	date: string;
 	window: { start: string; end: string };
 	closed: number;
@@ -87,6 +83,7 @@ interface Row {
 	readings: Reading[];
 	verdicts: Record<string, Verdict>;
 }
+export type Limits = Pick<Row, "baseline" | "budget">;
 export interface Window {
 	start: string;
 	end: string;
@@ -233,10 +230,9 @@ const traceCuts = (causedBy: string[], shadow: Map<string, string[]>) =>
 		)
 		.map(([id]) => id);
 
-const round = (n: number) => Math.round(n * 100) / 100;
+export const round = (n: number) => Math.round(n * 100) / 100;
 const perHundred = (n: number, of: number) => (of === 0 ? 0 : (n / of) * 100);
-const ceilingOf = (row: Pick<Row, "baseline" | "budget">) =>
-	round(row.baseline + row.budget);
+export const ceilingOf = (row: Limits) => round(row.baseline + row.budget);
 
 function judgeCut(
 	cut: Cut,
@@ -274,15 +270,13 @@ function judgeReadings(
 	escapes: EscapedDefect[],
 	closedAts: string[],
 	cuts: Cut[],
+	limits: Limits,
 ): Reading[] {
 	const active = cuts
 		.filter((c) => c.restoredAt === null)
 		.sort((a, b) => Date.parse(b.cutAt) - Date.parse(a.cutAt));
 	const rate = perHundred(escapes.length, closedAts.length);
-	const ceiling = ceilingOf({
-		baseline: BASELINE_PER_100,
-		budget: BUDGET_PER_100,
-	});
+	const ceiling = ceilingOf(limits);
 	const [latest] = active;
 	const over: Reading[] =
 		rate <= ceiling
@@ -308,6 +302,7 @@ export function buildRow(input: {
 	verdicts: Record<string, Verdict>;
 	cuts: Cut[];
 	shadow: Map<string, string[]>;
+	limits: Limits;
 }): Row {
 	const escapes = input.candidates.flatMap((c): EscapedDefect[] => {
 		const v = input.verdicts[String(c.number)];
@@ -332,10 +327,10 @@ export function buildRow(input: {
 		escapes: escapes.length,
 		founderReaching: escapes.filter((e) => e.founderReaching).length,
 		per100: closed === 0 ? null : round(perHundred(escapes.length, closed)),
-		baseline: BASELINE_PER_100,
-		budget: BUDGET_PER_100,
+		baseline: input.limits.baseline,
+		budget: input.limits.budget,
 		escapeList: escapes,
-		readings: judgeReadings(escapes, input.closedAts, input.cuts),
+		readings: judgeReadings(escapes, input.closedAts, input.cuts, input.limits),
 		verdicts: input.verdicts,
 	};
 }
@@ -347,7 +342,7 @@ function readingKindOf(kind: string, what: string): Reading["kind"] {
 	return known;
 }
 
-function parseRow(v: unknown, what: string): Row {
+export function parseRow(v: unknown, what: string): Row {
 	const o = objectOrThrow(v, what, {
 		date: "string",
 		closed: "number",

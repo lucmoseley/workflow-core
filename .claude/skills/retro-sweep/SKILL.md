@@ -353,7 +353,7 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
    ```
 
    A re-score reading files `Re-score <cut> by the verdict rule (#7947): <reading>`
-   the same way, with `--label takes:wayfinder`.
+   the same way; its session runs the `machinery-rescore` skill's one-unit form.
 
 ## 7. Run record
 
