@@ -761,6 +761,7 @@ async function probe(args, ports) {
 
 module.exports = {
 	INTENT_ISSUES,
+	isUserPrompt,
 	PROBE_EXIT,
 	PROBE_USAGE,
 	TAKEOVER_USAGE,

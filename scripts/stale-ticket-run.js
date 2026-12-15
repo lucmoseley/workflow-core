@@ -24,7 +24,7 @@ const {
 const { gateRefsOf } = require("./lib/issue-gate.js");
 const { refKey } = require("./lib/issue-ref.mts");
 const { readLinksMany } = require("./lib/link-batch.js");
-const { ORIGIN_LABELS, originLabel } = require("./lib/issue-origin.js");
+const { originLabel } = require("./lib/issue-origin.js");
 const { readParkMarkers } = require("./lib/parked.js");
 const { findPin, isCoreHost } = require("./lib/plugin-state.js");
 const { dataOrNull, readJson } = require("./lib/file-read.js");
@@ -42,10 +42,10 @@ const { scriptPath } = require("./lib/script-path.js");
 const plan = require("./lib/stale-run-plan.js");
 const record = require("./lib/stale-run-record.js");
 const { DAY_MS } = record;
+const { ensureOriginLabel, readTracker } = require("./lib/repo-tracker.js");
 const { fileOrRefresh, refresh } = require("./lib/tracking-issue.js");
 const { WATCH_CLOSED_LABEL } = require("./lib/watch-label.js");
 const { loops } = require("./lib/wait-graph.js");
-const { readConfig, resolveKey } = require("./lib/workflow-core-config.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE = `usage: node ${scriptPath("stale-ticket-run.js")} [--dry-run]`;
@@ -120,20 +120,6 @@ const findingsOf = (script, envelope) =>
 				: [];
 		},
 	);
-
-/** @param {string} root @returns {{tracker: string|null, fault: string|null}} */
-function readTracker(root) {
-	try {
-		const fault = readConfig({ root, quiet: true }).faults[0];
-		if (fault) return { tracker: null, fault: fault.text };
-		const tracker = resolveKey("tracker", { root });
-		return typeof tracker === "string" && tracker
-			? { tracker, fault: null }
-			: { tracker: null, fault: "no tracker resolves" };
-	} catch (e) {
-		return { tracker: null, fault: caught(e).message };
-	}
-}
 
 /** @param {string|null|undefined} url @returns {{repo: string, number: number}|null} */
 function parentOf(url) {
@@ -670,31 +656,13 @@ function applyAct(a) {
 
 const ORIGIN = originLabel("stale-run");
 
-/** @param {string} repo */
-function ensureOriginLabel(repo) {
-	const label = ORIGIN_LABELS.find((l) => l.name === ORIGIN);
-	if (!label) throw new Error(`${ORIGIN} is not in the origin label plan`);
-	gh([
-		"label",
-		"create",
-		label.name,
-		"--repo",
-		repo,
-		"--color",
-		label.color,
-		"--description",
-		label.description,
-		"--force",
-	]);
-}
-
 /**
  * @param {Set<string>} labelled
  * @param {{title: string, body: string, repo: string}} f
  */
 function file(labelled, { title, body, repo }) {
 	if (!labelled.has(repo)) {
-		ensureOriginLabel(repo);
+		ensureOriginLabel("stale-run", repo);
 		labelled.add(repo);
 	}
 	return fileOrRefresh({

@@ -340,8 +340,9 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
    node scripts/measure-lapse-check.mts --classified "$R/lapse-verdicts.json" --write > "$R/lapse-row.txt"
    ```
 
-   Exit 1 names a cut's shadow log it could not read: its escapes are
-   untraced, so say so in the close. Exit 3 measured nothing and wrote no
+   An `untraced` reading names a cut whose escapes it could not trace,
+   and exit 1 means that log is present but will not read: say either in
+   the close. Exit 3 measured nothing and wrote no
    row: name the unread input in the close.
 3. **Act on each reading** it prints, each a delegated decision recorded on
    the run's issue with `scripts/record-delegated-decision.js`, then filed
