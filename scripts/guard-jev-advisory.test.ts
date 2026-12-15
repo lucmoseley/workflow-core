@@ -1128,6 +1128,8 @@ describe("the fix-or-file question (#5833)", () => {
 		const out = JSON.parse(res.stdout);
 		expect(out.hookSpecificOutput.hookEventName).toBe("Stop");
 		expect(toldBy(res)).toContain("rule:fix-or-file");
+		expect(toldBy(res)).toContain("--severe reached|fails-open|red-main");
+		expect(toldBy(res)).toContain("--fingerprint-file/-check/-kind");
 		expect(out).not.toHaveProperty("systemMessage");
 		expect(readLogLines()[0].fixOrFileTold).toBe(true);
 	});
