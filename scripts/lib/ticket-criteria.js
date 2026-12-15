@@ -40,6 +40,7 @@ function taskItems(md) {
 		items.push({
 			ticked: requiredGroup(m, 1, TASK_ITEM).toLowerCase() === "x",
 			waived: Boolean(w?.[1]?.trim()),
+			note: w ? text.slice(w.index) : "",
 			text,
 		});
 	}
