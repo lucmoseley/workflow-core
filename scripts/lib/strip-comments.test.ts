@@ -97,6 +97,15 @@ describe("scanJs", () => {
 			scanJs(source).textSpans.map(([start, end]) => source.slice(start, end)),
 		).toEqual(["`t${", '"s"', "}u${", "`v`", "}`", "// z"]);
 	});
+
+	it("reads a leading #! line as a comment, and #! anywhere else as code (#7887)", () => {
+		const source = "#!node/x\nconst a = b /c/ 2;\n#!/e/";
+		const comments = (s: string) =>
+			scanJs(s).comments.map(([start, end]) => s.slice(start, end));
+		expect(comments(source)).toEqual(["#!node/x"]);
+		expect(inertText(source)).toEqual(["#!node/x", "/e/"]);
+		expect(comments(` ${source}`)).toEqual([]);
+	});
 });
 
 describe("scanJs regex or division (#7665)", () => {
