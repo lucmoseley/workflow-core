@@ -46,8 +46,7 @@ itself, so the brief bars that as it bars reading the answers.
 ## A plain-agent run — blind to the repo's frame as well
 
 A **plain** run does the job the repo's method or plan does, with none of
-the repo: the baseline that method or plan must beat (`docs/practice/llm-evaluation.md`
-§Plain baseline). A subagent, or a child started inside the checkout, loads the
+the repo (`docs/practice/llm-evaluation.md` §Plain baseline). A subagent, or a child started inside the checkout, loads the
 repo's `CLAUDE.md` and project settings, which carry its method; the user's
 global notes and settings can repeat it too. So start the child from an empty
 directory outside every repo, with no settings source and no hooks:
@@ -59,9 +58,7 @@ cd "$(mktemp -d)" && claude -p --setting-sources "" \
   > <absolute path>/.claude/tmp/plain-<name>-<session id's first 8>.json
 ```
 
-Run it through Bash in the background. The child loads no `CLAUDE.md`,
-memory file, git snapshot or hook, and has no file or shell tool to read the
-repo with, yet still runs on the plan's login. Its answer is the JSON's
+Run it through Bash in the background. Its answer is the JSON's
 `result`; its token cost is
 `jq '[.modelUsage[] | .inputTokens + .outputTokens + .cacheReadInputTokens + .cacheCreationInputTokens] | add'`.
 `--bare` is no substitute: it reads only an API key, never the plan's login.
