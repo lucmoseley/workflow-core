@@ -50,6 +50,8 @@ const KILL_AFTER_MS = 5000;
 
 const NOT_STATED = "NOT-STATED";
 
+const RUNS_BY_DUE = "DUE";
+
 const RELEASE_ANCESTRY = "RELEASE-ANCESTRY";
 
 const TRACKER_RUNS = "TRACKER-RUNS";
@@ -904,6 +906,7 @@ const buildNoVerdictRefusal = (command, reading) =>
 module.exports = {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
+	RUNS_BY_DUE,
 	PRINTING_FIX,
 	REPAIR_STATES,
 	SHAPE_STATES,
