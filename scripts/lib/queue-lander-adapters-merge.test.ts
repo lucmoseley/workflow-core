@@ -110,7 +110,7 @@ describe("merging a batch", () => {
 		for (let ran = 0; ran < gates; ran++) expect(ranAtBeat).toContain(ran);
 	});
 
-	it("runs the batch gate set where the Actions run repeats the rest, the tested set where the local tester repeats the suite, and every gate where neither does (#4545, #5308)", () => {
+	it("runs the batch gate set where the Actions run repeats the rest, the tested set where the local tester repeats the suite, and every gate, asked for by name, where neither does (#4545, #5308, #8106)", () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		const members = [
 			{ name: "a", sha: commitWithoutCheckout("a", seed), pushedAt: 1 },
@@ -123,6 +123,6 @@ describe("merging a batch", () => {
 		queueGit(work, { suiteRepeats: true }).mergeMembers(seed, members);
 		expect(calls().at(-1)).toBe("pre-commit --gates=tested");
 		queueGit(work).mergeMembers(seed, members);
-		expect(calls().at(-1)).toBe("pre-commit");
+		expect(calls().at(-1)).toBe("pre-commit --gates=all");
 	});
 });

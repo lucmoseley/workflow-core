@@ -16,6 +16,7 @@ const SITE_IDENTITY = ["severity", "tag", "file", "match"];
  * @property {string} id
  * @property {string} script
  * @property {import("./precommit-dispatch.js").Lander} lander
+ * @property {true} [perCommit]
  * @property {string[]} args
  * @property {import("./precommit-dispatch.js").Arm} arm
  * @property {"gate" | "warn"} policy
@@ -42,6 +43,7 @@ const GATES = [
 		id: "main-checkout-commit",
 		script: "scripts/check-main-checkout-commit.js",
 		lander: "every",
+		perCommit: true,
 		args: [],
 		arm: { always: true },
 		policy: "gate",
@@ -84,6 +86,7 @@ const GATES = [
 		id: "review-hold",
 		script: "scripts/review-hold-gate.js",
 		lander: "batch",
+		perCommit: true,
 		args: [],
 		arm: { always: true },
 		policy: "gate",

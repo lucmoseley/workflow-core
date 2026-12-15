@@ -163,7 +163,7 @@ function hookCall(staged: Record<string, string>, opts: HookOpts) {
 			"-ec",
 			`${HOOK_BOUND_LIB}\n${LINE}`,
 			"pre-commit",
-			...(opts.args ?? []),
+			...(opts.args ?? ["--gates=all"]),
 		],
 		options: {
 			cwd: root,

@@ -14,18 +14,25 @@ const { catchSignals } = require("./lib/hook-entry.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 
+const USAGE = `usage: node ${scriptPath("precommit-dispatch.js")} [--gates=commit|range|all|merge|batch|tested]`;
+
 /** @returns {Promise<number>} */
 async function main() {
 	const interrupted = catchSignals();
 	const parsed = parseOrCode(process.argv.slice(2), {
-		usage: `node ${scriptPath("precommit-dispatch.js")} [--gates=merge|--gates=batch|--gates=tested]`,
+		usage: USAGE,
 		flags: { "--gates": "value" },
 	});
 	if (typeof parsed === "number") return parsed;
+	const gates = gateSetOf(flagValue(parsed.flags, "--gates"));
+	if (gates === null) {
+		writeFd(2, `--gates names no gate set\n\n${USAGE}\n`);
+		return 2;
+	}
 	const cwd = process.cwd();
 	return dispatch({
 		rows: GATES,
-		gates: gateSetOf(flagValue(parsed.flags, "--gates")),
+		gates,
 		ports: {
 			staged: () => readStaged(cwd),
 			computed,

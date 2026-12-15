@@ -91,7 +91,7 @@ async function run(
 	rows: StubRow[],
 	opts: {
 		dir?: string;
-		gates?: "all" | "merge" | "batch";
+		gates?: "commit" | "range" | "all" | "merge" | "batch";
 		computed?: Record<string, string[] | Error>;
 		signalIn?: string;
 		stagedFails?: "git" | "signal";
@@ -424,12 +424,48 @@ describe("the lander sets (#4545)", () => {
 	});
 
 	it.each([
-		[undefined, "all"],
+		[undefined, "commit"],
+		["commit", "commit"],
+		["range", "range"],
+		["all", "all"],
+		["tested", "all"],
 		["merge", "merge"],
 		["batch", "batch"],
-		["other", "all"],
+		["other", null],
 	] as const)("reads --gates=%s as the %s set", (value, set) => {
 		expect(gateSetOf(value)).toBe(set);
+	});
+});
+
+describe("the commit and range sets (#8106)", () => {
+	const rows = [
+		buildRow("every-commit", { lander: "every", perCommit: true }),
+		buildRow("every", { lander: "every" }),
+		buildRow("merge", { lander: "merge" }),
+		buildRow("batch-commit", { lander: "batch", perCommit: true }),
+		buildRow("batch", { lander: "batch" }),
+		buildRow("none", { lander: "none" }),
+		buildRow("unlanded"),
+	].map((r) => (r.id === "unlanded" ? { ...r, lander: undefined } : r));
+
+	it.each([
+		["commit", ["every-commit", "batch-commit"]],
+		["range", ["every", "merge", "batch", "none", "unlanded"]],
+		[
+			"all",
+			["every-commit", "every", "merge", "batch-commit", "batch", "none", "unlanded"],
+		],
+		["merge", ["every-commit", "every", "merge", "unlanded"]],
+		["batch", ["every-commit", "every", "batch-commit", "batch", "unlanded"]],
+	] as const)("--gates=%s runs %j", async (gates, expected) => {
+		expect((await run(rows, { gates })).ran).toEqual(expected);
+	});
+
+	it("marks main-checkout-commit and review-hold per commit, and no other row", () => {
+		expect(GATES.filter((g) => g.perCommit).map((g) => g.id)).toEqual([
+			"main-checkout-commit",
+			"review-hold",
+		]);
 	});
 });
 

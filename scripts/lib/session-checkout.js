@@ -21,9 +21,15 @@ const {
 	GIT_TIMEOUT_MS,
 	gitCommonDirOrThrow,
 	gitOrNull,
+	scrubbedGitEnv,
 	spawnGitSync,
 } = require("./git.js");
 const { gitTopLevel } = require("./host-root.js");
+const {
+	createIsolated,
+	removeIsolated,
+	sweepIsolated,
+} = require("./isolated-worktree.js");
 const { relativeUnder } = require("./is-under.mts");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
@@ -307,7 +313,7 @@ function queueRefOrRefuse(dir, root) {
 /**
  * @param {string} cwd
  * @param {Review | null} [review]
- * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, lander: string | null }}
+ * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, rangeMs: number | null, lander: string | null }}
  */
 function land(cwd, review = null) {
 	const dir = gitTopLevel(cwd, GIT_TIMEOUT_MS);
@@ -326,10 +332,12 @@ function land(cwd, review = null) {
 			head: git(["rev-parse", "HEAD"], dir),
 			merged: false,
 			pushed: false,
+			rangeMs: null,
 			lander: null,
 		};
 	const merged = review !== null || !isAncestor(VERIFIED_REF, "HEAD", dir);
 	if (merged) mergeMain(dir, review);
+	const rangeMs = runRange(dir);
 	const head = git(["rev-parse", "HEAD"], dir);
 	const push = pushQueueRef(dir, queue);
 	if (!push.ok && MOVED.test(push.output)) {
@@ -352,8 +360,67 @@ function land(cwd, review = null) {
 		head,
 		merged,
 		pushed: true,
+		rangeMs,
 		lander: startLanderFor(root, dir),
 	};
+}
+
+const RANGE_REFUSED =
+	"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again";
+
+/**
+ * #8106
+ * @param {string} dir
+ * @returns {number | null}
+ */
+function runRange(dir) {
+	const base = git(["merge-base", "HEAD", VERIFIED_REF], dir);
+	const tree = git(["rev-parse", "HEAD^{tree}"], dir);
+	sweepIsolated(dir, {});
+	const made = createIsolated(dir, { head: base, tree });
+	if (made.dir === null)
+		throw new CheckoutError(
+			`the range run could not build its worktree (${made.error.trim()}), so ${RANGE_REFUSED}`,
+		);
+	try {
+		const hook = path.resolve(
+			made.dir,
+			git(["rev-parse", "--git-path", "hooks/pre-commit"], made.dir),
+		);
+		try {
+			fs.accessSync(hook, fs.constants.X_OK);
+		} catch {
+			writeFd(
+				2,
+				`session checkout: no executable ${hook}, so the range run judged nothing, as a commit here judges nothing\n`,
+			);
+			return null;
+		}
+		writeFd(
+			2,
+			`session checkout: the range run — every content gate over ${short(base)}..HEAD, in ${made.dir}\n`,
+		);
+		const began = performance.now();
+		const r = spawnRaw(hook, ["--gates=range"], {
+			cwd: made.dir,
+			env: { ...scrubbedGitEnv(process.env), CLAUDE_PROJECT_DIR: made.dir },
+			stdio: ["ignore", "pipe", "pipe"],
+			timeout: NO_TIMEOUT,
+		});
+		const output = `${r.stdout}${r.stderr}`;
+		if (output) writeFd(2, output);
+		if (r.error || r.status === null)
+			throw new CheckoutError(
+				`the range run's hook ${hook} did not run to a verdict (${r.error?.message ?? `killed by ${r.signal}`}), so ${RANGE_REFUSED}`,
+			);
+		if (r.status !== 0)
+			throw new CheckoutError(
+				`the range run refused this ticket's merged tree (exit ${r.status}), its output above — ${RANGE_REFUSED}`,
+			);
+		return performance.now() - began;
+	} finally {
+		removeIsolated(dir, made.dir, {});
+	}
 }
 
 /**

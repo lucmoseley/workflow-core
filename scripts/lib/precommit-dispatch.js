@@ -3,7 +3,7 @@ const { checkRouteSetName, inRouteSet } = require("./commit-route.js");
 const { armed } = require("./precommit-arm.js");
 
 /**
- * @typedef {"all" | "merge" | "batch"} GateSet
+ * @typedef {"commit" | "range" | "all" | "merge" | "batch"} GateSet
  * @typedef {"every" | "merge" | "batch" | "none"} Lander
  * @typedef {{ status: string, path: string }} StagedEntry
  * @typedef {{ always: true }
@@ -49,12 +49,22 @@ const stoppedLine = (hook, noun) =>
 	`${hook}: a signal stopped the run; no ${noun} ran after it.\n`;
 
 /** @type {Record<Lander, GateSet[]>} */
-const SETS = {
+const LANDER_SETS = {
 	every: ["all", "merge", "batch"],
 	merge: ["all", "merge"],
 	batch: ["all", "batch"],
 	none: ["all"],
 };
+
+/**
+ * @param {Row} row
+ * @param {GateSet} gates
+ */
+function inGateSet(row, gates) {
+	if (gates === "commit") return row.perCommit === true;
+	if (gates === "range") return row.perCommit !== true;
+	return !row.lander || LANDER_SETS[row.lander].includes(gates);
+}
 
 /** @typedef {{ hook: string, noun: string }} Voice */
 
@@ -131,9 +141,7 @@ async function dispatch({ rows, gates, ports, voice = PRE_COMMIT }) {
 	for (const { when } of rows)
 		for (const name of [...(when?.routes ?? []), ...(when?.unlessRoutes ?? [])])
 			checkRouteSetName(name);
-	const inSet = rows.filter(
-		(row) => !row.lander || SETS[row.lander].includes(gates),
-	);
+	const inSet = rows.filter((row) => inGateSet(row, gates));
 	if (!inSet.some(armsOnPaths)) return runRows(inSet, [], ports, voice);
 	const read = await readStagedOrRefuse(ports, voice);
 	return "exit" in read ? read.exit : runRows(inSet, read.staged, ports, voice);
@@ -283,11 +291,19 @@ async function runRow(row, ports, voice) {
 
 /**
  * @param {string | undefined} value
- * @returns {GateSet}
+ * @returns {GateSet | null}
  */
 function gateSetOf(value) {
-	if (value === "merge" || value === "batch") return value;
-	return "all";
+	if (value === undefined) return "commit";
+	if (value === "all" || value === "tested") return "all";
+	if (
+		value === "commit" ||
+		value === "range" ||
+		value === "merge" ||
+		value === "batch"
+	)
+		return value;
+	return null;
 }
 
 module.exports = {

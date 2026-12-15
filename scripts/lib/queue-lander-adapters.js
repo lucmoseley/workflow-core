@@ -990,7 +990,7 @@ function runHook(hook, set, { dir, limitMs, graceMs }) {
 			String(limitMs),
 			String(graceMs),
 			hook,
-			...(gates === "" ? [] : [`--gates=${set}`]),
+			`--gates=${set}`,
 		];
 		spawnOrThrow(process.execPath, argv, {
 			cwd: dir,

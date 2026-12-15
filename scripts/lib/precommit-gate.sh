@@ -239,6 +239,10 @@ staged_gate() {
   fi
 }
 
+commit_set() { [ "${wfc_gates:-all}" = commit ]; }
+
+range_set() { [ "${wfc_gates:-all}" = range ]; }
+
 lander_batch() { [ "${wfc_gates:-all}" = batch ]; }
 
 lander_tested() { [ "${wfc_gates:-all}" = tested ]; }

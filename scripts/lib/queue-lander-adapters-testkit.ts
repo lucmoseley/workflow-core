@@ -24,7 +24,7 @@ const runHookUnbudgeted = (
 ) => {
 	const config = fs.mkdtempSync(path.join(os.tmpdir(), "lander-gates-config-"));
 	try {
-		execFileSync(hook, set === "all" ? [] : [`--gates=${set}`], {
+		execFileSync(hook, [`--gates=${set}`], {
 			cwd: dir,
 			encoding: "utf8",
 			env: { ...process.env, CLAUDE_CONFIG_DIR: config },
@@ -47,7 +47,7 @@ export const stubGatedGit = (options: Parameters<typeof queueGit>[1] = {}) =>
 	});
 
 export const onBatchPass = (body: string) =>
-	`case "$*" in --gates=*) ;; *) ${body} ;; esac\n`;
+	`case "$*" in --gates=all | "") ${body} ;; esac\n`;
 
 export const PAIR_GUARD = "scripts/guard-pair.sh";
 export const buildMember = (name: string, sha: string) => ({

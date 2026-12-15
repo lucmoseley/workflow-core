@@ -164,7 +164,8 @@ export function commitOverSequencer(
 	});
 }
 
-export const LOCAL_GATE_OPEN = "if [ -f .husky/pre-commit.local ]; then";
+export const LOCAL_GATE_OPEN =
+	"if ! commit_set && [ -f .husky/pre-commit.local ]; then";
 
 export function cutLocalGateBlock(hook: string = HOOK): string {
 	const lines = hook.split("\n");
