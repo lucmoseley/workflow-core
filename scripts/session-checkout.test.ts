@@ -1085,6 +1085,23 @@ it("refuses to land a worktree with uncommitted changes, naming them, and pushes
 	expect(queueTip()).toBe("");
 });
 
+it("refuses to land a worktree on a spike/* branch, naming it, and neither merges nor pushes (#7893)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	git(dir, "checkout", "-q", "-b", "spike/data");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	landOnOrigin({ "theirs.txt": "t" });
+	const before = git(dir, "rev-parse", "HEAD");
+	const r = run(dir, "land");
+
+	expect(r.status).toBe(1);
+	expect(r.stderr).toContain(
+		"spike/data is a spike branch, which is never merged, so it is never landed — push it with `git push origin spike/data` instead",
+	);
+	expect(git(dir, "rev-parse", "HEAD")).toBe(before);
+	expect(queueTip()).toBe("");
+});
+
 it("lands the index a merge's gate restaged, as `git commit` on that merge would, without refusing it, where a gate that refuses still leaves the merge in progress (#6422)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
