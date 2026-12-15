@@ -1328,10 +1328,10 @@ const FAULT_KINDS = {
 		refusal: (quoted) =>
 			`${quoted}, whose date for a waived acceptance check is more than ${BOUND_DAYS} days out`,
 		detail: ({ late: l }) =>
-			` (it names ${l.date}; the latest is ${l.latest}, unless the basis cites a longer wait's founder round, \`#<n> Q<k>\`)`,
+			` (it names ${l.date}; the latest is ${l.latest}, unless the basis cites the round that set a longer wait, \`#<n> Q<k>\`)`,
 		warn: (f) => ({
 			says: `date for a waived acceptance check more than ${BOUND_DAYS} days out — ${quotedFault(f)}`,
-			fix: `bring the date within ${BOUND_DAYS} days, or cite the founder question round that set the longer wait in the basis`,
+			fix: `bring the date within ${BOUND_DAYS} days, or cite in the basis the round that set the longer wait, \`#<n> Q<k>\``,
 		}),
 	},
 	"early-lapse": {

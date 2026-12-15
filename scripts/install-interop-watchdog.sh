@@ -23,16 +23,20 @@ win_user="$(/mnt/c/Windows/System32/whoami.exe | tr -d '\r')"
 win_sid="$("$PS" -NoProfile -Command \
   '[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value' | tr -d '\r')"
 win_profile="$("$PS" -NoProfile -Command '$env:USERPROFILE' | tr -d '\r')"
+win_localdata="$("$PS" -NoProfile -Command '$env:LOCALAPPDATA' | tr -d '\r')"
+[[ -n "$win_localdata" ]] || {
+  echo "error: Windows reports no LOCALAPPDATA, so there is nowhere for the keep-alive's logs." >&2
+  exit 1
+}
 
 install_win="${win_profile}\\wsl-interop-watchdog"
-install_wsl="$("$PS" -NoProfile -Command '$env:USERPROFILE' | tr -d '\r' |
-  sed -e 's|\\|/|g' -e 's|^\([A-Za-z]\):|/mnt/\L\1|')/wsl-interop-watchdog"
+install_wsl="$(wslpath -u "$win_profile")/wsl-interop-watchdog"
 
 echo "Windows user : $win_user"
 echo "Install dir  : $install_win"
 
 mkdir -p "$install_wsl"
-cp "$SRC_DIR/watchdog.ps1" "$SRC_DIR/launcher.vbs" "$SRC_DIR/compact-disk.ps1" "$install_wsl/"
+cp "$SRC_DIR/watchdog.ps1" "$SRC_DIR/launcher.vbs" "$SRC_DIR/keepalive.vbs" "$SRC_DIR/compact-disk.ps1" "$install_wsl/"
 
 tmp_xml="$(mktemp)"
 trap 'rm -f "$tmp_xml"' EXIT
@@ -99,11 +103,42 @@ grep -qE '^[[:space:]]*guiApplications[[:space:]]*=[[:space:]]*false' "$wslconfi
   echo "error: $wslconfig lacks guiApplications=false; WSLg crash-loops under '$BOOT_TASK' (docs/environment.md section 1)." >&2
   exit 1
 }
-boot_task() {
-  "$PS" -NoProfile -Command "\$t = Get-ScheduledTask -TaskName '$BOOT_TASK' -ErrorAction SilentlyContinue; if (\$t) { \$t.Principal.LogonType.ToString() + '|' + \$t.Principal.RunLevel + '|' + \$t.Actions[0].Execute + ' ' + \$t.Actions[0].Arguments + '|' + \$t.Triggers[0].CimClass.CimClassName }; exit 0" | tr -d '\r'
+task_signature() {
+  "$PS" -NoProfile -Command "\$t = Get-ScheduledTask -TaskName '$1' -ErrorAction SilentlyContinue; if (\$t) { \$t.Principal.LogonType.ToString() + '|' + \$t.Principal.RunLevel + '|' + \$t.Actions[0].Execute + ' ' + \$t.Actions[0].Arguments + '|' + \$t.Triggers[0].CimClass.CimClassName + '|' + \$t.Triggers[0].Repetition.Interval }; exit 0" | tr -d '\r'
 }
-ensure_elevated "Registering '$BOOT_TASK'" boot_task "S4U|Limited|$WSL_EXE --exec /bin/true|MSFT_TaskBootTrigger" \
+boot_task() { task_signature "$BOOT_TASK"; }
+ensure_elevated "Registering '$BOOT_TASK'" boot_task "S4U|Limited|$WSL_EXE --exec /bin/true|MSFT_TaskBootTrigger|" \
   "\$a = New-ScheduledTaskAction -Execute '$WSL_EXE' -Argument '--exec /bin/true'; \$p = New-ScheduledTaskPrincipal -UserId '$win_sid' -LogonType S4U -RunLevel Limited; \$s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden; Register-ScheduledTask -TaskName '$BOOT_TASK' -Description 'Starts WSL at Windows boot, before any sign-in, with no stored password (workflow-core#7487).' -Action \$a -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal \$p -Settings \$s -Force"
+
+KEEPALIVE_TASK='WSL Keep-Alive'
+keepalive_args="\"${install_win}\\keepalive.vbs\" \"${win_localdata}\""
+# guess, #8033: reused from the logon task's interval
+TICK_MIN=2
+keepalive_task() {
+  printf '%s|%s' "$(task_signature "$KEEPALIVE_TASK")" \
+    "$("$PS" -NoProfile -Command '(Get-WinEvent -ListLog Microsoft-Windows-TaskScheduler/Operational).IsEnabled' | tr -d '\r')"
+}
+status_file="$(wslpath -u "$win_localdata")/wsl-keepalive-task.txt"
+status_mtime() { stat -c %Y "$status_file" 2>/dev/null || echo 0; }
+mtime_before="$(status_mtime)"
+ensure_elevated "Registering '$KEEPALIVE_TASK' and turning on the Task Scheduler history log" keepalive_task "S4U|Limited|wscript.exe $keepalive_args|MSFT_TaskTimeTrigger|PT${TICK_MIN}M|True" \
+  "\$a = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument '$keepalive_args'; \$p = New-ScheduledTaskPrincipal -UserId '$win_sid' -LogonType S4U -RunLevel Limited; \$r = New-ScheduledTaskTrigger -Once -At '2026-01-01' -RepetitionInterval (New-TimeSpan -Minutes $TICK_MIN); \$s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes $TICK_MIN) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden; Register-ScheduledTask -TaskName '$KEEPALIVE_TASK' -Description 'Boots WSL when it is down and takes a pending update restart inside the daytime window, every $TICK_MIN minutes, before any sign-in, with no stored password (workflow-core#8033).' -Action \$a -Trigger \$r -Principal \$p -Settings \$s -Force; wevtutil.exe sl Microsoft-Windows-TaskScheduler/Operational /e:true; Start-ScheduledTask -TaskName '$KEEPALIVE_TASK'"
+
+# guess, #8033: one tick, and 30 s for wscript and WMI to finish it
+status_wait_s=$((TICK_MIN * 60 + 30))
+waited_s=0
+until (($(status_mtime) > mtime_before || waited_s > status_wait_s)); do
+  sleep 2
+  waited_s=$((waited_s + 2))
+done
+status=""
+(($(status_mtime) > mtime_before)) && status="$(tr -d '\r' <"$status_file")"
+[[ "$status" =~ SeShutdownPrivilege\ present\ vmmemWSL\ [1-9] ]] || {
+  echo "error: '$KEEPALIVE_TASK' wrote '${status:-nothing in $status_wait_s s}' to $status_file; it needs SeShutdownPrivilege present and vmmemWSL 1 or more to keep WSL up and take the restart window (#8033)." >&2
+  echo "The task stays registered; to stop it, run elevated: schtasks.exe /Change /TN \"$KEEPALIVE_TASK\" /Disable" >&2
+  exit 1
+}
+echo "Keep-alive   : $status"
 
 node_bin="$(command -v node)"
 unit_path=""
@@ -160,8 +195,10 @@ Installed. It checks every 2 minutes and stays silent unless a wedge is found.
   Activity log : %LOCALAPPDATA%\\wsl-interop-watchdog.log  (only written on a detection)
   Compaction   : %LOCALAPPDATA%\\wsl-compact.log; check with: node $repo/scripts/check-wsl-disk.js
   Restarts     : %LOCALAPPDATA%\\wsl-restart-window.log  (a pending update restart, taken 11:00-14:00)
+  Keep-alive   : %LOCALAPPDATA%\\wsl-keepalive.log  (a WSL start); wsl-keepalive-task.txt (the last tick)
   Remove with  : schtasks.exe /Delete /TN "$TASK_NAME" /F
                  schtasks.exe /Delete /TN "$COMPACT_TASK" /F
                  schtasks.exe /Delete /TN "$BOOT_TASK" /F  (elevated)
+                 schtasks.exe /Delete /TN "$KEEPALIVE_TASK" /F  (elevated)
                  systemctl --user disable --now wsl-disk-compaction.timer
 EOF
