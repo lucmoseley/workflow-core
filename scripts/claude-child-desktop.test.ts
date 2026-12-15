@@ -106,7 +106,7 @@ describe("desktop", () => {
 
 	it("tells the child one helper call per Bash call, on one line, and that a permission denial is no helper refusal (#7892)", () => {
 		expect(desktopStandingLines("helper.mts", false)).toMatch(
-			/refused_helper[\s\S]*one helper call per Bash call[\s\S]*on one line[\s\S]*--value-file[\s\S]*permission denial is not a helper refusal: rerun/,
+			/refused_helper[\s\S]*one helper call per Bash call[\s\S]*on one line, with no shell variable, `;`, `&&` or pipe[\s\S]*--value-file[\s\S]*permission denial is not a helper refusal: rerun/,
 		);
 	});
 
