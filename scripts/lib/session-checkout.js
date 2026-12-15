@@ -248,8 +248,8 @@ function mergeMain(dir, review, run) {
 	run.row.conflict = conflicted !== "";
 	throw new CheckoutError(
 		conflicted
-			? `merging ${named} conflicts in ${conflicted.split("\n").join(", ")} — resolve them and \`git commit\` (it runs the pre-commit gates), or \`git merge --abort\`, then land again`
-			: `the merge of ${named} was refused, its output above — fix the finding and \`git commit\` (it runs the same gates), or \`git merge --abort\`, then land again`,
+			? `merging ${named} conflicts in ${conflicted.split("\n").join(", ")} — resolve them and \`git commit\` (it runs the per-commit gates), or \`git merge --abort\`, then land again`
+			: `the merge of ${named} was refused, its output above — fix the finding and \`git commit\` (it runs the per-commit gates), or \`git merge --abort\`, then land again`,
 	);
 }
 
