@@ -57,6 +57,7 @@ interface Issue {
 	parent?: number;
 	subIssues?: { number: number; state: "OPEN" | "CLOSED"; url?: string }[];
 	createdAt?: string;
+	state?: "OPEN" | "CLOSED";
 }
 
 interface Gh {
@@ -71,6 +72,7 @@ interface Gh {
 }
 
 const DEFAULT_ISSUE: Required<Omit<Issue, "parent">> = {
+	state: "OPEN",
 	title: "An issue carrying no card-id prefix at all",
 	comments: ["a resolution comment with no disposition line"],
 	body: "",
@@ -119,6 +121,7 @@ const ghPort = (setup: Gh) => (args: string[]) => {
 		},
 		url: `${ISSUES_URL}${args[2]}`,
 		createdAt: issue.createdAt,
+		state: issue.state,
 	};
 	return ghFake(answering(JSON.stringify(payload)))(args);
 };
@@ -863,6 +866,53 @@ describe("the acceptance criteria it reads", () => {
 				issue: { body: unmetBody },
 			}),
 		).toBe("allow");
+	});
+});
+
+describe("the follow-up a waived criterion is handed to (#8028)", () => {
+	const buildWaiving = (followup: Issue): Gh => ({
+		issues: {
+			"12": {
+				comments: ["Done.\n**Outstanding:** none."],
+				body: "## Acceptance criteria\n\n- [x] built\n- [ ] the calibration run **waived:** moved to #365, 0 rows yet\n",
+			},
+			"365": followup,
+		},
+	});
+
+	it("denies a close whose open follow-up carries no Waived check line naming it", () => {
+		const reason = readDenyReason("gh issue close 12", buildWaiving({}));
+		expect(reason).toContain(
+			"This close waives an acceptance check to a follow-up that does not say so: gh issue close 12\n\n#12 waives acceptance criteria to open follow-ups that carry no `**Waived check:**` line naming #12:\n  - #365 ← the calibration run\n",
+		);
+		expect(calls).toContain("issue view 365 --json state,body");
+	});
+
+	it("allows it once the follow-up names the closing issue, or is closed", () => {
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildWaiving({
+					body: "**Waived check:** the calibration run — from #12\n",
+				}),
+			),
+		).toBe("allow");
+		expect(
+			verdict("gh issue close 12", buildWaiving({ state: "CLOSED" })),
+		).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
+	it("records an unread follow-up and allows the close", () => {
+		const setup = buildWaiving({});
+		const gh = (args: string[]) => {
+			if (args[2] === "365") throw new Error("HTTP 502: Bad Gateway");
+			return ghPort(setup)(args);
+		};
+		expect(verdict("gh issue close 12", setup, { gh })).toBe("allow");
+		expect(faults).toEqual([
+			"Waived check line on #12 unchecked: could not read #365 (HTTP 502: Bad Gateway)",
+		]);
 	});
 });
 
