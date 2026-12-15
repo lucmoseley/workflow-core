@@ -176,6 +176,19 @@ describe("rereadPaid", () => {
 		});
 	});
 
+	it("reads his answer to a round shown again in the turn that pays it", () => {
+		const { read } = run([buildPaid()], {
+			transcript: buildTranscript(
+				assistant(ROUND, BEFORE),
+				user("Present all questions you want me to answer", AFTER),
+				assistant(ROUND, "2026-12-15T11:59:00.000Z"),
+			),
+		});
+		expect(read[0]).toMatchObject({
+			read: { answer: "Present all questions you want me to answer" },
+		});
+	});
+
 	it("reads an ask the transcript cannot answer on the issue its payment names", () => {
 		const { read } = run([buildPaid({ issue: 7 })]);
 		expect(read[0]?.outcome).toBe("missed");
@@ -234,6 +247,8 @@ describe("rereadPaid", () => {
 		});
 		expect(read.map((r) => r.outcome)).toEqual(["covered", "holds"]);
 		expect(run([buildPaid(), late]).read[0]?.outcome).not.toBe("covered");
+		const other = buildPaid({ source: URL, session: "s2" });
+		expect(run([buildPaid(), other]).read[0]?.outcome).not.toBe("covered");
 	});
 
 	it("judges one answer once, however many payments lead to it", () => {
