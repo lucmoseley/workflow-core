@@ -79,6 +79,7 @@ const { citedLimitRefusal } = require("./cited-limits.mts");
 const {
 	checkRulingsFiling,
 	buildBodyWithNoneLine,
+	buildBodyWithRulingsLine,
 } = require("./rulings-filing.mts");
 const { STATEMENT_HINT } = require("./rulings-paths.mts");
 
@@ -545,11 +546,21 @@ function vetQuietly(ports, repo, draft) {
  */
 function buildPromotionVet(ports, repo, checked = null) {
 	return (draft) => {
-		if (draft.author === null || draft.author !== checked) {
-			const { refusal, said } = vetQuietly(ports, repo, draft);
-			if (refusal) return { refusal: said, addendum: "" };
+		const authored = draft.author !== null;
+		const ruled = authored
+			? draft
+			: {
+					...draft,
+					body: buildBodyWithRulingsLine(draft.body, ports.readRulings()),
+				};
+		if (!authored || draft.author !== checked) {
+			const { refusal, said } = vetQuietly(ports, repo, ruled);
+			if (refusal) return { refusal: said };
 		}
-		return { refusal: null, addendum: similarAddendum(ports, repo, draft) };
+		return {
+			refusal: null,
+			body: ruled.body + similarAddendum(ports, repo, ruled),
+		};
 	};
 }
 

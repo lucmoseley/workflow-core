@@ -372,7 +372,7 @@ Both sit at the end of this message, between ${QUESTION_OPEN} and ${QUESTION_CLO
 His answer earns a ruling where it settles one of these:
 - His own words stating a rule, goal, limit or preference meant to hold beyond the one task in hand. These bind fully.
 - A pick of an option the agent did not recommend (the recommendation is the option the "➡️" line names), or a pick he adds his own words to. These count as his own words.
-- A plain yes to the recommended option, where the option settles a house decision: a goal, limit or preference of the project's own, not a small implementation choice. This is the weaker kind: he often says yes to a confident recommendation without examining it, so only the goal, limit or preference it settles binds, never its means or values.
+- A plain yes to the recommended option, where the option settles a house decision: a goal, limit or preference of the project's own, not a small implementation choice. This is the weaker kind: only the goal, limit or preference it settles binds, never its means or values.
 
 His answer earns no ruling where it is any of these: a question back; a request for more analysis or more options; "not ready", "pause" or a deferral; handing the choice to the agent ("you decide", "make your own call"); a plain yes to a small choice; a yes confirming rulings the round says the register already records (such as "Confirm R123-4 as written?"), which records nothing new, though his own words added beyond the confirmation still count; a fact he reports with no rule in it; or no answer to this question at all.
 
