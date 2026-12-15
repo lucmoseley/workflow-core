@@ -163,7 +163,7 @@ describe("a session the self-plugin did not load", () => {
 describe("a session whose marker writer timed out at start (#7880)", () => {
 	const writerCommand = "self-plugin/../scripts/write-self-plugin-marker.sh";
 
-	const cancelled = (attachment: object = {}) =>
+	const writerAttachmentLine = (attachment: object = {}) =>
 		JSON.stringify({
 			type: "attachment",
 			attachment: {
@@ -194,7 +194,7 @@ describe("a session whose marker writer timed out at start (#7880)", () => {
 				"{torn write-self-plugin-marker.sh",
 				'{"attachment":"write-self-plugin-marker.sh"}',
 				"5",
-				cancelled(),
+				writerAttachmentLine(),
 			),
 		);
 		expect(r.status).toBe(2);
@@ -209,12 +209,15 @@ describe("a session whose marker writer timed out at start (#7880)", () => {
 	});
 
 	it.each([
-		["another hook was cancelled", cancelled({ command: "other-hook.sh" })],
+		[
+			"another hook was cancelled",
+			writerAttachmentLine({ command: "other-hook.sh" }),
+		],
 		[
 			"the writer was cancelled at another event",
-			cancelled({ hookEvent: "PreToolUse" }),
+			writerAttachmentLine({ hookEvent: "PreToolUse" }),
 		],
-		["the writer only ran", cancelled({ type: "hook_success" })],
+		["the writer only ran", writerAttachmentLine({ type: "hook_success" })],
 		["the writer's line is torn", "{write-self-plugin-marker.sh"],
 		[
 			"the writer's attachment is not an object",
@@ -239,7 +242,7 @@ describe("a session whose marker writer timed out at start (#7880)", () => {
 	it.skipIf(AS_ROOT)(
 		"keeps the did-not-load refusal where the transcript is unreadable",
 		() => {
-			const file = transcriptOf(cancelled());
+			const file = transcriptOf(writerAttachmentLine());
 			fs.chmodSync(file, 0o000);
 			expectRefused(withTranscript(file));
 		},
@@ -247,7 +250,7 @@ describe("a session whose marker writer timed out at start (#7880)", () => {
 
 	it("is allowed where the marker exists, whatever the transcript holds", () => {
 		startSession("startup");
-		expect(withTranscript(transcriptOf(cancelled())).status).toBe(0);
+		expect(withTranscript(transcriptOf(writerAttachmentLine())).status).toBe(0);
 	});
 });
 

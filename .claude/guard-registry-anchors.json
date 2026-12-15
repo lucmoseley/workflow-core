@@ -99,7 +99,7 @@
 	"scripts/review-hold-gate.js": "bd7c12184815ed93",
 	"scripts/run-pinned-guards.js": "d74581fdea4804da",
 	"scripts/run-vitest.js": "2d5daee144d78b96",
-	"scripts/self-plugin-canary.sh": "e8da87aa20fbb918",
+	"scripts/self-plugin-canary.sh": "5b57d51ca1a9d0bb",
 	"scripts/session-arbiter.js": "d441fe44adeef0e4",
 	"scripts/session-checkout.js": "ac15941bafa0337a",
 	"scripts/session-start-sweeps.sh": "428360336592938d",
