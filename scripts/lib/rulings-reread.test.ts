@@ -9,7 +9,6 @@ import {
 	parseHistory,
 	parseJudgeReply,
 	rereadPaid,
-	VERDICT_SCHEMA,
 } from "./rulings-reread.mts";
 
 const ROUND = [
@@ -93,10 +92,10 @@ const buildPorts = (seen: Seen, over: Partial<Ports> = {}): Ports => ({
 		buildComment(2, "Do (A), and always C."),
 	],
 	transcript: () => null,
-	judge: (prompt, schema) => {
+	judge: (prompt) => {
 		seen.prompts.push(prompt);
 		return parseJudgeReply(
-			reply(schema === VERDICT_SCHEMA ? MISSED : NOT_HELD),
+			reply(prompt.includes("<question>") ? MISSED : NOT_HELD),
 		);
 	},
 	file: (_row, _title, body) => {
@@ -122,8 +121,8 @@ function run(
 
 const judgeHolder =
 	(holder: object): Ports["judge"] =>
-	(_prompt, schema) =>
-		parseJudgeReply(reply(schema === VERDICT_SCHEMA ? MISSED : holder));
+	(prompt) =>
+		parseJudgeReply(reply(prompt.includes("<question>") ? MISSED : holder));
 
 const buildTranscript =
 	(...recs: string[]) =>

@@ -343,7 +343,7 @@ function resolveRound(
 		: { unresolved: "the source names neither a round comment nor an ask" };
 }
 
-export const VERDICT_SCHEMA = {
+const VERDICT_SCHEMA = {
 	type: "object",
 	additionalProperties: false,
 	required: ["verdict", "ruling", "reason"],
@@ -403,7 +403,7 @@ export const bindingRulings = (reg: Register): Binding[] =>
 		)
 		.map(({ id, statement }) => ({ id, statement }));
 
-export const HOLDER_SCHEMA = {
+const HOLDER_SCHEMA = {
 	type: "object",
 	additionalProperties: false,
 	required: ["entry", "reason"],
