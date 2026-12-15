@@ -747,4 +747,10 @@ describe("walkReach", () => {
 			"outside.js",
 		]);
 	});
+
+	it("throws on a short answer rather than reading it as an absent file (#8092)", () => {
+		expect(() =>
+			walkReachAll([["scripts/guard.js"]], () => [[]], { follow: ["require"] }),
+		).toThrow("no answer for scripts/guard.js at 0");
+	});
 });
