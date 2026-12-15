@@ -6,8 +6,10 @@ It FAILs when a rule in a `guard-registry` region carries no enforcement tag, or
 carries one that lies — an **Enforced** or **Advisory** naming a guard path
 that does not exist or is not wired, an **Unenforced** naming no owning issue.
 
-It refuses a land whose range expires an anchor its base held (the sweeps only
-warn): re-read each sentence it names against its guard, run the `--review`
+It refuses a land whose range expires an anchor its base held through the
+guard's own bytes, or through a library where the row holds one digest (the
+sweeps only warn); a library-only move of a two-digest row is LIBRARY-MOVED,
+which the queue lander re-anchors. For a refused row, re-read each sentence it names against its guard, run the `--review`
 line it prints, and commit `.claude/guard-registry-anchors.json`. The
 re-anchor may sit in any commit of the range, the last included, or come
 from `land --review`, which re-anchors inside the merge.

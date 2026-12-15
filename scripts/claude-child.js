@@ -5,7 +5,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { caught } = require("./lib/caught.js");
+const { caught, orFallback } = require("./lib/caught.js");
 const { now } = require("./lib/clock.js");
 const { noop } = require("./lib/noop.js");
 
@@ -53,9 +53,9 @@ const { claudeBin } = require("./lib/claude-bin.js");
 const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const { configDirs } = require("./lib/arbiter-store.js");
 const {
-	JUDGE_ARGS,
 	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,
+	judgeArgs,
 } = require("./lib/gate-judge-mode.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { realKey } = require("./lib/deref.js");
@@ -68,13 +68,14 @@ const { buildChildLaunch, readJobSeatKey } = require("./lib/overflow-key.js");
 const { spawnOutliving } = require("./lib/user-scope.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { envNumber } = require("./lib/env-number.mts");
+const { isObject } = require("./lib/json-shape.mts");
 
 const USAGE = [
 	`usage: node ${scriptPath("claude-child.js")} usage --config-dir <dir>`,
 	`       node ${scriptPath("claude-child.js")} chrome --config-dir <dir> --pages <1-6> --prompt-file <f> [--hand-over]`,
 	`       node ${scriptPath("claude-child.js")} chrome-close (--session <uuid> [--trap] | --sweep | --held)`,
 	`       node ${scriptPath("claude-child.js")} desktop --config-dir <dir> --screens <1-6> --prompt-file <f> [--browser-profile <dir>]`,
-	`       node ${scriptPath("claude-child.js")} judge --config-dir <dir> --timeout-ms <n> < prompt`,
+	`       node ${scriptPath("claude-child.js")} judge --config-dir <dir> --timeout-ms <n> --model <m> --schema <json> < prompt`,
 ].join("\n");
 
 // #1070 guess
@@ -191,6 +192,24 @@ function timeoutOrFail(given) {
 	if (typeof given !== "string" || !/^\d+$/.test(given) || ms < 1)
 		refuseUsage("--timeout-ms is a whole number of milliseconds, 1 or more.");
 	return ms;
+}
+
+/** @param {string | true | undefined} given */
+function modelOrFail(given) {
+	if (typeof given !== "string" || !given.trim())
+		refuseUsage("--model names the judge's model, such as haiku or sonnet.");
+	return /** @type {string} */ (given);
+}
+
+/** @param {string | true | undefined} given */
+function schemaOrFail(given) {
+	const schema =
+		typeof given === "string"
+			? orFallback(() => JSON.parse(given), null)
+			: null;
+	if (!isObject(schema))
+		refuseUsage("--schema is the judge's answer schema, a JSON object.");
+	return /** @type {object} */ (schema);
 }
 
 /**
@@ -793,7 +812,14 @@ async function main() {
 					"--held": "boolean",
 				},
 			},
-			judge: { usage: USAGE, flags: { "--timeout-ms": "value" } },
+			judge: {
+				usage: USAGE,
+				flags: {
+					"--timeout-ms": "value",
+					"--model": "value",
+					"--schema": "value",
+				},
+			},
 			desktop: {
 				usage: USAGE,
 				flags: {
@@ -823,7 +849,10 @@ async function main() {
 		loginNeed = null;
 		refusedExit = JUDGE_REFUSED_EXIT;
 		boundMs = timeoutOrFail(flags["--timeout-ms"]);
-		args = JUDGE_ARGS;
+		args = judgeArgs(
+			modelOrFail(flags["--model"]),
+			schemaOrFail(flags["--schema"]),
+		);
 		let cwd;
 		try {
 			cwd = emptyDir("gate-judge");

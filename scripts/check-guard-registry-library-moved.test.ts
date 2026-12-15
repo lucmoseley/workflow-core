@@ -301,6 +301,16 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		expect(sha).toMatch(/^[0-9a-f]{40}$/);
 	});
 
+	it("reports, without failing, a shadow row it cannot write", () => {
+		const { root, commit } = repo();
+		commit(LIBRARY);
+		const config = path.join(mint("config-"), "a-file");
+		fs.writeFileSync(config, "");
+		const r = touched(root, config);
+		expect(r.code).toBe(0);
+		expect(r.report).toContain("shadow row not written (");
+	});
+
 	it("records the own-moved guards of a mixed commit, owing the re-read for them", () => {
 		const { root, commit } = repo();
 		commit({ ...OWN, ...LIBRARY });

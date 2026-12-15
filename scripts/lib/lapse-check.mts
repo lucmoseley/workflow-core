@@ -63,7 +63,7 @@ interface EscapedDefect {
 	founderReaching: boolean;
 	outsideVisible: boolean;
 }
-const READING_KINDS = ["over-budget", "severe", "rescore"] as const;
+const READING_KINDS = ["over-budget", "severe", "rescore", "untraced"] as const;
 interface Reading {
 	kind: (typeof READING_KINDS)[number];
 	cut: string | null;
@@ -266,11 +266,21 @@ function judgeCut(
 	];
 }
 
+interface RowInput {
+	nowMs: number;
+	window: Window;
+	closedAts: string[];
+	candidates: Candidate[];
+	verdicts: Record<string, Verdict>;
+	cuts: Cut[];
+	shadow: Map<string, string[]>;
+	untraced: Map<string, string>;
+	limits: Limits;
+}
+
 function judgeReadings(
 	escapes: EscapedDefect[],
-	closedAts: string[],
-	cuts: Cut[],
-	limits: Limits,
+	{ closedAts, cuts, limits, untraced }: RowInput,
 ): Reading[] {
 	const active = cuts
 		.filter((c) => c.restoredAt === null)
@@ -291,19 +301,24 @@ function judgeReadings(
 								: `${round(rate)} per 100 is over the ${ceiling} budget: put back ${latest.id} (#${latest.ticket}) (R7947-1)`,
 					},
 				];
-	return [...over, ...active.flatMap((c) => judgeCut(c, escapes, closedAts))];
+	return [
+		...over,
+		...active.flatMap((c) => {
+			const why = untraced.get(c.id);
+			return why === undefined
+				? judgeCut(c, escapes, closedAts)
+				: [
+						{
+							kind: "untraced" as const,
+							cut: c.id,
+							act: `trace ${c.id} (#${c.ticket}) where its shadow log reads: ${why}`,
+						},
+					];
+		}),
+	];
 }
 
-export function buildRow(input: {
-	nowMs: number;
-	window: Window;
-	closedAts: string[];
-	candidates: Candidate[];
-	verdicts: Record<string, Verdict>;
-	cuts: Cut[];
-	shadow: Map<string, string[]>;
-	limits: Limits;
-}): Row {
+export function buildRow(input: RowInput): Row {
 	const escapes = input.candidates.flatMap((c): EscapedDefect[] => {
 		const v = input.verdicts[String(c.number)];
 		return v?.escape
@@ -330,7 +345,7 @@ export function buildRow(input: {
 		baseline: input.limits.baseline,
 		budget: input.limits.budget,
 		escapeList: escapes,
-		readings: judgeReadings(escapes, input.closedAts, input.cuts, input.limits),
+		readings: judgeReadings(escapes, input),
 		verdicts: input.verdicts,
 	};
 }
