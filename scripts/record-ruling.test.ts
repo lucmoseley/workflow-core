@@ -15,6 +15,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	addDebt,
 	askSource,
+	filingDebt,
 	paidAt,
 	readOwed,
 	roundDebt,
@@ -364,6 +365,33 @@ describe("paying with --none", () => {
 		]);
 	});
 
+	it("pays a ticket filed from the founder's words with --none, naming no question (#8140)", () => {
+		addDebt("s1", filingDebt(12), dir);
+		addDebt("s1", filingDebt(13), dir);
+		const r = run(["--none", "his words restate R3"]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"Paid: a ticket filed from the founder's words (filed #12)",
+		);
+		expect(readOwed("s1", dir)).toEqual([
+			expect.objectContaining({ source: "filed #13" }),
+		]);
+	});
+
+	it("pays a ticket filed from the founder's words with a write on it (#8140)", () => {
+		addDebt("s1", filingDebt(12), dir);
+		const r = run([
+			"--statement",
+			"Every move's video explains form aloud.",
+			"--words",
+			"founder-words",
+			"--source",
+			"acme/widgets#12",
+		]);
+		expect(r.status).toBe(0);
+		expect(readOwed("s1", dir)).toEqual([]);
+	});
+
 	it("refuses --none with nothing owed", () => {
 		const r = run(["--none", "nothing"]);
 		expect(r.status).toBe(2);
@@ -424,6 +452,7 @@ describe("superseding and reversing", () => {
 		expect(filed?.labels).toContain("takes:implement");
 		expect(String(filed?.body)).toContain("Rulings: R12-1\n");
 		expect(String(filed?.body)).toContain("Paths: guides/move.html");
+		expect(readOwed("s1", dir)).toEqual([]);
 	});
 
 	describe("on a round answered on another tracker repo (#7910)", () => {

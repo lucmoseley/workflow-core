@@ -12,7 +12,7 @@ import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { digestOf, type Register } from "./rulings.mts";
 import { owedFile, PAID_REL } from "./rulings-paths.mts";
 
-const CAUSES = ["round", "reversal", "github", "delegated"] as const;
+const CAUSES = ["round", "reversal", "github", "delegated", "filing"] as const;
 type Cause = (typeof CAUSES)[number];
 
 export interface Debt {
@@ -74,17 +74,27 @@ const questionList = (qs: readonly string[]) =>
 export type Want =
 	| { question: string }
 	| { cause: "reversal" }
-	| { cause: "delegated"; issue: number };
+	| { cause: "delegated" | "filing"; issue: number };
 
 const wants = (want: Want) => (d: Debt) => {
 	if ("question" in want)
 		return asksQuestions(d) && d.questions.includes(want.question);
 	if (want.cause === "delegated")
 		return d.cause === "delegated" && d.source === delegatedSource(want.issue);
+	if (want.cause === "filing")
+		return d.cause === "filing" && d.source === filingSource(want.issue);
 	return d.cause === "reversal";
 };
 
 export const delegatedSource = (issue: number) => `you decide, #${issue}`;
+
+const filingSource = (issue: number) => `filed #${issue}`;
+
+export const filingDebt = (issue: number): Omit<Debt, "at"> => ({
+	cause: "filing",
+	source: filingSource(issue),
+	questions: [],
+});
 
 export const findDebt = (debts: readonly Debt[], want: Want) =>
 	debts.find(wants(want));
@@ -93,6 +103,8 @@ function unpaidWhy(want: Want): string {
 	if ("question" in want) return `no owed round asks Q${want.question}`;
 	if (want.cause === "reversal")
 		return "no reversal in the founder's prose is owed";
+	if (want.cause === "filing")
+		return `no ticket #${want.issue} filed from the founder's words is owed`;
 	return `no "you decide" answer on #${want.issue} is owed`;
 }
 
@@ -134,6 +146,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
 	reversal: "a reversal in the founder's prose",
 	github: "a round answered on GitHub",
 	delegated: "a choice the founder handed to you",
+	filing: "a ticket filed from the founder's words",
 };
 
 export const describeDebt = (d: Debt) =>

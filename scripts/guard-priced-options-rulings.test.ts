@@ -5,7 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WORDS_RULE } from "./lib/rulings.mts";
-import { addDebt, payDebt, reversalDebt } from "./lib/rulings-owed.mts";
+import {
+	addDebt,
+	filingDebt,
+	payDebt,
+	reversalDebt,
+} from "./lib/rulings-owed.mts";
 import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
@@ -69,6 +74,17 @@ describe("the owed-entry limb (#7737)", () => {
 		addDebt(sid, reversalDebt("I've changed my mind about the videos"), dir);
 		expect(stop("Done.")).toContain("a reversal in the founder's prose");
 		payDebt(sid, { cause: "reversal" }, dir);
+		expect(stop("Done.")).toBe("");
+	});
+
+	it("refuses on a ticket filed from the founder's words, and passes once paid (#8140)", () => {
+		addDebt(sid, filingDebt(8140), dir);
+		const reason = stop("Done.");
+		expect(reason).toContain(
+			"a ticket filed from the founder's words (filed #8140)",
+		);
+		expect(reason).toContain('--source "<repo>#<n>"');
+		payDebt(sid, { cause: "filing", issue: 8140 }, dir);
 		expect(stop("Done.")).toBe("");
 	});
 
