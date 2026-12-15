@@ -16,7 +16,10 @@ function Write-Log([string]$Message) {
             $keep = Get-Content $LogFile -Tail 500
             Set-Content -Path $LogFile -Value $keep -Encoding UTF8
         }
-    } catch { } # #7894
+    } catch {
+        # #7894
+        [Console]::Error.WriteLine(('{0} unwritable: {1}' -f $LogFile, $_.Exception.Message))
+    }
 }
 
 function Show-Toast([string]$Title, [string]$Body) {

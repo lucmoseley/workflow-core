@@ -1,4 +1,4 @@
-# powershell.exe -File compact-disk.ps1 [-WslUser <user> -Repo <path>]   shuts WSL down, compacts ext4.vhdx, boots WSL, appends a wsl-compact.log line
+# powershell.exe -ExecutionPolicy Bypass -File compact-disk.ps1 [-WslUser <user> -Repo <path>]   shuts WSL down, killing every live session, compacts ext4.vhdx, boots WSL, appends a wsl-compact.log line; the task runs it, started by wsl-disk-compaction.js once no session is live
 # powershell.exe -File compact-disk.ps1 -Register    (elevated) registers the "WSL Disk Compaction" task that runs it
 # powershell.exe -File compact-disk.ps1 -PrintArgs   prints the arguments that task is registered with
 param(

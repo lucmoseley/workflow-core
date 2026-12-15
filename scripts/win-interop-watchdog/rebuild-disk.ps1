@@ -2,7 +2,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File C:\wsl-rebuild\rebuild-disk.ps1
 #     archives the distro, reads the archive back, re-imports it capped at -CapGB GB; a finished archive is never deleted
 #   powershell -NoProfile -ExecutionPolicy Bypass -File C:\wsl-rebuild\rebuild-disk.ps1 -Rehearsal -Distro <throwaway> -From <distro> -Source <path>
-#     the same into the throwaway distro, with no pause, shutdown, toggle, default change, boot or prompt; it still sets defaultVhdSize
+#     the same into the throwaway distro, with no loop pause, shutdown, watchdog toggle, Defender change, default change, boot or prompt; it still sets defaultVhdSize
 param(
 	[string]$Distro = 'Ubuntu',
 	[string]$From = 'Ubuntu',
@@ -56,7 +56,6 @@ function SizeGB($p) { GB (Get-Item $p).Length }
 # an open file's.
 function LiveLength($p) {
 	try { $f = [IO.File]::Open($p, 'Open', 'Read', 'ReadWrite, Delete'); try { $f.Length } finally { $f.Close() } }
-	catch [IO.FileNotFoundException] { 0 }
 	catch { L "the archive's length would not read: $($_.Exception.Message)"; 0 }
 }
 # node comes from nvm, which a shell Windows starts never loads on its own.
