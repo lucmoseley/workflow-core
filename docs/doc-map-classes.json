@@ -1926,6 +1926,30 @@
 		"route": null,
 		"consumes": null
 	},
+	"docs/data/cut-verify-base-2026-12-14/commit-calls.tsv": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "#8099's pre-cut base (#8103): one row per commit-path call (commit-paths.js, git commit, land) in workflow-core and the three adopters, 16 Nov to 14 Dec 2026, with its wall, outcome, ticket, pin and the live working sessions. `scripts/measure_cut_verify.py compare 8099` reads its 7–13 Dec rows as the base of the standardised commit-path seconds per ticket (#8100 F9).",
+		"route": "`python3 -I scripts/measure_cut_verify.py calls --rows <#8100 scratch calls2 rows> --since 2026-11-16 --until 2026-12-15 --out <path>` froze it from #8100's transcript read; `calls --since --until` re-reads the same rows while the transcripts last (to about 21 Dec 2026); never edited",
+		"consumes": null
+	},
+	"docs/data/cut-verify-base-2026-12-14/stale-prose-episodes.jsonl": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "#8098's pre-cut base (#8103): one row per STALE-PROSE refusal episode in `stale-prose-windows.jsonl`'s windows — the refusals before one landed commit — with its tool and wall seconds, fault count and whether a commit landed.",
+		"route": "Copied from #8100's transcript read by #8103; `python3 -I scripts/measure_cut_verify.py windows --since <claim> --until <end> ...` re-reads the same rows while the transcripts last (to about 21 Dec 2026); never edited",
+		"consumes": null
+	},
+	"docs/data/cut-verify-base-2026-12-14/stale-prose-windows.jsonl": {
+		"section": "Evidence & data",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": "#8098's pre-cut base (#8103): one row per claim-to-close window in the four repos, claims 9 Nov to 15 Dec 2026, with its STALE-PROSE refusals, refusal episodes and their seconds, `--review` runs and landed commits. `scripts/measure_cut_verify.py compare 8098` reads its workflow-core W47–W50 rows as the base rate.",
+		"route": "Copied from #8100's transcript read by #8103; `python3 -I scripts/measure_cut_verify.py windows --since <claim> --until <end> ...` re-reads the same rows while the transcripts last (to about 21 Dec 2026); never edited",
+		"consumes": null
+	},
 	"docs/data/cuts.json": {
 		"section": "Evidence & data",
 		"class": "source-of-truth",
