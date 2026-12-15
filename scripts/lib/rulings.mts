@@ -40,7 +40,9 @@ export const WORDS_RULE =
 export const PICKS = ["recommended", "deliberate"] as const;
 type Pick = (typeof PICKS)[number];
 
-export const isPick = (v: unknown): v is Pick => PICKS.some((p) => p === v);
+const PICK_SET: ReadonlySet<unknown> = new Set(PICKS);
+
+export const isPick = (v: unknown): v is Pick => PICK_SET.has(v);
 
 export const PICK_RULE =
 	"--pick says how he chose an accepted option: recommended where he took the option the round recommended and added no words of his own, which binds only on the goal, limit or preference it settles; deliberate where he took another option or added his own words, which binds fully.";
