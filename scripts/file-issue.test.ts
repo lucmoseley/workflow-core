@@ -31,6 +31,8 @@ import {
 	emptyRepoTemplate,
 } from "./lib/git-fixture.ts";
 import { readJsonl } from "./lib/jsonl.js";
+import { reviewSuffix } from "./lib/review-suffix.js";
+import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 import { TAKES_VALUES } from "./lib/takes-label.js";
 
 const judgeFake = installJudgeFake();
@@ -323,6 +325,35 @@ describe("--caused-by against the real repo (#5781)", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
 			"--caused-by 'deadbee' names no commit in this repo: give a sha of 7 to 64 hex digits that `git rev-parse` resolves here. Nothing filed.",
+		);
+		expect(readCreates()).toEqual([]);
+	});
+});
+
+describe("the whole-set read's file, through the host (#7936)", () => {
+	it("writes the compact set under the checkout's .claude/tmp/, suffixed with the session", () => {
+		setUp();
+		committed.instantiate(sb.repo);
+		writeRegister(sb.repo, [buildEntry("R1")], {});
+		const r = run(
+			[
+				...filing(
+					["takes:wayfinder", "wayfinder:map"],
+					["--standalone", "a new effort"],
+				),
+			],
+			{ cwd: sb.repo, stdin: "## Destination\n\nShip it.\n\nRulings: R1\n" },
+		);
+		expect(r.status).toBe(2);
+		const file = /are in (\S+)\./.exec(r.stderr)?.[1] ?? "";
+		expect(path.dirname(file)).toBe(
+			path.join(fs.realpathSync(sb.repo), ".claude", "tmp"),
+		);
+		expect(path.basename(file)).toMatch(
+			new RegExp(`^rulings-set-[0-9a-f]+${reviewSuffix(ME)}\\.txt$`),
+		);
+		expect(fs.readFileSync(file, "utf8")).toContain(
+			'  R1 (binding) — "statement of R1"',
 		);
 		expect(readCreates()).toEqual([]);
 	});
