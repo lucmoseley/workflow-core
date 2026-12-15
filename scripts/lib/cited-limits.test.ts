@@ -54,6 +54,9 @@ const REG = buildRegister(
 			status: "superseded",
 			supersededBy: "R70-1",
 		}),
+		buildDelegated("R95-1", {
+			source: "https://github.com/acme/widgets/issues/95#issuecomment-9",
+		}),
 		buildEntry("R70-1", {
 			wordsKind: "founder-prose",
 			source: "acme/widgets#70 Q1",
@@ -139,9 +142,24 @@ describe("a ruling cited by the issue it was ruled on", () => {
 		);
 	});
 
-	it("judges a question no entry names on the issue's entries that name none", () => {
-		expect(refusal("Settled by #50 Q7.")).toContain("R50-2");
+	it("judges a question no entry names on the issue's entries only where none names a question", () => {
+		expect(refusal("Settled by #95 Q3.")).toContain("R95-1");
+		expect(refusal("Settled by #50 Q7.")).toBeNull();
 		expect(refusal("Settled by #60 Q9.")).toBeNull();
+	});
+
+	it("judges every question a citation lists", () => {
+		expect(refusal("Settled by #60 Q1 and Q2.")).toContain(
+			"his words (R60-1) sit beside accepted advice (R60-2)",
+		);
+	});
+
+	it.each([
+		"Settled by acme/widgets#50.",
+		"Settled by widgets#50 Q1.",
+		"Settled by #50 body-weight cap.",
+	])("refuses %j", (text) => {
+		expect(refusal(text)).toContain("R50-1");
 	});
 
 	it("judges #N Qk on that question's entries alone", () => {
@@ -159,7 +177,10 @@ describe("a ruling cited by the issue it was ruled on", () => {
 			"Settled by #60 Q1, R60-1.",
 		],
 		["an issue's body", "Luc's own limit, one product (#50 body line 3)."],
-		["another repo's issue", "Settled by acme/widgets#50."],
+		[
+			"an issue of a repo the register does not rule in",
+			"Settled by other/repo#50.",
+		],
 		["a quoted phrase", 'The filter read "settled by #50" as proof.'],
 		[
 			"settles said of code (#8027's false fire; its R-id twin refuses)",
