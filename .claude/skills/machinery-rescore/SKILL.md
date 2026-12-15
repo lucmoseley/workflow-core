@@ -4,11 +4,9 @@ name: machinery-rescore
 
 # machinery-rescore
 
-The method a session follows on a *Machinery re-score due* issue: give every
-unit in `docs/data/machinery-units.json` a verdict on this quarter's figures by
-the verdict rule (#7947), enact the cuts R7947-1's loss budget allows, put any
-that narrow a binding ruling to the founder, and re-set the lapse check's
-baseline and budget. Spec: #8065, ruled at #7948.
+The method a session follows on a *Machinery re-score due* issue, judging every
+unit in `docs/data/machinery-units.json` by the verdict rule (#7947). Spec:
+#8065, ruled at #7948.
 
 On a `Re-score <unit>` ticket the weekly lapse check filed, run the one-unit
 form: steps 2–5 for that unit alone, with `--unit <id>`. It re-sets nothing.
@@ -35,7 +33,7 @@ mkdir -p "$R"
 - **Clear `pending`** on a unit whose pending ticket has closed, after setting
   its `seconds` and `catchesPer100` to what that build left.
 - **Set the verdict** of a unit whose cut or demotion has landed to `cut` or
-  `demote`, keeping its row, so a lapse-check flag can re-score it; a cut's id
+  `demote`, keeping its row; a cut's id
   in `docs/data/cuts.json` is its unit id. Drop a unit whose removal at sunset
   has landed.
 
@@ -61,18 +59,17 @@ Write `$R/measured.json`, one entry per unit that is not pending:
 node scripts/rescore-machinery.mts --root . --measured "$R/measured.json" > "$R/rescore.txt"
 ```
 
-Each line is one unit's verdict. A reading the ruling behind its verdict
-already weighed carries that verdict; the script says so.
+Each line is one unit's verdict.
 
 ## 4. Act on each line
 
 - **Delegated** (cut, demote to sampled, remove at sunset, rebuild cheaper):
-  record it on the due issue with `scripts/record-delegated-decision.js`, which
-  reports it in the morning review (R7738-615); then file the build,
+  record it on the due issue with `scripts/record-delegated-decision.js`
+  (R7738-615); then file the build,
   `takes:implement`, standalone on the due issue, `--origin retro --no-fault`.
   A cut or demotion build registers the cut in `docs/data/cuts.json` with its
   shadow log (the contract on #8053) and the `predictedPer100` the run
-  computed, so the weekly lapse check can put it back.
+  computed.
 - **A round to the founder:** a non-keep verdict on a unit enforcing a binding
   ruling. Put it as a priced `❓` round on the due issue; it stays open on him.
 - **Held under the loss budget:** nothing filed; name it in the close.
