@@ -108,12 +108,12 @@ path — a relative one resolves inside that worktree, out of the parent's sight
 - `docs/comment-kinds.md` pasted in full (the sub-agent has no other access to it).
 - The brief: "Judge every comment and doc comment the diff adds against the pasted keep-list — never one the diff only moves or leaves in place. Report each added comment that fits no kind, or has a kind's form but fails its keep-when test: quote it, name the kind it claims (or `none`), and say what replaces it — deletion, or the name, type, test, check or issue that carries it. Apply the tie rule: unsure means it goes. On a mixed comment, report the part that goes and the part that stays. Each finding is a hard violation. Then list each kept comment in one line with its kind. Under 400 words."
 
-**Plain run prompt**, only where the diff changes a `scripts/lib/shell-parse*` file, on the same sub-agent type as the axes, carries nothing else:
+**Plain run prompt**, where it runs, goes to the same sub-agent type as the axes and carries none of their briefs, only:
 
 - "Here is a change to this repository. Read it with `<diff command>`. Its commits:", then the commit list.
-- The fetched spec, where there is one, inside `<ticket>` … `</ticket>`.
+- Where there is a spec: "The ticket it implements:", then its title and body inside `<ticket>` … `</ticket>`.
 - "What is wrong in this diff? List every problem you find: for each, the file and location, what is wrong, and why. Read whatever files in the working tree you need. Edit nothing."
-- Its `Artefact:` line.
+- Its `Artefact:` line and the line to append findings there.
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
@@ -121,13 +121,13 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 
 Present the reports under `## Standards`, `## Spec` and, where they ran, `## Comments` and `## Plain` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the axes are deliberately separate (see _Why separate axes_).
 
-End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+End with a one-line summary: total findings per axis and for the plain run, and the worst issue _within each_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
 ### 7. Re-review
 
 A re-review is the session's call. When it runs:
 
-1. **Pick its scope.** A round-one finding is hard where the Standards axis labels it a hard violation, or the Spec axis reports it under (a), missing or partial, or (c), implemented wrongly. Baseline smells, Spec (b) scope creep and Comments findings are not hard. Each plain-run finding counts as a Spec (c) finding, and the plain run never runs again.
+1. **Pick its scope.** A round-one finding is hard where the Standards axis labels it a hard violation, or the Spec axis reports it under (a), missing or partial, or (c), implemented wrongly. Baseline smells, Spec (b) scope creep and Comments findings are not hard. A plain-run finding of code that behaves wrongly is hard, as a Spec (c) finding is. The plain run never runs again: the Spec axis takes its findings as its own in what follows, or the Standards axis where no Spec axis ran.
    - **No hard finding: the fix diff.** Read the `reviewed=` line of the previous round's marker, `.claude/tmp/markers/.codereview-pass-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <reviewed> HEAD -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`. Dispatch only the axes that raised a finding; where none did, dispatch the Standards axis alone.
    - **Any hard finding: the whole change.** Every axis that ran in round one runs again. The diff command is `git diff <start point> HEAD -- <every path this session wrote>`.
 2. **Brief each axis on its prior findings.** Paste the findings its axis raised in the previous round. Add to its brief: "Check that each prior finding is fixed. Report new breakage the fix diff brings in. Never repeat a finding already raised."
