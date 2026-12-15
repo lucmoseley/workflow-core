@@ -749,24 +749,25 @@ function wordedBasisFaults(body, own, follow) {
 	];
 }
 
+const UNKNOWN_GATE_REPO = "";
+
 const WAIVED_RE = buildLineRe("Waived check", `${PAST_BLANKS}${TAIL}`, "gim");
 /**
  * @param {string} text
- * @param {number} [at]
  * @returns {((WaiverUndatedFault|WaiverLateFault) & {words: string})[]}
  */
-function waiverFaults(text, at = clockNow()) {
+function waiverFaults(text) {
 	if (liveMatches(WAIVED_RE, text).length === 0) return [];
 	const dated = waiverDateOf(text);
 	if (!dated) return [];
 	const { line, date } = dated;
 	if (!date) return [{ kind: "waiver-undated", text: line, words: line }];
-	const latestAt = witaDay(at) + BOUND_DAYS * 864e5;
+	const latestAt = witaDay(clockNow()) + BOUND_DAYS * 864e5;
 	const dateAt = parseIsoDay(date) ?? Number.POSITIVE_INFINITY;
 	if (
 		dateAt <= latestAt ||
 		liveBases(text).some((b) =>
-			citesOtherFounderRound(requiredGroup(b, 1, BASIS_RE), ""),
+			citesOtherFounderRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
 		)
 	)
 		return [];
@@ -1325,10 +1326,10 @@ const FAULT_KINDS = {
 		refusal: (quoted) =>
 			`${quoted}, whose date for a waived acceptance check is more than ${BOUND_DAYS} days out`,
 		detail: ({ late: l }) =>
-			` (it names ${l.date}; the latest is ${l.latest}, unless the basis cites the round that set a longer wait, \`#<n> Q<k>\`)`,
+			` (it names ${l.date}; the latest is ${l.latest}, past which ${docPath("agents/issue-tracker.md")} §Gating an issue names the one exception)`,
 		warn: (f) => ({
 			says: `date for a waived acceptance check more than ${BOUND_DAYS} days out — ${quotedFault(f)}`,
-			fix: `bring the date within ${BOUND_DAYS} days, or cite in the basis the round that set the longer wait, \`#<n> Q<k>\``,
+			fix: `bring the date within ${BOUND_DAYS} days, or meet the exception ${docPath("agents/issue-tracker.md")} §Gating an issue names`,
 		}),
 	},
 	"early-lapse": {
