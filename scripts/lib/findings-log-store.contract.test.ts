@@ -8,8 +8,11 @@ import {
 	type Sighting,
 	type Store,
 } from "./findings-log.mts";
-import { buildPassedVet, memoryFindingsStore } from "./findings-log-fake.ts";
 import { findingsStoreAt } from "./findings-log-store.mts";
+import {
+	buildPassedVet,
+	memoryFindingsStore,
+} from "./findings-log-store-fake.ts";
 import { keptSpawn } from "./kept-spawn.js";
 
 const DAY = 86_400_000;
@@ -115,9 +118,9 @@ while (Date.now() < Number(start));
 const gh = (args) => {
 	fs.appendFileSync(calls, args[1] + "\\n");
 	if (args[1] !== "create") return "";
-	// guess, #8146: a bound on the release wait, under the test's own timeout
+	// guess, #8146
 	const until = Date.now() + 15_000;
-	// guess, #8146: a poll fine enough to add nothing the run can see
+	// guess, #8146
 	while (!fs.existsSync(release) && Date.now() < until)
 		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
 	return "https://github.com/o/r/issues/700\\n";
@@ -129,7 +132,7 @@ process.stdout.write(recordSighting(
 ).said);
 `,
 		);
-		// guess, #8129: time for both children to load before either appends
+		// guess, #8129
 		const start = String(Date.now() + 1500);
 		const children: Child[] = ["first", "second"].map((tag) => ({
 			tag,
@@ -171,6 +174,21 @@ process.stdout.write(recordSighting(
 		expect(fs.readFileSync(calls, "utf8").trim().split("\n")).toEqual([
 			"create",
 		]);
-		// guess, #8146: two child node starts and the held create, past the 1.5 s barrier
+		// guess, #8146
 	}, 20_000);
+});
+
+describe("the JSONL store, reading a row", () => {
+	it("skips a sighting row missing its fingerprint or with an unreadable time", () => {
+		const file = path.join(dir, "log.jsonl");
+		const good = buildSighting(new Date(NOW - DAY).toISOString());
+		const { fingerprint: _dropped, ...partial } = good;
+		fs.writeFileSync(
+			file,
+			[good, partial, { ...good, time: "undefined" }]
+				.map((e) => JSON.stringify(e))
+				.join("\n"),
+		);
+		expect(findingsStoreAt(file).read(NOW)).toEqual([good]);
+	});
 });

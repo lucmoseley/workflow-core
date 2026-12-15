@@ -5,7 +5,7 @@ const {
 	compareLevels,
 	WAITING_LABEL,
 } = require("./frontier-order.js");
-const { isRankedBug } = require("./findings-log.mts");
+const { isRankedBug } = require("./finding-route.mts");
 const { resolveGate } = require("./issue-gate.js");
 const { parseIssueRef } = require("./issue-ref.mts");
 const { labelAge } = require("./label-age.js");

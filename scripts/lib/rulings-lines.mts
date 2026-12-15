@@ -1,18 +1,18 @@
-import { withoutFences } from "./markdown-fence.mts";
+import { fencedLines, withoutFences } from "./markdown-fence.mts";
 import { requiredGroup } from "./regex-group.mts";
 
-export const LINE_LABEL = (name: string) =>
+export const buildLineLabel = (name: string) =>
 	new RegExp(`^\\s*(?:[-*]\\s+)?\\**${name}:\\**\\s*(.*)$`);
-const KEYS_LABEL = LINE_LABEL("Keys");
-export const PATHS_LABEL = LINE_LABEL("Paths");
+const KEYS_LABEL = buildLineLabel("Keys");
+export const PATHS_LABEL = buildLineLabel("Paths");
 
-export const listOf = (value: string) =>
+export const parseList = (value: string) =>
 	value
 		.split(",")
 		.map((s) => s.trim().replace(/^`|`$/g, ""))
 		.filter(Boolean);
 
-export const labelled = (text: string, label: RegExp): string[] =>
+export const parseLabelled = (text: string, label: RegExp): string[] =>
 	withoutFences(text)
 		.split("\n")
 		.flatMap((l) => {
@@ -21,7 +21,7 @@ export const labelled = (text: string, label: RegExp): string[] =>
 		});
 
 export const parseKeysLine = (text: string): string[] =>
-	labelled(text, KEYS_LABEL).flatMap(listOf);
+	parseLabelled(text, KEYS_LABEL).flatMap(parseList);
 
 export const buildKeysLine = (keys: Iterable<string>) =>
 	`Keys: ${[...keys].join(", ")}`;
@@ -29,16 +29,18 @@ export const buildKeysLine = (keys: Iterable<string>) =>
 export const buildPathsLine = (paths: Iterable<string>) =>
 	`Paths: ${[...paths].join(", ")}`;
 
-export const dropKeysLines = (body: string) =>
-	body
-		.split("\n")
-		.filter((l) => !KEYS_LABEL.test(l))
+function dropLabelledLines(body: string, labels: RegExp[]) {
+	const lines = body.split("\n");
+	const fenced = fencedLines(lines);
+	return lines
+		.filter((l, i) => fenced[i] || !labels.some((label) => label.test(l)))
 		.join("\n");
+}
 
-const DECLARATIONS = [KEYS_LABEL, PATHS_LABEL, LINE_LABEL("Rulings")];
+export const dropKeysLines = (body: string) =>
+	dropLabelledLines(body, [KEYS_LABEL]);
+
+const DECLARATIONS = [KEYS_LABEL, PATHS_LABEL, buildLineLabel("Rulings")];
 
 export const dropDeclarationLines = (body: string) =>
-	body
-		.split("\n")
-		.filter((l) => !DECLARATIONS.some((label) => label.test(l)))
-		.join("\n");
+	dropLabelledLines(body, DECLARATIONS);

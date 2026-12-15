@@ -44,10 +44,10 @@ const {
 const { recordOwnAct } = require("./lib/own-acts.js");
 const {
 	closeEventsOf,
-	closeReasonOf,
+	parseCloseReason,
 	isNotAClass,
 	keyText,
-	subsystemNamedIn,
+	parseSubsystemLine,
 } = require("./lib/findings-log.mts");
 const { hostFindingsStore } = require("./lib/findings-log-store.mts");
 const {
@@ -407,7 +407,7 @@ function checkFindingsOrFail(comment, repo, n) {
  * @param {Issue} issue
  */
 function checkNotAClassOrFail(comment, issue) {
-	if (isNotAClass(comment) && subsystemNamedIn(issue.body) === undefined)
+	if (isNotAClass(comment) && parseSubsystemLine(issue.body) === undefined)
 		io.fail(
 			`the comment carries a **Not a class:** line, but #${issue.number} is no class ticket: its body has no **Subsystem:** line. Drop the line. Nothing written.`,
 			2,
@@ -423,7 +423,7 @@ function checkNotAClassOrFail(comment, issue) {
 function recordFindingsClose(repo, issue, reason, comment) {
 	const events = closeEventsOf(issue.body, {
 		ticket: issue.number,
-		reason: closeReasonOf(reason) ?? "completed",
+		reason: parseCloseReason(reason),
 		time: new Date(now()).toISOString(),
 		notAClass: isNotAClass(comment),
 	});

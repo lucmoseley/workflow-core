@@ -853,12 +853,12 @@ function withoutReverted(commits) {
 /** @param {ReviewRecord[]} commits */
 function buildBody(commits) {
 	return [
-		`${commits.length} commits on adopter-declared sensitive paths, reviewed at the escalated or mission-critical tier, now carry a known defect: a finding fixed or ticketed, or an escaped defect recorded later. At ${THRESHOLD}, focused against identical review runs (#1545) is re-measured on real code (spec #1612 §The re-measure trigger).`,
+		`${commits.length} commits on adopter-declared sensitive paths, reviewed at the escalated or mission-critical tier, now carry a known defect: a finding fixed, ticketed or logged, or an escaped defect recorded later. At ${THRESHOLD}, focused against identical review runs (#1545) is re-measured on real code (spec #1612 §The re-measure trigger).`,
 		"",
 		...commits.map((c) =>
 			c.issue === null
 				? `- ${c.repo}@${c.landed}: Review-Tier: trailer alone, base ${c.base}, committed tree ${c.tree}, paths ${c.paths}; ${c.escapes.length} escaped`
-				: `- ${c.repo}#${c.issue}: landed ${c.landed}, base ${c.base}, tree ${c.tree}${c.paths === null ? "" : `, paths ${c.paths}`}; ${c.fixed} fixed or ticketed, ${c.escapes.length} escaped${c.isTipReverted ? ", its tip reverted" : ""}`,
+				: `- ${c.repo}#${c.issue}: landed ${c.landed}, base ${c.base}, tree ${c.tree}${c.paths === null ? "" : `, paths ${c.paths}`}; ${c.fixed} fixed, ticketed or logged, ${c.escapes.length} escaped${c.isTipReverted ? ", its tip reverted" : ""}`,
 		),
 		"",
 		"Kept current daily by `scripts/report-remeasure-due.js` (#1625), which never files a second.",

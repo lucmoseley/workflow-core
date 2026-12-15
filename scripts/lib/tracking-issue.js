@@ -175,7 +175,7 @@ function createIssue({ title, labels, body, repo, run = gh }) {
 const CREATED_URL = /\/issues\/(\d+)$/;
 
 /** @param {string} url @returns {number | null} */
-function issueNumberOf(url) {
+function parseIssueNumberFromUrl(url) {
 	const n = Number(CREATED_URL.exec(url.trim())?.[1]);
 	return Number.isInteger(n) && n > 0 ? n : null;
 }
@@ -200,12 +200,12 @@ function fileOrRefresh({ title, label, labels, takes, body, repo }) {
 
 	const wanted = takes && !labels.includes(takes) ? [...labels, takes] : labels;
 	const url = createIssue({ title, labels: wanted, body, repo });
-	return { number: issueNumberOf(url), text: `Filed ${url}` };
+	return { number: parseIssueNumberFromUrl(url), text: `Filed ${url}` };
 }
 
 module.exports = {
 	createIssue,
-	issueNumberOf,
+	parseIssueNumberFromUrl,
 	findTrackingIssue,
 	findTrackingIssuesByPrefix,
 	openTrackingIssue,
