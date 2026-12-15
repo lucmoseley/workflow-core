@@ -367,6 +367,38 @@ describe("the filing verdict", () => {
 		);
 	});
 
+	it("gives no advisory on a key a none line lists as checked", () => {
+		const v = filingVerdict(
+			r,
+			"Count the squeezes in a silent clip.\nRulings: none — keys checked: dose, form-video\n",
+		);
+		expect(v.refusals).toEqual([]);
+		expect(v.advisories).toEqual([]);
+	});
+
+	it("names an advisory's entries by id alone", () => {
+		const [advice] = filingVerdict(
+			r,
+			"Count the squeezes.\nRulings: none — keys checked: form-video\n",
+		).advisories;
+		expect(advice).toMatch(/declare it and name R3\b/);
+		expect(advice).not.toContain("statement of R3");
+	});
+
+	it("names at most ten ids on one advisory, counting the rest", () => {
+		const many = Array.from({ length: 12 }, (_, i) =>
+			buildEntry(`R${i + 1}`, { keys: ["dose"] }),
+		);
+		const [advice] = filingVerdict(
+			reg(many),
+			"Count the squeezes.\nRulings: none — keys checked: form-video\n",
+		).advisories;
+		expect(advice).not.toContain("R11");
+		expect(advice).toContain(
+			"R10 and 2 more under key dose in .claude/rulings/register.jsonl",
+		);
+	});
+
 	it("passes anything on an inert register", () => {
 		expect(filingVerdict(reg([]), "No line at all.")).toEqual({
 			refusals: [],

@@ -17,6 +17,8 @@ import {
 
 // guess, #7936
 export const OVERSIZE_TOKENS = 150_000;
+// guess, #8138
+const MAX_ADVISED_IDS = 10;
 // guess, #7728
 const CHARS_PER_TOKEN = 4;
 // guess, #7736
@@ -87,6 +89,7 @@ interface Artefact {
 	cited: string[];
 	touches: Touch[];
 	keys: string[];
+	checked: string[];
 	body: string;
 }
 interface Advisory {
@@ -427,7 +430,7 @@ function matchEntries(reg: Register, a: Artefact): Match {
 	);
 	const advisories: Advisory[] = [];
 	for (const [key, synonyms] of Object.entries(reg.keys)) {
-		if (a.keys.includes(key)) continue;
+		if (a.keys.includes(key) || a.checked.includes(key)) continue;
 		const found = [key, ...synonyms].filter((w) => hasWord(a.body, w));
 		if (found.length === 0) continue;
 		const entries = live.filter(
@@ -542,6 +545,7 @@ function parseArtefact(
 			cited: citedIn(line),
 			touches: [...touched, ...parsePathsLine(text)],
 			keys: labelled(text, KEYS_LABEL).flatMap(listOf),
+			checked: line?.none ?? [],
 			body: text,
 		},
 	};
@@ -600,6 +604,17 @@ function verdictBeforeMatch(reg: Register): Verdict | null {
 	return null;
 }
 
+function describeIds({ key, entries }: Advisory): string {
+	const shown = entries
+		.slice(0, MAX_ADVISED_IDS)
+		.map((e) => e.id)
+		.join(", ");
+	const rest = entries.length - MAX_ADVISED_IDS;
+	return rest > 0
+		? `${shown} and ${rest} more under key ${key} in ${REGISTER_REL}`
+		: shown;
+}
+
 export function filingVerdict(reg: Register, body: string): Verdict {
 	const early = verdictBeforeMatch(reg);
 	if (early) return early;
@@ -607,7 +622,7 @@ export function filingVerdict(reg: Register, body: string): Verdict {
 	const m = matchEntries(reg, artefact);
 	const advisories = m.advisories.map(
 		(a) =>
-			`the body says ${a.hits.map((h) => `"${h}"`).join(", ")} but declares no key ${a.key}; if it is on that subject, declare it and name ${a.entries.map((e) => describeEntry(e)).join("; ")}`,
+			`the body says ${a.hits.map((h) => `"${h}"`).join(", ")} but declares no key ${a.key}; if it is on that subject, declare it and name ${describeIds(a)}`,
 	);
 	const keyRefusals = unlistedKeys(reg, artefact.keys).map(
 		(k) => `key ${k} on the Keys: line is not in ${KEYS_REL}`,
@@ -631,6 +646,7 @@ export function commitVerdict(
 		cited: citedIn(line),
 		touches: [...touched],
 		keys: [],
+		checked: [],
 		body: "",
 	});
 	m.advisories = [];
@@ -683,6 +699,7 @@ export function reviewEntries(
 		cited,
 		touches: [...touched],
 		keys: [],
+		checked: [],
 		body: "",
 	});
 	return {

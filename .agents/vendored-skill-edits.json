@@ -110,9 +110,9 @@
 			"why": "an ADR is committed only after a concision pass (#1407 row 1); the frontmatter description removed, so the skill leaves the start listing (#2036); the ADR bar adds architectural shape, a process rule going to its shipped owner and a behaviour contract to its test (#5459)"
 		},
 		".agents/skills/grilling/SKILL.md": {
-			"editedHash": "31930f77c987cc0ac3ec398d8d0fc07db03a272df8e800ea4d8385b794a1c4c8",
-			"issue": 4633,
-			"why": "a fact-finding sub-agent dispatch names an Artefact: line, one being supplied under .claude/tmp/agents/ where it is missing (#515, #928); v1.3.1's --- between questions in the round template declined, which scripts/guard-priced-options.js refuses (#879 Q3); the decisions-are-the-user's line split, a decision research settles being the session's to treat as settled and report with its source and only a house decision the user's, the frontier round asking house decisions alone (#1701, built at #1706); the frontmatter description removed, so the skill leaves the start listing (#2036); v1.3.2's \"Word each question so 'yes' accepts your recommended answer\" declined, since a yes-shaped question has no rival to price (#4633)"
+			"editedHash": "8fe6d9637a5ed8b4e9e7b82577fbadfd02788bf743d74dd3cff175a924d9eead",
+			"issue": 8141,
+			"why": "None"
 		},
 		".agents/skills/implement/SKILL.md": {
 			"editedHash": "bef1710b53c317b8a771b4aaa682974c1dc49e59fe75e4b0dff364bbf4c6a1e4",

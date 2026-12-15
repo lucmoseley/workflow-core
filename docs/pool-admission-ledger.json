@@ -270,6 +270,12 @@
 			"headline": "When work needs the founder's hands, do every step you can first; give each remaining step's surface, literal text and what he should see; put it last, ending with what to send back.",
 			"claim": "A session hands over a placeholder",
 			"route": "no-trigger"
+		},
+		{
+			"file": ".claude/output-styles/core-voice.md",
+			"headline": "Each option opens with one sentence that stands alone as the ruling it would make",
+			"claim": "A session writes an option as a bare value",
+			"route": "no-trigger"
 		}
 	]
 }
