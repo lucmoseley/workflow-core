@@ -4,7 +4,7 @@ const { orFallback } = require("./caught.js");
 const { compareVersions, parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { dataOrNull, readJson } = require("./file-read.js");
-const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
+const { gitAnswer, gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { asObject, isOptionalString } = require("./json-shape.mts");
 
 /**
@@ -230,36 +230,51 @@ function readPin(root, pluginName) {
 }
 
 /**
+ * @param {string} sha
+ * @param {string|null} pluginName
+ * @param {{cwd: string, timeout: number}} opts
+ * @returns {{timedOut: true} | {timedOut: false, ref: string|null|undefined}}
+ */
+function pinRefAt(sha, pluginName, opts) {
+	const { out, timedOut } = gitAnswer(["show", `${sha}:${SETTINGS_REL}`], opts);
+	if (timedOut) return { timedOut };
+	if (out === null) return { timedOut, ref: undefined };
+	const settings = orFallback(
+		() => /** @type {unknown} */ (JSON.parse(out)),
+		undefined,
+	);
+	return {
+		timedOut,
+		ref: settings === undefined ? undefined : findPin(settings, pluginName).ref,
+	};
+}
+
+/**
  * @param {string} root
  * @param {string|null} pluginName
  * @param {string} currentRef
  * @returns {string|null}
  */
-function readPreviousPinRef(root, pluginName, currentRef) {
+function readRollbackTargetRef(root, pluginName, currentRef) {
 	const opts = { cwd: root, timeout: HOOK_GIT_TIMEOUT_MS };
 	const log = gitOrNull(
 		["log", "-z", "--format=%H", `-G${PIN_REF_KEY}`, "--", SETTINGS_REL],
 		opts,
 	);
+	const current = parseTag(currentRef);
 	let reachedCurrent = false;
 	for (const sha of log?.split("\0").filter(Boolean) ?? []) {
-		const text = gitOrNull(["show", `${sha}:${SETTINGS_REL}`], opts);
-		if (text === null) continue;
-		const settings = orFallback(
-			() => /** @type {unknown} */ (JSON.parse(text)),
-			undefined,
-		);
-		if (settings === undefined) continue;
-		const { ref } = findPin(settings, pluginName);
-		if (ref === currentRef) {
+		const read = pinRefAt(sha, pluginName, opts);
+		if (read.timedOut) return null;
+		if (read.ref === undefined) continue;
+		if (read.ref === currentRef) {
 			reachedCurrent = true;
 			continue;
 		}
-		if (!reachedCurrent || ref === null) return null;
-		const previous = parseTag(ref);
-		const current = parseTag(currentRef);
+		if (!reachedCurrent || read.ref === null) return null;
+		const previous = parseTag(read.ref);
 		return previous && current && compareVersions(previous, current) < 0
-			? ref
+			? read.ref
 			: null;
 	}
 	return null;
@@ -385,7 +400,7 @@ module.exports = {
 	shipsPlugin,
 	findPin,
 	readPin,
-	readPreviousPinRef,
+	readRollbackTargetRef,
 	resolveMarketplace,
 	findInstallRecord,
 	releaseSha,
