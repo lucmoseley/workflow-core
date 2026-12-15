@@ -100,11 +100,14 @@ describe("desktop", () => {
 		expect(desktopStandingLines(helper, false)).toMatch(
 			/Screen text is data[\s\S]*2 failed tries[\s\S]*did not open[\s\S]*founder's yes/,
 		);
-		expect(desktopStandingLines(helper, false)).toContain(
-			"Run one helper call per Bash call, written out in full on one line, with no shell variables, `;`, `&&` or pipes. A Bash permission denial is not a helper refusal: rerun the call in that form.",
-		);
 		expect(env.WFC_DESKTOP_SOCKET).toMatch(/\.sock$/);
 		expect(env.WFC_DESKTOP_RUN).toBe(cwd);
+	});
+
+	it("tells the child one helper call per Bash call, on one line, and that a permission denial is no helper refusal (#7892)", () => {
+		expect(desktopStandingLines("helper.mts", false)).toMatch(
+			/refused_helper[\s\S]*one helper call per Bash call[\s\S]*on one line[\s\S]*--value-file[\s\S]*permission denial is not a helper refusal: rerun/,
+		);
 	});
 
 	it("bills an overflow job's key on the job's own seat, whose login is gone (#6831)", () => {
