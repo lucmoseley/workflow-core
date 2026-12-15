@@ -6,6 +6,7 @@ import {
 	OVERSIZE_TOKENS,
 	type Register,
 	renderInForce,
+	requiredFor,
 } from "./rulings.mts";
 
 const WHOLE_READ_LABELS = ["wayfinder:map", "kind:spec"];
@@ -57,6 +58,13 @@ function reportOversize(ports: RulingsPorts, whole: Size): string {
 export function buildBodyWithNoneLine(body: string, reg: Register): string {
 	if (isInert(reg) || hasRulingsLine(body)) return body;
 	return `${body.trimEnd()}\n\nRulings: none — keys checked: ${Object.keys(reg.keys).join(", ")}\n`;
+}
+
+export function buildBodyWithRulingsLine(body: string, reg: Register): string {
+	if (isInert(reg) || hasRulingsLine(body)) return body;
+	const ids = requiredFor(reg, body).map((e) => e.id);
+	if (ids.length === 0) return buildBodyWithNoneLine(body, reg);
+	return `${body.trimEnd()}\n\nRulings: ${ids.join(", ")}\n`;
 }
 
 export function checkRulingsFiling(

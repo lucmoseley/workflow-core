@@ -13,6 +13,7 @@ import { lastEntry } from "./list-entry.mts";
 import { buildLineRe } from "./marker-line.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { readRuleText } from "./rule-text.js";
+import { parseKeysLine } from "./rulings.mts";
 import { docPath, scriptPath } from "./script-path.js";
 import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";
@@ -439,6 +440,7 @@ const lastCloseOf = (events: LogEvent[], key: Key) =>
 	lastOf(events, (e): e is Closed => e.type === "closed" && sameKey(e, key));
 
 const kindOf = (fingerprint: string) => fingerprint.split(" ").at(-1);
+const fileOf = (fingerprint: string) => fingerprint.split(" ")[0];
 
 function countedSightings(events: LogEvent[], fingerprint: string): Sighting[] {
 	const close = lastCloseOf(events, printKey(fingerprint));
@@ -671,6 +673,11 @@ function draftFor(action: Action): Draft | null {
 		}
 		case "cluster": {
 			const prints = [...action.prints];
+			const sightings = prints.flatMap(([, ss]) => ss);
+			const keys = new Set(sightings.flatMap((s) => parseKeysLine(s.body)));
+			const files = new Set(
+				prints.map(([f]) => fileOf(f)).filter((f) => f !== "host"),
+			);
 			return {
 				title: `Redesign or guard \`${action.subsystem}\`: ${prints.length} distinct findings in ${WINDOW_DAYS} days`,
 				labels: [
@@ -693,6 +700,9 @@ function draftFor(action: Action): Draft | null {
 					]),
 					"",
 					standalone(`promoted by the findings log's cluster count (#8101)`),
+					"",
+					...(keys.size > 0 ? [`Keys: ${[...keys].join(", ")}`] : []),
+					...(files.size > 0 ? [`Paths: ${[...files].join(", ")}`] : []),
 					"",
 				].join("\n"),
 				event: {
@@ -740,7 +750,7 @@ export interface LogPorts {
 
 interface Vetted {
 	refusal: string | null;
-	addendum: string;
+	body: string;
 }
 
 function postComment(ports: LogPorts, ticket: number, s: Sighting, on: string) {
@@ -812,7 +822,7 @@ function promoteClaimed(ports: LogPorts, { draft, token }: Claim): Made {
 	try {
 		vetted = ports.vet(draft);
 	} catch (e) {
-		vetted = { refusal: parseErrLine(e), addendum: "" };
+		vetted = { refusal: parseErrLine(e), body: draft.body };
 	}
 	if (vetted.refusal !== null)
 		return abandon(
@@ -825,7 +835,7 @@ function promoteClaimed(ports: LogPorts, { draft, token }: Claim): Made {
 		draft.declared === null || draft.declared === undefined
 			? null
 			: pendingSignature(draft.declared, filedAt);
-	const body = draft.body + vetted.addendum;
+	const { body } = vetted;
 	let ticket: number;
 	try {
 		ticket = fileDraft(ports, {
@@ -863,14 +873,14 @@ const tally = (
 	counted: number,
 	now: number,
 ) => {
-	const file = s.fingerprint.split(" ")[0];
+	const file = fileOf(s.fingerprint);
 	const sameFile = new Map<string, number>();
 	for (const e of events)
 		if (
 			isSighting(e) &&
 			inWindow(e, now) &&
 			e.fingerprint !== s.fingerprint &&
-			e.fingerprint.split(" ")[0] === file
+			fileOf(e.fingerprint) === file
 		)
 			sameFile.set(e.fingerprint, (sameFile.get(e.fingerprint) ?? 0) + 1);
 	const others = [...sameFile]

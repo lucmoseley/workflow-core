@@ -70,7 +70,7 @@ describe.each(stores)("%s", (_name, make) => {
 			store,
 			repo: "o/r",
 			now: () => NOW,
-			vet: () => ({ refusal: null, addendum: "" }),
+			vet: (d) => ({ refusal: null, body: d.body }),
 			gh: (args: string[]) =>
 				args[1] === "create" ? `https://github.com/o/r/issues/${n++}\n` : "",
 			appendSignature: () => undefined,
@@ -124,7 +124,7 @@ const gh = (args) => {
 };
 const s = ${JSON.stringify(seed[0])};
 process.stdout.write(recordSighting(
-	{ store: findingsStoreAt(file), gh, repo: "o/r", now: Date.now, appendSignature: () => {}, vet: () => ({ refusal: null, addendum: "" }) },
+	{ store: findingsStoreAt(file), gh, repo: "o/r", now: Date.now, appendSignature: () => {}, vet: (d) => ({ refusal: null, body: d.body }) },
 	{ ...s, title: tag, time: new Date().toISOString() },
 ).said);
 `,

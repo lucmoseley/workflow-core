@@ -559,6 +559,9 @@ export const parsePathsLine = (text: string): Touch[] =>
 			return { path: file, headings: heading === null ? null : [heading] };
 		});
 
+export const parseKeysLine = (text: string): string[] =>
+	labelled(text, KEYS_LABEL).flatMap(listOf);
+
 const citedIn = (line: RulingsLine | null) =>
 	line
 		? [...line.honoured.map((h) => h.id), ...line.departed.map((d) => d.id)]
@@ -578,7 +581,7 @@ function parseArtefact(
 		artefact: {
 			cited: citedIn(line),
 			touches: [...touched, ...parsePathsLine(text)],
-			keys: labelled(text, KEYS_LABEL).flatMap(listOf),
+			keys: parseKeysLine(text),
 			checked: line?.none ?? [],
 			body: text,
 		},
@@ -655,6 +658,9 @@ function describeIds({ key, entries }: Advisory): string {
 		? `${shown} and ${rest} more under key ${key} in ${REGISTER_REL}`
 		: shown;
 }
+
+export const requiredFor = (reg: Register, body: string): Entry[] =>
+	matchEntries(reg, parseArtefact(body).artefact).required;
 
 export function filingVerdict(reg: Register, body: string): Verdict {
 	const early = verdictBeforeMatch(reg);

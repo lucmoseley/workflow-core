@@ -37,7 +37,7 @@ interface Issue {
 function setUp(
 	seed: LogEvent[] = [],
 	issues: Record<number, Issue> = {},
-	vet: CliPorts["vet"] = () => ({ refusal: null, addendum: "" }),
+	vet: CliPorts["vet"] = (d) => ({ refusal: null, body: d.body }),
 ) {
 	const findings = memoryFindingsStore(seed);
 	const calls: string[][] = [];
@@ -139,7 +139,7 @@ describe("findings-log.mts digest, past a refused promotion (#8146)", () => {
 		]);
 		const { run, calls } = setUp(seed, {}, (d) => ({
 			refusal: d.author?.fingerprint === PRINT ? "the body fails" : null,
-			addendum: "",
+			body: d.body,
 		}));
 		const out = run("digest");
 		expect(out.stdout).toContain("fails a check a filed ticket meets");

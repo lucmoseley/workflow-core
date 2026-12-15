@@ -9,6 +9,11 @@ import {
 	closeEventsOf,
 	type Store,
 } from "./findings-log.mts";
+import {
+	buildDelegated,
+	buildEntry,
+	buildRegister,
+} from "./rulings-testkit.ts";
 import { trackAreaFiles } from "./title-area-testkit.ts";
 
 const kit = fileIssueKit();
@@ -63,11 +68,12 @@ const log = (
 		daysAgo = 0,
 		title = "shell-parse drops a cwd",
 		stdin = "The cwd is lost.\n",
+		ports = {} as NonNullable<Parameters<typeof kit.core>[1]>["ports"],
 	} = {},
 ) =>
 	kit.core(finding(print, { title }), {
 		stdin,
-		ports: { now: () => NOW - daysAgo * DAY },
+		ports: { now: () => NOW - daysAgo * DAY, ...ports },
 	});
 
 const close = (
@@ -467,6 +473,30 @@ describe("cluster promotion", () => {
 			"- **Fingerprint:** `scripts/lib/shell-parse.js e defect`",
 		);
 		expect(readBodySeen()).not.toContain("parser-corner");
+	});
+
+	it("files its class ticket through the rulings check, its Rulings: line read from the register on the sightings' keys and files (#8152)", () => {
+		const register = buildRegister(
+			[
+				buildEntry("R1", { keys: ["tracker"] }),
+				buildEntry("R2", { keys: ["sessions"] }),
+				buildDelegated("R3", { governs: [SHELL] }),
+			],
+			{ tracker: [], sessions: [] },
+		);
+		const ruled = {
+			stdin: "The cwd is lost.\n\nKeys: tracker\nRulings: R1, R3\n",
+			ports: { readRulings: () => register },
+		};
+		for (const c of five.slice(0, 4)) log([SHELL, c, "defect"], ruled);
+		expect(readCreates()).toEqual([]);
+		const r = log([SHELL, "e", "defect"], ruled);
+		expect(r.stdout).toContain("Promoted: #");
+		expect(readCreates()).toHaveLength(1);
+		const body = readBodySeen();
+		expect(body).toContain("Keys: tracker\n");
+		expect(body).toContain(`Paths: ${SHELL}\n`);
+		expect(body).toMatch(/^Rulings: R1, R3$/m);
 	});
 
 	it("posts every sighting in the subsystem on the open class ticket instead of counting it", () => {
