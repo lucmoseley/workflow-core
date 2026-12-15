@@ -260,7 +260,6 @@ function findWrite(subject, ctx) {
 			subs: WRITERS,
 			noun: "main-checkout write",
 			scope: "shared",
-			unwrap: true,
 		},
 	);
 	return found ?? (gitFell === null ? null : { fell: gitFell });

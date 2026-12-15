@@ -114,13 +114,16 @@ describe("divergenceRow", () => {
 		).toBeNull();
 	});
 
-	it("calls a session with no commits of its own `behind`, not `diverged`", () => {
-		const row = divergenceRow(
-			buildPayload("git pull --ff-only"),
-			ports(buildRepoAt(0, 2)),
-		);
-		expect(fields(row).slice(2, 6)).toEqual(["pull", "0", "2", "behind"]);
-	});
+	it.each(["git pull --ff-only", "timeout 60 git pull --ff-only"])(
+		"calls a session with no commits of its own `behind`, not `diverged`, on %s (#7888)",
+		(command) => {
+			const row = divergenceRow(
+				buildPayload(command),
+				ports(buildRepoAt(0, 2)),
+			);
+			expect(fields(row).slice(2, 6)).toEqual(["pull", "0", "2", "behind"]);
+		},
+	);
 
 	it("reads a tree with nothing either side as `level`", () => {
 		const row = divergenceRow(
@@ -130,13 +133,16 @@ describe("divergenceRow", () => {
 		expect(fields(row).slice(3, 6)).toEqual(["0", "0", "level"]);
 	});
 
-	it("records a rejected push, whose behind count is a lower bound", () => {
-		const row = divergenceRow(
-			buildPayload("git push origin main", PUSH_REJECT),
-			ports(buildRepoAt(1, 0)),
-		);
-		expect(fields(row).slice(2, 6)).toEqual(["push", "1", "0", "ahead"]);
-	});
+	it.each(["git push origin main", "timeout 60 git push origin main"])(
+		"records a rejected push, whose behind count is a lower bound, on %s (#7888)",
+		(command) => {
+			const row = divergenceRow(
+				buildPayload(command, PUSH_REJECT),
+				ports(buildRepoAt(1, 0)),
+			);
+			expect(fields(row).slice(2, 6)).toEqual(["push", "1", "0", "ahead"]);
+		},
+	);
 
 	it("names the first refusal string in probe order, not the first in the text", () => {
 		const row = divergenceRow(

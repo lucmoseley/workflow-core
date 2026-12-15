@@ -29,7 +29,7 @@ function decide(command, ctx) {
 				toQueue = true;
 		},
 		{ ...ctx, judged: null },
-		{ subs: ["push"], noun: "lander start", scope: "repo", unwrap: true },
+		{ subs: ["push"], noun: "lander start", scope: "repo" },
 	);
 	if (!toQueue) return null;
 	return {

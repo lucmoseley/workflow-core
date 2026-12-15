@@ -7526,7 +7526,6 @@ function isGitRun({ words: [head] }) {
  * @property {"shared" | "repo"} scope
  * @property {boolean} [strict]
  * @property {boolean} [emptyUnset]
- * @property {boolean} [unwrap]
  */
 
 /**
@@ -7560,7 +7559,6 @@ function walkGitOver(walk, ports, opts, { judging, outer }) {
 	eachSegment(walk, (segment, cw, segIdx) => {
 		const fallback = commandFallback(walk.parsed, segIdx, outer);
 		const gits = parseGitSegment(walk, cw, segIdx, {
-			unwrapped: opts.unwrap ?? false,
 			isDir: ports.isDir,
 			descend: (run, prefix) =>
 				walkGitOver(buildScriptWalk(walk, run, prefix, ports), ports, opts, {
@@ -7742,7 +7740,7 @@ function judgeTree(tree, sub, call, { walk, git, ports, opts }) {
 const isOpeningRun = (run) => run.launched?.opens === true;
 
 /**
- * @typedef {{ unwrapped: boolean, isDir: (path: string) => boolean,
+ * @typedef {{ isDir: (path: string) => boolean,
  *   descend: (run: OpeningRun, prefix: LaunchPrefix) => void }} GitSegmentHow
  */
 
@@ -7801,9 +7799,7 @@ function parseGitRuns(
 		{ stdin },
 	);
 	const scripts = unwrapped.filter((run) => run.launched !== null);
-	const runs = how.unwrapped
-		? unwrapped.filter((run) => run.launched === null)
-		: [buildBareRun(own)];
+	const runs = unwrapped.filter((run) => run.launched === null);
 	const gitRuns = runs.filter(isGitRun);
 	const gits = gitRuns.flatMap((run) => {
 		const git = parseGitRun(
@@ -9148,9 +9144,7 @@ const isHeaderOpener = (word) => word !== undefined && HEADER_OPENERS.has(word);
 
 /** @param {string[]} segments @param {number} at */
 function isCommandBracket(segments, at) {
-	const before = textBefore(segments, at);
-	if (/[=]\s*$/.test(before)) return false;
-	return !(before.trim() === "" && segments[at - 2] === SCOPE_OPEN);
+	return !/[=]\s*$/.test(textBefore(segments, at));
 }
 
 /**

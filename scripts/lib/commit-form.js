@@ -685,7 +685,6 @@ function decide(command, ctx) {
 			noun: "commit form",
 			scope: "repo",
 			emptyUnset: true,
-			unwrap: true,
 		},
 	);
 	if (fell !== null) return fallbackDeny(ctx, fell);
