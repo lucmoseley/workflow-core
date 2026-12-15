@@ -3,10 +3,13 @@ import {
 	filingVerdict,
 	hasRulingsLine,
 	isInert,
+	keysToDeclare,
 	OVERSIZE_TOKENS,
 	type Register,
 	renderInForce,
+	requiredFor,
 } from "./rulings.mts";
+import { buildKeysLine, dropKeysLines } from "./rulings-lines.mts";
 
 const WHOLE_READ_LABELS = ["wayfinder:map", "kind:spec"];
 
@@ -57,6 +60,15 @@ function reportOversize(ports: RulingsPorts, whole: Size): string {
 export function buildBodyWithNoneLine(body: string, reg: Register): string {
 	if (isInert(reg) || hasRulingsLine(body)) return body;
 	return `${body.trimEnd()}\n\nRulings: none — keys checked: ${Object.keys(reg.keys).join(", ")}\n`;
+}
+
+export function buildBodyWithRulingsLine(body: string, reg: Register): string {
+	if (isInert(reg) || hasRulingsLine(body)) return body;
+	const keys = keysToDeclare(reg, body);
+	const keyed = `${dropKeysLines(body).trimEnd()}\n${keys.length > 0 ? `\n${buildKeysLine(keys)}\n` : ""}`;
+	const ids = requiredFor(reg, keyed).map((e) => e.id);
+	if (ids.length === 0) return buildBodyWithNoneLine(keyed, reg);
+	return `${keyed.trimEnd()}\n\nRulings: ${ids.join(", ")}\n`;
 }
 
 export function checkRulingsFiling(
