@@ -2132,8 +2132,8 @@
 			]
 		},
 		"scripts/guard-unpushed-commits.js": {
-			"digest": "d64357ebd72b0fe8",
-			"anchoredAt": "c2a162bad294094ddc924d9f208c11f15c2aa572",
+			"digest": "8c06ccf71167507b",
+			"anchoredAt": "23f38215bd3157288710b21e6e102f05ce7a4af4",
 			"verdict": "at need (end of the turn holding the session's unpushed commits). Re-fed at ec41f5fc9 under #5306 through the guard's Stop entry from a scratch clone, on its own test's fixture (a repo tracking a bare origin, the session's commit ledger under the config root), whole stdout: one ledgered commit ahead of origin/main, 585 B, naming it and the one push step — the land of the session's queue ref, `node scripts/session-checkout.js land`, under `rule:push-cadence`; 0 B on the re-stop. A worktree session with one commit unpushed on its worktree HEAD and one on the main checkout's, 724 B, naming both checkouts' commits (the main checkout's path printed once) and the push step once, 0 B on the re-stop; a commit both HEADs reach is named once under the worktree (585 B), and a main checkout moved onto the session's pushed branch passes silent.",
 			"selfSufficient": "same subject only — the act and its first command (the land of the session's queue ref) are inline, but the rest of the push cadence is a `rule:push-cadence` pointer, which the guard-push-rules core prints on the push itself",
 			"source": "#3070, #4272, #5306",
