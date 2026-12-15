@@ -81,10 +81,11 @@ function median(xs) {
 
 /**
  * @param {Sweep[]} sweeps
+ * @param {number} [limitMs]
  * @returns {{ judged: false, runs: string[] }
  *   | { judged: true, runs: string[], over: FileTime[], unjudged: Unjudged[] }}
  */
-function judge(sweeps) {
+function judge(sweeps, limitMs = FILE_LIMIT_MS) {
 	const runs = sweeps.map((s) => s.run);
 	if (sweeps.length < SWEEPS_JUDGED) return { judged: false, runs };
 	/** @type {FileTime[]} */
@@ -96,12 +97,12 @@ function judge(sweeps) {
 			unjudged.push({
 				file,
 				readings,
-				overInASweep: readings.some((r) => r.seconds * 1000 > FILE_LIMIT_MS),
+				overInASweep: readings.some((r) => r.seconds * 1000 > limitMs),
 			});
 			continue;
 		}
 		const medianSeconds = median(readings.map((r) => r.seconds));
-		if (medianSeconds * 1000 > FILE_LIMIT_MS)
+		if (medianSeconds * 1000 > limitMs)
 			over.push({ file, medianSeconds, readings });
 	}
 	over.sort(

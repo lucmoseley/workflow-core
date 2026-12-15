@@ -167,6 +167,12 @@ const REPO_CHECKS = [
 		gate: { tracked: CI_WORKFLOW },
 	},
 	{
+		id: "slow-test-files",
+		script: "report-slow-test-files.mts",
+		kind: "reporter",
+		gate: { tracked: CI_WORKFLOW },
+	},
+	{
 		id: "drift",
 		script: "check-issue-card-drift.js",
 		kind: "check",

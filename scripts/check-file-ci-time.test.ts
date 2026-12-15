@@ -75,7 +75,7 @@ describe("check-file-ci-time.js", () => {
 		expect(out).not.toContain(`${FAST} —`);
 		expect(out).toContain("FAIL: 1 file(s) over 60 s");
 		expect(out).toContain(
-			"Cut each by measured cost (#4290), profiled first. The scheduled sweep stays red while any median is over.",
+			'Cut each by measured cost (#4290), profiled first, under the one rolling ticket "Test files over their speed budget", never a ticket per file. The scheduled sweep stays red while any median is over.',
 		);
 	});
 
