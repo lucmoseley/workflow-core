@@ -1443,6 +1443,8 @@ const buildSiteScan = (
 ) => {
 	/** @type {ParamGroup[] | undefined} */
 	let groups;
+	/** @type {Set<string> | undefined} */
+	let declared;
 	return {
 		source,
 		spans: inertSpans(source),
@@ -1454,6 +1456,11 @@ const buildSiteScan = (
 		params: () => {
 			groups ??= [...paramGroups(source)];
 			return groups;
+		},
+		// #7946
+		declared: () => {
+			declared ??= new Set(declaredNames(blankComments(source)));
+			return declared;
 		},
 		consts,
 		libsOf,
@@ -1467,7 +1474,7 @@ const buildSiteScan = (
  * @typedef {{ source: string, spans: [number, number][], dir: string,
  *  tracked: TrackedPaths, seen: (p: string) => boolean, site: number,
  *  decls: Map<string, string[]>, params: () => ParamGroup[],
- *  consts: Map<string, string>,
+ *  declared: () => Set<string>, consts: Map<string, string>,
  *  libsOf: (program: string) => string[] | null,
  *  production?: ProductionScan }} SiteScan
  */
@@ -2348,7 +2355,7 @@ function isCallerPassed(scan, name) {
 		fn !== null &&
 		!fn.isCallback &&
 		!fn.isModuleFed &&
-		!isRebound(code, name, new Set(declaredNames(code))) &&
+		!isRebound(code, name, scan.declared()) &&
 		!buildUpdated(name).test(code)
 	);
 }
