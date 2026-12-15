@@ -376,6 +376,7 @@ const RANGE_REFUSED =
 function runRange(dir) {
 	const base = git(["merge-base", "HEAD", VERIFIED_REF], dir);
 	const tree = git(["rev-parse", "HEAD^{tree}"], dir);
+	const began = performance.now();
 	sweepIsolated(dir, {});
 	const made = createIsolated(dir, { head: base, tree });
 	if (made.dir === null)
@@ -400,7 +401,6 @@ function runRange(dir) {
 			2,
 			`session checkout: the range run — every content gate over ${short(base)}..HEAD, in ${made.dir}\n`,
 		);
-		const began = performance.now();
 		const r = spawnRaw(hook, ["--gates=range"], {
 			cwd: made.dir,
 			env: { ...scrubbedGitEnv(process.env), CLAUDE_PROJECT_DIR: made.dir },
@@ -417,10 +417,10 @@ function runRange(dir) {
 			throw new CheckoutError(
 				`the range run refused this ticket's merged tree (exit ${r.status}), its output above — ${RANGE_REFUSED}`,
 			);
-		return performance.now() - began;
 	} finally {
 		removeIsolated(dir, made.dir, {});
 	}
+	return performance.now() - began;
 }
 
 /**

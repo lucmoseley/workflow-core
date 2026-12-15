@@ -1,7 +1,16 @@
 #!/usr/bin/env node
 const { caught } = require("./lib/caught.js");
-const { flagValue, parseOrCode } = require("./lib/cli-args.js");
-const { dispatch, gateSetOf } = require("./lib/precommit-dispatch.js");
+const {
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
+const {
+	dispatch,
+	GATE_SET_NAMES,
+	gateSetOf,
+} = require("./lib/precommit-dispatch.js");
 const {
 	computed,
 	existsUnder,
@@ -14,7 +23,7 @@ const { catchSignals } = require("./lib/hook-entry.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 
-const USAGE = `usage: node ${scriptPath("precommit-dispatch.js")} [--gates=commit|range|all|merge|batch|tested]`;
+const USAGE = `usage: node ${scriptPath("precommit-dispatch.js")} [--gates=${GATE_SET_NAMES.join("|")}]`;
 
 /** @returns {Promise<number>} */
 async function main() {
@@ -25,10 +34,8 @@ async function main() {
 	});
 	if (typeof parsed === "number") return parsed;
 	const gates = gateSetOf(flagValue(parsed.flags, "--gates"));
-	if (gates === null) {
-		writeFd(2, `--gates names no gate set\n\n${USAGE}\n`);
-		return 2;
-	}
+	if (gates === null)
+		return printExit(usageRefusal(USAGE, "--gates names no gate set"));
 	const cwd = process.cwd();
 	return dispatch({
 		rows: GATES,

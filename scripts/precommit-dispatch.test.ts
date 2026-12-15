@@ -469,6 +469,14 @@ describe("the hook's dispatcher line", () => {
 		expect(r.loaded).toEqual(armedBy("scripts/a.js", sets));
 	});
 
+	it("refuses a --gates value naming no gate set with its usage, running no row (#8106)", () => {
+		const r = hook(SCRIPT, { args: ["--gates=bogus"] });
+		expect(r.code).toBe(2);
+		expect(r.loaded).toEqual([]);
+		expect(r.err).toContain("--gates names no gate set");
+		expect(r.err).toContain("[--gates=commit|range|all|merge|batch|tested]");
+	});
+
 	it("refuses the commit where the dispatcher cannot start", () => {
 		const empty = path.join(fixture({}).root, "no-plugin");
 		fs.mkdirSync(empty);

@@ -6,13 +6,7 @@ It intent-adds new paths and refuses a typo, an ignored path or a directory
 hiding new files. Exits: 0 done, 2 fix the input, 3 git or a hook refused.
 To read the gates' verdict without committing, add `--check`: `-m` is then
 optional, and given, runs the message checks too.
-
-A COMMIT RUNS THE PER-COMMIT GATES ONLY: the branch check, the review hold,
-the secret scan, the test gate and the mutation hold. The content gates — the
-linters, the repo checkers and `.husky/pre-commit.local` — run once, at
-`session-checkout.js land`, over the ticket's merged tree before its queue ref
-is pushed (#8106). A commit is therefore no verdict on its content: a finding
-the range run prints is fixed in a new commit, then `land` again.
+Content gates run once, at `session-checkout.js land` (#8106).
 The hand form stays legal:
 
   git commit -m "…" -- <paths>

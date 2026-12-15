@@ -1234,12 +1234,13 @@ it("reports a queue push as pushed where the lander will not start, naming the s
 	);
 });
 
-/* #8106 */
 const RANGE_GATE =
 	'case "$*" in --gates=range) ! git grep -q --cached BAD || { echo "range gate: BAD staged" >&2; exit 1; } ;; esac';
 
 const isolatedLeft = (dir: string) => [
-	...git(dir, "worktree", "list").split("\n").filter((l) => l.includes("isolated-")),
+	...git(dir, "worktree", "list")
+		.split("\n")
+		.filter((l) => l.includes("isolated-")),
 	...(fs.existsSync(path.join(dir, ".claude", "worktrees"))
 		? fs
 				.readdirSync(path.join(dir, ".claude", "worktrees"))
@@ -1274,7 +1275,9 @@ it("refuses a final tree the range run refuses, printing the gate's output first
 	expect(r.status).toBe(1);
 	const gate = r.stderr.indexOf("range gate: BAD staged");
 	expect(gate).toBeGreaterThan(-1);
-	expect(r.stderr.indexOf("the range run refused this ticket's merged tree")).toBeGreaterThan(gate);
+	expect(
+		r.stderr.indexOf("the range run refused this ticket's merged tree"),
+	).toBeGreaterThan(gate);
 	expect(r.stderr).toContain(
 		"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again",
 	);
@@ -1316,6 +1319,21 @@ it("skips the range run where HEAD already sits on its pushed queue ref (#8106)"
 	expect(r.status, r.stderr).toBe(0);
 	expect(r.stderr).toContain("nothing to land");
 	expect(fs.existsSync(ran)).toBe(false);
+});
+
+it("lands, saying the range run judged nothing, where no pre-commit hook is installed, as a commit there runs none (#8106)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	landOnOrigin({ "theirs.txt": "t" });
+	installHooks({});
+
+	const r = run(dir, "land");
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stderr).toContain("so the range run judged nothing");
+	expect(queueTip()).toBe(git(dir, "rev-parse", "HEAD"));
+	expect(isolatedLeft(dir)).toEqual([]);
 });
 
 it("refuses the land, pushing nothing, where the range run's worktree cannot be built (#8106)", () => {

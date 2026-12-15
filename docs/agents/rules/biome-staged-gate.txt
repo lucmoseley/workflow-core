@@ -1,9 +1,6 @@
-THE PRE-COMMIT BIOME GATE READS ONLY THE PATHS YOUR TICKET CHANGED.
-
-It runs once, at `session-checkout.js land`, over the paths the ticket's range
-changes against the newest `main` it holds (#8106). An unformatted file the
-ticket does not carry does not block you (mantahostels#179), and nor does an
-uncommitted hunk: the range run judges committed content only.
+THE BIOME GATE RUNS AT `session-checkout.js land` ON THE PATHS YOUR TICKET
+CHANGED (#8106): an unformatted file it does not carry, or an uncommitted
+hunk, does not block you (mantahostels#179).
 
 ONE ROUTE IT DOES NOT COVER: repo-wide drift arriving without a commit. After a
 Biome version bump, run `biome migrate --write` before a repo-wide Biome

@@ -290,23 +290,30 @@ async function runRow(row, ports, voice) {
 }
 
 /**
+ * `tested` differs from `all` only in the hook's own test gate.
+ * @type {Record<string, GateSet>}
+ */
+const GATE_SET_OF = {
+	commit: "commit",
+	range: "range",
+	all: "all",
+	merge: "merge",
+	batch: "batch",
+	tested: "all",
+};
+const GATE_SET_NAMES = Object.keys(GATE_SET_OF);
+
+/**
  * @param {string | undefined} value
  * @returns {GateSet | null}
  */
 function gateSetOf(value) {
 	if (value === undefined) return "commit";
-	if (value === "all" || value === "tested") return "all";
-	if (
-		value === "commit" ||
-		value === "range" ||
-		value === "merge" ||
-		value === "batch"
-	)
-		return value;
-	return null;
+	return Object.hasOwn(GATE_SET_OF, value) ? GATE_SET_OF[value] : null;
 }
 
 module.exports = {
 	dispatch,
+	GATE_SET_NAMES,
 	gateSetOf,
 };

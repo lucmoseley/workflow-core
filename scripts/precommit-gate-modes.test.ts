@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { dataOrNull, readText } from "./lib/file-read.js";
 import { withoutGitRedirects } from "./lib/git-local-env.js";
 import {
 	registerTempCleanup,
@@ -20,27 +21,27 @@ const LIBS = [
 	"scripts/lib/hook-bound.sh",
 ];
 
-const logged = (name: string, args = true) =>
+const buildLoggingStub = (name: string, args = true) =>
 	`require("node:fs").appendFileSync(process.env.STUB_LOG, [${JSON.stringify(name)}, ...(${args} ? process.argv.slice(2) : [])].join(" ") + "\\n");\n`;
-const printing = (by: Record<string, string>, otherwise: number) =>
+const buildPrintingStub = (by: Record<string, string>, otherwise: number) =>
 	`const out = ${JSON.stringify(by)}[process.argv[2] ?? ""];\nif (out === undefined) process.exit(${otherwise});\nprocess.stdout.write(out);\n`;
 
 const STUBS: Record<string, string> = {
-	"scripts/precommit-dispatch.js": logged("dispatch"),
+	"scripts/precommit-dispatch.js": buildLoggingStub("dispatch"),
 	"scripts/lib/workflow-core-config.js": `if (process.argv[3] !== "check_staged") process.exit(1);\nprocess.stdout.write('node "$WFC_PLUGIN_ROOT"/scripts/biome-staged.js\\n');\n`,
-	"scripts/biome-staged.js": logged("biome"),
+	"scripts/biome-staged.js": buildLoggingStub("biome"),
 	"scripts/lib/test-gate.js": `process.stdout.write("true\\n");\n`,
 	"scripts/lib/commit-key.js": `process.stdout.write("no stamp named\\n");\nprocess.exit(1);\n`,
 	"scripts/in-flight-runs.js": "",
-	"scripts/lib/isolated-worktree.js": logged("test-gate"),
-	"scripts/mutation-hold-gate.js": logged("mutation-hold"),
-	"scripts/check-vendored-skills.js": logged("staged-copy", false),
-	"scripts/lib/formatters.js": printing(
+	"scripts/lib/isolated-worktree.js": buildLoggingStub("test-gate"),
+	"scripts/mutation-hold-gate.js": buildLoggingStub("mutation-hold"),
+	"scripts/check-vendored-skills.js": buildLoggingStub("staged-copy", false),
+	"scripts/lib/formatters.js": buildPrintingStub(
 		{ "lint-missing": "lint:skip\n", "skip-flags": "flags:\n" },
 		2,
 	),
-	"scripts/check-swallowed-errors.js": logged("swallowed"),
-	"scripts/check-format-staged.js": logged("format"),
+	"scripts/check-swallowed-errors.js": buildLoggingStub("swallowed"),
+	"scripts/check-format-staged.js": buildLoggingStub("format"),
 };
 
 function hookIn(local: string | null) {
@@ -91,9 +92,7 @@ function hookIn(local: string | null) {
 		return {
 			code: r.status,
 			err: r.stderr,
-			ran: fs.existsSync(log)
-				? fs.readFileSync(log, "utf8").trim().split("\n")
-				: [],
+			ran: dataOrNull(readText(log))?.trim().split("\n") ?? [],
 			stamped: fs.existsSync(stamp),
 		};
 	};
