@@ -74159,6 +74159,7 @@
 			"scripts/check-guard-registry-expiry.test.ts",
 			"scripts/check-guard-registry-implicit.test.ts",
 			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-library-moved.test.ts",
 			"scripts/check-guard-registry-reads.test.ts",
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
@@ -74177,6 +74178,7 @@
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -77916,6 +77918,7 @@
 			"scripts/check-guard-registry-expiry.test.ts",
 			"scripts/check-guard-registry-implicit.test.ts",
 			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-library-moved.test.ts",
 			"scripts/check-guard-registry-reads.test.ts",
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
@@ -77935,6 +77938,7 @@
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -77946,6 +77950,7 @@
 			"scripts/check-guard-registry-expiry.test.ts",
 			"scripts/check-guard-registry-implicit.test.ts",
 			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-library-moved.test.ts",
 			"scripts/check-guard-registry-reads.test.ts",
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
@@ -77962,6 +77967,7 @@
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
