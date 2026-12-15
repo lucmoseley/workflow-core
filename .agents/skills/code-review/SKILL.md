@@ -8,6 +8,8 @@ Review of the diff between `HEAD` and a fixed point the user supplies, on these 
 - **Spec**: does the code faithfully implement the originating issue / spec?
 - **Comments**: is each comment the diff adds a kind `docs/comment-kinds.md` permits? It runs only where a standards source from step 4 links that file and the diff adds a comment or doc comment.
 
+Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent, given the ticket and the diff but none of the axis briefs (R8049-1).
+
 The axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
@@ -20,7 +22,7 @@ Once a change is complete, start the review before committing it.
 
 1. Pin the tree the first commit will carry: `t=$(node scripts/commit-paths.js --tree -- <every path this session wrote>)`.
 2. The fixed point is the session's start point, the sha in `.claude/tmp/markers/.concision-base-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <start point> $t -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`, in place of step 2's.
-3. Run steps 3 and 4, then dispatch the axes as step 5 says, in the background, from one message.
+3. Run steps 3 and 4, then dispatch the axes, and the plain run where step 5 calls for it, in the background, from one message.
 4. In the same turn, without waiting for the axes, commit and land; the lander's full run is the gate (`rule:push-cadence`).
 5. When the reports arrive, aggregate them as step 6 says. Dispose of every finding as `docs/agents/rules/review-finding-destination.txt` says (fixed, ticketed or declined) before resolving the ticket. Fixes land as follow-up commits, never as rewrites of a landed one.
 6. Record the round: `node scripts/write-review-marker.js --base <start point> --findings <n> --reviewed $t`.
@@ -76,8 +78,9 @@ first (e.g. `echo $CLAUDE_CODE_SESSION_ID` via Bash) and interpolate the
 literal value yourself, since a sub-agent's `Write`/`Edit` expands no
 environment variable:
 `Artefact: .claude/tmp/review-standards-<sid8>.md`,
-`Artefact: .claude/tmp/review-spec-<sid8>.md` and
-`Artefact: .claude/tmp/review-comments-<sid8>.md`, with `<sid8>` replaced by
+`Artefact: .claude/tmp/review-spec-<sid8>.md`,
+`Artefact: .claude/tmp/review-comments-<sid8>.md` and
+`Artefact: .claude/tmp/review-plain-<sid8>.md`, with `<sid8>` replaced by
 those first 8 characters — a bare, unsuffixed filename collides with a
 concurrent session's own review (mantahostels#2220). Tell each sub-agent to
 append findings there as it makes them rather than holding them for its final
@@ -105,19 +108,26 @@ path — a relative one resolves inside that worktree, out of the parent's sight
 - `docs/comment-kinds.md` pasted in full (the sub-agent has no other access to it).
 - The brief: "Judge every comment and doc comment the diff adds against the pasted keep-list — never one the diff only moves or leaves in place. Report each added comment that fits no kind, or has a kind's form but fails its keep-when test: quote it, name the kind it claims (or `none`), and say what replaces it — deletion, or the name, type, test, check or issue that carries it. Apply the tie rule: unsure means it goes. On a mixed comment, report the part that goes and the part that stays. Each finding is a hard violation. Then list each kept comment in one line with its kind. Under 400 words."
 
+**Plain run prompt**, where it runs, goes to the same sub-agent type as the axes and carries none of their briefs, only:
+
+- "Here is a change to this repository. Read it with `<diff command>`. Its commits:", then the commit list.
+- Where there is a spec: "The ticket it implements:", then its title and body inside `<ticket>` … `</ticket>`.
+- "What is wrong in this diff? List every problem you find: for each, the file and location, what is wrong, and why. Read whatever files in the working tree you need. Edit nothing."
+- Its `Artefact:` line and the line to append findings there.
+
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
 ### 6. Aggregate
 
-Present the reports under `## Standards`, `## Spec` and, where it ran, `## Comments` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the axes are deliberately separate (see _Why separate axes_).
+Present the reports under `## Standards`, `## Spec` and, where they ran, `## Comments` and `## Plain` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the axes are deliberately separate (see _Why separate axes_).
 
-End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+End with a one-line summary: total findings per axis and for the plain run, and the worst issue _within each_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
 ### 7. Re-review
 
 A re-review is the session's call. When it runs:
 
-1. **Pick its scope.** A round-one finding is hard where the Standards axis labels it a hard violation, or the Spec axis reports it under (a), missing or partial, or (c), implemented wrongly. Baseline smells, Spec (b) scope creep and Comments findings are not hard.
+1. **Pick its scope.** A round-one finding is hard where the Standards axis labels it a hard violation, or the Spec axis reports it under (a), missing or partial, or (c), implemented wrongly. Baseline smells, Spec (b) scope creep and Comments findings are not hard. A plain-run finding of code that behaves wrongly is hard, as a Spec (c) finding is. The plain run never runs again: the Spec axis takes its findings as its own in what follows, or the Standards axis where no Spec axis ran.
    - **No hard finding: the fix diff.** Read the `reviewed=` line of the previous round's marker, `.claude/tmp/markers/.codereview-pass-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <reviewed> HEAD -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`. Dispatch only the axes that raised a finding; where none did, dispatch the Standards axis alone.
    - **Any hard finding: the whole change.** Every axis that ran in round one runs again. The diff command is `git diff <start point> HEAD -- <every path this session wrote>`.
 2. **Brief each axis on its prior findings.** Paste the findings its axis raised in the previous round. Add to its brief: "Check that each prior finding is fixed. Report new breakage the fix diff brings in. Never repeat a finding already raised."

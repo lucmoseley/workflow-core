@@ -2,8 +2,17 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { answerReversals } from "../answer-review-reversals.js";
 import { freshSandbox } from "./arbiter-testkit.ts";
 import { checkerFake, WSL_UNREAD_ENVELOPE } from "./checker-run-fake.ts";
@@ -160,6 +169,38 @@ const primitivesSection = (stdout: string) =>
 	);
 
 describe("morning-review-filing.js (#2011, #5148)", () => {
+	describe("the escapes line from the lapse check's newest row (#8064)", () => {
+		const seedCore = () => {
+			const core = fs.mkdtempSync(path.join(os.tmpdir(), "lapse-core-"));
+			vi.stubEnv("WFC_SCRIPT_ROOT", core);
+			onTestFinished(() => fs.rmSync(core, { recursive: true, force: true }));
+			return core;
+		};
+		const writeDataset = (text: string) => {
+			const at = path.join(seedCore(), "docs/data/lapse-check.jsonl");
+			fs.mkdirSync(path.dirname(at), { recursive: true });
+			fs.writeFileSync(at, text);
+		};
+
+		it("names the row it could not read, and files the rest", async () => {
+			seed([]);
+			writeDataset('{"date":1}\n');
+			expect((await file()).status).toBe(0);
+			expect(readCreated()[0].body).toMatch(
+				/## Escapes\n\nNot read: `.*field date is not a string`/,
+			);
+		});
+
+		it("says no row stands where none was written", async () => {
+			seed([]);
+			seedCore();
+			expect((await file()).status).toBe(0);
+			expect(readCreated()[0].body).toMatch(
+				/## Escapes\n\nNot read: `no weekly row in /,
+			);
+		});
+	});
+
 	it("has no WSL currency section where the checker SKIPs: not WSL (#4082)", async () => {
 		seed([]);
 		expect((await file()).status).toBe(0);
