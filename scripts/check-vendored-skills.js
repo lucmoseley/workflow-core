@@ -22,7 +22,7 @@ const {
 } = require("./lib/vendored-notices.js");
 const { execGit, gitCommonDir } = require("./lib/git.js");
 const {
-	buildNoCommitsLine,
+	buildMainCheckoutLine,
 	buildWorktreeRoute,
 } = require("./lib/commit-home-text.js");
 const { isCutOver } = require("./lib/cutover.js");
@@ -1121,7 +1121,7 @@ function isCutOverMainCheckout(root) {
 function upstreamMode(ctx, root) {
 	if (ctx.has("--write") && isCutOverMainCheckout(root))
 		ctx.usageError(
-			`--write refused: this is ${buildNoCommitsLine(root, "edits")}. Run it in ${buildWorktreeRoute()}.`,
+			`--write refused: this is ${buildMainCheckoutLine(root, "edits")}. Run it in ${buildWorktreeRoute()}.`,
 		);
 	return runUpstream(ctx, root);
 }

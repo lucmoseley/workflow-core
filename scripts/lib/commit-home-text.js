@@ -5,7 +5,7 @@ const { WORKTREES } = require("./worktree-dirs.js");
  * @param {string} top
  * @param {string} [refuses]
  */
-const buildNoCommitsLine = (top, refuses = "commits") =>
+const buildMainCheckoutLine = (top, refuses = "commits") =>
 	`the main checkout, ${top}, which takes no ${refuses} (#4229)`;
 
 const MAIN_FOLLOWS =
@@ -18,4 +18,4 @@ const MAIN_FOLLOWS =
 const buildWorktreeRoute = (worktrees, at) =>
 	`your own worktree under ${worktrees ?? WORKTREES}/ where you have one; where you have none, cut one with ${buildCutCommand(at)}, which prints its path`;
 
-module.exports = { buildNoCommitsLine, buildWorktreeRoute, MAIN_FOLLOWS };
+module.exports = { buildMainCheckoutLine, buildWorktreeRoute, MAIN_FOLLOWS };

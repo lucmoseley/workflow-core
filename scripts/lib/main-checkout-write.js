@@ -1,6 +1,6 @@
 const path = require("node:path");
 const {
-	buildNoCommitsLine,
+	buildMainCheckoutLine,
 	buildWorktreeRoute,
 	MAIN_FOLLOWS,
 } = require("./commit-home-text.js");
@@ -327,7 +327,7 @@ function refusalGround(ctx) {
 			"git could not read the main checkout's upstream — the cutover refusal skipped",
 		);
 	if (cutOver)
-		return `This is ${buildNoCommitsLine(ctx.root, "edits or commits")}. ${MAIN_FOLLOWS}, and any edit there is an uncommitted edit that refuses it.`;
+		return `This is ${buildMainCheckoutLine(ctx.root, "edits or commits")}. ${MAIN_FOLLOWS}, and any edit there is an uncommitted edit that refuses it.`;
 	const cls = ctx.treeClass(ctx.fallbackCwd);
 	if (cls === "unknown")
 		ctx.log(

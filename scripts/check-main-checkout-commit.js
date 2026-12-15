@@ -3,7 +3,7 @@
 const { runCheck } = require("./lib/check.js");
 const { readCommitHome } = require("./lib/commit-home.mts");
 const {
-	buildNoCommitsLine,
+	buildMainCheckoutLine,
 	buildWorktreeRoute,
 	MAIN_FOLLOWS,
 } = require("./lib/commit-home-text.js");
@@ -16,7 +16,7 @@ function run(ctx) {
 	if (!home.refused) return { okLine: home.okLine };
 	const { top } = home;
 	ctx.fail("MAIN-CHECKOUT-COMMIT", `a commit in the main checkout ${top}`);
-	ctx.say(`This commit is in ${buildNoCommitsLine(top)}.`);
+	ctx.say(`This commit is in ${buildMainCheckoutLine(top)}.`);
 	ctx.say(
 		`  ${MAIN_FOLLOWS}, and a local commit is one that fast-forward cannot keep.`,
 	);
