@@ -1981,7 +1981,7 @@ function stepOrEnd(s) {
  * @property {(ticket: number, d: Drop, held: readonly DroppedRef[]) => void} refreshDropTicket
  * @property {(ticket: number, d: Drop, by: Carriage) => void} closeDropTicket
  * @property {(ticket: number, d: Drop, left: Carriage) => void} reopenDropTicket
- * @property {(ticket: number, d: Drop, landed: Carriage|null,
+ * @property {(ticket: number|null, d: Drop, landed: Carriage|null,
  *   ports: {isClaimed: (n: number) => boolean,
  *   say: (line: string) => void}) => void} closeCitedTickets
  * @property {(sha: string, files: readonly string[]) =>
@@ -2315,7 +2315,7 @@ function settleDrop(
  */
 function reapDropped(deps, run, d, { holder, landed, closed, at }) {
 	const unclosed =
-		closed && d.ticket !== null ? closeCited(deps, d.ticket, d, landed) : null;
+		d.ticket === null || closed ? closeCited(deps, d.ticket, d, landed) : null;
 	if (unclosed !== null) return leaveToNextRun(deps, run, d.ref, unclosed);
 	deps.git.deleteRef(d.ref, d.sha, holder);
 	rewriteDrops(deps, sameDropAs(d), (x) => ({ ...x, reapedAt: at }));
@@ -2325,7 +2325,7 @@ function reapDropped(deps, run, d, { holder, landed, closed, at }) {
 /**
  * #7353
  * @param {BatchDeps} deps
- * @param {number} ticket
+ * @param {number|null} ticket
  * @param {Drop} d
  * @param {Carriage|null} landed
  * @returns {string|null}
@@ -2337,7 +2337,10 @@ function closeCited(deps, ticket, d, landed) {
 		return null;
 	} catch (err) {
 		if (isTransientFault(err)) throw err;
-		return `closed, but what it blocks not closed again: ${parseRefusal(parseErrorText(err))}`;
+		const why = parseRefusal(parseErrorText(err));
+		return ticket === null
+			? `never filed, and the ticket the drop reopened not closed again: ${why}`
+			: `closed, but what it blocks not closed again: ${why}`;
 	}
 }
 

@@ -2,7 +2,7 @@
 
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { buildDropAcceptance } from "./drop-evidence.js";
+import { buildDropAcceptance, buildDropEvidence } from "./drop-evidence.js";
 import { dropTicketFiler } from "./fix-ticket.js";
 import { parseGateRefusal } from "./lander-git.js";
 import type { Drop } from "./queue-lander.js";
@@ -131,7 +131,7 @@ describe("dropTicketFiler", () => {
 				},
 			) => tracker.closeDropTicket(n, DROP, by),
 			closeCited: (
-				n: number,
+				n: number | null,
 				claimed: number[] = [],
 				landed: { ref: string; sha: string; how: string } | null = {
 					ref: "main",
@@ -365,13 +365,16 @@ describe("dropTicketFiler", () => {
 
 	const ReopenNote = `Reopened by the queue lander: queue/wt-1 at ${A}, which cites it, was dropped and its owning session was not read as working.`;
 	const Refused = "#12 is takes:implement, worked on itself";
+	const ReopenWhy = ` Why it was dropped: ${buildDropEvidence(DROP)}`;
+	const ReopenComment = `${ReopenNote}${ReopenWhy}`;
 
-	it("reopens a closed cited ticket with a note before filing under it, then notes that the fix ticket is its sub-issue", () => {
+	it("reopens a closed cited ticket with a note saying why the work was dropped before filing under it, then notes that the fix ticket is its sub-issue", () => {
 		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" });
 
 		f.said();
 
-		expect(f.reopens).toEqual([{ n: 12, comment: ReopenNote }]);
+		expect(f.reopens).toEqual([{ n: 12, comment: ReopenComment }]);
+		expect(f.reopens[0]?.comment).toContain("`x.js`");
 		expect(flag(f.files[0].args, "--parent")).toBe("12");
 		expect(f.links).toEqual([]);
 		expect(f.comments).toEqual([
@@ -386,7 +389,7 @@ describe("dropTicketFiler", () => {
 
 		expect(f.said()).toBe("Filed #9: https://x/9");
 
-		expect(f.reopens).toEqual([{ n: 12, comment: ReopenNote }]);
+		expect(f.reopens).toEqual([{ n: 12, comment: ReopenComment }]);
 		expect(f.links).toEqual([[12, 9]]);
 		expect(f.comments).toEqual([
 			{
@@ -440,6 +443,40 @@ describe("dropTicketFiler", () => {
 			line: "Filed #9: https://x/9; #12 not told of it: gh: HTTP 502",
 		});
 		expect(f.links).toEqual([[12, 9]]);
+	});
+
+	it("closes again, where no fix ticket was filed, the ticket a drop's commits cite that the lander reopened for its branch, once its work is on main; leaves one never reopened, closed, claimed or still blocked (#7930)", () => {
+		const cites = ["Add the widget (#12)"];
+		const reopened = { had: [{ n: 12, text: ReopenNote }] };
+		const f = dropFiler(cites, { 12: "open" }, [], reopened);
+		const never = dropFiler(cites, { 12: "open" });
+		const closed = dropFiler(cites, { 12: "closed" }, [], reopened);
+		const claimed = dropFiler(cites, { 12: "open" }, [], reopened);
+		const blocked = dropFiler(cites, { 12: "open" }, [], {
+			...reopened,
+			blockers: { 12: [20] },
+		});
+
+		expect(f.closeCited(null)).toEqual([
+			"closed #12 again, as the work of `queue/wt-1` dropped at aaaaaaaaa is on `main`",
+		]);
+		expect(f.closes).toEqual([
+			{
+				n: 12,
+				comment: `Closed again by the queue lander: \`queue/wt-1\`, dropped at ${A}, which reopened it, has its work on \`main\` at ${M}, and no fix ticket was filed for it.`,
+			},
+		]);
+		expect(never.closeCited(null)).toEqual([]);
+		expect(closed.closeCited(null)).toEqual([]);
+		expect(claimed.closeCited(null, [12])).toEqual([
+			"#12 not closed again: a live session claims it",
+		]);
+		expect(blocked.closeCited(null)).toEqual([
+			"#12 not closed again: #20 still blocks it",
+		]);
+		expect(f.closeCited(null, [], null)).toEqual([]);
+		for (const g of [never, closed, claimed, blocked])
+			expect(g.closes).toEqual([]);
 	});
 
 	it("closes again each ticket a fix ticket blocks that the lander reopened and that waits on it alone, naming main where the work landed; leaves one never reopened, one a live session claims, and one another issue still blocks (#7353)", () => {
@@ -849,6 +886,8 @@ describe("dropTicketFiler", () => {
 		expect(() => f.said()).not.toThrow(FilingRefusedError);
 	});
 
+	// GitHub refuses an issue body or comment past 65,536 characters: https://github.com/dead-claudia/github-limits
+	const BodyLimit = 65_536;
 	const Advisory =
 		'file-issue: the body says "sessions" but declares no key sessions; if it is on that subject, declare it and name R1\n';
 
@@ -906,7 +945,7 @@ describe("dropTicketFiler", () => {
 		expect(f.comments).toEqual([
 			{
 				n: 12,
-				text: `${Unfiled}, so it stays reopened with none. file-issue refused it under #12, which a commit on queue/wt-1 cites: file-issue: ${Refused}. Standalone it refused it too:\n\n\`\`\`text\nfile-issue: the Rulings: line does not hold:\n  - it leaves out R1\nNothing filed.\n\`\`\`\n`,
+				text: `${Unfiled}, so it stays reopened with none.${ReopenWhy}\n\nfile-issue refused it under #12, which a commit on queue/wt-1 cites: file-issue: ${Refused}. Standalone it refused it too:\n\n\`\`\`text\nfile-issue: the Rulings: line does not hold:\n  - it leaves out R1\nNothing filed.\n\`\`\`\n`,
 			},
 		]);
 
@@ -946,6 +985,44 @@ describe("dropTicketFiler", () => {
 			"#12, which a commit on queue/wt-1 cites, is closed, and an earlier run reopened it for this drop and could not file its fix ticket: not reopened again",
 		);
 		expect(never.comments).toEqual([]);
+	});
+
+	it("clips a refusing line past the limit before writing it into the standalone body, as a 100 KB advisory once pushed it past GitHub's body limit (#7930)", () => {
+		const huge = `${"R7738-2 says so. ".repeat(BodyLimit)}Nothing filed.`;
+		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" }, [], {
+			refuseParent: huge,
+		});
+
+		f.said();
+
+		const why = flag(f.files[1].args, "--standalone") ?? "";
+		expect(why).toMatch(
+			/^file-issue refused it under #12, which a commit on queue\/wt-1 cites: file-issue: R7738-2 says so\./,
+		);
+		expect(why.length).toBeLessThan(BodyLimit / 10);
+	});
+
+	it("records only file-issue's refusal, clipped, where it refuses it standalone after printing advisories, exiting 2 (#7930)", () => {
+		const f = dropFiler(["Tidy"], {}, [], {
+			status: 2,
+			advisory: Advisory.repeat(BodyLimit / Advisory.length + 1),
+			stderr: `file-issue: Open issues whose titles resemble this one?\n${"  #8 (9.3) Fix x\n".repeat(BodyLimit / 16)}Nothing filed: #8 is not yet checked.\n`,
+		});
+
+		let thrown: unknown;
+		try {
+			f.said();
+		} catch (err) {
+			thrown = err;
+		}
+		expect(thrown).toBeInstanceOf(FilingRefusedError);
+		const message = String((thrown as Error).message);
+		expect(message).toMatch(
+			/^fix ticket for a commit on queue\/wt-1 not filed: file-issue: Open issues whose titles resemble this one\?\n {2}#8/,
+		);
+		expect(message).not.toContain("declares no key");
+		expect(message).toMatch(/\nNothing filed: #8 is not yet checked\.$/);
+		expect(message.length).toBeLessThan(BodyLimit / 4);
 	});
 
 	it("names in its line a refusal it could not post on the cited ticket it reopened (#7930)", () => {
