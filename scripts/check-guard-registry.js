@@ -63,6 +63,8 @@ const {
 } = require("./lib/registry-carry.js");
 const { readStaleAtHead } = require("./lib/stale-at-head.js");
 const { fromEnv } = require("./lib/session-id.js");
+const { ownQueueRef } = require("./lib/landing-refs.js");
+const { parseJsonl } = require("./lib/jsonl.js");
 
 let root = worktreeRoot();
 
@@ -1139,6 +1141,8 @@ function guardPathsOf(text) {
 const {
 	ANCHORS,
 	IMPLICIT_MANIFEST,
+	LIBRARY_REANCHOR,
+	anchorKind,
 	buildAnchorsText,
 	implicitRowsChanged,
 	parseAnchorRow,
@@ -1641,19 +1645,6 @@ function writeAnchorsAsked(
 			implicitScripts,
 			anchors,
 		);
-}
-
-/**
- * @param {string} recorded
- * @param {Pick<import("./lib/guard-digest.js").Digest, "digest" | "own">} now
- * @returns {"fresh" | "STALE-PROSE" | "LIBRARY-MOVED"}
- */
-function anchorKind(recorded, now) {
-	const was = parseAnchorRow(recorded);
-	if (was.closure === now.digest) return "fresh";
-	return was.own !== null && was.own === now.own
-		? "LIBRARY-MOVED"
-		: "STALE-PROSE";
 }
 
 const KIND_CAUSE = {
@@ -3728,6 +3719,8 @@ function appendShadowRow(ctx, rev, { moved, owed }) {
 		const { stateDirFor } = require("./lib/arbiter-core.js");
 		const sha = readCommitOrBroken(rev, root);
 		if (sha === null) throw new Error(`${rev} is no commit`);
+		const logged = movedByMergeItself(sha, moved);
+		if (logged.length === 0) return;
 		const branch = gitStdout([
 			"for-each-ref",
 			`--points-at=${sha}`,
@@ -3737,10 +3730,12 @@ function appendShadowRow(ctx, rev, { moved, owed }) {
 		const row = {
 			sha,
 			at: new Date(clockNow()).toISOString(),
-			guards: moved.map((m) => m.w.guard),
-			libraries: [...new Set(moved.flatMap((m) => m.via))].sort(byCodeUnit),
+			guards: logged.map((m) => m.w.guard),
+			libraries: [...new Set(logged.flatMap((m) => m.via))].sort(byCodeUnit),
 			repo: path.basename(hostRoot(root)),
-			branch: branch.error ? null : branch.stdout.split("\n")[0] || null,
+			branch:
+				(branch.error ? "" : branch.stdout.split("\n")[0]) ||
+				ownQueueRef(root, hostRoot(root)),
 			session: fromEnv(),
 			ownMoved: owed
 				.filter((w) => w.kind === "STALE-PROSE")
@@ -3748,12 +3743,45 @@ function appendShadowRow(ctx, rev, { moved, owed }) {
 		};
 		const file = path.join(stateDirFor(hostRoot(root)), SHADOW_LOG);
 		const had = readText(file);
-		if (had.state === "read" && had.data.includes(`"sha":"${row.sha}"`)) return;
+		if (
+			had.state === "read" &&
+			parseJsonl(had.data).rows.some((r) => r.sha === row.sha)
+		)
+			return;
 		fs.mkdirSync(path.dirname(file), { recursive: true });
 		fs.appendFileSync(file, `${JSON.stringify(row)}\n`);
 	} catch (e) {
 		ctx.say(`  shadow row not written (${caught(e).message}).`);
 	}
+}
+
+/**
+ * @param {string} sha
+ * @param {{ w: Warning, via: string[] }[]} moved
+ * @returns {{ w: Warning, via: string[] }[]}
+ */
+function movedByMergeItself(sha, moved) {
+	const listed = gitStdout(["rev-list", "--parents", "-n", "1", sha]);
+	if (listed.error) throw new Error(listed.error);
+	const parents = listed.stdout.trim().split(" ").slice(1);
+	if (parents.length < 2) return moved;
+	/** @type {Set<string> | null} */
+	let changedFromEvery = null;
+	for (const p of parents) {
+		const diff = gitStdout(["diff", "--name-only", "-z", p, sha]);
+		if (diff.error) throw new Error(diff.error);
+		const here = new Set(diff.stdout.split("\0").filter(Boolean));
+		changedFromEvery =
+			changedFromEvery === null
+				? here
+				: new Set([...changedFromEvery].filter((f) => here.has(f)));
+	}
+	// #6784: a path taken whole from one parent was carried, never refused.
+	const made = changedFromEvery ?? new Set();
+	return moved.flatMap((m) => {
+		const via = m.via.filter((f) => made.has(f));
+		return via.length === 0 ? [] : [{ w: m.w, via }];
+	});
 }
 
 /**
@@ -4006,8 +4034,6 @@ const KEYED_ENV = ["WFC_GIT", "WFC_SCRIPT_ROOT", "GITHUB_ACTIONS"];
 // #7315
 const baselineInputs = (/** @type {Ctx} */ ctx) =>
 	envInputs(ctx, { unkeyed: UNKEYED_ENV, keyed: KEYED_ENV });
-
-const LIBRARY_REANCHOR = "--reanchor-library-moved";
 
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {

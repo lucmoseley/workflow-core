@@ -164,6 +164,7 @@ def test_stale_prose_matches_the_old_and_the_new_wording():
 
 
 def ev(t, k, o=None, sp=False):
+    """A window event at t, of kind k and outcome o; sp marks a STALE-PROSE refusal."""
     return {"t": t, "e": t + 10, "k": k, "o": o, "sp": sp, "stale": 2 if sp else 0}
 
 

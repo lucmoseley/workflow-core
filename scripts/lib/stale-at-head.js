@@ -9,6 +9,7 @@ const { gitReader } = require("./git.js");
 const guardDigest = require("./guard-digest.js");
 const {
 	ANCHORS,
+	anchorKind,
 	parseAnchorRow,
 	parseRows,
 } = require("./registry-anchors-file.js");
@@ -166,12 +167,9 @@ function readStaleAtHead(root, anchored) {
 		const { digestOf } = headDigestCode(root, extracted.dir);
 		const stale = moved.flatMap((m) => {
 			const at = digestOf(extracted.dir, m.guard);
-			const was = parseAnchorRow(m.anchor);
-			const owesNoRead =
-				at.digest === was.closure || (was.own !== null && at.own === was.own);
-			return owesNoRead
-				? []
-				: [{ ...m, inputs: [...new Set([...m.inputs, ...at.hashed])] }];
+			return anchorKind(m.anchor, at) === "STALE-PROSE"
+				? [{ ...m, inputs: [...new Set([...m.inputs, ...at.hashed])] }]
+				: [];
 		});
 		return { stale: namePasts(root, git, stale), error: null };
 	} finally {

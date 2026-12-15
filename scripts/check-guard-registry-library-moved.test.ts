@@ -340,6 +340,44 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		expect(shadowRows(config)).toEqual([]);
 	});
 
+	it("names a detached session worktree's queue ref as the shadow row's branch", () => {
+		const { root, git } = repo();
+		const tree = path.join(root, ".claude", "worktrees", "implement-77-abcdef");
+		git("worktree", "add", "-q", "--detach", tree);
+		const inTree = (...args: string[]) =>
+			execFileSync("git", args, { cwd: tree, encoding: "utf8" }).trim();
+		for (const [rel, body] of Object.entries(LIBRARY))
+			fs.writeFileSync(path.join(tree, rel), body);
+		inTree("commit", "-qam", "library");
+		const config = mint("config-");
+		touched(tree, config);
+		expect(shadowRows(config)).toEqual([
+			expect.objectContaining({
+				sha: inTree("rev-parse", "HEAD"),
+				branch: "queue/implement-77-abcdef",
+			}),
+		]);
+	});
+
+	it("logs a merge only for a library the merge itself changed against every parent (#6784)", () => {
+		const { root, git, stage } = repo();
+		git("checkout", "-q", "-b", "side");
+		git("commit", "-q", "--allow-empty", "-m", "side");
+		git("checkout", "-q", "-");
+		git("merge", "-q", "--no-ff", "--no-commit", "side");
+		stage(LIBRARY);
+		git("commit", "-q", "--no-edit");
+		const config = mint("config-");
+		const r = touched(root, config);
+		expect(kinds(r)).toEqual([["LIBRARY-MOVED", "scripts/guard-branch.sh"]]);
+		expect(shadowRows(config)).toEqual([
+			expect.objectContaining({
+				guards: ["scripts/guard-branch.sh"],
+				libraries: ["scripts/lib/deny.sh"],
+			}),
+		]);
+	});
+
 	it("logs nothing without --shadow-log, nor for a commit that moved no row through a library", () => {
 		const { root, commit } = repo();
 		commit(LIBRARY);

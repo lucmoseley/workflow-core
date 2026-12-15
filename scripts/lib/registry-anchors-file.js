@@ -115,8 +115,25 @@ function parseManifest(text) {
 	}
 }
 
+/**
+ * @param {string} recorded
+ * @param {Pick<import("./guard-digest.js").Digest, "digest" | "own">} now
+ * @returns {"fresh" | "STALE-PROSE" | "LIBRARY-MOVED"}
+ */
+function anchorKind(recorded, now) {
+	const was = parseAnchorRow(recorded);
+	if (was.closure === now.digest) return "fresh";
+	return was.own !== null && was.own === now.own
+		? "LIBRARY-MOVED"
+		: "STALE-PROSE";
+}
+
+const LIBRARY_REANCHOR = "--reanchor-library-moved";
+
 module.exports = {
 	ANCHORS,
+	LIBRARY_REANCHOR,
+	anchorKind,
 	IMPLICIT_MANIFEST,
 	buildAnchorRow,
 	buildAnchorsText,
