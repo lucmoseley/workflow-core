@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	frontierTickets,
 	gateLines,
 	implementTickets,
 	isDroppedBranchOf,
@@ -241,5 +242,19 @@ describe("statusReport — where each thread's ref stands", () => {
 		expect(r.text).toBe(
 			"unmet: queue/duet-7830 not pushed\nunmet: queue/duet-7819 unread — git ls-remote origin failed: gone\n",
 		);
+	});
+});
+
+describe("frontierTickets", () => {
+	it("gives its pick-next.js child 300 s, the time pick-next.js takes under load", () => {
+		const timeouts: number[] = [];
+		frontierTickets("/", (_file, _args, opts) => {
+			timeouts.push(opts.timeout);
+			return JSON.stringify({
+				frontier: [],
+				bodiesDumped: { dir: "d", count: 0, error: null },
+			});
+		});
+		expect(timeouts).toEqual([300_000]);
 	});
 });
