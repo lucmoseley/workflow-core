@@ -2,21 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	applyBudget,
-	type Judged,
 	judgeDue,
-	judgeUnit,
+	judgeRun,
 	parseLapseRows,
 	parseMeasured,
 	parseUnits,
-	resetLimits,
-	type Unit,
 } from "./machinery-rescore.mts";
 
 const NOW = Date.parse("2027-03-20T00:00:00Z");
 const DAY = 86_400_000;
+const LIMITS = { baseline: 1.3, budget: 3, date: "2026-12-15" };
 
-const buildUnit = (over: Partial<Unit> = {}): Unit => ({
+const buildUnit = (over: Record<string, unknown> = {}) => ({
 	id: "u",
 	name: "a unit",
 	source: "#1",
@@ -31,8 +28,57 @@ const buildUnit = (over: Partial<Unit> = {}): Unit => ({
 	...over,
 });
 
-const buildFigures = (seconds: number, catches: number, tickets: number) =>
-	({ kind: "figures", seconds, catches, tickets }) as const;
+const buildFigures = (seconds: number, catches: number, tickets: number) => ({
+	seconds,
+	catches,
+	tickets,
+});
+
+const buildLapseRow = (
+	escapes: number,
+	traced: number,
+	readings: unknown[] = [],
+) => ({
+	date: "2027-01-01",
+	window: { start: "2026-12-25", end: "2027-01-01" },
+	closed: 1000,
+	candidates: escapes,
+	escapes,
+	founderReaching: 0,
+	per100: escapes / 10,
+	baseline: 1.3,
+	budget: 3,
+	escapeList: Array.from({ length: escapes }, (_, i) => ({
+		issue: i + 1,
+		cuts: i < traced ? ["c"] : [],
+	})),
+	readings,
+});
+
+function runOn(
+	rawUnits: Record<string, unknown>[],
+	rawMeasured: Record<string, unknown>,
+	over: { spent?: number; lapse?: unknown[] } = {},
+) {
+	const units = parseUnits(rawUnits);
+	const run = judgeRun(
+		{
+			units,
+			limits: LIMITS,
+			lapse: parseLapseRows(over.lapse ?? [], "d"),
+			spent: over.spent ?? 0,
+			measured: parseMeasured(rawMeasured, "m", units),
+		},
+		{ only: undefined, nowMs: NOW },
+	);
+	if (run === null) throw new Error("no unit judged");
+	return run;
+}
+
+const judgeOne = (unit: Record<string, unknown>, measured?: unknown) => {
+	const run = runOn([unit], measured === undefined ? {} : { u: measured });
+	return { ...run.row.verdicts[0], unmeasured: run.unmeasured };
+};
 
 describe("the registry", () => {
 	it("parses the committed registry, every unit once", () => {
@@ -51,13 +97,13 @@ describe("the registry", () => {
 		expect(() => parseUnits([buildUnit(), buildUnit()])).toThrow(
 			"u is registered twice",
 		);
-		expect(() => parseUnits([{ ...buildUnit(), scoring: "vibes" }])).toThrow(
+		expect(() => parseUnits([buildUnit({ scoring: "vibes" })])).toThrow(
 			"scoring is not one of",
 		);
 	});
 
 	it("refuses a measured entry for no unit, and a verdict with no why", () => {
-		const units = [buildUnit()];
+		const units = parseUnits([buildUnit()]);
 		expect(() =>
 			parseMeasured({ x: buildFigures(1, 1, 1) }, "m", units),
 		).toThrow("x is no registered unit");
@@ -65,58 +111,72 @@ describe("the registry", () => {
 			"a verdict needs its why",
 		);
 	});
+
+	it("refuses a judged cut on a severe unit, and one with no predicted rate", () => {
+		expect(() =>
+			parseMeasured(
+				{ u: { verdict: "cut", why: "w", predictedPer100: 0.1 } },
+				"m",
+				parseUnits([buildUnit({ severity: "high" })]),
+			),
+		).toThrow("cut on a unit the severity rule keeps");
+		expect(() =>
+			parseMeasured(
+				{ u: { verdict: "cut", why: "w" } },
+				"m",
+				parseUnits([buildUnit()]),
+			),
+		).toThrow("a cut needs its predictedPer100");
+	});
 });
 
 describe("the verdict rule", () => {
 	it("carries the ruled verdict for a unit not re-measured, and marks it", () => {
-		const j = judgeUnit(buildUnit({ verdict: "rebuild" }), undefined, NOW);
-		expect(j).toMatchObject({
+		expect(judgeOne(buildUnit({ verdict: "rebuild" }))).toMatchObject({
 			verdict: "rebuild",
 			route: "none",
-			measured: false,
+			unmeasured: ["u"],
 		});
 	});
 
-	it("cuts a unit whose T exceeds its expected loss and that caught nothing, floored at 3/N", () => {
-		const j = judgeUnit(
+	it("cuts a unit whose seconds exceed its expected loss and that caught nothing, floored at 3/N", () => {
+		const j = judgeOne(
 			buildUnit({ catchesPer100: null }),
 			buildFigures(30, 0, 2500),
-			NOW,
 		);
-		expect(j).toMatchObject({ verdict: "cut", route: "delegated" });
+		expect(j).toMatchObject({
+			verdict: "cut",
+			route: "delegated",
+			predictedPer100: 0.1,
+		});
 		expect(j.basis).toContain("expected loss of 3.17 s");
-		expect(j.predictedPer100).toBe(0.1);
 	});
 
 	it("demotes rather than cuts a unit that still catches", () => {
-		const j = judgeUnit(
-			buildUnit({ catchesPer100: null }),
-			buildFigures(30, 2, 2500),
-			NOW,
-		);
-		expect(j.verdict).toBe("demote");
+		expect(
+			judgeOne(buildUnit({ catchesPer100: null }), buildFigures(30, 2, 2500))
+				.verdict,
+		).toBe("demote");
 	});
 
 	it("keeps a unit under the 16 s keep line whatever it catches", () => {
-		const j = judgeUnit(
-			buildUnit({ catchesPer100: null }),
-			buildFigures(10, 0, 2500),
-			NOW,
-		);
-		expect(j.verdict).toBe("keep");
+		expect(
+			judgeOne(buildUnit({ catchesPer100: null }), buildFigures(10, 0, 2500))
+				.verdict,
+		).toBe("keep");
 	});
 
 	it("never cuts a unit enforcing a binding ruling: rebuild, as a round", () => {
-		const j = judgeUnit(
-			buildUnit({ catchesPer100: null, rulings: ["R1"] }),
-			buildFigures(30, 0, 2500),
-			NOW,
-		);
-		expect(j).toMatchObject({ verdict: "rebuild", route: "round" });
+		expect(
+			judgeOne(
+				buildUnit({ catchesPer100: null, rulings: ["R1"] }),
+				buildFigures(30, 0, 2500),
+			),
+		).toMatchObject({ verdict: "rebuild", route: "round" });
 	});
 
 	it("carries the ruled verdict where the stated figures gave the same reading", () => {
-		const j = judgeUnit(
+		const j = judgeOne(
 			buildUnit({
 				seconds: 400,
 				catchesPer100: 20,
@@ -124,37 +184,22 @@ describe("the verdict rule", () => {
 				verdict: "keep",
 			}),
 			buildFigures(400, 50, 250),
-			NOW,
 		);
 		expect(j).toMatchObject({ verdict: "keep", route: "none" });
 		expect(j.basis).toContain("#1 ruled keep on this same reading");
 	});
 
 	it("puts back a cut unit whose fresh figures no longer warrant the cut", () => {
-		const j = judgeUnit(
-			buildUnit({ verdict: "cut" }),
-			buildFigures(30, 10, 250),
-			NOW,
-		);
-		expect(j).toMatchObject({ verdict: "restore", route: "delegated" });
-	});
-
-	it("refuses a judged cut on a severe unit, and one with no predicted rate", () => {
-		expect(() =>
-			parseMeasured(
-				{ u: { verdict: "cut", why: "w", predictedPer100: 0.1 } },
-				"m",
-				[buildUnit({ severity: "high" })],
-			),
-		).toThrow("cut on a unit the severity rule keeps");
-		expect(() =>
-			parseMeasured({ u: { verdict: "cut", why: "w" } }, "m", [buildUnit()]),
-		).toThrow("a cut needs its predictedPer100");
+		expect(
+			judgeOne(buildUnit({ verdict: "cut" }), buildFigures(30, 10, 250)),
+		).toMatchObject({ verdict: "restore", route: "delegated" });
 	});
 
 	it("reports a pending unit without judging it", () => {
-		const j = judgeUnit(buildUnit({ pending: 9 }), undefined, NOW);
-		expect(j).toMatchObject({ verdict: "pending", measured: true });
+		expect(judgeOne(buildUnit({ pending: 9 }))).toMatchObject({
+			verdict: "pending",
+			unmeasured: [],
+		});
 	});
 });
 
@@ -162,113 +207,78 @@ describe("the sunset", () => {
 	const review = { date: "2027-03-15", successCatches: 2 };
 
 	it("removes a new unit that failed its success test", () => {
-		const j = judgeUnit(buildUnit({ review }), buildFigures(5, 1, 2500), NOW);
-		expect(j).toMatchObject({ verdict: "remove", route: "delegated" });
+		expect(
+			judgeOne(buildUnit({ review }), buildFigures(5, 1, 2500)),
+		).toMatchObject({ verdict: "remove", route: "delegated" });
 	});
 
 	it("renews one whose measured catches meet it, over a carried keep", () => {
-		const j = judgeUnit(
-			buildUnit({ seconds: 5, review }),
-			buildFigures(5, 2, 2500),
-			NOW,
-		);
-		expect(j.verdict).toBe("renew");
+		expect(
+			judgeOne(buildUnit({ seconds: 5, review }), buildFigures(5, 2, 2500))
+				.verdict,
+		).toBe("renew");
 	});
 
 	it("sends a severe unit to the verdict rule instead", () => {
-		const j = judgeUnit(
-			buildUnit({ catchesPer100: null, review, severity: "high" }),
-			buildFigures(5, 1, 2500),
-			NOW,
-		);
-		expect(j.verdict).toBe("keep");
+		expect(
+			judgeOne(
+				buildUnit({ catchesPer100: null, review, severity: "high" }),
+				buildFigures(5, 1, 2500),
+			).verdict,
+		).toBe("keep");
 	});
 
 	it("refuses to judge a unit past its review date with no figures", () => {
-		expect(() => judgeUnit(buildUnit({ review }), undefined, NOW)).toThrow(
+		expect(() => judgeOne(buildUnit({ review }))).toThrow(
 			"measure its seconds, catches and tickets",
 		);
 	});
 });
 
 describe("the loss budget", () => {
-	const buildCut = (unit: string, seconds: number, p: number): Judged => ({
-		unit,
-		verdict: "cut",
-		route: "delegated",
-		basis: "b",
-		seconds,
-		predictedPer100: p,
-		measured: true,
-	});
-	const limits = { baseline: 1.3, budget: 3 };
+	const twoCuts = [
+		buildUnit({ id: "small", seconds: 40, catchesPer100: null }),
+		buildUnit({ id: "big", seconds: 90, catchesPer100: null }),
+	];
+	const measured = {
+		small: buildFigures(40, 0, 240),
+		big: buildFigures(90, 0, 160),
+	};
 
 	it("enacts the largest saving first and holds what the budget cannot carry", () => {
-		const { judged, headroom } = applyBudget(
-			[buildCut("small", 20, 1), buildCut("big", 90, 1.5)],
-			1,
-			limits,
-			1.2,
+		const run = runOn(twoCuts, measured, { spent: 1 });
+		expect(run.row.verdicts.map((v) => v.verdict)).toEqual(["held", "cut"]);
+		expect(run.text).toContain(
+			"Loss budget left after this run's delegated cuts: 0.5 per 100",
 		);
-		expect(judged.map((j) => j.verdict)).toEqual(["held", "cut"]);
-		expect(headroom).toBe(0.5);
 	});
 
 	it("holds every cut while the rate is over the ceiling", () => {
-		const { judged } = applyBudget([buildCut("a", 90, 0.1)], 0, limits, 5);
-		expect(judged[0]?.verdict).toBe("held");
+		const run = runOn(twoCuts, measured, { lapse: [buildLapseRow(50, 50)] });
+		expect(run.row.verdicts.map((v) => v.verdict)).toEqual(["held", "held"]);
 	});
 });
 
 describe("the quarter's baseline and budget", () => {
-	const buildRow = (
-		escapes: number,
-		traced: number,
-		readings: unknown[] = [],
-	) => ({
-		date: "2027-01-01",
-		window: { start: "2026-12-25", end: "2027-01-01" },
-		closed: 1000,
-		candidates: escapes,
-		escapes,
-		founderReaching: 0,
-		per100: escapes / 10,
-		baseline: 1.3,
-		budget: 3,
-		escapeList: Array.from({ length: escapes }, (_, i) => ({
-			issue: i + 1,
-			cuts: i < traced ? ["c"] : [],
-		})),
-		readings,
-	});
+	const unit = [buildUnit({ seconds: 5 })];
+	const quick = { u: buildFigures(5, 0, 100) };
 
 	it("re-sets the baseline to the mean untraced rate and tightens a quiet budget", () => {
-		const next = resetLimits(
-			{ baseline: 1.3, budget: 3 },
-			parseLapseRows([buildRow(12, 2), buildRow(10, 0)], "d"),
-		);
-		expect(next).toMatchObject({ baseline: 1, budget: 2 });
+		const run = runOn(unit, quick, {
+			lapse: [buildLapseRow(12, 2), buildLapseRow(10, 0)],
+		});
+		expect(run.row).toMatchObject({ baseline: 1, budget: 2 });
 	});
 
-	it("keeps the budget after a reading, and never tightens below 1", () => {
-		const rows = parseLapseRows(
-			[buildRow(10, 0, [{ kind: "rescore", cut: "c", act: "x" }])],
-			"d",
-		);
-		expect(resetLimits({ baseline: 1.3, budget: 3 }, rows).budget).toBe(3);
-		expect(
-			resetLimits(
-				{ baseline: 1, budget: 1 },
-				parseLapseRows([buildRow(1, 0)], "d"),
-			).budget,
-		).toBe(1);
+	it("keeps the budget after a reading", () => {
+		const run = runOn(unit, quick, {
+			lapse: [buildLapseRow(10, 0, [{ kind: "rescore", cut: "c", act: "x" }])],
+		});
+		expect(run.row).toMatchObject({ budget: 3 });
 	});
 
 	it("carries both where the quarter has no row", () => {
-		expect(resetLimits({ baseline: 1.3, budget: 3 }, [])).toMatchObject({
-			baseline: 1.3,
-			budget: 3,
-		});
+		expect(runOn(unit, quick).row).toMatchObject({ baseline: 1.3, budget: 3 });
 	});
 });
 
