@@ -8,6 +8,7 @@ const { repoRoot } = require("./lib/git.js");
 const {
 	BASELINE_DAYS,
 	TARGET_MULTIPLE,
+	buildPartialWindowLines,
 	greenSuiteSpans,
 	memberStays,
 	parseLanderLog,
@@ -26,20 +27,25 @@ runCheck({
 		const root = repoRoot() ?? ctx.skip("not in a git checkout.");
 		const since = ctx.value("--since");
 		const until = ctx.value("--until");
+		const at = now();
 		const w = parseWindow({
 			since,
 			until,
-			now: now(),
+			now: at,
 			defaultSince: `${BASELINE_DAYS}d`,
 		});
 		if (typeof w === "string") return ctx.usageError(w);
 		const label =
 			since == null && until == null ? `in ${BASELINE_DAYS} days` : w.label;
-		const r = judgeTimeToLand(
-			memberStays(readQueueRows(queueLogFile(root))),
-			greenSuiteSpans(parseLanderLog(readLogSince(landerLog(root), w.since))),
-			w,
+		const rows = readQueueRows(queueLogFile(root));
+		const events = parseLanderLog(readLogSince(landerLog(root), w.since));
+		const partial = buildPartialWindowLines(
+			root,
+			{ since: w.since, until: w.until, at },
+			{ rows, events },
 		);
+		for (const line of partial) ctx.say(line);
+		const r = judgeTimeToLand(memberStays(rows), greenSuiteSpans(events), w);
 		const reading = `take-to-land p90 ${secs(r.p90Ms)} s, p50 ${secs(r.p50Ms)} s, over ${r.stays} queue ref(s) taken and landed or dropped ${label}; target ${secs(r.targetMs)} s, ${TARGET_MULTIPLE} times the green suite's p50 of ${secs(r.greenP50Ms)} s over ${r.greens} run(s); ${r.overTarget ?? "-"} of ${r.stays} over the target, ${r.overNeeded} calling it over`;
 		if (r.over) {
 			ctx.warn("SLOW-LANDING", reading);
@@ -54,7 +60,7 @@ runCheck({
 				: `time-to-land unjudged: no green run ${label} to set a target; ${r.stays} queue ref(s) taken and landed or dropped.`,
 			noun: "landing queue over its time-to-land target",
 			count: r.over ? 1 : 0,
-			data: r,
+			data: { ...r, partial },
 		};
 	},
 });
