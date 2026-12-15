@@ -7,7 +7,11 @@ const { readCommit } = require("./commit-sha.js");
 const { dataOrThrow, readText } = require("./file-read.js");
 const { gitReader } = require("./git.js");
 const guardDigest = require("./guard-digest.js");
-const { ANCHORS, parseRows } = require("./registry-anchors-file.js");
+const {
+	ANCHORS,
+	parseAnchorRow,
+	parseRows,
+} = require("./registry-anchors-file.js");
 
 /**
  * @typedef {{ guard: string, digest: string, inputs: string[] }} Anchored
@@ -150,7 +154,8 @@ function readStaleAtHead(root, anchored) {
 	if (head.error) return { stale: [], error: head.error };
 	const moved = anchored.flatMap((a) => {
 		const anchor = head.anchors[a.guard];
-		return anchor !== undefined && anchor !== a.digest
+		return anchor !== undefined &&
+			parseAnchorRow(anchor).closure !== parseAnchorRow(a.digest).closure
 			? [{ ...a, anchor }]
 			: [];
 	});
@@ -161,7 +166,10 @@ function readStaleAtHead(root, anchored) {
 		const { digestOf } = headDigestCode(root, extracted.dir);
 		const stale = moved.flatMap((m) => {
 			const at = digestOf(extracted.dir, m.guard);
-			return at.digest === m.anchor
+			const was = parseAnchorRow(m.anchor);
+			const owesNoRead =
+				at.digest === was.closure || (was.own !== null && at.own === was.own);
+			return owesNoRead
 				? []
 				: [{ ...m, inputs: [...new Set([...m.inputs, ...at.hashed])] }];
 		});

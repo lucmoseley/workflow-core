@@ -49,7 +49,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	});
 
 	it("refuses a stale row held only through a file the pathspec commit takes whole, and its --taking re-anchor clears it (#3255)", () => {
-		const { root, git } = stagingRepo();
+		const { root, git } = stagingRepo({ oneDigest: true });
 		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
 		const hookCommit = hookCommitter(root, locks);
 		fs.writeFileSync(
@@ -107,7 +107,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	});
 
 	it("--taking a path whose working tree moved since the refusal keeps its holder's claim, and says so (#3288)", () => {
-		const { root } = stagingRepo();
+		const { root } = stagingRepo({ oneDigest: true });
 		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
 		const hookCommit = hookCommitter(root, locks);
 		const deny = path.join(root, "scripts", "lib", "deny.sh");
@@ -125,7 +125,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	});
 
 	it("--taking a claimed file the commit stages as a removal takes the claim (#3288)", () => {
-		const { root, git } = stagingRepo();
+		const { root, git } = stagingRepo({ oneDigest: true });
 		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
 		const hookCommit = hookCommitter(root, locks);
 		fs.rmSync(path.join(root, "scripts", "lib", "deny.sh"));
@@ -237,7 +237,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	});
 
 	it("still stands a row down, naming the holder, where the claimed file's working tree carries bytes the commit does not (#3255)", () => {
-		const { root, stage } = stagingRepo();
+		const { root, stage } = stagingRepo({ oneDigest: true });
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
 		fs.appendFileSync(path.join(root, "scripts", "lib", "deny.sh"), "# more\n");
 		const r = gate(root, [buildLock("scripts/lib/deny.sh", { alive: false })]);
