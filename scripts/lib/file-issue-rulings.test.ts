@@ -1,10 +1,11 @@
 // @vitest-environment node
 
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fileIssueKit, filing } from "./file-issue-testkit.ts";
 import { dropTicketFiler } from "./fix-ticket.js";
 import type { Drop } from "./queue-lander.js";
-import { digestOf, renderInForce } from "./rulings.mts";
+import { digestOf, OVERSIZE_TOKENS, renderInForce } from "./rulings.mts";
 import {
 	buildDelegated,
 	buildEntry,
@@ -110,7 +111,7 @@ describe("the filing refusal on the rulings register (#7736)", () => {
 	});
 });
 
-describe("the whole-set read at map and spec filing (#7736)", () => {
+describe("the whole-set read at map and spec filing (#7736, #7936)", () => {
 	const mapLabels = ["takes:wayfinder", "wayfinder:map"];
 	const mapWith = (body: string, extra: string[] = [], over = {}) => {
 		setUp();
@@ -120,27 +121,70 @@ describe("the whole-set read at map and spec filing (#7736)", () => {
 		);
 	};
 	const Body = "## Destination\n\nShip it.\n\nKeys: form-video\nRulings: R1\n";
+	const digestIn = (stderr: string) =>
+		/--rulings-read ([0-9a-f]+)/.exec(stderr)?.[1];
+	const setNamedIn = (stderr: string) => {
+		const file = /are in (\S+rulings-set-[0-9a-f]+\.txt)\./.exec(stderr)?.[1];
+		return file ? fs.readFileSync(file, "utf8") : null;
+	};
+	// measured, #7936: 985 in-force rulings at filing; the harness previews tool output past ~30 KB in 2 KB
+	const LiveCount = 985;
+	const StatementChars = 250;
+	const PreviewBytes = 2048;
 
-	it("prints the in-force rulings and the unswept search, and files nothing until they are read", () => {
+	it("writes the compact in-force set and the unswept search to a file, and files nothing until it is read", () => {
 		const r = mapWith(Body);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(
-			"The rulings register holds 2 in-force ruling(s):",
+		const set = setNamedIn(r.stderr) ?? "";
+		expect(set).toContain("The rulings register holds 2 in-force ruling(s):");
+		expect(set).toContain(
+			`  R1 (binding) — "Every move's form video explains form aloud."\n`,
 		);
-		expect(r.stderr).toContain("R1 (binding; keys: form-video)");
-		expect(r.stderr).not.toContain("R4 (delegated");
-		expect(r.stderr).toContain("Search every closed issue on this subject");
-		expect(r.stderr).toMatch(/re-run with --rulings-read [0-9a-f]+/);
+		expect(set).not.toContain("keys:");
+		expect(set).not.toContain("R4");
+		expect(set).toContain("Back-fill incomplete");
+		expect(set).toContain("Search every closed issue on this subject");
+		expect(r.stderr).toContain("fresh read-only subagent");
+		expect(r.stderr).not.toContain("Every move's form video");
+		expect(digestIn(r.stderr)).toBe(digestOf(set));
 		expect(readCreates()).toEqual([]);
 	});
 
-	it("files once the digest of the set it printed comes back", () => {
-		const first = mapWith(Body);
-		const digest = /--rulings-read ([0-9a-f]+)/.exec(first.stderr)?.[1];
+	it("prints under the harness's preview size at the live register's count", () => {
+		const live = buildRegister(
+			Array.from({ length: LiveCount }, (_, i) =>
+				buildEntry(`R${i + 1}`, {
+					keys: ["form-video"],
+					statement: "z".repeat(StatementChars),
+				}),
+			),
+			KEYS,
+		);
+		const r = mapWith(Body, [], { readRulings: () => live });
+		expect(r.status).toBe(2);
+		expect(
+			Buffer.byteLength(r.stdout) + Buffer.byteLength(r.stderr),
+		).toBeLessThan(PreviewBytes);
+		expect(r.stderr).toContain(`${LiveCount} in-force ruling(s)`);
+		const lines = (setNamedIn(r.stderr) ?? "").split("\n");
+		expect(lines.filter((l) => l.startsWith("  R"))).toHaveLength(LiveCount);
+	});
+
+	it("files once the digest of the file's text comes back", () => {
+		const digest = digestIn(mapWith(Body).stderr);
 		expect(digest).toBeDefined();
 		const r = mapWith(Body, ["--rulings-read", String(digest)]);
 		expect(r.status).toBe(0);
+		expect(setNamedIn(r.stderr)).toBeNull();
 		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("answers a stale digest by rewriting the set and naming its current digest", () => {
+		const r = mapWith(Body, ["--rulings-read", "0123456789ab"]);
+		expect(r.status).toBe(2);
+		const set = setNamedIn(r.stderr) ?? "";
+		expect(r.stderr).toContain(`--rulings-read ${digestOf(set)} once`);
+		expect(readCreates()).toEqual([]);
 	});
 
 	it("still holds the line to the register once the set is read", () => {
@@ -151,13 +195,13 @@ describe("the whole-set read at map and spec filing (#7736)", () => {
 		);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("it leaves out R1");
-		expect(r.stderr).not.toContain("re-run with --rulings-read");
+		expect(r.stderr).not.toMatch(/re-run with --rulings-read/i);
 	});
 
-	it("files a found-in-passing review once the set passes its size limit", () => {
+	it("files a found-in-passing review once the compact set passes its token limit", () => {
 		const big = buildRegister(
-			Array.from({ length: 601 }, (_, i) =>
-				buildEntry(`R${i + 1}`, { statement: "x" }),
+			Array.from({ length: 900 }, (_, i) =>
+				buildEntry(`R${i + 1}`, { statement: "y".repeat(700) }),
 			),
 			KEYS,
 		);
@@ -170,22 +214,14 @@ describe("the whole-set read at map and spec filing (#7736)", () => {
 			},
 		});
 		expect(filed).toHaveLength(1);
+		expect(filed[0]?.body).toContain(`past the ${OVERSIZE_TOKENS}-token limit`);
 		expect(r.stderr).toContain(
-			"file-issue: the in-force ruling set holds 601 entries",
+			"file-issue: the in-force ruling set holds 900 entries",
 		);
 		expect(r.stderr).toContain("filed #900 to review the read rule.");
 		expect(readGhCalls().filter((c) => c.startsWith("issue create"))).toEqual(
 			[],
 		);
-	});
-
-	it("names the digest of exactly the set it prints", () => {
-		const r = mapWith(Body);
-		const printed = r.stderr.slice(
-			0,
-			r.stderr.indexOf("Search every closed issue"),
-		);
-		expect(r.stderr).toContain(`--rulings-read ${digestOf(printed)}`);
 	});
 });
 

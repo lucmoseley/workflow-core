@@ -3,11 +3,9 @@ import {
 	filingVerdict,
 	hasRulingsLine,
 	isInert,
-	OVERSIZE_ENTRIES,
 	OVERSIZE_TOKENS,
 	type Register,
 	renderInForce,
-	unsweptSearch,
 } from "./rulings.mts";
 
 const WHOLE_READ_LABELS = ["wayfinder:map", "kind:spec"];
@@ -19,6 +17,7 @@ type ReviewFiled = { n: number } | { open: number } | { why: string };
 export interface RulingsPorts {
 	readRulings: () => Register;
 	fileRuleReview: (title: string, body: string) => ReviewFiled;
+	writeRulingsSet: (text: string, digest: string) => string;
 }
 interface RulingsOutcome {
 	refusal: string | null;
@@ -32,7 +31,7 @@ interface Size {
 
 const buildReviewBody = (whole: Size) => `## What to build
 
-The whole in-force ruling set a map or spec filing prints now holds ${whole.count} entries, about ${whole.tokens} tokens: past the ${OVERSIZE_ENTRIES}-entry or ${OVERSIZE_TOKENS}-token limit (#7728).
+The whole in-force ruling set a map or spec filing writes to a file now holds ${whole.count} entries, about ${whole.tokens} tokens: past the ${OVERSIZE_TOKENS}-token limit (#7936).
 
 ## Acceptance criteria
 
@@ -40,7 +39,7 @@ The whole in-force ruling set a map or spec filing prints now holds ${whole.coun
 `;
 
 function reportOversize(ports: RulingsPorts, whole: Size): string {
-	const size = `the in-force ruling set holds ${whole.count} entries, about ${whole.tokens} tokens, past the ${OVERSIZE_ENTRIES}-entry or ${OVERSIZE_TOKENS}-token limit`;
+	const size = `the in-force ruling set holds ${whole.count} entries, about ${whole.tokens} tokens, past the ${OVERSIZE_TOKENS}-token limit`;
 	const filed = ports.fileRuleReview(REVIEW_TITLE, buildReviewBody(whole));
 	if ("n" in filed)
 		return `${size}; filed #${filed.n} to review the read rule.`;
@@ -70,9 +69,9 @@ export function checkRulingsFiling(
 		if (whole.oversize) out.warnings.push(reportOversize(ports, whole));
 		const digest = digestOf(whole.text);
 		if (readDigest !== digest) {
-			const search = unsweptSearch(reg);
-			out.said = `${whole.text}${search ? `${search}\n` : ""}\n`;
-			out.refusal = `a map or spec reads the whole in-force ruling set before its Rulings: line is accepted. Read the set above, write the line against it, and re-run with --rulings-read ${digest}.`;
+			const file = ports.writeRulingsSet(whole.text, digest);
+			out.said = `The ${whole.count} in-force ruling(s) are in ${file}. Dispatch one fresh read-only subagent with that file and the draft body, and never read the file yourself; it returns the ids whose statement the draft's subject touches, each with a one-clause reason, or none. Write the Rulings: line from its answer.\n`;
+			out.refusal = `a map or spec reads the whole in-force ruling set before its Rulings: line is accepted. Re-run with --rulings-read ${digest} once the subagent has read it.`;
 			return out;
 		}
 	}

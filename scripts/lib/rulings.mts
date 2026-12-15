@@ -15,10 +15,8 @@ import {
 	REGISTER_REL,
 } from "./rulings-paths.mts";
 
-// guess, #7728
-export const OVERSIZE_ENTRIES = 600;
-// guess, #7728
-export const OVERSIZE_TOKENS = 50_000;
+// guess, #7936
+export const OVERSIZE_TOKENS = 150_000;
 // guess, #7728
 const CHARS_PER_TOKEN = 4;
 // guess, #7736
@@ -332,7 +330,7 @@ export function watermarkLine(reg: Register): string | null {
 	return `Back-fill incomplete (${sourceMark(w.issues, "closed issues")}; ${sourceMark(w.ledger, "the delegated-decision ledger")}): the register may be missing rulings, so a match here is not an all-clear.`;
 }
 
-export function unsweptSearch(reg: Register): string | null {
+function unsweptSearch(reg: Register): string | null {
 	const mark = reg.watermark.issues;
 	if (mark === "complete") return null;
 	return mark === null
@@ -693,6 +691,8 @@ export function reviewEntries(
 	};
 }
 
+const compactEntry = (e: Entry) => `${e.id} (${e.class}) — "${e.statement}"`;
+
 export function renderInForce(reg: Register): {
 	text: string;
 	count: number;
@@ -700,18 +700,18 @@ export function renderInForce(reg: Register): {
 	oversize: boolean;
 } {
 	const rulings = inForce(reg).filter((e) => e.kind === "ruling");
-	const mark = watermarkLine(reg);
 	const lines = [
 		`The rulings register holds ${rulings.length} in-force ruling(s):`,
-		...rulings.map((e) => `  ${describeEntry(e)}`),
-		...(mark ? [mark] : []),
-	];
+		...rulings.map((e) => `  ${compactEntry(e)}`),
+		watermarkLine(reg),
+		unsweptSearch(reg),
+	].filter((l) => l !== null);
 	const text = `${lines.join("\n")}\n`;
 	const tokens = Math.ceil(text.length / CHARS_PER_TOKEN);
 	return {
 		text,
 		count: rulings.length,
 		tokens,
-		oversize: rulings.length > OVERSIZE_ENTRIES || tokens > OVERSIZE_TOKENS,
+		oversize: tokens > OVERSIZE_TOKENS,
 	};
 }
