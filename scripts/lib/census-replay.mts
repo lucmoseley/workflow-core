@@ -269,17 +269,6 @@ interface Entry {
 	index: number;
 }
 
-export function replayMoved(
-	root: string,
-	at: { sha: string; rev: string },
-	rows: Record<string, ReplayRow>,
-	{ ceiling }: { ceiling: GitCeiling },
-): Record<string, string[]> {
-	const { moved, passed } = replaySettled(root, at, rows, { ceiling });
-	if (passed) throw passed;
-	return moved;
-}
-
 export interface Settled {
 	moved: Record<string, string[]>;
 	unreplayed: string[];

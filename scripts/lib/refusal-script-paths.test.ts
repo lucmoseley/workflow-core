@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { censusRefusal } from "./census-digest.js";
+import { censusRefusal } from "./census-close.js";
 import { buildLadderReason } from "./research-ladder.js";
 
 const CORE = path.join(__dirname, "..", "..");
