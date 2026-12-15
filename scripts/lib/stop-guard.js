@@ -79,22 +79,58 @@ async function onMessageAsync({ review }) {
 }
 
 /**
- * @param {{record?: boolean,
- *   review: (ctx: {sessionId: string, payload: StopPayload, root: string,
- *     note: (outcome: string, payload?: StopPayload) => void}) => void}} spec
+ * @typedef {{sessionId: string, payload: StopPayload, root: string,
+ *   note: (outcome: string, payload?: StopPayload) => void}} PayloadContext
+ */
+
+/**
+ * @param {boolean} record
+ * @returns {PayloadContext|null}
+ */
+function readPayloadContext(record) {
+	const root = hookBlock.repoRoot();
+	if (disabled(root)) return null;
+	const note = record ? noteFor() : noop;
+	const payload = hookMessage.readPayload();
+	if (!payload) {
+		note("no-payload", undefined);
+		return null;
+	}
+	const sid = sessionId.fromPayload(payload);
+	if (!sid) {
+		note("no-session-id", payload);
+		return null;
+	}
+	return { sessionId: sid, payload, root, note };
+}
+
+/**
+ * @param {{record?: boolean, review: (ctx: PayloadContext) => void}} spec
  * @returns {void}
  */
 function onPayload({ review, record = false }) {
 	ignoreFailure(() => {
-		const root = hookBlock.repoRoot();
-		if (disabled(root)) return;
-		const note = record ? noteFor() : noop;
-		const payload = hookMessage.readPayload();
-		if (!payload) return note("no-payload", undefined);
-		const sid = sessionId.fromPayload(payload);
-		if (!sid) return note("no-session-id", payload);
-		review({ sessionId: sid, payload, root, note });
+		const ctx = readPayloadContext(record);
+		if (ctx) review(ctx);
 	});
 }
 
-module.exports = { onMessage, onMessageAsync, onPayload, READ_BUDGET_MS };
+/**
+ * @param {{record?: boolean,
+ *   review: (ctx: PayloadContext) => Promise<void>}} spec
+ * @returns {Promise<void>}
+ */
+async function onPayloadAsync({ review, record = false }) {
+	await (async () => {
+		const ctx = readPayloadContext(record);
+		if (ctx) await review(ctx);
+	})().catch(noop);
+}
+
+module.exports = {
+	onMessage,
+	onMessageAsync,
+	onPayload,
+	onPayloadAsync,
+	READ_BUDGET_MS,
+};
