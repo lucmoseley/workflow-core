@@ -19,6 +19,7 @@ import {
 	filingVerdict,
 	parseRegister,
 	WORDS_KINDS,
+	WORDS_RULE,
 } from "./lib/rulings.mts";
 import {
 	bulleted,
@@ -44,7 +45,7 @@ import {
 	recordPaid,
 	type Want,
 } from "./lib/rulings-owed.mts";
-import { ID, ID_FORM, PAID_REL, WORDS_RULE } from "./lib/rulings-paths.mts";
+import { ID, ID_FORM, PAID_REL } from "./lib/rulings-paths.mts";
 import {
 	type Draft,
 	type Plan,

@@ -34,6 +34,9 @@ export const WORDS_KINDS = [
 	"accepted-option",
 	"founder-prose",
 ];
+
+export const WORDS_RULE =
+	"--words names whose value the statement records, never the round's shape: founder-words where his own words in a round's answer or its record give the value; founder-prose where a message of his outside any round gives it, a value a round then priced included; accepted-option only where the value is the option's alone, in none of his words. A ruling joining his value to an accepted option is two entries, one per kind.";
 const STATUSES = ["in-force", "superseded", "reversed"];
 const RETIRING = ["superseded", "reversed"];
 const EFFECTS = ["superseded", "modified", "distinguished"];
