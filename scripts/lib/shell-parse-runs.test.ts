@@ -43,8 +43,11 @@ describe("Command.runs — each run with every directory it may stand in (#5075)
 		[`export X=/a; env -u Y sudo -E flock /l -c 'cd /b; cd "$X"; gh y'`, ""],
 		[`export X=/a; exec -c bash -c 'bash -c "cd /b; cd $X; gh y"'`, ""],
 		[`export X=/c; X=/d env -u X bash -c 'cd /b; cd "$X"; gh y'`, ""],
+		[`bash -c $'X=/c; bash -c \\'cd /b; cd "$X"; gh y\\''`, ""],
+		[`bash -a -c $'X=/c; bash -c \\'cd /b; cd "$X"; gh y\\''`, "/c"],
+		[`bash -a +a -c $'X=/c; bash -c \\'cd /b; cd "$X"; gh y\\''`, ""],
 	])(
-		"walks an inline -c script's cd in the child scope its launch builds: %s (#6995)",
+		"walks an inline -c script's cd in the child scope its launch builds: %s (#6995, #7849)",
 		(command, placed) => {
 			expect(runDirs(command)?.at(-1)?.[0]).toBe(placed);
 		},

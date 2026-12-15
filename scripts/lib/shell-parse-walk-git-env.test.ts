@@ -198,6 +198,13 @@ describe("walkGit — an env clear before a launch reaches git's own reads (#725
 		],
 		[exportGitDir, "env -u GIT_DIR git push", "env -u X git push", SHARED],
 		[
+			// #7849
+			exportD,
+			`sudo -E bash -c '${dashC}'`,
+			`nohup bash -c '${dashC}'`,
+			"logged",
+		],
+		[
 			`bash -c $'${exportGitDir}`,
 			`exec -c bash -c \\'git push\\''`,
 			`bash -c \\'git push\\''`,
