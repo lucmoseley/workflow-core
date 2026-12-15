@@ -17,6 +17,7 @@ import { hostRoot } from "./lib/host-root.js";
 import { objectsOrThrow } from "./lib/json-shape.mts";
 import { buildSkipLine, periodicReading } from "./lib/periodic-reading.js";
 import { isCoreHost } from "./lib/plugin-state.js";
+import { docCitation } from "./lib/script-path.js";
 import { takesLabel } from "./lib/takes-label.js";
 import { fileOrRefresh, openTrackingIssue } from "./lib/tracking-issue.js";
 import { writeFd } from "./lib/write-fd.js";
@@ -48,7 +49,11 @@ function closeOpen(reason: string): string {
 }
 
 function settleDueIssue(nowMs: number): string {
-	const action = decideDueIssue(nowMs, readMapComments);
+	const action = decideDueIssue(
+		nowMs,
+		docCitation("agents/duet-dispatch.md"),
+		readMapComments,
+	);
 	if (action.kind === "close") return closeOpen(action.reason);
 	const filed = fileOrRefresh({
 		title: TITLE,

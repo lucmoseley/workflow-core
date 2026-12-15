@@ -1,5 +1,4 @@
 import { hasLine } from "./marker-line.js";
-import { docCitation } from "./script-path.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 
 export const TITLE = "Duet dispatch due";
@@ -28,7 +27,7 @@ const pacificDate = new Intl.DateTimeFormat("en-CA", {
 
 const pacificDay = (ms: number): string => pacificDate.format(ms);
 
-function buildDueBody(today: string): string {
+function buildDueBody(today: string, procedure: string): string {
 	return [
 		"Filed automatically by `scripts/report-duet-dispatch-due.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
@@ -36,7 +35,7 @@ function buildDueBody(today: string): string {
 		"",
 		"## What to do",
 		"",
-		`Run the procedure in ${docCitation("agents/duet-dispatch.md")}. This issue closes once step 7 records the run on the Duet credit map (#${CREDIT_MAP}).`,
+		`Run the procedure in ${procedure}. This issue closes once step 7 records the run on the Duet credit map (#${CREDIT_MAP}).`,
 		"",
 		buildStandaloneLine("the Duet credit's daily dispatch (#7891)."),
 	].join("\n");
@@ -44,6 +43,7 @@ function buildDueBody(today: string): string {
 
 export function decideDueIssue(
 	nowMs: number,
+	procedure: string,
 	readComments: () => MapComment[],
 ): DueAction {
 	const today = pacificDay(nowMs);
@@ -59,5 +59,5 @@ export function decideDueIssue(
 				kind: "close",
 				reason: `A Duet run is recorded on #${CREDIT_MAP} for ${today}`,
 			}
-		: { kind: "file", today, body: buildDueBody(today) };
+		: { kind: "file", today, body: buildDueBody(today, procedure) };
 }
