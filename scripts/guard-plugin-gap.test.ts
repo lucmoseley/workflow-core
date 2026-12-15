@@ -317,6 +317,12 @@ describe("guard-plugin-gap.js names the previous pin for a rollback (#7899)", ()
 			null,
 			2,
 		);
+	const stepText = (step: string, i: number) => {
+		const [ref, touch] = step.split("+");
+		if (ref === "gone") return null;
+		if (ref === "broken") return '{ "ref": ';
+		return settingsAt(ref, touch ? { env: { n: String(i) } } : {});
+	};
 	const history = defineKeyedTemplate(({ pins }: { pins: string }) => (dir) => {
 		const git = (...args: string[]) =>
 			execFileSync(
@@ -326,15 +332,14 @@ describe("guard-plugin-gap.js names the previous pin for a rollback (#7899)", ()
 			);
 		git("init", "-q", "-b", "main");
 		const file = path.join(dir, ".claude", "settings.json");
-		fs.mkdirSync(path.dirname(file), { recursive: true });
 		for (const [i, step] of pins.split(" ").entries()) {
-			const [ref, touch] = step.split("+");
-			const text =
-				ref === "broken"
-					? '{ "ref": '
-					: settingsAt(ref, touch ? { env: { n: String(i) } } : {});
-			fs.writeFileSync(file, text);
-			git("add", ".claude/settings.json");
+			const text = stepText(step, i);
+			if (text === null) git("rm", "-q", ".claude/settings.json");
+			else {
+				fs.mkdirSync(path.dirname(file), { recursive: true });
+				fs.writeFileSync(file, text);
+				git("add", ".claude/settings.json");
+			}
 			git("commit", "-q", "-m", `step ${i}`);
 		}
 	});
@@ -360,6 +365,25 @@ describe("guard-plugin-gap.js names the previous pin for a rollback (#7899)", ()
 
 	it("walks past a commit whose settings do not parse", () => {
 		expect(withHistory("v1.1.8 broken v1.1.11")).toContain(line("v1.1.8"));
+	});
+
+	it("walks past a commit that deleted the settings file", () => {
+		expect(withHistory("v1.1.8 gone v1.1.11")).toContain(line("v1.1.8"));
+	});
+
+	it("prints the materialise sequence for the previous pin, not the current one", () => {
+		const text = withHistory("v1.1.8 v1.1.11") ?? "";
+		const tail = text.slice(text.indexOf(line("v1.1.8")));
+		expect(tail).toContain(
+			"claude plugin marketplace add <url>#v1.1.8 --scope project",
+		);
+		expect(tail).toContain("claude plugin install workflow-core@");
+	});
+
+	it("names no previous pin where the last move was itself a rollback", () => {
+		const text = withHistory("v1.1.11 v1.1.12 v1.1.11");
+		expect(text).toContain("supply behind pin");
+		expect(text).not.toContain("previous pin");
 	});
 
 	it("names no previous pin where the pin was set only once", () => {

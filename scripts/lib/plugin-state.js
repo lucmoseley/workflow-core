@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { orFallback } = require("./caught.js");
-const { parseTag } = require("./compare-versions.js");
+const { compareVersions, parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { dataOrNull, readJson } = require("./file-read.js");
 const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
@@ -196,6 +196,7 @@ function readRunningPlugin(installPath) {
 }
 
 const SETTINGS_REL = ".claude/settings.json";
+const PIN_REF_KEY = '"ref"';
 
 /**
  * @param {string} root
@@ -237,22 +238,29 @@ function readPin(root, pluginName) {
 function readPreviousPinRef(root, pluginName, currentRef) {
 	const opts = { cwd: root, timeout: HOOK_GIT_TIMEOUT_MS };
 	const log = gitOrNull(
-		["log", "--format=%H", '-G"ref"', "--", SETTINGS_REL],
+		["log", "-z", "--format=%H", `-G${PIN_REF_KEY}`, "--", SETTINGS_REL],
 		opts,
 	);
 	let reachedCurrent = false;
-	// jsonl-read-exempt: #8075
-	for (const sha of log?.split("\n").filter(Boolean) ?? []) {
+	for (const sha of log?.split("\0").filter(Boolean) ?? []) {
 		const text = gitOrNull(["show", `${sha}:${SETTINGS_REL}`], opts);
-		if (text === null) return null;
-		const settings = orFallback(() => JSON.parse(text), undefined);
+		if (text === null) continue;
+		const settings = orFallback(
+			() => /** @type {unknown} */ (JSON.parse(text)),
+			undefined,
+		);
 		if (settings === undefined) continue;
 		const { ref } = findPin(settings, pluginName);
 		if (ref === currentRef) {
 			reachedCurrent = true;
 			continue;
 		}
-		return reachedCurrent && isTagRef(ref) ? ref : null;
+		if (!reachedCurrent || ref === null) return null;
+		const previous = parseTag(ref);
+		const current = parseTag(currentRef);
+		return previous && current && compareVersions(previous, current) < 0
+			? ref
+			: null;
 	}
 	return null;
 }
