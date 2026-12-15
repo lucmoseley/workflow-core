@@ -4,6 +4,7 @@
 - test-design-and-reliability: writing unit/integration tests, fixing flaky tests.
 - test-and-ci-performance: making suites or CI faster or lighter.
 - measurement-and-experiment-design: sizing an observation window, a soak or a before/after measurement; sample size, stopping rules and confidence bounds for a rate or a change.
+- statistical-graphics: charts of distributions, model fits and model checks for a reader who knows statistics: posterior and predictive-check displays, point masses, ECDF fit checks, intervals, small multiples, chart colour and type size.
 - capacity-planning-and-admission: sizing and admitting concurrent jobs or sessions against memory and CPU, and reading out utilisation and why work waits.
 - process-supervision-and-oom: keeping long-running processes alive on one machine: systemd units and timers, restart policy, graceful upgrades, and OOM ranking and recovery.
 - monitoring-and-alerting: detecting that a scheduled job, failover or alerting path failed, and how and when a person is told: heartbeats and dead-man switches, alert routing and severity, alert fatigue, and testing the alert path.
