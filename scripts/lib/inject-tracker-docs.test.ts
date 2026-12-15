@@ -550,13 +550,13 @@ describe("the rules that were already here", () => {
 			"Live: it names a route ordinary use reaches and the wrong behaviour on it; it files under the spec",
 		);
 		expect(triage).toContain(
-			"Corner: it needs an unusual input or state; it files standalone, its body citing the spec",
+			"Corner: it needs an unusual input or state; it is LOGGED where the work only exposed it, else it files standalone, its body citing the spec",
 		);
 		expect(triage).toContain(
-			"Tidying: it changes no behaviour; it files standalone, one ticket per pass.",
+			"Tidying: it changes no behaviour; it is LOGGED where the work only exposed it, else it files standalone, one ticket per pass.",
 		);
 		expect(triage).toContain(
-			"The first pass that files no live finding closes the spec, naming any open standalone tickets on `**Outstanding:**`",
+			"The first pass that files no live finding closes the spec, naming any open standalone tickets and logged fingerprints on `**Outstanding:**`",
 		);
 		expect(triage).toContain("No pass count stops a spec");
 		expect(triage).toContain(

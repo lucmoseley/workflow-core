@@ -5,7 +5,10 @@ import {
 	type Sighting,
 } from "./findings-log.mts";
 import { runFindingsLog } from "./findings-log-cli.mts";
-import { buildPassedVet, memoryFindingsStore } from "./findings-log-fake.ts";
+import {
+	buildPassedVet,
+	memoryFindingsStore,
+} from "./findings-log-store-fake.ts";
 
 type CliPorts = Parameters<typeof runFindingsLog>[1];
 
@@ -133,6 +136,33 @@ describe("findings-log.mts digest", () => {
 	});
 });
 
+describe("findings-log.mts digest, reading a close reason", () => {
+	it("records a promoted ticket closed as a duplicate as not planned", () => {
+		const { run, events } = setUp(
+			[
+				{
+					type: "promoted",
+					kind: "instance",
+					fingerprint: PRINT,
+					ticket: 40,
+					time: daysAgo(5),
+				},
+			],
+			{
+				40: { state: "CLOSED", stateReason: "DUPLICATE", closedAt: daysAgo(1) },
+			},
+		);
+		expect(run("digest").stdout).toContain("#40: closed not-planned");
+		expect(events).toContainEqual(
+			expect.objectContaining({
+				type: "closed",
+				ticket: 40,
+				reason: "not-planned",
+			}),
+		);
+	});
+});
+
 describe("findings-log.mts digest, reconciling a class ticket (#8166)", () => {
 	const members = [PRINT, "scripts/lib/shell-parse.js heredoc defect"];
 	const classTicket = (comments: { body: string }[]) =>
@@ -186,6 +216,15 @@ describe("findings-log.mts digest, reconciling a class ticket (#8166)", () => {
 		]);
 		expect(run("digest").code).toBe(0);
 		expect(closedKeys(events)).toEqual(["shell-parse", ...members]);
+	});
+
+	it("reads the resolution past sightings posted after the close", () => {
+		const { run, events } = classTicket([
+			{ body: "**Not a class:** the members share only a glob." },
+			{ body: "**Sighting:** shell-parse drops a cwd\n\nThe cwd is lost." },
+		]);
+		expect(run("digest").code).toBe(0);
+		expect(closedKeys(events)).toEqual(["shell-parse"]);
 	});
 
 	it("closes the subsystem and every member otherwise", () => {
@@ -256,8 +295,20 @@ describe("findings-log.mts adopt", () => {
 		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
 	});
 
+	it("refuses an issue it cannot read whole, logging nothing", () => {
+		const { createdAt: _dropped, ...partial } = open;
+		const { run, events } = setUp([], { 77: partial });
+		const out = run("adopt", "77", ...flags);
+		expect(out.code).toBe(1);
+		expect(out.stderr).toContain("field createdAt is not a string");
+		expect(events).toHaveLength(0);
+	});
+
 	it("refuses a closed issue and a bad fingerprint, logging nothing", () => {
-		const { run, events } = setUp([], { 78: { state: "CLOSED" }, 77: open });
+		const { run, events } = setUp([], {
+			78: { ...open, state: "CLOSED" },
+			77: open,
+		});
 		expect(run("adopt", "78", ...flags).stderr).toContain("#78 is not open");
 		expect(
 			run("adopt", "77", ...flags.slice(0, 4), "--fingerprint-kind", "nope")

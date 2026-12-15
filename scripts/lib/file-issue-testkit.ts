@@ -7,7 +7,7 @@ import { type FileIssuePorts, fileIssue } from "./file-issue-core.js";
 import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
 import { answerLink } from "./file-issue-link-fake.ts";
 import { readSubsystemMap } from "./findings-log.mts";
-import { memoryFindingsStore } from "./findings-log-fake.ts";
+import { memoryFindingsStore } from "./findings-log-store-fake.ts";
 import { readGateWrite } from "./gate-judge.js";
 import type { StubGh } from "./gh-stub.ts";
 import { ORIGINS } from "./issue-origin.js";

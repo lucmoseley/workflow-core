@@ -6,11 +6,16 @@ import {
 	SIGNATURE_LOG,
 	withSignatureSection,
 } from "./fault-signature.js";
+import {
+	FINDING_ORIGINS,
+	PROMOTED_ORIGIN,
+	SEVERE_CLASSES,
+} from "./finding-route.mts";
 import { type GhRun, parseErrLine } from "./gh.js";
 import { originLabel } from "./issue-origin.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { lastEntry } from "./list-entry.mts";
-import { buildLineRe } from "./marker-line.js";
+import { buildLineRe, buildLooseLineRe } from "./marker-line.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { readRuleText } from "./rule-text.js";
 import {
@@ -19,13 +24,11 @@ import {
 	parseKeysLine,
 } from "./rulings-lines.mts";
 import { docPath, scriptPath } from "./script-path.js";
-import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { takesLabel } from "./takes-label.js";
-import { normaliseCodeWord, titleFileNames } from "./title-area.mts";
-import { createIssue, issueNumberOf } from "./tracking-issue.js";
+import { normaliseCodeWord } from "./title-area.mts";
+import { createIssue, parseIssueNumberFromUrl } from "./tracking-issue.js";
 
-const FINDING_ORIGINS = ["found-in-passing", "code-review"] as const;
 const KINDS = [
 	"defect",
 	"parser-corner",
@@ -37,8 +40,6 @@ const KINDS = [
 ] as const;
 const HOST_FILE = "host";
 type Kind = (typeof KINDS)[number];
-const SEVERE_CLASSES = ["reached", "fails-open", "red-main"] as const;
-type SevereClass = (typeof SEVERE_CLASSES)[number];
 
 // guess, #8101
 export const WINDOW_DAYS = 28;
@@ -50,12 +51,11 @@ const CLUSTER_AT = 5;
 const NEAR_CLUSTER_AT = 3;
 const DAY_MS = 86_400_000;
 const WINDOW_MS = WINDOW_DAYS * DAY_MS;
-// guess, #8146: outlives a promotion's vet and create, each gh call bounded at 5 min
+// guess, #8146
 const INTENT_TTL_MS = 30 * 60_000;
-// guess, #8129: the digest's top list fits one screen
+// guess, #8129
 const DIGEST_TOP = 10;
 
-const PROMOTED_ORIGIN = "findings-log-script";
 const SUBSYSTEM_MAP = path.join(
 	import.meta.dirname,
 	"..",
@@ -69,124 +69,14 @@ const FINGERPRINT_LINE = buildLineRe(
 	"-?[ \\t]*",
 );
 const SUBSYSTEM_LINE = buildLineRe("Subsystem", "`([^`\\n]+)`");
-const NOT_A_CLASS_LINE = /^[ \t]{0,3}\*\*not a class:?\*\*/im;
+const NOT_A_CLASS_LINE = buildLooseLineRe("not a class");
+const SIGHTING_POST = buildLineRe("Sighting", "", "");
+
+export const isSightingPost = (comment: string) => SIGHTING_POST.test(comment);
 
 export const isNotAClass = (comment: string) => NOT_A_CLASS_LINE.test(comment);
 
-export const isFinding = (labels: string[]) =>
-	FINDING_ORIGINS.some((o) => labels.includes(originLabel(o)));
-
-export const isFindingOrigin = (origin: string | undefined) =>
-	origin !== undefined &&
-	(FINDING_ORIGINS as readonly string[]).includes(origin);
-
-const REACHED_LINE = buildLineRe("Reached by", "(.*)$");
-const REACH_FORM = new RegExp(
-	`^[ \\t]*\`([^\`\\n]+)\`[ \\t]+in session[ \\t]+\`?(${UUID_SOURCE})\`?`,
-	"i",
-);
-const PLACEHOLDER = /^(?:<[^>]*>|n\/?a|none|tbd|todo|\.{3}|…|command|cmd)$/i;
-const REACH_SHAPE =
-	"**Reached by:** `<the command, as typed>` in session <the session id that typed it>";
-
-export interface SessionCalls {
-	commands: string[];
-	edited: string[];
-}
-
-type Reach =
-	| { kind: "none" }
-	| { kind: "malformed" }
-	| { kind: "given"; command: string; session: string };
-
-function parseReach(body: string | null | undefined): Reach {
-	const line = REACHED_LINE.exec(String(body ?? ""));
-	if (!line) return { kind: "none" };
-	const form = REACH_FORM.exec(requiredGroup(line, 1, REACHED_LINE));
-	if (!form) return { kind: "malformed" };
-	const command = requiredGroup(form, 1, REACH_FORM);
-	if (PLACEHOLDER.test(command.trim())) return { kind: "malformed" };
-	return {
-		kind: "given",
-		command,
-		session: requiredGroup(form, 2, REACH_FORM).toLowerCase(),
-	};
-}
-
-const isReached = (body: string | null | undefined) =>
-	parseReach(body).kind === "given";
-
-export const isRankedBug = (issue: {
-	labels: string[];
-	body?: string | null;
-}) =>
-	issue.labels.includes("bug") &&
-	((!isFinding(issue.labels) &&
-		!issue.labels.includes(originLabel(PROMOTED_ORIGIN))) ||
-		isReached(issue.body));
-
-const firstReachLine = (body: string) =>
-	REACHED_LINE.exec(body)?.[0].trim() ?? null;
-
-export const isReachAdded = (before: string, after: string) => {
-	const line = firstReachLine(after);
-	return line !== null && line !== firstReachLine(before);
-};
-
-const reachFormText = () =>
-	`Write it as ${REACH_SHAPE}, quoting a command a session not working on that code typed (#7140), or drop the line. ${docPath("agents/issue-tracker.md")} §Findings log.`;
-
-export function reachRefusal(
-	{ title, body }: { title: string; body: string },
-	readSession: (session: string) => SessionCalls | null,
-): string | null {
-	const reach = parseReach(body);
-	if (reach.kind === "none") return null;
-	if (reach.kind === "malformed")
-		return `the body's **Reached by:** line is not in its form. ${reachFormText()}`;
-	const calls = readSession(reach.session);
-	if (calls === null)
-		return `the **Reached by:** line names session ${reach.session}, and no transcript of it is on this machine. ${reachFormText()}`;
-	if (!calls.commands.some((c) => c.includes(reach.command)))
-		return `session ${reach.session} typed no Bash command holding \`${reach.command}\`, so the **Reached by:** line shows no reach. ${reachFormText()}`;
-	const named = new Set(titleFileNames(title));
-	const worked = calls.edited.find((f) => named.has(normaliseCodeWord(f)));
-	if (worked !== undefined)
-		return `session ${reach.session} edited ${worked}, so it was working on the code this finding names; a corner a session reaches while working on that code is no reach. ${reachFormText()}`;
-	return null;
-}
-
-const EVIDENCE: Record<SevereClass, { marker: string; names: string }> = {
-	reached: {
-		marker: "Reached by",
-		names: "the command an ordinary session typed and that session's id",
-	},
-	"fails-open": {
-		marker: "Fails open",
-		names: "the guard and the input it let through",
-	},
-	"red-main": {
-		marker: "Red main",
-		names: "the failing check and the `main` sha",
-	},
-};
-
-const isSevereClass = (v: string): v is SevereClass =>
-	(SEVERE_CLASSES as readonly string[]).includes(v);
-
-export function severeRefusal(
-	severe: string | undefined,
-	body: string,
-): string | null {
-	if (severe === undefined) return null;
-	if (!isSevereClass(severe))
-		return `--severe '${severe}' is not a class: one of ${SEVERE_CLASSES.join(", ")}.`;
-	const { marker, names } = EVIDENCE[severe];
-	if (buildLineRe(marker, "\\S").test(body)) return null;
-	return `--severe ${severe} needs its evidence: a body line \`**${marker}:**\` naming ${names}. Write it, or drop --severe and log the finding with --fingerprint-file, --fingerprint-check and --fingerprint-kind.`;
-}
-
-export interface Fingerprint {
+interface Fingerprint {
 	file: string;
 	check: string;
 	kind: Kind;
@@ -356,12 +246,13 @@ const classKey = (subsystem: string): Key => ({ on: "subsystem", subsystem });
 export const keyText = (k: Key) =>
 	k.on === "fingerprint" ? k.fingerprint : k.subsystem;
 
-const CLOSE_REASONS = ["completed", "not-planned"] as const;
-type CloseReason = (typeof CLOSE_REASONS)[number];
+type CloseReason = "completed" | "not-planned";
 
-export function closeReasonOf(reason: string): CloseReason | null {
+const NOT_PLANNED_WORDS = ["not-planned", "duplicate"];
+
+export function parseCloseReason(reason: string): CloseReason {
 	const word = reason.trim().toLowerCase().replace(/[ _]+/g, "-");
-	return CLOSE_REASONS.find((r) => r === word) ?? null;
+	return NOT_PLANNED_WORDS.includes(word) ? "not-planned" : "completed";
 }
 
 type Closed = {
@@ -412,8 +303,8 @@ function lastOf<T extends LogEvent>(
 	return last;
 }
 
-const promotedKey = (e: Promoted): Key =>
-	e.kind === "cluster" ? classKey(e.subsystem) : printKey(e.fingerprint);
+const promotionKey = (p: Promotion): Key =>
+	p.kind === "cluster" ? classKey(p.subsystem) : printKey(p.fingerprint);
 
 const sameKey = (a: Key, b: Key) => a.on === b.on && keyText(a) === keyText(b);
 
@@ -424,7 +315,7 @@ function openTicketOf(events: LogEvent[], key: Key): number | null {
 		(e): e is Promoted =>
 			e.type === "promoted" &&
 			!closed.has(e.ticket) &&
-			sameKey(promotedKey(e), key),
+			sameKey(promotionKey(e), key),
 	);
 	return open?.ticket ?? null;
 }
@@ -471,7 +362,7 @@ function regressionDue(events: LogEvent[], fingerprint: string): number | null {
 	const promotedSince = events.some(
 		(e) =>
 			e.type === "promoted" &&
-			sameKey(promotedKey(e), printKey(fingerprint)) &&
+			sameKey(promotionKey(e), printKey(fingerprint)) &&
 			at(e) > at(close),
 	);
 	if (promotedSince) return null;
@@ -744,7 +635,7 @@ function fileDraft(ports: LogPorts, d: Draft): number {
 		repo: ports.repo,
 		run: ports.gh,
 	});
-	const n = issueNumberOf(url);
+	const n = parseIssueNumberFromUrl(url);
 	if (n === null)
 		throw new Error(`gh issue create printed no issue URL ("${url}")`);
 	return n;
@@ -790,9 +681,6 @@ const actionKey = (a: Action): Key =>
 	a.kind === "cluster"
 		? classKey(a.subsystem)
 		: printKey("fingerprint" in a ? a.fingerprint : "");
-
-const promotionKey = (p: Promotion): Key =>
-	p.kind === "cluster" ? classKey(p.subsystem) : printKey(p.fingerprint);
 
 function claimPromotion(
 	action: Action,
@@ -902,7 +790,7 @@ const BUSY = `The findings log's lock was busy, so promotion was not checked; ${
 const PENDING =
 	"Another session is promoting this fingerprint or its subsystem now; the sighting is logged and counted.\n";
 
-export interface Recorded {
+interface Recorded {
 	said: string;
 	sighting: number;
 }
@@ -966,7 +854,7 @@ export function makeMissing(ports: LogPorts): string[] {
 	}
 }
 
-export const subsystemNamedIn = (body: string) =>
+export const parseSubsystemLine = (body: string) =>
 	SUBSYSTEM_LINE.exec(body)?.[1];
 
 const classCloseKeys = (
@@ -990,7 +878,7 @@ export function closeEventsOf(
 	const prints = [...body.matchAll(FINGERPRINT_LINE)].map((m) =>
 		requiredGroup(m, 1, FINGERPRINT_LINE),
 	);
-	const subsystem = subsystemNamedIn(body);
+	const subsystem = parseSubsystemLine(body);
 	const keys =
 		subsystem === undefined
 			? [...new Set(prints)].map(printKey)
@@ -1008,7 +896,7 @@ export function showSightings(events: LogEvent[], fingerprint: string) {
 
 export interface TrackerState {
 	state: "open" | "closed";
-	reason: CloseReason | null;
+	reason: CloseReason;
 	closedAt: string | null;
 	notAClass: boolean;
 }
@@ -1044,7 +932,7 @@ export function reconcileCloses(
 		for (const e of unclosedPromotions(events)) {
 			const read = found.get(e.ticket);
 			if (read === undefined) continue;
-			const reason = read.reason ?? "completed";
+			const { reason } = read;
 			const time = read.closedAt ?? new Date(ports.now()).toISOString();
 			for (const k of closeKeysOf(e, read.notAClass))
 				append({ type: "closed", ...k, ticket: e.ticket, reason, time });

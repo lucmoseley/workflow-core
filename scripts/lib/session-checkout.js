@@ -501,7 +501,6 @@ const RANGE_REFUSED =
 	"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again";
 
 /**
- * #8106
  * @param {string} dir
  * @param {LandRun} run
  * @returns {boolean}

@@ -16,4 +16,11 @@ const buildLineRe = (marker, value, flags = "m", lead = "") =>
 const hasLine = (comment, marker, value) =>
 	buildLineRe(marker, value).test(comment);
 
-module.exports = { hasLine, buildLineRe };
+/**
+ * @param {string} marker
+ * @param {string} [flags]
+ */
+const buildLooseLineRe = (marker, flags = "im") =>
+	new RegExp(`^[ \\t]{0,3}\\*\\*${marker}:?\\*\\*`, flags);
+
+module.exports = { hasLine, buildLineRe, buildLooseLineRe };

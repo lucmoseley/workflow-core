@@ -411,6 +411,18 @@ describe("a promotion in two phases, checked as a filing (#8146)", () => {
 		expect(readCreates()).toEqual([]);
 	});
 
+	it("logs the sighting that makes the ticket where the tracker's label list cannot be read", () => {
+		log(DROPS);
+		log(DROPS);
+		fs.rmSync(at("api/repos_acme_widgets_labels"));
+		const r = log(DROPS);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toContain("could not read");
+		expect(findings.events.filter((e) => e.type === "sighting")).toHaveLength(
+			3,
+		);
+	});
+
 	it("lists open issues with a similar title in the promoted body", () => {
 		kit.serveIssues(TRACKER);
 		const title = "Generate the sitemap and robots file";

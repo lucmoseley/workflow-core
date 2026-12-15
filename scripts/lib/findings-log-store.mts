@@ -22,11 +22,24 @@ const TYPES = new Set([
 	"digested",
 ]);
 
+const SIGHTING_FIELDS = ["fingerprint", "subsystem", "title", "body"];
+
+const hasEventFields = (row: Record<string, unknown>) =>
+	(row.type !== "sighting" && row.type !== "adopted") ||
+	SIGHTING_FIELDS.every((f) => typeof row[f] === "string");
+
+const hasTicket = (row: Record<string, unknown>) =>
+	(row.type !== "promoted" && row.type !== "closed") ||
+	typeof row.ticket === "number";
+
 const isEvent = (
 	row: Record<string, unknown>,
 ): row is LogEvent & Record<string, unknown> =>
 	TYPES.has(String(row.type)) &&
 	typeof row.time === "string" &&
+	!Number.isNaN(Date.parse(row.time)) &&
+	hasEventFields(row) &&
+	hasTicket(row) &&
 	(row.type !== "promoted" ||
 		(PROMOTION_KINDS as readonly unknown[]).includes(row.kind)) &&
 	((row.type !== "closed" && row.type !== "promoting") ||

@@ -43,13 +43,15 @@ const {
 	UNROUTED_REFUSAL,
 	dueDraft,
 	fingerprintKey,
-	isFindingOrigin,
-	reachRefusal,
 	readFingerprint,
 	recordSighting,
-	severeRefusal,
 	subsystemOf,
 } = require("./findings-log.mts");
+const {
+	isFindingOrigin,
+	reachRefusal,
+	severeRefusal,
+} = require("./finding-route.mts");
 const { addedCheckVerdict } = require("./gate-check.js");
 const {
 	assignSelf,
@@ -123,7 +125,7 @@ const SPEC = {
  * @property {(file: string) => string} readBody
  * @property {(rev: string) => ReturnType<typeof import("./commit-sha.js").readCommit>} readCommit
  * @property {() => number} now
- * @property {(session: string) => import("./findings-log.mts").SessionCalls | null} readSession
+ * @property {(session: string) => import("./finding-route.mts").SessionCalls | null} readSession
  * @property {(repo: string) => import("./findings-log.mts").Store} findings
  * @property {() => ReadonlySet<string>} tracked
  * @property {() => import("./findings-log.mts").SubsystemMap} subsystems
@@ -138,6 +140,8 @@ const SPEC = {
 
 /** @typedef {{stop: number}} Stop */
 /** @typedef {{code: number, stdout: string, stderr: string}} Outcome */
+
+const UNREACHABLE = 1;
 
 /** @param {unknown} x @returns {x is Stop} */
 const isStop = (x) => typeof x === "object" && x !== null && "stop" in x;
@@ -507,8 +511,8 @@ function logFinding(io, ports, parsed) {
 function checkDueSighting(io, ports, { repo, store, sighting }) {
 	const due = dueDraft(store.read(ports.now()), sighting, ports.now());
 	if (due === null || due.author !== sighting) return null;
-	const { refusal, said } = vetQuietly(ports, repo, due);
-	if (refusal) {
+	const { refusal, unreachable, said } = vetQuietly(ports, repo, due);
+	if (refusal && !unreachable) {
 		io.raw(
 			"This sighting makes its fingerprint's ticket, so it meets a filed ticket's checks first. Nothing logged.\n",
 		);
@@ -535,7 +539,11 @@ function vetQuietly(ports, repo, draft) {
 			title: draft.title,
 		}) ??
 		checkKnownLabels(probe, ports, repo, draft.labels);
-	return { refusal: refusal !== null, said: probe.end(0).stderr };
+	return {
+		refusal: refusal !== null,
+		unreachable: refusal?.stop === UNREACHABLE,
+		said: probe.end(0).stderr,
+	};
 }
 
 /**
@@ -1073,7 +1081,7 @@ function checkKnownLabels(io, ports, repo, labels) {
 	} catch (e) {
 		return io.fail(
 			`could not read ${repo}'s label list (${parseErrLine(e)}). Nothing filed.`,
-			1,
+			UNREACHABLE,
 		);
 	}
 	const unknown = labels.filter((l) => !known.has(l));

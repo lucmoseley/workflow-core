@@ -1,12 +1,13 @@
 import { CliExit, flagValue, parse } from "./cli-args.js";
 import {
 	buildDigest,
-	closeReasonOf,
 	fingerprintKey,
 	isNotAClass,
+	isSightingPost,
 	type LogPorts,
 	makeMissing,
 	PROMOTE_AT,
+	parseCloseReason,
 	parseFingerprintKey,
 	readFingerprint,
 	reconcileCloses,
@@ -22,6 +23,7 @@ import { parseErrLine } from "./gh.js";
 import {
 	isObject,
 	labelNames,
+	objectOrThrow,
 	objectsIn,
 	stringOrEmpty,
 } from "./json-shape.mts";
@@ -67,6 +69,11 @@ const done = (stdout: string, code = 0, stderr = ""): Outcome => ({
 const fail = (text: string, code = 2) =>
 	done("", code, `findings-log: ${text}\n`);
 
+const resolutionOf = (comments: unknown) =>
+	objectsIn(comments)
+		.map((c) => stringOrEmpty(c.body))
+		.findLast((body) => !isSightingPost(body)) ?? "";
+
 function readState(ports: CliPorts, n: number): TrackerState {
 	const raw: unknown = JSON.parse(
 		ports.gh([
@@ -82,9 +89,9 @@ function readState(ports: CliPorts, n: number): TrackerState {
 	if (!isObject(raw)) throw new Error(`gh issue view ${n} printed no object`);
 	return {
 		state: String(raw.state).toLowerCase() === "closed" ? "closed" : "open",
-		reason: closeReasonOf(String(raw.stateReason)),
+		reason: parseCloseReason(stringOrEmpty(raw.stateReason)),
 		closedAt: typeof raw.closedAt === "string" ? raw.closedAt : null,
-		notAClass: isNotAClass(stringOrEmpty(objectsIn(raw.comments).at(-1)?.body)),
+		notAClass: isNotAClass(resolutionOf(raw.comments)),
 	};
 }
 
@@ -117,9 +124,15 @@ function adopt(
 		ports.tracked,
 	);
 	if ("refusal" in print) return fail(`${print.refusal} Nothing adopted.`);
-	let read: unknown;
+	let read: {
+		title: string;
+		body: string;
+		createdAt: string;
+		state: string;
+		labels?: unknown;
+	};
 	try {
-		read = JSON.parse(
+		const raw: unknown = JSON.parse(
 			ports.gh([
 				"issue",
 				"view",
@@ -130,13 +143,19 @@ function adopt(
 				"title,body,labels,createdAt,state",
 			]),
 		);
+		read = objectOrThrow(raw, `gh issue view ${n}`, {
+			title: "string",
+			body: "string",
+			createdAt: "string",
+			state: "string",
+		});
 	} catch (e) {
 		return fail(
 			`could not read #${n} (${parseErrLine(e)}). Nothing adopted.`,
 			1,
 		);
 	}
-	if (!isObject(read) || String(read.state).toLowerCase() !== "open")
+	if (read.state.toLowerCase() !== "open")
 		return fail(
 			`#${n} is not open: only an open issue is adopted. Nothing adopted.`,
 		);
@@ -145,13 +164,13 @@ function adopt(
 		type: "adopted",
 		fingerprint: key,
 		subsystem: subsystemOf(print.file, ports.subsystems()),
-		title: String(read.title ?? ""),
-		body: String(read.body ?? ""),
+		title: read.title,
+		body: read.body,
 		labels: labelNames(read.labels),
 		declared: null,
 		session: ports.session,
 		source: n,
-		time: String(read.createdAt),
+		time: read.createdAt,
 	};
 	const { said } = recordSighting(ports, sighting);
 	try {

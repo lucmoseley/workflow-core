@@ -7,7 +7,7 @@ const {
 	selfReviewRefusal,
 } = require("./issue-gate.js");
 const { addedCheckVerdict } = require("./gate-check.js");
-const { isFinding } = require("./findings-log.mts");
+const { isFinding } = require("./finding-route.mts");
 const {
 	defaultsToPost,
 	endpointRepo,
