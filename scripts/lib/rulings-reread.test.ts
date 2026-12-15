@@ -142,6 +142,7 @@ describe("rereadPaid", () => {
 		expect(prompt).toContain(`<question>\n${QUESTION}\n</question>`);
 		expect(prompt).toContain("<answer>\nDo (A), and always C.\n</answer>");
 		expect(prompt).toContain("This is the weaker kind");
+		expect(prompt).toContain("which records nothing new");
 		expect(prompt).toContain("GitHub does not show whether he or an agent");
 		expect(prompt).not.toContain(WHY);
 	});
