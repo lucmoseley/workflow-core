@@ -47,7 +47,7 @@ const {
 	closeReasonOf,
 	isNotAClass,
 	keyText,
-	subsystemLineOf,
+	subsystemNamedIn,
 } = require("./lib/findings-log.mts");
 const { hostFindingsStore } = require("./lib/findings-log-store.mts");
 const {
@@ -407,7 +407,7 @@ function checkFindingsOrFail(comment, repo, n) {
  * @param {Issue} issue
  */
 function checkNotAClassOrFail(comment, issue) {
-	if (isNotAClass(comment) && subsystemLineOf(issue.body) === undefined)
+	if (isNotAClass(comment) && subsystemNamedIn(issue.body) === undefined)
 		io.fail(
 			`the comment carries a **Not a class:** line, but #${issue.number} is no class ticket: its body has no **Subsystem:** line. Drop the line. Nothing written.`,
 			2,

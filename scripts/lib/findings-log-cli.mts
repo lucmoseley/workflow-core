@@ -19,7 +19,12 @@ import {
 	WINDOW_DAYS,
 } from "./findings-log.mts";
 import { parseErrLine } from "./gh.js";
-import { isObject, labelNames } from "./json-shape.mts";
+import {
+	isObject,
+	labelNames,
+	objectsIn,
+	stringOrEmpty,
+} from "./json-shape.mts";
 import { scriptPath } from "./script-path.js";
 
 const SELF = scriptPath("findings-log.mts");
@@ -75,14 +80,11 @@ function readState(ports: CliPorts, n: number): TrackerState {
 		]),
 	);
 	if (!isObject(raw)) throw new Error(`gh issue view ${n} printed no object`);
-	const comments = Array.isArray(raw.comments) ? raw.comments : [];
 	return {
 		state: String(raw.state).toLowerCase() === "closed" ? "closed" : "open",
 		reason: closeReasonOf(String(raw.stateReason)),
 		closedAt: typeof raw.closedAt === "string" ? raw.closedAt : null,
-		notAClass: comments.some(
-			(c) => isObject(c) && isNotAClass(String(c.body ?? "")),
-		),
+		notAClass: isNotAClass(stringOrEmpty(objectsIn(raw.comments).at(-1)?.body)),
 	};
 }
 

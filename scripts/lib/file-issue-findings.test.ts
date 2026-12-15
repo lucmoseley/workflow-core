@@ -80,8 +80,7 @@ const close = (
 	body: string,
 	ticket: number,
 	reason: CloseReason,
-	daysAgo: number,
-	{ notAClass = false } = {},
+	{ daysAgo, notAClass = false }: { daysAgo: number; notAClass?: boolean },
 ) =>
 	findings.store.transact(NOW, (_events, append) => {
 		for (const e of closeEventsOf(body, {
@@ -433,7 +432,7 @@ describe("after a close", () => {
 
 	it("promotes the first sighting after a completed close at once, as a regression", () => {
 		log(DROPS, { daysAgo: 60 });
-		close(Printed, 77, "completed", 50);
+		close(Printed, 77, "completed", { daysAgo: 50 });
 		const r = log(DROPS, { title: "back again" });
 		expect(r.stdout).toContain("regression of #77 promoted");
 		expect(readCreates()[0]).toContain("--title Regression of #77: back again");
@@ -447,7 +446,7 @@ describe("after a close", () => {
 	it("counts three fresh sightings after a not-planned close", () => {
 		log(DROPS, { daysAgo: 10 });
 		log(DROPS, { daysAgo: 9 });
-		close(Printed, 77, "not-planned", 8);
+		close(Printed, 77, "not-planned", { daysAgo: 8 });
 		log(DROPS, { daysAgo: 2 });
 		log(DROPS, { daysAgo: 1 });
 		expect(readCreates()).toEqual([]);
@@ -518,7 +517,7 @@ describe("cluster promotion", () => {
 	it("never counts a sighting posted on the open class ticket toward its own promotion (#8129)", () => {
 		for (const c of five) log([SHELL, c, "defect"], { daysAgo: 6 });
 		for (const _ of [1, 2, 3]) log([SHELL, "f", "defect"], { daysAgo: 5 });
-		close(readBodySeen(), NEW, "not-planned", 4);
+		close(readBodySeen(), NEW, "not-planned", { daysAgo: 4 });
 		const r = log([SHELL, "f", "defect"]);
 		expect(r.stdout).toContain("sighting 1 in 28 days");
 		expect(readCreates()).toHaveLength(1);
@@ -526,14 +525,14 @@ describe("cluster promotion", () => {
 
 	it("keeps each member's count when the class ticket closes as not a class (#8166)", () => {
 		for (const c of five) log([SHELL, c, "defect"], { daysAgo: 5 });
-		close(readBodySeen(), NEW, "not-planned", 4, { notAClass: true });
+		close(readBodySeen(), NEW, "not-planned", { daysAgo: 4, notAClass: true });
 		const r = log([SHELL, "a", "defect"]);
 		expect(r.stdout).toContain("sighting 2 in 28 days");
 	});
 
 	it("releases the subsystem's fingerprints when the class ticket closes", () => {
 		for (const c of five) log([SHELL, c, "defect"], { daysAgo: 5 });
-		close(readBodySeen(), NEW, "not-planned", 4);
+		close(readBodySeen(), NEW, "not-planned", { daysAgo: 4 });
 		const r = log([SHELL, "a", "defect"]);
 		expect(r.stdout).toContain("sighting 1 in 28 days");
 		expect(readCreates()).toHaveLength(1);

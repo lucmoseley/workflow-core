@@ -69,7 +69,7 @@ const FINGERPRINT_LINE = buildLineRe(
 	"-?[ \\t]*",
 );
 const SUBSYSTEM_LINE = buildLineRe("Subsystem", "`([^`\\n]+)`");
-const NOT_A_CLASS_LINE = buildLineRe("Not a class", "\\S");
+const NOT_A_CLASS_LINE = /^[ \t]{0,3}\*\*not a class:?\*\*/im;
 
 export const isNotAClass = (comment: string) => NOT_A_CLASS_LINE.test(comment);
 
@@ -572,7 +572,7 @@ function missingPromotions(events: LogEvent[], now: number): Action[] {
 		openTicketOf(events, classKey(s)) !== null ||
 		inFlight(events, classKey(s), now);
 	const subsystemOfPrint = (f: string) =>
-		events.find((e): e is Sighting => isSighting(e) && e.fingerprint === f)
+		events.findLast((e): e is Sighting => isSighting(e) && e.fingerprint === f)
 			?.subsystem ?? "";
 	for (const f of prints)
 		if (
@@ -701,7 +701,7 @@ function draftFor(action: Action): Draft | null {
 					"",
 					"## Question",
 					"",
-					`${prints.length} distinct findings gathered in \`${action.subsystem}\` in ${WINDOW_DAYS} days. Fix the source as a class — redesign it, guard it, or decline its findings — rather than ticket each instance. While this is open, every sighting in \`${action.subsystem}\` is posted here as a comment.`,
+					`${prints.length} distinct findings gathered in \`${action.subsystem}\` in ${WINDOW_DAYS} days. Fix the source as a class — redesign it, guard it, or decline its findings — rather than ticket each instance. Where the findings share no source, close it with a \`**Not a class:** <why>\` line in the resolution comment, and each keeps its count. While this is open, every sighting in \`${action.subsystem}\` is posted here as a comment.`,
 					"",
 					"## Fingerprints",
 					"",
@@ -966,7 +966,17 @@ export function makeMissing(ports: LogPorts): string[] {
 	}
 }
 
-export const subsystemLineOf = (body: string) => SUBSYSTEM_LINE.exec(body)?.[1];
+export const subsystemNamedIn = (body: string) =>
+	SUBSYSTEM_LINE.exec(body)?.[1];
+
+const classCloseKeys = (
+	subsystem: string,
+	prints: string[],
+	notAClass: boolean,
+): Key[] => [
+	classKey(subsystem),
+	...(notAClass ? [] : [...new Set(prints)].map(printKey)),
+];
 
 export function closeEventsOf(
 	body: string,
@@ -974,19 +984,17 @@ export function closeEventsOf(
 		ticket,
 		reason,
 		time,
-		notAClass = false,
-	}: { ticket: number; reason: CloseReason; time: string; notAClass?: boolean },
+		notAClass,
+	}: { ticket: number; reason: CloseReason; time: string; notAClass: boolean },
 ): Closed[] {
 	const prints = [...body.matchAll(FINGERPRINT_LINE)].map((m) =>
 		requiredGroup(m, 1, FINGERPRINT_LINE),
 	);
-	const subsystem = subsystemLineOf(body);
-	const keys = [
-		...(subsystem === undefined ? [] : [classKey(subsystem)]),
-		...(notAClass && subsystem !== undefined
-			? []
-			: [...new Set(prints)].map(printKey)),
-	];
+	const subsystem = subsystemNamedIn(body);
+	const keys =
+		subsystem === undefined
+			? [...new Set(prints)].map(printKey)
+			: classCloseKeys(subsystem, prints, notAClass);
 	return keys.map((k) => ({ type: "closed", ...k, ticket, reason, time }));
 }
 
@@ -1005,12 +1013,10 @@ export interface TrackerState {
 	notAClass: boolean;
 }
 
-const closeKeysOf = (e: Promoted, notAClass: boolean): Key[] => {
-	if (e.kind !== "cluster") return [printKey(e.fingerprint)];
-	return notAClass
-		? [classKey(e.subsystem)]
-		: [classKey(e.subsystem), ...e.fingerprints.map(printKey)];
-};
+const closeKeysOf = (e: Promoted, notAClass: boolean): Key[] =>
+	e.kind === "cluster"
+		? classCloseKeys(e.subsystem, e.fingerprints, notAClass)
+		: [printKey(e.fingerprint)];
 
 const unclosedPromotions = (events: LogEvent[]) => {
 	const closed = closedTickets(events);

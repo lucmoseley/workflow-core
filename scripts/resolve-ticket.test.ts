@@ -502,6 +502,7 @@ describe("the findings log's close events (#8129)", () => {
 		);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("is no class ticket");
+		expect(r.stderr).toContain("Drop the line.");
 		expect(closes()).toEqual([]);
 	});
 });
