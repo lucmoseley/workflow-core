@@ -16,6 +16,8 @@ const TYPES = new Set([
 	"sighting",
 	"adopted",
 	"promoted",
+	"promoting",
+	"abandoned",
 	"closed",
 	"digested",
 ]);
@@ -27,7 +29,8 @@ const isEvent = (
 	typeof row.time === "string" &&
 	(row.type !== "promoted" ||
 		(PROMOTION_KINDS as readonly unknown[]).includes(row.kind)) &&
-	(row.type !== "closed" || (KEY_ONS as readonly unknown[]).includes(row.on));
+	((row.type !== "closed" && row.type !== "promoting") ||
+		(KEY_ONS as readonly unknown[]).includes(row.on));
 
 function readAll(file: string): LogEvent[] {
 	const read = readText(file);

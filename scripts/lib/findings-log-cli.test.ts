@@ -34,7 +34,11 @@ interface Issue {
 	labels?: { name: string }[];
 }
 
-function setUp(seed: LogEvent[] = [], issues: Record<number, Issue> = {}) {
+function setUp(
+	seed: LogEvent[] = [],
+	issues: Record<number, Issue> = {},
+	vet: CliPorts["vet"] = () => ({ refusal: null, addendum: "" }),
+) {
 	const findings = memoryFindingsStore(seed);
 	const calls: string[][] = [];
 	let next = 900;
@@ -42,6 +46,7 @@ function setUp(seed: LogEvent[] = [], issues: Record<number, Issue> = {}) {
 		store: findings.store,
 		repo: "o/r",
 		now: () => NOW,
+		vet,
 		session: "s-1",
 		tracked: () => new Set(["scripts/lib/shell-parse.js"]),
 		subsystems: readSubsystemMap,
@@ -121,6 +126,24 @@ describe("findings-log.mts digest", () => {
 		expect(again.stdout).toMatch(
 			/Promotions since the last digest \([^)]+\):\n- none/,
 		);
+		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
+	});
+});
+
+describe("findings-log.mts digest, past a refused promotion (#8146)", () => {
+	it("makes every other missing promotion where one fails a filing's check", () => {
+		const other = "scripts/lib/shell-parse.js heredoc defect";
+		const seed = [1, 2, 3].flatMap((n) => [
+			buildSighting(n),
+			{ ...buildSighting(n), fingerprint: other, title: `heredoc ${n}` },
+		]);
+		const { run, calls } = setUp(seed, {}, (d) => ({
+			refusal: d.author?.fingerprint === PRINT ? "the body fails" : null,
+			addendum: "",
+		}));
+		const out = run("digest");
+		expect(out.stdout).toContain("fails a check a filed ticket meets");
+		expect(out.stdout).toContain("Promoted: #900");
 		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
 	});
 });

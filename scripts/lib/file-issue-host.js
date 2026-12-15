@@ -62,7 +62,17 @@ function fileRuleReview(title, body) {
 		if ("refusal" in print) return { why: print.refusal };
 		const fingerprint = fingerprintKey(print);
 		const { sighting } = recordSighting(
-			{ store: hostFindingsStore(repo), gh, repo, now, appendSignature },
+			{
+				store: hostFindingsStore(repo),
+				gh,
+				repo,
+				now,
+				appendSignature,
+				vet: require("./file-issue-core.js").buildPromotionVet(
+					buildHostPorts(),
+					repo,
+				),
+			},
 			{
 				type: "sighting",
 				fingerprint,
