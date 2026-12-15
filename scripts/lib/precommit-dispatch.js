@@ -3,7 +3,7 @@ const { checkRouteSetName, inRouteSet } = require("./commit-route.js");
 const { armed } = require("./precommit-arm.js");
 
 /**
- * @typedef {"all" | "merge" | "batch"} GateSet
+ * @typedef {"commit" | "range" | "all" | "merge" | "batch"} GateSet
  * @typedef {"every" | "merge" | "batch" | "none"} Lander
  * @typedef {{ status: string, path: string }} StagedEntry
  * @typedef {{ always: true }
@@ -13,7 +13,7 @@ const { armed } = require("./precommit-arm.js");
  * @typedef {{ routes?: string[], unlessRoutes?: string[], facts?: string[],
  *   unlessFacts?: string[] }} When
  * @typedef {{ id: string, lander?: Lander, arm: Arm, when?: When,
- *   policy: "gate" | "warn", quietPass?: boolean, indexOnly?: boolean }} Row
+ *   policy: "gate" | "warn", quietPass?: boolean, perCommit?: true }} Row
  */
 
 /**
@@ -29,8 +29,6 @@ const { armed } = require("./precommit-arm.js");
  *   fact?: (name: string) => boolean,
  *   timing?: boolean,
  *   ran?: (row: R, ms: number, exit: number) => void,
- *   stamped?: () => Set<string> | null,
- *   record?: (ids: string[]) => void,
  * }} Ports
  */
 
@@ -52,12 +50,22 @@ const stoppedLine = (hook, noun) =>
 	`${hook}: a signal stopped the run; no ${noun} ran after it.\n`;
 
 /** @type {Record<Lander, GateSet[]>} */
-const SETS = {
+const LANDER_SETS = {
 	every: ["all", "merge", "batch"],
 	merge: ["all", "merge"],
 	batch: ["all", "batch"],
 	none: ["all"],
 };
+
+/**
+ * @param {Row} row
+ * @param {GateSet} gates
+ */
+function inGateSet(row, gates) {
+	if (gates === "commit") return row.perCommit === true;
+	if (gates === "range") return row.perCommit !== true;
+	return !row.lander || LANDER_SETS[row.lander].includes(gates);
+}
 
 /** @typedef {{ hook: string, noun: string }} Voice */
 
@@ -134,9 +142,7 @@ async function dispatch({ rows, gates, ports, voice = PRE_COMMIT }) {
 	for (const { when } of rows)
 		for (const name of [...(when?.routes ?? []), ...(when?.unlessRoutes ?? [])])
 			checkRouteSetName(name);
-	const inSet = rows.filter(
-		(row) => !row.lander || SETS[row.lander].includes(gates),
-	);
+	const inSet = rows.filter((row) => inGateSet(row, gates));
 	if (!inSet.some(armsOnPaths)) return runRows(inSet, [], ports, voice);
 	const read = await readStagedOrRefuse(ports, voice);
 	return "exit" in read ? read.exit : runRows(inSet, read.staged, ports, voice);
@@ -156,13 +162,11 @@ async function runRows(rows, staged, ports, voice) {
 		if (code !== null) ports.write(2, stoppedLine(voice.hook, voice.noun));
 		return code;
 	};
-	const ledger = stampLedger(ports, voice);
 	const at = {
 		staged,
 		ports,
 		voice,
 		stopped,
-		ledger,
 		route: routeReader(ports, voice),
 	};
 	let refused = 0;
@@ -173,12 +177,9 @@ async function runRows(rows, staged, ports, voice) {
 		refused = step.exit;
 		break;
 	}
-	ledger.say();
 	const code = await stopped();
 	if (code !== null) return code;
-	if (refused !== 0) return refused;
-	ledger.record();
-	return 0;
+	return refused;
 }
 
 /**
@@ -186,22 +187,19 @@ async function runRows(rows, staged, ports, voice) {
  * @param {R} row
  * @param {{ staged: StagedEntry[], ports: Ports<R>, voice: Voice,
  *   stopped: () => Promise<number | null>,
- *   ledger: ReturnType<typeof stampLedger<R>>,
  *   route: () => string | null }} at
  * @returns {Promise<{ stop: number } | { exit: number }>}
  */
-async function stepRow(row, { staged, ports, voice, stopped, ledger, route }) {
+async function stepRow(row, { staged, ports, voice, stopped, route }) {
 	if (!whenHolds(row, ports, route)) return { exit: 0 };
 	const arming = armingOf(row, staged, ports, voice);
 	if (arming === "unarmed") return { exit: 0 };
 	const before = await stopped();
 	if (before !== null) return { stop: before };
-	if (arming === "armed" && ledger.takeStandDown(row)) return { exit: 0 };
 	const began = performance.now();
 	const result =
 		arming === "armed" ? await runRow(row, ports, voice) : { exit: 2 };
 	ports.ran?.(row, performance.now() - began, result.exit);
-	ledger.ran(row, result.exit);
 	return { exit: row.policy === "warn" ? 0 : result.exit };
 }
 
@@ -228,45 +226,6 @@ function routeReader(ports, voice) {
 			routeRead = { value };
 		}
 		return routeRead.value;
-	};
-}
-
-/**
- * @template {Row} R
- * @param {Ports<R>} ports
- * @param {Voice} voice
- */
-function stampLedger(ports, voice) {
-	/** @type {Set<string> | null | undefined} */
-	let stamp;
-	/** @type {string[]} */
-	const stood = [];
-	/** @type {string[]} */
-	const passed = [];
-	return {
-		/** @param {R} row */
-		takeStandDown(row) {
-			if (!row.indexOnly || !ports.stamped) return false;
-			if (stamp === undefined) stamp = ports.stamped();
-			if (!stamp?.has(row.id)) return false;
-			stood.push(row.id);
-			passed.push(row.id);
-			return true;
-		},
-		/** @param {R} row @param {number} exit */
-		ran(row, exit) {
-			if (row.indexOnly && exit === 0) passed.push(row.id);
-		},
-		say() {
-			if (stood.length > 0)
-				ports.write(
-					2,
-					`${voice.hook}: the gate stamp matches this commit's index, HEAD and hook code, so ${stood.length} index-only ${voice.noun}(s) stood down: ${stood.join(", ")}.\n`,
-				);
-		},
-		record() {
-			ports.record?.(passed);
-		},
 	};
 }
 
@@ -333,16 +292,28 @@ async function runRow(row, ports, voice) {
 	}
 }
 
+/** @type {Record<string, GateSet>} */
+const GATE_SET_OF = {
+	commit: "commit",
+	range: "range",
+	all: "all",
+	merge: "merge",
+	batch: "batch",
+	tested: "all",
+};
+const GATE_SET_NAMES = Object.keys(GATE_SET_OF);
+
 /**
  * @param {string | undefined} value
- * @returns {GateSet}
+ * @returns {GateSet | null}
  */
 function gateSetOf(value) {
-	if (value === "merge" || value === "batch") return value;
-	return "all";
+	if (value === undefined) return "commit";
+	return Object.hasOwn(GATE_SET_OF, value) ? (GATE_SET_OF[value] ?? null) : null;
 }
 
 module.exports = {
 	dispatch,
+	GATE_SET_NAMES,
 	gateSetOf,
 };

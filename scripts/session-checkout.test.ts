@@ -673,13 +673,15 @@ const queueTip = (name = "one") =>
 		encoding: "utf8",
 	}).stdout.trim();
 
-it("lands a worktree: merges the moved origin/main, the merge commit running pre-commit, and pushes its queue ref, leaving main to the lander", () => {
+it("lands a worktree: merges the moved origin/main, the merge commit running the per-commit set and the range run the content set, and pushes its queue ref, leaving main to the lander", () => {
 	const ran = path.join(tmp, "merge-hook-ran");
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	const mine = commitIn(dir, { "mine.txt": "m" }, "mine");
 	const theirs = landOnOrigin({ "theirs.txt": "t" });
-	installHooks({ "pre-commit": `echo ran >> ${shellQuote(ran)}` });
+	installHooks({
+		"pre-commit": `case "$*" in --gates=range) echo range >> ${shellQuote(ran)} ;; *) echo commit >> ${shellQuote(ran)} ;; esac`,
+	});
 
 	const r = run(dir, "land");
 
@@ -689,9 +691,11 @@ it("lands a worktree: merges the moved origin/main, the merge commit running pre
 	expect(mainTip()).toBe(theirs);
 	expect(git(origin, "branch", "--list", "landing")).toBe("");
 	expect(parents(dir, head)).toEqual([mine, theirs]);
-	expect(fs.readFileSync(ran, "utf8")).toBe("ran\n");
-	expect(r.stderr).toContain(
-		`pushed ${head} to queue/one, origin/main merged in first`,
+	expect(fs.readFileSync(ran, "utf8")).toBe("commit\nrange\n");
+	expect(r.stderr).toMatch(
+		new RegExp(
+			`pushed ${head} to queue/one, origin/main merged in first; the range run passed in \\d+ s`,
+		),
 	);
 	expect(r.stderr).toContain(
 		`It has not landed: the queue lander moves main to it once the full suite passes. Wait on its outcome with \`node ${core("landing-status.js")} --wait\`, run in the background (\`run_in_background\`): it exits the moment the lander lands or drops it, so no timer is guessed.`,
@@ -777,7 +781,7 @@ it("reports a push refused as no fast-forward of its queue ref with the merge ro
 	expect(parents(dir, head)[1]).toBe(first);
 });
 
-it("writes one land row per land: pushed with its merge and the hooks git timed, a no-op, and a push refused (#8054)", () => {
+it("writes one land row per land: pushed with its merge, range run and the hooks git timed, a no-op, and a push refused (#8054, #8106)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	commitIn(dir, { "mine.txt": "m" }, "mine");
@@ -789,7 +793,9 @@ it("writes one land row per land: pushed with its merge and the hooks git timed,
 	});
 
 	expect(run(dir, "land").status).toBe(0);
-	expect(fs.readFileSync(routes, "utf8")).toBe("land-merge\n");
+	expect(fs.readFileSync(routes, "utf8")).toBe("land-merge\nrange-run\n");
+	const landed = git(dir, "rev-parse", "HEAD");
+	const mainAt = git(dir, "rev-parse", "HEAD^2");
 	expect(run(dir, "land").status).toBe(0);
 	git(dir, "reset", "-q", "--hard", "HEAD~1");
 	commitIn(dir, { "redone.txt": "r" }, "redone");
@@ -808,15 +814,23 @@ it("writes one land row per land: pushed with its merge and the hooks git timed,
 		"fetch_ms",
 		"merge_ms",
 		"merge_hook_ms",
+		"range_ms",
 		"push_ms",
 		"pre_push_ms",
 	] as const)
 		expect(typeof pushed?.[field], field).toBe("number");
+	expect(pushed).toMatchObject({
+		range_outcome: "passed",
+		range_skipped: false,
+		range_base: mainAt,
+		range_head: landed,
+	});
 	expect(noop).toMatchObject({
 		merge_ms: null,
 		push_ms: null,
 		pre_push_ms: null,
 		range_outcome: null,
+		range_skipped: true,
 		worktree: dir,
 	});
 });
@@ -1273,4 +1287,154 @@ it("reports a queue push as pushed where the lander will not start, naming the s
 	expect(r.stderr).toMatch(
 		/the lander did not start \(.*EISDIR.*\) — run `node \S*start-lander\.js`/,
 	);
+});
+
+const RANGE_GATE =
+	'case "$*" in --gates=range) ! git grep -q --cached BAD || { echo "range gate: BAD staged" >&2; exit 1; } ;; esac';
+
+const isolatedLeft = (dir: string) => [
+	...git(dir, "worktree", "list")
+		.split("\n")
+		.filter((l) => l.includes("isolated-")),
+	...(fs.existsSync(path.join(dir, ".claude", "worktrees"))
+		? fs
+				.readdirSync(path.join(dir, ".claude", "worktrees"))
+				.filter((n) => n.startsWith("isolated-"))
+		: []),
+];
+
+it("lands a ticket whose second commit fixes the finding its first carried, judging only the final tree (#8106)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	installHooks({ "pre-commit": RANGE_GATE });
+	commitIn(dir, { "mine.txt": "BAD" }, "first");
+	commitIn(dir, { "mine.txt": "fixed" }, "second");
+	landOnOrigin({ "theirs.txt": "t" });
+
+	const r = run(dir, "land");
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(queueTip()).toBe(git(dir, "rev-parse", "HEAD"));
+	expect(isolatedLeft(dir)).toEqual([]);
+});
+
+it("refuses a final tree the range run refuses, printing the gate's output first and pushing nothing, the merge commit kept (#8106)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	installHooks({ "pre-commit": RANGE_GATE });
+	commitIn(dir, { "mine.txt": "BAD" }, "mine");
+	const theirs = landOnOrigin({ "theirs.txt": "t" });
+
+	const r = run(dir, "land");
+
+	expect(r.status).toBe(1);
+	const gate = r.stderr.indexOf("range gate: BAD staged");
+	expect(gate).toBeGreaterThan(-1);
+	expect(
+		r.stderr.indexOf("the range run refused this ticket's merged tree"),
+	).toBeGreaterThan(gate);
+	expect(r.stderr).toContain(
+		"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again",
+	);
+	expect(queueTip()).toBe("");
+	expect(parents(dir, "HEAD")).toContain(theirs);
+	expect(isolatedLeft(dir)).toEqual([]);
+});
+
+it("logs the range run's own hook row and copies its refusing row and file count onto land's row (#8106)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	landOnOrigin({ "theirs.txt": "t" });
+	const hookRow = JSON.stringify({
+		kind: "hook",
+		route: "range-run",
+		gate_set: "range",
+		refusing_row: "eslint",
+		files: 3,
+	});
+	installHooks({
+		"pre-commit": `case "$*" in --gates=range) printf '%s' ${shellQuote(hookRow)} > "$WFC_HOOK_ROW_INTO"; exit 1 ;; esac`,
+	});
+
+	expect(run(dir, "land").status).toBe(1);
+
+	const rows = readProjectRuns(path.join(tmp, "config"));
+	expect(rows.find((r) => r.kind === "hook")).toMatchObject({
+		route: "range-run",
+		gate_set: "range",
+	});
+	expect(rows.find((r) => r.kind === "land")).toMatchObject({
+		outcome: "refused:range",
+		range_outcome: "refused",
+		range_refusing_row: "eslint",
+		range_files: 3,
+		range_skipped: false,
+	});
+});
+
+it("refuses a conflict resolved with content the range run refuses (#8106)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "shared.txt": "mine" }, "mine");
+	landOnOrigin({ "shared.txt": "theirs" });
+	expect(run(dir, "land").status).toBe(1);
+	installHooks({ "pre-commit": RANGE_GATE });
+	fs.writeFileSync(path.join(dir, "shared.txt"), "BAD");
+	git(dir, "add", "--", "shared.txt");
+	git(dir, "commit", "-q", "--no-edit");
+
+	const r = run(dir, "land");
+
+	expect(r.status).toBe(1);
+	expect(r.stderr).toContain("range gate: BAD staged");
+	expect(queueTip()).toBe("");
+});
+
+it("skips the range run where HEAD already sits on its pushed queue ref (#8106)", () => {
+	const ran = path.join(tmp, "range-ran");
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	expect(run(dir, "land").status).toBe(0);
+	installHooks({
+		"pre-commit": `case "$*" in --gates=range) echo range >> ${shellQuote(ran)} ;; esac`,
+	});
+
+	const r = run(dir, "land");
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stderr).toContain("nothing to land");
+	expect(fs.existsSync(ran)).toBe(false);
+});
+
+it("lands, saying the range run judged nothing, where no pre-commit hook is installed, as a commit there runs none (#8106)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	landOnOrigin({ "theirs.txt": "t" });
+	installHooks({});
+
+	const r = run(dir, "land");
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stderr).toContain("so the range run judged nothing");
+	expect(queueTip()).toBe(git(dir, "rev-parse", "HEAD"));
+	expect(isolatedLeft(dir)).toEqual([]);
+});
+
+it("refuses the land, pushing nothing, where the range run's worktree cannot be built (#8106)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	installHooks({ "pre-commit": RANGE_GATE });
+	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
+	fs.writeFileSync(path.join(dir, ".claude", "worktrees"), "in the way\n");
+
+	const r = run(dir, "land");
+
+	expect(r.status).toBe(1);
+	expect(r.stderr).toContain("the range run could not build its worktree");
+	expect(r.stderr).toContain("nothing was pushed");
+	expect(queueTip()).toBe("");
 });

@@ -1,7 +1,7 @@
-THIS COMMIT TOUCHES THE MAPPED SCOPE, SO `.husky/pre-commit` RUNS
-`scripts/check-doc-map.js` ON IT (mantahostels#390).
+THIS COMMIT TOUCHES THE MAPPED SCOPE, SO LAND'S RANGE RUN RUNS
+`scripts/check-doc-map.js` ON IT (mantahostels#390, #8106).
 
-The doc map's coverage therefore fails HERE, before any push — so read the
+The doc map's coverage therefore fails at land, before any push — so read the
 authority class of every document you edited (`docs/doc-map.md` §A) rather than
 discovering it at the gate.
 

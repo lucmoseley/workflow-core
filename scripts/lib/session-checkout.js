@@ -6,7 +6,7 @@ const { paths } = require("./arbiter-core.js");
 const { caught, orFallback } = require("./caught.js");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { readCommonFields } = require("./commit-run-fields.mts");
-const { appendRun } = require("./commit-runs.mts");
+const { appendRun, readHandedHookRow } = require("./commit-runs.mts");
 const { hookMs, readTracedHooks, traceTo } = require("./hook-trace.mts");
 const { readCommitOrBroken } = require("./commit-sha.js");
 const { readInProgress } = require("./commit-in-progress.js");
@@ -26,9 +26,15 @@ const {
 	GIT_TIMEOUT_MS,
 	gitCommonDirOrThrow,
 	gitOrNull,
+	scrubbedGitEnv,
 	spawnGitSync,
 } = require("./git.js");
 const { gitTopLevel } = require("./host-root.js");
+const {
+	createIsolated,
+	removeIsolated,
+	sweepIsolated,
+} = require("./isolated-worktree.js");
 const { relativeUnder } = require("./is-under.mts");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
@@ -329,7 +335,7 @@ function queueRefOrRefuse(dir, root) {
  * @template T
  * @param {LandRun} run
  * @param {string} step
- * @param {"fetch_ms" | "merge_ms" | "push_ms"} field
+ * @param {"fetch_ms" | "merge_ms" | "range_ms" | "push_ms"} field
  * @param {() => T} act
  * @returns {T}
  */
@@ -346,7 +352,7 @@ function timed(run, step, field, act) {
 /**
  * @param {string} cwd
  * @param {Review | null} [review]
- * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, lander: string | null }}
+ * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, rangeMs: number | null, lander: string | null }}
  */
 function land(cwd, review = null) {
 	const start = new Date();
@@ -429,7 +435,7 @@ function writeLandRow(cwd, start, outcome, run) {
  * @param {string} cwd
  * @param {Review | null} review
  * @param {LandRun} run
- * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, lander: string | null }}
+ * @returns {{ dir: string, queue: string, head: string, merged: boolean, pushed: boolean, rangeMs: number | null, lander: string | null }}
  */
 function landSteps(cwd, review, run) {
 	const dir = gitTopLevel(cwd, GIT_TIMEOUT_MS);
@@ -442,19 +448,25 @@ function landSteps(cwd, review, run) {
 	if (
 		isAncestor("HEAD", VERIFIED_REF, dir) ||
 		(review === null && isAncestor("HEAD", pushed, dir))
-	)
+	) {
+		run.row.range_skipped = true;
 		return {
 			dir,
 			queue,
 			head: git(["rev-parse", "HEAD"], dir),
 			merged: false,
 			pushed: false,
+			rangeMs: null,
 			lander: null,
 		};
+	}
 	const merged = review !== null || !isAncestor(VERIFIED_REF, "HEAD", dir);
 	run.row.merged = merged;
 	if (merged)
 		timed(run, "merge", "merge_ms", () => mergeMain(dir, review, run));
+	const rangeMs = timed(run, "range", "range_ms", () => runRange(dir, run))
+		? run.row.range_ms
+		: null;
 	const head = git(["rev-parse", "HEAD"], dir);
 	const push = timed(run, "push", "push_ms", () =>
 		pushQueueRef(dir, queue, run.trace?.env ?? {}),
@@ -479,8 +491,107 @@ function landSteps(cwd, review, run) {
 		head,
 		merged,
 		pushed: true,
+		rangeMs,
 		lander: startLanderFor(root, dir),
 	};
+}
+
+const RANGE_REFUSED =
+	"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again";
+
+/**
+ * #8106
+ * @param {string} dir
+ * @param {LandRun} run
+ * @returns {boolean} whether a hook judged the range
+ */
+function runRange(dir, run) {
+	const base = git(["merge-base", "HEAD", VERIFIED_REF], dir);
+	const tree = git(["rev-parse", "HEAD^{tree}"], dir);
+	Object.assign(run.row, {
+		range_skipped: false,
+		range_base: base,
+		range_head: git(["rev-parse", "HEAD"], dir),
+	});
+	/** @param {string} outcome */
+	const ended = (outcome) => {
+		run.row.range_outcome = outcome;
+	};
+	sweepIsolated(dir, {});
+	const made = createIsolated(dir, { head: base, tree });
+	if (made.dir === null) {
+		ended("unbuilt");
+		throw new CheckoutError(
+			`the range run could not build its worktree (${made.error.trim()}), so ${RANGE_REFUSED}`,
+		);
+	}
+	const rowFile = path.join(os.tmpdir(), `range-hook-row-${crypto.randomUUID()}.json`);
+	try {
+		const hook = path.resolve(
+			made.dir,
+			git(["rev-parse", "--git-path", "hooks/pre-commit"], made.dir),
+		);
+		try {
+			fs.accessSync(hook, fs.constants.X_OK);
+		} catch {
+			ended("no-hook");
+			writeFd(
+				2,
+				`session checkout: no executable ${hook}, so the range run judged nothing, as a commit here judges nothing\n`,
+			);
+			return false;
+		}
+		writeFd(
+			2,
+			`session checkout: the range run — every content gate over ${short(base)}..HEAD, in ${made.dir}\n`,
+		);
+		const r = spawnRaw(hook, ["--gates=range"], {
+			cwd: made.dir,
+			env: {
+				...scrubbedGitEnv(process.env),
+				CLAUDE_PROJECT_DIR: made.dir,
+				WFC_HOOK_ROUTE: "range-run",
+				WFC_HOOK_ROW_INTO: rowFile,
+			},
+			stdio: ["ignore", "pipe", "pipe"],
+			timeout: NO_TIMEOUT,
+		});
+		const output = `${r.stdout}${r.stderr}`;
+		if (output) writeFd(2, output);
+		keepRangeHookRow(rowFile, run);
+		if (r.error || r.status === null) {
+			ended("no-verdict");
+			throw new CheckoutError(
+				`the range run's hook ${hook} did not run to a verdict (${r.error?.message ?? `killed by ${r.signal}`}), so ${RANGE_REFUSED}`,
+			);
+		}
+		if (r.status !== 0) {
+			ended("refused");
+			throw new CheckoutError(
+				`the range run refused this ticket's merged tree (exit ${r.status}), its output above — ${RANGE_REFUSED}`,
+			);
+		}
+		ended("passed");
+		return true;
+	} finally {
+		removeIsolated(dir, made.dir, {});
+	}
+}
+
+/**
+ * #8106
+ * @param {string} file
+ * @param {LandRun} run
+ */
+function keepRangeHookRow(file, run) {
+	/** @param {string} text */
+	const write = (text) => writeFd(2, text);
+	const row = readHandedHookRow(file, write);
+	fs.rmSync(file, { force: true });
+	if (row === null) return;
+	run.row.range_refusing_row = row.refusing_row;
+	run.row.range_files = row.files;
+	appendRun(paths.commitRunsDir(), row, { write });
 }
 
 /**

@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
-const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
-const { flagValue, parseOrCode } = require("./lib/cli-args.js");
+const { caught } = require("./lib/caught.js");
 const {
-	gatesKey,
-	gatesStampFile,
-	readGatesStamp,
-	writeGatesStamp,
-} = require("./lib/commit-key.js");
-const { dispatch, gateSetOf } = require("./lib/precommit-dispatch.js");
+	flagValue,
+	parseOrCode,
+	printExit,
+	usageRefusal,
+} = require("./lib/cli-args.js");
+const {
+	dispatch,
+	GATE_SET_NAMES,
+	gateSetOf,
+} = require("./lib/precommit-dispatch.js");
 const {
 	computed,
 	existsUnder,
@@ -22,18 +25,20 @@ const { catchSignals } = require("./lib/hook-entry.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 
+const USAGE = `usage: node ${scriptPath("precommit-dispatch.js")} [--gates=${GATE_SET_NAMES.join("|")}]`;
+
 /** @returns {Promise<number>} */
 async function main() {
 	const interrupted = catchSignals();
 	const parsed = parseOrCode(process.argv.slice(2), {
-		usage: `node ${scriptPath("precommit-dispatch.js")} [--gates=merge|--gates=batch|--gates=tested]`,
+		usage: USAGE,
 		flags: { "--gates": "value" },
 	});
 	if (typeof parsed === "number") return parsed;
+	const gates = gateSetOf(flagValue(parsed.flags, "--gates"));
+	if (gates === null)
+		return printExit(usageRefusal(USAGE, "--gates names no gate set"));
 	const cwd = process.cwd();
-	const record = process.env.WFC_GATE_RECORD;
-	delete process.env.WFC_GATE_RECORD;
-	const stamp = gateStamp(record);
 	const spoolFile = process.env.WFC_HOOK_SPOOL;
 	delete process.env.WFC_HOOK_SPOOL;
 	const spool = spoolOf(spoolFile);
@@ -48,7 +53,7 @@ async function main() {
 		}
 	return dispatch({
 		rows: GATES,
-		gates: gateSetOf(flagValue(parsed.flags, "--gates")),
+		gates,
 		ports: {
 			staged: () => {
 				const staged = readStaged(cwd);
@@ -64,7 +69,6 @@ async function main() {
 			timing: process.env.WFC_ROW_TIMING === "1",
 			ran: (row, ms, exit) =>
 				spool(`r\t${row.id}\t${Math.round(ms)}\t${exit}\t${row.policy}`),
-			...stamp,
 		},
 	});
 }
@@ -86,35 +90,6 @@ function spoolOf(file) {
 				`precommit-dispatch: could not write the hook row's timings (${caught(e).code}).\n`,
 			);
 		}
-	};
-}
-
-/**
- * @param {string | undefined} record
- * @returns {{ stamped: () => Set<string> | null,
- *   record?: (ids: string[]) => void }}
- */
-function gateStamp(record) {
-	const keyNow = () => orFallback(() => gatesKey(), null);
-	/** @type {string | null | undefined} */
-	let key;
-	const keyAtStart = () => {
-		if (key === undefined) key = keyNow();
-		return key;
-	};
-	if (record) keyAtStart();
-	const stamped = () => {
-		const file = orFallback(() => gatesStampFile(), null);
-		return file === null ? null : readGatesStamp(file, keyAtStart);
-	};
-	if (!record) return { stamped };
-	return {
-		stamped,
-		record: (ids) => {
-			const at = keyAtStart();
-			if (at === null || keyNow() !== at) return;
-			ignoreFailure(() => writeGatesStamp(record, at, ids));
-		},
 	};
 }
 

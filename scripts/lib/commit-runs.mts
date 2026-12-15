@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { caught } from "./caught.js";
+import { readJson } from "./file-read.js";
+import { asObject } from "./json-shape.mts";
 
 export interface CommonFields {
 	repo: string | null;
@@ -24,7 +26,7 @@ export interface HookRow extends CommonFields {
 	end: string;
 	wall_ms: number | null;
 	route: HookRoute;
-	gate_set: "all" | "merge" | "batch" | "tested";
+	gate_set: "commit" | "range" | "all" | "merge" | "batch" | "tested";
 	run_id: string | null;
 	ms: Record<string, number> | null;
 	rows_ms: Record<string, number>;
@@ -105,6 +107,18 @@ function pruneOld(dir: string, at: Date): void {
 		if (m?.[1] && monthIndex(m[1]) < oldest)
 			fs.rmSync(path.join(dir, name), { force: true });
 	}
+}
+
+/** Reads the hook row a hook handed to `WFC_HOOK_ROW_INTO`; null where none was written. */
+export function readHandedHookRow(
+	file: string,
+	write: (text: string) => void,
+): HookRow | null {
+	const read = readJson(file);
+	if (read.state === "unreadable")
+		write(`commit-runs: could not read the handed hook row (${read.message}).\n`);
+	const row = read.state === "read" ? asObject(read.data) : null;
+	return row?.kind === "hook" ? (row as unknown as HookRow) : null;
 }
 
 export function appendRun(

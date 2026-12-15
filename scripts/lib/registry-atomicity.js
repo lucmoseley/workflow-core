@@ -762,7 +762,7 @@ function siblingFault(view, file) {
  */
 function wholeRepo(reg, core) {
 	return isHost(reg)
-		? "check-registrations.js asserts the same over the whole repository, and .husky/pre-commit runs it, so the commit would be refused there too, after the rest of the stack."
+		? "check-registrations.js asserts the same over the whole repository, and land's range run runs it, so the land would be refused there too."
 		: `${core} the same over the whole repository, so from this commit until the wiring one every session's full suite goes red on a file it never touched.`;
 }
 
