@@ -56,20 +56,12 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			maxBytes: 1_166_000,
 		});
 		expect(r.children).toEqual([
-			"git diff",
 			"git rev-parse",
 			"git rev-parse",
 			"git -c",
 			"git write-tree",
 			"git cat-file",
 			"git cat-file",
-			"git rev-parse",
-			"git rev-parse",
-			"git rev-parse",
-			"git ls-files",
-			"git diff",
-			"git rev-parse",
-			"git rev-parse",
 		]);
 	});
 

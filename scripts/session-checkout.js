@@ -250,7 +250,7 @@ const RUN = {
 		writeFd(
 			2,
 			made.pushed
-				? `session checkout: pushed ${made.head} to ${made.queue}${made.merged ? mergedIn : ""}\n${made.lander}\nIt has not landed: the queue lander moves main to it once the full suite passes. ${renderLandHandOff(process.env)}\n`
+				? `session checkout: pushed ${made.head} to ${made.queue}${made.merged ? mergedIn : ""}${made.rangeMs === null ? "" : `; the range run passed in ${Math.round(made.rangeMs / 1000)} s`}\n${made.lander}\nIt has not landed: the queue lander moves main to it once the full suite passes. ${renderLandHandOff(process.env)}\n`
 				: `session checkout: nothing to land — every commit of ${made.dir}'s HEAD is on ${VERIFIED_REF} or ${REMOTE}/${made.queue} already\n`,
 		);
 		return 0;

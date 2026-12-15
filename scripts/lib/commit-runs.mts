@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { caught } from "./caught.js";
+import { readJson } from "./file-read.js";
+import { asObject } from "./json-shape.mts";
 
 export interface CommonFields {
 	repo: string | null;
@@ -24,7 +26,7 @@ export interface HookRow extends CommonFields {
 	end: string;
 	wall_ms: number | null;
 	route: HookRoute;
-	gate_set: "all" | "merge" | "batch" | "tested";
+	gate_set: "commit" | "range" | "all" | "merge" | "batch" | "tested";
 	run_id: string | null;
 	ms: Record<string, number> | null;
 	rows_ms: Record<string, number>;
@@ -61,6 +63,13 @@ export interface CommitPathRow extends CommonFields {
 	refusing_hook: string | null;
 }
 
+export type RangeOutcome =
+	| "passed"
+	| "refused"
+	| "no-hook"
+	| "no-verdict"
+	| "unbuilt";
+
 export interface LandSteps {
 	fetch_ms: number | null;
 	merged: boolean;
@@ -68,7 +77,7 @@ export interface LandSteps {
 	merge_hook_ms: number | null;
 	conflict: boolean;
 	range_ms: number | null;
-	range_outcome: string | null;
+	range_outcome: RangeOutcome | null;
 	range_refusing_row: string | null;
 	range_files: number | null;
 	range_base: string | null;
@@ -105,6 +114,19 @@ function pruneOld(dir: string, at: Date): void {
 		if (m?.[1] && monthIndex(m[1]) < oldest)
 			fs.rmSync(path.join(dir, name), { force: true });
 	}
+}
+
+export function readHandedHookRow(
+	file: string,
+	write: (text: string) => void,
+): HookRow | null {
+	const read = readJson(file);
+	if (read.state === "unreadable")
+		write(
+			`commit-runs: could not read the handed hook row (${read.message}).\n`,
+		);
+	const row = read.state === "read" ? asObject(read.data) : null;
+	return row?.kind === "hook" ? (row as unknown as HookRow) : null;
 }
 
 export function appendRun(

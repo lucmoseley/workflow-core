@@ -67,12 +67,12 @@ const TRIGGERS = {
 	"commit-closes-keyword":
 		"a `git commit` whose message names an issue-closing keyword — on the Bash tool, and at the git hooks whatever route wrote the message (#138)",
 	"research-in-tree":
-		"a commit adding a file under `docs/research/`, at `.husky/pre-commit`",
+		"a commit adding a file under `docs/research/`, at land's range run",
 	"test-run-cost": TEST_WRITE,
 	"test-time-seam": TEST_WRITE,
 	"test-reads-visible": TEST_WRITE,
 	"ts-module-load":
-		"a commit raising a touched `.ts` file's count of untyped, hand-shaped, mismatched or extensionless module loads, at `.husky/pre-commit`",
+		"a commit raising a touched `.ts` file's count of untyped, hand-shaped, mismatched or extensionless module loads, at land's range run",
 	"hot-path-cost":
 		"a `Write`, `Edit` or `NotebookEdit` to a hot-path program or a hook registration",
 

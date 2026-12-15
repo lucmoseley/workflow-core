@@ -212,7 +212,7 @@ Don't move this rule into the skill: `wayfinder` is vendored, so hand-edits are 
 **Research never lands in `docs/research/`**: the repo holds no dated research snapshot (#2162). Post the artefact on its issue instead, and leave the file out of the commit. **A file still in `docs/research/` is deleted once a decision has used it**, and the resolving issue gets a comment linking it at a fixed commit (`https://github.com/<owner>/<repo>/blob/<sha>/docs/research/<name>.md`); a link to it elsewhere is repointed to that URL or cut (#2335).
 <!-- rule:research-in-tree:end -->
 
-**Enforced** (#2356): `scripts/check-research-added.js` in `.husky/pre-commit` refuses a commit adding a file under `docs/research/`, a rename or copy into it included, and prints the rule (`rule:research-in-tree`).
+**Enforced** (#2356): `scripts/check-research-added.js` in `.husky/pre-commit`'s range run at land refuses a ticket whose range adds a file under `docs/research/`, a rename or copy into it included, and prints the rule (`rule:research-in-tree`).
 
 ### Where decisions get written
 
