@@ -4,7 +4,11 @@ const { docPath } = require("./script-path");
 const { witaDay, witaDayStart } = require("./wita");
 const { caught } = require("./caught.js");
 const { now: clockNow } = require("./clock.js");
-const { BOUND_DAYS, citesOtherFounderRound } = require("./gate-projection.js");
+const {
+	BOUND_DAYS,
+	UNKNOWN_GATE_REPO,
+	citesOtherFounderRound,
+} = require("./gate-projection.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
 const { buildLineRe } = require("./marker-line.js");
@@ -748,8 +752,6 @@ function wordedBasisFaults(body, own, follow) {
 		...waiverFaults(text),
 	];
 }
-
-const UNKNOWN_GATE_REPO = "";
 
 const WAIVED_RE = buildLineRe("Waived check", `${PAST_BLANKS}${TAIL}`, "gim");
 /**
