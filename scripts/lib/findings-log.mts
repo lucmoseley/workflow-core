@@ -357,7 +357,7 @@ export const keyText = (k: Key) =>
 	k.on === "fingerprint" ? k.fingerprint : k.subsystem;
 
 const CLOSE_REASONS = ["completed", "not-planned"] as const;
-export type CloseReason = (typeof CLOSE_REASONS)[number];
+type CloseReason = (typeof CLOSE_REASONS)[number];
 
 export function closeReasonOf(reason: string): CloseReason | null {
 	const word = reason.trim().toLowerCase().replace(/[ _]+/g, "-");

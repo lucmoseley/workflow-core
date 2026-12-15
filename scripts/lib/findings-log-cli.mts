@@ -47,7 +47,7 @@ const SPEC = {
 	},
 };
 
-export interface CliPorts extends LogPorts {
+interface CliPorts extends LogPorts {
 	tracked: () => ReadonlySet<string>;
 	subsystems: () => SubsystemMap;
 	session: string | null;

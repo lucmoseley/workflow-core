@@ -4,17 +4,15 @@ import fs from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { NEW } from "./file-issue-gh-fake.ts";
 import { fileIssueKit, TRACKER } from "./file-issue-testkit.ts";
-import {
-	type CloseReason,
-	closeEventsOf,
-	type Store,
-} from "./findings-log.mts";
+import { closeEventsOf, type Store } from "./findings-log.mts";
 import {
 	buildDelegated,
 	buildEntry,
 	buildRegister,
 } from "./rulings-testkit.ts";
 import { trackAreaFiles } from "./title-area-testkit.ts";
+
+type CloseReason = Parameters<typeof closeEventsOf>[1]["reason"];
 
 const kit = fileIssueKit();
 const { sb, at, setUp, readGhCalls, readCreates, readBodySeen, findings } = kit;

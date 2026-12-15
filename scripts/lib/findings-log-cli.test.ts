@@ -4,8 +4,10 @@ import {
 	readSubsystemMap,
 	type Sighting,
 } from "./findings-log.mts";
-import { type CliPorts, runFindingsLog } from "./findings-log-cli.mts";
+import { runFindingsLog } from "./findings-log-cli.mts";
 import { buildPassedVet, memoryFindingsStore } from "./findings-log-fake.ts";
+
+type CliPorts = Parameters<typeof runFindingsLog>[1];
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
 const PRINT = "scripts/lib/shell-parse.js read-cwd defect";
