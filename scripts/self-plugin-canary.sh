@@ -9,6 +9,7 @@ here="${BASH_SOURCE[0]%/*}"
 fault=""
 loaded=""
 unrooted=""
+timedout=""
 
 # #2461
 main_checkout() {
@@ -32,6 +33,14 @@ refuse() {
     quoter_fault=$'\n\nlib/script-path.sh did not load, so this install is broken.'
   fi
   setup="claude plugin marketplace add $word --scope user"
+  if [[ -n "$timedout" ]]; then
+    cat >&2 <<EOF
+Refused: the wfc-self self-plugin loaded in this session, but its start hooks timed out: write-self-plugin-marker.sh was cancelled at ${timedout% *} ms against its ${timedout#* } ms limit, so the marker this canary reads was never written. The machine was most likely under load as the session started; the plugin's setup is not at fault.
+
+Restart the session: the marker is written only at session start. A child that scripts/claude-child.js launched cannot restart itself, so whoever launched it relaunches it.
+EOF
+    exit "$REFUSE_EXIT"
+  fi
   [[ -n "$fault" ]] && printf 'The self-plugin canary could not check this session (%s), so it refuses as if the self-plugin had not loaded.\n\n' "$fault" >&2
   if [[ -n "$unrooted" ]]; then
     cat >&2 <<EOF
@@ -70,12 +79,30 @@ source "$here/lib/self-plugin-marker.sh" 2>/dev/null || {
   fault="lib/self-plugin-marker.sh did not load"
   exit
 }
+# #7880
+marker_timed_out() {
+  local transcript
+  transcript="$(jq -j '.transcript_path // ""' <<<"$input" 2>/dev/null)" &&
+    [[ -n "$transcript" && -r "$transcript" ]] || return 0
+  grep -F 'write-self-plugin-marker.sh' "$transcript" 2>/dev/null |
+    jq -Rrj 'fromjson? | .attachment? // empty
+      | select(.type == "hook_cancelled" and .hookEvent == "SessionStart"
+          and ((.command // "") | contains("write-self-plugin-marker.sh"))
+          and (.durationMs | type) == "number" and (.timeoutMs | type) == "number")
+      | "\(.durationMs) \(.timeoutMs)\n"' 2>/dev/null | head -n 1 | tr -d '\n'
+}
+
+input=""
+IFS= read -r -d '' input
 marker=""
-spm_marker_path marker || {
+spm_marker_path marker <<<"$input" || {
   fault="$marker"
   exit
 }
-[[ -e "$marker" ]] || exit
+[[ -e "$marker" ]] || {
+  timedout="$(marker_timed_out)"
+  exit
+}
 # #2626
 { body="$(<"$marker")"; } 2>/dev/null || {
   fault="$marker unreadable"
