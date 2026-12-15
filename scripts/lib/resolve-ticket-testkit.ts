@@ -54,6 +54,8 @@ if (a[0] === "api") {
 		say([JSON.parse(optional("open.json") ?? "[]")]);
 	}
 	if (a[1] === "repos/acme/widgets") say({ open_issues_count: 0 });
+	const other = new RegExp("^repos/acme/widgets/issues/([0-9]+)$").exec(a[1]);
+	if (other && optional(\`issue-\${other[1]}.json\`) !== null) say(optional(\`issue-\${other[1]}.json\`));
 	const parent = a[1] === "repos/acme/widgets/issues/528" || a[1] === "acme/528" ? optional("parent.json") : null;
 	if (parent !== null) say({ ...JSON.parse(parent), body: fs.readFileSync(f("map.md"), "utf8") });
 	no("HTTP 404: Not Found");
