@@ -7,6 +7,9 @@ const { scriptPath } = require("./lib/script-path.js");
 const { DAY_MS, readRows, recordPath } = require("./lib/stale-run-record.js");
 const { writeFd } = require("./lib/write-fd.js");
 
+// guess, #7873
+const AGE_STEPS_PER_DAY = 10;
+
 const USAGE = `usage: node ${scriptPath("stale-run-age.js")} <days>`;
 
 function main() {
@@ -22,9 +25,10 @@ function main() {
 		return;
 	}
 	const first = readRows(recordPath())?.[0];
-	// #7873: fractional, so a gate projection sees the true remainder; floored so it never reads met early
 	const age = first
-		? Math.floor(((now() - Date.parse(first.date)) / DAY_MS) * 10) / 10
+		? Math.floor(
+				((now() - Date.parse(first.date)) / DAY_MS) * AGE_STEPS_PER_DAY,
+			) / AGE_STEPS_PER_DAY
 		: 0;
 	writeFd(
 		1,
