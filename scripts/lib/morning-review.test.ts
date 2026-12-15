@@ -133,6 +133,7 @@ const renderWith = (overrides: Partial<Reading>) =>
 		idle: QUIET_IDLE,
 		wslCurrency: null,
 		staleRun: { why: "no stale-ticket run recorded" },
+		lapse: { why: "no weekly row" },
 		...overrides,
 	});
 
@@ -1201,6 +1202,17 @@ describe("the WSL currency section (#4082)", () => {
 
 	it("prints nothing where this is not WSL", () => {
 		expect(renderWith({ wslCurrency: null })).not.toContain("WSL currency");
+	});
+});
+
+describe("the review's escapes section (#8064)", () => {
+	it("prints the lapse check's numbers line, or why it is unread", () => {
+		expect(renderWith({ lapse: { line: "1.1 escapes per 100" } })).toContain(
+			"## Escapes\n\n1.1 escapes per 100\n",
+		);
+		expect(renderWith({ lapse: { why: "no weekly row" } })).toContain(
+			"## Escapes\n\nNot read: `no weekly row`\n",
+		);
 	});
 });
 

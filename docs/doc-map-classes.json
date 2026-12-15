@@ -1623,7 +1623,7 @@
 			{
 				"kind": "path",
 				"ref": "docs/agents/guard-authoring.md",
-				"gloss": "the eight surfaces that hook satisfies"
+				"gloss": "the surfaces a guard satisfies"
 			},
 			{
 				"kind": "path",
@@ -1896,6 +1896,14 @@
 		"route": null,
 		"consumes": null
 	},
+	"docs/data/cuts.json": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The gates cut for speed under the loss budget (R7947-1), one object each: `id`, `ticket`, `cutAt`, `shadowLog` (the JSONL whose rows' `sha` the cut gate would have acted on; `~/` or repo-relative), `predictedPer100` and `restoredAt` once put back (#8064). measure-lapse-check.mts joins escapes to it.",
+		"route": "A cut's own ticket adds its entry in the commit that cuts the gate; the put-back sets `restoredAt`",
+		"consumes": null
+	},
 	"docs/data/fix-or-file-labels-2026-11-28/fresh.jsonl": {
 		"section": "Evidence & data",
 		"class": "source-of-truth",
@@ -1934,6 +1942,14 @@
 		"classQualifier": null,
 		"role": "#500's similar-title sample: the 520 issue titles and their states, the frequencies and candidates `scripts/lib/file-issue-core.test.ts` re-runs `file-issue --check` against, holding the threshold 6 and the top-3 cut in `scripts/lib/similar-titles.js`.",
 		"route": null,
+		"consumes": null
+	},
+	"docs/data/lapse-check.jsonl": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "One JSON line per weekly lapse check, oldest first (#8064, ruled at #7952): the 4-week window, closed tickets, filter candidates and their verdicts, escapes per 100, founder-reaching count, each escape's traced cuts and the put-back readings. The morning review reads the newest line; the next run carries its verdicts forward.",
+		"route": "`node scripts/measure-lapse-check.mts --classified <file> --write`, run by retro-sweep §6c and committed with its run line",
 		"consumes": null
 	},
 	"docs/data/lost-deny-census-2026-09-05/rates.md": {
