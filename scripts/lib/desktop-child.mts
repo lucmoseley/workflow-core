@@ -12,6 +12,7 @@ import {
 import type { DesktopSummary } from "./desktop-helper.mts";
 import { STOP_REASONS } from "./desktop-rules.mts";
 import { asObject } from "./json-shape.mts";
+import { entryAt } from "./list-entry.mts";
 import { fenceBlocks, fenceOpen } from "./markdown-fence.mts";
 
 // ruled, #1045 Q4
@@ -69,34 +70,39 @@ type ParsedReport =
 const parseObject = (body: string) =>
 	asObject(orFallback((): unknown => JSON.parse(body), undefined));
 
-function lastFencedJson(text: string) {
+const blockBody = (
+	lines: readonly string[],
+	block: { start: number; end: number; closed: boolean },
+) =>
+	lines.slice(block.start + 1, block.closed ? block.end : undefined).join("\n");
+
+function fencedReport(text: string) {
 	const lines = text.split("\n");
-	const block = fenceBlocks(lines)
-		.filter((b) =>
-			["", "json"].includes(fenceOpen(lines[b.start] ?? "")?.info ?? ""),
-		)
-		.at(-1);
-	return block
-		? lines
-				.slice(block.start + 1, block.closed ? block.end : undefined)
-				.join("\n")
-		: undefined;
+	const blocks = fenceBlocks(lines);
+	const infoOf = (start: number) =>
+		fenceOpen(entryAt(lines, start, "fence opener"))?.info;
+	const lastOf = (info: string) =>
+		blocks.filter((b) => infoOf(b.start) === info).at(-1);
+	for (const block of [lastOf("json"), lastOf("")]) {
+		const report = block && parseObject(blockBody(lines, block));
+		if (report) return report;
+	}
+	return null;
 }
 
 function trailingObject(text: string) {
-	for (let i = text.indexOf("{"); i !== -1; i = text.indexOf("{", i + 1)) {
-		const report = parseObject(text.slice(i));
+	const body = text.trimEnd().replace(/`{3,}$/, "");
+	for (let i = body.indexOf("{"); i !== -1; i = body.indexOf("{", i + 1)) {
+		const report = parseObject(body.slice(i));
 		if (report) return report;
 	}
+	return null;
 }
 
 function parseReport(text: unknown): ParsedReport {
 	if (typeof text !== "string")
 		return { kind: "absent", why: "the child gave no report" };
-	const fenced = lastFencedJson(text);
-	const report =
-		(fenced === undefined ? undefined : parseObject(fenced)) ??
-		trailingObject(text);
+	const report = fencedReport(text) ?? trailingObject(text);
 	if (!report)
 		return {
 			kind: "unreadable",

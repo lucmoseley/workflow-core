@@ -373,7 +373,7 @@ describe("desktop", () => {
 				).stdout,
 			).result;
 		const json = '{"saved": "yes", "stopReason": "done", "stepsDone": 2}';
-		const read = { saved: "yes", stopReason: "done", stepsDone: 2 };
+		const expected = { saved: "yes", stopReason: "done", stepsDone: 2 };
 
 		it.each([
 			["bare", json],
@@ -384,11 +384,16 @@ describe("desktop", () => {
 			],
 			[
 				"in the last of two fences",
-				`\`\`\`json\n{"stopReason": "nope"}\n\`\`\`\nThen:\n\`\`\`\n${json}\n\`\`\``,
+				`\`\`\`json\n{"stopReason": "nope"}\n\`\`\`\nThen:\n\`\`\`json\n${json}\n\`\`\``,
 			],
+			[
+				"before a plain fence of screen text",
+				`Done.\n\`\`\`json\n${json}\n\`\`\`\nThe screen read:\n\`\`\`\nOK button\n\`\`\``,
+			],
+			["fenced on one line", `\`\`\`json ${json}\`\`\``],
 			["after a line of prose, unfenced", `Saved the file.\n${json}`],
 		])("reads a report %s", (_name, text) => {
-			expect(resultOf(text)).toMatchObject(read);
+			expect(resultOf(text)).toMatchObject(expected);
 		});
 
 		it("reads no report from prose alone", () => {
