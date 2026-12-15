@@ -1,8 +1,8 @@
+import { createRequire } from "node:module";
 import type { Ctx } from "./check.js";
 import { namedRepo, parseCitations } from "./cited-issues.js";
 import { recordedLines } from "./commit-message.js";
 import { CITATION_REPO } from "./exempt-markers.js";
-import { gh, isGone, parseErrLine } from "./gh.js";
 import { MANIFEST_REL } from "./guard-cores.js";
 import { asObject, objectsIn } from "./json-shape.mts";
 import { fencedLines } from "./markdown-fence.mts";
@@ -335,7 +335,12 @@ export function judgeTickets(
 	);
 }
 
+const require = createRequire(import.meta.url);
+// #5564
+const ghLib = (): typeof import("./gh.js") => require("./gh.js");
+
 export function readIssueGh(n: number, repo: string): IssueRead {
+	const { gh, isGone, parseErrLine } = ghLib();
 	let out: string;
 	try {
 		out = String(gh(["api", `repos/${repo}/issues/${n}`]));
