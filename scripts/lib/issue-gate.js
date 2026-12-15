@@ -7,7 +7,7 @@ const { now: clockNow } = require("./clock.js");
 const {
 	BOUND_DAYS,
 	UNKNOWN_GATE_REPO,
-	citesOtherFounderRound,
+	hasLongerWaitRound,
 } = require("./gate-projection.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
@@ -777,7 +777,7 @@ function waiverFaults(text) {
 	if (
 		dateAt <= latestAt ||
 		liveBases(text).some((b) =>
-			citesOtherFounderRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
+			hasLongerWaitRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
 		)
 	)
 		return [];
@@ -1035,9 +1035,11 @@ function liveBases(text) {
 /** @param {string} body */
 function gateFacts(body) {
 	const text = String(body || "");
+	const windows = new Set(windowsOf(text).map((d) => d.key));
 	return {
 		bases: liveBases(text).map((m) => requiredGroup(m, 1, BASIS_RE)),
-		writesWindow: windowsOf(text).length > 0,
+		windows,
+		writesWindow: windows.size > 0,
 		/** @param {number} index */
 		isLiveAt: (index) => !isFencedAt(text, index) && !inCodeSpan(text, index),
 	};
@@ -1154,11 +1156,6 @@ function faultsAdded(faults, { body, before }) {
 		before: b,
 		facts,
 		untouched: untouchedBases(b, body),
-		days: new Set(
-			windowsOf(b)
-				.map((d) => d.key)
-				.filter((k) => WHOLE_ISO_DAY.test(k)),
-		),
 		owedWarrant: facts.writesWindow || !gateFacts(body).writesWindow,
 	};
 	return faults.filter((f) => !faultKind(f).held(f, prior)).map(bareFault);
@@ -1281,7 +1278,7 @@ const isLapseOwed = (f, at) =>
 
 /**
  * @typedef {{before: string, facts: ReturnType<typeof gateFacts>,
- *   untouched: Set<string>, days: Set<string>, owedWarrant: boolean}} PriorBody
+ *   untouched: Set<string>, owedWarrant: boolean}} PriorBody
  * @typedef {{marker: string, now: number}} WarnGate
  */
 /**
@@ -1322,7 +1319,9 @@ const FAULT_KINDS = {
 	"unnamed-window": {
 		held: (f, prior) =>
 			quotedBefore(f, prior) &&
-			(!WHOLE_ISO_DAY.test(f.text) || prior.days.has(f.text)),
+			(("by" in f && f.by === "model") ||
+				!WHOLE_ISO_DAY.test(f.text) ||
+				prior.facts.windows.has(f.text)),
 		refusal: (quoted, many) =>
 			`${quoted}, ${many ? "windows" : "a window"} the \`**Gate basis:**\` line does not name`,
 		detail: () => "",

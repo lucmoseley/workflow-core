@@ -1457,7 +1457,7 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 		);
 	});
 
-	it("refuses a date more than a week out, unless the basis cites another founder round", () => {
+	it("refuses a date more than a week out, unless the basis cites the founder round that set the longer wait (#8040)", () => {
 		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
 		const late = `${Waived}\n\n${gated(" — runs by: 2026-12-23")}\n${Basis}`;
 		const [f] = wordedBasisFaults(late).filter((x) => x.kind === "waiver-late");
@@ -1466,9 +1466,12 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 		});
 		expect(
 			kinds(
-				late.replace("(#5687 Q1)", "(#5687 Q1); longer wait set in #7938 Q2"),
+				late.replace("(#5687 Q1)", "(#5687 Q1); longer wait set by #7938 Q2"),
 			),
 		).toEqual([]);
+		expect(
+			kinds(late.replace("(#5687 Q1)", "(#5687 Q1); one row is #7938 Q2's")),
+		).toEqual(["waiver-late"]);
 		expect(
 			kinds(`${Waived}\n\n${gated(" — runs by: 2026-12-22")}\n${Basis}`),
 		).toEqual([]);
@@ -1482,19 +1485,22 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 		expect(kinds(until("2026-12-20"))).toEqual([]);
 	});
 
+	const dated = (basis: string) =>
+		`${Waived}\n\n${gated(" — runs by: 2026-12-20")}\n**Gate basis:** ${basis}`;
+	const untilDated = (basis: string) =>
+		`${Waived}\n\n**Gated until:** 2026-12-20 — the round runs\n**Gate basis:** ${basis}`;
+	const warranted =
+		"runs by 2026-12-20, the first Sunday the weekly round log (`scripts/round-log.js`) writes, at 1 row a week";
+
 	it("refuses a runs-by date its basis does not name or warrant (#8039)", () => {
 		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
-		const body = (basis: string) =>
-			`${Waived}\n\n${gated(" — runs by: 2026-12-20")}\n**Gate basis:** ${basis}`;
-		const warranted =
-			"runs by 2026-12-20, the first Sunday the weekly round log (`scripts/round-log.js`) writes, at 1 row a week";
-		expect(basisFaults(body(warranted))).toEqual([]);
-		expect(basisFaults(body("the round log fills up"))).toEqual([
+		expect(basisFaults(dated(warranted))).toEqual([]);
+		expect(basisFaults(dated("the round log fills up"))).toEqual([
 			{ kind: "unnamed-window", text: "2026-12-20" },
 			{ kind: "no-warrant", text: "the round log fills up", cited: [] },
 		]);
 		expect(
-			basisFaults(body("runs by 2026-12-20, when the round log fills up")),
+			basisFaults(dated("runs by 2026-12-20, when the round log fills up")),
 		).toEqual([
 			{
 				kind: "no-warrant",
@@ -1503,36 +1509,55 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 			},
 		]);
 		expect(
-			basisFaults(body("`2026-12-20`, the weekly log at 1 row a week")),
+			basisFaults(dated("`2026-12-20`, the weekly log at 1 row a week")),
 		).toMatchObject([{ kind: "unnamed-window", text: "2026-12-20" }]);
-		expect(basisRefusal(basisFaults(body("the round log fills up")))).toContain(
-			'"2026-12-20"',
-		);
-		const until = (basis: string) =>
-			`${Waived}\n\n**Gated until:** 2026-12-20 — the round runs\n**Gate basis:** ${basis}`;
-		expect(basisFaults(until(warranted))).toEqual([]);
-		expect(basisFaults(until("the round log fills up"))).toMatchObject([
+		expect(
+			basisRefusal(basisFaults(dated("the round log fills up"))),
+		).toContain('"2026-12-20"');
+	});
+
+	it("refuses a waived check's Gated-until date its basis does not name, and asks nothing of another gate's date (#8039)", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		expect(basisFaults(untilDated(warranted))).toEqual([]);
+		expect(basisFaults(untilDated("the round log fills up"))).toMatchObject([
 			{ kind: "unnamed-window", text: "2026-12-20" },
 			{ kind: "no-warrant" },
 		]);
-		const unwaived = until(warranted).replace(`${Waived}\n\n`, "");
-		expect(
-			faultsAdded(
-				wordedBasisFaults(until(warranted.replace("2026-12-20", "Sunday"))),
-				{
-					body: until(warranted.replace("2026-12-20", "Sunday")),
-					before: unwaived.replace("2026-12-20, ", "Sunday, "),
-				},
-			),
-		).toMatchObject([{ kind: "unnamed-window", text: "2026-12-20" }]);
-		const second = `${body(warranted)}\n\n**Gated until:** 2026-12-18 — vendor reopens\n**Gate basis:** vendor reopens (#4000)`;
+		const second = `${dated(warranted)}\n\n**Gated until:** 2026-12-18 — vendor reopens\n**Gate basis:** vendor reopens (#4000)`;
 		expect(
 			basisFaults(second).filter((f) => f.kind === "unnamed-window"),
 		).toEqual([]);
-		const before = body("the round log fills up");
+	});
+
+	it("holds a day fault only where the old body wrote that day as a window (#8039)", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		const unnamed = warranted.replace("2026-12-20", "Sunday");
+		const waiverAdded = untilDated(unnamed);
+		expect(
+			faultsAdded(wordedBasisFaults(waiverAdded), {
+				body: waiverAdded,
+				before: waiverAdded.replace(`${Waived}\n\n`, ""),
+			}),
+		).toMatchObject([{ kind: "unnamed-window", text: "2026-12-20" }]);
+		const before = dated("the round log fills up");
 		const edited = `${before}\n\nMore prose.`;
 		expect(
 			faultsAdded(wordedBasisFaults(edited), { body: edited, before }),
+		).toEqual([]);
+		const vendor =
+			"**Gated until:** 2026-12-20 — vendor reopens\n**Gate basis:** vendor reopens (#4000)";
+		const modelFault = {
+			kind: "unnamed-window" as const,
+			text: "2026-12-20",
+			words: "**Gated until:** 2026-12-20 — vendor reopens",
+			window: "2026-12-20",
+			by: "model" as const,
+		};
+		expect(
+			faultsAdded([modelFault], {
+				body: `${vendor}\n\nMore prose.`,
+				before: vendor,
+			}),
 		).toEqual([]);
 	});
 
