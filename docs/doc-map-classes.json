@@ -648,6 +648,11 @@
 				"kind": "path",
 				"ref": "CLAUDE.md",
 				"gloss": "§Subagent dispatch: the stall fallback"
+			},
+			{
+				"kind": "path",
+				"ref": "docs/practice/llm-evaluation.md",
+				"gloss": "§Plain baseline: step 7's evidence"
 			}
 		],
 		"reader": "agent"
