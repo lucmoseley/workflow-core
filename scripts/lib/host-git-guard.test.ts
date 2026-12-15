@@ -309,6 +309,105 @@ describe("the write pre-check, decided from repository files (#7815)", () => {
 	});
 });
 
+describe("a write steered into the host from a repository of the test's own (#7987)", () => {
+	let pusher: string;
+	let dest: string;
+	const hostRef = (ref: string) =>
+		spawnSync("git", ["-C", host, "rev-parse", "-q", "--verify", ref]).status;
+	beforeAll(() => {
+		pusher = path.join(dir, "pusher");
+		dest = path.join(dir, "dest.git");
+		initGitRepo(pusher, path.join(dir, "no-hooks"));
+		execFileSync("git", ["init", "-q", "--bare", dest]);
+		execFileSync("git", [
+			"-C",
+			dest,
+			"config",
+			"receive.advertisePushOptions",
+			"true",
+		]);
+		fs.writeFileSync(path.join(pusher, "new.md"), "n\n");
+	});
+
+	it.each([
+		["an absolute GIT_INDEX_FILE", () => path.join(hostCommon, "index"), true],
+		["a relative GIT_INDEX_FILE", () => "../host/.git/index", false],
+		[
+			"a linked worktree's GIT_INDEX_FILE",
+			() => path.join(hostCommon, "worktrees", "wt", "index"),
+			true,
+		],
+	])("refuses an add through %s", (_, index, viaC) => {
+		const before = fs.readFileSync(path.join(hostCommon, "index"));
+		const r = shim(
+			viaC ? ["-C", pusher, "add", "new.md"] : ["add", "new.md"],
+			viaC ? dir : pusher,
+			{ WFC_HOST_GIT_DIR: hostCommon, GIT_INDEX_FILE: index() },
+		);
+		expectRefused(r, "add");
+		expect(fs.readFileSync(path.join(hostCommon, "index"))).toEqual(before);
+	});
+
+	it("refuses a commit whose GIT_OBJECT_DIRECTORY is the host's", () => {
+		const r = shim(["commit", "-q", "--allow-empty", "-m", "O"], pusher, {
+			WFC_HOST_GIT_DIR: hostCommon,
+			GIT_OBJECT_DIRECTORY: path.join(hostCommon, "objects"),
+		});
+		expectRefused(r, "commit");
+	});
+
+	it("runs an add through an index of the test's own", () => {
+		const r = shim(["add", "new.md"], pusher, {
+			WFC_HOST_GIT_DIR: hostCommon,
+			GIT_INDEX_FILE: path.join(dir, "own-index"),
+		});
+		expect(r.status, r.stderr).toBe(0);
+		expect(fs.existsSync(path.join(dir, "own-index"))).toBe(true);
+	});
+
+	it.each([
+		["its git dir", () => [hostCommon]],
+		["its work tree", () => [host]],
+		["a file URL", () => [`file://${host}`]],
+		["a relative path", () => ["../host"]],
+		["its linked worktree", () => [wt]],
+		["--repo", () => [`--repo=${host}`]],
+	])("refuses a push to the host named by %s", (_, repo) => {
+		const r = shim(["push", "-q", ...repo(), "HEAD:refs/heads/pushed"], pusher);
+		expectRefused(r, "push");
+		expect(hostRef("refs/heads/pushed")).not.toBe(0);
+	});
+
+	it("refuses a push through a remote, named or by default, whose URL is the host", () => {
+		execFileSync("git", ["-C", pusher, "remote", "add", "h", host]);
+		try {
+			for (const args of [
+				["push", "-q", "h", "HEAD:refs/heads/pushed"],
+				["push", "-q"],
+				["send-pack", hostCommon, "HEAD:refs/heads/pushed"],
+			]) {
+				expectRefused(shim(args, pusher), args[0]);
+			}
+			expect(hostRef("refs/heads/pushed")).not.toBe(0);
+		} finally {
+			execFileSync("git", ["-C", pusher, "remote", "remove", "h"]);
+		}
+	});
+
+	it("runs a push to another repository", () => {
+		const r = shim(
+			["-C", pusher, "push", "-q", "-o", "x", dest, "HEAD:refs/heads/pushed"],
+			host,
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(
+			execFileSync("git", ["-C", dest, "rev-parse", "refs/heads/pushed"], {
+				encoding: "utf8",
+			}).trim(),
+		).toBe(head(pusher));
+	});
+});
+
 describe("the host and the real git, unnamed", () => {
 	it("takes the host as the repository holding the shim", () => {
 		const r = spawnSync(SHIM, ["update-ref", "--stdin"], {
