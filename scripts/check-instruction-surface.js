@@ -1250,54 +1250,61 @@ function dropAbsentAnchors(root, { replay, recheck }, ceiling) {
 }
 
 /**
- * @param {Record<string, GuardAnchor>} anchored
- * @param {{ reached: Set<string>, touched: Map<string, string>, throughUnhashed: Map<string, string[]> }} reach
+ * @param {string} rel
+ * @param {GuardAnchor} anchor
+ * @param {{ touched: Map<string, string>, throughUnhashed: Map<string, string[]> }} reach
  * @param {{ at: Snapshot, parent: Snapshot }} sides
  */
-function classifyTouched(
-	anchored,
-	{ reached, touched, throughUnhashed },
+function classifyRow(
+	rel,
+	anchor,
+	{ touched, throughUnhashed },
 	{ at, parent },
 ) {
-	const rows = Object.entries(anchored)
-		.filter(([rel]) => reached.has(rel))
-		.map(([rel, anchor]) => {
-			const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
-			const was = digestAt(parent, rel);
-			const { move } = classifyTouchedRow(
-				rel,
-				{ was, now, unhashed: throughUnhashed.has(rel) },
-				anchor.payloads,
-			);
-			return {
-				rel,
-				anchor,
-				now,
-				was,
-				move,
-				replay: replayOf(rel, anchor, { move, now }),
-			};
-		});
-	const moved = rows.filter((r) => r.move === "moved");
-	/**
-	 * @template T
-	 * @param {(r: (typeof rows)[number]) => T} pick
-	 * @returns {Record<string, T>}
-	 */
-	const byRel = (pick) =>
-		Object.fromEntries(moved.map((r) => [r.rel, pick(r)]));
+	const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
+	const was = digestAt(parent, rel);
+	const { move } = classifyTouchedRow(
+		rel,
+		{ was, now, unhashed: throughUnhashed.has(rel) },
+		anchor.payloads,
+	);
+	return {
+		rel,
+		anchor,
+		now,
+		was,
+		move,
+		replay: replayOf(rel, anchor, { move, now }),
+	};
+}
+
+/** @typedef {ReturnType<typeof classifyRow>} ClassifiedRow */
+
+/** @param {ClassifiedRow[]} rows */
+function replaysOf(rows) {
 	/** @type {Record<string, import("./lib/census-replay.mts").ReplayRow>} */
 	const recheck = {};
 	/** @type {Record<string, import("./lib/census-replay.mts").ReplayRow>} */
 	const replay = {};
 	for (const r of rows)
 		if (r.replay) (r.move === "moved" ? recheck : replay)[r.rel] = r.replay;
+	return { replay, recheck };
+}
+
+/** @param {ClassifiedRow[]} rows */
+function groupTouched(rows) {
+	const moved = rows.filter((r) => r.move === "moved");
+	/**
+	 * @template T
+	 * @param {(r: ClassifiedRow) => T} pick
+	 * @returns {Record<string, T>}
+	 */
+	const byRel = (pick) =>
+		Object.fromEntries(moved.map((r) => [r.rel, pick(r)]));
 	return {
 		guards: byRel((r) => r.anchor),
 		digests: byRel((r) => r.now),
 		before: byRel((r) => r.was),
-		replay,
-		recheck,
 		unchecked: rows
 			.filter(
 				(r) => r.move === "unchecked" || (r.move === "replay" && !r.replay),
@@ -1350,32 +1357,60 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 			replay: {},
 			recheck: {},
 			unchecked: [],
+			unclassified: [],
+			cut: null,
 			sha: null,
 		};
-	const at = readSnapshot(root, rev, { ceiling });
-	const parent = readSnapshot(root, `${rev}^`, { ceiling, disk: false });
-	prefetchReach([
-		[at, [...reached]],
-		[parent, [...reached]],
-	]);
-	const { guards, digests, before, replay, recheck, unchecked } =
-		classifyTouched(
-			anchored,
-			{ reached, touched, throughUnhashed },
-			{ at, parent },
-		);
-	const split = dropAbsentAnchors(root, { replay, recheck }, ceiling);
+	const reachedRows = Object.entries(anchored).filter(([rel]) =>
+		reached.has(rel),
+	);
+	/** @type {ClassifiedRow[]} */
+	const rows = [];
+	/** @type {string | null} */
+	let sha = null;
+	/** @type {ReturnType<typeof dropAbsentAnchors> | null} */
+	let split = null;
+	/** @type {string[] | null} */
+	let live = null;
+	/** @type {InstanceType<typeof CeilingPassed> | null} */
+	let cut = null;
+	// #7886
+	try {
+		const at = readSnapshot(root, rev, { ceiling });
+		const parent = readSnapshot(root, `${rev}^`, { ceiling, disk: false });
+		prefetchReach([
+			[at, [...reached]],
+			[parent, [...reached]],
+		]);
+		sha = at.commit;
+		for (const [rel, anchor] of reachedRows)
+			rows.push(
+				classifyRow(rel, anchor, { touched, throughUnhashed }, { at, parent }),
+			);
+		split = dropAbsentAnchors(root, replaysOf(rows), ceiling);
+		live = liveReads();
+	} catch (e) {
+		if (!(e instanceof CeilingPassed)) throw e;
+		cut = e;
+	}
+	const { guards, digests, before, unchecked } = groupTouched(rows);
+	const { replay, recheck, absent } = split ?? {
+		...replaysOf(rows),
+		absent: [],
+	};
 	return {
 		guards,
 		digests,
 		before,
 		through,
 		throughUnhashed,
-		replay: split.replay,
-		recheck: split.recheck,
-		unchecked: [...unchecked, ...split.absent],
-		sha: at.commit,
-		liveReads: liveReads(),
+		replay,
+		recheck,
+		unchecked: [...unchecked, ...absent],
+		unclassified: reachedRows.slice(rows.length).map(([rel]) => rel),
+		cut,
+		sha,
+		liveReads: live,
 	};
 }
 
@@ -1386,8 +1421,10 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
  * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
  * @returns {import("./lib/census-replay.mts").Settled}
  */
-function replayRows(root, rev, { replay, recheck, sha }, ceiling) {
+function replayRows(root, rev, { replay, recheck, sha, cut }, ceiling) {
 	const rows = { ...replay, ...recheck };
+	if (cut !== null)
+		return { moved: {}, unreplayed: Object.keys(rows), passed: cut };
 	if (sha === null || Object.keys(rows).length === 0)
 		return { moved: {}, unreplayed: [], passed: null };
 	return replayLib().replaySettled(root, { sha, rev }, rows, { ceiling });
@@ -1477,6 +1514,7 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		moved,
 		replayed,
 		unreplayed,
+		unclassified,
 		passed,
 	} = rows;
 	/** @type {string[]} */
@@ -1502,7 +1540,8 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		sayReanchors(ctx, { rev, anchors }, baseline, rows);
 	}
 	sayReplayed(ctx, rev, baseline.guards, { replayed, digests });
-	if (passed !== null) sayUnreplayed(ctx, rev, { unreplayed, passed });
+	if (passed !== null)
+		sayCeilingPassed(ctx, rev, { unreplayed, unclassified, passed });
 	if (unchecked.length > 0) {
 		ctx.say(
 			"This commit reached a census row only through a file the digest leaves out, and the row carries no payloads, or no anchor commit, to replay (#7746):",
@@ -1521,17 +1560,20 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 					? `${rev} left no census row owing a re-measure: ${replayed.length} replay unchanged, for the lander to re-anchor.`
 					: `${rev} left every guard the census measured as anchored.`,
 		};
-	return touchedTally(expired, unchecked.length + unreplayed.length);
+	return touchedTally(
+		expired,
+		unchecked.length + unreplayed.length + unclassified.length,
+	);
 }
 
 /**
  * @param {import("./lib/check").Ctx} ctx
  * @param {string} rev
- * @param {{ unreplayed: string[], passed: InstanceType<typeof CeilingPassed> }} rows
+ * @param {{ unreplayed: string[], unclassified: string[], passed: InstanceType<typeof CeilingPassed> }} rows
  */
-function sayUnreplayed(ctx, rev, { unreplayed, passed }) {
+function sayCeilingPassed(ctx, rev, { unreplayed, unclassified, passed }) {
 	const passedAt = passed.headline;
-	if (unreplayed.length === 0) {
+	if (unreplayed.length + unclassified.length === 0) {
 		ctx.say(
 			`${passedAt}: what settled before it is reported above, and a changed guard it did not replay stays expired (#7795).`,
 		);
@@ -1540,7 +1582,7 @@ function sayUnreplayed(ctx, rev, { unreplayed, passed }) {
 	const doubled = 2 * envNumber(CEILING_ENV, AFTER_COMMIT_CEILING_MS);
 	const rerun = `${CEILING_ENV}=${doubled} node ${scriptPath("check-instruction-surface.js")} --touched-by ${rev}`;
 	ctx.say(
-		`${passedAt}: what settled before it is reported above, and the rows below went unreplayed (#7795). Replay them with  ${rerun}`,
+		`${passedAt}: what settled before it is reported above, and the rows below went unchecked (#7795, #7886). Check them with  ${rerun}`,
 	);
 	for (const rel of unreplayed) {
 		const message = `${rel}'s payloads did not replay before the ceiling, so whether its output moved went unchecked.`;
@@ -1551,6 +1593,16 @@ function sayUnreplayed(ctx, rev, { unreplayed, passed }) {
 			`GUARD-OUTPUT-UNREPLAYED\t${rel}`,
 		);
 		ctx.say(`  GUARD-OUTPUT-UNREPLAYED  ${message}`);
+	}
+	for (const rel of unclassified) {
+		const message = `${rel} was reached, but the ceiling passed before its digest was read, so whether its guard or output moved went unchecked.`;
+		ctx.warn(
+			"GUARD-UNCLASSIFIED",
+			message,
+			{ path: rel },
+			`GUARD-UNCLASSIFIED\t${rel}`,
+		);
+		ctx.say(`  GUARD-UNCLASSIFIED  ${message}`);
 	}
 }
 
@@ -1734,7 +1786,7 @@ function refuseFlagClashes(ctx) {
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "instruction-surface",
-	usage: `node check-instruction-surface.js [--root <dir>] [--baseline <file>] [--threshold <pct>] [--json] [--warn] | --touched-by <rev> (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s, ${AFTER_COMMIT_CEILING_MS / 1000}s after a commit) | --rebaseline [--at <rev>] [--no-claim] [--only <key>[,<key>...]] | --reanchor-replayed`,
+	usage: `node check-instruction-surface.js [--root <dir>] [--baseline <file>] [--threshold <pct>] [--json] [--warn] | --touched-by <rev> (a ${TOUCHED_BY_CEILING_MS / 1000}s ceiling, ${AFTER_COMMIT_CEILING_MS / 1000}s after a commit) | --rebaseline [--at <rev>] [--no-claim] [--only <key>[,<key>...]] | --reanchor-replayed`,
 	valueFlags: [
 		"--root",
 		"--baseline",
