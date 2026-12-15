@@ -1623,7 +1623,7 @@
 			{
 				"kind": "path",
 				"ref": "docs/agents/guard-authoring.md",
-				"gloss": "the eight surfaces that hook satisfies"
+				"gloss": "the surfaces a guard satisfies"
 			},
 			{
 				"kind": "path",

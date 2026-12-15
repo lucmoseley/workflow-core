@@ -653,18 +653,18 @@ describe("it hands over the claim rules before the mistake", () => {
 		);
 		expectAllowNoDeny(r);
 		return (r.output?.additionalContext ?? "").includes(
-			"A NEW GUARD OWES EIGHT SURFACES",
+			"A NEW GUARD OWES NINE SURFACES",
 		);
 	};
 
 	it.each(["scripts/guard-new.sh", "scripts/guard-new.js"])(
-		"points a Write creating %s at the eight surfaces",
+		"points a Write creating %s at the nine surfaces",
 		(rel) => {
 			expect(toldGuardAuthoring(path.join(sb.repo, rel), "Write")).toBe(true);
 		},
 	);
 
-	it("points a Write creating an .mts guard at the eight surfaces (#6159)", () => {
+	it("points a Write creating an .mts guard at the nine surfaces (#6159)", () => {
 		expect(
 			toldGuardAuthoring(path.join(sb.repo, "scripts/guard-new.mts"), "Write"),
 		).toBe(true);
@@ -1384,7 +1384,7 @@ describe("the cases a mutant must not survive (#2788)", () => {
 			}),
 		);
 		expect(r.output?.additionalContext).not.toContain(
-			"A NEW GUARD OWES EIGHT SURFACES",
+			"A NEW GUARD OWES NINE SURFACES",
 		);
 	});
 

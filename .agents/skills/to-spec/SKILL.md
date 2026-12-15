@@ -81,4 +81,8 @@ The house and untraced values the spec relies on, one per line, each with its ki
 - <value> — house: #N
 - <value> — untraced
 
+## Machinery assessment
+
+Only where the spec adds a machinery unit a session pays for on every ticket — a hook entry or core, a commit-path row, a `.husky/` step, a line `resolve-ticket.js` requires or a refusal `file-issue.js` makes. One bullet per field `scripts/lib/rule-text.sh machinery-assessment` prints: Observed faults (by issue number), Overlap, T, c / I with the severity class, Verdict, Form, Review (a date and a success test). A ticket split from the spec carries its own unit's section: `scripts/check-machinery-assessment.mts` refuses the commit registering the unit unless a ticket its message cites carries one.
+
 </spec-template>
