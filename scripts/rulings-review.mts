@@ -67,7 +67,8 @@ function main(): number {
 					`  ${describeEntry(e)}${e.status === "in-force" ? "" : ` [${e.status}]`}`,
 			),
 			...departed.map(
-				(d) => `  Departs from ${d.id} (${d.effect}): ${d.reason}`,
+				(d) =>
+					`  Departs from ${d.means ? `the means of ${d.id}` : d.id} (${d.effect}): ${d.reason}`,
 			),
 			...(mark ? [mark] : []),
 			"",

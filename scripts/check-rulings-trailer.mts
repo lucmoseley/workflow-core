@@ -32,7 +32,7 @@ function sayRefusals(ctx: Ctx, verdict: Verdict, mark: string | null): void {
 	ctx.say(
 		"Name each on a trailer — `Rulings: <id>[, <id>…]` — once the change honours it, an <id> being " +
 			ID_FORM +
-			". A departure from an evidence entry is `<id> departed — superseded|modified|distinguished: <reason>`; a binding entry is departed from only through a round asking the founder to reverse it.",
+			". A departure from an evidence entry is `<id> departed — superseded|modified|distinguished: <reason>`; from the means of an entry binding on its goal, `<id> departed from its means — <effect>: <reason>`, the reason naming the goal it keeps. Any other binding entry, and the goal of one binding on its goal, is departed from only through a round asking the founder to reverse it.",
 	);
 }
 
