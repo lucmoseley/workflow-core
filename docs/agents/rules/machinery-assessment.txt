@@ -1,0 +1,11 @@
+**A commit that adds a machinery unit cites a ticket whose body carries a `## Machinery assessment` section, written before the code.** A unit is a registration a session pays for on every ticket: a row in a commit-path dispatcher's list (`scripts/lib/precommit-gates.js`, `commit-msg-rows.js`, `prepare-commit-msg-rows.js`, `post-commit-rows.js`, `after-commit-rows.mts`), an entry in `self-plugin/hooks/hooks.json` or a core in `scripts/lib/guard-cores.json`, a script a `.husky/` hook runs, a line `scripts/resolve-ticket.js` requires, or a refusal `scripts/file-issue.js` makes. The section holds one bullet per field (#7948, in #7947's units):
+
+- Observed faults: the faults it would have caught, by issue number (`#<n>`, each resolving to an issue); an imagined fault class only where the unit is S-high (hard to undo, or seen outside the repo).
+- Overlap: the existing units that already catch them.
+- T: its in-session time per ticket, in slot-seconds, and how often it fires.
+- c / I: true catches per ticket, and the cost in slot-seconds had a caught fault landed; and its severity class, S-high or S-low.
+- Verdict: #7947's rule applied to those estimates — keep where T is at most about a third of the expected loss.
+- Form: non-blocking unless S-high; blocking only once measured catches justify the time.
+- Review: a YYYY-MM-DD date and a success test — a minimum count of true catches by then, else the unit is removed.
+
+Edit the ticket's body (`node scripts/issue-body.js`), then commit again citing it. A modified, moved or renamed registration does not fire this check.

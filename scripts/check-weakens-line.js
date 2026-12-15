@@ -15,15 +15,16 @@ const {
 	JS_EXT_SOURCE,
 	stripJsExt,
 } = require("./lib/test-kind.mts");
-const { gitReader, spawnGitSync, GIT_TIMEOUT_MS } = require("./lib/git.js");
+const { gitReader } = require("./lib/git.js");
+const { readSides, readStagedChanges } = require("./lib/staged-sides.mts");
 const { CONFIG_PATH } = require("./lib/workflow-core-config.js");
 const { MANIFEST_REL } = require("./lib/guard-cores.js");
 const { relativeUnder } = require("./lib/is-under.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 /** @typedef {{ kind: string, name: string, what: string }} Weakening */
-/** @typedef {{ before: string | null, after: string | null }} Sides */
-/** @typedef {{ path: string, from: string | null, deleted: boolean }} Change */
+/** @typedef {import("./lib/staged-sides.mts").Sides} Sides */
+/** @typedef {import("./lib/staged-sides.mts").Change} Change */
 
 const WEAKENS_LINE = /^\s*Weakens:\s*(\S.*|)$/i;
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
@@ -54,80 +55,6 @@ function readWeakensRule() {
 		"Name each weakened check on a `Weakens:` line",
 		"check-weakens-line",
 	).split("\n");
-}
-
-/**
- * @param {Ctx} ctx
- * @param {string[]} args
- */
-function git(ctx, args) {
-	const r = spawnGitSync(["-c", "core.quotePath=false", ...args], {
-		encoding: "utf8",
-		timeout: GIT_TIMEOUT_MS,
-	});
-	if (r.status !== 0)
-		ctx.broken(
-			`git ${args.join(" ")} would not answer — ${(r.stderr ?? r.error?.message ?? "").trim()}`,
-		);
-	return r.stdout;
-}
-
-/**
- * @param {Ctx} ctx
- * @returns {Change[]}
- */
-function readStagedChanges(ctx) {
-	const fields = git(ctx, [
-		"diff",
-		"--cached",
-		"--name-status",
-		"-M",
-		"-z",
-		"HEAD",
-	]).split("\0");
-	/** @type {Change[]} */
-	const out = [];
-	/** @param {number} i */
-	const field = (i) => {
-		const f = fields[i];
-		if (f === undefined)
-			ctx.broken("git diff --name-status -z ended mid-record");
-		return f;
-	};
-	for (let i = 0; i < fields.length - 1; ) {
-		const status = field(i);
-		const first = field(i + 1);
-		if (status.startsWith("R") || status.startsWith("C")) {
-			const to = field(i + 2);
-			out.push({
-				path: to,
-				from: status.startsWith("R") ? first : null,
-				deleted: false,
-			});
-			i += 3;
-			continue;
-		}
-		out.push({
-			path: first,
-			from: status === "A" ? null : first,
-			deleted: status === "D",
-		});
-		i += 2;
-	}
-	return out;
-}
-
-/**
- * @param {Ctx} ctx
- * @param {Change} change
- * @returns {Sides}
- */
-function readSides(ctx, change) {
-	return {
-		before:
-			change.from === null ? null : git(ctx, ["show", `HEAD:${change.from}`]),
-		after: change.deleted ? null : git(ctx, ["show", `:${change.path}`]),
-	};
 }
 
 /**
