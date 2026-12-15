@@ -351,12 +351,18 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		const wordsGuard =
 			'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n';
 		const printer = "scripts/print-word.js";
+		const steady = "scripts/guard-steady.js";
 		const seeded = (repo: string, files: Record<string, string>) => {
 			identityRepoTemplate(repo);
 			writeConfig(repo);
 			for (const [rel, body] of Object.entries(files)) write(rel, body, repo);
 			commitAll({ repo }, "seed");
 		};
+		const buildFaultingRow = (snap: ReturnType<typeof readSnapshot>) => ({
+			digest: digestAt(snap, jsGuard),
+			verdict: "v",
+			payloads: {},
+		});
 		const repos = defineTemplate({
 			words: (repo) => {
 				seeded(repo, {
@@ -386,11 +392,31 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 					JSON.stringify({
 						guards: {
 							[guardRel]: { digest: digestAt(snap, guardRel), verdict: "v" },
-							[jsGuard]: {
-								digest: digestAt(snap, jsGuard),
-								verdict: "v",
-								payloads: {},
+							[jsGuard]: buildFaultingRow(snap),
+						},
+					}),
+					repo,
+				);
+				commitAll({ repo }, "anchor");
+			},
+			faultBesideSteady: (repo) => {
+				seeded(repo, {
+					[steady]: 'process.stdout.write("steady");\n',
+					[jsGuard]: wordsGuard,
+					[words]: '{ "word": "one" }\n',
+				});
+				const snap = readSnapshot(repo, "HEAD");
+				write(
+					anchorsRel,
+					JSON.stringify({
+						guards: {
+							[steady]: {
+								digest: digestAt(snap, steady),
+								verdict: "prints steady",
+								anchoredAt: snap.commit,
+								payloads: [{ name: "out", argv: ["node", steady], stdin: "" }],
 							},
+							[jsGuard]: buildFaultingRow(snap),
 						},
 					}),
 					repo,
@@ -468,6 +494,19 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(`  ${guardRel}\n`);
 			untouched();
+		});
+
+		it("names the replay fault where every digest-moved row replays unchanged at HEAD (#7997) (pair: still refuses a digest-expired row where the replay faults)", () => {
+			setUp({ parentLabels: null });
+			repos.instantiate(sb.repo, "faultBesideSteady");
+			write(steady, 'process.stdout.write("st" + "eady");\n');
+			write(words, '{ "word": "two" }\n');
+			commitAll(sb, "Restate the steady guard and change the word (#534)");
+			const r = run([]);
+			expect(r.status).toBe(0);
+			expect(r.stdout).toContain("#534: census check skipped — ");
+			expect(r.stdout).toContain(`${jsGuard}'s payloads is not a list`);
+			expect(r.stderr).not.toContain(steady);
 		});
 
 		it("refuses a close whose commit changed only the program a payload runs, naming the row and the payload", () => {

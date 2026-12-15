@@ -162,6 +162,12 @@
 		"DEFEAT": "deleting either registration.",
 		"TREE": "host — injects a rule text the core ships, judged on the payload alone"
 	},
+	"scripts/guard-chrome-tabs.mts": {
+		"IMPLICIT": "after each Claude in Chrome tool call of a session not in print mode, writes a marker naming the session; at Stop, only where that marker exists, tallies the session's transcript with chrome-child.js's tab tally and refuses the turn while its tab group still lists a tab whose URL no ending reply of the session has carried whole, recording each tab a reply names so it stays passed.",
+		"JUSTIFIED": "fail-safe — a tab a working session leaves open sits in the founder's Chrome with no launcher record, so no closer or sweep ever reaches it (#4977).",
+		"DEFEAT": "a reply naming each open tab's URL passes, a tab left for the founder on purpose. At most three blocks a session on its own counter. Print-mode sessions, the Chrome children among them, write no marker. Silent on every failure path.",
+		"TREE": "host — the markers and counters are the host root's"
+	},
 	"scripts/guard-held-ticket.js": {
 		"IMPLICIT": "at every Stop of a session holding an issue claim and ending on `result:` or no marker, reads each claimed issue from GitHub and refuses the turn where one is an unfinished build unit.",
 		"JUSTIFIED": "fail-safe — a session that ends with its unit unfinished leaves the claim hiding the issue and the remaining criteria to no one.",
