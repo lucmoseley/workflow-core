@@ -10,11 +10,7 @@ import {
 	initGitRepo,
 	mkScratchDir,
 } from "./lib/git-fixture.ts";
-import {
-	findAddedUnits,
-	judgeTickets,
-	type ReadIssue,
-} from "./lib/machinery-assessment.mts";
+import { findAddedUnits, judgeTickets } from "./lib/machinery-assessment.mts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.join(__dirname, "check-machinery-assessment.mts");
@@ -50,7 +46,11 @@ describe("findAddedUnits", () => {
 		).toEqual(["GATE-ROW b"]);
 	});
 
-	it.each([
+	it.each<{
+		case: string;
+		before: Record<string, string>;
+		after: Record<string, string>;
+	}>([
 		{
 			case: "a modified row",
 			before: { [GATES]: gates("a") },
@@ -153,7 +153,7 @@ interface FakeIssue {
 	pr?: boolean;
 }
 const fakeReadIssue =
-	(issues: Record<number, FakeIssue>): ReadIssue =>
+	(issues: Record<number, FakeIssue>): Parameters<typeof judgeTickets>[1] =>
 	(n, repo) => {
 		expect(repo).toBe("{owner}/{repo}");
 		const i = issues[n];

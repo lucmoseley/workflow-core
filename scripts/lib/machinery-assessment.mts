@@ -15,7 +15,7 @@ interface Surface {
 	owns: (path: string) => boolean;
 	keys: (text: string, path: string) => string[];
 }
-export interface SurfaceFile {
+interface SurfaceFile {
 	path: string;
 	text: string;
 }
@@ -24,10 +24,10 @@ export interface Unit {
 	key: string;
 	where: string;
 }
-export type IssueRead =
+type IssueRead =
 	| { found: true; body: string; isPr: boolean }
 	| { found: false };
-export type ReadIssue = (n: number, repo: string) => IssueRead;
+type ReadIssue = (n: number, repo: string) => IssueRead;
 export interface TicketVerdict {
 	ticket: string | null;
 	faults: string[];
@@ -180,7 +180,7 @@ function addedUnits(
 	}));
 }
 
-export type ReadSurface = (
+type ReadSurface = (
 	owns: (path: string) => boolean,
 	side: "HEAD" | "index",
 ) => SurfaceFile[];

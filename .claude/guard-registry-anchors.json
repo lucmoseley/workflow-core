@@ -26,7 +26,7 @@
 	"scripts/check-jev-flags.js": "998860f2b94ca147",
 	"scripts/check-kernel-stall.js": "bd19015aeff08ff9",
 	"scripts/check-lockfile-sync.js": "b33282f8360b2295",
-	"scripts/check-machinery-assessment.mts": "d5122b695f363c6f",
+	"scripts/check-machinery-assessment.mts": "69c2b169ac1b744e",
 	"scripts/check-main-checkout-commit.js": "75ab3dfcbe9f94f2",
 	"scripts/check-main-checkout-cutover.js": "097bc7487fa92d5d",
 	"scripts/check-orphan-wait-loops.js": "f9c356be86a641fc",
