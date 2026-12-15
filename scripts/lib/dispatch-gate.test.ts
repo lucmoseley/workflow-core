@@ -169,7 +169,9 @@ describe("the composed gate", () => {
 			{ file: FILE, burn: false },
 		);
 		expect(fieldsOf(out.deny)).toEqual({ model: "opus" });
-		expect(out.deny).toContain("with this field as written");
+		expect(out.deny).toContain(
+			"with this field as written; a re-send naming it passes unchanged:",
+		);
 	});
 
 	it("carries the tier note on a model refusal, as the rule's injection waits for the re-send", () => {
