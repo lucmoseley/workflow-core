@@ -23,7 +23,7 @@ function closeCleared(ctx: Ctx, none: string): string {
 		"close",
 		String(open.number),
 		"--comment",
-		`**Cleared:** ${none}, so \`scripts/report-slow-test-files.mts\` closes this.`,
+		`**Cleared:** ${none}.`,
 	]);
 	return `${none}: closed #${open.number}.`;
 }
