@@ -20,7 +20,7 @@ const SPIKE_PREFIX = "spike/";
 const isSpikeBranch = (branch) => branch.startsWith(SPIKE_PREFIX);
 /** @param {string} name */
 const queueBranch = (name) => `${QUEUE_PREFIX}${name}`;
-/** @param {string} subject the lander's merge of a queue ref into its batch */
+/** @param {string} subject */
 const isBatchMerge = (subject) =>
 	subject.startsWith(`Merge ${QUEUE_PREFIX}`) &&
 	subject.endsWith(" into the batch") &&
