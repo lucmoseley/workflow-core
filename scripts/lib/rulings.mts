@@ -3,7 +3,6 @@ import path from "node:path";
 import { readText } from "./file-read.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
-import { withoutFences } from "./markdown-fence.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import {
 	LINE_LABEL,
