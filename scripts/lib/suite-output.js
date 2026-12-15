@@ -44,7 +44,12 @@ function pytestCounted(line) {
 	if (!m) return 0;
 	return requiredGroup(m, 1, PYTEST_SUMMARY)
 		.split(", ")
-		.reduce((n, part) => n + Number(PYTEST_COUNTED.exec(part)?.[1] ?? 0), 0);
+		.reduce((n, part) => {
+			const counted = PYTEST_COUNTED.exec(part);
+			return counted
+				? n + Number(requiredGroup(counted, 1, PYTEST_COUNTED))
+				: n;
+		}, 0);
 }
 
 /** @param {string} line @returns {number} */
@@ -73,37 +78,38 @@ function pytestSummaryLines(lines) {
  */
 function parseFailingRun(out) {
 	const lines = parsePlainLines(out);
-	/** @param {string} l @returns {[RegExp, string] | null} */
-	const nameOf = (l) => {
-		for (const re of [VITEST_FAIL, PYTEST_FAIL]) {
-			const m = l.match(re);
-			if (m) return [re, requiredGroup(m, 1, re)];
+	/** @type {Set<string>} */
+	const files = new Set();
+	/** @type {Set<string>} */
+	let vitestRun = new Set();
+	const vitest = { named: 0, count: 0 };
+	for (const l of lines) {
+		const failed = l.match(VITEST_FAIL);
+		if (failed) {
+			const file = requiredGroup(failed, 1, VITEST_FAIL);
+			files.add(file);
+			vitestRun.add(file);
 		}
-		return null;
-	};
-	const names = lines.flatMap((l) => {
-		const n = nameOf(l);
-		return n ? [n] : [];
+		if (VITEST_SUMMARY.test(l)) {
+			vitest.named += vitestRun.size;
+			vitest.count += vitestCounted(l);
+			vitestRun = new Set();
+		}
+	}
+	vitest.named += vitestRun.size;
+	const pytestNames = pytestSummaryLines(lines).flatMap((l) => {
+		const m = l.match(PYTEST_FAIL);
+		return m ? [requiredGroup(m, 1, PYTEST_FAIL)] : [];
 	});
-	const vitestNamed = new Set(
-		names.flatMap(([re, f]) => (re === VITEST_FAIL ? [f] : [])),
-	);
-	const pytestNamed = pytestSummaryLines(lines).filter((l) =>
-		PYTEST_FAIL.test(l),
-	).length;
-	/** @param {(l: string) => number} f */
-	const sum = (f) => lines.reduce((n, l) => n + f(l), 0);
-	const pytestCount = sum(pytestCounted);
-	const vitestCount = sum(vitestCounted);
+	for (const f of pytestNames) files.add(f);
+	const pytestNamed = pytestNames.length;
+	const pytestCount = lines.reduce((n, l) => n + pytestCounted(l), 0);
 	let why = null;
 	if (pytestNamed < pytestCount)
 		why = `reporting ${pytestCount} failures but naming ${pytestNamed}`;
-	else if (vitestNamed.size < vitestCount)
-		why = `reporting ${vitestCount} failed files but naming ${vitestNamed.size}`;
-	return {
-		files: why === null ? [...new Set(names.map(([, f]) => f))] : [],
-		why,
-	};
+	else if (vitest.named < vitest.count)
+		why = `reporting ${vitest.count} failed files but naming ${vitest.named}`;
+	return { files: why === null ? [...files] : [], why };
 }
 
 /** @param {string} out @returns {string[]} */

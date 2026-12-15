@@ -199,12 +199,12 @@ describe("an ending with no verdict (#7383)", () => {
 });
 
 describe("a pytest failing subtest (#7904)", () => {
-	const Sub =
+	const subLine =
 		"SUBFAILED(file=\"'a b).html'\") tests/test_tokens.py::Tokens::test_dark - AssertionError: lit";
 	const run = (summary: string) =>
 		[
 			"=========================== short test summary info ============================",
-			Sub,
+			subLine,
 			"FAILED tests/test_log.py::Dated::test_bm_line - AssertionError: gone",
 			summary,
 		].join("\n");
@@ -265,6 +265,32 @@ describe("a red whose named failures fall short of its runner's count (#7904)", 
 		expect(parseFailingRun(out.replace("1 subtests", "2 subtests")).why).toBe(
 			"reporting 3 failures but naming 2",
 		);
+	});
+
+	it("names no file from a captured log line outside pytest's summary", () => {
+		const out = [
+			"ERROR    root:test_log.py:5 boom",
+			"=========================== short test summary info ============================",
+			"FAILED tests/test_log.py::Dated::test_bm_line",
+			"========== 1 failed, 40 passed in 1.20s ==========",
+		].join("\n");
+		expect(parseFailingRun(out)).toEqual({
+			files: ["tests/test_log.py"],
+			why: null,
+		});
+	});
+
+	it("reads a vitest run and its retry each against its own count", () => {
+		const out = [
+			" FAIL  scripts/a.test.ts > it",
+			" Test Files  1 failed | 1 passed (2)",
+			" FAIL  scripts/a.test.ts > it",
+			" Test Files  1 failed (1)",
+		].join("\n");
+		expect(parseFailingRun(out)).toEqual({
+			files: ["scripts/a.test.ts"],
+			why: null,
+		});
 	});
 
 	it("reads no subtest path from inside its params", () => {

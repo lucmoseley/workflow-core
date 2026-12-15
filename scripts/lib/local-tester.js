@@ -445,10 +445,10 @@ async function runInSlot(
 		if (r.code === 0) continue;
 		const noVerdict = noVerdictWhy(r.code);
 		if (noVerdict !== null) return `${command} ${noVerdict}`;
-		const named = parseFailingRun(r.out);
-		const files = named.files.filter((f) => fs.existsSync(path.join(dir, f)));
+		const parsed = parseFailingRun(r.out);
+		const files = parsed.files.filter((f) => fs.existsSync(path.join(dir, f)));
 		if (files.length === 0)
-			return voidProofOnNamelessRed(command, r, root, named.why);
+			return voidProofOnNamelessRed(command, r, root, parsed.why);
 		for (const f of files) failing.add(f);
 		failures.push(
 			...parseFailingTests(r.out).filter((t) => files.includes(t.file)),
