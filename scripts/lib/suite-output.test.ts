@@ -2,9 +2,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	noVerdictWhy,
+	parseFailingFiles,
 	parseFailingTests,
 	runPastLoadHold,
 	SUITE_NOT_RUN_EXIT,
+	unnamedFailuresWhy,
 } from "./suite-output.js";
 
 it("names the failing tests vitest and pytest print, each with its error's first line (#3937)", () => {
@@ -193,5 +195,78 @@ describe("an ending with no verdict (#7383)", () => {
 
 	it("reads an exit whose n names no signal, such as 255, as an ordinary red", () => {
 		expect(noVerdictWhy(255)).toBeNull();
+	});
+});
+
+describe("a pytest failing subtest (#7904)", () => {
+	const Sub =
+		"SUBFAILED(file=\"'a b).html'\") tests/test_tokens.py::Tokens::test_dark - AssertionError: lit";
+	const run = (summary: string) =>
+		[
+			"=========================== short test summary info ============================",
+			Sub,
+			"FAILED tests/test_log.py::Dated::test_bm_line - AssertionError: gone",
+			summary,
+		].join("\n");
+
+	it("is named beside a FAILED test, file and test both", () => {
+		const out = run(
+			"2 failed, 1651 passed, 944 subtests passed in 291.70s (0:04:51)",
+		);
+		expect(parseFailingFiles(out)).toEqual([
+			"tests/test_tokens.py",
+			"tests/test_log.py",
+		]);
+		expect(parseFailingTests(out)).toContainEqual({
+			file: "tests/test_tokens.py",
+			test: "Tokens::test_dark",
+			message: "AssertionError: lit",
+			signature: expect.any(String),
+		});
+		expect(unnamedFailuresWhy(out)).toBeNull();
+	});
+});
+
+describe("a red whose named failures fall short of its runner's count (#7904)", () => {
+	it("names no file where pytest counts more failures and errors than it names", () => {
+		const out = [
+			"FAILED tests/test_log.py::Dated::test_bm_line",
+			"ERROR tests/test_db.py - ImportError",
+			"========== 2 failed, 1 error, 40 passed, 3 subtests passed in 1.20s ==========",
+		].join("\n");
+		expect(parseFailingFiles(out)).toEqual([]);
+		expect(unnamedFailuresWhy(out)).toBe("reporting 3 failures but naming 2");
+	});
+
+	it("sums the counts of several pytest runs in one output", () => {
+		const out = [
+			"FAILED tests/test_a.py::test_x",
+			"1 failed, 3 passed in 0.10s",
+			"FAILED tests/test_b.py::test_y",
+			"1 failed, 3 passed in 0.10s",
+		].join("\n");
+		expect(parseFailingFiles(out)).toEqual([
+			"tests/test_a.py",
+			"tests/test_b.py",
+		]);
+	});
+
+	it("names no file where vitest counts more failed files than it names", () => {
+		const out = [
+			" FAIL  scripts/a.test.ts > suite > it",
+			" FAIL  scripts/a.test.ts > suite > other",
+			" Test Files  2 failed | 10 passed (12)",
+			"      Tests  3 failed | 40 passed (43)",
+		].join("\n");
+		expect(parseFailingFiles(out)).toEqual([]);
+		expect(unnamedFailuresWhy(out)).toBe(
+			"reporting 2 failed files but naming 1",
+		);
+	});
+
+	it("keeps the names where no count is printed", () => {
+		expect(parseFailingFiles("FAILED tests/test_a.py::test_x")).toEqual([
+			"tests/test_a.py",
+		]);
 	});
 });

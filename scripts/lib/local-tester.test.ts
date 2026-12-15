@@ -1041,6 +1041,26 @@ it("names only failing files the tree holds, a test's printed fixture output nam
 	});
 });
 
+it("gives no verdict on a red whose named failures fall short of pytest's count, never a subset to re-test (#7904)", async () => {
+	write("tests/test_log.py", "");
+	write(
+		"fail.js",
+		`console.log(${JSON.stringify(["FAILED tests/test_log.py::test_bm", "2 failed, 9 passed in 1.00s"].join("\n"))}); process.exit(1);`,
+	);
+	config({ commands: { test: "node fail.js" } });
+	const short = commit("short");
+	const tester = localTester({
+		root: work,
+		admit: admitted().admit,
+		exec: recordingExec().exec,
+	});
+
+	expect(await tester.verdict(BATCH0, short)).toEqual({
+		kind: "unknown",
+		reason: "node fail.js exited 1 reporting 2 failures but naming 1",
+	});
+});
+
 it("marks the verdict proof failed on a red naming no failing file, and leaves it on a red naming one (#5294)", async () => {
 	const record = path.join(
 		work,

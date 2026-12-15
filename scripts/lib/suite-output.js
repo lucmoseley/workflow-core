@@ -16,9 +16,15 @@ const EX_TEMPFAIL = 75;
 const SUITE_NOT_RUN_EXIT = EX_TEMPFAIL;
 
 const VITEST_FAIL = /^\s*FAIL\s+(\S+)/;
-const PYTEST_FAIL = /^(?:FAILED|ERROR)\s+([^\s:]+)/;
+// A failing subtest's params, pytest 9's `SUBFAILED(file='x')`, end before the first `<path>::`, #7904
+const PYTEST_HEAD = String.raw`^(?:FAILED|ERROR|SUBFAILED\b.*?(?=\s+[^\s:]+::))\s+([^\s:]+)`;
+const PYTEST_FAIL = new RegExp(PYTEST_HEAD);
 const VITEST_TEST = /^\s*FAIL\s+(\S+)(\s+)/;
-const PYTEST_TEST = /^(?:FAILED|ERROR)\s+([^\s:]+)::/;
+const PYTEST_TEST = new RegExp(`${PYTEST_HEAD}::`);
+const PYTEST_SUMMARY =
+	/^=*\s*(\d+ [a-z ]+(?:, \d+ [a-z ]+)*) in \d+(?:\.\d+)?s\b/;
+const PYTEST_COUNTED = /^(\d+) (?:failed|errors?)$/;
+const VITEST_SUMMARY = /^\s*Test Files\s+(\d+) failed\b/;
 const VITEST_ARROW = /^>(\s+)/;
 const VITEST_END = /^[✓×❯⎯↓]/;
 const DIFF_LINE = /^[-+]\s/;
@@ -31,20 +37,69 @@ const SIGNATURE_HEX = 16;
 /** @param {string} out @returns {string[]} */
 const parsePlainLines = (out) => stripVTControlCharacters(out).split("\n");
 
-/** @param {string} out @returns {string[]} */
-function parseFailingFiles(out) {
-	/** @type {Set<string>} */
-	const files = new Set();
-	for (const line of parsePlainLines(out))
-		for (const re of [VITEST_FAIL, PYTEST_FAIL]) {
-			const m = line.match(re);
-			if (m) {
-				files.add(requiredGroup(m, 1, re));
-				break;
-			}
-		}
-	return [...files];
+/** @param {string} line @returns {number} */
+function pytestCounted(line) {
+	const m = line.match(PYTEST_SUMMARY);
+	if (!m) return 0;
+	return requiredGroup(m, 1, PYTEST_SUMMARY)
+		.split(", ")
+		.reduce((n, part) => n + Number(PYTEST_COUNTED.exec(part)?.[1] ?? 0), 0);
 }
+
+/** @param {string} line @returns {number} */
+function vitestCounted(line) {
+	const m = line.match(VITEST_SUMMARY);
+	return m ? Number(requiredGroup(m, 1, VITEST_SUMMARY)) : 0;
+}
+
+/**
+ * @param {string} out
+ * @returns {{files: string[], why: string | null}}
+ */
+function readFailingFiles(out) {
+	const lines = parsePlainLines(out);
+	/** @param {string} l @returns {[RegExp, string] | null} */
+	const nameOf = (l) => {
+		for (const re of [VITEST_FAIL, PYTEST_FAIL]) {
+			const m = l.match(re);
+			if (m) return [re, requiredGroup(m, 1, re)];
+		}
+		return null;
+	};
+	const names = lines.flatMap((l) => {
+		const n = nameOf(l);
+		return n ? [n] : [];
+	});
+	const vitestNamed = new Set(
+		names.flatMap(([re, f]) => (re === VITEST_FAIL ? [f] : [])),
+	);
+	const pytestNamed =
+		names.length - names.filter(([re]) => re === VITEST_FAIL).length;
+	/** @param {(l: string) => number} f */
+	const sum = (f) => lines.reduce((n, l) => n + f(l), 0);
+	const pytestCount = sum(pytestCounted);
+	const vitestCount = sum(vitestCounted);
+	let why = null;
+	if (pytestNamed < pytestCount)
+		why = `reporting ${pytestCount} failures but naming ${pytestNamed}`;
+	else if (vitestNamed.size < vitestCount)
+		why = `reporting ${vitestCount} failed files but naming ${vitestNamed.size}`;
+	return {
+		files: why === null ? [...new Set(names.map(([, f]) => f))] : [],
+		why,
+	};
+}
+
+/**
+ * A red whose named failures fall short of its runner's own count names none,
+ * so no caller re-tests a subset of it, #7904.
+ * @param {string} out
+ * @returns {string[]}
+ */
+const parseFailingFiles = (out) => readFailingFiles(out).files;
+
+/** @param {string} out @returns {string | null} */
+const unnamedFailuresWhy = (out) => readFailingFiles(out).why;
 
 const TEMP_TAIL =
 	/(?<=[A-Za-z0-9][-_])(?:(?=[A-Za-z0-9]{0,5}[A-Z0-9])[A-Za-z0-9]{6}|(?=[a-z0-9_]{0,7}[0-9_])[a-z0-9_]{8})\b|\btmp[a-z0-9_]{8}\b/g;
@@ -233,4 +288,5 @@ module.exports = {
 	runPastLoadHold,
 	STILL_FAILING,
 	SUITE_NOT_RUN_EXIT,
+	unnamedFailuresWhy,
 };

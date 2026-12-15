@@ -23,6 +23,7 @@ const {
 	parseFailingFiles,
 	parseFailingTests,
 	parsePlainLines,
+	unnamedFailuresWhy,
 } = require("./suite-output.js");
 const {
 	chargeMb: launchChargeMb,
@@ -410,12 +411,14 @@ async function runEach(groups, checkout, { admit, treePss, tally, beat }) {
 function voidProofOnNamelessRed(command, r, root) {
 	const ceiling = parseCeilingKillReason(r.out);
 	if (ceiling !== null) return `${command} exited ${r.code} ${ceiling}`;
+	const named =
+		unnamedFailuresWhy(r.out) ?? "naming no failing file in the tree";
 	if (voidProof(`${command} exited ${r.code}`, path.join(root, MARKERS_REL)))
 		writeFd(
 			2,
-			`local-tester: ${command} went red naming no failing file in the tree, so its verdict proof is marked failed and commits run the suite again.\n`,
+			`local-tester: ${command} went red ${named}, so its verdict proof is marked failed and commits run the suite again.\n`,
 		);
-	return `${command} exited ${r.code} naming no failing file in the tree`;
+	return `${command} exited ${r.code} ${named}`;
 }
 
 /**

@@ -15,7 +15,11 @@ const { entryAt } = require("./lib/list-entry.mts");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { coreRoot, scriptPath } = require("./lib/script-path.js");
 const { buildRerunLine, buildRetryLines } = require("./lib/retry-lines.mts");
-const { noVerdictWhy, parseFailingFiles } = require("./lib/suite-output.js");
+const {
+	noVerdictWhy,
+	parseFailingFiles,
+	unnamedFailuresWhy,
+} = require("./lib/suite-output.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const SHARD = /^(\d+)\/(\d+)$/;
@@ -149,7 +153,9 @@ function readRetryable(failed, root) {
 		if (noVerdict !== null) return { why: `${r.title} ${noVerdict}` };
 		const named = parseFailingFiles(r.out).filter(inTree(root));
 		if (named.length === 0)
-			return { why: `${r.title} named no failing file in the tree` };
+			return {
+				why: `${r.title} ${unnamedFailuresWhy(r.out) ?? "named no failing file in the tree"}`,
+			};
 		for (const f of named) files.add(f);
 	}
 	const plan = planRerun(root, [...files]);
