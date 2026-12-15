@@ -86,17 +86,20 @@ interface Seen {
 	filed: string[];
 }
 
+const judgeHolder =
+	(holder: object): Ports["judge"] =>
+	(prompt) =>
+		parseJudgeReply(reply(prompt.includes("<question>") ? MISSED : holder));
+
 const buildPorts = (seen: Seen, over: Partial<Ports> = {}): Ports => ({
 	comments: () => [
 		buildComment(1, ROUND),
 		buildComment(2, "Do (A), and always C."),
 	],
 	transcript: () => null,
-	judge: (prompt) => {
+	judge: (prompt, schema) => {
 		seen.prompts.push(prompt);
-		return parseJudgeReply(
-			reply(prompt.includes("<question>") ? MISSED : NOT_HELD),
-		);
+		return judgeHolder(NOT_HELD)(prompt, schema);
 	},
 	file: (_row, _title, body) => {
 		seen.filed.push(body);
@@ -118,11 +121,6 @@ function run(
 		seen,
 	};
 }
-
-const judgeHolder =
-	(holder: object): Ports["judge"] =>
-	(prompt) =>
-		parseJudgeReply(reply(prompt.includes("<question>") ? MISSED : holder));
 
 const buildTranscript =
 	(...recs: string[]) =>
@@ -278,7 +276,7 @@ describe("rereadPaid", () => {
 		);
 	});
 
-	it("files nothing for a ruling an in-force binding entry already holds, and logs that entry", () => {
+	it("files nothing for a ruling an in-force binding entry already holds, and logs that entry (#8164)", () => {
 		const { read, seen } = run([buildPaid({ source: URL })], {
 			judge: judgeHolder(HELD_BY),
 		});
@@ -313,13 +311,12 @@ describe("rereadPaid", () => {
 		expect(read[0]?.outcome).toBe("missed");
 	});
 
-	it("logs as failed, filing nothing, a holder check naming no in-force binding entry", () => {
+	it("files the ticket where the holder check names no in-force binding entry", () => {
 		const { read, seen } = run([buildPaid({ source: URL })], {
 			judge: judgeHolder({ entry: "R9-9", reason: "it matches" }),
 		});
-		expect(read[0]).toMatchObject({ outcome: "failed" });
-		expect(read[0]?.detail).toContain("R9-9");
-		expect(seen.filed).toEqual([]);
+		expect(read[0]).toMatchObject({ outcome: "missed" });
+		expect(seen.filed).toHaveLength(1);
 	});
 
 	it("skips what an earlier run settled, and retries what it could not", () => {
@@ -334,6 +331,16 @@ describe("rereadPaid", () => {
 		}).read;
 		const after = parseHistory(JSON.parse(JSON.stringify(held)));
 		expect(run([buildPaid({ source: URL })], {}, after).read).toEqual([]);
+	});
+
+	it("logs a verdict off its schema as failed", () => {
+		const { read } = run([buildPaid({ source: URL })], {
+			judge: () => parseJudgeReply(reply({ verdict: "maybe" })),
+		});
+		expect(read[0]).toMatchObject({
+			outcome: "failed",
+			detail: "the judge's reply did not fit its schema",
+		});
 	});
 
 	it("logs a payment whose reading throws as failed and reads on", () => {
@@ -367,15 +374,5 @@ describe("parseJudgeReply", () => {
 		["a failed call", reply(null, { is_error: true, result: "overloaded" })],
 	])("gives a reason for a reply %s", (_, stdout) => {
 		expect(parseJudgeReply(stdout)).toHaveProperty("why");
-	});
-
-	it("logs a verdict off its schema as failed", () => {
-		const { read } = run([buildPaid({ source: URL })], {
-			judge: () => parseJudgeReply(reply({ verdict: "maybe" })),
-		});
-		expect(read[0]).toMatchObject({
-			outcome: "failed",
-			detail: "the judge's reply did not fit its schema",
-		});
 	});
 });

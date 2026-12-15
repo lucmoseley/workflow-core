@@ -416,6 +416,9 @@ export function headingsAt(text: string, lines: readonly number[]): string[] {
 const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 	e.governs.some((g) => touches.some((t) => isGoverning(g, t)));
 
+export const bindingInForce = (reg: Register) =>
+	inForce(reg).filter((e) => e.kind === "ruling" && e.class === "binding");
+
 export const governingEntries = (reg: Register, touches: readonly Touch[]) =>
 	inForce(reg).filter((e) => isGoverningAny(e, touches));
 
