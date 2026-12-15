@@ -102,9 +102,12 @@ describe("reportForRun", () => {
 	});
 
 	type Found =
-		| { tickets: { number: number; title: string }[] }
+		| {
+				tickets: { number: number; title: string }[];
+				rolling: { number: number; title: string } | null;
+		  }
 		| { failed: string };
-	const None: Found = { tickets: [] };
+	const None: Found = { tickets: [], rolling: null };
 
 	const report = (
 		timings: Record<string, number>,
@@ -139,6 +142,7 @@ describe("reportForRun", () => {
 			{
 				found: {
 					tickets: [{ number: 7, title: "Cut old.test.ts" }],
+					rolling: null,
 				},
 			},
 		);
@@ -147,6 +151,21 @@ describe("reportForRun", () => {
 		);
 		expect(lines[1]).toContain("a.test.ts took 12.0 s");
 		expect(lines[1]).toContain(`new since ${base}`);
+	});
+
+	it("points a pre-existing file no ticket names at the open rolling ticket, filing none of its own", () => {
+		const [line] = report(
+			{ "old.test.ts": 20 },
+			{
+				found: {
+					tickets: [],
+					rolling: { number: 9, title: "Test files over their speed budget" },
+				},
+			},
+		);
+		expect(line).toContain(
+			"its speed-up's open ticket: none of its own: it belongs on #9 (Test files over their speed budget), which the daily repo-checks run rewrites from CI times — file no ticket for it.",
+		);
 	});
 
 	it("names a pre-existing file past 2.5x its CI record as grown, with both times, and counts it", () => {
@@ -164,7 +183,7 @@ describe("reportForRun", () => {
 				{ notRun: { "live.contract.test.ts": [] } },
 			),
 		).toEqual([
-			`RUN COST: live.contract.test.ts took 53.7 s, over the 10 s budget — pre-existing at ${base}, unjudged, this run running 2 of the 2 cases ${CI_RUN} did not, so the two timed different cases; its speed-up's open ticket: none: no open issue's title names it.`,
+			`RUN COST: live.contract.test.ts took 53.7 s, over the 10 s budget — pre-existing at ${base}, unjudged, this run running 2 of the 2 cases ${CI_RUN} did not, so the two timed different cases; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget — file no ticket for it.`,
 			`RUN COST: 1 of 1 new or changed test file(s) over the 10 s budget, 0 grown past 2.5x their CI record and 0 pre-existing without one and 1 not like for like with their CI row, against ${base}; load 1.50 (1 min), 4.0 GB available. A report, never a refusal (mantahostels#2255).`,
 		]);
 	});
@@ -227,13 +246,13 @@ describe("reportForRun", () => {
 
 	it("calls a pre-existing file with no record unjudged, never excepted, and says no open ticket's title names it", () => {
 		expect(report({ "bare.test.ts": 15 })[0]).toBe(
-			`RUN COST: bare.test.ts took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none: no open issue's title names it.`,
+			`RUN COST: bare.test.ts took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget — file no ticket for it.`,
 		);
 	});
 
 	it("names the issues a pre-existing file's header cites where no open ticket names it, skipping a directive and any line past the first code", () => {
 		expect(report({ "kept.test.py": 15 })[0]).toBe(
-			`RUN COST: kept.test.py took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none: no open issue's title names it; its header cites acme/tracker#432, #733.`,
+			`RUN COST: kept.test.py took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget — file no ticket for it; its header cites acme/tracker#432, #733.`,
 		);
 	});
 
@@ -255,7 +274,12 @@ describe("reportForRun", () => {
 		expect(
 			report(
 				{ "kept.test.py": 15 },
-				{ found: { tickets: [{ number: 8, title: "Cut kept.test.py" }] } },
+				{
+					found: {
+						tickets: [{ number: 8, title: "Cut kept.test.py" }],
+						rolling: null,
+					},
+				},
 			)[0],
 		).toMatch(/open ticket: #8 \(Cut kept\.test\.py\)\.$/);
 	});
@@ -263,7 +287,7 @@ describe("reportForRun", () => {
 	it("calls a pre-existing file unjudged, saying no record was read, where none can be", () => {
 		vi.stubEnv("WFC_SHARD_TIMINGS", path.join(repo, "absent.csv"));
 		expect(report({ "old.test.ts": 25 })[0]).toBe(
-			`RUN COST: old.test.ts took 25.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, no CI record read; its speed-up's open ticket: none: no open issue's title names it.`,
+			`RUN COST: old.test.ts took 25.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, no CI record read; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget — file no ticket for it.`,
 		);
 	});
 
@@ -310,6 +334,7 @@ describe("reportForRun", () => {
 				{ number: 3, title: "Cut old.test.ts" },
 				{ number: 9, title: "Split old.test.ts" },
 			],
+			rolling: null,
 		};
 		expect(report({ "old.test.ts": 15 }, { found: two })[0]).toMatch(
 			/open ticket: #3 \(Cut old\.test\.ts\), #9 \(Split old\.test\.ts\)\.$/,
@@ -329,6 +354,22 @@ describe("reportForRun", () => {
 
 	it("prints nothing where the run timed no new or changed file, however slow a reader of the diff was", () => {
 		expect(report({ "same.test.ts": 60 })).toEqual([]);
+	});
+
+	it("asks a slow pytest file for a comment on the rolling ticket, which no CI sweep fills", () => {
+		const [line] = report(
+			{ "old.test.ts": 20 },
+			{
+				unit: "worker-seconds",
+				found: {
+					tickets: [],
+					rolling: { number: 9, title: "Test files over their speed budget" },
+				},
+			},
+		);
+		expect(line).toContain(
+			"none of its own: no CI sweep times a pytest file, so comment a line naming it on #9 (Test files over their speed budget) — file no ticket for it.",
+		);
 	});
 
 	it("labels a pytest figure worker-seconds", () => {
@@ -546,7 +587,7 @@ describe("the program entry", () => {
 		expect(r.stdout).toContain(
 			"bare.test.ts took 15.0 s, over the 10 s budget — pre-existing",
 		);
-		expect(r.stdout).toContain("no open issue's title names it");
+		expect(r.stdout).toContain("none of its own");
 		expect(fs.readFileSync(log, "utf8").trimEnd().split("\n")).toHaveLength(1);
 	});
 
