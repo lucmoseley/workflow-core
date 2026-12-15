@@ -35,6 +35,10 @@ export const WORDS_KINDS = [
 
 export const WORDS_RULE =
 	"--words names whose value the statement records, never the round's shape: founder-words where his own words in a round's answer or its record give the value; founder-prose where a message of his outside any round gives it, a value a round then priced included; accepted-option only where the value is the option's alone, in none of his words. A ruling joining his value to an accepted option is two entries, one per kind.";
+export const PICKS = ["recommended", "deliberate"];
+
+export const PICK_RULE =
+	"--pick says how he chose an accepted option: recommended where he took the option the round recommended and added no words of his own, which binds only on the goal, limit or preference it settles; deliberate where he took another option or added his own words, which binds fully.";
 const STATUSES = ["in-force", "superseded", "reversed"];
 const RETIRING = ["superseded", "reversed"];
 const EFFECTS = ["superseded", "modified", "distinguished"];
@@ -46,6 +50,7 @@ export interface Entry {
 	class: "binding" | "evidence";
 	statement: string;
 	wordsKind?: string;
+	pick?: "recommended" | "deliberate";
 	source: string;
 	date: string;
 	governs: string[];
@@ -74,6 +79,7 @@ interface Honoured {
 }
 interface Departure {
 	id: string;
+	means: boolean;
 	effect: string;
 	reason: string;
 }
@@ -150,6 +156,12 @@ const DRAFT_RULES: Rule[] = [
 	[
 		(r) => r.kind !== "ruling" || WORDS_KINDS.includes(String(r.wordsKind)),
 		`wordsKind must be one of ${WORDS_KINDS.join(", ")}`,
+	],
+	[
+		(r) =>
+			r.pick === undefined ||
+			(r.wordsKind === "accepted-option" && PICKS.includes(String(r.pick))),
+		`pick is one of ${PICKS.join(", ")}, and only on an accepted-option ruling`,
 	],
 	[
 		(r) => r.kind !== "delegated" || r.class === "evidence",
@@ -392,6 +404,16 @@ const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 export const governingEntries = (reg: Register, touches: readonly Touch[]) =>
 	inForce(reg).filter((e) => isGoverningAny(e, touches));
 
+export const bindsOnGoalOnly = (e: Entry) =>
+	e.class === "binding" &&
+	e.wordsKind === "accepted-option" &&
+	e.pick === "recommended";
+
+const classLabel = (e: Entry) => {
+	if (e.kind === "delegated") return "delegated, evidence";
+	return bindsOnGoalOnly(e) ? "binding on its goal" : e.class;
+};
+
 export const byId = (reg: Register, id: string) =>
 	reg.entries.find((e) => e.id === id);
 
@@ -452,7 +474,7 @@ const PATHS_LABEL = LINE_LABEL("Paths");
 const ITEM_BREAK = new RegExp(String.raw`,\s*(?=${ID_SOURCE}\b)`);
 const HONOURED = new RegExp(String.raw`^(${ID_SOURCE})(?:\s+\((.*)\))?$`);
 const DEPARTED = new RegExp(
-	String.raw`^(${ID_SOURCE})\s+departed\s+${DASH}\s+(\w+):\s*(\S.*)$`,
+	String.raw`^(${ID_SOURCE})\s+departed(\s+from\s+its\s+means)?\s+${DASH}\s+(\w+):\s*(\S.*)$`,
 );
 const NONE = new RegExp(String.raw`^none\s+${DASH}\s+keys checked:(.*)$`, "i");
 
@@ -482,12 +504,19 @@ function parseItem(item: string): Item {
 	const d = DEPARTED.exec(item);
 	if (!d) return { error: `"${item}" is not an entry id, a departure or none` };
 	const id = requiredGroup(d, 1, DEPARTED);
-	const effect = requiredGroup(d, 2, DEPARTED);
+	const effect = requiredGroup(d, 3, DEPARTED);
 	if (!EFFECTS.includes(effect))
 		return {
 			error: `${id}'s departure effect "${effect}" is not one of ${EFFECTS.join(", ")}`,
 		};
-	return { departed: { id, effect, reason: requiredGroup(d, 3, DEPARTED) } };
+	return {
+		departed: {
+			id,
+			means: d[2] !== undefined,
+			effect,
+			reason: requiredGroup(d, 4, DEPARTED),
+		},
+	};
 }
 
 function parseRulings(text: string): RulingsLine | null {
@@ -548,7 +577,7 @@ function parseArtefact(
 }
 
 export const describeEntry = (e: Entry) =>
-	`${e.id} (${e.kind === "delegated" ? "delegated, evidence" : e.class}${e.keys.length > 0 ? `; keys: ${e.keys.join(", ")}` : ""}${e.governs.length > 0 ? `; governs: ${e.governs.join(", ")}` : ""}) — "${e.statement}" — ${e.source}`;
+	`${e.id} (${classLabel(e)}${e.keys.length > 0 ? `; keys: ${e.keys.join(", ")}` : ""}${e.governs.length > 0 ? `; governs: ${e.governs.join(", ")}` : ""}) — "${e.statement}" — ${e.source}`;
 
 const unlistedKeys = (reg: Register, keys: readonly string[]) =>
 	keys.filter((k) => !(k in reg.keys));
@@ -568,6 +597,14 @@ const staleRefusals = (m: Match) =>
 			`${s.id} is ${s.status}; ${s.successor ? `cite its successor ${describeEntry(s.successor)}` : "no in-force entry succeeds it"}`,
 	);
 
+function departureRefusal(e: Entry | undefined, d: Departure): string | null {
+	if (e?.class !== "binding") return null;
+	if (!bindsOnGoalOnly(e))
+		return `${d.id} binds fully, means included, so it cannot be departed from: the only route past it is a round asking the founder to reverse it`;
+	if (d.means) return null;
+	return `${d.id} binds on the goal, limit or preference it settles: depart from its means as \`${d.id} departed from its means — ${d.effect}: <reason>\`, the reason naming the goal it keeps; its goal is departed from only through a round asking the founder to reverse it`;
+}
+
 function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
 	const out = [...line.errors];
 	const named = new Set(citedIn(line));
@@ -575,17 +612,16 @@ function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
 		out.push(`it leaves out ${describeEntry(e)}`);
 	out.push(...staleRefusals(m));
 	for (const id of m.unknown) out.push(`${id} is not in the register`);
-	for (const d of line.departed)
-		if (byId(reg, d.id)?.class === "binding")
-			out.push(
-				`${d.id} is binding, so it cannot be departed from: the only route past it is a round asking the founder to reverse it`,
-			);
+	for (const d of line.departed) {
+		const refusal = departureRefusal(byId(reg, d.id), d);
+		if (refusal) out.push(refusal);
+	}
 	if (line.none !== null) out.push(...noneRefusals(reg, line.none));
 	return out;
 }
 
 const GRAMMAR =
-	"Write it as `Rulings: <id>[, <id>…]`, a departure from an evidence entry as `<id> departed — superseded|modified|distinguished: <reason>`, or `Rulings: none — keys checked: <key>[, <key>…]`; declare keys on a `Keys:` line and governed paths on a `Paths:` line. An <id> is " +
+	"Write it as `Rulings: <id>[, <id>…]`, a departure from an evidence entry as `<id> departed — superseded|modified|distinguished: <reason>`, a departure from the means of an entry binding on its goal as `<id> departed from its means — <effect>: <reason>`, or `Rulings: none — keys checked: <key>[, <key>…]`; declare keys on a `Keys:` line and governed paths on a `Paths:` line. An <id> is " +
 	ID_FORM +
 	".";
 
@@ -669,7 +705,7 @@ export function closeAdvice(
 	);
 	const listed = [...new Set([...m.required, ...cited])];
 	if (listed.length === 0) return null;
-	return `Rulings in force on this ticket's keys and paths — check the close text does not contradict, narrow or carve an exception out of a binding one (advice):\n${listed.map((e) => `  ${describeEntry(e)}`).join("\n")}\n${m.watermark ? `${m.watermark}\n` : ""}`;
+	return `Rulings in force on this ticket's keys and paths — check the close text does not contradict, narrow or carve an exception out of a binding one, or, for one binding on its goal, out of the goal it settles (advice):\n${listed.map((e) => `  ${describeEntry(e)}`).join("\n")}\n${m.watermark ? `${m.watermark}\n` : ""}`;
 }
 
 export function reviewEntries(
@@ -691,7 +727,8 @@ export function reviewEntries(
 	};
 }
 
-const compactEntry = (e: Entry) => `${e.id} (${e.class}) — "${e.statement}"`;
+const compactEntry = (e: Entry) =>
+	`${e.id} (${classLabel(e)}) — "${e.statement}"`;
 
 export function renderInForce(reg: Register): {
 	text: string;

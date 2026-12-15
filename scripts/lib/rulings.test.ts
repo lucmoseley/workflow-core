@@ -311,7 +311,7 @@ describe("the filing verdict", () => {
 		[
 			"a binding departure",
 			"Keys: form-video\nRulings: R1 departed — modified: shorter clip\n",
-			"R1 is binding, so it cannot be departed from",
+			"R1 binds fully, means included, so it cannot be departed from",
 		],
 		[
 			"none on a matched key",
@@ -380,6 +380,109 @@ describe("the filing verdict", () => {
 			filingVerdict(reg(["{oops"], {}), "Rulings: none — keys checked: x")
 				.refusals[0],
 		).toContain("the register is malformed");
+	});
+});
+
+describe("how hard an accepted option binds (#8143)", () => {
+	const r = reg([
+		buildEntry("R1", { governs: ["a.md"] }),
+		buildEntry("R2", {
+			governs: ["a.md"],
+			wordsKind: "accepted-option",
+			pick: "recommended",
+		}),
+		buildEntry("R3", {
+			governs: ["a.md"],
+			wordsKind: "accepted-option",
+			pick: "deliberate",
+		}),
+		buildEntry("R4", { governs: ["a.md"], wordsKind: "accepted-option" }),
+		buildEntry("R5", { governs: ["a.md"], wordsKind: "founder-prose" }),
+	]);
+	const touched = [{ path: "a.md", headings: null }];
+	const others = (except: string) =>
+		["R1", "R2", "R3", "R4", "R5"].filter((id) => id !== except).join(", ");
+	const commit = (id: string, departure: string) =>
+		commitVerdict(
+			r,
+			touched,
+			`Edit\n\nRulings: ${others(id)}, ${id} ${departure}\n`,
+		).refusals.join("\n");
+	const filing = (id: string, departure: string) =>
+		filingVerdict(
+			r,
+			`Paths: a.md\nRulings: ${others(id)}, ${id} ${departure}\n`,
+		).refusals.join("\n");
+
+	it.each([
+		["commit", commit],
+		["filing", filing],
+	] as const)(
+		"passes a %s departing from a recommended pick's means with a stated reason",
+		(_name, verdict) => {
+			expect(
+				verdict(
+					"R2",
+					"departed from its means — modified: a cheaper check keeps the goal",
+				),
+			).toBe("");
+		},
+	);
+
+	it.each([
+		[
+			"a recommended pick's goal",
+			"R2",
+			"departed — superseded: the goal no longer fits",
+			"R2 binds on the goal, limit or preference it settles",
+		],
+		[
+			"a founder-words entry's means",
+			"R1",
+			"departed from its means — modified: cheaper",
+			"R1 binds fully",
+		],
+		[
+			"a founder-prose entry",
+			"R5",
+			"departed — modified: cheaper",
+			"R5 binds fully",
+		],
+		[
+			"a deliberate pick's means",
+			"R3",
+			"departed from its means — modified: cheaper",
+			"R3 binds fully",
+		],
+		[
+			"an accepted option recorded with no pick",
+			"R4",
+			"departed from its means — modified: cheaper",
+			"R4 binds fully",
+		],
+	])("refuses a departure from %s", (_name, id, departure, said) => {
+		expect(commit(id, departure)).toContain(said);
+		expect(filing(id, departure)).toContain(said);
+	});
+
+	it("labels an entry binding on its goal in what it prints", () => {
+		expect(renderInForce(r).text).toContain("R2 (binding on its goal)");
+		expect(renderInForce(r).text).toContain("R3 (binding)");
+	});
+
+	it.each([
+		[
+			"a pick on a founder-words entry",
+			buildEntry("R1", { pick: "recommended" }),
+		],
+		[
+			"an unknown pick",
+			buildEntry("R1", { wordsKind: "accepted-option", pick: "yes" }),
+		],
+	])("refuses %s", (_name, row) => {
+		expect(reg([row]).faults.join()).toContain(
+			"pick is one of recommended, deliberate",
+		);
 	});
 });
 
