@@ -2,7 +2,7 @@
 	{
 		"id": "stale-prose-library-only",
 		"ticket": 8053,
-		"cutAt": "2026-12-15T13:33:58Z",
+		"cutAt": "2026-12-15T15:24:37Z",
 		"shadowLog": "~/.claude/projects/-home-lucmo-workflow-core/stale-prose-library-shadow.jsonl",
 		"predictedPer100": 0.2,
 		"adopterRows": "unread: each adopter writes its rows to its own state directory, and this entry names workflow-core's alone"

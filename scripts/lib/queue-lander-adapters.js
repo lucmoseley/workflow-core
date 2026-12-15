@@ -66,7 +66,7 @@ const {
 } = require("./queue-lander.js");
 const { linkedIgnorePatterns } = require("./isolated-worktree.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
-const { ANCHORS } = require("./registry-anchors-file.js");
+const { ANCHORS, LIBRARY_REANCHOR } = require("./registry-anchors-file.js");
 const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { parseVerdict } = require("./lander-records.js");
@@ -97,7 +97,6 @@ const BROKEN_OBJECT =
 const ANCHOR_FILES = [ANCHORS, SURFACE_ANCHORS];
 const CENSUS_CHECKER = "scripts/check-instruction-surface.js";
 const REGISTRY_CHECKER = "scripts/check-guard-registry.js";
-const LIBRARY_REANCHOR = "--reanchor-library-moved";
 
 /** @typedef {"merge" | "batch" | "tested" | "all"} GateSet */
 

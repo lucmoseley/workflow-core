@@ -88,14 +88,14 @@ describe("pickReport — which tickets a Duet thread may take (#7891)", () => {
 		);
 	});
 
-	it("takes a file a guard digest reaches, marking the re-anchor its thread owes (#7903)", () => {
+	it("takes a ticket that changes a guard, marking the re-anchor its thread owes (#7903, #8098)", () => {
 		const text = pickReport(
 			[buildTicket("Paths: scripts/lib/queue-log.js, scripts/lib/other.js")],
 			buildTree(["scripts/lib/queue-log.js"]),
 			10,
 		);
 		expect(text).toContain(
-			"  #7830  Mark a baseline unmeasurable\n      scripts/lib/queue-log.js, scripts/lib/other.js\n      re-anchor owed: a guard digest reaches scripts/lib/queue-log.js\n",
+			"  #7830  Mark a baseline unmeasurable\n      scripts/lib/queue-log.js, scripts/lib/other.js\n      re-anchor owed: it changes the guard scripts/lib/queue-log.js\n",
 		);
 		expect(text).toContain("SKIPPED (0)");
 	});
