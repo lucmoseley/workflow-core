@@ -1016,6 +1016,7 @@ const WRAPPERS = new Map([
  * @property {string[]} wrapperWords
  * @property {number[][]} typedWrappers
  * @property {Chdir[]} chdirs
+ * @property {import("./shell-dirs.js").Dirs | null} placed #7849
  * @property {string[]} unread
  * @property {boolean} watched
  * @property {Launched | null} launched
@@ -1026,7 +1027,6 @@ const WRAPPERS = new Map([
  * @property {ChdirLaunch | null} scriptEnv
  * @property {UnreadStdinScript} [stdinScriptUnread]
  * @property {import("./shell-parse.js").FallbackPath | null} fallback
- * @property {import("./shell-dirs.js").Dirs} [walkedDirs] - #7755
  */
 
 /**
@@ -1043,11 +1043,11 @@ const WRAPPERS = new Map([
 
 /**
  * @typedef {object} ScriptEntry
- * @property {string[]} wrapperWords
- * @property {EnvClear[]} envClears
+ * @property {ChdirLaunch} scriptEnv
  * @property {Chdir[]} chdirs
  * @property {ScriptLaunch} launch
  * @property {boolean | null} allexport
+ * @property {boolean} unplacedReset
  */
 
 /**
