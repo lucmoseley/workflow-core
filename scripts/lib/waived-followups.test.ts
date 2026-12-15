@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { type Followup, waivedCheckRefusal } from "./waived-followups.mts";
+import { waivedCheckRefusal } from "./waived-followups.mts";
 
 const criteria = (...items: string[]) =>
 	`## What to build\n\n- [ ] not a criterion, to #90\n\n## Acceptance criteria\n\n${items.join("\n")}\n`;
 
 const reader =
-	(issues: Record<number, Partial<Followup>>, reads: number[] = []) =>
+	(
+		issues: Record<number, { state?: string; body?: string }>,
+		reads: number[] = [],
+	) =>
 	(n: number) => {
 		reads.push(n);
 		const i = issues[n];

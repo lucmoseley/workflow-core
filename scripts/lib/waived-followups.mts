@@ -13,7 +13,7 @@ interface Handoff {
 	n: number;
 	criterion: string;
 }
-export interface Followup {
+interface Followup {
 	state: string;
 	body: string;
 }
