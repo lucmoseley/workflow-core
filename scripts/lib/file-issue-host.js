@@ -16,6 +16,7 @@ const { SCRATCH_DIR } = require("./scratch-dir.js");
 const { fromEnv } = require("./session-id.js");
 const { reviewSuffix } = require("./review-suffix.js");
 const { writeFileAtomic } = require("./atomic-write.js");
+const { hostFindingsStore } = require("./findings-log-store.mts");
 
 /** @type {import("./file-issue-core.js").FileIssuePorts["link"]} */
 function link(repo, parent, child) {
@@ -34,9 +35,9 @@ function fileRuleReview(title, body) {
 	const { fileThrough, readFilerOutcome } = require("./file-through.js");
 	const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 	const { takesLabel } = require("./takes-label.js");
-	const outcome = readFilerOutcome(
-		fileThrough(
-			buildScriptFilerArgv({
+	const run = fileThrough(
+		[
+			...buildScriptFilerArgv({
 				title,
 				labels: [takesLabel("triage")],
 				placement: {
@@ -45,10 +46,19 @@ function fileRuleReview(title, body) {
 				},
 				origin: "found-in-passing",
 			}),
-			body,
-			worktreeRoot(),
-		),
+			"--fingerprint-file",
+			".claude/rulings/register.jsonl",
+			"--fingerprint-check",
+			"whole-set-read",
+			"--fingerprint-kind",
+			"cost",
+		],
+		body,
+		worktreeRoot(),
 	);
+	const logged = /^Logged: .*$/m.exec(run.stdout);
+	if (run.status === 0 && logged) return { logged: logged[0] };
+	const outcome = readFilerOutcome(run);
 	return "n" in outcome ? { n: outcome.n } : { why: outcome.why };
 }
 
@@ -81,6 +91,7 @@ const buildHostPorts = () => ({
 	fileRuleReview,
 	writeRulingsSet,
 	readHomeRefusal: () => readHomeRefusal(worktreeRoot()),
+	findings: hostFindingsStore,
 });
 
 module.exports = { buildHostPorts, link };

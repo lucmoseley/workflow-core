@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
 import { freshSandbox, issueClaims } from "./arbiter-testkit.ts";
 import { type FileIssuePorts, fileIssue } from "./file-issue-core.js";
 import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
 import { answerLink } from "./file-issue-link-fake.ts";
+import { memoryFindingsStore } from "./findings-log-fake.ts";
 import { readGateWrite } from "./gate-judge.js";
 import type { StubGh } from "./gh-stub.ts";
 import { ORIGINS } from "./issue-origin.js";
@@ -113,6 +114,10 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 	});
 
 	const at = (name: string) => path.join(sb.dir, name);
+	const findings = memoryFindingsStore();
+	beforeEach(() => {
+		findings.events.length = 0;
+	});
 
 	const serve = (apiPath: string, body: unknown) => {
 		fs.mkdirSync(at("api"), { recursive: true });
@@ -237,6 +242,7 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 				return file;
 			},
 			readHomeRefusal: () => null,
+			findings: () => findings.store,
 			...ports,
 		});
 		return { status: code, stdout, stderr };
@@ -245,6 +251,7 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 	return {
 		sb,
 		at,
+		findings,
 		serve,
 		serveIssues,
 		setUp,
@@ -320,7 +327,7 @@ export function declarationFixtures(kit: ReturnType<typeof fileIssueKit>) {
 	const declaring = (extra: string[]) => [
 		...filing(["takes:implement"]),
 		"--origin",
-		"code-review",
+		"follow-up",
 		...extra,
 	];
 	const log = () =>

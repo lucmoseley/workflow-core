@@ -5,6 +5,7 @@ const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const { SHA_SHAPE } = require("./git.js");
+const { fingerprintKey, parseFingerprintKey } = require("./findings-log.mts");
 
 // guess, #911
 const TIMEOUT_MS = 5000;
@@ -15,7 +16,7 @@ const END_RE = /^\.?\s*$/;
 const NOTHING_RE = /^nothing\.?$/i;
 
 const LINE_SHAPE =
-	"`**Outstanding:** none`, or `**Outstanding:** #N (what is left), owner/repo#M (what is left)` — items only, separated by `, ` or `; `, each citing an open issue";
+	"`**Outstanding:** none`, or `**Outstanding:** #N (what is left), owner/repo#M (what is left), logged `<file> <check> <kind>`` — items only, separated by `, ` or `; `, each citing an open issue or a fingerprint logged in the findings log";
 const BLOCK_SHAPE = `${INVENTORY.itemLines}, each citing an open issue, or the single line \`nothing\``;
 
 const OWNER = "[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?";
@@ -37,7 +38,7 @@ const FENCE_RE = /^[ \t]{0,3}(```|~~~)/;
  * @typedef {{reason: string, fragment?: string, ref?: string}} Refusal
  * @typedef {{author: string, body: string, createdAt: string, url: string}} Comment
  * @typedef {"open"|"closed"|"missing"|"pull-request"|"self"|"unchecked"} Status
- * @typedef {{ok: boolean, none: boolean, items: Item[], refusals: Refusal[],
+ * @typedef {{ok: boolean, none: boolean, items: Item[], prints: string[], refusals: Refusal[],
  *   unchecked: string[], statuses: Record<string, Status>,
  *   comments: Record<string, Comment[]>, shape: string}} Verdict
  * @typedef {{data: Record<string, unknown> | null} | {failed: string, kind: string}} QueryResult
@@ -104,6 +105,7 @@ function withoutGists(text) {
 const refusedParse = (reason, fragment, items = []) => ({
 	none: false,
 	items,
+	prints: /** @type {string[]} */ ([]),
 	refusals: [fragment === undefined ? { reason } : { fragment, reason }],
 });
 
@@ -146,6 +148,24 @@ function readItem(text, tracker) {
 	};
 }
 
+const LOGGED_RE = /^logged[ \t]+`([^`\n]+)`/i;
+
+/**
+ * @param {string} text
+ * @returns {{print: string, rest: string} | {reason: string} | null}
+ */
+function readLogged(text) {
+	const m = LOGGED_RE.exec(text);
+	if (!m) return null;
+	const key = requiredGroup(m, 1, LOGGED_RE);
+	const print = parseFingerprintKey(key);
+	if (print === null)
+		return {
+			reason: `\`${key}\` is not a fingerprint: \`<file> <check> <kind>\`, as file-issue.js logged it`,
+		};
+	return { print: fingerprintKey(print), rest: text.slice(m[0].length) };
+}
+
 /**
  * @param {string} fragment
  * @param {string} fallback
@@ -162,11 +182,12 @@ function buildShapeReason(fragment, fallback) {
 /**
  * @param {string} tail
  * @param {string|undefined} tracker
- * @returns {{none: boolean, items: Item[], refusals: Refusal[]}}
+ * @returns {{none: boolean, items: Item[], prints: string[], refusals: Refusal[]}}
  */
 function parseOutstandingTail(tail, tracker) {
 	const text = tail.trim();
-	if (/^none\.?$/i.test(text)) return { none: true, items: [], refusals: [] };
+	if (/^none\.?$/i.test(text))
+		return { none: true, items: [], prints: [], refusals: [] };
 	if (/^none\b/i.test(text))
 		return refusedParse(
 			"`none` stands alone: a reason, a sha or a residual goes on another line, and owed work is an item",
@@ -175,14 +196,31 @@ function parseOutstandingTail(tail, tracker) {
 	if (!text) return refusedParse("the line is empty");
 	/** @type {Item[]} */
 	const items = [];
+	/** @type {string[]} */
+	const prints = [];
 	let rest = text;
 	while (true) {
-		const read = readItem(rest, tracker);
-		if ("reason" in read)
-			return refusedParse(buildShapeReason(rest, read.reason), rest, items);
-		items.push(read.item);
-		rest = read.rest;
-		if (END_RE.test(rest)) return { none: false, items, refusals: [] };
+		const logged = readLogged(rest);
+		if (logged && "reason" in logged)
+			return refusedParse(logged.reason, rest, items);
+		if (logged) {
+			prints.push(logged.print);
+			rest = logged.rest;
+		} else {
+			const read = readItem(rest, tracker);
+			if ("reason" in read)
+				return refusedParse(
+					buildShapeReason(
+						rest,
+						`${read.reason}, or a logged fingerprint: \`logged \`<file> <check> <kind>\`\``,
+					),
+					rest,
+					items,
+				);
+			items.push(read.item);
+			rest = read.rest;
+		}
+		if (END_RE.test(rest)) return { none: false, items, prints, refusals: [] };
 		const sep = /^[,;][ \t]+/.exec(rest);
 		if (!sep)
 			return refusedParse(
@@ -236,7 +274,7 @@ function parseOutstanding(comment, tracker) {
 /**
  * @param {string} block
  * @param {string|undefined} tracker
- * @returns {{none: boolean, items: Item[], refusals: Refusal[]}}
+ * @returns {{none: boolean, items: Item[], prints: string[], refusals: Refusal[]}}
  */
 function parseBlock(block, tracker) {
 	const lines = block
@@ -245,7 +283,7 @@ function parseBlock(block, tracker) {
 		.filter(Boolean);
 	const [only, ...more] = lines;
 	if (only !== undefined && more.length === 0 && isNothing(only))
-		return { none: true, items: [], refusals: [] };
+		return { none: true, items: [], prints: [], refusals: [] };
 	if (lines.length === 0)
 		return refusedParse(
 			"the block is empty; write `nothing` when nothing waits",
@@ -285,7 +323,7 @@ function parseBlock(block, tracker) {
 		}
 		items.push(read.item);
 	}
-	return { none: false, items, refusals };
+	return { none: false, items, prints: [], refusals };
 }
 
 /** @param {string} s */
@@ -555,6 +593,7 @@ function judge(text, opts) {
 		ok: false,
 		none: false,
 		items: [],
+		prints: [],
 		refusals: [],
 		unchecked: [],
 		statuses: {},
@@ -569,6 +608,7 @@ function judge(text, opts) {
 			: parseOutstanding(text, home);
 	verdict.none = parsed.none;
 	verdict.items = parsed.items;
+	verdict.prints = parsed.prints;
 	verdict.refusals.push(...parsed.refusals);
 	if (verdict.refusals.length > 0) return verdict;
 

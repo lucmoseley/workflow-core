@@ -40,7 +40,19 @@ const {
 	secondMapVerdict,
 	selfReviewRefusal,
 } = require("./issue-gate.js");
-const { reachRefusal, routeFinding } = require("./family-brake.mts");
+const {
+	FINGERPRINT_FLAGS,
+	UNROUTED_REFUSAL,
+	fingerprintKey,
+	isFindingOrigin,
+	reachRefusal,
+	readFingerprint,
+	readSubsystemMap,
+	readTrackedFiles,
+	recordSighting,
+	severeRefusal,
+	subsystemOf,
+} = require("./findings-log.mts");
 const { addedCheckVerdict } = require("./gate-check.js");
 const {
 	assignSelf,
@@ -74,7 +86,7 @@ const {
 
 const HUMAN_LABEL = takesLabel("human");
 
-const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]] [--rulings-read <digest>] [--rulings-none]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
+const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--severe reached|fails-open|red-main | --fingerprint-file <path> --fingerprint-check <name> --fingerprint-kind <kind>] [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]] [--rulings-read <digest>] [--rulings-none]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
 
 /** @type {import("./cli-args.js").CliSpec} */
 const SPEC = {
@@ -95,6 +107,10 @@ const SPEC = {
 		"--check": "list",
 		"--rulings-read": "value",
 		"--rulings-none": "boolean",
+		"--severe": "value",
+		"--fingerprint-file": "value",
+		"--fingerprint-check": "value",
+		"--fingerprint-kind": "value",
 	},
 };
 
@@ -108,7 +124,8 @@ const SPEC = {
  * @property {(file: string) => string} readBody
  * @property {(rev: string) => ReturnType<typeof import("./commit-sha.js").readCommit>} readCommit
  * @property {() => number} now
- * @property {(session: string) => import("./family-brake.mts").SessionCalls | null} readSession
+ * @property {(session: string) => import("./findings-log.mts").SessionCalls | null} readSession
+ * @property {(repo: string) => import("./findings-log.mts").Store} findings
  * @property {import("./rulings-filing.mts").RulingsPorts["readRulings"]} readRulings
  * @property {import("./rulings-filing.mts").RulingsPorts["fileRuleReview"]} fileRuleReview
  * @property {import("./rulings-filing.mts").RulingsPorts["writeRulingsSet"]} writeRulingsSet
@@ -159,7 +176,8 @@ function buildStreams() {
  * @typedef {{title?: string, labels: string[], parent?: number,
  *   standalone?: string, bodyFile?: string, assignSelf: boolean,
  *   distinct: Set<number>, sizeChecked: Set<number>, origin?: string,
- *   signatureFile?: string, noFault: boolean, rulingsRead?: string, rulingsNone: boolean}} Opts
+ *   signatureFile?: string, noFault: boolean, rulingsRead?: string, rulingsNone: boolean,
+ *   severe?: string}} Opts
  */
 
 class FileIssueCrash extends Error {
@@ -253,6 +271,7 @@ function readOpts(io, { flags, lists }) {
 		assignSelf: flags["--assign-self"] === true,
 		rulingsRead: flagValue(flags, "--rulings-read"),
 		rulingsNone: flags["--rulings-none"] === true,
+		severe: flagValue(flags, "--severe"),
 		distinct,
 		sizeChecked,
 	};
@@ -377,49 +396,116 @@ function checkTitle(io, ports, { flags, lists }, titles) {
  * @returns {Stop | null}
  */
 function run(io, ports, parsed) {
+	const route = readRoute(io, parsed.flags);
+	if (isStop(route)) return route;
+	if (route === "log") return logFinding(io, ports, parsed);
 	const filing = checkFiling(io, ports, parsed);
 	if (isStop(filing)) return filing;
-	if (routeToBrake(io, ports, filing)) return null;
 	return fileAndPlace(io, ports, filing);
 }
 
 /**
  * @param {Streams} io
- * @param {FileIssuePorts} ports
- * @param {Exclude<ReturnType<typeof checkFiling>, Stop>} filing
- * @returns {boolean}
+ * @param {import("./cli-args.js").Parsed["flags"]} flags
+ * @returns {"file" | "log" | Stop}
  */
-function routeToBrake(io, ports, { opts, body, repo, labels }) {
-	const routed = routeFinding(
-		{
-			repo,
-			title: /** @type {string} */ (opts.title),
-			labels,
-			body,
-			parent: opts.parent ?? null,
-			now: ports.now(),
-		},
-		ports.gh,
+function readRoute(io, flags) {
+	const origin = flagValue(flags, "--origin");
+	const severe = flagValue(flags, "--severe") !== undefined;
+	const printed = FINGERPRINT_FLAGS.some(
+		(f) => flagValue(flags, f) !== undefined,
 	);
-	switch (routed.kind) {
-		case "file":
-			return false;
-		case "unread":
-			io.warn(
-				`the family brake could not be read (${routed.warning}), so this is filed as a ticket.`,
+	if (!isFindingOrigin(origin)) {
+		if (severe || printed)
+			return io.fail(
+				`--severe and the --fingerprint-* flags route a finding (--origin found-in-passing or code-review); --origin ${origin ?? "(none)"} files as a ticket without them. Nothing filed.`,
+				2,
 			);
-			return false;
-		case "routed": {
-			const { brake, opened } = routed;
-			const openedLine = opened
-				? `Family brake #${brake} opened: ${opened.filed} \`${opened.area}\` findings filed since ${opened.since}, ${opened.closed} closed.\n`
-				: "";
-			io.out(
-				`${openedLine}Routed: posted on family brake #${brake} as a comment; no ticket filed. Work #${brake}, or give the filing a **Reached by:** line naming a command a session not working on that code typed (${docPath("agents/issue-tracker.md")} §Family brake).\n`,
-			);
-			return true;
-		}
+		return "file";
 	}
+	if (severe && printed)
+		return io.fail(
+			"give --severe or a fingerprint, not both: a severe finding is ticketed, any other is logged. Nothing filed.",
+			2,
+		);
+	if (severe) return "file";
+	if (printed) return "log";
+	return io.fail(UNROUTED_REFUSAL, 2);
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {import("./cli-args.js").Parsed} parsed
+ * @returns {Stop | null}
+ */
+function logFinding(io, ports, parsed) {
+	const opts = readOpts(io, parsed);
+	if (isStop(opts)) return opts;
+	const title = foldPostedText(/** @type {string} */ (opts.title));
+	const homeStop = checkSignatureHome(io, ports, opts.signatureFile);
+	if (homeStop) return homeStop;
+	const pairStop = checkContradictions(io, opts.labels);
+	if (pairStop) return pairStop;
+	const body = readFilingBody(io, ports, opts);
+	if (isStop(body)) return body;
+	const takes = takesRefusal(opts.labels, body);
+	if (takes) return io.fail(`${takes} Nothing logged.`, 2);
+	const repo = readTracker(io);
+	if (isStop(repo)) return repo;
+	const declared = checkSignatureFile(io, opts.signatureFile);
+	if (isStop(declared)) return declared;
+	let print;
+	try {
+		print = readFingerprint(
+			{
+				file: flagValue(parsed.flags, "--fingerprint-file"),
+				check: flagValue(parsed.flags, "--fingerprint-check"),
+				kind: flagValue(parsed.flags, "--fingerprint-kind"),
+			},
+			() => readTrackedFiles(),
+		);
+	} catch (e) {
+		return io.fail(`${caught(e).message}. Nothing logged.`, 1);
+	}
+	if ("refusal" in print) return io.fail(`${print.refusal} Nothing logged.`, 2);
+	const labels = [
+		...new Set([
+			...opts.labels,
+			originLabel(/** @type {typeof ORIGINS[number]} */ (opts.origin)),
+			...(declared === null ? [] : [SIGNATURE_LABEL]),
+		]),
+	];
+	io.out(
+		recordSighting(
+			{ store: ports.findings(repo), gh: ports.gh, repo, now: ports.now },
+			{
+				type: "sighting",
+				fingerprint: fingerprintKey(print),
+				subsystem: subsystemOf(print.file, readSubsystemMap()),
+				title,
+				body,
+				labels,
+				declared,
+				session: fromEnv(),
+				source: opts.parent ?? null,
+				time: new Date(ports.now()).toISOString(),
+			},
+		),
+	);
+	return null;
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {Opts} opts
+ */
+function readSevereBody(io, ports, opts) {
+	const body = readFilingBody(io, ports, opts);
+	if (isStop(body)) return body;
+	const unproven = severeRefusal(opts.severe, body);
+	return unproven ? io.fail(`${unproven} Nothing filed.`, 2) : body;
 }
 
 /**
@@ -435,7 +521,7 @@ function checkFiling(io, ports, parsed) {
 	if (homeStop) return homeStop;
 	const pairStop = checkContradictions(io, opts.labels);
 	if (pairStop) return pairStop;
-	const body = readFilingBody(io, ports, opts);
+	const body = readSevereBody(io, ports, opts);
 	if (isStop(body)) return body;
 	const repo = readTracker(io);
 	if (isStop(repo)) return repo;

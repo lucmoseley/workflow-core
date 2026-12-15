@@ -1,0 +1,174 @@
+import { describe, expect, it } from "vitest";
+import type { LogEvent, Sighting } from "./findings-log.mts";
+import { type CliPorts, runFindingsLog } from "./findings-log-cli.mts";
+import { memoryFindingsStore } from "./findings-log-fake.ts";
+
+const NOW = Date.parse("2026-12-15T12:00:00Z");
+const PRINT = "scripts/lib/shell-parse.js read-cwd defect";
+const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
+
+const buildSighting = (n: number, extra: Partial<Sighting> = {}): Sighting => ({
+	type: "sighting",
+	fingerprint: PRINT,
+	subsystem: "shell-parse",
+	title: `shell-parse drops the cwd, take ${n}`,
+	body: `Seen ${n}.`,
+	labels: ["takes:implement", "origin:found-in-passing"],
+	declared: null,
+	session: null,
+	source: null,
+	time: daysAgo(10 - n),
+	...extra,
+});
+
+interface Issue {
+	state: "OPEN" | "CLOSED";
+	stateReason?: string;
+	closedAt?: string;
+	title?: string;
+	body?: string;
+	createdAt?: string;
+	labels?: { name: string }[];
+}
+
+function setUp(seed: LogEvent[] = [], issues: Record<number, Issue> = {}) {
+	const findings = memoryFindingsStore(seed);
+	const calls: string[][] = [];
+	let next = 900;
+	const ports: CliPorts = {
+		store: findings.store,
+		repo: "o/r",
+		now: () => NOW,
+		session: "s-1",
+		tracked: () => new Set(["scripts/lib/shell-parse.js"]),
+		gh: (args) => {
+			calls.push(args);
+			const [, verb, n] = args;
+			if (verb === "create") return `https://github.com/o/r/issues/${next++}\n`;
+			if (verb === "close") return "";
+			const issue = issues[Number(n)];
+			if (verb === "view" && issue) return JSON.stringify(issue);
+			throw new Error(`gh: no fake for ${args.join(" ")}`);
+		},
+	};
+	const run = (...argv: string[]) => runFindingsLog(argv, ports);
+	return { run, calls, events: findings.events };
+}
+
+describe("findings-log.mts show", () => {
+	it("lists a fingerprint's sightings, normalising the key it is given", () => {
+		const { run } = setUp([buildSighting(1), buildSighting(2)]);
+		const out = run("show", "scripts/lib/shell-parse.js", "readCwd", "defect");
+		expect(out.code).toBe(0);
+		expect(out.stdout).toContain(
+			`\`${PRINT}\`: 2 sightings in 28 days, 2 counted toward promotion.`,
+		);
+		expect(out.stdout).toContain("take 2");
+	});
+
+	it("refuses a key that is no fingerprint", () => {
+		const out = setUp().run("show", "scripts/lib/shell-parse.js", "vibes");
+		expect(out.code).toBe(2);
+		expect(out.stderr).toMatch(/is not a fingerprint/);
+	});
+});
+
+describe("findings-log.mts digest", () => {
+	it("records a tracker close, makes a missing promotion and reports both, then marks the digest", () => {
+		const other = "scripts/lib/shell-parse.js heredoc defect";
+		const { run, events, calls } = setUp(
+			[
+				buildSighting(1),
+				buildSighting(2),
+				buildSighting(3),
+				{
+					type: "promoted",
+					fingerprint: other,
+					ticket: 40,
+					time: daysAgo(5),
+				} as LogEvent,
+			],
+			{
+				40: {
+					state: "CLOSED",
+					stateReason: "NOT_PLANNED",
+					closedAt: daysAgo(1),
+				},
+			},
+		);
+		const out = run("digest");
+		expect(out.code).toBe(0);
+		expect(out.stdout).toContain("#40: closed not-planned on the tracker");
+		expect(out.stdout).toContain(`Promoted: #900 — promoted \`${PRINT}\``);
+		expect(out.stdout).toContain(`- \`${PRINT}\` — 3 (open #900)`);
+		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
+		expect(events).toContainEqual(
+			expect.objectContaining({
+				type: "closed",
+				fingerprint: other,
+				ticket: 40,
+				reason: "not-planned",
+			}),
+		);
+		expect(events.at(-1)).toMatchObject({ type: "digested" });
+		const again = run("digest");
+		expect(again.stdout).toMatch(
+			/Promotions since the last digest \([^)]+\):\n- none/,
+		);
+		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
+	});
+});
+
+describe("findings-log.mts adopt", () => {
+	const open: Issue = {
+		state: "OPEN",
+		title: "shell-parse drops the cwd",
+		body: "Old ticket.",
+		createdAt: daysAgo(3),
+		labels: [{ name: "origin:found-in-passing" }],
+	};
+	const flags = [
+		"--fingerprint-file",
+		"scripts/lib/shell-parse.js",
+		"--fingerprint-check",
+		"read-cwd",
+		"--fingerprint-kind",
+		"defect",
+	];
+
+	it("logs an adopted sighting dated from the issue's creation and closes it as not planned", () => {
+		const { run, events, calls } = setUp([], { 77: open });
+		const out = run("adopt", "77", ...flags);
+		expect(out.code).toBe(0);
+		expect(events).toContainEqual(
+			expect.objectContaining({
+				type: "adopted",
+				fingerprint: PRINT,
+				source: 77,
+				time: open.createdAt,
+			}),
+		);
+		const close = calls.find((c) => c[1] === "close");
+		expect(close).toEqual(expect.arrayContaining(["77", "not planned"]));
+		expect(close?.at(-1)).toContain(`\`${PRINT}\``);
+		expect(out.stdout).toContain("#77: closed as not planned");
+	});
+
+	it("promotes when the adopted sighting is the third", () => {
+		const { run, calls } = setUp([buildSighting(1), buildSighting(2)], {
+			77: open,
+		});
+		expect(run("adopt", "77", ...flags).stdout).toContain("Promoted: #900");
+		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
+	});
+
+	it("refuses a closed issue and a bad fingerprint, logging nothing", () => {
+		const { run, events } = setUp([], { 78: { state: "CLOSED" }, 77: open });
+		expect(run("adopt", "78", ...flags).stderr).toContain("#78 is not open");
+		expect(
+			run("adopt", "77", ...flags.slice(0, 4), "--fingerprint-kind", "nope")
+				.stderr,
+		).toContain("is not a kind");
+		expect(events).toHaveLength(0);
+	});
+});

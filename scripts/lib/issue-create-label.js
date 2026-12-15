@@ -7,14 +7,7 @@ const {
 	selfReviewRefusal,
 } = require("./issue-gate.js");
 const { addedCheckVerdict } = require("./gate-check.js");
-const { caught } = require("./caught.js");
-const {
-	brakeForTitle,
-	isBrakeExempt,
-	isFinding,
-	hasCodeWord,
-	readOpenBrakes,
-} = require("./family-brake.mts");
+const { isFinding } = require("./findings-log.mts");
 const {
 	defaultsToPost,
 	endpointRepo,
@@ -349,7 +342,7 @@ function judgeCreate(run, cmd, args, repo) {
 		open(run.ctx, `${scan.unreadable} — create allowed unchecked`);
 	judgeBody(run, cmd, made);
 	judgeLabels(run, cmd, made);
-	judgeFamily(run, cmd, made);
+	judgeFinding(run, cmd, made);
 	judgeSecondMap(run, cmd, made);
 	if (made.body.fault)
 		open(run.ctx, `${made.body.fault} — create allowed unchecked`);
@@ -761,7 +754,7 @@ ${deliverableRule(run.ctx)}`,
  * @param {Command} cmd
  * @param {Creation} made
  */
-function judgeFamily(run, cmd, made) {
+function judgeFinding(run, cmd, made) {
 	const fileIssue = `node ${run.ctx.scriptPath("file-issue.js")} --title "…" --label takes:… (--parent <n> | --standalone "<why>") --origin <class> (--fault-signature <file> | --no-fault) --body-file -`;
 	if (made.labels.includes("bug") && !made.labels.some(isOriginLabel))
 		deny(
@@ -779,46 +772,9 @@ An open \`bug\` ranks urgent (#2664) unless it is a finding with no reach (#7118
 			cmd,
 			`This creates a found-in-passing or code-review finding by hand: @CMD@
 
-A finding goes through file-issue.js, which checks its \`**Reached by:**\` line and its area's family brake (#7118):
+A finding goes through file-issue.js, which logs it in the findings log, or tickets it when severe:
 
-  ${fileIssue}`,
-		);
-	if (made.title === null || isBrakeExempt(made.labels)) return;
-	const { ctx } = run;
-	try {
-		if (!hasCodeWord(made.title)) return;
-	} catch (e) {
-		return ctx.log(
-			"the tracked files could not be read — family brake unchecked on this create",
-			caught(e).message,
-		);
-	}
-	if (made.repoHidden)
-		return ctx.log(
-			"could not read which repo a gh issue create files into — family brake unchecked on this create",
-		);
-	const dir = cmd.cwd && ctx.isDir(cmd.cwd) ? cmd.cwd : ctx.fallbackCwd;
-	let brake;
-	try {
-		brake = brakeForTitle(
-			made.title,
-			readOpenBrakes((args) => ctx.gh(args, dir), made.repo),
-		);
-	} catch (e) {
-		return ctx.log(
-			"the family brakes could not be read — family brake unchecked on this create",
-			caught(e).message,
-		);
-	}
-	if (brake !== null)
-		deny(
-			run.ctx,
-			cmd,
-			`This creates an issue naming an area held by family brake #${brake}: @CMD@
-
-While #${brake} is open, a filing in its area is posted there as a comment, not filed (docs/agents/issue-tracker.md §Family brake). File it through file-issue.js, which does that:
-
-  ${fileIssue}`,
+  node ${run.ctx.scriptPath("file-issue.js")} --title "…" --origin found-in-passing|code-review (--severe reached|fails-open|red-main | --fingerprint-file <path> --fingerprint-check <name> --fingerprint-kind <kind>) --body-file -`,
 		);
 }
 
@@ -1147,7 +1103,7 @@ function judgeApi(run, cmd, args) {
 	readApiFields(run, call, made);
 	judgeBody(run, cmd, made);
 	judgeLabels(run, cmd, made);
-	judgeFamily(run, cmd, made);
+	judgeFinding(run, cmd, made);
 	judgeSecondMap(run, cmd, made);
 }
 

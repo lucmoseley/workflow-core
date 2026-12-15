@@ -13,7 +13,11 @@ const WHOLE_READ_LABELS = ["wayfinder:map", "kind:spec"];
 const REVIEW_TITLE =
 	"Review the rulings register's whole-set read: the in-force set passed its size limit";
 
-type ReviewFiled = { n: number } | { open: number } | { why: string };
+type ReviewFiled =
+	| { n: number }
+	| { open: number }
+	| { logged: string }
+	| { why: string };
 export interface RulingsPorts {
 	readRulings: () => Register;
 	fileRuleReview: (title: string, body: string) => ReviewFiled;
@@ -45,6 +49,8 @@ function reportOversize(ports: RulingsPorts, whole: Size): string {
 		return `${size}; filed #${filed.n} to review the read rule.`;
 	if ("open" in filed)
 		return `${size}; #${filed.open} already reviews the read rule.`;
+	if ("logged" in filed)
+		return `${size}; its review is logged in the findings log, which promotes it to a ticket on its third sighting (${filed.logged}).`;
 	return `${size}, and the ticket to review the read rule was not filed (${filed.why}); file it by hand.`;
 }
 
