@@ -94,6 +94,17 @@ describe("the permitted shapes", () => {
 			]);
 	});
 
+	it("passes a trailing ruling anchor, one token per id, and refuses a malformed one (#8175)", () => {
+		const anchor = (id: string) => ["ruling", id].join(":");
+		expect(tags(`const DOSE = 20; // ${anchor("R12-3")}\n`, "js")).toEqual([]);
+		expect(
+			tags(`DOSE = 20  # ${anchor("R12-3")} ${anchor("R4")}\n`, "py"),
+		).toEqual([]);
+		expect(tags(`DOSE=20 # ${anchor("R12-3")}\n`, "sh")).toEqual([]);
+		for (const bad of [anchor("R0"), `${anchor("R12-3")} why`, "ruling: R12"])
+			expect(tags(`const DOSE = 20; // ${bad}\n`, "js")).toEqual(["COMMENT@1"]);
+	});
+
 	it("passes a bare #N, owner/repo#N or RFC pointer, several together (K5)", () => {
 		const src = [
 			"// #5455",

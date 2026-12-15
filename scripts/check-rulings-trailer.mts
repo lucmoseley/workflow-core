@@ -5,6 +5,7 @@ import { caught } from "./lib/caught.js";
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
+import { logNonPasses } from "./lib/ruling-check-log.mts";
 import {
 	commitVerdict,
 	describeEntry,
@@ -76,6 +77,10 @@ export const SPEC: CheckSpec = {
 						? `${governing.length} governing ruling(s), each named on the Rulings: trailer.${mark ? ` ${mark}` : ""}`
 						: "no governed path staged.",
 			};
+		const unlogged = logNonPasses(process.cwd(), "trailer", [
+			{ ids: governing.map((e) => e.id), outcome: "refused" },
+		]);
+		if (unlogged) ctx.say(unlogged);
 		sayRefusals(ctx, verdict, mark);
 		return { noun: "rulings fault(s)", count: verdict.refusals.length };
 	},

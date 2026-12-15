@@ -4,6 +4,7 @@ const { DENIES_THROUGH_BODY } = require("./deny-capable.js");
 const { SHIM_MARK } = require("./hook-shim.js");
 const { EXEMPT_MARKERS, ISSUE_REF, POINTER } = require("./exempt-markers.js");
 const { escapeRe } = require("./regex-group.mts");
+const { ANCHOR_COMMENT } = require("./ruling-anchor-token.mts");
 const { docPath, scriptPath } = require("./script-path.js");
 const { scanJs } = require("./strip-comments.js");
 const {
@@ -1165,6 +1166,7 @@ function proseBreach(unit, prose, facts) {
 	)
 		return null;
 	if (prose.length === 1 && RULED.test(text)) return null;
+	if (prose.length === 1 && ANCHOR_COMMENT.test(text)) return null;
 	if (isSourceNote(prose, facts)) return null;
 	if (unit.top && facts.shipped && isUsageBlock(prose, facts)) return null;
 	if (onShippedExport(unit, facts)) return null;
