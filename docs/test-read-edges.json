@@ -250,6 +250,7 @@
 			"scripts/record-ruling.test.ts"
 		],
 		".claude/rulings/register.jsonl": [
+			"scripts/lib/guard-reach.test.ts",
 			"scripts/lib/rulings-merge.test.ts",
 			"scripts/record-ruling.test.ts",
 			"scripts/rulings-backfill.test.ts",
