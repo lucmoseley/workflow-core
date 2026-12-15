@@ -20,11 +20,11 @@ The core's one page check is `check-website-copy.js`, which refuses a commit sta
 
 ## This repo's own pre-commit gates
 
-A pre-commit gate of this repo's own goes in `.husky/pre-commit.local`, which the core never writes. The core's pre-commit hook sources it last, once every core gate has passed, in its `sh -e` shell, so any failing command or `exit 1` refuses the commit. A script under `scripts/` or `.claude/` it names that this repo lacks refuses every commit; a path under `$WFC_PLUGIN_ROOT` is not checked.
+A pre-commit gate of this repo's own goes in `.husky/pre-commit.local`, which the core never writes. On every commit git makes, the core's pre-commit hook sources it last, once every core gate has passed, in its `sh -e` shell, so any failing command or `exit 1` refuses the commit; the queue lander's merge-only run skips it. A `.js`, `.cjs`, `.mjs`, `.sh` or `.py` script under `scripts/` or `.claude/` that it names and this repo lacks refuses every commit; a path under `$WFC_PLUGIN_ROOT` is not checked.
 
 ## This repo's own commit-message refusals
 
-A commit-message refusal of this repo's own goes in `.husky/commit-msg.local`, which the core never writes. The core's commit-msg hook sources it last, on every route, in its `sh -e` shell: `$1` is the message file, `$route` names the route so the file can stand down on a replay itself, and any failing command or `exit 1` refuses the commit. A script under `scripts/` or `.claude/` it names that this repo lacks refuses every commit.
+A commit-message refusal of this repo's own goes in `.husky/commit-msg.local`, which the core never writes. The core's commit-msg hook sources it last, on every route, in its `sh -e` shell: `$1` is the message file, `$route` names the route so the file can stand down on a replay itself, and any failing command or `exit 1` refuses the commit. A `.js`, `.cjs`, `.mjs`, `.sh` or `.py` script under `scripts/` or `.claude/` that it names and this repo lacks refuses every commit; a path under `$WFC_PLUGIN_ROOT` is not checked.
 
 ## What a config key means
 

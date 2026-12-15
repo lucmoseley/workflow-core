@@ -499,6 +499,6 @@ verdict it is about to draw).
 
 Ruled at #482. Each refusal earns its place by changing what the agent does next:
 
-- **One that changes nothing the agent does next** is removed, or downgraded to a form that speaks without refusing. Where a refusal does change the next act, §Deny or warn decides which it is.
+- **One that changes nothing the agent does next** is removed, or downgraded to a warn. Where a refusal does change the next act, §Deny or warn decides which it is.
 - **One the guard could put right itself** is fixed in place where that is safe, never by an `updatedInput` rewrite (§Which channel reaches the model); otherwise the deny leads with the corrected call.
 - **One that needs the agent's judgement** keeps denying, worded so the agent's next attempt is not refused again.
