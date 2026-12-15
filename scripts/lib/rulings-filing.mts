@@ -1,8 +1,11 @@
 import {
+	buildKeysLine,
 	digestOf,
+	dropKeysLines,
 	filingVerdict,
 	hasRulingsLine,
 	isInert,
+	keysToDeclare,
 	OVERSIZE_TOKENS,
 	type Register,
 	renderInForce,
@@ -62,9 +65,11 @@ export function buildBodyWithNoneLine(body: string, reg: Register): string {
 
 export function buildBodyWithRulingsLine(body: string, reg: Register): string {
 	if (isInert(reg) || hasRulingsLine(body)) return body;
-	const ids = requiredFor(reg, body).map((e) => e.id);
-	if (ids.length === 0) return buildBodyWithNoneLine(body, reg);
-	return `${body.trimEnd()}\n\nRulings: ${ids.join(", ")}\n`;
+	const keys = keysToDeclare(reg, body);
+	const keyed = `${dropKeysLines(body).trimEnd()}\n${keys.length > 0 ? `\n${buildKeysLine(keys)}\n` : ""}`;
+	const ids = requiredFor(reg, keyed).map((e) => e.id);
+	if (ids.length === 0) return buildBodyWithNoneLine(keyed, reg);
+	return `${keyed.trimEnd()}\n\nRulings: ${ids.join(", ")}\n`;
 }
 
 export function checkRulingsFiling(

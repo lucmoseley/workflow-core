@@ -562,6 +562,12 @@ export const parsePathsLine = (text: string): Touch[] =>
 export const parseKeysLine = (text: string): string[] =>
 	labelled(text, KEYS_LABEL).flatMap(listOf);
 
+export const buildKeysLine = (keys: Iterable<string>) =>
+	`Keys: ${[...keys].join(", ")}`;
+
+export const buildPathsLine = (paths: Iterable<string>) =>
+	`Paths: ${[...paths].join(", ")}`;
+
 const citedIn = (line: RulingsLine | null) =>
 	line
 		? [...line.honoured.map((h) => h.id), ...line.departed.map((d) => d.id)]
@@ -658,6 +664,20 @@ function describeIds({ key, entries }: Advisory): string {
 		? `${shown} and ${rest} more under key ${key} in ${REGISTER_REL}`
 		: shown;
 }
+
+export function keysToDeclare(reg: Register, body: string): string[] {
+	const { artefact } = parseArtefact(body);
+	const advised = matchEntries(reg, artefact).advisories.map((a) => a.key);
+	return [
+		...new Set([...artefact.keys.filter((k) => k in reg.keys), ...advised]),
+	];
+}
+
+export const dropKeysLines = (body: string) =>
+	body
+		.split("\n")
+		.filter((l) => !KEYS_LABEL.test(l))
+		.join("\n");
 
 export const requiredFor = (reg: Register, body: string): Entry[] =>
 	matchEntries(reg, parseArtefact(body).artefact).required;

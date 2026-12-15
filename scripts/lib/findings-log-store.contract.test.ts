@@ -8,7 +8,7 @@ import {
 	type Sighting,
 	type Store,
 } from "./findings-log.mts";
-import { memoryFindingsStore } from "./findings-log-fake.ts";
+import { buildPassedVet, memoryFindingsStore } from "./findings-log-fake.ts";
 import { findingsStoreAt } from "./findings-log-store.mts";
 import { keptSpawn } from "./kept-spawn.js";
 
@@ -70,7 +70,7 @@ describe.each(stores)("%s", (_name, make) => {
 			store,
 			repo: "o/r",
 			now: () => NOW,
-			vet: (d) => ({ refusal: null, body: d.body }),
+			vet: buildPassedVet,
 			gh: (args: string[]) =>
 				args[1] === "create" ? `https://github.com/o/r/issues/${n++}\n` : "",
 			appendSignature: () => undefined,

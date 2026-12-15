@@ -546,16 +546,16 @@ function vetQuietly(ports, repo, draft) {
  */
 function buildPromotionVet(ports, repo, checked = null) {
 	return (draft) => {
-		const ruled =
-			draft.author === null
-				? {
-						...draft,
-						body: buildBodyWithRulingsLine(draft.body, ports.readRulings()),
-					}
-				: draft;
-		if (draft.author === null || draft.author !== checked) {
+		const authored = draft.author !== null;
+		const ruled = authored
+			? draft
+			: {
+					...draft,
+					body: buildBodyWithRulingsLine(draft.body, ports.readRulings()),
+				};
+		if (!authored || draft.author !== checked) {
 			const { refusal, said } = vetQuietly(ports, repo, ruled);
-			if (refusal) return { refusal: said, body: ruled.body };
+			if (refusal) return { refusal: said };
 		}
 		return {
 			refusal: null,

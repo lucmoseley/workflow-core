@@ -475,7 +475,7 @@ describe("cluster promotion", () => {
 		expect(readBodySeen()).not.toContain("parser-corner");
 	});
 
-	it("files its class ticket through the rulings check, its Rulings: line read from the register on the sightings' keys and files (#8152)", () => {
+	it("files its class ticket through the rulings check, its Rulings: line read from the register on the sightings' keys and files (#8152; positive pair: raises one class ticket on the fifth distinct fingerprint)", () => {
 		const register = buildRegister(
 			[
 				buildEntry("R1", { keys: ["tracker"] }),

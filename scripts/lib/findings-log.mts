@@ -13,7 +13,7 @@ import { lastEntry } from "./list-entry.mts";
 import { buildLineRe } from "./marker-line.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { readRuleText } from "./rule-text.js";
-import { parseKeysLine } from "./rulings.mts";
+import { buildKeysLine, buildPathsLine, parseKeysLine } from "./rulings.mts";
 import { docPath, scriptPath } from "./script-path.js";
 import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";
@@ -31,6 +31,7 @@ const KINDS = [
 	"tidy",
 	"host",
 ] as const;
+const HOST_FILE = "host";
 type Kind = (typeof KINDS)[number];
 const SEVERE_CLASSES = ["reached", "fails-open", "red-main"] as const;
 type SevereClass = (typeof SEVERE_CLASSES)[number];
@@ -228,7 +229,7 @@ export function readFingerprint(
 			refusal: `--fingerprint-kind '${kind}' is not a kind: one of ${KINDS.join(", ")}.`,
 		};
 	const file = normaliseFile(String(given.file));
-	if (file === "host") {
+	if (file === HOST_FILE) {
 		if (kind !== "host")
 			return {
 				refusal:
@@ -285,7 +286,9 @@ export const readSubsystemMap = () => {
 export function subsystemOf(file: string, map: SubsystemMap): string {
 	for (const [name, patterns] of map)
 		if (patterns.some((re) => re.test(file))) return name;
-	return file === "host" ? "host" : normaliseCodeWord(path.basename(file));
+	return file === HOST_FILE
+		? HOST_FILE
+		: normaliseCodeWord(path.basename(file));
 }
 
 interface Sighted {
@@ -676,7 +679,7 @@ function draftFor(action: Action): Draft | null {
 			const sightings = prints.flatMap(([, ss]) => ss);
 			const keys = new Set(sightings.flatMap((s) => parseKeysLine(s.body)));
 			const files = new Set(
-				prints.map(([f]) => fileOf(f)).filter((f) => f !== "host"),
+				prints.map(([f]) => fileOf(f)).filter((f) => f !== HOST_FILE),
 			);
 			return {
 				title: `Redesign or guard \`${action.subsystem}\`: ${prints.length} distinct findings in ${WINDOW_DAYS} days`,
@@ -701,8 +704,8 @@ function draftFor(action: Action): Draft | null {
 					"",
 					standalone(`promoted by the findings log's cluster count (#8101)`),
 					"",
-					...(keys.size > 0 ? [`Keys: ${[...keys].join(", ")}`] : []),
-					...(files.size > 0 ? [`Paths: ${[...files].join(", ")}`] : []),
+					...(keys.size > 0 ? [buildKeysLine(keys)] : []),
+					...(files.size > 0 ? [buildPathsLine(files)] : []),
 					"",
 				].join("\n"),
 				event: {
@@ -748,10 +751,7 @@ export interface LogPorts {
 	vet: (d: Draft) => Vetted;
 }
 
-interface Vetted {
-	refusal: string | null;
-	body: string;
-}
+type Vetted = { refusal: string } | { refusal: null; body: string };
 
 function postComment(ports: LogPorts, ticket: number, s: Sighting, on: string) {
 	try {
@@ -822,7 +822,7 @@ function promoteClaimed(ports: LogPorts, { draft, token }: Claim): Made {
 	try {
 		vetted = ports.vet(draft);
 	} catch (e) {
-		vetted = { refusal: parseErrLine(e), body: draft.body };
+		vetted = { refusal: parseErrLine(e) };
 	}
 	if (vetted.refusal !== null)
 		return abandon(

@@ -5,7 +5,7 @@ import {
 	type Sighting,
 } from "./findings-log.mts";
 import { type CliPorts, runFindingsLog } from "./findings-log-cli.mts";
-import { memoryFindingsStore } from "./findings-log-fake.ts";
+import { buildPassedVet, memoryFindingsStore } from "./findings-log-fake.ts";
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
 const PRINT = "scripts/lib/shell-parse.js read-cwd defect";
@@ -37,7 +37,7 @@ interface Issue {
 function setUp(
 	seed: LogEvent[] = [],
 	issues: Record<number, Issue> = {},
-	vet: CliPorts["vet"] = (d) => ({ refusal: null, body: d.body }),
+	vet: CliPorts["vet"] = buildPassedVet,
 ) {
 	const findings = memoryFindingsStore(seed);
 	const calls: string[][] = [];
