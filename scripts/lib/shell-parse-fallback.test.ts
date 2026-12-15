@@ -1065,7 +1065,7 @@ describe("the fallback path that read each walked command (#7141)", () => {
 					treeClass,
 					log: noop,
 				},
-				{ subs: ["push"], noun: "push", scope: "shared", unwrap: true },
+				{ subs: ["push"], noun: "push", scope: "shared" },
 			);
 			expect(refused?.fallback).toBe("line-split");
 			expect(calls).toEqual([]);

@@ -638,7 +638,7 @@ function firstRefusal(parsed, j, { judge, judged }, opts) {
 			readFileAliases: j.readFileAliases,
 			judged: (call) => judged(j, call),
 		},
-		{ ...opts, strict: true, unwrap: true },
+		{ ...opts, strict: true },
 	);
 	return fell === null ? refused : { fell };
 }

@@ -170,7 +170,7 @@ function decide(command, ctx) {
 			refused ??= judgePush(quiet, parsed.spans, call);
 		},
 		{ ...quiet, ...replayPorts, judged: () => true },
-		{ subs: ["push"], noun: "branch publish", scope: "repo", unwrap: true },
+		{ subs: ["push"], noun: "branch publish", scope: "repo" },
 	);
 	if (pushFell !== null) return fallbackDeny(ctx, pushFell);
 	if (!refused) {

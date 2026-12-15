@@ -84,6 +84,7 @@ describe("a push is handed its rules, and refused nothing", () => {
 		["git -C . push", "reached through git's own -C"],
 		["npm run test && git push origin main", "the tail of a chain"],
 		["git push origin :old", "a ref deletion is a push"],
+		["timeout 60 git push origin main", "behind a wrapper (#7888)"],
 	])("%s is handed the rules — %s", (command) => {
 		const d = run(command);
 		expect(d).not.toHaveProperty("deny");
@@ -114,7 +115,6 @@ describe("things that are not a push of this repo", () => {
 		["git commit -m 'x' -- a.md", "a commit is #1647's trigger, not this one"],
 		["echo 'run git push origin main when green'", "prose about a push"],
 		["grep -r 'git push' scripts", "a search for one"],
-		["timeout 60 git push origin main", "a segment's own first word is read"],
 	])("%s is handed nothing — %s", (command) => {
 		expect(run(command)).toBeNull();
 	});
