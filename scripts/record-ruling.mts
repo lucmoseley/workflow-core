@@ -64,8 +64,8 @@ import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
-  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id> | --reverses <id>] [--no-build "<why>" | --build-ticket <n>]
-  node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
 ${WORDS_RULE}`;
 
@@ -107,7 +107,7 @@ function parseNewKeys(raw: string[], faults: string[]) {
 }
 
 interface Retire {
-	id: string;
+	ids: string[];
 	as: "superseded" | "reversed";
 }
 
@@ -115,10 +115,13 @@ function retireOf(flags: Flags, faults: string[]): Retire | null {
 	const sup = text(flags, "--supersedes");
 	const rev = text(flags, "--reverses");
 	if (sup && rev) faults.push("give --supersedes or --reverses, not both");
-	const id = sup || rev;
-	if (!id) return null;
-	if (!ID.test(id)) faults.push(`${id} is not an entry id ${ID_FORM}`);
-	return { id, as: sup ? "superseded" : "reversed" };
+	if (!sup && !rev) return null;
+	const ids = [
+		...new Set(flagList(flags, sup ? "--supersedes" : "--reverses")),
+	];
+	for (const id of ids)
+		if (!ID.test(id)) faults.push(`${id} is not an entry id ${ID_FORM}`);
+	return { ids, as: sup ? "superseded" : "reversed" };
 }
 
 interface Built {
@@ -324,15 +327,16 @@ function tellCiters(repo: string, { old, successor, as }: Retired): void {
 
 type Retired = Written["retired"][number];
 
-function buildTicketBody(
-	texts: Texts,
-	n: number,
-	{ old, successor, as }: Retired,
-) {
-	const paths = [...new Set([...old.governs, ...successor.governs])];
+function buildTicketBody(texts: Texts, n: number, retired: Retired[]) {
+	const [{ successor, as }] = retired as [Retired, ...Retired[]];
+	const olds = retired.map((r) => r.old);
+	const oldIds = olds.map((o) => o.id).join(", ");
+	const paths = [
+		...new Set([...olds.flatMap((o) => o.governs), ...successor.governs]),
+	];
 	const draft = (cited: string[]) => `## What to build
 
-${describeEntry(old)} is ${as} by ${successor.id}, recorded on #${n}. Bring every file ${old.id} governed into line with ${successor.id}: "${successor.statement}".
+${olds.map(describeEntry).join("; ")} ${olds.length > 1 ? "are" : "is"} ${as} by ${successor.id}, recorded on #${n}. Bring every file ${oldIds} governed into line with ${successor.id}: "${successor.statement}".
 
 ## Acceptance criteria
 
@@ -350,18 +354,24 @@ Paths: ${paths.join(", ")}${successor.keys.length > 0 ? `\nKeys: ${successor.key
 	return draft(ids);
 }
 
-function fileBuild(texts: Texts, n: number, r: Retired, root: string): void {
-	const { old, successor } = r;
+function fileBuild(
+	texts: Texts,
+	n: number,
+	retired: Retired[],
+	root: string,
+): void {
+	const [{ successor }] = retired as [Retired, ...Retired[]];
+	const oldIds = retired.map((r) => r.old.id).join(", ");
 	const run = fileThrough(
 		buildScriptFilerArgv({
-			title: `Bring ${old.id}'s governed files into line with ${successor.id}`,
+			title: `Bring ${oldIds}'s governed files into line with ${successor.id}`,
 			labels: [takesLabel("implement")],
 			placement: {
-				standalone: `builds the change ${successor.id} makes to ${old.id}, recorded on #${n}`,
+				standalone: `builds the change ${successor.id} makes to ${oldIds}, recorded on #${n}`,
 			},
 			origin: "founder",
 		}),
-		buildTicketBody(texts, n, r),
+		buildTicketBody(texts, n, retired),
 		root,
 	);
 	const outcome = readFilerOutcome(run);
@@ -371,7 +381,7 @@ function fileBuild(texts: Texts, n: number, r: Retired, root: string): void {
 		);
 	else
 		io.out(
-			`Filed #${outcome.n}: brings ${old.id}'s files into line with ${successor.id}.\n`,
+			`Filed #${outcome.n}: brings ${oldIds}'s files into line with ${successor.id}.\n`,
 		);
 }
 
@@ -387,12 +397,10 @@ function followThrough({ flags, issue, root, written }: FollowThrough): void {
 	const repo = io.trackerOrFail();
 	const ticket = text(flags, "--build-ticket");
 	const noBuild = text(flags, "--no-build");
-	for (const r of written.retired) {
-		tellCiters(repo, r);
-		if (ticket) io.out(`The build is #${ticket}.\n`);
-		else if (noBuild) io.out(`No build ticket: ${noBuild}\n`);
-		else fileBuild(written.texts, issue, r, root);
-	}
+	for (const r of written.retired) tellCiters(repo, r);
+	if (ticket) io.out(`The build is #${ticket}.\n`);
+	else if (noBuild) io.out(`No build ticket: ${noBuild}\n`);
+	else fileBuild(written.texts, issue, written.retired, root);
 }
 
 function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
@@ -408,8 +416,11 @@ function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
 	if (ticket && parseIssueNumber(ticket) === null)
 		faults.push(`--build-ticket ${ticket} is not an issue number`);
 	if (noBuild && retire) {
-		const old = byId(parseRegister(texts.register, texts.keys), retire.id);
-		const governs = [...(old?.governs ?? []), ...flagList(flags, "--governs")];
+		const reg = parseRegister(texts.register, texts.keys);
+		const governs = [
+			...retire.ids.flatMap((id) => byId(reg, id)?.governs ?? []),
+			...flagList(flags, "--governs"),
+		];
 		if (governs.length > 0)
 			faults.push(
 				`--no-build applies only where the entries govern no paths; these govern ${governs.join(", ")}, so a build ticket is filed`,
