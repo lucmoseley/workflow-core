@@ -593,7 +593,7 @@ function keepRangeHookRow(file, run) {
 	if (row === null) return;
 	run.row.range_refusing_row = row.refusing_row;
 	run.row.range_files = row.files;
-	appendRun(paths.commitRunsDir(), row, { write });
+	appendRun(paths.commitRunsDir(), { ...row, ...run.fields }, { write });
 }
 
 /**

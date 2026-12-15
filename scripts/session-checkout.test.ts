@@ -1363,6 +1363,7 @@ it("logs the range run's own hook row and copies its refusing row and file count
 	expect(rows.find((r) => r.kind === "hook")).toMatchObject({
 		route: "range-run",
 		gate_set: "range",
+		worktree: dir,
 	});
 	expect(rows.find((r) => r.kind === "land")).toMatchObject({
 		outcome: "refused:range",
