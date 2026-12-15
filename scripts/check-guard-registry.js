@@ -1940,7 +1940,7 @@ const {
 	citedRuleIds,
 	emittedRuleIds,
 } = require("./lib/rule-emission-calls.js");
-const { readCommit } = require("./lib/commit-sha.js");
+const { readCommit, readCommitOrBroken } = require("./lib/commit-sha.js");
 const { gitReader, SHORT_SHA, spawnGitSync } = require("./lib/git.js");
 const { parseIndexEntries } = require("./lib/git-objects.js");
 /** @typedef {import("./lib/git-objects.js").IndexEntry} IndexEntry */
@@ -3726,10 +3726,8 @@ const SHADOW_LOG = "stale-prose-library-shadow.jsonl";
 function appendShadowRow(ctx, rev, { moved, owed }) {
 	try {
 		const { stateDirFor } = require("./lib/arbiter-core.js");
-		const read = readCommit(gitReader(root), rev);
-		if (!read.ok) throw new Error(`git would not resolve ${rev}: ${read.why}`);
-		if (read.sha === null) throw new Error(`${rev} is no commit`);
-		const sha = read.sha;
+		const sha = readCommitOrBroken(rev, root);
+		if (sha === null) throw new Error(`${rev} is no commit`);
 		const branch = gitStdout([
 			"for-each-ref",
 			`--points-at=${sha}`,

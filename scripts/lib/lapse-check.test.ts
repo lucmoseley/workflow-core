@@ -145,6 +145,7 @@ describe("the weekly row and its put-back readings", () => {
 			},
 			cuts: [buildCut({ predictedPer100: 1 })],
 			shadow: SHADOW,
+			untraced: new Map(),
 			limits: LIMITS,
 		});
 		expect(row.per100).toBe(1);
@@ -173,6 +174,7 @@ describe("the weekly row and its put-back readings", () => {
 				}),
 			],
 			shadow: new Map(),
+			untraced: new Map(),
 			limits: LIMITS,
 		});
 		expect(row.readings).toEqual([
@@ -189,11 +191,33 @@ describe("the weekly row and its put-back readings", () => {
 			verdicts: { "1": buildVerdict(true, { outsideVisible: true }) },
 			cuts: [buildCut({ predictedPer100: 0.4 })],
 			shadow: SHADOW,
+			untraced: new Map(),
 			limits: LIMITS,
 		});
 		expect(row.readings.map((r) => [r.kind, r.cut])).toEqual([
 			["severe", "notify"],
 			["rescore", "notify"],
+		]);
+	});
+
+	it("reads a cut whose shadow log is untraced as untraced, never as clean (#8144)", () => {
+		const row = buildRow({
+			nowMs: NOW,
+			window: WINDOW,
+			closedAts: closedOn(100),
+			candidates: [buildCand(1, ["abc1234"])],
+			verdicts: { "1": buildVerdict(true, { outsideVisible: true }) },
+			cuts: [buildCut({ predictedPer100: 0.4 })],
+			shadow: new Map(),
+			untraced: new Map([["notify", "state directory /x is not here"]]),
+			limits: LIMITS,
+		});
+		expect(row.readings).toEqual([
+			{
+				kind: "untraced",
+				cut: "notify",
+				act: "trace notify (#8053) where its shadow log reads: state directory /x is not here",
+			},
 		]);
 	});
 
@@ -209,6 +233,7 @@ describe("the weekly row and its put-back readings", () => {
 			verdicts: { "1": buildVerdict(true) },
 			cuts: [buildCut({ cutAt: "2026-12-12T00:00:00Z" })],
 			shadow: SHADOW,
+			untraced: new Map(),
 			limits: LIMITS,
 		});
 		expect(row.readings.map((r) => r.kind)).toEqual(["rescore"]);
@@ -231,6 +256,7 @@ describe("a row read back from the dataset", () => {
 			verdicts: {},
 			cuts: [],
 			shadow: new Map(),
+			untraced: new Map(),
 			limits: LIMITS,
 		});
 		expect(() =>
@@ -256,6 +282,7 @@ describe("the morning review's escapes line", () => {
 		verdicts: { "1": buildVerdict(true, { founderReaching: true }) },
 		cuts: [],
 		shadow: new Map(),
+		untraced: new Map(),
 		limits: LIMITS,
 	});
 
