@@ -4,7 +4,6 @@ import { waivedCheckLines } from "./issue-gate.js";
 import { scriptPath } from "./script-path.js";
 import { criteriaSection, taskItems } from "./ticket-criteria.js";
 
-// measured, 811 waiver notes over four trackers, #8028
 const HANDOFF_BEFORE =
 	/(?:\bto|\btracked\s+in|\b(?:waits?|held|rides|(?:re-)?lands)\s+on)\s+(?:(?:the\s+)?(?:follow-up|issue|ticket)\s+)?$/i;
 const ROUND_AFTER = /^\s?Q[0-9]/;
