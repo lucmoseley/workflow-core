@@ -12,6 +12,8 @@ import {
 import type { DesktopSummary } from "./desktop-helper.mts";
 import { STOP_REASONS } from "./desktop-rules.mts";
 import { asObject } from "./json-shape.mts";
+import { entryAt } from "./list-entry.mts";
+import { fenceBlocks, fenceOpen } from "./markdown-fence.mts";
 
 // ruled, #1045 Q4
 export const MAX_SCREENS = 6;
@@ -65,18 +67,44 @@ type ParsedReport =
 	| { kind: "absent"; why: string }
 	| { kind: "unreadable"; why: string };
 
+const parseObject = (body: string) =>
+	asObject(orFallback((): unknown => JSON.parse(body), undefined));
+
+const blockBody = (
+	lines: readonly string[],
+	block: ReturnType<typeof fenceBlocks>[number],
+) =>
+	lines.slice(block.start + 1, block.closed ? block.end : undefined).join("\n");
+
+function parseLastFence(text: string, info: string) {
+	const lines = text.split("\n");
+	const block = fenceBlocks(lines)
+		.filter(
+			(b) => fenceOpen(entryAt(lines, b.start, "fence opener"))?.info === info,
+		)
+		.at(-1);
+	return (block && parseObject(blockBody(lines, block))) || null;
+}
+
+function parseTrailingObject(text: string) {
+	const trimmed = text.trimEnd();
+	let end = trimmed.length;
+	while (trimmed[end - 1] === "`") end--;
+	const body = trimmed.length - end >= 3 ? trimmed.slice(0, end) : trimmed;
+	for (let i = body.indexOf("{"); i !== -1; i = body.indexOf("{", i + 1)) {
+		const report = parseObject(body.slice(i));
+		if (report) return report;
+	}
+	return null;
+}
+
 function parseReport(text: unknown): ParsedReport {
 	if (typeof text !== "string")
 		return { kind: "absent", why: "the child gave no report" };
-	const trimmed = text.trim().replace(/^```(?:json)?/, "");
-	const body = (
-		trimmed.endsWith("```") ? trimmed.slice(0, -3) : trimmed
-	).trim();
-	const parsed: unknown = orFallback(
-		(): unknown => JSON.parse(body),
-		undefined,
-	);
-	const report = asObject(parsed);
+	const report =
+		parseLastFence(text, "json") ??
+		parseTrailingObject(text) ??
+		parseLastFence(text, "");
 	if (!report)
 		return {
 			kind: "unreadable",

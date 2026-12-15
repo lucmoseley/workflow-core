@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import MEASURED from "./fixtures/gate-cited-bases.json" with { type: "json" };
 import { OVERRIDE_LINE, REVIEWED_LINE } from "./gate-judge-fake.ts";
 import type {
@@ -1405,9 +1405,6 @@ describe("selfReviewRefusal (#5674)", () => {
 });
 
 describe("a waived acceptance check's runs-by date (#8022)", () => {
-	afterEach(() => {
-		vi.unstubAllEnvs();
-	});
 	const Waived =
 		"**Waived check:** calibration against the founder's verdicts — from #268";
 	const Basis =

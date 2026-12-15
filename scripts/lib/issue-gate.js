@@ -4,7 +4,11 @@ const { docPath } = require("./script-path");
 const { witaDay, witaDayStart } = require("./wita");
 const { caught } = require("./caught.js");
 const { now: clockNow } = require("./clock.js");
-const { BOUND_DAYS, citesOtherFounderRound } = require("./gate-projection.js");
+const {
+	BOUND_DAYS,
+	UNKNOWN_GATE_REPO,
+	citesOtherFounderRound,
+} = require("./gate-projection.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
 const { buildLineRe } = require("./marker-line.js");
@@ -750,23 +754,25 @@ function wordedBasisFaults(body, own, follow) {
 }
 
 const WAIVED_RE = buildLineRe("Waived check", `${PAST_BLANKS}${TAIL}`, "gim");
+/** @param {string} text */
+const waivedCheckLines = (text) =>
+	liveMatches(WAIVED_RE, text).map((m) => m[0].trim());
 /**
  * @param {string} text
- * @param {number} [at]
  * @returns {((WaiverUndatedFault|WaiverLateFault) & {words: string})[]}
  */
-function waiverFaults(text, at = clockNow()) {
-	if (liveMatches(WAIVED_RE, text).length === 0) return [];
+function waiverFaults(text) {
+	if (waivedCheckLines(text).length === 0) return [];
 	const dated = waiverDateOf(text);
 	if (!dated) return [];
 	const { line, date } = dated;
 	if (!date) return [{ kind: "waiver-undated", text: line, words: line }];
-	const latestAt = witaDay(at) + BOUND_DAYS * 864e5;
+	const latestAt = witaDay(clockNow()) + BOUND_DAYS * 864e5;
 	const dateAt = parseIsoDay(date) ?? Number.POSITIVE_INFINITY;
 	if (
 		dateAt <= latestAt ||
 		liveBases(text).some((b) =>
-			citesOtherFounderRound(requiredGroup(b, 1, BASIS_RE), ""),
+			citesOtherFounderRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
 		)
 	)
 		return [];
@@ -1325,10 +1331,10 @@ const FAULT_KINDS = {
 		refusal: (quoted) =>
 			`${quoted}, whose date for a waived acceptance check is more than ${BOUND_DAYS} days out`,
 		detail: ({ late: l }) =>
-			` (it names ${l.date}; the latest is ${l.latest}, unless the basis cites the round that set a longer wait, \`#<n> Q<k>\`)`,
+			` (it names ${l.date}; the latest is ${l.latest}, past which ${docPath("agents/issue-tracker.md")} §Gating an issue names the one exception)`,
 		warn: (f) => ({
 			says: `date for a waived acceptance check more than ${BOUND_DAYS} days out — ${quotedFault(f)}`,
-			fix: `bring the date within ${BOUND_DAYS} days, or cite in the basis the round that set the longer wait, \`#<n> Q<k>\``,
+			fix: `bring the date within ${BOUND_DAYS} days, or meet the exception ${docPath("agents/issue-tracker.md")} §Gating an issue names`,
 		}),
 	},
 	"early-lapse": {
@@ -1505,6 +1511,7 @@ module.exports = {
 	gateLineOf,
 	gateOnOf,
 	isRunsByDue,
+	waivedCheckLines,
 	gateRefsOf,
 	gateLinesOf,
 	resolveGate,
