@@ -321,6 +321,7 @@ function queueRefOrRefuse(dir, root) {
 
 /**
  * @typedef {{ row: import("./commit-runs.mts").LandSteps, step: string,
+ *   fields: import("./commit-runs.mts").CommonFields,
  *   trace: ReturnType<typeof traceTo> }} LandRun
  */
 
@@ -370,6 +371,7 @@ function land(cwd, review = null) {
 		},
 		step: "unlandable",
 		trace: traceTo(traceDir),
+		fields: readCommonFields(cwd),
 	};
 	/** @type {string} */
 	let outcome = "noop";
@@ -381,18 +383,17 @@ function land(cwd, review = null) {
 		outcome = `refused:${run.step}`;
 		throw e;
 	} finally {
-		writeLandRow(cwd, start, outcome, run);
+		writeLandRow(start, outcome, run);
 		fs.rmSync(traceDir, { recursive: true, force: true });
 	}
 }
 
 /**
- * @param {string} cwd
  * @param {Date} start
  * @param {string} outcome
  * @param {LandRun} run
  */
-function writeLandRow(cwd, start, outcome, run) {
+function writeLandRow(start, outcome, run) {
 	try {
 		const ran = readTracedHooks(run.trace.file);
 		const end = new Date();
@@ -403,7 +404,7 @@ function writeLandRow(cwd, start, outcome, run) {
 				start: start.toISOString(),
 				end: end.toISOString(),
 				wall_ms: end.getTime() - start.getTime(),
-				...readCommonFields(cwd),
+				...run.fields,
 				...run.row,
 				merge_hook_ms: hookMs(ran, (hook) => hook !== "pre-push"),
 				pre_push_ms: hookMs(ran, (hook) => hook === "pre-push"),

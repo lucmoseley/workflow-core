@@ -84,6 +84,8 @@ const commitRun = {
 	preLock: null,
 	/** @type {string|null} */
 	refusingHook: null,
+	/** @type {import("./lib/commit-runs.mts").CommonFields | null} */
+	fields: null,
 };
 
 /**
@@ -91,6 +93,7 @@ const commitRun = {
  */
 function hookEnv() {
 	commitRun.dir ??= fs.mkdtempSync(path.join(os.tmpdir(), `${NAME}-run-`));
+	commitRun.fields ??= readCommonFields(process.cwd());
 	return {
 		WFC_HOOK_ROUTE: NAME,
 		WFC_HOOK_RUN_ID: commitRun.id,
@@ -109,7 +112,7 @@ function logRun(code) {
 			start: commitRun.start.toISOString(),
 			end: new Date().toISOString(),
 			wall_ms: Math.round(clockMs() - commitRun.startMs),
-			...readCommonFields(process.cwd()),
+			...(commitRun.fields ?? readCommonFields(process.cwd())),
 			run_id: commitRun.id,
 			mode: commitRun.mode,
 			outcome: OUTCOMES[code] ?? "failed",
