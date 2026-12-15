@@ -10,6 +10,7 @@ const { parseErrLine, gh } = require("./lib/gh.js");
 const outstandingLine = require("./lib/outstanding-line.js");
 const { unmetCriteria } = require("./lib/ticket-criteria.js");
 const { ticketedRefusal } = require("./lib/ticketed-tags.js");
+const { citedLimitRefusal } = require("./lib/cited-limits.mts");
 const { openChildrenRefusal } = require("./lib/open-children.js");
 const { isOpenChild, readSubIssues } = require("./lib/issue-tree.js");
 const {
@@ -203,6 +204,10 @@ function checkCommentOrFail(comment, n, notPlanned) {
 			`the comment is a whole-spec review that tickets a finding naming no exception:\n${ticketed} Nothing written.`,
 			2,
 		);
+	const cited = citedLimitRefusal(comment, () =>
+		require("./lib/rulings.mts").loadRegister(worktreeRoot()),
+	);
+	if (cited) io.fail(`the comment carries ${cited} Nothing written.`, 2);
 	if (notPlanned) return;
 	if (!hasLine(comment, "Values", "\\S"))
 		io.fail(

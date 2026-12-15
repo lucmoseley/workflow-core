@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildToolCall, runCore } from "./guard-core-testkit.ts";
+import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
+import { buildEntry, writeRegister } from "./rulings-testkit.ts";
 
 let dir: string;
 
@@ -139,7 +140,39 @@ describe("calls it lets through", () => {
 		);
 		expect(run.output).toBeNull();
 		expect(run.logs.join("\n")).toContain(
-			"review comment's TICKETED lines unchecked",
+			"comment's TICKETED lines and cited rulings unchecked",
 		);
+	});
+});
+
+describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)", () => {
+	const Advice = buildEntry("R40-2", {
+		wordsKind: "accepted-option",
+		statement: "Sessions run about 50 minutes.",
+	});
+	const comment = (at: { main: string; worktree: string }, text: string) => {
+		const file = path.join(at.worktree, "body.md");
+		fs.writeFileSync(file, text);
+		return runCore(
+			"guard-review-comment",
+			buildToolCall("Bash", {
+				command: `gh issue comment 12 --body-file ${file}`,
+			}),
+			{ root: at.main, worktree: at.worktree },
+		);
+	};
+
+	it("denies a comment the worktree's register shows citing accepted advice, the main checkout's lacking the entry", () => {
+		const at = splitCheckout(path.join(dir, "split"));
+		writeRegister(at.worktree, [Advice]);
+		const reason = denyOf(comment(at, "Settled by R40-2, so not refiled."));
+		expect(reason).toContain("citing a ruling as Luc's limit or as settled");
+		expect(reason).toContain("  - R40-2 — Sessions run about 50 minutes.");
+	});
+
+	it("allows it where only the main checkout's register holds the entry", () => {
+		const at = splitCheckout(path.join(dir, "split"));
+		writeRegister(at.main, [Advice]);
+		expect(comment(at, "Settled by R40-2, so not refiled.").output).toBeNull();
 	});
 });

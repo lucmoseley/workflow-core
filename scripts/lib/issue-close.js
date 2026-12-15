@@ -152,6 +152,7 @@ function judgeClose(run, close) {
 
 	if (!notPlanned && !elsewhere(run, close)) judgeCard(run, close);
 	judgeTicketedTags(run, close);
+	judgeCitedLimits(run, close);
 	judgeChildren(run, close, notPlanned);
 	if (notPlanned) return;
 	const criteriaRead = judgeCriteria(run, close);
@@ -478,6 +479,17 @@ function judgeTicketedTags(run, close) {
 
 ${refusal}`,
 		);
+}
+
+/**
+ * @param {Run} run
+ * @param {Close} close
+ */
+function judgeCitedLimits(run, close) {
+	if (close.commentHidden) return;
+	const { citedLimitDenial } = require("./cited-limits.mts");
+	const cited = citedLimitDenial(close.comment, () => run.ctx.tree());
+	if (cited) deny(run.ctx, close.echoed, cited);
 }
 
 /**
