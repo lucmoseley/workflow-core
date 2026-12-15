@@ -206,6 +206,19 @@ describe("paying an owed entry", () => {
 		);
 	});
 
+	it("keeps a debt whose cause a newer tree added when it pays another (#8140)", () => {
+		addDebt(
+			"s1",
+			{ cause: "from-a-newer-tree", source: "n", questions: [] },
+			dir,
+		);
+		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
+		payDebt("s1", { cause: "reversal" }, dir);
+		expect(readOwed("s1", dir)).toEqual([
+			expect.objectContaining({ cause: "from-a-newer-tree", source: "n" }),
+		]);
+	});
+
 	it("records one debt per source, however often the hook fires", () => {
 		owe();
 		expect(owe()).toBe(false);
