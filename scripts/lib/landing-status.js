@@ -1,9 +1,4 @@
-const {
-	isAncestor,
-	LANDER_GIT_TIMEOUT_MS,
-	readGit,
-	short,
-} = require("./lander-git.js");
+const { isAncestor, readGit, short } = require("./lander-git.js");
 const { fetchShared } = require("./checkout-repo.js");
 const { pushedRef, VERIFIED_REF } = require("./landing-refs.js");
 
@@ -63,7 +58,7 @@ function buildStateLine({ sha, state }, subject, queue) {
  * @returns {StatusGit & {subjectOf: (sha: string) => string}}
  */
 function fetchedGit(root, tree) {
-	fetchShared(root, LANDER_GIT_TIMEOUT_MS);
+	fetchShared(root);
 	return {
 		pushed: pushedRef({ tree }),
 		isOn: (ref, sha) => isAncestor(root, sha, ref),
