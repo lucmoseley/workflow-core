@@ -166,7 +166,7 @@ describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)",
 		const at = splitCheckout(path.join(dir, "split"));
 		writeRegister(at.worktree, [Advice]);
 		const reason = denyOf(comment(at, "Settled by R40-2, so not refiled."));
-		expect(reason).toContain("citing a ruling as Luc's limit or as settled");
+		expect(reason).toContain("cited as Luc's limit or as settled");
 		expect(reason).toContain("  - R40-2 — Sessions run about 50 minutes.");
 	});
 

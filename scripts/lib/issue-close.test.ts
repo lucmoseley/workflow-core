@@ -1501,7 +1501,7 @@ describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)",
 	it("refuses the close where the session's tree holds the entry, the host root lacking it", () => {
 		writeRegister(session, [Advice]);
 		const reason = denyOf(inSession(close("The gap crosses limit R40-2.")));
-		expect(reason).toContain("citing a ruling as Luc's limit or as settled");
+		expect(reason).toContain("cited as Luc's limit or as settled");
 		expect(reason).toContain("  - R40-2 — Sessions run about 50 minutes.");
 	});
 

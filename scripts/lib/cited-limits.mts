@@ -39,7 +39,6 @@ function candidateIds(text: string): Set<string> {
 const isUnsourced = (e: Entry | undefined): e is Entry =>
 	e?.kind === "delegated" || e?.wordsKind === "accepted-option";
 
-// #8019
 export function citedLimitRefusal(
 	text: string,
 	readRegister: () => Register,
@@ -56,7 +55,7 @@ export function citedLimitRefusal(
 		.join("\n");
 	return `a rulings-register entry cited as Luc's limit or as settled, though it records an agent's decision or a recommendation he accepted (delegated, or wordsKind accepted-option), which is no source (R7738-584):
 ${listed}
-In each sentence citing one, either name what it rests on — \`traced to <a published source, or Luc's own words and where he said them>\` — or call it evidence and weigh it on its reasons. Where it is neither, it is not his limit: drop the citation or put the value to him.`;
+In each sentence citing one, either name what it rests on — \`traced to <a published source, or Luc's own words and where he said them>\` — or say it \`is evidence\` and weigh it on its reasons. Where it is neither, drop the citation or put the value to him.`;
 }
 
 interface DenialPorts {
@@ -81,7 +80,6 @@ export function citedLimitDenial(
 		return parse(textAt(at, REGISTER_REL, log), textAt(at, KEYS_REL, log));
 	});
 	return (
-		refusal &&
-		`This posts a comment citing a ruling as Luc's limit or as settled: @CMD@\n\nThe comment carries ${refusal}`
+		refusal && `This posts a comment: @CMD@\n\nThe comment carries ${refusal}`
 	);
 }
