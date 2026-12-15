@@ -100,7 +100,7 @@ Same task, same pressure, rule present.
   `docs/code-standards.md` where it does not, and `/code-review` cites it there; otherwise the
   process the rule describes is wrong. Always-loaded bytes are capped
   (`npm run check:context`).
-  Building a guard: `docs/agents/guard-authoring.md` — the eight surfaces, the
+  Building a guard: `docs/agents/guard-authoring.md` — the nine surfaces, the
   deny-vs-warn split, and the rule that a guard is not shipped until it has been
   seen firing through the real hook seam.
 - **Complies for the wrong reason** — it read the rule as forbidding something
