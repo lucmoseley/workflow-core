@@ -7,7 +7,6 @@ import {
 	entryProgramsOf,
 	PayloadFault,
 	payloadsOf,
-	replayMoved,
 	replaySettled,
 } from "./census-replay.mts";
 import type { GitCeiling } from "./git-ceiling.js";
@@ -38,7 +37,7 @@ const buildEchoing = (name: string, script: string, extra = {}) => ({
 const shaOf = (rev: string) => gitIn(dir, "rev-parse", rev).trim();
 
 const replay = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
-	replayMoved(
+	replaySettled(
 		dir,
 		{ sha: shaOf("HEAD"), rev: "HEAD" },
 		{
@@ -48,7 +47,7 @@ const replay = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
 			},
 		},
 		{ ceiling: NO_CEILING },
-	);
+	).moved;
 
 describe("payloadsOf (#7020)", () => {
 	it("reads a row with no payloads as none", () => {
@@ -226,18 +225,9 @@ describe("replaySettled past the ceiling (#7795)", () => {
 			passed: passing,
 		});
 	});
-
-	it("leaves replayMoved throwing the ceiling it met", () => {
-		const { rows, atSecond } = twoAnchors();
-		expect(() =>
-			replayMoved(dir, buildAt(), rows, {
-				ceiling: buildCeilingPassingAt(atSecond),
-			}),
-		).toThrow(passing);
-	});
 });
 
-describe("replayMoved (#7020)", () => {
+describe("replaySettled (#7020)", () => {
 	it("compares each row with its own anchor commit, not the tip's parent (#7775)", () => {
 		commit("scripts/data.json", '{ "a": 1 }\n');
 		const anchor = shaOf("HEAD");
@@ -248,7 +238,7 @@ describe("replayMoved (#7020)", () => {
 			'process.stdout.write(String(require("./scripts/data.json").a))',
 		);
 		expect(
-			replayMoved(
+			replaySettled(
 				dir,
 				{ sha: shaOf("HEAD"), rev: "HEAD" },
 				{
@@ -262,7 +252,7 @@ describe("replayMoved (#7020)", () => {
 					},
 				},
 				{ ceiling: NO_CEILING },
-			),
+			).moved,
 		).toEqual({ "scripts/old.js": ["a"] });
 	});
 
@@ -322,7 +312,7 @@ process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process
 		);
 		const steady = buildEchoing("steady", 'process.stdout.write("same")');
 		expect(
-			replayMoved(
+			replaySettled(
 				dir,
 				{ sha: shaOf("HEAD"), rev: "HEAD" },
 				{
@@ -336,7 +326,7 @@ process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process
 					},
 				},
 				{ ceiling: NO_CEILING },
-			),
+			).moved,
 		).toEqual({});
 	});
 

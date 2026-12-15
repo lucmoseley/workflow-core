@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { censusRefusal, readCensusExpiry } from "./lib/census-digest.js";
+import { censusRefusal, readCensusExpiry } from "./lib/census-close.js";
 import {
 	anchorPayloads,
 	buildPrinting,
