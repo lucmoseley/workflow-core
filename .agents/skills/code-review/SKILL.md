@@ -6,7 +6,7 @@ Review of the diff between `HEAD` and a fixed point the user supplies, on these 
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
-- **Reach**: does the change break anything outside the diff that relies on what it touches: a caller or reader, an older worktree running the newest hook code, or another queued change to the same files (R8089-1)?
+- **Reach**: does the change break anything outside the diff that relies on what it touches: a caller or reader, an older worktree running the newest hook code, or another queued change to the same files?
 - **Comments**: is each comment the diff adds a kind `docs/comment-kinds.md` permits? It runs only where a standards source from step 4 links that file and the diff adds a comment or doc comment.
 
 Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent (R8049-1).
@@ -108,7 +108,7 @@ path — a relative one resolves inside that worktree, out of the parent's sight
 
 - The diff command and commit list.
 - The output of `node scripts/review-reach.mts <fixed point>`, given step 1's pinned tree `$t` as a second argument where it pinned one, pasted in full: the other queued refs that change a file this diff changes.
-- The brief: "Read past the diff. For each function, export, flag, path, rule id or output line the diff changes, removes or renames, find every reader outside the diff (callers, importers, the scripts and hooks that run it or parse its output, tests, skills and docs that cite it) and report each one the change breaks. Then report: (a) anything hook or guard code in the diff names, such as a script, file, flag or config key, that a worktree whose tree predates the change lacks, since hooks run the newest snapshot in older worktrees; (b) for each queued ref pasted below, read its change with the command given and report where the two, both landed, break each other: two writers of one state, a rename one side still calls by its old name, a rule one side changes that the other relies on. For each finding give the reader's file and line, what breaks, and the command or probe that shows it. Report nothing that lies inside the diff alone. Under 400 words."
+- The brief: "For each function, export, flag, path, rule id or output line the diff changes, removes or renames, find every reader outside the diff (callers, importers, the scripts and hooks that run it or parse its output, tests, skills and docs that cite it) and report each one the change breaks. Then report: (a) anything hook or guard code in the diff names, such as a script, file, flag or config key, that a worktree whose tree predates the change lacks, since hooks run the newest snapshot in older worktrees; (b) for each queued ref pasted below, read its change with the command given and report where the two, both landed, break each other: two writers of one state, a rename one side still calls by its old name, a rule one side changes that the other relies on. For each finding give the reader's file and line, what breaks, and the command or probe that shows it. Report nothing that lies inside the diff alone. Under 400 words."
 
 **Comments sub-agent prompt**, where that axis runs, should include:
 
@@ -150,6 +150,5 @@ A change can pass one axis and fail another:
 
 - Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
 - Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
-- Code that does what the issue asked, to standard, but breaks a caller outside the diff or a queued change → **Standards and Spec pass, Reach fail.**
 
 Reporting them separately stops one axis from masking another.
