@@ -271,8 +271,12 @@ export function replaySettled(
 				1,
 				Math.min(PAYLOAD_TIMEOUT_MS, ceiling.msLeft()),
 			);
-			const jobs = picked.map(({ payload }, i) => {
-				const place = { tree, state: path.join(stateRoot, String(i)) };
+			const jobs = picked.map((entry) => {
+				const { payload } = entry;
+				const place = {
+					tree,
+					state: path.join(stateRoot, String(entries.indexOf(entry))),
+				};
 				writePayloadState(payload, place);
 				return buildJob(payload, place, timeoutMs);
 			});

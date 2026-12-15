@@ -255,6 +255,38 @@ process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process
 		).toEqual({});
 	});
 
+	it("gives a payload the same $STATE at the commit as at its anchor, whatever rows run beside it (#7857)", () => {
+		commit("scripts/a.txt", "1\n");
+		const first = shaOf("HEAD");
+		commit("scripts/a.txt", "2\n");
+		commit("scripts/b.txt", "1\n");
+		const quote = buildEchoing(
+			"quote",
+			"process.stdout.write(process.env.AT)",
+			{
+				env: { AT: "$STATE" },
+			},
+		);
+		const read = buildEchoing("a", 'process.stdout.write("same")');
+		expect(
+			replayMoved(
+				dir,
+				{ sha: shaOf("HEAD"), rev: "HEAD" },
+				{
+					"scripts/first.js": {
+						anchor: first,
+						payloads: payloadsOf("scripts/first.js", [read]),
+					},
+					"scripts/second.js": {
+						anchor: shaOf("HEAD^"),
+						payloads: payloadsOf("scripts/second.js", [quote]),
+					},
+				},
+				{ ceiling: NO_CEILING },
+			),
+		).toEqual({});
+	});
+
 	it("writes a file opening on #! executable, a stub a payload's env can name (#7476)", () => {
 		commit("scripts/a.txt", "1\n");
 		commit("scripts/a.txt", "2\n");
