@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { writeFd } = require("./lib/write-fd.js");
+const { now: clockNow } = require("./lib/clock.js");
 const path = require("node:path");
 const { isJsPath, isProgramPath } = require("./lib/test-kind.mts");
 const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
@@ -23,6 +24,7 @@ const {
 const { CeilingPassed } = require("./lib/git-ceiling.js");
 const {
 	AFTER_COMMIT_CEILING_MS,
+	SHADOW_LOG_FLAG,
 	TOUCHED_BY_CEILING_MS,
 	readCommittedPair,
 	readTouchedBy,
@@ -149,7 +151,7 @@ const SKIP_DIRS = new Set(["node_modules", ".git", ".next", "__pycache__"]);
  *   surface?: string,
  * }} Finding
  * @typedef {{
- *   kind: "UNANCHORED" | "STALE-PROSE" | "ORPHAN-ANCHOR" | "GUARD-GONE",
+ *   kind: "UNANCHORED" | "STALE-PROSE" | "LIBRARY-MOVED" | "ORPHAN-ANCHOR" | "GUARD-GONE",
  *   guard: string,
  *   rules: RuleRef[],
  *   detail: string,
@@ -1138,6 +1140,7 @@ const {
 	IMPLICIT_MANIFEST,
 	buildAnchorsText,
 	implicitRowsChanged,
+	parseAnchorRow,
 	parseRows,
 } = require("./lib/registry-anchors-file.js");
 
@@ -1521,6 +1524,35 @@ function staleGuards(describedBy, implicitScripts, anchors) {
 	process.exit(0);
 }
 
+/**
+ * @param {Map<string, RuleRef[]>} describedBy
+ * @param {Map<string, WiredScript>} implicitScripts
+ * @param {Record<string, string>} anchors
+ * @returns {never}
+ */
+function reanchorLibraryMoved(describedBy, implicitScripts, anchors) {
+	refuseFailedTreeRead();
+	const next = { ...anchors };
+	/** @type {string[]} */
+	const moved = [];
+	let upgraded = 0;
+	for (const [g, recorded] of Object.entries(anchors)) {
+		if (!describedBy.has(g) && !implicitScripts.has(g)) continue;
+		const now = digestOf(root, g);
+		if (now.row === null || now.row === recorded) continue;
+		const kind = anchorKind(recorded, now);
+		if (kind === "STALE-PROSE") continue;
+		next[g] = now.row;
+		if (kind === "LIBRARY-MOVED") moved.push(g);
+		else upgraded++;
+	}
+	if (moved.length > 0 || upgraded > 0) saveAnchors(next);
+	printLine(
+		`${moved.length} row(s) moved only through a library re-anchored${moved.length > 0 ? ` (${moved.join(", ")})` : ""}, ${upgraded} fresh row(s) rewritten in the two-digest form.`,
+	);
+	process.exit(0);
+}
+
 /** @param {string} g */
 function whyNoDigest(g) {
 	return !isTreeMember(root, g) && fs.existsSync(path.join(root, g))
@@ -1536,7 +1568,8 @@ function whyNoDigest(g) {
  * @returns {Warning | null}
  */
 function targetWarning(g, describedBy, implicitScripts, { anchors, fresh }) {
-	const { digest: current, hashed } = digestOf(root, g);
+	const now = digestOf(root, g);
+	const { row: current, hashed } = now;
 	if (current === null) return null;
 	const hashes = [...hashed].sort();
 	const rules = describedBy.get(g) ?? [];
@@ -1561,20 +1594,81 @@ function targetWarning(g, describedBy, implicitScripts, { anchors, fresh }) {
 			digest: current,
 			hashes,
 		};
-	if (recorded !== current)
-		return {
-			kind: "STALE-PROSE",
-			guard: g,
-			rules,
-			detail:
-				`the guard or a library its digest hashes changed since the last review (anchored ${recorded}, now ${current}) — ` +
-				`re-read ${what} against it`,
-			digest: current,
-			hashes,
-		};
-	fresh?.add(g);
-	return null;
+	const kind = anchorKind(recorded, now);
+	if (kind === "fresh") {
+		fresh?.add(g);
+		return null;
+	}
+	return {
+		kind,
+		guard: g,
+		rules,
+		detail: `${KIND_CAUSE[kind](recorded)} (anchored ${recorded}, now ${current}) — ${KIND_ASK[kind](what)}`,
+		digest: current,
+		hashes,
+	};
 }
+
+/**
+ * @param {Ctx} ctx
+ * @param {ReturnType<typeof parseReviewRequest>} request
+ * @param {{ describedBy: Map<string, RuleRef[]>, implicitScripts: Map<string, WiredScript>, anchors: Record<string, string> }} scan
+ */
+function writeAnchorsAsked(
+	ctx,
+	request,
+	{ describedBy, implicitScripts, anchors },
+) {
+	if (ctx.has(LIBRARY_REANCHOR)) {
+		if (request || ctx.asJson)
+			ctx.usageError(
+				`${LIBRARY_REANCHOR} writes anchors alone; it takes neither --review nor --json.`,
+			);
+		reanchorLibraryMoved(describedBy, implicitScripts, anchors);
+	}
+	if (request)
+		reanchor(
+			{
+				paths: request.stale
+					? staleGuards(describedBy, implicitScripts, anchors)
+					: request.named,
+				taking: request.taking,
+				own: request.own,
+				soleWriter: request.soleWriter,
+			},
+			describedBy,
+			implicitScripts,
+			anchors,
+		);
+}
+
+/**
+ * @param {string} recorded
+ * @param {Pick<import("./lib/guard-digest.js").Digest, "digest" | "own">} now
+ * @returns {"fresh" | "STALE-PROSE" | "LIBRARY-MOVED"}
+ */
+function anchorKind(recorded, now) {
+	const was = parseAnchorRow(recorded);
+	if (was.closure === now.digest) return "fresh";
+	return was.own !== null && was.own === now.own
+		? "LIBRARY-MOVED"
+		: "STALE-PROSE";
+}
+
+const KIND_CAUSE = {
+	"STALE-PROSE": (/** @type {string} */ recorded) =>
+		parseAnchorRow(recorded).own === null
+			? "the guard or a library its digest hashes changed since the last review, and its row records no own digest"
+			: `the guard's own file changed since the last review, or its row in ${IMPLICIT_MANIFEST} did`,
+	"LIBRARY-MOVED": () =>
+		"only a library its digest reaches moved since the last review; the guard's own file is as anchored",
+};
+
+const KIND_ASK = {
+	"STALE-PROSE": (/** @type {string} */ what) => `re-read ${what} against it`,
+	"LIBRARY-MOVED": (/** @type {string} */ what) =>
+		`the queue lander re-anchors it, and nothing is owed unless ${what} is now false`,
+};
 
 // measured with REPRINT_COVERAGE: 2 of 8 known reprints, lucmoseley/mantahostels#1032
 const REPRINT_SHINGLE = 5;
@@ -2877,7 +2971,7 @@ function reanchorTarget(run, g) {
 		);
 		return;
 	}
-	const d = digestOf(root, g).digest;
+	const d = digestOf(root, g).row;
 	if (d === null) {
 		run.missing.push(g);
 		delete run.next[g];
@@ -3449,7 +3543,7 @@ function readRowsChangedBy(ctx, ceiling, rev, touched) {
  * @typedef {object} Sides
  * @property {(rels: string[]) => void} warm
  * @property {(g: string) => import("./lib/guard-digest.js").Digest} at
- * @property {(g: string, anchor: string | undefined) => boolean} wasFresh
+ * @property {(g: string, anchor: string | undefined) => ReturnType<typeof anchorKind>} kindBefore
  */
 
 /**
@@ -3480,21 +3574,26 @@ function expiredBy(touched, anchors, rowsChanged, sidesOf) {
 		if (touched.get(g) === "D") gone.push(g);
 		else onDisk.set(g, digestOf(root, g).hashed);
 	}
-	const { warm, at, wasFresh } = sidesOf();
+	const { warm, at, kindBefore } = sidesOf();
 	warm([...new Set([...onDisk.values()].flatMap((h) => [...h]))]);
 	for (const g of onDisk.keys()) {
-		const { digest: d, hashed } = at(g);
-		const via = reachedBy(hashed, g);
-		if (
-			d !== null &&
-			d !== anchors[g] &&
-			via.length > 0 &&
-			wasFresh(g, anchors[g])
-		)
+		const anchor = anchors[g] ?? "";
+		const now = at(g);
+		const via = reachedBy(now.hashed, g);
+		if (now.digest === null || via.length === 0) continue;
+		if (isMovedHere(anchorKind(anchor, now), kindBefore(g, anchor)))
 			expired.push({ guard: g, via: via.filter((p) => p !== g) });
 	}
 	return { expired, gone };
 }
+
+/**
+ * @param {ReturnType<typeof anchorKind>} kind
+ * @param {ReturnType<typeof anchorKind>} before
+ */
+const isMovedHere = (kind, before) =>
+	kind !== "fresh" &&
+	(before === "fresh" || (kind === "STALE-PROSE" && before !== kind));
 
 /**
  * @param {Ctx} ctx
@@ -3529,9 +3628,12 @@ function buildSidesReader(ctx, ceiling, rev) {
 			warm: (rels) =>
 				brokenOnFault(ctx, `read ${rev} and its parent`, () => warm(rels)),
 			at: (g) => digestAt(now, rev, g),
-			wasFresh: (g, anchor) =>
-				anchorsBefore[g] !== anchor ||
-				digestAt(before, `${rev}^`, g).digest === anchorsBefore[g],
+			kindBefore: (g, anchor) => {
+				const was = anchorsBefore[g];
+				return was === undefined || was !== anchor
+					? "fresh"
+					: anchorKind(was, digestAt(before, `${rev}^`, g));
+			},
 		};
 	};
 }
@@ -3540,39 +3642,92 @@ function buildSidesReader(ctx, ceiling, rev) {
  * @param {Ctx} ctx
  * @param {ReturnType<typeof expiredBy>} found
  * @param {Record<string, string>} anchors
- * @returns {Warning[]}
+ * @returns {{ owed: Warning[], moved: { w: Warning, via: string[] }[] }}
  */
 function sayExpired(ctx, { expired, gone }, anchors) {
 	const { describedBy } = scanRegistry();
 	const { scripts: implicitScripts } = scanImplicit();
-	/** @type {Warning[]} */
-	const warnings = [];
-	const say = (
-		/** @type {Warning} */ w,
-		/** @type {string[]} */ via,
-		/** @type {boolean} */ annotated,
-	) => {
-		warnings.push(w);
-		ctx.warn(w.kind, `${w.guard} — ${w.detail}`, w);
-		for (const l of buildExpiredRow(w, via, { annotated, untouched: false }))
-			ctx.say(l);
-	};
-	for (const { guard, via } of expired) {
+	const rows = expired.flatMap(({ guard, via }) => {
 		const w = targetWarning(guard, describedBy, implicitScripts, { anchors });
-		if (w) say(w, via, implicitScripts.has(guard));
-	}
-	for (const g of gone)
-		say(
-			{
+		return w ? [{ w, via, annotated: implicitScripts.has(guard) }] : [];
+	});
+	const owedRows = [
+		...rows.filter((r) => r.w.kind !== "LIBRARY-MOVED"),
+		...gone.map((g) => ({
+			w: /** @type {Warning} */ ({
 				kind: "GUARD-GONE",
 				guard: g,
 				rules: describedBy.get(g) ?? [],
 				detail: "this commit deleted it, and its anchor stands",
-			},
-			[],
-			false,
+			}),
+			via: /** @type {string[]} */ ([]),
+			annotated: false,
+		})),
+	];
+	const moved = rows.filter((r) => r.w.kind === "LIBRARY-MOVED");
+	/** @param {(typeof rows)[number]} r */
+	const say = ({ w, via, annotated }) => {
+		ctx.warn(w.kind, `${w.guard} — ${w.detail}`, w);
+		for (const l of buildExpiredRow(w, via, { annotated, untouched: false }))
+			ctx.say(l);
+	};
+	if (owedRows.length > 0) {
+		ctx.say(
+			"This commit changed a guard the guard registry describes, or its row in the implicit-behaviours manifest (#2375):",
 		);
-	return warnings;
+		for (const r of owedRows) say(r);
+		ctx.say(
+			"  Once your changes are done, re-read each rule above against the guard as it now is, " +
+				"correct any sentence that is no longer true — and for a guard gone, the rules naming it, " +
+				"anchoring its new path where it moved — re-anchor that guard alone with  " +
+				`${buildReviewLine("<guard-path>")}  (a gone path's anchor is dropped) ` +
+				`and commit ${ANCHORS}.`,
+		);
+	}
+	if (moved.length > 0) {
+		ctx.say(
+			"This commit moved the guard-registry row(s) below only through a library their digest hashes (#8136). " +
+				"The queue lander re-anchors them when the branch lands; nothing is owed unless a rule below is now false:",
+		);
+		for (const r of moved) say(r);
+	}
+	return { owed: owedRows.map((r) => r.w), moved };
+}
+
+const SHADOW_LOG = "stale-prose-library-shadow.jsonl";
+
+/**
+ * @param {Ctx} ctx
+ * @param {string} rev
+ * @param {{ moved: { w: Warning, via: string[] }[], owed: Warning[] }} rows
+ */
+function appendShadowRow(ctx, rev, { moved, owed }) {
+	try {
+		const { stateDirFor } = require("./lib/arbiter-core.js");
+		const sha = gitStdout(["rev-parse", "--verify", `${rev}^{commit}`]);
+		if (sha.error)
+			throw new Error(`git rev-parse ${rev} failed (${sha.error})`);
+		const branch = gitStdout(["symbolic-ref", "--short", "-q", "HEAD"]);
+		const row = {
+			sha: sha.stdout.trim(),
+			at: new Date(clockNow()).toISOString(),
+			guards: moved.map((m) => m.w.guard),
+			libraries: [...new Set(moved.flatMap((m) => m.via))].sort(byCodeUnit),
+			repo: path.basename(hostRoot(root)),
+			branch: branch.error ? null : branch.stdout.trim() || null,
+			session: fromEnv(),
+			ownMoved: owed
+				.filter((w) => w.kind === "STALE-PROSE")
+				.map((w) => w.guard),
+		};
+		const file = path.join(stateDirFor(hostRoot(root)), SHADOW_LOG);
+		const had = readText(file);
+		if (had.state === "read" && had.data.includes(`"sha":"${row.sha}"`)) return;
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.appendFileSync(file, `${JSON.stringify(row)}\n`);
+	} catch (e) {
+		ctx.say(`  shadow row not written (${caught(e).message}).`);
+	}
 }
 
 /**
@@ -3602,8 +3757,9 @@ function buildExpiredRow(w, via, { annotated, untouched }) {
  * @param {Ctx} ctx
  */
 function runTouched(ctx) {
-	if (ctx.has("--review"))
-		ctx.usageError("--touched-by reports; it does not combine with --review.");
+	for (const flag of ["--review", LIBRARY_REANCHOR])
+		if (ctx.has(flag))
+			ctx.usageError(`--touched-by reports; it does not combine with ${flag}.`);
 	const rev = ctx.value("--touched-by", "HEAD");
 	const ceiling = touchedByCeiling();
 	const anchors = readAnchorsAt(ctx, ceiling, rev);
@@ -3622,17 +3778,10 @@ function runTouched(ctx) {
 			data: { rev, warnings: [] },
 		};
 
-	ctx.say(
-		"This commit changed a guard the guard registry describes, or a file its digest hashes (#2375):",
-	);
-	const warnings = sayExpired(ctx, found, anchors);
-	ctx.say(
-		"  Once your changes are done, re-read each rule above against the guard as it now is, " +
-			"correct any sentence that is no longer true — and for a guard gone, the rules naming it, " +
-			"anchoring its new path where it moved — re-anchor that guard alone with  " +
-			`${buildReviewLine("<guard-path>")}  (a gone path's anchor is dropped) ` +
-			`and commit ${ANCHORS}.`,
-	);
+	const said = sayExpired(ctx, found, anchors);
+	if (said.moved.length > 0 && ctx.has(SHADOW_LOG_FLAG))
+		appendShadowRow(ctx, rev, said);
+	const warnings = [...said.owed, ...said.moved.map((m) => m.w)];
 	return {
 		noun: "guard(s) whose registry prose this commit expired",
 		data: { rev, warnings },
@@ -3733,6 +3882,7 @@ function sayWarnings(ctx, warnings) {
 	}
 
 	const staleCount = warnings.filter((w) => STALE_KINDS.has(w.kind)).length;
+	const movedCount = warnings.filter((w) => w.kind === "LIBRARY-MOVED").length;
 	const reprintCount = warnings.filter((w) => w.kind === "REPRINTED").length;
 
 	if (staleCount > 0)
@@ -3742,6 +3892,13 @@ function sayWarnings(ctx, warnings) {
 				`  ${buildReviewLine("<guard-path>")},\n` +
 				"  or every one at once with --review --stale.\n" +
 				"  Warnings here; .husky/pre-commit refuses the commit that adds one.\n",
+		);
+
+	if (movedCount > 0)
+		ctx.say(
+			`${movedCount} guard(s) moved only through a library their digest hashes.\n` +
+				"  The queue lander re-anchors each when the branch lands; nothing is owed\n" +
+				"  unless a rule above is now false. Never refused.\n",
 		);
 
 	if (reprintCount > 0)
@@ -3824,10 +3981,12 @@ const KEYED_ENV = ["WFC_GIT", "WFC_SCRIPT_ROOT", "GITHUB_ACTIONS"];
 const baselineInputs = (/** @type {Ctx} */ ctx) =>
 	envInputs(ctx, { unkeyed: UNKEYED_ENV, keyed: KEYED_ENV });
 
+const LIBRARY_REANCHOR = "--reanchor-library-moved";
+
 /** @type {import("./lib/check").CheckSpec} */
 const SPEC = {
 	name: "guard-registry",
-	usage: `node check-guard-registry.js [--warn] [--json] [--roster] [--root <dir>] [--against <rev>] [--head <rev>] | --touched-by <rev> [--root <dir>] (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s, ${AFTER_COMMIT_CEILING_MS / 1000}s after a commit) | --review [--sole-writer] [<path>…] [--taking <path>]… [--own <path>]… | --review --stale`,
+	usage: `node check-guard-registry.js [--warn] [--json] [--roster] [--root <dir>] [--against <rev>] [--head <rev>] | --touched-by <rev> [--root <dir>] [${SHADOW_LOG_FLAG}] (BROKEN past ${TOUCHED_BY_CEILING_MS / 1000}s, ${AFTER_COMMIT_CEILING_MS / 1000}s after a commit) | --review [--sole-writer] [<path>…] [--taking <path>]… [--own <path>]… | --review --stale | --reanchor-library-moved [--root <dir>]`,
 	valueFlags: ["--root", "--touched-by", "--taking", "--own"],
 	against: {
 		profile: "guard-registry",
@@ -3835,16 +3994,24 @@ const SPEC = {
 		baselineCode: "rev",
 		baselineInputs,
 		refuse(ctx) {
-			if (ctx.has("--review"))
-				ctx.usageError(
-					"--review writes anchors into the tree it read, so it cannot run under --against.",
-				);
+			for (const flag of ["--review", LIBRARY_REANCHOR])
+				if (ctx.has(flag))
+					ctx.usageError(
+						`${flag} writes anchors into the tree it read, so it cannot run under --against.`,
+					);
 			const refusal = nestedCopyRefusal();
 			if (refusal) throw brokenError(refusal);
 		},
 		settle: settleStale,
 	},
-	flags: ["--review", "--roster", "--sole-writer", "--stale"],
+	flags: [
+		"--review",
+		"--roster",
+		"--sole-writer",
+		"--stale",
+		LIBRARY_REANCHOR,
+		SHADOW_LOG_FLAG,
+	],
 	run(ctx) {
 		setRoot(ctx.value("--root"));
 		if (ctx.has("--touched-by")) return runTouched(ctx);
@@ -3874,21 +4041,7 @@ const SPEC = {
 			...ifFindings,
 		];
 		const anchors = loadAnchors();
-
-		if (request)
-			reanchor(
-				{
-					paths: request.stale
-						? staleGuards(describedBy, implicitScripts, anchors)
-						: request.named,
-					taking: request.taking,
-					own: request.own,
-					soleWriter: request.soleWriter,
-				},
-				describedBy,
-				implicitScripts,
-				anchors,
-			);
+		writeAnchorsAsked(ctx, request, { describedBy, implicitScripts, anchors });
 
 		/** @type {Set<string>} */
 		const fresh = new Set();

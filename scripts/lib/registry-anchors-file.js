@@ -18,6 +18,25 @@ function parseRows(text) {
 	}
 }
 
+const ANCHOR_SEP = ":";
+
+/**
+ * @param {string} closure
+ * @param {string} own
+ */
+const buildAnchorRow = (closure, own) => `${closure}${ANCHOR_SEP}${own}`;
+
+/**
+ * @param {string} row
+ * @returns {{ closure: string, own: string | null }}
+ */
+function parseAnchorRow(row) {
+	const at = row.indexOf(ANCHOR_SEP);
+	return at < 0
+		? { closure: row, own: null }
+		: { closure: row.slice(0, at), own: row.slice(at + 1) };
+}
+
 /** @param {Record<string, string>} rows */
 function buildAnchorsText(rows) {
 	const sorted = Object.fromEntries(
@@ -99,9 +118,11 @@ function parseManifest(text) {
 module.exports = {
 	ANCHORS,
 	IMPLICIT_MANIFEST,
+	buildAnchorRow,
 	buildAnchorsText,
 	implicitRowOfText,
 	hashedRowForm,
 	implicitRowsChanged,
+	parseAnchorRow,
 	parseRows,
 };

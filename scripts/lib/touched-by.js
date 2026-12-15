@@ -16,6 +16,8 @@ const TOUCHED_BY_CEILING_MS = 30_000;
 const AFTER_COMMIT_CEILING_MS = 120_000;
 const CEILING_ENV = "WFC_TOUCHED_BY_CEILING_MS";
 
+const SHADOW_LOG_FLAG = "--shadow-log";
+
 /** @returns {import("./git-ceiling.js").GitCeiling} */
 function touchedByCeiling() {
 	return buildGitCeiling({
@@ -127,6 +129,7 @@ function buildCommittedView(snap, rev) {
 module.exports = {
 	AFTER_COMMIT_CEILING_MS,
 	CEILING_ENV,
+	SHADOW_LOG_FLAG,
 	TOUCHED_BY_CEILING_MS,
 	readCommittedPair,
 	readTouchedBy,

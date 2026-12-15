@@ -19,14 +19,14 @@ import {
 	buildTempRepo,
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness.js";
-import { AFTER_COMMIT_CEILING_MS } from "./lib/touched-by.js";
+import { AFTER_COMMIT_CEILING_MS, SHADOW_LOG_FLAG } from "./lib/touched-by.js";
 
 const temps = registerTempCleanup();
 const load = createRequire(__filename);
 
 const CHECKERS = [
-	["check-instruction-surface.js", "instruction-surface"],
-	["check-guard-registry.js", "guard-registry"],
+	["check-instruction-surface.js", "instruction-surface", []],
+	["check-guard-registry.js", "guard-registry", [SHADOW_LOG_FLAG]],
 ] as const;
 
 const buildWarnResult = (argv: string[]): Result => ({
@@ -37,7 +37,7 @@ const buildWarnResult = (argv: string[]): Result => ({
 
 describe.each(CHECKERS)(
 	".husky/post-commit's --touched-by notice from %s",
-	(checker, id) => {
+	(checker, id, extra) => {
 		function hookRepo(prefix: string) {
 			const repo = buildTempRepo(prefix, temps);
 			fs.writeFileSync(path.join(repo.root, "a.txt"), "x");
@@ -73,7 +73,13 @@ describe.each(CHECKERS)(
 			const [spec, argv, opts] = check.mock.calls[0];
 			expect(opts.script).toBe(path.join(SCRIPTS, checker));
 			expect(spec).toBe(load(path.join(SCRIPTS, checker)).SPEC);
-			expect(argv).toEqual(["--root", committed, "--touched-by", head]);
+			expect(argv).toEqual([
+				"--root",
+				committed,
+				"--touched-by",
+				head,
+				...extra,
+			]);
 		});
 
 		it("runs the real checker in-process, silent on a repo it cannot read", async () => {

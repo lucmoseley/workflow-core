@@ -96,17 +96,19 @@ const BROKEN_OBJECT =
 
 const ANCHOR_FILES = [ANCHORS, SURFACE_ANCHORS];
 const CENSUS_CHECKER = "scripts/check-instruction-surface.js";
+const REGISTRY_CHECKER = "scripts/check-guard-registry.js";
 
 /** @typedef {"merge" | "batch" | "tested" | "all"} GateSet */
 
 /**
  * @param {ReturnType<typeof spawnRaw>} r
+ * @param {readonly number[]} [passing]
  * @returns {string | null}
  */
-function censusReplayFault(r) {
+function childFault(r, passing = [0]) {
 	if (r.error) return `did not finish (${r.error.message})`;
 	if (r.signal !== null) return `was killed by ${r.signal}`;
-	return r.status === 0 || r.status === 1 ? null : `exited ${r.status}`;
+	return passing.includes(r.status ?? -1) ? null : `exited ${r.status}`;
 }
 
 // guess, #5308
@@ -584,6 +586,7 @@ function queueGit(
 					mergeFailure(last, inTree, () => {
 						regenerate(dir, inTree, gateCopy);
 						reanchorCensus(dir, inTree, gateCopy);
+						reanchorLibraryMoved(dir, inTree, gateCopy);
 					});
 				if (unrendered)
 					return { result: unrendered, byMember: false, deferred, alone: null };
@@ -684,9 +687,7 @@ function queueGit(
 			sha,
 			{ program: "queue-lander", use: "registry" },
 			(dir) => {
-				const checker = (gateCopy ?? gateCopies(dir))(
-					"scripts/check-guard-registry.js",
-				);
+				const checker = (gateCopy ?? gateCopies(dir))(REGISTRY_CHECKER);
 				if (!fs.existsSync(checker)) return null;
 				beat();
 				const r = spawnRaw(
@@ -877,7 +878,7 @@ function queueGit(
 			[checker, "--root", dir, "--reanchor-replayed"],
 			{ cwd: dir, stdio: ["ignore", "pipe", "pipe"], timeout: mergeTimeoutMs },
 		);
-		const failed = censusReplayFault(r);
+		const failed = childFault(r, [0, 1]);
 		const lines = String(r.stderr ?? "")
 			.trim()
 			.split("\n");
@@ -903,6 +904,77 @@ function queueGit(
 				"--quiet",
 				"-m",
 				`Re-anchor census rows whose payloads replay unchanged at ${at}`,
+			],
+			mergeTimeoutMs,
+		);
+	}
+
+	/**
+	 * @param {string} dir
+	 * @param {MergeTree["inTree"]} inTree
+	 * @param {(rel: string) => string} gateCopy
+	 */
+	function reanchorLibraryMoved(dir, inTree, gateCopy) {
+		if (!fs.existsSync(path.join(dir, ANCHORS))) return;
+		const checker = gateCopy(REGISTRY_CHECKER);
+		if (!fs.existsSync(checker)) return;
+		const at = short(inTree(["rev-parse", "HEAD"]).trim());
+		const say = (/** @type {string} */ line) =>
+			writeFd(
+				2,
+				`queue-lander: guard-registry library re-anchor at ${at}: ${line}\n`,
+			);
+		try {
+			say(runLibraryReanchor(checker, dir));
+			commitLibraryReanchor(inTree, at);
+		} catch (err) {
+			say(`${caught(err).message.split("\n")[0]}, so no row is re-anchored`);
+			try {
+				inTree(["checkout", "HEAD", "--", ANCHORS]);
+			} catch (restore) {
+				say(
+					`${ANCHORS} not restored: ${caught(restore).message.split("\n")[0]}`,
+				);
+			}
+		}
+	}
+
+	/**
+	 * @param {string} checker
+	 * @param {string} dir
+	 * @returns {string}
+	 */
+	function runLibraryReanchor(checker, dir) {
+		beat();
+		const r = spawnRaw(
+			process.execPath,
+			[checker, "--root", dir, "--reanchor-library-moved"],
+			{ cwd: dir, stdio: ["ignore", "pipe", "pipe"], timeout: mergeTimeoutMs },
+		);
+		const said =
+			`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").at(-1) ?? "";
+		const failed = childFault(r);
+		if (failed !== null) throw new Error(`${failed}: ${said}`);
+		return said;
+	}
+
+	/**
+	 * @param {MergeTree["inTree"]} inTree
+	 * @param {string} at
+	 */
+	function commitLibraryReanchor(inTree, at) {
+		if (inTree(["status", "--porcelain", "--", ANCHORS]).trim() === "") return;
+		inTree(["add", "--", ANCHORS]);
+		inTree(
+			[
+				"-c",
+				"core.hooksPath=/dev/null",
+				"commit",
+				"--quiet",
+				"-m",
+				`Re-anchor guard-registry rows moved only through a library at ${at}`,
+				"--",
+				ANCHORS,
 			],
 			mergeTimeoutMs,
 		);

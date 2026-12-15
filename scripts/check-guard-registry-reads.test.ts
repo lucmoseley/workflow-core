@@ -36,7 +36,7 @@ describe("a guard's digest covers the libraries it sources (mantahostels#140)", 
 			},
 		});
 
-	it("warns the guard is stale when only its library changed, naming the guard, not the library", () => {
+	it("warns the guard moved through its library when only that changed, naming the guard, not the library", () => {
 		const root = withLib("deny() { exit 2; }\n");
 		reviewIn(root);
 		fs.writeFileSync(
@@ -45,10 +45,10 @@ describe("a guard's digest covers the libraries it sources (mantahostels#140)", 
 		);
 
 		const r = run(root);
-		expect(r.json.warnings.map((w) => w.kind)).toEqual(["STALE-PROSE"]);
+		expect(r.json.warnings.map((w) => w.kind)).toEqual(["LIBRARY-MOVED"]);
 		expect(r.json.warnings[0].guard).toBe("scripts/guard-branch.sh");
 		expect(r.json.warnings[0].detail).toContain(
-			"the guard or a library its digest hashes changed",
+			"only a library its digest reaches moved",
 		);
 	});
 
@@ -91,7 +91,7 @@ describe("a JS guard's digest covers the modules it requires (mantahostels#159)"
 			},
 		});
 
-	it("warns the CLI is stale when only the leaf two requires away changed, naming the CLI, not the leaf", () => {
+	it("warns the CLI moved when only the leaf two requires away changed, naming the CLI, not the leaf", () => {
 		const root = withModules("module.exports = { holderAlive: () => true };\n");
 		reviewIn(root);
 		fs.writeFileSync(
@@ -100,7 +100,7 @@ describe("a JS guard's digest covers the modules it requires (mantahostels#159)"
 		);
 
 		const r = run(root);
-		expect(r.json.warnings.map((w) => w.kind)).toEqual(["STALE-PROSE"]);
+		expect(r.json.warnings.map((w) => w.kind)).toEqual(["LIBRARY-MOVED"]);
 		expect(r.json.warnings[0].guard).toBe("scripts/session-arbiter.js");
 	});
 
@@ -114,7 +114,7 @@ describe("a JS guard's digest covers the modules it requires (mantahostels#159)"
 		expect(run(root).json.warnings).toEqual([]);
 	});
 
-	it("warns the CLI is stale when only a lib it requires without .js changed (#3795)", () => {
+	it("warns the CLI moved when only a lib it requires without .js changed (#3795)", () => {
 		const root = withModules("module.exports = { holderAlive: () => true };\n");
 		fs.writeFileSync(
 			path.join(root, "scripts", "session-arbiter.js"),
@@ -127,7 +127,7 @@ describe("a JS guard's digest covers the modules it requires (mantahostels#159)"
 		);
 
 		const r = run(root);
-		expect(r.json.warnings.map((w) => w.kind)).toEqual(["STALE-PROSE"]);
+		expect(r.json.warnings.map((w) => w.kind)).toEqual(["LIBRARY-MOVED"]);
 		expect(r.json.warnings[0].guard).toBe("scripts/session-arbiter.js");
 	});
 
@@ -167,7 +167,7 @@ describe("a thin shell guard's digest covers the program it runs (mantahostels#3
 			},
 		});
 
-	it("warns the guard is stale when only the store two hops away changed, naming the guard, not the store", () => {
+	it("warns the guard moved when only the store two hops away changed, naming the guard, not the store", () => {
 		const root = withDelegate();
 		reviewIn(root);
 		fs.writeFileSync(
@@ -176,7 +176,7 @@ describe("a thin shell guard's digest covers the program it runs (mantahostels#3
 		);
 
 		const r = run(root);
-		expect(r.json.warnings.map((w) => w.kind)).toEqual(["STALE-PROSE"]);
+		expect(r.json.warnings.map((w) => w.kind)).toEqual(["LIBRARY-MOVED"]);
 		expect(r.json.warnings[0].guard).toBe("scripts/guard-file-claim.sh");
 	});
 
@@ -211,9 +211,9 @@ describe("a thin shell guard's digest covers the program it runs (mantahostels#3
 
 		const r = run(root);
 		expect(r.code).toBe(0);
-		expect(r.json.warnings.map((w) => w.kind)).toEqual(["STALE-PROSE"]);
+		expect(r.json.warnings.map((w) => w.kind)).toEqual(["LIBRARY-MOVED"]);
 		expect(r.json.warnings[0].guard).toBe("scripts/guard-file-claim.sh");
-		expect(r.json.warnings[0].detail).toMatch(/re-read the rule/);
+		expect(r.json.warnings[0].detail).toMatch(/the queue lander re-anchors it/);
 	});
 
 	it("follows a .sh program a hook runs by bash, through a variable or directly (#4730)", () => {
@@ -239,7 +239,7 @@ describe("a thin shell guard's digest covers the program it runs (mantahostels#3
 			fs.writeFileSync(path.join(root, rel), "exit 1\n");
 			const r = run(root);
 			expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
-				["STALE-PROSE", ".husky/commit-msg"],
+				["LIBRARY-MOVED", ".husky/commit-msg"],
 			]);
 			reviewIn(root);
 		}
@@ -289,9 +289,9 @@ describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
 		"# RUNS:      gates — each program below is judged by its own row.";
 	const edit = (root: string, rel: string) =>
 		fs.writeFileSync(path.join(root, rel), "module.exports = 2;\n");
-	const staleRows = (root: string) =>
+	const movedRows = (root: string) =>
 		run(root)
-			.json.warnings.filter((w) => w.kind === "STALE-PROSE")
+			.json.warnings.filter((w) => w.kind === "LIBRARY-MOVED")
 			.map((w) => w.guard)
 			.sort();
 
@@ -301,7 +301,7 @@ describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
 		edit(root, "scripts/lib/other-lib.js");
 		edit(root, "scripts/lib/valid-lib.js");
 
-		expect(staleRows(root)).toEqual(["scripts/check-valid.js"]);
+		expect(movedRows(root)).toEqual(["scripts/check-valid.js"]);
 	});
 
 	it("follows no program a library the stack sources runs", () => {
@@ -309,7 +309,7 @@ describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
 		reviewIn(root);
 		edit(root, "scripts/lib/helper.js");
 
-		expect(staleRows(root)).toEqual([]);
+		expect(movedRows(root)).toEqual([]);
 	});
 
 	it("still follows the gates of a stack that declares nothing, as a thin wrapper needs", () => {
@@ -317,7 +317,7 @@ describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
 		reviewIn(root);
 		edit(root, "scripts/lib/other-lib.js");
 
-		expect(staleRows(root)).toEqual([".husky/pre-commit"]);
+		expect(movedRows(root)).toEqual([".husky/pre-commit"]);
 	});
 
 	it("hashes the shell lib the stack sources from the repo root", () => {
@@ -328,7 +328,7 @@ describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
 			"gate() { exit 0; }\n",
 		);
 
-		expect(staleRows(root)).toEqual([".husky/pre-commit"]);
+		expect(movedRows(root)).toEqual([".husky/pre-commit"]);
 	});
 
 	it("leaves out a .sh gate the stack runs by bash, as it does a node gate (#4730)", () => {
@@ -341,17 +341,17 @@ describe("a gate stack's digest stops at the gates it runs (#4456)", () => {
 		reviewIn(root);
 		fs.writeFileSync(path.join(root, "scripts", "check-margin.sh"), "exit 1\n");
 
-		expect(staleRows(root)).toEqual([]);
+		expect(movedRows(root)).toEqual([]);
 	});
 
 	it("hashes a file its own header names, but not that file's libraries", () => {
 		const root = stack(declared);
 		reviewIn(root);
 		edit(root, "scripts/lib/revert-dep.js");
-		expect(staleRows(root)).toEqual([]);
+		expect(movedRows(root)).toEqual([]);
 
 		edit(root, "scripts/lib/revert.js");
-		expect(staleRows(root)).toEqual([".husky/pre-commit"]);
+		expect(movedRows(root)).toEqual([".husky/pre-commit"]);
 	});
 });
 
