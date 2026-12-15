@@ -63,8 +63,8 @@ import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
-  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id> | --reverses <id>] [--no-build "<why>" | --build-ticket <n>]
-  node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]`;
 
 const FLAGS = {
@@ -105,7 +105,7 @@ function parseNewKeys(raw: string[], faults: string[]) {
 }
 
 interface Retire {
-	id: string;
+	ids: string[];
 	as: "superseded" | "reversed";
 }
 
@@ -113,10 +113,12 @@ function retireOf(flags: Flags, faults: string[]): Retire | null {
 	const sup = text(flags, "--supersedes");
 	const rev = text(flags, "--reverses");
 	if (sup && rev) faults.push("give --supersedes or --reverses, not both");
-	const id = sup || rev;
-	if (!id) return null;
-	if (!ID.test(id)) faults.push(`${id} is not an entry id ${ID_FORM}`);
-	return { id, as: sup ? "superseded" : "reversed" };
+	const list = sup || rev;
+	if (!list) return null;
+	const ids = [...new Set(list.split(",").map((id) => id.trim()))];
+	for (const id of ids)
+		if (!ID.test(id)) faults.push(`${id} is not an entry id ${ID_FORM}`);
+	return { ids, as: sup ? "superseded" : "reversed" };
 }
 
 interface Built {
@@ -406,8 +408,11 @@ function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
 	if (ticket && parseIssueNumber(ticket) === null)
 		faults.push(`--build-ticket ${ticket} is not an issue number`);
 	if (noBuild && retire) {
-		const old = byId(parseRegister(texts.register, texts.keys), retire.id);
-		const governs = [...(old?.governs ?? []), ...flagList(flags, "--governs")];
+		const reg = parseRegister(texts.register, texts.keys);
+		const governs = [
+			...retire.ids.flatMap((id) => byId(reg, id)?.governs ?? []),
+			...flagList(flags, "--governs"),
+		];
 		if (governs.length > 0)
 			faults.push(
 				`--no-build applies only where the entries govern no paths; these govern ${governs.join(", ")}, so a build ticket is filed`,
