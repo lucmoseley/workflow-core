@@ -622,6 +622,21 @@ describe("root-file edges (#7479)", () => {
 		).toEqual([]);
 	});
 
+	it("reads a constant's root-relative path where it is declared: a *_REL literal or literal join, or any constant holding a slashed path (#7883)", () => {
+		expect(
+			targets(
+				"scripts/lib/x.mts",
+				'export const REGISTER_REL = ".claude/rulings/register.jsonl";\nconst NEEDLES_REL = path.join("scripts", "needles.json");\nconst TMP_REL = path.posix.join(".claude", "tmp");\nconst HOLD_REL = DIR + "/hold.txt";\nconst ANCHORS = "docs/anchors.json";\nconst BARE = "x.json";\nconst FORM = "R<ticket>-<k> or R<n>";\nconst lower = "docs/y.md";\nconst UP_REL = "../up.json";\n',
+				"root-file",
+			),
+		).toEqual([
+			".claude/rulings/register.jsonl",
+			".claude/tmp",
+			"docs/anchors.json",
+			"scripts/needles.json",
+		]);
+	});
+
 	it("takes any root-named identifier for the tree's root, over-reaching rather than missing a read", () => {
 		expect(
 			targets(
