@@ -9,7 +9,7 @@ const {
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
 	RATE_WINDOW_DAYS,
-	citesOtherFounderRound,
+	hasLongerWaitRound,
 	isEventReading,
 	parseCounts,
 	project,
@@ -619,7 +619,7 @@ function planCount(rc, g, iss, { counts, basis }) {
 	const shown = oneLine(g.reading);
 	const stall = p.verdict === "unreachable" ? countStall(p, shown) : null;
 	if (stall === null) return "unjudged";
-	if (stall.projected && citesOtherFounderRound(basis, rc.repo)) return "fresh";
+	if (stall.projected && hasLongerWaitRound(basis, rc.repo)) return "fresh";
 	add(rc, {
 		n: g.number,
 		cls: "C1",

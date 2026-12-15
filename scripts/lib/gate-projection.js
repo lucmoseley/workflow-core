@@ -272,6 +272,10 @@ const reachableFloor = (a, ratePerDay) =>
 
 const BOUND_ROUND = { issue: 5687, round: 1 };
 const ROUND_AFTER_CITATION_RE = /^\s+Q(\d+)\b/;
+const LONGER_WAIT_FORM = "longer wait set by #<n> Q<k>";
+const LONGER_WAIT_SET_RE = /\blonger\s+wait\s+set\s+(?:by|in|at)\s/gi;
+const NEGATED_RE = /\bno$/i;
+const QUALIFIER_ONLY_RE = /^\s*\(?[^\s#(]*$/;
 const PASS_CLAUSE_RE = /\bpass\s*=([^;]*)/i;
 const STATED_TIME_RES = [
 	/\((?:about\s+)?(\d+(?:\.\d+)?)\s+(days?|weeks?)\s+at\b/gi,
@@ -295,14 +299,26 @@ function isBoundRepoRef(qualifier, gateRepo) {
 	return !named.includes("/") || isUpstreamRepo(named);
 }
 
+/** @param {string} prefix */
+function namesLongerWaitBefore(prefix) {
+	const last = [...prefix.matchAll(LONGER_WAIT_SET_RE)].at(-1);
+	if (last === undefined) return false;
+	const at = last.index ?? 0;
+	return (
+		!NEGATED_RE.test(prefix.slice(0, at).trimEnd()) &&
+		QUALIFIER_ONLY_RE.test(prefix.slice(at + last[0].length))
+	);
+}
+
 /**
  * @param {string} basis
  * @param {string} gateRepo
  */
-const citesOtherFounderRound = (basis, gateRepo) =>
+const hasLongerWaitRound = (basis, gateRepo) =>
 	parseCitations(basis).some((c) => {
 		const m = ROUND_AFTER_CITATION_RE.exec(basis.slice(c.end));
-		if (m === null) return false;
+		if (m === null || !namesLongerWaitBefore(basis.slice(0, c.index)))
+			return false;
 		const round = Number(requiredGroup(m, 1, ROUND_AFTER_CITATION_RE));
 		return (
 			!isBoundRepoRef(c.qualifier, gateRepo) ||
@@ -340,7 +356,7 @@ function parseStatedDays(basis) {
 function judgeBound(rows, counts, { basis, repo, now }) {
 	/** @type {BoundVerdict} */
 	const pass = { verdict: "pass" };
-	if (counts.length === 0 || citesOtherFounderRound(basis, repo)) return pass;
+	if (counts.length === 0 || hasLongerWaitRound(basis, repo)) return pass;
 	const p = project(rows, counts, now);
 	if (p.verdict === "met" || p.verdict === "event") return pass;
 	if (p.verdict !== "no-history" && p.spanDays >= MIN_REFUSE_DAYS)
@@ -355,9 +371,10 @@ function judgeBound(rows, counts, { basis, repo, now }) {
 module.exports = {
 	UNKNOWN_GATE_REPO,
 	BOUND_DAYS,
+	LONGER_WAIT_FORM,
 	MIN_REFUSE_DAYS,
 	RATE_WINDOW_DAYS,
-	citesOtherFounderRound,
+	hasLongerWaitRound,
 	isEventReading,
 	judgeBound,
 	project,

@@ -1457,7 +1457,7 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 		);
 	});
 
-	it("refuses a date more than a week out, unless the basis cites another founder round", () => {
+	it("refuses a date more than a week out, unless the basis cites the founder round that set the longer wait (#8040)", () => {
 		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
 		const late = `${Waived}\n\n${gated(" — runs by: 2026-12-23")}\n${Basis}`;
 		const [f] = wordedBasisFaults(late).filter((x) => x.kind === "waiver-late");
@@ -1466,9 +1466,12 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 		});
 		expect(
 			kinds(
-				late.replace("(#5687 Q1)", "(#5687 Q1); longer wait set in #7938 Q2"),
+				late.replace("(#5687 Q1)", "(#5687 Q1); longer wait set by #7938 Q2"),
 			),
 		).toEqual([]);
+		expect(
+			kinds(late.replace("(#5687 Q1)", "(#5687 Q1); one row is #7938 Q2's")),
+		).toEqual(["waiver-late"]);
 		expect(
 			kinds(`${Waived}\n\n${gated(" — runs by: 2026-12-22")}\n${Basis}`),
 		).toEqual([]);
