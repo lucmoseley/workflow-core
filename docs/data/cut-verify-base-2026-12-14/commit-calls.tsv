@@ -6374,7 +6374,7 @@ t0	wall_s	kind	outcome	pure	repo	ticket_kind	ticket	pin	fg_bg	merged	session	too
 2026-11-26T00:41:53.496Z	40.8	land	pushed	chained	health-and-fitness	implement	264	3.2.2	fg	?	265de98f-5090-444a-b6d8-bcf7add2473c	toolu_01EcP8vNLGCja2ZAZsQ9hjan	2
 2026-11-26T00:45:44.829Z	35.3	cp_commit	committed	chained	workflow-core	implement	5760	src	fg	0	7a79c015-302b-42c0-9772-efb6b388ddd3	toolu_018Vi5w2A9JpQ35XpEoYu7Cu	1
 2026-11-26T00:46:25.634Z	17.4	land	pushed	chained	workflow-core	implement	5760	src	fg	?	7a79c015-302b-42c0-9772-efb6b388ddd3	toolu_011cNCofk2j75LX9mr5knyMg	1
-2026-11-26T05:36:54.320Z	237.4	cp_commit	committed	chained	workflow-core	implement	5761	src	fg	0	9c2afe88-550b-4d24-824b-7b1818212cd1	toolu_01G9d8qYRcrTPrZKfVVtTrPQ	None
+2026-11-26T05:36:54.320Z	237.4	cp_commit	committed	chained	workflow-core	implement	5761	src	fg	0	9c2afe88-550b-4d24-824b-7b1818212cd1	toolu_01G9d8qYRcrTPrZKfVVtTrPQ	
 2026-11-26T05:37:38.999Z	371.1	cp_commit	committed	chained	workflow-core	implement	5698	src	fg	0	e3d8c1ec-3b15-4d30-8d24-3dacdf754ca2	toolu_01XpZYgdTsJbs1Kc5PL2mvWo	6
 2026-11-26T05:37:56.845Z	68.3	gc_commit	unknown	chained	mantahostels	implement	3924	src	fg	0	f0f3ef4d-1dcd-46af-a375-fbc2a16f5e81	toolu_015vVt3MNy4U3rnro3iyHkiC	6
 2026-11-26T05:39:10.490Z	65.3	cp_commit	committed	pure	mantahostels	implement	3924	3.2.2	fg	0	f0f3ef4d-1dcd-46af-a375-fbc2a16f5e81	toolu_01AF9z4JrAsiBat2vtxURCtT	6
@@ -12020,30 +12020,30 @@ t0	wall_s	kind	outcome	pure	repo	ticket_kind	ticket	pin	fg_bg	merged	session	too
 2026-11-30T21:21:52.342Z	21.2	cp_commit	committed	chained	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_01BhKuvBCYNenqTyL8xWaKKD	6
 2026-11-30T21:22:11.520Z	72.1	cp_commit	committed	chained	workflow-core	implement	6106	src	fg	0	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01PosRmHgJFi5oahneX86aBT	6
 2026-11-30T21:23:39.713Z	34.9	cp_commit	committed	chained	workflow-core	implement	6106	src	fg	0	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01WcKJA5GLpHpu7B5tJFfHqZ	6
-2026-11-30T21:27:43.214Z	8.9	gc_commit	unknown	chained	design-vault	implement	749	src	fg	0	b279ab16-7644-4d5d-9356-c7c36caa81b3	toolu_01YNZUi8GtavVzzi7vRhQ8mZ	None
-2026-11-30T21:29:02.495Z	11.5	land	refused:conflict	pure	workflow-core	implement	6106	src	fg	?	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01Wszrpyu7BdMvSSu6S8Ywo1	None
-2026-11-30T21:30:23.263Z	37.6	gc_commit	unknown	chained	design-vault	implement	749	4.0.1	fg	0	b279ab16-7644-4d5d-9356-c7c36caa81b3	toolu_01SxZFBCFsdbgD5ghWWxoURR	None
-2026-11-30T21:30:23.263Z	37.6	land	pushed	chained	design-vault	implement	749	4.0.1	fg	0	b279ab16-7644-4d5d-9356-c7c36caa81b3	toolu_01SxZFBCFsdbgD5ghWWxoURR	None
-2026-11-30T21:31:15.777Z	6.4	cp_commit	unknown	pure	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_01Q8bLEJ7QDSX1oSgetmQtDj	None
-2026-11-30T21:31:28.525Z	5.9	cp_check	unknown	pure	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_018DaXgx79rbSSV4fS7JwEW3	None
-2026-11-30T21:31:55.584Z	6.1	cp_check	unknown	chained	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_012i32k4FgwzwwDJuxvZR7rB	None
-2026-11-30T21:32:07.373Z	39.5	cp_commit	committed	chained	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_01WxTgea1cUQJynTYcnkHVHy	None
-2026-11-30T21:33:29.209Z	23.6	land	refused:push	chained	design-vault	implement	752	4.0.1	fg	?	0d4efb03-49de-4803-b129-d29a7decc934	toolu_01FzJo2uQqgTD2TgG84UF4J2	None
-2026-11-30T21:33:55.344Z	7.0	land	pushed	pure	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_012iX23bLm3ppQqGXYUuHPC6	None
-2026-11-30T21:35:49.243Z	11.6	gc_merge	refused:pre-commit	chained	workflow-core	implement	6106	src	fg	0	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_016mvtFxMpNCpEg5BT5uu2hQ	None
-2026-11-30T21:36:04.453Z	86.3	gc_merge	unknown	chained	workflow-core	implement	6106	src	fg	0	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01Cdt9J1zaQC9vmYjaitngtQ	None
-2026-11-30T21:38:01.162Z	60.1	cp_commit	committed	chained	workflow-core	implement	6106	src	fg	0	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01NYNnpNjdQ56qA37ZQn71rh	None
-2026-11-30T21:38:01.162Z	60.1	land	pushed	chained	workflow-core	implement	6106	src	fg	?	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01NYNnpNjdQ56qA37ZQn71rh	None
-2026-11-30T21:39:03.975Z	8.7	land	noop	pure	workflow-core	implement	6106	src	fg	?	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_016prCbfSLqyNhmcMqjZAFKu	None
-2026-11-30T21:39:23.272Z	67.4	cp_commit	committed	chained	workflow-core	implement	6094	src	fg	0	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01AdiWE3ptRhyhv1VQ4hGuKz	None
-2026-11-30T21:41:44.628Z	44.0	cp_commit	committed	chained	workflow-core	implement	6094	src	fg	0	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01Un5n7DZXvYDeWjvpbK4fNU	None
-2026-11-30T21:42:36.705Z	28.1	land	refused:merge	chained	workflow-core	implement	6094	src	fg	?	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01H957H6KJ821MmXmVbAyH1b	None
-2026-11-30T21:43:25.569Z	71.2	gc_merge	committed	chained	workflow-core	implement	6094	src	fg	0	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01ST4AMm4XK5bweotkC72XqJ	None
-2026-11-30T21:44:40.759Z	249.0	land	pushed	chained	workflow-core	implement	6094	src	fg	0	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01PdfNqHg6nKKC2MSCV2dUrd	None
-2026-12-01T00:35:04.960Z	5.3	gc_commit	refused:pre-commit	pure	workflow-core	main		src	fg	0	a0f2a6a1-572b-4523-84e6-a2605534a401	toolu_01REhkDSjA8zu8oYESwPeMfm	None
-2026-12-01T00:35:15.757Z	16.7	cp_check	refused:other	pure	workflow-core	main		src	fg	0	a0f2a6a1-572b-4523-84e6-a2605534a401	toolu_01TRSWfK2NrVCUJUXkHnYxX6	None
-2026-12-01T00:35:47.900Z	54.4	cp_commit	unknown	pure	workflow-core	main		src	fg	0	a0f2a6a1-572b-4523-84e6-a2605534a401	toolu_01R4HrLg6mSdpUZDnLYMyo2q	None
-2026-12-01T00:36:45.162Z	25.9	land	pushed	chained	workflow-core	main		src	fg	?	a0f2a6a1-572b-4523-84e6-a2605534a401	toolu_016xdnCnQUcNvcQTeyyjdAac	None
+2026-11-30T21:27:43.214Z	8.9	gc_commit	unknown	chained	design-vault	implement	749	src	fg	0	b279ab16-7644-4d5d-9356-c7c36caa81b3	toolu_01YNZUi8GtavVzzi7vRhQ8mZ	
+2026-11-30T21:29:02.495Z	11.5	land	refused:conflict	pure	workflow-core	implement	6106	src	fg	?	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01Wszrpyu7BdMvSSu6S8Ywo1	
+2026-11-30T21:30:23.263Z	37.6	gc_commit	unknown	chained	design-vault	implement	749	4.0.1	fg	0	b279ab16-7644-4d5d-9356-c7c36caa81b3	toolu_01SxZFBCFsdbgD5ghWWxoURR	
+2026-11-30T21:30:23.263Z	37.6	land	pushed	chained	design-vault	implement	749	4.0.1	fg	0	b279ab16-7644-4d5d-9356-c7c36caa81b3	toolu_01SxZFBCFsdbgD5ghWWxoURR	
+2026-11-30T21:31:15.777Z	6.4	cp_commit	unknown	pure	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_01Q8bLEJ7QDSX1oSgetmQtDj	
+2026-11-30T21:31:28.525Z	5.9	cp_check	unknown	pure	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_018DaXgx79rbSSV4fS7JwEW3	
+2026-11-30T21:31:55.584Z	6.1	cp_check	unknown	chained	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_012i32k4FgwzwwDJuxvZR7rB	
+2026-11-30T21:32:07.373Z	39.5	cp_commit	committed	chained	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_01WxTgea1cUQJynTYcnkHVHy	
+2026-11-30T21:33:29.209Z	23.6	land	refused:push	chained	design-vault	implement	752	4.0.1	fg	?	0d4efb03-49de-4803-b129-d29a7decc934	toolu_01FzJo2uQqgTD2TgG84UF4J2	
+2026-11-30T21:33:55.344Z	7.0	land	pushed	pure	design-vault	implement	752	4.0.1	fg	0	0d4efb03-49de-4803-b129-d29a7decc934	toolu_012iX23bLm3ppQqGXYUuHPC6	
+2026-11-30T21:35:49.243Z	11.6	gc_merge	refused:pre-commit	chained	workflow-core	implement	6106	src	fg	0	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_016mvtFxMpNCpEg5BT5uu2hQ	
+2026-11-30T21:36:04.453Z	86.3	gc_merge	unknown	chained	workflow-core	implement	6106	src	fg	0	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01Cdt9J1zaQC9vmYjaitngtQ	
+2026-11-30T21:38:01.162Z	60.1	cp_commit	committed	chained	workflow-core	implement	6106	src	fg	0	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01NYNnpNjdQ56qA37ZQn71rh	
+2026-11-30T21:38:01.162Z	60.1	land	pushed	chained	workflow-core	implement	6106	src	fg	?	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_01NYNnpNjdQ56qA37ZQn71rh	
+2026-11-30T21:39:03.975Z	8.7	land	noop	pure	workflow-core	implement	6106	src	fg	?	8a9fc1cc-982c-4879-871e-5456663b06b4	toolu_016prCbfSLqyNhmcMqjZAFKu	
+2026-11-30T21:39:23.272Z	67.4	cp_commit	committed	chained	workflow-core	implement	6094	src	fg	0	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01AdiWE3ptRhyhv1VQ4hGuKz	
+2026-11-30T21:41:44.628Z	44.0	cp_commit	committed	chained	workflow-core	implement	6094	src	fg	0	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01Un5n7DZXvYDeWjvpbK4fNU	
+2026-11-30T21:42:36.705Z	28.1	land	refused:merge	chained	workflow-core	implement	6094	src	fg	?	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01H957H6KJ821MmXmVbAyH1b	
+2026-11-30T21:43:25.569Z	71.2	gc_merge	committed	chained	workflow-core	implement	6094	src	fg	0	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01ST4AMm4XK5bweotkC72XqJ	
+2026-11-30T21:44:40.759Z	249.0	land	pushed	chained	workflow-core	implement	6094	src	fg	0	bf571bb2-2cc6-47ca-9ec7-c68e8751adf1	toolu_01PdfNqHg6nKKC2MSCV2dUrd	
+2026-12-01T00:35:04.960Z	5.3	gc_commit	refused:pre-commit	pure	workflow-core	main		src	fg	0	a0f2a6a1-572b-4523-84e6-a2605534a401	toolu_01REhkDSjA8zu8oYESwPeMfm	
+2026-12-01T00:35:15.757Z	16.7	cp_check	refused:other	pure	workflow-core	main		src	fg	0	a0f2a6a1-572b-4523-84e6-a2605534a401	toolu_01TRSWfK2NrVCUJUXkHnYxX6	
+2026-12-01T00:35:47.900Z	54.4	cp_commit	unknown	pure	workflow-core	main		src	fg	0	a0f2a6a1-572b-4523-84e6-a2605534a401	toolu_01R4HrLg6mSdpUZDnLYMyo2q	
+2026-12-01T00:36:45.162Z	25.9	land	pushed	chained	workflow-core	main		src	fg	?	a0f2a6a1-572b-4523-84e6-a2605534a401	toolu_016xdnCnQUcNvcQTeyyjdAac	
 2026-12-01T00:49:52.477Z	33.2	cp_commit	refused:pre-commit	chained	workflow-core	implement	6105	src	fg	0	4af84462-6515-4137-a74a-ca1859a72a9f	toolu_011gETKvsJnVa3dxU9sL7m8b	6
 2026-12-01T00:50:37.749Z	47.7	cp_commit	refused:pre-commit	pure	workflow-core	implement	6105	src	fg	0	4af84462-6515-4137-a74a-ca1859a72a9f	toolu_019irPhuyxi4XHvBigjoLpXG	6
 2026-12-01T00:52:28.441Z	19.4	cp_commit	refused:pre-commit	chained	workflow-core	implement	6105	src	fg	0	4af84462-6515-4137-a74a-ca1859a72a9f	toolu_01D71Gy1wjDKZnwPpAX6ArRW	6
@@ -18989,7 +18989,7 @@ t0	wall_s	kind	outcome	pure	repo	ticket_kind	ticket	pin	fg_bg	merged	session	too
 2026-12-04T22:45:27.862Z	7.2	cp_commit	refused:pre-commit	chained	workflow-core	implement	6854	src	fg	0	d5d66774-6617-44b1-b326-519a4b13d5f0	toolu_01L7YVmbsPHQW66HMn1QZ6A2	2
 2026-12-04T22:45:39.808Z	44.6	cp_commit	committed	chained	workflow-core	implement	6854	src	fg	0	d5d66774-6617-44b1-b326-519a4b13d5f0	toolu_01EMQX5U5vZHXL5muwFL5sqS	2
 2026-12-04T22:45:39.808Z	44.6	land	pushed	chained	workflow-core	implement	6854	src	fg	0	d5d66774-6617-44b1-b326-519a4b13d5f0	toolu_01EMQX5U5vZHXL5muwFL5sqS	2
-2026-12-05T21:02:49.786Z	90.8	gc_merge	committed	chained	workflow-core	implement	6828	src	fg	0	0c5ce33e-ca0a-4c41-afdc-2f7a042e35a6	toolu_01GxF4vZVn1gxTYY2j8Pzp8r	None
+2026-12-05T21:02:49.786Z	90.8	gc_merge	committed	chained	workflow-core	implement	6828	src	fg	0	0c5ce33e-ca0a-4c41-afdc-2f7a042e35a6	toolu_01GxF4vZVn1gxTYY2j8Pzp8r	
 2026-12-05T21:04:27.071Z	86.1	gc_commit	committed	pure	workflow-core	implement	6827	src	fg	0	9f4a8a9e-a17a-4eba-9752-1fc508e19913	toolu_01MQBKv5rRXbPkX88nCPzpUx	3
 2026-12-05T21:04:27.500Z	22.2	land	pushed	chained	workflow-core	implement	6828	src	fg	0	0c5ce33e-ca0a-4c41-afdc-2f7a042e35a6	toolu_0111zV9HLoxc92JNXZEFWHiN	3
 2026-12-05T21:05:55.044Z	9.7	land	pushed	pure	workflow-core	implement	6827	src	fg	0	9f4a8a9e-a17a-4eba-9752-1fc508e19913	toolu_01Euhkq8z78KeuQFbeqrpi4d	6
@@ -20495,9 +20495,9 @@ t0	wall_s	kind	outcome	pure	repo	ticket_kind	ticket	pin	fg_bg	merged	session	too
 2026-12-06T15:18:13.904Z	8.4	land	pushed	pure	workflow-core	main		src	fg	0	320bdcfb-c39c-4025-b536-4f898e2710e6	toolu_01QbRe7GwwpXHdUbL3ynSrbT	1
 2026-12-06T16:00:18.229Z	82.5	gc_merge	committed	chained	workflow-core	main		src	fg	0	320bdcfb-c39c-4025-b536-4f898e2710e6	toolu_01GmeGDZsKVF5fJxcXM4zXWM	1
 2026-12-06T16:01:46.747Z	92.6	land	unknown	pure	workflow-core	main		src	fg	?	320bdcfb-c39c-4025-b536-4f898e2710e6	toolu_01YCHuwjhPf5T1w1izXpPRKF	1
-2026-12-06T20:13:00.223Z	8.9	gc_commit	refused:pre-commit	pure	workflow-core	implement	7141	src	fg	0	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_01LS7igVPx4gvKrvuxhscWwU	None
-2026-12-06T20:13:33.770Z	83.2	gc_commit	unknown	pure	workflow-core	implement	7141	src	fg	0	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_01X5dnuCtz6Uy6n7p5kShpmA	None
-2026-12-06T20:15:51.915Z	25.0	cp_commit	committed	pure	workflow-core	implement	7141	src	fg	0	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_01GvpGdDTpBK4ibz9S3eBqcS	None
+2026-12-06T20:13:00.223Z	8.9	gc_commit	refused:pre-commit	pure	workflow-core	implement	7141	src	fg	0	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_01LS7igVPx4gvKrvuxhscWwU	
+2026-12-06T20:13:33.770Z	83.2	gc_commit	unknown	pure	workflow-core	implement	7141	src	fg	0	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_01X5dnuCtz6Uy6n7p5kShpmA	
+2026-12-06T20:15:51.915Z	25.0	cp_commit	committed	pure	workflow-core	implement	7141	src	fg	0	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_01GvpGdDTpBK4ibz9S3eBqcS	
 2026-12-06T20:38:04.859Z	5.0	land	refused:conflict	pure	workflow-core	implement	7141	src	fg	?	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_01Q9mSrjkiuZ7aDKqDDQnrpB	1
 2026-12-06T20:38:56.294Z	10.5	gc_merge	refused:pre-commit	pure	workflow-core	implement	7141	src	fg	0	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_019DTecEge6eeWuhc2pCzvtb	1
 2026-12-06T20:39:09.399Z	89.6	gc_merge	unknown	chained	workflow-core	implement	7141	src	fg	0	4fa04216-ab7a-42bd-ac56-fd8ac9bd315a	toolu_01Cu3ZfzAr427YCrjuF6h3RG	1
@@ -28750,7 +28750,7 @@ t0	wall_s	kind	outcome	pure	repo	ticket_kind	ticket	pin	fg_bg	merged	session	too
 2026-12-14T09:51:58.578Z	186.3	land	refused:precheck	chained	health-and-fitness	implement	1093	4.6.0	fg	?	23d0c01e-90c1-4e74-af31-d20206e95169	toolu_01AtjC1QRYAbHSBfw9VqHWAo	8
 2026-12-14T09:55:09.418Z	455.6	cp_commit	refused:unattributed	chained	health-and-fitness	implement	1093	4.6.0	fg	0	23d0c01e-90c1-4e74-af31-d20206e95169	toolu_018UzPuiNZdV7QmazHLmAfoc	8
 2026-12-14T09:55:09.418Z	455.6	land	refused:precheck	chained	health-and-fitness	implement	1093	4.6.0	fg	1	23d0c01e-90c1-4e74-af31-d20206e95169	toolu_018UzPuiNZdV7QmazHLmAfoc	8
-2026-12-14T10:05:10.026Z	756.0	cp_commit	background	chained	health-and-fitness	implement	1093	4.6.0	fg	0	23d0c01e-90c1-4e74-af31-d20206e95169	toolu_01MUGjLmsf5rCmL8soqW8p6b	None
+2026-12-14T10:05:10.026Z	756.0	cp_commit	background	chained	health-and-fitness	implement	1093	4.6.0	fg	0	23d0c01e-90c1-4e74-af31-d20206e95169	toolu_01MUGjLmsf5rCmL8soqW8p6b	
 2026-12-14T10:28:35.077Z	70.7	cp_commit	background	pure	health-and-fitness	implement	1093	4.6.0	bg	0	23d0c01e-90c1-4e74-af31-d20206e95169	toolu_01QuuAE6q4ASbPcc6YdpY6A1	7
 2026-12-14T10:30:01.341Z	81.3	cp_commit	background	pure	health-and-fitness	implement	1093	4.6.0	bg	0	23d0c01e-90c1-4e74-af31-d20206e95169	toolu_01EH7ZXbcaUbuEbcEKAjHMTT	7
 2026-12-14T10:31:22.865Z	88.5	cp_commit	unknown	chained	health-and-fitness	implement	1086	4.6.0	fg	0	963fe4b1-aa15-4136-abf4-897ad15202fd	toolu_01UzHaML4QoZGE2AJyqjsXrS	7

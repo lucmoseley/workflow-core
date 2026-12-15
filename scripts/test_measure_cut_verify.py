@@ -1,10 +1,19 @@
 import io
 import json
 import math
+from datetime import UTC, datetime
 
 import measure_cut_verify as m
+from window_arg import window_between
 
-WT_PROJ = "-home-lucmo-workflow-core--claude-worktrees-implement-123-abcdef"
+
+def days(a, b):
+    return window_between(
+        datetime(2026, 12, a, tzinfo=UTC), datetime(2026, 12, b, tzinfo=UTC)
+    )
+
+
+WT_PROJ = m.HOME_SLUG + "workflow-core--claude-worktrees-implement-123-abcdef"
 
 
 def bash_use(ts, tid, cmd):
@@ -53,6 +62,8 @@ def test_a_range_run_refusal_is_its_own_land_outcome():
     txt = "STALE-PROSE scripts/x.js\nland: the range run refused; nothing was pushed, the merge commit stays"
     assert m.call_outcome("land", txt, False, True) == "refused:range"
     assert m.call_class("land", "refused:range", "?") == "land_ref_range"
+    assert m.call_class("land", "refused:push", "?") == "land_other"
+    assert m.call_class("land", "unknown", "?") == "land_other"
 
 
 def test_calls_reads_commit_and_land_rows_from_a_worktree_transcript(tmp_path):
@@ -90,9 +101,9 @@ def test_calls_reads_commit_and_land_rows_from_a_worktree_transcript(tmp_path):
 def test_rows_reshaped_gain_working_sessions_within_the_gap(tmp_path):
     conc = tmp_path / "concurrency.jsonl"
     conc.write_text(
-        json.dumps({"at": "2026-12-20T09:59:00.000Z", "working": 4})
+        json.dumps({"at": "2026-12-10T09:59:00.000Z", "working": 4})
         + "\n"
-        + json.dumps({"at": "2026-12-20T11:00:00.000Z", "working": 6})
+        + json.dumps({"at": "2026-12-10T10:20:00.000Z", "working": None})
         + "\n"
     )
     rows = tmp_path / "in.tsv"
@@ -111,9 +122,9 @@ def test_rows_reshaped_gain_working_sessions_within_the_gap(tmp_path):
         "t",
     ]
     rows.write_text(
-        "\t".join(["2026-12-20T10:00:00.000Z"] + base)
+        "\t".join(["2026-12-10T10:00:00.000Z"] + base)
         + "\n"
-        + "\t".join(["2026-12-20T10:30:00.000Z"] + base[:-1] + ["u"])
+        + "\t".join(["2026-12-10T10:30:00.000Z"] + base[:-1] + ["u"])
         + "\n"
     )
     out = tmp_path / "out.tsv"
@@ -123,9 +134,9 @@ def test_rows_reshaped_gain_working_sessions_within_the_gap(tmp_path):
             "--rows",
             str(rows),
             "--since",
-            "2026-12-20",
+            "2026-12-10",
             "--until",
-            "2026-12-21",
+            "2026-12-11",
             "--out",
             str(out),
             "--concurrency",
@@ -207,12 +218,16 @@ def ticket_rows(day, n, commit_wall):
 def test_compare_8099_passes_a_fall_past_the_pass_line_and_holds_a_short_window():
     base = ticket_rows(7, 60, 75)
     out = io.StringIO()
-    m.compare_8099(base, ticket_rows(20, 60, 15), 200, out)
-    assert "(exclusive): 60 tickets" in out.getvalue()
+    m.compare_8099(
+        base, ticket_rows(20, 60, 15), window=days(20, 27), resamples=200, out=out
+    )
+    assert "to 2026-12-14T00:00:00.000Z: 60 tickets" in out.getvalue()
     assert "fall 60 s" in out.getvalue()
     assert out.getvalue().rstrip().endswith("verdict: PASS")
     out = io.StringIO()
-    m.compare_8099(base, ticket_rows(20, 10, 15), 200, out)
+    m.compare_8099(
+        base, ticket_rows(20, 60, 15), window=days(20, 26), resamples=200, out=out
+    )
     assert "verdict: none yet" in out.getvalue()
 
 
@@ -228,10 +243,23 @@ def test_compare_8098_fails_a_rate_held_at_base():
 
     base = [win("2026-W48", i, i % 2) for i in range(400)]
     out = io.StringIO()
-    m.compare_8098(base, [win("2026-W52", i, i % 2) for i in range(300)], out)
+    m.compare_8098(
+        base,
+        [win("2026-W52", i, i % 2) for i in range(300)],
+        window=days(11, 22),
+        out=out,
+    )
     assert out.getvalue().rstrip().endswith("verdict: FAIL")
     out = io.StringIO()
     m.compare_8098(
-        base, [win("2026-W52", i, int(i % 20 == 0)) for i in range(300)], out
+        base,
+        [win("2026-W52", i, int(i % 20 == 0)) for i in range(300)],
+        window=days(11, 22),
+        out=out,
     )
     assert out.getvalue().rstrip().endswith("verdict: PASS")
+
+
+def test_an_unreadable_transcript_gives_no_rows(tmp_path):
+    missing = tmp_path / "projects" / WT_PROJ / "gone.jsonl"
+    assert list(m.file_calls(str(missing), set())) == []

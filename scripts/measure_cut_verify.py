@@ -17,7 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import claim_to_close as c2c
 import transcript_corpus as tc
+from project_slug import project_slug
 from fail_open import expected, fail_open
+from window_arg import parse_instant, parse_window
 from shell_words import commands
 
 REPOS = ("workflow-core", "design-vault", "mantahostels", "health-and-fitness")
@@ -37,18 +39,23 @@ CALL_FIELDS = (
     "tool_use_id",
     "working_sessions",
 )
+HOME_SLUG = project_slug(os.path.expanduser("~")) + "-"
 WALL_CAP_S = 600.0  # measured, #8100: the harness's foreground Bash cap
 WORKING_GAP_S = (
     900  # guess, #8103: concurrency.jsonl rows come every 98 s (p50), 421 s (p99)
 )
-EPISODE_TOOL_CAP_S = 600  # measured, #8038: one call counts at most the Bash cap
 EPISODE_WALL_CAP_S = 1800  # guess, #8038: an episode counts at most 30 min of wall
 
-BASE_FROM, BASE_TO = (
-    "2026-12-07",
-    "2026-12-14",
+BASE = parse_window(
+    "2026-12-07", "2026-12-14", datetime.now(UTC)
 )  # measured, #8100: 7–13 Dec, the valid land base
-UNMOVED = ("commit_ok", "land_merge", "land_nomerge", "land_ref_pre")
+UNMOVED = (
+    "commit_ok",
+    "land_merge",
+    "land_nomerge",
+    "land_pushed_unk",
+    "land_ref_pre",
+)
 PASS_FALL_S = 45.0  # guess, #8100: half the low-end predicted fall
 MIN_TICKETS_8099 = 41  # measured, #8100: n for the 45 s fall
 RESAMPLES = 10000  # #8100
@@ -97,10 +104,6 @@ NOT_IN_HEAD = re.compile(
     r"[Tt]he (?:(.{1,60}?) )?fault\(s\) below are NOT in HEAD[^\n]*\n((?:[ \t]+[^\n]*\n?|\d+:[ \t]+[^\n]*\n?)*)"
 )
 COULD_NOT_TELL = re.compile(r"could not tell inherited (.{1,60}?) faults from new ones")
-
-
-def ts_of(s):
-    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
 
 
 def iso_week(t):
@@ -232,7 +235,7 @@ def repo_of_project(proj):
         (
             r
             for r in REPOS
-            if proj == "-home-lucmo-" + r or proj.startswith("-home-lucmo-" + r + "--")
+            if proj == HOME_SLUG + r or proj.startswith(HOME_SLUG + r + "--")
         ),
         None,
     )
@@ -297,7 +300,7 @@ def file_calls(path, seen):
                     txt = text_of(x.get("content"))
                     if isinstance(tur, dict):
                         txt = f"{tur.get('stdout') or ''}\n{tur.get('stderr') or ''}\n{txt}"
-                    wall = ts_of(t1) - ts_of(t0)
+                    wall = c2c.ts_of(t1) - c2c.ts_of(t0)
                     for k in ks:
                         yield {
                             "t0": t0,
@@ -322,7 +325,7 @@ def transcript_paths(seat_dirs, since):
     out = []
     for seat in seat_dirs:
         for pat in ("*.jsonl", "*/subagents/agent-*.jsonl"):
-            for p in glob.glob(os.path.join(seat, "projects", "-home-lucmo-*", pat)):
+            for p in glob.glob(os.path.join(seat, "projects", HOME_SLUG + "*", pat)):
                 proj = p.split("/projects/")[1].split("/")[0]
                 if repo_of_project(proj) is None:
                     continue
@@ -341,14 +344,14 @@ class Working:
         self.at, self.n = [], []
         try:
             fh = open(path)
-        except FileNotFoundError as error:
-            expected(error, f"{path} absent: working_sessions left blank")
+        except OSError as error:
+            fail_open(error, f"{path} unread: working_sessions left blank")
             return
         with fh:
             for line in fh:
                 try:
                     r = json.loads(line)
-                    t, n = ts_of(r["at"]), r["working"]
+                    t, n = c2c.ts_of(r["at"]), r["working"]
                 except (ValueError, KeyError, TypeError) as error:
                     expected(error, "a concurrency row with no working count")
                     continue
@@ -357,7 +360,7 @@ class Working:
 
     def at_time(self, t):
         i = bisect.bisect_right(self.at, t) - 1
-        if i < 0 or t - self.at[i] > WORKING_GAP_S:
+        if i < 0 or t - self.at[i] > WORKING_GAP_S or self.n[i] is None:
             return ""
         return str(self.n[i])
 
@@ -374,25 +377,24 @@ def read_calls(path):
     return rows
 
 
-def run_calls(args):
-    since, until = args.since, args.until
+def run_calls(args, window):
     if args.rows:
         rows = read_calls(args.rows)
     else:
         seen = set()
         rows = []
-        lo = ts_of(since + "T00:00:00Z") if len(since) == 10 else ts_of(since)
+        lo = window.since.timestamp()
         for p in transcript_paths(args.seat or list(tc.seats()), lo):
             rows.extend(file_calls(p, seen))
     working = Working(args.concurrency)
-    keep = [r for r in rows if since <= r["t0"] < until]
+    keep = [r for r in rows if window.holds(parse_instant(r["t0"]))]
     keep.sort(key=lambda r: (r["t0"], r["tool_use_id"], r["kind"]))
     with open(args.out, "w") as fh:
         fh.write("\t".join(CALL_FIELDS) + "\n")
         for r in keep:
-            r["working_sessions"] = working.at_time(ts_of(r["t0"]))
+            r["working_sessions"] = working.at_time(c2c.ts_of(r["t0"]))
             fh.write("\t".join(r[f] for f in CALL_FIELDS) + "\n")
-    print(f"{len(keep)} commit-path calls {since}..{until} -> {args.out}")
+    print(f"{len(keep)} commit-path calls {window.label} -> {args.out}")
 
 
 class WindowSession(c2c.Session):
@@ -546,7 +548,7 @@ def window_events(s, uses, a, b):
 
 
 def capped(e):
-    return min(EPISODE_TOOL_CAP_S, max(0, e["e"] - e["t"]))
+    return min(WALL_CAP_S, max(0, e["e"] - e["t"]))
 
 
 def window_rows(repo, w, ev):
@@ -627,8 +629,8 @@ def window_rows(repo, w, ev):
     return row, episodes
 
 
-def run_windows(args):
-    since, until = c2c.ts_of(args.since), c2c.ts_of(args.until)
+def run_windows(args, window):
+    since, until = window.since.timestamp(), window.until.timestamp()
     home = os.path.expanduser("~")
     tally = Counter()
     seen = set()
@@ -693,7 +695,9 @@ def call_class(kind, oc, merged):
             "refused:precheck": "land_ref_pre",
             "refused:range": "land_ref_range",
             "noop": "land_noop",
-        }.get(oc)
+            "background": None,
+            "guard-blocked": None,
+        }.get(oc, "land_other")
     return None
 
 
@@ -792,8 +796,9 @@ def figure(tot, k, classes, *, fixed=None, fallback=None):
     return s, means
 
 
-def compare_8099(base_rows, after_rows, resamples, out):
-    base_rows = [r for r in base_rows if BASE_FROM <= r["t0"][:10] < BASE_TO]
+def compare_8099(base_rows, after_rows, *, window, resamples, out):
+    base_rows = [r for r in base_rows if BASE.holds(parse_instant(r["t0"]))]
+    after_rows = [r for r in after_rows if window.holds(parse_instant(r["t0"]))]
     bt, at = tickets_of(base_rows), tickets_of(after_rows)
     nb = sum(1 for *_, landed in bt.values() if landed)
     na = sum(1 for *_, landed in at.values() if landed)
@@ -827,17 +832,17 @@ def compare_8099(base_rows, after_rows, resamples, out):
         falls.append(sb - sa)
     falls.sort()
     lower = falls[int(ALPHA * resamples)] if falls else float("nan")
-    days = window_days(r["t0"] for r in after_rows)
+    days = window_days(window)
     print(
         "#8099 content gates once at land — standardised commit-path seconds per landed workflow-core ticket",
         file=out,
     )
     print(
-        f"base {BASE_FROM}..{BASE_TO} (exclusive): {nb} tickets, S {s_base:.0f} s",
+        f"base {BASE.label}: {nb} tickets, S {s_base:.0f} s",
         file=out,
     )
     print(
-        f"after: {na} tickets over {days} days, S {s_after:.0f} s "
+        f"after: {na} tickets over {days:.1f} days, S {s_after:.0f} s "
         f"(walls adjusted {slope:+.1f} s per working session)",
         file=out,
     )
@@ -859,7 +864,7 @@ def compare_8099(base_rows, after_rows, resamples, out):
     )
     print(
         verdict(
-            lower > PASS_FALL_S,
+            lower >= PASS_FALL_S,
             na >= MIN_TICKETS_8099 and days >= MIN_DAYS,
             f"{MIN_TICKETS_8099} tickets and {MIN_DAYS} days",
         ),
@@ -871,13 +876,8 @@ def fmt(x):
     return "-" if x is None else f"{x:.1f}"
 
 
-def window_days(stamps):
-    return len(
-        {
-            datetime.fromtimestamp(ts_of(t) if isinstance(t, str) else t, UTC).date()
-            for t in stamps
-        }
-    )
+def window_days(window):
+    return (window.until - window.since).total_seconds() / 86400
 
 
 def verdict(passed, enough, floor):
@@ -891,37 +891,29 @@ def binom_cdf(k, n, p):
         return 1.0
     if p >= 1:
         return 1.0 if k >= n else 0.0
-    lp, lq = math.log(p), math.log1p(-p)
-    return min(
-        1.0,
-        sum(
-            math.exp(
-                math.lgamma(n + 1)
-                - math.lgamma(i + 1)
-                - math.lgamma(n - i + 1)
-                + i * lp
-                + (n - i) * lq
-            )
-            for i in range(k + 1)
-        ),
-    )
+    return min(1.0, sum(c2c.binom_pmf(i, n, p) for i in range(k + 1)))
 
 
 def margin_p(k1, t1, k2, t2):
     return binom_cdf(k2, k1 + k2, MARGIN * t2 / (t1 + MARGIN * t2))
 
 
-def compare_8098(base_rows, after_rows, out):
+def compare_8098(base_rows, after_rows, *, window, out):
     base = [
         w for w in base_rows if w["repo"] == "workflow-core" and w["week"] in BASE_WEEKS
     ]
-    after = [w for w in after_rows if w["repo"] == "workflow-core"]
+    after = [
+        w
+        for w in after_rows
+        if w["repo"] == "workflow-core"
+        and window.holds(datetime.fromtimestamp(w["claim"], UTC))
+    ]
     if not base or not after:
         sys.exit("compare 8098: both files must hold a workflow-core window")
     t1, k1 = len(base), sum(w["sp_episodes"] for w in base)
     t2, k2 = len(after), sum(w["sp_episodes"] for w in after)
     p = margin_p(k1, t1, k2, t2)
-    days = window_days(w["claim"] for w in after)
+    days = window_days(window)
     print(
         "#8098 STALE-PROSE on a guard's own change — still-refused episodes per workflow-core ticket",
         file=out,
@@ -931,7 +923,7 @@ def compare_8098(base_rows, after_rows, out):
         file=out,
     )
     print(
-        f"after: {k2} episodes over {t2} tickets over {days} days, rate {k2 / t2:.3f} ({k2 / t2 / (k1 / t1):.2f} × base)",
+        f"after: {k2} episodes over {t2} tickets over {days:.1f} days, rate {k2 / t2:.3f} ({k2 / t2 / (k1 / t1):.2f} × base)",
         file=out,
     )
     print(
@@ -948,18 +940,22 @@ def compare_8098(base_rows, after_rows, out):
     )
 
 
-def read_jsonl(path):
-    with open(path) as fh:
-        return [json.loads(line) for line in fh if line.strip()]
-
-
-def run_compare(args):
+def run_compare(args, window):
     if args.cut == "8099":
         compare_8099(
-            read_calls(args.base), read_calls(args.after), args.resamples, sys.stdout
+            read_calls(args.base),
+            read_calls(args.after),
+            window=window,
+            resamples=args.resamples,
+            out=sys.stdout,
         )
     else:
-        compare_8098(read_jsonl(args.base), read_jsonl(args.after), sys.stdout)
+        compare_8098(
+            c2c.load_rows(args.base),
+            c2c.load_rows(args.after),
+            window=window,
+            out=sys.stdout,
+        )
 
 
 def main(argv=None):
@@ -1000,10 +996,17 @@ def main(argv=None):
         "base", help="8099: commit-calls.tsv; 8098: stale-prose-windows.jsonl"
     )
     k.add_argument("after", help="the after-window's rows, same shape")
+    k.add_argument(
+        "--since", required=True, help="the after-window's start, fixed before it"
+    )
+    k.add_argument("--until", required=True, help="the after-window's end")
     k.add_argument("--resamples", type=int, default=RESAMPLES)
     args = ap.parse_args(argv)
+    window = parse_window(args.since, args.until, datetime.now(UTC))
+    if isinstance(window, str):
+        ap.error(window)
     {"calls": run_calls, "windows": run_windows, "compare": run_compare}[args.mode](
-        args
+        args, window
     )
 
 
