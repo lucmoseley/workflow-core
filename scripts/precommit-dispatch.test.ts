@@ -370,6 +370,44 @@ describe("the hook's dispatcher line", () => {
 		expect(r.loaded).toEqual(ALL.slice(0, at + 1));
 	});
 
+	it("spools the hook row's context, staged count and each row's ms, exit and policy, the refusing row's exit among them (#8054)", () => {
+		const at = ALL.findIndex((id) =>
+			GATES.some(
+				(g) => g.script === `scripts/${id}.js` && g.args[0] === "--against",
+			),
+		);
+		const red = ALL[at] ?? "";
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hook-spool-"));
+		temps.push(dir);
+		const spool = path.join(dir, "spool");
+
+		const r = hook(
+			{ ...SCRIPT, red: "x\n" },
+			{ act: `${red}:fail`, env: { WFC_HOOK_SPOOL: spool } },
+		);
+
+		expect(r.code).toBe(1);
+		const lines = fs
+			.readFileSync(spool, "utf8")
+			.split("\n")
+			.filter(Boolean)
+			.map((l) => l.split("\t"));
+		expect(lines[0]?.[0]).toBe("c");
+		expect(JSON.parse(lines[0]?.[1] ?? "")).toHaveProperty("dir");
+		expect(lines[1]).toEqual(["f", "2"]);
+		const rows = lines.filter((l) => l[0] === "r");
+		const policyOf = (id: string) =>
+			GATES.find((g) => g.script === `scripts/${id}.js`)?.policy;
+		expect(rows.map((l) => [l[1], l[3], l[4]])).toEqual(
+			ALL.slice(0, at + 1).map((id) => [
+				GATES.find((g) => g.script === `scripts/${id}.js`)?.id,
+				id === red ? "1" : "0",
+				policyOf(id),
+			]),
+		);
+		expect(rows.every((l) => /^\d+$/.test(l[2] ?? ""))).toBe(true);
+	});
+
 	it("exits with a program row's own code, its report on stderr", () => {
 		const id =
 			ALL.find((n) =>

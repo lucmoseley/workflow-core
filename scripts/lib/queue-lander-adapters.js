@@ -994,6 +994,7 @@ function runHook(hook, set, { dir, limitMs, graceMs }) {
 		];
 		spawnOrThrow(process.execPath, argv, {
 			cwd: dir,
+			env: { ...process.env, WFC_HOOK_ROUTE: "lander" },
 			stdio: ["ignore", "pipe", "pipe"],
 			timeout: limitMs + graceMs + PIPE_CLOSE_MARGIN_MS,
 		});

@@ -17,3 +17,8 @@ if [ -z "$hr_theirs" ] || [ "$hr_theirs" != "$hr_mine" ]; then
   fi
 fi
 unset hr_top hr_mine hr_theirs
+# #8054
+if [ -n "${WFC_HOOK_TRACE:-}" ] && [ "${GIT_TRACE2_EVENT:-}" = "$WFC_HOOK_TRACE" ]; then
+  unset GIT_TRACE2_EVENT
+fi
+unset WFC_HOOK_TRACE

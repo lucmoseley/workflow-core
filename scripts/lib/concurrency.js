@@ -1,7 +1,14 @@
 const { heldFields } = require("./admission-figures.js");
 const { isFinishedAgent } = require("./agent-liveness.js");
-const { caught, orFallback } = require("./caught.js");
-const { readJsonl, readLastJsonlRow } = require("./jsonl.js");
+const { caught } = require("./caught.js");
+const {
+	MINUTE_MS,
+	STALE_MS,
+	isListingRead,
+	readNewestTick,
+	tickFile,
+} = require("./concurrency-tick.mts");
+const { readJsonl } = require("./jsonl.js");
 const {
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
@@ -14,14 +21,10 @@ const {
 	buildPlanWaitText,
 	pickSeat,
 } = require("./refill-decide.js");
-const { refillPath } = require("./refill-dir.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { minuteLogPath } = require("./windows-memory.js");
 
-const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
-// guess, #2497
-const STALE_MS = 15 * MINUTE_MS;
 const RETAIN_MS = 28 * DAY_MS;
 
 const LOOP_OFF = "loop not running";
@@ -499,7 +502,7 @@ function buildUnlistedLine(r, readLive) {
 
 function concurrencyFiles() {
 	return {
-		record: refillPath("concurrency.jsonl"),
+		record: tickFile(),
 		minutes: minuteLogPath(),
 	};
 }
@@ -538,22 +541,6 @@ function readRecords() {
 	const { ticks, unreadable } = readTicks();
 	return { ticks, minutes: readMinuteLines(unreadable), unreadable };
 }
-
-/**
- * @param {import("./jsonl.js").Match} [match]
- * @returns {TickRecord|null}
- */
-const readNewestTick = (match) =>
-	orFallback(
-		() =>
-			/** @type {TickRecord|null} */ (
-				readLastJsonlRow(concurrencyFiles().record, match) ?? null
-			),
-		null,
-	);
-
-/** @param {Record<string, unknown>|TickRecord} row */
-const isListingRead = (row) => typeof row.working === "number";
 
 /** @param {import("./agent-liveness.js").AgentRecord[]} agents */
 const countLiveSessions = (agents) =>
