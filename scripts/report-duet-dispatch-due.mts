@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { runPeriodicReading } from "./lib/daily-reading.js";
 import {
 	CREDIT_MAP,
 	decideDueIssue,
@@ -11,6 +10,7 @@ import {
 import { gh, ghApiSlurp } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
 import { objectsOrThrow } from "./lib/json-shape.mts";
+import { runPeriodicReading } from "./lib/periodic-reading.js";
 import { isCoreHost } from "./lib/plugin-state.js";
 import { docCitation } from "./lib/script-path.js";
 import { takesLabel } from "./lib/takes-label.js";
@@ -55,12 +55,12 @@ function settleDueIssue(nowMs: number): string {
 		labels: [takesLabel("implement")],
 		body: action.body,
 	}).text;
-	return `${action.reason} ${filed}`;
+	return `${action.reason}. ${filed}`;
 }
 
 function main(): void {
 	if (!isCoreHost(hostRoot())) {
-		writeFd(1, "Not workflow-core itself.\n");
+		writeFd(1, "Not workflow-core itself: no Duet dispatch to file.\n");
 		return;
 	}
 	runPeriodicReading({

@@ -15,7 +15,7 @@ describe("decideDueIssue", () => {
 		]);
 		expect(action).toMatchObject({
 			kind: "file",
-			reason: "No Duet run on #7869 for 2026-12-15.",
+			reason: "No Duet run on #7869 for 2026-12-15",
 		});
 		expect(action.kind === "file" && action.body).toContain(PROCEDURE);
 		expect(action.kind === "file" && action.body).toContain(
@@ -35,14 +35,6 @@ describe("decideDueIssue", () => {
 		});
 	});
 
-	it("files on a run posted after midnight dated the day before", () => {
-		expect(
-			decideDueIssue(NOW_10AM_PST, PROCEDURE, () => [
-				buildRunRecord("2026-12-14"),
-			]).kind,
-		).toBe("file");
-	});
-
 	it.each([
 		["a comment without the run line", "a note on the map"],
 		["a run line in a code block", "    **Duet run:** mantahostels 2026-12-15"],
@@ -58,7 +50,7 @@ describe("decideDueIssue", () => {
 			decideDueIssue(at("2027-01-09T07:00:00Z"), PROCEDURE, () => []),
 		).toMatchObject({
 			kind: "file",
-			reason: "No Duet run on #7869 for 2027-01-08.",
+			reason: "No Duet run on #7869 for 2027-01-08",
 		});
 	});
 

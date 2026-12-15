@@ -65,7 +65,7 @@ export function decideDueIssue(
 			}
 		: {
 				kind: "file",
-				reason: `No Duet run on #${CREDIT_MAP} for ${today}.`,
+				reason: `No Duet run on #${CREDIT_MAP} for ${today}`,
 				body: buildDueBody(today, procedure),
 			};
 }
