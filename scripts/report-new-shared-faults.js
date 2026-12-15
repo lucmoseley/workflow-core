@@ -118,7 +118,7 @@ function sweepWorktrees(/** @type {string} */ cwd) {
 			if (parsed?.kind !== "dm") return;
 			if (!isStale(parsed, fs.statSync(entry).mtimeMs)) return;
 			if (fs.existsSync(worktree))
-				execGit(["worktree", "remove", "--force", worktree], {
+				execGit(["worktree", "remove", "-f", "-f", worktree], {
 					cwd,
 				});
 			fs.rmSync(entry, { recursive: true, force: true });

@@ -3,8 +3,15 @@ import path from "node:path";
 import { readText } from "./file-read.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
-import { withoutFences } from "./markdown-fence.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
+import {
+	dropDeclarationLines,
+	LINE_LABEL,
+	labelled,
+	listOf,
+	PATHS_LABEL,
+	parseKeysLine,
+} from "./rulings-lines.mts";
 
 import {
 	DATE,
@@ -474,31 +481,13 @@ function matchEntries(reg: Register, a: Artefact): Match {
 	};
 }
 
-const LINE_LABEL = (name: string) =>
-	new RegExp(`^\\s*(?:[-*]\\s+)?\\**${name}:\\**\\s*(.*)$`);
 const RULINGS_LABEL = LINE_LABEL("Rulings");
-const KEYS_LABEL = LINE_LABEL("Keys");
-const PATHS_LABEL = LINE_LABEL("Paths");
 const ITEM_BREAK = new RegExp(String.raw`,\s*(?=${ID_SOURCE}\b)`);
 const HONOURED = new RegExp(String.raw`^(${ID_SOURCE})(?:\s+\((.*)\))?$`);
 const DEPARTED = new RegExp(
 	String.raw`^(${ID_SOURCE})\s+departed(\s+from\s+its\s+means)?\s+${DASH}\s+(\w+):\s*(\S.*)$`,
 );
 const NONE = new RegExp(String.raw`^none\s+${DASH}\s+keys checked:(.*)$`, "i");
-
-const listOf = (value: string) =>
-	value
-		.split(",")
-		.map((s) => s.trim().replace(/^`|`$/g, ""))
-		.filter(Boolean);
-
-const labelled = (text: string, label: RegExp): string[] =>
-	withoutFences(text)
-		.split("\n")
-		.flatMap((l) => {
-			const m = label.exec(l);
-			return m ? [requiredGroup(m, 1, label).trim()] : [];
-		});
 
 type Item =
 	| { honoured: Honoured }
@@ -578,9 +567,9 @@ function parseArtefact(
 		artefact: {
 			cited: citedIn(line),
 			touches: [...touched, ...parsePathsLine(text)],
-			keys: labelled(text, KEYS_LABEL).flatMap(listOf),
+			keys: parseKeysLine(text),
 			checked: line?.none ?? [],
-			body: text,
+			body: dropDeclarationLines(text),
 		},
 	};
 }
@@ -655,6 +644,17 @@ function describeIds({ key, entries }: Advisory): string {
 		? `${shown} and ${rest} more under key ${key} in ${REGISTER_REL}`
 		: shown;
 }
+
+export function keysToDeclare(reg: Register, body: string): string[] {
+	const { artefact } = parseArtefact(body);
+	const advised = matchEntries(reg, artefact).advisories.map((a) => a.key);
+	return [
+		...new Set([...artefact.keys.filter((k) => k in reg.keys), ...advised]),
+	];
+}
+
+export const requiredFor = (reg: Register, body: string): Entry[] =>
+	matchEntries(reg, parseArtefact(body).artefact).required;
 
 export function filingVerdict(reg: Register, body: string): Verdict {
 	const early = verdictBeforeMatch(reg);

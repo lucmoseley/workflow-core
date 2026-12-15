@@ -1,4 +1,14 @@
-import { inWindow, type LogEvent, type Store } from "./findings-log.mts";
+import {
+	inWindow,
+	type LogEvent,
+	type LogPorts,
+	type Store,
+} from "./findings-log.mts";
+
+export const buildPassedVet: LogPorts["vet"] = (d) => ({
+	refusal: null,
+	body: d.body,
+});
 
 export function memoryFindingsStore(seed: LogEvent[] = []) {
 	const events = [...seed];
