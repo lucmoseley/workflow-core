@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readGhLog } from "./lib/gh-stub.ts";
 import { defineTemplate, scratchPerCase } from "./lib/git-fixture.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
 import { CUT_TITLE } from "./lib/release-due.js";
@@ -111,8 +112,7 @@ function stubs(issues: unknown[] = [], existingBody = "") {
 		].join("\n"),
 	);
 	fs.chmodSync(ghStub, 0o755);
-	const calls = () =>
-		fs.existsSync(argvLog) ? fs.readFileSync(argvLog, "utf8") : "";
+	const calls = () => readGhLog(argvLog);
 	const body = () => fs.readFileSync(issueBody.bodyFile, "utf8");
 	return { ghStub, issueBody, calls, body };
 }
