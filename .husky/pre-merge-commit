@@ -7,7 +7,7 @@ set -e
 here="$(dirname "$0")"
 
 status=0
-WFC_INDEX_FROZEN=1 sh -e "$here/pre-commit" || status=$?
+WFC_INDEX_FROZEN=1 WFC_HOOK_ROUTE="${WFC_HOOK_ROUTE:-hand-merge}" sh -e "$here/pre-commit" || status=$?
 if [ "$status" -eq 0 ]; then
   exit 0
 fi

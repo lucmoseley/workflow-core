@@ -259,3 +259,39 @@ index_held() {
   echo "  No gate judged those paths. Unstage what you did not mean to commit (\`git restore --staged -- <path>\`), then commit again." >&2
   return 1
 }
+
+# #8054
+
+hrow_begin() {
+  hrow_then=$1
+  hrow_route=${WFC_HOOK_ROUTE:-}
+  hrow_run_id=${WFC_HOOK_RUN_ID:-}
+  hrow_into=${WFC_HOOK_ROW_INTO:-}
+  unset WFC_HOOK_ROUTE WFC_HOOK_RUN_ID WFC_HOOK_ROW_INTO
+  hrow_here=$PWD
+  hrow_writer="$(cd "${WFC_PLUGIN_ROOT:-.}" && pwd)/scripts/hook-run-row.mts" || hrow_writer=""
+  hrow_load=""
+  [ ! -r /proc/loadavg ] || read -r hrow_load _ </proc/loadavg || hrow_load=""
+  hrow_spool=$(mktemp 2>/dev/null) || hrow_spool=""
+  trap 'hrow_end "$?"' EXIT
+}
+
+hrow_mark() {
+  [ -n "$hrow_spool" ] && [ -n "${hrow_t0:-}" ] || return 0
+  read -r hrow_t _ </proc/uptime || return 0
+  printf 'm\t%s\t%s\n' "$1" "$hrow_t" >>"$hrow_spool" || :
+}
+
+hrow_end() {
+  $hrow_then
+  hrow_t1=""
+  [ -z "${hrow_t0:-}" ] || read -r hrow_t1 _ </proc/uptime || hrow_t1=""
+  if [ -n "$hrow_writer" ] && [ -r "$hrow_writer" ]; then
+    command node "$hrow_writer" --exit "$1" --gates "${wfc_gates:-all}" \
+      --route "$hrow_route" --run-id "$hrow_run_id" --into "$hrow_into" \
+      --spool "$hrow_spool" --t0 "${hrow_t0:-}" --t1 "$hrow_t1" \
+      --load "$hrow_load" --cwd "$hrow_here" </dev/null || :
+  fi
+  [ -z "$hrow_spool" ] || rm -f "$hrow_spool"
+  exit "$1"
+}

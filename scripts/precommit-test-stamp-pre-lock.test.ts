@@ -371,7 +371,7 @@ it("stands down after a green pre-lock run on an unborn branch's first commit, w
 	expect(r.otherWorktrees).toEqual([]);
 });
 
-it("prints the pre-lock run's start and green lines, and logs its seconds", () => {
+it("prints the pre-lock run's start and green lines, and logs its milliseconds, the pre-lock run's hook row and the one hook row its commit ran (#8054)", () => {
 	const f = fixture();
 	f.edit("a.txt", "changed\n");
 	const r = f.commitPaths({ stepMs: 1300 });
@@ -380,9 +380,18 @@ it("prints the pre-lock run's start and green lines, and logs its seconds", () =
 		"commit-paths: running 'sh stub.sh' before the commit takes the index lock.",
 	);
 	expect(r.out).toContain("commit-paths: 'sh stub.sh' is green (1.3s)");
-	const [, outcome, preLock] = r.outcome ?? [];
-	expect(outcome).toBe("committed");
-	expect(preLock).toBe("1.3");
+	expect(r.commitRun).toMatchObject({
+		outcome: "committed",
+		pre_lock_ms: 1300,
+		pre_lock: { kind: "hook", route: "commit-paths", outcome: "passed" },
+	});
+	expect(r.hookRuns).toEqual([
+		expect.objectContaining({
+			route: "commit-paths",
+			run_id: r.commitRun?.run_id,
+			outcome: "passed",
+		}),
+	]);
 });
 
 it("runs the declared test once under --patch, before the commit, on the patch's private index alone, and the hook stands down", () => {

@@ -215,7 +215,7 @@ const paths = {
 			UNRESOLVED_ROOT_SLUG,
 			"guard-errors.log",
 		),
-	commitPathsLog: () => path.join(stateDir(), "commit-paths.log"),
+	commitRunsDir: () => path.join(stateDir(), "commit-runs"),
 	keptClaimsLog: () => path.join(stateDir(), "kept-claims.jsonl"),
 };
 

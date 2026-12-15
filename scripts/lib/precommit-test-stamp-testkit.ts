@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect } from "vitest";
 import { renderHookShim } from "./adopter-skeleton.js";
 import { writeStamp } from "./commit-key.js";
+import { readProjectRuns } from "./commit-runs-testkit.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import { installHuskyShim } from "./husky-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
@@ -37,7 +38,10 @@ const PRECOMMIT = [
 	"#!/usr/bin/env sh",
 	"set -e",
 	cut("tg_stamp=", "unset WFC_TEST_STAMP WFC_MUTATION_STAMP"),
+	hookLine("hrow_t0="),
+	hookLine("[ ! -r /proc/uptime ]"),
 	`. ${CORE_ROOT}scripts/lib/precommit-gate.sh`,
+	hookLine("hrow_begin "),
 	hookLine("pc_judged="),
 	STUB_GATE,
 	GATES_END,
@@ -204,13 +208,13 @@ export function fixture({
 			delete e[k];
 		if (stamp !== undefined) e.WFC_TEST_STAMP = stamp;
 		if (coreDir !== null) e.WORKFLOW_CORE_DIR = coreDir;
+		e.CLAUDE_CONFIG_DIR = configDir;
 		return e;
 	};
 
 	const commitPathsEnv = (inherited?: string) => {
 		const e = env(inherited);
 		delete e.CLAUDE_CODE_SESSION_ID;
-		e.CLAUDE_CONFIG_DIR = configDir;
 		return e;
 	};
 	const readLeftInGitDir = () =>
@@ -285,6 +289,9 @@ export function fixture({
 				runs: readRuns(),
 				gateRuns: readGateRuns(),
 				otherWorktrees: readOtherWorktrees(),
+				hookRuns: readProjectRuns(configDir).filter(
+					(row) => row.kind === "hook",
+				),
 			};
 		},
 		commitPaths({
@@ -311,9 +318,7 @@ export function fixture({
 				cwd: root,
 				env: e,
 			});
-			const projects = path.join(configDir, "projects");
-			const [slug] = fs.existsSync(projects) ? fs.readdirSync(projects) : [];
-			const log = slug && path.join(projects, slug, "commit-paths.log");
+			const rows = readProjectRuns(configDir);
 			return {
 				code: r.status,
 				out: `${r.stdout}${r.stderr}`,
@@ -323,15 +328,8 @@ export function fixture({
 				gateRuns: readGateRuns(),
 				leftInGitDir: readLeftInGitDir(),
 				otherWorktrees: readOtherWorktrees(),
-				outcome:
-					log && fs.existsSync(log)
-						? fs
-								.readFileSync(log, "utf8")
-								.trim()
-								.split("\n")
-								.at(-1)
-								?.split("\t")
-						: undefined,
+				commitRun: rows.filter((row) => row.kind === "commit-path").at(-1),
+				hookRuns: rows.filter((row) => row.kind === "hook"),
 			};
 		},
 		spawnCommitPaths({
