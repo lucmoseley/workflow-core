@@ -49,6 +49,26 @@ function parseFigure(raw) {
 }
 
 /**
+ * @param {string[]} governs
+ * @param {string[]} supersedes
+ */
+function governsFaults(governs, supersedes) {
+	const faults = [];
+	if (governs.includes("none") && governs.length > 1)
+		faults.push("--governs is none, or the paths the decision sets, not both");
+	for (const id of supersedes)
+		if (!ID.test(id))
+			faults.push(
+				`--supersedes names rulings-register entry ids, ${ID_FORM}; ${id} is not one`,
+			);
+	if (supersedes.length > 0 && governs.includes("none"))
+		faults.push(
+			"--supersedes departs from a register entry, so the decision governs that entry's paths, not none",
+		);
+	return faults;
+}
+
+/**
  * @param {Record<string, string | true>} flags
  * @returns {{entry: Entry} | {faults: string[]}}
  */
@@ -76,15 +96,7 @@ function entryFrom(flags) {
 	if (still !== "yes" && still !== "no")
 		faults.push("--still-caught must be yes or no");
 	const governs = flagList(flags, "--governs");
-	if (governs.includes("none") && governs.length > 1)
-		faults.push("--governs is none, or the paths the decision sets, not both");
-	const supersedes = text("--supersedes");
-	if (supersedes && !ID.test(supersedes))
-		faults.push(`--supersedes names a rulings-register entry id, ${ID_FORM}`);
-	if (supersedes && governs.includes("none"))
-		faults.push(
-			"--supersedes departs from a register entry, so the decision governs that entry's paths, not none",
-		);
+	faults.push(...governsFaults(governs, flagList(flags, "--supersedes")));
 	if (faults.length > 0) return { faults };
 	return {
 		entry: {
