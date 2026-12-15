@@ -133,7 +133,7 @@ describe("a run", () => {
 		);
 	});
 
-	it("lands a batch red only where main is red too, filing the base-red ticket, ledgering the batch's runs by their pass and keeping the base check on the batch record", async () => {
+	it("holds a batch red only where main is red too, filing the base-red ticket, ledgering the batch's runs by their pass and keeping the base check on the batch record", async () => {
 		const seed = git(work, "rev-parse", "HEAD");
 		pushQueue("a", seed);
 		pushQueue("b", seed);
@@ -143,13 +143,20 @@ describe("a run", () => {
 
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toContain(`file-base-red main@${seed.slice(0, 9)}`);
-		const main = git(remote, "rev-parse", "main");
-		expect(git(remote, "rev-list", "--count", `${seed}..${main}`)).toBe("4");
+		expect(r.stdout).toContain(`hold base at main@${seed.slice(0, 9)}`);
+		expect(git(remote, "rev-parse", "main")).toBe(seed);
 		const [ticket] = readStore();
 		expect(ticket.title).toBe(
 			"`main` is red: failures the queue lander blames on no member",
 		);
 		expect(ticket.body).toContain(`- Main: \`${seed}\``);
+		expect(r.stdout).toContain(
+			`exit held: red only where main at ${seed.slice(0, 9)} is too, on scripts/x.test.ts, #${ticket.number}; retaken once a new ref waits or main moves`,
+		);
+		const { search } = JSON.parse(
+			fs.readFileSync(path.join(markers(), ".queue-lander-batch.json"), "utf8"),
+		);
+		expect(search.phase).toBe("held");
 		const rows = fs
 			.readFileSync(
 				path.join(markers(), ".queue-lander-verdicts.jsonl"),
@@ -159,12 +166,9 @@ describe("a run", () => {
 			.split("\n")
 			.map((l) => JSON.parse(l));
 		expect(rows.map((row) => [row.sha, row.files, row.pass])).toEqual([
-			[main, [], undefined],
-			[main, ["scripts/x.test.ts"], 2],
+			[search.integration, [], undefined],
+			[search.integration, ["scripts/x.test.ts"], 2],
 		]);
-		const { search } = JSON.parse(
-			fs.readFileSync(path.join(markers(), ".queue-lander-batch.json"), "utf8"),
-		);
 		expect(search.bases).toEqual([
 			{
 				sha: seed,
