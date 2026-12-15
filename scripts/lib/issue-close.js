@@ -630,7 +630,7 @@ const CENSUS_RULE = {
 	unchecked: "census rows unchecked",
 	reading: (at) => `${at}'s census rows`,
 	line: "a Census line",
-	hasLine: (text) => require("./census-digest.js").hasCensusLine(text),
+	hasLine: (text) => require("./census-close.js").hasCensusLine(text),
 	read: (ctx, n, ms, { issue }) =>
 		ctx.census(n, field(issue?.createdAt), ms, ctx.tree().root),
 	capMs: CENSUS_CALL_MS,

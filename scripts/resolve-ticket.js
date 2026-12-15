@@ -26,7 +26,7 @@ const {
 	censusRefusal,
 	readCensusExpiry,
 	hasCensusLine,
-} = require("./lib/census-digest.js");
+} = require("./lib/census-close.js");
 const {
 	hasUnlandedLine,
 	readUnlandedCommits,

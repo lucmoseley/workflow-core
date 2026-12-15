@@ -19,7 +19,6 @@ const {
 	prefetchAcross,
 	prefetchReach,
 	digestAt,
-	classifyTouchedRow,
 	entriesIn,
 	guardsChangedBy,
 	parseReachReads,
@@ -52,6 +51,7 @@ const { buildHookCommandLine } = require("./lib/rule-emission");
 /** #6526 */
 const replayLib = () => require("./lib/census-replay.mts");
 const reanchorLib = () => require("./lib/census-reanchor.mts");
+const rowLib = () => require("./lib/census-row.mts");
 
 /** @typedef {{ digest: string, anchoredAt?: string, verdict: string, selfSufficient?: string, source?: string, payloads?: unknown }} GuardAnchor */
 /** @typedef {{ total: number, byEvent: Record<string, number> }} HookCounts */
@@ -82,7 +82,7 @@ const reanchorLib = () => require("./lib/census-reanchor.mts");
  */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
 /**
- * @typedef {ReturnType<typeof rowsTouched> & ReturnType<typeof settleReplay>} Touched
+ * @typedef {ReturnType<typeof rowsTouched> & ReturnType<typeof settleTouched>} Touched
  */
 
 const REACH_READS_TAG = "REACH-READS-MOVED";
@@ -1227,29 +1227,6 @@ function warnUnchecked(ctx, unchecked, through) {
 }
 
 /**
- * @param {string} root
- * @param {{ replay: Record<string, import("./lib/census-replay.mts").ReplayRow>, recheck: Record<string, import("./lib/census-replay.mts").ReplayRow> }} rows
- * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
- */
-function dropAbsentAnchors(root, { replay, recheck }, ceiling) {
-	if (Object.keys(replay).length + Object.keys(recheck).length === 0)
-		return { replay, recheck, absent: [] };
-	const { present, absent } = replayLib().splitPresent(
-		root,
-		{ ...replay, ...recheck },
-		ceiling,
-	);
-	/** @param {Record<string, unknown>} of */
-	const kept = (of) =>
-		Object.fromEntries(Object.entries(present).filter(([rel]) => rel in of));
-	return {
-		replay: kept(replay),
-		recheck: kept(recheck),
-		absent: Object.keys(absent).filter((rel) => rel in replay),
-	};
-}
-
-/**
  * @param {string} rel
  * @param {GuardAnchor} anchor
  * @param {{ touched: Map<string, string>, throughUnhashed: Map<string, string[]> }} reach
@@ -1263,67 +1240,38 @@ function classifyRow(
 ) {
 	const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
 	const was = digestAt(parent, rel);
-	const { move } = classifyTouchedRow(
+	const { move } = rowLib().classifyTouchedRow(
 		rel,
 		{ was, now, unhashed: throughUnhashed.has(rel) },
 		anchor.payloads,
 	);
-	return {
-		rel,
-		anchor,
-		now,
-		was,
-		move,
-		replay: replayOf(rel, anchor, { move, now }),
-	};
+	return { rel, anchor, now, was, move };
 }
 
 /** @typedef {ReturnType<typeof classifyRow>} ClassifiedRow */
 
-/** @param {ClassifiedRow[]} rows */
-function replaysOf(rows) {
-	/** @type {Record<string, import("./lib/census-replay.mts").ReplayRow>} */
-	const recheck = {};
-	/** @type {Record<string, import("./lib/census-replay.mts").ReplayRow>} */
-	const replay = {};
-	for (const r of rows)
-		if (r.replay) (r.move === "moved" ? recheck : replay)[r.rel] = r.replay;
-	return { replay, recheck };
-}
-
-/** @param {ClassifiedRow[]} rows */
-function groupTouched(rows) {
-	const moved = rows.filter((r) => r.move === "moved");
-	/**
-	 * @template T
-	 * @param {(r: ClassifiedRow) => T} pick
-	 * @returns {Record<string, T>}
-	 */
-	const byRel = (pick) =>
-		Object.fromEntries(moved.map((r) => [r.rel, pick(r)]));
-	return {
-		guards: byRel((r) => r.anchor),
-		digests: byRel((r) => r.now),
-		before: byRel((r) => r.was),
-		unchecked: rows
-			.filter(
-				(r) => r.move === "unchecked" || (r.move === "replay" && !r.replay),
-			)
-			.map((r) => r.rel),
-	};
-}
-
 /**
  * #7775
- * @param {string} rel
- * @param {GuardAnchor} anchor
- * @param {{ move: string, now: string | null }} at
+ * @param {ClassifiedRow} r
  */
-function replayOf(rel, anchor, { move, now }) {
-	if (move === "replay") return replayLib().replayRowOf(rel, anchor);
-	if (move !== "moved" || now === null || now === anchor.digest) return null;
-	return replayLib().replayRowOf(rel, anchor);
+const asksReplay = (r) =>
+	r.move === "replay" ||
+	(r.move === "moved" && r.now !== null && r.now !== r.anchor.digest);
+
+/** @param {ClassifiedRow[]} rows */
+function planOf(rows) {
+	const asks = rows.filter(asksReplay);
+	/** @type {import("./lib/census-row.mts").Plan} */
+	const none = { verdicts: {}, present: {} };
+	if (asks.length === 0) return none;
+	const plan = rowLib().askReplays(
+		Object.fromEntries(asks.map((r) => [r.rel, r.anchor])),
+	);
+	const fault = rowLib().firstFault(plan);
+	if (fault) throw fault;
+	return plan;
 }
+
 /**
  * @param {string} root
  * @param {string} rev
@@ -1353,8 +1301,8 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 	const rows = [];
 	/** @type {string | null} */
 	let sha = null;
-	/** @type {ReturnType<typeof dropAbsentAnchors> | null} */
-	let split = null;
+	/** @type {import("./lib/census-row.mts").Plan | null} */
+	let plan = null;
 	/** @type {string[] | null} */
 	let readsNow = null;
 	/** @type {InstanceType<typeof CeilingPassed> | null} */
@@ -1378,28 +1326,19 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 						{ at, parent },
 					),
 				);
-			split = dropAbsentAnchors(root, replaysOf(rows), ceiling);
+			plan = rowLib().dropAbsent(root, planOf(rows), ceiling);
 		}
 		readsNow = liveReads();
 	} catch (e) {
 		if (!(e instanceof CeilingPassed)) throw e;
 		passed = e;
 	}
-	const { guards, digests, before, unchecked } = groupTouched(rows);
-	const { replay, recheck, absent } = split ?? {
-		...replaysOf(rows),
-		absent: [],
-	};
 	const classified = new Set(rows.map((r) => r.rel));
 	return {
-		guards,
-		digests,
-		before,
+		rows,
+		plan: plan ?? planOf(rows),
 		through,
 		throughUnhashed,
-		replay,
-		recheck,
-		unchecked: [...unchecked, ...absent],
 		unclassified: reachedRows
 			.map(([rel]) => rel)
 			.filter((rel) => !classified.has(rel)),
@@ -1415,40 +1354,67 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
  * @param {string} rev
  * @param {ReturnType<typeof rowsTouched>} rows
  * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
- * @returns {import("./lib/census-replay.mts").Settled}
+ * @returns {import("./lib/census-row.mts").Settled}
  */
-function replayRows(root, rev, { replay, recheck, sha, passed }, ceiling) {
-	const rows = { ...replay, ...recheck };
-	if (passed !== null)
-		return { moved: {}, unreplayed: Object.keys(rows), passed };
-	if (sha === null || Object.keys(rows).length === 0)
-		return { moved: {}, unreplayed: [], passed: null };
-	return replayLib().replaySettled(root, { sha, rev }, rows, { ceiling });
+function replayRows(root, rev, { plan, sha, passed }, ceiling) {
+	if (Object.keys(plan.present).length === 0)
+		return { verdicts: plan.verdicts, passed };
+	if (passed !== null) return rowLib().unreplayed(plan, passed);
+	if (sha === null) return { verdicts: plan.verdicts, passed: null };
+	return rowLib().settlePlan(root, { sha, rev }, plan, { ceiling });
 }
 
+const UNCHECKED_WHY = ["no-anchor", "no-payloads"];
+
 /**
- * @param {ReturnType<typeof rowsTouched>} rows
- * @param {import("./lib/census-replay.mts").Settled} settled
+ * @param {ReturnType<typeof rowsTouched>} touched
+ * @param {import("./lib/census-row.mts").Settled} settled
  */
-function settleReplay(
-	{ guards, replay, recheck },
-	{ moved: printedOtherwise, unreplayed, passed },
-) {
-	const replayed = Object.keys(recheck).filter(
-		(rel) => !(rel in printedOtherwise) && !unreplayed.includes(rel),
-	);
+function settleTouched({ rows }, { verdicts, passed }) {
+	/** @param {ClassifiedRow} r */
+	const why = (r) => verdicts[r.rel]?.why;
+	const digestMoved = rows.filter((r) => r.move === "moved");
+	const quiet = rows.filter((r) => r.move === "replay");
+	const replayed = digestMoved
+		.filter((r) => why(r) === "unchanged")
+		.map((r) => r.rel);
+	/**
+	 * @template T
+	 * @param {ClassifiedRow[]} of
+	 * @param {(r: ClassifiedRow) => T} pick
+	 * @returns {Record<string, T>}
+	 */
+	const byRel = (of, pick) =>
+		Object.fromEntries(of.map((r) => [r.rel, pick(r)]));
+	/** @param {ClassifiedRow[]} of */
+	const printed = (of) =>
+		Object.fromEntries(
+			of.flatMap((r) => {
+				const verdict = verdicts[r.rel];
+				return verdict?.why === "output-moved"
+					? [[r.rel, verdict.payloads]]
+					: [];
+			}),
+		);
 	return {
-		guards: Object.fromEntries(
-			Object.entries(guards).filter(([rel]) => !replayed.includes(rel)),
+		guards: byRel(
+			digestMoved.filter((r) => !replayed.includes(r.rel)),
+			(r) => r.anchor,
 		),
-		moved: Object.fromEntries(
-			Object.entries(printedOtherwise).filter(([rel]) => !(rel in recheck)),
-		),
-		recheckMoved: Object.fromEntries(
-			Object.entries(printedOtherwise).filter(([rel]) => rel in recheck),
-		),
+		digests: byRel(digestMoved, (r) => r.now),
+		before: byRel(digestMoved, (r) => r.was),
+		moved: printed(quiet),
+		recheckMoved: printed(digestMoved),
 		replayed,
-		unreplayed: unreplayed.filter((rel) => rel in replay),
+		unreplayed: quiet.filter((r) => why(r) === "unreplayed").map((r) => r.rel),
+		unchecked: [
+			...rows.filter(
+				(r) =>
+					r.move === "unchecked" ||
+					(r.move === "replay" && UNCHECKED_WHY.includes(why(r) ?? "")),
+			),
+			...quiet.filter((r) => why(r) === "anchor-absent"),
+		].map((r) => r.rel),
 		passed,
 	};
 }
@@ -1501,7 +1467,7 @@ function runTouched(ctx, root, file, baseline) {
 		ctx,
 		{ rev, anchors: path.relative(root, file) },
 		baseline,
-		{ ...rows, ...settleReplay(rows, settled) },
+		{ ...rows, ...settleTouched(rows, settled) },
 	);
 }
 
@@ -1703,7 +1669,7 @@ function warnStays(ctx, at, stays) {
 		const reason =
 			why === "output-moved"
 				? printsDifferently(payloads ?? [], at, anchor)
-				: `${reanchorLib().STAY_WHY[why]}${fault ? ` (${fault})` : ""}`;
+				: `${rowLib().STAY_WHY[why]}${fault ? ` (${fault})` : ""}`;
 		const message = `${rel} has changed since it was measured (anchored ${anchor.digest}, now ${now ?? "gone"}), and no replay re-anchors it: ${reason}. Its verdict — ${verdictOf(anchor)} — is unverified until the guard is fed a triggering payload again.`;
 		ctx.warn(
 			"GUARD-CHANGED",
