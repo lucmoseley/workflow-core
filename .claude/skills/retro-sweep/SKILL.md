@@ -318,8 +318,7 @@ weeks those points cover wherever you cite one.
 
 ## 6c. Lapse check — weekly only
 
-Counts escaped behaviour faults per 100 closed tickets over 4 weeks, against
-the gates cut for speed (#8064, ruled at #7952). Budget about 10 minutes.
+Budget about 10 minutes.
 
 ```
 node scripts/measure-lapse-check.mts > "$R/lapse.txt"

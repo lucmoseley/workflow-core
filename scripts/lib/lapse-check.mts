@@ -291,7 +291,7 @@ function judgeReadings(
 						act:
 							latest === undefined
 								? `${round(rate)} per 100 is over the ${ceiling} budget with no cut in force: file a ticket on the cause`
-								: `${round(rate)} per 100 is over the ${ceiling} budget: put back ${latest.id} (#${latest.ticket}), the most recent cut (R7947-1)`,
+								: `${round(rate)} per 100 is over the ${ceiling} budget: put back ${latest.id} (#${latest.ticket}) (R7947-1)`,
 					},
 				];
 	return [...over, ...active.flatMap((c) => judgeCut(c, escapes, closedAts))];
@@ -399,7 +399,7 @@ export function buildCandidatesText(list: {
 		(c) => !(String(c.number) in list.carried),
 	);
 	return [
-		`Lapse check, ${list.window.start.slice(0, 10)} → ${list.window.end.slice(0, 10)} (${WINDOW_DAYS} days): ${list.closed} closed tickets, ${list.candidates.length} candidates, ${fresh.length} not classified by the last weekly row:`,
+		`Lapse check, ${list.window.start.slice(0, 10)} → ${list.window.end.slice(0, 10)}: ${list.closed} closed tickets, ${list.candidates.length} candidates, ${fresh.length} not classified by the last weekly row:`,
 		"",
 		...fresh.map(
 			(c) =>
