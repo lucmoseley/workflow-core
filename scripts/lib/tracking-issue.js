@@ -155,9 +155,12 @@ function refresh(number, wanted, { repo } = {}) {
 	}
 }
 
-/** @param {{ title: string, labels: string[], body: string, repo?: string }} spec @returns {string} */
-function createIssue({ title, labels, body, repo }) {
-	return gh([
+/**
+ * @param {{ title: string, labels: string[], body: string, repo?: string, run?: import("./gh.js").GhRun }} spec
+ * @returns {string}
+ */
+function createIssue({ title, labels, body, repo, run = gh }) {
+	return run([
 		"issue",
 		"create",
 		...(repo ? ["--repo", repo] : []),
@@ -167,6 +170,14 @@ function createIssue({ title, labels, body, repo }) {
 		"--body",
 		body,
 	]).trim();
+}
+
+const CREATED_URL = /\/issues\/(\d+)$/;
+
+/** @param {string} url @returns {number | null} */
+function issueNumberOf(url) {
+	const n = Number(CREATED_URL.exec(url.trim())?.[1]);
+	return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 /** @typedef {{ title: string, label?: string, labels: string[], takes?: string, body: string, repo?: string }} TrackingSpec */
@@ -189,12 +200,12 @@ function fileOrRefresh({ title, label, labels, takes, body, repo }) {
 
 	const wanted = takes && !labels.includes(takes) ? [...labels, takes] : labels;
 	const url = createIssue({ title, labels: wanted, body, repo });
-	const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
-	return { number: Number.isInteger(n) ? n : null, text: `Filed ${url}` };
+	return { number: issueNumberOf(url), text: `Filed ${url}` };
 }
 
 module.exports = {
 	createIssue,
+	issueNumberOf,
 	findTrackingIssue,
 	findTrackingIssuesByPrefix,
 	openTrackingIssue,

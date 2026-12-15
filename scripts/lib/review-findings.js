@@ -22,11 +22,12 @@ const TIER = /\*\*Review tier:\*\*\s*[`(]*([^\s`.,;:()\u2013\u2014]*)/g;
 const COUNTED_TIERS = new Set(["escalated", "mission-critical"]);
 const KNOWN_TIERS = new Set([...COUNTED_TIERS, "standard"]);
 const BULLET = /^\s*-\s/;
-const KNOWN = /^\s*-\s*(?:FIXED|TICKETED)\b/;
+const KNOWN = /^\s*-\s*(?:FIXED|TICKETED|LOGGED)\b/;
 const FIXED = /^\s*-\s*FIXED\b/;
 const LIST_MARKER = "(?:[-*+–—•]|\\d+[.)])";
 const LIST_LINE = new RegExp(`^\\s*${LIST_MARKER}`);
-const SPELLING = "(?:FIX(?:E[DS]|ING)?|TICKET(?:ED|S|ING)?)(?![A-Za-z])";
+const SPELLING =
+	"(?:FIX(?:E[DS]|ING)?|TICKET(?:ED|S|ING)?|LOG(?:GED|S|GING)?)(?![A-Za-z])";
 const UPPER_WORD = new RegExp(`(?<![A-Za-z])${SPELLING}`);
 const MARKED_SPELLING = new RegExp(
 	`^\\s*${LIST_MARKER}[^A-Za-z]*${SPELLING}`,
@@ -438,7 +439,7 @@ const hasRecordMention = (draft) => {
 
 /** @param {number} cutOff */
 const describeCutOff = (cutOff) =>
-	`${cutOff} - FIXED or - TICKETED line${cutOff === 1 ? "" : "s"} past a line that ends its list`;
+	`${cutOff} - FIXED, - TICKETED or - LOGGED line${cutOff === 1 ? "" : "s"} past a line that ends its list`;
 
 /**
  * @param {ReviewRecord & { paths: string }} r
@@ -553,8 +554,8 @@ function readRecordFaults(r, root) {
 	if (counted && r.misspelt > 0)
 		faults.push({
 			tag: "MISSPELT",
-			what: `with ${r.misspelt} disposition line${r.misspelt === 1 ? "" : "s"} not spelt - FIXED or - TICKETED, so they count 0`,
-			fix: "with each line spelt - FIXED or - TICKETED",
+			what: `with ${r.misspelt} disposition line${r.misspelt === 1 ? "" : "s"} not spelt - FIXED, - TICKETED or - LOGGED, so they count 0`,
+			fix: "with each line spelt - FIXED, - TICKETED or - LOGGED",
 		});
 	return [...faults, ...readPathFaults(r, root)];
 }

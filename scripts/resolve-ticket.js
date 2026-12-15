@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
+const { now } = require("./lib/clock.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { buildLineRe, hasLine } = require("./lib/marker-line.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -41,8 +42,12 @@ const {
 	scriptIo,
 } = require("./lib/tracker-ops.js");
 const { recordOwnAct } = require("./lib/own-acts.js");
-const { brakeCloseRefusal } = require("./lib/family-brake.mts");
-const { FAMILY_BRAKE_LABEL } = require("./lib/family-brake-label.mts");
+const {
+	closeEventsOf,
+	closeReasonOf,
+	keyText,
+} = require("./lib/findings-log.mts");
+const { hostFindingsStore } = require("./lib/findings-log-store.mts");
 const {
 	buildFindingsRefusal,
 	hasRecordMention,
@@ -396,19 +401,30 @@ function checkFindingsOrFail(comment, repo, n) {
 }
 
 /**
- * @param {string} comment
  * @param {string} repo
  * @param {Issue} issue
+ * @param {string} reason
  */
-function checkBrakeFindingsOrFail(comment, repo, issue) {
-	if (!issue.labels.includes(FAMILY_BRAKE_LABEL)) return;
-	checkRefusalOrFail("family brake", issue.number, () =>
-		brakeCloseRefusal(
-			issue.number,
-			readTicketComments(repo, issue.number),
-			comment,
-		),
+function recordFindingsClose(repo, issue, reason) {
+	const events = closeEventsOf(
+		issue.body,
+		issue.number,
+		closeReasonOf(reason) ?? "completed",
+		new Date(now()).toISOString(),
 	);
+	if (events.length === 0) return;
+	try {
+		hostFindingsStore(repo).transact(now(), (_events, append) => {
+			for (const e of events) append(e);
+		});
+		io.out(
+			`#${issue.number}: the findings log records its close, ${reason}, for ${events.map((e) => `\`${keyText(e)}\``).join(", ")}.\n`,
+		);
+	} catch (e) {
+		io.out(
+			`#${issue.number}: the findings log's close was not recorded (${caught(e).message.split("\n")[0]}); node ${scriptPath("findings-log.mts")} digest records it from the tracker.\n`,
+		);
+	}
 }
 
 /**
@@ -654,7 +670,6 @@ function main() {
 	if (issue.state !== "closed") {
 		checkNoOpenChildOrFail(repo, n);
 		checkFindingsOrFail(comment, repo, n);
-		checkBrakeFindingsOrFail(comment, repo, issue);
 	}
 
 	if (!notPlanned) {
@@ -683,6 +698,7 @@ function main() {
 		postCommentOnce(repo, n, withCompactionsLine(comment, issue));
 		closeOrFail(repo, n, a.reason);
 		recordOwnAct("close", repo, n);
+		recordFindingsClose(repo, issue, a.reason);
 	}
 
 	reportNamedGates(repo, issue, parent);

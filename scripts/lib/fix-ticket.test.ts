@@ -138,9 +138,10 @@ describe("dropTicketFiler", () => {
 					sha: M,
 					how: "x",
 				},
+				drop: Drop = DROP,
 			) => {
 				const lines: string[] = [];
-				tracker.closeCitedTickets(n, DROP, landed, {
+				tracker.closeCitedTickets(n, drop, landed, {
 					isClaimed: (k) => claimed.includes(k),
 					say: (l) => lines.push(l),
 				});
@@ -475,9 +476,29 @@ describe("dropTicketFiler", () => {
 			"#12 not closed again: #20 still blocks it",
 		]);
 		expect(f.closeCited(null, [], null)).toEqual([]);
-		expect(dropFiler([]).closeCited(null)).toEqual([]);
 		for (const g of [never, closed, claimed, blocked])
 			expect(g.closes).toEqual([]);
+	});
+
+	it("settles a drop with no fix ticket and no commit off its base, as where main already holds its tip, closing again only the ticket its branch name owns (#8139)", () => {
+		const owned: Drop = { ...DROP, name: "implement-12-abc" };
+		const reopened = {
+			had: [
+				{
+					n: 12,
+					text: `Reopened by the queue lander: queue/implement-12-abc at ${A}, which cites it, was dropped.`,
+				},
+			],
+		};
+		const unowned = dropFiler([], { 12: "open" }, [], reopened);
+		const f = dropFiler([], { 12: "open" }, [], reopened);
+
+		expect(unowned.closeCited(null)).toEqual([]);
+		expect(unowned.closes).toEqual([]);
+		expect(f.closeCited(null, [], undefined, owned)).toEqual([
+			"closed #12 again, as the work of `queue/implement-12-abc` dropped at aaaaaaaaa is on `main`",
+		]);
+		expect(f.closes.map((c) => c.n)).toEqual([12]);
 	});
 
 	it("closes again each ticket a fix ticket blocks that the lander reopened and that waits on it alone, naming main where the work landed; leaves one never reopened, one a live session claims, and one another issue still blocks (#7353)", () => {

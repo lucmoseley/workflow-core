@@ -5,7 +5,7 @@ const {
 	compareLevels,
 	WAITING_LABEL,
 } = require("./frontier-order.js");
-const { brakesOf, heldBehind, isRankedBug } = require("./family-brake.mts");
+const { isRankedBug } = require("./findings-log.mts");
 const { resolveGate } = require("./issue-gate.js");
 const { parseIssueRef } = require("./issue-ref.mts");
 const { labelAge } = require("./label-age.js");
@@ -195,7 +195,6 @@ const isQuestionType = (issue) =>
  * @property {{byIssue: Map<number, import("./dispatch-ledger").DispatchRecord[]>}} dispatched
  * @property {Map<number, number>} openChildren
  * @property {Set<number>} goalRanked
- * @property {Map<string, number>} brakes
  * @property {() => number} now
  */
 
@@ -204,20 +203,12 @@ const EXCLUSION_CATEGORIES = /** @type {const} */ ([
 	"blocked",
 	"claimed",
 	"already dispatched",
-	"braked",
 	"container",
 	"gated",
 ]);
 /** @typedef {typeof EXCLUSION_CATEGORIES[number]} ExclusionCategory */
 
 const TO_SPEC_LABEL = takesLabel("to-spec");
-
-/**
- * @param {DepsResolved} i
- * @param {Map<string, number>} brakes
- */
-const brakeHolding = (i, brakes) =>
-	heldBehind({ ...i, parent: parseIssueRef(i.parent)?.number ?? null }, brakes);
 
 /**
  * @param {DepsResolved} i
@@ -255,12 +246,6 @@ function exclusionOf(i, ctx, facts) {
 		};
 	if (dispatchReason)
 		return { category: "already dispatched", text: dispatchReason };
-	const brake = brakeHolding(i, ctx.brakes);
-	if (brake !== null)
-		return {
-			category: "braked",
-			text: `held behind family brake #${brake}, an unreached filing in its area`,
-		};
 	if (openChildren.get(i.number) && !i.labels.includes(TO_SPEC_LABEL)) {
 		const unread = ctx.blockers.childrenUnread.get(i.number);
 		return {
@@ -364,7 +349,6 @@ function kindSetsOf(issues) {
 	return {
 		mapNumbers: numbersWith("wayfinder:map"),
 		specNumbers: numbersWith("kind:spec"),
-		brakes: brakesOf(issues),
 	};
 }
 

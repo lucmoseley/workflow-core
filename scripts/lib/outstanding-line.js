@@ -5,6 +5,7 @@ const { requiredGroup } = require("./regex-group.mts");
 const { caught, ignoreFailure, orFallback } = require("./caught.js");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
 const { SHA_SHAPE } = require("./git.js");
+const { parseFingerprintKey } = require("./findings-log.mts");
 
 // guess, #911
 const TIMEOUT_MS = 5000;
@@ -15,7 +16,7 @@ const END_RE = /^\.?\s*$/;
 const NOTHING_RE = /^nothing\.?$/i;
 
 const LINE_SHAPE =
-	"`**Outstanding:** none`, or `**Outstanding:** #N (what is left), owner/repo#M (what is left)` — items only, separated by `, ` or `; `, each citing an open issue";
+	"`**Outstanding:** none`, or `**Outstanding:** #N (what is left), owner/repo#M (what is left), logged `<file> <check> <kind>`` — items only, separated by `, ` or `; `, each citing an open issue or a fingerprint logged in the findings log";
 const BLOCK_SHAPE = `${INVENTORY.itemLines}, each citing an open issue, or the single line \`nothing\``;
 
 const OWNER = "[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?";
@@ -146,6 +147,23 @@ function readItem(text, tracker) {
 	};
 }
 
+const LOGGED_RE = /^logged[ \t]+`([^`\n]+)`/i;
+
+/**
+ * @param {string} text
+ * @returns {{rest: string} | {reason: string} | null}
+ */
+function parseLogged(text) {
+	const m = LOGGED_RE.exec(text);
+	if (!m) return null;
+	const key = requiredGroup(m, 1, LOGGED_RE);
+	if (parseFingerprintKey(key) === null)
+		return {
+			reason: `\`${key}\` is not a fingerprint: \`<file> <check> <kind>\`, as file-issue.js logged it`,
+		};
+	return { rest: text.slice(m[0].length) };
+}
+
 /**
  * @param {string} fragment
  * @param {string} fallback
@@ -177,11 +195,24 @@ function parseOutstandingTail(tail, tracker) {
 	const items = [];
 	let rest = text;
 	while (true) {
-		const read = readItem(rest, tracker);
-		if ("reason" in read)
-			return refusedParse(buildShapeReason(rest, read.reason), rest, items);
-		items.push(read.item);
-		rest = read.rest;
+		const logged = parseLogged(rest);
+		if (logged && "reason" in logged)
+			return refusedParse(logged.reason, rest, items);
+		if (logged) rest = logged.rest;
+		else {
+			const read = readItem(rest, tracker);
+			if ("reason" in read)
+				return refusedParse(
+					buildShapeReason(
+						rest,
+						`${read.reason}, or a logged fingerprint: \`logged \`<file> <check> <kind>\`\``,
+					),
+					rest,
+					items,
+				);
+			items.push(read.item);
+			rest = read.rest;
+		}
 		if (END_RE.test(rest)) return { none: false, items, refusals: [] };
 		const sep = /^[,;][ \t]+/.exec(rest);
 		if (!sep)

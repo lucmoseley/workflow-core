@@ -1,0 +1,42 @@
+{
+	"shell-parse": [
+		"scripts/lib/shell-*",
+		"scripts/lib/bash-*",
+		"scripts/lib/guard-verdict.js",
+		"scripts/lib/guard-judge.js"
+	],
+	"instruction-surface-census": [
+		"scripts/check-instruction-surface.js",
+		"scripts/instruction-surface-anchors.json",
+		"scripts/census/**",
+		"scripts/lib/census-*",
+		"scripts/lib/check-instruction-surface*"
+	],
+	"test-speed": [
+		"scripts/suite-timings.js",
+		"scripts/lib/suite-*",
+		"scripts/report-slow-test-files.mts",
+		"scripts/lib/slow-test-*",
+		"scripts/lib/touched-tests*",
+		"scripts/run-pytest.js",
+		"vitest.config.ts"
+	],
+	"queue-lander": [
+		"scripts/queue-lander.js",
+		"scripts/queue-run.js",
+		"scripts/lander-ci.js",
+		"scripts/start-lander*.js",
+		"scripts/lib/queue-lander*",
+		"scripts/lib/lander-*",
+		"scripts/lib/land-*"
+	],
+	"guard-coverage": [
+		"scripts/guard-*.js",
+		"scripts/check-guard-registry.js",
+		"scripts/guard-fire-needles.json",
+		"scripts/lib/*-refusal*.js",
+		"scripts/lib/refusal-*",
+		"scripts/lib/core-deny-text.js",
+		"docs/agents/guard-registry.md"
+	]
+}

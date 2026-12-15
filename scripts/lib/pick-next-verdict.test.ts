@@ -1,11 +1,7 @@
 // @vitest-environment node
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { blockerGraph } from "./blocker-graph.js";
 import type { DispatchRecord } from "./dispatch-ledger.js";
-import { trackAreaFiles } from "./family-brake-testkit.ts";
 import {
 	enrichAll,
 	kindSetsOf,
@@ -218,68 +214,6 @@ describe("why an issue is held out of the frontier", () => {
 			["gated on", "gated"],
 		]);
 		expect(v.of(1).exclusionCategory).toBeNull();
-	});
-
-	describe("the family brake (#7118)", () => {
-		let host: string;
-		beforeEach(() => {
-			host = fs.mkdtempSync(path.join(os.tmpdir(), "pick-next-brake-"));
-			trackAreaFiles(host);
-		});
-		afterEach(() => fs.rmSync(host, { recursive: true, force: true }));
-		const reached =
-			"**Reached by:** `cd x && git status` in session 0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
-		const brake = {
-			number: 1,
-			title: "Brake the shell-parse findings family",
-			labels: ["family-brake", "urgent"],
-			body: "**Area:** `shell-parse`",
-		};
-		const filings = [
-			{
-				number: 2,
-				title: "shell-parse: a corner",
-				labels: ["bug", "origin:found-in-passing"],
-			},
-			{
-				number: 3,
-				title: "shell-parse: a live one",
-				labels: ["origin:found-in-passing"],
-				body: reached,
-			},
-			{
-				number: 4,
-				title: "hook-escape: a corner",
-				labels: ["origin:found-in-passing"],
-			},
-			{
-				number: 5,
-				title: "Keep `shell-parse` from x",
-				labels: ["origin:follow-up"],
-			},
-		];
-
-		it("holds every unreached filing naming its area while it is open", async () => {
-			const v = await verdictOf({
-				issues: [brake, ...filings],
-				timeline: { 1: [{ label: "urgent", days: 1 }] },
-			});
-			expect([v.of(2).exclusionCategory, String(v.of(2).excluded)]).toEqual([
-				"braked",
-				"held behind family brake #1, an unreached filing in its area",
-			]);
-			expect(v.of(5).exclusionCategory).toBe("braked");
-			expect(v.order).toEqual([1, 3, 4]);
-		});
-
-		it("returns the held filings to the frontier once the brake has closed", async () => {
-			const v = await verdictOf({ issues: filings });
-			expect([2, 5].map((n) => v.of(n).exclusionCategory)).toEqual([
-				null,
-				null,
-			]);
-			expect(v.order).toEqual(expect.arrayContaining([2, 3, 4, 5]));
-		});
 	});
 
 	it("excludes an issue whose prose `**Blocked on**` names a still-open issue (mantahostels#1289)", async () => {
