@@ -77,7 +77,7 @@ export function pickReport(
 			(j) =>
 				`  #${j.number}  ${j.title}\n      ${j.paths.join(", ")}` +
 				(j.reached.length > 0
-					? `\n      re-anchor owed: a guard digest reaches ${j.reached.join(", ")}`
+					? `\n      re-anchor owed: it changes the guard ${j.reached.join(", ")}`
 					: ""),
 		),
 		...eligible

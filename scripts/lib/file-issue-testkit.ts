@@ -249,6 +249,7 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 			tracked: () => readTrackedFiles(sb.repo),
 			subsystems: readSubsystemMap,
 			sessionId: () => sessionId || null,
+			oweFiling: () => undefined,
 			appendSignature: (line) => {
 				appendSignatureLine(sb.repo, line);
 			},

@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #8136
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -106,6 +105,71 @@ it("rewrites a fresh one-digest row in the two-digest form as it lands a batch (
 	expect(git(remote, "log", "-1", "--format=%s", main)).toMatch(SUBJECT);
 	expect(registryAt(main)).toEqual([]);
 	expect(readAnchors(work)[GUARD]).toMatch(/^[0-9a-f]{16}:[0-9a-f]{16}$/);
+});
+
+const CHECKER = "scripts/check-guard-registry.js";
+
+const BROKE = `fs.writeFileSync(path.join(argv[argv.indexOf("--root") + 1], ${JSON.stringify(ANCHORS)}), '{"half":');
+	process.stderr.write("re-anchor broke midway\\n");
+	process.exit(1);`;
+const OLDER = `process.stderr.write("unknown flag: --reanchor-library-moved\\n");
+	process.exit(2);`;
+
+const checkerWhoseReanchor = (does: string) => () => {
+	fs.renameSync(
+		path.join(work, CHECKER),
+		path.join(work, "scripts/check-guard-registry.real.js"),
+	);
+	fs.writeFileSync(
+		path.join(work, CHECKER),
+		`const fs = require("node:fs");
+const path = require("node:path");
+const argv = process.argv.slice(2);
+if (argv.includes("--reanchor-library-moved")) {
+	${does}
+}
+const { SPEC } = require("./check-guard-registry.real.js");
+require("./lib/check").runCheck(SPEC);
+`,
+	);
+	fs.writeFileSync(path.join(work, LIB), "a() { exit 1; }\n");
+};
+
+it("leaves the merged anchors file as it stands when the library re-anchor fails, and still lands the member (#8136)", async () => {
+	const base = seed();
+	gateCommits();
+	const ref = pushQueue("a", base, checkerWhoseReanchor(BROKE));
+	bystander(base);
+
+	const r = await runLander(stubTester(0));
+
+	expect(r.status, r.stderr).toBe(0);
+	const main = git(remote, "rev-parse", "main");
+	expect(landed(ref, main), `${r.stdout}\n${r.stderr}`).toBe(true);
+	expect(r.stderr).toMatch(
+		/guard-registry library re-anchor at [0-9a-f]{9}: .*re-anchor broke midway, so no row is re-anchored/,
+	);
+	expect(git(remote, "log", "-1", "--format=%s", main)).not.toMatch(SUBJECT);
+	expect(git(remote, "diff", "--name-only", base, main, "--", ANCHORS)).toBe(
+		"",
+	);
+	expect(registryAt(main)).toEqual([["LIBRARY-MOVED", GUARD]]);
+});
+
+it("skips the library re-anchor on a batch whose checker predates it, still landing the member (#8136)", async () => {
+	const base = seed();
+	gateCommits();
+	const ref = pushQueue("a", base, checkerWhoseReanchor(OLDER));
+	bystander(base);
+
+	const r = await runLander(stubTester(0));
+
+	expect(r.status, r.stderr).toBe(0);
+	const main = git(remote, "rev-parse", "main");
+	expect(landed(ref, main), `${r.stdout}\n${r.stderr}`).toBe(true);
+	expect(r.stderr).not.toContain("guard-registry library re-anchor at");
+	expect(git(remote, "log", "-1", "--format=%s", main)).not.toMatch(SUBJECT);
+	expect(registryAt(main)).toEqual([["LIBRARY-MOVED", GUARD]]);
 });
 
 it("refuses a member that changed a guard's own file unread, re-anchoring nothing for it (#8136)", async () => {
