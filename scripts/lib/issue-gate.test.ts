@@ -1526,7 +1526,7 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 		).toEqual([]);
 	});
 
-	it("holds a day fault only where the old body wrote that day as a window (#8039)", () => {
+	it("holds a pattern day fault only where the old body wrote that day as a window (#8039)", () => {
 		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
 		const unnamed = warranted.replace("2026-12-20", "Sunday");
 		const waiverAdded = untilDated(unnamed);
@@ -1541,6 +1541,9 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 		expect(
 			faultsAdded(wordedBasisFaults(edited), { body: edited, before }),
 		).toEqual([]);
+	});
+
+	it("leaves a model-raised day fault to the quoted-before rule (#8039)", () => {
 		const vendor =
 			"**Gated until:** 2026-12-20 — vendor reopens\n**Gate basis:** vendor reopens (#4000)";
 		const modelFault = {
