@@ -7,7 +7,7 @@ const { now: clockNow } = require("./clock.js");
 const {
 	BOUND_DAYS,
 	UNKNOWN_GATE_REPO,
-	citesOtherFounderRound,
+	hasLongerWaitRound,
 } = require("./gate-projection.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
@@ -777,7 +777,7 @@ function waiverFaults(text) {
 	if (
 		dateAt <= latestAt ||
 		liveBases(text).some((b) =>
-			citesOtherFounderRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
+			hasLongerWaitRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
 		)
 	)
 		return [];
@@ -967,15 +967,14 @@ const daysIn = (text, m) =>
 
 /**
  * @param {string} line
- * @param {boolean} waived
+ * @param {{line: string, date: string|null}|null} waiver
  * @returns {{written: string, key: string}[]}
  */
-function gateDaysOf(line, waived) {
+function gateDayOf(line, waiver) {
 	const on = gateOnOf(line);
-	const until = waived ? gateOf(line, 0) : null;
-	let day;
-	if (on && !on.malformed) day = on.runsBy;
-	else if (until && !until.malformed) day = until.iso;
+	const day =
+		(on && !on.malformed ? on.runsBy : undefined) ??
+		(waiver?.line === line.trim() ? waiver.date : null);
 	return day ? [{ written: day, key: day }] : [];
 }
 
@@ -984,10 +983,10 @@ function gateDaysOf(line, waived) {
  * @returns {{written: string, key: string, words: string}[]}
  */
 function windowsOf(text) {
-	const waived = waivedCheckLines(text).length > 0;
+	const waiver = waivedCheckLines(text).length > 0 ? waiverDateOf(text) : null;
 	return [
 		...parseLiveGateLines(text).flatMap((m) =>
-			[...durationsIn(text, m), ...gateDaysOf(m[0], waived)].map((d) => ({
+			[...durationsIn(text, m), ...gateDayOf(m[0], waiver)].map((d) => ({
 				...d,
 				words: m[0].trim(),
 			})),
@@ -1036,9 +1035,11 @@ function liveBases(text) {
 /** @param {string} body */
 function gateFacts(body) {
 	const text = String(body || "");
+	const windows = new Set(windowsOf(text).map((d) => d.key));
 	return {
 		bases: liveBases(text).map((m) => requiredGroup(m, 1, BASIS_RE)),
-		writesWindow: windowsOf(text).length > 0,
+		windows,
+		writesWindow: windows.size > 0,
 		/** @param {number} index */
 		isLiveAt: (index) => !isFencedAt(text, index) && !inCodeSpan(text, index),
 	};
@@ -1316,7 +1317,11 @@ const FAULT_KINDS = {
 		}),
 	},
 	"unnamed-window": {
-		held: quotedBefore,
+		held: (f, prior) =>
+			quotedBefore(f, prior) &&
+			(("by" in f && f.by === "model") ||
+				!WHOLE_ISO_DAY.test(f.text) ||
+				prior.facts.windows.has(f.text)),
 		refusal: (quoted, many) =>
 			`${quoted}, ${many ? "windows" : "a window"} the \`**Gate basis:**\` line does not name`,
 		detail: () => "",
