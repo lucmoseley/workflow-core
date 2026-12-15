@@ -59,6 +59,11 @@
 					"id": "self-plugin-not-loaded",
 					"kind": "deny",
 					"text": "the wfc-self self-plugin did not load in this session"
+				},
+				{
+					"id": "self-plugin-marker-timed-out",
+					"kind": "deny",
+					"text": "the wfc-self self-plugin loaded in this session, but its start hooks timed out"
 				}
 			]
 		},

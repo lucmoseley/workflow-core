@@ -160,6 +160,97 @@ describe("a session the self-plugin did not load", () => {
 	});
 });
 
+describe("a session whose marker writer timed out at start (#7880)", () => {
+	const writerCommand = "self-plugin/../scripts/write-self-plugin-marker.sh";
+
+	const cancelled = (attachment: object = {}) =>
+		JSON.stringify({
+			type: "attachment",
+			attachment: {
+				type: "hook_cancelled",
+				hookName: "SessionStart:startup",
+				hookEvent: "SessionStart",
+				command: writerCommand,
+				durationMs: 11_856,
+				timedOut: true,
+				timeoutMs: 10_000,
+				...attachment,
+			},
+		});
+
+	function transcriptOf(...lines: string[]) {
+		const file = path.join(base, "transcript.jsonl");
+		fs.writeFileSync(file, `${lines.join("\n")}\n`);
+		return file;
+	}
+
+	const withTranscript = (transcript: string) =>
+		call(buildBash(SID, { transcript_path: transcript }));
+
+	it("is refused naming the timeout and the restart, with no setup line", () => {
+		const r = withTranscript(
+			transcriptOf(
+				'{"type":"user"}',
+				"{torn write-self-plugin-marker.sh",
+				'{"attachment":"write-self-plugin-marker.sh"}',
+				"5",
+				cancelled(),
+			),
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toMatch(
+			/^Refused: the wfc-self self-plugin loaded in this session, but its start hooks timed out/,
+		);
+		expect(r.stderr).toContain("cancelled at 11856 ms against its 10000 ms");
+		expect(r.stderr).toContain("Restart the session");
+		expect(r.stderr).toContain("relaunches it");
+		expect(r.stderr).not.toContain("claude plugin marketplace add");
+		expect(r.stderr).not.toContain("did not load");
+	});
+
+	it.each([
+		["another hook was cancelled", cancelled({ command: "other-hook.sh" })],
+		[
+			"the writer was cancelled at another event",
+			cancelled({ hookEvent: "PreToolUse" }),
+		],
+		["the writer only ran", cancelled({ type: "hook_success" })],
+		["the writer's line is torn", "{write-self-plugin-marker.sh"],
+		[
+			"the writer's attachment is not an object",
+			'{"attachment":"write-self-plugin-marker.sh"}',
+		],
+	])("keeps the did-not-load refusal where %s", (_, line) => {
+		const r = withTranscript(transcriptOf(line));
+		expectRefused(r);
+		expect(r.stderr).not.toContain("timed out");
+	});
+
+	it.each([
+		["names no transcript", buildBash(SID)],
+		[
+			"names a transcript that does not exist",
+			buildBash(SID, { transcript_path: "/nonexistent/t.jsonl" }),
+		],
+	])("keeps the did-not-load refusal where the input %s", (_, payload) => {
+		expectRefused(call(payload));
+	});
+
+	it.skipIf(AS_ROOT)(
+		"keeps the did-not-load refusal where the transcript is unreadable",
+		() => {
+			const file = transcriptOf(cancelled());
+			fs.chmodSync(file, 0o000);
+			expectRefused(withTranscript(file));
+		},
+	);
+
+	it("is allowed where the marker exists, whatever the transcript holds", () => {
+		startSession("startup");
+		expect(withTranscript(transcriptOf(cancelled())).status).toBe(0);
+	});
+});
+
 function checkout(name: string) {
 	const at = path.join(base, name);
 	const hooks = path.join(base, "no-hooks");
