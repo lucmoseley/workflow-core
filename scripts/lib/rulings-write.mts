@@ -95,10 +95,9 @@ function retireFaults(
 }
 
 function planFaults(reg: Register, plan: Plan): string[] {
+	const { retire } = plan;
 	return [
-		...(plan.retire?.ids ?? []).flatMap((id) =>
-			plan.retire ? retireFaults(reg, plan.retire, id) : [],
-		),
+		...(retire ? retire.ids.flatMap((id) => retireFaults(reg, retire, id)) : []),
 		...(plan.retire && (plan.drafts ?? []).length === 0
 			? ["a supersession or reversal writes its successor"]
 			: []),

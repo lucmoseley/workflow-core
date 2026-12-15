@@ -625,6 +625,23 @@ describe("superseding and reversing", () => {
 		]);
 	});
 
+	it("files one build ticket for a decision that retires several entries (#7905)", () => {
+		seed([
+			buildOld({ governs: ["guides/a.html"] }),
+			buildOld({ id: "R2", governs: ["guides/b.html"] }),
+		]);
+		const r = run([...answered(), "--supersedes", "R1,R2"]);
+		expect(r.status).toBe(0);
+		const filed = calls().filter((c) => c.create);
+		expect(filed).toHaveLength(1);
+		expect(String(filed[0]?.create)).toBe(
+			"Bring R1, R2's governed files into line with R12-1",
+		);
+		expect(String(filed[0]?.body)).toContain(
+			"Paths: guides/a.html, guides/b.html",
+		);
+	});
+
 	it("takes --no-build only where no entry governs a path", () => {
 		seed([buildOld({ governs: [] })]);
 		expect(

@@ -79,8 +79,11 @@ function entryFrom(flags) {
 	if (governs.includes("none") && governs.length > 1)
 		faults.push("--governs is none, or the paths the decision sets, not both");
 	const supersedes = text("--supersedes");
-	if (supersedes && !ID.test(supersedes))
-		faults.push(`--supersedes names a rulings-register entry id, ${ID_FORM}`);
+	for (const id of flagList(flags, "--supersedes"))
+		if (!ID.test(id))
+			faults.push(
+				`--supersedes names rulings-register entry ids, ${ID_FORM}; ${id} is not one`,
+			);
 	if (supersedes && governs.includes("none"))
 		faults.push(
 			"--supersedes departs from a register entry, so the decision governs that entry's paths, not none",
