@@ -11,6 +11,7 @@ import { GH_FAILING_SCRIPT } from "./lib/gh-stub.ts";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 import { plantLiveLock } from "./lib/pid-lock-testkit.ts";
+import { parsePathsLine } from "./lib/rulings.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -723,6 +724,17 @@ describe("the daily filing run", () => {
 			"run the `architecture-scan` skill with this issue's number: `scan <this issue>`. It files one `Architecture scan build:` ticket at most",
 		);
 		expect(create).not.toMatch(/[Gg]rowth|[Tt]hreshold/);
+	});
+
+	it("names the scan record on a Paths: line, so duet-dispatch pick does not skip the due issue (#7971)", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+
+		expect(run(r, []).code).toBe(0);
+		const [create] = readCreates(r);
+		expect(parsePathsLine(create ?? "")).toEqual([
+			{ path: "docs/data/arch-scan-runs.jsonl", headings: null },
+		]);
 	});
 
 	it.each([
