@@ -2,7 +2,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File C:\wsl-rebuild\rebuild-disk.ps1
 #     archives the distro, reads the archive back, re-imports it capped at -CapGB GB; a finished archive is never deleted
 #   powershell -NoProfile -ExecutionPolicy Bypass -File C:\wsl-rebuild\rebuild-disk.ps1 -Rehearsal -Distro <throwaway> -From <distro> -Source <path>
-#     the same into the throwaway distro, with no loop pause, shutdown, watchdog toggle, Defender change, default change, boot or prompt; it still sets defaultVhdSize
+#     the same into the throwaway distro, with no loop pause, shutdown, keep-alive toggle, Defender change, default change, boot or prompt; it still sets defaultVhdSize
 param(
 	[string]$Distro = 'Ubuntu',
 	[string]$From = 'Ubuntu',
@@ -30,7 +30,7 @@ $wslconfig = "$env:USERPROFILE\.wslconfig"
 $fullShare = 0.85
 $log = "$Dir\rebuild.log"; $tar = "$Dir\$Distro.tar.zst"; $list = "$Dir\list.txt"; $errs = "$Dir\tar-errors.txt"
 $maker = "$Dir\make-archive.sh"; $status = "$tar.status"
-$task = 'WSL Interop Watchdog'
+$task = 'WSL Keep-Alive'
 $guest = { param($p) '/mnt/' + $p.Substring(0, 1).ToLower() + ($p.Substring(2) -replace '\\', '/') }
 $repo = '/home/lucmo/workflow-core'
 
@@ -73,7 +73,7 @@ $wePaused = $false
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $added = @()
-# The watchdog is re-enabled only where this run disabled it.
+# The keep-alive task is re-enabled only where this run disabled it.
 $weDisabled = $false
 # Set once wsl --shutdown hangs: every later wsl.exe call would hang with it.
 $wslStuck = $false
@@ -91,7 +91,7 @@ function Finish($code) {
 				if ($wePaused) { $null = Loop '--resume' }
 			}
 		}
-		else { L "the watchdog stays disabled until the import is done; then: Enable-ScheduledTask -TaskName '$task'" }
+		else { L "the keep-alive stays disabled until the import is done; then: Enable-ScheduledTask -TaskName '$task'" }
 	}
 	L "finished, code $code, C: free $(FreeGB) GB"
 	if (-not $Rehearsal) { Read-Host 'Press Enter to close' }
@@ -203,7 +203,7 @@ if (-not $Rehearsal) {
 	}
 	if ((Get-ScheduledTask -TaskName $task).State -ne 'Disabled') {
 		Disable-ScheduledTask -TaskName $task | Out-Null
-		if ((Get-ScheduledTask -TaskName $task).State -ne 'Disabled') { L 'the watchdog task would not disable; nothing was changed'; Finish 1 }
+		if ((Get-ScheduledTask -TaskName $task).State -ne 'Disabled') { L 'the keep-alive task would not disable; nothing was changed'; Finish 1 }
 		$weDisabled = $true
 	}
 	if (-not (StopWsl)) { Abort 'wsl --shutdown failed before the archive' }
