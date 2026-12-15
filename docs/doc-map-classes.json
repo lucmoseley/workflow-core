@@ -1954,7 +1954,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The gates cut for speed under the loss budget (R7947-1), one object each: `id`, `ticket`, `cutAt`, `shadowLog` (the JSONL whose rows' `sha` the cut gate would have acted on; `~/` or repo-relative), `predictedPer100` and `restoredAt` once put back (#8064). measure-lapse-check.mts joins escapes to it.",
+		"role": "The gates cut for speed under the loss budget (R7947-1), one object each: `id`, `ticket`, `cutAt`, `shadowLog` (the JSONL whose rows' `sha` the cut gate would have acted on; `~/` or repo-relative), `predictedPer100`, `adopterRows` (what the shadow log leaves unread, where it misses adopters' rows) and `restoredAt` once put back (#8064, #8136). measure-lapse-check.mts joins escapes to it.",
 		"route": "A cut's own ticket adds its entry in the commit that cuts the gate; the put-back sets `restoredAt`",
 		"consumes": null
 	},
