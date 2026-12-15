@@ -2,7 +2,7 @@
 const { machineMarkerPath } = require("./machine-marker.js");
 const { appendRow } = require("./stale-run-record.js");
 
-// two weekly cycles: docs/practice/monitoring-and-alerting.md
+// guess, #8154: two weekly run cycles, docs/practice/monitoring-and-alerting.md
 const ALARM_DAYS = 14;
 
 /** @param {Record<string, string | undefined>} [env] */
