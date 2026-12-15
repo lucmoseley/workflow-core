@@ -175,35 +175,48 @@ function newSharedFaultsRow(io, programs) {
 
 /**
  * @param {string} script
+ * @param {string[]} [extra]
  * @returns {(io: RunIo, programs: Programs) => Promise<ProgramResult>}
  */
-const touchedByRow = (script) => async (io, programs) => {
-	const toplevel = io.readTopLevel();
-	const committed = io.readCommitted();
-	if (toplevel === null || !committed) return SILENT;
-	const { SPEC } = programs.load(script);
-	if (!SPEC) throw new Error(`${script} exports no SPEC`);
-	const { AFTER_COMMIT_CEILING_MS, CEILING_ENV } = require("./touched-by.js");
-	const { cwd, env } = scrubbed(io);
-	const scope = {
-		cwd,
-		env: {
-			...env,
-			[CEILING_ENV]: env[CEILING_ENV] ?? String(AFTER_COMMIT_CEILING_MS),
-		},
+const touchedByRow =
+	(script, extra = []) =>
+	async (io, programs) => {
+		const toplevel = io.readTopLevel();
+		const committed = io.readCommitted();
+		if (toplevel === null || !committed) return SILENT;
+		const { SPEC } = programs.load(script);
+		if (!SPEC) throw new Error(`${script} exports no SPEC`);
+		const { AFTER_COMMIT_CEILING_MS, CEILING_ENV } = require("./touched-by.js");
+		const { cwd, env } = scrubbed(io);
+		const scope = {
+			cwd,
+			env: {
+				...env,
+				[CEILING_ENV]: env[CEILING_ENV] ?? String(AFTER_COMMIT_CEILING_MS),
+			},
+		};
+		const r = await inProgramScope(scope, () =>
+			programs.check(
+				SPEC,
+				[
+					"--root",
+					toplevel,
+					"--touched-by",
+					committed,
+					...extra.filter((f) => (SPEC.flags ?? []).includes(f)),
+				],
+				{
+					script: programs.at(script),
+				},
+			),
+		);
+		const out = trimEndRun(r.stderr, "\n");
+		const said =
+			r.exit === 0
+				? out !== "" && !out.startsWith("OK:")
+				: /passed its [\s\S]* ceiling/.test(out);
+		return said ? { exit: 0, stdout: `${out}\n`, stderr: "" } : SILENT;
 	};
-	const r = await inProgramScope(scope, () =>
-		programs.check(SPEC, ["--root", toplevel, "--touched-by", committed], {
-			script: programs.at(script),
-		}),
-	);
-	const out = trimEndRun(r.stderr, "\n");
-	const said =
-		r.exit === 0
-			? out !== "" && !out.startsWith("OK:")
-			: /passed its [\s\S]* ceiling/.test(out);
-	return said ? { exit: 0, stdout: `${out}\n`, stderr: "" } : SILENT;
-};
 
 /**
  * @param {RunIo} io

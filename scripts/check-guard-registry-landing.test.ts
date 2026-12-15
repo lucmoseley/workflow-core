@@ -12,6 +12,7 @@ import {
 	buildImplicitRows,
 	buildOwnClaimsEnv,
 	commitInto,
+	dropOwnDigests,
 	hooksWiring,
 	IMPLICIT_MANIFEST,
 	perCaseRoots,
@@ -146,32 +147,40 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 	const touched = (root: string) =>
 		run(root, ["--touched-by", "HEAD", "--root", root]);
 
-	it("names a guard whose library the commit changed, through it, with its rule and the --review line", () => {
+	it("names a guard whose library the commit changed as LIBRARY-MOVED, through it, with its rule and the lander's re-anchor (#8136)", () => {
 		const { root, commit } = anchoredRepo();
 		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
 		const r = touched(root);
 		expect(r.code).toBe(0);
 		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
-			["STALE-PROSE", "scripts/guard-branch.sh"],
+			["LIBRARY-MOVED", "scripts/guard-branch.sh"],
 		]);
 		expect(r.report).toContain(
-			"STALE-PROSE  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
+			"LIBRARY-MOVED  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
 		);
 		expect(r.report).toContain("rule:  CLAUDE.md:");
 		expect(r.report).toContain(
-			"node scripts/check-guard-registry.js --review <guard-path>",
+			"The queue lander re-anchors them when the branch lands; nothing is owed unless a rule below is now false",
 		);
 	});
 
-	it("names a guard whose library a merge brought in from its second parent (#6345)", () => {
+	const mergeLibraryFromSide = ({ oneDigest }: { oneDigest: boolean }) => {
 		const { root, git, commit } = anchoredRepo();
+		if (oneDigest) {
+			dropOwnDigests(root);
+			git("commit", "-qm", "rows in the one-digest form", "--", ANCHORS);
+		}
 		git("checkout", "-qb", "side");
 		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
 		git("checkout", "-q", "-");
 		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 		commit("docs/note.md", "unrelated\n");
 		git("merge", "--no-ff", "-qm", "merge side", "side");
-		const r = touched(root);
+		return touched(root);
+	};
+
+	it("names a guard whose library a merge brought in from its second parent, on a one-digest row (#6345)", () => {
+		const r = mergeLibraryFromSide({ oneDigest: true });
 		expect(r.code).toBe(0);
 		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
 			["STALE-PROSE", "scripts/guard-branch.sh"],
@@ -179,9 +188,12 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		expect(r.report).toContain(
 			"STALE-PROSE  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
 		);
-		expect(r.report).toContain(
-			"node scripts/check-guard-registry.js --review <guard-path>",
-		);
+	});
+
+	it("names nothing for a row its second parent already moved only through a library (#8136)", () => {
+		const r = mergeLibraryFromSide({ oneDigest: false });
+		expect(r.code).toBe(0);
+		expect(r.json.warnings).toEqual([]);
 	});
 
 	it("is OK for a merge whose second parent brought only files no guard hashes (#6345)", () => {
@@ -271,7 +283,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		const r = touched(root);
 		expect(r.code).toBe(0);
 		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
-			["STALE-PROSE", "scripts/guard-branch.sh"],
+			["LIBRARY-MOVED", "scripts/guard-branch.sh"],
 		]);
 	});
 
@@ -385,12 +397,9 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		const r = touched(root);
 		expect(r.code).toBe(0);
 		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
-			["STALE-PROSE", guard],
+			["LIBRARY-MOVED", guard],
 		]);
-		expect(r.report).toContain(`STALE-PROSE  ${guard} (through ${lib})`);
-		expect(r.report).toContain(
-			"node scripts/check-guard-registry.js --review <guard-path>",
-		);
+		expect(r.report).toContain(`LIBRARY-MOVED  ${guard} (through ${lib})`);
 	});
 
 	describe("through the implicit-behaviours manifest (#6261)", () => {
@@ -589,7 +598,7 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 		expect(r.stderr).toContain(`pre-push: refused — ${sha}`);
 	});
 
-	it("refuses the twin of a commit that moved a row already stale on a diverged branch, onto a main where it was fresh, naming the row and the re-anchor command", () => {
+	it("passes the twin of a library commit that moved a row already stale on a diverged branch, onto a main where it was fresh, as LIBRARY-MOVED there (#8136)", () => {
 		const { root, git, commit } = repo();
 		const tip = git("rev-parse", "HEAD");
 		commit(
@@ -610,11 +619,8 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 		git("cherry-pick", local);
 		const sha = git("rev-parse", "HEAD");
 		const r = push(root, { sha, tip });
-		expect(r.status, r.stderr).toBe(2);
-		expect(r.stderr).toContain("STALE-PROSE  scripts/guard-branch.sh");
-		expect(r.stderr).toContain(
-			"node scripts/check-guard-registry.js --review scripts/guard-branch.sh",
-		);
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).not.toContain("STALE-PROSE");
 	});
 
 	it("refuses a row whose guard a live neighbour holds dirty in the shared tree, whose bytes the push does not carry", () => {

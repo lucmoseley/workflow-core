@@ -16,6 +16,8 @@ const TOUCHED_BY_CEILING_MS = 30_000;
 const AFTER_COMMIT_CEILING_MS = 120_000;
 const CEILING_ENV = "WFC_TOUCHED_BY_CEILING_MS";
 
+const SHADOW_LOG_FLAG = "--shadow-log";
+
 /** @returns {import("./git-ceiling.js").GitCeiling} */
 function touchedByCeiling() {
 	return buildGitCeiling({
@@ -102,6 +104,29 @@ function hasParent(root, rev, ceiling) {
 }
 
 /**
+ * @param {string} root
+ * @param {string} rev
+ * @param {import("./git-ceiling.js").GitCeiling} ceiling
+ * @returns {{ rev: string, view: import("./guard-digest.js").TreeView }[]}
+ */
+function readMergedIn(root, rev, ceiling) {
+	const commit = String(
+		ceiling.git(
+			["-C", root, "cat-file", "commit", rev],
+			{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+			`git cat-file commit ${rev}`,
+		),
+	);
+	const parents =
+		commit.slice(0, commit.indexOf("\n\n")).match(/^parent /gm)?.length ?? 0;
+	return Array.from({ length: Math.max(0, parents - 1) }, (_, i) => {
+		const at = `${rev}^${i + 2}`;
+		const snap = readSnapshot(root, at, { disk: false, ceiling });
+		return { rev: at, view: buildCommittedView(snap, at) };
+	});
+}
+
+/**
  * @param {import("./census-digest.js").Snapshot} snap
  * @param {string} rev
  * @returns {import("./guard-digest.js").TreeView}
@@ -127,8 +152,10 @@ function buildCommittedView(snap, rev) {
 module.exports = {
 	AFTER_COMMIT_CEILING_MS,
 	CEILING_ENV,
+	SHADOW_LOG_FLAG,
 	TOUCHED_BY_CEILING_MS,
 	readCommittedPair,
+	readMergedIn,
 	readTouchedBy,
 	touchedByCeiling,
 };
