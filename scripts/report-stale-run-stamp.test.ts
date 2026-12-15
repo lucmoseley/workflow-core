@@ -96,7 +96,9 @@ describe("the stale-ticket run's stamp alarm", () => {
 		writeRow(1, stampFile());
 		const { code, output, calls } = run();
 		expect(code).toBe(0);
-		expect(output).toContain("record is current");
+		expect(output).toContain(
+			`The record of the ${STALE_TICKET.name} is current`,
+		);
 		expect(calls()).not.toContain("issue create");
 	});
 

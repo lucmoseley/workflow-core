@@ -23,7 +23,7 @@ const USAGE = `usage: node ${scriptPath("report-stale-run-stamp.js")} [--dry-run
  *   name: string,
  *   ran: string,
  *   script: string,
- *   ticket: string,
+ *   cite: string,
  *   alarmDays: number,
  *   record: () => string,
  *   title: string,
@@ -43,7 +43,7 @@ const STAMPED_RUNS = [
 		name: "daily stale-ticket run",
 		ran: "run",
 		script: "stale-ticket-run.js",
-		ticket: "#5857",
+		cite: "(#5857)",
 		alarmDays: STAMP_ALARM_DAYS,
 		record: recordPath,
 	}),
@@ -52,7 +52,7 @@ const STAMPED_RUNS = [
 		name: 'weekly reader of "none" ruling payments',
 		ran: "run cleanly",
 		script: "reread-none-rulings.mts",
-		ticket: "#8142",
+		cite: "(#8142)",
 		alarmDays: noneReread.ALARM_DAYS,
 		record: noneReread.stampPath,
 	}),
@@ -79,13 +79,13 @@ function buildBody(run, fault) {
 	return [
 		`Filed automatically by \`scripts/report-stale-run-stamp.js\`, which reads the record of the ${run.name} once a day and rewrites this body while the record is missing or stale. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.`,
 		"",
-		`The ${run.name} (\`scripts/${run.script}\`, ${run.ticket}) has not ${run.ran}: ${fault}.`,
+		`The ${run.name} ${run.cite}, \`scripts/${run.script}\`, has not ${run.ran}: ${fault}.`,
 		"",
 		"## What to do",
 		"",
 		`Read the timer's state with \`systemctl --user status ${run.unit}.timer\` and its last run with \`journalctl --user -u ${run.unit}.service\`. Where the timer is not installed, install it with \`${scriptCommand("install-run-timer.js")} ${run.unit}\`. Close this issue once a run is recorded.`,
 		"",
-		buildStandaloneLine(`the timer alarm of the ${run.name} (${run.ticket}).`),
+		buildStandaloneLine(`the timer alarm of the ${run.name} ${run.cite}.`),
 	].join("\n");
 }
 
