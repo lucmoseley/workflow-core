@@ -40,7 +40,6 @@ export interface TimeBound {
 	ceilingS: number;
 }
 
-// guess: time a file scales linearly with load1 a core past 1, #7864
 const contention = (load1: number, cores: number) => Math.max(1, load1 / cores);
 
 const isCount = (n: unknown): n is number =>
