@@ -523,9 +523,18 @@ describe("a count gate projected from its reading history (#5861)", () => {
 		expect(refusals[0]).toContain("§Gating an issue");
 	});
 
-	it("passes the same history where the basis cites a founder question round", () => {
+	it("passes the same history where the basis cites the founder round that set the longer wait (#8040)", () => {
 		seed(8, "0 of 15 commits");
-		expect(judge("15 commits, set by #4925 Q2").refusals).toEqual([]);
+		expect(judge("15 commits, longer wait set by #4925 Q2").refusals).toEqual(
+			[],
+		);
+	});
+
+	it("refuses the same history where the basis cites a round only as its window's warrant (#8040)", () => {
+		seed(8, "0 of 15 commits");
+		expect(
+			judge("15 commits is #1556 Q4 (A)'s about 15").refusals,
+		).toHaveLength(1);
 	});
 
 	it("refuses a basis citing the round its own refusal names as the bound", () => {
@@ -534,9 +543,9 @@ describe("a count gate projected from its reading history (#5861)", () => {
 			/#\d+ Q\d+/,
 		)?.[0];
 		expect(printed).toBeDefined();
-		expect(judge(`15 commits, past ${printed}`, false).refusals).toHaveLength(
-			1,
-		);
+		expect(
+			judge(`15 commits, longer wait past ${printed}`, false).refusals,
+		).toHaveLength(1);
 	});
 
 	it("prints a bound cite that an adopter's gate still reads as the bound", () => {
@@ -545,7 +554,11 @@ describe("a count gate projected from its reading history (#5861)", () => {
 		const cite = shipped.match(/[\w-]+#\d+ Q\d+/)?.[0];
 		expect(cite).toBe("workflow-core#5687 Q1");
 		const rows = readHistory({ repo, issue: 1, command: COMMAND });
-		const adopter = { basis: `past ${cite}`, repo: "o/adopter", now: NOW };
+		const adopter = {
+			basis: `longer wait past ${cite}`,
+			repo: "o/adopter",
+			now: NOW,
+		};
 		expect(judgeBound(rows, [{ a: 1, b: 15 }], adopter).verdict).toBe(
 			"unreachable",
 		);

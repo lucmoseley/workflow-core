@@ -20,6 +20,7 @@ const {
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
 	judgeBound,
+	LONGER_WAIT_FORM,
 	parseCounts,
 	readHistory,
 	reachableFloor,
@@ -771,8 +772,7 @@ const roundTo = (n) => Number(n.toFixed(2));
 /** @param {number} at */
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 
-const WAYS_OUT =
-	"Re-size or re-measure the gate, or take the longer wait to the founder as a question round and cite it in the `**Gate basis:**` as `#<n> Q<k>`";
+const WAYS_OUT = `Re-size or re-measure the gate, or take the longer wait to the founder as a question round and cite it in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\``;
 
 const BOUND_CITE = `the ${BOUND_DAYS}-day bound (#5687 Q1: "Nothing should need more than a week")`;
 

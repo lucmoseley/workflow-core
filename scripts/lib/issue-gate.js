@@ -7,7 +7,7 @@ const { now: clockNow } = require("./clock.js");
 const {
 	BOUND_DAYS,
 	UNKNOWN_GATE_REPO,
-	citesOtherFounderRound,
+	hasLongerWaitRound,
 } = require("./gate-projection.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
@@ -772,7 +772,7 @@ function waiverFaults(text) {
 	if (
 		dateAt <= latestAt ||
 		liveBases(text).some((b) =>
-			citesOtherFounderRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
+			hasLongerWaitRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
 		)
 	)
 		return [];
