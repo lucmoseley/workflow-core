@@ -41,6 +41,7 @@ const {
 const {
 	FINGERPRINT_FLAGS,
 	UNROUTED_REFUSAL,
+	dueDraft,
 	fingerprintKey,
 	isFindingOrigin,
 	reachRefusal,
@@ -462,29 +463,111 @@ function logFinding(io, ports, parsed) {
 		return io.fail(`${caught(e).message}. Nothing logged.`, 1);
 	}
 	if ("refusal" in print) return io.fail(`${print.refusal} Nothing logged.`, 2);
+	/** @type {import("./findings-log.mts").Sighting} */
+	const sighting = {
+		type: "sighting",
+		fingerprint: fingerprintKey(print),
+		subsystem: subsystemOf(print.file, ports.subsystems()),
+		title: /** @type {string} */ (opts.title),
+		body,
+		labels,
+		declared,
+		session: ports.sessionId(),
+		source: opts.parent ?? null,
+		time: new Date(ports.now()).toISOString(),
+	};
+	const store = ports.findings(repo);
+	const checked = checkDueSighting(io, ports, { repo, store, sighting });
+	if (isStop(checked)) return checked;
 	const { said } = recordSighting(
 		{
-			store: ports.findings(repo),
+			store,
 			gh: ports.gh,
 			repo,
 			now: ports.now,
 			appendSignature: ports.appendSignature,
+			vet: buildPromotionVet(ports, repo, checked),
 		},
-		{
-			type: "sighting",
-			fingerprint: fingerprintKey(print),
-			subsystem: subsystemOf(print.file, ports.subsystems()),
-			title: /** @type {string} */ (opts.title),
-			body,
-			labels,
-			declared,
-			session: ports.sessionId(),
-			source: opts.parent ?? null,
-			time: new Date(ports.now()).toISOString(),
-		},
+		sighting,
 	);
 	io.out(said);
 	return null;
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {{repo: string, store: import("./findings-log.mts").Store,
+ *   sighting: import("./findings-log.mts").Sighting}} at
+ * @returns {import("./findings-log.mts").Sighting | null | Stop}
+ */
+function checkDueSighting(io, ports, { repo, store, sighting }) {
+	const due = dueDraft(store.read(ports.now()), sighting, ports.now());
+	if (due === null || due.author !== sighting) return null;
+	const { refusal, said } = vetQuietly(ports, repo, due);
+	if (refusal) {
+		io.raw(
+			"This sighting makes its fingerprint's ticket, so it meets a filed ticket's checks first. Nothing logged.\n",
+		);
+		io.raw(said);
+		return { stop: 2 };
+	}
+	if (said) io.raw(said);
+	return sighting;
+}
+
+/**
+ * @param {FileIssuePorts} ports
+ * @param {string} repo
+ * @param {import("./findings-log.mts").Draft} draft
+ */
+function vetQuietly(ports, repo, draft) {
+	const probe = buildStreams();
+	const refusal =
+		checkContradictions(probe, draft.labels) ??
+		checkBody(probe, ports, {
+			repo,
+			labels: draft.labels,
+			body: draft.body,
+			title: draft.title,
+		}) ??
+		checkKnownLabels(probe, ports, repo, draft.labels);
+	return { refusal: refusal !== null, said: probe.end(0).stderr };
+}
+
+/**
+ * @param {FileIssuePorts} ports
+ * @param {string} repo
+ * @param {import("./findings-log.mts").Sighting | null} [checked]
+ * @returns {import("./findings-log.mts").LogPorts["vet"]}
+ */
+function buildPromotionVet(ports, repo, checked = null) {
+	return (draft) => {
+		if (draft.author === null || draft.author !== checked) {
+			const { refusal, said } = vetQuietly(ports, repo, draft);
+			if (refusal) return { refusal: said, addendum: "" };
+		}
+		return { refusal: null, addendum: similarAddendum(ports, repo, draft) };
+	};
+}
+
+/**
+ * @param {FileIssuePorts} ports
+ * @param {string} repo
+ * @param {import("./findings-log.mts").Draft} draft
+ */
+function similarAddendum(ports, repo, draft) {
+	const head =
+		"\n## Similar open issues\n\nOpen titles near this one when the findings log filed it, unjudged: where one is the same problem, close this as its duplicate (#8146).\n\n";
+	let found;
+	try {
+		found = similarTitles(repo, draft.title, ports.gh).found;
+	} catch (e) {
+		// #536
+		return `${head}The open issues could not be listed (${parseErrLine(e)}); search them before working this.\n`;
+	}
+	if (found.length === 0) return "";
+	return `${head}${found.map((c) => `- #${c.number} — ${c.title}`).join("\n")}\n`;
 }
 
 /**
@@ -1184,4 +1267,4 @@ function claimFiled(io, ports, { repo, n, sessionId }) {
 	return null;
 }
 
-module.exports = { fileIssue, FileIssueCrash };
+module.exports = { buildPromotionVet, fileIssue, FileIssueCrash };

@@ -70,6 +70,7 @@ describe.each(stores)("%s", (_name, make) => {
 			store,
 			repo: "o/r",
 			now: () => NOW,
+			vet: () => ({ refusal: null, addendum: "" }),
 			gh: (args: string[]) =>
 				args[1] === "create" ? `https://github.com/o/r/issues/${n++}\n` : "",
 			appendSignature: () => undefined,
@@ -89,10 +90,16 @@ describe.each(stores)("%s", (_name, make) => {
 	});
 });
 
+interface Child {
+	tag: string;
+	out: Promise<string>;
+}
+
 describe("the JSONL store under two processes", () => {
-	it("makes exactly one promotion when two third sightings append at once", async () => {
+	it("makes exactly one promotion when two third sightings race, the create outlasting the other session's whole sighting (#8146)", async () => {
 		const file = path.join(dir, "log.jsonl");
 		const calls = path.join(dir, "gh-calls");
+		const release = path.join(dir, "release-create");
 		const seed = [1, 2].map((i) =>
 			buildSighting(new Date(Date.now() - i * DAY).toISOString()),
 		);
@@ -103,43 +110,57 @@ describe("the JSONL store under two processes", () => {
 			`import fs from "node:fs";
 const { recordSighting } = await import(${JSON.stringify(path.join(import.meta.dirname, "findings-log.mts"))});
 const { findingsStoreAt } = await import(${JSON.stringify(path.join(import.meta.dirname, "findings-log-store.mts"))});
-const [file, calls, start, tag] = process.argv.slice(2);
+const [file, calls, release, start, tag] = process.argv.slice(2);
 while (Date.now() < Number(start));
 const gh = (args) => {
 	fs.appendFileSync(calls, args[1] + "\\n");
-	return args[1] === "create" ? "https://github.com/o/r/issues/700\\n" : "";
+	if (args[1] !== "create") return "";
+	// guess, #8146: a bound on the release wait, under the test's own timeout
+	const until = Date.now() + 15_000;
+	// guess, #8146: a poll fine enough to add nothing the run can see
+	while (!fs.existsSync(release) && Date.now() < until)
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+	return "https://github.com/o/r/issues/700\\n";
 };
 const s = ${JSON.stringify(seed[0])};
 process.stdout.write(recordSighting(
-	{ store: findingsStoreAt(file), gh, repo: "o/r", now: Date.now, appendSignature: () => {} },
+	{ store: findingsStoreAt(file), gh, repo: "o/r", now: Date.now, appendSignature: () => {}, vet: () => ({ refusal: null, addendum: "" }) },
 	{ ...s, title: tag, time: new Date().toISOString() },
 ).said);
 `,
 		);
 		// guess, #8129: time for both children to load before either appends
 		const start = String(Date.now() + 1500);
-		const runs = ["first", "second"].map(
-			(tag) =>
-				new Promise<string>((resolve, reject) => {
-					const p = keptSpawn("concurrent").spawn(
-						process.execPath,
-						[child, file, calls, start, tag],
-						{ stdio: ["ignore", "pipe", "pipe"] },
-					);
-					let out = "";
-					let err = "";
-					p.stdout?.on("data", (d) => {
-						out += d;
-					});
-					p.stderr?.on("data", (d) => {
-						err += d;
-					});
-					p.on("close", (code) =>
-						code === 0 ? resolve(out) : reject(new Error(err)),
-					);
-				}),
-		);
-		const outs = await Promise.all(runs);
+		const children: Child[] = ["first", "second"].map((tag) => ({
+			tag,
+			out: new Promise<string>((resolve, reject) => {
+				const p = keptSpawn("concurrent").spawn(
+					process.execPath,
+					[child, file, calls, release, start, tag],
+					{ stdio: ["ignore", "pipe", "pipe"] },
+				);
+				let out = "";
+				let err = "";
+				p.stdout?.on("data", (d) => {
+					out += d;
+				});
+				p.stderr?.on("data", (d) => {
+					err += d;
+				});
+				p.on("close", (code) =>
+					code === 0 ? resolve(out) : reject(new Error(err)),
+				);
+			}),
+		}));
+		const waiter = await Promise.race(children.map((c) => c.out.then(() => c)));
+		const waited = await waiter.out;
+		expect(waited).toContain("Another session is promoting");
+		expect(fs.readFileSync(calls, "utf8").trim().split("\n")).toEqual([
+			"create",
+		]);
+		fs.writeFileSync(release, "");
+		const promoter = await children.find((c) => c !== waiter)?.out;
+		expect(promoter).toContain("Promoted: #700");
 		const events: LogEvent[] = fs
 			.readFileSync(file, "utf8")
 			.trim()
@@ -147,11 +168,9 @@ process.stdout.write(recordSighting(
 			.map((l) => JSON.parse(l));
 		expect(events.filter((e) => e.type === "promoted")).toHaveLength(1);
 		expect(events.filter((e) => e.type === "sighting")).toHaveLength(4);
-		expect(fs.readFileSync(calls, "utf8").trim().split("\n").sort()).toEqual([
-			"comment",
+		expect(fs.readFileSync(calls, "utf8").trim().split("\n")).toEqual([
 			"create",
 		]);
-		expect(outs.filter((o) => o.includes("Promoted: #700"))).toHaveLength(1);
-		// guess, #8129: two child node starts, well past their 1.5 s barrier
+		// guess, #8146: two child node starts and the held create, past the 1.5 s barrier
 	}, 20_000);
 });
