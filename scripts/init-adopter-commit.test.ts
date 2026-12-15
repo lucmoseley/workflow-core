@@ -11,6 +11,7 @@ import {
 	initialised,
 	initProgram,
 	made,
+	rangeRunThroughHook,
 	repo,
 	SKELETON_PATHS,
 	upgradeAfterInit,
@@ -176,7 +177,7 @@ describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
 		).map(buildCommandLine);
 
 	it.skipIf(!HAS_GITLEAKS)(
-		"lands the whole change set through the registry guard and the husky stack",
+		"lands the whole change set through the registry guard, the range run and the husky stack (#8106)",
 		() => {
 			const { dir, git } = unseededAdopter();
 			const hooksBefore = readHookLines(dir);
@@ -236,13 +237,18 @@ describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
 			git("rm", "-q", "--cached", "--", extra);
 			fs.rmSync(path.join(dir, extra));
 
+			const range = rangeRunThroughHook(dir, changed, env);
+			const rangeOutput = `${range.stdout}\n${range.stderr}`;
+			expect(rangeOutput).not.toMatch(/^(FAIL|BROKEN):/m);
+			expect(range.status).toBe(0);
+			expect(rangeOutput).toContain(`${ownGuard} has no sibling test`);
+			expect(rangeOutput).toContain(`${ownChecker} is run by no husky hook`);
+			expect(rangeOutput).toMatch(/inherited fault/);
 			const commit = commitThroughHooks(dir, message, changed, env);
-			const commitOutput = `${commit.stdout}\n${commit.stderr}`;
-			expect(commitOutput).not.toMatch(/^(FAIL|BROKEN):/m);
+			expect(`${commit.stdout}\n${commit.stderr}`).not.toMatch(
+				/^(FAIL|BROKEN):/m,
+			);
 			expect(commit.status).toBe(0);
-			expect(commitOutput).toContain(`${ownGuard} has no sibling test`);
-			expect(commitOutput).toContain(`${ownChecker} is run by no husky hook`);
-			expect(commitOutput).toMatch(/inherited fault/);
 		},
 		COMMIT_BUDGET_MS,
 	);

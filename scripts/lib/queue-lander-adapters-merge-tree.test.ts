@@ -60,7 +60,7 @@ describe("merging a batch", () => {
 			).toEqual([
 				"pre-commit --gates=merge",
 				"pre-commit --gates=merge",
-				"pre-commit",
+				"pre-commit --gates=all",
 			]);
 			expect(mergeOf(again, "a")).toBe(mergeOf(first, "a"));
 			expect(mergeOf(again, "b")).not.toBe(mergeOf(first, "b"));
@@ -100,7 +100,7 @@ describe("merging a batch", () => {
 				calls()
 					.slice(ran)
 					.map((l) => l.trimEnd()),
-			).toEqual(["pre-commit --gates=merge", "pre-commit"]);
+			).toEqual(["pre-commit --gates=merge", "pre-commit --gates=all"]);
 			expect(merges(merged)).toHaveLength(2);
 		});
 

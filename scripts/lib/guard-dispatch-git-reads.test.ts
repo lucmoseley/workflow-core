@@ -86,7 +86,7 @@ const repeats = (spawns: string[]) =>
 describe("one PreToolUse call", () => {
 	it.each([
 		["git commit -m x -- d.md", /git does not track yet:\\n\\n {2}d\.md/],
-		["git commit -m x -- c.md", /BIOME GATE READS ONLY/],
+		["git commit -m x -- c.md", /BIOME GATE RUNS AT/],
 		["npm run test", /"hookEventName":"PreToolUse"/],
 		["git push", /PUSH YOUR QUEUE REF/],
 		["git pull", /"permissionDecision":"deny".*HEAD or files: git pull/],
