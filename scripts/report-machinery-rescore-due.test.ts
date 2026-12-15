@@ -118,7 +118,7 @@ describe("in workflow-core", () => {
 				},
 			]),
 		);
-		expect(stdout).toContain("since #4 closed");
+		expect(stdout).toContain("Last re-score: #4, closed 2027-03-20");
 		expect(readCreates()).toEqual([]);
 	});
 });

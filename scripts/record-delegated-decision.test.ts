@@ -310,6 +310,14 @@ describe("the paths a decision governs (#7737)", () => {
 		expect(r.stderr).not.toContain("R1 is not one");
 	});
 
+	it("refuses a --supersedes list that names no id", () => {
+		const r = run({ ...FIELDS, "--supersedes": " , " });
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"--supersedes names no rulings-register entry id",
+		);
+	});
+
 	it("refuses --supersedes with --governs none", () => {
 		const r = run({ ...FIELDS, "--supersedes": "R1" });
 		expect(r.status).toBe(2);
