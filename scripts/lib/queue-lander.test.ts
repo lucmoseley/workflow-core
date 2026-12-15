@@ -608,6 +608,11 @@ const taken = (actions: QueueAction[]) =>
 	);
 const NO_QUEUE = { kind: "exit", reason: "no queue ref waits" };
 const NOW = Date.parse("2026-11-06T12:00:00Z");
+
+const TESTERS: [string, boolean][] = [
+	["requires a CI run", true],
+	["takes any green", false],
+];
 const TORN_ASIDE =
 	"/markers/.queue-lander-batch.json.torn-2026-11-06T12:00:00.000Z";
 const DAY = 24 * 60 * 60 * 1000;
@@ -3709,27 +3714,6 @@ describe("the red path", () => {
 		expect(asked).toContain("m0:scripts/x.test.ts");
 	});
 
-	it("lands a batch red only where main is red too on a tester main takes any green of, filing one base-red ticket for those files", async () => {
-		const remote = buildRemoteOf("m0", {
-			a: { sha: "a1", pushedAt: 1 },
-			b: { sha: "b1", pushedAt: 2 },
-		});
-		const disk = buildFreshDisk();
-
-		const { end, asked, said } = await land(remote, disk, {
-			requiresRun: false,
-			verdict: () => buildRed("scripts/x.test.ts"),
-		});
-
-		expect(end).toEqual(NO_QUEUE);
-		expect(asked).toContain("m0:scripts/x.test.ts");
-		expect(disk.baseRed).toEqual(["m0 scripts/x.test.ts"]);
-		expect(said).toContain("base-red issue: filed #90");
-		expect(remote.main).toBe("merge(m0;a1,b1)");
-		expect(isoPlaced(remote)).toEqual([["iso-base", "m0"]]);
-		expect(disk.drops).toEqual([]);
-	});
-
 	const buildFailing = (signature: string): Verdict => ({
 		kind: "red",
 		files: ["scripts/x.test.ts"],
@@ -3764,10 +3748,10 @@ describe("the red path", () => {
 			verdict: () => buildFailing("the same"),
 		});
 
-		expect(end).toEqual(NO_QUEUE);
+		expect(end.reason).toMatch(/^held: red only where main at m0 is too/);
 		expect(kinds(actions)).not.toContain("start-isolation");
 		expect(disk.baseRed).toEqual(["m0 scripts/x.test.ts"]);
-		expect(remote.main).toBe("merge(m0;a1,b1)");
+		expect(remote.main).toBe("m0");
 	});
 
 	it("reads main's failure rerun in another temp dir as main's, filing the base-red ticket and dropping no member (#5727)", async () => {
@@ -3795,11 +3779,11 @@ describe("the red path", () => {
 				buildRanIn(sha === "m0" ? "ledger-SfFJ91" : "ledger-PU2kUQ"),
 		});
 
-		expect(end).toEqual(NO_QUEUE);
+		expect(end.reason).toMatch(/^held: red only where main at m0 is too/);
 		expect(kinds(actions)).toContain("file-base-red");
 		expect(kinds(actions)).not.toContain("start-isolation");
 		expect(disk.drops).toEqual([]);
-		expect(remote.main).toBe("merge(m0;a1,b1)");
+		expect(remote.main).toBe("m0");
 	});
 
 	it("says on a member dropped for a file main fails differently that main fails it too, and that main passes the rest (#5727)", async () => {
@@ -3839,36 +3823,41 @@ describe("the red path", () => {
 		);
 	});
 
-	it("holds a batch red only where main is red too where main takes only a sha a CI run passed, ledgering it never green, and lands the fix pushed after", async () => {
-		const remote = buildRemoteOf("m0", {
-			a: { sha: "a1", pushedAt: 1 },
-			b: { sha: "b1", pushedAt: 2 },
-		});
-		const disk = buildFreshDisk();
-		const x = "scripts/x.test.ts";
-		const verdict = (sha: string) => (sha.includes("f1") ? Green : buildRed(x));
-		const held = {
-			kind: "exit",
-			reason: `held: red only where main at m0 is too, on ${x}, #90; retaken once a new ref waits or main moves`,
-		};
+	it.each(TESTERS)(
+		"holds a batch red only where main is red too on a tester that %s, ledgering it never green, and lands the fix pushed after (#8014)",
+		async (_, requiresRun) => {
+			const remote = buildRemoteOf("m0", {
+				a: { sha: "a1", pushedAt: 1 },
+				b: { sha: "b1", pushedAt: 2 },
+			});
+			const disk = buildFreshDisk();
+			const x = "scripts/x.test.ts";
+			const verdict = (sha: string) =>
+				sha.includes("f1") ? Green : buildRed(x);
+			const held = {
+				kind: "exit",
+				reason: `held: red only where main at m0 is too, on ${x}, #90; retaken once a new ref waits or main moves`,
+			};
 
-		const first = await land(remote, disk, { requiresRun: true, verdict });
-		const again = await land(remote, disk, { requiresRun: true, verdict });
-		remote.refs.set("f", { sha: "f1", pushedAt: 3 });
-		const fixed = await land(remote, disk, { requiresRun: true, verdict });
+			const first = await land(remote, disk, { requiresRun, verdict });
+			const again = await land(remote, disk, { requiresRun, verdict });
+			remote.refs.set("f", { sha: "f1", pushedAt: 3 });
+			const fixed = await land(remote, disk, { requiresRun, verdict });
 
-		expect(first.end).toEqual(held);
-		expect(disk.baseRed).toEqual([`m0 ${x}`]);
-		expect(kinds(first.actions)).toContain("hold");
-		expect(kinds(first.actions)).not.toContain("start-isolation");
-		expect(again.end).toEqual(held);
-		expect(again.asked).toEqual([]);
-		expect(disk.green.has("merge(m0;a1,b1)")).toBe(false);
-		expect(taken(fixed.actions)).toEqual([["a@a1", "b@b1", "f@f1"]]);
-		expect(fixed.end).toEqual(NO_QUEUE);
-		expect(remote.main).toBe("merge(m0;a1,b1,f1)");
-		expect(remote.refs.size).toBe(0);
-	});
+			expect(first.end).toEqual(held);
+			expect(disk.baseRed).toEqual([`m0 ${x}`]);
+			expect(first.said).toContain("base-red issue: filed #90");
+			expect(kinds(first.actions)).toContain("hold");
+			expect(kinds(first.actions)).not.toContain("start-isolation");
+			expect(again.end).toEqual(held);
+			expect(again.asked).toEqual([]);
+			expect(disk.green.has("merge(m0;a1,b1)")).toBe(false);
+			expect(taken(fixed.actions)).toEqual([["a@a1", "b@b1", "f@f1"]]);
+			expect(fixed.end).toEqual(NO_QUEUE);
+			expect(remote.main).toBe("merge(m0;a1,b1,f1)");
+			expect(remote.refs.size).toBe(0);
+		},
+	);
 
 	it("runs the base check at main anew on lander/iso-base, never taking the verdict main reached as a batch", async () => {
 		const remote = buildRemoteOf("m0", {
@@ -3916,7 +3905,8 @@ describe("the red path", () => {
 		expect(second.asked).toContain(`m0:${x}`);
 		expect(dropsOf(second.actions)).toEqual([]);
 		expect(disk.baseRed).toEqual([`m0 ${x}`]);
-		expect(remote.main).toBe("merge(m0;c1)");
+		expect(kinds(second.actions)).toContain("hold");
+		expect(remote.main).toBe("m0");
 	});
 
 	it("drops the one culprit red alone twice, landing a ref pushed during the search beside it and the passers as a batch of their own (#4556)", async () => {
@@ -4910,28 +4900,32 @@ describe("a serial step", () => {
 		expect(taken(actions)[1]).toEqual(["b@b1"]);
 	});
 
-	it("checks a step red twice elsewhere at its own main, and holds where main fails those files too", async () => {
-		const r = remote();
-		const disk = buildFreshDisk();
+	it.each(TESTERS)(
+		"checks a step red twice elsewhere at its own main, and holds where main fails those files too, on a tester that %s (#8014)",
+		async (_, requiresRun) => {
+			const r = remote();
+			const disk = buildFreshDisk();
 
-		const { end, actions, asked } = await land(r, disk, {
-			verdict: collision((sha, files) =>
-				sha === step || (sha === "merge(m0;a1)" && files.includes(Z))
-					? { kind: "red", files: [Z] }
-					: undefined,
-			),
-		});
+			const { end, actions, asked } = await land(r, disk, {
+				requiresRun,
+				verdict: collision((sha, files) =>
+					sha === step || (sha === "merge(m0;a1)" && files.includes(Z))
+						? { kind: "red", files: [Z] }
+						: undefined,
+				),
+			});
 
-		expect(asked).toContain(`merge(m0;a1):${Z}`);
-		expect(r.placed.get("iso-base")).toBe("merge(m0;a1)");
-		expect(dropsOf(actions)).toEqual([]);
-		expect(disk.baseRed).toContain(`merge(m0;a1) ${Z}`);
-		expect(end.reason).toMatch(
-			/^held: red only where main at merge\(m0; is too, on scripts\/z\.test\.ts, #90;/,
-		);
-		expect(r.main).toBe("merge(m0;a1)");
-		expect(disk.green.has(step)).toBe(false);
-	});
+			expect(asked).toContain(`merge(m0;a1):${Z}`);
+			expect(r.placed.get("iso-base")).toBe("merge(m0;a1)");
+			expect(dropsOf(actions)).toEqual([]);
+			expect(disk.baseRed).toContain(`merge(m0;a1) ${Z}`);
+			expect(end.reason).toMatch(
+				/^held: red only where main at merge\(m0; is too, on scripts\/z\.test\.ts, #90;/,
+			);
+			expect(r.main).toBe("merge(m0;a1)");
+			expect(disk.green.has(step)).toBe(false);
+		},
+	);
 
 	it.each([
 		{

@@ -42,6 +42,7 @@ it("files the ticket where none is open for the refill loop to take, naming main
 	);
 	expect(body).toContain(`- Main: \`${M}\``);
 	expect(body).toContain("- `scripts/x.test.ts`\n- `scripts/y.test.ts`");
+	expect(body).toContain("the queue holds every batch red only on them.");
 });
 
 it("refreshes the open ticket in place of filing a second", () => {

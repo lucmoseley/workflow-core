@@ -11,7 +11,7 @@ const TITLE = "`main` is red: failures the queue lander blames on no member";
  */
 const buildBaseRedBody = (sha, files) => `## What to build
 
-The queue lander (#4458) found ${files.length > 0 ? "these files" : "the whole suite, naming no file,"} failing on \`main\` as well as on a batch it tested, so it blamed them on no member. Until they pass on \`main\`, a batch red only on them is held where \`main\` takes only a sha a CI run passed, as on Actions, and lands past them elsewhere.
+The queue lander (#4458) found ${files.length > 0 ? "these files" : "the whole suite, naming no file,"} failing on \`main\` as well as on a batch it tested, so it blamed them on no member. Until they pass on \`main\`, the queue holds every batch red only on them.
 
 - Main: \`${sha}\`
 ${
