@@ -27,7 +27,6 @@ import {
 import { readText } from "./lib/file-read.js";
 import { ghJson } from "./lib/gh.js";
 import { gitReader } from "./lib/git.js";
-import { digestOf } from "./lib/guard-digest.js";
 import { hostRoot } from "./lib/host-root.js";
 import { asObject } from "./lib/json-shape.mts";
 import { entryAt } from "./lib/list-entry.mts";
@@ -46,15 +45,12 @@ const USAGE = [
 
 const ANCHORS_REL = ".claude/guard-registry-anchors.json";
 
-function reachedSet(root: string): Set<string> {
+function guardSet(root: string): Set<string> {
 	const read = readText(path.join(root, ANCHORS_REL));
 	if (read.state !== "read") throw new Error(`${ANCHORS_REL} is unreadable`);
 	const anchors = asObject(JSON.parse(read.data));
 	if (anchors === null) throw new Error(`${ANCHORS_REL} is not an object`);
-	const reached = new Set<string>();
-	for (const guard of Object.keys(anchors))
-		for (const rel of digestOf(root, guard).hashed) reached.add(rel);
-	return reached;
+	return new Set(Object.keys(anchors));
 }
 
 function trackedFiles(root: string): Set<string> {
@@ -150,7 +146,7 @@ function main(argv = process.argv.slice(2)): number {
 				return printExit(
 					usageRefusal(USAGE, "--limit takes a whole number above 0"),
 				);
-			const reached = reachedSet(root);
+			const reached = guardSet(root);
 			const tracked = trackedFiles(root);
 			const tree = {
 				isFile: (rel: string) => tracked.has(rel),

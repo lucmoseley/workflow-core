@@ -10,6 +10,7 @@ const { readCommit } = require("./commit-sha.js");
 const { readSessionCalls } = require("./session-calls.mts");
 const { worktreeRoot } = require("./host-root.js");
 const { loadRegister } = require("./rulings.mts");
+const { addDebt, filingDebt } = require("./rulings-owed.mts");
 const { requireKey } = require("./workflow-core-config.js");
 const { readHomeRefusal } = require("./commit-home.mts");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
@@ -125,6 +126,9 @@ const buildHostPorts = () => ({
 	tracked: () => readTrackedFiles(),
 	subsystems: readSubsystemMap,
 	sessionId: () => fromEnv(),
+	oweFiling: (sessionId, repo, n) => {
+		addDebt(sessionId, filingDebt(repo, n));
+	},
 	appendSignature,
 });
 

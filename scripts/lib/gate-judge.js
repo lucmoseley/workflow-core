@@ -1,15 +1,15 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
-const { spawnRaw } = require("./child-spawn.js");
-const { configDirFrom } = require("./config-dir.js");
 const { hostRoot } = require("./host-root.js");
 const { markersDir } = require("./marker-root.js");
 const {
 	BASIS_CLASSES,
-	GATE_JUDGE_FLAGS,
+	GATE_MODEL,
 	JUDGE_REFUSED_EXIT,
+	JUDGE_SCHEMA,
 	JUDGE_TIMEOUT_EXIT,
+	spawnJudge,
 	WAIT_ON,
 } = require("./gate-judge-mode.js");
 const { now } = require("./check.js");
@@ -31,11 +31,6 @@ const {
 } = require("./issue-gate.js");
 const { isObject } = require("./json-shape.mts");
 const { buildLineRe } = require("./marker-line.js");
-
-const LAUNCHER = path.join(__dirname, "..", "claude-child.js");
-
-// guess, #4964
-const LAUNCHER_GRACE_MS = 5000;
 
 // measured p99 16.5 s, slowest 52.1 s of 4,973 calls, #4968
 const JUDGE_BOUND_MS = 30_000;
@@ -147,24 +142,7 @@ const lastLine = (stderr) =>
 
 /** @type {JudgePort} */
 const launchJudge = (prompt, { boundMs, env }) =>
-	spawnRaw(
-		process.execPath,
-		[
-			LAUNCHER,
-			"judge",
-			"--config-dir",
-			configDirFrom(env.CLAUDE_CONFIG_DIR),
-			"--timeout-ms",
-			String(boundMs),
-			...GATE_JUDGE_FLAGS,
-		],
-		{
-			input: prompt,
-			env,
-			timeout: boundMs + LAUNCHER_GRACE_MS,
-			killSignal: "SIGKILL",
-		},
-	);
+	spawnJudge(prompt, { boundMs, env, model: GATE_MODEL, schema: JUDGE_SCHEMA });
 
 /**
  * @param {string} body

@@ -1,17 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { IssueComment } from "./issue-comments.mts";
-import { askOf } from "./rulings-owed.mts";
+import { askOf, type PaidRow } from "./rulings-owed.mts";
 import {
-	buildPrompt,
-	coveringRow,
-	isNonePayment,
-	type PaidRow,
+	type History,
+	type LogRow,
 	type Ports,
+	parseHistory,
 	parseVerdict,
-	reread,
-	roundOfAskInTranscript,
-	roundOfComment,
+	rereadPaid,
 } from "./rulings-reread.mts";
 
 const ROUND = [
@@ -23,12 +20,16 @@ const ROUND = [
 	"**Hand-off:**",
 	"- Base: abc",
 ].join("\n");
+const QUESTION = ROUND.slice(0, ROUND.indexOf("\n\n**Hand-off:**"));
 const DIGEST = askOf({ number: "1", lines: [ROUND.split("\n")[0] ?? ""] });
 const URL = "https://github.com/acme/tracker/issues/7#issuecomment-1";
+const WHY = "he asked why Q1 skips the adopters";
+const BEFORE = "2026-12-15T11:00:00.000Z";
+const AFTER = "2026-12-15T11:01:00.000Z";
 
 const buildPaid = (over: Partial<PaidRow> = {}): PaidRow => ({
 	source: `ask ${DIGEST}`,
-	why: "he asked why Q1 skips the adopters",
+	why: WHY,
 	session: "s1",
 	at: "2026-12-15T12:00:00.000Z",
 	...over,
@@ -50,107 +51,6 @@ const assistant = (text: string, timestamp: string) =>
 const user = (content: string, timestamp: string, extra: object = {}) =>
 	line({ type: "user", timestamp, message: { content }, ...extra });
 
-describe("isNonePayment", () => {
-	it.each([
-		["R8133-2", false],
-		["R8133-2, R8133-3", false],
-		["confirmation of R7862-1", true],
-		["unanswered: the founder asked a question back", true],
-	])("reads %j as none: %s", (why, none) => {
-		expect(isNonePayment(buildPaid({ why }))).toBe(none);
-	});
-});
-
-describe("coveringRow", () => {
-	it("pairs an ask with the whole-round row its payment wrote beside it", () => {
-		const whole = buildPaid({ source: URL, at: "2026-12-15T12:00:00.400Z" });
-		expect(coveringRow(buildPaid(), [buildPaid(), whole])).toBe(whole);
-	});
-
-	it("pairs nothing written apart or by another session", () => {
-		const late = buildPaid({ source: URL, at: "2026-12-15T12:05:00.000Z" });
-		const other = buildPaid({ source: URL, session: "s2" });
-		expect(coveringRow(buildPaid(), [late, other])).toBeNull();
-	});
-});
-
-describe("roundOfComment", () => {
-	it("reads the round up to its hand-off and the comment after it as the answer", () => {
-		const r = roundOfComment(
-			[buildComment(1, ROUND), buildComment(2, "accept recommendation")],
-			URL,
-		);
-		expect(r).toEqual({
-			round: {
-				question: ROUND.slice(0, ROUND.indexOf("\n\n**Hand-off:**")),
-				answer: "accept recommendation",
-				where: "https://github.com/acme/tracker/issues/7#issuecomment-2",
-			},
-		});
-	});
-
-	it.each([
-		["no reply", [buildComment(1, ROUND)]],
-		[
-			"another round as the reply",
-			[buildComment(1, ROUND), buildComment(2, ROUND)],
-		],
-	])("leaves %s unresolved", (_, comments) => {
-		expect(roundOfComment(comments, URL)).toHaveProperty("unresolved");
-	});
-});
-
-describe("roundOfAskInTranscript", () => {
-	const before = "2026-12-15T11:00:00.000Z";
-	const after = "2026-12-15T11:01:00.000Z";
-
-	it("takes the first prompt after the round, past injected ones", () => {
-		const text = [
-			assistant(ROUND, before),
-			user("Stop hook feedback: refused", after, { isMeta: true }),
-			user("I lean to (A), but why not D?", after),
-		].join("\n");
-		const r = roundOfAskInTranscript(text, DIGEST, buildPaid().at);
-		expect(r).toMatchObject({
-			round: { answer: "I lean to (A), but why not D?" },
-		});
-	});
-
-	it("reads a machine-written prompt after the round as no answer", () => {
-		const text = [
-			assistant(ROUND, before),
-			user("[refill loop] resume — the founder may be back.", after),
-		].join("\n");
-		expect(roundOfAskInTranscript(text, DIGEST, buildPaid().at)).toEqual({
-			unresolved: `the prompt after the round ${DIGEST} is machine-written`,
-		});
-	});
-
-	it("ignores a round asked after the payment", () => {
-		const text = [
-			assistant(ROUND, "2026-12-15T13:00:00.000Z"),
-			user("accept", "2026-12-15T13:01:00.000Z"),
-		].join("\n");
-		expect(roundOfAskInTranscript(text, DIGEST, buildPaid().at)).toHaveProperty(
-			"unresolved",
-		);
-	});
-});
-
-describe("buildPrompt", () => {
-	it("hands the judge the round and answer, the weaker yes, and never the payer's why", () => {
-		const prompt = buildPrompt({
-			question: "❓ **Q1** Which?",
-			answer: "yes",
-			where: "x",
-		});
-		expect(prompt).toContain("<question>\n❓ **Q1** Which?\n</question>");
-		expect(prompt).toContain("<answer>\nyes\n</answer>");
-		expect(prompt).toContain("This is the weaker kind");
-		expect(prompt).not.toContain(buildPaid().why);
-	});
-});
-
 const reply = (structured: unknown, extra: object = {}) =>
 	JSON.stringify({
 		is_error: false,
@@ -165,11 +65,226 @@ const reply = (structured: unknown, extra: object = {}) =>
 		...extra,
 	});
 
+const HOLDS = { verdict: "holds", ruling: "", reason: "a deferral" };
+const MISSED = {
+	verdict: "missed",
+	ruling: "Every filing owes a record.",
+	reason: "his own words add C",
+};
+
+const NO_HISTORY: History = { settled: new Set(), answers: new Map() };
+const REPO = { name: "widgets", tracker: "acme/tracker" };
+
+interface Seen {
+	prompts: string[];
+	filed: string[];
+}
+
+const buildPorts = (seen: Seen, over: Partial<Ports> = {}): Ports => ({
+	comments: () => [
+		buildComment(1, ROUND),
+		buildComment(2, "Do (A), and always C."),
+	],
+	transcript: () => null,
+	judge: (prompt) => {
+		seen.prompts.push(prompt);
+		return parseVerdict(reply(MISSED));
+	},
+	file: (_row, _title, body) => {
+		seen.filed.push(body);
+		return "acme/tracker#9";
+	},
+	now: () => "2026-12-20T00:00:00.000Z",
+	...over,
+});
+
+function run(
+	rows: PaidRow[],
+	over: Partial<Ports> = {},
+	history: History = NO_HISTORY,
+): { read: LogRow[]; seen: Seen } {
+	const seen: Seen = { prompts: [], filed: [] };
+	return {
+		read: rereadPaid(REPO, rows, history, buildPorts(seen, over)),
+		seen,
+	};
+}
+
+const buildTranscript =
+	(...recs: string[]) =>
+	() =>
+		recs.join("\n");
+
+describe("rereadPaid", () => {
+	it("reads only the payments that name no entry", () => {
+		const { read } = run([
+			buildPaid({ why: "R8133-2" }),
+			buildPaid({ why: "R8133-2, R8133-3" }),
+			buildPaid({ source: URL, why: "confirmation of R7862-1" }),
+		]);
+		expect(read.map((r) => r.source)).toEqual([URL]);
+	});
+
+	it("files a ticket quoting his answer where the judge finds a ruling", () => {
+		const { read, seen } = run([buildPaid({ source: URL })]);
+		expect(read[0]).toMatchObject({
+			outcome: "missed",
+			ruling: "Every filing owes a record.",
+			filed: "acme/tracker#9",
+			read: { answer: "Do (A), and always C." },
+		});
+		expect(seen.filed[0]).toContain("> Do (A), and always C.");
+	});
+
+	it("hands the judge the round to its hand-off and the answer, never the payer's why", () => {
+		const { seen } = run([buildPaid({ source: URL })]);
+		const prompt = seen.prompts[0] ?? "";
+		expect(prompt).toContain(`<question>\n${QUESTION}\n</question>`);
+		expect(prompt).toContain("<answer>\nDo (A), and always C.\n</answer>");
+		expect(prompt).toContain("This is the weaker kind");
+		expect(prompt).toContain("GitHub does not show whether he or an agent");
+		expect(prompt).not.toContain(WHY);
+	});
+
+	it("takes a GitHub round's answer from his next chat prompt where the session has one", () => {
+		const { read, seen } = run([buildPaid({ source: URL })], {
+			transcript: buildTranscript(
+				user("[refill loop] resume — the founder may be back.", AFTER),
+				user("accept recommendation", AFTER),
+			),
+		});
+		expect(read[0]).toMatchObject({
+			read: {
+				answer: "accept recommendation",
+				where: `transcript, prompt at ${AFTER}`,
+			},
+		});
+		expect(seen.prompts[0]).toContain("the first message he typed");
+	});
+
+	it("takes an ask's answer from the first prompt he typed, past injected and machine-written ones", () => {
+		const { read } = run([buildPaid()], {
+			transcript: buildTranscript(
+				assistant(ROUND, BEFORE),
+				user("Stop hook feedback: refused", AFTER, { isMeta: true }),
+				user("[refill loop] resume — the founder may be back.", AFTER),
+				user("I lean to (A), but why not D?", AFTER),
+			),
+		});
+		expect(read[0]).toMatchObject({
+			read: { answer: "I lean to (A), but why not D?" },
+		});
+	});
+
+	it("reads his answer to a round shown again in the turn that pays it", () => {
+		const { read } = run([buildPaid()], {
+			transcript: buildTranscript(
+				assistant(ROUND, BEFORE),
+				user("Present all questions you want me to answer", AFTER),
+				assistant(ROUND, "2026-12-15T11:59:00.000Z"),
+			),
+		});
+		expect(read[0]).toMatchObject({
+			read: { answer: "Present all questions you want me to answer" },
+		});
+	});
+
+	it("reads an ask the transcript cannot answer on the issue its payment names", () => {
+		const { read } = run([buildPaid({ issue: 7 })]);
+		expect(read[0]?.outcome).toBe("missed");
+	});
+
+	it.each([
+		["no transcript and no issue", {}],
+		[
+			"a round asked after the payment",
+			{
+				transcript: buildTranscript(
+					assistant(ROUND, "2026-12-15T13:00:00.000Z"),
+					user("accept", "2026-12-15T13:01:00.000Z"),
+				),
+			},
+		],
+	])("judges nothing for an ask with %s", (_, over) => {
+		const { read, seen } = run([buildPaid()], over);
+		expect(read[0]?.outcome).toBe("unresolved");
+		expect(seen.prompts).toEqual([]);
+	});
+
+	it.each([
+		["no reply", [buildComment(1, ROUND)]],
+		[
+			"another round as the reply",
+			[buildComment(1, ROUND), buildComment(2, ROUND)],
+		],
+		[
+			"a machine-written reply",
+			[
+				buildComment(1, ROUND),
+				buildComment(2, "[refill loop] resume — the founder may be back."),
+			],
+		],
+	])("leaves a GitHub round with %s unresolved", (_, comments) => {
+		const { read } = run([buildPaid({ source: URL })], {
+			comments: () => comments,
+		});
+		expect(read[0]?.outcome).toBe("unresolved");
+	});
+
+	it("files nothing it judges to hold", () => {
+		const { read, seen } = run([buildPaid({ source: URL })], {
+			judge: () => parseVerdict(reply(HOLDS)),
+		});
+		expect(read[0]?.outcome).toBe("holds");
+		expect(seen.filed).toEqual([]);
+	});
+
+	it("counts an ask covered by the whole-round row its payment wrote beside it", () => {
+		const whole = buildPaid({ source: URL, at: "2026-12-15T12:00:00.400Z" });
+		const late = buildPaid({ source: URL, at: "2026-12-15T12:05:00.000Z" });
+		const { read } = run([buildPaid(), whole], {
+			judge: () => parseVerdict(reply(HOLDS)),
+		});
+		expect(read.map((r) => r.outcome)).toEqual(["covered", "holds"]);
+		expect(run([buildPaid(), late]).read[0]?.outcome).not.toBe("covered");
+		const other = buildPaid({ source: URL, session: "s2" });
+		expect(run([buildPaid(), other]).read[0]?.outcome).not.toBe("covered");
+	});
+
+	it("judges one answer once, however many payments lead to it", () => {
+		const twice = [
+			buildPaid({ issue: 7 }),
+			buildPaid({ issue: 7, at: "2026-12-15T12:30:00.000Z" }),
+		];
+		const { read, seen } = run(twice);
+		expect(read.map((r) => r.outcome)).toEqual(["missed", "covered"]);
+		expect(seen.prompts).toHaveLength(1);
+	});
+
+	it("skips what an earlier run settled, and retries what it could not", () => {
+		const rows = [buildPaid({ source: URL }), buildPaid({ session: "s2" })];
+		const logged = JSON.parse(JSON.stringify(run(rows).read));
+		const history = parseHistory(logged);
+		expect(run(rows, {}, history).read.map((r) => r.outcome)).toEqual([
+			"unresolved",
+		]);
+	});
+
+	it("logs a payment whose reading throws as failed and reads on", () => {
+		const { read } = run([buildPaid({ source: URL }), buildPaid()], {
+			comments: () => {
+				throw new Error("gh is down");
+			},
+		});
+		expect(read[0]).toMatchObject({ outcome: "failed", detail: "gh is down" });
+		expect(read).toHaveLength(2);
+	});
+});
+
 describe("parseVerdict", () => {
 	it("reads the verdict and the call's tokens and cost", () => {
-		const verdict = { verdict: "holds", ruling: "", reason: "a question back" };
-		expect(parseVerdict(reply(verdict))).toEqual({
-			verdict,
+		expect(parseVerdict(reply(HOLDS))).toEqual({
+			verdict: HOLDS,
 			usage: {
 				inputTokens: 3,
 				outputTokens: 40,
@@ -186,74 +301,5 @@ describe("parseVerdict", () => {
 		["a failed call", reply(null, { is_error: true, result: "overloaded" })],
 	])("gives a reason for a reply %s", (_, stdout) => {
 		expect(parseVerdict(stdout)).toHaveProperty("why");
-	});
-});
-
-describe("reread", () => {
-	const buildPorts = (over: Partial<Ports> = {}): Ports => ({
-		comments: () => [
-			buildComment(1, ROUND),
-			buildComment(2, "Do (A), and always C."),
-		],
-		transcript: () => null,
-		judge: () =>
-			parseVerdict(
-				reply({
-					verdict: "missed",
-					ruling: "Every filing owes a record.",
-					reason: "his own words add C",
-				}),
-			),
-		file: () => "acme/tracker#9",
-		now: () => "2026-12-20T00:00:00.000Z",
-		...over,
-	});
-	const repo = { name: "widgets", tracker: "acme/tracker" };
-
-	it("files a ticket where the judge finds a ruling the none missed", () => {
-		const bodies: string[] = [];
-		const row = buildPaid({ source: URL });
-		const read = reread(
-			repo,
-			row,
-			[row],
-			buildPorts({
-				file: (_, body) => {
-					bodies.push(body);
-					return "acme/tracker#9";
-				},
-			}),
-		);
-		expect(read).toMatchObject({
-			outcome: "missed",
-			ruling: "Every filing owes a record.",
-			filed: "acme/tracker#9",
-		});
-		expect(bodies[0]).toContain("> Do (A), and always C.");
-	});
-
-	it("reads an ask the transcript cannot answer on the issue its payment names", () => {
-		const read = reread(repo, buildPaid({ issue: 7 }), [], buildPorts());
-		expect(read.outcome).toBe("missed");
-	});
-
-	it("judges nothing it cannot resolve, and files nothing it judges to hold", () => {
-		let judged = 0;
-		const counting = buildPorts({
-			judge: () => {
-				judged++;
-				return parseVerdict(
-					reply({ verdict: "holds", ruling: "", reason: "a deferral" }),
-				);
-			},
-			file: () => {
-				throw new Error("filed");
-			},
-		});
-		expect(reread(repo, buildPaid(), [], counting).outcome).toBe("unresolved");
-		expect(judged).toBe(0);
-		expect(reread(repo, buildPaid({ source: URL }), [], counting).outcome).toBe(
-			"holds",
-		);
 	});
 });

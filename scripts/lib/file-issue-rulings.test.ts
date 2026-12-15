@@ -2,7 +2,8 @@
 
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fileIssueKit, filing } from "./file-issue-testkit.ts";
+import { NEW } from "./file-issue-gh-fake.ts";
+import { fileIssueKit, filing, ME } from "./file-issue-testkit.ts";
 import { dropTicketFiler } from "./fix-ticket.js";
 import type { Drop } from "./queue-lander.js";
 import { digestOf, OVERSIZE_TOKENS, renderInForce } from "./rulings.mts";
@@ -306,5 +307,46 @@ describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)",
 			Advice,
 		);
 		expect(r.status).toBe(0);
+	});
+});
+
+describe("a ticket filed from the founder's words owes a record (#8140)", () => {
+	const fileFrom = (origin: string, sessionId: string | null = ME) => {
+		const owed: [string, string, number][] = [];
+		setUp();
+		const r = kit.core(
+			[...filing(["takes:implement"]), "--origin", origin, "--no-fault"],
+			{
+				stdin: "> Every clip is narrated.\n\nKeys: form-video\nRulings: R1\n",
+				sessionId,
+				ports: {
+					readRulings: () => REGISTER,
+					oweFiling: (sid, repo, n) => {
+						owed.push([sid, repo, n]);
+					},
+				},
+			},
+		);
+		return { r, owed };
+	};
+
+	it("owes it to the filing session, saying how to pay it", () => {
+		const { r, owed } = fileFrom("founder");
+		expect(r.status).toBe(0);
+		expect(owed).toEqual([[ME, "acme/widgets", NEW]]);
+		expect(r.stdout).toContain(
+			`#${NEW} is filed from the founder's words, so the rulings register is owed a record before this turn ends`,
+		);
+		expect(r.stdout).toContain('--none "<why>"');
+	});
+
+	it.each([
+		["another origin", "triage", ME],
+		["no session", "founder", null],
+	])("owes nothing on %s", (_name, origin, sessionId) => {
+		const { r, owed } = fileFrom(origin, sessionId);
+		expect(r.status).toBe(0);
+		expect(owed).toEqual([]);
+		expect(r.stdout).not.toContain("filed from the founder's words");
 	});
 });

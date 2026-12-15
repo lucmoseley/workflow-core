@@ -44,7 +44,7 @@ WALL_CAP_S = 600.0  # measured, #8100: the harness's foreground Bash cap
 WORKING_GAP_S = (
     900  # guess, #8103: concurrency.jsonl rows come every 98 s (p50), 421 s (p99)
 )
-EPISODE_WALL_CAP_S = 1800  # guess, #8038: an episode counts at most 30 min of wall
+EPISODE_WALL_CAP_S = 1800  # guess, #8038
 
 BASE = parse_window(
     "2026-12-07", "2026-12-14", datetime.now(UTC)
@@ -58,8 +58,8 @@ UNMOVED = (
 )
 PASS_FALL_S = 45.0  # guess, #8100: half the low-end predicted fall
 MIN_TICKETS_8099 = 41  # measured, #8100: n for the 45 s fall
-RESAMPLES = 10000  # #8100
-ALPHA = 0.05  # #8100
+RESAMPLES = 10000  # guess, #8100
+ALPHA = 0.05  # guess, #8100
 MIN_DAYS = 7  # guess, #6200: one week holds the day-of-week mix
 
 BASE_WEEKS = ("2026-W47", "2026-W48", "2026-W49", "2026-W50")
@@ -85,16 +85,19 @@ AUTOBG = (
     "is running in the background",
 )
 AUTOBG_MAX = 1500  # guess, #8100: a moved-to-background notice is short
-# #8099
-RANGE_REFUSED = re.compile(r"range run refused", re.I)
-# #8098
-STALE_TEXT = ("digest hashes changed", "guard's own file changed")
+RANGE_REFUSED_8099 = re.compile(r"range run refused", re.I)
+STALE_TEXT_8098 = ("digest hashes changed", "guard's own file changed")
 
 ANCHOR_FILES = re.compile(
     r"(guard-registry-anchors|instruction-surface-anchors|code-standards(-base)?-anchors)\.json$"
 )
 STALE_LINE = re.compile(r"^\s*(?:\d+:)?STALE-PROSE\s+(\S+)", re.M)
-FULL_KEEP = 40000  # guess, #8038: longer outputs keep their head and tail
+FULL_KEEP = 40000  # guess, #8038
+FULL_HEAD = 5000  # guess, #8103
+SECTION_LINES = 30  # guess, #8103
+EXIT_LEAD = 30  # guess, #8103
+CLIP_HEAD = 400  # guess, #8103
+CLIP_TAIL = 900  # guess, #8103
 REFUSED = re.compile(
     r"refused the commit|script failed \(code|FAIL: \d+ .*fault\(s\)|range run refused",
     re.I,
@@ -151,7 +154,7 @@ def is_pure(bare, kind):
 
 
 def land_outcome(txt, bg, err):
-    if RANGE_REFUSED.search(txt):
+    if RANGE_REFUSED_8099.search(txt):
         return "refused:range"
     if (
         "session checkout: pushed" in txt
@@ -370,7 +373,7 @@ def read_calls(path):
     with open(path) as fh:
         for line in fh:
             p = line.rstrip("\n").split("\t")
-            if p[0] == "t0" or len(p) < 13:
+            if p[0] == "t0" or len(p) <= CALL_FIELDS.index("tool_use_id"):
                 continue
             p += [""] * (len(CALL_FIELDS) - len(p))
             rows.append(dict(zip(CALL_FIELDS, p, strict=True)))
@@ -420,12 +423,12 @@ class WindowSession(c2c.Session):
                     or "fault(s) this commit adds" in t
                     or "nothing to commit" in t
                     or "committed" in t
-                    or RANGE_REFUSED.search(t)
+                    or RANGE_REFUSED_8099.search(t)
                 ):
                     self.full[b.get("tool_use_id")] = (
                         t
                         if len(t) < FULL_KEEP
-                        else t[:5000] + "\n" + t[-(FULL_KEEP - 5000) :]
+                        else t[:FULL_HEAD] + "\n" + t[-(FULL_KEEP - FULL_HEAD) :]
                     )
 
 
@@ -471,7 +474,7 @@ def stale_reason(out, secs, adds):
     fam = set()
     for sec in secs:
         for x in sec["lines"]:
-            if "STALE-PROSE" in x or any(s in x for s in STALE_TEXT):
+            if "STALE-PROSE" in x or any(s in x for s in STALE_TEXT_8098):
                 fam.add("stale-prose")
             else:
                 fam.add("other")
@@ -481,7 +484,7 @@ def stale_reason(out, secs, adds):
         and (
             "--review" in out
             or "guard-registry-anchors" in out
-            or any(s in out for s in STALE_TEXT)
+            or any(s in out for s in STALE_TEXT_8098)
         )
     ):
         fam.add("stale-prose")
@@ -498,7 +501,7 @@ def commit_outcome(e):
         return "refused"
     if BG.search(o):
         return "bg"
-    if "Exit code" in o[:30]:
+    if "Exit code" in o[:EXIT_LEAD]:
         return "refused"
     return "landed"
 
@@ -515,12 +518,20 @@ def window_events(s, uses, a, b):
         rts = res.ts if res else u.ts
         full = s.full.get(u.id, res.head if res else "")
         secs = [
-            {"lines": [x.strip() for x in m.group(2).split("\n") if x.strip()][:30]}
+            {
+                "lines": [x.strip() for x in m.group(2).split("\n") if x.strip()][
+                    :SECTION_LINES
+                ]
+            }
             for m in NOT_IN_HEAD.finditer(full)
         ]
         adds = bool(re.search(r"fault\(s\) this commit adds", full))
         stale = STALE_LINE.findall(full) if "STALE-PROSE" in full else []
-        clipped = (full[:400] + " ||| " + full[-900:]) if len(full) > 1300 else full
+        clipped = (
+            (full[:CLIP_HEAD] + " ||| " + full[-CLIP_TAIL:])
+            if len(full) > CLIP_HEAD + CLIP_TAIL
+            else full
+        )
         for kind, _paths in classify(cmd):
             e = {"t": u.ts, "e": rts, "k": kind}
             if kind == "commit":
@@ -539,7 +550,7 @@ def window_events(s, uses, a, b):
                 e["stale"] = len(stale)
             elif kind == "land":
                 # #8099
-                ranged = bool(RANGE_REFUSED.search(full))
+                ranged = bool(RANGE_REFUSED_8099.search(full))
                 e["o"] = "refused" if ranged else "other"
                 e["sp"] = ranged and stale_reason(clipped, secs, adds or bool(stale))
                 e["stale"] = len(stale)

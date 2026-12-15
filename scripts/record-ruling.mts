@@ -201,7 +201,7 @@ function delegatedDraft(flags: Flags, faults: string[], today: string): Draft {
 function isFounderOwed(flags: Flags): boolean {
 	const sid = fromEnv();
 	if (!sid) return false;
-	const want = wantOf(flags);
+	const want = answerWant(flags);
 	return want !== null && findDebt(readOwed(sid), want) !== undefined;
 }
 
@@ -399,14 +399,22 @@ function fileBuild(
 		root,
 	);
 	const outcome = readFilerOutcome(run);
-	if ("why" in outcome)
+	if ("why" in outcome) {
 		io.warn(
 			`the build ticket for ${successor.id} was not filed (${outcome.why}). File a takes:implement ticket whose Rulings: line names ${successor.id}.`,
 		);
-	else
-		io.out(
-			`Filed #${outcome.n}: brings ${oldIds}'s files into line with ${successor.id}.\n`,
-		);
+		return;
+	}
+	const sid = fromEnv();
+	if (sid)
+		payDebt(sid, {
+			cause: "filing",
+			repo: io.trackerOrFail(),
+			issue: outcome.n,
+		});
+	io.out(
+		`Filed #${outcome.n}: brings ${oldIds}'s files into line with ${successor.id}.\n`,
+	);
 }
 
 interface FollowThrough {
@@ -457,7 +465,7 @@ function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
 	return faults;
 }
 
-function wantOf(flags: Flags): Want | null {
+function answerWant(flags: Flags): Want | null {
 	const q = text(flags, "--question").replace(/^Q/i, "");
 	if (q) return { question: q };
 	const proseRetire =
@@ -468,15 +476,30 @@ function wantOf(flags: Flags): Want | null {
 		: null;
 }
 
+function wantOf(flags: Flags, issue: number, sid: string): Want | null {
+	const filing: Want = { cause: "filing", repo: io.trackerOrFail(), issue };
+	const owesFiling =
+		flags["--question"] === undefined &&
+		findDebt(readOwed(sid), filing) !== undefined;
+	return owesFiling ? filing : answerWant(flags);
+}
+
 interface OwedPayment {
 	sid: string;
 	want: Want;
 	debt: Debt;
 }
 
-function owedFor(flags: Flags, mustPay: boolean): OwedPayment | null {
+function owedFor(
+	flags: Flags,
+	issue: number,
+	mustPay: boolean,
+): OwedPayment | null {
 	const sid = fromEnv();
-	const want = flags["--delegated"] === undefined ? wantOf(flags) : null;
+	const want =
+		sid && flags["--delegated"] === undefined
+			? wantOf(flags, issue, sid)
+			: null;
 	if (!sid || !want) {
 		if (mustPay)
 			io.fail(
@@ -504,7 +527,8 @@ function ledgerPayment(
 	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
 	if (ask) recordPaid({ source: askSource(ask), why, session: sid, issue });
 	const whole =
-		debt.cause === "github" && questionsLeft(debt, want).length === 0;
+		debt.cause === "filing" ||
+		(debt.cause === "github" && questionsLeft(debt, want).length === 0);
 	if (whole) recordPaid({ source: debt.source, why, session: sid, issue });
 	return ask !== undefined || whole;
 }
@@ -527,7 +551,7 @@ function runNone(flags: Flags, issue: number): number {
 	const none = text(flags, "--none");
 	if (!none)
 		io.fail("--none says why the answer rules nothing. Nothing written.", 2);
-	const owed = owedFor(flags, true);
+	const owed = owedFor(flags, issue, true);
 	if (owed) {
 		if (ledgerPayment(owed, none, issue)) commitPaid(issue);
 		payDebt(owed.sid, owed.want);
@@ -577,7 +601,7 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 	writeTexts(root, written.texts);
 	const what = written.ids.join(", ");
 	io.out(`Wrote ${what}.\n`);
-	const owed = owedFor(flags, false);
+	const owed = owedFor(flags, issue, false);
 	commit({
 		root,
 		issue,

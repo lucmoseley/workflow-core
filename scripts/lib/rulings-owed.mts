@@ -12,11 +12,12 @@ import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { digestOf, type Register } from "./rulings.mts";
 import { owedFile, PAID_REL } from "./rulings-paths.mts";
 
-const CAUSES = ["round", "reversal", "github", "delegated"] as const;
+const CAUSES = ["round", "reversal", "github", "delegated", "filing"] as const;
 type Cause = (typeof CAUSES)[number];
 
 export interface Debt {
-	cause: Cause;
+	// #8140
+	cause: Cause | (string & {});
 	source: string;
 	questions: string[];
 	asks?: Record<string, string>;
@@ -25,7 +26,7 @@ export interface Debt {
 
 const isDebt = (v: unknown): v is Debt =>
 	isObject(v) &&
-	CAUSES.includes(v.cause as Cause) &&
+	typeof v.cause === "string" &&
 	typeof v.source === "string" &&
 	isStrings(v.questions) &&
 	(v.asks === undefined ||
@@ -74,17 +75,30 @@ const questionList = (qs: readonly string[]) =>
 export type Want =
 	| { question: string }
 	| { cause: "reversal" }
-	| { cause: "delegated"; issue: number };
+	| { cause: "delegated"; issue: number }
+	| { cause: "filing"; repo: string; issue: number };
 
 const wants = (want: Want) => (d: Debt) => {
 	if ("question" in want)
 		return asksQuestions(d) && d.questions.includes(want.question);
 	if (want.cause === "delegated")
 		return d.cause === "delegated" && d.source === delegatedSource(want.issue);
+	if (want.cause === "filing")
+		return (
+			d.cause === "filing" && d.source === filingSource(want.repo, want.issue)
+		);
 	return d.cause === "reversal";
 };
 
 export const delegatedSource = (issue: number) => `you decide, #${issue}`;
+
+const filingSource = (repo: string, issue: number) => `filed ${repo}#${issue}`;
+
+export const filingDebt = (repo: string, issue: number): Omit<Debt, "at"> => ({
+	cause: "filing",
+	source: filingSource(repo, issue),
+	questions: [],
+});
 
 export const findDebt = (debts: readonly Debt[], want: Want) =>
 	debts.find(wants(want));
@@ -93,6 +107,8 @@ function unpaidWhy(want: Want): string {
 	if ("question" in want) return `no owed round asks Q${want.question}`;
 	if (want.cause === "reversal")
 		return "no reversal in the founder's prose is owed";
+	if (want.cause === "filing")
+		return `no ticket ${want.repo}#${want.issue} filed from the founder's words is owed`;
 	return `no "you decide" answer on #${want.issue} is owed`;
 }
 
@@ -134,18 +150,40 @@ const CAUSE_TEXT: Record<Cause, string> = {
 	reversal: "a reversal in the founder's prose",
 	github: "a round answered on GitHub",
 	delegated: "a choice the founder handed to you",
+	filing: "a ticket filed from the founder's words",
 };
 
 export const describeDebt = (d: Debt) =>
-	`${CAUSE_TEXT[d.cause]} (${d.source})${d.questions.length > 0 ? `, questions still unrecorded: ${d.questions.map((q) => `Q${q}`).join(", ")}` : ""}`;
+	`${CAUSE_TEXT[d.cause as Cause] ?? d.cause} (${d.source})${d.questions.length > 0 ? `, questions still unrecorded: ${d.questions.map((q) => `Q${q}`).join(", ")}` : ""}`;
 
 const describeDebts = (debts: readonly Debt[]) =>
 	debts.length === 0 ? "none" : debts.map(describeDebt).join("; ");
 
 const paidFile = (root?: string) => path.join(root ?? worktreeRoot(), PAID_REL);
 
+export interface PaidRow {
+	source: string;
+	why: string;
+	session: string | null;
+	at: string;
+	issue?: number;
+}
+
+const isPaidRow = (v: unknown): v is PaidRow =>
+	isObject(v) &&
+	typeof v.source === "string" &&
+	typeof v.why === "string" &&
+	(typeof v.session === "string" || v.session === null) &&
+	typeof v.at === "string" &&
+	(v.issue === undefined || Number.isInteger(v.issue));
+
+export const parsePaidRows = (text: string): PaidRow[] =>
+	parseJsonl(text).rows.filter((r): r is Record<string, unknown> & PaidRow =>
+		isPaidRow(r),
+	);
+
 export function recordPaid(
-	row: { source: string; why: string; session: string | null; issue: number },
+	row: Omit<PaidRow, "at"> & { issue: number },
 	root?: string,
 ) {
 	fs.mkdirSync(path.dirname(paidFile(root)), { recursive: true });
