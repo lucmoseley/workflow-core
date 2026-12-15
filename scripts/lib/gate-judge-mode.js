@@ -40,10 +40,14 @@ const JUDGE_SCHEMA = {
 	},
 };
 
-const JUDGE_ARGS = [
+/**
+ * @param {string} model
+ * @param {object} schema
+ */
+const judgeArgs = (model, schema) => [
 	"-p",
 	"--model",
-	"haiku",
+	model,
 	"--tools",
 	"",
 	"--setting-sources",
@@ -54,6 +58,17 @@ const JUDGE_ARGS = [
 	"--output-format",
 	"json",
 	"--json-schema",
+	JSON.stringify(schema),
+];
+
+const GATE_MODEL = "haiku";
+
+const JUDGE_ARGS = judgeArgs(GATE_MODEL, JUDGE_SCHEMA);
+
+const GATE_JUDGE_FLAGS = [
+	"--model",
+	GATE_MODEL,
+	"--schema",
 	JSON.stringify(JUDGE_SCHEMA),
 ];
 
@@ -63,8 +78,10 @@ const JUDGE_REFUSED_EXIT = /** @type {const} */ (125);
 
 module.exports = {
 	BASIS_CLASSES,
+	GATE_JUDGE_FLAGS,
 	JUDGE_ARGS,
 	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,
+	judgeArgs,
 	WAIT_ON,
 };
