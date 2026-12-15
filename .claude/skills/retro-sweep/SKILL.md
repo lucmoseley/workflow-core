@@ -43,7 +43,7 @@ carry this one value.
 The picks are `.sessions[]`. Calibrate picks carry `pick`, `"rank"` or
 `"control"` (weekly picks are all `"rank"`), and a control's `rank` is its
 place in the whole pool. Zero picks: skip to step 7 with an empty `picks`,
-then step 8.
+§6c first in weekly mode, then step 8.
 
 ## 2. Tracker snapshot — once, before any coverage check
 
@@ -272,7 +272,7 @@ not take stays `waiting`. The close's `**Bound:**` line names each repo in
 ## 6b. Ticket mix — on demand
 
 Runs only where the run's issue or the founder asks for a ticket-mix
-reading; otherwise skip to §7 (#7373). Reads the week's filed issues
+reading; otherwise skip to §6c (#7373). Reads the week's filed issues
 (#4796, #4629). Budget 60–70k tokens; record what the step spent.
 Its history is the earlier runs that ran the step, not consecutive weeks:
 a limit or trend it reports spans the gaps between them, so name the
@@ -315,6 +315,45 @@ weeks those points cover wherever you cite one.
    The body gives the kind, its counts over the runs read and limit, the trigger, the
    cases read, and the searches. Every other candidate is watch-only: it
    joins `ticketMixStep.watch` (§7) and is listed in the close comment.
+
+## 6c. Lapse check — weekly only
+
+Counts escaped behaviour faults per 100 closed tickets over 4 weeks, against
+the gates cut for speed (#8064, ruled at #7952). Budget about 10 minutes.
+
+```
+node scripts/measure-lapse-check.js > "$R/lapse.txt"
+```
+
+1. **Classify** each candidate it lists — those the last weekly row did not
+   classify — from its title, opening its body where the title leaves it
+   open. An escape is a behaviour fault that reached `main`, a red `main` or
+   red scheduled sweep included; a style-only fault or a planned change is
+   not (#7947).
+   Write `$R/lapse-classes.json`,
+   `{"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}}`:
+   `founderReaching` where the fault reached the founder, `outsideVisible`
+   where it is hard to undo or seen outside.
+2. **Record:**
+
+   ```
+   node scripts/session-arbiter.js claim docs/data/lapse-check.jsonl
+   node scripts/measure-lapse-check.js --classified "$R/lapse-classes.json" --write > "$R/lapse-row.txt"
+   ```
+
+   Exit 1 names a cut's shadow log it could not read: its escapes are
+   untraced, so say so in the close.
+3. **Act on each reading** it prints, each a delegated decision recorded on
+   the run's issue with `scripts/record-delegated-decision.js`, then filed
+   after the §2 snapshot search for an open one:
+
+   ```
+   node scripts/file-issue.js --title "Put back <cut>: <reading>" --label takes:implement \
+     --standalone "retro-sweep lapse check (#8064)" --origin retro --no-fault --body-file "$R/lapse-<k>.md"
+   ```
+
+   A re-score reading files `Re-score <cut> by the verdict rule (#7947): <reading>`
+   the same way, with `--label takes:wayfinder`.
 
 ## 7. Run record
 
@@ -362,7 +401,7 @@ Then append, commit and push:
 ```
 node scripts/session-arbiter.js claim docs/data/retro-runs.jsonl
 jq -c . "$R/record.json" >> docs/data/retro-runs.jsonl
-node scripts/commit-paths.js -m "<what changed>" -m "<why, then the tally>" -- docs/data/retro-runs.jsonl docs/data/outcome-signatures.jsonl docs/data/ticket-kinds.json
+node scripts/commit-paths.js -m "<what changed>" -m "<why, then the tally>" -- docs/data/retro-runs.jsonl docs/data/outcome-signatures.jsonl docs/data/ticket-kinds.json docs/data/lapse-check.jsonl
 ```
 
 Exit 3, warning that a live session also holds the file, means your merge at
@@ -392,7 +431,9 @@ first.
 **weekly** adds each pick's class tally, the filed issues and the low-value
 count; from §6a, the verdict table (finding, fix sha, observed against
 expected, verdict), late verdicts listed apart, the unwinds filed, the carried
-backlog, the miss count and the over-cap count; from §6b, on a run that ran it, the tickets filed and the kinds on
+backlog, the miss count and the over-cap count; from §6c, the escapes per 100
+against the 1.3 baseline and 4.3 budget, each escape's trace and the tickets
+filed; from §6b, on a run that ran it, the tickets filed and the kinds on
 watch; and each new step's token cost against its budget.
 
 **Flip check:** where the line just appended is the **fourth** `weekly` line

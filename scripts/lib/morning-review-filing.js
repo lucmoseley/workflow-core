@@ -17,7 +17,8 @@ const { childStatus } = require("./signal-status.js");
 const carry = require("./review-carry.js");
 const { readAbsence, discoverRepos } = require("./refill-repos.js");
 const { foldHome, homeDir } = require("./home-path.js");
-const { foldPostedText } = require("./script-path.js");
+const { coreRoot, foldPostedText } = require("./script-path.js");
+const lapse = require("./lapse-check.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
 const { objectsOrThrow, stringOrEmpty } = require("./json-shape.mts");
 const { PARKED_LABEL } = require("./parked.js");
@@ -596,6 +597,22 @@ function readStaleRun() {
 }
 
 /**
+ * @param {number} nowMs
+ * @returns {import("./morning-review.js").LapseReading}
+ */
+function readLapse(nowMs) {
+	const root = coreRoot();
+	try {
+		const row = lapse.readNewestRow(root);
+		return row === null
+			? { why: `no weekly row in ${foldHome(path.join(root, lapse.DATASET))}` }
+			: { line: lapse.buildMorningLine(row, nowMs) };
+	} catch (e) {
+		return { why: parseErrLine(e) };
+	}
+}
+
+/**
  * @param {Started} started
  * @returns {Promise<import("./morning-review.js").WslCurrencyReading | null>}
  */
@@ -832,6 +849,7 @@ async function renderWindow({
 		idle: await readIdle(idle),
 		wslCurrency: await readWslCurrency(wslCurrency),
 		staleRun: readStaleRun(),
+		lapse: readLapse(now.getTime()),
 	});
 }
 
