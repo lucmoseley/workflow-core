@@ -821,7 +821,10 @@ describe("planStaleRun: the catalogue", () => {
 	});
 	const sessionDecidesSuffix =
 		"; C1 wrong measure or C7 data not accruing, the session decides";
-	const boundGate = buildGate("x reaches 50", "the wait set at #5687 Q1");
+	const boundGate = buildGate(
+		"x reaches 50",
+		"the longer wait set at #5687 Q1",
+	);
 	const boundHistory = [
 		buildGateRow(8, 1, 8),
 		buildGateRow(2, 4, 2),
@@ -927,7 +930,7 @@ describe("planStaleRun: the catalogue", () => {
 	});
 
 	it("a projection past its bound on a basis citing a founder round lists nothing; unmoved still lists", () => {
-		const ruled = buildGate("x reaches 50", "the wait set at #12 Q2");
+		const ruled = buildGate("x reaches 50", "the longer wait set at #12 Q2");
 		const projected = buildCountGatePlan(
 			"5 of 50",
 			[buildGateRow(8, 1, 8), buildGateRow(2, 4, 2), buildGateRow(0, 5, 0)],
@@ -941,6 +944,19 @@ describe("planStaleRun: the catalogue", () => {
 			ruled,
 		);
 		expect(classOf(unmoved, 1)).toEqual(["C1"]);
+	});
+
+	it("a projection past its bound on a basis citing a round only as a window warrant lists (#8040)", () => {
+		const warrant = buildGate(
+			"x reaches 50",
+			"50 is #12 Q2's sample; no longer wait",
+		);
+		const p = buildCountGatePlan(
+			"5 of 50",
+			[buildGateRow(8, 1, 8), buildGateRow(2, 4, 2), buildGateRow(0, 5, 0)],
+			warrant,
+		);
+		expect(classOf(p, 1)).toEqual(["C1"]);
 	});
 
 	it("a basis citing only the bound's own round lists on workflow-core's own tracker", () => {
