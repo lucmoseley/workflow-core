@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { WORDS_RULE } from "./lib/rulings.mts";
 import { addDebt, payDebt, reversalDebt } from "./lib/rulings-owed.mts";
 import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 
@@ -39,6 +40,7 @@ describe("the owed-entry limb (#7737)", () => {
 			"an answered round (round abc: Q1, Q2), questions still unrecorded: Q1, Q2",
 		);
 		expect(reason).toContain("--none");
+		expect(reason).toContain(WORDS_RULE);
 	});
 
 	it("still refuses with one question paid, naming only the other", () => {
