@@ -122,8 +122,8 @@
 		"Stop scripts/guard-chrome-tabs.mts": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-chrome-tabs.mts || true"
 	},
 	"skills": {
-		"distinct": 41,
-		"own": 17,
+		"distinct": 42,
+		"own": 18,
 		"vendored": 24,
 		"disabled": 17
 	},
