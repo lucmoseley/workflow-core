@@ -1096,7 +1096,7 @@ it("refuses to land a worktree on a spike/* branch, naming it, and neither merge
 
 	expect(r.status).toBe(1);
 	expect(r.stderr).toContain(
-		"spike/data is a spike branch, which is never merged, so it is never landed",
+		"spike/data is a spike branch, which is never merged, so it is never landed — push it with `git push origin spike/data` instead",
 	);
 	expect(git(dir, "rev-parse", "HEAD")).toBe(before);
 	expect(queueTip()).toBe("");

@@ -29,8 +29,10 @@ const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { short } = require("./lander-git.js");
 const { settleRulingsConflicts } = require("./rulings-merge.mts");
+const { shellQuote } = require("./sh-quote.mts");
 const { runStartLander } = require("./lander-start.js");
 const {
+	isSpikeBranch,
 	ownQueueRef,
 	pushedRef,
 	REMOTE,
@@ -176,9 +178,9 @@ function refuseUnlandable(dir, root) {
 		cwd: dir,
 		timeout: GIT_TIMEOUT_MS,
 	})?.trim();
-	if (branch?.startsWith("spike/"))
+	if (branch && isSpikeBranch(branch))
 		throw new CheckoutError(
-			`${branch} is a spike branch, which is never merged, so it is never landed — push it with \`git push origin ${branch}\` instead`,
+			`${branch} is a spike branch, which is never merged, so it is never landed — push it with \`git push origin ${shellQuote(branch)}\` instead`,
 		);
 	if (isMerging(dir))
 		throw new CheckoutError(
