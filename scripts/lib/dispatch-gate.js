@@ -101,10 +101,10 @@ function buildTargetFields(target) {
  */
 function buildModelRefusal(target, reason, prompt) {
 	const fields = buildTargetFields(target);
-	const [these, them] = fields.includes("\n")
+	const [fieldNoun, pronoun] = fields.includes("\n")
 		? ["these fields", "them"]
 		: ["this field", "it"];
-	const model = `${prompt ? "Also refused" : "Refused"}: the routing file runs this dispatch on other settings. ${reason} Re-send the same call with ${these} as written; a re-send naming ${them} passes unchanged:\n\n\`\`\`\n${fields}\n\`\`\`\n`;
+	const model = `${prompt ? "Also refused" : "Refused"}: the routing file runs this dispatch on other settings. ${reason} Re-send the same call with ${fieldNoun} as written; a re-send naming ${pronoun} passes unchanged:\n\n\`\`\`\n${fields}\n\`\`\`\n`;
 	return {
 		kind: "deny",
 		artefact: prompt?.artefact ?? null,
