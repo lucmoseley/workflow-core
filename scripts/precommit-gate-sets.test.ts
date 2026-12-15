@@ -140,7 +140,9 @@ it("skips on the batch only gates a workflow on a lander push repeats, or the me
 	].join("\n");
 	const skipped = (guard: string) =>
 		hook
-			.split(new RegExp(`^(?=if (?:! (?:commit|range)_set && )?! ${guard} )`, "m"))
+			.split(
+				new RegExp(`^(?=if (?:! (?:commit|range)_set && )?! ${guard} )`, "m"),
+			)
 			.slice(1)
 			.map((block) => {
 				const body = block.slice(0, block.search(/^fi$/m));

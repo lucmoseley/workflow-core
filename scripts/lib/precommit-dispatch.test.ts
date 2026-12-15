@@ -453,7 +453,15 @@ describe("the commit and range sets (#8106)", () => {
 		["range", ["every", "merge", "batch", "none", "unlanded"]],
 		[
 			"all",
-			["every-commit", "every", "merge", "batch-commit", "batch", "none", "unlanded"],
+			[
+				"every-commit",
+				"every",
+				"merge",
+				"batch-commit",
+				"batch",
+				"none",
+				"unlanded",
+			],
 		],
 		["merge", ["every-commit", "every", "merge", "unlanded"]],
 		["batch", ["every-commit", "every", "batch-commit", "batch", "unlanded"]],

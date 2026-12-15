@@ -6,7 +6,6 @@ It intent-adds new paths and refuses a typo, an ignored path or a directory
 hiding new files. Exits: 0 done, 2 fix the input, 3 git or a hook refused.
 To read the gates' verdict without committing, add `--check`: `-m` is then
 optional, and given, runs the message checks too.
-Content gates run once, at `session-checkout.js land` (#8106).
 The hand form stays legal:
 
   git commit -m "…" -- <paths>
