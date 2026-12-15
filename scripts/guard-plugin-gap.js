@@ -43,21 +43,48 @@ const {
  * @returns {string[]}
  */
 function commandsFor(state, marketplace, pluginName) {
-	/** @type {string[]} */
-	const out = [];
-	if (state.gaps.supplyBehindPin)
-		out.push(
-			`claude plugin marketplace add ${state.pin?.url ?? "<url>"}#${state.pin?.ref} --scope project`,
-		);
-	if (state.gaps.installBehindSupply) {
-		out.push(
-			`claude plugin install ${pluginName}@${marketplace} -y --scope project`,
-		);
-		out.push(
-			`claude plugin update ${pluginName}@${marketplace} --scope project -y`,
-		);
-	}
-	return out;
+	const [add, install, update] = materialiseSequence(
+		state.pin?.url,
+		state.pin?.ref,
+		marketplace,
+		pluginName,
+	);
+	return [
+		...(state.gaps.supplyBehindPin ? [add] : []),
+		...(state.gaps.installBehindSupply ? [install, update] : []),
+	];
+}
+
+/**
+ * @param {string|null|undefined} url
+ * @param {string|null|undefined} ref
+ * @param {string|null} marketplace
+ * @param {string|null} pluginName
+ * @returns {[string, string, string]}
+ */
+function materialiseSequence(url, ref, marketplace, pluginName) {
+	return [
+		`claude plugin marketplace add ${url ?? "<url>"}#${ref} --scope project`,
+		`claude plugin install ${pluginName}@${marketplace} -y --scope project`,
+		`claude plugin update ${pluginName}@${marketplace} --scope project -y`,
+	];
+}
+
+/**
+ * @param {string} root
+ * @param {string} pluginName
+ * @param {NonNullable<ReturnType<typeof readPluginState>["pin"]>} pin
+ * @returns {string[]}
+ */
+function previousPinLines(root, pluginName, pin) {
+	const previous = readPreviousPinRef(root, pluginName, pin.ref);
+	if (!previous) return [];
+	return [
+		`The previous pin was ${previous}: to roll back, revert the commit that moved the pin, then materialise ${previous}:`,
+		...materialiseSequence(pin.url, previous, pin.marketplace, pluginName).map(
+			(cmd) => `  ${cmd}`,
+		),
+	];
 }
 
 /**
@@ -420,11 +447,7 @@ function buildReport({ root, pluginRoot, runningRoot }) {
 	for (const cmd of commandsFor(state, state.pin.marketplace, pluginName))
 		lines.push(`  ${cmd}`);
 	lines.push(...buildRefConflictLines(state));
-	const previous = readPreviousPinRef(root, pluginName, state.pin.ref);
-	if (previous)
-		lines.push(
-			`The previous pin was ${previous}: to roll back, revert the commit that moved the pin, then materialise ${previous} with the same sequence.`,
-		);
+	lines.push(...previousPinLines(root, pluginName, state.pin));
 	if (state.contention)
 		lines.push(
 			`The supply currently sits on ${state.contention}, not this repo's pin — rotating it moves that ref too.`,
