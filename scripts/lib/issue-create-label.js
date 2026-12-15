@@ -126,6 +126,14 @@ const GATE_LEADS = {
 		head: "whose gate date lapses before the moment its own words name",
 		next: "",
 	},
+	"waiver-undated": {
+		head: "whose gate holds a waived acceptance check but names no date it runs anyway",
+		next: "",
+	},
+	"waiver-late": {
+		head: "whose gate holds a waived acceptance check past the one-week bound",
+		next: "",
+	},
 };
 
 /** @typedef {import("./gate-judge.js").RefusedKind} RefusedKind */
