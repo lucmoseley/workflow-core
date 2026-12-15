@@ -1,72 +1,74 @@
-const crypto = require("node:crypto");
-const { entryAt } = require("./list-entry.mts");
-const fs = require("node:fs");
-const path = require("node:path");
-const { pidAlive } = require("./arbiter-proc.js");
-const { sweepDeadAsides, writeFileAtomic } = require("./atomic-write.js");
-const { caught } = require("./caught.js");
-const { readText } = require("./file-read.js");
-const { listSpec, newFrame } = require("./derive-ledger.js");
-const { GIT_TIMEOUT_MS, gitCommonDir } = require("./git.js");
-const { loadedSources } = require("./loaded-graph.js");
-const { coreRoot } = require("./script-path.js");
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { pidAlive } from "./arbiter-proc.js";
+import { sweepDeadAsides, writeFileAtomic } from "./atomic-write.js";
+import { caught } from "./caught.js";
+import type { ListFilter } from "./derive-ledger.mts";
+import { listSpec, newFrame } from "./derive-ledger.mts";
+import { readText } from "./file-read.js";
+import { GIT_TIMEOUT_MS, gitCommonDir } from "./git.js";
+import { objectOrThrow } from "./json-shape.mts";
+import { entryAt } from "./list-entry.mts";
+import { loadedSources } from "./loaded-graph.mts";
+import { coreRoot } from "./script-path.js";
+import type { DeriveCache } from "./test-read-edges.js";
 
 const FORMAT = 1;
 
 // guess, #6740: one version file per deriver code change; four cover worktrees on neighbouring bases
 const KEPT_VERSIONS = 4;
 
-/**
- * @typedef {import("./derive-ledger.js").ListFilter} ListFilter
- * @typedef {string | 0 | 1} PathState
- * @typedef {{ found: string[], depths: [string, number][], reads: string[],
- *   checks: string[], warnings: string[], lists: [string, string][] }} Entry
- * @typedef {{ found: number[], depths: [number, number][], reads: number[],
- *   checks: number[], warnings: string[], lists: [string, string][] }} Row
- */
+// guess, #7922: 64 bits of the digest name a version file with no collision among the few kept
+const VERSION_HEX_CHARS = 16;
 
-/** @param {string} text */
-const sha1 = (text) => crypto.createHash("sha1").update(text).digest("hex");
+const DERIVER = path.join(import.meta.dirname, "test-read-edges.js");
 
-/** @param {string} content */
-const blobSha = (content) =>
+type PathState = string | 0 | 1;
+interface Entry {
+	found: string[];
+	depths: [string, number][];
+	reads: string[];
+	checks: string[];
+	warnings: string[];
+	lists: [string, string][];
+}
+interface Row {
+	found: number[];
+	depths: [number, number][];
+	reads: number[];
+	checks: number[];
+	warnings: string[];
+	lists: [string, string][];
+}
+
+const sha1 = (text: string): string =>
+	crypto.createHash("sha1").update(text).digest("hex");
+
+const blobSha = (content: string): string =>
 	sha1(`blob ${Buffer.byteLength(content, "utf8")}\0${content}`);
 
-/** @type {string | undefined} */
-let version;
+let version: string | undefined;
 
-/** @returns {string} */
-function codeVersion() {
+function codeVersion(): string {
 	if (version !== undefined) return version;
-	const loaded = loadedSources(
-		[__filename, require.resolve("./test-read-edges.js")],
-		coreRoot(),
-	);
-	if (
-		!loaded.has(
-			path.relative(coreRoot(), require.resolve("./test-read-edges.js")),
-		)
-	)
+	const loaded = loadedSources([import.meta.filename, DERIVER], coreRoot());
+	if (!loaded.has(path.relative(coreRoot(), DERIVER)))
 		throw new Error("derive cache: the deriver's module graph is not loaded");
 	const hash = crypto.createHash("sha1").update(`format ${FORMAT}\n`);
 	for (const [rel, source] of [...loaded].sort(([x], [y]) => (x < y ? -1 : 1)))
 		hash.update(`${rel}\0${source}\0`);
-	version = hash.digest("hex").slice(0, 16);
+	version = hash.digest("hex").slice(0, VERSION_HEX_CHARS);
 	return version;
 }
 
-/**
- * @param {string} root
- * @returns {string | null}
- */
-function cacheDir(root) {
+function readCacheDir(root: string): string | null {
 	const common = gitCommonDir(root, { timeout: GIT_TIMEOUT_MS });
 	if (common === null) return null;
 	return path.join(path.resolve(root, common), "workflow-core", "read-edges");
 }
 
-/** @param {number[]} ids */
-const packIds = (ids) => {
+const packIds = (ids: number[]): string => {
 	let last = 0;
 	return [...ids]
 		.sort((x, y) => x - y)
@@ -78,8 +80,7 @@ const packIds = (ids) => {
 		.join(",");
 };
 
-/** @param {string} packed @returns {number[]} */
-const unpackIds = (packed) => {
+const unpackIds = (packed: string): number[] => {
 	if (packed === "") return [];
 	let last = 0;
 	return packed.split(",").map((step) => {
@@ -88,50 +89,41 @@ const unpackIds = (packed) => {
 	});
 };
 
-/** @param {unknown} v @param {string} what @returns {string} */
-function asText(v, what) {
+function asText(v: unknown, what: string): string {
 	if (typeof v !== "string") throw new Error(`${what} is no string`);
 	return v;
 }
 
-/** @param {unknown} v @param {string} what @returns {unknown[]} */
-function list(v, what) {
+function list(v: unknown, what: string): unknown[] {
 	if (!Array.isArray(v)) throw new Error(`${what} is no array`);
 	return v;
 }
 
-/** @param {unknown} v @returns {PathState} */
-function pathState(v) {
+function pathState(v: unknown): PathState {
 	if (v === 0 || v === 1 || typeof v === "string") return v;
 	throw new Error(`a path state reads ${JSON.stringify(v)}`);
 }
 
-/**
- * @param {unknown} raw
- * @returns {{ paths: string[], states: PathState[], rows: Map<string, Row> }}
- */
-function decode(raw) {
-	if (typeof raw !== "object" || raw === null)
-		throw new Error("no path table or tests map");
-	const stored = /** @type {Record<string, unknown>} */ (raw);
+function decode(raw: unknown): {
+	paths: string[];
+	states: PathState[];
+	rows: Map<string, Row>;
+} {
+	const stored = objectOrThrow(raw, "its stored table");
 	const paths = list(stored.paths, "its path table").map((p) =>
 		asText(p, "a path"),
 	);
 	const states = list(stored.states, "its state table").map(pathState);
-	const { tests } = stored;
-	if (typeof tests !== "object" || tests === null)
-		throw new Error("no tests map");
+	const tests = objectOrThrow(stored.tests, "its tests map");
 	if (paths.length !== states.length)
 		throw new Error("its path and state tables differ in length");
-	/** @param {number} i */
-	const known = (i) => {
+	const known = (i: number): number => {
 		if (!(i >= 0 && i < paths.length)) throw new Error(`no path at index ${i}`);
 		return i;
 	};
-	/** @param {unknown} v @param {string} what */
-	const ids = (v, what) => unpackIds(asText(v, what)).map(known);
-	/** @type {Map<string, Row>} */
-	const rows = new Map();
+	const ids = (v: unknown, what: string): number[] =>
+		unpackIds(asText(v, what)).map(known);
+	const rows = new Map<string, Row>();
 	for (const [t, row] of Object.entries(tests)) {
 		const [found, depthIds, depthsAt, reads, checks, warnings, lists] = list(
 			row,
@@ -148,8 +140,7 @@ function decode(raw) {
 		const depthPaths = ids(depthIds, `${t}'s depth paths`);
 		if (depthPaths.length !== at.length)
 			throw new Error(`${t}'s depths do not pair with their paths`);
-		/** @type {[number, number][]} */
-		const depths = depthPaths.flatMap((i, n) => {
+		const depths = depthPaths.flatMap((i, n): [number, number][] => {
 			const d = at[n];
 			return d === undefined ? [] : [[i, d]];
 		});
@@ -165,19 +156,18 @@ function decode(raw) {
 				const [key, sha] = list(l, "a listing");
 				const text = asText(key, "a listing key");
 				listSpec(JSON.parse(text));
-				return [text, asText(sha, "a listing sha")];
+				return [text, asText(sha, "a listing sha")] as [string, string];
 			}),
 		});
 	}
 	return { paths, states, rows };
 }
 
-/**
- * @param {Map<string, Entry>} entries
- * @param {(p: string) => PathState} stateOf
- */
-function encode(entries, stateOf) {
-	const all = new Set();
+function encode(
+	entries: Map<string, Entry>,
+	stateOf: (p: string) => PathState,
+) {
+	const all = new Set<string>();
 	for (const e of entries.values()) {
 		for (const p of e.found) all.add(p);
 		for (const [p] of e.depths) all.add(p);
@@ -186,18 +176,16 @@ function encode(entries, stateOf) {
 	}
 	const paths = [...all].sort();
 	const index = new Map(paths.map((p, i) => [p, i]));
-	/** @param {string} p */
-	const id = (p) => {
+	const id = (p: string): number => {
 		const i = index.get(p);
 		if (i === undefined)
 			throw new Error(`derive cache: ${p} is in no path table`);
 		return i;
 	};
-	/** @type {Record<string, unknown[]>} */
-	const tests = {};
+	const tests: Record<string, unknown[]> = {};
 	for (const [t, e] of entries) {
 		const depths = e.depths
-			.map(([p, d]) => /** @type {[number, number]} */ ([id(p), d]))
+			.map(([p, d]): [number, number] => [id(p), d])
 			.sort(([x], [y]) => x - y);
 		tests[t] = [
 			packIds(e.found.map(id)),
@@ -212,11 +200,12 @@ function encode(entries, stateOf) {
 	return { paths, states: paths.map(stateOf), tests };
 }
 
-/**
- * @param {string} file
- * @returns {{ paths: string[], states: PathState[], rows: Map<string, Row>, why: string | null }}
- */
-function load(file) {
+function load(file: string): {
+	paths: string[];
+	states: PathState[];
+	rows: Map<string, Row>;
+	why: string | null;
+} {
 	const none = { paths: [], states: [], rows: new Map() };
 	const got = readText(file);
 	if (got.state === "absent")
@@ -237,8 +226,7 @@ function load(file) {
 	}
 }
 
-/** @param {string} dir @param {string} keep */
-function prune(dir, keep) {
+function prune(dir: string, keep: string): void {
 	sweepDeadAsides(dir, pidAlive);
 	const held = fs
 		.readdirSync(dir)
@@ -252,19 +240,24 @@ function prune(dir, keep) {
 		fs.rmSync(path.join(dir, f), { force: true });
 }
 
-/**
- * @param {string} root
- * @param {{ tracked: Set<string>, read: (p: string) => string,
- *   filterOf: ListFilter, say: (line: string) => void, dir?: string | null | undefined }} ports
- * @returns {{ cache: import("./test-read-edges.js").DeriveCache, save: () => void }}
- */
-function openDeriveCache(
-	root,
-	{ tracked, read, filterOf, say, dir = cacheDir(root) },
-) {
+export function openDeriveCache(
+	root: string,
+	{
+		tracked,
+		read,
+		filterOf,
+		say,
+		dir = readCacheDir(root),
+	}: {
+		tracked: Set<string>;
+		read: (p: string) => string;
+		filterOf: ListFilter;
+		say: (line: string) => void;
+		dir?: string | null | undefined;
+	},
+): { cache: DeriveCache; save: () => void } {
 	const file = dir && path.join(dir, `${codeVersion()}.json`);
-	/** @type {ReturnType<typeof load>} */
-	const loaded = file
+	const loaded: ReturnType<typeof load> = file
 		? load(file)
 		: {
 				paths: [],
@@ -274,14 +267,11 @@ function openDeriveCache(
 			};
 	if (loaded.why) say(`${loaded.why}, so this render derives every test`);
 	const { paths, states } = loaded;
-	/** @type {Map<string, Entry>} */
-	const fresh = new Map();
+	const fresh = new Map<string, Entry>();
 	let changed = loaded.why !== null;
 
-	/** @type {Map<string, string>} */
-	const shas = new Map();
-	/** @param {string} p */
-	const shaOf = (p) => {
+	const shas = new Map<string, string>();
+	const shaOf = (p: string): string => {
 		let s = shas.get(p);
 		if (s === undefined) {
 			s = blobSha(read(p));
@@ -289,10 +279,8 @@ function openDeriveCache(
 		}
 		return s;
 	};
-	/** @type {Map<string, string>} */
-	const listShas = new Map();
-	/** @param {string} key */
-	const listShaOf = (key) => {
+	const listShas = new Map<string, string>();
+	const listShaOf = (key: string): string => {
 		let s = listShas.get(key);
 		if (s === undefined) {
 			s = sha1([...tracked].filter(filterOf(JSON.parse(key))).join("\0"));
@@ -301,11 +289,9 @@ function openDeriveCache(
 		return s;
 	};
 
-	/** @param {number} i */
-	const pathAt = (i) => entryAt(paths, i, "derive cache path");
+	const pathAt = (i: number): string => entryAt(paths, i, "derive cache path");
 	const checked = new Int8Array(paths.length);
-	/** @param {number} i */
-	const holdsAt = (i) => {
+	const holdsAt = (i: number): boolean => {
 		if (checked[i] === 0) {
 			const p = pathAt(i);
 			const state = states[i];
@@ -317,20 +303,20 @@ function openDeriveCache(
 		}
 		return checked[i] === 1;
 	};
-	/** @param {Row} row */
-	const holds = (row) =>
+	const holds = (row: Row): boolean =>
 		row.reads.every(holdsAt) &&
 		row.checks.every(holdsAt) &&
 		row.lists.every(([key, s]) => listShaOf(key) === s);
 
-	/** @type {import("./test-read-edges.js").DeriveCache} */
-	const cache = {
+	const cache: DeriveCache = {
 		recall(t) {
 			const row = loaded.rows.get(t);
 			if (row === undefined || !holds(row)) return null;
 			const found = row.found.map(pathAt);
-			/** @type {[string, number][]} */
-			const depths = row.depths.map(([i, d]) => [pathAt(i), d]);
+			const depths = row.depths.map(([i, d]): [string, number] => [
+				pathAt(i),
+				d,
+			]);
 			fresh.set(t, {
 				found,
 				depths,
@@ -360,10 +346,8 @@ function openDeriveCache(
 		},
 	};
 
-	/** @type {Set<string>} */
-	let readAny = new Set();
-	/** @param {string} p @returns {PathState} */
-	const stateOf = (p) => {
+	let readAny = new Set<string>();
+	const stateOf = (p: string): PathState => {
 		if (readAny.has(p)) return shaOf(p);
 		return tracked.has(p) ? 1 : 0;
 	};
@@ -387,5 +371,3 @@ function openDeriveCache(
 
 	return { cache, save };
 }
-
-module.exports = { openDeriveCache };

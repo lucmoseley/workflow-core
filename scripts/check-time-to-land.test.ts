@@ -159,3 +159,43 @@ it("accepts a bare date and <N>d as the window's start in the check and the repo
 		expect(report.stdout).toMatch(/first take -> land or drop\s+n= 100/);
 	}
 });
+
+it("warns the report is partial where its window reaches past the queue log's 14-day keep and before its oldest row, naming that row's time", () => {
+	writeLogs(541);
+	const kept = run(REPORT, ["--since", "13d"]);
+	const now = Date.now();
+	const iso = (t: number) => new Date(t).toISOString();
+	const log = path.join(work, ".claude", "tmp", "markers", ".queue-log.jsonl");
+	const oldest = iso(now - 16 * 86_400_000);
+	fs.writeFileSync(
+		log,
+		`${JSON.stringify({ at: oldest, event: "take", ref: "refs/heads/queue/old", sha: "f".repeat(40) })}\n${fs.readFileSync(log, "utf8")}`,
+	);
+
+	const cut = run(REPORT, ["--since", "20d"]);
+	const held = run(REPORT, ["--since", "15d"]);
+
+	expect(cut.status, cut.stderr).toBe(0);
+	expect(cut.stdout.split("\n")[1]).toBe(
+		`PARTIAL WINDOW — the queue log keeps 14 days and its oldest row is ${oldest}, so the queue refs below miss any the window held before then`,
+	);
+	for (const r of [held, kept]) {
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stdout).not.toContain("PARTIAL WINDOW");
+	}
+});
+
+it("warns the report is partial where its window reaches past the queue log's 14-day keep and the log holds no rows", () => {
+	writeLogs(541);
+	fs.writeFileSync(
+		path.join(work, ".claude", "tmp", "markers", ".queue-log.jsonl"),
+		"",
+	);
+
+	const r = run(REPORT, ["--since", "20d"]);
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stdout.split("\n")[1]).toBe(
+		"PARTIAL WINDOW — the queue log keeps 14 days and holds no rows, so the queue refs below miss any the window held",
+	);
+});

@@ -14,6 +14,7 @@ import {
 } from "./lib/gh.js";
 import { repoRoot } from "./lib/git.js";
 import { hostRoot, worktreeRoot } from "./lib/host-root.js";
+import { readIssueNodes } from "./lib/issue-batch.js";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { asObject, objectsIn, stringOrEmpty } from "./lib/json-shape.mts";
 import {
@@ -107,40 +108,7 @@ function readRestThread(repo: string, n: number): Comment[] {
 	];
 }
 
-const buildCommentsQuery = (numbers: readonly number[]) =>
-	`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers
-		.map(
-			(n) =>
-				`n${n}: issue(number: ${n}) { url body author { login } comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { url body author { login } } } }`,
-		)
-		.join(" ")} } }`;
-
-function readChunk(
-	repo: string,
-	chunk: readonly number[],
-): Record<string, unknown> | null {
-	const [owner = "", name = ""] = repo.split("/");
-	return orFallback(
-		() =>
-			asObject(
-				asObject(
-					asObject(
-						ghJson([
-							"api",
-							"graphql",
-							"-f",
-							`owner=${owner}`,
-							"-f",
-							`name=${name}`,
-							"-f",
-							`query=${buildCommentsQuery(chunk)}`,
-						]),
-					)?.data,
-				)?.repository,
-			),
-		null,
-	);
-}
+const COMMENT_FIELDS = `url body author { login } comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { url body author { login } } }`;
 
 function graphqlThread(node: unknown): Comment[] | null {
 	const issue = asObject(node);
@@ -159,16 +127,16 @@ function readThreads(
 ): { threads: Map<number, Comment[]>; unread: number[] } {
 	const threads = new Map<number, Comment[]>();
 	const unread: number[] = [];
-	for (let i = 0; i < numbers.length; i += ISSUES_PER_QUERY) {
-		const chunk = numbers.slice(i, i + ISSUES_PER_QUERY);
-		const repoNode = readChunk(repo, chunk);
-		for (const n of chunk) {
-			const thread =
-				graphqlThread(repoNode?.[`n${n}`]) ??
-				orFallback(() => readRestThread(repo, n), null);
-			if (thread) threads.set(n, thread);
-			else unread.push(n);
-		}
+	const reads = readIssueNodes(repo, numbers, {
+		fields: COMMENT_FIELDS,
+		chunk: ISSUES_PER_QUERY,
+	});
+	for (const { number: n, read } of reads) {
+		const thread =
+			(read.ok ? graphqlThread(read.node) : null) ??
+			orFallback(() => readRestThread(repo, n), null);
+		if (thread) threads.set(n, thread);
+		else unread.push(n);
 	}
 	return { threads, unread };
 }

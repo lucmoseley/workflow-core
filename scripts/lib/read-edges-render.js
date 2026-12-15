@@ -1,4 +1,4 @@
-const { openDeriveCache } = require("./read-edges-cache.js");
+const { openDeriveCache } = require("./read-edges-cache.mts");
 const {
 	buildManifest,
 	filterOf,
