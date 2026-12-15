@@ -276,6 +276,12 @@
 			"headline": "Each option opens with one sentence that stands alone as the ruling it would make",
 			"claim": "A session writes an option as a bare value",
 			"route": "no-trigger"
+		},
+		{
+			"file": "docs/working-contract.md",
+			"headline": "Before stating, changing or excepting a standard, search the rulings register (`.claude/rulings/register.jsonl`) by key and governed path",
+			"claim": "A session states, changes or carves an exception out of a standard without finding the founder's binding ruling on it, now that no filing reads the whole register",
+			"route": "no-trigger"
 		}
 	]
 }
