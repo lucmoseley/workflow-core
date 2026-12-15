@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { launchRoute } from "./lib/launch-route.js";
 import { childProber } from "./lib/queue-prober.mts";
+import { takePrep } from "./lib/run-prep.mts";
 import {
 	dirs,
 	isolateEach,
@@ -67,6 +68,24 @@ describe("childProber, the queue's probe and re-check out of process (#7328)", (
 		);
 		expect(child.seen().pid).not.toBe(process.pid);
 		expect(child.seen().request.mode).toBe("emptied");
+	});
+
+	it("notes the child's renders for the run's ledger row, the re-check's as in the wait (#7925)", () => {
+		takePrep();
+		const spend = { ms: 1500, derived: 0, tests: 10 };
+		const child = fakeChild(
+			`fs.writeSync(3, JSON.stringify({ value: ${JSON.stringify(plan)}, renders: [${JSON.stringify(spend)}] }));`,
+		);
+		const prober = childProber(child.script);
+		prober.probe(route, { launch });
+		prober.emptied(route, { launch });
+		expect(takePrep()).toEqual({
+			renderS: 3,
+			renderInWaitS: 1.5,
+			renders: 2,
+			deriveCache: "hit",
+			rowsDerived: 0,
+		});
 	});
 
 	it("leaves the run unprobed, saying why, where the child dies without an answer", () => {

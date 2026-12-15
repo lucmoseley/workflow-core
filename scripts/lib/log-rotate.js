@@ -72,4 +72,4 @@ function rotateOversized(logPath, options = {}) {
 	return rotateLog(logPath, size, { ...options, cost: "" });
 }
 
-module.exports = { rotateLog, rotateOversized, generations };
+module.exports = { generations, olderGeneration, rotateLog, rotateOversized };

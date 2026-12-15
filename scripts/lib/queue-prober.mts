@@ -3,6 +3,7 @@ import { SelectionFailed } from "./changed-selection.js";
 import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { asObject, isStrings } from "./json-shape.mts";
 import type { LaunchRoute } from "./launch-route.js";
+import { noteRender, validRenders } from "./run-prep.mts";
 
 export interface QueuePlan {
 	source: string | null;
@@ -80,6 +81,8 @@ export function childProber<O extends RequestOptions>(
 			throw new Error(
 				`the probe child exited ${String(result.status ?? result.signal)} without an answer`,
 			);
+		for (const spend of validRenders(reply.renders))
+			noteRender(spend, { inWait: mode === "emptied" });
 		if (typeof reply.selectionFailed === "string")
 			throw new SelectionFailed(reply.selectionFailed);
 		if (typeof reply.error === "string") throw new Error(reply.error);
