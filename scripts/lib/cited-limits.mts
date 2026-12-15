@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import type { TreePorts } from "./guard-host-ports.js";
 import { fencedLines } from "./markdown-fence.mts";
 import { tableRowCells } from "./markdown-table.mts";
@@ -60,21 +59,26 @@ ${listed}
 In each sentence citing one, either name what it rests on — \`traced to <a published source, or Luc's own words and where he said them>\` — or call it evidence and weigh it on its reasons. Where it is neither, it is not his limit: drop the citation or put the value to him.`;
 }
 
-const textAt = (tree: TreePorts, rel: string) => {
+interface DenialPorts {
+	tree: () => TreePorts;
+	parse: (registerText: string, keysText: string) => Register;
+	log: (what: string) => void;
+}
+
+function textAt(tree: TreePorts, rel: string, log: DenialPorts["log"]) {
 	const got = tree.read(rel);
+	if (got.state === "unreadable")
+		log(`${rel} could not be read (${got.message}) — cited rulings unchecked`);
 	return got.state === "read" ? got.data : "";
-};
+}
 
 export function citedLimitDenial(
 	text: string,
-	tree: () => TreePorts,
+	{ tree, parse, log }: DenialPorts,
 ): string | null {
 	const refusal = citedLimitRefusal(text, () => {
 		const at = tree();
-		const { parseRegister } = createRequire(import.meta.url)(
-			"./rulings.mts",
-		) as typeof import("./rulings.mts");
-		return parseRegister(textAt(at, REGISTER_REL), textAt(at, KEYS_REL));
+		return parse(textAt(at, REGISTER_REL, log), textAt(at, KEYS_REL, log));
 	});
 	return (
 		refusal &&

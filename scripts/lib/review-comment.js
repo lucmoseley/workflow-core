@@ -77,7 +77,12 @@ function judgeComment(run, call, spans, ctx) {
 			`This posts a whole-spec review that tickets a finding naming no exception: @CMD@\n\n${refusal}`,
 		);
 	const { citedLimitDenial } = require("./cited-limits.mts");
-	const cited = citedLimitDenial(call.body.text, () => ctx.tree());
+	const cited = citedLimitDenial(call.body.text, {
+		tree: () => ctx.tree(),
+		parse: (register, keys) =>
+			require("./rulings.mts").parseRegister(register, keys),
+		log: (what) => ctx.log(what),
+	});
 	if (cited) deny(ctx, { segment, spans }, cited);
 }
 

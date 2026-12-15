@@ -170,6 +170,21 @@ describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)",
 		expect(reason).toContain("  - R40-2 — Sessions run about 50 minutes.");
 	});
 
+	it("allows it and logs where the worktree's register cannot be read", () => {
+		const at = splitCheckout(path.join(dir, "split"));
+		fs.mkdirSync(
+			path.join(at.worktree, ".claude", "rulings", "register.jsonl"),
+			{
+				recursive: true,
+			},
+		);
+		const run = comment(at, "Settled by R40-2, so not refiled.");
+		expect(run.output).toBeNull();
+		expect(run.logs.join("\n")).toContain(
+			".claude/rulings/register.jsonl could not be read",
+		);
+	});
+
 	it("allows it where only the main checkout's register holds the entry", () => {
 		const at = splitCheckout(path.join(dir, "split"));
 		writeRegister(at.main, [Advice]);

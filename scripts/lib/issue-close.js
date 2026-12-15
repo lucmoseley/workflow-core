@@ -488,7 +488,12 @@ ${refusal}`,
 function judgeCitedLimits(run, close) {
 	if (close.commentHidden) return;
 	const { citedLimitDenial } = require("./cited-limits.mts");
-	const cited = citedLimitDenial(close.comment, () => run.ctx.tree());
+	const cited = citedLimitDenial(close.comment, {
+		tree: () => run.ctx.tree(),
+		parse: (register, keys) =>
+			require("./rulings.mts").parseRegister(register, keys),
+		log: (what) => run.ctx.log(what),
+	});
 	if (cited) deny(run.ctx, close.echoed, cited);
 }
 
