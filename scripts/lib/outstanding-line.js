@@ -154,7 +154,7 @@ const LOGGED_RE = /^logged[ \t]+`([^`\n]+)`/i;
  * @param {string} text
  * @returns {{print: string, rest: string} | {reason: string} | null}
  */
-function readLogged(text) {
+function parseLogged(text) {
 	const m = LOGGED_RE.exec(text);
 	if (!m) return null;
 	const key = requiredGroup(m, 1, LOGGED_RE);
@@ -200,7 +200,7 @@ function parseOutstandingTail(tail, tracker) {
 	const prints = [];
 	let rest = text;
 	while (true) {
-		const logged = readLogged(rest);
+		const logged = parseLogged(rest);
 		if (logged && "reason" in logged)
 			return refusedParse(logged.reason, rest, items);
 		if (logged) {

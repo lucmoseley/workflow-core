@@ -4,7 +4,6 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	type LogEvent,
-	type Promoted,
 	recordSighting,
 	type Sighting,
 	type Store,
@@ -50,7 +49,7 @@ describe.each(stores)("%s", (_name, make) => {
 		const outside = buildSighting(
 			new Date(NOW - 28 * DAY - 60_000).toISOString(),
 		);
-		const old: Promoted = {
+		const old: LogEvent = {
 			type: "promoted",
 			fingerprint: PRINT,
 			ticket: 4,

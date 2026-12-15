@@ -20,8 +20,8 @@ import { takesLabel } from "./takes-label.js";
 import { normaliseCodeWord, titleFileNames } from "./title-area.mts";
 import { treeOf } from "./tree-members.js";
 
-export const FINDING_ORIGINS = ["found-in-passing", "code-review"] as const;
-export const KINDS = [
+const FINDING_ORIGINS = ["found-in-passing", "code-review"] as const;
+const KINDS = [
 	"defect",
 	"parser-corner",
 	"bookkeeping",
@@ -30,24 +30,24 @@ export const KINDS = [
 	"tidy",
 	"host",
 ] as const;
-export type Kind = (typeof KINDS)[number];
-export const SEVERE_CLASSES = ["reached", "fails-open", "red-main"] as const;
-export type SevereClass = (typeof SEVERE_CLASSES)[number];
+type Kind = (typeof KINDS)[number];
+const SEVERE_CLASSES = ["reached", "fails-open", "red-main"] as const;
+type SevereClass = (typeof SEVERE_CLASSES)[number];
 
 // guess, #8101
 export const WINDOW_DAYS = 28;
 // guess, #8101
 export const PROMOTE_AT = 3;
 // guess, #8101
-export const CLUSTER_AT = 5;
+const CLUSTER_AT = 5;
 // guess, #8101
-export const NEAR_CLUSTER_AT = 3;
+const NEAR_CLUSTER_AT = 3;
 const DAY_MS = 86_400_000;
-export const WINDOW_MS = WINDOW_DAYS * DAY_MS;
+const WINDOW_MS = WINDOW_DAYS * DAY_MS;
 // guess, #8129: the digest's top list fits one screen
 const DIGEST_TOP = 10;
 
-export const PROMOTED_ORIGIN = "findings-log-script";
+const PROMOTED_ORIGIN = "findings-log-script";
 const SUBSYSTEM_MAP = path.join(
 	import.meta.dirname,
 	"..",
@@ -88,7 +88,7 @@ type Reach =
 	| { kind: "malformed" }
 	| { kind: "given"; command: string; session: string };
 
-function readReach(body: string | null | undefined): Reach {
+function parseReach(body: string | null | undefined): Reach {
 	const line = REACHED_LINE.exec(String(body ?? ""));
 	if (!line) return { kind: "none" };
 	const form = REACH_FORM.exec(requiredGroup(line, 1, REACHED_LINE));
@@ -103,7 +103,7 @@ function readReach(body: string | null | undefined): Reach {
 }
 
 const isReached = (body: string | null | undefined) =>
-	readReach(body).kind === "given";
+	parseReach(body).kind === "given";
 
 export const isRankedBug = (issue: {
 	labels: string[];
@@ -129,7 +129,7 @@ export function reachRefusal(
 	{ title, body }: { title: string; body: string },
 	readSession: (session: string) => SessionCalls | null,
 ): string | null {
-	const reach = readReach(body);
+	const reach = parseReach(body);
 	if (reach.kind === "none") return null;
 	if (reach.kind === "malformed")
 		return `the body's **Reached by:** line is not in its form. ${reachFormText()}`;
@@ -160,7 +160,7 @@ const EVIDENCE: Record<SevereClass, { marker: string; names: string }> = {
 	},
 };
 
-export const isSevereClass = (v: string): v is SevereClass =>
+const isSevereClass = (v: string): v is SevereClass =>
 	(SEVERE_CLASSES as readonly string[]).includes(v);
 
 export function severeRefusal(
@@ -184,10 +184,10 @@ export interface Fingerprint {
 export const fingerprintKey = (f: Fingerprint) =>
 	`${f.file} ${f.check} ${f.kind}`;
 
-export const isKind = (v: string): v is Kind =>
+const isKind = (v: string): v is Kind =>
 	(KINDS as readonly string[]).includes(v);
 
-export const normaliseCheck = (check: string) =>
+const normaliseCheck = (check: string) =>
 	check.trim() === "-"
 		? "-"
 		: normaliseCodeWord(check.trim().replace(/\s+/g, "-"));
@@ -268,7 +268,7 @@ function globPartRe(part: string) {
 	return escapeRe(part);
 }
 
-export function parseSubsystemMap(raw: unknown): SubsystemMap {
+function parseSubsystemMap(raw: unknown): SubsystemMap {
 	if (!isObject(raw))
 		throw new Error("the subsystem map is not an object of name to patterns");
 	return Object.entries(raw).map(([name, patterns]) => {
@@ -306,7 +306,7 @@ export interface Sighting {
 	postedOn?: number;
 }
 
-export interface Promoted {
+interface Promoted {
 	type: "promoted";
 	fingerprint?: string;
 	subsystem?: string;
@@ -318,7 +318,7 @@ export interface Promoted {
 
 export type CloseReason = "completed" | "not-planned";
 
-export interface Closed {
+interface Closed {
 	type: "closed";
 	fingerprint?: string;
 	subsystem?: string;
@@ -327,7 +327,7 @@ export interface Closed {
 	time: string;
 }
 
-export interface Digested {
+interface Digested {
 	type: "digested";
 	time: string;
 }
@@ -362,7 +362,7 @@ function lastOf<T extends LogEvent>(
 	return last;
 }
 
-export function openTicketOf(
+function openTicketOf(
 	events: LogEvent[],
 	key: { fingerprint: string } | { subsystem: string },
 ): number | null {
@@ -394,10 +394,7 @@ const lastCloseOf = (
 
 const kindOf = (fingerprint: string) => fingerprint.split(" ").at(-1);
 
-export function countedSightings(
-	events: LogEvent[],
-	fingerprint: string,
-): Sighting[] {
+function countedSightings(events: LogEvent[], fingerprint: string): Sighting[] {
 	const close = lastCloseOf(events, { fingerprint });
 	const from = close ? at(close) : Number.NEGATIVE_INFINITY;
 	return events.filter(
@@ -422,7 +419,7 @@ function regressionDue(events: LogEvent[], fingerprint: string): number | null {
 	return countedSightings(events, fingerprint).length > 0 ? close.ticket : null;
 }
 
-export function clusterOf(events: LogEvent[], subsystem: string) {
+function clusterOf(events: LogEvent[], subsystem: string) {
 	const classClose = lastCloseOf(events, { subsystem });
 	const from = classClose ? at(classClose) : Number.NEGATIVE_INFINITY;
 	const byPrint = new Map<string, Sighting[]>();
@@ -477,7 +474,7 @@ function clusterFor(events: LogEvent[], subsystem: string): Action {
 		: { kind: "none" };
 }
 
-export function actionFor(events: LogEvent[], s: Sighting): Action {
+function actionFor(events: LogEvent[], s: Sighting): Action {
 	const own = openTicketOf(events, { fingerprint: s.fingerprint });
 	if (own !== null) return { kind: "comment", ticket: own, on: "fingerprint" };
 	const cls = openTicketOf(events, { subsystem: s.subsystem });
@@ -486,7 +483,7 @@ export function actionFor(events: LogEvent[], s: Sighting): Action {
 	return instance.kind === "none" ? clusterFor(events, s.subsystem) : instance;
 }
 
-export function missingPromotions(events: LogEvent[]): Action[] {
+function missingPromotions(events: LogEvent[]): Action[] {
 	const prints = new Set<string>();
 	const subsystems = new Set<string>();
 	for (const e of events)
