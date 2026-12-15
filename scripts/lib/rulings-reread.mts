@@ -49,13 +49,12 @@ interface LogBase {
 	source: string;
 	paidAt: string;
 	session: string | null;
-	detail: string;
 }
 
-export type LogRow = LogBase &
-	(
+export type LogRow = LogBase & { detail: string } & (
 		| { outcome: "covered" | "unresolved" }
-		| { outcome: "failed"; read?: Read; usage?: Usage }
+		| { outcome: "failed" }
+		| { outcome: "failed"; read: Read; usage?: Usage }
 		| { outcome: "holds"; read: Read; usage: Usage }
 		| {
 				outcome: "missed";
@@ -179,7 +178,7 @@ const assistantTexts = (rec: Rec): string[] => {
 const promptText = (rec: Rec) =>
 	parseContentText(contentOf(rec)).replace(REMINDER, "").trim();
 
-const transcriptRows = (transcript: string): Rec[] =>
+const parseTranscriptRows = (transcript: string): Rec[] =>
 	parseJsonl(transcript).rows.filter((r: Rec) => !r.isSidechain);
 
 function founderPrompt(
@@ -198,23 +197,41 @@ function founderPrompt(
 	return null;
 }
 
-function askedInTranscript(
+function askingsInTranscript(
 	rows: readonly Rec[],
 	digest: string,
 	untilMs: number,
-): { question: string; atMs: number } | null {
-	let found: { question: string; atMs: number } | null = null;
+): { question: string; atMs: number }[] {
+	const found: { question: string; atMs: number }[] = [];
 	for (const rec of rows) {
 		if (rec.type !== "assistant" || timeOf(rec) > untilMs) continue;
 		for (const text of assistantTexts(rec)) {
 			const question = blockAsking(text, digest);
-			if (question !== null) found = { question, atMs: timeOf(rec) };
+			if (question !== null) found.push({ question, atMs: timeOf(rec) });
 		}
 	}
 	return found;
 }
 
-const chatRound = (
+function answeredAsking(
+	rows: readonly Rec[],
+	digest: string,
+	untilMs: number,
+): Resolution {
+	const askings = askingsInTranscript(rows, digest, untilMs);
+	for (const asked of askings.toReversed()) {
+		const reply = founderPrompt(rows, asked.atMs, untilMs);
+		if (reply) return buildChatRound(asked.question, reply);
+	}
+	return {
+		unresolved:
+			askings.length === 0
+				? `the transcript shows no round asking ${digest}`
+				: `no prompt of his follows the round ${digest}`,
+	};
+}
+
+const buildChatRound = (
 	question: string,
 	reply: { answer: string; at: string },
 ): Resolution => ({
@@ -227,14 +244,12 @@ const chatRound = (
 });
 
 function issueReply(
-	comments: readonly IssueComment[],
-	at: number,
+	round: IssueComment,
+	reply: IssueComment | undefined,
 	question: string,
 ): Resolution {
-	const round = comments[at];
-	const reply = comments[at + 1];
-	if (!round || !reply || hasRoundMarker(reply.body))
-		return { unresolved: `no reply follows ${round?.html_url ?? "the round"}` };
+	if (!reply || hasRoundMarker(reply.body))
+		return { unresolved: `no reply follows ${round.html_url}` };
 	const answer = reply.body.trim();
 	if (isMachineWrittenPrompt(answer))
 		return {
@@ -251,9 +266,9 @@ export interface Ports {
 	now: () => string;
 }
 
-const rowsOfSession = (row: PaidRow, ports: Ports): Rec[] | null => {
+const readSessionRows = (row: PaidRow, ports: Ports): Rec[] | null => {
 	const text = row.session ? ports.transcript(row.session) : null;
-	return text === null ? null : transcriptRows(text);
+	return text === null ? null : parseTranscriptRows(text);
 };
 
 function resolveComment(
@@ -266,19 +281,13 @@ function resolveComment(
 	const round = comments[at];
 	if (!round) return { unresolved: `no comment on its issue is ${row.source}` };
 	const question = questionText(round.body.split("\n"));
-	const chat = rowsOfSession(row, ports);
+	const chat = readSessionRows(row, ports);
 	const reply = chat
 		? founderPrompt(chat, Date.parse(round.created_at), Date.parse(row.at))
 		: null;
 	return reply
-		? chatRound(question, reply)
-		: issueReply(comments, at, question);
-}
-
-function chatGap(hasChat: boolean, wasAsked: boolean, digest: string) {
-	if (!hasChat) return "no transcript of the paying session";
-	if (!wasAsked) return `the transcript shows no round asking ${digest}`;
-	return `no prompt of his follows the round ${digest}`;
+		? buildChatRound(question, reply)
+		: issueReply(round, comments[at + 1], question);
 }
 
 function resolveAsk(
@@ -288,22 +297,23 @@ function resolveAsk(
 	ports: Ports,
 ): Resolution {
 	const until = Date.parse(row.at);
-	const chat = rowsOfSession(row, ports);
-	const asked = chat ? askedInTranscript(chat, digest, until) : null;
-	const reply = chat && asked ? founderPrompt(chat, asked.atMs, until) : null;
-	if (asked && reply) return chatRound(asked.question, reply);
-	const why = chatGap(chat !== null, asked !== null, digest);
+	const chat = readSessionRows(row, ports);
+	const answered: Resolution = chat
+		? answeredAsking(chat, digest, until)
+		: { unresolved: "no transcript of the paying session" };
+	if ("round" in answered) return answered;
+	const why = answered.unresolved;
 	if (!row.issue || !tracker) return { unresolved: why };
 	const comments = ports.comments(tracker, row.issue);
-	const at = comments.findLastIndex(
-		(c) => blockAsking(c.body, digest) !== null,
-	);
-	const block = comments[at];
-	if (!block)
-		return {
-			unresolved: `${why}; no comment on ${tracker}#${row.issue} asks it`,
-		};
-	return issueReply(comments, at, blockAsking(block.body, digest) ?? "");
+	for (let at = comments.length - 1; at >= 0; at--) {
+		const block = comments[at];
+		const question = block ? blockAsking(block.body, digest) : null;
+		if (block && question !== null)
+			return issueReply(block, comments[at + 1], question);
+	}
+	return {
+		unresolved: `${why}; no comment on ${tracker}#${row.issue} asks it`,
+	};
 }
 
 function resolveRound(
@@ -503,7 +513,6 @@ function rereadOne(row: PaidRow, { repo, rows, answers, ports }: Pass): LogRow {
 		source: row.source,
 		paidAt: row.at,
 		session: row.session,
-		detail: "",
 	};
 	try {
 		const cover = coveringRow(row, rows);
