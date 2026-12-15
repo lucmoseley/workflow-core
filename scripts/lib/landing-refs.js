@@ -15,6 +15,9 @@ const LANDER_ISO_PREFIX = `${LANDER_PREFIX}iso-`;
 const LANDER_ISO_SUITE_PREFIX = `${LANDER_ISO_PREFIX}suite-`;
 const QUEUE_PREFIX = "queue/";
 const QUEUE_HEADS = `refs/heads/${QUEUE_PREFIX}`;
+const SPIKE_PREFIX = "spike/";
+/** @param {string} branch */
+const isSpikeBranch = (branch) => branch.startsWith(SPIKE_PREFIX);
 /** @param {string} name */
 const queueBranch = (name) => `${QUEUE_PREFIX}${name}`;
 /**
@@ -178,6 +181,7 @@ module.exports = {
 	QUEUE_TRACKING_GLOB,
 	REMOTE,
 	readUnpushedRef,
+	isSpikeBranch,
 	trackingRefspec,
 	VERIFIED_BRANCH,
 	VERIFIED_REF,

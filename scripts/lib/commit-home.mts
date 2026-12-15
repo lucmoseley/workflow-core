@@ -1,10 +1,13 @@
 import { caught } from "./caught.js";
 import { readCommitOrBroken } from "./commit-sha.js";
-import { buildCutCommand, isCutOver } from "./cutover.js";
+import { isCutOver } from "./cutover.js";
 import { gitDirs } from "./git.js";
 import { checkoutOfCommonDir } from "./main-checkout.js";
+import {
+	buildMainCheckoutLine,
+	buildWorktreeRoute,
+} from "./main-checkout-text.mts";
 import { brokenError } from "./outcome-error.js";
-import { WORKTREES } from "./worktree-dirs.js";
 
 type CommitHome =
 	| { refused: false; okLine: string }
@@ -39,12 +42,6 @@ export function readCommitHome(cwd: string): CommitHome {
 	return { refused: true, top };
 }
 
-export const buildNoCommitsLine = (top: string) =>
-	`the main checkout, ${top}, which takes no commits (#4229)`;
-
-export const buildWorktreeRoute = () =>
-	`your session's worktree under ${WORKTREES}/; ${buildCutCommand()} cuts one and prints its path`;
-
 export function readHomeRefusal(root: string): string | null {
 	let home: CommitHome;
 	try {
@@ -53,5 +50,5 @@ export function readHomeRefusal(root: string): string | null {
 		return `refused, nothing written: whether ${root} takes commits could not be read (${caught(e).message}).`;
 	}
 	if (!home.refused) return null;
-	return `refused, nothing written: this is ${buildNoCommitsLine(home.top)}. Run this command from ${buildWorktreeRoute()}.`;
+	return `refused, nothing written: this is ${buildMainCheckoutLine(home.top, "commits")}. Run this command from ${buildWorktreeRoute()}.`;
 }
