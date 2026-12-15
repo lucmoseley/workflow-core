@@ -284,7 +284,7 @@ describe("the quarterly due issue", () => {
 		expect(judgeDue(none, seed, Date.parse(seed) + 91 * DAY).due).toBe(true);
 	});
 
-	it("counts from the last close, and stays due while one is open", () => {
+	it("counts from the last close, else from the open one's filing", () => {
 		const closed = {
 			number: 4,
 			closedAt: "2027-03-20T00:00:00Z",
@@ -293,9 +293,13 @@ describe("the quarterly due issue", () => {
 		expect(
 			judgeDue((s) => (s === "closed" ? closed : null), seed, NOW + DAY).due,
 		).toBe(false);
-		const open = { number: 5, closedAt: null, createdAt: "" };
-		expect(judgeDue((s) => (s === "open" ? open : null), seed, 0).due).toBe(
-			true,
+		const open = {
+			number: 5,
+			closedAt: null,
+			createdAt: "2027-03-16T00:00:00Z",
+		};
+		expect(judgeDue((s) => (s === "open" ? open : null), seed, NOW).due).toBe(
+			false,
 		);
 	});
 });
