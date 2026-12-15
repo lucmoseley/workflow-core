@@ -66,7 +66,7 @@ describe("reading git rather than the working tree", () => {
 			["cat-file", "git cat-file --batch of scripts/guard-two.sh"],
 			["ls-tree", "git ls-tree HEAD"],
 		])(
-			"names a reached row unclassified when its ceiling passes on a hung `%s`, naming the git read it killed (#3167, #7886)",
+			"names a reached row unclassified when its ceiling passes on a hung `%s`, naming the git read it killed (#2210, #3167, #7886)",
 			(word, read) => {
 				startFrom(anchoredRepo);
 				write("scripts/guard-two.sh", "#!/bin/sh\necho reworded\n");
@@ -83,7 +83,7 @@ describe("reading git rather than the working tree", () => {
 			},
 		);
 
-		it("reports a guard whose digest moved when the ceiling passes after the rows were classified (#7886)", () => {
+		it("reports a guard whose digest moved when the ceiling passes after the rows were classified (#2210, #7886)", () => {
 			startFrom(libCoreRepo);
 			anchorPayloads(TRIED_PAYLOADS);
 			write("scripts/guard-one.sh", "#!/bin/sh\necho rule one, reworded\n");
@@ -99,6 +99,9 @@ describe("reading git rather than the working tree", () => {
 				`GUARD-OUTPUT-UNREPLAYED  ${LIB_CORE}'s payloads did not replay before the ceiling`,
 			);
 			expect(r.out).not.toContain("GUARD-UNCLASSIFIED");
+			expect(r.out).toContain(
+				"REACH-READS-UNCHECKED  the ceiling passed before the census's reach reads were listed",
+			);
 		});
 
 		it("is BROKEN on a revision git cannot resolve", () => {

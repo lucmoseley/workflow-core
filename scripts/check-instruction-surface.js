@@ -1334,7 +1334,7 @@ function replayOf(rel, anchor, { move, now }) {
  * @param {import("./lib/git-ceiling.js").GitCeiling} from.ceiling
  */
 function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
-	const { readersOf, liveReads } = guardsChangedBy(
+	const { readersOf, liveReads, built } = guardsChangedBy(
 		root,
 		Object.keys(anchored),
 		rev,
@@ -1346,21 +1346,6 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 		},
 	);
 	const { reached, through, throughUnhashed } = readReached(touched, readersOf);
-	if (reached.size === 0)
-		return {
-			liveReads: liveReads(),
-			guards: {},
-			digests: {},
-			before: {},
-			through,
-			throughUnhashed,
-			replay: {},
-			recheck: {},
-			unchecked: [],
-			unclassified: [],
-			cut: null,
-			sha: null,
-		};
 	const reachedRows = Object.entries(anchored).filter(([rel]) =>
 		reached.has(rel),
 	);
@@ -1371,33 +1356,41 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 	/** @type {ReturnType<typeof dropAbsentAnchors> | null} */
 	let split = null;
 	/** @type {string[] | null} */
-	let live = null;
+	let readsNow = null;
 	/** @type {InstanceType<typeof CeilingPassed> | null} */
-	let cut = null;
+	let passed = null;
 	// #7886
 	try {
-		const at = readSnapshot(root, rev, { ceiling });
-		const parent = readSnapshot(root, `${rev}^`, { ceiling, disk: false });
-		prefetchReach([
-			[at, [...reached]],
-			[parent, [...reached]],
-		]);
-		sha = at.commit;
-		for (const [rel, anchor] of reachedRows)
-			rows.push(
-				classifyRow(rel, anchor, { touched, throughUnhashed }, { at, parent }),
-			);
-		split = dropAbsentAnchors(root, replaysOf(rows), ceiling);
-		live = liveReads();
+		if (reachedRows.length > 0) {
+			const at = readSnapshot(root, rev, { ceiling });
+			const parent = readSnapshot(root, `${rev}^`, { ceiling, disk: false });
+			prefetchReach([
+				[at, [...reached]],
+				[parent, [...reached]],
+			]);
+			sha = at.commit;
+			for (const [rel, anchor] of reachedRows)
+				rows.push(
+					classifyRow(
+						rel,
+						anchor,
+						{ touched, throughUnhashed },
+						{ at, parent },
+					),
+				);
+			split = dropAbsentAnchors(root, replaysOf(rows), ceiling);
+		}
+		readsNow = liveReads();
 	} catch (e) {
 		if (!(e instanceof CeilingPassed)) throw e;
-		cut = e;
+		passed = e;
 	}
 	const { guards, digests, before, unchecked } = groupTouched(rows);
 	const { replay, recheck, absent } = split ?? {
 		...replaysOf(rows),
 		absent: [],
 	};
+	const classified = new Set(rows.map((r) => r.rel));
 	return {
 		guards,
 		digests,
@@ -1407,10 +1400,13 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 		replay,
 		recheck,
 		unchecked: [...unchecked, ...absent],
-		unclassified: reachedRows.slice(rows.length).map(([rel]) => rel),
-		cut,
+		unclassified: reachedRows
+			.map(([rel]) => rel)
+			.filter((rel) => !classified.has(rel)),
+		passed,
+		readsUnchecked: passed !== null && built(),
 		sha,
-		liveReads: live,
+		liveReads: readsNow,
 	};
 }
 
@@ -1421,10 +1417,10 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
  * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
  * @returns {import("./lib/census-replay.mts").Settled}
  */
-function replayRows(root, rev, { replay, recheck, sha, cut }, ceiling) {
+function replayRows(root, rev, { replay, recheck, sha, passed }, ceiling) {
 	const rows = { ...replay, ...recheck };
-	if (cut !== null)
-		return { moved: {}, unreplayed: Object.keys(rows), passed: cut };
+	if (passed !== null)
+		return { moved: {}, unreplayed: Object.keys(rows), passed };
 	if (sha === null || Object.keys(rows).length === 0)
 		return { moved: {}, unreplayed: [], passed: null };
 	return replayLib().replaySettled(root, { sha, rev }, rows, { ceiling });
@@ -1516,6 +1512,7 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		unreplayed,
 		unclassified,
 		passed,
+		readsUnchecked,
 	} = rows;
 	/** @type {string[]} */
 	const lines = [];
@@ -1552,6 +1549,13 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 			ctx.say(uncheckedRemedy(rel, baseline, anchors));
 	}
 	if (liveReads !== null) checkReachReads(raise, liveReads, baseline, anchors);
+	if (readsUnchecked)
+		raise(
+			"REACH-READS-UNCHECKED",
+			"the ceiling passed before the census's reach reads were listed, so whether they moved went unchecked.",
+			{},
+			"REACH-READS-UNCHECKED",
+		);
 	for (const line of lines) ctx.say(line);
 	if (ctx.findings.length === 0)
 		return {
