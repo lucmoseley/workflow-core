@@ -656,28 +656,25 @@ function baseCheck(b, s, main, v) {
  * @param {QueueState} s
  * @param {string} main
  * @param {BaseRead} read
- * @param {Extract<QueueAction, {sha: string}>} land
  * @returns {QueueAction|null}
  */
-function baseAction(s, main, { base, baseOnly, noRun }, land) {
+function baseAction(s, main, { base, baseOnly, noRun }) {
 	if (
 		(base.length > 0 || baseOnly) &&
 		!s.baseFiled.includes(baseKey(main, base))
 	)
 		return { kind: "file-base-red", sha: main, files: base };
 	if (!baseOnly) return null;
-	return s.requiresRun
-		? {
-				kind: "hold",
-				hold: {
-					kind: "base",
-					main,
-					files: base,
-					ticket: s.baseTicket,
-					...(noRun ? { retakeAt: s.now + NO_RUN_RETAKE_MS } : {}),
-				},
-			}
-		: land;
+	return {
+		kind: "hold",
+		hold: {
+			kind: "base",
+			main,
+			files: base,
+			ticket: s.baseTicket,
+			...(noRun ? { retakeAt: s.now + NO_RUN_RETAKE_MS } : {}),
+		},
+	};
 }
 
 /**
@@ -701,7 +698,7 @@ function redAction(b, s, main, { sha, whole }) {
 	const files = again.v.files.length > 0 ? again.v.files : whole.files;
 	const checked = baseCheck(b, s, main, { ...again.v, files });
 	if ("action" in checked) return checked.action;
-	const owed = baseAction(s, main, checked.read, land);
+	const owed = baseAction(s, main, checked.read);
 	if (owed) return owed;
 	const { base, left } = checked.read;
 	const members = included(b).map((m) => m.name);
@@ -1056,7 +1053,7 @@ function stepAction(b, s, { sha, onto, members }, { blame, landed, rebatch }) {
 	if (v.files.length === 0) return rebatch;
 	const checked = baseCheck(b, s, onto, v);
 	if ("action" in checked) return checked.action;
-	return baseAction(s, onto, checked.read, land) ?? rebatch;
+	return baseAction(s, onto, checked.read) ?? rebatch;
 }
 
 /**
