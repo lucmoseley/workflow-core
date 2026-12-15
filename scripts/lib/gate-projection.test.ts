@@ -193,6 +193,10 @@ describe("#7873: a calendar-day count read in fractional days", () => {
 		]);
 	});
 
+	it("reads no count from a number glued to a letter (#7873)", () => {
+		expect(parseCounts("v14 of 21")).toEqual([]);
+	});
+
 	it("passes a day-age gate due 6.8 days out", () => {
 		const rows = rowsOf([7, 5, 3, 1].map((d): Point => [d, 14.2 - d, 21]));
 		const counts = parseCounts("14.2 of 21 days");

@@ -52,7 +52,7 @@ describe("stale-run-age", () => {
 		expect(run(["21"]).stdout).toMatch(/^14\.2 of 21 days since/);
 	});
 
-	it("floors the fraction, so a day short of met never reads met (#7873)", () => {
+	it("floors the fraction, so an age a hair under the gate reads unmet (#7873)", () => {
 		writeRows(20.99);
 		const r = run(["21"]);
 		expect(r.stdout).toMatch(/^20\.9 of 21 days since/);
