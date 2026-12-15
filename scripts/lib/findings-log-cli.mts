@@ -3,6 +3,7 @@ import {
 	buildDigest,
 	closeReasonOf,
 	fingerprintKey,
+	isNotAClass,
 	type LogPorts,
 	makeMissing,
 	PROMOTE_AT,
@@ -18,7 +19,12 @@ import {
 	WINDOW_DAYS,
 } from "./findings-log.mts";
 import { parseErrLine } from "./gh.js";
-import { isObject, labelNames } from "./json-shape.mts";
+import {
+	isObject,
+	labelNames,
+	objectsIn,
+	stringOrEmpty,
+} from "./json-shape.mts";
 import { scriptPath } from "./script-path.js";
 
 const SELF = scriptPath("findings-log.mts");
@@ -41,7 +47,7 @@ const SPEC = {
 	},
 };
 
-export interface CliPorts extends LogPorts {
+interface CliPorts extends LogPorts {
 	tracked: () => ReadonlySet<string>;
 	subsystems: () => SubsystemMap;
 	session: string | null;
@@ -70,7 +76,7 @@ function readState(ports: CliPorts, n: number): TrackerState {
 			"--repo",
 			ports.repo,
 			"--json",
-			"state,stateReason,closedAt",
+			"state,stateReason,closedAt,comments",
 		]),
 	);
 	if (!isObject(raw)) throw new Error(`gh issue view ${n} printed no object`);
@@ -78,6 +84,7 @@ function readState(ports: CliPorts, n: number): TrackerState {
 		state: String(raw.state).toLowerCase() === "closed" ? "closed" : "open",
 		reason: closeReasonOf(String(raw.stateReason)),
 		closedAt: typeof raw.closedAt === "string" ? raw.closedAt : null,
+		notAClass: isNotAClass(stringOrEmpty(objectsIn(raw.comments).at(-1)?.body)),
 	};
 }
 

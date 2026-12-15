@@ -45,7 +45,9 @@ const { recordOwnAct } = require("./lib/own-acts.js");
 const {
 	closeEventsOf,
 	closeReasonOf,
+	isNotAClass,
 	keyText,
+	subsystemNamedIn,
 } = require("./lib/findings-log.mts");
 const { hostFindingsStore } = require("./lib/findings-log-store.mts");
 const {
@@ -401,17 +403,30 @@ function checkFindingsOrFail(comment, repo, n) {
 }
 
 /**
+ * @param {string} comment
+ * @param {Issue} issue
+ */
+function checkNotAClassOrFail(comment, issue) {
+	if (isNotAClass(comment) && subsystemNamedIn(issue.body) === undefined)
+		io.fail(
+			`the comment carries a **Not a class:** line, but #${issue.number} is no class ticket: its body has no **Subsystem:** line. Drop the line. Nothing written.`,
+			2,
+		);
+}
+
+/**
  * @param {string} repo
  * @param {Issue} issue
  * @param {string} reason
+ * @param {string} comment
  */
-function recordFindingsClose(repo, issue, reason) {
-	const events = closeEventsOf(
-		issue.body,
-		issue.number,
-		closeReasonOf(reason) ?? "completed",
-		new Date(now()).toISOString(),
-	);
+function recordFindingsClose(repo, issue, reason, comment) {
+	const events = closeEventsOf(issue.body, {
+		ticket: issue.number,
+		reason: closeReasonOf(reason) ?? "completed",
+		time: new Date(now()).toISOString(),
+		notAClass: isNotAClass(comment),
+	});
 	if (events.length === 0) return;
 	try {
 		hostFindingsStore(repo).transact(now(), (_events, append) => {
@@ -670,6 +685,7 @@ function main() {
 	if (issue.state !== "closed") {
 		checkNoOpenChildOrFail(repo, n);
 		checkFindingsOrFail(comment, repo, n);
+		checkNotAClassOrFail(comment, issue);
 	}
 
 	if (!notPlanned) {
@@ -698,7 +714,7 @@ function main() {
 		postCommentOnce(repo, n, withCompactionsLine(comment, issue));
 		closeOrFail(repo, n, a.reason);
 		recordOwnAct("close", repo, n);
-		recordFindingsClose(repo, issue, a.reason);
+		recordFindingsClose(repo, issue, a.reason, comment);
 	}
 
 	reportNamedGates(repo, issue, parent);

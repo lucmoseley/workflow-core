@@ -31,7 +31,6 @@
 		"scripts/lib/land-*"
 	],
 	"guard-coverage": [
-		"scripts/guard-*.js",
 		"scripts/check-guard-registry.js",
 		"scripts/guard-fire-needles.json",
 		"scripts/lib/*-refusal*.js",

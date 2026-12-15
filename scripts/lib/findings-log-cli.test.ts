@@ -4,8 +4,10 @@ import {
 	readSubsystemMap,
 	type Sighting,
 } from "./findings-log.mts";
-import { type CliPorts, runFindingsLog } from "./findings-log-cli.mts";
+import { runFindingsLog } from "./findings-log-cli.mts";
 import { buildPassedVet, memoryFindingsStore } from "./findings-log-fake.ts";
+
+type CliPorts = Parameters<typeof runFindingsLog>[1];
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
 const PRINT = "scripts/lib/shell-parse.js read-cwd defect";
@@ -32,6 +34,7 @@ interface Issue {
 	body?: string;
 	createdAt?: string;
 	labels?: { name: string }[];
+	comments?: { body: string }[];
 }
 
 function setUp(
@@ -127,6 +130,68 @@ describe("findings-log.mts digest", () => {
 			/Promotions since the last digest \([^)]+\):\n- none/,
 		);
 		expect(calls.filter((c) => c[1] === "create")).toHaveLength(1);
+	});
+});
+
+describe("findings-log.mts digest, reconciling a class ticket (#8166)", () => {
+	const members = [PRINT, "scripts/lib/shell-parse.js heredoc defect"];
+	const classTicket = (comments: { body: string }[]) =>
+		setUp(
+			[
+				{
+					type: "promoted",
+					kind: "cluster",
+					subsystem: "shell-parse",
+					fingerprints: members,
+					ticket: 41,
+					time: daysAgo(5),
+				},
+			],
+			{
+				41: {
+					state: "CLOSED",
+					stateReason: "NOT_PLANNED",
+					closedAt: daysAgo(1),
+					comments,
+				},
+			},
+		);
+	const closedKeys = (events: LogEvent[]) =>
+		events.flatMap((e) =>
+			e.type === "closed"
+				? [e.on === "subsystem" ? e.subsystem : e.fingerprint]
+				: [],
+		);
+
+	it("closes the subsystem only where a comment says not a class", () => {
+		const { run, events } = classTicket([
+			{ body: "**Not a class:** the members share only a glob." },
+		]);
+		expect(run("digest").code).toBe(0);
+		expect(closedKeys(events)).toEqual(["shell-parse"]);
+	});
+
+	it("reads the line in any case, its colon inside or outside the bold", () => {
+		const { run, events } = classTicket([
+			{ body: "**not a class**: no source." },
+		]);
+		expect(run("digest").code).toBe(0);
+		expect(closedKeys(events)).toEqual(["shell-parse"]);
+	});
+
+	it("reads only the last comment, the resolution", () => {
+		const { run, events } = classTicket([
+			{ body: "**Not a class:** maybe?" },
+			{ body: "Declined as a class." },
+		]);
+		expect(run("digest").code).toBe(0);
+		expect(closedKeys(events)).toEqual(["shell-parse", ...members]);
+	});
+
+	it("closes the subsystem and every member otherwise", () => {
+		const { run, events } = classTicket([{ body: "Declined." }]);
+		expect(run("digest").code).toBe(0);
+		expect(closedKeys(events)).toEqual(["shell-parse", ...members]);
 	});
 });
 
