@@ -39,11 +39,17 @@ export function readCommitHome(cwd: string): CommitHome {
 	return { refused: true, top };
 }
 
-export const buildNoCommitsLine = (top: string) =>
-	`the main checkout, ${top}, which takes no commits (#4229)`;
+export const buildNoCommitsLine = (top: string, takes = "commits") =>
+	`the main checkout, ${top}, which takes no ${takes} (#4229)`;
 
-export const buildWorktreeRoute = () =>
-	`your session's worktree under ${WORKTREES}/; ${buildCutCommand()} cuts one and prints its path`;
+export const MAIN_FOLLOWS =
+	"Its `main` follows `origin/main` by the levelling step's fast-forward alone";
+
+export const buildWorktreeRoute = (
+	worktrees: string = WORKTREES,
+	at?: (name: string) => string,
+) =>
+	`your own worktree under ${worktrees}/ where you have one; where you have none, cut one with ${buildCutCommand(at)}, which prints its path`;
 
 export function readHomeRefusal(root: string): string | null {
 	let home: CommitHome;
