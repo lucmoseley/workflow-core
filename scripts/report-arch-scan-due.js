@@ -493,6 +493,7 @@ function buildBody(reading, qualifying) {
 		"",
 		"Closed without a scan, this issue is filed again at the next daily reading, whose window still starts at the last scan.",
 		"",
+		`Paths: ${RECORD}`,
 		buildStandaloneLine(
 			`the architecture-scan counter's active-day trigger (${UPSTREAM_TRACKER}#6103).`,
 		),
