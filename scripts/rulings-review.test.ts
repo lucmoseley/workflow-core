@@ -82,6 +82,26 @@ describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
 		);
 	});
 
+	it("names a departure from an entry's means as one (#8143)", () => {
+		const base = seed([
+			buildEntry("R1", {
+				governs: ["guide.html"],
+				wordsKind: "accepted-option",
+				pick: "recommended",
+			}),
+		]);
+		fs.writeFileSync(path.join(dir, "guide.html"), "<p>changed</p>\n");
+		git("add", "-A");
+		git(
+			"commit",
+			"-qm",
+			"Edit\n\nRulings: R1 departed from its means — modified: a list keeps the goal",
+		);
+		expect(review([base]).stdout).toContain(
+			"Departs from the means of R1 (modified): a list keeps the goal",
+		);
+	});
+
 	it("says there is nothing to check where nothing governs the diff", () => {
 		const base = seed([buildEntry("R1", { governs: ["guide.html"] })]);
 		fs.writeFileSync(path.join(dir, "other.md"), "y\n");

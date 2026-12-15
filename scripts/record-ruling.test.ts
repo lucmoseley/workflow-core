@@ -15,6 +15,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	addDebt,
 	askSource,
+	filingDebt,
 	paidAt,
 	readOwed,
 	roundDebt,
@@ -128,11 +129,33 @@ const RULING = [
 	"Every move's video explains form aloud.",
 	"--words",
 	"accepted-option",
+	"--pick",
+	"recommended",
 	"--source",
 	"acme/widgets#12 Q1 (A)",
 ];
 
 describe("writing an answered question (#7737)", () => {
+	it.each([
+		[
+			"an accepted option with no --pick",
+			RULING.filter((a) => a !== "--pick" && a !== "recommended"),
+			"--words accepted-option takes --pick recommended|deliberate",
+		],
+		[
+			"a --pick on his own words",
+			RULING.map((a) => (a === "accepted-option" ? "founder-words" : a)),
+			"--pick goes only with --words accepted-option",
+		],
+	])("refuses %s (#8143)", (_name, args, said) => {
+		const r = run(args);
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain(said);
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+	});
+
 	it("writes one binding entry on an empty register, adding its new key, in one commit citing the ticket", () => {
 		const r = run([
 			...RULING,
@@ -151,6 +174,7 @@ describe("writing an answered question (#7737)", () => {
 				kind: "ruling",
 				class: "binding",
 				wordsKind: "accepted-option",
+				pick: "recommended",
 				keys: ["form-video"],
 				governs: ["guides/move.html"],
 				status: "in-force",
@@ -368,6 +392,37 @@ describe("paying with --none", () => {
 		]);
 	});
 
+	it("pays a ticket filed from the founder's words with --none, naming no question (#8140)", () => {
+		addDebt("s1", filingDebt("acme/widgets", 12), dir);
+		addDebt("s1", filingDebt("acme/widgets", 13), dir);
+		const r = run(["--none", "his words restate R3"]);
+		expect(r.status).toBe(0);
+		expect(paidAt(dir).has("filed acme/widgets#12")).toBe(true);
+		expect(r.stdout).toContain(
+			"Paid: a ticket filed from the founder's words (filed acme/widgets#12)",
+		);
+		expect(readOwed("s1", dir)).toEqual([
+			expect.objectContaining({ source: "filed acme/widgets#13" }),
+		]);
+	});
+
+	it("pays a ticket filed from the founder's words with a write on it (#8140)", () => {
+		addDebt("s1", filingDebt("acme/widgets", 12), dir);
+		const r = run([
+			"--statement",
+			"Every move's video explains form aloud.",
+			"--words",
+			"founder-words",
+			"--source",
+			"acme/widgets#12",
+		]);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"Paid: a ticket filed from the founder's words (filed acme/widgets#12)",
+		);
+		expect(readOwed("s1", dir)).toEqual([]);
+	});
+
 	it("refuses --none with nothing owed", () => {
 		const r = run(["--none", "nothing"]);
 		expect(r.status).toBe(2);
@@ -382,6 +437,14 @@ describe("superseding and reversing", () => {
 		addDebt("s1", { cause: "round", source: "r", questions: ["1"] }, dir);
 		return [...RULING, "--question", "1"];
 	};
+
+	it("refuses to retire a binding entry on a filed ticket's debt alone (#8140)", () => {
+		seed([buildOld()]);
+		addDebt("s1", filingDebt("acme/widgets", 12), dir);
+		const r = run([...RULING, "--supersedes", "R1"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("R1 is binding");
+	});
 
 	it("refuses to retire a binding entry where no owed answer of his backs the write", () => {
 		seed([buildOld()]);
@@ -428,6 +491,7 @@ describe("superseding and reversing", () => {
 		expect(filed?.labels).toContain("takes:implement");
 		expect(String(filed?.body)).toContain("Rulings: R12-1\n");
 		expect(String(filed?.body)).toContain("Paths: guides/move.html");
+		expect(readOwed("s1", dir)).toEqual([]);
 	});
 
 	describe("on a round answered on another tracker repo (#7910)", () => {
@@ -450,6 +514,8 @@ describe("superseding and reversing", () => {
 			"Judge such rulings yourself.",
 			"--words",
 			"accepted-option",
+			"--pick",
+			"deliberate",
 			"--source",
 			source,
 			"--question",

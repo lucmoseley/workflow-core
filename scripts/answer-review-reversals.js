@@ -21,6 +21,7 @@ const { discoverRepos } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
 const { readReviewIssues } = require("./lib/review-issues.js");
 const { scriptIo } = require("./lib/tracker-ops.js");
+const { fromEnv } = require("./lib/session-id.js");
 const { repoSlug, requireKey } = require("./lib/workflow-core-config.js");
 const { takesLabel } = require("./lib/takes-label.js");
 
@@ -174,7 +175,13 @@ function fileReversal(run, request) {
 		root,
 	);
 	const outcome = readFilerOutcome(filed);
-	if (!("why" in outcome)) return recordFiled(outcome.n);
+	if (!("why" in outcome)) {
+		if (fromEnv())
+			io.out(
+				`${listed.repo}#${outcome.n} is filed from the founder's words, so this session owes it a ruling record before the turn ends: \`node ${scriptPath("record-ruling.mts")} ${outcome.n} …\` or \`--none "<why>"\`.\n`,
+			);
+		return recordFiled(outcome.n);
+	}
 	if (outcome.status === 2)
 		return {
 			why: `file-issue.js refused it: ${foldPostedText(buildQuotedFirstLine(outcome.why), process.env, root)}`,
