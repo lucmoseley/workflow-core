@@ -3,6 +3,7 @@ const { procRoot } = require("./proc-root.mts");
 const { orFallback } = require("./caught.js");
 const { asObject, stringsOrNull } = require("./json-shape.mts");
 const { FULL_CAUSES, TOUCHED_BASES } = require("./test-pass-marker.js");
+const { validPrep } = require("./run-prep.mts");
 
 const LAUNCH_ENV = "WFC_SUITE_LAUNCH";
 
@@ -23,6 +24,7 @@ const LAUNCH_ENV = "WFC_SUITE_LAUNCH";
  *   touchedBase: import("./test-pass-marker.js").TouchedBase|null,
  *   changedPaths: string[]|null,
  *   base: string|null,
+ *   prep: import("./run-prep.mts").RunPrep|null,
  * }} Launch
  * @typedef {import("./test-pass-marker.js").Scope} Scope
  */
@@ -58,6 +60,7 @@ function validLaunch(raw) {
 		changedPaths: stringsOrNull(raw.changedPaths),
 		base:
 			typeof raw.base === "string" && raw.base.trim() ? raw.base.trim() : null,
+		prep: validPrep(raw.prep),
 	};
 }
 
@@ -90,6 +93,7 @@ const buildLaunchScope = (launch) => ({
 	...(launch.leftOut ? { leftOut: launch.leftOut } : {}),
 	...(launch.boundedFrom ? { boundedFrom: launch.boundedFrom } : {}),
 	...(launch.touchedBase ? { touchedBase: launch.touchedBase } : {}),
+	...(launch.prep ? { prep: launch.prep } : {}),
 	...(launch.full
 		? /** @type {Pick<Scope, "full"|"fullCause">} */ ({
 				full: true,

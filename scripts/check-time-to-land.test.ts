@@ -6,11 +6,13 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
+import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const CHECK = path.resolve(__dirname, "check-time-to-land.js");
 const REPORT = path.resolve(__dirname, "time-to-land.js");
 const S = 1000;
+const LANDER_FIRST_S = 1000;
 
 let work: string;
 
@@ -50,13 +52,14 @@ const writeLogs = (slow: number, over = 16) => {
 	fs.writeFileSync(
 		path.join(dir, ".lander.log"),
 		[
-			`${iso(now - 1000 * S)} take-batch onto m0 as lander/batch-0: queue/r0@000000000`,
+			`${iso(now - LANDER_FIRST_S * S)} take-batch onto m0 as lander/batch-0: queue/r0@000000000`,
 			`${iso(now - 999 * S)} merge-members onto m0: queue/r0`,
 			`${iso(now - 990 * S)} test-sha abc`,
 			`${iso(now - 810 * S)} fast-forward-main abc`,
 			"",
 		].join("\n"),
 	);
+	return now;
 };
 
 const run = (script: string, args: string[]) => {
@@ -160,42 +163,87 @@ it("accepts a bare date and <N>d as the window's start in the check and the repo
 	}
 });
 
-it("warns the report is partial where its window reaches past the queue log's 14-day keep and before its oldest row, naming that row's time", () => {
+const markers = () => path.join(work, ".claude", "tmp", "markers");
+
+it("warns, in the report and the check, where the window reaches past the queue log's 14-day keep and before its oldest row, naming the gap and the --since that reads it whole", () => {
 	writeLogs(541);
 	const kept = run(REPORT, ["--since", "13d"]);
-	const now = Date.now();
-	const iso = (t: number) => new Date(t).toISOString();
-	const log = path.join(work, ".claude", "tmp", "markers", ".queue-log.jsonl");
-	const oldest = iso(now - 16 * 86_400_000);
+	const log = path.join(markers(), ".queue-log.jsonl");
+	const oldest = new Date(Date.now() - 16 * 86_400_000).toISOString();
 	fs.writeFileSync(
 		log,
 		`${JSON.stringify({ at: oldest, event: "take", ref: "refs/heads/queue/old", sha: "f".repeat(40) })}\n${fs.readFileSync(log, "utf8")}`,
 	);
 
 	const cut = run(REPORT, ["--since", "20d"]);
+	const check = run(CHECK, ["--since", "20d", "--json"]);
 	const held = run(REPORT, ["--since", "15d"]);
 
-	expect(cut.status, cut.stderr).toBe(0);
-	expect(cut.stdout.split("\n")[1]).toBe(
-		`PARTIAL WINDOW — the queue log keeps 14 days and its oldest row is ${oldest}, so the queue refs below miss any the window held before then`,
+	const warning = new RegExp(
+		`^${escapeRe(`PARTIAL WINDOW — .queue-log.jsonl keeps 14 days and holds nothing before ${oldest}; the window opens `)}\\S+${escapeRe(`, so its figures miss the 96 h between. A full reading needs --since at or after ${oldest}`)}$`,
 	);
+	expect(cut.status, cut.stderr).toBe(0);
+	expect(cut.stdout.split("\n")[1]).toMatch(warning);
+	expect(check.status, check.stderr).toBe(0);
+	expect(JSON.parse(check.stdout).partial).toEqual([
+		expect.stringMatching(warning),
+	]);
 	for (const r of [held, kept]) {
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).not.toContain("PARTIAL WINDOW");
 	}
 });
 
-it("warns the report is partial where its window reaches past the queue log's 14-day keep and the log holds no rows", () => {
+it("warns where the window reaches past the queue log's 14-day keep and the log holds no rows", () => {
 	writeLogs(541);
-	fs.writeFileSync(
-		path.join(work, ".claude", "tmp", "markers", ".queue-log.jsonl"),
-		"",
-	);
+	fs.writeFileSync(path.join(markers(), ".queue-log.jsonl"), "");
 
 	const r = run(REPORT, ["--since", "20d"]);
 
 	expect(r.status, r.stderr).toBe(0);
 	expect(r.stdout.split("\n")[1]).toBe(
-		"PARTIAL WINDOW — the queue log keeps 14 days and holds no rows, so the queue refs below miss any the window held",
+		"PARTIAL WINDOW — .queue-log.jsonl keeps 14 days and holds no rows, so its figures miss everything the window held",
+	);
+});
+
+it("warns, in the report and the check, where the lander log has rotated and holds nothing as old as the window's start, and stays quiet over a log that never rotated or a window it covers", () => {
+	const now = writeLogs(541);
+	const iso = (t: number) => new Date(t).toISOString();
+	const unrotated = run(REPORT, ["--since", iso(now - 7200 * S)]);
+	fs.writeFileSync(path.join(markers(), ".lander.log.1"), "");
+	const oldest = iso(now - LANDER_FIRST_S * S);
+
+	for (const [since, gap] of [
+		[iso(now - 7200 * S), "2 h"],
+		[iso(now - 1500 * S), "9 min"],
+	] as const) {
+		const report = run(REPORT, ["--since", since]);
+		const check = run(CHECK, ["--since", since, "--json"]);
+		const warning = `PARTIAL WINDOW — .lander.log rotates by size and holds nothing before ${oldest}; the window opens ${since}, so its figures miss the ${gap} between. A full reading needs --since at or after ${oldest}`;
+		expect(report.status, report.stderr).toBe(0);
+		expect(report.stdout.split("\n")[1]).toBe(warning);
+		expect(check.status, check.stderr).toBe(0);
+		expect(JSON.parse(check.stdout).partial).toEqual([warning]);
+	}
+	const covered = run(CHECK, ["--since", iso(now - 900 * S), "--json"]);
+	expect(unrotated.status, unrotated.stderr).toBe(0);
+	expect(unrotated.stdout).not.toContain("PARTIAL WINDOW");
+	expect(covered.status, covered.stderr).toBe(0);
+	expect(JSON.parse(covered.stdout).partial).toEqual([]);
+});
+
+it("says a short log holds nothing of a window that closes before its oldest row, with no --since to follow", () => {
+	writeLogs(541);
+	const oldest = new Date(Date.now() - 16 * 86_400_000).toISOString();
+	fs.writeFileSync(
+		path.join(markers(), ".queue-log.jsonl"),
+		`${JSON.stringify({ at: oldest, event: "take", ref: "refs/heads/queue/old", sha: "f".repeat(40) })}\n`,
+	);
+
+	const r = run(REPORT, ["--since", "30d", "--until", "20d"]);
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stdout.split("\n")[1]).toBe(
+		`PARTIAL WINDOW — .queue-log.jsonl keeps 14 days and holds nothing before ${oldest}, after the window closes, so its figures miss everything the window held`,
 	);
 });

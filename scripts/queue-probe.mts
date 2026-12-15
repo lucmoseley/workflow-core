@@ -5,6 +5,7 @@ import { SelectionFailed } from "./lib/changed-selection.js";
 import { asObject, isStrings } from "./lib/json-shape.mts";
 import { launchRoute } from "./lib/launch-route.js";
 import { readFdAll } from "./lib/read-fd.js";
+import { takeRenders } from "./lib/run-prep.mts";
 import { TOUCHED_BASES } from "./lib/test-pass-marker.js";
 import { writeFd } from "./lib/write-fd.js";
 import { emptiedSince, probeQueuePlan } from "./run-vitest.js";
@@ -43,5 +44,6 @@ function answer(request: Record<string, unknown>) {
 
 if (import.meta.main) {
 	const request: unknown = JSON.parse(readFdAll(0).toString("utf8"));
-	writeFd(3, JSON.stringify(answer(asObject(request) ?? {})));
+	const reply = answer(asObject(request) ?? {});
+	writeFd(3, JSON.stringify({ ...reply, renders: takeRenders() }));
 }
