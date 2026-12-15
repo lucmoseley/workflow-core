@@ -30,6 +30,10 @@ beforeEach(() => {
 	);
 	fs.writeFileSync(path.join(root, "docs/data/cuts.json"), "[]\n");
 	fs.writeFileSync(
+		path.join(root, "docs/data/machinery-rescore.jsonl"),
+		`${JSON.stringify({ mode: "seed", date: "2026-12-01", baseline: 1.3, budget: 3 })}\n${JSON.stringify({ mode: "quarter", date: "2026-12-05", baseline: 0.5, budget: 2, verdicts: [] })}\n${JSON.stringify({ mode: "unit", date: "2026-12-06", verdicts: [] })}\n`,
+	);
+	fs.writeFileSync(
 		path.join(root, "issues.json"),
 		JSON.stringify([
 			{
@@ -103,7 +107,9 @@ describe("a weekly lapse-check run (#8064)", () => {
 			"--write",
 		]);
 		expect(r.status).toBe(0);
-		expect(r.stdout).toContain("Escapes: 1 in 2 closed = 50 per 100");
+		expect(r.stdout).toContain(
+			"Escapes: 1 in 2 closed = 50 per 100 (baseline 0.5, budget 2.5).",
+		);
 		expect(JSON.parse(dataset()).verdicts).toEqual({
 			"1": { escape: true, founderReaching: false, outsideVisible: false },
 		});

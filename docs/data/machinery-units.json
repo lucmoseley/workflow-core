@@ -1,0 +1,211 @@
+[
+	{
+		"id": "code-review",
+		"name": "Code review and its fix loop",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 405,
+		"catchesPer100": 20,
+		"severity": "low",
+		"rulings": [
+			"R7738-942",
+			"R7955-1"
+		],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "commit-path",
+		"name": "Commit path: content gates per commit and the land merge's full re-run",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 413,
+		"catchesPer100": null,
+		"severity": "low",
+		"rulings": [],
+		"verdict": "rebuild",
+		"pending": 8052,
+		"review": null
+	},
+	{
+		"id": "stale-prose",
+		"name": "Guard-registry STALE-PROSE refusal",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 84,
+		"catchesPer100": 0.95,
+		"severity": "low",
+		"rulings": [],
+		"verdict": "rebuild",
+		"pending": 8053,
+		"review": null
+	},
+	{
+		"id": "lander-gate",
+		"name": "Lander suite and type-check gate",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 137,
+		"catchesPer100": 12,
+		"severity": "high",
+		"rulings": [],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "gate-judge",
+		"name": "Gate judge on issue writes",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 20,
+		"catchesPer100": 2.1,
+		"severity": "low",
+		"rulings": [
+			"R7738-802"
+		],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "guard-inventory",
+		"name": "guard-inventory Stop guard",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 11,
+		"catchesPer100": 7,
+		"severity": "high",
+		"rulings": [
+			"R7738-938"
+		],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "typecheck-owed",
+		"name": "guard-typecheck-owed",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 10,
+		"catchesPer100": 1.75,
+		"severity": "low",
+		"rulings": [],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "time-only-denies",
+		"name": "Time-only denies: test-timeout, job-dir-scratch, suite-background, bare-npx, rm-unchecked, wait-loop, root-find, vitest-wrapper",
+		"source": "#7955",
+		"scoring": "time-saved",
+		"seconds": 10,
+		"catchesPer100": null,
+		"severity": "low",
+		"rulings": [],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "lost-work-guards",
+		"name": "Lost-work and history guards: uncommitted-work, unpushed-commits, self-match, pull-form, branch-publish, commit-form, session-ceiling",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 15,
+		"catchesPer100": 5,
+		"severity": "high",
+		"rulings": [],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "mandated-scripts",
+		"name": "Mandated scripts: resolve-ticket.js, file-issue.js, claim-issue.js, issue-body.js, record-*",
+		"source": "#7955",
+		"scoring": "unmeasured",
+		"seconds": 79,
+		"catchesPer100": null,
+		"severity": "low",
+		"rulings": [
+			"R7738-948"
+		],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "practice-gate",
+		"name": "Practice gate",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 3.5,
+		"catchesPer100": 1,
+		"severity": "low",
+		"rulings": [
+			"R7738-663",
+			"R7738-825"
+		],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "concision-pass",
+		"name": "Concision pass",
+		"source": "#7955",
+		"scoring": "growth",
+		"seconds": 2.5,
+		"catchesPer100": null,
+		"severity": "low",
+		"rulings": [
+			"R7947-2"
+		],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "resolve-lines",
+		"name": "Resolve-comment lines and the Rulings line",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 1.3,
+		"catchesPer100": 0.12,
+		"severity": "low",
+		"rulings": [],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "near-zero-guards",
+		"name": "Near-zero dispatcher guards (#7950 §6, about 30 cores)",
+		"source": "#7955",
+		"scoring": "catches",
+		"seconds": 3,
+		"catchesPer100": 0.12,
+		"severity": "low",
+		"rulings": [],
+		"verdict": "keep",
+		"pending": null,
+		"review": null
+	},
+	{
+		"id": "stop-guards-silent-hooks",
+		"name": "Stop guards and silent hooks",
+		"source": "#7955",
+		"scoring": "unmeasured",
+		"seconds": 46.5,
+		"catchesPer100": null,
+		"severity": "low",
+		"rulings": [],
+		"verdict": "keep",
+		"pending": 7963,
+		"review": null
+	}
+]

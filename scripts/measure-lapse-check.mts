@@ -36,6 +36,7 @@ import {
 	windowOf,
 } from "./lib/lapse-check.mts";
 import { entryAt, lastEntry } from "./lib/list-entry.mts";
+import { newestLimits, parseRecord, RECORD } from "./lib/machinery-rescore.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { parseInstant } from "./lib/window-arg.mts";
 import { requireKey } from "./lib/workflow-core-config.js";
@@ -46,8 +47,8 @@ const USAGE = `usage: node ${scriptPath("measure-lapse-check.mts")} [--now <iso>
   --classified  {"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}} for each candidate the last weekly row did not classify (it may re-classify one): print the rate and readings
   --write       with --classified, append the weekly row to ${DATASET}
   --json        the candidates, or the row, as JSON
-  --root        the repo whose tracker, ${CUTS} and dataset are read (default: this host)
-Exit: 0 read; 1 a cut's shadow log unread, its escapes untraced; 2 refused; 3 the tracker, ${CUTS}, the dataset or the verdicts unread, nothing measured`;
+  --root        the repo whose tracker, ${CUTS}, ${RECORD} and dataset are read (default: this host)
+Exit: 0 read; 1 a cut's shadow log unread, its escapes untraced; 2 refused; 3 the tracker, ${CUTS}, ${RECORD}, the dataset or the verdicts unread, nothing measured`;
 
 const FIELDS = "number,title,body,closedAt";
 
@@ -125,6 +126,9 @@ function readShadowLogs(cuts: Cut[], root: string) {
 function readInputs(root: string, nowMs: number, classified?: string) {
 	const window = windowOf(nowMs);
 	const cuts = parseCuts(dataOrThrow(readJson(path.join(root, CUTS))));
+	const limits = newestLimits(
+		parseRecord(readJsonl(path.join(root, RECORD))?.rows),
+	);
 	const given =
 		classified === undefined
 			? null
@@ -132,13 +136,13 @@ function readInputs(root: string, nowMs: number, classified?: string) {
 	const dataset = path.join(root, DATASET);
 	const carried = newestRow(readJsonl(dataset)?.rows, dataset)?.verdicts ?? {};
 	const issues = readClosed(requireKey("tracker", { root }), window);
-	return { window, cuts, given, carried, issues };
+	return { window, cuts, limits, given, carried, issues };
 }
 
 type Inputs = ReturnType<typeof readInputs>;
 
 function record(
-	{ window, cuts, carried, issues }: Inputs,
+	{ window, cuts, limits, carried, issues }: Inputs,
 	given: Record<string, Verdict>,
 	run: { root: string; nowMs: number; json: boolean; write: boolean },
 ): 0 | 1 | 2 {
@@ -161,6 +165,7 @@ function record(
 		verdicts,
 		cuts,
 		shadow: shas,
+		limits,
 	});
 	if (run.write)
 		fs.appendFileSync(path.join(run.root, DATASET), `${JSON.stringify(row)}\n`);
