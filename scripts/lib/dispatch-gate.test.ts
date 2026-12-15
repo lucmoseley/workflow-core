@@ -163,13 +163,15 @@ describe("the composed gate", () => {
 		expect(out.made).toEqual([]);
 	});
 
-	it("applies the standard rows while burn mode is off, naming the one field set", () => {
+	it('applies the standard rows while burn mode is off, naming the one field set as "it", where the two-field case above says "them" (#7896)', () => {
 		const out = refusal(
 			{ prompt: ready("x"), model: "sonnet" },
 			{ file: FILE, burn: false },
 		);
 		expect(fieldsOf(out.deny)).toEqual({ model: "opus" });
-		expect(out.deny).toContain("with this field as written");
+		expect(out.deny).toContain(
+			"with this field as written; a re-send naming it passes unchanged:",
+		);
 	});
 
 	it("carries the tier note on a model refusal, as the rule's injection waits for the re-send", () => {

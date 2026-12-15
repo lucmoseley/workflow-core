@@ -229,14 +229,14 @@ if (a[0] === "issue" && a[1] === "list" && a.join(" ").includes("closed:2026-12-
 if (a[0] === "issue" && a[1] === "list") say([{ number: 5, closedAt: "2026-11-02T10:00:00Z" }, { number: 7, closedAt: "2026-11-02T09:00:00Z" }, { number: 6, closedAt: "2026-10-01T10:00:00Z" }]);
 if (a[0] === "api" && a[1] === "graphql") {
 	const q = a.find((x) => x.startsWith("query=")) ?? "";
-	const repository = {};
-	if (q.includes("n5: issue(number: 5)")) repository.n5 = { url: "i5", author: { login: "luc" }, body: "From now on.", comments: { pageInfo: { hasNextPage: false }, nodes: [
+	const repository = { nameWithOwner: "acme/widgets" };
+	if (q.includes("i5: issue(number: 5)")) repository.i5 = { url: "i5", author: { login: "luc" }, body: "From now on.", comments: { pageInfo: { hasNextPage: false }, nodes: [
 		{ url: "u1", author: { login: "bot" }, body: ROUND },
 		{ url: "u2", author: { login: "luc" }, body: "Q1 (A)" },
 		{ url: "u3", author: { login: "luc" }, body: "I've decided: never again." },
 	] } };
-	if (q.includes("n6: issue(number: 6)")) repository.n6 = { url: "i6", body: "", comments: { pageInfo: { hasNextPage: false }, nodes: [] } };
-	if (q.includes("n7: issue(number: 7)")) repository.n7 = { url: "i7", body: "", comments: { pageInfo: { hasNextPage: true }, nodes: [] } };
+	if (q.includes("i6: issue(number: 6)")) repository.i6 = { url: "i6", body: "", comments: { pageInfo: { hasNextPage: false }, nodes: [] } };
+	if (q.includes("i7: issue(number: 7)")) repository.i7 = { url: "i7", body: "", comments: { pageInfo: { hasNextPage: true }, nodes: [] } };
 	say({ data: { repository } });
 }
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7") say({ html_url: "i7", user: { login: "bot" }, body: "Plain body." });

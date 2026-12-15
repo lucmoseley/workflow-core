@@ -2,9 +2,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	noVerdictWhy,
+	parseFailingFiles,
 	parseFailingTests,
 	runPastLoadHold,
 	SUITE_NOT_RUN_EXIT,
+	uncountedFailures,
 } from "./suite-output.js";
 
 it("names the failing tests vitest and pytest print, each with its error's first line (#3937)", () => {
@@ -193,5 +195,65 @@ describe("an ending with no verdict (#7383)", () => {
 
 	it("reads an exit whose n names no signal, such as 255, as an ordinary red", () => {
 		expect(noVerdictWhy(255)).toBeNull();
+	});
+});
+
+describe("a pytest subtest's failure (#7904)", () => {
+	const subtestRed = [
+		"=========================== short test summary info ============================",
+		"FAILED tests/test_what_to_log.py::test_flaky - assert False",
+		"SUBFAILED(file='guides/a b.html') tests/test_tokens.py::TestTokens::test_dark_only - AssertionError: light",
+		"SUBFAILED[case] (i=1) tests/test_native.py::test_native - assert 1 == 0",
+		"FAILED tests/test_native.py::test_native - contains 1 failed subtests",
+		"4 failed, 1 passed, 2 subtests passed in 0.03s",
+	].join("\n");
+
+	it("names the file of each failing subtest beside a plain failure", () => {
+		expect(parseFailingFiles(subtestRed)).toEqual([
+			"tests/test_what_to_log.py",
+			"tests/test_tokens.py",
+			"tests/test_native.py",
+		]);
+	});
+
+	it("reads a failing subtest's test and error as a plain failure's", () => {
+		expect(parseFailingTests(subtestRed)).toContainEqual({
+			file: "tests/test_tokens.py",
+			test: "TestTokens::test_dark_only",
+			message: "AssertionError: light",
+			signature: expect.any(String),
+		});
+	});
+
+	it("counts nothing uncounted where the run names every failure its summary counts", () => {
+		expect(uncountedFailures(subtestRed)).toBe(0);
+	});
+});
+
+describe("the failures a run's own summary counts beyond those it names (#7904)", () => {
+	it.each([
+		[
+			"pytest's, whose summary counts failures no line names",
+			"FAILED tests/test_a.py::test_x - no\n3 failed, 1 passed in 0.10s",
+			2,
+		],
+		[
+			"pytest's failures and errors, in its framed and timed summary",
+			"FAILED tests/test_a.py::test_x\n===== 1 failed, 2 errors in 61.20s (0:01:01) =====",
+			2,
+		],
+		[
+			"vitest's, by its failed files",
+			" FAIL  scripts/a.test.ts > it\n Test Files  2 failed | 1 passed (3)",
+			1,
+		],
+		[
+			"a vitest run and its retry, each naming its failed file",
+			" FAIL  scripts/a.test.ts > it\n Test Files  1 failed | 1 passed (2)\n FAIL  scripts/a.test.ts > it\n Test Files  1 failed (1)",
+			0,
+		],
+		["a run printing no summary it knows", "FAILED tests/test_a.py::x", 0],
+	])("reads %s", (_, out, uncounted) => {
+		expect(uncountedFailures(out)).toBe(uncounted);
 	});
 });

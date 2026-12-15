@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { pidAlive } from "./arbiter-proc.js";
@@ -6,6 +7,7 @@ import { ignoreFailure } from "./caught.js";
 import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
+import { relativeUnder } from "./is-under.mts";
 import { asObject, isStringRecord, isStrings } from "./json-shape.mts";
 import { entryAt } from "./list-entry.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
@@ -27,7 +29,7 @@ export class PayloadFault extends Error {}
 // guess, #7020: the 10s most hook entries in hooks/hooks.json carry
 const PAYLOAD_TIMEOUT_MS = 10_000;
 const SHAPE =
-	"a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }: argv runs from the tree's root, a leading node as node itself; $TREE and $STATE in stdin, env and files name the tree and the payload's own fresh state directory, which holds HOME, TMPDIR, CLAUDE_CONFIG_DIR and the files, a file opening on #! executable, as a WFC_GH stub needs; each mask regex blanks a per-call tag in stdout";
+	"a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }: argv runs from the tree's root, a leading node as node itself, and a shell's -c script runs at least one program path under the tree; $TREE and $STATE in stdin, env and files name the tree and the payload's own fresh state directory, which holds HOME, TMPDIR, CLAUDE_CONFIG_DIR and the files, a file opening on #! executable, as a WFC_GH stub needs; each mask regex blanks a per-call tag in stdout";
 const shapeFault = (fault: string, options?: ErrorOptions) =>
 	new PayloadFault(`${fault} (${SHAPE})`, options);
 const LEFTOVER_PREFIX = "census-replay-";
@@ -66,24 +68,82 @@ function masksOf(raw: unknown, where: string): RegExp[] | undefined {
 }
 
 const NODE = "node";
-const EVAL_FLAGS = new Set(["-e", "--eval", "-p", "--print"]);
+const require = createRequire(import.meta.url);
+// #7884
+const shellParse = (): typeof import("./shell-parse.js") =>
+	require("./shell-parse.js");
+const shellWords = (): typeof import("./shell-words.js") =>
+	require("./shell-words.js");
+const TREE = "$TREE";
+const STATE = "$STATE";
+const TREE_ROOT = "/census-replay-tree";
+
+const isShell = (head: string) => {
+	const { commandName, SHELLS } = shellWords();
+	return SHELLS.includes(commandName(head));
+};
+
+function treeVars(env: Record<string, string>): Record<string, string> {
+	const vars: Record<string, string> = { PWD: TREE_ROOT };
+	for (const [name, value] of Object.entries(env))
+		if (value === TREE) vars[name] = TREE_ROOT;
+	return vars;
+}
+
+function programsRun(
+	argv: readonly string[],
+	vars: Record<string, string>,
+): string[] {
+	const [head, ...args] = argv;
+	if (head === undefined) return [];
+	const { commandName, programSource, shellStringAt } = shellWords();
+	const name = commandName(head);
+	const at = shellStringAt(name, args);
+	const script = at === null ? undefined : args[at];
+	if (script !== undefined) return scriptPrograms(script, vars);
+	const source = programSource(name, args);
+	if (source === null) return [head];
+	return source.script === undefined ? [] : [source.script];
+}
+
+function scriptPrograms(script: string, vars: Record<string, string>) {
+	const { parseCommand, TEXT_ONLY_PORTS, walkCommands } = shellParse();
+	const { decodedWords } = shellWords();
+	const programs: string[] = [];
+	walkCommands(
+		parseCommand(script, vars),
+		({ words, spans, cwd }) => {
+			for (const run of programsRun(decodedWords(words, spans), vars))
+				programs.push(...treeRelative(run, cwd));
+		},
+		{ ...TEXT_ONLY_PORTS, cwd: TREE_ROOT },
+	);
+	return programs;
+}
+
+function treeRelative(run: string, cwd: string): string[] {
+	if (path.posix.isAbsolute(run)) return [relativeUnder(TREE_ROOT, run) ?? run];
+	return cwd === ""
+		? []
+		: [relativeUnder(TREE_ROOT, path.posix.resolve(cwd, run)) ?? run];
+}
+
+const programAt = (entry: string | undefined): string[] =>
+	entry !== undefined &&
+	isProgramPath(entry) &&
+	!path.isAbsolute(entry) &&
+	!entry.includes("$")
+		? [path.posix.normalize(entry)]
+		: [];
 
 export function entryProgramsOf(raw: unknown): string[] {
 	if (!Array.isArray(raw)) return [];
 	return raw.flatMap((item) => {
-		const argv = asObject(item)?.argv;
+		const payload = asObject(item);
+		const argv = payload?.argv;
 		if (!isStrings(argv)) return [];
-		const [head, ...args] = argv;
-		const entry =
-			head === NODE
-				? args.find((a) => EVAL_FLAGS.has(a) || !a.startsWith("-"))
-				: head;
-		return entry !== undefined &&
-			isProgramPath(entry) &&
-			!path.isAbsolute(entry) &&
-			!entry.includes("$")
-			? [path.posix.normalize(entry)]
-			: [];
+		const env = isStringRecord(payload?.env) ? payload.env : {};
+		return programsRun(argv, treeVars(env)).flatMap(programAt);
 	});
 }
 
@@ -100,6 +160,8 @@ export function payloadsOf(rel: string, raw: unknown): Payload[] {
 		names.add(p.name);
 		const where = `${at} (${p.name})`;
 		const argv = argvOf(p.argv, where);
+		if (isShell(argv[0]) && entryProgramsOf([p]).length === 0)
+			throw shapeFault(`${where} runs a shell naming no program path`);
 		if (!("stdin" in p)) throw shapeFault(`${where} has no stdin`);
 		const env = recordOf(p.env, where, "an env");
 		const files = recordOf(p.files, where, "files");
@@ -121,7 +183,7 @@ interface Place {
 }
 
 const fill = (text: string, { tree, state }: Place): string =>
-	text.replaceAll("$TREE", tree).replaceAll("$STATE", state);
+	text.replaceAll(TREE, tree).replaceAll(STATE, state);
 
 const fillAll = (
 	record: Record<string, string> | undefined,

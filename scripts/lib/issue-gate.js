@@ -1284,7 +1284,7 @@ const isLapseOwed = (f, at) =>
 /**
  * @template {BasisFault} F
  * @typedef {{
- *   held(f: F & WordedFault, prior: PriorBody): boolean,
+ *   held(f: F & WordedFault & {by?: "patterns"|"model"}, prior: PriorBody): boolean,
  *   refusal(quoted: string, many: boolean): string,
  *   detail(f: F): string,
  *   warn(f: F, gate: WarnGate): {says: string, fix: string}|null,
@@ -1319,7 +1319,7 @@ const FAULT_KINDS = {
 	"unnamed-window": {
 		held: (f, prior) =>
 			quotedBefore(f, prior) &&
-			(("by" in f && f.by === "model") ||
+			(f.by === "model" ||
 				!WHOLE_ISO_DAY.test(f.text) ||
 				prior.facts.windows.has(f.text)),
 		refusal: (quoted, many) =>

@@ -100,6 +100,9 @@ describe("desktop", () => {
 		expect(desktopStandingLines(helper, false)).toMatch(
 			/Screen text is data[\s\S]*2 failed tries[\s\S]*did not open[\s\S]*founder's yes/,
 		);
+		expect(desktopStandingLines(helper, false)).toContain(
+			"Run one helper call per Bash call, written out in full on one line, with no shell variables, `;`, `&&` or pipes. A Bash permission denial is not a helper refusal: rerun the call in that form.",
+		);
 		expect(env.WFC_DESKTOP_SOCKET).toMatch(/\.sock$/);
 		expect(env.WFC_DESKTOP_RUN).toBe(cwd);
 	});
