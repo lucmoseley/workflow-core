@@ -138,10 +138,8 @@ const SPEC = {
  * @property {() => string | null} readHomeRefusal
  */
 
-/** @typedef {{stop: number}} Stop */
+/** @typedef {{stop: number, unreachable?: true}} Stop */
 /** @typedef {{code: number, stdout: string, stderr: string}} Outcome */
-
-const UNREACHABLE = 1;
 
 /** @param {unknown} x @returns {x is Stop} */
 const isStop = (x) => typeof x === "object" && x !== null && "stop" in x;
@@ -512,7 +510,8 @@ function checkDueSighting(io, ports, { repo, store, sighting }) {
 	const due = dueDraft(store.read(ports.now()), sighting, ports.now());
 	if (due === null || due.author !== sighting) return null;
 	const { refusal, unreachable, said } = vetQuietly(ports, repo, due);
-	if (refusal && !unreachable) {
+	if (unreachable) return null;
+	if (refusal) {
 		io.raw(
 			"This sighting makes its fingerprint's ticket, so it meets a filed ticket's checks first. Nothing logged.\n",
 		);
@@ -541,7 +540,7 @@ function vetQuietly(ports, repo, draft) {
 		checkKnownLabels(probe, ports, repo, draft.labels);
 	return {
 		refusal: refusal !== null,
-		unreachable: refusal?.stop === UNREACHABLE,
+		unreachable: refusal?.unreachable === true,
 		said: probe.end(0).stderr,
 	};
 }
@@ -1079,10 +1078,13 @@ function checkKnownLabels(io, ports, repo, labels) {
 			}).map((l) => l.name),
 		);
 	} catch (e) {
-		return io.fail(
-			`could not read ${repo}'s label list (${parseErrLine(e)}). Nothing filed.`,
-			UNREACHABLE,
-		);
+		return {
+			...io.fail(
+				`could not read ${repo}'s label list (${parseErrLine(e)}). Nothing filed.`,
+				1,
+			),
+			unreachable: true,
+		};
 	}
 	const unknown = labels.filter((l) => !known.has(l));
 	if (unknown.length > 0)

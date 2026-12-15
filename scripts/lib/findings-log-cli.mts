@@ -88,7 +88,8 @@ function readState(ports: CliPorts, n: number): TrackerState {
 	);
 	if (!isObject(raw)) throw new Error(`gh issue view ${n} printed no object`);
 	return {
-		state: String(raw.state).toLowerCase() === "closed" ? "closed" : "open",
+		state:
+			stringOrEmpty(raw.state).toLowerCase() === "closed" ? "closed" : "open",
 		reason: parseCloseReason(stringOrEmpty(raw.stateReason)),
 		closedAt: typeof raw.closedAt === "string" ? raw.closedAt : null,
 		notAClass: isNotAClass(resolutionOf(raw.comments)),

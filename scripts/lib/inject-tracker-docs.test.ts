@@ -580,7 +580,7 @@ describe("the rules that were already here", () => {
 
 	it("tells a whole-spec review to fix or log a corner or tidying finding even where the spec only exposed it (#5771)", () => {
 		expect(inject("/triage 849")).toContain(
-			"On any pass, `exposed, not caused` excepts only a live fault: a corner or tidying finding with no other exception is FIXED, LOGGED or DECLINED, never filed",
+			"On any pass, `exposed, not caused` excepts only a severe finding: a corner or tidying finding with no other exception is FIXED, LOGGED or DECLINED, never filed",
 		);
 	});
 

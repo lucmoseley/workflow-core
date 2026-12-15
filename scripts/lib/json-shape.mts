@@ -42,6 +42,14 @@ export type RowOf<S extends FieldSpec> = Record<string, unknown> & {
 	[K in keyof S]: FieldKinds[S[K]];
 };
 
+export const hasFields = <S extends FieldSpec>(
+	o: Record<string, unknown>,
+	fields: S,
+): o is RowOf<S> =>
+	Object.entries(fields).every(([field, kind]) =>
+		FIELD_KINDS[kind].is(o[field]),
+	);
+
 export const objectOrThrow = <S extends FieldSpec = Record<never, never>>(
 	v: unknown,
 	what: string,

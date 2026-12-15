@@ -450,7 +450,12 @@ function actionFor(events: LogEvent[], s: Sighting, now: number): Action {
 		: instance;
 }
 
-function missingPromotions(events: LogEvent[], now: number): Action[] {
+type Due = Extract<Action, { kind: "promote" | "regress" | "cluster" }>;
+
+const isDue = (a: Action): a is Due =>
+	a.kind === "promote" || a.kind === "regress" || a.kind === "cluster";
+
+function missingPromotions(events: LogEvent[], now: number): Due[] {
 	const prints = new Set<string>();
 	const subsystems = new Set<string>();
 	for (const e of events)
@@ -458,7 +463,7 @@ function missingPromotions(events: LogEvent[], now: number): Action[] {
 			prints.add(e.fingerprint);
 			subsystems.add(e.subsystem);
 		}
-	const out: Action[] = [];
+	const out: Due[] = [];
 	const classOpen = (s: string) =>
 		openTicketOf(events, classKey(s)) !== null ||
 		inFlight(events, classKey(s), now);
@@ -472,11 +477,11 @@ function missingPromotions(events: LogEvent[], now: number): Action[] {
 			!classOpen(subsystemOfPrint(f))
 		) {
 			const a = promotionFor(events, f);
-			if (a.kind !== "none") out.push(a);
+			if (isDue(a)) out.push(a);
 		}
 	for (const s of subsystems) {
 		const a = clusterFor(events, s, now);
-		if (a.kind !== "none") out.push(a);
+		if (isDue(a)) out.push(a);
 	}
 	return out;
 }
@@ -677,10 +682,8 @@ interface Claim {
 	token: string;
 }
 
-const actionKey = (a: Action): Key =>
-	a.kind === "cluster"
-		? classKey(a.subsystem)
-		: printKey("fingerprint" in a ? a.fingerprint : "");
+const dueKey = (a: Due): Key =>
+	a.kind === "cluster" ? classKey(a.subsystem) : printKey(a.fingerprint);
 
 function claimPromotion(
 	action: Action,
@@ -839,7 +842,7 @@ export function makeMissing(ports: LogPorts): string[] {
 		const claim = ports.store.transact(now, (events, append, held) => {
 			const due = held
 				? missingPromotions(events, now).find(
-						(a) => !refused.has(keyText(actionKey(a))),
+						(a) => !refused.has(keyText(dueKey(a))),
 					)
 				: undefined;
 			return due === undefined
