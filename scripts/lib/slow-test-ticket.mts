@@ -23,9 +23,9 @@ export function buildBody({
 }): string {
 	const window = runs.slice(0, sweepsJudged).join(", ");
 	return [
-		"Filed automatically by `scripts/report-slow-test-files.mts`, which reads the scheduled sweep's per-file CI times once a day and rewrites this body. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
+		"Filed automatically by `scripts/report-slow-test-files.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
-		`The one ticket for every test file whose median CI time over its last ${sweepsJudged} sweeps (latest ${window}) is over the ${BUDGET} per-file budget (base §X8 (5)). A slow file adds a line here, never a ticket of its own (R8089-1).`,
+		`The one ticket for every test file whose median CI time over its last ${sweepsJudged} sweeps (latest ${window}) is over the ${BUDGET} per-file budget (base §X8 (5)).`,
 		"",
 		`${over.length} file(s), slowest first; ${over.filter(overLimit).length} over the ${LIMIT} per-file limit, which holds the scheduled sweep red (#4293):`,
 		"",
