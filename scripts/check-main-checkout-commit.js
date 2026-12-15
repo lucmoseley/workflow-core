@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check.js");
+const { readCommitHome } = require("./lib/commit-home.mts");
 const {
 	buildNoCommitsLine,
 	buildWorktreeRoute,
 	MAIN_FOLLOWS,
-	readCommitHome,
-} = require("./lib/commit-home.mts");
+} = require("./lib/commit-home-text.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 

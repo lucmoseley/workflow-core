@@ -21,6 +21,10 @@ const {
 	readNoticeLicences,
 } = require("./lib/vendored-notices.js");
 const { execGit, gitCommonDir } = require("./lib/git.js");
+const {
+	buildNoCommitsLine,
+	buildWorktreeRoute,
+} = require("./lib/commit-home-text.js");
 const { isCutOver } = require("./lib/cutover.js");
 const { mainCheckout } = require("./lib/main-checkout.js");
 const { isUnder } = require("./lib/is-under.mts");
@@ -1117,7 +1121,7 @@ function isCutOverMainCheckout(root) {
 function upstreamMode(ctx, root) {
 	if (ctx.has("--write") && isCutOverMainCheckout(root))
 		ctx.usageError(
-			`--write refused: ${root} is the main checkout, which takes no edits once cut over (#4229). Run it in your own worktree.`,
+			`--write refused: this is ${buildNoCommitsLine(root, "edits")}. Run it in ${buildWorktreeRoute()}.`,
 		);
 	return runUpstream(ctx, root);
 }

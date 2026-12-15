@@ -1,10 +1,10 @@
 import { caught } from "./caught.js";
+import { buildNoCommitsLine, buildWorktreeRoute } from "./commit-home-text.js";
 import { readCommitOrBroken } from "./commit-sha.js";
-import { buildCutCommand, isCutOver } from "./cutover.js";
+import { isCutOver } from "./cutover.js";
 import { gitDirs } from "./git.js";
 import { checkoutOfCommonDir } from "./main-checkout.js";
 import { brokenError } from "./outcome-error.js";
-import { WORKTREES } from "./worktree-dirs.js";
 
 type CommitHome =
 	| { refused: false; okLine: string }
@@ -38,18 +38,6 @@ export function readCommitHome(cwd: string): CommitHome {
 		};
 	return { refused: true, top };
 }
-
-export const buildNoCommitsLine = (top: string, takes = "commits") =>
-	`the main checkout, ${top}, which takes no ${takes} (#4229)`;
-
-export const MAIN_FOLLOWS =
-	"Its `main` follows `origin/main` by the levelling step's fast-forward alone";
-
-export const buildWorktreeRoute = (
-	worktrees: string = WORKTREES,
-	at?: (name: string) => string,
-) =>
-	`your own worktree under ${worktrees}/ where you have one; where you have none, cut one with ${buildCutCommand(at)}, which prints its path`;
 
 export function readHomeRefusal(root: string): string | null {
 	let home: CommitHome;

@@ -3,7 +3,7 @@ const {
 	buildNoCommitsLine,
 	buildWorktreeRoute,
 	MAIN_FOLLOWS,
-} = require("./commit-home.mts");
+} = require("./commit-home-text.js");
 const { readCutOver } = require("./cutover.js");
 const { existingDir } = require("./existing-dir.mts");
 const { denyText, fallbackDeny } = require("./guard-verdict.js");
