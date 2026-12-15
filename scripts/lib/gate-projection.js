@@ -48,10 +48,12 @@ const HISTORY_FILE = ".gate-history.jsonl";
 
 /** @param {string} reading @returns {Count[]} */
 const parseCounts = (reading) =>
-	[...reading.matchAll(/\b(\d+) of (\d+)\b/g)].map(([, a, b]) => ({
-		a: Number(a),
-		b: Number(b),
-	}));
+	[...reading.matchAll(/(?<![\w.])(\d+(?:\.\d+)?) of (\d+)\b/g)].map(
+		([, a, b]) => ({
+			a: Number(a),
+			b: Number(b),
+		}),
+	);
 
 /**
  * #6900

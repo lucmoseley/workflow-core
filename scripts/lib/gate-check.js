@@ -855,7 +855,7 @@ function projectGate(gate, reading, { refusals, warnings }) {
 function buildUnreachableRefusal(command, shown, p) {
 	const met =
 		p.metAt === null ? "never at this rate" : `met on ${dayOf(p.metAt)}`;
-	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shown.replace(/\n[\s\S]*/, "").slice(0, SHOWN_READING_CHARS)}\`; at its measured rate of ${roundTo(p.ratePerDay)} a day over ${roundTo(p.spanDays)} days its ${p.remaining} remaining are ${met}, past ${BOUND_CITE}. At that rate it reaches ${reachableFloor(p.a, p.ratePerDay)} within ${BOUND_DAYS} days. ${WAYS_OUT}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
+	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shown.replace(/\n[\s\S]*/, "").slice(0, SHOWN_READING_CHARS)}\`; at its measured rate of ${roundTo(p.ratePerDay)} a day over ${roundTo(p.spanDays)} days its ${roundTo(p.remaining)} remaining are ${met}, past ${BOUND_CITE}. At that rate it reaches ${roundTo(reachableFloor(p.a, p.ratePerDay))} within ${BOUND_DAYS} days. ${WAYS_OUT}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 }
 
 /**
