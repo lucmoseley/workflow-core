@@ -150,6 +150,18 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toContain(`Fix the payload in ${BASELINE}.`);
 			});
 
+			it("reports BROKEN at the commit writing a shell payload that names no program, though no commit reaches it (#7884)", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads([
+					{ name: "blind", argv: ["sh", "-c", "echo hi"], stdin: "" },
+				]);
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(2);
+				expect(r.out).toContain(
+					`${LIB_CORE}'s payload 1 (blind) runs a shell naming no program path`,
+				);
+			});
+
 			it("reports a replay the ceiling cut short, naming the rows it never replayed (#7795)", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads([
