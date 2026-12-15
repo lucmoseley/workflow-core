@@ -14,6 +14,8 @@ const CEILING_MS = 840_000;
 const TARGET_MS = 180_000;
 // guess: Bazel's 60 s short-test timeout, #4283
 const FILE_LIMIT_MS = 60_000;
+// guess, #1797
+const FILE_BUDGET_MS = 10_000;
 // #3290 measured 1,497 s of file and setup time summed over a 343 s run at 5 workers
 const BENCH_WORKERS = 5;
 const PACKING = 1497 / (343 * BENCH_WORKERS);
@@ -243,6 +245,7 @@ module.exports = {
 	CEILING_LINE,
 	CEILING_MS,
 	DEADLINE_ENV,
+	FILE_BUDGET_MS,
 	FILE_LIMIT_MS,
 	OWNER_ENV,
 	SETTLE_MS,
