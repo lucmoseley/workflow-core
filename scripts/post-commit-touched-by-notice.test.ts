@@ -189,3 +189,22 @@ describe.each(CHECKERS)(
 		});
 	},
 );
+
+it("passes --shadow-log only to a guard-registry checker whose SPEC declares it, as an older worktree's does not (#8136)", async () => {
+	const repo = buildTempRepo("post-commit-shadow-older-", temps);
+	fs.writeFileSync(path.join(repo.root, "a.txt"), "x");
+	repo.git("add", "-A");
+	repo.git("commit", "-q", "-m", "one");
+	const check = stubCheck(() => SILENT);
+	const older = {
+		...programs,
+		load: () => ({ SPEC: { flags: ["--review"] } }),
+	} as unknown as typeof programs;
+	await STEPS.touchedByRow("check-guard-registry.js", [SHADOW_LOG_FLAG])(
+		STEPS.buildRunIo({ cwd: repo.root, env: buildHookEnv() }),
+		older,
+	);
+	const [, argv] = check.mock.calls[0];
+	expect(argv).not.toContain(SHADOW_LOG_FLAG);
+	expect(argv).toContain("--touched-by");
+});

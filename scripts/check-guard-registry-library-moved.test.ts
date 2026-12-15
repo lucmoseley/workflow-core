@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { dataOrThrow, readText } from "./lib/file-read.js";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import {
 	ACTING_ROW,
@@ -254,14 +255,15 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		const projects = path.join(config, "projects");
 		if (!fs.existsSync(projects)) return [];
 		return fs.readdirSync(projects).flatMap((d) => {
-			const file = path.join(projects, d, "stale-prose-library-shadow.jsonl");
-			return fs.existsSync(file)
-				? fs
-						.readFileSync(file, "utf8")
+			const text = dataOrThrow(
+				readText(path.join(projects, d, "stale-prose-library-shadow.jsonl")),
+			);
+			return text === null
+				? []
+				: text
 						.trim()
 						.split("\n")
-						.map((l) => JSON.parse(l))
-				: [];
+						.map((l) => JSON.parse(l));
 		});
 	};
 
@@ -269,7 +271,9 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		const { root, git, commit } = repo();
 		const sha = commit(LIBRARY);
 		const config = mint("config-");
-		const r = touched(root, config);
+		const committedTree = path.join(mint("committed-"), "tree");
+		git("worktree", "add", "-q", "--detach", committedTree, sha);
+		const r = touched(committedTree, config);
 		expect(r.code).toBe(0);
 		expect(kinds(r)).toEqual([["LIBRARY-MOVED", "scripts/guard-branch.sh"]]);
 		expect(r.report).toContain(
@@ -310,6 +314,20 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		expect(shadowRows(config)).toEqual([
 			expect.objectContaining({ ownMoved: ["scripts/guard-amend.sh"] }),
 		]);
+	});
+
+	it("names nothing and logs nothing for a merge bringing in a row its other parent already moved through a library (#8136)", () => {
+		const { root, git, commit } = repo();
+		git("checkout", "-q", "-b", "side");
+		commit({ "notes.txt": "side\n" });
+		git("checkout", "-q", "-");
+		commit(LIBRARY);
+		git("checkout", "-q", "side");
+		git("merge", "-q", "--no-ff", "--no-edit", "-");
+		const config = mint("config-");
+		const r = touched(root, config);
+		expect(kinds(r)).toEqual([]);
+		expect(shadowRows(config)).toEqual([]);
 	});
 
 	it("logs nothing without --shadow-log, nor for a commit that moved no row through a library", () => {

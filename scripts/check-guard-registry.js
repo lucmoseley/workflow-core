@@ -27,6 +27,7 @@ const {
 	SHADOW_LOG_FLAG,
 	TOUCHED_BY_CEILING_MS,
 	readCommittedPair,
+	readMergedIn,
 	readTouchedBy,
 	touchedByCeiling,
 } = require("./lib/touched-by.js");
@@ -3624,15 +3625,36 @@ function buildSidesReader(ctx, ceiling, rev) {
 			anchored === null
 				? {}
 				: parseAnchorsAt(ctx, `${rev}^`, anchored.toString("utf8"));
+		const mergedIn = brokenOnFault(ctx, `read ${rev}'s merged-in parents`, () =>
+			readMergedIn(root, rev, ceiling).map((p) => {
+				const text = p.view.read(ANCHORS);
+				const rows =
+					text === null
+						? {}
+						: parseAnchorsAt(ctx, p.rev, text.toString("utf8"));
+				return { ...p, rows };
+			}),
+		);
+		/** @type {(g: string, anchor: string | undefined) => ReturnType<typeof anchorKind>} */
+		const kindMergedIn = (g, anchor) => {
+			for (const p of mergedIn) {
+				if (anchor === undefined || p.rows[g] !== anchor) continue;
+				const kind = anchorKind(anchor, digestAt(p.view, p.rev, g));
+				if (kind === "LIBRARY-MOVED") return kind;
+			}
+			return "fresh";
+		};
 		return {
 			warm: (rels) =>
 				brokenOnFault(ctx, `read ${rev} and its parent`, () => warm(rels)),
 			at: (g) => digestAt(now, rev, g),
 			kindBefore: (g, anchor) => {
 				const was = anchorsBefore[g];
-				return was === undefined || was !== anchor
-					? "fresh"
-					: anchorKind(was, digestAt(before, `${rev}^`, g));
+				const first =
+					was === undefined || was !== anchor
+						? "fresh"
+						: anchorKind(was, digestAt(before, `${rev}^`, g));
+				return first === "fresh" ? kindMergedIn(g, anchor) : first;
 			},
 		};
 	};
@@ -3707,14 +3729,19 @@ function appendShadowRow(ctx, rev, { moved, owed }) {
 		const sha = gitStdout(["rev-parse", "--verify", `${rev}^{commit}`]);
 		if (sha.error)
 			throw new Error(`git rev-parse ${rev} failed (${sha.error})`);
-		const branch = gitStdout(["symbolic-ref", "--short", "-q", "HEAD"]);
+		const branch = gitStdout([
+			"for-each-ref",
+			`--points-at=${sha.stdout.trim()}`,
+			"--format=%(refname:short)",
+			"refs/heads/",
+		]);
 		const row = {
 			sha: sha.stdout.trim(),
 			at: new Date(clockNow()).toISOString(),
 			guards: moved.map((m) => m.w.guard),
 			libraries: [...new Set(moved.flatMap((m) => m.via))].sort(byCodeUnit),
 			repo: path.basename(hostRoot(root)),
-			branch: branch.error ? null : branch.stdout.trim() || null,
+			branch: branch.error ? null : branch.stdout.split("\n")[0] || null,
 			session: fromEnv(),
 			ownMoved: owed
 				.filter((w) => w.kind === "STALE-PROSE")

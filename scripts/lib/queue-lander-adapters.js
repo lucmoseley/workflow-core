@@ -97,6 +97,7 @@ const BROKEN_OBJECT =
 const ANCHOR_FILES = [ANCHORS, SURFACE_ANCHORS];
 const CENSUS_CHECKER = "scripts/check-instruction-surface.js";
 const REGISTRY_CHECKER = "scripts/check-guard-registry.js";
+const LIBRARY_REANCHOR = "--reanchor-library-moved";
 
 /** @typedef {"merge" | "batch" | "tested" | "all"} GateSet */
 
@@ -925,7 +926,9 @@ function queueGit(
 				`queue-lander: guard-registry library re-anchor at ${at}: ${line}\n`,
 			);
 		try {
-			say(runLibraryReanchor(checker, dir));
+			const said = runLibraryReanchor(checker, dir);
+			if (said === null) return;
+			say(said);
 			commitLibraryReanchor(inTree, at);
 		} catch (err) {
 			say(`${caught(err).message.split("\n")[0]}, so no row is re-anchored`);
@@ -942,17 +945,19 @@ function queueGit(
 	/**
 	 * @param {string} checker
 	 * @param {string} dir
-	 * @returns {string}
+	 * @returns {string | null}
 	 */
 	function runLibraryReanchor(checker, dir) {
 		beat();
 		const r = spawnRaw(
 			process.execPath,
-			[checker, "--root", dir, "--reanchor-library-moved"],
+			[checker, "--root", dir, LIBRARY_REANCHOR],
 			{ cwd: dir, stdio: ["ignore", "pipe", "pipe"], timeout: mergeTimeoutMs },
 		);
-		const said =
-			`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").at(-1) ?? "";
+		const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+		if (r.status === 2 && out.includes(`unknown flag: ${LIBRARY_REANCHOR}`))
+			return null;
+		const said = out.split("\n").at(-1) ?? "";
 		const failed = childFault(r);
 		if (failed !== null) throw new Error(`${failed}: ${said}`);
 		return said;

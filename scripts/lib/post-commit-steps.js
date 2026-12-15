@@ -198,7 +198,13 @@ const touchedByRow =
 		const r = await inProgramScope(scope, () =>
 			programs.check(
 				SPEC,
-				["--root", toplevel, "--touched-by", committed, ...extra],
+				[
+					"--root",
+					toplevel,
+					"--touched-by",
+					committed,
+					...extra.filter((f) => (SPEC.flags ?? []).includes(f)),
+				],
 				{
 					script: programs.at(script),
 				},

@@ -12,6 +12,7 @@ import {
 	buildImplicitRows,
 	buildOwnClaimsEnv,
 	commitInto,
+	dropOwnDigests,
 	hooksWiring,
 	IMPLICIT_MANIFEST,
 	perCaseRoots,
@@ -163,22 +164,36 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		);
 	});
 
-	it("names a guard whose library a merge brought in from its second parent (#6345)", () => {
+	const mergeLibraryFromSide = ({ oneDigest }: { oneDigest: boolean }) => {
 		const { root, git, commit } = anchoredRepo();
+		if (oneDigest) {
+			dropOwnDigests(root);
+			git("commit", "-qm", "rows in the one-digest form", "--", ANCHORS);
+		}
 		git("checkout", "-qb", "side");
 		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
 		git("checkout", "-q", "-");
 		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 		commit("docs/note.md", "unrelated\n");
 		git("merge", "--no-ff", "-qm", "merge side", "side");
-		const r = touched(root);
+		return touched(root);
+	};
+
+	it("names a guard whose library a merge brought in from its second parent, on a one-digest row (#6345)", () => {
+		const r = mergeLibraryFromSide({ oneDigest: true });
 		expect(r.code).toBe(0);
 		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
-			["LIBRARY-MOVED", "scripts/guard-branch.sh"],
+			["STALE-PROSE", "scripts/guard-branch.sh"],
 		]);
 		expect(r.report).toContain(
-			"LIBRARY-MOVED  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
+			"STALE-PROSE  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
 		);
+	});
+
+	it("names nothing for a row its second parent already moved only through a library (#8136)", () => {
+		const r = mergeLibraryFromSide({ oneDigest: false });
+		expect(r.code).toBe(0);
+		expect(r.json.warnings).toEqual([]);
 	});
 
 	it("is OK for a merge whose second parent brought only files no guard hashes (#6345)", () => {
