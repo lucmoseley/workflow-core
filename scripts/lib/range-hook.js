@@ -5,15 +5,16 @@ const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 
 /**
  * @param {string} dir
+ * @param {number} [timeout]
  * @returns {{ hook: string, executable: boolean }}
  */
-function readPreCommitHook(dir) {
+function readPreCommitHook(dir, timeout = GIT_TIMEOUT_MS) {
 	const hook = path.resolve(
 		dir,
 		execGit(["rev-parse", "--git-path", "hooks/pre-commit"], {
 			cwd: dir,
 			encoding: "utf8",
-			timeout: GIT_TIMEOUT_MS,
+			timeout,
 		}).trim(),
 	);
 	try {

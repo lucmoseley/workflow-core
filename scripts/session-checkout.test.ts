@@ -1440,6 +1440,23 @@ it("lands, saying the range run judged nothing, where no pre-commit hook is inst
 	expect(isolatedLeft(dir)).toEqual([]);
 });
 
+it("refuses the land, pushing nothing, where the range run's hook is killed before its verdict (#8106)", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { "mine.txt": "m" }, "mine");
+	installHooks({
+		"pre-commit": 'case "$*" in --gates=range) kill -KILL $$ ;; esac',
+	});
+
+	const r = run(dir, "land");
+
+	expect(r.status).toBe(1);
+	expect(r.stderr).toContain("the range run refused: its hook");
+	expect(r.stderr).toContain("did not run to a verdict");
+	expect(queueTip()).toBe("");
+	expect(isolatedLeft(dir)).toEqual([]);
+});
+
 it("refuses the land, pushing nothing, where the range run's worktree cannot be built (#8106)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");

@@ -281,13 +281,13 @@ never skip them.
    it names only one, the other is still dirty: commit it, or release it by
    hand once clean — `node scripts/session-arbiter.js release <path>`.
 
-   **The commit is gated, and the gate is not this skill's validator.**
+   **The land is gated, and the gate is not this skill's validator.**
    `.husky/pre-commit`'s range run at land runs `scripts/check-roadmap-valid.js`
    on any ticket whose range changes `docs/reference-roadmap.html`
    (mantahostels#698, #8106). A validator **ERROR** refuses the land; **WARNINGs** — `SCHEMA DRIFT`, `VERSION TRIPWIRE`, `CARD SHAPE`,
    an unbumped
    version, and `PHASE-BOUNDARY` — and the list of cards added or removed print
-   and pass. **`PHASE-BOUNDARY` is the one that asks for work after the commit**
+   and pass. **`PHASE-BOUNDARY` is the one that asks for work after the land**
    (mantahostels#1130): flipping a `validate-pN` card to `done` re-opens the agent-spend
    ladder, and the warning names what to read. Relay it. A host that does not
    declare `"capacityLadder": true` gets a skip line instead (#748). It reads the

@@ -38,10 +38,10 @@ compare against. It reaches you only in the range run's output at land, and it a
 for work *after* the land: read the ladder (`docs/capacity-procurement-ladder.md`,
 or `capacityLadderPath` in `.claude/workflow-core.json` where declared)
 §Re-assessment and add a dated line to its log. Relay it rather than reading a
-successful commit as the end.
+successful land as the end.
 
 **Prose — step 5's scope half.** The added/removed card list refuses *here*
-because this skill only ever changes an existing card. The commit gate
+because this skill only ever changes an existing card. The range run
 deliberately reports that list rather than gating on it: a `roadmap-edit` run
 that adds a card is ordinary work.
 

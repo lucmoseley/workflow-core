@@ -1015,7 +1015,7 @@ describe("the §Gotchas rules are scoped by what the commit names (mantahostels#
 			"docs/roadmap-digest.md",
 			"digest-version-drift",
 			"#910",
-			"where it fires first",
+			"land's range run",
 		],
 		[
 			"scripts/x.sh",

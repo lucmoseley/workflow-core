@@ -151,12 +151,12 @@ export function commitThroughHooks(
 	return spawnSync("git", ["commit", "-m", message, "--", ...paths], {
 		cwd: dir,
 		encoding: "utf8",
-		env: hookEnv(dir, env),
+		env: buildHookEnv(dir, env),
 	});
 }
 
 // #1839 #2648 #3296 lucmoseley/mantahostels#1452
-function hookEnv(dir: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function buildHookEnv(dir: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const config = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-config-"));
 	made.push(config);
 	const { WFC_MODULES: _suite, ...own } = env;
@@ -178,7 +178,7 @@ export function rangeRunThroughHook(
 	return spawnSync("sh", [".husky/pre-commit", "--gates=range"], {
 		cwd: dir,
 		encoding: "utf8",
-		env: hookEnv(dir, env),
+		env: buildHookEnv(dir, env),
 	});
 }
 

@@ -737,7 +737,10 @@ function queueGit(
 	 * @returns {(set: GateSet) => void}
 	 */
 	function hookGates(dir) {
-		const { hook, executable } = readPreCommitHook(dir);
+		const { hook, executable } = readPreCommitHook(
+			dir,
+			LANDER_GIT_TIMEOUT_MS,
+		);
 		return (set) => {
 			if (!executable) {
 				writeFd(

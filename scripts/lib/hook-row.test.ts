@@ -130,6 +130,15 @@ describe("buildHookRow", () => {
 		});
 	});
 
+	it("calls an exit above 128 that names no signal refused, never killed", () => {
+		const { row } = built(
+			{ exit: "200" },
+			spoolOf(["m", "test-gate", "1000.30"]),
+		);
+
+		expect(row).toMatchObject({ outcome: "refused" });
+	});
+
 	it("calls a run its time budget stopped killed, never refused", () => {
 		const { row } = built(
 			{ exit: "124" },
