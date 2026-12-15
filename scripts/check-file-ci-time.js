@@ -5,6 +5,7 @@ const {
 	judge,
 	judgedNothing,
 } = require("./lib/file-ci-time.js");
+const { TITLE: SLOW_TEST_TITLE } = require("./lib/slow-test-ticket.mts");
 const { FILE_LIMIT_MS } = require("./lib/suite-ceiling.js");
 const { readSweeps } = require("./lib/sweep-reports.js");
 
@@ -65,7 +66,7 @@ runCheck({
 			ctx.say(`  ${u.file} — ${timesText(u.readings)}`);
 		}
 		ctx.say(
-			"  Cut each by measured cost (#4290), profiled first. The scheduled sweep stays red while any median is over.",
+			`  Cut each by measured cost (#4290), profiled first, under the one rolling ticket "${SLOW_TEST_TITLE}", never a ticket per file. The scheduled sweep stays red while any median is over.`,
 		);
 		return {
 			noun: `file(s) over ${LIMIT}`,
