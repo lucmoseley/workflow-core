@@ -25,11 +25,17 @@ import {
 	OVERRIDE_LINE,
 	OVERRIDE_REASON,
 } from "./lib/gate-judge-fake.ts";
-import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture.ts";
+import {
+	committedRepoTemplate,
+	defineTemplate,
+	emptyRepoTemplate,
+} from "./lib/git-fixture.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { TAKES_VALUES } from "./lib/takes-label.js";
 
 const judgeFake = installJudgeFake();
+const committed = defineTemplate(committedRepoTemplate);
+const unborn = defineTemplate(emptyRepoTemplate);
 
 const kit = fileIssueKit(installFileIssueGh());
 const {
@@ -196,6 +202,7 @@ describe("a fault signature (#4796)", () => {
 
 	it("files a matching regex signature and appends its line, stamped from the host clock", () => {
 		setUp();
+		unborn.instantiate(sb.repo);
 		seatTranscript();
 		const r = run(
 			declaring([
@@ -224,6 +231,24 @@ describe("a fault signature (#4796)", () => {
 		expect(readBodySeen()).toContain(
 			`## Fault signature\n\n\`\`\`json\n${JSON.stringify(rest)}\n\`\`\`\n`,
 		);
+	});
+
+	it("refuses in a cut-over main checkout before any create, naming the cut — paired with 'files a matching regex signature and appends its line, stamped from the host clock' (#7866 (the signature log written where its commit is refused))", () => {
+		setUp();
+		committed.instantiate(sb.repo);
+		seatTranscript();
+		const r = run(
+			declaring([
+				"--fault-signature",
+				sigFile(buildRegexSig("is held by session \\w+")),
+			]),
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("which takes no commits");
+		expect(r.stderr).toContain("session-checkout.js cut");
+		expect(r.stderr).toContain("Nothing filed.");
+		expect(readCreates()).toEqual([]);
+		expect(readLog()).toEqual([]);
 	});
 });
 
@@ -269,7 +294,6 @@ describe("the similar-title list", () => {
 });
 
 describe("--caused-by against the real repo (#5781)", () => {
-	const committed = defineTemplate(committedRepoTemplate);
 	const commitIn = (repo: string) =>
 		execFileSync(
 			"git",
