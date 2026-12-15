@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { pidAlive } from "./arbiter-proc.js";
@@ -6,11 +7,10 @@ import { ignoreFailure } from "./caught.js";
 import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
+import { relativeUnder } from "./is-under.mts";
 import { asObject, isStringRecord, isStrings } from "./json-shape.mts";
 import { entryAt } from "./list-entry.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
-import { parseCommand, TEXT_ONLY_PORTS, walkCommands } from "./shell-parse.js";
-import { decodedWords } from "./shell-words.js";
 import type { Job, JobResult } from "./spawn-all.js";
 import { spawnAllSync } from "./spawn-all.js";
 import { isProgramPath } from "./test-kind.mts";
@@ -68,56 +68,64 @@ function masksOf(raw: unknown, where: string): RegExp[] | undefined {
 }
 
 const NODE = "node";
-const EVAL_FLAGS = new Set(["-e", "--eval", "-p", "--print"]);
-
-const SHELLS = new Set(["sh", "bash"]);
-const SCRIPT_FLAG = /^-[abd-z]*c[a-z]*$/;
-
-const isShell = (word: string | undefined): word is string =>
-	word !== undefined && SHELLS.has(path.posix.basename(word));
-
-function shellScript(args: readonly string[]): string | undefined {
-	const at = args.find((a) => SCRIPT_FLAG.test(a) || !a.startsWith("-"));
-	return at !== undefined && SCRIPT_FLAG.test(at)
-		? args[args.indexOf(at) + 1]
-		: undefined;
-}
-
+const require = createRequire(import.meta.url);
+// #7884
+const shellParse = (): typeof import("./shell-parse.js") =>
+	require("./shell-parse.js");
+const shellWords = (): typeof import("./shell-words.js") =>
+	require("./shell-words.js");
 const TREE = "$TREE";
 const STATE = "$STATE";
 const TREE_ROOT = "/census-replay-tree";
 
-function entryAfter(
-	runner: string,
-	args: readonly string[],
-): string | undefined {
-	const stops = (a: string) =>
-		runner === NODE ? EVAL_FLAGS.has(a) : SCRIPT_FLAG.test(a);
-	const at = args.find((a) => stops(a) || !a.startsWith("-"));
-	return at === undefined || stops(at) ? undefined : at;
-}
+const isShell = (head: string) => {
+	const { commandName, SHELLS } = shellWords();
+	return SHELLS.includes(commandName(head));
+};
 
-function scriptEntries(script: string, env: Record<string, string>): string[] {
+function treeVars(env: Record<string, string>): Record<string, string> {
 	const vars: Record<string, string> = { PWD: TREE_ROOT };
 	for (const [name, value] of Object.entries(env))
 		if (value === TREE) vars[name] = TREE_ROOT;
-	const entries: string[] = [];
+	return vars;
+}
+
+function programsRun(
+	argv: readonly string[],
+	vars: Record<string, string>,
+): string[] {
+	const [head, ...args] = argv;
+	if (head === undefined) return [];
+	const { commandName, programSource, shellStringAt } = shellWords();
+	const name = commandName(head);
+	const at = shellStringAt(name, args);
+	const script = at === null ? undefined : args[at];
+	if (script !== undefined) return scriptPrograms(script, vars);
+	const source = programSource(name, args);
+	if (source === null) return [head];
+	return source.script === undefined ? [] : [source.script];
+}
+
+function scriptPrograms(script: string, vars: Record<string, string>) {
+	const { parseCommand, TEXT_ONLY_PORTS, walkCommands } = shellParse();
+	const { decodedWords } = shellWords();
+	const programs: string[] = [];
 	walkCommands(
 		parseCommand(script, vars),
-		({ words, spans }) => {
-			const [head, ...args] = decodedWords(words, spans);
-			const entry =
-				head === NODE || isShell(head) ? entryAfter(head, args) : undefined;
-			if (entry !== undefined)
-				entries.push(
-					entry.startsWith(`${TREE_ROOT}/`)
-						? path.posix.relative(TREE_ROOT, entry)
-						: entry,
-				);
+		({ words, spans, cwd }) => {
+			for (const run of programsRun(decodedWords(words, spans), vars))
+				programs.push(...treeRelative(run, cwd));
 		},
-		TEXT_ONLY_PORTS,
+		{ ...TEXT_ONLY_PORTS, cwd: TREE_ROOT },
 	);
-	return entries;
+	return programs;
+}
+
+function treeRelative(run: string, cwd: string): string[] {
+	if (path.posix.isAbsolute(run)) return [relativeUnder(TREE_ROOT, run) ?? run];
+	return cwd === ""
+		? []
+		: [relativeUnder(TREE_ROOT, path.posix.resolve(cwd, run)) ?? run];
 }
 
 const programAt = (entry: string | undefined): string[] =>
@@ -134,13 +142,8 @@ export function entryProgramsOf(raw: unknown): string[] {
 		const payload = asObject(item);
 		const argv = payload?.argv;
 		if (!isStrings(argv)) return [];
-		const [head, ...args] = argv;
-		if (head === NODE) return programAt(entryAfter(NODE, args));
-		if (!isShell(head)) return programAt(head);
-		const script = shellScript(args);
-		if (script === undefined) return programAt(entryAfter("sh", args));
 		const env = isStringRecord(payload?.env) ? payload.env : {};
-		return scriptEntries(script, env).flatMap(programAt);
+		return programsRun(argv, treeVars(env)).flatMap(programAt);
 	});
 }
 

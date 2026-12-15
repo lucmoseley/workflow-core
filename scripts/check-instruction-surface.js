@@ -1454,6 +1454,15 @@ function settleReplay(
 }
 
 /**
+ * #7884
+ * @param {Record<string, GuardAnchor>} guards
+ */
+function readEveryPayload(guards) {
+	for (const [rel, row] of Object.entries(guards))
+		replayLib().payloadsOf(rel, row.payloads);
+}
+
+/**
  * @param {import("./lib/check").Ctx} ctx
  * @param {string} root
  * @param {string} file
@@ -1474,6 +1483,8 @@ function runTouched(ctx, root, file, baseline) {
 	let rows;
 	let settled;
 	try {
+		if (touched.has(path.relative(root, file)))
+			readEveryPayload(baseline.guards);
 		rows = rowsTouched(root, rev, touched, {
 			anchored: baseline.guards,
 			reads: baseline.reachReads,

@@ -140,7 +140,7 @@ describe("entryProgramsOf (#7479)", () => {
 					argv: [
 						"sh",
 						"-c",
-						'node "$S/gw.js"; node "$PWD/scripts/c.js"; cd y; node "$PWD/scripts/d.js"',
+						'node "$S/gw.js"; node "$PWD/scripts/c.js"; cd y; node "$PWD/scripts/d.js"; cd ../scripts && node e.js; cd "$S"; node f.js',
 					],
 				},
 			]),
@@ -151,6 +151,7 @@ describe("entryProgramsOf (#7479)", () => {
 			"scripts/a.js",
 			"scripts/b.js",
 			"scripts/c.js",
+			"scripts/e.js",
 		]);
 	});
 });
