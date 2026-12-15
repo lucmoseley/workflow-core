@@ -14,7 +14,7 @@ const { runDailyReading } = require("./lib/periodic-reading.js");
 const LABEL = takesLabel("implement");
 const USAGE = `usage: node ${scriptPath("report-heresy-sweep-due.js")} [--dry-run]`;
 
-/** @typedef {import("./lib/heresy-sweep").Verdict} Verdict */
+/** @typedef {import("./lib/periodic-due.mts").DueVerdict} Verdict */
 
 /**
  * @param {number} nowMs

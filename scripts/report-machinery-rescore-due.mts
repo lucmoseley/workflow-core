@@ -52,13 +52,14 @@ function fileRun(nowMs: number): string {
 		readSeedDate(),
 		nowMs,
 	);
+	const figure = `Last re-score: ${verdict.last}; ${verdict.why}`;
 	if (!verdict.due)
-		return `${verdict.why}; next due ${verdict.next}: nothing filed.`;
-	return `${verdict.why}. ${
+		return `${figure}; next due ${verdict.next}: nothing filed.`;
+	return `${figure}. ${
 		fileOrRefresh({
 			title: DUE_TITLE,
 			labels: [takesLabel("implement")],
-			body: buildBody(verdict.why),
+			body: buildBody(figure),
 		}).text
 	}`;
 }

@@ -10,6 +10,7 @@ import { worktreeRoot } from "./lib/host-root.js";
 import { readIssueComments } from "./lib/issue-comments.mts";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { objectsIn } from "./lib/json-shape.mts";
+import { entryAt } from "./lib/list-entry.mts";
 import { localDate } from "./lib/local-date.js";
 import { requiredGroup } from "./lib/regex-group.mts";
 import {
@@ -24,6 +25,7 @@ import {
 import {
 	bulleted,
 	commitRulings,
+	entryIds,
 	type Flags,
 	flagList,
 	halfDone,
@@ -45,7 +47,7 @@ import {
 	recordPaid,
 	type Want,
 } from "./lib/rulings-owed.mts";
-import { ID, ID_FORM, PAID_REL } from "./lib/rulings-paths.mts";
+import { PAID_REL } from "./lib/rulings-paths.mts";
 import {
 	type Draft,
 	type Plan,
@@ -116,11 +118,7 @@ function retireOf(flags: Flags, faults: string[]): Retire | null {
 	const rev = text(flags, "--reverses");
 	if (sup && rev) faults.push("give --supersedes or --reverses, not both");
 	if (!sup && !rev) return null;
-	const ids = [
-		...new Set(flagList(flags, sup ? "--supersedes" : "--reverses")),
-	];
-	for (const id of ids)
-		if (!ID.test(id)) faults.push(`${id} is not an entry id ${ID_FORM}`);
+	const ids = entryIds(flags, sup ? "--supersedes" : "--reverses", faults);
 	return { ids, as: sup ? "superseded" : "reversed" };
 }
 
@@ -327,10 +325,17 @@ function tellCiters(repo: string, { old, successor, as }: Retired): void {
 
 type Retired = Written["retired"][number];
 
-function buildTicketBody(texts: Texts, n: number, retired: Retired[]) {
-	const [{ successor, as }] = retired as [Retired, ...Retired[]];
-	const olds = retired.map((r) => r.old);
-	const oldIds = olds.map((o) => o.id).join(", ");
+interface Retirement {
+	olds: Retired["old"][];
+	successor: Retired["successor"];
+	as: Retired["as"];
+}
+
+const oldIdsOf = ({ olds }: Retirement) => olds.map((o) => o.id).join(", ");
+
+function buildTicketBody(texts: Texts, n: number, retirement: Retirement) {
+	const { olds, successor, as } = retirement;
+	const oldIds = oldIdsOf(retirement);
 	const paths = [
 		...new Set([...olds.flatMap((o) => o.governs), ...successor.governs]),
 	];
@@ -357,11 +362,11 @@ Paths: ${paths.join(", ")}${successor.keys.length > 0 ? `\nKeys: ${successor.key
 function fileBuild(
 	texts: Texts,
 	n: number,
-	retired: Retired[],
+	retirement: Retirement,
 	root: string,
 ): void {
-	const [{ successor }] = retired as [Retired, ...Retired[]];
-	const oldIds = retired.map((r) => r.old.id).join(", ");
+	const { successor } = retirement;
+	const oldIds = oldIdsOf(retirement);
 	const run = fileThrough(
 		buildScriptFilerArgv({
 			title: `Bring ${oldIds}'s governed files into line with ${successor.id}`,
@@ -371,7 +376,7 @@ function fileBuild(
 			},
 			origin: "founder",
 		}),
-		buildTicketBody(texts, n, retired),
+		buildTicketBody(texts, n, retirement),
 		root,
 	);
 	const outcome = readFilerOutcome(run);
@@ -400,7 +405,11 @@ function followThrough({ flags, issue, root, written }: FollowThrough): void {
 	for (const r of written.retired) tellCiters(repo, r);
 	if (ticket) io.out(`The build is #${ticket}.\n`);
 	else if (noBuild) io.out(`No build ticket: ${noBuild}\n`);
-	else fileBuild(written.texts, issue, written.retired, root);
+	else {
+		const { successor, as } = entryAt(written.retired, 0, "a retired entry");
+		const olds = written.retired.map((r) => r.old);
+		fileBuild(written.texts, issue, { olds, successor, as }, root);
+	}
 }
 
 function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
