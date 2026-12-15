@@ -367,11 +367,11 @@ describe("guard-plugin-gap.js names the previous pin for a rollback (#7899)", ()
 		expect(withHistory("v1.1.8 broken v1.1.11")).toContain(line("v1.1.8"));
 	});
 
-	it("walks past a commit that deleted the settings file", () => {
+	it("names the pin before the commit that last moved it, past a commit that deleted the settings file (#8075)", () => {
 		expect(withHistory("v1.1.8 gone v1.1.11")).toContain(line("v1.1.8"));
 	});
 
-	it("prints the materialise sequence for the previous pin, not the current one", () => {
+	it("prints the materialise sequence for the previous pin, not the current one (#8075)", () => {
 		const text = withHistory("v1.1.8 v1.1.11") ?? "";
 		const tail = text.slice(text.indexOf(line("v1.1.8")));
 		expect(tail).toContain(
@@ -380,7 +380,7 @@ describe("guard-plugin-gap.js names the previous pin for a rollback (#7899)", ()
 		expect(tail).toContain("claude plugin install workflow-core@");
 	});
 
-	it("names no previous pin where the last move was itself a rollback", () => {
+	it("names no previous pin where the last move was itself a rollback (#8075)", () => {
 		const text = withHistory("v1.1.11 v1.1.12 v1.1.11");
 		expect(text).toContain("supply behind pin");
 		expect(text).not.toContain("previous pin");
