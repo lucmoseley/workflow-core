@@ -37,7 +37,10 @@ export const WORDS_KINDS = [
 
 export const WORDS_RULE =
 	"--words names whose value the statement records, never the round's shape: founder-words where his own words in a round's answer or its record give the value; founder-prose where a message of his outside any round gives it, a value a round then priced included; accepted-option only where the value is the option's alone, in none of his words. A ruling joining his value to an accepted option is two entries, one per kind.";
-export const PICKS = ["recommended", "deliberate"];
+export const PICKS = ["recommended", "deliberate"] as const;
+type Pick = (typeof PICKS)[number];
+
+export const isPick = (v: unknown): v is Pick => PICKS.some((p) => p === v);
 
 export const PICK_RULE =
 	"--pick says how he chose an accepted option: recommended where he took the option the round recommended and added no words of his own, which binds only on the goal, limit or preference it settles; deliberate where he took another option or added his own words, which binds fully.";
@@ -52,7 +55,7 @@ export interface Entry {
 	class: "binding" | "evidence";
 	statement: string;
 	wordsKind?: string;
-	pick?: "recommended" | "deliberate";
+	pick?: Pick;
 	source: string;
 	date: string;
 	governs: string[];
@@ -163,7 +166,7 @@ const DRAFT_RULES: Rule[] = [
 	[
 		(r) =>
 			r.pick === undefined ||
-			(r.wordsKind === "accepted-option" && PICKS.includes(String(r.pick))),
+			(r.wordsKind === "accepted-option" && isPick(r.pick)),
 		`pick is one of ${PICKS.join(", ")}, and only on an accepted-option ruling`,
 	],
 	[
@@ -407,14 +410,14 @@ const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 export const governingEntries = (reg: Register, touches: readonly Touch[]) =>
 	inForce(reg).filter((e) => isGoverningAny(e, touches));
 
-const bindsOnGoalOnly = (e: Entry) =>
+const isGoalOnlyBinding = (e: Entry) =>
 	e.class === "binding" &&
 	e.wordsKind === "accepted-option" &&
 	e.pick === "recommended";
 
 const classLabel = (e: Entry) => {
 	if (e.kind === "delegated") return "delegated, evidence";
-	return bindsOnGoalOnly(e) ? "binding on its goal" : e.class;
+	return isGoalOnlyBinding(e) ? "binding on its goal" : e.class;
 };
 
 export const byId = (reg: Register, id: string) =>
@@ -603,7 +606,7 @@ const staleRefusals = (m: Match) =>
 
 function departureRefusal(e: Entry | undefined, d: Departure): string | null {
 	if (e?.class !== "binding") return null;
-	if (!bindsOnGoalOnly(e))
+	if (!isGoalOnlyBinding(e))
 		return `${d.id} binds fully, means included, so it cannot be departed from: the only route past it is a round asking the founder to reverse it`;
 	if (d.means) return null;
 	return `${d.id} binds on the goal, limit or preference it settles: depart from its means as \`${d.id} departed from its means — ${d.effect}: <reason>\`, the reason naming the goal it keeps; its goal is departed from only through a round asking the founder to reverse it`;

@@ -138,7 +138,7 @@ describe("writing an answered question (#7737)", () => {
 	it.each([
 		[
 			"an accepted option with no --pick",
-			RULING.filter((_a, i) => i !== 4 && i !== 5),
+			RULING.filter((a) => a !== "--pick" && a !== "recommended"),
 			"--words accepted-option takes --pick recommended|deliberate",
 		],
 		[

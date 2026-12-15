@@ -18,6 +18,7 @@ import {
 	citedIds,
 	describeEntry,
 	filingVerdict,
+	isPick,
 	PICK_RULE,
 	PICKS,
 	parseRegister,
@@ -135,7 +136,7 @@ function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
 	if (!WORDS_KINDS.includes(words))
 		faults.push(`--words must be one of ${WORDS_KINDS.join(", ")}`);
 	const pick = text(flags, "--pick");
-	if (words === "accepted-option" && !PICKS.includes(pick))
+	if (words === "accepted-option" && !isPick(pick))
 		faults.push(
 			`--words accepted-option takes --pick ${PICKS.join("|")}: ${PICK_RULE}`,
 		);
@@ -152,7 +153,7 @@ function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
 	const shared = {
 		kind: "ruling" as const,
 		wordsKind: words,
-		...(PICKS.includes(pick) ? { pick: pick as Draft["pick"] } : {}),
+		...(isPick(pick) ? { pick } : {}),
 		source: text(flags, "--source"),
 		date: today,
 		governs: flagList(flags, "--governs"),

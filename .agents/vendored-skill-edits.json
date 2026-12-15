@@ -150,14 +150,14 @@
 			"why": "the superseded Status section and the mark-superseded Supersession step removed; a deepened or corrected understanding edits the earlier record in place, or deletes it where a later record covers it; a deleted record's number is never reused (#2259 rows 1-2, #3358)"
 		},
 		".agents/skills/to-spec/SKILL.md": {
-			"editedHash": "9ffd42d47cdd772803802a5c861fc197a5dccd1a5d1348ab23044928bb9d7d4b",
-			"issue": 7936,
-			"why": "the seam check put to the user only where research leaves the seams open; the template gains a ## Values section listing the house and untraced values the spec relies on (#1701, built at #1706); step 3 says every filing carries a Rulings: line naming the rulings-register entries on its subject, with Keys: and Paths: lines, and reads the in-force set before filing (#7737), through a fresh read-only subagent over the file the filing writes (#7936); the template gains a ## Machinery assessment section for a spec adding a machinery unit (#8042)"
+			"editedHash": "9d92dfad6c8cf4a27342182f93314d0b22243c1687cf7d0a953dbe30e35a2ddb",
+			"issue": 8143,
+			"why": "the binding-entry line lets an entry binding on its goal be departed from on its means, as wayfinder's does"
 		},
 		".agents/skills/to-tickets/SKILL.md": {
-			"editedHash": "8f447c1e388b73c9f7eda19712d3d75f52c67ebf8df0285fdf59a6b8622da923",
-			"issue": 7737,
-			"why": "step 5 says every ticket carries a Rulings: line naming the rulings-register entries on its subject, with Keys: and Paths: lines, copying its parent's line (#7737)"
+			"editedHash": "5fa13fef873483f503b1f2b569485450fc686cba19bcde9da81578dcacf88e29",
+			"issue": 8143,
+			"why": "the binding-entry line lets an entry binding on its goal be departed from on its means, as wayfinder's does"
 		},
 		".agents/skills/triage/AGENT-BRIEF.md": {
 			"editedHash": "701073c11c7758e21c07140908f3227b4a10f1baf9f1329caef74ccc3bfe8ed3",
