@@ -1,7 +1,5 @@
 import {
-	buildKeysLine,
 	digestOf,
-	dropKeysLines,
 	filingVerdict,
 	hasRulingsLine,
 	isInert,
@@ -11,6 +9,7 @@ import {
 	renderInForce,
 	requiredFor,
 } from "./rulings.mts";
+import { buildKeysLine, dropKeysLines } from "./rulings-lines.mts";
 
 const WHOLE_READ_LABELS = ["wayfinder:map", "kind:spec"];
 

@@ -13,7 +13,11 @@ import { lastEntry } from "./list-entry.mts";
 import { buildLineRe } from "./marker-line.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { readRuleText } from "./rule-text.js";
-import { buildKeysLine, buildPathsLine, parseKeysLine } from "./rulings.mts";
+import {
+	buildKeysLine,
+	buildPathsLine,
+	parseKeysLine,
+} from "./rulings-lines.mts";
 import { docPath, scriptPath } from "./script-path.js";
 import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";

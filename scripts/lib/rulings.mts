@@ -5,6 +5,13 @@ import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { withoutFences } from "./markdown-fence.mts";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
+import {
+	LINE_LABEL,
+	labelled,
+	listOf,
+	PATHS_LABEL,
+	parseKeysLine,
+} from "./rulings-lines.mts";
 
 import {
 	DATE,
@@ -474,31 +481,13 @@ function matchEntries(reg: Register, a: Artefact): Match {
 	};
 }
 
-const LINE_LABEL = (name: string) =>
-	new RegExp(`^\\s*(?:[-*]\\s+)?\\**${name}:\\**\\s*(.*)$`);
 const RULINGS_LABEL = LINE_LABEL("Rulings");
-const KEYS_LABEL = LINE_LABEL("Keys");
-const PATHS_LABEL = LINE_LABEL("Paths");
 const ITEM_BREAK = new RegExp(String.raw`,\s*(?=${ID_SOURCE}\b)`);
 const HONOURED = new RegExp(String.raw`^(${ID_SOURCE})(?:\s+\((.*)\))?$`);
 const DEPARTED = new RegExp(
 	String.raw`^(${ID_SOURCE})\s+departed(\s+from\s+its\s+means)?\s+${DASH}\s+(\w+):\s*(\S.*)$`,
 );
 const NONE = new RegExp(String.raw`^none\s+${DASH}\s+keys checked:(.*)$`, "i");
-
-const listOf = (value: string) =>
-	value
-		.split(",")
-		.map((s) => s.trim().replace(/^`|`$/g, ""))
-		.filter(Boolean);
-
-const labelled = (text: string, label: RegExp): string[] =>
-	withoutFences(text)
-		.split("\n")
-		.flatMap((l) => {
-			const m = label.exec(l);
-			return m ? [requiredGroup(m, 1, label).trim()] : [];
-		});
 
 type Item =
 	| { honoured: Honoured }
@@ -558,15 +547,6 @@ export const parsePathsLine = (text: string): Touch[] =>
 			const { file, heading } = splitPath(spec);
 			return { path: file, headings: heading === null ? null : [heading] };
 		});
-
-export const parseKeysLine = (text: string): string[] =>
-	labelled(text, KEYS_LABEL).flatMap(listOf);
-
-export const buildKeysLine = (keys: Iterable<string>) =>
-	`Keys: ${[...keys].join(", ")}`;
-
-export const buildPathsLine = (paths: Iterable<string>) =>
-	`Paths: ${[...paths].join(", ")}`;
 
 const citedIn = (line: RulingsLine | null) =>
 	line
@@ -672,12 +652,6 @@ export function keysToDeclare(reg: Register, body: string): string[] {
 		...new Set([...artefact.keys.filter((k) => k in reg.keys), ...advised]),
 	];
 }
-
-export const dropKeysLines = (body: string) =>
-	body
-		.split("\n")
-		.filter((l) => !KEYS_LABEL.test(l))
-		.join("\n");
 
 export const requiredFor = (reg: Register, body: string): Entry[] =>
 	matchEntries(reg, parseArtefact(body).artefact).required;
