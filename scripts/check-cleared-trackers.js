@@ -22,6 +22,7 @@ const roadmapCeilings = require("./report-roadmap-ceilings");
 const retro = require("./report-retro-due");
 const bandDrift = require("./check-band-drift");
 const { caught, orFallback } = require("./lib/caught.js");
+const { now } = require("./lib/clock.js");
 
 /**
  * @typedef {{
@@ -42,18 +43,18 @@ function parseFirstLine(text) {
 
 /** @type {Tracker[]} */
 const TRACKERS = [
-	{
+	...staleRunStamp.STAMPED_RUNS.map((run) => ({
 		script: "scripts/report-stale-run-stamp.js",
-		title: staleRunStamp.TITLE,
+		title: run.title,
 		label: staleRunStamp.LABEL,
 		condition: () => {
-			const fault = staleRunStamp.readFault(Date.now());
+			const fault = staleRunStamp.readFault(run, now());
 			return {
 				held: fault !== null,
 				detail: fault ?? "the run record is current",
 			};
 		},
-	},
+	})),
 	{
 		script: "scripts/report-manual-staleness.js",
 		title: manual.TITLE,

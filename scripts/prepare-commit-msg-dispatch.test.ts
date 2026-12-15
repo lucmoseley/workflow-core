@@ -286,7 +286,7 @@ describe("the real hook, under real git", () => {
 		const out = attempt(r, "merge", "--no-verify", "side", "-m", "m");
 		expect(out.code).not.toBe(0);
 		expect(out.stderr).toContain(
-			"prepare-commit-msg: the gates above refused this commit's content.\n" +
+			"prepare-commit-msg: the per-commit gates above refused this commit.\n" +
 				"  This hook runs them because --no-verify cannot turn it off (mantahostels#1705).\n" +
 				"  Fix the finding and commit again.\n" +
 				ABORT("git merge", "git merge --abort"),

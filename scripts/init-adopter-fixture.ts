@@ -148,21 +148,25 @@ export function commitThroughHooks(
 	env = process.env,
 ) {
 	execFileSync("git", ["add", "-N", ...paths], { cwd: dir });
-	// #1839 #2648 #3296 lucmoseley/mantahostels#1452
-	const config = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-config-"));
-	made.push(config);
-	const { WFC_MODULES: _suite, ...own } = env;
 	return spawnSync("git", ["commit", "-m", message, "--", ...paths], {
 		cwd: dir,
 		encoding: "utf8",
-		env: {
-			WORKFLOW_CORE_DIR: CORE,
-			...own,
-			CLAUDE_PROJECT_DIR: dir,
-			CLAUDE_CONFIG_DIR: config,
-			TMPDIR: gateTmpdir(dir),
-		},
+		env: buildHookEnv(dir, env),
 	});
+}
+
+// #1839 #2648 #3296 lucmoseley/mantahostels#1452
+function buildHookEnv(dir: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	const config = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-config-"));
+	made.push(config);
+	const { WFC_MODULES: _suite, ...own } = env;
+	return {
+		WORKFLOW_CORE_DIR: CORE,
+		...own,
+		CLAUDE_PROJECT_DIR: dir,
+		CLAUDE_CONFIG_DIR: config,
+		TMPDIR: gateTmpdir(dir),
+	};
 }
 
 export function rangeRunThroughHook(
@@ -171,19 +175,10 @@ export function rangeRunThroughHook(
 	env = process.env,
 ) {
 	execFileSync("git", ["add", "-A", "--", ...paths], { cwd: dir });
-	const config = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-config-"));
-	made.push(config);
-	const { WFC_MODULES: _suite, ...own } = env;
 	return spawnSync("sh", [".husky/pre-commit", "--gates=range"], {
 		cwd: dir,
 		encoding: "utf8",
-		env: {
-			WORKFLOW_CORE_DIR: CORE,
-			...own,
-			CLAUDE_PROJECT_DIR: dir,
-			CLAUDE_CONFIG_DIR: config,
-			TMPDIR: gateTmpdir(dir),
-		},
+		env: buildHookEnv(dir, env),
 	});
 }
 

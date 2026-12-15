@@ -189,7 +189,7 @@ function inlinePreCommit(ctx) {
 		exit: status,
 		stdout: "",
 		stderr:
-			`${HOOK}: the gates above refused this commit's content.\n` +
+			`${HOOK}: the per-commit gates above refused this commit.\n` +
 			"  This hook runs them because --no-verify cannot turn it off (mantahostels#1705).\n" +
 			"  Fix the finding and commit again.\n" +
 			(inProgressLine(ctx.route) ||

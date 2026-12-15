@@ -19,29 +19,29 @@ three are **instructions to a model, not shell guards**. Half of one has a
 backstop further down the line; the other two and a half have none.
 
 **Backstopped — step 5's ERROR half.** `scripts/check-roadmap-valid.js` runs in
-`.husky/pre-commit` on any commit staging `docs/reference-roadmap.html`, so
-step 7's commit is refused outright even if this file's stop was ignored (mantahostels#698).
-Routes that hook never sees. A `--no-verify` commit typed in the founder's own
-terminal — `scripts/guard-dispatch.js` (its `guard-commit-form` core) denies that flag to an agent
-session, on `git commit` alone (mantahostels#975). And `git cherry-pick`, `git revert`, `git rebase`
-and `git am`, which run no commit gate at all (measured at mantahostels#1679). An
-auto-resolving merge is not among them: `.husky/pre-merge-commit` gates it (mantahostels#1679).
-All are caught instead by the daily repo-checks run, which re-runs the same
-checker in `--tree` mode (mantahostels#974). It never substitutes for
-the commit gate.
+`.husky/pre-commit`'s range run at land on any ticket whose range changes
+`docs/reference-roadmap.html`, so the land after step 7's commit is refused outright
+even if this file's stop was ignored (mantahostels#698, #8106). The range run judges
+the ticket's whole merged tree, so it also judges what arrived by a route no commit
+hook sees: a `--no-verify` commit typed in the founder's own terminal —
+`scripts/guard-dispatch.js` (its `guard-commit-form` core) denies that flag to an agent
+session, on `git commit` alone (mantahostels#975) — and `git cherry-pick`, `git revert`,
+`git rebase` and `git am` (mantahostels#1679). What reaches `main` without a land is
+caught by the daily repo-checks run, which re-runs the same checker in `--tree`
+mode (mantahostels#974). It never substitutes for the land gate.
 
 **One finding neither this file's step 5 nor tree mode ever shows you:
 `PHASE-BOUNDARY`** (mantahostels#1130). Closing a `validate-pN` card crosses a phase
 boundary, which re-opens the agent-spend ladder — but step 5 runs the skill's
 `validate.js`, which does not carry the check, and tree mode has no baseline to
-compare against. It reaches you only as step 7's pre-commit stderr, and it asks
-for work *after* the commit: read the ladder (`docs/capacity-procurement-ladder.md`,
+compare against. It reaches you only in the range run's output at land, and it asks
+for work *after* the land: read the ladder (`docs/capacity-procurement-ladder.md`,
 or `capacityLadderPath` in `.claude/workflow-core.json` where declared)
 §Re-assessment and add a dated line to its log. Relay it rather than reading a
-successful commit as the end.
+successful land as the end.
 
 **Prose — step 5's scope half.** The added/removed card list refuses *here*
-because this skill only ever changes an existing card. The commit gate
+because this skill only ever changes an existing card. The range run
 deliberately reports that list rather than gating on it: a `roadmap-edit` run
 that adds a card is ordinary work.
 

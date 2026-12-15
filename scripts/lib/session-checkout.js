@@ -36,7 +36,7 @@ const {
 	sweepIsolated,
 } = require("./isolated-worktree.js");
 const { relativeUnder } = require("./is-under.mts");
-const { rangeHookIn, runRangeHook } = require("./range-hook.js");
+const { readPreCommitHook, runRangeHook } = require("./range-hook.js");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { short } = require("./lander-git.js");
@@ -248,8 +248,8 @@ function mergeMain(dir, review, run) {
 	run.row.conflict = conflicted !== "";
 	throw new CheckoutError(
 		conflicted
-			? `merging ${named} conflicts in ${conflicted.split("\n").join(", ")} — resolve them and \`git commit\` (it runs the pre-commit gates), or \`git merge --abort\`, then land again`
-			: `the merge of ${named} was refused, its output above — fix the finding and \`git commit\` (it runs the same gates), or \`git merge --abort\`, then land again`,
+			? `merging ${named} conflicts in ${conflicted.split("\n").join(", ")} — resolve them and \`git commit\` (it runs the per-commit gates), or \`git merge --abort\`, then land again`
+			: `the merge of ${named} was refused, its output above — fix the finding and \`git commit\` (it runs the per-commit gates), or \`git merge --abort\`, then land again`,
 	);
 }
 
@@ -497,6 +497,8 @@ function landSteps(cwd, review, run) {
 	};
 }
 
+const RANGE_RUN_REFUSED = "the range run refused";
+
 const RANGE_REFUSED =
 	"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again";
 
@@ -522,7 +524,7 @@ function runRange(dir, run) {
 	if (made.dir === null) {
 		ended("unbuilt");
 		throw new CheckoutError(
-			`the range run could not build its worktree (${made.error.trim()}), so ${RANGE_REFUSED}`,
+			`${RANGE_RUN_REFUSED}: it could not build its worktree (${made.error.trim()}), so ${RANGE_REFUSED}`,
 		);
 	}
 	const rowFile = path.join(
@@ -530,7 +532,7 @@ function runRange(dir, run) {
 		`range-hook-row-${crypto.randomUUID()}.json`,
 	);
 	try {
-		const { hook, executable } = rangeHookIn(made.dir);
+		const { hook, executable } = readPreCommitHook(made.dir);
 		if (!executable) {
 			ended("no-hook");
 			writeFd(
@@ -555,13 +557,13 @@ function runRange(dir, run) {
 		if (r.error || r.status === null) {
 			ended("no-verdict");
 			throw new CheckoutError(
-				`the range run's hook ${hook} did not run to a verdict (${r.error?.message ?? `killed by ${r.signal}`}), so ${RANGE_REFUSED}`,
+				`${RANGE_RUN_REFUSED}: its hook ${hook} did not run to a verdict (${r.error?.message ?? `killed by ${r.signal}`}), so ${RANGE_REFUSED}`,
 			);
 		}
 		if (r.status !== 0) {
 			ended("refused");
 			throw new CheckoutError(
-				`the range run refused this ticket's merged tree (exit ${r.status}), its output above — ${RANGE_REFUSED}`,
+				`${RANGE_RUN_REFUSED} this ticket's merged tree (exit ${r.status}), its output above — ${RANGE_REFUSED}`,
 			);
 		}
 		ended("passed");

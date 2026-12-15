@@ -4,13 +4,13 @@ COMMIT BY PATHSPEC.
 
 It intent-adds new paths and refuses a typo, an ignored path or a directory
 hiding new files. Exits: 0 done, 2 fix the input, 3 git or a hook refused.
-To read the gates' verdict without committing, add `--check`: `-m` is then
-optional, and given, runs the message checks too.
+For the per-commit verdict without committing, add `--check`: `-m` is
+then optional, and given, runs the message checks too.
 The hand form stays legal:
 
   git commit -m "…" -- <paths>
 
-By hand, a file git does not track yet needs `git add -N <path>` first: a
+By hand, a file git does not track needs `git add -N <path>` first: a
 pathspec cannot reach it, and git exits 1 having committed nothing.
 
 THE WORKING TREE IS THE HAZARD. Your subagents share your worktree, and a
