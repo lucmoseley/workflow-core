@@ -141,7 +141,9 @@ describe("the weekly none-reread timer's stamp alarm (#8154)", () => {
 		writeRow(13, stampFile());
 		const { code, output, calls } = run();
 		expect(code).toBe(0);
-		expect(output).toContain(`The record of the ${NONE_REREAD.name} is current`);
+		expect(output).toContain(
+			`The record of the ${NONE_REREAD.name} is current`,
+		);
 		expect(calls()).not.toContain("issue create");
 	});
 });
