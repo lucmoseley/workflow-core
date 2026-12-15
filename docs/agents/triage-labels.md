@@ -109,6 +109,8 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 **`scripts/report-heresy-sweep-due.js` files one `takes:implement` issue, *Heresy sweep due*, from session start in every repo**, 30 days after the last one's close, and refreshes it while it is open and due, finding it by title alone and never reconciling the label (#3464).
 
+**`scripts/report-duet-dispatch-due.mts` files one `takes:implement` issue, *Duet dispatch due*, from session start in workflow-core alone**, at most hourly, while the Duet credit map (#7869) holds no `**Duet run:**` record dated today in Pacific time, and refreshes it while it is open, finding it by title alone; it closes the open one once that record lands, and after 8 Jan 2027 files nothing and closes any still open (#8004).
+
 **`scripts/report-release-due.js` files one `takes:implement` issue, *Release cut due*, in workflow-core alone, from the refill loop's gate sweep and the daily repo-checks run**, once a migration note on `origin/main` newer than the last tag carries an `[act]` or `[choice]` step, and refreshes it while it is open, finding it by title alone and never reconciling the label; one filed before the last tag it rewrites to say that cut landed (#5435). **Releases are cut on demand, with no calendar floor** (#5538): the other triggers, work blocked on a commit no release carries and a broken release, are a session's to name, by running it with `--because "<the trigger>"`.
 
 **The rest file with one fixed value each:**
