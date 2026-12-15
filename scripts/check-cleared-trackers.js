@@ -22,6 +22,7 @@ const roadmapCeilings = require("./report-roadmap-ceilings");
 const retro = require("./report-retro-due");
 const bandDrift = require("./check-band-drift");
 const { caught, orFallback } = require("./lib/caught.js");
+const { now } = require("./lib/clock.js");
 
 /**
  * @typedef {{
@@ -47,7 +48,7 @@ const TRACKERS = [
 		title: run.title,
 		label: staleRunStamp.LABEL,
 		condition: () => {
-			const fault = staleRunStamp.readFault(run, Date.now());
+			const fault = staleRunStamp.readFault(run, now());
 			return {
 				held: fault !== null,
 				detail: fault ?? "the run record is current",

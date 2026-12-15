@@ -58313,7 +58313,7 @@
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/none-reread-stamp.js": [
+		"scripts/lib/none-reread-stamp.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",

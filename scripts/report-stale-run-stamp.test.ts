@@ -82,10 +82,12 @@ describe("the stale-ticket run's stamp alarm", () => {
 	it("files the alarm where the newest row is over 2 days old", () => {
 		writeRow(9);
 		writeRow(3);
+		writeRow(1, stampFile());
 		const { code, output, calls } = run();
 		expect(code).toBe(0);
 		expect(output).toContain("is 3 days old");
-		expect(calls()).toContain("issue create");
+		expect(calls()).toContain(STALE_TICKET.title);
+		expect(calls()).not.toContain(NONE_REREAD.title);
 	});
 
 	it("files nothing where the newest row is inside 2 days", () => {
@@ -99,8 +101,10 @@ describe("the stale-ticket run's stamp alarm", () => {
 	});
 
 	it("files nothing on a dry run", () => {
+		writeRow(1, stampFile());
 		const { code, output, calls } = run(["--dry-run"]);
 		expect(code).toBe(0);
+		expect(output).toContain(`The ${STALE_TICKET.name}: no run is recorded in`);
 		expect(output).toContain("would file or refresh");
 		expect(calls()).not.toContain("issue create");
 	});
@@ -114,14 +118,30 @@ describe("the weekly none-reread timer's stamp alarm (#8154)", () => {
 		expect(code).toBe(0);
 		expect(output).toContain("is 15 days old");
 		expect(calls()).toContain(NONE_REREAD.title);
+		expect(calls()).toContain("systemctl --user status none-reread.timer");
+		expect(calls()).toContain("install-run-timer.js none-reread");
 		expect(calls()).not.toContain(STALE_TICKET.title);
+	});
+
+	it("files its alarm where no clean run follows its install by 14 days", () => {
+		writeRow(1);
+		fs.mkdirSync(path.dirname(stampFile()), { recursive: true });
+		const date = new Date(Date.parse(NOW) - 15 * DAY_MS).toISOString();
+		fs.writeFileSync(
+			stampFile(),
+			`${JSON.stringify({ date, installed: true })}\n`,
+		);
+		const { output, calls } = run();
+		expect(output).toContain("15 days ago, and has not run cleanly since");
+		expect(calls()).toContain(NONE_REREAD.title);
 	});
 
 	it("files nothing where its newest clean run is inside 14 days", () => {
 		writeRow(1);
 		writeRow(13, stampFile());
-		const { output, calls } = run();
-		expect(output).toContain(`The ${NONE_REREAD.name}'s record is current`);
+		const { code, output, calls } = run();
+		expect(code).toBe(0);
+		expect(output).toContain(`The record of the ${NONE_REREAD.name} is current`);
 		expect(calls()).not.toContain("issue create");
 	});
 });

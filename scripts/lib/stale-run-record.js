@@ -27,7 +27,7 @@ const readNewestRow = (file) =>
 
 /**
  * @param {string} file
- * @param {{date: string}} row
+ * @param {RunRow} row
  */
 function appendRow(file, row) {
 	fs.mkdirSync(path.dirname(file), { recursive: true });

@@ -12,7 +12,7 @@ import { readIssueComments } from "./lib/issue-comments.mts";
 import { originLabel } from "./lib/issue-origin.js";
 import { readJsonl } from "./lib/jsonl.js";
 import { machineMarkerPath } from "./lib/machine-marker.js";
-import { stampRun } from "./lib/none-reread-stamp.js";
+import { stampRun } from "./lib/none-reread-stamp.mts";
 import { readAdopterCheckouts } from "./lib/refill-repos.js";
 import { ensureOriginLabel, readTracker } from "./lib/repo-tracker.js";
 import { parsePaidRows } from "./lib/rulings-owed.mts";
