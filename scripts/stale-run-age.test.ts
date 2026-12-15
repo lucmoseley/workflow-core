@@ -47,6 +47,11 @@ describe("stale-run-age", () => {
 		expect(parseVerdict(run(["42"]).stdout)).toBe("unmet");
 	});
 
+	it("reads the age in fractional days, so a projection sees the true remainder", () => {
+		writeRows(14.2);
+		expect(run(["21"]).stdout).toMatch(/^14\.2 of 21 days since/);
+	});
+
 	it("reads 0 where no run is recorded", () => {
 		const r = run(["21"]);
 		expect(r.stdout).toBe(

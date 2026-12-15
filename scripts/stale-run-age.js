@@ -22,7 +22,10 @@ function main() {
 		return;
 	}
 	const first = readRows(recordPath())?.[0];
-	const age = first ? Math.floor((now() - Date.parse(first.date)) / DAY_MS) : 0;
+	// #7873: fractional, so a gate projection sees the true remainder; floored so it never reads met early
+	const age = first
+		? Math.floor(((now() - Date.parse(first.date)) / DAY_MS) * 10) / 10
+		: 0;
 	writeFd(
 		1,
 		`${age} of ${days} days${first ? ` since the stale-ticket run's first row, ${first.date}` : ": no stale-ticket run is recorded yet"}\n`,

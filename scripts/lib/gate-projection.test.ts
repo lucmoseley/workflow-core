@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	judgeBound,
+	parseCounts,
 	project,
 	reachableFloor,
 	readHistory,
@@ -182,6 +183,26 @@ describe("#6900: an event reading, one event short of met", () => {
 	it("still refuses a count two or more events short", () => {
 		expect(verdictFor(0, 5)).toBe("unreachable");
 		expect(verdictFor(0, 2)).toBe("unreachable");
+	});
+});
+
+describe("#7873: a calendar-day count read in fractional days", () => {
+	it("reads a decimal count whole, never its fraction's digits", () => {
+		expect(parseCounts("14.2 of 21 days since 2026-11-28")).toEqual([
+			{ a: 14.2, b: 21 },
+		]);
+	});
+
+	it("passes a day-age gate due 6.8 days out", () => {
+		const rows = rowsOf([7, 5, 3, 1].map((d): Point => [d, 14.2 - d, 21]));
+		const counts = parseCounts("14.2 of 21 days");
+		expect(
+			judgeBound(rows, counts, { basis: "", repo: "o/r", now: NOW }),
+		).toEqual({ verdict: "pass" });
+		expect(projectDated(rows, counts, NOW).metAt).toBeCloseTo(
+			NOW + 6.8 * DAY_MS,
+			-3,
+		);
 	});
 });
 
