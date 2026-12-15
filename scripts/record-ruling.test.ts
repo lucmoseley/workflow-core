@@ -642,6 +642,14 @@ describe("superseding and reversing", () => {
 		);
 	});
 
+	it("refuses a --reverses list that names no id", () => {
+		seed([buildOld()]);
+		const r = run([...answered(), "--reverses", ","]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--reverses names no rulings-register entry id");
+		expect(calls().filter((c) => c.create)).toHaveLength(0);
+	});
+
 	it("takes --no-build only where no entry governs a path", () => {
 		seed([buildOld({ governs: [] })]);
 		expect(

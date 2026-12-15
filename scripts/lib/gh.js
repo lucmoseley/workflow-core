@@ -590,7 +590,6 @@ module.exports = {
 	ghIssuesUpdatedSince,
 	SINCE_SKEW_MS,
 	ghGetRetrying,
-	retryingOnce,
 	retryingOnceSync,
 	mapLimit,
 	ISSUE_READ_CONCURRENCY,

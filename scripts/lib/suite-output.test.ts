@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	noVerdictWhy,
 	parseFailingFiles,
+	parseFailingRun,
 	parseFailingTests,
 	runPastLoadHold,
 	SUITE_NOT_RUN_EXIT,
-	uncountedFailures,
 } from "./suite-output.js";
 
 it("names the failing tests vitest and pytest print, each with its error's first line (#3937)", () => {
@@ -198,62 +198,112 @@ describe("an ending with no verdict (#7383)", () => {
 	});
 });
 
-describe("a pytest subtest's failure (#7904)", () => {
-	const subtestRed = [
-		"=========================== short test summary info ============================",
-		"FAILED tests/test_what_to_log.py::test_flaky - assert False",
-		"SUBFAILED(file='guides/a b.html') tests/test_tokens.py::TestTokens::test_dark_only - AssertionError: light",
-		"SUBFAILED[case] (i=1) tests/test_native.py::test_native - assert 1 == 0",
-		"FAILED tests/test_native.py::test_native - contains 1 failed subtests",
-		"4 failed, 1 passed, 2 subtests passed in 0.03s",
-	].join("\n");
+describe("a pytest failing subtest (#7904)", () => {
+	const Sub =
+		"SUBFAILED(file=\"'a b).html'\") tests/test_tokens.py::Tokens::test_dark - AssertionError: lit";
+	const run = (summary: string) =>
+		[
+			"=========================== short test summary info ============================",
+			Sub,
+			"FAILED tests/test_log.py::Dated::test_bm_line - AssertionError: gone",
+			summary,
+		].join("\n");
 
-	it("names the file of each failing subtest beside a plain failure", () => {
-		expect(parseFailingFiles(subtestRed)).toEqual([
-			"tests/test_what_to_log.py",
+	it("is named beside a FAILED test, file and test both", () => {
+		const out = run(
+			"2 failed, 1651 passed, 944 subtests passed in 291.70s (0:04:51)",
+		);
+		expect(parseFailingFiles(out)).toEqual([
 			"tests/test_tokens.py",
-			"tests/test_native.py",
+			"tests/test_log.py",
 		]);
-	});
-
-	it("reads a failing subtest's test and error as a plain failure's", () => {
-		expect(parseFailingTests(subtestRed)).toContainEqual({
+		expect(parseFailingTests(out)).toContainEqual({
 			file: "tests/test_tokens.py",
-			test: "TestTokens::test_dark_only",
-			message: "AssertionError: light",
+			test: "Tokens::test_dark",
+			message: "AssertionError: lit",
 			signature: expect.any(String),
 		});
-	});
-
-	it("counts nothing uncounted where the run names every failure its summary counts", () => {
-		expect(uncountedFailures(subtestRed)).toBe(0);
+		expect(parseFailingRun(out).why).toBeNull();
 	});
 });
 
-describe("the failures a run's own summary counts beyond those it names (#7904)", () => {
-	it.each([
-		[
-			"pytest's, whose summary counts failures no line names",
-			"FAILED tests/test_a.py::test_x - no\n3 failed, 1 passed in 0.10s",
-			2,
-		],
-		[
-			"pytest's failures and errors, in its framed and timed summary",
-			"FAILED tests/test_a.py::test_x\n===== 1 failed, 2 errors in 61.20s (0:01:01) =====",
-			2,
-		],
-		[
-			"vitest's, by its failed files",
-			" FAIL  scripts/a.test.ts > it\n Test Files  2 failed | 1 passed (3)",
-			1,
-		],
-		[
-			"a vitest run and its retry, each naming its failed file",
-			" FAIL  scripts/a.test.ts > it\n Test Files  1 failed | 1 passed (2)\n FAIL  scripts/a.test.ts > it\n Test Files  1 failed (1)",
-			0,
-		],
-		["a run printing no summary it knows", "FAILED tests/test_a.py::x", 0],
-	])("reads %s", (_, out, uncounted) => {
-		expect(uncountedFailures(out)).toBe(uncounted);
+describe("a red whose named failures fall short of its runner's count (#7904)", () => {
+	it("names no file where pytest counts more failures and errors than it names", () => {
+		const out = [
+			"FAILED tests/test_log.py::Dated::test_bm_line",
+			"ERROR tests/test_db.py - ImportError",
+			"========== 2 failed, 1 error, 40 passed, 3 subtests passed in 1.20s ==========",
+		].join("\n");
+		expect(parseFailingFiles(out)).toEqual([]);
+		expect(parseFailingRun(out).why).toBe("reporting 3 failures but naming 2");
+	});
+
+	it("counts no captured ERROR log line as a named failure", () => {
+		const out = [
+			"ERROR    root:test_log.py:5 boom",
+			"=========================== short test summary info ============================",
+			"FAILED tests/test_log.py::Dated::test_bm_line",
+			"========== 2 failed, 40 passed in 1.20s ==========",
+		].join("\n");
+		expect(parseFailingRun(out)).toEqual({
+			files: [],
+			why: "reporting 2 failures but naming 1",
+		});
+	});
+
+	it("counts each failing subtest pytest tallies apart, against its own line", () => {
+		const out = [
+			"=========================== short test summary info ============================",
+			"SUBFAILED[case] (i=1) tests/test_native.py::test_native - assert 1 == 0",
+			"FAILED tests/test_native.py::test_native - contains 1 failed subtests",
+			"1 failed, 1 subtests failed, 3 passed in 0.03s",
+		].join("\n");
+		expect(parseFailingRun(out)).toEqual({
+			files: ["tests/test_native.py"],
+			why: null,
+		});
+		expect(parseFailingRun(out.replace("1 subtests", "2 subtests")).why).toBe(
+			"reporting 3 failures but naming 2",
+		);
+	});
+
+	it("reads no subtest path from inside its params", () => {
+		expect(
+			parseFailingFiles(
+				"SUBFAILED(msg='a b::c') tests/test_x.py::test_t - AssertionError",
+			),
+		).toEqual(["tests/test_x.py"]);
+	});
+
+	it("sums the counts of several pytest runs in one output", () => {
+		const out = [
+			"FAILED tests/test_a.py::test_x",
+			"1 failed, 3 passed in 0.10s",
+			"FAILED tests/test_b.py::test_y",
+			"1 failed, 3 passed in 0.10s",
+		].join("\n");
+		expect(parseFailingFiles(out)).toEqual([
+			"tests/test_a.py",
+			"tests/test_b.py",
+		]);
+	});
+
+	it("names no file where vitest counts more failed files than it names", () => {
+		const out = [
+			" FAIL  scripts/a.test.ts > suite > it",
+			" FAIL  scripts/a.test.ts > suite > other",
+			" Test Files  2 failed | 10 passed (12)",
+			"      Tests  3 failed | 40 passed (43)",
+		].join("\n");
+		expect(parseFailingFiles(out)).toEqual([]);
+		expect(parseFailingRun(out).why).toBe(
+			"reporting 2 failed files but naming 1",
+		);
+	});
+
+	it("keeps the names where no count is printed", () => {
+		expect(parseFailingFiles("FAILED tests/test_a.py::test_x")).toEqual([
+			"tests/test_a.py",
+		]);
 	});
 });
