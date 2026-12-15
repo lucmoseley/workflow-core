@@ -11,9 +11,14 @@ import {
 	PROMOTED_ORIGIN,
 	SEVERE_CLASSES,
 } from "./finding-route.mts";
-import { type GhRun, parseErrLine } from "./gh.js";
+import { type GhRun, ghIssueListAll, parseErrLine } from "./gh.js";
 import { originLabel } from "./issue-origin.js";
-import { isObject, isStrings } from "./json-shape.mts";
+import {
+	isObject,
+	isStrings,
+	objectsIn,
+	stringOrEmpty,
+} from "./json-shape.mts";
 import { lastEntry } from "./list-entry.mts";
 import { buildLineRe, buildLooseLineRe } from "./marker-line.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
@@ -320,7 +325,7 @@ function openTicketOf(events: LogEvent[], key: Key): number | null {
 	return open?.ticket ?? null;
 }
 
-function inFlight(events: LogEvent[], key: Key, now: number): boolean {
+function unresolvedIntents(events: LogEvent[], key: Key): Promoting[] {
 	const resolved = new Set(
 		events.flatMap((e) =>
 			(e.type === "promoted" || e.type === "abandoned") && e.token
@@ -328,14 +333,14 @@ function inFlight(events: LogEvent[], key: Key, now: number): boolean {
 				: [],
 		),
 	);
-	return events.some(
-		(e) =>
-			e.type === "promoting" &&
-			sameKey(e, key) &&
-			!resolved.has(e.token) &&
-			now - at(e) < INTENT_TTL_MS,
+	return events.filter(
+		(e): e is Promoting =>
+			e.type === "promoting" && sameKey(e, key) && !resolved.has(e.token),
 	);
 }
+
+const inFlight = (events: LogEvent[], key: Key, now: number) =>
+	unresolvedIntents(events, key).some((e) => now - at(e) < INTENT_TTL_MS);
 
 const lastCloseOf = (events: LogEvent[], key: Key) =>
 	lastOf(events, (e): e is Closed => e.type === "closed" && sameKey(e, key));
@@ -680,21 +685,74 @@ function postComment(ports: LogPorts, ticket: number, s: Sighting, on: string) {
 interface Claim {
 	draft: Draft;
 	token: string;
+	expired: Promoting[];
 }
 
 const dueKey = (a: Due): Key =>
 	a.kind === "cluster" ? classKey(a.subsystem) : printKey(a.fingerprint);
 
 function claimPromotion(
+	events: LogEvent[],
 	action: Action,
 	append: (e: LogEvent) => void,
 	time: string,
 ): Claim | null {
 	const draft = draftFor(action);
 	if (draft === null) return null;
+	const key = promotionKey(draft.event);
+	const expired = unresolvedIntents(events, key);
 	const token = randomUUID();
-	append({ type: "promoting", ...promotionKey(draft.event), token, time });
-	return { draft, token };
+	append({ type: "promoting", ...key, token, time });
+	return { draft, token, expired };
+}
+
+const bodyKeys = (body: string): Key[] => {
+	const subsystem = parseSubsystemLine(body);
+	return subsystem === undefined
+		? [...body.matchAll(FINGERPRINT_LINE)].map((m) =>
+				printKey(requiredGroup(m, 1, FINGERPRINT_LINE)),
+			)
+		: [classKey(subsystem)];
+};
+
+function madeSince(
+	ports: LogPorts,
+	key: Key,
+	since: string,
+): { ticket: number; time: string } | null {
+	const rows = objectsIn(
+		ghIssueListAll(
+			"promoted tickets",
+			[
+				"--repo",
+				ports.repo,
+				"--state",
+				"all",
+				"--label",
+				originLabel(PROMOTED_ORIGIN),
+				"--search",
+				`created:>=${since}`,
+				"--json",
+				"number,body,createdAt",
+			],
+			{},
+			ports.gh,
+		),
+	);
+	const made = rows
+		.map((r) => ({
+			ticket: Number(r.number),
+			time: stringOrEmpty(r.createdAt),
+			body: stringOrEmpty(r.body),
+		}))
+		.filter(
+			(r) =>
+				Number.isInteger(r.ticket) &&
+				at(r) >= Date.parse(since) &&
+				bodyKeys(r.body).some((k) => sameKey(k, key)),
+		)
+		.sort((a, b) => a.ticket - b.ticket);
+	return made[0] ?? null;
 }
 
 const DIGEST = `node ${scriptPath("findings-log.mts")} digest`;
@@ -705,9 +763,14 @@ interface Made {
 	refused: boolean;
 }
 
-function promoteClaimed(ports: LogPorts, { draft, token }: Claim): Made {
-	const resolve = (e: Promoted | Abandoned) =>
-		ports.store.transact(ports.now(), (_events, append) => append(e));
+function promoteClaimed(
+	ports: LogPorts,
+	{ draft, token, expired }: Claim,
+): Made {
+	const resolve = (...es: (Promoted | Abandoned)[]) =>
+		ports.store.transact(ports.now(), (_events, append) => {
+			for (const e of es) append(e);
+		});
 	const abandon = (why: string, said: string, refused: boolean): Made => {
 		resolve({
 			type: "abandoned",
@@ -717,6 +780,45 @@ function promoteClaimed(ports: LogPorts, { draft, token }: Claim): Made {
 		});
 		return { said, made: false, refused };
 	};
+	const settle = (why: string): Abandoned[] =>
+		expired.map((e) => ({
+			type: "abandoned",
+			token: e.token,
+			why,
+			time: new Date(ports.now()).toISOString(),
+		}));
+	if (expired.length > 0) {
+		const since = expired.map((e) => e.time).sort()[0] ?? "";
+		let found: { ticket: number; time: string } | null;
+		try {
+			found = madeSince(ports, promotionKey(draft.event), since);
+		} catch (e) {
+			const why = parseErrLine(e);
+			return abandon(
+				why,
+				`Due: ${draft.what}, but the ticket was not created: an expired promotion may already have made it, and the tracker could not be searched for it (${why}). The sighting is logged; ${DIGEST} looks again.\n`,
+				false,
+			);
+		}
+		if (found !== null) {
+			resolve(
+				{
+					type: "promoted",
+					...draft.event,
+					ticket: found.ticket,
+					token,
+					time: found.time,
+				},
+				...settle(`made #${found.ticket}, found on the tracker (#8149)`),
+			);
+			return {
+				said: `Promoted: #${found.ticket} — ${draft.what}; an expired promotion had already made it, so nothing was created.\n`,
+				made: true,
+				refused: false,
+			};
+		}
+		resolve(...settle("expired; the tracker holds no ticket it made (#8149)"));
+	}
 	let vetted: Vetted;
 	try {
 		vetted = ports.vet(draft);
@@ -820,7 +922,7 @@ export function recordSighting(ports: LogPorts, s: Sighting): Recorded {
 			said: counted + (due.kind === "pending" ? PENDING : ""),
 			sighting: n,
 			due,
-			claim: claimPromotion(due, append, new Date(now).toISOString()),
+			claim: claimPromotion(after, due, append, new Date(now).toISOString()),
 		};
 	});
 	const { said, sighting, due, claim } = step;
@@ -847,7 +949,7 @@ export function makeMissing(ports: LogPorts): string[] {
 				: undefined;
 			return due === undefined
 				? null
-				: claimPromotion(due, append, new Date(now).toISOString());
+				: claimPromotion(events, due, append, new Date(now).toISOString());
 		});
 		if (claim === null) return made;
 		const step = promoteClaimed(ports, claim);
