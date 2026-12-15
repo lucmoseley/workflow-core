@@ -65,11 +65,11 @@ scheduled census, is what lists it.
 - **Three more ceilings join the 250-word body one, on the same touch gate and
   the same WARN severity**: `mn` 30 words, `c.x` 80, `log` 80 (mantahostels#3187, mantahostels#3335).
   **Unenforced** (mantahostels#3188): step 6's validator warns rather than refuses, through `scripts/check-roadmap-valid.js`
-  in the pre-commit gate, and all four share the blind spot above.
+  in land's range run, and all four share the blind spot above.
 - **`why` over 40 words is a validator ERROR the moment it's present at all**
-  (mantahostels#3193). **Enforced**: `scripts/check-roadmap-valid.js` refuses the commit.
+  (mantahostels#3193). **Enforced**: `scripts/check-roadmap-valid.js` refuses the land.
 - **`dw` is required on every non-done card — a validator ERROR on absence**
-  (mantahostels#3190). **Enforced**: `scripts/check-roadmap-valid.js` refuses the commit.
+  (mantahostels#3190). **Enforced**: `scripts/check-roadmap-valid.js` refuses the land.
 - **A fifth ceiling (60 words) joins `dw` to the touch-gated WARN list above**
   (mantahostels#3190). **Unenforced** (mantahostels#3188): step 6's validator warns rather than
   refuses, and shares the same blind spot.
@@ -99,7 +99,7 @@ scheduled census, is what lists it.
   (mantahostels#3498).
   **Unenforced** (mantahostels#3188): step 6's validator warns rather than refuses on
   both the touch and a `dw` key under `capOk` (`MALFORMED EXEMPTION`),
-  through `scripts/check-roadmap-valid.js` in the pre-commit gate.
+  through `scripts/check-roadmap-valid.js` in land's range run.
 - **`STALE EXEMPTION` and `MALFORMED EXEMPTION` read the `capOk` record
   itself** (mantahostels#3189). **Unenforced** (mantahostels#3188): step 6's validator warns at WARN
   severity through the same route.
@@ -292,14 +292,12 @@ never skip them.
    ladder, and the warning names what to read. Relay it. A host that does not
    declare `"capacityLadder": true` gets a skip line instead (#748). It reads the
    **staged blob** against `HEAD`'s, never the working tree.
-   The daily repo-checks run re-runs the same checker in `--tree`
-   mode (mantahostels#974), judging the roadmap as it stands. That is what catches a break
-   arriving by a route no commit gate sees — a `--no-verify` commit typed in the
-   founder's own terminal, and `git cherry-pick`, `git revert`, `git rebase` or
-   `git am`, none of which runs a commit gate at all (measured at mantahostels#1679). An
-   auto-resolving merge is **not** such a route (mantahostels#1679):
-   `.husky/pre-merge-commit` runs the whole pre-commit stack over the merge's
-   own delta.
+   The range run judges the ticket's whole merged tree, so a `--no-verify`
+   commit, `git cherry-pick`, `git revert`, `git rebase`, `git am` and an
+   auto-resolving merge inside the ticket are judged there with the rest
+   (mantahostels#1679, #8106). The daily repo-checks run re-runs the same checker in
+   `--tree` mode (mantahostels#974), judging the roadmap as it stands. That is what
+   catches a break reaching `main` without a land.
 
 ## The `ITEMS` schema
 

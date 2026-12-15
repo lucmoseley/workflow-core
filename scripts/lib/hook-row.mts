@@ -2,6 +2,7 @@ import { TIMEOUT_EXIT } from "./budget-exit.mts";
 import type { HookContext } from "./commit-run-fields.mts";
 import type { HookRoute, HookRow } from "./commit-runs.mts";
 import { asObject } from "./json-shape.mts";
+import { statusSignal } from "./signal-status.js";
 
 interface HookArgs {
 	exit: string;
@@ -43,8 +44,6 @@ function segments(
 	return ms;
 }
 
-const SIGNALLED = 128;
-
 function verdictOf(
 	spool: Spool,
 	exit: number,
@@ -63,7 +62,7 @@ function verdictOf(
 		};
 	const open = marks.at(-1) ?? null;
 	const outcome =
-		exit > SIGNALLED || exit === TIMEOUT_EXIT ? "killed" : "refused";
+		statusSignal(exit) !== null || exit === TIMEOUT_EXIT ? "killed" : "refused";
 	if (open === "dispatcher")
 		return {
 			outcome,

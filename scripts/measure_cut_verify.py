@@ -21,6 +21,7 @@ from project_slug import project_slug
 from fail_open import expected, fail_open
 from window_arg import parse_instant, parse_window
 from shell_words import commands
+from refill_dir import refill_path
 
 REPOS = ("workflow-core", "design-vault", "mantahostels", "health-and-fitness")
 CALL_FIELDS = (
@@ -389,7 +390,7 @@ def run_calls(args, window):
         lo = window.since.timestamp()
         for p in transcript_paths(args.seat or list(tc.seats()), lo):
             rows.extend(file_calls(p, seen))
-    working = Working(args.concurrency)
+    working = Working(args.concurrency or refill_path("concurrency.jsonl"))
     keep = [r for r in rows if window.holds(parse_instant(r["t0"]))]
     keep.sort(key=lambda r: (r["t0"], r["tool_use_id"], r["kind"]))
     with open(args.out, "w") as fh:
@@ -549,7 +550,6 @@ def window_events(s, uses, a, b):
                 e["sp"] = e["o"] == "refused" and stale_reason(clipped, secs, adds)
                 e["stale"] = len(stale)
             elif kind == "land":
-                # #8099
                 ranged = bool(RANGE_REFUSED_8099.search(full))
                 e["o"] = "refused" if ranged else "other"
                 e["sp"] = ranged and stale_reason(clipped, secs, adds or bool(stale))
@@ -984,8 +984,7 @@ def main(argv=None):
     )
     c.add_argument(
         "--concurrency",
-        default=os.path.join(os.path.expanduser("~"), ".claude", "concurrency.jsonl"),
-        help="the concurrency log working_sessions is joined from",
+        help="the concurrency log working_sessions is joined from (default: the refill dir's)",
     )
     w = sub.add_parser(
         "windows", help="claim-to-close windows and STALE-PROSE episodes"

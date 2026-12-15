@@ -10,6 +10,7 @@ const { asObject, isStrings } = require("./json-shape.mts");
 const { readJsonl } = require("./jsonl.js");
 const { settleRulingsConflicts } = require("./rulings-merge.mts");
 const { noop } = require("./noop.js");
+const { readPreCommitHook } = require("./range-hook.js");
 const { writeFd } = require("./write-fd.js");
 const { ghJson } = require("./gh.js");
 const { PushRefused } = require("./network-fault.js");
@@ -555,7 +556,7 @@ function queueGit(
 					beat();
 					return unbeaten(args, timeout);
 				};
-				const gates = hookGates(dir, inTree);
+				const gates = hookGates(dir);
 				const gateCopy = gateCopies(dir);
 				const linked = linkedIgnorePatterns(dir).flatMap((p) => ["-e", p]);
 				let head = from;
@@ -733,18 +734,12 @@ function queueGit(
 
 	/**
 	 * @param {string} dir
-	 * @param {(args: string[]) => string} inTree
 	 * @returns {(set: GateSet) => void}
 	 */
-	function hookGates(dir, inTree) {
-		const hook = path.resolve(
-			dir,
-			inTree(["rev-parse", "--git-path", "hooks/pre-commit"]).trim(),
-		);
+	function hookGates(dir) {
 		return (set) => {
-			try {
-				fs.accessSync(hook, fs.constants.X_OK);
-			} catch {
+			const { hook, executable } = readPreCommitHook(dir);
+			if (!executable) {
 				writeFd(
 					2,
 					`queue-lander: ${hook} is not executable, so no gate ran on this merge\n`,

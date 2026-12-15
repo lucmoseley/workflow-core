@@ -36,7 +36,7 @@ const {
 	sweepIsolated,
 } = require("./isolated-worktree.js");
 const { relativeUnder } = require("./is-under.mts");
-const { rangeHookIn, runRangeHook } = require("./range-hook.js");
+const { readPreCommitHook, runRangeHook } = require("./range-hook.js");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { short } = require("./lander-git.js");
@@ -501,7 +501,6 @@ const RANGE_REFUSED =
 	"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again";
 
 /**
- * #8106
  * @param {string} dir
  * @param {LandRun} run
  * @returns {boolean}
@@ -523,7 +522,7 @@ function runRange(dir, run) {
 	if (made.dir === null) {
 		ended("unbuilt");
 		throw new CheckoutError(
-			`the range run could not build its worktree (${made.error.trim()}), so ${RANGE_REFUSED}`,
+			`the range run refused: it could not build its worktree (${made.error.trim()}), so ${RANGE_REFUSED}`,
 		);
 	}
 	const rowFile = path.join(
@@ -531,7 +530,7 @@ function runRange(dir, run) {
 		`range-hook-row-${crypto.randomUUID()}.json`,
 	);
 	try {
-		const { hook, executable } = rangeHookIn(made.dir);
+		const { hook, executable } = readPreCommitHook(made.dir);
 		if (!executable) {
 			ended("no-hook");
 			writeFd(
@@ -556,7 +555,7 @@ function runRange(dir, run) {
 		if (r.error || r.status === null) {
 			ended("no-verdict");
 			throw new CheckoutError(
-				`the range run's hook ${hook} did not run to a verdict (${r.error?.message ?? `killed by ${r.signal}`}), so ${RANGE_REFUSED}`,
+				`the range run refused: its hook ${hook} did not run to a verdict (${r.error?.message ?? `killed by ${r.signal}`}), so ${RANGE_REFUSED}`,
 			);
 		}
 		if (r.status !== 0) {

@@ -7,7 +7,7 @@ const { execGit } = require("./git.js");
  * @param {string} dir
  * @returns {{ hook: string, executable: boolean }}
  */
-function rangeHookIn(dir) {
+function readPreCommitHook(dir) {
 	const hook = path.resolve(
 		dir,
 		execGit(["rev-parse", "--git-path", "hooks/pre-commit"], {
@@ -36,4 +36,4 @@ const runRangeHook = (hook, dir, env) =>
 		timeout: NO_TIMEOUT,
 	});
 
-module.exports = { rangeHookIn, runRangeHook };
+module.exports = { readPreCommitHook, runRangeHook };
