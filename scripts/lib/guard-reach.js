@@ -78,22 +78,21 @@ const ROOT_PATH_RE = new RegExp(
 	"g",
 );
 
-const QUOTED = String.raw`("[^"\n]*"|'[^'\n]*')`;
+const QUOTED_BODY = String.raw`(?:"[^"\n]*"|'[^'\n]*')`;
 
-const CONST = String.raw`\bconst\s+[A-Z][A-Z\d_]*`;
-
-const REL_CONST = String.raw`${CONST}_REL\s*=\s*`;
+const QUOTED = `(${QUOTED_BODY})`;
 
 // #7883
+const UPPER_CONST_DECL = String.raw`\bconst\s+[A-Z][A-Z\d_]*`;
+const REL_CONST = String.raw`${UPPER_CONST_DECL}_REL\s*=\s*`;
 const REL_CONST_RE = new RegExp(`${REL_CONST}${QUOTED}`, "g");
-
+const SLASHED = String.raw`[\w.-]+(?:\/[\w.-]+)+`;
 const PATH_CONST_RE = new RegExp(
-	String.raw`${CONST}\s*=\s*("[\w.-]+(?:\/[\w.-]+)+"|'[\w.-]+(?:\/[\w.-]+)+')`,
+	String.raw`${UPPER_CONST_DECL}\s*=\s*("${SLASHED}"|'${SLASHED}')`,
 	"g",
 );
-
 const REL_CONST_JOIN_RE = new RegExp(
-	String.raw`${REL_CONST}path(?:\.posix)?\.join\(\s*${QUOTED}`,
+	String.raw`${REL_CONST}path(?:\.posix)?\.join\(\s*(?<lead>${QUOTED_BODY})`,
 	"g",
 );
 
@@ -426,7 +425,8 @@ function parseLiteralJoins(callRe, base, text) {
 	/** @type {Set<string>} */
 	const out = new Set();
 	for (const m of text.matchAll(callRe)) {
-		const parts = m[1] === undefined ? [] : [m[1].slice(1, -1)];
+		const lead = m.groups?.lead;
+		const parts = lead === undefined ? [] : [lead.slice(1, -1)];
 		let end = m.index + m[0].length;
 		LITERAL_ARG_RE.lastIndex = end;
 		for (let a = LITERAL_ARG_RE.exec(text); a; a = LITERAL_ARG_RE.exec(text)) {
