@@ -1,8 +1,8 @@
 # Instruction-surface census, second edition — 15 October 2026
 
-Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory. Under #6440 at `e234279a9`: the defects section's timing and near-cap groups. Under #6328 at `116710c56`: Table B and the headline guard tallies.
+Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory. Under #6440 at `e234279a9`: the defects section's timing and near-cap groups. Under #6328 at `116710c56`: Table B and the headline guard tallies. Under #7885 at `9df0a663c`: Table A's listing.
 
-**Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`), and its real output was read. Table B's second column names the batch or ticket that first measured each guard; its timing and self-sufficiency read as that guard's row in the anchors' `guards` does (#6328). Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
+**Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`; #7885's mark-ruling-owed row at `9df0a663c`), and its real output was read. Table B's second column names the batch or ticket that first measured each guard; its timing and self-sufficiency read as that guard's row in the anchors' `guards` does (#6328). Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
 
 **What a verdict means.** *Timing*: does it print while the session is about to make the mistake, not after. *Self-sufficient*: could a session that never read `CLAUDE.md` act correctly on the printed text alone.
 
@@ -13,7 +13,7 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 | Always-loaded pool (3 files) | **18,982 B** (at `a6d66be90`, #2263; `docs/working-contract.md` at `276354bc0`, #6282) | every turn | **54 rules** |
 | Skill descriptions (41 directories, at `bba80f019`) | **3,633 B** | every session | trigger text only |
 | Skill bodies (41 directories, at `bba80f019`) | **337,986 B** | on trigger | — |
-| Hook entries (the self-plugin's and `.claude/settings.json`'s, at `2d5c826e9`, #6262) | **68** across 10 events | per matching event | Table A |
+| Hook entries (the self-plugin's and `.claude/settings.json`'s, at `9df0a663c`, #7885) | **68** across 11 events | per matching event | Table A |
 | Hook-wired guards carrying rule text, plus `check-roadmap-valid.js` and `check-weakens-line.js` | **73** measured | per triggering call | Table B |
 
 - **41 of 54 pool rules (76%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 7/12, `core-voice.md` 17/22. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **34 (63%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
@@ -151,7 +151,7 @@ Re-read under #2263 at `a6d66be90` (5,979 B): the same 22 rules on the same line
 
 # Part 2 — hook entries and guard scripts
 
-Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s `ownHooks` reads them (`self-plugin/hooks/hooks.json`, then `.claude/settings.json`'s canary), re-listed at `2d5c826e9` (#6262), a row kept from `11cb1fa3d` (#2932) keeping its text, with each script's own account of itself (its `IMPLICIT:` line, else its header's first sentence); a row marked `measured (#2263)`, `measured (#2586)` or `measured (#6262)` gives instead what the entry printed and when, as batch H or I fed it, or #6262 fed a startup SessionStart payload to the script itself at `2d5c826e9`, `CLAUDE_ENV_FILE` set for `export-compile-cache.sh`. The two `run-pinned-guards.js` rows run every PreToolUse and PostToolUse core through `guard-dispatch.js` from the pinned guard code (#4227); Table B's rows measure those cores, each under the entry name of the tree it was measured at. A `measured` row's text, and each measurement block below and each defect above, keeps the script name and wording of the tree it was measured at, so a guard since ported to Node is named `.sh` there. A row marked *Table B*, or with the ticket of its `guards` row in `scripts/instruction-surface-anchors.json`, was measured behaviourally; the rest are recorders, formatters and session-start reporters that carry no rule text, measured only where Batch E or F names them. Table B gives each measured guard's verdicts in brief, with its prior verdict from the first edition where it had one; the measurement blocks below hold the payload, the bytes printed, the full verdicts and the limbs left untried.
+Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s `ownHooks` reads them (`self-plugin/hooks/hooks.json`, then `.claude/settings.json`'s canary), re-listed at `2d5c826e9` (#6262) and at `9df0a663c` (#7885), a row kept from `11cb1fa3d` (#2932) keeping its text, with each script's own account of itself (its `IMPLICIT:` line, else its header's first sentence); a row marked `measured (#2263)`, `measured (#2586)`, `measured (#6262)` or `measured (#7885)` gives instead what the entry printed and when, as batch H or I fed it, or #6262 fed a startup SessionStart payload to the script itself at `2d5c826e9`, or #7885 fed a UserPromptSubmit payload through the entry's hook command at `9df0a663c`, `CLAUDE_ENV_FILE` set for `export-compile-cache.sh`. The two `run-pinned-guards.js` rows run every PreToolUse and PostToolUse core through `guard-dispatch.js` from the pinned guard code (#4227); Table B's rows measure those cores, each under the entry name of the tree it was measured at. A `measured` row's text, and each measurement block below and each defect above, keeps the script name and wording of the tree it was measured at, so a guard since ported to Node is named `.sh` there. A row marked *Table B*, or with the ticket of its `guards` row in `scripts/instruction-surface-anchors.json`, was measured behaviourally; a row marked `not yet: #N` prints rule text that ticket is to measure; the rest are recorders, formatters and session-start reporters that carry no rule text, measured only where Batch E or F names them. Table B gives each measured guard's verdicts in brief, with its prior verdict from the first edition where it had one; the measurement blocks below hold the payload, the bytes printed, the full verdicts and the limbs left untried.
 
 ## Table A — hook entries (68)
 
@@ -162,65 +162,70 @@ Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s
 |1|`Bash\|Write\|Edit\|NotebookEdit\|Skill\|Read\|Glob\|ListAgents\|Agent\|Task`|—|`run-pinned-guards.js`|Table B (its cores)|on every call the guard entry's registrations match, runs scripts/guard-dispatch.js from the pinned guard code, and refuses the call with exit 2 where that code is missing or throws. Its cores are Table B's `scripts/lib/` rows; the code it runs lags `origin/main` until the lander or `scripts/adopt-guard-code.js` adopts a new tip (#4227).|
 |2|`*`|—|`self-plugin-canary.sh`|Table B|measured (#2586): on every tool call of a session with no self-plugin marker, exits 2 with the refusal on stderr, naming the founder's `! claude plugin marketplace add '<main checkout>/self-plugin' --scope user` and the restart (622 B; 767 B with a could-not-check line where the input carries no session id); silent once the marker exists.|
 
-### PostToolUse (8)
+### PostToolUse (5)
 
 | # | Matcher | `if` | Script | Measured | What it does (its own header) |
 |---|---|---|---|---|---|
-|3|`Bash\|Read\|Write\|Edit\|NotebookEdit\|WebFetch\|WebSearch`|—|`run-pinned-guards.js`|Table B (its cores)|on every call the guard entry's registrations match, runs scripts/guard-dispatch.js from the pinned guard code, and refuses the call with exit 2 where that code is missing or throws. Its cores are Table B's `scripts/lib/` rows; the code it runs lags `origin/main` until the lander or `scripts/adopt-guard-code.js` adopts a new tip (#4227).|
-|4|`Bash`|`Bash(gh *)`|`place-new-issue.sh`|—|after a `gh issue create`, injects an ask to place the new issue under a parent and label it — once per prompt for placement, every issue for labels; it applies neither itself.|
-|5|`Bash`|`Bash(gh *)`|`record-issue-claim.js`|—|after a `gh issue edit <n> --add-assignee @me`, records that issue claim in the session arbiter without the session asking.|
-|6|`Bash`|`Bash(gh *)`|`release-issue-claim.js`|—|after a `gh issue close <n>`, drops this session's arbiter claim on that issue.|
-|7|`Bash`|`Bash(gh *)`|`record-acts.js`|—|after a `gh issue close`, a round-opening `gh issue comment`, a `takes:` label added by `gh issue edit` or a blocked-by edge added, appends one line per act to the session's acts…|
-|8|`Bash`|`Bash(git *)`|`record-divergence.js`|—|appends one row per refused `git pull` and per rejected `git push` to a per-repo log under the Claude config directory. Records only; it reaches no verdict and refuses nothing.|
-|9|`Bash`|`Bash(*push*)`|`start-lander-on-push.js`|—|measured (#2586): prints nothing. After a Bash call pushing to `landing` with the `landing` module on, starts `start-lander.js` detached, its output to `.claude/tmp/markers/.lander.log`; a push elsewhere, a `--dry-run`, an `echo`ed push and the module off start nothing.|
-|10|`Bash`|—|`guard-lost-verdict.js`|Table B|after a suite run whose output shows no pass/fail line, hands the session that run's verdict lines and TEST LOG path.|
+|3|`mcp__claude-in-chrome__.*`|—|`guard-chrome-tabs.mts`|not yet: #8008|after any Claude in Chrome tool call outside print mode, writes the session's `.chrome-tools-used-` marker, the Stop entry's trigger; prints nothing.|
+|4|`Bash\|Read\|Write\|Edit\|NotebookEdit\|WebFetch\|WebSearch`|—|`run-pinned-guards.js`|Table B (its cores)|on every call the guard entry's registrations match, runs scripts/guard-dispatch.js from the pinned guard code, and refuses the call with exit 2 where that code is missing or throws. Its cores are Table B's `scripts/lib/` rows; the code it runs lags `origin/main` until the lander or `scripts/adopt-guard-code.js` adopts a new tip (#4227).|
+|5|`Bash`|`Bash(git *)`|`record-divergence.js`|—|appends one row per refused `git pull` and per rejected `git push` to a per-repo log under the Claude config directory. Records only; it reaches no verdict and refuses nothing.|
+|6|`Bash`|`Bash(*push*)`|`start-lander-on-push.js`|—|measured (#2586): prints nothing. After a Bash call pushing to `landing` with the `landing` module on, starts `start-lander.js` detached, its output to `.claude/tmp/markers/.lander.log`; a push elsewhere, a `--dry-run`, an `echo`ed push and the module off start nothing.|
+|7|`Bash`|—|`guard-lost-verdict.js`|Table B|after a suite run whose output shows no pass/fail line, hands the session that run's verdict lines and TEST LOG path.|
 
 ### PostToolUseFailure (3)
 
 | # | Matcher | `if` | Script | Measured | What it does (its own header) |
 |---|---|---|---|---|---|
-|11|`Bash`|—|`guard-lost-verdict.js`|Table B|after a suite run whose output shows no pass/fail line, hands the session that run's verdict lines and TEST LOG path.|
-|12|`Bash`|`Bash(git *)`|`record-divergence.js`|—|appends one row per refused `git pull` and per rejected `git push` to a per-repo log under the Claude config directory. Records only; it reaches no verdict and refuses nothing.|
-|13|`Bash`|—|`guard-failed-call-rules.js`|Table B|measured (#2263): after a Bash call failing `Exit code 137` or `143`, not interrupted, hands over `rule:silent-kill` (635 B), on every hit; silent on any other exit or an interrupt.|
+|8|`Bash`|—|`guard-lost-verdict.js`|Table B|after a suite run whose output shows no pass/fail line, hands the session that run's verdict lines and TEST LOG path.|
+|9|`Bash`|`Bash(git *)`|`record-divergence.js`|—|appends one row per refused `git pull` and per rejected `git push` to a per-repo log under the Claude config directory. Records only; it reaches no verdict and refuses nothing.|
+|10|`Bash`|—|`guard-failed-call-rules.js`|Table B|measured (#2263): after a Bash call failing `Exit code 137` or `143`, not interrupted, hands over `rule:silent-kill` (635 B), on every hit; silent on any other exit or an interrupt.|
 
 ### PostToolBatch (1)
 
 | # | Matcher | `if` | Script | Measured | What it does (its own header) |
 |---|---|---|---|---|---|
-|14|`*`|—|`guard-failed-call-rules.js`|Table B|measured (#2263): after a batch whose `Skill` call the harness refused for `disable-model-invocation`, hands over `rule:skill-refused` (419 B), on every hit; silent otherwise.|
+|11|`*`|—|`guard-failed-call-rules.js`|Table B|measured (#2263): after a batch whose `Skill` call the harness refused for `disable-model-invocation`, hands over `rule:skill-refused` (419 B), on every hit; silent otherwise.|
 
-### UserPromptSubmit (5)
-
-| # | Matcher | `if` | Script | Measured | What it does (its own header) |
-|---|---|---|---|---|---|
-|15|`*`|—|`name-issue-session.sh`|—|renames the session (a registry write) after the issue(s) it was opened on, or /pick-next's start time, at UserPromptSubmit and SessionStart, and announces the name in a…|
-|16|`*`|—|`inject-tracker-docs.js`|Table B|pastes the tracker overrides and the priced-options shape (a pointer to it where Core voice loads, #2039), and hands each of the seven tracker commands its own residue index of…|
-|17|`*`|—|`inject-founder-wording.js`|Table B|injects the four recurrence checks and this host's tracker corpus into a session whose prompt names a fault coming back, or starts with `/diagnosing-bugs`, at UserPromptSubmit, and…|
-|18|`*`|—|`unpark-on-prompt.js`|—|measured (#2263): prints nothing. At a prompt in a session whose `.parked-` marker lists an issue, removes that issue's `parked` label and drops it from the marker.|
-|19|`*`|—|`mark-presence.js`|—|measured (#2263): prints nothing. At a typed prompt, writes the time to `~/.claude/.founder-presence`; an `<agent-message` prompt or a print-mode run writes nothing.|
-
-### Stop (18)
+### UserPromptSubmit (6)
 
 | # | Matcher | `if` | Script | Measured | What it does (its own header) |
 |---|---|---|---|---|---|
-|20|`*`|—|`concision-backstop.sh` `stop`|Table B|records the session's base sha at SessionStart, and at Stop blocks the turn ending once per unmet signal — demanding the concision pass over prose added, or code-review over code…|
-|21|`*`|—|`guard-priced-options.js`|Table B|reads the session's ending message at every Stop and blocks the turn where a question to the founder is not in the lettered priced form, naming the fault to the founder and sending…|
-|22|`*`|—|`guard-inventory.js`|Table B|reads the session's ending message at every Stop and blocks the turn where a background job's `result:` or `needs input:` carries no `waits on you:` inventory, or where any…|
-|23|`*`|—|`guard-jev-advisory.js`|Table B|appends one JSONL line per turn under `.claude/tmp/markers/`, carrying the outgoing text itself on a `flagged` line and on no other (#285), and on a turn that passes every gate…|
-|24|`*`|—|`guard-selection-sum.js`|Table B|reads the session's ending message at every Stop and blocks a selection session that dispatches work without stating the frontier arithmetic — its three terms including the count…|
-|25|`*`|—|`guard-uncommitted-work.js`|Table B|reads git state at Stop and refuses the turn while this session's own tracked edits sit uncommitted in the shared tree — unless the turn is the `waiting:` hand-off…|
-|26|`*`|—|`guard-session-ceiling.js`|Table B|reads this session's own transcript at every Stop and, once a band other than the tripwire has been crossed, the turn's status marker; once a band is crossed, reads the…|
-|27|`*`|—|`guard-lost-deny.js`|Table B|reads this session's own transcript at every Stop and refuses one turn where a deny-capable PreToolUse guard was cancelled or exited non-zero, and the call went ahead, since the…|
-|28|`*`|—|`guard-automode-refusal.js`|Table B|reads this session's own transcript at every Stop and refuses one turn carrying an auto-mode refusal it has not yet shown the rule for.|
-|29|`*`|—|`guard-unpushed-commits.js`|Table B|reads this session's commit ledger and git at every Stop, and blocks one turn when a commit it made is on HEAD but not on the pushed ref and has not been warned about before.|
-|30|`*`|—|`guard-typecheck-owed.js`|Table B|reads the queue exit log at every Stop, and blocks the turn when this session has a held try and no own run after it, or an unheard RED record, which it deletes.|
-|31|`*`|—|`guard-exhausted-map.js`|Table B|at every Stop of a session holding an issue claim, reads each claimed issue from GitHub and refuses the turn where one is an exhausted map.|
-|32|`*`|—|`guard-held-ticket.js`|Table B|at every Stop of a session holding an issue claim and ending on `result:` or no marker, reads each claimed issue from GitHub and refuses the turn where one is an unfinished build unit.|
-|33|`*`|—|`guard-paste-self-match.js`|Table B|scans every outgoing message for `!` code with a pgrep or pkill in it, and runs one bash per such block.|
-|34|`*`|—|`guard-session-id-prose.js`|Table B|scans every outgoing message, and reads the sessions registry where one holds a UUID or an 8-hex word.|
-|35|`*`|—|`park-on-round.js`|—|measured (#2263): prints nothing. At a background job's passing `needs input:` Stop whose round sits on an issue this session claims, labels that issue `parked` and records it in the `.parked-` marker; a `result:` ending or an interactive session parks nothing.|
-|36|`*`|—|`refill-wake.sh`|—|measured (#2586): prints nothing. Where the refill loop's pidfile exists and the ending session is an unfinished launch's, matched on its session id or its job id, appends `<ms> <session id>` to `.refill-loop-wake`; background work in flight wakes nothing unless the last line opens `result:` or `needs input:`.|
-|37|`*`|—|`practice-guard.sh` `stop`|`guards` row (#5418)|on the turn ending a session that wrote a tracked file with no **Practice:** line that holds up, refuses the turn, naming the practice gate.|
+|12|`*`|—|`name-issue-session.sh`|—|renames the session (a registry write) after the issue(s) it was opened on, or /pick-next's start time, at UserPromptSubmit and SessionStart, and announces the name in a…|
+|13|`*`|—|`inject-tracker-docs.js`|Table B|pastes the tracker overrides and the priced-options shape (a pointer to it where Core voice loads, #2039), and hands each of the seven tracker commands its own residue index of…|
+|14|`*`|—|`inject-founder-wording.js`|Table B|injects the four recurrence checks and this host's tracker corpus into a session whose prompt names a fault coming back, or starts with `/diagnosing-bugs`, at UserPromptSubmit, and…|
+|15|`*`|—|`unpark-on-prompt.js`|—|measured (#2263): prints nothing. At a prompt in a session whose `.parked-` marker lists an issue, removes that issue's `parked` label and drops it from the marker.|
+|16|`*`|—|`mark-ruling-owed.mts`|—|measured (#7885): prints nothing. At a prompt the founder typed, where the reply before it opened a `❓ **Qn**` round, or pointed at one still owed, records that ruling debt in the session's `.ruling-owed-` marker; a machine-written prompt records nothing.|
+|17|`*`|—|`mark-presence.js`|—|measured (#2263): prints nothing. At a typed prompt, writes the time to `~/.claude/.founder-presence`; an `<agent-message` prompt or a print-mode run writes nothing.|
+
+### Stop (19)
+
+| # | Matcher | `if` | Script | Measured | What it does (its own header) |
+|---|---|---|---|---|---|
+|18|`*`|—|`concision-backstop.sh` `stop`|Table B|records the session's base sha at SessionStart, and at Stop blocks the turn ending once per unmet signal — demanding the concision pass over prose added, or code-review over code…|
+|19|`*`|—|`guard-priced-options.js`|Table B|reads the session's ending message at every Stop and blocks the turn where a question to the founder is not in the lettered priced form, naming the fault to the founder and sending…|
+|20|`*`|—|`guard-inventory.js`|Table B|reads the session's ending message at every Stop and blocks the turn where a background job's `result:` or `needs input:` carries no `waits on you:` inventory, or where any…|
+|21|`*`|—|`guard-jev-advisory.js`|Table B|appends one JSONL line per turn under `.claude/tmp/markers/`, carrying the outgoing text itself on a `flagged` line and on no other (#285), and on a turn that passes every gate…|
+|22|`*`|—|`guard-selection-sum.js`|Table B|reads the session's ending message at every Stop and blocks a selection session that dispatches work without stating the frontier arithmetic — its three terms including the count…|
+|23|`*`|—|`guard-uncommitted-work.js`|Table B|reads git state at Stop and refuses the turn while this session's own tracked edits sit uncommitted in the shared tree — unless the turn is the `waiting:` hand-off…|
+|24|`*`|—|`guard-session-ceiling.js`|Table B|reads this session's own transcript at every Stop and, once a band other than the tripwire has been crossed, the turn's status marker; once a band is crossed, reads the…|
+|25|`*`|—|`guard-lost-deny.js`|Table B|reads this session's own transcript at every Stop and refuses one turn where a deny-capable PreToolUse guard was cancelled or exited non-zero, and the call went ahead, since the…|
+|26|`*`|—|`guard-automode-refusal.js`|Table B|reads this session's own transcript at every Stop and refuses one turn carrying an auto-mode refusal it has not yet shown the rule for.|
+|27|`*`|—|`guard-unpushed-commits.js`|Table B|reads this session's commit ledger and git at every Stop, and blocks one turn when a commit it made is on HEAD but not on the pushed ref and has not been warned about before.|
+|28|`*`|—|`guard-typecheck-owed.js`|Table B|reads the queue exit log at every Stop, and blocks the turn when this session has a held try and no own run after it, or an unheard RED record, which it deletes.|
+|29|`*`|—|`guard-exhausted-map.js`|Table B|at every Stop of a session holding an issue claim, reads each claimed issue from GitHub and refuses the turn where one is an exhausted map.|
+|30|`*`|—|`guard-held-ticket.js`|Table B|at every Stop of a session holding an issue claim and ending on `result:` or no marker, reads each claimed issue from GitHub and refuses the turn where one is an unfinished build unit.|
+|31|`*`|—|`guard-paste-self-match.js`|Table B|scans every outgoing message for `!` code with a pgrep or pkill in it, and runs one bash per such block.|
+|32|`*`|—|`guard-session-id-prose.js`|Table B|scans every outgoing message, and reads the sessions registry where one holds a UUID or an 8-hex word.|
+|33|`*`|—|`guard-chrome-tabs.mts`|not yet: #8008|at a Stop of a session the PostToolUse entry marked, reads its transcript's open Chrome tabs and, where its reply leaves one unnamed by URL, refuses the turn, up to three turns a session, telling it to close each tab of its own group with `tabs_close_mcp` or name the one left for the founder.|
+|34|`*`|—|`park-on-round.js`|—|measured (#2263): prints nothing. At a background job's passing `needs input:` Stop whose round sits on an issue this session claims, labels that issue `parked` and records it in the `.parked-` marker; a `result:` ending or an interactive session parks nothing.|
+|35|`*`|—|`refill-wake.sh`|—|measured (#2586): prints nothing. Where the refill loop's pidfile exists and the ending session is an unfinished launch's, matched on its session id or its job id, appends `<ms> <session id>` to `.refill-loop-wake`; background work in flight wakes nothing unless the last line opens `result:` or `needs input:`.|
+|36|`*`|—|`practice-guard.sh` `stop`|`guards` row (#5418)|on the turn ending a session that wrote a tracked file with no **Practice:** line that holds up, refuses the turn, naming the practice gate.|
+
+### SubagentStart (1)
+
+| # | Matcher | `if` | Script | Measured | What it does (its own header) |
+|---|---|---|---|---|---|
+|37|`*`|—|`inject-isolation-shape.mts`|not yet: #8008|at the start of a worktree-isolated subagent, injects the Bash shape the harness runs there: one plain command per call, no `cd … &&`, files made with Edit or Write, no loop or chain naming git.|
 
 ### SubagentStop (1)
 
