@@ -3765,21 +3765,15 @@ function movedByMergeItself(sha, moved) {
 	if (listed.error) throw new Error(listed.error);
 	const parents = listed.stdout.trim().split(" ").slice(1);
 	if (parents.length < 2) return moved;
-	/** @type {Set<string> | null} */
-	let changedFromEvery = null;
-	for (const p of parents) {
+	const changed = parents.map((p) => {
 		const diff = gitStdout(["diff", "--name-only", "-z", p, sha]);
 		if (diff.error) throw new Error(diff.error);
-		const here = new Set(diff.stdout.split("\0").filter(Boolean));
-		changedFromEvery =
-			changedFromEvery === null
-				? here
-				: new Set([...changedFromEvery].filter((f) => here.has(f)));
-	}
+		return new Set(diff.stdout.split("\0").filter(Boolean));
+	});
 	// #6784
-	const made = changedFromEvery ?? new Set();
+	const fromEvery = (/** @type {string} */ f) => changed.every((c) => c.has(f));
 	return moved.flatMap((m) => {
-		const via = m.via.filter((f) => made.has(f));
+		const via = m.via.filter(fromEvery);
 		return via.length === 0 ? [] : [{ w: m.w, via }];
 	});
 }
