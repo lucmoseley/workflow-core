@@ -3,6 +3,8 @@
 
 import { now } from "./lib/clock.js";
 import { appendSignatureLine } from "./lib/fault-signature.js";
+import { buildPromotionVet } from "./lib/file-issue-core.js";
+import { buildHostPorts } from "./lib/file-issue-host.js";
 import { readSubsystemMap } from "./lib/findings-log.mts";
 import { runFindingsLog } from "./lib/findings-log-cli.mts";
 import { hostFindingsStore } from "./lib/findings-log-store.mts";
@@ -19,6 +21,7 @@ const { code, stdout, stderr } = runFindingsLog(process.argv.slice(2), {
 	gh,
 	repo,
 	now: () => now(),
+	vet: buildPromotionVet(buildHostPorts(), repo),
 	tracked: () => readTrackedFiles(),
 	subsystems: readSubsystemMap,
 	session: fromEnv(),

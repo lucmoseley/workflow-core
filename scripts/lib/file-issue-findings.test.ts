@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { NEW } from "./file-issue-gh-fake.ts";
-import { fileIssueKit } from "./file-issue-testkit.ts";
+import { fileIssueKit, TRACKER } from "./file-issue-testkit.ts";
 import {
 	type CloseReason,
 	closeEventsOf,
@@ -344,6 +344,74 @@ describe("instance promotion", () => {
 			"Due: promoted `scripts/lib/shell-parse.js read-cwd defect`",
 		);
 		expect(r.stdout).toContain("findings-log.mts digest makes it");
+	});
+});
+
+describe("a promotion in two phases, checked as a filing (#8146)", () => {
+	const Key = "scripts/lib/shell-parse.js read-cwd defect";
+	const intent = (minutesAgo: number) =>
+		findings.store.transact(NOW, (_events, append) =>
+			append({
+				type: "promoting",
+				on: "fingerprint",
+				fingerprint: Key,
+				token: "t-1",
+				time: new Date(NOW - minutesAgo * 60_000).toISOString(),
+			}),
+		);
+
+	it("files no second ticket while another session's promotion is in flight", () => {
+		log(DROPS);
+		log(DROPS);
+		intent(1);
+		const r = log(DROPS);
+		expect(r.stdout).toContain("Another session is promoting");
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("takes over an intent left past its 30 minutes", () => {
+		log(DROPS);
+		log(DROPS);
+		intent(31);
+		expect(log(DROPS).stdout).toContain(`Promoted: #${NEW}`);
+	});
+
+	it("records the create as promoted under its intent's token", () => {
+		for (let i = 0; i < 3; i++) log(DROPS);
+		const [claimed] = findings.events.filter((e) => e.type === "promoting");
+		const [made] = findings.events.filter((e) => e.type === "promoted");
+		expect(claimed && "token" in claimed && claimed.token).toBeTruthy();
+		expect(made && "token" in made && made.token).toBe(
+			claimed && "token" in claimed && claimed.token,
+		);
+	});
+
+	it("logs nothing where the sighting that makes the ticket carries a label the tracker lacks", () => {
+		log(DROPS);
+		log(DROPS);
+		const r = kit.core(finding(DROPS, { extra: ["--label", "kind:nope"] }), {
+			stdin: "The cwd is lost.\n",
+			ports: { now: () => NOW },
+		});
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("meets a filed ticket's checks first");
+		expect(r.stderr).toContain("kind:nope is not a label");
+		expect(findings.events.filter((e) => e.type === "sighting")).toHaveLength(
+			2,
+		);
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("lists open issues with a similar title in the promoted body", () => {
+		kit.serveIssues(TRACKER);
+		const title = "Generate the sitemap and robots file";
+		for (let i = 0; i < 3; i++) log(DROPS, { title });
+		expect(readBodySeen()).toContain(
+			"## Similar open issues\n\nOpen titles near this one",
+		);
+		expect(readBodySeen()).toContain(
+			"- #1 — Generate the sitemap and robots file",
+		);
 	});
 });
 

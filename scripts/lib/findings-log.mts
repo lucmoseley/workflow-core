@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -43,6 +44,8 @@ const CLUSTER_AT = 5;
 const NEAR_CLUSTER_AT = 3;
 const DAY_MS = 86_400_000;
 const WINDOW_MS = WINDOW_DAYS * DAY_MS;
+// guess, #8146: outlives a promotion's vet and create, each gh call bounded at 5 min
+const INTENT_TTL_MS = 30 * 60_000;
 // guess, #8129: the digest's top list fits one screen
 const DIGEST_TOP = 10;
 
@@ -305,7 +308,21 @@ type Promotion =
 	| { kind: "regression"; fingerprint: string; regressionOf: number }
 	| { kind: "cluster"; subsystem: string; fingerprints: string[] };
 
-type Promoted = { type: "promoted"; ticket: number; time: string } & Promotion;
+type Promoted = {
+	type: "promoted";
+	ticket: number;
+	token?: string;
+	time: string;
+} & Promotion;
+
+type Promoting = { type: "promoting"; token: string; time: string } & Key;
+
+interface Abandoned {
+	type: "abandoned";
+	token: string;
+	why: string;
+	time: string;
+}
 
 export const PROMOTION_KINDS: readonly Promotion["kind"][] = [
 	"instance",
@@ -348,7 +365,13 @@ interface Digested {
 	time: string;
 }
 
-export type LogEvent = Sighting | Promoted | Closed | Digested;
+export type LogEvent =
+	| Sighting
+	| Promoted
+	| Promoting
+	| Abandoned
+	| Closed
+	| Digested;
 
 const isSighting = (e: LogEvent): e is Sighting =>
 	e.type === "sighting" || e.type === "adopted";
@@ -395,6 +418,23 @@ function openTicketOf(events: LogEvent[], key: Key): number | null {
 	return open?.ticket ?? null;
 }
 
+function inFlight(events: LogEvent[], key: Key, now: number): boolean {
+	const resolved = new Set(
+		events.flatMap((e) =>
+			(e.type === "promoted" || e.type === "abandoned") && e.token
+				? [e.token]
+				: [],
+		),
+	);
+	return events.some(
+		(e) =>
+			e.type === "promoting" &&
+			sameKey(e, key) &&
+			!resolved.has(e.token) &&
+			now - at(e) < INTENT_TTL_MS,
+	);
+}
+
 const lastCloseOf = (events: LogEvent[], key: Key) =>
 	lastOf(events, (e): e is Closed => e.type === "closed" && sameKey(e, key));
 
@@ -425,7 +465,7 @@ function regressionDue(events: LogEvent[], fingerprint: string): number | null {
 	return countedSightings(events, fingerprint).length > 0 ? close.ticket : null;
 }
 
-function clusterOf(events: LogEvent[], subsystem: string) {
+function clusterOf(events: LogEvent[], subsystem: string, now: number) {
 	const classClose = lastCloseOf(events, classKey(subsystem));
 	const from = classClose ? at(classClose) : Number.NEGATIVE_INFINITY;
 	const byPrint = new Map<string, Sighting[]>();
@@ -436,6 +476,7 @@ function clusterOf(events: LogEvent[], subsystem: string) {
 			kindOf(e.fingerprint) !== "parser-corner" &&
 			at(e) > from &&
 			openTicketOf(events, printKey(e.fingerprint)) === null &&
+			!inFlight(events, printKey(e.fingerprint), now) &&
 			countedSightings(events, e.fingerprint).includes(e)
 		)
 			byPrint.set(e.fingerprint, [...(byPrint.get(e.fingerprint) ?? []), e]);
@@ -444,6 +485,7 @@ function clusterOf(events: LogEvent[], subsystem: string) {
 
 type Action =
 	| { kind: "none" }
+	| { kind: "pending" }
 	| { kind: "comment"; ticket: number; on: "fingerprint" | "subsystem" }
 	| { kind: "promote"; fingerprint: string; sightings: Sighting[] }
 	| {
@@ -472,25 +514,39 @@ function promotionFor(events: LogEvent[], fingerprint: string): Action {
 	return { kind: "none" };
 }
 
-function clusterFor(events: LogEvent[], subsystem: string): Action {
-	if (openTicketOf(events, classKey(subsystem)) !== null)
+function clusterFor(
+	events: LogEvent[],
+	subsystem: string,
+	now: number,
+): Action {
+	if (
+		openTicketOf(events, classKey(subsystem)) !== null ||
+		inFlight(events, classKey(subsystem), now)
+	)
 		return { kind: "none" };
-	const prints = clusterOf(events, subsystem);
+	const prints = clusterOf(events, subsystem, now);
 	return prints.size >= CLUSTER_AT
 		? { kind: "cluster", subsystem, prints }
 		: { kind: "none" };
 }
 
-function actionFor(events: LogEvent[], s: Sighting): Action {
+function actionFor(events: LogEvent[], s: Sighting, now: number): Action {
 	const own = openTicketOf(events, printKey(s.fingerprint));
 	if (own !== null) return { kind: "comment", ticket: own, on: "fingerprint" };
 	const cls = openTicketOf(events, classKey(s.subsystem));
 	if (cls !== null) return { kind: "comment", ticket: cls, on: "subsystem" };
+	if (
+		inFlight(events, printKey(s.fingerprint), now) ||
+		inFlight(events, classKey(s.subsystem), now)
+	)
+		return { kind: "pending" };
 	const instance = promotionFor(events, s.fingerprint);
-	return instance.kind === "none" ? clusterFor(events, s.subsystem) : instance;
+	return instance.kind === "none"
+		? clusterFor(events, s.subsystem, now)
+		: instance;
 }
 
-function missingPromotions(events: LogEvent[]): Action[] {
+function missingPromotions(events: LogEvent[], now: number): Action[] {
 	const prints = new Set<string>();
 	const subsystems = new Set<string>();
 	for (const e of events)
@@ -499,20 +555,23 @@ function missingPromotions(events: LogEvent[]): Action[] {
 			subsystems.add(e.subsystem);
 		}
 	const out: Action[] = [];
-	const classOpen = (s: string) => openTicketOf(events, classKey(s)) !== null;
+	const classOpen = (s: string) =>
+		openTicketOf(events, classKey(s)) !== null ||
+		inFlight(events, classKey(s), now);
 	const subsystemOfPrint = (f: string) =>
 		events.find((e): e is Sighting => isSighting(e) && e.fingerprint === f)
 			?.subsystem ?? "";
 	for (const f of prints)
 		if (
 			openTicketOf(events, printKey(f)) === null &&
+			!inFlight(events, printKey(f), now) &&
 			!classOpen(subsystemOfPrint(f))
 		) {
 			const a = promotionFor(events, f);
 			if (a.kind !== "none") out.push(a);
 		}
 	for (const s of subsystems) {
-		const a = clusterFor(events, s);
+		const a = clusterFor(events, s, now);
 		if (a.kind !== "none") out.push(a);
 	}
 	return out;
@@ -533,13 +592,14 @@ const promotedLabels = (labels: string[]) => [
 const standalone = (why: string) =>
 	buildStandaloneLine(`${why}; its sightings came from several tickets`);
 
-interface Draft {
+export interface Draft {
 	title: string;
 	body: string;
 	labels: string[];
 	event: Promotion;
 	what: string;
 	declared: unknown;
+	author: Sighting | null;
 }
 
 type Declared = Parameters<typeof buildSignatureLine>[0]["declared"];
@@ -571,6 +631,7 @@ function draftFor(action: Action): Draft | null {
 				event: { kind: "instance", fingerprint: action.fingerprint },
 				what: `promoted \`${action.fingerprint}\` on sighting ${action.sightings.length}`,
 				declared: third.declared,
+				author: third,
 			};
 		}
 		case "regress": {
@@ -605,6 +666,7 @@ function draftFor(action: Action): Draft | null {
 				},
 				what: `regression of #${action.closed} promoted for \`${action.fingerprint}\``,
 				declared: last.declared,
+				author: last,
 			};
 		}
 		case "cluster": {
@@ -640,9 +702,11 @@ function draftFor(action: Action): Draft | null {
 				},
 				what: `class ticket for \`${action.subsystem}\` (${prints.length} fingerprints)`,
 				declared: null,
+				author: null,
 			};
 		}
 		case "comment":
+		case "pending":
 		case "none":
 			return null;
 	}
@@ -671,6 +735,12 @@ export interface LogPorts {
 	repo: string;
 	now: () => number;
 	appendSignature: (line: Record<string, unknown>) => void;
+	vet: (d: Draft) => Vetted;
+}
+
+interface Vetted {
+	refusal: string | null;
+	addendum: string;
 }
 
 function postComment(ports: LogPorts, ticket: number, s: Sighting, on: string) {
@@ -693,37 +763,88 @@ function postComment(ports: LogPorts, ticket: number, s: Sighting, on: string) {
 	}
 }
 
-function promoteUnderLock(
-	ports: LogPorts,
+interface Claim {
+	draft: Draft;
+	token: string;
+}
+
+const actionKey = (a: Action): Key =>
+	a.kind === "cluster"
+		? classKey(a.subsystem)
+		: printKey("fingerprint" in a ? a.fingerprint : "");
+
+const promotionKey = (p: Promotion): Key =>
+	p.kind === "cluster" ? classKey(p.subsystem) : printKey(p.fingerprint);
+
+function claimPromotion(
 	action: Action,
 	append: (e: LogEvent) => void,
-): { said: string; made: boolean } {
+	time: string,
+): Claim | null {
 	const draft = draftFor(action);
-	if (draft === null) return { said: "", made: false };
+	if (draft === null) return null;
+	const token = randomUUID();
+	append({ type: "promoting", ...promotionKey(draft.event), token, time });
+	return { draft, token };
+}
+
+const DIGEST = `node ${scriptPath("findings-log.mts")} digest`;
+
+interface Made {
+	said: string;
+	made: boolean;
+	refused: boolean;
+}
+
+function promoteClaimed(ports: LogPorts, { draft, token }: Claim): Made {
+	const resolve = (e: Promoted | Abandoned) =>
+		ports.store.transact(ports.now(), (_events, append) => append(e));
+	const abandon = (why: string, said: string, refused: boolean): Made => {
+		resolve({
+			type: "abandoned",
+			token,
+			why,
+			time: new Date(ports.now()).toISOString(),
+		});
+		return { said, made: false, refused };
+	};
+	let vetted: Vetted;
+	try {
+		vetted = ports.vet(draft);
+	} catch (e) {
+		vetted = { refusal: parseErrLine(e), addendum: "" };
+	}
+	if (vetted.refusal !== null)
+		return abandon(
+			vetted.refusal,
+			`Due: ${draft.what}, but the ticket was not created: it fails a check a filed ticket meets.\n${vetted.refusal.trim()}\nThe sighting is logged; the next sighting whose body passes promotes it.\n`,
+			true,
+		);
 	const filedAt = new Date(ports.now()).toISOString();
 	const pending =
 		draft.declared === null || draft.declared === undefined
 			? null
 			: pendingSignature(draft.declared, filedAt);
+	const body = draft.body + vetted.addendum;
 	let ticket: number;
 	try {
 		ticket = fileDraft(ports, {
 			...draft,
-			body:
-				pending === null
-					? draft.body
-					: withSignatureSection(draft.body, pending),
+			body: pending === null ? body : withSignatureSection(body, pending),
 		});
 	} catch (e) {
-		return {
-			said: `Due: ${draft.what}, but the ticket was not created (${parseErrLine(e)}). The sighting is logged; node ${scriptPath("findings-log.mts")} digest makes it.\n`,
-			made: false,
-		};
+		const why = parseErrLine(e);
+		return abandon(
+			why,
+			`Due: ${draft.what}, but the ticket was not created (${why}). The sighting is logged; ${DIGEST} makes it.\n`,
+			false,
+		);
 	}
-	append({ type: "promoted", ...draft.event, ticket, time: filedAt });
+	resolve({ type: "promoted", ...draft.event, ticket, token, time: filedAt });
 	return {
 		said: `Promoted: #${ticket} — ${draft.what}.\n${pending === null ? "" : logSignature(ports, { ...pending, issue: `${ports.repo}#${ticket}` })}`,
 		made: true,
+		refused: false,
 	};
 }
 
@@ -758,51 +879,72 @@ const tally = (
 	return `Logged: \`${s.fingerprint}\` — sighting ${counted} in ${WINDOW_DAYS} days (promotes at ${PROMOTE_AT}${kindOf(s.fingerprint) === "parser-corner" ? "; a parser corner never promotes by count" : ""}); subsystem \`${s.subsystem}\`. No ticket filed.\n${others.length > 0 ? `Already logged against ${file} — reuse a check name where it is the same problem:\n${others.join("\n")}\n` : ""}`;
 };
 
-const BUSY = `The findings log's lock was busy, so promotion was not checked; node ${scriptPath("findings-log.mts")} digest checks it.\n`;
+const BUSY = `The findings log's lock was busy, so promotion was not checked; ${DIGEST} checks it.\n`;
+
+const PENDING =
+	"Another session is promoting this fingerprint or its subsystem now; the sighting is logged and counted.\n";
 
 export interface Recorded {
 	said: string;
 	sighting: number;
 }
 
+export function dueDraft(
+	events: LogEvent[],
+	s: Sighting,
+	now: number,
+): Draft | null {
+	return draftFor(actionFor([...events, s], s, now));
+}
+
 export function recordSighting(ports: LogPorts, s: Sighting): Recorded {
-	const { said, sighting, action } = ports.store.transact(
-		ports.now(),
-		(events, append, held) => {
-			const after = [...events, s];
-			const due = held ? actionFor(after, s) : null;
-			append(due?.kind === "comment" ? { ...s, postedOn: due.ticket } : s);
-			const n = countedSightings(after, s.fingerprint).length;
-			const counted = tally(after, s, n, ports.now());
-			if (due === null)
-				return { said: counted + BUSY, sighting: n, action: null };
-			if (due.kind !== "comment")
-				return {
-					said: counted + promoteUnderLock(ports, due, append).said,
-					sighting: n,
-					action: null,
-				};
-			return { said: counted, sighting: n, action: due };
-		},
-	);
-	if (action?.kind !== "comment") return { said, sighting };
+	const now = ports.now();
+	const step = ports.store.transact(now, (events, append, held) => {
+		const after = [...events, s];
+		const due = held ? actionFor(after, s, now) : null;
+		append(due?.kind === "comment" ? { ...s, postedOn: due.ticket } : s);
+		const n = countedSightings(after, s.fingerprint).length;
+		const counted = tally(after, s, n, now);
+		if (due === null)
+			return { said: counted + BUSY, sighting: n, due, claim: null };
+		return {
+			said: counted + (due.kind === "pending" ? PENDING : ""),
+			sighting: n,
+			due,
+			claim: claimPromotion(due, append, new Date(now).toISOString()),
+		};
+	});
+	const { said, sighting, due, claim } = step;
+	if (claim !== null)
+		return { said: said + promoteClaimed(ports, claim).said, sighting };
+	if (due?.kind !== "comment") return { said, sighting };
 	const on =
-		action.on === "fingerprint"
+		due.on === "fingerprint"
 			? "ticket for this fingerprint"
 			: `class ticket for \`${s.subsystem}\``;
-	return { said: said + postComment(ports, action.ticket, s, on), sighting };
+	return { said: said + postComment(ports, due.ticket, s, on), sighting };
 }
 
 export function makeMissing(ports: LogPorts): string[] {
 	const made: string[] = [];
+	const refused = new Set<string>();
 	while (true) {
-		const step = ports.store.transact(ports.now(), (events, append, held) => {
-			const due = held ? missingPromotions(events).at(0) : undefined;
-			return due === undefined ? null : promoteUnderLock(ports, due, append);
+		const now = ports.now();
+		const claim = ports.store.transact(now, (events, append, held) => {
+			const due = held
+				? missingPromotions(events, now).find(
+						(a) => !refused.has(keyText(actionKey(a))),
+					)
+				: undefined;
+			return due === undefined
+				? null
+				: claimPromotion(due, append, new Date(now).toISOString());
 		});
-		if (step === null) return made;
+		if (claim === null) return made;
+		const step = promoteClaimed(ports, claim);
 		made.push(step.said.trim());
-		if (!step.made) return made;
+		if (step.refused) refused.add(keyText(promotionKey(claim.draft.event)));
+		else if (!step.made) return made;
 	}
 }
 
@@ -908,7 +1050,7 @@ export function buildDigest(events: LogEvent[], now: number): string {
 			return `- \`${f}\` — ${n}${open === null ? "" : ` (open #${open})`}`;
 		});
 	const near = [...subsystems].flatMap((s) => {
-		const n = clusterOf(events, s).size;
+		const n = clusterOf(events, s, now).size;
 		return n >= NEAR_CLUSTER_AT && openTicketOf(events, classKey(s)) === null
 			? [`- \`${s}\` — ${n} of ${CLUSTER_AT} distinct fingerprints`]
 			: [];
