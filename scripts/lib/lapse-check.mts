@@ -1,4 +1,5 @@
 import { parseCauseShas } from "./cause-line.js";
+import { SHA_SHAPE } from "./git.js";
 import { isObject, objectOrThrow, objectsOrThrow } from "./json-shape.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 
@@ -20,8 +21,10 @@ export const CUTS = "docs/data/cuts.json";
 // measured, #8064: with the cause line, RED_MAIN and FAULT_WORDING list 31 of #7947's 35 escapes
 const RED_MAIN =
 	/\bred (?:on )?`?main\b|`?\bmain`?(?:'s scheduled (?:full[- ])?suite)? is red\b|\bsuite red\b|\bfail(?:s|ed|ing) on `?main\b|\bred (?:scheduled )?sweep\b|\bsweep (?:is |went )?red\b/i;
-const FAULT_WORDING =
-	/\bregress(?:ion|ed|es)\b|\bsince `?[0-9a-f]{7,40}\b|\blanded in `?[0-9a-f]{7,40}\b/i;
+const FAULT_WORDING = new RegExp(
+	`\\bregress(?:ion|ed|es)\\b|\\b(?:since|landed in) \`?${SHA_SHAPE}\\b`,
+	"i",
+);
 // #7947
 const NO_ESCAPE = [
 	/^Re-?(?:measure|anchor|feed)\b.*\bcensus\b/i,
