@@ -1,0 +1,237 @@
+import io
+import json
+import math
+
+import measure_cut_verify as m
+
+WT_PROJ = "-home-lucmo-workflow-core--claude-worktrees-implement-123-abcdef"
+
+
+def bash_use(ts, tid, cmd):
+    return {
+        "type": "assistant",
+        "timestamp": ts,
+        "message": {
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": tid,
+                    "name": "Bash",
+                    "input": {"command": cmd},
+                }
+            ]
+        },
+    }
+
+
+def bash_result(ts, tid, text, error=False):
+    return {
+        "type": "user",
+        "timestamp": ts,
+        "message": {
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": tid,
+                    "content": text,
+                    "is_error": error,
+                }
+            ]
+        },
+    }
+
+
+def transcript(tmp_path, records):
+    d = tmp_path / "projects" / WT_PROJ
+    d.mkdir(parents=True)
+    p = d / "11111111-2222-3333-4444-555555555555.jsonl"
+    p.write_text("".join(json.dumps(r) + "\n" for r in records))
+    return str(p)
+
+
+def test_a_range_run_refusal_is_its_own_land_outcome():
+    txt = "STALE-PROSE scripts/x.js\nland: the range run refused; nothing was pushed, the merge commit stays"
+    assert m.call_outcome("land", txt, False, True) == "refused:range"
+    assert m.call_class("land", "refused:range", "?") == "land_ref_range"
+
+
+def test_calls_reads_commit_and_land_rows_from_a_worktree_transcript(tmp_path):
+    path = transcript(
+        tmp_path,
+        [
+            bash_use(
+                "2026-12-20T10:00:00.000Z",
+                "t1",
+                "node scripts/commit-paths.js -m 'x' -- a.js",
+            ),
+            bash_result("2026-12-20T10:01:10.000Z", "t1", "committed abc1234 x"),
+            bash_use(
+                "2026-12-20T10:02:00.000Z",
+                "t2",
+                "node scripts/session-checkout.js land",
+            ),
+            bash_result(
+                "2026-12-20T10:04:00.000Z",
+                "t2",
+                "session checkout: pushed queue/x, main merged in first",
+            ),
+        ],
+    )
+    rows = list(m.file_calls(path, set()))
+    assert [(r["kind"], r["outcome"], r["wall_s"], r["merged"]) for r in rows] == [
+        ("cp_commit", "committed", "70.0", "0"),
+        ("land", "pushed", "120.0", "1"),
+    ]
+    assert {(r["repo"], r["ticket_kind"], r["ticket"], r["pure"]) for r in rows} == {
+        ("workflow-core", "implement", "123", "pure")
+    }
+
+
+def test_rows_reshaped_gain_working_sessions_within_the_gap(tmp_path):
+    conc = tmp_path / "concurrency.jsonl"
+    conc.write_text(
+        json.dumps({"at": "2026-12-20T09:59:00.000Z", "working": 4})
+        + "\n"
+        + json.dumps({"at": "2026-12-20T11:00:00.000Z", "working": 6})
+        + "\n"
+    )
+    rows = tmp_path / "in.tsv"
+    base = [
+        "wall",
+        "cp_commit",
+        "committed",
+        "pure",
+        "workflow-core",
+        "implement",
+        "1",
+        "src",
+        "fg",
+        "0",
+        "s",
+        "t",
+    ]
+    rows.write_text(
+        "\t".join(["2026-12-20T10:00:00.000Z"] + base)
+        + "\n"
+        + "\t".join(["2026-12-20T10:30:00.000Z"] + base[:-1] + ["u"])
+        + "\n"
+    )
+    out = tmp_path / "out.tsv"
+    m.main(
+        [
+            "calls",
+            "--rows",
+            str(rows),
+            "--since",
+            "2026-12-20",
+            "--until",
+            "2026-12-21",
+            "--out",
+            str(out),
+            "--concurrency",
+            str(conc),
+        ]
+    )
+    lines = out.read_text().splitlines()
+    assert lines[0].split("\t") == list(m.CALL_FIELDS)
+    assert [ln.split("\t")[-1] for ln in lines[1:]] == ["4", ""]
+
+
+def test_stale_prose_matches_the_old_and_the_new_wording():
+    old = [
+        {
+            "lines": [
+                "STALE-PROSE g.js — the guard or a library its digest hashes changed"
+            ]
+        }
+    ]
+    new = [{"lines": ["g.js — the guard's own file changed since the last review"]}]
+    other = [{"lines": ["UNANCHORED g.js — nothing records that"]}]
+    assert m.stale_reason("", old, True)
+    assert m.stale_reason("", new, True)
+    assert not m.stale_reason("", other, True)
+
+
+def ev(t, k, o=None, sp=False):
+    return {"t": t, "e": t + 10, "k": k, "o": o, "sp": sp, "stale": 2 if sp else 0}
+
+
+def test_a_range_run_stale_prose_refusal_opens_an_episode_a_landed_commit_closes():
+    w = {"n": 9, "start": 1000.0, "end": 2000.0, "close_kind": "resolve"}
+    events = [
+        ev(1100, "commit", "landed"),
+        ev(1200, "land", "refused", sp=True),
+        ev(1300, "commit", "landed"),
+        ev(1400, "land", "other"),
+    ]
+    row, eps = m.window_rows("workflow-core", w, events)
+    assert (row["sp_refusals"], row["sp_episodes"], row["landed_commits"]) == (1, 1, 2)
+    assert [(e["tool_s"], e["wall_s"], e["landed"]) for e in eps] == [(10, 100, True)]
+
+
+def test_margin_test_is_the_exact_conditional_binomial():
+    assert math.isclose(m.margin_p(10, 10, 0, 10), (10 / 18) ** 10)
+    assert m.margin_p(1296, 2607, 429, 776) > 0.99
+
+
+def call(t0, kind, oc, ticket, *, wall, merged="0"):
+    return {
+        "t0": t0,
+        "wall_s": str(wall),
+        "kind": kind,
+        "outcome": oc,
+        "pure": "pure",
+        "repo": "workflow-core",
+        "ticket_kind": "implement",
+        "ticket": str(ticket),
+        "pin": "src",
+        "fg_bg": "fg",
+        "merged": merged,
+        "session": "s",
+        "tool_use_id": f"{ticket}{kind}{t0}",
+        "working_sessions": "5",
+    }
+
+
+def ticket_rows(day, n, commit_wall):
+    rows = []
+    for i in range(n):
+        d = f"2026-12-{day + i % 7:02d}T10:00:00.000Z"
+        rows += [
+            call(d, "cp_commit", "committed", i, wall=commit_wall + i % 5),
+            call(d, "land", "pushed", i, wall=20 + i % 3),
+        ]
+    return rows
+
+
+def test_compare_8099_passes_a_fall_past_the_pass_line_and_holds_a_short_window():
+    base = ticket_rows(7, 60, 75)
+    out = io.StringIO()
+    m.compare_8099(base, ticket_rows(20, 60, 15), 200, out)
+    assert "(exclusive): 60 tickets" in out.getvalue()
+    assert "fall 60 s" in out.getvalue()
+    assert out.getvalue().rstrip().endswith("verdict: PASS")
+    out = io.StringIO()
+    m.compare_8099(base, ticket_rows(20, 10, 15), 200, out)
+    assert "verdict: none yet" in out.getvalue()
+
+
+def test_compare_8098_fails_a_rate_held_at_base():
+    def win(week, i, eps):
+        return {
+            "repo": "workflow-core",
+            "issue": i,
+            "claim": 1797000000 + i * 3000,
+            "week": week,
+            "sp_episodes": eps,
+        }
+
+    base = [win("2026-W48", i, i % 2) for i in range(400)]
+    out = io.StringIO()
+    m.compare_8098(base, [win("2026-W52", i, i % 2) for i in range(300)], out)
+    assert out.getvalue().rstrip().endswith("verdict: FAIL")
+    out = io.StringIO()
+    m.compare_8098(
+        base, [win("2026-W52", i, int(i % 20 == 0)) for i in range(300)], out
+    )
+    assert out.getvalue().rstrip().endswith("verdict: PASS")
