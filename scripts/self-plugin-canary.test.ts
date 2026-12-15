@@ -161,8 +161,7 @@ describe("a session the self-plugin did not load", () => {
 });
 
 describe("a session whose marker writer timed out at start (#7880)", () => {
-	const WRITER_COMMAND =
-		'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}"; "${CLAUDE_PLUGIN_ROOT}"/../scripts/write-self-plugin-marker.sh';
+	const writerCommand = "self-plugin/../scripts/write-self-plugin-marker.sh";
 
 	const cancelled = (attachment: object = {}) =>
 		JSON.stringify({
@@ -171,10 +170,10 @@ describe("a session whose marker writer timed out at start (#7880)", () => {
 				type: "hook_cancelled",
 				hookName: "SessionStart:startup",
 				hookEvent: "SessionStart",
-				command: WRITER_COMMAND,
-				durationMs: 11856,
+				command: writerCommand,
+				durationMs: 11_856,
 				timedOut: true,
-				timeoutMs: 10000,
+				timeoutMs: 10_000,
 				...attachment,
 			},
 		});
@@ -185,12 +184,18 @@ describe("a session whose marker writer timed out at start (#7880)", () => {
 		return file;
 	}
 
-	const withTranscript = (transcript_path: string) =>
-		call(buildBash(SID, { transcript_path }));
+	const withTranscript = (transcript: string) =>
+		call(buildBash(SID, { transcript_path: transcript }));
 
 	it("is refused naming the timeout and the restart, with no setup line", () => {
 		const r = withTranscript(
-			transcriptOf('{"type":"user"}', "{torn", cancelled()),
+			transcriptOf(
+				'{"type":"user"}',
+				"{torn write-self-plugin-marker.sh",
+				'{"attachment":"write-self-plugin-marker.sh"}',
+				"5",
+				cancelled(),
+			),
 		);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toMatch(
@@ -210,7 +215,12 @@ describe("a session whose marker writer timed out at start (#7880)", () => {
 			cancelled({ hookEvent: "PreToolUse" }),
 		],
 		["the writer only ran", cancelled({ type: "hook_success" })],
-	])("keeps today's refusal where %s", (_, line) => {
+		["the writer's line is torn", "{write-self-plugin-marker.sh"],
+		[
+			"the writer's attachment is not an object",
+			'{"attachment":"write-self-plugin-marker.sh"}',
+		],
+	])("keeps the did-not-load refusal where %s", (_, line) => {
 		const r = withTranscript(transcriptOf(line));
 		expectRefused(r);
 		expect(r.stderr).not.toContain("timed out");
@@ -222,9 +232,18 @@ describe("a session whose marker writer timed out at start (#7880)", () => {
 			"names a transcript that does not exist",
 			buildBash(SID, { transcript_path: "/nonexistent/t.jsonl" }),
 		],
-	])("keeps today's refusal where the input %s", (_, payload) => {
+	])("keeps the did-not-load refusal where the input %s", (_, payload) => {
 		expectRefused(call(payload));
 	});
+
+	it.skipIf(AS_ROOT)(
+		"keeps the did-not-load refusal where the transcript is unreadable",
+		() => {
+			const file = transcriptOf(cancelled());
+			fs.chmodSync(file, 0o000);
+			expectRefused(withTranscript(file));
+		},
+	);
 
 	it("is allowed where the marker exists, whatever the transcript holds", () => {
 		startSession("startup");

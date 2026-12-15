@@ -9,7 +9,8 @@ here="${BASH_SOURCE[0]%/*}"
 fault=""
 loaded=""
 unrooted=""
-timedout=""
+writer_ran_ms=""
+writer_limit_ms=""
 
 # #2461
 main_checkout() {
@@ -21,6 +22,14 @@ main_checkout() {
 
 refuse() {
   local main dir word setup quoter_fault=""
+  if [[ -n "$writer_ran_ms" ]]; then
+    cat >&2 <<EOF
+Refused: the wfc-self self-plugin loaded in this session, but its start hooks timed out: write-self-plugin-marker.sh was cancelled at $writer_ran_ms ms against its $writer_limit_ms ms limit, so the marker this canary reads was never written. The machine was most likely under load as the session started; the plugin's setup is not at fault.
+
+Restart the session: the marker is written only at session start. A child that scripts/claude-child.js launched cannot restart itself, so whoever launched it relaunches it.
+EOF
+    exit "$REFUSE_EXIT"
+  fi
   main="$(main_checkout 2>/dev/null)"
   main="${main:-<absolute path to the main checkout>}"
   dir="$main/self-plugin"
@@ -33,14 +42,6 @@ refuse() {
     quoter_fault=$'\n\nlib/script-path.sh did not load, so this install is broken.'
   fi
   setup="claude plugin marketplace add $word --scope user"
-  if [[ -n "$timedout" ]]; then
-    cat >&2 <<EOF
-Refused: the wfc-self self-plugin loaded in this session, but its start hooks timed out: write-self-plugin-marker.sh was cancelled at ${timedout% *} ms against its ${timedout#* } ms limit, so the marker this canary reads was never written. The machine was most likely under load as the session started; the plugin's setup is not at fault.
-
-Restart the session: the marker is written only at session start. A child that scripts/claude-child.js launched cannot restart itself, so whoever launched it relaunches it.
-EOF
-    exit "$REFUSE_EXIT"
-  fi
   [[ -n "$fault" ]] && printf 'The self-plugin canary could not check this session (%s), so it refuses as if the self-plugin had not loaded.\n\n' "$fault" >&2
   if [[ -n "$unrooted" ]]; then
     cat >&2 <<EOF
@@ -80,16 +81,18 @@ source "$here/lib/self-plugin-marker.sh" 2>/dev/null || {
   exit
 }
 # #7880
-marker_timed_out() {
+read_writer_timeout() {
   local transcript
   transcript="$(jq -j '.transcript_path // ""' <<<"$input" 2>/dev/null)" &&
     [[ -n "$transcript" && -r "$transcript" ]] || return 0
-  grep -F 'write-self-plugin-marker.sh' "$transcript" 2>/dev/null |
-    jq -Rrj 'fromjson? | .attachment? // empty
-      | select(.type == "hook_cancelled" and .hookEvent == "SessionStart"
-          and ((.command // "") | contains("write-self-plugin-marker.sh"))
-          and (.durationMs | type) == "number" and (.timeoutMs | type) == "number")
-      | "\(.durationMs) \(.timeoutMs)\n"' 2>/dev/null | head -n 1 | tr -d '\n'
+  read -r writer_ran_ms writer_limit_ms < <(
+    grep -F 'write-self-plugin-marker.sh' "$transcript" 2>/dev/null |
+      jq -Rr 'fromjson? | objects | .attachment | objects
+        | select(.type == "hook_cancelled" and .hookEvent == "SessionStart"
+            and ((.command | strings) // "" | contains("write-self-plugin-marker.sh"))
+            and (.durationMs | type) == "number" and (.timeoutMs | type) == "number")
+        | "\(.durationMs) \(.timeoutMs)"' 2>/dev/null | head -n 1
+  )
 }
 
 input=""
@@ -100,7 +103,7 @@ spm_marker_path marker <<<"$input" || {
   exit
 }
 [[ -e "$marker" ]] || {
-  timedout="$(marker_timed_out)"
+  read_writer_timeout
   exit
 }
 # #2626
