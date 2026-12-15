@@ -9,12 +9,12 @@ export interface QueuedRef {
 	readonly sha: string;
 }
 
-export interface RefChange {
+interface RefChange {
 	readonly fork: string;
 	readonly paths: readonly string[];
 }
 
-export interface ReachInput {
+interface ReachInput {
 	readonly touched: readonly string[];
 	readonly ownRef: string | null;
 	readonly refs: readonly QueuedRef[];
