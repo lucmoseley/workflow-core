@@ -20,6 +20,7 @@ const { deref } = require("./deref.js");
 const {
 	GIT_TIMEOUT_MS,
 	gitCommonDirOrThrow,
+	gitOrNull,
 	spawnGitSync,
 } = require("./git.js");
 const { gitTopLevel } = require("./host-root.js");
@@ -170,6 +171,14 @@ function refuseUnlandable(dir, root) {
 	if (dir === root)
 		throw new CheckoutError(
 			`the main checkout is never landed from — land from your session worktree, or cut one with ${buildCutCommand()}`,
+		);
+	const branch = gitOrNull(["symbolic-ref", "--short", "-q", "HEAD"], {
+		cwd: dir,
+		timeout: GIT_TIMEOUT_MS,
+	})?.trim();
+	if (branch?.startsWith("spike/"))
+		throw new CheckoutError(
+			`${branch} is a spike branch, which is never merged, so it is never landed — push it with \`git push origin ${branch}\` instead`,
 		);
 	if (isMerging(dir))
 		throw new CheckoutError(
