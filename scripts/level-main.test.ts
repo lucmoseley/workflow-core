@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { defineTemplate } from "./lib/git-fixture.ts";
+import { defineTemplate, setCutOver } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { buildReport, level, renderOutcome } from "./lib/level-main.js";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -509,7 +509,7 @@ it("waits where main's own commits are all on a queue ref, for the lander to tak
 it("refuses a main checkout not yet cut over, its main tracking landing (#4248)", () => {
 	const before = git(main, "rev-parse", "HEAD");
 	landOnMain({ "hook.js": "v2\n" });
-	git(main, "config", "branch.main.merge", "refs/heads/landing");
+	setCutOver(main, false);
 
 	const r = run(main);
 

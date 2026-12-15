@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
+import { setCutOver } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "record-delegated-decision.js");
@@ -245,7 +246,7 @@ describe("the paths a decision governs (#7737)", () => {
 		gitIn("config", "user.name", "t");
 		gitIn("add", ".");
 		gitIn("commit", "-qm", "init");
-		gitIn("config", "branch.main.merge", "refs/heads/landing");
+		setCutOver(sb.repo, false);
 	};
 
 	it("refuses a decision with no --governs, naming the flag", () => {
@@ -292,7 +293,7 @@ describe("the paths a decision governs (#7737)", () => {
 
 	it("refuses a governing decision in a cut-over main checkout before posting anything — paired with 'writes a delegated evidence entry, with no keys, for the paths it sets, and commits it' (#7865 (the register written where its commit is refused))", () => {
 		initRepo();
-		gitIn("config", "--unset", "branch.main.merge");
+		setCutOver(sb.repo, true);
 		const r = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("which takes no commits");

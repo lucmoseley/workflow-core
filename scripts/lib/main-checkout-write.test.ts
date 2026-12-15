@@ -4,7 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
-import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import {
+	defineTemplate,
+	emptyRepoTemplate,
+	setCutOver,
+} from "./git-fixture.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 
 let at: { main: string; worktree: string };
@@ -351,8 +355,7 @@ describe("an interpreter on no script file, run from the main checkout, is refus
 describe("before the cutover, it refuses a worktree session alone (#4697)", () => {
 	const emptyRepo = defineTemplate(emptyRepoTemplate);
 
-	const beforeCutover = () =>
-		git(at.main, "config", "branch.main.merge", "refs/heads/landing");
+	const beforeCutover = () => setCutOver(at.main, false);
 
 	it("refuses an Edit of the main checkout from the worktree while its main tracks landing", () => {
 		beforeCutover();
