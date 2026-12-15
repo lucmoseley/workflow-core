@@ -1,17 +1,17 @@
 import { CliExit, flagValue, parse } from "./cli-args.js";
 import {
 	buildDigest,
-	type CloseReason,
+	closeReasonOf,
 	fingerprintKey,
 	type LogPorts,
 	makeMissing,
 	PROMOTE_AT,
 	parseFingerprintKey,
 	readFingerprint,
-	readSubsystemMap,
 	reconcileCloses,
 	recordSighting,
 	type Sighting,
+	type SubsystemMap,
 	showSightings,
 	subsystemOf,
 	type TrackerState,
@@ -43,6 +43,7 @@ const SPEC = {
 
 export interface CliPorts extends LogPorts {
 	tracked: () => ReadonlySet<string>;
+	subsystems: () => SubsystemMap;
 	session: string | null;
 }
 
@@ -60,11 +61,6 @@ const done = (stdout: string, code = 0, stderr = ""): Outcome => ({
 const fail = (text: string, code = 2) =>
 	done("", code, `findings-log: ${text}\n`);
 
-const REASONS: Record<string, CloseReason> = {
-	NOT_PLANNED: "not-planned",
-	COMPLETED: "completed",
-};
-
 function readState(ports: CliPorts, n: number): TrackerState {
 	const raw: unknown = JSON.parse(
 		ports.gh([
@@ -80,7 +76,7 @@ function readState(ports: CliPorts, n: number): TrackerState {
 	if (!isObject(raw)) throw new Error(`gh issue view ${n} printed no object`);
 	return {
 		state: String(raw.state).toLowerCase() === "closed" ? "closed" : "open",
-		reason: REASONS[String(raw.stateReason)] ?? null,
+		reason: closeReasonOf(String(raw.stateReason)),
 		closedAt: typeof raw.closedAt === "string" ? raw.closedAt : null,
 	};
 }
@@ -141,7 +137,7 @@ function adopt(
 	const sighting: Sighting = {
 		type: "adopted",
 		fingerprint: key,
-		subsystem: subsystemOf(print.file, readSubsystemMap()),
+		subsystem: subsystemOf(print.file, ports.subsystems()),
 		title: String(read.title ?? ""),
 		body: String(read.body ?? ""),
 		labels: labelNames(read.labels),
@@ -150,7 +146,7 @@ function adopt(
 		source: n,
 		time: String(read.createdAt),
 	};
-	const said = recordSighting(ports, sighting);
+	const { said } = recordSighting(ports, sighting);
 	try {
 		ports.gh([
 			"issue",

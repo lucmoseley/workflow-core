@@ -16,7 +16,7 @@ const REVIEW_TITLE =
 type ReviewFiled =
 	| { n: number }
 	| { open: number }
-	| { logged: string }
+	| { logged: { fingerprint: string; sighting: number } }
 	| { why: string };
 export interface RulingsPorts {
 	readRulings: () => Register;
@@ -50,7 +50,7 @@ function reportOversize(ports: RulingsPorts, whole: Size): string {
 	if ("open" in filed)
 		return `${size}; #${filed.open} already reviews the read rule.`;
 	if ("logged" in filed)
-		return `${size}; its review is logged in the findings log, which promotes it to a ticket on its third sighting (${filed.logged}).`;
+		return `${size}; its review is logged in the findings log, which promotes it to a ticket on its third sighting (\`${filed.logged.fingerprint}\`, sighting ${filed.logged.sighting}).`;
 	return `${size}, and the ticket to review the read rule was not filed (${filed.why}); file it by hand.`;
 }
 

@@ -26,14 +26,17 @@ export const normaliseCodeWord = (word: string) =>
 const CODE_SHAPE = /^[A-Za-z][\w./-]*$/;
 const isCamelCase = (word: string) => /^[a-z][a-z0-9]*[A-Z]/.test(word);
 const NO_FILES: ReadonlySet<string> = new Set();
-const namesOf = new Map<Set<string>, Set<string>>();
+const namesOf = new Map<ReadonlySet<string>, Set<string>>();
 
-function readTrackedNames(): ReadonlySet<string> {
-	const root = hostRoot();
+export function readTrackedFiles(root = hostRoot()): ReadonlySet<string> {
 	const { index, failure } = treeOf(root);
 	if (failure !== null)
 		throw new Error(`cannot read the files ${root} tracks: ${failure}`);
-	if (!index) return NO_FILES;
+	return index ?? NO_FILES;
+}
+
+function readTrackedNames(): ReadonlySet<string> {
+	const index = readTrackedFiles();
 	let names = namesOf.get(index);
 	if (!names) {
 		names = new Set([...index].map((p) => normaliseCodeWord(path.basename(p))));

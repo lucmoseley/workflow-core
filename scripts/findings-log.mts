@@ -2,11 +2,14 @@
 // cli-args-exempt: #8129
 
 import { now } from "./lib/clock.js";
-import { readTrackedFiles } from "./lib/findings-log.mts";
+import { appendSignatureLine } from "./lib/fault-signature.js";
+import { readSubsystemMap } from "./lib/findings-log.mts";
 import { runFindingsLog } from "./lib/findings-log-cli.mts";
 import { hostFindingsStore } from "./lib/findings-log-store.mts";
 import { gh } from "./lib/gh.js";
+import { worktreeRoot } from "./lib/host-root.js";
 import { fromEnv } from "./lib/session-id.js";
+import { readTrackedFiles } from "./lib/title-area.mts";
 import { requireKey } from "./lib/workflow-core-config.js";
 import { writeFd } from "./lib/write-fd.js";
 
@@ -17,7 +20,11 @@ const { code, stdout, stderr } = runFindingsLog(process.argv.slice(2), {
 	repo,
 	now: () => now(),
 	tracked: () => readTrackedFiles(),
+	subsystems: readSubsystemMap,
 	session: fromEnv(),
+	appendSignature: (line) => {
+		appendSignatureLine(worktreeRoot(), line);
+	},
 });
 if (stdout) writeFd(1, stdout);
 if (stderr) writeFd(2, stderr);

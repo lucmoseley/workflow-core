@@ -126,15 +126,11 @@ describe("the Outstanding line", () => {
 		expect(v.items[2].gist).toBe("c");
 	});
 
-	it("reads a logged fingerprint as an item beside issues, normalising its check (#8129)", async () => {
+	it("reads a logged fingerprint as an item beside issues (#8129)", async () => {
 		const v = await shape(
 			"**Outstanding:** logged `scripts/lib/a.js readCwd defect`; #12 (the rest), logged `host - host`",
 		);
-		expect(v).toMatchObject({
-			ok: true,
-			none: false,
-			prints: ["scripts/lib/a.js read-cwd defect", "host - host"],
-		});
+		expect(v).toMatchObject({ ok: true, none: false });
 		expect(v.items.map((i: { number: number }) => i.number)).toEqual([12]);
 	});
 

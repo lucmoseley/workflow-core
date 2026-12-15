@@ -19,7 +19,8 @@ const ROUTE = String.raw`function routeFileIssueGh(argv, input, fs, dir) {
 	const joined = argv.join(" ");
 	fs.appendFileSync(at("gh-calls"), joined + "\n");
 	if (joined.startsWith("issue create")) {
-		fs.writeFileSync(at("body-seen"), input);
+		const flag = argv.indexOf("--body");
+		fs.writeFileSync(at("body-seen"), flag === -1 ? input : argv[flag + 1]);
 		fs.writeFileSync(at("created"), "");
 		return ok(has("create-silent") ? "" : buildCreateAnswer("acme/widgets", ${NEW}));
 	}

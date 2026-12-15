@@ -2,9 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, vi } from "vitest";
 import { freshSandbox, issueClaims } from "./arbiter-testkit.ts";
+import { appendSignatureLine } from "./fault-signature.js";
 import { type FileIssuePorts, fileIssue } from "./file-issue-core.js";
 import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
 import { answerLink } from "./file-issue-link-fake.ts";
+import { readSubsystemMap } from "./findings-log.mts";
 import { memoryFindingsStore } from "./findings-log-fake.ts";
 import { readGateWrite } from "./gate-judge.js";
 import type { StubGh } from "./gh-stub.ts";
@@ -14,6 +16,7 @@ import { loadRegister } from "./rulings.mts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import { TAKES_VALUES } from "./takes-label.js";
+import { readTrackedFiles } from "./title-area.mts";
 
 export const SCRIPT = path.resolve(__dirname, "..", "file-issue.js");
 export const ME = "sess-me";
@@ -243,6 +246,12 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 			},
 			readHomeRefusal: () => null,
 			findings: () => findings.store,
+			tracked: () => readTrackedFiles(sb.repo),
+			subsystems: readSubsystemMap,
+			sessionId: () => sessionId || null,
+			appendSignature: (line) => {
+				appendSignatureLine(sb.repo, line);
+			},
 			...ports,
 		});
 		return { status: code, stdout, stderr };

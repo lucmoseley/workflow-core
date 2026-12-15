@@ -1,4 +1,3 @@
-const path = require("node:path");
 const { flagValue, parse, CliExit } = require("./cli-args.js");
 const {
 	BUILD_SHAPE,
@@ -26,7 +25,6 @@ const {
 } = require("./size-line-check.js");
 const { readSubIssues } = require("./issue-tree.js");
 const { labelNames, objectsOrThrow } = require("./json-shape.mts");
-const { fromEnv } = require("./session-id.js");
 const { takesLabel, takesRefusal } = require("./takes-label.js");
 const {
 	selfWorkedRefusal,
@@ -47,8 +45,6 @@ const {
 	isFindingOrigin,
 	reachRefusal,
 	readFingerprint,
-	readSubsystemMap,
-	readTrackedFiles,
 	recordSighting,
 	severeRefusal,
 	subsystemOf,
@@ -68,13 +64,13 @@ const { buildFiledLine } = require("./filed-line.js");
 const { parseIssueNumber } = require("./issue-number.js");
 const { ORIGINS, isOrigin, originLabel } = require("./issue-origin.js");
 const {
-	appendSignatureLine,
+	SIGNATURE_LOG,
 	buildSignatureLine,
 	readDeclared,
 	withSignatureSection,
 } = require("./fault-signature.js");
 const { SIGNATURE_LABEL } = require("./signature-label.js");
-const { hostRoot, worktreeRoot } = require("./host-root.js");
+const { hostRoot } = require("./host-root.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { buildCauseLine } = require("./cause-line.js");
 const { SHA_RE } = require("./git.js");
@@ -126,6 +122,10 @@ const SPEC = {
  * @property {() => number} now
  * @property {(session: string) => import("./findings-log.mts").SessionCalls | null} readSession
  * @property {(repo: string) => import("./findings-log.mts").Store} findings
+ * @property {() => ReadonlySet<string>} tracked
+ * @property {() => import("./findings-log.mts").SubsystemMap} subsystems
+ * @property {() => string | null} sessionId
+ * @property {(line: Record<string, unknown>) => void} appendSignature
  * @property {import("./rulings-filing.mts").RulingsPorts["readRulings"]} readRulings
  * @property {import("./rulings-filing.mts").RulingsPorts["fileRuleReview"]} fileRuleReview
  * @property {import("./rulings-filing.mts").RulingsPorts["writeRulingsSet"]} writeRulingsSet
@@ -440,21 +440,14 @@ function readRoute(io, flags) {
  * @returns {Stop | null}
  */
 function logFinding(io, ports, parsed) {
-	const opts = readOpts(io, parsed);
-	if (isStop(opts)) return opts;
-	const title = foldPostedText(/** @type {string} */ (opts.title));
-	const homeStop = checkSignatureHome(io, ports, opts.signatureFile);
-	if (homeStop) return homeStop;
-	const pairStop = checkContradictions(io, opts.labels);
-	if (pairStop) return pairStop;
-	const body = readFilingBody(io, ports, opts);
-	if (isStop(body)) return body;
-	const takes = takesRefusal(opts.labels, body);
-	if (takes) return io.fail(`${takes} Nothing logged.`, 2);
-	const repo = readTracker(io);
-	if (isStop(repo)) return repo;
-	const declared = checkSignatureFile(io, opts.signatureFile);
-	if (isStop(declared)) return declared;
+	const read = readFiling(io, ports, parsed, (given) => {
+		const body = readFilingBody(io, ports, given);
+		if (isStop(body)) return body;
+		const takes = takesRefusal(given.labels, body);
+		return takes ? io.fail(`${takes} Nothing logged.`, 2) : body;
+	});
+	if (isStop(read)) return read;
+	const { opts, body, repo, declared, labels } = read;
 	let print;
 	try {
 		print = readFingerprint(
@@ -463,12 +456,57 @@ function logFinding(io, ports, parsed) {
 				check: flagValue(parsed.flags, "--fingerprint-check"),
 				kind: flagValue(parsed.flags, "--fingerprint-kind"),
 			},
-			() => readTrackedFiles(),
+			ports.tracked,
 		);
 	} catch (e) {
 		return io.fail(`${caught(e).message}. Nothing logged.`, 1);
 	}
 	if ("refusal" in print) return io.fail(`${print.refusal} Nothing logged.`, 2);
+	const { said } = recordSighting(
+		{
+			store: ports.findings(repo),
+			gh: ports.gh,
+			repo,
+			now: ports.now,
+			appendSignature: ports.appendSignature,
+		},
+		{
+			type: "sighting",
+			fingerprint: fingerprintKey(print),
+			subsystem: subsystemOf(print.file, ports.subsystems()),
+			title: /** @type {string} */ (opts.title),
+			body,
+			labels,
+			declared,
+			session: ports.sessionId(),
+			source: opts.parent ?? null,
+			time: new Date(ports.now()).toISOString(),
+		},
+	);
+	io.out(said);
+	return null;
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {import("./cli-args.js").Parsed} parsed
+ * @param {(opts: Opts) => string | Stop} readBodyOf
+ */
+function readFiling(io, ports, parsed, readBodyOf) {
+	const opts = readOpts(io, parsed);
+	if (isStop(opts)) return opts;
+	opts.title = foldPostedText(/** @type {string} */ (opts.title));
+	const homeStop = checkSignatureHome(io, ports, opts.signatureFile);
+	if (homeStop) return homeStop;
+	const pairStop = checkContradictions(io, opts.labels);
+	if (pairStop) return pairStop;
+	const body = readBodyOf(opts);
+	if (isStop(body)) return body;
+	const repo = readTracker(io);
+	if (isStop(repo)) return repo;
+	const declared = checkSignatureFile(io, opts.signatureFile);
+	if (isStop(declared)) return declared;
 	const labels = [
 		...new Set([
 			...opts.labels,
@@ -476,24 +514,7 @@ function logFinding(io, ports, parsed) {
 			...(declared === null ? [] : [SIGNATURE_LABEL]),
 		]),
 	];
-	io.out(
-		recordSighting(
-			{ store: ports.findings(repo), gh: ports.gh, repo, now: ports.now },
-			{
-				type: "sighting",
-				fingerprint: fingerprintKey(print),
-				subsystem: subsystemOf(print.file, readSubsystemMap()),
-				title,
-				body,
-				labels,
-				declared,
-				session: fromEnv(),
-				source: opts.parent ?? null,
-				time: new Date(ports.now()).toISOString(),
-			},
-		),
-	);
-	return null;
+	return { opts, body, repo, declared, labels };
 }
 
 /**
@@ -514,17 +535,11 @@ function readSevereBody(io, ports, opts) {
  * @param {import("./cli-args.js").Parsed} parsed
  */
 function checkFiling(io, ports, parsed) {
-	const opts = readOpts(io, parsed);
-	if (isStop(opts)) return opts;
-	opts.title = foldPostedText(/** @type {string} */ (opts.title));
-	const homeStop = checkSignatureHome(io, ports, opts.signatureFile);
-	if (homeStop) return homeStop;
-	const pairStop = checkContradictions(io, opts.labels);
-	if (pairStop) return pairStop;
-	const body = readSevereBody(io, ports, opts);
-	if (isStop(body)) return body;
-	const repo = readTracker(io);
-	if (isStop(repo)) return repo;
+	const filing = readFiling(io, ports, parsed, (filed) =>
+		readSevereBody(io, ports, filed),
+	);
+	if (isStop(filing)) return filing;
+	const { opts, body, repo, declared, labels: given } = filing;
 	const bodyStop = checkBody(io, ports, {
 		repo,
 		labels: opts.labels,
@@ -533,21 +548,12 @@ function checkFiling(io, ports, parsed) {
 		rulingsRead: opts.rulingsRead,
 	});
 	if (bodyStop) return bodyStop;
-	const declared = checkSignatureFile(io, opts.signatureFile);
-	if (isStop(declared)) return declared;
 	const causes = resolveCauses(io, ports, parsed.lists["--caused-by"]);
 	if (isStop(causes)) return causes;
 
 	const mapStop = checkSecondMap(io, ports, repo, opts.labels);
 	if (mapStop) return mapStop;
 
-	const given = [
-		...new Set([
-			...opts.labels,
-			originLabel(/** @type {typeof ORIGINS[number]} */ (opts.origin)),
-			...(declared === null ? [] : [SIGNATURE_LABEL]),
-		]),
-	];
 	const read =
 		opts.parent === undefined
 			? undefined
@@ -645,10 +651,10 @@ function fileAndPlace(
 	io.out(
 		`${buildFiledLine(n, url)}\nlabels: ${labels.join(", ")}${added.length > 0 ? ` (${added.join(", ")} added: #${opts.parent} is a spec)` : ""}\n`,
 	);
-	const logStop = logSignature(io, pending, `${repo}#${n}`);
+	const logStop = logSignature(io, ports, pending, `${repo}#${n}`);
 	if (logStop) return logStop;
 
-	const sessionId = fromEnv();
+	const sessionId = ports.sessionId();
 	const willClaim =
 		opts.assignSelf || (labels.includes(MAP_LABEL) && sessionId !== null);
 	const claimLater = willClaim
@@ -715,22 +721,22 @@ function checkSignatureFile(io, file) {
 
 /**
  * @param {Streams} io
+ * @param {FileIssuePorts} ports
  * @param {Record<string, unknown> | null} pending
  * @param {string} issue
  * @returns {Stop | null}
  */
-function logSignature(io, pending, issue) {
+function logSignature(io, ports, pending, issue) {
 	if (pending === null) return null;
 	const line = { ...pending, issue };
 	try {
-		const root = worktreeRoot();
-		const file = appendSignatureLine(root, line);
+		ports.appendSignature(line);
 		io.out(
-			`Signature logged in ${file} — commit it with your work: node ${scriptPath("commit-paths.js")} -m "<what>" -- ${path.relative(root, file)}\n`,
+			`Signature logged in ${SIGNATURE_LOG} — commit it with your work: node ${scriptPath("commit-paths.js")} -m "<what>" -- ${SIGNATURE_LOG}\n`,
 		);
 	} catch (e) {
 		return io.fail(
-			`${issue} was filed, but its signature line was not written (${caught(e).message}). Do NOT file it again: append ${JSON.stringify(line)} to docs/data/outcome-signatures.jsonl by hand.`,
+			`${issue} was filed, but its signature line was not written (${caught(e).message}). Do NOT file it again: append ${JSON.stringify(line)} to ${SIGNATURE_LOG} by hand.`,
 			1,
 		);
 	}

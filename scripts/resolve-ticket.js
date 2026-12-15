@@ -42,7 +42,11 @@ const {
 	scriptIo,
 } = require("./lib/tracker-ops.js");
 const { recordOwnAct } = require("./lib/own-acts.js");
-const { closeEventsOf } = require("./lib/findings-log.mts");
+const {
+	closeEventsOf,
+	closeReasonOf,
+	keyText,
+} = require("./lib/findings-log.mts");
 const { hostFindingsStore } = require("./lib/findings-log-store.mts");
 const {
 	buildFindingsRefusal,
@@ -405,7 +409,7 @@ function recordFindingsClose(repo, issue, reason) {
 	const events = closeEventsOf(
 		issue.body,
 		issue.number,
-		reason === "not planned" ? "not-planned" : "completed",
+		closeReasonOf(reason) ?? "completed",
 		new Date(now()).toISOString(),
 	);
 	if (events.length === 0) return;
@@ -414,7 +418,7 @@ function recordFindingsClose(repo, issue, reason) {
 			for (const e of events) append(e);
 		});
 		io.out(
-			`#${issue.number}: the findings log records its close, ${reason}, for ${events.map((e) => `\`${e.fingerprint ?? e.subsystem}\``).join(", ")}.\n`,
+			`#${issue.number}: the findings log records its close, ${reason}, for ${events.map((e) => `\`${keyText(e)}\``).join(", ")}.\n`,
 		);
 	} catch (e) {
 		io.out(

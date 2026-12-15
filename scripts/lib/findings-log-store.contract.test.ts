@@ -51,6 +51,7 @@ describe.each(stores)("%s", (_name, make) => {
 		);
 		const old: LogEvent = {
 			type: "promoted",
+			kind: "instance",
 			fingerprint: PRINT,
 			ticket: 4,
 			time: new Date(NOW - 90 * DAY).toISOString(),
@@ -71,12 +72,14 @@ describe.each(stores)("%s", (_name, make) => {
 			now: () => NOW,
 			gh: (args: string[]) =>
 				args[1] === "create" ? `https://github.com/o/r/issues/${n++}\n` : "",
+			appendSignature: () => undefined,
 		};
-		const said = [1, 2, 3, 4].map((i) =>
-			recordSighting(
-				ports,
-				buildSighting(new Date(NOW - i * 1000).toISOString()),
-			),
+		const said = [1, 2, 3, 4].map(
+			(i) =>
+				recordSighting(
+					ports,
+					buildSighting(new Date(NOW - i * 1000).toISOString()),
+				).said,
 		);
 		expect(said[2]).toContain("Promoted: #500");
 		expect(said[3]).toContain("Posted on #500");
@@ -108,9 +111,9 @@ const gh = (args) => {
 };
 const s = ${JSON.stringify(seed[0])};
 process.stdout.write(recordSighting(
-	{ store: findingsStoreAt(file), gh, repo: "o/r", now: Date.now },
+	{ store: findingsStoreAt(file), gh, repo: "o/r", now: Date.now, appendSignature: () => {} },
 	{ ...s, title: tag, time: new Date().toISOString() },
-));
+).said);
 `,
 		);
 		// guess, #8129: time for both children to load before either appends

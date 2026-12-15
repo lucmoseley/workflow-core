@@ -1,12 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-	appendSignatureLine,
 	buildSignatureLine,
+	SIGNATURE_LOG,
 	withSignatureSection,
 } from "./fault-signature.js";
 import { type GhRun, parseErrLine } from "./gh.js";
-import { hostRoot, worktreeRoot } from "./host-root.js";
 import { originLabel } from "./issue-origin.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { lastEntry } from "./list-entry.mts";
@@ -18,7 +17,7 @@ import { UUID_SOURCE } from "./session-uuid.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { takesLabel } from "./takes-label.js";
 import { normaliseCodeWord, titleFileNames } from "./title-area.mts";
-import { treeOf } from "./tree-members.js";
+import { createIssue, issueNumberOf } from "./tracking-issue.js";
 
 const FINDING_ORIGINS = ["found-in-passing", "code-review"] as const;
 const KINDS = [
@@ -195,13 +194,6 @@ const normaliseCheck = (check: string) =>
 const normaliseFile = (file: string) =>
 	file.trim().replace(/^\.\//, "").replaceAll("\\", "/");
 
-export function readTrackedFiles(root = hostRoot()): ReadonlySet<string> {
-	const { index, failure } = treeOf(root);
-	if (failure !== null)
-		throw new Error(`cannot read the files ${root} tracks: ${failure}`);
-	return index ?? new Set();
-}
-
 export const FINGERPRINT_FLAGS = [
 	"--fingerprint-file",
 	"--fingerprint-check",
@@ -251,7 +243,7 @@ export function parseFingerprintKey(key: string): Fingerprint | null {
 	return { file: normaliseFile(file), check: normaliseCheck(check), kind };
 }
 
-type SubsystemMap = [string, RegExp[]][];
+export type SubsystemMap = [string, RegExp[]][];
 
 const globRe = (glob: string) =>
 	new RegExp(
@@ -292,8 +284,7 @@ export function subsystemOf(file: string, map: SubsystemMap): string {
 	return file === "host" ? "host" : normaliseCodeWord(path.basename(file));
 }
 
-export interface Sighting {
-	type: "sighting" | "adopted";
+interface Sighted {
 	fingerprint: string;
 	subsystem: string;
 	title: string;
@@ -301,31 +292,56 @@ export interface Sighting {
 	labels: string[];
 	declared: unknown;
 	session: string | null;
-	source: number | null;
 	time: string;
 	postedOn?: number;
 }
 
-interface Promoted {
-	type: "promoted";
-	fingerprint?: string;
-	subsystem?: string;
-	fingerprints?: string[];
-	regressionOf?: number;
-	ticket: number;
-	time: string;
+export type Sighting =
+	| (Sighted & { type: "sighting"; source: number | null })
+	| (Sighted & { type: "adopted"; source: number });
+
+type Promotion =
+	| { kind: "instance"; fingerprint: string }
+	| { kind: "regression"; fingerprint: string; regressionOf: number }
+	| { kind: "cluster"; subsystem: string; fingerprints: string[] };
+
+type Promoted = { type: "promoted"; ticket: number; time: string } & Promotion;
+
+export const PROMOTION_KINDS: readonly Promotion["kind"][] = [
+	"instance",
+	"regression",
+	"cluster",
+];
+
+type Key =
+	| { on: "fingerprint"; fingerprint: string }
+	| { on: "subsystem"; subsystem: string };
+
+export const KEY_ONS: readonly Key["on"][] = ["fingerprint", "subsystem"];
+
+const printKey = (fingerprint: string): Key => ({
+	on: "fingerprint",
+	fingerprint,
+});
+const classKey = (subsystem: string): Key => ({ on: "subsystem", subsystem });
+
+export const keyText = (k: Key) =>
+	k.on === "fingerprint" ? k.fingerprint : k.subsystem;
+
+const CLOSE_REASONS = ["completed", "not-planned"] as const;
+export type CloseReason = (typeof CLOSE_REASONS)[number];
+
+export function closeReasonOf(reason: string): CloseReason | null {
+	const word = reason.trim().toLowerCase().replace(/[ _]+/g, "-");
+	return CLOSE_REASONS.find((r) => r === word) ?? null;
 }
 
-export type CloseReason = "completed" | "not-planned";
-
-interface Closed {
+type Closed = {
 	type: "closed";
-	fingerprint?: string;
-	subsystem?: string;
 	ticket: number;
 	reason: CloseReason;
 	time: string;
-}
+} & Key;
 
 interface Digested {
 	type: "digested";
@@ -362,40 +378,30 @@ function lastOf<T extends LogEvent>(
 	return last;
 }
 
-function openTicketOf(
-	events: LogEvent[],
-	key: { fingerprint: string } | { subsystem: string },
-): number | null {
+const promotedKey = (e: Promoted): Key =>
+	e.kind === "cluster" ? classKey(e.subsystem) : printKey(e.fingerprint);
+
+const sameKey = (a: Key, b: Key) => a.on === b.on && keyText(a) === keyText(b);
+
+function openTicketOf(events: LogEvent[], key: Key): number | null {
 	const closed = closedTickets(events);
 	const open = lastOf(
 		events,
 		(e): e is Promoted =>
 			e.type === "promoted" &&
 			!closed.has(e.ticket) &&
-			("fingerprint" in key
-				? e.fingerprint === key.fingerprint
-				: e.subsystem === key.subsystem && e.fingerprint === undefined),
+			sameKey(promotedKey(e), key),
 	);
 	return open?.ticket ?? null;
 }
 
-const lastCloseOf = (
-	events: LogEvent[],
-	key: { fingerprint: string } | { subsystem: string },
-) =>
-	lastOf(
-		events,
-		(e): e is Closed =>
-			e.type === "closed" &&
-			("fingerprint" in key
-				? e.fingerprint === key.fingerprint
-				: e.subsystem === key.subsystem),
-	);
+const lastCloseOf = (events: LogEvent[], key: Key) =>
+	lastOf(events, (e): e is Closed => e.type === "closed" && sameKey(e, key));
 
 const kindOf = (fingerprint: string) => fingerprint.split(" ").at(-1);
 
 function countedSightings(events: LogEvent[], fingerprint: string): Sighting[] {
-	const close = lastCloseOf(events, { fingerprint });
+	const close = lastCloseOf(events, printKey(fingerprint));
 	const from = close ? at(close) : Number.NEGATIVE_INFINITY;
 	return events.filter(
 		(e): e is Sighting =>
@@ -407,12 +413,12 @@ function countedSightings(events: LogEvent[], fingerprint: string): Sighting[] {
 }
 
 function regressionDue(events: LogEvent[], fingerprint: string): number | null {
-	const close = lastCloseOf(events, { fingerprint });
+	const close = lastCloseOf(events, printKey(fingerprint));
 	if (close?.reason !== "completed") return null;
 	const promotedSince = events.some(
 		(e) =>
 			e.type === "promoted" &&
-			e.fingerprint === fingerprint &&
+			sameKey(promotedKey(e), printKey(fingerprint)) &&
 			at(e) > at(close),
 	);
 	if (promotedSince) return null;
@@ -420,7 +426,7 @@ function regressionDue(events: LogEvent[], fingerprint: string): number | null {
 }
 
 function clusterOf(events: LogEvent[], subsystem: string) {
-	const classClose = lastCloseOf(events, { subsystem });
+	const classClose = lastCloseOf(events, classKey(subsystem));
 	const from = classClose ? at(classClose) : Number.NEGATIVE_INFINITY;
 	const byPrint = new Map<string, Sighting[]>();
 	for (const e of events)
@@ -429,14 +435,14 @@ function clusterOf(events: LogEvent[], subsystem: string) {
 			e.subsystem === subsystem &&
 			kindOf(e.fingerprint) !== "parser-corner" &&
 			at(e) > from &&
-			openTicketOf(events, { fingerprint: e.fingerprint }) === null &&
+			openTicketOf(events, printKey(e.fingerprint)) === null &&
 			countedSightings(events, e.fingerprint).includes(e)
 		)
 			byPrint.set(e.fingerprint, [...(byPrint.get(e.fingerprint) ?? []), e]);
 	return byPrint;
 }
 
-export type Action =
+type Action =
 	| { kind: "none" }
 	| { kind: "comment"; ticket: number; on: "fingerprint" | "subsystem" }
 	| { kind: "promote"; fingerprint: string; sightings: Sighting[] }
@@ -459,7 +465,7 @@ function promotionFor(events: LogEvent[], fingerprint: string): Action {
 	if (closed !== null)
 		return { kind: "regress", fingerprint, closed, sightings };
 	if (
-		lastCloseOf(events, { fingerprint })?.reason !== "completed" &&
+		lastCloseOf(events, printKey(fingerprint))?.reason !== "completed" &&
 		sightings.length >= PROMOTE_AT
 	)
 		return { kind: "promote", fingerprint, sightings };
@@ -467,7 +473,8 @@ function promotionFor(events: LogEvent[], fingerprint: string): Action {
 }
 
 function clusterFor(events: LogEvent[], subsystem: string): Action {
-	if (openTicketOf(events, { subsystem }) !== null) return { kind: "none" };
+	if (openTicketOf(events, classKey(subsystem)) !== null)
+		return { kind: "none" };
 	const prints = clusterOf(events, subsystem);
 	return prints.size >= CLUSTER_AT
 		? { kind: "cluster", subsystem, prints }
@@ -475,9 +482,9 @@ function clusterFor(events: LogEvent[], subsystem: string): Action {
 }
 
 function actionFor(events: LogEvent[], s: Sighting): Action {
-	const own = openTicketOf(events, { fingerprint: s.fingerprint });
+	const own = openTicketOf(events, printKey(s.fingerprint));
 	if (own !== null) return { kind: "comment", ticket: own, on: "fingerprint" };
-	const cls = openTicketOf(events, { subsystem: s.subsystem });
+	const cls = openTicketOf(events, classKey(s.subsystem));
 	if (cls !== null) return { kind: "comment", ticket: cls, on: "subsystem" };
 	const instance = promotionFor(events, s.fingerprint);
 	return instance.kind === "none" ? clusterFor(events, s.subsystem) : instance;
@@ -492,14 +499,13 @@ function missingPromotions(events: LogEvent[]): Action[] {
 			subsystems.add(e.subsystem);
 		}
 	const out: Action[] = [];
-	const classOpen = (s: string) =>
-		openTicketOf(events, { subsystem: s }) !== null;
+	const classOpen = (s: string) => openTicketOf(events, classKey(s)) !== null;
 	const subsystemOfPrint = (f: string) =>
 		events.find((e): e is Sighting => isSighting(e) && e.fingerprint === f)
 			?.subsystem ?? "";
 	for (const f of prints)
 		if (
-			openTicketOf(events, { fingerprint: f }) === null &&
+			openTicketOf(events, printKey(f)) === null &&
 			!classOpen(subsystemOfPrint(f))
 		) {
 			const a = promotionFor(events, f);
@@ -531,7 +537,7 @@ interface Draft {
 	title: string;
 	body: string;
 	labels: string[];
-	event: Omit<Promoted, "ticket" | "time">;
+	event: Promotion;
 	what: string;
 	declared: unknown;
 }
@@ -562,7 +568,7 @@ function draftFor(action: Action): Draft | null {
 					),
 					"",
 				].join("\n"),
-				event: { type: "promoted", fingerprint: action.fingerprint },
+				event: { kind: "instance", fingerprint: action.fingerprint },
 				what: `promoted \`${action.fingerprint}\` on sighting ${action.sightings.length}`,
 				declared: third.declared,
 			};
@@ -593,7 +599,7 @@ function draftFor(action: Action): Draft | null {
 					"",
 				].join("\n"),
 				event: {
-					type: "promoted",
+					kind: "regression",
 					fingerprint: action.fingerprint,
 					regressionOf: action.closed,
 				},
@@ -628,7 +634,7 @@ function draftFor(action: Action): Draft | null {
 					"",
 				].join("\n"),
 				event: {
-					type: "promoted",
+					kind: "cluster",
 					subsystem: action.subsystem,
 					fingerprints: prints.map(([f]) => f),
 				},
@@ -645,29 +651,18 @@ function draftFor(action: Action): Draft | null {
 const commentBody = (s: Sighting) =>
 	`**Sighting:** ${s.title}\n\n${fingerprintLine(s.fingerprint)}\n\n${sightingLine(s)}\n\n${s.body.trim()}\n`;
 
-const ISSUE_URL = /\/issues\/(\d+)/;
-
-function createIssue(gh: GhRun, repo: string, d: Draft): number {
-	const created = gh(
-		[
-			"issue",
-			"create",
-			"--repo",
-			repo,
-			"--title",
-			d.title,
-			"--body-file",
-			"-",
-			...d.labels.flatMap((l) => ["--label", l]),
-		],
-		{ input: d.body, stdio: ["pipe", "pipe", "pipe"] },
-	);
-	const m = ISSUE_URL.exec(created);
-	if (!m)
-		throw new Error(
-			`gh issue create printed no issue URL ("${created.trim()}")`,
-		);
-	return Number(requiredGroup(m, 1, ISSUE_URL));
+function fileDraft(ports: LogPorts, d: Draft): number {
+	const url = createIssue({
+		title: d.title,
+		labels: d.labels,
+		body: d.body,
+		repo: ports.repo,
+		run: ports.gh,
+	});
+	const n = issueNumberOf(url);
+	if (n === null)
+		throw new Error(`gh issue create printed no issue URL ("${url}")`);
+	return n;
 }
 
 export interface LogPorts {
@@ -675,6 +670,7 @@ export interface LogPorts {
 	gh: GhRun;
 	repo: string;
 	now: () => number;
+	appendSignature: (line: Record<string, unknown>) => void;
 }
 
 function postComment(ports: LogPorts, ticket: number, s: Sighting, on: string) {
@@ -711,7 +707,7 @@ function promoteUnderLock(
 			: pendingSignature(draft.declared, filedAt);
 	let ticket: number;
 	try {
-		ticket = createIssue(ports.gh, ports.repo, {
+		ticket = fileDraft(ports, {
 			...draft,
 			body:
 				pending === null
@@ -724,25 +720,28 @@ function promoteUnderLock(
 			made: false,
 		};
 	}
-	append({ ...draft.event, ticket, time: filedAt });
+	append({ type: "promoted", ...draft.event, ticket, time: filedAt });
 	return {
-		said: `Promoted: #${ticket} — ${draft.what}.\n${pending === null ? "" : logSignature({ ...pending, issue: `${ports.repo}#${ticket}` })}`,
+		said: `Promoted: #${ticket} — ${draft.what}.\n${pending === null ? "" : logSignature(ports, { ...pending, issue: `${ports.repo}#${ticket}` })}`,
 		made: true,
 	};
 }
 
-function logSignature(line: Record<string, unknown>) {
+function logSignature(ports: LogPorts, line: Record<string, unknown>) {
 	try {
-		const root = worktreeRoot();
-		const file = appendSignatureLine(root, line);
-		return `Signature logged in ${file} — commit it with your work: node ${scriptPath("commit-paths.js")} -m "<what>" -- ${path.relative(root, file)}\n`;
+		ports.appendSignature(line);
+		return `Signature logged in ${SIGNATURE_LOG} — commit it with your work: node ${scriptPath("commit-paths.js")} -m "<what>" -- ${SIGNATURE_LOG}\n`;
 	} catch (e) {
-		return `Its signature line was not written (${parseErrLine(e)}): append ${JSON.stringify(line)} to docs/data/outcome-signatures.jsonl by hand.\n`;
+		return `Its signature line was not written (${parseErrLine(e)}): append ${JSON.stringify(line)} to ${SIGNATURE_LOG} by hand.\n`;
 	}
 }
 
-const tally = (events: LogEvent[], s: Sighting, now: number) => {
-	const counted = countedSightings(events, s.fingerprint).length;
+const tally = (
+	events: LogEvent[],
+	s: Sighting,
+	counted: number,
+	now: number,
+) => {
 	const file = s.fingerprint.split(" ")[0];
 	const sameFile = new Map<string, number>();
 	for (const e of events)
@@ -761,29 +760,37 @@ const tally = (events: LogEvent[], s: Sighting, now: number) => {
 
 const BUSY = `The findings log's lock was busy, so promotion was not checked; node ${scriptPath("findings-log.mts")} digest checks it.\n`;
 
-export function recordSighting(ports: LogPorts, s: Sighting): string {
-	const { said, action } = ports.store.transact(
+export interface Recorded {
+	said: string;
+	sighting: number;
+}
+
+export function recordSighting(ports: LogPorts, s: Sighting): Recorded {
+	const { said, sighting, action } = ports.store.transact(
 		ports.now(),
 		(events, append, held) => {
 			const after = [...events, s];
 			const due = held ? actionFor(after, s) : null;
 			append(due?.kind === "comment" ? { ...s, postedOn: due.ticket } : s);
-			const counted = tally(after, s, ports.now());
-			if (due === null) return { said: counted + BUSY, action: null };
+			const n = countedSightings(after, s.fingerprint).length;
+			const counted = tally(after, s, n, ports.now());
+			if (due === null)
+				return { said: counted + BUSY, sighting: n, action: null };
 			if (due.kind !== "comment")
 				return {
 					said: counted + promoteUnderLock(ports, due, append).said,
+					sighting: n,
 					action: null,
 				};
-			return { said: counted, action: due };
+			return { said: counted, sighting: n, action: due };
 		},
 	);
-	if (action?.kind !== "comment") return said;
+	if (action?.kind !== "comment") return { said, sighting };
 	const on =
 		action.on === "fingerprint"
 			? "ticket for this fingerprint"
 			: `class ticket for \`${s.subsystem}\``;
-	return said + postComment(ports, action.ticket, s, on);
+	return { said: said + postComment(ports, action.ticket, s, on), sighting };
 }
 
 export function makeMissing(ports: LogPorts): string[] {
@@ -809,25 +816,18 @@ export function closeEventsOf(
 		requiredGroup(m, 1, FINGERPRINT_LINE),
 	);
 	const subsystem = SUBSYSTEM_LINE.exec(body)?.[1];
-	return [
-		...(subsystem === undefined
-			? []
-			: [{ type: "closed" as const, subsystem, ticket, reason, time }]),
-		...[...new Set(prints)].map((fingerprint) => ({
-			type: "closed" as const,
-			fingerprint,
-			ticket,
-			reason,
-			time,
-		})),
+	const keys = [
+		...(subsystem === undefined ? [] : [classKey(subsystem)]),
+		...[...new Set(prints)].map(printKey),
 	];
+	return keys.map((k) => ({ type: "closed", ...k, ticket, reason, time }));
 }
 
 export function showSightings(events: LogEvent[], fingerprint: string) {
 	const rows = events.filter(
 		(e): e is Sighting => isSighting(e) && e.fingerprint === fingerprint,
 	);
-	const open = openTicketOf(events, { fingerprint });
+	const open = openTicketOf(events, printKey(fingerprint));
 	return `\`${fingerprint}\`: ${rows.length} sighting${rows.length === 1 ? "" : "s"} in ${WINDOW_DAYS} days, ${countedSightings(events, fingerprint).length} counted toward promotion${open === null ? "" : `; open ticket #${open}`}.\n${rows.map((s) => `${sightingLine(s)}\n`).join("")}`;
 }
 
@@ -837,11 +837,10 @@ export interface TrackerState {
 	closedAt: string | null;
 }
 
-const closeKeysOf = (e: Promoted) => [
-	...(e.fingerprint ? [{ fingerprint: e.fingerprint }] : []),
-	...(e.subsystem && !e.fingerprint ? [{ subsystem: e.subsystem }] : []),
-	...(e.fingerprints ?? []).map((fingerprint) => ({ fingerprint })),
-];
+const closeKeysOf = (e: Promoted): Key[] =>
+	e.kind === "cluster"
+		? [classKey(e.subsystem), ...e.fingerprints.map(printKey)]
+		: [printKey(e.fingerprint)];
 
 const unclosedPromotions = (events: LogEvent[]) => {
 	const closed = closedTickets(events);
@@ -881,10 +880,14 @@ export function reconcileCloses(
 }
 
 function promotedWhat(e: Promoted) {
-	if (e.regressionOf !== undefined)
-		return `regression of #${e.regressionOf}, \`${e.fingerprint}\``;
-	if (e.fingerprint) return `\`${e.fingerprint}\``;
-	return `class ticket for \`${e.subsystem}\``;
+	switch (e.kind) {
+		case "regression":
+			return `regression of #${e.regressionOf}, \`${e.fingerprint}\``;
+		case "instance":
+			return `\`${e.fingerprint}\``;
+		case "cluster":
+			return `class ticket for \`${e.subsystem}\``;
+	}
 }
 
 export function buildDigest(events: LogEvent[], now: number): string {
@@ -901,13 +904,12 @@ export function buildDigest(events: LogEvent[], now: number): string {
 		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 		.slice(0, DIGEST_TOP)
 		.map(([f, n]) => {
-			const open = openTicketOf(events, { fingerprint: f });
+			const open = openTicketOf(events, printKey(f));
 			return `- \`${f}\` — ${n}${open === null ? "" : ` (open #${open})`}`;
 		});
 	const near = [...subsystems].flatMap((s) => {
 		const n = clusterOf(events, s).size;
-		return n >= NEAR_CLUSTER_AT &&
-			openTicketOf(events, { subsystem: s }) === null
+		return n >= NEAR_CLUSTER_AT && openTicketOf(events, classKey(s)) === null
 			? [`- \`${s}\` — ${n} of ${CLUSTER_AT} distinct fingerprints`]
 			: [];
 	});
@@ -925,11 +927,11 @@ export function buildDigest(events: LogEvent[], now: number): string {
 		),
 		section(
 			`Promotions since the last digest${since ? ` (${since.time})` : ""}:`,
-			recent.filter((e) => e.regressionOf === undefined).map(describe),
+			recent.filter((e) => e.kind !== "regression").map(describe),
 		),
 		section(
 			"Regressions since the last digest:",
-			recent.filter((e) => e.regressionOf !== undefined).map(describe),
+			recent.filter((e) => e.kind === "regression").map(describe),
 		),
 	].join("\n");
 }

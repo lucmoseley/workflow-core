@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { LogEvent, Sighting } from "./findings-log.mts";
+import {
+	type LogEvent,
+	readSubsystemMap,
+	type Sighting,
+} from "./findings-log.mts";
 import { type CliPorts, runFindingsLog } from "./findings-log-cli.mts";
 import { memoryFindingsStore } from "./findings-log-fake.ts";
 
@@ -7,7 +11,7 @@ const NOW = Date.parse("2026-12-15T12:00:00Z");
 const PRINT = "scripts/lib/shell-parse.js read-cwd defect";
 const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
 
-const buildSighting = (n: number, extra: Partial<Sighting> = {}): Sighting => ({
+const buildSighting = (n: number): Sighting => ({
 	type: "sighting",
 	fingerprint: PRINT,
 	subsystem: "shell-parse",
@@ -18,7 +22,6 @@ const buildSighting = (n: number, extra: Partial<Sighting> = {}): Sighting => ({
 	session: null,
 	source: null,
 	time: daysAgo(10 - n),
-	...extra,
 });
 
 interface Issue {
@@ -41,6 +44,8 @@ function setUp(seed: LogEvent[] = [], issues: Record<number, Issue> = {}) {
 		now: () => NOW,
 		session: "s-1",
 		tracked: () => new Set(["scripts/lib/shell-parse.js"]),
+		subsystems: readSubsystemMap,
+		appendSignature: () => undefined,
 		gh: (args) => {
 			calls.push(args);
 			const [, verb, n] = args;
@@ -83,10 +88,11 @@ describe("findings-log.mts digest", () => {
 				buildSighting(3),
 				{
 					type: "promoted",
+					kind: "instance",
 					fingerprint: other,
 					ticket: 40,
 					time: daysAgo(5),
-				} as LogEvent,
+				},
 			],
 			{
 				40: {

@@ -3,7 +3,13 @@ import path from "node:path";
 import { stateDir } from "./arbiter-core.js";
 import { withDirLock } from "./dir-lock.js";
 import { readText } from "./file-read.js";
-import { inWindow, type LogEvent, type Store } from "./findings-log.mts";
+import {
+	inWindow,
+	KEY_ONS,
+	type LogEvent,
+	PROMOTION_KINDS,
+	type Store,
+} from "./findings-log.mts";
 import { parseJsonl } from "./jsonl.js";
 
 const TYPES = new Set([
@@ -17,7 +23,11 @@ const TYPES = new Set([
 const isEvent = (
 	row: Record<string, unknown>,
 ): row is LogEvent & Record<string, unknown> =>
-	TYPES.has(String(row.type)) && typeof row.time === "string";
+	TYPES.has(String(row.type)) &&
+	typeof row.time === "string" &&
+	(row.type !== "promoted" ||
+		(PROMOTION_KINDS as readonly unknown[]).includes(row.kind)) &&
+	(row.type !== "closed" || (KEY_ONS as readonly unknown[]).includes(row.on));
 
 function readAll(file: string): LogEvent[] {
 	const read = readText(file);
