@@ -354,10 +354,14 @@ export const bareRepoTemplate: BuildFn = (dir) => {
 	git(dir, "init", "-q", "--bare");
 };
 
-export const identityRepoTemplate: BuildFn = (dir) => {
-	git(dir, "init", "-q", "-b", "main");
+export function setIdentity(dir: string): void {
 	git(dir, "config", "user.email", "test@example.com");
 	git(dir, "config", "user.name", "test");
+}
+
+export const identityRepoTemplate: BuildFn = (dir) => {
+	git(dir, "init", "-q", "-b", "main");
+	setIdentity(dir);
 };
 
 export const committedRepoTemplate: BuildFn = (dir) => {

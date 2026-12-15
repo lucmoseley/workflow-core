@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const path = require("node:path");
 const { gh } = require("./gh.js");
 const { runLinkSync } = require("./link-writer.js");
 const { readGateWrite } = require("./gate-judge.js");
@@ -11,6 +12,10 @@ const { worktreeRoot } = require("./host-root.js");
 const { loadRegister } = require("./rulings.mts");
 const { requireKey } = require("./workflow-core-config.js");
 const { readHomeRefusal } = require("./commit-home.mts");
+const { SCRATCH_DIR } = require("./scratch-dir.js");
+const { fromEnv } = require("./session-id.js");
+const { reviewSuffix } = require("./review-suffix.js");
+const { writeFileAtomic } = require("./atomic-write.js");
 
 /** @type {import("./file-issue-core.js").FileIssuePorts["link"]} */
 function link(repo, parent, child) {
@@ -47,6 +52,19 @@ function fileRuleReview(title, body) {
 	return "n" in outcome ? { n: outcome.n } : { why: outcome.why };
 }
 
+/** @type {import("./file-issue-core.js").FileIssuePorts["writeRulingsSet"]} */
+function writeRulingsSet(text, digest) {
+	const session = fromEnv();
+	const dir = path.join(worktreeRoot(), SCRATCH_DIR);
+	const file = path.join(
+		dir,
+		`rulings-set-${digest}${session ? reviewSuffix(session) : ""}.txt`,
+	);
+	fs.mkdirSync(dir, { recursive: true });
+	writeFileAtomic(file, text);
+	return file;
+}
+
 /** @returns {import("./file-issue-core.js").FileIssuePorts} */
 const buildHostPorts = () => ({
 	gh,
@@ -61,6 +79,7 @@ const buildHostPorts = () => ({
 	readSession: (session) => readSessionCalls(session),
 	readRulings: () => loadRegister(worktreeRoot()),
 	fileRuleReview,
+	writeRulingsSet,
 	readHomeRefusal: () => readHomeRefusal(worktreeRoot()),
 });
 

@@ -167,7 +167,7 @@ function parseLine(value: unknown): RenderResult | Phase | null {
 
 export interface WaitRender {
 	settle: () => Promise<RenderResult>;
-	discard: () => void;
+	discard: () => RenderSpend[];
 }
 
 export function startWaitRender(
@@ -221,6 +221,7 @@ export function startWaitRender(
 		discard() {
 			if (child.exitCode === null && child.signalCode === null)
 				child.kill("SIGKILL");
+			return result?.state === "rendered" ? result.renders : [];
 		},
 	};
 }

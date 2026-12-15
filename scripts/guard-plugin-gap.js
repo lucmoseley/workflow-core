@@ -7,7 +7,7 @@ const path = require("node:path");
 const { deref } = require("./lib/deref.js");
 const {
 	readPluginState,
-	readPreviousPinRef,
+	readRollbackTargetRef,
 	resolveConfigDir,
 } = require("./lib/plugin-state.js");
 const { readRuleText } = require("./lib/rule-text.js");
@@ -77,7 +77,7 @@ function materialiseSequence(url, ref, marketplace, pluginName) {
  * @returns {string[]}
  */
 function previousPinLines(root, pluginName, pin) {
-	const previous = readPreviousPinRef(root, pluginName, pin.ref);
+	const previous = readRollbackTargetRef(root, pluginName, pin.ref);
 	if (!previous) return [];
 	return [
 		`The previous pin was ${previous}: to roll back, revert the commit that moved the pin, then materialise ${previous}:`,

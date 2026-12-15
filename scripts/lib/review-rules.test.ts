@@ -472,7 +472,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		);
 		expect(
 			context("code-review").startsWith(
-				`Rules for the code-review you are loading. This session's review subagent type: \`code-reviewer\`. Its two review-axis Artefact paths: \`.claude/tmp/review-standards-abcdef12.md\` and \`.claude/tmp/review-spec-abcdef12.md\`. Its standards base: \`${core}/docs/code-standards-base.md\`. Hand the Standards axis \`GLOSSARY.md\` too, for base §G8.\n\n`,
+				`Rules for the code-review you are loading. This session's review subagent type: \`code-reviewer\`. Its review-axis Artefact paths: \`.claude/tmp/review-standards-abcdef12.md\`, \`.claude/tmp/review-spec-abcdef12.md\` and \`.claude/tmp/review-reach-abcdef12.md\`. Its standards base: \`${core}/docs/code-standards-base.md\`. Hand the Standards axis \`GLOSSARY.md\` too, for base §G8.\n\n`,
 			),
 		).toBe(true);
 	});
@@ -487,7 +487,7 @@ describe("the cases a mutant must not survive (#2792)", () => {
 		const { output, logs } = rawRun("code-review", {});
 		expect(output?.permissionDecision).toBeUndefined();
 		expect(output?.additionalContext).toContain(
-			"`.claude/tmp/review-standards.md` and `.claude/tmp/review-spec.md`",
+			"`.claude/tmp/review-standards.md`, `.claude/tmp/review-spec.md` and `.claude/tmp/review-reach.md`",
 		);
 		expect(logs).toContain("no session_id in payload — rule injection skipped");
 	});

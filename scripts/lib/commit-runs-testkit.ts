@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { CommitRun } from "./commit-runs.mts";
+import type { appendRun } from "./commit-runs.mts";
 import { readJsonl } from "./jsonl.js";
+
+type CommitRun = Parameters<typeof appendRun>[1];
 
 export function readRuns(dir: string): CommitRun[] {
 	if (!fs.existsSync(dir)) return [];

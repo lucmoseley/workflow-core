@@ -63,7 +63,9 @@ const dispatchText = (reviewType, sidSuffix, dispatchShape) =>
 	reviewType +
 	"`; Artefact paths `.claude/tmp/review-standards" +
 	sidSuffix +
-	".md` and `.claude/tmp/review-spec" +
+	".md`, `.claude/tmp/review-spec" +
+	sidSuffix +
+	".md` and `.claude/tmp/review-reach" +
 	sidSuffix +
 	".md`. " +
 	dispatchShape;

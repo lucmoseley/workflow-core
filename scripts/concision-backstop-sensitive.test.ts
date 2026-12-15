@@ -48,7 +48,7 @@ describe("a declared sensitive glob owes the escalated tier at any size — #161
 		expect(reason).toContain("declared sensitive paths (RLS)");
 		expect(reason).toContain("supabase/migrations/001_rls.sql");
 		expect(reason).toContain(
-			"two `Agent` tool calls, or three or four on an escalated or mission-critical change",
+			"one `Agent` call per review axis, plus one or two more on an escalated or mission-critical change",
 		);
 	});
 

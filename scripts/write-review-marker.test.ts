@@ -83,7 +83,7 @@ const readTree = (args: string[], cwd = repo) => {
 };
 
 const artefact = (
-	axis: "standards" | "spec" | "focus" | "attack",
+	axis: "standards" | "spec" | "reach" | "focus" | "attack",
 	text = "- no findings\n",
 	root = repo,
 	sid8 = "abcdef12",
@@ -125,6 +125,7 @@ describe("run from a linked worktree (#3714)", () => {
 	it("reads the base and the tree there, takes the artefacts there, and writes the marker in the host's store", () => {
 		artefact("standards", undefined, wt());
 		artefact("spec", undefined, wt());
+		artefact("reach", undefined, wt());
 		fs.writeFileSync(path.join(wt(), "a.js"), "changed there\n");
 		const r = inWorktree([...Flags, "--paths", "a.js"]);
 		expect(r.stderr).toBe("");
@@ -137,6 +138,7 @@ describe("run from a linked worktree (#3714)", () => {
 
 	it("takes the artefacts from the host where the runs left them there", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		expect(inWorktree(Flags).status).toBe(0);
 		expect(fs.existsSync(marker())).toBe(true);
@@ -144,6 +146,7 @@ describe("run from a linked worktree (#3714)", () => {
 
 	it("finds the shared tree's artefacts and writes its store with CLAUDE_PROJECT_DIR unset (#3830)", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		const { CLAUDE_PROJECT_DIR: _, ...unset } = env;
 		const r = runInProcess(SCRIPT, Flags, {
@@ -174,6 +177,7 @@ describe("run from a linked worktree (#3714)", () => {
 describe("a review that left both artefacts", () => {
 	it("writes base= as the full sha and findings=", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		const r = run(["--base", "HEAD", "--findings", "3"]);
 		expect(r.status).toBe(0);
@@ -184,6 +188,7 @@ describe("a review that left both artefacts", () => {
 
 	it("adds tier=, areas=, and the tree= commit-paths prints for --paths", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		artefact("focus");
 		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
@@ -215,6 +220,7 @@ describe("a review that left both artefacts", () => {
 	});
 	it("writes HEAD's tree for --paths already committed (#4288)", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		const base = git("rev-parse", "HEAD");
 		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
@@ -228,6 +234,7 @@ describe("a review that left both artefacts", () => {
 
 	const patchedRun = (added: string, paths: string) => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
 		fs.mkdirSync(path.dirname(path.join(repo, added)), { recursive: true });
@@ -262,6 +269,7 @@ describe("a review that left both artefacts", () => {
 
 	it("writes HEAD's tree for a --patch change already committed (#4700)", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		const base = git("rev-parse", "HEAD");
 		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
@@ -288,6 +296,7 @@ describe("a review that left both artefacts", () => {
 describe("--reviewed, the sha a round's diff ended at", () => {
 	it("writes reviewed= as the full sha of a commit", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		const head = git("rev-parse", "HEAD");
 		const r = run(["--base", "HEAD", "--findings", "1", "--reviewed", "HEAD"]);
@@ -299,6 +308,7 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 
 	it("writes reviewed= as the full sha of the pinned tree commit-paths prints", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
 		const tree = readTree(["--", "a.js"]);
@@ -319,6 +329,7 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 		["names a blob", "HEAD:a.js"],
 	])("refuses a rev that %s, writing nothing", (_, rev) => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		const r = run(["--base", "HEAD", "--findings", "0", "--reviewed", rev]);
 		expect(r.status).toBe(2);
@@ -329,6 +340,7 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 
 	it("refuses a broken repo as git's failure, not a bad rev", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		fs.rmSync(path.join(repo, ".git", "HEAD"));
 		const r = run(["--base", "HEAD", "--findings", "0"]);
@@ -339,6 +351,7 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 
 	it("writes reviewed= as the commit an annotated tag names", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		git("tag", "-a", "-m", "round one", "round-one");
 		const r = run([
@@ -357,6 +370,7 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 
 	it("writes no reviewed= line without the flag", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		expect(run(["--base", "HEAD", "--findings", "0"]).status).toBe(0);
 		expect(readMarkerText()).not.toContain("reviewed=");
@@ -378,6 +392,7 @@ describe("mid-merge (#4426)", () => {
 
 	beforeEach(() => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 	});
 
@@ -434,10 +449,10 @@ describe("refuses, writing no marker", () => {
 	});
 
 	it.each([
-		["escalated", ["standards", "spec"], ["focus"]],
-		["mission-critical", ["standards", "spec"], ["focus", "attack"]],
-		["mission-critical", ["standards", "spec", "focus"], ["attack"]],
-		["mission-critical", ["standards", "spec", "attack"], ["focus"]],
+		["escalated", ["standards", "spec", "reach"], ["focus"]],
+		["mission-critical", ["standards", "spec", "reach"], ["focus", "attack"]],
+		["mission-critical", ["standards", "spec", "reach", "focus"], ["attack"]],
+		["mission-critical", ["standards", "spec", "reach", "attack"], ["focus"]],
 	] as const)(
 		"at --tier %s with only %j, naming %j (#3905)",
 		(tier, left, missing) => {
@@ -454,6 +469,7 @@ describe("refuses, writing no marker", () => {
 
 	it("at --tier escalated where the focus artefact is empty (#3905)", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		artefact("focus", "");
 		const r = run(tiered("escalated"));
@@ -464,6 +480,7 @@ describe("refuses, writing no marker", () => {
 
 	it("where an artefact is empty", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec", "");
 		const r = run(["--base", "HEAD", "--findings", "2"]);
 		expect(r.status).toBe(1);
@@ -526,7 +543,7 @@ describe("refuses, writing no marker", () => {
 				"--areas",
 				"x",
 			],
-			"owes both review axes",
+			"owes every review axis",
 		],
 		[
 			"a sensitive change claiming no review",
@@ -542,7 +559,7 @@ describe("refuses, writing no marker", () => {
 				"--areas",
 				"x",
 			],
-			"owes both review axes",
+			"owes every review axis",
 		],
 		[
 			"a skip naming the paths the review hold reads",
@@ -565,6 +582,7 @@ describe("refuses, writing no marker", () => {
 		],
 	])("on %s", (_, args, says) => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		const r = run(args);
 		expect(r.status).toBe(2);
@@ -575,6 +593,7 @@ describe("refuses, writing no marker", () => {
 
 	it("with no session id", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		const r = run(["--base", "HEAD", "--findings", "1"], "");
 		expect(r.status).toBe(1);
@@ -585,6 +604,7 @@ describe("refuses, writing no marker", () => {
 describe("the routes that run without one axis or without a review", () => {
 	it("--tier escalated takes the focus artefact, and owes no attack artefact", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		artefact("focus");
 		const r = run(tiered("escalated"));
@@ -594,6 +614,7 @@ describe("the routes that run without one axis or without a review", () => {
 
 	it("--tier mission-critical takes the focus and attack artefacts", () => {
 		artefact("standards");
+		artefact("reach");
 		artefact("spec");
 		artefact("focus");
 		artefact("attack");
@@ -604,6 +625,7 @@ describe("the routes that run without one axis or without a review", () => {
 
 	it("--no-spec needs only the standards artefact", () => {
 		artefact("standards");
+		artefact("reach");
 		expect(run(["--base", "HEAD", "--findings", "1", "--no-spec"]).status).toBe(
 			0,
 		);
@@ -635,7 +657,7 @@ describe("the routes that run without one axis or without a review", () => {
 });
 
 describe("a session a refill-loop resume carried to a new id (#4101)", () => {
-	const pastArtefact = (axis: "standards" | "spec") =>
+	const pastArtefact = (axis: "standards" | "spec" | "reach") =>
 		artefact(axis, undefined, repo, PAST.slice(0, 8));
 	const loopState = (launches: object[]) => {
 		const dir = path.join(repo, ".claude", "refill");
@@ -668,6 +690,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 
 	it("records the review its past id ran, once that session has ended", () => {
 		pastArtefact("standards");
+		pastArtefact("reach");
 		pastArtefact("spec");
 		loopState([resumed]);
 		oracle([me, pastDone]);
@@ -685,6 +708,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 	it("takes the newest past id's artefact over an older one's", () => {
 		const older = "11223344-3456-7890-abcd-ef1234567890";
 		artefact("standards");
+		artefact("reach");
 		artefact("spec", undefined, repo, older.slice(0, 8));
 		pastArtefact("spec");
 		loopState([{ ...resumed, pastSessionIds: [older, PAST] }]);
@@ -696,6 +720,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 
 	it("takes each axis from whichever id ran it", () => {
 		artefact("standards");
+		artefact("reach");
 		pastArtefact("spec");
 		loopState([resumed]);
 		oracle([me]);
@@ -705,6 +730,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 
 	it("refuses a past id still live, whose artefacts are its own", () => {
 		pastArtefact("standards");
+		pastArtefact("reach");
 		pastArtefact("spec");
 		loopState([resumed]);
 		oracle([me, pastLive]);
@@ -717,6 +743,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 
 	it("refuses where the liveness read fails", () => {
 		pastArtefact("standards");
+		pastArtefact("reach");
 		pastArtefact("spec");
 		loopState([resumed]);
 		oracle(null);
@@ -729,6 +756,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 
 	it("refuses another session's artefacts, which no launch of this session names", () => {
 		pastArtefact("standards");
+		pastArtefact("reach");
 		pastArtefact("spec");
 		loopState([{ ...resumed, sessionId: "someone-else" }]);
 		oracle([me]);
@@ -740,6 +768,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 
 	it("still owes an axis no id ran", () => {
 		pastArtefact("standards");
+		pastArtefact("reach");
 		loopState([resumed]);
 		oracle([me]);
 		const r = run(["--base", "HEAD", "--findings", "0"]);
