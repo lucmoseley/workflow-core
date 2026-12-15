@@ -4493,6 +4493,9 @@ function settleWord(word, scope, mode = "split") {
  *   childScope: (run: RunEnv & { unplacedReset?: boolean, allexport?: boolean | null }) => ScopeVars,
  *   stdin: () => string | null,
  *   bindAliases: (bindings: AliasBindings) => void,
+ *   functionTexts: () => FunctionTexts,
+ *   bindFunctions: (texts: FunctionTexts) => void,
+ *   carriedCall: () => CarriedCall | null,
  * }} WalkedCommand
  */
 
@@ -4533,6 +4536,7 @@ function settleWord(word, scope, mode = "split") {
  * @property {{ onSpent: () => void }} [everyPass]
  * @property {Descend} [descend]
  * @property {boolean} [keyword] - #7357
+ * @property {ReadonlySet<string>} [expanding] - #7858
  */
 
 /**
@@ -4552,9 +4556,21 @@ function settleWord(word, scope, mode = "split") {
  */
 
 /**
+ * #7858
  * @typedef {{ aliases: AliasBindings,
- *   bindAliases: (bindings: AliasBindings) => void }} SameShell
+ *   bindAliases: (bindings: AliasBindings) => void,
+ *   functions: FunctionTexts,
+ *   bindFunctions: (texts: FunctionTexts) => void }} SameShell
  */
+
+/**
+ * #7858
+ * @typedef {ReadonlyMap<string, string | null>} FunctionTexts
+ * @typedef {{ name: string, text: string | null }} CarriedCall
+ */
+
+/** @type {FunctionTexts} */
+const NO_FUNCTION_TEXTS = new Map();
 
 /** @type {WalkPorts} */
 const TEXT_ONLY_PORTS = Object.freeze({
@@ -6307,7 +6323,11 @@ function walkNest(parsed, fn, ports, within) {
 		isKeywordMaybeOn(parsed);
 	const walk = buildWalk(launched, seed, false);
 	if (ports.sameShell)
-		walk.bindings = { ...walk.bindings, ...ports.sameShell.aliases };
+		walk.bindings = {
+			...walk.bindings,
+			...ports.sameShell.aliases,
+			functionTexts: ports.sameShell.functions,
+		};
 	walk.replay = buildReplay(ports);
 	if (ports.cwds) walk.dirs = startDirs(ports.cwds);
 	walk.typedArgs = ports.typedArgs ?? false;
@@ -6413,6 +6433,26 @@ function walkNest(parsed, fn, ports, within) {
 					if (!isRunApart(walk.parsed, segIdx))
 						walk.bindings = withAliasBindings(walk.bindings, bindings);
 				},
+				functionTexts: () =>
+					withOwnTexts(walk.bindings.functionTexts, walk.parsed, segIdx),
+				bindFunctions: (texts) => {
+					if (isRunApart(walk.parsed, segIdx)) return;
+					const { functions, functionTexts } = walk.bindings;
+					walk.bindings = {
+						...walk.bindings,
+						functions: withNames(functions, [...texts.keys()]),
+						functionTexts: new Map([...functionTexts, ...texts]),
+					};
+				},
+				carriedCall: () => {
+					const name = own[0] === undefined ? null : headText(own[0], scope);
+					const carried = walk.bindings.functionTexts;
+					if (name === null || !carried.has(name)) return null;
+					if (definesFunction(walk.parsed, name)) return null;
+					const text = carried.get(name) ?? null;
+					if (text !== null && ports.expanding?.has(text)) return null;
+					return { name, text };
+				},
 				walkInPlace: (text, visit, inner) =>
 					walkNest(
 						text,
@@ -6433,8 +6473,48 @@ function walkNest(parsed, fn, ports, within) {
 			stepRunCwd(walk, own, segIdx, ports.isDir);
 		},
 	);
-	if (refused === null) ports.sameShell?.bindAliases(walk.bindings);
+	if (refused === null) {
+		ports.sameShell?.bindAliases(walk.bindings);
+		ports.sameShell?.bindFunctions(
+			withOwnTexts(
+				walk.bindings.functionTexts,
+				walk.parsed,
+				Number.POSITIVE_INFINITY,
+			),
+		);
+	}
 	return refused;
+}
+
+/**
+ * #7858
+ * @param {Parsed} parsed @param {string} name
+ */
+const definesFunction = (parsed, name) =>
+	shellDefinitions(parsed).definitions.some((def) => def.name === name);
+
+/**
+ * #7858
+ * @param {FunctionTexts} carried @param {Parsed} parsed
+ * @param {number} before
+ * @returns {FunctionTexts}
+ */
+function withOwnTexts(carried, parsed, before) {
+	const own = shellDefinitions(parsed).definitions.filter(
+		(def) => def.from < before,
+	);
+	if (own.length === 0) return carried;
+	const places = typedPlaces(parsed);
+	const texts = new Map(carried);
+	for (const def of own) {
+		const first = places[def.from];
+		const last = places[def.to];
+		texts.set(
+			def.name,
+			first && last ? parsed.subject.slice(first.from, last.to) : null,
+		);
+	}
+	return texts;
 }
 
 /**
@@ -6522,7 +6602,16 @@ function descendScript(cmd, script, { fn, ports, vars }) {
 			sameShell:
 				aliases === undefined
 					? undefined
-					: { aliases, bindAliases: cmd.bindAliases },
+					: {
+							aliases,
+							bindAliases: cmd.bindAliases,
+							functions: cmd.functionTexts(),
+							bindFunctions: cmd.bindFunctions,
+						},
+			expanding:
+				script.expands === undefined
+					? ports.expanding
+					: new Set([...(ports.expanding ?? []), script.expands]),
 		},
 		{
 			outer: cmd.nest?.outer ?? cmd,
@@ -6623,7 +6712,33 @@ function behindUnknownHead(cmd, first) {
 const commandScripts = (cmd) => [
 	...runsPastHeads(cmd).flatMap((run) => runScripts(run, cmd)),
 	...aliasScripts(cmd),
+	...carriedCallScripts(cmd),
 ];
+
+/**
+ * #7858
+ * @param {WalkedCommand} cmd
+ * @returns {RunScript[]}
+ */
+function carriedCallScripts(cmd) {
+	const called = cmd.carriedCall();
+	if (called === null) return [];
+	const { name, text } = called;
+	const context = {
+		callerScope: cmd.evalScope(),
+		fallback: cmd.fallback,
+		...nestRun(NO_RUN_ENV, cmd.leading, NO_RUN_ENV),
+		cwds: cmd.cwds,
+		launch: cmd.shellLaunch(),
+		aliases: cmd.aliases,
+		words: null,
+	};
+	return [
+		text === null
+			? { ...context, text: null, unread: true }
+			: { ...context, text: `${text}\n${name}`, unread: false, expands: text },
+	];
+}
 
 /**
  * #7321
@@ -10646,6 +10761,7 @@ function withValues(map, added) {
 
 /**
  * @typedef {{ functions: ReadonlySet<string>, coprocRedefinable: boolean,
+ *   functionTexts: FunctionTexts,
  *   aliases: ReadonlySet<string>,
  *   aliasValues: ReadonlyMap<string, readonly string[]>,
  *   aliasesUnread: boolean }} Bindings
@@ -10658,6 +10774,7 @@ const emptyBound = () => ({
 	bindings: {
 		functions: new Set(),
 		coprocRedefinable: false,
+		functionTexts: NO_FUNCTION_TEXTS,
 		aliases: new Set(),
 		aliasValues: new Map(),
 		aliasesUnread: false,
@@ -10667,10 +10784,18 @@ const emptyBound = () => ({
 
 /** @param {Bindings} bindings @param {Rebinding} rebinding @returns {Bindings} */
 const withRebinding = (
-	{ functions, coprocRedefinable, aliases, aliasValues, aliasesUnread },
+	{
+		functions,
+		coprocRedefinable,
+		functionTexts,
+		aliases,
+		aliasValues,
+		aliasesUnread,
+	},
 	rebinding,
 ) => ({
 	functions: withNames(functions, rebinding.commands),
+	functionTexts,
 	coprocRedefinable: coprocRedefinable || rebinding.commands.includes("coproc"),
 	aliases: withNames(aliases, rebinding.aliases),
 	aliasValues: withValues(aliasValues, rebinding.aliasValues),
@@ -14098,6 +14223,7 @@ function scriptInVariable(launched, cmd) {
  * @property {boolean} unread
  * @property {AliasBindings | undefined} aliases
  * @property {number[] | null} words
+ * @property {string} [expands] - #7858
  */
 
 /** @typedef {ScriptContext & { text: string }} ReadScript */
