@@ -23,6 +23,7 @@ const ORIGINS = /** @type {const} */ ([
 	"disk-watch-script",
 	"stale-run",
 	"findings-log-script",
+	"none-reread-script",
 	"founder",
 ]);
 
@@ -37,6 +38,7 @@ const SCRIPT_ORIGINS = /** @type {readonly string[]} */ ([
 	"disk-watch-script",
 	"stale-run",
 	"findings-log-script",
+	"none-reread-script",
 ]);
 
 const ORIGIN_PREFIX = "origin:";

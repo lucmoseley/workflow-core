@@ -16,6 +16,7 @@ import {
 	readJudgeCalls,
 } from "./lib/gate-judge-fake.ts";
 import {
+	GATE_JUDGE_FLAGS,
 	JUDGE_ARGS,
 	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,
@@ -27,9 +28,10 @@ childDirFixture();
 
 describe("judge", () => {
 	const judgeLog = () => path.join(dir, "judge-calls.jsonl");
+	const shape = GATE_JUDGE_FLAGS;
 	const judge = (ms = "60000", extra: Record<string, string> = {}) =>
 		run(
-			["judge", "--config-dir", seat, "--timeout-ms", ms],
+			["judge", "--config-dir", seat, "--timeout-ms", ms, ...shape],
 			{ WFC_CLAUDE_BIN: path.join(dir, "claude-judge"), ...extra },
 			"What waits does this body make?\n",
 		);
@@ -82,23 +84,74 @@ describe("judge", () => {
 		expect(r.stderr).toContain("the child was killed at its 1500 ms bound");
 	});
 
+	const Bound = "--timeout-ms is a whole number of milliseconds, 1 or more.";
+	const Model = "--model names the judge's model, such as haiku or sonnet.";
+	const Schema = "--schema is the judge's answer schema, a JSON object.";
+	const bounded = ["--timeout-ms", "60000"];
+	const modelled = ["--model", "sonnet"];
 	it.each([
-		["no bound", ["judge", "--config-dir", "SEAT"]],
+		["no bound", Bound, ["judge", "--config-dir", "SEAT", ...shape]],
 		[
 			"a bound that is no number",
-			["judge", "--config-dir", "SEAT", "--timeout-ms", "soon"],
+			Bound,
+			["judge", "--config-dir", "SEAT", "--timeout-ms", "soon", ...shape],
 		],
 		[
 			"a bound of nothing",
-			["judge", "--config-dir", "SEAT", "--timeout-ms", "0"],
+			Bound,
+			["judge", "--config-dir", "SEAT", "--timeout-ms", "0", ...shape],
 		],
-	])("refuses %s, launching nothing", (_, args) => {
+		[
+			"no model",
+			Model,
+			["judge", "--config-dir", "SEAT", ...bounded, "--schema", "{}"],
+		],
+		[
+			"no schema",
+			Schema,
+			["judge", "--config-dir", "SEAT", ...bounded, ...modelled],
+		],
+		[
+			"a schema that is no JSON object",
+			Schema,
+			[
+				"judge",
+				"--config-dir",
+				"SEAT",
+				...bounded,
+				...modelled,
+				"--schema",
+				"[1]",
+			],
+		],
+	])("refuses %s, launching nothing", (_, why, args) => {
 		const r = run(args.map((a) => (a === "SEAT" ? seat : a)));
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(
-			"claude-child: --timeout-ms is a whole number of milliseconds, 1 or more.\n\nusage: node",
-		);
+		expect(r.stderr).toContain(`claude-child: ${why}\n\nusage: node`);
 		expect(hasLaunched()).toBe(false);
+	});
+
+	it("gives the child the model and schema it was handed", () => {
+		const schema = { type: "object", properties: { ok: { type: "boolean" } } };
+		const r = run(
+			[
+				"judge",
+				"--config-dir",
+				seat,
+				...bounded,
+				...modelled,
+				"--schema",
+				JSON.stringify(schema),
+			],
+			{ WFC_CLAUDE_BIN: path.join(dir, "claude-judge") },
+			"Does it hold?\n",
+		);
+		expect(r.status).toBe(0);
+		const argv = readJudged().argv;
+		expect(argv[argv.indexOf("--model") + 1]).toBe("sonnet");
+		expect(JSON.parse(argv[argv.indexOf("--json-schema") + 1] ?? "")).toEqual(
+			schema,
+		);
 	});
 
 	it.each(REFUSED_AUTH)("refuses under %s, launching nothing", (name, env) => {
