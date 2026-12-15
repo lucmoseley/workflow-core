@@ -46,6 +46,10 @@ describe("findAddedUnits", () => {
 		).toEqual(["GATE-ROW b"]);
 	});
 
+	it("names each row of a new row file", () => {
+		expect(unitsBetween({}, { [GATES]: gates("a") })).toEqual(["GATE-ROW a"]);
+	});
+
 	it.each<{
 		case: string;
 		before: Record<string, string>;
