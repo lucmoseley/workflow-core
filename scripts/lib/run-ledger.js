@@ -99,6 +99,7 @@ const scopeFields = (scope) => ({
 	touchedBase: scope?.touchedBase ?? null,
 	wholeSlot: scope?.wholeSlot === true,
 	ranFiles: scope?.modulesRun ?? null,
+	...scope?.prep,
 });
 
 /**
@@ -155,12 +156,13 @@ function appendLedgerLine(root, marker, green) {
  * @param {string} tree
  * @param {{ suite: string, sessionId?: string|null, argv: string[],
  *   leftOut: string[],
- *   touchedBase: import("./test-pass-marker.js").TouchedBase }} run
+ *   touchedBase: import("./test-pass-marker.js").TouchedBase,
+ *   prep?: import("./run-prep.mts").RunPrep|null }} run
  */
 function appendEmptyTouchedLine(
 	root,
 	tree,
-	{ suite, sessionId, argv, leftOut, touchedBase },
+	{ suite, sessionId, argv, leftOut, touchedBase, prep = null },
 ) {
 	const at = new Date().toISOString();
 	appendLedgerLine(
@@ -180,6 +182,7 @@ function appendEmptyTouchedLine(
 				resolvedFiles: 0,
 				leftOut,
 				touchedBase,
+				...(prep ? { prep } : {}),
 			},
 			sessionId,
 			argv,

@@ -193,6 +193,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 			wholeSlot: false,
 			changedPaths: ["lib/a.js"],
 			base: "abc123",
+			prep: null,
 		});
 	});
 
@@ -241,6 +242,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 			wholeSlot: false,
 			changedPaths: null,
 			base: null,
+			prep: { snapshotS: expect.any(Number) },
 		});
 	});
 
@@ -353,6 +355,7 @@ describe("the launch record each route hands the child (#1596)", () => {
 			wholeSlot: false,
 			changedPaths: null,
 			base: null,
+			prep: { snapshotS: expect.any(Number) },
 		});
 	});
 });

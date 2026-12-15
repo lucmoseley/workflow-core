@@ -12,6 +12,7 @@ import {
 	runSeeing,
 } from "./lib/run-vitest-snapshot-testkit.ts";
 import { isolateEach, qdir, worktreeOf } from "./lib/run-vitest-testkit.ts";
+import { readLaunch } from "./lib/suite-handoff.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
 import type { startWaitRender } from "./lib/wait-render.mts";
@@ -62,6 +63,7 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			err: "",
 			rewrite: { given: "stale\n", text: IN_WAIT },
 			edges: freshening.renderEdges(),
+			renders: [],
 		});
 		const { code, seen, out } = await runSeeing(dir, ["--queue", "--changed"], {
 			pid: 7977,
@@ -81,6 +83,36 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 		expect(out).toContain(BROUGHT_UP);
 		expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toBe(IN_WAIT);
 		expect(fs.existsSync(worktreeOf(dir, 7977))).toBe(false);
+	});
+
+	it("hands vitest the child's render cost and the snapshot's time for the run's ledger row (#7925)", async () => {
+		const dir = buildStaleManifestCheckout();
+		const { waitRender } = fakeWaitRender({
+			state: "rendered",
+			err: "",
+			rewrite: { given: "stale\n", text: IN_WAIT },
+			edges: freshening.renderEdges(),
+			renders: [{ ms: 2500, derived: 3, tests: 10 }],
+		});
+		const { code, seen } = await runSeeing(dir, ["--queue", "--changed"], {
+			pid: 7925,
+			sessionId: "mine",
+			snapshotOwner: null,
+			queueDir: qdir(),
+			...freshening,
+			waitRender,
+		});
+		expect(code).toBe(0);
+		const { prep } = readLaunch(seen.env);
+		expect(prep).toEqual({
+			renderS: 2.5,
+			renderInWaitS: 2.5,
+			renders: 1,
+			deriveCache: "partial",
+			rowsDerived: 3,
+			snapshotS: expect.any(Number),
+			snapshotInWaitS: expect.any(Number),
+		});
 	});
 
 	it("renders after the slot opens, as without it, where the child rendered nothing", async () => {
@@ -111,6 +143,7 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			err: "",
 			rewrite: { given: "stale\n", text: IN_WAIT },
 			edges: freshening.renderEdges(),
+			renders: [],
 		});
 		const { code } = await runSeeing(dir, ["--queue", "--changed"], {
 			pid: 7979,
@@ -135,6 +168,7 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			err: "",
 			rewrite: null,
 			edges: buildReaders(),
+			renders: [],
 		});
 		const roots: (string | undefined)[] = [];
 		let tip = 0;
