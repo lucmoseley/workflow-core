@@ -42,3 +42,30 @@ Evidence: #1783, on Claude Code 2.1.301.
 
 The recipe hides the snapshot only. A child with Bash can still run `git log`
 itself, so the brief bars that as it bars reading the answers.
+
+## A plain-agent run — blind to the repo's frame as well
+
+A **plain** run does the job the repo's method or plan does, with none of
+the repo: the baseline that method or plan must beat (`docs/practice/llm-evaluation.md`
+§Plain baseline). A subagent, or a child started inside the checkout, loads the
+repo's `CLAUDE.md` and project settings, which carry its method, so start the
+child from an empty directory outside every repo:
+
+```
+cd "$(mktemp -d)" && CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1 claude -p \
+  --setting-sources user --tools "WebSearch,WebFetch" --output-format json \
+  "<the brief>" > <absolute path>/.claude/tmp/plain-<name>-<session id's first 8>.json
+```
+
+Run it through Bash in the background. The child loads only the user's
+global notes: no project `CLAUDE.md`, hooks or settings, and no file or
+shell tool to read the repo with (checked on Claude Code 2.1.347). Its
+answer is the JSON's `result`; its token cost is
+`jq '[.modelUsage[] | .inputTokens + .outputTokens + .cacheReadInputTokens + .cacheCreationInputTokens] | add'`.
+`--bare` is no substitute: it reads only an API key, never the plan's login.
+
+The brief carries the person's goals, the facts of their case and the limits
+they stated in their own words, then the task. It carries no decision the
+repo made: no plan, method, ruling resting on accepted agent advice, or
+earlier verdict. A fact is "his right shoulder sits low"; a decision is "no
+right-hand load past X" (health-and-fitness#1022).
