@@ -68,7 +68,7 @@ describe("a review record in the close comment (#3846)", () => {
 		onTicket(Tier);
 		refused(
 			`${Head}, paths a.ts\nThe findings were:\n- FIXED: a leak (Focus)`,
-			"1 - FIXED or - TICKETED line past a line that ends its list",
+			"1 - FIXED, - TICKETED or - LOGGED line past a line that ends its list",
 		);
 	});
 
@@ -77,6 +77,14 @@ describe("a review record in the close comment (#3846)", () => {
 		onTicket(Tier);
 		passes(
 			`${Head}, paths a.ts\n- FIXED: a leak (Focus)\nFocus 1, Standards 0.`,
+		);
+	});
+
+	it("passes a LOGGED line naming its fingerprint, inside the list (#8129)", () => {
+		setUp();
+		onTicket(Tier);
+		passes(
+			`${Head}, paths a.ts\n- LOGGED (fingerprint \`scripts/lib/a.js read-cwd defect\`): a corner it exposed (Spec)`,
 		);
 	});
 
@@ -104,7 +112,7 @@ describe("a review record in the close comment (#3846)", () => {
 		onTicket(Tier);
 		refused(
 			`${Head}, paths a.ts\n-FIXED: a leak (Focus)\nProse.\n-TICKETED #9: a lock (Spec)`,
-			"1 - FIXED or - TICKETED line past a line that ends its list",
+			"1 - FIXED, - TICKETED or - LOGGED line past a line that ends its list",
 		);
 	});
 
@@ -248,12 +256,13 @@ describe("a review record in the close comment (#3846)", () => {
 		"- Ticket #12: a leak",
 		"- Fixing: a leak",
 		"- TICKETING: a leak",
+		"- Logged: a leak",
 	])("refuses the disposition line %s (#3907)", (line) => {
 		setUp();
 		onTicket(Tier);
 		refused(
 			`${Head}, paths a.ts\n${line} (Focus)`,
-			"1 disposition line not spelt - FIXED or - TICKETED, so they count 0. Correct it: write the record with each line spelt",
+			"1 disposition line not spelt - FIXED, - TICKETED or - LOGGED, so they count 0. Correct it: write the record with each line spelt",
 		);
 	});
 

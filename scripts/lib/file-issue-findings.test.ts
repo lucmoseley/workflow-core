@@ -1,0 +1,430 @@
+// @vitest-environment node
+
+import fs from "node:fs";
+import { beforeEach, describe, expect, it } from "vitest";
+import { NEW } from "./file-issue-gh-fake.ts";
+import { fileIssueKit } from "./file-issue-testkit.ts";
+import {
+	type CloseReason,
+	closeEventsOf,
+	type Store,
+} from "./findings-log.mts";
+import { trackAreaFiles } from "./title-area-testkit.ts";
+
+const kit = fileIssueKit();
+const { sb, at, setUp, readGhCalls, readCreates, readBodySeen, findings } = kit;
+
+const NOW = Date.parse("2026-11-13T09:00:00.000Z");
+const DAY = 86_400_000;
+const SESSION = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";
+const SHELL = "scripts/lib/shell-parse.js";
+const GUARD = "scripts/guard-branch-publish.js";
+
+beforeEach(() => {
+	trackAreaFiles(sb.repo);
+	setUp();
+});
+
+const finding = (
+	print: [string, string, string] | null,
+	{
+		title = "shell-parse drops a cwd",
+		origin = "found-in-passing",
+		extra = [] as string[],
+	} = {},
+) => [
+	"--title",
+	title,
+	"--label",
+	"takes:implement",
+	"--parent",
+	"528",
+	"--body-file",
+	"-",
+	"--origin",
+	origin,
+	"--no-fault",
+	...(print === null
+		? []
+		: [
+				"--fingerprint-file",
+				print[0],
+				"--fingerprint-check",
+				print[1],
+				"--fingerprint-kind",
+				print[2],
+			]),
+	...extra,
+];
+
+const log = (
+	print: [string, string, string],
+	{
+		daysAgo = 0,
+		title = "shell-parse drops a cwd",
+		stdin = "The cwd is lost.\n",
+	} = {},
+) =>
+	kit.core(finding(print, { title }), {
+		stdin,
+		ports: { now: () => NOW - daysAgo * DAY },
+	});
+
+const close = (
+	body: string,
+	ticket: number,
+	reason: CloseReason,
+	daysAgo: number,
+) =>
+	findings.store.transact(NOW, (_events, append) => {
+		for (const e of closeEventsOf(
+			body,
+			ticket,
+			reason,
+			new Date(NOW - daysAgo * DAY).toISOString(),
+		))
+			append(e);
+	});
+
+const comments = () =>
+	fs.existsSync(at("comments")) ? fs.readFileSync(at("comments"), "utf8") : "";
+
+const DROPS: [string, string, string] = [SHELL, "readCwd", "defect"];
+
+describe("logging a finding", () => {
+	it("appends a sighting and creates no issue, with GitHub unreachable", () => {
+		const r = kit.core(finding(DROPS), {
+			ports: {
+				gh: () => {
+					throw new Error("HTTP 502: Bad Gateway");
+				},
+			},
+		});
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(
+			"Logged: `scripts/lib/shell-parse.js read-cwd defect` — sighting 1 in 28 days (promotes at 3); subsystem `shell-parse`. No ticket filed.",
+		);
+		expect(readGhCalls()).toEqual([]);
+	});
+
+	it("names the fingerprints already logged against the same file, with counts", () => {
+		log([SHELL, "heredoc", "parser-corner"]);
+		log([SHELL, "heredoc", "parser-corner"]);
+		log([GUARD, "-", "wording"]);
+		const r = log(DROPS);
+		expect(r.stdout).toContain(
+			"Already logged against scripts/lib/shell-parse.js — reuse a check name where it is the same problem:\n  `scripts/lib/shell-parse.js heredoc parser-corner` — 2\n",
+		);
+		expect(r.stdout).not.toContain("guard-branch-publish");
+	});
+
+	it("normalises the check as a code word, so its dress does not split a fingerprint", () => {
+		log([SHELL, "readCwd.test.ts", "defect"]);
+		log([SHELL, "guard-read-cwd.js", "defect"]);
+		const r = log([SHELL, "READ-CWD", "defect"]);
+		expect(r.stdout).toContain(
+			"Promoted: #561 — promoted `scripts/lib/shell-parse.js read-cwd defect` on sighting 3.",
+		);
+	});
+
+	it("names a file under no subsystem pattern as its own subsystem, by its stem", () => {
+		const r = log(["scripts/hook-escape.js", "-", "tidy"]);
+		expect(r.stdout).toContain("subsystem `hook-escape`");
+	});
+
+	it.each([
+		[
+			["scripts/lib/nope.js", "-", "defect"],
+			"is not a file this checkout tracks",
+		],
+		[
+			[SHELL, "-", "vibes"],
+			"--fingerprint-kind 'vibes' is not a kind: one of defect, parser-corner, bookkeeping, cost, wording, tidy, host",
+		],
+		[["host", "-", "defect"], "--fingerprint-file host is for kind host only"],
+	])("refuses the fingerprint %j", (print, said) => {
+		const r = log(print as [string, string, string]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(said);
+		expect(r.stderr).toContain("Nothing logged.");
+	});
+
+	it("takes host as the file for kind host", () => {
+		expect(log(["host", "-", "host"]).status).toBe(0);
+	});
+
+	it("turns spaces in a check into dashes, so the key reads back (#8129)", () => {
+		const r = log([SHELL, "whole set read", "defect"]);
+		expect(r.stdout).toContain(
+			"`scripts/lib/shell-parse.js whole-set-read defect`",
+		);
+	});
+
+	it("refuses a logged finding with no takes: label, as a filing is (#8129)", () => {
+		const argv = finding(DROPS, { extra: ["--label", "bug"] }).filter(
+			(t, k, all) =>
+				t !== "takes:implement" && all[k + 1] !== "takes:implement",
+		);
+		const r = kit.core(argv, { stdin: "The cwd is lost.\n" });
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("Nothing logged.");
+		expect(findings.events).toHaveLength(0);
+	});
+
+	it("refuses a fingerprint missing a flag, naming it", () => {
+		const r = kit.core([
+			...finding(null),
+			"--fingerprint-file",
+			SHELL,
+			"--fingerprint-kind",
+			"defect",
+		]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--fingerprint-check is missing");
+	});
+
+	it("still asks for --fault-signature or --no-fault", () => {
+		const r = kit.core(
+			finding(DROPS).filter((a) => a !== "--no-fault"),
+			{ bare: true },
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"give exactly one of --fault-signature <file> or --no-fault",
+		);
+	});
+});
+
+describe("routing at filing", () => {
+	it("refuses a finding with neither --severe nor a fingerprint, naming both fixes", () => {
+		for (const origin of ["found-in-passing", "code-review"]) {
+			const r = kit.core(finding(null, { origin }));
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("--fingerprint-file <file>");
+			expect(r.stderr).toContain("--severe reached|fails-open|red-main");
+		}
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("files a non-finding origin as a ticket, as before", () => {
+		const r = kit.core(finding(null, { origin: "follow-up" }));
+		expect(r.status).toBe(0);
+		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("refuses --severe or a fingerprint on a non-finding origin, and both on a finding", () => {
+		const off = kit.core(finding(DROPS, { origin: "follow-up" }));
+		expect(off.status).toBe(2);
+		expect(off.stderr).toContain("route a finding");
+		const both = kit.core(finding(DROPS, { extra: ["--severe", "red-main"] }));
+		expect(both.status).toBe(2);
+		expect(both.stderr).toContain("give --severe or a fingerprint, not both");
+		expect(readCreates()).toEqual([]);
+	});
+});
+
+describe("a severe finding", () => {
+	const severe = (cls: string, stdin: string, ports = {}) =>
+		kit.core(finding(null, { extra: ["--severe", cls] }), { stdin, ports });
+
+	it("refuses --severe without its evidence line, and an unknown class", () => {
+		expect(severe("reached", "No line.\n").stderr).toContain(
+			"--severe reached needs its evidence: a body line `**Reached by:**`",
+		);
+		expect(severe("fails-open", "No line.\n").stderr).toContain(
+			"a body line `**Fails open:**` naming the guard and the input it let through",
+		);
+		expect(severe("red-main", "No line.\n").stderr).toContain(
+			"a body line `**Red main:**` naming the failing check and the `main` sha",
+		);
+		expect(severe("loud", "No line.\n").stderr).toContain(
+			"--severe 'loud' is not a class",
+		);
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("files fails-open and red-main with their lines as tickets", () => {
+		expect(
+			severe("fails-open", "**Fails open:** guard-x lets `rm -rf /` through\n")
+				.status,
+		).toBe(0);
+		expect(
+			severe("red-main", "**Red main:** typecheck at abc1234\n").status,
+		).toBe(0);
+		expect(readCreates()).toHaveLength(2);
+		expect(readCreates()[0]).toContain("--label origin:found-in-passing");
+	});
+
+	it("files reached only where the session's transcript bears the line out (#7140)", () => {
+		const stdin = `The corner.\n\n**Reached by:** \`git -C ../x status\` in session ${SESSION}\n`;
+		const refused = severe("reached", stdin, {
+			readSession: () => ({ commands: ["git status"], edited: [] }),
+		});
+		expect(refused.status).toBe(2);
+		expect(refused.stderr).toContain("typed no Bash command");
+		expect(readCreates()).toEqual([]);
+		const filed = severe("reached", stdin, {
+			readSession: (s: string) =>
+				s === SESSION ? { commands: ["git -C ../x status"], edited: [] } : null,
+		});
+		expect(filed.status).toBe(0);
+		expect(readCreates()).toHaveLength(1);
+	});
+});
+
+describe("instance promotion", () => {
+	it("tickets the third sighting in the window, carrying every sighting", () => {
+		log(DROPS, { daysAgo: 30, title: "too old to count" });
+		log(DROPS, { daysAgo: 20, title: "first wording" });
+		log(DROPS, { daysAgo: 2, title: "second wording" });
+		expect(readCreates()).toEqual([]);
+		const r = log(DROPS, { title: "third wording", stdin: "Third body.\n" });
+		expect(r.stdout).toContain(
+			`Promoted: #${NEW} — promoted \`scripts/lib/shell-parse.js read-cwd defect\` on sighting 3.`,
+		);
+		const [create] = readCreates();
+		expect(create).toContain("--title third wording");
+		expect(create).toContain(
+			"--label takes:implement --label origin:findings-log-script",
+		);
+		expect(create).not.toContain("origin:found-in-passing");
+		const body = readBodySeen();
+		expect(body).toMatch(/^Third body\.\n/);
+		expect(body).toContain(
+			"**Fingerprint:** `scripts/lib/shell-parse.js read-cwd defect`",
+		);
+		expect(body).toContain("first wording");
+		expect(body).toContain("under #528");
+		expect(body).not.toContain("too old to count");
+		expect(body).toContain("Standalone: promoted by the findings log");
+	});
+
+	it("posts a sighting of a fingerprint with an open ticket on it, and files no second", () => {
+		for (let i = 0; i < 3; i++) log(DROPS);
+		const r = log(DROPS, { title: "fourth wording" });
+		expect(r.stdout).toContain(
+			`Posted on #${NEW}, the open ticket for this fingerprint`,
+		);
+		expect(comments()).toMatch(
+			new RegExp(`^${NEW}\\n\\*\\*Sighting:\\*\\* fourth wording`),
+		);
+		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("never promotes a parser corner by count or by cluster", () => {
+		for (let i = 0; i < 4; i++) log([SHELL, "heredoc", "parser-corner"]);
+		for (const c of ["a", "b", "c", "d", "e"]) log([SHELL, c, "parser-corner"]);
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("leaves promotion to the digest when the lock is busy, the sighting still logged", () => {
+		log(DROPS);
+		log(DROPS);
+		const busy: Store = {
+			read: findings.store.read,
+			transact: (now, fn) =>
+				findings.store.transact(now, (e, a) => fn(e, a, false)),
+		};
+		const r = kit.core(finding(DROPS), {
+			ports: { now: () => NOW, findings: () => busy },
+		});
+		expect(r.stdout).toContain("sighting 3");
+		expect(r.stdout).toContain("lock was busy, so promotion was not checked");
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("says the promotion is due where the create fails, the sighting logged", () => {
+		log(DROPS);
+		log(DROPS);
+		fs.writeFileSync(at("create-silent"), "");
+		const r = log(DROPS);
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("sighting 3");
+		expect(r.stdout).toContain(
+			"Due: promoted `scripts/lib/shell-parse.js read-cwd defect`",
+		);
+		expect(r.stdout).toContain("findings-log.mts digest makes it");
+	});
+});
+
+describe("after a close", () => {
+	const Printed =
+		"**Fingerprint:** `scripts/lib/shell-parse.js read-cwd defect`";
+
+	it("promotes the first sighting after a completed close at once, as a regression", () => {
+		log(DROPS, { daysAgo: 60 });
+		close(Printed, 77, "completed", 50);
+		const r = log(DROPS, { title: "back again" });
+		expect(r.stdout).toContain("regression of #77 promoted");
+		expect(readCreates()[0]).toContain("--title Regression of #77: back again");
+		expect(readBodySeen()).toContain(
+			"#77 closed this fingerprint as completed",
+		);
+		expect(readBodySeen()).toContain("## Recurrence checks");
+		expect(readBodySeen()).toContain("A FAULT BELIEVED FIXED MAY BE BACK");
+	});
+
+	it("counts three fresh sightings after a not-planned close", () => {
+		log(DROPS, { daysAgo: 10 });
+		log(DROPS, { daysAgo: 9 });
+		close(Printed, 77, "not-planned", 8);
+		log(DROPS, { daysAgo: 2 });
+		log(DROPS, { daysAgo: 1 });
+		expect(readCreates()).toEqual([]);
+		expect(log(DROPS).stdout).toContain("on sighting 3");
+		expect(readCreates()).toHaveLength(1);
+	});
+});
+
+describe("cluster promotion", () => {
+	const five = ["a", "b", "c", "d", "e"];
+
+	it("raises one class ticket on the fifth distinct fingerprint in a subsystem", () => {
+		for (const c of five.slice(0, 4)) log([SHELL, c, "defect"]);
+		log([SHELL, "x", "parser-corner"]);
+		expect(readCreates()).toEqual([]);
+		const r = log([SHELL, "e", "defect"]);
+		expect(r.stdout).toContain(
+			"class ticket for `shell-parse` (5 fingerprints)",
+		);
+		const [create] = readCreates();
+		expect(create).toContain(
+			"--title Redesign or guard `shell-parse`: 5 distinct findings in 28 days",
+		);
+		expect(create).toContain(
+			"--label takes:wayfinder --label kind:ticket --label origin:findings-log-script",
+		);
+		expect(readBodySeen()).toContain("**Subsystem:** `shell-parse`");
+		expect(readBodySeen()).toContain(
+			"- **Fingerprint:** `scripts/lib/shell-parse.js e defect`",
+		);
+		expect(readBodySeen()).not.toContain("parser-corner");
+	});
+
+	it("posts every sighting in the subsystem on the open class ticket instead of counting it", () => {
+		for (const c of five) log([SHELL, c, "defect"]);
+		log([SHELL, "a", "defect"]);
+		const r = log([SHELL, "a", "defect"]);
+		expect(r.stdout).toContain(
+			`Posted on #${NEW}, the open class ticket for \`shell-parse\``,
+		);
+		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("never counts a sighting posted on the open class ticket toward its own promotion (#8129)", () => {
+		for (const c of five) log([SHELL, c, "defect"], { daysAgo: 6 });
+		for (const _ of [1, 2, 3]) log([SHELL, "f", "defect"], { daysAgo: 5 });
+		close(readBodySeen(), NEW, "not-planned", 4);
+		const r = log([SHELL, "f", "defect"]);
+		expect(r.stdout).toContain("sighting 1 in 28 days");
+		expect(readCreates()).toHaveLength(1);
+	});
+
+	it("releases the subsystem's fingerprints when the class ticket closes", () => {
+		for (const c of five) log([SHELL, c, "defect"], { daysAgo: 5 });
+		close(readBodySeen(), NEW, "not-planned", 4);
+		const r = log([SHELL, "a", "defect"]);
+		expect(r.stdout).toContain("sighting 1 in 28 days");
+		expect(readCreates()).toHaveLength(1);
+	});
+});

@@ -614,7 +614,7 @@ describe("the re-measure trigger", () => {
 	const buildCutOffRecord = (n: number, paths?: string) =>
 		`${record(n, ["FIXED: a leak"], sha("c", n), paths)}\n- FIXED: a lock (Standards)\n- TICKETED #9: a race (Standards)`;
 	const buildCutOffFault = (issue: number, n: number) =>
-		`o/fleet#${issue} has a record, landed ${sha("c", n)}, with 2 - FIXED or - TICKETED lines past a line that ends its list, so they count 0 until it is corrected: post a record of the same review with its whole list straight under it and the prose after, as \`${coreFile("scripts/lib/rule-text.sh")} review-tier-records\` says. ${SAME_REVIEW}`;
+		`o/fleet#${issue} has a record, landed ${sha("c", n)}, with 2 - FIXED, - TICKETED or - LOGGED lines past a line that ends its list, so they count 0 until it is corrected: post a record of the same review with its whole list straight under it and the prose after, as \`${coreFile("scripts/lib/rule-text.sh")} review-tier-records\` says. ${SAME_REVIEW}`;
 	const wholeList = ["FIXED: a leak", "FIXED: a lock", "TICKETED #9: a race"];
 
 	it("reports a record with disposition lines past the line ending its list, under a counted tier, where no later record restates it: none, another commit's from its base and paths, one holding fewer lines or one under a standard tier (#3847)", () => {
@@ -2128,7 +2128,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 			`${record(1, []).split("\n")[0]}\n${line} (Focus)`,
 		);
 		expect(stderr).toMatch(
-			/^MISSPELT: o\/fleet#9 has a record, landed c0+1, with 1 disposition line not spelt - FIXED or - TICKETED, so they count 0 until it is corrected: post a record of the same review with each line spelt - FIXED or - TICKETED, as /,
+			/^MISSPELT: o\/fleet#9 has a record, landed c0+1, with 1 disposition line not spelt - FIXED, - TICKETED or - LOGGED, so they count 0 until it is corrected: post a record of the same review with each line spelt - FIXED, - TICKETED or - LOGGED, as /,
 		);
 		expect(count).toMatch(/^0 commits /);
 	});
