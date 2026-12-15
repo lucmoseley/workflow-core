@@ -1,23 +1,20 @@
 import { describe, expect, it } from "vitest";
-import {
-	type QueuedRef,
-	type Read,
-	type RefChange,
-	reachReport,
-} from "./review-reach.mts";
+import { type QueuedRef, reachReport } from "./review-reach.mts";
+
+type Change = ReturnType<Parameters<typeof reachReport>[0]["changeOf"]>;
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
 const FORK = "f".repeat(40);
 
 const changes =
-	(by: Record<string, Read<RefChange>>) =>
-	({ name }: QueuedRef): Read<RefChange> =>
+	(by: Record<string, Change>) =>
+	({ name }: QueuedRef): Change =>
 		by[name] ?? { ok: true, value: { fork: FORK, paths: [] } };
 
 const report = (
 	refs: QueuedRef[],
-	by: Record<string, Read<RefChange>>,
+	by: Record<string, Change>,
 	ownRef: string | null = null,
 ) =>
 	reachReport({

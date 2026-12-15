@@ -1,6 +1,6 @@
 const { NO_CEILING, CeilingPassed } = require("./git-ceiling.js");
 const { readCommit } = require("./commit-sha.js");
-const { REMOTE, pushedRef } = require("./landing-refs.js");
+const { REMOTE, isBatchMerge, pushedRef } = require("./landing-refs.js");
 const { hasLine } = require("./marker-line.js");
 const { HEX_WORD_RE } = require("./outstanding-line.js");
 const { buildBareCitationGrep } = require("./cited-issues.js");
@@ -85,7 +85,7 @@ function readUnlandedCommits(tree, n, comment, { ceiling = NO_CEILING } = {}) {
 	const candidates = new Map();
 	for (const line of [...cited.split("\n"), ...named]) {
 		const [sha, at, subject] = line.trim().split("\0");
-		if (sha && at && subject !== undefined)
+		if (sha && at && subject !== undefined && !isBatchMerge(subject))
 			candidates.set(sha, { at, subject });
 	}
 	const commits =

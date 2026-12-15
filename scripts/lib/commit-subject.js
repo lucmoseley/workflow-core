@@ -1,5 +1,6 @@
 const { recordedLines } = require("./commit-message.js");
 const { readText } = require("./file-read.js");
+const { isBatchMerge } = require("./landing-refs.js");
 const { readRuleTextOr } = require("./rule-text.js");
 
 // guess, #2332
@@ -26,12 +27,7 @@ function generated(subject) {
 			return true;
 	}
 	if (MERGE_FORMS.some((form) => subject.startsWith(form))) return true;
-	if (
-		subject.startsWith("Merge queue/") &&
-		subject.endsWith(" into the batch") &&
-		subject.length >= "Merge queue/ into the batch".length
-	)
-		return true;
+	if (isBatchMerge(subject)) return true;
 	return ["fixup! ", "squash! ", "amend! "].some((p) => subject.startsWith(p));
 }
 
