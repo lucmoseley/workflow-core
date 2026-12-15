@@ -110,7 +110,7 @@
 			"why": "an ADR is committed only after a concision pass (#1407 row 1); the frontmatter description removed, so the skill leaves the start listing (#2036); the ADR bar adds architectural shape, a process rule going to its shipped owner and a behaviour contract to its test (#5459)"
 		},
 		".agents/skills/grilling/SKILL.md": {
-			"editedHash": "cb4a7867138f0a3bde7f9f84f7ad7cac5ff8b1ecb6469ed974ed933913edba5e",
+			"editedHash": "8fe6d9637a5ed8b4e9e7b82577fbadfd02788bf743d74dd3cff175a924d9eead",
 			"issue": 8141,
 			"why": "None"
 		},

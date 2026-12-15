@@ -18,7 +18,7 @@ Format a round like so:
 ➡️ <your recommended answer>
 ```
 
-Open each choice with one sentence that stands alone as the ruling it would make, since the chosen one becomes its register entry, filed as an accepted option, never as the user's words.
+Open each choice with one sentence that stands alone as the ruling it would make, since the chosen one becomes its register entry.
 
 Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
 
