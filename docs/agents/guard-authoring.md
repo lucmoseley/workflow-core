@@ -1,4 +1,4 @@
-# Building a guard — the eight surfaces, and the proof that it fires
+# Building a guard — the nine surfaces, and the proof that it fires
 
 A guard is a script wired to a Claude Code hook event that denies or warns on a
 tool call. Ruled at mantahostels#1239 (should this repo have a guard generator, and an
@@ -176,6 +176,14 @@ bodies are 70–670 lines of bespoke judgement.
   them, once a session; a test or test-support file so named is no guard. A
   guard created through Bash, or named otherwise, gets nothing.
 <!-- guard-registry:end -->
+
+## The ninth surface — the machinery assessment
+
+**A `## Machinery assessment` section on the guard's ticket, written before
+the code** (#7948), its fields the ones `rule:machinery-assessment` holds.
+Unlike the eight, it is checked at commit:
+`scripts/check-machinery-assessment.mts` refuses the commit that registers the
+guard unless a ticket its message cites carries the section.
 
 ## The proving discipline
 
@@ -494,3 +502,11 @@ guard across both verdicts: `pkill -f` is **denied** (it can kill the session,
 and killing by pid is always available), `pgrep -f` is **warned** (reading is
 harmless in itself; only the caller knows whether a self-match changes the
 verdict it is about to draw).
+
+## Weigh a refusal's cost against what it catches
+
+Ruled at #482. Each refusal earns its place by changing what the agent does next:
+
+- **One that changes nothing the agent does next** is removed, or downgraded to a warn. Where a refusal does change the next act, §Deny or warn decides which it is.
+- **One the guard could put right itself** is fixed in place where that is safe, never by an `updatedInput` rewrite (§Which channel reaches the model); otherwise the deny leads with the corrected call.
+- **One that needs the agent's judgement** keeps denying, worded so the agent's next attempt is not refused again.
