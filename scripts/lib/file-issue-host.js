@@ -10,6 +10,7 @@ const { readSessionCalls } = require("./session-calls.mts");
 const { worktreeRoot } = require("./host-root.js");
 const { loadRegister } = require("./rulings.mts");
 const { requireKey } = require("./workflow-core-config.js");
+const { readHomeRefusal } = require("./commit-home.mts");
 
 /** @type {import("./file-issue-core.js").FileIssuePorts["link"]} */
 function link(repo, parent, child) {
@@ -60,6 +61,7 @@ const buildHostPorts = () => ({
 	readSession: (session) => readSessionCalls(session),
 	readRulings: () => loadRegister(worktreeRoot()),
 	fileRuleReview,
+	readHomeRefusal: () => readHomeRefusal(worktreeRoot()),
 });
 
 module.exports = { buildHostPorts, link };
