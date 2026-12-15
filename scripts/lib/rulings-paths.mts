@@ -30,3 +30,6 @@ export const mintedFile = (root?: string): string =>
 
 export const STATEMENT_HINT =
 	"<his intent, as a short rule an agent can act on>";
+
+export const WORDS_RULE =
+	"--words names whose value the statement records, never the round's shape: founder-words where his own words in the source give it, a value he asked for that a round then priced included; founder-prose where his prose outside a round's options gives it; accepted-option only where the value is the option's alone, in none of his words. A ruling joining his value to an accepted option is two entries, one per kind.";
