@@ -63,6 +63,13 @@ export interface CommitPathRow extends CommonFields {
 	refusing_hook: string | null;
 }
 
+export type RangeOutcome =
+	| "passed"
+	| "refused"
+	| "no-hook"
+	| "no-verdict"
+	| "unbuilt";
+
 export interface LandSteps {
 	fetch_ms: number | null;
 	merged: boolean;
@@ -70,7 +77,7 @@ export interface LandSteps {
 	merge_hook_ms: number | null;
 	conflict: boolean;
 	range_ms: number | null;
-	range_outcome: string | null;
+	range_outcome: RangeOutcome | null;
 	range_refusing_row: string | null;
 	range_files: number | null;
 	range_base: string | null;
@@ -109,14 +116,15 @@ function pruneOld(dir: string, at: Date): void {
 	}
 }
 
-/** Reads the hook row a hook handed to `WFC_HOOK_ROW_INTO`; null where none was written. */
 export function readHandedHookRow(
 	file: string,
 	write: (text: string) => void,
 ): HookRow | null {
 	const read = readJson(file);
 	if (read.state === "unreadable")
-		write(`commit-runs: could not read the handed hook row (${read.message}).\n`);
+		write(
+			`commit-runs: could not read the handed hook row (${read.message}).\n`,
+		);
 	const row = read.state === "read" ? asObject(read.data) : null;
 	return row?.kind === "hook" ? (row as unknown as HookRow) : null;
 }

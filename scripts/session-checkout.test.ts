@@ -694,7 +694,7 @@ it("lands a worktree: merges the moved origin/main, the merge commit running the
 	expect(fs.readFileSync(ran, "utf8")).toBe("commit\nrange\n");
 	expect(r.stderr).toMatch(
 		new RegExp(
-			`pushed ${head} to queue/one, origin/main merged in first; the range run passed in \\d+ s`,
+			`pushed ${escapeRe(head)} to queue/one, origin/main merged in first; the range run passed in \\d+ s`,
 		),
 	);
 	expect(r.stderr).toContain(

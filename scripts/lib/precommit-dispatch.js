@@ -61,7 +61,7 @@ const LANDER_SETS = {
  * @param {Row} row
  * @param {GateSet} gates
  */
-function inGateSet(row, gates) {
+function isInGateSet(row, gates) {
 	if (gates === "commit") return row.perCommit === true;
 	if (gates === "range") return row.perCommit !== true;
 	return !row.lander || LANDER_SETS[row.lander].includes(gates);
@@ -142,7 +142,7 @@ async function dispatch({ rows, gates, ports, voice = PRE_COMMIT }) {
 	for (const { when } of rows)
 		for (const name of [...(when?.routes ?? []), ...(when?.unlessRoutes ?? [])])
 			checkRouteSetName(name);
-	const inSet = rows.filter((row) => inGateSet(row, gates));
+	const inSet = rows.filter((row) => isInGateSet(row, gates));
 	if (!inSet.some(armsOnPaths)) return runRows(inSet, [], ports, voice);
 	const read = await readStagedOrRefuse(ports, voice);
 	return "exit" in read ? read.exit : runRows(inSet, read.staged, ports, voice);
@@ -309,7 +309,9 @@ const GATE_SET_NAMES = Object.keys(GATE_SET_OF);
  */
 function gateSetOf(value) {
 	if (value === undefined) return "commit";
-	return Object.hasOwn(GATE_SET_OF, value) ? (GATE_SET_OF[value] ?? null) : null;
+	return Object.hasOwn(GATE_SET_OF, value)
+		? (GATE_SET_OF[value] ?? null)
+		: null;
 }
 
 module.exports = {

@@ -503,7 +503,7 @@ const RANGE_REFUSED =
  * #8106
  * @param {string} dir
  * @param {LandRun} run
- * @returns {boolean} whether a hook judged the range
+ * @returns {boolean}
  */
 function runRange(dir, run) {
 	const base = git(["merge-base", "HEAD", VERIFIED_REF], dir);
@@ -513,7 +513,7 @@ function runRange(dir, run) {
 		range_base: base,
 		range_head: git(["rev-parse", "HEAD"], dir),
 	});
-	/** @param {string} outcome */
+	/** @param {import("./commit-runs.mts").RangeOutcome} outcome */
 	const ended = (outcome) => {
 		run.row.range_outcome = outcome;
 	};
@@ -525,7 +525,10 @@ function runRange(dir, run) {
 			`the range run could not build its worktree (${made.error.trim()}), so ${RANGE_REFUSED}`,
 		);
 	}
-	const rowFile = path.join(os.tmpdir(), `range-hook-row-${crypto.randomUUID()}.json`);
+	const rowFile = path.join(
+		os.tmpdir(),
+		`range-hook-row-${crypto.randomUUID()}.json`,
+	);
 	try {
 		const hook = path.resolve(
 			made.dir,
@@ -579,7 +582,6 @@ function runRange(dir, run) {
 }
 
 /**
- * #8106
  * @param {string} file
  * @param {LandRun} run
  */

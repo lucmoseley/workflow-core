@@ -12,6 +12,7 @@ import {
 import { cutHookBlock, LIB } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
+import { escapeRe } from "./lib/regex-group.mts";
 import { PROGRAM_EXT_SOURCE } from "./lib/test-kind.mts";
 
 const temps = registerTempCleanup();
@@ -141,7 +142,10 @@ it("skips on the batch only gates a workflow on a lander push repeats, or the me
 	const skipped = (guard: string) =>
 		hook
 			.split(
-				new RegExp(`^(?=if (?:! (?:commit|range)_set && )?! ${guard} )`, "m"),
+				new RegExp(
+					`^(?=if (?:! (?:commit|range)_set && )?! ${escapeRe(guard)} )`,
+					"m",
+				),
 			)
 			.slice(1)
 			.map((block) => {
