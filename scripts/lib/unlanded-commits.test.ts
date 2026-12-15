@@ -78,7 +78,9 @@ describe("the ticket's commits (#3092, #2983 closed over unpushed ones)", () => 
 	});
 
 	it("names no lander batch merge, which is never a ticket's own commit (#8088)", () => {
-		commit("Merge queue/implement-12-abc123 at 1234567 into the batch\n\n(#12)");
+		commit(
+			"Merge queue/implement-12-abc123 at 1234567 into the batch\n\n(#12)",
+		);
 		expect(unlanded(12)).toEqual([]);
 	});
 

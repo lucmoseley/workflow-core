@@ -1,11 +1,10 @@
 const { NO_CEILING, CeilingPassed } = require("./git-ceiling.js");
 const { readCommit } = require("./commit-sha.js");
-const { REMOTE, pushedRef } = require("./landing-refs.js");
+const { REMOTE, isBatchMerge, pushedRef } = require("./landing-refs.js");
 const { hasLine } = require("./marker-line.js");
 const { HEX_WORD_RE } = require("./outstanding-line.js");
 const { buildBareCitationGrep } = require("./cited-issues.js");
 const { caught } = require("./caught.js");
-const { isBatchMerge } = require("./commit-subject.js");
 
 /**
  * @typedef {{ ok: true, out: string } | { ok: false, why: string }} GitRead

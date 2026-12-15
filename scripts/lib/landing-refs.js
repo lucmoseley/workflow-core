@@ -20,6 +20,11 @@ const SPIKE_PREFIX = "spike/";
 const isSpikeBranch = (branch) => branch.startsWith(SPIKE_PREFIX);
 /** @param {string} name */
 const queueBranch = (name) => `${QUEUE_PREFIX}${name}`;
+/** @param {string} subject the lander's merge of a queue ref into its batch */
+const isBatchMerge = (subject) =>
+	subject.startsWith(`Merge ${QUEUE_PREFIX}`) &&
+	subject.endsWith(" into the batch") &&
+	subject.length >= `Merge ${QUEUE_PREFIX} into the batch`.length;
 /**
  * @param {string|null|undefined} ref
  * @returns {ref is string}
@@ -173,6 +178,7 @@ module.exports = {
 	isQueueHead,
 	parseQueuePushes,
 	queueBranch,
+	isBatchMerge,
 	queueHead,
 	queueNameOf,
 	QUEUE_HEADS,

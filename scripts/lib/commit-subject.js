@@ -1,5 +1,6 @@
 const { recordedLines } = require("./commit-message.js");
 const { readText } = require("./file-read.js");
+const { isBatchMerge } = require("./landing-refs.js");
 const { readRuleTextOr } = require("./rule-text.js");
 
 // guess, #2332
@@ -13,12 +14,6 @@ const MERGE_FORMS = [
 	"Merge remote-tracking branch ",
 	"Merge pull request ",
 ];
-
-/** @param {string} subject */
-const isBatchMerge = (subject) =>
-	subject.startsWith("Merge queue/") &&
-	subject.endsWith(" into the batch") &&
-	subject.length >= "Merge queue/ into the batch".length;
 
 /** @param {string} subject */
 function generated(subject) {
@@ -88,4 +83,4 @@ function checkSubject(argv) {
 	};
 }
 
-module.exports = { checkSubject, isBatchMerge };
+module.exports = { checkSubject };
