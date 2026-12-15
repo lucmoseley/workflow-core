@@ -269,7 +269,6 @@ physical() {
 
 in_host() { [[ "$hgg_path" == "$host_real" || "$hgg_path" == "$host_real"/* ]]; }
 
-# #7987: git takes the steering file, and a push's remote, from outside the run directory's repository
 push_repos() {
   local w take='' named=()
   for w in "${args[@]}"; do
@@ -299,6 +298,7 @@ push_repos() {
   done
 }
 
+# #7987
 if [[ -n "$GIT_INDEX_FILE$GIT_OBJECT_DIRECTORY" || "$sub" == push || "$sub" == send-pack ]]; then
   read_host
   if [[ -n "$hgg_host" ]] && host_real=$(cd -P -- "$hgg_host" 2>/dev/null && pwd -P); then
