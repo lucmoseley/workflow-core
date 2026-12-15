@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { caught } from "./lib/caught.js";
-import { PICK_NEXT_TIMEOUT_MS, spawnOrThrow } from "./lib/child-spawn.js";
 import {
 	flagValue,
 	parseOrCode,
@@ -14,8 +11,8 @@ import {
 import {
 	droppedBranch,
 	duetBranch,
+	frontierTickets,
 	gateLines,
-	implementTickets,
 	isDroppedBranchOf,
 	pickReport,
 	type Reading,
@@ -57,35 +54,6 @@ function trackedFiles(root: string): Set<string> {
 	const r = gitReader(root)(["ls-files", "-z"], []);
 	if (!r.ok) throw new Error(`git ls-files failed: ${r.why}`);
 	return new Set(r.out.split("\0").filter(Boolean));
-}
-
-export function frontierTickets(
-	root: string,
-	spawn: typeof spawnOrThrow = spawnOrThrow,
-): Ticket[] {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "duet-pick-"));
-	try {
-		const out = spawn(
-			process.env.WFC_NODE || process.execPath,
-			[
-				path.join(import.meta.dirname, "pick-next.js"),
-				"--json",
-				"--no-log",
-				"--no-prewarm",
-				"--dump-bodies",
-				dir,
-			],
-			{ cwd: root, timeout: PICK_NEXT_TIMEOUT_MS },
-		);
-		return implementTickets(JSON.parse(out), (n) => {
-			const body = readText(path.join(dir, `${n}.md`));
-			if (body.state !== "read")
-				throw new Error(`pick-next.js dumped no readable body for #${n}`);
-			return body.data;
-		});
-	} finally {
-		fs.rmSync(dir, { recursive: true, force: true });
-	}
 }
 
 function readTicket(n: number): Ticket {

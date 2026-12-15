@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { frontierTickets } from "./duet-dispatch.mts";
 import { writeFakeBin } from "./lib/fake-bin.ts";
 import { GH_LOGGED_OUT_STDERR, stubGhScript } from "./lib/gh-stub.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -166,18 +165,6 @@ describe("pick", () => {
 		expect(r.stdout).toContain(
 			"SKIPPED (1)\n  #7944  changes no tracked file\n",
 		);
-	});
-
-	it("gives its pick-next.js child 300 s, the time pick-next.js takes under load", () => {
-		const timeouts: number[] = [];
-		frontierTickets(clone, (_file, _args, opts) => {
-			timeouts.push(opts.timeout);
-			return JSON.stringify({
-				frontier: [],
-				bodiesDumped: { dir: "d", count: 0, error: null },
-			});
-		});
-		expect(timeouts).toEqual([300_000]);
 	});
 
 	it("refuses a --limit that is not a whole number above 0 with exit 2, printing the usage", () => {
