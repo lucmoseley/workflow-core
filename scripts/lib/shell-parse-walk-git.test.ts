@@ -191,7 +191,7 @@ describe("walkGit reads the repository and the subcommand git will use (#3997)",
 		const run = (vars: Record<string, string>) =>
 			walkGitRun(
 				`D=${WORKTREE} env -C "$D" git checkout x`,
-				{ unwrap: true },
+				{},
 				ELSEWHERE,
 				vars,
 			);
@@ -203,11 +203,8 @@ describe("walkGit reads the repository and the subcommand git will use (#3997)",
 
 	it("reads git's own options through a wrapper the walk unwraps", () => {
 		expect(
-			walkGitRun(
-				`env GIT_DIR=${SHARED}/.git git checkout x`,
-				{ unwrap: true },
-				WORKTREE,
-			).calls[0]?.tree,
+			walkGitRun(`env GIT_DIR=${SHARED}/.git git checkout x`, {}, WORKTREE)
+				.calls[0]?.tree,
 		).toBe(SHARED);
 	});
 });
@@ -457,30 +454,21 @@ describe('walkGit, scope "shared"', () => {
 		);
 	});
 
-	it("judges a git command behind a wrapper only under unwrap (#1731)", () => {
-		expect(walkGitRun("env X=1 git checkout x").calls).toEqual([]);
+	it("judges a git command behind a wrapper (#1731, #7888)", () => {
+		expect(walkGitRun("timeout 60 git checkout x").out).toContain(
+			`[checkout][${SHARED}]`,
+		);
+		expect(walkGitRun(`env -C ${ELSEWHERE} git checkout x`).out).toBe("");
 		expect(
-			walkGitRun("timeout 60 git checkout x", { unwrap: true }).out,
-		).toContain(`[checkout][${SHARED}]`);
-		expect(
-			walkGitRun(`env -C ${ELSEWHERE} git checkout x`, { unwrap: true }).out,
-		).toBe("");
-		expect(
-			walkGitRun(`env -C ${SHARED} git checkout x`, { unwrap: true }, DIR).out,
+			walkGitRun(`env -C ${SHARED} git checkout x`, {}, DIR).out,
 		).toContain(`[checkout][${SHARED}]`);
 	});
 
 	it("judges a git command a -c string runs after its first (#4699)", () => {
 		expect(
-			walkGitRun(`env -S 'flock /l -c "true\\ngit checkout x"'`, {
-				unwrap: true,
-			}).out,
+			walkGitRun(`env -S 'flock /l -c "true\\ngit checkout x"'`).out,
 		).toContain(`[checkout][${SHARED}]`);
-		expect(
-			walkGitRun(`env -S 'flock /l -c "true\\ngit status"'`, {
-				unwrap: true,
-			}).out,
-		).toBe("");
+		expect(walkGitRun(`env -S 'flock /l -c "true\\ngit status"'`).out).toBe("");
 	});
 
 	it.each([
@@ -488,23 +476,19 @@ describe('walkGit, scope "shared"', () => {
 		'flock /l -c "true; git checkout x"',
 		'watch -n 5 "true\ngit checkout x"',
 	])(
-		"judges a git command a script runs without unwrap, %s, but no wrapper outside one (#4978)",
+		"judges a git command a script runs, %s, bare or behind a wrapper (#4978)",
 		(command) => {
 			expect(walkGitRun(command).out).toContain(`[checkout][${SHARED}]`);
 			expect(walkGitRun(`timeout 5 ${command}`).out).toContain("[checkout]");
 		},
 	);
 
-	it("still strips no wrapper outside a script without unwrap (#4978)", () => {
-		expect(walkGitRun("timeout 5 git checkout x").calls).toEqual([]);
-	});
-
 	describe("judges a -c string's git command as the same command bare (#4863)", () => {
 		const Nope = `${DIR}/nope`;
 		const judged = (command: string, cwd: string, isDir: boolean) => {
 			const run = walkGitWith(
 				command,
-				{ unwrap: true },
+				{},
 				{ fallbackCwd: cwd, isDir: (p) => isDir && p !== Nope },
 			);
 			return { trees: run.calls.map((c) => c.tree), logged: run.logged };
@@ -600,7 +584,7 @@ describe('walkGit, scope "shared"', () => {
 		) => {
 			const run = walkGitWith(
 				command,
-				{ unwrap: true },
+				{},
 				{ fallbackCwd: cwd, vars, isDir: () => true, ...over },
 			);
 			return { trees: run.calls.map((c) => c.tree), logged: run.logged };
