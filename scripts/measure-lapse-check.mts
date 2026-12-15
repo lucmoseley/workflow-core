@@ -11,10 +11,10 @@ import {
 	parseOrExit,
 	usageRefusal,
 } from "./lib/cli-args.js";
-import { dataOrThrow, readJson } from "./lib/file-read.js";
+import { dataOrThrow, readJson, readText } from "./lib/file-read.js";
 import { gh, ghJson, SEARCH_CAP } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
-import { readJsonl } from "./lib/jsonl.js";
+import { parseJsonl, readJsonl } from "./lib/jsonl.js";
 import {
 	buildCandidatesText,
 	buildRow,
@@ -48,7 +48,7 @@ const USAGE = `usage: node ${scriptPath("measure-lapse-check.mts")} [--now <iso>
   --write       with --classified, append the weekly row to ${DATASET}
   --json        the candidates, or the row, as JSON
   --root        the repo whose tracker, ${CUTS}, ${RECORD} and dataset are read (default: this host)
-Exit: 0 read, a cut's shadow log not yet written counted as no commits logged; 1 a present shadow log unread, its escapes untraced; 2 refused; 3 the tracker, ${CUTS}, ${RECORD}, the dataset or the verdicts unread, nothing measured`;
+Exit: 0 read, a shadow log not yet written counted as no commits logged, and one whose state directory is not on this machine read as untraced; 1 a present shadow log unread, its escapes untraced; 2 refused; 3 the tracker, ${CUTS}, ${RECORD}, the dataset or the verdicts unread, nothing measured`;
 
 const FIELDS = "number,title,body,closedAt";
 
@@ -107,39 +107,32 @@ const resolveLog = (file: string, root: string) =>
 		? path.join(os.homedir(), file.slice(2))
 		: path.resolve(root, file);
 
-function readLog(file: string) {
-	try {
-		return readJsonl(file);
-	} catch (e) {
-		return caught(e).message;
-	}
-}
-
 function readShadowLogs(cuts: Cut[], root: string) {
 	const shas = new Map<string, string[]>();
-	const unread: string[] = [];
-	const absent: string[] = [];
+	const untraced = new Map<string, string>();
+	const unread = new Set<string>();
+	const unlogged: string[] = [];
 	for (const cut of cuts) {
 		const file = resolveLog(cut.shadowLog, root);
 		const dir = path.dirname(file);
-		const log = readLog(file);
-		if (typeof log === "string") unread.push(`${cut.id}: ${file}: ${log}`);
+		const text = readText(file);
+		const log = text.state === "read" ? parseJsonl(text.data) : null;
+		if (text.state === "unreadable") {
+			untraced.set(cut.id, `${file}: ${text.message}`);
+			unread.add(cut.id);
+		} else if (log !== null && log.bad.length > 0) {
+			untraced.set(cut.id, `${file} lines ${log.bad.join(", ")} are not JSON`);
+			unread.add(cut.id);
+		} else if (log === null && fs.existsSync(dir))
+			unlogged.push(`${cut.id}: no commit logged yet at ${file}`);
 		else if (log === null)
-			absent.push(
-				fs.existsSync(dir)
-					? `${cut.id}: no commit logged yet at ${file}`
-					: `${cut.id}: state directory ${dir} is not on this machine, so its commits are untraced here`,
+			untraced.set(
+				cut.id,
+				`state directory ${dir} is not on this machine, so its commits are untraced here`,
 			);
-		else if (log.bad.length > 0)
-			unread.push(
-				`${cut.id}: ${file} lines ${log.bad.join(", ")} are not JSON`,
-			);
-		shas.set(
-			cut.id,
-			shasOfLog(typeof log === "object" ? (log?.rows ?? []) : []),
-		);
+		shas.set(cut.id, shasOfLog(log?.rows ?? []));
 	}
-	return { shas, unread, absent };
+	return { shas, untraced, unread, unlogged };
 }
 
 function readInputs(root: string, nowMs: number, classified?: string) {
@@ -174,9 +167,13 @@ function record(
 		);
 		return 2;
 	}
-	const { shas, unread, absent } = readShadowLogs(cuts, run.root);
-	for (const line of absent) writeFd(2, `shadow log absent: ${line}\n`);
-	for (const line of unread) writeFd(2, `shadow log unread: ${line}\n`);
+	const { shas, untraced, unread, unlogged } = readShadowLogs(cuts, run.root);
+	for (const line of unlogged) writeFd(2, `shadow log absent: ${line}\n`);
+	for (const [id, why] of untraced)
+		writeFd(
+			2,
+			`shadow log ${unread.has(id) ? "unread" : "absent"}: ${id}: ${why}\n`,
+		);
 	const row = buildRow({
 		nowMs: run.nowMs,
 		window,
@@ -185,6 +182,7 @@ function record(
 		verdicts,
 		cuts,
 		shadow: shas,
+		untraced,
 		limits,
 	});
 	if (run.write)
@@ -193,7 +191,7 @@ function record(
 		1,
 		run.json ? `${JSON.stringify(row, null, 2)}\n` : buildRowText(row),
 	);
-	return unread.length === 0 ? 0 : 1;
+	return unread.size === 0 ? 0 : 1;
 }
 
 function list({ window, carried, issues }: Inputs, json: boolean): number {
