@@ -161,31 +161,32 @@ it("accepts a bare date and <N>d as the window's start in the check and the repo
 	}
 });
 
-it("names each log whose oldest retained row falls after the window opens, in the check and the report, and stays quiet over a window the logs cover", () => {
+it("names each log whose oldest retained row falls after the window opens, with the gap and the --since that reads it whole, in the check and the report, and stays quiet over a window the logs cover", () => {
 	const now = writeLogs(541);
 	const iso = (t: number) => new Date(t).toISOString();
-	const queueOldest = iso(now - 3600 * S - 541 * S);
-	const landerOldest = iso(now - 1000 * S);
+	const since = iso(now - 7200 * S);
+	const queueOldest = now - 3600 * S - 541 * S;
+	const landerOldest = now - 1000 * S;
 
-	const report = run(REPORT, ["--since", "2d"]);
-	const check = run(CHECK, ["--since", "2d", "--json"]);
-	const covered = run(REPORT, ["--since", iso(now - 900 * S)]);
+	const report = run(REPORT, ["--since", since]);
+	const check = run(CHECK, ["--since", since, "--json"]);
+	const coveredSince = iso(now - 900 * S);
+	const covered = run(REPORT, ["--since", coveredSince]);
+	const coveredCheck = run(CHECK, ["--since", coveredSince, "--json"]);
 
 	expect(report.status, report.stderr).toBe(0);
-	for (const [log, oldest] of [
-		[".queue-log.jsonl", queueOldest],
-		[".lander.log", landerOldest],
-	]) {
-		const warning = `PARTIAL-WINDOW — ${log} holds nothing before ${oldest}, its oldest retained row`;
-		expect(report.stdout.split("\n")[0]).toContain("PARTIAL-WINDOW");
+	expect(check.status, check.stderr).toBe(0);
+	expect(report.stdout.split("\n")[0]).toContain("PARTIAL-WINDOW");
+	for (const [log, oldest, gap] of [
+		[".queue-log.jsonl", queueOldest, "51 min"],
+		[".lander.log", landerOldest, "2 h"],
+	] as const) {
+		const warning = `PARTIAL-WINDOW — ${log} holds nothing before ${iso(oldest)}, its oldest retained row; the window opens ${since}, so its figures miss the ${gap} between. A full reading needs --since at or after ${iso(oldest)}`;
 		expect(report.stdout).toContain(warning);
-		expect(report.stderr).toContain(warning);
-		expect(
-			JSON.parse(check.stdout).partial.some((l: string) =>
-				l.includes(warning),
-			),
-		).toBe(true);
+		expect(JSON.parse(check.stdout).partial).toContain(warning);
 	}
 	expect(covered.status, covered.stderr).toBe(0);
 	expect(covered.stdout + covered.stderr).not.toContain("PARTIAL-WINDOW");
+	expect(coveredCheck.status, coveredCheck.stderr).toBe(0);
+	expect(JSON.parse(coveredCheck.stdout).partial).toEqual([]);
 });

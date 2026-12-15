@@ -13,11 +13,11 @@ const { repoRoot } = require("./lib/git.js");
 const {
 	BASELINE_DAYS,
 	TARGET_MULTIPLE,
+	buildPartialWindowLines,
 	greenSuiteSpans,
 	isSpanIn,
 	memberStays,
 	parseLanderLog,
-	partialWindowLines,
 	readLogSince,
 	replayBatches,
 	secs,
@@ -174,18 +174,13 @@ function main(argv = process.argv.slice(2)) {
 	const since = w.since;
 	const { until } = w;
 	const root = repoRoot() ?? process.cwd();
-	const held = parseLanderLog(
+	const logged = parseLanderLog(
 		readLogSince(landerLog(root), since - BATCH_LEAD_MS),
 	);
-	const events = held.filter((e) => e.t < until);
+	const events = logged.filter((e) => e.t < until);
 	const rows = readQueueRows(queueLogFile(root));
-	const partial = partialWindowLines(since, [
-		{ log: ".queue-log.jsonl", oldest: rows[0]?.at },
-		{ log: ".lander.log", oldest: held[0]?.t },
-	]);
-	if (partial.length > 0) writeFd(2, `${partial.join("\n")}\n`);
 	const lines = [
-		...partial,
+		...buildPartialWindowLines(root, since, rows, logged),
 		`window ${new Date(since).toISOString()} to ${new Date(until).toISOString()}`,
 		"",
 		...buildBatchLines(

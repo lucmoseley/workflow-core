@@ -1,8 +1,11 @@
+const path = require("node:path");
+const { HOUR_MS, MINUTE_MS } = require("./age-text.js");
 const { readTail } = require("./file-read.js");
+const { landerLog } = require("./lander-start.js");
 const { generations } = require("./log-rotate.js");
 const { LANDER_BATCH_PREFIX, QUEUE_PREFIX } = require("./landing-refs.js");
 const { RED_PATH_KINDS } = require("./queue-lander.js");
-const { BASELINE_MS, percentile } = require("./queue-log.js");
+const { BASELINE_MS, percentile, queueLogFile } = require("./queue-log.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 const { isInWindow } = require("./window-arg.mts");
 const { escapeRe } = require("./regex-group.mts");
@@ -137,16 +140,27 @@ function greenSuiteSpans(events) {
 
 const BASELINE_DAYS = BASELINE_MS / DAY_MS;
 
+/** @param {number} ms @returns {string} */
+const gapText = (ms) =>
+	ms < HOUR_MS
+		? `${Math.ceil(ms / MINUTE_MS)} min`
+		: `${Math.round(ms / HOUR_MS)} h`;
+
 /**
+ * @param {string} root
  * @param {number} since
- * @param {{log: string, oldest: number|undefined}[]} logs
+ * @param {readonly LoggedRow[]} rows
+ * @param {readonly LanderEvent[]} events
  * @returns {string[]}
  */
-const partialWindowLines = (since, logs) =>
-	logs.flatMap(({ log, oldest }) =>
+const buildPartialWindowLines = (root, since, rows, events) =>
+	[
+		{ file: queueLogFile(root), oldest: rows[0]?.at },
+		{ file: landerLog(root), oldest: events[0]?.t },
+	].flatMap(({ file, oldest }) =>
 		oldest !== undefined && oldest > since
 			? [
-					`PARTIAL-WINDOW — ${log} holds nothing before ${new Date(oldest).toISOString()}, its oldest retained row; the window opens ${new Date(since).toISOString()}, so its figures miss the ${Math.round((oldest - since) / 3_600_000)} h between`,
+					`PARTIAL-WINDOW — ${path.basename(file)} holds nothing before ${new Date(oldest).toISOString()}, its oldest retained row; the window opens ${new Date(since).toISOString()}, so its figures miss the ${gapText(oldest - since)} between. A full reading needs --since at or after ${new Date(oldest).toISOString()}`,
 				]
 			: [],
 	);
@@ -398,7 +412,7 @@ function replayBatches(events) {
 
 module.exports = {
 	BASELINE_DAYS,
-	partialWindowLines,
+	buildPartialWindowLines,
 	TARGET_MULTIPLE,
 	greenSuiteSpans,
 	memberStays,
