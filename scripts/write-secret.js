@@ -23,6 +23,8 @@ const { isPrivateGroup, USERDB_DIRS } = require("./lib/private-group.js");
 const { readFdAll } = require("./lib/read-fd.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { maskTokens } = require("./lib/token-shapes.js");
+const { asObject } = require("./lib/json-shape.mts");
+const { procRoot } = require("./lib/proc-root.mts");
 const {
 	assignsAcrossBreak,
 	decodeSecrets,
@@ -260,7 +262,7 @@ function swappableWhy(d) {
 	if (!isOwnedByMeOrRoot(st)) return "is owned by neither you nor root";
 	const mount = mountAccessWhy(d);
 	if (mount !== null) return mount;
-	if ((st.mode & 0o1000) !== 0) return null;
+	if (isSticky(st.mode)) return null;
 	const othersWrite =
 		(st.mode & 0o002) !== 0 ||
 		((st.mode & 0o020) !== 0 &&
@@ -309,18 +311,255 @@ function mountAccessWhy(d) {
 	if (kind !== undefined)
 		return `lies on a ${kind} mount, whose server decides access whatever its mode shows`;
 	if (type !== NFS_SUPER_MAGIC) return null;
-	const unseen =
-		"lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows";
-	const marking = lsAclMarking();
-	if (marking === "unread")
-		return `${unseen}, and no trusted \`ls\` answered to show whether it carries one`;
-	if (marking !== "nfs4")
-		return `${unseen}, and the trusted \`ls\` cannot show one`;
-	const lsAnswer = lsAclShown(d);
-	if (lsAnswer === "unread")
-		return `${unseen}, and the trusted \`ls\` could not read whether it carries one`;
-	if (lsAnswer === "unshown") return null;
-	return "carries an ACL on NFS, where an NFSv4 entry can grant another user access no mode bit shows";
+	return nfsAclWhy(d);
+}
+
+const UNSEEN_ON_NFS =
+	"lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows";
+
+const NFS4_ACL = "system.nfs4_acl";
+const POSIX_ACLS = ["system.posix_acl_access", "system.posix_acl_default"];
+const ACL_XATTRS = [NFS4_ACL, ...POSIX_ACLS];
+const XATTR_READER_PY = `import errno, json, os, sys
+out = {}
+for name in sys.argv[2:]:
+    try:
+        out[name] = {"hex": os.getxattr(sys.argv[1], name).hex()}
+    except OSError as e:
+        out[name] = {"error": errno.errorcode.get(e.errno, "error")}
+print(json.dumps(out))`;
+// Linux answers EOPNOTSUPP where its server shows it no NFSv4 ACL, kept or not (https://github.com/torvalds/linux/blob/master/fs/nfs/nfs4proc.c); Python names it ENOTSUP.
+const UNSUPPORTED_XATTR = new Set(["EOPNOTSUPP", "ENOTSUP"]);
+
+/**
+ * @param {string} d
+ * @returns {string | null}
+ */
+function nfsAclWhy(d) {
+	let real;
+	try {
+		real = fs.realpathSync(d);
+	} catch (e) {
+		return uncheckedWhy(e);
+	}
+	const xattrs = readXattrs(real, ACL_XATTRS);
+	if (xattrs === null)
+		return `${UNSEEN_ON_NFS}, and no trusted \`python3\` answered to read whether it carries one`;
+	return aclAnswersWhy(real, xattrs);
+}
+
+/**
+ * @param {string} real
+ * @param {Map<string, XattrRead>} xattrs
+ * @returns {string | null}
+ */
+function aclAnswersWhy(real, xattrs) {
+	for (const name of ACL_XATTRS) {
+		const xattr = xattrs.get(name);
+		if (xattr === undefined) return aclUnreadWhy("unanswered");
+		if ("hex" in xattr)
+			return name === NFS4_ACL
+				? nfs4AclWhy(real, xattr.hex)
+				: "carries an ACL on NFS, where an ACL entry can grant another user access no mode bit shows";
+		if (!UNSUPPORTED_XATTR.has(xattr.error) && !isPosixNone(name, xattr))
+			return aclUnreadWhy(xattr.error);
+	}
+	// Before Linux 6.7 an NFSv4 mount answered ENODATA for a POSIX ACL it never asked the server for: https://github.com/torvalds/linux/commit/5aa8fd9cea2ee0d42c5d92c5eacf0a14bbc4c293
+	const isAbsent =
+		mountFsType(real) === "nfs" &&
+		POSIX_ACLS.every((n) => isPosixNone(n, xattrs.get(n)));
+	return isAbsent ? null : aclUnreadWhy("EOPNOTSUPP");
+}
+
+/**
+ * @param {string} name
+ * @param {XattrRead | undefined} xattr
+ */
+function isPosixNone(name, xattr) {
+	return (
+		name !== NFS4_ACL &&
+		xattr !== undefined &&
+		"error" in xattr &&
+		xattr.error === "ENODATA"
+	);
+}
+
+/**
+ * @param {string} real
+ * @returns {string | null}
+ */
+function mountFsType(real) {
+	let dev;
+	try {
+		dev = fs.statSync(real, { bigint: true }).dev;
+	} catch {
+		return null;
+	}
+	// glibc's dev_t encoding: https://sourceware.org/git/?p=glibc.git;a=blob;f=bits/sysmacros.h
+	const bits = (/** @type {string} */ mask, /** @type {number} */ shift) =>
+		(dev & BigInt(mask)) >> BigInt(shift);
+	const major = bits("0xfff00", 8) | bits("0xfffff00000000000", 32);
+	const minor = bits("0xff", 0) | bits("0xffffff00000", 12);
+	const r = readText(path.join(procRoot(), "self", "mountinfo"));
+	if (r.state !== "read") return null;
+	for (const line of r.data.split("\n")) {
+		const [mount, source] = line.split(" - ");
+		if (mount?.split(" ")[2] === `${major}:${minor}`)
+			return source?.split(" ")[0] ?? null;
+	}
+	return null;
+}
+
+/**
+ * @param {string} code
+ * @returns {string}
+ */
+function aclUnreadWhy(code) {
+	return `${UNSEEN_ON_NFS}, and its ACL could not be read (${code})`;
+}
+
+/**
+ * @param {string} d
+ * @param {string} hex
+ * @returns {string | null}
+ */
+function nfs4AclWhy(d, hex) {
+	const entries = parseNfs4Acl(hex);
+	if (entries === null) return aclUnreadWhy("malformed");
+	let mode;
+	try {
+		mode = fs.statSync(d).mode;
+	} catch (e) {
+		return uncheckedWhy(e);
+	}
+	const loose = entries.find((e) => isGrantBeyondMode(e, mode));
+	return loose === undefined
+		? null
+		: `carries an NFSv4 ACL entry granting ${loose.who} access its mode does not show`;
+}
+
+const PYTHON_PATHS = ["/usr/bin/python3", "/bin/python3"];
+
+/** @typedef {{ hex: string } | { error: string }} XattrRead */
+
+/**
+ * @param {string} real
+ * @param {string[]} names
+ * @returns {Map<string, XattrRead> | null}
+ */
+function readXattrs(real, names) {
+	const bin = trustedBinary(PYTHON_PATHS);
+	if (bin === null) return null;
+	const r = spawnRaw(bin, ["-I", "-S", "-c", XATTR_READER_PY, real, ...names], {
+		env: { LC_ALL: "C" },
+		stdio: ["ignore", "pipe", "pipe"],
+		timeout: CHILD_TIMEOUT_MS,
+	});
+	if (r.error || r.status !== 0 || r.stderr !== "") return null;
+	/** @type {unknown} */
+	let parsed;
+	try {
+		parsed = JSON.parse(String(r.stdout));
+	} catch {
+		return null;
+	}
+	const answers = asObject(parsed);
+	if (answers === null) return null;
+	/** @type {Map<string, XattrRead>} */
+	const answered = new Map();
+	for (const [name, answer] of Object.entries(answers)) {
+		const shaped = asXattrRead(answer);
+		if (shaped === null) return null;
+		answered.set(name, shaped);
+	}
+	return answered;
+}
+
+/**
+ * @param {unknown} v
+ * @returns {XattrRead | null}
+ */
+function asXattrRead(v) {
+	const o = asObject(v);
+	if (typeof o?.hex === "string") return { hex: o.hex };
+	if (typeof o?.error === "string") return { error: o.error };
+	return null;
+}
+
+/** @typedef {{ type: number, mask: number, who: string }} Nfs4Ace */
+
+// The NFSv4 ACL's XDR shape, as Linux and gnulib read it: https://github.com/coreutils/gnulib/blob/master/lib/file-has-acl.c
+/**
+ * @param {string} hex
+ * @returns {Nfs4Ace[] | null}
+ */
+function parseNfs4Acl(hex) {
+	const buf = Buffer.from(hex, "hex");
+	if (buf.length < 4) return null;
+	const count = buf.readUInt32BE(0);
+	/** @type {Nfs4Ace[]} */
+	const entries = [];
+	let at = 4;
+	for (let i = 0; i < count; i++) {
+		if (at + 16 > buf.length) return null;
+		const type = buf.readUInt32BE(at);
+		const mask = buf.readUInt32BE(at + 8);
+		const whoLen = buf.readUInt32BE(at + 12);
+		at += 16;
+		const padded = Math.ceil(whoLen / 4) * 4;
+		if (type > ACE4_SYSTEM_ALARM || at + padded > buf.length) return null;
+		entries.push({ type, mask, who: buf.toString("utf8", at, at + whoLen) });
+		at += padded;
+	}
+	return at === buf.length ? entries : null;
+}
+
+// https://github.com/torvalds/linux/blob/master/include/uapi/linux/nfs4.h
+const ACE4_ACCESS_ALLOWED = 0;
+const ACE4_SYSTEM_ALARM = 3;
+const ACE4_READ_DATA = 0x1;
+const ACE4_WRITE_DATA = 0x2;
+const ACE4_APPEND_DATA = 0x4;
+const ACE4_READ_NAMED_ATTRS = 0x8;
+const ACE4_EXECUTE = 0x20;
+const ACE4_DELETE_CHILD = 0x40;
+const ACE4_READ_ATTRIBUTES = 0x80;
+const ACE4_READ_ACL = 0x2_00_00;
+const ACE4_SYNCHRONIZE = 0x10_00_00;
+// nfsd grants this to every class whatever its mode: https://github.com/torvalds/linux/blob/master/fs/nfsd/nfs4acl.c
+const NFSD_ANYONE_MODE =
+	ACE4_READ_ATTRIBUTES | ACE4_READ_ACL | ACE4_SYNCHRONIZE;
+const ACE4_ANYONE = NFSD_ANYONE_MODE | ACE4_READ_NAMED_ATTRS;
+
+/**
+ * @param {number} bits
+ * @param {boolean} isDirSticky
+ * @returns {number}
+ */
+function maskFromMode(bits, isDirSticky) {
+	return (
+		ACE4_ANYONE |
+		(bits & 0o4 ? ACE4_READ_DATA : 0) |
+		(bits & 0o2 ? ACE4_WRITE_DATA | ACE4_APPEND_DATA : 0) |
+		// An allowed DELETE_CHILD overrides the sticky bit: https://www.rfc-editor.org/rfc/rfc8881#section-6.2.1.3.2
+		(bits & 0o2 && !isDirSticky ? ACE4_DELETE_CHILD : 0) |
+		(bits & 0o1 ? ACE4_EXECUTE : 0)
+	);
+}
+
+/**
+ * @param {Nfs4Ace} ace
+ * @param {number} mode
+ */
+function isGrantBeyondMode(ace, mode) {
+	if (ace.type !== ACE4_ACCESS_ALLOWED || ace.who === "OWNER@") return false;
+	const bits = ace.who === "GROUP@" ? (mode >> 3) & 0o7 : mode & 0o7;
+	return (ace.mask & ~maskFromMode(bits, isSticky(mode))) !== 0;
+}
+
+/** @param {number} mode */
+function isSticky(mode) {
+	return (mode & 0o1000) !== 0;
 }
 
 /**
@@ -328,22 +567,20 @@ function mountAccessWhy(d) {
  * @returns {boolean}
  */
 function hasAcl(d) {
-	const marking = lsAclMarking();
-	return (
-		(marking !== "posix" && marking !== "nfs4") || lsAclShown(d) !== "unshown"
-	);
+	return !isAclMarkedByLs() || lsAclShown(d) !== "unshown";
 }
 
-/** @typedef {"nfs4" | "posix" | "none" | "unread"} AclMarking */
-
-/** @type {AclMarking | undefined} */
-let aclMarking;
+/** @type {boolean | undefined} */
+let marksAcl;
 
 const LS_PATHS = ["/usr/bin/ls", "/bin/ls"];
 
-/** @returns {string | null} */
-function trustedLs() {
-	for (const p of LS_PATHS) {
+/**
+ * @param {string[]} paths
+ * @returns {string | null}
+ */
+function trustedBinary(paths) {
+	for (const p of paths) {
 		let st;
 		try {
 			st = fs.statSync(p);
@@ -357,7 +594,7 @@ function trustedLs() {
 
 /** @param {string[]} args */
 function ls(...args) {
-	const bin = trustedLs();
+	const bin = trustedBinary(LS_PATHS);
 	if (bin === null) throw new Error("no root-owned ls at a fixed path");
 	const r = spawnRaw(bin, args, {
 		env: { LC_ALL: "C" },
@@ -371,8 +608,6 @@ function ls(...args) {
 	return r.stdout;
 }
 
-// GNU `ls` reads `system.nfs4_acl` from coreutils 9.2: https://github.com/coreutils/gnulib/commit/b0604a8e134dbcc307c0ffdd5ebd3693e9de7081
-const GNU_NFS4_ACL_FLOOR = [9, 2];
 // uutils `ls` marks an ACL with `+` from 0.0.24: https://github.com/uutils/coreutils/pull/5816
 const UUTILS_ACL_FLOOR = [0, 0, 24];
 
@@ -396,29 +631,22 @@ function isVersionAtLeast(v, floor) {
 	return true;
 }
 
-/** @returns {AclMarking} */
-function lsAclMarking() {
-	if (aclMarking !== undefined) return aclMarking;
+/** @returns {boolean} */
+function isAclMarkedByLs() {
+	if (marksAcl !== undefined) return marksAcl;
 	try {
 		const version = ls("--version");
-		const gnu = parseBannerVersion(
-			version,
-			/^ls \(GNU coreutils\) (\d+)\.(\d+)/,
-		);
 		const uutils = parseBannerVersion(
 			version,
 			/^ls \(uutils coreutils\) (\d+)\.(\d+)\.(\d+)/,
 		);
-		if (gnu !== null)
-			aclMarking = isVersionAtLeast(gnu, GNU_NFS4_ACL_FLOOR) ? "nfs4" : "posix";
-		// #7787
-		else if (uutils !== null && isVersionAtLeast(uutils, UUTILS_ACL_FLOOR))
-			aclMarking = "posix";
-		else aclMarking = "none";
+		marksAcl =
+			/^ls \(GNU coreutils\) /.test(version) ||
+			(uutils !== null && isVersionAtLeast(uutils, UUTILS_ACL_FLOOR));
 	} catch {
-		aclMarking = "unread";
+		marksAcl = false;
 	}
-	return aclMarking;
+	return marksAcl;
 }
 
 /**

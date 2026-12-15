@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readEnvFileValue } from "./lib/env-file.js";
 import {
 	config,
+	host,
 	makeStoreDir,
 	read,
 	refused,
@@ -297,10 +298,12 @@ describe("write-secret", () => {
 	});
 
 	const FixedLs = ["/usr/bin/ls", "/bin/ls"];
+	const FixedPython = ["/usr/bin/python3", "/bin/python3"];
+	type Outcome = Partial<cp.SpawnSyncReturns<string>>;
 
-	// #3715, #7787
-	const fakeLs = (
-		answer: (args: string[]) => Partial<cp.SpawnSyncReturns<string>> | null,
+	// #3715, #7787, #7881
+	const fakeSpawn = (
+		answer: (file: string, args: string[]) => Outcome | null,
 	) => {
 		const real = cp.spawnSync;
 		vi.spyOn(cp, "spawnSync").mockImplementation(((
@@ -308,7 +311,7 @@ describe("write-secret", () => {
 			args: string[],
 			...rest: [never]
 		) => {
-			const outcome = FixedLs.includes(file) ? answer(args) : null;
+			const outcome = answer(file, args);
 			return outcome === null
 				? real(file, args, ...rest)
 				: {
@@ -322,21 +325,28 @@ describe("write-secret", () => {
 					};
 		}) as typeof cp.spawnSync);
 	};
-	const lsVersion = (
-		version: string,
-		outcome: Partial<cp.SpawnSyncReturns<string>> = {},
-	) =>
+	const fakeLs = (answer: (args: string[]) => Outcome | null) =>
+		fakeSpawn((file, args) => (FixedLs.includes(file) ? answer(args) : null));
+	const lsVersion = (version: string) =>
 		fakeLs((args) =>
-			args[0] === "--version" ? { stdout: `${version}\n`, ...outcome } : null,
+			args[0] === "--version" ? { stdout: `${version}\n` } : null,
 		);
 
 	const NfsAcl =
-		"carries an ACL on NFS, where an NFSv4 entry can grant another user access no mode bit shows";
-	const fakeNfs = () => fakeMount(config, 0x69_69);
-	const NfsLs = "ls (GNU coreutils) 9.2";
-	const fakeNfsLs = (version = NfsLs) => {
-		lsVersion(version);
-		fakeNfs();
+		"carries an ACL on NFS, where an ACL entry can grant another user access no mode bit shows";
+	type NfsType = "nfs" | "nfs4";
+	const fakeNfs = (fsType: NfsType, otherMount = "") => {
+		fakeMount(config, 0x69_69);
+		const proc = path.join(host, ".proc");
+		fs.mkdirSync(path.join(proc, "self"), { recursive: true });
+		const dev = execFileSync("stat", ["-c", "%Hd:%Ld", config], {
+			encoding: "utf8",
+		}).trim();
+		fs.writeFileSync(
+			path.join(proc, "self", "mountinfo"),
+			`1 0 ${dev} / / rw - ${fsType} srv:/x rw\n${otherMount}`,
+		);
+		vi.stubEnv("WFC_PROC", proc);
 	};
 	const maskedAclDir = (dir: string) => {
 		fs.mkdirSync(dir, { recursive: true });
@@ -346,7 +356,7 @@ describe("write-secret", () => {
 	};
 
 	it("refuses with exit 1, writing nothing, where a directory above the file's carries an ACL on NFS, whatever its mode (#3724)", () => {
-		fakeNfsLs();
+		fakeNfs("nfs");
 		const shared = maskedAclDir(path.join(config, "shared"));
 		const r = run(["K"], SECRET, { XDG_CONFIG_HOME: path.join(shared, "cfg") });
 		expect(r.status).toBe(1);
@@ -355,7 +365,7 @@ describe("write-secret", () => {
 	});
 
 	it("refuses with exit 1, writing nothing, where the file's directory carries an ACL on NFS (#3724)", () => {
-		fakeNfsLs();
+		fakeNfs("nfs");
 		const dir = makeStoreDir();
 		grantByAcl(dir, me.uid + 1);
 		fs.chmodSync(dir, 0o700);
@@ -369,7 +379,7 @@ describe("write-secret", () => {
 	});
 
 	it("refuses with exit 1, writing nothing, where a sticky directory above the file's carries an ACL on NFS (#3724)", () => {
-		fakeNfsLs();
+		fakeNfs("nfs");
 		const shared = maskedAclDir(path.join(config, "shared"));
 		fs.chmodSync(shared, 0o1755);
 		const r = run(["K"], SECRET, { XDG_CONFIG_HOME: path.join(shared, "cfg") });
@@ -379,7 +389,7 @@ describe("write-secret", () => {
 	});
 
 	it("writes through a symlinked config directory on NFS whose target carries no ACL (#3724)", () => {
-		fakeNfsLs();
+		fakeNfs("nfs");
 		const real = path.join(config, "real");
 		fs.mkdirSync(real, { mode: 0o700 });
 		const xdg = path.join(config, "xdg");
@@ -395,37 +405,11 @@ describe("write-secret", () => {
 		expect(readEnvFileValue(storeIn(xdg), "K")).toBe(SECRET);
 	});
 
-	const noTrustedLs = () => {
-		const real = fs.statSync;
-		vi.spyOn(fs, "statSync").mockImplementation(((
-			p: fs.PathLike,
-			...rest: [never]
-		) => {
-			if (FixedLs.includes(String(p)))
-				throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-			return real(p, ...rest);
-		}) as typeof fs.statSync);
-	};
-
 	it("writes on NFS where no directory carries an ACL or lets others write (#3724)", () => {
-		fakeNfsLs();
+		fakeNfs("nfs");
 		expect(run(["K"], SECRET).status).toBe(0);
 		expect(read()).toBe(`K=${SECRET}\n`);
 	});
-
-	it.each(["ls (GNU coreutils) 9.2", "ls (GNU coreutils) 10.0"])(
-		"refuses with exit 1, writing nothing, where the file's directory carries an ACL on NFS, under %s (#7787)",
-		(version) => {
-			fakeNfsLs(version);
-			const dir = makeStoreDir();
-			grantByAcl(dir, me.uid + 1);
-			fs.chmodSync(dir, 0o700);
-			const r = run(["K"], SECRET);
-			expect(r.status).toBe(1);
-			expect(r.stderr).toContain(`its directory ${dir} ${NfsAcl}`);
-			expect(fs.existsSync(store())).toBe(false);
-		},
-	);
 
 	it.each([
 		"ls (GNU coreutils) 9.1",
@@ -459,28 +443,300 @@ describe("write-secret", () => {
 		},
 	);
 
-	const NfsUnread =
-		"lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows, and no trusted `ls` answered to show whether it carries one";
+	it("refuses with exit 1, writing nothing, under a directory writable only by the user's private group where `ls -ld` reports an error yet exits 0, where a clean `ls -ld` writes there (#7787)", () => {
+		fakeLs((args) =>
+			args[0] === "--version"
+				? { stdout: "ls (GNU coreutils) 9.4\n" }
+				: {
+						stdout: "drwxrwxr-x 2 u u 4096 Jan 1 00:00 x\n",
+						stderr: "ls: x: Permission denied\n",
+					},
+		);
+		fakeUserDb({});
+		const shared = groupShared();
+		const r = run(["K"], SECRET, { XDG_CONFIG_HOME: path.join(shared, "cfg") });
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(
+			whyAbove(shared, "is writable by others and not sticky"),
+		);
+		expect(fs.readdirSync(shared)).toEqual([]);
+	});
 
-	it.each<[string, () => void]>([
-		["no trusted `ls` exists", noTrustedLs],
-		["`ls --version` exits non-zero", () => lsVersion("", { status: 1 })],
+	// https://github.com/torvalds/linux/blob/master/include/uapi/linux/nfs4.h
+	const Ace4 = {
+		readData: 0x1,
+		writeData: 0x2,
+		readNamedAttrs: 0x8,
+		execute: 0x20,
+		deleteChild: 0x40,
+		writeAcl: 0x4_00_00,
+		anyone: 0x12_00_80,
+	};
+	const ace = (
+		who: string,
+		mask: number,
+		{ type = 0, flag = 0 }: { type?: number; flag?: number } = {},
+	) => {
+		const name = Buffer.from(who);
+		const head = Buffer.alloc(16);
+		for (const [i, v] of [type, flag, mask, name.length].entries())
+			head.writeUInt32BE(v, i * 4);
+		return Buffer.concat([head, name, Buffer.alloc(-name.length & 3)]);
+	};
+	const nfs4Acl = (...aces: Buffer[]) => {
+		const count = Buffer.alloc(4);
+		count.writeUInt32BE(aces.length);
+		return { hex: Buffer.concat([count, ...aces]).toString("hex") };
+	};
+	// nfsd's ACL for a 0700 directory: https://github.com/torvalds/linux/blob/master/fs/nfsd/nfs4acl.c
+	const trivial700 = [
+		ace("OWNER@", 0x16_01_e7),
+		ace("GROUP@", Ace4.readData | Ace4.writeData | Ace4.execute, {
+			type: 1,
+			flag: 0x40,
+		}),
+		ace("GROUP@", Ace4.anyone, { flag: 0x40 }),
+		ace("EVERYONE@", Ace4.anyone),
+	];
+	const NoData = { error: "ENODATA" };
+	type XattrAnswer = { hex: string } | { error: string };
+	const fakeXattrs = (
+		nfs4: XattrAnswer | ((dir: string) => XattrAnswer),
+		{
+			lsBanner = "ls (GNU coreutils) 9.6",
+			access = NoData,
+			dflt = NoData,
+			fsType = "nfs4",
+			otherMount = "",
+		}: {
+			lsBanner?: string;
+			access?: XattrAnswer;
+			dflt?: XattrAnswer;
+			fsType?: NfsType;
+			otherMount?: string;
+		} = {},
+	) => {
+		fakeSpawn((file, args) => {
+			const dir = String(args.find((a) => path.isAbsolute(a)));
+			if (FixedPython.includes(file))
+				return {
+					stdout: `${JSON.stringify({
+						"system.nfs4_acl": typeof nfs4 === "function" ? nfs4(dir) : nfs4,
+						"system.posix_acl_access": access,
+						"system.posix_acl_default": dflt,
+					})}\n`,
+				};
+			if (!FixedLs.includes(file)) return null;
+			return args[0] === "--version"
+				? { stdout: `${lsBanner}\n` }
+				: { stdout: "drwx------ 2 u u 4096 Jan 1 00:00 x\n" };
+		});
+		fakeNfs(fsType, otherMount);
+	};
+	const nfsBeyond = (who: string) =>
+		`carries an NFSv4 ACL entry granting ${who} access its mode does not show`;
+
+	it.each<[string, string, Buffer[]]>([
+		["", "ls (GNU coreutils) 9.6", trivial700],
+		["", "ls (GNU coreutils) 9.1", trivial700],
+		["", "ls (uutils coreutils) 0.13.0", trivial700],
+		["", "toybox 0.8.11", trivial700],
 		[
-			"`ls --version` times out",
-			() =>
-				lsVersion("", {
-					status: null,
-					signal: "SIGTERM",
-					error: Object.assign(new Error("spawnSync ls ETIMEDOUT"), {
-						code: "ETIMEDOUT",
-					}),
-				}),
+			", with EVERYONE@ reading named attributes",
+			"ls (GNU coreutils) 9.6",
+			[...trivial700, ace("EVERYONE@", Ace4.anyone | Ace4.readNamedAttrs)],
 		],
 	])(
-		"refuses with exit 1, writing nothing, on NFS where %s (#7645)",
-		(_l, breakLs) => {
-			breakLs();
-			fakeNfs();
+		"writes on NFS where every NFSv4 ACL entry grants no more than the mode shows%s, under %s (#7881)",
+		(_l, banner, aces) => {
+			fakeXattrs(nfs4Acl(...aces), { lsBanner: banner });
+			expect(run(["K"], SECRET).status).toBe(0);
+			expect(read()).toBe(`K=${SECRET}\n`);
+		},
+	);
+
+	const refusedGrants: [string, Buffer, string][] = [
+		[
+			"EVERYONE@ write-ACL on a 0700 directory, which gnulib calls trivial",
+			ace("EVERYONE@", Ace4.anyone | Ace4.writeAcl),
+			"EVERYONE@",
+		],
+		[
+			"GROUP@ read on a 0700 directory",
+			ace("GROUP@", Ace4.readData, { flag: 0x40 }),
+			"GROUP@",
+		],
+		[
+			"a named principal write",
+			ace("other@example.com", Ace4.writeData | Ace4.deleteChild),
+			"other@example.com",
+		],
+		[
+			"EVERYONE@ read inherited by new files only",
+			ace("EVERYONE@", Ace4.readData, { flag: 0x1 | 0x8 }),
+			"EVERYONE@",
+		],
+	];
+	it.each(
+		["ls (GNU coreutils) 9.6", "ls (uutils coreutils) 0.13.0"].flatMap(
+			(banner) =>
+				refusedGrants.map(
+					([l, extra, who]) => [l, banner, extra, who] as const,
+				),
+		),
+	)(
+		"refuses with exit 1, writing nothing, on NFS where an NFSv4 ACL grants %s, under %s, though `ls` shows no ACL (#7881)",
+		(_l, banner, extra, who) => {
+			fakeXattrs(nfs4Acl(...trivial700, extra), { lsBanner: banner });
+			makeStoreDir();
+			const r = run(["K"], SECRET);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(whyAbove(config, nfsBeyond(who)));
+			expect(fs.existsSync(store())).toBe(false);
+		},
+	);
+
+	const nfsAclUnread = (code: string) =>
+		`lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows, and its ACL could not be read (${code})`;
+
+	it.each<[string, { hex: string } | { error: string }, string]>([
+		[
+			"is denied, which GNU `ls` 9.6+ passes silently",
+			{ error: "EACCES" },
+			"EACCES",
+		],
+		["is malformed", { hex: "00000002" }, "malformed"],
+		["answers no data, which no source says means none", NoData, "ENODATA"],
+	])(
+		"refuses with exit 1, writing nothing, on NFS where the NFSv4 ACL %s, where a readable one writes (#7881)",
+		(_l, nfs4, code) => {
+			fakeXattrs(nfs4);
+			makeStoreDir();
+			const r = run(["K"], SECRET);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(whyAbove(config, nfsAclUnread(code)));
+			expect(fs.existsSync(store())).toBe(false);
+		},
+	);
+
+	const fakeStickyShared = (everyoneMask: number) => {
+		const shared = path.join(config, "shared");
+		fs.mkdirSync(shared);
+		fs.chmodSync(shared, 0o1777);
+		fakeXattrs((dir) =>
+			dir === shared
+				? nfs4Acl(...trivial700, ace("EVERYONE@", everyoneMask))
+				: nfs4Acl(...trivial700),
+		);
+		return shared;
+	};
+	const everyoneWrites =
+		Ace4.anyone | Ace4.readData | Ace4.writeData | Ace4.execute;
+
+	it("refuses with exit 1, writing nothing, on NFS under a sticky directory whose NFSv4 ACL lets EVERYONE@ delete entries, which overrides the sticky bit, where one without that writes (#7881)", () => {
+		const shared = fakeStickyShared(everyoneWrites | Ace4.deleteChild);
+		const r = run(["K"], SECRET, { XDG_CONFIG_HOME: path.join(shared, "cfg") });
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(whyAbove(shared, nfsBeyond("EVERYONE@")));
+		expect(fs.readdirSync(shared)).toEqual([]);
+	});
+
+	it("writes on NFS under a sticky directory whose NFSv4 ACL lets EVERYONE@ add entries but not delete them (#7881)", () => {
+		const xdg = path.join(fakeStickyShared(everyoneWrites), "cfg");
+		expect(run(["K"], SECRET, { XDG_CONFIG_HOME: xdg }).status).toBe(0);
+		expect(readEnvFileValue(storeIn(xdg), "K")).toBe(SECRET);
+	});
+
+	it.each<{
+		label: string;
+		fsType: NfsType;
+		access: XattrAnswer;
+		otherMount?: () => string;
+	}>([
+		{
+			label:
+				"an NFSv4 mount whose client answers ENODATA for POSIX ACLs it never asks for",
+			fsType: "nfs4",
+			access: NoData,
+		},
+		{
+			label:
+				"an NFSv3 mount that shows a default ACL is absent but cannot read the access one",
+			fsType: "nfs",
+			access: { error: "ENOTSUP" },
+		},
+		{
+			label: "an NFSv4 mount over a covered NFSv3 one listed at a deeper path",
+			fsType: "nfs4",
+			access: NoData,
+			otherMount: () =>
+				`999 1 0:9999 / ${path.dirname(store())} rw - nfs old:/x rw\n`,
+		},
+	])(
+		"refuses with exit 1, writing nothing, on $label, where an NFSv3 mount answering ENODATA for both writes (#7881)",
+		({ fsType, access, otherMount }) => {
+			fakeXattrs(
+				{ error: "ENOTSUP" },
+				{ fsType, access, otherMount: otherMount?.() },
+			);
+			makeStoreDir();
+			const r = run(["K"], SECRET);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain(whyAbove(config, nfsAclUnread("EOPNOTSUPP")));
+			expect(fs.existsSync(store())).toBe(false);
+		},
+	);
+
+	it("refuses with exit 1, writing nothing, on NFS where the client can show neither an NFSv4 nor a POSIX ACL, where a POSIX answer of none writes (#7881)", () => {
+		const unsupported = { error: "ENOTSUP" };
+		fakeXattrs(unsupported, { access: unsupported, dflt: unsupported });
+		makeStoreDir();
+		const r = run(["K"], SECRET);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(whyAbove(config, nfsAclUnread("EOPNOTSUPP")));
+		expect(fs.existsSync(store())).toBe(false);
+	});
+
+	const noTrustedPython = () => {
+		const real = fs.statSync;
+		vi.spyOn(fs, "statSync").mockImplementation(((
+			p: fs.PathLike,
+			...rest: [never]
+		) => {
+			if (FixedPython.includes(String(p)))
+				throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+			return real(p, ...rest);
+		}) as typeof fs.statSync);
+	};
+	const python = (outcome: Outcome) => () =>
+		fakeSpawn((file) => (FixedPython.includes(file) ? outcome : null));
+
+	const NfsUnread =
+		"lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows, and no trusted `python3` answered to read whether it carries one";
+
+	it.each<[string, () => void]>([
+		["no trusted `python3` exists", noTrustedPython],
+		["`python3` exits non-zero", python({ status: 1 })],
+		[
+			"`python3` times out",
+			python({
+				status: null,
+				signal: "SIGTERM",
+				error: Object.assign(new Error("spawnSync python3 ETIMEDOUT"), {
+					code: "ETIMEDOUT",
+				}),
+			}),
+		],
+		["`python3` prints no JSON", python({ stdout: "nope\n" })],
+		[
+			"`python3` answers a value that is no hex string",
+			python({ stdout: '{"system.nfs4_acl": {"hex": 1}}\n' }),
+		],
+	])(
+		"refuses with exit 1, writing nothing, on NFS where %s (#7645, #7881)",
+		(_l, breakPython) => {
+			breakPython();
+			fakeNfs("nfs4");
 			makeStoreDir();
 			const r = run(["K"], SECRET);
 			expect(r.status).toBe(1);
@@ -488,45 +744,4 @@ describe("write-secret", () => {
 			expect(fs.existsSync(store())).toBe(false);
 		},
 	);
-
-	const NfsBlind =
-		"lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows, and the trusted `ls` cannot show one";
-
-	it.each([
-		["a GNU `ls` older than 9.2", "ls (GNU coreutils) 9.1"],
-		["a uutils `ls`, which can miss one", "ls (uutils coreutils) 0.13.0"],
-		["a uutils `ls` that marks no ACL", "ls (uutils coreutils) 0.0.23"],
-		["toybox's `ls`", "toybox 0.8.11"],
-		["an unrecognised banner", "ls (Acme coreutils) 9.9"],
-	])(
-		"refuses with exit 1, writing nothing, on NFS under %s, where GNU 9.2 writes on NFS where no directory carries an ACL (#7787)",
-		(_l, version) => {
-			fakeNfsLs(version);
-			makeStoreDir();
-			const r = run(["K"], SECRET);
-			expect(r.status).toBe(1);
-			expect(r.stderr).toContain(whyAbove(config, NfsBlind));
-			expect(fs.existsSync(store())).toBe(false);
-		},
-	);
-
-	const NfsAclUnread =
-		"lies on NFS, where an NFSv4 ACL can grant another user access no mode bit shows, and the trusted `ls` could not read whether it carries one";
-
-	it("refuses with exit 1, writing nothing, on NFS where `ls -ld` reports an error yet exits 0, where a clean `ls -ld` writes on NFS where no directory carries an ACL (#7787)", () => {
-		fakeLs((args) =>
-			args[0] === "--version"
-				? { stdout: `${NfsLs}\n` }
-				: {
-						stdout: "drwx------ 2 u u 4096 Jan 1 00:00 x\n",
-						stderr: "ls: x: Permission denied\n",
-					},
-		);
-		fakeNfs();
-		makeStoreDir();
-		const r = run(["K"], SECRET);
-		expect(r.status).toBe(1);
-		expect(r.stderr).toContain(whyAbove(config, NfsAclUnread));
-		expect(fs.existsSync(store())).toBe(false);
-	});
 });
