@@ -147,52 +147,20 @@ describe("the SessionStart housekeeping launcher", () => {
 		await neverReaches(log, "retire-stale-containers.js");
 	});
 
-	it("launches the queue-wait alarm, and never under VITEST (#1219)", async () => {
+	it.each([
+		["the queue-wait alarm (#1219)", "report-suite-queue-wait.js"],
+		["the tracker inflow alarm (#7298)", "report-tracker-inflow.mts"],
+		["the architecture-scan counter (#1378)", "report-arch-scan-due.js"],
+		["the heresy sweep filer (#3464)", "report-heresy-sweep-due.js"],
+		["the Duet dispatch filer (#8004)", "report-duet-dispatch-due.mts"],
+		["the lander starter (#2405)", "start-lander.js"],
+		["the landing stall check (#2406)", "check-landing-stall.js"],
+	])("launches %s, and never under VITEST", async (_what, job) => {
 		const live = launcherReach({ VITEST: undefined });
-		await reaches(live.log, "report-suite-queue-wait.js");
+		await reaches(live.log, job);
 		const test = launcherReach({ VITEST: "1" });
 		await reaches(test.log, "check-self-throttling.js");
-		await neverReaches(test.log, "report-suite-queue-wait.js");
-	});
-
-	it("launches the tracker inflow alarm, and never under VITEST (#7298)", async () => {
-		const live = launcherReach({ VITEST: undefined });
-		await reaches(live.log, "report-tracker-inflow.mts");
-		const test = launcherReach({ VITEST: "1" });
-		await reaches(test.log, "check-self-throttling.js");
-		await neverReaches(test.log, "report-tracker-inflow.mts");
-	});
-
-	it("launches the architecture-scan counter, and never under VITEST (#1378)", async () => {
-		const live = launcherReach({ VITEST: undefined });
-		await reaches(live.log, "report-arch-scan-due.js");
-		const test = launcherReach({ VITEST: "1" });
-		await reaches(test.log, "check-self-throttling.js");
-		await neverReaches(test.log, "report-arch-scan-due.js");
-	});
-
-	it("launches the heresy sweep filer, and never under VITEST (#3464)", async () => {
-		const live = launcherReach({ VITEST: undefined });
-		await reaches(live.log, "report-heresy-sweep-due.js");
-		const test = launcherReach({ VITEST: "1" });
-		await reaches(test.log, "check-self-throttling.js");
-		await neverReaches(test.log, "report-heresy-sweep-due.js");
-	});
-
-	it("launches the lander starter, and never under VITEST (#2405)", async () => {
-		const live = launcherReach({ VITEST: undefined });
-		await reaches(live.log, "start-lander.js");
-		const test = launcherReach({ VITEST: "1" });
-		await reaches(test.log, "check-self-throttling.js");
-		await neverReaches(test.log, "start-lander.js");
-	});
-
-	it("launches the landing stall check, and never under VITEST (#2406)", async () => {
-		const live = launcherReach({ VITEST: undefined });
-		await reaches(live.log, "check-landing-stall.js");
-		const test = launcherReach({ VITEST: "1" });
-		await reaches(test.log, "check-self-throttling.js");
-		await neverReaches(test.log, "check-landing-stall.js");
+		await neverReaches(test.log, job);
 	});
 
 	it("launches the daily repo checks in a session of its own, and never under VITEST (#1555)", async () => {
@@ -225,6 +193,7 @@ describe("the SessionStart housekeeping launcher", () => {
 		"check-landing-stall.js",
 		"report-flip-line-reading.js",
 		"report-heresy-sweep-due.js",
+		"report-duet-dispatch-due.mts",
 		"start-orphan-sweep-timer.js",
 		"claude-child.js chrome-close --sweep",
 		"gc-shared-repo.sh",

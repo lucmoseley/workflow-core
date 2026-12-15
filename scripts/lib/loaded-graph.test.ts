@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { loadedSources } from "./loaded-graph.js";
+import { loadedSources } from "./loaded-graph.mts";
 
 let dir: string;
 
@@ -36,4 +36,20 @@ it("reads the files an ES module imports, which Node lists as no module child", 
 		"leaf.js",
 		"other.mts",
 	]);
+});
+
+it("reads a module graph from its sources, a lazy require and an unloaded entry included", () => {
+	fs.writeFileSync(
+		path.join(dir, "entry.js"),
+		'const { leaf } = require("./leaf");\nexports.later = () => require("./lazy.mts");\n',
+	);
+	fs.writeFileSync(path.join(dir, "leaf.js"), "exports.leaf = 1;\n");
+	fs.writeFileSync(
+		path.join(dir, "lazy.mts"),
+		'import type { T } from "./typed.mts";\nexport const lazy: T = 1;\n',
+	);
+	fs.writeFileSync(path.join(dir, "typed.mts"), "export type T = number;\n");
+	expect(
+		[...loadedSources([path.join(dir, "entry.js")], dir).keys()].sort(),
+	).toEqual(["entry.js", "lazy.mts", "leaf.js", "typed.mts"]);
 });

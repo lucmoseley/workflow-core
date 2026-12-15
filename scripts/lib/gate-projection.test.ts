@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	judgeBound,
+	parseCounts,
 	project,
 	reachableFloor,
 	readHistory,
@@ -185,6 +186,30 @@ describe("#6900: an event reading, one event short of met", () => {
 	});
 });
 
+describe("#7873: a calendar-day count read in fractional days", () => {
+	it("reads a decimal count whole, never its fraction's digits", () => {
+		expect(parseCounts("14.2 of 21 days since 2026-11-28")).toEqual([
+			{ a: 14.2, b: 21 },
+		]);
+	});
+
+	it("reads no count from a number glued to a letter (#7873)", () => {
+		expect(parseCounts("v14 of 21")).toEqual([]);
+	});
+
+	it("passes a day-age gate due 6.8 days out", () => {
+		const rows = rowsOf([7, 5, 3, 1].map((d): Point => [d, 14.2 - d, 21]));
+		const counts = parseCounts("14.2 of 21 days");
+		expect(
+			judgeBound(rows, counts, { basis: "", repo: "o/r", now: NOW }),
+		).toEqual({ verdict: "pass" });
+		expect(projectDated(rows, counts, NOW).metAt).toBeCloseTo(
+			NOW + 6.8 * DAY_MS,
+			-3,
+		);
+	});
+});
+
 describe("a founder round cited against the bound", () => {
 	const adopter = "o/adopter";
 	const rows = rowsOf([[8, 0]]);
@@ -208,28 +233,57 @@ describe("a founder round cited against the bound", () => {
 		"past either/or(#5687 Q1)",
 		"see:lucmoseley/workflow-core-tracker#5687 Q1",
 	])("does not exempt the bound's own ruling: %s", (basis) => {
-		expect(verdictFor(basis)).toBe("unreachable");
+		expect(verdictFor(`longer wait ${basis}`)).toBe("unreachable");
 	});
 
-	it("exempts another founder round", () => {
-		expect(verdictFor("set by #4925 Q2")).toBe("pass");
+	it.each([
+		"longer wait set by #4925 Q2",
+		"Longer  Wait set in o/r#4925 Q2",
+		"longer wait set at (#4925 Q2)",
+	])(
+		"exempts another founder round cited as setting the longer wait: %s (#8040)",
+		(basis) => {
+			expect(verdictFor(basis)).toBe("pass");
+		},
+	);
+
+	it.each([
+		"window per #1556 Q4. No longer wait is needed.",
+		"window from #1556 Q4, so no longer wait applies",
+		"longer wait set by #5687 Q1, window per #1556 Q4",
+		"see #1556 Q4 — longer wait avoided by resizing",
+		"no longer wait set by #4925 Q2",
+		"#4925 Q2 set the longer wait",
+	])(
+		"does not exempt a round not cited as setting the longer wait: %s (#8040)",
+		(basis) => {
+			expect(verdictFor(basis)).toBe("unreachable");
+		},
+	);
+
+	it("does not exempt a round cited only as a window warrant (#8040)", () => {
+		expect(verdictFor("set by #4925 Q2")).toBe("unreachable");
+		expect(verdictFor("15 is #1556 Q4 (A)'s about 15")).toBe("unreachable");
+		expect(
+			verdictFor("15 is #1556 Q4 (A)'s about 15; a longer wait is needed"),
+		).toBe("unreachable");
 	});
 
 	it("reads no founder round in an HTML entity", () => {
-		expect(verdictFor("past &#4925 Q2")).toBe("unreachable");
+		expect(verdictFor("longer wait past &#4925 Q2")).toBe("unreachable");
 	});
 
 	it("exempts the bound's numbers cited on another repo", () => {
-		expect(verdictFor("set by o/r#5687 Q1")).toBe("pass");
+		expect(verdictFor("longer wait set by o/r#5687 Q1")).toBe("pass");
 	});
 
 	it("reads a bare cite as the bound where no tracker resolves", () => {
-		expect(verdictFor("past #5687 Q1", "")).toBe("unreachable");
+		expect(verdictFor("longer wait past #5687 Q1", "")).toBe("unreachable");
 	});
 
 	it("reads a bare cite in an adopter as the adopter's own round", () => {
-		expect(verdictFor("set by #5687 Q1", adopter)).toBe("pass");
-		expect(verdictFor("past workflow-core#5687 Q1", adopter)).toBe(
+		expect(verdictFor("longer wait set by #5687 Q1", adopter)).toBe("pass");
+		expect(verdictFor("longer wait past workflow-core#5687 Q1", adopter)).toBe(
 			"unreachable",
 		);
 	});
@@ -237,7 +291,7 @@ describe("a founder round cited against the bound", () => {
 	it("reads an upstream URL-shaped cite in an adopter as the bound", () => {
 		expect(
 			verdictFor(
-				"past github.com/lucmoseley/workflow-core-tracker#5687 Q1",
+				"longer wait past github.com/lucmoseley/workflow-core-tracker#5687 Q1",
 				adopter,
 			),
 		).toBe("unreachable");

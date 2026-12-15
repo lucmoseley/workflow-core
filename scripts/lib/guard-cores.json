@@ -235,7 +235,7 @@
 			"core": "review-comment.js",
 			"tools": "Bash",
 			"failure": "open",
-			"tree": "host",
+			"tree": "session",
 			"host": "review-comment-host.js",
 			"if": ["Bash(gh *)"]
 		},

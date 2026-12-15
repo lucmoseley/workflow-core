@@ -1,11 +1,6 @@
-const {
-	ghAsync,
-	ghGetRetrying,
-	retryingOnce,
-	mapLimit,
-	ISSUE_READ_CONCURRENCY,
-} = require("./gh");
-const { caught, orFallback } = require("./caught.js");
+const { ghGetRetrying, mapLimit, ISSUE_READ_CONCURRENCY } = require("./gh");
+const { orFallback } = require("./caught.js");
+const { readIssueNodesAsync } = require("./issue-batch.js");
 const { parseRepoOfUrl } = require("./issue-ref.mts");
 const {
 	asObject,
@@ -40,16 +35,7 @@ const REST_TAIL = {
 	subIssues: "sub_issues",
 };
 
-/** @param {number[]} numbers */
-const buildQuery = (numbers) =>
-	"query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner " +
-	numbers
-		.map(
-			(n) =>
-				`i${n}: issue(number: ${n}) { state body blockedBy(first: ${BLOCKERS}) { totalCount nodes { number state title url body repository { nameWithOwner } labels(first: ${LABELS}) { nodes { name } } } } subIssues(first: ${CHILDREN}) { totalCount nodes { number state repository { nameWithOwner } } } }`,
-		)
-		.join(" ") +
-	" } }";
+const LINK_FIELDS = `state body blockedBy(first: ${BLOCKERS}) { totalCount nodes { number state title url body repository { nameWithOwner } labels(first: ${LABELS}) { nodes { name } } } } subIssues(first: ${CHILDREN}) { totalCount nodes { number state repository { nameWithOwner } } }`;
 
 /**
  * @param {unknown} raw
@@ -126,64 +112,6 @@ function rowsOf(raw) {
 }
 
 /**
- * @param {string} key
- * @param {string} part
- */
-const fieldArgs = (key, part) => [
-	/^\{(owner|repo)\}$/.test(part) ? "-F" : "-f",
-	`${key}=${part}`,
-];
-
-/**
- * @param {string} out
- * @returns {(Record<string, unknown> & {nameWithOwner: string}) | null}
- */
-function repositoryIn(out) {
-	try {
-		const repository = asObject(
-			asObject(asObject(JSON.parse(out))?.data)?.repository,
-		);
-		const self = repository?.nameWithOwner;
-		return repository && typeof self === "string" && self
-			? { ...repository, nameWithOwner: self }
-			: null;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * @param {string} repo
- * @param {number[]} numbers
- */
-function readRepositoryBatch(repo, numbers) {
-	const [owner = "", name = ""] = repo.split("/");
-	const args = [
-		"api",
-		"graphql",
-		...fieldArgs("owner", owner),
-		...fieldArgs("name", name),
-		"-f",
-		`query=${buildQuery(numbers)}`,
-	];
-	return retryingOnce(async () => {
-		/** @type {string} */
-		let out;
-		try {
-			out = await ghAsync(args);
-		} catch (e) {
-			const rescued = repositoryIn(caught(e).stdout ?? "");
-			if (rescued) return rescued;
-			throw e;
-		}
-		if (!out.trim()) throw new Error("gh exited 0 having printed nothing");
-		const repository = repositoryIn(out);
-		if (!repository) throw new Error("gh's GraphQL answer named no repository");
-		return repository;
-	});
-}
-
-/**
  * @param {string} repo
  * @param {number} n
  * @param {Connection} connection
@@ -248,21 +176,19 @@ async function completeRead(repo, { item, alias, self }, { want, strict }) {
  * @returns {Promise<{item: T, read: LinksRead}[]>}
  */
 async function readLinksMany(repo, items, { want, strict = false }) {
+	const nodes = await readIssueNodesAsync(
+		repo,
+		items.map((i) => i.number),
+		{ fields: LINK_FIELDS, chunk: BATCH, retry: true },
+	);
 	/** @type {({item: T, read: LinksRead} | {item: T, alias: unknown, self: string})[]} */
-	const batched = [];
-	for (let at = 0; at < items.length; at += BATCH) {
-		const batch = items.slice(at, at + BATCH);
-		const r = await readRepositoryBatch(
-			repo,
-			batch.map((i) => i.number),
-		);
-		for (const item of batch)
-			batched.push(
-				r.ok
-					? { item, alias: r.out[`i${item.number}`], self: r.out.nameWithOwner }
-					: { item, read: r },
-			);
-	}
+	const batched = items.map((item, k) => {
+		const r = nodes[k]?.read;
+		if (!r) throw new Error(`no batched read of #${item.number}`);
+		return r.ok
+			? { item, alias: r.node, self: r.self }
+			: { item, read: { ok: false, error: r.error, reason: r.reason } };
+	});
 	return mapLimit(batched, ISSUE_READ_CONCURRENCY, async (b) =>
 		"read" in b
 			? b

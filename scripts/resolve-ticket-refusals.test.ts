@@ -412,6 +412,43 @@ describe("refusals, all before any write", () => {
 		},
 	);
 
+	describe("a criterion waived to a follow-up (#8028)", () => {
+		const waivedTo = () =>
+			setUp({
+				body: "## Acceptance criteria\n\n- [x] done\n- [ ] the live run **waived:** moved to #540, no data yet\n",
+			});
+
+		it("refuses while the open follow-up lacks a Waived check line naming the ticket", () => {
+			waivedTo();
+			put("issue-540.json", { number: 540, state: "open", body: "" });
+			const r = run(DECISION);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(
+				"#534 waives acceptance criteria to open follow-ups that carry no `**Waived check:**` line naming #534:\n  - #540 ← the live run\n",
+			);
+			untouched();
+		});
+
+		it("passes once the follow-up carries the line", () => {
+			waivedTo();
+			put("issue-540.json", {
+				number: 540,
+				state: "open",
+				body: "**Waived check:** the live run — from #534\n",
+			});
+			expect(run(DECISION).status).toBe(0);
+		});
+
+		it("passes, saying so, where the follow-up cannot be read", () => {
+			waivedTo();
+			const r = run(DECISION);
+			expect(r.status).toBe(0);
+			expect(r.stdout).toContain(
+				"#534: Waived check line unchecked — could not read #540",
+			);
+		});
+	});
+
 	it("passes an issue with no criteria section", () => {
 		setUp({
 			labels: ["takes:implement"],
@@ -605,6 +642,47 @@ describe("a close recording an answered round (#7737)", () => {
 		setUp({ parentLabels: null });
 		const r = run([], COMMENT.replace("Done.", said));
 		expect(r.stderr).not.toContain(Refused);
+		expect(r.status).toBe(0);
+	});
+});
+
+describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)", () => {
+	afterEach(() =>
+		fs.rmSync(path.join(sb.repo, ".claude", "rulings"), {
+			recursive: true,
+			force: true,
+		}),
+	);
+	const citing = (sentence: string) =>
+		`Done. ${sentence}\n\n${TRAILER}none\n**Outstanding:** none.\n`;
+	const seed = () =>
+		writeRegister(sb.repo, [
+			buildEntry("R40-2", {
+				wordsKind: "accepted-option",
+				statement: "Sessions run about 50 minutes.",
+			}),
+		]);
+
+	it("refuses the close, naming the entry and both ways past, and writes nothing", () => {
+		setUp();
+		seed();
+		const r = run(DECISION, citing("The gap is settled by R40-2."));
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("  - R40-2 — Sessions run about 50 minutes.");
+		expect(r.stderr).toContain("traced to <a published source");
+		expect(r.stderr).toContain("Nothing written.");
+		untouched();
+	});
+
+	it("passes the sentence once it calls the entry evidence", () => {
+		setUp();
+		seed();
+		const r = run(
+			DECISION,
+			citing(
+				"R40-2 settles nothing alone: it is evidence, its reason recovery.",
+			),
+		);
 		expect(r.status).toBe(0);
 	});
 });

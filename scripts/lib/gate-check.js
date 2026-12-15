@@ -20,6 +20,7 @@ const {
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
 	judgeBound,
+	LONGER_WAIT_FORM,
 	parseCounts,
 	readHistory,
 	reachableFloor,
@@ -49,6 +50,8 @@ const MAX_BUFFER = 64e6;
 const KILL_AFTER_MS = 5000;
 
 const NOT_STATED = "NOT-STATED";
+
+const RUNS_BY_DUE = "DUE";
 
 const RELEASE_ANCESTRY = "RELEASE-ANCESTRY";
 
@@ -769,8 +772,7 @@ const roundTo = (n) => Number(n.toFixed(2));
 /** @param {number} at */
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 
-const WAYS_OUT =
-	"Re-size or re-measure the gate, or take the longer wait to the founder as a question round and cite it in the `**Gate basis:**` as `#<n> Q<k>`";
+const WAYS_OUT = `Re-size or re-measure the gate, or take the longer wait to the founder as a question round and cite it in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\``;
 
 const BOUND_CITE = `the ${BOUND_DAYS}-day bound (#5687 Q1: "Nothing should need more than a week")`;
 
@@ -855,7 +857,7 @@ function projectGate(gate, reading, { refusals, warnings }) {
 function buildUnreachableRefusal(command, shown, p) {
 	const met =
 		p.metAt === null ? "never at this rate" : `met on ${dayOf(p.metAt)}`;
-	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shown.replace(/\n[\s\S]*/, "").slice(0, SHOWN_READING_CHARS)}\`; at its measured rate of ${roundTo(p.ratePerDay)} a day over ${roundTo(p.spanDays)} days its ${p.remaining} remaining are ${met}, past ${BOUND_CITE}. At that rate it reaches ${reachableFloor(p.a, p.ratePerDay)} within ${BOUND_DAYS} days. ${WAYS_OUT}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
+	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shown.replace(/\n[\s\S]*/, "").slice(0, SHOWN_READING_CHARS)}\`; at its measured rate of ${roundTo(p.ratePerDay)} a day over ${roundTo(p.spanDays)} days its ${roundTo(p.remaining)} remaining are ${met}, past ${BOUND_CITE}. At that rate it reaches ${roundTo(reachableFloor(p.a, p.ratePerDay))} within ${BOUND_DAYS} days. ${WAYS_OUT}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 }
 
 /**
@@ -904,6 +906,7 @@ const buildNoVerdictRefusal = (command, reading) =>
 module.exports = {
 	DEFAULT_TIMEOUT_S,
 	NOT_STATED,
+	RUNS_BY_DUE,
 	PRINTING_FIX,
 	REPAIR_STATES,
 	SHAPE_STATES,

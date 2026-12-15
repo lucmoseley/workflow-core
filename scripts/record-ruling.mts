@@ -19,6 +19,7 @@ import {
 	filingVerdict,
 	parseRegister,
 	WORDS_KINDS,
+	WORDS_RULE,
 } from "./lib/rulings.mts";
 import {
 	bulleted,
@@ -65,7 +66,8 @@ const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
   node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id> | --reverses <id>] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> --delegated <ledger comment link> --statement "<the decision taken>" --governs <path[#heading]>,… [--supersedes <id>] [--no-build "<why>" | --build-ticket <n>]
-  node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]`;
+  node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
+${WORDS_RULE}`;
 
 const FLAGS = {
 	"--question": "value",

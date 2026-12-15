@@ -11,6 +11,7 @@ import { GH_FAILING_SCRIPT } from "./lib/gh-stub.ts";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 import { plantLiveLock } from "./lib/pid-lock-testkit.ts";
+import { parsePathsLine } from "./lib/rulings.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -725,6 +726,17 @@ describe("the daily filing run", () => {
 		expect(create).not.toMatch(/[Gg]rowth|[Tt]hreshold/);
 	});
 
+	it("names the scan record on a Paths: line, so duet-dispatch pick does not skip the due issue (#7971)", () => {
+		const r = repo();
+		commit(r, { "a.js": 5 });
+
+		expect(run(r, []).code).toBe(0);
+		const [create] = readCreates(r);
+		expect(parsePathsLine(create ?? "")).toEqual([
+			{ path: "docs/data/arch-scan-runs.jsonl", headings: null },
+		]);
+	});
+
 	it.each([
 		["test files", { "a.test.ts": 4, "tests/helper.js": 2 }, {}],
 		["non-code files", { "notes.md": 4, "data.json": 1 }, {}],
@@ -987,7 +999,7 @@ describe("the daily filing run", () => {
 			expect(code).toBe(0);
 			expect(stderr).toContain("FAILED OPEN: ");
 			expect(stderr).toContain(why);
-			expect(stderr).toContain("the next day's reading retries");
+			expect(stderr).toContain("the next reading, a day or more on, retries");
 			expect(readGuardErrorsLog(r.config)).toContain("report-arch-scan-due");
 			expect(readCreates(r)).toEqual([]);
 		},

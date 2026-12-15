@@ -19,6 +19,11 @@ const VITEST_FAIL = /^\s*FAIL\s+(\S+)/;
 const PYTEST_FAIL = /^(?:FAILED|ERROR)\s+([^\s:]+)/;
 const VITEST_TEST = /^\s*FAIL\s+(\S+)(\s+)/;
 const PYTEST_TEST = /^(?:FAILED|ERROR)\s+([^\s:]+)::/;
+const PYTEST_SUBFAIL = /^SUBFAILED.*?\s([^\s:]+)::/;
+const PYTEST_SUMMARY =
+	/^=*\s*((?:\d+ [a-z]+(?: [a-z]+)?, )*\d+ [a-z]+(?: [a-z]+)?) in \d+(?:\.\d+)?s\b/;
+const PYTEST_COUNTED = /^(\d+) (?:(?:subtests )?failed|errors?)$/;
+const VITEST_SUMMARY = /^\s*Test Files\s+(\d+) failed\b/;
 const VITEST_ARROW = /^>(\s+)/;
 const VITEST_END = /^[✓×❯⎯↓]/;
 const DIFF_LINE = /^[-+]\s/;
@@ -36,7 +41,7 @@ function parseFailingFiles(out) {
 	/** @type {Set<string>} */
 	const files = new Set();
 	for (const line of parsePlainLines(out))
-		for (const re of [VITEST_FAIL, PYTEST_FAIL]) {
+		for (const re of [VITEST_FAIL, PYTEST_FAIL, PYTEST_SUBFAIL]) {
 			const m = line.match(re);
 			if (m) {
 				files.add(requiredGroup(m, 1, re));
@@ -44,6 +49,40 @@ function parseFailingFiles(out) {
 			}
 		}
 	return [...files];
+}
+
+/** @param {string} line @returns {number} */
+function pytestCounted(line) {
+	const summary = PYTEST_SUMMARY.exec(line);
+	if (!summary) return 0;
+	let n = 0;
+	for (const part of requiredGroup(summary, 1, PYTEST_SUMMARY).split(", ")) {
+		const counted = PYTEST_COUNTED.exec(part);
+		if (counted) n += Number(requiredGroup(counted, 1, PYTEST_COUNTED));
+	}
+	return n;
+}
+
+/** @param {string} line @returns {number} */
+function vitestCounted(line) {
+	const summary = VITEST_SUMMARY.exec(line);
+	return summary ? Number(requiredGroup(summary, 1, VITEST_SUMMARY)) : 0;
+}
+
+/** @param {string} out @returns {number} */
+function uncountedFailures(out) {
+	const tally = { pytest: 0, pytestNamed: 0, vitest: 0, vitestNamed: 0 };
+	for (const line of parsePlainLines(out)) {
+		if (PYTEST_FAIL.test(line) || PYTEST_SUBFAIL.test(line))
+			tally.pytestNamed += 1;
+		else if (VITEST_FAIL.test(line)) tally.vitestNamed += 1;
+		tally.pytest += pytestCounted(line);
+		tally.vitest += vitestCounted(line);
+	}
+	return (
+		Math.max(0, tally.pytest - tally.pytestNamed) +
+		Math.max(0, tally.vitest - tally.vitestNamed)
+	);
 }
 
 const TEMP_TAIL =
@@ -127,9 +166,10 @@ function parseVitestTest(line) {
 
 /** @param {string} line @returns {FailingTest | null} */
 function parsePytestTest(line) {
-	const head = PYTEST_TEST.exec(line);
+	const re = PYTEST_TEST.test(line) ? PYTEST_TEST : PYTEST_SUBFAIL;
+	const head = re.exec(line);
 	if (!head) return null;
-	const file = requiredGroup(head, 1, PYTEST_TEST);
+	const file = requiredGroup(head, 1, re);
 	const rest = line.slice(head[0].length);
 	const end = rest.trimEnd().length;
 	const split = messageSplit(rest, end);
@@ -233,4 +273,5 @@ module.exports = {
 	runPastLoadHold,
 	STILL_FAILING,
 	SUITE_NOT_RUN_EXIT,
+	uncountedFailures,
 };

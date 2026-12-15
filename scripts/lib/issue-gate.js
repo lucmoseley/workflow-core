@@ -3,6 +3,12 @@ const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path");
 const { witaDay, witaDayStart } = require("./wita");
 const { caught } = require("./caught.js");
+const { now: clockNow } = require("./clock.js");
+const {
+	BOUND_DAYS,
+	UNKNOWN_GATE_REPO,
+	hasLongerWaitRound,
+} = require("./gate-projection.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
 const { buildLineRe } = require("./marker-line.js");
@@ -31,7 +37,24 @@ const GATE_RE = buildLineRe(
 	"gim",
 );
 
-const GATE_DATE = /^(\d{4}-\d{2}-\d{2})(?:[ \t]*[—–-][ \t]*(?![ \t])(.*))?$/;
+const ISO_DAY = "\\d{4}-\\d{2}-\\d{2}";
+const GATE_DATE = new RegExp(
+	`^(${ISO_DAY})(?:[ \\t]*[—–-][ \\t]*(?![ \\t])(.*))?$`,
+);
+const WHOLE_ISO_DAY = new RegExp(`^${ISO_DAY}$`);
+
+/**
+ * @param {string} iso
+ * @returns {number|null}
+ */
+function parseIsoDay(iso) {
+	const t = Date.parse(`${iso}T00:00:00Z`);
+	return WHOLE_ISO_DAY.test(iso) &&
+		Number.isFinite(t) &&
+		new Date(t).toISOString().slice(0, 10) === iso
+		? t
+		: null;
+}
 
 /**
  * @param {string} body
@@ -47,10 +70,8 @@ function gateOf(body, at = Date.now()) {
 	const d = GATE_DATE.exec(tail);
 	const raw = d ? requiredGroup(d, 1, GATE_DATE) : tail;
 	const reason = (d?.[2] || "").trim() || null;
-	const t = Date.parse(`${raw}T00:00:00Z`);
-	const ok =
-		d && Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === raw;
-	if (!ok) return { malformed: true, raw, reason };
+	const t = d ? parseIsoDay(raw) : null;
+	if (t === null) return { malformed: true, raw, reason };
 	const daysLeft = (t - witaDay(at)) / 864e5;
 	return { iso: raw, reason, active: daysLeft > 0, daysLeft };
 }
@@ -98,8 +119,9 @@ function liveMatches(re, body) {
 }
 
 const ABANDON_SEG = /[—–-][ \t]*abandon if:[ \t]*/gi;
-const SEGMENT_HEAD = /[—–-][ \t]*(?:abandon if|check):/i;
+const SEGMENT_HEAD = /[—–-][ \t]*(?:abandon if|check|runs by):/i;
 const CHECK_SEG = /[—–-][ \t]*check:[ \t]*/gi;
+const RUNS_BY_SEG = /[—–-][ \t]*runs by:[ \t]*([^ \t—–]*)[ \t]*/gi;
 
 /**
  * @param {RegExp} re
@@ -114,10 +136,27 @@ function allMatches(re, s) {
 }
 
 /**
+ * @param {string} head
+ * @returns {{reason: string} | {head: string, runsBy: string|null}}
+ */
+function splitRunsBy(head) {
+	const [r, second] = allMatches(RUNS_BY_SEG, head);
+	if (second) return { reason: "more than one `— runs by:`" };
+	if (!r) return { head, runsBy: null };
+	const runsBy = requiredGroup(r, 1, RUNS_BY_SEG);
+	if (parseIsoDay(runsBy) === null)
+		return { reason: "a `runs by:` that is not a YYYY-MM-DD date" };
+	return {
+		head: head.slice(0, r.index) + head.slice(r.index + r[0].length),
+		runsBy,
+	};
+}
+
+/**
  * @param {string} body
  * @returns {null
  *   | {malformed: true, raw: string, reason: string, condition?: undefined, command?: undefined, abandonIf?: undefined}
- *   | {malformed?: false, raw?: undefined, reason?: undefined, condition: string, command: string|null, abandonIf: string}}
+ *   | {malformed?: false, raw?: undefined, reason?: undefined, condition: string, command: string|null, abandonIf: string, runsBy?: string}}
  */
 function gateOnOf(body) {
 	const b = String(body || "");
@@ -133,7 +172,9 @@ function gateOnOf(body) {
 	const abandonIf = tail.slice(a.index + a[0].length).trim();
 	if (!abandonIf) return malformed("empty `abandon if:` clause");
 
-	const head = tail.slice(0, a.index);
+	const dated = splitRunsBy(tail.slice(0, a.index));
+	if ("reason" in dated) return malformed(dated.reason);
+	const { head, runsBy } = dated;
 	const checkMatches = allMatches(CHECK_SEG, head);
 	if (checkMatches.length > 1) return malformed("more than one `— check:`");
 	const [c] = checkMatches;
@@ -141,7 +182,17 @@ function gateOnOf(body) {
 	if (!condition) return malformed("empty condition");
 	const command = c ? head.slice(c.index + c[0].length).trim() || null : null;
 
-	return { condition, command, abandonIf };
+	return { condition, command, abandonIf, ...(runsBy ? { runsBy } : {}) };
+}
+
+/**
+ * @param {ReturnType<typeof gateOnOf>} gateOn
+ * @param {number} [at]
+ */
+function isRunsByDue(gateOn, at = clockNow()) {
+	if (!gateOn || gateOn.malformed || !gateOn.runsBy) return false;
+	const t = parseIsoDay(gateOn.runsBy);
+	return t !== null && t <= witaDay(at);
 }
 
 /**
@@ -628,10 +679,13 @@ function followCited(text, m, own, follow) {
  *   recomputed: {stated: string, computed: string, says: string}}} WindowMismatchFault
  * @typedef {{kind: "early-lapse", text: string,
  *   lapse: {moment: string, ends?: string, holds: string}}} EarlyLapseFault
- * @typedef {NoBasisFault|UnnamedWindowFault|NoWarrantFault|WindowMismatchFault|EarlyLapseFault} BasisFault
+ * @typedef {{kind: "waiver-undated", text: string}} WaiverUndatedFault
+ * @typedef {{kind: "waiver-late", text: string,
+ *   late: {date: string, latest: string}}} WaiverLateFault
+ * @typedef {NoBasisFault|UnnamedWindowFault|NoWarrantFault|WindowMismatchFault|EarlyLapseFault|WaiverUndatedFault|WaiverLateFault} BasisFault
  * @typedef {(NoBasisFault|UnnamedWindowFault) & {words: string, window: string}} WordedWaitFault
  * @typedef {WordedWaitFault
- *   |((NoWarrantFault|WindowMismatchFault|EarlyLapseFault) & {words: string})} WordedFault
+ *   |((NoWarrantFault|WindowMismatchFault|EarlyLapseFault|WaiverUndatedFault|WaiverLateFault) & {words: string})} WordedFault
  */
 /**
  * @template F
@@ -671,12 +725,14 @@ function wordedBasisFaults(body, own, follow) {
 				})),
 			].map((f) => ({ kind: /** @type {const} */ ("no-basis"), ...f })),
 			...earlyLapseFaults(text),
+			...waiverFaults(text),
 		];
 	}
 	const named = new Set(
-		bases.flatMap((m) =>
-			durationsIn(text, m, { determined: true }).map((d) => d.key),
-		),
+		bases.flatMap((m) => [
+			...durationsIn(text, m, { determined: true }).map((d) => d.key),
+			...daysIn(text, m),
+		]),
 	);
 	const windows = windowsOf(text);
 	/** @type {Map<string, WordedFault>} */
@@ -698,7 +754,53 @@ function wordedBasisFaults(body, own, follow) {
 		...faults.values(),
 		...windowFaults(bases),
 		...earlyLapseFaults(text),
+		...waiverFaults(text),
 	];
+}
+
+const WAIVED_RE = buildLineRe("Waived check", `${PAST_BLANKS}${TAIL}`, "gim");
+/** @param {string} text */
+const waivedCheckLines = (text) =>
+	liveMatches(WAIVED_RE, text).map((m) => m[0].trim());
+/**
+ * @param {string} text
+ * @returns {((WaiverUndatedFault|WaiverLateFault) & {words: string})[]}
+ */
+function waiverFaults(text) {
+	if (waivedCheckLines(text).length === 0) return [];
+	const dated = waiverDateOf(text);
+	if (!dated) return [];
+	const { line, date } = dated;
+	if (!date) return [{ kind: "waiver-undated", text: line, words: line }];
+	const latestAt = witaDay(clockNow()) + BOUND_DAYS * 864e5;
+	const dateAt = parseIsoDay(date) ?? Number.POSITIVE_INFINITY;
+	if (
+		dateAt <= latestAt ||
+		liveBases(text).some((b) =>
+			hasLongerWaitRound(requiredGroup(b, 1, BASIS_RE), UNKNOWN_GATE_REPO),
+		)
+	)
+		return [];
+	const latest = new Date(latestAt).toISOString().slice(0, 10);
+	return [
+		{ kind: "waiver-late", text: line, words: line, late: { date, latest } },
+	];
+}
+
+/**
+ * @param {string} text
+ * @returns {{line: string, date: string|null}|null}
+ */
+function waiverDateOf(text) {
+	const on = firstLiveMatch(GATE_ON_RE, text);
+	const gateOn = gateOnOf(text);
+	if (on && gateOn && !gateOn.malformed)
+		return { line: on[0].trim(), date: gateOn.runsBy ?? null };
+	const until = firstLiveMatch(GATE_RE, text);
+	const gate = gateOf(text, 0);
+	if (!on && until && gate && !gate.malformed)
+		return { line: until[0].trim(), date: gate.iso };
+	return null;
 }
 
 const MOMENT_RE =
@@ -851,14 +953,43 @@ function liveWaits(text) {
 	);
 }
 
+const ISO_DAY_RE = new RegExp(`(?<![\\w-])${ISO_DAY}(?![\\d-])`, "g");
+
+/**
+ * @param {string} text
+ * @param {RegExpMatchArray} m
+ * @returns {string[]}
+ */
+const daysIn = (text, m) =>
+	[...m[0].matchAll(ISO_DAY_RE)]
+		.filter((d) => !inCodeSpan(text, (m.index ?? 0) + (d.index ?? 0)))
+		.map((d) => d[0]);
+
+/**
+ * @param {string} line
+ * @param {{line: string, date: string|null}|null} waiver
+ * @returns {{written: string, key: string}[]}
+ */
+function gateDayOf(line, waiver) {
+	const on = gateOnOf(line);
+	const day =
+		(on && !on.malformed ? on.runsBy : undefined) ??
+		(waiver?.line === line.trim() ? waiver.date : null);
+	return day ? [{ written: day, key: day }] : [];
+}
+
 /**
  * @param {string} text
  * @returns {{written: string, key: string, words: string}[]}
  */
 function windowsOf(text) {
+	const waiver = waivedCheckLines(text).length > 0 ? waiverDateOf(text) : null;
 	return [
 		...parseLiveGateLines(text).flatMap((m) =>
-			durationsIn(text, m).map((d) => ({ ...d, words: m[0].trim() })),
+			[...durationsIn(text, m), ...gateDayOf(m[0], waiver)].map((d) => ({
+				...d,
+				words: m[0].trim(),
+			})),
 		),
 		...liveWaits(text).flatMap((m) =>
 			durationsIn(text, m, { determined: true }).map((d) => ({
@@ -904,9 +1035,11 @@ function liveBases(text) {
 /** @param {string} body */
 function gateFacts(body) {
 	const text = String(body || "");
+	const windows = new Set(windowsOf(text).map((d) => d.key));
 	return {
 		bases: liveBases(text).map((m) => requiredGroup(m, 1, BASIS_RE)),
-		writesWindow: windowsOf(text).length > 0,
+		windows,
+		writesWindow: windows.size > 0,
 		/** @param {number} index */
 		isLiveAt: (index) => !isFencedAt(text, index) && !inCodeSpan(text, index),
 	};
@@ -1109,7 +1242,11 @@ function resolveGate(body, at = Date.now()) {
 		gateOn,
 		conflict,
 		gateHolds: !conflict && gate?.active === true,
-		gateOnHolds: !conflict && gateOn !== null && !gateOn.malformed,
+		gateOnHolds:
+			!conflict &&
+			gateOn !== null &&
+			!gateOn.malformed &&
+			!isRunsByDue(gateOn, at),
 		basis: basisOf(body),
 	};
 }
@@ -1147,7 +1284,7 @@ const isLapseOwed = (f, at) =>
 /**
  * @template {BasisFault} F
  * @typedef {{
- *   held(f: F & WordedFault, prior: PriorBody): boolean,
+ *   held(f: F & WordedFault & {by?: "patterns"|"model"}, prior: PriorBody): boolean,
  *   refusal(quoted: string, many: boolean): string,
  *   detail(f: F): string,
  *   warn(f: F, gate: WarnGate): {says: string, fix: string}|null,
@@ -1157,6 +1294,15 @@ const isLapseOwed = (f, at) =>
 
 const MISMATCH_FIX =
 	"re-gate to the window the basis's own figures give, or correct the figures";
+
+/**
+ * @param {WaiverUndatedFault|WaiverLateFault} f
+ * @param {PriorBody} prior
+ */
+const heldWaiver = (f, { before }) =>
+	waiverFaults(before).some(
+		(was) => was.kind === f.kind && was.text === f.text,
+	);
 
 /** @type {FaultKinds} */
 const FAULT_KINDS = {
@@ -1171,7 +1317,11 @@ const FAULT_KINDS = {
 		}),
 	},
 	"unnamed-window": {
-		held: quotedBefore,
+		held: (f, prior) =>
+			quotedBefore(f, prior) &&
+			(f.by === "model" ||
+				!WHOLE_ISO_DAY.test(f.text) ||
+				prior.facts.windows.has(f.text)),
 		refusal: (quoted, many) =>
 			`${quoted}, ${many ? "windows" : "a window"} the \`**Gate basis:**\` line does not name`,
 		detail: () => "",
@@ -1203,6 +1353,28 @@ const FAULT_KINDS = {
 		warn: (f) => ({
 			says: `\`**Gate basis:**\` whose own figures do not give its window — ${quotedFault(f)}`,
 			fix: MISMATCH_FIX,
+		}),
+	},
+	"waiver-undated": {
+		held: heldWaiver,
+		refusal: (quoted) =>
+			`${quoted}, which holds a waived acceptance check but carries no \`— runs by: YYYY-MM-DD\` date`,
+		detail: () =>
+			` (on that date the check runs on the data there is, or its waiver goes back to the founder; give a date at most ${BOUND_DAYS} days out)`,
+		warn: (f) => ({
+			says: `\`**Gated on:**\` holding a waived acceptance check with no \`runs by:\` date — ${quotedFault(f)}`,
+			fix: `add \`— runs by: YYYY-MM-DD\` to the line, at most ${BOUND_DAYS} days out (${docPath("agents/issue-tracker.md")} §Gating an issue)`,
+		}),
+	},
+	"waiver-late": {
+		held: heldWaiver,
+		refusal: (quoted) =>
+			`${quoted}, whose date for a waived acceptance check is more than ${BOUND_DAYS} days out`,
+		detail: ({ late: l }) =>
+			` (it names ${l.date}; the latest is ${l.latest}, past which ${docPath("agents/issue-tracker.md")} §Gating an issue names the one exception)`,
+		warn: (f) => ({
+			says: `date for a waived acceptance check more than ${BOUND_DAYS} days out — ${quotedFault(f)}`,
+			fix: `bring the date within ${BOUND_DAYS} days, or meet the exception ${docPath("agents/issue-tracker.md")} §Gating an issue names`,
 		}),
 	},
 	"early-lapse": {
@@ -1378,6 +1550,8 @@ module.exports = {
 	gateOf,
 	gateLineOf,
 	gateOnOf,
+	isRunsByDue,
+	waivedCheckLines,
 	gateRefsOf,
 	gateLinesOf,
 	resolveGate,

@@ -78,10 +78,28 @@ const ROOT_PATH_RE = new RegExp(
 	"g",
 );
 
-// #7592
-const TREE_READ_RE = /\.read\(\s*("[^"\n]*"|'[^'\n]*')\s*\)/g;
+const QUOTED_BODY = String.raw`(?:"[^"\n]*"|'[^'\n]*')`;
 
-const LITERAL_ARG_RE = /\s*,\s*("[^"\n]*"|'[^'\n]*')/y;
+const QUOTED = `(${QUOTED_BODY})`;
+
+// #7883
+const UPPER_CONST_DECL = String.raw`\bconst\s+[A-Z][A-Z\d_]*`;
+const REL_CONST = String.raw`${UPPER_CONST_DECL}_REL\s*=\s*`;
+const REL_CONST_RE = new RegExp(`${REL_CONST}${QUOTED}`, "g");
+const SLASHED = String.raw`[\w.-]+(?:\/[\w.-]+)+`;
+const PATH_CONST_RE = new RegExp(
+	String.raw`${UPPER_CONST_DECL}\s*=\s*("${SLASHED}"|'${SLASHED}')`,
+	"g",
+);
+const REL_CONST_JOIN_RE = new RegExp(
+	String.raw`${REL_CONST}path(?:\.posix)?\.join\(\s*(?<lead>${QUOTED_BODY})`,
+	"g",
+);
+
+// #7592
+const TREE_READ_RE = new RegExp(String.raw`\.read\(\s*${QUOTED}\s*\)`, "g");
+
+const LITERAL_ARG_RE = new RegExp(String.raw`\s*,\s*${QUOTED}`, "y");
 
 const CALL_CLOSE_RE = /\s*(?:,\s*)?\)/y;
 
@@ -143,7 +161,10 @@ const READERS = {
 		[
 			...new Set([
 				...parseLiteralJoins(ROOT_PATH_RE, "", text),
-				...parseTreeReads(text),
+				...parseQuotedPaths(TREE_READ_RE, text),
+				...parseLiteralJoins(REL_CONST_JOIN_RE, "", text),
+				...parseQuotedPaths(REL_CONST_RE, text),
+				...parseQuotedPaths(PATH_CONST_RE, text),
 			]),
 		].sort(),
 };
@@ -404,7 +425,8 @@ function parseLiteralJoins(callRe, base, text) {
 	/** @type {Set<string>} */
 	const out = new Set();
 	for (const m of text.matchAll(callRe)) {
-		const parts = [];
+		const lead = m.groups?.lead;
+		const parts = lead === undefined ? [] : [lead.slice(1, -1)];
 		let end = m.index + m[0].length;
 		LITERAL_ARG_RE.lastIndex = end;
 		for (let a = LITERAL_ARG_RE.exec(text); a; a = LITERAL_ARG_RE.exec(text)) {
@@ -420,12 +442,13 @@ function parseLiteralJoins(callRe, base, text) {
 }
 
 /**
+ * @param {RegExp} re
  * @param {string} text
  * @returns {string[]}
  */
-function parseTreeReads(text) {
-	return [...text.matchAll(TREE_READ_RE)]
-		.map((m) => path.posix.join(requiredGroup(m, 1, TREE_READ_RE).slice(1, -1)))
+function parseQuotedPaths(re, text) {
+	return [...text.matchAll(re)]
+		.map((m) => path.posix.join(requiredGroup(m, 1, re).slice(1, -1)))
 		.filter((to) => !isUnder(to, [".."]));
 }
 

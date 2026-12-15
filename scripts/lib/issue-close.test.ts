@@ -30,6 +30,7 @@ import { buildHostPorts } from "./issue-close-host.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { noop } from "./noop.js";
 import { readRuleText } from "./rule-text.js";
+import { buildEntry, writeRegister } from "./rulings-testkit.ts";
 
 const treeAt = (at: string) => () => hostAdapters(at, noop);
 
@@ -56,6 +57,7 @@ interface Issue {
 	parent?: number;
 	subIssues?: { number: number; state: "OPEN" | "CLOSED"; url?: string }[];
 	createdAt?: string;
+	state?: "OPEN" | "CLOSED";
 }
 
 interface Gh {
@@ -70,6 +72,7 @@ interface Gh {
 }
 
 const DEFAULT_ISSUE: Required<Omit<Issue, "parent">> = {
+	state: "OPEN",
 	title: "An issue carrying no card-id prefix at all",
 	comments: ["a resolution comment with no disposition line"],
 	body: "",
@@ -118,6 +121,7 @@ const ghPort = (setup: Gh) => (args: string[]) => {
 		},
 		url: `${ISSUES_URL}${args[2]}`,
 		createdAt: issue.createdAt,
+		state: issue.state,
 	};
 	return ghFake(answering(JSON.stringify(payload)))(args);
 };
@@ -865,6 +869,53 @@ describe("the acceptance criteria it reads", () => {
 	});
 });
 
+describe("the follow-up a waived criterion is handed to (#8028)", () => {
+	const buildWaiving = (followup: Issue): Gh => ({
+		issues: {
+			"12": {
+				comments: ["Done.\n**Outstanding:** none."],
+				body: "## Acceptance criteria\n\n- [x] built\n- [ ] the calibration run **waived:** moved to #365, 0 rows yet\n",
+			},
+			"365": followup,
+		},
+	});
+
+	it("denies a close whose open follow-up carries no Waived check line naming it", () => {
+		const reason = readDenyReason("gh issue close 12", buildWaiving({}));
+		expect(reason).toContain(
+			"This close waives an acceptance check to a follow-up that does not say so: gh issue close 12\n\n#12 waives acceptance criteria to open follow-ups that carry no `**Waived check:**` line naming #12:\n  - #365 ← the calibration run\n",
+		);
+		expect(calls).toContain("issue view 365 --json state,body");
+	});
+
+	it("allows it once the follow-up names the closing issue, or is closed", () => {
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildWaiving({
+					body: "**Waived check:** the calibration run — from #12\n",
+				}),
+			),
+		).toBe("allow");
+		expect(
+			verdict("gh issue close 12", buildWaiving({ state: "CLOSED" })),
+		).toBe("allow");
+		expect(faults).toEqual([]);
+	});
+
+	it("records an unread follow-up and allows the close", () => {
+		const setup = buildWaiving({});
+		const gh = (args: string[]) => {
+			if (args[2] === "365") throw new Error("HTTP 502: Bad Gateway");
+			return ghPort(setup)(args);
+		};
+		expect(verdict("gh issue close 12", setup, { gh })).toBe("allow");
+		expect(faults).toEqual([
+			"Waived check line on #12 unchecked: could not read #365 (HTTP 502: Bad Gateway)",
+		]);
+	});
+});
+
 describe("the census rows it reads", () => {
 	const guardRel = "scripts/guard-one.sh";
 	const lined = buildNewest("Done.\n**Outstanding:** none.");
@@ -1479,6 +1530,41 @@ describe("a whole-spec review's TICKETED lines (#4492)", () => {
 
 	it("allows an untagged TICKETED line where no Reviewed through line marks a review", () => {
 		expect(verdict(close("TICKETED #4491.", false))).toBe("allow");
+	});
+});
+
+describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)", () => {
+	const close = (sentence: string) =>
+		`gh issue close 12 --comment "${sentence}\n**Outstanding:** none"`;
+	const Advice = buildEntry("R40-2", {
+		wordsKind: "accepted-option",
+		statement: "Sessions run about 50 minutes.",
+	});
+	let session: string;
+	beforeEach(() => {
+		session = path.join(dir, "session");
+		fs.mkdirSync(session);
+	});
+	const inSession = (command: string) =>
+		run(command, {}, { tree: treeAt(session) });
+
+	it("refuses the close where the session's tree holds the entry, the host root lacking it", () => {
+		writeRegister(session, [Advice]);
+		const reason = denyOf(inSession(close("The gap crosses limit R40-2.")));
+		expect(reason).toContain("cited as Luc's limit or as settled");
+		expect(reason).toContain("  - R40-2 — Sessions run about 50 minutes.");
+	});
+
+	it("allows it where only the host root holds the entry", () => {
+		writeRegister(shared, [Advice]);
+		expect(inSession(close("The gap crosses limit R40-2."))).toBeNull();
+	});
+
+	it("allows the sentence once it names the entry's trace", () => {
+		writeRegister(session, [Advice]);
+		expect(
+			inSession(close("Luc's limit R40-2, traced to his message on #8.")),
+		).toBeNull();
 	});
 });
 

@@ -152,9 +152,11 @@ function judgeClose(run, close) {
 
 	if (!notPlanned && !elsewhere(run, close)) judgeCard(run, close);
 	judgeTicketedTags(run, close);
+	judgeCitedLimits(run, close);
 	judgeChildren(run, close, notPlanned);
 	if (notPlanned) return;
 	const criteriaRead = judgeCriteria(run, close);
+	if (criteriaRead) judgeWaivedFollowups(run, close);
 	judgeOutstanding(run, close);
 	judgeLanding(run, close);
 	judgeCensus(run, close);
@@ -266,6 +268,31 @@ function elsewhere(run, close) {
 /**
  * @param {Run} run
  * @param {Close} close
+ * @param {string} n
+ * @param {string} fields
+ * @returns {string}
+ */
+function viewIssue(run, close, n, fields) {
+	const left = callBudget(run);
+	if (left < MIN_CALL_MS) throw new Error("no time left in the guard's budget");
+	const out = run.ctx.gh(
+		[
+			"issue",
+			"view",
+			n,
+			"--json",
+			fields,
+			...(close.repo ? ["--repo", close.repo] : []),
+		],
+		left,
+	);
+	if (!out) throw new Error("gh printed nothing");
+	return out;
+}
+
+/**
+ * @param {Run} run
+ * @param {Close} close
  * @returns {Issue | null}
  */
 function fetchIssue(run, close) {
@@ -273,25 +300,17 @@ function fetchIssue(run, close) {
 	if (run.fetched === key) return run.issue;
 	run.issue = null;
 	run.fetched = key;
-	const left = callBudget(run);
-	if (left < MIN_CALL_MS) return null;
 	let out;
 	try {
-		out = run.ctx.gh(
-			[
-				"issue",
-				"view",
-				close.issue,
-				"--json",
-				"comments,title,parent,labels,body,subIssues,url,createdAt",
-				...(close.repo ? ["--repo", close.repo] : []),
-			],
-			left,
+		out = viewIssue(
+			run,
+			close,
+			close.issue,
+			"comments,title,parent,labels,body,subIssues,url,createdAt",
 		);
 	} catch {
 		return null;
 	}
-	if (!out) return null;
 	/** @type {Record<string, unknown> | undefined} */
 	let data;
 	try {
@@ -466,6 +485,35 @@ ${ruleOrFallback(run.ctx, "ticket-criteria-unticked", "Tick each acceptance crit
  * @param {Run} run
  * @param {Close} close
  */
+function judgeWaivedFollowups(run, close) {
+	const at = `${close.repo}#${close.issue}`;
+	const { waivedCheckRefusal } = require("./waived-followups.mts");
+	const { refusal, unchecked } = waivedCheckRefusal(
+		Number(close.issue),
+		field(fetchIssue(run, close)?.data?.body),
+		(n) => {
+			const data = asObject(
+				JSON.parse(viewIssue(run, close, String(n), "state,body")),
+			);
+			return { state: field(data?.state), body: field(data?.body) };
+		},
+	);
+	for (const note of unchecked)
+		run.ctx.log(`Waived check line on ${at} unchecked: ${note}`);
+	if (refusal)
+		deny(
+			run.ctx,
+			close.echoed,
+			`This close waives an acceptance check to a follow-up that does not say so: @CMD@
+
+${refusal}`,
+		);
+}
+
+/**
+ * @param {Run} run
+ * @param {Close} close
+ */
 function judgeTicketedTags(run, close) {
 	if (close.commentHidden) return;
 	const { ticketedRefusal } = require("./ticketed-tags.js");
@@ -478,6 +526,22 @@ function judgeTicketedTags(run, close) {
 
 ${refusal}`,
 		);
+}
+
+/**
+ * @param {Run} run
+ * @param {Close} close
+ */
+function judgeCitedLimits(run, close) {
+	if (close.commentHidden) return;
+	const { citedLimitDenial } = require("./cited-limits.mts");
+	const cited = citedLimitDenial(close.comment, {
+		tree: () => run.ctx.tree(),
+		parse: (register, keys) =>
+			require("./rulings.mts").parseRegister(register, keys),
+		log: (what) => run.ctx.log(what),
+	});
+	if (cited) deny(run.ctx, close.echoed, cited);
 }
 
 /**

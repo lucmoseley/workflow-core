@@ -9,7 +9,9 @@ const issueBody = require("./issue-body.js");
 const { parseErrLine, gh } = require("./lib/gh.js");
 const outstandingLine = require("./lib/outstanding-line.js");
 const { unmetCriteria } = require("./lib/ticket-criteria.js");
+const { waivedCheckRefusal } = require("./lib/waived-followups.mts");
 const { ticketedRefusal } = require("./lib/ticketed-tags.js");
+const { citedLimitRefusal } = require("./lib/cited-limits.mts");
 const { openChildrenRefusal } = require("./lib/open-children.js");
 const { isOpenChild, readSubIssues } = require("./lib/issue-tree.js");
 const {
@@ -203,6 +205,10 @@ function checkCommentOrFail(comment, n, notPlanned) {
 			`the comment is a whole-spec review that tickets a finding naming no exception:\n${ticketed} Nothing written.`,
 			2,
 		);
+	const cited = citedLimitRefusal(comment, () =>
+		require("./lib/rulings.mts").loadRegister(worktreeRoot()),
+	);
+	if (cited) io.fail(`the comment carries ${cited} Nothing written.`, 2);
 	if (notPlanned) return;
 	if (!hasLine(comment, "Values", "\\S"))
 		io.fail(
@@ -301,6 +307,21 @@ function checkCompletableOrFail(issue, n) {
 			`#${n} has ${unmet.length} unticked acceptance criteri${unmet.length === 1 ? "on" : "a"} with no **waived:** note:\n${unmet.map((i) => `  - [ ] ${i.text}`).join("\n")}\nTick each one you verified (issue-body.js tick), or annotate it **waived:** <why>. Nothing written.`,
 			2,
 		);
+}
+
+/**
+ * @param {Issue} issue
+ * @param {string} repo
+ */
+function checkWaivedFollowupsOrFail(issue, repo) {
+	const { refusal, unchecked, cited } = waivedCheckRefusal(
+		issue.number,
+		issue.body,
+		(m) => readIssue(repo, m),
+	);
+	for (const note of [...unchecked, ...cited])
+		io.out(`#${issue.number}: Waived check line unchecked — ${note}.\n`);
+	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
 }
 
 /**
@@ -645,8 +666,10 @@ function main() {
 		checkLandedOrFail(comment, n);
 	}
 
-	if (!notPlanned && issue.state !== "closed")
+	if (!notPlanned && issue.state !== "closed") {
 		checkOutstandingOrFail(comment, repo, n);
+		checkWaivedFollowupsOrFail(issue, repo);
+	}
 
 	const decision = a.decision && issueBody.decisionGist(n, a.decision);
 	const parent = readParentOrFail(issue, n);

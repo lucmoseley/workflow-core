@@ -599,6 +599,7 @@ module.exports = {
 	isGone,
 	isNotFound,
 	parseGhFailureReason,
+	parseGhOutput,
 	raiseGhFailure,
 	groupByRepeatedError,
 	buildCollapsedFailureLine,

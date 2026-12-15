@@ -20,6 +20,7 @@ import { objectOrThrow, stringMembers } from "./json-shape.mts";
 import { keptSpawn } from "./kept-spawn.js";
 import type { TouchedBase } from "./test-pass-marker.js";
 import { selectTouched } from "./touched-tests.js";
+import type { TimeBound } from "./touched-time-bound.mts";
 
 const require = createRequire(import.meta.url);
 const MERGE_PARENTS_ENV = "WFC_MERGE_PARENTS";
@@ -114,6 +115,7 @@ interface Options {
 	suite?: "vitest" | "pytest";
 	loadEdges?: () => Record<string, string[]>;
 	renderEdges?: () => Record<string, string[]>;
+	timeBound?: () => TimeBound | null;
 	execFn?: ExecFn;
 }
 
@@ -1037,6 +1039,58 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		]);
 		expect(r.banner).toContain(`\n  ${plainTest(120)}\n`);
 		expect(r.banner).toContain("TOUCHED TESTS ONLY — 120 test file(s)");
+	});
+
+	const buildMeasured = (files: number): TimeBound => ({
+		files,
+		secondsPerFile: 7.5,
+		samples: 40,
+		load1: 22,
+		cores: 8,
+		budgetS: 504,
+		ceilingS: 840,
+	});
+
+	it("bounds the run at the files a measured time a file fits in the ceiling's budget, under 120, and names the measurement (#7864)", () => {
+		const r = pick(
+			["hub.md"],
+			{ "hub.md": span(106) },
+			{
+				timeBound: () => buildMeasured(67),
+			},
+		);
+		expect(r.files).toEqual(span(67));
+		expect(r.leftOut).toEqual(span(39, 67));
+		expect(r.boundedFrom).toBe(106);
+		expect(boundLine(r.banner)).toEqual([
+			"LEFT TO THE LANDER — this work selects 106 test files, over the 67 a touched run fits in 504 s, 60% of the 840 s suite ceiling, at 7.5 s a file: the p90 of 40 recent touched runs' time a file, scaled to load1 22.0 on 8 cores (#7864); the 67 nearest the change run, and the lander's full suite runs the other 39 (#5878):",
+		]);
+	});
+
+	it("keeps the 120 bound where the measured time would admit more, or nothing is measured (#7864)", () => {
+		for (const timeBound of [() => buildMeasured(400), () => null]) {
+			const r = pick(["hub.md"], { "hub.md": span(121) }, { timeBound });
+			expect(r.files).toEqual(span(120));
+			expect(boundLine(r.banner)[0]).toContain(
+				"over the touched run's bound of 120;",
+			);
+		}
+	});
+
+	it("caps edited tests at the measured bound where they alone exceed it (#7864, #5995)", () => {
+		const edited = span(5, 100);
+		const r = pick(
+			["hub.md", ...edited],
+			{ "hub.md": span(106) },
+			{
+				timeBound: () => buildMeasured(3),
+			},
+		);
+		expect(r.files).toHaveLength(3);
+		expect(r.files.every((f) => edited.includes(f))).toBe(true);
+		expect(boundLine(r.banner)[0]).toContain(
+			", and 5 of them are tests it edited, so only the 3 of those nearest",
+		);
 	});
 
 	it("gives the same files for the same tree and diff whatever order the changed paths and their readers arrive in", () => {

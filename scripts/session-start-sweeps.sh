@@ -48,6 +48,8 @@ outlive_live node "$here/report-flip-line-reading.js"
 
 outlive_live node "$here/report-heresy-sweep-due.js"
 
+outlive_live node "$here/report-duet-dispatch-due.mts"
+
 outlive_live node "$here/start-orphan-sweep-timer.js"
 
 outlive_live node "$here/claude-child.js" chrome-close --sweep

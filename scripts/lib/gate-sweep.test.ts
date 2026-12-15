@@ -325,6 +325,19 @@ describe("a reading's printed verdict orders its judging (#5696)", () => {
 	});
 });
 
+describe("a waived check whose runs-by date has come (#8022)", () => {
+	it("queues a triage that runs the check or hands the waiver back, never a met judgement", async () => {
+		const { store } = await sweepOnce(
+			envelope([buildRow(365, "its runs-by date 2026-12-15 has come", "DUE")]),
+		);
+		expect(store.pending).toHaveLength(1);
+		expect(store.pending[0].prompt).toMatch(
+			/^\/triage 365 .*runs-by date has come.*Run its check now.*put the waiver or the gate back to the founder/,
+		);
+		expect(store.readings[`${WFC}#365`]).toBe("[DUE]");
+	});
+});
+
 describe("a gate with no check: (lucmoseley/mantahostels#3869)", () => {
 	const unchecked = (n: number) =>
 		buildRow(n, "no `check:` — judge the condition by hand", "NOT-STATED");

@@ -81,16 +81,14 @@ function buildRouteLine(call, { burn, inherited }, target) {
 
 /**
  * @param {Record<string, unknown>} target
- * @returns {string}
+ * @returns {string[]}
  */
 function buildTargetFields(target) {
-	return ["model", "effort"]
-		.flatMap((k) =>
-			typeof target[k] === "string" && target[k] !== ""
-				? [`${k}: ${JSON.stringify(target[k])}`]
-				: [],
-		)
-		.join("\n");
+	return ["model", "effort"].flatMap((k) =>
+		typeof target[k] === "string" && target[k] !== ""
+			? [`${k}: ${JSON.stringify(target[k])}`]
+			: [],
+	);
 }
 
 /**
@@ -100,9 +98,11 @@ function buildTargetFields(target) {
  * @returns {Refusal}
  */
 function buildModelRefusal(target, reason, prompt) {
-	const fields = buildTargetFields(target);
-	const these = fields.includes("\n") ? "these fields" : "this field";
-	const model = `${prompt ? "Also refused" : "Refused"}: the routing file runs this dispatch on other settings. ${reason} Re-send the same call with ${these} as written; a re-send naming them passes unchanged:\n\n\`\`\`\n${fields}\n\`\`\`\n`;
+	const lines = buildTargetFields(target);
+	const fields = lines.join("\n");
+	const [these, them] =
+		lines.length > 1 ? ["these fields", "them"] : ["this field", "it"];
+	const model = `${prompt ? "Also refused" : "Refused"}: the routing file runs this dispatch on other settings. ${reason} Re-send the same call with ${these} as written; a re-send naming ${them} passes unchanged:\n\n\`\`\`\n${fields}\n\`\`\`\n`;
 	return {
 		kind: "deny",
 		artefact: prompt?.artefact ?? null,

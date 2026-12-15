@@ -35,6 +35,7 @@ const helperLines = (helper: string) => [
 	"Read the tree first and act through a pattern where the element offers one; click, type and key are the fallback. Take a screenshot only to check what the tree cannot show, and Read only the file it names.",
 	"Put `--done <n>` on the last call of each brief step n; the helper keeps the highest step whose call came back ok.",
 	"A reply with `refused` is final for that act: refused_helper and repeat_screen end the run with that stopReason; founder_active means wait about 10 s.",
+	"Run one helper call per Bash call, written out in full on one line, with no shell variables, `;`, `&&` or pipes. A Bash permission denial is not a helper refusal: rerun the call in that form.",
 ];
 
 const STANDING_LINES = [
@@ -72,26 +73,25 @@ const parseObject = (body: string) =>
 
 const blockBody = (
 	lines: readonly string[],
-	block: { start: number; end: number; closed: boolean },
+	block: ReturnType<typeof fenceBlocks>[number],
 ) =>
 	lines.slice(block.start + 1, block.closed ? block.end : undefined).join("\n");
 
-function fencedReport(text: string) {
+function parseLastFence(text: string, info: string) {
 	const lines = text.split("\n");
-	const blocks = fenceBlocks(lines);
-	const infoOf = (start: number) =>
-		fenceOpen(entryAt(lines, start, "fence opener"))?.info;
-	const lastOf = (info: string) =>
-		blocks.filter((b) => infoOf(b.start) === info).at(-1);
-	for (const block of [lastOf("json"), lastOf("")]) {
-		const report = block && parseObject(blockBody(lines, block));
-		if (report) return report;
-	}
-	return null;
+	const block = fenceBlocks(lines)
+		.filter(
+			(b) => fenceOpen(entryAt(lines, b.start, "fence opener"))?.info === info,
+		)
+		.at(-1);
+	return (block && parseObject(blockBody(lines, block))) || null;
 }
 
-function trailingObject(text: string) {
-	const body = text.trimEnd().replace(/`{3,}$/, "");
+function parseTrailingObject(text: string) {
+	const trimmed = text.trimEnd();
+	let end = trimmed.length;
+	while (trimmed[end - 1] === "`") end--;
+	const body = trimmed.length - end >= 3 ? trimmed.slice(0, end) : trimmed;
 	for (let i = body.indexOf("{"); i !== -1; i = body.indexOf("{", i + 1)) {
 		const report = parseObject(body.slice(i));
 		if (report) return report;
@@ -102,7 +102,10 @@ function trailingObject(text: string) {
 function parseReport(text: unknown): ParsedReport {
 	if (typeof text !== "string")
 		return { kind: "absent", why: "the child gave no report" };
-	const report = fencedReport(text) ?? trailingObject(text);
+	const report =
+		parseLastFence(text, "json") ??
+		parseTrailingObject(text) ??
+		parseLastFence(text, "");
 	if (!report)
 		return {
 			kind: "unreadable",

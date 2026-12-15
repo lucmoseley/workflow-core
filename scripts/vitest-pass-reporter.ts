@@ -79,8 +79,16 @@ interface TestModuleLike {
 			name?: string;
 			result?: () => { state?: string };
 		}>;
+		allSuites?: () => Iterable<{ errors?: () => readonly unknown[] }>;
 	};
 }
+
+// #7978
+const erroredOutsideTests = (module: TestModuleLike) =>
+	(module.errors?.() ?? []).length > 0 ||
+	[...(module.children.allSuites?.() ?? [])].some(
+		(suite) => (suite.errors?.() ?? []).length > 0,
+	);
 
 function addImportClosure(
 	start: ModuleNodeLike | undefined,
@@ -144,7 +152,7 @@ function fileVerdicts(
 		entry.imports.delete(test);
 		const tests = [...module.children.allTests()];
 		entry.failed ||=
-			(module.errors?.() ?? []).length > 0 ||
+			erroredOutsideTests(module) ||
 			tests.some((t) => t.result?.().state === "failed");
 		files.set(test, entry);
 	}
@@ -371,9 +379,7 @@ export default class TestPassReporter {
 	private async describeRun(testModules: TestModuleLike[], unhandled: number) {
 		const { tests, passed, skipped, failed, failures } =
 			countTests(testModules);
-		const errors =
-			unhandled +
-			testModules.filter((m) => (m.errors?.() ?? []).length > 0).length;
+		const errors = unhandled + testModules.filter(erroredOutsideTests).length;
 		const launch = readLaunch();
 
 		const pattern = this.vitest?.config?.testNamePattern;

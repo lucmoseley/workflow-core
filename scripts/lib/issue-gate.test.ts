@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import MEASURED from "./fixtures/gate-cited-bases.json" with { type: "json" };
 import { OVERRIDE_LINE, REVIEWED_LINE } from "./gate-judge-fake.ts";
 import type {
@@ -17,6 +17,7 @@ import {
 	gateOnOf,
 	gateRuleHandover,
 	isNewlyGated,
+	isRunsByDue,
 	resolveGate,
 	secondMapVerdict,
 	selfReviewRefusal,
@@ -1400,5 +1401,177 @@ describe("selfReviewRefusal (#5674)", () => {
 			selfReviewRefusal(`${OVERRIDE_LINE}, and more\n${REVIEWED_LINE}\n`),
 		).toBeNull();
 		expect(selfReviewRefusal(`${REVIEWED_LINE}\n`)).toBeNull();
+	});
+});
+
+describe("a waived acceptance check's runs-by date (#8022)", () => {
+	const Waived =
+		"**Waived check:** calibration against the founder's verdicts — from #268";
+	const Basis =
+		"**Gate basis:** first occurrence of one event; the runs-by date is the one-week bound (#5687 Q1)";
+	const gated = (segment: string) =>
+		`**Gated on:** the round log holds a row — check: \`echo "0 of 1 rows"\`${segment} — abandon if: the critic is replaced`;
+	const kinds = (body: string) =>
+		wordedBasisFaults(body)
+			.map((f) => f.kind)
+			.filter((k) => k.startsWith("waiver"));
+
+	it("reads the date wherever it sits before the abandon clause, keeping the command whole", () => {
+		expect(gateOnOf(gated(" — runs by: 2026-12-29"))).toEqual({
+			condition: "the round log holds a row",
+			command: '`echo "0 of 1 rows"`',
+			abandonIf: "the critic is replaced",
+			runsBy: "2026-12-29",
+		});
+		expect(
+			gateOnOf(
+				"**Gated on:** x — runs by: 2026-12-29 — check: `y` — abandon if: z",
+			),
+		).toMatchObject({ condition: "x", command: "`y`", runsBy: "2026-12-29" });
+	});
+
+	it("is malformed on a date that is no day, or on two dates", () => {
+		expect(gateOnOf(gated(" — runs by: 2026-02-30"))).toMatchObject({
+			malformed: true,
+			reason: "a `runs by:` that is not a YYYY-MM-DD date",
+		});
+		expect(
+			gateOnOf(gated(" — runs by: 2026-12-20 — runs by: 2026-12-21")),
+		).toMatchObject({ malformed: true, reason: "more than one `— runs by:`" });
+	});
+
+	it("stops holding from the date's WITA day, and holds the day before", () => {
+		const body = gated(" — runs by: 2026-08-25");
+		expect(resolveGate(body, WITA_24_UTC_23).gateOnHolds).toBe(true);
+		expect(resolveGate(body, WITA_25_UTC_24).gateOnHolds).toBe(false);
+		expect(isRunsByDue(gateOnOf(body), WITA_25_UTC_24)).toBe(true);
+		expect(resolveGate(gated(""), WITA_25_UTC_24).gateOnHolds).toBe(true);
+	});
+
+	it("refuses a gate holding a waived check with no date, and asks nothing of a gate with no waiver", () => {
+		const undated = `${Waived}\n\n${gated("")}\n${Basis}`;
+		expect(kinds(undated)).toEqual(["waiver-undated"]);
+		expect(kinds(`${gated("")}\n${Basis}`)).toEqual([]);
+		expect(basisRefusal(basisFaults(undated))).toContain(
+			"carries no `— runs by: YYYY-MM-DD` date",
+		);
+	});
+
+	it("refuses a date more than a week out, unless the basis cites the founder round that set the longer wait (#8040)", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		const late = `${Waived}\n\n${gated(" — runs by: 2026-12-23")}\n${Basis}`;
+		const [f] = wordedBasisFaults(late).filter((x) => x.kind === "waiver-late");
+		expect(f).toMatchObject({
+			late: { date: "2026-12-23", latest: "2026-12-22" },
+		});
+		expect(
+			kinds(
+				late.replace("(#5687 Q1)", "(#5687 Q1); longer wait set by #7938 Q2"),
+			),
+		).toEqual([]);
+		expect(
+			kinds(late.replace("(#5687 Q1)", "(#5687 Q1); one row is #7938 Q2's")),
+		).toEqual(["waiver-late"]);
+		expect(
+			kinds(`${Waived}\n\n${gated(" — runs by: 2026-12-22")}\n${Basis}`),
+		).toEqual([]);
+	});
+
+	it("holds a waived check behind a calendar date to the same week", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		const until = (iso: string) =>
+			`${Waived}\n\n**Gated until:** ${iso} — the round runs\n${Basis}`;
+		expect(kinds(until("2027-03-01"))).toEqual(["waiver-late"]);
+		expect(kinds(until("2026-12-20"))).toEqual([]);
+	});
+
+	const dated = (basis: string) =>
+		`${Waived}\n\n${gated(" — runs by: 2026-12-20")}\n**Gate basis:** ${basis}`;
+	const untilDated = (basis: string) =>
+		`${Waived}\n\n**Gated until:** 2026-12-20 — the round runs\n**Gate basis:** ${basis}`;
+	const warranted =
+		"runs by 2026-12-20, the first Sunday the weekly round log (`scripts/round-log.js`) writes, at 1 row a week";
+
+	it("refuses a runs-by date its basis does not name or warrant (#8039)", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		expect(basisFaults(dated(warranted))).toEqual([]);
+		expect(basisFaults(dated("the round log fills up"))).toEqual([
+			{ kind: "unnamed-window", text: "2026-12-20" },
+			{ kind: "no-warrant", text: "the round log fills up", cited: [] },
+		]);
+		expect(
+			basisFaults(dated("runs by 2026-12-20, when the round log fills up")),
+		).toEqual([
+			{
+				kind: "no-warrant",
+				text: "runs by 2026-12-20, when the round log fills up",
+				cited: [],
+			},
+		]);
+		expect(
+			basisFaults(dated("`2026-12-20`, the weekly log at 1 row a week")),
+		).toMatchObject([{ kind: "unnamed-window", text: "2026-12-20" }]);
+		expect(
+			basisRefusal(basisFaults(dated("the round log fills up"))),
+		).toContain('"2026-12-20"');
+	});
+
+	it("refuses a waived check's Gated-until date its basis does not name, and asks nothing of another gate's date (#8039)", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		expect(basisFaults(untilDated(warranted))).toEqual([]);
+		expect(basisFaults(untilDated("the round log fills up"))).toMatchObject([
+			{ kind: "unnamed-window", text: "2026-12-20" },
+			{ kind: "no-warrant" },
+		]);
+		const second = `${dated(warranted)}\n\n**Gated until:** 2026-12-18 — vendor reopens\n**Gate basis:** vendor reopens (#4000)`;
+		expect(
+			basisFaults(second).filter((f) => f.kind === "unnamed-window"),
+		).toEqual([]);
+	});
+
+	it("holds a pattern day fault only where the old body wrote that day as a window (#8039)", () => {
+		vi.stubEnv("WFC_NOW", "2026-12-15T02:00:00Z");
+		const unnamed = warranted.replace("2026-12-20", "Sunday");
+		const waiverAdded = untilDated(unnamed);
+		expect(
+			faultsAdded(wordedBasisFaults(waiverAdded), {
+				body: waiverAdded,
+				before: waiverAdded.replace(`${Waived}\n\n`, ""),
+			}),
+		).toMatchObject([{ kind: "unnamed-window", text: "2026-12-20" }]);
+		const before = dated("the round log fills up");
+		const edited = `${before}\n\nMore prose.`;
+		expect(
+			faultsAdded(wordedBasisFaults(edited), { body: edited, before }),
+		).toEqual([]);
+	});
+
+	it("leaves a model-raised day fault to the quoted-before rule (#8039)", () => {
+		const vendor =
+			"**Gated until:** 2026-12-20 — vendor reopens\n**Gate basis:** vendor reopens (#4000)";
+		const modelFault = {
+			kind: "unnamed-window" as const,
+			text: "2026-12-20",
+			words: "**Gated until:** 2026-12-20 — vendor reopens",
+			window: "2026-12-20",
+			by: "model" as const,
+		};
+		expect(
+			faultsAdded([modelFault], {
+				body: `${vendor}\n\nMore prose.`,
+				before: vendor,
+			}),
+		).toEqual([]);
+	});
+
+	it("holds a fault the body already carried before the edit", () => {
+		const undated = `${Waived}\n\n${gated("")}\n${Basis}`;
+		const edited = `${undated}\n\nMore prose.`;
+		expect(
+			faultsAdded(wordedBasisFaults(edited), {
+				body: edited,
+				before: undated,
+			}).filter((f) => f.kind === "waiver-undated"),
+		).toEqual([]);
 	});
 });

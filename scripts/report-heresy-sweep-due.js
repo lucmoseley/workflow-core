@@ -9,7 +9,7 @@ const { SWEEP_DAYS, SWEEP_TITLE, judgeSweep } = require("./lib/heresy-sweep");
 const { fileOrRefresh, findTrackingIssue } = require("./lib/tracking-issue");
 const { takesLabel } = require("./lib/takes-label");
 const { buildStandaloneLine } = require("./lib/standalone-line.js");
-const { runDailyReading } = require("./lib/daily-reading.js");
+const { runDailyReading } = require("./lib/periodic-reading.js");
 
 const LABEL = takesLabel("implement");
 const USAGE = `usage: node ${scriptPath("report-heresy-sweep-due.js")} [--dry-run]`;

@@ -16,7 +16,7 @@ param(
 $ErrorActionPreference = 'Continue'
 $log = Join-Path $env:LOCALAPPDATA 'wsl-compact.log'
 $self = 'WSL Disk Compaction'
-# launcher.vbs boots no WSL while this is fresh, which would hold the disk open.
+# keepalive.vbs boots no WSL while this is fresh, which would hold the disk open.
 $marker = Join-Path $env:LOCALAPPDATA 'wsl-compact.running'
 
 function Write-CompactLog($m) { Add-Content -Path $log -Value "$(Get-Date -Format s) $m" -Encoding UTF8 }
@@ -34,7 +34,7 @@ if ($Register) {
 	# and its starter run, and it stores no password.
 	$principal = New-ScheduledTaskPrincipal -UserId $who -LogonType Interactive -RunLevel Highest
 	# Untraced: a compaction was guessed at 10-15 minutes (#5041). A run killed
-	# at this limit leaves the marker, which launcher.vbs boots past.
+	# at this limit leaves the marker, which keepalive.vbs boots past.
 	$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 2) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
 	Register-ScheduledTask -TaskName $self -Action $action -Principal $principal -Settings $settings -Force `
 		-Description 'Compacts the WSL disk with diskpart (workflow-core#5044). Started only by wsl-disk-compaction.js once no session is live, because it runs wsl --shutdown.' | Out-Null
@@ -52,7 +52,7 @@ function Invoke-DiskPart([string[]]$lines) {
 	return @{ code = $code; out = $out }
 }
 
-# The VM's process, which launcher.vbs reads too: it outlives wsl.exe's return.
+# The VM's process, which keepalive.vbs reads too: it outlives wsl.exe's return.
 function Test-WslRunning { [bool](Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue) }
 
 $detach = @("select vdisk file=`"$Vhdx`"", 'detach vdisk')

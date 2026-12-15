@@ -18,7 +18,6 @@ const { scriptPath } = require("./lib/script-path.js");
  *   lastEditedAt: string|null, updatedAt?: string,
  *   userContentEdits?: {totalCount?: number}}} IssueNode
  */
-const { caught } = require("./lib/caught");
 const {
 	asObject,
 	objectOrThrow,
@@ -26,6 +25,7 @@ const {
 	stringOrNull,
 } = require("./lib/json-shape.mts");
 const { ghJson, raiseGhFailure } = require("./lib/gh");
+const { readIssueNodes } = require("./lib/issue-batch.js");
 const { loadSettledFile } = require("./lib/host-settled-file");
 const { requireKey } = require("./lib/workflow-core-config");
 
@@ -239,57 +239,52 @@ const HISTORY_QUERY = `query($owner:String!,$repo:String!,$n:Int!,$cursor:String
 }`;
 
 /**
- * @param {number[]} numbers
- * @param {string} fields
+ * @param {Record<string, unknown>[]} errors
+ * @returns {Error & {stderr?: string}}
  */
-const batchQuery = (numbers, fields) => `query($owner:String!,$repo:String!){
-  repository(owner:$owner,name:$repo){
-${numbers.map((n) => `    i${n}: issue(number:${n}){ ${fields} }`).join("\n")}
-  }
-}`;
-
-/**
- * @param {string} query
- * @param {Record<string, string|number>} vars
- * @param {{ notFound?: boolean }} [opts]
- * @returns {unknown}
- */
-function graphql(query, vars, { notFound = false } = {}) {
-	const args = ["api", "graphql", "-f", `query=${query}`];
-	for (const [k, v] of Object.entries(vars)) args.push("-F", `${k}=${v}`);
-	/** @type {Record<string, unknown> | null} */
-	let body;
-	try {
-		body = asObject(ghJson(args));
-	} catch (e) {
-		const printed = notFound ? parsedOutput(e) : null;
-		if (!printed) throw e;
-		body = printed;
-	}
-	const errors = (
-		body?.errors == null ? [] : objectsOrThrow(body.errors, "GraphQL's errors")
-	).filter((e) => !(notFound && e.type === "NOT_FOUND"));
-	if (errors.length === 0) return body?.data;
-
+function graphqlError(errors) {
 	const reason = errors.map((e) => String(e.message)).join("; ");
 	const err = /** @type {Error & {stderr?: string}} */ (
 		new Error(`GraphQL: ${reason}`)
 	);
 	err.stderr = reason;
-	throw err;
+	return err;
 }
 
 /**
- * @param {unknown} e
- * @returns {{data: unknown, errors?: unknown} | null}
+ * @param {string} query
+ * @param {Record<string, string|number>} vars
+ * @returns {unknown}
  */
-function parsedOutput(e) {
-	try {
-		const body = asObject(JSON.parse(caught(e).stdout ?? ""));
-		return body?.data ? { data: body.data, errors: body.errors } : null;
-	} catch {
-		return null;
-	}
+function graphql(query, vars) {
+	const args = ["api", "graphql", "-f", `query=${query}`];
+	for (const [k, v] of Object.entries(vars)) args.push("-F", `${k}=${v}`);
+	const body = asObject(ghJson(args));
+	const errors =
+		body?.errors == null ? [] : objectsOrThrow(body.errors, "GraphQL's errors");
+	if (errors.length === 0) return body?.data;
+	throw graphqlError(errors);
+}
+
+/**
+ * @param {number[]} numbers
+ * @param {string} fields
+ * @param {{ notFound?: boolean }} [opts]
+ * @returns {{number: number, node: unknown}[]}
+ */
+function issueNodes(numbers, fields, { notFound = false } = {}) {
+	const { owner, repo } = trackerVars();
+	return readIssueNodes(`${owner}/${repo}`, numbers, {
+		fields,
+		chunk: BATCH_ISSUES,
+	}).map(({ number, read }) => {
+		if (!read.ok) throw read.cause;
+		const errors = read.errors.filter(
+			(e) => !(notFound && e.type === "NOT_FOUND"),
+		);
+		if (errors.length > 0) throw graphqlError(errors);
+		return { number, node: read.node };
+	});
 }
 
 /**
@@ -429,17 +424,12 @@ function rescanIssues(ctx, numbers, listed) {
 	const missing = numbers.filter((n) => !have.has(n));
 	/** @type {IssueNode[]} */
 	const out = [];
-	for (let k = 0; k < missing.length; k += BATCH_ISSUES) {
-		const chunk = missing.slice(k, k + BATCH_ISSUES);
-		const d = graphql(batchQuery(chunk, ISSUE_FIELDS), trackerVars(), {
-			notFound: true,
-		});
-		const repository = repositoryOf(d);
-		for (const n of chunk) {
-			const node = parseIssueNode(repository[`i${n}`], `#${n}`);
-			if (node) out.push(node);
-			else ctx.say(`#${n} no longer resolves, so it is not re-scanned.`);
-		}
+	for (const { number: n, node: raw } of issueNodes(missing, ISSUE_FIELDS, {
+		notFound: true,
+	})) {
+		const node = parseIssueNode(raw, `#${n}`);
+		if (node) out.push(node);
+		else ctx.say(`#${n} no longer resolves, so it is not re-scanned.`);
 	}
 	return out;
 }
@@ -478,18 +468,13 @@ function batches(issues) {
  * @returns {Map<number, Revision[]>}
  */
 function historiesOf(numbers) {
-	const d = graphql(
-		batchQuery(numbers, `userContentEdits(first:${REV_PAGE}){ ${EDITS_PAGE} }`),
-		trackerVars(),
-	);
-	const repository = repositoryOf(d);
 	const out = new Map();
-	for (const n of numbers) {
+	for (const { number: n, node } of issueNodes(
+		numbers,
+		`userContentEdits(first:${REV_PAGE}){ ${EDITS_PAGE} }`,
+	)) {
 		const what = `#${n}'s edits`;
-		let conn = parseConnection(
-			asObject(repository[`i${n}`])?.userContentEdits,
-			what,
-		);
+		let conn = parseConnection(asObject(node)?.userContentEdits, what);
 		const revisions = parseRevisions(conn.nodes, what);
 		while (conn.hasNextPage && conn.endCursor !== null) {
 			conn = parseConnection(

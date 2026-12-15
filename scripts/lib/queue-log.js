@@ -182,12 +182,25 @@ function queueBaseline(rows, now) {
 /** @param {LoggedRow[]} rows */
 const pendingSince = (rows) => replayQueue(rows).since;
 
+/**
+ * @param {readonly LoggedRow[]} rows
+ * @param {number} since
+ * @param {number} now
+ * @returns {{oldest: number|null}|null}
+ */
+function prunedWindow(rows, since, now) {
+	if (since >= now - QUEUE_LOG_RETAIN_MS) return null;
+	const oldest = rows[0]?.at ?? null;
+	return oldest !== null && oldest <= since ? null : { oldest };
+}
+
 module.exports = {
 	BASELINE_MS,
 	logEnqueue,
 	logQueueEvent,
 	pendingSince,
 	percentile,
+	prunedWindow,
 	queueBaseline,
 	QUEUE_LOG_RETAIN_MS,
 	queueLogFile,

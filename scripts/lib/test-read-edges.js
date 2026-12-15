@@ -38,7 +38,7 @@ const {
 	listTracked,
 	newLedger,
 	traced,
-} = require("./derive-ledger.js");
+} = require("./derive-ledger.mts");
 const {
 	DISPATCH_ENTRY,
 	MANIFEST_REL,
@@ -980,9 +980,9 @@ function listingMatcher(specs, dir) {
 	return (p) => included.some((t) => t(p)) && !excluded.some((t) => t(p));
 }
 
-/** @typedef {import("./derive-ledger.js").TrackedPaths} TrackedPaths */
+/** @typedef {import("./derive-ledger.mts").TrackedPaths} TrackedPaths */
 
-/** @type {import("./derive-ledger.js").ListFilter} */
+/** @type {import("./derive-ledger.mts").ListFilter} */
 const filterOf = (spec) => {
 	if ("prefix" in spec) return (p) => p.startsWith(spec.prefix);
 	if ("under" in spec) return (p) => isUnder(p, [spec.under]);
@@ -1443,6 +1443,8 @@ const buildSiteScan = (
 ) => {
 	/** @type {ParamGroup[] | undefined} */
 	let groups;
+	/** @type {Set<string> | undefined} */
+	let declared;
 	return {
 		source,
 		spans: inertSpans(source),
@@ -1454,6 +1456,11 @@ const buildSiteScan = (
 		params: () => {
 			groups ??= [...paramGroups(source)];
 			return groups;
+		},
+		// #7946
+		declared: () => {
+			declared ??= new Set(declaredNames(blankComments(source)));
+			return declared;
 		},
 		consts,
 		libsOf,
@@ -1467,7 +1474,7 @@ const buildSiteScan = (
  * @typedef {{ source: string, spans: [number, number][], dir: string,
  *  tracked: TrackedPaths, seen: (p: string) => boolean, site: number,
  *  decls: Map<string, string[]>, params: () => ParamGroup[],
- *  consts: Map<string, string>,
+ *  declared: () => Set<string>, consts: Map<string, string>,
  *  libsOf: (program: string) => string[] | null,
  *  production?: ProductionScan }} SiteScan
  */
@@ -2348,7 +2355,7 @@ function isCallerPassed(scan, name) {
 		fn !== null &&
 		!fn.isCallback &&
 		!fn.isModuleFed &&
-		!isRebound(code, name, new Set(declaredNames(code))) &&
+		!isRebound(code, name, scan.declared()) &&
 		!buildUpdated(name).test(code)
 	);
 }
@@ -3047,7 +3054,7 @@ function addNearestReaders(byDoc, byClosure, esm) {
 
 /**
  * @typedef {{ found: Set<string>, depths: Map<string, number>, sites: (Site | HelperSite)[],
- *   frame: import("./derive-ledger.js").Frame }} Derivation
+ *   frame: import("./derive-ledger.mts").Frame }} Derivation
  * @typedef {{ recall: (t: string) => Derivation | null,
  *   keep: (t: string, d: Derivation) => void }} DeriveCache
  */
@@ -3055,7 +3062,7 @@ function addNearestReaders(byDoc, byClosure, esm) {
 /**
  * @param {TrackedPaths} tracked
  * @param {(p: string) => string} given
- * @param {import("./derive-ledger.js").ReadLedger} ledger
+ * @param {import("./derive-ledger.mts").ReadLedger} ledger
  * @returns {(t: string, opts?: { sites?: boolean }) => Derivation}
  */
 function buildDeriver(tracked, given, ledger) {

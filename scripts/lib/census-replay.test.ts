@@ -74,6 +74,11 @@ describe("payloadsOf (#7020)", () => {
 			"env of non-strings",
 		],
 		[
+			"a shell naming no program path",
+			[{ name: "a", argv: ["sh", "-c", "echo scripts/x.js"], stdin: "" }],
+			"(a) runs a shell naming no program path",
+		],
+		[
 			"a mask that is no regex",
 			[{ name: "a", argv: ["x"], stdin: "", mask: ["("] }],
 			"has a mask that is no regex: (",
@@ -99,6 +104,16 @@ describe("entryProgramsOf (#7479)", () => {
 		]);
 	});
 
+	it("steps over a flag's value to the program it runs (#8059)", () => {
+		expect(
+			entryProgramsOf([
+				{ argv: ["node", "--require", "./scripts/pre.js", "scripts/x.js"] },
+				{ argv: ["bash", "-o", "pipefail", "-c", "node scripts/y.js"] },
+				{ argv: ["dash", "-c", "node scripts/z.js"] },
+			]),
+		).toEqual(["scripts/x.js", "scripts/y.js", "scripts/z.js"]);
+	});
+
 	it("reads no program from inline code, an absolute path or a malformed payload", () => {
 		expect(
 			entryProgramsOf([
@@ -110,6 +125,44 @@ describe("entryProgramsOf (#7479)", () => {
 			]),
 		).toEqual([]);
 		expect(entryProgramsOf(undefined)).toEqual([]);
+	});
+
+	it("reads each program a sh -c script runs (#7884)", () => {
+		expect(
+			entryProgramsOf([
+				{
+					argv: [
+						"sh",
+						"-c",
+						"git init -q \"$FIX\" && exec node scripts/guard-dispatch.js --only g; node -e 'node scripts/inline.js'",
+					],
+				},
+				{ argv: ["/bin/sh", "-ec", "bash scripts/canary.sh 2>&1|cat"] },
+				{ argv: ["bash", "scripts/bare.sh"] },
+				{
+					argv: ["sh", "-c", 'cd "$S/r"; node --no-warnings "$T/scripts/a.js"'],
+					env: { T: "$TREE", S: "$STATE" },
+				},
+				{
+					argv: ["sh", "-c", `T=$PWD; cd x && exec node "\${T}/scripts/b.js"`],
+				},
+				{
+					argv: [
+						"sh",
+						"-c",
+						'node "$S/gw.js"; node "$PWD/scripts/c.js"; cd y; node "$PWD/scripts/d.js"; cd ../scripts && node e.js; cd "$S"; node f.js',
+					],
+				},
+			]),
+		).toEqual([
+			"scripts/guard-dispatch.js",
+			"scripts/canary.sh",
+			"scripts/bare.sh",
+			"scripts/a.js",
+			"scripts/b.js",
+			"scripts/c.js",
+			"scripts/e.js",
+		]);
 	});
 });
 
