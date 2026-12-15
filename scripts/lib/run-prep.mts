@@ -1,7 +1,7 @@
 import { performance } from "node:perf_hooks";
 import { asObject, objectsIn } from "./json-shape.mts";
 
-export type DeriveCache = "hit" | "partial" | "miss";
+type DeriveCache = "hit" | "partial" | "miss";
 
 export interface RenderSpend {
 	ms: number;
