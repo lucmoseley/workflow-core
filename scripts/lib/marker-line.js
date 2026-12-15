@@ -1,3 +1,6 @@
+// Four spaces of indent make a code block: https://spec.commonmark.org/0.31.2/#indented-code-blocks
+const LINE_START = "^[ \\t]{0,3}";
+
 /**
  * @param {string} marker
  * @param {string} value
@@ -5,8 +8,10 @@
  * @param {string} [lead]
  */
 const buildLineRe = (marker, value, flags = "m", lead = "") =>
-	// Four spaces of indent make a code block: https://spec.commonmark.org/0.31.2/#indented-code-blocks
-	new RegExp(`^[ \\t]{0,3}${lead}\\*\\*${marker}:\\*\\*[ \\t]*${value}`, flags);
+	new RegExp(
+		`${LINE_START}${lead}\\*\\*${marker}:\\*\\*[ \\t]*${value}`,
+		flags,
+	);
 
 /**
  * @param {string} comment
@@ -16,4 +21,11 @@ const buildLineRe = (marker, value, flags = "m", lead = "") =>
 const hasLine = (comment, marker, value) =>
 	buildLineRe(marker, value).test(comment);
 
-module.exports = { hasLine, buildLineRe };
+/**
+ * @param {string} marker
+ * @param {string} [flags]
+ */
+const buildLooseLineRe = (marker, flags = "im") =>
+	new RegExp(`${LINE_START}\\*\\*${marker}:?\\*\\*`, flags);
+
+module.exports = { hasLine, buildLineRe, buildLooseLineRe };

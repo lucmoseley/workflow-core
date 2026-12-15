@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { isRankedBug, isReachAdded, reachRefusal } from "./findings-log.mts";
+import { isRankedBug, isReachAdded, reachRefusal } from "./finding-route.mts";
 
 const FOUND = "origin:found-in-passing";
 const SESSION = "0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0";

@@ -5,12 +5,12 @@ import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import {
+	buildLineLabel,
 	dropDeclarationLines,
-	LINE_LABEL,
-	labelled,
-	listOf,
 	PATHS_LABEL,
 	parseKeysLine,
+	parseLabelled,
+	parseList,
 } from "./rulings-lines.mts";
 
 import {
@@ -484,7 +484,7 @@ function matchEntries(reg: Register, a: Artefact): Match {
 	};
 }
 
-const RULINGS_LABEL = LINE_LABEL("Rulings");
+const RULINGS_LABEL = buildLineLabel("Rulings");
 const ITEM_BREAK = new RegExp(String.raw`,\s*(?=${ID_SOURCE}\b)`);
 const HONOURED = new RegExp(String.raw`^(${ID_SOURCE})(?:\s+\((.*)\))?$`);
 const DEPARTED = new RegExp(
@@ -520,13 +520,13 @@ function parseItem(item: string): Item {
 }
 
 function parseRulings(text: string): RulingsLine | null {
-	const values = labelled(text, RULINGS_LABEL);
+	const values = parseLabelled(text, RULINGS_LABEL);
 	if (values.length === 0) return null;
 	const items: Item[] = [];
 	let none: string[] | null = null;
 	for (const value of values) {
 		const n = NONE.exec(value);
-		if (n) none = [...(none ?? []), ...listOf(requiredGroup(n, 1, NONE))];
+		if (n) none = [...(none ?? []), ...parseList(requiredGroup(n, 1, NONE))];
 		else
 			items.push(
 				...value.split(ITEM_BREAK).map((raw) => parseItem(raw.trim())),
@@ -544,8 +544,8 @@ function parseRulings(text: string): RulingsLine | null {
 }
 
 export const parsePathsLine = (text: string): Touch[] =>
-	labelled(text, PATHS_LABEL)
-		.flatMap(listOf)
+	parseLabelled(text, PATHS_LABEL)
+		.flatMap(parseList)
 		.map((spec) => {
 			const { file, heading } = splitPath(spec);
 			return { path: file, headings: heading === null ? null : [heading] };

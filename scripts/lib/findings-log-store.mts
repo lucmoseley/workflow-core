@@ -10,27 +10,64 @@ import {
 	PROMOTION_KINDS,
 	type Store,
 } from "./findings-log.mts";
+import { hasFields, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 
-const TYPES = new Set([
-	"sighting",
-	"adopted",
-	"promoted",
-	"promoting",
-	"abandoned",
-	"closed",
-	"digested",
-]);
+const SIGHTED = {
+	fingerprint: "string",
+	subsystem: "string",
+	title: "string",
+	body: "string",
+} as const;
+
+const EVENT_FIELDS: Record<string, Record<string, "string" | "number">> = {
+	sighting: SIGHTED,
+	adopted: SIGHTED,
+	promoted: { ticket: "number" },
+	promoting: { token: "string" },
+	abandoned: { token: "string" },
+	closed: { ticket: "number" },
+	digested: {},
+};
+
+const KEY_FIELDS = {
+	fingerprint: { fingerprint: "string" },
+	subsystem: { subsystem: "string" },
+} as const;
+
+const PROMOTION_FIELDS = {
+	instance: { fingerprint: "string" },
+	regression: { fingerprint: "string", regressionOf: "number" },
+	cluster: { subsystem: "string" },
+} as const;
+
+const isOneOf = <T extends string>(v: unknown, all: readonly T[]): v is T =>
+	(all as readonly unknown[]).includes(v);
+
+const hasKey = (row: Record<string, unknown>) =>
+	(row.type !== "closed" && row.type !== "promoting") ||
+	(isOneOf(row.on, KEY_ONS) && hasFields(row, KEY_FIELDS[row.on]));
+
+const hasPromotion = (row: Record<string, unknown>) =>
+	row.type !== "promoted" ||
+	(isOneOf(row.kind, PROMOTION_KINDS) &&
+		hasFields(row, PROMOTION_FIELDS[row.kind]) &&
+		(row.kind !== "cluster" || isStrings(row.fingerprints)));
 
 const isEvent = (
 	row: Record<string, unknown>,
-): row is LogEvent & Record<string, unknown> =>
-	TYPES.has(String(row.type)) &&
-	typeof row.time === "string" &&
-	(row.type !== "promoted" ||
-		(PROMOTION_KINDS as readonly unknown[]).includes(row.kind)) &&
-	((row.type !== "closed" && row.type !== "promoting") ||
-		(KEY_ONS as readonly unknown[]).includes(row.on));
+): row is LogEvent & Record<string, unknown> => {
+	const fields = Object.hasOwn(EVENT_FIELDS, String(row.type))
+		? EVENT_FIELDS[String(row.type)]
+		: null;
+	return (
+		fields !== null &&
+		hasFields(row, { time: "string", ...fields }) &&
+		!Number.isNaN(Date.parse(row.time)) &&
+		hasKey(row) &&
+		hasPromotion(row)
+	);
+};
 
 function readAll(file: string): LogEvent[] {
 	const read = readText(file);

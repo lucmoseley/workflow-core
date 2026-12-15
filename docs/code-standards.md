@@ -35,7 +35,7 @@ The core's own choices beside the plugin's standards base, `docs/code-standards-
 | Checking the shape of an untyped value read from JSON | `isObject`, `isStrings` and `isStringRecord` in `scripts/lib/json-shape.mts`; a reader there such as `asObject`, `objectsIn`, `stringMembers` or `stringRecord` to keep what fits, `objectOrThrow` or `objectsOrThrow` to refuse what does not | `scripts/lib/arbiter-records.js` | §LG7 | Standards axis criterion |
 | Passing a child's ending on as an exit status | `childStatus` in `scripts/lib/signal-status.js`, 128+n for a signal; `statusSignal` there to read one back | `scripts/queue-run.js` | §LG8 | Standards axis criterion |
 | Recognising a session UUID | `UUID` in `scripts/lib/session-uuid.js` for a whole value; `UUID_SOURCE` there, spliced into a pattern flagged `i`, where the id sits inside a longer one | `scripts/lib/refill-decide.js`, `scripts/lib/findings-log.mts` | §G2 | Standards axis criterion |
-| Reading a `**Label:**` marker line in an issue, comment, commit message or tracked file | `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js` | `scripts/resolve-ticket.js` | §LG9 | Standards axis criterion |
+| Reading a `**Label:**` marker line in an issue, comment, commit message or tracked file | `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js`; `buildLooseLineRe` there for a marker whose colon may sit outside the bold, in any case | `scripts/resolve-ticket.js` | §LG9 | Standards axis criterion |
 | Spawning a child fed on stdin | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js` for git, which strip a late EPIPE through `withoutLateEpipe` in `scripts/lib/child-failure.js`; that call wrapped round `spawnSync` where the options do not fit | `scripts/lib/guard-code.js` | §LG10 | Standards axis criterion |
 | Spawning a child whose output is read | `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, `spawnOrThrow` there where a failure should throw as `execFileSync` does, `runTickChild` there for a short child, `NO_TIMEOUT` there for one with no fair bound; `spawnGitSync` in `scripts/lib/git.js` for git, `execProgram` there for the `ExecFn` port | `scripts/check-always-loaded-pass.js` | §LG13 | Standards axis criterion |
 | Reading a numeric tunable from the environment | `envNumber` in `scripts/lib/env-number.mts`, its options allowing zero, whole numbers only or an exclusive upper bound | `scripts/lib/link-writer.js` | §LG11 | Standards axis criterion |
@@ -100,7 +100,7 @@ Outside it: a child whose kill is the caller's own ending, such as `scripts/lib/
 
 ### §LG9 · A marker line is read through the one reader — **hard**
 
-**Every code kind but shell.** Code that reads a `**Label:**` marker line in an issue, comment, commit message or tracked file builds its regex with `buildLineRe` or `hasLine` in `scripts/lib/marker-line.js`, which anchors it at a line head indented 0–3 (CommonMark §4.4). A hand-written `\*\*Label:\*\*` reader regex is the breach (#7385).
+**Every code kind but shell.** Code that reads a `**Label:**` marker line in an issue, comment, commit message or tracked file builds its regex with `buildLineRe`, `hasLine` or `buildLooseLineRe` in `scripts/lib/marker-line.js`, which anchors it at a line head indented 0–3 (CommonMark §4.4). A hand-written `\*\*Label:\*\*` reader regex is the breach (#7385).
 
 Outside it: a pattern that finds mentions mid-line or in a quoted span, such as `scripts/lib/review-findings.js`'s record heads, read after `maskMentions`, and `scripts/lib/ticketed-tags.js`'s `HEADS`; a grammar where the bold is optional, such as `scripts/lib/hand-off.js`'s fields; and `docs/doc-map.md`'s bullet grammar (`scripts/check-doc-map.js`, `scripts/lib/doc-map.js`).
 
@@ -219,7 +219,7 @@ Excluded from everything: `docs/`, `public/`, `skills-lock.json`, `hooks/hooks.j
 
 ### Which gate runs it in CI
 
-At commit, the core's `commands.check_staged` is Biome over the staged paths (mantahostels#179) and `commands.test` has passed its verdict probe on `scripts/verdict-canary.test.ts` (#5294), so no commit runs the suite.
+At land, the range run's `commands.check_staged` is Biome over the range's paths (mantahostels#179, #8106) and `commands.test` has passed its verdict probe on `scripts/verdict-canary.test.ts` (#5294), so no commit runs the suite.
 
 | Checker | CI `Lint and tests` |
 |---|---|
@@ -272,7 +272,7 @@ Deriving it: `biome lint --only=<rule>` **cannot** verify a rule's config took e
 
 ### A warning is a refusal here
 
-`lint`, `check` and `check:staged` all carry `--error-on-warnings`; `check:eslint`, ESLint's entry point under `lint` and in CI, carries `--max-warnings 0`. So a rule sitting at `warn` fails `check:staged` at commit, and CI, exactly as an `error` does — never read a rule's severity as making it advisory. (`suspicious/noExplicitAny` and `style/noNonNullAssertion` are `error` outright, so they do not depend on this.) §G3 governs what a *retained* one owes.
+`lint`, `check` and `check:staged` all carry `--error-on-warnings`; `check:eslint`, ESLint's entry point under `lint` and in CI, carries `--max-warnings 0`. So a rule sitting at `warn` fails `check:staged` at land, and CI, exactly as an `error` does — never read a rule's severity as making it advisory. (`suspicious/noExplicitAny` and `style/noNonNullAssertion` are `error` outright, so they do not depend on this.) §G3 governs what a *retained* one owes.
 
 ### Not measured, by decision
 

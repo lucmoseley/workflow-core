@@ -353,7 +353,7 @@ const buildMantaRow = (
 	fixed: number,
 	escaped: number,
 ) =>
-	`- o/manta#9: landed ${landed}, base ${base}, tree ${"e".repeat(40)}, paths lib/secret.js; ${fixed} fixed or ticketed, ${escaped} escaped`;
+	`- o/manta#9: landed ${landed}, base ${base}, tree ${"e".repeat(40)}, paths lib/secret.js; ${fixed} fixed, ticketed or logged, ${escaped} escaped`;
 const TWO_COMMIT_TICKET = [
 	{ file: "app/page.tsx" },
 	{ file: "lib/secret.js", message: "first of the ticket (#9)" },
@@ -411,7 +411,7 @@ describe("the re-measure trigger", () => {
 		const body = flag(creates(fx)[0], "--body");
 		expect(body).not.toContain(`${OWN}#`);
 		expect(body).toContain(
-			`- o/fleet#4: landed ${sha("c", 35)}, base ${sha("b", 35)}, tree ${sha("e", 35)}; 0 fixed or ticketed, 1 escaped`,
+			`- o/fleet#4: landed ${sha("c", 35)}, base ${sha("b", 35)}, tree ${sha("e", 35)}; 0 fixed, ticketed or logged, 1 escaped`,
 		);
 		expect(
 			fx
@@ -471,7 +471,7 @@ describe("the re-measure trigger", () => {
 		const body = flag(create, "--body");
 		expect(body.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(15);
 		expect(body).toContain(
-			`- o/fleet#1: landed ${sha("c", 1)}, base ${sha("b", 1)}, tree ${sha("e", 1)}; 1 fixed or ticketed, 0 escaped`,
+			`- o/fleet#1: landed ${sha("c", 1)}, base ${sha("b", 1)}, tree ${sha("e", 1)}; 1 fixed, ticketed or logged, 0 escaped`,
 		);
 		expect(body).toContain(`- o/books#4: landed ${sha("c", 15)}`);
 		expect(searches(fx).map((q) => /repo:(\S+)/.exec(q)?.[1])).toEqual(CORPUS);
@@ -549,7 +549,7 @@ describe("the re-measure trigger", () => {
 		const r = run(fx);
 		expect(r.stdout).toContain("15 counted commits");
 		expect(flag(creates(fx)[0], "--body")).toContain(
-			`- o/fleet#1: landed ${sha("c", 15)}, base ${sha("b", 15)}, tree ${sha("e", 15)}; 0 fixed or ticketed, 1 escaped`,
+			`- o/fleet#1: landed ${sha("c", 15)}, base ${sha("b", 15)}, tree ${sha("e", 15)}; 0 fixed, ticketed or logged, 1 escaped`,
 		);
 	});
 
@@ -700,7 +700,7 @@ describe("the re-measure trigger", () => {
 		const body = flag(creates(fx)[0], "--body");
 		for (const n of [14, 15])
 			expect(body).toMatch(
-				new RegExp(`landed ${sha("c", n)},.*; 3 fixed or ticketed`),
+				new RegExp(`landed ${sha("c", n)},.*; 3 fixed, ticketed or logged`),
 			);
 	});
 
@@ -759,7 +759,7 @@ describe("the re-measure trigger", () => {
 		);
 		expect(r.stdout).toContain("17 counted commits");
 		expect(flag(creates(fx)[0], "--body")).toContain(
-			`- o/fleet#2: landed ${sha("c", 15)}, base ${sha("b", 15)}, tree ${sha("e", 15)}, paths lib/pricing/quote.ts; 1 fixed or ticketed, 0 escaped`,
+			`- o/fleet#2: landed ${sha("c", 15)}, base ${sha("b", 15)}, tree ${sha("e", 15)}, paths lib/pricing/quote.ts; 1 fixed, ticketed or logged, 0 escaped`,
 		);
 	});
 
@@ -1009,7 +1009,7 @@ describe("the re-measure trigger", () => {
 			/^2 commits on adopter-declared sensitive paths/,
 		);
 		expect(body).toContain(
-			`- o/manta#9: landed ${both}, base ${sha("b", 2)}, tree ${sha("e", 2)}; 1 fixed or ticketed, 0 escaped`,
+			`- o/manta#9: landed ${both}, base ${sha("b", 2)}, tree ${sha("e", 2)}; 1 fixed, ticketed or logged, 0 escaped`,
 		);
 		expect(body).toContain(
 			`- o/manta@${alone}: Review-Tier: trailer alone, base ${"b".repeat(40)}, committed tree ${"1".repeat(40)}, paths lib/secret.js; 1 escaped`,
@@ -1609,10 +1609,10 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		expect(r.stdout).toContain("15 counted commits");
 		const body = flag(creates(fx)[0], "--body");
 		expect(body).toContain(
-			`- o/fleet#1: landed ${sha("c", 15)}, base ${sha("b", 15)}, tree ${sha("e", 15)}, paths lib/pricing/quote.ts,lib/pricing/tax.ts; 1 fixed or ticketed, 0 escaped`,
+			`- o/fleet#1: landed ${sha("c", 15)}, base ${sha("b", 15)}, tree ${sha("e", 15)}, paths lib/pricing/quote.ts,lib/pricing/tax.ts; 1 fixed, ticketed or logged, 0 escaped`,
 		);
 		expect(body).toContain(
-			`tree ${sha("e", 14)}; 1 fixed or ticketed, 0 escaped`,
+			`tree ${sha("e", 14)}; 1 fixed, ticketed or logged, 0 escaped`,
 		);
 	});
 
@@ -1635,7 +1635,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		});
 		expect(run(fx).stdout).toContain("15 counted commits");
 		expect(flag(creates(fx)[0], "--body")).toContain(
-			`- o/fleet#2: landed ${sha("c", 15)}, base ${sha("b", 16)}, tree ${sha("e", 16)}, paths lib/pricing/quote.ts; 2 fixed or ticketed, 0 escaped`,
+			`- o/fleet#2: landed ${sha("c", 15)}, base ${sha("b", 16)}, tree ${sha("e", 16)}, paths lib/pricing/quote.ts; 2 fixed, ticketed or logged, 0 escaped`,
 		);
 	});
 
@@ -1647,7 +1647,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		});
 		expect(run(fx).stdout).toContain("15 counted commits");
 		expect(flag(creates(fx)[0], "--body")).toContain(
-			`- o/fleet#1: landed ${sha("c", 15)}, base ${sha("b", 16)}, tree ${sha("e", 16)}, paths lib/pricing/quote.ts; 2 fixed or ticketed, 0 escaped`,
+			`- o/fleet#1: landed ${sha("c", 15)}, base ${sha("b", 16)}, tree ${sha("e", 16)}, paths lib/pricing/quote.ts; 2 fixed, ticketed or logged, 0 escaped`,
 		);
 	});
 
@@ -1667,7 +1667,7 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		fixed: number,
 		{ base = 15, tree = 15, landed = 15 }: ReviewShas = {},
 	) =>
-		`- o/fleet#1: landed ${sha("c", landed)}, base ${sha("b", base)}, tree ${sha("e", tree)}, paths a.ts; ${fixed} fixed or ticketed, 0 escaped`;
+		`- o/fleet#1: landed ${sha("c", landed)}, base ${sha("b", base)}, tree ${sha("e", tree)}, paths a.ts; ${fixed} fixed, ticketed or logged, 0 escaped`;
 	const threeLines = ["FIXED: a leak", "FIXED: a lock", "TICKETED #9: a race"];
 	const cutOffReview = `${reviewOf(["FIXED: a leak"])}\n- FIXED: a lock (Standards)\n- TICKETED #9: a race (Standards)`;
 	const fileTicket = (others: number, comments: string[]) => {
@@ -1793,10 +1793,10 @@ exec ${execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim()
 		expect(r.stdout).toContain("15 counted commits");
 		const body = flag(creates(fx)[0], "--body");
 		expect(body).toContain(
-			`landed ${sha("c", 14)}, base ${sha("b", 14)}, tree ${sha("e", 14)}; 1 fixed or ticketed`,
+			`landed ${sha("c", 14)}, base ${sha("b", 14)}, tree ${sha("e", 14)}; 1 fixed, ticketed or logged`,
 		);
 		expect(body).toContain(
-			`landed ${sha("c", 15)}, base ${sha("b", 15)}, tree ${sha("e", 15)}; 2 fixed or ticketed`,
+			`landed ${sha("c", 15)}, base ${sha("b", 15)}, tree ${sha("e", 15)}; 2 fixed, ticketed or logged`,
 		);
 	});
 
@@ -1990,12 +1990,12 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 			const held = read(TIER_LINE, old, corrected);
 			expect(held.stderr).toMatch(/^NOT PATHS: o\/fleet#9 /);
 			expect(held.stderr).toContain(DELETE_RECORD);
-			expect(held.body).toContain("2 fixed or ticketed");
+			expect(held.body).toContain("2 fixed, ticketed or logged");
 
 			const retired = read(TIER_LINE, "The old record, deleted.", corrected);
 			expect(retired.stderr).toBe("");
 			expect(retired.body).toContain(`base ${sha("a", 1)}`);
-			expect(retired.body).toContain("1 fixed or ticketed");
+			expect(retired.body).toContain("1 fixed, ticketed or logged");
 		});
 
 		it("goes silent on a record naming the landed tree once a record with its base, paths and landed sha names the pin", () => {
@@ -2031,7 +2031,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 		expect(count).toMatch(/^1 commits /);
 		expect(body).toContain("paths scripts/lib/read-hidden.js");
 		expect(body).toContain("scripts/write-secret.js;");
-		expect(body).toContain("1 fixed or ticketed");
+		expect(body).toContain("1 fixed, ticketed or logged");
 	});
 
 	it("judges paths by the record's replay in its checkout: a path-shaped entry git never changed is named, one that joined with the fixes is not", () => {
@@ -2096,7 +2096,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 		const { stderr, count, body } = read(record(20), TIER_LINE, record(20));
 		expect(stderr).toBe("");
 		expect(count).toMatch(/^1 commits /);
-		expect(body).toContain("1 fixed or ticketed");
+		expect(body).toContain("1 fixed, ticketed or logged");
 	});
 
 	it.each([
