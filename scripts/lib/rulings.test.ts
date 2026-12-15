@@ -9,10 +9,10 @@ import {
 	headingsAt,
 	isInert,
 	loadRegister,
+	OVERSIZE_TOKENS,
 	type Register,
 	renderInForce,
 	reviewEntries,
-	unsweptSearch,
 	watermarkLine,
 } from "./rulings.mts";
 import {
@@ -129,12 +129,11 @@ describe("the back-fill watermark", () => {
 	it("says nothing once back-fill is complete", () => {
 		const r = reg([buildEntry("R1"), COMPLETE]);
 		expect(watermarkLine(r)).toBeNull();
-		expect(unsweptSearch(r)).toBeNull();
 	});
 
 	it("names the unswept range of closed issues to search", () => {
 		const r = reg([{ watermark: { issues: "2026-10-01", ledger: null } }]);
-		expect(unsweptSearch(r)).toContain("closed before 2026-10-01");
+		expect(renderInForce(r).text).toContain("closed before 2026-10-01");
 	});
 });
 
@@ -484,38 +483,46 @@ describe("the close advisory", () => {
 });
 
 describe("the whole in-force render", () => {
-	it("prints every in-force ruling with the watermark, delegated entries left out", () => {
+	it("prints every in-force ruling compactly with the watermark and unswept search, delegated entries left out", () => {
 		const r = reg([
-			buildEntry("R1"),
+			buildEntry("R1", { keys: ["form-video"], governs: ["a.md"] }),
 			buildEntry("R2", { status: "superseded", supersededBy: "R1" }),
 			buildDelegated("R3", { governs: ["a.md"] }),
 			buildEntry("R4", { wordsKind: "founder-prose" }),
 		]);
 		const out = renderInForce(r);
 		expect(out.count).toBe(2);
-		expect(out.text).toContain("R1 (binding)");
-		expect(out.text).toContain(
-			'R4 (binding) — "statement of R4" — acme/widgets#1 Q1 (A)',
-		);
+		expect(out.text).toContain('  R1 (binding) — "statement of R1"\n');
+		expect(out.text).toContain('  R4 (binding) — "statement of R4"\n');
+		expect(out.text).not.toContain("form-video");
+		expect(out.text).not.toContain("acme/widgets#1");
 		expect(out.text).not.toContain("R2");
 		expect(out.text).not.toContain("R3");
 		expect(out.text).toContain("Back-fill incomplete");
+		expect(out.text).toContain("Search every closed issue on this subject");
 		expect(out.oversize).toBe(false);
 	});
 
-	it("warns past 600 entries", () => {
-		const rows = Array.from({ length: 601 }, (_, i) =>
-			buildEntry(`R${i + 1}`, { statement: "x" }),
-		);
-		expect(renderInForce(reg([...rows, COMPLETE])).oversize).toBe(true);
+	it("leaves the watermark and search out once the back-fill is complete", () => {
+		const out = renderInForce(reg([buildEntry("R1"), COMPLETE]));
+		expect(out.text).not.toContain("Back-fill incomplete");
+		expect(out.text).not.toContain("Search");
 	});
 
-	it("warns past about 50k tokens", () => {
-		const rows = Array.from({ length: 300 }, (_, i) =>
+	it("counts entries alone as no reason to warn", () => {
+		const rows = Array.from({ length: 1000 }, (_, i) =>
+			buildEntry(`R${i + 1}`, { statement: "x" }),
+		);
+		expect(renderInForce(reg([...rows, COMPLETE])).oversize).toBe(false);
+	});
+
+	it("warns past OVERSIZE_TOKENS of the compact set", () => {
+		const rows = Array.from({ length: 900 }, (_, i) =>
 			buildEntry(`R${i + 1}`, { statement: "y".repeat(700) }),
 		);
 		const out = renderInForce(reg([...rows, COMPLETE]));
-		expect(out.count).toBe(300);
+		expect(out.count).toBe(900);
+		expect(out.tokens).toBeGreaterThan(OVERSIZE_TOKENS);
 		expect(out.oversize).toBe(true);
 	});
 });

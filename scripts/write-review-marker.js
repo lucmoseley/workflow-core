@@ -82,7 +82,7 @@ function shaOrFail(read, flag, rev, names) {
  * @returns {string[]}
  */
 function axesOwed({ noSpec, tier }) {
-	const axes = noSpec ? ["standards"] : ["standards", "spec"];
+	const axes = noSpec ? ["standards"] : ["standards", "spec", "reach"];
 	if (tier !== undefined) axes.push("focus");
 	if (tier === "mission-critical") axes.push("attack");
 	return axes;
@@ -316,7 +316,7 @@ function checkRoutesOrFail(o) {
 		],
 		[
 			tiered && (o.noSpec || skipped),
-			"a sensitive change owes both review axes, so --tier takes neither --no-spec nor --skipped.",
+			"a sensitive change owes every review axis, so --tier takes neither --no-spec nor --skipped.",
 		],
 		[
 			skipped && o.paths.length > 0,

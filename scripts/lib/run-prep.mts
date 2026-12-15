@@ -19,7 +19,7 @@ export interface RunPrep {
 	snapshotInWaitS?: number;
 }
 
-interface At {
+export interface InWait {
 	inWait?: boolean;
 }
 
@@ -28,30 +28,30 @@ const DERIVE_CACHE: readonly DeriveCache[] = ["hit", "partial", "miss"];
 interface Held {
 	renders: (RenderSpend & { inWait: boolean })[];
 	snapshotMs: number | null;
-	snapshotInWaitMs: number;
+	snapshotInWaitMs: number | null;
 }
 
 let held: Held | null = null;
 
 function heldOrFresh(): Held {
-	held ??= { renders: [], snapshotMs: null, snapshotInWaitMs: 0 };
+	held ??= { renders: [], snapshotMs: null, snapshotInWaitMs: null };
 	return held;
 }
 
 export function noteRender(
 	{ ms, derived, tests }: RenderSpend,
-	{ inWait = false }: At = {},
+	{ inWait = false }: InWait = {},
 ): void {
 	heldOrFresh().renders.push({ ms, derived, tests, inWait });
 }
 
-function noteSnapshot(ms: number, { inWait = false }: At): void {
+function noteSnapshot(ms: number, { inWait = false }: InWait): void {
 	const h = heldOrFresh();
 	h.snapshotMs = (h.snapshotMs ?? 0) + ms;
-	if (inWait) h.snapshotInWaitMs += ms;
+	if (inWait) h.snapshotInWaitMs = (h.snapshotInWaitMs ?? 0) + ms;
 }
 
-export function timedSnapshot<T>(make: () => T, at: At = {}): T {
+export function timedSnapshot<T>(make: () => T, at: InWait = {}): T {
 	const from = performance.now();
 	try {
 		return make();
@@ -102,9 +102,9 @@ export function takePrep(): RunPrep | null {
 	const prep: RunPrep = {
 		...renderFields(h.renders),
 		...(h.snapshotMs === null ? {} : { snapshotS: seconds(h.snapshotMs) }),
-		...(h.snapshotInWaitMs > 0
-			? { snapshotInWaitS: seconds(h.snapshotInWaitMs) }
-			: {}),
+		...(h.snapshotInWaitMs === null
+			? {}
+			: { snapshotInWaitS: seconds(h.snapshotInWaitMs) }),
 	};
 	return Object.keys(prep).length > 0 ? prep : null;
 }

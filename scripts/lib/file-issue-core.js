@@ -111,6 +111,7 @@ const SPEC = {
  * @property {(session: string) => import("./family-brake.mts").SessionCalls | null} readSession
  * @property {import("./rulings-filing.mts").RulingsPorts["readRulings"]} readRulings
  * @property {import("./rulings-filing.mts").RulingsPorts["fileRuleReview"]} fileRuleReview
+ * @property {import("./rulings-filing.mts").RulingsPorts["writeRulingsSet"]} writeRulingsSet
  * @property {() => string | null} readHomeRefusal
  */
 

@@ -618,7 +618,7 @@ describe("the rules that were already here", () => {
 		expect(ctx).not.toContain("Below is this command's index");
 	});
 
-	it("tells /code-review how to dispatch its two review axes", () => {
+	it("tells /code-review how to dispatch its review axes", () => {
 		expect(inject("/code-review")).toContain("code-reviewer");
 	});
 
@@ -660,9 +660,7 @@ describe("the reviewer-model pin (mantahostels#1009)", () => {
 		"is named nowhere in the %s brief",
 		(id) => {
 			const brief = readRuleText(id);
-			expect(brief).toContain(
-				"the same subagent type and model as the two axes",
-			);
+			expect(brief).toContain("the same subagent type and model as the axes");
 			expect(brief).not.toMatch(/model:|opus|sonnet|haiku|fable/i);
 		},
 	);
@@ -736,7 +734,7 @@ describe("the concision reader's agent-type pin (#6229, #7416)", () => {
 
 describe("the review dispatch sentence (#1618, #1697)", () => {
 	const runCount =
-		"two `Agent` tool calls, or three or four on an escalated or mission-critical change";
+		"one `Agent` call per review axis, plus one or two more on an escalated or mission-critical change";
 
 	it("reaches a typed /code-review whole, from the fragment", () => {
 		expect(readRuleText("review-dispatch-shape")).toContain(runCount);

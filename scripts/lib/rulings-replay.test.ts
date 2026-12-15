@@ -26,9 +26,14 @@ const NOTE = fs.readFileSync(
 );
 const GUIDE = "guides/morning-routine-and-step-1.html";
 
+const sets: string[] = [];
 const PORTS = {
 	readRulings: () => REGISTER,
 	fileRuleReview: () => ({ why: "not under replay" }),
+	writeRulingsSet: (text: string) => {
+		sets.push(text);
+		return "rulings-set.txt";
+	},
 };
 
 const file = (labels: string[], body: string, readDigest?: string) =>
@@ -63,7 +68,8 @@ describe("the seven-case replay (#7736)", () => {
 		const { first, second } = fileMap(
 			`## Destination\n\nEvery move links a form video that shows Luc's own prescribed form.\n\nPaths: ${GUIDE}\nRulings: none — keys checked: form-cue\n`,
 		);
-		expect(first.said).toContain("R1 (binding; keys: form-video");
+		expect(first.said).toContain("rulings-set.txt");
+		expect(sets.at(-1)).toContain('R1 (binding) — "');
 		expect(second.refusal).toContain("it leaves out R1");
 	});
 

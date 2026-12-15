@@ -35,7 +35,7 @@ const helperLines = (helper: string) => [
 	"Read the tree first and act through a pattern where the element offers one; click, type and key are the fallback. Take a screenshot only to check what the tree cannot show, and Read only the file it names.",
 	"Put `--done <n>` on the last call of each brief step n; the helper keeps the highest step whose call came back ok.",
 	"A reply with `refused` is final for that act: refused_helper and repeat_screen end the run with that stopReason; founder_active means wait about 10 s.",
-	"Run one helper call per Bash call, written out in full on one line, with no shell variables, `;`, `&&` or pipes. A Bash permission denial is not a helper refusal: rerun the call in that form.",
+	"Run one helper call per Bash call, written out in full on one line, with no shell variable, `;`, `&&` or pipe: the permission check refuses any other shape. Give text with line breaks through `--value-file`. A permission denial is not a helper refusal: rerun the call in that form.",
 ];
 
 const STANDING_LINES = [
