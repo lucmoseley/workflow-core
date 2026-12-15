@@ -6,7 +6,7 @@ const {
 	buildMainCheckoutLine,
 	buildWorktreeRoute,
 	MAIN_FOLLOWS,
-} = require("./lib/commit-home-text.js");
+} = require("./lib/main-checkout-text.mts");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 
@@ -16,7 +16,7 @@ function run(ctx) {
 	if (!home.refused) return { okLine: home.okLine };
 	const { top } = home;
 	ctx.fail("MAIN-CHECKOUT-COMMIT", `a commit in the main checkout ${top}`);
-	ctx.say(`This commit is in ${buildMainCheckoutLine(top)}.`);
+	ctx.say(`This commit is in ${buildMainCheckoutLine(top, "commits")}.`);
 	ctx.say(
 		`  ${MAIN_FOLLOWS}, and a local commit is one that fast-forward cannot keep.`,
 	);

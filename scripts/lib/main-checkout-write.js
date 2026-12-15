@@ -3,7 +3,7 @@ const {
 	buildMainCheckoutLine,
 	buildWorktreeRoute,
 	MAIN_FOLLOWS,
-} = require("./commit-home-text.js");
+} = require("./main-checkout-text.mts");
 const { readCutOver } = require("./cutover.js");
 const { existingDir } = require("./existing-dir.mts");
 const { denyText, fallbackDeny } = require("./guard-verdict.js");

@@ -28,7 +28,7 @@ const { commitSha } = require("./lib/commit-sha.js");
 const {
 	buildMainCheckoutLine,
 	buildWorktreeRoute,
-} = require("./lib/commit-home-text.js");
+} = require("./lib/main-checkout-text.mts");
 
 const SIDECAR = ".agents/vendored-skill-edits.json";
 const SKILLS_DIR = ".agents/skills";

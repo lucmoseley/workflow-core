@@ -1,12 +1,12 @@
 import { caught } from "./caught.js";
-import {
-	buildMainCheckoutLine,
-	buildWorktreeRoute,
-} from "./commit-home-text.js";
 import { readCommitOrBroken } from "./commit-sha.js";
 import { isCutOver } from "./cutover.js";
 import { gitDirs } from "./git.js";
 import { checkoutOfCommonDir } from "./main-checkout.js";
+import {
+	buildMainCheckoutLine,
+	buildWorktreeRoute,
+} from "./main-checkout-text.mts";
 import { brokenError } from "./outcome-error.js";
 
 type CommitHome =
@@ -50,5 +50,5 @@ export function readHomeRefusal(root: string): string | null {
 		return `refused, nothing written: whether ${root} takes commits could not be read (${caught(e).message}).`;
 	}
 	if (!home.refused) return null;
-	return `refused, nothing written: this is ${buildMainCheckoutLine(home.top)}. Run this command from ${buildWorktreeRoute()}.`;
+	return `refused, nothing written: this is ${buildMainCheckoutLine(home.top, "commits")}. Run this command from ${buildWorktreeRoute()}.`;
 }
