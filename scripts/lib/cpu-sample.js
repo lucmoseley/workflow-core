@@ -262,6 +262,7 @@ function holdForLoad({
 }
 
 module.exports = {
+	readLoad1,
 	loadPerCore,
 	sample,
 	delta,

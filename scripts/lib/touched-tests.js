@@ -29,6 +29,7 @@ const { readGateSeats } = require("./suite-queue.js");
 const idSeam = require("./session-id.js");
 const { EDGES_FILE, shortSha } = require("./test-pass-marker.js");
 const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
+const { readTouchedTimeBound } = require("./touched-time-bound.mts");
 
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
 /** @typedef {import("./own-selection.js").OwnSet} OwnSet */
@@ -195,16 +196,20 @@ function readSiblingTests(root, changed, isSibling) {
 // guess, #5878
 const TOUCHED_BOUND = 120;
 
-/** @typedef {{ from: number, out: string[], ownCount: number }} Bounded */
+/** @typedef {import("./touched-time-bound.mts").TimeBound} TimeBound */
+/** @typedef {{ from: number, out: string[], ownCount: number, limit: number, time: TimeBound|null }} Bounded */
 
 /**
  * @param {string[]} files
  * @param {{ own: Set<string>, selecting: Map<string, string[]>,
  *  siblings: Set<string> }} near
+ * @param {TimeBound|null} timeBound
  * @returns {{ files: string[], bounded: Bounded|null }}
  */
-function boundNearest(files, { own, selecting, siblings }) {
-	if (files.length <= TOUCHED_BOUND) return { files, bounded: null };
+function boundNearest(files, { own, selecting, siblings }, timeBound) {
+	const time = timeBound && timeBound.files < TOUCHED_BOUND ? timeBound : null;
+	const limit = time ? time.files : TOUCHED_BOUND;
+	if (files.length <= limit) return { files, bounded: null };
 	const inRun = new Set(files);
 	/** @type {Map<string, number>} */
 	const fewestReaders = new Map();
@@ -232,8 +237,8 @@ function boundNearest(files, { own, selecting, siblings }) {
 		);
 	const ownRanked = rank(files.filter((f) => own.has(f)));
 	const others = rank(files.filter((f) => !own.has(f)));
-	const room = Math.max(0, TOUCHED_BOUND - ownRanked.length);
-	const out = [...ownRanked.slice(TOUCHED_BOUND), ...others.slice(room)];
+	const room = Math.max(0, limit - ownRanked.length);
+	const out = [...ownRanked.slice(limit), ...others.slice(room)];
 	if (out.length === 0) return { files, bounded: null };
 	const left = new Set(out);
 	return {
@@ -242,6 +247,8 @@ function boundNearest(files, { own, selecting, siblings }) {
 			from: files.length,
 			out: out.sort(),
 			ownCount: ownRanked.length,
+			limit,
+			time,
 		},
 	};
 }
@@ -268,7 +275,8 @@ function lexicalTests(tree, changed, { isTest, edges }) {
  * @param {string[]} changed
  * @param {{ suite?: "vitest"|"pytest", execFn?: ExecFn,
  *  loadEdges?: () => Record<string, string[]>,
- *  renderEdges?: () => Record<string, string[]> }} [options]
+ *  renderEdges?: () => Record<string, string[]>,
+ *  timeBound?: () => TimeBound|null }} [options]
  * @returns {{ files: string[], uncollected: string[], leftOut: string[],
  *  cut: string[], leftBy: string[], bounded: Bounded|null,
  *  fallback: unknown }}
@@ -281,6 +289,7 @@ function resolveTouched(
 		execFn = execProgram,
 		loadEdges = () => readCommittedEdges(root),
 		renderEdges = () => liveEdges(root),
+		timeBound = () => readTouchedTimeBound(root, suite),
 	} = {},
 ) {
 	const { isTest, isSibling, collected } = ROUTES[suite];
@@ -307,6 +316,7 @@ function resolveTouched(
 				selecting: readersOf,
 				siblings: new Set([...siblings.values()].flat()),
 			},
+			timeBound(),
 		);
 		return {
 			files,
@@ -453,7 +463,14 @@ function readChanged(at, base, own, execFn) {
  *  Parameters<typeof resolveTouched>[2]} [options]*/
 function selectTouched(
 	at,
-	{ suite, loadEdges, renderEdges, from = "merge-base", ...options } = {},
+	{
+		suite,
+		loadEdges,
+		renderEdges,
+		timeBound,
+		from = "merge-base",
+		...options
+	} = {},
 ) {
 	const { base, changed, merge } = readTouchedPaths(at, {
 		...options,
@@ -465,6 +482,7 @@ function selectTouched(
 		...(suite ? { suite } : {}),
 		...(loadEdges ? { loadEdges } : {}),
 		...(renderEdges ? { renderEdges } : {}),
+		...(timeBound ? { timeBound } : {}),
 	});
 	return {
 		base,
@@ -548,13 +566,15 @@ function touchedBanner(
 		lines.push(
 			`LEFT TO THE LANDER — ${cut.length} test file(s) that only ${leftBy.join(", ")} would select. A file regenerated as a side effect of ordinary work selects its checker tests alone; the lander's full suite runs these (#4967).`,
 		);
-	if (bounded)
+	if (bounded) {
+		const over = `LEFT TO THE LANDER — this work selects ${bounded.from} test files, over ${boundClause(bounded)}`;
 		lines.push(
-			bounded.ownCount > TOUCHED_BOUND
-				? `LEFT TO THE LANDER — this work selects ${bounded.from} test files, over the touched run's bound of ${TOUCHED_BOUND}, and ${bounded.ownCount} of them are tests it edited, so only the ${files.length} of those nearest the change run and the lander's full suite runs the other ${bounded.out.length} (#5878, #5995):`
-				: `LEFT TO THE LANDER — this work selects ${bounded.from} test files, over the touched run's bound of ${TOUCHED_BOUND}; the ${files.length} nearest the change run, and the lander's full suite runs the other ${bounded.out.length} (#5878):`,
+			bounded.ownCount > bounded.limit
+				? `${over}, and ${bounded.ownCount} of them are tests it edited, so only the ${files.length} of those nearest the change run and the lander's full suite runs the other ${bounded.out.length} (#5878, #5995):`
+				: `${over}; the ${files.length} nearest the change run, and the lander's full suite runs the other ${bounded.out.length} (#5878):`,
 			...bounded.out.map((f) => `  ${f}`),
 		);
+	}
 	if (files.length === 0 && uncollected.length > 0)
 		lines.push(
 			`NO TOUCHED TESTS — every test file ${uncollectedWork} is one the runner does not collect, so nothing ran. The lander runs the full suite (#2952).`,
@@ -574,6 +594,13 @@ function touchedBanner(
 		);
 	if (coda) lines.push(coda);
 	return `${lines.join("\n")}\n`;
+}
+
+/** @param {Bounded} bounded */
+function boundClause({ limit, time }) {
+	if (!time) return `the touched run's bound of ${TOUCHED_BOUND}`;
+	const { secondsPerFile, samples, load1, cores, budgetS, ceilingS } = time;
+	return `the ${limit} a touched run fits in ${Math.round(budgetS)} s, ${Math.round((100 * budgetS) / ceilingS)}% of the ${Math.round(ceilingS)} s suite ceiling, at ${secondsPerFile.toFixed(1)} s a file: the p90 of ${samples} recent touched runs' time a file, scaled to load1 ${load1.toFixed(1)} on ${cores} cores (#7864)`;
 }
 
 /** @param {string[][]} lists */
