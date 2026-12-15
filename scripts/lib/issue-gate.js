@@ -967,15 +967,14 @@ const daysIn = (text, m) =>
 
 /**
  * @param {string} line
- * @param {boolean} waived
+ * @param {{line: string, date: string|null}|null} waiver
  * @returns {{written: string, key: string}[]}
  */
-function gateDaysOf(line, waived) {
+function gateDayOf(line, waiver) {
 	const on = gateOnOf(line);
-	const until = waived ? gateOf(line, 0) : null;
-	let day;
-	if (on && !on.malformed) day = on.runsBy;
-	else if (until && !until.malformed) day = until.iso;
+	const day =
+		(on && !on.malformed ? on.runsBy : undefined) ??
+		(waiver?.line === line.trim() ? waiver.date : null);
 	return day ? [{ written: day, key: day }] : [];
 }
 
@@ -984,10 +983,10 @@ function gateDaysOf(line, waived) {
  * @returns {{written: string, key: string, words: string}[]}
  */
 function windowsOf(text) {
-	const waived = waivedCheckLines(text).length > 0;
+	const waiver = waivedCheckLines(text).length > 0 ? waiverDateOf(text) : null;
 	return [
 		...parseLiveGateLines(text).flatMap((m) =>
-			[...durationsIn(text, m), ...gateDaysOf(m[0], waived)].map((d) => ({
+			[...durationsIn(text, m), ...gateDayOf(m[0], waiver)].map((d) => ({
 				...d,
 				words: m[0].trim(),
 			})),
@@ -1155,6 +1154,11 @@ function faultsAdded(faults, { body, before }) {
 		before: b,
 		facts,
 		untouched: untouchedBases(b, body),
+		days: new Set(
+			windowsOf(b)
+				.map((d) => d.key)
+				.filter((k) => WHOLE_ISO_DAY.test(k)),
+		),
 		owedWarrant: facts.writesWindow || !gateFacts(body).writesWindow,
 	};
 	return faults.filter((f) => !faultKind(f).held(f, prior)).map(bareFault);
@@ -1277,7 +1281,7 @@ const isLapseOwed = (f, at) =>
 
 /**
  * @typedef {{before: string, facts: ReturnType<typeof gateFacts>,
- *   untouched: Set<string>, owedWarrant: boolean}} PriorBody
+ *   untouched: Set<string>, days: Set<string>, owedWarrant: boolean}} PriorBody
  * @typedef {{marker: string, now: number}} WarnGate
  */
 /**
@@ -1316,7 +1320,9 @@ const FAULT_KINDS = {
 		}),
 	},
 	"unnamed-window": {
-		held: quotedBefore,
+		held: (f, prior) =>
+			quotedBefore(f, prior) &&
+			(!WHOLE_ISO_DAY.test(f.text) || prior.days.has(f.text)),
 		refusal: (quoted, many) =>
 			`${quoted}, ${many ? "windows" : "a window"} the \`**Gate basis:**\` line does not name`,
 		detail: () => "",
