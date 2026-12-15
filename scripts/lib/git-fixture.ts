@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeEach } from "vitest";
-import { SHARED_MERGE, UPSTREAM_KEY } from "./cutover.js";
 
 export type BuildFn = (dir: string) => void;
 
@@ -395,17 +394,20 @@ export function trioTemplate(options: TrioOptions = {}): BuildFn {
 	};
 }
 
+const CUT_OVER_KEY = "branch.main.merge";
+// https://git-scm.com/docs/git-config#_exit_status
+const GIT_CONFIG_KEY_ABSENT = 5;
+
 export function setCutOver(dir: string, cutOver: boolean): void {
 	if (!cutOver) {
-		git(dir, "config", UPSTREAM_KEY, SHARED_MERGE);
+		git(dir, "config", CUT_OVER_KEY, "refs/heads/landing");
 		return;
 	}
-	const r = spawnSync("git", ["config", "--unset", UPSTREAM_KEY], {
+	const r = spawnSync("git", ["config", "--unset", CUT_OVER_KEY], {
 		cwd: dir,
 		encoding: "utf8",
 	});
-	// git config --unset exits 5 when the key is already absent
-	if (r.status !== 0 && r.status !== 5)
+	if (r.status !== 0 && r.status !== GIT_CONFIG_KEY_ABSENT)
 		throw new Error(`setCutOver: git config --unset failed: ${r.stderr}`);
 }
 
