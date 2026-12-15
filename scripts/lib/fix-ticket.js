@@ -7,6 +7,7 @@ const {
 } = require("./drop-evidence.js");
 const { parseFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
+const { clipToSentence } = require("./clip-sentence.mts");
 const { FilingRefusedError } = require("./filing-refused.js");
 const { gh, ghApiSlurp, ghIssueListAll, parseErrLine } = require("./gh.js");
 const { objectsOrThrow } = require("./json-shape.mts");
@@ -35,6 +36,10 @@ const { requireKey } = require("./workflow-core-config.js");
 
 // guess, #5529
 const SUBJECT_MAX = 72;
+// guess, #7930
+const REFUSAL_LINE_MAX = 2000;
+// guess, #7930
+const REFUSAL_TEXT_MAX = 8000;
 
 const TRAILING_CITE = /\(#(\d+)\)$/;
 
@@ -106,9 +111,10 @@ function dropTicketIssue(d, held, subject) {
 		.join("\n");
 	return {
 		title: `${dropTicketPrefix(name)} dropped by the queue lander: ${cutSubject(subject)}`,
-		citer: `a commit on ${queued}`,
+		citer: commitCiter(queued),
 		uncited: `No commit on ${queued} cites a ticket of this repo.`,
-		reopenNote: `${CITED_REOPEN}${queued} at ${sha}, which cites it, was dropped and its owning session was not read as working.`,
+		reopenNote: `${reopenPrefix(queued)}${sha}, which cites it, was dropped and its owning session was not read as working.`,
+		reopenWhy: ` Why it was dropped: ${buildDropEvidence(d)}`,
 		unfiledNote: `The queue lander could not file the fix ticket for ${queued} at ${sha}, which cites this ticket`,
 		noun: "fix ticket",
 		body: `## What to build
@@ -228,18 +234,16 @@ function dropTicketFiler(deps) {
 		reopenDropTicket(ticket, d, left) {
 			deps.reopen(ticket, buildDropReopenComment(d, left));
 		},
-		closeCitedTickets(ticket, d, landed, { isClaimed, say }) {
+		closeCitedTickets(ticket, d, landed, ports) {
+			if (ticket === null) {
+				closeReopenedCited(deps, d, landed, ports);
+				return;
+			}
 			for (const n of deps.readOpenBlocked(ticket)) {
 				if (!deps.hasComment(n, CITED_REOPEN)) continue;
-				if (isClaimed(n)) {
-					say(`#${n} not closed again: a live session claims it`);
-					continue;
-				}
-				const others = deps.readOpenBlockers(n).filter((b) => b !== ticket);
-				if (others.length > 0) {
-					say(
-						`#${n} not closed again: ${others.map((b) => `#${b}`).join(", ")} still blocks it`,
-					);
+				const held = readCloseHold(deps, n, ticket, ports.isClaimed);
+				if (held !== null) {
+					ports.say(`#${n} not closed again: ${held}`);
 					continue;
 				}
 				const work =
@@ -250,13 +254,66 @@ function dropTicketFiler(deps) {
 					n,
 					`Closed again by the queue lander: its fix ticket #${ticket}, for \`${queueBranch(d.name)}\` dropped at ${d.sha}, is closed${work}.`,
 				);
-				say(`closed #${n} again, as its fix ticket #${ticket} is closed`);
+				ports.say(`closed #${n} again, as its fix ticket #${ticket} is closed`);
 			}
 		},
 	};
 }
 
+/**
+ * @param {Pick<DropFilerDeps, "readOpenBlockers">} deps
+ * @param {number} n
+ * @param {number|null} ticket
+ * @param {(n: number) => boolean} isClaimed
+ * @returns {string|null}
+ */
+function readCloseHold(deps, n, ticket, isClaimed) {
+	if (isClaimed(n)) return "a live session claims it";
+	const others = deps.readOpenBlockers(n).filter((b) => b !== ticket);
+	return others.length > 0
+		? `${others.map((b) => `#${b}`).join(", ")} still blocks it`
+		: null;
+}
+
+/**
+ * @param {DropFilerDeps} deps
+ * @param {Drop} d
+ * @param {import("./queue-lander.js").Carriage|null} landed
+ * @param {{isClaimed: (n: number) => boolean, say: (line: string) => void}} ports
+ */
+function closeReopenedCited(deps, d, landed, { isClaimed, say }) {
+	if (landed === null) return;
+	const queued = queueBranch(d.name);
+	const cited = owningTicket(
+		d.name,
+		readDropSubjects(deps, d),
+		commitCiter(queued),
+	);
+	if (cited === null) return;
+	const { n } = cited;
+	if (deps.stateOf(n) === "closed") return;
+	if (!deps.hasComment(n, reopenPrefix(queued))) return;
+	const held = readCloseHold(deps, n, null, isClaimed);
+	if (held !== null) {
+		say(`#${n} not closed again: ${held}`);
+		return;
+	}
+	deps.close(
+		n,
+		`Closed again by the queue lander: \`${queued}\`, dropped at ${d.sha}, which reopened it, has its work on \`main\` at ${landed.sha}, and no fix ticket was filed for it.`,
+	);
+	say(
+		`closed #${n} again, as the work of \`${queued}\` dropped at ${short(d.sha)} is on \`main\``,
+	);
+}
+
 const CITED_REOPEN = "Reopened by the queue lander: ";
+
+/** @param {string} queued */
+const reopenPrefix = (queued) => `${CITED_REOPEN}${queued} at `;
+
+/** @param {string} queued */
+const commitCiter = (queued) => `a commit on ${queued}`;
 
 /**
  * @param {DropFilerDeps} deps
@@ -289,6 +346,7 @@ function updateTicket(deps, open, d, body) {
  * @property {string} citer
  * @property {string} uncited
  * @property {string} reopenNote
+ * @property {string} reopenWhy
  * @property {string} unfiledNote
  * @property {string} noun
  * @property {(parent: number|null) => readonly number[]} checked
@@ -343,7 +401,7 @@ function fileTicket(deps, t) {
 					ran,
 				);
 	if (ran.status === 2)
-		throw new FilingRefusedError(`${notFiled}${ran.stderr.trim()}${untold}`);
+		throw new FilingRefusedError(`${notFiled}${readRefusalText(ran)}${untold}`);
 	throw new Error(`${notFiled}${readRefusalLine(ran)}${untold}`);
 }
 
@@ -356,10 +414,13 @@ const FILER_PREFIX = "file-issue: ";
 function readRefusalLine({ stderr }) {
 	const lines = stderr.split("\n");
 	const at = lines.findLastIndex((l) => l.startsWith(FILER_PREFIX));
-	if (at === -1) return parseMessageLine(stderr);
+	if (at === -1)
+		return clipToSentence(parseMessageLine(stderr), REFUSAL_LINE_MAX);
 	const after = lines.slice(at + 1).join("\n");
 	const thrown = parseMessageLine(after);
-	return thrown === parseFirstLine(after) ? (lines[at] ?? "").trim() : thrown;
+	const line =
+		thrown === parseFirstLine(after) ? (lines[at] ?? "").trim() : thrown;
+	return clipToSentence(line, REFUSAL_LINE_MAX);
 }
 
 /**
@@ -369,7 +430,12 @@ function readRefusalLine({ stderr }) {
 function readRefusalText({ stderr }) {
 	const lines = stderr.trim().split("\n");
 	const at = lines.findLastIndex((l) => l.startsWith(FILER_PREFIX));
-	return at === -1 ? stderr.trim() : lines.slice(at).join("\n");
+	const kept = at === -1 ? lines : lines.slice(at);
+	const verdict = clipToSentence(kept.at(-1) ?? "", REFUSAL_LINE_MAX);
+	const text = kept.join("\n");
+	return text.length <= REFUSAL_TEXT_MAX
+		? text
+		: `${clipToSentence(kept.slice(0, -1).join("\n"), REFUSAL_TEXT_MAX - verdict.length - 1)}\n${verdict}`;
 }
 
 /**
@@ -388,7 +454,7 @@ function tellUnfiled(deps, t, under, ran) {
 		const refusal = readRefusalText(ran).replaceAll("```", "'''");
 		deps.comment(
 			n,
-			`${t.unfiledNote}, so it stays reopened with none. ${under}:\n\n\`\`\`text\n${refusal}\n\`\`\`\n`,
+			`${t.unfiledNote}, so it stays reopened with none.${t.reopenWhy}\n\n${under}:\n\n\`\`\`text\n${refusal}\n\`\`\`\n`,
 		);
 		return "";
 	} catch (err) {
@@ -470,7 +536,7 @@ function fileUnderCited(t, file, deps) {
 
 /**
  * @param {Cite} cited
- * @param {Pick<Ticket, "reopenNote" | "unfiledNote">} t
+ * @param {Pick<Ticket, "reopenNote" | "reopenWhy" | "unfiledNote">} t
  * @param {Pick<FilerDeps, "stateOf" | "reopen" | "hasComment">} deps
  * @returns {CitedState}
  */
@@ -482,7 +548,7 @@ function underCited({ n, citer }, t, { stateOf, reopen, hasComment }) {
 					state: "aside",
 					why: `#${n}, which ${citer} cites, is closed, and an earlier run reopened it for this drop and could not file its fix ticket: not reopened again`,
 				};
-			reopen(n, t.reopenNote);
+			reopen(n, `${t.reopenNote}${t.reopenWhy}`);
 			return { state: "reopened" };
 		}
 		return { state: hasComment(n, t.reopenNote) ? "reopened" : "open" };
