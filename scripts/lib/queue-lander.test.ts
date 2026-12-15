@@ -96,7 +96,7 @@ const buildFreshDisk = () => ({
 	closed: [] as { ticket: number; main: string }[],
 	closedBy: [] as { ticket: number; ref: string; sha: string; how: string }[],
 	reopened: [] as { ticket: number; left: string }[],
-	citedClosed: [] as { ticket: number; main: string | null }[],
+	citedClosed: [] as { ticket: number | null; main: string | null }[],
 	titled: new Map<string, number>(),
 	landedAt: [] as { name: string; at: number }[],
 	baseRed: [] as string[],
@@ -469,7 +469,8 @@ async function land(remote: Remote, disk: Disk, o: Options = {}) {
 				const err = o.citedFault?.();
 				if (err) throw err;
 				disk.citedClosed.push({ ticket, main: landed?.sha ?? null });
-				if (!isClaimed(ticket + 1)) say(`closed #${ticket + 1} again`);
+				if (ticket !== null && !isClaimed(ticket + 1))
+					say(`closed #${ticket + 1} again`);
 			},
 			reopenDropTicket: (ticket, _d, left) => {
 				const err = o.reopenFault?.();
@@ -2306,6 +2307,27 @@ describe("a drop owed a decision (#4950)", () => {
 			expect(remote.dropped).toEqual(new Map([["dropped/a", "a1"]]));
 		},
 	);
+
+	it("closes again the ticket an unticketed drop reopened once main holds its work, keeping its dropped ref for the next run where that fails (#7930)", async () => {
+		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
+		const disk = buildFreshDisk();
+		disk.drops = [buildDropped("a1")];
+
+		const first = await land(remote, disk, {
+			onMain: ["a1"],
+			citedFault: () => new Error("gh: HTTP 403"),
+		});
+
+		expect(first.said).toEqual([
+			"fix ticket for dropped/a never filed, and the ticket the drop reopened not closed again: gh: HTTP 403; left for the next run",
+		]);
+		expect(remote.dropped.has("dropped/a")).toBe(true);
+
+		await land(remote, disk, { onMain: ["a1"] });
+
+		expect(disk.citedClosed).toEqual([{ ticket: null, main: "m0" }]);
+		expect(remote.dropped.size).toBe(0);
+	});
 
 	it("settles a drop whose sha main already holds: no ticket, its dropped ref deleted, a settle row", async () => {
 		const remote = buildRemoteOf("m0", {}, { "dropped/a": "a1" });
