@@ -737,8 +737,8 @@ function queueGit(
 	 * @returns {(set: GateSet) => void}
 	 */
 	function hookGates(dir) {
+		const { hook, executable } = readPreCommitHook(dir);
 		return (set) => {
-			const { hook, executable } = readPreCommitHook(dir);
 			if (!executable) {
 				writeFd(
 					2,

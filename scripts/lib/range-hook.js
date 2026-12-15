@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
-const { execGit } = require("./git.js");
+const { GIT_TIMEOUT_MS, execGit } = require("./git.js");
 
 /**
  * @param {string} dir
@@ -13,6 +13,7 @@ function readPreCommitHook(dir) {
 		execGit(["rev-parse", "--git-path", "hooks/pre-commit"], {
 			cwd: dir,
 			encoding: "utf8",
+			timeout: GIT_TIMEOUT_MS,
 		}).trim(),
 	);
 	try {
