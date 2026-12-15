@@ -130,6 +130,18 @@ describe("buildHookRow", () => {
 		});
 	});
 
+	it("calls a run its time budget stopped killed, never refused", () => {
+		const { row } = built(
+			{ exit: "124" },
+			spoolOf(["m", "dispatcher", "1000.30"]),
+		);
+
+		expect(row).toMatchObject({
+			outcome: "killed",
+			refusing_hook: "dispatcher",
+		});
+	});
+
 	it("takes no context from a spool the dispatcher never wrote to, and calls a merge in progress hand-merge", () => {
 		const spool = parseSpool("m\tbranch\t1000.10\n");
 		const { row } = buildHookRow(

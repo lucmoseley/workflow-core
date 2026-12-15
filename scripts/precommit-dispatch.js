@@ -73,9 +73,21 @@ async function main() {
  * @param {string | undefined} file
  * @returns {(line: string) => void}
  */
-const spoolOf = (file) => (line) => {
-	if (file) ignoreFailure(() => fs.appendFileSync(file, `${line}\n`));
-};
+function spoolOf(file) {
+	let failed = false;
+	return (line) => {
+		if (!file || failed) return;
+		try {
+			fs.appendFileSync(file, `${line}\n`);
+		} catch (e) {
+			failed = true;
+			writeFd(
+				2,
+				`precommit-dispatch: could not write the hook row's timings (${caught(e).code}).\n`,
+			);
+		}
+	};
+}
 
 /**
  * @param {string | undefined} record

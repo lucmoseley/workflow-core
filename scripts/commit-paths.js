@@ -21,7 +21,7 @@ const { numstatPaths } = require("./lib/patch-files.js");
 const { notInTree } = require("./lib/patch-in-tree.js");
 const { formatHeader, parseHeader } = require("./lib/hunk-header.js");
 const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
-const { caught, ignoreFailure } = require("./lib/caught.js");
+const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const {
 	commitKey,
@@ -36,7 +36,8 @@ const { durationClock } = require("./lib/clock.js");
 const { runInTree } = require("./lib/isolated-worktree.js");
 const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
 const { trimEndRun } = require("./lib/trim-run.mts");
-const { readText } = require("./lib/file-read.js");
+const { readJson, readText } = require("./lib/file-read.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { precommitStamp } = require("./lib/precommit-stamp.js");
 const { reviewTierStamp } = require("./lib/review-tier-stamp.js");
 const { readCommonFields } = require("./lib/commit-run-fields.mts");
@@ -71,7 +72,6 @@ delete process.env.WFC_STEP_MS;
 
 let preLockMs = 0;
 
-// #8054
 const commitRun = {
 	id: crypto.randomUUID(),
 	start: new Date(),
@@ -92,12 +92,15 @@ const commitRun = {
  * @returns {NodeJS.ProcessEnv}
  */
 function hookEnv() {
-	commitRun.dir ??= fs.mkdtempSync(path.join(os.tmpdir(), `${NAME}-run-`));
-	commitRun.fields ??= readCommonFields(process.cwd());
+	commitRun.dir ??= orFallback(
+		() => fs.mkdtempSync(path.join(os.tmpdir(), `${NAME}-run-`)),
+		null,
+	);
+	commitRun.fields ??= orFallback(() => readCommonFields(process.cwd()), null);
 	return {
 		WFC_HOOK_ROUTE: NAME,
 		WFC_HOOK_RUN_ID: commitRun.id,
-		...traceTo(commitRun.dir).env,
+		...(commitRun.dir === null ? {} : traceTo(commitRun.dir).env),
 	};
 }
 
@@ -1472,7 +1475,8 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 		`${NAME}: running the pre-commit hook's gates but its slow ones, before ${slowLabel}.\n`,
 	);
 	const { WFC_HOOK_ROUTE, WFC_HOOK_RUN_ID } = hookEnv();
-	const row = path.join(/** @type {string} */ (commitRun.dir), "pre-lock.json");
+	const row =
+		commitRun.dir === null ? null : path.join(commitRun.dir, "pre-lock.json");
 	const r = spawnRaw("sh", ["-c", 'sh -e "$1" </dev/null 2>&1', "sh", gates], {
 		cwd: root,
 		env: {
@@ -1481,7 +1485,7 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 			WFC_GATE_RECORD: record,
 			WFC_HOOK_ROUTE,
 			WFC_HOOK_RUN_ID,
-			WFC_HOOK_ROW_INTO: row,
+			...(row === null ? {} : { WFC_HOOK_ROW_INTO: row }),
 		},
 		stdio: ["ignore", "pipe", "inherit"],
 		timeout: NO_TIMEOUT,
@@ -1503,17 +1507,20 @@ function preLockGates({ root, index, gates, record, env, slowLabel }) {
 }
 
 /**
- * @param {string} file
+ * @param {string | null} file
  * @returns {import("./lib/commit-runs.mts").HookRow | null}
  */
 function readPreLockRow(file) {
-	const read = readText(file);
-	if (read.state !== "read") return null;
-	try {
-		return JSON.parse(read.data);
-	} catch {
-		return null;
-	}
+	if (file === null) return null;
+	const read = readJson(file);
+	if (read.state === "unreadable")
+		err(`${NAME}: could not read the pre-lock hook row (${read.message}).\n`);
+	const row = read.state === "read" ? asObject(read.data) : null;
+	return row?.kind === "hook"
+		? /** @type {import("./lib/commit-runs.mts").HookRow} */ (
+				/** @type {unknown} */ (row)
+			)
+		: null;
 }
 
 /**
