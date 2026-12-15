@@ -1469,8 +1469,9 @@ describe("many guards' sourced closures at once (#7917)", () => {
 		"scripts/guard-c.js":
 			'require("./lib/shared.js");\nrequire("./lib/deep.js");\n',
 		"scripts/lib/shared.js": 'require("./deep.js");\n',
-		"scripts/lib/a-only.js": "",
+		"scripts/lib/a-only.js": 'require("./tail.js");\n',
 		"scripts/lib/deep.js": "",
+		"scripts/lib/tail.js": "",
 	};
 	const guards = [
 		"scripts/guard-a.js",
@@ -1491,6 +1492,7 @@ describe("many guards' sourced closures at once (#7917)", () => {
 				"scripts/lib/shared.js",
 				"scripts/lib/a-only.js",
 				"scripts/lib/deep.js",
+				"scripts/lib/tail.js",
 			),
 			libs("scripts/lib/b.sh"),
 			libs("scripts/lib/shared.js", "scripts/lib/deep.js"),
