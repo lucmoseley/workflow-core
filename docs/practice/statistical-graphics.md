@@ -29,8 +29,8 @@ Research: health-and-fitness#920, its 2026-12-12 research comment (issuecomment-
 
 ## Intervals
 
-- ggdist `stat_halfeye` (`median_qi`, the interval as a bar under the density), bayesplot `MCMC-intervals` (`point_est` "median") and ArviZ each show the median and a central interval from the draws, for how each behaves [standard or field body]. No named expert's reasoning for it was read, so as three adopters they set no default [unverified]. With masses at a bound or several modes an HDI can break into pieces, which a central interval cannot.
-- Interval levels differ by package: 50% + 90% (bayesplot), 66% + 95% (ggdist), 94% (ArviZ: "Friendly reminder of the arbitrary nature of commonly used values like 95%"), for how each behaves [standard or field body]. No source sets one level; state the level used once per figure.
+- ggdist `stat_halfeye` (`median_qi`, the interval as a bar under the density), and bayesplot `MCMC-intervals` (`point_est` "median") each show the median and a central interval from the draws, for how each behaves [standard or field body]. No named expert's reasoning for it was read, so as two adopters they set no default [unverified]. That an HDI can break into pieces with masses at a bound or several modes is the research's own reasoning [unverified].
+- Interval levels differ by package: 50% + 90% (bayesplot), 66% + 95% (ggdist), 94% (ArviZ: "Friendly reminder of the arbitrary nature of commonly used values like 95%"), for how each behaves [standard or field body]. No source sets one level; stating the level once per figure is the research's own advice and sets no default [unverified].
 
 ## Small multiples
 
@@ -58,6 +58,6 @@ Research: health-and-fitness#920, its 2026-12-12 research comment (issuecomment-
 
 ## Tools
 
-- bayesplot (R), ArviZ (Python) and ggdist (R) implement the checks, ECDF bands and interval displays above; their docs are the top tier for what each does [standard or field body], and the defaults to use them rest on Gabry et al. and Säilynoja et al. [named expert].
-- The installed `dataviz` skill carries a colour formula with a runnable palette validator, for light and dark themes; run role colours (Okabe-Ito accents, grey baseline) through it. The skill's description, for what it does [standard or field body]; WCAG 1.4.11 [standard or field body] and Okabe and Ito [named expert] set what a palette must meet; no source vouches for checking it by this validator, so using it sets no default [unverified].
+- bayesplot (R), ArviZ (Python) and ggdist (R) implement the checks, ECDF bands and interval displays above; their docs are the top tier for what each does [standard or field body], and Gabry et al. and Säilynoja et al. [named expert] vouch for the checks and ECDF bands that bayesplot and ArviZ draw; no source read vouches for ggdist itself, so using it sets no default [unverified].
+- The installed `dataviz` skill carries a colour formula with a runnable palette validator, for light and dark themes; role colours (Okabe-Ito accents, grey baseline) can be run through it. The skill's description, for what it does [standard or field body]; WCAG 1.4.11 [standard or field body] and Okabe and Ito [named expert] set what a palette must meet; no source vouches for checking it by this validator, so using it sets no default [unverified].
 - Unread: Tufte, *The Visual Display of Quantitative Information* (paywalled); NUREG-0700 (download refused); HFES 100 and ISO 9241-303 (paywalled); Gelman 2016, "Why I prefer 50% rather than 95% intervals", seen only through a search summary.
