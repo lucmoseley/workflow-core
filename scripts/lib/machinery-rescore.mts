@@ -7,6 +7,7 @@ import {
 	round,
 } from "./lapse-check.mts";
 import { malformedAnswerError } from "./outcome-error.js";
+import { type DueIssue, judgePeriodic } from "./periodic-due.mts";
 
 export const UNITS = "docs/data/machinery-units.json";
 export const RECORD = "docs/data/machinery-rescore.jsonl";
@@ -14,7 +15,6 @@ export const DUE_TITLE = "Machinery re-score due";
 
 // ruled, #7947 Q1
 export const QUARTER_DAYS = 91;
-const DAY_MS = 86_400_000;
 // measured, #7947: 44 min, the median fix of an escaped fault, standing for both I and L
 const ESCAPE_COST_S = 2640;
 // guess, #7947: the share of a cut unit's faults a later check still finds
@@ -451,32 +451,20 @@ export function newestLimits(record: RecordRow[]): Limits & { date: string } {
 	return row;
 }
 
-interface DueIssue {
-	number: number;
-	closedAt: string | null;
-	createdAt: string;
-}
-
-export function judgeDue(
+export const judgeDue = (
 	find: (state: "closed" | "open") => DueIssue | null,
 	seedDate: string,
 	nowMs: number,
-): { due: boolean; next: string; why: string } {
-	const open = find("open");
-	if (open) return { due: true, next: "now", why: `#${open.number} is open` };
-	const closed = find("closed");
-	const from = closed?.closedAt
-		? { at: closed.closedAt, what: `#${closed.number} closed` }
-		: { at: seedDate, what: `the seed row of ${RECORD}` };
-	const nextMs = Date.parse(from.at) + QUARTER_DAYS * DAY_MS;
-	const next = new Date(nextMs).toISOString().slice(0, 10);
-	const due = nowMs >= nextMs;
-	return {
-		due,
-		next,
-		why: `${due ? `${QUARTER_DAYS} days have passed` : `under ${QUARTER_DAYS} days`} since ${from.what} on ${from.at.slice(0, 10)}`,
-	};
-}
+) =>
+	judgePeriodic(
+		find,
+		{
+			title: DUE_TITLE,
+			days: QUARTER_DAYS,
+			neverFiled: { at: seedDate, what: `the seed row of ${RECORD}` },
+		},
+		nowMs,
+	);
 
 export function judgeRun(
 	input: {
