@@ -109,7 +109,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 **`scripts/report-heresy-sweep-due.js` files one `takes:implement` issue, *Heresy sweep due*, from session start in every repo**, 30 days after the last one's close, and refreshes it while it is open and due, finding it by title alone and never reconciling the label (#3464).
 
-**`scripts/report-machinery-rescore-due.mts` files one `takes:implement` issue, *Machinery re-score due*, from session start in workflow-core alone**, 91 days after the last one's close, or after the seed line of `docs/data/machinery-rescore.jsonl` where none has closed, and refreshes it while it is open, finding it by title alone and never reconciling the label (#8065).
+**`scripts/report-machinery-rescore-due.mts` files one `takes:implement` issue, *Machinery re-score due*, from session start in workflow-core alone**, 91 days after the last one's close, or after the seed line of `docs/data/machinery-rescore.jsonl` where none was ever filed, and refreshes it while it is open and due, finding it by title alone and never reconciling the label (#8065).
 
 **`scripts/report-duet-dispatch-due.mts` files one `takes:implement` issue, *Duet dispatch due*, from session start in workflow-core alone**, at most hourly, while the Duet credit map (#7869) holds no `**Duet run:**` line dated today in Pacific time, and refreshes it while it is open, finding it by title alone; it closes the open one once that record lands, and after 8 Jan 2027 files nothing and closes any still open (#8004).
 

@@ -16,14 +16,16 @@ const EX_TEMPFAIL = 75;
 const SUITE_NOT_RUN_EXIT = EX_TEMPFAIL;
 
 const VITEST_FAIL = /^\s*FAIL\s+(\S+)/;
-const PYTEST_FAIL = /^(?:FAILED|ERROR)\s+([^\s:]+)/;
+// `pytest` 9 prints a failing subtest as `SUBFAILED(<params>) <path>::<test>`
+const PYTEST_HEAD = String.raw`^(?:(?:FAILED|ERROR)\s+|SUBFAILED\b.*?\s(?=[^\s:]+\.py::))([^\s:]+)`;
+const PYTEST_FAIL = new RegExp(PYTEST_HEAD);
 const VITEST_TEST = /^\s*FAIL\s+(\S+)(\s+)/;
-const PYTEST_TEST = /^(?:FAILED|ERROR)\s+([^\s:]+)::/;
-const PYTEST_SUBFAIL = /^SUBFAILED.*?\s([^\s:]+)::/;
+const PYTEST_TEST = new RegExp(`${PYTEST_HEAD}::`);
 const PYTEST_SUMMARY =
-	/^=*\s*((?:\d+ [a-z]+(?: [a-z]+)?, )*\d+ [a-z]+(?: [a-z]+)?) in \d+(?:\.\d+)?s\b/;
+	/^=*\s*(\d+ [a-z ]+(?:, \d+ [a-z ]+)*) in \d+(?:\.\d+)?s\b/;
 const PYTEST_COUNTED = /^(\d+) (?:(?:subtests )?failed|errors?)$/;
 const VITEST_SUMMARY = /^\s*Test Files\s+(\d+) failed\b/;
+const PYTEST_SUMMARY_HEAD = /^=+ short test summary info =+$/;
 const VITEST_ARROW = /^>(\s+)/;
 const VITEST_END = /^[✓×❯⎯↓]/;
 const DIFF_LINE = /^[-+]\s/;
@@ -36,54 +38,82 @@ const SIGNATURE_HEX = 16;
 /** @param {string} out @returns {string[]} */
 const parsePlainLines = (out) => stripVTControlCharacters(out).split("\n");
 
-/** @param {string} out @returns {string[]} */
-function parseFailingFiles(out) {
-	/** @type {Set<string>} */
-	const files = new Set();
-	for (const line of parsePlainLines(out))
-		for (const re of [VITEST_FAIL, PYTEST_FAIL, PYTEST_SUBFAIL]) {
-			const m = line.match(re);
-			if (m) {
-				files.add(requiredGroup(m, 1, re));
-				break;
-			}
-		}
-	return [...files];
-}
-
 /** @param {string} line @returns {number} */
 function pytestCounted(line) {
-	const summary = PYTEST_SUMMARY.exec(line);
-	if (!summary) return 0;
-	let n = 0;
-	for (const part of requiredGroup(summary, 1, PYTEST_SUMMARY).split(", ")) {
-		const counted = PYTEST_COUNTED.exec(part);
-		if (counted) n += Number(requiredGroup(counted, 1, PYTEST_COUNTED));
-	}
-	return n;
+	const m = line.match(PYTEST_SUMMARY);
+	if (!m) return 0;
+	return requiredGroup(m, 1, PYTEST_SUMMARY)
+		.split(", ")
+		.reduce((n, part) => {
+			const counted = PYTEST_COUNTED.exec(part);
+			return counted
+				? n + Number(requiredGroup(counted, 1, PYTEST_COUNTED))
+				: n;
+		}, 0);
 }
 
 /** @param {string} line @returns {number} */
 function vitestCounted(line) {
-	const summary = VITEST_SUMMARY.exec(line);
-	return summary ? Number(requiredGroup(summary, 1, VITEST_SUMMARY)) : 0;
+	const m = line.match(VITEST_SUMMARY);
+	return m ? Number(requiredGroup(m, 1, VITEST_SUMMARY)) : 0;
 }
 
-/** @param {string} out @returns {number} */
-function uncountedFailures(out) {
-	const tally = { pytest: 0, pytestNamed: 0, vitest: 0, vitestNamed: 0 };
-	for (const line of parsePlainLines(out)) {
-		if (PYTEST_FAIL.test(line) || PYTEST_SUBFAIL.test(line))
-			tally.pytestNamed += 1;
-		else if (VITEST_FAIL.test(line)) tally.vitestNamed += 1;
-		tally.pytest += pytestCounted(line);
-		tally.vitest += vitestCounted(line);
-	}
-	return (
-		Math.max(0, tally.pytest - tally.pytestNamed) +
-		Math.max(0, tally.vitest - tally.vitestNamed)
-	);
+/**
+ * @param {readonly string[]} lines
+ * @returns {string[]}
+ */
+function pytestSummaryLines(lines) {
+	let inside = false;
+	const kept = lines.filter((l) => {
+		if (PYTEST_SUMMARY_HEAD.test(l)) inside = true;
+		else if (PYTEST_SUMMARY.test(l)) inside = false;
+		return inside;
+	});
+	return lines.some((l) => PYTEST_SUMMARY_HEAD.test(l)) ? kept : [...lines];
 }
+
+/**
+ * @param {string} out
+ * @returns {{files: string[], why: string | null}}
+ */
+function parseFailingRun(out) {
+	const lines = parsePlainLines(out);
+	/** @type {Set<string>} */
+	const files = new Set();
+	/** @type {Set<string>} */
+	let vitestRun = new Set();
+	const vitest = { named: 0, count: 0 };
+	for (const l of lines) {
+		const failed = l.match(VITEST_FAIL);
+		if (failed) {
+			const file = requiredGroup(failed, 1, VITEST_FAIL);
+			files.add(file);
+			vitestRun.add(file);
+		}
+		if (VITEST_SUMMARY.test(l)) {
+			vitest.named += vitestRun.size;
+			vitest.count += vitestCounted(l);
+			vitestRun = new Set();
+		}
+	}
+	vitest.named += vitestRun.size;
+	const pytestNames = pytestSummaryLines(lines).flatMap((l) => {
+		const m = l.match(PYTEST_FAIL);
+		return m ? [requiredGroup(m, 1, PYTEST_FAIL)] : [];
+	});
+	for (const f of pytestNames) files.add(f);
+	const pytestNamed = pytestNames.length;
+	const pytestCount = lines.reduce((n, l) => n + pytestCounted(l), 0);
+	let why = null;
+	if (pytestNamed < pytestCount)
+		why = `reporting ${pytestCount} failures but naming ${pytestNamed}`;
+	else if (vitest.named < vitest.count)
+		why = `reporting ${vitest.count} failed files but naming ${vitest.named}`;
+	return { files: why === null ? [...files] : [], why };
+}
+
+/** @param {string} out @returns {string[]} */
+const parseFailingFiles = (out) => parseFailingRun(out).files;
 
 const TEMP_TAIL =
 	/(?<=[A-Za-z0-9][-_])(?:(?=[A-Za-z0-9]{0,5}[A-Z0-9])[A-Za-z0-9]{6}|(?=[a-z0-9_]{0,7}[0-9_])[a-z0-9_]{8})\b|\btmp[a-z0-9_]{8}\b/g;
@@ -166,10 +196,9 @@ function parseVitestTest(line) {
 
 /** @param {string} line @returns {FailingTest | null} */
 function parsePytestTest(line) {
-	const re = PYTEST_TEST.test(line) ? PYTEST_TEST : PYTEST_SUBFAIL;
-	const head = re.exec(line);
+	const head = PYTEST_TEST.exec(line);
 	if (!head) return null;
-	const file = requiredGroup(head, 1, re);
+	const file = requiredGroup(head, 1, PYTEST_TEST);
 	const rest = line.slice(head[0].length);
 	const end = rest.trimEnd().length;
 	const split = messageSplit(rest, end);
@@ -268,10 +297,10 @@ module.exports = {
 	CLEARED,
 	noVerdictWhy,
 	parseFailingFiles,
+	parseFailingRun,
 	parseFailingTests,
 	parsePlainLines,
 	runPastLoadHold,
 	STILL_FAILING,
 	SUITE_NOT_RUN_EXIT,
-	uncountedFailures,
 };

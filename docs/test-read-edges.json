@@ -287,6 +287,7 @@
 			"scripts/count-guard-fires.test.ts",
 			"scripts/generate-plugin-hooks.test.ts",
 			"scripts/guard-dispatch.test.ts",
+			"scripts/guard-plugin-gap.test.ts",
 			"scripts/hook-code-root.test.ts",
 			"scripts/hook-entry-pin.test.ts",
 			"scripts/hook-registrations.test.ts",

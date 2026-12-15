@@ -1,9 +1,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { orFallback } = require("./caught.js");
 const { parseTag } = require("./compare-versions.js");
 const { configDir: defaultConfigDir } = require("./config-dir.js");
 const { dataOrNull, readJson } = require("./file-read.js");
-const { gitOrNull } = require("./git.js");
+const { gitOrNull, HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { asObject, isOptionalString } = require("./json-shape.mts");
 
 /**
@@ -194,6 +195,8 @@ function readRunningPlugin(installPath) {
 	return typeof doc?.version === "string" ? { version: doc.version } : null;
 }
 
+const SETTINGS_REL = ".claude/settings.json";
+
 /**
  * @param {string} root
  * @param {string|null} pluginName
@@ -209,10 +212,7 @@ function readPin(root, pluginName) {
 		marketplace,
 		ref: pinRef,
 		source: pinSource,
-	} = findPin(
-		dataOrNull(readJson(path.join(root, ".claude", "settings.json"))),
-		pluginName,
-	);
+	} = findPin(dataOrNull(readJson(path.join(root, SETTINGS_REL))), pluginName);
 	const directorySourced = pinSource?.source === "directory";
 	/** @type {"tag" | "unfixed" | null} */
 	let pinRefKind = null;
@@ -226,6 +226,35 @@ function readPin(root, pluginName) {
 				}
 			: null;
 	return { marketplace, pinRefKind, directorySourced, pin };
+}
+
+/**
+ * @param {string} root
+ * @param {string|null} pluginName
+ * @param {string} currentRef
+ * @returns {string|null}
+ */
+function readPreviousPinRef(root, pluginName, currentRef) {
+	const opts = { cwd: root, timeout: HOOK_GIT_TIMEOUT_MS };
+	const log = gitOrNull(
+		["log", "--format=%H", '-G"ref"', "--", SETTINGS_REL],
+		opts,
+	);
+	let reachedCurrent = false;
+	// jsonl-read-exempt: #8075
+	for (const sha of log?.split("\n").filter(Boolean) ?? []) {
+		const text = gitOrNull(["show", `${sha}:${SETTINGS_REL}`], opts);
+		if (text === null) return null;
+		const settings = orFallback(() => JSON.parse(text), undefined);
+		if (settings === undefined) continue;
+		const { ref } = findPin(settings, pluginName);
+		if (ref === currentRef) {
+			reachedCurrent = true;
+			continue;
+		}
+		return reachedCurrent && isTagRef(ref) ? ref : null;
+	}
+	return null;
 }
 
 /**
@@ -348,6 +377,7 @@ module.exports = {
 	shipsPlugin,
 	findPin,
 	readPin,
+	readPreviousPinRef,
 	resolveMarketplace,
 	findInstallRecord,
 	releaseSha,

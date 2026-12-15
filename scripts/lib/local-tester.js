@@ -20,10 +20,9 @@ const { writeFd } = require("./write-fd.js");
 const { CEILING_LINE } = require("./suite-ceiling.js");
 const {
 	noVerdictWhy,
-	parseFailingFiles,
+	parseFailingRun,
 	parseFailingTests,
 	parsePlainLines,
-	uncountedFailures,
 } = require("./suite-output.js");
 const {
 	chargeMb: launchChargeMb,
@@ -407,16 +406,18 @@ async function runEach(groups, checkout, { admit, treePss, tally, beat }) {
  * @param {string} command
  * @param {{ code: number | null, out: string }} r
  * @param {string} root
+ * @param {string | null} shortWhy
  */
-function voidProofOnNamelessRed(command, r, root) {
+function voidProofOnNamelessRed(command, r, root, shortWhy) {
 	const ceiling = parseCeilingKillReason(r.out);
 	if (ceiling !== null) return `${command} exited ${r.code} ${ceiling}`;
+	const namingWhy = shortWhy ?? "naming no failing file in the tree";
 	if (voidProof(`${command} exited ${r.code}`, path.join(root, MARKERS_REL)))
 		writeFd(
 			2,
-			`local-tester: ${command} went red naming no failing file in the tree, so its verdict proof is marked failed and commits run the suite again.\n`,
+			`local-tester: ${command} went red ${namingWhy}, so its verdict proof is marked failed and commits run the suite again.\n`,
 		);
-	return `${command} exited ${r.code} naming no failing file in the tree`;
+	return `${command} exited ${r.code} ${namingWhy}`;
 }
 
 /**
@@ -442,36 +443,18 @@ async function runInSlot(
 		if (r.code === null)
 			return `${command} was killed by ${r.signal ?? "an unknown signal"}`;
 		if (r.code === 0) continue;
-		const red = readRed(command, { code: r.code, out: r.out }, dir, root);
-		if (typeof red === "string") return red;
-		for (const f of red.files) failing.add(f);
-		failures.push(...red.failures);
+		const noVerdict = noVerdictWhy(r.code);
+		if (noVerdict !== null) return `${command} ${noVerdict}`;
+		const parsed = parseFailingRun(r.out);
+		const files = parsed.files.filter((f) => fs.existsSync(path.join(dir, f)));
+		if (files.length === 0)
+			return voidProofOnNamelessRed(command, r, root, parsed.why);
+		for (const f of files) failing.add(f);
+		failures.push(
+			...parseFailingTests(r.out).filter((t) => files.includes(t.file)),
+		);
 	}
 	return null;
-}
-
-/**
- * @param {string} command
- * @param {{code: number, out: string}} r
- * @param {string} dir
- * @param {string} root
- * @returns {string | {files: string[],
- *   failures: import("./queue-lander.js").Failure[]}}
- */
-function readRed(command, r, dir, root) {
-	const noVerdict = noVerdictWhy(r.code);
-	if (noVerdict !== null) return `${command} ${noVerdict}`;
-	const files = parseFailingFiles(r.out).filter((f) =>
-		fs.existsSync(path.join(dir, f)),
-	);
-	if (files.length === 0) return voidProofOnNamelessRed(command, r, root);
-	const uncounted = uncountedFailures(r.out);
-	if (uncounted > 0)
-		return `${command} exited ${r.code} counting ${uncounted} failure${uncounted === 1 ? "" : "s"} it named no file for`;
-	return {
-		files,
-		failures: parseFailingTests(r.out).filter((t) => files.includes(t.file)),
-	};
 }
 
 /**
