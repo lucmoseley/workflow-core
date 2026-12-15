@@ -19,7 +19,10 @@ const fixture = defineTemplate((root) => {
 	git(root, "init", "-q", "--bare", at);
 	git(path.join(root, "seed"), "push", "-q", at, "HEAD:refs/heads/main");
 	git(root, "clone", "-q", "-b", "main", at, path.join(root, "work"));
-	git(path.join(root, "work"), "config", "core.hooksPath", hooks);
+	const w = path.join(root, "work");
+	git(w, "config", "core.hooksPath", hooks);
+	git(w, "config", "user.email", "test@example.com");
+	git(w, "config", "user.name", "test");
 });
 
 let dir: string;
