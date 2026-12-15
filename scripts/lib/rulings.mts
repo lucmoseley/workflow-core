@@ -5,6 +5,7 @@ import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
 import {
+	dropDeclarationLines,
 	LINE_LABEL,
 	labelled,
 	listOf,
@@ -568,7 +569,7 @@ function parseArtefact(
 			touches: [...touched, ...parsePathsLine(text)],
 			keys: parseKeysLine(text),
 			checked: line?.none ?? [],
-			body: text,
+			body: dropDeclarationLines(text),
 		},
 	};
 }

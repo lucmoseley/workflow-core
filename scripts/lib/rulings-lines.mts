@@ -34,3 +34,11 @@ export const dropKeysLines = (body: string) =>
 		.split("\n")
 		.filter((l) => !KEYS_LABEL.test(l))
 		.join("\n");
+
+const DECLARATIONS = [KEYS_LABEL, PATHS_LABEL, LINE_LABEL("Rulings")];
+
+export const dropDeclarationLines = (body: string) =>
+	body
+		.split("\n")
+		.filter((l) => !DECLARATIONS.some((label) => label.test(l)))
+		.join("\n");
