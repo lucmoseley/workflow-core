@@ -16,6 +16,8 @@ const { readLinkedWorktrees } = require("./worktree-paths.js");
 const FETCH_TRIES = 3;
 // guess, #5529
 const POLL_MS = 1000;
+// measured 71.3 s worst loaded-machine fetch, guess ~1.7x headroom, #7861
+const SHARED_FETCH_TIMEOUT_MS = 120_000;
 
 class CheckoutError extends Error {}
 
@@ -48,12 +50,12 @@ function rootOf(cwd) {
 
 /**
  * @param {string} root
- * @param {number} [timeout]
+ * @param {typeof git} [run]
  */
-function fetchShared(root, timeout) {
+function fetchShared(root, run = git) {
 	for (let tries = 1; ; tries++)
 		try {
-			git(
+			run(
 				[
 					"fetch",
 					"--quiet",
@@ -63,7 +65,7 @@ function fetchShared(root, timeout) {
 					QUEUE_REFSPEC,
 				],
 				root,
-				timeout,
+				SHARED_FETCH_TIMEOUT_MS,
 			);
 			return;
 		} catch (err) {
