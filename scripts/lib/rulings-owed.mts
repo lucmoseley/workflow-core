@@ -16,7 +16,7 @@ const CAUSES = ["round", "reversal", "github", "delegated", "filing"] as const;
 type Cause = (typeof CAUSES)[number];
 
 export interface Debt {
-	// #8140: a cause a newer tree adds survives this tree's rewrite of the file
+	// #8140
 	cause: Cause | (string & {});
 	source: string;
 	questions: string[];
