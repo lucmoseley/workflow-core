@@ -9,6 +9,9 @@ here="${BASH_SOURCE[0]%/*}"
 fault=""
 loaded=""
 unrooted=""
+WRITER=write-self-plugin-marker.sh
+writer_ran_ms=""
+writer_limit_ms=""
 
 # #2461
 main_checkout() {
@@ -18,8 +21,31 @@ main_checkout() {
     [[ "$common" == */.git ]] && gr_physical "${common%/.git}"
 }
 
+# #7880
+read_writer_timeout() {
+  local transcript
+  transcript="$(jq -j '.transcript_path // ""' <<<"$input" 2>/dev/null)" &&
+    [[ -n "$transcript" && -r "$transcript" ]] || return 0
+  read -r writer_ran_ms writer_limit_ms < <(
+    grep -F "$WRITER" "$transcript" 2>/dev/null |
+      jq -Rr --arg writer "$WRITER" 'fromjson? | objects | .attachment | objects
+        | select(.type == "hook_cancelled" and .hookEvent == "SessionStart"
+            and ((.command | strings) // "" | contains($writer))
+            and (.durationMs | type) == "number" and (.timeoutMs | type) == "number")
+        | "\(.durationMs) \(.timeoutMs)"' 2>/dev/null | tail -n 1
+  )
+}
+
 refuse() {
   local main dir word setup quoter_fault=""
+  if [[ -n "$writer_ran_ms" ]]; then
+    cat >&2 <<EOF
+Refused: the wfc-self self-plugin loaded in this session, but its start hooks timed out: $WRITER was cancelled at $writer_ran_ms ms against its $writer_limit_ms ms limit, so the marker this canary reads was never written. The machine was most likely under load as the session started; the plugin's setup is not at fault.
+
+Restart the session: the marker is written only at session start. A child that scripts/claude-child.js launched cannot restart itself, so whoever launched it relaunches it.
+EOF
+    exit "$REFUSE_EXIT"
+  fi
   main="$(main_checkout 2>/dev/null)"
   main="${main:-<absolute path to the main checkout>}"
   dir="$main/self-plugin"
@@ -70,12 +96,17 @@ source "$here/lib/self-plugin-marker.sh" 2>/dev/null || {
   fault="lib/self-plugin-marker.sh did not load"
   exit
 }
+input=""
+IFS= read -r -d '' input
 marker=""
-spm_marker_path marker || {
+spm_marker_path marker <<<"$input" || {
   fault="$marker"
   exit
 }
-[[ -e "$marker" ]] || exit
+[[ -e "$marker" ]] || {
+  read_writer_timeout
+  exit
+}
 # #2626
 { body="$(<"$marker")"; } 2>/dev/null || {
   fault="$marker unreadable"
