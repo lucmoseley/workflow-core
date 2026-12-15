@@ -16,10 +16,9 @@ const {
 	writeUserUnits,
 } = require("./lib/systemd-user-units.js");
 const { writeFd } = require("./lib/write-fd.js");
-const { now } = require("./lib/clock.js");
 const { seedStamp } = require("./lib/none-reread-stamp.mts");
 
-/** @type {Record<string, {script: string, seed?: (date: string) => void}>} */
+/** @type {Record<string, {script: string, seed?: () => void}>} */
 const RUNS = {
 	"stale-ticket-run": { script: "stale-ticket-run.js" },
 	"none-reread": { script: "reread-none-rulings.mts", seed: seedStamp },
@@ -80,7 +79,7 @@ function install(unit, run) {
 	const errors = [...enables, enabled].flatMap((r) => r.error ?? []);
 	for (const error of errors) writeFd(2, `${error}\n`);
 	if (errors.length > 0 || enabled.out !== "enabled") return 1;
-	run.seed?.(new Date(now()).toISOString());
+	run.seed?.();
 	return 0;
 }
 
