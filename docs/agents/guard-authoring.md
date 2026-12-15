@@ -104,9 +104,11 @@ bodies are 70–670 lines of bespoke judgement.
    as one outside git's index has no digest (#4517):
    `git add -N scripts/guard-<name>.sh`, then
    `node scripts/check-guard-registry.js --review scripts/guard-<name>.sh`.
-   A later commit that changes the guard, or a file its digest hashes, while
-   its entry is current, is told at post-commit to re-read and re-anchor it
-   (`--touched-by`, #2375, #6326). A merge
+   A later commit that changes the guard or its implicit-behaviours row while
+   its entry is current is told at post-commit to re-read and re-anchor it
+   (`--touched-by`, #2375, #6326); one that changes only a file its digest
+   hashes leaves the entry `LIBRARY-MOVED`, which the queue lander re-anchors
+   (#8136). A merge
    whose two sides changed different files of that digest carries the entry
    itself (#4514), and so does one where git merged a file both sides changed
    cleanly and the merge staged exactly git's result (#6784).

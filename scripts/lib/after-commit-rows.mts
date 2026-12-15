@@ -34,6 +34,7 @@ import { coreRoot } from "./script-path.js";
 import { fromEnv } from "./session-id.js";
 import { statusSignal } from "./signal-status.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
+import { SHADOW_LOG_FLAG } from "./touched-by.js";
 import type { SeedOutcome } from "./tsc-seed.mts";
 import { readCommandFor } from "./workflow-core-config.js";
 
@@ -217,8 +218,8 @@ const buildCheckerRow = (
 	},
 });
 
-function touchedByCommitted(script: string): AfterRow["run"] {
-	const row = touchedByRow(script);
+function touchedByCommitted(script: string, extra?: string[]): AfterRow["run"] {
+	const row = touchedByRow(script, extra);
 	return (io, programs) =>
 		row({ ...io, readTopLevel: io.committedTree }, programs);
 }
@@ -251,7 +252,7 @@ const AFTER_ROWS: AfterRow[] = [
 		script: `scripts/${PROGRAM_FILES.guardRegistry}`,
 		arm: { always: true },
 		policy: "warn",
-		run: touchedByCommitted(PROGRAM_FILES.guardRegistry),
+		run: touchedByCommitted(PROGRAM_FILES.guardRegistry, [SHADOW_LOG_FLAG]),
 	},
 	{
 		id: TYPECHECK_ROW,

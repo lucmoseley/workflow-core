@@ -13,11 +13,12 @@ import {
 	ANCHORS,
 	buildOwnClaimsEnv,
 	commitInto,
+	dropOwnDigests,
 	hooksWiring,
 	perCaseRoots,
 	readAnchors,
 	region,
-	reviewIn,
+	reviewIn as reviewTwoDigest,
 	run,
 	SELF_PLUGIN_HOOKS,
 } from "./lib/guard-registry-testkit.ts";
@@ -25,6 +26,12 @@ import { parseGateRefusal } from "./lib/lander-git.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const { mint } = perCaseRoots("guard-registry-carry-");
+
+const reviewIn = (...args: Parameters<typeof reviewTwoDigest>) => {
+	const out = reviewTwoDigest(...args);
+	dropOwnDigests(args[0]);
+	return out;
+};
 
 const GUARD = "scripts/guard-pair.sh";
 const REMEDY = Array.from({ length: 100 }, (_, i) => `remedy ${i}`);

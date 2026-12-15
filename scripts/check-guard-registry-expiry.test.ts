@@ -18,7 +18,7 @@ import {
 	SELF_PLUGIN_HOOKS,
 } from "./lib/guard-registry-testkit.ts";
 
-describe("--against HEAD refuses the commit that expires an anchor (#2617)", () => {
+describe("--against HEAD refuses the commit that expires an anchor (#2617); a one-digest row stands in for any library move (#8136)", () => {
 	const {
 		stagingRepo,
 		buildClaimsEnv,
@@ -29,7 +29,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		mint,
 	} = anchorExpiryKit();
 	it("refuses a library change that expires a guard's anchor, naming the path, its rule, the --review line and the pathspec", () => {
-		const { root, stage } = stagingRepo();
+		const { root, stage } = stagingRepo({ oneDigest: true });
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
 		const r = gate(root);
 		expect(r.code).toBe(1);
@@ -70,7 +70,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	});
 
 	it("stands down a path a live neighbour holds dirty, and says whose", () => {
-		const { root, stage } = stagingRepo();
+		const { root, stage } = stagingRepo({ oneDigest: true });
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
 		fs.writeFileSync(
 			path.join(root, "scripts", "guard-branch.sh"),
@@ -83,7 +83,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	});
 
 	it("stands down a row whose LIBRARY a live neighbour holds dirty, not only its guard", () => {
-		const { root, stage } = stagingRepo();
+		const { root, stage } = stagingRepo({ oneDigest: true });
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
 		fs.writeFileSync(
 			path.join(root, "scripts", "lib", "deny.sh"),
@@ -118,7 +118,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	});
 
 	it('says so where the staged read behind the "(through …)" notes fails, and still refuses (#2853)', () => {
-		const { root, stage } = stagingRepo();
+		const { root, stage } = stagingRepo({ oneDigest: true });
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
 		const failing = writeFaultyGit(
 			{ words: ["diff", "--cached", "--name-only", "-z", "HEAD"] },
@@ -137,7 +137,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	});
 
 	it("names the library a guard went stale through", () => {
-		const { root, stage } = stagingRepo();
+		const { root, stage } = stagingRepo({ oneDigest: true });
 		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
 		expect(gate(root).report).toContain(
 			"STALE-PROSE  scripts/guard-branch.sh (through scripts/lib/deny.sh)",
@@ -146,17 +146,17 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 
 	it("says so where the working tree differs from the staged bytes a re-anchor must match", () => {
 		const { root, stage } = stagingRepo();
-		stage({ "scripts/lib/deny.sh": "deny() { exit 0; }\n" });
+		stage({ "scripts/guard-amend.sh": "#!/bin/sh\nexit 1\n" });
 		fs.writeFileSync(
-			path.join(root, "scripts", "lib", "deny.sh"),
-			"deny() { exit 4; }\n",
+			path.join(root, "scripts", "guard-amend.sh"),
+			"#!/bin/sh\nexit 4\n",
 		);
-		review(root, ["scripts/guard-branch.sh"]);
+		review(root, ["scripts/guard-amend.sh"]);
 		stage({}, [ANCHORS]);
 		const r = gate(root);
 		expect(r.code).toBe(1);
 		expect(r.report).toContain(
-			"scripts/lib/deny.sh in the working tree differs from the staged copy, and --review hashes the working tree",
+			"scripts/guard-amend.sh in the working tree differs from the staged copy, and --review hashes the working tree",
 		);
 	});
 
@@ -210,7 +210,7 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		expect(gate(root).code).toBe(0);
 	});
 
-	it("refuses a commit that adds a dispatcher core in the manifest alone, naming the dispatcher (#3124)", () => {
+	it("moves the dispatcher's row through a commit that adds a core in the manifest alone, refusing nothing (#3124, #8136)", () => {
 		const guard = DISPATCH_ENTRY;
 		const manifest = MANIFEST_REL;
 		const rows = (...cores: string[]) =>
@@ -241,10 +241,10 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		expect(gate(root).code).toBe(0);
 		fs.writeFileSync(path.join(root, manifest), rows("a", "b"));
 		execFileSync("git", ["add", "--", manifest], { cwd: root });
-		const r = gate(root);
-		expect(r.code).toBe(1);
-		expect(r.report).toContain(`STALE-PROSE  ${guard}`);
-		expect(r.report).toContain(`--review ${guard}`);
+		expect(gate(root).code).toBe(0);
+		expect(run(root).json.warnings.map((w) => [w.kind, w.guard])).toEqual([
+			["LIBRARY-MOVED", guard],
+		]);
 	});
 });
 
@@ -264,7 +264,7 @@ describe("--against HEAD reads HEAD under HEAD's own checker, so a digest-code c
 	};
 
 	it("refuses the change, naming the one row it expired and that it may be re-anchored unread", () => {
-		const { root, stage } = stagingRepo();
+		const { root, stage } = stagingRepo({ oneDigest: true });
 		stage(widen(root));
 		const r = gate(root);
 		expect(r.code).toBe(1);
@@ -279,7 +279,7 @@ describe("--against HEAD reads HEAD under HEAD's own checker, so a digest-code c
 	});
 
 	it("passes the same change with that row re-anchored", () => {
-		const { root, stage } = stagingRepo();
+		const { root, stage } = stagingRepo({ oneDigest: true });
 		stage(widen(root));
 		review(root, ["scripts/guard-branch.sh"]);
 		stage({}, [ANCHORS]);
