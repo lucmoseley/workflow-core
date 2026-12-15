@@ -89,13 +89,11 @@ const JSX_NAME = /[\w$.:-]/;
 
 /** @param {string} source @param {number} i */
 function commentEnd(source, i) {
-	if (source.charAt(i) !== "/") return -1;
-	const next = source.charAt(i + 1);
-	if (next === "/") {
+	if ((i === 0 && source.startsWith("#!")) || source.startsWith("//", i)) {
 		const end = source.indexOf("\n", i);
 		return end < 0 ? source.length : end;
 	}
-	if (next !== "*") return -1;
+	if (!source.startsWith("/*", i)) return -1;
 	const end = source.indexOf("*/", i + 2);
 	return end < 0 ? source.length : end + 2;
 }

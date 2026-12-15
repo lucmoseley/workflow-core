@@ -13,6 +13,9 @@ import {
 const inertText = (source: string) =>
 	scanJs(source).inert.map(([start, end]) => source.slice(start, end));
 
+const commentText = (source: string) =>
+	scanJs(source).comments.map(([start, end]) => source.slice(start, end));
+
 describe("stripComments", () => {
 	it("drops line and block comments and keeps a comment opener inside a string", () => {
 		expect(stripComments('a /* c */ "/* k */" // x\nb')).toBe(
@@ -96,6 +99,13 @@ describe("scanJs", () => {
 		expect(
 			scanJs(source).textSpans.map(([start, end]) => source.slice(start, end)),
 		).toEqual(["`t${", '"s"', "}u${", "`v`", "}`", "// z"]);
+	});
+
+	it("reads a leading #! line as a comment, and #! anywhere else as code (#7887)", () => {
+		const source = "#!node/x\nconst a = b /c/ 2;\n#!/e/";
+		expect(commentText(source)).toEqual(["#!node/x"]);
+		expect(inertText(source)).toEqual(["#!node/x", "/e/"]);
+		expect(commentText(` ${source}`)).toEqual([]);
 	});
 });
 
