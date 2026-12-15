@@ -2,7 +2,7 @@ import path from "node:path";
 import { paths } from "./arbiter-core.js";
 import type { CommonFields } from "./commit-runs.mts";
 import { readWorkingAt } from "./concurrency-tick.mts";
-import { readText } from "./file-read.js";
+import { readJson } from "./file-read.js";
 import { gitOrNull } from "./git.js";
 import { hostRoot, worktreeRoot } from "./host-root.js";
 import { asObject, stringOrNull } from "./json-shape.mts";
@@ -26,24 +26,17 @@ function ticketOf(worktree: string): number | null {
 const readSha = (rev: string, cwd: string): string | null =>
 	gitOrNull(["rev-parse", "-q", "--verify", rev], { cwd })?.trim() || null;
 
-function parsedOrNull(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return null;
-	}
-}
-
 function readPin(cwd: string, env: NodeJS.ProcessEnv): string | null {
 	if (isCoreRepo(env, cwd)) {
 		const sha = readSha("HEAD", cwd);
 		return sha === null ? "src" : `src@${sha}`;
 	}
-	const read = readText(
+	const read = readJson(
 		path.join(coreRoot(env), ".claude-plugin", "plugin.json"),
 	);
-	if (read.state !== "read") return null;
-	return stringOrNull(asObject(parsedOrNull(read.data))?.version);
+	return read.state === "read"
+		? stringOrNull(asObject(read.data)?.version)
+		: null;
 }
 
 export function readCommonFields(

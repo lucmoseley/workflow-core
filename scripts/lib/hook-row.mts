@@ -1,3 +1,4 @@
+import { TIMEOUT_EXIT } from "./budget-exit.mts";
 import type { HookContext } from "./commit-run-fields.mts";
 import type { HookRoute, HookRow } from "./commit-runs.mts";
 import { asObject } from "./json-shape.mts";
@@ -61,7 +62,8 @@ function verdictOf(
 			fault_count: rowFaults,
 		};
 	const open = marks.at(-1) ?? null;
-	const outcome = exit > SIGNALLED ? "killed" : "refused";
+	const outcome =
+		exit > SIGNALLED || exit === TIMEOUT_EXIT ? "killed" : "refused";
 	if (open === "dispatcher")
 		return {
 			outcome,

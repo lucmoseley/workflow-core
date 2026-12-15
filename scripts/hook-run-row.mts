@@ -37,6 +37,10 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		},
 	});
 	const read = a.spool ? readText(a.spool) : null;
+	if (read?.state === "unreadable")
+		process.stderr.write(
+			`hook-run-row: could not read the hook's timings (${read.message}).\n`,
+		);
 	const spool = parseSpool(read?.state === "read" ? read.data : "");
 	const args = { ...a, runId: a["run-id"] };
 	const clock = { now: Date.now(), uptime: readUptime() };

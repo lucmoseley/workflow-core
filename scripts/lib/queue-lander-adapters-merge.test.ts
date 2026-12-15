@@ -116,10 +116,15 @@ describe("merging a batch", () => {
 			{ name: "a", sha: commitWithoutCheckout("a", seed), pushedAt: 1 },
 			{ name: "b", sha: commitWithoutCheckout("b", seed), pushedAt: 2 },
 		];
-		const calls = stubHooks(["pre-commit"]);
+		const route = path.join(work, "..", "hook-route");
+		const calls = stubHooks(
+			["pre-commit"],
+			`echo "$WFC_HOOK_ROUTE" > '${route}'\n`,
+		);
 
 		queueGit(work, { ciRepeats: true }).mergeMembers(seed, members);
 		expect(calls().at(-1)).toBe("pre-commit --gates=batch");
+		expect(fs.readFileSync(route, "utf8")).toBe("lander\n");
 		queueGit(work, { suiteRepeats: true }).mergeMembers(seed, members);
 		expect(calls().at(-1)).toBe("pre-commit --gates=tested");
 		queueGit(work).mergeMembers(seed, members);
