@@ -647,7 +647,7 @@ Logs to `%LOCALAPPDATA%\wsl-interop-watchdog.log` only on detection; empty is he
 
 **The task "WSL Boot Start" boots the VM at every Windows start, before any sign-in** (#7487). It runs `wsl.exe --exec /bin/true` through S4U like "WSL Keep-Alive", whose time trigger reaches its first tick up to 2 minutes later. Registering it takes the installer's one UAC prompt; remove it with `schtasks.exe /Delete /TN "WSL Boot Start" /F`, elevated.
 
-**ARSO** (**Settings → Accounts → Sign-in options → "Use my sign-in info to automatically finish setting up after an update"**) stays on, with "only allow Windows Hello sign-in for Microsoft accounts" off, until a reboot nobody signs in to for 30 minutes shows "WSL Keep-Alive" running at least 10 times before the first sign-in (R8029-1, #8033). Its result is LSA/Operational event 320 (configured) or 322 (failed, with the reason), and that log is off by default (§7, #5042).
+**"Only allow Windows Hello sign-in for Microsoft accounts" is on, so ARSO is off** (R8033-1, #8033). "WSL Boot Start" and "WSL Keep-Alive" run before any sign-in, so a reboot nobody signs in to still brings WSL and the loop back. `DevicePasswordLessBuildVersion` under `HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device` reads 2 while it is on.
 
 ### Guard 3 — the dispatch launcher
 
