@@ -1,4 +1,5 @@
 import { hasLine } from "./marker-line.js";
+import { docCitation } from "./script-path.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 
 export const TITLE = "Duet dispatch due";
@@ -35,7 +36,7 @@ function buildDueBody(today: string): string {
 		"",
 		"## What to do",
 		"",
-		`Run the procedure in \`docs/agents/duet-dispatch.md\`. This issue closes once step 7 records the run on the Duet credit map (#${CREDIT_MAP}).`,
+		`Run the procedure in ${docCitation("agents/duet-dispatch.md")}. This issue closes once step 7 records the run on the Duet credit map (#${CREDIT_MAP}).`,
 		"",
 		buildStandaloneLine("the Duet credit's daily dispatch (#7891)."),
 	].join("\n");
