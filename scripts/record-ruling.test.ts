@@ -243,6 +243,10 @@ describe("writing an answered question (#7737)", () => {
 		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
 		expect(lastCommit()).toContain(".claude/rulings/register.jsonl");
 		expect([...paidAt(dir).keys()]).toEqual([url]);
+		const row = JSON.parse(
+			fs.readFileSync(path.join(dir, ".claude/rulings/paid.jsonl"), "utf8"),
+		);
+		expect(row.issue).toBe(12);
 	});
 
 	it("pays the owed question it records, leaving the others owed", () => {

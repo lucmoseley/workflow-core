@@ -477,12 +477,16 @@ function owedFor(flags: Flags, mustPay: boolean): OwedPayment | null {
 	return { sid, want, debt: owed.debt };
 }
 
-function ledgerPayment({ debt, want, sid }: OwedPayment, why: string) {
+function ledgerPayment(
+	{ debt, want, sid }: OwedPayment,
+	why: string,
+	issue: number,
+) {
 	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
-	if (ask) recordPaid({ source: askSource(ask), why, session: sid });
+	if (ask) recordPaid({ source: askSource(ask), why, session: sid, issue });
 	const whole =
 		debt.cause === "github" && questionsLeft(debt, want).length === 0;
-	if (whole) recordPaid({ source: debt.source, why, session: sid });
+	if (whole) recordPaid({ source: debt.source, why, session: sid, issue });
 	return ask !== undefined || whole;
 }
 
@@ -506,7 +510,7 @@ function runNone(flags: Flags, issue: number): number {
 		io.fail("--none says why the answer rules nothing. Nothing written.", 2);
 	const owed = owedFor(flags, true);
 	if (owed) {
-		if (ledgerPayment(owed, none)) commitPaid(issue);
+		if (ledgerPayment(owed, none, issue)) commitPaid(issue);
 		payDebt(owed.sid, owed.want);
 		io.out(`Paid: ${describeDebt(owed.debt)} — it rules nothing: ${none}\n`);
 	}
@@ -560,7 +564,7 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 		issue,
 		written,
 		what,
-		ledgered: owed !== null && ledgerPayment(owed, what),
+		ledgered: owed !== null && ledgerPayment(owed, what, issue),
 	});
 	followThrough({ flags, issue, root, written });
 	if (owed) {
