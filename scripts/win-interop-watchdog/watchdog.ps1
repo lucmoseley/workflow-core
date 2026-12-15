@@ -1,16 +1,3 @@
-# WSL interop-bridge watchdog.
-#
-# Detects the failure mode where WSL's Windows interop bridge (/init) wedges and
-# reg.exe calls launched from inside WSL never return. Symptom seen from Windows:
-# reg.exe processes whose parent is wsl.exe, alive far longer than the ~40ms a
-# real registry query takes, accumulating one per blocked `claude` launch.
-#
-# DETECT AND NOTIFY ONLY. This script never runs `wsl --shutdown`: a false
-# positive would kill live background sessions, which is worse than the fault.
-#
-# Installed by `scripts/install-interop-watchdog.sh` in the workflow-core repo.
-# Runs as a scheduled task at logon, repeating every 2 minutes. No maintenance.
-
 $ErrorActionPreference = 'Stop'
 
 $AgeThresholdSeconds  = 60      # a real reg.exe query takes ~0.04s
@@ -29,7 +16,7 @@ function Write-Log([string]$Message) {
             $keep = Get-Content $LogFile -Tail 500
             Set-Content -Path $LogFile -Value $keep -Encoding UTF8
         }
-    } catch { }
+    } catch { } # #7894
 }
 
 function Show-Toast([string]$Title, [string]$Body) {
@@ -60,7 +47,10 @@ function Test-Cooldown {
         $last = Get-Content $StampFile -Raw
         $lastTime = [datetime]::Parse($last.Trim(), [Globalization.CultureInfo]::InvariantCulture)
         return ((Get-Date) - $lastTime).TotalMinutes -ge $CooldownMinutes
-    } catch { return $true }
+    } catch {
+        Write-Log ("cooldown stamp unreadable, toasting: {0}" -f $_.Exception.Message)
+        return $true
+    }
 }
 
 # --- detection -------------------------------------------------------------

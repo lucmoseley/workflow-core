@@ -1,15 +1,6 @@
-# Compacts the WSL disk (#5044): shut WSL down, have diskpart drop the blocks
-# the guest has trimmed from ext4.vhdx, then boot WSL again.
-# It runs as the elevated task "WSL Disk Compaction", which has no trigger of
-# its own: `scripts/wsl-disk-compaction.js run`, on the WSL side, holds
-# launches, waits until no session is live, trims, then starts it, since
-# `wsl --shutdown` kills every session.
-# -Register registers that task. It must be run elevated, which
-# scripts/install-interop-watchdog.sh asks for. Where no
-# log exists yet, it writes the `registered` line the 30-day count starts from.
-# Every run appends one result line to %LOCALAPPDATA%\wsl-compact.log, which
-# check-wsl-disk.js reads: `ok` or `failed`, or from the WSL side `deferred`,
-# `trimfailed`, `watched` or `watchfailed`.
+# powershell.exe -File compact-disk.ps1 [-WslUser <user> -Repo <path>]   shuts WSL down, compacts ext4.vhdx, boots WSL, appends a wsl-compact.log line
+# powershell.exe -File compact-disk.ps1 -Register    (elevated) registers the "WSL Disk Compaction" task that runs it
+# powershell.exe -File compact-disk.ps1 -PrintArgs   prints the arguments that task is registered with
 param(
 	[string]$Distro = 'Ubuntu',
 	[string]$Vhdx = "$env:LOCALAPPDATA\wsl\Ubuntu\ext4.vhdx",

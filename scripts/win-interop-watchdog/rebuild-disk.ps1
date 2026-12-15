@@ -1,18 +1,8 @@
-# Rebuilds the WSL disk to drop its fragmented dead space (#5041): archive the
-# distro to C: with GNU tar and multi-threaded zstd, verify the archive reads
-# back whole, then unregister and re-import at the same path, into a virtual
-# disk capped at -CapGB (#5430): a dynamic VHDX never grows past its virtual
-# size, however fragmented ext4 gets. The old disk is
-# removed only after the archive has passed every check. A finished archive is
-# never deleted by this script: a failed check or import stops and keeps it.
-# Run from an administrator Windows PowerShell window, never from inside WSL,
-# which it shuts down: copy it to C:\wsl-rebuild\ and run
+# From an administrator Windows PowerShell window, never inside WSL, which it shuts down; every session is down for the run:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File C:\wsl-rebuild\rebuild-disk.ps1
-# Every Claude session is down for the run; the refill loop is paused while
-# the archive is made, so nothing writes to the disk being copied.
-# -Rehearsal archives -Source from -From into a throwaway -Distro, with no
-# loop pause, shutdown, watchdog toggle, Defender change, default change, boot
-# or prompt. It still sets defaultVhdSize in .wslconfig.
+#     archives the distro, reads the archive back, re-imports it capped at -CapGB GB; a finished archive is never deleted
+#   powershell -NoProfile -ExecutionPolicy Bypass -File C:\wsl-rebuild\rebuild-disk.ps1 -Rehearsal -Distro <throwaway> -From <distro> -Source <path>
+#     the same into the throwaway distro, with no pause, shutdown, toggle, default change, boot or prompt; it still sets defaultVhdSize
 param(
 	[string]$Distro = 'Ubuntu',
 	[string]$From = 'Ubuntu',
@@ -66,7 +56,8 @@ function SizeGB($p) { GB (Get-Item $p).Length }
 # an open file's.
 function LiveLength($p) {
 	try { $f = [IO.File]::Open($p, 'Open', 'Read', 'ReadWrite, Delete'); try { $f.Length } finally { $f.Close() } }
-	catch { 0 }
+	catch [IO.FileNotFoundException] { 0 }
+	catch { L "the archive's length would not read: $($_.Exception.Message)"; 0 }
 }
 # node comes from nvm, which a shell Windows starts never loads on its own.
 function Loop($flag) {
