@@ -66,6 +66,7 @@ const { hostRoot, worktreeRoot } = require("./host-root.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { buildCauseLine } = require("./cause-line.js");
 const { SHA_RE } = require("./git.js");
+const { citedLimitRefusal } = require("./cited-limits.mts");
 const {
 	checkRulingsFiling,
 	buildBodyWithNoneLine,
@@ -671,6 +672,8 @@ function checkBody(io, ports, { repo, labels, body, title, rulingsRead }) {
 	const selfReview = selfReviewRefusal(body);
 	if (selfReview)
 		return io.fail(`Nothing filed: the body carries ${selfReview}`, 2);
+	const cited = citedLimitRefusal(body, ports.readRulings);
+	if (cited) return io.fail(`Nothing filed: the body carries ${cited}`, 2);
 	const { refusal, advice } = ports.judge(body);
 	if (refusal) return io.fail(`Nothing filed: the body carries ${refusal}`, 2);
 	if (advice) io.raw(`${advice}\n\n`);

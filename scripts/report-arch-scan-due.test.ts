@@ -987,7 +987,7 @@ describe("the daily filing run", () => {
 			expect(code).toBe(0);
 			expect(stderr).toContain("FAILED OPEN: ");
 			expect(stderr).toContain(why);
-			expect(stderr).toContain("the next day's reading retries");
+			expect(stderr).toContain("the next reading, a day or more on, retries");
 			expect(readGuardErrorsLog(r.config)).toContain("report-arch-scan-due");
 			expect(readCreates(r)).toEqual([]);
 		},

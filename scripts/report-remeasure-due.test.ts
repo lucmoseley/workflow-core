@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit.ts";
-import { installGhStubServer } from "./lib/gh-stub.ts";
+import { installGhStubServer, readGhLog } from "./lib/gh-stub.ts";
 import { defineTemplate, initGitRepo } from "./lib/git-fixture.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
@@ -147,13 +147,10 @@ function fixture(opts: {
 		setCommits: (commits: Record<string, { sha: string; message: string }[]>) =>
 			writeData({ commits }),
 		calls: (): string[][] =>
-			fs.existsSync(argvLog)
-				? fs
-						.readFileSync(argvLog, "utf8")
-						.split("\n")
-						.filter(Boolean)
-						.map((l) => JSON.parse(l))
-				: [],
+			readGhLog(argvLog)
+				.split("\n")
+				.filter(Boolean)
+				.map((l) => JSON.parse(l)),
 	};
 }
 
