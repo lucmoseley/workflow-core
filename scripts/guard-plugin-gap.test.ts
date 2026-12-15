@@ -8,6 +8,7 @@ import { decline, setPendingConsent } from "./lib/adopter-consent.js";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import { errorLog } from "./lib/arbiter-core.js";
 import { gateRepoName, gateRunLogPath } from "./lib/gate-seat.js";
+import { defineKeyedTemplate } from "./lib/git-fixture.js";
 import { SPENT_MS } from "./lib/hook-deadline.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { adopterFixtures, writeJson } from "./lib/plugin-state-testkit.js";
@@ -302,6 +303,99 @@ describe("guard-plugin-gap.js leaves an install at its pin alone (#747)", () => 
 		expect(text).toContain("marketplace add <url>#v1.3.2 --scope project");
 		expect(text).toContain("claude plugin install workflow-core@wc");
 		expect(text).toContain("claude plugin update workflow-core@wc");
+	});
+});
+
+describe("guard-plugin-gap.js names the previous pin for a rollback (#7899)", () => {
+	const settingsAt = (ref: string, extra: object = {}) =>
+		JSON.stringify(
+			{
+				enabledPlugins: { "workflow-core@wc": true },
+				extraKnownMarketplaces: { wc: { source: { source: "url", ref } } },
+				...extra,
+			},
+			null,
+			2,
+		);
+	const stepText = (step: string, i: number) => {
+		const [ref, touch] = step.split("+");
+		if (ref === "gone") return null;
+		if (ref === "broken") return '{ "ref": ';
+		return settingsAt(ref, touch ? { env: { n: String(i) } } : {});
+	};
+	const history = defineKeyedTemplate(({ pins }: { pins: string }) => (dir) => {
+		const git = (...args: string[]) =>
+			execFileSync(
+				"git",
+				["-c", "user.email=a@a", "-c", "user.name=a", ...args],
+				{ cwd: dir, stdio: "ignore" },
+			);
+		git("init", "-q", "-b", "main");
+		const file = path.join(dir, ".claude", "settings.json");
+		for (const [i, step] of pins.split(" ").entries()) {
+			const text = stepText(step, i);
+			if (text === null) git("rm", "-q", ".claude/settings.json");
+			else {
+				fs.mkdirSync(path.dirname(file), { recursive: true });
+				fs.writeFileSync(file, text);
+				git("add", ".claude/settings.json");
+			}
+			git("commit", "-q", "-m", `step ${i}`);
+		}
+	});
+	const withHistory = (pins: string, pinRef = "v1.1.11") => {
+		const made = fixture({
+			pinRef,
+			installedVersion: "1.1.8",
+			supplyBranch: "main",
+		});
+		history.instantiate(made.root, { pins });
+		writeJson(
+			path.join(made.root, ".claude", "settings.json"),
+			JSON.parse(settingsAt(pinRef)),
+		);
+		return report(made);
+	};
+	const line = (ref: string) =>
+		`The previous pin was ${ref}: to roll back, revert the commit that moved the pin`;
+
+	it("names the pin before the commit that last moved it, past a commit that left the pin alone", () => {
+		expect(withHistory("v1.1.8 v1.1.11 v1.1.11+env")).toContain(line("v1.1.8"));
+	});
+
+	it("walks past a commit whose settings do not parse", () => {
+		expect(withHistory("v1.1.8 broken v1.1.11")).toContain(line("v1.1.8"));
+	});
+
+	it("walks past a commit that deleted the settings file", () => {
+		expect(withHistory("v1.1.8 gone v1.1.11")).toContain(line("v1.1.8"));
+	});
+
+	it("prints the materialise sequence for the previous pin, not the current one", () => {
+		const text = withHistory("v1.1.8 v1.1.11") ?? "";
+		const tail = text.slice(text.indexOf(line("v1.1.8")));
+		expect(tail).toContain(
+			"claude plugin marketplace add <url>#v1.1.8 --scope project",
+		);
+		expect(tail).toContain("claude plugin install workflow-core@");
+	});
+
+	it("names no previous pin where the last move was itself a rollback", () => {
+		const text = withHistory("v1.1.11 v1.1.12 v1.1.11");
+		expect(text).toContain("supply behind pin");
+		expect(text).not.toContain("previous pin");
+	});
+
+	it("names no previous pin where the pin was set only once", () => {
+		const text = withHistory("v1.1.11");
+		expect(text).toContain("supply behind pin");
+		expect(text).not.toContain("previous pin");
+	});
+
+	it("names no previous pin where the pin's move is not yet committed", () => {
+		const text = withHistory("v1.1.8 v1.1.11", "v1.1.12");
+		expect(text).toContain("supply behind pin");
+		expect(text).not.toContain("previous pin");
 	});
 });
 

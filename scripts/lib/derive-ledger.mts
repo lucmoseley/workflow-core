@@ -1,6 +1,6 @@
 import { isObject, isStrings } from "./json-shape.mts";
 
-export type ListSpec =
+type ListSpec =
 	| { prefix: string }
 	| { under: string }
 	| { specs: string[]; dir: string };

@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,6 +9,9 @@ import { defineTemplate } from "./git-fixture.ts";
 import { buildManifestText, render } from "./read-edges-render.js";
 import { gitIn, writeIn } from "./repo-tree-testkit.ts";
 import { buildManifest, readWorkingTree } from "./test-read-edges.js";
+
+// #7925
+const require = createRequire(import.meta.url);
 
 const HELPER = "scripts/reader-testkit.ts";
 const ONE = "scripts/one.test.ts";
@@ -69,6 +73,33 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		expect(second.derived).toEqual([]);
 		expect(second.text).toBe(first.text);
 		expect(said).toHaveLength(1);
+	});
+
+	it("notes each render's time and cache outcome for the run's ledger row (#7925)", () => {
+		const {
+			takePrep,
+		}: typeof import("./run-prep.mts") = require("./run-prep.mts");
+		const { render: renderNative }: typeof import("./read-edges-render.js") =
+			require("./read-edges-render.js");
+		const renderedNative = () =>
+			renderNative(dir, { say: (line) => said.push(line) });
+		takePrep();
+		renderedNative();
+		expect(takePrep()).toEqual({
+			renderS: expect.any(Number),
+			renders: 1,
+			deriveCache: "miss",
+			rowsDerived: 4,
+		});
+		renderedNative();
+		expect(takePrep()).toMatchObject({ deriveCache: "hit", rowsDerived: 0 });
+		writeIn(dir, HELPER, 'process.cwd(); read("docs/b.md");\n');
+		renderedNative();
+		expect(takePrep()).toMatchObject({
+			deriveCache: "partial",
+			rowsDerived: 2,
+		});
+		expect(takePrep()).toBeNull();
 	});
 
 	it("writes the manifest an uncached render writes, the helper's read attributed through the cache", () => {

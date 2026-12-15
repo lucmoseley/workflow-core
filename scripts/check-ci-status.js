@@ -28,6 +28,7 @@ const {
 } = require("./lib/gh");
 const { openTrackingIssue } = require("./lib/tracking-issue");
 const { scriptPath } = require("./lib/script-path");
+const { TITLE: SLOW_TEST_TITLE } = require("./lib/slow-test-ticket.mts");
 const VERDICT_JOB = "Suite passed";
 const FILE_TIMES_JOB = "Test file CI times";
 const SUITE_BUDGET_JOB = "Suite growth budget";
@@ -35,7 +36,7 @@ const SUITE_BUDGET_JOB = "Suite growth budget";
 const MEDIAN_JOB_ROUTES = new Map([
 	[
 		FILE_TIMES_JOB,
-		`each file over the limit is cut under its own profiled ticket (a sub-issue of #2729) — \`node ${scriptPath("check-file-ci-time.js")}\` names the files`,
+		`each file over the limit is a line on the one rolling ticket, "${SLOW_TEST_TITLE}", never a ticket of its own — \`node ${scriptPath("report-slow-test-files.mts")}\` files or refreshes it`,
 	],
 	[
 		SUITE_BUDGET_JOB,

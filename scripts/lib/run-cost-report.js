@@ -22,9 +22,10 @@ const { parseCsv } = require("./suite-timings.js");
 const { writeFd } = require("./write-fd.js");
 const { ignoreFailure } = require("./caught.js");
 const { parsePointerLine } = require("./pointer-line.js");
+const { TITLE: ROLLING_TITLE } = require("./slow-test-ticket.mts");
+const { FILE_BUDGET_MS } = require("./suite-ceiling.js");
 
-// guess, #1797
-const BUDGET_SECONDS = 10;
+const BUDGET_SECONDS = FILE_BUDGET_MS / 1000;
 
 // measured p90 spread 2.5x, #4283
 const GROWTH_BAND = 2.5;
@@ -55,19 +56,36 @@ const GB = 1024 ** 3;
 /**
  * @typedef {{ run: string, sha: string, seconds: Map<string, number>, notRun: Map<string, string[]|null> }} CiRecord
  * @typedef {Parameters<typeof latestTimings>[1]} TimingsSeams
- * @typedef {(file: string) => { tickets: { number: number, title: string }[] } | { failed: string }} TicketFinder
+ * @typedef {{ number: number, title: string }} OpenIssue
+ * @typedef {(file: string) => { tickets: OpenIssue[], rolling: OpenIssue|null } | { failed: string }} TicketFinder
  */
 
 /** @param {number} n */
 const fixed1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
 /**
- * @param {ReturnType<TicketFinder>} found
+ * @param {OpenIssue|null} rolling
+ * @param {boolean} swept
  */
-function ticketText(found) {
+function rollingText(rolling, swept) {
+	const at = rolling
+		? `#${rolling.number} (${rolling.title})`
+		: `the one rolling ticket, "${ROLLING_TITLE}"`;
+	if (!swept)
+		return `none of its own: no CI sweep times a pytest file, so comment a line naming it on ${at} — file no ticket for it`;
+	return rolling
+		? `none of its own: it belongs on ${at}, which the daily repo-checks run rewrites from CI times — file no ticket for it`
+		: `none of its own: the daily repo-checks run lists it on ${at} once its CI median is over budget — file no ticket for it`;
+}
+
+/**
+ * @param {ReturnType<TicketFinder>} found
+ * @param {boolean} swept
+ */
+function ticketText(found, swept) {
 	if ("failed" in found)
 		return `unknown: the open-ticket lookup failed (${found.failed})`;
-	if (found.tickets.length === 0) return "none: no open issue's title names it";
+	if (found.tickets.length === 0) return rollingText(found.rolling, swept);
 	return found.tickets.map((t) => `#${t.number} (${t.title})`).join(", ");
 }
 
@@ -99,9 +117,10 @@ const citesText = (cites) =>
 /**
  * @param {ReturnType<TicketFinder>} found
  * @param {string[]} cites
+ * @param {boolean} swept
  */
-function keptText(found, cites) {
-	const open = ticketText(found);
+function keptText(found, cites, swept) {
+	const open = ticketText(found, swept);
 	if ("tickets" in found && found.tickets.length > 0) return open;
 	return `${open}${citesText(cites)}`;
 }
@@ -181,7 +200,7 @@ function linesFor({
 				recorded === undefined
 					? `unjudged, ${record ? `${ciRun} holding no row for it` : "no CI record read"}`
 					: judgedAgainst({ recorded, unlike, ciRun });
-			return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), cites)}.`;
+			return `${took}, over the ${BUDGET_SECONDS} s budget — pre-existing at ${base}, ${judged}; its speed-up's open ticket: ${keptText(findTicket(file), cites, unit === "seconds")}.`;
 		},
 	);
 	const grownCount = timed.filter((t) => t.grown).length;
@@ -289,6 +308,7 @@ const openTicketFinder = (root) => {
 			tickets: open.rows
 				.filter((r) => named.test(r.title))
 				.sort((a, b) => a.number - b.number),
+			rolling: open.rows.find((r) => r.title === ROLLING_TITLE) ?? null,
 		};
 	};
 };
