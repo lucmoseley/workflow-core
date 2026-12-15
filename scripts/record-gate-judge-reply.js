@@ -16,7 +16,7 @@ const { configDir } = require("./lib/config-dir.js");
 const { buildPrompt } = require("./lib/gate-judge.js");
 const { parseJsonl } = require("./lib/jsonl.js");
 const { projectSlug } = require("./lib/project-slug.js");
-const { JUDGE_ARGS } = require("./lib/gate-judge-mode.js");
+const { GATE_JUDGE_FLAGS, JUDGE_ARGS } = require("./lib/gate-judge-mode.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
@@ -52,6 +52,7 @@ function recordResult() {
 			configDir(),
 			"--timeout-ms",
 			String(WAIT_MS),
+			...GATE_JUDGE_FLAGS,
 		],
 		{ input: buildPrompt(BODY), timeout: NO_TIMEOUT },
 	);

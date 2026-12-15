@@ -7,6 +7,7 @@ const { hostRoot } = require("./host-root.js");
 const { markersDir } = require("./marker-root.js");
 const {
 	BASIS_CLASSES,
+	GATE_JUDGE_FLAGS,
 	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,
 	WAIT_ON,
@@ -155,6 +156,7 @@ const launchJudge = (prompt, { boundMs, env }) =>
 			configDirFrom(env.CLAUDE_CONFIG_DIR),
 			"--timeout-ms",
 			String(boundMs),
+			...GATE_JUDGE_FLAGS,
 		],
 		{
 			input: prompt,

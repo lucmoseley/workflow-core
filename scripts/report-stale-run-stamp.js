@@ -40,7 +40,7 @@ function buildBody(fault) {
 		"",
 		"## What to do",
 		"",
-		`Read the timer's state with \`systemctl --user status stale-ticket-run.timer\` and its last run with \`journalctl --user -u stale-ticket-run.service\`. Where the timer is not installed, install it with \`${scriptCommand("install-stale-run-timer.js")}\`. Close this issue once a run is recorded.`,
+		`Read the timer's state with \`systemctl --user status stale-ticket-run.timer\` and its last run with \`journalctl --user -u stale-ticket-run.service\`. Where the timer is not installed, install it with \`${scriptCommand("install-run-timer.js")} stale-ticket-run\`. Close this issue once a run is recorded.`,
 		"",
 		buildStandaloneLine("the stale-ticket run's timer alarm (#5857)."),
 	].join("\n");

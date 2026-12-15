@@ -145,7 +145,7 @@ const describeDebts = (debts: readonly Debt[]) =>
 const paidFile = (root?: string) => path.join(root ?? worktreeRoot(), PAID_REL);
 
 export function recordPaid(
-	row: { source: string; why: string; session: string | null },
+	row: { source: string; why: string; session: string | null; issue: number },
 	root?: string,
 ) {
 	fs.mkdirSync(path.dirname(paidFile(root)), { recursive: true });
@@ -202,7 +202,7 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 
 const DASHES = /[\u2010-\u2015-]/g;
 
-const askOf = (b: Block) =>
+export const askOf = (b: Block) =>
 	digestOf(
 		(b.lines[0] ?? "").replace(DASHES, "-").replace(/\s+/g, "").toLowerCase(),
 	);
