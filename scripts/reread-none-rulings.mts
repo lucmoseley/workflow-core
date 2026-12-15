@@ -14,11 +14,10 @@ import { readJsonl } from "./lib/jsonl.js";
 import { machineMarkerPath } from "./lib/machine-marker.js";
 import { readAdopterCheckouts } from "./lib/refill-repos.js";
 import { ensureOriginLabel, readTracker } from "./lib/repo-tracker.js";
-import { parseRegister } from "./lib/rulings.mts";
+import { bindingInForce, parseRegister } from "./lib/rulings.mts";
 import { parsePaidRows } from "./lib/rulings-owed.mts";
 import { KEYS_REL, PAID_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 import {
-	bindingRulings,
 	type History,
 	type LogRow,
 	OUTCOMES,
@@ -142,16 +141,15 @@ function rereadRepo(
 		return { rows: [], fault: true };
 	}
 	const reg = parseRegister(read.register, read.keys);
-	if (reg.faults.length > 0) {
+	const malformed = reg.faults.length > 0;
+	if (malformed)
 		say(
 			2,
-			`${name}: its register on origin/main is malformed: ${reg.faults.join("; ")}`,
+			`${name}: its register on origin/main is malformed, so only its well-formed entries are checked: ${reg.faults.join("; ")}`,
 		);
-		return { rows: [], fault: true };
-	}
 	const { tracker } = readTracker(root);
 	const rows = rereadPaid(
-		{ name, tracker, binding: bindingRulings(reg) },
+		{ name, tracker, binding: bindingInForce(reg) },
 		parsePaidRows(read.paid),
 		history,
 		buildPorts(tracker, labelled),
@@ -163,7 +161,7 @@ function rereadRepo(
 			`${row.repo} ${row.source}: ${row.outcome}${row.outcome === "missed" ? ` → ${row.filed}` : ""}${row.outcome === "held" ? ` by ${row.entry}` : ""} — ${row.detail}`,
 		);
 	}
-	return { rows, fault: false };
+	return { rows, fault: malformed };
 }
 
 function main(): 0 | 1 {
