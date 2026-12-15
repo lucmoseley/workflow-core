@@ -29,6 +29,7 @@ const KEPT = new Set([
 	"scripts/measure-session-cost.js",
 	"scripts/measure-outcome-review.js",
 	"scripts/measure-ticket-mix.js",
+	"scripts/measure-lapse-check.mts",
 	"scripts/sample_session_memory.py",
 ]);
 /**
