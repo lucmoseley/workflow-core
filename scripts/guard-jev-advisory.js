@@ -155,7 +155,7 @@ const FIX_OR_FILE_NOTICE =
 	"found-in-passing and --severe reached|fails-open|red-main (a ticket) or " +
 	"--fingerprint-file/-check/-kind (a counted log sighting). A problem " +
 	"named only in a reply is lost, and so is one left to a ticket that has " +
-	"since closed. Where every problem the reply names is already fixed or on " +
+	"since closed. Where every problem the reply names is already fixed, logged or on " +
 	"an open issue, say which and end the turn: a model raised this, and it " +
 	"can be wrong.";
 
