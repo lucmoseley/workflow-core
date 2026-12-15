@@ -9148,9 +9148,7 @@ const isHeaderOpener = (word) => word !== undefined && HEADER_OPENERS.has(word);
 
 /** @param {string[]} segments @param {number} at */
 function isCommandBracket(segments, at) {
-	const before = textBefore(segments, at);
-	if (/[=]\s*$/.test(before)) return false;
-	return !(before.trim() === "" && segments[at - 2] === SCOPE_OPEN);
+	return !/[=]\s*$/.test(textBefore(segments, at));
 }
 
 /**

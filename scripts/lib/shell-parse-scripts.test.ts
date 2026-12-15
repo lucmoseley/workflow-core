@@ -242,6 +242,8 @@ describe("a script a shell reads from a group's stages (#7789)", () => {
 		["{ cat <<<'gh x' && echo b; } | bash", "gh x\nb"],
 		["{ cat <<IN; echo b; } | bash\ngh x\nIN", "gh x\nb"],
 		["{ true; :; cat <<<'gh x'; } | bash", "gh x"],
+		["( (cat <<<'gh x') ) | bash", "gh x"],
+		["((cat <<<'gh x') ) | bash", "gh x"],
 	])("reads the script bash takes from %j", (command, script) => {
 		expect(scriptTexts(command)).toContainEqual(script.split("\n"));
 	});
@@ -252,6 +254,17 @@ describe("a script a shell reads from a group's stages (#7789)", () => {
 		"{ date; cat <<<'gh x'; } | bash",
 		"{ /bin/true --help; cat <<<'gh x'; } | bash",
 	])("leaves %j unread, a stage's output unknown", (command) => {
+		expect(runWords(command)).not.toContain("gh x");
+	});
+});
+
+describe("arithmetic piped to a shell, read as no subshell (#7882)", () => {
+	it.each([
+		"((1 + 1)) | bash",
+		"(( x = $(cat <<<'gh x') )) | bash",
+		"((a[(1)] = 2)) | bash",
+	])("hands bash an empty script from %j", (command) => {
+		expect(scriptTexts(command).flat()).toEqual([]);
 		expect(runWords(command)).not.toContain("gh x");
 	});
 });
