@@ -232,7 +232,7 @@ const commitCount = () => git("rev-list", "--count", "HEAD");
 
 const leaveArtefacts = (dir = path.join(repo, ".claude", "tmp")) => {
 	fs.mkdirSync(dir, { recursive: true });
-	for (const axis of ["standards", "spec", "focus"])
+	for (const axis of ["standards", "spec", "reach", "focus"])
 		fs.writeFileSync(
 			path.join(dir, `review-${axis}${reviewSuffix(SID)}.md`),
 			"- none\n",

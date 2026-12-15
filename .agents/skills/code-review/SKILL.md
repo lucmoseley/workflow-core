@@ -6,6 +6,7 @@ Review of the diff between `HEAD` and a fixed point the user supplies, on these 
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
+- **Reach**: does the change break anything outside the diff that relies on what it touches: a caller or reader, an older worktree running the newest hook code, or another queued change to the same files (R8089-1)?
 - **Comments**: is each comment the diff adds a kind `docs/comment-kinds.md` permits? It runs only where a standards source from step 4 links that file and the diff adds a comment or doc comment.
 
 Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent (R8049-1).
@@ -79,6 +80,7 @@ literal value yourself, since a sub-agent's `Write`/`Edit` expands no
 environment variable:
 `Artefact: .claude/tmp/review-standards-<sid8>.md`,
 `Artefact: .claude/tmp/review-spec-<sid8>.md`,
+`Artefact: .claude/tmp/review-reach-<sid8>.md`,
 `Artefact: .claude/tmp/review-comments-<sid8>.md` and
 `Artefact: .claude/tmp/review-plain-<sid8>.md`, with `<sid8>` replaced by
 those first 8 characters — a bare, unsuffixed filename collides with a
@@ -102,6 +104,12 @@ path — a relative one resolves inside that worktree, out of the parent's sight
 - The output of `node scripts/rulings-review.mts <fixed point>`, given step 1's pinned tree `$t` as a second argument where it pinned one, pasted in full: the rulings-register entries the commits' `Rulings:` trailers name or must name.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong — where the diff changes code, run it on the inputs it handles, through its tests or a probe in its own language where it has none, and report here each input it gets wrong, or handles worse than the base did, with the command and its output; (d) any place the diff contradicts, narrows or carves an exception out of a listed rulings entry — under (a) where the entry is binding, whatever reason the diff gives, and where it is evidence unless a trailer records the departure with its effect and reason; (e) any skill, rule or doc line the diff adds that mandates a step a session pays for on every ticket, which no registration reveals to `scripts/check-machinery-assessment.mts`, where no ticket the commits cite carries a `## Machinery assessment` section for it. Quote the spec line or the entry for each finding. Under 400 words."
 
+**Reach sub-agent prompt** should include:
+
+- The diff command and commit list.
+- The output of `node scripts/review-reach.mts <fixed point>`, given step 1's pinned tree `$t` as a second argument where it pinned one, pasted in full: the other queued refs that change a file this diff changes.
+- The brief: "Read past the diff. For each function, export, flag, path, rule id or output line the diff changes, removes or renames, find every reader outside the diff (callers, importers, the scripts and hooks that run it or parse its output, tests, skills and docs that cite it) and report each one the change breaks. Then report: (a) anything hook or guard code in the diff names, such as a script, file, flag or config key, that a worktree whose tree predates the change lacks, since hooks run the newest snapshot in older worktrees; (b) for each queued ref pasted below, read its change with the command given and report where the two, both landed, break each other: two writers of one state, a rename one side still calls by its old name, a rule one side changes that the other relies on. For each finding give the reader's file and line, what breaks, and the command or probe that shows it. Report nothing that lies inside the diff alone. Under 400 words."
+
 **Comments sub-agent prompt**, where that axis runs, should include:
 
 - The diff command and commit list.
@@ -119,7 +127,7 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 
 ### 6. Aggregate
 
-Present the reports under `## Standards`, `## Spec` and, where they ran, `## Comments` and `## Plain` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the axes are deliberately separate (see _Why separate axes_).
+Present the reports under `## Standards`, `## Spec`, `## Reach` and, where they ran, `## Comments` and `## Plain` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the axes are deliberately separate (see _Why separate axes_).
 
 End with a one-line summary: total findings per axis and for the plain run, and the worst issue _within each_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
@@ -142,5 +150,6 @@ A change can pass one axis and fail another:
 
 - Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
 - Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
+- Code that does what the issue asked, to standard, but breaks a caller outside the diff or a queued change → **Standards and Spec pass, Reach fail.**
 
 Reporting them separately stops one axis from masking another.

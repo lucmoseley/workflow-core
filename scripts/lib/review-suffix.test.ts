@@ -186,7 +186,7 @@ describe("the review-axis session suffix (mantahostels#3458)", () => {
 		fs.mkdirSync(hooks);
 		initGitRepo(repo, hooks);
 		fs.mkdirSync(path.join(repo, ".claude", "tmp"), { recursive: true });
-		for (const axis of ["standards", "spec"])
+		for (const axis of ["standards", "spec", "reach"])
 			fs.writeFileSync(
 				path.join(repo, ".claude", "tmp", `review-${axis}${EXPECTED}.md`),
 				"- none\n",

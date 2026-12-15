@@ -22,7 +22,7 @@ const ours = (skill) =>
  */
 function prelude(ctx, standards) {
 	const suffix = ctx.session ? reviewSuffix(ctx.session) : "";
-	return `Rules for the code-review you are loading. This session's review subagent type: \`${ctx.reviewAgentType()}\`. Its two review-axis Artefact paths: \`.claude/tmp/review-standards${suffix}.md\` and \`.claude/tmp/review-spec${suffix}.md\`. Its standards base: \`${standards.baseShown}\`.${standards.glossaryLine}`;
+	return `Rules for the code-review you are loading. This session's review subagent type: \`${ctx.reviewAgentType()}\`. Its review-axis Artefact paths: \`.claude/tmp/review-standards${suffix}.md\`, \`.claude/tmp/review-spec${suffix}.md\` and \`.claude/tmp/review-reach${suffix}.md\`. Its standards base: \`${standards.baseShown}\`.${standards.glossaryLine}`;
 }
 
 /**

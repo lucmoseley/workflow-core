@@ -353,7 +353,7 @@
 					"id": "review-dispatch-shape",
 					"core": "guard-review-rules",
 					"kind": "inject",
-					"text": "the two session-suffixed paths named above"
+					"text": "Give each its own `Artefact:` line, a path named above"
 				},
 				{
 					"id": "review-standards-axis",
@@ -407,7 +407,7 @@
 					"id": "review-focused-run",
 					"core": "inject-review-tier",
 					"kind": "inject",
-					"text": "THE FOCUSED RUN: a third `Agent` call in the same message"
+					"text": "THE FOCUSED RUN: one more `Agent` call in the same message"
 				},
 				{
 					"id": "review-attacker-run",
