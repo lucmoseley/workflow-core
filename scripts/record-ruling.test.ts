@@ -129,11 +129,33 @@ const RULING = [
 	"Every move's video explains form aloud.",
 	"--words",
 	"accepted-option",
+	"--pick",
+	"recommended",
 	"--source",
 	"acme/widgets#12 Q1 (A)",
 ];
 
 describe("writing an answered question (#7737)", () => {
+	it.each([
+		[
+			"an accepted option with no --pick",
+			RULING.filter((a) => a !== "--pick" && a !== "recommended"),
+			"--words accepted-option takes --pick recommended|deliberate",
+		],
+		[
+			"a --pick on his own words",
+			RULING.map((a) => (a === "accepted-option" ? "founder-words" : a)),
+			"--pick goes only with --words accepted-option",
+		],
+	])("refuses %s (#8143)", (_name, args, said) => {
+		const r = run(args);
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain(said);
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+	});
+
 	it("writes one binding entry on an empty register, adding its new key, in one commit citing the ticket", () => {
 		const r = run([
 			...RULING,
@@ -152,6 +174,7 @@ describe("writing an answered question (#7737)", () => {
 				kind: "ruling",
 				class: "binding",
 				wordsKind: "accepted-option",
+				pick: "recommended",
 				keys: ["form-video"],
 				governs: ["guides/move.html"],
 				status: "in-force",
@@ -487,6 +510,8 @@ describe("superseding and reversing", () => {
 			"Judge such rulings yourself.",
 			"--words",
 			"accepted-option",
+			"--pick",
+			"deliberate",
 			"--source",
 			source,
 			"--question",

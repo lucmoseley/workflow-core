@@ -69,7 +69,7 @@ describe("the filing refusal on the rulings register (#7736)", () => {
 		[
 			"a binding departure",
 			"Keys: form-video\nRulings: R1 departed — distinguished: a stretch needs no voice\n",
-			"R1 is binding, so it cannot be departed from",
+			"R1 binds fully, means included, so it cannot be departed from",
 		],
 	])("refuses %s, filing nothing", (_name, body, said) => {
 		const r = fileWith(body);
