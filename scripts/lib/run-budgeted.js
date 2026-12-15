@@ -9,11 +9,10 @@ const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
 const { noop } = require("./noop.js");
 const { envNumber } = require("./env-number.mts");
+const { KILLED_EXIT, TIMEOUT_EXIT } = require("./budget-exit.mts");
 
 // guess, #3923
 const HOOK_GRACE_MS = 10_000;
-const TIMEOUT_EXIT = 124;
-const KILLED_EXIT = 137;
 const APPARATUS_EXIT = 125;
 const APPARATUS_PREFIX = "run-budgeted: ";
 const FORWARDED = /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"]);

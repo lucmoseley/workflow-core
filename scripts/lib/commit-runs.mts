@@ -88,8 +88,10 @@ interface LandRow extends CommonFields, LandSteps {
 
 type CommitRun = HookRow | CommitPathRow | LandRow;
 
-// guess, #8054
-const KEEP_MONTHS = 5;
+// #8054
+const KEEP_DAYS = 100;
+const SHORTEST_MONTH_DAYS = 28;
+const KEEP_MONTHS = Math.ceil(KEEP_DAYS / SHORTEST_MONTH_DAYS) + 1;
 
 const monthOf = (at: Date): string => at.toISOString().slice(0, 7);
 

@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { paths } = require("./arbiter-core.js");
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { readCommonFields } = require("./commit-run-fields.mts");
 const { appendRun } = require("./commit-runs.mts");
@@ -228,7 +228,7 @@ function mergeMain(dir, review, run) {
 		if (
 			gitShown(["commit", "--no-edit"], dir, {
 				WFC_HOOK_ROUTE: "land-merge",
-				...run.trace.env,
+				...run.trace?.env,
 			}).ok
 		)
 			return;
@@ -321,8 +321,8 @@ function queueRefOrRefuse(dir, root) {
 
 /**
  * @typedef {{ row: import("./commit-runs.mts").LandSteps, step: string,
- *   fields: import("./commit-runs.mts").CommonFields,
- *   trace: ReturnType<typeof traceTo> }} LandRun
+ *   fields: import("./commit-runs.mts").CommonFields | null,
+ *   trace: ReturnType<typeof traceTo> | null }} LandRun
  */
 
 /**
@@ -350,7 +350,10 @@ function timed(run, step, field, act) {
  */
 function land(cwd, review = null) {
 	const start = new Date();
-	const traceDir = fs.mkdtempSync(path.join(os.tmpdir(), "land-run-"));
+	const traceDir = orFallback(
+		() => fs.mkdtempSync(path.join(os.tmpdir(), "land-run-")),
+		null,
+	);
 	/** @type {LandRun} */
 	const run = {
 		row: {
@@ -370,8 +373,8 @@ function land(cwd, review = null) {
 			pre_push_ms: null,
 		},
 		step: "unlandable",
-		trace: traceTo(traceDir),
-		fields: readCommonFields(cwd),
+		trace: traceDir === null ? null : traceTo(traceDir),
+		fields: orFallback(() => readCommonFields(cwd), null),
 	};
 	/** @type {string} */
 	let outcome = "noop";
@@ -383,19 +386,21 @@ function land(cwd, review = null) {
 		outcome = `refused:${run.step}`;
 		throw e;
 	} finally {
-		writeLandRow(start, outcome, run);
-		fs.rmSync(traceDir, { recursive: true, force: true });
+		writeLandRow(cwd, start, outcome, run);
+		if (traceDir !== null)
+			fs.rmSync(traceDir, { recursive: true, force: true });
 	}
 }
 
 /**
+ * @param {string} cwd
  * @param {Date} start
  * @param {string} outcome
  * @param {LandRun} run
  */
-function writeLandRow(start, outcome, run) {
+function writeLandRow(cwd, start, outcome, run) {
 	try {
-		const ran = readTracedHooks(run.trace.file);
+		const ran = run.trace === null ? [] : readTracedHooks(run.trace.file);
 		const end = new Date();
 		appendRun(
 			paths.commitRunsDir(),
@@ -404,7 +409,7 @@ function writeLandRow(start, outcome, run) {
 				start: start.toISOString(),
 				end: end.toISOString(),
 				wall_ms: end.getTime() - start.getTime(),
-				...run.fields,
+				...(run.fields ?? readCommonFields(cwd)),
 				...run.row,
 				merge_hook_ms: hookMs(ran, (hook) => hook !== "pre-push"),
 				pre_push_ms: hookMs(ran, (hook) => hook === "pre-push"),
@@ -452,7 +457,7 @@ function landSteps(cwd, review, run) {
 		timed(run, "merge", "merge_ms", () => mergeMain(dir, review, run));
 	const head = git(["rev-parse", "HEAD"], dir);
 	const push = timed(run, "push", "push_ms", () =>
-		pushQueueRef(dir, queue, run.trace.env),
+		pushQueueRef(dir, queue, run.trace?.env ?? {}),
 	);
 	if (!push.ok && MOVED.test(push.output)) {
 		recordMoved(root, dir, push.output);

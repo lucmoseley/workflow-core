@@ -260,8 +260,6 @@ index_held() {
   return 1
 }
 
-# #8054
-
 hrow_begin() {
   hrow_then=$1
   hrow_route=${WFC_HOOK_ROUTE:-}
