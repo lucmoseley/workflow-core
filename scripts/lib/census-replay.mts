@@ -77,10 +77,10 @@ const isShell = (word: string | undefined): word is string =>
 	word !== undefined && SHELLS.has(path.posix.basename(word));
 
 function shellScript(args: readonly string[]): string | undefined {
-	for (const [i, a] of args.entries()) {
-		if (SCRIPT_FLAG.test(a)) return args[i + 1];
-		if (!a.startsWith("-")) return;
-	}
+	const at = args.find((a) => SCRIPT_FLAG.test(a) || !a.startsWith("-"));
+	return at !== undefined && SCRIPT_FLAG.test(at)
+		? args[args.indexOf(at) + 1]
+		: undefined;
 }
 
 const TREE = "$TREE";
@@ -91,10 +91,10 @@ function entryAfter(
 	runner: string,
 	args: readonly string[],
 ): string | undefined {
-	for (const a of args) {
-		if (runner === NODE ? EVAL_FLAGS.has(a) : SCRIPT_FLAG.test(a)) break;
-		if (!a.startsWith("-")) return a;
-	}
+	const stops = (a: string) =>
+		runner === NODE ? EVAL_FLAGS.has(a) : SCRIPT_FLAG.test(a);
+	const at = args.find((a) => stops(a) || !a.startsWith("-"));
+	return at === undefined || stops(at) ? undefined : at;
 }
 
 function scriptEntries(script: string, env: Record<string, string>): string[] {
