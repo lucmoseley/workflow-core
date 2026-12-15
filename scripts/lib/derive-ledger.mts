@@ -1,14 +1,18 @@
-const { isObject, isStrings } = require("./json-shape.mts");
+import { isObject, isStrings } from "./json-shape.mts";
 
-/**
- * @typedef {{ prefix: string } | { under: string } | { specs: string[], dir: string }} ListSpec
- * @typedef {{ files: Set<string>, has: Map<string, boolean>,
- *   lists: Map<string, ListSpec>, warnings: Set<string> }} Frame
- * @typedef {(spec: ListSpec) => (p: string) => boolean} ListFilter
- */
+export type ListSpec =
+	| { prefix: string }
+	| { under: string }
+	| { specs: string[]; dir: string };
+export interface Frame {
+	files: Set<string>;
+	has: Map<string, boolean>;
+	lists: Map<string, ListSpec>;
+	warnings: Set<string>;
+}
+export type ListFilter = (spec: ListSpec) => (p: string) => boolean;
 
-/** @param {unknown} v @returns {ListSpec} */
-function listSpec(v) {
+export function listSpec(v: unknown): ListSpec {
 	if (isObject(v)) {
 		const keys = Object.keys(v).sort().join(",");
 		if (keys === "prefix" && typeof v.prefix === "string")
@@ -21,24 +25,25 @@ function listSpec(v) {
 	throw new Error(`a listing reads ${JSON.stringify(v)}`);
 }
 
-/** @returns {Frame} */
-const newFrame = () => ({
+export const newFrame = (): Frame => ({
 	files: new Set(),
 	has: new Map(),
 	lists: new Map(),
 	warnings: new Set(),
 });
 
-/**
- * @typedef {{ open: () => void, close: () => Frame, file: (p: string) => void,
- *   has: (p: string, answer: boolean) => void, list: (spec: ListSpec) => void,
- *   warn: (said: string[]) => void, merge: (frame: Frame) => void }} ReadLedger
- */
+export interface ReadLedger {
+	open: () => void;
+	close: () => Frame;
+	file: (p: string) => void;
+	has: (p: string, answer: boolean) => void;
+	list: (spec: ListSpec) => void;
+	warn: (said: string[]) => void;
+	merge: (frame: Frame) => void;
+}
 
-/** @returns {ReadLedger} */
-function newLedger() {
-	/** @type {Frame[]} */
-	const stack = [];
+export function newLedger(): ReadLedger {
+	const stack: Frame[] = [];
 	return {
 		open: () => {
 			stack.push(newFrame());
@@ -72,29 +77,26 @@ function newLedger() {
 	};
 }
 
-class TracedPaths {
-	/**
-	 * @param {Set<string>} base
-	 * @param {ReadLedger} ledger
-	 * @param {ListFilter} filterOf
-	 */
-	constructor(base, ledger, filterOf) {
+export class TracedPaths {
+	base: Set<string>;
+	ledger: ReadLedger;
+	filterOf: ListFilter;
+	listed: Map<string, string[]>;
+
+	constructor(base: Set<string>, ledger: ReadLedger, filterOf: ListFilter) {
 		this.base = base;
 		this.ledger = ledger;
 		this.filterOf = filterOf;
-		/** @type {Map<string, string[]>} */
 		this.listed = new Map();
 	}
 
-	/** @param {string} p */
-	has(p) {
+	has(p: string): boolean {
 		const answer = this.base.has(p);
 		this.ledger.has(p, answer);
 		return answer;
 	}
 
-	/** @param {ListSpec} spec @returns {string[]} */
-	list(spec) {
+	list(spec: ListSpec): string[] {
 		this.ledger.list(spec);
 		const key = JSON.stringify(spec);
 		let found = this.listed.get(key);
@@ -106,34 +108,27 @@ class TracedPaths {
 	}
 }
 
-/** @typedef {Set<string> | TracedPaths} TrackedPaths */
+export type TrackedPaths = Set<string> | TracedPaths;
 
-/**
- * @param {TrackedPaths} tracked
- * @param {ListSpec} spec
- * @param {ListFilter} filterOf
- * @returns {string[]}
- */
-const listTracked = (tracked, spec, filterOf) =>
+export const listTracked = (
+	tracked: TrackedPaths,
+	spec: ListSpec,
+	filterOf: ListFilter,
+): string[] =>
 	tracked instanceof TracedPaths
 		? tracked.list(spec)
 		: [...tracked].filter(filterOf(spec));
 
-/**
- * @template T
- * @param {ReadLedger} ledger
- * @param {(p: string) => T} fn
- * @returns {(p: string) => T}
- */
-function traced(ledger, fn) {
-	/** @type {Map<string, { value: T, frame: Frame }>} */
-	const kept = new Map();
+export function traced<T>(
+	ledger: ReadLedger,
+	fn: (p: string) => T,
+): (p: string) => T {
+	const kept = new Map<string, { value: T; frame: Frame }>();
 	return (p) => {
 		let entry = kept.get(p);
 		if (entry === undefined) {
 			ledger.open();
-			/** @type {T} */
-			let value;
+			let value: T;
 			try {
 				value = fn(p);
 			} catch (err) {
@@ -147,12 +142,3 @@ function traced(ledger, fn) {
 		return entry.value;
 	};
 }
-
-module.exports = {
-	TracedPaths,
-	listSpec,
-	listTracked,
-	newFrame,
-	newLedger,
-	traced,
-};

@@ -23,6 +23,7 @@ const {
 	parseFailingFiles,
 	parseFailingTests,
 	parsePlainLines,
+	uncountedFailures,
 } = require("./suite-output.js");
 const {
 	chargeMb: launchChargeMb,
@@ -441,18 +442,36 @@ async function runInSlot(
 		if (r.code === null)
 			return `${command} was killed by ${r.signal ?? "an unknown signal"}`;
 		if (r.code === 0) continue;
-		const noVerdict = noVerdictWhy(r.code);
-		if (noVerdict !== null) return `${command} ${noVerdict}`;
-		const files = parseFailingFiles(r.out).filter((f) =>
-			fs.existsSync(path.join(dir, f)),
-		);
-		if (files.length === 0) return voidProofOnNamelessRed(command, r, root);
-		for (const f of files) failing.add(f);
-		failures.push(
-			...parseFailingTests(r.out).filter((t) => files.includes(t.file)),
-		);
+		const red = readRed(command, { code: r.code, out: r.out }, dir, root);
+		if (typeof red === "string") return red;
+		for (const f of red.files) failing.add(f);
+		failures.push(...red.failures);
 	}
 	return null;
+}
+
+/**
+ * @param {string} command
+ * @param {{code: number, out: string}} r
+ * @param {string} dir
+ * @param {string} root
+ * @returns {string | {files: string[],
+ *   failures: import("./queue-lander.js").Failure[]}}
+ */
+function readRed(command, r, dir, root) {
+	const noVerdict = noVerdictWhy(r.code);
+	if (noVerdict !== null) return `${command} ${noVerdict}`;
+	const files = parseFailingFiles(r.out).filter((f) =>
+		fs.existsSync(path.join(dir, f)),
+	);
+	if (files.length === 0) return voidProofOnNamelessRed(command, r, root);
+	const uncounted = uncountedFailures(r.out);
+	if (uncounted > 0)
+		return `${command} exited ${r.code} counting ${uncounted} failure${uncounted === 1 ? "" : "s"} it named no file for`;
+	return {
+		files,
+		failures: parseFailingTests(r.out).filter((t) => files.includes(t.file)),
+	};
 }
 
 /**

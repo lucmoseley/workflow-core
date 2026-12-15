@@ -1074,6 +1074,49 @@ it("marks the verdict proof failed on a red naming no failing file, and leaves i
 	expect(verdict()).toBe("fail");
 });
 
+describe("a pytest red with a failing subtest beside a flaky failure (#7904)", () => {
+	const pytestRed = (summary: string) =>
+		`console.log(${JSON.stringify(
+			[
+				"=========================== short test summary info ============================",
+				"FAILED tests/test_what_to_log.py::test_logs - assert False",
+				"SUBFAILED(file='guides/suspect-distributions.html') tests/test_tokens.py::TestTokens::test_dark_only - AssertionError: light",
+				summary,
+			].join("\n"),
+		)}); process.exit(1);`;
+	const tester = () =>
+		localTester({
+			root: work,
+			admit: admitted().admit,
+			exec: recordingExec().exec,
+		});
+	const atRed = (summary: string) => {
+		write("tests/test_what_to_log.py", "");
+		write("tests/test_tokens.py", "");
+		write("py.js", pytestRed(summary));
+		config({ commands: { test: "node py.js" } });
+		return commit("pytest red");
+	};
+
+	it("names the subtest's file, so a re-test of the named files covers it", async () => {
+		expect(
+			await tester().verdict(BATCH0, atRed("2 failed, 9 passed in 1.00s")),
+		).toMatchObject({
+			kind: "red",
+			files: ["tests/test_what_to_log.py", "tests/test_tokens.py"],
+		});
+	});
+
+	it("gives no verdict, never a subset to re-test, where its summary counts a failure it names no file for", async () => {
+		expect(
+			await tester().verdict(BATCH0, atRed("3 failed, 9 passed in 1.00s")),
+		).toEqual({
+			kind: "unknown",
+			reason: "node py.js exited 1 counting 1 failure it named no file for",
+		});
+	});
+});
+
 it.each([
 	["refused before it ran", 75, "exited 75, refused before the suite ran"],
 	["ended on a signal", 137, "ended on signal 9 (exit 137)"],

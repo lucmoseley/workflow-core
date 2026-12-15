@@ -42,6 +42,7 @@ describe("dropTicketFiler", () => {
 			status = 0,
 			refuseParent = null as string | null,
 			stderr = "file-issue: rule:x refused it\n",
+			advisory = "",
 			had = [] as { n: number; text: string }[],
 			similar = [] as number[],
 			linkRefused = null as string | null,
@@ -92,11 +93,11 @@ describe("dropTicketFiler", () => {
 					return {
 						status: 2,
 						stdout: "",
-						stderr: `file-issue: ${refuseParent}\n`,
+						stderr: `${advisory}file-issue: ${refuseParent}\n`,
 					};
 				return status === 0
 					? { status, stdout: "Filed #9: https://x/9\n", stderr: "" }
-					: { status, stdout: "", stderr };
+					: { status, stdout: "", stderr: `${advisory}${stderr}` };
 			},
 			bodyOf: () => OWN_BODY,
 			stateOf: (n) => {
@@ -846,6 +847,117 @@ describe("dropTicketFiler", () => {
 			"fix ticket for a commit on queue/wt-1 not filed: file-issue: rule:x refused it",
 		);
 		expect(() => f.said()).not.toThrow(FilingRefusedError);
+	});
+
+	const Advisory =
+		'file-issue: the body says "sessions" but declares no key sessions; if it is on that subject, declare it and name R1\n';
+
+	it("files standalone naming the line file-issue refused it with under the cited ticket, not an advisory it printed first (#7930)", () => {
+		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" }, [], {
+			refuseParent: Refused,
+			advisory: Advisory,
+		});
+
+		f.said();
+
+		expect(flag(f.files[1].args, "--standalone")).toBe(
+			`file-issue refused it under #12, which a commit on queue/wt-1 cites: file-issue: ${Refused}`,
+		);
+	});
+
+	it("names file-issue's own refusing line, not an advisory it printed first, where it exits 1 (#7930)", () => {
+		const f = dropFiler(["Tidy"], {}, [], {
+			status: 1,
+			advisory: Advisory,
+			stderr: "file-issue: gh issue create failed (HTTP 422).\nSearch first.\n",
+		});
+
+		expect(() => f.said()).toThrow(
+			/^fix ticket for a commit on queue\/wt-1 not filed: file-issue: gh issue create failed \(HTTP 422\)\.$/,
+		);
+	});
+
+	it("names the thrown error's line, not an advisory printed before it, where file-issue crashed (#7930)", () => {
+		const f = dropFiler(["Tidy"], {}, [], {
+			status: 1,
+			advisory: Advisory,
+			stderr:
+				"/r/scripts/lib/x.js:9\n  throw e;\n  ^\n\nTypeError: x is not a function\n    at y (/r/scripts/lib/x.js:9:3)\n",
+		});
+
+		expect(() => f.said()).toThrow(
+			/^fix ticket for a commit on queue\/wt-1 not filed: TypeError: x is not a function$/,
+		);
+	});
+
+	const Unfiled = `The queue lander could not file the fix ticket for queue/wt-1 at ${A}, which cites this ticket`;
+
+	it("comments once with the whole refusal on a cited ticket it reopened, where the fix ticket files neither under it nor standalone (#7930)", () => {
+		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" }, [], {
+			refuseParent: Refused,
+			status: 2,
+			advisory: Advisory,
+			stderr:
+				"file-issue: the Rulings: line does not hold:\n  - it leaves out R1\nNothing filed.\n",
+		});
+
+		expect(() => f.said()).toThrow(FilingRefusedError);
+		expect(f.reopens.map((r) => r.n)).toEqual([12]);
+		expect(f.comments).toEqual([
+			{
+				n: 12,
+				text: `${Unfiled}, so it stays reopened with none. file-issue refused it under #12, which a commit on queue/wt-1 cites: file-issue: ${Refused}. Standalone it refused it too:\n\n\`\`\`text\nfile-issue: the Rulings: line does not hold:\n  - it leaves out R1\nNothing filed.\n\`\`\`\n`,
+			},
+		]);
+
+		const retry = dropFiler(["Add the widget (#12)"], { 12: "open" }, [], {
+			refuseParent: Refused,
+			status: 1,
+			had: [
+				{ n: 12, text: ReopenNote },
+				{ n: 12, text: f.comments[0]?.text ?? "" },
+			],
+		});
+		expect(() => retry.said()).toThrow(Error);
+		expect(retry.reopens).toEqual([]);
+		expect(retry.comments).toEqual([]);
+	});
+
+	it("leaves closed, and files standalone, a cited ticket an earlier run reopened and could not file under, and comments on no ticket it never reopened (#7930)", () => {
+		const closedAgain = dropFiler(
+			["Add the widget (#12)"],
+			{ 12: "closed" },
+			[],
+			{
+				had: [{ n: 12, text: `${Unfiled}, so it stays reopened with none.` }],
+			},
+		);
+		const never = dropFiler(["Add the widget (#12)"], { 12: "open" }, [], {
+			refuseParent: Refused,
+			status: 1,
+		});
+
+		expect(closedAgain.said()).toBe("Filed #9: https://x/9");
+		expect(() => never.said()).toThrow(Error);
+
+		expect(closedAgain.reopens).toEqual([]);
+		expect(closedAgain.comments).toEqual([]);
+		expect(flag(closedAgain.files[0].args, "--standalone")).toBe(
+			"#12, which a commit on queue/wt-1 cites, is closed, and an earlier run reopened it for this drop and could not file its fix ticket: not reopened again",
+		);
+		expect(never.comments).toEqual([]);
+	});
+
+	it("names in its line a refusal it could not post on the cited ticket it reopened (#7930)", () => {
+		const f = dropFiler(["Add the widget (#12)"], { 12: "closed" }, [], {
+			refuseParent: Refused,
+			status: 1,
+			commentFault: "gh: HTTP 502",
+		});
+
+		expect(() => f.said()).toThrow(
+			"fix ticket for a commit on queue/wt-1 not filed: file-issue: rule:x refused it; #12 not told of it: gh: HTTP 502",
+		);
 	});
 
 	it("throws, filing nothing, where the member has no commit off main", () => {
