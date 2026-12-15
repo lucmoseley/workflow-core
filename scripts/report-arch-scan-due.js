@@ -27,7 +27,7 @@ const { originLabel } = require("./lib/issue-origin");
 const { EMPTY_TREE, execGit } = require("./lib/git.js");
 const { FULL_SHA } = require("./lib/commit-sha.js");
 const { buildStandaloneLine } = require("./lib/standalone-line.js");
-const { runDailyReading } = require("./lib/daily-reading.js");
+const { runDailyReading } = require("./lib/periodic-reading.js");
 
 const RECORD = "docs/data/arch-scan-runs.jsonl";
 // #1309

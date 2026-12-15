@@ -1,6 +1,7 @@
 import type { ExecFileSyncOptions } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { dataOrNull, readText } from "./file-read.js";
 import {
 	asRecorded,
 	CITED_GRAPHQL_FAKE,
@@ -29,6 +30,9 @@ import {
 } from "./stub-server-kit.ts";
 
 const GH_STUB_LABEL = "gh stub";
+
+export const readGhLog = (log: string): string =>
+	dataOrNull(readText(log)) ?? "";
 
 export const serveGhServer = (handler: string): Promise<StubServer> =>
 	serveStub(handler, { label: GH_STUB_LABEL });
