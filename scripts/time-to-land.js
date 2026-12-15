@@ -4,6 +4,8 @@ const { parseOrCode } = require("./lib/cli-args.js");
 const { landerLog } = require("./lib/lander-start.js");
 const {
 	percentile,
+	prunedWindow,
+	QUEUE_LOG_RETAIN_MS,
 	queueLogFile,
 	readQueueRows,
 } = require("./lib/queue-log.js");
@@ -147,6 +149,23 @@ function buildMemberLines(stays, greens) {
 	];
 }
 
+/**
+ * @param {import("./lib/queue-log.js").LoggedRow[]} rows
+ * @param {number} since
+ * @param {number} at
+ * @returns {string[]}
+ */
+function buildPartialLines(rows, since, at) {
+	const cut = prunedWindow(rows, since, at);
+	if (cut === null) return [];
+	const keep = `the queue log keeps ${QUEUE_LOG_RETAIN_MS / DAY_MS} days`;
+	return [
+		cut.oldest === null
+			? `PARTIAL WINDOW — ${keep} and holds no rows, so the queue refs below miss any the window held`
+			: `PARTIAL WINDOW — ${keep} and its oldest row is ${new Date(cut.oldest).toISOString()}, so the queue refs below miss any the window held before then`,
+	];
+}
+
 /** @param {string[]} [argv] @returns {number} */
 function main(argv = process.argv.slice(2)) {
 	const usage = `usage: node ${scriptPath("time-to-land.js")} [--since <time|date|Nd>] [--until <time|date|Nd>]`;
@@ -160,10 +179,11 @@ function main(argv = process.argv.slice(2)) {
 		const v = parsed.flags[flag];
 		return v === undefined ? null : String(v);
 	};
+	const at = now();
 	const w = parseWindow({
 		since: time("--since"),
 		until: time("--until"),
-		now: now(),
+		now: at,
 		defaultSince: `${BASELINE_DAYS}d`,
 	});
 	if (typeof w === "string") {
@@ -176,17 +196,17 @@ function main(argv = process.argv.slice(2)) {
 	const events = parseLanderLog(
 		readLogSince(landerLog(root), since - BATCH_LEAD_MS),
 	).filter((e) => e.t < until);
+	const rows = readQueueRows(queueLogFile(root));
 	const lines = [
 		`window ${new Date(since).toISOString()} to ${new Date(until).toISOString()}`,
+		...buildPartialLines(rows, since, at),
 		"",
 		...buildBatchLines(
 			replayBatches(events).filter((b) => b.take >= since && b.take < until),
 		),
 		"",
 		...buildMemberLines(
-			memberStays(readQueueRows(queueLogFile(root))).filter((x) =>
-				isSpanIn(w, x.take, x.at),
-			),
+			memberStays(rows).filter((x) => isSpanIn(w, x.take, x.at)),
 			greenSuiteSpans(events)
 				.filter((g) => isSpanIn(w, g.from, g.at))
 				.map((g) => g.at - g.from),
