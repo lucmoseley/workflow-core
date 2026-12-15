@@ -48,7 +48,7 @@ const USAGE = `usage: node ${scriptPath("measure-lapse-check.mts")} [--now <iso>
   --write       with --classified, append the weekly row to ${DATASET}
   --json        the candidates, or the row, as JSON
   --root        the repo whose tracker, ${CUTS}, ${RECORD} and dataset are read (default: this host)
-Exit: 0 read, a shadow log not yet written counted as no commits logged, and one whose state directory is not on this machine read as untraced; 1 a present shadow log unread, its escapes untraced; 2 refused; 3 the tracker, ${CUTS}, ${RECORD}, the dataset or the verdicts unread, nothing measured`;
+Exit: 0 read (a shadow log not yet written counts as no commits; one on another machine reads as untraced); 1 a present shadow log unread; 2 refused; 3 the tracker, ${CUTS}, ${RECORD}, the dataset or the verdicts unread, nothing measured`;
 
 const FIELDS = "number,title,body,closedAt";
 
