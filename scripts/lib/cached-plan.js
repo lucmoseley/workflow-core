@@ -127,6 +127,7 @@ function recordAllCached(
 			...(launch.leftOut ? { leftOut: launch.leftOut } : {}),
 			...(launch.boundedFrom ? { boundedFrom: launch.boundedFrom } : {}),
 			...(launch.touchedBase ? { touchedBase: launch.touchedBase } : {}),
+			...(launch.prep ? { prep: launch.prep } : {}),
 			resolvedFiles: 0,
 		},
 		startedAtMs,

@@ -9,6 +9,7 @@ import { rewriteSnapshotManifest } from "./manifest-freshen.js";
 import { readAvailableMb } from "./meminfo.js";
 import { noop } from "./noop.js";
 import { pidLock } from "./pid-lock.js";
+import { type RenderSpend, takeRenders, validRenders } from "./run-prep.mts";
 import { defaultQueueDir, readPeerClimbMb } from "./suite-queue.js";
 
 // guess, #7977
@@ -45,6 +46,7 @@ type RenderResult =
 			err: string;
 			rewrite: Rewrite | null;
 			edges: Edges;
+			renders: RenderSpend[];
 	  }
 	| { state: "skipped"; why: string }
 	| { state: "failed"; why: string }
@@ -61,6 +63,7 @@ interface ChildSeams {
 		request: RenderRequest,
 		err: Writer,
 	) => { edges: Edges | null; rewrite: Rewrite | null };
+	takeRenders?: () => RenderSpend[];
 	sleep?: (ms: number) => Promise<void>;
 	alive?: (pid: number) => boolean;
 }
@@ -84,6 +87,7 @@ export async function renderWhenFree(
 		availableMb = readAvailableMb,
 		climbMb = () => readPeerClimbMb(defaultQueueDir()),
 		render = renderInto,
+		takeRenders: takeOwnRenders = takeRenders,
 		sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 		alive = pidAlive,
 	}: ChildSeams,
@@ -104,7 +108,9 @@ export async function renderWhenFree(
 		say({ state: "rendering" });
 		const err: string[] = [];
 		try {
+			takeOwnRenders();
 			const done = render(request, { write: (s) => err.push(s) });
+			const renders = takeOwnRenders();
 			say(
 				done.edges
 					? {
@@ -112,6 +118,7 @@ export async function renderWhenFree(
 							err: err.join(""),
 							rewrite: done.rewrite,
 							edges: done.edges,
+							renders,
 						}
 					: { state: "skipped", why: err.join("").trim() },
 			);
@@ -151,6 +158,7 @@ function parseLine(value: unknown): RenderResult | Phase | null {
 			err: String(line?.err ?? ""),
 			rewrite: parseRewrite(line?.rewrite),
 			edges,
+			renders: validRenders(line?.renders),
 		};
 	if (state === "skipped" || state === "failed")
 		return { state, why: String(line?.why ?? "") };
