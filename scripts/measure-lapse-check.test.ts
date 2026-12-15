@@ -154,7 +154,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 		);
 	});
 
-	it("exits 1 naming a cut whose shadow log is missing", () => {
+	const cutLogging = (shadowLog: string) =>
 		fs.writeFileSync(
 			path.join(root, "docs/data/cuts.json"),
 			JSON.stringify([
@@ -162,13 +162,35 @@ describe("a weekly lapse-check run (#8064)", () => {
 					id: "notify",
 					ticket: 8053,
 					cutAt: "2026-12-01T00:00:00Z",
-					shadowLog: "missing.jsonl",
+					shadowLog,
 					predictedPer100: 0.1,
 				},
 			]),
 		);
+
+	it("counts a not-yet-written shadow log as no commits logged (#8144)", () => {
+		cutLogging("missing.jsonl");
+		const r = run(["--classified", writeVerdicts({ "1": { escape: false } })]);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toMatch(
+			/shadow log absent: notify: no commit logged yet at .*missing\.jsonl/,
+		);
+	});
+
+	it("names a shadow log whose state directory is not on this machine (#8144)", () => {
+		cutLogging("elsewhere/state/notify.jsonl");
+		const r = run(["--classified", writeVerdicts({ "1": { escape: true } })]);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toMatch(
+			/shadow log absent: notify: state directory .*elsewhere\/state is not on this machine/,
+		);
+	});
+
+	it("exits 1 where a present shadow log will not read (#8144)", () => {
+		fs.mkdirSync(path.join(root, "dir.jsonl"));
+		cutLogging("dir.jsonl");
 		const r = run(["--classified", writeVerdicts({ "1": { escape: false } })]);
 		expect(r.status).toBe(1);
-		expect(r.stderr).toContain("shadow log unread: notify: no shadow log at");
+		expect(r.stderr).toMatch(/shadow log unread: notify: .*dir\.jsonl: EISDIR/);
 	});
 });
