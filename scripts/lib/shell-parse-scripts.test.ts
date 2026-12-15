@@ -258,7 +258,7 @@ describe("a script a shell reads from a group's stages (#7789)", () => {
 	});
 });
 
-describe("arithmetic piped to a shell, read as no subshell (#7882)", () => {
+describe("arithmetic piped to a shell, read as no subshell, unlike ((cmd) ) (#7882)", () => {
 	it.each([
 		"((1 + 1)) | bash",
 		"(( x = $(cat <<<'gh x') )) | bash",

@@ -187,6 +187,10 @@ describe("an escape bash reads from a subshell nested in a subshell (#7882)", ()
 	])("refuses %j as it refuses bash <<END", (command) => {
 		expect(emission(command).permissionDecision).toBe("deny");
 	});
+
+	it("passes arithmetic piped to bash, which hands it no script", () => {
+		expect(emission("((1 + 1)) | bash")).toBeNull();
+	});
 });
 
 describe("an escape in a script . or source reads from /dev/stdin (#7640)", () => {
