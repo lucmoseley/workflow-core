@@ -626,13 +626,15 @@ describe("root-file edges (#7479)", () => {
 		expect(
 			targets(
 				"scripts/lib/x.mts",
-				'export const REGISTER_REL = ".claude/rulings/register.jsonl";\nconst NEEDLES_REL = path.join("scripts", "needles.json");\nconst TMP_REL = path.posix.join(".claude", "tmp");\nconst HOLD_REL = DIR + "/hold.txt";\nconst ANCHORS = "docs/anchors.json";\nconst BARE = "x.json";\nconst FORM = "R<ticket>-<k> or R<n>";\nconst lower = "docs/y.md";\nconst UP_REL = "../up.json";\n',
+				'export const REGISTER_REL = ".claude/fixture/register.jsonl";\nconst QUOTE_REL = \'docs/single.md\';\nconst QUOTED_PATH = \'docs/single.json\';\nconst NEEDLES_REL = path.join("scripts", "needles.json");\nconst TMP_REL = path.posix.join(".claude", "tmp");\nconst HOLD_REL = DIR + "/hold.txt";\nconst ANCHORS = "docs/anchors.json";\nconst BARE = "x.json";\nconst FORM = "R<ticket>-<k> or R<n>";\nconst lower = "docs/y.md";\nconst UP_REL = "../up.json";\n',
 				"root-file",
 			),
 		).toEqual([
-			".claude/rulings/register.jsonl",
+			".claude/fixture/register.jsonl",
 			".claude/tmp",
 			"docs/anchors.json",
+			"docs/single.json",
+			"docs/single.md",
 			"scripts/needles.json",
 		]);
 	});

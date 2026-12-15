@@ -365,6 +365,46 @@ describe("desktop", () => {
 		});
 	});
 
+	describe("the child's report text", () => {
+		const resultOf = (text: string) =>
+			JSON.parse(
+				desktopOutcome(
+					buildDesktopEnd({ row: buildResultRow({ result: text }) }),
+				).stdout,
+			).result;
+		const json = '{"saved": "yes", "stopReason": "done", "stepsDone": 2}';
+		const expected = { saved: "yes", stopReason: "done", stepsDone: 2 };
+
+		it.each([
+			["bare", json],
+			["in one fence", `\`\`\`json\n${json}\n\`\`\``],
+			[
+				"after a line of prose, fenced (#7875)",
+				`Saved the file.\n\n\`\`\`json\n${json}\n\`\`\``,
+			],
+			[
+				"in the last of two fences",
+				`\`\`\`json\n{"stopReason": "nope"}\n\`\`\`\nThen:\n\`\`\`json\n${json}\n\`\`\``,
+			],
+			[
+				"before a plain fence of screen text",
+				`Done.\n\`\`\`json\n${json}\n\`\`\`\nThe screen read:\n\`\`\`\nOK button\n\`\`\``,
+			],
+			["fenced on one line", `\`\`\`json ${json}\`\`\``],
+			[
+				"after a plain fence of screen JSON, unfenced",
+				`The screen read:\n\`\`\`\n{"title": "Save"}\n\`\`\`\n${json}`,
+			],
+			["after a line of prose, unfenced", `Saved the file.\n${json}`],
+		])("reads a report %s", (_name, text) => {
+			expect(resultOf(text)).toMatchObject(expected);
+		});
+
+		it("reads no report from prose alone", () => {
+			expect(resultOf("Saved the file.")).toBeNull();
+		});
+	});
+
 	describe("a row with no report", () => {
 		const capped = (stepsDone: number) => {
 			const { result: _, ...cappedRow } = buildResultRow({
