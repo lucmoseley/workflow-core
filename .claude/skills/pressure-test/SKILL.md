@@ -108,12 +108,9 @@ Same task, same pressure, rule present.
 
 ### 7. Score a skill that generates or judges output against a plain agent
 
-Steps 4–6 show that agents obey the skill, not that its output beats a plain
-agent's. design-vault's critic was scored only on faults its builders planted,
-against no plain arm; the first plain arm found 17 faults to its 6 (#7939 F3).
 Where a skill or method — a critic, judge, rule set or pipeline — writes,
-reviews, critiques, ranks or scores output, run this arm when it is built and at
-each change to what it outputs or how it judges, never per use:
+reviews, ranks or scores output, run this arm when it is built and at each
+change to what it outputs or how it judges, never per use (#7939 F3):
 
 - **Items:** 3 real inputs from past work — never ones its builders wrote or
   planted faults in. Where the 3 items' with-minus-without differences do not
@@ -121,7 +118,7 @@ each change to what it outputs or how it judges, never per use:
 - **Plain arm:** the same task prompt and model with the skill absent; it sees
   neither the skill nor the skill's output.
 - **Key:** one fresh subagent judges both arms' outputs, pooled, shuffled and
-  labelled only A/B — blind to which arm made which and to the skill itself.
+  labelled only A/B, never shown the skill.
   Per item it gives each output one score: real faults found for a critic or
   judge, a preference between the two for a generator.
 - **Report** the score with the skill, without it, and the difference. A skill
@@ -131,8 +128,7 @@ each change to what it outputs or how it judges, never per use:
   name the limit.
 
 Where the skill ships with a `claude plugin eval` suite whose cases are real
-items, that command runs the plain arm as its no-plugin baseline and reports
-`WITH`, `W/OUT` and `Δ` — but it removes the whole plugin and scores with the
+items, that command runs the plain arm as its no-plugin baseline — but it removes the whole plugin and scores with the
 suite's own graders, so the Items and Key bullets above still bind. The
 evidence and its sources: `docs/practice/llm-evaluation.md` §Plain baseline.
 
