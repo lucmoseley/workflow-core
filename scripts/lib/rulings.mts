@@ -71,6 +71,7 @@ export interface Entry {
 	keys: string[];
 	status: "in-force" | "superseded" | "reversed";
 	supersededBy?: string;
+	supersedes?: string[];
 }
 type SourceMark = "complete" | string | null;
 interface Watermark {
@@ -206,6 +207,14 @@ const ENTRY_RULES: Rule[] = [
 	[
 		(r) => isRetired(r) || r.supersededBy === undefined,
 		(r) => `a ${String(r.status)} entry carries no supersededBy`,
+	],
+	[
+		(r) =>
+			r.supersedes === undefined ||
+			(isWords(r.supersedes) &&
+				r.supersedes.length > 0 &&
+				r.supersedes.every((id) => ID.test(id))),
+		`supersedes, where present, lists the ids the entry overturned, each ${ID_FORM}`,
 	],
 ];
 
