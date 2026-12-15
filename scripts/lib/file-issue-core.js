@@ -127,7 +127,7 @@ const SPEC = {
  * @property {() => ReadonlySet<string>} tracked
  * @property {() => import("./findings-log.mts").SubsystemMap} subsystems
  * @property {() => string | null} sessionId
- * @property {(sessionId: string, n: number) => void} oweFiling
+ * @property {(sessionId: string, repo: string, n: number) => void} oweFiling
  * @property {(line: Record<string, unknown>) => void} appendSignature
  * @property {import("./rulings-filing.mts").RulingsPorts["readRulings"]} readRulings
  * @property {import("./rulings-filing.mts").RulingsPorts["fileRuleReview"]} fileRuleReview
@@ -736,10 +736,10 @@ function fileAndPlace(
 	io.out(
 		`${buildFiledLine(n, url)}\nlabels: ${labels.join(", ")}${added.length > 0 ? ` (${added.join(", ")} added: #${opts.parent} is a spec)` : ""}\n`,
 	);
+	oweFounderRecord(io, ports, { repo, n, labels });
 	const logStop = logSignature(io, ports, pending, `${repo}#${n}`);
 	if (logStop) return logStop;
 
-	oweFounderRecord(io, ports, { repo, n, labels });
 	const sessionId = ports.sessionId();
 	const willClaim =
 		opts.assignSelf || (labels.includes(MAP_LABEL) && sessionId !== null);
@@ -772,7 +772,7 @@ function fileAndPlace(
 function oweFounderRecord(io, ports, { repo, n, labels }) {
 	const sessionId = ports.sessionId();
 	if (sessionId === null || !labels.includes(originLabel("founder"))) return;
-	ports.oweFiling(sessionId, n);
+	ports.oweFiling(sessionId, repo, n);
 	io.out(
 		`#${n} is filed from the founder's words, so the rulings register is owed a record before this turn ends: \`node ${scriptPath("record-ruling.mts")} ${n} --statement "${STATEMENT_HINT}" --words founder-words --source "${repo}#${n}"\` for the rule they set, or \`--none "<why>"\` where they set none.\n`,
 	);

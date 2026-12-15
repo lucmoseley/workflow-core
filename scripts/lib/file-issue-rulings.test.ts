@@ -312,7 +312,7 @@ describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)",
 
 describe("a ticket filed from the founder's words owes a record (#8140)", () => {
 	const fileFrom = (origin: string, sessionId: string | null = ME) => {
-		const owed: [string, number][] = [];
+		const owed: [string, string, number][] = [];
 		setUp();
 		const r = kit.core(
 			[...filing(["takes:implement"]), "--origin", origin, "--no-fault"],
@@ -321,8 +321,8 @@ describe("a ticket filed from the founder's words owes a record (#8140)", () => 
 				sessionId,
 				ports: {
 					readRulings: () => REGISTER,
-					oweFiling: (sid, n) => {
-						owed.push([sid, n]);
+					oweFiling: (sid, repo, n) => {
+						owed.push([sid, repo, n]);
 					},
 				},
 			},
@@ -333,7 +333,7 @@ describe("a ticket filed from the founder's words owes a record (#8140)", () => 
 	it("owes it to the filing session, saying how to pay it", () => {
 		const { r, owed } = fileFrom("founder");
 		expect(r.status).toBe(0);
-		expect(owed).toEqual([[ME, NEW]]);
+		expect(owed).toEqual([[ME, "acme/widgets", NEW]]);
 		expect(r.stdout).toContain(
 			`#${NEW} is filed from the founder's words, so the rulings register is owed a record before this turn ends`,
 		);

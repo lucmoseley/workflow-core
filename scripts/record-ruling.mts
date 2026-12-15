@@ -179,10 +179,10 @@ function delegatedDraft(flags: Flags, faults: string[], today: string): Draft {
 	};
 }
 
-function isFounderOwed(flags: Flags, issue: number): boolean {
+function isFounderOwed(flags: Flags): boolean {
 	const sid = fromEnv();
 	if (!sid) return false;
-	const want = wantOf(flags, issue, sid);
+	const want = answerWant(flags);
 	return want !== null && findDebt(readOwed(sid), want) !== undefined;
 }
 
@@ -221,7 +221,7 @@ function buildWrite(
 	flags: Flags,
 	newKeys: string[],
 	faults: string[],
-	{ today, issue }: { today: string; issue: number },
+	today: string,
 ): Built {
 	const delegated = flags["--delegated"] !== undefined;
 	const retire = retireOf(flags, faults);
@@ -231,7 +231,7 @@ function buildWrite(
 	for (const f of ["--statement", delegated ? "--delegated" : "--source"])
 		if (!text(flags, f)) faults.push(`${f} is missing or empty`);
 	const byFounder = () =>
-		!delegated && (isFounderOwed(flags, issue) || isSourceRoundAnswered(flags));
+		!delegated && (isFounderOwed(flags) || isSourceRoundAnswered(flags));
 	return {
 		plan: {
 			drafts: draft,
@@ -387,7 +387,12 @@ function fileBuild(
 		return;
 	}
 	const sid = fromEnv();
-	if (sid) payDebt(sid, { cause: "filing", issue: outcome.n });
+	if (sid)
+		payDebt(sid, {
+			cause: "filing",
+			repo: io.trackerOrFail(),
+			issue: outcome.n,
+		});
 	io.out(
 		`Filed #${outcome.n}: brings ${oldIds}'s files into line with ${successor.id}.\n`,
 	);
@@ -441,17 +446,23 @@ function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
 	return faults;
 }
 
-function wantOf(flags: Flags, issue: number, sid: string): Want | null {
+function answerWant(flags: Flags): Want | null {
 	const q = text(flags, "--question").replace(/^Q/i, "");
 	if (q) return { question: q };
-	const filing: Want = { cause: "filing", issue };
-	if (findDebt(readOwed(sid), filing) !== undefined) return filing;
 	const proseRetire =
 		text(flags, "--words") === "founder-prose" &&
 		(flags["--supersedes"] !== undefined || flags["--reverses"] !== undefined);
 	return flags["--none"] !== undefined || proseRetire
 		? { cause: "reversal" }
 		: null;
+}
+
+function wantOf(flags: Flags, issue: number, sid: string): Want | null {
+	const filing: Want = { cause: "filing", repo: io.trackerOrFail(), issue };
+	const owesFiling =
+		flags["--question"] === undefined &&
+		findDebt(readOwed(sid), filing) !== undefined;
+	return owesFiling ? filing : answerWant(flags);
 }
 
 interface OwedPayment {
@@ -493,7 +504,8 @@ function ledgerPayment({ debt, want, sid }: OwedPayment, why: string) {
 	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
 	if (ask) recordPaid({ source: askSource(ask), why, session: sid });
 	const whole =
-		debt.cause === "github" && questionsLeft(debt, want).length === 0;
+		debt.cause === "filing" ||
+		(debt.cause === "github" && questionsLeft(debt, want).length === 0);
 	if (whole) recordPaid({ source: debt.source, why, session: sid });
 	return ask !== undefined || whole;
 }
@@ -539,10 +551,7 @@ function runNone(flags: Flags, issue: number): number {
 
 function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	const faults: string[] = [];
-	const built = buildWrite(flags, newKeys, faults, {
-		today: localDate(new Date(now())),
-		issue,
-	});
+	const built = buildWrite(flags, newKeys, faults, localDate(new Date(now())));
 	faults.push(...buildFaults(flags, texts, built.retire));
 	if (faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);

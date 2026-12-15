@@ -126,8 +126,8 @@ const buildHostPorts = () => ({
 	tracked: () => readTrackedFiles(),
 	subsystems: readSubsystemMap,
 	sessionId: () => fromEnv(),
-	oweFiling: (sessionId, n) => {
-		addDebt(sessionId, filingDebt(n));
+	oweFiling: (sessionId, repo, n) => {
+		addDebt(sessionId, filingDebt(repo, n));
 	},
 	appendSignature,
 });

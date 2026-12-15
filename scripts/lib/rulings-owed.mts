@@ -16,7 +16,8 @@ const CAUSES = ["round", "reversal", "github", "delegated", "filing"] as const;
 type Cause = (typeof CAUSES)[number];
 
 export interface Debt {
-	cause: Cause;
+	// #8140: a cause a newer tree adds survives this tree's rewrite of the file
+	cause: Cause | (string & {});
 	source: string;
 	questions: string[];
 	asks?: Record<string, string>;
@@ -25,7 +26,7 @@ export interface Debt {
 
 const isDebt = (v: unknown): v is Debt =>
 	isObject(v) &&
-	CAUSES.includes(v.cause as Cause) &&
+	typeof v.cause === "string" &&
 	typeof v.source === "string" &&
 	isStrings(v.questions) &&
 	(v.asks === undefined ||
@@ -74,7 +75,8 @@ const questionList = (qs: readonly string[]) =>
 export type Want =
 	| { question: string }
 	| { cause: "reversal" }
-	| { cause: "delegated" | "filing"; issue: number };
+	| { cause: "delegated"; issue: number }
+	| { cause: "filing"; repo: string; issue: number };
 
 const wants = (want: Want) => (d: Debt) => {
 	if ("question" in want)
@@ -82,17 +84,19 @@ const wants = (want: Want) => (d: Debt) => {
 	if (want.cause === "delegated")
 		return d.cause === "delegated" && d.source === delegatedSource(want.issue);
 	if (want.cause === "filing")
-		return d.cause === "filing" && d.source === filingSource(want.issue);
+		return (
+			d.cause === "filing" && d.source === filingSource(want.repo, want.issue)
+		);
 	return d.cause === "reversal";
 };
 
 export const delegatedSource = (issue: number) => `you decide, #${issue}`;
 
-const filingSource = (issue: number) => `filed #${issue}`;
+const filingSource = (repo: string, issue: number) => `filed ${repo}#${issue}`;
 
-export const filingDebt = (issue: number): Omit<Debt, "at"> => ({
+export const filingDebt = (repo: string, issue: number): Omit<Debt, "at"> => ({
 	cause: "filing",
-	source: filingSource(issue),
+	source: filingSource(repo, issue),
 	questions: [],
 });
 
@@ -104,7 +108,7 @@ function unpaidWhy(want: Want): string {
 	if (want.cause === "reversal")
 		return "no reversal in the founder's prose is owed";
 	if (want.cause === "filing")
-		return `no ticket #${want.issue} filed from the founder's words is owed`;
+		return `no ticket ${want.repo}#${want.issue} filed from the founder's words is owed`;
 	return `no "you decide" answer on #${want.issue} is owed`;
 }
 
@@ -150,7 +154,7 @@ const CAUSE_TEXT: Record<Cause, string> = {
 };
 
 export const describeDebt = (d: Debt) =>
-	`${CAUSE_TEXT[d.cause]} (${d.source})${d.questions.length > 0 ? `, questions still unrecorded: ${d.questions.map((q) => `Q${q}`).join(", ")}` : ""}`;
+	`${CAUSE_TEXT[d.cause as Cause] ?? d.cause} (${d.source})${d.questions.length > 0 ? `, questions still unrecorded: ${d.questions.map((q) => `Q${q}`).join(", ")}` : ""}`;
 
 const describeDebts = (debts: readonly Debt[]) =>
 	debts.length === 0 ? "none" : debts.map(describeDebt).join("; ");

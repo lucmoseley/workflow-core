@@ -78,13 +78,13 @@ describe("the owed-entry limb (#7737)", () => {
 	});
 
 	it("refuses on a ticket filed from the founder's words, and passes once paid (#8140)", () => {
-		addDebt(sid, filingDebt(8140), dir);
+		addDebt(sid, filingDebt("acme/widgets", 8140), dir);
 		const reason = stop("Done.");
 		expect(reason).toContain(
-			"a ticket filed from the founder's words (filed #8140)",
+			"a ticket filed from the founder's words (filed acme/widgets#8140)",
 		);
 		expect(reason).toContain('--source "<repo>#<n>"');
-		payDebt(sid, { cause: "filing", issue: 8140 }, dir);
+		payDebt(sid, { cause: "filing", repo: "acme/widgets", issue: 8140 }, dir);
 		expect(stop("Done.")).toBe("");
 	});
 
