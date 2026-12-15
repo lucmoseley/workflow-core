@@ -13649,6 +13649,7 @@
 		"scripts/guard-chrome-tabs.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/guard-chrome-tabs.test.ts",
+			"scripts/hook-entry-pin.test.ts",
 			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/core-deny-text.live.test.ts",
