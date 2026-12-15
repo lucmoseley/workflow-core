@@ -608,3 +608,44 @@ describe("a close recording an answered round (#7737)", () => {
 		expect(r.status).toBe(0);
 	});
 });
+
+describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)", () => {
+	afterEach(() =>
+		fs.rmSync(path.join(sb.repo, ".claude", "rulings"), {
+			recursive: true,
+			force: true,
+		}),
+	);
+	const citing = (sentence: string) =>
+		`Done. ${sentence}\n\n${TRAILER}none\n**Outstanding:** none.\n`;
+	const seed = () =>
+		writeRegister(sb.repo, [
+			buildEntry("R40-2", {
+				wordsKind: "accepted-option",
+				statement: "Sessions run about 50 minutes.",
+			}),
+		]);
+
+	it("refuses the close, naming the entry and both ways past, and writes nothing", () => {
+		setUp();
+		seed();
+		const r = run(DECISION, citing("The gap is settled by R40-2."));
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("  - R40-2 — Sessions run about 50 minutes.");
+		expect(r.stderr).toContain("traced to <a published source");
+		expect(r.stderr).toContain("Nothing written.");
+		untouched();
+	});
+
+	it("passes the sentence once it calls the entry evidence", () => {
+		setUp();
+		seed();
+		const r = run(
+			DECISION,
+			citing(
+				"R40-2 settles nothing alone: it is evidence, its reason recovery.",
+			),
+		);
+		expect(r.status).toBe(0);
+	});
+});

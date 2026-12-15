@@ -7,7 +7,8 @@ const { ghRuns, parseCommand } = require("./shell-parse.js");
  * @typedef {object} ReviewCommentPorts
  * @property {string} home
  * @property {(path: string) => string|undefined} readFile
- * @typedef {import("./kit-context.js").KitContext & ReviewCommentPorts} ReviewCommentContext
+ * @typedef {import("./kit-context.js").KitContext & ReviewCommentPorts
+ *  & Pick<import("./core-contract.js").CoreContext, "tree">} ReviewCommentContext
  */
 
 /**
@@ -63,7 +64,7 @@ function judgeComment(run, call, spans, ctx) {
 	const { segment } = run;
 	if (call.body.fault || call.body.hidden) {
 		ctx.log(
-			`${call.body.fault || "body hidden"} — review comment's TICKETED lines unchecked`,
+			`${call.body.fault || "body hidden"} — comment's TICKETED lines and cited rulings unchecked`,
 		);
 		return;
 	}
@@ -75,6 +76,14 @@ function judgeComment(run, call, spans, ctx) {
 			{ segment, spans },
 			`This posts a whole-spec review that tickets a finding naming no exception: @CMD@\n\n${refusal}`,
 		);
+	const { citedLimitDenial } = require("./cited-limits.mts");
+	const cited = citedLimitDenial(call.body.text, {
+		tree: () => ctx.tree(),
+		parse: (register, keys) =>
+			require("./rulings.mts").parseRegister(register, keys),
+		log: (what) => ctx.log(what),
+	});
+	if (cited) deny(ctx, { segment, spans }, cited);
 }
 
 module.exports = { field: "command", noun: "command", decide };

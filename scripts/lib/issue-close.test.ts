@@ -30,6 +30,7 @@ import { buildHostPorts } from "./issue-close-host.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { noop } from "./noop.js";
 import { readRuleText } from "./rule-text.js";
+import { buildEntry, writeRegister } from "./rulings-testkit.ts";
 
 const treeAt = (at: string) => () => hostAdapters(at, noop);
 
@@ -1479,6 +1480,41 @@ describe("a whole-spec review's TICKETED lines (#4492)", () => {
 
 	it("allows an untagged TICKETED line where no Reviewed through line marks a review", () => {
 		expect(verdict(close("TICKETED #4491.", false))).toBe("allow");
+	});
+});
+
+describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)", () => {
+	const close = (sentence: string) =>
+		`gh issue close 12 --comment "${sentence}\n**Outstanding:** none"`;
+	const Advice = buildEntry("R40-2", {
+		wordsKind: "accepted-option",
+		statement: "Sessions run about 50 minutes.",
+	});
+	let session: string;
+	beforeEach(() => {
+		session = path.join(dir, "session");
+		fs.mkdirSync(session);
+	});
+	const inSession = (command: string) =>
+		run(command, {}, { tree: treeAt(session) });
+
+	it("refuses the close where the session's tree holds the entry, the host root lacking it", () => {
+		writeRegister(session, [Advice]);
+		const reason = denyOf(inSession(close("The gap crosses limit R40-2.")));
+		expect(reason).toContain("cited as Luc's limit or as settled");
+		expect(reason).toContain("  - R40-2 — Sessions run about 50 minutes.");
+	});
+
+	it("allows it where only the host root holds the entry", () => {
+		writeRegister(shared, [Advice]);
+		expect(inSession(close("The gap crosses limit R40-2."))).toBeNull();
+	});
+
+	it("allows the sentence once it names the entry's trace", () => {
+		writeRegister(session, [Advice]);
+		expect(
+			inSession(close("Luc's limit R40-2, traced to his message on #8.")),
+		).toBeNull();
 	});
 });
 

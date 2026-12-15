@@ -237,3 +237,38 @@ describe("a scripted filing's Rulings: line (#7811)", () => {
 		expect(r.stderr).toContain("it leaves out R1");
 	});
 });
+
+describe("an accepted-option ruling cited as Luc's limit or as settled (#8019)", () => {
+	const Advice = buildRegister(
+		[
+			buildEntry("R40-2", {
+				wordsKind: "accepted-option",
+				statement: "Sessions run about 50 minutes.",
+			}),
+		],
+		{},
+	);
+
+	it("refuses the filing, naming the entry, and files nothing", () => {
+		const r = fileWith(
+			"Inside Luc's limits (R40-2), so recorded only.\n\nRulings: R40-2\n",
+			undefined,
+			[],
+			Advice,
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("  - R40-2 — Sessions run about 50 minutes.");
+		expect(r.stderr).toContain("Nothing filed");
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("files the same entry on its Rulings: line alone", () => {
+		const r = fileWith(
+			"Sessions run long.\n\nRulings: R40-2\n",
+			undefined,
+			[],
+			Advice,
+		);
+		expect(r.status).toBe(0);
+	});
+});
