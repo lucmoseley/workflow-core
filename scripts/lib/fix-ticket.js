@@ -11,7 +11,7 @@ const { FilingRefusedError } = require("./filing-refused.js");
 const { gh, ghApiSlurp, ghIssueListAll, parseErrLine } = require("./gh.js");
 const { objectsOrThrow } = require("./json-shape.mts");
 const { spawnGitSync } = require("./git.js");
-const { parseMessageLine } = require("./first-line.js");
+const { parseFirstLine, parseMessageLine } = require("./first-line.js");
 const {
 	LANDER_GIT_TIMEOUT_MS,
 	RELANDS_TRAILER,
@@ -109,6 +109,7 @@ function dropTicketIssue(d, held, subject) {
 		citer: `a commit on ${queued}`,
 		uncited: `No commit on ${queued} cites a ticket of this repo.`,
 		reopenNote: `${CITED_REOPEN}${queued} at ${sha}, which cites it, was dropped and its owning session was not read as working.`,
+		unfiledNote: `The queue lander could not file the fix ticket for ${queued} at ${sha}, which cites this ticket`,
 		noun: "fix ticket",
 		body: `## What to build
 
@@ -288,6 +289,7 @@ function updateTicket(deps, open, d, body) {
  * @property {string} citer
  * @property {string} uncited
  * @property {string} reopenNote
+ * @property {string} unfiledNote
  * @property {string} noun
  * @property {(parent: number|null) => readonly number[]} checked
  */
@@ -331,9 +333,67 @@ function fileTicket(deps, t) {
 			: linkCitedBlocker(deps, t, placed.refusal, filed);
 	}
 	const notFiled = `${t.noun} for ${t.citer} not filed: `;
+	const untold =
+		placed.refusal === null
+			? ""
+			: tellUnfiled(
+					deps,
+					t,
+					`${placed.refusal}. Standalone it refused it too`,
+					ran,
+				);
 	if (ran.status === 2)
-		throw new FilingRefusedError(`${notFiled}${ran.stderr.trim()}`);
-	throw new Error(`${notFiled}${parseMessageLine(ran.stderr)}`);
+		throw new FilingRefusedError(`${notFiled}${ran.stderr.trim()}${untold}`);
+	throw new Error(`${notFiled}${readRefusalLine(ran)}${untold}`);
+}
+
+const FILER_PREFIX = "file-issue: ";
+
+/**
+ * #7930
+ * @param {Ran} ran
+ */
+function readRefusalLine({ stderr }) {
+	const lines = stderr.split("\n");
+	const at = lines.findLastIndex((l) => l.startsWith(FILER_PREFIX));
+	if (at === -1) return parseMessageLine(stderr);
+	const after = lines.slice(at + 1).join("\n");
+	const thrown = parseMessageLine(after);
+	return thrown === parseFirstLine(after) ? (lines[at] ?? "").trim() : thrown;
+}
+
+/**
+ * #7930
+ * @param {Ran} ran
+ */
+function readRefusalText({ stderr }) {
+	const lines = stderr.trim().split("\n");
+	const at = lines.findLastIndex((l) => l.startsWith(FILER_PREFIX));
+	return at === -1 ? stderr.trim() : lines.slice(at).join("\n");
+}
+
+/**
+ * #7930
+ * @param {Pick<FilerDeps, "comment" | "hasComment">} deps
+ * @param {Ticket} t
+ * @param {string} under
+ * @param {Ran} ran
+ * @returns {string}
+ */
+function tellUnfiled(deps, t, under, ran) {
+	if (t.cited === null) return "";
+	const { n } = t.cited;
+	try {
+		if (deps.hasComment(n, t.unfiledNote)) return "";
+		const refusal = readRefusalText(ran).replaceAll("```", "'''");
+		deps.comment(
+			n,
+			`${t.unfiledNote}, so it stays reopened with none. ${under}:\n\n\`\`\`text\n${refusal}\n\`\`\`\n`,
+		);
+		return "";
+	} catch (err) {
+		return `; #${n} not told of it: ${parseErrLine(err)}`;
+	}
 }
 
 /**
@@ -389,7 +449,7 @@ function tellCited(deps, cited, filed, text) {
 }
 
 /**
- * @typedef {{state: "reopened" | "open"} | {state: "unread", why: string}} CitedState
+ * @typedef {{state: "reopened" | "open"} | {state: "aside", why: string}} CitedState
  * @param {Ticket} t
  * @param {(placement: Placement) => Ran} file
  * @param {Pick<FilerDeps, "stateOf" | "reopen" | "hasComment">} deps
@@ -400,30 +460,35 @@ function fileUnderCited(t, file, deps) {
 	if (t.cited === null) return { why: t.uncited, refusal: null };
 	const { n, citer } = t.cited;
 	const ready = underCited(t.cited, t, deps);
-	if (ready.state === "unread") return { why: ready.why, refusal: null };
+	if (ready.state === "aside") return { why: ready.why, refusal: null };
 	const reopened = ready.state === "reopened";
 	const ran = file({ parent: n });
 	if (ran.status === 0) return { filed: parseFiledLine(ran.stdout), reopened };
-	const refusal = `file-issue refused it under #${n}, which ${citer} cites: ${parseMessageLine(ran.stderr)}`;
+	const refusal = `file-issue refused it under #${n}, which ${citer} cites: ${readRefusalLine(ran)}`;
 	return { why: refusal, refusal: reopened ? refusal : null };
 }
 
 /**
  * @param {Cite} cited
- * @param {Pick<Ticket, "reopenNote">} t
+ * @param {Pick<Ticket, "reopenNote" | "unfiledNote">} t
  * @param {Pick<FilerDeps, "stateOf" | "reopen" | "hasComment">} deps
  * @returns {CitedState}
  */
 function underCited({ n, citer }, t, { stateOf, reopen, hasComment }) {
 	try {
 		if (stateOf(n) === "closed") {
+			if (hasComment(n, t.unfiledNote))
+				return {
+					state: "aside",
+					why: `#${n}, which ${citer} cites, is closed, and an earlier run reopened it for this drop and could not file its fix ticket: not reopened again`,
+				};
 			reopen(n, t.reopenNote);
 			return { state: "reopened" };
 		}
 		return { state: hasComment(n, t.reopenNote) ? "reopened" : "open" };
 	} catch (err) {
 		return {
-			state: "unread",
+			state: "aside",
 			why: `#${n}, which ${citer} cites, could not be read or reopened: ${parseErrLine(err)}`,
 		};
 	}
