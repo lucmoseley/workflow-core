@@ -282,13 +282,16 @@ const STATED_TIME_RES = [
 const isUpstreamRepo = (repo) =>
 	isSameRepo(repo, UPSTREAM_TRACKER) || isSameRepo(repo, UPSTREAM_CODE_REPO);
 
+const UNKNOWN_GATE_REPO = "";
+
 /**
  * @param {string | null} qualifier
  * @param {string} gateRepo
  */
 function isBoundRepoRef(qualifier, gateRepo) {
 	const named = namedRepo(qualifier);
-	if (named === null) return gateRepo === "" || isUpstreamRepo(gateRepo);
+	if (named === null)
+		return gateRepo === UNKNOWN_GATE_REPO || isUpstreamRepo(gateRepo);
 	return !named.includes("/") || isUpstreamRepo(named);
 }
 
@@ -350,6 +353,7 @@ function judgeBound(rows, counts, { basis, repo, now }) {
 }
 
 module.exports = {
+	UNKNOWN_GATE_REPO,
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
 	RATE_WINDOW_DAYS,

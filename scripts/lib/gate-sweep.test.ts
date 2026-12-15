@@ -332,7 +332,7 @@ describe("a waived check whose runs-by date has come (#8022)", () => {
 		);
 		expect(store.pending).toHaveLength(1);
 		expect(store.pending[0].prompt).toMatch(
-			/^\/triage 365 .*runs-by date has come.*Run the check now.*put the waiver back to the founder/,
+			/^\/triage 365 .*runs-by date has come.*Run its check now.*put the waiver or the gate back to the founder/,
 		);
 		expect(store.readings[`${WFC}#365`]).toBe("[DUE]");
 	});

@@ -145,7 +145,7 @@ function gateRow(iss, timeoutMs) {
 		return {
 			...row,
 			state: RUNS_BY_DUE,
-			reading: `its runs-by date ${gateOn.runsBy} has come: run the waived acceptance check now on the data there is and record its result, or put the waiver back to the founder (${docPath("agents/issue-tracker.md")} §Gating an issue)`,
+			reading: `its runs-by date ${gateOn.runsBy} has come: run its check now on the data there is (the waived one, where a **Waived check:** line names it) and record its result, or put the waiver or the gate back to the founder (${docPath("agents/issue-tracker.md")} §Gating an issue)`,
 		};
 	}
 	if (!gateOn.command) {

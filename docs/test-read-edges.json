@@ -96105,6 +96105,11 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
+		"scripts/win-interop-watchdog/keepalive.vbs": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/windows-script-tooling-declined.test.ts"
+		],
 		"scripts/win-interop-watchdog/launcher.vbs": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
