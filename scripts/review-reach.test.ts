@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SHORT_SHA } from "./lib/git.js";
 import {
 	defineTemplate,
 	initGitRepo,
@@ -15,12 +16,12 @@ const SCRIPT = path.join(__dirname, "review-reach.mts");
 
 const fixture = defineTemplate((root) => {
 	const hooks = path.join(root, "no-hooks");
-	const at = path.join(root, "origin.git");
+	const originDir = path.join(root, "origin.git");
 	initGitRepo(path.join(root, "seed"), hooks);
-	git(root, "init", "-q", "--bare", at);
-	git(path.join(root, "seed"), "push", "-q", at, "HEAD:refs/heads/main");
+	git(root, "init", "-q", "--bare", originDir);
+	git(path.join(root, "seed"), "push", "-q", originDir, "HEAD:refs/heads/main");
 	const workDir = path.join(root, "work");
-	git(root, "clone", "-q", "-b", "main", at, workDir);
+	git(root, "clone", "-q", "-b", "main", originDir, workDir);
 	git(workDir, "config", "core.hooksPath", hooks);
 	setIdentity(workDir);
 });
@@ -39,8 +40,8 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-function git(cwd: string, ...a: string[]): string {
-	return execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+function git(cwd: string, ...args: string[]): string {
+	return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 }
 
 function commit(cwd: string, file: string, text: string): string {
@@ -76,7 +77,9 @@ describe("the sibling queue refs handed to the Reach axis (#8097)", () => {
 		const r = reach(work, [base]);
 
 		expect(r.status).toBe(0);
-		expect(r.stdout).toContain(`queue/near at ${near.slice(0, 9)}: x.js`);
+		expect(r.stdout).toContain(
+			`queue/near at ${near.slice(0, SHORT_SHA)}: x.js`,
+		);
 		expect(r.stdout).toMatch(
 			new RegExp(`git diff [0-9a-f]{40} ${near} -- x\\.js`),
 		);
@@ -109,6 +112,7 @@ describe("the sibling queue refs handed to the Reach axis (#8097)", () => {
 
 		const r = reach(work, [base, tree]);
 
+		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("queue/near");
 	});
 
@@ -137,8 +141,15 @@ describe("the sibling queue refs handed to the Reach axis (#8097)", () => {
 
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain(
-			`queue/stray at ${sha.slice(0, 9)}: its change since origin/main will not read`,
+			`queue/stray at ${sha.slice(0, SHORT_SHA)}: its change since origin/main will not read`,
 		);
+	});
+
+	it("refuses a call with no start point, with the usage", () => {
+		const r = reach(work, []);
+
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("usage:");
 	});
 
 	it("refuses a start point git cannot read, with the usage", () => {
