@@ -25,10 +25,10 @@ import {
 	DATASET,
 	filterCandidates,
 	mergeVerdicts,
+	newestRow,
 	parseClosed,
 	parseCuts,
 	parseVerdicts,
-	readNewestRow,
 	shasOfLog,
 	type Verdict,
 	WINDOW_DAYS,
@@ -46,7 +46,8 @@ const USAGE = `usage: node ${scriptPath("measure-lapse-check.mts")} [--now <iso>
   --classified  {"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}} for each candidate the last weekly row did not classify (it may re-classify one): print the rate and readings
   --write       with --classified, append the weekly row to ${DATASET}
   --json        the candidates, or the row, as JSON
-  --root        the repo whose tracker, ${CUTS} and dataset are read (default: this host)`;
+  --root        the repo whose tracker, ${CUTS} and dataset are read (default: this host)
+Exit: 0 read; 1 a cut's shadow log unread, its escapes untraced; 2 refused; 3 the tracker, ${CUTS}, the dataset or the verdicts unread, nothing measured`;
 
 const FIELDS = "number,title,body,closedAt";
 
@@ -110,13 +111,13 @@ function readShadowLogs(cuts: Cut[], root: string) {
 	const unread: string[] = [];
 	for (const cut of cuts) {
 		const file = resolveLog(cut.shadowLog, root);
-		try {
-			const log = readJsonl(file);
-			if (log === null) unread.push(`${cut.id}: no shadow log at ${file}`);
-			shas.set(cut.id, shasOfLog(log?.rows ?? []));
-		} catch (e) {
-			unread.push(`${cut.id}: ${caught(e).message}`);
-		}
+		const log = readJsonl(file);
+		if (log === null) unread.push(`${cut.id}: no shadow log at ${file}`);
+		else if (log.bad.length > 0)
+			unread.push(
+				`${cut.id}: ${file} lines ${log.bad.join(", ")} are not JSON`,
+			);
+		shas.set(cut.id, shasOfLog(log?.rows ?? []));
 	}
 	return { shas, unread };
 }
@@ -128,7 +129,8 @@ function readInputs(root: string, nowMs: number, classified?: string) {
 		classified === undefined
 			? null
 			: parseVerdicts(dataOrThrow(readJson(classified)), classified);
-	const carried = readNewestRow(root)?.verdicts ?? {};
+	const dataset = path.join(root, DATASET);
+	const carried = newestRow(readJsonl(dataset)?.rows, dataset)?.verdicts ?? {};
 	const issues = readClosed(requireKey("tracker", { root }), window);
 	return { window, cuts, given, carried, issues };
 }
@@ -138,7 +140,7 @@ type Inputs = ReturnType<typeof readInputs>;
 function record(
 	{ window, cuts, carried, issues }: Inputs,
 	given: Record<string, Verdict>,
-	at: { root: string; nowMs: number; json: boolean; write: boolean },
+	run: { root: string; nowMs: number; json: boolean; write: boolean },
 ): 0 | 1 | 2 {
 	const candidates = filterCandidates(issues);
 	const { verdicts, faults } = mergeVerdicts(candidates, carried, given);
@@ -149,10 +151,10 @@ function record(
 		);
 		return 2;
 	}
-	const { shas, unread } = readShadowLogs(cuts, at.root);
+	const { shas, unread } = readShadowLogs(cuts, run.root);
 	for (const line of unread) writeFd(2, `shadow log unread: ${line}\n`);
 	const row = buildRow({
-		nowMs: at.nowMs,
+		nowMs: run.nowMs,
 		window,
 		closedAts: issues.map((i) => i.closedAt),
 		candidates,
@@ -160,9 +162,12 @@ function record(
 		cuts,
 		shadow: shas,
 	});
-	if (at.write)
-		fs.appendFileSync(path.join(at.root, DATASET), `${JSON.stringify(row)}\n`);
-	writeFd(1, at.json ? `${JSON.stringify(row, null, 2)}\n` : buildRowText(row));
+	if (run.write)
+		fs.appendFileSync(path.join(run.root, DATASET), `${JSON.stringify(row)}\n`);
+	writeFd(
+		1,
+		run.json ? `${JSON.stringify(row, null, 2)}\n` : buildRowText(row),
+	);
 	return unread.length === 0 ? 0 : 1;
 }
 
@@ -204,8 +209,8 @@ function main(): number {
 	try {
 		inputs = readInputs(root, nowMs, classified);
 	} catch (e) {
-		writeFd(2, `measure-lapse-check: ${caught(e).message}\n`);
-		return 1;
+		writeFd(2, `measure-lapse-check: inputs unread: ${caught(e).message}\n`);
+		return 3;
 	}
 	const json = "--json" in flags;
 	return inputs.given === null

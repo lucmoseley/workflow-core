@@ -110,6 +110,44 @@ describe("a weekly lapse-check run (#8064)", () => {
 		expect(run([]).stdout).toContain("0 not classified");
 	});
 
+	it("exits 3 and writes no row where cuts.json will not read", () => {
+		fs.writeFileSync(path.join(root, "docs/data/cuts.json"), "{");
+		const r = run([
+			"--classified",
+			writeVerdicts({ "1": { escape: true } }),
+			"--write",
+		]);
+		expect(r.status).toBe(3);
+		expect(r.stderr).toContain("measure-lapse-check: inputs unread:");
+		expect(fs.existsSync(path.join(root, "docs/data/lapse-check.jsonl"))).toBe(
+			false,
+		);
+	});
+
+	it("exits 1 naming a torn line in a cut's shadow log", () => {
+		fs.writeFileSync(
+			path.join(root, "torn.jsonl"),
+			'{"sha":"abc1234"}\n{"sha\n',
+		);
+		fs.writeFileSync(
+			path.join(root, "docs/data/cuts.json"),
+			JSON.stringify([
+				{
+					id: "notify",
+					ticket: 8053,
+					cutAt: "2026-12-01T00:00:00Z",
+					shadowLog: "torn.jsonl",
+					predictedPer100: 0.1,
+				},
+			]),
+		);
+		const r = run(["--classified", writeVerdicts({ "1": { escape: false } })]);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toMatch(
+			/shadow log unread: notify: .*torn\.jsonl lines 2 are not JSON/,
+		);
+	});
+
 	it("exits 1 naming a cut whose shadow log is missing", () => {
 		fs.writeFileSync(
 			path.join(root, "docs/data/cuts.json"),

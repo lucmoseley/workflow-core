@@ -342,7 +342,8 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
    ```
 
    Exit 1 names a cut's shadow log it could not read: its escapes are
-   untraced, so say so in the close.
+   untraced, so say so in the close. Exit 3 measured nothing and wrote no
+   row: name the unread input in the close.
 3. **Act on each reading** it prints, each a delegated decision recorded on
    the run's issue with `scripts/record-delegated-decision.js`, then filed
    after the §2 snapshot search for an open one:

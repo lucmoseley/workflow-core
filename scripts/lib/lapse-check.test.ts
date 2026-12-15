@@ -7,7 +7,9 @@ import {
 	type Cut,
 	filterCandidates,
 	mergeVerdicts,
+	parseCuts,
 	parseRow,
+	type Verdict,
 	windowOf,
 } from "./lapse-check.mts";
 
@@ -32,6 +34,15 @@ const buildCut = (over: Partial<Cut> = {}): Cut => ({
 	shadowLog: "log.jsonl",
 	predictedPer100: 0.1,
 	restoredAt: null,
+	...over,
+});
+const buildVerdict = (
+	isEscape: boolean,
+	over: Partial<Verdict> = {},
+): Verdict => ({
+	escape: isEscape,
+	founderReaching: false,
+	outsideVisible: false,
 	...over,
 });
 const buildCand = (number: number, causedBy: string[] = []): Candidate => ({
@@ -82,8 +93,10 @@ describe("which closed tickets the escape filter lists (#7947)", () => {
 		expect(
 			filterCandidates([
 				buildIssue(1, "Census check crashes on an empty repo since 1234abcd"),
+				buildIssue(2, "Census check writes no rows", "**Caused by:** abc1234"),
+				buildIssue(3, "Re-anchor the census rows", "**Caused by:** abc1234"),
 			]).map((c) => c.number),
-		).toEqual([1]);
+		).toEqual([1, 2]);
 	});
 
 	it("reads a cause line from a comment", () => {
@@ -98,12 +111,16 @@ describe("a week's verdicts over last week's", () => {
 	it("carries last week's, lets this week's win, and names gaps and strays", () => {
 		const got = mergeVerdicts(
 			[buildCand(1), buildCand(2), buildCand(4)],
-			{ "1": { escape: false }, "2": { escape: false }, "9": { escape: true } },
-			{ "2": { escape: true }, "3": { escape: true } },
+			{
+				"1": buildVerdict(false),
+				"2": buildVerdict(false),
+				"9": buildVerdict(true),
+			},
+			{ "2": buildVerdict(true), "3": buildVerdict(true) },
 		);
 		expect(got.verdicts).toEqual({
-			"1": { escape: false },
-			"2": { escape: true },
+			"1": buildVerdict(false),
+			"2": buildVerdict(true),
 		});
 		expect(got.faults).toEqual([
 			"#4 is not classified",
@@ -120,9 +137,9 @@ describe("the weekly row and its put-back readings", () => {
 			closedAts: closedOn(200),
 			candidates: [buildCand(1, ["abc1234"]), buildCand(2), buildCand(3)],
 			verdicts: {
-				"1": { escape: true, founderReaching: true },
-				"2": { escape: true },
-				"3": { escape: false },
+				"1": buildVerdict(true, { founderReaching: true }),
+				"2": buildVerdict(true),
+				"3": buildVerdict(false),
 			},
 			cuts: [buildCut({ predictedPer100: 1 })],
 			shadow: SHADOW,
@@ -141,7 +158,7 @@ describe("the weekly row and its put-back readings", () => {
 			closedAts: closedOn(100),
 			candidates,
 			verdicts: Object.fromEntries(
-				candidates.map((c) => [String(c.number), { escape: true }]),
+				candidates.map((c) => [String(c.number), buildVerdict(true)]),
 			),
 			cuts: [
 				buildCut({ id: "old", cutAt: "2026-11-01T00:00:00Z" }),
@@ -165,7 +182,7 @@ describe("the weekly row and its put-back readings", () => {
 			window: WINDOW,
 			closedAts: closedOn(100),
 			candidates: [buildCand(1, ["abc1234"])],
-			verdicts: { "1": { escape: true, outsideVisible: true } },
+			verdicts: { "1": buildVerdict(true, { outsideVisible: true }) },
 			cuts: [buildCut({ predictedPer100: 0.4 })],
 			shadow: SHADOW,
 		});
@@ -184,7 +201,7 @@ describe("the weekly row and its put-back readings", () => {
 				...closedOn(300, "2026-12-13T00:00:00Z"),
 			],
 			candidates: [buildCand(1, ["abc1234"])],
-			verdicts: { "1": { escape: true } },
+			verdicts: { "1": buildVerdict(true) },
 			cuts: [buildCut({ cutAt: "2026-12-12T00:00:00Z" })],
 			shadow: SHADOW,
 		});
@@ -198,6 +215,29 @@ describe("a row read back from the dataset", () => {
 			"field date is not a string",
 		);
 	});
+
+	it("refuses a reading of no known kind", () => {
+		const row = buildRow({
+			nowMs: NOW,
+			window: WINDOW,
+			closedAts: [],
+			candidates: [],
+			verdicts: {},
+			cuts: [],
+			shadow: new Map(),
+		});
+		expect(() =>
+			parseRow({ ...row, readings: [{ kind: "later", act: "" }] }, "rows"),
+		).toThrow("reading kind later is unknown");
+	});
+});
+
+describe("the cuts registry", () => {
+	it("refuses a cut whose cutAt is no date, which would mute its re-score", () => {
+		expect(() => parseCuts([{ ...buildCut(), cutAt: "soon" }])).toThrow(
+			"notify: cutAt is not a date",
+		);
+	});
 });
 
 describe("the morning review's escapes line", () => {
@@ -206,7 +246,7 @@ describe("the morning review's escapes line", () => {
 		window: WINDOW,
 		closedAts: closedOn(300),
 		candidates: [buildCand(1)],
-		verdicts: { "1": { escape: true, founderReaching: true } },
+		verdicts: { "1": buildVerdict(true, { founderReaching: true }) },
 		cuts: [],
 		shadow: new Map(),
 	});
@@ -217,17 +257,11 @@ describe("the morning review's escapes line", () => {
 		);
 	});
 
-	it("names a cut once though two readings name it", () => {
+	it("leaves the readings to retro-sweep's delegated decisions (R7738-615)", () => {
 		const line = buildMorningLine(
-			{
-				...row,
-				readings: [
-					{ kind: "severe", cut: "notify", act: "" },
-					{ kind: "rescore", cut: "notify", act: "" },
-				],
-			},
+			{ ...row, readings: [{ kind: "severe", cut: "notify", act: "x" }] },
 			NOW,
 		);
-		expect(line).toMatch(/Put back or re-scored: notify\.$/);
+		expect(line).toMatch(/1 reached you\.$/);
 	});
 });

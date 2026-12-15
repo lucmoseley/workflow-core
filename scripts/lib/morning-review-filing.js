@@ -19,6 +19,7 @@ const { readAbsence, discoverRepos } = require("./refill-repos.js");
 const { foldHome, homeDir } = require("./home-path.js");
 const { coreRoot, foldPostedText } = require("./script-path.js");
 const lapse = require("./lapse-check.mts");
+const { readJsonl } = require("./jsonl.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
 const { objectsOrThrow, stringOrEmpty } = require("./json-shape.mts");
 const { PARKED_LABEL } = require("./parked.js");
@@ -603,7 +604,8 @@ function readStaleRun() {
 function readLapse(nowMs) {
 	const root = coreRoot();
 	try {
-		const row = lapse.readNewestRow(root);
+		const file = path.join(root, lapse.DATASET);
+		const row = lapse.newestRow(readJsonl(file)?.rows, file);
 		return row === null
 			? { why: `no weekly row in ${foldHome(path.join(root, lapse.DATASET))}` }
 			: { line: lapse.buildMorningLine(row, nowMs) };

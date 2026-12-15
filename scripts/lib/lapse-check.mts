@@ -1,7 +1,5 @@
-import path from "node:path";
 import { parseCauseShas } from "./cause-line.js";
 import { isObject, objectOrThrow, objectsOrThrow } from "./json-shape.mts";
-import { readJsonl } from "./jsonl.js";
 import { malformedAnswerError } from "./outcome-error.js";
 
 // measured, #7947: 35 escapes in 2,750 closes, 15 Nov–15 Dec 2026
@@ -19,14 +17,14 @@ const DAY_MS = 86_400_000;
 export const DATASET = "docs/data/lapse-check.jsonl";
 export const CUTS = "docs/data/cuts.json";
 
-// measured, #8064
+// measured, #8064: with the cause line, RED_MAIN and FAULT_WORDING list 31 of #7947's 35 escapes
 const RED_MAIN =
 	/\bred (?:on )?`?main\b|`?\bmain`?(?:'s scheduled (?:full[- ])?suite)? is red\b|\bsuite red\b|\bfail(?:s|ed|ing) on `?main\b|\bred (?:scheduled )?sweep\b|\bsweep (?:is |went )?red\b/i;
 const FAULT_WORDING =
 	/\bregress(?:ion|ed|es)\b|\bsince `?[0-9a-f]{7,40}\b|\blanded in `?[0-9a-f]{7,40}\b/i;
 // #7947
 const NO_ESCAPE = [
-	/\bcensus\b.*\brows?\b|\b(?:re-?)?measure\b.*\bcensus\b|\bre-?anchor\b.*\bcensus\b/i,
+	/^Re-?(?:measure|anchor|feed)\b.*\bcensus\b/i,
 	/^Unwind\b/i,
 	/dropped by the queue lander/i,
 	/^Fix the #\d+ review findings/i,
@@ -48,8 +46,8 @@ export interface Candidate {
 }
 export interface Verdict {
 	escape: boolean;
-	founderReaching?: boolean;
-	outsideVisible?: boolean;
+	founderReaching: boolean;
+	outsideVisible: boolean;
 }
 export interface Cut {
 	id: string;
@@ -66,8 +64,9 @@ export interface EscapedDefect {
 	founderReaching: boolean;
 	outsideVisible: boolean;
 }
+const READING_KINDS = ["over-budget", "severe", "rescore"] as const;
 export interface Reading {
-	kind: "over-budget" | "severe" | "rescore";
+	kind: (typeof READING_KINDS)[number];
 	cut: string | null;
 	act: string;
 }
@@ -158,14 +157,18 @@ export function parseCuts(v: unknown): Cut[] {
 		cutAt: "string",
 		shadowLog: "string",
 		predictedPer100: "number",
-	}).map((c) => ({
-		id: c.id,
-		ticket: c.ticket,
-		cutAt: c.cutAt,
-		shadowLog: c.shadowLog,
-		predictedPer100: c.predictedPer100,
-		restoredAt: typeof c.restoredAt === "string" ? c.restoredAt : null,
-	}));
+	}).map((c) => {
+		if (Number.isNaN(Date.parse(c.cutAt)))
+			throw malformedAnswerError(`${CUTS}: ${c.id}: cutAt is not a date`);
+		return {
+			id: c.id,
+			ticket: c.ticket,
+			cutAt: c.cutAt,
+			shadowLog: c.shadowLog,
+			predictedPer100: c.predictedPer100,
+			restoredAt: typeof c.restoredAt === "string" ? c.restoredAt : null,
+		};
+	});
 }
 
 function parseVerdict(v: unknown, what: string): Verdict {
@@ -294,7 +297,7 @@ function judgeReadings(
 	return [...over, ...active.flatMap((c) => judgeCut(c, escapes, closedAts))];
 }
 
-export function buildRow(at: {
+export function buildRow(input: {
 	nowMs: number;
 	window: Window;
 	closedAts: string[];
@@ -303,35 +306,42 @@ export function buildRow(at: {
 	cuts: Cut[];
 	shadow: Map<string, string[]>;
 }): Row {
-	const escapes = at.candidates.flatMap((c): EscapedDefect[] => {
-		const v = at.verdicts[String(c.number)];
+	const escapes = input.candidates.flatMap((c): EscapedDefect[] => {
+		const v = input.verdicts[String(c.number)];
 		return v?.escape
 			? [
 					{
 						issue: c.number,
 						causedBy: c.causedBy,
-						cuts: traceCuts(c.causedBy, at.shadow),
-						founderReaching: v.founderReaching === true,
-						outsideVisible: v.outsideVisible === true,
+						cuts: traceCuts(c.causedBy, input.shadow),
+						founderReaching: v.founderReaching,
+						outsideVisible: v.outsideVisible,
 					},
 				]
 			: [];
 	});
-	const closed = at.closedAts.length;
+	const closed = input.closedAts.length;
 	return {
-		date: new Date(at.nowMs).toISOString().slice(0, 10),
-		window: { start: at.window.start, end: at.window.end },
+		date: new Date(input.nowMs).toISOString().slice(0, 10),
+		window: { start: input.window.start, end: input.window.end },
 		closed,
-		candidates: at.candidates.length,
+		candidates: input.candidates.length,
 		escapes: escapes.length,
 		founderReaching: escapes.filter((e) => e.founderReaching).length,
 		per100: closed === 0 ? null : round(perHundred(escapes.length, closed)),
 		baseline: BASELINE_PER_100,
 		budget: BUDGET_PER_100,
 		escapeList: escapes,
-		readings: judgeReadings(escapes, at.closedAts, at.cuts),
-		verdicts: at.verdicts,
+		readings: judgeReadings(escapes, input.closedAts, input.cuts),
+		verdicts: input.verdicts,
 	};
+}
+
+function readingKindOf(kind: string, what: string): Reading["kind"] {
+	const known = READING_KINDS.find((k) => k === kind);
+	if (known === undefined)
+		throw malformedAnswerError(`${what}: reading kind ${kind} is unknown`);
+	return known;
 }
 
 export function parseRow(v: unknown, what: string): Row {
@@ -371,7 +381,7 @@ export function parseRow(v: unknown, what: string): Row {
 			kind: "string",
 			act: "string",
 		}).map((r) => ({
-			kind: r.kind as Reading["kind"],
+			kind: readingKindOf(r.kind, what),
 			cut: typeof r.cut === "string" ? r.cut : null,
 			act: r.act,
 		})),
@@ -379,15 +389,17 @@ export function parseRow(v: unknown, what: string): Row {
 	};
 }
 
-export function buildCandidatesText(at: {
+export function buildCandidatesText(list: {
 	window: Window;
 	closed: number;
 	candidates: Candidate[];
 	carried: Record<string, Verdict>;
 }): string {
-	const fresh = at.candidates.filter((c) => !(String(c.number) in at.carried));
+	const fresh = list.candidates.filter(
+		(c) => !(String(c.number) in list.carried),
+	);
 	return [
-		`Lapse check, ${at.window.start.slice(0, 10)} → ${at.window.end.slice(0, 10)} (${WINDOW_DAYS} days): ${at.closed} closed tickets, ${at.candidates.length} candidates, ${fresh.length} not classified by the last weekly row:`,
+		`Lapse check, ${list.window.start.slice(0, 10)} → ${list.window.end.slice(0, 10)} (${WINDOW_DAYS} days): ${list.closed} closed tickets, ${list.candidates.length} candidates, ${fresh.length} not classified by the last weekly row:`,
 		"",
 		...fresh.map(
 			(c) =>
@@ -416,12 +428,13 @@ export const buildRowText = (row: Row): string =>
 
 export function buildMorningLine(row: Row, nowMs: number): string {
 	const age = Math.floor((nowMs - Date.parse(row.window.end)) / DAY_MS);
-	const named = [...new Set(row.readings.map((r) => r.cut ?? r.kind))];
-	return `${row.per100 ?? "n/a"} escapes per 100 closed tickets over the ${WINDOW_DAYS} days to ${row.window.end.slice(0, 10)} (${row.escapes} in ${row.closed}), against the ${row.baseline} baseline and the ${ceilingOf(row)} budget; ${row.founderReaching} reached you.${age > STALE_ROW_DAYS ? ` The weekly row is ${age} days old.` : ""}${named.length === 0 ? "" : ` Put back or re-scored: ${named.join(", ")}.`}`;
+	return `${row.per100 ?? "n/a"} escapes per 100 closed tickets over the ${WINDOW_DAYS} days to ${row.window.end.slice(0, 10)} (${row.escapes} in ${row.closed}), against the ${row.baseline} baseline and the ${ceilingOf(row)} budget; ${row.founderReaching} reached you.${age > STALE_ROW_DAYS ? ` The weekly row is ${age} days old.` : ""}`;
 }
 
-export function readNewestRow(root: string): Row | null {
-	const file = path.join(root, DATASET);
-	const last = readJsonl(file)?.rows.at(-1);
-	return last === undefined ? null : parseRow(last, file);
+export function newestRow(
+	rows: unknown[] | undefined,
+	what: string,
+): Row | null {
+	const last = rows?.at(-1);
+	return last === undefined ? null : parseRow(last, what);
 }
