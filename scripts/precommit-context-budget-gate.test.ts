@@ -20,7 +20,7 @@ import {
 } from "./lib/precommit-gate-testkit.ts";
 import {
 	CAP_SOURCE,
-	readSourcedClosure,
+	readSourcedClosures,
 	WIRED_SCRIPT_RE,
 } from "./lib/rule-emission.js";
 
@@ -112,13 +112,10 @@ describe("the pre-commit context-budget row", () => {
 			wired.size,
 			"no PreToolUse guard parsed out of the wiring",
 		).toBeGreaterThan(1);
-		for (const rel of [...wired])
-			for (const lib of readSourcedClosure(
-				rel,
-				readRepoFile(rel) ?? "",
-				readRepoFile,
-			).keys())
-				wired.add(lib);
+		for (const libs of readSourcedClosures([...wired], (rels) =>
+			rels.map(readRepoFile),
+		))
+			for (const lib of libs.keys()) wired.add(lib);
 
 		const alternation = armingRegex();
 		for (const rel of wired)

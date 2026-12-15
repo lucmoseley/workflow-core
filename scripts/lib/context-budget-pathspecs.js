@@ -15,7 +15,7 @@ const {
 	WIRED_SCRIPT_RE,
 	EVENT,
 	registrationsOn,
-	readSourcedClosure,
+	readSourcedClosures,
 } = require("./rule-emission");
 
 /** @typedef {import("./check").Ctx} Ctx */
@@ -81,25 +81,10 @@ function readRuleSourcePathspecs(root, rev) {
 		...new Set(matches.map((m) => requiredGroup(m, 1, WIRED_SCRIPT_RE))),
 	];
 	for (const rel of guards) specs.add(rel);
-	/** @type {Map<string, string | null>} */
-	const libs = new Map();
-	const readLib = (/** @type {string} */ lib) => {
-		if (!libs.has(lib)) {
-			const [text] = readBlobsAt(rev, [lib]);
-			if (text === undefined)
-				throw brokenError(`no blob came back for ${rev}:${lib}`);
-			libs.set(lib, text);
-		}
-		return libs.get(lib) ?? null;
-	};
-	for (const [i, text] of readBlobsAt(rev, guards).entries()) {
-		const rel = guards[i];
-		if (rel === undefined)
-			throw brokenError(`a blob came back for no guard asked of ${rev}`);
-		if (text !== null)
-			for (const lib of readSourcedClosure(rel, text, readLib).keys())
-				specs.add(lib);
-	}
+	for (const libs of readSourcedClosures(guards, (rels) =>
+		readBlobsAt(rev, rels),
+	))
+		for (const lib of libs.keys()) specs.add(lib);
 	return [...specs];
 }
 
