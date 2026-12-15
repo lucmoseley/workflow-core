@@ -7,7 +7,7 @@ import {
 	type LogRow,
 	type Ports,
 	parseHistory,
-	parseVerdict,
+	parseJudgeReply,
 	rereadPaid,
 } from "./rulings-reread.mts";
 
@@ -73,7 +73,13 @@ const MISSED = {
 };
 
 const NO_HISTORY: History = { settled: new Set(), answers: new Map() };
-const REPO = { name: "widgets", tracker: "acme/tracker" };
+const HELD = {
+	id: "R614-1",
+	statement: "Every filing owes a record or a none.",
+};
+const REPO = { name: "widgets", tracker: "acme/tracker", binding: [HELD] };
+const NOT_HELD = { entry: "", reason: "no entry states it" };
+const HELD_BY = { entry: HELD.id, reason: "R614-1 states the same rule" };
 
 interface Seen {
 	prompts: string[];
@@ -88,7 +94,9 @@ const buildPorts = (seen: Seen, over: Partial<Ports> = {}): Ports => ({
 	transcript: () => null,
 	judge: (prompt) => {
 		seen.prompts.push(prompt);
-		return parseVerdict(reply(MISSED));
+		return parseJudgeReply(
+			reply(prompt.includes("<question>") ? MISSED : NOT_HELD),
+		);
 	},
 	file: (_row, _title, body) => {
 		seen.filed.push(body);
@@ -102,13 +110,19 @@ function run(
 	rows: PaidRow[],
 	over: Partial<Ports> = {},
 	history: History = NO_HISTORY,
+	repo = REPO,
 ): { read: LogRow[]; seen: Seen } {
 	const seen: Seen = { prompts: [], filed: [] };
 	return {
-		read: rereadPaid(REPO, rows, history, buildPorts(seen, over)),
+		read: rereadPaid(repo, rows, history, buildPorts(seen, over)),
 		seen,
 	};
 }
+
+const judgeHolder =
+	(holder: object): Ports["judge"] =>
+	(prompt) =>
+		parseJudgeReply(reply(prompt.includes("<question>") ? MISSED : holder));
 
 const buildTranscript =
 	(...recs: string[]) =>
@@ -234,7 +248,7 @@ describe("rereadPaid", () => {
 
 	it("files nothing it judges to hold", () => {
 		const { read, seen } = run([buildPaid({ source: URL })], {
-			judge: () => parseVerdict(reply(HOLDS)),
+			judge: () => parseJudgeReply(reply(HOLDS)),
 		});
 		expect(read[0]?.outcome).toBe("holds");
 		expect(seen.filed).toEqual([]);
@@ -244,7 +258,7 @@ describe("rereadPaid", () => {
 		const whole = buildPaid({ source: URL, at: "2026-12-15T12:00:00.400Z" });
 		const late = buildPaid({ source: URL, at: "2026-12-15T12:05:00.000Z" });
 		const { read } = run([buildPaid(), whole], {
-			judge: () => parseVerdict(reply(HOLDS)),
+			judge: () => parseJudgeReply(reply(HOLDS)),
 		});
 		expect(read.map((r) => r.outcome)).toEqual(["covered", "holds"]);
 		expect(run([buildPaid(), late]).read[0]?.outcome).not.toBe("covered");
@@ -259,7 +273,53 @@ describe("rereadPaid", () => {
 		];
 		const { read, seen } = run(twice);
 		expect(read.map((r) => r.outcome)).toEqual(["missed", "covered"]);
+		expect(seen.prompts.filter((p) => p.includes("<question>"))).toHaveLength(
+			1,
+		);
+	});
+
+	it("files nothing for a ruling an in-force binding entry already holds, and logs that entry", () => {
+		const { read, seen } = run([buildPaid({ source: URL })], {
+			judge: judgeHolder(HELD_BY),
+		});
+		expect(read[0]).toMatchObject({
+			outcome: "held",
+			entry: "R614-1",
+			ruling: "Every filing owes a record.",
+			detail: "R614-1 states the same rule",
+			usage: { costUsd: 0.02 },
+		});
+		expect(seen.filed).toEqual([]);
+	});
+
+	it("hands the holder check the ruling and every binding entry, never his answer", () => {
+		const { read, seen } = run([buildPaid({ source: URL })]);
+		const check = seen.prompts[1] ?? "";
+		expect(check).toContain(`${HELD.id} — ${HELD.statement}`);
+		expect(check).toContain("<ruling>\nEvery filing owes a record.\n</ruling>");
+		expect(check).not.toContain("always C");
+		expect(read[0]).toMatchObject({
+			outcome: "missed",
+			usage: { costUsd: 0.02 },
+		});
+	});
+
+	it("asks no holder check where the repo holds no binding entry", () => {
+		const { read, seen } = run([buildPaid({ source: URL })], {}, NO_HISTORY, {
+			...REPO,
+			binding: [],
+		});
 		expect(seen.prompts).toHaveLength(1);
+		expect(read[0]?.outcome).toBe("missed");
+	});
+
+	it("logs as failed, filing nothing, a holder check naming no in-force binding entry", () => {
+		const { read, seen } = run([buildPaid({ source: URL })], {
+			judge: judgeHolder({ entry: "R9-9", reason: "it matches" }),
+		});
+		expect(read[0]).toMatchObject({ outcome: "failed" });
+		expect(read[0]?.detail).toContain("R9-9");
+		expect(seen.filed).toEqual([]);
 	});
 
 	it("skips what an earlier run settled, and retries what it could not", () => {
@@ -269,6 +329,11 @@ describe("rereadPaid", () => {
 		expect(run(rows, {}, history).read.map((r) => r.outcome)).toEqual([
 			"unresolved",
 		]);
+		const held = run([buildPaid({ source: URL })], {
+			judge: judgeHolder(HELD_BY),
+		}).read;
+		const after = parseHistory(JSON.parse(JSON.stringify(held)));
+		expect(run([buildPaid({ source: URL })], {}, after).read).toEqual([]);
 	});
 
 	it("logs a payment whose reading throws as failed and reads on", () => {
@@ -282,10 +347,10 @@ describe("rereadPaid", () => {
 	});
 });
 
-describe("parseVerdict", () => {
-	it("reads the verdict and the call's tokens and cost", () => {
-		expect(parseVerdict(reply(HOLDS))).toEqual({
-			verdict: HOLDS,
+describe("parseJudgeReply", () => {
+	it("reads the structured output and the call's tokens and cost", () => {
+		expect(parseJudgeReply(reply(HOLDS))).toEqual({
+			output: HOLDS,
 			usage: {
 				inputTokens: 3,
 				outputTokens: 40,
@@ -298,9 +363,19 @@ describe("parseVerdict", () => {
 
 	it.each([
 		["not JSON", "nope"],
-		["off its schema", reply({ verdict: "maybe" })],
+		["with no structured output", reply(undefined)],
 		["a failed call", reply(null, { is_error: true, result: "overloaded" })],
 	])("gives a reason for a reply %s", (_, stdout) => {
-		expect(parseVerdict(stdout)).toHaveProperty("why");
+		expect(parseJudgeReply(stdout)).toHaveProperty("why");
+	});
+
+	it("logs a verdict off its schema as failed", () => {
+		const { read } = run([buildPaid({ source: URL })], {
+			judge: () => parseJudgeReply(reply({ verdict: "maybe" })),
+		});
+		expect(read[0]).toMatchObject({
+			outcome: "failed",
+			detail: "the judge's reply did not fit its schema",
+		});
 	});
 });
