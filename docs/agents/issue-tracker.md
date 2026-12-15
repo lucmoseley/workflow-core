@@ -346,7 +346,7 @@ An issue with no parent sits outside every map, so `/wayfinder`'s frontier query
 
 ### Findings log
 
-**A finding is logged, not filed, unless it is severe** (#8101, #8129). A finding is a filing with `--origin found-in-passing` or `code-review`. `file-issue.js` takes it one of two ways, and refuses it with neither:
+**A finding is logged, not filed, unless it is severe** (#8101, #8129). A fix in flight, the working-pattern bullet's 20 lines, adds no file and changes no interface another file calls; a larger fix is ticketed or logged. A finding is a filing with `--origin found-in-passing` or `code-review`. `file-issue.js` takes it one of two ways, and refuses it with neither:
 
 - **`--severe reached|fails-open|red-main`** files a ticket, its evidence a body line: ``**Reached by:** `<command>` in session <session id>``, `**Fails open:**` or `**Red main:**`. A reached line names a command a session not working on that code typed (#7140); `file-issue.js`, and `issue-body.js` on an edit that writes the line, refuse it unless that session's transcript on this machine holds the command and shows no edit to a file the title names. A reached finding ranks `urgent` as a `bug`.
 - **`--fingerprint-file <tracked path or host> --fingerprint-check <name> --fingerprint-kind <kind>`** appends a sighting to the tracker's log under the arbiter state dir, and files nothing. Kinds: `defect`, `parser-corner`, `bookkeeping`, `cost`, `wording`, `tidy`, `host` (`host` alone may name the file `host`). The check is normalised as a code word, so `readCwd` and `read-cwd` are one fingerprint; reuse a check name the output lists for the same file.
