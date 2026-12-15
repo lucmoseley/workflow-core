@@ -1,6 +1,6 @@
 ---
 name: pressure-test
-description: "Pressure-testing an agent-facing rule on a baseline agent. Use before shipping a new skill, a CLAUDE.md or AGENTS.md line, or a doc a skill points at."
+description: "Pressure-testing an agent-facing rule on a baseline agent, and scoring a skill or method that generates or judges output against a plain agent. Use before shipping a new skill, a change to what a skill outputs or how it judges, a CLAUDE.md or AGENTS.md line, or a doc a skill points at."
 ---
 
 # pressure-test
@@ -106,15 +106,48 @@ Same task, same pressure, rule present.
 - **Complies for the wrong reason** — it read the rule as forbidding something
   wider — is a fail. Over-reach shows up as sessions refusing legitimate work.
 
-### 7. Record what the baseline did
+### 7. Score a skill that generates or judges output against a plain agent
+
+Steps 4–6 show that agents obey the skill, not that its output beats a plain
+agent's. design-vault's critic was scored only on faults its builders planted,
+against no plain arm; the first plain arm found 17 faults to its 6 (#7939 F3).
+Where a skill or method — a critic, judge, rule set or pipeline — writes,
+reviews, critiques, ranks or scores output, run this arm when it is built and at
+each change to what it outputs or how it judges, never per use:
+
+- **Items:** 3 real inputs from past work — never ones its builders wrote or
+  planted faults in. Where the 3 items' with-minus-without differences do not
+  all share a sign, add 2 more.
+- **Plain arm:** the same task prompt and model with the skill absent; it sees
+  neither the skill nor the skill's output.
+- **Key:** one fresh subagent judges both arms' outputs, pooled, shuffled and
+  labelled only A/B — blind to which arm made which and to the skill itself.
+  Per item it gives each output one score: real faults found for a critic or
+  judge, a preference between the two for a generator.
+- **Report** the score with the skill, without it, and the difference. A skill
+  that does not beat the plain arm is not shown to help: rework it or drop the
+  quality claim. A Claude judge of a Claude skill is not an independent check:
+  where more independence is needed, use a judge of another model family; else
+  name the limit.
+
+Where the skill ships with a `claude plugin eval` suite whose cases are real
+items, that command runs the plain arm as its no-plugin baseline and reports
+`WITH`, `W/OUT` and `Δ` — but it removes the whole plugin and scores with the
+suite's own graders, so the Items and Key bullets above still bind. The
+evidence and its sources: `docs/practice/llm-evaluation.md` §Plain baseline.
+
+### 8. Record what the baseline did
 
 A `**Captured fact:**` comment on the issue being worked — what the baseline did
-without the rule, in plain prose, marked consumed as you write it (mantahostels#2748). It is
+without the rule, and step 7's three scores where it ran, in plain prose, marked
+consumed as you write it (mantahostels#2748). It is
 the evidence for the rule's
 `**Enforced**` / `**Advisory**` / `**Unenforced**` / `**Unenforceable**` claim if the rule ever
 reaches `docs/agents/guard-registry.md` or an always-loaded file.
 
 ## When to skip it
+
+These skip steps 1–6; step 7 runs for every skill or method it names.
 
 - **A value, not a behaviour.** A figure in §B or a research finding posted on an issue is
   looked up, not obeyed. Nothing to fail.
