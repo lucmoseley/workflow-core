@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isCutOver } from "./cutover.js";
 import {
 	copyTemplate,
 	defineKeyedTemplate,
@@ -14,6 +15,7 @@ import {
 	mkScratchDir,
 	resolveScratchBase,
 	scratchBase,
+	setCutOver,
 } from "./git-fixture.ts";
 
 let root: string;
@@ -79,6 +81,17 @@ describe("a repo any test makes", () => {
 			"false",
 		);
 		expect(git(repo, "config", "--get", "gc.auto").trim()).toBe("0");
+	});
+});
+
+describe("setCutOver", () => {
+	it("sets the state readCutOver reads, either way and twice over", () => {
+		const repo = path.join(root, "repo");
+		initRepo(repo);
+		for (const cutOver of [false, false, true, true, false]) {
+			setCutOver(repo, cutOver);
+			expect(isCutOver(repo)).toBe(cutOver);
+		}
 	});
 });
 

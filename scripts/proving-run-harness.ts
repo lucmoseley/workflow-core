@@ -9,7 +9,11 @@ import {
 	stubGhScript,
 } from "./lib/gh-stub.ts";
 import { spawnGitSync } from "./lib/git.js";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import {
+	defineTemplate,
+	identityRepoTemplate,
+	setCutOver,
+} from "./lib/git-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 import type { StubServer } from "./lib/stub-server-kit.ts";
 import { Session } from "./proving-session-harness.ts";
@@ -23,7 +27,7 @@ const arenaRepo = defineTemplate((dir) => {
 	const git = (...args: string[]) => execFileSync("git", args, { cwd: repo });
 	// lucmoseley/mantahostels#100
 	git("config", "core.hooksPath", path.join(dir, "no-hooks"));
-	git("config", "branch.main.merge", "refs/heads/landing");
+	setCutOver(repo, false);
 });
 
 const ISSUE_HANDLER = `const fs = require("node:fs");

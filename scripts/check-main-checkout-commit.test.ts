@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { defineTemplate } from "./lib/git-fixture.ts";
+import { defineTemplate, setCutOver } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-main-checkout-commit.js");
@@ -55,7 +55,7 @@ it("passes in a linked worktree", () => {
 });
 
 it("passes a main checkout not yet cut over, its main tracking landing", () => {
-	git(main, "config", "branch.main.merge", "refs/heads/landing");
+	setCutOver(main, false);
 	expect(run(main).status).toBe(0);
 });
 

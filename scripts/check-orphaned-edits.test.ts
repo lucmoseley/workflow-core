@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +20,11 @@ import { AS_ROOT } from "./lib/as-root-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { buildFiledLine } from "./lib/filed-line.js";
 import { spawnGitSync } from "./lib/git.js";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
+import {
+	defineTemplate,
+	identityRepoTemplate,
+	setCutOver,
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { readWorktreeEdits, readWorktreeFiling } from "./lib/orphan-filings.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
@@ -37,9 +41,7 @@ const seededRepo = defineTemplate((dir) => {
 	fs.writeFileSync(path.join(dir, "docs", "b.md"), "seed\n");
 	fs.writeFileSync(path.join(dir, "c.txt"), "seed\n");
 	commitAll({ repo: dir });
-	execFileSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
-		cwd: dir,
-	});
+	setCutOver(dir, false);
 });
 
 const sb = freshSandbox((fresh) => {
@@ -1053,9 +1055,7 @@ describe("a linked worktree's dirt", () => {
 
 describe("a cut-over main checkout's dirt", () => {
 	beforeEach(() => {
-		spawnSync("git", ["config", "--unset", "branch.main.merge"], {
-			cwd: sb.repo,
-		});
+		setCutOver(sb.repo, true);
 	});
 	const cutOver = (args: string[] = []) => run(args, false);
 
@@ -1136,9 +1136,7 @@ describe("a cut-over main checkout's dirt", () => {
 
 	it("waits 24 hours while main still tracks landing, not yet cut over", async () => {
 		dirty("a.txt", 0);
-		spawnSync("git", ["config", "branch.main.merge", "refs/heads/landing"], {
-			cwd: sb.repo,
-		});
+		setCutOver(sb.repo, false);
 
 		const data = JSON.parse((await cutOver(["--json"])).stdout);
 
