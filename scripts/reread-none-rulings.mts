@@ -12,6 +12,7 @@ import { readIssueComments } from "./lib/issue-comments.mts";
 import { originLabel } from "./lib/issue-origin.js";
 import { readJsonl } from "./lib/jsonl.js";
 import { machineMarkerPath } from "./lib/machine-marker.js";
+import { stampRun } from "./lib/none-reread-stamp.js";
 import { readAdopterCheckouts } from "./lib/refill-repos.js";
 import { ensureOriginLabel, readTracker } from "./lib/repo-tracker.js";
 import { parsePaidRows } from "./lib/rulings-owed.mts";
@@ -157,9 +158,10 @@ function main(): 0 | 1 {
 		1,
 		`Read ${read.length} "none" payment(s): ${counts}. Judge tokens: ${total.inputTokens} in, ${total.cacheWriteTokens} cache write, ${total.cacheReadTokens} cache read, ${total.outputTokens} out; $${total.costUsd.toFixed(4)}. Log: ${logFile()}`,
 	);
-	return runs.some((r) => r.fault) || read.some((r) => r.outcome === "failed")
-		? 1
-		: 0;
+	if (runs.some((r) => r.fault) || read.some((r) => r.outcome === "failed"))
+		return 1;
+	stampRun(new Date(now()).toISOString());
+	return 0;
 }
 
 process.exitCode = main();

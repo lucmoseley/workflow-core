@@ -42,18 +42,18 @@ function parseFirstLine(text) {
 
 /** @type {Tracker[]} */
 const TRACKERS = [
-	{
+	...staleRunStamp.STAMPED_RUNS.map((run) => ({
 		script: "scripts/report-stale-run-stamp.js",
-		title: staleRunStamp.TITLE,
+		title: run.title,
 		label: staleRunStamp.LABEL,
 		condition: () => {
-			const fault = staleRunStamp.readFault(Date.now());
+			const fault = staleRunStamp.readFault(run, Date.now());
 			return {
 				held: fault !== null,
 				detail: fault ?? "the run record is current",
 			};
 		},
-	},
+	})),
 	{
 		script: "scripts/report-manual-staleness.js",
 		title: manual.TITLE,
