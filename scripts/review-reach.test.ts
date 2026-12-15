@@ -7,6 +7,7 @@ import {
 	defineTemplate,
 	initGitRepo,
 	mkScratchDir,
+	setIdentity,
 } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
@@ -18,11 +19,10 @@ const fixture = defineTemplate((root) => {
 	initGitRepo(path.join(root, "seed"), hooks);
 	git(root, "init", "-q", "--bare", at);
 	git(path.join(root, "seed"), "push", "-q", at, "HEAD:refs/heads/main");
-	git(root, "clone", "-q", "-b", "main", at, path.join(root, "work"));
-	const w = path.join(root, "work");
-	git(w, "config", "core.hooksPath", hooks);
-	git(w, "config", "user.email", "test@example.com");
-	git(w, "config", "user.name", "test");
+	const workDir = path.join(root, "work");
+	git(root, "clone", "-q", "-b", "main", at, workDir);
+	git(workDir, "config", "core.hooksPath", hooks);
+	setIdentity(workDir);
 });
 
 let dir: string;
