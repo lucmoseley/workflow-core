@@ -100,6 +100,20 @@ describe("install-run-timer", () => {
 		);
 	});
 
+	it("seeds the none-reread stamp once, so the alarm waits for its first run (#8154)", () => {
+		const stamp = at(".claude/none-reread-runs.jsonl");
+		expect(install("enabled", "none-reread").status).toBe(0);
+		expect(install("enabled", "none-reread").status).toBe(0);
+		const rows = fs.readFileSync(stamp, "utf8").trim().split("\n");
+		expect(rows).toHaveLength(1);
+		expect(JSON.parse(rows[0] ?? "")).toMatchObject({ installed: true });
+	});
+
+	it("seeds no stamp where the timer does not read back enabled", () => {
+		expect(install("disabled", "none-reread").status).toBe(1);
+		expect(fs.existsSync(at(".claude/none-reread-runs.jsonl"))).toBe(false);
+	});
+
 	it("refuses a unit it does not install, writing nothing", () => {
 		const r = install("enabled", "nope");
 		expect(r.status).toBe(2);
