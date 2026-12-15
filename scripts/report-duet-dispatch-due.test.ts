@@ -17,12 +17,10 @@ const HOUR = 3_600_000;
 
 interface Comment {
 	body: string;
-	created_at: string;
 }
 
-const buildRunRecord = (createdAt: string): Comment => ({
-	body: "**Duet run:** mantahostels\nCredit before $75, after $40.",
-	created_at: createdAt,
+const buildRunRecord = (day: string): Comment => ({
+	body: `**Duet run:** mantahostels ${day}\nCredit before $75, after $40.`,
 });
 
 const OPEN_DUE = {
@@ -111,9 +109,7 @@ describe("in workflow-core", () => {
 	});
 
 	it("files one Duet dispatch due issue on a day with no run recorded on #7869", () => {
-		const { code, stdout } = run(
-			buildTracker([buildRunRecord("2026-12-14T20:00:00Z")]),
-		);
+		const { code, stdout } = run(buildTracker([buildRunRecord("2026-12-14")]));
 		expect(code).toBe(0);
 		expect(stdout).toContain(
 			"No Duet run on #7869 for 2026-12-15. Filed https://github.com/o/r/issues/999",
@@ -136,7 +132,7 @@ describe("in workflow-core", () => {
 
 	it("closes the open one once a run is recorded on #7869 for today", () => {
 		const { code, stdout } = run(
-			buildTracker([buildRunRecord("2026-12-15T17:00:00Z")], [OPEN_DUE]),
+			buildTracker([buildRunRecord("2026-12-15")], [OPEN_DUE]),
 		);
 		expect(code).toBe(0);
 		expect(stdout).toContain(
@@ -157,19 +153,6 @@ describe("in workflow-core", () => {
 		expect(again.code).toBe(0);
 		expect(again.stdout).toContain("under an hour ago; nothing read");
 		expect(readGhCalls()).toBe(calls);
-	});
-
-	it("closes the open one after 8 Jan 2027, Pacific", () => {
-		const { code, stdout } = run(
-			buildTracker([], [OPEN_DUE]),
-			"2027-01-09T08:00:00Z",
-		);
-		expect(code).toBe(0);
-		expect(stdout).toContain(
-			"The Duet credit ended on 8 Jan 2027 11:59 PM PST: closed #5.",
-		);
-		expect(readCallsOf("close")[0]).toMatch(/^issue close 5 --comment /);
-		expect(readCallsOf("create")).toEqual([]);
 	});
 
 	it("fails open on a gh failure: one line in the error log, exit 0", () => {

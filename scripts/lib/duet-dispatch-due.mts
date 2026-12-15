@@ -1,22 +1,28 @@
-import { hasLine } from "./marker-line.js";
+import { buildLineRe } from "./marker-line.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 
 export const TITLE = "Duet dispatch due";
 export const CREDIT_MAP = 7869;
 const LAST_DAY = "2027-01-08";
-const CREDIT_END = "8 Jan 2027 11:59 PM PST";
+const CREDIT_END = `${new Intl.DateTimeFormat("en-GB", {
+	day: "numeric",
+	month: "short",
+	year: "numeric",
+	timeZone: "UTC",
+}).format(Date.parse(LAST_DAY))} 11:59 PM PST`;
 // guess, #8004
 export const EVERY_MS = 3_600_000;
 export const EVERY_TEXT = "an hour";
 
-export interface MapComment {
-	body: string;
-	createdAt: string;
-}
+const RUN_LINE = buildLineRe(
+	"Duet run",
+	"\\S+[ \\t]+(\\d{4}-\\d{2}-\\d{2})\\b",
+	"gm",
+);
 
 type DueAction =
 	| { kind: "close"; reason: string }
-	| { kind: "file"; today: string; body: string };
+	| { kind: "file"; reason: string; body: string };
 
 const pacificDate = new Intl.DateTimeFormat("en-CA", {
 	timeZone: "America/Los_Angeles",
@@ -44,20 +50,22 @@ function buildDueBody(today: string, procedure: string): string {
 export function decideDueIssue(
 	nowMs: number,
 	procedure: string,
-	readComments: () => MapComment[],
+	readComments: () => string[],
 ): DueAction {
 	const today = pacificDay(nowMs);
 	if (today > LAST_DAY)
 		return { kind: "close", reason: `The Duet credit ended on ${CREDIT_END}` };
-	const isRunRecorded = readComments().some(
-		(c) =>
-			hasLine(c.body, "Duet run", "") &&
-			pacificDay(Date.parse(c.createdAt)) === today,
+	const isRunRecorded = readComments().some((body) =>
+		[...body.matchAll(RUN_LINE)].some((m) => m[1] === today),
 	);
 	return isRunRecorded
 		? {
 				kind: "close",
 				reason: `A Duet run is recorded on #${CREDIT_MAP} for ${today}`,
 			}
-		: { kind: "file", today, body: buildDueBody(today, procedure) };
+		: {
+				kind: "file",
+				reason: `No Duet run on #${CREDIT_MAP} for ${today}.`,
+				body: buildDueBody(today, procedure),
+			};
 }

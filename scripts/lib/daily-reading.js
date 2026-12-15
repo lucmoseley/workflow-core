@@ -10,9 +10,10 @@ const { writeFd } = require("./write-fd.js");
 const DAY_MS = 24 * 3_600_000;
 
 /**
- * @param {{ script: string, stamp: string, read: (nowMs: number) => string }} reading
+ * @param {{ script: string, stamp: string, read: (nowMs: number) => string,
+ *   everyMs: number, everyText: string }} reading
  */
-function runDailyReading({ script, stamp, read }) {
+function runPeriodicReading({ script, stamp, read, everyMs, everyText }) {
 	const where = stripNodeExt(path.basename(script));
 	const lock = `${stamp}.lock`;
 	try {
@@ -24,18 +25,24 @@ function runDailyReading({ script, stamp, read }) {
 				lock: path.join(dir, lock),
 				script: path.basename(script),
 				nowMs,
-				everyMs: DAY_MS,
+				everyMs,
 			},
 			() => read(nowMs),
 		);
-		writeFd(1, `${gate.ran ? gate.value : buildSkipLine(gate, "a day")}\n`);
+		writeFd(1, `${gate.ran ? gate.value : buildSkipLine(gate, everyText)}\n`);
 	} catch (e) {
 		logError(where, e);
 		writeFd(
 			2,
-			`FAILED OPEN: ${failureReason(e)} — recorded in the guard-error log; the next day's reading retries.\n`,
+			`FAILED OPEN: ${failureReason(e)} — recorded in the guard-error log; the next reading, ${everyText} or more on, retries.\n`,
 		);
 	}
 }
 
-module.exports = { runDailyReading };
+/**
+ * @param {{ script: string, stamp: string, read: (nowMs: number) => string }} reading
+ */
+const runDailyReading = (reading) =>
+	runPeriodicReading({ ...reading, everyMs: DAY_MS, everyText: "a day" });
+
+module.exports = { runDailyReading, runPeriodicReading };
