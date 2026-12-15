@@ -586,6 +586,62 @@ describe("superseding and reversing", () => {
 		expect(calls().some((c) => c.create)).toBe(false);
 	});
 
+	it("retires every entry a comma list names to the one successor, refusing the lot if one is binding (#7905)", () => {
+		const evidence = (id: string) =>
+			buildEntry(id, {
+				class: "evidence",
+				governs: [`guides/${id}.html`],
+			});
+		const decide = (ids: string) =>
+			run([
+				"--delegated",
+				"https://github.com/acme/widgets/issues/12#issuecomment-5",
+				"--statement",
+				"one figure replaces both",
+				"--governs",
+				"guides/move.html",
+				"--supersedes",
+				ids,
+				"--build-ticket",
+				"77",
+			]);
+		seed([evidence("R1"), buildOld({ id: "R2" }), evidence("R3")]);
+		const refused = decide("R1,R2");
+		expect(refused.status).toBe(2);
+		expect(refused.stderr).toContain("R2 is binding");
+		expect(entries().map((e) => e.status)).toEqual([
+			"in-force",
+			"in-force",
+			"in-force",
+		]);
+		expect(decide("R1, R3").status).toBe(0);
+		expect(
+			entries().map((e) => [e.id, e.status, e.supersededBy ?? null]),
+		).toEqual([
+			["R1", "superseded", "R12-1"],
+			["R2", "in-force", null],
+			["R3", "superseded", "R12-1"],
+			["R12-1", "in-force", null],
+		]);
+	});
+
+	it("files one build ticket for a decision that retires several entries (#7905)", () => {
+		seed([
+			buildOld({ governs: ["guides/a.html"] }),
+			buildOld({ id: "R2", governs: ["guides/b.html"] }),
+		]);
+		const r = run([...answered(), "--supersedes", "R1,R2"]);
+		expect(r.status).toBe(0);
+		const filed = calls().filter((c) => c.create);
+		expect(filed).toHaveLength(1);
+		expect(String(filed[0]?.create)).toBe(
+			"Bring R1, R2's governed files into line with R12-1",
+		);
+		expect(String(filed[0]?.body)).toContain(
+			"Paths: guides/a.html, guides/b.html",
+		);
+	});
+
 	it("takes --no-build only where no entry governs a path", () => {
 		seed([buildOld({ governs: [] })]);
 		expect(
