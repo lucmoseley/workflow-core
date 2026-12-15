@@ -475,6 +475,7 @@ describe("dropTicketFiler", () => {
 			"#12 not closed again: #20 still blocks it",
 		]);
 		expect(f.closeCited(null, [], null)).toEqual([]);
+		expect(dropFiler([]).closeCited(null)).toEqual([]);
 		for (const g of [never, closed, claimed, blocked])
 			expect(g.closes).toEqual([]);
 	});

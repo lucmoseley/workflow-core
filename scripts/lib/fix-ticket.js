@@ -286,7 +286,7 @@ function closeReopenedCited(deps, d, landed, { isClaimed, say }) {
 	const queued = queueBranch(d.name);
 	const cited = owningTicket(
 		d.name,
-		readDropSubjects(deps, d),
+		deps.subjectsOf(d.onto, d.sha),
 		commitCiter(queued),
 	);
 	if (cited === null) return;
