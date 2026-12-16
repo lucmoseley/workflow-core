@@ -11,7 +11,7 @@ import { SEARCH_CAP } from "./lib/gh.js";
 import { GH_NOT_FOUND, readGhAnswer } from "./lib/gh-fake.ts";
 import { buildHandlerPort, installGhStubServer } from "./lib/gh-stub.ts";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
-import { review } from "./lib/outcome-review.js";
+import { review } from "./lib/outcome-review.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	buildBashCall,
