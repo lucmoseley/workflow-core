@@ -16,7 +16,7 @@ const {
 	buildText,
 	filingBaseline,
 	review,
-} = require("./lib/outcome-review.js");
+} = require("./lib/outcome-review.mts");
 
 const USAGE = `usage: node ${scriptPath("measure-outcome-review.js")} [--now <iso>] [--json] [--root <dir>] [--config-dir <dir>]...
        node ${scriptPath("measure-outcome-review.js")} --baseline <signature file> --filed-at <iso> [--json] [--root <dir>] [--config-dir <dir>]...

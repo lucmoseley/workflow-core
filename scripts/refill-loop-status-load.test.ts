@@ -65,8 +65,8 @@ describe("refill-loop.js status's per-call cost (#4821)", () => {
 				"lib/suite-handoff.js": "#2931",
 				"lib/test-file-timings.js": "#2770",
 				"lib/tree-drift.js": "#1464",
-				"lib/tree-listing.js": "#6237",
-				"lib/vitest-runner.js": "#6140",
+				"lib/tree-listing.mts": "#6237",
+				"lib/vitest-runner.mts": "#6140",
 			},
 			// measured 1328584, #7718
 			maxBytes: 1_661_000,

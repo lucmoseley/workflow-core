@@ -145,7 +145,7 @@ node scripts/steps-owed.js decline <tag> "<text>" [--revisit <figure> --over <nu
 
 `<tag>` and `<text>` must match the entry exactly, as `list` prints it.
 `clear` refuses a malformed identifier — an unknown type, an empty tag or
-text — before touching the file. `decline` only ever touches a `choice`; declining one again replaces its revisit condition, or drops it when no flags are given. The figures a revisit can name, and how each is read, live in `scripts/lib/revisit-figures.js`.
+text — before touching the file. `decline` only ever touches a `choice`; declining one again replaces its revisit condition, or drops it when no flags are given. The figures a revisit can name, and how each is read, live in `scripts/lib/revisit-figures.mts`.
 
 The `guard-plugin-gap.js` SessionStart reporter (#243) surfaces every
 undeclined `stepsOwed` entry — alongside the version-gap report where one is

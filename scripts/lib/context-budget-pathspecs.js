@@ -141,7 +141,10 @@ const UNKEYED_ENV = [
 ];
 
 // #6237
-const OWN_TREE_MARKER = "scripts/lib/tree-listing.js";
+const OWN_TREE_MARKERS = [
+	"scripts/lib/tree-listing.js",
+	"scripts/lib/tree-listing.mts",
+];
 
 // #6226
 /**
@@ -150,7 +153,7 @@ const OWN_TREE_MARKER = "scripts/lib/tree-listing.js";
  * @returns {Record<string, unknown> | undefined}
  */
 function baselineInputs(ctx, rev) {
-	if (listTree(rev, [OWN_TREE_MARKER], { recursive: false }).length === 0)
+	if (listTree(rev, OWN_TREE_MARKERS, { recursive: false }).length === 0)
 		return;
 	return envInputs(ctx, { unkeyed: UNKEYED_ENV, keyed: KEYED_ENV });
 }

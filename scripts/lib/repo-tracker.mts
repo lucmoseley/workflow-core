@@ -1,10 +1,13 @@
-const { caught } = require("./caught.js");
-const { gh } = require("./gh.js");
-const { ORIGIN_LABELS, originLabel } = require("./issue-origin.js");
-const { readConfig, resolveKey } = require("./workflow-core-config.js");
+import { caught } from "./caught.js";
+import { gh } from "./gh.js";
+import type { ORIGINS } from "./issue-origin.js";
+import { ORIGIN_LABELS, originLabel } from "./issue-origin.js";
+import { readConfig, resolveKey } from "./workflow-core-config.js";
 
-/** @param {string} root @returns {{tracker: string|null, fault: string|null}} */
-function readTracker(root) {
+export function readTracker(root: string): {
+	tracker: string | null;
+	fault: string | null;
+} {
 	try {
 		const fault = readConfig({ root, quiet: true }).faults[0];
 		if (fault) return { tracker: null, fault: fault.text };
@@ -17,11 +20,10 @@ function readTracker(root) {
 	}
 }
 
-/**
- * @param {typeof import("./issue-origin.js").ORIGINS[number]} origin
- * @param {string} repo
- */
-function ensureOriginLabel(origin, repo) {
+export function ensureOriginLabel(
+	origin: (typeof ORIGINS)[number],
+	repo: string,
+) {
 	const label = ORIGIN_LABELS.find((l) => l.name === originLabel(origin));
 	if (!label) throw new Error(`${origin} is not in the origin label plan`);
 	gh([
@@ -37,5 +39,3 @@ function ensureOriginLabel(origin, repo) {
 		"--force",
 	]);
 }
-
-module.exports = { ensureOriginLabel, readTracker };

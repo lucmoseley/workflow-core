@@ -61,6 +61,15 @@ const seedCensus = () => {
 					name: "tried",
 					...buildPrinting(`require("./${TAKES_LABEL}").TRIED_WAY`),
 				},
+				{
+					name: "gate",
+					argv: [
+						"node",
+						"-e",
+						`process.exit(require("./${TAKES_LABEL}").TRIED_WAY ? 2 : 0)`,
+					],
+					stdin: "",
+				},
 			],
 		},
 	};
@@ -71,8 +80,13 @@ const seedCensus = () => {
 	return git(work, "rev-parse", "HEAD");
 };
 
-const mergeTwo = (seed: string, a: string, b: string) => {
-	const g = stubGatedGit();
+const mergeTwo = (
+	seed: string,
+	a: string,
+	b: string,
+	options: Parameters<typeof stubGatedGit>[0] = {},
+) => {
+	const g = stubGatedGit(options);
 	g.refs();
 	return mergedSha(
 		g.mergeMembers(seed, [
@@ -112,7 +126,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 		const sha = mergeTwo(seed, a, b);
 
 		expect(git(work, "log", "-1", "--format=%s", sha)).toMatch(
-			/^Re-anchor census rows whose payloads replay unchanged at [0-9a-f]{9}$/,
+			/^Re-anchor census rows whose payloads replay unchanged or reworded at [0-9a-f]{9}$/,
 		);
 		const replayed = git(work, "rev-parse", `${sha}^`);
 		const now = rowAt(sha);
@@ -120,23 +134,50 @@ describe("the lander's census re-anchor (#7775)", () => {
 		expect(now.anchoredAt).toBe(replayed);
 		expect(now.source).toBe(`replay @${replayed.slice(0, 9)}`);
 		expect(now.verdict).toBe(was.verdict);
+		expect(now.ownDigest).toBe(was.ownDigest);
 		expect(git(work, "diff", "--name-only", replayed, sha)).toBe(BASELINE);
 	});
 
-	it("leaves a row whose payload output moved expired, adding no commit", () => {
+	it("re-anchors and marks reworded a row whose payloads a lib change reworded (#8179)", () => {
 		const seed = seedCensus();
+		const was = rowAt(seed);
 		const a = commitAt("a", seed, () => label('"Say what you tried, " + word'));
 		const b = commitAt("b", seed);
-		const logged = captureStderr();
 
 		const sha = mergeTwo(seed, a, b);
+
+		const replayed = git(work, "rev-parse", `${sha}^`);
+		const now = rowAt(sha);
+		expect(now.anchoredAt).toBe(replayed);
+		expect(now.source).toBe(`reworded @${replayed.slice(0, 9)}`);
+		expect(now.verdict).toBe(was.verdict);
+		expect(now.ownDigest).toBe(was.ownDigest);
+	});
+
+	it("leaves a row whose payload outcome moved expired, and files it where it now fails open (#8179)", () => {
+		const seed = seedCensus();
+		const a = commitAt("a", seed, () => label('""'));
+		const b = commitAt("b", seed);
+		const logged = captureStderr();
+		const filed: { rels: string[]; members: string[] }[] = [];
+
+		const sha = mergeTwo(seed, a, b, {
+			failsOpen: (found, members) => {
+				filed.push({ rels: found.map((f) => f.rel), members });
+				return ["fails-open ticket: #1"];
+			},
+		});
 
 		expect(git(work, "log", "-1", "--format=%s", sha)).not.toMatch(
 			/^Re-anchor census rows/,
 		);
 		expect(rowAt(sha)).toEqual(rowAt(seed));
 		expect(logged()).toMatch(
-			/^queue-lander: GUARD-CHANGED {2}scripts\/lib\/issue-create-label\.js has changed since it was measured .*census payload tried prints differently/m,
+			/^queue-lander: GUARD-CHANGED {2}scripts\/lib\/issue-create-label\.js has changed since it was measured .*census payloads tried, gate print differently/m,
 		);
+		expect(filed, logged()).toEqual([
+			{ rels: [LIB_CORE], members: ["a", "b"] },
+		]);
+		expect(logged()).toMatch(/^queue-lander: fails-open ticket: #1$/m);
 	});
 });

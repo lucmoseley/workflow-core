@@ -1,5 +1,11 @@
 import { createRequire } from "node:module";
-import type { Payload, PayloadFault, ReplayRow } from "./census-replay.mts";
+import type { Snapshot } from "./census-digest.js";
+import type {
+	MovedPayload,
+	Payload,
+	PayloadFault,
+	ReplayRow,
+} from "./census-replay.mts";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
 import { scriptPath } from "./script-path.js";
@@ -8,10 +14,24 @@ const require = createRequire(import.meta.url);
 // #6526
 const replayLib = (): typeof import("./census-replay.mts") =>
 	require("./census-replay.mts");
+const digestLib = (): typeof import("./census-digest.js") =>
+	require("./census-digest.js");
 
 export interface AnchoredRow {
 	anchoredAt?: string;
 	payloads?: unknown;
+}
+
+// ruling:R8089-1
+export function ownMovedAt(
+	snap: Snapshot,
+	rel: string,
+	row: { digest?: string; ownDigest?: string },
+): boolean {
+	const { digestAt, ownDigestAt } = digestLib();
+	if (digestAt(snap, rel) === row.digest) return false;
+	if (row.ownDigest === undefined) return true;
+	return ownDigestAt(snap, rel) !== row.ownDigest;
 }
 
 export type RowMove =
@@ -52,9 +72,13 @@ export const isReplayAsked = (
 
 type StayWhy = "gone" | "no-payloads" | "no-anchor" | "anchor-absent";
 
+export type MovedWhy = "reworded" | "outcome-moved" | "own-moved";
+
+const OWED: readonly MovedWhy[] = ["outcome-moved", "own-moved"];
+
 export type Verdict =
 	| { why: "unchanged" }
-	| { why: "output-moved"; payloads: string[] }
+	| { why: MovedWhy; payloads: string[]; moved: MovedPayload[] }
 	| { why: "unreplayed" }
 	| { why: StayWhy }
 	| { why: "payload-fault"; fault: PayloadFault };
@@ -127,16 +151,38 @@ function unreplayed(
 	return { verdicts: { ...verdicts, ...left }, passed };
 }
 
-function settledVerdict(names: string[] | undefined, cut: boolean): Verdict {
-	if (names) return { why: "output-moved", payloads: names };
-	return cut ? { why: "unreplayed" } : { why: "unchanged" };
+function settledVerdict(
+	moved: MovedPayload[] | undefined,
+	cut: boolean,
+	ownMoved: boolean,
+): Verdict {
+	if (!moved) return cut ? { why: "unreplayed" } : { why: "unchanged" };
+	const { outcomeText } = replayLib();
+	const outcomeMoved = moved.some(
+		(p) => outcomeText(p.was) !== outcomeText(p.now),
+	);
+	let why: MovedWhy = ownMoved ? "own-moved" : "reworded";
+	if (outcomeMoved) why = "outcome-moved";
+	return { why, payloads: moved.map((p) => p.name), moved };
 }
+
+export const isMoved = (
+	verdict: Verdict | undefined,
+): verdict is Extract<Verdict, { why: MovedWhy }> =>
+	verdict?.why === "reworded" ||
+	verdict?.why === "outcome-moved" ||
+	verdict?.why === "own-moved";
+
+export const isOwedWhy = (why: Why | undefined): why is MovedWhy =>
+	why !== undefined && (OWED as readonly string[]).includes(why);
+
+type OwnMoved = (rel: string) => boolean;
 
 function settlePlan(
 	root: string,
 	at: { sha: string; rev: string },
 	plan: Plan,
-	{ ceiling }: { ceiling: GitCeiling },
+	{ ceiling, ownMoved }: { ceiling: GitCeiling; ownMoved: OwnMoved },
 ): SettledVerdicts {
 	const {
 		moved,
@@ -145,7 +191,11 @@ function settlePlan(
 	} = replayLib().replaySettled(root, at, plan.present, { ceiling });
 	const verdicts = { ...plan.verdicts };
 	for (const rel of Object.keys(plan.present))
-		verdicts[rel] = settledVerdict(moved[rel], cut.includes(rel));
+		verdicts[rel] = settledVerdict(
+			moved[rel],
+			cut.includes(rel),
+			ownMoved(rel),
+		);
 	return { verdicts, passed };
 }
 
@@ -157,10 +207,12 @@ export function replayVerdicts(
 		ceiling,
 		passed = null,
 		refuseFault = false,
+		ownMoved = () => true,
 	}: {
 		ceiling: GitCeiling;
 		passed?: InstanceType<typeof CeilingPassed> | null;
 		refuseFault?: boolean;
+		ownMoved?: OwnMoved;
 	},
 ): SettledVerdicts {
 	const asked = askReplays(rows); // ruling:R7996-1
@@ -176,7 +228,7 @@ export function replayVerdicts(
 		if (!(e instanceof CeilingPassed)) throw e;
 		return unreplayed(asked, e);
 	}
-	return settlePlan(root, at, plan, { ceiling });
+	return settlePlan(root, at, plan, { ceiling, ownMoved });
 }
 
 const CENSUS_SCRIPT = "check-instruction-surface.js";

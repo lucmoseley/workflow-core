@@ -33,6 +33,7 @@ const LABELS = [URGENT_LABEL, "bug", takesLabel("implement"), "kind:ticket"];
  * @property {string} noun
  * @property {string} subject
  * @property {string} origin
+ * @property {string} [severe]
  */
 
 /**
@@ -40,7 +41,7 @@ const LABELS = [URGENT_LABEL, "bug", takesLabel("implement"), "kind:ticket"];
  * @returns {(issue: QueueIssue, body: string) => FiledIssue}
  */
 function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
-	return ({ title, standalone, noun, subject, origin }, text) => {
+	return ({ title, standalone, noun, subject, origin, severe }, text) => {
 		const body = `${text.trimEnd()}\n\n${buildStandaloneLine(standalone)}\n`;
 		const found = openIssue(title);
 		if (found !== null) {
@@ -56,6 +57,7 @@ function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
 			labels: LABELS,
 			placement: { standalone },
 			origin,
+			...(severe !== undefined && { severe }),
 		});
 		const ran = fileDistinctFromSimilar(args, (a) => fileIssue(a, body));
 		if (ran.status === 0) return parseFiledLine(ran.stdout);

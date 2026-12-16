@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readChromeLaunches, writeFakeChrome } from "./chrome-fake.ts";
-import { wakeChromeProfile } from "./chrome-profile.js";
+import { wakeChromeProfile } from "./chrome-profile.mts";
 import { exitCodeOf } from "./process-fixture.ts";
 
 const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");
@@ -74,7 +74,7 @@ const guardProfile = (users: string, seat: string): string | null => {
 	return reason.match(/--profile-directory="([^"]+)"/)?.[1] ?? null;
 };
 
-describe("the guard and chrome-profile.js match a seat to the same profile (#6129)", () => {
+describe("the guard and chrome-profile.mts match a seat to the same profile (#6129)", () => {
 	it.each<[string, string, Record<string, unknown>, string | null]>([
 		[
 			"derives the profile whose account matches exactly",

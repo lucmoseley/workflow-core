@@ -46,7 +46,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through package\.json/,
+					/ \(through package\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -71,7 +71,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -89,7 +89,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -108,7 +108,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -166,6 +166,7 @@ describe("reading git rather than the working tree", () => {
 			expect(readCensusExpiry(dir, 42, SINCE)).toEqual({
 				rows: [],
 				reads: null,
+				reworded: [],
 			});
 		});
 
@@ -181,17 +182,20 @@ describe("reading git rather than the working tree", () => {
 			expect(readCensusExpiry(dir, 42, SINCE)).toEqual({
 				rows: [],
 				reads: null,
+				reworded: [],
 			});
 		});
 
-		it("names a row moved at the citing commit where that commit deletes a root-relative file the row's payload reads (#7813)", () => {
+		it("names a row whose outcome moved at the citing commit where that commit deletes a root-relative file the row's payload reads (#7813)", () => {
 			startFrom(libCoreRepo);
 			write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
 			write(".claude-plugin/plugin.json", "{}\n");
 			anchorPayloads([
 				{
 					name: "named",
-					...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
+					...buildPrinting(
+						'require("./scripts/lib/shell-parse.js").name() === "named" ? "named" : ""',
+					),
 				},
 			]);
 			fs.rmSync(path.join(dir, ".claude-plugin/plugin.json"));
@@ -201,7 +205,8 @@ describe("reading git rather than the working tree", () => {
 					rel: LIB_CORE,
 					kind: "moved",
 					sha: git("rev-parse", "HEAD").trim(),
-					payloads: ["named"],
+					why: "outcome-moved",
+					moved: [expect.objectContaining({ name: "named" })],
 				},
 			]);
 		});

@@ -369,3 +369,4 @@ export const labelTakes = (expr: string) =>
 	);
 export const SAME_TRIED_OUTPUT = '["List what you tried, ", word].join("")';
 export const NEW_TRIED_OUTPUT = '"Say what you tried, " + word';
+export const SILENT_TRIED_OUTPUT = '""';

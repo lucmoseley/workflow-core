@@ -199,9 +199,10 @@ alias.
    quotes, it quotes whole; a body written outside a candidate files no
    remediation the founder waived in that session (`brief.md` §4).
 
-## 6a. Outcome review — weekly only
+## 6a. Outcome review — on demand
 
-Judges each fault-stopping fix due a reading (#4796). Budget 30k tokens; record what the step spent. Closes
+Runs only in weekly mode, where the run's issue or the founder asks for an outcome reading; <!-- ruling:R8257-1 -->
+otherwise skip to §6b. Judges each fault-stopping fix due a reading (#4796). Budget 30k tokens; record what the step spent. Closes
 per hour (#3212) is read only as a trend over 25 or more days and never
 decides a verdict.
 
@@ -263,11 +264,6 @@ not take stays `waiting`. The close's `**Bound:**` line names each repo in
    comment naming keep, adjust or unwind and the counts it rests on, or what
    reading would decide it. An unwind or adjust
    files as in step 2.
-4. **Flip check:** where `.flipDue.due`, and no open or closed
-   "outcome review flip check" issue covers this run (§2 snapshot), file a
-   `takes:wayfinder` issue,
-   `--standalone "retro-sweep outcome review flip check (#4796)" --origin retro --no-fault`,
-   giving `.flipDue.why` and each of `.flipDue.bars`.
 
 ## 6b. Ticket mix — on demand
 
@@ -392,7 +388,8 @@ Build one compact JSON line (`jq -c`) in `$R/record.json`:
   (all three `null` where `.outcomeStep.misses` is: a tracker went unread) and
   `.unwinds.carried` refs. `kinds` is §6b's `.triggers.runLine.kinds`;
   `ticketMixStep` its cost, the week's total, the issues it filed and the
-  watch kinds; both only on a run that ran §6b. A calibrate line carries none of the four.
+  watch kinds; both only on a run that ran §6b, as `outcomes` and
+  `outcomeStep` are only on one that ran §6a. A calibrate line carries none of the four.
 
 - `week` is the picker's `window`; `seed` is `null` in weekly mode; `wfcHead`
   is `$H`.
@@ -437,7 +434,7 @@ the run met with `node scripts/issue-body.js tick <issue> --match "<criterion>"`
 first.
 
 **weekly** adds each pick's class tally, the filed issues and the low-value
-count; from §6a, the verdict table (finding, fix sha, observed against
+count; from §6a, on a run that ran it, the verdict table (finding, fix sha, observed against
 expected, verdict), late verdicts listed apart, the unwinds filed, the carried
 backlog, the miss count and the over-cap count; from §6c, the escapes per 100
 against its baseline and budget, each escape's trace and the tickets

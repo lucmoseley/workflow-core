@@ -26,7 +26,7 @@ const { readStepsOwed } = require("./lib/steps-owed.js");
 const {
 	REVISIT_FIGURE_NAMES,
 	readFigure,
-} = require("./lib/revisit-figures.js");
+} = require("./lib/revisit-figures.mts");
 const { hasWalkedThrough } = require("./lib/walked-to.js");
 const { HOOKS, hookRootOf, NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
@@ -113,7 +113,7 @@ function buildOwedBlock(steps, cli) {
 
 /**
  * @param {import("./lib/steps-owed.js").Revisit} r
- * @param {import("./lib/revisit-figures.js").FigureReading} reading
+ * @param {import("./lib/revisit-figures.mts").FigureReading} reading
  * @returns {string|null}
  */
 function revisitFinding(r, reading) {

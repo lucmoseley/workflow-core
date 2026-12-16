@@ -14,7 +14,7 @@ import { signalStatus } from "./signal-status.js";
 
 type Arm =
 	| { always: true }
-	| { pattern: RegExp; live?: boolean; computed?: string }
+	| { pattern: RegExp; added?: RegExp; live?: boolean; computed?: string }
 	| { computed: string };
 interface StubRow {
 	id: string;
@@ -250,6 +250,17 @@ describe("arming", () => {
 		expect((await run(rows, { dir: edited })).ran).toEqual([
 			"workflow-permissions",
 		]);
+	});
+
+	it("arms ts-module-loads on an added program, and not on an edit to one", async () => {
+		const gate = GATES.find((g) => g.id === "ts-module-loads");
+		expect(gate).toBeDefined();
+		const rows = [buildRow("ts-module-loads", { arm: gate?.arm as Arm })];
+		const program = "scripts/lib/x.js";
+		const added = repo({}, { [program]: "x\n" });
+		expect((await run(rows, { dir: added })).ran).toEqual(["ts-module-loads"]);
+		const edited = repo({ [program]: "x\n" }, { [program]: "y\n" });
+		expect((await run(rows, { dir: edited })).ran).toEqual([]);
 	});
 });
 

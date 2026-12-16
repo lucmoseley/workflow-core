@@ -125,6 +125,33 @@ const commitlessSnapshot = (
 });
 
 /**
+ * @param {string} root
+ * @param {CensusReadOpts} [opts]
+ * @returns {Snapshot}
+ */
+function indexSnapshot(root, { ceiling = NO_CEILING } = {}) {
+	/** @type {Map<string, string>} */
+	const tree = new Map();
+	const listed = String(
+		ceiling.git(
+			["-C", root, "ls-files", "--stage", "-z"],
+			{
+				encoding: "utf8",
+				maxBuffer: GIT_MAX_BUFFER,
+				stdio: ["ignore", "pipe", "ignore"],
+			},
+			"git ls-files --stage",
+		),
+	);
+	for (const entry of listed.split("\0")) {
+		const tab = entry.indexOf("\t");
+		const [, oid] = entry.slice(0, tab).split(" ");
+		if (oid) tree.set(entry.slice(tab + 1), oid);
+	}
+	return { root, commit: null, tree, disk: false, ceiling };
+}
+
+/**
  * @param {Snapshot} snap
  * @param {Iterable<string>} rels
  */
@@ -615,6 +642,23 @@ function digestAt(snap, rel) {
 }
 
 /**
+ * ruling:R8089-1
+ * @param {Snapshot} snap
+ * @param {string} rel
+ * @returns {string | null}
+ */
+function ownDigestAt(snap, rel) {
+	const code = readCode(snap, rel);
+	if (code === null) return null;
+	const ruleFiles = ruleFilesOf(rel, code);
+	prefetch(snap, ruleFiles);
+	const hash = crypto.createHash("sha256").update(code);
+	for (const file of ruleFiles)
+		hash.update(`\0${file}\0`).update(readAt(snap, file) ?? "\0absent");
+	return hash.digest("hex").slice(0, DIGEST_HEX_LENGTH);
+}
+
+/**
  * #7020
  * @typedef {{ rel: string, unhashed: boolean }} Reader
  */
@@ -622,7 +666,7 @@ function digestAt(snap, rel) {
 /**
  * @typedef {(rel: string) => string[]} EntriesOf
  * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string>, priorOf?: () => Snapshot, gated?: boolean }} ReachIndex
- * @typedef {{ rev: string } | "working-tree"} PriorSource
+ * @typedef {{ rev: string } | "working-tree" | "index"} PriorSource
  * @typedef {{ readersOf: (file: string) => Reader[], built: () => boolean, liveReads: () => string[] | null }} ChangedBy
  */
 
@@ -641,12 +685,15 @@ function guardsChangedBy(
 ) {
 	const snapOf = () => readSnapshot(root, rev, opts);
 	if (prior === undefined) return readersAt(snapOf, rels, { entriesOf, reads });
-	if (prior === "working-tree")
-		// #7814
+	if (prior === "working-tree" || prior === "index")
+		// #7814 #7985
 		return readersAt(snapOf, rels, {
 			entriesOf,
 			reads,
-			priorOf: () => commitlessSnapshot(root, { ...opts, disk: true }),
+			priorOf: () =>
+				prior === "index"
+					? indexSnapshot(root, opts)
+					: commitlessSnapshot(root, { ...opts, disk: true }),
 			gated: false,
 		});
 	return readersAt(snapOf, rels, {
@@ -863,6 +910,7 @@ module.exports = {
 	readManifestAt,
 	readSnapshot,
 	digestAt,
+	ownDigestAt,
 	entriesIn,
 	guardsChangedBy,
 	readersAt,
