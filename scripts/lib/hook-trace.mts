@@ -16,7 +16,8 @@ export function traceTo(dir: string): {
 		file,
 		env: {
 			GIT_TRACE2_EVENT: file,
-			GIT_TRACE2_PARENT_SID: "", // #8155
+			// #8155
+			GIT_TRACE2_PARENT_SID: "",
 			WFC_HOOK_TRACE: file,
 		},
 	};
