@@ -27,7 +27,7 @@ const buildBody = (
 	members: string[],
 ) => `## What to build
 
-The queue lander's census replay (#8179) found a payload \`${rel}\` refused at its census anchor now passing at the batch tip, so the guard lets through what it used to stop. The lander left its row in \`${SURFACE_ANCHORS}\` expired.
+The queue lander's census replay (#8179) found a payload \`${rel}\` refused at its census anchor now passing at the batch tip. The lander left its row in \`${SURFACE_ANCHORS}\` expired.
 
 **Fails open:** \`${rel}\`: ${said}
 
@@ -35,7 +35,7 @@ Batch members: ${members.map((m) => `\`${m}\``).join(", ") || "none named"}.
 
 ## Acceptance criteria
 
-- [ ] \`${rel}\` refuses each payload above again, or its row is re-measured with a ruling that the guard is meant to pass it.
+- [ ] \`${rel}\` refuses each payload the **Fails open:** line names again, or its row is re-measured with a ruling that the guard is meant to pass it.
 `;
 
 export function censusFailsOpenFiler(
