@@ -900,6 +900,23 @@ describe("the settings keys", () => {
 		).toBe(500_000);
 	});
 
+	it("defaults the Bash output cap to the core's own and keeps an adopter's own", () => {
+		const at = {
+			marketplace: "wfc",
+			source: {},
+			plugin: "workflow-core",
+			outputStyle: null,
+		};
+		expect(settingsKeys(at, {}).bashOutputMaxChars).toBe(
+			JSON.parse(
+				fs.readFileSync(path.join(CORE, ".claude/settings.json"), "utf8"),
+			).bashOutputMaxChars,
+		);
+		expect(
+			settingsKeys(at, { bashOutputMaxChars: 30_000 }).bashOutputMaxChars,
+		).toBe(30_000);
+	});
+
 	it("turns background worktree isolation off, keeping a deliberate choice (#193)", () => {
 		const at = {
 			marketplace: "wfc",
