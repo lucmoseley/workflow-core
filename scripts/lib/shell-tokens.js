@@ -1,6 +1,6 @@
 const { decodeAnsiC } = require("./ansi-c.js");
 const { requiredGroup } = require("./regex-group.mts");
-const { NAME: NAME_PATTERN } = require("./assignment-word.js");
+const { NAME: NAME_PATTERN } = require("./assignment-word.mts");
 const { REDIRECT_OPERATORS } = require("./redirect-operators.mts");
 
 /**

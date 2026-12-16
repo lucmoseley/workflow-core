@@ -12,7 +12,7 @@ export const CHILD_KILL_MS = 6 * HANG_TIMEOUT_MS;
 
 export const MAIN_WORK_TIMER = path.join(
 	__dirname,
-	"main-work-timer-harness.js",
+	"main-work-timer-harness.ts",
 );
 const WORK_TIMER = path.join(__dirname, "work-timer-harness.js");
 

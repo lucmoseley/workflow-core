@@ -1,42 +1,49 @@
-const {
+import { caught } from "./caught.js";
+import {
 	gh,
 	ghAsync,
 	parseErrLine,
 	parseGhFailureReason,
 	parseGhOutput,
-} = require("./gh");
-const { caught } = require("./caught.js");
-const { asObject, objectsOrThrow } = require("./json-shape.mts");
+} from "./gh.js";
+import { asObject, objectsOrThrow } from "./json-shape.mts";
 
-/**
- * @typedef {{repository: Record<string, unknown>, self: string,
- *   errors: Record<string, unknown>[]}} Answer
- * @typedef {{ok: false, error: string, reason: "unreachable"|"broken", cause: unknown}} FailedRead
- * @typedef {{ok: true, self: string, node: unknown, errors: Record<string, unknown>[]}} NodeRead
- * @typedef {{number: number, read: NodeRead | FailedRead}} IssueRead
- * @typedef {{fields: string, chunk: number}} ReadOpts
- */
+interface Answer {
+	repository: Record<string, unknown>;
+	self: string;
+	errors: Record<string, unknown>[];
+}
+interface FailedRead {
+	ok: false;
+	error: string;
+	reason: "unreachable" | "broken";
+	cause: unknown;
+}
+interface NodeRead {
+	ok: true;
+	self: string;
+	node: unknown;
+	errors: Record<string, unknown>[];
+}
+interface IssueRead {
+	number: number;
+	read: NodeRead | FailedRead;
+}
+interface ReadOpts {
+	fields: string;
+	chunk: number;
+}
 
 const ALIAS = /^i\d+$/;
 
-/** @param {number} n */
-const aliasOf = (n) => `i${n}`;
+const aliasOf = (n: number) => `i${n}`;
 
-/**
- * @param {string} key
- * @param {string} part
- */
-const fieldArgs = (key, part) => [
+const fieldArgs = (key: string, part: string) => [
 	/^\{(owner|repo)\}$/.test(part) ? "-F" : "-f",
 	`${key}=${part}`,
 ];
 
-/**
- * @param {string} repo
- * @param {readonly number[]} numbers
- * @param {string} fields
- */
-function batchArgs(repo, numbers, fields) {
+function batchArgs(repo: string, numbers: readonly number[], fields: string) {
 	const [owner = "", name = ""] = repo.split("/");
 	const issues = numbers
 		.map((n) => `${aliasOf(n)}: issue(number: ${n}) { ${fields} }`)
@@ -51,11 +58,7 @@ function batchArgs(repo, numbers, fields) {
 	];
 }
 
-/**
- * @param {unknown} body
- * @returns {Answer | null}
- */
-function answerIn(body) {
+function answerIn(body: unknown): Answer | null {
 	const b = asObject(body);
 	const repository = asObject(asObject(b?.data)?.repository);
 	const self = repository?.nameWithOwner;
@@ -65,24 +68,15 @@ function answerIn(body) {
 	return { repository, self, errors };
 }
 
-/**
- * @param {string} out
- * @returns {Answer}
- */
-function readAnswer(out) {
+function readAnswer(out: string): Answer {
 	if (!out.trim()) throw new Error("gh exited 0 having printed nothing");
 	const answer = answerIn(parseGhOutput(out));
 	if (!answer) throw new Error("gh's GraphQL answer named no repository");
 	return answer;
 }
 
-/**
- * @param {unknown} e
- * @returns {Answer}
- */
-function rescued(e) {
-	/** @type {Answer | null} */
-	let answer = null;
+function rescued(e: unknown): Answer {
+	let answer: Answer | null = null;
 	try {
 		answer = answerIn(JSON.parse(caught(e).stdout ?? ""));
 	} catch {
@@ -92,33 +86,23 @@ function rescued(e) {
 	throw e;
 }
 
-/**
- * @param {unknown} e
- * @returns {FailedRead}
- */
-const failedRead = (e) => ({
+const failedRead = (e: unknown): FailedRead => ({
 	ok: false,
 	error: parseErrLine(e),
 	reason: parseGhFailureReason(e),
 	cause: e,
 });
 
-/**
- * @param {Record<string, unknown>} error
- * @param {string} alias
- */
-function bearsOn(error, alias) {
+function bearsOn(error: Record<string, unknown>, alias: string) {
 	const at = Array.isArray(error.path) ? error.path : [];
 	const named = at[0] === "repository" ? at[1] : undefined;
 	return typeof named !== "string" || !ALIAS.test(named) || named === alias;
 }
 
-/**
- * @param {readonly number[]} numbers
- * @param {Answer | FailedRead} got
- * @returns {IssueRead[]}
- */
-function issueReads(numbers, got) {
+function issueReads(
+	numbers: readonly number[],
+	got: Answer | FailedRead,
+): IssueRead[] {
 	return numbers.map((number) => {
 		if ("ok" in got) return { number, read: got };
 		const alias = aliasOf(number);
@@ -134,25 +118,15 @@ function issueReads(numbers, got) {
 	});
 }
 
-/**
- * @param {readonly number[]} numbers
- * @param {number} size
- */
-function chunksOf(numbers, size) {
-	/** @type {number[][]} */
-	const out = [];
+function chunksOf(numbers: readonly number[], size: number) {
+	const out: number[][] = [];
 	for (let at = 0; at < numbers.length; at += size)
 		out.push(numbers.slice(at, at + size));
 	return out;
 }
 
-/**
- * @param {string[]} args
- * @returns {Answer}
- */
-function askOnce(args) {
-	/** @type {string} */
-	let out;
+function askOnce(args: string[]): Answer {
+	let out: string;
 	try {
 		out = gh(args);
 	} catch (e) {
@@ -161,13 +135,8 @@ function askOnce(args) {
 	return readAnswer(out);
 }
 
-/**
- * @param {string[]} args
- * @returns {Promise<Answer>}
- */
-async function askOnceAsync(args) {
-	/** @type {string} */
-	let out;
+async function askOnceAsync(args: string[]): Promise<Answer> {
+	let out: string;
 	try {
 		out = await ghAsync(args);
 	} catch (e) {
@@ -176,16 +145,13 @@ async function askOnceAsync(args) {
 	return readAnswer(out);
 }
 
-/**
- * @param {string} repo
- * @param {readonly number[]} numbers
- * @param {ReadOpts} opts
- * @returns {IssueRead[]}
- */
-function readIssueNodes(repo, numbers, { fields, chunk }) {
+export function readIssueNodes(
+	repo: string,
+	numbers: readonly number[],
+	{ fields, chunk }: ReadOpts,
+): IssueRead[] {
 	return chunksOf(numbers, chunk).flatMap((part) => {
-		/** @type {Answer | FailedRead} */
-		let got;
+		let got: Answer | FailedRead;
 		try {
 			got = askOnce(batchArgs(repo, part, fields));
 		} catch (e) {
@@ -195,23 +161,15 @@ function readIssueNodes(repo, numbers, { fields, chunk }) {
 	});
 }
 
-/**
- * @param {string} repo
- * @param {readonly number[]} numbers
- * @param {ReadOpts & {retry?: boolean}} opts
- * @returns {Promise<IssueRead[]>}
- */
-async function readIssueNodesAsync(
-	repo,
-	numbers,
-	{ fields, chunk, retry = false },
-) {
-	/** @type {IssueRead[]} */
-	const out = [];
+export async function readIssueNodesAsync(
+	repo: string,
+	numbers: readonly number[],
+	{ fields, chunk, retry = false }: ReadOpts & { retry?: boolean },
+): Promise<IssueRead[]> {
+	const out: IssueRead[] = [];
 	for (const part of chunksOf(numbers, chunk)) {
 		const args = batchArgs(repo, part, fields);
-		/** @type {Answer | FailedRead} */
-		let got;
+		let got: Answer | FailedRead;
 		try {
 			got = await askOnceAsync(args);
 		} catch (e) {
@@ -228,5 +186,3 @@ async function readIssueNodesAsync(
 	}
 	return out;
 }
-
-module.exports = { readIssueNodes, readIssueNodesAsync };

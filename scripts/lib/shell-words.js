@@ -4,7 +4,7 @@ const { GIT_VALUED } = require("./git-options.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup, escapeRe } = require("./regex-group.mts");
-const { parseAssignment, NAME } = require("./assignment-word.js");
+const { parseAssignment, NAME } = require("./assignment-word.mts");
 const { REDIRECT_OPERATORS } = require("./redirect-operators.mts");
 
 const QUOTED = "\x01QSTR\x01";

@@ -107,7 +107,7 @@ const SUITES = [
 	{
 		id: "vitest",
 		name: "VITEST",
-		gate: () => require("./vitest-runner.js").nameTestCommand({ quiet: true }),
+		gate: () => require("./vitest-runner.mts").nameTestCommand({ quiet: true }),
 	},
 	{
 		id: "pytest",
