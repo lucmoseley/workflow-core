@@ -40,6 +40,24 @@
 		],
 		"allowlist": [
 			{
+				"path": "docs/environment.md",
+				"anchors": [
+					{
+						"anchor": "is at least 1,800 MB (`RENDER_FLOOR_MB`",
+						"needle": "1,800 MB"
+					}
+				]
+			},
+			{
+				"path": "scripts/lib/wait-render.test.ts",
+				"anchors": [
+					{
+						"anchor": "is under the 1800 MB render floor",
+						"needle": "1800 MB"
+					}
+				]
+			},
+			{
 				"path": "scripts/lib/gate-wait.test.ts",
 				"anchors": [
 					{
@@ -1615,7 +1633,7 @@
 		],
 		"allowlist": [
 			{
-				"path": "scripts/guard-priced-options.test.ts",
+				"path": "scripts/guard-priced-options-endings.test.ts",
 				"anchors": [
 					"(B) Run it four times a day."
 				]
@@ -1907,15 +1925,10 @@
 		],
 		"allowlist": [
 			{
-				"path": "docs/agents/rules/waiting-external-vocabulary.txt",
+				"path": "scripts/lib/gate-projection.test.ts",
 				"anchors": [
-					"switch channel at 21 days"
-				]
-			},
-			{
-				"path": "docs/agents/triage-labels.md",
-				"anchors": [
-					"switch channel at 21 days"
+					"parseCounts(\"14.2 of 21 days since 2026-11-28\")",
+					"const counts = parseCounts(\"14.2 of 21 days\");"
 				]
 			},
 			{
@@ -1976,6 +1989,8 @@
 				"path": "scripts/stale-run-age.test.ts",
 				"anchors": [
 					"/^22 of 21 days since/",
+					"/^14\\.2 of 21 days since/",
+					"/^20\\.9 of 21 days since/",
 					"\"0 of 21 days: no stale-ticket run is recorded yet"
 				]
 			}

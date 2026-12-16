@@ -236,6 +236,19 @@ export const ANSWERS = {
 		live: `${SESSION} is still live`,
 	},
 	moveParkedBy: { moved: undefined },
+	designPass: {
+		off: { design: false, unread: [] },
+		on: { design: true, unread: [] },
+		unread: {
+			design: false,
+			unread: [
+				{
+					n: 7,
+					why: "To get started with GitHub CLI, please run:  gh auth login",
+				},
+			],
+		},
+	},
 } satisfies AnswersByPort;
 
 export const FAULTS = {
@@ -304,6 +317,7 @@ export function fakeResumeIo(picks: Picks, env?: NodeJS.ProcessEnv) {
 		moveIssueClaim: served("moveIssueClaim"),
 		movePassMarkers: served("movePassMarkers"),
 		moveParkedBy: served("moveParkedBy"),
+		designPass: served("designPass"),
 	};
 	const callsTo = (name: string) =>
 		calls.filter((c) => c.port === name).map((c) => c.args);
