@@ -307,11 +307,25 @@ describe("the CI half of the same gate", () => {
 		);
 	});
 
-	it("falls back to the image's own tag from the Go module proxy (#8242)", () => {
-		const tag = /image: rhysd\/actionlint:(\d+\.\d+\.\d+)@/.exec(ci);
+	it("builds the image's own tag with go install where the pull fails, beside the tag-and-digest pin (#8242)", () => {
+		const tag = /image: (?:[\w.-]+\/)?rhysd\/actionlint:(\d+\.\d+\.\d+)@sha256:/.exec(ci);
 		expect(tag, "no actionlint image pin in ci.yml").not.toBeNull();
+		const install = /- name: Install actionlint\n((?:.*\n)*?) {6}- name:/.exec(ci);
+		expect(install, "no Install actionlint step in ci.yml").not.toBeNull();
+		expect((install as RegExpExecArray)[1]).toMatch(
+			/id: actionlint-image\n(?:.*\n)*? {8}continue-on-error: true\n/,
+		);
+		const failed = "if: ${{ !cancelled() && steps.actionlint-image.outcome == 'failure' }}";
+		for (const name of ["Set up Go for actionlint", "Build actionlint with go install"]) {
+			const step = new RegExp(`- name: ${name}\\n((?:.*\\n)*?) {6}- name:`).exec(ci);
+			expect(step, `no ${name} step in ci.yml`).not.toBeNull();
+			expect((step as RegExpExecArray)[1]).toContain(failed);
+		}
 		expect(ci).toContain(
 			`MODULE: github.com/rhysd/actionlint/cmd/actionlint@v${(tag as RegExpExecArray)[1]}\n`,
+		);
+		expect(ci.indexOf("- name: Build actionlint with go install")).toBeLessThan(
+			ci.indexOf("- name: actionlint\n"),
 		);
 	});
 });

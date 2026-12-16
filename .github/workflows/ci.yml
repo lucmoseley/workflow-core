@@ -140,14 +140,10 @@ jobs:
       # Runs `npm run check:actions` rather than the binary directly so CI and
       # the local by-hand route are one command; the pre-commit half passes the
       # commit's own staged workflow paths instead, and warns-and-passes when
-      # the binary is absent. Here a runner that gets it from neither source
-      # below fails loudly rather than skipping.
+      # the binary is absent. Here a runner that cannot install it fails
+      # loudly rather than skipping.
       #
-      # Docker Hub refused the pull for an hour, turning every run red (#8242),
-      # so a failed pull falls back to building the same tag from the Go module
-      # proxy, which checks it against sum.golang.org: a second host, and trust
-      # that does not come from it. setup-go takes Go from the runner's tool
-      # cache; the range is the tag's go.mod minimum.
+      # #8242
       - name: Install actionlint
         id: actionlint-image
         if: ${{ !cancelled() }}
@@ -161,10 +157,11 @@ jobs:
         if: ${{ !cancelled() && steps.actionlint-image.outcome == 'failure' }}
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
+          # The tag's minimum: https://github.com/rhysd/actionlint/blob/v1.7.12/go.mod
           go-version: ">=1.25.0"
           cache: false
 
-      - name: Build actionlint from the Go module proxy
+      - name: Build actionlint with go install
         if: ${{ !cancelled() && steps.actionlint-image.outcome == 'failure' }}
         env:
           MODULE: github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
