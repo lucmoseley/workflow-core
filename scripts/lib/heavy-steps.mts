@@ -63,7 +63,7 @@ function topmostMatches<S extends { re: RegExp }>(
 	for (let p = queue.shift(); p !== undefined; p = queue.shift()) {
 		if (stopPids.has(p)) continue;
 		const args = argsOf.get(p) ?? "";
-		const step = steps.find((s) => s.re.test(args));
+		const step = steps.find((s) => s.re.test(args)); // ruling:R8192-1
 		if (step) matches.push({ pid: p, step });
 		else queue.push(...(children.get(p) ?? []));
 	}

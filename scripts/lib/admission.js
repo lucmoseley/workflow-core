@@ -292,7 +292,7 @@ function readHeavySteps(listed, { ps, children, stopPids }) {
 					running: [],
 					problems,
 					unread: {
-						chargeMb: Math.max(...peaks),
+						chargeMb: Math.max(...peaks), // ruling:R8192-2
 						why: `the largest declared step's peak: \`ps\` would not list: ${ps.error}`,
 					},
 				};
