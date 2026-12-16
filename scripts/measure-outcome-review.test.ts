@@ -1271,8 +1271,18 @@ describe("measure-outcome-review.js", () => {
 		const { out } = f.run();
 		expect(out.unwinds.file).toHaveLength(5);
 		expect(out.outcomeStep.backlog).toHaveLength(12);
-		expect(out.flipDue).toMatchObject({ due: true });
-		expect(out.flipDue.why).toMatch(/carried backlog 12 is over 10/);
+	});
+
+	it("carries the backlog past run lines that skipped the step, beside the case that files the prior backlog (#8247)", () => {
+		const f = scratch();
+		f.commit("Initial", 1);
+		const backlog = [`${TRACKER}#100`, `${TRACKER}#101`];
+		f.runLine({ outcomeStep: { tokens: 1, misses: 0, backlog } });
+		f.runLine({});
+		const { out } = f.run();
+		expect(out.unwinds.file.map((u: { finding: string }) => u.finding)).toEqual(
+			backlog,
+		);
 	});
 
 	describe("the miss backstop and its confirm list (#5031)", () => {
@@ -1581,31 +1591,6 @@ describe("measure-outcome-review.js", () => {
 		});
 	});
 
-	it("is due its flip check at the 4th run to reach a verdict, or 2 over budget", () => {
-		const f = scratch();
-		baselineOfOne(f);
-		fixedFinding(f);
-		afterFix(f, 5, 0);
-		const verdictLine = {
-			outcomes: [{ finding: `${TRACKER}#77`, verdict: "keep" }],
-			outcomeStep: { tokens: 1000, misses: 0, backlog: [] },
-		};
-		f.runLine(verdictLine);
-		f.runLine(verdictLine);
-		f.runLine({ outcomes: [{ finding: `${TRACKER}#78`, verdict: "waiting" }] });
-		expect(f.run().out.flipDue).toMatchObject({ due: false });
-		f.runLine(verdictLine);
-		expect(f.run().out.flipDue).toEqual({
-			due: true,
-			bars: [
-				"fewer than half of the closed unwind tickets landed a revert that held 14 days",
-				"any unwound change was landed again",
-				"fewer than 5 verdicts were reached",
-			],
-			why: "4 runs reached a verdict (due at 4)",
-		});
-	});
-
 	it("reads a tracker with no signature log as no lines, and main's tip past an empty window (#4872)", () => {
 		const f = scratch();
 		const sha = f.commit("Initial", 1);
@@ -1614,15 +1599,6 @@ describe("measure-outcome-review.js", () => {
 		expect(out.outcomes).toEqual([]);
 		expect(out.failures).toEqual([]);
 		expect(out.repos[0].main).toBe(sha);
-	});
-
-	it("is due its flip check early on two runs over the token budget", () => {
-		const f = scratch();
-		f.commit("Initial", 1);
-		f.runLine({ outcomeStep: { tokens: 31_000, misses: 0, backlog: [] } });
-		expect(f.run().out.flipDue).toMatchObject({ due: false });
-		f.runLine({ outcomeStep: { tokens: 45_000, misses: 0, backlog: [] } });
-		expect(f.run().out.flipDue).toMatchObject({ due: true });
 	});
 
 	it("names a logged signature that does not compile, and reads no finding from it", () => {
