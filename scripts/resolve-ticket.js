@@ -22,7 +22,7 @@ const {
 	buildTriageReason,
 	hasOpenChild,
 } = require("./lib/container-retag.mts");
-const { hasCensusLine, readCensusRefusal } = require("./lib/census-close.js");
+const { readCensusRefusal } = require("./lib/census-close.js");
 const {
 	hasUnlandedLine,
 	readUnlandedCommits,
@@ -354,12 +354,10 @@ function checkNoOpenChildOrFail(repo, n) {
 }
 
 /**
- * @param {string} comment
  * @param {Issue} issue
  * @param {number} n
  */
-function checkCensusOrFail(comment, issue, n) {
-	if (hasCensusLine(comment)) return;
+function checkCensusOrFail(issue, n) {
 	checkRefusalOrFail("census", n, () =>
 		readCensusRefusal(worktreeRoot(), n, { since: issue.createdAt }),
 	);
@@ -663,7 +661,7 @@ function main() {
 		checkValuesGuessesOrFail(comment, issue);
 		checkCompletableOrFail(issue, n);
 		checkConditionsOrFail(comment, issue);
-		checkCensusOrFail(comment, issue, n);
+		checkCensusOrFail(issue, n);
 		checkLandedOrFail(comment, n);
 	}
 

@@ -1,5 +1,7 @@
 // @vitest-environment node
 
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	anchorPayloads,
@@ -20,6 +22,7 @@ import {
 	TWO_ONLY,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
+import { escapeRe } from "./lib/regex-group.mts";
 import { writeIn } from "./lib/repo-tree-testkit.ts";
 
 describe("reading git rather than the working tree", () => {
@@ -84,6 +87,19 @@ describe("reading git rather than the working tree", () => {
 			},
 		);
 
+		it("refuses on a file a named row reads, staged then deleted from disk (#7985)", () => {
+			startFrom(libCoreRepo);
+			write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
+			anchorPayloads(undefined);
+			write(".claude-plugin/plugin.json", "{}\n");
+			git("add", ".claude-plugin/plugin.json");
+			fs.rmSync(path.join(dir, ".claude-plugin/plugin.json"));
+			expectUncommittedRefused(
+				["--only", LIB_CORE],
+				".claude-plugin/plugin.json",
+			);
+		});
+
 		it("refuses on a root-relative file a reader committed since the anchor reads, created untracked (#7814)", () => {
 			startFrom(libCoreRepo);
 			anchorPayloads(undefined);
@@ -129,6 +145,54 @@ describe("reading git rather than the working tree", () => {
 			const r = run("--rebaseline", "--no-claim", "--at", "HEAD", ...TWO_ONLY);
 			expect(r.status).toBe(0);
 			expect(r.out).toMatch(/re-anchored/);
+		});
+	});
+
+	describe("a re-anchor of a payload that prints differently on two runs (#7980)", () => {
+		it("refuses the row, naming the payload and the first differing bytes, and writes nothing", () => {
+			startFrom(libCoreRepo);
+			anchorPayloads([
+				{
+					name: "clock",
+					argv: [
+						"node",
+						"-e",
+						'process.stdout.write("at " + process.hrtime.bigint())',
+					],
+					stdin: "",
+				},
+			]);
+			const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
+			const r = run("--rebaseline", "--no-claim", "--only", LIB_CORE);
+			expect(r.status).toBe(2);
+			expect(r.out).toContain(
+				"1 row(s) print differently on two runs of one payload at HEAD",
+			);
+			expect(r.out).toMatch(
+				new RegExp(
+					`${escapeRe(LIB_CORE)}'s payload clock at stdout byte \\d+, "`,
+				),
+			);
+			expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
+		});
+
+		it("re-anchors the row once a mask blanks the varying part (pair: refuses the row)", () => {
+			startFrom(libCoreRepo);
+			anchorPayloads([
+				{
+					name: "clock",
+					argv: [
+						"node",
+						"-e",
+						'process.stdout.write("at " + process.hrtime.bigint())',
+					],
+					stdin: "",
+					mask: ["\\d+"],
+				},
+			]);
+			expect(run("--rebaseline", "--no-claim", "--only", LIB_CORE).status).toBe(
+				0,
+			);
 		});
 	});
 });
