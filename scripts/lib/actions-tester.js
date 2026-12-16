@@ -155,14 +155,14 @@ const newestRun = (sha, runs) =>
 		.filter((r) => r.headSha === sha)
 		.sort((a, b) => b.databaseId - a.databaseId)[0];
 
-/** @typedef {{run: number, attempt: number}} Attempted */
+/** @typedef {{run: number, attempt: number}} RerunBound */
 
 /**
  * #8255
  * @param {Run} run
- * @param {Attempted|null} after
+ * @param {RerunBound|null} after
  */
-const isAttemptedBy = (run, after) =>
+const isAwaitingRerun = (run, after) =>
 	after !== null &&
 	run.databaseId === after.run &&
 	run.attempt <= after.attempt;
@@ -245,14 +245,14 @@ function passedVerdict(sha, run, jobs, { reads, suiteStep }) {
 /**
  * @param {string} sha
  * @param {On} on
- * @param {Attempted|null} after
+ * @param {RerunBound|null} after
  * @returns {SuiteRunVerdict}
  */
 function runVerdict(sha, on, after) {
 	const { reads, fallsBack, suiteStep } = on;
 	const run = newestRun(sha, reads.runs());
 	if (run === undefined) return { kind: "pending", run: null };
-	if (isAttemptedBy(run, after) || !run.conclusion)
+	if (isAwaitingRerun(run, after) || !run.conclusion)
 		return { kind: "pending", run: run.databaseId };
 	const id = run.databaseId;
 	const jobs = reads.jobsOf(id);
@@ -877,7 +877,7 @@ const buildSuitePassedRed = ({ run, timed }) => ({
 
 /**
  * @param {string} sha
- * @param {Attempted|null} after
+ * @param {RerunBound|null} after
  * @param {On} suite
  * @param {{reruns?: number, repushed?: boolean, askedAgain?: boolean}} [ask]
  * @returns {Promise<AskVerdict>}
@@ -916,7 +916,7 @@ async function suiteVerdict(
 			reruns + 1,
 		);
 	}
-	return suiteVerdict(sha, { run: v.run, attempt: v.attempt }, suite, {
+	return suiteVerdict(sha, v, suite, {
 		reruns: reruns + 1,
 		repushed,
 	});
