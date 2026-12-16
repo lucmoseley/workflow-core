@@ -1,3 +1,9 @@
+param(
+	[Parameter(Position = 0)][string]$Mode,
+	[Parameter(Position = 1, ValueFromRemainingArguments = $true)][long[]]$Hwnds = @(),
+	[string]$Out,
+	[int]$RelayMs
+)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
@@ -57,18 +63,67 @@ public static class ChromeWindows {
 }
 '@
 
-$mode = $args[0]
-$own = (Get-Process -Id $PID).SessionId
-$desktop = $own -eq [Wfc.ChromeWindows]::WTSGetActiveConsoleSessionId()
-$out = @{ session = $own; desktop = $desktop }
-if ($mode -eq 'close') {
-	$hwnds = [long[]]@($args | Select-Object -Skip 1)
-	$out.posted = @()
-	if ($desktop) { $out.posted = @([Wfc.ChromeWindows]::Close($hwnds)) }
-} elseif ($mode -ne 'list') {
-	throw "usage: chrome-windows.ps1 list | close <hwnd>..."
+# guess: a tenth of the relay's measured 2.3-3.0 s round trip, #8190
+$PollMs = 50
+# guess: twice the longest hook budget a relay gives up within (PreToolUse's 30 s), #8190
+$StaleMs = 60000
+$Prefix = 'wfc-chrome-windows-'
+
+function Clear-Stale {
+	$cutoff = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $StaleMs
+	foreach ($task in @(Get-ScheduledTask -TaskName "$Prefix*" -ErrorAction SilentlyContinue)) {
+		$born = 0
+		if (-not [long]::TryParse(($task.TaskName -split '-')[3], [ref]$born) -or $born -gt $cutoff) { continue }
+		Stop-ScheduledTask -TaskName $task.TaskName -ErrorAction SilentlyContinue
+		Unregister-ScheduledTask -TaskName $task.TaskName -Confirm:$false -ErrorAction SilentlyContinue
+	}
+	Get-ChildItem -Path $env:TEMP -Filter "$Prefix*" -ErrorAction SilentlyContinue |
+		Where-Object { $_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddMilliseconds(-$StaleMs) } |
+		Remove-Item -Force -ErrorAction SilentlyContinue
 }
-$out.processes = @(Get-Process chrome -ErrorAction SilentlyContinue).Count
-$out.windows = $null
-if ($desktop) { $out.windows = @([Wfc.ChromeWindows]::List()) }
-$out | ConvertTo-Json -Compress -Depth 4
+
+function Invoke-InDesktop {
+	if ($RelayMs -le 0) { throw "outside the desktop's session the relay needs -RelayMs" }
+	Clear-Stale
+	$name = $Prefix + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + '-' + [guid]::NewGuid().ToString('N')
+	$file = Join-Path $env:TEMP "$name.json"
+	$argv = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", $Mode) + @($Hwnds | ForEach-Object { "$_" }) + @('-Out', "`"$file`"")
+	$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ("--headless powershell.exe " + ($argv -join ' '))
+	$principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
+	$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::FromMilliseconds($StaleMs))
+	Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Settings $settings | Out-Null
+	try {
+		Start-ScheduledTask -TaskName $name
+		$clock = [Diagnostics.Stopwatch]::StartNew()
+		while (-not (Test-Path $file)) {
+			if ($clock.ElapsedMilliseconds -gt $RelayMs) { throw "the desktop-session task wrote nothing in $RelayMs ms" }
+			Start-Sleep -Milliseconds $PollMs
+		}
+		$text = [IO.File]::ReadAllText($file)
+	} finally {
+		Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+		Remove-Item -Force -ErrorAction SilentlyContinue $file, "$file.part"
+	}
+	$reply = $text | ConvertFrom-Json
+	if ($reply.error) { throw "in the desktop's session: $($reply.error)" }
+	return $text
+}
+
+function Invoke-ChromeWindows {
+	if ((Get-Process -Id $PID).SessionId -ne [Wfc.ChromeWindows]::WTSGetActiveConsoleSessionId()) {
+		if ($Out) { throw "the task ran outside the desktop's session too" }
+		return Invoke-InDesktop
+	}
+	$reply = @{}
+	if ($Mode -eq 'close') { $reply.posted = @([Wfc.ChromeWindows]::Close($Hwnds)) }
+	$reply.processes = @(Get-Process chrome -ErrorAction SilentlyContinue).Count
+	$reply.windows = @([Wfc.ChromeWindows]::List())
+	return $reply | ConvertTo-Json -Compress -Depth 4
+}
+
+if ($Mode -ne 'list' -and $Mode -ne 'close') { throw "usage: chrome-windows.ps1 list | close <hwnd>... -RelayMs <ms>" }
+if (-not $Out) { return Invoke-ChromeWindows }
+try { $json = Invoke-ChromeWindows } catch { $json = @{ error = $_.Exception.Message } | ConvertTo-Json -Compress }
+[IO.File]::WriteAllText("$Out.part", $json, (New-Object System.Text.UTF8Encoding $false))
+Move-Item -Force "$Out.part" $Out

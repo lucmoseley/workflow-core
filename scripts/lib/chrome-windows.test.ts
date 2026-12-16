@@ -18,25 +18,28 @@ interface Win {
 	title: string;
 }
 
-function fakeHost(start: { processes: number; windows: Win[] | null }) {
-	const host = { ...start, calls: [] as string[][] };
+function fakeHost(start: { processes: number; windows: Win[] }) {
+	const host = { ...start, calls: [] as string[][], clock: 0 };
 	const run = (args: string[]) => {
 		host.calls.push(args);
 		let posted: number[] = [];
-		if (args[0] === "close" && host.windows) {
+		if (args[0] === "close") {
 			const asked = new Set(args.slice(1).map(Number));
 			posted = host.windows.filter((w) => asked.has(w.hwnd)).map((w) => w.hwnd);
 			host.windows = host.windows.filter((w) => !asked.has(w.hwnd));
 			if (host.windows.length === 0) host.processes = 0;
 		}
 		return JSON.stringify({
-			desktop: host.windows !== null,
 			processes: host.processes,
 			windows: host.windows,
 			posted,
 		});
 	};
-	return { host, deps: { run, sleep: noop, quitWaitMs: 0 } };
+	const tick = (ms: number) => {
+		host.clock += ms;
+	};
+	const now = () => host.clock;
+	return { host, tick, deps: { run, sleep: tick, now, quitWaitMs: 0 } };
 }
 
 const LAUNCH = `"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --profile-directory="Profile 2" "https://example.com" &`;
@@ -127,7 +130,6 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 				},
 			],
 			chromeLeft: 0,
-			blind: false,
 		});
 		host.windows = [];
 		expect(leftovers({ root, sid, ...deps })?.left).toEqual([]);
@@ -148,11 +150,12 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 	});
 
 	it("waits for the window a launch opens a few seconds later", () => {
-		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		const { host, tick, deps } = fakeHost({ processes: 0, windows: [] });
 		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
 		const late = {
 			...deps,
-			sleep: () => {
+			sleep: (ms: number) => {
+				tick(ms);
 				host.processes = 11;
 				host.windows = [{ hwnd: 9, title: "Late - Google Chrome" }];
 			},
@@ -174,7 +177,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 	});
 
 	it("waits a second, not five, for a launch into a running Chrome", () => {
-		const { deps } = fakeHost({ processes: 2, windows: [] });
+		const { tick, deps } = fakeHost({ processes: 2, windows: [] });
 		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
 		let slept = 0;
 		recordAfter({
@@ -184,9 +187,39 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 			...deps,
 			sleep: (ms) => {
 				slept += ms;
+				tick(ms);
 			},
 		});
 		expect(slept).toBe(1000);
+	});
+
+	it("counts the launch wait in elapsed time, as a read from outside the desktop's session takes seconds", () => {
+		const { deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		let reads = 0;
+		const slow = (args: string[]) => {
+			reads++;
+			deps.sleep(2500);
+			return deps.run(args);
+		};
+		recordAfter({ root, sid, command: LAUNCH, ...deps, run: slow });
+		expect(reads).toBe(2);
+	});
+
+	it("leaves a cold launch's claim to the stop where its read fails", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		const run = () => {
+			throw new Error("relay gave up");
+		};
+		expect(recordAfter({ root, sid, command: LAUNCH, ...deps, run })).toContain(
+			"claimed at stop",
+		);
+		host.processes = 11;
+		host.windows = [{ hwnd: 9, title: "Slow - Google Chrome" }];
+		expect(leftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd)).toEqual([
+			9,
+		]);
 	});
 
 	it("gives the reason where Chrome cannot be read, for the hook to log", () => {
@@ -253,20 +286,17 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		expect(leftovers({ root, sid, ...deps })).toEqual({
 			left: [],
 			chromeLeft: 4,
-			blind: false,
 		});
 		host.windows = [{ hwnd: 5, title: "Founder's own - Google Chrome" }];
 		expect(leftovers({ root, sid, ...deps })?.chromeLeft).toBe(0);
 	});
 
-	it("judges only the processes from outside the desktop's session", () => {
-		const { host, deps } = fakeHost({ processes: 0, windows: null });
+	it("reads a reply without a window list as a read failure", () => {
+		const { deps } = fakeHost({ processes: 0, windows: [] });
 		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		host.processes = 6;
-		expect(leftovers({ root, sid, ...deps })).toEqual({
-			left: [],
-			chromeLeft: 6,
-			blind: true,
+		const run = () => JSON.stringify({ processes: 6 });
+		expect(readLeftovers({ root, sid, ...deps, run })).toEqual({
+			why: expect.stringContaining("no process count or window list"),
 		});
 	});
 
@@ -311,13 +341,21 @@ describe("#8188: the close helper closes only what the session opened", () => {
 		expect("closed" in end && end.closed.map((w) => w.hwnd)).toEqual([7, 8]);
 	});
 
-	it("refuses from outside the desktop's session rather than closing nothing silently", () => {
-		const { host, deps } = fakeHost({ processes: 0, windows: null });
+	it("stops waiting for Chrome to quit on elapsed time, not on its count of polls", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
 		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		host.processes = 3;
-		expect(closeSessionWindows({ root, sid, ...deps })).toEqual({
-			why: expect.stringContaining("outside the Windows desktop's session"),
-		});
+		host.processes = 12;
+		host.windows = [{ hwnd: 7, title: "a" }];
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		let reads = 0;
+		const run = (args: string[]) => {
+			reads++;
+			deps.sleep(2500);
+			const out = JSON.parse(deps.run(args));
+			return JSON.stringify({ ...out, processes: 3 });
+		};
+		closeSessionWindows({ root, sid, ...deps, run, quitWaitMs: 10_000 });
+		expect(reads).toBe(6);
 	});
 });
 

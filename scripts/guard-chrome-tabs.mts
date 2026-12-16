@@ -14,7 +14,6 @@ const USED_PREFIX = ".chrome-tools-used-";
 const NAGGED_PREFIX = ".chrome-tabs-nagged-";
 const HANDED_PREFIX = ".chrome-tabs-handed-";
 const WINDOWS_NAGGED_PREFIX = ".chrome-windows-nagged-";
-const BLIND_HAND_OVER = "Chrome is still running";
 const URL_ENDS = /^(?:$|[\s)\]>"'`]|[.,;:!?](?:\s|$))/;
 
 const usedMarker = (root: string, sid: string) =>
@@ -86,19 +85,14 @@ async function judgeWindows(
 		return;
 	}
 	if (!found || (found.left.length === 0 && found.chromeLeft === 0)) return;
-	if (found.blind && message.includes(BLIND_HAND_OVER)) return;
 	const close = `node ${scriptPath("chrome-windows.mts")} close --session ${sid}`;
-	const lines = found.blind
-		? [
-				`Chrome, which this session started, still runs ${found.chromeLeft} process(es), and this session runs outside the Windows desktop's session, so it cannot close Chrome's windows. Tell the founder in your reply, in the words "${BLIND_HAND_OVER}", that it needs closing by hand.`,
-			]
-		: [
-				found.left.length > 0
-					? `This session opened ${found.left.length} Chrome window(s) that are still open: ${found.left.map(windowLabel).join(", ")}.`
-					: `Chrome, which this session started, still runs ${found.chromeLeft} process(es) with no window open.`,
-				`A session closes every Chrome window it opened, and quits Chrome where it started it. Close them with \`${close}\`: it never kills a process, and closes only windows this session opened.`,
-				"Where you leave a window open on purpose for the founder to act in, name it in your reply by its title exactly as listed above; a window named once stays passed.",
-			];
+	const lines = [
+		found.left.length > 0
+			? `This session opened ${found.left.length} Chrome window(s) that are still open: ${found.left.map(windowLabel).join(", ")}.`
+			: `Chrome, which this session started, still runs ${found.chromeLeft} process(es) with no window open.`,
+		`A session closes every Chrome window it opened, and quits Chrome where it started it. Close them with \`${close}\`: it never kills a process, and closes only windows this session opened.`,
+		"Where you leave a window open on purpose for the founder to act in, name it in your reply by its title exactly as listed above; a window named once stays passed.",
+	];
 	blockStop({
 		prefix: WINDOWS_NAGGED_PREFIX,
 		sessionId: sid,

@@ -178,7 +178,6 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 
 	it("refuses the stop, naming the window by title and profile and the close command", async () => {
 		const env = seedWindows(opened, {
-			desktop: true,
 			processes: 11,
 			windows: [{ hwnd: 7, title: "Example Domain - Google Chrome" }],
 		});
@@ -194,7 +193,6 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 		writeTranscript(["Done.", buildTabContext([11, PLAN, "Health plan"])]);
 		expect(await callChrome()).toBeNull();
 		const env = seedWindows(opened, {
-			desktop: true,
 			processes: 11,
 			windows: [{ hwnd: 7, title: "Example Domain - Google Chrome" }],
 		});
@@ -205,7 +203,6 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 
 	it("passes once the window is closed and Chrome, which it started, is gone", async () => {
 		const env = seedWindows(opened, {
-			desktop: true,
 			processes: 0,
 			windows: [],
 		});
@@ -214,7 +211,6 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 
 	it("passes a window the reply hands over by title", async () => {
 		const env = seedWindows(opened, {
-			desktop: true,
 			processes: 11,
 			windows: [{ hwnd: 7, title: "Example Domain - Google Chrome" }],
 		});
@@ -226,20 +222,8 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 		).toBeNull();
 	});
 
-	it("outside the desktop's session, asks the reply to tell the founder, then passes", async () => {
-		const env = seedWindows(opened, {
-			desktop: false,
-			processes: 4,
-			windows: null,
-		});
-		expect((await stopWith(env))?.reason).toContain(
-			'"Chrome is still running"',
-		);
-		expect(
-			await stopWith(
-				env,
-				"result: done. Chrome is still running; close it by hand.",
-			),
-		).toBeNull();
+	it("passes where the reply carries no window list, its read failure logged rather than judged", async () => {
+		const env = seedWindows(opened, { processes: 4 });
+		expect(await stopWith(env)).toBeNull();
 	});
 });
