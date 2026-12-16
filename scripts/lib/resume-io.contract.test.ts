@@ -18,6 +18,7 @@ import {
 } from "./bg-resume-fake.ts";
 import { buildBgBranch, writeClaudeStub } from "./claude-stub.ts";
 import { ledgerPath } from "./dispatch-ledger.js";
+import { GH_FAILING_SCRIPT, stubGhScript } from "./gh-stub.ts";
 import { writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { jobDirPath, jobStatePath } from "./job-paths.js";
 import { markersDir, PASS_MARKER_PREFIXES } from "./marker-root.js";
@@ -87,6 +88,12 @@ const buildSeatEnv = (over: NodeJS.ProcessEnv = {}) => ({
 });
 
 const refill = () => path.join(dir, "refill");
+
+const designPassWith = (script: string) => {
+	vi.stubEnv("WFC_GH", stubGhScript(dir, script).gh);
+	return io().designPass(root, [7]);
+};
+const echoLabels = (labels: string) => `#!/bin/sh\necho '${labels}'\n`;
 
 function resumeHeadless() {
 	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
@@ -296,6 +303,13 @@ const SHAPES: Record<string, (v: unknown) => unknown> = {
 	sessionName: (v) => {
 		const r = v as ReturnType<ResumeIo["sessionName"]>;
 		return "why" in r ? { why: typeof r.why } : r;
+	},
+	designPass: (v) => {
+		const r = v as ReturnType<ResumeIo["designPass"]>;
+		return {
+			design: r.design,
+			unread: r.unread.map((u) => ({ n: u.n, why: typeof u.why })),
+		};
 	},
 	moveIssueClaim: (v) => ({
 		...childShape(v),
@@ -562,6 +576,17 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 			return left;
 		},
 		live: () => holdPassMarker("working"),
+	},
+	designPass: {
+		off: () =>
+			designPassWith(echoLabels('{"labels":[{"name":"takes:implement"}]}')),
+		on: () =>
+			designPassWith(
+				echoLabels(
+					'{"labels":[{"name":"takes:implement"},{"name":"design-pass"}]}',
+				),
+			),
+		unread: () => designPassWith(GH_FAILING_SCRIPT),
 	},
 	moveParkedBy: {
 		moved: () =>
