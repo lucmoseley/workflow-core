@@ -101,7 +101,7 @@
 	"scripts/report-suite-queue-wait.js": "81f4644b9a900ce4:728a4992a6b0cc7f",
 	"scripts/review-hold-gate.js": "4b12a88ea6cbf36b:cb8e8a0c7c774191",
 	"scripts/run-pinned-guards.js": "d74581fdea4804da:d74581fdea4804da",
-	"scripts/run-vitest.js": "9f076e92250cd2fe:7b339d120fcc7ccb",
+	"scripts/run-vitest.js": "c3ac34696dec7b99:4231478ffb2d3fcf",
 	"scripts/self-plugin-canary.sh": "5b57d51ca1a9d0bb:6ac8c7bc4ff6b8dd",
 	"scripts/session-arbiter.js": "f6257b0d98d40c07:62450ce070477e5e",
 	"scripts/session-checkout.js": "754bf7a0fd62d1e5:b7650927d332b67b",
