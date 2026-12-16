@@ -1,5 +1,7 @@
 import { canonicalJson } from "./canonical-json.js";
 import { orFallback } from "./caught.js";
+import { isStrings } from "./json-shape.mts";
+import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
 import { anchorFor, anchorIdsIn } from "./ruling-anchor-token.mts";
 import type { NonPass, RulingOutcome } from "./ruling-check-log.mts";
@@ -55,12 +57,10 @@ interface Context {
 	rowIds: ReadonlySet<string>;
 }
 
-export interface TieRow {
-	path: string;
-	text?: string;
-	pointer?: string;
-	ids: string[];
-}
+type TieRow = { path: string; ids: string[] } & (
+	| { text: string }
+	| { pointer: string }
+);
 
 const HUNK = /^@@ /;
 const DIFF_HEAD = /^diff --git /;
@@ -97,7 +97,7 @@ function parseStagedDiff(diff: string): FileDiff[] {
 	return files;
 }
 
-export const normalise = (line: string) => line.trim().replace(/\s+/g, " ");
+const normalise = (line: string) => line.trim().replace(/\s+/g, " ");
 
 const SUPERSEDES = new RegExp(
 	String.raw`^Supersedes:\s*(${ID_SOURCE})\s*->\s*(${ID_SOURCE})\s*$`,
@@ -174,16 +174,11 @@ const malformed = (files: readonly FileDiff[]) =>
 const ROW_KEYS = new Set(["path", "text", "pointer", "ids"]);
 
 const idsFault = (ids: unknown) =>
-	Array.isArray(ids) &&
-	ids.length > 0 &&
-	ids.every((id) => typeof id === "string" && ID.test(id))
+	isStrings(ids) && ids.length > 0 && ids.every((id) => ID.test(id))
 		? null
 		: `ids must be a non-empty list, each ${ID_FORM}`;
 
-function rowFault(v: unknown) {
-	if (v === null || typeof v !== "object" || Array.isArray(v))
-		return "not a JSON object";
-	const o = v as Record<string, unknown>;
+function rowFault(o: Record<string, unknown>) {
 	const extra = Object.keys(o).filter((k) => !ROW_KEYS.has(k));
 	if (extra.length > 0) return `unknown field(s) ${extra.join(", ")}`;
 	if (typeof o.path !== "string" || o.path === "")
@@ -200,44 +195,49 @@ function rowFault(v: unknown) {
 	return idsFault(o.ids);
 }
 
-export function parseTies(text: string): {
-	rows: TieRow[];
-	faults: string[];
-} {
+const toTie = (o: Record<string, unknown>): TieRow => {
+	const base = { path: String(o.path), ids: o.ids as string[] };
+	return typeof o.pointer === "string"
+		? { ...base, pointer: o.pointer }
+		: { ...base, text: normalise(String(o.text)) };
+};
+
+export function parseTies(text: string): { rows: TieRow[]; faults: string[] } {
+	const parsed = parseJsonl(text);
+	const faults = parsed.bad.map(
+		(n) => `${ANCHORS_REL} line ${n}: not a JSON object`,
+	);
 	const rows: TieRow[] = [];
-	const faults: string[] = [];
-	text.split("\n").forEach((line, i) => {
-		if (line.trim() === "") return;
-		const v: unknown = orFallback((): unknown => JSON.parse(line), undefined);
-		const fault = v === undefined ? "not JSON" : rowFault(v);
-		if (fault) faults.push(`${ANCHORS_REL} line ${i + 1}: ${fault}`);
-		else rows.push(v as TieRow);
-	});
+	for (const { row, line } of parsed.entries) {
+		const fault = rowFault(row); // ruling:R8211-1
+		if (fault) faults.push(`${ANCHORS_REL} line ${line}: ${fault}`);
+		else rows.push(toTie(row));
+	}
 	return { rows, faults };
 }
 
-const describe = (r: TieRow) =>
-	r.pointer === undefined
-		? `${r.path}: \`${normalise(r.text ?? "")}\``
-		: `${r.path}#${r.pointer}`;
+const rowLabel = (r: TieRow) =>
+	"pointer" in r ? `${r.path}#${r.pointer}` : `${r.path}: \`${r.text}\``;
 
 function tieOf(read: Read, side: Side, r: TieRow): string {
-	return r.pointer === undefined
-		? `text ${normalise(r.text ?? "")}`
-		: `value ${canonical(valueAt(parseJson(read(side, r.path)), r.pointer))}`;
+	return "pointer" in r
+		? `value ${canonical(valueAt(parseJson(read(side, r.path)), r.pointer))}`
+		: `text ${r.text}`;
 }
 
+const countLine = (body: string, line: string) =>
+	body.split("\n").filter((l) => normalise(l) === line).length;
+
 function foundAt(body: string, r: TieRow, wanted: number): number {
-	if (r.pointer !== undefined)
+	if ("pointer" in r)
 		return valueAt(parseJson(body), r.pointer) === MISSING ? 0 : wanted;
-	const line = normalise(r.text ?? "");
-	return body.split("\n").filter((l) => normalise(l) === line).length;
+	return countLine(body, r.text);
 }
 
 function absentRows(read: Read, rows: readonly TieRow[]): Set<TieRow> {
 	const groups = new Map<string, TieRow[]>();
 	for (const r of rows) {
-		const k = `${r.path}\n${r.pointer ?? `\n${normalise(r.text ?? "")}`}`;
+		const k = `${r.path}\n${"pointer" in r ? r.pointer : `\n${r.text}`}`;
 		groups.set(k, [...(groups.get(k) ?? []), r]);
 	}
 	const out = new Set<TieRow>();
@@ -250,31 +250,52 @@ function absentRows(read: Read, rows: readonly TieRow[]): Set<TieRow> {
 	return out;
 }
 
-function lostTies(
+interface Slot {
+	row: TieRow;
+	tie: string;
+	gained: boolean;
+}
+
+const spot = (r: TieRow) =>
+	"pointer" in r ? `${r.path}#${r.pointer}` : r.path;
+
+function gainedTie(read: Read, r: TieRow, tie: string): boolean {
+	if ("pointer" in r) return tieOf(read, "head", r) !== tie;
+	return (
+		countLine(read("head", r.path), r.text) <
+		countLine(read("index", r.path), r.text)
+	);
+}
+
+function matchTies(
 	read: Read,
 	head: readonly TieRow[],
 	staged: readonly TieRow[],
-): Map<TieRow, string[]> {
-	const pools = new Map<string, Map<string, number>>();
-	for (const s of staged) {
-		const t = tieOf(read, "index", s);
-		for (const id of s.ids) {
-			const pool = pools.get(id) ?? new Map<string, number>();
-			pool.set(t, (pool.get(t) ?? 0) + 1);
-			pools.set(id, pool);
-		}
-	}
+): { lost: Map<TieRow, string[]>; matched: Set<TieRow> } {
+	const slots: Slot[] = staged.map((row) => {
+		const tie = tieOf(read, "index", row);
+		return { row, tie, gained: gainedTie(read, row, tie) };
+	});
+	const taken = new Map<string, Set<Slot>>();
 	const lost = new Map<TieRow, string[]>();
+	const matched = new Set<TieRow>();
 	for (const h of head) {
 		const t = tieOf(read, "head", h);
 		for (const id of h.ids) {
-			const pool = pools.get(id);
-			const left = pool?.get(t) ?? 0;
-			if (pool && left > 0) pool.set(t, left - 1);
-			else lost.set(h, [...(lost.get(h) ?? []), id]);
+			const used = taken.get(id) ?? new Set<Slot>();
+			const open = slots.filter(
+				(s) => !used.has(s) && s.tie === t && s.row.ids.includes(id),
+			);
+			const slot =
+				open.find((s) => spot(s.row) === spot(h)) ?? open.find((s) => s.gained);
+			if (slot) {
+				used.add(slot);
+				taken.set(id, used);
+				matched.add(slot.row);
+			} else lost.set(h, [...(lost.get(h) ?? []), id]);
 		}
 	}
-	return lost;
+	return { lost, matched };
 }
 
 function brokenRows(
@@ -284,18 +305,19 @@ function brokenRows(
 ): { broken: Broken[]; stale: TieRow[] } {
 	const broken: Broken[] = [];
 	const done = new Set<string>();
-	for (const [h, ids] of lostTies(read, head, staged)) {
-		broken.push({ where: `${describe(h)} (${ANCHORS_REL})`, ids, kind: "row" });
+	const { lost, matched } = matchTies(read, head, staged);
+	for (const [h, ids] of lost) {
+		broken.push({ where: `${rowLabel(h)} (${ANCHORS_REL})`, ids, kind: "row" });
 		for (const id of ids) done.add(id);
 	}
 	const headIds = new Set(head.flatMap((r) => r.ids));
 	const stale: TieRow[] = [];
 	for (const s of absentRows(read, staged)) {
+		if (!matched.has(s) || s.ids.some((id) => !headIds.has(id))) stale.push(s);
 		const ids = s.ids.filter((id) => headIds.has(id) && !done.has(id));
-		if (!s.ids.some((id) => headIds.has(id))) stale.push(s);
-		else if (ids.length > 0)
+		if (matched.has(s) && ids.length > 0)
 			broken.push({
-				where: `${describe(s)} (${ANCHORS_REL}; no longer at its path)`,
+				where: `${rowLabel(s)} (${ANCHORS_REL}; no longer at its path)`,
 				ids,
 				kind: "row",
 			});
@@ -406,7 +428,7 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		...staged.faults,
 		...rows.stale.map(
 			(r) =>
-				`${describe(r)} — a new ${ANCHORS_REL} row whose ${r.pointer === undefined ? "line does not occur" : "pointer names no value"} at its path`,
+				`${rowLabel(r)} — a new ${ANCHORS_REL} row whose ${"pointer" in r ? "pointer names no value" : "line does not occur"} at its path`,
 		),
 	];
 	const badIds = [...bad.map((b) => b.id), ...rows.stale.flatMap((r) => r.ids)];

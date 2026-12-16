@@ -246,6 +246,7 @@ describe("the ruling-anchor sidecar's trigger (#8219)", () => {
 		const r = commit("Halve the dose");
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("rules.md: `Dose is **20** a day.`");
+		expect(r.out).toContain("Supersedes: <old> -> <new>");
 		git(["reset", "-q", "--hard"]);
 		expect(git(["mv", "rules.md", "law.md"]).status).toBe(0);
 		write(

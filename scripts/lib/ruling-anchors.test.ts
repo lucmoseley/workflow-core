@@ -216,4 +216,35 @@ describe("the ruling-anchor sidecar (#8219)", () => {
 			expect.stringContaining("pointer names no value"),
 		]);
 	});
+
+	it("refuses a re-pointed tie whose new spot already held its line or value", () => {
+		const other = "other.md";
+		const text = verdict(
+			{ ...buildSeeded(), [other]: RULES },
+			{
+				[TIES]: jsonl([buildTie({ path: other })]),
+				"rules.md": "Dose is **10** a day.\n",
+				[other]: RULES,
+			},
+		);
+		expect(text.refusals).toEqual([expect.stringContaining("governed by R1")]);
+		const ties = (pointer: string) =>
+			jsonl([{ path: "cfg.json", pointer, ids: ["R1"] }]);
+		const value = verdict(
+			{ [TIES]: ties("/dose"), "cfg.json": '{ "dose": 20, "max": 20 }\n' },
+			{ [TIES]: ties("/max"), "cfg.json": '{ "dose": 10, "max": 20 }\n' },
+		);
+		expect(value.refusals).toEqual([expect.stringContaining("cfg.json#/dose")]);
+	});
+
+	it("refuses a new stale row carrying an already-tied id, even under the override", () => {
+		const v = verdict(
+			buildSeeded(),
+			buildSeeded([buildTie(), buildTie({ text: "Dose is **30** a day." })]),
+			{ override: ["R1"] },
+		);
+		expect(v.refusals).toEqual([
+			expect.stringContaining(`a new ${TIES} row whose line does not occur`),
+		]);
+	});
 });
