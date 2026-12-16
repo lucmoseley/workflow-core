@@ -1458,6 +1458,41 @@ it("reruns the failed jobs of the whole suite's batch run asked again, and reads
 	expect(first.reran).toEqual([]);
 });
 
+it("waits on a rerun run until its attempt moves past the one it reran, yet judges a newer run at the sha as it concludes: asked again, or after a runner that failed to ready (#8255)", async () => {
+	const same = queueReads([
+		() => [buildRun(4, "failure", { attempt: 2 })],
+		() => [buildRun(4, "failure", { attempt: 2 })],
+		() => [buildRun(4, "success", { attempt: 3 })],
+	]);
+	expect(await queueOf(same).verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "green",
+		run: 4,
+	});
+	expect(same.calls()).toBe(3);
+
+	const newer = queueReads([
+		() => [buildRun(4, "failure", { attempt: 2 })],
+		() => [buildRun(9, "success"), buildRun(4, null, { attempt: 3 })],
+	]);
+	expect(await queueOf(newer).verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "green",
+		run: 9,
+	});
+	expect(newer.reran).toEqual([4]);
+	expect(newer.calls()).toBe(2);
+
+	const runner = reads([
+		() => [buildRun(5, "failure")],
+		() => [buildRun(9, "success"), buildRun(5, null, { attempt: 2 })],
+	]);
+	runner.jobsOf = (run: number) =>
+		run === 5
+			? unreadied("Install test tools", "failure")
+			: [...shards("success", "success"), SUITE_PASSED];
+	expect(await verdictOf(runner)).toEqual({ kind: "green", run: 9 });
+	expect(runner.reran).toEqual([5]);
+});
+
 it("pushes the ref again over a failed run GitHub will not retry, judging only a newer run: asked again, for named files, or a runner that failed to ready (#4823)", async () => {
 	const refusal = (runnerFault: boolean) => {
 		const failed = buildRun(4, "failure");
