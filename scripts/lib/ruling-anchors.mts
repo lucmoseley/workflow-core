@@ -3,7 +3,11 @@ import { orFallback } from "./caught.js";
 import { isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
-import { anchorFor, anchorIdsIn } from "./ruling-anchor-token.mts";
+import {
+	anchorFor,
+	anchorIdsIn,
+	withoutAnchors,
+} from "./ruling-anchor-token.mts";
 import type { NonPass, RulingOutcome } from "./ruling-check-log.mts";
 import { byId, type Register } from "./rulings.mts";
 import {
@@ -143,23 +147,71 @@ const canonical = (v: unknown): string =>
 const parseJson = (text: string): unknown =>
 	orFallback((): unknown => JSON.parse(text), undefined);
 
+const lineIds = (line: string) =>
+	new Set(anchorIdsIn(line).filter((id) => ID.test(id)));
+
+const unanchored = (line: string) => normalise(withoutAnchors(line));
+
+interface RemovedLine {
+	where: string;
+	key: string;
+	ids: string[];
+	lost: string[] | null;
+}
+
+type Score = (twin: ReadonlySet<string>, ids: readonly string[]) => number;
+
+const shared = (twin: ReadonlySet<string>, ids: readonly string[]) =>
+	ids.filter((id) => twin.has(id)).length;
+
+const PASSES: readonly Score[] = [
+	(t, ids) => (t.size === ids.length && shared(t, ids) === ids.length ? 0 : -1),
+	(t, ids) => (shared(t, ids) === ids.length ? 1 / t.size : -1),
+	shared,
+];
+
+function bestTwin(
+	pool: readonly ReadonlySet<string>[],
+	line: RemovedLine,
+	score: Score,
+) {
+	let best = -1;
+	let top = -1;
+	pool.forEach((t, i) => {
+		const s = score(t, line.ids);
+		if (s > top) [best, top] = [i, s];
+	});
+	return best;
+}
+
 function brokenLines(files: readonly FileDiff[]): Broken[] {
-	const twins = new Map<string, number>();
+	const unclaimed = new Map<string, Set<string>[]>();
 	for (const a of files.flatMap((f) => f.added)) {
-		const k = normalise(a);
-		twins.set(k, (twins.get(k) ?? 0) + 1);
+		const k = unanchored(a);
+		unclaimed.set(k, [...(unclaimed.get(k) ?? []), lineIds(a)]);
 	}
-	const out: Broken[] = [];
-	for (const f of files)
-		for (const r of f.removed) {
-			const ids = anchorIdsIn(r).filter((id) => ID.test(id));
-			if (ids.length === 0) continue;
-			const k = normalise(r);
-			const left = twins.get(k) ?? 0;
-			if (left > 0) twins.set(k, left - 1);
-			else out.push({ where: `${f.file}: \`${k}\``, ids, kind: "line" });
+	const removed: RemovedLine[] = files.flatMap((f) =>
+		f.removed
+			.map((r) => ({
+				where: `${f.file}: \`${normalise(r)}\``,
+				key: unanchored(r),
+				ids: [...lineIds(r)],
+				lost: null,
+			}))
+			.filter((r) => r.ids.length > 0),
+	);
+	for (const score of PASSES)
+		for (const r of removed) {
+			const pool = unclaimed.get(r.key);
+			if (r.lost || !pool) continue;
+			const at = bestTwin(pool, r, score);
+			const [twin] = at < 0 ? [] : pool.splice(at, 1);
+			if (twin) r.lost = r.ids.filter((id) => !twin.has(id));
 		}
-	return out;
+	return removed.flatMap(({ where, ids, lost }) => {
+		const gone = lost ?? ids;
+		return gone.length > 0 ? [{ where, ids: gone, kind: "line" as const }] : [];
+	});
 }
 
 const malformed = (files: readonly FileDiff[]) =>
