@@ -142,14 +142,36 @@ jobs:
       # Runs `npm run check:actions` rather than the binary directly so CI and
       # the local by-hand route are one command; the pre-commit half passes the
       # commit's own staged workflow paths instead, and warns-and-passes when
-      # the binary is absent. Here a runner that cannot pull the image fails
+      # the binary is absent. Here a runner that cannot install it fails
       # loudly rather than skipping.
+      #
+      # #8242
       - name: Install actionlint
+        id: actionlint-image
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: ./.github/actions/image-binary
         with:
           image: mirror.gcr.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
           binary: /usr/local/bin/actionlint
+
+      - name: Set up Go for actionlint
+        if: ${{ !cancelled() && steps.actionlint-image.outcome == 'failure' }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          # The tag's minimum: https://github.com/rhysd/actionlint/blob/v1.7.12/go.mod
+          go-version: ">=1.25.0"
+          cache: false
+
+      - name: Build actionlint with go install
+        if: ${{ !cancelled() && steps.actionlint-image.outcome == 'failure' }}
+        env:
+          MODULE: github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+        run: |
+          bin="$RUNNER_TEMP/actionlint-go"
+          GOBIN="$bin" go install "$MODULE"
+          "$bin/actionlint" -version
+          echo "$bin" >> "$GITHUB_PATH"
 
       - name: actionlint
         if: ${{ !cancelled() }}
