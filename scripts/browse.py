@@ -3,10 +3,12 @@
 import argparse
 import io
 import logging
+import struct
 import sys
 import unicodedata
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
 from typing import NamedTuple
 
@@ -238,7 +240,6 @@ def describe(body, content_type, status):
 
 
 def is_pdf(body):
-    # A reader accepts the %PDF- header anywhere in the first 1024 bytes.
     return b"%PDF-" in body[:1024]
 
 
@@ -251,18 +252,27 @@ class PageLog(logging.Handler):
         self.lines.append(record.getMessage())
 
 
-def extract(body):
-    from pypdf import PdfReader
-
+def extract(body, pypdf):
+    broken = (
+        pypdf.errors.PyPdfError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+        RecursionError,
+        zlib.error,
+        struct.error,
+    )
     log = logging.getLogger("pypdf")
     heard = PageLog()
     log.addHandler(heard)
     log.propagate = False
     try:
         try:
-            reader = PdfReader(io.BytesIO(body))
+            reader = pypdf.PdfReader(io.BytesIO(body))
             count = len(reader.pages)
-        except Exception as exc:  # noqa: BLE001 — pypdf raises many types for one broken file
+        except broken as exc:
             return Pdf([], [f"the whole file: {first_line(exc)}"])
         pages, unread = [], []
         for n in range(1, count + 1):
@@ -271,7 +281,7 @@ def extract(body):
                 text = unicodedata.normalize(
                     "NFKC", reader.pages[n - 1].extract_text() or ""
                 )
-            except Exception as exc:  # noqa: BLE001 — pypdf raises many types for one broken page
+            except broken as exc:
                 text, heard.lines = "", [first_line(exc)]
             pages.append(text)
             if not text.strip():
@@ -283,14 +293,14 @@ def extract(body):
         log.propagate = True
 
 
-def read_pdf(at, fetch=fetch):
+def read_pdf(at, fetch, pypdf):
     body, content_type, status = fetch(at)
     if not is_pdf(body):
         raise NotPdfError(describe(body, content_type, status))
     if at.save:
         Path(at.save).write_bytes(body)
         print(f"wrote {at.save}", file=sys.stderr)
-    return extract(body)
+    return extract(body, pypdf)
 
 
 def page_text(pdf):
@@ -352,12 +362,12 @@ def main(argv, render=render, fetch=fetch):
 
 def main_pdf(at, fetch):
     try:
-        import pypdf  # noqa: F401
+        import pypdf
     except ImportError:
         print(f"pypdf is not importable here.\n{PYPDF_INSTALL_HINT}", file=sys.stderr)
         return 3
     try:
-        pdf = read_pdf(at, fetch)
+        pdf = read_pdf(at, fetch, pypdf)
     except NotPdfError as exc:
         print(
             f"{at.url} is not a PDF: {exc}\n"
