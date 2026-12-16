@@ -330,6 +330,27 @@ describe("attribution — the mantahostels#114 regression", () => {
 		expect(run("stop")).toBeNull();
 	});
 
+	it.each([
+		"prototypes/suspect-card.html",
+		"site/prototype-ui/variants/a.html",
+		"site/card-prototype.html",
+	])("bills no prose for the prototype page %s (#8233)", (rel) => {
+		write(rel, PARAGRAPH);
+		record(rel, ME);
+
+		expect(run("stop") ?? "").not.toContain("net words of prose");
+	});
+
+	it.each(["site/chapter.html", ".claude/skills/prototype/SKILL.md"])(
+		"still bills %s, prose beside no prototype page (#8233)",
+		(rel) => {
+			write(rel, PARAGRAPH);
+			record(rel, ME);
+
+			expect(run("stop")).toContain(`net words of prose (${rel}`);
+		},
+	);
+
 	it("bills a non-ASCII path, which git would otherwise render escaped", () => {
 		write("docs/café.md", PARAGRAPH);
 		record("docs/café.md", ME);

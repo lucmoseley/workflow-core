@@ -10,6 +10,8 @@ PROSE=(
   ':(exclude)*.css' ':(exclude)*.svg' ':(exclude)*.lock'
   ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.webp' ':(exclude)*.ico'
   ':(exclude)public' ':(exclude).husky'
+  # #8233: a page the prototype skill builds is named for it, and is throwaway.
+  ':(exclude,glob)**/*prototype*/**/*.html' ':(exclude,glob)**/*prototype*.html'
 )
 
 here="${BASH_SOURCE[0]%/*}"
