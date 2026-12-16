@@ -24,7 +24,7 @@ function show(side: Side, rel: string): string {
 }
 
 const parseJson = (text: string): unknown =>
-	orFallback(() => JSON.parse(text), undefined);
+	orFallback((): unknown => JSON.parse(text), undefined);
 
 const registerAt = (side: Side) =>
 	parseRegister(show(side, REGISTER_REL), show(side, KEYS_REL));
