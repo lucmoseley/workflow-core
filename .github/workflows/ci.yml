@@ -136,9 +136,8 @@ jobs:
       # copied out of actionlint's own image, pinned by tag AND digest
       # (image-binary says why): an unpinned `curl … | bash` installer would
       # make every scheduled run trust whatever is published at that URL today.
-      # The image is pulled through mirror.gcr.io, Google's keyless Docker Hub
-      # cache: Docker Hub refuses anonymous pulls from shared runner IPs with a
-      # 429 (#8240), and the digest checks the bytes whichever host serves them.
+      # Docker Hub rate-limits anonymous pulls per IP, which runners share
+      # (https://docs.docker.com/docker-hub/usage/pulls/): pull via its mirror.
       #
       # Runs `npm run check:actions` rather than the binary directly so CI and
       # the local by-hand route are one command; the pre-commit half passes the
