@@ -788,7 +788,7 @@ Vitest reads neither `.gitignore` nor `biome.json`, so its leg stands on its own
 
 `~/.bashrc:199-211` runs Claude off `~/.claude`, `~/.claude2` and `~/.claude3`, each pinned by `CLAUDE_CONFIG_DIR`. **A background job inherits the config dir of the session that launched it** — nothing in the repo or in `~/.bashrc` binds it to one. Read it rather than assuming: `$CLAUDE_JOB_DIR` sits under the config dir in force, so a job on plan 2 has `/home/<login>/.claude2/jobs/<id>`.
 
-**The CLI sometimes blanks a seat's login under many concurrent sessions** (#8187), a harness limit nothing here prevents: `.credentials.json` keeps `claudeAiOauth` with both tokens empty and the refresh expiry intact, the shape a rejected token refresh leaves, and the seat reads logged out until signed in again. `REFILL-LOOP-LOGGED-OUT` and a refused launch name the blanking time, the file's mtime (`scripts/lib/seat-credentials.js`).
+**The CLI sometimes blanks a seat's login under many concurrent sessions** (#8187), a harness limit nothing here prevents: `.credentials.json` keeps `claudeAiOauth` with both tokens empty and the refresh expiry intact, the shape a rejected token refresh leaves, and the seat reads logged out until signed in again. `REFILL-LOOP-LOGGED-OUT` and a refused launch name the blanking time, the file's mtime.
 
 **Every plan should trust the same project folders** (#828, #5043). Workspace trust is per plan, in `.claude.json`, and a mod loads only in a trusted folder; settings hooks run either way. Plan 1 has not trusted workflow-core because its subscription is lapsed, so when it is renewed, accept the trust prompt in every folder plans 2 and 3 trust.
 

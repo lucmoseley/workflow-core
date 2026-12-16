@@ -19,7 +19,7 @@ function loopFiles() {
 		stopSeen: refillPath(".refill-loop-stop-seen"),
 		managerRestart: refillPath(".refill-loop-manager-restart.json"),
 		overflowSeen: refillPath(".refill-overflow-seen"),
-		loggedOutSeen: refillPath(".refill-logged-out-seen"),
+		loggedOutSeen: refillPath(".refill-logged-out-seen.json"),
 		wake: refillPath(".refill-loop-wake"),
 		gates: refillPath(".refill-gate-readings.json"),
 		code: refillPath(CODE_DIR),
