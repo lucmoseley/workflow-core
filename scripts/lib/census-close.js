@@ -356,7 +356,13 @@ function quietAtOf(sha, verdict) {
  */
 function readAnchorRowsAt(snap) {
 	const bytes = readAt(snap, SURFACE_ANCHORS);
-	return bytes === null ? {} : parseAnchorGuards(parseAnchorsBytes(bytes));
+	if (bytes === null) return {};
+	try {
+		return parseAnchorGuards(parseAnchorsBytes(bytes));
+	} catch (e) {
+		if (!(e instanceof AnchorsFault)) throw e;
+		return {};
+	}
 }
 
 /**
@@ -484,15 +490,22 @@ function censusRefusal(n, { rows, reads }) {
 	];
 	if (parts.length === 0) return "";
 	const left = rows.length + (reads === null ? 0 : 1);
-	return `${parts.join("\n")} ${censusEscape(left === 1 ? "it" : "them")}`;
+	return `${parts.join("\n")} ${buildCensusEscape(left === 1 ? "it" : "them")}`;
 }
 
+/**
+ * @param {unknown} e
+ * @returns {e is Error}
+ */
+const isContentFault = (e) =>
+	e instanceof replayLib().PayloadFault && !e.unfinished;
+
 /** @param {string} what */
-const censusEscape = (what) =>
+const buildCensusEscape = (what) =>
 	`Or, leaving ${what} for another ticket, add "**Census:** <why left, and which ticket owns it>" to the comment.`;
 
 /**
- * #7998: a fault in the repo's own census content refuses; a host fault throws on.
+ * #7998
  * @param {string} root
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
@@ -502,9 +515,8 @@ function readCensusRefusal(root, n, opts) {
 	try {
 		return censusRefusal(n, readCensusExpiry(root, n, opts));
 	} catch (e) {
-		if (!(e instanceof AnchorsFault || e instanceof replayLib().PayloadFault))
-			throw e;
-		return `#${n}'s census check cannot run, so whether its commits expired a census row is unknown: ${e.message}\nFix it and commit the fix. ${censusEscape("the fault")}`;
+		if (!(e instanceof AnchorsFault || isContentFault(e))) throw e;
+		return `#${n}'s census check cannot run, so whether its commits expired a census row is unknown: ${e.message}\nFix it and commit the fix. ${buildCensusEscape("the fault")}`;
 	}
 }
 

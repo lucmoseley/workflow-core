@@ -100,6 +100,24 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		);
 	});
 
+	const malformAnchors = (anchors: string) => {
+		anchored();
+		writeGuard("#!/bin/sh\necho rule one, reworded\n");
+		fs.writeFileSync(
+			path.join(sb.repo, "scripts/instruction-surface-anchors.json"),
+			anchors,
+		);
+		commitAll(sb, "Reword the guard and malform the anchors (#534)");
+	};
+
+	it('passes a close over malformed anchors carrying a Census line (pair: "refuses a close over the committed anchors")', () => {
+		setUp({ parentLabels: null });
+		malformAnchors("{ not json");
+		const r = run([], `${COMMENT}**Census:** anchors fixed under #535.\n`);
+		expect(r.stderr).not.toContain("census check cannot run");
+		expect(r.status).toBe(0);
+	});
+
 	it.each([
 		["{ not json", "scripts/instruction-surface-anchors.json will not parse: "],
 		[
@@ -110,13 +128,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		"refuses a close over the committed anchors %s, naming the fault and the Census escape (#7998)",
 		(anchors, why) => {
 			setUp({ parentLabels: null });
-			anchored();
-			writeGuard("#!/bin/sh\necho rule one, reworded\n");
-			fs.writeFileSync(
-				path.join(sb.repo, "scripts/instruction-surface-anchors.json"),
-				anchors,
-			);
-			commitAll(sb, "Reword the guard and malform the anchors (#534)");
+			malformAnchors(anchors);
 			const r = run([]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("#534's census check cannot run");
@@ -377,6 +389,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		const wordsGuard =
 			'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n';
 		const printer = "scripts/print-word.js";
+		const dying = "scripts/die.js";
 		const steady = "scripts/guard-steady.js";
 		const seeded = (repo: string, files: Record<string, string>) => {
 			identityRepoTemplate(repo);
@@ -447,6 +460,15 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 					}),
 					repo,
 				);
+				commitAll({ repo }, "anchor");
+			},
+			dying: (repo) => {
+				seeded(repo, {
+					[jsGuard]: wordsGuard,
+					[words]: '{ "word": "one" }\n',
+					[dying]: 'process.kill(process.pid, "SIGKILL");\n',
+				});
+				writeRow("prints one", repo, ["node", dying]);
 				commitAll({ repo }, "anchor");
 			},
 			printer: (repo) => {
@@ -545,6 +567,31 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			setUp({ parentLabels: null });
 			faultBesideSteady();
 			const r = run([], `${COMMENT}**Census:** payloads fixed under #535.\n`);
+			expect(r.stderr).not.toContain("census check cannot run");
+			expect(r.status).toBe(0);
+		});
+
+		it("skips, saying so, where a payload is killed before it finishes, a host fault (#7998) (pair: refuses, naming the replay fault)", () => {
+			setUp({ parentLabels: null });
+			repos.instantiate(sb.repo, "dying");
+			write(words, '{ "word": "two" }\n');
+			commitAll(sb, "Change the word (#534)");
+			const r = run([]);
+			expect(r.status).toBe(0);
+			expect(r.stdout).toContain("#534: census check skipped — ");
+			expect(r.stdout).toContain("did not finish");
+		});
+
+		it('passes where only a past copy of the anchors was malformed, HEAD\'s sound (#7998) (pair: "refuses a close over the committed anchors")', () => {
+			setUp({ parentLabels: null });
+			anchoredWords();
+			const sound = fs.readFileSync(path.join(sb.repo, anchorsRel), "utf8");
+			write(anchorsRel, "{ not json");
+			commitAll(sb, "Break the anchors (#534)");
+			write(anchorsRel, sound);
+			write(words, '{ "word": "one", "unread": 2 }\n');
+			commitAll(sb, "Mend the anchors and change an unread key (#534)");
+			const r = run([]);
 			expect(r.stderr).not.toContain("census check cannot run");
 			expect(r.status).toBe(0);
 		});
