@@ -204,7 +204,7 @@ two cases only (#6205):
    raised takes that run as `Tried:`; any other enters at the native-app
    row.
 
-A file upload through a dialog stays founder-only.
+A file upload through a dialog stays founder-only. <!-- ruling:R7738-355 -->
 
 ## What needs the founder's yes
 
@@ -220,11 +220,11 @@ tiers: desktop mail, Teams and WhatsApp are "founder sends". The desktop adds
 
 | Desktop act | Tier |
 |---|---|
-| Update an installed app the task needs (its menu or `winget`) | Standing yes; report both versions |
-| Change a reversible Windows setting only he sees (display, sound, default app) | Standing yes; restore the old value after |
-| Change a security, privacy, account, firewall, Defender or UAC-level setting | Founder only; liftable by a named yes |
-| Move, focus or minimise a window the session did not open | Standing yes; restore it after |
-| Close a window the session did not open | Only on his named yes |
+| Update an installed app the task needs (its menu or `winget`) | Standing yes; report both versions <!-- ruling:R7738-888 --> |
+| Change a reversible Windows setting only he sees (display, sound, default app) | Standing yes; restore the old value after <!-- ruling:R7738-888 --> |
+| Change a security, privacy, account, firewall, Defender or UAC-level setting | Founder only; liftable by a named yes <!-- ruling:R7738-888 --> |
+| Move, focus or minimise a window the session did not open | Standing yes; restore it after <!-- ruling:R7738-888 --> |
+| Close a window the session did not open | Only on his named yes <!-- ruling:R7738-888 --> |
 | A UAC prompt | Founder only, by mechanism |
 
 **A named yes** is his message in this session naming the act and its <!-- ruling:R7738-887 -->

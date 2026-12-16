@@ -19,6 +19,7 @@ import {
 	hostRoot,
 	isCodeApartFromTracker,
 	ladderPath,
+	MODULES,
 	moduleOn,
 	pickNextRankingPath,
 	readCommandFor,
@@ -498,6 +499,15 @@ describe("readConfig — unknown keys", () => {
 			'unknown module "roadmaps"',
 		]);
 		expect(c.modules).toEqual([]);
+	});
+
+	it("drops a landing module from WFC_MODULES, with a warning naming it (#5247)", () => {
+		expect(MODULES).not.toContain("landing"); // ruling:R7738-821 ruling:R8216-1
+		writeConfig(dir, JSON.stringify({}));
+		vi.stubEnv("WFC_MODULES", "landing,roadmap");
+		const c = readConfig({ root: dir, quiet: true });
+		expect(c.modules).toEqual(["roadmap"]);
+		expect(c.warnings).toEqual(['unknown module "landing" in WFC_MODULES']);
 	});
 
 	it("raises none on the liveness mod's off switch (#944)", () => {
