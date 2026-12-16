@@ -74,7 +74,7 @@ const staged = (file: string, removed: string, added: string | null) =>
 		staged: REGISTER,
 		ledgerIds: new Set(),
 		override: new Set(),
-		readJson: () => null,
+		read: () => "",
 	}).refusals.join("\n");
 
 describe("the seven-case replay (#7736) on the cut register", () => {
