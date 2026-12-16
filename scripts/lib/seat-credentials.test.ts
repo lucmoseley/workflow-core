@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildBlankedText, readBlankedAt } from "./seat-credentials.js";
+import { readBlankedAt, readBlankedText } from "./seat-credentials.mts";
 import { writeCredentials } from "./seat-credentials-testkit.ts";
 
 let seat = "";
@@ -21,7 +21,7 @@ describe("a seat's blanked login (#8187)", () => {
 	it("dates a blanked file by its mtime", () => {
 		writeCredentials(seat, "blanked", T);
 		expect(readBlankedAt(seat)).toBe(T);
-		expect(buildBlankedText(T)).toBe(
+		expect(readBlankedText(seat)).toBe(
 			"its tokens were blanked at 2026-12-16T07:26:31.000Z, the shape a rejected token refresh leaves",
 		);
 	});
