@@ -781,7 +781,7 @@ it("reports a push refused as no fast-forward of its queue ref with the merge ro
 	expect(parents(dir, head)[1]).toBe(first);
 });
 
-it("writes one land row per land: pushed with its merge, range run and the hooks git timed, a no-op, and a push refused (#8054, #8106)", () => {
+it("writes one land row per land: pushed with its merge, range run and the hooks git timed, even under a parent trace2 session, a no-op, and a push refused (#8054, #8106, #8155)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	commitIn(dir, { "mine.txt": "m" }, "mine");
@@ -792,7 +792,12 @@ it("writes one land row per land: pushed with its merge, range run and the hooks
 		"pre-push": "true",
 	});
 
-	expect(run(dir, "land").status).toBe(0);
+	expect(
+		runInProcess(SCRIPT, ["land"], {
+			cwd: dir,
+			env: { ...buildEnv(), GIT_TRACE2_PARENT_SID: "outer-land" },
+		}).status,
+	).toBe(0);
 	expect(fs.readFileSync(routes, "utf8")).toBe("land-merge\nrange-run\n");
 	const landed = git(dir, "rev-parse", "HEAD");
 	const mainAt = git(dir, "rev-parse", "HEAD^2");

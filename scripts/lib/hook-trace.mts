@@ -12,7 +12,15 @@ export function traceTo(dir: string): {
 	env: NodeJS.ProcessEnv;
 } {
 	const file = path.join(dir, "hooks.trace2.json");
-	return { file, env: { GIT_TRACE2_EVENT: file, WFC_HOOK_TRACE: file } };
+	return {
+		file,
+		// #8155: an inherited parent sid would nest this git's own sid under it.
+		env: {
+			GIT_TRACE2_EVENT: file,
+			GIT_TRACE2_PARENT_SID: "",
+			WFC_HOOK_TRACE: file,
+		},
+	};
 }
 
 export function readTracedHooks(file: string): TracedHook[] {
