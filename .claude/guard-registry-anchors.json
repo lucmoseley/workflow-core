@@ -50,7 +50,7 @@
 	"scripts/clear-rule-latch.sh": "485368044deac09b:b339477770dd64e9",
 	"scripts/commit-msg-dispatch.js": "898cb8624ea19046:e7f8da0c636f5223",
 	"scripts/commit-paths.js": "730e6926ac082b38:dd44146bc2570faf",
-	"scripts/concision-backstop.sh": "43ad28cde40b3c1c:a089af00c08f8da9",
+	"scripts/concision-backstop.sh": "2924be1d0ca59030:a540d040acc6c183",
 	"scripts/cutover-main-checkout.js": "359503ce5da01281:9b7dd5fa8461da02",
 	"scripts/export-compile-cache.sh": "c49bc7f3d6455f65:c49bc7f3d6455f65",
 	"scripts/guard-automode-refusal.js": "1da3f760bebf88d8:69d28acbc8b12528",
