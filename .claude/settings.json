@@ -1,5 +1,5 @@
 {
-  "autoCompactWindow": 320000,
+  "autoCompactWindow": 250000,
   "autoMemoryEnabled": false,
   "outputStyle": "Core voice",
   "env": {

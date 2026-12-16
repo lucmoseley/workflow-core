@@ -2928,5 +2928,36 @@
 				]
 			}
 		]
+	},
+	"auto-compact-window": {
+		"needles": [
+			{
+				"needle": "320,000",
+				"scanned": true
+			},
+			{
+				"needle": "320000",
+				"scanned": true
+			},
+			{
+				"needle": "~287,000",
+				"scanned": true
+			},
+			{
+				"needle": "~287k",
+				"scanned": true
+			}
+		],
+		"allowlist": [
+			{
+				"path": "scripts/upgrade.test.ts",
+				"anchors": [
+					{
+						"anchor": "keeps #1178's 320000",
+						"needle": "320000"
+					}
+				]
+			}
+		]
 	}
 }

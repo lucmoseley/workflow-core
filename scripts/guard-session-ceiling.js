@@ -141,7 +141,7 @@ function buildTripwireReason(tokens, closing) {
 	return [
 		`Standing context is ${n(tokens)} tokens — past the ${n(TRIPWIRE)} TRIPWIRE in docs/effort-guide.md, and a floor, being one turn stale.`,
 		"",
-		"Reaching it means autocompaction did not fire before it. Check `autoCompactWindow` in the project's `.claude/settings.json`: it must be an integer, such as 320000. The key silently drops any other value, and the default then fires at ~967,000.",
+		"Reaching it means autocompaction did not fire before it. Check `autoCompactWindow` in the project's `.claude/settings.json`: it must be an integer, such as 250000. The key silently drops any other value, and the default then fires at ~967,000.",
 		"",
 		"Commit what exists, comment the unfinished state on any open issue you are working, and end your turn. Start no new unit of work.",
 		"",
