@@ -2909,5 +2909,24 @@
 				]
 			}
 		]
+	},
+	"dispatch-base-price": {
+		"needles": [
+			{
+				"needle": "costs ~26k",
+				"scanned": true
+			}
+		],
+		"allowlist": [
+			{
+				"path": "docs/research/instruction-surface-census-2026-10-15.md",
+				"anchors": [
+					{
+						"anchor": "A dispatch costs ~26k; dispatch only where the agent reads much more",
+						"needle": "costs ~26k"
+					}
+				]
+			}
+		]
 	}
 }
