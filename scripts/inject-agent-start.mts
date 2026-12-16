@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// #7366, #8236
+// #7366
 import path from "node:path";
 import { SHELL_LESS_TYPES } from "./lib/dispatch-artefact.js";
 import { prefixedFailOpenLogger } from "./lib/fail-open-logger.js";
