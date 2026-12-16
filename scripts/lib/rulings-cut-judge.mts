@@ -1,4 +1,5 @@
 import { isObject } from "./json-shape.mts";
+import { entryAt } from "./list-entry.mts";
 import { roundNumber } from "./round-marker.js";
 import { digestOf } from "./rulings.mts";
 import { strings } from "./rulings-cut.mts";
@@ -94,33 +95,30 @@ const clip = (s: string) =>
 		? `${s.slice(0, MAX_COMMENT_CHARS)}\n[… cut at ${MAX_COMMENT_CHARS} characters]`
 		: s;
 
-const asks = (body: string) =>
+const parseAskedQuestions = (body: string) =>
 	new Set(
 		body
 			.split("\n")
 			.map(roundNumber)
-			.filter((n) => n !== null),
+			.filter((n) => n !== null)
+			.map(Number),
 	);
 
-function questionAt(
+function lastAsking(
 	comments: Thread["comments"],
 	from: number,
-	question: number | null,
+	matches: (asked: Set<number>) => boolean,
 ): number {
-	const back = (holds: (asked: Set<string>) => boolean) => {
-		for (let i = from; i >= 0; i--)
-			if (holds(asks(comments[i]?.body ?? ""))) return i;
-		return -1;
-	};
-	const asked = question === null ? -1 : back((qs) => qs.has(String(question)));
-	return asked >= 0 ? asked : back((qs) => qs.size > 0);
+	return comments
+		.slice(0, from + 1)
+		.findLastIndex((c) => matches(parseAskedQuestions(c.body)));
 }
 
-interface RoundSpan {
-	start: number;
-	cited: number;
-	asked: boolean;
-}
+const asksAny = (asked: Set<number>) => asked.size > 0;
+
+type RoundSpan =
+	| { kind: "round"; start: number; cited: number }
+	| { kind: "unasked"; cited: number };
 
 function roundSpan(thread: Thread, ref: SourceRef): RoundSpan | null {
 	const { comments } = thread;
@@ -129,37 +127,43 @@ function roundSpan(thread: Thread, ref: SourceRef): RoundSpan | null {
 				c.html_url.endsWith(`#issuecomment-${ref.commentId}`),
 			)
 		: -1;
+	const holdsQuestion = (asked: Set<number>) =>
+		ref.question === null ? asksAny(asked) : asked.has(ref.question);
 	if (cited >= 0) {
-		const start = questionAt(comments, cited, ref.question);
+		const asked = lastAsking(comments, cited, holdsQuestion);
+		const start = asked >= 0 ? asked : lastAsking(comments, cited, asksAny);
 		return start >= 0
-			? { start, cited, asked: true }
-			: { start: cited, cited, asked: false };
+			? { kind: "round", start, cited }
+			: { kind: "unasked", cited };
 	}
-	const start = questionAt(comments, comments.length - 1, ref.question);
-	return start >= 0 ? { start, cited: start, asked: true } : null;
+	const start = lastAsking(comments, comments.length - 1, holdsQuestion);
+	return start >= 0 ? { kind: "round", start, cited: start } : null;
 }
 
 export function sourceRound(thread: Thread, ref: SourceRef): string {
 	const span = roundSpan(thread, ref);
 	if (!span) return `Issue body:\n${clip(thread.body)}`;
 	const { comments } = thread;
-	const round = asks(comments[span.start]?.body ?? "");
+	const start = span.kind === "round" ? span.start : span.cited;
+	const opening = entryAt(comments, start, "the round's opening comment");
+	const roundAsks = parseAskedQuestions(opening.body);
 	const after = comments.slice(span.cited + 1);
 	const next = after.findIndex((c) =>
-		[...asks(c.body)].some((q) => !round.has(q)),
+		[...parseAskedQuestions(c.body)].some((q) => !roundAsks.has(q)),
 	);
-	const toNext = next < 0 ? after : after.slice(0, next + 1);
+	const throughNextRound = next < 0 ? after : after.slice(0, next + 1);
 	const replies = [
-		...comments.slice(span.start + 1, span.cited + 1),
-		...(span.asked && span.cited === span.start
-			? toNext
-			: toNext.slice(0, MAX_AFTER_CITED)),
+		...comments.slice(start + 1, span.cited + 1),
+		...(span.kind === "round" && span.start === span.cited
+			? throughNextRound
+			: throughNextRound.slice(0, MAX_AFTER_CITED)),
 	];
-	const head = span.asked
-		? "Round"
-		: "Cited comment (no comment before it in the thread asks the question)";
+	const head =
+		span.kind === "round"
+			? "Round"
+			: "Cited comment (no comment before it in the thread asks the question)";
 	return [
-		`${head} (${comments[span.start]?.html_url}):\n${clip(comments[span.start]?.body ?? "")}`,
+		`${head} (${opening.html_url}):\n${clip(opening.body)}`,
 		...replies.map((c) => `Reply (${c.html_url}):\n${clip(c.body)}`),
 	].join("\n\n");
 }

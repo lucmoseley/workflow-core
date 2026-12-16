@@ -37,7 +37,7 @@ function selectOwed(tag, notes) {
  */
 function judgeCut({ tag, notes }, because) {
 	if (because) return { due: true, why: because };
-	const owed = selectOwed(tag, notes);
+	const owed = selectOwed(tag, notes); // ruling:R7738-867
 	if (owed.length === 0)
 		return {
 			due: false,
