@@ -48,7 +48,7 @@ const {
 	closeOpenedSince,
 	readChromeState,
 	windowsSince,
-} = require("./lib/chrome-windows.js");
+} = require("./lib/chrome-windows.mts");
 const {
 	readChromeProfiles,
 	wakeChromeProfile,
@@ -440,13 +440,14 @@ function chromeChild({
 		return { ...end, left: [], held: left };
 	};
 
+	// A window opened while Chrome was already running may be anyone's, so the
+	// child keeps windows only in a Chrome it started.
 	const keepWindows = () => {
-		if ("why" in chromeBefore) return;
+		if ("why" in chromeBefore || chromeBefore.processes > 0) return;
 		const after = readChromeState();
 		if ("why" in after) return;
 		const windows = windowsSince(chromeBefore, after).map((w) => w.hwnd);
-		const startedChrome = chromeBefore.processes === 0;
-		if (windows.length > 0 || startedChrome) keep({ windows, startedChrome });
+		keep({ windows, startedChrome: true });
 	};
 
 	const keepForCloser = () => {

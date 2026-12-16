@@ -11947,7 +11947,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/chrome-windows.js": [
+		"scripts/chrome-windows.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -20831,7 +20831,6 @@
 			"scripts/install-refill-boot-unit.test.ts",
 			"scripts/lib/atomic-write.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/headless-sessions.test.ts",
@@ -24102,7 +24101,6 @@
 			"scripts/lib/check-in-process.contract.test.ts",
 			"scripts/lib/check-sh-rules.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/ci-runs.test.ts",
 			"scripts/lib/citation-write.test.ts",
 			"scripts/lib/claim-warning.test.ts",
@@ -25727,7 +25725,6 @@
 			"scripts/lib/check-in-process.contract.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/child-spawn.test.ts",
-			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/code-edges.inventory.live.test.ts",
 			"scripts/lib/code-edges.live.test.ts",
 			"scripts/lib/code-edges.test.ts",
@@ -26105,7 +26102,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/chrome-launch-after.js": [
+		"scripts/lib/chrome-launch-after.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -26136,7 +26133,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/chrome-launch-before.js": [
+		"scripts/lib/chrome-launch-before.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -26167,7 +26164,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/chrome-launch-host.js": [
+		"scripts/lib/chrome-launch-host.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -26397,7 +26394,7 @@
 			"scripts/session-start-sweeps.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
-		"scripts/lib/chrome-windows.js": [
+		"scripts/lib/chrome-windows.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -37412,7 +37409,6 @@
 			"scripts/lib/arm-secondary.test.ts",
 			"scripts/lib/branch-publish-queue-ref.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/code-edges.inventory.live.test.ts",
 			"scripts/lib/code-edges.live.test.ts",
 			"scripts/lib/code-edges.test.ts",
@@ -51827,7 +51823,6 @@
 			"scripts/lib/check-in-process.contract.test.ts",
 			"scripts/lib/check-sh-rules.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/ci-runs.test.ts",
 			"scripts/lib/citation-write.test.ts",
 			"scripts/lib/claim-warning.test.ts",
@@ -56932,7 +56927,6 @@
 			"scripts/guard-lost-verdict-cost.test.ts",
 			"scripts/guard-priced-options-endings.test.ts",
 			"scripts/install-refill-boot-unit.test.ts",
-			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/lander-start.test.ts",
@@ -85373,7 +85367,6 @@
 			"scripts/install-refill-boot-unit.test.ts",
 			"scripts/lib/arbiter-locks.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/lander-start.test.ts",
@@ -95282,7 +95275,6 @@
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-const { scriptPath } = require("./lib/script-path.js");
-const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
-const { closeSessionWindows, describe } = require("./lib/chrome-windows.js");
-const { repoRoot } = require("./lib/hook-block.js");
-const { fromEnv } = require("./lib/session-id.js");
-const { UUID } = require("./lib/session-uuid.js");
-const { writeFd } = require("./lib/write-fd.js");
+import { closeSessionWindows, windowLabel } from "./lib/chrome-windows.mts";
+import { exitWith, parseOrExit, usageRefusal } from "./lib/cli-args.js";
+import { repoRoot } from "./lib/hook-block.js";
+import { scriptPath } from "./lib/script-path.js";
+import { fromEnv } from "./lib/session-id.js";
+import { UUID } from "./lib/session-uuid.js";
+import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = [
-	`Usage: node ${scriptPath("chrome-windows.js")} close [--session <uuid>]`,
+	`Usage: node ${scriptPath("chrome-windows.mts")} close [--session <uuid>]`,
 	"Closes each Chrome window the session opened, by WM_CLOSE, and waits for Chrome to quit where the session started it. --session defaults to this session.",
 ].join("\n");
 
@@ -31,8 +31,8 @@ function main() {
 		process.exitCode = 1;
 		return;
 	}
-	for (const w of end.closed) writeFd(1, `closed ${describe(w)}\n`);
-	for (const w of end.open) writeFd(1, `still open ${describe(w)}\n`);
+	for (const w of end.closed) writeFd(1, `closed ${windowLabel(w)}\n`);
+	for (const w of end.open) writeFd(1, `still open ${windowLabel(w)}\n`);
 	if (end.note) writeFd(1, `${end.note}\n`);
 	process.exitCode = end.open.length > 0 ? 1 : 0;
 }

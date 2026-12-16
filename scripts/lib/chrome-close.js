@@ -144,7 +144,7 @@ function reportGivenUp(gone) {
 /** @param {ChildRecord} record */
 function closeChildWindows({ windows = [], startedChrome = false }) {
 	if (windows.length === 0 && !startedChrome) return;
-	const { notes } = require("./chrome-windows.js").closeKept(
+	const { notes } = require("./chrome-windows.mts").closeKept(
 		windows,
 		startedChrome,
 	);

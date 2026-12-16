@@ -157,7 +157,9 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 		});
 	const opened = {
 		startedChrome: true,
-		launches: [{ before: [], profile: "Profile 2", claimed: true }],
+		launches: [
+			{ before: [], profile: "Profile 2", child: false, wasRunning: false },
+		],
 		opened: [
 			{
 				hwnd: 7,
@@ -179,7 +181,20 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 		expect(out?.reason).toContain(
 			'"Example Domain - Google Chrome" (profile Profile 2, window 7)',
 		);
-		expect(out?.reason).toContain(`chrome-windows.js close --session ${sid}`);
+		expect(out?.reason).toContain(`chrome-windows.mts close --session ${sid}`);
+	});
+
+	it("blocks once a turn, on the tabs first, where both tabs and windows are left", async () => {
+		writeTranscript(["Done.", buildTabContext([11, PLAN, "Health plan"])]);
+		expect(await callChrome()).toBeNull();
+		const env = seedWindows(opened, {
+			desktop: true,
+			processes: 11,
+			windows: [{ hwnd: 7, title: "Example Domain - Google Chrome" }],
+		});
+		const out = await stopWith(env);
+		expect(out?.reason).toContain("Health plan");
+		expect(out?.reason).not.toContain("window 7");
 	});
 
 	it("passes once the window is closed and Chrome, which it started, is gone", async () => {

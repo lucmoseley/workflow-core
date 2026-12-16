@@ -17,6 +17,8 @@ const HOSTS = {
 		m.buildHostPorts,
 	"branch-publish-host.js": (m: typeof import("./branch-publish-host.js")) =>
 		m.buildHostPorts,
+	"chrome-launch-host.mts": (m: typeof import("./chrome-launch-host.mts")) =>
+		m.buildHostPorts,
 	"claimed-bash-write-host.js": (
 		m: typeof import("./claimed-bash-write-host.js"),
 	) => m.buildHostPorts,
