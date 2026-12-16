@@ -64,7 +64,8 @@ Cuts this repo's rulings register to binding founder rulings (#8173).
 // guess, #8176: a ten-entry batch of rounds took under two minutes in the trial run
 const JUDGE_BOUND_MS = 300_000;
 const MODEL = "sonnet"; // ruling:R8176-2
-const SEED = 8176; // guess, #8176
+// guess, #8176
+const SEED = 8176;
 
 const say = (fd: 1 | 2, line: string) => writeFd(fd, `${line}\n`);
 

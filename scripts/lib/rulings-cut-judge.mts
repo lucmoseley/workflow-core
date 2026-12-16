@@ -63,8 +63,10 @@ const URL_REF =
 	/github\.com\/([^/\s]+)\/([^/\s]+)\/issues\/(\d+)(?:#issuecomment-(\d+))?/;
 const SHORT_REF = /(?<![\w./-])([\w.-]+)#(\d+)/;
 const QUESTION = /\bQ([1-9]\d*)\b/;
-const MAX_COMMENT_CHARS = 12_000; // guess, #8176
-const MAX_ANSWERS = 3; // guess, #8176
+// guess, #8176
+const MAX_COMMENT_CHARS = 12_000;
+// guess, #8176
+const MAX_ANSWERS = 3;
 
 export function sourceRef(source: string, owner: string): SourceRef | null {
 	const q = QUESTION.exec(source);
@@ -417,7 +419,8 @@ export function agreement(
 	};
 }
 
-const REMOVAL_TOLERANCE = 2; // guess, #8173
+// guess, #8173
+const REMOVAL_TOLERANCE = 2;
 
 export const validationPasses = (
 	a: Agreement,
@@ -426,4 +429,5 @@ export const validationPasses = (
 	a.removals.cameBackKeep.length <= REMOVAL_TOLERANCE &&
 	loadBearingRemoved.length === 0 &&
 	a.removals.unjudged.length + a.keeps.unjudged.length === 0;
-export const SAMPLE_EACH = 50; // guess, #8173
+// guess, #8173
+export const SAMPLE_EACH = 50;
