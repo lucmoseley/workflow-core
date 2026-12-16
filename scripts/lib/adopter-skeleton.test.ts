@@ -876,22 +876,22 @@ describe("the settings keys", () => {
 		).toBe(true);
 	});
 
-	it("defaults the compaction window to the core's 320000 and keeps an adopter's own (#1237)", () => {
+	it("defaults the compaction window to the core's 250000 and keeps an adopter's own (#1237)", () => {
 		const at = {
 			marketplace: "wfc",
 			source: {},
 			plugin: "workflow-core",
 			outputStyle: null,
 		};
-		expect(settingsKeys(at, {}).autoCompactWindow).toBe(320_000);
+		expect(settingsKeys(at, {}).autoCompactWindow).toBe(250_000);
 		expect(settingsKeys(at, {}).autoCompactWindow).toBe(
 			JSON.parse(
 				fs.readFileSync(path.join(CORE, ".claude/settings.json"), "utf8"),
 			).autoCompactWindow,
 		);
 		expect(
-			settingsKeys(at, { autoCompactWindow: 320_000 }).autoCompactWindow,
-		).toBe(320_000);
+			settingsKeys(at, { autoCompactWindow: 250_000 }).autoCompactWindow,
+		).toBe(250_000);
 		expect(
 			settingsKeys(at, { autoCompactWindow: 360_000 }).autoCompactWindow,
 		).toBe(360_000);

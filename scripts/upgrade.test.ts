@@ -1057,7 +1057,7 @@ describe("upgrade", () => {
 
 			const settings = readJson(root, ".claude/settings.json");
 			expect(settings.autoMemoryEnabled).toBe(false);
-			expect(settings.autoCompactWindow).toBe(320_000);
+			expect(settings.autoCompactWindow).toBe(250_000);
 			expect(settings.outputStyle).toBe("workflow-core:Core voice");
 			expect(settings.env.CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP).toBe("1");
 			expect(settings.permissions.deny).toContain("Read(./secret.env)");
@@ -1099,7 +1099,8 @@ describe("upgrade", () => {
 		});
 
 		it.each([
-			{ held: 320_000, expected: 320_000, does: "keeps the core's default" },
+			{ held: 250_000, expected: 250_000, does: "keeps the core's default" },
+			{ held: 320_000, expected: 320_000, does: "keeps #1178's 320000" },
 			{ held: 360_000, expected: 360_000, does: "keeps #1056's 360000" },
 			{
 				held: 500_000,
