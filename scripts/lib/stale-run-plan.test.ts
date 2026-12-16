@@ -850,6 +850,7 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.filings[0].body).toContain("has not moved for 9 d");
 		expect(p.filings[0].body).toContain("Build the route");
 		expect(p.filings[0].body).toContain("watch:closed");
+		expect(p.filings[0].body).toContain("print `unmet: <event> not yet`");
 	});
 
 	it.each([
@@ -872,6 +873,17 @@ describe("planStaleRun: the catalogue", () => {
 			expect(p.filings).toEqual([]);
 		},
 	);
+
+	it("#8201: a count waiting on its start event, unchanged 10 d as `unmet: <event> not yet`, plans no line and files nothing", () => {
+		const reading = "unmet: no step-1 session yet";
+		const p = buildCountGatePlan(reading, [], buildGate("x reaches 14"), {
+			previous: buildPrevRow({
+				gates: { "o/r#1": { reading, since: daysAgo(10) } },
+			}),
+		});
+		expect(p.lines).toEqual([]);
+		expect(p.filings).toEqual([]);
+	});
 
 	it("a count two events short unmoved 10 d plans one line and one data-route filing", () => {
 		const p = buildCountGatePlan("0 of 5 proper", [
@@ -921,6 +933,7 @@ describe("planStaleRun: the catalogue", () => {
 		]);
 		const body = String(p.filings[0]?.body);
 		expect(body).toContain("longer wait set by #<n> Q<k>");
+		expect(body).toContain("print `unmet: <event> not yet`");
 		expect(body).toContain("watch:closed");
 		expect(body).not.toContain("Build the route");
 	});
