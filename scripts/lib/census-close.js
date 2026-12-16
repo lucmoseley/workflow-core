@@ -663,7 +663,7 @@ function writeShadowRows(root, n, reworded) {
 }
 
 /**
- * #7998; logShadow runs once the whole close passes (#8253)
+ * #7998
  * @param {string} root
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts

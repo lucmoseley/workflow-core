@@ -356,7 +356,7 @@ function checkNoOpenChildOrFail(repo, n) {
 /**
  * @param {Issue} issue
  * @param {number} n
- * @returns {() => void} the shadow log's writer, for once the close passes
+ * @returns {() => void}
  */
 function checkCensusOrFail(issue, n) {
 	/** @type {() => void} */

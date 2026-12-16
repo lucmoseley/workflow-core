@@ -1387,7 +1387,6 @@ function warnUnchecked(ctx, unchecked, through) {
 }
 
 /**
- * #8253
  * @param {string} rel
  * @param {{ was: string | null, through: string[] }} row
  * @param {{ at: Snapshot, others: Snapshot[] }} sides
@@ -1669,7 +1668,6 @@ function runTouched(ctx, root, file, baseline) {
 }
 
 /**
- * #8253
  * @param {import("./lib/check").Ctx} ctx
  * @param {Record<string, GuardAnchor>} anchored
  * @param {Pick<Touched, "staleBefore" | "through">} rows
