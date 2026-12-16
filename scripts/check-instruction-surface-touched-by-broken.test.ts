@@ -110,7 +110,7 @@ describe("reading git rather than the working tree", () => {
 			const r = runHung(["HEAD^^{commit}"]);
 			expect(r.status).toBe(0);
 			expect(r.out).toContain(
-				"--touched-by passed its 1.5s ceiling waiting on git rev-parse",
+				"--touched-by passed its 1.5s ceiling waiting on git rev-parse HEAD^, and killed it",
 			);
 			expect(r.out).toContain(
 				"REACH-READS-UNCHECKED  the ceiling passed before the census's reach reads were listed",
