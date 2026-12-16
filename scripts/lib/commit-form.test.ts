@@ -1063,7 +1063,7 @@ describe("the §Gotchas rules are scoped by what the commit names (mantahostels#
 		[
 			"docs/x.md",
 			"superseded-values-gate",
-			"still\nbeing stated as current",
+			"still stated as current",
 			"the operative middle limb",
 		],
 		[

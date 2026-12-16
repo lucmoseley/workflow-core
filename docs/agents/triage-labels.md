@@ -1,15 +1,15 @@
 # Triage Labels
 
 <!-- rule:triage-role-labels:begin -->
-The vendored skills speak in terms of five canonical triage **roles**. **This repo has no state labels** (mantahostels#235), so a role maps to an *action*, not to a label string.
+The vendored skills' five triage **roles** map to actions, as this repo has no state labels (mantahostels#235).
 
-| Role in mattpocock/skills | What to do in this repo |
+| Role | Do |
 | --- | --- |
 | `needs-triage` | Apply `takes:triage`. |
-| `needs-info` | Apply `takes:human`, and ask the question in a comment. There is no reporter distinct from the maintainer here — waiting on one collapses to work done outside Claude Code. |
-| `ready-for-agent` | **Apply no label for this role.** Pick the single `takes:` value naming the command that opens the issue — `takes:implement`, `takes:wayfinder`, `takes:to-spec` or `takes:to-tickets` — from the §`takes:` table below. |
+| `needs-info` | Apply `takes:human`; ask the question in a comment. |
+| `ready-for-agent` | No label for the role: apply the `takes:` value naming the command that opens the issue (§`takes:` table). |
 | `ready-for-human` | Apply `takes:human`. |
-| `wontfix` | Apply no label. Close with `gh issue close <n> --reason "not planned"` plus a comment saying why. The `guard-issue-close` core waives its `**Outstanding:**` requirement for exactly that reason. |
+| `wontfix` | No label: `gh issue close <n> --reason "not planned"` with a comment saying why. |
 
 **Create none of `needs-info`, `ready-for-human`, `ready-for-agent` or `wontfix`**: a vendored skill applying one fails on an unknown label.
 <!-- rule:triage-role-labels:end -->
@@ -37,21 +37,21 @@ An issue may carry a category, a `takes:`, a `kind:` and a `waiting:`; none is a
 **A creation carrying no `takes:` label is denied outright** — the `guard-issue-create-label` core, a `PreToolUse` Bash hook (mantahostels#453, mantahostels#470, mantahostels#511, mantahostels#519). All three spellings are refused: `gh issue create`; the same creation as `gh api --method POST …/issues` — including the methodless form, since gh sends a POST wherever a call carries fields; and a `gh api graphql` `createIssue` mutation carrying no `labelIds`. It also denies a value outside the seven below: a label GitHub does not know aborts the whole `gh issue create` and still exits 0, so a typo files nothing while reading as success. The escape is a value, never an omission — `takes:triage` where the disposition is undecided.
 
 <!-- rule:create-command-shape:begin -->
-**Keep the create line whole, and pass the body by `--body-file -`, fed from a quoted heredoc: `cat <<'BODY' | gh issue create … --body-file -`.** The quoted delimiter stops bash executing backticks in it, and it is the one body shape the guard reads whole: a `"$(cat …)"` body, or a heredoc under a `\`-continued create line, hides the body: blank-body passes it, `takes:human` refuses it (#668). A continuation or a quote in the title does not hide the `takes:` label itself (#490).
+**Keep the create line whole, and pass the body by `--body-file -` from a quoted heredoc: `cat <<'BODY' | gh issue create … --body-file -`** — it is the one body shape the guard reads whole; a `"$(cat …)"` body or a `\`-continued create line hides it (#668).
 <!-- rule:create-command-shape:end -->
 
 **The GraphQL route is the weakest of the three.** GraphQL takes label **node ids** (`LA_kwDO…`), not names, so a mutation that carries `labelIds` gives the guard no way to tell whether any of them is a `takes:` value: it **warns** there rather than denying, and a warning is a prompt to check the label, not a claim that one is missing. A query the guard cannot read at all — from a file, from stdin, from a variable or a command substitution — passes in silence. It does not warn there: a warning would fire almost entirely on the read-only GraphQL queries this repo runs daily, and the `guard-issue-body` core already warns on those same commands, so the opacity reaches the session anyway. A hook also sees Bash calls only, so an issue filed by a script or from the web UI still reaches the tracker bare (mantahostels#464); `check-issue-labels.js` remains the control for all of these. On the Bash routes **every** `takes:` word on the command is validated, not just the first, a create naming a label GitHub does not know aborting while still exiting 0.
 
 <!-- rule:takes-value-vocabulary:begin -->
 | Label | Meaning | Command |
-| ----- | ------- | ------- |
+| - | - | - |
 | `takes:wayfinder` | An open question whose resolution is a decision. | `/wayfinder <n>` |
-| `takes:to-spec` | A chunk large enough to need a spec before tickets. | `/to-spec <n>` |
-| `takes:to-tickets` | A spec ready to break into tickets. | `/to-tickets <n>` |
+| `takes:to-spec` | Needs a spec before tickets. | `/to-spec <n>` |
+| `takes:to-tickets` | A spec ready for tickets. | `/to-tickets <n>` |
 | `takes:implement` | A specified unit of work. | `/implement <n>` |
-| `takes:triage` | Disposition not yet decided. | `/triage <n>` |
+| `takes:triage` | Disposition undecided. | `/triage <n>` |
 | `takes:human` | An act only the founder's hands can do, on no screen a session drives. | — |
-| `takes:children` | A container — open a child instead. | — |
+| `takes:children` | A container — open a child. | — |
 <!-- rule:takes-value-vocabulary:end -->
 
 **Why `takes:triage` and `takes:children` are separate values** (mantahostels#226): one absent label for both "type `/triage`" and "a container: open nothing here" would leave the reader deciding which applies, and the discriminator — open-child count — is invisible in the GitHub UI.
@@ -168,24 +168,19 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 ## `urgent`
 
 <!-- rule:urgent-label:begin -->
-**Anyone may apply the `urgent` label, agent sessions included** — it carries what issue structure cannot see, and holds until the issue closes or someone removes it. It covers its descendants and blockers at any depth (#3250), and an open `bug` ranks urgent unlabelled (#2664), so neither needs labelling. A found-in-passing or code-review `bug` ranks so only with a `**Reached by:**` line (#7118). Selection reads and displays it, never writes it (mantahostels#101, mantahostels#111).
+**Anyone may apply the `urgent` label, agent sessions included**; it holds until the issue closes or someone removes it. It covers descendants and blockers at any depth (#3250), and an open `bug` ranks urgent unlabelled (#2664) — a found-in-passing or code-review one only with a `**Reached by:**` line (#7118). Selection reads it, never writes it.
 <!-- rule:urgent-label:end -->
 
 ## `waiting:external`
 
 <!-- rule:waiting-external-vocabulary:begin -->
-**`waiting:external` marks an issue whose action has been taken and now sits with someone outside the project** — an affiliate application submitted, an email sent to a party who has not replied. It says nothing about disposition or provenance, so an issue carries it *alongside* its `takes:` and `kind:` values, never instead of one: mantahostels#85 (no working channel to an outside partner) would be `takes:human` **and** `waiting:external` at once.
+**`waiting:external` marks an issue whose action has been taken and now sits with someone outside the project** (an application submitted, an email unanswered). It goes *alongside* the issue's `takes:` and `kind:` values, never instead of one.
 
-**The value set is closed at one value.** No `waiting:internal`, no `waiting:founder`, no severity suffix. mantahostels#101 (what defines urgency) ruled out a graded scale, since a graded scale rots.
+**The value set is closed at one value**: no `waiting:internal`, `waiting:founder` or severity suffix (mantahostels#101).
 
-**Producer: whoever hands the work off, at the moment it is sent** — the founder, or a session that sent the thing itself or has the founder's word that it was sent (#869). No script guesses the label: mantahostels#136 (nothing asks a mid-session issue for its labels) bars a script from guessing a routing value, and mantahostels#101 bars `pick-next.js` from writing at all. The one script that writes it, `scripts/park-blocked.sh <issue> waiting:external "<why>"`, applies the value its calling session names. It comes off by hand when the reply lands.
+Apply it when the thing is sent, if you sent it or have the founder's word it was (#869) — by hand or `scripts/park-blocked.sh <issue> waiting:external "<why>"`; no script guesses it. Remove it by hand when the reply lands.
 
-**Consumer: `scripts/pick-next.js`.** It reads how long the wait has run from the GitHub timeline's `labeled` event — never a date written into the body, which nothing updates when the wait resets — shows the elapsed days in a WAIT column, and **raises the issue's rank once the wait reaches 7 days**, longest wait first. A waiting issue always stays in the shortlist, and one under 7 days ranks exactly as it would with no label.
-
-**Marking an issue "waiting" so the shortlist sinks it makes a stall quieter the longer it runs** — the failure mantahostels#85 already suffered — its request sat "pending" for over five weeks before anyone noticed. Ruled at mantahostels#243 (should a `waiting:external` label exist for work already handed off), built at mantahostels#259 (create `waiting:external` and give it a reader).
-
-**7 days is the earliest point the evidence puts an action at** — chase again, from mantahostels#956's wait-threshold research. The threshold sits at the *first* action the research names rather than its later ones — switch channel at 21 days, treat the counterparty as non-responsive at 45 — because escalating is a prompt to look, not the action itself, and rank goes on climbing with age past 7 anyway.
-
+`scripts/pick-next.js` times the wait from the `labeled` event, never a body date, and raises the issue's rank from 7 days (mantahostels#956): the label never sinks a stall (mantahostels#243).
 <!-- rule:waiting-external-vocabulary:end -->
 
 **A threshold rather than a curve** because the candidate population was three when it was set (census on mantahostels#243). The date comes from the issue timeline, never a hand-written body line, which rots and needs a parser. The label ships with its reader (mantahostels#235). This is **not** a breach of `pick-next.js`'s display-only rule for `takes:`: the label removes nothing from the shortlist, and what the sort reads is elapsed time, which a stale label cannot fake. ⚠ The **14 days** in `scripts/check-stale-claims.js` is a different figure and stays — how long a session sits on an issue is a different question from how long an outside party stays silent.

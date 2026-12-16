@@ -79,6 +79,8 @@ const TRIGGERS = {
 	"roadmap-gating":
 		"gating or closing an issue tied to a roadmap card's timing",
 	"card-close-route": "closing an issue that carries a roadmap card",
+	"spec-review-pass":
+		"a `kind:spec` whose every ticket has closed: its whole-spec review, on every pass",
 	"issue-title-card-id": "naming a new issue that carries a roadmap card",
 	"decisions-search-first":
 		"calling a figure, term or card unsourced, undefined or undesigned",

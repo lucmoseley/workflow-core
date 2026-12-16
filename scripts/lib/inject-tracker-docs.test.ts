@@ -18,6 +18,11 @@ import { runInProcess } from "./run-in-process.js";
 import { TAKES_VALUES } from "./takes-label.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
+const specReview = () =>
+	fs.readFileSync(
+		path.join(ROOT, "docs/agents/rules/spec-review-pass.txt"),
+		"utf8",
+	);
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "inject-hook-state-"));
 afterAll(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
@@ -528,15 +533,15 @@ describe("the rules that were already here", () => {
 			expect(inject(cmd)).not.toContain("cannot start yet");
 	});
 
-	it("gives /triage alone the whole-spec review (#892)", () => {
-		const triage = inject("/triage 849");
-		expect(triage).toContain("node scripts/spec-commits.js <n>");
-		expect(triage).not.toContain("codereview-pass");
-		expect(inject("/implement 186")).not.toContain("whole-spec review");
+	it("indexes the whole-spec review for /triage alone, fetched on the spec it binds (#892, #8197)", () => {
+		expect(inject("/triage 849")).toContain("`rule:spec-review-pass`");
+		expect(specReview()).toContain("node scripts/spec-commits.js <n>");
+		expect(specReview()).not.toContain("codereview-pass");
+		expect(inject("/implement 186")).not.toContain("spec-review-pass");
 	});
 
 	it("files /triage's first-pass findings under an open spec and re-reviews from Reviewed through (#897)", () => {
-		const triage = inject("/triage 849");
+		const triage = specReview();
 		expect(triage).toContain(
 			"On a first pass a TICKETED one is filed under the spec while it is open",
 		);
@@ -545,7 +550,7 @@ describe("the rules that were already here", () => {
 	});
 
 	it("keeps a spec in re-review only for a live finding, with no pass count (#3811)", () => {
-		const triage = inject("/triage 849");
+		const triage = specReview();
 		expect(triage).toContain(
 			"Live: it names a route ordinary use reaches and the wrong behaviour on it; it files under the spec",
 		);
@@ -566,7 +571,7 @@ describe("the rules that were already here", () => {
 	});
 
 	it("tells a whole-spec review to fix first, classing only what it tickets on a named exception (#4284, #4492)", () => {
-		const triage = inject("/triage 849");
+		const triage = specReview();
 		expect(triage.indexOf("Fix first, on every pass")).toBeLessThan(
 			triage.indexOf("On a first pass a TICKETED one"),
 		);
@@ -579,7 +584,7 @@ describe("the rules that were already here", () => {
 	});
 
 	it("tells a whole-spec review to fix or log a corner or tidying finding even where the spec only exposed it (#5771)", () => {
-		expect(inject("/triage 849")).toContain(
+		expect(specReview()).toContain(
 			"On any pass, `exposed, not caused` excepts only a severe finding: a corner or tidying finding with no other exception is FIXED, LOGGED or DECLINED, never filed",
 		);
 	});
@@ -1525,7 +1530,7 @@ describe("the tracker frame in a plugin install (#1010)", () => {
 				{ WFC_SCRIPT_ROOT: core },
 			);
 			expect(ctx).toContain(
-				`THE TRACKER RULES ARE NOT BELOW — \`${core}/docs/agents/issue-tracker.md\` and \`${core}/docs/agents/triage-labels.md\` are their home`,
+				`THE TRACKER RULES ARE NOT BELOW — \`${core}/docs/agents/issue-tracker.md\` and \`${core}/docs/agents/triage-labels.md\` hold them`,
 			);
 		} finally {
 			fs.rmSync(core, { recursive: true, force: true });
