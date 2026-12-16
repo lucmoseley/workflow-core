@@ -96,7 +96,7 @@ async function judgeWindows(
 				found.left.length > 0
 					? `This session opened ${found.left.length} Chrome window(s) that are still open: ${found.left.map(windowLabel).join(", ")}.`
 					: `Chrome, which this session started, still runs ${found.chromeLeft} process(es) with no window open.`,
-				`A session closes every Chrome window it opened, and quits Chrome where it started it (R8188-1). Close them with \`${close}\`: it closes each window by WM_CLOSE, never a process kill, and only windows this session opened.`,
+				`A session closes every Chrome window it opened, and quits Chrome where it started it. Close them with \`${close}\`: it never kills a process, and closes only windows this session opened.`,
 				"Where you leave a window open on purpose for the founder to act in, name it in your reply by its title exactly as listed above; a window named once stays passed.",
 			];
 	blockStop({
