@@ -194,7 +194,7 @@ export function dispatchFixture(): DispatchFixture {
 		ghNoParent = path.join(fx.dir, "gh-no-parent");
 		fs.writeFileSync(
 			ghNoParent,
-			"#!/bin/sh\necho 'gh: No parent issue found (HTTP 404)' >&2\nexit 1\n",
+			`#!/bin/sh\nif [ "$1 $2" = "issue view" ]; then echo '{"labels":[]}'; exit 0; fi\necho 'gh: No parent issue found (HTTP 404)' >&2\nexit 1\n`,
 			{ mode: 0o755 },
 		);
 		fx.loadavg = path.join(fx.dir, "loadavg");

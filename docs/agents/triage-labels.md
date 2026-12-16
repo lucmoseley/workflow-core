@@ -161,6 +161,10 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 **Producer: the session that closes a watch** (`docs/agents/issue-tracker.md` §Gating an issue). **Consumer: `scripts/check-gates.js`**, which reads closed issues carrying it beside the open ones; a closed watch with no gate line warns as GATES-NOTHING.
 
+## `design-pass`
+
+**It marks a ticket whose work is a design pass**, so its session must start with impeccable on (#8183). It sits alongside `takes:` and `kind:`, never in place of one. **Producer: whoever files or triages the ticket.** **Consumer: `scripts/dispatch-sessions.js`**, which starts the member's session with impeccable on where any issue its prompt names carries the label (`scripts/lib/design-pass.js`); the refill loop and `/pick-next` dispatch both launch through it. That session runs every critique pass itself (`.claude/skills/design-mode/SKILL.md`).
+
 ## `urgent`
 
 <!-- rule:urgent-label:begin -->

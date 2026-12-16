@@ -10,7 +10,7 @@ source "$here/lib/guard-root.sh"
 source "$here/lib/atomic-write.sh"
 # #5287
 SETTINGS="$(gr_worktree_root)/.claude/settings.json"
-PLUGINS=("impeccable@impeccable")
+PLUGINS=("$(node "$here/lib/design-pass.js" plugin)")
 
 usage() {
   echo "usage: $(basename "$0") on|off|status" >&2
