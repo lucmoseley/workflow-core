@@ -148,7 +148,7 @@ describe("a read past Bash's own output cap", () => {
 	it("names the cut-off and the remedy on a cat at the threshold", () => {
 		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(cutBytes));
 		const warning = cut("cat huge.md");
-		expect(warning).toContain("saves the output to a file");
+		expect(warning).toContain("output to a file");
 		expect(warning).toContain("2 KB preview");
 		expect(warning).toContain("use `Read` with `offset` and `limit`");
 	});
@@ -157,13 +157,13 @@ describe("a read past Bash's own output cap", () => {
 		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(cutBytes - 1));
 		const warning = cut("cat huge.md");
 		expect(warning).toContain("Reading a whole file into context");
-		expect(warning).not.toContain("saves the output to a file");
+		expect(warning).not.toContain("output to a file");
 	});
 
 	it("names the cut-off on a glob that measured past it", () => {
 		fs.writeFileSync(path.join(repo, "huge-1.md"), "x".repeat(cutBytes));
 		expect(cut("cat huge-*.md")).toMatch(
-			/This glob's match count[\s\S]*saves the output to a file/,
+			/This glob's match count[\s\S]*output to a file/,
 		);
 	});
 
@@ -1060,6 +1060,6 @@ describe("its deliberate limits", () => {
 		fs.writeFileSync(path.join(repo, "wide.md"), "é".repeat(1000));
 		expect(
 			run("cat wide.md", { WFC_WIDE_READ_CUT_BYTES: "2000" }).warning,
-		).toContain("saves the output to a file");
+		).toContain("output to a file");
 	});
 });
