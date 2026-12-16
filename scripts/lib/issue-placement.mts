@@ -1,17 +1,26 @@
-const { asObject } = require("./json-shape.mts");
-const { tableRowCells } = require("./markdown-table.mts");
-const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
+import { ruleOrFallback } from "./guard-verdict.js";
+import { asObject } from "./json-shape.mts";
+import type { KitContext } from "./kit-context.js";
+import { tableRowCells } from "./markdown-table.mts";
+import { ghRuns, parseCommand, walkCommands } from "./shell-parse.js";
 
-/**
- * @typedef {{ title: string, labels: string[] }} IssueView
- * @typedef {{
- *   viewIssue: (n: string, fields: string, timeoutMs: number) => IssueView | null,
- *   sessionName: (session: string) => string,
- *   claimFirstInPrompt: (promptId: string) => boolean,
- * }} PlacementPorts
- * @typedef {{ orphanWhy: string, options: string, takesChoices: string }} PlacementRules
- * @typedef {import("./kit-context.js").KitContext & PlacementPorts & { session: string }} PlacementContext
- */
+export interface IssueView {
+	title: string;
+	labels: string[];
+}
+export interface PlacementPorts {
+	viewIssue: (n: string, fields: string, timeoutMs: number) => IssueView | null;
+	sessionName: (session: string) => string;
+	claimFirstInPrompt: (promptId: string) => boolean;
+}
+interface PlacementRules {
+	orphanWhy: string;
+	options: string;
+	takesChoices: string;
+}
+interface PlacementContext extends KitContext, PlacementPorts {
+	session: string;
+}
 
 // #5528 guess: a 3s session-issue lookup plus MAX_ASK 2s lookups inside the dispatch's PostToolUse budget
 const SESSION_VIEW_MS = 3000;
@@ -24,8 +33,7 @@ const TAKES_FIELD = "the field that says which command opens it";
 const BACKGROUNDED = /Command running in background|Output is being written to/;
 const CARD_TITLE = /^[a-z0-9][a-z0-9-]* — /;
 
-/** @param {unknown} response */
-function outputOf(response) {
+function outputOf(response: unknown) {
 	if (typeof response === "string") return response;
 	const r = asObject(response);
 	if (!r) return "";
@@ -34,26 +42,22 @@ function outputOf(response) {
 		: JSON.stringify(r);
 }
 
-/** @param {unknown} response */
-const backgrounded = (response) =>
+const backgrounded = (response: unknown) =>
 	!!asObject(response)?.backgroundTaskId ||
 	BACKGROUNDED.test(outputOf(response));
 
-/** @param {string} line */
-function issueOfUrlLine(line) {
+function issueOfUrlLine(line: string) {
 	const url = line.trim();
 	if (!/^https?:\/\//.test(url) || /\s/.test(url)) return "";
 	const n = url.slice(url.lastIndexOf("/issues/") + "/issues/".length);
 	return url.includes("/issues/") && /^\d+$/.test(n) ? n : "";
 }
 
-/** @param {string} out */
-const createdIn = (out) => [
+const createdIn = (out: string) => [
 	...new Set(out.split("\n").map(issueOfUrlLine).filter(Boolean)),
 ];
 
-/** @param {string} line */
-function parseTakesChoice(line) {
+function parseTakesChoice(line: string) {
 	const [label, meaning, command] = tableRowCells(line).map((c) =>
 		c.replaceAll("`", ""),
 	);
@@ -66,8 +70,7 @@ function parseTakesChoice(line) {
 	return slash ? `${label} (${slash} — ${what})` : `${label} (${what})`;
 }
 
-/** @param {string} rule */
-function parsePlacementOptions(rule) {
+function parsePlacementOptions(rule: string) {
 	const paras = rule.split("\n\n");
 	const list = paras.findIndex((p) =>
 		p.split("\n").every((l) => l.startsWith("- ")),
@@ -78,12 +81,7 @@ function parsePlacementOptions(rule) {
 	return `${cut < 0 ? lead : lead.slice(cut + 2)}\n${paras[list]}`;
 }
 
-/**
- * @param {PlacementContext} ctx
- * @returns {PlacementRules}
- */
-function readRules(ctx) {
-	const { ruleOrFallback } = require("./guard-verdict.js");
+function readRules(ctx: PlacementContext): PlacementRules {
 	let unplacedRead = true;
 	let vocabularyRead = true;
 	const unplaced = ruleOrFallback(
@@ -118,21 +116,13 @@ function readRules(ctx) {
 	};
 }
 
-/**
- * @param {string} parent
- * @param {string} child
- */
-const linkLine = (parent, child) =>
+const linkLine = (parent: string, child: string) =>
 	`scripts/link-sub-issue.sh ${parent} ${child} — it resolves the database id, POSTs it as a number and verifies from the parent side.`;
 
-/** @param {string} name */
-const issueOfName = (name) => /^[A-Za-z]+ +(\d+):/.exec(name)?.[1] ?? "";
+const issueOfName = (name: string) =>
+	/^[A-Za-z]+ +(\d+):/.exec(name)?.[1] ?? "";
 
-/**
- * @param {string} subject
- * @param {PlacementContext} ctx
- */
-function createsIssue(subject, ctx) {
+function createsIssue(subject: string, ctx: PlacementContext) {
 	let creates = false;
 	walkCommands(
 		parseCommand(subject, ctx.vars),
@@ -146,18 +136,10 @@ function createsIssue(subject, ctx) {
 	return creates;
 }
 
-/**
- * @param {PlacementRules} rules
- * @param {string} legend
- */
-const optionsFor = (rules, legend) =>
+const optionsFor = (rules: PlacementRules, legend: string) =>
 	`${rules.options ? `\n\n${rules.options}\n\n` : " "}Here ${legend}; B already exists, so standalone means saying so in its body.`;
 
-/**
- * @param {boolean} place
- * @param {PlacementRules} rules
- */
-function backgroundedAsk(place, rules) {
+function backgroundedAsk(place: boolean, rules: PlacementRules) {
 	const ask = `You ran \`gh issue create\`, but this hook cannot see which issue it made: the call was backgrounded, so its output is the job stub rather than the issue URL. Read the number from the job's output file, then give it a takes: label — ${TAKES_FIELD}. Pick one: ${rules.takesChoices}.`;
 	const placing = place
 		? ` Place it too: ${rules.orphanWhy}${optionsFor(rules, "B is the issue it made, and A whichever issue spawned it, if any")} To link once you have the number: ${linkLine("<parent>", "<child>")}`
@@ -165,15 +147,14 @@ function backgroundedAsk(place, rules) {
 	return `${ask}${placing} Rules: docs/agents/triage-labels.md and docs/agents/issue-tracker.md, "Placing a new issue".`;
 }
 
-/**
- * @param {string} iss
- * @param {IssueView} view
- * @param {string} sessionIssue
- * @param {string[]} mine
- */
-function familyAsk(iss, view, sessionIssue, mine) {
+function familyAsk(
+	iss: string,
+	view: IssueView,
+	sessionIssue: string,
+	mine: string[],
+) {
 	if (CARD_TITLE.test(view.title)) return null;
-	const has = (/** @type {string} */ l) => view.labels.includes(l);
+	const has = (l: string) => view.labels.includes(l);
 	// #578
 	if (
 		mine.some((l) => l.startsWith("wayfinder:")) &&
@@ -187,12 +168,7 @@ function familyAsk(iss, view, sessionIssue, mine) {
 	return null;
 }
 
-/**
- * @param {string} iss
- * @param {IssueView | null} view
- * @param {PlacementRules} rules
- */
-function takesAsk(iss, view, rules) {
+function takesAsk(iss: string, view: IssueView | null, rules: PlacementRules) {
 	const how = `Pick one — ${rules.takesChoices}. Apply it: gh issue edit ${iss} --add-label takes:<value>. Rules: docs/agents/triage-labels.md.`;
 	if (!view)
 		return `If #${iss} carries no takes: label yet, add one — it is ${TAKES_FIELD}. ${how}`;
@@ -201,12 +177,11 @@ function takesAsk(iss, view, rules) {
 	return null;
 }
 
-/**
- * @param {string} created
- * @param {string} sessionIssue
- * @param {PlacementRules} rules
- */
-function placeAsk(created, sessionIssue, rules) {
+function placeAsk(
+	created: string,
+	sessionIssue: string,
+	rules: PlacementRules,
+) {
 	const link = `To link: ${linkLine("<parent>", created)} Rules: docs/agents/issue-tracker.md, "Placing a new issue".`;
 	const opening = `Place it before anything else: ${rules.orphanWhy}`;
 	if (!sessionIssue)
@@ -214,21 +189,18 @@ function placeAsk(created, sessionIssue, rules) {
 	return `You created #${created} while working #${sessionIssue}. ${opening}${optionsFor(rules, `A is #${sessionIssue} and B is #${created}; A's own parent is gh api repos/{owner}/{repo}/issues/${sessionIssue} --jq .parent_issue_url`)} ${link}`;
 }
 
-/**
- * @param {[string, ...string[]]} created
- * @param {boolean} place
- * @param {PlacementRules} rules
- * @param {PlacementContext} ctx
- */
-function createdAsk(created, place, rules, ctx) {
+function createdAsk(
+	created: [string, ...string[]],
+	place: boolean,
+	rules: PlacementRules,
+	ctx: PlacementContext,
+) {
 	const sessionIssue = issueOfName(ctx.sessionName(ctx.session));
 	const mine = sessionIssue
 		? (ctx.viewIssue(sessionIssue, "labels", SESSION_VIEW_MS)?.labels ?? [])
 		: [];
-	/** @type {string[]} */
-	const family = [];
-	/** @type {string[]} */
-	const takes = [];
+	const family: string[] = [];
+	const takes: string[] = [];
 	for (const iss of created.slice(0, MAX_ASK)) {
 		const view = ctx.viewIssue(iss, "title,labels", ISSUE_VIEW_MS);
 		const f =
@@ -251,11 +223,7 @@ function createdAsk(created, place, rules, ctx) {
 		.join("\n\n");
 }
 
-/**
- * @param {string} subject
- * @param {PlacementContext} ctx
- */
-function decide(subject, ctx) {
+export function decide(subject: string, ctx: PlacementContext) {
 	if (ctx.tool !== "Bash" || !createsIssue(subject, ctx)) return null;
 	const created = createdIn(outputOf(ctx.response));
 	const [first, ...rest] = created;
@@ -269,4 +237,5 @@ function decide(subject, ctx) {
 	return text ? { context: ctx.corePaths(text) } : null;
 }
 
-module.exports = { field: "command", noun: "new-issue placement", decide };
+export const field = "command";
+export const noun = "new-issue placement";

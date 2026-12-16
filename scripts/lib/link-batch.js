@@ -1,6 +1,6 @@
 const { ghGetRetrying, mapLimit, ISSUE_READ_CONCURRENCY } = require("./gh");
 const { orFallback } = require("./caught.js");
-const { readIssueNodesAsync } = require("./issue-batch.js");
+const { readIssueNodesAsync } = require("./issue-batch.mts");
 const { parseRepoOfUrl } = require("./issue-ref.mts");
 const {
 	asObject,

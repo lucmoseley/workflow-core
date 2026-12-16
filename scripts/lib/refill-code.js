@@ -6,7 +6,7 @@ const { noop } = require("./noop.js");
 const { readProcCwd } = require("./claude-sessions.js");
 const { loadedUnder } = require("./esm-closure.mts");
 const { procRoot } = require("./proc-root.mts");
-const { readChildPids } = require("./proc-children.js");
+const { readChildPids } = require("./proc-children.mts");
 const { readProcTable } = require("./proc-table.js");
 const {
 	PROGRAM,

@@ -108,7 +108,7 @@ const REPO_CHECKS = [
 	},
 	{
 		id: "headless-run-store",
-		script: "check-headless-run-store.js",
+		script: "check-headless-run-store.mts",
 		kind: "check",
 		gate: { core: true },
 	},

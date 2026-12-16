@@ -895,6 +895,13 @@ describe("base §0's floor — the shipped pre-commit's code gates and the after
 		expect(hook).toContain('scripts/precommit-dispatch.js "$@" || exit "$?"');
 	});
 
+	it.each(PRECOMMIT_GATES.map((g) => [g.script, g] as const))(
+		"flags %s as a floor row exactly where the floor names it",
+		(script, g) => {
+			expect(g.floor).toBe(floor.includes(`\`${script}\``));
+		},
+	);
+
 	it("names the code-standards and typecheck steps, which the after-commit run warns with", () => {
 		const rows = rowsNamed(["code-standards", "typecheck"]);
 		const row = rows.find((r) => r.id === "code-standards");
