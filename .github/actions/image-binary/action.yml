@@ -6,6 +6,10 @@ description: Copies one binary out of a digest-pinned image's linux/amd64 varian
 # and the digest pins the image's content, so the bytes are checked without
 # trusting the host that served them. Take the digest from the registry's
 # index manifest for the release tag, and bump it with the tag.
+#
+# The binary is cached on the image reference, digest included, and the image
+# is pulled only on a miss: Docker Hub answers unauthenticated pulls from
+# shared runner IPs with 429 for minutes at a time (#8239).
 inputs:
   image:
     description: The image as <name>:<tag>@sha256:<index digest>.
@@ -17,20 +21,45 @@ inputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: dir
+      shell: bash
+      env:
+        BINARY: ${{ inputs.binary }}
+      run: echo "dir=$RUNNER_TEMP/$(basename "$BINARY")-bin" >> "$GITHUB_OUTPUT"
+
+    - id: restore
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ steps.dir.outputs.dir }}
+        key: image-binary-${{ runner.os }}-${{ inputs.image }}-${{ inputs.binary }}
+
+    - if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      shell: bash
       env:
         IMAGE: ${{ inputs.image }}
         BINARY: ${{ inputs.binary }}
+        BIN: ${{ steps.dir.outputs.dir }}
       run: |
         for attempt in 1 2 3; do
           docker pull -q --platform linux/amd64 "$IMAGE" && break
           [ "$attempt" = 3 ] && exit 1
           sleep 5
         done
-        bin="$RUNNER_TEMP/$(basename "$BINARY")-bin"
-        mkdir -p "$bin"
+        mkdir -p "$BIN"
         id=$(docker create --platform linux/amd64 "$IMAGE")
-        docker cp "$id:$BINARY" "$bin/"
+        docker cp "$id:$BINARY" "$BIN/"
         docker rm "$id" >/dev/null
-        test -x "$bin/$(basename "$BINARY")"
-        echo "$bin" >> "$GITHUB_PATH"
+
+    - if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ${{ steps.dir.outputs.dir }}
+        key: image-binary-${{ runner.os }}-${{ inputs.image }}-${{ inputs.binary }}
+
+    - shell: bash
+      env:
+        BINARY: ${{ inputs.binary }}
+        BIN: ${{ steps.dir.outputs.dir }}
+      run: |
+        test -x "$BIN/$(basename "$BINARY")"
+        echo "$BIN" >> "$GITHUB_PATH"
