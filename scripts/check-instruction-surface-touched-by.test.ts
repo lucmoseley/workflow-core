@@ -41,12 +41,12 @@ describe("reading git rather than the working tree", () => {
 			expect(r.status).toBe(0);
 			expect(r.out).toMatch(/^OK: HEAD owes no census row a re-measure/m);
 			expect(r.out).toMatch(
-				/already stale before this commit, or moved on a parent it merged[^\n]*\n {2}scripts\/guard-two\.sh \(anchored/,
+				/already stale on the branch it merged into, or moved on a parent it merged[^\n]*\n {2}scripts\/guard-two\.sh \(anchored/,
 			);
 			expect(r.out).not.toMatch(/GUARD-CHANGED|--rebaseline --only/);
 		});
 
-		it("owes nothing for a row stale before the commit", () => {
+		it("owes every change since the anchor where the row was stale before a plain commit", () => {
 			startFrom(anchoredRepo);
 			write("scripts/guard-two.sh", "#!/bin/sh\necho a neighbour's reword\n");
 			commit("neighbour");
@@ -54,8 +54,28 @@ describe("reading git rather than the working tree", () => {
 			commit("reword");
 			const r = run("--touched-by", "HEAD");
 			expect(r.status).toBe(0);
+			expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-two\.sh/);
+			expect(r.out).toContain(
+				"every change since its row was anchored, which was already stale before this commit",
+			);
+		});
+
+		it("owes nothing for a row a merge found already stale on its first parent (#8253)", () => {
+			startFrom(anchoredRepo);
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded on the branch\n");
+			commit("reword");
+			git("checkout", "-qb", "side", "HEAD~1");
+			write("docs/note.md", "unrelated\n");
+			commit("unrelated");
+			git("checkout", "-q", "-");
+			git("merge", "--no-ff", "-q", "-m", "merge side", "side");
+			write("scripts/guard-two.sh", "#!/bin/sh\necho reworded again\n");
+			git("add", "-A");
+			git("commit", "-q", "--amend", "--no-edit");
+			const r = run("--touched-by", "HEAD");
+			expect(r.status).toBe(0);
 			expect(r.out).toMatch(/^OK: HEAD owes no census row a re-measure/m);
-			expect(r.out).toContain("already stale before this commit");
+			expect(r.out).toContain("already stale on the branch it merged into");
 			expect(r.out).not.toMatch(/GUARD-CHANGED|--rebaseline --only/);
 		});
 

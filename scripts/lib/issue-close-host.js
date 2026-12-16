@@ -16,8 +16,7 @@ const buildHostPorts = ({ root }) => ({
 	census: (n, since, timeoutMs, tree) =>
 		readUnderCeiling("the census reader", budgetMs(timeoutMs), (ceiling) => {
 			const { readCensusRefusal } = require("./census-close.js");
-			const read = readCensusRefusal(tree, n, { since, ceiling });
-			return { refusal: read.refusal, onPass: read.logShadow };
+			return readCensusRefusal(tree, n, { since, ceiling });
 		}),
 	landing: (n, comment, timeoutMs, tree) =>
 		readUnderCeiling("the landing reader", budgetMs(timeoutMs), (ceiling) => {

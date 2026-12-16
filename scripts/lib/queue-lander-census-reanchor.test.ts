@@ -23,6 +23,7 @@ import {
 } from "./lander-testkit.ts";
 import { noop } from "./noop.js";
 import { mergedSha, stubGatedGit } from "./queue-lander-adapters-testkit.ts";
+import { escapeRe } from "./regex-group.mts";
 import { writeIn } from "./repo-tree-testkit.ts";
 
 landerSandbox({ coreHost: true });
@@ -305,7 +306,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 		expect(fs.readFileSync(atGate, "utf8").trim()).toBe(merged.trim());
 		expect(logged()).toMatch(
 			new RegExp(
-				`^queue-lander: census re-anchor at [0-9a-f]{9} not committed, so ${BASELINE.replace(/[./]/g, "\\$&")} is restored: Command failed: git -c core.hooksPath=/dev/null commit[\\s\\S]*gpg failed to sign`,
+				`^queue-lander: census re-anchor at [0-9a-f]{9} not committed, so ${escapeRe(BASELINE)} is restored: Command failed: git -c core.hooksPath=/dev/null commit[\\s\\S]*gpg failed to sign`,
 				"m",
 			),
 		);

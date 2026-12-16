@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const { now } = require("./lib/clock.js");
+const { noop } = require("./lib/noop.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { buildLineRe, hasLine } = require("./lib/marker-line.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -359,16 +360,9 @@ function checkNoOpenChildOrFail(repo, n) {
  * @returns {() => void}
  */
 function checkCensusOrFail(issue, n) {
-	/** @type {() => void} */
-	let logShadow = () => undefined;
-	checkRefusalOrFail("census", n, () => {
-		const read = readCensusRefusal(worktreeRoot(), n, {
-			since: issue.createdAt,
-		});
-		logShadow = read.logShadow;
-		return read.refusal;
-	});
-	return logShadow;
+	return checkRefusalOrFail("census", n, () =>
+		readCensusRefusal(worktreeRoot(), n, { since: issue.createdAt }),
+	);
 }
 
 /**
@@ -443,20 +437,24 @@ function recordFindingsClose(repo, issue, reason, comment) {
 /**
  * @param {string} check
  * @param {number} n
- * @param {() => string} refuse
+ * @param {() => string | { refusal: string, onPass: () => void }} refuse
+ * @returns {() => void}
  */
 function checkRefusalOrFail(check, n, refuse) {
-	let refusal;
+	let read;
 	try {
-		refusal = refuse();
+		read = refuse();
 	} catch (e) {
 		// #1876 #3101
 		io.out(
 			`#${n}: ${check} check skipped — ${caught(e).message.split("\n")[0]}.\n`,
 		);
-		return;
+		return noop;
 	}
+	const { refusal, onPass } =
+		typeof read === "string" ? { refusal: read, onPass: noop } : read;
 	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
+	return onPass;
 }
 
 /**
@@ -665,13 +663,13 @@ function main() {
 	}
 
 	/** @type {() => void} */
-	let logShadow = () => undefined;
+	let onCensusPass = noop;
 	if (!notPlanned) {
 		checkPracticeKindOrFail(comment, issue);
 		checkValuesGuessesOrFail(comment, issue);
 		checkCompletableOrFail(issue, n);
 		checkConditionsOrFail(comment, issue);
-		logShadow = checkCensusOrFail(issue, n);
+		onCensusPass = checkCensusOrFail(issue, n);
 		checkLandedOrFail(comment, n);
 	}
 
@@ -689,7 +687,7 @@ function main() {
 	} else {
 		postCommentOnce(repo, n, withCompactionsLine(comment, issue));
 		closeOrFail(repo, n, a.reason);
-		logShadow();
+		onCensusPass();
 		recordOwnAct("close", repo, n);
 		recordFindingsClose(repo, issue, a.reason, comment);
 	}

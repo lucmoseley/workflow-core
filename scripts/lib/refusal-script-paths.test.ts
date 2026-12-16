@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildReachReadsRemedy } from "./census-digest.js";
 import { remedyOf } from "./census-row.mts";
 import { buildLadderReason } from "./research-ladder.js";
 
@@ -36,12 +37,13 @@ describe("refusal script paths in an install (#1993)", () => {
 	it("names the census checker at the plugin root", () => {
 		expect(
 			namedScripts(
-				remedyOf("re-anchor", ["guard-x.sh"], {
+				`${remedyOf("re-anchor", ["guard-x.sh"], {
 					anchors: "scripts/instruction-surface-anchors.json",
 					pointer: true,
-				}),
+				})} ${buildReachReadsRemedy("scripts/instruction-surface-anchors.json")}`,
 			),
 		).toEqual([
+			`${root}/scripts/check-instruction-surface.js`,
 			`${root}/scripts/check-instruction-surface.js`,
 			`${root}/scripts/check-instruction-surface.js`,
 		]);

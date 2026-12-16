@@ -122,6 +122,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"git -C",
 			"git -C",
 			"git -C",
+			"git -C",
 		]);
 	});
 	it("starts one child for a commit to a top-level file no row reads, where a row carries payloads (#7624)", () => {
@@ -138,7 +139,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 		expect(r.stderr).toMatch(/GUARD-OUTPUT-MOVED/);
 		expect(r.modules).toContain("lib/census-replay.mts");
 		expect(r.children).toEqual([
-			...new Array(12).fill("git -C"),
+			...new Array(13).fill("git -C"),
 			"node lib/spawn-all.js",
 			"git -C",
 			"git -C",
