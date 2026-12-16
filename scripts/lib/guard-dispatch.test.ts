@@ -1145,6 +1145,7 @@ describe("the manifest", () => {
 			["guard-blind-dispatch", "Agent|Task", "closed", "function"],
 			["guard-browser-profile", "Bash", "closed", "function"],
 			["guard-practice-note", "Read|Glob|Write|Bash", "closed", "function"],
+			["record-chrome-launch", "Bash", "open", "function"],
 		]);
 		expect(loadCores("Stop")).toEqual([]);
 	});
@@ -1225,6 +1226,7 @@ describe("the manifest", () => {
 				"Bash(:*)",
 				"Bash(exit*)",
 			],
+			"record-chrome-launch": ["Bash(*chrome.exe*)", "Bash(*claude-child.js*)"],
 		});
 	});
 

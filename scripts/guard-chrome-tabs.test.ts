@@ -158,7 +158,13 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 	const opened = {
 		startedChrome: true,
 		launches: [
-			{ before: [], profile: "Profile 2", child: false, wasRunning: false },
+			{
+				before: [],
+				profile: "Profile 2",
+				child: false,
+				wasRunning: false,
+				pending: false,
+			},
 		],
 		opened: [
 			{

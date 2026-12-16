@@ -27,6 +27,8 @@
 	".session-id-prose-nagged-",
 	".chrome-tools-used-",
 	".chrome-tabs-nagged-",
+	".chrome-windows-nagged-",
+	".chrome-windows-",
 	".chrome-tabs-handed-",
 	".parked-blocked-",
 	".jev-advisory-nagged-",

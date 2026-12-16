@@ -80,6 +80,11 @@ async function judgeWindows(
 	);
 	const message = payload.last_assistant_message ?? "";
 	const found = readLeftovers({ root, sid, message });
+	if (found && "why" in found) {
+		const { logError } = await import("./lib/arbiter-core.js");
+		logError("guard-chrome-tabs", found.why, "Chrome's windows unjudged", root);
+		return;
+	}
 	if (!found || (found.left.length === 0 && found.chromeLeft === 0)) return;
 	if (found.blind && message.includes(BLIND_HAND_OVER)) return;
 	const close = `node ${scriptPath("chrome-windows.mts")} close --session ${sid}`;

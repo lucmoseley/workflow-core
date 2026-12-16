@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	closeOpenedSince,
 	closeSessionWindows,
-	type Deps,
 	readLeftovers,
 	recordAfter,
 	recordBefore,
@@ -55,6 +54,12 @@ afterEach(() => {
 
 const noSeat = () => null;
 
+function leftovers(at: Parameters<typeof readLeftovers>[0]) {
+	const found = readLeftovers(at);
+	if (found && "why" in found) throw new Error(found.why);
+	return found;
+}
+
 function launchFromCold(
 	command: string,
 	seatProfile: (seat: string) => string | null = noSeat,
@@ -64,7 +69,7 @@ function launchFromCold(
 	host.processes = 11;
 	host.windows = [{ hwnd: 7, title: "Page - Google Chrome" }];
 	recordAfter({ root, sid, command, ...deps });
-	return readLeftovers({ root, sid, ...deps });
+	return leftovers({ root, sid, ...deps });
 }
 
 describe("#8188: which commands launch Chrome, and in which profile", () => {
@@ -113,7 +118,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		host.processes = 11;
 		host.windows = [{ hwnd: 7, title: "Example Domain - Google Chrome" }];
 		recordAfter({ root, sid, command: LAUNCH, ...deps });
-		expect(readLeftovers({ root, sid, ...deps })).toEqual({
+		expect(leftovers({ root, sid, ...deps })).toEqual({
 			left: [
 				{
 					hwnd: 7,
@@ -125,7 +130,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 			blind: false,
 		});
 		host.windows = [];
-		expect(readLeftovers({ root, sid, ...deps })?.left).toEqual([]);
+		expect(leftovers({ root, sid, ...deps })?.left).toEqual([]);
 	});
 
 	it("never counts a window that was open before the launch", () => {
@@ -137,7 +142,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 			{ hwnd: 8, title: "Example Domain - Google Chrome" },
 		];
 		recordAfter({ root, sid, command: LAUNCH, ...deps });
-		const found = readLeftovers({ root, sid, ...deps });
+		const found = leftovers({ root, sid, ...deps });
 		expect(found?.left.map((w) => w.hwnd)).toEqual([8]);
 		expect(found?.chromeLeft).toBe(0);
 	});
@@ -145,7 +150,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 	it("waits for the window a launch opens a few seconds later", () => {
 		const { host, deps } = fakeHost({ processes: 0, windows: [] });
 		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		const late: Deps = {
+		const late = {
 			...deps,
 			sleep: () => {
 				host.processes = 11;
@@ -153,9 +158,44 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 			},
 		};
 		recordAfter({ root, sid, command: LAUNCH, ...late });
+		expect(leftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd)).toEqual([
+			9,
+		]);
+	});
+
+	it("claims at stop the window a cold launch made after its own hook gave up", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		host.processes = 11;
+		host.windows = [{ hwnd: 9, title: "Slow - Google Chrome" }];
+		const found = leftovers({ root, sid, ...deps });
+		expect(found?.left.map((w) => w.hwnd)).toEqual([9]);
+	});
+
+	it("waits a second, not five, for a launch into a running Chrome", () => {
+		const { deps } = fakeHost({ processes: 2, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		let slept = 0;
+		recordAfter({
+			root,
+			sid,
+			command: LAUNCH,
+			...deps,
+			sleep: (ms) => {
+				slept += ms;
+			},
+		});
+		expect(slept).toBe(1000);
+	});
+
+	it("gives the reason where Chrome cannot be read, for the hook to log", () => {
+		const run = () => {
+			throw new Error("bridge down");
+		};
 		expect(
-			readLeftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd),
-		).toEqual([9]);
+			recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, run }),
+		).toContain("bridge down");
 	});
 
 	it("never claims a window that appeared after the launch's claim", () => {
@@ -163,7 +203,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
 		recordAfter({ root, sid, command: LAUNCH, ...deps });
 		host.windows = [{ hwnd: 9, title: "Someone's - Google Chrome" }];
-		expect(readLeftovers({ root, sid, ...deps })?.left).toEqual([]);
+		expect(leftovers({ root, sid, ...deps })?.left).toEqual([]);
 	});
 
 	it("claims nothing for a child launched while Chrome already ran, as anyone may open a window in its minutes", () => {
@@ -174,7 +214,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		recordBefore({ root, sid, command: child, seatProfile: noSeat, ...deps });
 		host.windows = [founder, { hwnd: 6, title: "New - Google Chrome" }];
 		recordAfter({ root, sid, command: child, ...deps });
-		expect(readLeftovers({ root, sid, ...deps })?.left).toEqual([]);
+		expect(leftovers({ root, sid, ...deps })?.left).toEqual([]);
 	});
 
 	it("passes a window the reply names by title, and keeps it passed", () => {
@@ -184,9 +224,9 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		host.windows = [{ hwnd: 7, title: "Sign in - Google Chrome" }];
 		recordAfter({ root, sid, command: LAUNCH, ...deps });
 		const message = `needs input: sign in within "Sign in - Google Chrome".`;
-		expect(readLeftovers({ root, sid, message, ...deps })?.left).toEqual([]);
+		expect(leftovers({ root, sid, message, ...deps })?.left).toEqual([]);
 		expect(
-			readLeftovers({ root, sid, message: "result: done.", ...deps })?.left,
+			leftovers({ root, sid, message: "result: done.", ...deps })?.left,
 		).toEqual([]);
 	});
 
@@ -194,7 +234,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		expect(launchFromCold(LAUNCH)?.left).toHaveLength(1);
 		const message = `needs input: act in the tab "Page".`;
 		expect(
-			readLeftovers({
+			leftovers({
 				root,
 				sid,
 				message,
@@ -210,20 +250,20 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		const { host, deps } = fakeHost({ processes: 0, windows: [] });
 		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
 		host.processes = 4;
-		expect(readLeftovers({ root, sid, ...deps })).toEqual({
+		expect(leftovers({ root, sid, ...deps })).toEqual({
 			left: [],
 			chromeLeft: 4,
 			blind: false,
 		});
 		host.windows = [{ hwnd: 5, title: "Founder's own - Google Chrome" }];
-		expect(readLeftovers({ root, sid, ...deps })?.chromeLeft).toBe(0);
+		expect(leftovers({ root, sid, ...deps })?.chromeLeft).toBe(0);
 	});
 
 	it("judges only the processes from outside the desktop's session", () => {
 		const { host, deps } = fakeHost({ processes: 0, windows: null });
 		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
 		host.processes = 6;
-		expect(readLeftovers({ root, sid, ...deps })).toEqual({
+		expect(leftovers({ root, sid, ...deps })).toEqual({
 			left: [],
 			chromeLeft: 6,
 			blind: true,
@@ -233,7 +273,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 	it("reads nothing for a session that launched nothing", () => {
 		const { deps } = fakeHost({ processes: 3, windows: [] });
 		recordBefore({ root, sid, command: "ls", seatProfile: noSeat, ...deps });
-		expect(readLeftovers({ root, sid, ...deps })).toBeNull();
+		expect(leftovers({ root, sid, ...deps })).toBeNull();
 	});
 });
 

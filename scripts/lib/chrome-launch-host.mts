@@ -10,14 +10,14 @@ interface At {
 export interface LaunchPorts {
 	session: string;
 	root: string;
-	recordBefore: (at: At) => void;
-	recordAfter: (at: At) => void;
+	log: (what: string, detail?: string) => void;
+	recordBefore: (at: At) => string | null;
+	recordAfter: (at: At) => string | null;
 }
 
 export function buildHostPorts() {
 	return {
-		recordBefore: (at: At) =>
-			recordBefore({ ...at, seatProfile: (seat) => seatProfile(seat) }),
-		recordAfter: (at: At) => recordAfter(at),
+		recordBefore: (at: At) => recordBefore({ ...at, seatProfile }),
+		recordAfter,
 	};
 }

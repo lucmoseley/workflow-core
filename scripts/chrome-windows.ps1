@@ -25,7 +25,9 @@ public static class ChromeWindows {
 		catch { return false; }
 	}
 
-	static string Title(IntPtr h) { var t = new StringBuilder(1024); GetWindowText(h, t, 1024); return t.ToString(); }
+	// guess: 1024 characters hold any window title Chrome sets, #8188
+	const int TitleChars = 1024;
+	static string Title(IntPtr h) { var t = new StringBuilder(TitleChars); GetWindowText(h, t, TitleChars); return t.ToString(); }
 
 	static bool IsBrowserWindow(IntPtr h) {
 		var cls = new StringBuilder(256); GetClassName(h, cls, 256);
