@@ -54,7 +54,7 @@
 	"scripts/export-compile-cache.sh": "c49bc7f3d6455f65:c49bc7f3d6455f65",
 	"scripts/guard-automode-refusal.js": "ff805442cfe8ab3c:69d28acbc8b12528",
 	"scripts/guard-chrome-tabs.mts": "ba4bbd574ac69a1e:6351c885dc9b02f6",
-	"scripts/guard-dispatch.js": "4b970f95998d5ed7:6b59bb7778eab523",
+	"scripts/guard-dispatch.js": "84b25ede62853b3b:6b59bb7778eab523",
 	"scripts/guard-exhausted-map.js": "eca4c498117d4843:ad6265cb1314cd53",
 	"scripts/guard-failed-call-rules.js": "b59defb2acff0d99:06ebb1bb62a54f24",
 	"scripts/guard-held-ticket.js": "4ceb0bec8ac55fef:3f0505c49cea9429",
