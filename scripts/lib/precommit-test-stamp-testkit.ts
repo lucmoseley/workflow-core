@@ -385,3 +385,8 @@ export const recordStaged = (f: ReturnType<typeof fixture>) => {
 	);
 	return () => fs.readFileSync(path.join(f.root, "stub-staged.out"), "utf8");
 };
+
+export function unsavedDirt(f: ReturnType<typeof fixture>) {
+	fs.writeFileSync(path.join(f.root, "b.txt"), "broken\n");
+	fs.writeFileSync(path.join(f.root, "stray.txt"), "theirs\n");
+}
