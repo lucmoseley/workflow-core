@@ -41,6 +41,18 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lost-deny-rates.test.ts",
 	),
+	"scripts/session-checkout-land-merge.test.ts": path.join(
+		ROOT,
+		"scripts/session-checkout-land-merge.test.ts",
+	),
+	"scripts/session-checkout-land-review.test.ts": path.join(
+		ROOT,
+		"scripts/session-checkout-land-review.test.ts",
+	),
+	"scripts/session-checkout-land-store.test.ts": path.join(
+		ROOT,
+		"scripts/session-checkout-land-store.test.ts",
+	),
 	"vitest.setup.ts": path.join(ROOT, "vitest.setup.ts"),
 };
 
