@@ -28,6 +28,5 @@ pytest-xdist==3.8.0
 ruff==0.16.4
 
 # The PDF text reader behind `scripts/browse.py pdf` (#8234); its tests build
-# PDF fixtures with it. On a machine it is installed beside Playwright:
-# docs/environment.md.
+# PDF fixtures with it.
 pypdf==6.14.2
