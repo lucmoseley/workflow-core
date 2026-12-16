@@ -6,7 +6,8 @@ import { bareCoreRoot } from "./bare-core-fixture.ts";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
 
-export const SCRIPT = path.resolve(__dirname, "../check-doc-map.js");
+// code-edges loads: ../check-doc-map.js
+export const SCRIPT = path.join(path.dirname(__dirname), "check-doc-map.js");
 export const MAP = "docs/doc-map.md";
 
 export let repo: string;
@@ -59,7 +60,7 @@ export const row = (...paths: string[]) =>
 
 export const RESTATEMENTS = "docs/doc-map-restatements.json";
 
-export interface Restatement {
+interface Restatement {
 	path: string;
 	locator?: string;
 	gloss?: string;
@@ -107,7 +108,7 @@ export const writeHighWater = (mark = 0) =>
 
 export const RETIRED_VOCABULARY = "docs/doc-map-retired-vocabulary.json";
 
-export interface FixtureVocabularyEntry {
+interface FixtureVocabularyEntry {
 	phrases: { literal?: string; stem?: string }[];
 }
 
@@ -123,7 +124,7 @@ export const NO_POINTER = "- **Restated in:** none — nothing restates it.";
 export const BASELINE_ENTRY = `### B1 · A figure\n\n${pointer(1)}\n- **Settled at #1**`;
 
 export const SETTLED_BULLET = "- **Settled at #1**";
-export const withSettled = (body: string) => {
+const withSettled = (body: string) => {
 	const lines = body.split("\n");
 	const out: string[] = [];
 	let seenEntry = false;
@@ -132,9 +133,10 @@ export const withSettled = (body: string) => {
 		if (!/^### B\d+/.test(line)) continue;
 		let end = i + 1;
 		while (end < lines.length && !/^#+ /.test(lines[end] ?? "")) end++;
-		const block = lines.slice(i + 1, end).join("\n");
-		if (!/^\s*-\s*\*\*Settled at/m.test(block)) out.push(SETTLED_BULLET);
-		if (!/^\s*-\s*\*\*Restated in/m.test(block))
+		const block = lines.slice(i + 1, end);
+		const has = (re: RegExp) => block.some((l) => re.test(l));
+		if (!has(/^[ \t]*-[ \t]*\*\*Settled at/)) out.push(SETTLED_BULLET);
+		if (!has(/^[ \t]*-[ \t]*\*\*Restated in/))
 			out.push(seenEntry ? NO_POINTER : pointer(1));
 		seenEntry = true;
 	}
@@ -221,7 +223,7 @@ export const bareGenerator = `node ${bareCoreRoot()}/scripts/generate-doc-map-se
 
 export const baselineRows = [row(MAP), row("docs/notes.md"), row("CLAUDE.md")];
 
-export const withRepo = <T>(dir: string, fn: () => T): T => {
+const withRepo = <T>(dir: string, fn: () => T): T => {
 	const prev = repo;
 	repo = dir;
 	try {
@@ -231,7 +233,7 @@ export const withRepo = <T>(dir: string, fn: () => T): T => {
 	}
 };
 
-export const initBase = () => {
+const initBase = () => {
 	git("init", "-q", ".");
 	git("config", "user.email", "test@example.com");
 	git("config", "user.name", "test");
@@ -239,9 +241,9 @@ export const initBase = () => {
 	track("CLAUDE.md");
 };
 
-export const template = defineTemplate((dir) => withRepo(dir, initBase));
+const template = defineTemplate((dir) => withRepo(dir, initBase));
 
-export const onBase = (dir: string, steps: () => void): void => {
+const onBase = (dir: string, steps: () => void): void => {
 	template.instantiate(dir);
 	withRepo(dir, steps);
 };
@@ -300,11 +302,13 @@ export const repoPerCase = () => {
 	});
 };
 
+export const shedBullet = (issue: number, tail = "") =>
+	`  - **#${issue}**, 20 August 2026 — **−10 B**: a shed.${tail}`;
+
+export const shedLedger = (...bullets: string[]) =>
+	["- **Sheds paid, most recent first:**", ...bullets].join("\n");
+
 export const poolTranche = {
-	bullet: (issue: number, tail = "") =>
-		`  - **#${issue}**, 20 August 2026 — **−10 B**: a shed.${tail}`,
-	ledger: (...bullets: string[]) =>
-		["- **Sheds paid, most recent first:**", ...bullets].join("\n"),
 	base: (sectionB: string) => {
 		track("CLAUDE.md", "pool\n");
 		writeMap(baselineRows, sectionB);

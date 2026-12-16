@@ -11,7 +11,6 @@ import {
 	repo,
 	repoPerCase,
 	row,
-	SCRIPT,
 	track,
 	useGrace,
 	write,
@@ -300,7 +299,7 @@ describe("register-doc.js advice in an install", () => {
 	let plugin: string;
 	beforeEach(() => {
 		plugin = fs.mkdtempSync(path.join(scratchBase(), "plugin-"));
-		fs.symlinkSync(path.dirname(SCRIPT), path.join(plugin, "scripts"));
+		fs.symlinkSync(__dirname, path.join(plugin, "scripts"));
 	});
 	afterEach(() => fs.rmSync(plugin, { recursive: true, force: true }));
 

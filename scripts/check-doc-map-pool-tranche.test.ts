@@ -11,6 +11,8 @@ import {
 	poolTranche,
 	repo,
 	repoPerCase,
+	shedBullet,
+	shedLedger,
 	track,
 	writeMap,
 } from "./lib/check-doc-map-testkit.ts";
@@ -20,12 +22,12 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 repoPerCase();
 
 describe("the pool-tranche trigger verdict", () => {
-	const { bullet, ledger, base, growPool, verdict } = poolTranche;
+	const { base, growPool, verdict } = poolTranche;
 
 	it("passes a pool-byte tranche whose new entry carries a verdict", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9, verdict), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9, verdict), shedBullet(8)));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
@@ -34,9 +36,9 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("fails a pool-byte tranche whose new entry carries no verdict", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("this commit adds 50 B to the always-loaded pool");
@@ -47,7 +49,7 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("fails a pool-byte commit that writes no entry of its own, naming the entry HEAD already held", () => {
-		base(ledger(bullet(8, verdict)));
+		base(shedLedger(shedBullet(8, verdict)));
 		growPool(50);
 		const r = check();
 		expect(r.status).toBe(1);
@@ -57,24 +59,24 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("passes a second tranche under one issue that labels its entry apart", () => {
-		base(ledger(bullet(8, verdict)));
+		base(shedLedger(shedBullet(8, verdict)));
 		growPool(50);
 		writeMap(
 			baselineRows,
-			ledger(
+			shedLedger(
 				`  - **#8 review**, 20 August 2026 — **+50 B**.${verdict}`,
-				bullet(8, verdict),
+				shedBullet(8, verdict),
 			),
 		);
 		expect(check().status).toBe(0);
 	});
 
 	it("fails a pool-byte commit that only edits a figure in HEAD's newest entry", () => {
-		base(ledger(bullet(8, verdict)));
+		base(shedLedger(shedBullet(8, verdict)));
 		growPool(50);
 		writeMap(
 			baselineRows,
-			ledger(bullet(8, verdict).replace("−10 B", "−12 B")),
+			shedLedger(shedBullet(8, verdict).replace("−10 B", "−12 B")),
 		);
 		expect(check().out).toContain(
 			"#8 — the ledger's newest entry is the one HEAD already held",
@@ -82,9 +84,12 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("fails a verdict under the word floor, naming the count", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9, " **Trigger:** none"), bullet(8)));
+		writeMap(
+			baselineRows,
+			shedLedger(shedBullet(9, " **Trigger:** none"), shedBullet(8)),
+		);
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
@@ -93,8 +98,8 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("says nothing when the commit does not grow the pool", () => {
-		base(ledger(bullet(8)));
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		base(shedLedger(shedBullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.out).not.toContain("LEDGER-TRIGGER-VERDICT");
@@ -102,34 +107,34 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("says nothing when the commit shrinks the pool", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		track("CLAUDE.md", "p\n");
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		expect(check().status).toBe(0);
 	});
 
 	it("still FAILs under --map-dirty, which softens every other assertion, and says the entry carries no Trigger verdict", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check({}, MAP, "--map-dirty");
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("carries no `**Trigger:**` verdict");
 	});
 
 	it("does not push the newest entry over assertion 15's cap", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		growPool(50);
 		writeMap(
 			baselineRows,
-			ledger(bullet(9, `${verdict} ${"y".repeat(900)}`), bullet(8)),
+			shedLedger(shedBullet(9, `${verdict} ${"y".repeat(900)}`), shedBullet(8)),
 		);
 		expect(check().status).toBe(0);
 	});
 
 	it("is BROKEN where git will not read a pool file, never a skipped verdict", () => {
-		base(ledger(bullet(8)));
-		writeMap(baselineRows, ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(8)));
 		const faulty = writeFaultyGit(
 			{ words: ["cat-file", "--batch"] },
 			{ exit: 128 },
@@ -145,8 +150,8 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("is BROKEN where git will not locate an absent MERGE_HEAD, never a HEAD-alone baseline (#3184)", () => {
-		base(ledger(bullet(8)));
-		writeMap(baselineRows, ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(8)));
 		const faulty = writeFaultyGit(
 			{ argPrefix: "--git-path" },
 			{ exit: 128 },
@@ -161,12 +166,12 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("is BROKEN where git will not locate a present MERGE_HEAD", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		fs.writeFileSync(
 			path.join(repo, ".git/MERGE_HEAD"),
 			`${git("rev-parse", "HEAD").trim()}\n`,
 		);
-		writeMap(baselineRows, ledger(bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(8)));
 		const faulty = writeFaultyGit(
 			{ argPrefix: "--git-path" },
 			{ exit: 128 },
@@ -180,8 +185,8 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("passes an absent MERGE_HEAD silently", () => {
-		base(ledger(bullet(8)));
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		base(shedLedger(shedBullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		expect(fs.existsSync(path.join(repo, ".git/MERGE_HEAD"))).toBe(false);
 		const r = check();
 		expect(r.status).toBe(0);
@@ -190,7 +195,7 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("throws BROKEN on a corrupt index, never reading it as an empty pool", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		const bad = path.join(repo, "bad.idx");
 		fs.writeFileSync(bad, "garbage-not-an-index");
 		const probe = keptSpawn("boundary").spawnSync(

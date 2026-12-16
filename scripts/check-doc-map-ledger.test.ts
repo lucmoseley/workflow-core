@@ -11,6 +11,8 @@ import {
 	MAP,
 	repo,
 	repoPerCase,
+	shedBullet,
+	shedLedger,
 	writeMap,
 } from "./lib/check-doc-map-testkit.ts";
 
@@ -124,24 +126,18 @@ describe("the shed-ledger entry cap", () => {
 describe("the compaction verdict", () => {
 	const prediction = " **Prediction:** the guard fires within the tranche.";
 
-	const bullet = (issue: number, tail = "") =>
-		`  - **#${issue}**, 20 August 2026 — **−10 B**: a shed.${tail}`;
-
-	const ledger = (...bullets: string[]) =>
-		["- **Sheds paid, most recent first:**", ...bullets].join("\n");
-
 	const base = (sectionB: string) => {
 		writeMap(baselineRows, sectionB);
 		commit("base");
 	};
 
 	it("passes a compaction that carries the verdict it owes", () => {
-		base(ledger(bullet(8, prediction)));
+		base(shedLedger(shedBullet(8, prediction)));
 		writeMap(
 			baselineRows,
-			ledger(
-				bullet(9),
-				bullet(
+			shedLedger(
+				shedBullet(9),
+				shedBullet(
 					8,
 					" **Verdict: held** — the guard fired 12 times since 20 Aug.",
 				),
@@ -153,8 +149,8 @@ describe("the compaction verdict", () => {
 	});
 
 	it("fails a compaction whose verdict is absent, naming the ledger entry", () => {
-		base(ledger(bullet(8, prediction)));
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		base(shedLedger(shedBullet(8, prediction)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
@@ -165,12 +161,12 @@ describe("the compaction verdict", () => {
 	});
 
 	it("fails a verdict folded into the named residual, reading it as no Verdict of its own", () => {
-		base(ledger(bullet(8, prediction)));
+		base(shedLedger(shedBullet(8, prediction)));
 		writeMap(
 			baselineRows,
-			ledger(
-				bullet(9),
-				bullet(
+			shedLedger(
+				shedBullet(9),
+				shedBullet(
 					8,
 					" **Residual:** held — the guard fired 12 times since 20 Aug.",
 				),
@@ -185,23 +181,23 @@ describe("the compaction verdict", () => {
 		`  - **${label}**, 20 August 2026 — **+10 B**: an addition.${tail}`;
 
 	it("passes a labelled tranche's compaction whose verdict names its issue", () => {
-		base(ledger(labelled("#8 review", prediction), bullet(8)));
+		base(shedLedger(labelled("#8 review", prediction), shedBullet(8)));
 		writeMap(
 			baselineRows,
-			ledger(
-				bullet(9),
+			shedLedger(
+				shedBullet(9),
 				labelled("#8 review", " **Verdict on #8:** held, it fired twice."),
-				bullet(8),
+				shedBullet(8),
 			),
 		);
 		expect(check().status).toBe(0);
 	});
 
 	it("fails a compaction relabelled as it was compacted, carrying no verdict", () => {
-		base(ledger(labelled("#8 review", prediction), bullet(7)));
+		base(shedLedger(labelled("#8 review", prediction), shedBullet(7)));
 		writeMap(
 			baselineRows,
-			ledger(bullet(9), labelled("#8 follow-up"), bullet(7)),
+			shedLedger(shedBullet(9), labelled("#8 follow-up"), shedBullet(7)),
 		);
 		const r = check();
 		expect(r.status).toBe(1);
@@ -209,8 +205,11 @@ describe("the compaction verdict", () => {
 	});
 
 	it("fails a verdict under the word floor, naming the count", () => {
-		base(ledger(bullet(8, prediction)));
-		writeMap(baselineRows, ledger(bullet(9), bullet(8, " **Verdict:** held")));
+		base(shedLedger(shedBullet(8, prediction)));
+		writeMap(
+			baselineRows,
+			shedLedger(shedBullet(9), shedBullet(8, " **Verdict:** held")),
+		);
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
@@ -219,40 +218,43 @@ describe("the compaction verdict", () => {
 	});
 
 	it("passes a compaction of an entry that carried no prediction", () => {
-		base(ledger(bullet(8)));
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		base(shedLedger(shedBullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.out).not.toContain("§5's verdict is not there to find");
 	});
 
 	it("says nothing where the newest entry is the one HEAD already held", () => {
-		base(ledger(bullet(8, prediction)));
-		writeMap(baselineRows, ledger(bullet(8, prediction), bullet(7)));
+		base(shedLedger(shedBullet(8, prediction)));
+		writeMap(
+			baselineRows,
+			shedLedger(shedBullet(8, prediction), shedBullet(7)),
+		);
 		expect(check().status).toBe(0);
 	});
 
 	it("says nothing where the displaced entry has left the ledger", () => {
-		base(ledger(bullet(8, prediction)));
-		writeMap(baselineRows, ledger(bullet(9)));
+		base(shedLedger(shedBullet(8, prediction)));
+		writeMap(baselineRows, shedLedger(shedBullet(9)));
 		expect(check().status).toBe(0);
 	});
 
 	it("still FAILs under --map-dirty, which softens every other assertion, and says the compaction carries no Verdict of its own", () => {
-		base(ledger(bullet(8, prediction)));
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		base(shedLedger(shedBullet(8, prediction)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check({}, MAP, "--map-dirty");
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("carries no `**Verdict` verdict of its own");
 	});
 
 	it("fails a verdict naming another entry's issue", () => {
-		base(ledger(bullet(8, prediction)));
+		base(shedLedger(shedBullet(8, prediction)));
 		writeMap(
 			baselineRows,
-			ledger(
-				bullet(9),
-				bullet(8, " **Verdict on #7:** held — #7's guard fired 12 times."),
+			shedLedger(
+				shedBullet(9),
+				shedBullet(8, " **Verdict on #7:** held — #7's guard fired 12 times."),
 			),
 		);
 		const r = check();
@@ -261,24 +263,24 @@ describe("the compaction verdict", () => {
 	});
 
 	it("passes a verdict naming this entry's own issue", () => {
-		base(ledger(bullet(8, prediction)));
+		base(shedLedger(shedBullet(8, prediction)));
 		writeMap(
 			baselineRows,
-			ledger(
-				bullet(9),
-				bullet(8, " **Verdict on #8:** held — the guard fired 12 times."),
+			shedLedger(
+				shedBullet(9),
+				shedBullet(8, " **Verdict on #8:** held — the guard fired 12 times."),
 			),
 		);
 		expect(check().status).toBe(0);
 	});
 
 	it("does not count a following element's words toward the floor", () => {
-		base(ledger(bullet(8, prediction)));
+		base(shedLedger(shedBullet(8, prediction)));
 		writeMap(
 			baselineRows,
-			ledger(
-				bullet(9),
-				bullet(
+			shedLedger(
+				shedBullet(9),
+				shedBullet(
 					8,
 					" **Verdict:** **Residual:** the shed is refused, do not re-propose.",
 				),
@@ -290,9 +292,9 @@ describe("the compaction verdict", () => {
 	});
 
 	it("judges HEAD alone, so a merge parent's compaction is not refused", () => {
-		base(ledger(bullet(8, prediction)));
+		base(shedLedger(shedBullet(8, prediction)));
 		const otherParent = git("rev-parse", "HEAD").trim();
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		git("add", "--", MAP);
 		commit("the other branch's own compaction, already committed");
 		fs.writeFileSync(path.join(repo, ".git/MERGE_HEAD"), `${otherParent}\n`);
@@ -300,8 +302,8 @@ describe("the compaction verdict", () => {
 	});
 
 	it("carries the LEDGER-COMPACTION-VERDICT tag and its items in --json", () => {
-		base(ledger(bullet(8, prediction)));
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		base(shedLedger(shedBullet(8, prediction)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check({}, "--json");
 		const finding = JSON.parse(r.stdout).findings.find(
 			(f: { tag: string }) => f.tag === "LEDGER-COMPACTION-VERDICT",

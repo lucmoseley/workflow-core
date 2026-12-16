@@ -21,7 +21,6 @@ import {
 	repo,
 	repoPerCase,
 	row,
-	SCRIPT,
 	SETTLED_BULLET,
 	SUPERSEDED,
 	track,
@@ -154,7 +153,7 @@ describe("Section A render agreement", () => {
 	it("names the plugin's own generator and register-doc.js in an install, and the generator runs from the adopter (#2066)", () => {
 		const plugin = fs.mkdtempSync(path.join(scratchBase(), "plugin-"));
 		try {
-			fs.symlinkSync(path.dirname(SCRIPT), path.join(plugin, "scripts"));
+			fs.symlinkSync(__dirname, path.join(plugin, "scripts"));
 			setUp([
 				rendered[0],
 				"| `docs/doc-map.md` | hand-written prose | `source-of-truth` | Direct | — |",

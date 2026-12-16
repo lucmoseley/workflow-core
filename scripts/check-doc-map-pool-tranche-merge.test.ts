@@ -13,6 +13,8 @@ import {
 	repo,
 	repoPerCase,
 	row,
+	shedBullet,
+	shedLedger,
 	track,
 	write,
 	writeMap,
@@ -22,10 +24,10 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 repoPerCase();
 
 describe("the pool-tranche trigger verdict", () => {
-	const { bullet, ledger, base, growPool, verdict } = poolTranche;
+	const { base, growPool, verdict } = poolTranche;
 
 	it("reads an unstaged pool file on disk as 0 index bytes", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		write("docs/working-contract.md", `${"c".repeat(60)}\n`);
 		const probe = keptSpawn("boundary").spawnSync(
 			"node",
@@ -46,9 +48,9 @@ describe("the pool-tranche trigger verdict", () => {
 	};
 
 	it("charges the whole file to the commit that creates a pool file", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		const rows = createPoolFile();
-		writeMap(rows, ledger(bullet(9), bullet(8)));
+		writeMap(rows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("this commit adds 61 B to the always-loaded pool");
@@ -59,9 +61,9 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("passes a creating commit whose new entry carries a verdict", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		const rows = createPoolFile();
-		writeMap(rows, ledger(bullet(9, verdict), bullet(8)));
+		writeMap(rows, shedLedger(shedBullet(9, verdict), shedBullet(8)));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
@@ -70,23 +72,30 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	const conflictedPick = (tail: string) => {
-		base(ledger(bullet(8, verdict)));
+		base(shedLedger(shedBullet(8, verdict)));
 		git("checkout", "-qb", "picked");
 		const rows = createPoolFile();
-		writeMap(rows, ledger(bullet(9, tail), bullet(8, verdict)));
+		writeMap(rows, shedLedger(shedBullet(9, tail), shedBullet(8, verdict)));
 		git("add", "--", MAP);
 		commit("the picked tranche");
 		const sha = git("rev-parse", "HEAD").trim();
 		git("checkout", "-q", "-");
 		growPool(100);
-		writeMap(baselineRows, ledger(bullet(10, verdict), bullet(8, verdict)));
+		writeMap(
+			baselineRows,
+			shedLedger(shedBullet(10, verdict), shedBullet(8, verdict)),
+		);
 		git("add", "--", MAP);
 		commit("the target branch's newer tranche");
 		expect(() => git("cherry-pick", sha)).toThrow();
 		expect(git("rev-parse", "CHERRY_PICK_HEAD").trim()).toBe(sha);
 		writeMap(
 			rows,
-			ledger(bullet(9, tail), bullet(10, verdict), bullet(8, verdict)),
+			shedLedger(
+				shedBullet(9, tail),
+				shedBullet(10, verdict),
+				shedBullet(8, verdict),
+			),
 		);
 		git("add", "--", MAP);
 	};
@@ -110,7 +119,7 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("counts every MERGE_HEAD line as a committed side", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		git("checkout", "-qb", "first-side");
 		track("docs/other.md");
 		commit("the first side, no tranche");
@@ -118,13 +127,13 @@ describe("the pool-tranche trigger verdict", () => {
 		git("checkout", "-q", "-");
 		git("checkout", "-qb", "second-side");
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		git("add", "--", MAP);
 		commit("the second side's tranche");
 		const second = git("rev-parse", "HEAD").trim();
 		git("checkout", "-q", "-");
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		fs.writeFileSync(
 			path.join(repo, ".git/MERGE_HEAD"),
 			`${first}\n${second}\n`,
@@ -135,10 +144,10 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("charges a merge nothing for pool bytes the other parent already paid for", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		git("checkout", "-qb", "paid-side");
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9, verdict), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9, verdict), shedBullet(8)));
 		git("add", "--", MAP);
 		commit("the other side's tranche, verdict paid");
 		git("checkout", "-q", "-");
@@ -148,7 +157,7 @@ describe("the pool-tranche trigger verdict", () => {
 		expect(git("rev-parse", "MERGE_HEAD").trim()).not.toBe(
 			git("rev-parse", "HEAD").trim(),
 		);
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		git("add", "--", MAP);
 		const r = check();
 		expect(r.status).toBe(0);
@@ -156,9 +165,9 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("is BROKEN where a MERGE_HEAD line names no commit", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		const head = git("rev-parse", "HEAD").trim();
-		writeMap(baselineRows, ledger(bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(8)));
 		fs.writeFileSync(
 			path.join(repo, ".git/MERGE_HEAD"),
 			`${head}\n${"0".repeat(40)}\n`,
@@ -169,8 +178,8 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("is BROKEN where MERGE_HEAD's first line names no commit", () => {
-		base(ledger(bullet(8)));
-		writeMap(baselineRows, ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(8)));
 		fs.writeFileSync(path.join(repo, ".git/MERGE_HEAD"), `${"0".repeat(40)}\n`);
 		const r = check();
 		expect(r.status).toBe(2);
@@ -178,8 +187,8 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("is BROKEN where MERGE_HEAD will not read, never a HEAD-alone baseline (#3184)", () => {
-		base(ledger(bullet(8)));
-		writeMap(baselineRows, ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(8)));
 		fs.mkdirSync(path.join(repo, ".git/MERGE_HEAD"));
 		const r = check();
 		expect(r.status).toBe(2);
@@ -187,7 +196,7 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("says the verdict went unchecked where no committed rev resolves", () => {
-		writeMap(baselineRows, ledger(bullet(9)));
+		writeMap(baselineRows, shedLedger(shedBullet(9)));
 		const r = check();
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
@@ -215,18 +224,18 @@ describe("the pool-tranche trigger verdict", () => {
 	});
 
 	it("routes the fix to both shapes step 2 admits", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check();
 		expect(r.out).toContain("**Trigger:** none nameable —");
 		expect(r.out).toContain("the gate is that step 2 was answered");
 	});
 
 	it("carries the LEDGER-TRIGGER-VERDICT tag and its items in --json", () => {
-		base(ledger(bullet(8)));
+		base(shedLedger(shedBullet(8)));
 		growPool(50);
-		writeMap(baselineRows, ledger(bullet(9), bullet(8)));
+		writeMap(baselineRows, shedLedger(shedBullet(9), shedBullet(8)));
 		const r = check({}, "--json");
 		const finding = JSON.parse(r.stdout).findings.find(
 			(f: { tag: string }) => f.tag === "LEDGER-TRIGGER-VERDICT",
