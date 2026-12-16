@@ -46,8 +46,8 @@ function thresholds(env) {
 		lines: read("WFC_WIDE_READ_LINES", 200), // lucmoseley/mantahostels#2571 guess
 		matches: read("WFC_WIDE_READ_MATCHES", 5), // lucmoseley/mantahostels#2571 guess
 		readBytes: read("WFC_WIDE_READ_TOOL_BYTES", 10_000), // lucmoseley/mantahostels#2595 guess
-		// Claude Code reads back at most 30000 characters of Bash output by default (BASH_MAX_OUTPUT_LENGTH): https://code.claude.com/docs/en/env-vars
-		cutBytes: read("WFC_WIDE_READ_CUT_BYTES", 30_000),
+		// the bashOutputMaxChars every adopter sets (#8196)
+		cutBytes: read("WFC_WIDE_READ_CUT_BYTES", 10_000),
 	};
 }
 
@@ -129,7 +129,7 @@ function judgeRun(words, spans, run, t) {
  */
 const cutNote = (bytes, t) =>
 	bytes >= t.cutBytes
-		? ` Past ~${t.cutBytes} characters Bash may cut this off with no notice, or save it to a file behind a 2 KB preview, so the tail may never be seen (#1029) — use \`Read\` with \`offset\` and \`limit\`, or redirect to a file and slice it.`
+		? ` Past ~${t.cutBytes} characters Bash saves the output to a file behind a 2 KB preview, so the rest is never seen unless read back (#8196) — use \`Read\` with \`offset\` and \`limit\`, or redirect to a file and slice it.`
 		: "";
 
 /**

@@ -898,6 +898,14 @@ describe("the settings keys", () => {
 		expect(
 			settingsKeys(at, { autoCompactWindow: 500_000 }).autoCompactWindow,
 		).toBe(500_000);
+		expect(settingsKeys(at, {}).bashOutputMaxChars).toBe(
+			JSON.parse(
+				fs.readFileSync(path.join(CORE, ".claude/settings.json"), "utf8"),
+			).bashOutputMaxChars,
+		);
+		expect(
+			settingsKeys(at, { bashOutputMaxChars: 30_000 }).bashOutputMaxChars,
+		).toBe(30_000);
 	});
 
 	it("turns background worktree isolation off, keeping a deliberate choice (#193)", () => {

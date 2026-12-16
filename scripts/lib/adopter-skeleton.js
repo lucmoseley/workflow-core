@@ -305,6 +305,7 @@ const SECRET_DENIES = [
  * @param {Record<string, unknown>} existing
  * @returns {{permissions: {deny: string[]} & Record<string, unknown>,
  *   env: Record<string, unknown>, autoCompactWindow: unknown,
+ *   bashOutputMaxChars: unknown,
  *   autoMemoryEnabled: unknown,
  *   worktree: Record<string, unknown>,
  *   outputStyle: unknown, extraKnownMarketplaces: Record<string, unknown>,
@@ -326,6 +327,7 @@ function settingsKeys({ marketplace, source, plugin, outputStyle }, existing) {
 		},
 		env: { ...env, CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP: "1" },
 		autoCompactWindow: existing.autoCompactWindow ?? 250_000,
+		bashOutputMaxChars: existing.bashOutputMaxChars ?? 10_000,
 		autoMemoryEnabled: existing.autoMemoryEnabled ?? false,
 		worktree: {
 			...worktree,
