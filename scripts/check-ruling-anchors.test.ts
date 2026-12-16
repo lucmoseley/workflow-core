@@ -119,6 +119,19 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		]);
 	});
 
+	it("passes a second anchor added to an anchored line, and refuses only the id a line drops", () => {
+		seedDose([buildEntry("R1"), buildEntry("R2")]);
+		const both = `const DOSE = 20; // ${anchor("R1")} ${anchor("R2")}\n`;
+		write("a.js", `const A = 1;\n${both}const B = 2;\n`);
+		expect(commit("Anchor R2 too").status).toBe(0);
+		write("a.js", `const A = 1;\n${DOSE(20, "R2")}const B = 2;\n`);
+		const r = commit("Drop R1");
+		expect(r.status).toBe(1);
+		expect(logged()).toEqual([
+			{ check: "anchor", ids: ["R1"], outcome: "refused" },
+		]);
+	});
+
 	it("refuses a dropped anchor and a deleted file", () => {
 		seedDose();
 		write("a.js", "const A = 1;\nconst DOSE = 20;\nconst B = 2;\n");

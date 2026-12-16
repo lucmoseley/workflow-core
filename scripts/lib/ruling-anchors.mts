@@ -3,7 +3,11 @@ import { orFallback } from "./caught.js";
 import { isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
-import { anchorFor, anchorIdsIn } from "./ruling-anchor-token.mts";
+import {
+	anchorFor,
+	anchorIdsIn,
+	withoutAnchors,
+} from "./ruling-anchor-token.mts";
 import type { NonPass, RulingOutcome } from "./ruling-check-log.mts";
 import { byId, type Register } from "./rulings.mts";
 import {
@@ -143,21 +147,40 @@ const canonical = (v: unknown): string =>
 const parseJson = (text: string): unknown =>
 	orFallback((): unknown => JSON.parse(text), undefined);
 
+const lineIds = (line: string) =>
+	new Set(anchorIdsIn(line).filter((id) => ID.test(id)));
+
+const unanchored = (line: string) => normalise(withoutAnchors(line));
+
+function takeTwin(
+	twins: Map<string, Set<string>[]>,
+	k: string,
+	ids: readonly string[],
+): string[] {
+	const pool = twins.get(k) ?? [];
+	const at = pool.findIndex((t) => ids.every((id) => t.has(id)));
+	const [twin] = pool.splice(Math.max(at, 0), 1);
+	return twin ? ids.filter((id) => !twin.has(id)) : [...ids];
+}
+
 function brokenLines(files: readonly FileDiff[]): Broken[] {
-	const twins = new Map<string, number>();
+	const twins = new Map<string, Set<string>[]>();
 	for (const a of files.flatMap((f) => f.added)) {
-		const k = normalise(a);
-		twins.set(k, (twins.get(k) ?? 0) + 1);
+		const k = unanchored(a);
+		twins.set(k, [...(twins.get(k) ?? []), lineIds(a)]);
 	}
 	const out: Broken[] = [];
 	for (const f of files)
 		for (const r of f.removed) {
-			const ids = anchorIdsIn(r).filter((id) => ID.test(id));
+			const ids = [...lineIds(r)];
 			if (ids.length === 0) continue;
-			const k = normalise(r);
-			const left = twins.get(k) ?? 0;
-			if (left > 0) twins.set(k, left - 1);
-			else out.push({ where: `${f.file}: \`${k}\``, ids, kind: "line" });
+			const lost = takeTwin(twins, unanchored(r), ids);
+			if (lost.length > 0)
+				out.push({
+					where: `${f.file}: \`${normalise(r)}\``,
+					ids: lost,
+					kind: "line",
+				});
 		}
 	return out;
 }
