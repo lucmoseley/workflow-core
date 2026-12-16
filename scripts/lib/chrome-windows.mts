@@ -121,7 +121,7 @@ function callScript(
 	};
 }
 
-function stopwatch({ now = Date.now }: Deps): () => number {
+function stopwatch({ now = () => performance.now() }: Deps): () => number {
 	const start = now();
 	return () => now() - start;
 }
