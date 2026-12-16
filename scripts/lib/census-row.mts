@@ -149,11 +149,6 @@ function settlePlan(
 	return { verdicts, passed };
 }
 
-/**
- * `refuseFault` throws a row's unreadable payload before any replay runs; without it the
- * row's verdict is `payload-fault`. `passed`, a ceiling an earlier step already passed,
- * leaves every replayable row `unreplayed`.
- */
 export function replayVerdicts(
 	root: string,
 	at: { sha: string; rev: string } | null,
