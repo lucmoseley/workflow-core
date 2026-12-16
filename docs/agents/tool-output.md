@@ -1,14 +1,14 @@
 # Reading a slice, not a file — the output convention
 
-Tool output is **74.2% of a long session's context here** ([docs/research/tool-output-profile.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/tool-output-profile.md)). Two levers cut it: the CLI's Bash cap, below, and reducing the output at source, the convention after it.
+Tool output is **74.2% of a long session's context here** ([docs/research/tool-output-profile.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/tool-output-profile.md)).
 
 ## The Bash cap: 10,000 characters
 
-**Every adopting repo sets `"bashOutputMaxChars": 10000` in `.claude/settings.json`** (#8196); the adopter skeleton writes it on upgrade where the repo holds no value of its own. Past it the CLI saves a successful command's output to a file and shows a 2 KB preview with the path, so the session reads the slice it needs back (`Read` with `offset` and `limit`). `bashOutputMaxChars` is the key, not `BASH_MAX_OUTPUT_LENGTH`: the CLI's own setting text says the env var on its own only sizes the read-back window.
+**Every adopting repo sets `"bashOutputMaxChars": 10000` in `.claude/settings.json`** (#8196). Past it the CLI saves a successful command's output to a file and shows a 2 KB preview with the path, so the session reads the slice it needs back (`Read` with `offset` and `limit`). `bashOutputMaxChars` is the key, not `BASH_MAX_OUTPUT_LENGTH`.
 
-**The cap pays even at the worst re-run cost measured** (#8196, 9–16 Dec 2026, every repo): 7,792 successful inline Bash results ran past 10,000 characters, and cutting each to its preview saves ~130 M of 2,601 M input-equivalent tokens. The session later used text past the preview in 32% of them, and read back 44% of the outputs the CLI already saved past 30,000. Each re-run costs a turn at full context; even where it also brings the whole output back, the saving lasts until re-runs pass 67%. A `git diff` past the cap is read back from its file before committing, as the standing rule to show the diff asks.
+A `git diff` past the cap is read back from its file before committing, as the standing rule to show the diff asks.
 
-**A failing command past the cap keeps only its first 10,000 characters, with no notice and no file** — where the CLI default kept the first and last 5,000 around a `[… characters truncated]` marker. The verdict of a failing `git commit` hook or test run prints last, so it is the part lost: 23 of the 157 failing results past 10,000 in the measured week had their tail used. **On a failed command whose output reaches ~10,000 characters, re-run it with `2>&1 | tail -n 60`, or redirect it to a file and read its end.**
+**A failing command past the cap keeps only its first 10,000 characters, with no notice and no file**; the verdict of a failing `git commit` hook or test run prints last, so it is the part lost. **On a failed command whose output reaches ~10,000 characters, re-run it with `2>&1 | tail -n 60`, or redirect it to a file and read its end.**
 
 **Capping the `Read` tool stays declined**: it would reclaim 13.1%, but a capped `Read` returns a `PARTIAL view` notice rather than an error, so a session reading `docs/doc-map.md` could act on a fragment without knowing it did (mantahostels#1553). Reopening that needs new evidence, not a re-reading of the same figures.
 
