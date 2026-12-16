@@ -17,9 +17,14 @@ export function withDesignPlugin(settings?: string): string {
 	});
 }
 
-function readLabels(n: number): string[] {
+function readLabels(n: number, cwd?: string): string[] {
 	const view = asObject(
-		JSON.parse(gh(["issue", "view", String(n), "--json", "labels"])),
+		JSON.parse(
+			gh(
+				["issue", "view", String(n), "--json", "labels"],
+				cwd === undefined ? {} : { cwd },
+			),
+		),
 	);
 	const labels = Array.isArray(view?.labels) ? view.labels : [];
 	return labels
@@ -27,14 +32,19 @@ function readLabels(n: number): string[] {
 		.filter((x): x is string => typeof x === "string");
 }
 
-function readDesignPass(prompt: string): {
+export interface DesignPass {
 	design: boolean;
 	unread: { n: number; why: string }[];
-} {
+}
+
+export function readIssuesDesignPass(
+	issues: number[],
+	cwd?: string,
+): DesignPass {
 	const unread: { n: number; why: string }[] = [];
-	for (const n of commandIssues(prompt)) {
+	for (const n of issues) {
 		try {
-			if (readLabels(n).includes(DESIGN_PASS_LABEL))
+			if (readLabels(n, cwd).includes(DESIGN_PASS_LABEL))
 				return { design: true, unread };
 		} catch (e) {
 			unread.push({ n, why: parseErrLine(e) || String(e) });
@@ -42,6 +52,9 @@ function readDesignPass(prompt: string): {
 	}
 	return { design: false, unread };
 }
+
+export const buildUnreadNote = ({ n, why }: { n: number; why: string }) =>
+	`#${n}'s labels could not be read (${why}), so a ${DESIGN_PASS_LABEL} label on it would not start impeccable.`;
 
 const USAGE =
 	"usage: node design-pass.mts plugin | settings <prompt>\n" +
@@ -60,12 +73,10 @@ function main(argv: string[]): number {
 		writeFd(1, `${DESIGN_PLUGIN}\n`);
 		return 0;
 	}
-	const { design, unread } = readDesignPass(parsed.positionals[0] ?? "");
-	for (const { n, why } of unread)
-		writeFd(
-			2,
-			`note: #${n}'s labels could not be read (${why}), so a ${DESIGN_PASS_LABEL} label on it would not start impeccable.\n`,
-		);
+	const { design, unread } = readIssuesDesignPass(
+		commandIssues(parsed.positionals[0] ?? ""),
+	);
+	for (const u of unread) writeFd(2, `note: ${buildUnreadNote(u)}\n`);
 	if (design) writeFd(1, `${withDesignPlugin()}\n`);
 	return 0;
 }

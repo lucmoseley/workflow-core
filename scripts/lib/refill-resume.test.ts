@@ -733,3 +733,73 @@ describe("a resume hands back the task notifications its stop lost (#7441)", () 
 		);
 	});
 });
+
+describe("a design-pass session's resume keeps impeccable on (#8191)", () => {
+	const Impeccable = '{"enabledPlugins":{"impeccable@impeccable":true}}';
+	const argvs = (calls: unknown[][]) => calls.map(([argv]) => argv);
+
+	it("passes impeccable's settings to the --bg resume, which drops the first launch's", () => {
+		const { steps, callsTo } = fakeIo({ designPass: "on" });
+		steps.resumeStopped(LAUNCH, PROMPT, IDS);
+		expect(callsTo("designPass")).toEqual([[ROOT, [7]]]);
+		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
+			"--bg",
+			"--resume",
+			SESSION,
+			"--settings",
+			Impeccable,
+			PROMPT,
+		]);
+	});
+
+	it("adds impeccable to the saved --settings rather than passing a second", () => {
+		const { steps, callsTo } = fakeIo({
+			designPass: "on",
+			hasJobRecord: "present",
+			runClaude: ["removed", "ownId"],
+			readJobRecord: "working",
+		});
+		steps.resumeOwnId(LAUNCH, PROMPT, {
+			...IDS,
+			flags: ["--settings", '{"env":{"A":"1"}}', "--model", "opus"],
+		});
+		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
+			"--bg",
+			"--resume",
+			SESSION,
+			"--settings",
+			'{"env":{"A":"1"},"enabledPlugins":{"impeccable@impeccable":true}}',
+			"--model",
+			"opus",
+			PROMPT,
+		]);
+	});
+
+	it("resumes an overflow design-pass session headless with impeccable on", () => {
+		const { steps, callsTo } = fakeIo({
+			designPass: "on",
+			overflowLookup: "launched",
+		});
+		steps.resumeStopped({ ...LAUNCH, keyVar: KEY_VAR }, PROMPT, IDS);
+		expect(callsTo("launchHeadless")).toEqual([
+			[
+				{
+					keyVar: KEY_VAR,
+					cwd: ROOT,
+					prompt: PROMPT,
+					resume: SESSION,
+					design: true,
+				},
+			],
+		]);
+	});
+
+	it("resumes without impeccable where the labels will not read, logging which", () => {
+		const { steps, callsTo, lines } = fakeIo({ designPass: "unread" });
+		steps.resumeStopped(LAUNCH, PROMPT, IDS);
+		expect(argvs(callsTo("runClaude")).at(-1)).not.toContain("--settings");
+		expect(lines.join("\n")).toContain(
+			`${SESSION}: #7's labels could not be read (To get started with GitHub CLI, please run:  gh auth login), so a design-pass label on it would not start impeccable.`,
+		);
+	});
+});

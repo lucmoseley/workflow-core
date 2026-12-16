@@ -12,6 +12,7 @@ const { buildCarriedNote } = require("./carry-job-files.js");
 const { buildLostNote } = require("./lost-notifications.mts");
 const { stringsOrNull } = require("./json-shape.mts");
 const { parseModelFlag, relaunchFlags } = require("./model-table.js");
+const { buildUnreadNote, withDesignPlugin } = require("./design-pass.mts");
 
 /** @typedef {import("./refill-blocks.js").Resumed} Resumed */
 /** @typedef {import("./refill-blocks.js").Adopted} Adopted */
@@ -59,6 +60,8 @@ const { parseModelFlag, relaunchFlags } = require("./model-table.js");
  *     => ChildRun,
  *   movePassMarkers: typeof import("./move-pass-markers.js").movePassMarkers,
  *   moveParkedBy: typeof import("./parked.js").moveParkedBy,
+ *   designPass: (root: string, issues: number[]) =>
+ *     import("./design-pass.mts").DesignPass,
  * }} ResumeIo
  */
 
@@ -416,17 +419,21 @@ function resumeSteps(io) {
 				cwd,
 				move,
 				name,
+				design: readDesignPass(l, sessionId),
 			});
 		const env = buildSeatEnv(io.env(), l.seat);
 		const refusal = io.authRefusal({ env, cwd });
 		if (refusal) return { failed: refusal };
 		const nameArgs = name === undefined ? [] : ["-n", name];
+		const saved = launchFlags(flags, l.seat, sessionId);
 		const r = io.runClaude(
 			[
 				"--bg",
 				"--resume",
 				sessionId,
-				...launchFlags(flags, l.seat, sessionId),
+				...(readDesignPass(l, sessionId)
+					? withDesignFlags(saved, sessionId)
+					: saved),
 				...nameArgs,
 				told,
 			],
@@ -436,6 +443,48 @@ function resumeSteps(io) {
 			},
 		);
 		return settleStarted(l, r, { sessionId, cwd }, move);
+	}
+
+	/**
+	 * `claude --bg --resume` drops the first launch's `--settings` (#8191).
+	 * @param {Resumable} l
+	 * @param {string} sessionId
+	 * @returns {boolean}
+	 */
+	function readDesignPass(l, sessionId) {
+		const { design, unread } = io.designPass(l.root, l.issues);
+		for (const u of unread) log(`${sessionId}: ${buildUnreadNote(u)}`);
+		return design;
+	}
+
+	/**
+	 * @param {string[]} flags
+	 * @param {string} sessionId
+	 * @returns {string[]}
+	 */
+	function withDesignFlags(flags, sessionId) {
+		const at = flags.findIndex(
+			(f) => f === "--settings" || f.startsWith("--settings="),
+		);
+		if (at === -1) return [...flags, "--settings", withDesignPlugin()];
+		const inline = flags[at] !== "--settings";
+		const value = inline
+			? (flags[at] ?? "").slice("--settings=".length)
+			: flags[at + 1];
+		try {
+			const merged = withDesignPlugin(value);
+			return [
+				...flags.slice(0, at),
+				"--settings",
+				merged,
+				...flags.slice(at + (inline ? 1 : 2)),
+			];
+		} catch (e) {
+			log(
+				`${sessionId} resumes without impeccable: its saved --settings is no JSON to add it to (${buildErrorText(e)})`,
+			);
+			return flags;
+		}
 	}
 
 	/**
@@ -534,16 +583,17 @@ function resumeSteps(io) {
 	 * @param {Resumable & {keyVar: string}} l
 	 * @param {string} prompt
 	 * @param {{sessionId: string, cwd: string, move?: MoveTarget,
-	 *   name?: string}} run
+	 *   name?: string, design: boolean}} run
 	 * @returns {Resumed}
 	 */
-	function resumeHeadless(l, prompt, { sessionId, cwd, move, name }) {
+	function resumeHeadless(l, prompt, { sessionId, cwd, move, name, design }) {
 		const r = io.launchHeadless({
 			keyVar: l.keyVar,
 			cwd,
 			prompt,
 			resume: sessionId,
 			...(name === undefined ? {} : { name }),
+			...(design ? { design } : {}),
 			...(move?.allowanceUsd === undefined
 				? {}
 				: { budgetUsd: move.allowanceUsd }),
