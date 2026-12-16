@@ -325,6 +325,7 @@ function settingsKeys({ marketplace, source, plugin, outputStyle }, existing) {
 			deny: [...new Set([...(permissions.deny ?? []), ...SECRET_DENIES])],
 		},
 		env: { ...env, CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP: "1" },
+		// ruled, lucmoseley/health-and-fitness#1249 Q1
 		autoCompactWindow: existing.autoCompactWindow ?? 250_000,
 		autoMemoryEnabled: existing.autoMemoryEnabled ?? false,
 		worktree: {
