@@ -143,8 +143,8 @@ function readTreeFacts(root, files) {
 		);
 	return {
 		entryPoints: Object.fromEntries([
-			...entriesOf(pluginSurface).filter(([k]) => copies.has(k)),
 			...entriesOf(surface),
+			...entriesOf(pluginSurface).filter(([k]) => copies.has(k)),
 		]),
 		commands: new Set(Object.keys(asObject(surface.commands) ?? {})),
 		copies,
