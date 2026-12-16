@@ -98,8 +98,6 @@ function buildTicket(root, reviewIssue, request, listed) {
 }
 
 /**
- * A decision recorded before decisions carried ids has its id on its
- * register entry, found by the comment it cites.
  * @param {string} root
  * @param {{comment: string}} entry
  */
