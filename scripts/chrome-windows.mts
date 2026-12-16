@@ -9,7 +9,7 @@ import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = [
 	`Usage: node ${scriptPath("chrome-windows.mts")} close [--session <uuid>]`,
-	"Closes each Chrome window the session opened, by WM_CLOSE, and waits for Chrome to quit where the session started it. --session defaults to this session.",
+	"Closes each Chrome window the session opened and waits for Chrome to quit where the session started it. --session defaults to this session.",
 ].join("\n");
 
 function main() {
