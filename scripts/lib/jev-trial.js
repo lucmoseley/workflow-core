@@ -17,8 +17,8 @@ const OUTAGE_START_MS = Date.parse(OUTAGE_START);
 /** @type {{from: string, to: string, why: string}[]} */
 const OUTAGE_VOIDS = [
 	{
-		from: "2026-09-27T04:00:00.000Z",
-		to: "2026-09-28T10:07:00.000Z",
+		from: "2026-09-27T04:00:00.000Z", // ruling:R7738-2031
+		to: "2026-09-28T10:07:00.000Z", // ruling:R7738-2031
 		why: "the billing wall: a missing payment, not a vendor outage (#670)",
 	},
 	{

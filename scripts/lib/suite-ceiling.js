@@ -11,7 +11,7 @@ const { envNumber } = require("./env-number.mts");
 // guess: bg-run's backstop at +60 s lands inside the 15-minute ruling, #2667
 const CEILING_MS = 840_000;
 // guess, #2729
-const TARGET_MS = 180_000;
+const TARGET_MS = 180_000; // ruling:R7738-699 ruling:R7738-702 ruling:R7738-814
 // guess: Bazel's 60 s short-test timeout, #4283
 const FILE_LIMIT_MS = 60_000;
 // guess, #1797

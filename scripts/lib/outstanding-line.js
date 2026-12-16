@@ -187,7 +187,7 @@ function parseOutstandingTail(tail, tracker) {
 	if (/^none\.?$/i.test(text)) return { none: true, items: [], refusals: [] };
 	if (/^none\b/i.test(text))
 		return refusedParse(
-			"`none` stands alone: a reason, a sha or a residual goes on another line, and owed work is an item",
+			"`none` stands alone: a reason, a sha or a residual goes on another line, and owed work is an item", // ruling:R7738-247
 			text,
 		);
 	if (!text) return refusedParse("the line is empty");

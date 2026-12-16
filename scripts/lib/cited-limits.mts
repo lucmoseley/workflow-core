@@ -112,8 +112,7 @@ function ruledOf(entry: Entry): Ruled {
 	};
 }
 
-const isUnsourced = (e: Entry) =>
-	e.kind === "delegated" || e.wordsKind === "accepted-option";
+const isUnsourced = (e: Entry) => e.wordsKind === "accepted-option";
 
 const idList = (es: Entry[]) => es.map((e) => e.id).join(", ");
 
@@ -121,8 +120,7 @@ function ruledAt(ruled: Ruled[], citation: IssueCitation): Entry[] {
 	const onIssue = ruled.filter(
 		(r) =>
 			r.issue === citation.issue &&
-			(citation.repo === null || r.repo === citation.repo) &&
-			r.entry.status === "in-force",
+			(citation.repo === null || r.repo === citation.repo),
 	);
 	const anyAsked = onIssue.some((r) => r.questions.size > 0);
 	const at =
@@ -177,7 +175,7 @@ export function citedLimitRefusal(
 		issueFindings(issues, ruled, cited, findings);
 	}
 	if (findings.size === 0) return null;
-	return `a ruling cited as Luc's limit or as settled, by its rulings-register id or by the issue it was ruled on, though it records an agent's decision or a recommendation he accepted (delegated, or wordsKind accepted-option), which is no source (R7738-584):
+	return `a ruling cited as Luc's limit or as settled, by its rulings-register id or by the issue it was ruled on, though it records an option he accepted (wordsKind accepted-option), which is no source (R7738-584):
 ${[...findings.values()].join("\n")}
 In each sentence citing one, either name what it rests on — \`traced to <a published source, or Luc's own words and where he said them>\` — or say it \`is evidence\` and weigh it on its reasons. Where it is neither, drop the citation or put the value to him.`;
 }

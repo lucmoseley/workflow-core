@@ -19,12 +19,9 @@ import {
 const jsonl = (rows: readonly Row[]) =>
 	rows.map((r) => `${JSON.stringify(r)}\n`).join("");
 
-const R1 = buildEntry("R1", { class: "evidence" });
-const RETIRED_R1 = { ...R1, status: "superseded", supersededBy: "R11-1" };
+const R1 = buildEntry("R1");
 
 const buildDraft = (statement: string): Draft => ({
-	kind: "ruling",
-	class: "binding",
 	statement,
 	wordsKind: "founder-words",
 	source: "acme/widgets#10 Q1 (A)",
@@ -106,33 +103,33 @@ describe("minting ids (#7822)", () => {
 
 describe("settleRegister", () => {
 	const ours = buildEntry("R10-1");
-	const theirs = buildEntry("R11-1");
+	const overturning = buildEntry("R11-1", { supersedes: ["R1"] });
 
-	it("keeps both sides' new rows and a status flip made on one side", () => {
+	it("keeps both sides' new rows and an entry one side deleted on superseding it", () => {
 		const merged = settleRegister(
 			jsonl([R1]),
 			jsonl([R1, ours]),
-			jsonl([RETIRED_R1, theirs]),
+			jsonl([overturning]),
 		);
-		expect(merged).toBe(jsonl([RETIRED_R1, ours, theirs]));
+		expect(merged).toBe(jsonl([ours, overturning]));
 	});
 
 	it("merges two sides' changes to different fields of one row", () => {
 		const merged = settleRegister(
 			jsonl([R1]),
 			jsonl([{ ...R1, statement: "edited" }]),
-			jsonl([{ ...R1, class: "binding" }]),
+			jsonl([{ ...R1, governs: ["a.md"] }]),
 		);
 		expect(merged).toBe(
-			jsonl([{ ...R1, statement: "edited", class: "binding" }]),
+			jsonl([{ ...R1, statement: "edited", governs: ["a.md"] }]),
 		);
 	});
 
 	it.each([
 		[
-			"one row's status moved two ways",
-			jsonl([RETIRED_R1]),
-			jsonl([{ ...R1, status: "reversed", supersededBy: "R12-1" }]),
+			"one row edited on one side and deleted on the other",
+			jsonl([{ ...R1, statement: "edited" }]),
+			jsonl([overturning]),
 		],
 		[
 			"one id added with two contents",
@@ -145,18 +142,14 @@ describe("settleRegister", () => {
 	});
 
 	it("merges the watermark by source", () => {
-		const buildMark = (issues: string | null, ledger: string | null) => ({
-			watermark: { issues, ledger },
-		});
+		const buildMark = (issues: string | null) => ({ watermark: { issues } });
 		expect(
 			settleRegister(
-				jsonl([R1, buildMark(null, null)]),
-				jsonl([R1, buildMark(null, null), ours]),
-				jsonl([R1, buildMark("2026-12-01", null)]),
+				jsonl([R1, buildMark(null)]),
+				jsonl([R1, buildMark(null), ours]),
+				jsonl([R1, buildMark("2026-12-01")]),
 			),
-		).toBe(
-			jsonl([R1, buildMark(null, null), ours, buildMark("2026-12-01", null)]),
-		);
+		).toBe(jsonl([R1, buildMark(null), ours, buildMark("2026-12-01")]));
 	});
 });
 
@@ -305,18 +298,15 @@ describe("settleRulingsConflicts on a real merge", () => {
 		expect(git(["diff", "--name-only", "--diff-filter=U"]).trim()).toBe("a.md");
 	});
 
-	it("leaves the conflict, writing nothing, where one entry moved two ways", () => {
+	it("leaves the conflict, writing nothing, where one side edits an entry the other deleted", () => {
 		startRepo();
-		const flip = (branch: string, to: Row) => {
+		const rewrite = (branch: string, rows: Row[]) => {
 			git(["checkout", "-q", branch]);
-			fs.writeFileSync(
-				path.join(dir, REGISTER_REL),
-				jsonl([to, buildEntry("R9-1")]),
-			);
-			git(["commit", "-qam", "flip"]);
+			fs.writeFileSync(path.join(dir, REGISTER_REL), jsonl(rows));
+			git(["commit", "-qam", "rewrite"]);
 		};
-		flip("side", { ...R1, status: "reversed", supersededBy: "R9-1" });
-		flip("main", { ...R1, status: "superseded", supersededBy: "R9-1" });
+		rewrite("side", [buildEntry("R9-1", { supersedes: ["R1"] })]);
+		rewrite("main", [{ ...R1, statement: "edited" }]);
 		const conflicted = mergeInto("main", "side");
 		const before = fs.readFileSync(path.join(dir, REGISTER_REL), "utf8");
 		expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual(

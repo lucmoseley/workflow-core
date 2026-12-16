@@ -24,7 +24,7 @@ from machine import machine_state
 
 SESSION = "bench-2783-0000"
 # guess, #3232
-MARGIN = 1.03
+MARGIN = 1.03  # ruling:R7738-730
 FIRST, STEP, CAP = 30, 30, 90
 # guess, #4664
 REREAD = 720
@@ -224,7 +224,9 @@ def ci_of_median(ratios: list[float], rng: random.Random) -> tuple[float, float]
 
 def metric_verdict(ratios: list[float], rng: random.Random) -> dict:
     lo, hi = ci_of_median(ratios, rng)
-    verdict = "PASS" if hi <= MARGIN else "FAIL" if lo > MARGIN else "INCONCLUSIVE"
+    verdict = (
+        "PASS" if hi <= MARGIN else "FAIL" if lo > MARGIN else "INCONCLUSIVE"
+    )  # ruling:R7738-795 ruling:R7738-796
     return {
         "verdict": verdict,
         "median": round(statistics.median(ratios), 4),

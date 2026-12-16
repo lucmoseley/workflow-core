@@ -6,7 +6,7 @@ How a driven session spends an account's Claude Duet credit on workflow-core bui
 
 - **Usage credits stay Off on both accounts.** Read Settings › Usage in step 4's child before it sends anything. If usage credits read On, the child sends nothing and the run stops and tells the founder (#7869).
 - **Only workflow-core.** Duet threads attach no adopter repo (R7879-1).
-- **A thread takes only a `takes:implement` ticket whose change stays in `scripts/` code and its tests**, pushed to its own `queue/duet-<n>` ref for the lander (R7871-2). Where those files include a guard, the thread also commits the guard-registry re-anchor, under rule 6 of `docs/agents/duet-thread-brief.md` (R7903-1).
+- **A thread takes only a `takes:implement` ticket whose change stays in `scripts/` code and its tests**, pushed to its own `queue/duet-<n>` ref for the lander (R7871-2). Where those files include a guard, the thread also commits the guard-registry re-anchor, under rule 6 of `docs/agents/duet-thread-brief.md`.
 - **Threads never reach the tracker.**
 
 ## Accounts and sizing

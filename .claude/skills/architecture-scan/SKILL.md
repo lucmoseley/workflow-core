@@ -115,7 +115,7 @@ Apply the deletion test to each suspect. Each candidate gets a strength:
 
 ## 5. File one build ticket
 
-Pick the single strongest candidate: `Strong` before `Worth exploring`, then
+Pick the single strongest candidate: `Strong` before `Worth exploring`, then <!-- ruling:R7738-884 -->
 the one the run judges most worth building first, the vendored step's top
 recommendation. Where every candidate is `Speculative`, or none survived §4,
 file nothing and go to §6. The other candidates are filed nowhere.

@@ -132,7 +132,7 @@
 		"catchesPer100": null,
 		"severity": "low",
 		"rulings": [
-			"R7738-948"
+			"R8089-1"
 		],
 		"verdict": "keep",
 		"pending": null,
@@ -171,7 +171,7 @@
 	},
 	{
 		"id": "resolve-lines",
-		"name": "Resolve-comment lines and the Rulings line",
+		"name": "Resolve-comment lines",
 		"source": "#7955",
 		"scoring": "catches",
 		"seconds": 1.3,
@@ -207,5 +207,58 @@
 		"verdict": "keep",
 		"pending": 7963,
 		"review": null
+	},
+	{
+		"id": "ruling-anchors",
+		"name": "Ruling anchors: the anchor check and the governed-path commit row",
+		"source": "#8173",
+		"scoring": "catches",
+		"seconds": 1.5,
+		"catchesPer100": 5,
+		"severity": "high",
+		"rulings": [
+			"R8117-1"
+		],
+		"verdict": "keep",
+		"pending": null,
+		"review": {
+			"date": "2027-03-16",
+			"successCatches": 1
+		}
+	},
+	{
+		"id": "ruling-capture",
+		"name": "Ruling capture: the owed-record prompt hook, the origin:founder filing debt and its Stop hold, resolve-ticket's answered-round refusal, record-ruling",
+		"source": "#8173",
+		"scoring": "catches",
+		"seconds": 30,
+		"catchesPer100": 20,
+		"severity": "high",
+		"rulings": [
+			"R8133-3",
+			"R8133-4"
+		],
+		"verdict": "keep",
+		"pending": null,
+		"review": {
+			"date": "2027-03-16",
+			"successCatches": 1
+		}
+	},
+	{
+		"id": "none-reread",
+		"name": "Weekly re-read of none payments, its held-check and stale-run alarm",
+		"source": "#8173",
+		"scoring": "catches",
+		"seconds": 0,
+		"catchesPer100": null,
+		"severity": "low",
+		"rulings": [],
+		"verdict": "keep",
+		"pending": null,
+		"review": {
+			"date": "2027-03-16",
+			"successCatches": 1
+		}
 	}
 ]

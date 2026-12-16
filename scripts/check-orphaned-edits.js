@@ -247,7 +247,7 @@ function buildFileIssue(f) {
 		`- Working-copy blob: \`${o.blob}\``,
 		`- On \`${LANDED_REF}\`: ${describeLanded(o.landed)}`,
 		"",
-		"It enters every suite run that reads the main checkout, rather than a worktree at HEAD, and voids each certificate whose read closure it touches (#810). Nothing has been reverted.",
+		"It enters every suite run that reads the main checkout, rather than a worktree at HEAD, and voids each certificate whose read closure it touches (#810). Nothing has been reverted.", // ruling:R7738-187
 		"",
 		"## Decide",
 		"",

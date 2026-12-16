@@ -167,6 +167,7 @@ export interface PaidRow {
 	session: string | null;
 	at: string;
 	issue?: number;
+	check?: Cause | (string & {});
 }
 
 const isPaidRow = (v: unknown): v is PaidRow =>
@@ -175,7 +176,8 @@ const isPaidRow = (v: unknown): v is PaidRow =>
 	typeof v.why === "string" &&
 	(typeof v.session === "string" || v.session === null) &&
 	typeof v.at === "string" &&
-	(v.issue === undefined || Number.isInteger(v.issue));
+	(v.issue === undefined || Number.isInteger(v.issue)) &&
+	(v.check === undefined || typeof v.check === "string");
 
 export const parsePaidRows = (text: string): PaidRow[] =>
 	parseJsonl(text).rows.filter((r): r is Record<string, unknown> & PaidRow =>

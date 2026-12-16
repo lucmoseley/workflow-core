@@ -338,7 +338,7 @@ const clockWarning = (clock) => [
 const recovery = (stalled) => [
 	stalled
 		? "  Finish or commit what you can now, then:"
-		: "  Commit what you can, then at your next chance:",
+		: "  Commit what you can, then at your next chance:", // ruling:R7738-701
 	"    sync                      # in WSL — flushes writes `wsl --shutdown` would discard",
 	"    wsl --shutdown            # in Windows PowerShell, then reopen the terminal",
 	"  If `wsl --shutdown` itself hangs, in an elevated PowerShell:",

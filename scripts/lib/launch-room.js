@@ -1,7 +1,7 @@
 const { isImplementPrompt } = require("./unclosed-launch.js");
 
 // guess, #1920
-const UNPROVEN_LIMIT = 3;
+const UNPROVEN_LIMIT = 3; // ruling:R7738-773
 
 const UNPROVEN_HELD = `${UNPROVEN_LIMIT} launches since its checkout's last act are running`;
 const BREAKER_OPEN = "its checkout's throughput breaker is open";

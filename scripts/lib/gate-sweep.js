@@ -21,7 +21,7 @@ const JUDGE_EVERY_MS = 6 * 60 * 60 * 1000;
 // guess, lucmoseley/mantahostels#3869
 const REJUDGE_UNCHECKED_MS = 14 * 24 * 60 * 60 * 1000;
 // guess, #5696
-const REJUDGE_UNMET_MS = 14 * 24 * 60 * 60 * 1000;
+const REJUDGE_UNMET_MS = 14 * 24 * 60 * 60 * 1000; // ruling:R7738-876
 const ROOT_SWEEP_TIMEOUT_MS = GATE_SWEEP_MS;
 
 // guess, #6539

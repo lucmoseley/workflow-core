@@ -11,7 +11,7 @@ const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE = `usage: node ${scriptPath("file-memory-kill-tickets.js")} [--dry-run]`;
 const STANDALONE =
-	"a memory kill incident has no originating ticket, so one is filed per incident (#3094)";
+	"a memory kill incident has no originating ticket, so one is filed per incident (#3094)"; // ruling:R7738-712
 
 function main() {
 	const { flags } = parseOrExit(process.argv.slice(2), {

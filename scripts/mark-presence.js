@@ -41,7 +41,7 @@ function main() {
 	const { scriptPath } = require("./lib/script-path.js");
 	process.stdout.write(
 		JSON.stringify({
-			systemMessage: `away mode is on — run \`node ${scriptPath("refill-loop.js")} set --normal\``,
+			systemMessage: `away mode is on — run \`node ${scriptPath("refill-loop.js")} set --normal\``, // ruling:R7738-800
 		}),
 	);
 }

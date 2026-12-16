@@ -363,16 +363,13 @@ describe("the full descent opens a script behind an unknown command word (#7833)
 		[`"$W" bash -c 'gh z'`, ""],
 		[`cd /q && "$W" bash -c 'gh z'`, ""],
 		[`"$W" bash -c 'cd /c; gh z'`, "/c"],
-	])(
-		"opens %j's script from an unknown directory (R7738-1903)",
-		(command, cwd) => {
-			const [gh] = walkMap(command, (c) => c, {
-				...descend,
-				cwd: "/start",
-			}).filter((c) => head(c) === "gh");
-			expect(gh?.cwd).toBe(cwd);
-		},
-	);
+	])("opens %j's script from an unknown directory", (command, cwd) => {
+		const [gh] = walkMap(command, (c) => c, {
+			...descend,
+			cwd: "/start",
+		}).filter((c) => head(c) === "gh");
+		expect(gh?.cwd).toBe(cwd);
+	});
 });
 
 describe("a literalOnly descent (#7754)", () => {

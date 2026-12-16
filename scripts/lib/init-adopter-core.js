@@ -462,7 +462,7 @@ function reportCommands({ sourced, kept, out }) {
 	else if (kept) out(`commands none declared in ${CONFIG_PATH}`);
 	else
 		out(
-			"commands none — no package.json script, pytest config or node --test .js test file names one",
+			"commands none — no package.json script, pytest config or node --test .js test file names one", // ruling:R7738-179
 		);
 }
 
@@ -1075,7 +1075,7 @@ function fullCorpus(root, extras, bare) {
 	}
 	if (typeof own !== "string" || !TRACKER_SHAPE.test(own))
 		throw new Error(
-			'--corpus needs the repo\'s own tracker to lead the list, and none resolves — declare "tracker" in the config or give the repo a GitHub origin remote',
+			'--corpus needs the repo\'s own tracker to lead the list, and none resolves — declare "tracker" in the config or give the repo a GitHub origin remote', // ruling:R7738-178
 		);
 	return [...new Set([own, UPSTREAM_TRACKER, ...named])];
 }

@@ -103,7 +103,7 @@ function bandFor(tokens, turns, firstBlock, closing) {
 			reason: [
 				`Standing context is ${n(tokens)} tokens — past the ${n(WIND_UP)} WIND-UP NOTICE in docs/effort-guide.md, and a floor, being one turn stale.`,
 				"",
-				`This is not a stop. Finish the unit of work in flight — one build-unit ticket, however many compactions finishing it takes short of the ${COMPACTION_BACKSTOP}th, where the compaction hook's hand-off governs, or one bundle member — even if a compaction fires while you do, and start no new one. A review's fix-here findings are part of that unit: ticketing one does not finish it (#4492). Commit. A unit with an unticked criterion is not finished, and no ticket comment or body note moves its boundary (#4495): the only exits before its close are ${EXITS}. Only once the unit is finished, comment its state on a still-open parent of it — spec, map or bundle — and leave that parent open. The next unit goes to a fresh session.`,
+				`This is not a stop. Finish the unit of work in flight — one build-unit ticket, however many compactions finishing it takes short of the ${COMPACTION_BACKSTOP}th, where the compaction hook's hand-off governs, or one bundle member — even if a compaction fires while you do, and start no new one. A review's fix-here findings are part of that unit: ticketing one does not finish it (#4492). Commit. A unit with an unticked criterion is not finished, and no ticket comment or body note moves its boundary (#4495): the only exits before its close are ${EXITS}. Only once the unit is finished, comment its state on a still-open parent of it — spec, map or bundle — and leave that parent open. The next unit goes to a fresh session.`, // ruling:R7738-402
 				"",
 				closing,
 				"",
@@ -120,7 +120,7 @@ function bandFor(tokens, turns, firstBlock, closing) {
 				"",
 				`Standing context now reads ${n(tokens)} tokens. Spend is turns x standing context, so a long session costs even where that reading is low — after a compaction included.`,
 				"",
-				`This is a notice, not a limit and not a stop. Finish the ticket in hand — the build unit, however many compactions it takes short of the ${COMPACTION_BACKSTOP}th, where the compaction hook's hand-off governs, every step it still needs, its close included — even if a compaction fires while you do, then end. What it rules out is STARTING a different ticket or bundle member. Never leave the ticket in hand's remaining steps to a fresh session on the strength of this notice: a fresh session re-reads everything this one already holds, and saves nothing.`,
+				`This is a notice, not a limit and not a stop. Finish the ticket in hand — the build unit, however many compactions it takes short of the ${COMPACTION_BACKSTOP}th, where the compaction hook's hand-off governs, every step it still needs, its close included — even if a compaction fires while you do, then end. What it rules out is STARTING a different ticket or bundle member. Never leave the ticket in hand's remaining steps to a fresh session on the strength of this notice: a fresh session re-reads everything this one already holds, and saves nothing.`, // ruling:R7738-321 ruling:R7738-399
 				"",
 				closing,
 				"",

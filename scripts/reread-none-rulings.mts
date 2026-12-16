@@ -15,7 +15,7 @@ import { machineMarkerPath } from "./lib/machine-marker.js";
 import { stampRun } from "./lib/none-reread-stamp.mts";
 import { readAdopterCheckouts } from "./lib/refill-repos.js";
 import { ensureOriginLabel, readTracker } from "./lib/repo-tracker.js";
-import { bindingInForce, parseRegister } from "./lib/rulings.mts";
+import { parseRegister } from "./lib/rulings.mts";
 import { parsePaidRows } from "./lib/rulings-owed.mts";
 import { KEYS_REL, PAID_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 import {
@@ -150,7 +150,7 @@ function rereadRepo(
 		);
 	const { tracker } = readTracker(root);
 	const rows = rereadPaid(
-		{ name, tracker, binding: bindingInForce(reg) },
+		{ name, tracker, binding: reg.entries },
 		parsePaidRows(read.paid),
 		history,
 		buildPorts(tracker, labelled),

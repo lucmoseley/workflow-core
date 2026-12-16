@@ -65,7 +65,7 @@ Trace the dependency path — `npm ls <package> --all` — before reading a CVSS
 
 ## Code scanning: CodeQL and SonarQube Cloud
 
-Both analyse the public `lucmoseley/workflow-core` on every push to `main`, non-gating, and both are kept because each found a real defect no CI check looks for (#2188).
+Both analyse the public `lucmoseley/workflow-core` on every push to `main`, non-gating, and both are kept because each found a real defect no CI check looks for (#2188). <!-- ruling:R7738-667 -->
 
 - **SonarQube Cloud** reads without auth: `curl -s "https://sonarcloud.io/api/issues/search?componentKeys=lucmoseley_workflow-core&rules=<rule>&ps=100"`, its rule counts with `&ps=1&facets=rules`.
 - **CodeQL** alerts answer `403` to the PAT. Read them at `https://github.com/lucmoseley/workflow-core/security/code-scanning` through a Chrome child (`browser-ladder` skill).

@@ -31,7 +31,7 @@ docs, read 16 Oct 2026).
 CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1 claude -p "<the blind brief>"
 ```
 
-The child starts with no branch, status or commit lines, and so does every
+The child starts with no branch, status or commit lines, and so does every <!-- ruling:R7738-595 -->
 subagent it dispatches. The variable reaches the child's hooks too, so
 the `guard-blind-dispatch` core stands down there. `--settings
 '{"includeGitInstructions":false}'` hides the snapshot as well, but no hook can

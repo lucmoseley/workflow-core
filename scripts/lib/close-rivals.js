@@ -37,9 +37,9 @@ const { REF_FORMS, scanIssueRefs } = require("./issue-ref.mts");
 /** @typedef {import("./round-marker").QuestionBlock} QuestionBlock */
 
 // guess, #472
-const CLOSE_GAP = 25;
+const CLOSE_GAP = 25; // ruling:R7738-147
 // guess, #2519
-const LOW_TOP = 65;
+const LOW_TOP = 65; // ruling:R7738-685 ruling:R7738-811
 
 /**
  * @typedef {import("./close-check-log").Band} Band
@@ -391,7 +391,7 @@ function buildCaughtLine(number, { trigger, top, pair }) {
 	const rivals = `(${pair.runnerUp.letter}) beat (${pair.top.letter})`;
 	return (
 		`Q${number}: ${buildBandText(pair.top)} against ${buildBandText(pair.runnerUp)} — ` +
-		`${tests.join(" and ")}, so the recommendation could flip` +
+		`${tests.join(" and ")}, so the recommendation could flip` + // ruling:R7738-145
 		(trigger === "both"
 			? `, and ${NONE_LIKELY}. What fact would make ${rivals}, or make one option likely right?`
 			: `. What fact would make ${rivals}?`) +
@@ -409,7 +409,7 @@ function buildCloseRivalsReason(flagged, houseDecision, isLastRefusal) {
 	const misshapen = isMisshapen(flagged);
 	const resentMisshapen = flagged.some((flag) => flag.shapeOnly);
 	return (
-		"This turn puts a choice to the founder whose top two rivals sit close, " +
+		"This turn puts a choice to the founder whose top two rivals sit close, " + // ruling:R7738-676
 		`or whose top option is priced ${LOW_TOP} or less, ` +
 		`or re-prices one this check refused${resentMisshapen ? ", or re-sends one still misshapen" : ""}:\n\n` +
 		flagged.map((flag) => flag.line).join("\n") +
@@ -422,18 +422,18 @@ function buildCloseRivalsReason(flagged, houseDecision, isLastRefusal) {
 		"no option is likely right (#2228, #2519).\n\n" +
 		"A close pair means the founder is being asked to settle something you " +
 		'may be able to settle yourself — he would otherwise reply "are there ' +
-		'further checks or research you can do". Name the fact that decides it, ' +
+		'further checks or research you can do". Name the fact that decides it, ' + // ruling:R7738-339
 		"then look: a local read, `git`, a `gh` read, a throwaway script — " +
 		"anything reachable without the founder and without a paid source. " +
 		"Re-price from what it " +
 		"showed, and say what you ran and what it showed on a `Checked:` line. " +
 		"A past ruling, or what the code or a tool does today, separates only " +
-		"rivals that are otherwise equal, so a search of precedent is no " +
+		"rivals that are otherwise equal, so a search of precedent is no " + // ruling:R7738-491
 		"`Checked:` line on its own (#1457). Where precedent and merit conflict, " +
 		"look deeper before changing path: the precedent's reason and whether it " +
 		"still holds, and the gain, per use times how often and widely it " +
 		"repeats, against the cost of undoing the old way. Merit wins once that " +
-		"look is done: only a gain small in total keeps the old way. Where the deciding " +
+		"look is done: only a gain small in total keeps the old way. Where the deciding " + // ruling:R7738-531
 		"fact is still out of reach, say which fact and why no cheap check " +
 		"reaches it on an `Unmeasured:` line.\n\n" +
 		"Every question a test catches is sent back once, whatever its `Checked:` or " +

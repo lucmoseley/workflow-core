@@ -182,7 +182,7 @@ const REPO_CHECKS = [
 		id: "criteria",
 		script: "check-ticket-criteria.js",
 		kind: "check",
-		settled: ["WAIVED", "NO-CRITERIA"],
+		settled: ["WAIVED", "NO-CRITERIA"], // ruling:R7738-591
 		gate: TRACKER,
 	},
 	{

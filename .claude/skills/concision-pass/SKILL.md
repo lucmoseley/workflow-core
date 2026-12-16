@@ -114,7 +114,7 @@ or from the main session.
   Four dispositions, and no fifth: **refuse** it where tenure holds, quoting the
   evidence; **cut** it here, compressing or relocating as below, once the steps
   below clear tenure, naming it in the pass's commit message (#4284); **drop** it
-  where its cut is under 25 words and leaves no reader wrong, naming it in the
+  where its cut is under 25 words and leaves no reader wrong, naming it in the <!-- ruling:R7738-731 ruling:R7738-732 -->
   commit message (§3 surfaces it again on the next pass over that file, #3234);
   **file** it only where `docs/doc-map.md` §A bars the edit, another session
   claims the file, a lookup stays `UNRESOLVED`, or a reader acting on the text
@@ -287,7 +287,7 @@ different because this line is here? No → delete the whole sentence, words and
 all.
 
 For agent-facing text (a skill, `CLAUDE.md`, `AGENTS.md`, a doc an agent
-reaches by pointer) the test is model-relative: does it change behaviour versus
+reaches by pointer) the test is model-relative: does it change behaviour versus <!-- ruling:R7738-213 -->
 the model's default? `writing-for-agents` §Pruning holds it, under no-ops.
 Founder-facing prose keeps the reader test above.
 

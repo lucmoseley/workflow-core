@@ -29,7 +29,7 @@ const USAGE = `usage: node ${scriptPath("report-suite-queue-wait.js")} [--dry-ru
 
 const TITLE = "Suite queue wait is over its daily limit";
 const LABEL = takesLabel("wayfinder");
-const LIMIT_H = 2;
+const LIMIT_H = 2; // ruling:R7738-387
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 // guess, #1157
@@ -256,7 +256,7 @@ function reading({ logged, unqueued }, nowMs, { unparsed, zeroed }, core) {
 	const seeds = seedTable([...exits, ...unqueued], from, nowMs);
 
 	const body = [
-		`**${hours(wallS)} h** of suite queue wait in the 24 h to ${minute(nowMs)}, over ${all.runs} queued run(s): each launching session's wall-clock wait, its overlapping waits counted once, summed across sessions. Summed per run, the wait is ${hours(all.waitS)} h. The limit is ${LIMIT_H} h, fixed in hours: it changes only by ${host.ruling} (#1157 Q5, Q6).`,
+		`**${hours(wallS)} h** of suite queue wait in the 24 h to ${minute(nowMs)}, over ${all.runs} queued run(s): each launching session's wall-clock wait, its overlapping waits counted once, summed across sessions. Summed per run, the wait is ${hours(all.waitS)} h. The limit is ${LIMIT_H} h, fixed in hours: it changes only by ${host.ruling} (#1157 Q5, Q6).`, // ruling:R7738-388
 		"",
 		`${joined.waits} more wait(s) joined a queued same-key \`tsc\` run rather than queue their own, ${hours(joined.waitS)} h of that wait (#5639).`,
 		"",

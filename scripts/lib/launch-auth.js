@@ -21,7 +21,7 @@ const { writeFd } = require("./write-fd.js");
 const STATUS_TIMEOUT_MS = 30_000;
 
 const RULE =
-	"a workflow-core model launch bills the subscription seat, never per token (#2236)";
+	"a workflow-core model launch bills the subscription seat, never per token (#2236)"; // ruling:R7738-669
 
 const NOT_LOGGED_IN = "the seat is not logged in";
 

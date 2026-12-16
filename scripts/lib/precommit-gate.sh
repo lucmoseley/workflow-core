@@ -181,7 +181,7 @@ gate_check_deleted() {
 # #5405
 drops_module() {
   node "${WFC_PLUGIN_ROOT:-.}/scripts/lib/module-retirement.js" "$1" || return 1
-  echo "pre-commit: this commit drops the $1 module from .claude/workflow-core.json — the $2 check stands down." >&2
+  echo "pre-commit: this commit drops the $1 module from .claude/workflow-core.json — the $2 check stands down." >&2 # ruling:R7738-845
 }
 
 # staged_gate <label> <mode> <exit> <paths> <command> <advice>

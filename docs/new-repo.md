@@ -1,6 +1,6 @@
 # Starting a new repo
 
-`/new-repo` takes an idea to a new private repo on the workflow core, ready for its first session. You type it in a workflow-core session you are watching.
+`/new-repo` takes an idea to a new private repo on the workflow core, ready for its first session. You type it in a workflow-core session you are watching. <!-- ruling:R7738-177 -->
 
 ## What it does
 

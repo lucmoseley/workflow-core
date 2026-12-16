@@ -439,7 +439,7 @@ function modelRefusal(model, afterPatterns, override) {
 		...(afterPatterns ? [] : [basisRule()]),
 		...(override?.reason === ""
 			? [
-					"The `**Gate judge override:**` line gives no reason, so it clears nothing.",
+					"The `**Gate judge override:**` line gives no reason, so it clears nothing.", // ruling:R7738-803
 				]
 			: []),
 	].join("\n");

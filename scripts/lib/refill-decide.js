@@ -44,7 +44,7 @@ const RESUMES_TAKE_SLOTS = "resumes take every free slot";
 const UNPROVEN_CAP = `${UNPROVEN_LIMIT} launches since the last act are running`;
 const CHECKOUTS_HELD = "every launchable checkout is held";
 const UNTRUSTED_HELD = "every launchable repo is untrusted on its seat";
-const OVERFLOW_SPENT = "every plan seat is weekly-full";
+const OVERFLOW_SPENT = "every plan seat is weekly-full"; // ruling:R7738-691
 const PLAN_RESETS = "a plan resets";
 const PAUSED = "paused by";
 const LAUNCH_HELD = "launches held by";
@@ -361,7 +361,7 @@ function pickSeat({ seats, overflow = [], typedSeat = null }) {
 	if (plan.seat !== null)
 		return {
 			...plan,
-			reason: plan.seat === typedSeat ? "last typed on" : "soonest reset",
+			reason: plan.seat === typedSeat ? "last typed on" : "soonest reset", // ruling:R7738-647
 		};
 	if (overflow.length === 0) return plan;
 	if (!plan.allCut) {

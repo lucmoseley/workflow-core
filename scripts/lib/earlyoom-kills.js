@@ -19,7 +19,7 @@ const { requiredGroup } = require("./regex-group.mts");
 const { docCitation } = require("./script-path.js");
 
 // guess, #3082
-const INCIDENT_GAP_MS = 30 * 60 * 1000;
+const INCIDENT_GAP_MS = 30 * 60 * 1000; // ruling:R7738-713
 
 // #7568
 const UNIT_MATCH = "_SYSTEMD_UNIT=earlyoom.service";

@@ -1596,7 +1596,7 @@ function sayCeilingPassed(ctx, rev, { unreplayed, unclassified, passed }) {
 function sayReplayed(ctx, rev, anchored, { replayed, digests }) {
 	if (replayed.length === 0) return;
 	ctx.say(
-		"This commit changed a census row's guard, but its payloads print as they did at its anchor commit, so the lander re-anchors it on landing (#7775):",
+		"This commit changed a census row's guard, but its payloads print as they did at its anchor commit, so the lander re-anchors it on landing (#7775):", // ruling:R7738-917
 	);
 	for (const rel of replayed)
 		ctx.say(
