@@ -421,6 +421,36 @@ describe("identity carried by the wrapper that commits", () => {
 		);
 		expectBare("dir");
 	});
+
+	it("does not let a function declaration's body run on into the identity-carrying definition after it", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"function git(cwd: string, ...a: string[]) {\n\treturn execFileSync('git', a, { cwd });\n}\n" +
+				"const seed = (d: string) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit'], { cwd: d });\n" +
+				'git(work, "init", "-q");\ngit(work, "commit", "-qm", "x");\n',
+		);
+		expectBare("work");
+	});
+
+	it("does not read a commit message as a call to an identity-carrying definition of that name", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"const seed = (d: string) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'status'], { cwd: d });\n" +
+				'git(work, "init", "-q");\ngit(work, "commit", "-qm", "seed");\n',
+		);
+		expectBare("work");
+	});
+
+	it("does not credit a clone with the identity of the repo it was cloned from", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"const seeded = (d: string) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'status'], { cwd: d });\n" +
+				"const origin = seeded(tmp);\n" +
+				'const work = path.join(tmp, "work", path.basename(origin));\n' +
+				'git(tmp, "clone", "-q", origin, work);\ngit(work, "commit", "-qm", "x");\n',
+		);
+		expectBare("work");
+	});
 });
 
 describe("a commit message that reads like a call site", () => {

@@ -271,7 +271,7 @@ const GATES = [
 			cost:
 				"fails the scheduled sweeps, and warns every other session's commit " +
 				"touching a scripts/ test file, refusing only one that adds a " +
-				"raw-init/raw-commit pair of its own",
+				"raw-init-or-clone/raw-commit pair of its own",
 		},
 		floor: true,
 	},
