@@ -2,19 +2,13 @@ import type { Ctx } from "./check.js";
 import { baselineOf } from "./check.js";
 import { spawnGitSync } from "./git.js";
 
-export function readChangedPaths(ctx: Ctx): {
+interface ChangedPaths {
 	paths: string[];
 	renames: Map<string, string>;
 	added: Set<string>;
-} {
-	const rev = baselineOf(ctx.value("--against", "HEAD"));
-	const head = ctx.value("--head", "");
-	const args = head
-		? ["diff", "-z", "--name-status", "-M", rev, head]
-		: ["diff", "--cached", "-z", "--name-status", "-M", rev];
-	const r = spawnGitSync(args, { encoding: "utf8" });
-	if (r.status !== 0) ctx.broken(`git ${args.join(" ")} failed: ${r.stderr}`);
-	const fields = r.stdout.split("\0").filter(Boolean);
+}
+
+function parseNameStatus(fields: string[]): ChangedPaths {
 	const paths: string[] = [];
 	const renames = new Map<string, string>();
 	const added = new Set<string>();
@@ -30,4 +24,15 @@ export function readChangedPaths(ctx: Ctx): {
 		if (status === "A") added.add(to);
 	}
 	return { paths, renames, added };
+}
+
+export function readChangedPaths(ctx: Ctx): ChangedPaths {
+	const rev = baselineOf(ctx.value("--against", "HEAD"));
+	const head = ctx.value("--head", "");
+	const args = head
+		? ["diff", "-z", "--name-status", "-M", rev, head]
+		: ["diff", "--cached", "-z", "--name-status", "-M", rev];
+	const r = spawnGitSync(args, { encoding: "utf8" });
+	if (r.status !== 0) ctx.broken(`git ${args.join(" ")} failed: ${r.stderr}`);
+	return parseNameStatus(r.stdout.split("\0").filter(Boolean));
 }

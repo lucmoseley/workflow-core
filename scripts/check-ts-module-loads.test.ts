@@ -211,8 +211,8 @@ describe("the gate, on a file that already holds loads", () => {
 });
 
 describe("the gate, on a CommonJS program the range adds", () => {
-	const PROGRAM = "scripts/lib/x.js";
-	const CJS = "module.exports = {};\n";
+	const program = "scripts/lib/x.js";
+	const cjs = "module.exports = {};\n";
 	const refusal = (rel: string) =>
 		`${rel} is a CommonJS file this range adds. A new program or library is \`.mts\` (§N1); a test kit, fake or fixture module is \`.ts\`.`;
 	const keys = async () =>
@@ -227,19 +227,19 @@ describe("the gate, on a CommonJS program the range adds", () => {
 
 	it("refuses an added .js library under scripts/, naming it under its own tag", async () => {
 		seed({});
-		track(PROGRAM, CJS);
+		track(program, cjs);
 
 		const r = await gate();
 
 		expect(r.status).toBe(1);
-		expect(r.out).toContain(refusal(PROGRAM));
-		expect(await keys()).toEqual([`ADDED-COMMONJS\t${refusal(PROGRAM)}`]);
+		expect(r.out).toContain(refusal(program));
+		expect(await keys()).toEqual([`ADDED-COMMONJS\t${refusal(program)}`]);
 	});
 
 	it("refuses an added .cjs program under a skill's scripts/", async () => {
 		const rel = ".claude/skills/s/scripts/x.cjs";
 		seed({});
-		track(rel, CJS);
+		track(rel, cjs);
 
 		const r = await gate();
 
@@ -249,21 +249,21 @@ describe("the gate, on a CommonJS program the range adds", () => {
 
 	it("passes an added .js under a fixtures/ directory", async () => {
 		seed({});
-		track("scripts/lib/fixtures/x.js", CJS);
+		track("scripts/lib/fixtures/x.js", cjs);
 
 		expect((await gate()).status).toBe(0);
 	});
 
 	it("passes a .js renamed to .mts", async () => {
-		seed({ [PROGRAM]: "const a = 1;\nconst b = 2;\nconst c = 3;\n" });
-		git("mv", PROGRAM, "scripts/lib/x.mts");
+		seed({ [program]: "const a = 1;\nconst b = 2;\nconst c = 3;\n" });
+		git("mv", program, "scripts/lib/x.mts");
 
 		expect((await gate()).status).toBe(0);
 	});
 
 	it("passes a .js moved unchanged", async () => {
-		seed({ [PROGRAM]: CJS });
-		git("mv", PROGRAM, "scripts/lib/y.js");
+		seed({ [program]: cjs });
+		git("mv", program, "scripts/lib/y.js");
 
 		expect((await gate()).status).toBe(0);
 	});
@@ -276,8 +276,8 @@ describe("the gate, on a CommonJS program the range adds", () => {
 	});
 
 	it("passes an edit to an existing .js", async () => {
-		seed({ [PROGRAM]: CJS });
-		track(PROGRAM, `${CJS}module.exports.a = 1;\n`);
+		seed({ [program]: cjs });
+		track(program, `${cjs}module.exports.a = 1;\n`);
 
 		expect((await gate()).status).toBe(0);
 	});
@@ -288,7 +288,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 				"| §N1 House (CommonJS) | off | `scripts/lib/*.js` | A stack it cannot fit | #1 |",
 			),
 		});
-		track(PROGRAM, CJS);
+		track(program, cjs);
 
 		expect((await gate()).status).toBe(0);
 	});
@@ -299,12 +299,12 @@ describe("the gate, on a CommonJS program the range adds", () => {
 				"| §N6 House (`writeFd`) | off | `scripts/lib/*.js` | A stack it cannot fit | #1 |",
 			),
 		});
-		track(PROGRAM, CJS);
+		track(program, cjs);
 
 		const r = await gate();
 
 		expect(r.status).toBe(1);
-		expect(r.out).toContain(refusal(PROGRAM));
+		expect(r.out).toContain(refusal(program));
 	});
 
 	it("judges every added program with one WARN where the local file is unreadable", async () => {
@@ -312,12 +312,12 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		fs.mkdirSync(path.join(root, "docs", "code-standards.md"), {
 			recursive: true,
 		});
-		track(PROGRAM, CJS);
+		track(program, cjs);
 
 		const r = await gate();
 
 		expect(r.status).toBe(1);
-		expect(r.out).toContain(refusal(PROGRAM));
+		expect(r.out).toContain(refusal(program));
 		expect(r.out.match(/WARN: read no §N1 switch/g)).toHaveLength(1);
 	});
 
