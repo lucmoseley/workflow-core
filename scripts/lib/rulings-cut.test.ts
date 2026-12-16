@@ -315,7 +315,7 @@ describe("the cut's validation verdict", () => {
 	});
 });
 
-describe("the judge's source round", () => {
+describe("the judge's source round (#8218)", () => {
 	const url = (issue: number, id: number) =>
 		`https://github.com/o/t/issues/${issue}#issuecomment-${id}`;
 	const roundOf = (issue: number, bodies: string[], source: string) => {
@@ -396,6 +396,24 @@ describe("the judge's source round", () => {
 		);
 		expect(text).toContain("Reply three.");
 		expect(text).not.toContain("Reply four.");
+	});
+
+	it("says so where no comment before the cited one asks the question", () => {
+		const text = roundOf(
+			156,
+			["## Resolution\n\nAccepted Q1 (A), asked in session."],
+			`t#156 Q1 (A), ${url(156, 1)}`,
+		);
+		expect(text).toMatch(/^Cited comment \(no comment before it/);
+	});
+
+	it("shows the issue body where no comment is cited and none asks the question", () => {
+		const text = roundOf(
+			9,
+			["❓ **Q1** An unrelated earlier question?"],
+			"t#9 Q5 (B)",
+		);
+		expect(text).toMatch(/^Issue body:/);
 	});
 
 	it("carries the question and its options where the cited comment answers it", () => {

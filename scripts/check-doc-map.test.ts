@@ -3846,18 +3846,20 @@ describe("the pool-tranche trigger verdict", () => {
 		expect(check().status).toBe(0);
 	});
 
-	it("is BROKEN where git will not size a pool file, never a skipped verdict", () => {
+	it("is BROKEN where git will not read a pool file, never a skipped verdict", () => {
 		base(ledger(bullet(8)));
 		writeMap(baselineRows, ledger(bullet(8)));
 		const faulty = writeFaultyGit(
-			{ words: ["cat-file", "--batch-check=%(objectsize)"] },
+			{ words: ["cat-file", "--batch"] },
 			{ exit: 128 },
 			{ under: repo },
 		);
 		const r = check({ WFC_GIT: faulty.git });
 		expect(faulty.hits()).toBeGreaterThan(0);
 		expect(r.status).toBe(2);
-		expect(r.out).toContain("git would not read");
+		expect(r.out).toContain(
+			"git cat-file failed while fetching the pool's files",
+		);
 		expect(r.out).not.toContain("trigger verdict was not checked");
 	});
 

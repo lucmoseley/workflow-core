@@ -346,7 +346,7 @@ fi
 
 tool=$(jq -r '.tool_name // empty' <<<"$input")
 case "$tool" in
-  Read | Write) touched=$(jq -r '.tool_input.file_path // empty' <<<"$input") ;;
+  Read | Write | Edit) touched=$(jq -r '.tool_input.file_path // empty' <<<"$input") ;;
   Glob) touched=$(jq -r '"\(.tool_input.path // "")/\(.tool_input.pattern // "")"' <<<"$input") ;;
   Bash) touched=$(jq -r '.tool_input.command // empty' <<<"$input") ;;
   *) exit 0 ;;
@@ -360,10 +360,12 @@ is_tree_root() {
   [[ -d "$1" ]] && [[ "$(cd "$1" && pwd -P)" = "$top" ]]
 }
 
-first_touch() {
-  latch touch-
+first_latch() {
+  latch "$1"
   [[ $? -ne 1 ]]
 }
+
+first_touch() { first_latch touch-; }
 
 if [[ "$tool" = Write ]] && [[ $touched =~ ^(.*)/docs/practice/(.+)\.md$ ]]; then
   root=${BASH_REMATCH[1]} slug=${BASH_REMATCH[2]}
@@ -377,9 +379,14 @@ $RANKING" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"d
   fi
 fi
 
-first_touch || exit 0
-jq -n --arg c "The practice craft list, $list_file. A practice note is $note_where, named for one of these crafts:
-$list
-
-$RANKING" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$c}}'
+context=""
+if first_touch; then
+  crafts=$(sed -n 's/^- \([^:]*\): .*/\1/p' <<<"$list" | paste -sd ',' - | sed 's/,/, /g')
+  context="A practice note is $note_where, named for its craft; $list_file gives each craft's scope. The crafts: $crafts."
+fi
+if [[ $tool =~ ^(Write|Edit)$ ]] && [[ $touched =~ /docs/practice/[^/]+\.md$ ]]; then
+  first_latch write- && context+="${context:+$'\n\n'}$RANKING"
+fi
+[[ -n $context ]] || exit 0
+jq -n --arg c "$context" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$c}}'
 exit 0

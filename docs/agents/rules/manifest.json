@@ -125,6 +125,10 @@
 			"source": "docs/agents/issue-tracker.md",
 			"trigger": "writing, amending or reading a spec, or lifting one filed under a `kind:brief` up to its map with `node scripts/promote-spec.js <brief>`"
 		},
+		"spec-review-pass": {
+			"source": "docs/agents/issue-tracker.md",
+			"trigger": "a `kind:spec` whose every ticket has closed: its whole-spec review, on every pass"
+		},
 		"takes-label-nuances": {
 			"source": "docs/agents/triage-labels.md",
 			"trigger": "applying, removing or reading `takes:children` or `takes:human`"

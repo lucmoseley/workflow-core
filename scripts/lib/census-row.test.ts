@@ -4,9 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	askReplays,
 	classifyTouchedRow,
-	firstFault,
+	isReplayAsked,
+	remedyOf,
 	replayVerdicts,
 } from "./census-row.mts";
 import type { GitCeiling } from "./git-ceiling.js";
@@ -77,28 +77,58 @@ describe("classifyTouchedRow (#7746)", () => {
 	});
 });
 
-describe("askReplays (#7996)", () => {
-	it("gives each row it cannot replay the reason, and keeps the rest to replay", () => {
-		const plan = askReplays({
-			"scripts/no-anchor.js": { payloads: [buildReading("a", "a")] },
-			"scripts/no-payloads.js": { anchoredAt: "abc", payloads: [] },
-			"scripts/fault.js": { anchoredAt: "abc", payloads: {} },
-			"scripts/ok.js": {
-				anchoredAt: "abc",
-				payloads: [buildReading("a", "a")],
-			},
+describe("replayVerdicts' unreplayable rows (#7996)", () => {
+	const rows = {
+		"scripts/no-anchor.js": { payloads: [buildReading("a", "a")] },
+		"scripts/no-payloads.js": { anchoredAt: "abc", payloads: [] },
+		"scripts/fault.js": { anchoredAt: "abc", payloads: {} },
+		"scripts/ok.js": { anchoredAt: "abc", payloads: [buildReading("a", "a")] },
+	};
+
+	const noTip = { sha: "0".repeat(40), rev: "HEAD" };
+
+	it("gives each row it cannot replay the reason, and leaves the rest to replay", () => {
+		const { verdicts } = replayVerdicts(dir, null, rows, {
+			ceiling: NO_CEILING,
 		});
-		expect(plan.verdicts["scripts/no-anchor.js"]).toEqual({ why: "no-anchor" });
-		expect(plan.verdicts["scripts/no-payloads.js"]).toEqual({
-			why: "no-payloads",
-		});
-		expect(plan.verdicts["scripts/fault.js"]).toMatchObject({
+		expect(verdicts["scripts/no-anchor.js"]).toEqual({ why: "no-anchor" });
+		expect(verdicts["scripts/no-payloads.js"]).toEqual({ why: "no-payloads" });
+		expect(verdicts["scripts/fault.js"]).toMatchObject({
 			why: "payload-fault",
 		});
-		expect(firstFault(plan)?.message).toMatch(
-			"scripts/fault.js's payloads is not a list",
-		);
-		expect(Object.keys(plan.present)).toEqual(["scripts/ok.js"]);
+		expect(verdicts["scripts/ok.js"]).toEqual({ why: "unreplayed" });
+	});
+
+	it("throws an unreadable payload before any replay when asked to refuse it", () => {
+		expect(() =>
+			replayVerdicts(dir, noTip, rows, {
+				ceiling: NO_CEILING,
+				refuseFault: true,
+			}),
+		).toThrow("scripts/fault.js's payloads is not a list");
+	});
+});
+
+describe("isReplayAsked (#7775)", () => {
+	it("asks a replay of a quiet row, and of a moved row whose digest is not its anchor's", () => {
+		const row = { digest: "a" };
+		expect(isReplayAsked("replay", "a", row)).toBe(true);
+		expect(isReplayAsked("moved", "b", row)).toBe(true);
+		expect(isReplayAsked("moved", "a", row)).toBe(false);
+		expect(isReplayAsked("moved", null, row)).toBe(false);
+		expect(isReplayAsked("still", "b", row)).toBe(false);
+	});
+});
+
+describe("remedyOf (#7996)", () => {
+	it("names the rows' own re-anchor command in every remedy that moves an anchor", () => {
+		for (const owed of ["re-anchor", "verdict"] as const)
+			expect(
+				remedyOf(owed, ["scripts/a.js", "scripts/b.js"], { anchors: "x.json" }),
+			).toContain("--rebaseline --only scripts/a.js,scripts/b.js");
+		expect(
+			remedyOf("payloads", ["scripts/a.js"], { anchors: "x.json" }),
+		).not.toContain("--rebaseline");
 	});
 });
 

@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildRekeyedResponse, FAKE_COPY } from "./bg-resume-fake.ts";
 import { buildBgBranch, writeClaudeStub } from "./claude-stub.ts";
+import { stubGhScript } from "./gh-stub.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import { jobDirPath, jobStatePath } from "./job-paths.js";
 import { resumeSteps } from "./refill-resume.js";
@@ -85,6 +86,10 @@ it("runs the --bg --resume in the job record's worktree, leaving its uncommitted
 	vi.stubEnv("WFC_CLAUDE_BIN", bin);
 	vi.stubEnv("WFC_SECRETS_FILE", path.join(dir, "secrets.env"));
 	vi.stubEnv("ANTHROPIC_API_KEY", undefined);
+	vi.stubEnv(
+		"WFC_GH",
+		stubGhScript(dir, `#!/bin/sh\necho '{"labels":[]}'\n`).gh,
+	);
 	const l = { root, issues: [7], seat, jobId: JOB } as unknown as JobLaunch;
 	const logged: string[] = [];
 	const steps = resumeSteps(buildResumeIo((line) => logged.push(line)));

@@ -462,7 +462,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 				{ file_path: path.join(repo, "r-at.md") },
 				{ WFC_WIDE_READ_TOOL_BYTES: undefined },
 			).warning,
-		).toContain("returns 10000 characters");
+		).toContain(", 10000 characters");
 	});
 
 	it("warns at an overridden threshold exactly", () => {
@@ -471,7 +471,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		write("r-at.md", WIDE_READ_BYTES);
 		expect(
 			runRead({ file_path: path.join(repo, "r-at.md") }).warning,
-		).toContain(`returns ${WIDE_READ_BYTES} characters`);
+		).toContain(`, ${WIDE_READ_BYTES} characters`);
 	});
 
 	it("keeps the shipped default where an override is not digits", () => {

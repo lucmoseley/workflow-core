@@ -94,7 +94,7 @@ function launch({
 	const child = spawn(
 		bin,
 		[
-			"-p",
+			"-p", // ruling:R7738-788
 			resume ? "--resume" : "--session-id",
 			sessionId,
 			"--output-format",

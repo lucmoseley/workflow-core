@@ -1,11 +1,11 @@
-The vendored skills speak in terms of five canonical triage **roles**. **This repo has no state labels** (mantahostels#235), so a role maps to an *action*, not to a label string.
+The vendored skills' five triage **roles** map to actions, as this repo has no state labels (mantahostels#235).
 
-| Role in mattpocock/skills | What to do in this repo |
+| Role | Do |
 | --- | --- |
 | `needs-triage` | Apply `takes:triage`. |
-| `needs-info` | Apply `takes:human`, and ask the question in a comment. There is no reporter distinct from the maintainer here — waiting on one collapses to work done outside Claude Code. |
-| `ready-for-agent` | **Apply no label for this role.** Pick the single `takes:` value naming the command that opens the issue — `takes:implement`, `takes:wayfinder`, `takes:to-spec` or `takes:to-tickets` — from the §`takes:` table below. |
+| `needs-info` | Apply `takes:human`; ask the question in a comment. |
+| `ready-for-agent` | No label for the role: apply the `takes:` value naming the command that opens the issue (§`takes:` table). |
 | `ready-for-human` | Apply `takes:human`. |
-| `wontfix` | Apply no label. Close with `gh issue close <n> --reason "not planned"` plus a comment saying why. The `guard-issue-close` core waives its `**Outstanding:**` requirement for exactly that reason. |
+| `wontfix` | No label: `gh issue close <n> --reason "not planned"` with a comment saying why. |
 
 **Create none of `needs-info`, `ready-for-human`, `ready-for-agent` or `wontfix`**: a vendored skill applying one fails on an unknown label.

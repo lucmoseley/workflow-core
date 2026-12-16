@@ -34,7 +34,7 @@ function buildRoutes({ env, isOnPath, node, panel, pid, viewColumns }) {
 			file: "cmd.exe",
 			args: [
 				...WT_IN_THIS_WINDOW,
-				"split-pane",
+				"split-pane", // ruling:R7738-688
 				"-V",
 				"--size",
 				String(buildSplitShare(viewColumns)),
