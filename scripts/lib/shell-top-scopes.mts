@@ -1,4 +1,4 @@
-import { parseAssignment } from "./assignment-word.js";
+import { parseAssignment } from "./assignment-word.mts";
 import { BodyWords } from "./shell-body-words.mts";
 import { WORD_START_AFTER } from "./shell-words.js";
 

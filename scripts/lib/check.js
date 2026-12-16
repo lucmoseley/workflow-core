@@ -62,7 +62,7 @@
  * `tree` where it discovers its own roots by walking, `blobs` where the spec
  * declares a pathspec — see MATERIALISERS. A spec's `listing` names the
  * pathspecs whose file list, not bytes, the checker reads; each side carries
- * that list at lib/tree-listing.js's TREE_LISTING.
+ * that list at lib/tree-listing.mts's TREE_LISTING.
  *
  * DIRECTION IS A SET DIFFERENCE, AND A MEASUREMENT NEEDS MORE. A fault carrying
  * a number — "the pool is 38,200 B against a 38,000 B cap" — is not answered by
@@ -878,7 +878,7 @@ function readSide(
 	const dir = fs.mkdtempSync(path.join(work, "tree-"));
 	materialise(rev, dir, pathspecs);
 	if (against.listing)
-		require("./tree-listing.js").writeTreeListing(
+		require("./tree-listing.mts").writeTreeListing(
 			dir,
 			listTree(rev, against.listing).map((e) => e.path),
 		);

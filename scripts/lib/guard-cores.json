@@ -573,12 +573,12 @@
 		},
 		{
 			"name": "place-new-issue",
-			"core": "issue-placement.js",
+			"core": "issue-placement.mts",
 			"tools": "Bash",
 			"if": ["Bash(gh *)"],
 			"failure": "open",
 			"tree": "host",
-			"host": "issue-placement-host.js"
+			"host": "issue-placement-host.mts"
 		},
 		{
 			"name": "claim-chrome-windows",

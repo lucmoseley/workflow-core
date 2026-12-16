@@ -81,7 +81,7 @@ const {
 	NAME_PREFIX,
 	isName,
 	parseAssignment,
-} = require("./assignment-word.js");
+} = require("./assignment-word.mts");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
 const { memoScriptParse } = require("./script-parse-memo.mts");

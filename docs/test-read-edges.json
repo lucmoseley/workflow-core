@@ -7616,7 +7616,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/check-headless-run-store.js": [
+		"scripts/check-headless-run-store.mts": [
 			"scripts/check-headless-run-store.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -20896,7 +20896,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/assignment-word.js": [
+		"scripts/lib/assignment-word.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -21642,6 +21642,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-instruction-surface-cost.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -24201,6 +24202,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-host-root.test.ts",
 			"scripts/check-husky-shim.test.ts",
 			"scripts/check-idle-efforts.test.ts",
@@ -25335,6 +25337,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -25400,6 +25403,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -25747,6 +25751,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -25894,6 +25899,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-instruction-surface-cost.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -26474,7 +26480,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/chrome-profile.js": [
+		"scripts/lib/chrome-profile.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -28455,6 +28461,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -28912,6 +28919,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-instruction-surface-cost.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -29966,6 +29974,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -33720,7 +33729,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/direct-run.js": [
+		"scripts/lib/direct-run.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -36370,6 +36379,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -36918,6 +36928,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-instruction-surface-cost.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -37018,6 +37029,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-instruction-surface-cost.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -42754,6 +42766,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -42898,6 +42911,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -43359,6 +43373,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -47012,6 +47027,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -49942,6 +49958,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-host-root.test.ts",
 			"scripts/check-husky-shim.test.ts",
 			"scripts/check-idle-efforts.test.ts",
@@ -50296,7 +50313,7 @@
 			"scripts/run-vitest.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
-		"scripts/lib/issue-batch.js": [
+		"scripts/lib/issue-batch.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -51144,7 +51161,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/issue-placement-host.js": [
+		"scripts/lib/issue-placement-host.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -51175,7 +51192,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/issue-placement.js": [
+		"scripts/lib/issue-placement.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -52136,6 +52153,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -56922,7 +56940,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/main-work-timer-harness.js": [
+		"scripts/lib/main-work-timer-harness.ts": [
 			"scripts/after-commit-run-killed.test.ts",
 			"scripts/after-commit-run-replaced.test.ts",
 			"scripts/after-commit-run-self-hosted.test.ts",
@@ -56974,7 +56992,6 @@
 			"scripts/guard-unpushed-commits.test.ts",
 			"scripts/lib/dispatch-stages.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
-			"scripts/lib/git.test.ts",
 			"scripts/lib/issue-create-label.test.ts",
 			"scripts/lib/issue-ref.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -57667,6 +57684,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -59079,6 +59097,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-host-root.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -59272,6 +59291,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-instruction-surface-cost.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -60208,6 +60228,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -62119,6 +62140,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -63625,7 +63647,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/pointer-line.js": [
+		"scripts/lib/pointer-line.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -65458,7 +65480,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/proc-children.js": [
+		"scripts/lib/proc-children.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -68783,7 +68805,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/range-hook.js": [
+		"scripts/lib/range-hook.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -74895,7 +74917,7 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/repo-tracker.js": [
+		"scripts/lib/repo-tracker.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -76278,7 +76300,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/review-artefact.js": [
+		"scripts/lib/review-artefact.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -77420,7 +77442,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/revisit-figures.js": [
+		"scripts/lib/revisit-figures.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -81292,6 +81314,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-host-root.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -81641,7 +81664,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/seat-account.js": [
+		"scripts/lib/seat-account.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -82902,6 +82925,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
@@ -89605,6 +89629,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-host-root.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -91943,7 +91968,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/tree-listing.js": [
+		"scripts/lib/tree-listing.mts": [
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -91964,6 +91989,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-instruction-surface-cost.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
@@ -94530,7 +94556,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/vitest-runner.js": [
+		"scripts/lib/vitest-runner.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry.test.ts",
 			"scripts/check-guard-registry-dispatchers.test.ts",
@@ -96115,6 +96141,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-lockfile-sync.test.ts",
@@ -96859,6 +96886,7 @@
 			"scripts/check-guard-registry-rule-text.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-headless-run-store.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-lockfile-sync.test.ts",

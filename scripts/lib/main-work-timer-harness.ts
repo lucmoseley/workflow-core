@@ -1,6 +1,8 @@
 // #6331
-const path = require("node:path");
-const { startWorkTimer } = require("./work-timer-harness.js");
+const path: typeof import("node:path") = require("node:path");
+const {
+	startWorkTimer,
+}: typeof import("./work-timer-harness.js") = require("./work-timer-harness.js");
 
 const main = require.resolve(path.resolve(process.argv[1] ?? ""));
 if (!/\.c?js$/.test(main))

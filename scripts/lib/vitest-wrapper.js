@@ -14,7 +14,7 @@ const { SNAPSHOT_RUN_TIMEOUT_MS } = require("./wait-text.js");
 const STANDING_LINE =
 	"A vitest run outside `scripts/run-vitest.js` has no stall watchdog (`rule:vitest-wrapper`).";
 
-const { HEAP_CAP } = require("./vitest-runner.js");
+const { HEAP_CAP } = require("./vitest-runner.mts");
 
 const BARE_ESCAPE_VAR = "WFC_VITEST_BARE";
 const RESEND = "Re-send as:   ";

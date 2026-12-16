@@ -11,7 +11,7 @@ const {
 	SHELL_LESS_TYPES,
 } = require("./dispatch-artefact.js");
 const { now } = require("./clock.js");
-const { isReviewArtefactPath } = require("./review-artefact.js");
+const { isReviewArtefactPath } = require("./review-artefact.mts");
 const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
 const {

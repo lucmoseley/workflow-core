@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const { runCheck } = require("./lib/check.js");
-const { vitestRunner } = require("./lib/vitest-runner.js");
+const { vitestRunner } = require("./lib/vitest-runner.mts");
 const {
 	BUDGET_ARMED_BY,
 	CEILING_MS,

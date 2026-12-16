@@ -10,7 +10,7 @@ const {
 	appendConsoleRow,
 	parseConsoleRead,
 } = require("./lib/console-credit.js");
-const { readSeatAccount } = require("./lib/seat-account.js");
+const { readSeatAccount } = require("./lib/seat-account.mts");
 const {
 	findOverflowSeat,
 	readDeclaredSeats,
