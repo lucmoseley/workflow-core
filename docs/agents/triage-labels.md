@@ -147,7 +147,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 ## `fault-signature`
 
-**This ticket owes a line in `docs/data/outcome-signatures.jsonl` on `main`** (#4861). `file-issue.js --fault-signature` and `log-late-signature.js` stamp it, with the line itself in the body's `## Fault signature` section, so the weekly outcome review lists a closed ticket whose line never landed and the retro restores it. The label plan carries it to each adopter's tracker. Provenance, not state: nothing routes on it.
+**This ticket owes a line in `docs/data/outcome-signatures.jsonl` on `main`** (#4861). `file-issue.js --fault-signature` and `log-late-signature.js` stamp it, with the line itself in the body's `## Fault signature` section, so the outcome review lists a closed ticket whose line never landed and the retro restores it. The label plan carries it to each adopter's tracker. Provenance, not state: nothing routes on it.
 
 ## `card:<card-id>`
 

@@ -62,19 +62,6 @@ const CONFIRM_CAP = 6;
 const FAULT_SHAPE =
 	/\b(?:fix(?:es|ed|ing)?|stop(?:s|ped|ping)?|prevent(?:s|ed|ing)?|fail(?:s|ed|ing|ure|ures)?|broke|broken|crash(?:es|ed|ing)?|stall(?:s|ed|ing)?|drop(?:s|ped|ping)?|leak(?:s|ed|ing)?|wrong(?:ly)?|regress(?:es|ed|ion|ions)?|bug(?:s|gy)?|hang(?:s|ing)?|stuck|misses|missed|race)\b/i;
 // guess, #4796
-const FLIP_RUNS = 4;
-// guess, #4796
-const FLIP_BACKLOG = 10;
-// guess, #4796
-const TOKEN_BUDGET = 30_000;
-// guess, #4796
-const FLIP_OVER_BUDGET_RUNS = 2;
-const DROP_BARS = [
-	"fewer than half of the closed unwind tickets landed a revert that held 14 days",
-	"any unwound change was landed again",
-	"fewer than 5 verdicts were reached",
-];
-// guess, #4796
 const START_PROBE_BYTES = 65_536;
 const GITHUB_PAGE_MAX = 100;
 
@@ -820,7 +807,10 @@ function readPrior(weekly, findings) {
 			prior.set(o.finding, o);
 			if (o.verdict === "extend") extended.add(o.finding);
 		}
-	const backlog = stringMembers(asObject(weekly.at(-1)?.outcomeStep)?.backlog);
+	const backlog = stringMembers(
+		asObject(weekly.findLast((l) => asObject(l.outcomeStep))?.outcomeStep)
+			?.backlog,
+	);
 	return { prior, extended, backlog };
 }
 
@@ -1596,37 +1586,6 @@ function lostLinesOf(owing, { signed, tracker }) {
 }
 
 /**
- * @param {Row[]} weekly
- * @param {Outcome[]} outcomes
- * @param {number} backlog
- */
-function flipCheck(weekly, outcomes, backlog) {
-	const reached = (/** @type {Row[]} */ os) =>
-		os.some((o) => o.verdict && o.verdict !== "waiting");
-	const runs =
-		weekly.filter((l) => reached(objectsIn(l.outcomes))).length +
-		(reached(outcomes) ? 1 : 0);
-	const over = weekly.filter(
-		(l) => Number(asObject(l.outcomeStep)?.tokens) > TOKEN_BUDGET,
-	).length;
-	const why = [];
-	if (runs >= FLIP_RUNS)
-		why.push(`${runs} runs reached a verdict (due at ${FLIP_RUNS})`);
-	if (backlog > FLIP_BACKLOG)
-		why.push(`carried backlog ${backlog} is over ${FLIP_BACKLOG}`);
-	if (over >= FLIP_OVER_BUDGET_RUNS)
-		why.push(`${over} runs spent over the ${TOKEN_BUDGET}-token budget`);
-	return {
-		due: why.length > 0,
-		bars: DROP_BARS,
-		why:
-			why.length > 0
-				? why.join("; ")
-				: `${runs} of ${FLIP_RUNS} verdict runs, backlog ${backlog}, ${over} over budget`,
-	};
-}
-
-/**
  * @param {ReturnType<typeof review>["report"]} r
  * @returns {string}
  */
@@ -1714,9 +1673,6 @@ function buildText(r) {
 			`  ${c.issue}`,
 			...c.lines.map((l) => `    ${JSON.stringify(l)}`),
 		]),
-		"",
-		`Flip check: ${r.flipDue.due ? "DUE" : "not due"} — ${r.flipDue.why}`,
-		`  drops to on-demand if: ${r.flipDue.bars.join("; ")}`,
 	);
 	if (r.notes.length > 0)
 		out.push("", "Notes:", ...r.notes.map((n) => `  ${n}`));
@@ -2108,7 +2064,6 @@ function review({ root, seats, nowMs, tracker, run }) {
 		settled,
 		...backstop,
 		conflicts,
-		flipDue: flipCheck(weekly, outcomes, backlog.length),
 		signatures,
 		notes: [...new Set(notes)],
 		failures: [...new Set(failures)],
