@@ -69,7 +69,7 @@ const { linkedIgnorePatterns } = require("./isolated-worktree.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { ANCHORS, LIBRARY_REANCHOR } = require("./registry-anchors-file.js");
 const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
-const { readFailsOpen } = require("./census-fails-open-issue.js");
+const { parseFailsOpen } = require("./census-fails-open-issue.mts");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { parseVerdict } = require("./lander-records.js");
 const { isCoreHost } = require("./plugin-state.js");
@@ -276,7 +276,7 @@ function readOtherTrackerRemotes(root) {
  * @param {typeof runHook} [options.runGates]
  * @param {(sha: string, gateCopy?: (rel: string) => string) => Record<string, unknown> | null} [options.readRegistry]
  * @param {() => string[]} [options.loaded]
- * @param {(found: import("./census-fails-open-issue.js").FailsOpen[], members: string[]) => string[]} [options.failsOpen]
+ * @param {(found: import("./census-fails-open-issue.mts").FailsOpen[], members: string[]) => string[]} [options.failsOpen]
  * @returns {QueueGit}
  */
 function queueGit(
@@ -892,7 +892,7 @@ function queueGit(
 		);
 		for (const line of lines.filter((l) => l.startsWith("  GUARD-")))
 			say(line.trim());
-		fileFailsOpen(at, readFailsOpen(lines), members, say);
+		fileFailsOpen(at, parseFailsOpen(lines), members, say);
 		if (
 			failed !== null ||
 			inTree(["status", "--porcelain", "--", SURFACE_ANCHORS]).trim() === ""
@@ -923,9 +923,8 @@ function queueGit(
 	}
 
 	/**
-	 * #8179
 	 * @param {string} at
-	 * @param {import("./census-fails-open-issue.js").FailsOpen[]} found
+	 * @param {import("./census-fails-open-issue.mts").FailsOpen[]} found
 	 * @param {string[]} members
 	 * @param {(line: string) => void} say
 	 */

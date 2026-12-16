@@ -34,7 +34,7 @@ type Mark = "replay" | "reworded";
 const MARK_PART = /^(replay|reworded) @[0-9a-f]+$/;
 
 // ruling:R7738-917
-export function markSource(
+function markSource(
 	source: string | undefined,
 	kind: Mark,
 	sha: string,

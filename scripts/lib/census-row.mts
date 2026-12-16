@@ -74,7 +74,7 @@ type StayWhy = "gone" | "no-payloads" | "no-anchor" | "anchor-absent";
 
 export type MovedWhy = "reworded" | "outcome-moved" | "own-moved";
 
-export const OWED: readonly MovedWhy[] = ["outcome-moved", "own-moved"];
+const OWED: readonly MovedWhy[] = ["outcome-moved", "own-moved"];
 
 export type Verdict =
 	| { why: "unchanged" }
@@ -175,9 +175,6 @@ export const isMoved = (
 
 export const isOwedWhy = (why: Why | undefined): why is MovedWhy =>
 	why !== undefined && (OWED as readonly string[]).includes(why);
-
-export const isOwed = (verdict: Verdict | undefined): boolean =>
-	isOwedWhy(verdict?.why);
 
 type OwnMoved = (rel: string) => boolean;
 

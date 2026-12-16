@@ -473,11 +473,12 @@ export function replaySettled(
 
 export interface Varying {
 	payload: string;
-	at: number;
+	where: string;
 	first: string;
 	second: string;
 }
 
+// guess, #7980: enough stdout either side of the first difference to show the varying token
 const VARYING_CONTEXT = 40;
 
 function firstDifference(a: string, b: string): number {
@@ -512,13 +513,18 @@ export function replayTwice(
 			const b = second.get(entry) ?? "";
 			if (a === b || entry.rel in varying) continue;
 			const at = firstDifference(a, b);
+			const stdoutFrom = a.indexOf("\0") + 1;
+			const where =
+				at < stdoutFrom
+					? "its exit status"
+					: `stdout byte ${Buffer.byteLength(a.slice(stdoutFrom, at))}`;
 			const clip = (text: string) =>
 				text
 					.slice(Math.max(0, at - VARYING_CONTEXT / 2), at + VARYING_CONTEXT)
 					.replace("\0", " ");
 			varying[entry.rel] = {
 				payload: entry.payload.name,
-				at,
+				where,
 				first: clip(a),
 				second: clip(b),
 			};

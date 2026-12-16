@@ -1,18 +1,17 @@
-const { queueIssueFiler } = require("./queue-issue.js");
-const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
+import { type QueueIssueDeps, queueIssueFiler } from "./queue-issue.js";
+import { SURFACE_ANCHORS } from "./surface-anchors-file.mts";
 
-const TAG = "  GUARD-FAILS-OPEN  ";
+export const FAILS_OPEN_TAG = "  GUARD-FAILS-OPEN  ";
 
-/** @typedef {{ rel: string, said: string }} FailsOpen */
+export interface FailsOpen {
+	rel: string;
+	said: string;
+}
 
-/**
- * @param {string[]} lines
- * @returns {FailsOpen[]}
- */
-function readFailsOpen(lines) {
+export function parseFailsOpen(lines: string[]): FailsOpen[] {
 	return lines.flatMap((line) => {
-		if (!line.startsWith(TAG)) return [];
-		const text = line.slice(TAG.length);
+		if (!line.startsWith(FAILS_OPEN_TAG)) return [];
+		const text = line.slice(FAILS_OPEN_TAG.length);
 		const cut = text.indexOf(": ");
 		return cut > 0
 			? [{ rel: text.slice(0, cut), said: text.slice(cut + 2) }]
@@ -20,15 +19,13 @@ function readFailsOpen(lines) {
 	});
 }
 
-/** @param {string} rel */
-const titleOf = (rel) =>
+const titleOf = (rel: string) =>
 	`\`${rel}\` fails open: a census payload it refused at its anchor now passes`;
 
-/**
- * @param {FailsOpen} found
- * @param {string[]} members
- */
-const buildBody = ({ rel, said }, members) => `## What to build
+const buildBody = (
+	{ rel, said }: FailsOpen,
+	members: string[],
+) => `## What to build
 
 The queue lander's census replay (#8179) found a payload \`${rel}\` refused at its census anchor now passing at the batch tip, so the guard lets through what it used to stop. The lander left its row in \`${SURFACE_ANCHORS}\` expired.
 
@@ -41,11 +38,9 @@ Batch members: ${members.map((m) => `\`${m}\``).join(", ") || "none named"}.
 - [ ] \`${rel}\` refuses each payload above again, or its row is re-measured with a ruling that the guard is meant to pass it.
 `;
 
-/**
- * @param {import("./queue-issue.js").QueueIssueDeps} deps
- * @returns {(found: FailsOpen[], members: string[]) => string[]}
- */
-function censusFailsOpenFiler(deps) {
+export function censusFailsOpenFiler(
+	deps: QueueIssueDeps,
+): (found: FailsOpen[], members: string[]) => string[] {
 	const file = queueIssueFiler(deps);
 	return (found, members) =>
 		found.map(
@@ -64,5 +59,3 @@ function censusFailsOpenFiler(deps) {
 				).line,
 		);
 }
-
-module.exports = { censusFailsOpenFiler, readFailsOpen };

@@ -17,6 +17,7 @@ import {
 	readLibCoreRow,
 	run,
 	SAME_TRIED_OUTPUT,
+	SILENT_TRIED_OUTPUT,
 	startFrom,
 	TRIED_PAYLOADS,
 	WORDS,
@@ -74,14 +75,26 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 		expect(readCensusExpiry(dir, 42, { since: "2000-01-01" }).rows).toEqual([]);
 	});
 
-	it("still refuses a ticket's close past a row whose payload output its commit moved", () => {
+	it("still refuses a ticket's close past a row whose payload outcome its commit moved", () => {
+		startFrom(libCoreRepo);
+		anchorPayloads(TRIED_PAYLOADS);
+		labelTakes(SILENT_TRIED_OUTPUT);
+		commit("silence the lib (#42)");
+		expect(
+			readCensusExpiry(dir, 42, { since: "2000-01-01" }).rows,
+		).toMatchObject([
+			{ rel: LIB_CORE, kind: "unanchored", class: { why: "outcome-moved" } },
+		]);
+	});
+
+	it("lets a ticket close past a row whose commit moved only its payload wording, owing it to the lander", () => {
 		startFrom(libCoreRepo);
 		anchorPayloads(TRIED_PAYLOADS);
 		labelTakes(NEW_TRIED_OUTPUT);
 		commit("reword the lib (#42)");
-		expect(readCensusExpiry(dir, 42, { since: "2000-01-01" }).rows).toEqual([
-			{ rel: LIB_CORE, kind: "unanchored" },
-		]);
+		const expiry = readCensusExpiry(dir, 42, { since: "2000-01-01" });
+		expect(expiry.rows).toEqual([]);
+		expect(expiry.reworded).toMatchObject([{ rows: [LIB_CORE] }]);
 	});
 
 	it("tells a reached row with payloads but no anchor commit to re-anchor, not to gain payloads", () => {

@@ -22,6 +22,7 @@ import {
 	TWO_ONLY,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
+import { escapeRe } from "./lib/regex-group.mts";
 import { writeIn } from "./lib/repo-tree-testkit.ts";
 
 describe("reading git rather than the working tree", () => {
@@ -169,7 +170,7 @@ describe("reading git rather than the working tree", () => {
 			);
 			expect(r.out).toMatch(
 				new RegExp(
-					`${LIB_CORE.replaceAll(".", "\\.")}'s payload clock from byte \\d+, "`,
+					`${escapeRe(LIB_CORE)}'s payload clock at stdout byte \\d+, "`,
 				),
 			);
 			expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);

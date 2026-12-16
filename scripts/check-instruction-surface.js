@@ -810,7 +810,6 @@ function refuseUncommittedInputs(ctx, tree, baseline, { file, only }) {
 }
 
 /**
- * #7980
  * @param {Ctx} ctx
  * @param {Tree} tree
  * @param {Baseline} baseline
@@ -853,7 +852,7 @@ function refuseVaryingPayloads(ctx, tree, baseline, { only, rev, file }) {
 		`${found.length} row(s) print differently on two runs of one payload at ${rev}, so a replay would read them moved on every reach: ${found
 			.map(
 				([rel, v]) =>
-					`${rel}'s payload ${v.payload} from byte ${v.at}, ${JSON.stringify(v.first)} then ${JSON.stringify(v.second)}`,
+					`${rel}'s payload ${v.payload} at ${v.where}, ${JSON.stringify(v.first)} then ${JSON.stringify(v.second)}`,
 			)
 			.join(
 				"; ",
@@ -1157,7 +1156,6 @@ function checkGuards(raise, digests, baseline, labels = {}) {
 }
 
 /**
- * #8179
  * @param {Tree} tree
  * @param {Baseline} baseline
  * @param {Record<string, string | null>} digests
@@ -1888,13 +1886,14 @@ function sayOutcomes(moved) {
  */
 function sayFailsOpen(ctx, at, stays) {
 	const { isRefusal } = replayLib();
+	const { FAILS_OPEN_TAG } = require("./lib/census-fails-open-issue.mts");
 	for (const { rel, row, moved } of stays) {
 		const opened = (moved ?? []).filter(
 			({ was, now }) => isRefusal(was) && !isRefusal(now),
 		);
 		if (opened.length === 0) continue;
 		ctx.say(
-			`  GUARD-FAILS-OPEN  ${rel}: ${opened.length === 1 ? "a payload it refused" : "payloads it refused"} at its anchor ${row.anchoredAt?.slice(0, SHORT_SHA)} now pass at ${at}: ${sayOutcomes(opened)}.`,
+			`${FAILS_OPEN_TAG}${rel}: ${opened.length === 1 ? "a payload it refused" : "payloads it refused"} at its anchor ${row.anchoredAt?.slice(0, SHORT_SHA)} now pass at ${at}: ${sayOutcomes(opened)}.`,
 		);
 	}
 }

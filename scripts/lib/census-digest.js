@@ -125,7 +125,6 @@ const commitlessSnapshot = (
 });
 
 /**
- * #7985
  * @param {string} root
  * @param {CensusReadOpts} [opts]
  * @returns {Snapshot}

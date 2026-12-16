@@ -9,6 +9,7 @@ const { readText } = require("./file-read.js");
 const { fromEnv } = require("./session-id.js");
 const { CeilingPassed, NO_CEILING } = require("./git-ceiling.js");
 const { asObject } = require("./json-shape.mts");
+const { caught } = require("./caught.js");
 const { buildBareCitationGrep } = require("./cited-issues.js");
 const { AnchorsFault, SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const {
@@ -174,7 +175,6 @@ function readExpiryByTicket(
 }
 
 /**
- * #8179
  * @param {ReachingCommit[]} commits
  * @param {Set<string>} reworded
  * @returns {RewordedAt[]}
@@ -191,7 +191,7 @@ function rewordedAt(commits, reworded) {
 }
 
 /**
- * #7775 #8179
+ * #7775
  * @param {string} root
  * @param {{ head: Snapshot, guards: Record<string, AnchorRow> }} at
  * @param {string[]} rels
@@ -612,6 +612,21 @@ const SHADOW_LOG = "census-reworded-shadow.jsonl";
  */
 function appendShadowRows(root, n, reworded) {
 	if (reworded.length === 0) return;
+	try {
+		writeShadowRows(root, n, reworded);
+	} catch (e) {
+		process.stderr.write(
+			`census shadow row not written (${caught(e).message}).\n`,
+		);
+	}
+}
+
+/**
+ * @param {string} root
+ * @param {number} n
+ * @param {RewordedAt[]} reworded
+ */
+function writeShadowRows(root, n, reworded) {
 	const { stateDirFor } = require("./arbiter-core.js");
 	const host = hostRoot(root);
 	const file = path.join(stateDirFor(host), SHADOW_LOG);
@@ -619,8 +634,8 @@ function appendShadowRows(root, n, reworded) {
 	const seen = new Set(
 		had.state === "read"
 			? parseJsonl(had.data).rows.flatMap((r) => {
-					const row = /** @type {{ sha?: unknown, rows?: unknown }} */ (r);
-					return Array.isArray(row.rows)
+					const row = asObject(r);
+					return row && Array.isArray(row.rows)
 						? row.rows.map((rel) => `${row.sha}\0${rel}`)
 						: [];
 				})
@@ -668,7 +683,6 @@ function readCensusRefusal(root, n, opts) {
 
 module.exports = {
 	censusRefusal,
-	SHADOW_LOG,
 	readCensusExpiry,
 	readCensusRefusal,
 };

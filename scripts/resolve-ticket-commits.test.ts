@@ -5,9 +5,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { stateDirFor } from "./lib/arbiter-core.js";
 import { commitAll, gitRepo } from "./lib/arbiter-testkit.ts";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { hexShaCommit } from "./lib/hex-sha-fixture.ts";
+import { hostRoot } from "./lib/host-root.js";
+import { readJsonl } from "./lib/jsonl.js";
 import {
 	COMMENT,
 	resolveTicketSandbox,
@@ -488,23 +491,13 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(0);
 		});
 
-		const shadowRows = () => {
-			const projects = path.join(
-				String(process.env.CLAUDE_CONFIG_DIR),
-				"projects",
-			);
-			if (!fs.existsSync(projects)) return [];
-			return fs.readdirSync(projects).flatMap((d) => {
-				const file = path.join(projects, d, "census-reworded-shadow.jsonl");
-				return fs.existsSync(file)
-					? fs
-							.readFileSync(file, "utf8")
-							.trim()
-							.split("\n")
-							.map((l) => JSON.parse(l))
-					: [];
-			});
-		};
+		const shadowRows = () =>
+			readJsonl(
+				path.join(
+					stateDirFor(hostRoot(sb.repo)),
+					"census-reworded-shadow.jsonl",
+				),
+			)?.rows ?? [];
 
 		it("passes a close whose commit only reworded a payload's output, writing one shadow row (#8179) (pair: refuses a close whose commit moved a payload's outcome)", () => {
 			setUp({ parentLabels: null });
