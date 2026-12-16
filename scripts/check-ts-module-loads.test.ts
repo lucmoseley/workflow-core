@@ -59,6 +59,7 @@ beforeEach(() => {
 	root = repoTemplate.instantiate(
 		fs.mkdtempSync(path.join(os.tmpdir(), "ts-module-loads-")),
 	);
+	vi.stubEnv("CLAUDE_PROJECT_DIR", root);
 	hooks = fs.mkdtempSync(path.join(os.tmpdir(), "ts-module-loads-hooks-"));
 	git("config", "core.hooksPath", hooks);
 });

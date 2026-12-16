@@ -6,7 +6,7 @@ import { readChangedPaths } from "./lib/changed-paths.mts";
 import type { CheckSpec, Ctx, FaultItem, Sides } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { dataOrThrow, readText } from "./lib/file-read.js";
-import { spawnGitSync } from "./lib/git.js";
+import { hostRoot } from "./lib/host-root.js";
 import { hostTypescript, warnNotRun } from "./lib/host-typescript.mts";
 import { tableRowCells } from "./lib/markdown-table.mts";
 import { globMatches } from "./lib/pathspec-glob.js";
@@ -56,12 +56,7 @@ const isSwitchRow = (cells: string[]) =>
 	cells.some((c) => /^(?:off|exception|excepted)$/i.test(c));
 
 function readSwitchedOff(ctx: Ctx): string[] {
-	const top = spawnGitSync(["rev-parse", "--show-toplevel"], {
-		encoding: "utf8",
-	});
-	if (top.status !== 0)
-		ctx.broken(`git rev-parse --show-toplevel failed: ${top.stderr}`);
-	const file = path.join(top.stdout.trim(), LOCAL_STANDARDS);
+	const file = path.join(hostRoot(), LOCAL_STANDARDS);
 	const read = readText(file);
 	if (read.state === "absent") return [];
 	if (read.state === "unreadable") {
