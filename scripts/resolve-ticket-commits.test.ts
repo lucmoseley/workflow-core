@@ -100,6 +100,32 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		);
 	});
 
+	it.each([
+		["{ not json", "scripts/instruction-surface-anchors.json will not parse: "],
+		[
+			'{"guards": []}',
+			"scripts/instruction-surface-anchors.json's guards is not a JSON object",
+		],
+	])(
+		"refuses a close over the committed anchors %s, naming the fault and the Census escape (#7998)",
+		(anchors, why) => {
+			setUp({ parentLabels: null });
+			anchored();
+			writeGuard("#!/bin/sh\necho rule one, reworded\n");
+			fs.writeFileSync(
+				path.join(sb.repo, "scripts/instruction-surface-anchors.json"),
+				anchors,
+			);
+			commitAll(sb, "Reword the guard and malform the anchors (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("#534's census check cannot run");
+			expect(r.stderr).toContain(why);
+			expect(r.stderr).toContain("**Census:**");
+			untouched();
+		},
+	);
+
 	it("refuses a close whose commit reworded a rule file a measured guard prints (#1914)", () => {
 		setUp({ parentLabels: null });
 		const rule = path.join(sb.repo, "docs/agents/rules/one.txt");
@@ -496,17 +522,31 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			untouched();
 		});
 
-		it("names the replay fault where every digest-moved row replays unchanged at HEAD (#7997) (pair: still refuses a digest-expired row where the replay faults)", () => {
-			setUp({ parentLabels: null });
+		const faultBesideSteady = () => {
 			repos.instantiate(sb.repo, "faultBesideSteady");
 			write(steady, 'process.stdout.write("st" + "eady");\n');
 			write(words, '{ "word": "two" }\n');
 			commitAll(sb, "Restate the steady guard and change the word (#534)");
+		};
+
+		it("refuses, naming the replay fault, where every digest-moved row replays unchanged at HEAD (#7997, #7998) (pair: still refuses a digest-expired row where the replay faults)", () => {
+			setUp({ parentLabels: null });
+			faultBesideSteady();
 			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("#534's census check cannot run");
+			expect(r.stderr).toContain(`${jsGuard}'s payloads is not a list`);
+			expect(r.stderr).toContain("**Census:**");
+			expect(r.stderr).not.toContain(`  ${steady}`);
+			untouched();
+		});
+
+		it('passes the replay fault\'s close carrying a Census line (pair: "refuses, naming the replay fault")', () => {
+			setUp({ parentLabels: null });
+			faultBesideSteady();
+			const r = run([], `${COMMENT}**Census:** payloads fixed under #535.\n`);
+			expect(r.stderr).not.toContain("census check cannot run");
 			expect(r.status).toBe(0);
-			expect(r.stdout).toContain("#534: census check skipped — ");
-			expect(r.stdout).toContain(`${jsGuard}'s payloads is not a list`);
-			expect(r.stderr).not.toContain(steady);
 		});
 
 		it("refuses a close whose commit changed only the program a payload runs, naming the row and the payload", () => {
