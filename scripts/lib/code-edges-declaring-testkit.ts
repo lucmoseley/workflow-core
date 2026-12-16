@@ -24,6 +24,10 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/hook-registrations.test.ts",
 	),
+	"scripts/lib/check-doc-map-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/check-doc-map-testkit.ts",
+	),
 	"scripts/lib/guard-core-load.js": path.join(
 		ROOT,
 		"scripts/lib/guard-core-load.js",
