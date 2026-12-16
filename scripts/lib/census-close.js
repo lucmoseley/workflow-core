@@ -3,7 +3,7 @@ const { CeilingPassed, NO_CEILING } = require("./git-ceiling.js");
 const { asObject } = require("./json-shape.mts");
 const { hasLine } = require("./marker-line.js");
 const { buildBareCitationGrep } = require("./cited-issues.js");
-const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
+const { AnchorsFault, SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const { scriptPath } = require("./script-path.js");
 const {
 	GIT_MAX_BUFFER,
@@ -311,8 +311,8 @@ function readRowsMoved(root, guards, commits, { skip, ceiling }) {
 			({ rel }) =>
 				!skip.has(rel) &&
 				!moved.has(rel) &&
-				// #7477
-				was[rel]?.verdictKey === guards[rel]?.verdictKey,
+				// #7477 #7998
+				(was === null || was[rel]?.verdictKey === guards[rel]?.verdictKey),
 		);
 		for (const row of open) {
 			if (row.move === "fault") throw row.fault;
@@ -352,13 +352,32 @@ function quietAtOf(sha, verdict) {
 
 /**
  * @param {Snapshot} snap
- * @returns {Record<string, AnchorRow>}
+ * @returns {Record<string, AnchorRow> | null}
  */
 function readAnchorRowsAt(snap) {
 	const bytes = readAt(snap, SURFACE_ANCHORS);
-	return bytes === null
-		? {}
-		: parseAnchorGuards(JSON.parse(bytes.toString("utf8")));
+	if (bytes === null) return {};
+	try {
+		return parseAnchorGuards(parseAnchorsBytes(bytes));
+	} catch (e) {
+		if (!(e instanceof AnchorsFault)) throw e;
+		return null;
+	}
+}
+
+/**
+ * @param {Buffer} bytes
+ * @returns {unknown}
+ */
+function parseAnchorsBytes(bytes) {
+	try {
+		return JSON.parse(bytes.toString("utf8"));
+	} catch (e) {
+		throw new AnchorsFault(
+			`${SURFACE_ANCHORS} will not parse: ${e instanceof Error ? e.message : String(e)}`,
+			{ cause: e },
+		);
+	}
 }
 
 /** @param {string} text */
@@ -380,7 +399,7 @@ function readCensusExpiry(root, n, opts) {
 		SURFACE_ANCHORS,
 	);
 	if (bytes === null) return nothingExpired();
-	const raw = JSON.parse(bytes.toString("utf8"));
+	const raw = parseAnchorsBytes(bytes);
 	return readExpiryByTicket(
 		root,
 		{ guards: parseAnchorGuards(raw), reads: parseReachReads(raw) },
@@ -396,17 +415,17 @@ function readCensusExpiry(root, n, opts) {
 function parseAnchorGuards(raw) {
 	const anchors = asObject(raw);
 	if (anchors === null)
-		throw new Error(`${SURFACE_ANCHORS} is not a JSON object`);
+		throw new AnchorsFault(`${SURFACE_ANCHORS} is not a JSON object`);
 	const guards = asObject(anchors.guards ?? {});
 	if (guards === null)
-		throw new Error(`${SURFACE_ANCHORS}'s guards is not a JSON object`);
+		throw new AnchorsFault(`${SURFACE_ANCHORS}'s guards is not a JSON object`);
 	/** @type {Record<string, AnchorRow>} */
 	const out = {};
 	for (const [rel, value] of Object.entries(guards)) {
 		const row = asObject(value);
 		const digest = row?.digest;
 		if (typeof digest !== "string")
-			throw new Error(`${SURFACE_ANCHORS} gives ${rel} no digest`);
+			throw new AnchorsFault(`${SURFACE_ANCHORS} gives ${rel} no digest`);
 		const anchoredAt = row?.anchoredAt;
 		out[rel] = {
 			digest,
@@ -471,11 +490,39 @@ function censusRefusal(n, { rows, reads }) {
 	];
 	if (parts.length === 0) return "";
 	const left = rows.length + (reads === null ? 0 : 1);
-	return `${parts.join("\n")} Or, leaving ${left === 1 ? "it" : "them"} for another ticket, add "**Census:** <why left, and which ticket owns it>" to the comment.`;
+	return `${parts.join("\n")} ${buildCensusEscape(left === 1 ? "it" : "them")}`;
+}
+
+/**
+ * @param {unknown} e
+ * @returns {e is Error}
+ */
+const isContentFault = (e) =>
+	e instanceof replayLib().PayloadFault && !e.unfinished;
+
+/** @param {string} what */
+const buildCensusEscape = (what) =>
+	`Or, leaving ${what} for another ticket, add "**Census:** <why left, and which ticket owns it>" to the comment.`;
+
+/**
+ * #7998
+ * @param {string} root
+ * @param {number} n
+ * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
+ * @returns {string}
+ */
+function readCensusRefusal(root, n, opts) {
+	try {
+		return censusRefusal(n, readCensusExpiry(root, n, opts));
+	} catch (e) {
+		if (!(e instanceof AnchorsFault || isContentFault(e))) throw e;
+		return `#${n}'s census check cannot run, so whether its commits expired a census row is unknown: ${e.message}\nFix it and commit the fix. ${buildCensusEscape("the fault")}`;
+	}
 }
 
 module.exports = {
 	censusRefusal,
 	hasCensusLine,
 	readCensusExpiry,
+	readCensusRefusal,
 };

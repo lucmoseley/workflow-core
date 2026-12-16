@@ -956,7 +956,7 @@ describe("the census rows it reads", () => {
 		reword();
 		const reason = readDenyReason("gh issue close 12", lined);
 		expect(reason).toContain(
-			"This close leaves census anchors its commits expired: gh issue close 12\n\n#12's commits changed",
+			"The census check refuses this close: gh issue close 12\n\n#12's commits changed",
 		);
 		expect(reason).toContain(`  ${guardRel}\n`);
 		expect(reason).toContain(`--rebaseline --only ${guardRel}`);
@@ -1253,37 +1253,63 @@ describe("the census rows it reads", () => {
 		expect(faults).toEqual([]);
 	});
 
+	const malform = (anchors: string) => {
+		reword();
+		fs.writeFileSync(
+			path.join(shared, "scripts/instruction-surface-anchors.json"),
+			anchors,
+		);
+		git("commit", "-qam", "Malform the anchors");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+	};
+
 	it.each([
-		["{ not json", /: .*JSON/],
-		["[]", ": scripts/instruction-surface-anchors.json is not a JSON object"],
+		[
+			"{ not json",
+			/scripts\/instruction-surface-anchors\.json will not parse: .*JSON/,
+		],
+		["[]", "scripts/instruction-surface-anchors.json is not a JSON object"],
 		[
 			'{"guards": []}',
-			": scripts/instruction-surface-anchors.json's guards is not a JSON object",
+			"scripts/instruction-surface-anchors.json's guards is not a JSON object",
 		],
 		[
 			'{"guards": {"scripts/lib/x.js": {}}}',
-			": scripts/instruction-surface-anchors.json gives scripts/lib/x.js no digest",
+			"scripts/instruction-surface-anchors.json gives scripts/lib/x.js no digest",
+		],
+		[
+			'{"reachReads": 1}',
+			"scripts/instruction-surface-anchors.json's reachReads is not a list of paths",
 		],
 	])(
-		"fails open, logging the read's failure, over the committed anchors %s (#7404)",
+		"denies a close over the committed anchors %s, naming the fault and the Census escape (#7998)",
 		(anchors, why) => {
-			reword();
-			fs.writeFileSync(
-				path.join(shared, "scripts/instruction-surface-anchors.json"),
-				anchors,
+			malform(anchors);
+			const reason = readDenyReason("gh issue close 12", lined);
+			expect(reason).toContain(
+				"The census check refuses this close: gh issue close 12\n\n#12's census check cannot run",
 			);
-			git("commit", "-qam", "Malform the anchors");
-			git("update-ref", "refs/remotes/origin/main", "HEAD");
-			expect(verdict("gh issue close 12", lined)).toBe("allow");
-			const prefix =
-				"the census reader gave no verdict on #12 — census rows unchecked";
-			expect(faults).toHaveLength(1);
-			expect(faults[0]?.startsWith(prefix)).toBe(true);
-			const tail = faults[0]?.slice(prefix.length);
-			if (typeof why === "string") expect(tail).toBe(why);
-			else expect(tail).toMatch(why);
+			if (typeof why === "string") expect(reason).toContain(why);
+			else expect(reason).toMatch(why);
+			expect(reason).toContain(
+				'**Census:** <why left, and which ticket owns it>" to the comment.',
+			);
+			expect(faults).toEqual([]);
 		},
 	);
+
+	it('allows a close whose newest comment carries a Census line (pair: "denies a close over the committed anchors")', () => {
+		malform("{ not json");
+		expect(
+			verdict(
+				"gh issue close 12",
+				buildNewest(
+					"Done.\n**Census:** anchors fixed under #13.\n**Outstanding:** none.",
+				),
+			),
+		).toBe("allow");
+		expect(faults).toEqual([]);
+	});
 
 	it("fails open, recorded, where the newest comment that might carry the Census line is unread", () => {
 		reword();

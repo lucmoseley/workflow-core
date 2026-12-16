@@ -11,6 +11,7 @@ import {
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { spawnLoopHolder } from "./lib/refill-loop-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
+import { writeCredentials } from "./lib/seat-credentials-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "check-refill-loop-stop.js");
 const STOP_AT = Date.parse("2026-10-18T03:00:00Z");
@@ -178,6 +179,20 @@ describe("a logged-out plan seat (#5940)", () => {
 		const r = run(["--notify"]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("plan seat ~/.claude3");
+		expect(r.stdout).not.toContain("plan seat ~/.claude2");
+	});
+
+	it("names a seat dated before one already named, and its blanking (#8187)", () => {
+		const seat = path.join(dir, "seats", "three");
+		const blanked = since - 60_000;
+		writeLoggedOut({ [path.join(home, ".claude2")]: since });
+		run(["--notify"]);
+		writeCredentials(seat, "blanked", blanked);
+		writeLoggedOut({ [path.join(home, ".claude2")]: since, [seat]: blanked });
+		const r = run(["--notify"]);
+		expect(r.stdout).toContain(
+			"has been logged out since 2026-11-29T07:59:00.000Z: its tokens were blanked at 2026-11-29T07:59:00.000Z, the shape a rejected token refresh leaves;",
+		);
 		expect(r.stdout).not.toContain("plan seat ~/.claude2");
 	});
 });

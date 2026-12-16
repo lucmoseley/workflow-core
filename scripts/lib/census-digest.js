@@ -14,7 +14,7 @@ const {
 	namesAnEmission,
 } = require("./rule-emission-calls.js");
 const { RULES_DIR } = require("./rule-text.js");
-const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
+const { AnchorsFault, SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const { scriptPath } = require("./script-path.js");
 const { isUnder } = require("./is-under.mts");
 const { isJsPath, isProgramPath } = require("./test-kind.mts");
@@ -829,7 +829,7 @@ const REACH_READS = "reachReads";
 function parseReachReads(raw) {
 	const reads = asObject(raw)?.[REACH_READS] ?? [];
 	if (!isStrings(reads))
-		throw new Error(
+		throw new AnchorsFault(
 			`${SURFACE_ANCHORS}'s ${REACH_READS} is not a list of paths`,
 		);
 	return reads;

@@ -13,6 +13,7 @@ const {
 	readDeclaredSeats,
 	seatOfLaunch,
 } = require("./refill-seats.js");
+const { buildBlankedText, readBlankedAt } = require("./seat-credentials.js");
 const { writeFd } = require("./write-fd.js");
 
 // guess, #2236
@@ -208,15 +209,19 @@ function sourceOf(status, env) {
 					: `the API provider is ${status.apiProvider}`,
 			);
 		}
-		case "none":
+		case "none": {
+			const seat = isSet(env.CLAUDE_CONFIG_DIR)
+				? env.CLAUDE_CONFIG_DIR
+				: path.join(env.HOME ?? "~", ".claude");
+			const blanked = readBlankedAt(seat);
 			return {
-				why: NOT_LOGGED_IN,
-				remedy: buildLoginRemedy(
-					isSet(env.CLAUDE_CONFIG_DIR)
-						? env.CLAUDE_CONFIG_DIR
-						: path.join(env.HOME ?? "~", ".claude"),
-				),
+				why:
+					blanked === null
+						? NOT_LOGGED_IN
+						: `${NOT_LOGGED_IN}: ${buildBlankedText(blanked)}`,
+				remedy: buildLoginRemedy(seat),
 			};
+		}
 		default:
 			return unsetIt(
 				`\`auth status\` reports authMethod ${JSON.stringify(status.authMethod)}`,
