@@ -122,7 +122,7 @@ function judgeRange(ctx: Ctx) {
 			"this range changes no .ts file, and a local changes-table row switches §N1 off for each program it adds.",
 		);
 	ctx.skip(
-		"this range changes no .ts file and adds no .js, .cjs or .mjs program of its own, so it adds no module load to judge.",
+		"this range changes no .ts file and adds no .js, .cjs or .mjs program of its own.",
 	);
 }
 
@@ -210,7 +210,7 @@ function run(ctx: Ctx) {
 	}
 	if (ctx.has(LIST)) printList(ctx, byModule, total);
 	return {
-		okLine: `${scanned} .ts file(s) read — every module load is a named import or a require typed as typeof import of its own path, and spells its extension.`,
+		okLine: `${scanned} .ts file(s) read.`,
 		noun: "module load(s) breaching §X12",
 		data: { scanned, total },
 	};
