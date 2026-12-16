@@ -10,6 +10,7 @@ import { localDate } from "./lib/local-date.js";
 import { buildReviewTitle } from "./lib/morning-review.js";
 import { morningReviewFixture } from "./lib/morning-review-fixture.ts";
 import { exitCodeOf } from "./lib/process-fixture.ts";
+import { buildDelegated, writeRegister } from "./lib/rulings-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { waitUntil } from "./lib/wait-for.ts";
 
@@ -133,6 +134,20 @@ describe("answer-review-reversals.js (#2017)", () => {
 		);
 		expect(ticket.body).toContain("`Supersedes: R2-1 -> <the new id>`");
 		expect(ticket.body).not.toContain("Rulings:");
+	});
+
+	it("takes the id of a decision recorded before ids from its register entry", async () => {
+		seed([buildOpenReview()]);
+		writeRegister(wfc(), [
+			buildDelegated("R1", {
+				source: "https://github.com/acme/wfc/issues/2#issuecomment-1",
+				governs: ["docs/a.md"],
+			}),
+		]);
+		await run();
+		const [ticket] = readCreated();
+		expect(ticket.body).toContain("--reverses R1 ");
+		expect(ticket.body).toContain("`Supersedes: R1 -> <the new id>`");
 	});
 
 	it("names no register step for a decision its ledger row gives no id", async () => {

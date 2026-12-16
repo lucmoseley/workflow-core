@@ -180,9 +180,16 @@ const readLedger = (root) =>
 const hasEntry = (file, commentUrl) =>
 	readLedgerLines(file).lines.some((line) => line.comment === commentUrl);
 
+/** @returns {Set<string>} */
+const decisionIds = () =>
+	new Set(
+		readLedgerLines(ledgerPath()).lines.flatMap((line) =>
+			typeof line.id === "string" ? [line.id] : [],
+		),
+	);
+
 /** @param {string} id */
-const isDecisionId = (id) =>
-	readLedgerLines(ledgerPath()).lines.some((line) => line.id === id);
+const isDecisionId = (id) => decisionIds().has(id);
 
 /**
  * @param {string} file
@@ -198,6 +205,7 @@ module.exports = {
 	entryFrom,
 	hasEntry,
 	idIn,
+	decisionIds,
 	isDecisionId,
 	ledgerPath,
 	readLedger,

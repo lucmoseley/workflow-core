@@ -177,7 +177,7 @@
 		".agents/skills/writing-for-agents/SKILL.md": {
 			"editedHash": "699b33ee7aaf7b6e4bbd4a782914e1752af057d1edfccb6583c75a37096b087e",
 			"issue": 8175,
-			"why": "adds the register-statements section R8117-5 asks for"
+			"why": "the frontmatter description removed, so the skill leaves the start listing and still loads by name (#2030); adds the register-statements section R8117-5 asks for"
 		}
 	}
 }

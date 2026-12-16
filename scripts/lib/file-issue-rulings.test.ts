@@ -95,7 +95,7 @@ describe("the keyed rulings read at filing (#8175)", () => {
 		expect(readCreates()).toEqual([]);
 	});
 
-	it("files a map with no whole-set read", () => {
+	it("files a map on its declared keys and paths", () => {
 		setUp();
 		const r = kit.core(
 			filing(

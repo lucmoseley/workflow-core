@@ -93,8 +93,22 @@ function buildTicket(root, reviewIssue, request, listed) {
 	return reversal.buildReversalTicket({
 		review: reviewIssue,
 		request,
-		entry,
+		entry: entry.id ? entry : { ...entry, id: registeredId(root, entry) },
 	});
+}
+
+/**
+ * A decision recorded before decisions carried ids has its id on its
+ * register entry, found by the comment it cites.
+ * @param {string} root
+ * @param {{comment: string}} entry
+ */
+function registeredId(root, entry) {
+	const { loadRegister } = require("./lib/rulings.mts");
+	return loadRegister(root).entries.find(
+		(/** @type {{source: string, status: string}} */ r) =>
+			r.source === entry.comment && r.status === "in-force",
+	)?.id;
 }
 
 /**

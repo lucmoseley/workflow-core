@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readText } from "./lib/file-read.js";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -55,10 +56,9 @@ const commit = (message: string, env: Record<string, string> = {}) => {
 	return git(["commit", "-q", "-m", message], env);
 };
 const logged = () => {
-	const file = path.join(home, ".claude", "ruling-checks.jsonl");
-	return fs.existsSync(file)
-		? fs
-				.readFileSync(file, "utf8")
+	const read = readText(path.join(home, ".claude", "ruling-checks.jsonl"));
+	return read.state === "read"
+		? read.data
 				.trim()
 				.split("\n")
 				.map((l) => {
@@ -107,10 +107,15 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 	it("refuses a dropped anchor and a deleted file", () => {
 		seedDose();
 		write("a.js", "const A = 1;\nconst DOSE = 20;\nconst B = 2;\n");
-		expect(commit("Drop the anchor").status).toBe(1);
+		const dropped = commit("Drop the anchor");
+		expect(dropped.status).toBe(1);
+		expect(dropped.out).toContain("a.js: `const DOSE = 20;");
+		expect(dropped.out).toContain("Supersedes: <old> -> <new>");
 		git(["reset", "-q", "--hard"]);
 		fs.rmSync(path.join(dir, "a.js"));
-		expect(commit("Delete the file").status).toBe(1);
+		const deleted = commit("Delete the file");
+		expect(deleted.status).toBe(1);
+		expect(deleted.out).toContain("governed by R1");
 	});
 
 	it("passes a supersession with its trailer and staged register, and logs it", () => {
@@ -127,7 +132,9 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		seedDose();
 		writeRegister(dir, [buildEntry("R2", { supersedes: ["R1"] })], {});
 		write("a.js", `const A = 1;\n${DOSE(10, "R2")}const B = 2;\n`);
-		expect(commit("Halve the dose").status).toBe(1);
+		const bare = commit("Halve the dose");
+		expect(bare.status).toBe(1);
+		expect(bare.out).toContain("governed by R1");
 		writeRegister(dir, [buildEntry("R1"), buildEntry("R2")], {});
 		const r = commit("Halve the dose\n\nSupersedes: R1 -> R2\n");
 		expect(r.status).toBe(1);
@@ -164,7 +171,10 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 			"cfg.json": '{ "dose": 20, "other": 1 }\n',
 		});
 		write("cfg.json", '{ "dose": 10, "other": 1 }\n');
-		expect(commit("Halve the dose").status).toBe(1);
+		const changed = commit("Halve the dose");
+		expect(changed.status).toBe(1);
+		expect(changed.out).toContain("cfg.json#/dose");
+		expect(changed.out).toContain("governed by R3");
 		write("cfg.json", '{ "limits": { "dose": 20 }, "other": 2 }\n');
 		writeRegister(
 			dir,
@@ -172,6 +182,27 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 			{},
 		);
 		expect(commit("Nest the dose").status).toBe(0);
+	});
+
+	it("passes a governed pointer's entry superseded with its value untouched", () => {
+		seed([buildEntry("R3", { governs: ["cfg.json#/dose"] })], {
+			"cfg.json": '{ "dose": 20 }\n',
+		});
+		writeRegister(
+			dir,
+			[buildEntry("R4", { governs: ["cfg.json#/dose"], supersedes: ["R3"] })],
+			{},
+		);
+		expect(commit("Supersede R3").status).toBe(0);
+	});
+
+	it("reads an anchor mentioned in prose up to its id, never its punctuation", () => {
+		seed([buildEntry("R1")], {});
+		write(
+			"how.md",
+			`Tag it \`${["ruling", "R12-3"].join(":")}\`, then commit.\n`,
+		);
+		expect(commit("Explain the tag").status).toBe(0);
 	});
 
 	it("passes the founder's override and logs it", () => {
@@ -188,7 +219,9 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 			"Halve the dose\n\nRulings: R1 departed from its means — modified: keeps the daily-dose goal\n";
 		seedDose([buildEntry("R1")]);
 		write("a.js", `const A = 1;\n${DOSE(10)}const B = 2;\n`);
-		expect(commit(msg).status).toBe(1);
+		const binding = commit(msg);
+		expect(binding.status).toBe(1);
+		expect(binding.out).toContain("governed by R1");
 		writeRegister(
 			dir,
 			[buildEntry("R1", { wordsKind: "accepted-option", pick: "recommended" })],

@@ -23,7 +23,7 @@ const io = scriptIo("record-delegated-decision");
  * @param {import("./lib/delegated-decision.js").Entry} entry
  * @returns {{id: string, url: string | null}}
  */
-function readPosted(repo, n, entry) {
+function postedOrMinted(repo, n, entry) {
 	try {
 		const found = findOwnComment(
 			repo,
@@ -31,12 +31,14 @@ function readPosted(repo, n, entry) {
 			decision.renderComment(entry),
 			decision.dropIdLine,
 		);
-		const id = found ? decision.idIn(found.body) : null;
-		if (found && id) {
+		if (found) {
 			io.out(
 				`#${n}: this decision's comment is there already — ${found.html_url}\n`,
 			);
-			return { id, url: found.html_url };
+			return {
+				id: decision.idIn(found.body) ?? mint(n),
+				url: found.html_url,
+			};
 		}
 	} catch (e) {
 		io.fail(
@@ -44,8 +46,13 @@ function readPosted(repo, n, entry) {
 			1,
 		);
 	}
+	return { id: mint(n), url: null };
+}
+
+/** @param {number} n */
+function mint(n) {
 	try {
-		return { id: mintOne(n, worktreeRoot()), url: null };
+		return mintOne(n, worktreeRoot());
 	} catch (e) {
 		return io.fail(
 			`no id was minted for the decision (${caught(e).message}). Nothing written — re-run.`,
@@ -100,7 +107,7 @@ function main() {
 			2,
 		);
 	const repo = io.trackerOrFail();
-	const posted = readPosted(repo, n, parsed.entry);
+	const posted = postedOrMinted(repo, n, parsed.entry);
 	const entry = { ...parsed.entry, id: posted.id };
 	const url = posted.url ?? post(repo, n, decision.renderComment(entry));
 	const file = decision.ledgerPath();

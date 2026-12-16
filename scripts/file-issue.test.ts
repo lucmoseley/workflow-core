@@ -330,7 +330,7 @@ describe("--caused-by against the real repo (#5781)", () => {
 });
 
 describe("the keyed rulings read, through the host (#8175)", () => {
-	it("prints the in-force entry a declared key names, and refuses nothing over a missing Rulings: line", () => {
+	it("prints the in-force entry a declared key names, and files a body that carries no Rulings: line", () => {
 		setUp();
 		committed.instantiate(sb.repo);
 		writeRegister(sb.repo, [buildEntry("R1", { keys: ["form-video"] })], {

@@ -37,6 +37,17 @@ function sayRefusals(ctx: Ctx, verdict: Verdict, mark: string | null): void {
 	);
 }
 
+const namedIn = (id: string, text: string) =>
+	new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(text);
+
+function refusedIds(
+	governing: readonly { id: string }[],
+	refusals: readonly string[],
+): string[] {
+	const named = governing.filter((e) => refusals.some((r) => namedIn(e.id, r)));
+	return (named.length > 0 ? named : governing).map((e) => e.id);
+}
+
 export const SPEC: CheckSpec = {
 	name: "rulings-trailer",
 	usage: "node check-rulings-trailer.mts <message-file> [--json] [--warn]",
@@ -78,7 +89,7 @@ export const SPEC: CheckSpec = {
 						: "no governed path staged.",
 			};
 		const unlogged = logNonPasses(process.cwd(), "trailer", [
-			{ ids: governing.map((e) => e.id), outcome: "refused" },
+			{ ids: refusedIds(governing, verdict.refusals), outcome: "refused" },
 		]);
 		if (unlogged) ctx.say(unlogged);
 		sayRefusals(ctx, verdict, mark);

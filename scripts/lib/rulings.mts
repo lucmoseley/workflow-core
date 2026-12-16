@@ -609,7 +609,16 @@ function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
 	for (const e of m.required.filter((r) => !named.has(r.id)))
 		out.push(`it leaves out ${describeEntry(e)}`);
 	out.push(...staleRefusals(m));
-	for (const id of m.unknown) out.push(`${id} is not in the register`);
+	for (const id of m.unknown) {
+		const by = reg.entries.find(
+			(e) => e.status === "in-force" && e.supersedes?.includes(id),
+		);
+		out.push(
+			by
+				? `${id} was superseded and deleted: name its successor ${describeEntry(by)}`
+				: `${id} is not in the register`,
+		);
+	}
 	for (const d of line.departed) {
 		const refusal = departureRefusal(byId(reg, d.id), d);
 		if (refusal) out.push(refusal);

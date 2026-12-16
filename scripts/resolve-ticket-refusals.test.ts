@@ -537,7 +537,7 @@ describe("a close on a ticket an in-force ruling governs (#8175)", () => {
 		}),
 	);
 
-	it("closes without a read-before-post step", () => {
+	it("closes on its comment alone where the register governs the ticket's paths", () => {
 		writeRegister(
 			sb.repo,
 			[

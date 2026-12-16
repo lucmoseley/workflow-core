@@ -1,7 +1,7 @@
 import { ID_SOURCE } from "./rulings-paths.mts";
 
 const ANCHOR_PREFIX = "ruling:";
-const CANDIDATE = /(?<![\w-])ruling:(R\d\S*?)(?=\s|-->|\*\/|$)/g;
+const CANDIDATE = /(?<![\w-])ruling:(R\d[\w-]*)/g;
 
 export const anchorIdsIn = (line: string): string[] =>
 	[...line.matchAll(CANDIDATE)].map((m) => m[1] ?? "");

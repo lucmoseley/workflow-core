@@ -1,49 +1,33 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
-import { caught } from "./lib/caught.js";
+import { caught, orFallback } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
-import { ledgerPath } from "./lib/delegated-decision.js";
+import { decisionIds } from "./lib/delegated-decision.js";
 import { gitOutcome } from "./lib/git.js";
-import { readJsonl } from "./lib/jsonl.js";
 import { anchorVerdict, type Side } from "./lib/ruling-anchors.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
 import { parseRegister } from "./lib/rulings.mts";
 import { ID_FORM, KEYS_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 
 const REV: Record<Side, string> = { head: "HEAD", index: "" };
-const SHOW_PATH_ABSENT_EXIT = 128;
+const ABSENT =
+	/path '[^']*' (?:does not exist|exists on disk, but not in)|invalid object name 'HEAD'/;
 
 function show(side: Side, rel: string): string {
-	const r = gitOutcome(
-		["show", `${REV[side]}:${rel}`],
-		[SHOW_PATH_ABSENT_EXIT],
-	);
-	if (!r.ok) throw new Error(`reading ${rel} at ${side} failed: ${r.why}`);
-	return r.out;
+	const r = gitOutcome(["show", `${REV[side]}:${rel}`], []);
+	if (r.ok) return r.out;
+	if (!r.isUnrun && ABSENT.test(r.why)) return "";
+	throw new Error(`reading ${rel} at ${side} failed: ${r.why}`);
 }
 
-function parseJson(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		return undefined;
-	}
-}
+const parseJson = (text: string): unknown =>
+	orFallback(() => JSON.parse(text), undefined);
 
 const registerAt = (side: Side) =>
 	parseRegister(show(side, REGISTER_REL), show(side, KEYS_REL));
-
-function ledgerIds(): Set<string> {
-	const rows = readJsonl(ledgerPath())?.rows ?? [];
-	return new Set(
-		rows.flatMap((r: Record<string, unknown>) =>
-			typeof r.id === "string" ? [r.id] : [],
-		),
-	);
-}
 
 const overrideIds = () =>
 	new Set(
@@ -105,7 +89,7 @@ export const SPEC: CheckSpec = {
 				message,
 				head: registerAt("head"),
 				staged: registerAt("index"),
-				ledgerIds: ledgerIds(),
+				ledgerIds: decisionIds(),
 				override: overrideIds(),
 				readJson: (side, file) => parseJson(show(side, file)),
 			});

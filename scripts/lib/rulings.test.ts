@@ -487,6 +487,20 @@ describe("the commit verdict", () => {
 		).toContain("carries no `Rulings:` trailer naming R1");
 	});
 
+	it("names the successor of a superseded, deleted id the trailer still cites", () => {
+		const next = reg([
+			buildEntry("R2", { governs: ["g.md"], supersedes: ["R1"] }),
+			COMPLETE,
+		]);
+		expect(
+			commitVerdict(next, touch("g.md"), "Edit\n\nRulings: R1, R2\n").refusals,
+		).toEqual([
+			expect.stringContaining(
+				"R1 was superseded and deleted: name its successor R2",
+			),
+		]);
+	});
+
 	it("passes a governed commit naming each governing entry", () => {
 		expect(
 			commitVerdict(r, touch("docs/practice/video.md"), "Edit\n\nRulings: R1\n")

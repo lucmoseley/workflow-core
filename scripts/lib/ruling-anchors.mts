@@ -1,3 +1,4 @@
+import { canonicalJson } from "./canonical-json.js";
 import { escapeRe } from "./regex-group.mts";
 import { anchorFor, anchorIdsIn } from "./ruling-anchor-token.mts";
 import type { NonPass, RulingOutcome } from "./ruling-check-log.mts";
@@ -132,19 +133,8 @@ export function valueAt(doc: unknown, pointer: string): unknown {
 	return at;
 }
 
-function canonical(v: unknown): string {
-	if (v === MISSING) return "<missing>";
-	if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-	if (v !== null && typeof v === "object")
-		return `{${Object.keys(v)
-			.sort()
-			.map(
-				(k) =>
-					`${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`,
-			)
-			.join(",")}}`;
-	return JSON.stringify(v) ?? "undefined";
-}
+const canonical = (v: unknown): string =>
+	v === MISSING ? "<missing>" : (canonicalJson(v, true) ?? "undefined");
 
 function brokenLines(files: readonly FileDiff[]): Broken[] {
 	const twins = new Map<string, number>();
@@ -179,7 +169,9 @@ function brokenPointers(inputs: AnchorInputs): Broken[] {
 	for (const e of live(inputs.head)) {
 		const was = jsonGoverns(e);
 		if (was.length === 0) continue;
-		const moved = byId(inputs.staged, e.id);
+		const moved =
+			byId(inputs.staged, e.id) ??
+			live(inputs.staged).find((s) => s.supersedes?.includes(e.id));
 		const now = moved ? jsonGoverns(moved) : [];
 		was.forEach((w, i) => {
 			const n = now[i];
@@ -281,7 +273,7 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 	const bad = malformed(files);
 	const refusals = bad.map(
 		({ id, file }) =>
-			`${file}: \`ruling:${id}\` is not an anchor; an anchor is ruling:${ID_FORM}`,
+			`${file}: \`${anchorFor(id)}\` is not an anchor; an anchor is ruling:${ID_FORM}`,
 	);
 	const nonPasses: NonPass[] =
 		bad.length > 0 ? [{ ids: bad.map((b) => b.id), outcome: "refused" }] : [];
