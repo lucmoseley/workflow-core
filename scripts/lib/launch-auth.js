@@ -1,7 +1,8 @@
-const path = require("node:path");
+const os = require("node:os");
 const { parseArgs } = require("node:util");
 const { spawnRaw } = require("./child-spawn.js");
 const { claudeBin } = require("./claude-bin.js");
+const { configDirFrom } = require("./config-dir.js");
 const { asObject } = require("./json-shape.mts");
 const { secretsFile } = require("./env-file.js");
 const { parseDaemonStatus } = require("./daemon-status.js");
@@ -13,7 +14,7 @@ const {
 	readDeclaredSeats,
 	seatOfLaunch,
 } = require("./refill-seats.js");
-const { buildBlankedText, readBlankedAt } = require("./seat-credentials.js");
+const { readBlankedText } = require("./seat-credentials.mts");
 const { writeFd } = require("./write-fd.js");
 
 // guess, #2236
@@ -210,15 +211,13 @@ function sourceOf(status, env) {
 			);
 		}
 		case "none": {
-			const seat = isSet(env.CLAUDE_CONFIG_DIR)
-				? env.CLAUDE_CONFIG_DIR
-				: path.join(env.HOME ?? "~", ".claude");
-			const blanked = readBlankedAt(seat);
+			const seat = configDirFrom(
+				env.CLAUDE_CONFIG_DIR,
+				env.HOME ?? os.homedir(),
+			);
+			const blanked = readBlankedText(seat);
 			return {
-				why:
-					blanked === null
-						? NOT_LOGGED_IN
-						: `${NOT_LOGGED_IN}: ${buildBlankedText(blanked)}`,
+				why: blanked === null ? NOT_LOGGED_IN : `${NOT_LOGGED_IN}: ${blanked}`,
 				remedy: buildLoginRemedy(seat),
 			};
 		}

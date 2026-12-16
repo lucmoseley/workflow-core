@@ -20,13 +20,9 @@ const refillFiles = require("./lib/refill-files.js");
 const { restartWaitOf } = require("./lib/refill-boot.js");
 const { buildSeatName, buildSignInText } = require("./lib/refill-seats.js");
 const { readState } = require("./lib/refill-state.js");
-const {
-	buildBlankedText,
-	readBlankedAt,
-} = require("./lib/seat-credentials.js");
+const { readBlankedText } = require("./lib/seat-credentials.mts");
 const { expandPastePaths, scriptPath } = require("./lib/script-path.js");
 
-// #8187
 /**
  * @param {string} file
  * @returns {Record<string, number>}
@@ -105,8 +101,8 @@ function reportLoggedOut(ctx, loggedOut, seenFile) {
 	for (const [seat, since] of fresh) {
 		const name = buildSeatName(seat);
 		const at = new Date(since).toISOString();
-		const blanked = readBlankedAt(seat);
-		const why = blanked === null ? "" : `: ${buildBlankedText(blanked)}`;
+		const blanked = readBlankedText(seat);
+		const why = blanked === null ? "" : `: ${blanked}`;
 		ctx.warn(
 			"REFILL-LOOP-LOGGED-OUT",
 			`plan seat ${name} has been logged out since ${at}${why}`,
@@ -239,7 +235,7 @@ runCheck({
 				if (overflowAt !== null)
 					fs.writeFileSync(files.overflowSeen, `${overflowAt}\n`);
 				if (loggedOutReported !== null)
-					fs.writeFileSync(
+					writeFileAtomic(
 						files.loggedOutSeen,
 						`${JSON.stringify(loggedOutReported)}\n`,
 					);
