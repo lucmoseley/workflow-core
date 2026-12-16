@@ -753,7 +753,31 @@ describe("the heavy-step reserve (#8192)", () => {
 		);
 		expect(json.heavyStepMb).toBe(0);
 		expect(json.reason).toMatch(
-			/holding 0 MB for the heavy steps running: ; a repo's declared heavySteps went unread, so its steps hold nothing: .*"heavySteps" is not/,
+			/holding 0 MB for the heavy steps running: none; a repo's declared heavySteps went unread, so its steps hold nothing: .*"heavySteps" is not/,
+		);
+	});
+
+	it("holds nothing for a session whose repo's config will not parse, and says so", () => {
+		const broken = path.join(dir, "broken");
+		fs.mkdirSync(path.join(broken, ".git"), { recursive: true });
+		fs.mkdirSync(path.join(broken, ".claude"), { recursive: true });
+		fs.writeFileSync(path.join(broken, ".claude", "workflow-core.json"), "{");
+		const { json } = run(
+			buildMachine({
+				agentsRaw: JSON.stringify([
+					{ sessionId: SELF, cwd: path.join(dir, "host") },
+					{ sessionId: "other", pid: 701, cwd: broken },
+				]),
+				psLines: ["701 1000 claude", `9200 1000 ${Suite}`],
+				pss: GROWN_PSS,
+				parents: { "9200": "701" },
+			}),
+		);
+		expect(json.heavyStepMb).toBe(0);
+		expect(json.reason).toMatch(
+			new RegExp(
+				`heavySteps went unread, so its steps hold nothing: ${broken}: `,
+			),
 		);
 	});
 
