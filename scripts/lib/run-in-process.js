@@ -230,6 +230,52 @@ function wrapJsLoader(counter) {
 	};
 }
 
+/** @param {object} mod @param {string} name @returns {symbol | undefined} */
+const symbolNamed = (mod, name) =>
+	Object.getOwnPropertySymbols(mod).find((s) => s.description === name);
+
+/**
+ * @param {string} request
+ * @param {NodeJS.Module} parent
+ */
+function loadEsmCreatedEntry(request, parent) {
+	let filename;
+	try {
+		filename = Reflect.get(Module, "_resolveFilename")(request, parent, false);
+	} catch {
+		return;
+	}
+	const mod = require.cache[filename];
+	if (!mod || mod.loaded) return;
+	const byEsm = symbolNamed(mod, "kIsCachedByESMLoader");
+	const visited = symbolNamed(mod, "kModuleCircularVisited");
+	if (!byEsm || !Reflect.get(mod, byEsm)) return;
+	if (visited && Reflect.get(mod, visited)) return;
+	if (visited) Reflect.set(mod, visited, true);
+	try {
+		Reflect.apply(Reflect.get(mod, "load"), mod, [filename]);
+	} catch (e) {
+		delete require.cache[filename];
+		throw e;
+	}
+}
+
+// #8228
+/** @param {Generation} counter */
+function wrapLoad(counter) {
+	const load = Reflect.get(Module, "_load");
+	Reflect.set(
+		Module,
+		"_load",
+		/** @param {string} request @param {NodeJS.Module | undefined} parent @param {unknown[]} rest @this {unknown} */
+		function (request, parent, ...rest) {
+			if (counter.active && parent && !request.startsWith("node:"))
+				loadEsmCreatedEntry(request, parent);
+			return load.call(this, request, parent, ...rest);
+		},
+	);
+}
+
 /** @returns {Generation} */
 function installGenerationHooks() {
 	const found = Reflect.get(globalThis, GENERATION);
@@ -239,6 +285,7 @@ function installGenerationHooks() {
 	const counter = { n: 0, active: false, lastEsmGeneration: 0, esmCalls: 0 };
 	Reflect.set(globalThis, GENERATION, counter);
 	wrapJsLoader(counter);
+	wrapLoad(counter);
 	Module.registerHooks({
 		resolve(specifier, context, next) {
 			if (path.isAbsolute(specifier) && splitTag(specifier))
