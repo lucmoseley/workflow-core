@@ -136,6 +136,8 @@ jobs:
       # copied out of actionlint's own image, pinned by tag AND digest
       # (image-binary says why): an unpinned `curl … | bash` installer would
       # make every scheduled run trust whatever is published at that URL today.
+      # Docker Hub rate-limits anonymous pulls per IP, which runners share
+      # (https://docs.docker.com/docker-hub/usage/pulls/).
       #
       # Runs `npm run check:actions` rather than the binary directly so CI and
       # the local by-hand route are one command; the pre-commit half passes the
@@ -146,7 +148,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/image-binary
         with:
-          image: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          image: mirror.gcr.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
           binary: /usr/local/bin/actionlint
 
       - name: actionlint

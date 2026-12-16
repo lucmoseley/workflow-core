@@ -243,7 +243,9 @@ const ALL = armedBy("scripts/a.js", ["every", "merge", "batch", "none"]);
 
 describe("the hook's dispatcher line", () => {
 	it("is in .husky/pre-commit, once", () => {
-		expect(HOOK.split("\n").filter((l) => l === LINE)).toHaveLength(1);
+		expect(
+			HOOK.split("\n").filter((l) => l.replace(/\s+#.*$/, "") === LINE),
+		).toHaveLength(1);
 	});
 
 	const callsOfRow = (row: GateRow, text: string) => {

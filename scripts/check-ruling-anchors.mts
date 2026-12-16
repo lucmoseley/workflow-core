@@ -1,16 +1,21 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
-import { caught, orFallback } from "./lib/caught.js";
+import { caught } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
 import { decisionIds } from "./lib/delegated-decision.js";
 import { gitOutcome } from "./lib/git.js";
-import { anchorVerdict, type Side } from "./lib/ruling-anchors.mts";
+import { anchorVerdict, parseTies, type Side } from "./lib/ruling-anchors.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
 import { parseRegister } from "./lib/rulings.mts";
-import { ID_FORM, KEYS_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
+import {
+	ANCHORS_REL,
+	ID_FORM,
+	KEYS_REL,
+	REGISTER_REL,
+} from "./lib/rulings-paths.mts";
 
 const REV: Record<Side, string> = { head: "HEAD", index: "" };
 const ABSENT =
@@ -22,9 +27,6 @@ function show(side: Side, rel: string): string {
 	if (!r.isUnrun && ABSENT.test(r.why)) return "";
 	throw new Error(`reading ${rel} at ${side} failed: ${r.why}`);
 }
-
-const parseJson = (text: string): unknown =>
-	orFallback((): unknown => JSON.parse(text), undefined);
 
 const registerAt = (side: Side) =>
 	parseRegister(show(side, REGISTER_REL), show(side, KEYS_REL));
@@ -38,7 +40,15 @@ const overrideIds = () =>
 	);
 
 const ANCHORED = /^[-+].*(?<![\w-])ruling:R\d/m;
-const JSON_TOUCH = /^\+\+\+ b\/.*\.json$|^--- a\/.*\.json$/m;
+const DIFF_PATH = /^(?:\+\+\+ b|--- a)\/(.+)$/gm;
+
+function tiesTouched(diff: string): boolean {
+	const touched = new Set([...diff.matchAll(DIFF_PATH)].map((m) => m[1]));
+	if (touched.has(ANCHORS_REL)) return true;
+	return parseTies(show("head", ANCHORS_REL)).rows.some((r) =>
+		touched.has(r.path),
+	);
+}
 
 const GUIDE =
 	"An anchored line passes moved, re-indented or renamed, never changed or deleted. To change the rule it carries, supersede it in this commit: record the new ruling (record-ruling --supersedes <old>, which deletes the old entry and names it in the new one's supersedes, or record-delegated-decision --supersedes for a delegated decision's id), anchor the new line `ruling:<new>`, and add the trailer `Supersedes: <old> -> <new>`. From an entry binding only on its goal (a recommended pick), depart from its means as `<id> departed from its means — <effect>: <reason>`, the reason naming the goal it keeps. Anything else is the founder's: only he sets WFC_RULING_EDIT=<id>[,<id>…] from his own terminal. An <id> is " +
@@ -68,12 +78,16 @@ export const SPEC: CheckSpec = {
 		if (!diffRead.ok)
 			return ctx.broken(`reading the staged diff failed: ${diffRead.why}`);
 		const diff = diffRead.out;
-		if (
-			!ANCHORED.test(diff) &&
-			!JSON_TOUCH.test(diff) &&
-			!diff.includes(REGISTER_REL)
-		)
-			return { okLine: "no anchored line or governed JSON staged." };
+		let touched: boolean;
+		try {
+			touched = ANCHORED.test(diff) || tiesTouched(diff);
+		} catch (e) {
+			return ctx.broken(caught(e).message);
+		}
+		if (!touched)
+			return {
+				okLine: `no anchored line, ${ANCHORS_REL} or path it ties staged.`,
+			};
 		let message: string;
 		try {
 			message = recordedLines(fs.readFileSync(messageFile, "utf8")).join("\n");
@@ -91,7 +105,7 @@ export const SPEC: CheckSpec = {
 				staged: registerAt("index"),
 				ledgerIds: decisionIds(),
 				override: overrideIds(),
-				readJson: (side, file) => parseJson(show(side, file)),
+				read: show,
 			});
 		} catch (e) {
 			return ctx.broken(caught(e).message);

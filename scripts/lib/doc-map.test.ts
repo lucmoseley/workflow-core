@@ -1300,7 +1300,7 @@ describe("scanScope", () => {
 		]);
 	});
 
-	it("drops a dated docs/data snapshot's recorded data, a same-day rerun's lettered folder included, and keeps its prose and undated data (#6238, #7492)", () => {
+	it("drops a dated docs/data snapshot's recorded data, a same-day rerun's lettered folder included, and keeps its prose and undated data (#6238, #7492, #8185)", () => {
 		const { files } = scopeIn({
 			text: map,
 			files: [
@@ -1308,6 +1308,7 @@ describe("scanScope", () => {
 				"docs/data/x-baseline-2030-01-02b/windows.jsonl",
 				"docs/data/x-rounds-2030-01-02/rounds.json",
 				"docs/data/x-memory-2030-01-02/w1/base.csv",
+				"docs/data/x-base-2030-01-02/calls.tsv",
 				"docs/data/x-census-2030-01-02/rates.md",
 				"docs/data/x-runs.jsonl",
 			],
