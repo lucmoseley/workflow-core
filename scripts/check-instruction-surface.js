@@ -726,7 +726,17 @@ function readUncommittedInputs(tree, anchors, baseline, only) {
 		readGitOrBroken(root, args)
 			.split("\0")
 			.filter((rel) => rel && rel !== anchors);
-	const changed = listed(["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
+	const worked = listed(["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
+	// #7985
+	const staged = listed([
+		"diff",
+		"--cached",
+		"--name-only",
+		"--no-renames",
+		"-z",
+		"HEAD",
+	]);
+	const changed = [...new Set([...worked, ...staged])];
 	const untracked = listed([
 		"ls-files",
 		"--others",
@@ -735,18 +745,27 @@ function readUncommittedInputs(tree, anchors, baseline, only) {
 	]);
 	if (changed.length === 0 && untracked.length === 0) return [];
 	const isNamed = (/** @type {string} */ k) => !only || only.has(k);
-	const { readersOf } = guardsChangedBy(
-		root,
-		Object.keys(baseline.guards).filter(
-			(rel) => isNamed(rel) || isNamed(REACH_READS),
-		),
-		"HEAD",
-		{
-			entriesOf: entriesIn(baseline.guards),
-			reads: baseline.reachReads,
-			prior: "working-tree",
-		},
-	);
+	const readersFrom = (
+		/** @type {import("./lib/census-digest.js").PriorSource} */ prior,
+	) =>
+		guardsChangedBy(
+			root,
+			Object.keys(baseline.guards).filter(
+				(rel) => isNamed(rel) || isNamed(REACH_READS),
+			),
+			"HEAD",
+			{
+				entriesOf: entriesIn(baseline.guards),
+				reads: baseline.reachReads,
+				prior,
+			},
+		).readersOf;
+	const onDisk = readersFrom("working-tree");
+	const inIndex = readersFrom("index");
+	const readersOf = (/** @type {string} */ rel) =>
+		onDisk(rel).length > 0 || (staged.includes(rel) && inIndex(rel).length > 0)
+			? [rel]
+			: [];
 	const pool = new Set(Object.keys(baseline.poolFiles).filter(isNamed));
 	const liveHookCommands = readHookCommandsPlain(tree, "HEAD");
 	const hookNamed =
