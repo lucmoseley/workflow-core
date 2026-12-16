@@ -16,7 +16,7 @@ const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.mts");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // guess, #3588
-const IDLE_DAYS = 2;
+const IDLE_DAYS = 2; // ruling:R7738-746
 const IDLE_MS = IDLE_DAYS * DAY_MS;
 const HUMAN_LABEL = takesLabel("human");
 const QUERY =
@@ -476,7 +476,7 @@ function buildIdleLines(findings, omitStopLine, damaged) {
 		const skip = oldest.skip ?? buildFilterPassedText(f);
 		return [
 			buildTopLine(
-				`${f.repo}: ${f.idle.length} idle past ${IDLE_DAYS} days${unserved}; oldest ${named(oldest)}; skip reason: ${skip}`,
+				`${f.repo}: ${f.idle.length} idle past ${IDLE_DAYS} days${unserved}; oldest ${named(oldest)}; skip reason: ${skip}`, // ruling:R7738-747
 			),
 			...f.idle
 				.filter((i) => (i.heldAtCap || i.heldOnLimit) && i !== oldest)

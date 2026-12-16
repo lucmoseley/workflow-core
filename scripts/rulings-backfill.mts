@@ -3,17 +3,9 @@ import path from "node:path";
 import { orFallback } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
-import { readLedger } from "./lib/delegated-decision.js";
 import { readText } from "./lib/file-read.js";
-import {
-	ghApiSlurp,
-	ghIssueListAll,
-	ghJson,
-	parseErrLine,
-	SEARCH_CAP,
-} from "./lib/gh.js";
-import { repoRoot } from "./lib/git.js";
-import { hostRoot, worktreeRoot } from "./lib/host-root.js";
+import { ghApiSlurp, ghIssueListAll, ghJson, SEARCH_CAP } from "./lib/gh.js";
+import { worktreeRoot } from "./lib/host-root.js";
 import { readIssueNodes } from "./lib/issue-batch.js";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { asObject, objectsIn, stringOrEmpty } from "./lib/json-shape.mts";
@@ -22,14 +14,10 @@ import {
 	type Closed,
 	type Comment,
 	checkDrafts,
-	commentIdOf,
 	type DraftRow,
 	isDate,
 	isMark,
 	issueCandidates,
-	type LedgerLine,
-	ledgerCandidate,
-	ledgerInRange,
 	readDrafts,
 	sweepOrder,
 } from "./lib/rulings-backfill.mts";
@@ -54,7 +42,7 @@ import { scriptIo } from "./lib/tracker-ops.js";
 const SELF = scriptPath("rulings-backfill.mts");
 const CANDIDATES = `node ${SELF} candidates --since <YYYY-MM-DD> [--until <YYYY-MM-DD>] [--limit <n>]`;
 const CHECK = `node ${SELF} check <drafts.jsonl>`;
-const APPLY = `node ${SELF} apply <drafts.jsonl> --issue <n> [--issues-mark complete|<YYYY-MM-DD>] [--ledger-mark complete|<YYYY-MM-DD>]`;
+const APPLY = `node ${SELF} apply <drafts.jsonl> --issue <n> --issues-mark complete|<YYYY-MM-DD>`;
 const USAGE = `usage:\n  ${CANDIDATES}\n  ${CHECK}\n  ${APPLY}`;
 
 const SPEC = {
@@ -70,7 +58,6 @@ const SPEC = {
 			flags: {
 				"--issue": "value",
 				"--issues-mark": "value",
-				"--ledger-mark": "value",
 			},
 			min: 1,
 			max: 1,
@@ -163,35 +150,6 @@ function closedIssues(
 	}));
 }
 
-const readCommentBody = (repo: string, id: string) =>
-	stringOrEmpty(
-		asObject(ghJson(["api", `repos/${repo}/issues/comments/${id}`]))?.body,
-	);
-
-function commentBody(l: LedgerLine, tracker: string): string | null {
-	const id = commentIdOf(stringOrEmpty(l.comment));
-	if (!id) {
-		io.warn(`${l.comment} names no comment, so its body was not read.`);
-		return null;
-	}
-	try {
-		return readCommentBody(l.repo, id);
-	} catch (e) {
-		if (l.repo === tracker) {
-			io.warn(`${l.comment} was not read (${parseErrLine(e)}).`);
-			return null;
-		}
-		try {
-			return readCommentBody(tracker, id);
-		} catch (moved) {
-			io.warn(
-				`${l.comment} was not read under ${l.repo} (${parseErrLine(e)}) or ${tracker} (${parseErrLine(moved)}).`,
-			);
-			return null;
-		}
-	}
-}
-
 function rangeOf(flags: Flags) {
 	const since = text(flags, "--since");
 	const until = text(flags, "--until") || null;
@@ -213,13 +171,12 @@ function markHint(
 	unread: readonly number[],
 	until: string | null,
 	issuesMark: string,
-	since: string,
 ): string {
 	if (unread.length > 0)
 		return ` Issues ${unread.map((n) => `#${n}`).join(", ")} were not read, so no --issues-mark: re-run once they read.`;
 	if (until)
 		return " A range with --until moves no watermark until the sweep newer than it has run: apply its marks with that one.";
-	return ` Once drafted, apply with --issues-mark ${issuesMark} --ledger-mark ${since}, or complete where the sweep reached the source's start.`;
+	return ` Once drafted, apply with --issues-mark ${issuesMark}, or complete where the sweep reached the source's start.`;
 }
 
 function candidates(flags: Flags): number {
@@ -239,18 +196,10 @@ function candidates(flags: Flags): number {
 	for (const { number } of swept.issues)
 		for (const c of issueCandidates(repo, number, threads.get(number) ?? []))
 			io.out(`${JSON.stringify(c)}\n`);
-	const host = hostRoot();
-	const ledger = ledgerInRange(
-		readLedger(repoRoot(host) ?? host).lines,
-		since,
-		until,
-	);
-	for (const l of ledger)
-		io.out(`${JSON.stringify(ledgerCandidate(l, commentBody(l, repo)))}\n`);
 	const issuesMark = swept.mark ?? since;
-	const read = `read ${swept.issues.length - unread.length} closed issues back to ${issuesMark} and ${ledger.length} ledger lines back to ${since}${until ? `, up to ${until}` : ""}.`;
+	const read = `read ${swept.issues.length - unread.length} closed issues back to ${issuesMark}${until ? `, up to ${until}` : ""}.`;
 	io.warn(
-		`${read} Draft each candidate as you judge it: where its class or keys are unclear, re-read its source and settle them, or leave it out.${markHint(unread, until, issuesMark, since)}`,
+		`${read} Draft each candidate as you judge it: where its words-kind, pick or keys are unclear, re-read its source and settle them, or leave it out.${markHint(unread, until, issuesMark)}`,
 	);
 	return 0;
 }
@@ -268,7 +217,7 @@ function loadDrafts(arg: string): DraftRow[] {
 	faults.push(...checkDrafts(texts, rows));
 	if (faults.length > 0)
 		io.fail(
-			`${arg} has faults, nothing done:\n${bulleted(faults)}\nA draft row is a register entry without id or status, plus newKeys where it adds a subject key.`,
+			`${arg} has faults, nothing done:\n${bulleted(faults)}\nA draft row is a register entry without an id, plus newKeys where it adds a subject key.`,
 			2,
 		);
 	return rows;
@@ -276,10 +225,7 @@ function loadDrafts(arg: string): DraftRow[] {
 
 function check(arg: string): number {
 	const rows = loadDrafts(arg);
-	const rulings = rows.filter((r) => r.draft.kind === "ruling").length;
-	io.out(
-		`${arg} checks clean: ${rulings} ruling and ${rows.length - rulings} delegated drafts.\n`,
-	);
+	io.out(`${arg} checks clean: ${rows.length} ruling drafts.\n`);
 	return 0;
 }
 
@@ -299,21 +245,15 @@ function commit(root: string, w: Written, issue: number): void {
 }
 
 interface ApplyArgs {
-	marks: { issues: string; ledger: string };
+	mark: string;
 	issue: number;
 }
 
 function applyArgs(flags: Flags): ApplyArgs {
 	const faults: string[] = [];
-	const marks = {
-		issues: text(flags, "--issues-mark"),
-		ledger: text(flags, "--ledger-mark"),
-	};
-	for (const [source, mark] of Object.entries(marks))
-		if (mark && !isMark(mark))
-			faults.push(`--${source}-mark must be complete or YYYY-MM-DD`);
-	if (!marks.issues && !marks.ledger)
-		faults.push("give --issues-mark, --ledger-mark or both");
+	const mark = text(flags, "--issues-mark");
+	if (!isMark(mark))
+		faults.push("--issues-mark must be complete or YYYY-MM-DD");
 	const issue = parseIssueNumber(text(flags, "--issue"));
 	if (issue === null) faults.push("--issue <n> names the sweep's ticket");
 	if (faults.length > 0 || issue === null)
@@ -321,19 +261,16 @@ function applyArgs(flags: Flags): ApplyArgs {
 			`refused, nothing written:\n${bulleted(faults)}\nusage: ${APPLY}`,
 			2,
 		);
-	return { marks, issue };
+	return { mark, issue };
 }
 
 function apply(arg: string, flags: Flags): number {
-	const { marks, issue } = applyArgs(flags);
+	const { mark, issue } = applyArgs(flags);
 	const rows = loadDrafts(arg);
 	const root = worktreeRoot();
 	const refused = readHomeRefusal(root);
 	if (refused !== null) io.fail(refused, 2);
-	const plan = backfillPlan(rows, {
-		...(marks.issues ? { issues: marks.issues } : {}),
-		...(marks.ledger ? { ledger: marks.ledger } : {}),
-	});
+	const plan = backfillPlan(rows, { issues: mark });
 	const w = planWrite(readTexts(root), plan, issue, reserveIds(issue, root));
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);

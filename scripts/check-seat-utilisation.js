@@ -111,7 +111,7 @@ function buildScopedTierNotice(exhausted) {
 	return (
 		`MODEL TIER SPENT (${exhausted.length}) — every readable seat's \`weekly_scoped\` bar for\n` +
 		`the model(s) below is at ${BLOCKED_UTILISATION}%. THE PRESCRIBED ACT IS: DROP TIER FOR NOW\n` +
-		"(docs/effort-guide.md), never a ceiling re-decision — weekly_all still has\n" +
+		"(docs/effort-guide.md), never a ceiling re-decision — weekly_all still has\n" + // ruling:R7738-102
 		"headroom, so work is not blocked, one tier is.\n" +
 		`${models}\n` +
 		`  Earliest reset: ${earliest === null ? "?" : utc(new Date(earliest).toISOString())} UTC.\n`

@@ -239,7 +239,7 @@ function refusalText(echoed, ctx) {
 	const rule = ruleOrFallback(
 		ctx,
 		"hook-escape",
-		"A git-hook escape, WFC_ALLOW_* or WFC_RULING_EDIT, is the founder's to set, never an agent's (#916)",
+		"A git-hook escape, WFC_ALLOW_* or WFC_RULING_EDIT, is the founder's to set, never an agent's (#916)", // ruling:R7738-277
 	);
 	return denyText(ctx, echoed, `${FRAMING}\n\n${rule}`);
 }

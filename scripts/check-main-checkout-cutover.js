@@ -19,7 +19,7 @@ runCheck({
 			try {
 				return judgeCutover({
 					cutOver: () => readCutOver(gitReader(root, GIT_TIMEOUT_MS)),
-					runCutover: ctx.notify ? () => runCutover(root) : undefined,
+					runCutover: ctx.notify ? () => runCutover(root) : undefined, // ruling:R7738-822 ruling:R7738-823
 				});
 			} catch (e) {
 				return ctx.broken(`the cutover failed: ${caught(e).message.trim()}`);

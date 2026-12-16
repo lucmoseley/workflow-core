@@ -962,6 +962,70 @@ describe("upgrade", () => {
 		});
 	});
 
+	describe("v4.7.0's rulingsCut residue (#8176)", () => {
+		const V470 = path.join(__dirname, "../migrations/v4.7.0.md");
+		const OldRegister = path.join(
+			__dirname,
+			"fixtures/rulings-cut/register.jsonl",
+		);
+		const walk470 = () => {
+			fs.symlinkSync(__dirname, path.join(pluginRoot, "scripts"));
+			return walkRealNote(V470, "v4.6.0");
+		};
+
+		it("cuts an adopter's register to the new schema, rewrites its citations, and passes Verify", () => {
+			write(
+				root,
+				".claude/rulings/register.jsonl",
+				fs.readFileSync(OldRegister, "utf8"),
+			);
+			write(
+				root,
+				".claude/rulings/keys.json",
+				fs.readFileSync(
+					path.join(__dirname, "fixtures/rulings-cut/keys.json"),
+					"utf8",
+				),
+			);
+			write(root, "docs/notes.md", "Back links follow R2-1.\n");
+			execFileSync("git", ["init", "-q"], { cwd: root });
+			execFileSync("git", ["add", "-A"], { cwd: root });
+			expect(walk470().status).toBe(0);
+			const ids = fs
+				.readFileSync(path.join(root, ".claude/rulings/register.jsonl"), "utf8")
+				.split("\n")
+				.filter(Boolean)
+				.map((l) => JSON.parse(l).id ?? "watermark");
+			expect(ids).toEqual([
+				"R4-1",
+				"R6-1",
+				"R7-1",
+				"R9-1",
+				"R10-1",
+				"R12-1",
+				"watermark",
+			]);
+			expect(fs.readFileSync(path.join(root, "docs/notes.md"), "utf8")).toBe(
+				"Back links follow R4-1.\n",
+			);
+			const owed = readJson(root, ".claude/workflow-core.json").stepsOwed;
+			expect(
+				owed.some(
+					(s: { type: string; text: string }) =>
+						s.type === "act" && s.text.includes("judge stage"),
+				),
+			).toBe(true);
+		});
+
+		it("changes nothing and passes Verify where the adopter holds no register", () => {
+			expect(walk470().status).toBe(0);
+			expect(fs.existsSync(path.join(root, ".claude/rulings"))).toBe(false);
+			expect(readJson(root, ".claude/workflow-core.json").walkedTo).toBe(
+				"v4.7.0",
+			);
+		});
+	});
+
 	describe("settingsKeys residue (#195)", () => {
 		it("merges the plugin's settings keys and leaves the adopter's other keys intact", () => {
 			writeJson(pluginRoot, ".claude-plugin/plugin.json", {

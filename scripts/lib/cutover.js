@@ -173,7 +173,7 @@ function renderCutover(r, { renderBlocker, renderLevel }) {
 			];
 		case "occupied":
 			return [
-				`refused: ${r.sessions.length} session(s) still stand in the main checkout, and nothing was cut over — end or reap each, then run this again:`,
+				`refused: ${r.sessions.length} session(s) still stand in the main checkout, and nothing was cut over — end or reap each, then run this again:`, // ruling:R7738-823
 				...r.sessions.map((s) => `  ${s}`),
 			];
 		case "unmerged":

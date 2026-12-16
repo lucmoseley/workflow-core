@@ -22,7 +22,7 @@ const {
 } = require("./shape-hold");
 
 // guess, #1684
-const MIN_CALLS = 10;
+const MIN_CALLS = 10; // ruling:R7738-757
 
 /** @param {number | null} callsBefore */
 const isUnderResearched = (callsBefore) =>

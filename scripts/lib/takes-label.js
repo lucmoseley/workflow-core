@@ -232,7 +232,7 @@ const hasRefusedOutsideAct = (body) =>
 const TRIED_LIST = `a **Tried:** line followed directly by at least ${TRIED_MIN_ROUTES} list items`;
 const UNTRIED_FAULTS = {
 	"SURFACE-UNTRIED": {
-		says: "names a screen a session can drive — a terminal, the agents view, a session or a desktop app — and no act a session cannot do there",
+		says: "names a screen a session can drive — a terminal, the agents view, a session or a desktop app — and no act a session cannot do there", // ruling:R7944-8
 		fix: `Run the browser-ladder skill's routes for that screen; where they fail, add ${TRIED_LIST}, one per route and what it showed (\`rule:takes-label-nuances\`).`,
 	},
 	"REFUSED-UNTRIED": {

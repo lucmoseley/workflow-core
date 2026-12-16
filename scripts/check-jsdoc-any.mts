@@ -30,7 +30,7 @@ interface Site {
 }
 
 const REMEDY =
-	"Write `unknown` and narrow it before use (§G3, §N8), or convert the file to .mts.";
+	"Write `unknown` and narrow it before use (§G3, §N8), or convert the file to .mts."; // ruling:R7738-883
 
 const LIST = "--list";
 const TYPESCRIPT_ABSENT = "TYPESCRIPT-ABSENT";

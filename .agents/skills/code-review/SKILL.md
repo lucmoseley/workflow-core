@@ -9,7 +9,7 @@ Review of the diff between `HEAD` and a fixed point the user supplies, on these 
 - **Reach**: does the change break anything outside the diff that relies on what it touches: a caller or reader, an older worktree running the newest hook code, or another queued change to the same files?
 - **Comments**: is each comment the diff adds a kind `docs/comment-kinds.md` permits? It runs only where a standards source from step 4 links that file and the diff adds a comment or doc comment.
 
-Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent (R8049-1).
+Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent (R8049-1). <!-- ruling:R8049-1 -->
 
 The axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 

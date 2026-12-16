@@ -254,7 +254,7 @@ function buildUntooledLine({ untooled, toolKnown, resends }) {
 		: verdict("holds", "holds");
 	return {
 		verdict: line1,
-		text: `1. Untooled re-sends: ${ratio(untooled, toolKnown.length)} re-sent questions had no tool call since the refusal${resends.length > toolKnown.length ? ` (${resends.length - toolKnown.length} more with no count)` : ""}. Baseline 0 of 9 under the earlier refusal text (#671), 14 of 22 under the texts before it. Line 30%: ${line1.text}.`,
+		text: `1. Untooled re-sends: ${ratio(untooled, toolKnown.length)} re-sent questions had no tool call since the refusal${resends.length > toolKnown.length ? ` (${resends.length - toolKnown.length} more with no count)` : ""}. Baseline 0 of 9 under the earlier refusal text (#671), 14 of 22 under the texts before it. Line 30%: ${line1.text}.`, // ruling:R7738-347
 	};
 }
 
@@ -294,7 +294,7 @@ function buildCapSpentLine({ capSpent, refusedSessions }) {
 		: verdict("holds", "holds");
 	return {
 		verdict: line3,
-		text: `3. Cap spent: ${ratio(capSpent, refusedSessions.size)} sessions with a close refusal used cap slot ${CAP_SLOTS}. Baseline floor: 3 of 69 close sessions asked a 4th close question, so spent all ${CAP_SLOTS} (#1067). Line 10%: ${line3.text}.`,
+		text: `3. Cap spent: ${ratio(capSpent, refusedSessions.size)} sessions with a close refusal used cap slot ${CAP_SLOTS}. Baseline floor: 3 of 69 close sessions asked a 4th close question, so spent all ${CAP_SLOTS} (#1067). Line 10%: ${line3.text}.`, // ruling:R7738-347
 	};
 }
 

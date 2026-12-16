@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # new-repo
 
-Takes the founder's idea to a private GitHub repo adopted onto the workflow
+Takes the founder's idea to a private GitHub repo adopted onto the workflow <!-- ruling:R7738-177 -->
 core, holding its first wayfinder map, with launch aliases in `~/.bashrc` —
 through one call of `scripts/new-repo.js` in this folder.
 
@@ -22,7 +22,7 @@ Ask one at a time, in this order, each question's answer before the next:
 2. **The repo name** — a GitHub repo name, made under `lucmoseley`.
 3. **A source repo** to copy, as `owner/name`, or none.
 4. **A spec already written** on another tracker, as a URL, or none.
-5. **Other trackers holding rulings** for this repo, as `owner/name` — offer
+5. **Other trackers holding rulings** for this repo, as `owner/name` — offer <!-- ruling:R7738-178 -->
    every tracker the idea names (an `owner/name` or a GitHub URL) as the
    pre-filled answer. None named means none: `--corpus` is left out, and the
    repo still searches its own tracker and `lucmoseley/workflow-core-tracker` by
@@ -34,7 +34,7 @@ each editable:
 - **The Project one-liner** — what it is and who it is for, one sentence.
 - **The map title** — `<repo name>: <gist of the idea>`.
 
-Once both are approved, ask the last question in a message of its own (#732):
+Once both are approved, ask the last question in a message of its own (#732): <!-- ruling:R7738-182 -->
 
 6. **The prefix** for the launch aliases `<prefix>1`–`<prefix>3` — offer the
    repo name's initials, lower case (`design-vault` → `dv`), as the pre-filled

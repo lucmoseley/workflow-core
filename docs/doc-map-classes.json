@@ -68,7 +68,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The rulings register's paid ledger: one JSON line per round question a session paid (`ask <digest>`), and one per round answered on GitHub it paid in full, so `scripts/claim-issue.js` on any clone owes neither again",
+		"role": "The rulings register's paid ledger: one JSON line per round question a session paid (`ask <digest>`), and one per round answered on GitHub it paid in full, so `scripts/claim-issue.js` on any clone owes neither again; `check` names the check that raised the debt where `source` does not",
 		"route": "Appended by `scripts/record-ruling.mts`, committed by pathspec with the payment; never hand-edited",
 		"consumes": null
 	},
@@ -77,7 +77,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": "The rulings register: one JSON line per binding founder ruling, an overturned one deleted and named by its successor; `scripts/rulings-review.mts` reads the in-force entries for the Spec axis",
-		"route": "Written by `scripts/record-ruling.mts`, committed by pathspec in that session; never hand-edited",
+		"route": "Written by `scripts/record-ruling.mts`, committed by pathspec in that session, and cut to binding rulings by `scripts/cut-rulings-register.mts`; never hand-edited",
 		"consumes": null
 	},
 	".claude/settings.json": {

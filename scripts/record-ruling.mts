@@ -71,7 +71,7 @@ import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
-  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--class binding|evidence] [--means "<the means, as evidence>"] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
 ${BINDING_BAR} ${WORDS_RULE} ${PICK_RULE}`;
 
@@ -81,8 +81,6 @@ const FLAGS = {
 	"--words": "value",
 	"--pick": "value",
 	"--source": "value",
-	"--class": "value",
-	"--means": "value",
 	"--keys": "value",
 	"--new-key": "list",
 	"--governs": "value",
@@ -142,31 +140,17 @@ function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
 		);
 	if (words !== "accepted-option" && pick)
 		faults.push("--pick goes only with --words accepted-option");
-	const cls = text(flags, "--class") || "binding";
-	if (cls !== "binding" && cls !== "evidence")
-		faults.push("--class must be binding or evidence");
-	const means = text(flags, "--means");
-	if (means && cls === "evidence")
-		faults.push(
-			"--means splits a ruling into a binding goal and an evidence means, so the goal's --class is binding",
-		);
-	const shared = {
-		kind: "ruling" as const,
-		wordsKind: words,
-		...(isPick(pick) ? { pick } : {}),
-		source: text(flags, "--source"),
-		date: today,
-		governs: flagList(flags, "--governs"),
-		keys: flagList(flags, "--keys"),
-	};
-	const goal: Draft = {
-		...shared,
-		class: cls as Draft["class"],
-		statement: text(flags, "--statement"),
-	};
-	return means
-		? [goal, { ...shared, class: "evidence", statement: means }]
-		: [goal];
+	return [
+		{
+			wordsKind: words,
+			...(isPick(pick) ? { pick } : {}),
+			source: text(flags, "--source"),
+			date: today,
+			governs: flagList(flags, "--governs"),
+			keys: flagList(flags, "--keys"),
+			statement: text(flags, "--statement"),
+		},
+	];
 }
 
 function isFounderOwed(flags: Flags): boolean {
@@ -492,11 +476,20 @@ function ledgerPayment(
 	issue: number,
 ) {
 	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
-	if (ask) recordPaid({ source: askSource(ask), why, session: sid, issue });
+	const check = debt.cause;
+	if (ask)
+		recordPaid({ source: askSource(ask), why, session: sid, issue, check });
 	const whole =
 		debt.cause === "filing" ||
 		(debt.cause === "github" && questionsLeft(debt, want).length === 0);
-	if (whole) recordPaid({ source: debt.source, why, session: sid, issue });
+	if (whole)
+		recordPaid({
+			source: debt.source,
+			why,
+			session: sid,
+			issue,
+			...(debt.cause === "filing" ? {} : { check }),
+		});
 	return ask !== undefined || whole;
 }
 

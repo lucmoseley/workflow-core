@@ -5,11 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { NEW } from "./file-issue-gh-fake.ts";
 import { fileIssueKit, TRACKER } from "./file-issue-testkit.ts";
 import { closeEventsOf, type Store } from "./findings-log.mts";
-import {
-	buildDelegated,
-	buildEntry,
-	buildRegister,
-} from "./rulings-testkit.ts";
+import { buildEntry, buildRegister } from "./rulings-testkit.ts";
 import { trackAreaFiles } from "./title-area-testkit.ts";
 
 type CloseReason = Parameters<typeof closeEventsOf>[1]["reason"];
@@ -497,7 +493,7 @@ describe("cluster promotion", () => {
 			[
 				buildEntry("R1", { keys: ["tracker"] }),
 				buildEntry("R2", { keys: ["sessions"] }),
-				buildDelegated("R3", { governs: [SHELL] }),
+				buildEntry("R3", { governs: [SHELL] }),
 			],
 			{ tracker: [], sessions: [] },
 		);

@@ -2,7 +2,7 @@
 
 The rules `/code-review`'s Standards axis cites in every repo the workflow-core plugin runs in. Every rule here is **citable as a breach**.
 
-Every repo reads this text from the plugin, in place, and keeps no copy. A repo's own choices sit in its local `docs/code-standards.md`, which may be absent; with none, this base applies unchanged.
+Every repo reads this text from the plugin, in place, and keeps no copy. A repo's own choices sit in its local `docs/code-standards.md`, which may be absent; with none, this base applies unchanged. <!-- ruling:R7738-218 -->
 
 **Every line pin here resolves at the plugin root**, not in the repo under review: `scripts/lib/check.js:10-15` means that file inside the plugin.
 
@@ -26,14 +26,14 @@ A path matching several rows takes the first that matches, top down: a test unde
 
 ### Risk paths
 
-A **risk path** is code that moves money, decides identity or authorisation, handles personal data, or writes something another system trusts. A local file names its own product's risk paths, for its own rules to key on.
+A **risk path** is code that moves money, decides identity or authorisation, handles personal data, or writes something another system trusts. A local file names its own product's risk paths, for its own rules to key on. <!-- ruling:R7738-234 -->
 
 ### The design vocabulary
 
 Rules here use seven design words in these senses only.
 
 - **Module** — anything with an interface and an implementation, at any scale: a function, a class, a file, a package, or a slice across tiers.
-- **Interface** — everything a caller must know to use a module correctly: its signature, and also its invariants, the order its calls must come in, how it fails, the configuration it needs and what it costs. Not the TypeScript keyword, which §T4 calls "the `interface` keyword".
+- **Interface** — everything a caller must know to use a module correctly: its signature, and also its invariants, the order its calls must come in, how it fails, the configuration it needs and what it costs. Not the TypeScript keyword, which §T4 calls "the `interface` keyword". <!-- ruling:R7738-429 -->
 - **Seam** — the place a module's interface sits, where behaviour can be changed without editing that place.
 - **Adapter** — a concrete thing that fills a seam by satisfying its interface, such as the production implementation or a test fake.
 - **Depth** — how much behaviour a caller or a test reaches per unit of interface it must learn. A **deep** module hides much behind a small interface; a **shallow** one has an interface nearly as large as its body.
@@ -45,31 +45,31 @@ Rules here use seven design words in these senses only.
 Most rules hold in any repo. Two kinds of clause inside them do not:
 
 - A **stack clause** spells a rule for one tool and binds only where the repo has that tool's tell. The tells: a Vitest config (`vitest.config.*`); `tsconfig.json`; `biome.json`; any `*.sh` file, for shellcheck; `ruff.toml`, `.ruff.toml` or a `[tool.ruff]` table in `pyproject.toml`, for ruff; a `pytest.ini`, a `[tool.pytest.ini_options]` table in `pyproject.toml` or a `conftest.py`, for pytest; `docs/test-read-edges.json`, for the read-edge manifest; and `checkJs` set in `tsconfig.json`, for §N8. Read the tell from the repo under review. Where it is absent, the clause does not bind, and the repo writes nothing to say so. Where it is present, the clause binds only the files its tool reads: a Vitest clause binds the tests Vitest runs, never a pytest file beside them.
-- A **house clause** is a choice no tool keys on — the module system (§N1), a CommonJS file's single trailing `module.exports`, the four program families, `runCheck`, the naming scheme, the plugin's own helpers. It is on by default in every plugin repo. A house clause naming its languages — *House, Node programs only* — binds those alone, so a file in another language takes only the rules that hold in any language.
+- A **house clause** is a choice no tool keys on — the module system (§N1), a CommonJS file's single trailing `module.exports`, the four program families, `runCheck`, the naming scheme, the plugin's own helpers. It is on by default in every plugin repo. A house clause naming its languages — *House, Node programs only* — binds those alone, so a file in another language takes only the rules that hold in any language. <!-- ruling:R7738-235 -->
 
 Each is marked where it stands, *Stack (tell)* or *House*. A local file may switch either off; it may never switch off the rest of a rule.
 
 ### How a rule enters
 
-A rule enters this base because it is right, never because the code already does it (#1312). The spec that adds a rule fixes every existing breach of it in workflow-core itself in the same change, and gives every other repo the plugin runs in a required `[act]` step in that release's migration note, with the command that lists its breaches (#1406). A rule whose breach exists only in a change, never in a standing tree, has nothing to list, so it enters with a `[notice]` that says so in place of that step (#1495); a repo adopting the plugin later meets every rule at adoption. How much fixing that takes is never a reason to decline a rule or soften its severity. A decline gives one of five merit grounds: false findings, no defect behind the rule, a tool already enforcing it, a stack it cannot fit, or code the repo never has or does — never code it merely lacks today.
+A rule enters this base because it is right, never because the code already does it (#1312). The spec that adds a rule fixes every existing breach of it in workflow-core itself in the same change, and gives every other repo the plugin runs in a required `[act]` step in that release's migration note, with the command that lists its breaches (#1406). A rule whose breach exists only in a change, never in a standing tree, has nothing to list, so it enters with a `[notice]` that says so in place of that step (#1495); a repo adopting the plugin later meets every rule at adoption. How much fixing that takes is never a reason to decline a rule or soften its severity. A decline gives one of five merit grounds: false findings, no defect behind the rule, a tool already enforcing it, a stack it cannot fit, or code the repo never has or does — never code it merely lacks today. <!-- ruling:R7738-425 ruling:R7738-426 ruling:R7738-427 ruling:R7738-439 ruling:R7738-473 ruling:R7738-532 -->
 
-**The same test settles every scoping decision about a repo the plugin runs in, what the plugin ships to it as well as what this base asks of it** (#1380). Whether the repo already follows a practice, or already has the setup the practice needs, is never a reason to leave a rule, a gate or a script out of its reach, or to soften one. A stack clause's tell is no such setup: it says whether the repo uses the tool at all.
+**The same test settles every scoping decision about a repo the plugin runs in, what the plugin ships to it as well as what this base asks of it** (#1380). Whether the repo already follows a practice, or already has the setup the practice needs, is never a reason to leave a rule, a gate or a script out of its reach, or to soften one. A stack clause's tell is no such setup: it says whether the repo uses the tool at all. <!-- ruling:R7738-468 -->
 
 ### Severity
 
-- **hard** — the breach is evident from the diff alone, no code breaks the rule without a written reason on the issue that allowed it, and a deviation is a defect rather than a taste call. A breach elsewhere in the code is a second finding, never a reason to downgrade this one.
+- **hard** — the breach is evident from the diff alone, no code breaks the rule without a written reason on the issue that allowed it, and a deviation is a defect rather than a taste call. A breach elsewhere in the code is a second finding, never a reason to downgrade this one. <!-- ruling:R7738-439 -->
 - **judgement** — real, citable, but a change may have a good reason to differ. Say what the reason would have to be.
 
 ### Comments
 
-**A comment in code is refused unless it is one of the kinds `docs/comment-kinds.md` lists, in that kind's form, and its tie rule binds** (#5455). No rule here asks for any other comment. Where a rule asks for a reason, the reason goes on the issue, and the site carries at most the bare `#N` that K5 admits (#5457). A marker a plugin checker reads — `full-sweep-only:` (§X10) or `Unbuilt caller:` (§G6) — is one of the directives `docs/comment-kinds.md` names as code.
+**A comment in code is refused unless it is one of the kinds `docs/comment-kinds.md` lists, in that kind's form, and its tie rule binds** (#5455). No rule here asks for any other comment. Where a rule asks for a reason, the reason goes on the issue, and the site carries at most the bare `#N` that K5 admits (#5457). A marker a plugin checker reads — `full-sweep-only:` (§X10) or `Unbuilt caller:` (§G6) — is one of the directives `docs/comment-kinds.md` names as code. <!-- ruling:R7738-848 -->
 
 
 ### A local file changes this base only through its changes table, its route rows, its local rules and its primitives rows
 
 A repo's local file makes exactly five kinds of change. Two are rows of its changes table: it switches off a stack or house clause, or excepts named paths from a base rule, with a reason and a ticket. The reason names one of the five merit grounds above; a reason that the code does not do it yet, lacks the setup, or would cost work to bring up names none, and is itself a finding. The third, adding or overriding route rows and risk paths, sits in its route-rows section. A route row may send a path to "none", binding no section, only where the repo neither writes nor runs that code (#1262): vendored, generated, or a reference export nothing imports. Such a row says which of the three it is and cites its ruling. The fourth adds a local rule (`§L` + kind letter + number, such as `§LX1`) in its own section, and contradicts nothing. It never switches off a principle and never changes a severity. The fifth adds rows to its own primitives table, of the base table's shape (§Primitives below), each for a job the base table has no row for.
 
-**A sentence in a local file that contradicts this base outside its changes table, its route rows, its local rules and its primitives rows is itself a finding, and the base wins. So is a local rule that contradicts it, a row that switches off a principle or changes a severity, a "none" row over code the repo writes or runs, a local primitives row naming a base row's job, or a route row that sends code to a kind it is not, which excepts it from its own kind's rules with no reason or ticket.** A finding narrowed by a local row cites both: *§X2 (base), excepted by local row 2*.
+**A sentence in a local file that contradicts this base outside its changes table, its route rows, its local rules and its primitives rows is itself a finding, and the base wins. So is a local rule that contradicts it, a row that switches off a principle or changes a severity, a "none" row over code the repo writes or runs, a local primitives row naming a base row's job, or a route row that sends code to a kind it is not, which excepts it from its own kind's rules with no reason or ticket.** A finding narrowed by a local row cites both: *§X2 (base), excepted by local row 2*. <!-- ruling:R7738-242 -->
 
 **A documented rule overrides the Fowler smell baseline.** The local file's "Smells not raised" names the smells that repo deliberately contradicts; do not raise them.
 
@@ -161,11 +161,11 @@ Copy a row's exemplar, never the nearest file doing the same job (**Primitive**,
 
 ### §G1 · A non-obvious decision is recorded on its issue, and its residual becomes a test or an open issue — **judgement**
 
-A decision that could reasonably have gone the other way is recorded where #5457 sends it: on the closed issue that settled it by default, in an ADR only where it passes #5459's bar, or carried by a test, a name, the code's shape or a check. The site keeps a bare `#N` or `ADR-NNNN` only where a reader would otherwise undo the code's shape (K5). What the choice leaves broken becomes a test pinning it or an open issue, never a comment.
+A decision that could reasonably have gone the other way is recorded where #5457 sends it: on the closed issue that settled it by default, in an ADR only where it passes #5459's bar, or carried by a test, a name, the code's shape or a check. The site keeps a bare `#N` or `ADR-NNNN` only where a reader would otherwise undo the code's shape (K5). What the choice leaves broken becomes a test pinning it or an open issue, never a comment. <!-- ruling:R7738-852 ruling:R7738-853 -->
 
 ### §G2 · A magic value carries its derivation — **hard**
 
-A value that was chosen — a threshold, a size, a count, a timeout — states where it came from, and says so when it is a guess, wherever it sits: a module constant, a parameter's default, a call-site argument or a local name (#1406). It does so in the value-derivation form `docs/comment-kinds.md` gives: one line holding `measured` and the figure, `guess`, or `ruled` for a house value, and the `#N` that holds the detail; `ruled` adds the round that set it (`ruled, #N Qk`). Several sites holding one value for one reason take it from one constant that carries the derivation. A name for a fixed path or label is not one, nor is a value nothing chose, such as a unit conversion or a command's argument count.
+A value that was chosen — a threshold, a size, a count, a timeout — states where it came from, and says so when it is a guess, wherever it sits: a module constant, a parameter's default, a call-site argument or a local name (#1406). It does so in the value-derivation form `docs/comment-kinds.md` gives: one line holding `measured` and the figure, `guess`, or `ruled` for a house value, and the `#N` that holds the detail; `ruled` adds the round that set it (`ruled, #N Qk`). Several sites holding one value for one reason take it from one constant that carries the derivation. A name for a fixed path or label is not one, nor is a value nothing chose, such as a unit conversion or a command's argument count. <!-- ruling:R7738-475 -->
 
 ### §G3 · A retained escape hatch silences only a style-only or faulty rule, and names it — **hard**
 
@@ -187,11 +187,11 @@ Families disagree with each other on purpose: error policy is *opposite* between
 
 A repo's names follow one scheme, and a name breaking it is the breach.
 
-*House, JS, TS and shell files only*: files kebab-case (`check-digest-version.js`, `guard-dispatch.js`), React components PascalCase; a Node program file that joins a family is prefixed by it (§N3). In JS and TS, module-scope constants `SCREAMING_SNAKE`; predicates `isX`/`hasX`, builders `buildX`, parsers `parseX`, readers `readX`: a reader's job is returning what it read from a file, a directory or a command's output, raw or parsed (#2750). A reader named by a noun breaches; one another verb leads (`renderX`, `loadX`) does not, nor does a wrapper named for the command it runs (`git`, `gh`) (#2654). In any other language — and for shell's own identifiers — the scheme is the one the local file states, else that language's own convention: snake_case for Python; for shell, lower snake_case functions and variables and UPPER_SNAKE constants and environment variables, as the Google Shell Style Guide has it (#1252, #1406).
+*House, JS, TS and shell files only*: files kebab-case (`check-digest-version.js`, `guard-dispatch.js`), React components PascalCase; a Node program file that joins a family is prefixed by it (§N3). In JS and TS, module-scope constants `SCREAMING_SNAKE`; predicates `isX`/`hasX`, builders `buildX`, parsers `parseX`, readers `readX`: a reader's job is returning what it read from a file, a directory or a command's output, raw or parsed (#2750). A reader named by a noun breaches; one another verb leads (`renderX`, `loadX`) does not, nor does a wrapper named for the command it runs (`git`, `gh`) (#2654). In any other language — and for shell's own identifiers — the scheme is the one the local file states, else that language's own convention: snake_case for Python; for shell, lower snake_case functions and variables and UPPER_SNAKE constants and environment variables, as the Google Shell Style Guide has it (#1252, #1406). <!-- ruling:R7738-470 -->
 
 ### §G6 · Nothing is exported only for its tests — **hard**
 
-**Program, library and test.** A program is tested by running it. A module is tested through the exports its real callers use. Logic that deserves its own tests becomes a module with a real caller, never a helper exported for the test (#1348).
+**Program, library and test.** A program is tested by running it. A module is tested through the exports its real callers use. Logic that deserves its own tests becomes a module with a real caller, never a helper exported for the test (#1348). <!-- ruling:R7738-430 -->
 
 The fixes, best first: the test drives the program end to end through `run-in-process`, and the export goes; the logic moves into a module whose real caller is the program, tested through that module's exports; or the name becomes file-local, and the test reaches it through an export a real caller uses. `scripts/lib/launch-route.js` is the second, a module of its own whose route table is tested through its export. A comment is never the fix.
 
@@ -205,7 +205,7 @@ Three kinds of export are not test-only:
 
 ### §G7 · An injected seam has a second adapter — **judgement**
 
-**Program, library and shell.** Every injected seam — a dependency parameter, a port, or an env var standing in for a binary, a file or a clock — has a second adapter beside production's, and a test fake counts. Otherwise an open issue names the caller that will supply one, and the seam cites it as a bare `#N` (K5).
+**Program, library and shell.** Every injected seam — a dependency parameter, a port, or an env var standing in for a binary, a file or a clock — has a second adapter beside production's, and a test fake counts. Otherwise an open issue names the caller that will supply one, and the seam cites it as a bare `#N` (K5). <!-- ruling:R7738-431 -->
 
 `scripts/lib/suite-queue.js:610` takes *"{ alive = pidAlive, startTime = readStartTimeOf } = {}"*, and its module test fills both with fakes; `scripts/bg-run.sh:26` reads *"${WFC_BG_MEMINFO:-/proc/meminfo}"*, which its test points at a fixture file.
 
@@ -227,7 +227,7 @@ Where neither fits, remove the seam: create the dependency in place, and let the
 
 ### §G8 · A new name for a glossary concept uses the glossary's term — **judgement**
 
-**Every code kind.** Where the repo has a `GLOSSARY.md`, a new name for a concept the glossary defines uses the glossary's term and none of its *Avoid* words.
+**Every code kind.** Where the repo has a `GLOSSARY.md`, a new name for a concept the glossary defines uses the glossary's term and none of its *Avoid* words. <!-- ruling:R7738-434 -->
 
 A homonym, a name for a different concept that happens to share a word, is outside the rule: `unreachableRemedy` at `scripts/lib/gh.js:356` names GitHub not answering, not the glossary's *Unreachable* page.
 
@@ -357,7 +357,7 @@ Input from outside the library is narrowed by a runtime check before any code re
 
 ### §T4 · The `interface` keyword for declared object shapes, `type` for unions and function types — **hard**
 
-*Stack (`tsconfig.json`)*. The rule is the choice between the `interface` keyword and a `type` alias when declaring a named type: an object shape, a type literal `{ … }`, is declared with the `interface` keyword; a union, or a function type such as `type LlmPort = (prompt: string) => Promise<string>`, is a `type`. A type literal written inline in a signature declares nothing, so it is outside the rule (#1406). Named object shapes compose with `interface … extends`, not `&`: a property conflict is then an error at the declaration, never a silent `never`. *Stack (`biome.json`)*: where the local §W hands the object-shape limb to Biome's `style/useConsistentTypeDefinitions` (#1327), a review leaves it to that rule. Biome's recommended `style/useShorthandFunctionType` refuses an `interface` holding only a call signature, so a review raises the function-type limb only where the repo's `biome.json` turns that rule off.
+*Stack (`tsconfig.json`)*. The rule is the choice between the `interface` keyword and a `type` alias when declaring a named type: an object shape, a type literal `{ … }`, is declared with the `interface` keyword; a union, or a function type such as `type LlmPort = (prompt: string) => Promise<string>`, is a `type`. A type literal written inline in a signature declares nothing, so it is outside the rule (#1406). Named object shapes compose with `interface … extends`, not `&`: a property conflict is then an error at the declaration, never a silent `never`. *Stack (`biome.json`)*: where the local §W hands the object-shape limb to Biome's `style/useConsistentTypeDefinitions` (#1327), a review leaves it to that rule. Biome's recommended `style/useShorthandFunctionType` refuses an `interface` holding only a call signature, so a review raises the function-type limb only where the repo's `biome.json` turns that rule off. <!-- ruling:R7738-429 -->
 
 ### §T5 · Every field and array in a library is `readonly` — **hard**
 
@@ -390,7 +390,7 @@ Every other library module stays under the rule, and a client component is never
 
 ### §T8 · A list or map entry is read as possibly missing — **hard**
 
-*Stack (`tsconfig.json`)*. The type check runs with `noUncheckedIndexedAccess`, so `arr[0]` and `record[k]` read as `T | undefined` and the code handles a missing entry on purpose (#1316, #1380). `tsc` has no per-path compiler options, so a repo keeping it off its tests sets it in a second config that extends its own.
+*Stack (`tsconfig.json`)*. The type check runs with `noUncheckedIndexedAccess`, so `arr[0]` and `record[k]` read as `T | undefined` and the code handles a missing entry on purpose (#1316, #1380). `tsc` has no per-path compiler options, so a repo keeping it off its tests sets it in a second config that extends its own. <!-- ruling:R7738-469 -->
 
 **A finding is cleared by one of these shapes only:**
 
@@ -411,17 +411,17 @@ Every other library module stays under the rule, and a client component is never
 
 ### §N1 · ESM `.mts` for a new program or lib, and a shebang on an executable — **hard**
 
-*House, Node programs only* (#6074). A new program or library is ESM `.mts`, which Node runs by stripping its types. An executable carries `#!/usr/bin/env node` as line 1.
+*House, Node programs only* (#6074). A new program or library is ESM `.mts`, which Node runs by stripping its types. An executable carries `#!/usr/bin/env node` as line 1. <!-- ruling:R7738-882 ruling:R7738-883 -->
 
 - **Imports.** A `.mts` file imports a CommonJS `.js` lib with a plain named `import` that spells the `.js` extension, and another `.mts` by its full `.mts` path. A name used only as a type comes in through `import type`. `createRequire` never reaches a lib: it types the lib `any`.
-- **Existing programs.** An existing `.js` program stays CommonJS until its conversion batch reaches it, and a Node-run `.ts` program is renamed `.mts` then. A CommonJS caller of a converted lib writes `require("./x.mts")`.
+- **Existing programs.** An existing `.js` program stays CommonJS until its conversion batch reaches it, and a Node-run `.ts` program is renamed `.mts` then. A CommonJS caller of a converted lib writes `require("./x.mts")`. <!-- ruling:R7738-882 ruling:R7738-883 -->
 - **No top-level `await` in a lib's graph.** A lib is anything under a `lib` folder or imported by another file. Nothing anywhere in its import graph awaits at top level, because `require` of such a module throws `ERR_REQUIRE_ASYNC_MODULE`. An entry-point program nothing imports may await at top level.
 - **No `__dirname` or `__filename`.** ESM has neither: use `import.meta.dirname` and `import.meta.filename`, and `import.meta.main` for the entry-point test.
 - **What stays `.ts`.** Test files (`*.test.ts`), the kits, fakes and fixtures they import, Vitest configs, setups and reporters, and the harness mod modules a `hooks.json` names (`hooks/register.ts` and each skill's `register.ts`). Vitest or the harness loads these, and Node never strips them itself.
 
 ### §N2 · A file opens with a comment only where a permitted kind needs one — **hard**
 
-No program, library module, hook module, shell script or test owes a header (#5455). A file opens with a comment only as K1, a licence line; as K4, the contract of an entry point a party outside the repo runs or imports, written as a usage block: a line invokes the file, and no line cites an issue; as the bare K5 pointer §G4 gives a departing file; or as a directive (§Comments). A header giving what the file is, its why or its ticket is refused.
+No program, library module, hook module, shell script or test owes a header (#5455). A file opens with a comment only as K1, a licence line; as K4, the contract of an entry point a party outside the repo runs or imports, written as a usage block: a line invokes the file, and no line cites an issue; as the bare K5 pointer §G4 gives a departing file; or as a directive (§Comments). A header giving what the file is, its why or its ticket is refused. <!-- ruling:R7738-850 -->
 
 ### §N3 · The filename prefix is the contract — **hard**
 
@@ -462,7 +462,7 @@ BROKEN  the checker itself cannot do its job          exit 2
 
 ### §N5 · A fail-open is pinned by a test, and printed — **hard**
 
-A program that swallows an error to keep working does so as a design choice that a test pins, and that **where a human reads the output, is printed** (#2351, #5455). See §S3 for the shell half.
+A program that swallows an error to keep working does so as a design choice that a test pins, and that **where a human reads the output, is printed** (#2351, #5455). See §S3 for the shell half. <!-- ruling:R7738-850 -->
 
 **Gated for Python** (#1830, #5487): the plugin's pre-commit range run at land refuses an `except` a ticket's range adds to a program-routed `.py` that neither raises, exits nor hands the error it binds to a reporter from `scripts/lib/fail_open.py`, so the printing is a duplicate finding there. A handler that prints and returns a non-zero `int` constant, bare or inside a tuple such as a `(result, code)` return, passes as an exit (#5749). An `__exit__` that can return true is judged as an `except` binding its exception parameter, and a `contextlib.suppress`, which binds nothing, passes only under a specific type, as `expected` does (#5561). `fail_open` prints the error; `tallied` counts it into a tally the program prints, one line for every drop of its kind. **A condition that is the program's normal path is no fault, so it is not printed** (#5503): a loop's end, such as `waitpid` raising `ChildProcessError` once no child is left, or a process that exited between being listed and being read. Its `except` hands the error to `expected`, which the gate passes only under a specific caught type, never `Exception`, `BaseException` or `OSError`; where only an errno marks the condition, the handler re-raises every other one. Whether a test pins the site, whether the condition is truly the normal path, and whether an errno handler re-raises every other errno stay review's: the gate passes any handler holding a `raise`.
 
@@ -568,7 +568,7 @@ A test builder with a nullable or optional parameter shows in its own body what 
 
 ### §X6 · A module test checks what the interface returns or does, never the internals — **hard**
 
-A module test, §X3's in-process kind, asserts what the module's interface returns or does: the value returned, the files or records left, the output written, the calls made on a dependency it was handed. It never asserts the module's internal state, or how often its internals were called (#1308 Q4). A spy on captured output, or on an injected dependency, is at the interface and conforms; so is counting the calls a test's own fake receives. §X2's watched real call is held to this too. A breach owes the written reason a hard rule asks for, on its issue, cited beside the assertion as a bare `#N` (K5): for instance, a test counting an internal call because no return value shows the cost it guards (#1497).
+A module test, §X3's in-process kind, asserts what the module's interface returns or does: the value returned, the files or records left, the output written, the calls made on a dependency it was handed. It never asserts the module's internal state, or how often its internals were called (#1308 Q4). A spy on captured output, or on an injected dependency, is at the interface and conforms; so is counting the calls a test's own fake receives. §X2's watched real call is held to this too. A breach owes the written reason a hard rule asks for, on its issue, cited beside the assertion as a bare `#N` (K5): for instance, a test counting an internal call because no return value shows the cost it guards (#1497). <!-- ruling:R7738-430 -->
 
 ### §X7 · Deepening or replacing a module deletes the old module's tests the new ones cover — **judgement**
 
@@ -675,7 +675,7 @@ Any hook that gates an act. A missing tool, a payload it cannot parse or a libra
 
 **Fail open is the default, not the only answer** (#339). A limb may fail CLOSED only where the gate's record of its behaviours names it, the reason on its issue; its refusal is its own record. Judging a value the gate can prove — an empty variable target read as the cwd — is not a departure.
 
-**The default covers a fault the gate catches itself; a gate that can refuse fails closed when the harness ends it** (#2670 Q1 (A)): a timeout, a start failure, an exit other than 0 or 2 or invalid JSON refuses the act where the harness lets the registration say so, as Claude Code's `"onFailure": "block"` does from 2.1.295.
+**The default covers a fault the gate catches itself; a gate that can refuse fails closed when the harness ends it** (#2670 Q1 (A)): a timeout, a start failure, an exit other than 0 or 2 or invalid JSON refuses the act where the harness lets the registration say so, as Claude Code's `"onFailure": "block"` does from 2.1.295. <!-- ruling:R7738-697 -->
 
 *House*: a `guard-*.sh` logs through the plugin's `scripts/lib/guard-log.sh` (`gl_log`) and names its fail-closed limbs on its row in `.claude/implicit-behaviours.json` (#5489). `scripts/generate-plugin-hooks.js` writes `onFailure` onto each deny-capable registration.
 

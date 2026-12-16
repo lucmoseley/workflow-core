@@ -75,7 +75,7 @@ public static class WfcLiveDump {
 		$ctl.Version = 1
 		$ctl.BugCheckCode = $LiveSystemDump
 		$ctl.DumpFileHandle = $file.SafeFileHandle.DangerousGetHandle()
-		$ctl.Flags = 0
+		$ctl.Flags = 0 # ruling:R7738-877
 		$ret = 0
 		$status = [WfcLiveDump]::NtSystemDebugControl($SysDbgGetLiveKernelDump, [ref]$ctl, [Runtime.InteropServices.Marshal]::SizeOf($ctl), [IntPtr]::Zero, 0, [ref]$ret)
 	}

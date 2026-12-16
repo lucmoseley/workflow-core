@@ -471,9 +471,9 @@ function dryRun() {
 /** @param {Reading} reading @param {Commit} qualifying */
 function buildBody(reading, qualifying) {
 	return [
-		"Filed automatically by `scripts/report-arch-scan-due.js`, which reads this repo once a day at session start and rewrites this body at each reading while this issue is open. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
+		"Filed automatically by `scripts/report-arch-scan-due.js`, which reads this repo once a day at session start and rewrites this body at each reading while this issue is open. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.", // ruling:R7738-419
 		"",
-		"## A non-test code commit has landed since the last architecture run",
+		"## A non-test code commit has landed since the last architecture run", // ruling:R7738-421 ruling:R7738-436 ruling:R7738-885
 		"",
 		`Window: since ${buildSinceText(reading.start)} to ${reading.end.sha}.`,
 		"",

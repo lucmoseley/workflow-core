@@ -891,7 +891,7 @@ typed into the agents view — `"/implement 341 353 366"` for the bundle above.
 band read runs, once for the closing wave. Each call carries only its own wave's
 lines, and each is bound by the allowance and duplicate-drop rules below on its
 own; the second call sees wave 1's sessions in the running-session list, and
-charges each of them against the cap below at a full session's spend — yet
+charges each of them against the cap below at a full session's spend — yet <!-- ruling:R7738-134 -->
 still launches one while the bar reads under 100%, the floor applying per call.
 **Report what each call printed**, not just the last.
 
@@ -986,7 +986,7 @@ and, for a free-text goal, `start` carries no `--goal`; follow it with
 node scripts/refill-loop.js set --goal-issues '<dir>#N,<dir>#N…' --goal-text '<the text, verbatim>'
 ```
 
-so the loop's goal reads `topic "<text>"`, never a bare list of numbers. Every
+so the loop's goal reads `topic "<text>"`, never a bare list of numbers. Every <!-- ruling:R7738-950 -->
 goal value goes inside single quotes, each `'` in it written `'\''`: an unquoted
 `#` starts a shell comment. `--goal-issues` takes §1's set comma-joined. Where `start` refused a `--repo`, run it again without that
 directory and drop that directory's refs from `--goal-issues`; on a busy lock,

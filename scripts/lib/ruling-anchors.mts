@@ -102,9 +102,6 @@ const isDeparted = (message: string, id: string) =>
 		String.raw`(?<![\w-])${escapeRe(id)}\s+departed\s+from\s+its\s+means\s+${DASH}\s+\w+:\s*\S`,
 	).test(message);
 
-const live = (reg: Register) =>
-	reg.entries.filter((e) => e.status === "in-force");
-
 const JSON_POINTER = /^(.+\.json)#(\/.*)$/i;
 
 function jsonGoverns(e: Entry): { file: string; pointer: string }[] {
@@ -166,12 +163,12 @@ const malformed = (files: readonly FileDiff[]) =>
 
 function brokenPointers(inputs: AnchorInputs): Broken[] {
 	const out: Broken[] = [];
-	for (const e of live(inputs.head)) {
+	for (const e of inputs.head.entries) {
 		const was = jsonGoverns(e);
 		if (was.length === 0) continue;
 		const moved =
 			byId(inputs.staged, e.id) ??
-			live(inputs.staged).find((s) => s.supersedes?.includes(e.id));
+			inputs.staged.entries.find((s) => s.supersedes?.includes(e.id));
 		const now = moved ? jsonGoverns(moved) : [];
 		was.forEach((w, i) => {
 			const n = now[i];
@@ -203,9 +200,9 @@ function registerSupersessionWhy(
 	if (byId(inputs.staged, old))
 		return `the staged ${REGISTER_REL} still holds ${old}`;
 	const succ = byId(inputs.staged, next);
-	return succ?.status === "in-force" && succ.supersedes?.includes(old)
+	return succ?.supersedes?.includes(old)
 		? null
-		: `the staged ${REGISTER_REL} holds no in-force ${next} naming ${old} in supersedes`;
+		: `the staged ${REGISTER_REL} holds no ${next} naming ${old} in supersedes`;
 }
 
 function supersessionWhy(
@@ -220,7 +217,7 @@ function supersessionWhy(
 		return registerSupersessionWhy(ctx.inputs, old, next);
 	if (ctx.inputs.ledgerIds.has(next)) return null;
 	const reversal = byId(ctx.inputs.staged, next);
-	return reversal?.status === "in-force" && reversal.supersedes?.includes(old)
+	return reversal?.supersedes?.includes(old)
 		? null
 		: `${old} is a delegated decision's id, and neither the delegated-decision ledger nor the staged ${REGISTER_REL} holds a ${next} naming it`;
 }

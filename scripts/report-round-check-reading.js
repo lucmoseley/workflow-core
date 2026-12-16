@@ -506,7 +506,7 @@ const READINGS = [
 				[
 					CLASS_STEP,
 					"2. Put each ruling a fired line names back to the founder as a fresh question, saying so where the reading is THIN; nothing flips on its own (#1691 Q1 (A)).",
-					"3. Where the flip reads PUT, put the flip — send every not-close round back once, whatever its tool calls (#1684) — to the founder as a fresh question, with r and its price; no price bar is set in advance (#1691 Q2 (A)).",
+					"3. Where the flip reads PUT, put the flip — send every not-close round back once, whatever its tool calls (#1684) — to the founder as a fresh question, with r and its price; no price bar is set in advance (#1691 Q2 (A)).", // ruling:R7738-588
 				],
 			),
 		}),

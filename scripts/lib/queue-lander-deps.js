@@ -43,7 +43,7 @@ const { readConfig } = require("./workflow-core-config.js");
  */
 
 /* A guess, #5468. */
-const ACTIONS_OVER_S = 180;
+const ACTIONS_OVER_S = 180; // ruling:R7738-859
 /* A guess, #5524. */
 const MEDIAN_RUNS = 20;
 /* A guess, #5524. */

@@ -68,7 +68,7 @@ runCheck({
 						.join("") +
 					"  A git killed mid-write leaves these, and they fail gc, reflog expiry or the ref they guard.\n" +
 					"  Check no git is running (`pgrep -a git`, and any terminal mid-commit), then `rm` each.\n" +
-					"  Nothing was removed; this check only reports.\n",
+					"  Nothing was removed; this check only reports.\n", // ruling:R7738-410
 			);
 		return {
 			okLine: `no lock older than an hour among ${locks.length} in ${common}.`,

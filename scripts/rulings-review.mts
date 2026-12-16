@@ -62,13 +62,9 @@ function main(): number {
 		1,
 		[
 			"The rulings-register entries this diff's Rulings: trailer names or must name:",
-			...entries.map(
-				(e) =>
-					`  ${describeEntry(e)}${e.status === "in-force" ? "" : ` [${e.status}]`}`,
-			),
+			...entries.map((e) => `  ${describeEntry(e)}`),
 			...departed.map(
-				(d) =>
-					`  Departs from ${d.means ? `the means of ${d.id}` : d.id} (${d.effect}): ${d.reason}`,
+				(d) => `  Departs from the means of ${d.id} (${d.effect}): ${d.reason}`,
 			),
 			...(mark ? [mark] : []),
 			"",

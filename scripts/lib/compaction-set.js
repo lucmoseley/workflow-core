@@ -60,7 +60,7 @@ function buildCompactionSentence(count) {
 }
 
 // guess, #4380
-const COMPACTION_BACKSTOP = 10;
+const COMPACTION_BACKSTOP = 10; // ruling:R7738-782
 
 /**
  * @param {number} count
