@@ -329,3 +329,28 @@ def test_save_is_refused_outside_pdf():
     with pytest.raises(SystemExit) as exc:
         browse.parse(["text", "https://x.test", "--save", "a.pdf"])
     assert exc.value.code == 2
+
+
+def test_pdf_of_an_http_404_exits_7_naming_the_status(capsys):
+    import http.server
+    import threading
+
+    class NotFound(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(404)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<html>gone</html>")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), NotFound)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/a.pdf"
+        assert browse.main(["pdf", url]) == 7
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert "HTTP 404, text/html" in capsys.readouterr().err
