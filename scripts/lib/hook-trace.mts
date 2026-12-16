@@ -14,10 +14,9 @@ export function traceTo(dir: string): {
 	const file = path.join(dir, "hooks.trace2.json");
 	return {
 		file,
-		// #8155: an inherited parent sid would nest this git's own sid under it.
 		env: {
 			GIT_TRACE2_EVENT: file,
-			GIT_TRACE2_PARENT_SID: "",
+			GIT_TRACE2_PARENT_SID: "", // #8155
 			WFC_HOOK_TRACE: file,
 		},
 	};
