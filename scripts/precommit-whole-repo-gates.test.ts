@@ -147,7 +147,7 @@ const HOOK_ERE: Record<string, string> = {
 	"scripts/check-hook-liveness.js": String.raw`^(self-plugin/hooks/hooks\.json$|\.claude/settings\.json$|scripts/)`,
 	"scripts/check-workflow-permissions.js": String.raw`^\.github/workflows/[^/]+\.ya?ml$`,
 	"scripts/generate-plugin-hooks.js": String.raw`^(self-plugin/hooks/hooks\.json|hooks/hooks\.json|scripts/[^/]+|scripts/lib/(core-hooks|deny-capable|guard-fires)\.js)$`,
-	"scripts/generate-rule-fragments.js": "^docs/agents/rules/",
+	"scripts/generate-rule-fragments.js": String.raw`^(docs/agents/rules/|scripts/generate-rule-fragments\.js$|scripts/lib/ruling-anchor-token\.mts$)`,
 	"scripts/generate-effort-guide-routing.js": String.raw`^(docs/effort-guide\.md|scripts/lib/model-routing\.json|scripts/generate-effort-guide-routing\.js|scripts/lib/model-table\.js)$`,
 	"scripts/generate-core-docs.js": String.raw`^(GLOSSARY\.md|docs/doc-map\.md|\.claude/workflow-core\.(glossary|doc-map)\.md|scripts/generate-core-docs\.js|scripts/lib/core-docs\.js)$`,
 	"scripts/lib/doc-map-gate-program.js": String.raw`^(docs/|\.claude/|hooks/|self-plugin/|AGENTS\.md$|CLAUDE\.md$|PRODUCT\.md$|DESIGN\.md$|GLOSSARY\.md$)`,
@@ -234,6 +234,8 @@ const PATHS = [
 	"my-docs/a.md",
 	"vendor/CLAUDE.md",
 	"hooks",
+	"scripts/generate-rule-fragments.js",
+	"scripts/lib/ruling-anchor-token.mts",
 ];
 
 describe("each row's arm, against the hook ERE it replaced", () => {

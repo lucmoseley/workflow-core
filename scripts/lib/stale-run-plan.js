@@ -46,8 +46,10 @@ const STALL_CLASS_CALL =
 const ROUTE_REMEDY =
 	"Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.";
 const WATCH_REMEDY = `Where the issue only watches for its condition, close it labelled \`${WATCH_CLOSED_LABEL}\`.`;
-const UNMOVED_REMEDY = `${ROUTE_REMEDY} ${WATCH_REMEDY}`;
-const PROJECTED_REMEDY = `Re-measure the gate if it counts the wrong thing. Where its length is a wait the founder set, cite that round in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\`. ${WATCH_REMEDY}`;
+const START_EVENT_REMEDY =
+	"Where the count only starts at an event, such as days since a first session, re-measure it to print `unmet: <event> not yet` until that event has happened.";
+const UNMOVED_REMEDY = `${ROUTE_REMEDY} ${START_EVENT_REMEDY} ${WATCH_REMEDY}`;
+const PROJECTED_REMEDY = `Re-measure the gate if it counts the wrong thing. ${START_EVENT_REMEDY} Where its length is a wait the founder set, cite that round in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\`. ${WATCH_REMEDY}`;
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";

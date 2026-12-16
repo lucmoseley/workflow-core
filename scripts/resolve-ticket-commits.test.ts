@@ -490,8 +490,8 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			const r = run([]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
-			expect(r.stderr).toContain(`rewrite the row's verdict in ${anchorsRel}`);
-			expect(r.stderr).not.toContain("--rebaseline --only");
+			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
+			expect(r.stderr).toContain(`--rebaseline --only ${jsGuard}`);
 			untouched();
 		});
 
@@ -504,7 +504,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("so whether its output moved went unchecked");
 			expect(r.stderr).toContain(`  ${jsGuard} at `);
-			expect(r.stderr).toContain(`Give each row payloads in ${anchorsRel}`);
+			expect(r.stderr).toContain(`Give ${jsGuard} payloads in ${anchorsRel}`);
 			expect(r.stderr).not.toContain("--rebaseline --only");
 			expect(r.stderr).toContain("**Census:**");
 			untouched();
@@ -560,6 +560,26 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.stderr).toContain(`${jsGuard}'s payloads is not a list`);
 			expect(r.stderr).toContain("**Census:**");
 			expect(r.stderr).not.toContain(`  ${steady}`);
+			untouched();
+		});
+
+		it('refuses, naming the payload fault, where the faulting row\'s own digest moved (#7996) (pair: "refuses, naming the replay fault")', () => {
+			setUp({ parentLabels: null });
+			repos.instantiate(sb.repo, "faultBesideSteady");
+			const anchors = path.join(sb.repo, anchorsRel);
+			const live = JSON.parse(fs.readFileSync(anchors, "utf8"));
+			live.guards[jsGuard].anchoredAt = execFileSync(
+				"git",
+				["rev-parse", "HEAD"],
+				{ cwd: sb.repo, encoding: "utf8" },
+			).trim();
+			write(anchorsRel, JSON.stringify(live, null, "\t"));
+			write(jsGuard, `${wordsGuard}process.stdout.write("!");\n`);
+			commitAll(sb, "Reword the faulting guard (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("#534's census check cannot run");
+			expect(r.stderr).toContain(`${jsGuard}'s payloads is not a list`);
 			untouched();
 		});
 
@@ -619,7 +639,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			const r = run([]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
-			expect(r.stderr).toContain(`rewrite the row's verdict in ${anchorsRel}`);
+			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
 			untouched();
 		});
 

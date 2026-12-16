@@ -48,7 +48,7 @@ describe("the guard, end to end", () => {
 		);
 		expect(out.additionalContext).toMatch(
 			new RegExp(
-				`Why this fires and what the convention asks for: ${escapeRe(coreFile("docs/agents/tool-output.md"))}\\. It only ever warns\\.$`,
+				`Convention: ${escapeRe(coreFile("docs/agents/tool-output.md"))}\\. It only warns\\.$`,
 			),
 		);
 		expect(fs.existsSync(failOpenLogPath(config, project))).toBe(false);
@@ -77,7 +77,7 @@ describe("the guard, end to end", () => {
 		);
 		expect(
 			emission("cat big.md", { WFC_SCRIPT_ROOT: install }).additionalContext,
-		).toContain(`asks for: ${install}/docs/agents/tool-output.md.`);
+		).toContain(`Convention: ${install}/docs/agents/tool-output.md.`);
 	});
 });
 

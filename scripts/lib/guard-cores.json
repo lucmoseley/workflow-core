@@ -490,7 +490,7 @@
 		{
 			"name": "guard-practice-note",
 			"core": "practice-note.js",
-			"tools": "Read|Glob|Write|Bash",
+			"tools": "Read|Glob|Write|Edit|Bash",
 			"failure": "closed",
 			"tree": "host",
 			"host": "shell-guard-host.js"

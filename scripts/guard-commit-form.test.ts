@@ -178,19 +178,24 @@ describe("the commit rules are handed over once a session", () => {
 	it("defers what the ceiling cannot hold to the next commit, the push rule first", () => {
 		fs.mkdirSync(path.join(shared, "docs"), { recursive: true });
 		fs.mkdirSync(path.join(shared, "scripts"), { recursive: true });
-		for (const rel of ["docs/roadmap-digest.md", "scripts/y.sh"])
+		fs.mkdirSync(path.join(shared, "app"), { recursive: true });
+		for (const rel of ["docs/roadmap-digest.md", "scripts/y.sh", "app/x.ts"])
 			fs.writeFileSync(path.join(shared, rel), "x\n");
 		git(shared, "add", "-A");
 		git(shared, "commit", "-qm", "fixture");
-		const command = 'git commit -m "x" -- docs/roadmap-digest.md scripts/y.sh';
-		const at = { env: { WFC_MODULES: "roadmap" } };
-		// #6572
+		const command =
+			'git commit -m "x" -- docs/roadmap-digest.md scripts/y.sh app/x.ts';
+		const at = { env: { WFC_MODULES: "roadmap,governance" } };
+		// #6572, #8197
 		const texts = [
 			"commit-pathspec",
 			"commit-show-diff",
 			"commit-message",
+			"doc-map-precommit",
 			"digest-version-drift",
 			"guard-registry-gate",
+			"biome-staged-gate",
+			"superseded-values-gate",
 			"machinery-superseded",
 			"push-cadence",
 		].map((id) => ruleSeenFrom(id));

@@ -5,7 +5,7 @@ const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, literalGlob } = require("./shell-words.js");
 const { shellQuoteAlways } = require("./sh-quote.mts");
 const { envNumber } = require("./env-number.mts");
-const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.js");
+const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.mts");
 
 /**
  * @typedef {object} WideReadPorts
@@ -32,8 +32,7 @@ const READ_LINE_CAP = 2000;
 
 const RENDERED = /\.(?:png|jpg|jpeg|gif|webp|bmp|svg|pdf|ipynb)$/;
 
-const FOOTER =
-	"Why this fires and what the convention asks for: docs/agents/tool-output.md. It only ever warns.";
+const FOOTER = "Convention: docs/agents/tool-output.md. It only warns.";
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -278,7 +277,7 @@ function judgeRead(file, ctx, t) {
 	return {
 		injectRules: [],
 		prelude: ctx.corePaths(
-			`This \`Read\` pours a whole file into context: ${file} returns ${bytes} characters, and every one of them stays in the window for the rest of the session. Read the part you need instead — one call, \`Read\` with \`offset\` and \`limit\` — after \`grep -n '<pattern>' ${file}\` to find the line to start at.\n\n${FOOTER}`,
+			`This \`Read\` pours a whole file into context: ${file}, ${bytes} characters, kept all session. Run \`grep -n '<pattern>' ${file}\`, then \`Read\` with \`offset\` and \`limit\`. ${FOOTER}`,
 		),
 		latchAfter: latch,
 	};
