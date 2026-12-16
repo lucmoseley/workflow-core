@@ -4,7 +4,10 @@ import path from "node:path";
 import { readChangedPaths } from "./lib/changed-paths.mts";
 import type { CheckSpec, Ctx, FaultItem, Sides } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
-import { addedCommonjs, COMMONJS_PROGRAM } from "./lib/commonjs-program.mts";
+import {
+	addedCommonjsRefusal,
+	COMMONJS_PROGRAM,
+} from "./lib/commonjs-program.mts";
 import { coreOwnedPaths } from "./lib/core-owned-files.js";
 import { dataOrThrow, readText } from "./lib/file-read.js";
 import { gitTopLevel } from "./lib/host-root.js";
@@ -99,7 +102,7 @@ function judgeAdded(ctx: Ctx) {
 		(rel) => !off.some((glob) => globMatches(glob, rel)),
 	);
 	for (const rel of refused) {
-		const message = addedCommonjs(rel);
+		const message = addedCommonjsRefusal(rel);
 		ctx.say(message);
 		ctx.fail(ADDED_TAG, message, { file: rel });
 	}
@@ -115,7 +118,7 @@ function judgeRange(ctx: Ctx) {
 			"this range changes no .ts file, and a local changes-table row switches §N1 off for each program it adds.",
 		);
 	ctx.skip(
-		"this range changes no .ts file and adds no .js, .cjs or .mjs program, so it adds no module load to judge.",
+		"this range changes no .ts file and adds no .js, .cjs or .mjs program of its own, so it adds no module load to judge.",
 	);
 }
 
