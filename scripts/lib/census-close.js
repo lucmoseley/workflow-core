@@ -191,7 +191,7 @@ function rewordedAt(commits, reworded) {
 }
 
 /**
- * #7775 #8179: null where the row went unclassified.
+ * #7775 #8179
  * @param {string} root
  * @param {{ head: Snapshot, guards: Record<string, AnchorRow> }} at
  * @param {string[]} rels
@@ -398,7 +398,7 @@ function readRowsMoved(root, guards, commits, { skip, ceiling, reworded }) {
  * @param {QuietRow[]} open
  * @param {Record<string, AnchorRow>} guards
  * @param {Record<string, import("./census-row.mts").AnchoredRow>} rows
- * @returns {string[]} the rows no replay reads, written to no `rows`
+ * @returns {string[]}
  */
 function splitReplayed(sha, open, guards, rows) {
 	/** @type {string[]} */

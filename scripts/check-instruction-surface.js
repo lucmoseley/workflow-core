@@ -1157,7 +1157,7 @@ function checkGuards(raise, digests, baseline, labels = {}) {
 }
 
 /**
- * #8179: a stale row is reworded, for the lander, or owed by a hand re-anchor.
+ * #8179
  * @param {Tree} tree
  * @param {Baseline} baseline
  * @param {Record<string, string | null>} digests
