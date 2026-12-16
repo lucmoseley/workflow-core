@@ -27,6 +27,7 @@ const {
 } = require("./headless-runs.js");
 const { forgetRoots } = require("./inherited-roots.js");
 const { launchAuthRefusal } = require("./launch-auth.js");
+const { withDesignPlugin } = require("./design-pass.mts");
 const { buildOverflowLaunch, OVERFLOW_KEY_VAR } = require("./overflow-key.js");
 const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
 const { scriptPath } = require("./script-path.js");
@@ -43,7 +44,7 @@ const buildOverflowName = (name) =>
 
 /**
  * @param {{keyVar: string, cwd: string, budgetUsd?: number, prompt: string,
- *   resume?: string, name?: string, founderReply?: boolean}} opts
+ *   resume?: string, name?: string, founderReply?: boolean, design?: boolean}} opts
  * @returns {{record: RunRecord}|{why: string}}
  */
 function launch({
@@ -54,6 +55,7 @@ function launch({
 	resume,
 	name,
 	founderReply,
+	design,
 }) {
 	if (resume !== undefined) {
 		const lockout = settingsLockout(cwd);
@@ -104,7 +106,7 @@ function launch({
 				? []
 				: ["--max-budget-usd", String(budgetUsd)]),
 			"--settings",
-			settings,
+			design ? withDesignPlugin(settings) : settings,
 			...(name === undefined ? [] : ["-n", buildOverflowName(name)]),
 			"--append-system-prompt",
 			fs.readFileSync(CONTRACT, "utf8"),
@@ -146,7 +148,7 @@ function launch({
 
 module.exports = { launch, main };
 
-const LAUNCH_USAGE = `usage: node ${scriptPath("lib/headless-sessions.js")} launch --key <key var> --cwd <dir> --budget <usd> [--name <name>] [--resume <session id>] [--] <prompt>`;
+const LAUNCH_USAGE = `usage: node ${scriptPath("lib/headless-sessions.js")} launch --key <key var> --cwd <dir> --budget <usd> [--name <name>] [--resume <session id>] [--design] [--] <prompt>`;
 const USAGE = `${LAUNCH_USAGE}\n       … list | stop <job id> | result <job id>`;
 
 /** @type {import("./cli-args.js").CliSpec} */
@@ -161,6 +163,7 @@ const CLI = {
 				"--budget": "value",
 				"--name": "value",
 				"--resume": "value",
+				"--design": "boolean",
 			},
 			min: 1,
 		},
@@ -176,6 +179,7 @@ function launchCommand({ flags, positionals }) {
 	const cwd = flagValue(flags, "--cwd");
 	const name = flagValue(flags, "--name");
 	const resume = flagValue(flags, "--resume");
+	const design = flags["--design"] === true;
 	const [prompt] = positionals;
 	const budgetUsd = Number(flagValue(flags, "--budget"));
 	if (!key || !cwd || !(budgetUsd > 0) || !prompt)
@@ -192,6 +196,7 @@ function launchCommand({ flags, positionals }) {
 		prompt,
 		...(name === undefined ? {} : { name }),
 		...(resume === undefined ? {} : { resume }),
+		...(design ? { design } : {}),
 	});
 	if ("why" in launched) {
 		writeFd(2, `REFUSED: ${launched.why}\n`);

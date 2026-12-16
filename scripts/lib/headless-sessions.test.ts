@@ -304,6 +304,29 @@ describe("launch", () => {
 		expect(r.stdout + r.stderr).not.toContain(KEY);
 	});
 
+	it("adds impeccable to the seat's settings for a design pass, keeping the key helper (#8183)", async () => {
+		const r = await cli([
+			"launch",
+			"--key",
+			KEY_VAR,
+			"--cwd",
+			target,
+			"--budget",
+			"12.5",
+			"--design",
+			"/implement 7",
+		]);
+		expect(r.status, r.stderr).toBe(0);
+		await waitUntil("the fake claude's call", readSeenOrNull);
+		const seen = readSeenOrNull();
+		if (!seen) throw new Error("fake never ran");
+		const settings = JSON.parse(flag(seen.argv, "--settings"));
+		expect(settings.enabledPlugins).toEqual({ "impeccable@impeccable": true });
+		expect(settings.apiKeyHelper).toMatch(
+			new RegExp(`overflow-key\\.js ${KEY_VAR} `),
+		);
+	});
+
 	it("leaves the launcher's root out of the child's environment (#4595)", async () => {
 		const r = await launch({
 			WFC_REPO_ROOT: "/the/launcher",

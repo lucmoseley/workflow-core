@@ -8,6 +8,7 @@ const { SIGNATURE_LABEL } = require("./signature-label.js");
 const { CORE_STYLE, namespaced } = require("./output-styles.js");
 const { withoutSelfPlugin } = require("./core-hooks.js");
 const { shellQuote } = require("./sh-quote.mts");
+const { DESIGN_PASS_LABEL } = require("./design-pass.mts");
 const { URGENT_LABEL } = require("./urgent-label.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
 const { RESOLVE_CORE_SCRIPT } = require("./tree-core.js");
@@ -473,6 +474,12 @@ const CORE_LABELS = [
 		color: "D93F0B",
 		description:
 			"Jumps the selection queue, for every descendant and blocker. Holds until closed or removed.",
+	},
+	{
+		name: DESIGN_PASS_LABEL,
+		color: "D4C5F9",
+		description:
+			"A design pass: dispatch starts its session with impeccable on, to run every critique pass itself.",
 	},
 	{
 		name: "measured:effort-low",
