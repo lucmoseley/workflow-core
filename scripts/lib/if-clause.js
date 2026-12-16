@@ -1,6 +1,6 @@
 const { requiredGroup, escapeRe } = require("./regex-group.mts");
 const { entryAt } = require("./list-entry.mts");
-const { parseAssignment } = require("./assignment-word.js");
+const { parseAssignment } = require("./assignment-word.mts");
 
 // #6332
 /**

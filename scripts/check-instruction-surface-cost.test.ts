@@ -103,7 +103,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 				"lib/local-requires.js": "#6170",
 				"lib/notify-report.js": "#1974",
 				"lib/sleep-sync.mts": "#6148",
-				"lib/tree-listing.js": "#6237",
+				"lib/tree-listing.mts": "#6237",
 			},
 			// measured 566507, #7718
 			maxBytes: 709_000,

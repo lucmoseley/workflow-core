@@ -11,8 +11,10 @@ function armed(arm, staged, list, exists) {
 	if (!("pattern" in arm)) return false;
 	return staged.some(
 		(e) =>
-			arm.pattern.test(e.path) &&
-			(!arm.live || ((e.status === "A" || e.status === "M") && exists(e.path))),
+			(arm.pattern.test(e.path) &&
+				(!arm.live ||
+					((e.status === "A" || e.status === "M") && exists(e.path)))) ||
+			(e.status === "A" && arm.added?.test(e.path)),
 	);
 }
 

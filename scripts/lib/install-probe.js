@@ -7,7 +7,7 @@ const {
 	withCoreListing,
 	CORE_DIRS,
 } = require("./script-path.js");
-const { readTreeListing } = require("./tree-listing.js");
+const { readTreeListing } = require("./tree-listing.mts");
 const { isCoreRoot } = require("./core-hooks.js");
 const {
 	CORE_RULES,

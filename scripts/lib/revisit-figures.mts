@@ -1,21 +1,19 @@
-const {
+import {
 	GATE_PEAK_RUNS,
-	SHORT_GATE_MAX_S,
 	gateRepoName,
 	gateRunLogPath,
 	longestRecentGateRunS,
 	readGateRunsAt,
-} = require("./gate-seat.js");
+	SHORT_GATE_MAX_S,
+} from "./gate-seat.js";
 
-/**
- * @typedef {{ state: "unknown" }
- *   | { state: "unread", why: string }
- *   | { state: "thin" }
- *   | { state: "read", value: number, means: string }} FigureReading
- */
+export type FigureReading =
+	| { state: "unknown" }
+	| { state: "unread"; why: string }
+	| { state: "thin" }
+	| { state: "read"; value: number; means: string };
 
-/** @type {Record<string, (root: string) => FigureReading>} */
-const FIGURES = {
+const FIGURES: Record<string, (root: string) => FigureReading> = {
 	"gate-run-recent-max-s": (root) => {
 		const file = gateRunLogPath(root);
 		const runs = readGateRunsAt(file);
@@ -35,16 +33,9 @@ const FIGURES = {
 	},
 };
 
-const REVISIT_FIGURE_NAMES = Object.keys(FIGURES);
+export const REVISIT_FIGURE_NAMES = Object.keys(FIGURES);
 
-/**
- * @param {string} name
- * @param {string} root
- * @returns {FigureReading}
- */
-function readFigure(name, root) {
+export function readFigure(name: string, root: string): FigureReading {
 	const read = Object.hasOwn(FIGURES, name) ? FIGURES[name] : undefined;
 	return read ? read(root) : { state: "unknown" };
 }
-
-module.exports = { REVISIT_FIGURE_NAMES, readFigure };

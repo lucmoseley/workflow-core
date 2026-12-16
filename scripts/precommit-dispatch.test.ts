@@ -7,6 +7,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { withoutGitRedirects } from "./lib/git-local-env.js";
+import { armed } from "./lib/precommit-arm.js";
 import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
 import {
 	coreCall,
@@ -236,7 +237,7 @@ const armedBy = (p: string, sets: string[]) =>
 	GATES.filter(
 		(g) =>
 			sets.includes(g.lander) &&
-			("always" in g.arm || ("pattern" in g.arm && g.arm.pattern.test(p))),
+			armed(g.arm, [{ path: p, status: "A" }], [], () => true),
 	).map((g) => gateId(g.script));
 const ALL = armedBy("scripts/a.js", ["every", "merge", "batch", "none"]);
 

@@ -52,7 +52,7 @@ const {
 const {
 	readChromeProfiles,
 	wakeChromeProfile,
-} = require("./lib/chrome-profile.js");
+} = require("./lib/chrome-profile.mts");
 const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");

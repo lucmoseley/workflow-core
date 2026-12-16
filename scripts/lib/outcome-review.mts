@@ -1,46 +1,50 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { caught } = require("./caught.js");
-const { parseJsonl, parseJsonlRow, readJsonl } = require("./jsonl.js");
-const {
+import fs from "node:fs";
+import path from "node:path";
+import { canonicalJson } from "./canonical-json.js";
+import { caught } from "./caught.js";
+import { parseCauseShas } from "./cause-line.js";
+import { compareVersions, parseTag } from "./compare-versions.js";
+import {
+	checkSignature,
+	parseSignatureSection,
+	type Registry,
+	type Row,
+	readDeclared,
+	requiredLiterals,
+	SIGNATURE_LOG,
+	type Signature,
+	signatureHits,
+} from "./fault-signature.js";
+import { readJson, readText } from "./file-read.js";
+import {
 	buildGhReaders,
+	type GhRun,
 	isNotFound,
 	retryingOnceSync,
 	SEARCH_CAP,
-} = require("./gh");
-const { readSeatTranscripts } = require("./project-dirs");
-const { readSessionHead, repoRootOf } = require("./session-head");
-const { hasConfig, requireKey, resolveKey } = require("./workflow-core-config");
-const { isScriptOrigin, originOfLabels } = require("./issue-origin");
-const {
+} from "./gh.js";
+import { SHA_SHAPE, spawnGitSync } from "./git.js";
+import { readNeedles, readSubagentFiles } from "./guard-fires.js";
+import { isScriptOrigin, originOfLabels } from "./issue-origin.js";
+import { parseQualifiedRef } from "./issue-ref.mts";
+import {
 	asObject,
 	namedLabels,
 	objectsIn,
 	objectsOrThrow,
 	stringMembers,
 	stringOrUndefined,
-} = require("./json-shape.mts");
-const { parseQualifiedRef } = require("./issue-ref.mts");
-const { readNeedles, readSubagentFiles } = require("./guard-fires");
-const { subagentDirOf } = require("./transcript");
-const { escapeRe } = require("./regex-group.mts");
-const { isTestKind } = require("./test-kind.mts");
-const {
-	SIGNATURE_LOG,
-	checkSignature,
-	readDeclared,
-	parseSignatureSection,
-	requiredLiterals,
-	signatureHits,
-} = require("./fault-signature");
-const { RUN_RECORD } = require("./retro-record");
-const { SIGNATURE_LABEL } = require("./signature-label");
-const { canonicalJson } = require("./canonical-json");
-const { parseCauseShas } = require("./cause-line");
-const { SHA_SHAPE, spawnGitSync } = require("./git.js");
-const { RENDERED_FROM, sortedReleaseTags } = require("./release-tag-shape.mts");
-const { compareVersions, parseTag } = require("./compare-versions.js");
-const { readJson, readText } = require("./file-read.js");
+} from "./json-shape.mts";
+import { parseJsonl, parseJsonlRow, readJsonl } from "./jsonl.js";
+import { readSeatTranscripts } from "./project-dirs.js";
+import { escapeRe } from "./regex-group.mts";
+import { RENDERED_FROM, sortedReleaseTags } from "./release-tag-shape.mts";
+import { RUN_RECORD } from "./retro-record.js";
+import { readSessionHead, repoRootOf } from "./session-head.js";
+import { SIGNATURE_LABEL } from "./signature-label.js";
+import { isTestKind } from "./test-kind.mts";
+import { subagentDirOf } from "./transcript.js";
+import { hasConfig, requireKey, resolveKey } from "./workflow-core-config.js";
 
 const DAY_MS = 86_400_000;
 // guess, #4796
@@ -62,94 +66,135 @@ const CONFIRM_CAP = 6;
 const FAULT_SHAPE =
 	/\b(?:fix(?:es|ed|ing)?|stop(?:s|ped|ping)?|prevent(?:s|ed|ing)?|fail(?:s|ed|ing|ure|ures)?|broke|broken|crash(?:es|ed|ing)?|stall(?:s|ed|ing)?|drop(?:s|ped|ping)?|leak(?:s|ed|ing)?|wrong(?:ly)?|regress(?:es|ed|ion|ions)?|bug(?:s|gy)?|hang(?:s|ing)?|stuck|misses|missed|race)\b/i;
 // guess, #4796
-const FLIP_RUNS = 4;
-// guess, #4796
-const FLIP_BACKLOG = 10;
-// guess, #4796
-const TOKEN_BUDGET = 30_000;
-// guess, #4796
-const FLIP_OVER_BUDGET_RUNS = 2;
-const DROP_BARS = [
-	"fewer than half of the closed unwind tickets landed a revert that held 14 days",
-	"any unwound change was landed again",
-	"fewer than 5 verdicts were reached",
-];
-// guess, #4796
 const START_PROBE_BYTES = 65_536;
 const GITHUB_PAGE_MAX = 100;
 
-/**
- * @typedef {import("./fault-signature").Signature} Signature
- * @typedef {import("./fault-signature").Registry} Registry
- * @typedef {import("./fault-signature").Row} Row
- * @typedef {{count: number, sessions: number}} Baseline
- * @typedef {{ref: string, repo: string, number: number, filedAt: number,
- *   signature: Signature, baseline: Baseline | null, late: boolean,
- *   resignedAt: number | null}} Finding
- * @typedef {{sha: string, at: number, subject: string, message: string}} Commit
- * @typedef {{number: number, title: string, body?: string, createdAt?: string,
- *   closedAt?: string, labels: Array<{name: string}>,
- *   comments?: Array<{body: string}>}} IssueRow
- * @typedef {{followOns: string[], reverts: string[]}} Guardrails
- * @typedef {"waiting" | "keep" | "extend" | "unwind"} Verdict
- * @typedef {{tag: string, at: number}} Release
- * @typedef {{tracker: string, plugin: string, release: Release}} Shipping
- * @typedef {{finding: string, fixSha: string | null, fixAt: string | null,
- *   release: {tag: string, at: string} | null,
- *   window: {start: string, end: string} | null, sessions: number | null,
- *   observed: number | null, expected: number | null,
- *   guardrails: Guardrails | null, verdict: Verdict, unwindIssue: null,
- *   late: boolean, baseline: Baseline | null, why: string}} Outcome
- * @typedef {{file: string, start: number, tracker: string | null}} Session
- * @typedef {{repo: string, number: number}} Ref
- * @typedef {{tracker: string, codeRepo: string, root: string,
- *   sigRows: Row[] | string, dirs: string[]}} Tracker
- * @typedef {"record" | "test" | "code"} PathsKind
- * @typedef {PathsKind | {unread: string}} PathsRead
- * @typedef {(c: Commit) => PathsRead} ReadPathsKind
- * @typedef {{filename: string, patch: string}} FileChange
- * @typedef {(c: Commit) => FileChange[] | string} ReadFiles
- * @typedef {(sha: string, lit: string, fold: boolean) =>
- *   boolean | {unread: string}} SourceHolds
- * @typedef {(sha: string, ms: number) => string | null | {unread: string}} TipAt
- * @typedef {{fix: Commit, testOnly: boolean, inTrailer: boolean}} FixFound
- * @typedef {Tracker & {main: string | null, commits: Commit[] | string,
- *   readFiles: ReadFiles, readPathsKind: ReadPathsKind,
- *   sourceHolds: SourceHolds, tipAt: TipAt}} Repo
- * @typedef {{commits: Commit[], tracker: string,
- *   readPathsKind: ReadPathsKind}} MainRead
- * @typedef {import("./gh").GhRun} GhRun
- * @typedef {ReturnType<typeof buildGhReaders> & {run: GhRun}} Reader
- */
+interface Baseline {
+	count: number;
+	sessions: number;
+}
+interface Finding {
+	ref: string;
+	repo: string;
+	number: number;
+	filedAt: number;
+	signature: Signature;
+	baseline: Baseline | null;
+	late: boolean;
+	resignedAt: number | null;
+}
+interface Commit {
+	sha: string;
+	at: number;
+	subject: string;
+	message: string;
+}
+interface IssueRow {
+	number: number;
+	title: string;
+	body?: string;
+	createdAt?: string;
+	closedAt?: string;
+	labels: Array<{ name: string }>;
+	comments?: Array<{ body: string }>;
+}
+interface Guardrails {
+	followOns: string[];
+	reverts: string[];
+}
+type Verdict = "waiting" | "keep" | "extend" | "unwind";
+interface Release {
+	tag: string;
+	at: number;
+}
+interface Shipping {
+	tracker: string;
+	plugin: string;
+	release: Release;
+}
+interface Outcome {
+	finding: string;
+	fixSha: string | null;
+	fixAt: string | null;
+	release: { tag: string; at: string } | null;
+	window: { start: string; end: string } | null;
+	sessions: number | null;
+	observed: number | null;
+	expected: number | null;
+	guardrails: Guardrails | null;
+	verdict: Verdict;
+	unwindIssue: null;
+	late: boolean;
+	baseline: Baseline | null;
+	why: string;
+}
+interface Session {
+	file: string;
+	start: number;
+	tracker: string | null;
+}
+interface Ref {
+	repo: string;
+	number: number;
+}
+interface Tracker {
+	tracker: string;
+	codeRepo: string;
+	root: string;
+	sigRows: Row[] | string;
+	dirs: string[];
+}
+type PathsKind = "record" | "test" | "code";
+type PathsRead = PathsKind | { unread: string };
+type ReadPathsKind = (c: Commit) => PathsRead;
+interface FileChange {
+	filename: string;
+	patch: string;
+}
+type ReadFiles = (c: Commit) => FileChange[] | string;
+type SourceHolds = (
+	sha: string,
+	lit: string,
+	fold: boolean,
+) => boolean | { unread: string };
+type TipAt = (sha: string, ms: number) => string | null | { unread: string };
+interface FixFound {
+	fix: Commit;
+	testOnly: boolean;
+	inTrailer: boolean;
+}
+interface Repo extends Tracker {
+	main: string | null;
+	commits: Commit[] | string;
+	readFiles: ReadFiles;
+	readPathsKind: ReadPathsKind;
+	sourceHolds: SourceHolds;
+	tipAt: TipAt;
+}
+interface MainRead {
+	commits: Commit[];
+	tracker: string;
+	readPathsKind: ReadPathsKind;
+}
+type Reader = ReturnType<typeof buildGhReaders> & { run: GhRun };
 
-const iso = (/** @type {number} */ ms) => new Date(ms).toISOString();
-const day = (/** @type {number} */ ms) => iso(ms).slice(0, 10);
-const round3 = (/** @type {number} */ x) => Math.round(x * 1000) / 1000;
-const rateOf = (/** @type {Baseline} */ b) =>
-	b.sessions > 0 ? b.count / b.sessions : 0;
+const iso = (ms: number) => new Date(ms).toISOString();
+const day = (ms: number) => iso(ms).slice(0, 10);
+const round3 = (x: number) => Math.round(x * 1000) / 1000;
+const rateOf = (b: Baseline) => (b.sessions > 0 ? b.count / b.sessions : 0);
 
-/** @param {unknown} v @returns {number | null} */
-const numberOf = (v) =>
+const numberOf = (v: unknown): number | null =>
 	typeof v === "number" && Number.isFinite(v) ? v : null;
-/** @param {unknown} v */
-const isCount = (v) => Number.isInteger(v) && Number(v) >= 0;
+const isCount = (v: unknown) => Number.isInteger(v) && Number(v) >= 0;
 
-/**
- * @param {unknown} v
- * @returns {Baseline | null}
- */
-function parseBaseline(v) {
+function parseBaseline(v: unknown): Baseline | null {
 	const b = asObject(v);
 	return b && isCount(b.count) && isCount(b.sessions)
 		? { count: Number(b.count), sessions: Number(b.sessions) }
 		: null;
 }
 
-/**
- * @param {number} k
- * @param {number} lambda
- */
-function poissonCdf(k, lambda) {
+function poissonCdf(k: number, lambda: number) {
 	let term = Math.exp(-lambda);
 	let sum = term;
 	for (let i = 1; i <= k; i++) {
@@ -159,24 +204,17 @@ function poissonCdf(k, lambda) {
 	return Math.min(1, sum);
 }
 
-/** @param {string} repo @param {number} n */
-const qualifiedRef = (repo, n) => `(?<![\\w.-])${escapeRe(repo)}#${n}(?!\\w)`;
-/** @param {number} n */
-const bareRef = (n) => `(?<![\\w/.#-])#${n}(?!\\w)`;
+const qualifiedRef = (repo: string, n: number) =>
+	`(?<![\\w.-])${escapeRe(repo)}#${n}(?!\\w)`;
+const bareRef = (n: number) => `(?<![\\w/.#-])#${n}(?!\\w)`;
 
-/**
- * @param {string} text
- * @param {{repo: string, number: number}} ref
- * @param {string} tracker
- */
-function cites(text, { repo, number: n }, tracker) {
+function cites(text: string, { repo, number: n }: Ref, tracker: string) {
 	if (new RegExp(qualifiedRef(repo, n)).test(text)) return true;
 	return repo === tracker && new RegExp(bareRef(n)).test(text);
 }
 
 // #5777
-/** @param {Ref} ref @param {string | null} tracker */
-function buildFindingSkip({ repo, number: n }, tracker) {
+function buildFindingSkip({ repo, number: n }: Ref, tracker: string | null) {
 	const own =
 		repo === tracker
 			? `|${bareRef(n)}|(?:\\bgh issue [a-z-]+|\\bscripts/[\\w-]+\\.js)\\s+${n}(?!\\w)`
@@ -184,11 +222,7 @@ function buildFindingSkip({ repo, number: n }, tracker) {
 	return new RegExp(`${qualifiedRef(repo, n)}${own}`);
 }
 
-/**
- * @param {unknown} row
- * @returns {Commit | null}
- */
-function asCommit(row) {
+function asCommit(row: unknown): Commit | null {
 	const c = asObject(row);
 	const commit = asObject(c?.commit);
 	const at = Date.parse(String(asObject(commit?.committer)?.date ?? ""));
@@ -197,14 +231,11 @@ function asCommit(row) {
 	return { sha: c.sha, at, subject: message.split("\n")[0] ?? "", message };
 }
 
-/**
- * @template T
- * @param {string} label
- * @param {() => T} once
- * @param {string[]} failures
- * @returns {T | string}
- */
-function readOrWhy(label, once, failures) {
+function readOrWhy<T>(
+	label: string,
+	once: () => T,
+	failures: string[],
+): T | string {
 	const r = retryingOnceSync(once);
 	if (r.ok) return r.out;
 	const why = `${label}: ${r.error}`;
@@ -212,16 +243,14 @@ function readOrWhy(label, once, failures) {
 	return why;
 }
 
-/**
- * @param {Reader} reader
- * @param {string} codeRepo
- * @param {number} sinceMs
- * @param {number} nowMs
- * @returns {{main: string | null, commits: Commit[] | string}}
- */
-function readMain(reader, codeRepo, sinceMs, nowMs) {
+function readMain(
+	reader: Reader,
+	codeRepo: string,
+	sinceMs: number,
+	nowMs: number,
+): { main: string | null; commits: Commit[] | string } {
 	const at = `repos/${codeRepo}/commits?sha=main&until=${iso(nowMs)}`;
-	const unread = (/** @type {string} */ why) => ({
+	const unread = (why: string) => ({
 		main: null,
 		commits: `${codeRepo} main unread: ${why}`,
 	});
@@ -251,19 +280,14 @@ const RECORD_FILE = new RegExp(
 	`^${escapeRe(path.posix.dirname(SIGNATURE_LOG))}/(?:[\\w-]+\\.jsonl$|[\\w-]+-\\d{4}-\\d{2}-\\d{2}(?:[/.]|$))`,
 );
 
-/**
- * @param {string[]} paths
- * @returns {PathsKind}
- */
-function kindOf(paths) {
+function kindOf(paths: string[]): PathsKind {
 	const nonRecord = paths.filter((p) => !RECORD_FILE.test(p));
 	if (paths.length > 0 && nonRecord.length === 0) return "record";
 	if (nonRecord.length > 0 && nonRecord.every(isTestKind)) return "test";
 	return "code";
 }
 
-/** @param {string} line @returns {FileChange} */
-function asFileChange(line) {
+function asFileChange(line: string): FileChange {
 	const o = asObject(parseJsonlRow(line));
 	if (typeof o?.filename !== "string")
 		throw new Error(`no filename in ${line}`);
@@ -273,40 +297,33 @@ function asFileChange(line) {
 	};
 }
 
-/**
- * @param {string} what
- * @param {string} root
- * @param {{stderr?: unknown, error?: unknown}} r
- */
-const gitFailed = (what, root, r) =>
-	`${what} in ${root} failed: ${String(r.stderr ?? r.error ?? "").trim()}`;
+const gitFailed = (
+	what: string,
+	root: string,
+	r: { stderr?: unknown; error?: unknown },
+) => `${what} in ${root} failed: ${String(r.stderr ?? r.error ?? "").trim()}`;
 
-/**
- * #7830
- * @param {string} root
- * @returns {TipAt}
- */
-const buildTipAt = (root) => (sha, ms) => {
-	const r = spawnGitSync(
-		["rev-list", "-1", "--first-parent", `--before=${iso(ms)}`, sha],
-		{ cwd: root, encoding: "utf8" },
-	);
-	if (r.status !== 0)
-		return {
-			unread: gitFailed(`git rev-list from ${sha.slice(0, 9)}`, root, r),
-		};
-	return String(r.stdout ?? "").trim() || null;
-};
+// #7830
+const buildTipAt =
+	(root: string): TipAt =>
+	(sha, ms) => {
+		const r = spawnGitSync(
+			["rev-list", "-1", "--first-parent", `--before=${iso(ms)}`, sha],
+			{ cwd: root, encoding: "utf8" },
+		);
+		if (r.status !== 0)
+			return {
+				unread: gitFailed(`git rev-list from ${sha.slice(0, 9)}`, root, r),
+			};
+		return String(r.stdout ?? "").trim() || null;
+	};
 
-/**
- * @param {Reader} reader
- * @param {string} codeRepo
- * @param {string[]} failures
- * @returns {ReadFiles}
- */
-function buildReadFiles(reader, codeRepo, failures) {
-	/** @type {Map<string, FileChange[] | string>} */
-	const seen = new Map();
+function buildReadFiles(
+	reader: Reader,
+	codeRepo: string,
+	failures: string[],
+): ReadFiles {
+	const seen = new Map<string, FileChange[] | string>();
 	return (c) =>
 		cachedRead(seen, c.sha, () =>
 			readOrWhy(
@@ -327,41 +344,32 @@ function buildReadFiles(reader, codeRepo, failures) {
 		);
 }
 
-/**
- * @param {ReadFiles} readFiles
- * @returns {ReadPathsKind}
- */
-const pathsKindFrom = (readFiles) => (c) => {
-	const files = readFiles(c);
-	return typeof files === "string"
-		? { unread: files }
-		: kindOf(files.map((f) => f.filename));
-};
+const pathsKindFrom =
+	(readFiles: ReadFiles): ReadPathsKind =>
+	(c) => {
+		const files = readFiles(c);
+		return typeof files === "string"
+			? { unread: files }
+			: kindOf(files.map((f) => f.filename));
+	};
 
-/**
- * @param {string} patch
- * @param {"-" | "+"} side
- */
-const patchLines = (patch, side) =>
+const patchLines = (patch: string, side: "-" | "+") =>
 	patch.split("\n").filter((l) => l.startsWith(side));
 
-/** @param {Signature} sig */
-const foldsCase = (sig) =>
+const foldsCase = (sig: Signature) =>
 	sig.kind === "regex" && (sig.flags ?? "").includes("i");
 
-/**
- * #7812
- * @param {Signature} sig
- * @param {FileChange[]} files
- * @param {(lit: string, fold: boolean) => boolean | {unread: string}} sourceHolds
- * @returns {string | null | {unread: string}}
- */
-function rewordedBy(sig, files, sourceHolds) {
+// #7812
+function rewordedBy(
+	sig: Signature,
+	files: FileChange[],
+	sourceHolds: (lit: string, fold: boolean) => boolean | { unread: string },
+): string | null | { unread: string } {
 	const fold = foldsCase(sig);
-	const has = (/** @type {string} */ text, /** @type {string} */ lit) =>
+	const has = (text: string, lit: string) =>
 		fold ? text.toLowerCase().includes(lit.toLowerCase()) : text.includes(lit);
 	for (const lit of requiredLiterals(sig)) {
-		const lines = (/** @type {"-" | "+"} */ side) =>
+		const lines = (side: "-" | "+") =>
 			files.flatMap((f) => patchLines(f.patch, side));
 		if (!lines("-").some((l) => has(l, lit))) continue;
 		if (lines("+").some((l) => has(l, lit))) continue;
@@ -372,33 +380,29 @@ function rewordedBy(sig, files, sourceHolds) {
 	return null;
 }
 
-/**
- * #7812
- * @param {string} root
- * @returns {SourceHolds}
- */
-const buildSourceHolds = (root) => (sha, lit, fold) => {
-	const r = spawnGitSync(
-		["grep", "-l", "-F", ...(fold ? ["-i"] : []), "-e", lit, sha, "--"],
-		{ cwd: root, encoding: "utf8" },
-	);
-	if (r.status !== 0 && r.status !== 1)
-		return {
-			unread: gitFailed(`git grep at ${sha.slice(0, 9)}`, root, r),
-		};
-	return String(r.stdout ?? "")
-		.split("\n")
-		.map((l) => l.slice(sha.length + 1))
-		.some((p) => p !== "" && !RECORD_FILE.test(p) && !isTestKind(p));
-};
+// #7812
+const buildSourceHolds =
+	(root: string): SourceHolds =>
+	(sha, lit, fold) => {
+		const r = spawnGitSync(
+			["grep", "-l", "-F", ...(fold ? ["-i"] : []), "-e", lit, sha, "--"],
+			{ cwd: root, encoding: "utf8" },
+		);
+		if (r.status !== 0 && r.status !== 1)
+			return {
+				unread: gitFailed(`git grep at ${sha.slice(0, 9)}`, root, r),
+			};
+		return String(r.stdout ?? "")
+			.split("\n")
+			.map((l) => l.slice(sha.length + 1))
+			.some((p) => p !== "" && !RECORD_FILE.test(p) && !isTestKind(p));
+	};
 
-/**
- * @param {Reader} reader
- * @param {string} codeRepo
- * @param {string[]} failures
- * @returns {Row[] | string}
- */
-function readSigLog(reader, codeRepo, failures) {
+function readSigLog(
+	reader: Reader,
+	codeRepo: string,
+	failures: string[],
+): Row[] | string {
 	const at = `${codeRepo} main:${SIGNATURE_LOG}`;
 	const r = retryingOnceSync(() => {
 		try {
@@ -423,13 +427,11 @@ function readSigLog(reader, codeRepo, failures) {
 	return rows;
 }
 
-/**
- * @param {string[]} files
- * @returns {{cwd: string | null, unread: string[]}}
- */
-function readDirCwd(files) {
-	/** @type {string[]} */
-	const unread = [];
+function readDirCwd(files: string[]): {
+	cwd: string | null;
+	unread: string[];
+} {
+	const unread: string[] = [];
 	for (const file of files) {
 		try {
 			const { cwd } = readSessionHead(file);
@@ -441,22 +443,15 @@ function readDirCwd(files) {
 	return { cwd: null, unread };
 }
 
-/**
- * @param {string} root
- * @param {string[]} seats
- * @param {string[]} failures
- */
-function findRoots(root, seats, failures) {
-	/** @type {Map<string, string[]>} */
-	const byDir = new Map();
+function findRoots(root: string, seats: string[], failures: string[]) {
+	const byDir = new Map<string, string[]>();
 	for (const file of readSeatTranscripts(seats).files) {
 		const dir = path.dirname(file);
 		const held = byDir.get(dir);
 		if (held) held.push(file);
 		else byDir.set(dir, [file]);
 	}
-	/** @type {Map<string, string[]>} */
-	const roots = new Map([[root, []]]);
+	const roots = new Map<string, string[]>([[root, []]]);
 	for (const [dir, files] of byDir) {
 		const { cwd, unread } = readDirCwd(files);
 		if (!cwd && unread.length === files.length)
@@ -468,17 +463,21 @@ function findRoots(root, seats, failures) {
 	return roots;
 }
 
-/**
- * @param {{root: string, seats: string[], failures: string[], reader: Reader}} at
- * @returns {Tracker[]}
- */
-function readTrackers({ root, seats, failures, reader }) {
-	/** @type {Map<string, string>} */
-	const first = new Map();
-	/** @type {Map<string, string[]>} */
-	const dirsOf = new Map();
+function readTrackers({
+	root,
+	seats,
+	failures,
+	reader,
+}: {
+	root: string;
+	seats: string[];
+	failures: string[];
+	reader: Reader;
+}): Tracker[] {
+	const first = new Map<string, string>();
+	const dirsOf = new Map<string, string[]>();
 	for (const [r, dirs] of findRoots(root, seats, failures)) {
-		let tracker;
+		let tracker: string;
 		try {
 			tracker = requireKey("tracker", { root: r });
 		} catch (e) {
@@ -510,14 +509,8 @@ function readTrackers({ root, seats, failures, reader }) {
 	});
 }
 
-/**
- * @param {Tracker[]} repos
- * @param {string[]} notes
- * @returns {Row[]}
- */
-function joinLogs(repos, notes) {
-	/** @type {Map<unknown, string>} */
-	const firstIn = new Map();
+function joinLogs(repos: Tracker[], notes: string[]): Row[] {
+	const firstIn = new Map<unknown, string>();
 	return repos.flatMap((repo) =>
 		(typeof repo.sigRows === "string" ? [] : repo.sigRows).filter((row) => {
 			const first = firstIn.get(row.issue);
@@ -533,13 +526,9 @@ function joinLogs(repos, notes) {
 	);
 }
 
-/**
- * @param {string} file
- * @returns {number | null}
- */
-function sessionStart(file) {
+function sessionStart(file: string): number | null {
 	const fd = fs.openSync(file, "r");
-	let head;
+	let head: string;
 	try {
 		const buf = Buffer.alloc(START_PROBE_BYTES);
 		const got = fs.readSync(fd, buf, 0, START_PROBE_BYTES, 0);
@@ -547,7 +536,7 @@ function sessionStart(file) {
 	} finally {
 		fs.closeSync(fd);
 	}
-	const fromText = (/** @type {string} */ text) => {
+	const fromText = (text: string) => {
 		for (const line of text.split("\n")) {
 			const t = Date.parse(String(parseJsonlRow(line)?.timestamp));
 			if (!Number.isNaN(t)) return t;
@@ -559,15 +548,19 @@ function sessionStart(file) {
 	return fromText(fs.readFileSync(file, "utf8"));
 }
 
-/**
- * @param {string} mainLog
- * @param {Array<{i: number, sig: Signature, skip?: RegExp}>} wanted
- * @param {Registry} registry
- * @returns {Map<number, number>}
- */
-function sessionHits(mainLog, wanted, registry) {
+interface Wanted {
+	i: number;
+	sig: Signature;
+	skip?: RegExp | undefined;
+}
+
+function sessionHits(
+	mainLog: string,
+	wanted: Wanted[],
+	registry: Registry,
+): Map<number, number> {
 	const logs = [
-		{ file: mainLog, tier: /** @type {const} */ ("main") },
+		{ file: mainLog, tier: "main" as const },
 		...readSubagentFiles(subagentDirOf(mainLog)),
 	];
 	const tallies = wanted.map((w) => ({ ...w, hits: 0 }));
@@ -582,23 +575,19 @@ function sessionHits(mainLog, wanted, registry) {
 	return new Map(tallies.map((t) => [t.i, t.hits]));
 }
 
-/** @param {unknown} e */
-const unreadable = (e) => `(${caught(e).code ?? caught(e).message})`;
+const unreadable = (e: unknown) => `(${caught(e).code ?? caught(e).message})`;
 
-/**
- * @param {string[]} seats
- * @param {number} fromMs
- * @param {{failures: string[], notes: string[]}} log
- * @param {Map<string, string>} [trackerOfDir]
- * @returns {Session[]}
- */
-function indexSessions(seats, fromMs, { failures, notes }, trackerOfDir) {
+function indexSessions(
+	seats: string[],
+	fromMs: number,
+	{ failures, notes }: { failures: string[]; notes: string[] },
+	trackerOfDir?: Map<string, string>,
+): Session[] {
 	const listing = readSeatTranscripts(seats);
 	for (const a of listing.absent) notes.push(`no seat at ${a}`);
 	for (const u of listing.unreadable)
 		failures.push(`seat directory unreadable: ${u}`);
-	/** @type {Session[]} */
-	const out = [];
+	const out: Session[] = [];
 	for (const file of listing.files) {
 		try {
 			if (fs.statSync(file).mtimeMs < fromMs) continue;
@@ -612,23 +601,25 @@ function indexSessions(seats, fromMs, { failures, notes }, trackerOfDir) {
 	return out.sort((a, b) => a.start - b.start || (a.file < b.file ? -1 : 1));
 }
 
-/**
- * @param {Array<{sig: Signature, ref?: Ref, sessions: Session[]}>} requests
- * @param {Registry} registry
- * @param {string[]} failures
- * @returns {Array<number[] | null>}
- */
-function hitsFor(requests, registry, failures) {
-	/** @type {Map<string, Array<{i: number, sig: Signature, skip?: RegExp}>>} */
-	const wanted = new Map();
+interface HitsRequest {
+	sig: Signature;
+	ref?: Ref;
+	sessions: Session[];
+}
+
+function hitsFor(
+	requests: HitsRequest[],
+	registry: Registry,
+	failures: string[],
+): Array<number[] | null> {
+	const wanted = new Map<string, Wanted[]>();
 	requests.forEach(({ sig, ref, sessions }, i) => {
 		for (const s of sessions) {
 			const skip = ref && buildFindingSkip(ref, s.tracker);
 			wanted.set(s.file, [...(wanted.get(s.file) ?? []), { i, sig, skip }]);
 		}
 	});
-	/** @type {Map<string, Map<number, number>>} */
-	const got = new Map();
+	const got = new Map<string, Map<number, number>>();
 	for (const [file, who] of wanted) {
 		try {
 			got.set(file, sessionHits(file, who, registry));
@@ -638,7 +629,7 @@ function hitsFor(requests, registry, failures) {
 	}
 	return requests.map((r, i) => {
 		const per = r.sessions.map((s) => got.get(s.file)?.get(i));
-		return per.includes(undefined) ? null : /** @type {number[]} */ (per);
+		return per.every((n) => n !== undefined) ? per : null;
 	});
 }
 
@@ -648,14 +639,11 @@ const REVERTS_COMMIT = `This reverts commit (${SHA_SHAPE})`;
 const REVERT = new RegExp(`^Revert "|${REVERTS_COMMIT}`, "m");
 const REVERTED_SHAS = new RegExp(REVERTS_COMMIT, "g");
 
-/**
- * @param {MainRead} read
- * @param {{repo: string, number: number}} ref
- * @returns {FixFound | string | null}
- */
-function fixOf({ commits, tracker, readPathsKind }, ref) {
-	/** @type {FixFound | null} */
-	let best = null;
+function fixOf(
+	{ commits, tracker, readPathsKind }: MainRead,
+	ref: Ref,
+): FixFound | string | null {
+	let best: FixFound | null = null;
 	for (const c of commits) {
 		if (REVERT.test(c.message) || !cites(c.message, ref, tracker)) continue;
 		const kind = readPathsKind(c);
@@ -676,11 +664,7 @@ function fixOf({ commits, tracker, readPathsKind }, ref) {
 	return best;
 }
 
-/**
- * @param {Commit[]} commits
- * @param {Commit} fix
- */
-function revertsOf(commits, fix) {
+function revertsOf(commits: Commit[], fix: Commit) {
 	return commits
 		.filter((c) => c.at > fix.at && c.sha !== fix.sha)
 		.filter(
@@ -692,13 +676,12 @@ function revertsOf(commits, fix) {
 		.map((c) => c.sha);
 }
 
-/**
- * @param {IssueRow[]} bugs
- * @param {Finding} f
- * @param {Commit} fix
- * @param {{tracker: string, nowMs: number}} at
- */
-function followOnsOf(bugs, f, fix, { tracker, nowMs }) {
+function followOnsOf(
+	bugs: IssueRow[],
+	f: Finding,
+	fix: Commit,
+	{ tracker, nowMs }: { tracker: string; nowMs: number },
+) {
 	return bugs
 		.filter((b) => {
 			const created = Date.parse(b.createdAt ?? "");
@@ -711,33 +694,26 @@ function followOnsOf(bugs, f, fix, { tracker, nowMs }) {
 		.map((b) => `${tracker}#${b.number}`);
 }
 
-const dateMs = (/** @type {unknown} */ v) =>
+const dateMs = (v: unknown) =>
 	typeof v === "string" ? Date.parse(v) : Number.NaN;
 
-/** @param {Row} entry @param {Finding | undefined} held */
-function resignedOf(entry, held) {
+function resignedOf(entry: Row, held: Finding | undefined) {
 	const ms = dateMs(entry.resignedAt);
 	return Number.isNaN(ms) ? (held?.resignedAt ?? null) : ms;
 }
 
-/** @param {Row} line */
-const runLineMs = (line) => dateMs(asObject(line.week)?.end ?? line.date);
+const runLineMs = (line: Row) => dateMs(asObject(line.week)?.end ?? line.date);
 
-/**
- * @param {Row[]} sigLines
- * @param {Row[]} weekly
- * @param {Registry} registry
- * @param {string[]} failures
- */
-function collectFindings(sigLines, weekly, registry, failures) {
-	/** @type {Map<string, Finding>} */
-	const findings = new Map();
-	/** @type {Set<string>} */
-	const signed = new Set();
-	/** @type {Map<string, number>} */
-	const rollout = new Map();
-	/** @type {Map<string, Set<string>>} */
-	const logged = new Map();
+function collectFindings(
+	sigLines: Row[],
+	weekly: Row[],
+	registry: Registry,
+	failures: string[],
+) {
+	const findings = new Map<string, Finding>();
+	const signed = new Set<string>();
+	const rollout = new Map<string, number>();
+	const logged = new Map<string, Set<string>>();
 	for (const l of sigLines)
 		if (typeof l?.issue === "string")
 			logged.set(
@@ -751,18 +727,12 @@ function collectFindings(sigLines, weekly, registry, failures) {
 			lines: [...lines].map((l) => parseJsonlRow(l)),
 		}));
 	const conflicted = new Set(conflicts.map((c) => c.issue));
-	/** @param {string} issue @param {number} filedAt */
-	const noteRollout = (issue, filedAt) => {
+	const noteRollout = (issue: string, filedAt: number) => {
 		const tracker = parseQualifiedRef(issue)?.repo;
 		if (tracker && !Number.isNaN(filedAt))
 			rollout.set(tracker, Math.min(rollout.get(tracker) ?? filedAt, filedAt));
 	};
-	/**
-	 * @param {Row} entry
-	 * @param {number} filedAt
-	 * @param {string} where
-	 */
-	const add = (entry, filedAt, where) => {
+	const add = (entry: Row, filedAt: number, where: string) => {
 		const issue = entry.issue;
 		if (typeof issue !== "string") return;
 		signed.add(issue);
@@ -802,16 +772,10 @@ function collectFindings(sigLines, weekly, registry, failures) {
 	return { findings, signed, conflicts, rollout };
 }
 
-/**
- * #7812
- * @param {Row[]} weekly
- * @param {Map<string, Finding>} findings
- */
-function readPrior(weekly, findings) {
-	/** @type {Map<string, Row>} */
-	const prior = new Map();
-	/** @type {Set<string>} */
-	const extended = new Set();
+// #7812
+function readPrior(weekly: Row[], findings: Map<string, Finding>) {
+	const prior = new Map<string, Row>();
+	const extended = new Set<string>();
 	for (const line of weekly)
 		for (const o of objectsIn(line.outcomes)) {
 			if (typeof o.finding !== "string") continue;
@@ -820,17 +784,17 @@ function readPrior(weekly, findings) {
 			prior.set(o.finding, o);
 			if (o.verdict === "extend") extended.add(o.finding);
 		}
-	const backlog = stringMembers(asObject(weekly.at(-1)?.outcomeStep)?.backlog);
+	const backlog = stringMembers(
+		weekly.map((l) => asObject(l.outcomeStep)).findLast(Boolean)?.backlog,
+	);
 	return { prior, extended, backlog };
 }
 
-/**
- * @param {Pick<Finding, "ref" | "late" | "baseline">} f
- * @param {string} why
- * @param {Partial<Outcome>} [more]
- * @returns {Outcome}
- */
-const waiting = (f, why, more = {}) => ({
+const waiting = (
+	f: Pick<Finding, "ref" | "late" | "baseline">,
+	why: string,
+	more: Partial<Outcome> = {},
+): Outcome => ({
 	finding: f.ref,
 	fixSha: null,
 	fixAt: null,
@@ -848,21 +812,25 @@ const waiting = (f, why, more = {}) => ({
 	...more,
 });
 
-/**
- * @param {string} why
- * @param {boolean} extendedBefore
- * @returns {{verdict: Verdict, why: string}}
- */
-const inconclusive = (why, extendedBefore) =>
+const inconclusive = (
+	why: string,
+	extendedBefore: boolean,
+): { verdict: Verdict; why: string } =>
 	extendedBefore
 		? { verdict: "unwind", why: `${why}, inconclusive a second time` }
 		: { verdict: "extend", why };
 
-/**
- * @param {{observed: number, expected: number, harm: boolean, extendedBefore: boolean}} r
- * @returns {{verdict: Verdict, why: string}}
- */
-function judge({ observed, expected, harm, extendedBefore }) {
+function judge({
+	observed,
+	expected,
+	harm,
+	extendedBefore,
+}: {
+	observed: number;
+	expected: number;
+	harm: boolean;
+	extendedBefore: boolean;
+}): { verdict: Verdict; why: string } {
 	if (harm) return { verdict: "unwind", why: "guardrail harm" };
 	if (expected < EXPECTED_FLOOR)
 		return inconclusive(
@@ -879,33 +847,33 @@ function judge({ observed, expected, harm, extendedBefore }) {
 	);
 }
 
-/**
- * @typedef {{f: Finding, fix: Commit, repo: Repo, shipping: Shipping | null,
- *   guardrails: Guardrails}} Reading
- * @typedef {{issues: Map<string, ReturnType<typeof readFindingIssue>>,
- *   repos: Map<string, Repo>, bugs: Map<string, IssueRow[] | string>,
- *   readRelease: ReturnType<typeof buildReadRelease>,
- *   nowMs: number, failures: string[]}} Reads
- */
+interface Reading {
+	f: Finding;
+	fix: Commit;
+	repo: Repo;
+	shipping: Shipping | null;
+	guardrails: Guardrails;
+}
+interface Reads {
+	issues: Map<string, ReturnType<typeof readFindingIssue>>;
+	repos: Map<string, Repo>;
+	bugs: Map<string, IssueRow[] | string>;
+	readRelease: ReturnType<typeof buildReadRelease>;
+	nowMs: number;
+	failures: string[];
+}
 
-/**
- * @param {FixFound} a
- * @param {FixFound} b
- */
-function outranks(a, b) {
+function outranks(a: FixFound, b: FixFound) {
 	if (a.testOnly !== b.testOnly) return b.testOnly;
 	if (a.inTrailer !== b.inTrailer) return a.inTrailer;
 	return a.fix.at > b.fix.at;
 }
 
-/**
- * @param {Map<string, Repo>} repos
- * @param {{repo: string, number: number}} ref
- * @returns {{fix: Commit, commits: Commit[], repo: Repo} | string | null}
- */
-function latestFix(repos, ref) {
-	/** @type {(FixFound & {commits: Commit[], repo: Repo}) | null} */
-	let best = null;
+function latestFix(
+	repos: Map<string, Repo>,
+	ref: Ref,
+): { fix: Commit; commits: Commit[]; repo: Repo } | string | null {
+	let best: (FixFound & { commits: Commit[]; repo: Repo }) | null = null;
 	for (const repo of repos.values()) {
 		const { commits } = repo;
 		if (typeof commits === "string") continue;
@@ -917,11 +885,9 @@ function latestFix(repos, ref) {
 	return best && { fix: best.fix, commits: best.commits, repo: best.repo };
 }
 
-/**
- * @param {string} root
- * @returns {{plugin: string | null} | {unread: string}}
- */
-function readPluginName(root) {
+function readPluginName(
+	root: string,
+): { plugin: string | null } | { unread: string } {
 	const file = path.join(root, ".claude-plugin", "plugin.json");
 	const got = readJson(file);
 	if (got.state === "absent") return { plugin: null };
@@ -933,33 +899,23 @@ function readPluginName(root) {
 		: { unread: `${file} names no plugin` };
 }
 
-/**
- * @template T
- * @param {Map<string, T>} cache
- * @param {string} key
- * @param {() => T} read
- * @returns {T}
- */
-function cachedRead(cache, key, read) {
-	if (!cache.has(key)) cache.set(key, read());
-	return /** @type {T} */ (cache.get(key));
+function cachedRead<T>(cache: Map<string, T>, key: string, read: () => T): T {
+	const held = cache.get(key);
+	if (held !== undefined) return held;
+	const value = read();
+	cache.set(key, value);
+	return value;
 }
 
-/**
- * #7721
- * @param {Reader} reader
- * @param {string[]} failures
- * @returns {(codeRepo: string, fix: Commit) => Release | null | string}
- */
-function buildReadRelease(reader, failures) {
-	/** @type {Map<string, string[] | string>} */
-	const tagsOf = new Map();
-	/** @type {Map<string, Commit | string>} */
-	const tagCommits = new Map();
-	/** @type {Map<string, boolean | string>} */
-	const carries = new Map();
-	/** @param {string} codeRepo */
-	const readTags = (codeRepo) =>
+// #7721
+function buildReadRelease(
+	reader: Reader,
+	failures: string[],
+): (codeRepo: string, fix: Commit) => Release | null | string {
+	const tagsOf = new Map<string, string[] | string>();
+	const tagCommits = new Map<string, Commit | string>();
+	const carries = new Map<string, boolean | string>();
+	const readTags = (codeRepo: string) =>
 		cachedRead(tagsOf, codeRepo, () =>
 			readOrWhy(
 				`${codeRepo} release tags unread`,
@@ -974,8 +930,7 @@ function buildReadRelease(reader, failures) {
 				failures,
 			),
 		);
-	/** @param {string} codeRepo @param {string} tag */
-	const readTagCommit = (codeRepo, tag) =>
+	const readTagCommit = (codeRepo: string, tag: string) =>
 		cachedRead(tagCommits, `${codeRepo} ${tag}`, () =>
 			readOrWhy(
 				`${codeRepo} ${tag}'s commit unread`,
@@ -989,8 +944,7 @@ function buildReadRelease(reader, failures) {
 				failures,
 			),
 		);
-	/** @param {string} codeRepo @param {Commit} fix @param {Commit} c */
-	const readCarries = (codeRepo, fix, c) => {
+	const readCarries = (codeRepo: string, fix: Commit, c: Commit) => {
 		const tree = RENDERED_FROM.exec(c.message)?.[1] ?? c.sha;
 		return cachedRead(carries, `${codeRepo} ${fix.sha} ${tree}`, () =>
 			readOrWhy(
@@ -1010,13 +964,11 @@ function buildReadRelease(reader, failures) {
 			),
 		);
 	};
-	/**
-	 * @param {string} codeRepo
-	 * @param {Commit} fix
-	 * @param {string} tag
-	 * @returns {Release | null | string}
-	 */
-	const carrying = (codeRepo, fix, tag) => {
+	const carrying = (
+		codeRepo: string,
+		fix: Commit,
+		tag: string,
+	): Release | null | string => {
 		const c = readTagCommit(codeRepo, tag);
 		if (typeof c === "string") return c;
 		if (c.at < fix.at) return null;
@@ -1027,8 +979,7 @@ function buildReadRelease(reader, failures) {
 	return (codeRepo, fix) => {
 		const tags = readTags(codeRepo);
 		if (typeof tags === "string") return tags;
-		/** @type {Release | null} */
-		let first = null;
+		let first: Release | null = null;
 		for (const tag of [...tags].reverse()) {
 			const release = carrying(codeRepo, fix, tag);
 			if (typeof release === "string") return release;
@@ -1039,13 +990,10 @@ function buildReadRelease(reader, failures) {
 	};
 }
 
-/**
- * @param {string[]} failures
- * @returns {(file: string, plugin: string) => number[] | null}
- */
-function buildReadInstalledRelease(failures) {
-	/** @type {Map<string, number[] | null>} */
-	const seen = new Map();
+function buildReadInstalledRelease(
+	failures: string[],
+): (file: string, plugin: string) => number[] | null {
+	const seen = new Map<string, number[] | null>();
 	return (file, plugin) =>
 		cachedRead(seen, `${plugin} ${file}`, () => {
 			const got = readText(file);
@@ -1062,12 +1010,11 @@ function buildReadInstalledRelease(failures) {
 		});
 }
 
-/**
- * @param {Shipping | null} shipping
- * @param {Session} s
- * @param {ReturnType<typeof buildReadInstalledRelease>} readInstalledRelease
- */
-function hasRunFix(shipping, s, readInstalledRelease) {
+function hasRunFix(
+	shipping: Shipping | null,
+	s: Session,
+	readInstalledRelease: ReturnType<typeof buildReadInstalledRelease>,
+) {
 	if (!shipping || s.tracker === null || s.tracker === shipping.tracker)
 		return true;
 	const ran = readInstalledRelease(s.file, shipping.plugin);
@@ -1076,12 +1023,10 @@ function hasRunFix(shipping, s, readInstalledRelease) {
 	return compareVersions(ran, shipped) >= 0;
 }
 
-/**
- * @param {Finding[]} findings
- * @param {Map<string, Repo>} repos
- * @returns {number | null}
- */
-function earliestFix(findings, repos) {
+function earliestFix(
+	findings: Finding[],
+	repos: Map<string, Repo>,
+): number | null {
 	const ats = findings.flatMap((f) => {
 		const found = latestFix(repos, f);
 		return typeof found === "object" && found ? found.fix.at : [];
@@ -1089,13 +1034,11 @@ function earliestFix(findings, repos) {
 	return ats.length > 0 ? Math.min(...ats) : null;
 }
 
-/**
- * @param {Reader} reader
- * @param {Finding} f
- * @param {string[]} failures
- * @returns {{state?: string, createdAt?: string} | string}
- */
-function readFindingIssue(reader, f, failures) {
+function readFindingIssue(
+	reader: Reader,
+	f: Finding,
+	failures: string[],
+): { state?: string | undefined; createdAt?: string | undefined } | string {
 	return readOrWhy(
 		`could not read ${f.ref}`,
 		() => {
@@ -1121,14 +1064,12 @@ function readFindingIssue(reader, f, failures) {
 	);
 }
 
-/**
- * @param {Repo} repo
- * @param {Commit} fix
- * @param {Reads["readRelease"]} readRelease
- * @param {string[]} failures
- * @returns {Shipping | null | string}
- */
-function readShipping(repo, fix, readRelease, failures) {
+function readShipping(
+	repo: Repo,
+	fix: Commit,
+	readRelease: Reads["readRelease"],
+	failures: string[],
+): Shipping | null | string {
 	const named = readPluginName(repo.root);
 	if ("unread" in named) {
 		failures.push(named.unread);
@@ -1142,22 +1083,19 @@ function readShipping(repo, fix, readRelease, failures) {
 	return { tracker: repo.tracker, plugin, release };
 }
 
-/**
- * @param {string} ref
- * @param {{unread: string}} read
- * @param {string[]} failures
- */
-function noteUnread(ref, { unread }, failures) {
+function noteUnread(
+	ref: string,
+	{ unread }: { unread: string },
+	failures: string[],
+) {
 	failures.push(`${ref}: ${unread}`);
 	return unread;
 }
 
-/**
- * @param {Finding} f
- * @param {{repo: Repo, fix: Commit, failures: string[]}} at
- * @returns {string | null}
- */
-function rewordingHold(f, { repo, fix, failures }) {
+function rewordingHold(
+	f: Finding,
+	{ repo, fix, failures }: { repo: Repo; fix: Commit; failures: string[] },
+): string | null {
 	if (f.resignedAt !== null && f.resignedAt > fix.at) return null;
 	const files = repo.readFiles(fix);
 	if (typeof files === "string") return files;
@@ -1169,15 +1107,10 @@ function rewordingHold(f, { repo, fix, failures }) {
 	return `its fix removed ${JSON.stringify(lost)}, text the signature needs, so no window after it can match: re-sign it on wording the fix kept (log-late-signature.js --resign)`;
 }
 
-/**
- * @param {Finding} f
- * @param {Reads} reads
- * @returns {Outcome | Reading}
- */
 function stageFinding(
-	f,
-	{ issues, repos, bugs, readRelease, nowMs, failures },
-) {
+	f: Finding,
+	{ issues, repos, bugs, readRelease, nowMs, failures }: Reads,
+): Outcome | Reading {
 	const issue = issues.get(f.ref);
 	if (typeof issue !== "object") return waiting(f, issue ?? "unread");
 	if (issue.state !== "CLOSED") return waiting(f, "the finding is open");
@@ -1199,8 +1132,7 @@ function stageFinding(
 	if (nowMs < due) return waiting(f, `first reading from ${day(due)}`, fixed);
 	const shipping = readShipping(repo, fix, readRelease, failures);
 	if (typeof shipping === "string") return waiting(f, shipping, fixed);
-	/** @type {string[]} */
-	const followOns = [];
+	const followOns: string[] = [];
 	for (const [tracker, list] of bugs) {
 		if (typeof list === "string")
 			return waiting(f, `follow-ons unread: ${list}`, fixed);
@@ -1215,24 +1147,22 @@ function stageFinding(
 	};
 }
 
-const baselineFrom = (/** @type {number} */ filedAt) =>
+const baselineFrom = (filedAt: number) =>
 	filedAt - (TRIGGER_DAYS + BASELINE_WEEKS * 7) * DAY_MS;
 
-/**
- * #7830
- * @param {Reading} r
- * @returns {string | null | {unread: string}}
- */
-function postdatedLiteral({ f, fix, repo }) {
+// #7830
+function postdatedLiteral({
+	f,
+	fix,
+	repo,
+}: Reading): string | null | { unread: string } {
 	const lits = requiredLiterals(f.signature);
 	if (lits.length === 0) return null;
 	const tip = repo.tipAt(fix.sha, baselineFrom(f.filedAt));
 	if (tip !== null && typeof tip === "object") return tip;
 	const fold = foldsCase(f.signature);
-	const holds = (
-		/** @type {string | null} */ sha,
-		/** @type {string} */ lit,
-	) => (sha === null ? false : repo.sourceHolds(sha, lit, fold));
+	const holds = (sha: string | null, lit: string) =>
+		sha === null ? false : repo.sourceHolds(sha, lit, fold);
 	for (const lit of lits) {
 		const now = holds(fix.sha, lit);
 		if (now !== true) {
@@ -1245,26 +1175,19 @@ function postdatedLiteral({ f, fix, repo }) {
 	return null;
 }
 
-/**
- * @param {Reading} r
- * @param {string[]} failures
- * @returns {string | null}
- */
-function unmeasurableBaseline(r, failures) {
+function unmeasurableBaseline(r: Reading, failures: string[]): string | null {
 	const lit = postdatedLiteral(r);
 	if (lit === null) return null;
 	if (typeof lit === "object") return noteUnread(r.f.ref, lit, failures);
 	return `baseline unmeasurable: ${JSON.stringify(lit)}, text the signature needs, was not on main when its window opened ${iso(baselineFrom(r.f.filedAt))}, so its 0 is by construction: read this outcome by hand`;
 }
 
-/**
- * @param {Array<{sig: Signature, ref?: Ref, filedAt: number}>} requests
- * @param {Session[]} sessions
- * @param {Registry} registry
- * @param {string[]} failures
- * @returns {Array<Baseline | null>}
- */
-function countBaselines(requests, sessions, registry, failures) {
+function countBaselines(
+	requests: Array<{ sig: Signature; ref?: Ref; filedAt: number }>,
+	sessions: Session[],
+	registry: Registry,
+	failures: string[],
+): Array<Baseline | null> {
 	const hits = hitsFor(
 		requests.map((r) => {
 			const start = baselineFrom(r.filedAt);
@@ -1284,15 +1207,25 @@ function countBaselines(requests, sessions, registry, failures) {
 	});
 }
 
-/**
- * @param {Reading[]} reading
- * @param {{seats: string[], registry: Registry, nowMs: number,
- *   extended: Set<string>, failures: string[], notes: string[],
- *   trackerOfDir: Map<string, string>}} at
- */
 function countReadings(
-	reading,
-	{ seats, registry, nowMs, extended, failures, notes, trackerOfDir },
+	reading: Reading[],
+	{
+		seats,
+		registry,
+		nowMs,
+		extended,
+		failures,
+		notes,
+		trackerOfDir,
+	}: {
+		seats: string[];
+		registry: Registry;
+		nowMs: number;
+		extended: Set<string>;
+		failures: string[];
+		notes: string[];
+		trackerOfDir: Map<string, string>;
+	},
 ) {
 	const from = Math.min(
 		...reading.map((r) =>
@@ -1354,16 +1287,24 @@ function countReadings(
 	}));
 }
 
-const NO_COUNTS = { base: null, take: [], hits: null };
+interface Counts {
+	base: Baseline | null;
+	take: Session[];
+	hits: number[] | null;
+}
 
-/**
- * @param {Reading} r
- * @param {{base: Baseline | null, take: Session[], hits: number[] | null}} c
- * @param {{extended: Set<string>, nowMs: number,
- *   transcriptFailures: string[], reviewFailures: string[]}} at
- * @returns {Outcome}
- */
-function buildOutcome(r, { base, take, hits }, at) {
+const NO_COUNTS: Counts = { base: null, take: [], hits: null };
+
+function buildOutcome(
+	r: Reading,
+	{ base, take, hits }: Counts,
+	at: {
+		extended: Set<string>;
+		nowMs: number;
+		transcriptFailures: string[];
+		reviewFailures: string[];
+	},
+): Outcome {
 	const { f, fix, shipping, guardrails } = r;
 	const fixed = {
 		fixSha: fix.sha,
@@ -1415,18 +1356,21 @@ function buildOutcome(r, { base, take, hits }, at) {
 	};
 }
 
-/**
- * @param {Finding[]} findings
- * @param {Reads & {extended: Set<string>, seats: string[],
- *   registry: Registry, notes: string[], trackerOfDir: Map<string, string>}} at
- * @returns {Outcome[]}
- */
-function readOutcomes(findings, at) {
+function readOutcomes(
+	findings: Finding[],
+	at: Reads & {
+		extended: Set<string>;
+		seats: string[];
+		registry: Registry;
+		notes: string[];
+		trackerOfDir: Map<string, string>;
+	},
+): Outcome[] {
 	const staged = findings.map((f) => stageFinding(f, at));
-	const reading = /** @type {Reading[]} */ (staged.filter((s) => "fix" in s));
-	if (reading.length === 0) return /** @type {Outcome[]} */ (staged);
-	/** @type {string[]} */
-	const transcriptFailures = [];
+	const reading = staged.filter((s): s is Reading => "fix" in s);
+	if (reading.length === 0)
+		return staged.filter((s): s is Outcome => !("fix" in s));
+	const transcriptFailures: string[] = [];
 	const counts = countReadings(reading, {
 		...at,
 		failures: transcriptFailures,
@@ -1444,19 +1388,23 @@ function readOutcomes(findings, at) {
 	);
 }
 
-/** @param {{observed?: number | null, expected?: number | null}} o */
-function unwindRatio({ observed, expected }) {
+function unwindRatio({
+	observed,
+	expected,
+}: {
+	observed?: number | null;
+	expected?: number | null;
+}) {
 	const seen = observed ?? 0;
 	if (typeof expected === "number" && expected > 0) return seen / expected;
 	return seen > 0 ? Number.POSITIVE_INFINITY : 0;
 }
 
-/**
- * @param {Outcome[]} outcomes
- * @param {string[]} backlog
- * @param {Map<string, Row>} prior
- */
-function rankUnwinds(outcomes, backlog, prior) {
+function rankUnwinds(
+	outcomes: Outcome[],
+	backlog: string[],
+	prior: Map<string, Row>,
+) {
 	const fresh = outcomes.filter((o) => o.verdict === "unwind");
 	const seen = new Set(fresh.map((o) => o.finding));
 	const carried = backlog
@@ -1466,8 +1414,7 @@ function rankUnwinds(outcomes, backlog, prior) {
 			...(prior.get(ref) ?? {}),
 			carriedIn: true,
 		}));
-	/** @type {Row[]} */
-	const ranked = [...fresh, ...carried];
+	const ranked: Row[] = [...fresh.map((o) => ({ ...o })), ...carried];
 	const rows = ranked.map((o) => {
 		const guardrails = asObject(o.guardrails);
 		const reverts = stringMembers(guardrails?.reverts);
@@ -1498,24 +1445,24 @@ function rankUnwinds(outcomes, backlog, prior) {
 	return { file: strip.slice(0, UNWIND_CAP), carried: strip.slice(UNWIND_CAP) };
 }
 
-/** @param {IssueRow} i */
-const labelsOf = (i) => (i.labels ?? []).map((l) => l.name);
+const labelsOf = (i: IssueRow) => (i.labels ?? []).map((l) => l.name);
 
-/**
- * @param {IssueRow} i
- * @param {number} nowMs
- */
-function closedThisWeek(i, nowMs) {
+function closedThisWeek(i: IssueRow, nowMs: number) {
 	const at = Date.parse(i.closedAt ?? "");
 	return at >= nowMs - MISS_DAYS * DAY_MS && at <= nowMs;
 }
 
-/**
- * @param {IssueRow} i
- * @param {{signed: Set<string>, tracker: string, nowMs: number,
- *   since: number | undefined}} at
- */
-function isUnsigned(i, { signed, tracker, nowMs, since }) {
+interface UnsignedAt {
+	signed: Set<string>;
+	tracker: string;
+	nowMs: number;
+	since: number | undefined;
+}
+
+function isUnsigned(
+	i: IssueRow,
+	{ signed, tracker, nowMs, since }: UnsignedAt,
+) {
 	return (
 		since !== undefined &&
 		!(Date.parse(i.createdAt ?? "") < since) &&
@@ -1525,24 +1472,22 @@ function isUnsigned(i, { signed, tracker, nowMs, since }) {
 	);
 }
 
-/**
- * @param {IssueRow[]} closed
- * @param {Parameters<typeof isUnsigned>[1]} at
- */
-function missCandidates(closed, at) {
+function missCandidates(closed: IssueRow[], at: UnsignedAt) {
 	return closed.filter(
 		(i) => isUnsigned(i, at) && !originOfLabels(labelsOf(i)),
 	);
 }
 
-/**
- * @param {IssueRow[]} candidates
- * @param {MainRead} read
- * @returns {Array<{issue: string, title: string, fixSha: string, why: string[]}> | null}
- */
-function missesOf(candidates, read) {
+interface Miss {
+	issue: string;
+	title: string;
+	fixSha: string;
+	why: string[];
+}
+
+function missesOf(candidates: IssueRow[], read: MainRead): Miss[] | null {
 	const { tracker } = read;
-	const out = [];
+	const out: Miss[] = [];
 	for (const i of candidates) {
 		const ref = `${tracker}#${i.number}`;
 		const found = fixOf(read, { repo: tracker, number: i.number });
@@ -1560,11 +1505,7 @@ function missesOf(candidates, read) {
 	return out;
 }
 
-/**
- * @param {IssueRow[]} closed
- * @param {Parameters<typeof isUnsigned>[1]} at
- */
-function noFaultBugsOf(closed, at) {
+function noFaultBugsOf(closed: IssueRow[], at: UnsignedAt) {
 	return closed.flatMap((i) => {
 		const origin = originOfLabels(labelsOf(i));
 		return origin &&
@@ -1576,11 +1517,10 @@ function noFaultBugsOf(closed, at) {
 	});
 }
 
-/**
- * @param {IssueRow[]} owing
- * @param {{signed: Set<string>, tracker: string}} at
- */
-function lostLinesOf(owing, { signed, tracker }) {
+function lostLinesOf(
+	owing: IssueRow[],
+	{ signed, tracker }: { signed: Set<string>; tracker: string },
+) {
 	return owing.flatMap((i) => {
 		const ref = `${tracker}#${i.number}`;
 		return signed.has(ref)
@@ -1595,42 +1535,7 @@ function lostLinesOf(owing, { signed, tracker }) {
 	});
 }
 
-/**
- * @param {Row[]} weekly
- * @param {Outcome[]} outcomes
- * @param {number} backlog
- */
-function flipCheck(weekly, outcomes, backlog) {
-	const reached = (/** @type {Row[]} */ os) =>
-		os.some((o) => o.verdict && o.verdict !== "waiting");
-	const runs =
-		weekly.filter((l) => reached(objectsIn(l.outcomes))).length +
-		(reached(outcomes) ? 1 : 0);
-	const over = weekly.filter(
-		(l) => Number(asObject(l.outcomeStep)?.tokens) > TOKEN_BUDGET,
-	).length;
-	const why = [];
-	if (runs >= FLIP_RUNS)
-		why.push(`${runs} runs reached a verdict (due at ${FLIP_RUNS})`);
-	if (backlog > FLIP_BACKLOG)
-		why.push(`carried backlog ${backlog} is over ${FLIP_BACKLOG}`);
-	if (over >= FLIP_OVER_BUDGET_RUNS)
-		why.push(`${over} runs spent over the ${TOKEN_BUDGET}-token budget`);
-	return {
-		due: why.length > 0,
-		bars: DROP_BARS,
-		why:
-			why.length > 0
-				? why.join("; ")
-				: `${runs} of ${FLIP_RUNS} verdict runs, backlog ${backlog}, ${over} over budget`,
-	};
-}
-
-/**
- * @param {ReturnType<typeof review>["report"]} r
- * @returns {string}
- */
-function buildText(r) {
+export function buildText(r: ReturnType<typeof review>["report"]): string {
 	const out = [
 		`Outcome review at ${r.now} (tracker ${r.tracker})`,
 		"",
@@ -1640,7 +1545,7 @@ function buildText(r) {
 				`  ${p.tracker} ${p.root} ${p.codeRepo} main ${p.main?.slice(0, 9) ?? "?"}`,
 		),
 	];
-	const row = (/** @type {Outcome} */ o) => {
+	const row = (o: Outcome) => {
 		const counts =
 			o.observed === null
 				? ""
@@ -1651,10 +1556,10 @@ function buildText(r) {
 			: "";
 		return `  ${o.verdict.padEnd(7)} ${o.finding}${fix}${release}${counts} — ${o.why}`;
 	};
-	for (const [title, late] of /** @type {const} */ ([
+	for (const [title, late] of [
 		["Verdicts", false],
 		["Late verdicts", true],
-	])) {
+	] as const) {
 		const os = r.outcomes.filter((o) => o.late === late);
 		out.push("", `${title}:`, ...(os.length > 0 ? os.map(row) : ["  none"]));
 	}
@@ -1664,9 +1569,7 @@ function buildText(r) {
 			"Settled (not read again):",
 			...r.settled.map((s) => `  ${s.verdict} ${s.finding}`),
 		);
-	const unwindRow = (
-		/** @type {ReturnType<typeof rankUnwinds>["file"][number]} */ u,
-	) => {
+	const unwindRow = (u: ReturnType<typeof rankUnwinds>["file"][number]) => {
 		const sig = r.signatures[u.finding];
 		const g = u.guardrails;
 		return `  ${u.finding} fix ${u.fixSha ?? "?"}${u.late ? " (late)" : ""}${u.carriedIn ? " (carried in)" : ""} — observed ${u.observed ?? "?"} vs expected ${u.expected ?? "?"}; reverts [${g.reverts.join(", ")}]; follow-ons [${g.followOns.join(", ")}]; signature ${sig ? JSON.stringify(sig) : "?"}`;
@@ -1683,7 +1586,7 @@ function buildText(r) {
 			? r.unwinds.carried.map(unwindRow)
 			: ["  none"]),
 	);
-	const unread = (/** @type {string[]} */ ts) =>
+	const unread = (ts: string[]) =>
 		ts.length > 0 ? ` (UNREAD in ${ts.join(", ")})` : "";
 	out.push(
 		"",
@@ -1714,9 +1617,6 @@ function buildText(r) {
 			`  ${c.issue}`,
 			...c.lines.map((l) => `    ${JSON.stringify(l)}`),
 		]),
-		"",
-		`Flip check: ${r.flipDue.due ? "DUE" : "not due"} — ${r.flipDue.why}`,
-		`  drops to on-demand if: ${r.flipDue.bars.join("; ")}`,
 	);
 	if (r.notes.length > 0)
 		out.push("", "Notes:", ...r.notes.map((n) => `  ${n}`));
@@ -1725,11 +1625,7 @@ function buildText(r) {
 	return `${out.join("\n")}\n`;
 }
 
-/**
- * @param {unknown} rows
- * @returns {IssueRow[]}
- */
-const parseIssueRows = (rows) =>
+const parseIssueRows = (rows: unknown): IssueRow[] =>
 	objectsOrThrow(rows, "issue rows", {
 		number: "number",
 		title: "string",
@@ -1748,15 +1644,9 @@ const parseIssueRows = (rows) =>
 					})),
 	}));
 
-/**
- * @param {Reader} reader
- * @param {string} tracker
- * @param {string[]} failures
- */
 const buildIssueLister =
-	(reader, tracker, failures) =>
-	/** @param {string} what @param {string[]} args */
-	(what, args) =>
+	(reader: Reader, tracker: string, failures: string[]) =>
+	(what: string, args: string[]) =>
 		readOrWhy(
 			`${tracker}: ${what} unread`,
 			() =>
@@ -1766,13 +1656,12 @@ const buildIssueLister =
 			failures,
 		);
 
-/**
- * @param {Reader} reader
- * @param {string} tracker
- * @param {number} fixMs
- * @param {string[]} failures
- */
-function readBugs(reader, tracker, fixMs, failures) {
+function readBugs(
+	reader: Reader,
+	tracker: string,
+	fixMs: number,
+	failures: string[],
+) {
 	const read = buildIssueLister(
 		reader,
 		tracker,
@@ -1793,13 +1682,12 @@ function readBugs(reader, tracker, fixMs, failures) {
 	return why;
 }
 
-/**
- * @param {Reader} reader
- * @param {string} tracker
- * @param {number} nowMs
- * @param {string[]} failures
- */
-function readTracker(reader, tracker, nowMs, failures) {
+function readTracker(
+	reader: Reader,
+	tracker: string,
+	nowMs: number,
+	failures: string[],
+) {
 	const list = buildIssueLister(reader, tracker, failures);
 	return {
 		closed: list("closed issues", [
@@ -1821,32 +1709,24 @@ function readTracker(reader, tracker, nowMs, failures) {
 	};
 }
 
-/**
- * @param {Map<string, {state?: string, createdAt?: string} | string>} issues
- * @param {Array<{tracked: Tracker, candidates: IssueRow[] | string}>} lists
- * @param {number} nowMs
- * @param {string[]} failures
- */
-function windowStart(issues, lists, nowMs, failures) {
-	/** @type {Array<[string, {state?: string, createdAt?: string} | string]>} */
-	const findings = [...issues];
-	/** @type {Array<[string, {createdAt?: string}]>} */
-	const read = [
-		...findings.flatMap(([ref, i]) =>
-			typeof i === "object" && i.state === "CLOSED"
-				? [/** @type {[string, {createdAt?: string}]} */ ([ref, i])]
-				: [],
+function windowStart(
+	issues: Map<string, ReturnType<typeof readFindingIssue>>,
+	lists: Array<{ tracked: Tracker; candidates: IssueRow[] | string }>,
+	nowMs: number,
+	failures: string[],
+) {
+	const read: [string, { createdAt?: string | undefined }][] = [
+		...[...issues].flatMap(
+			([ref, i]): [string, { createdAt?: string | undefined }][] =>
+				typeof i === "object" && i.state === "CLOSED" ? [[ref, i]] : [],
 		),
 		...lists.flatMap(({ tracked, candidates }) =>
 			typeof candidates === "string"
 				? []
-				: candidates.map(
-						(i) =>
-							/** @type {[string, {createdAt?: string}]} */ ([
-								`${tracked.tracker}#${i.number}`,
-								i,
-							]),
-					),
+				: candidates.map((i): [string, { createdAt?: string | undefined }] => [
+						`${tracked.tracker}#${i.number}`,
+						i,
+					]),
 		),
 	];
 	let min = nowMs;
@@ -1858,14 +1738,8 @@ function windowStart(issues, lists, nowMs, failures) {
 	return min;
 }
 
-/**
- * @param {string} root
- * @param {string} rel
- * @param {string[]} failures
- * @returns {Row[]}
- */
-function readRows(root, rel, failures) {
-	let log;
+function readRows(root: string, rel: string, failures: string[]): Row[] {
+	let log: ReturnType<typeof readJsonl>;
 	try {
 		log = readJsonl(path.join(root, rel));
 	} catch (e) {
@@ -1879,26 +1753,32 @@ function readRows(root, rel, failures) {
 	return log?.rows ?? [];
 }
 
-/**
- * @param {Array<{repo: Repo, closed: IssueRow[] | string,
- *   candidates: IssueRow[] | string, owing: IssueRow[] | string}>} reads
- * @param {{signed: Set<string>, rollout: Map<string, number>, nowMs: number,
- *   notes: string[]}} at
- */
-function backstopsOf(reads, { signed, rollout, nowMs, notes }) {
-	/** @type {ReturnType<typeof missesOf>} */
-	const listedMisses = [];
-	/** @type {ReturnType<typeof noFaultBugsOf>} */
-	const listedNoFault = [];
-	/** @type {Map<string, number>} */
-	const closedAt = new Map();
-	/** @type {string[]} */
-	const missesUnread = [];
-	/** @type {string[]} */
-	const noFaultBugUnread = [];
-	const lostLines = [];
-	/** @type {string[]} */
-	const lostLinesUnread = [];
+function backstopsOf(
+	reads: Array<{
+		repo: Repo;
+		closed: IssueRow[] | string;
+		candidates: IssueRow[] | string;
+		owing: IssueRow[] | string;
+	}>,
+	{
+		signed,
+		rollout,
+		nowMs,
+		notes,
+	}: {
+		signed: Set<string>;
+		rollout: Map<string, number>;
+		nowMs: number;
+		notes: string[];
+	},
+) {
+	const listedMisses: Miss[] = [];
+	const listedNoFault: ReturnType<typeof noFaultBugsOf> = [];
+	const closedAt = new Map<string, number>();
+	const missesUnread: string[] = [];
+	const noFaultBugUnread: string[] = [];
+	const lostLines: ReturnType<typeof lostLinesOf> = [];
+	const lostLinesUnread: string[] = [];
 	for (const { repo, closed, candidates, owing } of reads) {
 		const since = rollout.get(repo.tracker);
 		const at = { signed, tracker: repo.tracker, nowMs, since };
@@ -1931,10 +1811,7 @@ function backstopsOf(reads, { signed, rollout, nowMs, notes }) {
 		else missesUnread.push(repo.tracker);
 		listedNoFault.push(...noFaultBugsOf(closed, at));
 	}
-	const oldestFirst = (
-		/** @type {{issue: string}} */ a,
-		/** @type {{issue: string}} */ b,
-	) =>
+	const oldestFirst = (a: { issue: string }, b: { issue: string }) =>
 		Number(closedAt.get(a.issue)) - Number(closedAt.get(b.issue)) ||
 		(a.issue < b.issue ? -1 : 1);
 	listedMisses.sort(oldestFirst);
@@ -1960,15 +1837,12 @@ function backstopsOf(reads, { signed, rollout, nowMs, notes }) {
 	};
 }
 
-/**
- * @param {Tracker[]} trackers
- * @param {Map<string, Row>} prior
- * @param {Map<string, Finding>} findings
- * @returns {Outcome[]}
- */
-function unreadLogFindings(trackers, prior, findings) {
-	/** @type {Map<string, string>} */
-	const unread = new Map();
+function unreadLogFindings(
+	trackers: Tracker[],
+	prior: Map<string, Row>,
+	findings: Map<string, Finding>,
+): Outcome[] {
+	const unread = new Map<string, string>();
 	for (const t of trackers)
 		if (typeof t.sigRows === "string") unread.set(t.tracker, t.sigRows);
 	return [...prior].flatMap(([ref, o]) => {
@@ -1984,20 +1858,24 @@ function unreadLogFindings(trackers, prior, findings) {
 	});
 }
 
-/** @param {string[]} failures */
-const exitOf = (failures) => (failures.length > 0 ? 1 : 0);
+const exitOf = (failures: string[]) => (failures.length > 0 ? 1 : 0);
 
-/**
- * @param {{root: string, seats: string[], nowMs: number, tracker: string,
- *   run: GhRun}} at
- */
-function review({ root, seats, nowMs, tracker, run }) {
-	/** @type {Reader} */
-	const reader = { run, ...buildGhReaders(run) };
-	/** @type {string[]} */
-	const failures = [];
-	/** @type {string[]} */
-	const notes = [];
+export function review({
+	root,
+	seats,
+	nowMs,
+	tracker,
+	run,
+}: {
+	root: string;
+	seats: string[];
+	nowMs: number;
+	tracker: string;
+	run: GhRun;
+}) {
+	const reader: Reader = { run, ...buildGhReaders(run) };
+	const failures: string[] = [];
+	const notes: string[] = [];
 	const trackers = readTrackers({ root, seats, failures, reader });
 	const sigLines = joinLogs(trackers, notes);
 	const weekly = readRows(root, RUN_RECORD, failures).filter(
@@ -2011,9 +1889,9 @@ function review({ root, seats, nowMs, tracker, run }) {
 		failures,
 	);
 	const { prior, extended, backlog: carriedIn } = readPrior(weekly, findings);
-	const settled = [];
-	/** @type {Finding[]} */
-	const open = [];
+	const settled: Array<{ finding: string; verdict: Verdict; late: boolean }> =
+		[];
+	const open: Finding[] = [];
 	for (const f of findings.values()) {
 		const v = prior.get(f.ref)?.verdict;
 		if (v === "keep" || v === "unwind")
@@ -2042,8 +1920,7 @@ function review({ root, seats, nowMs, tracker, run }) {
 		const read = readMain(reader, tracked.codeRepo, sinceMs, nowMs);
 		const readFiles = buildReadFiles(reader, tracked.codeRepo, failures);
 		if (typeof read.commits === "string") failures.push(read.commits);
-		/** @type {Repo} */
-		const repo = {
+		const repo: Repo = {
 			...tracked,
 			...read,
 			readFiles,
@@ -2080,8 +1957,7 @@ function review({ root, seats, nowMs, tracker, run }) {
 	outcomes.push(...unreadLogFindings(trackers, prior, findings));
 	const unwinds = rankUnwinds(outcomes, carriedIn, prior);
 	const backstop = backstopsOf(reads, { signed, rollout, nowMs, notes });
-	/** @type {Record<string, Signature>} */
-	const signatures = {};
+	const signatures: Record<string, Signature> = {};
 	for (const f of findings.values()) signatures[f.ref] = f.signature;
 	const backlog = unwinds.carried.map((u) => u.finding);
 	const report = {
@@ -2108,7 +1984,6 @@ function review({ root, seats, nowMs, tracker, run }) {
 		settled,
 		...backstop,
 		conflicts,
-		flipDue: flipCheck(weekly, outcomes, backlog.length),
 		signatures,
 		notes: [...new Set(notes)],
 		failures: [...new Set(failures)],
@@ -2116,13 +1991,27 @@ function review({ root, seats, nowMs, tracker, run }) {
 	return { report, code: exitOf(report.failures) };
 }
 
-/**
- * @param {{file: string, filedAt: number, root: string, seats: string[]}} at
- * @returns {{filedAt: string, window: {start: string, end: string},
- *   baseline: Baseline | null, why: string, notes: string[],
- *   failures: string[]} | {error: string}}
- */
-function readFilingBaseline({ file, filedAt, root, seats }) {
+interface FilingBaselineAt {
+	file: string;
+	filedAt: number;
+	root: string;
+	seats: string[];
+}
+interface FilingBaseline {
+	filedAt: string;
+	window: { start: string; end: string };
+	baseline: Baseline | null;
+	why: string;
+	notes: string[];
+	failures: string[];
+}
+
+function readFilingBaseline({
+	file,
+	filedAt,
+	root,
+	seats,
+}: FilingBaselineAt): FilingBaseline | { error: string } {
 	const read = readDeclared(file, { root, seats });
 	if ("error" in read) return read;
 	const from = baselineFrom(filedAt);
@@ -2140,10 +2029,8 @@ function readFilingBaseline({ file, filedAt, root, seats }) {
 			notes: [],
 			failures: [],
 		};
-	/** @type {string[]} */
-	const failures = [];
-	/** @type {string[]} */
-	const notes = [];
+	const failures: string[] = [];
+	const notes: string[] = [];
 	const sessions = indexSessions(seats, from, { failures, notes });
 	const [base] = countBaselines(
 		[{ sig: signature, filedAt }],
@@ -2161,11 +2048,7 @@ function readFilingBaseline({ file, filedAt, root, seats }) {
 	};
 }
 
-/**
- * @param {Exclude<ReturnType<typeof readFilingBaseline>, {error: string}>} r
- * @returns {string}
- */
-function buildBaselineText(r) {
+export function buildBaselineText(r: FilingBaseline): string {
 	const b = r.baseline;
 	const out = [
 		`Baseline for a finding filed ${r.filedAt}, over ${r.window.start} to ${r.window.end}: ${b ? `${b.count} hit(s) in ${b.sessions} session(s), rate ${round3(rateOf(b))}` : `none — ${r.why}`}`,
@@ -2177,10 +2060,7 @@ function buildBaselineText(r) {
 	return `${out.join("\n")}\n`;
 }
 
-/** @param {Parameters<typeof readFilingBaseline>[0]} at */
-function filingBaseline(at) {
+export function filingBaseline(at: FilingBaselineAt) {
 	const r = readFilingBaseline(at);
 	return "error" in r ? r : { report: r, code: exitOf(r.failures) };
 }
-
-module.exports = { review, filingBaseline, buildText, buildBaselineText };

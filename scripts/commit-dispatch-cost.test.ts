@@ -49,7 +49,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 				"lib/shell-parse.js": "#4863",
 				"lib/sleep-sync.mts": "#6148",
 				"lib/suite-output.js": "#6008",
-				"lib/tree-listing.js": "#6237",
+				"lib/tree-listing.mts": "#6237",
 				"lib/verdict-probe.js": "#6007",
 			},
 			// measured 932167, #7718
@@ -88,7 +88,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 				"lib/notify-report.js": "#1974",
 				"lib/read-fd.js": "#4017",
 				"lib/review-hold.js": "#5153",
-				"lib/tree-listing.js": "#6237",
+				"lib/tree-listing.mts": "#6237",
 			},
 			// measured 257266, #7718
 			maxBytes: 322_000,
@@ -119,7 +119,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 				"lib/read-fd.js": "#4017",
 				"lib/sleep-sync.mts": "#6148",
 				"lib/test-pass-marker.js": "#7798",
-				"lib/tree-listing.js": "#6237",
+				"lib/tree-listing.mts": "#6237",
 			},
 			// measured 278611, #7718
 			maxBytes: 349_000,
@@ -162,7 +162,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 				"lib/tsc-seed.mts": "#6355",
 				"lib/tsc-slot.js": "#7499",
 				"lib/user-scope.js": "#4707",
-				"lib/vitest-runner.js": "#6140",
+				"lib/vitest-runner.mts": "#6140",
 			},
 			// measured 729808, #7718
 			maxBytes: 913_000,

@@ -3,7 +3,7 @@
 const path = require("node:path");
 const { heresySpec } = require("./lib/heresy-scan.js");
 const { runCheck } = require("./lib/check");
-const { parsePointerLine } = require("./lib/pointer-line.js");
+const { parsePointerLine } = require("./lib/pointer-line.mts");
 const { blankInert } = require("./lib/strip-comments.js");
 
 /**

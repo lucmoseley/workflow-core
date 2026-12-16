@@ -16,7 +16,7 @@ const { withPanelSource } = require("./lib/refill-commands.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { FETCH_TIMEOUT_MS } = require("./lib/pinned-code.js");
-const { readChildPids } = require("./lib/proc-children.js");
+const { readChildPids } = require("./lib/proc-children.mts");
 const {
 	execCopy,
 	readPinnedCopyOrSay,
