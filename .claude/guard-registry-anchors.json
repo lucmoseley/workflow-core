@@ -31,7 +31,7 @@
 	"scripts/check-main-checkout-cutover.js": "ff782c3be5e7f768:5aaefeeff6246856",
 	"scripts/check-orphan-wait-loops.js": "f710f8607ef6106c:5c99d4b9ac877877",
 	"scripts/check-orphaned-edits.js": "0e5c1c4b3a7e2c2e:c119d954c3ba2247",
-	"scripts/check-refill-loop-stop.js": "3b443277b1fca8f2:82a832b0859a676f",
+	"scripts/check-refill-loop-stop.js": "6d35ac72b2b05e56:a00b5ac1a6f1565e",
 	"scripts/check-release-lag.js": "350118b533f42e30:2a263d180e9b7413",
 	"scripts/check-research-added.js": "a260e94d486fae68:c783661bdd148096",
 	"scripts/check-roadmap-pair.js": "079fb87326ec345a:08d4ffa158868e63",

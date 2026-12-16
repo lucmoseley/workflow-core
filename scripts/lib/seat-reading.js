@@ -22,6 +22,7 @@ const {
 const { DAY_MS } = require("./retained-jsonl.js");
 const { hasResetPassed } = require("./usage-cache.js");
 const { LOGGED_OUT } = require("./probe-outcome.js");
+const { readBlankedAt } = require("./seat-credentials.js");
 const { envNumber } = require("./env-number.mts");
 
 /** @typedef {import("./refill-decide.js").SeatReading} SeatReading */
@@ -280,12 +281,14 @@ const probeKindOf = (p) => p.outcome.replace(/ .*/s, "");
  * @param {LoggedOut} loggedOut
  * @param {Probe[]} probes
  * @param {number} now
+ * @param {(seat: string) => number|null} [blankedAt]
  * @returns {LoggedOut}
  */
-function loggedOutAfter(loggedOut, probes, now) {
+function loggedOutAfter(loggedOut, probes, now, blankedAt = readBlankedAt) {
 	const next = { ...loggedOut };
 	for (const p of probes)
-		if (probeKindOf(p) === LOGGED_OUT) next[p.seat] ??= now;
+		if (probeKindOf(p) === LOGGED_OUT)
+			next[p.seat] ??= blankedAt(p.seat) ?? now;
 		else if (SIGNED_IN.includes(probeKindOf(p))) delete next[p.seat];
 	return next;
 }

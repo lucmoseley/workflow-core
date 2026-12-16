@@ -2,7 +2,8 @@
 
 const fs = require("node:fs");
 const { now: clockNow, runCheck } = require("./lib/check");
-const { dataOrNull, readText } = require("./lib/file-read.js");
+const { dataOrNull, readJson, readText } = require("./lib/file-read.js");
+const { asObject } = require("./lib/json-shape.mts");
 const { noop } = require("./lib/noop.js");
 const hookMessage = require("./lib/hook-message");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
@@ -19,7 +20,26 @@ const refillFiles = require("./lib/refill-files.js");
 const { restartWaitOf } = require("./lib/refill-boot.js");
 const { buildSeatName, buildSignInText } = require("./lib/refill-seats.js");
 const { readState } = require("./lib/refill-state.js");
+const {
+	buildBlankedText,
+	readBlankedAt,
+} = require("./lib/seat-credentials.js");
 const { expandPastePaths, scriptPath } = require("./lib/script-path.js");
+
+// #8187
+/**
+ * @param {string} file
+ * @returns {Record<string, number>}
+ */
+function readSeenSeats(file) {
+	/** @type {Record<string, number>} */
+	const seats = {};
+	for (const [seat, at] of Object.entries(
+		asObject(dataOrNull(readJson(file))) ?? {},
+	))
+		if (typeof at === "number") seats[seat] = at;
+	return seats;
+}
 
 /** @param {string} file */
 function readSeen(file) {
@@ -74,28 +94,32 @@ function reportOverflowStart(ctx, start, seenFile) {
  * @param {import("./lib/check").Ctx} ctx
  * @param {import("./lib/seat-reading.js").LoggedOut} loggedOut
  * @param {string} seenFile
- * @returns {number|null}
+ * @returns {import("./lib/seat-reading.js").LoggedOut|null}
  */
 function reportLoggedOut(ctx, loggedOut, seenFile) {
-	const seen = readSeen(seenFile);
-	const fresh = Object.entries(loggedOut).filter(([, since]) => since > seen);
+	const seen = readSeenSeats(seenFile);
+	const fresh = Object.entries(loggedOut).filter(
+		([seat, since]) => seen[seat] !== since,
+	);
 	if (fresh.length === 0) return null;
 	for (const [seat, since] of fresh) {
 		const name = buildSeatName(seat);
 		const at = new Date(since).toISOString();
+		const blanked = readBlankedAt(seat);
+		const why = blanked === null ? "" : `: ${buildBlankedText(blanked)}`;
 		ctx.warn(
 			"REFILL-LOOP-LOGGED-OUT",
-			`plan seat ${name} has been logged out since ${at}`,
+			`plan seat ${name} has been logged out since ${at}${why}`,
 			{ seat, since: at },
 		);
 		ctx.sayNotice(
-			`REFILL-LOOP-LOGGED-OUT — plan seat ${name} has been logged out since ${at}; the refill loop launches nothing on it until it is signed in.\n` +
+			`REFILL-LOOP-LOGGED-OUT — plan seat ${name} has been logged out since ${at}${why}; the refill loop launches nothing on it until it is signed in.\n` +
 				[`To ${buildSignInText(seat)}.`, `Its status: ${STATUS}`]
 					.map((l) => `  ${l}\n`)
 					.join(""),
 		);
 	}
-	return Math.max(...fresh.map(([, since]) => since));
+	return loggedOut;
 }
 
 // guess: enough of an fsck's output to name its fault, #7758
@@ -201,7 +225,11 @@ runCheck({
 			overflowStart,
 			files.overflowSeen,
 		);
-		const loggedOutAt = reportLoggedOut(ctx, loggedOut, files.loggedOutSeen);
+		const loggedOutReported = reportLoggedOut(
+			ctx,
+			loggedOut,
+			files.loggedOutSeen,
+		);
 		const away = awayFiles();
 		const fsck = reportFsckFailures(ctx, away, reportDamaged);
 		return {
@@ -210,8 +238,11 @@ runCheck({
 				if (fresh) fs.writeFileSync(files.stopSeen, `${stopped.at}\n`);
 				if (overflowAt !== null)
 					fs.writeFileSync(files.overflowSeen, `${overflowAt}\n`);
-				if (loggedOutAt !== null)
-					fs.writeFileSync(files.loggedOutSeen, `${loggedOutAt}\n`);
+				if (loggedOutReported !== null)
+					fs.writeFileSync(
+						files.loggedOutSeen,
+						`${JSON.stringify(loggedOutReported)}\n`,
+					);
 				if (fsck.changed)
 					writeFileAtomic(away.fsckSeen, `${JSON.stringify(fsck.failing)}\n`, {
 						mkdir: true,

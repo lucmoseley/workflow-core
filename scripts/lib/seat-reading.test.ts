@@ -8,6 +8,7 @@ import { DEFAULT_CEILINGS } from "./dispatch-sessions.js";
 import { decideTick, FULL, hasRoom } from "./refill-decide.js";
 import { buildRow, buildSeat, MIN, NOW } from "./refill-loop-fixture.ts";
 import { seatIdOf } from "./refill-seats.js";
+import { writeCredentials } from "./seat-credentials-testkit.ts";
 import {
 	buildLoggedOutLines,
 	capSizer,
@@ -607,6 +608,19 @@ describe("a logged-out plan seat (#5940)", () => {
 		expect(
 			loggedOutAfter(out, [{ seat: "a", outcome: "stopped" }], NOW + MIN),
 		).toEqual({});
+	});
+
+	it("is recorded from its blanking time where its credentials were blanked before the probe (#8187)", () => {
+		const blankedAt = NOW - 30 * MIN;
+		const seat = fs.mkdtempSync(path.join(os.tmpdir(), "seat-blanked-"));
+		try {
+			writeCredentials(seat, "blanked", blankedAt);
+			expect(
+				loggedOutAfter({}, [{ seat, outcome: "logged-out" }], NOW),
+			).toEqual({ [seat]: blankedAt });
+		} finally {
+			fs.rmSync(seat, { recursive: true, force: true });
+		}
 	});
 
 	it("reads with no fit, so nothing launches on it, while a probe still retries it", () => {

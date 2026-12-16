@@ -8,6 +8,7 @@ import { buildAuthStatusBranch } from "./auth-status-fake.ts";
 import { launchAuthRefusal } from "./launch-auth.js";
 import { buildKeyHelper } from "./overflow-key.js";
 import { runInProcess } from "./run-in-process.js";
+import { writeCredentials } from "./seat-credentials-testkit.ts";
 
 let dir = "";
 let bin = "";
@@ -104,6 +105,19 @@ describe("a plan seat", () => {
 			"the seat is not logged in. Sign it in with CLAUDE_CONFIG_DIR=/seats/two, by workflow-core's docs/claude-user-settings.md §Claude login for the founder. Rule:",
 		);
 		expect(why).not.toContain("Unset what set it");
+	});
+
+	it("names a blanked seat's blanking time beside the refusal (#8187)", () => {
+		const seat = path.join(dir, "seats", "three");
+		writeCredentials(seat, "blanked", Date.parse("2026-12-16T07:26:31Z"));
+		const why = refusal({
+			WFC_FAKE_AUTH_NO_LOGIN: "1",
+			CLAUDE_CONFIG_DIR: seat,
+		});
+		expect(why).toContain(
+			"the seat is not logged in: its tokens were blanked at 2026-12-16T07:26:31.000Z, the shape a rejected token refresh leaves.",
+		);
+		expect(why).toContain(`Sign it in with CLAUDE_CONFIG_DIR=${seat},`);
 	});
 
 	it("names the default seat in the sign-in remedy where CLAUDE_CONFIG_DIR is unset", () => {
