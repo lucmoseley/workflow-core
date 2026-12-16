@@ -33,10 +33,10 @@ describe("reading git rather than the working tree", () => {
 				},
 			];
 
-			it("names a row whose payload prints differently through a data file it requires", () => {
+			it("names a row whose payload's outcome moved through a data file it requires (#8179)", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(payloadSet);
-				write(WORDS, '{ "word": "two" }\n');
+				write(WORDS, '{ "word": "" }\n');
 				commit("change the data");
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
@@ -44,7 +44,7 @@ describe("reading git rather than the working tree", () => {
 					/GUARD-OUTPUT-MOVED\s+scripts\/lib\/issue-create-label\.js/,
 				);
 				expect(r.out).toMatch(
-					/payload word prints differently at HEAD than at its anchor [0-9a-f]{9}, through scripts\/lib\/words\.json/,
+					/payload word prints differently at HEAD than at its anchor [0-9a-f]{9}, an outcome among them: word from exit 0, stdout to exit 0, no stdout, through scripts\/lib\/words\.json\./,
 				);
 				expect(r.out).not.toMatch(/GUARD-CHANGED/);
 				expect(r.out).toContain(
@@ -73,7 +73,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload ran prints differently at HEAD than at its anchor [0-9a-f]{9}, through scripts\/lib\/run-kit\.js/,
+					/ \(through scripts\/lib\/run-kit\.js\): census payload ran prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -121,7 +121,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload parsed prints differently at HEAD than at its anchor [0-9a-f]{9}, through scripts\/lib\/shell-parse\.js/,
+					/ \(through scripts\/lib\/shell-parse\.js\): census payload parsed prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 

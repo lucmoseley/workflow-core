@@ -5,6 +5,7 @@
  * @property {readonly string[]} labels
  * @property {Placement} placement
  * @property {string} origin
+ * @property {string} [severe]
  * @property {readonly number[]} [distinctFrom]
  * @property {readonly number[]} [sizeLineChecked]
  * @property {string} [bodyFile]
@@ -19,6 +20,7 @@ function buildScriptFilerArgv({
 	labels,
 	placement,
 	origin,
+	severe,
 	distinctFrom = [],
 	sizeLineChecked = [],
 	bodyFile = "-",
@@ -33,6 +35,7 @@ function buildScriptFilerArgv({
 		"--origin",
 		origin,
 		"--no-fault",
+		...(severe === undefined ? [] : ["--severe", severe]),
 		...buildListFlag("--distinct-from", distinctFrom),
 		...buildListFlag("--size-line-checked", sizeLineChecked),
 		"--body-file",
