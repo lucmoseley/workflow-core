@@ -208,9 +208,11 @@ function readOwnComments(repo, n) {
 	});
 }
 
-/** @param {string} repo @param {number} n @param {string} comment @returns {Comment | null} */
-const findOwnComment = (repo, n, comment) =>
-	readOwnComments(repo, n).find((c) => same(c.body) === same(comment)) ?? null;
+/** @param {string} repo @param {number} n @param {string} comment @param {(body: string) => string} [fold] @returns {Comment | null} */
+const findOwnComment = (repo, n, comment, fold = (body) => body) =>
+	readOwnComments(repo, n).find(
+		(c) => same(fold(c.body)) === same(fold(comment)),
+	) ?? null;
 
 /** @param {ScriptIo} io @param {number} n */
 function releaseOwnClaim(io, n) {

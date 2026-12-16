@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { SPEC: CLOSES } = require("../check-commit-message-closes.js");
 const { SPEC: MACHINERY } = require("../check-machinery-assessment.mts");
+const { SPEC: ANCHORS } = require("../check-ruling-anchors.mts");
 const { SPEC: RULINGS } = require("../check-rulings-trailer.mts");
 const { SPEC: WEAKENS } = require("../check-weakens-line.js");
 const { checkInProcess } = require("./check.js");
@@ -60,6 +61,18 @@ const ROWS = [
 		run: (file) =>
 			checkInProcess(RULINGS, [file], {
 				script: path.join(__dirname, "..", "check-rulings-trailer.mts"),
+			}),
+	},
+	{
+		id: "ruling-anchors",
+		script: "scripts/check-ruling-anchors.mts",
+		arm: { always: true },
+		when: { unlessRoutes: ["replay", "merge"] },
+		policy: "gate",
+		quietPass: true,
+		run: (file) =>
+			checkInProcess(ANCHORS, [file], {
+				script: path.join(__dirname, "..", "check-ruling-anchors.mts"),
 			}),
 	},
 	{

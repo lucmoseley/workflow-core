@@ -18,7 +18,11 @@ const {
 	WRAPPERS,
 } = require("./shell-words.js");
 
-const ESCAPES = ["WFC_ALLOW_BRANCH", "WFC_ALLOW_GATE_INPUT_DELETE"];
+const ESCAPES = [
+	"WFC_ALLOW_BRANCH",
+	"WFC_ALLOW_GATE_INPUT_DELETE",
+	"WFC_RULING_EDIT",
+];
 const ESCAPE_NAMES = ESCAPES.map(escapeRe).join("|");
 
 const MENTION_RE = new RegExp(
@@ -140,7 +144,7 @@ function escapeSetter(command, ctx) {
 			descend: {
 				onUnread: (cmd) =>
 					ctx.log(
-						"hook-escape: a script's text, an alias body, a command name that may be eval, or the state a trap action runs in could not be read in full — whether its unread part sets a WFC_ALLOW_* escape went unjudged",
+						"hook-escape: a script's text, an alias body, a command name that may be eval, or the state a trap action runs in could not be read in full — whether its unread part sets a git-hook escape went unjudged",
 						asWritten(cmd.segment, cmd.spans).trim(),
 					),
 			},
@@ -235,7 +239,7 @@ function refusalText(echoed, ctx) {
 	const rule = ruleOrFallback(
 		ctx,
 		"hook-escape",
-		"A git-hook WFC_ALLOW_* escape is the founder's to set, never an agent's (#916)",
+		"A git-hook escape, WFC_ALLOW_* or WFC_RULING_EDIT, is the founder's to set, never an agent's (#916)",
 	);
 	return denyText(ctx, echoed, `${FRAMING}\n\n${rule}`);
 }

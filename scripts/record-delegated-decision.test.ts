@@ -1,12 +1,10 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
-import { setCutOver } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "record-delegated-decision.js");
@@ -83,6 +81,7 @@ const readLedger = () =>
 
 const COMMENT = `**Delegated decision:**
 
+- Id: R534-1
 - Question: Which cache key shape for the shortlist?
 - Taken: (A) key on repo and issue — 55%
 - Runner-up: (B) key on issue alone — 45%
@@ -101,6 +100,7 @@ describe("a recorded decision", () => {
 		expect(readPosted().map((c) => c.body)).toEqual([COMMENT]);
 		expect(readLedger()).toEqual([
 			expect.objectContaining({
+				id: "R534-1",
 				repo: "acme/widgets",
 				issue: 534,
 				comment: "https://github.com/acme/widgets/issues/534#issuecomment-1",
@@ -137,9 +137,9 @@ describe("a recorded decision", () => {
 		const r = run({ ...FIELDS, "--question": "Which log level?" });
 		expect(r.status).toBe(0);
 		expect(readPosted()).toHaveLength(2);
-		expect(readLedger().map((l) => l.question)).toEqual([
-			"Which cache key shape for the shortlist?",
-			"Which log level?",
+		expect(readLedger().map((l) => [l.id, l.question])).toEqual([
+			["R534-1", "Which cache key shape for the shortlist?"],
+			["R534-2", "Which log level?"],
 		]);
 	});
 
@@ -149,6 +149,7 @@ describe("a recorded decision", () => {
 		expect(r.status).toBe(0);
 		expect(readPosted()).toHaveLength(1);
 		expect(readLedger()).toHaveLength(1);
+		expect(r.stdout).toContain("decision R534-1");
 	});
 });
 
@@ -238,16 +239,6 @@ describe("the paths a decision governs (#7737)", () => {
 					.filter(Boolean)
 					.map((l) => JSON.parse(l))
 			: [];
-	const gitIn = (...args: string[]) =>
-		spawnSync("git", args, { cwd: sb.repo, encoding: "utf8" });
-	const initRepo = () => {
-		gitIn("init", "-q");
-		gitIn("config", "user.email", "t@t");
-		gitIn("config", "user.name", "t");
-		gitIn("add", ".");
-		gitIn("commit", "-qm", "init");
-		setCutOver(sb.repo, false);
-	};
 
 	it("refuses a decision with no --governs, naming the flag", () => {
 		const { "--governs": _, ...rest } = FIELDS;
@@ -263,44 +254,31 @@ describe("the paths a decision governs (#7737)", () => {
 		expect(readRegister()).toEqual([]);
 	});
 
-	it("writes a delegated evidence entry, with no keys, for the paths it sets, and commits it", () => {
-		initRepo();
+	it("writes no register entry for the paths it sets, and prints the id to anchor them with", () => {
 		const r = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
+		expect(readPosted()[0].body).toContain("- Id: R534-1\n- Question:");
 		expect(readPosted()[0].body).toContain(
 			"- Governs: docs/guide.md#Cache key\n",
 		);
-		expect(readRegister()).toEqual([
-			expect.objectContaining({
-				id: "R534-1",
-				kind: "delegated",
-				class: "evidence",
-				statement: "(A) key on repo and issue",
-				source: "https://github.com/acme/widgets/issues/534#issuecomment-1",
-				governs: ["docs/guide.md#Cache key"],
-				keys: [],
-				status: "in-force",
-			}),
-		]);
-		expect(gitIn("log", "-1", "--format=%s").stdout.trim()).toBe(
-			"Record R534-1 in the rulings register (#534)",
-		);
-		const again = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
-		expect(again.status).toBe(0);
-		expect(readRegister()).toHaveLength(1);
+		expect(readLedger()[0]).toMatchObject({
+			id: "R534-1",
+			governs: ["docs/guide.md#Cache key"],
+		});
+		expect(readRegister()).toEqual([]);
+		expect(r.stdout).toContain("`ruling:R534-1`");
 	});
 
-	it("refuses a governing decision in a cut-over main checkout before posting anything — paired with 'writes a delegated evidence entry, with no keys, for the paths it sets, and commits it' (#7865 (the register written where its commit is refused))", () => {
-		initRepo();
-		setCutOver(sb.repo, true);
-		const r = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("which takes no commits");
-		expect(r.stderr).toContain("session-checkout.js cut");
-		expect(readPosted()).toEqual([]);
-		expect(readLedger()).toEqual([]);
-		expect(readRegister()).toEqual([]);
+	it("records the ids a decision replaces on its comment and ledger row", () => {
+		const r = run({
+			...FIELDS,
+			"--governs": "docs/guide.md",
+			"--supersedes": "R12-3",
+		});
+		expect(r.status).toBe(0);
+		expect(readPosted()[0].body).toContain("- Supersedes: R12-3\n");
+		expect(readLedger()[0].supersedes).toEqual(["R12-3"]);
 	});
 
 	it("names each id of a --supersedes list it cannot read (#7905)", () => {
@@ -321,6 +299,6 @@ describe("the paths a decision governs (#7737)", () => {
 	it("refuses --supersedes with --governs none", () => {
 		const r = run({ ...FIELDS, "--supersedes": "R1" });
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--supersedes departs from a register entry");
+		expect(r.stderr).toContain("--supersedes replaces an earlier decision");
 	});
 });

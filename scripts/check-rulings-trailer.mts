@@ -5,6 +5,7 @@ import { caught } from "./lib/caught.js";
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
+import { logNonPasses } from "./lib/ruling-check-log.mts";
 import {
 	commitVerdict,
 	describeEntry,
@@ -34,6 +35,17 @@ function sayRefusals(ctx: Ctx, verdict: Verdict, mark: string | null): void {
 			ID_FORM +
 			". A departure from an evidence entry is `<id> departed — superseded|modified|distinguished: <reason>`; from the means of an entry binding on its goal, `<id> departed from its means — <effect>: <reason>`, the reason naming the goal it keeps. Any other binding entry, and the goal of one binding on its goal, is departed from only through a round asking the founder to reverse it.",
 	);
+}
+
+const namedIn = (id: string, text: string) =>
+	new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(text);
+
+function refusedIds(
+	governing: readonly { id: string }[],
+	refusals: readonly string[],
+): string[] {
+	const named = governing.filter((e) => refusals.some((r) => namedIn(e.id, r)));
+	return (named.length > 0 ? named : governing).map((e) => e.id);
 }
 
 export const SPEC: CheckSpec = {
@@ -76,6 +88,10 @@ export const SPEC: CheckSpec = {
 						? `${governing.length} governing ruling(s), each named on the Rulings: trailer.${mark ? ` ${mark}` : ""}`
 						: "no governed path staged.",
 			};
+		const unlogged = logNonPasses(process.cwd(), "trailer", [
+			{ ids: refusedIds(governing, verdict.refusals), outcome: "refused" },
+		]);
+		if (unlogged) ctx.say(unlogged);
 		sayRefusals(ctx, verdict, mark);
 		return { noun: "rulings fault(s)", count: verdict.refusals.length };
 	},

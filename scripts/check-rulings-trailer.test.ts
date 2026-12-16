@@ -9,16 +9,19 @@ import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 
 let dir: string;
 let hooks: string;
+let home: string;
 
 beforeEach(() => {
 	dir = mkScratchDir("rulings-trailer-");
 	hooks = mkScratchDir("rulings-trailer-hooks-");
+	home = mkScratchDir("rulings-trailer-home-");
 	initGitRepo(dir, hooks);
 	installCommitMsgHook(hooks);
 });
 afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 	fs.rmSync(hooks, { recursive: true, force: true });
+	fs.rmSync(home, { recursive: true, force: true });
 });
 
 const git = (args: string[]) => {
@@ -27,6 +30,7 @@ const git = (args: string[]) => {
 		encoding: "utf8",
 		env: {
 			...process.env,
+			HOME: home,
 			CLAUDE_PROJECT_DIR: dir,
 			WFC_PLUGIN_ROOT: path.join(__dirname, ".."),
 		},
@@ -70,6 +74,27 @@ describe("the governed-path commit-msg row (#7736)", () => {
 		);
 		expect(r.out).toContain("Back-fill incomplete");
 		expect(head()).toBe(before);
+		const logged = fs
+			.readFileSync(path.join(home, ".claude", "ruling-checks.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l));
+		expect(logged).toEqual([
+			expect.objectContaining({
+				check: "trailer",
+				ids: ["R1"],
+				outcome: "refused",
+				repo: path.basename(dir),
+			}),
+		]);
+		expect(Object.keys(logged[0]).sort()).toEqual([
+			"at",
+			"check",
+			"ids",
+			"outcome",
+			"repo",
+			"session",
+		]);
 	});
 
 	it("lands the commit once its trailer names every governing entry", () => {

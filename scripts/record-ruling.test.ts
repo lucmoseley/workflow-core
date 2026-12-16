@@ -455,7 +455,7 @@ describe("superseding and reversing", () => {
 		);
 	});
 
-	it("writes the successor and flips the old entry in one commit, telling each open citer and filing the build", () => {
+	it("writes the successor naming the old entry, deletes the old one in the same commit, tells each open citer and files the build", () => {
 		seed([buildOld()]);
 		fs.writeFileSync(
 			path.join(stubs, "citers.json"),
@@ -472,20 +472,20 @@ describe("superseding and reversing", () => {
 			"guides/move.html",
 		]);
 		expect(r.status).toBe(0);
-		const [old, next] = entries();
-		expect(old).toMatchObject({
-			id: "R1",
-			status: "superseded",
-			supersededBy: "R12-1",
-		});
-		expect(next).toMatchObject({ id: "R12-1", status: "in-force" });
+		expect(entries()).toEqual([
+			expect.objectContaining({
+				id: "R12-1",
+				status: "in-force",
+				supersedes: ["R1"],
+			}),
+		]);
 		expect(lastCommit()).toContain(
 			"Record R12-1 in the rulings register (#12)",
 		);
 		const said = calls();
 		expect(said.filter((c) => c.comment).map((c) => c.comment)).toEqual(["40"]);
 		expect(String(said.find((c) => c.comment)?.body)).toContain(
-			"cites R1, which is now superseded. Its successor is R12-1",
+			"cites R1, which is now superseded and deleted from the register. Its successor is R12-1",
 		);
 		const filed = said.find((c) => c.create);
 		expect(filed?.labels).toContain("takes:implement");
@@ -532,9 +532,8 @@ describe("superseding and reversing", () => {
 			const r = run(linked());
 			expect(r.stderr).toBe("");
 			expect(r.status).toBe(0);
-			expect(entries().map((e) => [e.id, e.status])).toEqual([
-				["R1", "superseded"],
-				["R12-1", "in-force"],
+			expect(entries().map((e) => [e.id, e.supersedes])).toEqual([
+				["R12-1", ["R1"]],
 			]);
 			expect(calls().find((c) => c.read)?.read).toBe(
 				"repos/acme/gadgets/issues/7/comments",
@@ -577,7 +576,7 @@ describe("superseding and reversing", () => {
 				),
 			);
 			expect(r.status).toBe(0);
-			expect(entries()[0]?.status).toBe("superseded");
+			expect(entries().map((e) => e.id)).toEqual(["R12-1"]);
 		});
 
 		it("says nothing of --source where it holds no comment link", () => {
@@ -608,90 +607,63 @@ describe("superseding and reversing", () => {
 		});
 	});
 
-	it("refuses a binding entry's reversal by a session's own delegated decision", () => {
+	it("refuses --delegated: a delegated decision earns no register entry", () => {
 		seed([buildOld()]);
 		const r = run([
 			"--delegated",
 			"https://github.com/acme/widgets/issues/12#issuecomment-5",
 			"--statement",
 			"silent clip",
-			"--governs",
-			"guides/move.html",
-			"--supersedes",
-			"R1",
 		]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(
-			"R1 is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may supersede it",
-		);
+		expect(r.stderr).toContain("a delegated decision earns no register entry");
+		expect(r.stderr).toContain("record-delegated-decision.js");
+		expect(r.stderr).toContain("Only a binding founder ruling earns an entry");
 		expect(entries()).toHaveLength(1);
 	});
 
-	it("lets a delegated decision supersede an evidence entry", () => {
-		seed([
-			buildEntry("R1", {
-				kind: "delegated",
-				class: "evidence",
-				wordsKind: undefined,
-				governs: ["guides/move.html"],
-			}),
-		]);
+	it("supersedes a delegated decision's id from the ledger, deleting nothing", () => {
+		seed([buildOld()]);
+		const markers = path.join(dir, ".claude", "tmp", "markers");
+		fs.mkdirSync(markers, { recursive: true });
+		fs.writeFileSync(
+			path.join(markers, "delegated-decisions.jsonl"),
+			`${JSON.stringify({ id: "R9-2", issue: 9, comment: "x" })}\n`,
+		);
 		const r = run([
-			"--delegated",
-			"https://github.com/acme/widgets/issues/12#issuecomment-5",
-			"--statement",
-			"a narrated clip",
-			"--governs",
-			"guides/move.html",
-			"--supersedes",
-			"R1",
+			...answered(),
+			"--reverses",
+			"R9-2",
 			"--build-ticket",
 			"77",
 		]);
 		expect(r.status).toBe(0);
-		expect(entries()[0]).toMatchObject({
-			status: "superseded",
-			supersededBy: "R12-1",
-		});
-		expect(calls().some((c) => c.create)).toBe(false);
+		expect(entries().map((e) => [e.id, e.supersedes ?? null])).toEqual([
+			["R1", null],
+			["R12-1", ["R9-2"]],
+		]);
+		expect(run([...answered(), "--reverses", "R9-7"]).stderr).toContain(
+			"R9-7 is neither in the register nor a delegated decision's id",
+		);
 	});
 
-	it("retires every entry a comma list names to the one successor, refusing the lot if one is binding (#7905)", () => {
+	it("deletes every entry a comma list names, naming each in the one successor, refusing the lot if one is binding (#7905)", () => {
 		const evidence = (id: string) =>
 			buildEntry(id, {
 				class: "evidence",
 				governs: [`guides/${id}.html`],
 			});
 		const decide = (ids: string) =>
-			run([
-				"--delegated",
-				"https://github.com/acme/widgets/issues/12#issuecomment-5",
-				"--statement",
-				"one figure replaces both",
-				"--governs",
-				"guides/move.html",
-				"--supersedes",
-				ids,
-				"--build-ticket",
-				"77",
-			]);
+			run([...RULING, "--supersedes", ids, "--build-ticket", "77"]);
 		seed([evidence("R1"), buildOld({ id: "R2" }), evidence("R3")]);
 		const refused = decide("R1,R2");
 		expect(refused.status).toBe(2);
 		expect(refused.stderr).toContain("R2 is binding");
-		expect(entries().map((e) => e.status)).toEqual([
-			"in-force",
-			"in-force",
-			"in-force",
-		]);
+		expect(entries().map((e) => e.id)).toEqual(["R1", "R2", "R3"]);
 		expect(decide("R1, R3").status).toBe(0);
-		expect(
-			entries().map((e) => [e.id, e.status, e.supersededBy ?? null]),
-		).toEqual([
-			["R1", "superseded", "R12-1"],
-			["R2", "in-force", null],
-			["R3", "superseded", "R12-1"],
-			["R12-1", "in-force", null],
+		expect(entries().map((e) => [e.id, e.supersedes ?? null])).toEqual([
+			["R2", null],
+			["R12-1", ["R1", "R3"]],
 		]);
 	});
 
@@ -726,10 +698,9 @@ describe("superseding and reversing", () => {
 			run([...answered(), "--reverses", "R1", "--no-build", "rules no file"])
 				.status,
 		).toBe(0);
-		expect(entries()[0]).toMatchObject({
-			status: "reversed",
-			supersededBy: "R12-1",
-		});
+		expect(entries()).toEqual([
+			expect.objectContaining({ id: "R12-1", supersedes: ["R1"] }),
+		]);
 		expect(calls().some((c) => c.create)).toBe(false);
 	});
 
@@ -742,7 +713,7 @@ describe("superseding and reversing", () => {
 		);
 	});
 
-	it("retires the old entry on a prose reversal at once", () => {
+	it("deletes the old entry on a prose reversal at once", () => {
 		seed([buildOld()]);
 		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
 		const r = run([
@@ -757,9 +728,8 @@ describe("superseding and reversing", () => {
 		]);
 		expect(r.status).toBe(0);
 		expect(readOwed("s1", dir)).toEqual([]);
-		expect(entries().map((e) => [e.id, e.status, e.supersededBy])).toEqual([
-			["R1", "reversed", "R12-1"],
-			["R12-1", "in-force", undefined],
+		expect(entries().map((e) => [e.id, e.supersedes])).toEqual([
+			["R12-1", ["R1"]],
 		]);
 		expect(calls().some((c) => c.create)).toBe(true);
 	});

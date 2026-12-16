@@ -1,6 +1,6 @@
 # Comment kinds
 
-A comment in code is refused unless it is one of the seven kinds below (#5455). A directive a tool reads is code, not a comment, and is not judged here: a JSDoc type annotation `checkJs` reads, a pragma such as `@vitest-environment`, the hook shim's mark, a guard's `DENIES-THROUGH: <path>` line, which `scripts/lib/deny-capable.js` reads, a `code-edges loads: <path> [<key>]` line in JS, TypeScript or shell and a `code-edges caller: <name>…` line in shell, which the verdict proof's walk reads, and a plugin checker's marker (`full-sweep-only:`, `Unbuilt caller: <path>`, a `<name>-exempt:` opt-out) followed by a bare pointer and nothing else, and a line opening on a marker the adopter's own checker reads, each declared as one word in `commentMarkers` in `.claude/workflow-core.json` (`"commentMarkers": ["@encodes"]`; #5709).
+A comment in code is refused unless it is one of the eight kinds below (#5455). A directive a tool reads is code, not a comment, and is not judged here: a JSDoc type annotation `checkJs` reads, a pragma such as `@vitest-environment`, the hook shim's mark, a guard's `DENIES-THROUGH: <path>` line, which `scripts/lib/deny-capable.js` reads, a `code-edges loads: <path> [<key>]` line in JS, TypeScript or shell and a `code-edges caller: <name>…` line in shell, which the verdict proof's walk reads, and a plugin checker's marker (`full-sweep-only:`, `Unbuilt caller: <path>`, a `<name>-exempt:` opt-out) followed by a bare pointer and nothing else, and a line opening on a marker the adopter's own checker reads, each declared as one word in `commentMarkers` in `.claude/workflow-core.json` (`"commentMarkers": ["@encodes"]`; #5709).
 
 **Tie rule: where you are unsure whether a comment is its kind, it is not, and the comment dies.**
 
@@ -13,6 +13,7 @@ A comment in code is refused unless it is one of the seven kinds below (#5455). 
 | K5 issue or RFC pointer | a reader would otherwise undo the code's shape, and the issue or RFC says why | the bare `#N` or RFC link, with no reasoning beside it. A test pinning the behaviour may cite the same `#N` beside its descriptive title |
 | ADR pointer | as K5, for a decision recorded as an ADR | the bare `ADR-NNNN`, resolving to a file in `docs/adr/` |
 | Value derivation | a chosen value (a threshold, a size, a timeout) whose origin its name cannot carry | one line on the constant holding the `#N` with the detail and one of `measured` and the figure, `guess`, or `ruled, #N Qk` for a house value, `Qk` the round that set it |
+| Ruling anchor | the line states a rule a rulings-register entry or a delegated decision governs, and the anchor commit check must see a change to it (#8175) | a trailing `ruling:R<id>` comment and nothing else, one token per id, in the line-comment syntax of the file; a line that cannot take a trailing comment without changing its content takes none |
 
 A comment's form alone does not make it its kind: a URL that forces nothing is not K2, a doc comment on an export nothing outside the repo uses is not K4, and a `#N` no reader would undo the code without is not K5.
 

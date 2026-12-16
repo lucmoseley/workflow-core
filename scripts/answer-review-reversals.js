@@ -90,16 +90,23 @@ function buildTicket(root, reviewIssue, request, listed) {
 		return {
 			why: `no delegated-decision ledger line records ${listed.comment}`,
 		};
-	const { loadRegister } = require("./lib/rulings.mts");
-	const ruling = loadRegister(root).entries.find(
-		(r) => r.source === listed.comment && r.status === "in-force",
-	)?.id;
 	return reversal.buildReversalTicket({
 		review: reviewIssue,
 		request,
-		entry,
-		...(ruling ? { ruling } : {}),
+		entry: entry.id ? entry : { ...entry, id: registeredId(root, entry) },
 	});
+}
+
+/**
+ * @param {string} root
+ * @param {{comment: string}} entry
+ */
+function registeredId(root, entry) {
+	const { loadRegister } = require("./lib/rulings.mts");
+	return loadRegister(root).entries.find(
+		(/** @type {{source: string, status: string}} */ r) =>
+			r.source === entry.comment && r.status === "in-force",
+	)?.id;
 }
 
 /**

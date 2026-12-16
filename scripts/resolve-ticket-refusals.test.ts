@@ -529,69 +529,29 @@ describe("the founder's-words conditions (#7409)", () => {
 	});
 });
 
-describe("the rulings in force on the ticket, read before its close posts (#7736)", () => {
-	const seedRegister = (status: string) =>
-		writeRegister(
-			sb.repo,
-			[
-				buildEntry("R1", {
-					statement: "Every move's form video explains form aloud.",
-					governs: ["guides/page.html"],
-					keys: ["form-video"],
-					status,
-					...(status === "in-force" ? {} : { supersededBy: "R1" }),
-				}),
-			],
-			{ "form-video": ["narrated"] },
-		);
+describe("a close on a ticket an in-force ruling governs (#8175)", () => {
 	afterEach(() =>
 		fs.rmSync(path.join(sb.repo, ".claude", "rulings"), {
 			recursive: true,
 			force: true,
 		}),
 	);
-	const Pick = COMMENT.replace(
-		"Done.",
-		"Pick: a clinic clip (0:14, no voice).",
-	);
 
-	it("prints the entries on its keys and paths before anything posts, then closes on the digest", () => {
-		seedRegister("in-force");
-		setUp({ body: `${BODY}\nKeys: form-video\n`, parentLabels: null });
-		const first = run([], Pick);
-		expect(first.status).toBe(2);
-		expect(first.stdout).toContain(
-			"Rulings in force on this ticket's keys and paths",
+	it("closes on its comment alone where the register governs the ticket's paths", () => {
+		writeRegister(
+			sb.repo,
+			[
+				buildEntry("R1", {
+					governs: ["guides/page.html"],
+					keys: ["form-video"],
+				}),
+			],
+			{ "form-video": ["narrated"] },
 		);
-		expect(first.stdout).toContain(
-			'R1 (binding; keys: form-video; governs: guides/page.html) — "Every move\'s form video explains form aloud."',
-		);
-		expect(first.stderr).toContain("Nothing written.");
-		untouched();
-		const digest = /--rulings-read ([0-9a-f]+)/.exec(first.stderr)?.[1];
-		expect(digest).toBeDefined();
-		const r = run(["--rulings-read", String(digest)], Pick);
-		expect(r.status).toBe(0);
-		expect(JSON.parse(read("issue.json")).state).toBe("closed");
-	});
-
-	it("matches a governed path the close comment declares", () => {
-		seedRegister("in-force");
-		setUp({ parentLabels: null });
-		const r = run(
-			[],
-			COMMENT.replace("Done.", "Done.\n\nPaths: guides/page.html"),
-		);
-		expect(r.status).toBe(2);
-		expect(r.stdout).toContain("R1 (binding;");
-	});
-
-	it("asks for no read while the register holds no in-force entry", () => {
-		seedRegister("superseded");
 		setUp({ body: `${BODY}\nKeys: form-video\n`, parentLabels: null });
 		const r = run([]);
 		expect(r.status).toBe(0);
-		expect(r.stdout).not.toContain("Rulings in force");
+		expect(JSON.parse(read("issue.json")).state).toBe("closed");
 	});
 });
 

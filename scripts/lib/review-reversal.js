@@ -62,13 +62,13 @@ function pendingRequests(comments) {
 
 /**
  * @param {{review: {repo: string, number: number}, request: Request,
- *   entry: import("./delegated-decision.js").LedgerLine, ruling?: string}} r
+ *   entry: import("./delegated-decision.js").LedgerLine}} r
  * @returns {{title: string, body: string}}
  */
-function buildReversalTicket({ review, request, entry: e, ruling }) {
-	const record = ruling
+function buildReversalTicket({ review, request, entry: e }) {
+	const record = e.id
 		? [
-				`- [ ] First, the reversal is recorded in the rulings register, which holds this decision as ${ruling}: \`node ${scriptPath("record-ruling.mts")} <this ticket> --reverses ${ruling} --words founder-words --statement "<the runner-up, as built>" --source "${request.commentUrl}" --governs ${(e.governs ?? []).join(",")} --build-ticket <this ticket>\``,
+				`- [ ] First, the reversal is recorded in the rulings register, superseding the decision's id ${e.id}: \`node ${scriptPath("record-ruling.mts")} <this ticket> --reverses ${e.id} --words founder-words --statement "<the runner-up, as built>" --source "${request.commentUrl}" --governs ${(e.governs ?? []).join(",")} --build-ticket <this ticket>\`; each line anchored \`ruling:${e.id}\` is re-anchored to the new id in a commit carrying \`Supersedes: ${e.id} -> <the new id>\``,
 			]
 		: [];
 	return {
@@ -89,7 +89,6 @@ function buildReversalTicket({ review, request, entry: e, ruling }) {
 			"- [ ] The option taken is undone, by the recipe above where it still applies",
 			"- [ ] The runner-up is built in its place",
 			"",
-			...(ruling ? [`Rulings: ${ruling}`, ""] : []),
 		].join("\n"),
 	};
 }

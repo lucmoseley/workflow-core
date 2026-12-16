@@ -108,7 +108,35 @@ describe("answer-review-reversals.js (#2017)", () => {
 		expect(notFiled).toContain("the review lists no entry 9");
 	});
 
-	it("routes a decision the rulings register holds through record-ruling.mts, citing its entry (#7737)", async () => {
+	it("routes a decision its ledger row gives an id through record-ruling.mts, superseding that id", async () => {
+		seed([buildOpenReview()]);
+		const ledger = path.join(
+			wfc(),
+			".claude",
+			"tmp",
+			"markers",
+			"delegated-decisions.jsonl",
+		);
+		fs.writeFileSync(
+			ledger,
+			fs
+				.readFileSync(ledger, "utf8")
+				.replace(
+					'"issue":2,',
+					'"issue":2,"id":"R2-1","governs":["docs/a.md"],',
+				),
+		);
+		const r = await run();
+		expect(r.status).toBe(0);
+		const [ticket] = readCreated();
+		expect(ticket.body).toContain(
+			`record-ruling.mts <this ticket> --reverses R2-1 --words founder-words --statement "<the runner-up, as built>" --source "${Request}" --governs docs/a.md`,
+		);
+		expect(ticket.body).toContain("`Supersedes: R2-1 -> <the new id>`");
+		expect(ticket.body).not.toContain("Rulings:");
+	});
+
+	it("takes the id of a decision recorded before ids from its register entry", async () => {
 		seed([buildOpenReview()]);
 		writeRegister(wfc(), [
 			buildDelegated("R1", {
@@ -116,16 +144,13 @@ describe("answer-review-reversals.js (#2017)", () => {
 				governs: ["docs/a.md"],
 			}),
 		]);
-		const r = await run();
-		expect(r.status).toBe(0);
+		await run();
 		const [ticket] = readCreated();
-		expect(ticket.body).toContain(
-			`record-ruling.mts <this ticket> --reverses R1 --words founder-words --statement "<the runner-up, as built>" --source "${Request}"`,
-		);
-		expect(ticket.body).toContain("\nRulings: R1\n");
+		expect(ticket.body).toContain("--reverses R1 ");
+		expect(ticket.body).toContain("`Supersedes: R1 -> <the new id>`");
 	});
 
-	it("names no register step for a decision the register does not hold", async () => {
+	it("names no register step for a decision its ledger row gives no id", async () => {
 		seed([buildOpenReview()]);
 		await run();
 		const [ticket] = readCreated();

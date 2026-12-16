@@ -40,6 +40,8 @@ describe("an agent setting a git-hook escape is refused (#916)", () => {
 	it.each([
 		"WFC_ALLOW_GATE_INPUT_DELETE=1 git commit -m x -- a",
 		"WFC_ALLOW_BRANCH=1 git commit -m x -- a",
+		"WFC_RULING_EDIT=R12-3 git commit -m x -- a",
+		"export WFC_RULING_EDIT=R12-3,R4",
 		"WFC_ALLOW_GATE_INPUT_DELETE=1 node scripts/commit-paths.js -m x -- a",
 		'WFC_ALLOW_BRANCH="1" git commit -m x -- a',
 		"FOO=bar WFC_ALLOW_BRANCH=1 git commit -m x -- a",
@@ -886,7 +888,7 @@ describe("the refusal's text", () => {
 			},
 		});
 		expect(reason).toBe(
-			`${FRAMING}: export WFC_ALLOW_BRANCH=1\n\nA git-hook WFC_ALLOW_* escape is the founder's to set, never an agent's (#916); the rule could not be read from docs/agents/rules/hook-escape.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.`,
+			`${FRAMING}: export WFC_ALLOW_BRANCH=1\n\nA git-hook escape, WFC_ALLOW_* or WFC_RULING_EDIT, is the founder's to set, never an agent's (#916); the rule could not be read from docs/agents/rules/hook-escape.txt. Restore that file from origin/main, or revert the change that removed it, then read it before doing anything else.`,
 		);
 	});
 

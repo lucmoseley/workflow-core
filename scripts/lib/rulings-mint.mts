@@ -3,8 +3,9 @@ import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import { withDirLock } from "./dir-lock.js";
 import { asObject } from "./json-shape.mts";
-import { mintedFile } from "./rulings-paths.mts";
-import type { Reserve } from "./rulings-write.mts";
+import { loadRegister } from "./rulings.mts";
+import { mintedFile, mintedId } from "./rulings-paths.mts";
+import { nextNumber, type Reserve } from "./rulings-write.mts";
 
 function readMinted(file: string): Record<string, number> {
 	let text: string;
@@ -39,3 +40,9 @@ export const reserveIds =
 			return first;
 		});
 	};
+
+export const mintOne = (issue: number, root: string): string =>
+	mintedId(
+		issue,
+		reserveIds(issue, root)(nextNumber(loadRegister(root), issue), 1),
+	);

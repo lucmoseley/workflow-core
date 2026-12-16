@@ -238,12 +238,6 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 			now: () => NOW,
 			readSession: () => null,
 			readRulings: () => loadRegister(sb.repo),
-			fileRuleReview: () => ({ why: "no review filer in this test" }),
-			writeRulingsSet: (text, digest) => {
-				const file = at(`rulings-set-${digest}.txt`);
-				fs.writeFileSync(file, text);
-				return file;
-			},
 			readHomeRefusal: () => null,
 			findings: () => findings.store,
 			tracked: () => readTrackedFiles(sb.repo),

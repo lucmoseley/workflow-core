@@ -18,7 +18,12 @@ export type Draft = Omit<Entry, "id" | "status" | "supersededBy">;
 export interface Plan {
 	drafts?: Draft[];
 	newKeys?: Record<string, string[]>;
-	retire?: { ids: string[]; as: Retirement; byFounder: () => boolean };
+	retire?: {
+		ids: string[];
+		as: Retirement;
+		byFounder: () => boolean;
+		isDelegated: (id: string) => boolean;
+	};
 	watermark?: { issues?: string | null; ledger?: string | null };
 }
 
@@ -37,12 +42,16 @@ export interface Written {
 	retired: { old: Entry; successor: Entry; as: Retirement }[];
 }
 
-function nextNumber(reg: Register, issue: number): number {
+export function nextNumber(reg: Register, issue: number): number {
 	const prefix = mintPrefix(issue);
 	const taken = reg.entries
 		.filter((e) => e.id.startsWith(prefix))
 		.map((e) => Number(e.id.slice(prefix.length)));
-	return Math.max(0, ...taken) + 1;
+	const named = reg.entries
+		.flatMap((e) => e.supersedes ?? [])
+		.filter((id) => id.startsWith(prefix))
+		.map((id) => Number(id.slice(prefix.length)));
+	return Math.max(0, ...taken, ...named) + 1;
 }
 
 export function readTexts(root: string): Texts {
@@ -65,7 +74,7 @@ export function writeTexts(root: string, texts: Texts): void {
 export const REGISTER_PATHS = [REGISTER_REL, KEYS_REL];
 
 interface Rewrite {
-	edits: Map<string, Partial<Entry>>;
+	deleted: Set<string>;
 	retired: Written["retired"];
 }
 
@@ -84,7 +93,10 @@ function retireFaults(
 	id: string,
 ): string[] {
 	const old = byId(reg, id);
-	if (!old) return [`${id} is not in the register`];
+	if (!old)
+		return retire.isDelegated(id)
+			? []
+			: [`${id} is neither in the register nor a delegated decision's id`];
 	if (old.status !== "in-force")
 		return [
 			`${id} is ${old.status}, not in force, so it cannot be ${retire.as}`,
@@ -111,16 +123,21 @@ function planFaults(reg: Register, plan: Plan): string[] {
 	];
 }
 
-function edit(rw: Rewrite, id: string, change: Partial<Entry>) {
-	rw.edits.set(id, { ...rw.edits.get(id), ...change });
+function deleteChain(reg: Register, id: string, deleted: Set<string>) {
+	deleted.add(id);
+	for (const e of reg.entries)
+		if (e.supersededBy === id && !deleted.has(e.id))
+			deleteChain(reg, e.id, deleted);
 }
 
 function retireInto(reg: Register, plan: Plan, added: Entry[], rw: Rewrite) {
 	const first = added[0];
 	if (!plan.retire || !first) return;
+	first.supersedes = [...plan.retire.ids];
 	for (const id of plan.retire.ids) {
+		if (!byId(reg, id)) continue;
 		const old = entryOf(reg, id);
-		edit(rw, old.id, { status: plan.retire.as, supersededBy: first.id });
+		deleteChain(reg, old.id, rw.deleted);
 		rw.retired.push({ old, successor: first, as: plan.retire.as });
 	}
 }
@@ -142,11 +159,9 @@ function watermarkRows(reg: Register, plan: Plan): object[] {
 }
 
 function render(registerText: string, rw: Rewrite, appended: object[]) {
-	const rows = parseJsonl(registerText).rows.map((row) => {
-		const change =
-			typeof row.id === "string" ? rw.edits.get(row.id) : undefined;
-		return change ? { ...row, ...change } : row;
-	});
+	const rows = parseJsonl(registerText).rows.filter(
+		(row) => typeof row.id !== "string" || !rw.deleted.has(row.id),
+	);
 	return `${[...rows, ...appended].map((r) => JSON.stringify(r)).join("\n")}\n`;
 }
 
@@ -179,7 +194,7 @@ export function planWrite(
 		...d,
 		status: "in-force",
 	}));
-	const rw: Rewrite = { edits: new Map(), retired: [] };
+	const rw: Rewrite = { deleted: new Set(), retired: [] };
 	retireInto(reg, plan, added, rw);
 	const next: Texts = {
 		register: render(texts.register, rw, [

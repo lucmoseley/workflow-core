@@ -1,7 +1,8 @@
 A GIT-HOOK ESCAPE IS THE FOUNDER'S TO SET, NEVER YOURS.
 
 `WFC_ALLOW_BRANCH` and `WFC_ALLOW_GATE_INPUT_DELETE` each stand one pre-commit
-gate down for one commit. A refusal naming one hands the DECISION to the
+gate down for one commit, and `WFC_RULING_EDIT=R<id>[,R<id>…]` passes the
+ruling-anchor commit check for the lines anchored to those ids. A refusal naming one hands the DECISION to the
 founder, not the command to you: {rule:self-spelt-escape} #916 applied that to
 these.
 

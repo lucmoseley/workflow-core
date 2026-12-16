@@ -1,0 +1,263 @@
+// @vitest-environment node
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readText } from "./lib/file-read.js";
+import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
+
+const CHECK = path.join(__dirname, "check-ruling-anchors.mts");
+const anchor = (id: string) => ["ruling", id].join(":");
+
+let dir: string;
+let hooks: string;
+let home: string;
+
+beforeEach(() => {
+	dir = mkScratchDir("ruling-anchors-");
+	hooks = mkScratchDir("ruling-anchors-hooks-");
+	home = mkScratchDir("ruling-anchors-home-");
+	initGitRepo(dir, hooks);
+	fs.writeFileSync(
+		path.join(hooks, "commit-msg"),
+		`#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(CHECK)} "$1"\n`,
+		{ mode: 0o755 },
+	);
+});
+afterEach(() => {
+	for (const d of [dir, hooks, home])
+		fs.rmSync(d, { recursive: true, force: true });
+});
+
+const git = (args: string[], env: Record<string, string> = {}) => {
+	const r = spawnSync("git", args, {
+		cwd: dir,
+		encoding: "utf8",
+		env: {
+			...process.env,
+			HOME: home,
+			CLAUDE_PROJECT_DIR: dir,
+			WFC_PLUGIN_ROOT: path.join(__dirname, ".."),
+			WFC_RULING_EDIT: "",
+			...env,
+		},
+	});
+	return { status: r.status, out: `${r.stdout}${r.stderr}` };
+};
+
+const write = (rel: string, text: string) => {
+	fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+	fs.writeFileSync(path.join(dir, rel), text);
+};
+const commit = (message: string, env: Record<string, string> = {}) => {
+	git(["add", "-A"]);
+	return git(["commit", "-q", "-m", message], env);
+};
+const logged = () => {
+	const read = readText(path.join(home, ".claude", "ruling-checks.jsonl"));
+	return read.state === "read"
+		? read.data
+				.trim()
+				.split("\n")
+				.map((l) => {
+					const { check, ids, outcome } = JSON.parse(l);
+					return { check, ids, outcome };
+				})
+		: [];
+};
+
+const DOSE = (n: number, id = "R1") => `const DOSE = ${n}; // ${anchor(id)}\n`;
+
+function seed(rows: Row[], files: Record<string, string>) {
+	writeRegister(dir, rows, {});
+	for (const [rel, text] of Object.entries(files)) write(rel, text);
+	expect(commit("Seed").status).toBe(0);
+}
+
+describe("the ruling-anchor commit-msg row (#8175)", () => {
+	const seedDose = (rows: Row[] = [buildEntry("R1")]) =>
+		seed(rows, { "a.js": `const A = 1;\n${DOSE(20)}const B = 2;\n` });
+
+	it("passes a JSON change in a repo with no register, before and after its first commit", () => {
+		write("a.json", '{"a":1}\n');
+		const first = commit("Seed");
+		expect([first.status, first.out]).toEqual([
+			0,
+			expect.not.stringMatching(/BROKEN/),
+		]);
+		write("a.json", '{"a":2}\n');
+		const next = commit("Change a");
+		expect([next.status, next.out]).toEqual([
+			0,
+			expect.not.stringMatching(/BROKEN/),
+		]);
+	});
+
+	it("passes a moved, a re-indented and a renamed anchored line", () => {
+		seedDose();
+		write("a.js", `${DOSE(20)}const A = 1;\nconst B = 2;\n`);
+		expect(commit("Move the dose").status).toBe(0);
+		write("a.js", `if (x) {\n\t\t${DOSE(20)}}\n`);
+		expect(commit("Indent the dose").status).toBe(0);
+		expect(git(["mv", "a.js", "b.js"]).status).toBe(0);
+		expect(commit("Rename the file").status).toBe(0);
+		expect(logged()).toEqual([]);
+	});
+
+	it("refuses a changed value with the anchor kept, and logs it", () => {
+		seedDose();
+		write("a.js", `const A = 1;\n${DOSE(10)}const B = 2;\n`);
+		const r = commit("Halve the dose");
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("a.js: `const DOSE = 20;");
+		expect(r.out).toContain("governed by R1");
+		expect(r.out).toContain("Supersedes: <old> -> <new>");
+		expect(logged()).toEqual([
+			{ check: "anchor", ids: ["R1"], outcome: "refused" },
+		]);
+	});
+
+	it("refuses a dropped anchor and a deleted file", () => {
+		seedDose();
+		write("a.js", "const A = 1;\nconst DOSE = 20;\nconst B = 2;\n");
+		const dropped = commit("Drop the anchor");
+		expect(dropped.status).toBe(1);
+		expect(dropped.out).toContain("a.js: `const DOSE = 20;");
+		expect(dropped.out).toContain("Supersedes: <old> -> <new>");
+		git(["reset", "-q", "--hard"]);
+		fs.rmSync(path.join(dir, "a.js"));
+		const deleted = commit("Delete the file");
+		expect(deleted.status).toBe(1);
+		expect(deleted.out).toContain("governed by R1");
+	});
+
+	it("passes a supersession with its trailer and staged register, and logs it", () => {
+		seedDose();
+		writeRegister(dir, [buildEntry("R2", { supersedes: ["R1"] })], {});
+		write("a.js", `const A = 1;\n${DOSE(10, "R2")}const B = 2;\n`);
+		expect(commit("Halve the dose\n\nSupersedes: R1 -> R2\n").status).toBe(0);
+		expect(logged()).toEqual([
+			{ check: "anchor", ids: ["R1"], outcome: "superseded" },
+		]);
+	});
+
+	it("refuses a supersession missing its trailer or its staged register change", () => {
+		seedDose();
+		writeRegister(dir, [buildEntry("R2", { supersedes: ["R1"] })], {});
+		write("a.js", `const A = 1;\n${DOSE(10, "R2")}const B = 2;\n`);
+		const bare = commit("Halve the dose");
+		expect(bare.status).toBe(1);
+		expect(bare.out).toContain("governed by R1");
+		writeRegister(dir, [buildEntry("R1"), buildEntry("R2")], {});
+		const r = commit("Halve the dose\n\nSupersedes: R1 -> R2\n");
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("still holds R1");
+	});
+
+	it("passes the founder's reversal of a delegated decision, its register entry naming the decision's id", () => {
+		seed([], { "a.js": DOSE(20, "R5-1") });
+		write("a.js", DOSE(10, "R9-1"));
+		writeRegister(dir, [buildEntry("R9-1", { supersedes: ["R5-1"] })], {});
+		expect(commit("Halve the dose\n\nSupersedes: R5-1 -> R9-1\n").status).toBe(
+			0,
+		);
+	});
+
+	it("passes a delegated supersession on a ledger hit, and refuses without one", () => {
+		seed([], { "a.js": DOSE(20, "R5-1") });
+		write("a.js", DOSE(10, "R5-2"));
+		const msg = "Halve the dose\n\nSupersedes: R5-1 -> R5-2\n";
+		const r = commit(msg);
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"neither the delegated-decision ledger nor the staged .claude/rulings/register.jsonl holds a R5-2 naming it",
+		);
+		write(
+			".claude/tmp/markers/delegated-decisions.jsonl",
+			`${JSON.stringify({ id: "R5-2", issue: 5 })}\n`,
+		);
+		expect(commit(msg).status).toBe(0);
+	});
+
+	it("refuses a changed value at a governed JSON pointer and passes a pointer move", () => {
+		seed([buildEntry("R3", { governs: ["cfg.json#/dose"] })], {
+			"cfg.json": '{ "dose": 20, "other": 1 }\n',
+		});
+		write("cfg.json", '{ "dose": 10, "other": 1 }\n');
+		const changed = commit("Halve the dose");
+		expect(changed.status).toBe(1);
+		expect(changed.out).toContain("cfg.json#/dose");
+		expect(changed.out).toContain("governed by R3");
+		write("cfg.json", '{ "limits": { "dose": 20 }, "other": 2 }\n');
+		writeRegister(
+			dir,
+			[buildEntry("R3", { governs: ["cfg.json#/limits/dose"] })],
+			{},
+		);
+		expect(commit("Nest the dose").status).toBe(0);
+	});
+
+	it("passes a governed pointer's entry superseded with its value untouched", () => {
+		seed([buildEntry("R3", { governs: ["cfg.json#/dose"] })], {
+			"cfg.json": '{ "dose": 20 }\n',
+		});
+		writeRegister(
+			dir,
+			[buildEntry("R4", { governs: ["cfg.json#/dose"], supersedes: ["R3"] })],
+			{},
+		);
+		expect(commit("Supersede R3").status).toBe(0);
+	});
+
+	it("reads an anchor mentioned in prose up to its id, never its punctuation", () => {
+		seed([buildEntry("R1")], {});
+		write(
+			"how.md",
+			`Tag it \`${["ruling", "R12-3"].join(":")}\`, then commit.\n`,
+		);
+		expect(commit("Explain the tag").status).toBe(0);
+	});
+
+	it("passes the founder's override and logs it", () => {
+		seedDose();
+		write("a.js", `const A = 1;\n${DOSE(10)}const B = 2;\n`);
+		expect(commit("Halve the dose", { WFC_RULING_EDIT: "R1" }).status).toBe(0);
+		expect(logged()).toEqual([
+			{ check: "anchor", ids: ["R1"], outcome: "override" },
+		]);
+	});
+
+	it("passes a means departure only from an entry binding on its goal", () => {
+		const msg =
+			"Halve the dose\n\nRulings: R1 departed from its means — modified: keeps the daily-dose goal\n";
+		seedDose([buildEntry("R1")]);
+		write("a.js", `const A = 1;\n${DOSE(10)}const B = 2;\n`);
+		const binding = commit(msg);
+		expect(binding.status).toBe(1);
+		expect(binding.out).toContain("governed by R1");
+		writeRegister(
+			dir,
+			[buildEntry("R1", { wordsKind: "accepted-option", pick: "recommended" })],
+			{},
+		);
+		git(["commit", "-q", "-m", "Mark R1 recommended", "--", ".claude"]);
+		expect(commit(msg).status).toBe(0);
+		expect(logged().at(-1)).toEqual({
+			check: "anchor",
+			ids: ["R1"],
+			outcome: "departed",
+		});
+	});
+
+	it("refuses an added malformed anchor and passes a well-formed one", () => {
+		seedDose();
+		write("c.js", `const C = 3; // ${anchor("R0")}\n`);
+		const r = commit("Add c");
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("is not an anchor");
+		write("c.js", `const C = 3; // ${anchor("R9-1")}\n`);
+		expect(commit("Add c").status).toBe(0);
+	});
+});

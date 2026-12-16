@@ -31,7 +31,6 @@ import {
 	emptyRepoTemplate,
 } from "./lib/git-fixture.ts";
 import { readJsonl } from "./lib/jsonl.js";
-import { reviewSuffix } from "./lib/review-suffix.js";
 import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 import { TAKES_VALUES } from "./lib/takes-label.js";
 
@@ -330,11 +329,13 @@ describe("--caused-by against the real repo (#5781)", () => {
 	});
 });
 
-describe("the whole-set read's file, through the host (#7936)", () => {
-	it("writes the compact set under the checkout's .claude/tmp/, suffixed with the session", () => {
+describe("the keyed rulings read, through the host (#8175)", () => {
+	it("prints the in-force entry a declared key names, and files a body that carries no Rulings: line", () => {
 		setUp();
 		committed.instantiate(sb.repo);
-		writeRegister(sb.repo, [buildEntry("R1")], {});
+		writeRegister(sb.repo, [buildEntry("R1", { keys: ["form-video"] })], {
+			"form-video": ["narrated"],
+		});
 		const r = run(
 			[
 				...filing(
@@ -342,19 +343,14 @@ describe("the whole-set read's file, through the host (#7936)", () => {
 					["--standalone", "a new effort"],
 				),
 			],
-			{ cwd: sb.repo, stdin: "## Destination\n\nShip it.\n\nRulings: R1\n" },
+			{
+				cwd: sb.repo,
+				stdin: "## Destination\n\nShip it.\n\nKeys: form-video\n",
+			},
 		);
-		expect(r.status).toBe(2);
-		const file = /are in (\S+)\./.exec(r.stderr)?.[1] ?? "";
-		expect(path.dirname(file)).toBe(
-			path.join(fs.realpathSync(sb.repo), ".claude", "tmp"),
+		expect(r.stderr).toContain(
+			'R1 (binding; keys: form-video) — "statement of R1"',
 		);
-		expect(path.basename(file)).toMatch(
-			new RegExp(`^rulings-set-[0-9a-f]+${reviewSuffix(ME)}\\.txt$`),
-		);
-		expect(fs.readFileSync(file, "utf8")).toContain(
-			'  R1 (binding) — "statement of R1"',
-		);
-		expect(readCreates()).toEqual([]);
+		expect(r.stderr).not.toContain("Rulings: line");
 	});
 });

@@ -76,18 +76,18 @@ const {
 	readNamedGates,
 } = require("./lib/named-gates.mts");
 
-const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<gist>"] [--reason completed|"not planned"] [--rulings-read <digest>]`;
+const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file F|- [--decision "<gist>"] [--reason completed|"not planned"]`;
 
 const REASONS = ["completed", "not planned"];
 
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
 const io = scriptIo("resolve-ticket");
 
-const FLAGS = ["--comment-file", "--decision", "--reason", "--rulings-read"];
+const FLAGS = ["--comment-file", "--decision", "--reason"];
 
 /**
  * @typedef {{n?: number, commentFile?: string, decision?: string,
- *   reason: string, rulingsRead?: string}} Args
+ *   reason: string}} Args
  */
 
 // cli-args-exempt: #5540
@@ -108,7 +108,6 @@ function parseArgs(argv) {
 		if (value === undefined) io.fail(`${arg} takes a value. ${USAGE}`, 2);
 		if (arg === "--comment-file") a.commentFile = value;
 		else if (arg === "--reason") a.reason = value;
-		else if (arg === "--rulings-read") a.rulingsRead = value;
 		else a.decision = value;
 	}
 	return requireArgs(a);
@@ -648,28 +647,6 @@ function reportNamedGates(repo, issue, parent) {
 	}
 }
 
-/**
- * @param {Issue} issue
- * @param {string} comment
- * @param {string | undefined} readDigest
- */
-function checkRulingsReadOrFail(issue, comment, readDigest) {
-	const { closeAdvice, digestOf, loadRegister } = require("./lib/rulings.mts");
-	const advice = closeAdvice(
-		loadRegister(worktreeRoot()),
-		issue.body ?? "",
-		comment,
-	);
-	if (advice === null) return;
-	const digest = digestOf(advice);
-	if (readDigest === digest) return;
-	io.out(advice);
-	io.fail(
-		`read the close text against the rulings above before it posts: it must not contradict, narrow or carve an exception out of a binding one. Then re-run with --rulings-read ${digest}. Nothing written.`,
-		2,
-	);
-}
-
 function main() {
 	const a = parseArgs(process.argv.slice(2));
 	const { n } = a;
@@ -705,8 +682,6 @@ function main() {
 	const decision = a.decision && issueBody.decisionGist(n, a.decision);
 	const parent = readParentOrFail(issue, n);
 	const map = checkMapOrFail(parent, n, decision);
-	if (issue.state !== "closed")
-		checkRulingsReadOrFail(issue, comment, a.rulingsRead);
 
 	if (issue.state === "closed") {
 		io.out(`#${n} is already closed — comment and close skipped.\n`);
