@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs } = require("node:util");
+const { parseFlag } = require("./argv-flag.mts");
 const { caught } = require("./caught.js");
 const { coreRoot, docPath, scriptPath } = require("./script-path.js");
 const { trimmed } = require("./trimmed.js");
@@ -344,15 +345,8 @@ function relaunchFlags(flags) {
  * @returns {{at: number, width: 1 | 2, model: string} | null}
  */
 function parseModelFlag(flags) {
-	const at = flags.findIndex(
-		(f) => f === "--model" || f.startsWith("--model="),
-	);
-	const flag = flags[at];
-	if (flag === undefined) return null;
-	if (flag !== "--model")
-		return { at, width: 1, model: flag.slice("--model=".length) };
-	const model = flags[at + 1];
-	return model === undefined ? null : { at, width: 2, model };
+	const found = parseFlag(flags, "--model");
+	return found && { at: found.at, width: found.width, model: found.value };
 }
 
 const AGENTS_DIR = path.join(coreRoot(), ".claude", "agents");
