@@ -223,7 +223,7 @@ function reconcile({ root, pluginRoot, emit }) {
 		);
 		return { action: "unusable-source", lines };
 	}
-	const addSource = `${source.url}#${tag}`;
+	const addSource = `${source.url}#${tag}`; // ruling:R7738-48
 	const pluginId = `${plugin.name}@${state.pin.marketplace}`;
 
 	if (state.contention)

@@ -50,7 +50,7 @@ function compareLevels(a, b) {
 	return (
 		Number(b.bug) - Number(a.bug) ||
 		Number(b.urgent) - Number(a.urgent) ||
-		Number(b.goal) - Number(a.goal) ||
+		Number(b.goal) - Number(a.goal) || // ruling:R7738-646
 		b.stallDays - a.stallDays ||
 		Number(b.asksQuestions) - Number(a.asksQuestions) ||
 		b.depth + b.closes + b.agePoints - (a.depth + a.closes + a.agePoints) ||
@@ -85,7 +85,7 @@ function mergeFrontiers(repos) {
 	const tagged = repos.flatMap((r) =>
 		r.rows.map((row) => ({
 			row,
-			root: r.root,
+			root: r.root, // ruling:R7738-632
 			launched: r.lastLaunchAt ?? Number.NEGATIVE_INFINITY,
 		})),
 	);
@@ -102,7 +102,7 @@ function mergeFrontiers(repos) {
 			(a, b) =>
 				compareLevels(levels(a.row), levels(b.row)) ||
 				byAge(a.row, b.row) || // ruling:R7738-739
-				a.launched - b.launched ||
+				a.launched - b.launched || // ruling:R7738-633
 				a.row.number - b.row.number ||
 				a.root.localeCompare(b.root),
 		)

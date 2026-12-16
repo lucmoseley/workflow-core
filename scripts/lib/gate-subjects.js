@@ -46,7 +46,7 @@ function readIndexSubjects(root) {
 	if (tests.length > 0)
 		out.push({ subject: "tests", command: "test", found: tests });
 	if (tracked.has(ROADMAP))
-		out.push({ subject: "roadmap", module: "roadmap", found: [ROADMAP] });
+		out.push({ subject: "roadmap", module: "roadmap", found: [ROADMAP] }); // ruling:R7738-927
 	const governance = [
 		...(tracked.has(MANUAL) ? [MANUAL] : []),
 		...(tracked.has(DOC_MAP) &&
@@ -57,14 +57,14 @@ function readIndexSubjects(root) {
 	if (governance.length > 0)
 		out.push({
 			subject: "governance",
-			module: "governance",
+			module: "governance", // ruling:R7738-927
 			found: governance,
 		});
 	const pages = files.filter((f) => f.startsWith(SITE_DIR));
 	if (tracked.has(brandSheet) && pages.length > 0)
 		out.push({
 			subject: "site",
-			module: "site",
+			module: "site", // ruling:R7738-927
 			found: [brandSheet, ...pages],
 		});
 	return out;

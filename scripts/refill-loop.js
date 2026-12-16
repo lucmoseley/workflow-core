@@ -971,7 +971,7 @@ async function run() {
 				log(`tick failed: ${buildErrorText(err)}`);
 				return { done: false, agents: null };
 			}
-		}, watcher);
+		}, watcher); // ruling:R7738-612
 	} finally {
 		watcher.close();
 	}

@@ -425,7 +425,7 @@ runCheck({
 	/** @param {Ctx} ctx */
 	run(ctx) {
 		// #410
-		if (ctx.notify && !ctx.asJson) ladderPath({ say: (line) => ctx.say(line) });
+		if (ctx.notify && !ctx.asJson) ladderPath({ say: (line) => ctx.say(line) }); // ruling:R7738-139
 		const t = now();
 		const dirs = configDirs();
 		const seats = readSeats(t, dirs);

@@ -487,7 +487,7 @@ function readKey(cfg, key, isValid, want) {
  * @returns {number}
  */
 const wholeRunShardCount = ({ commands, fullTestShards }) =>
-	(commands.full_test ?? commands.test) ? (fullTestShards ?? 1) : 1;
+	(commands.full_test ?? commands.test) ? (fullTestShards ?? 1) : 1; // ruling:R7738-703
 
 /**
  * @param {RawConfig} cfg
@@ -683,7 +683,7 @@ function readSubObject(cfg, key, checks) {
 }
 
 /** @type {Record<string, [(v: unknown) => boolean, string]>} */
-const MOD_SWITCHES = { "wfc-liveness": [isBoolean, "a boolean"] };
+const MOD_SWITCHES = { "wfc-liveness": [isBoolean, "a boolean"] }; // ruling:R7738-480
 
 const DEFAULT_FOCUS = "access control and money logic";
 
@@ -751,7 +751,7 @@ function loadStatusChecks({ root, reserved, text, quiet = false }) {
  */
 function readSensitivePaths(cfg) {
 	const declared = readKey(cfg, "sensitivePaths", Array.isArray, "an array");
-	if (!declared) return;
+	if (!declared) return; // ruling:R7738-544
 	/** @type {SensitivePath[]} */
 	const read = [];
 	const names = new Set();
@@ -809,7 +809,7 @@ function readSensitivePath(cfg, entry, at, names) {
 		examples: checkField("examples", isStrings, "an array of strings")
 			? /** @type {string[]} */ (examples)
 			: [],
-		live: checkField("live", isBoolean, "a boolean") && live === true,
+		live: checkField("live", isBoolean, "a boolean") && live === true, // ruling:R7738-562
 	};
 }
 
@@ -906,7 +906,7 @@ function readConfig({
 	const admissionGate = readKey(cfg, "admissionGate", isBoolean, "a boolean");
 	const refillLoop = readKey(cfg, "refillLoop", isBoolean, "a boolean") ?? true;
 	const refillPanel =
-		readKey(cfg, "refillPanel", isBoolean, "a boolean") ?? false;
+		readKey(cfg, "refillPanel", isBoolean, "a boolean") ?? false; // ruling:R7738-745
 
 	/** @type {Partial<Record<PathKey, string>>} */
 	const paths = {};

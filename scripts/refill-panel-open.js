@@ -156,7 +156,7 @@ function main(argv = process.argv.slice(2), ownEnv = process.env, deps = {}) {
 	});
 	if (typeof parsed === "number") return parsed;
 	const viewStart = parsed.flags["--if-enabled"];
-	if (viewStart && !readConfig({ root }).refillPanel) return 0;
+	if (viewStart && !readConfig({ root }).refillPanel) return 0; // ruling:R7738-744 ruling:R7738-745
 	const [given = ""] = parsed.positionals;
 	if (!/^[1-9]\d*$/.test(given)) {
 		err(`refill-panel-open: not a pid: ${given}\n${USAGE}`);
