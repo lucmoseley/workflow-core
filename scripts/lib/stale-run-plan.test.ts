@@ -397,10 +397,7 @@ describe("planStaleRun: the catalogue", () => {
 			},
 		);
 
-	it.each([
-		"unmet: no drag surface on main",
-		"unmet: no step-1 session yet",
-	])(
+	it.each(["unmet: no drag surface on main", "unmet: no step-1 session yet"])(
 		"#6899, #8201: an unmet reading unchanged past a week lists nothing and files nothing, unlike the verdict-less case below: %s",
 		(reading) => {
 			const p = buildUnchangedPlan(reading, [1, 2]);
