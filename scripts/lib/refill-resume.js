@@ -13,6 +13,7 @@ const { buildLostNote } = require("./lost-notifications.mts");
 const { stringsOrNull } = require("./json-shape.mts");
 const { parseModelFlag, relaunchFlags } = require("./model-table.js");
 const { buildUnreadNote, withDesignPlugin } = require("./design-pass.mts");
+const { parseFlag } = require("./argv-flag.mts");
 
 /** @typedef {import("./refill-blocks.js").Resumed} Resumed */
 /** @typedef {import("./refill-blocks.js").Adopted} Adopted */
@@ -462,21 +463,15 @@ function resumeSteps(io) {
 	 * @returns {string[]}
 	 */
 	function withDesignFlags(flags, sessionId) {
-		const at = flags.findIndex(
-			(f) => f === "--settings" || f.startsWith("--settings="),
-		);
-		if (at === -1) return [...flags, "--settings", withDesignPlugin()];
-		const inline = flags[at] !== "--settings";
-		const value = inline
-			? (flags[at] ?? "").slice("--settings=".length)
-			: flags[at + 1];
+		const found = parseFlag(flags, "--settings");
+		if (!found) return [...flags, "--settings", withDesignPlugin()];
 		try {
-			const merged = withDesignPlugin(value);
+			const merged = withDesignPlugin(found.value);
 			return [
-				...flags.slice(0, at),
+				...flags.slice(0, found.at),
 				"--settings",
 				merged,
-				...flags.slice(at + (inline ? 1 : 2)),
+				...flags.slice(found.at + found.width),
 			];
 		} catch (e) {
 			log(

@@ -775,6 +775,31 @@ describe("a design-pass session's resume keeps impeccable on (#8191)", () => {
 		]);
 	});
 
+	it("keeps a saved --settings that is no JSON as it was, logging that impeccable stays off", () => {
+		const { steps, callsTo, lines } = fakeIo({
+			designPass: "on",
+			hasJobRecord: "present",
+			runClaude: ["removed", "ownId"],
+			readJobRecord: "working",
+		});
+		steps.resumeOwnId(LAUNCH, PROMPT, {
+			...IDS,
+			flags: ["--settings=/home/u/s.json", "--model", "opus"],
+		});
+		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
+			"--bg",
+			"--resume",
+			SESSION,
+			"--settings=/home/u/s.json",
+			"--model",
+			"opus",
+			PROMPT,
+		]);
+		expect(lines.join("\n")).toContain(
+			`${SESSION} resumes without impeccable: its saved --settings is no JSON to add it to`,
+		);
+	});
+
 	it("resumes an overflow design-pass session headless with impeccable on", () => {
 		const { steps, callsTo } = fakeIo({
 			designPass: "on",

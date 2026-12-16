@@ -17,14 +17,9 @@ export function withDesignPlugin(settings?: string): string {
 	});
 }
 
-function readLabels(n: number, cwd?: string): string[] {
+function readLabels(n: number, cwd: string): string[] {
 	const view = asObject(
-		JSON.parse(
-			gh(
-				["issue", "view", String(n), "--json", "labels"],
-				cwd === undefined ? {} : { cwd },
-			),
-		),
+		JSON.parse(gh(["issue", "view", String(n), "--json", "labels"], { cwd })),
 	);
 	const labels = Array.isArray(view?.labels) ? view.labels : [];
 	return labels
@@ -32,16 +27,21 @@ function readLabels(n: number, cwd?: string): string[] {
 		.filter((x): x is string => typeof x === "string");
 }
 
+interface UnreadLabels {
+	n: number;
+	why: string;
+}
+
 export interface DesignPass {
 	design: boolean;
-	unread: { n: number; why: string }[];
+	unread: UnreadLabels[];
 }
 
 export function readIssuesDesignPass(
 	issues: number[],
-	cwd?: string,
+	cwd: string,
 ): DesignPass {
-	const unread: { n: number; why: string }[] = [];
+	const unread: UnreadLabels[] = [];
 	for (const n of issues) {
 		try {
 			if (readLabels(n, cwd).includes(DESIGN_PASS_LABEL))
@@ -53,7 +53,7 @@ export function readIssuesDesignPass(
 	return { design: false, unread };
 }
 
-export const buildUnreadNote = ({ n, why }: { n: number; why: string }) =>
+export const buildUnreadNote = ({ n, why }: UnreadLabels) =>
 	`#${n}'s labels could not be read (${why}), so a ${DESIGN_PASS_LABEL} label on it would not start impeccable.`;
 
 const USAGE =
@@ -75,6 +75,7 @@ function main(argv: string[]): number {
 	}
 	const { design, unread } = readIssuesDesignPass(
 		commandIssues(parsed.positionals[0] ?? ""),
+		process.cwd(),
 	);
 	for (const u of unread) writeFd(2, `note: ${buildUnreadNote(u)}\n`);
 	if (design) writeFd(1, `${withDesignPlugin()}\n`);

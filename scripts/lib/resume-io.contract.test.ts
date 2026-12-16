@@ -89,10 +89,11 @@ const buildSeatEnv = (over: NodeJS.ProcessEnv = {}) => ({
 
 const refill = () => path.join(dir, "refill");
 
-const designPassWith = (labels: string) => {
-	vi.stubEnv("WFC_GH", stubGhScript(dir, `#!/bin/sh\necho '${labels}'\n`).gh);
+const designPassWith = (script: string) => {
+	vi.stubEnv("WFC_GH", stubGhScript(dir, script).gh);
 	return io().designPass(root, [7]);
 };
+const echoLabels = (labels: string) => `#!/bin/sh\necho '${labels}'\n`;
 
 function resumeHeadless() {
 	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
@@ -577,15 +578,15 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 		live: () => holdPassMarker("working"),
 	},
 	designPass: {
-		off: () => designPassWith('{"labels":[{"name":"takes:implement"}]}'),
+		off: () =>
+			designPassWith(echoLabels('{"labels":[{"name":"takes:implement"}]}')),
 		on: () =>
 			designPassWith(
-				'{"labels":[{"name":"takes:implement"},{"name":"design-pass"}]}',
+				echoLabels(
+					'{"labels":[{"name":"takes:implement"},{"name":"design-pass"}]}',
+				),
 			),
-		unread: () => {
-			vi.stubEnv("WFC_GH", stubGhScript(dir, GH_FAILING_SCRIPT).gh);
-			return io().designPass(root, [7]);
-		},
+		unread: () => designPassWith(GH_FAILING_SCRIPT),
 	},
 	moveParkedBy: {
 		moved: () =>
