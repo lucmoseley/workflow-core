@@ -104,8 +104,7 @@ export const readLines = (file: string) =>
 
 export const readGhActs = () =>
 	readLines(at("gh-calls")).filter(
-		(l) =>
-			!l.startsWith("issue list --repo o/r --state closed --label parked "),
+		(l) => !l.startsWith("issue list ") && !l.startsWith("issue view "),
 	);
 
 export const stub = (name: string, body: string) =>
