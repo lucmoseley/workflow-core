@@ -101,11 +101,10 @@ tool if a deny ever matters.
     "dataviz": "user-invocable-only",
     "eval-builder": "user-invocable-only",
     "fewer-permission-prompts": "user-invocable-only",
-    "find-skills": "user-invocable-only",
+    "find-skills": "name-only",
     "init": "user-invocable-only",
     "keybindings-help": "user-invocable-only",
     "loop": "user-invocable-only",
-    "plugin-authoring": "user-invocable-only",
     "run": "user-invocable-only",
     "security-review": "user-invocable-only",
     "ship-local": "user-invocable-only",
@@ -448,5 +447,8 @@ The founder only clicks Authorize; a session does the rest.
   30 days, measured over every transcript (#8197). `user-invocable-only` takes it
   out of every session's start listing and keeps its `/name` for the founder.
   An entry comes out when a session needs the model to reach it.
+  `find-skills` stays `name-only`, so a session can still load it by name to
+  look for a skill (#2041); `plugin-authoring` stays listed, as loading it
+  unpacks the types `scripts/typecheck-mods.js` reads.
 - `enabledPlugins` holds no `design-vault`: the repos that do design work enable
   it in their own `.claude/settings.json`, so other repos never load it (#2041).

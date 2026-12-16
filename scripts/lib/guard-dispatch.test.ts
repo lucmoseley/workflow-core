@@ -1144,7 +1144,7 @@ describe("the manifest", () => {
 			["guard-dispatch-gate", "Agent|Task", "closed", "function"],
 			["guard-blind-dispatch", "Agent|Task", "closed", "function"],
 			["guard-browser-profile", "Bash", "closed", "function"],
-			["guard-practice-note", "Read|Glob|Write|Bash", "closed", "function"],
+			["guard-practice-note", "Read|Glob|Write|Edit|Bash", "closed", "function"],
 			["record-chrome-launch", "Bash", "open", "function"],
 		]);
 		expect(loadCores("Stop")).toEqual([]);

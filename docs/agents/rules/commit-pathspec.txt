@@ -13,4 +13,5 @@ chosen lines (docs/agents/partial-commit.md).
 NEVER AMEND A PUSHED COMMIT: make a follow-up commit.
 
 The guard's warns are advisory; they and its denies stand down mid-merge,
-rebase, cherry-pick or revert.
+rebase, cherry-pick or revert, and a commit run from a terminal or a script
+never reaches the hook.

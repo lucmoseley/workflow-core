@@ -149,14 +149,16 @@ describe("the craft list on a session's first docs/practice/ touch", () => {
 		expect(run("Write", write)).toBeNull();
 	});
 
-	it("hands the ranking to a write after a read has taken the names", () => {
+	it.each([
+		["Write", { content: "x" }],
+		["Edit", { old_string: "a", new_string: "b" }],
+	])("hands the ranking to a %s after a read has taken the names", (tool, rest) => {
 		run("Read", { file_path: note("llm-agent-design") });
-		const out = run("Write", {
-			file_path: note("llm-agent-design"),
-			content: "x",
-		});
+		const edit = { file_path: note("llm-agent-design"), ...rest };
+		const out = run(tool, edit);
 		expect(out.additionalContext).toContain(RANKING);
 		expect(out.additionalContext).not.toContain(crafts);
+		expect(run(tool, edit)).toBeNull();
 	});
 
 	it.each([
@@ -234,7 +236,7 @@ describe("silence", () => {
 			"Write",
 			{ file_path: "/r/docs/doc-map.md", content: "docs/practice/x.md" },
 		],
-		["Edit", { file_path: "/r/docs/practice/bash-hooks.md" }],
+		["Edit", { file_path: "/r/docs/practices.md" }],
 	])("%s touching nothing under docs/practice/ says nothing", (tool, input) => {
 		expect(run(tool, input)).toBeNull();
 	});

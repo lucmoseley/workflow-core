@@ -163,7 +163,7 @@ const VERDICTS =
 function buildWatchSentence(file, watch, job) {
 	if (job)
 		return `Background job: hold the turn on \`${watch(file, true)}\`, \`<output_file>\` from the launch result. ${JOB_WAIT} ${VERDICTS}`;
-	return `Watch it with one backgrounded \`${watch(file)}\`, \`<output_file>\` from the launch result, then end the turn; on the agent's completion notification, \`TaskStop\` the watcher. ${VERDICTS}`;
+	return `Watch it with one backgrounded \`${watch(file)}\`, \`<output_file>\` from the launch result, then end the turn; on the agent's completion notification, \`TaskStop\` the watcher first. ${VERDICTS}`;
 }
 
 /**

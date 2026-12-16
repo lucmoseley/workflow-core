@@ -606,7 +606,9 @@ describe("the rules that were already here", () => {
 		expect(ctx).toContain(
 			"FIX FIRST any finding in code the reviewed work wrote",
 		);
-		expect(ctx).toContain("at each site of a pattern it fixed or moved");
+		expect(ctx).toContain(
+			"and its defect at each site of a pattern it fixed or moved",
+		);
 		expect(ctx).toContain(
 			"ticket those. Log what it only exposed unless severe.",
 		);

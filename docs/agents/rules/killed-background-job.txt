@@ -2,9 +2,10 @@ A KILLED BACKGROUND JOB IS NOT A FINISHED ONE: ITS OUTPUT FILE READS THE SAME.
 
 GOING IDLE IS WHAT KILLS IT — SETTLED AT ~95% (mantahostels#2695): an
 idle-triggered reaper on memory pressure kills it unless you interacted within
-30 min, the main loop is busy, or a subagent is live.
+30 min, the main loop is busy, or a subagent is live. A BACKGROUND-JOB SESSION
+IS NOT EXEMPT.
 `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` (set in `.claude/settings.json`)
-turns it off. As idleness rather than load decides, the memory ladder is the
+turns it off; a session launched outside this repo never reads it. As idleness rather than load decides, the memory ladder is the
 wrong place to look.
 
 Wrap anything whose partial output could pass for a verdict in
