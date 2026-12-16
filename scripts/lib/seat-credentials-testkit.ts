@@ -18,7 +18,6 @@ const OAUTH = {
 	},
 };
 
-/** Writes a seat's `.credentials.json` in one of the CLI's shapes, dated `at`. */
 export function writeCredentials(
 	seat: string,
 	shape: keyof typeof OAUTH | "logged-out",

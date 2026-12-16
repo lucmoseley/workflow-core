@@ -26,9 +26,8 @@ const {
 } = require("./lib/seat-credentials.js");
 const { expandPastePaths, scriptPath } = require("./lib/script-path.js");
 
+// #8187
 /**
- * Each seat's logged-out time last reported, so a seat dated before another
- * seat's report is still named (#8187).
  * @param {string} file
  * @returns {Record<string, number>}
  */

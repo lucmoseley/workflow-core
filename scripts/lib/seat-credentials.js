@@ -4,10 +4,7 @@ const { dataOrNull, readJson } = require("./file-read.js");
 const { asObject } = require("./json-shape.mts");
 
 /**
- * When the CLI blanked a seat's login: both tokens emptied with the refresh
- * expiry kept, the shape a rejected token refresh leaves, dated by the file's
- * mtime (#8187). A signed-in, logged-out, missing or unreadable file is null.
- * @param {string} seat the seat's config dir
+ * @param {string} seat
  * @returns {number|null}
  */
 function readBlankedAt(seat) {
