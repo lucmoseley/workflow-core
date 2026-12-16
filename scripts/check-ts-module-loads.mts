@@ -5,7 +5,7 @@ import { readChangedPaths } from "./lib/changed-paths.mts";
 import type { CheckSpec, Ctx, FaultItem, Sides } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import {
-	addedCommonjsRefusal,
+	buildAddedCommonjsRefusal,
 	COMMONJS_PROGRAM,
 } from "./lib/commonjs-program.mts";
 import { coreOwnedPaths } from "./lib/core-owned-files.js";
@@ -56,7 +56,9 @@ function sidePaths(ctx: Ctx) {
 
 const isSwitchRow = (cells: string[]) =>
 	cells.some((c) => /§N1(?![0-9])/.test(c)) &&
-	cells.some((c) => /^(?:off|exception|excepted)$/i.test(c));
+	cells.some((c) =>
+		/^(?:off|switch-off|exception|excepted|except paths)$/i.test(c),
+	);
 
 function readSwitchedOff(ctx: Ctx): string[] {
 	const file = path.join(gitTopLevel(process.cwd()), LOCAL_REL);
@@ -71,15 +73,17 @@ function readSwitchedOff(ctx: Ctx): string[] {
 	const globs: string[] = [];
 	let pathColumn = -1;
 	let inTable = false;
+	let inChanges = false;
 	for (const line of read.data.split("\n")) {
-		if (!line.trim().startsWith("|")) {
+		if (/^##\s/.test(line)) inChanges = /^##\s+Changes\b/.test(line);
+		if (!inChanges || !line.trim().startsWith("|")) {
 			inTable = false;
 			continue;
 		}
 		const cells = tableRowCells(line);
 		if (!inTable) {
 			inTable = true;
-			pathColumn = cells.findIndex((c) => /^paths?$/i.test(c));
+			pathColumn = cells.findIndex((c) => /^(?:paths?|scope)$/i.test(c));
 			continue;
 		}
 		const paths = cells[pathColumn];
@@ -102,7 +106,7 @@ function judgeAdded(ctx: Ctx) {
 		(rel) => !off.some((glob) => globMatches(glob, rel)),
 	);
 	for (const rel of refused) {
-		const message = addedCommonjsRefusal(rel);
+		const message = buildAddedCommonjsRefusal(rel);
 		ctx.say(message);
 		ctx.fail(ADDED_TAG, message, { file: rel });
 	}
