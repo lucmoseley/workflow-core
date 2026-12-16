@@ -48,7 +48,7 @@ describe("reading git rather than the working tree", () => {
 				);
 				expect(r.out).not.toMatch(/GUARD-CHANGED/);
 				expect(r.out).toContain(
-					"so its anchor commit moves to the output you measured",
+					"so the anchor commit moves to the output measured",
 				);
 			});
 
