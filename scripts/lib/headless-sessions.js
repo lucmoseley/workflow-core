@@ -27,7 +27,7 @@ const {
 } = require("./headless-runs.js");
 const { forgetRoots } = require("./inherited-roots.js");
 const { launchAuthRefusal } = require("./launch-auth.js");
-const { withDesignPlugin } = require("./design-pass.js");
+const { withDesignPlugin } = require("./design-pass.mts");
 const { buildOverflowLaunch, OVERFLOW_KEY_VAR } = require("./overflow-key.js");
 const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
 const { scriptPath } = require("./script-path.js");

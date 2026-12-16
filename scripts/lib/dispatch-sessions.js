@@ -989,7 +989,7 @@ class Dispatch {
 	 * @param {Budget | null} budget
 	 */
 	async launchCommand(model, prompt, budget) {
-		const design = await this.designSettings(prompt);
+		const design = await this.readDesignSettings(prompt);
 		if (budget)
 			return {
 				launcher: "the headless launcher",
@@ -1021,12 +1021,9 @@ class Dispatch {
 		};
 	}
 
-	/**
-	 * #8183
-	 * @param {string} prompt
-	 */
-	async designSettings(prompt) {
-		const r = await this.captured("lib/design-pass.js", [
+	/** @param {string} prompt */
+	async readDesignSettings(prompt) {
+		const r = await this.captured("lib/design-pass.mts", [
 			"settings",
 			"--",
 			prompt,
