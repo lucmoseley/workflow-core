@@ -54,7 +54,7 @@ describe("a test file that raw-inits and raw-commits one repo (mantahostels#2310
 		expect(r.out).toContain("scripts/fixture-x.test.ts");
 		expect(r.out).toContain("no identity");
 		expect(r.out).toContain("git-identity-exempt:");
-		expect(r.out).toContain('git(<repo>, "config", "user.email"');
+		expect(r.out).toContain("setIdentity(<repo>)");
 	});
 
 	it("still fails on user.email alone — git also needs user.name (mantahostels#2355's spec review, F1)", () => {
@@ -176,7 +176,7 @@ describe("two repos in one file, keyed by their own variable", () => {
 const expectBare = (...repos: string[]) => {
 	const r = run();
 	expect(r.status).toBe(1);
-	expect(r.out).toContain('git(<repo>, "config", "user.email"');
+	expect(r.out).toContain("setIdentity(<repo>)");
 	expect(run("--json").json().findings[0].repos).toEqual(repos);
 };
 
@@ -296,6 +296,160 @@ describe("an init that names its path as its last argument", () => {
 				'execFileSync("git", ["commit", "-qm", msg], { cwd: other });\n',
 		);
 		expect(run().status).toBe(0);
+	});
+});
+
+describe("a repo made by git clone (#8125)", () => {
+	it("fails a clone committed in with no identity, keyed on the clone's target", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			'git(root, "clone", "-q", bare, clone);\n' +
+				'git(clone, "commit", "-qm", "x");\n',
+		);
+		expectBare("clone");
+	});
+
+	it("passes a clone given identity by -c after the clone verb", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			'git(root, "clone", "-c", "user.email=t@t", "-c", "user.name=t", "-q", bare, clone);\n' +
+				'git(clone, "commit", "-qm", "x");\n',
+		);
+		expect(run().status).toBe(0);
+	});
+
+	it("fails a clone whose -c identity sits before the verb, which sets it for the clone command alone", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			'git(root, "-c", "user.email=t@t", "-c", "user.name=t", "clone", "-q", bare, clone);\n' +
+				'git(clone, "commit", "-qm", "x");\n',
+		);
+		expectBare("clone");
+	});
+
+	it("passes a clone given identity by a later config pair", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			'git(root, "clone", "-q", bare, clone);\n' +
+				'git(clone, "config", "user.email", "t@t");\n' +
+				'git(clone, "config", "user.name", "t");\n' +
+				'git(clone, "commit", "-qm", "x");\n',
+		);
+		expect(run().status).toBe(0);
+	});
+
+	it("keys an execFileSync clone on its last argument, not its cwd", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			'execFileSync("git", ["clone", "-q", origin, work], { cwd: base });\n' +
+				'execFileSync("git", ["-C", work, "commit", "-qm", "x"]);\n' +
+				'execFileSync("git", ["-C", base, "commit", "-qm", "y"]);\n',
+		);
+		expectBare("work");
+	});
+
+	it("fails a clone through a wrapper that takes its arguments as an array", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			'git(dir, ["clone", "-q", bare, clone]);\n' +
+				'git(clone, ["commit", "-qm", "x"]);\n',
+		);
+		expectBare("clone");
+	});
+});
+
+describe("identity given by the setIdentity helper (#8125)", () => {
+	it("passes a repo handed to setIdentity", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			'git(d, "init", "-q");\nsetIdentity(d);\ngit(d, "commit", "-qm", "x");\n',
+		);
+		expect(run().status).toBe(0);
+	});
+
+	it("still fails a repo when setIdentity is handed another one", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			'git(d, "init", "-q");\nsetIdentity(other);\ngit(d, "commit", "-qm", "x");\n',
+		);
+		expectBare("d");
+	});
+});
+
+describe("identity carried by the wrapper that commits", () => {
+	it("passes a wrapper whose git call carries both -c identity keys", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"const gitIn = (cwd: string, args: string[]) =>\n" +
+				'\texecFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd });\n' +
+				'gitIn(dir, ["init", "-q"]);\ngitIn(dir, ["commit", "-qm", "x"]);\n',
+		);
+		expect(run().status).toBe(0);
+	});
+
+	it("passes a block-bodied wrapper reached through another, whose env sets the author and committer", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"const gitEnv = {\n\tGIT_AUTHOR_NAME: 't',\n\tGIT_AUTHOR_EMAIL: 't@t',\n" +
+				"\tGIT_COMMITTER_NAME: 't',\n\tGIT_COMMITTER_EMAIL: 't@t',\n};\n" +
+				"function gitIn(cwd: string, args: string[]) {\n" +
+				"\tconst out = execFileSync('git', args, { cwd, env: gitEnv });\n" +
+				"\treturn out;\n}\n" +
+				"const git = (args: string[]) => gitIn(repo, args);\n" +
+				'gitIn(repo, ["init", "-q"]);\ngit(["commit", "-qm", "x"]);\n',
+		);
+		expect(run().status).toBe(0);
+	});
+
+	it("still fails a wrapper whose env sets the author alone, as the committer is then unknown", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"const gitIn = (cwd: string, args: string[]) =>\n" +
+				"\texecFileSync('git', args, { cwd, env: { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t' } });\n" +
+				'gitIn(dir, ["init", "-q"]);\ngitIn(dir, ["commit", "-qm", "x"]);\n',
+		);
+		expectBare("dir");
+	});
+
+	it("still fails where one of two same-named wrappers carries no identity", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"const gitIn = (cwd: string, args: string[]) =>\n" +
+				'\texecFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd });\n' +
+				"{\n\tconst gitIn = (cwd: string, args: string[]) => execFileSync('git', args, { cwd });\n}\n" +
+				'gitIn(dir, ["init", "-q"]);\ngitIn(dir, ["commit", "-qm", "x"]);\n',
+		);
+		expectBare("dir");
+	});
+
+	it("does not let a function declaration's body run on into the identity-carrying definition after it", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"function git(cwd: string, ...a: string[]) {\n\treturn execFileSync('git', a, { cwd });\n}\n" +
+				"const seed = (d: string) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit'], { cwd: d });\n" +
+				'git(work, "init", "-q");\ngit(work, "commit", "-qm", "x");\n',
+		);
+		expectBare("work");
+	});
+
+	it("does not read a commit message as a call to an identity-carrying definition of that name", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"const seed = (d: string) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'status'], { cwd: d });\n" +
+				'git(work, "init", "-q");\ngit(work, "commit", "-qm", "seed");\n',
+		);
+		expectBare("work");
+	});
+
+	it("does not credit a clone with the identity of the repo it was cloned from", () => {
+		track(
+			"scripts/fixture-x.test.ts",
+			"const seeded = (d: string) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'status'], { cwd: d });\n" +
+				"const origin = seeded(tmp);\n" +
+				'const work = path.join(tmp, "work", path.basename(origin));\n' +
+				'git(tmp, "clone", "-q", origin, work);\ngit(work, "commit", "-qm", "x");\n',
+		);
+		expectBare("work");
 	});
 });
 

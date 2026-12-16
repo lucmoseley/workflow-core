@@ -158,8 +158,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/check-guard-test-isolation.js
 
-      # A regression of mantahostels#2310's shape: a scripts/ test that raw-inits and
-      # raw-commits a git repo with no identity, green on every developer
+      # A regression of mantahostels#2310's shape: a scripts/ test that raw-inits or
+      # clones a git repo and commits in it with no identity, green on every developer
       # machine's global identity and red on this runner, which carries none
       # (mantahostels#2355). Local backstop: `npm run check:git-fixture-identity`.
       - name: Check every raw git fixture commits with its own identity
