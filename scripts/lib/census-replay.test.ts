@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	entryProgramsOf,
 	isRefusal,
-	outcomeOf,
 	outcomeText,
 	PayloadFault,
 	payloadsOf,
@@ -44,61 +43,82 @@ const named = (moved: Record<string, { name: string }[]>) =>
 		Object.entries(moved).map(([rel, at]) => [rel, at.map((m) => m.name)]),
 	);
 
-const replay = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
-	named(
-		replaySettled(
-			dir,
-			{ sha: shaOf("HEAD"), rev: "HEAD" },
-			{
-				"scripts/guard.js": {
-					anchor,
-					payloads: payloadsOf("scripts/guard.js", payloads),
-				},
+const settle = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
+	replaySettled(
+		dir,
+		{ sha: shaOf("HEAD"), rev: "HEAD" },
+		{
+			"scripts/guard.js": {
+				anchor,
+				payloads: payloadsOf("scripts/guard.js", payloads),
 			},
-			{ ceiling: NO_CEILING },
-		).moved,
-	);
+		},
+		{ ceiling: NO_CEILING },
+	).moved;
 
-describe("outcomeOf (#8179)", () => {
+const replay = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
+	named(settle(payloads, anchor));
+
+const PRINTS_OUT = `const o = JSON.parse(require("node:fs").readFileSync("scripts/out.json", "utf8"));
+process.stdout.write(o.out);
+process.exitCode = o.exit;`;
+
+const outcomesOf = (
+	was: { exit: number; out: string },
+	now: { exit: number; out: string },
+) => {
+	commit("scripts/out.json", JSON.stringify(was));
+	commit("scripts/out.json", JSON.stringify(now));
+	const [moved] =
+		settle([buildEchoing("out", PRINTS_OUT)])["scripts/guard.js"] ?? [];
+	if (!moved) throw new Error("the payload's output did not move");
+	return moved;
+};
+
+describe("a moved payload's outcome (#8179)", () => {
 	it("reads the exit, whether stdout is empty, the control fields and which told-fields are present", () => {
 		expect(
-			outcomeOf(
-				'exit 0\0{"decision":"block","reason":"no","hookSpecificOutput":{"additionalContext":"x"}}',
+			outcomesOf(
+				{ exit: 2, out: "refused" },
+				{
+					exit: 0,
+					out: '{"decision":"block","reason":"no","hookSpecificOutput":{"additionalContext":"x"}}',
+				},
 			),
 		).toEqual({
-			exit: "0",
-			stdout: true,
-			controls: { decision: '"block"' },
-			told: ["reason", "additionalContext"],
-		});
-	});
-
-	it("reads plain text as non-empty stdout with no fields", () => {
-		expect(outcomeOf("exit 2\0refused")).toEqual({
-			exit: "2",
-			stdout: true,
-			controls: {},
-			told: [],
+			name: "out",
+			was: { exit: "2", stdout: true, controls: {}, told: [] },
+			now: {
+				exit: "0",
+				stdout: true,
+				controls: { decision: '"block"' },
+				told: ["reason", "additionalContext"],
+			},
 		});
 	});
 
 	it("reads a non-zero exit, a block and a deny as refusals, and nothing else", () => {
-		expect(isRefusal(outcomeOf("exit 2\0"))).toBe(true);
-		expect(isRefusal(outcomeOf('exit 0\0{"decision":"block"}'))).toBe(true);
-		expect(
-			isRefusal(
-				outcomeOf(
-					'exit 0\0{"hookSpecificOutput":{"permissionDecision":"deny"}}',
-				),
-			),
-		).toBe(true);
-		expect(isRefusal(outcomeOf('exit 0\0{"reason":"x"}'))).toBe(false);
+		const { was, now } = outcomesOf(
+			{ exit: 2, out: "" },
+			{ exit: 0, out: '{"decision":"block"}' },
+		);
+		expect([isRefusal(was), isRefusal(now)]).toEqual([true, true]);
+		const denied = outcomesOf(
+			{ exit: 0, out: '{"hookSpecificOutput":{"permissionDecision":"deny"}}' },
+			{ exit: 0, out: '{"reason":"x"}' },
+		);
+		expect([isRefusal(denied.was), isRefusal(denied.now)]).toEqual([
+			true,
+			false,
+		]);
 	});
 
 	it("gives one text to two outputs differing only in wording", () => {
-		expect(outcomeText(outcomeOf('exit 0\0{"reason":"a"}'))).toBe(
-			outcomeText(outcomeOf('exit 0\0{"reason":"b"}')),
+		const { was, now } = outcomesOf(
+			{ exit: 0, out: '{"reason":"a"}' },
+			{ exit: 0, out: '{"reason":"b"}' },
 		);
+		expect(outcomeText(was)).toBe(outcomeText(now));
 	});
 });
 

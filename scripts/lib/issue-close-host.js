@@ -16,7 +16,8 @@ const buildHostPorts = ({ root }) => ({
 	census: (n, since, timeoutMs, tree) =>
 		readUnderCeiling("the census reader", budgetMs(timeoutMs), (ceiling) => {
 			const { readCensusRefusal } = require("./census-close.js");
-			return readCensusRefusal(tree, n, { since, ceiling });
+			const read = readCensusRefusal(tree, n, { since, ceiling });
+			return { refusal: read.refusal, onPass: read.logShadow };
 		}),
 	landing: (n, comment, timeoutMs, tree) =>
 		readUnderCeiling("the landing reader", budgetMs(timeoutMs), (ceiling) => {
@@ -25,20 +26,23 @@ const buildHostPorts = ({ root }) => ({
 				unlandedRefusal,
 			} = require("./unlanded-commits.js");
 			const unlanded = readUnlandedCommits(tree, n, comment, { ceiling });
-			return unlanded.commits.length > 0 ? unlandedRefusal(n, unlanded) : "";
+			return {
+				refusal:
+					unlanded.commits.length > 0 ? unlandedRefusal(n, unlanded) : "",
+			};
 		}),
 });
 
 /**
  * @param {string} label
  * @param {number} ms
- * @param {(ceiling: import("./git-ceiling.js").GitCeiling) => string} refuse
+ * @param {(ceiling: import("./git-ceiling.js").GitCeiling) => import("./issue-close.js").Refusal} refuse
  * @returns {import("./issue-close.js").RefusalRead}
  */
 function readUnderCeiling(label, ms, refuse) {
 	const { CeilingPassed, buildGitCeiling } = require("./git-ceiling.js");
 	try {
-		return { refusal: refuse(buildGitCeiling({ label, ms })) };
+		return refuse(buildGitCeiling({ label, ms }));
 	} catch (e) {
 		if (e instanceof CeilingPassed) return { outOfBudget: true };
 		throw e;

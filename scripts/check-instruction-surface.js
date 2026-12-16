@@ -1387,19 +1387,39 @@ function warnUnchecked(ctx, unchecked, through) {
 }
 
 /**
+ * #8253
+ * @param {string} rel
+ * @param {{ was: string | null, through: string[] }} row
+ * @param {{ at: Snapshot, others: Snapshot[] }} sides
+ */
+const movedOnOtherParent = (rel, { was, through }, { at, others }) =>
+	others.some(
+		(other) =>
+			digestAt(other, rel) !== was ||
+			through.some((file) => at.tree?.get(file) === other.tree?.get(file)),
+	);
+
+/**
  * @param {string} rel
  * @param {GuardAnchor} anchor
  * @param {{ touched: Map<string, string>, throughUnhashed: Map<string, string[]> }} reach
- * @param {{ at: Snapshot, parent: Snapshot }} sides
+ * @param {{ at: Snapshot, parent: Snapshot, others: Snapshot[] }} sides
  */
 function classifyRow(
 	rel,
 	anchor,
 	{ touched, throughUnhashed },
-	{ at, parent },
+	{ at, parent, others },
 ) {
 	const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
 	const was = digestAt(parent, rel);
+	const staleBefore =
+		(was !== null && was !== anchor.digest) ||
+		movedOnOtherParent(
+			rel,
+			{ was, through: throughUnhashed.get(rel) ?? [] },
+			{ at, others },
+		);
 	const { move } = rowLib().classifyTouchedRow(
 		rel,
 		{ was, now, unhashed: throughUnhashed.has(rel) },
@@ -1409,7 +1429,23 @@ function classifyRow(
 		move === "still" || move === "unchecked" || now === null
 			? true
 			: rowLib().ownMovedAt(at, rel, anchor);
-	return { rel, anchor, now, was, move, ownMoved };
+	return { rel, anchor, now, was, move, ownMoved, staleBefore };
+}
+
+/**
+ * @param {string} root
+ * @param {string} rev
+ * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
+ * @returns {Snapshot[]}
+ */
+function readOtherParents(root, rev, ceiling) {
+	/** @type {Snapshot[]} */
+	const others = [];
+	for (let n = 2; ; n++) {
+		const other = readSnapshot(root, `${rev}^${n}`, { ceiling, disk: false });
+		if (other.commit === null) return others;
+		others.push(other);
+	}
 }
 
 /** @typedef {ReturnType<typeof classifyRow>} ClassifiedRow */
@@ -1452,10 +1488,10 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 		if (reachedRows.length > 0) {
 			const at = readSnapshot(root, rev, { ceiling });
 			const parent = readSnapshot(root, `${rev}^`, { ceiling, disk: false });
-			prefetchReach([
-				[at, [...reached]],
-				[parent, [...reached]],
-			]);
+			const others = readOtherParents(root, rev, ceiling);
+			prefetchReach(
+				[at, parent, ...others].map((snap) => [snap, [...reached]]),
+			);
 			sha = at.commit;
 			for (const [rel, anchor] of reachedRows)
 				rows.push(
@@ -1463,7 +1499,7 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 						rel,
 						anchor,
 						{ touched, throughUnhashed },
-						{ at, parent },
+						{ at, parent, others },
 					),
 				);
 		}
@@ -1551,17 +1587,21 @@ function settleTouched({ rows }, { verdicts, passed }) {
 		...movedOf(digestMoved, (v) => v.why === "reworded"),
 		...movedOf(quiet, (v) => v.why === "reworded"),
 	};
+	const expired = digestMoved.filter(
+		(r) => !replayed.includes(r.rel) && !(r.rel in reworded),
+	);
+	/** @param {ClassifiedRow} r */
+	const owedHere = (r) => r.now === null || !r.staleBefore;
+	const quietOwed = movedOf(quiet, owed);
 	return {
-		guards: byRel(
-			digestMoved.filter(
-				(r) => !replayed.includes(r.rel) && !(r.rel in reworded),
-			),
-			(r) => r.anchor,
-		),
+		guards: byRel(expired.filter(owedHere), (r) => r.anchor),
 		digests: byRel(digestMoved, (r) => r.now),
-		before: byRel(rows, (r) => r.was),
-		moved: movedOf(quiet, owed),
+		moved: movedOf(quiet.filter(owedHere), owed),
 		recheckMoved: movedOf(digestMoved, owed),
+		staleBefore: [
+			...expired.filter((r) => !owedHere(r)),
+			...quiet.filter((r) => !owedHere(r) && r.rel in quietOwed),
+		].map((r) => r.rel),
 		reworded,
 		replayed,
 		unreplayed: quiet.filter((r) => why(r) === "unreplayed").map((r) => r.rel),
@@ -1629,6 +1669,25 @@ function runTouched(ctx, root, file, baseline) {
 }
 
 /**
+ * #8253
+ * @param {import("./lib/check").Ctx} ctx
+ * @param {Record<string, GuardAnchor>} anchored
+ * @param {Pick<Touched, "staleBefore" | "through">} rows
+ */
+function sayStaleBefore(ctx, anchored, { staleBefore, through }) {
+	if (staleBefore.length === 0) return;
+	ctx.say(
+		"This commit reached the census rows below, but each was already stale before this commit, or moved on a parent it merged, so it owes them nothing; the plain check labels each reworded or owed (#8179):",
+	);
+	for (const rel of staleBefore) {
+		const via = through.get(rel);
+		ctx.say(
+			`  ${rel}${via ? ` (through ${via.join(", ")})` : ""} (anchored ${anchored[rel]?.digest}).`,
+		);
+	}
+}
+
+/**
  * @param {import("./lib/check").Ctx} ctx
  * @param {{ rev: string, anchors: string }} at
  * @param {Pick<Baseline, "guards" | "reachReads" | "measuredAt">} baseline
@@ -1671,6 +1730,7 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 		for (const line of lines.splice(0)) ctx.say(line);
 		sayReanchors(ctx, { rev, anchors }, baseline, rows);
 	}
+	sayStaleBefore(ctx, baseline.guards, rows);
 	sayReplayed(ctx, rev, baseline.guards, { replayed, digests });
 	sayReworded(ctx, rev, baseline.guards, {
 		reworded,
@@ -1696,17 +1756,24 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 			"REACH-READS-UNCHECKED",
 		);
 	for (const line of lines) ctx.say(line);
-	if (ctx.findings.length === 0)
-		return {
-			okLine:
-				replayed.length + Object.keys(reworded).length > 0
-					? `${rev} left no census row owing a re-measure: ${replayed.length} replay unchanged and ${Object.keys(reworded).length} reworded, for the lander to re-anchor.`
-					: `${rev} left every guard the census measured as anchored.`,
-		};
+	if (ctx.findings.length === 0) return { okLine: touchedOkLine(rev, rows) };
 	return touchedTally(
 		expired,
 		unchecked.length + unreplayed.length + unclassified.length,
 	);
+}
+
+/**
+ * @param {string} rev
+ * @param {Pick<Touched, "replayed" | "reworded" | "staleBefore">} rows
+ */
+function touchedOkLine(rev, { replayed, reworded, staleBefore }) {
+	const settled = replayed.length + Object.keys(reworded).length;
+	if (settled > 0)
+		return `${rev} left no census row owing a re-measure: ${replayed.length} replay unchanged and ${Object.keys(reworded).length} reworded, for the lander to re-anchor.`;
+	if (staleBefore.length > 0)
+		return `${rev} owes no census row a re-measure: the ${staleBefore.length} it reached were stale before it.`;
+	return `${rev} left every guard the census measured as anchored.`;
 }
 
 /**
@@ -1813,7 +1880,7 @@ function sayReanchors(
 	ctx,
 	{ rev, anchors },
 	baseline,
-	{ guards, digests, before, through, moved, recheckMoved },
+	{ guards, digests, through, moved, recheckMoved },
 ) {
 	for (const rel of Object.keys(guards)) {
 		const reanchor = rowLib().rebaselineCommand([rel]);
@@ -1823,17 +1890,13 @@ function sayReanchors(
 			);
 			continue;
 		}
-		const since =
-			before[rel] === guards[rel]?.digest
-				? "one aimed at what you changed"
-				: "one aimed at every change since its row was anchored, which was already stale before this commit";
 		const via = through.get(rel);
 		const verdict = recheckMoved[rel];
 		const replayed = verdict
 			? ` Its ${sayMove(verdict, rev, guards[rel])}, so the lander will not re-anchor it.`
 			: "";
 		ctx.say(
-			`  Once your changes to ${rel}${via ? ` (through ${via.join(", ")})` : ""} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and ${since}; rewrite its row in ${anchors} from what it prints; commit your change without ${anchors}, then re-anchor that row alone with  ${reanchor}  and commit ${anchors}.${replayed}`,
+			`  Once your changes to ${rel}${via ? ` (through ${via.join(", ")})` : ""} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and one aimed at what you changed; rewrite its row in ${anchors} from what it prints; commit your change without ${anchors}, then re-anchor that row alone with  ${reanchor}  and commit ${anchors}.${replayed}`,
 		);
 	}
 	for (const rel of Object.keys(moved))

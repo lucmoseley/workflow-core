@@ -356,11 +356,19 @@ function checkNoOpenChildOrFail(repo, n) {
 /**
  * @param {Issue} issue
  * @param {number} n
+ * @returns {() => void} the shadow log's writer, for once the close passes
  */
 function checkCensusOrFail(issue, n) {
-	checkRefusalOrFail("census", n, () =>
-		readCensusRefusal(worktreeRoot(), n, { since: issue.createdAt }),
-	);
+	/** @type {() => void} */
+	let logShadow = () => undefined;
+	checkRefusalOrFail("census", n, () => {
+		const read = readCensusRefusal(worktreeRoot(), n, {
+			since: issue.createdAt,
+		});
+		logShadow = read.logShadow;
+		return read.refusal;
+	});
+	return logShadow;
 }
 
 /**
@@ -656,12 +664,14 @@ function main() {
 		checkNotAClassOrFail(comment, issue);
 	}
 
+	/** @type {() => void} */
+	let logShadow = () => undefined;
 	if (!notPlanned) {
 		checkPracticeKindOrFail(comment, issue);
 		checkValuesGuessesOrFail(comment, issue);
 		checkCompletableOrFail(issue, n);
 		checkConditionsOrFail(comment, issue);
-		checkCensusOrFail(issue, n);
+		logShadow = checkCensusOrFail(issue, n);
 		checkLandedOrFail(comment, n);
 	}
 
@@ -679,6 +689,7 @@ function main() {
 	} else {
 		postCommentOnce(repo, n, withCompactionsLine(comment, issue));
 		closeOrFail(repo, n, a.reason);
+		logShadow();
 		recordOwnAct("close", repo, n);
 		recordFindingsClose(repo, issue, a.reason, comment);
 	}

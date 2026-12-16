@@ -663,26 +663,29 @@ function writeShadowRows(root, n, reworded) {
 }
 
 /**
- * #7998
+ * #7998; logShadow runs once the whole close passes (#8253)
  * @param {string} root
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
- * @returns {string}
+ * @returns {{ refusal: string, logShadow: () => void }}
  */
 function readCensusRefusal(root, n, opts) {
 	try {
 		const expiry = readCensusExpiry(root, n, opts);
 		const refusal = censusRefusal(n, expiry);
-		if (refusal === "") appendShadowRows(root, n, expiry.reworded);
-		return refusal;
+		return {
+			refusal,
+			logShadow: () => {
+				if (refusal === "") appendShadowRows(root, n, expiry.reworded);
+			},
+		};
 	} catch (e) {
 		if (!(e instanceof AnchorsFault || isContentFault(e))) throw e;
-		return `#${n}'s census check cannot run, so whether its commits expired a census row is unknown: ${e.message}\nFix it and commit the fix.`;
+		return {
+			refusal: `#${n}'s census check cannot run, so whether its commits expired a census row is unknown: ${e.message}\nFix it and commit the fix.`,
+			logShadow: () => undefined,
+		};
 	}
 }
 
-module.exports = {
-	censusRefusal,
-	readCensusExpiry,
-	readCensusRefusal,
-};
+module.exports = { readCensusRefusal };

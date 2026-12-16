@@ -313,7 +313,7 @@ function hookFieldsOf(stdout: string): Pick<Outcome, "controls" | "told"> {
 }
 
 // ruling:R8089-1
-export function outcomeOf(output: string): Outcome {
+function outcomeOf(output: string): Outcome {
 	const cut = output.indexOf("\0");
 	const exit = output.slice(0, cut).replace(/^exit /, "");
 	const stdout = output.slice(cut + 1);
