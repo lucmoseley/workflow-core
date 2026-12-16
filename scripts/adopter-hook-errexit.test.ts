@@ -70,7 +70,7 @@ describe("an adopter's pre-push under `set -e` (#745)", () => {
 	});
 });
 
-const DISPATCH_LINE = 'scripts/precommit-dispatch.js "$@" || exit "$?"\n';
+const DISPATCH_LINE = /scripts\/precommit-dispatch\.js "\$@" \|\| exit "\$\?"(?: #.*)?\n/;
 const PROBE_LINE = `${coreCall("node", "scripts/errexit-probe.js")}\n`;
 function buildAdopter(opts: { local?: string; errexit?: boolean }) {
 	const { root, git } = stagedRepo("hook-errexit-", temps, {}, {});
@@ -78,8 +78,8 @@ function buildAdopter(opts: { local?: string; errexit?: boolean }) {
 
 	const plugin = fs.mkdtempSync(`${root}-plugin-`);
 	temps.push(plugin);
-	expect(HOOK).toContain(DISPATCH_LINE);
-	let hook = HOOK.replace(DISPATCH_LINE, DISPATCH_LINE + PROBE_LINE);
+	expect(HOOK).toMatch(DISPATCH_LINE);
+	let hook = HOOK.replace(DISPATCH_LINE, (line) => line + PROBE_LINE);
 	if (opts.errexit === false) {
 		expect(hook).toMatch(/^set -e.*$/m);
 		hook = hook.replace(/^set -e.*$/m, "");
