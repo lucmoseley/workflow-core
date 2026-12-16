@@ -1,13 +1,18 @@
 # Reading a slice, not a file — the output convention
 
-Tool output is **74.2% of a long session's context here** ([docs/research/tool-output-profile.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/tool-output-profile.md)). mantahostels#1553 (cap tool output rather than compact conversation) declined every capping setting the CLI offers and ruled that the only lever left is reducing the output at source.
+Tool output is **74.2% of a long session's context here** ([docs/research/tool-output-profile.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/tool-output-profile.md)).
 
-## Why no setting does this instead
+## The Bash cap: 10,000 characters
 
-- `BASH_MAX_OUTPUT_LENGTH` defaults to 30,000 characters, and **results do reach it**. Past it a result has two fates and nothing found predicts which: saved to a file behind a 2 KB preview (~460 in the 14 days to 9 October 2026), or cut at ~30,000 characters with no notice (~55, on CLI 2.1.282–2.1.294) (#1029). Lowering it to 10,000 would reclaim 8.9% of all tool-result bytes and truncate `git diff`, against the standing rule to show the diff of each change before committing it.
-- Capping the Read tool would reclaim 13.1%, but a capped Read returns a `PARTIAL view` notice rather than an error, so a session reading `docs/doc-map.md` could act on a fragment without knowing it did.
+**Every adopting repo sets `"bashOutputMaxChars": 10000` in `.claude/settings.json`** (#8196). Past it the CLI saves a successful command's output to a file and shows a 2 KB preview with the path, so the session reads the slice it needs back (`Read` with `offset` and `limit`). `bashOutputMaxChars` is the key, not `BASH_MAX_OUTPUT_LENGTH`.
 
-Reopening either needs new evidence, not a re-reading of the same figures.
+A `git diff` past the cap is read back from its file before committing, as the standing rule to show the diff asks.
+
+**A failing command past the cap keeps only its first 10,000 characters, with no notice and no file**; the verdict of a failing `git commit` hook or test run prints last, so it is the part lost. **On a failed command whose output reaches ~10,000 characters, re-run it with `2>&1 | tail -n 60`, or redirect it to a file and read its end.**
+
+**Capping the `Read` tool stays declined**: it would reclaim 13.1%, but a capped `Read` returns a `PARTIAL view` notice rather than an error, so a session reading `docs/doc-map.md` could act on a fragment without knowing it did (mantahostels#1553). Reopening that needs new evidence, not a re-reading of the same figures.
+
+## Cutting at source
 
 <!-- guard-registry:begin -->
 
@@ -24,7 +29,7 @@ Reopening either needs new evidence, not a re-reading of the same figures.
 
 **The `Read` limb's threshold is 10,000 — half the figure above, by construction rather than by a second measurement** (mantahostels#2595). Every term in the model is shared between the two limbs but the remedy's call count: grep-then-sed is two calls, a `Read` carrying `offset` and `limit` one. Both limbs price a turn at its marginal cost; pricing it at its mean instead would move both together, to 13,100 (Bash) and 6,600 (`Read`), and one limb on each price is not defensible. It is overridable per run through `WFC_WIDE_READ_TOOL_BYTES`, and it is the figure to move first if the Read limb warns too often.
 
-The 200-line span and the 5-file match count are unmeasured judgement, and are the first to move if this warns too often. Each is stated beside its constant in `scripts/lib/wide-read.js`, and each is overridable per run through `WFC_WIDE_READ_BYTES`, `WFC_WIDE_READ_LINES` and `WFC_WIDE_READ_MATCHES`. The 30,000-character cut-off sentence is not a judgement but the CLI's default cap, overridable through `WFC_WIDE_READ_CUT_BYTES`.
+The 200-line span and the 5-file match count are unmeasured judgement, and are the first to move if this warns too often. Each is stated beside its constant in `scripts/lib/wide-read.js`, and each is overridable per run through `WFC_WIDE_READ_BYTES`, `WFC_WIDE_READ_LINES` and `WFC_WIDE_READ_MATCHES`. The cut-off sentence's 10,000 is not a judgement but the cap every adopter sets, overridable through `WFC_WIDE_READ_CUT_BYTES`.
 
 ## Reading the read-call count
 
