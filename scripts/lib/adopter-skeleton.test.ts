@@ -1027,7 +1027,7 @@ describe("the label plan", () => {
 });
 
 describe("the tools it probes", () => {
-	it("is the seven no package install supplies", () => {
+	it("is the eight no package install supplies", () => {
 		expect(TOOLS).toEqual([
 			"shellcheck",
 			"actionlint",
@@ -1036,6 +1036,7 @@ describe("the tools it probes", () => {
 			"gitleaks",
 			"gh",
 			"playwright",
+			"pypdf",
 		]);
 	});
 });
