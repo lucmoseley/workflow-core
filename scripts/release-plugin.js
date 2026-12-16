@@ -189,7 +189,7 @@ function readReleaseTarget(root) {
 		);
 	}
 	if (git(root, ["tag", "--list", tag]) !== "") {
-		throw new Error(`tag ${tag} already exists — bump plugin.json's version`);
+		throw new Error(`tag ${tag} already exists — bump plugin.json's version`); // ruling:R7738-63
 	}
 	return { plugin, tag };
 }
@@ -389,7 +389,7 @@ function release(root, { dryRunAdopter } = {}) {
 		});
 		buildTree(src, outDir);
 
-		const adopterLine = dryRunAdopter
+		const adopterLine = dryRunAdopter // ruling:R7738-58
 			? walkAdopter(dryRunAdopter, tmp, outDir, verifyEnv)
 			: "adopter walk: SKIPPED (no --dry-run-adopter given)\n";
 
