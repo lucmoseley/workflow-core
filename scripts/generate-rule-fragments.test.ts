@@ -58,6 +58,14 @@ const sourcesSkipped = () =>
 		),
 	);
 
+let firstOnce: string | undefined;
+const seedFirst = (dir: string, body: string) => {
+	firstOnce ??= sourcesSkipped()[0];
+	if (firstOnce === undefined) throw new Error("the generator names no source");
+	seedFiles(dir, { [firstOnce]: body });
+	return firstOnce;
+};
+
 let committedOnce: Record<string, string> | undefined;
 const committed = (): Record<string, string> => {
 	committedOnce ??= Object.fromEntries(
@@ -140,9 +148,7 @@ describe("an id anchored in two documents", () => {
 describe("a malformed anchor pair refuses rather than rendering half a rule", () => {
 	const checkOver = (body: string) =>
 		scratch((dir) => {
-			const [first] = sourcesSkipped();
-			if (first === undefined) throw new Error("the generator names no source");
-			seedFiles(dir, { [first]: body });
+			seedFirst(dir, body);
 			return runOver(dir, ["--check"]);
 		});
 
@@ -199,12 +205,10 @@ describe("a malformed anchor pair refuses rather than rendering half a rule", ()
 describe("a span inside a region (#4155)", () => {
 	it("renders as its own fragment, and the region's fragment carries its text without the comments", () => {
 		scratch((dir) => {
-			const [first] = sourcesSkipped();
-			if (first === undefined) throw new Error("the generator names no source");
-			seedFiles(dir, {
-				[first]:
-					"<!-- rule:roadmap-gating:begin -->\nGates carry <!-- rule:gate-basis-line:begin -->a basis\nline<!-- rule:gate-basis-line:end --> beneath.\n<!-- rule:roadmap-gating:end -->\n",
-			});
+			const first = seedFirst(
+				dir,
+				"<!-- rule:roadmap-gating:begin -->\nGates carry <!-- rule:gate-basis-line:begin -->a basis\nline<!-- rule:gate-basis-line:end --> beneath.\n<!-- rule:roadmap-gating:end -->\n",
+			);
 			expect(runOver(dir).status).toBe(0);
 			const read = (id: string) =>
 				fs.readFileSync(path.join(dir, STORE, `${id}.txt`), "utf8");
@@ -223,9 +227,7 @@ describe("a span inside a region (#4155)", () => {
 describe("a ruling anchor stays on its source line, out of every fragment (R8213-1)", () => {
 	const renderOver = (body: string, ids: string[]) =>
 		scratch((dir) => {
-			const [first] = sourcesSkipped();
-			if (first === undefined) throw new Error("the generator names no source");
-			seedFiles(dir, { [first]: body });
+			seedFirst(dir, body);
 			expect(runOver(dir).status).toBe(0);
 			return ids.map((id) =>
 				fs.readFileSync(path.join(dir, STORE, `${id}.txt`), "utf8"),
@@ -252,12 +254,10 @@ describe("a ruling anchor stays on its source line, out of every fragment (R8213
 
 	it("--check finds no drift for an anchored source whose fragment holds the stripped text", () => {
 		scratch((dir) => {
-			const [first] = sourcesSkipped();
-			if (first === undefined) throw new Error("the generator names no source");
-			seedFiles(dir, {
-				[first]:
-					"<!-- rule:roadmap-gating:begin -->\nGates carry a basis. <!-- ruling:R7738-1 -->\n<!-- rule:roadmap-gating:end -->\n",
-			});
+			seedFirst(
+				dir,
+				"<!-- rule:roadmap-gating:begin -->\nGates carry a basis. <!-- ruling:R7738-1 -->\n<!-- rule:roadmap-gating:end -->\n",
+			);
 			expect(runOver(dir).status).toBe(0);
 			const r = runOver(dir, ["--check"]);
 			expect(r.stderr).toBe("");
