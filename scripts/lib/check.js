@@ -782,7 +782,9 @@ function runAgainst(spec, ctx) {
 
 	return {
 		okLine: `no gating fault in ${head ?? "the index"} that ${[rev, ...others].join(" or ")} does not already carry.`,
-		noun: refuse.length > 0 ? `fault(s) ${judged} adds` : "inherited fault(s)",
+		noun: ctx.findings.some((f) => f.severity === "FAIL")
+			? `fault(s) ${judged} adds`
+			: "inherited fault(s)",
 		data: {
 			...settled,
 			against: rev,

@@ -5,6 +5,7 @@ import { spawnGitSync } from "./git.js";
 export function readChangedPaths(ctx: Ctx): {
 	paths: string[];
 	renames: Map<string, string>;
+	added: Set<string>;
 } {
 	const rev = baselineOf(ctx.value("--against", "HEAD"));
 	const head = ctx.value("--head", "");
@@ -16,6 +17,7 @@ export function readChangedPaths(ctx: Ctx): {
 	const fields = r.stdout.split("\0").filter(Boolean);
 	const paths: string[] = [];
 	const renames = new Map<string, string>();
+	const added = new Set<string>();
 	for (let i = 0; i < fields.length; ) {
 		const status = fields[i] ?? "";
 		const moved = /^[RC]/.test(status);
@@ -25,6 +27,7 @@ export function readChangedPaths(ctx: Ctx): {
 		if (status.startsWith("D")) continue;
 		paths.push(to);
 		if (status.startsWith("R")) renames.set(to, from);
+		if (status === "A") added.add(to);
 	}
-	return { paths, renames };
+	return { paths, renames, added };
 }

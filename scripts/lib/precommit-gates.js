@@ -1,4 +1,5 @@
 const path = require("node:path");
+const { ADDED_PROGRAM } = require("./added-program.mts");
 const { coreRoot } = require("./script-path.js");
 const {
 	JS_EXT_SOURCE,
@@ -303,7 +304,7 @@ const GATES = [
 		script: "scripts/check-ts-module-loads.mts",
 		lander: "none",
 		args: ["--against", "HEAD"],
-		arm: { pattern: /\.ts$/ },
+		arm: { pattern: /\.ts$/, added: ADDED_PROGRAM },
 		policy: "gate",
 		kind: "checker",
 		staged: "scripts/a.ts",
@@ -311,15 +312,20 @@ const GATES = [
 			"loads it untyped, so tsc checks no call into it",
 			"a hand-written shape or an `as` cast, which can drift from the module",
 			"naming a different path from the `require`",
+			"is a CommonJS file this range adds",
 		],
-		sources: ["scripts/lib/ts-module-loads.mts"],
+		sources: [
+			"scripts/lib/ts-module-loads.mts",
+			"scripts/lib/added-program.mts",
+		],
 		identity: ["severity", "tag", "file", "kind", "module", "text", "nth"],
 		notice: {
 			scope: "whole-repo",
 			cite: "(#6135)",
 			cost:
 				"reports every untyped, hand-shaped, mismatched or extensionless .ts module load in the scheduled " +
-				"sweeps, and refuses only a commit that raises a touched .ts file's count",
+				"sweeps, and refuses only a commit that raises a touched .ts file's count or adds a CommonJS " +
+				"program under scripts/ or a skill's scripts/",
 		},
 		floor: true,
 	},
@@ -425,7 +431,7 @@ const GATES = [
 			cite: "(#5490)",
 			cost: "warns every other session's commit staging code",
 		},
-		floor: false,
+		floor: true,
 	},
 	{
 		id: "registrations",

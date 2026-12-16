@@ -209,6 +209,130 @@ describe("the gate, on a file that already holds loads", () => {
 	});
 });
 
+describe("the gate, on a CommonJS program the range adds", () => {
+	const PROGRAM = "scripts/lib/x.js";
+	const CJS = "module.exports = {};\n";
+	const refusal = (rel: string) =>
+		`${rel} is a CommonJS file this range adds. A new program or library is \`.mts\` (§N1); a test kit, fake or fixture module is \`.ts\`.`;
+	const keys = async () =>
+		JSON.parse((await run("--against", "HEAD", "--json")).out).keys;
+	const switchTable = (row: string) =>
+		[
+			"| Rule | Change | Paths | Reason | Ticket |",
+			"|---|---|---|---|---|",
+			row,
+			"",
+		].join("\n");
+
+	it("refuses an added .js library under scripts/, naming it under its own tag", async () => {
+		seed({});
+		track(PROGRAM, CJS);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(PROGRAM));
+		expect(await keys()).toEqual([`ADDED-COMMONJS\t${refusal(PROGRAM)}`]);
+	});
+
+	it("refuses an added .cjs program under a skill's scripts/", async () => {
+		const rel = ".claude/skills/s/scripts/x.cjs";
+		seed({});
+		track(rel, CJS);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(rel));
+	});
+
+	it("passes an added .js under a fixtures/ directory", async () => {
+		seed({});
+		track("scripts/lib/fixtures/x.js", CJS);
+
+		expect((await gate()).status).toBe(0);
+	});
+
+	it("passes a .js renamed to .mts", async () => {
+		seed({ [PROGRAM]: "const a = 1;\nconst b = 2;\nconst c = 3;\n" });
+		git("mv", PROGRAM, "scripts/lib/x.mts");
+
+		expect((await gate()).status).toBe(0);
+	});
+
+	it("passes a .js moved unchanged", async () => {
+		seed({ [PROGRAM]: CJS });
+		git("mv", PROGRAM, "scripts/lib/y.js");
+
+		expect((await gate()).status).toBe(0);
+	});
+
+	it("passes an added .ts kit", async () => {
+		seed({});
+		track("scripts/lib/wait-for.ts", "export const waitFor = 1;\n");
+
+		expect((await gate()).status).toBe(0);
+	});
+
+	it("passes an edit to an existing .js", async () => {
+		seed({ [PROGRAM]: CJS });
+		track(PROGRAM, `${CJS}module.exports.a = 1;\n`);
+
+		expect((await gate()).status).toBe(0);
+	});
+
+	it("passes a path a local changes-table row switches §N1 off for", async () => {
+		seed({
+			"docs/code-standards.md": switchTable(
+				"| §N1 House (CommonJS) | off | `scripts/lib/*.js` | A stack it cannot fit | #1 |",
+			),
+		});
+		track(PROGRAM, CJS);
+
+		expect((await gate()).status).toBe(0);
+	});
+
+	it("refuses that path where the local changes table has no §N1 row", async () => {
+		seed({
+			"docs/code-standards.md": switchTable(
+				"| §N6 House (`writeFd`) | off | `scripts/lib/*.js` | A stack it cannot fit | #1 |",
+			),
+		});
+		track(PROGRAM, CJS);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(PROGRAM));
+	});
+
+	it("judges every added program with one WARN where the local file is unreadable", async () => {
+		seed({});
+		fs.mkdirSync(path.join(root, "docs", "code-standards.md"), {
+			recursive: true,
+		});
+		track(PROGRAM, CJS);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(PROGRAM));
+		expect(r.out.match(/WARN: read no §N1 switch/g)).toHaveLength(1);
+	});
+
+	it("skips a range that adds no program and changes no .ts, without loading TypeScript", async () => {
+		seed({ "docs/a.md": "a\n" });
+		track("docs/a.md", "b\n");
+
+		const r = await gate();
+
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			"SKIP: this range changes no .ts file and adds no .js, .cjs or .mjs program, so it adds no module load to judge.",
+		);
+	});
+});
+
 describe("--list", () => {
 	it("prints every load grouped by the module loaded, with a total", async () => {
 		track(
