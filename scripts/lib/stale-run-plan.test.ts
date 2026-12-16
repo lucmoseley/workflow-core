@@ -917,6 +917,10 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.filings).toMatchObject([
 			{ kind: "data-route", title: "Gate data not accruing: #1" },
 		]);
+		const body = String(p.filings[0]?.body);
+		expect(body).toContain("longer wait set by #<n> Q<k>");
+		expect(body).toContain("watch:closed");
+		expect(body).not.toContain("Build the route");
 	});
 
 	it("a count reading moving fast enough lists nothing and files nothing", () => {
