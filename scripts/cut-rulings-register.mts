@@ -24,7 +24,6 @@ import {
 	promptDigest,
 	READER_PROMPT,
 	READER_SCHEMA,
-	REMOVAL_TOLERANCE,
 	resolvePairs,
 	SAMPLE_EACH,
 	sample,
@@ -34,11 +33,13 @@ import {
 	type Thread,
 	VERDICT_SCHEMA,
 	type Verdict,
+	validationPasses,
 } from "./lib/rulings-cut-judge.mts";
 import {
 	applyCut,
 	type CutRow,
 	runScriptStage,
+	withPick,
 } from "./lib/rulings-cut-run.mts";
 import { REGISTER_REL } from "./lib/rulings-paths.mts";
 import { parseJudgeReply } from "./lib/rulings-reread.mts";
@@ -231,12 +232,7 @@ function keptRows(
 				r.wordsKind !== "accepted-option" ||
 				verdicts.get(String(r.id))?.keep !== false,
 		)
-		.map((r) => {
-			const v = verdicts.get(String(r.id));
-			return r.wordsKind === "accepted-option" && r.pick === undefined && v
-				? { ...r, pick: v.pick }
-				: r;
-		});
+		.map((r) => withPick(r, verdicts));
 }
 
 function runContradictions(flags: Record<string, string | true>) {
@@ -331,11 +327,7 @@ function runValidate(flags: Record<string, string | true>) {
 	const floor = loadBearingFloor(flags["--load-bearing"], verdicts);
 	for (const id of floor)
 		say(2, `${id} is labelled load-bearing and the judge removed it.`);
-	return a.removals.cameBackKeep.length > REMOVAL_TOLERANCE ||
-		floor.length > 0 ||
-		unjudged.length > 0
-		? 1
-		: 0;
+	return validationPasses(a, floor) ? 0 : 1;
 }
 
 function loadBearingFloor(

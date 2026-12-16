@@ -417,5 +417,13 @@ export function agreement(
 	};
 }
 
-export const REMOVAL_TOLERANCE = 2; // guess, #8173
+const REMOVAL_TOLERANCE = 2; // guess, #8173
+
+export const validationPasses = (
+	a: Agreement,
+	loadBearingRemoved: readonly string[],
+): boolean =>
+	a.removals.cameBackKeep.length <= REMOVAL_TOLERANCE &&
+	loadBearingRemoved.length === 0 &&
+	a.removals.unjudged.length + a.keeps.unjudged.length === 0;
 export const SAMPLE_EACH = 50; // guess, #8173

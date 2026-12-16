@@ -573,7 +573,7 @@ function describeIds({ key, entries }: Advisory): string {
 export const requiredFor = (reg: Register, body: string): Entry[] =>
 	matchEntries(reg, parseArtefact(body).artefact).required;
 
-export interface FilingRead {
+interface FilingRead {
 	refusals: string[];
 	advisories: string[];
 	entries: Entry[];

@@ -110,9 +110,9 @@ export function runScriptStage(at: string): string[] {
 	const text = readOr(registerFile(at));
 	if (text === null) return ["No rulings register here: nothing to cut."];
 	const cut = scriptStage(text);
-	const repairs = repairGoverns(cut.rows, pathPorts(at));
-	writeFileAtomic(registerFile(at), renderRows(cut.rows));
-	const kept = cut.rows.filter((r) => typeof r.id === "string").length;
+	const { rows, repairs } = repairGoverns(cut.rows, pathPorts(at));
+	writeFileAtomic(registerFile(at), renderRows(rows));
+	const kept = rows.filter((r) => typeof r.id === "string").length;
 	return [
 		`Kept ${kept} entr(ies); removed ${cut.removed.size}; ${cut.judge.length} accepted-option entr(ies) await the judge stage.`,
 		...repairs.flatMap((r) => [
@@ -127,6 +127,16 @@ export function runScriptStage(at: string): string[] {
 		]),
 		...rewriteTree(at, trackedFiles(at), cut.removed),
 	];
+}
+
+export function withPick(
+	row: CutRow,
+	verdicts: ReadonlyMap<string, Verdict>,
+): CutRow {
+	const v = verdicts.get(String(row.id));
+	return row.wordsKind === "accepted-option" && row.pick === undefined && v
+		? { ...row, pick: v.pick }
+		: { ...row };
 }
 
 export function applyCut(
@@ -146,10 +156,7 @@ export function applyCut(
 		.filter((r) => typeof r.id !== "string" || !removed.has(r.id))
 		.map((r) => {
 			const id = String(r.id);
-			const out = { ...r };
-			const v = verdicts.get(id);
-			if (out.wordsKind === "accepted-option" && out.pick === undefined && v)
-				out.pick = v.pick;
+			const out = withPick(r, verdicts);
 			const named = supersedes.get(id);
 			if (named) out.supersedes = union(r.supersedes, named);
 			return out;

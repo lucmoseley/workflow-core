@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { loadRegister } from "./rulings.mts";
 import { scriptStage } from "./rulings-cut.mts";
-import { resolvePairs } from "./rulings-cut-judge.mts";
+import {
+	agreement,
+	resolvePairs,
+	validationPasses,
+} from "./rulings-cut-judge.mts";
 import { applyCut, runScriptStage } from "./rulings-cut-run.mts";
 
 const FIXTURE = fs.readFileSync(
@@ -268,5 +272,43 @@ describe("the cut's judge outcome", () => {
 			],
 			founder: [],
 		});
+	});
+});
+
+describe("the cut's validation verdict", () => {
+	const removals = ["R1-1", "R2-1", "R3-1"];
+	const keeps = ["R4-1", "R5-1"];
+
+	it("counts a sampled entry the reader never judged apart, and fails on it", () => {
+		const a = agreement(
+			removals,
+			keeps,
+			new Map([
+				["R1-1", false],
+				["R2-1", false],
+				["R3-1", false],
+				["R4-1", true],
+			]),
+		);
+		expect(a.keeps).toMatchObject({ agreed: 1, unjudged: ["R5-1"] });
+		expect(validationPasses(a, [])).toBe(false);
+	});
+
+	it("fails past two removals coming back as keeps, or on a load-bearing removal", () => {
+		const judged = (keepIds: string[]) =>
+			agreement(
+				removals,
+				keeps,
+				new Map([
+					...removals.map((id): [string, boolean] => [
+						id,
+						keepIds.includes(id),
+					]),
+					...keeps.map((id): [string, boolean] => [id, true]),
+				]),
+			);
+		expect(validationPasses(judged(["R1-1", "R2-1"]), [])).toBe(true);
+		expect(validationPasses(judged(removals), [])).toBe(false);
+		expect(validationPasses(judged([]), ["R1-1"])).toBe(false);
 	});
 });

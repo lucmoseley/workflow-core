@@ -7,7 +7,7 @@ import { ID, ID_FORM, ID_SOURCE, REGISTER_REL } from "./rulings-paths.mts";
 
 export type Side = "head" | "index";
 
-export interface AnchorInputs {
+interface AnchorInputs {
 	diff: string;
 	message: string;
 	head: Register;
@@ -17,7 +17,7 @@ export interface AnchorInputs {
 	readJson: (side: Side, file: string) => unknown;
 }
 
-export interface AnchorVerdict {
+interface AnchorVerdict {
 	refusals: string[];
 	nonPasses: NonPass[];
 	checked: number;
@@ -63,7 +63,7 @@ function addBodyLine(line: string, cur: FileDiff): void {
 	else if (line.startsWith("+")) cur.added.push(line.slice(1));
 }
 
-export function parseStagedDiff(diff: string): FileDiff[] {
+function parseStagedDiff(diff: string): FileDiff[] {
 	const files: FileDiff[] = [];
 	let cur: FileDiff | null = null;
 	let inHunk = false;
@@ -121,7 +121,7 @@ function step(at: unknown, key: string): unknown {
 	return undefined;
 }
 
-export function valueAt(doc: unknown, pointer: string): unknown {
+function valueAt(doc: unknown, pointer: string): unknown {
 	let at: unknown = doc;
 	for (const raw of pointer.split("/").slice(1)) {
 		at = step(at, raw.replace(/~1/g, "/").replace(/~0/g, "~"));

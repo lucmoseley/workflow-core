@@ -336,24 +336,25 @@ function repairOne(
 	return { to: `${live}#${heading}`, unresolved: true };
 }
 
-export function repairGoverns(rows: Row[], ports: PathPorts): Repair[] {
+export function repairGoverns(
+	rows: readonly Row[],
+	ports: PathPorts,
+): { rows: Row[]; repairs: Repair[] } {
 	const repairs: Repair[] = [];
-	for (const row of rows) {
-		if (!Array.isArray(row.governs)) continue;
+	const out = rows.map((row) => {
+		if (!Array.isArray(row.governs)) return row;
 		const from = strings(row.governs);
-		const joined = joinSplitHeadings(from);
-		const to: string[] = [];
 		const unresolved: string[] = [];
-		for (const g of joined) {
+		const to = joinSplitHeadings(from).map((g) => {
 			const r = repairOne(g, ports);
 			if (r.unresolved) unresolved.push(g);
-			to.push(r.to);
-		}
+			return r.to;
+		});
 		const dedup = [...new Set(to)];
-		if (dedup.join("\n") !== from.join("\n") || unresolved.length > 0) {
-			row.governs = dedup;
-			repairs.push({ id: idOf(row), from, to: dedup, unresolved });
-		}
-	}
-	return repairs;
+		if (dedup.join("\n") === from.join("\n") && unresolved.length === 0)
+			return row;
+		repairs.push({ id: idOf(row), from, to: dedup, unresolved });
+		return { ...row, governs: dedup };
+	});
+	return { rows: out, repairs };
 }
