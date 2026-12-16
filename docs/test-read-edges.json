@@ -78192,6 +78192,7 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
+			"scripts/precommit-whole-repo-gates.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander-registry-library-moved.test.ts",
