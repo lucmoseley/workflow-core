@@ -5,7 +5,7 @@ const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, literalGlob } = require("./shell-words.js");
 const { shellQuoteAlways } = require("./sh-quote.mts");
 const { envNumber } = require("./env-number.mts");
-const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.js");
+const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.mts");
 
 /**
  * @typedef {object} WideReadPorts

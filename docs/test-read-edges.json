@@ -21592,7 +21592,7 @@
 			"scripts/report-slow-test-files.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/bash-output-cap.js": [
+		"scripts/lib/bash-output-cap.mts": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts",

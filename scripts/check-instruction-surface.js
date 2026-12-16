@@ -1202,9 +1202,11 @@ function printsDifferently(names, rev, anchor) {
  */
 function uncheckedRemedy(rel, baseline, anchors) {
 	const row = baseline.guards[rel];
-	if (Array.isArray(row?.payloads) && row.payloads.length > 0)
-		return `  Re-measure ${rel}, then re-anchor that row alone with  node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${rel}  so it records an anchor commit this repository holds, and commit ${anchors}.`;
-	return `  Give ${rel} payloads in ${anchors} from ${baseline.measuredAt?.document ?? "the census"} Part 2, so a replay checks its output, and commit ${anchors}.`;
+	const owed =
+		Array.isArray(row?.payloads) && row.payloads.length > 0
+			? "re-anchor"
+			: "payloads";
+	return `  ${rowLib().remedyOf(owed, [rel], { anchors, source: baseline.measuredAt?.document })}`;
 }
 
 /**
@@ -1251,28 +1253,6 @@ function classifyRow(
 /** @typedef {ReturnType<typeof classifyRow>} ClassifiedRow */
 
 /**
- * #7775
- * @param {ClassifiedRow} r
- */
-const asksReplay = (r) =>
-	r.move === "replay" ||
-	(r.move === "moved" && r.now !== null && r.now !== r.anchor.digest);
-
-/** @param {ClassifiedRow[]} rows */
-function planOf(rows) {
-	const asks = rows.filter(asksReplay);
-	/** @type {import("./lib/census-row.mts").Plan} */
-	const none = { verdicts: {}, present: {} };
-	if (asks.length === 0) return none;
-	const plan = rowLib().askReplays(
-		Object.fromEntries(asks.map((r) => [r.rel, r.anchor])),
-	);
-	const fault = rowLib().firstFault(plan);
-	if (fault) throw fault;
-	return plan;
-}
-
-/**
  * @param {string} root
  * @param {string} rev
  * @param {Map<string, string>} touched
@@ -1301,8 +1281,6 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 	const rows = [];
 	/** @type {string | null} */
 	let sha = null;
-	/** @type {import("./lib/census-row.mts").Plan | null} */
-	let plan = null;
 	/** @type {string[] | null} */
 	let readsNow = null;
 	/** @type {InstanceType<typeof CeilingPassed> | null} */
@@ -1326,7 +1304,6 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 						{ at, parent },
 					),
 				);
-			plan = rowLib().dropAbsent(root, planOf(rows), ceiling);
 		}
 		readsNow = liveReads();
 	} catch (e) {
@@ -1336,7 +1313,6 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 	const classified = new Set(rows.map((r) => r.rel));
 	return {
 		rows,
-		plan: plan ?? planOf(rows),
 		through,
 		throughUnhashed,
 		unclassified: reachedRows
@@ -1354,21 +1330,23 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
  * @param {string} rev
  * @param {ReturnType<typeof rowsTouched>} rows
  * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
- * @returns {import("./lib/census-row.mts").Settled}
+ * @returns {import("./lib/census-row.mts").SettledVerdicts}
  */
-function replayRows(root, rev, { plan, sha, passed }, ceiling) {
-	if (Object.keys(plan.present).length === 0)
-		return { verdicts: plan.verdicts, passed };
-	if (passed !== null) return rowLib().unreplayed(plan, passed);
-	if (sha === null) return { verdicts: plan.verdicts, passed: null };
-	return rowLib().settlePlan(root, { sha, rev }, plan, { ceiling });
+function replayRows(root, rev, { rows, sha, passed }, ceiling) {
+	const asked = rows.filter((r) =>
+		rowLib().isReplayAsked(r.move, r.now, r.anchor),
+	);
+	return rowLib().replayVerdicts(
+		root,
+		sha === null ? null : { sha, rev },
+		Object.fromEntries(asked.map((r) => [r.rel, r.anchor])),
+		{ ceiling, passed, refuseFault: true },
+	);
 }
-
-const UNCHECKED_WHY = ["no-anchor", "no-payloads"];
 
 /**
  * @param {ReturnType<typeof rowsTouched>} touched
- * @param {import("./lib/census-row.mts").Settled} settled
+ * @param {import("./lib/census-row.mts").SettledVerdicts} settled
  */
 function settleTouched({ rows }, { verdicts, passed }) {
 	/** @param {ClassifiedRow} r */
@@ -1407,14 +1385,13 @@ function settleTouched({ rows }, { verdicts, passed }) {
 		recheckMoved: printed(digestMoved),
 		replayed,
 		unreplayed: quiet.filter((r) => why(r) === "unreplayed").map((r) => r.rel),
-		unchecked: [
-			...rows.filter(
+		unchecked: rows
+			.filter(
 				(r) =>
 					r.move === "unchecked" ||
-					(r.move === "replay" && UNCHECKED_WHY.includes(why(r) ?? "")),
-			),
-			...quiet.filter((r) => why(r) === "anchor-absent"),
-		].map((r) => r.rel),
+					(r.move === "replay" && rowLib().isUnchecked(why(r))),
+			)
+			.map((r) => r.rel),
 		passed,
 	};
 }
@@ -1632,7 +1609,7 @@ function sayReanchors(
 	{ guards, digests, before, through, moved, recheckMoved },
 ) {
 	for (const rel of Object.keys(guards)) {
-		const reanchor = `node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${rel}`;
+		const reanchor = rowLib().rebaselineCommand([rel]);
 		if (digests[rel] === null) {
 			ctx.say(
 				`  ${rel} is gone: drop its row with  ${reanchor}  and commit ${anchors}. If it moved, measure it at its new path and add a row there.`,
@@ -1653,9 +1630,7 @@ function sayReanchors(
 		);
 	}
 	for (const rel of Object.keys(moved))
-		ctx.say(
-			`  Check that ${rel}'s new output is the one you meant, then rewrite its verdict in ${anchors} from it, re-anchor that row alone with  node ${scriptPath("check-instruction-surface.js")} --rebaseline --only ${rel}  so its anchor commit moves to the output you measured, and commit ${anchors}.`,
-		);
+		ctx.say(`  ${rowLib().remedyOf("verdict", [rel], { anchors })}`);
 }
 
 /**
