@@ -5,11 +5,7 @@ import { NEW } from "./file-issue-gh-fake.ts";
 import { fileIssueKit, filing, ME } from "./file-issue-testkit.ts";
 import { dropTicketFiler } from "./fix-ticket.js";
 import type { Drop } from "./queue-lander.js";
-import {
-	buildDelegated,
-	buildEntry,
-	buildRegister,
-} from "./rulings-testkit.ts";
+import { buildEntry, buildRegister } from "./rulings-testkit.ts";
 
 const kit = fileIssueKit();
 const { setUp, readCreates } = kit;
@@ -22,13 +18,14 @@ const REGISTER = buildRegister(
 			keys: ["form-video"],
 			statement: "Every move's form video explains form aloud.",
 		}),
-		buildEntry("R2", { status: "superseded", supersededBy: "R3" }),
 		buildEntry("R3", {
-			class: "evidence",
+			wordsKind: "accepted-option",
+			pick: "recommended",
 			keys: ["dose"],
 			governs: ["plan/ramp.md"],
+			supersedes: ["R2"],
 		}),
-		buildDelegated("R4", { governs: ["guides/page.html"] }),
+		buildEntry("R4", { governs: ["guides/page.html"] }),
 	],
 	KEYS,
 );
@@ -57,7 +54,7 @@ describe("the keyed rulings read at filing (#8175)", () => {
 			'R1 (binding; keys: form-video) — "Every move\'s form video explains form aloud."',
 		);
 		expect(r.stderr).toContain(
-			"R3 (evidence; keys: dose; governs: plan/ramp.md)",
+			"R3 (binding on its goal; keys: dose; governs: plan/ramp.md)",
 		);
 		expect(r.stderr).not.toContain("R2 (");
 		expect(readCreates()).toHaveLength(1);
@@ -112,10 +109,7 @@ describe("the keyed rulings read at filing (#8175)", () => {
 	});
 
 	it("files anything against an inert register", () => {
-		const inert = buildRegister(
-			[buildEntry("R1", { status: "superseded", supersededBy: "R1" })],
-			KEYS,
-		);
+		const inert = buildRegister([], KEYS);
 		const r = fileWith("No line at all.\n", undefined, [], inert);
 		expect(r.status).toBe(0);
 		expect(r.stderr).not.toContain("Rulings");

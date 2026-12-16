@@ -73,7 +73,7 @@ const SPEC = {
 			ctx.say("  and commit what it wrote with this change.");
 		}
 		return {
-			okLine: "every gate whose subject the tree holds is switched on.",
+			okLine: "every gate whose subject the tree holds is switched on.", // ruling:R7738-488 ruling:R7738-489
 			noun: "gate(s) switched off over a subject the tree holds",
 		};
 	},

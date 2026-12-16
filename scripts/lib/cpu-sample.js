@@ -109,7 +109,7 @@ function delta(before, after, cores = os.cpus()?.length || 0) {
 }
 
 // guess, #830
-const LOAD_PER_CORE_CEILING = 3;
+const LOAD_PER_CORE_CEILING = 3; // ruling:R7738-723
 
 /**
  * @param {number} [cores]

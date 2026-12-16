@@ -171,7 +171,7 @@ const limit = (block, now) => {
 
 /** @type {Record<Cause, {away: Rule, normal: Rule, isFounderWait: boolean}>} */
 const TABLE = {
-	QUESTION: { away: stopAtOnce, normal: waitForAnswer, isFounderWait: true },
+	QUESTION: { away: stopAtOnce, normal: waitForAnswer, isFounderWait: true }, // ruling:R7738-678 ruling:R7738-686
 	PERMISSION: { away: stopAtOnce, normal: waitForAnswer, isFounderWait: true },
 	API_ERROR: {
 		away: apiError(true),

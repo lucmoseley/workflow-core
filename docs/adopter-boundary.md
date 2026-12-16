@@ -2,7 +2,7 @@
 
 Every surface workflow-core has, in four groups: what ships in the plugin, what is written into the adopter's own repo, what reaches an adopter only through this machine, and what never leaves this repo.
 
-No companion plugin is enabled or recommended, here or in any adopter.
+No companion plugin is enabled or recommended, here or in any adopter. <!-- ruling:R7738-827 -->
 
 ## Ships in the plugin
 
@@ -20,7 +20,7 @@ The release tree an adopter installs. Tests, fixtures and TypeScript are left ou
 - `scripts/machine-figures.sh` — prints the machine's architecture, cores, `MemTotal` and `SwapTotal` at each session start, read live, and, on a Windows (WSL) machine, the line naming the desktop helper as the session's computer use.
 - `scripts/desktop-helper.mts` `scripts/desktop-helper.ps1` — the desktop helper the line names, which drives Windows apps through UI Automation, run through `claude-child.js desktop`; silent on any other machine, and shipped with no module flag.
 - `scripts/practice-guard.sh` `docs/practice-crafts.md` — the practice guard, which hands over the craft list on a first touch of `docs/practice/`, refuses an off-list note and refuses once a stop whose practice line does not hold up; and the craft list it reads.
-- `scripts/templates/adopter/session-rules.md` — the session rules' template, carrying the figure-free machine rules and the four working rules: Leading practice with the practice gate, removal means gone, nothing reported or requested to Anthropic, and no paid research or data APIs, worded once in `docs/working-contract.md`.
+- `scripts/templates/adopter/session-rules.md` — the session rules' template, carrying the figure-free machine rules and the four working rules: Leading practice with the practice gate, removal means gone, nothing reported or requested to Anthropic, and no paid research or data APIs, worded once in `docs/working-contract.md`. <!-- ruling:R7738-825 -->
 - `docs/agents` — the rule text guards and skills read at runtime, the tracker rules among them.
 - `docs/effort-guide.md` — which model and effort a job gets.
 - `docs/environment.md` — one machine's limits as a worked example, and which live figure each shipped guard reads.

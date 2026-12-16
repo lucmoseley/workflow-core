@@ -66,7 +66,7 @@ runCheck({
 			ctx.say(`  ${u.file} — ${timesText(u.readings)}`);
 		}
 		ctx.say(
-			`  Cut each by measured cost (#4290), profiled first, under the one rolling ticket "${SLOW_TEST_TITLE}", never a ticket per file. The scheduled sweep stays red while any median is over.`,
+			`  Cut each by measured cost (#4290), profiled first, under the one rolling ticket "${SLOW_TEST_TITLE}", never a ticket per file. The scheduled sweep stays red while any median is over.`, // ruling:R7738-777
 		);
 		return {
 			noun: `file(s) over ${LIMIT}`,

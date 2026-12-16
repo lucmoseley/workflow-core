@@ -89,7 +89,7 @@ function walkAndCommit({ root, pluginRoot, out = noop, claudeBin, configDir }) {
 	}
 	if (before.length > 0) {
 		say(
-			"migration walk: the adopter tree is not clean — deferring to the next session's exit. " +
+			"migration walk: the adopter tree is not clean — deferring to the next session's exit. " + // ruling:R7738-57
 				"The walker's edits can never be mixed into the founder's own uncommitted work.",
 		);
 		return { action: "dirty", lines };

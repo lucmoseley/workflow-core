@@ -3,7 +3,7 @@ const REFS_TAIL = "— waits on you: #N";
 const NOTHING_TAIL = "— nothing waits on you";
 
 const INVENTORY = Object.freeze({
-	placement: "directly above the status line",
+	placement: "directly above the status line", // ruling:R7738-261
 	itemLines: "one `- #N (what to do)` line per item",
 	nothingText: NOTHING,
 	nothingLine: `the single line ${NOTHING}`,

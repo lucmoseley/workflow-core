@@ -11,7 +11,7 @@ const { dataOrThrow, readJson, readText } = require("./file-read.js");
 const { writeFd } = require("./write-fd.js");
 
 // guess, #5376
-const HOLD_MS = 2 * 60 * 60 * 1000;
+const HOLD_MS = 2 * 60 * 60 * 1000; // ruling:R7738-840 ruling:R7738-841
 // guess, #5368
 const GIVE_UP_ATTEMPTS = 3;
 const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;

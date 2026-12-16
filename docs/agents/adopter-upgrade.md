@@ -4,7 +4,7 @@ Reached by rule id, never always-loaded (#231, the ticket that ruled this mechan
 
 ## The four records
 
-- **Pin** — the adopter's declared intent. `.claude/settings.json` → `extraKnownMarketplaces[<marketplace>].source.ref`. A fixed tag, tracked in git. The only thing that selects a version. **A branch name and a SHA are what that field also accepts, and both are declined** (#251): neither names a version, so an adopter carrying one has no pin, no gaps and no report — the same silence a directory-sourced adopter gets. A tag is semver with the `v` optional: `v1.1.8` and `1.1.8` are one tag under two spellings, compared as one.
+- **Pin** — the adopter's declared intent. `.claude/settings.json` → `extraKnownMarketplaces[<marketplace>].source.ref`. A fixed tag, tracked in git. The only thing that selects a version. **A branch name and a SHA are what that field also accepts, and both are declined** (#251): neither names a version, so an adopter carrying one has no pin, no gaps and no report — the same silence a directory-sourced adopter gets. A tag is semver with the `v` optional: `v1.1.8` and `1.1.8` are one tag under two spellings, compared as one. <!-- ruling:R7738-47 ruling:R7738-818 -->
 - **Supply** — the local marketplace clone the CLI installs *from*, at `<config-dir>/plugins/marketplaces/<marketplace>`. One per machine per config dir, one ref at a time, rotated only by `claude plugin marketplace add`.
 - **Install record** — the per-project row in `<config-dir>/plugins/installed_plugins.json`, keyed `<plugin>@<marketplace>`. Its `installPath` is authoritative; its `gitCommitSha` is never consulted, being written at install and not refreshed on update.
 - **Running plugin** — `<installPath>/.claude-plugin/plugin.json`, the bytes that actually load.
@@ -52,16 +52,16 @@ node scripts/lib/resolve-core.js scripts/upgrade.js
 
 The walk runs under four conditions:
 
-- **A clean adopter tree**, required before `upgrade()` is ever called. Dirty: defer with a line saying so, retried at the next session's exit.
-- **One commit**, made by pathspec, containing only the walk's output — every migration note's residue through the last one that verified, plus the per-run hook re-templating `upgrade()` always does. The message body carries this walk's own additions to `stepsOwed` (#248).
-- **Never pushed.** The commit stays local; deploying it, if ever, is a separate, deliberate act.
-- **A refusing pre-commit hook halts the walk and reports.** The walk's output is left uncommitted for a human to clear by hand.
+- **A clean adopter tree**, required before `upgrade()` is ever called. Dirty: defer with a line saying so, retried at the next session's exit. <!-- ruling:R7738-57 -->
+- **One commit**, made by pathspec, containing only the walk's output — every migration note's residue through the last one that verified, plus the per-run hook re-templating `upgrade()` always does. The message body carries this walk's own additions to `stepsOwed` (#248). <!-- ruling:R7738-57 -->
+- **Never pushed.** The commit stays local; deploying it, if ever, is a separate, deliberate act. <!-- ruling:R7738-57 -->
+- **A refusing pre-commit hook halts the walk and reports.** The walk's output is left uncommitted for a human to clear by hand. <!-- ruling:R7738-57 -->
 
 **The half-way stop.** A note's `Verify` can fail after its residue has already been written. `upgrade()`'s `ceiling` parameter (its own JSDoc) lets the wrapper reset the tree to clean and replay the walk capped at the last tag that actually verified — sound because two notes can rewrite the same file, so no general per-note diff can isolate "this note's writes" any other way. The committed `walkedTo` always describes the committed tree, on both the clean and the half-way paths: a re-run is safe on any machine without inspecting anything.
 
 ## The install is the session's, not the founder's
 
-The session finishes the install itself (#5223, #5230). It runs the gap's commands as the reporter prints them, bare, one per
+The session finishes the install itself (#5223, #5230). It runs the gap's commands as the reporter prints them, bare, one per <!-- ruling:R7738-819 -->
 call. These three `permissions.allow` rules in user settings
 (`~/.claude/settings.json`, which the seats `~/.claude2` and `~/.claude3` share
 by symlink) match exactly those spellings, so they run with no prompt:
@@ -96,7 +96,7 @@ node scripts/adopter-consent.js accept  <repo> <tag>
 node scripts/adopter-consent.js decline <repo> <tag>
 ```
 
-A **decline** is permanent for that `<repo>@<tag>` — this reporter checks it
+A **decline** is permanent for that `<repo>@<tag>` — this reporter checks it <!-- ruling:R7738-49 -->
 first and stays silent for exactly that tag; a different tag in the same
 repo, or the same tag in a different adopter, still reports. A **pending
 consent**, written by the accept, is read by the `SessionEnd` materialiser
@@ -116,7 +116,7 @@ A migration note's `## Manual steps` bullet is typed `[act]`, `[choice]` or
 `[notice]` (#246). The walker (`upgrade.js`) never blocks on any of the three
 — `## Verify` is the sole gate — but a real run, once a note's own Verify has
 passed, appends every one of that note's bullets to `.claude/workflow-core.json`'s
-`stepsOwed`: a committed array of `{tag, type, text}`, populated only through
+`stepsOwed`: a committed array of `{tag, type, text}`, populated only through <!-- ruling:R7738-79 -->
 `scripts/lib/steps-owed.js`. The same list is also printed to stdout,
 labelled for the commit message body — paste it verbatim: `stepsOwed` itself
 gets cleared as entries are discharged, so the commit body is the only place

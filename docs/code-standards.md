@@ -1,6 +1,6 @@
 # Code standards — the core's local file
 
-The core's own choices beside the plugin's standards base, `docs/code-standards-base.md`, which holds every rule and its §-id. `/code-review`'s Standards axis reads both. It changes the base only through its changes table, route rows, local rules and primitives rows.
+The core's own choices beside the plugin's standards base, `docs/code-standards-base.md`, which holds every rule and its §-id. `/code-review`'s Standards axis reads both. It changes the base only through its changes table, route rows, local rules and primitives rows. <!-- ruling:R7738-218 ruling:R7738-242 -->
 
 ## Changes to the base
 

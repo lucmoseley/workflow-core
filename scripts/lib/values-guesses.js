@@ -10,7 +10,7 @@ const VALUES_LINES = buildLineRe("Values", "(.*)$", "gm");
 // #5619
 const GUESS = /\b(?:untraced|guess(?:es|ed)?|estimate[sd]?)\b/i;
 
-const TAG = /\bdelegated[ \t]*—[ \t]*\S|\bhouse:[ \t]*[\w./-]*#\d+/i;
+const TAG = /\bdelegated[ \t]*—[ \t]*\S|\bhouse:[ \t]*[\w./-]*#\d+/i; // ruling:R7738-869
 
 const CODE_SPAN = /`[^`\n]*`/g;
 

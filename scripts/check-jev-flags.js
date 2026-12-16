@@ -249,9 +249,9 @@ runCheck({
 		listPending(ctx, pending, counts, verdicts);
 		ctx.say(
 			"\n  A FLAG is a turn that put a choice to you in plain prose. The\n" +
-				"  adoption is reversed (#175) at more than one WRONG flag in ten flagged\n" +
+				"  adoption is reversed (#175) at more than one WRONG flag in ten flagged\n" + // ruling:R7738-958
 				"  turns over the first 20 sessions, or an outage notice in more than\n" +
-				"  one session in ten. A MALFORMED line counts toward neither limb: the\n" +
+				"  one session in ten. A MALFORMED line counts toward neither limb: the\n" + // ruling:R7738-75
 				"  vendor answered in a shape the guard cannot read, which is a fix here\n" +
 				"  rather than grounds for reversal (#226). Nor does a REFUSED line:\n" +
 				"  the gateway turned the key away, so store a working one with\n" +

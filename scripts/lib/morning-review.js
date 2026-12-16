@@ -19,7 +19,7 @@ const HISTORY_LINE = /^Table history read to ([0-9a-f]{40}) in (\S+)\.$/gm;
 // guess, 70 times the 12.3 s search lag measured, #3827
 const CLOSE_SETTLE_MS = 15 * 60 * 1000;
 // guess, #2693
-const STUCK_URGENT_DAYS = 7;
+const STUCK_URGENT_DAYS = 7; // ruling:R7738-696
 // guess, #3315
 const CONCURRENCY_WINDOWS = {
 	day: { ms: DAY_MS, span: "24 h" },
@@ -434,7 +434,7 @@ function renderBookkeepingLines(repos) {
 	if (repos.length === 0) return [];
 	return [
 		"",
-		"<!--",
+		"<!--", // ruling:R7738-755
 		...repos.flatMap(({ repo, primitives: { history } }) =>
 			"why" in history
 				? []
@@ -536,7 +536,7 @@ function renderThroughputLines(reading) {
 	return [
 		"## Throughput",
 		"",
-		"Each served repo's commits on `origin/main` in the window and its breaker at filing; one whose breaker is open or on trial, or opened, reopened or parked a session, is flagged and listed first:",
+		"Each served repo's commits on `origin/main` in the window and its breaker at filing; one whose breaker is open or on trial, or opened, reopened or parked a session, is flagged and listed first:", // ruling:R7738-829
 		"",
 		...(rows.length === 0 && !("why" in reading)
 			? ["No served repo."]
@@ -771,7 +771,7 @@ function renderReview({
 		...(ledgersUnread.length === 0 ? [] : [...ledgersUnread, ""]),
 		"## Primitives",
 		"",
-		"Each repo's count line, then each primitives-table row added, removed or rewritten since the last review's read, with its commit:",
+		"Each repo's count line, then each primitives-table row added, removed or rewritten since the last review's read, with its commit:", // ruling:R7738-675
 		"",
 		...renderPrimitivesLines(repos, numbered.length + 1),
 		...renderClosedLines(readings, since, closedTo),

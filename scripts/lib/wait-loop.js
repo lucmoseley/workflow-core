@@ -390,7 +390,7 @@ function waitDeny(what, ms, ctx) {
 		ruleOrFallback(
 			ctx,
 			"wait-length",
-			"A Bash wait past the limit is banned, and the rule says how to hand the work back instead",
+			"A Bash wait past the limit is banned, and the rule says how to hand the work back instead", // ruling:R7738-417 ruling:R7738-418
 		),
 		ctx,
 	);

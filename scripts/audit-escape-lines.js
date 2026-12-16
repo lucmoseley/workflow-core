@@ -53,7 +53,7 @@ const SIGHTS = {
 			criteria: {
 				true: "the line reports a check, or names a fact, that would change which of the top two options is right",
 				false:
-					"the line reports a check or names a fact that does not separate the top two options, restates the options, gives a generic reason, or reports only a search of past rulings or of what the code or a tool does today, which separates options only where they are otherwise equal (#1457)",
+					"the line reports a check or names a fact that does not separate the top two options, restates the options, gives a generic reason, or reports only a search of past rulings or of what the code or a tool does today, which separates options only where they are otherwise equal (#1457)", // ruling:R7738-491
 			},
 		},
 		message: (item) => item.text,

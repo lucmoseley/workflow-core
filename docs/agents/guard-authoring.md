@@ -408,7 +408,7 @@ stores, read at the host root.
 
 **Every `PreToolUse` guard fails open by default** (mantahostels#103, mantahostels#147): a missing `jq`, an
 unparseable payload or an unreadable lib all ALLOW the action. **That default
-covers a fault the guard catches itself; a deny-capable guard the harness ends
+covers a fault the guard catches itself; a deny-capable guard the harness ends <!-- ruling:R7738-697 -->
 fails closed** (#2670 Q1 (A)), as §The ceiling your guard runs under sets out.
 
 **A limb may fail CLOSED only where the guard's LIMITS header names it and
@@ -437,7 +437,7 @@ spend from the budget, never from the margin; a ceiling hit still refuses the
 call through `"onFailure": "block"`, never allows it.
 State the same arithmetic for any guard adding network or subprocess work.
 
-**A deny-capable `PreToolUse` hook fails closed when the harness ends it**
+**A deny-capable `PreToolUse` hook fails closed when the harness ends it** <!-- ruling:R7738-697 -->
 (#2670 Q1 (A)). Its registration carries `"onFailure": "block"`, which
 `scripts/generate-plugin-hooks.js` writes on exactly the hooks
 `scripts/lib/deny-capable.js` accepts and whose `--check` refuses drift either

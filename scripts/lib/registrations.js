@@ -27,7 +27,7 @@ function emptyRegistry() {
 	return `${JSON.stringify(
 		{
 			_comment: [
-				"This repo's own hooks, guards and checkers, held to the core's registry rule (workflow-core#1456).",
+				"This repo's own hooks, guards and checkers, held to the core's registry rule (workflow-core#1456).", // ruling:R7738-391
 				"`hooks` pins every .claude/settings.json registration: event, id (a substring of its command line,",
 				"arguments included), narrowing (its `if`), matcher (null on an event taking none), covers (tools it",
 				"must fire on) and unbounded (true where it declares no timeout). `registeredElsewhere` keys a",

@@ -46,7 +46,7 @@ const QUOTED_RUN = 3;
 const YOU_RE = /\b(?:you|your)\b/i;
 const VERB_LEAD = String.raw`(?:\b(?:you|please|to|then|and|could|should|can|must|will|would|might)\s+|['’]ll\s+|^)`;
 const ACT_RE = new RegExp(
-	String.raw`\b(?:send|upload|forward|reply to|submit)\b|${VERB_LEAD}e-?mail\b|\be-?mail\s+(?:him|her|them|it|this|that)\b|${VERB_LEAD}sign\b(?!\s*(?:in|up|on|out)\b|-)|\bcheck\b[^.\n]{0,40}\bby eye\b`,
+	String.raw`\b(?:send|upload|forward|reply to|submit)\b|${VERB_LEAD}e-?mail\b|\be-?mail\s+(?:him|her|them|it|this|that)\b|${VERB_LEAD}sign\b(?!\s*(?:in|up|on|out)\b|-)|\bcheck\b[^.\n]{0,40}\bby eye\b`, // ruling:R7738-259
 	"gi",
 );
 const SESSION_SENDS_RE =
@@ -157,7 +157,7 @@ function addResponseText(turns, record) {
 
 const LEAD =
 	"THIS ENDING'S FOUNDER INVENTORY IS REFUSED (`rule:founder-deliverable`, below): everything that waits on the founder is listed, and an open issue carries each item.";
-const PLACEMENT = `It sits ${INVENTORY.placement}: the plain line \`waits on you:\` and its items, or ${INVENTORY.nothingLine}. In a background job the status line itself ends ${INVENTORY.statusTail}.`;
+const PLACEMENT = `It sits ${INVENTORY.placement}: the plain line \`waits on you:\` and its items, or ${INVENTORY.nothingLine}. In a background job the status line itself ends ${INVENTORY.statusTail}.`; // ruling:R7738-219 ruling:R7738-261
 
 /** @param {string} message */
 function ending(message) {
@@ -499,7 +499,7 @@ function roundFault(verdict, question, sessionId, payload) {
 	if (hasUnchecked(verdict)) return null;
 	return {
 		piece: "posted",
-		reason: `this \`needs input:\` ending asks a question round, but no issue the block cites holds it among its newest five comments — post the round (\`❓ **Q${number}** ${title}\` through its options) as a comment on the issue that carries the decision, and list that issue: \`- #N (answer Q${number}, round posted on the issue)\``,
+		reason: `this \`needs input:\` ending asks a question round, but no issue the block cites holds it among its newest five comments — post the round (\`❓ **Q${number}** ${title}\` through its options) as a comment on the issue that carries the decision, and list that issue: \`- #N (answer Q${number}, round posted on the issue)\``, // ruling:R7738-223
 	};
 }
 
@@ -565,7 +565,7 @@ function placementFaults(end) {
 		});
 	else if (!end.rest && isNothing(end.body))
 		mine.push({
-			reason: `the empty block is ${INVENTORY.nothingLine}`,
+			reason: `the empty block is ${INVENTORY.nothingLine}`, // ruling:R7738-221
 		});
 	return mine;
 }
@@ -581,7 +581,7 @@ function blocklessAssessment(end, owed) {
 		...judge("", { grammar: "block", shapeOnly: true }),
 		refusals: [
 			{
-				reason: `this \`${end.marker}\` ending in a background job carries no \`waits on you:\` block (plain, never bold or quoted)`,
+				reason: `this \`${end.marker}\` ending in a background job carries no \`waits on you:\` block (plain, never bold or quoted)`, // ruling:R7738-258
 			},
 		],
 	});

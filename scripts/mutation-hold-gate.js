@@ -1118,7 +1118,7 @@ function refuse(body) {
 function readRuleOrPointer() {
 	return readRuleTextOr(
 		"mutation-hold",
-		"  A commit changing a line on a declared sensitive path is held while a planted bug on that line survives every test",
+		"  A commit changing a line on a declared sensitive path is held while a planted bug on that line survives every test", // ruling:R7738-609
 		"mutation-hold-gate",
 	);
 }

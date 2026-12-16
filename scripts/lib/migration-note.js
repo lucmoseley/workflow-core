@@ -17,6 +17,7 @@ const RESIDUE_KEYS = /** @type {const} */ ([
 	"labels",
 	"ignoreBlock",
 	"roadmapMajorPin",
+	"rulingsCut",
 ]);
 
 const STEP_TYPES = /** @type {const} */ (["act", "choice", "notice"]);

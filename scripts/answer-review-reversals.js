@@ -93,20 +93,8 @@ function buildTicket(root, reviewIssue, request, listed) {
 	return reversal.buildReversalTicket({
 		review: reviewIssue,
 		request,
-		entry: entry.id ? entry : { ...entry, id: registeredId(root, entry) },
+		entry,
 	});
-}
-
-/**
- * @param {string} root
- * @param {{comment: string}} entry
- */
-function registeredId(root, entry) {
-	const { loadRegister } = require("./lib/rulings.mts");
-	return loadRegister(root).entries.find(
-		(/** @type {{source: string, status: string}} */ r) =>
-			r.source === entry.comment && r.status === "in-force",
-	)?.id;
 }
 
 /**

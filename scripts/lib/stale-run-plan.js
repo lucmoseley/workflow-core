@@ -7,6 +7,7 @@ const { URGENT_LABEL } = require("./urgent-label.js");
 const { NOT_STATED, RUNS_BY_DUE, parseVerdict } = require("./gate-check.js");
 const {
 	BOUND_DAYS,
+	LONGER_WAIT_FORM,
 	MIN_REFUSE_DAYS,
 	RATE_WINDOW_DAYS,
 	hasLongerWaitRound,
@@ -42,6 +43,11 @@ const CAUSE_PREFIX = "Stale-ticket cause: ";
 const DATA_ROUTE_PREFIX = "Gate data not accruing: ";
 const STALL_CLASS_CALL =
 	"; C1 wrong measure or C7 data not accruing, the session decides";
+const ROUTE_REMEDY =
+	"Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.";
+const WATCH_REMEDY = `Where the issue only watches for its condition, close it labelled \`${WATCH_CLOSED_LABEL}\`.`;
+const UNMOVED_REMEDY = `${ROUTE_REMEDY} ${WATCH_REMEDY}`;
+const PROJECTED_REMEDY = `Re-measure the gate if it counts the wrong thing. Where its length is a wait the founder set, cite that round in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\`. ${WATCH_REMEDY}`;
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
@@ -569,17 +575,17 @@ function notAccruing(rc, iss, { sig, shown, d, why }) {
 		sig,
 		text: `data not accruing (${shown}, ${d} d)`,
 	});
-	fileDataRoute(rc, iss, why);
+	fileDataRoute(rc, iss, why, ROUTE_REMEDY);
 }
 
-/** @param {RepoCtx} rc @param {SnapIssue} iss @param {string} why */
-function fileDataRoute(rc, iss, why) {
+/** @param {RepoCtx} rc @param {SnapIssue} iss @param {string} why @param {string} remedy */
+function fileDataRoute(rc, iss, why, remedy) {
 	rc.ctx.filings.push({
 		kind: "data-route",
 		tracker: rc.repo,
 		root: rc.r.root,
 		title: `${DATA_ROUTE_PREFIX}#${iss.number}`,
-		body: buildDataRouteBody(rc.repo, iss, why),
+		body: buildDataRouteBody(rc.repo, iss, why, remedy),
 	});
 }
 
@@ -595,6 +601,7 @@ function countStall(p, shown) {
 			sig: "count gate unmoved",
 			state: `unmoved ${d} d`,
 			why: `count gate reads \`${shown}\` and has not moved for ${d} d`,
+			remedy: UNMOVED_REMEDY,
 		};
 	}
 	if (p.spanDays < MIN_REFUSE_DAYS) return null;
@@ -605,6 +612,7 @@ function countStall(p, shown) {
 		sig: "count gate projected past bound",
 		state: `projected met ${met}`,
 		why: `count gate reads \`${shown}\` and, at its rate over the last ${d} d, is projected to be met ${met}, past the ${BOUND_DAYS}-day bound`,
+		remedy: PROJECTED_REMEDY,
 	};
 }
 
@@ -626,7 +634,7 @@ function planCount(rc, g, iss, { counts, basis }) {
 		sig: stall.sig,
 		text: `gate READING: ${shown}; ${stall.state}${STALL_CLASS_CALL}`,
 	});
-	fileDataRoute(rc, iss, stall.why);
+	fileDataRoute(rc, iss, stall.why, stall.remedy);
 	return "stalled";
 }
 
@@ -1378,10 +1386,10 @@ function buildCauseBody(sig, ls) {
 	].join("\n");
 }
 
-/** @param {string} repo @param {SnapIssue} iss @param {string} why */
-function buildDataRouteBody(repo, iss, why) {
+/** @param {string} repo @param {SnapIssue} iss @param {string} why @param {string} remedy */
+function buildDataRouteBody(repo, iss, why, remedy) {
 	return [
-		`${repo}#${iss.number}'s ${why}. Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.`,
+		`${repo}#${iss.number}'s ${why}. ${remedy}`,
 		"",
 		buildStandaloneLine(FILING_STANDALONE),
 	].join("\n");

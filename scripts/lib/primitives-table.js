@@ -301,7 +301,7 @@ const shown = (c, noun) =>
  * @param {{ enforced: Count, breaches: Count, heresies: Count }} counts
  */
 const buildCountLine = ({ enforced, breaches, heresies }) =>
-	`primitives: ${shown(enforced, "enforced")}, ${shown(breaches, "open breaches")}, ${shown(heresies, "new heresies since the last sweep")}`;
+	`primitives: ${shown(enforced, "enforced")}, ${shown(breaches, "open breaches")}, ${shown(heresies, "new heresies since the last sweep")}`; // ruling:R7738-670
 
 /**
  * @param {{ rows: number, line: string | null, findings: number }} judged

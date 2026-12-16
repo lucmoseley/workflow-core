@@ -853,7 +853,7 @@ function withoutReverted(commits) {
 /** @param {ReviewRecord[]} commits */
 function buildBody(commits) {
 	return [
-		`${commits.length} commits on adopter-declared sensitive paths, reviewed at the escalated or mission-critical tier, now carry a known defect: a finding fixed, ticketed or logged, or an escaped defect recorded later. At ${THRESHOLD}, focused against identical review runs (#1545) is re-measured on real code (spec #1612 §The re-measure trigger).`,
+		`${commits.length} commits on adopter-declared sensitive paths, reviewed at the escalated or mission-critical tier, now carry a known defect: a finding fixed, ticketed or logged, or an escaped defect recorded later. At ${THRESHOLD}, focused against identical review runs (#1545) is re-measured on real code (spec #1612 §The re-measure trigger).`, // ruling:R7738-536 ruling:R7738-741 ruling:R7738-742
 		"",
 		...commits.map((c) =>
 			c.issue === null

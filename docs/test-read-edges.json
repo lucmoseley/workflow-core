@@ -245,8 +245,10 @@
 			"scripts/upgrade.test.ts"
 		],
 		".claude/rulings/keys.json": [
+			"scripts/lib/rulings-cut.test.ts",
 			"scripts/lib/rulings-merge.test.ts",
-			"scripts/record-ruling.test.ts"
+			"scripts/record-ruling.test.ts",
+			"scripts/upgrade.test.ts"
 		],
 		".claude/rulings/paid.jsonl": [
 			"scripts/guard-priced-options-rulings.test.ts",
@@ -256,10 +258,12 @@
 			"scripts/record-ruling.test.ts"
 		],
 		".claude/rulings/register.jsonl": [
+			"scripts/lib/rulings-cut.test.ts",
 			"scripts/lib/rulings-merge.test.ts",
 			"scripts/record-ruling.test.ts",
 			"scripts/rulings-backfill.test.ts",
-			"scripts/session-checkout.test.ts"
+			"scripts/session-checkout.test.ts",
+			"scripts/upgrade.test.ts"
 		],
 		".claude/settings.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
@@ -4204,7 +4208,8 @@
 			"scripts/lib/migration-note.test.ts"
 		],
 		"migrations/v4.7.0.md": [
-			"scripts/lib/migration-note.test.ts"
+			"scripts/lib/migration-note.test.ts",
+			"scripts/upgrade.test.ts"
 		],
 		"package-lock.json": [
 			".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts",
@@ -12439,6 +12444,16 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/cut-rulings-register.mts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/cutover-main-checkout.js": [
 			"scripts/check-main-checkout-cutover.test.ts",
 			"scripts/checker-registrations.test.ts",
@@ -13318,6 +13333,26 @@
 			"scripts/lib/refill-breaker.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
+		"scripts/fixtures/rulings-cut/keys.json": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/rulings-cut.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/upgrade.test.ts"
+		],
+		"scripts/fixtures/rulings-cut/register.jsonl": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/rulings-cut.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/upgrade.test.ts"
+		],
+		"scripts/fixtures/rulings-load-bearing/health-and-fitness.json": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
+		"scripts/fixtures/rulings-load-bearing/workflow-core.json": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
 		"scripts/fixtures/rulings-replay/.claude/rulings/keys.json": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
@@ -13326,7 +13361,17 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
+		"scripts/fixtures/rulings-replay/guides/morning-routine-and-step-1.html": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/rulings-replay.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
 		"scripts/fixtures/rulings-replay/learning-curation.md": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/rulings-replay.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
+		"scripts/fixtures/rulings-replay/plan/ramp.md": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/rulings-replay.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
@@ -78266,6 +78311,129 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/queue-lander-registry-library-moved.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/rulings-cut-judge.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-library-moved.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/queue-lander-registry-library-moved.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/rulings-cut-run.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-library-moved.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/queue-lander-registry-library-moved.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/rulings-cut.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-library-moved.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
+			"scripts/lib/rulings-cut.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/queue-lander-registry-library-moved.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/rulings-cut.test.ts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-library-moved.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths.test.ts",
+			"scripts/concision-backstop.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",

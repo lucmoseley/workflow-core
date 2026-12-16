@@ -179,12 +179,12 @@ function capSet({
 	let floored = false;
 	for (const bar of /** @type {BarKey[]} */ (["session", "weekly_all"])) {
 		if (!isWarned(bar, readings, thresholds)) continue;
-		const headroom = 100 - readings[bar] - runningPoints[bar];
+		const headroom = 100 - readings[bar] - runningPoints[bar]; // ruling:R7738-128
 		const figure = perSessionPoints[bar];
 		let fits = 0;
 		while (fits < members && fits * figure < headroom - 1e-9) fits++;
 		if (fits === 0 && members > 0 && readings[bar] < 100) {
-			fits = 1;
+			fits = 1; // ruling:R7738-134
 			floored = true;
 		}
 		warned.push({

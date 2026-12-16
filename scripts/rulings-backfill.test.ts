@@ -17,7 +17,6 @@ import {
 	checkDrafts,
 	type DraftRow,
 	issueCandidates,
-	ledgerInRange,
 	readDrafts,
 	sweepOrder,
 } from "./lib/rulings-backfill.mts";
@@ -28,17 +27,9 @@ const EMPTY = { register: "", keys: "" };
 
 type Row = Record<string, unknown>;
 const ruling = (over: Row = {}): Row => {
-	const { id: _, status: __, ...rest } = buildEntry("R1", over);
+	const { id: _, ...rest } = buildEntry("R1", over);
 	return rest;
 };
-const delegated = (over: Row = {}): Row =>
-	ruling({
-		kind: "delegated",
-		class: "evidence",
-		wordsKind: undefined,
-		governs: ["docs/a.md"],
-		...over,
-	});
 const jsonl = (rows: readonly Row[]) =>
 	`${rows.map((r) => JSON.stringify(r)).join("\n")}\n`;
 const rowsOf = (rows: readonly Row[]): DraftRow[] => {
@@ -139,23 +130,6 @@ describe("sweepOrder", () => {
 	});
 });
 
-it("ledgerInRange keeps lines dated in the range", () => {
-	const buildLine = (at: string) => ({
-		comment: "",
-		question: "",
-		taken: { option: "", figure: 50 },
-		issue: 1,
-		repo: "a/b",
-		at,
-	});
-	const lines = ["2026-10-31T23:00:00Z", "2026-11-01T00:00:00Z", "2026-11-09"];
-	expect(
-		ledgerInRange(lines.map(buildLine), "2026-11-01", "2026-11-05").map(
-			(l) => l.at,
-		),
-	).toEqual(["2026-11-01T00:00:00Z"]);
-});
-
 describe("readDrafts and checkDrafts", () => {
 	it.each([
 		{
@@ -167,16 +141,6 @@ describe("readDrafts and checkDrafts", () => {
 			name: "a new key the draft does not use",
 			row: ruling({ newKeys: { voice: ["audio"] } }),
 			fault: "new key voice is not among",
-		},
-		{
-			name: "a delegated draft governing nothing",
-			row: delegated({ governs: [] }),
-			fault: "stays in the ledger alone",
-		},
-		{
-			name: "a delegated draft with newKeys",
-			row: delegated({ newKeys: { x: ["y"] } }),
-			fault: "carries no newKeys",
 		},
 	])("refuses $name", ({ row, fault }) => {
 		const r = readDrafts(jsonl([row]));
@@ -200,7 +164,7 @@ describe("readDrafts and checkDrafts", () => {
 	});
 
 	it("passes a clean file", () => {
-		const rows = rowsOf([ruling(), delegated()]);
+		const rows = rowsOf([ruling(), ruling({ statement: "another" })]);
 		expect(checkDrafts(EMPTY, rows)).toEqual([]);
 	});
 });
@@ -209,7 +173,7 @@ it("backfillPlan writes every draft as drafted, with each new key and the waterm
 	const { rows } = readDrafts(
 		jsonl([
 			ruling({ statement: "a", keys: ["k"], newKeys: { k: ["s"] } }),
-			delegated(),
+			ruling({ statement: "b" }),
 		]),
 	);
 	const plan = backfillPlan(rows, { issues: "complete" });
@@ -243,9 +207,6 @@ if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7") say({ html_url: "i
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7/comments") say([[
 	{ html_url: "u7", user: { login: "luc" }, body: "From now on, ask first." },
 ]]);
-if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/comments/77") say({ body: "**Delegated decision:** set docs/a.md" });
-if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/comments/79") say({ body: "**Delegated decision:** moved with its issue" });
-if (a[0] === "api" && a[1] === "repos/acme/code/issues/comments/79") { err("gh: Not Found (HTTP 404)\\n"); exit(1); }
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/9") { err("gh: Not Found (HTTP 404)\\n"); exit(1); }
 err("gh stub: unsupported: " + a.join(" ") + "\\n");
 exit(1);
@@ -285,34 +246,9 @@ exit(1);
 	const register = () =>
 		fs.readFileSync(path.join(dir, ".claude/rulings/register.jsonl"), "utf8");
 
-	it("lists round, prose and ledger candidates in the range", () => {
-		const markers = path.join(dir, ".claude", "tmp", "markers");
-		fs.mkdirSync(markers, { recursive: true });
-		fs.writeFileSync(
-			path.join(markers, "delegated-decisions.jsonl"),
-			jsonl([
-				{
-					comment: "https://github.com/acme/widgets/issues/5#issuecomment-77",
-					question: "Which path?",
-					taken: { option: "(A) docs/a.md" },
-					issue: 5,
-					repo: "acme/widgets",
-					at: "2026-11-03T01:00:00Z",
-				},
-				{
-					comment: "https://github.com/acme/widgets/issues/5#issuecomment-78",
-					question: "Old",
-					taken: { option: "(A)" },
-					issue: 5,
-					repo: "acme/widgets",
-					at: "2026-09-03T01:00:00Z",
-				},
-			]),
-		);
+	it("lists round and prose candidates in the range", () => {
 		const r = run(["candidates", "--since", "2026-10-15", "--limit", "1"]);
-		expect(r.stderr).toContain(
-			"--issues-mark 2026-11-02 --ledger-mark 2026-10-15",
-		);
+		expect(r.stderr).toContain("apply with --issues-mark 2026-11-02,");
 		expect(r.status).toBe(0);
 		const rows = r.stdout
 			.trim()
@@ -345,48 +281,7 @@ exit(1);
 				comment: "u7",
 				phrases: ["from now on"],
 			}),
-			expect.objectContaining({
-				source: "ledger",
-				question: "Which path?",
-				commentBody: "**Delegated decision:** set docs/a.md",
-			}),
 		]);
-	});
-
-	const writeLedger = (rows: Row[]) => {
-		const markers = path.join(dir, ".claude", "tmp", "markers");
-		fs.mkdirSync(markers, { recursive: true });
-		fs.writeFileSync(
-			path.join(markers, "delegated-decisions.jsonl"),
-			jsonl(rows),
-		);
-	};
-	const buildTransferred = (id: number) => ({
-		comment: `https://github.com/acme/code/issues/4#issuecomment-${id}`,
-		question: "Transferred",
-		taken: { option: "(A)" },
-		issue: 4,
-		repo: "acme/code",
-		at: "2026-11-04T01:00:00Z",
-	});
-
-	it("reads a transferred issue's ledger comment from the tracker (#7738) — paired with 'lists round, prose and ledger candidates in the range'", () => {
-		writeLedger([buildTransferred(79)]);
-		const r = run(["candidates", "--since", "2026-10-15"]);
-		expect(r.status).toBe(0);
-		expect(r.stdout).toContain(
-			'"commentBody":"**Delegated decision:** moved with its issue"',
-		);
-	});
-
-	it("names both repos' errors when a ledger comment reads under neither", () => {
-		writeLedger([buildTransferred(80)]);
-		const r = run(["candidates", "--since", "2026-10-15"]);
-		expect(r.status).toBe(0);
-		expect(r.stderr).toContain(
-			"was not read under acme/code (gh stub: unsupported",
-		);
-		expect(r.stderr).toContain(") or acme/widgets (gh stub: unsupported");
 	});
 
 	it("names an issue it could not read and offers no issues mark", () => {
@@ -429,7 +324,7 @@ exit(1);
 		...Array.from({ length: 12 }, (_, i) =>
 			ruling({ statement: `plain ${i}` }),
 		),
-		delegated({ statement: "deleg" }),
+		ruling({ statement: "last" }),
 	];
 	it("writes and commits every draft with the watermark", () => {
 		writeRegister(dir, [buildEntry("R1")]);
@@ -441,8 +336,6 @@ exit(1);
 			"7",
 			"--issues-mark",
 			"complete",
-			"--ledger-mark",
-			"2026-10-15",
 		]);
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
@@ -452,10 +345,8 @@ exit(1);
 			.map((l) => JSON.parse(l));
 		expect(lines).toHaveLength(16);
 		expect(lines[1]).toMatchObject({ id: "R7-1", statement: "prose" });
-		expect(lines[14]).toMatchObject({ id: "R7-14", kind: "delegated" });
-		expect(lines[15]).toEqual({
-			watermark: { issues: "complete", ledger: "2026-10-15" },
-		});
+		expect(lines[14]).toMatchObject({ id: "R7-14", statement: "last" });
+		expect(lines[15]).toEqual({ watermark: { issues: "complete" } });
 		expect(
 			execFileSync("git", ["log", "-1", "--format=%s"], {
 				cwd: dir,
