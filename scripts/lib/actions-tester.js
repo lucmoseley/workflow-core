@@ -155,6 +155,18 @@ const newestRun = (sha, runs) =>
 		.filter((r) => r.headSha === sha)
 		.sort((a, b) => b.databaseId - a.databaseId)[0];
 
+/** @typedef {{run: number, attempt: number}} Attempted */
+
+/**
+ * #8255
+ * @param {Run} run
+ * @param {Attempted|null} after
+ */
+const isAttemptedBy = (run, after) =>
+	after !== null &&
+	run.databaseId === after.run &&
+	run.attempt <= after.attempt;
+
 /** @param {readonly Job[]} jobs */
 const isUnconcluded = (jobs) => jobs.some((j) => !j.conclusion);
 
@@ -233,14 +245,14 @@ function passedVerdict(sha, run, jobs, { reads, suiteStep }) {
 /**
  * @param {string} sha
  * @param {On} on
- * @param {number} after
+ * @param {Attempted|null} after
  * @returns {SuiteRunVerdict}
  */
 function runVerdict(sha, on, after) {
 	const { reads, fallsBack, suiteStep } = on;
 	const run = newestRun(sha, reads.runs());
 	if (run === undefined) return { kind: "pending", run: null };
-	if (run.attempt <= after || !run.conclusion)
+	if (isAttemptedBy(run, after) || !run.conclusion)
 		return { kind: "pending", run: run.databaseId };
 	const id = run.databaseId;
 	const jobs = reads.jobsOf(id);
@@ -865,7 +877,7 @@ const buildSuitePassedRed = ({ run, timed }) => ({
 
 /**
  * @param {string} sha
- * @param {number} after
+ * @param {Attempted|null} after
  * @param {On} suite
  * @param {{reruns?: number, repushed?: boolean, askedAgain?: boolean}} [ask]
  * @returns {Promise<AskVerdict>}
@@ -904,7 +916,12 @@ async function suiteVerdict(
 			reruns + 1,
 		);
 	}
-	return suiteVerdict(sha, v.attempt, suite, { reruns: reruns + 1, repushed });
+	return suiteVerdict(
+		sha,
+		{ run: v.run, attempt: v.attempt },
+		suite,
+		{ reruns: reruns + 1, repushed },
+	);
 }
 
 /**
@@ -1300,12 +1317,17 @@ async function rerunVerdict(sha, files, on, named) {
 				why: `run ${run.databaseId} failed and GitHub would not rerun it`,
 			});
 		}
-		return suiteVerdict(sha, run.attempt, on, { askedAgain: true });
+		return suiteVerdict(
+			sha,
+			{ run: run.databaseId, attempt: run.attempt },
+			on,
+			{ askedAgain: true },
+		);
 	}
 	if (files.length > 0)
 		return run === undefined
 			? namedVerdict(named, sha, files, false)
-			: suiteVerdict(sha, 0, on);
+			: suiteVerdict(sha, null, on);
 	if (run !== undefined)
 		return repushedOverRunVerdict(sha, on, {
 			bound: newestId(listed),
@@ -1322,7 +1344,7 @@ async function rerunVerdict(sha, files, on, named) {
  * @returns {Promise<AskVerdict>}
  */
 async function wholeVerdict(sha, on, behindVerdict) {
-	const v = await suiteVerdict(sha, 0, on);
+	const v = await suiteVerdict(sha, null, on);
 	if (!isNoRun(v)) return v;
 	const behind = behindVerdict(sha);
 	if (behind === null) return v;
@@ -1386,7 +1408,7 @@ function newerVerdict(sha, on, bound, ask) {
 	const { reads } = on;
 	return suiteVerdict(
 		sha,
-		0,
+		null,
 		{
 			...on,
 			reads: {

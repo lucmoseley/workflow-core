@@ -1458,6 +1458,19 @@ it("reruns the failed jobs of the whole suite's batch run asked again, and reads
 	expect(first.reran).toEqual([]);
 });
 
+it("judges a newer run at the sha the push of a whole suite asked again started, never waiting on it for an attempt past the rerun run's (#8255)", async () => {
+	const r = queueReads([
+		() => [buildRun(4, "failure", { attempt: 2 })],
+		() => [buildRun(9, "success"), buildRun(4, null, { attempt: 3 })],
+	]);
+	expect(await queueOf(r).verdict(BATCH0, SHA, [], true)).toEqual({
+		kind: "green",
+		run: 9,
+	});
+	expect(r.reran).toEqual([4]);
+	expect(r.calls()).toBe(2);
+});
+
 it("pushes the ref again over a failed run GitHub will not retry, judging only a newer run: asked again, for named files, or a runner that failed to ready (#4823)", async () => {
 	const refusal = (runnerFault: boolean) => {
 		const failed = buildRun(4, "failure");
