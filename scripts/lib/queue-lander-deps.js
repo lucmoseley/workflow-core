@@ -2,6 +2,7 @@ const { adopterTester, queueTester } = require("./actions-tester.js");
 const { listedSessionIds } = require("./agent-liveness.js");
 const { heldIssues } = require("./arbiter-issue-claims.js");
 const { baseRedFiler } = require("./base-red-issue.js");
+const { censusFailsOpenFiler } = require("./census-fails-open-issue.js");
 const { parseErrorText } = require("./caught.js");
 const { now } = require("./check.js");
 const { dropTicketFiler, liveFilerDeps } = require("./fix-ticket.js");
@@ -176,6 +177,11 @@ function buildLanderDeps(
 			suiteRepeats: built.repeatsSuite === true,
 			beat,
 			loaded: code?.loaded,
+			failsOpen: (found, members) =>
+				censusFailsOpenFiler(beatingBefore(beat, liveQueueDeps(root)))(
+					found,
+					members,
+				),
 		}),
 		tester: built,
 		ledger: fileLedger(files.ledger),

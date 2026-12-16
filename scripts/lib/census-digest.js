@@ -643,6 +643,23 @@ function digestAt(snap, rel) {
 }
 
 /**
+ * ruling:R8089-1
+ * @param {Snapshot} snap
+ * @param {string} rel
+ * @returns {string | null}
+ */
+function ownDigestAt(snap, rel) {
+	const code = readCode(snap, rel);
+	if (code === null) return null;
+	const ruleFiles = ruleFilesOf(rel, code);
+	prefetch(snap, ruleFiles);
+	const hash = crypto.createHash("sha256").update(code);
+	for (const file of ruleFiles)
+		hash.update(`\0${file}\0`).update(readAt(snap, file) ?? "\0absent");
+	return hash.digest("hex").slice(0, DIGEST_HEX_LENGTH);
+}
+
+/**
  * #7020
  * @typedef {{ rel: string, unhashed: boolean }} Reader
  */
@@ -894,6 +911,7 @@ module.exports = {
 	readManifestAt,
 	readSnapshot,
 	digestAt,
+	ownDigestAt,
 	entriesIn,
 	guardsChangedBy,
 	readersAt,

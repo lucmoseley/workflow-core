@@ -56,7 +56,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(`  ${guardRel}\n`);
 		expect(r.stderr).toContain(`--rebaseline --only ${guardRel}`);
-		expect(r.stderr).toContain("**Census:**");
 		untouched();
 	});
 
@@ -74,7 +73,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			cwd: wt,
 		});
 		const r = run([], COMMENT, wt);
-		expect(r.stderr).not.toContain("**Census:**");
 		expect(r.status).toBe(0);
 	});
 
@@ -85,7 +83,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		commitAll(sb, "Reword the guard (#534)");
 		const r = run([]);
 		expect(r.status).toBe(0);
-		expect(r.stderr).not.toContain("**Census:**");
 	});
 
 	it("skips the census check, saying so, where the issue gives no creation time (#5947)", () => {
@@ -110,14 +107,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		commitAll(sb, "Reword the guard and malform the anchors (#534)");
 	};
 
-	it('passes a close over malformed anchors carrying a Census line (pair: "refuses a close over the committed anchors")', () => {
-		setUp({ parentLabels: null });
-		malformAnchors("{ not json");
-		const r = run([], `${COMMENT}**Census:** anchors fixed under #535.\n`);
-		expect(r.stderr).not.toContain("census check cannot run");
-		expect(r.status).toBe(0);
-	});
-
 	it.each([
 		["{ not json", "scripts/instruction-surface-anchors.json will not parse: "],
 		[
@@ -125,7 +114,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			"scripts/instruction-surface-anchors.json's guards is not a JSON object",
 		],
 	])(
-		"refuses a close over the committed anchors %s, naming the fault and the Census escape (#7998)",
+		"refuses a close over the committed anchors %s, naming the fault (#7998)",
 		(anchors, why) => {
 			setUp({ parentLabels: null });
 			malformAnchors(anchors);
@@ -133,7 +122,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("#534's census check cannot run");
 			expect(r.stderr).toContain(why);
-			expect(r.stderr).toContain("**Census:**");
 			untouched();
 		},
 	);
@@ -278,7 +266,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.stderr).toContain("(+docs/data.json)");
 			expect(r.stderr).toContain("--rebaseline --only reachReads");
 			expect(r.stderr).not.toContain("Re-measure each");
-			expect(r.stderr).toContain("**Census:**");
 			untouched();
 		});
 
@@ -286,7 +273,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			setUp({ parentLabels: null });
 			buildNestedReadRepo(["docs/data.json"]);
 			const r = run([]);
-			expect(r.stderr).not.toContain("**Census:**");
 			expect(r.status).toBe(0);
 		});
 	});
@@ -333,27 +319,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		writeGuard("#!/bin/sh\necho rule one, reworded\n");
 		commitAll(sb, "Reword the guard (gadgets#534)");
 		expect(run([]).status).toBe(0);
-	});
-
-	it("passes a comment whose Census line says why the row is left", () => {
-		setUp({ parentLabels: null });
-		anchored();
-		writeGuard("#!/bin/sh\necho rule one, reworded\n");
-		commitAll(sb, "Reword the guard (#534)");
-		expect(
-			run([], `${COMMENT}**Census:** re-measured under #535.\n`).status,
-		).toBe(0);
-	});
-
-	it("refuses an empty Census line, its value on the next, naming the guard whose row expired (#1750)", () => {
-		setUp({ parentLabels: null });
-		anchored();
-		writeGuard("#!/bin/sh\necho rule one, reworded\n");
-		commitAll(sb, "Reword the guard (#534)");
-		const r = run([], `${COMMENT}**Census:**\nre-measured under #535.\n`);
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(`  ${guardRel}\n`);
-		untouched();
 	});
 
 	describe("a payload replay through a file the digest leaves out (#7477)", () => {
@@ -482,14 +447,17 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		});
 		const anchoredWords = () => repos.instantiate(sb.repo, "words");
 
-		it("refuses a close whose commit moved a payload's output, naming the row, the payload and the verdict to rewrite", () => {
+		it("refuses a close whose commit moved a payload's outcome, naming the row, the class, the payload and the verdict to rewrite (#8179)", () => {
 			setUp({ parentLabels: null });
 			anchoredWords();
-			write(words, '{ "word": "two", "unread": 1 }\n');
+			write(words, '{ "word": "", "unread": 1 }\n');
 			commitAll(sb, "Change the word (#534)");
 			const r = run([]);
 			expect(r.status).toBe(2);
-			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
+			expect(r.stderr).toContain(`  ${jsGuard} at `);
+			expect(r.stderr).toContain(
+				"outcome-moved: word exit 0, stdout at its anchor, exit 0, no stdout now",
+			);
 			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
 			expect(r.stderr).toContain(`--rebaseline --only ${jsGuard}`);
 			untouched();
@@ -506,7 +474,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.stderr).toContain(`  ${jsGuard} at `);
 			expect(r.stderr).toContain(`Give ${jsGuard} payloads in ${anchorsRel}`);
 			expect(r.stderr).not.toContain("--rebaseline --only");
-			expect(r.stderr).toContain("**Census:**");
 			untouched();
 		});
 
@@ -518,21 +485,62 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			writeRow("prints one", sb.repo);
 			commitAll(sb, "Give the row payloads (#534)");
 			const r = run([]);
-			expect(r.stderr).not.toContain("**Census:**");
 			expect(r.status).toBe(0);
 		});
 
-		it("passes once a later commit rewrites the row's verdict (pair: refuses a close whose commit moved a payload's output)", () => {
+		const shadowRows = () => {
+			const projects = path.join(
+				String(process.env.CLAUDE_CONFIG_DIR),
+				"projects",
+			);
+			if (!fs.existsSync(projects)) return [];
+			return fs.readdirSync(projects).flatMap((d) => {
+				const file = path.join(projects, d, "census-reworded-shadow.jsonl");
+				return fs.existsSync(file)
+					? fs
+							.readFileSync(file, "utf8")
+							.trim()
+							.split("\n")
+							.map((l) => JSON.parse(l))
+					: [];
+			});
+		};
+
+		it("passes a close whose commit only reworded a payload's output, writing one shadow row (#8179) (pair: refuses a close whose commit moved a payload's outcome)", () => {
 			setUp({ parentLabels: null });
 			anchoredWords();
 			write(words, '{ "word": "two", "unread": 1 }\n');
 			commitAll(sb, "Change the word (#534)");
-			writeRow("prints two", sb.repo);
+			const sha = execFileSync("git", ["rev-parse", "HEAD"], {
+				cwd: sb.repo,
+				encoding: "utf8",
+			}).trim();
+			const r = run([]);
+			expect(r.status).toBe(0);
+			const rows = shadowRows().filter((row) => row.sha === sha);
+			expect(rows).toEqual([
+				expect.objectContaining({
+					sha,
+					ticket: 534,
+					rows: [jsGuard],
+					libraries: [words],
+				}),
+			]);
+			expect(run([]).status).toBe(0);
+			expect(shadowRows().filter((row) => row.sha === sha)).toHaveLength(1);
+		});
+
+		it("passes once a later commit rewrites the row's verdict (pair: refuses a close whose commit moved a payload's outcome)", () => {
+			setUp({ parentLabels: null });
+			anchoredWords();
+			write(words, '{ "word": "", "unread": 1 }\n');
+			commitAll(sb, "Change the word (#534)");
+			writeRow("prints nothing", sb.repo);
 			commitAll(sb, "Re-measure the guard (#534)");
 			expect(run([]).status).toBe(0);
 		});
 
-		it("still refuses a digest-expired row where the replay faults (pair: refuses a close whose commit moved a payload's output)", () => {
+		it("still refuses a digest-expired row where the replay faults (pair: refuses a close whose commit moved a payload's outcome)", () => {
 			setUp({ parentLabels: null });
 			repos.instantiate(sb.repo, "faultingReplay");
 			writeGuard("#!/bin/sh\necho rule one, reworded\n");
@@ -558,7 +566,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("#534's census check cannot run");
 			expect(r.stderr).toContain(`${jsGuard}'s payloads is not a list`);
-			expect(r.stderr).toContain("**Census:**");
 			expect(r.stderr).not.toContain(`  ${steady}`);
 			untouched();
 		});
@@ -581,14 +588,6 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.stderr).toContain("#534's census check cannot run");
 			expect(r.stderr).toContain(`${jsGuard}'s payloads is not a list`);
 			untouched();
-		});
-
-		it('passes the replay fault\'s close carrying a Census line (pair: "refuses, naming the replay fault")', () => {
-			setUp({ parentLabels: null });
-			faultBesideSteady();
-			const r = run([], `${COMMENT}**Census:** payloads fixed under #535.\n`);
-			expect(r.stderr).not.toContain("census check cannot run");
-			expect(r.status).toBe(0);
 		});
 
 		it("skips, saying so, where a payload is killed by a signal before it finishes (#7998) (pair: refuses, naming the replay fault)", () => {
@@ -623,22 +622,25 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			write(anchorsRel, "{ not json");
 			commitAll(sb, "Break the anchors (#534)");
 			write(anchorsRel, sound);
-			write(words, '{ "word": "two", "unread": 1 }\n');
+			write(words, '{ "word": "", "unread": 1 }\n');
 			commitAll(sb, "Mend the anchors and change the word (#534)");
 			const r = run([]);
 			expect(r.status).toBe(2);
-			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
+			expect(r.stderr).toContain(`  ${jsGuard} at `);
 			untouched();
 		});
 
 		it("refuses a close whose commit changed only the program a payload runs, naming the row and the payload", () => {
 			setUp({ parentLabels: null });
 			repos.instantiate(sb.repo, "printer");
-			write(printer, 'process.stdout.write("two");\n');
+			write(printer, "process.exit(3);\n");
 			commitAll(sb, "Change the printer (#534)");
 			const r = run([]);
 			expect(r.status).toBe(2);
-			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
+			expect(r.stderr).toContain(`  ${jsGuard} at `);
+			expect(r.stderr).toContain(
+				"outcome-moved: word exit 0, stdout at its anchor, exit 3, no stdout now",
+			);
 			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
 			untouched();
 		});

@@ -146,4 +146,52 @@ describe("reading git rather than the working tree", () => {
 			expect(r.out).toMatch(/re-anchored/);
 		});
 	});
+
+	describe("a re-anchor of a payload that prints differently on two runs (#7980)", () => {
+		it("refuses the row, naming the payload and the first differing bytes, and writes nothing", () => {
+			startFrom(libCoreRepo);
+			anchorPayloads([
+				{
+					name: "clock",
+					argv: [
+						"node",
+						"-e",
+						'process.stdout.write("at " + process.hrtime.bigint())',
+					],
+					stdin: "",
+				},
+			]);
+			const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
+			const r = run("--rebaseline", "--no-claim", "--only", LIB_CORE);
+			expect(r.status).toBe(2);
+			expect(r.out).toContain(
+				"1 row(s) print differently on two runs of one payload at HEAD",
+			);
+			expect(r.out).toMatch(
+				new RegExp(
+					`${LIB_CORE.replaceAll(".", "\\.")}'s payload clock from byte \\d+, "`,
+				),
+			);
+			expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
+		});
+
+		it("re-anchors the row once a mask blanks the varying part (pair: refuses the row)", () => {
+			startFrom(libCoreRepo);
+			anchorPayloads([
+				{
+					name: "clock",
+					argv: [
+						"node",
+						"-e",
+						'process.stdout.write("at " + process.hrtime.bigint())',
+					],
+					stdin: "",
+					mask: ["\\d+"],
+				},
+			]);
+			expect(run("--rebaseline", "--no-claim", "--only", LIB_CORE).status).toBe(
+				0,
+			);
+		});
+	});
 });

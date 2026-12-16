@@ -163,7 +163,11 @@ describe("replayVerdicts (#7996)", () => {
 		);
 		expect(passed).toBeNull();
 		expect(verdicts).toEqual({
-			"scripts/a.js": { why: "output-moved", payloads: ["a"] },
+			"scripts/a.js": {
+				why: "own-moved",
+				payloads: ["a"],
+				moved: [expect.objectContaining({ name: "a" })],
+			},
 			"scripts/b.js": { why: "unchanged" },
 			"scripts/lost.js": { why: "anchor-absent" },
 		});
@@ -183,8 +187,57 @@ describe("replayVerdicts (#7996)", () => {
 			{ ceiling: NO_CEILING },
 		);
 		expect(verdicts).toEqual({
-			"scripts/a.js": { why: "output-moved", payloads: ["a"] },
+			"scripts/a.js": {
+				why: "own-moved",
+				payloads: ["a"],
+				moved: [expect.objectContaining({ name: "a" })],
+			},
 		});
+	});
+
+	const classOf = (was: string, now: string, ownMoved: boolean) => {
+		commit("scripts/data.json", JSON.stringify({ a: was }));
+		const anchor = shaOf("HEAD");
+		commit("scripts/data.json", JSON.stringify({ a: now }));
+		return replayVerdicts(
+			dir,
+			buildTip(),
+			{
+				"scripts/a.js": {
+					anchoredAt: anchor,
+					payloads: [buildReading("a", "a")],
+				},
+			},
+			{ ceiling: NO_CEILING, ownMoved: () => ownMoved },
+		).verdicts["scripts/a.js"]?.why;
+	};
+
+	it("reads a wording move with its own code still as reworded (#8179)", () => {
+		expect(classOf("Say x", "List x", false)).toBe("reworded");
+	});
+
+	it("reads a wording move with its own code moved as own-moved (#8179)", () => {
+		expect(classOf("Say x", "List x", true)).toBe("own-moved");
+	});
+
+	it("reads stdout going from empty to not as an outcome move (#8179)", () => {
+		expect(classOf("", "x", false)).toBe("outcome-moved");
+	});
+
+	it("reads a JSON decision flip as an outcome move (#8179)", () => {
+		expect(
+			classOf('{"decision":"block","reason":"r"}', '{"reason":"r"}', false),
+		).toBe("outcome-moved");
+	});
+
+	it("reads a JSON reason reworded as wording (#8179)", () => {
+		expect(
+			classOf(
+				'{"decision":"block","reason":"r"}',
+				'{"decision":"block","reason":"s"}',
+				false,
+			),
+		).toBe("reworded");
 	});
 
 	it("names every replayable row unreplayed when the ceiling passes on the anchor read", () => {
