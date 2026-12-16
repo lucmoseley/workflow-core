@@ -80,6 +80,21 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 	const seedDose = (rows: Row[] = [buildEntry("R1")]) =>
 		seed(rows, { "a.js": `const A = 1;\n${DOSE(20)}const B = 2;\n` });
 
+	it("passes a JSON change in a repo with no register, before and after its first commit", () => {
+		write("a.json", '{"a":1}\n');
+		const first = commit("Seed");
+		expect([first.status, first.out]).toEqual([
+			0,
+			expect.not.stringMatching(/BROKEN/),
+		]);
+		write("a.json", '{"a":2}\n');
+		const next = commit("Change a");
+		expect([next.status, next.out]).toEqual([
+			0,
+			expect.not.stringMatching(/BROKEN/),
+		]);
+	});
+
 	it("passes a moved, a re-indented and a renamed anchored line", () => {
 		seedDose();
 		write("a.js", `${DOSE(20)}const A = 1;\nconst B = 2;\n`);

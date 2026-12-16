@@ -14,7 +14,7 @@ import { ID_FORM, KEYS_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 
 const REV: Record<Side, string> = { head: "HEAD", index: "" };
 const ABSENT =
-	/path '[^']*' (?:does not exist|exists on disk, but not in)|invalid object name 'HEAD'/;
+	/path '[^']*' (?:does not exist|exists on disk, but not in)|invalid object name 'HEAD'|ambiguous argument ':[^']*': unknown revision or path not in the working tree/;
 
 function show(side: Side, rel: string): string {
 	const r = gitOutcome(["show", `${REV[side]}:${rel}`], []);

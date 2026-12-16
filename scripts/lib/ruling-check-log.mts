@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { caught } from "./caught.js";
+import { caught, orFallback } from "./caught.js";
 import { now } from "./clock.js";
 import { machineMarkerPath } from "./machine-marker.js";
-import { readTracker } from "./repo-tracker.js";
 import { fromEnv } from "./session-id.js";
+import { resolveKey } from "./workflow-core-config.js";
 
 export const RULING_CHECK_LOG = "ruling-checks.jsonl";
 
@@ -24,7 +24,12 @@ export function logNonPasses(
 	if (rows.length === 0) return null;
 	try {
 		const file = machineMarkerPath(RULING_CHECK_LOG, process.env);
-		const repo = readTracker(root).tracker ?? path.basename(root);
+		const tracker = orFallback(
+			() => resolveKey("tracker", { root }),
+			undefined,
+		);
+		const repo =
+			typeof tracker === "string" && tracker ? tracker : path.basename(root);
 		const at = new Date(now()).toISOString();
 		const session = fromEnv();
 		const lines = rows.map((r) =>
