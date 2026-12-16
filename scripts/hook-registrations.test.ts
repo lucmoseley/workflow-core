@@ -216,7 +216,7 @@ const REGISTRATIONS: Registration[] = [
 	},
 	{
 		event: "SubagentStart",
-		id: "scripts/inject-isolation-shape.mts",
+		id: "scripts/inject-agent-start.mts",
 		matcher: null,
 		covers: [],
 	},
