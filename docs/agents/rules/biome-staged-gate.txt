@@ -1,10 +1,4 @@
-THE BIOME GATE RUNS AT `session-checkout.js land` ON THE PATHS YOUR TICKET
-CHANGED (#8106): an unformatted file it does not carry, or an uncommitted
-hunk, does not block you (mantahostels#179).
-
-ONE ROUTE IT DOES NOT COVER: repo-wide drift arriving without a commit. After a
-Biome version bump, run `biome migrate --write` before a repo-wide Biome
-check.
-
-A LINKED WORKTREE ESCAPES THE MAIN CHECKOUT'S BRANCH CHECK, BUT NOT THE
-GATES: its land runs the same gates (mantahostels#344).
+THE BIOME GATE RUNS AT `session-checkout.js land` ON THE PATHS YOUR TICKET CHANGED
+(#8106, mantahostels#179), from a linked worktree too. After a Biome version
+bump, run `biome migrate --write` before a repo-wide Biome check: drift that
+arrives without a commit reaches no gate.

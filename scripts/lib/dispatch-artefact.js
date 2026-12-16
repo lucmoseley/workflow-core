@@ -149,10 +149,10 @@ function agentTypeOf(call) {
 }
 
 const JOB_WAIT =
-	"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).";
+	"Run it with `run_in_background` while other work remains, in the foreground once idle (`rule:job-holds-turn`).";
 
 const VERDICTS =
-	"A `DONE` means the agent has stopped: read its report, or take over from its artefact where it sent none. A `STALLED` or `MISSING` means abandon the agent.";
+	"A `DONE` means the agent has stopped: read its report, else its artefact. `STALLED` or `MISSING`: abandon it.";
 
 /**
  * @param {string} file
@@ -162,8 +162,8 @@ const VERDICTS =
  */
 function buildWatchSentence(file, watch, job) {
 	if (job)
-		return `This session is a background job: hold the turn on \`${watch(file, true)}\`, its \`<output_file>\` the one the launch result names. ${JOB_WAIT} ${VERDICTS}`;
-	return `Watch it with one backgrounded \`${watch(file)}\`, its \`<output_file>\` the one the launch result names, then end the turn. When the agent's completion notification arrives, \`TaskStop\` the watcher first. ${VERDICTS}`;
+		return `Background job: hold the turn on \`${watch(file, true)}\`, \`<output_file>\` from the launch result. ${JOB_WAIT} ${VERDICTS}`;
+	return `Watch it with one backgrounded \`${watch(file)}\`, \`<output_file>\` from the launch result, then end the turn; on the agent's completion notification, \`TaskStop\` the watcher first. ${VERDICTS}`;
 }
 
 /**
@@ -191,7 +191,7 @@ function buildWatchNote(call, watch, home, job = false) {
 	const named = artefactPath(call.prompt);
 	if (named === null) return null;
 	const file = expandHome(named, home) ?? named;
-	return `This dispatch names its artefact: ${file}. ${buildWatchSentence(file, watch, job)}`;
+	return `This dispatch names its artefact. ${buildWatchSentence(file, watch, job)}`;
 }
 
 module.exports = {

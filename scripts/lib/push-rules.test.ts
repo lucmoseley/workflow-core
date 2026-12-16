@@ -339,33 +339,29 @@ describe("the injected rules still carry their operative clauses", () => {
 			"the route's headline",
 		],
 		[
-			"the lander's full run is the gate; a red returns as a drop",
+			"the lander's full run is the gate.",
 			"push-cadence",
 			"who gates the push",
 		],
 		[
-			"Run a test only when its verdict chooses your next edit (test-first red, debug loop after a red or drop, measurement, probe or mutation check)",
+			"Run a test only when its verdict chooses your next edit",
 			"push-cadence",
 			"when a run is due",
 		],
 		["never to confirm finished work.", "push-cadence", "no verify run"],
-		[
-			"The push is your own act; never ask the founder for it.",
-			"push-cadence",
-			"whose act the push is",
-		],
+		["Never ask the founder to push.", "push-cadence", "whose act the push is"],
 		[
 			"Push before the turn's last message, or say in that message why the push is held.",
 			"push-cadence",
 			"when the push is due",
 		],
 		[
-			"A REJECTED PUSH means your queue ref holds a commit HEAD lacks",
+			"A REJECTED PUSH: merge your queue ref into HEAD, then land again.",
 			"push-cadence",
 			"the rejected-push recovery",
 		],
 		[
-			"Outside a background job, `result:` never rests on a queue push alone: write it only once `node scripts/landing-status.js` reads the commit landed.",
+			"Outside a background job, write `result:` only once `node scripts/landing-status.js` reads the commit landed.",
 			"push-cadence",
 			"the interactive landing wait",
 		],
