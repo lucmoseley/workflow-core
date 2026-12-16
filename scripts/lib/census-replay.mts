@@ -24,7 +24,17 @@ export interface Payload {
 	mask?: RegExp[];
 }
 
-export class PayloadFault extends Error {}
+export class PayloadFault extends Error {
+	readonly unfinished: boolean;
+
+	constructor(
+		message: string,
+		options?: ErrorOptions & { unfinished?: boolean },
+	) {
+		super(message, options);
+		this.unfinished = options?.unfinished ?? false;
+	}
+}
 
 // guess, #7020: the 10s most hook entries in hooks/hooks.json carry
 const PAYLOAD_TIMEOUT_MS = 10_000;
@@ -248,6 +258,7 @@ function outcomeOf(
 		const why = r.stderr.trim();
 		throw new PayloadFault(
 			`${rel}'s payload ${payload.name} did not finish at ${side}: ${r.error ? r.error.message : `killed by ${r.signal}`}${why ? `: ${why}` : ""}`,
+			{ unfinished: true },
 		);
 	}
 	const stdout = (payload.mask ?? []).reduce(
