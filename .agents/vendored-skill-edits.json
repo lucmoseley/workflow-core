@@ -120,9 +120,9 @@
 			"why": "the hand-off check after claiming (#2391, #4244, #4506); the test runs name the repo's commands.test and its resolver, and the narrowing and test selection are scoped to workflow-core's npm run test (#5823, #1216, #2182, mantahostels#2095); a dispatched subagent's one batched test call (#1517); the /code-review line (#1165); upstream's tdd Skill-tool line omitted (#1777); the /code-review line names the order: pin, dispatch, commit and land, dispose and record (#6220); a test or typecheck runs only when its verdict chooses the next edit, never to confirm finished work, for the session and a dispatched subagent alike (rule:push-cadence, #7916)"
 		},
 		".agents/skills/prototype/SKILL.md": {
-			"editedHash": "eb787032b8449d81bb5d41022a26fefbd7bfa0e582b8834fe3e5ec4666a2687e",
-			"issue": 2842,
-			"why": "the frontmatter description removed, so the skill leaves the start listing (#2036); a third branch, the tool surface, routes to TOOL.md, and rules 2 and 5 and the ambiguity default name it (#2752); the branch-choice justification and the closers of rules 2, 3 and 4 cut (#2842)"
+			"editedHash": "807a1f71a0adc9efedb946028f11b462e59b20802a89a22e9b81529003f0ec51",
+			"issue": 8233,
+			"why": "rule 1 requires prototype in the file or folder name, which the concision backstop keys on (R8233-1)"
 		},
 		".agents/skills/prototype/TOOL.md": {
 			"editedHash": "e8f53b9e70a9553f2f46c85a7c6001ed218bdc2e11afa0562a3fe5b245d47bfc",
