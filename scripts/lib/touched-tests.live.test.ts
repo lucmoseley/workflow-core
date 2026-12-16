@@ -17,20 +17,29 @@ function selectedBy(file: string): string[] {
 	}).files;
 }
 
-it("the guard-registry anchors select the check-guard-registry family and the anchors-merge test", () => {
-	const files = selectedBy(".claude/guard-registry-anchors.json");
-	const family = execFileSync(
+function family(prefix: string): string[] {
+	const files = execFileSync(
 		"git",
-		["ls-files", "scripts/check-guard-registry*.test.ts"],
-		{ cwd: ROOT, encoding: "utf8" },
+		["ls-files", `scripts/${prefix}*.test.ts`],
+		{
+			cwd: ROOT,
+			encoding: "utf8",
+		},
 	)
 		.split("\n")
 		.filter((f) =>
-			/^scripts\/check-guard-registry(-[\w-]+)?\.test\.ts$/.test(f),
+			new RegExp(`^scripts/${prefix}(-[\\w-]+)?\\.test\\.ts$`).test(f),
 		);
-	expect(family).toContain("scripts/check-guard-registry.test.ts");
-	expect(files).toEqual(
-		[...family, "scripts/lib/registry-anchors-merge.test.ts"].sort(),
+	expect(files).toContain(`scripts/${prefix}.test.ts`);
+	return files;
+}
+
+it("the guard-registry anchors select the check-guard-registry family and the anchors-merge test", () => {
+	expect(selectedBy(".claude/guard-registry-anchors.json")).toEqual(
+		[
+			...family("check-guard-registry"),
+			"scripts/lib/registry-anchors-merge.test.ts",
+		].sort(),
 	);
 });
 
@@ -47,21 +56,10 @@ it("a lib in a copied program's closure selects that program's test (#5855)", ()
 });
 
 it("the instruction-surface anchors select their checker tests and the generated-rule-copies test", () => {
-	expect(selectedBy("scripts/instruction-surface-anchors.json")).toEqual([
-		"scripts/check-instruction-surface-cost.test.ts",
-		"scripts/check-instruction-surface-git.test.ts",
-		"scripts/check-instruction-surface-reanchor-replayed.test.ts",
-		"scripts/check-instruction-surface-reanchor-stops.test.ts",
-		"scripts/check-instruction-surface-reanchor-uncommitted.test.ts",
-		"scripts/check-instruction-surface-replay-anchor.test.ts",
-		"scripts/check-instruction-surface-touched-by-broken.test.ts",
-		"scripts/check-instruction-surface-touched-by-closure.test.ts",
-		"scripts/check-instruction-surface-touched-by-own.test.ts",
-		"scripts/check-instruction-surface-touched-by-payloads.test.ts",
-		"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
-		"scripts/check-instruction-surface-touched-by.test.ts",
-		"scripts/check-instruction-surface-verdicts.test.ts",
-		"scripts/check-instruction-surface.test.ts",
-		"scripts/lib/generated-rule-copies.test.ts",
-	]);
+	expect(selectedBy("scripts/instruction-surface-anchors.json")).toEqual(
+		[
+			...family("check-instruction-surface"),
+			"scripts/lib/generated-rule-copies.test.ts",
+		].sort(),
+	);
 });
