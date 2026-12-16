@@ -3292,6 +3292,7 @@
 		".claude/implicit-behaviours.json",
 		".claude/output-styles/core-voice.md",
 		".claude/registrations.json",
+		".claude/rulings/anchors.jsonl",
 		".claude/rulings/keys.json",
 		".claude/rulings/paid.jsonl",
 		".claude/rulings/register.jsonl",

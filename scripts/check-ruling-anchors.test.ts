@@ -181,36 +181,6 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(commit(msg).status).toBe(0);
 	});
 
-	it("refuses a changed value at a governed JSON pointer and passes a pointer move", () => {
-		seed([buildEntry("R3", { governs: ["cfg.json#/dose"] })], {
-			"cfg.json": '{ "dose": 20, "other": 1 }\n',
-		});
-		write("cfg.json", '{ "dose": 10, "other": 1 }\n');
-		const changed = commit("Halve the dose");
-		expect(changed.status).toBe(1);
-		expect(changed.out).toContain("cfg.json#/dose");
-		expect(changed.out).toContain("governed by R3");
-		write("cfg.json", '{ "limits": { "dose": 20 }, "other": 2 }\n');
-		writeRegister(
-			dir,
-			[buildEntry("R3", { governs: ["cfg.json#/limits/dose"] })],
-			{},
-		);
-		expect(commit("Nest the dose").status).toBe(0);
-	});
-
-	it("passes a governed pointer's entry superseded with its value untouched", () => {
-		seed([buildEntry("R3", { governs: ["cfg.json#/dose"] })], {
-			"cfg.json": '{ "dose": 20 }\n',
-		});
-		writeRegister(
-			dir,
-			[buildEntry("R4", { governs: ["cfg.json#/dose"], supersedes: ["R3"] })],
-			{},
-		);
-		expect(commit("Supersede R3").status).toBe(0);
-	});
-
 	it("reads an anchor mentioned in prose up to its id, never its punctuation", () => {
 		seed([buildEntry("R1")], {});
 		write(
@@ -259,5 +229,40 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(r.out).toContain("is not an anchor");
 		write("c.js", `const C = 3; // ${anchor("R9-1")}\n`);
 		expect(commit("Add c").status).toBe(0);
+	});
+});
+
+describe("the ruling-anchor sidecar's trigger (#8219)", () => {
+	const line = "Dose is **20** a day.";
+	const row = { path: "rules.md", text: line, ids: ["R1"] };
+	const seedTie = () => {
+		write(".claude/rulings/anchors.jsonl", `${JSON.stringify(row)}\n`);
+		seed([buildEntry("R1")], { "rules.md": `# Rules\n\n${line}\n` });
+	};
+
+	it("reads a commit staging only a tied path, and passes a rename whose row follows", () => {
+		seedTie();
+		write("rules.md", "# Rules\n\nDose is **10** a day.\n");
+		const r = commit("Halve the dose");
+		expect(r.status).toBe(1);
+		expect(r.out).toContain("rules.md: `Dose is **20** a day.`");
+		expect(r.out).toContain("Supersedes: <old> -> <new>");
+		git(["reset", "-q", "--hard"]);
+		expect(git(["mv", "rules.md", "law.md"]).status).toBe(0);
+		write(
+			".claude/rulings/anchors.jsonl",
+			`${JSON.stringify({ ...row, path: "law.md" })}\n`,
+		);
+		expect(commit("Rename the rules").status).toBe(0);
+	});
+
+	it("leaves a commit touching no tied path unread", () => {
+		seedTie();
+		write("other.md", "Other.\n");
+		const r = commit("Add other");
+		expect([r.status, r.out]).toEqual([
+			0,
+			expect.not.stringMatching(/RULING-ANCHOR/),
+		]);
 	});
 });
