@@ -68,8 +68,8 @@ function largestHolder(a) {
 		["the live sessions' p95 draw", a.drawNeedMb],
 		["the earlyoom floor + margin", (a.floorMb ?? 0) + (a.marginMb ?? 0)],
 		...a.held.map(
-			({ holding, mb }) =>
-				/** @type {[string, number]} */ ([`${holding} reserve`, mb]),
+			({ term, mb }) =>
+				/** @type {[string, number]} */ ([`the ${term} reserve`, mb]),
 		),
 		["the type-check reserve", a.typecheckReserveMb],
 		["guest free memory Windows cannot back", a.windowsChargeMb],

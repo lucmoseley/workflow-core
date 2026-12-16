@@ -1,4 +1,3 @@
-// #8192
 import { descendantsPssKb } from "./descendants-pss-kb.js";
 
 export interface HeavyStep {

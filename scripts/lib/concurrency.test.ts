@@ -730,7 +730,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			ceiling: 6,
 			binding: {
 				limit: "memory",
-				why: "the lander's suite reserve holds most (2200 MB)",
+				why: "the lander reserve holds most (2200 MB)",
 			},
 			also: [{ limit: "CPU", why: "12 sessions fill the ceiling of 12" }],
 			memory: { rows: { live: 3600, other: 1400, pool: 300, finished: 0 } },

@@ -283,18 +283,11 @@ function isFounderNotice(v) {
 /** @param {unknown} v @returns {v is string} */
 const isString = (v) => typeof v === "string";
 
-/**
- * @typedef {{name: string, command: string, peakMb: number}} HeavyStep
- */
+/** @typedef {import("./heavy-steps.mts").HeavyStep} HeavyStep */
 
 /** @param {string} source */
-const compiles = (source) => {
-	try {
-		return typeof new RegExp(source).source === "string";
-	} catch {
-		return false;
-	}
-};
+const compiles = (source) =>
+	orFallback(() => new RegExp(source), null) !== null;
 
 /** @param {unknown} v @returns {v is HeavyStep[]} */
 const isHeavySteps = (v) =>

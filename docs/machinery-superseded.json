@@ -61,7 +61,7 @@
 				"path": "scripts/lib/concurrency.test.ts",
 				"anchors": [
 					{
-						"anchor": "the lander's suite reserve holds most (2200 MB)",
+						"anchor": "the lander reserve holds most (2200 MB)",
 						"needle": "2200 MB"
 					}
 				]

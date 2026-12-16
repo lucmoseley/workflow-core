@@ -716,6 +716,47 @@ describe("the heavy-step reserve (#8192)", () => {
 		expect(json.heavyStepMb).toBe(Peak - 500);
 	});
 
+	it("holds a step under an ended session at its peak less its tree's PSS, as no draw credits it", () => {
+		const host = path.join(dir, "host");
+		const { json } = run(
+			buildMachine({
+				agentsRaw: JSON.stringify([
+					{ sessionId: SELF, cwd: host },
+					{
+						sessionId: "other",
+						pid: 701,
+						kind: "background",
+						state: "done",
+						cwd: host,
+					},
+				]),
+				psLines: ["701 1000 claude", `9200 1000 ${Suite}`],
+				pss: { ...GROWN_PSS, "9200": mbKb(500) },
+				parents: { "9200": "701" },
+			}),
+		);
+		expect(json.heavyStepMb).toBe(Peak - 500);
+	});
+
+	it("holds nothing for a malformed declaration, and says so", () => {
+		const { json } = run(
+			buildMachine({
+				hostConfig: {
+					...HOST_DRAW,
+					heavySteps: [{ name: "full suite", command: "(", peakMb: Peak }],
+				},
+				sessions: [SELF, GROWN],
+				psLines: ["701 1000 claude", `9200 1000 ${Suite}`],
+				pss: GROWN_PSS,
+				parents: { "9200": "701" },
+			}),
+		);
+		expect(json.heavyStepMb).toBe(0);
+		expect(json.reason).toMatch(
+			/holding 0 MB for the heavy steps running: ; a repo's declared heavySteps went unread, so its steps hold nothing: .*"heavySteps" is not/,
+		);
+	});
+
 	it("holds nothing once the step has ended", () => {
 		const { json } = run(
 			buildMachine({

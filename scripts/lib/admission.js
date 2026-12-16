@@ -149,7 +149,7 @@ function cpuSlotsRow(cpu) {
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean, part: boolean }[], unread: UnreadReserve | null }} Gates
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean }[], unread: UnreadReserve | null }} Typechecks
  * @typedef {ChargedLive} Precommits
- * @typedef {{ running: import("./heavy-steps.mts").RunningStep[], unread: UnreadReserve | null }} HeavySteps
+ * @typedef {{ running: import("./heavy-steps.mts").RunningStep[], unread: UnreadReserve | null, problems: string[] }} HeavySteps
  * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, testsHeld: number }} Reserves
  * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, selfPid?: string }} HeldTree
  * @typedef {{ pid: string, rssKb: number, args: string }} PsRow
@@ -252,23 +252,37 @@ function readLiveSessionDraw(id, cwd, byRoot) {
 }
 
 /**
+ * @param {string} root
+ * @returns {{ steps: import("./heavy-steps.mts").HeavyStep[], problem: string | null }}
+ */
+function readRepoHeavySteps(root) {
+	try {
+		const config = readConfig({ root, quiet: true });
+		const [fault] = faultsOn(config, "heavySteps");
+		return {
+			steps: config.heavySteps ?? [],
+			problem: fault ? `${root}: ${buildWarningLine(fault)}` : null,
+		};
+	} catch (e) {
+		return { steps: [], problem: `${root}: ${parseErrLine(e)}` };
+	}
+}
+
+/**
+ * @param {string[]} problems
  * @returns {(cwd: string) => import("./heavy-steps.mts").HeavyStep[]}
  */
-function heavyStepsByRepo() {
+function heavyStepsByRepo(problems) {
 	/** @type {Map<string, import("./heavy-steps.mts").HeavyStep[]>} */
 	const byRoot = new Map();
 	return (cwd) => {
 		const root = cwd ? repoRootOf(cwd) : null;
 		if (!root) return [];
-		let steps = byRoot.get(root);
-		if (steps === undefined) {
-			try {
-				steps = readConfig({ root, quiet: true }).heavySteps ?? [];
-			} catch {
-				steps = [];
-			}
-			byRoot.set(root, steps);
-		}
+		const cached = byRoot.get(root);
+		if (cached !== undefined) return cached;
+		const { steps, problem } = readRepoHeavySteps(root);
+		if (problem) problems.push(problem);
+		byRoot.set(root, steps);
 		return steps;
 	};
 }
@@ -279,15 +293,18 @@ function heavyStepsByRepo() {
  * @returns {HeavySteps}
  */
 function readHeavySteps(listed, { ps, children, stopPids }) {
-	const stepsOf = heavyStepsByRepo();
+	/** @type {string[]} */
+	const problems = [];
+	const stepsOf = heavyStepsByRepo(problems);
 	if (!ps.ok) {
 		const peaks = [...(listed.pids?.keys() ?? [])].flatMap((id) =>
 			stepsOf(listed.cwds?.get(id) ?? "").map((s) => s.peakMb),
 		);
 		return peaks.length === 0
-			? { running: [], unread: null }
+			? { running: [], unread: null, problems }
 			: {
 					running: [],
+					problems,
 					unread: {
 						chargeMb: Math.max(...peaks),
 						why: `the largest declared step's peak: \`ps\` would not list: ${ps.error}`,
@@ -303,6 +320,7 @@ function readHeavySteps(listed, { ps, children, stopPids }) {
 			selfId: fromEnv() ?? null,
 		}),
 		unread: null,
+		problems,
 	};
 }
 
@@ -401,7 +419,7 @@ const buildHeldBackNote = ({
 	windowsChargeMb = 0,
 }) =>
 	`${held
-		.filter(({ mb }) => mb)
+		.filter((r) => r.mb || ("unreadNote" in r && r.unreadNote))
 		.map(({ mb, holding }) => `, holding ${mb} MB for ${holding}`)
 		.join("")}${
 		typecheckReserveMb
@@ -853,12 +871,12 @@ function heavyStepsHeld(running, { pssKbOf, children, sessionPids }) {
 /**
  * @param {Reserves} reserves
  * @param {HeldTree} tree
- * @param {HeavySteps} [heavySteps]
+ * @param {HeavySteps} heavySteps
  */
 const heldReserves = (
 	{ landers, gates, heldRuns, precommits },
 	tree,
-	heavySteps = { running: [], unread: null },
+	heavySteps,
 ) => [
 	{
 		field: /** @type {const} */ ("landerMb"),
@@ -891,15 +909,30 @@ const heldReserves = (
 	},
 	{
 		field: /** @type {const} */ ("heavyStepMb"),
-		...(heavySteps.unread === null
-			? heavyStepsHeld(heavySteps.running, tree)
-			: {
-					mb: heavySteps.unread.chargeMb,
-					holding: `the heavy steps running, as ${heavySteps.unread.why}`,
-				}),
+		...withProblems(
+			heavySteps.unread === null
+				? heavyStepsHeld(heavySteps.running, tree)
+				: heldOrUnread(heavySteps.unread, () => 0, {
+						holding: "the heavy steps running",
+					}),
+			heavySteps.problems,
+		),
 		term: "heavy step",
 	},
 ];
+
+/**
+ * @param {{ mb: number, holding: string }} held
+ * @param {string[]} problems
+ */
+const withProblems = ({ mb, holding }, problems) =>
+	problems.length === 0
+		? { mb, holding }
+		: {
+				mb,
+				holding: `${holding}; a repo's declared heavySteps went unread, so its steps hold nothing: ${problems.join("; ")}`,
+				unreadNote: true,
+			};
 
 /**
  * @param {UnreadReserve | null} unread
