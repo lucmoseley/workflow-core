@@ -494,6 +494,15 @@
 			"failure": "closed",
 			"tree": "host",
 			"host": "shell-guard-host.js"
+		},
+		{
+			"name": "record-chrome-launch",
+			"core": "chrome-launch-before.mts",
+			"tools": "Bash",
+			"if": ["Bash(*chrome.exe*)", "Bash(*claude-child.js*)"],
+			"failure": "open",
+			"tree": "host",
+			"host": "chrome-launch-host.mts"
 		}
 	],
 	"PostToolUse": [
@@ -570,6 +579,15 @@
 			"failure": "open",
 			"tree": "host",
 			"host": "issue-placement-host.js"
+		},
+		{
+			"name": "claim-chrome-windows",
+			"core": "chrome-launch-after.mts",
+			"tools": "Bash",
+			"if": ["Bash(*chrome.exe*)", "Bash(*claude-child.js*)"],
+			"failure": "open",
+			"tree": "host",
+			"host": "chrome-launch-host.mts"
 		}
 	]
 }
