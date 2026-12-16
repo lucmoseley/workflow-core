@@ -163,7 +163,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 
 ## `design-pass`
 
-**It marks a ticket whose work is a design pass**, so its session must start with impeccable on (#8183). It sits alongside `takes:` and `kind:`, never in place of one. **Producer: whoever files or triages the ticket.** **Consumer: `scripts/dispatch-sessions.js`**, which starts the member's session with impeccable on where an issue its command takes carries the label, never one its prompt only cites (`scripts/lib/design-pass.mts`); the refill loop and `/pick-next` dispatch both launch through it.
+**It marks a ticket whose work is a design pass**, so its session must start with impeccable on (#8183). It sits alongside `takes:` and `kind:`, never in place of one. **Producer: whoever files or triages the ticket.** **Consumer: `scripts/dispatch-sessions.js`**, which starts the member's session with impeccable on where an issue its command takes carries the label, never one its prompt only cites (`scripts/lib/design-pass.mts`); the refill loop and `/pick-next` dispatch both launch through it. **And `scripts/lib/refill-resume.js`**, which resumes a stopped session with impeccable on where an issue it holds carries the label (#8191).
 
 ## `urgent`
 
