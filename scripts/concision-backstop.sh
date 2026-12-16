@@ -10,7 +10,7 @@ PROSE=(
   ':(exclude)*.css' ':(exclude)*.svg' ':(exclude)*.lock'
   ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.webp' ':(exclude)*.ico'
   ':(exclude)public' ':(exclude).husky'
-  ':(exclude,glob)**/*prototype*/**/*.html' ':(exclude,glob)**/*prototype*.html'
+  ':(exclude,glob)**/*prototype*/**/*.html' ':(exclude,glob)**/*prototype*.html' # ruling:R8233-1
 )
 
 here="${BASH_SOURCE[0]%/*}"
