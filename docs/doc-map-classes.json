@@ -56,6 +56,14 @@
 		"route": null,
 		"consumes": null
 	},
+	".claude/rulings/anchors.jsonl": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The ruling-anchor sidecar: one JSON row per line or JSON value a ruling governs that cannot carry an inline `ruling:<id>` anchor — its `path`, its whitespace-collapsed `text` or a `pointer`, and its `ids`; `scripts/check-ruling-anchors.mts` holds the tied line or value to it at commit",
+		"route": "Direct, by the session placing a tie",
+		"consumes": null
+	},
 	".claude/rulings/keys.json": {
 		"section": "Evidence & data",
 		"class": "source-of-truth",

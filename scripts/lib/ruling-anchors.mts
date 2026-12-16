@@ -1,11 +1,21 @@
 import { canonicalJson } from "./canonical-json.js";
+import { orFallback } from "./caught.js";
+import { isStrings } from "./json-shape.mts";
+import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
 import { anchorFor, anchorIdsIn } from "./ruling-anchor-token.mts";
 import type { NonPass, RulingOutcome } from "./ruling-check-log.mts";
-import { byId, type Entry, type Register } from "./rulings.mts";
-import { ID, ID_FORM, ID_SOURCE, REGISTER_REL } from "./rulings-paths.mts";
+import { byId, type Register } from "./rulings.mts";
+import {
+	ANCHORS_REL,
+	ID,
+	ID_FORM,
+	ID_SOURCE,
+	REGISTER_REL,
+} from "./rulings-paths.mts";
 
 export type Side = "head" | "index";
+type Read = (side: Side, file: string) => string;
 
 interface AnchorInputs {
 	diff: string;
@@ -14,7 +24,7 @@ interface AnchorInputs {
 	staged: Register;
 	ledgerIds: ReadonlySet<string>;
 	override: ReadonlySet<string>;
-	readJson: (side: Side, file: string) => unknown;
+	read: Read;
 }
 
 interface AnchorVerdict {
@@ -32,7 +42,7 @@ interface FileDiff {
 interface Broken {
 	where: string;
 	ids: string[];
-	isLine: boolean;
+	kind: "line" | "row";
 }
 
 interface Resolved {
@@ -44,7 +54,13 @@ interface Context {
 	inputs: AnchorInputs;
 	supersedes: ReadonlyMap<string, string>;
 	addedIds: ReadonlySet<string>;
+	rowIds: ReadonlySet<string>;
 }
+
+type TieRow = { path: string; ids: string[] } & (
+	| { text: string }
+	| { pointer: string }
+);
 
 const HUNK = /^@@ /;
 const DIFF_HEAD = /^diff --git /;
@@ -102,15 +118,6 @@ const isDeparted = (message: string, id: string) =>
 		String.raw`(?<![\w-])${escapeRe(id)}\s+departed\s+from\s+its\s+means\s+${DASH}\s+\w+:\s*\S`,
 	).test(message);
 
-const JSON_POINTER = /^(.+\.json)#(\/.*)$/i;
-
-function jsonGoverns(e: Entry): { file: string; pointer: string }[] {
-	return e.governs.flatMap((g) => {
-		const m = JSON_POINTER.exec(g);
-		return m?.[1] && m[2] !== undefined ? [{ file: m[1], pointer: m[2] }] : [];
-	});
-}
-
 const MISSING = Symbol("missing");
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/;
 
@@ -133,6 +140,9 @@ function valueAt(doc: unknown, pointer: string): unknown {
 const canonical = (v: unknown): string =>
 	v === MISSING ? "<missing>" : (canonicalJson(v, true) ?? "undefined");
 
+const parseJson = (text: string): unknown =>
+	orFallback((): unknown => JSON.parse(text), undefined);
+
 function brokenLines(files: readonly FileDiff[]): Broken[] {
 	const twins = new Map<string, number>();
 	for (const a of files.flatMap((f) => f.added)) {
@@ -147,7 +157,7 @@ function brokenLines(files: readonly FileDiff[]): Broken[] {
 			const k = normalise(r);
 			const left = twins.get(k) ?? 0;
 			if (left > 0) twins.set(k, left - 1);
-			else out.push({ where: `${f.file}: \`${k}\``, ids, isLine: true });
+			else out.push({ where: `${f.file}: \`${k}\``, ids, kind: "line" });
 		}
 	return out;
 }
@@ -161,35 +171,158 @@ const malformed = (files: readonly FileDiff[]) =>
 		),
 	);
 
-function brokenPointers(inputs: AnchorInputs): Broken[] {
-	const out: Broken[] = [];
-	for (const e of inputs.head.entries) {
-		const was = jsonGoverns(e);
-		if (was.length === 0) continue;
-		const moved =
-			byId(inputs.staged, e.id) ??
-			inputs.staged.entries.find((s) => s.supersedes?.includes(e.id));
-		const now = moved ? jsonGoverns(moved) : [];
-		was.forEach((w, i) => {
-			const n = now[i];
-			const before = canonical(
-				valueAt(inputs.readJson("head", w.file), w.pointer),
-			);
-			const after = n
-				? canonical(valueAt(inputs.readJson("index", n.file), n.pointer))
-				: "<no pointer>";
-			if (before === after) return;
-			const dropped = n
-				? ""
-				: ` (${REGISTER_REL} no longer names it under ${e.id})`;
-			out.push({
-				where: `${w.file}#${w.pointer}${dropped}`,
-				ids: [e.id],
-				isLine: false,
-			});
-		});
+const ROW_KEYS = new Set(["path", "text", "pointer", "ids"]);
+
+const idsFault = (ids: unknown) =>
+	isStrings(ids) && ids.length > 0 && ids.every((id) => ID.test(id))
+		? null
+		: `ids must be a non-empty list, each ${ID_FORM}`;
+
+function rowFault(o: Record<string, unknown>) {
+	const extra = Object.keys(o).filter((k) => !ROW_KEYS.has(k));
+	if (extra.length > 0) return `unknown field(s) ${extra.join(", ")}`;
+	if (typeof o.path !== "string" || o.path === "")
+		return "path must be a repo path";
+	if ("text" in o === "pointer" in o)
+		return "a row carries exactly one of text and pointer";
+	if ("text" in o && (typeof o.text !== "string" || normalise(o.text) === ""))
+		return "text must be the line's non-blank text";
+	if (
+		"pointer" in o &&
+		(typeof o.pointer !== "string" || !o.pointer.startsWith("/"))
+	)
+		return 'pointer must be a JSON Pointer starting "/"';
+	return idsFault(o.ids);
+}
+
+const toTie = (o: Record<string, unknown>): TieRow => {
+	const base = { path: String(o.path), ids: o.ids as string[] };
+	return typeof o.pointer === "string"
+		? { ...base, pointer: o.pointer }
+		: { ...base, text: normalise(String(o.text)) };
+};
+
+export function parseTies(text: string): { rows: TieRow[]; faults: string[] } {
+	const parsed = parseJsonl(text);
+	const faults = parsed.bad.map(
+		(n) => `${ANCHORS_REL} line ${n}: not a JSON object`,
+	);
+	const rows: TieRow[] = [];
+	for (const { row, line } of parsed.entries) {
+		const fault = rowFault(row); // ruling:R8211-1
+		if (fault) faults.push(`${ANCHORS_REL} line ${line}: ${fault}`);
+		else rows.push(toTie(row));
+	}
+	return { rows, faults };
+}
+
+const rowLabel = (r: TieRow) =>
+	"pointer" in r ? `${r.path}#${r.pointer}` : `${r.path}: \`${r.text}\``;
+
+function tieOf(read: Read, side: Side, r: TieRow): string {
+	return "pointer" in r
+		? `value ${canonical(valueAt(parseJson(read(side, r.path)), r.pointer))}`
+		: `text ${r.text}`;
+}
+
+const countLine = (body: string, line: string) =>
+	body.split("\n").filter((l) => normalise(l) === line).length;
+
+function foundAt(body: string, r: TieRow, wanted: number): number {
+	if ("pointer" in r)
+		return valueAt(parseJson(body), r.pointer) === MISSING ? 0 : wanted;
+	return countLine(body, r.text);
+}
+
+function absentRows(read: Read, rows: readonly TieRow[]): Set<TieRow> {
+	const groups = new Map<string, TieRow[]>();
+	for (const r of rows) {
+		const k = `${r.path}\n${"pointer" in r ? r.pointer : `\n${r.text}`}`;
+		groups.set(k, [...(groups.get(k) ?? []), r]);
+	}
+	const out = new Set<TieRow>();
+	for (const g of groups.values()) {
+		const [r] = g;
+		if (!r) continue;
+		if (foundAt(read("index", r.path), r, g.length) < g.length)
+			for (const x of g) out.add(x);
 	}
 	return out;
+}
+
+interface Slot {
+	row: TieRow;
+	tie: string;
+	gained: boolean;
+}
+
+const spot = (r: TieRow) =>
+	"pointer" in r ? `${r.path}#${r.pointer}` : r.path;
+
+function gainedTie(read: Read, r: TieRow, tie: string): boolean {
+	if ("pointer" in r) return tieOf(read, "head", r) !== tie;
+	return (
+		countLine(read("head", r.path), r.text) <
+		countLine(read("index", r.path), r.text)
+	);
+}
+
+function matchTies(
+	read: Read,
+	head: readonly TieRow[],
+	staged: readonly TieRow[],
+): { lost: Map<TieRow, string[]>; matched: Set<TieRow> } {
+	const slots: Slot[] = staged.map((row) => {
+		const tie = tieOf(read, "index", row);
+		return { row, tie, gained: gainedTie(read, row, tie) };
+	});
+	const taken = new Map<string, Set<Slot>>();
+	const lost = new Map<TieRow, string[]>();
+	const matched = new Set<TieRow>();
+	for (const h of head) {
+		const t = tieOf(read, "head", h);
+		for (const id of h.ids) {
+			const used = taken.get(id) ?? new Set<Slot>();
+			const open = slots.filter(
+				(s) => !used.has(s) && s.tie === t && s.row.ids.includes(id),
+			);
+			const slot =
+				open.find((s) => spot(s.row) === spot(h)) ?? open.find((s) => s.gained);
+			if (slot) {
+				used.add(slot);
+				taken.set(id, used);
+				matched.add(slot.row);
+			} else lost.set(h, [...(lost.get(h) ?? []), id]);
+		}
+	}
+	return { lost, matched };
+}
+
+function brokenRows(
+	read: Read,
+	head: readonly TieRow[],
+	staged: readonly TieRow[],
+): { broken: Broken[]; stale: TieRow[] } {
+	const broken: Broken[] = [];
+	const done = new Set<string>();
+	const { lost, matched } = matchTies(read, head, staged);
+	for (const [h, ids] of lost) {
+		broken.push({ where: `${rowLabel(h)} (${ANCHORS_REL})`, ids, kind: "row" });
+		for (const id of ids) done.add(id);
+	}
+	const headIds = new Set(head.flatMap((r) => r.ids));
+	const stale: TieRow[] = [];
+	for (const s of absentRows(read, staged)) {
+		if (!matched.has(s) || s.ids.some((id) => !headIds.has(id))) stale.push(s);
+		const ids = s.ids.filter((id) => headIds.has(id) && !done.has(id));
+		if (matched.has(s) && ids.length > 0)
+			broken.push({
+				where: `${rowLabel(s)} (${ANCHORS_REL}; no longer at its path)`,
+				ids,
+				kind: "row",
+			});
+	}
+	return { broken, stale };
 }
 
 function registerSupersessionWhy(
@@ -209,10 +342,12 @@ function supersessionWhy(
 	ctx: Context,
 	old: string,
 	next: string,
-	isLine: boolean,
+	kind: Broken["kind"],
 ): string | null {
-	if (isLine && !ctx.addedIds.has(next))
+	if (kind === "line" && !ctx.addedIds.has(next))
 		return `no staged added line carries ${anchorFor(next)}`;
+	if (kind === "row" && !ctx.rowIds.has(next))
+		return `no staged ${ANCHORS_REL} row carries ${next}`;
 	if (byId(ctx.inputs.head, old))
 		return registerSupersessionWhy(ctx.inputs, old, next);
 	if (ctx.inputs.ledgerIds.has(next)) return null;
@@ -222,12 +357,12 @@ function supersessionWhy(
 		: `${old} is a delegated decision's id, and neither the delegated-decision ledger nor the staged ${REGISTER_REL} holds a ${next} naming it`;
 }
 
-function resolve(ctx: Context, id: string, isLine: boolean): Resolved {
+function resolve(ctx: Context, id: string, kind: Broken["kind"]): Resolved {
 	const { inputs } = ctx;
 	if (inputs.override.has(id)) return { outcome: "override" };
 	const next = ctx.supersedes.get(id);
 	if (next) {
-		const why = supersessionWhy(ctx, id, next, isLine);
+		const why = supersessionWhy(ctx, id, next, kind);
 		return why === null
 			? { outcome: "superseded" }
 			: {
@@ -248,16 +383,17 @@ function judge(
 	const byOutcome = new Map<RulingOutcome, string[]>();
 	const whys: string[] = [];
 	for (const id of b.ids) {
-		const r = resolve(ctx, id, b.isLine);
+		const r = resolve(ctx, id, b.kind);
 		byOutcome.set(r.outcome, [...(byOutcome.get(r.outcome) ?? []), id]);
 		if (r.why) whys.push(r.why);
 	}
 	const nonPasses = [...byOutcome].map(([outcome, ids]) => ({ ids, outcome }));
 	const refused = byOutcome.get("refused");
 	if (!refused) return { nonPasses, refusal: null };
-	const what = b.isLine
-		? "it has no unchanged twin among the staged added lines: its value changed, its anchor dropped, or it was deleted"
-		: "its value changed";
+	const what =
+		b.kind === "line"
+			? "it has no unchanged twin among the staged added lines: its value changed, its anchor dropped, or it was deleted"
+			: "no staged row ties its ids to that unchanged line or value: the line or value changed, the row changed or was dropped, or the line left the row's path";
 	const extra = whys.length > 0 ? `; ${whys.join("; ")}` : "";
 	return {
 		nonPasses,
@@ -265,21 +401,46 @@ function judge(
 	};
 }
 
+function memo(read: Read): Read {
+	const cache = new Map<string, string>();
+	return (side, file) => {
+		const k = `${side}:${file}`;
+		const hit = cache.get(k);
+		if (hit !== undefined) return hit;
+		const text = read(side, file);
+		cache.set(k, text);
+		return text;
+	};
+}
+
 export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
+	const read = memo(inputs.read);
 	const files = parseStagedDiff(inputs.diff);
 	const bad = malformed(files);
-	const refusals = bad.map(
-		({ id, file }) =>
-			`${file}: \`${anchorFor(id)}\` is not an anchor; an anchor is ruling:${ID_FORM}`,
-	);
+	const head = parseTies(read("head", ANCHORS_REL)).rows;
+	const staged = parseTies(read("index", ANCHORS_REL));
+	const rows = brokenRows(read, head, staged.rows); // ruling:R8211-1
+	const refusals = [
+		...bad.map(
+			({ id, file }) =>
+				`${file}: \`${anchorFor(id)}\` is not an anchor; an anchor is ruling:${ID_FORM}`,
+		),
+		...staged.faults,
+		...rows.stale.map(
+			(r) =>
+				`${rowLabel(r)} — a new ${ANCHORS_REL} row whose ${"pointer" in r ? "pointer names no value" : "line does not occur"} at its path`,
+		),
+	];
+	const badIds = [...bad.map((b) => b.id), ...rows.stale.flatMap((r) => r.ids)];
 	const nonPasses: NonPass[] =
-		bad.length > 0 ? [{ ids: bad.map((b) => b.id), outcome: "refused" }] : [];
+		badIds.length > 0 ? [{ ids: badIds, outcome: "refused" }] : [];
 	const ctx: Context = {
 		inputs,
 		supersedes: supersessions(inputs.message),
 		addedIds: new Set(files.flatMap((f) => f.added.flatMap(anchorIdsIn))),
+		rowIds: new Set(staged.rows.flatMap((r) => r.ids)),
 	};
-	const broken = [...brokenLines(files), ...brokenPointers(inputs)];
+	const broken = [...brokenLines(files), ...rows.broken];
 	for (const b of broken) {
 		const judged = judge(ctx, b);
 		nonPasses.push(...judged.nonPasses);

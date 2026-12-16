@@ -27,7 +27,7 @@ describe("the checker lines judgeHook names", () => {
 		const line = hook
 			.split("\n")
 			.find((l) => l.includes("scripts/precommit-dispatch.js"));
-		expect(line).toMatch(/\|\| exit "\$\?"$/);
+		expect(line).toMatch(/\|\| exit "\$\?"(?:\s+#.*)?$/);
 		expect(lines(line ?? "")).toEqual([]);
 		expect(lines((line ?? "").replace('exit "$?"', "exit 1"))).toEqual([1]);
 	});
