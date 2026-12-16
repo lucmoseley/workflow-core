@@ -207,7 +207,12 @@ export const writeMap = (
 export const check = (env: Record<string, string> = {}, ...args: string[]) => {
 	const r = runInProcess(SCRIPT, args, {
 		cwd: repo,
-		env: { ...process.env, WFC_SCRIPT_ROOT: bareCoreRoot(), ...env },
+		env: {
+			...process.env,
+			CLAUDE_CONFIG_DIR: path.join(repo, ".git", "claude-config"),
+			WFC_SCRIPT_ROOT: bareCoreRoot(),
+			...env,
+		},
 	});
 	return { status: r.status, stdout: r.stdout, out: `${r.stdout}${r.stderr}` };
 };
