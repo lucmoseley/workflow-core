@@ -146,7 +146,7 @@ function bringHooks(ctx) {
 				? `; move its own gates to ${rel}.local and delete it, and the next upgrade writes the shim`
 				: "";
 			ctx.out(
-				`skipped ${rel} — the adopter's own hook (no shim marker or WFC_PLUGIN_ROOT line), so the core's ${hook} gate does not run there${wayOut}`,
+				`skipped ${rel} — the adopter's own hook (no shim marker or WFC_PLUGIN_ROOT line), so the core's ${hook} gate does not run there${wayOut}`, // ruling:R7738-511
 			);
 			return [];
 		}

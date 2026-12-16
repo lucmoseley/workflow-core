@@ -171,13 +171,10 @@ describe("writing an answered question (#7737)", () => {
 		expect(entries()).toEqual([
 			expect.objectContaining({
 				id: "R12-1",
-				kind: "ruling",
-				class: "binding",
 				wordsKind: "accepted-option",
 				pick: "recommended",
 				keys: ["form-video"],
 				governs: ["guides/move.html"],
-				status: "in-force",
 			}),
 		]);
 		expect(keys()).toEqual({ "form-video": ["narrated", "voiceover"] });
@@ -198,15 +195,6 @@ describe("writing an answered question (#7737)", () => {
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
 		expect(lastCommitMessage(dir)).toMatch(/^Rulings: R1-1, R1-2, R12-1$/m);
-	});
-
-	it("splits a goal and its means into a binding and an evidence entry", () => {
-		const r = run([...RULING, "--means", "Record the voice with a lapel mic."]);
-		expect(r.status).toBe(0);
-		expect(entries().map((e) => [e.id, e.class, e.statement])).toEqual([
-			["R12-1", "binding", "Every move's video explains form aloud."],
-			["R12-2", "evidence", "Record the voice with a lapel mic."],
-		]);
 	});
 
 	it("gives a session in another worktree, recording against the same ticket from the same register state, the next id (#7823)", () => {
@@ -271,6 +259,7 @@ describe("writing an answered question (#7737)", () => {
 			fs.readFileSync(path.join(dir, ".claude/rulings/paid.jsonl"), "utf8"),
 		);
 		expect(row.issue).toBe(12);
+		expect(row.check).toBe("github");
 	});
 
 	it("pays the owed question it records, leaving the others owed", () => {
@@ -297,6 +286,29 @@ describe("leaving a record a GitHub copy of the round can find (#7854)", () => {
 			askSource(asks["1"] ?? ""),
 			askSource(asks["2"] ?? ""),
 		]);
+	});
+});
+
+describe("naming the check each payment settles (#8176)", () => {
+	const paidRows = (): Row[] =>
+		fs
+			.readFileSync(path.join(dir, ".claude/rulings/paid.jsonl"), "utf8")
+			.split("\n")
+			.filter(Boolean)
+			.map((l) => JSON.parse(l));
+
+	it("writes the debt's cause as check on an ask row", () => {
+		askedRound();
+		expect(run(["--question", "1", "--none", "asked back"]).status).toBe(0);
+		expect(paidRows()).toEqual([expect.objectContaining({ check: "round" })]);
+	});
+
+	it("writes no check on a filed ticket's row, whose source names it", () => {
+		addDebt("s1", filingDebt("acme/widgets", 12), dir);
+		expect(run(["--none", "his words restate R3"]).status).toBe(0);
+		const [row] = paidRows();
+		expect(row?.source).toBe("filed acme/widgets#12");
+		expect(row).not.toHaveProperty("check");
 	});
 });
 
@@ -443,7 +455,7 @@ describe("superseding and reversing", () => {
 		addDebt("s1", filingDebt("acme/widgets", 12), dir);
 		const r = run([...RULING, "--supersedes", "R1"]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("R1 is binding");
+		expect(r.stderr).toContain("R1 is a binding ruling");
 	});
 
 	it("refuses to retire a binding entry where no owed answer of his backs the write", () => {
@@ -451,7 +463,7 @@ describe("superseding and reversing", () => {
 		const r = run([...RULING, "--supersedes", "R1"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			"R1 is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may supersede it",
+			"R1 is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own prose may supersede it",
 		);
 	});
 
@@ -475,7 +487,6 @@ describe("superseding and reversing", () => {
 		expect(entries()).toEqual([
 			expect.objectContaining({
 				id: "R12-1",
-				status: "in-force",
 				supersedes: ["R1"],
 			}),
 		]);
@@ -563,8 +574,8 @@ describe("superseding and reversing", () => {
 			const r = run(linked());
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(why);
-			expect(r.stderr).toContain("R1 is binding");
-			expect(entries()[0]?.status).toBe("in-force");
+			expect(r.stderr).toContain("R1 is a binding ruling");
+			expect(entries().map((e) => e.id)).toEqual(["R1"]);
 		});
 
 		it("reads a round on a pull request, its owner in any case", () => {
@@ -647,20 +658,16 @@ describe("superseding and reversing", () => {
 		);
 	});
 
-	it("deletes every entry a comma list names, naming each in the one successor, refusing the lot if one is binding (#7905)", () => {
-		const evidence = (id: string) =>
-			buildEntry(id, {
-				class: "evidence",
-				governs: [`guides/${id}.html`],
-			});
-		const decide = (ids: string) =>
-			run([...RULING, "--supersedes", ids, "--build-ticket", "77"]);
-		seed([evidence("R1"), buildOld({ id: "R2" }), evidence("R3")]);
-		const refused = decide("R1,R2");
+	it("deletes every entry a comma list names, naming each in the one successor, refusing the lot without his answer (#7905)", () => {
+		seed([buildOld(), buildOld({ id: "R2" }), buildOld({ id: "R3" })]);
+		const refused = run([...RULING, "--supersedes", "R1,R3"]);
 		expect(refused.status).toBe(2);
-		expect(refused.stderr).toContain("R2 is binding");
+		expect(refused.stderr).toContain("R1 is a binding ruling");
 		expect(entries().map((e) => e.id)).toEqual(["R1", "R2", "R3"]);
-		expect(decide("R1, R3").status).toBe(0);
+		expect(
+			run([...answered(), "--supersedes", "R1, R3", "--build-ticket", "77"])
+				.status,
+		).toBe(0);
 		expect(entries().map((e) => [e.id, e.supersedes ?? null])).toEqual([
 			["R2", null],
 			["R12-1", ["R1", "R3"]],

@@ -101,7 +101,7 @@ function mergeFrontiers(repos) {
 		.sort(
 			(a, b) =>
 				compareLevels(levels(a.row), levels(b.row)) ||
-				byAge(a.row, b.row) ||
+				byAge(a.row, b.row) || // ruling:R7738-739
 				a.launched - b.launched ||
 				a.row.number - b.row.number ||
 				a.root.localeCompare(b.root),

@@ -56,7 +56,7 @@ const QUESTIONS = {
 	[QUESTION_KEY]: {
 		type: "boolean",
 		instructions:
-			"This is a message an assistant is sending to the project founder. Does it put a choice to the founder — two or more alternative courses of action offered for the founder to pick between?",
+			"This is a message an assistant is sending to the project founder. Does it put a choice to the founder — two or more alternative courses of action offered for the founder to pick between?", // ruling:R7738-41
 		criteria: {
 			true: "the message offers two or more alternatives and asks or expects the founder to choose one",
 			false:
@@ -161,14 +161,14 @@ const FIX_OR_FILE_NOTICE =
 
 const OUTAGE_NOTICE =
 	"JEV ADVISORY — the plain-prose choice check could not reach its vendor this " +
-	"session, so silence from it is not a clean bill of health. Said once; " +
+	"session, so silence from it is not a clean bill of health. Said once; " + // ruling:R7738-36
 	"nothing is refused, and the turn stands.";
 
 const MALFORMED_NOTICE =
 	"JEV ADVISORY — the plain-prose choice check's vendor answered this session " +
 	"in a shape it cannot read, so the check is not running and its silence is " +
 	"not a clean bill of health. This is a repo fix, not an outage, and it does " +
-	"not count toward the adoption's reversal (#175). Said once; nothing is refused.";
+	"not count toward the adoption's reversal (#175). Said once; nothing is refused."; // ruling:R7738-75
 
 const REFUSED_NOTICE =
 	"JEV ADVISORY — the plain-prose choice check's vendor refused its key this " +

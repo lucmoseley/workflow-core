@@ -1,4 +1,4 @@
-const RETRO_BUNDLE_CAP = 8;
+const RETRO_BUNDLE_CAP = 8; // ruling:R7738-362
 const RETRO_MARK = /^Standalone: retro-sweep finding\b/m;
 
 const RETRO_BUNDLE_MODEL = "opus";

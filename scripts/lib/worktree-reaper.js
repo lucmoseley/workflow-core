@@ -66,7 +66,7 @@ const {
 const { requireKey } = require("./workflow-core-config.js");
 
 // #4366 guess
-const KEEP_MS = 3 * 24 * 60 * 60_000;
+const KEEP_MS = 3 * 24 * 60 * 60_000; // ruling:R7738-780
 const REAPED_RECORD = "wfc-reaped-worktrees.jsonl";
 const REPORTED_RECORD = "wfc-reap-reported.json";
 // #7478 guess

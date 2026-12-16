@@ -103,17 +103,12 @@ describe("the governed-path commit-msg row (#7736)", () => {
 	});
 
 	it("refuses a superseded id, naming its successor", () => {
-		register([
-			buildEntry("R1", {
-				governs: ["a.md"],
-				status: "superseded",
-				supersededBy: "R2",
-			}),
-			buildEntry("R2", { governs: ["a.md"] }),
-		]);
+		register([buildEntry("R2", { governs: ["a.md"], supersedes: ["R1"] })]);
 		const r = commit("Edit a\n\nRulings: R1, R2\n");
 		expect(r.status).toBe(1);
-		expect(r.out).toContain("R1 is superseded; cite its successor R2");
+		expect(r.out).toContain(
+			"R1 was superseded and deleted: name its successor R2",
+		);
 	});
 
 	it("reads a governed heading from the section the change falls in", () => {
@@ -125,14 +120,8 @@ describe("the governed-path commit-msg row (#7736)", () => {
 		expect(r.out).toContain("naming R1");
 	});
 
-	it("passes every commit while the register holds no in-force entry", () => {
-		register([
-			buildEntry("R1", {
-				governs: ["a.md"],
-				status: "superseded",
-				supersededBy: "R1",
-			}),
-		]);
+	it("passes every commit while the register holds no entry", () => {
+		register([]);
 		expect(commit("Edit a")).toEqual({
 			status: 0,
 			out: "OK: no weakened check staged.\n",

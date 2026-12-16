@@ -13,7 +13,7 @@ import {
 
 type Retirement = "superseded" | "reversed";
 
-export type Draft = Omit<Entry, "id" | "status" | "supersededBy">;
+export type Draft = Omit<Entry, "id">;
 
 export interface Plan {
 	drafts?: Draft[];
@@ -24,7 +24,7 @@ export interface Plan {
 		byFounder: () => boolean;
 		isDelegated: (id: string) => boolean;
 	};
-	watermark?: { issues?: string | null; ledger?: string | null };
+	watermark?: { issues?: string | null };
 }
 
 export type Reserve = (next: number, count: number) => number;
@@ -97,13 +97,9 @@ function retireFaults(
 		return retire.isDelegated(id)
 			? []
 			: [`${id} is neither in the register nor a delegated decision's id`];
-	if (old.status !== "in-force")
+	if (!retire.byFounder())
 		return [
-			`${id} is ${old.status}, not in force, so it cannot be ${retire.as}`,
-		];
-	if (old.class === "binding" && !retire.byFounder())
-		return [
-			`${id} is binding: only an answered round, owed in this session or linked in --source, or the founder's own prose may ${retire.as === "reversed" ? "reverse" : "supersede"} it`,
+			`${id} is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own prose may ${retire.as === "reversed" ? "reverse" : "supersede"} it`,
 		];
 	return [];
 }
@@ -123,13 +119,6 @@ function planFaults(reg: Register, plan: Plan): string[] {
 	];
 }
 
-function deleteChain(reg: Register, id: string, deleted: Set<string>) {
-	deleted.add(id);
-	for (const e of reg.entries)
-		if (e.supersededBy === id && !deleted.has(e.id))
-			deleteChain(reg, e.id, deleted);
-}
-
 function retireInto(reg: Register, plan: Plan, added: Entry[], rw: Rewrite) {
 	const first = added[0];
 	if (!plan.retire || !first) return;
@@ -137,7 +126,7 @@ function retireInto(reg: Register, plan: Plan, added: Entry[], rw: Rewrite) {
 	for (const id of plan.retire.ids) {
 		if (!byId(reg, id)) continue;
 		const old = entryOf(reg, id);
-		deleteChain(reg, old.id, rw.deleted);
+		rw.deleted.add(old.id);
 		rw.retired.push({ old, successor: first, as: plan.retire.as });
 	}
 }
@@ -150,10 +139,7 @@ function watermarkRows(reg: Register, plan: Plan): object[] {
 	if (!mark) return [];
 	return [
 		{
-			watermark: {
-				issues: markOr(mark.issues, reg.watermark.issues),
-				ledger: markOr(mark.ledger, reg.watermark.ledger),
-			},
+			watermark: { issues: markOr(mark.issues, reg.watermark.issues) },
 		},
 	];
 }
@@ -192,7 +178,6 @@ export function planWrite(
 	const added: Entry[] = drafts.map((d) => ({
 		id: mintedId(issue, k++),
 		...d,
-		status: "in-force",
 	}));
 	const rw: Rewrite = { deleted: new Set(), retired: [] };
 	retireInto(reg, plan, added, rw);

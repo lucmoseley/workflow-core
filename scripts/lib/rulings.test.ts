@@ -13,12 +13,7 @@ import {
 	reviewEntries,
 	watermarkLine,
 } from "./rulings.mts";
-import {
-	buildDelegated,
-	buildEntry,
-	buildRegister,
-	type Row,
-} from "./rulings-testkit.ts";
+import { buildEntry, buildRegister, type Row } from "./rulings-testkit.ts";
 
 const KEYS = {
 	"form-video": ["narrated", "silent clip", "voiceover"],
@@ -28,7 +23,7 @@ const KEYS = {
 const reg = (rows: readonly (Row | string)[], keys: object = KEYS): Register =>
 	buildRegister(rows, keys);
 
-const COMPLETE = { watermark: { issues: "complete", ledger: "complete" } };
+const COMPLETE = { watermark: { issues: "complete" } };
 const ids = (es: readonly { id: string }[]) => es.map((e) => e.id);
 
 describe("loading the register", () => {
@@ -60,14 +55,6 @@ describe("loading the register", () => {
 
 	it.each([
 		["an empty register", [], true],
-		[
-			"one holding only superseded entries",
-			[
-				buildEntry("R1", { status: "superseded", supersededBy: "R2" }),
-				buildEntry("R2", { status: "reversed", supersededBy: "R1" }),
-			],
-			true,
-		],
 		["one in-force entry", [buildEntry("R1")], false],
 		["a malformed line beside nothing in force", ["{not json"], false],
 	] as [string, (Row | string)[], boolean][])(
@@ -90,19 +77,9 @@ describe("loading the register", () => {
 			"key colour is not in .claude/rulings/keys.json",
 		],
 		[
-			"a binding delegated entry",
-			buildEntry("R1", { kind: "delegated", wordsKind: undefined }),
-			"a delegated entry is always class evidence",
-		],
-		[
-			"a delegated entry with keys",
-			buildDelegated("R1", { keys: ["dose"] }),
-			"a delegated entry carries no keys",
-		],
-		[
-			"a superseded entry naming no successor",
-			buildEntry("R1", { status: "superseded" }),
-			"a superseded entry names its successor in supersededBy",
+			"no wordsKind",
+			buildEntry("R1", { wordsKind: undefined }),
+			"wordsKind must be one of founder-words, accepted-option, founder-prose",
 		],
 		[
 			"a bad date",
@@ -115,20 +92,42 @@ describe("loading the register", () => {
 		expect(r.faults.join("\n")).toContain(fault);
 	});
 
-	it("names a successor the register does not hold", () => {
+	it("refuses an entry carrying any field the register no longer holds, with one fault naming them all", () => {
 		const r = reg([
-			buildEntry("R1", { status: "superseded", supersededBy: "R9" }),
+			buildEntry("R1", {
+				kind: "binding",
+				class: "binding",
+				status: "in-force",
+				supersededBy: "R2",
+			}),
 		]);
-		expect(r.faults).toEqual(["R1's successor R9 is not in the register"]);
+		expect(r.entries).toEqual([]);
+		expect(r.faults).toEqual([
+			expect.stringContaining(
+				"register.jsonl:1: it carries kind, class, status, supersededBy, which the register no longer holds",
+			),
+		]);
+	});
+
+	it("refuses a watermark that still carries a ledger mark", () => {
+		const r = reg([
+			buildEntry("R1"),
+			{ watermark: { issues: "complete", ledger: "complete" } },
+		]);
+		expect(r.faults).toEqual([
+			expect.stringContaining(
+				"register.jsonl:2: the watermark holds only issues",
+			),
+		]);
 	});
 });
 
 describe("the back-fill watermark", () => {
 	it.each([
-		[[], "closed issues not swept; the delegated-decision ledger not swept"],
+		[[], "(closed issues not swept)"],
 		[
-			[{ watermark: { issues: "2026-10-01", ledger: "complete" } }],
-			"closed issues swept back to 2026-10-01; the delegated-decision ledger complete",
+			[{ watermark: { issues: "2026-10-01" } }],
+			"(closed issues swept back to 2026-10-01)",
 		],
 	])("reports an incomplete back-fill: %j", (rows, said) => {
 		const r = reg([buildEntry("R1"), ...rows]);
@@ -147,9 +146,8 @@ describe("the four-layer matcher", () => {
 			keys: ["form-video"],
 			governs: ["docs/practice/video.md#Form video"],
 		}),
-		buildEntry("R2", { status: "superseded", supersededBy: "R3" }),
 		buildEntry("R3", { keys: ["dose"] }),
-		buildDelegated("R4", { governs: ["plan/ramp.md"] }),
+		buildEntry("R4", { governs: ["plan/ramp.md"] }),
 		buildEntry("R5", { governs: ["guides/page.html"] }),
 	]);
 
@@ -204,15 +202,14 @@ describe("the four-layer matcher", () => {
 });
 
 describe("the Rulings: grammar", () => {
+	const goalOnly = { wordsKind: "accepted-option", pick: "recommended" };
 	const r = reg([
-		...["R1", "R2", "R3", "R4", "R12"].map((id) =>
-			buildEntry(id, { class: "evidence" }),
-		),
+		...["R1", "R2", "R3", "R4", "R12"].map((id) => buildEntry(id, goalOnly)),
 		COMPLETE,
 	]);
 	const governed = reg([
 		...["R1", "R2"].map((id) =>
-			buildEntry(id, { class: "evidence", governs: ["g.md"] }),
+			buildEntry(id, { ...goalOnly, governs: ["g.md"] }),
 		),
 		COMPLETE,
 	]);
@@ -225,7 +222,7 @@ describe("the Rulings: grammar", () => {
 		],
 		[
 			"each departure effect",
-			"Rulings: R1, R2 departed — superseded: newer study, R3 departed -- modified: kept the goal, R4 departed – distinguished: a different page",
+			"Rulings: R1, R2 departed from its means — superseded: newer study, R3 departed from its means -- modified: kept the goal, R4 departed from its means – distinguished: a different page",
 			{
 				named: ["R1", "R2", "R3", "R4"],
 				departed: ["R2:superseded", "R3:modified", "R4:distinguished"],
@@ -256,7 +253,7 @@ describe("the Rulings: grammar", () => {
 		["a malformed item", "Rulings: #387", '"#387" is not an entry id'],
 		[
 			"an unknown effect",
-			"Rulings: R2 departed — ignored: why",
+			"Rulings: R2 departed from its means — ignored: why",
 			"is not one of superseded",
 		],
 		[
@@ -278,7 +275,7 @@ describe("the Rulings: grammar", () => {
 	it("reads the Keys: and Paths: lines", () => {
 		const withPaths = reg([
 			buildEntry("R3", { keys: ["dose"] }),
-			buildDelegated("R4", { governs: ["plan/ramp.md"] }),
+			buildEntry("R4", { governs: ["plan/ramp.md"] }),
 			buildEntry("R6", { governs: ["docs/x.md#Gate"] }),
 			buildEntry("R7", { governs: ["docs/x.md#Other"] }),
 		]);
@@ -293,8 +290,7 @@ describe("the Rulings: grammar", () => {
 describe("the filing read", () => {
 	const r = reg([
 		buildEntry("R1", { keys: ["form-video"] }),
-		buildEntry("R2", { status: "superseded", supersededBy: "R3" }),
-		buildEntry("R3", { class: "evidence", keys: ["dose"] }),
+		buildEntry("R3", { keys: ["dose"], supersedes: ["R2"] }),
 	]);
 
 	it("refuses a declared key the key list does not hold", () => {
@@ -309,7 +305,7 @@ describe("the filing read", () => {
 		["a superseded id", "Rulings: R2\n"],
 		[
 			"a binding departure",
-			"Keys: form-video\nRulings: R1 departed — modified: shorter clip\n",
+			"Keys: form-video\nRulings: R1 departed from its means — modified: shorter clip\n",
 		],
 		[
 			"none on a matched key",
@@ -411,12 +407,6 @@ describe("how hard an accepted option binds (#8143)", () => {
 
 	it.each([
 		[
-			"a recommended pick's goal",
-			"R2",
-			"departed — superseded: the goal no longer fits",
-			"R2 binds on the goal, limit or preference it settles",
-		],
-		[
 			"a founder-words entry's means",
 			"R1",
 			"departed from its means — modified: cheaper",
@@ -425,7 +415,7 @@ describe("how hard an accepted option binds (#8143)", () => {
 		[
 			"a founder-prose entry",
 			"R5",
-			"departed — modified: cheaper",
+			"departed from its means — modified: cheaper",
 			"R5 binds fully",
 		],
 		[
@@ -472,12 +462,7 @@ describe("the commit verdict", () => {
 			governs: ["docs/practice/video.md"],
 			statement: "Every move's video explains form aloud.",
 		}),
-		buildDelegated("R2", {
-			governs: ["plan/ramp.md"],
-			status: "superseded",
-			supersededBy: "R3",
-		}),
-		buildDelegated("R3", { governs: ["plan/ramp.md"] }),
+		buildEntry("R3", { governs: ["plan/ramp.md"], supersedes: ["R2"] }),
 	]);
 	const touch = (p: string) => [{ path: p, headings: null }];
 
@@ -508,7 +493,7 @@ describe("the commit verdict", () => {
 		).toEqual([]);
 	});
 
-	it("names a delegated entry as governing", () => {
+	it("names a governing entry the trailer leaves out", () => {
 		expect(
 			commitVerdict(
 				r,
@@ -516,16 +501,6 @@ describe("the commit verdict", () => {
 				"Edit\n\nRulings: R1\n",
 			).refusals.join(),
 		).toContain("leaves out R3");
-	});
-
-	it("refuses a superseded id, naming its successor", () => {
-		expect(
-			commitVerdict(
-				r,
-				touch("plan/ramp.md"),
-				"Edit\n\nRulings: R2, R3\n",
-			).refusals.join(),
-		).toContain("R2 is superseded; cite its successor R3");
 	});
 
 	it("passes an ungoverned commit with no trailer", () => {
@@ -546,7 +521,9 @@ describe("the commit verdict", () => {
 		expect(
 			commitVerdict(r, touch("src/a.js"), "Edit\n\nRulings: R2\n").refusals,
 		).toEqual([
-			expect.stringContaining("R2 is superseded; cite its successor R3"),
+			expect.stringContaining(
+				"R2 was superseded and deleted: name its successor R3",
+			),
 		]);
 	});
 });

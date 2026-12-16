@@ -7,25 +7,14 @@ export type Row = Record<string, unknown>;
 
 export const buildEntry = (id: string, over: Row = {}): Row => ({
 	id,
-	kind: "ruling",
-	class: "binding",
 	statement: `statement of ${id}`,
 	wordsKind: "founder-words",
 	source: "acme/widgets#1 Q1 (A)",
 	date: "2026-12-01",
 	governs: [],
 	keys: [],
-	status: "in-force",
 	...over,
 });
-
-export const buildDelegated = (id: string, over: Row = {}): Row =>
-	buildEntry(id, {
-		kind: "delegated",
-		class: "evidence",
-		wordsKind: undefined,
-		...over,
-	});
 
 export function writeRegister(
 	root: string,

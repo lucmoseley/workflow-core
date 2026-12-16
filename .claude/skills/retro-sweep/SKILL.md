@@ -119,7 +119,7 @@ take the `subagent_tokens` figure in its completion notification's
 `subagent_tokens` by that turn's unlogged output:
 `jq -s '[.[]|select(.type=="assistant" and .message.model!="<synthetic>")][-1].message.usage|.input_tokens+.output_tokens+.cache_creation_input_tokens+.cache_read_input_tokens' "$A/agent-<agentId>.jsonl"`.
 
-**Model per session** is read from the same log (#1036). It prints a JSON
+**Model per session** is read from the same log (#1036). It prints a JSON <!-- ruling:R7738-326 -->
 value for the record —
 the one model id, or a sorted array of ids where the log shows more than
 one:
@@ -186,7 +186,7 @@ alias.
    the `--distinct-from` it names.
 
    That `Standalone:` line is what bundles the finding: `/pick-next` launches
-   the open findings as `/triage` sessions of at most 8, one decision each
+   the open findings as `/triage` sessions of at most 8, one decision each <!-- ruling:R7738-362 -->
    (#1105). Keep the flag's wording, write no `Standalone:` line into the
    body yourself, and launch nothing from this run.
 
@@ -287,7 +287,7 @@ weeks those points cover wherever you cite one.
 
    Exit 1 with a report written names
    each run line it could not read; repair that line in the record.
-2. **Assign** every title of the week, in batches, to one kind in
+2. **Assign** every title of the week, in batches, to one kind in <!-- ruling:R7738-790 -->
    `docs/data/ticket-kinds.json`, reading titles only. Add a kind —
    `{id, meaning, firstSeen}`, `firstSeen` today's UTC date (`date -u +%F`) — only where none fits;
    never re-cluster. Write `$R/assigned.json`, `{"<owner/name>#<n>": "<kind id>"}`.
@@ -396,7 +396,7 @@ Build one compact JSON line (`jq -c`) in `$R/record.json`:
 
 - `week` is the picker's `window`; `seed` is `null` in weekly mode; `wfcHead`
   is `$H`.
-- `tokens` and `model` are §5's, `null` for a dropped pick. `tokenMeasure`
+- `tokens` and `model` are §5's, `null` for a dropped pick. `tokenMeasure` <!-- ruling:R7738-326 -->
   names §5's measure; a line written before the field existed lacks it and is the same one (#1052).
 - `classes` count the pick's candidates before merging; `ticketWorthy` counts
   the merged ticket-worthy findings that pick showed — a finding seen at two
@@ -423,7 +423,7 @@ Push by the repo's push rule.
 Close the issue the run came from with
 `node scripts/resolve-ticket.js <issue> --comment-file <f>`. Every close
 comment carries each session's cost, the median, and the ceiling line, which
-names the model or models the picks ran on: where `medianTokens` exceeds
+names the model or models the picks ran on: where `medianTokens` exceeds <!-- ruling:R7738-326 -->
 250,000, say the run passed the ceiling (target 150k per session, #948
 §Ceiling). It names the record commit, so it carries a
 `**Door:**` line — two-way: revert the record commit and close the issues it

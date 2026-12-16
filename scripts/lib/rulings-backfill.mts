@@ -1,4 +1,3 @@
-import type { LedgerLine as Line } from "./delegated-decision.js";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { hasRoundMarker } from "./round-marker.js";
@@ -81,9 +80,6 @@ export function issueCandidates(
 	});
 }
 
-const inRange = (date: string, since: string, until: string | null) =>
-	date >= since && (until === null || date <= until);
-
 export interface Closed {
 	number: number;
 	closedAt: string;
@@ -106,40 +102,13 @@ export function sweepOrder<T extends Closed>(
 	return { issues: taken, mark: last };
 }
 
-export type LedgerLine = Pick<
-	Line,
-	"comment" | "question" | "taken" | "issue" | "repo" | "at"
->;
-
-export const ledgerInRange = (
-	lines: readonly LedgerLine[],
-	since: string,
-	until: string | null,
-) =>
-	lines.filter(
-		(l) => typeof l.at === "string" && inRange(l.at.slice(0, 10), since, until),
-	);
-
-export const commentIdOf = (url: string) =>
-	/#issuecomment-(\d+)$/.exec(url)?.[1] ?? null;
-
-export const ledgerCandidate = (l: LedgerLine, commentBody: string | null) => ({
-	source: "ledger",
-	comment: l.comment,
-	question: l.question,
-	taken: l.taken,
-	issue: l.issue,
-	repo: l.repo,
-	commentBody,
-});
-
 export interface DraftRow {
 	line: number;
 	draft: Draft;
 	newKeys: Record<string, string[]>;
 }
 
-const NOT_IN_DRAFT = ["id", "status", "supersededBy"];
+const NOT_IN_DRAFT = ["id"];
 
 const isKeyMap = (v: unknown): v is Record<string, string[]> =>
 	isObject(v) &&
@@ -155,15 +124,6 @@ function shapeFaults(row: Record<string, unknown>): string[] {
 	for (const k of isKeyMap(row.newKeys) ? Object.keys(row.newKeys) : [])
 		if (!keys.includes(k))
 			faults.push(`new key ${k} is not among this draft's keys`);
-	if (row.kind !== "delegated") return faults;
-	if (row.newKeys !== undefined)
-		faults.push(
-			"a delegated draft is evidence with no keys, so it carries no newKeys",
-		);
-	if (!isStrings(row.governs) || row.governs.length === 0)
-		faults.push(
-			"a delegated draft names the paths it sets in governs; one that sets none stays in the ledger alone",
-		);
 	return faults;
 }
 

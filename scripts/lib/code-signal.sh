@@ -200,7 +200,7 @@ review_uncovered() {
   [[ -z "$cs_fault" ]] || cs_log "$cs_fault"
   [[ "$rc" -eq 0 ]] || return 1
   if [[ "$cs_tier" = escalated ]]; then
-    cs_tier_line="The \`escalated\` review tier is owed: this change touches declared sensitive paths (${cs_areas}), which owe it at any size and in any file type (#1618)."
+    cs_tier_line="The \`escalated\` review tier is owed: this change touches declared sensitive paths (${cs_areas}), which owe it at any size and in any file type (#1618)." # ruling:R7738-549
     cs_marker_more=" On this escalated change, record it with --tier escalated (or mission-critical) --areas '${cs_areas}' as well, or it counts as no review."
     if [[ "$valid" -eq 0 ]]; then
       cs_pass_fault="$(marker_tier_fault "$marker" "${cs_area_names[@]}")" ||

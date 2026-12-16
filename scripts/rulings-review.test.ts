@@ -66,22 +66,6 @@ describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
 		expect(r.stdout).toContain("R1 (binding; governs: guide.html)");
 	});
 
-	it("names a departure the trailer records", () => {
-		const base = seed([
-			buildEntry("R1", { class: "evidence", governs: ["guide.html"] }),
-		]);
-		fs.writeFileSync(path.join(dir, "guide.html"), "<p>changed</p>\n");
-		git("add", "-A");
-		git(
-			"commit",
-			"-qm",
-			"Edit\n\nRulings: R1 departed — modified: the page is a list now",
-		);
-		expect(review([base]).stdout).toContain(
-			"Departs from R1 (modified): the page is a list now",
-		);
-	});
-
 	it("names a departure from an entry's means as one (#8143)", () => {
 		const base = seed([
 			buildEntry("R1", {

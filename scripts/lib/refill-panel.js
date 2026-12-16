@@ -525,7 +525,7 @@ function buildPlanFigure({ week, weekRead }, now) {
 			: describeAge(Math.max(0, now - Date.parse(weekRead.at)));
 	if (weekRead.rolled)
 		return `${weekRead.percent}% (reset, ${age ? `read ${age}` : "age ?"})`;
-	return `${weekRead.percent}% used (${age ? `${age} ago` : "age ?"})`;
+	return `${weekRead.percent}% used (${age ? `${age} ago` : "age ?"})`; // ruling:R7738-760
 }
 
 /**
@@ -537,7 +537,7 @@ function buildPlanRows({ seats }, now) {
 	if (seats.readings.length === 0) return [];
 	return [
 		SIBLING_GAP,
-		{ text: "Weekly plan usage", role: "secondary" },
+		{ text: "Weekly plan usage", role: "secondary" }, // ruling:R7738-756
 		...seats.readings.flatMap((reading) => {
 			/** @type {Role} */
 			const role = "secondary";

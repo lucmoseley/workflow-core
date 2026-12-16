@@ -380,7 +380,7 @@ function buildLiveDrawLine(live) {
 	const notes = [
 		...(live.noProcessCharged
 			? [
-					`${live.noProcessCharged} with no process, charged in full${live.noProcessUncharged ? `, ${live.noProcessUncharged} more charged nothing until they wake` : ""}`,
+					`${live.noProcessCharged} with no process, charged in full${live.noProcessUncharged ? `, ${live.noProcessUncharged} more charged nothing until they wake` : ""}`, // ruling:R7738-830
 				]
 			: []),
 		...(live.unread ? [`${live.unread} charged in full, memory unread`] : []),
@@ -424,7 +424,7 @@ const buildHeldBackNote = ({
 const buildTestsHeldText = (testsHeld) =>
 	`${testsHeld} queued test run(s) are held on Windows memory, so no session is added until they run (#4956)`;
 
-const HELD_NOTE = `, holding ${EARLYOOM_FLOOR_MB} + ${DRAW_MARGIN_MB} MB above earlyoom's kill line`;
+const HELD_NOTE = `, holding ${EARLYOOM_FLOOR_MB} + ${DRAW_MARGIN_MB} MB above earlyoom's kill line`; // ruling:R7738-120 ruling:R7738-674
 
 /** @returns {{ ok: true, workers: number, whole: number } | { ok: false, error: string }} */
 function readRunningVitestSuites() {

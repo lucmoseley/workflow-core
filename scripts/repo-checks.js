@@ -499,7 +499,7 @@ function buildStandingBody(jobs, sets, startMs) {
 		.map((j) => `\`${j.job}\``);
 	if (held.length === 0) {
 		lines.push(
-			`As of ${date}, every check is clear: none holds a finding. This issue can be closed; the daily run files it again when a check gains one.`,
+			`As of ${date}, every check is clear: none holds a finding. This issue can be closed; the daily run files it again when a check gains one.`, // ruling:R7738-503
 		);
 		if (unexamined.length > 0)
 			lines.push(

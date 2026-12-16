@@ -831,7 +831,7 @@ describe("planStaleRun: the catalogue", () => {
 		buildGateRow(0, 5, 0),
 	];
 
-	it("C1: a count reading unmoved over its window plans one stall line and its data-route filing", () => {
+	it("C1: a count reading unmoved over its window plans one stall line and a data-route filing naming a route build or a watch close", () => {
 		const p = buildCountGatePlan("3 of 50", [
 			buildGateRow(9, 3, 9),
 			buildGateRow(0, 3, 9),
@@ -848,6 +848,8 @@ describe("planStaleRun: the catalogue", () => {
 			},
 		]);
 		expect(p.filings[0].body).toContain("has not moved for 9 d");
+		expect(p.filings[0].body).toContain("Build the route");
+		expect(p.filings[0].body).toContain("watch:closed");
 	});
 
 	it.each([
@@ -905,7 +907,7 @@ describe("planStaleRun: the catalogue", () => {
 		]);
 	});
 
-	it("C1: a count reading projected past its bound plans one stall line and its data-route filing", () => {
+	it("C1: a count reading projected past its bound files a data-route ticket naming the founder-round and watch remedies, not a route build (#8156)", () => {
 		const p = buildCountGatePlan("5 of 50", [
 			buildGateRow(8, 1, 8),
 			buildGateRow(2, 4, 2),
@@ -917,6 +919,10 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.filings).toMatchObject([
 			{ kind: "data-route", title: "Gate data not accruing: #1" },
 		]);
+		const body = String(p.filings[0]?.body);
+		expect(body).toContain("longer wait set by #<n> Q<k>");
+		expect(body).toContain("watch:closed");
+		expect(body).not.toContain("Build the route");
 	});
 
 	it("a count reading moving fast enough lists nothing and files nothing", () => {

@@ -2,13 +2,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { anchorVerdict } from "./ruling-anchors.mts";
 import { commitVerdict, headingsAt, loadRegister } from "./rulings.mts";
 import { checkRulingsFiling } from "./rulings-filing.mts";
 
 // #7507 #7511
-const REGISTER = loadRegister(
-	path.join(__dirname, "..", "fixtures", "rulings-replay"),
-);
+const FIXTURE = path.join(__dirname, "..", "fixtures", "rulings-replay");
+const REGISTER = loadRegister(FIXTURE);
 const NOTE = fs.readFileSync(
 	path.join(
 		__dirname,
@@ -19,7 +19,30 @@ const NOTE = fs.readFileSync(
 	),
 	"utf8",
 );
+const RAMP = fs.readFileSync(
+	path.join(__dirname, "..", "fixtures", "rulings-replay", "plan", "ramp.md"),
+	"utf8",
+);
+const GUIDE_HTML = fs.readFileSync(
+	path.join(
+		__dirname,
+		"..",
+		"fixtures",
+		"rulings-replay",
+		"guides",
+		"morning-routine-and-step-1.html",
+	),
+	"utf8",
+);
 const GUIDE = "guides/morning-routine-and-step-1.html";
+const NOTE_PATH = "docs/practice/learning-curation.md";
+
+const lineHolding = (text: string, part: string) => {
+	const line = text.split("\n").find((l) => l.includes(part));
+	if (!line) throw new Error(`no fixture line holds ${part}`);
+	return line;
+};
+const anchored = (line: string, id: string) => `${line} <!-- ruling:${id} -->`;
 
 const shown = (body: string) =>
 	checkRulingsFiling({ body }, { readRulings: () => REGISTER }).said;
@@ -30,17 +53,34 @@ const commitTo = (paths: string[], message: string, noteLines?: number[]) =>
 		paths.map((p) => ({
 			path: p,
 			headings:
-				p === "docs/practice/learning-curation.md" && noteLines
-					? headingsAt(NOTE, noteLines)
-					: null,
+				p === NOTE_PATH && noteLines ? headingsAt(NOTE, noteLines) : null,
 		})),
 		message,
 	);
 
-describe("the seven-case replay (#7736)", () => {
-	it("loads a clean fixture register", () => {
+const staged = (file: string, removed: string, added: string | null) =>
+	anchorVerdict({
+		diff: [
+			`diff --git a/${file} b/${file}`,
+			`--- a/${file}`,
+			`+++ b/${file}`,
+			"@@ -1 +1 @@",
+			`-${removed}`,
+			...(added === null ? [] : [`+${added}`]),
+			"",
+		].join("\n"),
+		message: "Rework the page\n",
+		head: REGISTER,
+		staged: REGISTER,
+		ledgerIds: new Set(),
+		override: new Set(),
+		readJson: () => null,
+	}).refusals.join("\n");
+
+describe("the seven-case replay (#7736) on the cut register", () => {
+	it("loads a clean fixture register holding only the founder's two rulings", () => {
 		expect(REGISTER.faults).toEqual([]);
-		expect(REGISTER.entries.map((e) => e.id)).toEqual(["R1", "R2", "R3", "R4"]);
+		expect(REGISTER.entries.map((e) => e.id)).toEqual(["R1", "R2"]);
 	});
 
 	it("case 1: map health-and-fitness#465 drops 'explains aloud' — the keyed filing read shows R1", () => {
@@ -51,9 +91,9 @@ describe("the seven-case replay (#7736)", () => {
 		).toContain("R1 (binding;");
 	});
 
-	it("case 2: the #467 bracket rule written into the practice note (d3e2f52) — the commit row refuses it", () => {
+	it("case 2: the #467 bracket rule written into the practice note (d3e2f52) — the governed-path commit row refuses it", () => {
 		const v = commitTo(
-			["docs/practice/learning-curation.md"],
+			[NOTE_PATH],
 			"Bracket the demonstration in each clip (#474)\n",
 			[10],
 		);
@@ -73,30 +113,35 @@ describe("the seven-case replay (#7736)", () => {
 		).toContain("R1 (binding; keys: form-video");
 	});
 
-	it("case 4: commit 1a3b9c7 rewrites 'a silent clip fails' — the commit row refuses it", () => {
+	it("case 4: commit 1a3b9c7 rewrites 'a silent clip fails' — the commit row and the anchor check refuse it", () => {
 		const v = commitTo(
-			["docs/practice/learning-curation.md"],
+			[NOTE_PATH],
 			"Every move now needs a video (#507)\n",
 			[9],
 		);
 		expect(v.refusals.join("\n")).toContain("naming R1");
-	});
-
-	it("case 5: ticket #575 and commit 9d4996c halve the pelvic-floor dose — filing shows R3 and the commit row refuses", () => {
+		const line = lineHolding(NOTE, "silent or text-only clip fails");
 		expect(
-			shown(
-				"Add a protocol row: 3 maximal squeezes lying, 3 sitting, 3 standing, once a day.\n\nPaths: plan/routine.md\n",
+			staged(
+				NOTE_PATH,
+				anchored(line, "R1"),
+				"Every move needs a video; any clip will do.",
 			),
-		).toContain("R3 (");
-		expect(
-			commitTo(
-				["plan/ramp.md"],
-				"Dorey's protocol once a day is 9 squeezes\n",
-			).refusals.join("\n"),
-		).toContain("naming R3");
+		).toContain("governed by R1");
 	});
 
-	it("case 6: brief #377 and commit 47a2ac6 drop 'no arch' from the guide — filing shows R2 and the commit row refuses", () => {
+	it("case 5: ticket #575 and commit 9d4996c halve the pelvic-floor dose — the anchor check refuses the changed dose", () => {
+		const line = lineHolding(RAMP, "18 squeezes");
+		expect(
+			staged(
+				"plan/ramp.md",
+				anchored(line, "R3"),
+				anchored(line.replace("18 squeezes", "9 squeezes"), "R3"),
+			),
+		).toContain("governed by R3");
+	});
+
+	it("case 6: brief #377 and commit 47a2ac6 drop 'no arch' from the guide — filing shows R2, and the commit row and the anchor check refuse it", () => {
 		expect(
 			shown(
 				`Rebuild the side-plank card as #371 drafts it.\n\nPaths: ${GUIDE}\n`,
@@ -104,18 +149,26 @@ describe("the seven-case replay (#7736)", () => {
 		).toContain("R2 (");
 		const v = commitTo(
 			[GUIDE],
-			"Rebuild the guide cards (#377)\n\nRulings: R1, R4\n",
+			"Rebuild the guide cards (#377)\n\nRulings: R1\n",
 		);
 		expect(v.refusals.join("\n")).toContain("it leaves out R2");
+		const line = lineHolding(GUIDE_HTML, "no arch");
+		expect(staged(GUIDE, anchored(line, "R2"), null)).toContain(
+			"governed by R2",
+		);
 	});
 
-	it("case 7: spec #445 and commit c2ee539 drop the back-to-top link — filing shows R4 and the commit row refuses", () => {
-		expect(
-			shown(
-				`## Solution\n\nRebuild the page as a list-and-detail view.\n\nPaths: ${GUIDE}\n`,
-			),
-		).toContain("R4 (");
-		const v = commitTo([GUIDE], "Rebuild the page (#446)\n\nRulings: R1, R2\n");
-		expect(v.refusals.join("\n")).toContain("it leaves out R4");
+	it("case 7: spec #445 and commit c2ee539 drop the back-to-top link — the anchor check refuses the dropped link", () => {
+		const line = lineHolding(GUIDE_HTML, "Back to top");
+		expect(staged(GUIDE, anchored(line, "R4"), null)).toContain(
+			"governed by R4",
+		);
+	});
+
+	it("the form-video overwrite behind #8128 — the anchor check refuses the deleted line", () => {
+		const line = lineHolding(GUIDE_HTML, "explains the hip line aloud");
+		expect(staged(GUIDE, anchored(line, "R1"), null)).toContain(
+			"governed by R1",
+		);
 	});
 });

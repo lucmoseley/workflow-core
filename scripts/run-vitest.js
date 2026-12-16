@@ -400,7 +400,7 @@ function planRun(argv, expand, run) {
 	}
 	const looked = lookupLaunch(argv, plan, {
 		root: run.root,
-		on: launch.passStore === true && !launch.full,
+		on: launch.passStore === true && !launch.full, // ruling:R7738-815
 	});
 	if (looked.refused.length > 0) {
 		err.write(buildPragmaRefusal(looked.refused));
@@ -1099,7 +1099,7 @@ function fullCauseRefusal(word) {
 			? "names no reason"
 			: `names \`${word.slice(FULL_PREFIX.length)}\`, not one of these`;
 	return (
-		`\n--full REFUSED: ${named} — spell it \`--full=<cause>\`, one of:\n\n` +
+		`\n--full REFUSED: ${named} — spell it \`--full=<cause>\`, one of:\n\n` + // ruling:R7738-21
 		FULL_CAUSES.map((c) => `  ${c}`).join("\n") +
 		"\n\n`other` is the escape hatch; its share is the signal to extend this list (#182).\n\n"
 	);
@@ -2230,7 +2230,7 @@ function buildNeighbourRangeNote(route, opts) {
 	const root = opts.root ?? TREE_ROOT;
 	const own = readOwnWorkAt(root, ref, withSession(route, opts));
 	if (!own) return null;
-	return `NEIGHBOURS' COMMITS TAKEN ON — \`--changed ${ref}\` takes on ${own.dropped.length} neighbour commit(s) in its range, whose reds are theirs: ${own.dropped.map(shortSha).join(", ")}. For your own unpushed commits and uncommitted files alone, run ${nameTestCommand({ root })} (#2182).\n`;
+	return `NEIGHBOURS' COMMITS TAKEN ON — \`--changed ${ref}\` takes on ${own.dropped.length} neighbour commit(s) in its range, whose reds are theirs: ${own.dropped.map(shortSha).join(", ")}. For your own unpushed commits and uncommitted files alone, run ${nameTestCommand({ root })} (#2182).\n`; // ruling:R7738-382
 }
 
 /** @param {LaunchPin|null} pin */

@@ -203,7 +203,7 @@ const CLOSING_STEPS = {
 };
 
 const FILING_VALUES =
-	"\n\nA ticket filed from the founder's ask quotes his words verbatim; a build ticket lists under `## Values` each value the build will set that no ruling sets. A `wayfinder:task` has no value to set that a goal of the founder's decides: put such a value to him first.";
+	"\n\nA ticket filed from the founder's ask quotes his words verbatim; a build ticket lists under `## Values` each value the build will set that no ruling sets. A `wayfinder:task` has no value to set that a goal of the founder's decides: put such a value to him first."; // ruling:R7738-869
 
 /** @type {Record<string, string>} */
 const FILING_TEXT = { implement: FILING_VALUES, wayfinder: FILING_VALUES };

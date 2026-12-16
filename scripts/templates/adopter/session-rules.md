@@ -56,7 +56,7 @@ GitHub Issues on this repo, via `gh`. **Run `gh` in the foreground, and re-run a
 
 ## Subagents
 
-- **Delegate whole jobs; a dispatch costs ~26k tokens before it does any work**, so dispatch where the agent reads substantially more than that.
+- **Delegate whole jobs; a dispatch's base costs 62k–105k tokens over its life, before what it reads**, so dispatch where the agent reads substantially more than that.
 
 ## Skills
 

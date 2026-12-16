@@ -30,8 +30,7 @@ const DIGEST_HEX = 12;
 export const digestOf = (text: string) =>
 	createHash("sha256").update(text).digest("hex").slice(0, DIGEST_HEX);
 
-const KINDS = ["ruling", "delegated"];
-const CLASSES = ["binding", "evidence"];
+export const REMOVED_FIELDS = ["kind", "class", "status", "supersededBy"];
 export const WORDS_KINDS = [
 	"founder-words",
 	"accepted-option",
@@ -41,7 +40,7 @@ export const WORDS_KINDS = [
 export const WORDS_RULE =
 	"--words names whose value the statement records, never the round's shape: founder-words where his own words in a round's answer or its record give the value; founder-prose where a message of his outside any round gives it, a value a round then priced included; accepted-option only where the value is the option's alone, in none of his words. A ruling joining his value to an accepted option is two entries, one per kind.";
 export const BINDING_BAR =
-	"Only a binding founder ruling earns an entry: his own words, or an accepted option that settles a house decision; pay a stock accept on an implementation value with --none and its reason, and record a decision he handed you with record-delegated-decision.js.";
+	"Only a binding founder ruling earns an entry: his own words, or an accepted option that settles a house decision; pay a stock accept on an implementation value with --none and its reason, and record a decision he handed you with record-delegated-decision.js."; // ruling:R8117-1
 export const PICKS = ["recommended", "deliberate"] as const;
 type Pick = (typeof PICKS)[number];
 
@@ -50,31 +49,24 @@ const PICK_SET: ReadonlySet<unknown> = new Set(PICKS);
 export const isPick = (v: unknown): v is Pick => PICK_SET.has(v);
 
 export const PICK_RULE =
-	"--pick says how he chose an accepted option: recommended where he took the option the round recommended and added no words of his own, which binds only on the goal, limit or preference it settles; deliberate where he took another option or added his own words, which binds fully.";
-const STATUSES = ["in-force", "superseded", "reversed"];
-const RETIRING = ["superseded", "reversed"];
+	"--pick says how he chose an accepted option: recommended where he took the option the round recommended and added no words of his own, which binds only on the goal, limit or preference it settles; deliberate where he took another option or added his own words, which binds fully."; // ruling:R8133-2 ruling:R8133-5
 const EFFECTS = ["superseded", "modified", "distinguished"];
 const DASH = "(?:—|–|--?)";
 
 export interface Entry {
 	id: string;
-	kind: "ruling" | "delegated";
-	class: "binding" | "evidence";
 	statement: string;
-	wordsKind?: string;
+	wordsKind: string;
 	pick?: Pick;
 	source: string;
 	date: string;
 	governs: string[];
 	keys: string[];
-	status: "in-force" | "superseded" | "reversed";
-	supersededBy?: string;
 	supersedes?: string[];
 }
 type SourceMark = "complete" | string | null;
 interface Watermark {
 	issues: SourceMark;
-	ledger: SourceMark;
 }
 export interface Register {
 	entries: Entry[];
@@ -92,7 +84,6 @@ interface Honoured {
 }
 interface Departure {
 	id: string;
-	means: boolean;
 	effect: string;
 	reason: string;
 }
@@ -114,14 +105,8 @@ interface Advisory {
 	hits: string[];
 	entries: Entry[];
 }
-interface Stale {
-	id: string;
-	status: string;
-	successor: Entry | null;
-}
 interface Match {
 	required: Entry[];
-	stale: Stale[];
 	unknown: string[];
 	advisories: Advisory[];
 	watermark: string | null;
@@ -132,7 +117,7 @@ export interface Verdict {
 	match: Match | null;
 }
 
-const NOTHING_SWEPT: Watermark = { issues: null, ledger: null };
+const NOTHING_SWEPT: Watermark = { issues: null };
 
 const isWords = (v: unknown): v is string[] =>
 	isStrings(v) && v.every((x) => x.trim() !== "");
@@ -143,9 +128,6 @@ const isText = (v: unknown): v is string =>
 const isMatching = (v: unknown, re: RegExp) =>
 	typeof v === "string" && re.test(v);
 
-const isRetired = (row: Record<string, unknown>) =>
-	RETIRING.includes(String(row.status));
-
 const keysOf = (row: Record<string, unknown>) =>
 	isWords(row.keys) ? row.keys : [];
 
@@ -153,14 +135,15 @@ type Row = Record<string, unknown>;
 
 type Rule = [(row: Row) => boolean, string | ((row: Row) => string)];
 
+const removedIn = (r: Row) => REMOVED_FIELDS.filter((f) => f in r);
+
+const UNCUT =
+	"which the register no longer holds: every entry is an in-force binding ruling and an overturned one is deleted (#8173); cut it with scripts/cut-rulings-register.mts";
+
 const DRAFT_RULES: Rule[] = [
 	[
-		(r) => KINDS.includes(String(r.kind)),
-		`kind must be one of ${KINDS.join(", ")}`,
-	],
-	[
-		(r) => CLASSES.includes(String(r.class)),
-		`class must be one of ${CLASSES.join(", ")}`,
+		(r) => removedIn(r).length === 0,
+		(r) => `it carries ${removedIn(r).join(", ")}, ${UNCUT}`,
 	],
 	[(r) => isText(r.statement), "statement must be non-empty text"],
 	[(r) => isText(r.source), "source must be non-empty text"],
@@ -168,7 +151,7 @@ const DRAFT_RULES: Rule[] = [
 	[(r) => isWords(r.governs), "governs must be a list of paths"],
 	[(r) => isWords(r.keys), "keys must be a list of keys"],
 	[
-		(r) => r.kind !== "ruling" || WORDS_KINDS.includes(String(r.wordsKind)),
+		(r) => WORDS_KINDS.includes(String(r.wordsKind)),
 		`wordsKind must be one of ${WORDS_KINDS.join(", ")}`,
 	],
 	[
@@ -177,35 +160,11 @@ const DRAFT_RULES: Rule[] = [
 			(r.wordsKind === "accepted-option" && isPick(r.pick)),
 		`pick is one of ${PICKS.join(", ")}, and only on an accepted-option ruling`,
 	],
-	[
-		(r) => r.kind !== "delegated" || r.class === "evidence",
-		"a delegated entry is always class evidence",
-	],
-	[
-		(r) => r.kind !== "delegated" || r.wordsKind === undefined,
-		"a delegated entry carries no wordsKind",
-	],
-	[
-		(r) => r.kind !== "delegated" || keysOf(r).length === 0,
-		"a delegated entry carries no keys",
-	],
 ];
 
 const ENTRY_RULES: Rule[] = [
 	[(r) => isMatching(r.id, ID), `id must be ${ID_FORM}`],
-	[
-		(r) => STATUSES.includes(String(r.status)),
-		`status must be one of ${STATUSES.join(", ")}`,
-	],
 	...DRAFT_RULES,
-	[
-		(r) => !isRetired(r) || isMatching(r.supersededBy, ID),
-		(r) => `a ${String(r.status)} entry names its successor in supersededBy`,
-	],
-	[
-		(r) => isRetired(r) || r.supersededBy === undefined,
-		(r) => `a ${String(r.status)} entry carries no supersededBy`,
-	],
 	[
 		(r) =>
 			r.supersedes === undefined ||
@@ -223,9 +182,7 @@ const faultsOf = (rules: readonly Rule[], row: Row): string[] =>
 
 export const draftFaults = (row: Row): string[] => faultsOf(DRAFT_RULES, row);
 
-export const isDraftEntry = (
-	row: Row,
-): row is Row & Omit<Entry, "id" | "status" | "supersededBy"> =>
+export const isDraftEntry = (row: Row): row is Row & Omit<Entry, "id"> =>
 	draftFaults(row).length === 0;
 
 const entryFaults = (row: Row, keys: Record<string, string[]>): string[] => [
@@ -266,8 +223,8 @@ function parseKeys(text: string): {
 
 function parseWatermark(value: unknown): Watermark | null {
 	const w = isObject(value) ? value : {};
-	return isMark(w.issues) && isMark(w.ledger)
-		? { issues: w.issues, ledger: w.ledger }
+	return isMark(w.issues) && Object.keys(w).length === 1
+		? { issues: w.issues }
 		: null;
 }
 
@@ -287,7 +244,7 @@ function parseRow(
 		return w
 			? { watermark: w }
 			: {
-					fault: `${at}: each watermark source is "complete", a YYYY-MM-DD date or null`,
+					fault: `${at}: the watermark holds only issues, "complete", a YYYY-MM-DD date or null`,
 				};
 	}
 	const bad = entryFaults(row, keys);
@@ -319,11 +276,6 @@ export function parseRegister(
 			entries.push(parsed.entry);
 		}
 	}
-	for (const e of entries)
-		if (e.supersededBy && !seen.has(e.supersededBy))
-			faults.push(
-				`${e.id}'s successor ${e.supersededBy} is not in the register`,
-			);
 	return { entries, keys, watermark, faults };
 }
 
@@ -343,14 +295,8 @@ export function loadRegister(root: string): Register {
 	return { ...reg, faults: [...faults, ...reg.faults] };
 }
 
-const inForce = (reg: Register) =>
-	reg.entries.filter((e) => e.status === "in-force");
-
 export const isInert = (reg: Register) =>
-	reg.faults.length === 0 && inForce(reg).length === 0;
-
-const isComplete = (w: Watermark) =>
-	w.issues === "complete" && w.ledger === "complete";
+	reg.faults.length === 0 && reg.entries.length === 0;
 
 const sourceMark = (mark: SourceMark, what: string) => {
 	if (mark === "complete") return `${what} complete`;
@@ -360,11 +306,11 @@ const sourceMark = (mark: SourceMark, what: string) => {
 
 export function watermarkLine(reg: Register): string | null {
 	const w = reg.watermark;
-	if (isComplete(w)) return null;
-	return `Back-fill incomplete (${sourceMark(w.issues, "closed issues")}; ${sourceMark(w.ledger, "the delegated-decision ledger")}): the register may be missing rulings, so a match here is not an all-clear.`;
+	if (w.issues === "complete") return null;
+	return `Back-fill incomplete (${sourceMark(w.issues, "closed issues")}): the register may be missing rulings, so a match here is not an all-clear.`;
 }
 
-const slug = (s: string) =>
+export const headingSlug = (s: string) =>
 	s
 		.toLowerCase()
 		.replace(/[`*_]/g, "")
@@ -384,7 +330,7 @@ function isGoverning(gov: string, touch: Touch): boolean {
 	if (file !== touch.path) return false;
 	if (heading === null || touch.headings === null) return true;
 	if (!/\.md$/i.test(file)) return true;
-	return touch.headings.some((h) => slug(h) === slug(heading));
+	return touch.headings.some((h) => headingSlug(h) === headingSlug(heading));
 }
 
 function headingText(raw: string): string {
@@ -415,51 +361,27 @@ export function headingsAt(text: string, lines: readonly number[]): string[] {
 const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 	e.governs.some((g) => touches.some((t) => isGoverning(g, t)));
 
-export const bindingInForce = (reg: Register) =>
-	inForce(reg).filter((e) => e.kind === "ruling" && e.class === "binding");
-
 export const governingEntries = (reg: Register, touches: readonly Touch[]) =>
-	inForce(reg).filter((e) => isGoverningAny(e, touches));
+	reg.entries.filter((e) => isGoverningAny(e, touches));
 
 const isGoalOnlyBinding = (e: Entry) =>
-	e.class === "binding" &&
-	e.wordsKind === "accepted-option" &&
-	e.pick === "recommended";
+	e.wordsKind === "accepted-option" && e.pick === "recommended";
 
-const classLabel = (e: Entry) => {
-	if (e.kind === "delegated") return "delegated, evidence";
-	return isGoalOnlyBinding(e) ? "binding on its goal" : e.class;
-};
+const classLabel = (e: Entry) =>
+	isGoalOnlyBinding(e) ? "binding on its goal" : "binding";
 
 export const byId = (reg: Register, id: string) =>
 	reg.entries.find((e) => e.id === id);
 
-function successorOf(reg: Register, e: Entry): Entry | null {
-	const seen = new Set([e.id]);
-	let at = e;
-	while (at.supersededBy) {
-		const next = byId(reg, at.supersededBy);
-		if (!next || seen.has(next.id)) return null;
-		seen.add(next.id);
-		at = next;
-		if (at.status === "in-force") return at;
-	}
-	return null;
-}
+const successorOf = (reg: Register, id: string) =>
+	reg.entries.find((e) => e.supersedes?.includes(id)) ?? null;
 
 const hasWord = (body: string, word: string) =>
 	new RegExp(`(?<![\\w-])${escapeRe(word)}`, "i").test(body);
 
 function matchEntries(reg: Register, a: Artefact): Match {
-	const live = inForce(reg);
-	const stale: Stale[] = [];
-	const unknown: string[] = [];
-	for (const id of a.cited) {
-		const e = byId(reg, id);
-		if (!e) unknown.push(id);
-		else if (e.status !== "in-force")
-			stale.push({ id, status: e.status, successor: successorOf(reg, e) });
-	}
+	const live = reg.entries;
+	const unknown = a.cited.filter((id) => !byId(reg, id));
 	const governing = governingEntries(reg, a.touches);
 	const required = live.filter(
 		(e) => governing.includes(e) || e.keys.some((k) => a.keys.includes(k)),
@@ -476,7 +398,6 @@ function matchEntries(reg: Register, a: Artefact): Match {
 	}
 	return {
 		required,
-		stale,
 		unknown,
 		advisories,
 		watermark: watermarkLine(reg),
@@ -487,7 +408,7 @@ const RULINGS_LABEL = buildLineLabel("Rulings");
 const ITEM_BREAK = new RegExp(String.raw`,\s*(?=${ID_SOURCE}\b)`);
 const HONOURED = new RegExp(String.raw`^(${ID_SOURCE})(?:\s+\((.*)\))?$`);
 const DEPARTED = new RegExp(
-	String.raw`^(${ID_SOURCE})\s+departed(\s+from\s+its\s+means)?\s+${DASH}\s+(\w+):\s*(\S.*)$`,
+	String.raw`^(${ID_SOURCE})\s+departed\s+from\s+its\s+means\s+${DASH}\s+(\w+):\s*(\S.*)$`,
 );
 const NONE = new RegExp(String.raw`^none\s+${DASH}\s+keys checked:(.*)$`, "i");
 
@@ -501,9 +422,12 @@ function parseItem(item: string): Item {
 	if (h)
 		return { honoured: { id: requiredGroup(h, 1, HONOURED), gloss: h[2] } };
 	const d = DEPARTED.exec(item);
-	if (!d) return { error: `"${item}" is not an entry id, a departure or none` };
+	if (!d)
+		return {
+			error: `"${item}" is not an entry id, a departure from its means or none`,
+		};
 	const id = requiredGroup(d, 1, DEPARTED);
-	const effect = requiredGroup(d, 3, DEPARTED);
+	const effect = requiredGroup(d, 2, DEPARTED);
 	if (!EFFECTS.includes(effect))
 		return {
 			error: `${id}'s departure effect "${effect}" is not one of ${EFFECTS.join(", ")}`,
@@ -511,9 +435,8 @@ function parseItem(item: string): Item {
 	return {
 		departed: {
 			id,
-			means: d[2] !== undefined,
 			effect,
-			reason: requiredGroup(d, 4, DEPARTED),
+			reason: requiredGroup(d, 3, DEPARTED),
 		},
 	};
 }
@@ -589,18 +512,23 @@ function noneRefusals(reg: Register, checked: readonly string[]): string[] {
 	return out;
 }
 
-const staleRefusals = (m: Match) =>
-	m.stale.map(
-		(s) =>
-			`${s.id} is ${s.status}; ${s.successor ? `cite its successor ${describeEntry(s.successor)}` : "no in-force entry succeeds it"}`,
-	);
+const unknownRefusal = (reg: Register, id: string) => {
+	const by = successorOf(reg, id);
+	return by
+		? `${id} was superseded and deleted: name its successor ${describeEntry(by)}`
+		: `${id} is not in the register`;
+};
+
+const supersededRefusals = (reg: Register, m: Match) =>
+	m.unknown
+		.filter((id) => successorOf(reg, id))
+		.map((id) => unknownRefusal(reg, id));
 
 function departureRefusal(e: Entry | undefined, d: Departure): string | null {
-	if (e?.class !== "binding") return null;
-	if (!isGoalOnlyBinding(e))
-		return `${d.id} binds fully, means included, so it cannot be departed from: the only route past it is a round asking the founder to reverse it`;
-	if (d.means) return null;
-	return `${d.id} binds on the goal, limit or preference it settles: depart from its means as \`${d.id} departed from its means — ${d.effect}: <reason>\`, the reason naming the goal it keeps; its goal is departed from only through a round asking the founder to reverse it`;
+	if (!e) return null;
+	return isGoalOnlyBinding(e)
+		? null
+		: `${d.id} binds fully, means included, so it cannot be departed from: the only route past it is a round asking the founder to reverse it`;
 }
 
 function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
@@ -608,17 +536,7 @@ function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
 	const named = new Set(citedIn(line));
 	for (const e of m.required.filter((r) => !named.has(r.id)))
 		out.push(`it leaves out ${describeEntry(e)}`);
-	out.push(...staleRefusals(m));
-	for (const id of m.unknown) {
-		const by = reg.entries.find(
-			(e) => e.status === "in-force" && e.supersedes?.includes(id),
-		);
-		out.push(
-			by
-				? `${id} was superseded and deleted: name its successor ${describeEntry(by)}`
-				: `${id} is not in the register`,
-		);
-	}
+	for (const id of m.unknown) out.push(unknownRefusal(reg, id));
 	for (const d of line.departed) {
 		const refusal = departureRefusal(byId(reg, d.id), d);
 		if (refusal) out.push(refusal);
@@ -629,13 +547,16 @@ function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
 
 function verdictBeforeMatch(reg: Register): Verdict | null {
 	if (isInert(reg)) return { refusals: [], advisories: [], match: null };
-	if (reg.faults.length > 0)
-		return {
-			refusals: reg.faults.map((f) => `the register is malformed: ${f}`),
-			advisories: [],
-			match: null,
-		};
-	return null;
+	if (reg.faults.length === 0) return null;
+	const uncut = reg.faults.filter((f) => f.endsWith(UNCUT)).length;
+	const refusals = reg.faults
+		.filter((f) => !f.endsWith(UNCUT))
+		.map((f) => `the register is malformed: ${f}`);
+	if (uncut > 0)
+		refusals.unshift(
+			`the register predates its cut to binding rulings (#8176): ${uncut} entr(ies) carry fields it no longer holds. In workflow-core, merge origin/main, which carries the cut register; in an adopter, run the v4.7.0 upgrade walk, whose rulingsCut step cuts it`,
+		);
+	return { refusals, advisories: [], match: null };
 }
 
 function describeIds({ key, entries }: Advisory): string {
@@ -652,7 +573,7 @@ function describeIds({ key, entries }: Advisory): string {
 export const requiredFor = (reg: Register, body: string): Entry[] =>
 	matchEntries(reg, parseArtefact(body).artefact).required;
 
-export interface FilingRead {
+interface FilingRead {
 	refusals: string[];
 	advisories: string[];
 	entries: Entry[];
@@ -699,7 +620,7 @@ export function commitVerdict(
 	});
 	m.advisories = [];
 	if (m.required.length === 0)
-		return { refusals: staleRefusals(m), advisories: [], match: m };
+		return { refusals: supersededRefusals(reg, m), advisories: [], match: m };
 	if (line === null)
 		return {
 			refusals: [

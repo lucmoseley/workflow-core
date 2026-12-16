@@ -81,7 +81,8 @@ function verifyPasses(note, { root, out, env, verifyTimeoutMs }) {
 
 /**
  * @param {{contract?: number, settingsKeys?: boolean, hookPaths?: boolean,
- *   labels?: boolean, ignoreBlock?: string[], roadmapMajorPin?: boolean}} residue
+ *   labels?: boolean, ignoreBlock?: string[], roadmapMajorPin?: boolean,
+ *   rulingsCut?: boolean}} residue
  * @param {{root: string, out: (line: string) => void}} at
  */
 function applyResidue(residue, { root, out }) {
@@ -91,6 +92,13 @@ function applyResidue(residue, { root, out }) {
 		if (residue[key]) out(`residue  ${key}: already brought current this run`);
 	}
 	if (residue.roadmapMajorPin) applyRoadmapMajorPinResidue({ root, out });
+	if (residue.rulingsCut) applyRulingsCutResidue({ root, out }); // ruling:R8176-5
+}
+
+/** @param {{root: string, out: (line: string) => void}} at */
+function applyRulingsCutResidue({ root, out }) {
+	const { runScriptStage } = require("./rulings-cut-run.mts");
+	for (const line of runScriptStage(root)) out(`residue  rulingsCut: ${line}`);
 }
 
 const EVERY_RUN = /** @type {const} */ ([
@@ -192,12 +200,13 @@ function upgrade({
 		};
 	}
 
+	const verifyEnv = { ...(env ?? process.env), WFC_PLUGIN_ROOT: pluginRoot }; // ruling:R8176-5
 	const { notes, probedTags, walkCeiling } = planWalk({
 		root,
 		pluginRoot,
 		out,
 		ceiling,
-		env,
+		env: verifyEnv,
 		verifyTimeoutMs,
 		installed,
 		pinned,
@@ -213,7 +222,7 @@ function upgrade({
 			root,
 			dryRun,
 			out,
-			env,
+			env: verifyEnv,
 			verifyTimeoutMs,
 		});
 		if (failure) return failure;

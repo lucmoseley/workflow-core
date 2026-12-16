@@ -42,7 +42,7 @@ function allowanceCheck() {
 		if (bar.trust === "unreported") continue;
 		if (bar.trust !== "fresh") {
 			warnings.push(
-				`${label} allowance reading is ${bar.trust} — admitting anyway`,
+				`${label} allowance reading is ${bar.trust} — admitting anyway`, // ruling:R7738-95
 			);
 			continue;
 		}

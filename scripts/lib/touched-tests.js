@@ -571,7 +571,7 @@ function touchedBanner(
 		lines.push(
 			bounded.ownCount > bounded.limit
 				? `${over}, and ${bounded.ownCount} of them are tests it edited, so only the ${files.length} of those nearest the change run and the lander's full suite runs the other ${bounded.out.length} (#5878, #5995):`
-				: `${over}; the ${files.length} nearest the change run, and the lander's full suite runs the other ${bounded.out.length} (#5878):`,
+				: `${over}; the ${files.length} nearest the change run, and the lander's full suite runs the other ${bounded.out.length} (#5878):`, // ruling:R7738-708
 			...bounded.out.map((f) => `  ${f}`),
 		);
 	}

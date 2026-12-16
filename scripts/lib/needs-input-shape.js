@@ -209,7 +209,7 @@ const OWED = {
 const KIND_WORDS = {
 	round: "a park asking a round",
 	prose: "a park asking a decision in prose, which owes a round",
-	handover: "a founder hand-over, which owes no round",
+	handover: "a founder hand-over, which owes no round", // ruling:R7738-284
 	pointer: "a pointer at a standing round, which owes no new one",
 	hold: "a park on a repo hold, which owes no round",
 };

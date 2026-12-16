@@ -2,11 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { citedLimitRefusal } from "./cited-limits.mts";
 import type { Register } from "./rulings.mts";
-import {
-	buildDelegated,
-	buildEntry,
-	buildRegister,
-} from "./rulings-testkit.ts";
+import { buildEntry, buildRegister } from "./rulings-testkit.ts";
 
 const REG = buildRegister(
 	[
@@ -16,19 +12,14 @@ const REG = buildRegister(
 		}),
 		buildEntry("R40-3", { wordsKind: "founder-words" }),
 		buildEntry("R40-4", { wordsKind: "founder-prose" }),
-		buildEntry("R40-5", {
-			wordsKind: "accepted-option",
-			status: "superseded",
-			supersededBy: "R40-3",
-		}),
 		buildEntry("R2", { wordsKind: "accepted-option" }),
-		buildDelegated("R40-6", { statement: "Rest timers run 90 s." }),
 		buildEntry("R50-1", {
 			wordsKind: "accepted-option",
 			source:
 				"acme/widgets#50 Q1 (A), https://github.com/acme/widgets/issues/50#issuecomment-1",
 		}),
-		buildDelegated("R50-2", {
+		buildEntry("R50-2", {
+			wordsKind: "accepted-option",
 			source: "https://github.com/acme/widgets/issues/50#issuecomment-2",
 		}),
 		buildEntry("R60-1", { source: "acme/widgets#60 Q1 (B)" }),
@@ -48,13 +39,8 @@ const REG = buildRegister(
 			source:
 				"acme/widgets#80 Q2 (A), https://github.com/acme/widgets/issues/80#q3",
 		}),
-		buildEntry("R90-1", {
+		buildEntry("R95-1", {
 			wordsKind: "accepted-option",
-			source: "acme/widgets#90 Q1 (A)",
-			status: "superseded",
-			supersededBy: "R70-1",
-		}),
-		buildDelegated("R95-1", {
 			source: "https://github.com/acme/widgets/issues/95#issuecomment-9",
 		}),
 		buildEntry("R70-1", {
@@ -87,8 +73,6 @@ describe("an accepted-option entry cited as a limit or as settled", () => {
 	});
 
 	it.each([
-		["a retired entry", "Settled by R40-5.", "R40-5"],
-		["a delegated entry", "Luc's limit R40-6 holds.", "Rest timers run 90 s."],
 		[
 			"his words named with no place",
 			"It crosses a limit: his own words (R40-2).",
@@ -171,7 +155,6 @@ describe("a ruling cited by the issue it was ruled on", () => {
 	it.each([
 		["an issue with no entry", "It crosses limit #99."],
 		["an issue of his words alone", "Inside Luc's limits (#70)."],
-		["an issue whose accepted entry is retired", "Settled by #90."],
 		[
 			"a mixed issue cited with its founder entry's id",
 			"Settled by #60 Q1, R60-1.",
@@ -212,7 +195,7 @@ describe("what passes", () => {
 		],
 		[
 			"the issue's own Rulings: line",
-			"Rulings: R40-2 departed — distinguished: settled elsewhere",
+			"Rulings: R40-2 departed from its means — distinguished: settled elsewhere",
 		],
 		["a Keys: line", "Keys: settled-limits, R40-2"],
 		["an inline code span", "The guard refuses `settled by R40-2`."],

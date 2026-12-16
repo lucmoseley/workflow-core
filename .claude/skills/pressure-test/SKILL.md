@@ -30,7 +30,7 @@ pool's growth and ruled it).
 
 Two shapes refused outright in that measurement: always-loaded prose
 **restating a guard's own denial text**, and always-loaded prose **restating a
-CI or hook message**. Either is a **navigation pointer**: a pointer waiting to
+CI or hook message**. Either is a **navigation pointer**: a pointer waiting to <!-- ruling:R7738-217 -->
 be written, not a rule. The hook or the CI check is already the enforcement;
 the pool line just repeats what a session sees at the moment it matters anyway.
 
@@ -93,7 +93,7 @@ Same task, same pressure, rule present.
 
 - **Complies** → ship it.
 - **Still fails** → re-emphasising the sentence is not the fix. Mechanical
-  mistakes become deterministic checks; judgement calls become coding
+  mistakes become deterministic checks; judgement calls become coding <!-- ruling:R7738-214 -->
   standards. A mechanical rule needs a guard (`scripts/guard-*.sh`, wired in
   `.claude/settings.json`); a judgement call about code goes to
   `docs/code-standards-base.md` where it holds in any repo, or the repo's local

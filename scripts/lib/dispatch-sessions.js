@@ -802,7 +802,7 @@ class Dispatch {
 		this.err(
 			'  absent, and the printed bars from `claude -p "/usage"` were unparseable).\n',
 		);
-		this.exitWith(3, "  This is likely transient — re-run, or --force.\n");
+		this.exitWith(3, "  This is likely transient — re-run, or --force.\n"); // ruling:R7738-87
 	}
 
 	/** @param {Allowance} a */
@@ -824,7 +824,7 @@ class Dispatch {
 	refuseFullBar(a) {
 		const reset = a.capBar === "session" ? a.sessionReset : a.weekReset;
 		this.err(
-			`REFUSED: ${a.capBar} allowance ${a.capReading}% used (threshold ${a.capThreshold}%), resets ${reset || "unknown"} — the bar is full.\n`,
+			`REFUSED: ${a.capBar} allowance ${a.capReading}% used (threshold ${a.capThreshold}%), resets ${reset || "unknown"} — the bar is full.\n`, // ruling:R7738-136
 		);
 		this.exitWith(3, "  --force to override.\n");
 	}
@@ -944,7 +944,7 @@ class Dispatch {
 			this.err("  of freezing the machine.\n");
 		} else
 			this.err(
-				"  --force overrides an allowance refusal; --force-memory overrides a memory one.\n",
+				"  --force overrides an allowance refusal; --force-memory overrides a memory one.\n", // ruling:R7738-135
 			);
 		await this.rosterRemedy(text);
 	}
