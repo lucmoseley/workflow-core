@@ -354,6 +354,7 @@ const UNWALKED = new Set<string>([
 	"guard-echo-call",
 	"guard-browser-profile",
 	"guard-practice-note",
+	"record-chrome-launch",
 ]);
 
 // #7188
