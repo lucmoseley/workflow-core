@@ -45,7 +45,7 @@ const STALL_CLASS_CALL =
 	"; C1 wrong measure or C7 data not accruing, the session decides";
 const ROUTE_REMEDY =
 	"Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.";
-const PROJECTED_REMEDY = `Re-measure the gate if it counts the wrong thing. Where its length is a wait the founder set, cite that round in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\`; where the issue only watches for its condition, close it labelled \`${WATCH_CLOSED_LABEL}\` (#8156).`;
+const PROJECTED_REMEDY = `Re-measure the gate if it counts the wrong thing. Where its length is a wait the founder set, cite that round in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\`; where the issue only watches for its condition, close it labelled \`${WATCH_CLOSED_LABEL}\`.`;
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
@@ -573,11 +573,11 @@ function notAccruing(rc, iss, { sig, shown, d, why }) {
 		sig,
 		text: `data not accruing (${shown}, ${d} d)`,
 	});
-	fileDataRoute(rc, iss, why);
+	fileDataRoute(rc, iss, why, ROUTE_REMEDY);
 }
 
-/** @param {RepoCtx} rc @param {SnapIssue} iss @param {string} why @param {string} [remedy] */
-function fileDataRoute(rc, iss, why, remedy = ROUTE_REMEDY) {
+/** @param {RepoCtx} rc @param {SnapIssue} iss @param {string} why @param {string} remedy */
+function fileDataRoute(rc, iss, why, remedy) {
 	rc.ctx.filings.push({
 		kind: "data-route",
 		tracker: rc.repo,
@@ -599,6 +599,7 @@ function countStall(p, shown) {
 			sig: "count gate unmoved",
 			state: `unmoved ${d} d`,
 			why: `count gate reads \`${shown}\` and has not moved for ${d} d`,
+			remedy: ROUTE_REMEDY,
 		};
 	}
 	if (p.spanDays < MIN_REFUSE_DAYS) return null;
@@ -609,6 +610,7 @@ function countStall(p, shown) {
 		sig: "count gate projected past bound",
 		state: `projected met ${met}`,
 		why: `count gate reads \`${shown}\` and, at its rate over the last ${d} d, is projected to be met ${met}, past the ${BOUND_DAYS}-day bound`,
+		remedy: PROJECTED_REMEDY,
 	};
 }
 
@@ -630,12 +632,7 @@ function planCount(rc, g, iss, { counts, basis }) {
 		sig: stall.sig,
 		text: `gate READING: ${shown}; ${stall.state}${STALL_CLASS_CALL}`,
 	});
-	fileDataRoute(
-		rc,
-		iss,
-		stall.why,
-		stall.projected ? PROJECTED_REMEDY : ROUTE_REMEDY,
-	);
+	fileDataRoute(rc, iss, stall.why, stall.remedy);
 	return "stalled";
 }
 
