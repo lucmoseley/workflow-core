@@ -1330,7 +1330,7 @@
 					"id": "craft-list",
 					"core": "guard-practice-note",
 					"kind": "inject",
-					"text": "The practice craft list,"
+					"text": "gives each craft's scope. The crafts:"
 				}
 			]
 		},

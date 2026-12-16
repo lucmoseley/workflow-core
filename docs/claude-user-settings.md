@@ -1,6 +1,6 @@
 # Claude Code user settings — reference copy
 
-Snapshot of `~/.claude/settings.json` as of **2 December 2026**.
+Snapshot of `~/.claude/settings.json` as of **16 December 2026**.
 
 That file is not under version control and exists on one laptop, so this copy is
 its only backup.
@@ -83,7 +83,35 @@ tool if a deny ever matters.
   },
   "disableClaudeAiConnectors": true,
   "skillOverrides": {
-    "find-skills": "name-only"
+    "anthropic-skills:android-widget-builder": "user-invocable-only",
+    "anthropic-skills:deep-research": "user-invocable-only",
+    "anthropic-skills:docs": "user-invocable-only",
+    "anthropic-skills:docx": "user-invocable-only",
+    "anthropic-skills:google-workspace": "user-invocable-only",
+    "anthropic-skills:import-memory": "user-invocable-only",
+    "anthropic-skills:iphone-widget-builder": "user-invocable-only",
+    "anthropic-skills:morning": "user-invocable-only",
+    "anthropic-skills:pdf": "user-invocable-only",
+    "anthropic-skills:pptx": "user-invocable-only",
+    "anthropic-skills:skill-creator": "user-invocable-only",
+    "anthropic-skills:xlsx": "user-invocable-only",
+    "claude-api": "user-invocable-only",
+    "claude-approvals": "user-invocable-only",
+    "clone-site": "user-invocable-only",
+    "dataviz": "user-invocable-only",
+    "eval-builder": "user-invocable-only",
+    "fewer-permission-prompts": "user-invocable-only",
+    "find-skills": "user-invocable-only",
+    "init": "user-invocable-only",
+    "keybindings-help": "user-invocable-only",
+    "loop": "user-invocable-only",
+    "plugin-authoring": "user-invocable-only",
+    "run": "user-invocable-only",
+    "security-review": "user-invocable-only",
+    "ship-local": "user-invocable-only",
+    "simplify": "user-invocable-only",
+    "steward": "user-invocable-only",
+    "update-config": "user-invocable-only"
   },
   "disableBundledSkills": false,
   "hooks": {
@@ -414,11 +442,11 @@ The founder only clicks Authorize; a session does the rest.
   Anthropic: a fault gets fixed in the repo instead, #1426) and `DesignSync`.
   `Artifact` is **not** denied: `/design` publishes through it (mantahostels#3122).
 - `disableBundledSkills: false` and `disableArtifact: false` — the shipped skills
-  (`design`, `security-review`, `simplify`, `dataviz` and the rest) load alongside
-  this repo's own and what is vendored under `.claude/skills/`. The shipped skills
-  are on so `/design` loads (mantahostels#3122); the single boolean is the only
-  lever, so every bundled skill comes with it.
-- `skillOverrides: find-skills: name-only` — drops that skill's description
-  from every session's start listing; it still loads by name (#2041).
+  load alongside this repo's own and what is vendored under `.claude/skills/`, so
+  `/design` loads (mantahostels#3122).
+- `skillOverrides` — each entry is a skill no session on this machine loaded in
+  30 days, measured over every transcript (#8197). `user-invocable-only` takes it
+  out of every session's start listing and keeps its `/name` for the founder.
+  An entry comes out when a session needs the model to reach it.
 - `enabledPlugins` holds no `design-vault`: the repos that do design work enable
   it in their own `.claude/settings.json`, so other repos never load it (#2041).

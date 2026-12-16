@@ -377,9 +377,15 @@ $RANKING" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"d
   fi
 fi
 
-first_touch || exit 0
-jq -n --arg c "The practice craft list, $list_file. A practice note is $note_where, named for one of these crafts:
-$list
-
-$RANKING" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$c}}'
+context=""
+if first_touch; then
+  crafts=$(sed -n 's/^- \([^:]*\): .*/\1/p' <<<"$list" | paste -sd ',' - | sed 's/,/, /g')
+  context="A practice note is $note_where, named for its craft; $list_file gives each craft's scope. The crafts: $crafts."
+fi
+if [[ "$tool" = Write ]] && [[ $touched =~ /docs/practice/[^/]+\.md$ ]]; then
+  latch write-
+  [[ $? -ne 1 ]] && context+="${context:+$'\n\n'}$RANKING"
+fi
+[[ -n $context ]] || exit 0
+jq -n --arg c "$context" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$c}}'
 exit 0
