@@ -898,6 +898,15 @@ describe("the settings keys", () => {
 		expect(
 			settingsKeys(at, { autoCompactWindow: 500_000 }).autoCompactWindow,
 		).toBe(500_000);
+	});
+
+	it("defaults the Bash output cap to the core's own and keeps an adopter's own", () => {
+		const at = {
+			marketplace: "wfc",
+			source: {},
+			plugin: "workflow-core",
+			outputStyle: null,
+		};
 		expect(settingsKeys(at, {}).bashOutputMaxChars).toBe(
 			JSON.parse(
 				fs.readFileSync(path.join(CORE, ".claude/settings.json"), "utf8"),

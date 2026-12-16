@@ -167,7 +167,7 @@ describe("a read past Bash's own output cap", () => {
 		);
 	});
 
-	it("ships at the 10,000-character cap every adopter sets (#8196)", () => {
+	it("ships at the 10,000-character cap every adopter sets", () => {
 		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(20_000));
 		expect(
 			run("cat huge.md", { WFC_WIDE_READ_CUT_BYTES: undefined }).warning,

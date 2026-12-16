@@ -21,6 +21,7 @@ const TEMPLATES = path.join(__dirname, "..", "templates", "adopter");
 
 const { MIRRORED_FILE: RULES_FILE } = require("./machine-mirrored-rules.js");
 const { isObject } = require("./json-shape.mts");
+const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.js");
 const CORE_OWNED = "<!-- CORE-OWNED.";
 
 const REFERENCE_FILE = ".claude/workflow-core.reference.md";
@@ -327,7 +328,7 @@ function settingsKeys({ marketplace, source, plugin, outputStyle }, existing) {
 		},
 		env: { ...env, CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP: "1" },
 		autoCompactWindow: existing.autoCompactWindow ?? 250_000,
-		bashOutputMaxChars: existing.bashOutputMaxChars ?? 10_000,
+		bashOutputMaxChars: existing.bashOutputMaxChars ?? BASH_OUTPUT_MAX_CHARS,
 		autoMemoryEnabled: existing.autoMemoryEnabled ?? false,
 		worktree: {
 			...worktree,
