@@ -77,8 +77,8 @@ it("warms image-binary for every image and binary a caller pins", () => {
 			if (step.uses === "./.github/actions/image-binary")
 				callers.add(`${step.with?.image} ${step.with?.binary}`);
 	}
-	const include = (load(WARM).jobs["image-binary"]?.strategy?.matrix
-		?.include ?? []) as { image: string; binary: string }[];
+	const include = (load(WARM).jobs["image-binary"]?.strategy?.matrix?.include ??
+		[]) as { image: string; binary: string }[];
 	expect(callers.size).toBeGreaterThan(0);
 	expect(new Set(include.map((e) => `${e.image} ${e.binary}`))).toEqual(
 		callers,

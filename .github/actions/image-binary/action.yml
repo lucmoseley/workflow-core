@@ -27,7 +27,7 @@ runs:
         BINARY: ${{ inputs.binary }}
         KEY: image-binary-${{ runner.os }}-${{ inputs.image }}-${{ inputs.binary }}
       run: |
-        echo "dir=$RUNNER_TEMP/$(basename "$BIN_DIRARY")-bin" >> "$GITHUB_OUTPUT"
+        echo "dir=$RUNNER_TEMP/$(basename "$BINARY")-bin" >> "$GITHUB_OUTPUT"
         echo "key=$KEY" >> "$GITHUB_OUTPUT"
 
     - id: restore
@@ -64,5 +64,5 @@ runs:
         BINARY: ${{ inputs.binary }}
         BIN_DIR: ${{ steps.dir.outputs.dir }}
       run: |
-        test -x "$BIN_DIR/$(basename "$BIN_DIRARY")"
+        test -x "$BIN_DIR/$(basename "$BINARY")"
         echo "$BIN_DIR" >> "$GITHUB_PATH"
