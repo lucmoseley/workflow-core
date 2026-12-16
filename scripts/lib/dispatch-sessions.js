@@ -989,6 +989,7 @@ class Dispatch {
 	 * @param {Budget | null} budget
 	 */
 	async launchCommand(model, prompt, budget) {
+		const design = await this.readDesignSettings(prompt);
 		if (budget)
 			return {
 				launcher: "the headless launcher",
@@ -1004,18 +1005,30 @@ class Dispatch {
 					"--budget",
 					budget.headroom,
 					`--name=${prompt}`,
+					...(design ? ["--design"] : []),
 					"--",
 					prompt,
 				],
 			};
 		const flags = ["--bg"];
 		if (model !== "opus") flags.push("--model", model);
+		if (design) flags.push("--settings", design);
 		if (await this.wantsAdvisor(model))
 			flags.push("--advisor", this.advisorModel);
 		return {
 			launcher: "claude",
 			cmd: [...this.launchEnv, this.claudeBin, ...flags, "--", prompt],
 		};
+	}
+
+	/** @param {string} prompt */
+	async readDesignSettings(prompt) {
+		const r = await this.captured("lib/design-pass.mts", [
+			"settings",
+			"--",
+			prompt,
+		]);
+		return r.status === 0 && r.text !== "" ? r.text : null;
 	}
 
 	/** @param {string} prompt */

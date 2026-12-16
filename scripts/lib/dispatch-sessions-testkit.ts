@@ -14,6 +14,7 @@ import {
 import { buildBgBranch } from "./claude-stub.ts";
 import { type DispatchPorts, dispatch } from "./dispatch-sessions.js";
 import { hostPorts } from "./dispatch-sessions-host.js";
+import { stubGhScript } from "./gh-stub.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import {
 	buildHeadlessBranch,
@@ -27,6 +28,7 @@ import { writePsStub } from "./ps-stub.ts";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { writeSchedClock } from "./sched-clock-fake.ts";
 import { shellQuote } from "./sh-quote.mts";
+import { isEsmPath } from "./test-kind.mts";
 import { PROBE_TIMEOUT_MS } from "./usage-probe.js";
 import {
 	buildRefreshBranch,
@@ -191,12 +193,10 @@ export function dispatchFixture(): DispatchFixture {
 		);
 		regHealthy = path.join(fx.dir, "reg-healthy");
 		fs.writeFileSync(regHealthy, "#!/bin/bash\nexit 1\n", { mode: 0o755 });
-		ghNoParent = path.join(fx.dir, "gh-no-parent");
-		fs.writeFileSync(
-			ghNoParent,
-			"#!/bin/sh\necho 'gh: No parent issue found (HTTP 404)' >&2\nexit 1\n",
-			{ mode: 0o755 },
-		);
+		ghNoParent = stubGhScript(
+			fx.dir,
+			`#!/bin/sh\nif [ "$1 $2" = "issue view" ]; then echo '{"labels":[]}'; exit 0; fi\necho 'gh: No parent issue found (HTTP 404)' >&2\nexit 1\n`,
+		).gh;
 		fx.loadavg = path.join(fx.dir, "loadavg");
 		fs.writeFileSync(fx.loadavg, buildLoadavgLine(0.5));
 		kernelClean = path.join(fx.dir, "kernel-clean.log");
@@ -385,6 +385,8 @@ export function dispatchFixture(): DispatchFixture {
 	function buildCorePorts(): DispatchPorts {
 		return {
 			node: async (script, argv, { env, cwd, stdin }) => {
+				if (isEsmPath(script))
+					return hostPorts().node(script, argv, { env, cwd, stdin });
 				const file = path.join(SCRIPTS_DIR, script);
 				const opts = { cwd, env, ...(stdin === undefined ? {} : { stdin }) };
 				const r = ASYNC_MAIN.has(script)

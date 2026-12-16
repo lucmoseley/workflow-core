@@ -43,13 +43,21 @@ const SLOT_RE = /^[\s,]*((?:#?\d+(?!\w)[\s,]*)*)/;
  * @returns {number[]}
  */
 function issuesIn(prompt) {
+	return [...new Set([...commandIssues(prompt), ...citedIssues(prompt)])];
+}
+
+/**
+ * @param {string} prompt
+ * @returns {number[]}
+ */
+function commandIssues(prompt) {
 	const body = prompt.slice(prompt.match(OPTIONS_RE)?.[0].length ?? 0);
 	const lead = body.match(COMMAND_RE) ?? body.match(NAME_WORD_RE);
 	const rest = body.slice(lead?.[0].length ?? 0);
 	const slot = (rest.match(SLOT_RE)?.[1]?.match(/\d+/g) || []).map(Number);
-	const args =
-		commandOf(body) === "wayfinder" && slot.length > 1 ? slot.slice(1) : slot;
-	return [...new Set([...args, ...citedIssues(prompt)])];
+	return commandOf(body) === "wayfinder" && slot.length > 1
+		? slot.slice(1)
+		: slot;
 }
 
 /**
@@ -371,6 +379,7 @@ function record(entry) {
 }
 
 module.exports = {
+	commandIssues,
 	DEFAULT_WINDOW_HOURS,
 	ledgerPath,
 	issuesIn,

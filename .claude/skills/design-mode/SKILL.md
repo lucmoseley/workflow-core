@@ -1,15 +1,31 @@
 ---
 name: design-mode
-description: "Turn design mode on or off, or report its state: the `impeccable` frontend-design plugin, off by default. Use for any phrasing of switching design mode, the design plugin or skills on or off, a design session starting or ending, or why the design skills are unavailable."
+description: "Turn design mode on or off, or report its state: the `impeccable` frontend-design plugin, off by default. Use for any phrasing of switching design mode, the design plugin or skills on or off, a design session starting or ending, starting a design ticket's session, or why the design skills are unavailable."
 ---
 
 # Design mode
 
-Toggles `impeccable@impeccable` for this repo. Off by default: its hooks spawn Node on every edit.
+`impeccable@impeccable` is off by default. Its hooks are cheap (a native binary, under 0.1 s a call), but after a session edits a UI file its `Stop` hook injects a findings list to triage, pulling a non-design session into design work, and it writes `.impeccable/hook.cache.json` in the work tree (health-and-fitness#939).
 
-## Do this
+impeccable loads only at session start: a running session cannot turn it on, and a subagent can neither load it nor dispatch critics. So a design pass runs in a session started with it on.
 
-Run the script — never hand-edit `enabledPlugins`:
+## A design ticket
+
+Label the ticket `design-pass`, then dispatch it as any other (`scripts/dispatch-sessions.js <model> "/implement <n>"`, or let the refill loop take it). The dispatcher reads the label and starts that session with impeccable on (#8183).
+
+**That one session runs every critique pass, re-check and final itself**, dispatching the critics as its own subagents. It never starts a child `claude --bg` for a pass and waits on it: the wait holds two slots for one pass.
+
+## One session by hand
+
+```bash
+claude --bg -n "<name>" --settings '{"enabledPlugins":{"impeccable@impeccable":true}}' "<prompt>"
+```
+
+The same `--settings` works on `claude` and `claude -p`. Always pass `-n`: unnamed, the harness names the session from its prompt, and the founder cannot tell it from the session it sits beside.
+
+## The repo-wide switch
+
+Run the script; never hand-edit `enabledPlugins`:
 
 ```bash
 scripts/design-mode.sh on
@@ -17,11 +33,6 @@ scripts/design-mode.sh off
 scripts/design-mode.sh status
 ```
 
-Report the state the script prints. On `on` and `off`, **say plainly that the
-session must be restarted before the skills actually load**. This matters: the status line reads `.claude/settings.json` live, so it flips to `design: ON` immediately, but the plugin itself is only read at startup. Between the toggle and the restart the status line is ahead of reality — do not let the user believe `impeccable` is callable yet.
+It writes the work tree's tracked `.claude/settings.json`, so the change is either committed (on for every session) or left as a dirty file. Prefer the two routes above.
 
-If the user is turning design mode *on* in order to do a specific piece of UI work, tell them to restart first, then make the request again.
-
-## Notes
-
-- The status-line segment lives in `~/.claude/statusline.sh` — outside this repo, user-level so there is only one copy. It keys off the `impeccable@impeccable` boolean and latches each session's boot state, which is how it knows to show `(restart)`.
+Report the state the script prints. On `on` and `off`, **say plainly that the session must be restarted before the skills load**: the status line reads `.claude/settings.json` live, so it flips to `design: ON` at once, while the plugin is read only at startup. The status-line segment lives in `~/.claude/statusline.sh`, user-level, and latches each session's boot state to show `(restart)`.
