@@ -1,14 +1,17 @@
 // @vitest-environment node
-// #5569
+// #8184
 
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { fixture, unsavedDirt } from "./lib/precommit-test-stamp-testkit.ts";
+import {
+	fixture,
+	writeUnsavedEdits,
+} from "./lib/precommit-test-stamp-testkit.ts";
 
 it("runs the in-lock suite on HEAD plus the commit's staged paths alone, so unsaved files outside the commit cannot refuse a plain git commit (#1766)", () => {
 	const f = fixture();
-	unsavedDirt(f);
+	writeUnsavedEdits(f);
 	f.stage("a.txt", "changed\n");
 	const r = f.commit();
 	expect(r.code, r.out).toBe(0);
@@ -39,7 +42,7 @@ it("refuses an in-lock red on the commit's own paths, blaming no file outside th
 it("runs the in-lock suite in the checkout where no worktree can be made, saying so, and its red names mantahostels#273 (#1766)", () => {
 	const f = fixture();
 	fs.writeFileSync(path.join(f.root, ".claude/worktrees"), "");
-	unsavedDirt(f);
+	writeUnsavedEdits(f);
 	f.stage("a.txt", "changed\n");
 	const r = f.commit();
 	expect(r.code).toBe(1);

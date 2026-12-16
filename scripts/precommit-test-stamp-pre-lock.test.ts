@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import {
 	fixture,
 	IN_HOOK,
-	unsavedDirt,
+	writeUnsavedEdits,
 } from "./lib/precommit-test-stamp-testkit.ts";
 
 it("runs the declared test once through commit-paths, before the lock, on exactly the named paths, and the hook stands down", () => {
@@ -25,7 +25,7 @@ it("runs the declared test once through commit-paths, before the lock, on exactl
 
 it("runs the pre-lock suite on HEAD plus the named paths alone, so unsaved files outside the commit cannot refuse it, and the hook stands down (#1760)", () => {
 	const f = fixture();
-	unsavedDirt(f);
+	writeUnsavedEdits(f);
 	f.edit("a.txt", "changed\n");
 	const r = f.commitPaths();
 	expect(r.code, r.out).toBe(0);
