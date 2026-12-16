@@ -56,6 +56,7 @@ it("the instruction-surface anchors select their checker tests and the generated
 		"scripts/check-instruction-surface-replay-anchor.test.ts",
 		"scripts/check-instruction-surface-touched-by-broken.test.ts",
 		"scripts/check-instruction-surface-touched-by-closure.test.ts",
+		"scripts/check-instruction-surface-touched-by-own.test.ts",
 		"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 		"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 		"scripts/check-instruction-surface-touched-by.test.ts",
