@@ -364,6 +364,7 @@ function release(root, { dryRunAdopter } = {}) {
 		const verifyEnv = {
 			...process.env,
 			CLAUDE_CONFIG_DIR: path.join(tmp, "release-claude-config"),
+			WFC_PLUGIN_ROOT: root, // ruling:R8176-5
 		};
 		if (config.commands.test) {
 			verifyOrThrow(root, config.commands.test, "the core's suite", verifyEnv);
