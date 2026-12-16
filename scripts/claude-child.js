@@ -440,8 +440,6 @@ function chromeChild({
 		return { ...end, left: [], held: left };
 	};
 
-	// A window opened while Chrome was already running may be anyone's, so the
-	// child keeps windows only in a Chrome it started.
 	const keepWindows = () => {
 		if ("why" in chromeBefore || chromeBefore.processes > 0) return;
 		const after = readChromeState();
@@ -792,7 +790,6 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 }
 
 /**
- * Closes the Chrome windows the desktop child opened, and quits Chrome where it started it.
  * @param {import("./lib/desktop-helper.mts").DesktopSummary} summary
  * @param {ReturnType<typeof readChromeState>} before
  */

@@ -19,7 +19,6 @@ interface Win {
 	title: string;
 }
 
-/** A Windows host as the PowerShell script reports it: WM_CLOSE takes a window away. */
 function fakeHost(start: { processes: number; windows: Win[] | null }) {
 	const host = { ...start, calls: [] as string[][] };
 	const run = (args: string[]) => {
@@ -56,7 +55,6 @@ afterEach(() => {
 
 const noSeat = () => null;
 
-/** Runs a launch from a cold Chrome that opens one window, and returns what stop finds left. */
 function launchFromCold(
 	command: string,
 	seatProfile: (seat: string) => string | null = noSeat,

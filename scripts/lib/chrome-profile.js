@@ -130,7 +130,7 @@ function findChromeProfile(email, usersDir) {
 /**
  * @param {string} seat
  * @param {string} [usersDir]
- * @returns {string|null} the profile directory signed in to the seat's account
+ * @returns {string|null}
  */
 function seatProfile(seat, usersDir = DEFAULT_DEPS.usersDir) {
 	const email = readSeatAccount(seat);

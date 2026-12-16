@@ -126,7 +126,6 @@ await onPayloadAsync({
 	review: async ({ sessionId, payload, root }) => {
 		if (payload.hook_event_name === "PostToolUse")
 			recordChromeUse(root, sessionId);
-		// one block a turn: a second JSON object voids the first
 		else if (!(await judgeStop(root, sessionId, payload)))
 			await judgeWindows(root, sessionId, payload);
 	},

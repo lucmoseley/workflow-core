@@ -9,11 +9,11 @@ import { markersDir } from "./marker-root.js";
 import { sleepSync } from "./sleep-sync.mts";
 import { powershellBin, toWin } from "./windows-host.js";
 
-// measured 0.6-0.75 s a call, #8188; 3.9 s on a degraded bridge, #4081
+// guess: about seven times the measured 0.75 s read, #8188
 const READ_TIMEOUT_MS = 5000;
 // measured: 13 processes gone 2 s after each window's WM_CLOSE, #8188
 const QUIT_WAIT_MS = 10_000;
-// guess: twice a second keeps a wait under ten reads
+// guess: twice a second keeps a wait under ten reads, #8188
 const POLL_MS = 500;
 // measured: a window 4 s after a launch from cold, #8188
 const LAUNCH_WAIT_MS = 5000;
@@ -149,8 +149,6 @@ export function windowsSince(
 	return after.windows.filter((w) => !had.has(w.hwnd));
 }
 
-// only: the windows the launcher itself saw open. Without it, a launcher cannot tell
-// its windows from anyone's opened in its run, so it closes only in a Chrome it started.
 export function closeOpenedSince(
 	before: ChromeState | Why,
 	{ only, ...deps }: Deps & { only?: Set<number> } = {},
@@ -232,7 +230,6 @@ const CONFIG_DIR = new RegExp(`--config-dir[= ]${QUOTED}`);
 const pick = (m: RegExpExecArray | null) =>
 	m ? (m[1] ?? m[2] ?? m[3] ?? null) : null;
 
-// A hand-over child's window holds the founder's tab: its own record closes it.
 function launchOf(
 	command: string,
 	seatProfile: (seat: string) => string | null,
@@ -299,8 +296,6 @@ function readMarker(root: string, sid: string): WindowsMarker | null {
 const writeMarker = (root: string, sid: string, marker: WindowsMarker) =>
 	writeFileAtomic(markerFile(root, sid), JSON.stringify(marker));
 
-// A child runs for minutes, in which anyone may open a window, so a child's
-// launch claims only where Chrome was not running before it.
 function freshFor(
 	marker: WindowsMarker,
 	launch: Launch,
@@ -343,7 +338,6 @@ export function recordBefore({
 	writeMarker(root, sid, marker);
 }
 
-// Claims only here, so a window opened after the launch's own hook is never the session's.
 export function recordAfter({
 	root,
 	sid,
@@ -460,7 +454,6 @@ export function closeSessionWindows({
 
 const CHROME_SUFFIX = " - Google Chrome";
 
-// A hand-over names the tab's title, which is the window's title less Chrome's suffix.
 function namesWindow(message: string, title: string) {
 	const page = title.endsWith(CHROME_SUFFIX)
 		? title.slice(0, -CHROME_SUFFIX.length)
