@@ -135,7 +135,7 @@
 			"why": "§2 reads the taste precedent before drafting: the catalogue entries whose fit.manta.groups names the surface's project group, else whose page_parts name its page part, taking only fit.manta.take, with the brand sheet alone (brandSheetPath config key, default docs/brand-sheet.md) where neither covers the surface (mantahostels#3276, mantahostels#3336, #452, #678, #781 per design-vault#30 Q4); the right-shape list and eight restatements and no-ops cut, §2's too-similar redo reworded to stand without them (#2842)"
 		},
 		".agents/skills/research/SKILL.md": {
-			"editedHash": "3312006de6a27fadb2c4c656c77ea348aa3e7a21faa1698cdc4178de23c6b70b",
+			"editedHash": "12addec2eb2d64d5368199df84c12ff3dd60054db5cae9037f258815a1e0b34a",
 			"issue": 8234,
 			"why": "a dispatch without an Artefact line now gets one supplied under .claude/tmp/agents/ rather than being denied (#515); the frontmatter description removed, so the skill leaves the start listing (#2036); step 4 posts the findings on their issue, never in docs/research/ (#2335); a subagent, which cannot dispatch, does the job itself, appending to its own Artefact file (#2352); step 5 has a no-fix conclusion on a host tool record installed beside latest version (#4082); step 2 reads a PDF source as text, arXiv by its /html/ page and any other through browse.py pdf, with the Read tool's pages as the fallback (#8234)"
 		},

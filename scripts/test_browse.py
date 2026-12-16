@@ -216,14 +216,14 @@ def _pdf(pages):
     return out.getvalue()
 
 
-def _served(tmp_path, name, body):
+def _file_url(tmp_path, name, body):
     path = tmp_path / name
     path.write_bytes(body)
     return path.as_uri()
 
 
 def test_pdf_prints_each_page_under_its_marker(capsys, tmp_path):
-    url = _served(tmp_path, "a.pdf", _pdf(["alpha page", "beta page"]))
+    url = _file_url(tmp_path, "a.pdf", _pdf(["alpha page", "beta page"]))
     assert browse.main(["pdf", url]) == 0
     out = capsys.readouterr().out
     assert "--- page 1 ---\nalpha page" in out
@@ -232,7 +232,7 @@ def test_pdf_prints_each_page_under_its_marker(capsys, tmp_path):
 
 def test_pdf_writes_text_to_out_and_keeps_the_pdf_under_save(capsys, tmp_path):
     body = _pdf(["alpha page"])
-    url = _served(tmp_path, "a.pdf", body)
+    url = _file_url(tmp_path, "a.pdf", body)
     out, save = tmp_path / "a.txt", tmp_path / "kept.pdf"
     assert browse.main(["pdf", url, "--out", str(out), "--save", str(save)]) == 0
     assert "alpha page" in out.read_text(encoding="utf8")
@@ -241,16 +241,17 @@ def test_pdf_writes_text_to_out_and_keeps_the_pdf_under_save(capsys, tmp_path):
 
 
 def test_pdf_of_an_html_page_exits_7_naming_what_came_back(capsys, tmp_path):
-    url = _served(tmp_path, "stub.html", b"<html><title>Sign in</title></html>")
+    url = _file_url(tmp_path, "stub.html", b"<html><title>Sign in</title></html>")
     assert browse.main(["pdf", url]) == 7
     err = capsys.readouterr().err
     assert "is not a PDF" in err
     assert "text/html" in err
     assert "Sign in" in err
+    assert "arxiv.org/html/<id>" in err
 
 
 def test_pdf_with_a_corrupt_page_extracts_the_rest_and_exits_8(capsys, tmp_path):
-    url = _served(tmp_path, "a.pdf", _pdf(["alpha page", None, "gamma page"]))
+    url = _file_url(tmp_path, "a.pdf", _pdf(["alpha page", None, "gamma page"]))
     save = tmp_path / "kept.pdf"
     assert browse.main(["pdf", url, "--save", str(save)]) == 8
     captured = capsys.readouterr()
@@ -262,17 +263,24 @@ def test_pdf_with_a_corrupt_page_extracts_the_rest_and_exits_8(capsys, tmp_path)
 
 
 def test_pdf_that_will_not_parse_exits_8_and_names_the_fallback(capsys, tmp_path):
-    url = _served(tmp_path, "a.pdf", b"%PDF-1.5\n\x00\x01 truncated")
+    url = _file_url(tmp_path, "a.pdf", b"%PDF-1.5\n\x00\x01 truncated")
     assert browse.main(["pdf", url]) == 8
     err = capsys.readouterr().err
-    assert "the whole file:" in err
+    assert "pypdf could not read" in err
     assert "Rerun with --save <path>.pdf" in err
 
 
-def test_pdf_names_the_install_command_when_pypdf_is_absent(capsys, monkeypatch):
-    monkeypatch.setitem(sys.modules, "pypdf", None)
+def test_pdf_names_the_install_command_when_pypdf_is_absent(capsys):
+    def absent():
+        raise ImportError("No module named 'pypdf'")
+
     assert (
-        browse.main(["pdf", "https://x.test/a.pdf"], fetch=_raise(AssertionError)) == 3
+        browse.main(
+            ["pdf", "https://x.test/a.pdf"],
+            fetch=_raise(AssertionError),
+            load_pypdf=absent,
+        )
+        == 3
     )
     assert "python3 -m pip install pypdf" in capsys.readouterr().err
 
@@ -285,7 +293,36 @@ def test_pdf_reports_an_unreachable_host_as_refused(capsys):
         )
         == 5
     )
-    assert "Name or service not known" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "Name or service not known" in err
+    assert "the browser-ladder skill names the next route" in err
+
+
+def test_pdf_reports_a_timeout_as_4(capsys):
+    assert (
+        browse.main(
+            ["pdf", "https://x.test/a.pdf"],
+            fetch=_raise(browse.PageTimeoutError("timed out")),
+        )
+        == 4
+    )
+    assert "Raise --timeout" in capsys.readouterr().err
+
+
+def test_pdf_of_html_that_mentions_the_pdf_header_is_still_not_a_pdf(tmp_path):
+    body = b"<html><body>Files begin with %PDF-1.7 as a header</body></html>"
+    assert browse.main(["pdf", _file_url(tmp_path, "mention.html", body)]) == 7
+
+
+def test_pdf_header_after_a_byte_order_mark_is_a_pdf(capsys, tmp_path):
+    body = b"\xef\xbb\xbf" + _pdf(["alpha page"])
+    assert browse.main(["pdf", _file_url(tmp_path, "a.pdf", body)]) == 0
+    assert "alpha page" in capsys.readouterr().out
+
+
+def test_pdf_with_no_pages_exits_8(capsys, tmp_path):
+    assert browse.main(["pdf", _file_url(tmp_path, "a.pdf", _pdf([]))]) == 8
+    assert "it holds no pages" in capsys.readouterr().err
 
 
 def test_save_is_refused_outside_pdf():

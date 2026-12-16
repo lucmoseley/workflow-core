@@ -8,6 +8,7 @@ const path = require("node:path");
 const { readPluginRecord } = require("./plugin-record.js");
 const { claudeBin: resolveClaudeBin } = require("./claude-bin.js");
 const { gitleaksBin } = require("./gitleaks-bin.mts");
+const { pythonBin } = require("./python-bin.js");
 const {
 	run,
 	installFailure: reason,
@@ -909,7 +910,7 @@ function reportTools(out) {
 function which(tool) {
 	if (tool === "pypdf")
 		return (
-			spawnSync("python3", ["-c", "import pypdf"], { stdio: "ignore" })
+			spawnSync(pythonBin(), ["-c", "import pypdf"], { stdio: "ignore" })
 				.status === 0
 		);
 	const target = tool === "gitleaks" ? gitleaksBin() : tool;

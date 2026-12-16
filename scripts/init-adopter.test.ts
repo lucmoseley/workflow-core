@@ -70,7 +70,7 @@ describe("init in a fresh repository", () => {
 	it("names every missing tool, on a PATH that supplies none of them", () => {
 		// #239
 		const { dir } = repo();
-		const { WFC_GITLEAKS: _unused, ...rest } = process.env;
+		const { WFC_GITLEAKS: _unused, WFC_PYTHON: _python, ...rest } = process.env;
 		const env = { ...rest, PATH: "" };
 		const r = adoptWith(
 			[
@@ -127,7 +127,12 @@ describe("init in a fresh repository", () => {
 			],
 			{
 				cwd: dir,
-				env: { ...process.env, PATH: "", WFC_GITLEAKS: bin },
+				env: {
+					...process.env,
+					PATH: "",
+					WFC_GITLEAKS: bin,
+					WFC_PYTHON: path.join(stub, "no-python"),
+				},
 			},
 		);
 		expect(r.status).toBe(0);
@@ -161,7 +166,14 @@ describe("init in a fresh repository", () => {
 				"--no-tracker",
 				"--dry-run",
 			],
-			{ cwd: dir, env: { ...process.env, PATH: stub } },
+			{
+				cwd: dir,
+				env: {
+					...process.env,
+					PATH: stub,
+					WFC_PYTHON: path.join(stub, "python3"),
+				},
+			},
 		);
 		expect(r.stdout).toContain(`tools    all present: ${TOOLS.join(", ")}`);
 	});

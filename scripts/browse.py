@@ -3,6 +3,7 @@
 import argparse
 import io
 import logging
+import os
 import struct
 import sys
 import unicodedata
@@ -11,6 +12,9 @@ import urllib.request
 import zlib
 from pathlib import Path
 from typing import NamedTuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+from fail_open import fail_open
 
 DEFAULT_UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -29,6 +33,16 @@ PYPDF_INSTALL_HINT = (
     "installed once per machine rather than per repo:\n"
     "    python3 -m pip install pypdf"
 )
+
+
+REFUSED_HINT = (
+    "Check the URL and that this machine is online; if both hold, the "
+    "host refuses this route — the browser-ladder skill names the next route."
+)
+
+SHOWN_CHARS = 120  # guess, #8234
+
+PDF_LEAD = b"\xef\xbb\xbf \t\r\n\x00"
 
 
 def first_line(exc):
@@ -207,9 +221,19 @@ class NotPdfError(Exception):
     pass
 
 
+class UnreadablePdfError(Exception):
+    pass
+
+
 class Pdf(NamedTuple):
     pages: list
     unread: list
+
+
+def load_pypdf():
+    import pypdf
+
+    return pypdf
 
 
 def fetch(at):
@@ -233,17 +257,16 @@ def fetch(at):
 
 
 def describe(body, content_type, status):
-    head = body[:200].decode("utf8", "replace")
-    head = " ".join(head.split())[:120]
+    head = " ".join(body[: SHOWN_CHARS * 2].decode("utf8", "replace").split())
     shown = f"HTTP {status}, " if status else ""
-    return f"{shown}{content_type}, {len(body)} bytes, beginning {head!r}"
+    return f"{shown}{content_type}, {len(body)} bytes, beginning {head[:SHOWN_CHARS]!r}"
 
 
 def is_pdf(body):
-    return b"%PDF-" in body[:1024]
+    return body.lstrip(PDF_LEAD).startswith(b"%PDF-")
 
 
-class PageLog(logging.Handler):
+class WarningLog(logging.Handler):
     def __init__(self):
         super().__init__(logging.WARNING)
         self.lines = []
@@ -252,8 +275,8 @@ class PageLog(logging.Handler):
         self.lines.append(record.getMessage())
 
 
-def extract(body, pypdf):
-    broken = (
+def broken_pdf_errors(pypdf):
+    return (
         pypdf.errors.PyPdfError,
         ValueError,
         KeyError,
@@ -264,32 +287,39 @@ def extract(body, pypdf):
         zlib.error,
         struct.error,
     )
+
+
+def extract(body, pypdf):
+    broken = broken_pdf_errors(pypdf)
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(body))
+        count = len(reader.pages)
+    except broken as exc:
+        raise UnreadablePdfError(first_line(exc)) from exc
+    if count == 0:
+        raise UnreadablePdfError("it holds no pages")
     log = logging.getLogger("pypdf")
-    heard = PageLog()
-    log.addHandler(heard)
+    warnings = WarningLog()
+    log.addHandler(warnings)
     log.propagate = False
     try:
-        try:
-            reader = pypdf.PdfReader(io.BytesIO(body))
-            count = len(reader.pages)
-        except broken as exc:
-            return Pdf([], [f"the whole file: {first_line(exc)}"])
         pages, unread = [], []
         for n in range(1, count + 1):
-            heard.lines.clear()
+            warnings.lines.clear()
+            why = None
             try:
-                text = unicodedata.normalize(
-                    "NFKC", reader.pages[n - 1].extract_text() or ""
-                )
+                text = reader.pages[n - 1].extract_text() or ""
             except broken as exc:
-                text, heard.lines = "", [first_line(exc)]
+                fail_open(exc, f"page {n} left unread")
+                text, why = "", first_line(exc)
+            text = unicodedata.normalize("NFKC", text)
             pages.append(text)
             if not text.strip():
-                why = heard.lines[0] if heard.lines else "no text layer, likely scanned"
-                unread.append(f"page {n}: {why}")
+                why = why or (warnings.lines[0] if warnings.lines else None)
+                unread.append(f"page {n}: {why or 'no text layer, likely scanned'}")
         return Pdf(pages, unread)
     finally:
-        log.removeHandler(heard)
+        log.removeHandler(warnings)
         log.propagate = True
 
 
@@ -307,10 +337,24 @@ def page_text(pdf):
     return "\n".join(f"--- page {n} ---\n{text}" for n, text in enumerate(pdf.pages, 1))
 
 
-def main(argv, render=render, fetch=fetch):
+def emit(text, out):
+    if out:
+        Path(out).write_text(text, encoding="utf8")
+        print(f"wrote {out}", file=sys.stderr)
+    else:
+        print(text)
+
+
+def read_saved(at):
+    if at.save:
+        return f"Read {at.save}"
+    return "Rerun with --save <path>.pdf, then read it"
+
+
+def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
     at = parse(argv)
     if at.mode == "pdf":
-        return main_pdf(at, fetch)
+        return main_pdf(at, fetch, load_pypdf)
     try:
         body = render(at)
     except ImportError:
@@ -324,9 +368,7 @@ def main(argv, render=render, fetch=fetch):
         return 3
     except RefusedError as exc:
         print(
-            f"the browser could not load {at.url}: {exc}\n"
-            "Check the URL and that this machine is online; if both hold, the "
-            "host refuses this route — the browser-ladder skill names the next route.",
+            f"the browser could not load {at.url}: {exc}\n{REFUSED_HINT}",
             file=sys.stderr,
         )
         return 5
@@ -351,18 +393,13 @@ def main(argv, render=render, fetch=fetch):
             )
             return 6
         return 0
-    if at.out:
-        with open(at.out, "w", encoding="utf8") as fh:
-            fh.write(body)
-        print(f"wrote {at.out}", file=sys.stderr)
-    else:
-        print(body)
+    emit(body, at.out)
     return 0
 
 
-def main_pdf(at, fetch):
+def main_pdf(at, fetch, load_pypdf):
     try:
-        import pypdf
+        pypdf = load_pypdf()
     except ImportError:
         print(f"pypdf is not importable here.\n{PYPDF_INSTALL_HINT}", file=sys.stderr)
         return 3
@@ -377,13 +414,15 @@ def main_pdf(at, fetch):
             file=sys.stderr,
         )
         return 7
-    except RefusedError as exc:
+    except UnreadablePdfError as exc:
         print(
-            f"could not fetch {at.url}: {exc}\n"
-            "Check the URL and that this machine is online; if both hold, the "
-            "host refuses this route — the browser-ladder skill names the next route.",
+            f"pypdf could not read {at.url}: {exc}\n"
+            f"{read_saved(at)} with the Read tool's `pages` parameter.",
             file=sys.stderr,
         )
+        return 8
+    except RefusedError as exc:
+        print(f"could not fetch {at.url}: {exc}\n{REFUSED_HINT}", file=sys.stderr)
         return 5
     except PageTimeoutError as exc:
         print(
@@ -392,22 +431,13 @@ def main_pdf(at, fetch):
         )
         return 4
 
-    text = page_text(pdf)
-    if at.out:
-        Path(at.out).write_text(text, encoding="utf8")
-        print(f"wrote {at.out}", file=sys.stderr)
-    elif text:
-        print(text)
+    emit(page_text(pdf), at.out)
     if pdf.unread:
-        then = (
-            f"Read {at.save}"
-            if at.save
-            else "Rerun with --save <path>.pdf, then read it"
-        )
         print(
             "pages left unread:\n  "
             + "\n  ".join(pdf.unread)
-            + f"\n{then} with the Read tool's `pages` parameter for those pages.",
+            + f"\n{read_saved(at)} with the Read tool's `pages` parameter "
+            "for those pages.",
             file=sys.stderr,
         )
         return 8

@@ -20,6 +20,7 @@ const SCRIPT = path.resolve(__dirname, "check-comment-policy.js");
 const PLUGIN_ROOT = path.resolve(__dirname, "..");
 const COPIES = [
 	"scripts/browse.py",
+	"scripts/lib/fail_open.py",
 	"scripts/lib/resolve-core.js",
 	"scripts/lib/resolve_core.py",
 ];
