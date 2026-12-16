@@ -397,11 +397,14 @@ describe("planStaleRun: the catalogue", () => {
 			},
 		);
 
-	it("#6899: an unmet reading unchanged past a week lists nothing and files nothing, unlike the verdict-less case below", () => {
-		const p = buildUnchangedPlan("unmet: no drag surface on main", [1, 2]);
-		expect(p.lines).toEqual([]);
-		expect(p.filings).toEqual([]);
-	});
+	it.each(["unmet: no drag surface on main", "unmet: no step-1 session yet"])(
+		"#6899, #8201: an unmet reading unchanged past a week lists nothing and files nothing, unlike the verdict-less case below: %s",
+		(reading) => {
+			const p = buildUnchangedPlan(reading, [1, 2]);
+			expect(p.lines).toEqual([]);
+			expect(p.filings).toEqual([]);
+		},
+	);
 
 	it("an unmet reading leaves its issue's other faults listed", () => {
 		const p = buildUnchangedPlan(
@@ -850,6 +853,7 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.filings[0].body).toContain("has not moved for 9 d");
 		expect(p.filings[0].body).toContain("Build the route");
 		expect(p.filings[0].body).toContain("watch:closed");
+		expect(p.filings[0].body).toContain("print `unmet: <event> not yet`");
 	});
 
 	it.each([
@@ -921,6 +925,7 @@ describe("planStaleRun: the catalogue", () => {
 		]);
 		const body = String(p.filings[0]?.body);
 		expect(body).toContain("longer wait set by #<n> Q<k>");
+		expect(body).toContain("print `unmet: <event> not yet`");
 		expect(body).toContain("watch:closed");
 		expect(body).not.toContain("Build the route");
 	});

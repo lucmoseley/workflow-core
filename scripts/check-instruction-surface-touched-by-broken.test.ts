@@ -99,6 +99,19 @@ describe("reading git rather than the working tree", () => {
 				`GUARD-OUTPUT-UNREPLAYED  ${LIB_CORE}'s payloads did not replay before the ceiling`,
 			);
 			expect(r.out).not.toContain("GUARD-UNCLASSIFIED");
+			expect(r.out).not.toContain("REACH-READS-UNCHECKED");
+		});
+
+		it("says the reach reads went unchecked when the ceiling passes after the reader index was built (#7886)", () => {
+			startFrom(libCoreRepo);
+			anchorPayloads(TRIED_PAYLOADS);
+			write(WORDS, '{ "word": "two" }\n');
+			commit("change the data");
+			const r = runHung(["HEAD^^{commit}"]);
+			expect(r.status).toBe(0);
+			expect(r.out).toContain(
+				"--touched-by passed its 1.5s ceiling waiting on git rev-parse HEAD^, and killed it",
+			);
 			expect(r.out).toContain(
 				"REACH-READS-UNCHECKED  the ceiling passed before the census's reach reads were listed",
 			);

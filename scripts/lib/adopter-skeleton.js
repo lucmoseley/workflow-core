@@ -21,7 +21,7 @@ const TEMPLATES = path.join(__dirname, "..", "templates", "adopter");
 
 const { MIRRORED_FILE: RULES_FILE } = require("./machine-mirrored-rules.js");
 const { isObject } = require("./json-shape.mts");
-const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.js");
+const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.mts");
 const CORE_OWNED = "<!-- CORE-OWNED.";
 
 const REFERENCE_FILE = ".claude/workflow-core.reference.md";

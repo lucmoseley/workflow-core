@@ -1,10 +1,4 @@
 THIS COMMIT TOUCHES THE MAPPED SCOPE, SO LAND'S RANGE RUN RUNS
-`scripts/check-doc-map.js` ON IT (mantahostels#390, #8106).
-
-The doc map's coverage therefore fails at land, before any push — so read the
-authority class of every document you edited (`docs/doc-map.md` §A) rather than
-discovering it at the gate.
-
-RUN IT BY HAND MID-MERGE AND IT SKIPs, PRINTING NOTHING. The file set is not
-final until the merge commits, so a silent pass mid-sequence is not a pass —
-re-run once it lands (doc-map §A).
+`scripts/check-doc-map.js` ON IT (mantahostels#390, #8106): read each edited
+document's authority class in `docs/doc-map.md` §A first. RUN BY HAND
+MID-MERGE IT SKIPs, PRINTING NOTHING: re-run once the merge commits.

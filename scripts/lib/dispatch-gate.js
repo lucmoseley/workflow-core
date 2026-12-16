@@ -182,7 +182,7 @@ const [TIER_RULE = "", SEARCH_RULE = ""] = EMITTED.injectRules;
 
 const END_TURN =
 	"While this agent runs, end the turn: its completion notification wakes this session, so a poll learns nothing.";
-const HOLD_TURN = `This session is a background job: hold the turn on \`${watchCommand(null, true)}\`, its \`<output_file>\` the one the launch result names, until it exits \`DONE\`. ${JOB_WAIT}`;
+const HOLD_TURN = `Background job: hold the turn on \`${watchCommand(null, true)}\`, \`<output_file>\` from the launch result, until it exits \`DONE\`. ${JOB_WAIT}`;
 
 /**
  * @param {unknown} input

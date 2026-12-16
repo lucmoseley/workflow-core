@@ -30,6 +30,7 @@ let machineHook: string;
 let home: string;
 let repo: string;
 let list: string;
+let crafts: string;
 let tmp: string;
 
 const install = (at: string) => {
@@ -55,6 +56,7 @@ beforeAll(() => {
 	fs.mkdirSync(path.join(plugin, "docs"), { recursive: true });
 	fs.copyFileSync(CRAFTS, path.join(plugin, "docs", "practice-crafts.md"));
 	list = fs.readFileSync(CRAFTS, "utf8").trimEnd();
+	crafts = `The crafts: ${[...list.matchAll(/^- ([^:]+): /gm)].map((m) => m[1]).join(", ")}.`;
 	home = path.join(dir, "home");
 	machineHook = install(
 		path.join(home, ".claude", "hooks", "practice-guard.sh"),
@@ -130,22 +132,45 @@ describe("the craft list on a session's first docs/practice/ touch", () => {
 		],
 		["Glob", () => ({ pattern: "docs/practice/*.md" })],
 		["Bash", () => ({ command: "ls docs/practice" })],
-		["Write", () => ({ file_path: note("llm-agent-design"), content: "x" })],
-	])("%s hands it over once, then nothing", (tool, input) => {
+	])("%s hands the craft names over once, then nothing", (tool, input) => {
 		const first = run(tool, input());
 		expect(first.permissionDecision).toBeUndefined();
-		expect(first.additionalContext).toContain(list);
-		expect(first.additionalContext).toContain(RANKING);
+		expect(first.additionalContext).toContain(crafts);
+		expect(first.additionalContext).not.toContain(list);
+		expect(first.additionalContext).not.toContain(RANKING);
 		expect(run("Read", { file_path: note("llm-agent-design") })).toBeNull();
 	});
+
+	it("hands the source ranking to the first note write alone (#8197)", () => {
+		const write = { file_path: note("llm-agent-design"), content: "x" };
+		const first = run("Write", write);
+		expect(first.additionalContext).toContain(crafts);
+		expect(first.additionalContext).toContain(RANKING);
+		expect(run("Write", write)).toBeNull();
+	});
+
+	it.each([
+		["Write", { content: "x" }],
+		["Edit", { old_string: "a", new_string: "b" }],
+	])(
+		"hands the ranking to a %s after a read has taken the names",
+		(tool, rest) => {
+			run("Read", { file_path: note("llm-agent-design") });
+			const edit = { file_path: note("llm-agent-design"), ...rest };
+			const out = run(tool, edit);
+			expect(out.additionalContext).toContain(RANKING);
+			expect(out.additionalContext).not.toContain(crafts);
+			expect(run(tool, edit)).toBeNull();
+		},
+	);
 
 	it.each([
 		["session", { session: "s2" }],
 		["subagent", { agent: "a1" }],
 	])("hands it to each %s apart", (_, other) => {
 		const input = { file_path: note("llm-agent-design") };
-		expect(run("Read", input).additionalContext).toContain(list);
-		expect(run("Read", input, other).additionalContext).toContain(list);
+		expect(run("Read", input).additionalContext).toContain(crafts);
+		expect(run("Read", input, other).additionalContext).toContain(crafts);
 		expect(run("Read", input, other)).toBeNull();
 	});
 });
@@ -159,7 +184,9 @@ describe("a latch that cannot be made", () => {
 			/^practice-guard: cannot create the latch .*, so nothing latches\n$/;
 		const input = { file_path: note("llm-agent-design") };
 		for (let i = 0; i < 2; i++) {
-			expect(run("Read", input, { stderr }).additionalContext).toContain(list);
+			expect(run("Read", input, { stderr }).additionalContext).toContain(
+				crafts,
+			);
 		}
 	});
 });
@@ -183,14 +210,12 @@ describe("a note under a slug off the list", () => {
 		},
 	);
 
-	it("passes on a slug on the list once the list is handed over", () => {
-		run("Bash", { command: "ls docs/practice" });
-		expect(
-			run("Write", {
-				file_path: note("shell-scripting-and-hooks"),
-				content: "x",
-			}),
-		).toBeNull();
+	it("passes on a slug on the list", () => {
+		const out = run("Write", {
+			file_path: note("shell-scripting-and-hooks"),
+			content: "x",
+		});
+		expect(out.permissionDecision).toBeUndefined();
 	});
 
 	it.each([
@@ -200,7 +225,7 @@ describe("a note under a slug off the list", () => {
 		const filePath = path.join(root(), "docs", "practice", "bash-hooks.md");
 		const out = run("Write", { file_path: filePath, content: "x" });
 		expect(out.permissionDecision).toBeUndefined();
-		expect(out.additionalContext).toContain(list);
+		expect(out.additionalContext).toContain(crafts);
 	});
 });
 
@@ -214,7 +239,7 @@ describe("silence", () => {
 			"Write",
 			{ file_path: "/r/docs/doc-map.md", content: "docs/practice/x.md" },
 		],
-		["Edit", { file_path: "/r/docs/practice/bash-hooks.md" }],
+		["Edit", { file_path: "/r/docs/practices.md" }],
 	])("%s touching nothing under docs/practice/ says nothing", (tool, input) => {
 		expect(run(tool, input)).toBeNull();
 	});
@@ -294,7 +319,7 @@ describe("the craft list each copy reads (#5344)", () => {
 		expect(out.additionalContext).toContain(
 			path.join(dir, "plugin", "docs", "practice-crafts.md"),
 		);
-		expect(out.additionalContext).toContain(list);
+		expect(out.additionalContext).toContain(crafts);
 		expect(out.additionalContext).not.toContain("machine-only-craft");
 		expect(out.additionalContext).toContain("else the plugin's copy");
 	});
@@ -305,14 +330,14 @@ describe("the craft list each copy reads (#5344)", () => {
 			{ file_path: note("llm-agent-design") },
 			{ script: machineHook },
 		);
-		expect(out.additionalContext).toContain(MACHINE_LIST);
+		expect(out.additionalContext).toContain("The crafts: machine-only-craft.");
 		expect(out.additionalContext).not.toContain("shell-scripting-and-hooks:");
 		expect(out.additionalContext).not.toContain("plugin's copy");
 	});
 
 	it("the two copies latch once between them", () => {
 		const input = { file_path: note("llm-agent-design") };
-		expect(run("Read", input).additionalContext).toContain(list);
+		expect(run("Read", input).additionalContext).toContain(crafts);
 		expect(run("Read", input, { script: machineHook })).toBeNull();
 	});
 });
@@ -1102,7 +1127,7 @@ describe("a craft on the work tree's own list, not yet the plugin's (#6313)", ()
 	it("passes a Write of its note", () => {
 		const out = run("Write", { file_path: ownNote(craft), content: "x" });
 		expect(out.permissionDecision).toBeUndefined();
-		expect(out.additionalContext).toContain(list);
+		expect(out.additionalContext).toContain(crafts);
 	});
 
 	it("still refuses a slug on neither list, its text the same as where the work tree has no list", () => {
