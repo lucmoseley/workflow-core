@@ -178,9 +178,7 @@ describe("buildWatchNote — a prompt that names its own artefact (#2013)", () =
 			{ prompt: "Do it.\nArtefact: .claude/tmp/x.md" },
 			watch,
 		);
-		expect(note).toContain(
-			"This dispatch names its artefact.",
-		);
+		expect(note).toContain("This dispatch names its artefact.");
 		expect(note).toContain("`watch .claude/tmp/x.md`");
 		expect(note).toContain("then end the turn");
 		expect(note).toContain("A `DONE` means the agent has stopped");

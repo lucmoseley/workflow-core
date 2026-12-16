@@ -666,9 +666,7 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 			buildBareDispatch({ prompt: `${sent.tool_input.prompt}\n\n${block}` }),
 		);
 		expect(v).not.toHaveProperty("permissionDecision");
-		expect(v.additionalContext).toContain(
-			`${file} 120`,
-		);
+		expect(v.additionalContext).toContain(`${file} 120`);
 		expect(v.additionalContext).toContain(` ${file} 120 --log <output_file>\``);
 	});
 
@@ -677,9 +675,7 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 			buildDispatch({ prompt: "Do it.\nArtefact: .claude/tmp/x.md" }),
 		);
 		expect(v).not.toHaveProperty("permissionDecision");
-		expect(v.additionalContext).toContain(
-			"This dispatch names its artefact.",
-		);
+		expect(v.additionalContext).toContain("This dispatch names its artefact.");
 		expect(v.additionalContext).toContain(
 			" .claude/tmp/x.md 120 --log <output_file>`",
 		);

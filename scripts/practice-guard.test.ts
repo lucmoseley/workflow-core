@@ -152,14 +152,17 @@ describe("the craft list on a session's first docs/practice/ touch", () => {
 	it.each([
 		["Write", { content: "x" }],
 		["Edit", { old_string: "a", new_string: "b" }],
-	])("hands the ranking to a %s after a read has taken the names", (tool, rest) => {
-		run("Read", { file_path: note("llm-agent-design") });
-		const edit = { file_path: note("llm-agent-design"), ...rest };
-		const out = run(tool, edit);
-		expect(out.additionalContext).toContain(RANKING);
-		expect(out.additionalContext).not.toContain(crafts);
-		expect(run(tool, edit)).toBeNull();
-	});
+	])(
+		"hands the ranking to a %s after a read has taken the names",
+		(tool, rest) => {
+			run("Read", { file_path: note("llm-agent-design") });
+			const edit = { file_path: note("llm-agent-design"), ...rest };
+			const out = run(tool, edit);
+			expect(out.additionalContext).toContain(RANKING);
+			expect(out.additionalContext).not.toContain(crafts);
+			expect(run(tool, edit)).toBeNull();
+		},
+	);
 
 	it.each([
 		["session", { session: "s2" }],

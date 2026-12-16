@@ -31,8 +31,7 @@ const READ_LINE_CAP = 2000;
 
 const RENDERED = /\.(?:png|jpg|jpeg|gif|webp|bmp|svg|pdf|ipynb)$/;
 
-const FOOTER =
-	"Convention: docs/agents/tool-output.md. It only warns.";
+const FOOTER = "Convention: docs/agents/tool-output.md. It only warns.";
 
 /**
  * @param {Record<string, string | undefined>} env
