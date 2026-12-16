@@ -135,14 +135,19 @@ function readTreeFacts(root, files) {
 			return m?.[1] ? [m[1]] : [];
 		}),
 	);
+	const copies = new Set(stringMembers(asObject(pluginSurface)?.copies));
+	/** @param {unknown} from */
+	const entriesOf = (from) =>
+		Object.entries(asObject(asObject(from)?.entryPoints) ?? {}).map(
+			([k, v]) => /** @type {const} */ ([k, stringMembers(v)]),
+		);
 	return {
-		entryPoints: Object.fromEntries(
-			Object.entries(asObject(surface.entryPoints) ?? {}).map(
-				([k, v]) => /** @type {const} */ ([k, stringMembers(v)]),
-			),
-		),
+		entryPoints: Object.fromEntries([
+			...entriesOf(pluginSurface).filter(([k]) => copies.has(k)),
+			...entriesOf(surface),
+		]),
 		commands: new Set(Object.keys(asObject(surface.commands) ?? {})),
-		copies: new Set(stringMembers(asObject(pluginSurface)?.copies)),
+		copies,
 		adrs,
 		deps: depsPattern(readManifestDeps(root, files.filter(isRequirements))),
 		checkJs: /"checkJs"\s*:\s*true/.test(readOr(root, "tsconfig.json") ?? ""),
