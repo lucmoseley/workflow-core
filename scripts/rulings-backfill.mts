@@ -6,7 +6,7 @@ import { readHomeRefusal } from "./lib/commit-home.mts";
 import { readText } from "./lib/file-read.js";
 import { ghApiSlurp, ghIssueListAll, ghJson, SEARCH_CAP } from "./lib/gh.js";
 import { worktreeRoot } from "./lib/host-root.js";
-import { readIssueNodes } from "./lib/issue-batch.js";
+import { readIssueNodes } from "./lib/issue-batch.mts";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { asObject, objectsIn, stringOrEmpty } from "./lib/json-shape.mts";
 import {

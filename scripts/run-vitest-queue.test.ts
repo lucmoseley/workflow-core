@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { openBeforeHold } from "./lib/direct-run.js";
+import { openBeforeHold } from "./lib/direct-run.mts";
 import { exitCodeOf } from "./lib/process-fixture.ts";
 import {
 	dirs,

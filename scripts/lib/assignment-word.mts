@@ -1,15 +1,14 @@
 const NAME_CHAR_CLASS = "[A-Za-z0-9_]";
 
-const NAME = `[A-Za-z_]${NAME_CHAR_CLASS}*`;
+export const NAME = `[A-Za-z_]${NAME_CHAR_CLASS}*`;
 
-const NAME_CHAR = new RegExp(NAME_CHAR_CLASS);
+export const NAME_CHAR = new RegExp(NAME_CHAR_CLASS);
 
-const NAME_PREFIX = new RegExp(`^${NAME}`);
+export const NAME_PREFIX = new RegExp(`^${NAME}`);
 
 const WHOLE_NAME = new RegExp(`^${NAME}$`);
 
-/** @param {string} text */
-const isName = (text) => WHOLE_NAME.test(text);
+export const isName = (text: string) => WHOLE_NAME.test(text);
 
 const DOUBLE_QUOTE_OPENER = /\\|`|\$[({]/y;
 
@@ -36,26 +35,32 @@ const COMMAND_PREFIX_WORDS = new Set([
 
 const FUNCTION_PARENS = /\(\s*\)/y;
 
-/**
- * @typedef {{ phase: "subject" } | { phase: "in" } | { phase: "body" }
- *   | { phase: "pattern", patternStart: boolean, depth: number }} CaseFrame
- * @typedef {"" | "function" | "time" | "coproc"} Lead
- * @typedef {{ kind: "comsub", depth: number, parenCounted: boolean,
- *   countedDepth: number, pendingWord: string, hasQuoteOrExpansion: boolean,
- *   cmdStart: boolean, lead: Lead,
- *   cases: CaseFrame[] }} Comsub
- * @typedef {{ kind: "paired", open: string, close: string, depth: number }
- *   | { kind: "brace" } | { kind: "dquote" } | Comsub} OpenSpan
- */
+type CaseFrame =
+	| { phase: "subject" }
+	| { phase: "in" }
+	| { phase: "body" }
+	| { phase: "pattern"; patternStart: boolean; depth: number };
+type Lead = "" | "function" | "time" | "coproc";
+interface Comsub {
+	kind: "comsub";
+	depth: number;
+	parenCounted: boolean;
+	countedDepth: number;
+	pendingWord: string;
+	hasQuoteOrExpansion: boolean;
+	cmdStart: boolean;
+	lead: Lead;
+	cases: CaseFrame[];
+}
+type OpenSpan =
+	| { kind: "paired"; open: string; close: string; depth: number }
+	| { kind: "brace" }
+	| { kind: "dquote" }
+	| Comsub;
 
-/**
- * #6583 #6670
- * @param {string} word @param {number} from
- * @param {string} open @param {string} close
- */
-function spanClose(word, from, open, close) {
-	/** @type {OpenSpan[]} */
-	const openSpans = [{ kind: "paired", open, close, depth: 0 }];
+// #6583 #6670
+function spanClose(word: string, from: number, open: string, close: string) {
+	const openSpans: OpenSpan[] = [{ kind: "paired", open, close, depth: 0 }];
 	let i = from;
 	for (let top = openSpans.at(-1); top; top = openSpans.at(-1)) {
 		if (i >= word.length) return -1;
@@ -67,11 +72,12 @@ function spanClose(word, from, open, close) {
 	return i;
 }
 
-/**
- * @param {string} word @param {number} i
- * @param {Exclude<OpenSpan, { kind: "dquote" } | Comsub>} top @param {OpenSpan[]} openSpans
- */
-function spanStep(word, i, top, openSpans) {
+function spanStep(
+	word: string,
+	i: number,
+	top: Exclude<OpenSpan, { kind: "dquote" } | Comsub>,
+	openSpans: OpenSpan[],
+) {
 	const c = word[i];
 	if (top.kind === "brace" ? c === "}" : c === top.close && top.depth-- === 0) {
 		openSpans.pop();
@@ -81,11 +87,13 @@ function spanStep(word, i, top, openSpans) {
 	return enterQuoteOrExpansion(word, i, openSpans);
 }
 
-/**
- * #7582
- * @param {string} word @param {number} i @param {Comsub} top @param {OpenSpan[]} openSpans
- */
-function comsubStep(word, i, top, openSpans) {
+// #7582
+function comsubStep(
+	word: string,
+	i: number,
+	top: Comsub,
+	openSpans: OpenSpan[],
+) {
 	const c = word.charAt(i);
 	if (isClosedEarly(top) && closesSubscriptAt(c, openSpans)) return i + 1;
 	if (c === "#" && top.pendingWord === "" && !top.hasQuoteOrExpansion) {
@@ -107,11 +115,9 @@ function comsubStep(word, i, top, openSpans) {
 	return i + 1;
 }
 
-/** @param {Comsub} top */
-const isClosedEarly = (top) => top.parenCounted && top.countedDepth < 0;
+const isClosedEarly = (top: Comsub) => top.parenCounted && top.countedDepth < 0;
 
-/** @param {string} c @param {OpenSpan[]} openSpans */
-function closesSubscriptAt(c, openSpans) {
+function closesSubscriptAt(c: string, openSpans: OpenSpan[]) {
 	const root = openSpans[0];
 	if (root?.kind !== "paired") return false;
 	if (c === root.open) root.depth++;
@@ -120,8 +126,7 @@ function closesSubscriptAt(c, openSpans) {
 	return true;
 }
 
-/** @param {Comsub} top @param {OpenSpan[]} openSpans */
-function closeParen(top, openSpans) {
+function closeParen(top: Comsub, openSpans: OpenSpan[]) {
 	const frame = top.cases.at(-1);
 	const patternEnd = frame?.phase === "pattern" && top.depth === frame.depth;
 	if (top.countedDepth >= 0) top.countedDepth--;
@@ -134,8 +139,7 @@ function closeParen(top, openSpans) {
 	}
 }
 
-/** @param {string} word @param {number} i @param {Comsub} top */
-function openParen(word, i, top) {
+function openParen(word: string, i: number, top: Comsub) {
 	const frame = top.cases.at(-1);
 	if (frame?.phase === "pattern" && frame.patternStart) {
 		frame.patternStart = false;
@@ -149,8 +153,7 @@ function openParen(word, i, top) {
 	return i + 1;
 }
 
-/** @param {string} word @param {number} i @param {Comsub} top */
-function separatorStep(word, i, top) {
+function separatorStep(word: string, i: number, top: Comsub) {
 	const phase = top.cases.at(-1)?.phase;
 	CASE_BREAK.lastIndex = i;
 	if (phase === "body" && CASE_BREAK.test(word)) {
@@ -161,26 +164,24 @@ function separatorStep(word, i, top) {
 	return i + 1;
 }
 
-/** @param {Comsub} top */
-function startCommand(top) {
+function startCommand(top: Comsub) {
 	top.cmdStart = true;
 	top.lead = "";
 }
 
-/** @param {Comsub} top @returns {CaseFrame} */
-const buildPatternPhase = (top) => ({
+const buildPatternPhase = (
+	top: Comsub,
+): Extract<CaseFrame, { phase: "pattern" }> => ({
 	phase: "pattern",
 	patternStart: true,
 	depth: top.depth,
 });
 
-/** @param {Comsub} top @param {CaseFrame} frame */
-function setPhase(top, frame) {
+function setPhase(top: Comsub, frame: CaseFrame) {
 	top.cases[top.cases.length - 1] = frame;
 }
 
-/** @param {Comsub} top */
-function endComsubWord(top) {
+function endComsubWord(top: Comsub) {
 	if (top.pendingWord === "" && !top.hasQuoteOrExpansion) return;
 	const bare = top.hasQuoteOrExpansion ? null : top.pendingWord;
 	top.pendingWord = "";
@@ -190,11 +191,11 @@ function endComsubWord(top) {
 	else commandWord(top, bare);
 }
 
-/**
- * @param {Comsub} top @param {Exclude<CaseFrame, { phase: "body" }>} frame
- * @param {string | null} bare
- */
-function caseWord(top, frame, bare) {
+function caseWord(
+	top: Comsub,
+	frame: Exclude<CaseFrame, { phase: "body" }>,
+	bare: string | null,
+) {
 	if (frame.phase === "subject") setPhase(top, { phase: "in" });
 	else if (frame.phase === "in") {
 		if (bare === "in") setPhase(top, buildPatternPhase(top));
@@ -202,8 +203,7 @@ function caseWord(top, frame, bare) {
 	else frame.patternStart = false;
 }
 
-/** @param {Comsub} top @param {string | null} bare */
-function commandWord(top, bare) {
+function commandWord(top: Comsub, bare: string | null) {
 	const { cmdStart, lead } = top;
 	top.cmdStart = false;
 	top.lead = "";
@@ -218,11 +218,7 @@ function commandWord(top, bare) {
 	}
 }
 
-/**
- * @param {Lead} lead @param {string} bare
- * @returns {Lead | null}
- */
-function leadAfter(lead, bare) {
+function leadAfter(lead: Lead, bare: string): Lead | null {
 	if (lead === "time" && bare === "-p") return "time";
 	if (lead === "time" && bare === "--") return "";
 	if (lead === "function" || lead === "coproc") return "";
@@ -230,14 +226,12 @@ function leadAfter(lead, bare) {
 	return COMMAND_PREFIX_WORDS.has(bare) ? "" : null;
 }
 
-/** @param {Comsub} top */
-function endCase(top) {
+function endCase(top: Comsub) {
 	top.cases.pop();
 	top.cmdStart = false;
 }
 
-/** @param {string} word @param {number} i @param {OpenSpan[]} openSpans */
-function doubleQuoteStep(word, i, openSpans) {
+function doubleQuoteStep(word: string, i: number, openSpans: OpenSpan[]) {
 	if (word[i] === '"') {
 		openSpans.pop();
 		return i + 1;
@@ -248,8 +242,11 @@ function doubleQuoteStep(word, i, openSpans) {
 		: i + 1;
 }
 
-/** @param {string} word @param {number} at @param {OpenSpan[]} openSpans */
-function enterQuoteOrExpansion(word, at, openSpans) {
+function enterQuoteOrExpansion(
+	word: string,
+	at: number,
+	openSpans: OpenSpan[],
+) {
 	const c = word[at];
 	if (c === "\\") return at + 2;
 	if (c === "'") return quoteClose(word, at, false);
@@ -276,12 +273,10 @@ function enterQuoteOrExpansion(word, at, openSpans) {
 	return at + 2;
 }
 
-/** @param {OpenSpan} span @param {number} index */
-const isRescannedAtRoot = (span, index) =>
+const isRescannedAtRoot = (span: OpenSpan, index: number) =>
 	index === 0 || (span.kind === "comsub" && isClosedEarly(span));
 
-/** @param {string} word @param {number} at @param {boolean} escapes */
-function quoteClose(word, at, escapes) {
+function quoteClose(word: string, at: number, escapes: boolean) {
 	for (let i = at + 1; i < word.length; i++) {
 		if (escapes && word[i] === "\\") i++;
 		else if (word[i] === word[at]) return i + 1;
@@ -289,12 +284,10 @@ function quoteClose(word, at, escapes) {
 	return -1;
 }
 
-/**
- * #6583
- * @param {string} word
- * @returns {{ nameEnd: number, subscriptEnd: number, valueStart: number } | null}
- */
-function parseAssignment(word) {
+// #6583
+export function parseAssignment(
+	word: string,
+): { nameEnd: number; subscriptEnd: number; valueStart: number } | null {
 	const nameEnd = NAME_PREFIX.exec(word)?.[0].length ?? 0;
 	const subscriptEnd =
 		word[nameEnd] === "[" ? spanClose(word, nameEnd + 1, "[", "]") : nameEnd;
@@ -304,5 +297,3 @@ function parseAssignment(word) {
 		? { nameEnd, subscriptEnd, valueStart: subscriptEnd + op.length }
 		: null;
 }
-
-module.exports = { parseAssignment, NAME, NAME_CHAR, NAME_PREFIX, isName };

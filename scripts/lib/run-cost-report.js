@@ -21,7 +21,7 @@ const { readJson, readText } = require("./file-read.js");
 const { parseCsv } = require("./suite-timings.js");
 const { writeFd } = require("./write-fd.js");
 const { ignoreFailure } = require("./caught.js");
-const { parsePointerLine } = require("./pointer-line.js");
+const { parsePointerLine } = require("./pointer-line.mts");
 const { TITLE: ROLLING_TITLE } = require("./slow-test-ticket.mts");
 const { FILE_BUDGET_MS } = require("./suite-ceiling.js");
 

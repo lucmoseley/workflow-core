@@ -1,32 +1,32 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { setTimeout: sleep } = require("node:timers/promises");
-const { caught } = require("./caught.js");
-const { readText } = require("./file-read.js");
-const { asObject } = require("./json-shape.mts");
-const { readSeatAccount } = require("./seat-account.js");
-const { spawnOutliving } = require("./user-scope.js");
-const { CHROME_EXE } = require("./windows-host.js");
+import type { ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { caught } from "./caught.js";
+import { readText } from "./file-read.js";
+import { asObject } from "./json-shape.mts";
+import { readSeatAccount } from "./seat-account.mts";
+import { spawnOutliving } from "./user-scope.js";
+import { CHROME_EXE } from "./windows-host.js";
 
 // #6128: measured 4-5 s from launch to a paired extension
 const PAIR_WAIT_MS = 5000;
 
-/**
- * @typedef {(child: import("node:child_process").ChildProcess, signal: AbortSignal) => Promise<unknown>} PairWait
- * @typedef {{usersDir: string, chromeExe: string, pairWait: PairWait}} WakeDeps
- */
+type PairWait = (child: ChildProcess, signal: AbortSignal) => Promise<unknown>;
+interface WakeDeps {
+	usersDir: string;
+	chromeExe: string;
+	pairWait: PairWait;
+}
 
-/**
- * @param {string} exe
- * @param {string[]} args
- * @param {PairWait} pairWait
- * @returns {Promise<string|null>}
- */
-function launchOutliving(exe, args, pairWait) {
+function launchOutliving(
+	exe: string,
+	args: string[],
+	pairWait: PairWait,
+): Promise<string | null> {
 	return new Promise((resolve) => {
 		const settled = new AbortController();
-		/** @param {string|null} why */
-		const settle = (why) => {
+		const settle = (why: string | null) => {
 			settled.abort();
 			resolve(why);
 		};
@@ -53,8 +53,7 @@ function launchOutliving(exe, args, pairWait) {
 	});
 }
 
-/** @type {WakeDeps} */
-const DEFAULT_DEPS = {
+const DEFAULT_DEPS: WakeDeps = {
 	usersDir: process.env.BROWSER_GUARD_WINDOWS_USERS || "/mnt/c/Users",
 	chromeExe:
 		process.env.WFC_CHROME_EXE ||
@@ -62,12 +61,8 @@ const DEFAULT_DEPS = {
 	pairWait: (_child, signal) => sleep(PAIR_WAIT_MS, undefined, { signal }),
 };
 
-/**
- * @param {string} usersDir
- * @returns {string[]|{why: string}}
- */
-function readLocalStates(usersDir) {
-	let users;
+function readLocalStates(usersDir: string): string[] | { why: string } {
+	let users: string[];
 	try {
 		users = fs.readdirSync(usersDir);
 	} catch (e) {
@@ -85,14 +80,11 @@ function readLocalStates(usersDir) {
 	});
 }
 
-/** @param {string} s */
-const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+const asciiLower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
-/**
- * @param {string} [usersDir]
- * @returns {{profiles: Record<string, unknown>}|{why: string}}
- */
-function readChromeProfiles(usersDir = DEFAULT_DEPS.usersDir) {
+export function readChromeProfiles(
+	usersDir: string = DEFAULT_DEPS.usersDir,
+): { profiles: Record<string, unknown> } | { why: string } {
 	const stores = readLocalStates(usersDir);
 	if (!Array.isArray(stores)) return stores;
 	const [store] = stores;
@@ -100,7 +92,7 @@ function readChromeProfiles(usersDir = DEFAULT_DEPS.usersDir) {
 		return {
 			why: `${stores.length} Chrome Local State files under ${usersDir}, not one`,
 		};
-	let cache;
+	let cache: unknown;
 	try {
 		cache = asObject(asObject(JSON.parse(store))?.profile)?.info_cache;
 	} catch (e) {
@@ -109,12 +101,10 @@ function readChromeProfiles(usersDir = DEFAULT_DEPS.usersDir) {
 	return { profiles: asObject(cache) ?? {} };
 }
 
-/**
- * @param {string} email
- * @param {string} usersDir
- * @returns {{profile: string}|{why: string}}
- */
-function findChromeProfile(email, usersDir) {
+function findChromeProfile(
+	email: string,
+	usersDir: string,
+): { profile: string } | { why: string } {
 	const read = readChromeProfiles(usersDir);
 	if ("why" in read) return read;
 	const matches = Object.entries(read.profiles).filter(
@@ -127,27 +117,22 @@ function findChromeProfile(email, usersDir) {
 		: { why: `${matches.length} Chrome profiles are signed in to ${email}` };
 }
 
-/**
- * @param {string} seat
- * @param {string} [usersDir]
- * @returns {string|null}
- */
-function seatProfile(seat, usersDir = DEFAULT_DEPS.usersDir) {
+export function seatProfile(
+	seat: string,
+	usersDir: string = DEFAULT_DEPS.usersDir,
+): string | null {
 	const email = readSeatAccount(seat);
 	if (email === null) return null;
 	const found = findChromeProfile(email, usersDir);
 	return "why" in found ? null : found.profile;
 }
 
-/** @type {Map<string, Promise<string|null>>} */
-const woken = new Map();
+const woken = new Map<string, Promise<string | null>>();
 
-/**
- * @param {string} seat
- * @param {Partial<WakeDeps>} [over]
- * @returns {Promise<string|null>}
- */
-function wakeChromeProfile(seat, over = {}) {
+export function wakeChromeProfile(
+	seat: string,
+	over: Partial<WakeDeps> = {},
+): Promise<string | null> {
 	const memo = woken.get(seat);
 	if (memo !== undefined) return memo;
 	const why = wakeOnce(seat, { ...DEFAULT_DEPS, ...over });
@@ -155,12 +140,7 @@ function wakeChromeProfile(seat, over = {}) {
 	return why;
 }
 
-/**
- * @param {string} seat
- * @param {WakeDeps} deps
- * @returns {Promise<string|null>}
- */
-async function wakeOnce(seat, deps) {
+async function wakeOnce(seat: string, deps: WakeDeps): Promise<string | null> {
 	if (!fs.existsSync(deps.chromeExe)) return null;
 	const email = readSeatAccount(seat);
 	if (email === null) return `${seat} names no claude.ai account`;
@@ -172,5 +152,3 @@ async function wakeOnce(seat, deps) {
 		deps.pairWait,
 	);
 }
-
-module.exports = { readChromeProfiles, seatProfile, wakeChromeProfile };

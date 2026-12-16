@@ -72,7 +72,7 @@ const {
 	admissionOf,
 	openBeforeHold,
 	openDirect,
-} = require("./lib/direct-run.js");
+} = require("./lib/direct-run.mts");
 const { monotonicMs } = require("./lib/clock.js");
 const {
 	queueExitLogPath,
@@ -133,7 +133,7 @@ const {
 /** @typedef {import("./lib/part-suite-peak.js").PartAdmission} PartAdmission */
 const { worktreeRoot } = require("./lib/host-root.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { nameTestCommand, vitestRunner } = require("./lib/vitest-runner.js");
+const { nameTestCommand, vitestRunner } = require("./lib/vitest-runner.mts");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
 const { yieldToWhole } = require("./lib/cpu-yield.js");
@@ -2346,7 +2346,7 @@ async function runSeated({
  * @param {string[]} [typed]
  * `queueLog` overrides where queue exits are logged (#1215); null logs none.
  *
- * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.js").DirectRun, prober?: Prober, failingOnly?: import("./lib/failing-only.mts").Narrowed|null }} [options]
+ * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.mts").DirectRun, prober?: Prober, failingOnly?: import("./lib/failing-only.mts").Narrowed|null }} [options]
  * @returns {Promise<number>}
  */
 function main(typed = process.argv.slice(2), options = {}) {
@@ -2534,7 +2534,7 @@ const selectedArgv = (typed, narrowed) => (narrowed ? narrowed.argv : typed);
 /**
  * @param {string[]} argv
  * @param {(extra?: { onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, admission?: PartAdmission }) => Promise<number>} run
- * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null, direct?: import("./lib/direct-run.js").DirectRun }} options
+ * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null, direct?: import("./lib/direct-run.mts").DirectRun }} options
  * @returns {Promise<number>}
  */
 function runDirect(argv, run, options) {

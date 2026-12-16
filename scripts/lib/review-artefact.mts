@@ -1,18 +1,10 @@
-const path = require("node:path");
-const { reviewSuffix } = require("./review-suffix.js");
+import path from "node:path";
+import { reviewSuffix } from "./review-suffix.js";
 
-/**
- * @param {string} axis
- * @param {string} sid
- */
-const reviewArtefactPath = (axis, sid) =>
+export const reviewArtefactPath = (axis: string, sid: string) =>
 	path.join(".claude", "tmp", `review-${axis}${reviewSuffix(sid)}.md`);
 
-/**
- * @param {string} named
- * @param {string} sid
- */
-function isReviewArtefactPath(named, sid) {
+export function isReviewArtefactPath(named: string, sid: string) {
 	const tail = `${reviewSuffix(sid)}.md`;
 	const base = path.basename(named);
 	if (!base.startsWith("review-") || !base.endsWith(tail)) return false;
@@ -22,5 +14,3 @@ function isReviewArtefactPath(named, sid) {
 	const got = path.normalize(named);
 	return got === want || got.endsWith(`${path.sep}${want}`);
 }
-
-module.exports = { isReviewArtefactPath, reviewArtefactPath };
