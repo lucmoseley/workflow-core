@@ -306,4 +306,12 @@ describe("the CI half of the same gate", () => {
 			ci.indexOf("- name: actionlint\n"),
 		);
 	});
+
+	it("falls back to the image's own tag from the Go module proxy (#8242)", () => {
+		const tag = /image: rhysd\/actionlint:(\d+\.\d+\.\d+)@/.exec(ci);
+		expect(tag, "no actionlint image pin in ci.yml").not.toBeNull();
+		expect(ci).toContain(
+			`MODULE: github.com/rhysd/actionlint/cmd/actionlint@v${(tag as RegExpExecArray)[1]}\n`,
+		);
+	});
 });
