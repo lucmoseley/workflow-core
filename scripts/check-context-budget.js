@@ -27,8 +27,8 @@ const { frontmatterValue, splitFrontmatter } = require("./lib/frontmatter.mts");
 
 /** @typedef {{ path: string, vendored: boolean, words: number, bytes: number }} DescEntry */
 
-// measured 20,334 B on 18 Oct 2026, past a 1,813 B band, #2034
-const CAP_BYTES = 22_500;
+// measured 20,334 B on 18 Oct 2026, past a 1,813 B band, #2034; less 387 B of stripped comments, #8223
+const CAP_BYTES = 22_113; // ruling:R8222-1
 
 // measured 9,637 B on 18 Oct 2026, past a 515 B band, #2039
 const INJECTION_CAP_BYTES = 10_500;
@@ -64,7 +64,7 @@ const { reachableAfterCall, reachableByTool } = require("./lib/rule-emission");
 const { asInstall, installStore } = require("./lib/install-probe.js");
 const { AFTER_EVENTS } = require("./lib/hook-events.js");
 const { fragmentLookup } = require("./lib/rule-text");
-const { caught, orFallback } = require("./lib/caught.js");
+const { orFallback } = require("./lib/caught.js");
 const { asObject, stringRecord } = require("./lib/json-shape.mts");
 const { readImportedFiles } = require("./lib/pool-imports.js");
 const {
@@ -88,9 +88,8 @@ const {
 const {
 	MIRRORED_FILE,
 	MIRRORED_SECTIONS,
-	mirroredBytes,
-	pooledSize,
 } = require("./lib/machine-mirrored-rules.js");
+const { pooledSize } = require("./lib/pooled-size.mts");
 const { dataOrThrow, readText } = require("./lib/file-read.js");
 
 const STYLE_NOT_POOLED = "STYLE-NOT-POOLED";
@@ -108,21 +107,6 @@ const poolRows = (file, bytes, doubleLoaded) =>
 				{ path: file, bytes, note: "second copy, the active output style" },
 			]
 		: [{ path: file, bytes }];
-
-/**
- * @param {Ctx} ctx
- * @param {string} root
- * @param {string} rel
- * @returns {number | null}
- */
-function readPoolSize(ctx, root, rel) {
-	try {
-		return fs.statSync(path.join(root, rel)).size;
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return null;
-		return ctx.broken(`cannot read ${rel}: ${errMessage(e)}`);
-	}
-}
 
 const descriptionOf = (/** @type {string} */ text) =>
 	frontmatterValue(text, "description");
@@ -740,32 +724,21 @@ function readImports(ctx, root) {
 /**
  * @param {Ctx} ctx
  * @param {string} root
- * @returns {string}
- */
-function readMirroredText(ctx, root) {
-	const r = readText(path.join(root, MIRRORED_FILE));
-	if (r.state === "read") return r.data;
-	if (r.state === "absent") return "";
-	return ctx.broken(`cannot read ${MIRRORED_FILE}: ${r.message}`);
-}
-
-/**
- * @param {Ctx} ctx
- * @param {string} root
  * @param {{ own: DescEntry[], agents: FileEntry[], doubleLoaded: Set<string> }} parts
  * @returns {{ pool: FileEntry[], mirrored: number }}
  */
 function readPoolEntries(ctx, root, { own, agents, doubleLoaded }) {
-	/** @type {string | undefined} */
-	let rules;
-	const readRules = () => {
-		rules ??= readMirroredText(ctx, root);
-		return rules;
-	};
+	const style = readDeclaredStyle(root);
+	let mirrored = 0;
 	/** @param {string} rel */
 	const readPooledSize = (rel) => {
-		const bytes = readPoolSize(ctx, root, rel);
-		return bytes === null ? null : pooledSize(rel, bytes, readRules);
+		const r = readText(path.join(root, rel));
+		if (r.state === "absent") return null;
+		if (r.state !== "read")
+			return ctx.broken(`cannot read ${rel}: ${r.message}`);
+		const size = pooledSize(rel, r.data, style);
+		mirrored += size.mirrored;
+		return size.pooled;
 	};
 	const pool = [
 		...getPoolFiles({ root }).flatMap((rel) => {
@@ -787,10 +760,7 @@ function readPoolEntries(ctx, root, { own, agents, doubleLoaded }) {
 			bytes: sum(agents, (a) => a.bytes),
 		},
 	];
-	return {
-		pool,
-		mirrored: rules === undefined ? 0 : mirroredBytes(rules),
-	};
+	return { pool, mirrored };
 }
 
 /**
