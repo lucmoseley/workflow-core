@@ -916,12 +916,10 @@ async function suiteVerdict(
 			reruns + 1,
 		);
 	}
-	return suiteVerdict(
-		sha,
-		{ run: v.run, attempt: v.attempt },
-		suite,
-		{ reruns: reruns + 1, repushed },
-	);
+	return suiteVerdict(sha, { run: v.run, attempt: v.attempt }, suite, {
+		reruns: reruns + 1,
+		repushed,
+	});
 }
 
 /**
