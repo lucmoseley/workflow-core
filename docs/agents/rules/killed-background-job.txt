@@ -27,5 +27,5 @@ backgrounded `sleep <n>; scripts/bg-run.sh check <name>`, cadence over two
 minutes (the poll guard warns from the fourth in five minutes and never
 refuses one, #518).
 
-A FRESH BEAT IS A LIVE JOB: {rule:job-wait-ceiling} — a subagent has no beat
-to read (mantahostels#2591).
+A FRESH BEAT IS A LIVE JOB: {rule:job-wait-ceiling} That ceiling reads the
+beat: a subagent has no beat to read (mantahostels#2591).
