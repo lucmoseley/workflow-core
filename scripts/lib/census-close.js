@@ -4,7 +4,6 @@ const { asObject } = require("./json-shape.mts");
 const { hasLine } = require("./marker-line.js");
 const { buildBareCitationGrep } = require("./cited-issues.js");
 const { AnchorsFault, SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
-const { scriptPath } = require("./script-path.js");
 const {
 	GIT_MAX_BUFFER,
 	REACH_READS,
@@ -126,7 +125,8 @@ function readExpiryByTicket(
 	const { changed, quiet } = splitByDigest(commits, guards);
 	const digestMoved = rels.filter(
 		(rel) =>
-			changed.has(rel) && digestAt(headSnap(), rel) !== guards[rel]?.digest,
+			changed.has(rel) &&
+			rowLib().isExpired(guards[rel] ?? {}, digestAt(headSnap(), rel)),
 	);
 	const unanchored = stillUnanchored(
 		root,
@@ -166,13 +166,12 @@ function stillUnanchored(root, { head, guards }, rels, ceiling) {
 			root,
 			{ sha: head.commit, rev: "HEAD" },
 			Object.fromEntries(rels.map((rel) => [rel, guards[rel] ?? {}])),
-			{ ceiling },
+			{ ceiling, refuseFault: true },
 		);
 		if (passed) return new Set(rels);
 		return new Set(rels.filter((rel) => verdicts[rel]?.why !== "unchanged"));
 	} catch (e) {
-		if (!(e instanceof replayLib().PayloadFault || e instanceof CeilingPassed))
-			throw e;
+		if (!(isUnfinished(e) || e instanceof CeilingPassed)) throw e;
 		return new Set(rels);
 	}
 }
@@ -437,16 +436,13 @@ function parseAnchorGuards(raw) {
 	return out;
 }
 
-const CENSUS_SCRIPT = "check-instruction-surface.js";
-
 /**
  * @param {number} n
  * @param {string[]} unanchored
  */
 function buildUnanchoredPart(n, unanchored) {
-	const censusScript = scriptPath(CENSUS_SCRIPT);
 	const one = unanchored.length === 1;
-	return `#${n}'s commits changed what ${unanchored.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${unanchored.map((r) => `  ${r}`).join("\n")}\nRe-measure each (node ${censusScript} --touched-by <its commit> says how), then  node ${censusScript} --rebaseline --only ${unanchored.join(",")}  and commit ${SURFACE_ANCHORS}.`;
+	return `#${n}'s commits changed what ${unanchored.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${unanchored.map((r) => `  ${r}`).join("\n")}\n${rowLib().remedyOf("re-anchor", unanchored, { anchors: SURFACE_ANCHORS })}`;
 }
 
 /**
@@ -455,7 +451,11 @@ function buildUnanchoredPart(n, unanchored) {
  */
 function buildMovedPart(n, moved) {
 	const one = moved.length === 1;
-	return `#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map(({ rel, sha, payloads }) => `  ${rel}: ${payloads.join(", ")} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\nCheck each new output is the one meant (node ${scriptPath(CENSUS_SCRIPT)} --touched-by <its commit> prints it), then rewrite the row's verdict in ${SURFACE_ANCHORS} from it and commit ${SURFACE_ANCHORS}. Its digest did not move, so no re-anchor is owed.`;
+	return `#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map(({ rel, sha, payloads }) => `  ${rel}: ${payloads.join(", ")} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\n${rowLib().remedyOf(
+		"verdict",
+		moved.map(({ rel }) => rel),
+		{ anchors: SURFACE_ANCHORS },
+	)}`;
 }
 
 /**
@@ -464,7 +464,11 @@ function buildMovedPart(n, moved) {
  */
 function buildUncheckedPart(n, unchecked) {
 	const one = unchecked.length === 1;
-	return `#${n}'s commits reached ${unchecked.length} census row${one ? "" : "s"} only through a file the digest leaves out, and ${one ? "it carries" : "they carry"} no payloads to replay, so whether ${one ? "its" : "their"} output moved went unchecked:\n${unchecked.map(({ rel, sha }) => `  ${rel} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\nGive each row payloads in ${SURFACE_ANCHORS} (node ${scriptPath(CENSUS_SCRIPT)} --touched-by <its commit> then replays them) and commit ${SURFACE_ANCHORS}.`;
+	return `#${n}'s commits reached ${unchecked.length} census row${one ? "" : "s"} only through a file the digest leaves out, and ${one ? "it carries" : "they carry"} no payloads to replay, so whether ${one ? "its" : "their"} output moved went unchecked:\n${unchecked.map(({ rel, sha }) => `  ${rel} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\n${rowLib().remedyOf(
+		"payloads",
+		unchecked.map(({ rel }) => rel),
+		{ anchors: SURFACE_ANCHORS },
+	)}`;
 }
 
 /** @param {ReadsDrift} drift */
@@ -499,6 +503,10 @@ function censusRefusal(n, { rows, reads }) {
  */
 const isContentFault = (e) =>
 	e instanceof replayLib().PayloadFault && !e.unfinished;
+
+/** @param {unknown} e */
+const isUnfinished = (e) =>
+	e instanceof replayLib().PayloadFault && e.unfinished;
 
 /** @param {string} what */
 const buildCensusEscape = (what) =>

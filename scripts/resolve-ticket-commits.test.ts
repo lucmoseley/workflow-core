@@ -563,6 +563,26 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			untouched();
 		});
 
+		it('refuses, naming the payload fault, where the faulting row\'s own digest moved (#7996) (pair: "refuses, naming the replay fault")', () => {
+			setUp({ parentLabels: null });
+			repos.instantiate(sb.repo, "faultBesideSteady");
+			const anchors = path.join(sb.repo, anchorsRel);
+			const live = JSON.parse(fs.readFileSync(anchors, "utf8"));
+			live.guards[jsGuard].anchoredAt = execFileSync(
+				"git",
+				["rev-parse", "HEAD"],
+				{ cwd: sb.repo, encoding: "utf8" },
+			).trim();
+			write(anchorsRel, JSON.stringify(live, null, "\t"));
+			write(jsGuard, `${wordsGuard}process.stdout.write("!");\n`);
+			commitAll(sb, "Reword the faulting guard (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("#534's census check cannot run");
+			expect(r.stderr).toContain(`${jsGuard}'s payloads is not a list`);
+			untouched();
+		});
+
 		it('passes the replay fault\'s close carrying a Census line (pair: "refuses, naming the replay fault")', () => {
 			setUp({ parentLabels: null });
 			faultBesideSteady();
