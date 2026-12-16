@@ -11,6 +11,7 @@ const { trimEndRun, trimRun } = require("./lib/trim-run.mts");
 const { caught } = require("./lib/caught.js");
 const { dataOrThrow, readText } = require("./lib/file-read.js");
 const { scriptPath } = require("./lib/script-path.js");
+const { ANCHOR_HTML_COMMENTS } = require("./lib/ruling-anchor-token.mts");
 
 /** @param {string} root */
 const storeOf = (root) => path.join(root, "docs", "agents", "rules");
@@ -172,7 +173,8 @@ function closeRegion(scan, end, at) {
 		throw new Error(
 			`${at}: rule:${end[1]} closes ${open ? `rule:${open}` : "nothing"}`,
 		);
-	const raw = `${trimRun(scan.body.join("\n"), "\n")}\n`;
+	const body = scan.body.join("\n").replace(ANCHOR_HTML_COMMENTS, ""); // ruling:R8213-1
+	const raw = `${trimRun(body, "\n")}\n`;
 	if (!raw.trim())
 		throw new Error(`${at}: rule:${open}'s anchored region is empty`);
 	const { text, spans } = splitSpans(raw, `${at} (in rule:${open})`);

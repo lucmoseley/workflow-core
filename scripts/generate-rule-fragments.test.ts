@@ -58,6 +58,14 @@ const sourcesSkipped = () =>
 		),
 	);
 
+let firstOnce: string | undefined;
+const seedFirst = (dir: string, body: string) => {
+	firstOnce ??= sourcesSkipped()[0];
+	if (firstOnce === undefined) throw new Error("the generator names no source");
+	seedFiles(dir, { [firstOnce]: body });
+	return firstOnce;
+};
+
 let committedOnce: Record<string, string> | undefined;
 const committed = (): Record<string, string> => {
 	committedOnce ??= Object.fromEntries(
@@ -140,9 +148,7 @@ describe("an id anchored in two documents", () => {
 describe("a malformed anchor pair refuses rather than rendering half a rule", () => {
 	const checkOver = (body: string) =>
 		scratch((dir) => {
-			const [first] = sourcesSkipped();
-			if (first === undefined) throw new Error("the generator names no source");
-			seedFiles(dir, { [first]: body });
+			seedFirst(dir, body);
 			return runOver(dir, ["--check"]);
 		});
 
@@ -199,12 +205,10 @@ describe("a malformed anchor pair refuses rather than rendering half a rule", ()
 describe("a span inside a region (#4155)", () => {
 	it("renders as its own fragment, and the region's fragment carries its text without the comments", () => {
 		scratch((dir) => {
-			const [first] = sourcesSkipped();
-			if (first === undefined) throw new Error("the generator names no source");
-			seedFiles(dir, {
-				[first]:
-					"<!-- rule:roadmap-gating:begin -->\nGates carry <!-- rule:gate-basis-line:begin -->a basis\nline<!-- rule:gate-basis-line:end --> beneath.\n<!-- rule:roadmap-gating:end -->\n",
-			});
+			const first = seedFirst(
+				dir,
+				"<!-- rule:roadmap-gating:begin -->\nGates carry <!-- rule:gate-basis-line:begin -->a basis\nline<!-- rule:gate-basis-line:end --> beneath.\n<!-- rule:roadmap-gating:end -->\n",
+			);
 			expect(runOver(dir).status).toBe(0);
 			const read = (id: string) =>
 				fs.readFileSync(path.join(dir, STORE, `${id}.txt`), "utf8");
@@ -216,6 +220,48 @@ describe("a span inside a region (#4155)", () => {
 				fs.readFileSync(path.join(dir, MANIFEST), "utf8"),
 			).rules;
 			expect(manifest["gate-basis-line"].source).toBe(first);
+		});
+	});
+});
+
+describe("a ruling anchor stays on its source line, out of every fragment (R8213-1)", () => {
+	const renderOver = (body: string, ids: string[]) =>
+		scratch((dir) => {
+			seedFirst(dir, body);
+			expect(runOver(dir).status).toBe(0);
+			return ids.map((id) =>
+				fs.readFileSync(path.join(dir, STORE, `${id}.txt`), "utf8"),
+			);
+		});
+
+	it("drops an anchor from a region line", () => {
+		expect(
+			renderOver(
+				"<!-- rule:roadmap-gating:begin -->\nGates carry a basis. <!-- ruling:R7738-1 ruling:R7738-2 -->\nNext.\n<!-- rule:roadmap-gating:end -->\n",
+				["roadmap-gating"],
+			),
+		).toEqual(["Gates carry a basis.\nNext.\n"]);
+	});
+
+	it("drops an anchor inside a span from both the span's fragment and the region's", () => {
+		expect(
+			renderOver(
+				"<!-- rule:roadmap-gating:begin -->\nGates carry <!-- rule:gate-basis-line:begin -->a basis <!-- ruling:R7738-1 --> line<!-- rule:gate-basis-line:end --> beneath. <!-- ruling:R7738-2 -->\n<!-- rule:roadmap-gating:end -->\n",
+				["gate-basis-line", "roadmap-gating"],
+			),
+		).toEqual(["a basis line\n", "Gates carry a basis line beneath.\n"]);
+	});
+
+	it("--check finds no drift for an anchored source whose fragment holds the stripped text", () => {
+		scratch((dir) => {
+			seedFirst(
+				dir,
+				"<!-- rule:roadmap-gating:begin -->\nGates carry a basis. <!-- ruling:R7738-1 -->\n<!-- rule:roadmap-gating:end -->\n",
+			);
+			expect(runOver(dir).status).toBe(0);
+			const r = runOver(dir, ["--check"]);
+			expect(r.stderr).toBe("");
+			expect(r.status).toBe(0);
 		});
 	});
 });
@@ -275,8 +321,13 @@ describe("the pre-commit row (#3118, #5172)", () => {
 			expect(await arms({ [source]: "x\n" }), source).toBe(true);
 	});
 
-	it("arms on the store, and not on a commit touching neither", async () => {
+	it("arms on the store, the generator and its anchor-token library, and not on a commit touching none", async () => {
 		expect(await arms({ [`${STORE}/x.txt`]: "x\n" })).toBe(true);
+		for (const code of [
+			"scripts/generate-rule-fragments.js",
+			"scripts/lib/ruling-anchor-token.mts",
+		])
+			expect(await arms({ [code]: "x\n" }), code).toBe(true);
 		expect(await arms({ "docs/other.md": "unrelated\n" })).toBe(false);
 	});
 

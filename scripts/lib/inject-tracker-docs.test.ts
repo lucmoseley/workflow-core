@@ -14,6 +14,7 @@ import { injectTrackerDocs } from "./inject-tracker-docs.js";
 import { logPort, takesPort, tierPort } from "./inject-tracker-docs-testkit.ts";
 import { TIGHT_HEADROOM_CHARS } from "./injector-margin.js";
 import { readRuleText as readRuleTextAt } from "./rule-text.js";
+import { ANCHOR_HTML_COMMENTS } from "./ruling-anchor-token.mts";
 import { runInProcess } from "./run-in-process.js";
 import { TAKES_VALUES } from "./takes-label.js";
 
@@ -385,7 +386,9 @@ describe("the research-dispatch rule reaches a dispatching session (mantahostels
 			path.join(ROOT, "docs", "agents", "issue-tracker.md"),
 			"utf8",
 		);
-		const sentence = /^\*\*Size a reading agent's job.*$/m.exec(doc)?.[0];
+		const sentence = /^\*\*Size a reading agent's job.*$/m
+			.exec(doc)?.[0]
+			.replace(ANCHOR_HTML_COMMENTS, "");
 		expect(sentence).toBeDefined();
 		expect(payload()).toContain(sentence);
 	});
