@@ -19,6 +19,7 @@ import {
 
 const {
 	digestAt,
+	ownDigestAt,
 	readSnapshot,
 }: typeof import("./lib/census-digest.js") = require("./lib/census-digest.js");
 
@@ -379,6 +380,31 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 				writeRow("prints one", repo);
 				commitAll({ repo }, "anchor");
 			},
+			ownWords: (repo) => {
+				seeded(repo, {
+					[jsGuard]: wordsGuard,
+					[words]: '{ "word": "one", "unread": 1 }\n',
+				});
+				const snap = readSnapshot(repo, "HEAD");
+				write(
+					anchorsRel,
+					JSON.stringify({
+						guards: {
+							[jsGuard]: {
+								digest: digestAt(snap, jsGuard),
+								ownDigest: ownDigestAt(snap, jsGuard),
+								verdict: "prints one",
+								anchoredAt: snap.commit,
+								payloads: [
+									{ name: "word", argv: ["node", jsGuard], stdin: "" },
+								],
+							},
+						},
+					}),
+					repo,
+				);
+				commitAll({ repo }, "anchor");
+			},
 			unpaid: (repo) => {
 				seeded(repo, {
 					[jsGuard]: wordsGuard,
@@ -521,6 +547,41 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			]);
 			expect(run([]).status).toBe(0);
 			expect(shadowRows().filter((row) => row.sha === sha)).toHaveLength(1);
+		});
+
+		it("refuses a close whose commit moved the guard's own code and its wording, naming the class (#8179, #8253)", () => {
+			setUp({ parentLabels: null });
+			repos.instantiate(sb.repo, "ownWords");
+			write(
+				jsGuard,
+				'const { word } = require("./lib/words.json");\nprocess.stdout.write(word + "!");\n',
+			);
+			commitAll(sb, "Reword the guard (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`  ${jsGuard}`);
+			expect(r.stderr).toContain("own-moved: word still exit 0, stdout");
+			expect(r.stderr).toContain(`--rebaseline --only ${jsGuard}`);
+			untouched();
+		});
+
+		it("writes no shadow row where a later check refuses the close (#8253) (pair: passes a close whose commit only reworded a payload's output)", () => {
+			setUp({ parentLabels: null });
+			anchoredWords();
+			execFileSync("git", ["update-ref", "refs/remotes/origin/main", "HEAD"], {
+				cwd: sb.repo,
+			});
+			write(words, '{ "word": "two", "unread": 1 }\n');
+			commitAll(sb, "Change the word (#534)");
+			const sha = execFileSync("git", ["rev-parse", "HEAD"], {
+				cwd: sb.repo,
+				encoding: "utf8",
+			}).trim();
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("#534's commit is not on origin/main");
+			expect(shadowRows().filter((row) => row.sha === sha)).toEqual([]);
+			untouched();
 		});
 
 		it("passes once a later commit rewrites the row's verdict (pair: refuses a close whose commit moved a payload's outcome)", () => {

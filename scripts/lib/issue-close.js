@@ -16,7 +16,8 @@ const { caught } = require("./caught.js");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
- * @typedef {{ refusal: string } | { outOfBudget: true }} RefusalRead
+ * @typedef {{ refusal: string, onPass?: () => void }} Refusal
+ * @typedef {Refusal | { outOfBudget: true }} RefusalRead
  * @typedef {object} ClosePorts
  * @property {(args: string[], timeoutMs: number) => string} gh
  * @property {() => number} now
@@ -67,6 +68,7 @@ const CRITERIA_HEADING_RE = new RegExp(
  * @property {number} start
  * @property {string} fetched
  * @property {Issue | null} issue
+ * @property {(() => void)[]} onPass
  * @typedef {object} Close
  * @property {Echoed} echoed
  * @property {string} issue
@@ -92,16 +94,19 @@ function decide(command, ctx) {
 		start: ctx.now(),
 		fetched: "",
 		issue: null,
+		onPass: [],
 	};
-	return (
+	const verdict =
 		walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
 			...ctx,
 			judged: (cmd) =>
 				ghRuns(cmd).some(
 					({ gh }) => gh.args[0] === "issue" && gh.args[1] === "close",
 				),
-		}) ?? null
-	);
+		}) ?? null;
+	// #8253
+	if (verdict === null) for (const pass of run.onPass) pass();
+	return verdict;
 }
 
 /**
@@ -667,6 +672,14 @@ const judgeLanding = (run, close) => judgeRefusalRule(run, close, LANDING_RULE);
 
 /**
  * @param {Run} run
+ * @param {Refusal} read
+ */
+function holdPassStep(run, { onPass }) {
+	if (onPass) run.onPass.push(onPass);
+}
+
+/**
+ * @param {Run} run
  * @param {Close} close
  * @param {RefusalRule} rule
  */
@@ -714,7 +727,7 @@ function judgeRefusalRule(run, close, rule) {
 		);
 		return;
 	}
-	if (!read.refusal) return;
+	if (!read.refusal) return holdPassStep(run, read);
 	if (!issue) return unread();
 	deny(
 		run.ctx,
