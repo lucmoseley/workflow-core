@@ -785,8 +785,7 @@ function readPrior(weekly: Row[], findings: Map<string, Finding>) {
 			if (o.verdict === "extend") extended.add(o.finding);
 		}
 	const backlog = stringMembers(
-		asObject(weekly.findLast((l) => asObject(l.outcomeStep))?.outcomeStep)
-			?.backlog,
+		weekly.map((l) => asObject(l.outcomeStep)).findLast(Boolean)?.backlog,
 	);
 	return { prior, extended, backlog };
 }

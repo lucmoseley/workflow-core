@@ -1273,7 +1273,7 @@ describe("measure-outcome-review.js", () => {
 		expect(out.outcomeStep.backlog).toHaveLength(12);
 	});
 
-	it("carries the backlog past run lines that skipped the step (#8247)", () => {
+	it("carries the backlog past run lines that skipped the step, beside the case that files the prior backlog (#8247)", () => {
 		const f = scratch();
 		f.commit("Initial", 1);
 		const backlog = [`${TRACKER}#100`, `${TRACKER}#101`];
