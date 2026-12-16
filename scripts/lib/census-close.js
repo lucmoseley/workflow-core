@@ -311,8 +311,8 @@ function readRowsMoved(root, guards, commits, { skip, ceiling }) {
 			({ rel }) =>
 				!skip.has(rel) &&
 				!moved.has(rel) &&
-				// #7477
-				was[rel]?.verdictKey === guards[rel]?.verdictKey,
+				// #7477 #7998
+				(was === null || was[rel]?.verdictKey === guards[rel]?.verdictKey),
 		);
 		for (const row of open) {
 			if (row.move === "fault") throw row.fault;
@@ -352,7 +352,7 @@ function quietAtOf(sha, verdict) {
 
 /**
  * @param {Snapshot} snap
- * @returns {Record<string, AnchorRow>}
+ * @returns {Record<string, AnchorRow> | null}
  */
 function readAnchorRowsAt(snap) {
 	const bytes = readAt(snap, SURFACE_ANCHORS);
@@ -361,7 +361,7 @@ function readAnchorRowsAt(snap) {
 		return parseAnchorGuards(parseAnchorsBytes(bytes));
 	} catch (e) {
 		if (!(e instanceof AnchorsFault)) throw e;
-		return {};
+		return null;
 	}
 }
 

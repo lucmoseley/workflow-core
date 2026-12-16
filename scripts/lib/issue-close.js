@@ -636,7 +636,7 @@ const CENSUS_RULE = {
 	capMs: CENSUS_CALL_MS,
 	readsIssue: true,
 	opening: "The census check refuses this close",
-	remedy: "each is brought current or the fault fixed",
+	remedy: "each is brought current",
 };
 
 /** @type {RefusalRule} */

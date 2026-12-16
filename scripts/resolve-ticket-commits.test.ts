@@ -571,7 +571,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(0);
 		});
 
-		it("skips, saying so, where a payload is killed before it finishes, a host fault (#7998) (pair: refuses, naming the replay fault)", () => {
+		it("skips, saying so, where a payload is killed by a signal before it finishes (#7998) (pair: refuses, naming the replay fault)", () => {
 			setUp({ parentLabels: null });
 			repos.instantiate(sb.repo, "dying");
 			write(words, '{ "word": "two" }\n');
@@ -594,6 +594,21 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			const r = run([]);
 			expect(r.stderr).not.toContain("census check cannot run");
 			expect(r.status).toBe(0);
+		});
+
+		it("refuses a payload's moved output where the commit's parent held malformed anchors (#7998) (pair: \"passes where only a past copy of the anchors was malformed\")", () => {
+			setUp({ parentLabels: null });
+			anchoredWords();
+			const sound = fs.readFileSync(path.join(sb.repo, anchorsRel), "utf8");
+			write(anchorsRel, "{ not json");
+			commitAll(sb, "Break the anchors (#534)");
+			write(anchorsRel, sound);
+			write(words, '{ "word": "two", "unread": 1 }\n');
+			commitAll(sb, "Mend the anchors and change the word (#534)");
+			const r = run([]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
+			untouched();
 		});
 
 		it("refuses a close whose commit changed only the program a payload runs, naming the row and the payload", () => {
