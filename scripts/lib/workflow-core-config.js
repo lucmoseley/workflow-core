@@ -118,6 +118,7 @@ const KNOWN_KEYS = [
 	"sessionMeanMb",
 	"sessionSigmaMb",
 	"sessionSkew",
+	"heavySteps",
 	"gateSeatMb",
 	"fullTestShards",
 	"landingTester",
@@ -204,6 +205,7 @@ const isCommand = (name) => COMMAND_NAMES.includes(name);
  * @property {number} [sessionMeanMb]
  * @property {number} [sessionSigmaMb]
  * @property {number} [sessionSkew]
+ * @property {HeavyStep[]} [heavySteps]
  * @property {number} [gateSeatMb]
  * @property {LandingTester} landingTester
  * @property {number} [fullTestShards]
@@ -280,6 +282,34 @@ function isFounderNotice(v) {
 
 /** @param {unknown} v @returns {v is string} */
 const isString = (v) => typeof v === "string";
+
+/**
+ * @typedef {{name: string, command: string, peakMb: number}} HeavyStep
+ */
+
+/** @param {string} source */
+const compiles = (source) => {
+	try {
+		return typeof new RegExp(source).source === "string";
+	} catch {
+		return false;
+	}
+};
+
+/** @param {unknown} v @returns {v is HeavyStep[]} */
+const isHeavySteps = (v) =>
+	Array.isArray(v) &&
+	v.every(
+		(x) =>
+			isObject(x) &&
+			Object.keys(x).every((k) => ["name", "command", "peakMb"].includes(k)) &&
+			typeof x.name === "string" &&
+			x.name.trim() !== "" &&
+			typeof x.command === "string" &&
+			x.command !== "" &&
+			compiles(x.command) &&
+			isPositiveInt(x.peakMb),
+	);
 
 /** @param {unknown} v @returns {v is string[]} */
 const isCommandList = (v) =>
@@ -912,6 +942,12 @@ function readConfig({
 		isNonNegativeNumber,
 		"a non-negative number",
 	);
+	const heavySteps = readKey(
+		cfg,
+		"heavySteps",
+		isHeavySteps,
+		'an array of {"name", "command" (a regular expression a running process\'s args match), "peakMb" (a positive integer)}',
+	);
 	const gateSeatMb = readKey(
 		cfg,
 		"gateSeatMb",
@@ -1050,6 +1086,7 @@ function readConfig({
 		sessionMeanMb,
 		sessionSigmaMb,
 		sessionSkew,
+		heavySteps,
 		gateSeatMb,
 		fullTestShards,
 		landingTester,

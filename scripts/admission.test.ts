@@ -670,6 +670,88 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 	});
 });
 
+describe("the heavy-step reserve (#8192)", () => {
+	const Peak = 2000;
+	const Suite = "sh scripts/test.sh";
+	const declared = {
+		...HOST_DRAW,
+		heavySteps: [
+			{ name: "full suite", command: "scripts/test\\.sh", peakMb: Peak },
+		],
+	};
+	const buildMachine = (m: Machine): Machine => ({
+		mb: 3000 + HELD + PAIR + Peak,
+		hostConfig: declared,
+		...m,
+	});
+
+	it("holds a step under another session at its whole peak, that session's PSS already crediting its tree", () => {
+		const running = buildMachine({
+			sessions: [SELF, GROWN],
+			psLines: ["701 1000 claude", `9200 1000 ${Suite}`],
+			pss: { ...GROWN_PSS, "9200": mbKb(500) },
+			parents: { "9200": "701" },
+		});
+		const { json } = run(running);
+		const { stdout } = run({ ...running, json: false });
+		expect(json.heavyStepMb).toBe(Peak);
+		expect(json.reason).toMatch(
+			new RegExp(
+				`holding ${Peak} MB for the heavy steps running: full suite \\(pid 9200, its tree credited through its session's PSS\\) ${Peak} MB`,
+			),
+		);
+		expect(stdout).toMatch(new RegExp(`− ${Peak} heavy step − ${FLOOR} floor`));
+		expect(stdout).toMatch(/− 1140 MB they already hold/);
+	});
+
+	it("holds a step under this session at its peak less its tree's PSS", () => {
+		const { json } = run(
+			buildMachine({
+				sessions: [`${SELF}@600`, GROWN],
+				psLines: ["600 1000 claude", "701 1000 claude", `9200 1000 ${Suite}`],
+				pss: { ...GROWN_PSS, "9200": mbKb(300), "9201": mbKb(200) },
+				parents: { "9200": "600", "9201": "9200" },
+			}),
+		);
+		expect(json.heavyStepMb).toBe(Peak - 500);
+	});
+
+	it("holds nothing once the step has ended", () => {
+		const { json } = run(
+			buildMachine({
+				sessions: [SELF, GROWN],
+				psLines: ["701 1000 claude"],
+				pss: GROWN_PSS,
+				parents: { "9200": "701" },
+			}),
+		);
+		expect(json.heavyStepMb).toBe(0);
+	});
+
+	it("holds nothing for a step its repo does not declare", () => {
+		const { json } = run(
+			buildMachine({
+				hostConfig: HOST_DRAW,
+				sessions: [SELF, GROWN],
+				psLines: ["701 1000 claude", `9200 1000 ${Suite}`],
+				pss: GROWN_PSS,
+				parents: { "9200": "701" },
+			}),
+		);
+		expect(json.heavyStepMb).toBe(0);
+	});
+
+	it("holds the largest declared peak, and says why, where `ps` will not list", () => {
+		const { json } = run(
+			buildMachine({ sessions: [SELF, GROWN], pss: GROWN_PSS, psFails: true }),
+		);
+		expect(json.heavyStepMb).toBe(Peak);
+		expect(json.reason).toMatch(
+			/the heavy steps running, as the largest declared step's peak: `ps` would not list/,
+		);
+	});
+});
+
 describe("the held-run reserve (#5555)", () => {
 	const Suite = 3000;
 	const room = Suite + HELD + PAIR;

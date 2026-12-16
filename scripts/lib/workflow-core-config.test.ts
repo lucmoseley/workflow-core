@@ -684,6 +684,19 @@ describe("readConfig — each simple key's valid, malformed and absent value (#1
 			undefined,
 		],
 		["suiteRunners", ["a.sh"], "a.sh", arrayOfStrings, undefined],
+		...[
+			[{ name: "suite", command: "scripts/test\\.sh", peakMb: 0 }],
+			[{ name: "suite", command: "(", peakMb: 2000 }],
+			[{ name: "suite", command: "x", peakMb: 2000, why: "" }],
+		].map(
+			(malformed): Row => [
+				"heavySteps",
+				[{ name: "suite", command: "scripts/test\\.sh", peakMb: 2000 }],
+				malformed,
+				'an array of {"name", "command" (a regular expression a running process\'s args match), "peakMb" (a positive integer)}',
+				undefined,
+			],
+		),
 		[
 			"worktreeLinks",
 			[".env", "build/gen"],

@@ -61,6 +61,7 @@ const {
 	heldFields,
 } = require("./admission-figures.js");
 const { descendantsPssKb } = require("./descendants-pss-kb.js");
+const { heavyStepChargeMb, runningHeavySteps } = require("./heavy-steps.mts");
 const { fromEnv } = require("./session-id.js");
 
 /**
@@ -148,6 +149,7 @@ function cpuSlotsRow(cpu) {
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean, part: boolean }[], unread: UnreadReserve | null }} Gates
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean }[], unread: UnreadReserve | null }} Typechecks
  * @typedef {ChargedLive} Precommits
+ * @typedef {{ running: import("./heavy-steps.mts").RunningStep[], unread: UnreadReserve | null }} HeavySteps
  * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, testsHeld: number }} Reserves
  * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, selfPid?: string }} HeldTree
  * @typedef {{ pid: string, rssKb: number, args: string }} PsRow
@@ -246,6 +248,61 @@ function readLiveSessionDraw(id, cwd, byRoot) {
 	return {
 		draw,
 		problem: draw.problem ? `${root}: ${draw.problem}` : null,
+	};
+}
+
+/**
+ * @returns {(cwd: string) => import("./heavy-steps.mts").HeavyStep[]}
+ */
+function heavyStepsByRepo() {
+	/** @type {Map<string, import("./heavy-steps.mts").HeavyStep[]>} */
+	const byRoot = new Map();
+	return (cwd) => {
+		const root = cwd ? repoRootOf(cwd) : null;
+		if (!root) return [];
+		let steps = byRoot.get(root);
+		if (steps === undefined) {
+			try {
+				steps = readConfig({ root, quiet: true }).heavySteps ?? [];
+			} catch {
+				steps = [];
+			}
+			byRoot.set(root, steps);
+		}
+		return steps;
+	};
+}
+
+/**
+ * @param {{ pids?: Map<string, number>, cwds?: Map<string, string>, terminal?: Set<string> }} listed
+ * @param {{ ps: PsRead, children: Map<string, string[]>, stopPids: Set<string> }} readings
+ * @returns {HeavySteps}
+ */
+function readHeavySteps(listed, { ps, children, stopPids }) {
+	const stepsOf = heavyStepsByRepo();
+	if (!ps.ok) {
+		const peaks = [...(listed.pids?.keys() ?? [])].flatMap((id) =>
+			stepsOf(listed.cwds?.get(id) ?? "").map((s) => s.peakMb),
+		);
+		return peaks.length === 0
+			? { running: [], unread: null }
+			: {
+					running: [],
+					unread: {
+						chargeMb: Math.max(...peaks),
+						why: `the largest declared step's peak: \`ps\` would not list: ${ps.error}`,
+					},
+				};
+	}
+	return {
+		running: runningHeavySteps(listed, {
+			argsOf: new Map(ps.rows.map((r) => [r.pid, r.args])),
+			children,
+			stopPids,
+			stepsOf,
+			selfId: fromEnv() ?? null,
+		}),
+		unread: null,
 	};
 }
 
@@ -770,10 +827,39 @@ function precommitHeldMb(precommits, { pssKbOf, children }) {
 }
 
 /**
- * @param {Reserves} reserves
+ * @param {HeavySteps["running"]} running
  * @param {HeldTree} tree
  */
-const heldReserves = ({ landers, gates, heldRuns, precommits }, tree) => [
+function heavyStepsHeld(running, { pssKbOf, children, sessionPids }) {
+	const charged = running.map((step) => ({
+		step,
+		mb: heavyStepChargeMb(step, {
+			pssKbOf,
+			children,
+			stopPids: sessionPids,
+		}),
+	}));
+	return {
+		mb: charged.reduce((sum, { mb }) => sum + mb, 0),
+		holding: `the heavy steps running: ${charged
+			.map(
+				({ step, mb }) =>
+					`${step.name} (pid ${step.pid}${step.drawn ? ", its tree credited through its session's PSS" : ""}) ${mb} MB`,
+			)
+			.join("; ")}`,
+	};
+}
+
+/**
+ * @param {Reserves} reserves
+ * @param {HeldTree} tree
+ * @param {HeavySteps} [heavySteps]
+ */
+const heldReserves = (
+	{ landers, gates, heldRuns, precommits },
+	tree,
+	heavySteps = { running: [], unread: null },
+) => [
 	{
 		field: /** @type {const} */ ("landerMb"),
 		...heldOrUnread(landers.unread, () => landerHeldMb(landers, tree), {
@@ -802,6 +888,16 @@ const heldReserves = ({ landers, gates, heldRuns, precommits }, tree) => [
 			{ holding: "pre-commit's running dispatchers and Biome launches" },
 		),
 		term: "pre-commit",
+	},
+	{
+		field: /** @type {const} */ ("heavyStepMb"),
+		...(heavySteps.unread === null
+			? heavyStepsHeld(heavySteps.running, tree)
+			: {
+					mb: heavySteps.unread.chargeMb,
+					holding: `the heavy steps running, as ${heavySteps.unread.why}`,
+				}),
+		term: "heavy step",
 	},
 ];
 
@@ -1549,7 +1645,15 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 		typecheckChargeMb: typecheckChargeMb(reserves.typechecks, tree),
 		testsHeld: reserves.testsHeld,
 	};
-	const held = heldReserves(reserves, tree);
+	const held = heldReserves(
+		reserves,
+		tree,
+		readHeavySteps(listed, {
+			ps,
+			children,
+			stopPids: new Set([...tree.sessionPids, ...gateSeatPids]),
+		}),
+	);
 	const verdict = strictAdmission(mem, procs, {
 		overhead,
 		reclaimable,
