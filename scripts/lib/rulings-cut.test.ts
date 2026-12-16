@@ -381,6 +381,23 @@ describe("the judge's source round", () => {
 		expect(text).toContain("The founder accepted both recommendations.");
 	});
 
+	it("shows three replies after a cited answer, not the rest of the thread", () => {
+		const text = roundOf(
+			2729,
+			[
+				"❓ **Q1** Does the ruling still hold?",
+				"**Q1 answered (A).**",
+				"Reply one.",
+				"Reply two.",
+				"Reply three.",
+				"Reply four.",
+			],
+			`t#2729 Q1 (A), ${url(2729, 2)}`,
+		);
+		expect(text).toContain("Reply three.");
+		expect(text).not.toContain("Reply four.");
+	});
+
 	it("carries the question and its options where the cited comment answers it", () => {
 		const text = roundOf(
 			1308,

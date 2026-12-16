@@ -65,7 +65,7 @@ const SHORT_REF = /(?<![\w./-])([\w.-]+)#(\d+)/;
 const QUESTION = /\bQ([1-9]\d*)\b/;
 // guess, #8176
 const MAX_COMMENT_CHARS = 12_000;
-// guess, #8218: the replies through the cited comment, or to the next round where the round is cited, are never cut
+// guess, #8218
 const MAX_AFTER_CITED = 3; // ruling:R8218-1
 
 export function sourceRef(source: string, owner: string): SourceRef | null {
@@ -139,9 +139,6 @@ function roundSpan(thread: Thread, ref: SourceRef): RoundSpan | null {
 	return start >= 0 ? { start, cited: start, asked: true } : null;
 }
 
-/**
- * The question comment and every reply through the cited one. Where the round itself is cited, the replies after it run to the next round, opened by a comment asking a question the round did not ask; that comment is shown too, as an answer often opens the next round. Otherwise MAX_AFTER_CITED replies follow the cited one.
- */
 export function sourceRound(thread: Thread, ref: SourceRef): string {
 	const span = roundSpan(thread, ref);
 	if (!span) return `Issue body:\n${clip(thread.body)}`;
