@@ -220,6 +220,52 @@ describe("a span inside a region (#4155)", () => {
 	});
 });
 
+describe("a ruling anchor stays on its source line, out of every fragment (R8213-1)", () => {
+	const renderOver = (body: string, ids: string[]) =>
+		scratch((dir) => {
+			const [first] = sourcesSkipped();
+			if (first === undefined) throw new Error("the generator names no source");
+			seedFiles(dir, { [first]: body });
+			expect(runOver(dir).status).toBe(0);
+			return ids.map((id) =>
+				fs.readFileSync(path.join(dir, STORE, `${id}.txt`), "utf8"),
+			);
+		});
+
+	it("drops an anchor from a region line", () => {
+		expect(
+			renderOver(
+				"<!-- rule:roadmap-gating:begin -->\nGates carry a basis. <!-- ruling:R7738-1 ruling:R7738-2 -->\nNext.\n<!-- rule:roadmap-gating:end -->\n",
+				["roadmap-gating"],
+			),
+		).toEqual(["Gates carry a basis.\nNext.\n"]);
+	});
+
+	it("drops an anchor inside a span from both the span's fragment and the region's", () => {
+		expect(
+			renderOver(
+				"<!-- rule:roadmap-gating:begin -->\nGates carry <!-- rule:gate-basis-line:begin -->a basis <!-- ruling:R7738-1 --> line<!-- rule:gate-basis-line:end --> beneath. <!-- ruling:R7738-2 -->\n<!-- rule:roadmap-gating:end -->\n",
+				["gate-basis-line", "roadmap-gating"],
+			),
+		).toEqual(["a basis line\n", "Gates carry a basis line beneath.\n"]);
+	});
+
+	it("--check finds no drift for an anchored source whose fragment holds the stripped text", () => {
+		scratch((dir) => {
+			const [first] = sourcesSkipped();
+			if (first === undefined) throw new Error("the generator names no source");
+			seedFiles(dir, {
+				[first]:
+					"<!-- rule:roadmap-gating:begin -->\nGates carry a basis. <!-- ruling:R7738-1 -->\n<!-- rule:roadmap-gating:end -->\n",
+			});
+			expect(runOver(dir).status).toBe(0);
+			const r = runOver(dir, ["--check"]);
+			expect(r.stderr).toBe("");
+			expect(r.status).toBe(0);
+		});
+	});
+});
+
 describe("an absent source is skipped aloud, never thrown on", () => {
 	it("passes --check in a repo holding neither source nor a store, naming each skip", () => {
 		scratch((dir) => {
