@@ -184,21 +184,28 @@ const CENSUS_SCRIPT = "check-instruction-surface.js";
 export const rebaselineCommand = (rels: string[]) =>
 	`node ${scriptPath(CENSUS_SCRIPT)} --rebaseline --only ${rels.join(",")}`;
 
-export type Owed = "re-anchor" | "payloads" | "verdict";
+type Owed = "re-anchor" | "payloads" | "verdict";
 
 export function remedyOf(
 	owed: Owed,
 	rels: string[],
-	{ anchors, source }: { anchors: string; source?: string },
+	{
+		anchors,
+		source,
+		pointer = false,
+	}: { anchors: string; source?: string; pointer?: boolean },
 ): string {
 	const one = rels.length === 1;
-	const subject = one ? (rels[0] ?? "") : "each";
-	const row = one ? "that row" : "each row";
-	const touchedBy = `node ${scriptPath(CENSUS_SCRIPT)} --touched-by <its commit>`;
+	const subject = one ? (rels[0] ?? "") : "each row";
+	const row = one ? "that row alone" : "those rows";
 	const cmd = rebaselineCommand(rels);
+	const via = (what: string) =>
+		pointer
+			? ` (node ${scriptPath(CENSUS_SCRIPT)} --touched-by <its commit> ${what})`
+			: "";
 	if (owed === "payloads")
-		return `Give ${one ? subject : "each row"} payloads in ${anchors} from ${source ?? "the census"} Part 2, so a replay (${touchedBy}) checks its output, and commit ${anchors}.`;
+		return `Give ${subject} payloads in ${anchors} from ${source ?? "the census"} Part 2, so a replay${via("then runs them")} checks its output, and commit ${anchors}.`;
 	if (owed === "verdict")
-		return `Check that ${one ? `${subject}'s` : "each"} new output is the one meant (${touchedBy} prints it), then rewrite ${one ? "its" : "each"} verdict in ${anchors} from it, re-anchor ${row} alone with  ${cmd}  so its anchor commit moves to the output measured, and commit ${anchors}.`;
-	return `Re-measure ${subject} (${touchedBy} says how), then re-anchor ${row} alone with  ${cmd}  and commit ${anchors}.`;
+		return `Check that ${one ? `${subject}'s` : "each row's"} new output is the one meant${via("prints it")}, then rewrite ${one ? "its" : "each"} verdict in ${anchors} from it, re-anchor ${row} with  ${cmd}  so the anchor commit moves to the output measured, and commit ${anchors}.`;
+	return `Re-measure ${subject}${via("says how")}, then re-anchor ${row} with  ${cmd}  and commit ${anchors}.`;
 }

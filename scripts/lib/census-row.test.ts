@@ -82,12 +82,13 @@ describe("replayVerdicts' unreplayable rows (#7996)", () => {
 		"scripts/no-anchor.js": { payloads: [buildReading("a", "a")] },
 		"scripts/no-payloads.js": { anchoredAt: "abc", payloads: [] },
 		"scripts/fault.js": { anchoredAt: "abc", payloads: {} },
+		"scripts/ok.js": { anchoredAt: "abc", payloads: [buildReading("a", "a")] },
 	};
 
 	const noTip = { sha: "0".repeat(40), rev: "HEAD" };
 
-	it("gives each row it cannot replay the reason", () => {
-		const { verdicts } = replayVerdicts(dir, noTip, rows, {
+	it("gives each row it cannot replay the reason, and leaves the rest to replay", () => {
+		const { verdicts } = replayVerdicts(dir, null, rows, {
 			ceiling: NO_CEILING,
 		});
 		expect(verdicts["scripts/no-anchor.js"]).toEqual({ why: "no-anchor" });
@@ -95,6 +96,7 @@ describe("replayVerdicts' unreplayable rows (#7996)", () => {
 		expect(verdicts["scripts/fault.js"]).toMatchObject({
 			why: "payload-fault",
 		});
+		expect(verdicts["scripts/ok.js"]).toEqual({ why: "unreplayed" });
 	});
 
 	it("throws an unreadable payload before any replay when asked to refuse it", () => {

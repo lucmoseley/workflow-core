@@ -161,11 +161,12 @@ function readExpiryByTicket(
  */
 function stillUnanchored(root, { head, guards }, rels, ceiling) {
 	if (rels.length === 0 || head.commit === null) return new Set(rels);
+	const live = rels.filter((rel) => digestAt(head, rel) !== null);
 	try {
 		const { verdicts, passed } = rowLib().replayVerdicts(
 			root,
 			{ sha: head.commit, rev: "HEAD" },
-			Object.fromEntries(rels.map((rel) => [rel, guards[rel] ?? {}])),
+			Object.fromEntries(live.map((rel) => [rel, guards[rel] ?? {}])),
 			{ ceiling, refuseFault: true },
 		);
 		if (passed) return new Set(rels);
@@ -442,7 +443,7 @@ function parseAnchorGuards(raw) {
  */
 function buildUnanchoredPart(n, unanchored) {
 	const one = unanchored.length === 1;
-	return `#${n}'s commits changed what ${unanchored.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${unanchored.map((r) => `  ${r}`).join("\n")}\n${rowLib().remedyOf("re-anchor", unanchored, { anchors: SURFACE_ANCHORS })}`;
+	return `#${n}'s commits changed what ${unanchored.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${unanchored.map((r) => `  ${r}`).join("\n")}\n${rowLib().remedyOf("re-anchor", unanchored, { anchors: SURFACE_ANCHORS, pointer: true })}`;
 }
 
 /**
@@ -454,7 +455,7 @@ function buildMovedPart(n, moved) {
 	return `#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map(({ rel, sha, payloads }) => `  ${rel}: ${payloads.join(", ")} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\n${rowLib().remedyOf(
 		"verdict",
 		moved.map(({ rel }) => rel),
-		{ anchors: SURFACE_ANCHORS },
+		{ anchors: SURFACE_ANCHORS, pointer: true },
 	)}`;
 }
 
@@ -467,7 +468,7 @@ function buildUncheckedPart(n, unchecked) {
 	return `#${n}'s commits reached ${unchecked.length} census row${one ? "" : "s"} only through a file the digest leaves out, and ${one ? "it carries" : "they carry"} no payloads to replay, so whether ${one ? "its" : "their"} output moved went unchecked:\n${unchecked.map(({ rel, sha }) => `  ${rel} at ${sha.slice(0, SHORT_SHA)}`).join("\n")}\n${rowLib().remedyOf(
 		"payloads",
 		unchecked.map(({ rel }) => rel),
-		{ anchors: SURFACE_ANCHORS },
+		{ anchors: SURFACE_ANCHORS, pointer: true },
 	)}`;
 }
 

@@ -490,8 +490,8 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			const r = run([]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
-			expect(r.stderr).toContain(`rewrite the row's verdict in ${anchorsRel}`);
-			expect(r.stderr).not.toContain("--rebaseline --only");
+			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
+			expect(r.stderr).toContain(`--rebaseline --only ${jsGuard}`);
 			untouched();
 		});
 
@@ -504,7 +504,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("so whether its output moved went unchecked");
 			expect(r.stderr).toContain(`  ${jsGuard} at `);
-			expect(r.stderr).toContain(`Give each row payloads in ${anchorsRel}`);
+			expect(r.stderr).toContain(`Give ${jsGuard} payloads in ${anchorsRel}`);
 			expect(r.stderr).not.toContain("--rebaseline --only");
 			expect(r.stderr).toContain("**Census:**");
 			untouched();
@@ -639,7 +639,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			const r = run([]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(`  ${jsGuard}: word at `);
-			expect(r.stderr).toContain(`rewrite the row's verdict in ${anchorsRel}`);
+			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
 			untouched();
 		});
 
