@@ -1,5 +1,5 @@
 {
-	".husky/commit-msg": "edd11dc2d8ae6edd:b3e2ed4e15d21dd7",
+	".husky/commit-msg": "efeca0b604b925c4:2fa044b5ff9d6d43",
 	".husky/post-checkout": "4436d53647aff7a0:4b3992912a2e7a08",
 	".husky/post-commit": "71a22da225eedeb2:99b40c6e27c90ced",
 	".husky/post-merge": "22b6531137488212:e19af5677c14fd86",
@@ -36,7 +36,7 @@
 	"scripts/check-research-added.js": "0793655e155dcf57:c783661bdd148096",
 	"scripts/check-roadmap-pair.js": "108c79e5917317df:08d4ffa158868e63",
 	"scripts/check-roadmap-valid.js": "eaa0c6d5e33e3fca:56a17630177df046",
-	"scripts/check-ruling-anchors.mts": "ce591b2638ed089b:2e4dd865aa872312",
+	"scripts/check-ruling-anchors.mts": "2be75d7da872390e:0fea988db97881e3",
 	"scripts/check-rulings-trailer.mts": "6a61d3a728d146bf:ae81cc1238576bd7",
 	"scripts/check-seat-utilisation.js": "e9f917c1684c1803:159510dadea27c25",
 	"scripts/check-stray-scratch.js": "74b87797a4a35c00:1f30e665234a1bbd",
