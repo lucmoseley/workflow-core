@@ -1,0 +1,252 @@
+// @vitest-environment node
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	closeOpenedSince,
+	closeSessionWindows,
+	launchOf,
+	readLeftovers,
+	recordAfter,
+	recordBefore,
+} from "./chrome-windows.js";
+
+type Win = { hwnd: number; title: string };
+
+/** A Windows host as the PowerShell script reports it: WM_CLOSE takes a window away. */
+function fakeHost(start: { processes: number; windows: Win[] | null }) {
+	const host = { ...start, calls: [] as string[][] };
+	const run = (args: string[]) => {
+		host.calls.push(args);
+		let posted: number[] = [];
+		if (args[0] === "close" && host.windows) {
+			const asked = new Set(args.slice(1).map(Number));
+			posted = host.windows.filter((w) => asked.has(w.hwnd)).map((w) => w.hwnd);
+			host.windows = host.windows.filter((w) => !asked.has(w.hwnd));
+			if (host.windows.length === 0) host.processes = 0;
+		}
+		return JSON.stringify({
+			desktop: host.windows !== null,
+			processes: host.processes,
+			windows: host.windows,
+			posted,
+		});
+	};
+	return { host, deps: { run, sleep: () => {}, quitWaitMs: 0 } };
+}
+
+const LAUNCH = `"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --profile-directory="Profile 2" "https://example.com" &`;
+
+let root = "";
+const sid = "00000000-0000-4000-8000-000000008188";
+
+beforeEach(() => {
+	root = fs.mkdtempSync(path.join(os.tmpdir(), "chrome-windows-"));
+});
+
+afterEach(() => {
+	fs.rmSync(root, { recursive: true, force: true });
+});
+
+const noSeat = () => null;
+
+describe("#8188: which commands launch Chrome, and in which profile", () => {
+	it.each([
+		[LAUNCH, "Profile 2"],
+		[
+			`'/mnt/c/.../chrome.exe' --profile-directory=Default about:blank`,
+			"Default",
+		],
+		[
+			"node scripts/claude-child.js desktop --config-dir ~/.claude2 --screens 2 --prompt-file p --browser-profile 'Profile 1'",
+			"Profile 1",
+		],
+		[
+			"node scripts/claude-child.js desktop --config-dir ~/.claude2 --screens 2 --prompt-file p",
+			null,
+		],
+	])("reads %s as a launch in %s", (command, profile) => {
+		expect(launchOf(command, noSeat)).toEqual({ profile });
+	});
+
+	it("names the Chrome child's profile from its seat", () => {
+		expect(
+			launchOf(
+				"node scripts/claude-child.js chrome --config-dir /h/.claude3 --pages 1 --prompt-file p",
+				(seat) => (seat === "/h/.claude3" ? "Profile 1" : null),
+			),
+		).toEqual({ profile: "Profile 1" });
+	});
+
+	it.each([
+		'powershell.exe -Command "Get-Process chrome"',
+		"node scripts/claude-child.js chrome-close --sweep",
+		"grep -n chrome.exe scripts/lib/windows-host.js",
+	])("does not read %s as a launch", (command) => {
+		expect(launchOf(command, noSeat)).toBeNull();
+	});
+});
+
+describe("#8188: a session's Chrome windows are recorded and judged at stop", () => {
+	it("claims the window a launch opened and names it, by title and profile, until it closes", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.processes = 11;
+		host.windows = [{ hwnd: 7, title: "Example Domain - Google Chrome" }];
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		expect(readLeftovers({ root, sid, ...deps })).toEqual({
+			left: [
+				{
+					hwnd: 7,
+					title: "Example Domain - Google Chrome",
+					profile: "Profile 2",
+				},
+			],
+			chromeLeft: 0,
+			blind: false,
+		});
+		host.windows = [];
+		expect(readLeftovers({ root, sid, ...deps })?.left).toEqual([]);
+	});
+
+	it("never counts a window that was open before the launch", () => {
+		const founder = { hwnd: 3, title: "Inbox - Google Chrome" };
+		const { host, deps } = fakeHost({ processes: 9, windows: [founder] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.windows = [
+			founder,
+			{ hwnd: 8, title: "Example Domain - Google Chrome" },
+		];
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		const found = readLeftovers({ root, sid, ...deps });
+		expect(found?.left.map((w) => w.hwnd)).toEqual([8]);
+		expect(found?.chromeLeft).toBe(0);
+	});
+
+	it("claims at stop a window that appeared after the launch's own hook ran", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		host.processes = 11;
+		host.windows = [{ hwnd: 9, title: "Late - Google Chrome" }];
+		expect(
+			readLeftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd),
+		).toEqual([9]);
+	});
+
+	it("passes a window the reply names by title, and keeps it passed", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.processes = 11;
+		host.windows = [{ hwnd: 7, title: "Sign in - Google Chrome" }];
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		const message = `needs input: sign in within "Sign in - Google Chrome".`;
+		expect(readLeftovers({ root, sid, message, ...deps })?.left).toEqual([]);
+		expect(
+			readLeftovers({ root, sid, message: "result: done.", ...deps })?.left,
+		).toEqual([]);
+	});
+
+	it("counts Chrome's processes as left where the session started Chrome and no window remains", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.processes = 4;
+		expect(readLeftovers({ root, sid, ...deps })).toEqual({
+			left: [],
+			chromeLeft: 4,
+			blind: false,
+		});
+		host.windows = [{ hwnd: 5, title: "Founder's own - Google Chrome" }];
+		expect(readLeftovers({ root, sid, ...deps })?.chromeLeft).toBe(0);
+	});
+
+	it("judges only the processes from outside the desktop's session", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: null });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.processes = 6;
+		expect(readLeftovers({ root, sid, ...deps })).toEqual({
+			left: [],
+			chromeLeft: 6,
+			blind: true,
+		});
+	});
+
+	it("reads nothing for a session that launched nothing", () => {
+		const { deps } = fakeHost({ processes: 3, windows: [] });
+		recordBefore({ root, sid, command: "ls", seatProfile: noSeat, ...deps });
+		expect(readLeftovers({ root, sid, ...deps })).toBeNull();
+	});
+});
+
+describe("#8188: the close helper closes only what the session opened", () => {
+	it("posts WM_CLOSE to the session's windows alone and reports Chrome staying up for the founder's", () => {
+		const founder = { hwnd: 3, title: "Inbox - Google Chrome" };
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.processes = 12;
+		host.windows = [{ hwnd: 7, title: "Example Domain - Google Chrome" }];
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		host.windows = [...host.windows, founder];
+		const end = closeSessionWindows({ root, sid, ...deps });
+		expect(host.calls.filter((c) => c[0] === "close")).toEqual([
+			["close", "7"],
+		]);
+		expect(end).toMatchObject({
+			open: [],
+			note: expect.stringContaining("1 window(s) it did not open"),
+		});
+		expect(host.windows).toEqual([founder]);
+	});
+
+	it("leaves Chrome gone where the session started it and closed its last window", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.processes = 12;
+		host.windows = [
+			{ hwnd: 7, title: "a" },
+			{ hwnd: 8, title: "b" },
+		];
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		const end = closeSessionWindows({ root, sid, ...deps });
+		expect(end).toMatchObject({ processes: 0, note: null });
+		expect("closed" in end && end.closed.map((w) => w.hwnd)).toEqual([7, 8]);
+	});
+
+	it("refuses from outside the desktop's session rather than closing nothing silently", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: null });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.processes = 3;
+		expect(closeSessionWindows({ root, sid, ...deps })).toEqual({
+			why: expect.stringContaining("outside the Windows desktop's session"),
+		});
+	});
+});
+
+describe("#8188: a launcher closes the windows it saw itself open", () => {
+	it("closes only the windows both new since its launch and its own", () => {
+		const { host, deps } = fakeHost({
+			processes: 2,
+			windows: [{ hwnd: 1, title: "old" }],
+		});
+		const before = { processes: 2, windows: [{ hwnd: 1, title: "old" }] };
+		host.windows = [
+			{ hwnd: 1, title: "old" },
+			{ hwnd: 4, title: "mine" },
+			{ hwnd: 5, title: "someone's" },
+		];
+		const end = closeOpenedSince(before, { ...deps, only: new Set([4]) });
+		expect(end).toEqual({ closed: [4], notes: [] });
+		expect(host.windows.map((w) => w.hwnd)).toEqual([1, 5]);
+	});
+
+	it("says so when Chrome it started outlives its windows", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		host.processes = 5;
+		const end = closeOpenedSince({ processes: 0, windows: [] }, deps);
+		expect(end.notes).toEqual([
+			"Chrome, which this run started, still runs 5 process(es).",
+		]);
+	});
+});

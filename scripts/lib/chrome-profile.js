@@ -127,6 +127,18 @@ function findChromeProfile(email, usersDir) {
 		: { why: `${matches.length} Chrome profiles are signed in to ${email}` };
 }
 
+/**
+ * @param {string} seat
+ * @param {string} [usersDir]
+ * @returns {string|null} the profile directory signed in to the seat's account
+ */
+function seatProfile(seat, usersDir = DEFAULT_DEPS.usersDir) {
+	const email = readSeatAccount(seat);
+	if (email === null) return null;
+	const found = findChromeProfile(email, usersDir);
+	return "why" in found ? null : found.profile;
+}
+
 /** @type {Map<string, Promise<string|null>>} */
 const woken = new Map();
 
@@ -161,4 +173,4 @@ async function wakeOnce(seat, deps) {
 	);
 }
 
-module.exports = { readChromeProfiles, wakeChromeProfile };
+module.exports = { readChromeProfiles, seatProfile, wakeChromeProfile };

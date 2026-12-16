@@ -1852,6 +1852,16 @@
 					"id": "chrome-tabs-left",
 					"kind": "block",
 					"text": "Chrome tab group still holds"
+				},
+				{
+					"id": "chrome-windows-left",
+					"kind": "block",
+					"text": "Chrome window(s) that are still open"
+				},
+				{
+					"id": "chrome-started-left",
+					"kind": "block",
+					"text": "Chrome, which this session started, still runs"
 				}
 			]
 		},

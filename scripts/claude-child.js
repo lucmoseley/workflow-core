@@ -45,6 +45,11 @@ const {
 	sweep,
 } = require("./lib/chrome-close.js");
 const {
+	closeOpenedSince,
+	readChromeState,
+	windowsSince,
+} = require("./lib/chrome-windows.js");
+const {
 	readChromeProfiles,
 	wakeChromeProfile,
 } = require("./lib/chrome-profile.js");
@@ -363,7 +368,8 @@ async function runStreamChild(child) {
 /**
  * @param {{bin: string, args: string[], env: NodeJS.ProcessEnv, seat: string,
  *   prompt: string, limitMs: number, handOver: boolean,
- *   notes: readonly string[]}} launch
+ *   notes: readonly string[],
+ *   chromeBefore: ReturnType<typeof readChromeState>}} launch
  * @returns {StreamChild<ChromeRan>}
  */
 function chromeChild({
@@ -375,6 +381,7 @@ function chromeChild({
 	limitMs,
 	handOver,
 	notes,
+	chromeBefore,
 }) {
 	const sessionId = crypto.randomUUID();
 	const said = [...notes];
@@ -433,6 +440,15 @@ function chromeChild({
 		return { ...end, left: [], held: left };
 	};
 
+	const keepWindows = () => {
+		if ("why" in chromeBefore) return;
+		const after = readChromeState();
+		if ("why" in after) return;
+		const windows = windowsSince(chromeBefore, after).map((w) => w.hwnd);
+		const startedChrome = chromeBefore.processes === 0;
+		if (windows.length > 0 || startedChrome) keep({ windows, startedChrome });
+	};
+
 	const keepForCloser = () => {
 		const left = keep();
 		try {
@@ -471,6 +487,13 @@ function chromeChild({
 		},
 		report(ending, row) {
 			if (ending.kind === "failed" && record) deleteRecord(sessionId);
+			const tabsGone =
+				ending.kind === "failed" ||
+				(ending.kind === "ended" &&
+					ending.left.length === 0 &&
+					ending.held.length === 0);
+			if (tabsGone) said.push(...closeOpenedSince(chromeBefore).notes);
+			else keepWindows();
 			const { left, held } =
 				ending.kind === "ended"
 					? ending
@@ -608,6 +631,7 @@ async function launchChrome(seat, flags) {
 	const launch = seatLaunch(seat, process.cwd(), CHROME_NEEDS_LOGIN);
 	if (typeof launch === "string") return fail(launch, 1);
 	const { bin, env } = launch;
+	const chromeBefore = readChromeState();
 	const note = await profileNote(seat);
 	return runStreamChild(
 		chromeChild({
@@ -636,6 +660,7 @@ async function launchChrome(seat, flags) {
 			),
 			handOver,
 			notes: note ? [note] : [],
+			chromeBefore,
 		}),
 	);
 }
@@ -696,6 +721,8 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 	let helper;
 	/** @type {{close: () => Promise<void>} | undefined} */
 	let server;
+	/** @type {ReturnType<typeof readChromeState> | undefined} */
+	let chromeBefore;
 	const sessionId = crypto.randomUUID();
 	return {
 		sessionId,
@@ -730,6 +757,7 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 		limitMs: envNumber("WFC_DESKTOP_CHILD_LIMIT_MS", limitMs),
 		onRow: noop,
 		async setup() {
+			if (profile !== null) chromeBefore = readChromeState();
 			try {
 				executor = await startExecutor();
 				helper = createHelper({
@@ -753,12 +781,32 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 		},
 		async report(ending, row) {
 			const summary = helper ? await helper.summary() : emptySummary();
+			if (chromeBefore) closeChromeOpened(summary, chromeBefore);
 			await server?.close();
 			executor?.close();
 			fs.rmSync(socket, { force: true });
 			return desktopOutcome({ sessionId, row, summary, ending, said: [] });
 		},
 	};
+}
+
+/**
+ * Closes the Chrome windows the desktop child opened, and quits Chrome where it started it.
+ * @param {import("./lib/desktop-helper.mts").DesktopSummary} summary
+ * @param {ReturnType<typeof readChromeState>} before
+ */
+function closeChromeOpened(summary, before) {
+	const only = new Set(
+		summary.windowsLeftOpen
+			.filter((w) => w.process.toLowerCase() === "chrome.exe")
+			.map((w) => w.hwnd),
+	);
+	const { closed, notes } = closeOpenedSince(before, { only });
+	const gone = new Set(closed);
+	summary.windowsLeftOpen = summary.windowsLeftOpen.filter(
+		(w) => !gone.has(w.hwnd),
+	);
+	summary.notes.push(...notes);
 }
 
 /**

@@ -12,6 +12,8 @@ import { onPayloadAsync, type StopPayload } from "./lib/stop-guard.js";
 const USED_PREFIX = ".chrome-tools-used-";
 const NAGGED_PREFIX = ".chrome-tabs-nagged-";
 const HANDED_PREFIX = ".chrome-tabs-handed-";
+const WINDOWS_NAGGED_PREFIX = ".chrome-windows-nagged-";
+const BLIND_HAND_OVER = "Chrome is still running";
 const URL_ENDS = /^(?:$|[\s)\]>"'`]|[.,;:!?](?:\s|$))/;
 
 const usedMarker = (root: string, sid: string) =>
@@ -67,6 +69,38 @@ function recordChromeUse(root: string, sid: string): void {
 	if (!isPrintMode(process.env)) writeFileAtomic(usedMarker(root, sid), "");
 }
 
+async function judgeWindows(
+	root: string,
+	sid: string,
+	payload: StopPayload,
+): Promise<void> {
+	const { describe, hasMarker, readLeftovers } = await import(
+		"./lib/chrome-windows.js"
+	);
+	if (!hasMarker(root, sid)) return;
+	const message = payload.last_assistant_message ?? "";
+	const found = readLeftovers({ root, sid, message });
+	if (!found || (found.left.length === 0 && found.chromeLeft === 0)) return;
+	if (found.blind && message.includes(BLIND_HAND_OVER)) return;
+	const close = `node scripts/chrome-windows.js close --session ${sid}`;
+	const lines = found.blind
+		? [
+				`Chrome, which this session started, still runs ${found.chromeLeft} process(es), and this session runs outside the Windows desktop's session, so it cannot close Chrome's windows. Tell the founder in your reply, in the words "${BLIND_HAND_OVER}", that it needs closing by hand.`,
+			]
+		: [
+				found.left.length > 0
+					? `This session opened ${found.left.length} Chrome window(s) that are still open: ${found.left.map(describe).join(", ")}.`
+					: `Chrome, which this session started, still runs ${found.chromeLeft} process(es) with no window open.`,
+				`A session closes every Chrome window it opened, and quits Chrome where it started it (R8188-1). Close them with \`${close}\`: it closes each window by WM_CLOSE, never a process kill, and only windows this session opened.`,
+				"Where you leave a window open on purpose for the founder to act in, name it in your reply by its title exactly as listed above; a window named once stays passed.",
+			];
+	blockStop({
+		prefix: WINDOWS_NAGGED_PREFIX,
+		sessionId: sid,
+		reason: [...lines, RESEND_LINE].join("\n"),
+	});
+}
+
 async function judgeStop(
 	root: string,
 	sid: string,
@@ -92,6 +126,9 @@ await onPayloadAsync({
 	review: async ({ sessionId, payload, root }) => {
 		if (payload.hook_event_name === "PostToolUse")
 			recordChromeUse(root, sessionId);
-		else await judgeStop(root, sessionId, payload);
+		else {
+			await judgeStop(root, sessionId, payload);
+			await judgeWindows(root, sessionId, payload);
+		}
 	},
 });

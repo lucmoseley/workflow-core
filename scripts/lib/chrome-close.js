@@ -25,6 +25,7 @@ const {
 } = require("./chrome-child.js");
 const { STREAM_ARGS, startStreamChild } = require("./chrome-stream.js");
 const { envNumber } = require("./env-number.mts");
+const { writeFd } = require("./write-fd.js");
 
 // guess, #5529
 const CHILD_WAIT_MS = 5000;
@@ -140,6 +141,16 @@ function reportGivenUp(gone) {
 	});
 }
 
+/** @param {ChildRecord} record */
+function closeChildWindows({ windows = [], startedChrome = false }) {
+	if (windows.length === 0 && !startedChrome) return;
+	const { notes } = require("./chrome-windows.js").closeKept(
+		windows,
+		startedChrome,
+	);
+	for (const line of notes) writeFd(2, `chrome-close: ${line}\n`);
+}
+
 /**
  * @param {ChildRecord} record
  * @param {{outcome: CloseOutcome, reason: string}} resumed
@@ -150,6 +161,7 @@ function reportGivenUp(gone) {
 function settle(record, { outcome, reason }, by, at) {
 	const { sessionId, heldSince } = record;
 	if (isSettled(outcome)) {
+		closeChildWindows(record);
 		deleteRecord(sessionId);
 		if (outcome === "closed")
 			appendClosed({

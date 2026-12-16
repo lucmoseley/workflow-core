@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { writeFakeBin } from "./lib/fake-bin.ts";
 import { spawnStopGuard } from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-chrome-tabs.mts");
@@ -125,5 +126,99 @@ describe("what passes", () => {
 		writeTranscript(["Done.", buildTabContext([11, PLAN])]);
 		await callChrome("sdk-cli");
 		expect(await stop()).toBeNull();
+	});
+});
+
+describe("#8188: a session that launched Chrome is told of the windows it left open", () => {
+	const seedWindows = (marker: object, host: object) => {
+		const markers = path.join(dir, ".claude", "tmp", "markers");
+		fs.mkdirSync(markers, { recursive: true });
+		fs.writeFileSync(
+			path.join(markers, `.chrome-windows-${sid}`),
+			JSON.stringify(marker),
+		);
+		const bins = path.join(dir, "bin");
+		return {
+			WFC_POWERSHELL: writeFakeBin(
+				bins,
+				"powershell.exe",
+				`echo '${JSON.stringify(host)}'`,
+			),
+			WFC_WSLPATH: writeFakeBin(bins, "wslpath", 'echo "$2"'),
+		};
+	};
+	const stopWith = (env: NodeJS.ProcessEnv, message = "result: done.") =>
+		spawnStopGuard(GUARD, {
+			dir,
+			sid,
+			transcript,
+			message,
+			env: { CLAUDE_CODE_ENTRYPOINT: "cli", ...env },
+		});
+	const opened = {
+		startedChrome: true,
+		launches: [{ before: [], profile: "Profile 2", claimed: true }],
+		opened: [
+			{
+				hwnd: 7,
+				title: "Example Domain - Google Chrome",
+				profile: "Profile 2",
+			},
+		],
+		handed: [],
+	};
+
+	it("refuses the stop, naming the window by title and profile and the close command", async () => {
+		const env = seedWindows(opened, {
+			desktop: true,
+			processes: 11,
+			windows: [{ hwnd: 7, title: "Example Domain - Google Chrome" }],
+		});
+		const out = await stopWith(env);
+		expect(out?.decision).toBe("block");
+		expect(out?.reason).toContain(
+			'"Example Domain - Google Chrome" (profile Profile 2, window 7)',
+		);
+		expect(out?.reason).toContain(`chrome-windows.js close --session ${sid}`);
+	});
+
+	it("passes once the window is closed and Chrome, which it started, is gone", async () => {
+		const env = seedWindows(opened, {
+			desktop: true,
+			processes: 0,
+			windows: [],
+		});
+		expect(await stopWith(env)).toBeNull();
+	});
+
+	it("passes a window the reply hands over by title", async () => {
+		const env = seedWindows(opened, {
+			desktop: true,
+			processes: 11,
+			windows: [{ hwnd: 7, title: "Example Domain - Google Chrome" }],
+		});
+		expect(
+			await stopWith(
+				env,
+				'needs input: act in "Example Domain - Google Chrome".',
+			),
+		).toBeNull();
+	});
+
+	it("outside the desktop's session, asks the reply to tell the founder, then passes", async () => {
+		const env = seedWindows(opened, {
+			desktop: false,
+			processes: 4,
+			windows: null,
+		});
+		expect((await stopWith(env))?.reason).toContain(
+			'"Chrome is still running"',
+		);
+		expect(
+			await stopWith(
+				env,
+				"result: done. Chrome is still running; close it by hand.",
+			),
+		).toBeNull();
 	});
 });
