@@ -446,7 +446,6 @@ function resumeSteps(io) {
 	}
 
 	/**
-	 * `claude --bg --resume` drops the first launch's `--settings` (#8191).
 	 * @param {Resumable} l
 	 * @param {string} sessionId
 	 * @returns {boolean}
