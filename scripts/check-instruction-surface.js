@@ -843,13 +843,13 @@ function refuseVaryingPayloads(ctx, tree, baseline, { only, rev, file }) {
 		if (!(e instanceof replayLib().PayloadFault || e instanceof CeilingPassed))
 			throw e;
 		return ctx.usageError(
-			`the re-anchor runs each payload twice at ${rev} to check it prints the same both times, and could not: ${errMessage(e)}. Fix the payload in ${anchors}, or re-run with more time (WFC_REANCHOR_REPLAY_CEILING_MS).`,
+			`the re-anchor could not run each payload twice at ${rev}: ${errMessage(e)}. Fix the payload in ${anchors}, or re-run with more time (WFC_REANCHOR_REPLAY_CEILING_MS).`,
 		);
 	}
 	const found = Object.entries(varying);
 	if (found.length === 0) return;
 	ctx.usageError(
-		`${found.length} row(s) print differently on two runs of one payload at ${rev}, so a replay would read them moved on every reach: ${found
+		`${found.length} row(s) print differently on two runs of one payload at ${rev}: ${found
 			.map(
 				([rel, v]) =>
 					`${rel}'s payload ${v.payload} at ${v.where}, ${JSON.stringify(v.first)} then ${JSON.stringify(v.second)}`,
