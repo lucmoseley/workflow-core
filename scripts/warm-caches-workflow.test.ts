@@ -7,11 +7,12 @@ import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	isNodeStep,
 	isSetupNodeStep,
+	loadAction,
 	loadWorkflow,
-	type Step,
 } from "./lib/workflow-yaml-testkit.ts";
 
 const WORKFLOWS = path.join(ROOT, ".github/workflows");
+const ACTIONS = path.join(ROOT, ".github/actions");
 const WARM = "warm-caches.yml";
 const load = (file: string) => loadWorkflow(path.join(WORKFLOWS, file));
 
@@ -52,33 +53,25 @@ it("sets up Node at the engines floor in every workflow and warms that one", () 
 });
 
 it("warms image-binary for every image and binary a caller pins", () => {
-	const actions = path.join(ROOT, ".github/actions");
-	const files = [
+	const steps = [
 		...fs
 			.readdirSync(WORKFLOWS)
 			.filter((f) => /\.ya?ml$/.test(f) && f !== WARM)
-			.map((f) => path.join(WORKFLOWS, f)),
+			.flatMap((f) =>
+				Object.values(load(f).jobs).flatMap((job) => job.steps ?? []),
+			),
 		...fs
-			.readdirSync(actions)
-			.map((d) => path.join(actions, d, "action.yml"))
-			.filter((f) => fs.existsSync(f)),
+			.readdirSync(ACTIONS, { recursive: true, encoding: "utf8" })
+			.filter((f) => path.basename(f) === "action.yml")
+			.flatMap((f) => loadAction(path.join(ACTIONS, f)).runs?.steps ?? []),
 	];
-	const callers = new Set<string>();
-	for (const file of files) {
-		const doc = loadWorkflow(file) as unknown as {
-			jobs?: Record<string, { steps?: Step[] }>;
-			runs?: { steps?: Step[] };
-		};
-		const steps = [
-			...Object.values(doc.jobs ?? {}).flatMap((job) => job.steps ?? []),
-			...(doc.runs?.steps ?? []),
-		];
-		for (const step of steps)
-			if (step.uses === "./.github/actions/image-binary")
-				callers.add(`${step.with?.image} ${step.with?.binary}`);
-	}
-	const include = (load(WARM).jobs["image-binary"]?.strategy?.matrix?.include ??
-		[]) as { image: string; binary: string }[];
+	const callers = new Set(
+		steps
+			.filter((step) => step.uses === "./.github/actions/image-binary")
+			.map((step) => `${step.with?.image} ${step.with?.binary}`),
+	);
+	const include =
+		load(WARM).jobs["image-binary"]?.strategy?.matrix?.include ?? [];
 	expect(callers.size).toBeGreaterThan(0);
 	expect(new Set(include.map((e) => `${e.image} ${e.binary}`))).toEqual(
 		callers,

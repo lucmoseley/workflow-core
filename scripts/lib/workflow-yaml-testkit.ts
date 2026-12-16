@@ -20,7 +20,11 @@ export interface Job {
 	name?: string;
 	if?: string;
 	env?: Record<string, unknown>;
-	strategy?: { matrix?: Record<string, unknown[]> };
+	strategy?: {
+		matrix?: Record<string, unknown[]> & {
+			include?: Record<string, unknown>[];
+		};
+	};
 	steps?: Step[];
 }
 
@@ -32,6 +36,10 @@ export interface Workflow {
 		workflow_dispatch?: { inputs?: Record<string, { type?: string }> };
 	};
 	jobs: Record<string, Job>;
+}
+
+export interface CompositeAction {
+	runs?: { steps?: Step[] };
 }
 
 const RUNS_NODE = /(^|[\s;&|(])(node|npm|npx)\s/m;
@@ -48,4 +56,8 @@ export function parseWorkflow(text: string): Workflow {
 
 export function loadWorkflow(file: string): Workflow {
 	return parseWorkflow(fs.readFileSync(file, "utf8"));
+}
+
+export function loadAction(file: string): CompositeAction {
+	return yaml.load(fs.readFileSync(file, "utf8")) as CompositeAction;
 }

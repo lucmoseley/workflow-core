@@ -7,9 +7,8 @@ description: Copies one binary out of a digest-pinned image's linux/amd64 varian
 # checked without trusting the host that served them. Take the digest from the
 # registry's index manifest for the release tag, and bump it with the tag.
 #
-# A cache hit is not re-checked against the digest: it trusts this repository's
-# cache, which only a run of its own writes (#8239). Docker Hub limits
-# unauthenticated pulls per IP: https://docs.docker.com/docker-hub/usage/
+# Docker Hub limits unauthenticated pulls per IP:
+# https://docs.docker.com/docker-hub/usage/
 inputs:
   image:
     description: The image as <name>:<tag>@sha256:<index digest>.

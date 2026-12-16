@@ -1,16 +1,15 @@
 name: Warm caches
 
 # Saves node-deps' node_modules cache and image-binary's binaries in `main`'s
-# scope as soon as a landing changes a key (#4661, #8239). A run restores caches from its own ref or the
-# default branch only, and a `lander/batch-<k>` run saves to its own ref, which
-# no later batch reads; without this, every batch runs a full `npm ci` until
-# the next scheduled main run saves the entry, and pulls every image from a
-# registry that rate-limits shared runner IPs.
+# scope as soon as a landing changes a key (#4661, #8239). A run restores
+# caches from its own ref or the default branch only, and a `lander/batch-<k>`
+# run saves to its own ref, which no later batch reads; without this, every
+# batch rebuilds the entry until the next scheduled main run saves it.
 #
-# The paths are the keys' inputs: the lockfile, the actions that build the
-# keys or pin an image, and the workflows that set each caller's Node version
-# or pin an image. A key already saved
-# restores and stops there, so a run that changed nothing costs a restore.
+# The paths are the keys' inputs: the lockfile, the actions that build the keys
+# or pin an image, and the workflows that set each caller's Node version or pin
+# an image. A key already saved restores and stops there, so a run that changed
+# nothing costs a restore.
 on:
   push:
     branches: [main]
@@ -57,7 +56,7 @@ jobs:
     name: ${{ matrix.binary }}
     if: ${{ github.repository == 'lucmoseley/workflow-core' }}
     runs-on: ubuntu-latest
-    # A guess: one image pull and a save.
+    # A guess: one image pull and a save (#8239).
     timeout-minutes: 10
     strategy:
       # Every image and binary a caller of image-binary pins;
