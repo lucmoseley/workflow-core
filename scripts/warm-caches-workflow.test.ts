@@ -8,6 +8,7 @@ import {
 	isNodeStep,
 	isSetupNodeStep,
 	loadWorkflow,
+	type Step,
 } from "./lib/workflow-yaml-testkit.ts";
 
 const WORKFLOWS = path.join(ROOT, ".github/workflows");
@@ -48,4 +49,38 @@ it("sets up Node at the engines floor in every workflow and warms that one", () 
 		}
 	}
 	expect(seen).toBeGreaterThan(0);
+});
+
+it("warms image-binary for every image and binary a caller pins", () => {
+	const actions = path.join(ROOT, ".github/actions");
+	const files = [
+		...fs
+			.readdirSync(WORKFLOWS)
+			.filter((f) => /\.ya?ml$/.test(f) && f !== WARM)
+			.map((f) => path.join(WORKFLOWS, f)),
+		...fs
+			.readdirSync(actions)
+			.map((d) => path.join(actions, d, "action.yml"))
+			.filter((f) => fs.existsSync(f)),
+	];
+	const callers = new Set<string>();
+	for (const file of files) {
+		const doc = loadWorkflow(file) as unknown as {
+			jobs?: Record<string, { steps?: Step[] }>;
+			runs?: { steps?: Step[] };
+		};
+		const steps = [
+			...Object.values(doc.jobs ?? {}).flatMap((job) => job.steps ?? []),
+			...(doc.runs?.steps ?? []),
+		];
+		for (const step of steps)
+			if (step.uses === "./.github/actions/image-binary")
+				callers.add(`${step.with?.image} ${step.with?.binary}`);
+	}
+	const include = (load(WARM).jobs["image-binary"]?.strategy?.matrix
+		?.include ?? []) as { image: string; binary: string }[];
+	expect(callers.size).toBeGreaterThan(0);
+	expect(new Set(include.map((e) => `${e.image} ${e.binary}`))).toEqual(
+		callers,
+	);
 });

@@ -3,13 +3,13 @@ description: Copies one binary out of a digest-pinned image's linux/amd64 varian
 
 # For tools whose release tarball sits on GitHub's release-asset host, which
 # has answered 504 for hours at a time (#4653). The registries are other hosts,
-# and the digest pins the image's content, so the bytes are checked without
-# trusting the host that served them. Take the digest from the registry's
-# index manifest for the release tag, and bump it with the tag.
+# and the digest pins the image's content, so the bytes a pull brings are
+# checked without trusting the host that served them. Take the digest from the
+# registry's index manifest for the release tag, and bump it with the tag.
 #
-# The binary is cached on the image reference, digest included, and the image
-# is pulled only on a miss: Docker Hub answers unauthenticated pulls from
-# shared runner IPs with 429 for minutes at a time (#8239).
+# A cache hit is not re-checked against the digest: it trusts this repository's
+# cache, which only a run of its own writes (#8239). Docker Hub limits
+# unauthenticated pulls per IP: https://docs.docker.com/docker-hub/usage/
 inputs:
   image:
     description: The image as <name>:<tag>@sha256:<index digest>.
@@ -25,41 +25,44 @@ runs:
       shell: bash
       env:
         BINARY: ${{ inputs.binary }}
-      run: echo "dir=$RUNNER_TEMP/$(basename "$BINARY")-bin" >> "$GITHUB_OUTPUT"
+        KEY: image-binary-${{ runner.os }}-${{ inputs.image }}-${{ inputs.binary }}
+      run: |
+        echo "dir=$RUNNER_TEMP/$(basename "$BIN_DIRARY")-bin" >> "$GITHUB_OUTPUT"
+        echo "key=$KEY" >> "$GITHUB_OUTPUT"
 
     - id: restore
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ${{ steps.dir.outputs.dir }}
-        key: image-binary-${{ runner.os }}-${{ inputs.image }}-${{ inputs.binary }}
+        key: ${{ steps.dir.outputs.key }}
 
     - if: ${{ steps.restore.outputs.cache-hit != 'true' }}
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
         BINARY: ${{ inputs.binary }}
-        BIN: ${{ steps.dir.outputs.dir }}
+        BIN_DIR: ${{ steps.dir.outputs.dir }}
       run: |
         for attempt in 1 2 3; do
           docker pull -q --platform linux/amd64 "$IMAGE" && break
           [ "$attempt" = 3 ] && exit 1
           sleep 5
         done
-        mkdir -p "$BIN"
+        mkdir -p "$BIN_DIR"
         id=$(docker create --platform linux/amd64 "$IMAGE")
-        docker cp "$id:$BINARY" "$BIN/"
+        docker cp "$id:$BINARY" "$BIN_DIR/"
         docker rm "$id" >/dev/null
 
     - if: ${{ steps.restore.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ${{ steps.dir.outputs.dir }}
-        key: image-binary-${{ runner.os }}-${{ inputs.image }}-${{ inputs.binary }}
+        key: ${{ steps.dir.outputs.key }}
 
     - shell: bash
       env:
         BINARY: ${{ inputs.binary }}
-        BIN: ${{ steps.dir.outputs.dir }}
+        BIN_DIR: ${{ steps.dir.outputs.dir }}
       run: |
-        test -x "$BIN/$(basename "$BINARY")"
-        echo "$BIN" >> "$GITHUB_PATH"
+        test -x "$BIN_DIR/$(basename "$BIN_DIRARY")"
+        echo "$BIN_DIR" >> "$GITHUB_PATH"
