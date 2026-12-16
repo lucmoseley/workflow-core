@@ -23,9 +23,9 @@ export interface DirectRun {
 	admission: PartAdmission | null;
 }
 
-type DirectOptions = QueuedLaunchOptions & {
+interface DirectOptions extends QueuedLaunchOptions {
 	readAdmission?: ReadAdmission | null;
-};
+}
 
 export function openDirect(argv: string[], options: DirectOptions): DirectRun {
 	const files = runnerTestFileCount(argv);

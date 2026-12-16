@@ -95,7 +95,7 @@ const { Writable } = require("node:stream");
 const v8 = require("node:v8");
 const { TEST_TIMEOUT_MS } = require("./test-ceiling");
 const { isEsmPath } = require("./test-kind.mts");
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { fullGc } = require("./full-gc.mts");
 const { replaceEnv, takeWrites, toText } = require("./process-globals.js");
 
@@ -239,12 +239,11 @@ const symbolNamed = (mod, name) =>
  * @param {NodeJS.Module} parent
  */
 function loadEsmCreatedEntry(request, parent) {
-	let filename;
-	try {
-		filename = Reflect.get(Module, "_resolveFilename")(request, parent, false);
-	} catch {
-		return;
-	}
+	const filename = orFallback(
+		() => Reflect.get(Module, "_resolveFilename")(request, parent, false),
+		null,
+	);
+	if (filename === null) return;
 	const mod = require.cache[filename];
 	if (!mod || mod.loaded) return;
 	const byEsm = symbolNamed(mod, "kIsCachedByESMLoader");

@@ -21,7 +21,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	vi.unstubAllEnvs();
 	fs.rmSync(refill, { recursive: true, force: true });
 });
 

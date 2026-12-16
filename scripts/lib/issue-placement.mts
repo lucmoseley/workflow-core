@@ -18,7 +18,9 @@ interface PlacementRules {
 	options: string;
 	takesChoices: string;
 }
-type PlacementContext = KitContext & PlacementPorts & { session: string };
+interface PlacementContext extends KitContext, PlacementPorts {
+	session: string;
+}
 
 // #5528 guess: a 3s session-issue lookup plus MAX_ASK 2s lookups inside the dispatch's PostToolUse budget
 const SESSION_VIEW_MS = 3000;

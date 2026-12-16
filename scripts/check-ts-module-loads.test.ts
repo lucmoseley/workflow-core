@@ -254,6 +254,20 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		expect((await gate()).status).toBe(0);
 	});
 
+	it("passes an added .js in a vendored skill's scripts/", async () => {
+		seed({});
+		track(".agents/skills/x/scripts/x.js", cjs);
+
+		expect((await gate()).status).toBe(0);
+	});
+
+	it("passes the core's own helper an adopter's skeleton commit adds", async () => {
+		seed({});
+		track("scripts/lib/resolve-core.js", cjs);
+
+		expect((await gate()).status).toBe(0);
+	});
+
 	it("passes a .js renamed to .mts", async () => {
 		seed({ [program]: "const a = 1;\nconst b = 2;\nconst c = 3;\n" });
 		git("mv", program, "scripts/lib/x.mts");
@@ -290,7 +304,35 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		});
 		track(program, cjs);
 
-		expect((await gate()).status).toBe(0);
+		const r = await gate();
+
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			"SKIP: this range changes no .ts file, and a local changes-table row switches §N1 off for each program it adds.",
+		);
+	});
+
+	it("reads the switch from the linked worktree it runs in, not the main checkout", async () => {
+		seed({});
+		const wt = path.join(root, ".wt");
+		git("worktree", "add", "-q", "--detach", wt);
+		const add = (rel: string, body: string) => {
+			fs.mkdirSync(path.join(wt, path.dirname(rel)), { recursive: true });
+			fs.writeFileSync(path.join(wt, rel), body);
+			execFileSync("git", ["add", "--", rel], { cwd: wt, stdio: "pipe" });
+		};
+		add(
+			"docs/code-standards.md",
+			switchTable(
+				"| §N1 House (CommonJS) | off | `scripts/lib/*.js` | A stack it cannot fit | #1 |",
+			),
+		);
+		add(program, cjs);
+		vi.stubEnv("CLAUDE_PROJECT_DIR", wt);
+
+		const r = buildOutcome(await inProcess(SCRIPT, ["--against", "HEAD"], wt));
+
+		expect(r.status).toBe(0);
 	});
 
 	it("refuses that path where the local changes table has no §N1 row", async () => {

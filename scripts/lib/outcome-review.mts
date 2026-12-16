@@ -176,14 +176,14 @@ interface FixFound {
 	testOnly: boolean;
 	inTrailer: boolean;
 }
-type Repo = Tracker & {
+interface Repo extends Tracker {
 	main: string | null;
 	commits: Commit[] | string;
 	readFiles: ReadFiles;
 	readPathsKind: ReadPathsKind;
 	sourceHolds: SourceHolds;
 	tipAt: TipAt;
-};
+}
 interface MainRead {
 	commits: Commit[];
 	tracker: string;
@@ -911,7 +911,8 @@ function readPluginName(
 }
 
 function cachedRead<T>(cache: Map<string, T>, key: string, read: () => T): T {
-	if (cache.has(key)) return cache.get(key) as T;
+	const held = cache.get(key);
+	if (held !== undefined) return held;
 	const value = read();
 	cache.set(key, value);
 	return value;

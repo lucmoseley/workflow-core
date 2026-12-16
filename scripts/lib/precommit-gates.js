@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { ADDED_PROGRAM } = require("./added-program.mts");
+const { COMMONJS_PROGRAM } = require("./commonjs-program.mts");
 const { coreRoot } = require("./script-path.js");
 const {
 	JS_EXT_SOURCE,
@@ -304,7 +304,7 @@ const GATES = [
 		script: "scripts/check-ts-module-loads.mts",
 		lander: "none",
 		args: ["--against", "HEAD"],
-		arm: { pattern: /\.ts$/, added: ADDED_PROGRAM },
+		arm: { pattern: /\.ts$/, added: COMMONJS_PROGRAM },
 		policy: "gate",
 		kind: "checker",
 		staged: "scripts/a.ts",
@@ -316,7 +316,7 @@ const GATES = [
 		],
 		sources: [
 			"scripts/lib/ts-module-loads.mts",
-			"scripts/lib/added-program.mts",
+			"scripts/lib/commonjs-program.mts",
 		],
 		identity: ["severity", "tag", "file", "kind", "module", "text", "nth"],
 		notice: {

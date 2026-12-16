@@ -236,7 +236,9 @@ const armedBy = (p: string, sets: string[]) =>
 	GATES.filter(
 		(g) =>
 			sets.includes(g.lander) &&
-			("always" in g.arm || ("pattern" in g.arm && g.arm.pattern.test(p))),
+			("always" in g.arm ||
+				("pattern" in g.arm &&
+					(g.arm.pattern.test(p) || g.arm.added?.test(p) === true))),
 	).map((g) => gateId(g.script));
 const ALL = armedBy("scripts/a.js", ["every", "merge", "batch", "none"]);
 
