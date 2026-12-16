@@ -24,18 +24,8 @@ function mirroredBytes(text) {
 	return bytes;
 }
 
-/**
- * @param {string} rel
- * @param {number} size
- * @param {() => string} read
- * @returns {number}
- */
-const pooledSize = (rel, size, read) =>
-	rel === MIRRORED_FILE && size > 0 ? size - mirroredBytes(read()) : size;
-
 module.exports = {
 	MIRRORED_FILE,
 	MIRRORED_SECTIONS,
 	mirroredBytes,
-	pooledSize,
 };

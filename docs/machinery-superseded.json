@@ -2967,5 +2967,67 @@
 				]
 			}
 		]
+	},
+	"always-loaded-pool-cap": {
+		"needles": [
+			{
+				"needle": "22,500 B",
+				"scanned": true
+			},
+			{
+				"needle": "22.5 KB",
+				"scanned": true
+			}
+		],
+		"allowlist": [
+			{
+				"path": "docs/doc-map.md",
+				"anchors": [
+					{
+						"anchor": "is 22,500 B less the 387 B",
+						"needle": "22,500 B"
+					},
+					{
+						"anchor": "That 22,500 B is the pool as measured",
+						"needle": "22,500 B"
+					},
+					{
+						"anchor": "re-seating the cap at 22,500 B",
+						"needle": "22,500 B"
+					}
+				]
+			},
+			{
+				"path": ".claude/workflow-core.doc-map.md",
+				"anchors": [
+					{
+						"anchor": "is 22,500 B less the 387 B",
+						"needle": "22,500 B"
+					},
+					{
+						"anchor": "That 22,500 B is the pool as measured",
+						"needle": "22,500 B"
+					}
+				]
+			},
+			{
+				"path": "migrations/v3.2.1.md",
+				"anchors": [
+					{
+						"anchor": "over its 22.5 KB cap",
+						"needle": "22.5 KB"
+					}
+				]
+			},
+			{
+				"path": "migrations/v4.7.0.md",
+				"anchors": [
+					{
+						"anchor": "from 22,500 B to 22,113 B",
+						"needle": "22,500 B"
+					}
+				]
+			}
+		]
 	}
 }

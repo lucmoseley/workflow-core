@@ -2,11 +2,7 @@ const { readImportedFiles } = require("./pool-imports.js");
 const { entryAt } = require("./list-entry.mts");
 const { readConfig } = require("./workflow-core-config.js");
 const { cutAt } = require("./cut-at.js");
-const { caught } = require("./caught.js");
-const { PRINTED_CHARS_SHOWN } = require("./commit-sha.js");
-const { execGit } = require("./git.js");
-const { brokenError } = require("./outcome-error.js");
-const { MIRRORED_FILE, pooledSize } = require("./machine-mirrored-rules.js");
+const { pooledSize } = require("./pooled-size.mts");
 const { readObjectBatch } = require("./git-objects.js");
 
 const DEFAULT_POOL_FILES = ["CLAUDE.md", "AGENTS.md"];
@@ -28,9 +24,9 @@ function getPoolFiles(at = {}) {
 	return files;
 }
 
-/** @param {string} root @returns {string | null} */
+/** @param {string} [root] @returns {string | null} */
 const readDeclaredStyle = (root) =>
-	readConfig({ root }).overrides.output_style || null;
+	readConfig(root === undefined ? {} : { root }).overrides.output_style || null;
 
 /**
  * @param {string} root
@@ -57,63 +53,26 @@ const TRIGGER_VERDICT_MIN_WORDS = 3;
  */
 function readPoolBytesIn(revs) {
 	const files = getPoolFiles();
+	const style = readDeclaredStyle();
 	const groups = revs.map((t) => ({
 		commit: t ? `${t}^{commit}` : null,
-		files: files.map((rel) => `${t}:${rel}`),
+		files: files.map((rel) => ({ rel, spec: `${t}:${rel}` })),
 	}));
-	const specs = groups.flatMap((g) =>
-		g.commit === null ? g.files : [g.commit, ...g.files],
-	);
-	let out;
-	try {
-		out = execGit(["cat-file", "--batch-check=%(objectsize)"], {
-			encoding: "utf8",
-			input: specs.map((spec) => `${spec}\n`).join(""),
-			stdio: ["pipe", "pipe", "pipe"],
-		});
-	} catch (e) {
-		const { stderr, message } = caught(e);
-		throw brokenError(
-			`git would not read the pool's sizes in ${revs.map((t) => t || "the index").join(", ")}: ${String(stderr ?? "").trim() || message}`,
-		);
-	}
-	const lines = out.split("\n");
-	/** @type {Map<string, number | "missing">} */
-	const answers = new Map();
-	specs.forEach((spec, i) => {
-		const line = lines[i] ?? "";
-		if (line === `${spec} missing`) answers.set(spec, "missing");
-		else if (/^\d+$/.test(line)) answers.set(spec, Number(line));
-		else
-			throw brokenError(
-				`git cat-file --batch-check ${spec} printed ${line.slice(0, PRINTED_CHARS_SHOWN)}`,
-			);
-	});
-	/** @param {string} spec */
-	const bytes = (spec) => {
-		const a = answers.get(spec);
-		return typeof a === "number" ? a : 0;
-	};
-	const fileOf = (/** @type {string} */ spec) =>
-		spec.slice(spec.indexOf(":") + 1);
-	const mirroredSpecs = specs.filter(
-		(spec) => fileOf(spec) === MIRRORED_FILE && bytes(spec) > 0,
-	);
-	const blobs = new Map(
-		readObjectBatch(mirroredSpecs, MIRRORED_FILE).map((o, i) => [
-			mirroredSpecs[i],
-			o?.body.toString("utf8") ?? "",
-		]),
-	);
+	const specs = groups.flatMap((g) => [
+		...(g.commit === null ? [] : [g.commit]),
+		...g.files.map((f) => f.spec),
+	]);
+	const objects = readObjectBatch(specs, "the pool's files");
+	const bySpec = new Map(specs.map((spec, i) => [spec, objects[i] ?? null]));
 	return groups.map((g) =>
-		g.commit !== null && answers.get(g.commit) === "missing"
+		g.commit !== null && bySpec.get(g.commit) === null
 			? null
-			: g.files.reduce(
-					(sum, spec) =>
-						sum +
-						pooledSize(fileOf(spec), bytes(spec), () => blobs.get(spec) ?? ""),
-					0,
-				),
+			: g.files.reduce((sum, { rel, spec }) => {
+					const body = bySpec.get(spec)?.body;
+					return body
+						? sum + pooledSize(rel, body.toString("utf8"), style).pooled
+						: sum;
+				}, 0),
 	);
 }
 
