@@ -69,6 +69,7 @@ const { linkedIgnorePatterns } = require("./isolated-worktree.js");
 const { REGENERATED_FILES } = require("./regenerated-files.js");
 const { ANCHORS, LIBRARY_REANCHOR } = require("./registry-anchors-file.js");
 const { SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
+const { parseFailsOpen } = require("./census-fails-open-issue.mts");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { parseVerdict } = require("./lander-records.js");
 const { isCoreHost } = require("./plugin-state.js");
@@ -275,6 +276,7 @@ function readOtherTrackerRemotes(root) {
  * @param {typeof runHook} [options.runGates]
  * @param {(sha: string, gateCopy?: (rel: string) => string) => Record<string, unknown> | null} [options.readRegistry]
  * @param {() => string[]} [options.loaded]
+ * @param {(found: import("./census-fails-open-issue.mts").FailsOpen[], members: string[]) => string[]} [options.failsOpen]
  * @returns {QueueGit}
  */
 function queueGit(
@@ -290,6 +292,7 @@ function queueGit(
 		runGates = runHook,
 		readRegistry: injectedReadRegistry,
 		loaded = () => [],
+		failsOpen = () => [],
 	} = {},
 ) {
 	const batchSet = batchGateSet(ciRepeats, suiteRepeats);
@@ -586,7 +589,11 @@ function queueGit(
 					head !== onto &&
 					mergeFailure(last, inTree, () => {
 						regenerate(dir, inTree, gateCopy);
-						reanchorCensus(dir, inTree, gateCopy);
+						reanchorCensus(
+							dir,
+							{ inTree, gateCopy },
+							members.map((m) => m.name),
+						);
 						reanchorLibraryMoved(dir, inTree, gateCopy);
 					});
 				if (unrendered)
@@ -859,14 +866,16 @@ function queueGit(
 
 	/**
 	 * @param {string} dir
-	 * @param {MergeTree["inTree"]} inTree
-	 * @param {(rel: string) => string} gateCopy
+	 * @param {{ inTree: MergeTree["inTree"], gateCopy: (rel: string) => string }} tree
+	 * @param {string[]} members
 	 */
-	function reanchorCensus(dir, inTree, gateCopy) {
+	function reanchorCensus(dir, { inTree, gateCopy }, members) {
 		if (!fs.existsSync(path.join(dir, SURFACE_ANCHORS))) return;
 		const checker = gateCopy(CENSUS_CHECKER);
 		if (!fs.existsSync(checker)) return;
 		const at = short(inTree(["rev-parse", "HEAD"]).trim());
+		const say = (/** @type {string} */ line) =>
+			writeFd(2, `queue-lander: ${line}\n`);
 		beat();
 		const r = spawnRaw(
 			process.execPath,
@@ -875,14 +884,15 @@ function queueGit(
 		);
 		const failed = childFault(r, [0, 1]);
 		const lines = String(r.stderr ?? "")
-			.trim()
+			.trimEnd()
 			.split("\n");
-		const said = lines.at(-1) ?? "";
-		const stays = lines.filter((l) => l.startsWith("  GUARD-CHANGED  "));
-		writeFd(
-			2,
-			`queue-lander: census replay at ${at}: ${failed === null ? said : `${failed}, so no row is re-anchored: ${said}`}\n${stays.map((l) => `queue-lander: ${l.trim()}\n`).join("")}`,
+		const said = lines.at(-1)?.trim() ?? "";
+		say(
+			`census replay at ${at}: ${failed === null ? said : `${failed}, so no row is re-anchored: ${said}`}`,
 		);
+		for (const line of lines.filter((l) => l.startsWith("  GUARD-")))
+			say(line.trim());
+		fileFailsOpen(at, parseFailsOpen(lines), members, say);
 		if (
 			failed !== null ||
 			inTree(["status", "--porcelain", "--", SURFACE_ANCHORS]).trim() === ""
@@ -890,18 +900,43 @@ function queueGit(
 			inTree(["checkout", "--", SURFACE_ANCHORS]);
 			return;
 		}
-		inTree(["add", "--", SURFACE_ANCHORS]);
-		inTree(
-			[
-				"-c",
-				"core.hooksPath=/dev/null",
-				"commit",
-				"--quiet",
-				"-m",
-				`Re-anchor census rows whose payloads replay unchanged at ${at}`,
-			],
-			mergeTimeoutMs,
-		);
+		try {
+			inTree(["add", "--", SURFACE_ANCHORS]);
+			inTree(
+				[
+					"-c",
+					"core.hooksPath=/dev/null",
+					"commit",
+					"--quiet",
+					"-m",
+					`Re-anchor census rows whose payloads replay unchanged or reworded at ${at}`,
+				],
+				mergeTimeoutMs,
+			);
+		} catch (e) {
+			say(
+				`census re-anchor at ${at} not committed, so ${SURFACE_ANCHORS} is restored: ${caught(e).message}`,
+			);
+			inTree(["reset", "--quiet", "--", SURFACE_ANCHORS]);
+			inTree(["checkout", "--", SURFACE_ANCHORS]);
+		}
+	}
+
+	/**
+	 * @param {string} at
+	 * @param {import("./census-fails-open-issue.mts").FailsOpen[]} found
+	 * @param {string[]} members
+	 * @param {(line: string) => void} say
+	 */
+	function fileFailsOpen(at, found, members, say) {
+		if (found.length === 0) return;
+		try {
+			for (const line of failsOpen(found, members)) say(line);
+		} catch (e) {
+			say(
+				`census replay at ${at} found ${found.length} row(s) failing open, and filing them failed: ${caught(e).message}`,
+			);
+		}
 	}
 
 	/**

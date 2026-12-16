@@ -8,6 +8,7 @@ import {
 	BASELINE,
 	commit,
 	dir,
+	editAnchors,
 	git,
 	gitRepoFixture,
 	LIB_CORE,
@@ -16,6 +17,7 @@ import {
 	readLibCoreRow,
 	run,
 	SAME_TRIED_OUTPUT,
+	SILENT_TRIED_OUTPUT,
 	startFrom,
 	TRIED_PAYLOADS,
 	write,
@@ -64,29 +66,78 @@ describe("re-anchoring a row whose payloads replay unchanged since its anchor (#
 		startFrom(libCoreRepo);
 		anchorPayloads(TRIED_PAYLOADS);
 		const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
-		labelTakes(NEW_TRIED_OUTPUT);
-		commit("reword the lib");
-		labelTakes(`[${JSON.stringify("Say what you tried, ")}, word].join("")`);
-		commit("restructure the reworded lib, same output as its parent");
+		labelTakes(SILENT_TRIED_OUTPUT);
+		commit("silence the lib");
+		labelTakes('[""].join("")');
+		commit("restructure the silenced lib, same output as its parent");
 		const r = run("--reanchor-replayed");
 		expect(r.status).toBe(0);
 		expect(r.out).toMatch(
-			/GUARD-CHANGED\s+scripts\/lib\/issue-create-label\.js has changed since it was measured .*: census payload tried prints differently at [0-9a-f]{9} than at its anchor/,
+			/GUARD-CHANGED\s+scripts\/lib\/issue-create-label\.js has changed since it was measured .*: census payload tried prints differently at [0-9a-f]{9} than at its anchor [0-9a-f]{9}: tried from exit 0, stdout to exit 0, no stdout/,
 		);
 		expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
 		const touched = run("--touched-by", "HEAD");
 		expect(touched.out).toMatch(
-			/Its census payload tried prints differently at HEAD than at its anchor [0-9a-f]{9}, so the lander will not re-anchor it\./,
+			/Its census payload tried prints differently at HEAD than at its anchor [0-9a-f]{9}, an outcome among them: tried from exit 0, stdout to exit 0, no stdout, so the lander will not re-anchor it\./,
 		);
 		expect(touched.out).not.toContain("No re-measure is owed");
 	});
 
-	it("leaves a row whose payload output moved expired, naming the hand re-measure", () => {
+	it("re-anchors a row whose payload only reworded, marking it reworded beside its replay mark and keeping its verdict (#8179)", () => {
+		startFrom(libCoreRepo);
+		anchorPayloads(TRIED_PAYLOADS);
+		editAnchors((live) => {
+			live.guards[LIB_CORE].source =
+				"#1716; replay @abc123456; reworded @def123456";
+		});
+		commit("mark the row");
+		const was = readLibCoreRow();
+		labelTakes(NEW_TRIED_OUTPUT);
+		commit("reword the lib");
+		const r = run("--reanchor-replayed");
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			`Re-anchored at ${headSha().slice(0, 9)} and marked reworded`,
+		);
+		const now = readLibCoreRow();
+		expect(now.anchoredAt).toBe(headSha());
+		expect(now.ownDigest).toBe(was.ownDigest);
+		expect(now.source).toBe(
+			`#1716; replay @abc123456; reworded @${headSha().slice(0, 9)}`,
+		);
+		expect([now.verdict, now.selfSufficient]).toEqual([
+			was.verdict,
+			was.selfSufficient,
+		]);
+		expect(run("--rebaseline", "--only", LIB_CORE, "--no-claim").status).toBe(
+			0,
+		);
+		expect(readLibCoreRow().source).toBe("#1716");
+	});
+
+	it("writes the own digest of a fresh row that lacks one (#8179)", () => {
+		startFrom(libCoreRepo);
+		anchorPayloads(TRIED_PAYLOADS);
+		const own = readLibCoreRow().ownDigest;
+		expect(own).toMatch(/^[0-9a-f]+$/);
+		editAnchors((live) => {
+			delete live.guards[LIB_CORE].ownDigest;
+		});
+		commit("drop the own digest");
+		const r = run("--reanchor-replayed");
+		expect(r.status).toBe(0);
+		expect(r.out).toContain(
+			`Own digest written for 1 fresh row(s) that lacked one: ${LIB_CORE}.`,
+		);
+		expect(readLibCoreRow().ownDigest).toBe(own);
+	});
+
+	it("leaves a row whose payload outcome moved expired, naming the hand re-measure", () => {
 		startFrom(libCoreRepo);
 		anchorPayloads(TRIED_PAYLOADS);
 		const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
-		labelTakes(NEW_TRIED_OUTPUT);
-		commit("reword the lib");
+		labelTakes(SILENT_TRIED_OUTPUT);
+		commit("silence the lib");
 		const r = run("--reanchor-replayed");
 		expect(r.status).toBe(0);
 		expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/lib\/issue-create-label/);

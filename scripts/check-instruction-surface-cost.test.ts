@@ -134,7 +134,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 
 	it("starts these children replaying a payload through a root file its program reads (#7624)", () => {
 		anchored.instantiate(dir, "payloads");
-		const r = commitAndMeasure("package.json", '{ "name": "two" }\n');
+		const r = commitAndMeasure("package.json", '{ "name": "" }\n');
 		expect(r.stderr).toMatch(/GUARD-OUTPUT-MOVED/);
 		expect(r.modules).toContain("lib/census-replay.mts");
 		expect(r.children).toEqual([
