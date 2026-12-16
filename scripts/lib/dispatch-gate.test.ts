@@ -680,7 +680,7 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 			" .claude/tmp/x.md 120 --log <output_file>`",
 		);
 		expect(v.additionalContext).toContain(
-			"on the agent's completion notification, `TaskStop` the watcher.",
+			"on the agent's completion notification, `TaskStop` the watcher first.",
 		);
 	});
 
