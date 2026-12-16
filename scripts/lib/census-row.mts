@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import type { Payload, PayloadFault, ReplayRow } from "./census-replay.mts";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
+import { scriptPath } from "./script-path.js";
 
 const require = createRequire(import.meta.url);
 // #6526
@@ -37,18 +38,33 @@ export function classifyTouchedRow(
 		: { move: "unchecked" };
 }
 
-type Stay = "gone" | "no-payloads" | "no-anchor" | "anchor-absent";
+export const isExpired = (row: { digest?: string }, now: string | null) =>
+	now !== row.digest;
+
+// #7775
+export const isReplayAsked = (
+	move: RowMove["move"],
+	now: string | null,
+	row: { digest?: string },
+) =>
+	move === "replay" ||
+	(move === "moved" && now !== null && isExpired(row, now));
+
+type StayWhy = "gone" | "no-payloads" | "no-anchor" | "anchor-absent";
 
 export type Verdict =
 	| { why: "unchanged" }
 	| { why: "output-moved"; payloads: string[] }
 	| { why: "unreplayed" }
-	| { why: Stay }
+	| { why: StayWhy }
 	| { why: "payload-fault"; fault: PayloadFault };
 
 export type Why = Verdict["why"];
 
-export const STAY_WHY: Record<Stay | "payload-fault", string> = {
+export const isUnchecked = (why: Why | undefined) =>
+	why === "no-anchor" || why === "no-payloads" || why === "anchor-absent";
+
+export const STAY_WHY: Record<StayWhy | "payload-fault", string> = {
 	gone: "its guard is gone",
 	"no-payloads": "it carries no payloads to replay",
 	"no-anchor": "it records no anchor commit to replay against",
@@ -56,12 +72,12 @@ export const STAY_WHY: Record<Stay | "payload-fault", string> = {
 	"payload-fault": "a payload of its cannot be read",
 };
 
-export interface Plan {
+interface Plan {
 	verdicts: Record<string, Verdict>;
 	present: Record<string, ReplayRow>;
 }
 
-export function askReplays(rows: Record<string, AnchoredRow>): Plan {
+function askReplays(rows: Record<string, AnchoredRow>): Plan {
 	const verdicts: Record<string, Verdict> = {};
 	const present: Record<string, ReplayRow> = {};
 	for (const [rel, row] of Object.entries(rows)) {
@@ -79,13 +95,13 @@ export function askReplays(rows: Record<string, AnchoredRow>): Plan {
 	return { verdicts, present };
 }
 
-export function firstFault({ verdicts }: Plan): PayloadFault | null {
+function firstFault(verdicts: Record<string, Verdict>): PayloadFault | null {
 	for (const verdict of Object.values(verdicts))
 		if (verdict.why === "payload-fault") return verdict.fault;
 	return null;
 }
 
-export function dropAbsent(
+function dropAbsent(
 	root: string,
 	{ verdicts, present }: Plan,
 	ceiling: GitCeiling,
@@ -97,15 +113,15 @@ export function dropAbsent(
 	return { verdicts: { ...verdicts, ...absent }, present: split.present };
 }
 
-export interface Settled {
+export interface SettledVerdicts {
 	verdicts: Record<string, Verdict>;
 	passed: InstanceType<typeof CeilingPassed> | null;
 }
 
-export function unreplayed(
+function unreplayed(
 	{ verdicts, present }: Plan,
 	passed: InstanceType<typeof CeilingPassed> | null,
-): Settled {
+): SettledVerdicts {
 	const left: Record<string, Verdict> = {};
 	for (const rel of Object.keys(present)) left[rel] = { why: "unreplayed" };
 	return { verdicts: { ...verdicts, ...left }, passed };
@@ -116,12 +132,12 @@ function settledVerdict(names: string[] | undefined, cut: boolean): Verdict {
 	return cut ? { why: "unreplayed" } : { why: "unchanged" };
 }
 
-export function settlePlan(
+function settlePlan(
 	root: string,
 	at: { sha: string; rev: string },
 	plan: Plan,
 	{ ceiling }: { ceiling: GitCeiling },
-): Settled {
+): SettledVerdicts {
 	const {
 		moved,
 		unreplayed: cut,
@@ -135,11 +151,24 @@ export function settlePlan(
 
 export function replayVerdicts(
 	root: string,
-	at: { sha: string; rev: string },
+	at: { sha: string; rev: string } | null,
 	rows: Record<string, AnchoredRow>,
-	{ ceiling }: { ceiling: GitCeiling },
-): Settled {
-	const asked = askReplays(rows);
+	{
+		ceiling,
+		passed = null,
+		refuseFault = false,
+	}: {
+		ceiling: GitCeiling;
+		passed?: InstanceType<typeof CeilingPassed> | null;
+		refuseFault?: boolean;
+	},
+): SettledVerdicts {
+	const asked = askReplays(rows); // ruling:R7996-1
+	const fault = refuseFault ? firstFault(asked.verdicts) : null;
+	if (fault) throw fault;
+	if (Object.keys(asked.present).length === 0)
+		return { verdicts: asked.verdicts, passed };
+	if (passed !== null || at === null) return unreplayed(asked, passed);
 	let plan: Plan;
 	try {
 		plan = dropAbsent(root, asked, ceiling);
@@ -148,4 +177,35 @@ export function replayVerdicts(
 		return unreplayed(asked, e);
 	}
 	return settlePlan(root, at, plan, { ceiling });
+}
+
+const CENSUS_SCRIPT = "check-instruction-surface.js";
+
+export const rebaselineCommand = (rels: string[]) =>
+	`node ${scriptPath(CENSUS_SCRIPT)} --rebaseline --only ${rels.join(",")}`;
+
+type Owed = "re-anchor" | "payloads" | "verdict";
+
+export function remedyOf(
+	owed: Owed,
+	rels: string[],
+	{
+		anchors,
+		source,
+		pointer = false,
+	}: { anchors: string; source?: string; pointer?: boolean },
+): string {
+	const one = rels.length === 1;
+	const subject = one ? (rels[0] ?? "") : "each row";
+	const row = one ? "that row alone" : "those rows";
+	const cmd = rebaselineCommand(rels);
+	const via = (what: string) =>
+		pointer
+			? ` (node ${scriptPath(CENSUS_SCRIPT)} --touched-by <its commit> ${what})`
+			: "";
+	if (owed === "payloads")
+		return `Give ${subject} payloads in ${anchors} from ${source ?? "the census"} Part 2, so a replay${via("then runs them")} checks its output, and commit ${anchors}.`;
+	if (owed === "verdict")
+		return `Check that ${one ? `${subject}'s` : "each row's"} new output is the one meant${via("prints it")}, then rewrite ${one ? "its" : "each"} verdict in ${anchors} from it, re-anchor ${row} with  ${cmd}  so the anchor commit moves to the output measured, and commit ${anchors}.`;
+	return `Re-measure ${subject}${via("says how")}, then re-anchor ${row} with  ${cmd}  and commit ${anchors}.`;
 }

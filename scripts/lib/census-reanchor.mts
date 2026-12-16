@@ -1,7 +1,7 @@
 import type { Snapshot } from "./census-digest.js";
 import { digestAt, prefetchReach, readSnapshot } from "./census-digest.js";
 import type { Verdict, Why } from "./census-row.mts";
-import { replayVerdicts } from "./census-row.mts";
+import { isExpired, replayVerdicts } from "./census-row.mts";
 import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 
@@ -34,7 +34,7 @@ function readExpired<R extends Row>(tip: Snapshot, guards: Record<string, R>) {
 	const now: Record<string, string | null> = {};
 	for (const [rel, row] of Object.entries(guards)) {
 		const at = digestAt(tip, rel);
-		if (at !== row.digest) now[rel] = at;
+		if (isExpired(row, at)) now[rel] = at;
 	}
 	return now;
 }
