@@ -45,7 +45,9 @@ const STALL_CLASS_CALL =
 	"; C1 wrong measure or C7 data not accruing, the session decides";
 const ROUTE_REMEDY =
 	"Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.";
-const PROJECTED_REMEDY = `Re-measure the gate if it counts the wrong thing. Where its length is a wait the founder set, cite that round in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\`; where the issue only watches for its condition, close it labelled \`${WATCH_CLOSED_LABEL}\`.`;
+const WATCH_REMEDY = `Where the issue only watches for its condition, close it labelled \`${WATCH_CLOSED_LABEL}\`.`;
+const UNMOVED_REMEDY = `${ROUTE_REMEDY} ${WATCH_REMEDY}`;
+const PROJECTED_REMEDY = `Re-measure the gate if it counts the wrong thing. Where its length is a wait the founder set, cite that round in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\`. ${WATCH_REMEDY}`;
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
@@ -599,7 +601,7 @@ function countStall(p, shown) {
 			sig: "count gate unmoved",
 			state: `unmoved ${d} d`,
 			why: `count gate reads \`${shown}\` and has not moved for ${d} d`,
-			remedy: ROUTE_REMEDY,
+			remedy: UNMOVED_REMEDY,
 		};
 	}
 	if (p.spanDays < MIN_REFUSE_DAYS) return null;

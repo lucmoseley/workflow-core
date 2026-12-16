@@ -831,7 +831,7 @@ describe("planStaleRun: the catalogue", () => {
 		buildGateRow(0, 5, 0),
 	];
 
-	it("C1: a count reading unmoved over its window plans one stall line and a data-route filing naming a route build", () => {
+	it("C1: a count reading unmoved over its window plans one stall line and a data-route filing naming a route build or a watch close", () => {
 		const p = buildCountGatePlan("3 of 50", [
 			buildGateRow(9, 3, 9),
 			buildGateRow(0, 3, 9),
@@ -849,6 +849,7 @@ describe("planStaleRun: the catalogue", () => {
 		]);
 		expect(p.filings[0].body).toContain("has not moved for 9 d");
 		expect(p.filings[0].body).toContain("Build the route");
+		expect(p.filings[0].body).toContain("watch:closed");
 	});
 
 	it.each([
