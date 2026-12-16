@@ -98996,7 +98996,16 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/rule-fallback-template.test.ts",
+			"scripts/session-checkout-land-merge.test.ts",
+			"scripts/session-checkout-land-push.test.ts",
+			"scripts/session-checkout-land-range.test.ts",
+			"scripts/session-checkout-land-refusals.test.ts",
+			"scripts/session-checkout-land-review.test.ts",
+			"scripts/session-checkout-land-store.test.ts",
+			"scripts/session-checkout-land.test.ts",
+			"scripts/session-checkout-store.test.ts",
+			"scripts/session-checkout.test.ts"
 		],
 		"scripts/move-stray-doc-map-entries.js": [
 			"scripts/checker-registrations.test.ts",
@@ -102507,15 +102516,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/session-checkout-land-merge.test.ts",
-			"scripts/session-checkout-land-push.test.ts",
-			"scripts/session-checkout-land-range.test.ts",
-			"scripts/session-checkout-land-refusals.test.ts",
-			"scripts/session-checkout-land-review.test.ts",
-			"scripts/session-checkout-land-store.test.ts",
-			"scripts/session-checkout-land.test.ts",
 			"scripts/session-checkout-reap.test.ts",
-			"scripts/session-checkout-store.test.ts",
 			"scripts/session-checkout.test.ts",
 			"scripts/start-session.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
