@@ -669,7 +669,8 @@ const GATES = [
 		lander: "batch",
 		args: ["--check"],
 		arm: {
-			pattern: /^docs\/agents\/rules\//,
+			pattern:
+				/^(docs\/agents\/rules\/|scripts\/generate-rule-fragments\.js$|scripts\/lib\/ruling-anchor-token\.mts$)/,
 			computed: "rule-fragment-sources",
 		},
 		policy: "gate",
