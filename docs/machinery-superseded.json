@@ -2940,6 +2940,10 @@
 				"scanned": true
 			},
 			{
+				"needle": "320_000",
+				"scanned": true
+			},
+			{
 				"needle": "~287,000",
 				"scanned": true
 			},
@@ -2955,6 +2959,10 @@
 					{
 						"anchor": "keeps #1178's 320000",
 						"needle": "320000"
+					},
+					{
+						"anchor": "{ held: 320_000, expected: 320_000",
+						"needle": "320_000"
 					}
 				]
 			}
