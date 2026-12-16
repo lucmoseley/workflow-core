@@ -116,7 +116,7 @@ export const SPEC: CheckSpec = {
 				okLine: `${
 					verdict.checked > 0
 						? `${verdict.checked} changed anchored line(s) or value(s), each superseded, departed from or overridden.`
-						: "every anchored line staged keeps an unchanged twin."
+						: "every anchored line staged keeps a twin carrying its ids."
 				}${unlogged ? ` ${unlogged}` : ""}`,
 			};
 		if (unlogged) ctx.say(unlogged);
