@@ -58,8 +58,6 @@ function decide(given, ctx) {
 }
 
 /**
- * The name to write instead, or null where the name already carries this
- * writer's ending: the session's, or inside a subagent its own stem (#8236).
  * @param {string} target
  * @param {ScratchContext} ctx
  * @returns {string | null}

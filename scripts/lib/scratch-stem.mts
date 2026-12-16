@@ -13,7 +13,6 @@ export function scratchStem(
 	return `${reviewSuffix(session).slice(1)}-${tag}`;
 }
 
-// #8236: one agent_id always gets one stem, so its hooks can recompute it
 export const agentStem = (session: string, agentId: string): string | null =>
 	agentId
 		? scratchStem(
