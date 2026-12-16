@@ -119,7 +119,7 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		]);
 	});
 
-	it("passes a second anchor added to an anchored line, and refuses only the id a line drops", () => {
+	it("passes a second anchor added to an anchored line, and refuses only the id a line drops (#8250)", () => {
 		seedDose([buildEntry("R1"), buildEntry("R2")]);
 		const both = `const DOSE = 20; // ${anchor("R1")} ${anchor("R2")}\n`;
 		write("a.js", `const A = 1;\n${both}const B = 2;\n`);
@@ -130,6 +130,17 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(logged()).toEqual([
 			{ check: "anchor", ids: ["R1"], outcome: "refused" },
 		]);
+	});
+
+	it("passes a reorder of lines differing only in their anchors (#8250)", () => {
+		const one = `echo x # ${anchor("R1")}\n`;
+		const two = `echo x # ${anchor("R1")} ${anchor("R2")}\n`;
+		seed([buildEntry("R1"), buildEntry("R2")], {
+			"a.sh": `A\n${one}B\n${two}C\n`,
+		});
+		write("a.sh", `C\n${two}B\n${one}A\n`);
+		expect(commit("Reorder").status).toBe(0);
+		expect(logged()).toEqual([]);
 	});
 
 	it("refuses a dropped anchor and a deleted file", () => {
