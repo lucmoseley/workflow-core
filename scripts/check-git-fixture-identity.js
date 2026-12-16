@@ -18,7 +18,7 @@ const REPO_VAR = "[A-Za-z_$][\\w.]*";
 const INLINE_CONFIGS = `(?:${QUOTE}-c${QUOTE}\\s*,\\s*${QUOTE}[^"'\`]*${QUOTE}\\s*,\\s*)*`;
 const VERBS = "init|commit|clone";
 const WRAPPER_CALL = new RegExp(
-	`\\bgit\\w*\\(\\s*(?:(${REPO_VAR})\\s*,\\s*)?\\[?\\s*` +
+	`\\bgit\\w*\\(\\s*(?:(${REPO_VAR})\\s*,\\s*)?(?:\\[\\s*)?` +
 		INLINE_CONFIGS +
 		`(${QUOTE})(${VERBS})\\2(?=\\s*[,)\\]])([^)\\]]*)`,
 	"g",
@@ -124,7 +124,7 @@ function hasIdentityTokens(/** @type {string} */ code) {
 
 const STRING_LITERAL = /(["'`])(?:\\.|(?!\1)[^\\])*\1/g;
 const FOLLOWED_NAME =
-	/([A-Za-z_$][\w$]*)\s*\(|\benv:\s*([A-Za-z_$][\w$]*)|\.\.\.([A-Za-z_$][\w$]*)/g;
+	/(?<![\w$])([A-Za-z_$][\w$]*)\s*\(|\benv:\s*([A-Za-z_$][\w$]*)|\.\.\.([A-Za-z_$][\w$]*)/g;
 const DEFINITION = /\b(const|let|var|function)\s+([A-Za-z_$][\w$]*)/g;
 
 function definitionBody(
