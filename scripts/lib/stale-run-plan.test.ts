@@ -397,11 +397,17 @@ describe("planStaleRun: the catalogue", () => {
 			},
 		);
 
-	it("#6899: an unmet reading unchanged past a week lists nothing and files nothing, unlike the verdict-less case below", () => {
-		const p = buildUnchangedPlan("unmet: no drag surface on main", [1, 2]);
-		expect(p.lines).toEqual([]);
-		expect(p.filings).toEqual([]);
-	});
+	it.each([
+		"unmet: no drag surface on main",
+		"unmet: no step-1 session yet",
+	])(
+		"#6899, #8201: an unmet reading unchanged past a week lists nothing and files nothing, unlike the verdict-less case below: %s",
+		(reading) => {
+			const p = buildUnchangedPlan(reading, [1, 2]);
+			expect(p.lines).toEqual([]);
+			expect(p.filings).toEqual([]);
+		},
+	);
 
 	it("an unmet reading leaves its issue's other faults listed", () => {
 		const p = buildUnchangedPlan(
@@ -873,17 +879,6 @@ describe("planStaleRun: the catalogue", () => {
 			expect(p.filings).toEqual([]);
 		},
 	);
-
-	it("#8201: a count waiting on its start event, unchanged 10 d as `unmet: <event> not yet`, plans no line and files nothing", () => {
-		const reading = "unmet: no step-1 session yet";
-		const p = buildCountGatePlan(reading, [], buildGate("x reaches 14"), {
-			previous: buildPrevRow({
-				gates: { "o/r#1": { reading, since: daysAgo(10) } },
-			}),
-		});
-		expect(p.lines).toEqual([]);
-		expect(p.filings).toEqual([]);
-	});
 
 	it("a count two events short unmoved 10 d plans one line and one data-route filing", () => {
 		const p = buildCountGatePlan("0 of 5 proper", [
