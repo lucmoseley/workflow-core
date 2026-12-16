@@ -66,4 +66,11 @@ describe("a name ending in a stem", () => {
 	])("does not count %s", (name) => {
 		expect(hasStemEnding(name, SID)).toBe(false);
 	});
+
+	it("counts, for an agent, only its own stem (#8236)", () => {
+		const own = `notes-${agentStem(SID, "a1")}`;
+		expect(hasStemEnding(own, SID, "a1")).toBe(true);
+		expect(hasStemEnding(own, SID, "a2")).toBe(false);
+		expect(hasStemEnding("notes-66a5e2ef", SID, "a1")).toBe(false);
+	});
 });

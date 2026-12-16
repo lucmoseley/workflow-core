@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// #7366, #8236
 import path from "node:path";
 import { SHELL_LESS_TYPES } from "./lib/dispatch-artefact.js";
 import { prefixedFailOpenLogger } from "./lib/fail-open-logger.js";
@@ -25,7 +26,7 @@ function isIsolated(payload: Record<string, unknown>): boolean {
 	);
 }
 
-function stemBlock(payload: Record<string, unknown>): string | null {
+function buildStemBlock(payload: Record<string, unknown>): string | null {
 	const { session_id: session, agent_id: agentId, agent_type: type } = payload;
 	if (typeof session !== "string" || typeof agentId !== "string") return null;
 	if (SHELL_LESS_TYPES.has(String(type ?? ""))) return null;
@@ -46,7 +47,7 @@ function main(raw: string): void {
 		return;
 	}
 	const blocks = [
-		stemBlock(payload),
+		buildStemBlock(payload),
 		isIsolated(payload) ? ISOLATION_SHAPE : null,
 	].filter((b) => b !== null);
 	if (blocks.length === 0) return;

@@ -25,7 +25,12 @@ export const agentStem = (session: string, agentId: string): string | null =>
 			)
 		: null;
 
-export function hasStemEnding(name: string, session: string): boolean {
+export function hasStemEnding(
+	name: string,
+	session: string,
+	agent?: string | null,
+): boolean {
+	if (agent) return name.endsWith(`-${agentStem(session, agent)}`);
 	const suffix = reviewSuffix(session);
 	if (name.endsWith(suffix)) return true;
 	const at = name.lastIndexOf(suffix);

@@ -47,7 +47,7 @@ function decide(given, ctx) {
 		return null;
 	}
 	if (!ctx.exists(target)) return null;
-	const instead = renamed(target, ctx);
+	const instead = buildInstead(target, ctx);
 	return (
 		instead && {
 			deny: ctx.corePaths(
@@ -62,13 +62,12 @@ function decide(given, ctx) {
  * @param {ScratchContext} ctx
  * @returns {string | null}
  */
-function renamed(target, ctx) {
+function buildInstead(target, ctx) {
 	const name = path.basename(target);
 	const dot = name.lastIndexOf(".");
 	const base = dot > 0 ? name.slice(0, dot) : name;
 	const stem = ctx.agent ? agentStem(ctx.session, ctx.agent) : null;
-	if (stem ? base.endsWith(`-${stem}`) : hasStemEnding(base, ctx.session))
-		return null;
+	if (hasStemEnding(base, ctx.session, ctx.agent)) return null;
 	const ext = base === name ? "" : name.slice(dot);
 	return stem
 		? `\`${path.dirname(target)}/${base}-${stem}${ext}\` instead — your scratch stem, which keeps your names apart from your sibling agents'`
