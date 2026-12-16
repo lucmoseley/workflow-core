@@ -201,7 +201,7 @@ alias.
 
 ## 6a. Outcome review — on demand
 
-Runs only where the run's issue or the founder asks for an outcome reading; <!-- ruling:R8243-1 -->
+Runs only in weekly mode, where the run's issue or the founder asks for an outcome reading; <!-- ruling:R8257-1 -->
 otherwise skip to §6b. Judges each fault-stopping fix due a reading (#4796). Budget 30k tokens; record what the step spent. Closes
 per hour (#3212) is read only as a trend over 25 or more days and never
 decides a verdict.
