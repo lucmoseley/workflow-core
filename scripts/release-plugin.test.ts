@@ -429,7 +429,7 @@ describe("release-plugin", () => {
 		expect(git("tag", "--list", "v2.0.0")).toBe("v2.0.0");
 	});
 
-	it("runs a note's Verify with WFC_PLUGIN_ROOT naming the core being released, as the upgrade walk does (#8200)", () => {
+	it("runs a note's Verify with WFC_PLUGIN_ROOT naming the core being released, as the upgrade walk does; the failing-Verify case above is its negative (#8200)", () => {
 		priorRelease("v1.0.0");
 		manifests("2.0.0", "v2.0.0");
 		write(
@@ -442,6 +442,7 @@ describe("release-plugin", () => {
 		git("commit", "-qm", "bump with a note whose Verify reads the plugin root");
 		const r = run({ WFC_PLUGIN_ROOT: "/no/such/plugin-root" });
 		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
 		expect(git("tag", "--list", "v2.0.0")).toBe("v2.0.0");
 	});
 

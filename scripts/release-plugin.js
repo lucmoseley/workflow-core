@@ -270,7 +270,7 @@ function walkAdopter(dryRunAdopter, tmp, outDir, verifyEnv) {
 	});
 	git(adopterCopy, ["init", "-q"]);
 	// #6300
-	const { WFC_SCRIPT_ROOT: _, ...env } = verifyEnv;
+	const { WFC_SCRIPT_ROOT: _, WFC_PLUGIN_ROOT: __, ...env } = verifyEnv;
 	const walk = spawnRaw(
 		process.execPath,
 		[
