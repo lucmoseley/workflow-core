@@ -309,7 +309,6 @@ function freshFor(
 	return shown.filter((w) => !before.has(w.hwnd) && !owned.has(w.hwnd));
 }
 
-// A cold launch makes a window, so one its own hook missed is still its own.
 function claimPending(marker: WindowsMarker, shown: ChromeWindow[]) {
 	for (const launch of marker.launches) {
 		if (!launch.pending) continue;
