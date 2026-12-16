@@ -13,7 +13,7 @@ impeccable loads only at session start: a running session cannot turn it on, and
 
 Label the ticket `design-pass`, then dispatch it as any other (`scripts/dispatch-sessions.js <model> "/implement <n>"`, or let the refill loop take it). The dispatcher reads the label and starts that session with impeccable on (#8183).
 
-**That one session runs every critique pass, re-check and final itself**, dispatching the critics as its own subagents. It never starts a child `claude --bg` for a pass and waits on it: the wait holds two slots for one pass.
+**That one session runs every critique pass, re-check and final itself**, dispatching the critics as its own subagents. It never starts a child `claude --bg` for a pass and waits on it.
 
 ## One session by hand
 
