@@ -87,7 +87,7 @@
 	"scripts/measure-turn-band.js": "4702378db3f80409:52bd08d2492b3874",
 	"scripts/name-issue-session.sh": "1d69a71ed88fd77d:66a34d1b7d02c8d5",
 	"scripts/park-on-round.js": "d921fe6b4f5b1979:d572161d0c80b640",
-	"scripts/practice-guard.sh": "efaba270a7c778d4:d2d1ba35f4f0a2c4",
+	"scripts/practice-guard.sh": "1a3ba37dc20d15db:4943616f1af68236",
 	"scripts/queue-run.js": "2239be2c4697cf2d:a470774e94ae954d",
 	"scripts/reap-finished-sessions.js": "84c7a86de6b2d9eb:a39e7482b4341786",
 	"scripts/reap-orphan-hooks.js": "c7fe83e535513e96:4a0f722393d8e443",

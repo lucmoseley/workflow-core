@@ -7,9 +7,9 @@ Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all op
 *This section stays in this file (mantahostels#716).*
 
 <!-- rule:gh-cli-limits:begin -->
-**Run `gh` in the foreground, and re-run an empty result once before believing it.** The zero-comment `--comments` read is one known cause, with `--json` as the substitute; the rest follow. The Bash tool's own timeout bounds a hang. **A hang seen again reopens #498.**
+**Run `gh` in the foreground, and re-run an empty result once before believing it.** A hang seen again reopens #498.
 
-**The token is a fine-grained PAT with no `checks:read`, and that is not grantable** — `Checks` is a GitHub App permission, not offered to fine-grained PATs. So `gh pr checks <n>`, any `--json statusCheckRollup`, and `…/commits/<sha>/check-runs` all 403 permanently. **`gh run list --branch <branch>` is the working route** and `gh run view <id> --json jobs` with it — a 403 there has been a transient outage before now (mantahostels#641), so retry before concluding a scope was lost. `gh pr view <n> --json mergeStateStatus` also substitutes: `CLEAN` means mergeable and passing, `UNSTABLE` mergeable with failing checks. The token cannot read the billing counter but CAN PATCH repo settings (#2544; test: a no-op PATCH on the repo's current name). A classifier refusal of one goes to the founder, never another route. **It CAN re-run a workflow run** (mantahostels#3152) — `gh run rerun <id> --failed` exits 0 printing nothing, and the run reads `queued` with the failed job carrying a fresh `startedAt`. So a flake red on `main` is yours to clear, not the founder's. It spends none of the 3-a-day sweep budget, which counts `gh workflow run` fires alone. **Untested:** `gh run rerun` without `--failed`. **Another fault: `gh issue view <n> --comments` (gh 2.95.0) returns zero bytes at exit 0 on a zero-comment issue** (mantahostels#2134) — `gh issue view <n>` with no `--comments`, and `--comments` on an issue that has comments, both work. And `gh run list --commit <sha>` returns an **empty list even when completed runs for that sha exist** — never a wait-loop exit test.
+The token has no `checks:read`, and none is grantable: `gh pr checks <n>`, `--json statusCheckRollup` and `…/commits/<sha>/check-runs` 403 permanently. **`gh run list --branch <branch>` is the working route**, with `gh run view <id> --json jobs`; retry a 403 there (mantahostels#641). `gh pr view <n> --json mergeStateStatus` reads `CLEAN` passing, `UNSTABLE` failing checks. The token can PATCH repo settings (#2544), not read billing; a classifier refusal of one goes to the founder. `gh run rerun <id> --failed` works (mantahostels#3152): clear a flake red on `main` yourself; it spends no sweep budget. `gh issue view <n> --comments` prints nothing on a zero-comment issue (mantahostels#2134): drop `--comments`. `gh run list --commit <sha>` can list nothing for a sha with runs: never a wait-loop exit test.
 <!-- rule:gh-cli-limits:end -->
 
 **`docs/agents/guard-registry.md` §Conventions' push rule prescribes `gh run list --branch main --json …,headSha` and filtering `headSha` yourself; two traps make that spelling non-optional:** the empty `--commit` list above, and a run's own `status`, which can read `in_progress` with an empty `conclusion` for ~20 minutes after every one of its jobs finished. **Never write a wait-loop whose exit test is the run-level `status`;** poll `gh run view <id> --json jobs --jq '.jobs[] | "\(.name): \(.status) \(.conclusion)"'` and exit when every job is `completed`. `jobs` exists only on `gh run view` — `gh run list --json jobs` exits 1 with `Unknown JSON field`.
@@ -78,7 +78,7 @@ Fourteen days governs dated gates alone — a judgement, not a measurement. A da
 **One gate line per issue.** An issue carrying both gates nothing and is reported. Migrating a dated ticket to a condition deletes the date line rather than adding beside it.
 
 <!-- rule:blocked-ticket-gate:begin -->
-**A ticket you find not ready gets its gate written before you end** (#2309): a native blocked-by edge to the issue whose work it waits on (`node scripts/link-blocker.js <n> <blocker>`), filed unassigned first if missing; else a `**Gated on:**` line with its `**Gate basis:**`, the table's middle row. A comment opening `**Blocked` or `**Refused attempt`, or `waiting:external`, gates nothing, so the next launch takes it again.
+**A ticket you find not ready gets its gate written before you end** (#2309): a blocked-by edge (`node scripts/link-blocker.js <n> <blocker>`, filing the blocker unassigned if missing), else a `**Gated on:**` line with its `**Gate basis:**`. A `**Blocked` or `**Refused attempt` comment, or `waiting:external`, gates nothing.
 <!-- rule:blocked-ticket-gate:end -->
 
 `scripts/check-issue-labels.js` reports an open issue whose latest comment opens `**Blocked` or `**Refused attempt` and that has no open blocker and no gate line as PROSE-BLOCKED (#2309, ruled at #2212; #3111).
@@ -88,7 +88,7 @@ Fourteen days governs dated gates alone — a judgement, not a measurement. A da
 ### Every close says what is still outstanding
 
 <!-- rule:close-outstanding-line:begin -->
-**Every close says what is still outstanding**, on an `**Outstanding:**` line in <!-- rule:close-outstanding-where:begin -->the close's own `--comment` or else the issue's newest comment<!-- rule:close-outstanding-where:end -->: the bare word `none`, or `#N (what is left)` items each citing an OPEN issue other than this one, or logged `<fingerprint>`. The `guard-issue-close` core and `resolve-ticket.js` (mantahostels#185, #984) refuse anything else. `--reason "not planned"` is exempt. A close through the GitHub UI or `gh api --method PATCH` is not seen, and a `--comment` holding a `$` or backtick expansion is not judged: the guard allows that close and records it unchecked (#990).
+**Every close says what is still outstanding**, on an `**Outstanding:**` line in <!-- rule:close-outstanding-where:begin -->the close's own `--comment` or else the issue's newest comment<!-- rule:close-outstanding-where:end -->: `none`, `#N (what is left)` items each citing another OPEN issue, or logged `<fingerprint>`s. The `guard-issue-close` core and `resolve-ticket.js` refuse anything else (#984); `--reason "not planned"` is exempt.
 
 <!-- rule:close-outstanding-line:end -->
 
@@ -128,13 +128,7 @@ The undo step is the content: a bare label passes the check and still fails the 
 
 ### Closing an issue with acceptance criteria — tick them first
 <!-- rule:ticket-criteria-unticked:begin -->
-**An issue with acceptance criteria, whatever its labels, closes with them
-worked, never batch-ticked to clear a report.** Re-read the body first (`node scripts/issue-body.js show
-<n>`), and tick only what this session verified, one call each: `tick <n>
---match "<distinctive words from that criterion>"`. Anything unverified or
-deliberately dropped stays **unticked**, annotated `annotate <n> --match "<the
-criterion>" --text "**waived:** <why>"`. A why saying a session cannot observe
-something names the methods tried and what each showed (#4114).
+**An issue with acceptance criteria closes with them worked, never batch-ticked.** Re-read the body (`node scripts/issue-body.js show <n>`); tick only what this session verified, one call each: `tick <n> --match "<words from that criterion>"`. The rest stays unticked: `annotate <n> --match "<the criterion>" --text "**waived:** <why>"`, a cannot-observe why naming the methods tried and what each showed (#4114).
 <!-- rule:ticket-criteria-unticked:end -->
 
 
@@ -236,7 +230,7 @@ Both surfaces, at different densities:
 It fetches, applies the change, writes, then **re-fetches to confirm the change is actually there** — and where a parallel session overwrote you in the window, it re-applies your change onto *their* body instead of re-uploading your stale one.
 
 <!-- rule:issue-body-success-signal:begin -->
-**Read the exit code: 0 done or already done, 2 a refusal that wrote nothing** (usage, a non-idempotent transform, `append-section`'s missing heading), **1 anything else** — a `gh` failure, a give-up, a missing Decisions section, or a landed write since undone, its message naming the rescue file. **Run one subcommand per Bash call** — chaining several with `;` loses all but the first, silently. `append-section` takes several lines in one write (`--file <f>`, #1019) but refuses a `## <heading>` section that does not **already exist**. For a multi-paragraph addition or a new section, use `append <n> --file <f>` with the `## Heading` as the file's first line.
+**Read the exit code: 0 done or already done, 2 a refusal that wrote nothing, 1 anything else**, its message naming any rescue file. **Run one subcommand per Bash call**: chaining with `;` loses all but the first. `append-section <n> --file <f>` (#1019) refuses a heading that does not already exist; for a new section use `append <n> --file <f>` with the `## Heading` as the file's first line.
 <!-- rule:issue-body-success-signal:end -->
 
 **Only idempotent changes are safe:** each `issue-body.js` subcommand is a no-op when its change is already present, so re-applying it onto a rival's body adds your entry without duplicating it. A transform that fails that test is rejected before anything is written. The one exception is `replace <n> --file <f>`, a whole-body rewrite: it cannot be re-applied, so it refuses on divergence rather than retrying and leaves the other session's version for you to reconcile by hand. It also refuses outright on an empty or whitespace-only `--file`, with no escape (mantahostels#1579).
@@ -268,7 +262,7 @@ Overrides `.agents/skills/to-tickets/SKILL.md`'s "numbers/titles" (vendored, has
 `scripts/check-issue-citations.js` reports both faults — daily from the session-start launcher (`scripts/repo-checks.js`), on demand with `npm run check:citations`. Reports only.
 
 <!-- rule:citation-inferred-number:begin -->
-**Never cite a number you inferred — read it back from the create call's own output.** Parallel sessions consume numbers constantly, so `gh issue create` does not hand back the next one after the last you saw — the number you guessed is typically live, and another session's. This bites twice. Once on the follow-up `sub_issues` or label call, which must use the captured number. And once on **prose written before the create**, such as a resolution comment's `**Outstanding:**` line. **Create the tickets first, read their numbers, then write any prose that cites them.** A sub-issue link made under the wrong parent is undone with `gh api --method DELETE repos/<o>/<r>/issues/<parent>/sub_issue -F sub_issue_id=<child-db-id>`.
+**Never cite a number you inferred — read it back from the create call's own output**: parallel sessions take numbers constantly. That holds for the follow-up `sub_issues` or label call and for prose such as an `**Outstanding:**` line: create the tickets first, then write what cites them. Undo a sub-issue link under the wrong parent with `gh api --method DELETE repos/<o>/<r>/issues/<parent>/sub_issue -F sub_issue_id=<child-db-id>`.
 <!-- rule:citation-inferred-number:end -->
 
 ## Citing a commit in an issue
@@ -325,13 +319,13 @@ Its close gives each condition in that quote its evidence, in a `**Conditions:**
 ## Placing a new issue — decide the parent at creation
 
 <!-- rule:issue-parent-unplaced:begin -->
-An issue with no parent sits outside every map, so `/wayfinder`'s frontier query never offers it and the work it describes is never scheduled. Every issue created mid-session is placed before anything else: **file it with `node scripts/file-issue.js`** (#533), which creates, labels and links in one call. Working issue A, a new issue B is one of three things:
+An issue with no parent sits outside every map, so the work it describes is never scheduled. Every issue created mid-session is placed before anything else: **file it with `node scripts/file-issue.js`** (#533), which creates, labels and links in one call. Working issue A, a new issue B is one of three things:
 
-- **Caused by A** — split out of it, or surfaced while implementing it → sub-issue of A, unless A is worked on itself (`takes:implement`, `takes:human`, a map's question): then A's own parent, blocking A where it waits (#5915). **Enforced**: `file-issue.js`, `link-sub-issue.sh`.
-- **Peer work A's own parent owns**, not caused by A → give it that same parent.
-- **A roadmap card** (`<card-id> — …` title, where the `roadmap` module is on), **or cross-cutting work with no single originator** → standalone; `--standalone` writes that in the body.
+- **Caused by A** → sub-issue of A; where A is worked on itself (`takes:implement`, `takes:human`, a map's question), A's own parent, blocking A where it waits (#5915).
+- **Peer work A's own parent owns** → that same parent.
+- **A roadmap card, or cross-cutting work** → `--standalone`.
 
-**A sub-issue holds its parent open**, so caused-by work ruled not to hold its originator is a peer or standalone, never a child — one the parent's own blockers wait on is a loop none of them can close (#495; `node scripts/check-issue-cycles.js` reports one).
+**A sub-issue holds its parent open**: caused-by work that must not hold A is a peer or standalone (#495; `node scripts/check-issue-cycles.js`).
 <!-- rule:issue-parent-unplaced:end -->
 
 **Every filing declares its origin and whether it claims to stop a fault** (#4796). `--origin <class>` names the flow filing it, from `scripts/lib/issue-origin.js`'s list, and stamps `origin:<class>`. Then exactly one of `--fault-signature <file>` or `--no-fault`. A ticket claiming to stop a recurring fault gives a signature the weekly outcome review counts before and after its fix: a guard needle key, a transcript regex with its `main`, `subagent` or `both` scope and, for a fault whose only trace is a tool call, `"reads": "call"` with the `"tool"` it names, or `null` with a `why` (the shape: `scripts/lib/fault-signature.js`). Its `case` names the session and line where the fault surfaces: the output record (tool_result, hook attachment, Stop hook feedback, system record), or the `tool_use` record for a `call` regex. A signature that misses it is refused. The accepted line lands in `docs/data/outcome-signatures.jsonl`: commit it with your work. The create also stamps `fault-signature` and records the line in a `## Fault signature` body section, so a line lost with its worktree is recovered (#4861). A cut, refactor, rename or new capability is `--no-fault`. **Enforced** by `file-issue.js`; a hand `gh issue create` declares neither.
@@ -358,22 +352,11 @@ An issue with no parent sits outside every map, so `/wayfinder`'s frontier query
 ## Claiming — the issue you are working now, and only that one
 
 <!-- rule:issue-created-assigned:begin -->
-**An issue you file for later is created unassigned.** `--assignee @me` on a
-create belongs only where the session works what it creates — `/to-spec`'s
-spec, not a `/to-tickets` batch or a spun-off ticket it is not working.
-Claiming unstarted work hides it from `/wayfinder`'s frontier (mantahostels#270,
-mantahostels#702). Posting a question round on an issue is working it: claim it then (#1066).
+**An issue you file for later is created unassigned**: `--assignee @me` only where this session works what it creates (`/to-spec`'s spec, not a `/to-tickets` batch), as a claim hides it from `/wayfinder` (mantahostels#702). Posting a question round on an issue is working it: claim it then (#1066).
 <!-- rule:issue-created-assigned:end -->
 
 <!-- rule:issue-claim-scope:begin -->
-**Claim the issue you are working right now, and only that one, with `node
-scripts/claim-issue.js <n>`** as your first write on it. It refuses a live
-holder, records the arbiter claim and assigns you (#530). Never unassign on close.
-
-**A hand spelling owes that record itself.** The dispatch's `record-issue-claims` core makes
-it off a `gh issue edit <n> --add-assignee @me` through the Bash tool, `bash -c` included; the
-web UI, any other script, `gh api`, `--repo`, a shell-variable number or a login
-in place of `@me` needs `node scripts/session-arbiter.js claim-issue <n>`.
+**Claim the issue you are working right now, and only that one, with `node scripts/claim-issue.js <n>`** as your first write on it (#530). Never unassign on close. A hand claim other than a literal `gh issue edit <n> --add-assignee @me` on the Bash tool, with no `--repo`, also owes `node scripts/session-arbiter.js claim-issue <n>`.
 <!-- rule:issue-claim-scope:end -->
 
 **A create-time assignment goes through `file-issue.js --assign-self`**, which takes `claim-issue.js`'s path — `/to-spec`, on the spec it publishes. A `wayfinder:map` filed under a session id takes that path without the flag (#2314). A raw `gh issue create --assignee @me` is a seventh manual route, owing `node scripts/session-arbiter.js claim-issue <n>` by hand. The assignee is, after close, the only record of who did the work.
@@ -425,23 +408,11 @@ Used by `/wayfinder`. **Where the `roadmap` module is on, the map is the roadmap
 ### Two dependency graphs — do not conflate them
 
 <!-- rule:dependency-edge-false-success:begin -->
-**On the two native endpoints below a false success is the ordinary failure.**
+**On these native endpoints a false success is the ordinary failure.**
 
-- `POST …/dependencies/blocked_by` takes the blocker's numeric **database id**,
-  never the `#number` or `node_id`, and its response echoes the child's number
-  and title — which is not confirmation that the edge landed.
-  `node scripts/link-blocker.js <blocked> <blocker>` resolves the id and reads
-  the edge back; make every blocker link through it.
-- **Reading the canonical list back in the same chained command returns an empty
-  array.** Verify in a separate call a few seconds later, and never gate on
-  `issue_dependencies_summary.blocked_by`, which is stale in practice.
-- **Sub-issues cap twice, each refusal a 422, and the remedies differ.** At 7
-  layers, give the new issue the **same parent**. At 100 children, closed ones
-  counted, a peer does not help: re-root the closed history under an archival
-  container (mantahostels#1442) with `node scripts/archive-closed-children.js <map>` (#92),
-  linked under the map last. `scripts/link-sub-issue.sh <parent> <child>` makes the
-  ordinary link and reads a 422 naming an existing parent as success, so a
-  re-rooting takes `scripts/link-sub-issue.sh <parent> <child> --replace-parent`.
+- Link every blocker with `node scripts/link-blocker.js <blocked> <blocker>`: `POST …/dependencies/blocked_by` takes a database id, and its response confirms nothing.
+- Read the list back in a separate call, never the same chained command; never gate on `issue_dependencies_summary.blocked_by`.
+- Sub-issues 422 at two caps. At 7 layers, give the new issue the **same parent**. At 100 children, closed ones counted, a peer does not help: run `node scripts/archive-closed-children.js <map>` (#92). Re-root with `scripts/link-sub-issue.sh <parent> <child> --replace-parent`; without the flag a 422 naming an existing parent reads as success.
 <!-- rule:dependency-edge-false-success:end -->
 
 - **`needs:` in the roadmap**, where the `roadmap` module is on, is **card → card**. It says which other cards must land before this one starts.

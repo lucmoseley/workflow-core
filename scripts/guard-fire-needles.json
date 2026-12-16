@@ -545,7 +545,7 @@
 					"id": "triage-role-labels",
 					"core": "guard-tracker-rules",
 					"kind": "inject",
-					"text": "The vendored skills speak in terms of five canonical triage"
+					"text": "The vendored skills' five triage **roles** map to actions"
 				},
 				{
 					"id": "dependabot-merge",
@@ -696,7 +696,7 @@
 					"id": "artefact-own-watch",
 					"core": "guard-dispatch-gate",
 					"kind": "warn",
-					"text": "This dispatch names its artefact:"
+					"text": "This dispatch names its artefact."
 				},
 				{
 					"id": "dispatch-tier",

@@ -148,7 +148,7 @@ describe("the composed gate", () => {
 			},
 			{ file: FILE, burn: true },
 		);
-		expect(out?.prelude).toContain(`names its artefact: ${FILE}.`);
+		expect(out?.prelude).toContain(`${FILE} 120`);
 	});
 
 	it("refuses a routed model on a prompt carrying its lines, naming the fields and why, making no directory (#7536)", () => {
@@ -187,7 +187,6 @@ describe("the composed gate", () => {
 			{ prompt: ready("Artefact: a/b.md"), model: "haiku", effort: "low" },
 			{ file: FILE, burn: false },
 		);
-		expect(out?.prelude).toContain("This dispatch names its artefact: a/b.md.");
 		expect(out?.prelude).toContain("watch-artefact.js a/b.md 120");
 	});
 
@@ -198,7 +197,6 @@ describe("the composed gate", () => {
 			fs.mkdirSync(path.dirname(file));
 			fs.writeFileSync(file, "found");
 			const out = gate({ prompt: stemmed("Artefact: ~/x/a.md") }, { home });
-			expect(out?.prelude).toContain(`names its artefact: ${file}.`);
 			const watched = /watch-artefact\.js'? '?([^' ]+)'? 120/.exec(
 				out?.prelude ?? "",
 			)?.[1];
@@ -221,7 +219,7 @@ describe("the composed gate", () => {
 			{ prompt: stemmed("Artefact: ~/x/a.md") },
 			{ home: "rel" },
 		);
-		expect(out?.prelude).toContain("names its artefact: ~/x/a.md.");
+		expect(out?.prelude).toContain("'~/x/a.md' 120");
 	});
 
 	it("tells an agent with no artefact to watch to end the turn", () => {
@@ -252,7 +250,7 @@ describe("the composed gate", () => {
 			const prelude = String(gate({ prompt: ready() }, { job: true })?.prelude);
 			expect(prelude).toMatch(/hold the turn on `node .*watch-artefact\.js/);
 			expect(prelude).toContain(
-				"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).",
+				"Run it with `run_in_background` while other work remains, in the foreground once idle (`rule:job-holds-turn`).",
 			);
 			expect(prelude).toContain("A `DONE` means the agent has stopped");
 			expect(prelude).not.toMatch(/end the turn|backgrounded/);
@@ -669,7 +667,7 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 		);
 		expect(v).not.toHaveProperty("permissionDecision");
 		expect(v.additionalContext).toContain(
-			`This dispatch names its artefact: ${file}.`,
+			`${file} 120`,
 		);
 		expect(v.additionalContext).toContain(` ${file} 120 --log <output_file>\``);
 	});
@@ -680,13 +678,13 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 		);
 		expect(v).not.toHaveProperty("permissionDecision");
 		expect(v.additionalContext).toContain(
-			"This dispatch names its artefact: .claude/tmp/x.md.",
+			"This dispatch names its artefact.",
 		);
 		expect(v.additionalContext).toContain(
 			" .claude/tmp/x.md 120 --log <output_file>`",
 		);
 		expect(v.additionalContext).toContain(
-			"When the agent's completion notification arrives, `TaskStop` the watcher first.",
+			"on the agent's completion notification, `TaskStop` the watcher.",
 		);
 	});
 

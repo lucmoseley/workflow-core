@@ -179,7 +179,7 @@ describe("buildWatchNote — a prompt that names its own artefact (#2013)", () =
 			watch,
 		);
 		expect(note).toContain(
-			"This dispatch names its artefact: .claude/tmp/x.md.",
+			"This dispatch names its artefact.",
 		);
 		expect(note).toContain("`watch .claude/tmp/x.md`");
 		expect(note).toContain("then end the turn");
@@ -195,7 +195,7 @@ describe("buildWatchNote — a prompt that names its own artefact (#2013)", () =
 		);
 		expect(note).toContain("hold the turn on `watch .claude/tmp/x.md --job`");
 		expect(note).toContain(
-			"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).",
+			"Run it with `run_in_background` while other work remains, in the foreground once idle (`rule:job-holds-turn`).",
 		);
 		expect(note).not.toContain("end the turn");
 	});
@@ -206,7 +206,7 @@ describe("buildWatchNote — a prompt that names its own artefact (#2013)", () =
 				{ prompt: "Artefact: .claude/tmp/x.md", isolation: "remote" },
 				watch,
 			),
-		).toContain("This dispatch names its artefact: .claude/tmp/x.md.");
+		).toContain("`watch .claude/tmp/x.md`");
 	});
 
 	it.each([
