@@ -102,11 +102,10 @@ export const readLines = (file: string) =>
 		? fs.readFileSync(file, "utf8").split("\n").filter(Boolean)
 		: [];
 
+const isGhRead = (line: string) => /^\S+ (list|view) /.test(line);
+
 export const readGhActs = () =>
-	readLines(at("gh-calls")).filter(
-		(l) =>
-			!l.startsWith("issue list --repo o/r --state closed --label parked "),
-	);
+	readLines(at("gh-calls")).filter((l) => !isGhRead(l));
 
 export const stub = (name: string, body: string) =>
 	fs.writeFileSync(path.join(scripts, name), body);

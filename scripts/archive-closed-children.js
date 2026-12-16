@@ -382,7 +382,7 @@ function createContainer(ctx, map, title) {
 			"--title",
 			title,
 			"--body",
-			`Archival container for the closed children of #${map} — holds no work of its own (docs/agents/issue-tracker.md §Placing a new issue). Created by scripts/archive-closed-children.js.`,
+			`Archival container for the closed children of #${map} — holds no work of its own (docs/agents/issue-tracker.md §Two dependency graphs). Created by scripts/archive-closed-children.js.`,
 		]).trim();
 	} catch (e) {
 		return raiseGhFailure(
