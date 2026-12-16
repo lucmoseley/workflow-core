@@ -7,10 +7,12 @@ import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	isNodeStep,
 	isSetupNodeStep,
+	loadAction,
 	loadWorkflow,
 } from "./lib/workflow-yaml-testkit.ts";
 
 const WORKFLOWS = path.join(ROOT, ".github/workflows");
+const ACTIONS = path.join(ROOT, ".github/actions");
 const WARM = "warm-caches.yml";
 const load = (file: string) => loadWorkflow(path.join(WORKFLOWS, file));
 
@@ -48,4 +50,30 @@ it("sets up Node at the engines floor in every workflow and warms that one", () 
 		}
 	}
 	expect(seen).toBeGreaterThan(0);
+});
+
+it("warms image-binary for every image and binary a caller pins", () => {
+	const steps = [
+		...fs
+			.readdirSync(WORKFLOWS)
+			.filter((f) => /\.ya?ml$/.test(f) && f !== WARM)
+			.flatMap((f) =>
+				Object.values(load(f).jobs).flatMap((job) => job.steps ?? []),
+			),
+		...fs
+			.readdirSync(ACTIONS, { recursive: true, encoding: "utf8" })
+			.filter((f) => path.basename(f) === "action.yml")
+			.flatMap((f) => loadAction(path.join(ACTIONS, f)).runs?.steps ?? []),
+	];
+	const callers = new Set(
+		steps
+			.filter((step) => step.uses === "./.github/actions/image-binary")
+			.map((step) => `${step.with?.image} ${step.with?.binary}`),
+	);
+	const include =
+		load(WARM).jobs["image-binary"]?.strategy?.matrix?.include ?? [];
+	expect(callers.size).toBeGreaterThan(0);
+	expect(new Set(include.map((e) => `${e.image} ${e.binary}`))).toEqual(
+		callers,
+	);
 });
