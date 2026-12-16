@@ -321,8 +321,13 @@ describe("the pre-commit row (#3118, #5172)", () => {
 			expect(await arms({ [source]: "x\n" }), source).toBe(true);
 	});
 
-	it("arms on the store, and not on a commit touching neither", async () => {
+	it("arms on the store, the generator and its anchor-token library, and not on a commit touching none", async () => {
 		expect(await arms({ [`${STORE}/x.txt`]: "x\n" })).toBe(true);
+		for (const code of [
+			"scripts/generate-rule-fragments.js",
+			"scripts/lib/ruling-anchor-token.mts",
+		])
+			expect(await arms({ [code]: "x\n" }), code).toBe(true);
 		expect(await arms({ "docs/other.md": "unrelated\n" })).toBe(false);
 	});
 
