@@ -222,7 +222,7 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 		).toBeNull();
 	});
 
-	it("passes where the reply carries no window list, its read failure logged rather than judged", async () => {
+	it("passes where Chrome's read returns no window list, its failure logged rather than judged", async () => {
 		const env = seedWindows(opened, { processes: 4 });
 		expect(await stopWith(env)).toBeNull();
 	});

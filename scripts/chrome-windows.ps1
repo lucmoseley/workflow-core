@@ -4,6 +4,7 @@ param(
 	[string]$Out,
 	[int]$RelayMs
 )
+$Started = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
@@ -63,7 +64,7 @@ public static class ChromeWindows {
 }
 '@
 
-# guess: a tenth of the relay's measured 2.3-3.0 s round trip, #8190
+# guess: a fiftieth of the relay's measured 2.3-3.0 s round trip, #8190
 $PollMs = 50
 # guess: twice the longest hook budget a relay gives up within (PreToolUse's 30 s), #8190
 $StaleMs = 60000
@@ -73,7 +74,7 @@ function Clear-Stale {
 	$cutoff = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $StaleMs
 	foreach ($task in @(Get-ScheduledTask -TaskName "$Prefix*" -ErrorAction SilentlyContinue)) {
 		$born = 0
-		if (-not [long]::TryParse(($task.TaskName -split '-')[3], [ref]$born) -or $born -gt $cutoff) { continue }
+		if (-not [long]::TryParse(($task.TaskName.Substring($Prefix.Length) -split '-')[0], [ref]$born) -or $born -gt $cutoff) { continue }
 		Stop-ScheduledTask -TaskName $task.TaskName -ErrorAction SilentlyContinue
 		Unregister-ScheduledTask -TaskName $task.TaskName -Confirm:$false -ErrorAction SilentlyContinue
 	}
@@ -94,9 +95,8 @@ function Invoke-InDesktop {
 	Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Settings $settings | Out-Null
 	try {
 		Start-ScheduledTask -TaskName $name
-		$clock = [Diagnostics.Stopwatch]::StartNew()
 		while (-not (Test-Path $file)) {
-			if ($clock.ElapsedMilliseconds -gt $RelayMs) { throw "the desktop-session task wrote nothing in $RelayMs ms" }
+			if ($Started.ElapsedMilliseconds -gt $RelayMs) { throw "the desktop-session task wrote nothing in $RelayMs ms" }
 			Start-Sleep -Milliseconds $PollMs
 		}
 		$text = [IO.File]::ReadAllText($file)

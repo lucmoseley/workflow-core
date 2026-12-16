@@ -19,7 +19,7 @@ const POLL_MS = 500;
 const COLD_WAIT_MS = 5000;
 // guess: a running Chrome opens its window within a second, #8188
 const WARM_WAIT_MS = 1000;
-// measured 0.75 s a read at most, doubled, #8188
+// guess: a direct read's measured 0.75 s, doubled, for powershell's start and the relay's teardown, #8190
 const READ_RESERVE_MS = 1500;
 const SCRIPT = path.join(import.meta.dirname, "..", "chrome-windows.ps1");
 const PREFIX = ".chrome-windows-";
@@ -135,12 +135,12 @@ function closeWindows(
 ): { open: ChromeWindow[]; processes: number } | Why {
 	const { sleep = sleepSync, quitWaitMs = QUIT_WAIT_MS } = deps;
 	const want = new Set(hwnds);
+	const waited = stopwatch(deps);
 	let state =
 		hwnds.length > 0
 			? callScript(["close", ...hwnds.map(String)], deps)
 			: callScript(["list"], deps);
-	const waited = stopwatch(deps);
-	for (;;) {
+	while (true) {
 		if ("why" in state) return state;
 		const open = state.windows.filter((w) => want.has(w.hwnd));
 		const settled = open.length === 0 && (!quit || state.processes === 0);
@@ -373,7 +373,7 @@ function pollFresh(
 	const { sleep = sleepSync } = deps;
 	const waitMs = launchWaitMs(launch);
 	const waited = stopwatch(deps);
-	for (;;) {
+	while (true) {
 		const state = readChromeState(deps);
 		if ("why" in state) return state;
 		const fresh = freshFor(marker, launch, state.windows);

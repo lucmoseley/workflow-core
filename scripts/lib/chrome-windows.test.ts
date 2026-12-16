@@ -11,7 +11,6 @@ import {
 	recordAfter,
 	recordBefore,
 } from "./chrome-windows.mts";
-import { noop } from "./noop.js";
 
 interface Win {
 	hwnd: number;
@@ -193,35 +192,6 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		expect(slept).toBe(1000);
 	});
 
-	it("counts the launch wait in elapsed time, as a read from outside the desktop's session takes seconds", () => {
-		const { deps } = fakeHost({ processes: 0, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		let reads = 0;
-		const slow = (args: string[]) => {
-			reads++;
-			deps.sleep(2500);
-			return deps.run(args);
-		};
-		recordAfter({ root, sid, command: LAUNCH, ...deps, run: slow });
-		expect(reads).toBe(2);
-	});
-
-	it("leaves a cold launch's claim to the stop where its read fails", () => {
-		const { host, deps } = fakeHost({ processes: 0, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		const run = () => {
-			throw new Error("relay gave up");
-		};
-		expect(recordAfter({ root, sid, command: LAUNCH, ...deps, run })).toContain(
-			"claimed at stop",
-		);
-		host.processes = 11;
-		host.windows = [{ hwnd: 9, title: "Slow - Google Chrome" }];
-		expect(leftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd)).toEqual([
-			9,
-		]);
-	});
-
 	it("gives the reason where Chrome cannot be read, for the hook to log", () => {
 		const run = () => {
 			throw new Error("bridge down");
@@ -340,23 +310,6 @@ describe("#8188: the close helper closes only what the session opened", () => {
 		expect(end).toMatchObject({ processes: 0, note: null });
 		expect("closed" in end && end.closed.map((w) => w.hwnd)).toEqual([7, 8]);
 	});
-
-	it("stops waiting for Chrome to quit on elapsed time, not on its count of polls", () => {
-		const { host, deps } = fakeHost({ processes: 0, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		host.processes = 12;
-		host.windows = [{ hwnd: 7, title: "a" }];
-		recordAfter({ root, sid, command: LAUNCH, ...deps });
-		let reads = 0;
-		const run = (args: string[]) => {
-			reads++;
-			deps.sleep(2500);
-			const out = JSON.parse(deps.run(args));
-			return JSON.stringify({ ...out, processes: 3 });
-		};
-		closeSessionWindows({ root, sid, ...deps, run, quitWaitMs: 10_000 });
-		expect(reads).toBe(6);
-	});
 });
 
 describe("#8188: a launcher closes the windows it saw itself open", () => {
@@ -393,5 +346,51 @@ describe("#8188: a launcher closes the windows it saw itself open", () => {
 		expect(end.notes).toEqual([
 			"Chrome, which this run started, still runs 5 process(es) with no window.",
 		]);
+	});
+});
+
+describe("#8190: a read from outside the desktop's session takes seconds and may fail", () => {
+	it("counts the launch wait in elapsed time, as a read from outside the desktop's session takes seconds", () => {
+		const { deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		let reads = 0;
+		const slow = (args: string[]) => {
+			reads++;
+			deps.sleep(2500);
+			return deps.run(args);
+		};
+		recordAfter({ root, sid, command: LAUNCH, ...deps, run: slow });
+		expect(reads).toBe(2);
+	});
+	it("leaves a cold launch's claim to the stop where its read fails", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		const run = () => {
+			throw new Error("relay gave up");
+		};
+		expect(recordAfter({ root, sid, command: LAUNCH, ...deps, run })).toContain(
+			"claimed at stop",
+		);
+		host.processes = 11;
+		host.windows = [{ hwnd: 9, title: "Slow - Google Chrome" }];
+		expect(leftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd)).toEqual([
+			9,
+		]);
+	});
+	it("stops waiting for Chrome to quit on elapsed time, not on its count of polls", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		host.processes = 12;
+		host.windows = [{ hwnd: 7, title: "a" }];
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		let reads = 0;
+		const run = (args: string[]) => {
+			reads++;
+			deps.sleep(2500);
+			const out = JSON.parse(deps.run(args));
+			return JSON.stringify({ ...out, processes: 3 });
+		};
+		closeSessionWindows({ root, sid, ...deps, run, quitWaitMs: 10_000 });
+		expect(reads).toBe(5);
 	});
 });
