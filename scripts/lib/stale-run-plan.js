@@ -7,6 +7,7 @@ const { URGENT_LABEL } = require("./urgent-label.js");
 const { NOT_STATED, RUNS_BY_DUE, parseVerdict } = require("./gate-check.js");
 const {
 	BOUND_DAYS,
+	LONGER_WAIT_FORM,
 	MIN_REFUSE_DAYS,
 	RATE_WINDOW_DAYS,
 	hasLongerWaitRound,
@@ -42,6 +43,9 @@ const CAUSE_PREFIX = "Stale-ticket cause: ";
 const DATA_ROUTE_PREFIX = "Gate data not accruing: ";
 const STALL_CLASS_CALL =
 	"; C1 wrong measure or C7 data not accruing, the session decides";
+const ROUTE_REMEDY =
+	"Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.";
+const PROJECTED_REMEDY = `Re-measure the gate if it counts the wrong thing. Where its length is a wait the founder set, cite that round in the \`**Gate basis:**\` as \`${LONGER_WAIT_FORM}\`; where the issue only watches for its condition, close it labelled \`${WATCH_CLOSED_LABEL}\` (#8156).`;
 
 const CONTAINER_LABEL = "takes:children";
 const HUMAN_LABEL = "takes:human";
@@ -572,14 +576,14 @@ function notAccruing(rc, iss, { sig, shown, d, why }) {
 	fileDataRoute(rc, iss, why);
 }
 
-/** @param {RepoCtx} rc @param {SnapIssue} iss @param {string} why */
-function fileDataRoute(rc, iss, why) {
+/** @param {RepoCtx} rc @param {SnapIssue} iss @param {string} why @param {string} [remedy] */
+function fileDataRoute(rc, iss, why, remedy = ROUTE_REMEDY) {
 	rc.ctx.filings.push({
 		kind: "data-route",
 		tracker: rc.repo,
 		root: rc.r.root,
 		title: `${DATA_ROUTE_PREFIX}#${iss.number}`,
-		body: buildDataRouteBody(rc.repo, iss, why),
+		body: buildDataRouteBody(rc.repo, iss, why, remedy),
 	});
 }
 
@@ -626,7 +630,12 @@ function planCount(rc, g, iss, { counts, basis }) {
 		sig: stall.sig,
 		text: `gate READING: ${shown}; ${stall.state}${STALL_CLASS_CALL}`,
 	});
-	fileDataRoute(rc, iss, stall.why);
+	fileDataRoute(
+		rc,
+		iss,
+		stall.why,
+		stall.projected ? PROJECTED_REMEDY : ROUTE_REMEDY,
+	);
 	return "stalled";
 }
 
@@ -1378,10 +1387,10 @@ function buildCauseBody(sig, ls) {
 	].join("\n");
 }
 
-/** @param {string} repo @param {SnapIssue} iss @param {string} why */
-function buildDataRouteBody(repo, iss, why) {
+/** @param {string} repo @param {SnapIssue} iss @param {string} why @param {string} remedy */
+function buildDataRouteBody(repo, iss, why, remedy) {
 	return [
-		`${repo}#${iss.number}'s ${why}. Build the route that collects the data the gate counts, or re-measure the gate if it counts the wrong thing.`,
+		`${repo}#${iss.number}'s ${why}. ${remedy}`,
 		"",
 		buildStandaloneLine(FILING_STANDALONE),
 	].join("\n");
