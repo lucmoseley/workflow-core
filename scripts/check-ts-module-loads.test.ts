@@ -322,17 +322,20 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		["exception", "`scripts/lib/x.js`"],
 		["switch-off", "`scripts/lib/*.js`"],
 		["except paths", "`scripts/lib/*.js`"],
-	])("passes a path a numbered changes-table row's %s operation names in its Scope cell", async (operation, scope) => {
-		seed({
-			"docs/code-standards.md": switchTable(
-				`| 1 | §N1 | ${operation} | ${scope} | A stack it cannot fit | #1 |`,
-				numbered,
-			),
-		});
-		track(program, cjs);
+	])(
+		"passes a path a numbered changes-table row's %s operation names in its Scope cell",
+		async (operation, scope) => {
+			seed({
+				"docs/code-standards.md": switchTable(
+					`| 1 | §N1 | ${operation} | ${scope} | A stack it cannot fit | #1 |`,
+					numbered,
+				),
+			});
+			track(program, cjs);
 
-		expect((await gate()).status).toBe(0);
-	});
+			expect((await gate()).status).toBe(0);
+		},
+	);
 
 	it("refuses a path a §N1 row outside the changes table names, as the paired pass above does not", async () => {
 		seed({

@@ -60,6 +60,16 @@ const isSwitchRow = (cells: string[]) =>
 		/^(?:off|switch-off|exception|excepted|except paths)$/i.test(c),
 	);
 
+function changesSection(text: string): string[] {
+	const lines: string[] = [];
+	let inChanges = false;
+	for (const line of text.split("\n")) {
+		if (/^##\s/.test(line)) inChanges = /^##\s+Changes\b/.test(line);
+		else if (inChanges) lines.push(line);
+	}
+	return lines;
+}
+
 function readSwitchedOff(ctx: Ctx): string[] {
 	const file = path.join(gitTopLevel(process.cwd()), LOCAL_REL);
 	const read = readText(file);
@@ -73,10 +83,8 @@ function readSwitchedOff(ctx: Ctx): string[] {
 	const globs: string[] = [];
 	let pathColumn = -1;
 	let inTable = false;
-	let inChanges = false;
-	for (const line of read.data.split("\n")) {
-		if (/^##\s/.test(line)) inChanges = /^##\s+Changes\b/.test(line);
-		if (!inChanges || !line.trim().startsWith("|")) {
+	for (const line of changesSection(read.data)) {
+		if (!line.trim().startsWith("|")) {
 			inTable = false;
 			continue;
 		}
