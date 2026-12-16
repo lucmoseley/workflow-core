@@ -97,7 +97,7 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE}`);
 		expect(r.out).toContain(
-			`--rebaseline --only ${LIB_CORE}  so it records an anchor commit this repository holds`,
+			`re-anchor that row alone with  node scripts/check-instruction-surface.js --rebaseline --only ${LIB_CORE}  and commit`,
 		);
 		expect(r.out).not.toContain(`Give ${LIB_CORE} payloads`);
 	});
