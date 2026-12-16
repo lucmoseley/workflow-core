@@ -1,4 +1,4 @@
-import { NAME } from "./assignment-word.js";
+import { NAME } from "./assignment-word.mts";
 
 export const REDIRECT_OPERATOR_KINDS = {
 	"&>>": "append",

@@ -8,7 +8,7 @@ import { ghJson } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
 import { readIssueComments } from "./lib/issue-comments.mts";
 import { readJsonl } from "./lib/jsonl.js";
-import { readTracker } from "./lib/repo-tracker.js";
+import { readTracker } from "./lib/repo-tracker.mts";
 import {
 	agreement,
 	asPair,

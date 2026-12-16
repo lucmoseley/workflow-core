@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePointerLine } from "./pointer-line.js";
+import { parsePointerLine } from "./pointer-line.mts";
 
 describe("parsePointerLine", () => {
 	it.each([

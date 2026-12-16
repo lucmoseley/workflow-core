@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GH_GRAPHQL_NO_REPO, GH_NOT_FOUND } from "./gh-fake.ts";
 import { installGhStubServer } from "./gh-stub.ts";
-import { readIssueNodes, readIssueNodesAsync } from "./issue-batch.js";
+import { readIssueNodes, readIssueNodesAsync } from "./issue-batch.mts";
 
 interface Fixture {
 	missing?: number[];

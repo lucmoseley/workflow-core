@@ -21,6 +21,7 @@ const UNGUARDED_PROBE = path.resolve(
 
 const ESM_PROBE = path.resolve(__dirname, "fixtures/in-process-esm-probe.js");
 const ESM_LIB = path.resolve(__dirname, "fixtures/in-process-esm-lib.mts");
+const PAIR_PROBE = path.resolve(__dirname, "fixtures/in-process-pair-probe.js");
 const BALLAST_PROBE = path.resolve(
 	__dirname,
 	"fixtures/in-process-ballast-probe.js",
@@ -187,6 +188,15 @@ describe("runInProcess", () => {
 				resolves: true,
 				keys: true,
 				missingFiles: [],
+			});
+	});
+
+	it("gives a CommonJS lib its sibling's exports on every call when an ES module imports both, the requirer first #8228 (the second call read the sibling as a circular require)", () => {
+		for (let call = 0; call < 3; call++)
+			expect(runInProcess(PAIR_PROBE)).toMatchObject({
+				status: 0,
+				stdout: "77",
+				stderr: "",
 			});
 	});
 

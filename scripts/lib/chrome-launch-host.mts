@@ -1,4 +1,4 @@
-import { seatProfile } from "./chrome-profile.js";
+import { seatProfile } from "./chrome-profile.mts";
 import { recordAfter, recordBefore } from "./chrome-windows.mts";
 
 interface At {

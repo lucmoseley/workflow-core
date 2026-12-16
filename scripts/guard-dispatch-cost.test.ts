@@ -168,7 +168,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 				"lib/sweep-budget.js": "#2790",
 				"lib/test-file-timings.js": "#2770",
 				"lib/tree-drift.js": "#1464",
-				"lib/vitest-runner.js": "#6140",
+				"lib/vitest-runner.mts": "#6140",
 			},
 			// measured 1640063, #7718
 			maxBytes: 2_051_000,
@@ -237,7 +237,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 				"lib/suite-handoff.js": "#3632",
 				"lib/test-file-timings.js": "#2770",
 				"lib/tree-drift.js": "#1464",
-				"lib/vitest-runner.js": "#6140",
+				"lib/vitest-runner.mts": "#6140",
 			},
 			// measured 1214317, #7718
 			maxBytes: 1_518_000,
@@ -287,7 +287,7 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 				"lib/suite-handoff.js": "#3632",
 				"lib/test-file-timings.js": "#2770",
 				"lib/tree-drift.js": "#1464",
-				"lib/vitest-runner.js": "#6140",
+				"lib/vitest-runner.mts": "#6140",
 			},
 			// measured 1256970, #7718
 			maxBytes: 1_572_000,
@@ -359,8 +359,8 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 				"lib/suite-handoff.js": "#3632",
 				"lib/test-file-timings.js": "#2770",
 				"lib/tree-drift.js": "#1464",
-				"lib/tree-listing.js": "#6237",
-				"lib/vitest-runner.js": "#6140",
+				"lib/tree-listing.mts": "#6237",
+				"lib/vitest-runner.mts": "#6140",
 			},
 			// measured 852413, #7718
 			maxBytes: 1_066_000,
