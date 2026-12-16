@@ -43,4 +43,4 @@ The memory and swap limits are hard: exceeding them freezes the machine, not jus
 
 **Delegate whole jobs — the bigger the job, the stronger the case.** Cost tracks the job's size, not the brief's: trimming a dispatch prompt saves nothing.
 
-**A dispatch's base costs 62k–105k input-equivalent tokens over its life, before what it reads.** It is written once and re-read each turn: 62k for a code-review axis, 105k for a general-purpose agent (health-and-fitness#1248). Dispatch where the agent will read substantially more than that floor and keep it out of the parent; a sweep over a handful of files the parent could read itself does not clear it. A floor under triviality, not a brake on fan-out.
+**A dispatch's base costs 62k–105k tokens over its life, before what it reads.** Dispatch where the agent will read substantially more than that floor and keep it out of the parent; a sweep of a few files the parent could read does not clear it. A floor under triviality, not a brake on fan-out.
