@@ -164,9 +164,6 @@ type Score = (twin: ReadonlySet<string>, ids: readonly string[]) => number;
 const shared = (twin: ReadonlySet<string>, ids: readonly string[]) =>
 	ids.filter((id) => twin.has(id)).length;
 
-// Exact id sets pair first, so a reorder of lines differing only in anchors
-// keeps every pair; then the smallest twin carrying every id; then the twin
-// losing fewest ids. A negative score is no match.
 const PASSES: readonly Score[] = [
 	(t, ids) => (t.size === ids.length && shared(t, ids) === ids.length ? 0 : -1),
 	(t, ids) => (shared(t, ids) === ids.length ? 1 / t.size : -1),
