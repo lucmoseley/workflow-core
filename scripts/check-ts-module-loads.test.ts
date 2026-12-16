@@ -371,7 +371,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
-			"SKIP: this range changes no .ts file and adds no .js, .cjs or .mjs program of its own, so it adds no module load to judge.",
+			"SKIP: this range changes no .ts file and adds no .js, .cjs or .mjs program of its own.",
 		);
 	});
 });
