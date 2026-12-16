@@ -7,6 +7,7 @@ Spin up a **background agent** to do the research, so you keep working while it 
 Its job:
 
 1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it.
-2. Write the findings to a single Markdown file, citing each claim's source. Name that file on an `Artefact: <path>` line in the dispatch prompt and have the agent append to it as findings land — a dispatch without that line gets one supplied under `.claude/tmp/agents/`, not where this note belongs (#515).
-3. Post it on the issue it answers, never in `docs/research/` (`docs/agents/issue-tracker.md` §Research artefacts, #2335).
-4. A ticket concluding that a host tool's fault has no fix records the installed version beside the latest version (#4082). **Unenforceable**: no guard can tell such a conclusion.
+2. Read a PDF source as text, never through WebFetch: an arXiv paper at `arxiv.org/html/<id>` before its `/pdf/`; any other PDF with `python3 scripts/browse.py pdf <url> --save <file>.pdf`. Its exit 7 names what came back instead of a PDF; on exit 8, read the pages it names from `<file>.pdf` with the Read tool's `pages` parameter. <!-- ruling:R8234-1 -->
+3. Write the findings to a single Markdown file, citing each claim's source. Name that file on an `Artefact: <path>` line in the dispatch prompt and have the agent append to it as findings land — a dispatch without that line gets one supplied under `.claude/tmp/agents/`, not where this note belongs (#515).
+4. Post it on the issue it answers, never in `docs/research/` (`docs/agents/issue-tracker.md` §Research artefacts, #2335).
+5. A ticket concluding that a host tool's fault has no fix records the installed version beside the latest version (#4082). **Unenforceable**: no guard can tell such a conclusion.

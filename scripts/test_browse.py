@@ -181,3 +181,114 @@ def _raise(exc):
         raise exc
 
     return raiser
+
+
+def _pdf(pages):
+    import io
+
+    from pypdf import PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject, StreamObject
+
+    writer = PdfWriter()
+    font = writer._add_object(
+        DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+    )
+    for text in pages:
+        page = writer.add_blank_page(612, 792)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        stream = StreamObject()
+        if text is None:
+            stream.set_data(b"not a deflate stream")
+            stream[NameObject("/Filter")] = NameObject("/FlateDecode")
+        else:
+            stream.set_data(f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode())
+        page[NameObject("/Contents")] = writer._add_object(stream)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def _served(tmp_path, name, body):
+    path = tmp_path / name
+    path.write_bytes(body)
+    return path.as_uri()
+
+
+def test_pdf_prints_each_page_under_its_marker(capsys, tmp_path):
+    url = _served(tmp_path, "a.pdf", _pdf(["alpha page", "beta page"]))
+    assert browse.main(["pdf", url]) == 0
+    out = capsys.readouterr().out
+    assert "--- page 1 ---\nalpha page" in out
+    assert "--- page 2 ---\nbeta page" in out
+
+
+def test_pdf_writes_text_to_out_and_keeps_the_pdf_under_save(capsys, tmp_path):
+    body = _pdf(["alpha page"])
+    url = _served(tmp_path, "a.pdf", body)
+    out, save = tmp_path / "a.txt", tmp_path / "kept.pdf"
+    assert browse.main(["pdf", url, "--out", str(out), "--save", str(save)]) == 0
+    assert "alpha page" in out.read_text(encoding="utf8")
+    assert save.read_bytes() == body
+    assert capsys.readouterr().out == ""
+
+
+def test_pdf_of_an_html_page_exits_7_naming_what_came_back(capsys, tmp_path):
+    url = _served(tmp_path, "stub.html", b"<html><title>Sign in</title></html>")
+    assert browse.main(["pdf", url]) == 7
+    err = capsys.readouterr().err
+    assert "is not a PDF" in err
+    assert "text/html" in err
+    assert "Sign in" in err
+
+
+def test_pdf_with_a_corrupt_page_extracts_the_rest_and_exits_8(capsys, tmp_path):
+    url = _served(tmp_path, "a.pdf", _pdf(["alpha page", None, "gamma page"]))
+    save = tmp_path / "kept.pdf"
+    assert browse.main(["pdf", url, "--save", str(save)]) == 8
+    captured = capsys.readouterr()
+    assert "alpha page" in captured.out
+    assert "gamma page" in captured.out
+    assert "page 2: Error -3 while decompressing" in captured.err
+    assert "page 1:" not in captured.err
+    assert f"Read {save} with the Read tool's `pages` parameter" in captured.err
+
+
+def test_pdf_that_will_not_parse_exits_8_and_names_the_fallback(capsys, tmp_path):
+    url = _served(tmp_path, "a.pdf", b"%PDF-1.5\n\x00\x01 truncated")
+    assert browse.main(["pdf", url]) == 8
+    err = capsys.readouterr().err
+    assert "the whole file:" in err
+    assert "Rerun with --save <path>.pdf" in err
+
+
+def test_pdf_names_the_install_command_when_pypdf_is_absent(capsys, monkeypatch):
+    monkeypatch.setitem(sys.modules, "pypdf", None)
+    assert (
+        browse.main(["pdf", "https://x.test/a.pdf"], fetch=_raise(AssertionError)) == 3
+    )
+    assert "python3 -m pip install pypdf" in capsys.readouterr().err
+
+
+def test_pdf_reports_an_unreachable_host_as_refused(capsys):
+    assert (
+        browse.main(
+            ["pdf", "https://nonexistent.invalid/a.pdf"],
+            fetch=_raise(browse.RefusedError("Name or service not known")),
+        )
+        == 5
+    )
+    assert "Name or service not known" in capsys.readouterr().err
+
+
+def test_save_is_refused_outside_pdf():
+    with pytest.raises(SystemExit) as exc:
+        browse.parse(["text", "https://x.test", "--save", "a.pdf"])
+    assert exc.value.code == 2

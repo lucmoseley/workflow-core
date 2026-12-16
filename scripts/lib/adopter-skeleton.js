@@ -522,6 +522,7 @@ const TOOLS = [
 	"gitleaks",
 	"gh",
 	"playwright",
+	"pypdf",
 ];
 
 const HELPERS = ["scripts/browse.py", "scripts/lib/resolve-core.js"];

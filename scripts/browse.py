@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 
 import argparse
+import io
+import logging
 import sys
+import unicodedata
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import NamedTuple
 
@@ -17,6 +22,12 @@ INSTALL_HINT = (
     "    python3 -m playwright install chromium"
 )
 
+PYPDF_INSTALL_HINT = (
+    "On this machine pypdf is the Python package under miniforge,\n"
+    "installed once per machine rather than per repo:\n"
+    "    python3 -m pip install pypdf"
+)
+
 
 def first_line(exc):
     for line in str(exc).splitlines():
@@ -28,12 +39,14 @@ def first_line(exc):
 def parse(argv):
     p = argparse.ArgumentParser(
         prog="browse.py",
-        description="Render one URL with a real browser and print or capture it.",
-        epilog="exits: 0 rendered, 2 bad arguments, 3 Playwright or its browser "
-        "missing, 4 the page did not render in time, 5 the browser refused the "
-        "page, 6 --tiles rendered but the page does not show at real size.",
+        description="Render one URL with a real browser and print or capture it, "
+        "or fetch a PDF and print its text page by page.",
+        epilog="exits: 0 rendered, 2 bad arguments, 3 Playwright, its browser or "
+        "pypdf missing, 4 the page did not render in time, 5 the browser refused "
+        "the page, 6 --tiles rendered but the page does not show at real size, "
+        "7 `pdf` fetched something that is not a PDF, 8 `pdf` left pages unread.",
     )
-    p.add_argument("mode", choices=("text", "html", "shot"))
+    p.add_argument("mode", choices=("text", "html", "shot", "pdf"))
     p.add_argument("url")
     p.add_argument(
         "--wait",
@@ -51,7 +64,18 @@ def parse(argv):
     )
     p.add_argument("--timeout", type=int, default=30000, metavar="MS")
     p.add_argument("--ua", default=DEFAULT_UA, metavar="STRING")
-    p.add_argument("--out", metavar="PATH", help="Required for `shot`.")
+    p.add_argument(
+        "--out",
+        metavar="PATH",
+        help="Required for `shot`; for the others, where the text goes instead "
+        "of stdout.",
+    )
+    p.add_argument(
+        "--save",
+        metavar="PATH",
+        help="`pdf` only: also keep the fetched PDF there, for the Read tool's "
+        "`pages` parameter to read any page left unread.",
+    )
     shape = p.add_mutually_exclusive_group()
     shape.add_argument("--full-page", action="store_true")
     shape.add_argument(
@@ -64,6 +88,8 @@ def parse(argv):
 
     if at.mode == "shot" and not at.out:
         p.error("shot needs --out PATH")
+    if at.save and at.mode != "pdf":
+        p.error("--save is for pdf only")
     try:
         w, h = (int(n) for n in at.viewport.lower().split("x", 1))
     except ValueError:
@@ -175,8 +201,106 @@ def render(at):
             browser.close()
 
 
-def main(argv, render=render):
+class NotPdfError(Exception):
+    pass
+
+
+class Pdf(NamedTuple):
+    pages: list
+    unread: list
+
+
+def fetch(at):
+    request = urllib.request.Request(at.url, headers={"User-Agent": at.ua})
+    try:
+        with urllib.request.urlopen(request, timeout=at.timeout / 1000) as resp:
+            return resp.read(), resp.headers.get_content_type(), resp.status
+    except urllib.error.HTTPError as exc:
+        body = exc.read()
+        raise NotPdfError(
+            describe(body, exc.headers.get_content_type(), exc.code)
+        ) from exc
+    except TimeoutError as exc:
+        raise PageTimeoutError(first_line(exc)) from exc
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise PageTimeoutError(first_line(exc.reason)) from exc
+        raise RefusedError(first_line(exc.reason)) from exc
+    except ValueError as exc:
+        raise RefusedError(first_line(exc)) from exc
+
+
+def describe(body, content_type, status):
+    head = body[:200].decode("utf8", "replace")
+    head = " ".join(head.split())[:120]
+    shown = f"HTTP {status}, " if status else ""
+    return f"{shown}{content_type}, {len(body)} bytes, beginning {head!r}"
+
+
+def is_pdf(body):
+    # A reader accepts the %PDF- header anywhere in the first 1024 bytes.
+    return b"%PDF-" in body[:1024]
+
+
+class PageLog(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.WARNING)
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+
+def extract(body):
+    from pypdf import PdfReader
+
+    log = logging.getLogger("pypdf")
+    heard = PageLog()
+    log.addHandler(heard)
+    log.propagate = False
+    try:
+        try:
+            reader = PdfReader(io.BytesIO(body))
+            count = len(reader.pages)
+        except Exception as exc:  # noqa: BLE001 — pypdf raises many types for one broken file
+            return Pdf([], [f"the whole file: {first_line(exc)}"])
+        pages, unread = [], []
+        for n in range(1, count + 1):
+            heard.lines.clear()
+            try:
+                text = unicodedata.normalize(
+                    "NFKC", reader.pages[n - 1].extract_text() or ""
+                )
+            except Exception as exc:  # noqa: BLE001 — pypdf raises many types for one broken page
+                text, heard.lines = "", [first_line(exc)]
+            pages.append(text)
+            if not text.strip():
+                why = heard.lines[0] if heard.lines else "no text layer, likely scanned"
+                unread.append(f"page {n}: {why}")
+        return Pdf(pages, unread)
+    finally:
+        log.removeHandler(heard)
+        log.propagate = True
+
+
+def read_pdf(at, fetch=fetch):
+    body, content_type, status = fetch(at)
+    if not is_pdf(body):
+        raise NotPdfError(describe(body, content_type, status))
+    if at.save:
+        Path(at.save).write_bytes(body)
+        print(f"wrote {at.save}", file=sys.stderr)
+    return extract(body)
+
+
+def page_text(pdf):
+    return "\n".join(f"--- page {n} ---\n{text}" for n, text in enumerate(pdf.pages, 1))
+
+
+def main(argv, render=render, fetch=fetch):
     at = parse(argv)
+    if at.mode == "pdf":
+        return main_pdf(at, fetch)
     try:
         body = render(at)
     except ImportError:
@@ -223,6 +347,60 @@ def main(argv, render=render):
         print(f"wrote {at.out}", file=sys.stderr)
     else:
         print(body)
+    return 0
+
+
+def main_pdf(at, fetch):
+    try:
+        import pypdf  # noqa: F401
+    except ImportError:
+        print(f"pypdf is not importable here.\n{PYPDF_INSTALL_HINT}", file=sys.stderr)
+        return 3
+    try:
+        pdf = read_pdf(at, fetch)
+    except NotPdfError as exc:
+        print(
+            f"{at.url} is not a PDF: {exc}\n"
+            "An HTML page here is usually a landing or sign-in page: find the "
+            "PDF link on it, or read it with `browse.py text`. For an arXiv "
+            "paper read arxiv.org/html/<id> instead.",
+            file=sys.stderr,
+        )
+        return 7
+    except RefusedError as exc:
+        print(
+            f"could not fetch {at.url}: {exc}\n"
+            "Check the URL and that this machine is online; if both hold, the "
+            "host refuses this route — the browser-ladder skill names the next route.",
+            file=sys.stderr,
+        )
+        return 5
+    except PageTimeoutError as exc:
+        print(
+            f"timed out after {at.timeout}ms on {at.url}: {exc}\nRaise --timeout.",
+            file=sys.stderr,
+        )
+        return 4
+
+    text = page_text(pdf)
+    if at.out:
+        Path(at.out).write_text(text, encoding="utf8")
+        print(f"wrote {at.out}", file=sys.stderr)
+    elif text:
+        print(text)
+    if pdf.unread:
+        then = (
+            f"Read {at.save}"
+            if at.save
+            else "Rerun with --save <path>.pdf, then read it"
+        )
+        print(
+            "pages left unread:\n  "
+            + "\n  ".join(pdf.unread)
+            + f"\n{then} with the Read tool's `pages` parameter for those pages.",
+            file=sys.stderr,
+        )
+        return 8
     return 0
 
 

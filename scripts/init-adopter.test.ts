@@ -97,6 +97,7 @@ describe("init in a fresh repository", () => {
 			"gitleaks",
 			"gh",
 			"playwright",
+			"pypdf",
 		]) {
 			expect(line).toContain(tool);
 		}
@@ -144,7 +145,7 @@ describe("init in a fresh repository", () => {
 		const { dir } = repo();
 		const stub = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-bin-"));
 		made.push(stub);
-		for (const tool of TOOLS) {
+		for (const tool of [...TOOLS, "python3"]) {
 			fs.writeFileSync(path.join(stub, tool), "#!/bin/sh\nexit 0\n", {
 				mode: 0o755,
 			});
