@@ -276,7 +276,7 @@ interface Entry {
 	index: number;
 }
 
-export interface Outcome {
+interface Outcome {
 	exit: string;
 	stdout: boolean;
 	controls: Record<string, string>;
@@ -337,7 +337,7 @@ export const isRefusal = (o: Outcome): boolean =>
 	o.controls.decision === '"block"' ||
 	o.controls.permissionDecision === '"deny"';
 
-export interface Settled {
+interface Settled {
 	moved: Record<string, MovedPayload[]>;
 	unreplayed: string[];
 	passed: InstanceType<typeof CeilingPassed> | null;
@@ -471,7 +471,7 @@ export function replaySettled(
 	}
 }
 
-export interface Varying {
+interface Varying {
 	payload: string;
 	where: string;
 	first: string;
