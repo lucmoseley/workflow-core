@@ -157,7 +157,7 @@ describe("the plain status run's label on a row stale at HEAD (#8179)", () => {
 			expect(line).toContain(
 				" — reworded: the lander re-anchors it at the next landing, and nothing is owed.",
 			);
-			expect(line).not.toContain("owed: re-measure it");
+			expect(line).not.toContain("owed: ");
 		},
 	);
 
@@ -167,7 +167,7 @@ describe("the plain status run's label on a row stale at HEAD (#8179)", () => {
 			stale(SILENT_TRIED_OUTPUT);
 			const line = changedLine(run(...args).out);
 			expect(line).toContain(
-				` — owed: re-measure it, then re-anchor it with  node scripts/check-instruction-surface.js --rebaseline --only ${LIB_CORE} (outcome-moved: tried from exit 0, stdout to exit 0, no stdout).`,
+				` — owed: the ticket whose commits moved it re-measures it, then runs  node scripts/check-instruction-surface.js --rebaseline --only ${LIB_CORE}; on main, no later session owes it, and it is a findings-log sighting under scripts/instruction-surface-anchors.json check-instruction-surface bookkeeping (outcome-moved: tried from exit 0, stdout to exit 0, no stdout).`,
 			);
 			expect(line).not.toContain("nothing is owed");
 		},
@@ -182,7 +182,7 @@ describe("the plain status run's label on a row stale at HEAD (#8179)", () => {
 		commit("reword the rule");
 		const line = changedLine(run().out);
 		expect(line).toMatch(
-			/ — owed: re-measure it, then re-anchor it with {2}node scripts\/check-instruction-surface\.js --rebaseline --only scripts\/lib\/issue-create-label\.js \(own-moved: own still exit 0, stdout, its wording moved\)\./,
+			/ — owed: the ticket whose commits moved it re-measures it, then runs {2}node scripts\/check-instruction-surface\.js --rebaseline --only scripts\/lib\/issue-create-label\.js; on main, no later session owes it, and it is a findings-log sighting under scripts\/instruction-surface-anchors\.json check-instruction-surface bookkeeping \(own-moved: own still exit 0, stdout, its wording moved\)\./,
 		);
 	});
 });

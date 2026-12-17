@@ -8,9 +8,12 @@ import {
 	commit,
 	gitRepoFixture,
 	LIB_CORE,
+	labelTakes,
+	NEW_TRIED_OUTPUT,
 	run,
 	startFrom,
 	TAKES_LABEL,
+	TRIED_PAYLOADS,
 	WORDS,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
@@ -123,6 +126,17 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).toMatch(
 					/ \(through scripts\/lib\/shell-parse\.js\): census payload parsed prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
+			});
+
+			it("names the library its digest hashes that a reworded row moved through (#8179)", () => {
+				startFrom(libCoreRepo);
+				anchorPayloads(TRIED_PAYLOADS);
+				labelTakes(NEW_TRIED_OUTPUT);
+				commit("reword the hashed lib");
+				const r = run("--touched-by", "HEAD");
+				expect(r.status).toBe(0);
+				expect(r.out).toContain("moved only the wording");
+				expect(r.out).toContain(`${LIB_CORE} (through ${TAKES_LABEL}): `);
 			});
 
 			it("says nothing where every payload prints as before", () => {

@@ -187,7 +187,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 		expect(logged()).toMatch(/^queue-lander: fails-open ticket: #1$/m);
 	});
 
-	it("files one severe ticket for a row that now fails open, and no second while that ticket is open (#8179)", () => {
+	it("files one severe ticket for a row that now fails open, and no second while that ticket is open, keeping its first batch (#8179)", () => {
 		const seed = seedCensus();
 		const open: { title: string; number: number; body: string }[] = [];
 		const filings: string[][] = [];
@@ -243,10 +243,10 @@ describe("the lander's census re-anchor (#7775)", () => {
 		).toEqual(["--severe", "fails-open"]);
 		expect(open[0]?.title).toContain(LIB_CORE);
 		expect(open[0]?.body).toContain("`a`, `b`");
-		expect(refreshed).toEqual([41]);
+		expect(refreshed).toEqual([]);
 		expect(logged()).toMatch(/^queue-lander: Filed #41: https:\/\/x\/41$/m);
 		expect(logged()).toMatch(
-			/^queue-lander: fails-open ticket: Refreshed #41\.$/m,
+			/^queue-lander: fails-open ticket: #41 is open, its body naming the batch that first failed open\.$/m,
 		);
 	});
 
