@@ -11,11 +11,12 @@ const localRequires = (text) => {
 	return [CALL_LOAD, STATEMENT_LOAD]
 		.flatMap((re) =>
 			[...code.matchAll(re)]
+				.map((m) => ({ m, at: m.index + m[0].search(/[a-z]/) }))
 				.filter(
-					(m) => !textSpans.some(([from, to]) => m.index >= from && m.index < to),
+					({ at }) => !textSpans.some(([from, to]) => at >= from && at < to),
 				)
-				.map((m) => ({
-					at: m.index,
+				.map(({ m, at }) => ({
+					at,
 					spec: requiredGroup(m, 1, re),
 				})),
 		)

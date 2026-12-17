@@ -13,6 +13,11 @@ describe("localRequires", () => {
 		expect(localRequires(src)).toEqual(["./x.js"]);
 	});
 
+	it("reads a load written straight after a block comment (#8277)", () => {
+		const src = '/* x */import "./a.js";\n/**/export * from "./d.js";\n';
+		expect(localRequires(src)).toEqual(["./a.js", "./d.js"]);
+	});
+
 	it("reads a require inside a template substitution, which runs as code", () => {
 		const src = ["const s = `$", '{require("./y.js").name}`;'].join("");
 		expect(localRequires(src)).toEqual(["./y.js"]);

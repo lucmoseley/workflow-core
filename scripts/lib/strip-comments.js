@@ -606,7 +606,7 @@ function blankRanges(source, ranges) {
 }
 
 /** @param {string} source */
-const blankComments = (source) => blankRanges(source, scan(source).comments);
+const blankComments = (source) => blankedCode(source).code;
 
 /** @param {string} source */
 function blankedCode(source) {
