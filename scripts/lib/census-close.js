@@ -11,6 +11,7 @@ const { fromEnv } = require("./session-id.js");
 const { CeilingPassed, NO_CEILING } = require("./git-ceiling.js");
 const { asObject } = require("./json-shape.mts");
 const { caught } = require("./caught.js");
+const { writeFd } = require("./write-fd.js");
 const { buildBareCitationGrep } = require("./cited-issues.js");
 const { AnchorsFault, SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
 const {
@@ -616,9 +617,7 @@ function appendShadowRows(root, n, reworded) {
 	try {
 		writeShadowRows(root, n, reworded);
 	} catch (e) {
-		process.stderr.write(
-			`census shadow row not written (${caught(e).message}).\n`,
-		);
+		writeFd(2, `census shadow row not written (${caught(e).message}).\n`);
 	}
 }
 
