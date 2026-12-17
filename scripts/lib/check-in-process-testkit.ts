@@ -96,7 +96,7 @@ export const sideOf = (row: GateRow) => {
 };
 
 // measured: 59 s of side rows, grouped to keep each file under 10 s, #8184
-export const SIDE_GROUPS = {
+const SIDE_GROUPS = {
 	"context-budget": ["context-budget"],
 	registry: ["guard-registry", "registrations"],
 	"test-isolation": ["guard-test-isolation", "host-root-test-isolation"],
@@ -121,10 +121,10 @@ export const SIDE_GROUPS = {
 	],
 } as const satisfies Record<string, readonly string[]>;
 
-export const sideRows = (rows: GateRow[], group: keyof typeof SIDE_GROUPS) =>
-	rows.filter((row) =>
-		(SIDE_GROUPS[group] as readonly string[]).includes(row.id),
-	);
+export const sideRows = (rows: GateRow[], group: keyof typeof SIDE_GROUPS) => {
+	const ids: readonly string[] = SIDE_GROUPS[group];
+	return rows.filter((row) => ids.includes(row.id));
+};
 
 export const describeSideGroups = (rows: GateRow[]) =>
 	it("puts every side row in exactly one side group", () =>
