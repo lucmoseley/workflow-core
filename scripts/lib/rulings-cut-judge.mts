@@ -36,6 +36,7 @@ export interface Verdict {
 	id: string;
 	keep: boolean;
 	pick: "recommended" | "deliberate";
+	point: string;
 	reason: string;
 }
 
@@ -54,10 +55,16 @@ export function asPair(v: unknown): Pair | null {
 }
 
 export function asVerdict(row: Record<string, unknown>): Verdict | null {
-	const { id, keep, pick, reason } = row;
+	const { id, keep, pick, point, reason } = row;
 	if (typeof id !== "string" || typeof keep !== "boolean") return null;
 	if (pick !== "recommended" && pick !== "deliberate") return null;
-	return { id, keep, pick, reason: typeof reason === "string" ? reason : "" };
+	return {
+		id,
+		keep,
+		pick,
+		point: typeof point === "string" ? point : "",
+		reason: typeof reason === "string" ? reason : "",
+	};
 }
 
 const URL_REF =
@@ -168,18 +175,21 @@ export function sourceRound(thread: Thread, ref: SourceRef): string {
 	].join("\n\n");
 }
 
-const BAR = `The register keeps only binding founder rulings. An entry is binding where it records his own words, or an option he accepted that settles a house decision. A house decision is a choice research cannot make because it turns on something only the founder holds: the business's goals and limits, a fact about his world, his own preference, or which point to take on a curve research has measured. A choice of code structure, mechanism, file layout, check wiring or an implementation value is the session's own, so his yes to such an option settles no house decision, even when the round put it to him.`;
+const BAR = `The register keeps only binding founder rulings. An entry is binding where it records his own words, or an option he accepted that settles a house decision. A house decision is a choice research cannot make because it turns on something only the founder holds: the business's goals and limits, a fact about his world, his own preference, or which point to take on a curve research has measured. A choice of code structure, mechanism, file layout, check wiring or an implementation value is the session's own, so his yes to such an option settles no house decision, even when the round put it to him. A yes to an option that takes a point on a trade-off the round states in terms the founder can observe (cost, time, alerts, risk, what users see) settles a house decision and earns an entry, written as the point he took with no code in it; a yes to a mechanism whose round shows no such trade-off settles none.`; // ruling:R8209-1
+
+export const KEEP_TEST = `keep: true where the option he chose settles a house decision (a goal, limit, preference or fact of his, or a point he took on a trade-off the round states); false where it is a stock acceptance of an agent's recommendation on a mechanism or an implementation value.`;
 
 export const JUDGE_PROMPT = `You judge entries of a project's rulings register, one by one, each with the round it was recorded from and the replies after it.
 
 ${BAR}
 
 For each entry:
-- keep: true where the option he chose settles a house decision (a goal, limit, preference or fact of his); false where it is a stock acceptance of an agent's recommendation on an implementation value. Where you are in doubt, keep it.
+- ${KEEP_TEST}
 - pick: "recommended" where he took the option the round recommended and added no words of his own; "deliberate" where he took another option, or added words of his own that shape the choice. Where the round shows no recommendation, "deliberate".
+- point: where you keep it because he took a point on a trade-off, the statement rewritten as that point, in plain words with no code, file or identifier in it; otherwise "".
 - reason: one sentence naming what the chosen option settles.
 
-Answer for every entry id given, and for no other.`;
+Answer for every entry id given, and for no other.`; // ruling:R8207-1
 
 const CONTRADICTION_PROMPT =
 	"You read a group of rulings register entries that share a subject key or a governed file. List each pair of entries that contradict: both cannot be followed at once, so following the later means breaking the earlier. Two entries on the same subject that both hold, or one that narrows or adds to the other without breaking it, do not contradict. Where you are in doubt, they do not contradict. Name each pair by its two ids and give one sentence on what cannot hold together.";
@@ -188,7 +198,49 @@ export const READER_PROMPT = `Read each statement below with the conversation it
 
 ${BAR}
 
-Answer keep true or false for every id given, with one sentence of reason.`;
+For each statement:
+- ${KEEP_TEST}
+- reason: one sentence naming the test it meets or fails.
+
+Answer for every id given, and for no other.`;
+
+export interface Side {
+	keep: boolean;
+	reason: string;
+}
+
+const TIE_PROMPT = `Readers disagreed on whether this entry of a project's rulings register should be kept. Each applied this bar:
+
+${BAR}
+
+and this test:
+- ${KEEP_TEST}
+
+Each reading is given below with the reason it gave. Decide which reading applies the test correctly to the round shown: answer decision "keep" or "remove", with one sentence naming the test the entry meets or fails. Answer "undecided" only where the round shown does not let you tell.`; // ruling:R8207-3
+
+export function tiePrompt(
+	entry: Row,
+	round: string,
+	sides: readonly Side[],
+): string {
+	const readings = sides
+		.map(
+			(s, i) =>
+				`Reading ${i + 1}: ${s.keep ? "keep" : "remove"}, because: ${s.reason}`,
+		)
+		.join("\n");
+	return `${TIE_PROMPT}\n\n${entryBlock(entry, round)}\n\n${readings}`;
+}
+
+export const TIE_SCHEMA = {
+	type: "object",
+	additionalProperties: false,
+	required: ["decision", "reason"],
+	properties: {
+		decision: { enum: ["keep", "remove", "undecided"] },
+		reason: { type: "string" },
+	},
+};
 
 export const VERDICT_SCHEMA = {
 	type: "object",
@@ -200,11 +252,12 @@ export const VERDICT_SCHEMA = {
 			items: {
 				type: "object",
 				additionalProperties: false,
-				required: ["id", "keep", "pick", "reason"],
+				required: ["id", "keep", "pick", "point", "reason"],
 				properties: {
 					id: { type: "string" },
 					keep: { type: "boolean" },
 					pick: { enum: ["recommended", "deliberate"] },
+					point: { type: "string" },
 					reason: { type: "string" },
 				},
 			},
@@ -256,14 +309,28 @@ export const PAIRS_SCHEMA = {
 
 export const promptDigest = (prompt: string) => digestOf(prompt);
 
-const entryBlock = (e: Row, round: string) =>
-	`--- Entry ${String(e.id)} (${String(e.date)}) ---\nStatement: ${String(e.statement)}\nSource: ${String(e.source)}\n\n${round}`;
+export type EvidenceOrder = "statement-first" | "round-first";
+
+export function entryBlock(
+	e: Row,
+	round: string,
+	order: EvidenceOrder = "statement-first",
+): string {
+	const head = `--- Entry ${String(e.id)} (${String(e.date)}) ---`;
+	const statement = `Statement: ${String(e.statement)}\nSource: ${String(e.source)}`;
+	return order === "statement-first"
+		? `${head}\n${statement}\n\n${round}`
+		: `${head}\n${round}\n\n${statement}`;
+}
 
 export function batchPrompt(
 	prompt: string,
 	items: readonly { entry: Row; round: string }[],
+	order: EvidenceOrder = "statement-first",
 ): string {
-	return `${prompt}\n\n${items.map((i) => entryBlock(i.entry, i.round)).join("\n\n")}`;
+	const blocks = items.map((i) => entryBlock(i.entry, i.round, order));
+	if (order === "round-first") blocks.reverse();
+	return `${prompt}\n\n${blocks.join("\n\n")}`;
 }
 
 // guess, #8176: ten entries keep one call near 30k characters of rounds
@@ -307,6 +374,7 @@ export function parseVerdicts(
 			id: String(r.id),
 			keep: r.keep !== false,
 			pick: r.pick === "recommended" ? "recommended" : "deliberate",
+			point: typeof r.point === "string" ? r.point : "",
 			reason: String(r.reason ?? ""),
 		});
 	}
@@ -409,6 +477,47 @@ export function sample<T>(items: readonly T[], n: number, seed: number): T[] {
 	return pool.slice(0, n);
 }
 
+export interface Kappa {
+	n: number;
+	kappa: number;
+	low: number;
+	high: number;
+}
+
+const Z95 = 1.959_964;
+
+// Cohen's kappa over paired boolean labels, with the large-sample standard error of Fleiss, Cohen & Everitt (1969).
+export function cohenKappa(
+	pairs: readonly (readonly [boolean, boolean])[],
+): Kappa {
+	const n = pairs.length;
+	if (n === 0) return { n, kappa: Number.NaN, low: -Infinity, high: Infinity };
+	const cell = (a: boolean, b: boolean) =>
+		pairs.filter(([x, y]) => x === a && y === b).length / n;
+	const labels = [true, false];
+	const p = labels.map((a) => labels.map((b) => cell(a, b)));
+	const row = p.map((r) => (r[0] ?? 0) + (r[1] ?? 0));
+	const col = [0, 1].map((j) => (p[0]?.[j] ?? 0) + (p[1]?.[j] ?? 0));
+	const at = (i: number, j: number) => p[i]?.[j] ?? 0;
+	const r = (i: number) => row[i] ?? 0;
+	const c = (j: number) => col[j] ?? 0;
+	const po = at(0, 0) + at(1, 1);
+	const pe = r(0) * c(0) + r(1) * c(1);
+	if (pe >= 1) return { n, kappa: Number.NaN, low: -Infinity, high: Infinity };
+	const kappa = (po - pe) / (1 - pe);
+	let sum = 0;
+	for (const i of [0, 1])
+		sum += at(i, i) * (1 - (r(i) + c(i)) * (1 - kappa)) ** 2;
+	for (const [i, j] of [
+		[0, 1],
+		[1, 0],
+	] as const)
+		sum += (1 - kappa) ** 2 * at(i, j) * (c(i) + r(j)) ** 2;
+	sum -= (kappa - pe * (1 - kappa)) ** 2;
+	const se = Math.sqrt(Math.max(sum, 0) / (n * (1 - pe) ** 2));
+	return { n, kappa, low: kappa - Z95 * se, high: kappa + Z95 * se };
+}
+
 interface Agreement {
 	removals: {
 		sampled: number;
@@ -422,6 +531,20 @@ interface Agreement {
 		cameBackRemove: string[];
 		unjudged: string[];
 	};
+	kappa: Kappa;
+}
+
+export function judgePairs(
+	removals: readonly string[],
+	keeps: readonly string[],
+	reader: ReadonlyMap<string, boolean>,
+	only: (id: string) => boolean = () => true,
+): [boolean, boolean][] {
+	const pairs = (ids: readonly string[], judge: boolean) =>
+		ids
+			.filter((id) => only(id) && reader.has(id))
+			.map((id): [boolean, boolean] => [judge, reader.get(id) === true]);
+	return [...pairs(removals, false), ...pairs(keeps, true)];
 }
 
 export function agreement(
@@ -445,18 +568,20 @@ export function agreement(
 			cameBackRemove,
 			unjudged: keeps.filter((id) => !reader.has(id)),
 		},
+		kappa: cohenKappa(judgePairs(removals, keeps, reader)),
 	};
 }
 
-// guess, #8173
-const REMOVAL_TOLERANCE = 2;
+// guess, #8173: 2 of 50, kept at that rate over R8207-4's sample of 100
+const REMOVAL_TOLERANCE = 4;
+export const KAPPA_FLOOR = 0.667; // ruling:R8207-4
 
 export const validationPasses = (
 	a: Agreement,
 	loadBearingRemoved: readonly string[],
 ): boolean =>
 	a.removals.cameBackKeep.length <= REMOVAL_TOLERANCE &&
+	a.kappa.low >= KAPPA_FLOOR &&
 	loadBearingRemoved.length === 0 &&
 	a.removals.unjudged.length + a.keeps.unjudged.length === 0;
-// guess, #8173
-export const SAMPLE_EACH = 50;
+export const SAMPLE_EACH = 100; // ruling:R8207-4
