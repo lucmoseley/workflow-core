@@ -13,12 +13,12 @@ const SID = "568e23a0-f744-4e07-b0dd-729648be5596";
 const AGENT = "afe605581132bee16";
 // guess, #7366: every isolated dispatch pays for the block, so it stays short
 const CEILING_CHARS = 450;
-// guess, #8236: every agent with a shell pays for the stem block
+// guess, #8236
 const STEM_CEILING_CHARS = 300;
 
 let tmpDir: string;
 beforeEach(() => {
-	tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "isolation-shape-"));
+	tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "inject-agent-start-"));
 });
 afterEach(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 

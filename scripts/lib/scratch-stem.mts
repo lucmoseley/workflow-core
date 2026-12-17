@@ -28,7 +28,7 @@ export const agentStem = (session: string, agentId: string): string | null =>
 export function hasStemEnding(
 	name: string,
 	session: string,
-	agent?: string | null,
+	agent: string | null,
 ): boolean {
 	if (agent) return name.endsWith(`-${agentStem(session, agent)}`);
 	const suffix = reviewSuffix(session);
