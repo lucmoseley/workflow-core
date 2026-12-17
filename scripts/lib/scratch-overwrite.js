@@ -3,6 +3,7 @@ const { normAbs } = require("./shell-parse.js");
 const { reviewSuffix, segment } = require("./review-suffix.js");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
 const { agentStem, hasStemEnding } = require("./scratch-stem.mts");
+const { isReviewArtefactPath } = require("./review-artefact.mts");
 
 /**
  * @typedef {{ path: string, has: (target: string) => boolean | null,
@@ -48,7 +49,11 @@ function decide(given, ctx) {
 	}
 	if (!ctx.exists(target)) return null;
 	const { base, ext } = splitName(target);
-	if (hasStemEnding(base, ctx.session, ctx.agent)) return null;
+	if (
+		hasStemEnding(base, ctx.session, ctx.agent) ||
+		isReviewArtefactPath(target, ctx.session)
+	)
+		return null;
 	return {
 		deny: ctx.corePaths(
 			`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${buildInstead(path.dirname(target), base, ext, ctx)} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
