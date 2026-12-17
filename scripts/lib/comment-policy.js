@@ -1,5 +1,11 @@
 const { namedRepo, parseCitations } = require("./cited-issues.js");
 const { CALLER_BODY, LOADS_BODY } = require("./code-edges-pragmas.js");
+const {
+	EXTENSIONLESS_FILE,
+	JS_FILE,
+	PY_FILE,
+	SH_FILE,
+} = require("./code-file-ext.mts");
 const { DENIES_THROUGH_BODY } = require("./deny-capable.js");
 const { SHIM_MARK } = require("./hook-shim.js");
 const { EXEMPT_MARKERS, ISSUE_REF, POINTER } = require("./exempt-markers.js");
@@ -41,17 +47,15 @@ const {
  *   line: number, match: string, why: string }} Breach
  */
 
-const CODE_FILE = /\.(?:[cm]?js|jsx|[cm]?ts|tsx|py|sh|bash)$|(?:^|\/)[^/.]+$/;
-
 const COMMENT_FORMS =
 	"a licence header; a suppression of a rule on `scripts/lib/style-only-rules.json`; a bare `#N`, `ADR-NNNN` or RFC pointer; a one-line `measured` or `guess` derivation with its `#N`, or a `ruled, #N Qk` line; a note of at most two lines naming its source, a URL, other than a link behind a `#N` pointer, or a manifest dependency; a doc on an export `scripts/lib/helper-surface.json` lists; atop a file it lists, a usage block that invokes the file and cites no issue; a trailing `ruling:R<id>` anchor";
 
 /** @param {string} rel @param {string} text @returns {Lang | null} */
 function langOf(rel, text) {
-	if (/\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/.test(rel)) return "js";
-	if (rel.endsWith(".py")) return "py";
-	if (/\.(?:sh|bash)$/.test(rel)) return "sh";
-	if (/(?:^|\/)[^/.]+$/.test(rel) && /^#![^\n]*\b(?:ba|da|z)?sh\b/.test(text))
+	if (JS_FILE.test(rel)) return "js";
+	if (PY_FILE.test(rel)) return "py";
+	if (SH_FILE.test(rel)) return "sh";
+	if (EXTENSIONLESS_FILE.test(rel) && /^#![^\n]*\b(?:ba|da|z)?sh\b/.test(text))
 		return "sh";
 	return null;
 }
@@ -1224,4 +1228,4 @@ function depsPattern(names) {
 	return new RegExp(String.raw`\`(?:${alts.join("|")})\``);
 }
 
-module.exports = { CODE_FILE, COMMENT_FORMS, depsPattern, judgeSource, langOf };
+module.exports = { COMMENT_FORMS, depsPattern, judgeSource, langOf };

@@ -5,8 +5,8 @@ const { worktreeRoot } = require("./lib/host-root.js");
 const { spawnGitSync } = require("./lib/git.js");
 const { listTree, parseIndexEntries } = require("./lib/git-objects.js");
 const { readAttributeExcluded } = require("./lib/git-attributes.js");
+const { CODE_FILE } = require("./lib/code-file-ext.mts");
 const {
-	CODE_FILE,
 	COMMENT_FORMS,
 	depsPattern,
 	judgeSource,
