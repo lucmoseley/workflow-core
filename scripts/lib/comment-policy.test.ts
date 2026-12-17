@@ -782,6 +782,17 @@ describe("what is not a comment", () => {
 	});
 });
 
+const SHORT_EXTENSIONS = (() => {
+	const letters = "abcdefghijklmnopqrstuvwxyz";
+	let stems = [""];
+	const all: string[] = [];
+	for (let length = 1; length <= 4; length++) {
+		stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
+		all.push(...stems);
+	}
+	return all.map((ext) => ({ ext, parsed: langOf(`a/b.${ext}`, "") !== null }));
+})();
+
 describe("langOf", () => {
 	it("reads the language from the extension, or a shell shebang", () => {
 		expect(langOf("a/b.ts", "")).toBe("js");
@@ -819,33 +830,21 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 			brief.indexOf("extensionless"),
 		);
 		const named = [...fileSet.matchAll(/`\.([a-z]+)`/g)].map((m) => m[1]);
-		const letters = "abcdefghijklmnopqrstuvwxyz";
-		let stems = [""];
-		const read: string[] = [];
-		for (let length = 1; length <= 4; length++) {
-			stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
-			read.push(...stems.filter((ext) => langOf(`a/b.${ext}`, "") !== null));
-		}
+		const read = SHORT_EXTENSIONS.filter((e) => e.parsed).map((e) => e.ext);
 		expect(read.sort()).toEqual([...named].sort());
 	});
+});
 
-	it("reads, arms on and parses the same extensions of up to four letters", () => {
+describe("the comment-policy gate's arm (#8266)", () => {
+	it("reads, arms on and parses the same extensions of up to four letters, naming each where they disagree", () => {
 		const row = GATES.find((g) => g.id === "comment-policy");
 		if (!row || !("pattern" in row.arm))
 			throw new Error("the comment-policy row arms on no pattern");
 		const arm = row.arm.pattern;
-		const letters = "abcdefghijklmnopqrstuvwxyz";
-		let stems = [""];
-		const disagreeing: string[] = [];
-		for (let length = 1; length <= 4; length++) {
-			stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
-			for (const ext of stems) {
-				const file = `a/b.${ext}`;
-				const parsed = langOf(file, "") !== null;
-				if (CODE_FILE.test(file) !== parsed || arm.test(file) !== parsed)
-					disagreeing.push(ext);
-			}
-		}
+		const disagreeing = SHORT_EXTENSIONS.filter(({ ext, parsed }) => {
+			const file = `a/b.${ext}`;
+			return CODE_FILE.test(file) !== parsed || arm.test(file) !== parsed;
+		}).map((e) => e.ext);
 		expect(disagreeing).toEqual([]);
 	});
 });
