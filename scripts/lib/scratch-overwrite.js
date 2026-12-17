@@ -48,36 +48,35 @@ function decide(given, ctx) {
 		return null;
 	}
 	if (!ctx.exists(target)) return null;
-	const { base, ext } = splitName(target);
+	const name = splitName(target);
 	if (
-		hasStemEnding(base, ctx.session, ctx.agent) ||
+		hasStemEnding(name.base, ctx.session, ctx.agent) ||
 		isReviewArtefactPath(target, ctx.session)
 	)
 		return null;
 	return {
 		deny: ctx.corePaths(
-			`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${buildInstead(path.dirname(target), base, ext, ctx)} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
+			`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${buildInstead(name, ctx)} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
 		),
 	};
 }
 
 /** @param {string} target */
 function splitName(target) {
-	const name = path.basename(target);
-	const dot = name.lastIndexOf(".");
+	const dir = path.dirname(target);
+	const file = path.basename(target);
+	const dot = file.lastIndexOf(".");
 	return dot > 0
-		? { base: name.slice(0, dot), ext: name.slice(dot) }
-		: { base: name, ext: "" };
+		? { dir, base: file.slice(0, dot), ext: file.slice(dot) }
+		: { dir, base: file, ext: "" };
 }
 
 /**
- * @param {string} dir
- * @param {string} base
- * @param {string} ext
+ * @param {{ dir: string, base: string, ext: string }} name
  * @param {ScratchContext} ctx
  * @returns {string}
  */
-function buildInstead(dir, base, ext, ctx) {
+function buildInstead({ dir, base, ext }, ctx) {
 	const stem = ctx.agent ? agentStem(ctx.session, ctx.agent) : null;
 	return stem
 		? `\`${dir}/${base}-${stem}${ext}\` instead — your scratch stem, which keeps your names apart from your sibling agents'`

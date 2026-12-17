@@ -185,7 +185,7 @@ describe("never refused", () => {
 		).toBeNull();
 	});
 
-	it("inside a subagent, on the review artefact its parent named (#8263)", () => {
+	it("inside a subagent, on the review artefact its parent named, while a bare-session name such as held-bbbbbbbb is still refused (#8263)", () => {
 		const file = scratch("review-reach-bbbbbbbb.md");
 		fs.writeFileSync(file, "x");
 		expect(
