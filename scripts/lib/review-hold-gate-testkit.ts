@@ -18,6 +18,7 @@ import { runTrailer as trailerCore } from "./review-tier-trailer.js";
 import { buildTrailerPorts } from "./review-tier-trailer-host.js";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
+import { trimEndRun } from "./trim-run.mts";
 
 export const GATE = path.resolve(__dirname, "..", "review-hold-gate.js");
 export const HOOK_ROOT = path.resolve(__dirname, "hook-root.sh");
@@ -268,12 +269,13 @@ export const expectRefused = (
 	expect(commitCount()).toBe(commits);
 };
 
-const RULE = fs
-	.readFileSync(
+const RULE = trimEndRun(
+	fs.readFileSync(
 		path.resolve(__dirname, "..", "..", "docs/agents/rules/review-hold.txt"),
 		"utf8",
-	)
-	.trimEnd();
+	),
+	"\n",
+);
 
 export const expectHeld = (
 	r: { status: number | null; stderr: string },
