@@ -11,7 +11,7 @@ import {
 	usageRefusal,
 } from "./lib/cli-args.js";
 import { dataOrThrow, readJson } from "./lib/file-read.js";
-import { hostRoot } from "./lib/host-root.js";
+import { worktreeRoot } from "./lib/host-root.js";
 import { readJsonl } from "./lib/jsonl.js";
 import { CUTS, DATASET, parseCuts } from "./lib/lapse-check.mts";
 import {
@@ -33,7 +33,7 @@ const USAGE = `usage: node ${scriptPath("rescore-machinery.mts")} [--measured <f
   --unit      re-score this one unit, on a lapse-check flag: the baseline and budget are not re-set
   --now       the reading instant (default: WFC_NOW, else the clock)
   --write     append the run's row to ${RECORD}; needs --issue, the due or flag ticket the run works
-  --root      the repo whose ${UNITS}, ${RECORD}, ${CUTS} and ${DATASET} are read (default: this host)
+  --root      the repo whose ${UNITS}, ${RECORD}, ${CUTS} and ${DATASET} are read, and the row written (default: the checkout it runs in)
 Exit: 0 judged; 2 refused; 3 an input unread or malformed, nothing judged`;
 
 function readInputs(root: string, measuredFile: string | undefined) {
@@ -66,7 +66,7 @@ function main(): number {
 			"--root": "value",
 		},
 	});
-	const root = path.resolve(flagValue(flags, "--root") ?? hostRoot());
+	const root = path.resolve(flagValue(flags, "--root") ?? worktreeRoot());
 	const write = "--write" in flags;
 	const issue = Number(flagValue(flags, "--issue"));
 	if (write && !(Number.isInteger(issue) && issue > 0))
