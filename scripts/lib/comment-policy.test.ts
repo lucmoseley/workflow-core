@@ -1,9 +1,14 @@
 // @vitest-environment node
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CODE_FILE, LANG_OF_EXTENSION } from "./code-file-ext.mts";
+import {
+	CODE_FILE,
+	LANG_OF_EXTENSION,
+	type Lang,
+} from "./code-file-ext.mts";
 import {
 	COMMENT_FORMS,
 	depsPattern,
@@ -12,8 +17,6 @@ import {
 } from "./comment-policy.js";
 import { GATES } from "./precommit-gates.js";
 import { qualifyCitations } from "./qualify-citations.js";
-
-type Lang = "js" | "py" | "sh";
 
 const buildFacts = (lang: Lang, over: Record<string, unknown> = {}) => ({
 	lang,
@@ -856,6 +859,11 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 describe("the comment-policy gate's arm (#8266)", () => {
 	it("arms on the files the gate reads", () => {
 		const row = GATES.find((g) => g.id === "comment-policy");
-		expect(row && "pattern" in row.arm && row.arm.pattern).toBe(CODE_FILE);
+		const required: typeof import("./code-file-ext.mts") = createRequire(
+			import.meta.url,
+		)("./code-file-ext.mts");
+		expect(row && "pattern" in row.arm && row.arm.pattern).toBe(
+			required.CODE_FILE,
+		);
 	});
 });
