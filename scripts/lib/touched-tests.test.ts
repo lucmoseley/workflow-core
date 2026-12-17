@@ -428,7 +428,7 @@ const GUARD = ".claude/guard-registry-anchors.json";
 const MANIFEST = "docs/test-read-edges.json";
 const SURFACE = "scripts/instruction-surface-anchors.json";
 const GUARD_CHECKERS = [
-	"scripts/check-guard-registry-carry.test.ts",
+	"scripts/check-guard-registry-carry-stale.test.ts",
 	"scripts/check-guard-registry.test.ts",
 	"scripts/lib/registry-anchors-merge.test.ts",
 ];

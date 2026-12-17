@@ -12,7 +12,7 @@ import {
 	mergeRepo,
 	type Repo,
 	repoFrom,
-	reviewIn,
+	reviewDroppingOwnDigests,
 	sideAddsGuard,
 	stateOf,
 } from "./lib/guard-registry-carry-testkit.ts";
@@ -32,7 +32,7 @@ describe("a merge drops an orphaned row the merged-in side deleted and HEAD re-a
 		fs.rmSync(path.join(root, GUARD));
 		fs.writeFileSync(path.join(root, "CLAUDE.md"), region());
 		fs.writeFileSync(path.join(root, SELF_PLUGIN_HOOKS), hooksWiring());
-		reviewIn(root, [GUARD], buildOwnClaimsEnv(root));
+		reviewDroppingOwnDigests(root, [GUARD], buildOwnClaimsEnv(root));
 		git("add", "-A");
 		git("commit", "-qm", "side deletes the guard");
 		git("checkout", "-q", "main");

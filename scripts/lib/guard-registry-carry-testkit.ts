@@ -21,13 +21,16 @@ import {
 
 const { mint } = perCaseRoots("guard-registry-carry-");
 
-export const reviewIn = (...args: Parameters<typeof reviewTwoDigest>) => {
+export const reviewDroppingOwnDigests = (
+	...args: Parameters<typeof reviewTwoDigest>
+) => {
 	const out = reviewTwoDigest(...args);
 	dropOwnDigests(args[0]);
 	return out;
 };
 
 export const GUARD = "scripts/guard-pair.sh";
+// guess: well past lander-git.js's REFUSAL_TAIL_LINES of 40, #4800
 export const REMEDY = Array.from({ length: 100 }, (_, i) => `remedy ${i}`);
 export const LIB_A = "scripts/lib/a.sh";
 export const LIB_B = "scripts/lib/b.sh";
@@ -50,7 +53,7 @@ beforeAll(() => {
 });
 afterAll(() => fs.rmSync(sharedCache, { recursive: true, force: true }));
 
-export const base = defineTemplate(
+const base = defineTemplate(
 	(root) => {
 		commitInto(
 			root,
@@ -71,7 +74,7 @@ export const base = defineTemplate(
 				},
 			},
 			(r) =>
-				reviewIn(r, [], {
+				reviewDroppingOwnDigests(r, [], {
 					CLAUDE_CODE_SESSION_ID: "self-session",
 					WFC_ANCHOR_LOCKS: "[]",
 				}),
@@ -114,7 +117,7 @@ function linkSharedCache(root: string) {
 	fs.symlinkSync(sharedCache, cache);
 }
 
-export function repoAt(root: string) {
+function repoAt(root: string) {
 	linkSharedCache(root);
 	const isolateCache = () => {
 		const cache = baselineCacheOf(root);
@@ -141,7 +144,8 @@ export function repoAt(root: string) {
 		git("checkout", "-q", branch);
 		for (const [rel, body] of Object.entries(files))
 			fs.writeFileSync(path.join(root, rel), body);
-		if (!stale) reviewIn(root, [GUARD], buildOwnClaimsEnv(root));
+		if (!stale)
+			reviewDroppingOwnDigests(root, [GUARD], buildOwnClaimsEnv(root));
 		git("add", "-A");
 		git("commit", "-qm", `${branch} change`);
 		git("checkout", "-q", "main");
@@ -178,13 +182,13 @@ export const sideAddsGuard = ({ root, git }: Repo, libA?: string) => {
 		hooksWiring(GUARD, ADDED),
 	);
 	git("add", "-A");
-	reviewIn(root, [GUARD, ADDED], buildOwnClaimsEnv(root));
+	reviewDroppingOwnDigests(root, [GUARD, ADDED], buildOwnClaimsEnv(root));
 	git("add", "-A");
 	git("commit", "-qm", "side adds a guard");
 	git("checkout", "-q", "main");
 };
 
-export type Change = Repo["change"];
+type Change = Repo["change"];
 
 const FIRST_LINE_CHANGED = lines("a1() { exit 1; }", ...LIB_A_BODY.slice(1));
 const LAST_LINE_CHANGED = lines(...LIB_A_BODY.slice(0, -1), "a2() { exit 1; }");
