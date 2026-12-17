@@ -57,7 +57,7 @@ jobs:
     if: ${{ github.repository == 'lucmoseley/workflow-core' }}
     runs-on: ubuntu-latest
     # A guess: one image pull and a save (#8239).
-    timeout-minutes: 10
+    timeout-minutes: 10 # ruling:R8239-1
     strategy:
       # Every image and binary a caller of image-binary pins;
       # scripts/warm-caches-workflow.test.ts holds the two lists equal.

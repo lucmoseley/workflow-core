@@ -1399,8 +1399,13 @@
 				}
 			]
 		},
-		"inject-isolation-shape.mts": {
+		"inject-agent-start.mts": {
 			"needles": [
+				{
+					"id": "scratch-stem",
+					"kind": "notice",
+					"text": "End every scratch file name you choose in"
+				},
 				{
 					"id": "isolation-shape",
 					"kind": "notice",
