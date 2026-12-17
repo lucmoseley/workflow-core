@@ -1689,11 +1689,11 @@
 			"ownDigest": "64acab6b68903ae9"
 		},
 		"scripts/lib/scratch-overwrite.js": {
-			"digest": "e9347980af46bad9",
-			"anchoredAt": "253a6bedf0afdbe083c06406f4b3aaeea024da5e",
+			"digest": "415ff58293735794",
+			"anchoredAt": "98c0879d657b051eeefb546d7e5e91d43a15ab53",
 			"verdict": "at need — refuses the first Write over the unrecorded file, before its bytes are replaced; the identical re-send passes silent. Once per path. Run as a core of scripts/guard-dispatch.js (#2789: its refusal and warning text byte-identical to the bash guard over 78 differential cases); re-fed under #2896 anchored at 8c4a7741f through the entry: an unrecorded .claude/tmp file gave the same once-only deny with the session-suffixed path. Re-fed at bba80f019 under #5359 through `guard-dispatch.js --only guard-scratch-overwrite` and through `run-pinned-guards.js` naming this checkout's `guard-dispatch.js`, a fresh session id per session, in a throwaway clone at a 57-char path, each figure a whole hook stdout: the first Write over an existing unrecorded `.claude/tmp/neighbour.md` refused, 803 B (630 B and the target's and the suggested `neighbour-<sid8>.md`'s absolute paths), naming that session-suffixed path; the same call re-sent and sent a third time silent; another session's first Write over it 803 B; a new file and a name already carrying the session's prefix silent; a record that will not read (a directory) silent, logged `scratch record … unreadable — a scratch write allowed unchecked`. Every payload byte-identical, bar the session prefix, at 4b8ea76c6, the first parent of merge 4237b66fc, and through the pinned runner. Re-fed under #7432, anchored at bf6b003cc, through `guard-dispatch.js --only guard-scratch-overwrite` in this repository's linked worktree: an existing `.claude/tmp/n-<sid8>-3fa9c1.md` written over by its own session silent, 0 B, as an agent scratch stem; by another session refused, 835 B. After #7432's review, re-fed the same way with a fresh session over an existing unstamped `.claude/tmp/held-feed.md`: from the parent refused, naming the session-suffixed name; with an `agent_id` refused, naming `held-feed-<that agent's stem>.md`, the stem hashed from its own id (#8236), never the bare session ending or a sibling agent's stem. Re-fed under #7369 anchored at 7bae2e553, which swapped lib/scratch-stem.mts's stem-line rewrite for a reader of the stems a prompt names: parent 819 B, subagent 762 B, unchanged from 2d0c113b5, where that lib, which its digest reaches, took a path resolver for the stem line it never prints. Re-fed under #8236 through `guard-dispatch.js --only guard-scratch-overwrite` in this repository's linked worktree, a fresh session id each, over an existing unstamped `.claude/tmp/held-feed-remeasure.md`: the parent refused 839 B, naming `held-feed-remeasure-<sid8>.md`; with an `agent_id` refused 807 B, naming `held-feed-remeasure-<sid8>-<6 hex of that id's sha256>.md`.",
 			"selfSufficient": "yes — states the risk, hands a ready-made session-suffixed path, and names the re-send as the escape.",
-			"source": "#2789, #5359, #2896, #7432, #7369; replay @253a6bedf",
+			"source": "#2789, #5359, #2896, #7432, #7369; replay @98c0879d6",
 			"payloads": [
 				{
 					"name": "existing-refused",
@@ -1718,7 +1718,7 @@
 					}
 				}
 			],
-			"ownDigest": "83adb6640f6c3b72"
+			"ownDigest": "8bbf0196e1a4653b"
 		},
 		"scripts/lib/dispatch-gate.js": {
 			"digest": "35326c0b025a8558",
