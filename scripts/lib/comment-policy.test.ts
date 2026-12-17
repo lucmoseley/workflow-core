@@ -1,7 +1,14 @@
 // @vitest-environment node
 
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { depsPattern, judgeSource, langOf } from "./comment-policy.js";
+import {
+	COMMENT_FORMS,
+	depsPattern,
+	judgeSource,
+	langOf,
+} from "./comment-policy.js";
 import { GATES } from "./precommit-gates.js";
 import { qualifyCitations } from "./qualify-citations.js";
 
@@ -782,5 +789,42 @@ describe("langOf", () => {
 		expect(langOf(".husky/pre-commit", "#!/usr/bin/env sh\n")).toBe("sh");
 		expect(langOf("Makefile", "all:\n")).toBeNull();
 		expect(langOf("docs/a.md", "")).toBeNull();
+	});
+});
+
+describe("the code-review Comments brief where the comments module is on (#8266)", () => {
+	const skill = fs.readFileSync(
+		path.join(import.meta.dirname, "../../.agents/skills/code-review/SKILL.md"),
+		"utf8",
+	);
+	const brief =
+		skill
+			.split("\n")
+			.find((line) =>
+				line.startsWith(
+					"- Where `.claude/workflow-core.json` lists `comments` under `modules`",
+				),
+			) ?? "";
+
+	it("lists the forms the gate permits, word for word", () => {
+		expect(brief).toContain(
+			`fits none of these forms, so there never report one only for that: ${COMMENT_FORMS}.`,
+		);
+	});
+
+	it("names exactly the file extensions of up to four letters the gate reads", () => {
+		const fileSet = brief.slice(
+			brief.indexOf("A gate reads"),
+			brief.indexOf("extensionless"),
+		);
+		const named = [...fileSet.matchAll(/`\.([a-z]+)`/g)].map((m) => m[1]);
+		const letters = "abcdefghijklmnopqrstuvwxyz";
+		let stems = [""];
+		const read: string[] = [];
+		for (let length = 1; length <= 4; length++) {
+			stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
+			read.push(...stems.filter((ext) => langOf(`a/b.${ext}`, "") !== null));
+		}
+		expect(read.sort()).toEqual([...named].sort());
 	});
 });
