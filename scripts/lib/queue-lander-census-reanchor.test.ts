@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { censusFailsOpenFiler } from "./census-fails-open-issue.mts";
 import {
 	BASELINE,
 	buildPrinting,
@@ -16,9 +17,13 @@ import {
 	git,
 	landerSandbox,
 	OWN_CORE,
+	stubHooks,
+	tmp,
 	work,
 } from "./lander-testkit.ts";
+import { noop } from "./noop.js";
 import { mergedSha, stubGatedGit } from "./queue-lander-adapters-testkit.ts";
+import { escapeRe } from "./regex-group.mts";
 import { writeIn } from "./repo-tree-testkit.ts";
 
 landerSandbox({ coreHost: true });
@@ -33,12 +38,13 @@ const label = (expr: string) =>
 const rowAt = (sha: string) =>
 	JSON.parse(git(work, "show", `${sha}:${BASELINE}`)).guards[LIB_CORE];
 
+const REAL_CHECKER = `const { SPEC } = require(${JSON.stringify(path.join(OWN_CORE, CHECKER))});\nrequire(${JSON.stringify(path.join(OWN_CORE, "scripts/lib/check.js"))}).runCheck(SPEC);\n`;
+const ROOT_ARG =
+	'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.argv[process.argv.indexOf("--root") + 1];\n';
+const checkerIn = (body: string) => () => writeIn(work, CHECKER, body);
+
 const seedCensus = () => {
-	writeIn(
-		work,
-		CHECKER,
-		`const { SPEC } = require(${JSON.stringify(path.join(OWN_CORE, CHECKER))});\nrequire(${JSON.stringify(path.join(OWN_CORE, "scripts/lib/check.js"))}).runCheck(SPEC);\n`,
-	);
+	writeIn(work, CHECKER, REAL_CHECKER);
 	buildTreeIn(work);
 	writeIn(
 		work,
@@ -179,5 +185,194 @@ describe("the lander's census re-anchor (#7775)", () => {
 			{ rels: [LIB_CORE], members: ["a", "b"] },
 		]);
 		expect(logged()).toMatch(/^queue-lander: fails-open ticket: #1$/m);
+	});
+
+	it("files one severe ticket for a row that now fails open, and no second while that ticket is open (#8179)", () => {
+		const seed = seedCensus();
+		const open: { title: string; number: number; body: string }[] = [];
+		const filings: string[][] = [];
+		const refreshed: number[] = [];
+		const failsOpen = censusFailsOpenFiler({
+			openIssue: (title) => {
+				const found = open.find((i) => i.title === title);
+				return found
+					? {
+							number: found.number,
+							labels: ["urgent", "bug", "takes:implement", "kind:ticket"],
+							body: found.body,
+						}
+					: null;
+			},
+			fileIssue: (args, body) => {
+				filings.push(args);
+				const number = 40 + filings.length;
+				open.push({
+					title: args[args.indexOf("--title") + 1] ?? "",
+					number,
+					body,
+				});
+				return {
+					status: 0,
+					stdout: `Filed #${number}: https://x/${number}\n`,
+					stderr: "",
+				};
+			},
+			refresh: (n) => {
+				refreshed.push(n);
+				return `Refreshed #${n}.`;
+			},
+			addLabels: noop,
+			close: noop,
+		});
+		const logged = captureStderr();
+
+		const first = mergeTwo(
+			seed,
+			commitAt("a", seed, () => label('""')),
+			commitAt("b", seed),
+			{ failsOpen },
+		);
+		mergeTwo(first, commitAt("c", first), commitAt("d", first), {
+			failsOpen,
+		});
+
+		expect(filings, logged()).toHaveLength(1);
+		const [filing] = filings;
+		expect(
+			filing?.slice(filing.indexOf("--severe"), filing.indexOf("--severe") + 2),
+		).toEqual(["--severe", "fails-open"]);
+		expect(open[0]?.title).toContain(LIB_CORE);
+		expect(open[0]?.body).toContain("`a`, `b`");
+		expect(refreshed).toEqual([41]);
+		expect(logged()).toMatch(/^queue-lander: Filed #41: https:\/\/x\/41$/m);
+		expect(logged()).toMatch(
+			/^queue-lander: fails-open ticket: Refreshed #41\.$/m,
+		);
+	});
+
+	it("leaves the anchors file as merged where the census step fails, saying why (#8179)", () => {
+		const seed = seedCensus();
+		const atGate = path.join(tmp, "anchors-at-gate");
+		stubHooks(
+			["pre-commit"],
+			`case "$*" in --gates=all | "") cp ${BASELINE} '${atGate}' ;; esac\n`,
+		);
+		const a = commitAt(
+			"a",
+			seed,
+			checkerIn(
+				`${ROOT_ARG}fs.writeFileSync(path.join(root, ${JSON.stringify(BASELINE)}), "{ half-written");\nprocess.stderr.write("BROKEN: the replay died mid-write\\n");\nprocess.exit(2);\n`,
+			),
+		);
+		const b = commitAt("b", seed);
+		const logged = captureStderr();
+
+		const sha = mergeTwo(seed, a, b);
+
+		expect(git(work, "log", "-1", "--format=%s", sha)).not.toMatch(
+			/^Re-anchor census rows/,
+		);
+		const merged = git(work, "show", `${seed}:${BASELINE}`);
+		expect(git(work, "show", `${sha}:${BASELINE}`)).toBe(merged);
+		expect(fs.readFileSync(atGate, "utf8").trim()).toBe(merged.trim());
+		expect(logged()).toMatch(
+			/^queue-lander: census replay at [0-9a-f]{9}: .*exit.*2.*, so no row is re-anchored: BROKEN: the replay died mid-write$/m,
+		);
+	});
+
+	it("restores the anchors file where the re-anchor commit fails, saying why (#8179)", () => {
+		const seed = seedCensus();
+		const atGate = path.join(tmp, "anchors-at-gate");
+		stubHooks(
+			["pre-commit"],
+			`case "$*" in --gates=all | "") cp ${BASELINE} '${atGate}' ;; esac\n`,
+		);
+		const a = commitAt("a", seed, () => {
+			label('"Say what you tried, " + word');
+			checkerIn(
+				`require("node:child_process").execFileSync("git", ["config", "commit.gpgSign", "true"]);\nrequire("node:child_process").execFileSync("git", ["config", "gpg.program", "false"]);\n${REAL_CHECKER}`,
+			)();
+		});
+		const b = commitAt("b", seed);
+		const logged = captureStderr();
+
+		const sha = mergeTwo(seed, a, b);
+
+		expect(git(work, "log", "-1", "--format=%s", sha)).not.toMatch(
+			/^Re-anchor census rows/,
+		);
+		const merged = git(work, "show", `${seed}:${BASELINE}`);
+		expect(git(work, "show", `${sha}:${BASELINE}`)).toBe(merged);
+		expect(fs.readFileSync(atGate, "utf8").trim()).toBe(merged.trim());
+		expect(logged()).toMatch(
+			new RegExp(
+				`^queue-lander: census re-anchor at [0-9a-f]{9} not committed, so ${escapeRe(BASELINE)} is restored: Command failed: git -c core.hooksPath=/dev/null commit[\\s\\S]*gpg failed to sign`,
+				"m",
+			),
+		);
+	});
+
+	it("lands the batch where filing a row that fails open fails, saying so (#8179)", () => {
+		const seed = seedCensus();
+		const a = commitAt("a", seed, () => label('""'));
+		const b = commitAt("b", seed);
+		const logged = captureStderr();
+
+		const sha = mergeTwo(seed, a, b, {
+			failsOpen: () => {
+				throw new Error("the tracker is down");
+			},
+		});
+
+		expect(rowAt(sha)).toEqual(rowAt(seed));
+		expect(logged()).toMatch(
+			/^queue-lander: census replay at [0-9a-f]{9} found 1 row\(s\) failing open, and filing them failed: the tracker is down$/m,
+		);
+	});
+
+	it("runs the step under a batch checker that predates the reworded split (#8179)", () => {
+		const seed = seedCensus();
+		const filed: string[] = [];
+		const oldChecker = `${ROOT_ARG}const flags = process.argv.slice(2).filter((a, i, all) => a.startsWith("--") && all[i - 1] !== "--root" && a !== "--root");
+if (flags.join(" ") !== "--reanchor-replayed") {
+	process.stderr.write("unknown flag: " + flags.join(" ") + "\\n");
+	process.exit(2);
+}
+const file = path.join(root, ${JSON.stringify(BASELINE)});
+const live = JSON.parse(fs.readFileSync(file, "utf8"));
+const at = require("node:child_process").execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const row = live.guards[${JSON.stringify(LIB_CORE)}];
+row.anchoredAt = at;
+row.source = "replay @" + at.slice(0, 9);
+fs.writeFileSync(file, JSON.stringify(live, null, "\\t"));
+process.stderr.write("OK: re-anchored 1 census row(s) at " + at.slice(0, 9) + " on an unchanged replay; none stays expired.\\n");
+`;
+		const a = commitAt("a", seed, () => {
+			label('"Say what you tried, " + word');
+			checkerIn(oldChecker)();
+		});
+		const b = commitAt("b", seed);
+		const logged = captureStderr();
+
+		const sha = mergeTwo(seed, a, b, {
+			failsOpen: (found) => {
+				filed.push(...found.map((f) => f.rel));
+				return [];
+			},
+		});
+
+		expect(git(work, "log", "-1", "--format=%s", sha), logged()).toMatch(
+			/^Re-anchor census rows whose payloads replay unchanged or reworded at [0-9a-f]{9}$/,
+		);
+		const replayed = git(work, "rev-parse", `${sha}^`);
+		expect(rowAt(sha)).toEqual({
+			...rowAt(seed),
+			anchoredAt: replayed,
+			source: `replay @${replayed.slice(0, 9)}`,
+		});
+		expect(logged()).toContain(
+			`queue-lander: census replay at ${replayed.slice(0, 9)}: OK: re-anchored 1 census row(s) at ${replayed.slice(0, 9)} on an unchanged replay; none stays expired.`,
+		);
+		expect(filed).toEqual([]);
 	});
 });

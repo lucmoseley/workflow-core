@@ -211,6 +211,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",
@@ -303,6 +304,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",
@@ -1344,6 +1346,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",
@@ -4075,6 +4078,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",
@@ -4554,6 +4558,7 @@
 			"scripts/lib/push-rules.test.ts",
 			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
 			"scripts/lib/read-audit.test.ts",
+			"scripts/lib/refusal-script-paths.test.ts",
 			"scripts/lib/rescue-jobs.test.ts",
 			"scripts/lib/rule-emission.test.ts",
 			"scripts/lib/rule-install-cap.test.ts",
@@ -7658,7 +7663,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/lib/touched-tests.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
@@ -7669,7 +7673,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7679,7 +7682,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7689,7 +7691,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7699,7 +7700,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7709,7 +7709,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7719,7 +7718,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7729,7 +7727,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7739,7 +7736,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7749,7 +7745,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -7895,7 +7890,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/lib/touched-tests.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -8784,7 +8778,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8795,7 +8788,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8805,7 +8797,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8815,7 +8806,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8825,7 +8815,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8835,7 +8824,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8845,7 +8833,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8855,7 +8842,15 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/check-instruction-surface-touched-by-own.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8865,7 +8860,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8875,7 +8869,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8885,7 +8878,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8895,7 +8887,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
@@ -8916,6 +8907,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",
@@ -8938,7 +8930,6 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
-			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/lib/touched-tests.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -16474,6 +16465,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",
@@ -16486,6 +16478,7 @@
 			"scripts/lib/git-ceiling.test.ts",
 			"scripts/lib/issue-close.test.ts",
 			"scripts/lib/queue-lander-census-reanchor.test.ts",
+			"scripts/lib/refusal-script-paths.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/touched-tests.live.test.ts",
 			"scripts/lib/touched-tests.test.ts",
@@ -46095,6 +46088,7 @@
 			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
 			"scripts/lib/read-edges-cache.test.ts",
 			"scripts/lib/recursive-dot-read.test.ts",
+			"scripts/lib/refusal-script-paths.test.ts",
 			"scripts/lib/registry-atomicity.test.ts",
 			"scripts/lib/registry-atomicity.worktree.test.ts",
 			"scripts/lib/review-comment.test.ts",
@@ -52695,6 +52689,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",
@@ -87438,6 +87433,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",
@@ -91723,6 +91719,7 @@
 			"scripts/check-instruction-surface-replay-anchor.test.ts",
 			"scripts/check-instruction-surface-touched-by-broken.test.ts",
 			"scripts/check-instruction-surface-touched-by-closure.test.ts",
+			"scripts/check-instruction-surface-touched-by-own.test.ts",
 			"scripts/check-instruction-surface-touched-by-payloads.test.ts",
 			"scripts/check-instruction-surface-touched-by-reach-reads.test.ts",
 			"scripts/check-instruction-surface-touched-by.test.ts",

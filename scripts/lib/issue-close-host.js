@@ -25,20 +25,23 @@ const buildHostPorts = ({ root }) => ({
 				unlandedRefusal,
 			} = require("./unlanded-commits.js");
 			const unlanded = readUnlandedCommits(tree, n, comment, { ceiling });
-			return unlanded.commits.length > 0 ? unlandedRefusal(n, unlanded) : "";
+			return {
+				refusal:
+					unlanded.commits.length > 0 ? unlandedRefusal(n, unlanded) : "",
+			};
 		}),
 });
 
 /**
  * @param {string} label
  * @param {number} ms
- * @param {(ceiling: import("./git-ceiling.js").GitCeiling) => string} refuse
+ * @param {(ceiling: import("./git-ceiling.js").GitCeiling) => import("./issue-close.js").Refusal} refuse
  * @returns {import("./issue-close.js").RefusalRead}
  */
 function readUnderCeiling(label, ms, refuse) {
 	const { CeilingPassed, buildGitCeiling } = require("./git-ceiling.js");
 	try {
-		return { refusal: refuse(buildGitCeiling({ label, ms })) };
+		return refuse(buildGitCeiling({ label, ms }));
 	} catch (e) {
 		if (e instanceof CeilingPassed) return { outOfBudget: true };
 		throw e;
