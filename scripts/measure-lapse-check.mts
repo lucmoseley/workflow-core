@@ -13,7 +13,7 @@ import {
 } from "./lib/cli-args.js";
 import { dataOrThrow, readJson, readText } from "./lib/file-read.js";
 import { gh, ghJson, SEARCH_CAP } from "./lib/gh.js";
-import { hostRoot } from "./lib/host-root.js";
+import { worktreeRoot } from "./lib/host-root.js";
 import { parseJsonl, readJsonl } from "./lib/jsonl.js";
 import {
 	buildCandidatesText,
@@ -47,7 +47,7 @@ const USAGE = `usage: node ${scriptPath("measure-lapse-check.mts")} [--now <iso>
   --classified  {"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}} for each candidate the last weekly row did not classify (it may re-classify one): print the rate and readings
   --write       with --classified, append the weekly row to ${DATASET}
   --json        the candidates, or the row, as JSON
-  --root        the repo whose tracker, ${CUTS}, ${RECORD} and dataset are read (default: this host)
+  --root        the repo whose tracker, ${CUTS}, ${RECORD} and dataset are read, and the row written (default: the checkout it runs in)
 Exit: 0 read (a shadow log not yet written counts as no commits; one on another machine reads as untraced); 1 a present shadow log unread; 2 refused; 3 the tracker, ${CUTS}, ${RECORD}, the dataset or the verdicts unread, nothing measured`;
 
 const FIELDS = "number,title,body,closedAt";
@@ -219,7 +219,7 @@ function main(): number {
 			"--root": "value",
 		},
 	});
-	const root = path.resolve(flagValue(flags, "--root") ?? hostRoot());
+	const root = path.resolve(flagValue(flags, "--root") ?? worktreeRoot());
 	const classified = flagValue(flags, "--classified");
 	const write = "--write" in flags;
 	if (write && classified === undefined)
