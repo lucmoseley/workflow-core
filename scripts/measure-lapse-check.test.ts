@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -199,5 +200,45 @@ describe("a weekly lapse-check run (#8064)", () => {
 		const r = run(["--classified", writeVerdicts({ "1": { escape: false } })]);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toMatch(/shadow log unread: notify: .*dir\.jsonl: EISDIR/);
+	});
+});
+
+describe("the checkout a row is written to (#8246)", () => {
+	it("appends to the linked worktree it runs in, never the main checkout", () => {
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: root, stdio: "pipe" });
+		git("init", "-q", "-b", "main");
+		git("add", ".claude", "docs");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed");
+		const tree = path.join(root, "wt");
+		git("worktree", "add", "-q", tree);
+		const r = keptSpawn("boundary").spawnSync(
+			process.execPath,
+			[
+				SCRIPT,
+				"--now",
+				NOW,
+				"--classified",
+				writeVerdicts({ "1": { escape: true } }),
+				"--write",
+			],
+			{
+				cwd: tree,
+				encoding: "utf8",
+				env: {
+					...process.env,
+					...serveGh(root).env,
+					GH_STUB_DIR: root,
+					CLAUDE_PROJECT_DIR: root,
+				},
+			},
+		);
+		expect(r.status).toBe(0);
+		expect(fs.existsSync(path.join(tree, "docs/data/lapse-check.jsonl"))).toBe(
+			true,
+		);
+		expect(fs.existsSync(path.join(root, "docs/data/lapse-check.jsonl"))).toBe(
+			false,
+		);
 	});
 });
