@@ -198,7 +198,7 @@ function isCommandStep(body, line) {
 }
 
 const COMMAND_STEP_FAULT = {
-	says: "hands the founder only a command to run in Claude Code — a `! ` paste, or a backticked command the Outside line tells him to run — and names no act of his own outside it",
+	says: "hands the founder only a command to run in Claude Code — a `! ` paste, or a backticked command the Outside line tells him to run — and names no act of his own outside it (COMMAND-STEP)",
 	fix: "A command a `! ` paste runs is the session's, not an outside act, and no `Tried:` list makes it one. Relabel takes:wayfinder: the session asks his yes in a round, then runs the command or hands him the `! ` paste (`rule:founder-handover`).",
 };
 
