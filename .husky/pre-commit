@@ -197,7 +197,7 @@ if ! commit_set && ! lander_batch && armed '\.py$' && [ -n "$(armed_live --index
         echo "pre-commit: the ruff gate refused this commit's own Python paths." >&2
         echo "  Only findings HEAD's copy lacks are charged; ones already on it are not (#122)." >&2
         echo "  Machine-fixable findings: ruff check --fix <path>. Rule set: ${ruff_cfg:-your own ruff config}." >&2
-        echo "  Fix the findings — never delete the code to pass (#1022). Vendored or third-party code alone goes in \`ruffExclude\` in .claude/workflow-core.json: it is not this repo's code to fix, and editing it forks it from upstream (#1463)." >&2 # ruling:R7738-312
+        echo "  Fix the findings — never delete the code to pass (#1022). Vendored or third-party code alone goes in \`ruffExclude\` in .claude/workflow-core.json: it is not this repo's code to fix, and editing it forks it from upstream (#1463)." >&2 # ruling:R7738-312 ruling:R7738-476
       fi
       exit "$ri_rc"
     }
