@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
-import { CODE_FILE } from "./lib/comment-policy.js";
+import { CODE_FILE } from "./lib/code-file-ext.mts";
 import { coreOwnedPaths } from "./lib/core-owned-files.js";
 import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { noop } from "./lib/noop.js";
