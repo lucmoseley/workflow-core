@@ -54,6 +54,8 @@ const replayLib = () => require("./lib/census-replay.mts");
 const reanchorLib = () => require("./lib/census-reanchor.mts");
 const rowLib = () => require("./lib/census-row.mts");
 
+const CENSUS_FINGERPRINT = `${SURFACE_ANCHORS} check-instruction-surface bookkeeping`;
+
 /** @typedef {{ digest: string, ownDigest?: string, anchoredAt?: string, verdict: string, selfSufficient?: string, source?: string, payloads?: unknown }} GuardAnchor */
 /** @typedef {{ total: number, byEvent: Record<string, number> }} HookCounts */
 /** @typedef {{ distinct: number, own: number, vendored: number, disabled: number }} SkillCounts */
@@ -1173,7 +1175,9 @@ function labelStale(tree, baseline, digests) {
 			stale[rel] = row;
 	}
 	if (Object.keys(stale).length === 0) return {};
-	const owed = `owed: re-measure it, then re-anchor it with  ${rowLib().rebaselineCommand(["<row>"])}`;
+	/** @param {string} rel */
+	const owedLabel = (rel) =>
+		`owed: the ticket whose commits moved it re-measures it, then runs  ${rowLib().rebaselineCommand([rel])}; on main, no later session owes it, and it is a findings-log sighting under ${CENSUS_FINGERPRINT}`;
 	let settled;
 	try {
 		settled = rowLib().replayVerdicts(
@@ -1194,13 +1198,16 @@ function labelStale(tree, baseline, digests) {
 	} catch (e) {
 		if (!(e instanceof replayLib().PayloadFault)) throw e;
 		return Object.fromEntries(
-			Object.keys(stale).map((rel) => [rel, `${owed}; ${errMessage(e)}`]),
+			Object.keys(stale).map((rel) => [
+				rel,
+				`${owedLabel(rel)}; ${errMessage(e)}`,
+			]),
 		);
 	}
 	/** @type {Record<string, string>} */
 	const labels = {};
 	for (const rel of Object.keys(stale)) {
-		const label = labelOf(settled.verdicts[rel], owed.replace("<row>", rel));
+		const label = labelOf(settled.verdicts[rel], owedLabel(rel));
 		if (label) labels[rel] = label;
 	}
 	return labels;
@@ -1705,6 +1712,7 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 	const {
 		guards,
 		digests,
+		through,
 		throughUnhashed,
 		unchecked,
 		liveReads,
@@ -1742,7 +1750,7 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 	sayReplayed(ctx, rev, baseline.guards, { replayed, digests });
 	sayReworded(ctx, rev, baseline.guards, {
 		reworded,
-		through: throughUnhashed,
+		through,
 	});
 	if (passed !== null)
 		sayCeilingPassed(ctx, rev, { unreplayed, unclassified, passed });
