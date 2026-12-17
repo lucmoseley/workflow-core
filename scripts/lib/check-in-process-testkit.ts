@@ -95,7 +95,7 @@ export const sideOf = (row: GateRow) => {
 	return null;
 };
 
-// Each file runs one group, so no file passes the 10 s per-file budget (#8184).
+// measured: 59 s of side rows, grouped to keep each file under 10 s, #8184
 export const SIDE_GROUPS = {
 	"context-budget": ["context-budget"],
 	registry: ["guard-registry", "registrations"],
