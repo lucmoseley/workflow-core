@@ -95,6 +95,46 @@ export const sideOf = (row: GateRow) => {
 	return null;
 };
 
+// #8184
+const SIDE_GROUPS = {
+	"context-budget": ["context-budget"],
+	registry: ["guard-registry", "registrations"],
+	"test-isolation": ["guard-test-isolation", "host-root-test-isolation"],
+	"test-fixtures": ["git-fixture-identity", "test-env-writes", "test-spawn"],
+	"host-modules": ["host-root", "ts-module-loads"],
+	copy: ["skill-frontmatter", "website-copy"],
+	callers: ["jsdoc-any", "hand-callers", "comment-policy"],
+	readers: [
+		"cli-args",
+		"jsonl-reads",
+		"gh-route",
+		"arbiter-commands",
+		"clock-copies",
+		"session-id-reads",
+	],
+	programs: [
+		"report-programs",
+		"family-contracts",
+		"program-output",
+		"precommit-exit",
+		"injector-margin",
+	],
+} as const satisfies Record<string, readonly string[]>;
+
+export const sideRows = (rows: GateRow[], group: keyof typeof SIDE_GROUPS) => {
+	const ids: readonly string[] = SIDE_GROUPS[group];
+	return rows.filter((row) => ids.includes(row.id));
+};
+
+export const describeSideGroups = (rows: GateRow[]) =>
+	it("puts every side row in exactly one side group", () =>
+		expect(Object.values(SIDE_GROUPS).flat().sort()).toEqual(
+			rows
+				.filter((row) => sideOf(row) !== null)
+				.map((row) => row.id)
+				.sort(),
+		));
+
 const pathOf = (row: GateRow) => {
 	const own = "staged" in row ? row.staged : undefined;
 	const fx = ROW_FIXTURES[row.id];

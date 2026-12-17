@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { SHORT_SHA } = require("./git.js");
+const { noop } = require("./noop.js");
 const { now: clockNow } = require("./clock.js");
 const { byCodeUnit } = require("./by-code-unit.js");
 const { hostRoot } = require("./host-root.js");
@@ -667,22 +668,25 @@ function writeShadowRows(root, n, reworded) {
  * @param {string} root
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
- * @returns {string}
+ * @returns {{ refusal: string, onPass: () => void }}
  */
 function readCensusRefusal(root, n, opts) {
 	try {
 		const expiry = readCensusExpiry(root, n, opts);
 		const refusal = censusRefusal(n, expiry);
-		if (refusal === "") appendShadowRows(root, n, expiry.reworded);
-		return refusal;
+		return {
+			refusal,
+			onPass: () => {
+				if (refusal === "") appendShadowRows(root, n, expiry.reworded);
+			},
+		};
 	} catch (e) {
 		if (!(e instanceof AnchorsFault || isContentFault(e))) throw e;
-		return `#${n}'s census check cannot run, so whether its commits expired a census row is unknown: ${e.message}\nFix it and commit the fix.`;
+		return {
+			refusal: `#${n}'s census check cannot run, so whether its commits expired a census row is unknown: ${e.message}\nFix it and commit the fix.`,
+			onPass: noop,
+		};
 	}
 }
 
-module.exports = {
-	censusRefusal,
-	readCensusExpiry,
-	readCensusRefusal,
-};
+module.exports = { readCensusRefusal };

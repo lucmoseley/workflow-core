@@ -10,7 +10,7 @@
 	{
 		"id": "census-reworded-library-only",
 		"ticket": 8179,
-		"cutAt": "2026-12-16T22:13:13Z",
+		"cutAt": "2026-12-16T23:01:51Z",
 		"shadowLog": "~/.claude/projects/-home-lucmo-workflow-core/census-reworded-shadow.jsonl",
 		"predictedPer100": 0.1,
 		"adopterRows": "unread: each adopter writes its rows to its own state directory, and this entry names workflow-core's alone"
