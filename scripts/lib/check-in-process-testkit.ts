@@ -95,7 +95,7 @@ export const sideOf = (row: GateRow) => {
 	return null;
 };
 
-// measured: 59 s of side rows, grouped to keep each file under 10 s, #8184
+// #8184
 const SIDE_GROUPS = {
 	"context-budget": ["context-budget"],
 	registry: ["guard-registry", "registrations"],
