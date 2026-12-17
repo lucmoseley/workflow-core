@@ -109,24 +109,30 @@ function parseN1Row(line: string, cells: string[], pathColumn: number): N1Row {
 	if (!isN1ChangeRow(cells)) return NONE;
 	const off = cells.some((c) => SWITCH_OFF.test(c));
 	if (!off && !cells.some((c) => EXCEPTION.test(c))) return NONE;
-	const scope = pathColumn < 0 ? cells.join(" ") : cells[pathColumn];
+	const scope = cells[pathColumn];
 	if (scope === undefined) return { unread: line.trim() };
 	const exceptions = [...scope.matchAll(BACKTICKED)].map((m) =>
 		requiredGroup(m, 1, BACKTICKED),
 	);
 	if (exceptions.length > 0) return { switchedOff: false, exceptions };
-	if (off && (pathColumn < 0 || WHOLE_REPO.test(scope.trim())))
+	if (off && WHOLE_REPO.test(scope.trim()))
 		return { switchedOff: true, exceptions: [] };
 	return { unread: line.trim() };
+}
+
+function warnUnread(ctx: Ctx, message: string) {
+	ctx.say(`WARN: ${message}`);
+	ctx.warn("UNREAD-CHANGES", message);
 }
 
 function readN1Changes(ctx: Ctx): N1Changes {
 	const read = readJudged(ctx, LOCAL_REL);
 	if (read.state === "absent") return NONE;
 	if (read.state === "unreadable") {
-		const message = `read no §N1 change: ${LOCAL_REL} is unreadable (${read.message}), so every added program is judged.`;
-		ctx.say(`WARN: ${message}`);
-		ctx.warn("UNREAD-CHANGES", message);
+		warnUnread(
+			ctx,
+			`read no §N1 change: ${LOCAL_REL} is unreadable (${read.message}), so every added program is judged.`,
+		);
 		return NONE;
 	}
 	const exceptions: string[] = [];
@@ -146,9 +152,10 @@ function readN1Changes(ctx: Ctx): N1Changes {
 		}
 		const row = parseN1Row(line, cells, pathColumn);
 		if ("unread" in row) {
-			const message = `read no path from the §N1 row \`${row.unread}\` in ${LOCAL_REL}: a row spares only the backticked globs its Scope or Paths cell names, and an off row spares the whole repo only where that cell is empty, a dash or "the whole repo", so the paths it means are judged.`;
-			ctx.say(`WARN: ${message}`);
-			ctx.warn("UNREAD-CHANGES", message);
+			warnUnread(
+				ctx,
+				`read no path from the §N1 row \`${row.unread}\` in ${LOCAL_REL}: a row spares only the backticked globs its Scope or Paths cell names, and an off row spares the whole repo only where that cell is empty, a dash or "the whole repo", so the paths it means are judged.`,
+			);
 			continue;
 		}
 		switchedOff ||= row.switchedOff;

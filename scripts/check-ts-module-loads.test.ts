@@ -394,23 +394,30 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		},
 	);
 
-	it("spares only the glob a §N1 off row names where the table has no Paths or Scope column, as the whole-repo off rows above do not: #8171 (a missing column read as the whole repo)", async () => {
-		seed({
-			"docs/code-standards.md": switchTable(
-				"| §N1 | off | `scripts/lib/x.js` | A stack it cannot fit | #1 |",
-				"| Rule | Change | Where | Reason | Ticket |",
-			),
-		});
-		track(program, cjs);
-		const other = "scripts/lib/y.js";
-		track(other, cjs);
+	it.each([
+		[
+			"a glob",
+			"| §N1 | off | `scripts/lib/y.js` | A stack it cannot fit | #1 |",
+		],
+		["no glob", "| §N1 | off | bot/wa/*.js | A stack it cannot fit | #1 |"],
+	])(
+		"judges every added program and names the row at WARN where the table has no Paths or Scope column and the off row holds %s: #8171 (a missing column read as the whole repo)",
+		async (_holds, row) => {
+			seed({
+				"docs/code-standards.md": switchTable(
+					row,
+					"| Rule | Change | Where | Reason | Ticket |",
+				),
+			});
+			track(program, cjs);
 
-		const r = await gate();
+			const r = await gate();
 
-		expect(r.status).toBe(1);
-		expect(r.out).toContain(refusal(other));
-		expect(r.out).not.toContain(refusal(program));
-	});
+			expect(r.status).toBe(1);
+			expect(r.out).toContain(refusal(program));
+			expect(r.out).toContain(`WARN: read no path from the §N1 row \`${row}\``);
+		},
+	);
 
 	it("judges every added program and names the row at WARN where a §N1 off row stops short of its Scope cell: #8171 (a missing cell read as the whole repo)", async () => {
 		seed({

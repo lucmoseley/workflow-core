@@ -192,8 +192,8 @@ describe("runInProcess", () => {
 	});
 
 	it("gives a CommonJS lib its sibling's exports on every call when an ES module imports both, the requirer first #8228 (the second call read the sibling as a circular require)", () => {
-		const faultingCall = 2;
-		for (let call = 0; call <= faultingCall; call++)
+		const faultShowsOnCall = 2;
+		for (let call = 1; call <= faultShowsOnCall + 1; call++)
 			expect(runInProcess(PAIR_PROBE)).toMatchObject({
 				status: 0,
 				stdout: "77",
