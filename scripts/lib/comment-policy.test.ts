@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	CODE_FILE,
 	COMMENT_FORMS,
 	depsPattern,
 	judgeSource,
@@ -826,5 +827,22 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 			read.push(...stems.filter((ext) => langOf(`a/b.${ext}`, "") !== null));
 		}
 		expect(read.sort()).toEqual([...named].sort());
+	});
+
+	it("reads, arms on and parses the same extensions of up to four letters", () => {
+		const arm = GATES.find((g) => g.id === "comment-policy")?.arm.pattern;
+		const letters = "abcdefghijklmnopqrstuvwxyz";
+		let stems = [""];
+		const disagreeing: string[] = [];
+		for (let length = 1; length <= 4; length++) {
+			stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
+			for (const ext of stems) {
+				const file = `a/b.${ext}`;
+				const parsed = langOf(file, "") !== null;
+				if (CODE_FILE.test(file) !== parsed || arm?.test(file) !== parsed)
+					disagreeing.push(ext);
+			}
+		}
+		expect(disagreeing).toEqual([]);
 	});
 });
