@@ -168,18 +168,46 @@ function triedCount(body) {
 	return best;
 }
 
+const BANG_STEP = /^[ \t]*! \S/m;
+const RUN_COMMAND =
+	/(?<![a-z0-9])(?:run|runs|running|type|types|typing|paste|pastes|pasting|execute|executes|executing)(?![a-z0-9])[^.;]*?`[^`\n]+`/i;
+const CODE_SPAN = /`[^`\n]*`/g;
+// #8278: a delete or a refused act is lifted by his yes in session (R7738-349)
+const COMMAND_DOABLE = /^(?:delet|refused)/i;
+
+/**
+ * @param {string} body
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isCommandStep(body, line) {
+	if (!BANG_STEP.test(body) && !RUN_COMMAND.test(line)) return false;
+	const act = actPart(line)
+		.replace(CODE_SPAN, " ")
+		.replace(new RegExp(SESSION_SURFACE.source, "gi"), " ");
+	return [...act.matchAll(FOUNDER_ACT_WORD)].every((m) =>
+		COMMAND_DOABLE.test(m[0]),
+	);
+}
+
+const COMMAND_STEP_FAULT = {
+	says: "hands the founder only a command to run in Claude Code — a `! ` paste, or a backticked command the Outside line tells him to run — and names no act of his own outside it",
+	fix: "A command a `! ` paste runs is the session's, not an outside act, and no `Tried:` list makes it one. Relabel takes:wayfinder: the session asks his yes in a round, then runs the command or hands him the `! ` paste (`rule:founder-handover`).",
+};
+
 const CLOSE_WHEN_MARKER = "Close when:";
 const CLOSE_WHEN_LINE = /Close when:[ \t*]*[^\s*]/;
 
 /**
  * @param {string} body
- * @returns {{fault: "NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED", line: string}|null}
+ * @returns {{fault: "NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"COMMAND-STEP"|"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED", line: string}|null}
  */
 function outsideLineFault(body) {
 	const line = OUTSIDE_TEXT.exec(body)?.[0] ?? "";
 	if (!OUTSIDE_LINE.test(body)) return { fault: "NO-OUTSIDE-ACT", line };
 	if (BARRED_ACT.test(line)) return { fault: "BARRED-NOT-IMPOSSIBLE", line };
 	if (REPO_FILE_ACT.test(line)) return { fault: "REPO-FILE-ACT", line };
+	if (isCommandStep(body, line)) return { fault: "COMMAND-STEP", line };
 	const fault = actFault(actPart(line), triedCount(body));
 	return fault ? { fault, line } : null;
 }
@@ -219,15 +247,6 @@ function actWordFault(act, tried, words) {
 		return "REFUSED-UNTRIED";
 	return null;
 }
-
-/**
- * @param {string} body
- * @returns {boolean}
- */
-const hasRefusedOutsideAct = (body) =>
-	[...(OUTSIDE_TEXT.exec(body)?.[0] ?? "").matchAll(FOUNDER_ACT_WORD)].some(
-		(m) => REFUSED_WORD.test(m[0]),
-	);
 
 const TRIED_LIST = `a **Tried:** line followed directly by at least ${TRIED_MIN_ROUTES} list items`;
 const UNTRIED_FAULTS = {
@@ -274,6 +293,8 @@ function takesRefusal(labels, body) {
 		const { says, fix } = UNTRIED_FAULTS[found.fault];
 		return `takes:human, but the Outside line ${says}: "${found.line}". ${fix} ${rule}`;
 	}
+	if (found.fault === "COMMAND-STEP")
+		return `takes:human, but the body ${COMMAND_STEP_FAULT.says}: "${found.line}". ${COMMAND_STEP_FAULT.fix} ${rule}`;
 	if (found.fault === "OBSERVE-ONLY")
 		return `takes:human, but the Outside line's only founder part is to observe a result: "${found.line}". Try what ${scriptPath("lib/rule-text.sh")} observe-first names; only where every route failed, ${TRIED_WAY}.`;
 	if (found.fault === "BARRED-NOT-IMPOSSIBLE")
@@ -284,6 +305,7 @@ function takesRefusal(labels, body) {
 module.exports = {
 	CLOSE_WHEN_LINE,
 	CLOSE_WHEN_MARKER,
+	COMMAND_STEP_FAULT,
 	COMMAND_VALUES,
 	NO_COMMAND_VALUES,
 	OUTSIDE_MARKER,
@@ -293,7 +315,6 @@ module.exports = {
 	TRIED_MIN_ROUTES,
 	TRIED_WAY,
 	outsideLineFault,
-	hasRefusedOutsideAct,
 	loneCommandOf,
 	takesLabel,
 	takesOf,
