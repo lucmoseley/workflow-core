@@ -5,12 +5,11 @@ import { readChangedPaths } from "./lib/changed-paths.mts";
 import type { CheckSpec, Ctx, FaultItem, Sides } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import {
-	buildAddedCommonjsRefusal,
-	COMMONJS_PROGRAM,
+	buildAddedProgramRefusal,
+	judgesAddedProgram,
 } from "./lib/commonjs-program.mts";
-import { coreOwnedPaths } from "./lib/core-owned-files.js";
 import { dataOrThrow, readText } from "./lib/file-read.js";
-import { gitTopLevel } from "./lib/host-root.js";
+import { spawnGitSync } from "./lib/git.js";
 import { hostTypescript, warnNotRun } from "./lib/host-typescript.mts";
 import { tableRowCells } from "./lib/markdown-table.mts";
 import { globMatches } from "./lib/pathspec-glob.js";
@@ -54,11 +53,12 @@ function sidePaths(ctx: Ctx) {
 	return [...paths, ...renames.values()].filter(inScope);
 }
 
-const isSwitchRow = (cells: string[]) =>
-	cells.some((c) => /§N1(?![0-9])/.test(c)) &&
-	cells.some((c) =>
-		/^(?:off|switch-off|exception|excepted|except paths)$/i.test(c),
-	);
+const isN1ChangeRow = (cells: string[]) =>
+	cells.some((c) => /§N1(?![0-9])/.test(c));
+
+const SWITCH_OFF = /^(?:off|switch-off)$/i;
+
+const EXCEPTION = /^(?:exception|excepted|except paths)$/i;
 
 function changesSection(text: string): string[] {
 	const lines: string[] = [];
@@ -70,17 +70,40 @@ function changesSection(text: string): string[] {
 	return lines;
 }
 
-function readSwitchedOff(ctx: Ctx): string[] {
-	const file = path.join(gitTopLevel(process.cwd()), LOCAL_REL);
-	const read = readText(file);
-	if (read.state === "absent") return [];
+type JudgedRead =
+	| { readonly state: "absent" }
+	| { readonly state: "unreadable"; readonly message: string }
+	| { readonly state: "read"; readonly data: string };
+
+function readJudged(ctx: Ctx, rel: string): JudgedRead {
+	const spec = `${ctx.value("--head", "")}:${rel}`;
+	const type = spawnGitSync(["cat-file", "-t", spec], { encoding: "utf8" });
+	if (type.status !== 0) return { state: "absent" };
+	const kind = String(type.stdout).trim();
+	if (kind !== "blob")
+		return { state: "unreadable", message: `it is a ${kind} in the judged tree` };
+	const blob = spawnGitSync(["cat-file", "blob", spec], { encoding: "utf8" });
+	return blob.status === 0
+		? { state: "read", data: String(blob.stdout) }
+		: { state: "unreadable", message: String(blob.stderr).trim() };
+}
+
+interface N1Changes {
+	readonly wholeRepo: boolean;
+	readonly globs: readonly string[];
+}
+
+function readN1Changes(ctx: Ctx): N1Changes {
+	const read = readJudged(ctx, LOCAL_REL);
+	if (read.state === "absent") return { wholeRepo: false, globs: [] };
 	if (read.state === "unreadable") {
-		const message = `read no §N1 switch: ${LOCAL_REL} is unreadable (${read.message}), so every added program is judged.`;
+		const message = `read no §N1 change: ${LOCAL_REL} is unreadable (${read.message}), so every added program is judged.`;
 		ctx.say(`WARN: ${message}`);
-		ctx.warn("UNREAD-SWITCH", message);
-		return [];
+		ctx.warn("UNREAD-CHANGES", message);
+		return { wholeRepo: false, globs: [] };
 	}
 	const globs: string[] = [];
+	let wholeRepo = false;
 	let pathColumn = -1;
 	let inTable = false;
 	for (const line of changesSection(read.data)) {
@@ -94,27 +117,27 @@ function readSwitchedOff(ctx: Ctx): string[] {
 			pathColumn = cells.findIndex((c) => /^(?:paths?|scope)$/i.test(c));
 			continue;
 		}
-		const paths = cells[pathColumn];
-		if (paths === undefined || !isSwitchRow(cells)) continue;
-		for (const [, glob] of paths.matchAll(/`([^`]+)`/g))
-			if (glob) globs.push(glob);
+		if (!isN1ChangeRow(cells)) continue;
+		const named = [...(cells[pathColumn] ?? "").matchAll(/`([^`]+)`/g)]
+			.map(([, glob]) => glob)
+			.filter((glob) => glob !== undefined);
+		const off = cells.some((c) => SWITCH_OFF.test(c));
+		if (off && named.length === 0) wholeRepo = true;
+		else if (off || cells.some((c) => EXCEPTION.test(c))) globs.push(...named);
 	}
-	return globs;
+	return { wholeRepo, globs };
 }
 
 function judgeAdded(ctx: Ctx) {
 	const { added } = changedOnce(ctx);
-	const core = new Set(coreOwnedPaths());
-	const programs = [...added].filter(
-		(rel) => COMMONJS_PROGRAM.test(rel) && !core.has(rel),
-	);
+	const programs = [...added].filter(judgesAddedProgram);
 	if (programs.length === 0) return { programs: 0, refused: 0 };
-	const off = readSwitchedOff(ctx);
-	const refused = programs.filter(
-		(rel) => !off.some((glob) => globMatches(glob, rel)),
-	);
+	const { wholeRepo, globs } = readN1Changes(ctx);
+	const refused = wholeRepo
+		? []
+		: programs.filter((rel) => !globs.some((glob) => globMatches(glob, rel)));
 	for (const rel of refused) {
-		const message = buildAddedCommonjsRefusal(rel);
+		const message = buildAddedProgramRefusal(rel);
 		ctx.say(message);
 		ctx.fail(ADDED_TAG, message, { file: rel });
 	}

@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { COMMONJS_PROGRAM } = require("./commonjs-program.mts");
+const { judgesAddedProgram } = require("./commonjs-program.mts");
 const { coreRoot } = require("./script-path.js");
 const {
 	JS_EXT_SOURCE,
@@ -304,7 +304,7 @@ const GATES = [
 		script: "scripts/check-ts-module-loads.mts",
 		lander: "none",
 		args: ["--against", "HEAD"],
-		arm: { pattern: /\.ts$/, added: COMMONJS_PROGRAM },
+		arm: { pattern: /\.ts$/, added: judgesAddedProgram },
 		policy: "gate",
 		kind: "checker",
 		staged: "scripts/a.ts",
@@ -312,7 +312,7 @@ const GATES = [
 			"loads it untyped, so tsc checks no call into it",
 			"a hand-written shape or an `as` cast, which can drift from the module",
 			"naming a different path from the `require`",
-			"is a CommonJS file this range adds",
+			"program or library this range adds",
 		],
 		sources: [
 			"scripts/lib/ts-module-loads.mts",

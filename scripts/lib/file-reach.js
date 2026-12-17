@@ -284,12 +284,19 @@ function fileReach(file, text, fault, importerSearch) {
 function relativeSpecifiers(dir, code) {
 	/** @type {string[]} */
 	const joined = [];
+	const spans = inertSpans(code);
+	const inTemplateText = (/** @type {number} */ at) =>
+		code[
+			spans.find(([first, last]) => at >= first && at <= last)?.[0] ?? -1
+		] === "`" && isProse(code, spans, at);
 	for (const m of code.matchAll(JS_SPEC)) {
 		const spec = jsSpecifier(m);
-		if (spec.startsWith(".")) joined.push(path.join(dir, spec));
+		if (spec.startsWith(".") && !inTemplateText(m.index ?? 0))
+			joined.push(path.join(dir, spec));
 	}
 	for (const m of code.matchAll(CREATE_REQUIRE_SPEC))
-		joined.push(path.join(dir, requiredGroup(m, 1, CREATE_REQUIRE_SPEC)));
+		if (!inTemplateText(m.index ?? 0))
+			joined.push(path.join(dir, requiredGroup(m, 1, CREATE_REQUIRE_SPEC)));
 	return joined;
 }
 

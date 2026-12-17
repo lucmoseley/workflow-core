@@ -7,7 +7,7 @@ const { armed } = require("./precommit-arm.js");
  * @typedef {"every" | "merge" | "batch" | "none"} Lander
  * @typedef {{ status: string, path: string }} StagedEntry
  * @typedef {{ always: true }
- *   | { pattern: RegExp, added?: RegExp, live?: boolean, computed?: string }
+ *   | { pattern: RegExp, added?: (path: string) => boolean, live?: boolean, computed?: string }
  *   | { computed: string }} Arm
  * @typedef {{ exit: number, stdout: string, stderr: string }} RowResult
  * @typedef {{ routes?: string[], unlessRoutes?: string[], facts?: string[],

@@ -1137,6 +1137,18 @@ describe("a JS file's loads and reads (#4790 round 4)", () => {
 		expect(js(code).unread).toEqual([]);
 	});
 
+	it("reaches no module a template's text names, and one its interpolation loads", () => {
+		const r = js(
+			[
+				'const SCRIPT = `require("./a.js")`;\n',
+				"const s = `$",
+				'{require("./b.js")}`;\n',
+			].join(""),
+			{ "lib/a.js": "", "lib/b.js": "" },
+		);
+		expect(r.edges).toEqual(["lib/b.js"]);
+	});
+
 	it("reads a data file joined off __dirname, through any binding of path", () => {
 		const r = js(
 			'const M = nodePath.join(__dirname, "m.json");\nconst C = path.join(__dirname, "c.js");\nconst G = path.join(__dirname, "gone.json");\n',

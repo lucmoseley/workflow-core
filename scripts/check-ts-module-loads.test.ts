@@ -214,7 +214,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 	const program = "scripts/lib/x.js";
 	const cjs = "module.exports = {};\n";
 	const refusal = (rel: string) =>
-		`${rel} is a CommonJS file this range adds. A new program or library is \`.mts\` (§N1); a test kit, fake or fixture module is \`.ts\`.`;
+		`${rel} is a \`${path.extname(rel)}\` program or library this range adds. A new program or library is \`.mts\` (§N1); a test kit, fake or fixture module is \`.ts\`.`;
 	const keys = async () =>
 		JSON.parse((await run("--against", "HEAD", "--json")).out).keys;
 	const switchTable = (
@@ -251,6 +251,18 @@ describe("the gate, on a CommonJS program the range adds", () => {
 
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(refusal(rel));
+	});
+
+	it("names an added .mjs program by its extension, never as CommonJS", async () => {
+		const rel = "scripts/x.mjs";
+		seed({});
+		track(rel, "export {};\n");
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(`${rel} is a \`.mjs\` program or library`);
+		expect(r.out).not.toContain("CommonJS file");
 	});
 
 	it("passes an added .js under a fixtures/ directory", async () => {
@@ -337,6 +349,72 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		},
 	);
 
+	it.each([
+		["| §N1 House (CommonJS) | off |  | A stack it cannot fit | #1 |", undefined],
+		[
+			"| 1 | §N1 | switch-off | the whole repo | A stack it cannot fit | #1 |",
+			numbered,
+		],
+	])(
+		"passes every added program where a §N1 off row names no path: %s",
+		async (row, header) => {
+			seed({ "docs/code-standards.md": switchTable(row, header) });
+			track(program, cjs);
+			track(".claude/skills/s/scripts/x.cjs", cjs);
+
+			expect((await gate()).status).toBe(0);
+		},
+	);
+
+	it("refuses a path a §N1 exception row names no glob for, as the whole-repo off rows above do not", async () => {
+		seed({
+			"docs/code-standards.md": switchTable(
+				"| 1 | §N1 | exception | the bot's worker | A stack it cannot fit | #1 |",
+				numbered,
+			),
+		});
+		track(program, cjs);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(program));
+	});
+
+	it("reads the switch from the staged tree, not an unstaged edit to the local file", async () => {
+		seed({});
+		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
+		fs.writeFileSync(
+			path.join(root, "docs", "code-standards.md"),
+			switchTable(
+				"| §N1 House (CommonJS) | off | `scripts/lib/*.js` | A stack it cannot fit | #1 |",
+			),
+		);
+		track(program, cjs);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(program));
+	});
+
+	it("reads the switch from the --head commit, not the working tree", async () => {
+		seed({});
+		track(
+			"docs/code-standards.md",
+			switchTable(
+				"| §N1 House (CommonJS) | off | `scripts/lib/*.js` | A stack it cannot fit | #1 |",
+			),
+		);
+		track(program, cjs);
+		git("commit", "-qm", "switch");
+		git("rm", "-q", "docs/code-standards.md");
+
+		const r = await run("--against", "HEAD~1", "--head", "HEAD");
+
+		expect(r.status).toBe(0);
+	});
+
 	it("refuses a path a §N1 row outside the changes table names, as the paired pass above does not", async () => {
 		seed({
 			"docs/code-standards.md": [
@@ -395,16 +473,15 @@ describe("the gate, on a CommonJS program the range adds", () => {
 
 	it("judges every added program with one WARN where the local file is unreadable", async () => {
 		seed({});
-		fs.mkdirSync(path.join(root, "docs", "code-standards.md"), {
-			recursive: true,
-		});
+		track("docs/code-standards.md/x", "x\n");
 		track(program, cjs);
+		git("commit", "-qm", "a directory where the local file goes");
 
-		const r = await gate();
+		const r = await run("--against", "HEAD~1", "--head", "HEAD");
 
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(refusal(program));
-		expect(r.out.match(/WARN: read no §N1 switch/g)).toHaveLength(1);
+		expect(r.out.match(/WARN: read no §N1 change/g)).toHaveLength(1);
 	});
 
 	it("skips a range that adds no program and changes no .ts, without loading TypeScript", async () => {
