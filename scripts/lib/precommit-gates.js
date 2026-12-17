@@ -412,7 +412,9 @@ const GATES = [
 		script: "scripts/check-comment-policy.js",
 		lander: "batch",
 		args: ["--against", "HEAD"],
-		arm: { pattern: /\.(?:[cm]?[jt]sx?|py|sh|bash)$|(?:^|\/)[^/.]+$/ },
+		arm: {
+			pattern: /\.(?:[cm]?js|jsx|[cm]?ts|tsx|py|sh|bash)$|(?:^|\/)[^/.]+$/,
+		},
 		when: { facts: ["module:comments"] },
 		policy: "gate",
 		kind: "checker",
