@@ -56,11 +56,12 @@ function sidePaths(ctx: Ctx) {
 
 interface Columns {
 	readonly rule: number;
+	readonly change: number;
 	readonly path: number;
 }
 
-const isN1ChangeRow = (cells: string[], rule: number) =>
-	(rule < 0 ? cells : [cells[rule] ?? ""]).some((c) => /§N1(?![0-9])/.test(c));
+const cellsAt = (cells: string[], column: number) =>
+	column < 0 ? cells : [cells[column] ?? ""];
 
 const SWITCH_OFF = /^(?:off|switch-off)$/i;
 
@@ -110,12 +111,15 @@ const BACKTICKED = /`([^`]+)`/g;
 
 type N1Row = N1Changes | { readonly unread: string };
 
-const GLOB_LIST_GLUE = /\s|,|;|\band\b/gi;
+const GLOB_LIST_GLUE = /\s|[,;.]|<br\s*\/?>|\b(?:and|or)\b/gi;
 
 function parseN1Row(line: string, cells: string[], columns: Columns): N1Row {
-	if (!isN1ChangeRow(cells, columns.rule)) return NONE;
-	const off = cells.some((c) => SWITCH_OFF.test(c));
-	if (!off && !cells.some((c) => EXCEPTION.test(c))) return NONE;
+	if (!cellsAt(cells, columns.rule).some((c) => /§N1(?![0-9])/.test(c)))
+		return NONE;
+	const change = cellsAt(cells, columns.change);
+	const off = change.some((c) => SWITCH_OFF.test(c));
+	if (!off && !change.some((c) => EXCEPTION.test(c)))
+		return { unread: line.trim() };
 	const scope = cells[columns.path];
 	if (scope === undefined) return { unread: line.trim() };
 	const exceptions = [...scope.matchAll(BACKTICKED)].map((m) =>
@@ -146,7 +150,7 @@ function readN1Changes(ctx: Ctx): N1Changes {
 	}
 	const exceptions: string[] = [];
 	let switchedOff = false;
-	let columns: Columns = { rule: -1, path: -1 };
+	let columns: Columns = { rule: -1, change: -1, path: -1 };
 	let inTable = false;
 	for (const line of parseChangesSection(read.data)) {
 		if (!line.trim().startsWith("|")) {
@@ -158,6 +162,7 @@ function readN1Changes(ctx: Ctx): N1Changes {
 			inTable = true;
 			columns = {
 				rule: cells.findIndex((c) => /^(?:rule|base id)$/i.test(c)),
+				change: cells.findIndex((c) => /^(?:change|operation)$/i.test(c)),
 				path: cells.findIndex((c) => /^(?:paths?|scope)$/i.test(c)),
 			};
 			continue;

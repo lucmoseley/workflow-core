@@ -431,6 +431,47 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		expect(r.out).toContain(`WARN: read no path from the §N1 row \`${row}\``);
 	});
 
+	it.each([
+		[
+			"a change word it does not read",
+			"| 1 | §N1 | switch off | — | A stack it cannot fit | #1 |",
+		],
+		[
+			"off in its Reason, not its Operation",
+			"| 1 | §N1 | keep | — | off | #1 |",
+		],
+	])(
+		"judges every added program and names the row at WARN where a §N1 row holds %s: #8171 (the row was dropped unnamed, or read off from any cell)",
+		async (_holds, row) => {
+			seed({ "docs/code-standards.md": switchTable(row, numbered) });
+			track(program, cjs);
+
+			const r = await gate();
+
+			expect(r.status).toBe(1);
+			expect(r.out).toContain(`WARN: read no path from the §N1 row \`${row}\``);
+		},
+	);
+
+	it.each([
+		"`scripts/lib/*.js`.",
+		"`scripts/lib/*.js` or `bot/*.js`",
+		"`bot/*.js`<br>`scripts/lib/*.js`",
+	])(
+		"passes a path a §N1 exception row's Scope names as %s, as the prose Scope above does not: #8171 (punctuation beside a glob read as prose)",
+		async (scope) => {
+			seed({
+				"docs/code-standards.md": switchTable(
+					`| 1 | §N1 | exception | ${scope} | A stack it cannot fit | #1 |`,
+					numbered,
+				),
+			});
+			track(program, cjs);
+
+			expect((await gate()).status).toBe(0);
+		},
+	);
+
 	it("refuses every added program where only another row's Reason names §N1, as a §N1 off row does not: #8171 (§N1 in any cell made the row §N1's)", async () => {
 		seed({
 			"docs/code-standards.md": switchTable(
