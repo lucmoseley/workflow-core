@@ -1,6 +1,5 @@
 const { requiredGroup } = require("./regex-group.mts");
-const { inertSpans, isTemplateText } = require("./js-lex.js");
-const { stripComments } = require("./strip-comments.js");
+const { blankedCode, stripComments } = require("./strip-comments.js");
 
 const CALL_LOAD = /\b(?:require|import)\(\s*["'](\.\.?\/[^"']+)["']\s*\)/g;
 const STATEMENT_LOAD =
@@ -8,12 +7,13 @@ const STATEMENT_LOAD =
 
 /** @param {string} text @returns {string[]} */
 const localRequires = (text) => {
-	const code = stripComments(text);
-	const spans = inertSpans(code);
+	const { code, textSpans } = blankedCode(text);
 	return [CALL_LOAD, STATEMENT_LOAD]
 		.flatMap((re) =>
 			[...code.matchAll(re)]
-				.filter((m) => !isTemplateText(code, spans, m.index))
+				.filter(
+					(m) => !textSpans.some(([from, to]) => m.index >= from && m.index < to),
+				)
 				.map((m) => ({
 					at: m.index,
 					spec: requiredGroup(m, 1, re),

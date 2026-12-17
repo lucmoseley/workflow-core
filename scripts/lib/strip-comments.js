@@ -609,10 +609,17 @@ function blankRanges(source, ranges) {
 const blankComments = (source) => blankRanges(source, scan(source).comments);
 
 /** @param {string} source */
+function blankedCode(source) {
+	const { comments, textSpans } = scan(source);
+	return { code: blankRanges(source, comments), textSpans };
+}
+
+/** @param {string} source */
 const blankInert = (source) => blankRanges(source, scan(source).inert);
 
 module.exports = {
 	blankComments,
+	blankedCode,
 	blankInert,
 	bracketClose,
 	lexedSoFar,
