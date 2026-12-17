@@ -12,9 +12,26 @@ import {
 	MERGE_TREE_OF_HEAD,
 	repoFrom,
 } from "./lib/guard-registry-carry-testkit.ts";
-import { run } from "./lib/guard-registry-testkit.ts";
+import { ANCHORS, readAnchors, run } from "./lib/guard-registry-testkit.ts";
 
 describe("a merge carries a row whose sides changed different files of its closure (#4514), or one file git merged cleanly (#6784)", () => {
+	it("commits the merge with the row fresh, no --review run, where both sides changed different hunks of one library and git merged it cleanly (#6784)", () => {
+		const { root, git, tryGit, hooks, fresh } = repoFrom(hunksChanged);
+		const before = readAnchors(root)[GUARD];
+		hooks();
+
+		git("merge", "--no-ff", "--no-commit", "side");
+		const r = tryGit("commit", "--no-edit");
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.stderr).toContain(
+			`carried ${GUARD} across the merge, anchored ${readAnchors(root)[GUARD]}: git merged ${LIB_A}, which both sides changed, cleanly`,
+		);
+		expect(JSON.parse(git("show", `HEAD:${ANCHORS}`))[GUARD]).not.toBe(before);
+		expect(git("status", "--porcelain")).toBe("");
+		expect(fresh()).toBe(true);
+	});
+
 	it.each([
 		[
 			"does not parse",
