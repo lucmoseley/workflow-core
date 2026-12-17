@@ -48,39 +48,29 @@ function decide(given, ctx) {
 		return null;
 	}
 	if (!ctx.exists(target)) return null;
-	const name = splitName(target);
+	const parts = path.parse(target);
 	if (
-		hasStemEnding(name.base, ctx.session, ctx.agent) ||
+		hasStemEnding(parts.name, ctx.session, ctx.agent) ||
 		isReviewArtefactPath(target, ctx.session)
 	)
 		return null;
 	return {
 		deny: ctx.corePaths(
-			`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${buildInstead(name, ctx)} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
+			`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${buildInstead(parts, ctx)} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
 		),
 	};
 }
 
-/** @param {string} target */
-function splitName(target) {
-	const dir = path.dirname(target);
-	const file = path.basename(target);
-	const dot = file.lastIndexOf(".");
-	return dot > 0
-		? { dir, base: file.slice(0, dot), ext: file.slice(dot) }
-		: { dir, base: file, ext: "" };
-}
-
 /**
- * @param {{ dir: string, base: string, ext: string }} name
+ * @param {path.ParsedPath} parts
  * @param {ScratchContext} ctx
  * @returns {string}
  */
-function buildInstead({ dir, base, ext }, ctx) {
+function buildInstead({ dir, name, ext }, ctx) {
 	const stem = ctx.agent ? agentStem(ctx.session, ctx.agent) : null;
 	return stem
-		? `\`${dir}/${base}-${stem}${ext}\` instead — your scratch stem, which keeps your names apart from your sibling agents'`
-		: `\`${dir}/${base}${reviewSuffix(ctx.session)}${ext}\` instead — scratch names carry the session's first eight id characters so two sessions on one issue never pick the same one`;
+		? `\`${dir}/${name}-${stem}${ext}\` instead — your scratch stem, which keeps your names apart from your sibling agents'`
+		: `\`${dir}/${name}${reviewSuffix(ctx.session)}${ext}\` instead — scratch names carry the session's first eight id characters so two sessions on one issue never pick the same one`;
 }
 
 module.exports = { field: "file_path", noun: "write", decide };
