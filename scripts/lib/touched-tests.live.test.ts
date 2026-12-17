@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { escapeRe } from "./regex-group.mts";
 import { selectTouched } from "./touched-tests.js";
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -28,7 +29,9 @@ function family(prefix: string): string[] {
 	)
 		.split("\n")
 		.filter((f) =>
-			new RegExp(`^scripts/${prefix}(-[\\w-]+)?\\.test\\.ts$`).test(f),
+			new RegExp(`^scripts/${escapeRe(prefix)}(-[\\w-]+)?\\.test\\.ts$`).test(
+				f,
+			),
 		);
 	expect(files).toContain(`scripts/${prefix}.test.ts`);
 	return files;

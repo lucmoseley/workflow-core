@@ -330,7 +330,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 		);
 	});
 
-	it("runs the step as a batch checker without the reworded split does (#8179)", () => {
+	it("runs the step under a batch checker that predates the reworded split (#8179)", () => {
 		const seed = seedCensus();
 		const filed: string[] = [];
 		const oldChecker = `${ROOT_ARG}const flags = process.argv.slice(2).filter((a, i, all) => a.startsWith("--") && all[i - 1] !== "--root" && a !== "--root");
