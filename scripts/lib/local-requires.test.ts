@@ -13,6 +13,15 @@ describe("localRequires", () => {
 		expect(localRequires(src)).toEqual(["./x.js"]);
 	});
 
+	it("skips a require written in a quoted string or a nested template's text (#8277)", () => {
+		const src = [
+			`spawnSync("node", ["-e", "require('./x.js')"]);`,
+			"const s = `$" + '{`require("./n.js")`}`;',
+			'require("./y.js");',
+		].join("\n");
+		expect(localRequires(src)).toEqual(["./y.js"]);
+	});
+
 	it("reads a load written straight after a block comment (#8277)", () => {
 		const src = '/* x */import "./a.js";\n/**/export * from "./d.js";\n';
 		expect(localRequires(src)).toEqual(["./a.js", "./d.js"]);
