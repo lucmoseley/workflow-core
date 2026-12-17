@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { judgesAddedProgram } = require("./commonjs-program.mts");
+const { isJudgedAddedProgram } = require("./commonjs-program.mts");
 const { coreRoot } = require("./script-path.js");
 const {
 	JS_EXT_SOURCE,
@@ -304,7 +304,7 @@ const GATES = [
 		script: "scripts/check-ts-module-loads.mts",
 		lander: "none",
 		args: ["--against", "HEAD"],
-		arm: { pattern: /\.ts$/, added: judgesAddedProgram },
+		arm: { pattern: /\.ts$/, added: isJudgedAddedProgram },
 		policy: "gate",
 		kind: "checker",
 		staged: "scripts/a.ts",

@@ -253,7 +253,7 @@ describe("arming", () => {
 		]);
 	});
 
-	it("arms ts-module-loads on an added program, and not on an edit, a move or a core-owned add", async () => {
+	it("arms ts-module-loads on an added program, and not on an edit, a move or a core-owned add: #8267 (a move and a core-owned add armed it)", async () => {
 		const gate = GATES.find((g) => g.id === "ts-module-loads");
 		expect(gate).toBeDefined();
 		const rows = [buildRow("ts-module-loads", { arm: gate?.arm as Arm })];

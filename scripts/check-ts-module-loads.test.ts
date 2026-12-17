@@ -253,7 +253,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		expect(r.out).toContain(refusal(rel));
 	});
 
-	it("names an added .mjs program by its extension, never as CommonJS", async () => {
+	it("names an added .mjs program by its extension, as the .cjs refusal above names its own: #8267 (it called a .mjs file CommonJS)", async () => {
 		const rel = "scripts/x.mjs";
 		seed({});
 		track(rel, "export {};\n");
@@ -262,7 +262,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(`${rel} is a \`.mjs\` program or library`);
-		expect(r.out).not.toContain("CommonJS file");
+		expect(r.out).not.toContain("CommonJS");
 	});
 
 	it("passes an added .js under a fixtures/ directory", async () => {
@@ -350,13 +350,16 @@ describe("the gate, on a CommonJS program the range adds", () => {
 	);
 
 	it.each([
-		["| §N1 House (CommonJS) | off |  | A stack it cannot fit | #1 |", undefined],
+		[
+			"| §N1 House (CommonJS) | off |  | A stack it cannot fit | #1 |",
+			undefined,
+		],
 		[
 			"| 1 | §N1 | switch-off | the whole repo | A stack it cannot fit | #1 |",
 			numbered,
 		],
 	])(
-		"passes every added program where a §N1 off row names no path: %s",
+		"passes every added program where a §N1 off row names no path, as the prose-path row below does not: #8267 (a whole-repo switch-off spared nothing) %s",
 		async (row, header) => {
 			seed({ "docs/code-standards.md": switchTable(row, header) });
 			track(program, cjs);
@@ -365,6 +368,20 @@ describe("the gate, on a CommonJS program the range adds", () => {
 			expect((await gate()).status).toBe(0);
 		},
 	);
+
+	it("refuses a path a §N1 off row names in prose, as the whole-repo off rows above do not", async () => {
+		seed({
+			"docs/code-standards.md": switchTable(
+				"| §N1 House (CommonJS) | off | bot/wa/*.js | A stack it cannot fit | #295 |",
+			),
+		});
+		track(program, cjs);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(program));
+	});
 
 	it("refuses a path a §N1 exception row names no glob for, as the whole-repo off rows above do not", async () => {
 		seed({
@@ -381,7 +398,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		expect(r.out).toContain(refusal(program));
 	});
 
-	it("reads the switch from the staged tree, not an unstaged edit to the local file", async () => {
+	it("reads the switch from the staged tree, not an unstaged edit to the local file, as the staged row above is read: #8267 (it read the working tree)", async () => {
 		seed({});
 		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 		fs.writeFileSync(
@@ -398,7 +415,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		expect(r.out).toContain(refusal(program));
 	});
 
-	it("reads the switch from the --head commit, not the working tree", async () => {
+	it("reads the switch from the --head commit, not the working tree: #8267 (it read the working tree)", async () => {
 		seed({});
 		track(
 			"docs/code-standards.md",

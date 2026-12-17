@@ -285,17 +285,13 @@ function relativeSpecifiers(dir, code) {
 	/** @type {string[]} */
 	const joined = [];
 	const spans = inertSpans(code);
-	const inTemplateText = (/** @type {number} */ at) =>
-		code[
-			spans.find(([first, last]) => at >= first && at <= last)?.[0] ?? -1
-		] === "`" && isProse(code, spans, at);
 	for (const m of code.matchAll(JS_SPEC)) {
 		const spec = jsSpecifier(m);
-		if (spec.startsWith(".") && !inTemplateText(m.index ?? 0))
+		if (spec.startsWith(".") && !isTemplateText(code, spans, m.index ?? 0))
 			joined.push(path.join(dir, spec));
 	}
 	for (const m of code.matchAll(CREATE_REQUIRE_SPEC))
-		if (!inTemplateText(m.index ?? 0))
+		if (!isTemplateText(code, spans, m.index ?? 0))
 			joined.push(path.join(dir, requiredGroup(m, 1, CREATE_REQUIRE_SPEC)));
 	return joined;
 }
@@ -376,9 +372,34 @@ function unreadLoads(file, code) {
  * @param {number} i
  */
 function isProse(code, spans, i) {
-	const span = spans.find(([first, last]) => i >= first && i <= last);
+	const span = spanAt(spans, i);
 	if (span === undefined) return false;
-	if (code[span[0]] !== "`") return true;
+	return code[span[0]] !== "`" || isTextOf(code, span, i);
+}
+
+/**
+ * @param {string} code
+ * @param {[number, number][]} spans
+ * @param {number} i
+ */
+function isTemplateText(code, spans, i) {
+	const span = spanAt(spans, i);
+	return span !== undefined && code[span[0]] === "`" && isTextOf(code, span, i);
+}
+
+/**
+ * @param {[number, number][]} spans
+ * @param {number} i
+ */
+const spanAt = (spans, i) =>
+	spans.find(([first, last]) => i >= first && i <= last);
+
+/**
+ * @param {string} code
+ * @param {[number, number]} span
+ * @param {number} i
+ */
+function isTextOf(code, span, i) {
 	let depth = 0;
 	for (let k = span[0] + 1; k < i; k++) {
 		const c = code[k];
