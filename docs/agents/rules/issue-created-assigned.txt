@@ -1,0 +1,1 @@
+**An issue you file for later is created unassigned**: `--assignee @me` only where this session works what it creates (`/to-spec`'s spec, not a `/to-tickets` batch), as a claim hides it from `/wayfinder` (mantahostels#702). Posting a question round on an issue is working it: claim it then (#1066).
