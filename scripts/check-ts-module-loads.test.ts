@@ -326,7 +326,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
-			"SKIP: this range changes no .ts file, and a local changes-table row switches §N1 off for each program it adds.",
+			"SKIP: this range changes no .ts file, and the local changes table switches §N1 off or excepts each program it adds.",
 		);
 	});
 

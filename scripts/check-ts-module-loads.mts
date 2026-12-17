@@ -174,7 +174,7 @@ function judgeRange(ctx: Ctx) {
 		return { noun: "program(s) or library(ies) added outside `.mts`" };
 	if (programs > 0)
 		ctx.skip(
-			"this range changes no .ts file, and a local changes-table row switches §N1 off for each program it adds.",
+			"this range changes no .ts file, and the local changes table switches §N1 off or excepts each program it adds.",
 		);
 	ctx.skip(
 		"this range changes no .ts file and adds no .js, .cjs or .mjs program of its own.",
