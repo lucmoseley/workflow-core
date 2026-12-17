@@ -47,31 +47,36 @@ function decide(given, ctx) {
 		return null;
 	}
 	if (!ctx.exists(target)) return null;
-	const instead = buildInstead(target, ctx);
-	return (
-		instead && {
-			deny: ctx.corePaths(
-				`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${instead} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
-			),
-		}
-	);
+	const { base, ext } = splitName(target);
+	if (hasStemEnding(base, ctx.session, ctx.agent)) return null;
+	return {
+		deny: ctx.corePaths(
+			`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${buildInstead(path.dirname(target), base, ext, ctx)} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
+		),
+	};
+}
+
+/** @param {string} target */
+function splitName(target) {
+	const name = path.basename(target);
+	const dot = name.lastIndexOf(".");
+	return dot > 0
+		? { base: name.slice(0, dot), ext: name.slice(dot) }
+		: { base: name, ext: "" };
 }
 
 /**
- * @param {string} target
+ * @param {string} dir
+ * @param {string} base
+ * @param {string} ext
  * @param {ScratchContext} ctx
- * @returns {string | null}
+ * @returns {string}
  */
-function buildInstead(target, ctx) {
-	const name = path.basename(target);
-	const dot = name.lastIndexOf(".");
-	const base = dot > 0 ? name.slice(0, dot) : name;
+function buildInstead(dir, base, ext, ctx) {
 	const stem = ctx.agent ? agentStem(ctx.session, ctx.agent) : null;
-	if (hasStemEnding(base, ctx.session, ctx.agent)) return null;
-	const ext = base === name ? "" : name.slice(dot);
 	return stem
-		? `\`${path.dirname(target)}/${base}-${stem}${ext}\` instead — your scratch stem, which keeps your names apart from your sibling agents'`
-		: `\`${path.dirname(target)}/${base}${reviewSuffix(ctx.session)}${ext}\` instead — scratch names carry the session's first eight id characters so two sessions on one issue never pick the same one`;
+		? `\`${dir}/${base}-${stem}${ext}\` instead — your scratch stem, which keeps your names apart from your sibling agents'`
+		: `\`${dir}/${base}${reviewSuffix(ctx.session)}${ext}\` instead — scratch names carry the session's first eight id characters so two sessions on one issue never pick the same one`;
 }
 
 module.exports = { field: "file_path", noun: "write", decide };
