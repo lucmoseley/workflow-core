@@ -63,7 +63,7 @@ const EXCEPTION = /^(?:exception|excepted|except paths)$/i;
 
 const WHOLE_REPO = /^(?:|[-—–]|(?:the )?whole repo)$/i;
 
-function changesSection(text: string): string[] {
+function parseChangesSection(text: string): string[] {
 	const lines: string[] = [];
 	let inChanges = false;
 	for (const line of text.split("\n")) {
@@ -103,19 +103,21 @@ const NONE: N1Changes = { switchedOff: false, exceptions: [] };
 
 const BACKTICKED = /`([^`]+)`/g;
 
-function readN1Row(cells: string[], pathColumn: number): N1Changes {
+type N1Row = N1Changes | { readonly unread: string };
+
+function parseN1Row(line: string, cells: string[], pathColumn: number): N1Row {
 	if (!isN1ChangeRow(cells)) return NONE;
-	const scope = (cells[pathColumn] ?? "").trim();
 	const off = cells.some((c) => SWITCH_OFF.test(c));
-	if (off && WHOLE_REPO.test(scope))
-		return { switchedOff: true, exceptions: [] };
 	if (!off && !cells.some((c) => EXCEPTION.test(c))) return NONE;
-	return {
-		switchedOff: false,
-		exceptions: [...scope.matchAll(BACKTICKED)].map((m) =>
-			requiredGroup(m, 1, BACKTICKED),
-		),
-	};
+	const scope = pathColumn < 0 ? cells.join(" ") : cells[pathColumn];
+	if (scope === undefined) return { unread: line.trim() };
+	const exceptions = [...scope.matchAll(BACKTICKED)].map((m) =>
+		requiredGroup(m, 1, BACKTICKED),
+	);
+	if (exceptions.length > 0) return { switchedOff: false, exceptions };
+	if (off && (pathColumn < 0 || WHOLE_REPO.test(scope.trim())))
+		return { switchedOff: true, exceptions: [] };
+	return { unread: line.trim() };
 }
 
 function readN1Changes(ctx: Ctx): N1Changes {
@@ -131,7 +133,7 @@ function readN1Changes(ctx: Ctx): N1Changes {
 	let switchedOff = false;
 	let pathColumn = -1;
 	let inTable = false;
-	for (const line of changesSection(read.data)) {
+	for (const line of parseChangesSection(read.data)) {
 		if (!line.trim().startsWith("|")) {
 			inTable = false;
 			continue;
@@ -142,7 +144,13 @@ function readN1Changes(ctx: Ctx): N1Changes {
 			pathColumn = cells.findIndex((c) => /^(?:paths?|scope)$/i.test(c));
 			continue;
 		}
-		const row = readN1Row(cells, pathColumn);
+		const row = parseN1Row(line, cells, pathColumn);
+		if ("unread" in row) {
+			const message = `read no path from the §N1 row \`${row.unread}\` in ${LOCAL_REL}: a row spares only the backticked globs its Scope or Paths cell names, and an off row spares the whole repo only where that cell is empty, a dash or "the whole repo", so the paths it means are judged.`;
+			ctx.say(`WARN: ${message}`);
+			ctx.warn("UNREAD-CHANGES", message);
+			continue;
+		}
 		switchedOff ||= row.switchedOff;
 		exceptions.push(...row.exceptions);
 	}
