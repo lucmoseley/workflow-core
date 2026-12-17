@@ -51,7 +51,7 @@ function tiesTouched(diff: string): boolean {
 }
 
 const GUIDE =
-	"An anchored line passes moved, re-indented or renamed, never changed or deleted. To change the rule it carries, supersede it in this commit: record the new ruling (record-ruling --supersedes <old>, which deletes the old entry and names it in the new one's supersedes, or record-delegated-decision --supersedes for a delegated decision's id), anchor the new line `ruling:<new>`, and add the trailer `Supersedes: <old> -> <new>`. From an entry binding only on its goal (a recommended pick), depart from its means as `<id> departed from its means — <effect>: <reason>`, the reason naming the goal it keeps. Anything else is the founder's: only he sets WFC_RULING_EDIT=<id>[,<id>…] from his own terminal. An <id> is " +
+	"An anchored line passes moved, re-indented or renamed, never changed or deleted. To change the rule it carries, supersede it in this commit: record the new ruling (record-ruling --supersedes <old>, which deletes the old entry and names it in the new one's supersedes, or record-delegated-decision --supersedes for a delegated decision's id), anchor the new line `ruling:<new>`, and add the trailer `Supersedes: <old> -> <new>`. From an entry binding only on its goal (a recommended pick), depart from its means as `<id> departed from its means — <effect>: <reason>`, the reason naming the goal it keeps. Anything else is the founder's decision, asked in a /wayfinder round (takes:wayfinder, never takes:human): he sets WFC_RULING_EDIT=<id>[,<id>…] himself, as a `!` paste in the session. An <id> is " +
 	ID_FORM +
 	".";
 
