@@ -1203,6 +1203,28 @@ describe("the census rows it reads", () => {
 		expect(verdict('gh issue close 12 --reason "not planned"')).toBe("allow");
 	});
 
+	it("runs the census's pass step only once the whole close passes (#8253)", () => {
+		const passed: number[] = [];
+		const buildCensus = (n: number) => ({
+			refusal: "",
+			onPass: () => passed.push(n),
+		});
+		expect(
+			verdict("gh issue close 12", lined, {
+				census: buildCensus,
+				landing: () => ({ refusal: "#12's commit is not on origin/main." }),
+			}),
+		).toBe("deny");
+		expect(passed).toEqual([]);
+		expect(
+			verdict("gh issue close 12", lined, {
+				census: buildCensus,
+				landing: () => ({ refusal: "" }),
+			}),
+		).toBe("allow");
+		expect(passed).toEqual([12]);
+	});
+
 	it("fails open, recorded, where the census read runs out of the budget", () => {
 		reword();
 		expect(
