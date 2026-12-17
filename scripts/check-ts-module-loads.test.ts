@@ -217,13 +217,19 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		`${rel} is a CommonJS file this range adds. A new program or library is \`.mts\` (§N1); a test kit, fake or fixture module is \`.ts\`.`;
 	const keys = async () =>
 		JSON.parse((await run("--against", "HEAD", "--json")).out).keys;
-	const switchTable = (row: string) =>
+	const switchTable = (
+		row: string,
+		header = "| Rule | Change | Paths | Reason | Ticket |",
+	) =>
 		[
-			"| Rule | Change | Paths | Reason | Ticket |",
+			"## Changes to the base",
+			"",
+			header,
 			"|---|---|---|---|---|",
 			row,
 			"",
 		].join("\n");
+	const numbered = "| # | Base id | Operation | Scope | Reason | Ticket |";
 
 	it("refuses an added .js library under scripts/, naming it under its own tag", async () => {
 		seed({});
@@ -261,7 +267,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		expect((await gate()).status).toBe(0);
 	});
 
-	it("passes the core's own helper an adopter's skeleton commit adds", async () => {
+	it("passes the core's own helper an adopter's skeleton commit adds, as the refused added .js library above is not: #8228 (new-repo's skeleton commit dropped at land)", async () => {
 		seed({});
 		track("scripts/lib/resolve-core.js", cjs);
 
@@ -312,7 +318,45 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		);
 	});
 
-	it("reads the switch from the linked worktree it runs in, not the main checkout", async () => {
+	it.each([
+		["exception", "`scripts/lib/x.js`"],
+		["switch-off", "`scripts/lib/*.js`"],
+		["except paths", "`scripts/lib/*.js`"],
+	])(
+		"passes a path a numbered changes-table row's %s operation names in its Scope cell",
+		async (operation, scope) => {
+			seed({
+				"docs/code-standards.md": switchTable(
+					`| 1 | §N1 | ${operation} | ${scope} | A stack it cannot fit | #1 |`,
+					numbered,
+				),
+			});
+			track(program, cjs);
+
+			expect((await gate()).status).toBe(0);
+		},
+	);
+
+	it("refuses a path a §N1 row outside the changes table names, as the paired pass above does not", async () => {
+		seed({
+			"docs/code-standards.md": [
+				"## Primitives",
+				"",
+				"| Job | Paths | Rule | Change |",
+				"|---|---|---|---|",
+				"| Loading | `scripts/lib/*.js` | §N1 | off |",
+				"",
+			].join("\n"),
+		});
+		track(program, cjs);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(program));
+	});
+
+	it("reads the switch from the linked worktree it runs in, not the main checkout: #8228 (hostRoot() read the main checkout's table)", async () => {
 		seed({});
 		const wt = path.join(root, ".wt");
 		git("worktree", "add", "-q", "--detach", wt);
