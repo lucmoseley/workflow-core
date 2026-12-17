@@ -41,14 +41,14 @@ const {
  *   line: number, match: string, why: string }} Breach
  */
 
-const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|sh|bash)$|(?:^|\/)[^/.]+$/;
+const CODE_FILE = /\.(?:[cm]?js|jsx|[cm]?ts|tsx|py|sh|bash)$|(?:^|\/)[^/.]+$/;
 
 const COMMENT_FORMS =
-	"a licence header; a suppression of a rule on `scripts/lib/style-only-rules.json`; a bare `#N`, `ADR-NNNN` or RFC pointer; a one-line `measured` or `guess` derivation with its `#N`, or a `ruled, #N Qk` line; a note of at most two lines naming its source, a URL, other than a link behind a `#N` pointer, or a manifest dependency; a doc on an export `scripts/lib/helper-surface.json` lists; atop a file it lists, a usage block that invokes the file and cites no issue";
+	"a licence header; a suppression of a rule on `scripts/lib/style-only-rules.json`; a bare `#N`, `ADR-NNNN` or RFC pointer; a one-line `measured` or `guess` derivation with its `#N`, or a `ruled, #N Qk` line; a note of at most two lines naming its source, a URL, other than a link behind a `#N` pointer, or a manifest dependency; a doc on an export `scripts/lib/helper-surface.json` lists; atop a file it lists, a usage block that invokes the file and cites no issue; a trailing `ruling:R<id>` anchor";
 
 /** @param {string} rel @param {string} text @returns {Lang | null} */
 function langOf(rel, text) {
-	if (/\.[cm]?[jt]sx?$/.test(rel)) return "js";
+	if (/\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/.test(rel)) return "js";
 	if (rel.endsWith(".py")) return "py";
 	if (/\.(?:sh|bash)$/.test(rel)) return "sh";
 	if (/(?:^|\/)[^/.]+$/.test(rel) && /^#![^\n]*\b(?:ba|da|z)?sh\b/.test(text))

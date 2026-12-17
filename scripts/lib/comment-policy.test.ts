@@ -812,36 +812,19 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 		);
 	});
 
-	it("names exactly the file extensions the gate reads", () => {
+	it("names exactly the file extensions of up to four letters the gate reads", () => {
 		const fileSet = brief.slice(
 			brief.indexOf("A gate reads"),
 			brief.indexOf("extensionless"),
 		);
 		const named = [...fileSet.matchAll(/`\.([a-z]+)`/g)].map((m) => m[1]);
-		const candidates = [
-			...new Set([
-				...named,
-				"yml",
-				"yaml",
-				"html",
-				"css",
-				"scss",
-				"sql",
-				"vue",
-				"svelte",
-				"ps1",
-				"vbs",
-				"md",
-				"json",
-				"toml",
-				"rb",
-				"go",
-				"rs",
-				"java",
-			]),
-		];
-		const read = candidates.filter((ext) => langOf(`a/b.${ext}`, "") !== null);
-		expect(named.length).toBeGreaterThan(0);
+		const letters = "abcdefghijklmnopqrstuvwxyz";
+		let stems = [""];
+		const read: string[] = [];
+		for (let length = 1; length <= 4; length++) {
+			stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
+			read.push(...stems.filter((ext) => langOf(`a/b.${ext}`, "") !== null));
+		}
 		expect(read.sort()).toEqual([...named].sort());
 	});
 });
