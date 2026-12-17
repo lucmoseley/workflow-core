@@ -1,5 +1,6 @@
 // cli-args-exempt: #941
 
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const { scriptPath } = require("./script-path.js");
 const { asObject } = require("./json-shape.mts");
@@ -7,6 +8,7 @@ const path = require("node:path");
 const { readPluginRecord } = require("./plugin-record.js");
 const { claudeBin: resolveClaudeBin } = require("./claude-bin.js");
 const { gitleaksBin } = require("./gitleaks-bin.mts");
+const { pythonBin } = require("./python-bin.js");
 const {
 	run,
 	installFailure: reason,
@@ -906,6 +908,11 @@ function reportTools(out) {
 
 /** @param {string} tool */
 function which(tool) {
+	if (tool === "pypdf")
+		return (
+			spawnSync(pythonBin(), ["-c", "import pypdf"], { stdio: "ignore" })
+				.status === 0
+		);
 	const target = tool === "gitleaks" ? gitleaksBin() : tool;
 	if (path.isAbsolute(target)) return fs.existsSync(target);
 	for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
