@@ -53,7 +53,7 @@ describe("a name ending in a stem", () => {
 	it.each(["notes-66a5e2ef", "notes-66a5e2ef-3fa9c1"])(
 		"counts %s as ending in this session's stem",
 		(name) => {
-			expect(hasStemEnding(name, SID)).toBe(true);
+			expect(hasStemEnding(name, SID, null)).toBe(true);
 		},
 	);
 
@@ -64,7 +64,7 @@ describe("a name ending in a stem", () => {
 		"66a5e2ef-3fa9c1",
 		"notes",
 	])("does not count %s", (name) => {
-		expect(hasStemEnding(name, SID)).toBe(false);
+		expect(hasStemEnding(name, SID, null)).toBe(false);
 	});
 
 	it("counts, for an agent, only its own stem (#8236)", () => {

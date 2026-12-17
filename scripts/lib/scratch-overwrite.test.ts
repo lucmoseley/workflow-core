@@ -185,6 +185,22 @@ describe("never refused", () => {
 		).toBeNull();
 	});
 
+	it("inside a subagent, on the review artefact its parent named, while a bare-session name such as held-bbbbbbbb is still refused (#8263)", () => {
+		const file = scratch("review-reach-bbbbbbbb.md");
+		fs.writeFileSync(file, "x");
+		expect(
+			write(
+				B,
+				file,
+				buildToolCall(
+					"Write",
+					{ file_path: file, content: B },
+					{ session_id: B, cwd: repo, agent_id: "a1" },
+				),
+			),
+		).toBeNull();
+	});
+
 	it("outside .claude/tmp/, an existing file included", () => {
 		fs.writeFileSync(path.join(repo, "a.md"), "x");
 		expect(write(B, path.join(repo, "a.md"))).toBeNull();
