@@ -525,13 +525,6 @@ const TOOLS = [
 	"pypdf",
 ];
 
-const HELPERS = [
-	"scripts/browse.py",
-	"scripts/lib/fail_open.py",
-	"scripts/lib/resolve-core.js",
-];
-const COPIES_IF_HELD = ["scripts/lib/resolve_core.py"];
-
 const IGNORE_BEGIN = "# workflow-core:begin";
 const IGNORE_END = "# workflow-core:end";
 const IGNORED = [".claude/tmp/", ".claude/worktrees/", "/private/"];
@@ -625,7 +618,5 @@ module.exports = {
 	HOOKS,
 	LOCAL_HOOKS,
 	hookRootOf,
-	HELPERS,
-	COPIES_IF_HELD,
 	TOOLS,
 };

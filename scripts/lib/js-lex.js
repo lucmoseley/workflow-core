@@ -191,12 +191,51 @@ function inertSpans(text) {
 	return inertOf(text).spans;
 }
 
+/**
+ * @param {string} code
+ * @param {[number, number][]} spans
+ * @param {number} i
+ */
+function isTemplateText(code, spans, i) {
+	const span = spanAt(spans, i);
+	return span !== undefined && code[span[0]] === "`" && isTextOf(code, span, i);
+}
+
+/**
+ * @param {[number, number][]} spans
+ * @param {number} i
+ */
+const spanAt = (spans, i) =>
+	spans.find(([first, last]) => i >= first && i <= last);
+
+/**
+ * @param {string} code
+ * @param {[number, number]} span
+ * @param {number} i
+ */
+function isTextOf(code, span, i) {
+	let depth = 0;
+	for (let k = span[0] + 1; k < i; k++) {
+		const c = code[k];
+		if (depth === 0 && c === "\\") k++;
+		else if (depth === 0 && code.startsWith("${", k)) {
+			depth = 1;
+			k++;
+		} else if (depth > 0 && c === "{") depth++;
+		else if (depth > 0 && c === "}") depth--;
+	}
+	return depth === 0;
+}
+
 module.exports = {
 	closeOf,
 	isInsideInert,
 	tokenEnd,
 	bracketCloses,
 	inertSpans,
+	isTemplateText,
+	isTextOf,
+	spanAt,
 	statementEnd,
 	topLevelArgs,
 	topLevelArgsIn,
