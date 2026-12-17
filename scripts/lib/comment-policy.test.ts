@@ -785,10 +785,10 @@ describe("what is not a comment", () => {
 const SHORT_EXTENSIONS = (() => {
 	const letters = "abcdefghijklmnopqrstuvwxyz";
 	let stems = [""];
-	const all: string[] = [];
+	let all: string[] = [];
 	for (let length = 1; length <= 4; length++) {
 		stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
-		all.push(...stems);
+		all = all.concat(stems);
 	}
 	return all.map((ext) => ({ ext, parsed: langOf(`a/b.${ext}`, "") !== null }));
 })();
