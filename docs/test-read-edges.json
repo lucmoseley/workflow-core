@@ -8,7 +8,8 @@
 			"scripts/check-context-budget.test.ts"
 		],
 		".agents/skills/code-review/SKILL.md": [
-			"scripts/check-context-budget.test.ts"
+			"scripts/check-context-budget.test.ts",
+			"scripts/lib/comment-policy.test.ts"
 		],
 		".agents/skills/codebase-design/SKILL.md": [
 			"scripts/check-context-budget.test.ts"
@@ -628,6 +629,7 @@
 			"scripts/lib/check-in-process-armed-rows.contract.test.ts",
 			"scripts/lib/check-in-process-side-rows.contract.test.ts",
 			"scripts/lib/check-in-process.contract.test.ts",
+			"scripts/lib/comment-policy.test.ts",
 			"scripts/lib/core-owned-files.test.ts",
 			"scripts/lib/founder-wording.test.ts",
 			"scripts/lib/helper-surface.test.ts",
