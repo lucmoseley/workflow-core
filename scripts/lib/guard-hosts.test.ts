@@ -49,8 +49,9 @@ const HOSTS = {
 	"issue-create-label-host.js": (
 		m: typeof import("./issue-create-label-host.js"),
 	) => m.buildHostPorts,
-	"issue-placement-host.js": (m: typeof import("./issue-placement-host.js")) =>
-		m.buildHostPorts,
+	"issue-placement-host.mts": (
+		m: typeof import("./issue-placement-host.mts"),
+	) => m.buildHostPorts,
 	"npm-install-host.js": (m: typeof import("./npm-install-host.js")) =>
 		m.buildHostPorts,
 	"pip-install-host.js": (m: typeof import("./pip-install-host.js")) =>

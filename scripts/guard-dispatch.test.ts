@@ -1,7 +1,6 @@
 // @vitest-environment node
 
 import { spawnSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -691,11 +690,9 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		...extra,
 	});
 	const quiet = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "0" };
-	const ready = (prompt: string) =>
-		`${prompt}\nScratch stem: \`s1-${crypto.randomBytes(3).toString("hex")}\`.`;
 
 	it("refuses a prompt naming no artefact, never rewriting it, the artefact's directory made (#7369)", () => {
-		const out = emission(buildAgent({ prompt: ready("Do the work.") }), quiet);
+		const out = emission(buildAgent({ prompt: "Do the work." }), quiet);
 		expect(out.permissionDecision).toBe("deny");
 		const file = /^Artefact: (\S+)$/m.exec(out.permissionDecisionReason)?.[1];
 		expect(file?.startsWith(`${dir}/.claude/tmp/agents/do-a-thing-`)).toBe(
@@ -708,7 +705,7 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		const marker = path.join(dir, "burn-mode");
 		fs.writeFileSync(marker, "");
 		const env = { ...quiet, WFC_BURN_MARKER: marker };
-		const prompt = ready(`Do the work.\nArtefact: ${dir}/x.md`);
+		const prompt = `Do the work.\nArtefact: ${dir}/x.md`;
 		const out = emission(buildAgent({ prompt, model: "opus" }), env);
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toContain(
@@ -724,7 +721,7 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		);
 		const unrecorded = emission(
 			buildAgent({
-				prompt: ready(`Other work.\nArtefact: ${dir}/x.md`),
+				prompt: `Other work.\nArtefact: ${dir}/x.md`,
 				description: "another thing",
 				model: "fable",
 				effort: "low",
@@ -734,24 +731,10 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		expect(unrecorded.permissionDecisionReason).toContain('model: "opus"');
 	});
 
-	it("claims a stem once for the session, refusing the same prompt sent again (#7432, #7369)", () => {
-		const call = buildAgent({
-			prompt: ready(`Do the work.\nArtefact: ${dir}/x.md`),
-		});
-		const first = emission(call, quiet);
-		expect(first).not.toHaveProperty("permissionDecision");
-		expect(first.additionalContext).toContain("names its artefact");
-		const again = emission(call, quiet);
-		expect(again.permissionDecision).toBe("deny");
-		expect(again.permissionDecisionReason).toContain(
-			"an earlier send this session claimed its stem",
-		);
-	});
-
 	it("tells a background job to hold its turn on the watch's own ceiling", () => {
 		const file = `${dir}/x.md`;
 		const out = emission(
-			buildAgent({ prompt: ready(`Do the work.\nArtefact: ${file}`) }),
+			buildAgent({ prompt: `Do the work.\nArtefact: ${file}` }),
 			{
 				...quiet,
 				CLAUDE_JOB_DIR: path.join(dir, "job"),
@@ -792,7 +775,7 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		it("passes it where the env turns the snapshot off", () => {
 			const out = emission(
 				buildAgent({
-					prompt: ready("Score C005 blind.\nArtefact: .claude/tmp/x.md"),
+					prompt: "Score C005 blind.\nArtefact: .claude/tmp/x.md",
 				}),
 				{ CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" },
 			);
@@ -855,7 +838,7 @@ describe("the dot-read and wide-read cores through the hook line (#2791)", () =>
 		};
 		const env = { WFC_WIDE_READ_TOOL_BYTES: "1000" };
 		expect(emission(call, env).additionalContext).toContain(
-			`This \`Read\` pours a whole file into context: ${file} returns 1001 characters`,
+			`This \`Read\` pours a whole file into context: ${file}, 1001 characters`,
 		);
 		expect(emission(call, env)).toBeNull();
 	});

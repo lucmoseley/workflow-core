@@ -25,7 +25,7 @@ const {
 	stringOrNull,
 } = require("./lib/json-shape.mts");
 const { ghJson, raiseGhFailure } = require("./lib/gh");
-const { readIssueNodes } = require("./lib/issue-batch.js");
+const { readIssueNodes } = require("./lib/issue-batch.mts");
 const { loadSettledFile } = require("./lib/host-settled-file");
 const { requireKey } = require("./lib/workflow-core-config");
 

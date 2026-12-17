@@ -249,11 +249,7 @@ function sweepLeftovers(): void {
 	}
 }
 
-function outcomeOf(
-	{ rel, payload }: Entry,
-	r: JobResult,
-	side: string,
-): string {
+function outputOf({ rel, payload }: Entry, r: JobResult, side: string): string {
 	if (r.error || r.signal !== null) {
 		const why = r.stderr.trim();
 		throw new PayloadFault(
@@ -280,26 +276,86 @@ interface Entry {
 	index: number;
 }
 
-export interface Settled {
-	moved: Record<string, string[]>;
+interface Outcome {
+	exit: string;
+	stdout: boolean;
+	controls: Record<string, string>;
+	told: string[];
+}
+
+export interface MovedPayload {
+	name: string;
+	was: Outcome;
+	now: Outcome;
+}
+
+const CONTROL_FIELDS = ["decision", "continue"] as const;
+const TOLD_FIELDS = ["reason", "systemMessage"] as const;
+
+function hookFieldsOf(stdout: string): Pick<Outcome, "controls" | "told"> {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(stdout);
+	} catch {
+		return { controls: {}, told: [] };
+	}
+	const top = asObject(parsed);
+	if (top === null) return { controls: {}, told: [] };
+	const specific = asObject(top.hookSpecificOutput) ?? {};
+	const controls: Record<string, string> = {};
+	for (const field of CONTROL_FIELDS)
+		if (field in top) controls[field] = JSON.stringify(top[field]);
+	if ("permissionDecision" in specific)
+		controls.permissionDecision = JSON.stringify(specific.permissionDecision);
+	const told: string[] = TOLD_FIELDS.filter((f) => f in top);
+	if ("additionalContext" in specific) told.push("additionalContext");
+	return { controls, told };
+}
+
+// ruling:R8089-1
+function outcomeOf(output: string): Outcome {
+	const cut = output.indexOf("\0");
+	const exit = output.slice(0, cut).replace(/^exit /, "");
+	const stdout = output.slice(cut + 1);
+	return {
+		exit,
+		stdout: stdout.trim() !== "",
+		...hookFieldsOf(stdout.trim()),
+	};
+}
+
+export const outcomeText = (o: Outcome): string =>
+	[
+		`exit ${o.exit}`,
+		o.stdout ? "stdout" : "no stdout",
+		...Object.entries(o.controls).map(([k, v]) => `${k} ${v}`),
+		...o.told.map((f) => `with ${f}`),
+	].join(", ");
+
+export const isRefusal = (o: Outcome): boolean =>
+	o.exit !== "0" ||
+	o.controls.decision === '"block"' ||
+	o.controls.permissionDecision === '"deny"';
+
+interface Settled {
+	moved: Record<string, MovedPayload[]>;
 	unreplayed: string[];
 	passed: InstanceType<typeof CeilingPassed> | null;
 }
 
-// #7795
-export function replaySettled(
+type Git = (args: string[], what: string) => string;
+
+interface ReplayTree {
+	runSide: (at: string, side: string, picked: Entry[]) => Map<Entry, string>;
+}
+
+function withReplayTree<T>(
 	root: string,
-	{ sha, rev }: { sha: string; rev: string },
-	rows: Record<string, ReplayRow>,
-	{ ceiling }: { ceiling: GitCeiling },
-): Settled {
-	const entries: Entry[] = Object.entries(rows)
-		.flatMap(([rel, { anchor, payloads }]) =>
-			payloads.map((payload) => ({ rel, anchor, payload })),
-		)
-		.map((entry, index) => ({ ...entry, index }));
-	if (entries.length === 0) return { moved: {}, unreplayed: [], passed: null };
-	const git = (args: string[], what: string) =>
+	ceiling: GitCeiling,
+	count: number,
+	use: (replay: ReplayTree) => T,
+): T {
+	const git: Git = (args, what) =>
 		String(
 			ceiling.git(
 				["-C", root, ...args],
@@ -312,9 +368,6 @@ export function replaySettled(
 		path.join(os.tmpdir(), `${LEFTOVER_PREFIX}${process.pid}-`),
 	);
 	const tree = path.join(scratch, "tree");
-	const moved: Record<string, string[]> = {};
-	const anchors = [...new Set(entries.map((e) => e.anchor))];
-	let firstUnreplayed = 0;
 	try {
 		git(
 			["clone", "--quiet", "--shared", "--no-checkout", root, tree],
@@ -347,29 +400,67 @@ export function replaySettled(
 			const results = spawnAllSync(jobs);
 			if (ceiling.msLeft() <= 0)
 				throw new CeilingPassed(
-					`the census replay passed its ceiling replaying ${entries.length} payloads`,
+					`the census replay passed its ceiling replaying ${count} payloads`,
 				);
 			return new Map(
 				picked.map((entry, i) => [
 					entry,
-					outcomeOf(entry, entryAt(results, i, "replay result"), side),
+					outputOf(entry, entryAt(results, i, "replay result"), side),
 				]),
 			);
 		};
-		const after = runSide(sha, rev, entries);
-		for (const anchor of anchors) {
-			const picked = entries.filter((e) => e.anchor === anchor);
-			const before = runSide(
-				anchor,
-				`its anchor ${anchor.slice(0, SHORT_SHA)}`,
-				picked,
-			);
-			for (const entry of picked)
-				if (before.get(entry) !== after.get(entry))
-					moved[entry.rel] = [...(moved[entry.rel] ?? []), entry.payload.name];
-			firstUnreplayed += 1;
-		}
-		return { moved, unreplayed: [], passed: null };
+		return use({ runSide });
+	} finally {
+		fs.rmSync(scratch, { recursive: true, force: true });
+	}
+}
+
+const entriesOf = (rows: Record<string, ReplayRow>): Entry[] =>
+	Object.entries(rows)
+		.flatMap(([rel, { anchor, payloads }]) =>
+			payloads.map((payload) => ({ rel, anchor, payload })),
+		)
+		.map((entry, index) => ({ ...entry, index }));
+
+// #7795
+export function replaySettled(
+	root: string,
+	{ sha, rev }: { sha: string; rev: string },
+	rows: Record<string, ReplayRow>,
+	{ ceiling }: { ceiling: GitCeiling },
+): Settled {
+	const entries = entriesOf(rows);
+	if (entries.length === 0) return { moved: {}, unreplayed: [], passed: null };
+	const moved: Record<string, MovedPayload[]> = {};
+	const anchors = [...new Set(entries.map((e) => e.anchor))];
+	let firstUnreplayed = 0;
+	try {
+		return withReplayTree(root, ceiling, entries.length, ({ runSide }) => {
+			const after = runSide(sha, rev, entries);
+			for (const anchor of anchors) {
+				const picked = entries.filter((e) => e.anchor === anchor);
+				const before = runSide(
+					anchor,
+					`its anchor ${anchor.slice(0, SHORT_SHA)}`,
+					picked,
+				);
+				for (const entry of picked) {
+					const was = before.get(entry) ?? "";
+					const now = after.get(entry) ?? "";
+					if (was !== now)
+						moved[entry.rel] = [
+							...(moved[entry.rel] ?? []),
+							{
+								name: entry.payload.name,
+								was: outcomeOf(was),
+								now: outcomeOf(now),
+							},
+						];
+				}
+				firstUnreplayed += 1;
+			}
+			return { moved, unreplayed: [], passed: null };
+		});
 	} catch (e) {
 		if (!(e instanceof CeilingPassed)) throw e;
 		const cut = anchors.slice(firstUnreplayed);
@@ -377,9 +468,69 @@ export function replaySettled(
 			.filter((x) => cut.includes(x.anchor))
 			.map((x) => x.rel);
 		return { moved, unreplayed: [...new Set(rels)], passed: e };
-	} finally {
-		fs.rmSync(scratch, { recursive: true, force: true });
 	}
+}
+
+interface Varying {
+	payload: string;
+	where: string;
+	first: string;
+	second: string;
+}
+
+// guess, #7980: enough stdout either side of the first difference to show the varying token
+const VARYING_CONTEXT = 40;
+
+function firstDifference(a: string, b: string): number {
+	let i = 0;
+	while (i < a.length && i < b.length && a.charCodeAt(i) === b.charCodeAt(i))
+		i += 1;
+	return i;
+}
+
+// #7980
+export function replayTwice(
+	root: string,
+	{ sha, rev }: { sha: string; rev: string },
+	rows: Record<string, Payload[]>,
+	{ ceiling }: { ceiling: GitCeiling },
+): Record<string, Varying> {
+	const entries = entriesOf(
+		Object.fromEntries(
+			Object.entries(rows).map(([rel, payloads]) => [
+				rel,
+				{ anchor: sha, payloads },
+			]),
+		),
+	);
+	if (entries.length === 0) return {};
+	return withReplayTree(root, ceiling, 2 * entries.length, ({ runSide }) => {
+		const first = runSide(sha, rev, entries);
+		const second = runSide(sha, rev, entries);
+		const varying: Record<string, Varying> = {};
+		for (const entry of entries) {
+			const a = first.get(entry) ?? "";
+			const b = second.get(entry) ?? "";
+			if (a === b || entry.rel in varying) continue;
+			const at = firstDifference(a, b);
+			const stdoutFrom = a.indexOf("\0") + 1;
+			const where =
+				at < stdoutFrom
+					? "its exit status"
+					: `stdout byte ${Buffer.byteLength(a.slice(stdoutFrom, at))}`;
+			const clip = (text: string) =>
+				text
+					.slice(Math.max(0, at - VARYING_CONTEXT / 2), at + VARYING_CONTEXT)
+					.replace("\0", " ");
+			varying[entry.rel] = {
+				payload: entry.payload.name,
+				where,
+				first: clip(a),
+				second: clip(b),
+			};
+		}
+		return varying;
+	});
 }
 
 export function replayRowOf(

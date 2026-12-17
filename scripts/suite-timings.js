@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { scriptPath } = require("./lib/script-path.js");
-const { vitestRunner } = require("./lib/vitest-runner.js");
+const { vitestRunner } = require("./lib/vitest-runner.mts");
 const { caught } = require("./lib/caught.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { ghJson } = require("./lib/gh.js");

@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { censusRefusal } from "./census-close.js";
+import { buildReachReadsRemedy } from "./census-digest.js";
+import { remedyOf } from "./census-row.mts";
 import { buildLadderReason } from "./research-ladder.js";
 
 const CORE = path.join(__dirname, "..", "..");
@@ -36,10 +37,10 @@ describe("refusal script paths in an install (#1993)", () => {
 	it("names the census checker at the plugin root", () => {
 		expect(
 			namedScripts(
-				censusRefusal(5, {
-					rows: [{ rel: "guard-x.sh", kind: "unanchored" }],
-					reads: { added: ["docs/x.json"], dropped: [] },
-				}),
+				`${remedyOf("re-anchor", ["guard-x.sh"], {
+					anchors: "scripts/instruction-surface-anchors.json",
+					pointer: true,
+				})} ${buildReachReadsRemedy("scripts/instruction-surface-anchors.json")}`,
 			),
 		).toEqual([
 			`${root}/scripts/check-instruction-surface.js`,

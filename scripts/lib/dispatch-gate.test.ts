@@ -23,17 +23,8 @@ beforeEach(() => {
 	routes = new Set();
 });
 const WATCHER = path.join(__dirname, "..", "watch-artefact.js");
-let tags = 0;
-const stemmed = (prompt: string) =>
-	`${prompt}\nScratch stem: \`s1-${(tags++).toString(16).padStart(6, "0")}\`.`;
 const ready = (prompt = "Do it.") =>
-	stemmed(
-		/^Artefact:/m.test(prompt)
-			? prompt
-			: `${prompt}\nArtefact: .claude/tmp/x.md`,
-	);
-const stemOf = (text: string) =>
-	/^Scratch stem: `([^`]+)`/m.exec(text)?.[1] ?? null;
+	/^Artefact:/m.test(prompt) ? prompt : `${prompt}\nArtefact: .claude/tmp/x.md`;
 const blockOf = (reason: string) =>
 	/\n```\n([\s\S]*?)\n```\n/.exec(reason)?.[1] ??
 	expect.fail("the refusal names no lines to add");
@@ -56,7 +47,6 @@ function decideWith(
 		model = "",
 		job = false,
 		markFails = false,
-		claimFails = false,
 		readFails = false,
 		writeFails = false,
 	},
@@ -75,10 +65,6 @@ function decideWith(
 			},
 			session: "s1",
 			artefactFile: () => file,
-			claimStem: () => {
-				if (claimFails) throw new Error("EROFS");
-				return true;
-			},
 			hasRoute: (_s: string, line: string) => {
 				if (readFails) throw new Error("EIO");
 				return routes.has(line);
@@ -123,11 +109,10 @@ function refusal(input: unknown, opts: Opts) {
 describe("the composed gate", () => {
 	it("refuses a prompt naming no artefact and a routed model in one deny, naming both and making its directory (#7369, #7536)", () => {
 		const out = refusal(
-			{ prompt: stemmed("Do it."), description: "d", model: "haiku" },
+			{ prompt: "Do it.", description: "d", model: "haiku" },
 			{ file: FILE, burn: true },
 		);
 		expect(out.deny).toContain(`\n\`\`\`\nArtefact: ${FILE}\n`);
-		expect(out.deny).not.toContain("Scratch stem:");
 		expect(out.deny).toContain("\nAlso refused: the routing file runs");
 		expect(fieldsOf(out.deny)).toEqual({ model: "fable", effort: "high" });
 		expect(out.made).toEqual([path.dirname(FILE)]);
@@ -135,7 +120,7 @@ describe("the composed gate", () => {
 
 	it("passes the re-send of such a call, its lines added and its fields as named, unrouted (#7536)", () => {
 		const call = {
-			prompt: stemmed("Do it."),
+			prompt: "Do it.",
 			description: "d",
 			model: "haiku",
 		};
@@ -148,7 +133,7 @@ describe("the composed gate", () => {
 			},
 			{ file: FILE, burn: true },
 		);
-		expect(out?.prelude).toContain(`names its artefact: ${FILE}.`);
+		expect(out?.prelude).toContain(`${FILE} 120`);
 	});
 
 	it("refuses a routed model on a prompt carrying its lines, naming the fields and why, making no directory (#7536)", () => {
@@ -187,7 +172,6 @@ describe("the composed gate", () => {
 			{ prompt: ready("Artefact: a/b.md"), model: "haiku", effort: "low" },
 			{ file: FILE, burn: false },
 		);
-		expect(out?.prelude).toContain("This dispatch names its artefact: a/b.md.");
 		expect(out?.prelude).toContain("watch-artefact.js a/b.md 120");
 	});
 
@@ -197,8 +181,7 @@ describe("the composed gate", () => {
 			const file = path.join(home, "x", "a.md");
 			fs.mkdirSync(path.dirname(file));
 			fs.writeFileSync(file, "found");
-			const out = gate({ prompt: stemmed("Artefact: ~/x/a.md") }, { home });
-			expect(out?.prelude).toContain(`names its artefact: ${file}.`);
+			const out = gate({ prompt: "Artefact: ~/x/a.md" }, { home });
 			const watched = /watch-artefact\.js'? '?([^' ]+)'? 120/.exec(
 				out?.prelude ?? "",
 			)?.[1];
@@ -217,16 +200,13 @@ describe("the composed gate", () => {
 	});
 
 	it("leaves a `~/` artefact as written where HOME is relative", () => {
-		const out = gate(
-			{ prompt: stemmed("Artefact: ~/x/a.md") },
-			{ home: "rel" },
-		);
-		expect(out?.prelude).toContain("names its artefact: ~/x/a.md.");
+		const out = gate({ prompt: "Artefact: ~/x/a.md" }, { home: "rel" });
+		expect(out?.prelude).toContain("'~/x/a.md' 120");
 	});
 
 	it("tells an agent with no artefact to watch to end the turn", () => {
 		const out = gate(
-			{ prompt: stemmed("Find it."), subagent_type: "Explore" },
+			{ prompt: "Find it.", subagent_type: "Explore" },
 			{ file: FILE, burn: false },
 		);
 		expect(out?.prelude).toMatch(/^While this agent runs, end the turn/);
@@ -245,14 +225,13 @@ describe("the composed gate", () => {
 		it("refuses a prompt lacking its lines as an interactive session does, rewriting nothing (#7369)", () => {
 			const out = refusal({ prompt: "Do it." }, { job: true });
 			expect(blockOf(out.deny)).toContain(`Artefact: ${FILE}`);
-			expect(stemOf(blockOf(out.deny))).toMatch(/^s1-[0-9a-f]{6}$/);
 		});
 
 		it("prescribes a backgrounded watch while work remains, a foreground one once idle, for the prompt's own artefact, never ending the turn (#5554)", () => {
 			const prelude = String(gate({ prompt: ready() }, { job: true })?.prelude);
 			expect(prelude).toMatch(/hold the turn on `node .*watch-artefact\.js/);
 			expect(prelude).toContain(
-				"Run it with `run_in_background` while other work remains, in the foreground once idle, as `rule:job-holds-turn` says (#5554).",
+				"Run it with `run_in_background` while other work remains, in the foreground once idle (`rule:job-holds-turn`).",
 			);
 			expect(prelude).toContain("A `DONE` means the agent has stopped");
 			expect(prelude).not.toMatch(/end the turn|backgrounded/);
@@ -260,10 +239,8 @@ describe("the composed gate", () => {
 
 		it("hands an agent with no artefact a log-only wait, foreground once idle (#5515, #5554)", () => {
 			const prelude = String(
-				gate(
-					{ prompt: stemmed("Find it."), subagent_type: "Explore" },
-					{ job: true },
-				)?.prelude,
+				gate({ prompt: "Find it.", subagent_type: "Explore" }, { job: true })
+					?.prelude,
 			);
 			expect(prelude).toMatch(
 				/hold the turn on `node .*watch-artefact\.js --no-artefact 120 530 --log <output_file>`/,
@@ -317,8 +294,7 @@ describe("the composed gate", () => {
 const watchCommand = (named: string, home?: string) =>
 	/backgrounded `([^`]+)`/.exec(
 		String(
-			gate({ prompt: stemmed(`Artefact: ${named}`) }, home ? { home } : {})
-				?.prelude,
+			gate({ prompt: `Artefact: ${named}` }, home ? { home } : {})?.prelude,
 		),
 	)?.[1] ?? expect.fail("the context names no backgrounded watch");
 
@@ -346,7 +322,6 @@ describe("a routed-away session, in either mode (#4992)", () => {
 				env: { WFC_BURN_MARKER: "/burn-marker", HOME: "/home/u" },
 				session: "s1",
 				artefactFile: () => FILE,
-				claimStem: () => true,
 				hasRoute: () => false,
 				recordRoute: () => undefined,
 				makeDir: () => true,
@@ -534,10 +509,7 @@ describe("the watch command", () => {
 	it("ends a job's watch on its own ceiling, with room for node to start, inside the rule's timeout", () => {
 		const job = String(
 			/hold the turn on `([^`]+)`/.exec(
-				String(
-					gate({ prompt: stemmed(`Artefact: ${FILE}`) }, { job: true })
-						?.prelude,
-				),
+				String(gate({ prompt: `Artefact: ${FILE}` }, { job: true })?.prelude),
 			)?.[1],
 		);
 		const ceiling = Number(
@@ -639,9 +611,7 @@ const artefactOf = (text: string) =>
 
 describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 	it("is refused, never rewritten, naming a line under .claude/tmp/agents to add and making its directory", () => {
-		const v = envelopeOf(
-			buildBareDispatch({ prompt: stemmed("Do the work.") }),
-		);
+		const v = envelopeOf(buildBareDispatch({ prompt: "Do the work." }));
 		expect(v.permissionDecision).toBe("deny");
 		const reason = String(v.permissionDecisionReason);
 		expect(reason).toMatch(
@@ -652,25 +622,20 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 			true,
 		);
 		expect(blockOf(reason)).toContain("as each one lands");
-		expect(blockOf(reason)).not.toContain("Scratch stem:");
 		expect(fs.existsSync(path.dirname(file))).toBe(true);
 	});
 
 	it("passes once re-sent with the refusal's lines, unchanged, the session told to watch the artefact", () => {
 		const sent = buildBareDispatch({});
 		const reason = String(envelopeOf(sent).permissionDecisionReason);
-		expect(reason).toContain(
-			"lacks its `Artefact:` line or a scratch stem of its own",
-		);
+		expect(reason).toContain("lacks its `Artefact:` line");
 		const block = blockOf(reason);
 		const file = String(artefactOf(block));
 		const v = envelopeOf(
 			buildBareDispatch({ prompt: `${sent.tool_input.prompt}\n\n${block}` }),
 		);
 		expect(v).not.toHaveProperty("permissionDecision");
-		expect(v.additionalContext).toContain(
-			`This dispatch names its artefact: ${file}.`,
-		);
+		expect(v.additionalContext).toContain(`${file} 120`);
 		expect(v.additionalContext).toContain(` ${file} 120 --log <output_file>\``);
 	});
 
@@ -679,21 +644,19 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 			buildDispatch({ prompt: "Do it.\nArtefact: .claude/tmp/x.md" }),
 		);
 		expect(v).not.toHaveProperty("permissionDecision");
-		expect(v.additionalContext).toContain(
-			"This dispatch names its artefact: .claude/tmp/x.md.",
-		);
+		expect(v.additionalContext).toContain("This dispatch names its artefact.");
 		expect(v.additionalContext).toContain(
 			" .claude/tmp/x.md 120 --log <output_file>`",
 		);
 		expect(v.additionalContext).toContain(
-			"When the agent's completion notification arrives, `TaskStop` the watcher first.",
+			"on the agent's completion notification, `TaskStop` the watcher first.",
 		);
 	});
 
 	it("names the placeholder its line replaces", () => {
 		const v = envelopeOf(
 			buildBareDispatch({
-				prompt: stemmed("Do it.\n- **Artefact:** <path>\nThen report."),
+				prompt: "Do it.\n- **Artefact:** <path>\nThen report.",
 			}),
 		);
 		expect(v.permissionDecisionReason).toContain(
@@ -713,7 +676,7 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 
 	it("is owed by a fork", () => {
 		const v = envelopeOf(
-			buildBareDispatch({ subagent_type: "fork", prompt: stemmed("Do it.") }),
+			buildBareDispatch({ subagent_type: "fork", prompt: "Do it." }),
 		);
 		expect(artefactOf(String(v.permissionDecisionReason))).toMatch(/^\//);
 	});
@@ -732,121 +695,19 @@ describe("a dispatch whose prompt lacks its artefact line (#7369)", () => {
 	});
 });
 
-describe("a dispatch whose prompt lacks a scratch stem of its own (#7432, #7369)", () => {
-	const Artefact = "Do it.\nArtefact: .claude/tmp/x.md";
-
-	it("is refused, naming a stem of this session's after any artefact line", () => {
-		const reason = String(
-			envelopeOf(buildBareDispatch({})).permissionDecisionReason,
-		);
-		const block = blockOf(reason);
-		expect(stemOf(block)).toMatch(/^s1-[0-9a-f]{6}$/);
-		expect(block.indexOf("Scratch stem:")).toBeGreaterThan(
-			block.indexOf("Artefact:"),
-		);
-		expect(reason).toContain(
-			"the `Artefact:` block at the end; the `Scratch stem:` line at the end:",
-		);
-	});
-
-	it("names a different stem on each refusal", () => {
-		const stem = () =>
-			stemOf(
-				blockOf(
-					String(
-						envelopeOf(buildBareDispatch({ prompt: Artefact }))
-							.permissionDecisionReason,
-					),
-				),
-			);
-		expect(stem()).not.toBe(stem());
-	});
-
-	it("passes once re-sent with the stem, and refuses that stem to a later dispatch, so a copied prompt never shares it", () => {
-		const block = blockOf(
-			String(
-				envelopeOf(buildBareDispatch({ prompt: Artefact }))
-					.permissionDecisionReason,
-			),
-		);
-		const prompt = `${Artefact}\n${block}`;
-		expect(envelopeOf(buildBareDispatch({ prompt }))).not.toHaveProperty(
-			"permissionDecision",
-		);
-		const copied = String(
-			envelopeOf(buildBareDispatch({ prompt })).permissionDecisionReason,
-		);
-		expect(copied).toContain(
-			"lacks a scratch stem of its own: an earlier send this session claimed its stem, this same call's included where another check refused it. Re-send the same call with this line in its prompt, as written — the `Scratch stem:` line in place of every one it carries:",
-		);
-		expect(stemOf(blockOf(copied))).not.toBe(stemOf(block));
-	});
-
-	it("takes no stem for a call refused on its artefact, so the re-send keeps it", () => {
-		const prompt = stemmed("Do it.");
-		const reason = String(
-			envelopeOf(buildBareDispatch({ prompt })).permissionDecisionReason,
-		);
-		expect(reason).not.toContain("scratch stem");
-		const v = envelopeOf(
-			buildBareDispatch({ prompt: `${prompt}\n${blockOf(reason)}` }),
-		);
-		expect(v).not.toHaveProperty("permissionDecision");
-	});
-
-	it("lets a dispatch with a stem launch, logged, where the stem cannot be recorded (#7432)", () => {
-		const out = gate({ prompt: ready() }, { claimFails: true });
-		expect(out?.prelude).toContain("names its artefact");
-		expect(out?.logged).toEqual([
-			"scratch stem not recorded — a prompt copied from this dispatch may share its stem: EROFS",
-		]);
-	});
-
-	it("is refused where the prompt carries two stem lines, even both its own", () => {
-		const v = envelopeOf(buildBareDispatch({ prompt: stemmed(ready()) }));
-		expect(v.permissionDecisionReason).toContain(
-			"the `Scratch stem:` line in place of every one it carries",
-		);
-	});
-
-	it("is refused where its stem is another session's", () => {
-		const v = envelopeOf(
-			buildBareDispatch({
-				prompt: `${Artefact}\nScratch stem: \`s2-aaaaaa\`.`,
-			}),
-		);
-		expect(v.permissionDecisionReason).toContain(
-			"lacks a scratch stem of its own",
-		);
-	});
-
-	it.each(["Explore", "Plan"])(
-		"is owed by an %s agent, which has a shell though no artefact",
+describe("a dispatch whose prompt names its artefact and no scratch stem (#8236)", () => {
+	it.each(["general-purpose", "Explore", "fork"])(
+		"passes for a %s agent, which takes its stem at SubagentStart",
 		(type) => {
-			const reason = String(
-				envelopeOf(buildBareDispatch({ subagent_type: type }))
-					.permissionDecisionReason,
+			const v = envelopeOf(
+				buildBareDispatch({
+					subagent_type: type,
+					prompt: "Do it.\nArtefact: .claude/tmp/x.md",
+				}),
 			);
-			expect(stemOf(blockOf(reason))).not.toBeNull();
-			expect(reason).not.toContain("Artefact:");
-		},
-	);
-
-	it.each(["web-fetch", "statusline-setup"])(
-		"is not owed by a %s agent, which has no shell",
-		(type) => {
-			const v = envelopeOf(buildBareDispatch({ subagent_type: type }));
 			expect(v).not.toHaveProperty("permissionDecision");
 		},
 	);
-
-	it("is not owed with no session id", () => {
-		const v = envelopeOf({
-			...buildBareDispatch({ prompt: Artefact }),
-			session_id: "",
-		});
-		expect(v).not.toHaveProperty("permissionDecision");
-	});
 });
 
 describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
@@ -891,7 +752,7 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 	it("lets the dispatch launch and logs why where the record cannot be written", () => {
 		const out = gate(
 			{
-				prompt: stemmed("Review it.\nArtefact: .claude/tmp/review-spec-s1.md"),
+				prompt: "Review it.\nArtefact: .claude/tmp/review-spec-s1.md",
 			},
 			{ markFails: true },
 		);
@@ -902,11 +763,13 @@ describe("a review-axis dispatch, recorded as in flight (#6220)", () => {
 	});
 
 	it("writes none for a dispatch it refuses", () => {
-		envelopeOf(
+		const v = envelopeOf(
 			buildBareDispatch({
 				prompt: "Review it.\nArtefact: .claude/tmp/review-spec-s1.md",
+				model: "sonnet",
 			}),
 		);
+		expect(v.permissionDecision).toBe("deny");
 		expect(fs.existsSync(record())).toBe(false);
 	});
 

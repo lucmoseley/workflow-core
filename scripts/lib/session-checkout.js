@@ -36,7 +36,7 @@ const {
 	sweepIsolated,
 } = require("./isolated-worktree.js");
 const { relativeUnder } = require("./is-under.mts");
-const { readPreCommitHook, runRangeHook } = require("./range-hook.js");
+const { readPreCommitHook, runRangeHook } = require("./range-hook.mts");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { short } = require("./lander-git.js");

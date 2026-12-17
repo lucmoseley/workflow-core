@@ -16,7 +16,8 @@ const { caught } = require("./caught.js");
 
 /**
  * @typedef {import("./guard-verdict.js").Echoed} Echoed
- * @typedef {{ refusal: string } | { outOfBudget: true }} RefusalRead
+ * @typedef {{ refusal: string, onPass?: () => void }} Refusal
+ * @typedef {Refusal | { outOfBudget: true }} RefusalRead
  * @typedef {object} ClosePorts
  * @property {(args: string[], timeoutMs: number) => string} gh
  * @property {() => number} now
@@ -67,6 +68,7 @@ const CRITERIA_HEADING_RE = new RegExp(
  * @property {number} start
  * @property {string} fetched
  * @property {Issue | null} issue
+ * @property {(() => void)[]} onPass
  * @typedef {object} Close
  * @property {Echoed} echoed
  * @property {string} issue
@@ -92,16 +94,19 @@ function decide(command, ctx) {
 		start: ctx.now(),
 		fetched: "",
 		issue: null,
+		onPass: [],
 	};
-	return (
+	const verdict =
 		walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
 			...ctx,
 			judged: (cmd) =>
 				ghRuns(cmd).some(
 					({ gh }) => gh.args[0] === "issue" && gh.args[1] === "close",
 				),
-		}) ?? null
-	);
+		}) ?? null;
+	// #8253
+	if (verdict === null) for (const pass of run.onPass) pass();
+	return verdict;
 }
 
 /**
@@ -614,8 +619,7 @@ In one call, with the comment checked before anything is written: node ${run.ctx
  * @property {string} reader
  * @property {string} unchecked
  * @property {(at: string) => string} reading
- * @property {string} line
- * @property {(text: string) => boolean} hasLine
+ * @property {{ line: string, hasLine: (text: string) => boolean }} [escape]
  * @property {(ctx: CloseContext, n: number, timeoutMs: number,
  *  read: { comment: string, issue: Record<string, unknown> | undefined }) => RefusalRead} read
  * @property {number} capMs
@@ -629,8 +633,6 @@ const CENSUS_RULE = {
 	reader: "the census reader",
 	unchecked: "census rows unchecked",
 	reading: (at) => `${at}'s census rows`,
-	line: "a Census line",
-	hasLine: (text) => require("./census-close.js").hasCensusLine(text),
 	read: (ctx, n, ms, { issue }) =>
 		ctx.census(n, field(issue?.createdAt), ms, ctx.tree().root),
 	capMs: CENSUS_CALL_MS,
@@ -644,8 +646,10 @@ const LANDING_RULE = {
 	reader: "the landing reader",
 	unchecked: "landing unchecked",
 	reading: (at) => `whether ${at}'s commits landed`,
-	line: "an Unlanded line",
-	hasLine: (text) => require("./unlanded-commits.js").hasUnlandedLine(text),
+	escape: {
+		line: "an Unlanded line",
+		hasLine: (text) => require("./unlanded-commits.js").hasUnlandedLine(text),
+	},
 	read: (ctx, n, ms, { comment }) =>
 		ctx.landing(n, comment, ms, ctx.tree().root),
 	capMs: CALL_MS,
@@ -665,6 +669,14 @@ const judgeCensus = (run, close) => judgeRefusalRule(run, close, CENSUS_RULE);
  * @param {Close} close
  */
 const judgeLanding = (run, close) => judgeRefusalRule(run, close, LANDING_RULE);
+
+/**
+ * @param {Run} run
+ * @param {Refusal} read
+ */
+function holdPassStep(run, { onPass }) {
+	if (onPass) run.onPass.push(onPass);
+}
 
 /**
  * @param {Run} run
@@ -693,10 +705,10 @@ function judgeRefusalRule(run, close, rule) {
 	const n = Number(close.issue);
 	if (n < 1) return noVerdict(`${close.issue} is no issue number`);
 	const said = `${close.comment}\n\n${newest}`;
-	if (rule.hasLine(said)) return;
+	if (rule.escape?.hasLine(said)) return;
 	const unread = () =>
 		run.ctx.log(
-			`could not read ${at}'s newest comment for ${rule.line} — ${rule.unchecked}`,
+			`could not read ${at}'s ${rule.escape ? `newest comment for ${rule.escape.line}` : "issue"} — ${rule.unchecked}`,
 		);
 	if (!issue && rule.readsIssue) return unread();
 	/** @type {RefusalRead} */
@@ -715,7 +727,7 @@ function judgeRefusalRule(run, close, rule) {
 		);
 		return;
 	}
-	if (!read.refusal) return;
+	if (!read.refusal) return holdPassStep(run, read);
 	if (!issue) return unread();
 	deny(
 		run.ctx,
@@ -724,7 +736,7 @@ function judgeRefusalRule(run, close, rule) {
 
 @VERBATIM@ Where it goes: ${ruleOrFallback(run.ctx, "close-outstanding-where", "the close's own --comment, else the newest comment")}
 
-Re-run the close once ${rule.remedy} or the line is written — or, abandoning the issue, with --reason "not planned".`,
+Re-run the close once ${rule.remedy}${rule.escape ? " or the line is written" : ""} — or, abandoning the issue, with --reason "not planned".`,
 		read.refusal,
 	);
 }

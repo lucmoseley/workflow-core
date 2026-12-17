@@ -24,6 +24,10 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/hook-registrations.test.ts",
 	),
+	"scripts/lib/check-doc-map-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/check-doc-map-testkit.ts",
+	),
 	"scripts/lib/guard-core-load.js": path.join(
 		ROOT,
 		"scripts/lib/guard-core-load.js",
@@ -36,6 +40,18 @@ export const DECLARING: Record<string, string> = {
 	"scripts/lost-deny-rates.test.ts": path.join(
 		ROOT,
 		"scripts/lost-deny-rates.test.ts",
+	),
+	"scripts/session-checkout-land-merge.test.ts": path.join(
+		ROOT,
+		"scripts/session-checkout-land-merge.test.ts",
+	),
+	"scripts/session-checkout-land-review.test.ts": path.join(
+		ROOT,
+		"scripts/session-checkout-land-review.test.ts",
+	),
+	"scripts/session-checkout-land-store.test.ts": path.join(
+		ROOT,
+		"scripts/session-checkout-land-store.test.ts",
 	),
 	"vitest.setup.ts": path.join(ROOT, "vitest.setup.ts"),
 };

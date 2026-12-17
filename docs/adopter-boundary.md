@@ -19,7 +19,7 @@ The release tree an adopter installs. Tests, fixtures and TypeScript are left ou
 - `scripts/browser-profile-guard.sh` — refuses a command that would open a URL in a Chrome profile other than the one signed in to the session's account, derived live from `.claude.json` and Chrome's `Local State`.
 - `scripts/machine-figures.sh` — prints the machine's architecture, cores, `MemTotal` and `SwapTotal` at each session start, read live, and, on a Windows (WSL) machine, the line naming the desktop helper as the session's computer use.
 - `scripts/desktop-helper.mts` `scripts/desktop-helper.ps1` — the desktop helper the line names, which drives Windows apps through UI Automation, run through `claude-child.js desktop`; silent on any other machine, and shipped with no module flag.
-- `scripts/practice-guard.sh` `docs/practice-crafts.md` — the practice guard, which hands over the craft list on a first touch of `docs/practice/`, refuses an off-list note and refuses once a stop whose practice line does not hold up; and the craft list it reads.
+- `scripts/practice-guard.sh` `docs/practice-crafts.md` — the practice guard, which hands over the craft names on a first touch of `docs/practice/` and the source ranking on a first note write or edit, refuses an off-list note and refuses once a stop whose practice line does not hold up; and the craft list it reads.
 - `scripts/templates/adopter/session-rules.md` — the session rules' template, carrying the figure-free machine rules and the four working rules: Leading practice with the practice gate, removal means gone, nothing reported or requested to Anthropic, and no paid research or data APIs, worded once in `docs/working-contract.md`. <!-- ruling:R7738-825 -->
 - `docs/agents` — the rule text guards and skills read at runtime, the tracker rules among them.
 - `docs/effort-guide.md` — which model and effort a job gets.
@@ -36,7 +36,7 @@ The release tree an adopter installs. Tests, fixtures and TypeScript are left ou
 ## Written into the adopter
 
 - `.husky/pre-commit` `.husky/prepare-commit-msg` `.husky/commit-msg` `.husky/pre-merge-commit` `.husky/pre-applypatch` `.husky/post-commit` `.husky/post-merge` `.husky/post-checkout` `.husky/pre-push` `.husky/pre-auto-gc` — the hook shims, rewritten on every upgrade.
-- `scripts/browse.py` `scripts/lib/resolve-core.js` — helpers an adopter runs from its own tree, rewritten on every upgrade.
+- `scripts/browse.py` `scripts/lib/fail_open.py` `scripts/lib/resolve-core.js` — helpers an adopter runs from its own tree, rewritten on every upgrade.
 - `scripts/lib/resolve_core.py` — the Python resolver an adopter with Python code copies in once, rewritten by init and every upgrade where it is present.
 - `.claude/workflow-core.md` — the session rules, loaded at session start, rewritten on every upgrade.
 - `.claude/workflow-core.reference.md` — what a session looks up rather than obeys, rewritten on every upgrade.

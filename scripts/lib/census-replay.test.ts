@@ -5,6 +5,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	entryProgramsOf,
+	isRefusal,
+	outcomeText,
 	PayloadFault,
 	payloadsOf,
 	replaySettled,
@@ -36,7 +38,12 @@ const buildEchoing = (name: string, script: string, extra = {}) => ({
 
 const shaOf = (rev: string) => gitIn(dir, "rev-parse", rev).trim();
 
-const replay = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
+const named = (moved: Record<string, { name: string }[]>) =>
+	Object.fromEntries(
+		Object.entries(moved).map(([rel, at]) => [rel, at.map((m) => m.name)]),
+	);
+
+const settle = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
 	replaySettled(
 		dir,
 		{ sha: shaOf("HEAD"), rev: "HEAD" },
@@ -48,6 +55,72 @@ const replay = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
 		},
 		{ ceiling: NO_CEILING },
 	).moved;
+
+const replay = (payloads: unknown[], anchor = shaOf("HEAD^")) =>
+	named(settle(payloads, anchor));
+
+const PRINTS_OUT = `const o = JSON.parse(require("node:fs").readFileSync("scripts/out.json", "utf8"));
+process.stdout.write(o.out);
+process.exitCode = o.exit;`;
+
+const outcomesOf = (
+	was: { exit: number; out: string },
+	now: { exit: number; out: string },
+) => {
+	commit("scripts/out.json", JSON.stringify(was));
+	commit("scripts/out.json", JSON.stringify(now));
+	const [moved] =
+		settle([buildEchoing("out", PRINTS_OUT)])["scripts/guard.js"] ?? [];
+	if (!moved) throw new Error("the payload's output did not move");
+	return moved;
+};
+
+describe("a moved payload's outcome (#8179)", () => {
+	it("reads the exit, whether stdout is empty, the control fields and which told-fields are present", () => {
+		expect(
+			outcomesOf(
+				{ exit: 2, out: "refused" },
+				{
+					exit: 0,
+					out: '{"decision":"block","reason":"no","hookSpecificOutput":{"additionalContext":"x"}}',
+				},
+			),
+		).toEqual({
+			name: "out",
+			was: { exit: "2", stdout: true, controls: {}, told: [] },
+			now: {
+				exit: "0",
+				stdout: true,
+				controls: { decision: '"block"' },
+				told: ["reason", "additionalContext"],
+			},
+		});
+	});
+
+	it("reads a non-zero exit, a block and a deny as refusals, and nothing else", () => {
+		const { was, now } = outcomesOf(
+			{ exit: 2, out: "" },
+			{ exit: 0, out: '{"decision":"block"}' },
+		);
+		expect([isRefusal(was), isRefusal(now)]).toEqual([true, true]);
+		const denied = outcomesOf(
+			{ exit: 0, out: '{"hookSpecificOutput":{"permissionDecision":"deny"}}' },
+			{ exit: 0, out: '{"reason":"x"}' },
+		);
+		expect([isRefusal(denied.was), isRefusal(denied.now)]).toEqual([
+			true,
+			false,
+		]);
+	});
+
+	it("gives one text to two outputs differing only in wording", () => {
+		const { was, now } = outcomesOf(
+			{ exit: 0, out: '{"reason":"a"}' },
+			{ exit: 0, out: '{"reason":"b"}' },
+		);
+		expect(outcomeText(was)).toBe(outcomeText(now));
+	});
+});
 
 describe("payloadsOf (#7020)", () => {
 	it("reads a row with no payloads as none", () => {
@@ -202,11 +275,10 @@ describe("replaySettled past the ceiling (#7795)", () => {
 
 	it("keeps the rows settled before the ceiling and names the rest unreplayed", () => {
 		const { rows, atSecond } = twoAnchors();
-		expect(
-			replaySettled(dir, buildAt(), rows, {
-				ceiling: buildCeilingPassingAt(atSecond),
-			}),
-		).toEqual({
+		const got = replaySettled(dir, buildAt(), rows, {
+			ceiling: buildCeilingPassingAt(atSecond),
+		});
+		expect({ ...got, moved: named(got.moved) }).toEqual({
 			moved: { "scripts/first.js": ["a"] },
 			unreplayed: ["scripts/second.js"],
 			passed: passing,
@@ -238,21 +310,23 @@ describe("replaySettled (#7020)", () => {
 			'process.stdout.write(String(require("./scripts/data.json").a))',
 		);
 		expect(
-			replaySettled(
-				dir,
-				{ sha: shaOf("HEAD"), rev: "HEAD" },
-				{
-					"scripts/old.js": {
-						anchor,
-						payloads: payloadsOf("scripts/old.js", [read]),
+			named(
+				replaySettled(
+					dir,
+					{ sha: shaOf("HEAD"), rev: "HEAD" },
+					{
+						"scripts/old.js": {
+							anchor,
+							payloads: payloadsOf("scripts/old.js", [read]),
+						},
+						"scripts/new.js": {
+							anchor: shaOf("HEAD^"),
+							payloads: payloadsOf("scripts/new.js", [read]),
+						},
 					},
-					"scripts/new.js": {
-						anchor: shaOf("HEAD^"),
-						payloads: payloadsOf("scripts/new.js", [read]),
-					},
-				},
-				{ ceiling: NO_CEILING },
-			).moved,
+					{ ceiling: NO_CEILING },
+				).moved,
+			),
 		).toEqual({ "scripts/old.js": ["a"] });
 	});
 
@@ -312,21 +386,23 @@ process.stdout.write([input.cwd === process.cwd(), process.env.WHERE === process
 		);
 		const steady = buildEchoing("steady", 'process.stdout.write("same")');
 		expect(
-			replaySettled(
-				dir,
-				{ sha: shaOf("HEAD"), rev: "HEAD" },
-				{
-					"scripts/first.js": {
-						anchor: first,
-						payloads: payloadsOf("scripts/first.js", [steady]),
+			named(
+				replaySettled(
+					dir,
+					{ sha: shaOf("HEAD"), rev: "HEAD" },
+					{
+						"scripts/first.js": {
+							anchor: first,
+							payloads: payloadsOf("scripts/first.js", [steady]),
+						},
+						"scripts/second.js": {
+							anchor: shaOf("HEAD^"),
+							payloads: payloadsOf("scripts/second.js", [quote]),
+						},
 					},
-					"scripts/second.js": {
-						anchor: shaOf("HEAD^"),
-						payloads: payloadsOf("scripts/second.js", [quote]),
-					},
-				},
-				{ ceiling: NO_CEILING },
-			).moved,
+					{ ceiling: NO_CEILING },
+				).moved,
+			),
 		).toEqual({});
 	});
 

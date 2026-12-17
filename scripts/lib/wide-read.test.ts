@@ -148,7 +148,7 @@ describe("a read past Bash's own output cap", () => {
 	it("names the cut-off and the remedy on a cat at the threshold", () => {
 		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(cutBytes));
 		const warning = cut("cat huge.md");
-		expect(warning).toContain("may cut this off with no notice");
+		expect(warning).toContain("output to a file");
 		expect(warning).toContain("2 KB preview");
 		expect(warning).toContain("use `Read` with `offset` and `limit`");
 	});
@@ -157,21 +157,21 @@ describe("a read past Bash's own output cap", () => {
 		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(cutBytes - 1));
 		const warning = cut("cat huge.md");
 		expect(warning).toContain("Reading a whole file into context");
-		expect(warning).not.toContain("may cut this off");
+		expect(warning).not.toContain("output to a file");
 	});
 
 	it("names the cut-off on a glob that measured past it", () => {
 		fs.writeFileSync(path.join(repo, "huge-1.md"), "x".repeat(cutBytes));
 		expect(cut("cat huge-*.md")).toMatch(
-			/This glob's match count[\s\S]*may cut this off/,
+			/This glob's match count[\s\S]*output to a file/,
 		);
 	});
 
-	it("ships at the CLI's 30,000-character default", () => {
-		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(30_000));
+	it("ships at the 10,000-character cap every adopter sets", () => {
+		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(20_000));
 		expect(
 			run("cat huge.md", { WFC_WIDE_READ_CUT_BYTES: undefined }).warning,
-		).toContain("Past ~30000 characters");
+		).toContain("Past ~10000 characters");
 	});
 });
 
@@ -462,7 +462,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 				{ file_path: path.join(repo, "r-at.md") },
 				{ WFC_WIDE_READ_TOOL_BYTES: undefined },
 			).warning,
-		).toContain("returns 10000 characters");
+		).toContain(", 10000 characters");
 	});
 
 	it("warns at an overridden threshold exactly", () => {
@@ -471,7 +471,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		write("r-at.md", WIDE_READ_BYTES);
 		expect(
 			runRead({ file_path: path.join(repo, "r-at.md") }).warning,
-		).toContain(`returns ${WIDE_READ_BYTES} characters`);
+		).toContain(`, ${WIDE_READ_BYTES} characters`);
 	});
 
 	it("keeps the shipped default where an override is not digits", () => {
@@ -1060,6 +1060,6 @@ describe("its deliberate limits", () => {
 		fs.writeFileSync(path.join(repo, "wide.md"), "é".repeat(1000));
 		expect(
 			run("cat wide.md", { WFC_WIDE_READ_CUT_BYTES: "2000" }).warning,
-		).toContain("may cut this off");
+		).toContain("output to a file");
 	});
 });

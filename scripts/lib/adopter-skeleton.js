@@ -21,6 +21,7 @@ const TEMPLATES = path.join(__dirname, "..", "templates", "adopter");
 
 const { MIRRORED_FILE: RULES_FILE } = require("./machine-mirrored-rules.js");
 const { isObject } = require("./json-shape.mts");
+const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.mts");
 const CORE_OWNED = "<!-- CORE-OWNED.";
 
 const REFERENCE_FILE = ".claude/workflow-core.reference.md";
@@ -305,6 +306,7 @@ const SECRET_DENIES = [
  * @param {Record<string, unknown>} existing
  * @returns {{permissions: {deny: string[]} & Record<string, unknown>,
  *   env: Record<string, unknown>, autoCompactWindow: unknown,
+ *   bashOutputMaxChars: unknown,
  *   autoMemoryEnabled: unknown,
  *   worktree: Record<string, unknown>,
  *   outputStyle: unknown, extraKnownMarketplaces: Record<string, unknown>,
@@ -327,6 +329,7 @@ function settingsKeys({ marketplace, source, plugin, outputStyle }, existing) {
 		env: { ...env, CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP: "1" },
 		// ruled, lucmoseley/health-and-fitness#1249 Q1
 		autoCompactWindow: existing.autoCompactWindow ?? 250_000,
+		bashOutputMaxChars: existing.bashOutputMaxChars ?? BASH_OUTPUT_MAX_CHARS,
 		autoMemoryEnabled: existing.autoMemoryEnabled ?? false,
 		worktree: {
 			...worktree,
@@ -519,9 +522,14 @@ const TOOLS = [
 	"gitleaks",
 	"gh",
 	"playwright",
+	"pypdf",
 ];
 
-const HELPERS = ["scripts/browse.py", "scripts/lib/resolve-core.js"];
+const HELPERS = [
+	"scripts/browse.py",
+	"scripts/lib/fail_open.py",
+	"scripts/lib/resolve-core.js",
+];
 const COPIES_IF_HELD = ["scripts/lib/resolve_core.py"];
 
 const IGNORE_BEGIN = "# workflow-core:begin";

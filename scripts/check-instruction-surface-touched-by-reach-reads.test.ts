@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { censusRefusal, readCensusExpiry } from "./lib/census-close.js";
+import { readCensusRefusal } from "./lib/census-close.js";
 import {
 	anchorPayloads,
 	buildPrinting,
@@ -46,7 +46,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through package\.json/,
+					/ \(through package\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -71,7 +71,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -89,7 +89,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -108,7 +108,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, through \.claude-plugin\/plugin\.json/,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
 				);
 			});
 
@@ -149,12 +149,10 @@ describe("reading git rather than the working tree", () => {
 
 		it("names the reachReads drift where a cited commit gives an anchored guard a root-relative read of its own (#7820)", () => {
 			commitLibCoreDataRead();
-			const expiry = readCensusExpiry(dir, 42, SINCE);
-			expect(expiry.reads).toEqual({ added: ["docs/data.json"], dropped: [] });
-			expect(expiry.rows).toEqual([{ rel: LIB_CORE, kind: "unanchored" }]);
-			expect(censusRefusal(42, expiry)).toContain(
-				"--rebaseline --only reachReads",
-			);
+			const { refusal } = readCensusRefusal(dir, 42, SINCE);
+			expect(refusal).toContain("(+docs/data.json)");
+			expect(refusal).toContain(`\n  ${LIB_CORE}\n`);
+			expect(refusal).toContain("--rebaseline --only reachReads");
 		});
 
 		it("names no drift once the row's own re-anchor, under another ticket, records the read (#7820)", () => {
@@ -163,10 +161,7 @@ describe("reading git rather than the working tree", () => {
 				0,
 			);
 			commit("re-anchor the row (#43)");
-			expect(readCensusExpiry(dir, 42, SINCE)).toEqual({
-				rows: [],
-				reads: null,
-			});
+			expect(readCensusRefusal(dir, 42, SINCE).refusal).toBe("");
 		});
 
 		it("builds no reach, so names no stale record, where the cited commits reach no row (#7820)", () => {
@@ -178,32 +173,26 @@ describe("reading git rather than the working tree", () => {
 			commit("leave the record stale");
 			write("notes.md", "unread\n");
 			commit("write a file no row reads (#42)");
-			expect(readCensusExpiry(dir, 42, SINCE)).toEqual({
-				rows: [],
-				reads: null,
-			});
+			expect(readCensusRefusal(dir, 42, SINCE).refusal).toBe("");
 		});
 
-		it("names a row moved at the citing commit where that commit deletes a root-relative file the row's payload reads (#7813)", () => {
+		it("names a row whose outcome moved at the citing commit where that commit deletes a root-relative file the row's payload reads (#7813)", () => {
 			startFrom(libCoreRepo);
 			write("scripts/lib/shell-parse.js", NAMES_IF_MANIFEST);
 			write(".claude-plugin/plugin.json", "{}\n");
 			anchorPayloads([
 				{
 					name: "named",
-					...buildPrinting('require("./scripts/lib/shell-parse.js").name()'),
+					...buildPrinting(
+						'require("./scripts/lib/shell-parse.js").name() === "named" ? "named" : ""',
+					),
 				},
 			]);
 			fs.rmSync(path.join(dir, ".claude-plugin/plugin.json"));
 			commit("delete the plugin manifest (#42)");
-			expect(readCensusExpiry(dir, 42, SINCE).rows).toEqual([
-				{
-					rel: LIB_CORE,
-					kind: "moved",
-					sha: git("rev-parse", "HEAD").trim(),
-					payloads: ["named"],
-				},
-			]);
+			expect(readCensusRefusal(dir, 42, SINCE).refusal).toContain(
+				`  ${LIB_CORE} at ${git("rev-parse", "HEAD").trim().slice(0, 9)}: outcome-moved: named `,
+			);
 		});
 	});
 });

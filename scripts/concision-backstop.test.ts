@@ -352,6 +352,29 @@ describe("attribution — the mantahostels#114 regression", () => {
 	});
 });
 
+describe("the prose set — prototype pages (#8233)", () => {
+	it.each([
+		"prototypes/suspect-card.html",
+		"site/prototype-ui/variants/a.html",
+		"site/card-prototype.html",
+	])("bills no prose for the prototype page %s (#8233)", (rel) => {
+		write(rel, PARAGRAPH);
+		record(rel, ME);
+
+		expect(run("stop")).toBeNull();
+	});
+
+	it.each(["site/chapter.html", ".claude/skills/prototype/SKILL.md"])(
+		"still bills %s, prose beside no prototype page (#8233)",
+		(rel) => {
+			write(rel, PARAGRAPH);
+			record(rel, ME);
+
+			expect(run("stop")).toContain(`net words of prose (${rel}`);
+		},
+	);
+});
+
 describe("baseline validity", () => {
 	it("diffs against the merge base when the recorded base is off the branch", () => {
 		const root = git("rev-parse", "HEAD").trim();

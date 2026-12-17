@@ -5,7 +5,7 @@ const { formatConfigJson } = require("./config-json.js");
 const { readJson } = require("./file-read.js");
 const { asObject, isObject } = require("./json-shape.mts");
 const { CONFIG_PATH } = require("./workflow-core-config.js");
-const { REVISIT_FIGURE_NAMES } = require("./revisit-figures.js");
+const { REVISIT_FIGURE_NAMES } = require("./revisit-figures.mts");
 
 /** @typedef {{figure: string, over: number, source: string}} Revisit */
 /** @typedef {{tag: string, type: "act"|"choice"|"notice", text: string, declined?: boolean, revisit?: Revisit}} StepOwed */

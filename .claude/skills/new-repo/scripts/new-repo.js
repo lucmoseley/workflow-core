@@ -12,7 +12,7 @@ const { execGit, spawnGitSync } = require("../../../../scripts/lib/git.js");
 const {
 	readPreCommitHook,
 	runRangeHook,
-} = require("../../../../scripts/lib/range-hook.js");
+} = require("../../../../scripts/lib/range-hook.mts");
 const fs = require("node:fs");
 const {
 	createFileExclusive,

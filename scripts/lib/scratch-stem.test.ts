@@ -1,23 +1,17 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import {
-	carriesStemLine,
-	hasStemEnding,
-	namedStem,
-	scratchStem,
-	stemLine,
-} from "./scratch-stem.mts";
+import { agentStem, hasStemEnding, scratchStem } from "./scratch-stem.mts";
 
 const SID = "66a5e2ef-1111-2222-3333-444444444444";
 
 describe("the scratch stem (#7432)", () => {
-	it("is the session's first eight id characters and a per-dispatch tag", () => {
+	it("is the session's first eight id characters and a tag", () => {
 		expect(scratchStem(SID, "3fa9c1")).toBe("66a5e2ef-3fa9c1");
 		expect(scratchStem(SID)).toMatch(/^66a5e2ef-[0-9a-f]{6}$/);
 	});
 
-	it("differs between two dispatches of one session", () => {
+	it("differs between two draws of one session", () => {
 		const stems = new Set(Array.from({ length: 20 }, () => scratchStem(SID)));
 		expect(stems.size).toBe(20);
 	});
@@ -31,44 +25,27 @@ describe("the scratch stem (#7432)", () => {
 	});
 });
 
-describe("the stem line", () => {
-	it("names the stem, the name it shapes and the rule", () => {
-		const line = stemLine("66a5e2ef-3fa9c1", (text) => text);
-		expect(line.startsWith("Scratch stem: `66a5e2ef-3fa9c1`.")).toBe(true);
-		expect(line).toContain("`notes-66a5e2ef-3fa9c1.md`");
-		expect(line.endsWith("(`docs/agents/rules/job-dir-scratch.txt`).")).toBe(
-			true,
+describe("an agent's stem (#8236)", () => {
+	it("is the session's eight characters and a tag its agent id alone sets", () => {
+		expect(agentStem(SID, "ac356be82b9154267")).toMatch(
+			/^66a5e2ef-[0-9a-f]{6}$/,
+		);
+		expect(agentStem(SID, "ac356be82b9154267")).toBe(
+			agentStem(SID, "ac356be82b9154267"),
 		);
 	});
-});
 
-describe("the stem a prompt names (#7369)", () => {
-	it("is the prompt's one stem line, where it is this session's", () => {
-		const prompt = `Do it.\n${stemLine("66a5e2ef-aaaaaa", (t) => t)}`;
-		expect(namedStem(prompt, SID)).toBe("66a5e2ef-aaaaaa");
-		expect(carriesStemLine(prompt)).toBe(true);
-	});
-
-	it("is none where the prompt carries more than one stem line", () => {
-		const prompt =
-			"Scratch stem: `66a5e2ef-aaaaaa`.\nScratch stem: `66a5e2ef-bbbbbb`.";
-		expect(namedStem(prompt, SID)).toBeNull();
+	it("differs between two agents of one session", () => {
+		expect(agentStem(SID, "ac356be82b9154267")).not.toBe(
+			agentStem(SID, "a5283911a92a80d4d"),
+		);
 	});
 
 	it.each([
-		["another session's", "Scratch stem: `bbbbbbbb-aaaaaa`."],
-		["a malformed tag", "Scratch stem: `66a5e2ef-old`."],
-		["one mid-line", "Its Scratch stem: `66a5e2ef-aaaaaa`."],
-	])("is none for %s", (_n, prompt) => {
-		expect(namedStem(prompt, SID)).toBeNull();
-	});
-
-	it("is none with no session id", () => {
-		expect(namedStem("Scratch stem: `66a5e2ef-aaaaaa`.", "")).toBeNull();
-	});
-
-	it("finds no stem line in a prompt without one", () => {
-		expect(carriesStemLine("Do it.\nIts Scratch stem: `x`.")).toBe(false);
+		["no agent id", SID, ""],
+		["no session id", "", "ac356be82b9154267"],
+	])("is none with %s", (_n, session, agent) => {
+		expect(agentStem(session, agent)).toBeNull();
 	});
 });
 
@@ -76,7 +53,7 @@ describe("a name ending in a stem", () => {
 	it.each(["notes-66a5e2ef", "notes-66a5e2ef-3fa9c1"])(
 		"counts %s as ending in this session's stem",
 		(name) => {
-			expect(hasStemEnding(name, SID)).toBe(true);
+			expect(hasStemEnding(name, SID, null)).toBe(true);
 		},
 	);
 
@@ -87,6 +64,13 @@ describe("a name ending in a stem", () => {
 		"66a5e2ef-3fa9c1",
 		"notes",
 	])("does not count %s", (name) => {
-		expect(hasStemEnding(name, SID)).toBe(false);
+		expect(hasStemEnding(name, SID, null)).toBe(false);
+	});
+
+	it("counts, for an agent, only its own stem (#8236)", () => {
+		const own = `notes-${agentStem(SID, "a1")}`;
+		expect(hasStemEnding(own, SID, "a1")).toBe(true);
+		expect(hasStemEnding(own, SID, "a2")).toBe(false);
+		expect(hasStemEnding("notes-66a5e2ef", SID, "a1")).toBe(false);
 	});
 });

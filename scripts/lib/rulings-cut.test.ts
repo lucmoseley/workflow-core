@@ -9,6 +9,8 @@ import { scriptStage } from "./rulings-cut.mts";
 import {
 	agreement,
 	resolvePairs,
+	sourceRef,
+	sourceRound,
 	validationPasses,
 } from "./rulings-cut-judge.mts";
 import { applyCut, runScriptStage } from "./rulings-cut-run.mts";
@@ -310,5 +312,123 @@ describe("the cut's validation verdict", () => {
 		expect(validationPasses(judged(["R1-1", "R2-1"]), [])).toBe(true);
 		expect(validationPasses(judged(removals), [])).toBe(false);
 		expect(validationPasses(judged([]), ["R1-1"])).toBe(false);
+	});
+});
+
+describe("the judge's source round (#8218)", () => {
+	const url = (issue: number, id: number) =>
+		`https://github.com/o/t/issues/${issue}#issuecomment-${id}`;
+	const roundOf = (issue: number, bodies: string[], source: string) => {
+		const ref = sourceRef(source, "o");
+		if (!ref) throw new Error(`no ref in ${source}`);
+		return sourceRound(
+			{
+				body: "Issue body.",
+				comments: bodies.map((body, i) => ({
+					body,
+					html_url: url(issue, i + 1),
+				})),
+			},
+			ref,
+		);
+	};
+
+	it("carries a founder ruling that follows any number of agent comments", () => {
+		const text = roundOf(
+			4283,
+			[
+				"## Question\n\nShould a test file's CI time ever fail CI?",
+				"❓ **Q1** Should a test file's CI time ever fail CI?\n(A) Never.\n(B) A per-file limit.",
+				"**Delegated decision:** split the shared fixes out now.",
+				"Triage: split.",
+				"Parked on the per-file CI limit question above.",
+				"**Ruling (founder, 4 Nov):** Q1 (B) accepted. He asked whether 150 s is too loose.",
+			],
+			`t#4283 Q1 (B), ${url(4283, 6)}`,
+		);
+		expect(text).toContain("(B) A per-file limit.");
+		expect(text).toContain("whether 150 s is too loose");
+	});
+
+	it("ends the round after a founder answer that opens the next question", () => {
+		const text = roundOf(
+			8133,
+			[
+				"**Delegated decision:** an earlier choice.",
+				"## Round 1\n\n❓ **Q1** - **Which catches to add?**\n(A) At filing.",
+				"## Luc's words, answering round 1\n\n> I'm leaning towards accepting your recommendation.\n\n❓ **Q2** - **How hard an accepted recommendation binds**",
+				"## Resolution\n\nLuc accepted the recommendation on both rounds.",
+			],
+			`t#8133 Q1 (A), ${url(8133, 2)}`,
+		);
+		expect(text).toContain("I'm leaning towards accepting");
+		expect(text).not.toContain("Luc accepted the recommendation");
+	});
+
+	it("reads a re-posted question of the round as part of it, not the next round", () => {
+		const text = roundOf(
+			8117,
+			[
+				"## Round 1\n\n❓ **Q1** - **Which rulings earn an entry**\n\n❓ **Q2** - **What reads the register**",
+				"## Round 1, Q2 corrected\n\n❓ **Q2** - **What reads the register**",
+				"**Delegated decision:** where the rule lives.",
+				"**Delegated decision:** what happens to an overturned entry.",
+				"**Delegated decision:** how an entry is worded.",
+				"## Answer\n\nThe founder accepted both recommendations.",
+			],
+			`t#8117 Q1 (A), ${url(8117, 1)}`,
+		);
+		expect(text).toContain("The founder accepted both recommendations.");
+	});
+
+	it("shows three replies after a cited answer, not the rest of the thread", () => {
+		const text = roundOf(
+			2729,
+			[
+				"❓ **Q1** Does the ruling still hold?",
+				"**Q1 answered (A).**",
+				"Reply one.",
+				"Reply two.",
+				"Reply three.",
+				"Reply four.",
+			],
+			`t#2729 Q1 (A), ${url(2729, 2)}`,
+		);
+		expect(text).toContain("Reply three.");
+		expect(text).not.toContain("Reply four.");
+	});
+
+	it("says so where no comment before the cited one asks the question", () => {
+		const text = roundOf(
+			156,
+			["## Resolution\n\nAccepted Q1 (A), asked in session."],
+			`t#156 Q1 (A), ${url(156, 1)}`,
+		);
+		expect(text).toMatch(/^Cited comment \(no comment before it/);
+	});
+
+	it("shows the issue body where no comment is cited and none asks the question", () => {
+		const text = roundOf(
+			9,
+			["❓ **Q1** An unrelated earlier question?"],
+			"t#9 Q5 (B)",
+		);
+		expect(text).toMatch(/^Issue body:/);
+	});
+
+	it("carries the question and its options where the cited comment answers it", () => {
+		const text = roundOf(
+			1308,
+			[
+				"**Round 2**\n\n❓ **Q8** - **Glossary terms and decision records**\n(A) An old wording.",
+				"**All open questions, one place**\n\n❓ **Q3** - **Which words**\n\n❓ **Q8** - **Should the review be handed the glossary?**\n(A) Glossary only.\n(B) Both.\n\n➡️ (A) only.",
+				"**Founder's answers (12 Oct 2026):** Q1 (A) · Q8 (A)\n\n❓ **Q3** - **Which words the new rules use** restated.",
+			],
+			`t#1308 Q8 (A), ${url(1308, 3)}`,
+		);
+		expect(text).toContain("Should the review be handed the glossary?");
+		expect(text).toContain("➡️ (A) only.");
+		expect(text).toContain("Founder's answers");
+		expect(text).not.toContain("An old wording.");
 	});
 });

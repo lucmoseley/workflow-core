@@ -42,7 +42,7 @@ hrow_mark dispatcher
 WFC_HOOK_SPOOL=$hrow_spool
 export WFC_HOOK_SPOOL
 # measured 508-526 MB peak PSS without it, 271-396 MB with it, #5936
-node --max-semi-space-size=4 "${WFC_PLUGIN_ROOT:-.}"/scripts/precommit-dispatch.js "$@" || exit "$?"
+node --max-semi-space-size=4 "${WFC_PLUGIN_ROOT:-.}"/scripts/precommit-dispatch.js "$@" || exit "$?" # ruling:R7738-817
 unset WFC_HOOK_SPOOL
 hrow_mark glue
 
@@ -79,7 +79,7 @@ fi
 hrow_mark glue
 
 if ! commit_set && armed '^(docs/reference-roadmap\.html|docs/roadmap-digest\.md)$' &&
-  ! drops_module roadmap digest-version; then
+  ! drops_module roadmap digest-version; then # ruling:R7738-845
   hrow_mark digest-version
   staged_gate digest-version live status \
     'docs/reference-roadmap.html docs/roadmap-digest.md' \
@@ -89,7 +89,7 @@ fi
 hrow_mark glue
 
 if ! commit_set && armed '^(docs/reference-roadmap\.html|docs/roadmap-digest\.md|\.claude/skills/roadmap-edit/scripts/gen-roadmap-digest\.js)$' &&
-  ! drops_module roadmap digest-render; then
+  ! drops_module roadmap digest-render; then # ruling:R7738-845
   dr_gen_rel=.claude/skills/roadmap-edit/scripts/gen-roadmap-digest.js
   dr_paths='docs/reference-roadmap.html docs/roadmap-digest.md'
   dr_gen='"$sg_dir/gen-roadmap-digest.js"'
@@ -197,7 +197,7 @@ if ! commit_set && ! lander_batch && armed '\.py$' && [ -n "$(armed_live --index
         echo "pre-commit: the ruff gate refused this commit's own Python paths." >&2
         echo "  Only findings HEAD's copy lacks are charged; ones already on it are not (#122)." >&2
         echo "  Machine-fixable findings: ruff check --fix <path>. Rule set: ${ruff_cfg:-your own ruff config}." >&2
-        echo "  Fix the findings — never delete the code to pass (#1022). Vendored or third-party code alone goes in \`ruffExclude\` in .claude/workflow-core.json: it is not this repo's code to fix, and editing it forks it from upstream (#1463)." >&2
+        echo "  Fix the findings — never delete the code to pass (#1022). Vendored or third-party code alone goes in \`ruffExclude\` in .claude/workflow-core.json: it is not this repo's code to fix, and editing it forks it from upstream (#1463)." >&2 # ruling:R7738-312 ruling:R7738-476
       fi
       exit "$ri_rc"
     }

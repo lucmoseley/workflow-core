@@ -225,7 +225,7 @@ Table A lists every hook entry the core runs, in the order `lib/core-hooks.js`'s
 
 | # | Matcher | `if` | Script | Measured | What it does (its own header) |
 |---|---|---|---|---|---|
-|37|`*`|—|`inject-isolation-shape.mts`|not yet: #8008|at the start of a worktree-isolated subagent, injects the Bash shape the harness runs there: one plain command per call, no `cd … &&`, files made with Edit or Write, no loop or chain naming git.|
+|37|`*`|—|`inject-agent-start.mts`|not yet: #8008|at the start of a subagent with a shell, injects its own scratch stem, derived from its agent id; for a worktree-isolated one, also the Bash shape the harness runs there: one plain command per call, no `cd … &&`, files made with Edit or Write, no loop or chain naming git.|
 
 ### SubagentStop (1)
 

@@ -12,7 +12,7 @@ const {
 	WORD_START_AFTER,
 } = require("./shell-words.js");
 const { REDIRECT_FD } = require("./redirect-operators.mts");
-const { NAME_CHAR, isName } = require("./assignment-word.js");
+const { NAME_CHAR, isName } = require("./assignment-word.mts");
 const { endRun, trimEndRun } = require("./trim-run.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const {

@@ -7,6 +7,7 @@ const { listTree, parseIndexEntries } = require("./lib/git-objects.js");
 const { readAttributeExcluded } = require("./lib/git-attributes.js");
 const {
 	CODE_FILE,
+	COMMENT_FORMS,
 	depsPattern,
 	judgeSource,
 	langOf,
@@ -135,14 +136,19 @@ function readTreeFacts(root, files) {
 			return m?.[1] ? [m[1]] : [];
 		}),
 	);
+	const copies = new Set(stringMembers(asObject(pluginSurface)?.copies));
+	/** @param {unknown} from */
+	const entriesOf = (from) =>
+		Object.entries(asObject(asObject(from)?.entryPoints) ?? {}).map(
+			([k, v]) => /** @type {const} */ ([k, stringMembers(v)]),
+		);
 	return {
-		entryPoints: Object.fromEntries(
-			Object.entries(asObject(surface.entryPoints) ?? {}).map(
-				([k, v]) => /** @type {const} */ ([k, stringMembers(v)]),
-			),
-		),
+		entryPoints: Object.fromEntries([
+			...entriesOf(surface),
+			...entriesOf(pluginSurface).filter(([k]) => copies.has(k)),
+		]),
 		commands: new Set(Object.keys(asObject(surface.commands) ?? {})),
-		copies: new Set(stringMembers(asObject(pluginSurface)?.copies)),
+		copies,
 		adrs,
 		deps: depsPattern(readManifestDeps(root, files.filter(isRequirements))),
 		checkJs: /"checkJs"\s*:\s*true/.test(readOr(root, "tsconfig.json") ?? ""),
@@ -308,7 +314,7 @@ function settle(ctx, added, { baseline }) {
 }
 
 const REMEDY = [
-	"Delete each comment, or reshape it to a permitted kind (#5455): a licence header; a suppression of a rule on scripts/lib/style-only-rules.json; a bare `#N`, `ADR-NNNN` or RFC pointer; a one-line `measured` or `guess` derivation with its `#N`, or a `ruled, #N Qk` line; a note of at most two lines naming its source, a URL, other than a link behind a `#N` pointer, or a manifest dependency; a doc on an export the helper surface lists; atop a file it lists, a usage block that invokes the file and cites no issue.",
+	`Delete each comment, or reshape it to a permitted kind (#5455): ${COMMENT_FORMS}.`,
 ];
 
 /** @type {import("./lib/check").CheckSpec} */

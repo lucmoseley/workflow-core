@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const { scriptPath } = require("./lib/script-path.js");
 const { now } = require("./lib/clock.js");
+const { noop } = require("./lib/noop.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { buildLineRe, hasLine } = require("./lib/marker-line.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -22,7 +23,7 @@ const {
 	buildTriageReason,
 	hasOpenChild,
 } = require("./lib/container-retag.mts");
-const { hasCensusLine, readCensusRefusal } = require("./lib/census-close.js");
+const { readCensusRefusal } = require("./lib/census-close.js");
 const {
 	hasUnlandedLine,
 	readUnlandedCommits,
@@ -354,13 +355,12 @@ function checkNoOpenChildOrFail(repo, n) {
 }
 
 /**
- * @param {string} comment
  * @param {Issue} issue
  * @param {number} n
+ * @returns {() => void}
  */
-function checkCensusOrFail(comment, issue, n) {
-	if (hasCensusLine(comment)) return;
-	checkRefusalOrFail("census", n, () =>
+function checkCensusOrFail(issue, n) {
+	return checkRefusalOrFail("census", n, () =>
 		readCensusRefusal(worktreeRoot(), n, { since: issue.createdAt }),
 	);
 }
@@ -437,20 +437,24 @@ function recordFindingsClose(repo, issue, reason, comment) {
 /**
  * @param {string} check
  * @param {number} n
- * @param {() => string} refuse
+ * @param {() => string | { refusal: string, onPass: () => void }} refuse
+ * @returns {() => void}
  */
 function checkRefusalOrFail(check, n, refuse) {
-	let refusal;
+	let read;
 	try {
-		refusal = refuse();
+		read = refuse();
 	} catch (e) {
 		// #1876 #3101
 		io.out(
 			`#${n}: ${check} check skipped — ${caught(e).message.split("\n")[0]}.\n`,
 		);
-		return;
+		return noop;
 	}
+	const { refusal, onPass } =
+		typeof read === "string" ? { refusal: read, onPass: noop } : read;
 	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
+	return onPass;
 }
 
 /**
@@ -658,12 +662,14 @@ function main() {
 		checkNotAClassOrFail(comment, issue);
 	}
 
+	/** @type {() => void} */
+	let onCensusPass = noop;
 	if (!notPlanned) {
 		checkPracticeKindOrFail(comment, issue);
 		checkValuesGuessesOrFail(comment, issue);
 		checkCompletableOrFail(issue, n);
 		checkConditionsOrFail(comment, issue);
-		checkCensusOrFail(comment, issue, n);
+		onCensusPass = checkCensusOrFail(issue, n);
 		checkLandedOrFail(comment, n);
 	}
 
@@ -681,6 +687,7 @@ function main() {
 	} else {
 		postCommentOnce(repo, n, withCompactionsLine(comment, issue));
 		closeOrFail(repo, n, a.reason);
+		onCensusPass();
 		recordOwnAct("close", repo, n);
 		recordFindingsClose(repo, issue, a.reason, comment);
 	}

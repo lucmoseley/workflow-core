@@ -10,6 +10,7 @@ import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { MARKERS_REL } from "./marker-root.js";
 import { decide } from "./scratch-overwrite.js";
+import { agentStem } from "./scratch-stem.mts";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 
 const A = "aaaaaaaa-1111-2222-3333-444444444444";
@@ -107,21 +108,26 @@ describe("the first Write over an existing scratch file this session never wrote
 		expect(refusal).toContain("rel-bbbbbbbb.md");
 	});
 
-	it("inside a subagent, pointing at its prompt's scratch stem, never the bare session ending (#7432)", () => {
-		fs.writeFileSync(scratch("held.md"), "x");
-		const refusal = write(
-			B,
-			scratch("held.md"),
-			buildToolCall(
-				"Write",
-				{ file_path: scratch("held.md"), content: B },
-				{ session_id: B, cwd: repo, agent_id: "a1" },
-			),
-		);
-		expect(refusal).toContain("`Scratch stem:` your prompt names");
-		expect(refusal).toContain("held-<that stem>.md");
-		expect(refusal).not.toContain("held-bbbbbbbb.md");
-	});
+	it.each([
+		["no stem", "held"],
+		["the bare session ending", "held-bbbbbbbb"],
+		["a sibling agent's stem", `held-${agentStem(B, "a2")}`],
+	])(
+		"inside a subagent, on a name with %s, naming its own stem (#8236)",
+		(_what, base) => {
+			fs.writeFileSync(scratch(`${base}.md`), "x");
+			const refusal = write(
+				B,
+				scratch(`${base}.md`),
+				buildToolCall(
+					"Write",
+					{ file_path: scratch(`${base}.md`), content: B },
+					{ session_id: B, cwd: repo, agent_id: "a1" },
+				),
+			);
+			expect(refusal).toContain(`${base}-${agentStem(B, "a1")}.md`);
+		},
+	);
 
 	it("on a name ending in another session's agent scratch stem (#7432)", () => {
 		fs.writeFileSync(scratch("c1882-aaaaaaaa-3fa9c1.md"), "x");
@@ -161,6 +167,38 @@ describe("never refused", () => {
 	it("on a name ending in one of this session's agent scratch stems (#7432)", () => {
 		fs.writeFileSync(scratch("c1882-bbbbbbbb-3fa9c1.md"), "x");
 		expect(write(B, scratch("c1882-bbbbbbbb-3fa9c1.md"))).toBeNull();
+	});
+
+	it("inside a subagent, on a name ending in its own stem (#8236)", () => {
+		const file = scratch(`c1882-${agentStem(B, "a1")}.md`);
+		fs.writeFileSync(file, "x");
+		expect(
+			write(
+				B,
+				file,
+				buildToolCall(
+					"Write",
+					{ file_path: file, content: B },
+					{ session_id: B, cwd: repo, agent_id: "a1" },
+				),
+			),
+		).toBeNull();
+	});
+
+	it("inside a subagent, on the review artefact its parent named, while a bare-session name such as held-bbbbbbbb is still refused (#8263)", () => {
+		const file = scratch("review-reach-bbbbbbbb.md");
+		fs.writeFileSync(file, "x");
+		expect(
+			write(
+				B,
+				file,
+				buildToolCall(
+					"Write",
+					{ file_path: file, content: B },
+					{ session_id: B, cwd: repo, agent_id: "a1" },
+				),
+			),
+		).toBeNull();
 	});
 
 	it("outside .claude/tmp/, an existing file included", () => {

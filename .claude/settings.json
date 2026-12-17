@@ -1,5 +1,6 @@
 {
   "autoCompactWindow": 250000,
+  "bashOutputMaxChars": 10000,
   "autoMemoryEnabled": false,
   "outputStyle": "Core voice",
   "env": {

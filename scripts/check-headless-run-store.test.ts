@@ -3,19 +3,21 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SPEC } from "./check-headless-run-store.mts";
+import { checkInProcess } from "./lib/check.js";
 import {
 	writeEndedMalformedRun,
 	writeHeadlessRun,
 } from "./lib/headless-runs-testkit.ts";
-import { runInProcessAsync } from "./lib/run-in-process.js";
 
-const SCRIPT = path.resolve(__dirname, "check-headless-run-store.js");
+const SCRIPT = path.resolve(__dirname, "check-headless-run-store.mts");
 
 let refill = "";
 
 beforeEach(() => {
 	refill = fs.mkdtempSync(path.join(os.tmpdir(), "headless-store-check-"));
+	vi.stubEnv("WFC_REFILL_DIR", refill);
 });
 
 afterEach(() => {
@@ -23,10 +25,10 @@ afterEach(() => {
 });
 
 const report = async () => {
-	const r = await runInProcessAsync(SCRIPT, ["--json", "--json-text"], {
-		env: { ...process.env, WFC_REFILL_DIR: refill },
+	const r = await checkInProcess(SPEC, ["--json", "--json-text"], {
+		script: SCRIPT,
 	});
-	return { status: r.status, ...JSON.parse(r.stdout) };
+	return { status: r.exit, ...JSON.parse(r.stdout) };
 };
 
 describe("check-headless-run-store (#6123)", () => {

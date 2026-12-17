@@ -855,7 +855,7 @@ describe("the acceptance criteria it reads", () => {
 			}),
 		).toBe("allow");
 		expect(faults).toEqual([
-			"could not read #12's newest comment for a Census line — census rows unchecked",
+			"could not read #12's issue — census rows unchecked",
 			"could not read #12 — acceptance criteria unchecked",
 		]);
 	});
@@ -952,7 +952,7 @@ describe("the census rows it reads", () => {
 		git("commit", "-qm", "anchor");
 	});
 
-	it("denies a close whose commit expired an un-re-anchored row, naming it and the escape", () => {
+	it("denies a close whose commit expired an un-re-anchored row, naming it and its re-anchor", () => {
 		reword();
 		const reason = readDenyReason("gh issue close 12", lined);
 		expect(reason).toContain(
@@ -960,9 +960,6 @@ describe("the census rows it reads", () => {
 		);
 		expect(reason).toContain(`  ${guardRel}\n`);
 		expect(reason).toContain(`--rebaseline --only ${guardRel}`);
-		expect(reason).toContain(
-			`**Census:** <why left, and which ticket owns it>" to the comment. Where it goes: ${readRuleText("close-outstanding-where")}`,
-		);
 		expect(reason).toContain('--reason "not planned"');
 		expect(faults).toEqual([]);
 	});
@@ -1112,28 +1109,6 @@ describe("the census rows it reads", () => {
 		expect(faults).toEqual([]);
 	});
 
-	it("allows a close whose --comment carries a Census line", () => {
-		reword();
-		expect(
-			verdict(
-				'gh issue close 12 --comment "**Census:** re-measured under #13."',
-				lined,
-			),
-		).toBe("allow");
-	});
-
-	it("allows a close whose newest comment carries a Census line", () => {
-		reword();
-		expect(
-			verdict(
-				"gh issue close 12",
-				buildNewest(
-					"Done.\n**Census:** re-measured under #13.\n**Outstanding:** none.",
-				),
-			),
-		).toBe("allow");
-	});
-
 	it("allows a close whose commit only cut comments, or cited another tracker", () => {
 		commit("#!/bin/sh\n# why\necho rule one\n", "Explain the guard (#12)");
 		commit("#!/bin/sh\necho rule two\n", "Reword the guard (gadgets#12)");
@@ -1228,6 +1203,28 @@ describe("the census rows it reads", () => {
 		expect(verdict('gh issue close 12 --reason "not planned"')).toBe("allow");
 	});
 
+	it("runs the census's pass step only once the whole close passes (#8253)", () => {
+		const passed: number[] = [];
+		const buildCensus = (n: number) => ({
+			refusal: "",
+			onPass: () => passed.push(n),
+		});
+		expect(
+			verdict("gh issue close 12", lined, {
+				census: buildCensus,
+				landing: () => ({ refusal: "#12's commit is not on origin/main." }),
+			}),
+		).toBe("deny");
+		expect(passed).toEqual([]);
+		expect(
+			verdict("gh issue close 12", lined, {
+				census: buildCensus,
+				landing: () => ({ refusal: "" }),
+			}),
+		).toBe("allow");
+		expect(passed).toEqual([12]);
+	});
+
 	it("fails open, recorded, where the census read runs out of the budget", () => {
 		reword();
 		expect(
@@ -1282,7 +1279,7 @@ describe("the census rows it reads", () => {
 			"scripts/instruction-surface-anchors.json's reachReads is not a list of paths",
 		],
 	])(
-		"denies a close over the committed anchors %s, naming the fault and the Census escape (#7998)",
+		"denies a close over the committed anchors %s, naming the fault (#7998)",
 		(anchors, why) => {
 			malform(anchors);
 			const reason = readDenyReason("gh issue close 12", lined);
@@ -1291,27 +1288,11 @@ describe("the census rows it reads", () => {
 			);
 			if (typeof why === "string") expect(reason).toContain(why);
 			else expect(reason).toMatch(why);
-			expect(reason).toContain(
-				'**Census:** <why left, and which ticket owns it>" to the comment.',
-			);
 			expect(faults).toEqual([]);
 		},
 	);
 
-	it('allows a close whose newest comment carries a Census line (pair: "denies a close over the committed anchors")', () => {
-		malform("{ not json");
-		expect(
-			verdict(
-				"gh issue close 12",
-				buildNewest(
-					"Done.\n**Census:** anchors fixed under #13.\n**Outstanding:** none.",
-				),
-			),
-		).toBe("allow");
-		expect(faults).toEqual([]);
-	});
-
-	it("fails open, recorded, where the newest comment that might carry the Census line is unread", () => {
+	it("fails open, recorded, where the issue is unread", () => {
 		reword();
 		expect(
 			verdict('gh issue close 12 --comment "**Outstanding:** none."', {
@@ -1319,7 +1300,7 @@ describe("the census rows it reads", () => {
 			}),
 		).toBe("allow");
 		expect(faults).toEqual([
-			"could not read #12's newest comment for a Census line — census rows unchecked",
+			"could not read #12's issue — census rows unchecked",
 			"could not read #12 — acceptance criteria unchecked",
 		]);
 	});

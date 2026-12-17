@@ -971,7 +971,7 @@ every session launched from that view, not just this set.
 
 ### 8. Send the refill loop what this command asked
 
-**Every run ends here** — after §7's last launch call, and equally after a
+**Every run ends here** — after §7's last launch call, and equally after a <!-- ruling:R7738-618 -->
 hold, an admission refusal or a launcher refusal: release §2's launch hold, then
 run once
 

@@ -2,7 +2,8 @@ const path = require("node:path");
 const { normAbs } = require("./shell-parse.js");
 const { reviewSuffix, segment } = require("./review-suffix.js");
 const { SCRATCH_DIR } = require("./scratch-dir.js");
-const { hasStemEnding } = require("./scratch-stem.mts");
+const { agentStem, hasStemEnding } = require("./scratch-stem.mts");
+const { isReviewArtefactPath } = require("./review-artefact.mts");
 
 /**
  * @typedef {{ path: string, has: (target: string) => boolean | null,
@@ -27,7 +28,6 @@ function decide(given, ctx) {
 		ctx.log("no session id — a scratch write allowed unrecorded");
 		return null;
 	}
-	const suffix = reviewSuffix(ctx.session);
 	const record = ctx.scratchRecord(segment(ctx.session));
 	if (!record) {
 		ctx.log("repo root unresolved — a scratch write allowed unrecorded");
@@ -48,19 +48,29 @@ function decide(given, ctx) {
 		return null;
 	}
 	if (!ctx.exists(target)) return null;
-	const name = path.basename(target);
-	const dot = name.lastIndexOf(".");
-	const base = dot > 0 ? name.slice(0, dot) : name;
-	if (hasStemEnding(base, ctx.session)) return null;
-	const ext = base === name ? "" : name.slice(dot);
-	const instead = ctx.agent
-		? `a name ending in the \`Scratch stem:\` your prompt names, \`${path.dirname(target)}/${base}-<that stem>${ext}\`, instead`
-		: `\`${path.dirname(target)}/${base}${suffix}${ext}\` instead — scratch names carry the session's first eight id characters so two sessions on one issue never pick the same one`;
+	const parts = path.parse(target);
+	if (
+		hasStemEnding(parts.name, ctx.session, ctx.agent) ||
+		isReviewArtefactPath(target, ctx.session)
+	)
+		return null;
 	return {
 		deny: ctx.corePaths(
-			`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${instead} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
+			`Refused once: this \`Write\` replaces \`${target}\`, which already exists and which this session has not written. \`.claude/tmp/\` takes no file claims and keeps no versions, so if a neighbour wrote it, its bytes would be gone for good. Write ${buildInstead(parts, ctx)} (\`docs/agents/rules/job-dir-scratch.txt\`). If you know the file is yours, re-send this same call: it goes through, and this path is not refused again this session.`,
 		),
 	};
+}
+
+/**
+ * @param {path.ParsedPath} parts
+ * @param {ScratchContext} ctx
+ * @returns {string}
+ */
+function buildInstead({ dir, name, ext }, ctx) {
+	const stem = ctx.agent ? agentStem(ctx.session, ctx.agent) : null;
+	return stem
+		? `\`${dir}/${name}-${stem}${ext}\` instead — your scratch stem, which keeps your names apart from your sibling agents'`
+		: `\`${dir}/${name}${reviewSuffix(ctx.session)}${ext}\` instead — scratch names carry the session's first eight id characters so two sessions on one issue never pick the same one`;
 }
 
 module.exports = { field: "file_path", noun: "write", decide };

@@ -501,6 +501,7 @@ describe("each mapped shape is handed its row's rules, and refused nothing", () 
 		expect(idsIn(emission(edit).additionalContext)).toEqual([
 			"urgent-label",
 			"waiting-external-vocabulary",
+			"triage-role-labels",
 		]);
 	});
 

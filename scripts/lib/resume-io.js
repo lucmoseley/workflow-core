@@ -17,6 +17,7 @@ const { readLostNotifications } = require("./lost-notifications.mts");
 const { movePassMarkers } = require("./move-pass-markers.js");
 const { moveParkedBy } = require("./parked.js");
 const { buildCheckoutEnv } = require("./refill-repos.js");
+const { readIssuesDesignPass } = require("./design-pass.mts");
 const { findResumed } = require("./resumed-copy.js");
 const { runClaude } = require("./seat-claude.js");
 const { copyTranscript } = require("./seat-move.js");
@@ -92,6 +93,7 @@ const buildResumeIo = (log) => ({
 		),
 	movePassMarkers,
 	moveParkedBy,
+	designPass: (root, issues) => readIssuesDesignPass(issues, root),
 });
 
 module.exports = { buildResumeIo };

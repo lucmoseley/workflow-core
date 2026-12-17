@@ -5,6 +5,7 @@ const { parseCommand, walkCommands } = require("./shell-parse.js");
 const { literal, literalGlob } = require("./shell-words.js");
 const { shellQuoteAlways } = require("./sh-quote.mts");
 const { envNumber } = require("./env-number.mts");
+const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.mts");
 
 /**
  * @typedef {object} WideReadPorts
@@ -31,8 +32,7 @@ const READ_LINE_CAP = 2000;
 
 const RENDERED = /\.(?:png|jpg|jpeg|gif|webp|bmp|svg|pdf|ipynb)$/;
 
-const FOOTER =
-	"Why this fires and what the convention asks for: docs/agents/tool-output.md. It only ever warns.";
+const FOOTER = "Convention: docs/agents/tool-output.md. It only warns.";
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -46,8 +46,7 @@ function thresholds(env) {
 		lines: read("WFC_WIDE_READ_LINES", 200), // lucmoseley/mantahostels#2571 guess
 		matches: read("WFC_WIDE_READ_MATCHES", 5), // lucmoseley/mantahostels#2571 guess
 		readBytes: read("WFC_WIDE_READ_TOOL_BYTES", 10_000), // lucmoseley/mantahostels#2595 guess
-		// Claude Code reads back at most 30000 characters of Bash output by default (BASH_MAX_OUTPUT_LENGTH): https://code.claude.com/docs/en/env-vars
-		cutBytes: read("WFC_WIDE_READ_CUT_BYTES", 30_000),
+		cutBytes: read("WFC_WIDE_READ_CUT_BYTES", BASH_OUTPUT_MAX_CHARS),
 	};
 }
 
@@ -129,7 +128,7 @@ function judgeRun(words, spans, run, t) {
  */
 const cutNote = (bytes, t) =>
 	bytes >= t.cutBytes
-		? ` Past ~${t.cutBytes} characters Bash may cut this off with no notice, or save it to a file behind a 2 KB preview, so the tail may never be seen (#1029) — use \`Read\` with \`offset\` and \`limit\`, or redirect to a file and slice it.`
+		? ` Past ~${t.cutBytes} characters Bash saves a successful command's output to a file behind a 2 KB preview, so the rest is never seen unless read back (#8196) — use \`Read\` with \`offset\` and \`limit\`, or redirect to a file and slice it.`
 		: "";
 
 /**
@@ -278,7 +277,7 @@ function judgeRead(file, ctx, t) {
 	return {
 		injectRules: [],
 		prelude: ctx.corePaths(
-			`This \`Read\` pours a whole file into context: ${file} returns ${bytes} characters, and every one of them stays in the window for the rest of the session. Read the part you need instead — one call, \`Read\` with \`offset\` and \`limit\` — after \`grep -n '<pattern>' ${file}\` to find the line to start at.\n\n${FOOTER}`,
+			`This \`Read\` pours a whole file into context: ${file}, ${bytes} characters, kept all session. Run \`grep -n '<pattern>' ${file}\`, then \`Read\` with \`offset\` and \`limit\`. ${FOOTER}`,
 		),
 		latchAfter: latch,
 	};

@@ -282,7 +282,7 @@ function reportNearCap(ctx, nearCap) {
 			);
 		ctx.say(
 			`\n  Run: node ${scriptPath("archive-closed-children.js")} <map>\n` +
-				"  (docs/agents/issue-tracker.md §Placing a new issue).",
+				"  (docs/agents/issue-tracker.md §Two dependency graphs).",
 		);
 	}
 }
