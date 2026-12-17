@@ -102,6 +102,7 @@ const OBSERVE_WORD = new RegExp(
 
 const SESSION_SURFACE =
 	/(?<![a-z0-9])(agents? view|wc[1-3]|sessions?|terminals?|desktop app(?:lication)?s?)(?![a-z0-9])/i;
+const SESSION_SURFACE_ALL = new RegExp(SESSION_SURFACE.source, "gi");
 const CLAUDE_CODE_GATE =
 	/(?<![a-z0-9_])(?:trust\s+(?:prompts?|dialogs?)|workspace[- ]trust|trust\s+(?:the|this)\s+(?:folder|files|workspace)|permission\s+prompts?|claude_config_dir)(?![a-z0-9_])/i;
 const SCREEN_DOABLE =
@@ -172,8 +173,16 @@ const BANG_STEP = /^[ \t]*! \S/m;
 const RUN_COMMAND =
 	/(?<![a-z0-9])(?:run|runs|running|type|types|typing|paste|pastes|pasting|execute|executes|executing)(?![a-z0-9])[^.;]*?`[^`\n]+`/i;
 const CODE_SPAN = /`[^`\n]*`/g;
-// #8278: a delete or a refused act is lifted by his yes in session (R7738-349)
 const COMMAND_DOABLE = /^(?:delet|refused)/i;
+
+/**
+ * @param {string} act
+ * @returns {string[]}
+ */
+const founderActWords = (act) =>
+	[...act.replace(SESSION_SURFACE_ALL, " ").matchAll(FOUNDER_ACT_WORD)].map(
+		(m) => m[0],
+	);
 
 /**
  * @param {string} body
@@ -181,12 +190,10 @@ const COMMAND_DOABLE = /^(?:delet|refused)/i;
  * @returns {boolean}
  */
 function isCommandStep(body, line) {
+	if (CLAUDE_CODE_GATE.test(line)) return false;
 	if (!BANG_STEP.test(body) && !RUN_COMMAND.test(line)) return false;
-	const act = actPart(line)
-		.replace(CODE_SPAN, " ")
-		.replace(new RegExp(SESSION_SURFACE.source, "gi"), " ");
-	return [...act.matchAll(FOUNDER_ACT_WORD)].every((m) =>
-		COMMAND_DOABLE.test(m[0]),
+	return founderActWords(actPart(line).replace(CODE_SPAN, " ")).every((w) =>
+		COMMAND_DOABLE.test(w),
 	);
 }
 
@@ -218,11 +225,7 @@ function outsideLineFault(body) {
  * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
  */
 function actFault(act, tried) {
-	const words = [
-		...act
-			.replace(new RegExp(SESSION_SURFACE.source, "gi"), " ")
-			.matchAll(FOUNDER_ACT_WORD),
-	].map((m) => m[0]);
+	const words = founderActWords(act);
 	if (CLAUDE_CODE_GATE.test(act) && words.every((w) => REFUSED_WORD.test(w)))
 		return tried < TRIED_MIN_ROUTES ? "REFUSED-UNTRIED" : null;
 	return actWordFault(act, tried, words);

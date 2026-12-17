@@ -443,5 +443,10 @@
 		"verdict": "pass",
 		"reason": "passes an act off-screen beside a `! ` step: a phone app (#8278)",
 		"body": "**Outside Claude Code:** accept the sign-in request in the GitHub Mobile phone app.\n\nStep, in a Claude Code prompt:\n```\n! gh workflow run founder-notice.yml\n```\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes a Claude Code consent gate behind a run command to the refused-act limb, its Tried: list of two lifting it (#8278 review)",
+		"body": "**Outside Claude Code:** in his terminal, run `claude` in ~/manta and accept the workspace trust prompt.\n\n**Tried:**\n- launching it from tmux: the trust prompt waits on a keypress\n- the agents view: refused\n\n**Close when:** the founder records the outcome here."
 	}
 ]
