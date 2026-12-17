@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CODE_EXTENSIONS, CODE_FILE } from "./code-file-ext.mts";
+import { CODE_FILE, LANG_OF_EXTENSION } from "./code-file-ext.mts";
 import {
 	COMMENT_FORMS,
 	depsPattern,
@@ -792,12 +792,33 @@ describe("langOf", () => {
 		expect(langOf("docs/a.md", "")).toBeNull();
 	});
 
-	it("parses each extension the gate reads as its own language", () => {
-		for (const [lang, exts] of Object.entries(CODE_EXTENSIONS))
-			for (const ext of exts) {
-				expect(langOf(`a/b.${ext}`, "")).toBe(lang);
-				expect(CODE_FILE.test(`a/b.${ext}`)).toBe(true);
-			}
+	it("parses each extension the gate reads as its own language, naming each it misreads", () => {
+		const misread = [...LANG_OF_EXTENSION].filter(
+			([ext, lang]) =>
+				langOf(`a/b.${ext}`, "") !== lang || !CODE_FILE.test(`a/b.${ext}`),
+		);
+		expect(misread).toEqual([]);
+	});
+
+	it("reads no neighbouring extension, naming each it reads", () => {
+		const neighbours = [
+			"json",
+			"jsonc",
+			"md",
+			"pyc",
+			"pyi",
+			"shx",
+			"tsv",
+			"cjsx",
+			"mtsx",
+			"bashrc",
+			"zsh",
+		];
+		const read = neighbours.filter(
+			(ext) =>
+				langOf(`a/b.${ext}`, "") !== null || CODE_FILE.test(`a/b.${ext}`),
+		);
+		expect(read).toEqual([]);
 	});
 });
 
@@ -827,7 +848,7 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 			brief.indexOf("extensionless"),
 		);
 		const named = [...fileSet.matchAll(/`\.([a-z]+)`/g)].map((m) => m[1]);
-		const read = Object.values(CODE_EXTENSIONS).flat();
+		const read = [...LANG_OF_EXTENSION.keys()];
 		expect([...read].sort()).toEqual([...named].sort());
 	});
 });
@@ -835,6 +856,6 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 describe("the comment-policy gate's arm (#8266)", () => {
 	it("arms on the files the gate reads", () => {
 		const row = GATES.find((g) => g.id === "comment-policy");
-		expect(row?.arm).toEqual({ pattern: CODE_FILE });
+		expect(row && "pattern" in row.arm && row.arm.pattern).toBe(CODE_FILE);
 	});
 });

@@ -1,16 +1,20 @@
-export const CODE_EXTENSIONS = {
-	js: ["js", "cjs", "mjs", "jsx", "ts", "cts", "mts", "tsx"],
-	py: ["py"],
-	sh: ["sh", "bash"],
-} as const;
+export type Lang = "js" | "py" | "sh";
 
-const endingIn = (exts: readonly string[]) =>
-	new RegExp(String.raw`\.(?:${exts.join("|")})$`);
+export const LANG_OF_EXTENSION: ReadonlyMap<string, Lang> = new Map([
+	["js", "js"],
+	["cjs", "js"],
+	["mjs", "js"],
+	["jsx", "js"],
+	["ts", "js"],
+	["cts", "js"],
+	["mts", "js"],
+	["tsx", "js"],
+	["py", "py"],
+	["sh", "sh"],
+	["bash", "sh"],
+]);
 
-export const JS_FILE = endingIn(CODE_EXTENSIONS.js);
-export const PY_FILE = endingIn(CODE_EXTENSIONS.py);
-export const SH_FILE = endingIn(CODE_EXTENSIONS.sh);
 export const EXTENSIONLESS_FILE = /(?:^|\/)[^/.]+$/;
 export const CODE_FILE = new RegExp(
-	`${endingIn(Object.values(CODE_EXTENSIONS).flat()).source}|${EXTENSIONLESS_FILE.source}`,
+	String.raw`\.(?:${[...LANG_OF_EXTENSION.keys()].join("|")})$|${EXTENSIONLESS_FILE.source}`,
 );

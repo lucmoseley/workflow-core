@@ -2,9 +2,7 @@ const { namedRepo, parseCitations } = require("./cited-issues.js");
 const { CALLER_BODY, LOADS_BODY } = require("./code-edges-pragmas.js");
 const {
 	EXTENSIONLESS_FILE,
-	JS_FILE,
-	PY_FILE,
-	SH_FILE,
+	LANG_OF_EXTENSION,
 } = require("./code-file-ext.mts");
 const { DENIES_THROUGH_BODY } = require("./deny-capable.js");
 const { SHIM_MARK } = require("./hook-shim.js");
@@ -20,7 +18,7 @@ const {
 } = require("./stryker-directive.js");
 
 /**
- * @typedef {"js" | "py" | "sh"} Lang
+ * @typedef {import("./code-file-ext.mts").Lang} Lang
  * @typedef {{
  *   line: number,
  *   lines: string[],
@@ -52,9 +50,8 @@ const COMMENT_FORMS =
 
 /** @param {string} rel @param {string} text @returns {Lang | null} */
 function langOf(rel, text) {
-	if (JS_FILE.test(rel)) return "js";
-	if (PY_FILE.test(rel)) return "py";
-	if (SH_FILE.test(rel)) return "sh";
+	const lang = LANG_OF_EXTENSION.get(/\.([^./]+)$/.exec(rel)?.[1] ?? "");
+	if (lang) return lang;
 	if (EXTENSIONLESS_FILE.test(rel) && /^#![^\n]*\b(?:ba|da|z)?sh\b/.test(text))
 		return "sh";
 	return null;
