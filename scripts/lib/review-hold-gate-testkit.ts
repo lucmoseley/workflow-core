@@ -273,7 +273,7 @@ const RULE = fs
 		path.resolve(__dirname, "..", "..", "docs/agents/rules/review-hold.txt"),
 		"utf8",
 	)
-	.replace(/\n+$/, "");
+	.trimEnd();
 
 export const expectHeld = (
 	r: { status: number | null; stderr: string },
@@ -358,7 +358,7 @@ export const holdRepoPerCase = () => {
 	});
 };
 
-export const code = Array.from(
+const OVER_THRESHOLD_CODE = Array.from(
 	{ length: CODE_THRESHOLD + 1 },
 	(_, i) => `export const x${i} = ${i};\n`,
 ).join("");
@@ -430,9 +430,9 @@ export const markWith = (base: string, paths = PRICE) =>
 		base,
 	);
 
-export const session = (earlierBy: Author) => {
+export const afterEarlierCommit = (earlierBy: Author) => {
 	const start = startHere();
-	writeAs(earlierBy, "lib/earlier.ts", code);
+	writeAs(earlierBy, "lib/earlier.ts", OVER_THRESHOLD_CODE);
 	git("add", "-N", "lib/earlier.ts");
 	expect(commit(["lib/earlier.ts"]).status).toBe(0);
 	if (earlierBy === "this session")
@@ -440,15 +440,15 @@ export const session = (earlierBy: Author) => {
 			...buildHookEnv(),
 			CLAUDE_CODE_SESSION_ID: SID,
 		});
-	authored(PRICE, code);
+	authored(PRICE, OVER_THRESHOLD_CODE);
 	return start;
 };
 
-export const otherFile = "lib/other.ts";
+export const OTHER_FILE = "lib/other.ts";
 export const holdThenCommit = (otherBy: Author, { nagFirst = false } = {}) => {
 	startHere();
-	writeAs(otherBy, otherFile, code);
-	authored(PRICE, code);
+	writeAs(otherBy, OTHER_FILE, OVER_THRESHOLD_CODE);
+	authored(PRICE, OVER_THRESHOLD_CODE);
 	if (nagFirst) expect(stopNag()).toContain("`escalated` review tier is owed");
 	markWith(git("rev-parse", "HEAD"));
 	const r = commit([PRICE]);
@@ -456,7 +456,7 @@ export const holdThenCommit = (otherBy: Author, { nagFirst = false } = {}) => {
 	expect(r.status).toBe(0);
 };
 
-export const Trailer = path.resolve(__dirname, "..", "review-tier-trailer.js");
+export const TRAILER = path.resolve(__dirname, "..", "review-tier-trailer.js");
 export const stamp = (sid = SID) =>
 	reviewTierStamp(path.join(repo, ".git"), sid) as string;
 export const trailers = () =>
@@ -466,7 +466,7 @@ export const trailerHookPerCase = () => {
 	beforeEach(() => {
 		fs.writeFileSync(
 			path.join(hooks, "prepare-commit-msg"),
-			`#!/bin/sh\nexec node ${shellQuote(Trailer)} "$1"\n`,
+			`#!/bin/sh\nexec node ${shellQuote(TRAILER)} "$1"\n`,
 			{ mode: 0o755 },
 		);
 	});

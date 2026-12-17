@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+	afterEarlierCommit,
 	commit,
 	expectStopClear,
 	git,
@@ -9,7 +10,6 @@ import {
 	markWith,
 	PRICE,
 	pushWarn,
-	session,
 	stopNag,
 	treeOf,
 } from "./lib/review-hold-gate-testkit.ts";
@@ -19,14 +19,14 @@ holdRepoPerCase();
 describe("review-hold-gate.js — the marker's other readers", () => {
 	describe("a staged-review marker, after an earlier commit", () => {
 		it("passes the Stop nag and the push warning where base= is the start point a review covering the earlier commit used", () => {
-			markWith(session("this session"), `lib/earlier.ts, ${PRICE}`);
+			markWith(afterEarlierCommit("this session"), `lib/earlier.ts, ${PRICE}`);
 			expect(commit([PRICE]).status).toBe(0);
 			expectStopClear();
 			expect(pushWarn()).not.toContain("no code review covers");
 		});
 
 		it("leaves the Stop nag owed where base= is HEAD, the earlier commit is a neighbour's and the marker has no paths=", () => {
-			session("a neighbour");
+			afterEarlierCommit("a neighbour");
 			mark({ tier: "escalated", areas: "money", tree: treeOf(["--", PRICE]) });
 			const reason = stopNag();
 			expect(reason).toContain(
@@ -36,7 +36,7 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 		});
 
 		it("names the rejection to a session the Stop nag already fired on at the escalated tier (#1772)", () => {
-			session("this session");
+			afterEarlierCommit("this session");
 			expect(stopNag()).toContain("`escalated` review tier is owed");
 			markWith(git("rev-parse", "HEAD"));
 			expect(commit([PRICE]).status).toBe(0);

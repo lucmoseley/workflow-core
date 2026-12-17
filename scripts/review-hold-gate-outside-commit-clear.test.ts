@@ -7,7 +7,7 @@ import {
 	holdRepoPerCase,
 	holdThenCommit,
 	mark,
-	otherFile,
+	OTHER_FILE,
 	PRICE,
 	pushWarn,
 } from "./lib/review-hold-gate-testkit.ts";
@@ -28,13 +28,13 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 					tier: "escalated",
 					areas: "money",
 					tree: git("rev-parse", "HEAD^{tree}"),
-					paths: `${otherFile}, ${PRICE}`,
+					paths: `${OTHER_FILE}, ${PRICE}`,
 				},
 				git("rev-parse", "HEAD~1"),
 			);
 			expectStopClear();
-			git("add", "-N", otherFile);
-			expect(commit([otherFile]).status).toBe(0);
+			git("add", "-N", OTHER_FILE);
+			expect(commit([OTHER_FILE]).status).toBe(0);
 			expect(pushWarn()).not.toContain("no code review covers");
 		});
 	});

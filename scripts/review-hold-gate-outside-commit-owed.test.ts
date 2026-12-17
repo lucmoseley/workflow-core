@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
 	commit,
@@ -5,7 +6,7 @@ import {
 	holdRepoPerCase,
 	holdThenCommit,
 	mark,
-	otherFile,
+	OTHER_FILE,
 	PRICE,
 	pushWarn,
 	stopNag,
@@ -18,18 +19,18 @@ describe("review-hold-gate.js — the marker's other readers", () => {
 		it("leaves the Stop nag owed for this session's uncommitted file outside paths=, and the push warning once it is committed (#1840)", () => {
 			holdThenCommit("this session");
 			const reason = stopNag();
-			expect(reason).toContain(`its paths= leaves out ${otherFile}`);
+			expect(reason).toContain(`its paths= leaves out ${OTHER_FILE}`);
 			expect(reason).toMatch(
 				/one of the session's whole change sets base=[0-9a-f]{40}, its start point, and names every path this session wrote in paths=/,
 			);
-			git("add", "-N", otherFile);
-			expect(commit([otherFile]).status).toBe(0);
-			expect(pushWarn()).toContain(`its paths= leaves out ${otherFile}`);
+			git("add", "-N", OTHER_FILE);
+			expect(commit([OTHER_FILE]).status).toBe(0);
+			expect(pushWarn()).toContain(`its paths= leaves out ${OTHER_FILE}`);
 		});
 
 		it("names the rejection to a session the Stop nag already fired on at the escalated tier, once per marker written (#1772)", () => {
 			holdThenCommit("this session", { nagFirst: true });
-			const rejected = `its paths= leaves out ${otherFile}`;
+			const rejected = `its paths= leaves out ${OTHER_FILE}`;
 			const reason = stopNag();
 			expect(reason).toContain(rejected);
 			expect(reason).toContain("Run the code-review skill");

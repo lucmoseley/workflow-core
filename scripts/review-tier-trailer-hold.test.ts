@@ -24,7 +24,7 @@ import {
 	SID,
 	scratch,
 	stamp,
-	Trailer,
+	TRAILER,
 	trailerHookPerCase,
 	trailers,
 	trailOn,
@@ -326,7 +326,7 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 	});
 
 	const runTrailer = (msg: string, env: Record<string, string>) =>
-		runInProcess(Trailer, [msg], {
+		runInProcess(TRAILER, [msg], {
 			cwd: repo,
 			env: { ...quietEnv(), ...env },
 		});
@@ -343,7 +343,7 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 	});
 
 	it("exits 2 with its usage on no message file", () => {
-		const r = runInProcess(Trailer, [], { cwd: repo, env: quietEnv() });
+		const r = runInProcess(TRAILER, [], { cwd: repo, env: quietEnv() });
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("usage: review-tier-trailer.js <message file>");
 	});

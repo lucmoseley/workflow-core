@@ -18,7 +18,7 @@ import {
 	SID,
 	scratch,
 	stamp,
-	Trailer,
+	TRAILER,
 	trailerHookPerCase,
 	trailers,
 	trailOn,
@@ -220,7 +220,7 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 			expect(fs.readFileSync(stamp(), "utf8")).toBe(before);
 			const msg = path.join(scratch, "msg");
 			fs.writeFileSync(msg, "land\n");
-			const r = runInProcess(Trailer, [msg], {
+			const r = runInProcess(TRAILER, [msg], {
 				cwd: repo,
 				env: buildPrivateEnv(),
 			});
@@ -234,7 +234,7 @@ describe("review-tier-trailer.js — the trailer a passing hold leaves (#3664)",
 			holdAsSession();
 			const msg = path.join(scratch, "msg");
 			fs.writeFileSync(msg, "theirs\n");
-			const r = runInProcess(Trailer, [msg], {
+			const r = runInProcess(TRAILER, [msg], {
 				cwd: repo,
 				env: { ...quietEnv(), CLAUDE_CODE_SESSION_ID: Neighbour },
 			});
