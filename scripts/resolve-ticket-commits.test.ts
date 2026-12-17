@@ -517,13 +517,9 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(0);
 		});
 
-		const shadowRows = () =>
-			readJsonl(
-				path.join(
-					stateDirFor(hostRoot(sb.repo)),
-					"census-reworded-shadow.jsonl",
-				),
-			)?.rows ?? [];
+		const shadowLog = () =>
+			path.join(stateDirFor(hostRoot(sb.repo)), "census-reworded-shadow.jsonl");
+		const shadowRows = () => readJsonl(shadowLog())?.rows ?? [];
 
 		it("passes a close whose commit only reworded a payload's output, writing one shadow row (#8179) (pair: refuses a close whose commit moved a payload's outcome)", () => {
 			setUp({ parentLabels: null });
@@ -554,13 +550,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			anchoredWords();
 			write(words, '{ "word": "two", "unread": 1 }\n');
 			commitAll(sb, "Change the word (#534)");
-			fs.mkdirSync(
-				path.join(
-					stateDirFor(hostRoot(sb.repo)),
-					"census-reworded-shadow.jsonl",
-				),
-				{ recursive: true },
-			);
+			fs.mkdirSync(shadowLog(), { recursive: true });
 			const r = run([]);
 			expect(r.status).toBe(0);
 			expect(r.stderr).toContain("census shadow row not written (");

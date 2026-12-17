@@ -1712,6 +1712,7 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 	const {
 		guards,
 		digests,
+		through,
 		throughUnhashed,
 		unchecked,
 		liveReads,
@@ -1749,7 +1750,7 @@ function reportTouched(ctx, { rev, anchors }, baseline, rows) {
 	sayReplayed(ctx, rev, baseline.guards, { replayed, digests });
 	sayReworded(ctx, rev, baseline.guards, {
 		reworded,
-		through: rows.through,
+		through,
 	});
 	if (passed !== null)
 		sayCeilingPassed(ctx, rev, { unreplayed, unclassified, passed });
