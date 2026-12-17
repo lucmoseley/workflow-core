@@ -6,16 +6,17 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { noop } from "./noop.js";
-import { dispatch, gateSetOf, type Ports } from "./precommit-dispatch.js";
+import {
+	type Arm,
+	dispatch,
+	gateSetOf,
+	type Ports,
+} from "./precommit-dispatch.js";
 import { readStaged } from "./precommit-dispatch-ports.js";
 import { buildRepoPorts, STOPPED_LINE } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
 import { signalStatus } from "./signal-status.js";
 
-type Arm =
-	| { always: true }
-	| { pattern: RegExp; added?: RegExp; live?: boolean; computed?: string }
-	| { computed: string };
 interface StubRow {
 	id: string;
 	lander?: "every" | "merge" | "batch" | "none";
