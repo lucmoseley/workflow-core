@@ -19,9 +19,8 @@ const {
 	PROVENANCE_HEADING,
 	HOOKS,
 	LOCAL_HOOKS,
-	HELPERS,
-	COPIES_IF_HELD,
 } = require("./adopter-skeleton.js");
+const { HELPERS, COPIES_IF_HELD } = require("./core-helpers.mts");
 const { isHookShim } = require("./hook-shim.js");
 const { spawnRaw } = require("./child-spawn.js");
 const {
