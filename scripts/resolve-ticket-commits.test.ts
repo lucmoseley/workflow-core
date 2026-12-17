@@ -549,6 +549,23 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(shadowRows().filter((row) => row.sha === sha)).toHaveLength(1);
 		});
 
+		it("passes a close whose shadow row it cannot write, saying so (#8179) (pair: passes a close whose commit only reworded a payload's output)", () => {
+			setUp({ parentLabels: null });
+			anchoredWords();
+			write(words, '{ "word": "two", "unread": 1 }\n');
+			commitAll(sb, "Change the word (#534)");
+			fs.mkdirSync(
+				path.join(
+					stateDirFor(hostRoot(sb.repo)),
+					"census-reworded-shadow.jsonl",
+				),
+				{ recursive: true },
+			);
+			const r = run([]);
+			expect(r.status).toBe(0);
+			expect(r.stderr).toContain("census shadow row not written (");
+		});
+
 		it("refuses a close whose commit moved the guard's own code and its wording, naming the class (#8179, #8253)", () => {
 			setUp({ parentLabels: null });
 			repos.instantiate(sb.repo, "ownWords");

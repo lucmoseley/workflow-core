@@ -41,7 +41,11 @@ Batch members: ${members.map((m) => `\`${m}\``).join(", ") || "none named"}.
 export function censusFailsOpenFiler(
 	deps: QueueIssueDeps,
 ): (found: FailsOpen[], members: string[]) => string[] {
-	const file = queueIssueFiler(deps);
+	const file = queueIssueFiler({
+		...deps,
+		refresh: (n) =>
+			`#${n} is open, its body naming the batch that first failed open.`,
+	});
 	return (found, members) =>
 		found.map(
 			(row) =>
