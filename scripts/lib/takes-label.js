@@ -173,7 +173,7 @@ const BANG_STEP = /^[ \t]*! \S/m;
 const RUN_COMMAND =
 	/(?<![a-z0-9])(?:run|runs|running|type|types|typing|paste|pastes|pasting|execute|executes|executing)(?![a-z0-9])[^.;]*?`[^`\n]+`/i;
 const CODE_SPAN = /`[^`\n]*`/g;
-const COMMAND_DOABLE = /^(?:delet|refused)/i;
+const COMMAND_DOABLE = /^(?:delet|refused)/i; // ruling:R8278-1
 
 /**
  * @param {string} act
