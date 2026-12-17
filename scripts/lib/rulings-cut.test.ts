@@ -4,14 +4,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
+import { noop } from "./noop.js";
 import { loadRegister } from "./rulings.mts";
 import { scriptStage } from "./rulings-cut.mts";
 import {
 	agreement,
 	cohenKappa,
+	type EvidenceOrder,
 	JUDGE_PROMPT,
 	KAPPA_FLOOR,
-	KEEP_TEST,
 	READER_PROMPT,
 	resolvePairs,
 	sourceRef,
@@ -21,9 +22,9 @@ import {
 } from "./rulings-cut-judge.mts";
 import {
 	type CallPorts,
+	cloudflareSend,
 	guardedCall,
-	type ReaderLabel,
-	readerLabel,
+	readerLabels,
 	settleVerdicts,
 } from "./rulings-cut-reader.mts";
 import { applyCut, runScriptStage } from "./rulings-cut-run.mts";
@@ -347,14 +348,23 @@ describe("the cut's validation verdict", () => {
 		];
 		const k = cohenKappa(pairs);
 		expect(k.kappa).toBeCloseTo(0.8, 10);
-		expect(k.low).toBeCloseTo(0.8 - 1.959964 * Math.sqrt(0.0018), 6);
+		expect(k.low).toBeCloseTo(0.8 - 1.959_964 * Math.sqrt(0.0018), 6);
 	});
 });
 
+type Label =
+	Parameters<typeof settleVerdicts>[1] extends ReadonlyMap<string, infer L>
+		? L
+		: never;
+
 describe("the re-judge's two readers (#8275)", () => {
 	it("states one bar and one keep test to judge and reader, with no doubt clause", () => {
+		const keepTest = JUDGE_PROMPT.split("\n").find((l) =>
+			l.startsWith("- keep:"),
+		);
+		expect(keepTest).toBeDefined();
 		for (const prompt of [JUDGE_PROMPT, READER_PROMPT]) {
-			expect(prompt).toContain(KEEP_TEST);
+			expect(prompt).toContain(keepTest);
 			expect(prompt).toContain("takes a point on a trade-off the round states");
 			expect(prompt).not.toMatch(/doubt/i);
 		}
@@ -372,15 +382,18 @@ describe("the re-judge's two readers (#8275)", () => {
 				sent.push(prompt);
 				return { ok: true, output: { verdicts: [] }, neurons: 1 };
 			},
-			meter: { spent: () => spent, add: () => {} },
+			meter: { spent: () => spent, add: noop },
 		};
 	};
 
-	it("sends nothing where gitleaks finds a secret or cannot sweep", async () => {
-		for (const refusal of ["finding", "unswept"] as const) {
+	it("sends nothing where gitleaks finds a secret or cannot sweep, and retries only the unswept", async () => {
+		for (const [refusal, blocked] of [
+			["finding", "gitleaks"],
+			["unswept", "failed"],
+		] as const) {
 			const p = ports(() => refusal);
 			const r = await guardedCall(p, "@cf/openai/gpt-oss-120b", "text", {});
-			expect(r).toMatchObject({ sent: false, blocked: "gitleaks" });
+			expect(r).toMatchObject({ sent: false, blocked });
 			expect(p.sent).toEqual([]);
 		}
 		const clean = ports(() => null);
@@ -389,43 +402,107 @@ describe("the re-judge's two readers (#8275)", () => {
 	});
 
 	it("sends nothing once the call would pass today's free allocation", async () => {
-		const p = ports(() => null, 9_400);
+		const p = ports(() => null, 9400);
 		const r = await guardedCall(p, "@cf/openai/gpt-oss-120b", "text", {});
 		expect(r).toMatchObject({ sent: false, blocked: "budget" });
 		expect(p.sent).toEqual([]);
 	});
 
+	const env = { CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "tok" };
+	const reply = (status: number, body: object) => async () =>
+		new Response(JSON.stringify(body), { status });
+
+	it("reads a Workers AI reply's content and neurons, and meters a timeout or server error but not a refusal", async () => {
+		const ok = cloudflareSend(
+			env,
+			reply(200, {
+				result: {
+					choices: [{ message: { content: '{"verdicts":[]}' } }],
+					usage: { neurons: 12.5 },
+				},
+			}),
+		);
+		expect(await ok("m", "p", {})).toEqual({
+			ok: true,
+			output: { verdicts: [] },
+			neurons: 12.5,
+		});
+		const server = cloudflareSend(env, reply(503, { errors: [] }));
+		expect(await server("m", "p", {})).toMatchObject({
+			ok: false,
+			spent: true,
+		});
+		const refused = cloudflareSend(env, reply(400, { errors: [] }));
+		expect(await refused("m", "p", {})).toMatchObject({
+			ok: false,
+			spent: false,
+		});
+		const timeout = cloudflareSend(env, async () => {
+			throw new Error("aborted");
+		});
+		expect(await timeout("m", "p", {})).toMatchObject({
+			ok: false,
+			spent: true,
+		});
+	});
+
 	it("counts a reading only where both evidence orders agree", () => {
-		const row = (order: string, keep: boolean) => ({
+		const buildRow = (order: EvidenceOrder, keep: boolean) => ({
 			id: "R1-1",
 			order,
 			keep,
 			reason: order,
 		});
 		expect(
-			readerLabel([row("statement-first", true), row("round-first", true)]),
+			readerLabels([
+				buildRow("statement-first", true),
+				buildRow("round-first", true),
+			]).get("R1-1"),
 		).toMatchObject({ kind: "stable", keep: true });
 		expect(
-			readerLabel([row("statement-first", true), row("round-first", false)]),
+			readerLabels([
+				buildRow("statement-first", true),
+				buildRow("round-first", false),
+			]).get("R1-1"),
 		).toMatchObject({ kind: "unstable" });
-		expect(readerLabel([row("statement-first", true)])).toEqual({
+		expect(
+			readerLabels([buildRow("statement-first", true)]).get("R1-1"),
+		).toEqual({
 			kind: "pending",
 		});
 	});
 
-	it("settles a split by the third reading, keeps an undecided one as disputed, and lets the judge stand on a Claude-only entry", () => {
+	it("settles a split by the third reading with its point, keeps an undecided one as disputed, and lets the judge stand on a Claude-only entry", () => {
 		const v = (id: string, keep: boolean): [string, Verdict] => [
 			id,
-			{ id, keep, pick: "recommended", point: keep ? "a point" : "", reason: "j" },
+			{
+				id,
+				keep,
+				pick: "recommended",
+				point: keep ? "a point" : "",
+				reason: "j",
+			},
 		];
-		const stable = (keep: boolean) => ({ kind: "stable" as const, keep, reason: "r" });
+		const buildStable = (keep: boolean) => ({
+			kind: "stable" as const,
+			keep,
+			reason: "r",
+		});
 		const s = settleVerdicts(
-			new Map([v("R1-1", true), v("R2-1", false), v("R3-1", false), v("R4-1", false), v("R5-1", true)]),
-			new Map<string, ReaderLabel>([
-				["R1-1", stable(true)],
-				["R2-1", stable(true)],
-				["R3-1", stable(true)],
+			new Map([
+				v("R1-1", true),
+				v("R2-1", false),
+				v("R3-1", false),
+				v("R4-1", false),
+				v("R5-1", true),
+				v("R6-1", false),
+			]),
+			new Map<string, Label>([
+				["R1-1", buildStable(true)],
+				["R2-1", buildStable(true)],
+				["R3-1", buildStable(true)],
 				["R4-1", { kind: "claude-only" as const, why: "gitleaks: finding" }],
+				["R6-1", buildStable(true)],
 				[
 					"R5-1",
 					{
@@ -438,21 +515,23 @@ describe("the re-judge's two readers (#8275)", () => {
 				],
 			]),
 			new Map([
-				["R2-1", "keep" as const],
-				["R3-1", "undecided" as const],
-				["R5-1", "remove" as const],
+				["R2-1", { decision: "keep" as const, point: "He took speed." }],
+				["R3-1", { decision: "undecided" as const, point: "" }],
+				["R5-1", { decision: "remove" as const, point: "" }],
+				["R6-1", { decision: "claude-only" as const, point: "" }],
 			]),
 		);
 		expect(s.pending).toEqual([]);
-		expect(s.splits).toEqual(["R2-1", "R3-1", "R5-1"]);
+		expect(s.splits).toEqual(["R2-1", "R3-1", "R5-1", "R6-1"]);
 		expect(s.disputed).toEqual(["R3-1"]);
-		expect(s.claudeOnly).toEqual(["R4-1"]);
-		expect([...s.verdicts].map(([id, x]) => [id, x.keep])).toEqual([
-			["R1-1", true],
-			["R2-1", true],
-			["R3-1", true],
-			["R4-1", false],
-			["R5-1", false],
+		expect(s.claudeOnly).toEqual(["R4-1", "R6-1"]);
+		expect([...s.verdicts].map(([id, x]) => [id, x.keep, x.point])).toEqual([
+			["R1-1", true, "a point"],
+			["R2-1", true, "He took speed."],
+			["R3-1", true, ""],
+			["R4-1", false, ""],
+			["R5-1", false, ""],
+			["R6-1", false, ""],
 		]);
 	});
 });

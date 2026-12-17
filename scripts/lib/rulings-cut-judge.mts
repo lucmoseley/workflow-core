@@ -177,7 +177,7 @@ export function sourceRound(thread: Thread, ref: SourceRef): string {
 
 const BAR = `The register keeps only binding founder rulings. An entry is binding where it records his own words, or an option he accepted that settles a house decision. A house decision is a choice research cannot make because it turns on something only the founder holds: the business's goals and limits, a fact about his world, his own preference, or which point to take on a curve research has measured. A choice of code structure, mechanism, file layout, check wiring or an implementation value is the session's own, so his yes to such an option settles no house decision, even when the round put it to him. A yes to an option that takes a point on a trade-off the round states in terms the founder can observe (cost, time, alerts, risk, what users see) settles a house decision and earns an entry, written as the point he took with no code in it; a yes to a mechanism whose round shows no such trade-off settles none.`; // ruling:R8209-1
 
-export const KEEP_TEST = `keep: true where the option he chose settles a house decision (a goal, limit, preference or fact of his, or a point he took on a trade-off the round states); false where it is a stock acceptance of an agent's recommendation on a mechanism or an implementation value.`;
+const KEEP_TEST = `keep: true where the option he chose settles a house decision (a goal, limit, preference or fact of his, or a point he took on a trade-off the round states); false where it is a stock acceptance of an agent's recommendation on a mechanism or an implementation value.`;
 
 export const JUDGE_PROMPT = `You judge entries of a project's rulings register, one by one, each with the round it was recorded from and the replies after it.
 
@@ -218,6 +218,8 @@ and this test:
 
 Each reading is given below with the reason it gave. Decide which reading applies the test correctly to the round shown: answer decision "keep" or "remove", with one sentence naming the test the entry meets or fails. Answer "undecided" only where the round shown does not let you tell.`; // ruling:R8207-3
 
+const TIE_POINT = `Where you keep it because he took a point on a trade-off, give point: the statement rewritten as that point, in plain words with no code, file or identifier in it; otherwise point "".`; // ruling:R8209-1
+
 export function tiePrompt(
 	entry: Row,
 	round: string,
@@ -229,15 +231,16 @@ export function tiePrompt(
 				`Reading ${i + 1}: ${s.keep ? "keep" : "remove"}, because: ${s.reason}`,
 		)
 		.join("\n");
-	return `${TIE_PROMPT}\n\n${entryBlock(entry, round)}\n\n${readings}`;
+	return `${TIE_PROMPT}\n${TIE_POINT}\n\n${entryBlock(entry, round)}\n\n${readings}`;
 }
 
 export const TIE_SCHEMA = {
 	type: "object",
 	additionalProperties: false,
-	required: ["decision", "reason"],
+	required: ["decision", "point", "reason"],
 	properties: {
 		decision: { enum: ["keep", "remove", "undecided"] },
+		point: { type: "string" },
 		reason: { type: "string" },
 	},
 };
@@ -486,35 +489,40 @@ export interface Kappa {
 
 const Z95 = 1.959_964;
 
-// Cohen's kappa over paired boolean labels, with the large-sample standard error of Fleiss, Cohen & Everitt (1969).
+// Fleiss, Cohen and Everitt's large-sample error: https://doi.org/10.1037/h0028106
 export function cohenKappa(
 	pairs: readonly (readonly [boolean, boolean])[],
 ): Kappa {
 	const n = pairs.length;
-	if (n === 0) return { n, kappa: Number.NaN, low: -Infinity, high: Infinity };
-	const cell = (a: boolean, b: boolean) =>
-		pairs.filter(([x, y]) => x === a && y === b).length / n;
-	const labels = [true, false];
-	const p = labels.map((a) => labels.map((b) => cell(a, b)));
-	const row = p.map((r) => (r[0] ?? 0) + (r[1] ?? 0));
-	const col = [0, 1].map((j) => (p[0]?.[j] ?? 0) + (p[1]?.[j] ?? 0));
-	const at = (i: number, j: number) => p[i]?.[j] ?? 0;
-	const r = (i: number) => row[i] ?? 0;
-	const c = (j: number) => col[j] ?? 0;
-	const po = at(0, 0) + at(1, 1);
-	const pe = r(0) * c(0) + r(1) * c(1);
-	if (pe >= 1) return { n, kappa: Number.NaN, low: -Infinity, high: Infinity };
-	const kappa = (po - pe) / (1 - pe);
-	let sum = 0;
-	for (const i of [0, 1])
-		sum += at(i, i) * (1 - (r(i) + c(i)) * (1 - kappa)) ** 2;
-	for (const [i, j] of [
-		[0, 1],
-		[1, 0],
-	] as const)
-		sum += (1 - kappa) ** 2 * at(i, j) * (c(i) + r(j)) ** 2;
-	sum -= (kappa - pe * (1 - kappa)) ** 2;
-	const se = Math.sqrt(Math.max(sum, 0) / (n * (1 - pe) ** 2));
+	const unmeasured = {
+		n,
+		kappa: Number.NaN,
+		low: Number.NEGATIVE_INFINITY,
+		high: Number.POSITIVE_INFINITY,
+	};
+	if (n === 0) return unmeasured;
+	const share = (judge: boolean, reader: boolean) =>
+		pairs.filter(([j, r]) => j === judge && r === reader).length / n;
+	const tt = share(true, true);
+	const tf = share(true, false);
+	const ft = share(false, true);
+	const ff = share(false, false);
+	const judgeKeep = tt + tf;
+	const judgeRemove = ft + ff;
+	const readerKeep = tt + ft;
+	const readerRemove = tf + ff;
+	const pe = judgeKeep * readerKeep + judgeRemove * readerRemove;
+	if (pe >= 1) return unmeasured;
+	const kappa = (tt + ff - pe) / (1 - pe);
+	const off = 1 - kappa;
+	const variance =
+		tt * (1 - (judgeKeep + readerKeep) * off) ** 2 +
+		ff * (1 - (judgeRemove + readerRemove) * off) ** 2 +
+		off ** 2 *
+			(tf * (readerKeep + judgeRemove) ** 2 +
+				ft * (readerRemove + judgeKeep) ** 2) -
+		(kappa - pe * off) ** 2;
+	const se = Math.sqrt(Math.max(variance, 0) / (n * (1 - pe) ** 2));
 	return { n, kappa, low: kappa - Z95 * se, high: kappa + Z95 * se };
 }
 
@@ -574,6 +582,7 @@ export function agreement(
 
 // guess, #8173: 2 of 50, kept at that rate over R8207-4's sample of 100
 const REMOVAL_TOLERANCE = 4;
+// ruled, #8207 Q3
 export const KAPPA_FLOOR = 0.667; // ruling:R8207-4
 
 export const validationPasses = (
@@ -584,4 +593,5 @@ export const validationPasses = (
 	a.kappa.low >= KAPPA_FLOOR &&
 	loadBearingRemoved.length === 0 &&
 	a.removals.unjudged.length + a.keeps.unjudged.length === 0;
+// ruled, #8207 Q3
 export const SAMPLE_EACH = 100; // ruling:R8207-4

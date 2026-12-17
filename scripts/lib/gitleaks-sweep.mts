@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { gitleaksBin } from "./gitleaks-bin.mts";
 
-export type SweepRefusal = "finding" | "unswept" | null;
+type SweepRefusal = "finding" | "unswept" | null;
 
 const runSweep = (input: string, timeoutMs: number) =>
 	spawnSync(gitleaksBin(), ["stdin", "--no-banner", "--log-level", "error"], {

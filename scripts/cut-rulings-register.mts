@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { writeFileAtomic } from "./lib/atomic-write.js";
 import { parseOrExit } from "./lib/cli-args.js";
+import { dataOrThrow, readJson } from "./lib/file-read.js";
 import { spawnJudge } from "./lib/gate-judge-mode.js";
 import { ghJson } from "./lib/gh.js";
 import { gitleaksRefusal } from "./lib/gitleaks-sweep.mts";
@@ -34,22 +36,25 @@ import {
 	READER_SCHEMA,
 	resolvePairs,
 	SAMPLE_EACH,
+	type Side,
 	sample,
 	sourceRef,
 	sourceRound,
 	subjectGroups,
-	TIE_SCHEMA,
 	type Thread,
+	TIE_SCHEMA,
 	tiePrompt,
 	VERDICT_SCHEMA,
 	type Verdict,
 	validationPasses,
 } from "./lib/rulings-cut-judge.mts";
 import {
+	asReaderRow,
+	asTie,
 	type CallPorts,
 	cloudflareSend,
 	fileMeter,
-	gateLabel,
+	gateReadings,
 	guardedCall,
 	READER_MODEL,
 	type ReaderRow,
@@ -74,11 +79,11 @@ const SELF = scriptPath("cut-rulings-register.mts");
 const USAGE = `usage:
   node ${SELF} script
   node ${SELF} judge --out <verdicts.jsonl> [--cache <dir>] [--shard <i>/<n>]
-  node ${SELF} read --verdicts <f>[,<f>…] --out <reader.jsonl> --meter <dir> [--cache <dir>]
+  node ${SELF} read --verdicts <f>[,<f>…] --out <reader.jsonl> [--cache <dir>]
   node ${SELF} validate --verdicts <f>[,<f>…] --reader <reader.jsonl> [--load-bearing <ids.json>]
-  node ${SELF} settle --verdicts <f>[,<f>…] --reader <reader.jsonl> --out <ties.jsonl> --meter <dir> [--cache <dir>]
+  node ${SELF} settle --verdicts <f>[,<f>…] --reader <reader.jsonl> --out <ties.jsonl> [--cache <dir>]
   node ${SELF} contradictions --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> --out <pairs.jsonl>
-  node ${SELF} apply --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> [--pairs <pairs.jsonl>]
+  node ${SELF} apply --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> [--pairs <pairs.jsonl>] [--load-bearing <ids.json>]
 
 Cuts this repo's rulings register to binding founder rulings (#8173, #8275).
   script          remove every delegated, superseded or reversed entry, merge exact duplicates of his own words, drop the removed schema fields, repair governed paths and rewrite tracked citations of removed ids
@@ -87,7 +92,7 @@ Cuts this repo's rulings register to binding founder rulings (#8173, #8275).
   validate        gate judge-reader kappa over ${SAMPLE_EACH} removals and ${SAMPLE_EACH} keeps, and check the load-bearing floor
   settle          send each split to ${TIE_MODEL} for a third reading, within today's free allocation; exit 3 when it is spent
   contradictions  read the kept set grouped by key and governed file and list contradicting pairs
-  apply           delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder`;
+  apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder`;
 
 // guess, #8176: a ten-entry batch of rounds took under two minutes in the trial run
 const JUDGE_BOUND_MS = 300_000;
@@ -97,6 +102,8 @@ const SEED = 8176;
 // guess, #8275: gitleaks over a 60k-character batch, generous
 const SWEEP_MS = 20_000;
 const BUDGET_SPENT = 3;
+// guess, #8275: one meter a machine, as the free allocation is the account's
+const METER_DIR = path.join(os.homedir(), ".cache", "workflow-core", "neurons");
 const ORDERS: EvidenceOrder[] = ["statement-first", "round-first"];
 
 const say = (fd: 1 | 2, line: string) => writeFd(fd, `${line}\n`);
@@ -170,32 +177,15 @@ function readVerdicts(files: readonly string[]): Map<string, Verdict> {
 }
 
 function readReader(file: string): ReaderRow[] {
-	return (readJsonl(file)?.rows ?? []).flatMap((r) =>
-		typeof r.id === "string"
-			? [
-					{
-						id: r.id,
-						order: typeof r.order === "string" ? r.order : undefined,
-						keep: typeof r.keep === "boolean" ? r.keep : undefined,
-						reason: typeof r.reason === "string" ? r.reason : undefined,
-						claudeOnly:
-							typeof r.claudeOnly === "string" ? r.claudeOnly : undefined,
-					},
-				]
-			: [],
-	);
+	return (readJsonl(file)?.rows ?? []).flatMap((r) => asReaderRow(r) ?? []);
 }
 
 function readTies(file: string): Map<string, Tie> {
 	const out = new Map<string, Tie>();
-	for (const r of readJsonl(file)?.rows ?? [])
-		if (
-			typeof r.id === "string" &&
-			(r.decision === "keep" ||
-				r.decision === "remove" ||
-				r.decision === "undecided")
-		)
-			out.set(r.id, r.decision);
+	for (const r of readJsonl(file)?.rows ?? []) {
+		const tie = asTie(r);
+		if (typeof r.id === "string" && tie) out.set(r.id, tie);
+	}
 	return out;
 }
 
@@ -238,22 +228,17 @@ const cacheOf = (flags: Record<string, string | true>) =>
 	typeof flags["--cache"] === "string" ? flags["--cache"] : null;
 
 function readJsonFile(file: string): unknown {
-	try {
-		return JSON.parse(fs.readFileSync(file, "utf8"));
-	} catch (e) {
-		if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-		throw e;
-	}
+	return dataOrThrow(readJson(file));
 }
 
 const append = (file: string, row: object) =>
 	fs.appendFileSync(file, `${JSON.stringify(row)}\n`);
 
-function callPorts(flags: Record<string, string | true>): CallPorts {
+function callPorts(): CallPorts {
 	return {
 		sweep: (text) => gitleaksRefusal(text, SWEEP_MS),
 		send: cloudflareSend(),
-		meter: fileMeter(required(flags, "--meter")),
+		meter: fileMeter(METER_DIR),
 	};
 }
 
@@ -302,14 +287,70 @@ function judgedRows(at: string, verdicts: ReadonlyMap<string, Verdict>) {
 	return registerRows(at).filter((r) => verdicts.has(String(r.id)));
 }
 
+type Item = ReturnType<typeof roundsFor>[number];
+
+function sweptItems(
+	items: readonly Item[],
+	ports: CallPorts,
+	note: (row: ReaderRow) => void,
+): Item[] {
+	return items.filter((item) => {
+		const refusal = ports.sweep(entryBlock(item.entry, item.round));
+		if (!refusal) return true;
+		const id = String(item.entry.id);
+		if (refusal === "unswept") {
+			say(2, `${id}: gitleaks could not sweep it; rerun to retry it`);
+			return false;
+		}
+		note({ id, claudeOnly: `gitleaks: ${refusal}` });
+		say(1, `${id}: gitleaks ${refusal}; read by Claude only`);
+		return false;
+	});
+}
+
+async function readBatch(
+	batch: readonly Item[],
+	order: EvidenceOrder,
+	ports: CallPorts,
+	note: (row: ReaderRow) => void,
+): Promise<"read" | "failed" | "spent"> {
+	const ids = batch.map((b) => String(b.entry.id));
+	const r = await guardedCall(
+		ports,
+		READER_MODEL,
+		batchPrompt(READER_PROMPT, batch, order),
+		READER_SCHEMA,
+	);
+	if (!r.sent && r.blocked === "gitleaks") {
+		for (const id of ids) note({ id, claudeOnly: r.why });
+		say(1, `${ids.join(", ")}: ${r.why}; read by Claude only`);
+		return "read";
+	}
+	if (!r.sent) {
+		say(2, `${ids.join(", ")} (${order}): ${r.why}`);
+		return r.blocked === "budget" ? "spent" : "failed";
+	}
+	const { verdicts, missing } = parseVerdicts(r.output, ids);
+	for (const v of verdicts)
+		note({ id: v.id, order, keep: v.keep, reason: v.reason });
+	if (missing.length > 0)
+		say(2, `no reading for ${missing.join(", ")}; rerun to retry them`);
+	say(1, `${ids.length} read (${order})`);
+	return "read";
+}
+
 async function runRead(flags: Record<string, string | true>) {
 	const at = hostRoot();
 	const out = required(flags, "--out");
 	const verdicts = readVerdicts(listFlag(flags["--verdicts"]));
 	const rows = readReader(out);
+	const note = (row: ReaderRow) => {
+		rows.push(row);
+		append(out, "claudeOnly" in row ? row : { ...row, model: READER_MODEL });
+	};
 	const has = (id: string, order: EvidenceOrder) =>
-		rows.some((r) => r.id === id && (r.claudeOnly || r.order === order));
-	const ports = callPorts(flags);
+		rows.some((r) => r.id === id && ("claudeOnly" in r || r.order === order));
+	const ports = callPorts();
 	say(
 		1,
 		`Reading under prompt ${promptDigest(READER_PROMPT)}, ${READER_MODEL}.`,
@@ -319,48 +360,11 @@ async function runRead(flags: Record<string, string | true>) {
 		const todo = judgedRows(at, verdicts).filter(
 			(r) => !has(String(r.id), order),
 		);
-		const passed = [];
-		for (const item of roundsFor(todo, at, cacheOf(flags))) {
-			const id = String(item.entry.id);
-			const refusal = ports.sweep(entryBlock(item.entry, item.round));
-			if (!refusal) {
-				passed.push(item);
-				continue;
-			}
-			const row = { id, claudeOnly: `gitleaks: ${refusal}` };
-			rows.push(row);
-			append(out, row);
-			say(1, `${id}: gitleaks ${refusal}; read by Claude only`);
-		}
-		for (const batch of batches(passed)) {
-			const ids = batch.map((b) => String(b.entry.id));
-			const r = await guardedCall(
-				ports,
-				READER_MODEL,
-				batchPrompt(READER_PROMPT, batch, order),
-				READER_SCHEMA,
-			);
-			if (!r.sent) {
-				say(2, `${ids.join(", ")} (${order}): ${r.why}`);
-				if (r.blocked === "budget") return BUDGET_SPENT;
-				failed++;
-				continue;
-			}
-			const { verdicts: read, missing } = parseVerdicts(r.output, ids);
-			for (const v of read) {
-				const row = {
-					id: v.id,
-					order,
-					keep: v.keep,
-					reason: v.reason,
-					model: READER_MODEL,
-				};
-				rows.push(row);
-				append(out, row);
-			}
-			if (missing.length > 0)
-				say(2, `no reading for ${missing.join(", ")}; rerun to retry them`);
-			say(1, `${ids.length} read (${order})`);
+		const items = roundsFor(todo, at, cacheOf(flags));
+		for (const batch of batches(sweptItems(items, ports, note))) {
+			const outcome = await readBatch(batch, order, ports, note);
+			if (outcome === "spent") return BUDGET_SPENT;
+			if (outcome === "failed") failed++;
 		}
 	}
 	return failed > 0 ? 1 : 0;
@@ -371,33 +375,44 @@ const showKappa = (k: Kappa) =>
 		? `not measurable over ${k.n}`
 		: `${k.kappa.toFixed(3)} (95% ${k.low.toFixed(3)} to ${k.high.toFixed(3)}, n ${k.n})`;
 
-function runValidate(flags: Record<string, string | true>) {
+function measureGate(flags: Record<string, string | true>) {
 	const verdicts = readVerdicts(listFlag(flags["--verdicts"]));
-	const labels = readerLabels(readReader(required(flags, "--reader")));
-	const reader = new Map<string, boolean>();
-	const pending: string[] = [];
-	for (const [id, v] of verdicts) {
-		const label = labels.get(id);
-		const counted = gateLabel(v, label);
-		if (counted !== null) reader.set(id, counted);
-		else if (label?.kind !== "claude-only") pending.push(id);
-	}
-	if (pending.length > 0) {
-		say(2, `${pending.length} judged entr(ies) are not read yet: run read.`);
-		return 1;
-	}
+	const { reader, pending } = gateReadings(
+		verdicts,
+		readerLabels(readReader(required(flags, "--reader"))),
+	);
+	if (pending.length > 0)
+		throw new Error(
+			`${pending.length} judged entr(ies) are not read yet: run read`,
+		);
 	const pool = [...verdicts.values()].filter((v) => reader.has(v.id));
-	const removals = sample(
-		pool.filter((v) => !v.keep).map((v) => v.id),
-		SAMPLE_EACH,
-		SEED,
-	);
-	const keeps = sample(
-		pool.filter((v) => v.keep).map((v) => v.id),
-		SAMPLE_EACH,
-		SEED,
-	);
-	const a = agreement(removals, keeps, reader);
+	const pick = (keep: boolean) =>
+		sample(
+			pool.filter((v) => v.keep === keep).map((v) => v.id),
+			SAMPLE_EACH,
+			SEED,
+		);
+	const removals = pick(false);
+	const keeps = pick(true);
+	return {
+		verdicts,
+		reader,
+		removals,
+		keeps,
+		agreed: agreement(removals, keeps, reader),
+		floor: loadBearingFloor(flags["--load-bearing"], verdicts),
+	};
+}
+
+function runValidate(flags: Record<string, string | true>) {
+	const {
+		verdicts,
+		reader,
+		removals,
+		keeps,
+		agreed: a,
+		floor,
+	} = measureGate(flags);
 	say(
 		1,
 		`Removals: ${a.removals.agreed} of ${a.removals.sampled} agreed; came back as keeps: ${a.removals.cameBackKeep.join(", ") || "none"}.`,
@@ -419,10 +434,32 @@ function runValidate(flags: Record<string, string | true>) {
 		1,
 		`Judge ${MODEL}; reader ${READER_MODEL}, a verdict counted only where both evidence orders agree.`,
 	);
-	const floor = loadBearingFloor(flags["--load-bearing"], verdicts);
 	for (const id of floor)
 		say(2, `${id} is labelled load-bearing and the judge removed it.`);
 	return validationPasses(a, floor) ? 0 : 1;
+}
+
+async function settleOne(
+	{ entry, round }: Item,
+	sides: readonly Side[],
+	ports: CallPorts,
+): Promise<(Tie & { reason: string }) | "failed" | "spent"> {
+	const id = String(entry.id);
+	const r = await guardedCall(
+		ports,
+		TIE_MODEL,
+		tiePrompt(entry, round, sides),
+		TIE_SCHEMA,
+	);
+	if (r.sent) {
+		const tie = asTie(r.output) ?? { decision: "undecided", point: "" };
+		const reason = isObject(r.output) ? String(r.output.reason ?? "") : "";
+		return { ...tie, reason };
+	}
+	if (r.blocked === "gitleaks")
+		return { decision: "claude-only", point: "", reason: r.why };
+	say(2, `${id}: ${r.why}`);
+	return r.blocked === "budget" ? "spent" : "failed";
 }
 
 async function runSettle(flags: Record<string, string | true>) {
@@ -431,42 +468,27 @@ async function runSettle(flags: Record<string, string | true>) {
 	const verdicts = readVerdicts(listFlag(flags["--verdicts"]));
 	const labels = readerLabels(readReader(required(flags, "--reader")));
 	const ties = readTies(out);
-	const splits = judgedRows(at, verdicts).filter((r) => {
-		const id = String(r.id);
-		const v = verdicts.get(id);
-		return !ties.has(id) && v && splitSides(v, labels.get(id));
-	});
-	const ports = callPorts(flags);
+	const open = new Map<string, Side[]>();
+	for (const [id, v] of verdicts) {
+		const sides = ties.has(id) ? null : splitSides(v, labels.get(id));
+		if (sides) open.set(id, sides);
+	}
+	const splits = judgedRows(at, verdicts).filter((r) => open.has(String(r.id)));
+	const ports = callPorts();
 	say(1, `Settling ${splits.length} split(s) with ${TIE_MODEL}.`);
 	let failed = 0;
-	for (const { entry, round } of roundsFor(splits, at, cacheOf(flags))) {
-		const id = String(entry.id);
-		const v = verdicts.get(id);
-		const sides = v ? splitSides(v, labels.get(id)) : null;
+	for (const item of roundsFor(splits, at, cacheOf(flags))) {
+		const id = String(item.entry.id);
+		const sides = open.get(id);
 		if (!sides) continue;
-		const r = await guardedCall(
-			ports,
-			TIE_MODEL,
-			tiePrompt(entry, round, sides),
-			TIE_SCHEMA,
-		);
-		if (!r.sent && r.blocked === "budget") {
-			say(2, r.why);
-			return BUDGET_SPENT;
-		}
-		if (!r.sent && r.blocked === "failed") {
-			say(2, `${id}: ${r.why}`);
+		const outcome = await settleOne(item, sides, ports);
+		if (outcome === "spent") return BUDGET_SPENT;
+		if (outcome === "failed") {
 			failed++;
 			continue;
 		}
-		const output = r.sent && isObject(r.output) ? r.output : {};
-		const decision =
-			output.decision === "keep" || output.decision === "remove"
-				? output.decision
-				: "undecided";
-		const reason = r.sent ? String(output.reason ?? "") : r.why;
-		append(out, { id, decision, reason, model: TIE_MODEL });
-		say(1, `${id}: ${decision}`);
+		append(out, { id, ...outcome, model: TIE_MODEL });
+		say(1, `${id}: ${outcome.decision}`);
 	}
 	return failed > 0 ? 1 : 0;
 }
@@ -540,6 +562,14 @@ function loadBearingFloor(
 
 function runApply(flags: Record<string, string | true>) {
 	const at = hostRoot();
+	const gate = measureGate(flags);
+	if (!validationPasses(gate.agreed, gate.floor)) {
+		say(
+			2,
+			"The agreement gate fails: run validate for its figures. Nothing applied.",
+		);
+		return 1;
+	}
 	const s = settled(flags);
 	const pairs =
 		typeof flags["--pairs"] === "string"
@@ -551,10 +581,11 @@ function runApply(flags: Record<string, string | true>) {
 	const resolved = resolvePairs(kept, pairs);
 	const report = applyCut(at, s.verdicts, resolved);
 	for (const line of report) say(1, line);
-	const count = (t: Tie) => s.settled.filter((x) => x.tie === t).length;
+	const count = (d: Tie["decision"]) =>
+		s.settled.filter((x) => x.decision === d).length;
 	say(
 		1,
-		`Splits: ${s.splits.length}; the third reading kept ${count("keep")}, removed ${count("remove")}, could not decide ${count("undecided")}.`,
+		`Splits: ${s.splits.length}; the third reading kept ${count("keep")}, removed ${count("remove")}, could not decide ${count("undecided")}; gitleaks kept ${count("claude-only")} from it.`,
 	);
 	say(1, `Disputed, kept: ${s.disputed.join(", ") || "none"}.`);
 	say(
@@ -594,7 +625,6 @@ async function main(): Promise<number> {
 				flags: {
 					"--verdicts": "value",
 					"--out": "value",
-					"--meter": "value",
 					"--cache": "value",
 				},
 			},
@@ -612,7 +642,6 @@ async function main(): Promise<number> {
 					"--verdicts": "value",
 					"--reader": "value",
 					"--out": "value",
-					"--meter": "value",
 					"--cache": "value",
 				},
 			},
@@ -622,7 +651,7 @@ async function main(): Promise<number> {
 			},
 			apply: {
 				usage: USAGE,
-				flags: { ...read, "--pairs": "value" },
+				flags: { ...read, "--pairs": "value", "--load-bearing": "value" },
 			},
 		},
 	});
