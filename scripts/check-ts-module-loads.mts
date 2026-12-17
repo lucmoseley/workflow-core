@@ -54,8 +54,13 @@ function sidePaths(ctx: Ctx) {
 	return [...paths, ...renames.values()].filter(inScope);
 }
 
-const isN1ChangeRow = (cells: string[]) =>
-	cells.some((c) => /§N1(?![0-9])/.test(c));
+interface Columns {
+	readonly rule: number;
+	readonly path: number;
+}
+
+const isN1ChangeRow = (cells: string[], rule: number) =>
+	(rule < 0 ? cells : [cells[rule] ?? ""]).some((c) => /§N1(?![0-9])/.test(c));
 
 const SWITCH_OFF = /^(?:off|switch-off)$/i;
 
@@ -105,17 +110,21 @@ const BACKTICKED = /`([^`]+)`/g;
 
 type N1Row = N1Changes | { readonly unread: string };
 
-function parseN1Row(line: string, cells: string[], pathColumn: number): N1Row {
-	if (!isN1ChangeRow(cells)) return NONE;
+const GLOB_LIST_GLUE = /\s|,|;|\band\b/gi;
+
+function parseN1Row(line: string, cells: string[], columns: Columns): N1Row {
+	if (!isN1ChangeRow(cells, columns.rule)) return NONE;
 	const off = cells.some((c) => SWITCH_OFF.test(c));
 	if (!off && !cells.some((c) => EXCEPTION.test(c))) return NONE;
-	const scope = cells[pathColumn];
+	const scope = cells[columns.path];
 	if (scope === undefined) return { unread: line.trim() };
 	const exceptions = [...scope.matchAll(BACKTICKED)].map((m) =>
 		requiredGroup(m, 1, BACKTICKED),
 	);
-	if (exceptions.length > 0) return { switchedOff: false, exceptions };
-	if (off && WHOLE_REPO.test(scope.trim()))
+	const prose = scope.replace(BACKTICKED, "").replace(GLOB_LIST_GLUE, "");
+	if (exceptions.length > 0 && prose === "")
+		return { switchedOff: false, exceptions };
+	if (off && exceptions.length === 0 && WHOLE_REPO.test(scope.trim()))
 		return { switchedOff: true, exceptions: [] };
 	return { unread: line.trim() };
 }
@@ -137,7 +146,7 @@ function readN1Changes(ctx: Ctx): N1Changes {
 	}
 	const exceptions: string[] = [];
 	let switchedOff = false;
-	let pathColumn = -1;
+	let columns: Columns = { rule: -1, path: -1 };
 	let inTable = false;
 	for (const line of parseChangesSection(read.data)) {
 		if (!line.trim().startsWith("|")) {
@@ -147,14 +156,17 @@ function readN1Changes(ctx: Ctx): N1Changes {
 		const cells = tableRowCells(line);
 		if (!inTable) {
 			inTable = true;
-			pathColumn = cells.findIndex((c) => /^(?:paths?|scope)$/i.test(c));
+			columns = {
+				rule: cells.findIndex((c) => /^(?:rule|base id)$/i.test(c)),
+				path: cells.findIndex((c) => /^(?:paths?|scope)$/i.test(c)),
+			};
 			continue;
 		}
-		const row = parseN1Row(line, cells, pathColumn);
+		const row = parseN1Row(line, cells, columns);
 		if ("unread" in row) {
 			warnUnread(
 				ctx,
-				`read no path from the §N1 row \`${row.unread}\` in ${LOCAL_REL}: a row spares only the backticked globs its Scope or Paths cell names, and an off row spares the whole repo only where that cell is empty, a dash or "the whole repo", so the paths it means are judged.`,
+				`read no path from the §N1 row \`${row.unread}\` in ${LOCAL_REL}: a row spares only the backticked globs its Scope or Paths cell holds and nothing else, and an off row spares the whole repo only where that cell is empty, a dash or "the whole repo", so the paths it means are judged.`,
 			);
 			continue;
 		}

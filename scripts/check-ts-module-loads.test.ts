@@ -419,6 +419,33 @@ describe("the gate, on a CommonJS program the range adds", () => {
 		},
 	);
 
+	it("judges every added program and names the row at WARN where a §N1 off row's Scope holds prose beside backticked code: #8171 (the code was read as a glob)", async () => {
+		const row =
+			"| 1 | §N1 | switch-off | the *House (CommonJS)* clause: a `check-*` program stays CommonJS | A stack it cannot fit | #1 |";
+		seed({ "docs/code-standards.md": switchTable(row, numbered) });
+		track(program, cjs);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(`WARN: read no path from the §N1 row \`${row}\``);
+	});
+
+	it("refuses every added program where only another row's Reason names §N1, as a §N1 off row does not: #8171 (§N1 in any cell made the row §N1's)", async () => {
+		seed({
+			"docs/code-standards.md": switchTable(
+				"| 5 | §N4 | switch-off | — | the programs already follow §N1 | #1 |",
+				numbered,
+			),
+		});
+		track(program, cjs);
+
+		const r = await gate();
+
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(refusal(program));
+	});
+
 	it("judges every added program and names the row at WARN where a §N1 off row stops short of its Scope cell: #8171 (a missing cell read as the whole repo)", async () => {
 		seed({
 			"docs/code-standards.md": switchTable("| 1 | §N1 | off |", numbered),
