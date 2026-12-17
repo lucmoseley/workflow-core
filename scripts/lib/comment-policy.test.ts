@@ -790,7 +790,10 @@ const SHORT_EXTENSIONS = (() => {
 		stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
 		all = all.concat(stems);
 	}
-	return all.map((ext) => ({ ext, parsed: langOf(`a/b.${ext}`, "") !== null }));
+	return all.map((ext) => ({
+		ext,
+		gateReads: langOf(`a/b.${ext}`, "") !== null,
+	}));
 })();
 
 describe("langOf", () => {
@@ -830,7 +833,7 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 			brief.indexOf("extensionless"),
 		);
 		const named = [...fileSet.matchAll(/`\.([a-z]+)`/g)].map((m) => m[1]);
-		const read = SHORT_EXTENSIONS.filter((e) => e.parsed).map((e) => e.ext);
+		const read = SHORT_EXTENSIONS.filter((e) => e.gateReads).map((e) => e.ext);
 		expect(read.sort()).toEqual([...named].sort());
 	});
 });
@@ -841,9 +844,9 @@ describe("the comment-policy gate's arm (#8266)", () => {
 		if (!row || !("pattern" in row.arm))
 			throw new Error("the comment-policy row arms on no pattern");
 		const arm = row.arm.pattern;
-		const disagreeing = SHORT_EXTENSIONS.filter(({ ext, parsed }) => {
+		const disagreeing = SHORT_EXTENSIONS.filter(({ ext, gateReads }) => {
 			const file = `a/b.${ext}`;
-			return CODE_FILE.test(file) !== parsed || arm.test(file) !== parsed;
+			return CODE_FILE.test(file) !== gateReads || arm.test(file) !== gateReads;
 		}).map((e) => e.ext);
 		expect(disagreeing).toEqual([]);
 	});
