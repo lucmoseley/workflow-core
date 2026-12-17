@@ -13,8 +13,8 @@ function armed(arm, staged, list, exists) {
 		(e) =>
 			(arm.pattern.test(e.path) &&
 				(!arm.live ||
-					((e.status === "A" || e.status === "M") && exists(e.path)))) ||
-			(e.status === "A" && arm.added?.test(e.path)),
+					(["A", "M", "R"].includes(e.status) && exists(e.path)))) ||
+			(e.status === "A" && arm.added?.(e.path)),
 	);
 }
 

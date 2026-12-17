@@ -5,15 +5,15 @@ import { readChangedPaths } from "./lib/changed-paths.mts";
 import type { CheckSpec, Ctx, FaultItem, Sides } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import {
-	buildAddedCommonjsRefusal,
-	COMMONJS_PROGRAM,
+	buildAddedProgramRefusal,
+	isJudgedAddedProgram,
 } from "./lib/commonjs-program.mts";
-import { coreOwnedPaths } from "./lib/core-owned-files.js";
 import { dataOrThrow, readText } from "./lib/file-read.js";
-import { gitTopLevel } from "./lib/host-root.js";
+import { spawnGitSync } from "./lib/git.js";
 import { hostTypescript, warnNotRun } from "./lib/host-typescript.mts";
 import { tableRowCells } from "./lib/markdown-table.mts";
 import { globMatches } from "./lib/pathspec-glob.js";
+import { requiredGroup } from "./lib/regex-group.mts";
 import { LOCAL_REL } from "./lib/review-standards.js";
 import { readRuleTextOr } from "./lib/rule-text.js";
 import { scriptPath } from "./lib/script-path.js";
@@ -54,11 +54,14 @@ function sidePaths(ctx: Ctx) {
 	return [...paths, ...renames.values()].filter(inScope);
 }
 
-const isSwitchRow = (cells: string[]) =>
-	cells.some((c) => /§N1(?![0-9])/.test(c)) &&
-	cells.some((c) =>
-		/^(?:off|switch-off|exception|excepted|except paths)$/i.test(c),
-	);
+const isN1ChangeRow = (cells: string[]) =>
+	cells.some((c) => /§N1(?![0-9])/.test(c));
+
+const SWITCH_OFF = /^(?:off|switch-off)$/i;
+
+const EXCEPTION = /^(?:exception|excepted|except paths)$/i;
+
+const WHOLE_REPO = /^(?:|[-—–]|(?:the )?whole repo)$/i;
 
 function changesSection(text: string): string[] {
 	const lines: string[] = [];
@@ -70,17 +73,62 @@ function changesSection(text: string): string[] {
 	return lines;
 }
 
-function readSwitchedOff(ctx: Ctx): string[] {
-	const file = path.join(gitTopLevel(process.cwd()), LOCAL_REL);
-	const read = readText(file);
-	if (read.state === "absent") return [];
+type JudgedRead =
+	| { readonly state: "absent" }
+	| { readonly state: "unreadable"; readonly message: string }
+	| { readonly state: "read"; readonly data: string };
+
+function readJudged(ctx: Ctx, rel: string): JudgedRead {
+	const spec = `${ctx.value("--head", "")}:${rel}`;
+	const type = spawnGitSync(["cat-file", "-t", spec], { encoding: "utf8" });
+	if (type.status !== 0) return { state: "absent" };
+	const kind = String(type.stdout).trim();
+	if (kind !== "blob")
+		return {
+			state: "unreadable",
+			message: `it is a ${kind} in the judged tree`,
+		};
+	const blob = spawnGitSync(["cat-file", "blob", spec], { encoding: "utf8" });
+	return blob.status === 0
+		? { state: "read", data: String(blob.stdout) }
+		: { state: "unreadable", message: String(blob.stderr).trim() };
+}
+
+interface N1Changes {
+	readonly switchedOff: boolean;
+	readonly exceptions: readonly string[];
+}
+
+const NONE: N1Changes = { switchedOff: false, exceptions: [] };
+
+const BACKTICKED = /`([^`]+)`/g;
+
+function readN1Row(cells: string[], pathColumn: number): N1Changes {
+	if (!isN1ChangeRow(cells)) return NONE;
+	const scope = (cells[pathColumn] ?? "").trim();
+	const off = cells.some((c) => SWITCH_OFF.test(c));
+	if (off && WHOLE_REPO.test(scope))
+		return { switchedOff: true, exceptions: [] };
+	if (!off && !cells.some((c) => EXCEPTION.test(c))) return NONE;
+	return {
+		switchedOff: false,
+		exceptions: [...scope.matchAll(BACKTICKED)].map((m) =>
+			requiredGroup(m, 1, BACKTICKED),
+		),
+	};
+}
+
+function readN1Changes(ctx: Ctx): N1Changes {
+	const read = readJudged(ctx, LOCAL_REL);
+	if (read.state === "absent") return NONE;
 	if (read.state === "unreadable") {
-		const message = `read no §N1 switch: ${LOCAL_REL} is unreadable (${read.message}), so every added program is judged.`;
+		const message = `read no §N1 change: ${LOCAL_REL} is unreadable (${read.message}), so every added program is judged.`;
 		ctx.say(`WARN: ${message}`);
-		ctx.warn("UNREAD-SWITCH", message);
-		return [];
+		ctx.warn("UNREAD-CHANGES", message);
+		return NONE;
 	}
-	const globs: string[] = [];
+	const exceptions: string[] = [];
+	let switchedOff = false;
 	let pathColumn = -1;
 	let inTable = false;
 	for (const line of changesSection(read.data)) {
@@ -94,27 +142,25 @@ function readSwitchedOff(ctx: Ctx): string[] {
 			pathColumn = cells.findIndex((c) => /^(?:paths?|scope)$/i.test(c));
 			continue;
 		}
-		const paths = cells[pathColumn];
-		if (paths === undefined || !isSwitchRow(cells)) continue;
-		for (const [, glob] of paths.matchAll(/`([^`]+)`/g))
-			if (glob) globs.push(glob);
+		const row = readN1Row(cells, pathColumn);
+		switchedOff ||= row.switchedOff;
+		exceptions.push(...row.exceptions);
 	}
-	return globs;
+	return { switchedOff, exceptions };
 }
 
 function judgeAdded(ctx: Ctx) {
 	const { added } = changedOnce(ctx);
-	const core = new Set(coreOwnedPaths());
-	const programs = [...added].filter(
-		(rel) => COMMONJS_PROGRAM.test(rel) && !core.has(rel),
-	);
+	const programs = [...added].filter(isJudgedAddedProgram);
 	if (programs.length === 0) return { programs: 0, refused: 0 };
-	const off = readSwitchedOff(ctx);
-	const refused = programs.filter(
-		(rel) => !off.some((glob) => globMatches(glob, rel)),
-	);
+	const { switchedOff, exceptions } = readN1Changes(ctx);
+	const refused = switchedOff
+		? []
+		: programs.filter(
+				(rel) => !exceptions.some((glob) => globMatches(glob, rel)),
+			);
 	for (const rel of refused) {
-		const message = buildAddedCommonjsRefusal(rel);
+		const message = buildAddedProgramRefusal(rel);
 		ctx.say(message);
 		ctx.fail(ADDED_TAG, message, { file: rel });
 	}
@@ -124,10 +170,11 @@ function judgeAdded(ctx: Ctx) {
 function judgeRange(ctx: Ctx) {
 	const { programs, refused } = judgeAdded(ctx);
 	if (sidePaths(ctx).length > 0) return;
-	if (refused > 0) return { noun: "CommonJS program(s) or library(ies) added" };
+	if (refused > 0)
+		return { noun: "program(s) or library(ies) added outside `.mts`" };
 	if (programs > 0)
 		ctx.skip(
-			"this range changes no .ts file, and a local changes-table row switches §N1 off for each program it adds.",
+			"this range changes no .ts file, and the local changes table switches §N1 off or excepts each program it adds.",
 		);
 	ctx.skip(
 		"this range changes no .ts file and adds no .js, .cjs or .mjs program of its own.",

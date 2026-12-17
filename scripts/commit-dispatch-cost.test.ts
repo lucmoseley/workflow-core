@@ -37,6 +37,7 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			deny: {
 				"lib/baseline-cache.mts": "#6226",
 				"lib/code-edges.js": "#5178",
+				"lib/core-owned-files.js": "#8267",
 				"lib/fail-open-logger.js": "#6228",
 				"lib/fault-diff.js": "#1801",
 				"lib/fault-profiles.js": "#2975",

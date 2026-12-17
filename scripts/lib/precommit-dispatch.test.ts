@@ -253,7 +253,7 @@ describe("arming", () => {
 		]);
 	});
 
-	it("arms ts-module-loads on an added program, and not on an edit to one", async () => {
+	it("arms ts-module-loads on an added program, and not on an edit, a move or a core-owned add: #8267 (a move and a core-owned add armed it)", async () => {
 		const gate = GATES.find((g) => g.id === "ts-module-loads");
 		expect(gate).toBeDefined();
 		const rows = [buildRow("ts-module-loads", { arm: gate?.arm as Arm })];
@@ -262,6 +262,16 @@ describe("arming", () => {
 		expect((await run(rows, { dir: added })).ran).toEqual(["ts-module-loads"]);
 		const edited = repo({ [program]: "x\n" }, { [program]: "y\n" });
 		expect((await run(rows, { dir: edited })).ran).toEqual([]);
+		const moved = repo(
+			{ [program]: "x\n" },
+			{
+				[program]: null,
+				"scripts/lib/y.js": "x\n",
+			},
+		);
+		expect((await run(rows, { dir: moved })).ran).toEqual([]);
+		const core = repo({}, { "scripts/lib/resolve-core.js": "x\n" });
+		expect((await run(rows, { dir: core })).ran).toEqual([]);
 	});
 });
 

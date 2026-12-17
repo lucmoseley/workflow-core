@@ -54,10 +54,10 @@ function computed(name) {
  * @returns {import("./precommit-dispatch.js").StagedEntry[]}
  */
 function readStaged(cwd) {
-	const r = spawnGitSync(
-		["diff", "--cached", "--name-status", "--no-renames", "-z"],
-		{ cwd, encoding: "utf8" },
-	);
+	const r = spawnGitSync(["diff", "--cached", "--name-status", "-M", "-z"], {
+		cwd,
+		encoding: "utf8",
+	});
 	if (r.status !== 0 || r.error)
 		throw new Error(
 			"could not read this commit's staged paths from git — refusing, since no gate could arm.",
@@ -69,11 +69,19 @@ function readStaged(cwd) {
 		);
 	if (fields.pop() !== "") throw brokeOff();
 	const entries = [];
-	for (let i = 0; i < fields.length; i += 2) {
+	for (let i = 0; i < fields.length; ) {
 		const status = fields[i];
 		const rel = fields[i + 1];
 		if (status === undefined || rel === undefined) throw brokeOff();
-		entries.push({ status, path: rel });
+		if (!status.startsWith("R")) {
+			entries.push({ status, path: rel });
+			i += 2;
+			continue;
+		}
+		const to = fields[i + 2];
+		if (to === undefined) throw brokeOff();
+		entries.push({ status: "D", path: rel }, { status: "R", path: to });
+		i += 3;
 	}
 	return entries;
 }
