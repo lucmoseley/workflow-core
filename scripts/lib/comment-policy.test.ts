@@ -830,7 +830,10 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 	});
 
 	it("reads, arms on and parses the same extensions of up to four letters", () => {
-		const arm = GATES.find((g) => g.id === "comment-policy")?.arm.pattern;
+		const row = GATES.find((g) => g.id === "comment-policy");
+		if (!row || !("pattern" in row.arm))
+			throw new Error("the comment-policy row arms on no pattern");
+		const arm = row.arm.pattern;
 		const letters = "abcdefghijklmnopqrstuvwxyz";
 		let stems = [""];
 		const disagreeing: string[] = [];
@@ -839,7 +842,7 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 			for (const ext of stems) {
 				const file = `a/b.${ext}`;
 				const parsed = langOf(file, "") !== null;
-				if (CODE_FILE.test(file) !== parsed || arm?.test(file) !== parsed)
+				if (CODE_FILE.test(file) !== parsed || arm.test(file) !== parsed)
 					disagreeing.push(ext);
 			}
 		}
