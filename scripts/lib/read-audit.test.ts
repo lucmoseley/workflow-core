@@ -1635,7 +1635,7 @@ describe("the routes still open after #4982 (#4997)", () => {
 				"-c",
 				"man.viewer=x",
 				"-c",
-				"man.x.cmd=echo up; sleep 30",
+				"man.x.cmd=echo up; exec sleep 30 #",
 			];
 			const help = stopped(repo, [...viewer, "help", "git"], "c.kill()");
 			expect(doubtOf(untraced(root, help))).toMatch(/logged no end/);

@@ -155,11 +155,10 @@ describe("chrome", () => {
 		});
 		expect(readSignals()).toEqual(["SIGTERM"]);
 		expect(readRecords()).toEqual([`${row.sessionId}.json`]);
-		await waitUntil("the trap's closer to run", () => {
-			if (!fs.existsSync(trapLog)) throw new Error("no closer yet");
-		});
-		expect(fs.readFileSync(trapLog, "utf8")).toContain(
-			`chrome-close --session ${row.sessionId} --trap`,
+		await waitUntil("the trap's closer to run", () =>
+			expect(fs.readFileSync(trapLog, "utf8")).toContain(
+				`chrome-close --session ${row.sessionId} --trap`,
+			),
 		);
 	});
 
