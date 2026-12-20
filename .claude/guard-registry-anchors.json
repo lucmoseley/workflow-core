@@ -46,7 +46,7 @@
 	"scripts/check-website-copy.js": "6ffda5df38deff38:95cf82306ca23102",
 	"scripts/check-workflow-permissions.js": "2cf320b58418fdea:976eba90b0304468",
 	"scripts/chrome-windows.mts": "d508959b69d68aac:f89c05314d61c2fc",
-	"scripts/claim-issue.js": "226997a64bf8c515:e2d5243383abd5e9",
+	"scripts/claim-issue.js": "3c7faefd59a806fe:4fefe261bdfc1827",
 	"scripts/clear-rule-latch.sh": "485368044deac09b:b339477770dd64e9",
 	"scripts/commit-msg-dispatch.js": "b6b14e8aa5147d52:e7f8da0c636f5223",
 	"scripts/commit-paths.js": "eb1f7f513b35764e:e4b0689df6cde44e",
