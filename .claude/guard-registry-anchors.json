@@ -49,7 +49,7 @@
 	"scripts/claim-issue.js": "8a02942c45f6971c:e2d5243383abd5e9",
 	"scripts/clear-rule-latch.sh": "485368044deac09b:b339477770dd64e9",
 	"scripts/commit-msg-dispatch.js": "0a0b40c656e6d124:e7f8da0c636f5223",
-	"scripts/commit-paths.js": "d13cc4d88fdbbe44:dd44146bc2570faf",
+	"scripts/commit-paths.js": "ccc882cdec22d478:e4b0689df6cde44e",
 	"scripts/concision-backstop.sh": "daba94861660f701:a540d040acc6c183",
 	"scripts/cutover-main-checkout.js": "ff5042f4cb3a3999:9b7dd5fa8461da02",
 	"scripts/export-compile-cache.sh": "c49bc7f3d6455f65:c49bc7f3d6455f65",
