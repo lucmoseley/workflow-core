@@ -11,13 +11,13 @@ import {
 	SEVEN_MONTHS_AGO,
 	SIX_MONTHS_AGO,
 	stop,
-	stopLimb,
+	stopLimbFixture,
 	tmp,
 	wrote,
 } from "./lib/practice-guard-testkit.ts";
 
 describe("the Stop limb", () => {
-	const { code, fresh, stale, undated, bad, boundary } = stopLimb();
+	const { code, fresh, stale, undated, bad, boundary } = stopLimbFixture();
 
 	describe("refuses once a declaration that is missing or does not hold up", () => {
 		it.each([

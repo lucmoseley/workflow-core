@@ -77,7 +77,7 @@ afterAll(() => {
 
 export const buildSpawnOptions = (
 	homeDir: string,
-	env: Record<string, string> = {},
+	env: NodeJS.ProcessEnv = {},
 ) => ({
 	project: repo,
 	config: path.join(homeDir, ".claude"),
@@ -185,16 +185,12 @@ export const stop = (
 			stop_hook_active: active,
 		},
 		{
-			project: repo,
-			config: path.join(homeDir, ".claude"),
-			args: ["stop"],
-			env: {
-				HOME: homeDir,
-				XDG_RUNTIME_DIR: tmp,
+			...buildSpawnOptions(homeDir, {
 				CLAUDE_JOB_DIR: "",
 				PRACTICE_GUARD_TODAY: TODAY,
 				...env,
-			},
+			}),
+			args: ["stop"],
 		},
 	);
 	expect(r.status).toBe(0);
@@ -206,7 +202,7 @@ export const stop = (
 	return verdict.reason as string;
 };
 
-export const stopLimb = () => {
+export const stopLimbFixture = () => {
 	const code = () => path.join(repo, "src", "a.js");
 	const fresh = "docs/practice/shell-scripting-and-hooks.md";
 	const stale = "docs/practice/test-design-and-reliability.md";
