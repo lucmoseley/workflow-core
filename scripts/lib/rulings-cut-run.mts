@@ -157,6 +157,8 @@ export function applyCut(
 		.map((r) => {
 			const id = String(r.id);
 			const out = withPick(r, verdicts);
+			const point = verdicts.get(id)?.point.trim();
+			if (point) out.statement = point; // ruling:R8209-1
 			const named = supersedes.get(id);
 			if (named) out.supersedes = union(r.supersedes, named);
 			return out;

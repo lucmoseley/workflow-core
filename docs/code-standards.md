@@ -108,7 +108,7 @@ Outside it: a pattern that finds mentions mid-line or in a quoted span, such as 
 
 **Every code kind but shell and Python.** A synchronous child given `input` that exits before reading it all comes back with an EPIPE `error` beside the status it really ended with. Code that reads `.error` before the status spawns through `spawnRaw` or `spawnChild` in `scripts/lib/child-spawn.js`, or `spawnGitSync` in `scripts/lib/git.js`, which strip it, or wraps its `spawnSync` in `withoutLateEpipe` from `scripts/lib/child-failure.js`. A bare `spawnSync` given `input` whose `.error` reads as "could not run" is the breach (#7384).
 
-Outside it: code that judges the status before `.error`; an async `spawn`; and a sweep whose verdict must cover every byte it is fed, where a child that stops reading has not swept, such as `scripts/lib/jev-gateway.js`'s secret sweep.
+Outside it: code that judges the status before `.error`; an async `spawn`; and a sweep whose verdict must cover every byte it is fed, where a child that stops reading has not swept, such as `gitleaksRefusal` in `scripts/lib/gitleaks-sweep.mts`.
 
 ### §LG11 · A numeric tunable read from the environment goes through the one reader — **hard**
 

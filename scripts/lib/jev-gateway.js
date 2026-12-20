@@ -1,7 +1,6 @@
-const { spawnSync } = require("node:child_process");
 const { readSecretKeepingIgnore } = require("./env-file.js");
 const { envNumber } = require("./env-number.mts");
-const { gitleaksBin } = require("./gitleaks-bin.mts");
+const { gitleaksRefusal } = require("./gitleaks-sweep.mts");
 
 const REFUSED_STATUSES = new Set([401, 403]);
 
@@ -93,42 +92,10 @@ function sdkMissing() {
 }
 
 /**
- * @param {string} input
- * @returns {ReturnType<typeof spawnSync>}
- */
-function runSweep(input) {
-	return spawnSync(
-		gitleaksBin(),
-		["stdin", "--no-banner", "--log-level", "error"],
-		{
-			input,
-			stdio: ["pipe", "ignore", "ignore"],
-			timeout: sweepBudget(),
-		},
-	);
-}
-
-/**
  * @param {{message: string}} spec
  * @returns {"finding"|"unswept"|null}
  */
-function sweepRefusal({ message }) {
-	let res;
-	try {
-		res = runSweep(message);
-	} catch {
-		return "unswept";
-	}
-	if (res.error) return "unswept";
-	if (res.status === 0) return null;
-	let probe;
-	try {
-		probe = runSweep("");
-	} catch {
-		return "unswept";
-	}
-	return probe.error || probe.status !== 0 ? "unswept" : "finding";
-}
+const sweepRefusal = ({ message }) => gitleaksRefusal(message, sweepBudget());
 
 /**
  * @param {{key: string, message: string, questions: Record<string, unknown>,

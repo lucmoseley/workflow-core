@@ -6,7 +6,7 @@ import { loadCores } from "./guard-core-load.js";
 import { isAdmittedTo } from "./guard-cores.js";
 import { hostAdapters } from "./guard-host-ports.js";
 import { dispatch, type Output } from "./guard-judge.js";
-import { writeLatches } from "./guard-render.js";
+import { runPassSteps, writeLatches } from "./guard-render.js";
 import { MARKERS_REL } from "./marker-root.js";
 import { readHookPersistChars } from "./rule-emission.js";
 
@@ -126,7 +126,7 @@ function dispatchCores(
 	const log = (what: string) => {
 		logs.push(what);
 	};
-	const { output, latches } = dispatchAdmitted(cores, {
+	const { output, latches, stepSets } = dispatchAdmitted(cores, {
 		payload: input,
 		root,
 		adapters: {
@@ -141,5 +141,6 @@ function dispatchCores(
 	});
 	for (const l of latches)
 		writeLatches({ root, payload: input, log }, l.latches);
+	for (const set of stepSets) runPassSteps(set);
 	return { output, logs };
 }

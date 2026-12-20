@@ -116,6 +116,29 @@ function run(
 	return r.output;
 }
 
+describe("a passing core's steps (#8280)", () => {
+	const step = () => {
+		throw new Error("ran in the dispatch");
+	};
+	const passing = buildCore("p", () => ({ passSteps: [step] }));
+
+	it("hands them back unrun, with no output", () => {
+		const r = dispatchAdmitted([passing], buildEnv(buildPayload()));
+		expect(r.output).toBeNull();
+		expect(r.stepSets.map((s) => s.passSteps)).toEqual([[step]]);
+		expect(logs).toEqual([]);
+	});
+
+	it("hands back none where another core refuses the call", () => {
+		const r = dispatchAdmitted(
+			[passing, buildCore("a", answers({ deny: "why a" }))],
+			buildEnv(buildPayload()),
+		);
+		expect(r.output?.permissionDecision).toBe("deny");
+		expect(r.stepSets).toEqual([]);
+	});
+});
+
 describe("the merge (vendor §PreToolUse decision control)", () => {
 	it("refuses where any core refused, with every refusal's reason, keeping a passing core's context", () => {
 		expect(
