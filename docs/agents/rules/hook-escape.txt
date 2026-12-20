@@ -9,6 +9,6 @@ these.
 Take the refusal's other routes first — leave the path out of the pathspec,
 restore it, rewrite the edit — wherever one fits. Where none does, stop and ask
 the founder: which gate refused, why the commit is right anyway, and the exact
-commit, escape included, for the founder to run from their own terminal.
+commit, escape included, for the founder to run as a `!` paste in this session.
 
 A mention — a grep, a quoted string — is not refused.
