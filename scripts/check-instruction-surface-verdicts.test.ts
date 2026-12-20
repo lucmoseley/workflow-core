@@ -99,6 +99,47 @@ describe("the behavioural verdicts", () => {
 			withVerdict("x".repeat(8000));
 			expect(run().out).not.toMatch(/VERDICT-LONG/);
 		});
+
+		it.each([
+			["verdict", "x".repeat(8001), "yes"],
+			["selfSufficient", "at need", "y".repeat(8001)],
+		])(
+			"refuses to re-anchor a named row whose %s is over the cap, writing nothing (#8297)",
+			(half, verdict, selfSufficient) => {
+				withVerdict(verdict, selfSufficient);
+				const before = fs.readFileSync(path.join(dir, BASELINE), "utf8");
+				const r = run(
+					"--rebaseline",
+					"--no-claim",
+					"--only",
+					"scripts/guard-one.sh",
+				);
+				expect(r.status).toBe(2);
+				expect(r.out).toContain(
+					`scripts/guard-one.sh's ${half} is 8001 characters, over the 8000 cap. Rewrite it as the anchors file's $comment "7" says. Then re-anchor.`,
+				);
+				expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
+			},
+		);
+
+		it("re-anchors a named row beside an unnamed one over the cap (#8297) (pair: refuses to re-anchor a named row)", () => {
+			withVerdict("x".repeat(8001));
+			const r = run("--rebaseline", "--no-claim", "--only", "CLAUDE.md");
+			expect(r.status).toBe(0);
+		});
+
+		it("drops a named row over the cap whose guard is gone (#8297) (pair: refuses to re-anchor a named row)", () => {
+			withVerdict("x".repeat(8001));
+			fs.rmSync(path.join(dir, "scripts/guard-one.sh"));
+			const r = run(
+				"--rebaseline",
+				"--no-claim",
+				"--only",
+				"scripts/guard-one.sh",
+			);
+			expect(r.status).toBe(0);
+			expect(r.out).toContain("1 named row(s) dropped");
+		});
 	});
 
 	it("stays quiet when no guard has moved", () => {
