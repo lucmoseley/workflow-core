@@ -3,8 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import type { Lang } from "./code-file-ext.mts";
 import {
-	CODE_FILE,
 	COMMENT_FORMS,
 	depsPattern,
 	judgeSource,
@@ -13,7 +13,10 @@ import {
 import { GATES } from "./precommit-gates.js";
 import { qualifyCitations } from "./qualify-citations.js";
 
-type Lang = "js" | "py" | "sh";
+const {
+	CODE_FILE,
+	LANG_OF_EXTENSION,
+}: typeof import("./code-file-ext.mts") = require("./code-file-ext.mts");
 
 const buildFacts = (lang: Lang, over: Record<string, unknown> = {}) => ({
 	lang,
@@ -782,20 +785,6 @@ describe("what is not a comment", () => {
 	});
 });
 
-const SHORT_EXTENSIONS = (() => {
-	const letters = "abcdefghijklmnopqrstuvwxyz";
-	let stems = [""];
-	let all: string[] = [];
-	for (let length = 1; length <= 4; length++) {
-		stems = stems.flatMap((stem) => [...letters].map((l) => stem + l));
-		all = all.concat(stems);
-	}
-	return all.map((ext) => ({
-		ext,
-		gateReads: langOf(`a/b.${ext}`, "") !== null,
-	}));
-})();
-
 describe("langOf", () => {
 	it("reads the language from the extension, or a shell shebang", () => {
 		expect(langOf("a/b.ts", "")).toBe("js");
@@ -804,6 +793,35 @@ describe("langOf", () => {
 		expect(langOf(".husky/pre-commit", "#!/usr/bin/env sh\n")).toBe("sh");
 		expect(langOf("Makefile", "all:\n")).toBeNull();
 		expect(langOf("docs/a.md", "")).toBeNull();
+	});
+
+	it("parses each extension the gate reads as its own language, naming each it misreads", () => {
+		const misread = [...LANG_OF_EXTENSION].filter(
+			([ext, lang]) =>
+				langOf(`a/b.${ext}`, "") !== lang || !CODE_FILE.test(`a/b.${ext}`),
+		);
+		expect(misread).toEqual([]);
+	});
+
+	it("reads no neighbouring extension, naming each it reads", () => {
+		const neighbours = [
+			"json",
+			"jsonc",
+			"md",
+			"pyc",
+			"pyi",
+			"shx",
+			"tsv",
+			"cjsx",
+			"mtsx",
+			"bashrc",
+			"zsh",
+		];
+		const read = neighbours.filter(
+			(ext) =>
+				langOf(`a/b.${ext}`, "") !== null || CODE_FILE.test(`a/b.${ext}`),
+		);
+		expect(read).toEqual([]);
 	});
 });
 
@@ -827,27 +845,22 @@ describe("the code-review Comments brief where the comments module is on (#8266)
 		);
 	});
 
-	it("names exactly the file extensions of up to four letters the gate reads", () => {
+	it("names exactly the file extensions the gate reads", () => {
 		const fileSet = brief.slice(
 			brief.indexOf("A gate reads"),
 			brief.indexOf("extensionless"),
 		);
 		const named = [...fileSet.matchAll(/`\.([a-z]+)`/g)].map((m) => m[1]);
-		const read = SHORT_EXTENSIONS.filter((e) => e.gateReads).map((e) => e.ext);
-		expect(read.sort()).toEqual([...named].sort());
+		const read = [...LANG_OF_EXTENSION.keys()];
+		expect([...read].sort()).toEqual([...named].sort());
 	});
 });
 
 describe("the comment-policy gate's arm (#8266)", () => {
-	it("reads, arms on and parses the same extensions of up to four letters, naming each where they disagree", () => {
+	it("arms on the files the gate reads", () => {
 		const row = GATES.find((g) => g.id === "comment-policy");
 		if (!row || !("pattern" in row.arm))
 			throw new Error("the comment-policy row arms on no pattern");
-		const arm = row.arm.pattern;
-		const disagreeing = SHORT_EXTENSIONS.filter(({ ext, gateReads }) => {
-			const file = `a/b.${ext}`;
-			return CODE_FILE.test(file) !== gateReads || arm.test(file) !== gateReads;
-		}).map((e) => e.ext);
-		expect(disagreeing).toEqual([]);
+		expect(row.arm.pattern).toBe(CODE_FILE);
 	});
 });

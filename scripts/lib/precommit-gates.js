@@ -1,4 +1,5 @@
 const path = require("node:path");
+const { CODE_FILE } = require("./code-file-ext.mts");
 const { isJudgedAddedProgram } = require("./commonjs-program.mts");
 const { coreRoot } = require("./script-path.js");
 const {
@@ -412,9 +413,7 @@ const GATES = [
 		script: "scripts/check-comment-policy.js",
 		lander: "batch",
 		args: ["--against", "HEAD"],
-		arm: {
-			pattern: /\.(?:[cm]?js|jsx|[cm]?ts|tsx|py|sh|bash)$|(?:^|\/)[^/.]+$/,
-		},
+		arm: { pattern: CODE_FILE },
 		when: { facts: ["module:comments"] },
 		policy: "gate",
 		kind: "checker",
