@@ -42,7 +42,7 @@ hrow_mark dispatcher
 WFC_HOOK_SPOOL=$hrow_spool
 export WFC_HOOK_SPOOL
 # measured 508-526 MB peak PSS without it, 271-396 MB with it, #5936
-node --max-semi-space-size=4 "${WFC_PLUGIN_ROOT:-.}"/scripts/precommit-dispatch.js "$@" || exit "$?" # ruling:R7738-817
+node --max-semi-space-size=4 "${WFC_PLUGIN_ROOT:-.}"/scripts/precommit-dispatch.js "$@" || exit "$?" # ruling:R8309-2
 unset WFC_HOOK_SPOOL
 hrow_mark glue
 
