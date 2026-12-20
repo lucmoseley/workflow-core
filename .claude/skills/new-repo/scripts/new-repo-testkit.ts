@@ -697,13 +697,12 @@ export function builtThrough(
 	return s;
 }
 
-// #8293
-const CLEAN_RUN_ZONE = "Pacific/Kiritimati";
-const WORLD_ZONE = "Etc/GMT+12";
+const ZONE_A_DAY_AHEAD = "Pacific/Kiritimati";
+const ZONE_A_DAY_BEHIND = "Etc/GMT+12";
 
 export function worlds(golden: Golden, copy: boolean) {
 	const s = sandbox(copy ? { source: SOURCE_IGNORE } : {});
-	s.env.TZ = WORLD_ZONE;
+	s.env.TZ = ZONE_A_DAY_BEHIND;
 	const snaps = fs.mkdtempSync(path.join(os.tmpdir(), "new-repo-worlds-"));
 	const drop = () => fs.rmSync(snaps, { recursive: true, force: true });
 	const cp = {
@@ -810,7 +809,7 @@ export function readEndState(s: Sandbox) {
 
 export function cleanRun(copy: boolean, { hooks = true }) {
 	const s = sandbox({ ...(copy && { source: SOURCE_IGNORE }), hooks });
-	s.env.TZ = CLEAN_RUN_ZONE;
+	s.env.TZ = ZONE_A_DAY_AHEAD;
 	const r = s.run();
 	expect(r.status, r.stdout).toBe(0);
 	return { golden: readGolden(s), goldenEnd: readEndState(s) };

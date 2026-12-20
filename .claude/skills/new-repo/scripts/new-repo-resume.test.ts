@@ -98,10 +98,12 @@ describe("new-repo.js checks its arguments against the saved ones", () => {
 
 describe("new-repo.js --resume after a part-way stop", () => {
 	let goldenEnd: ReturnType<typeof readEndState>;
+	let goldenDocMap: string;
 	let world: ReturnType<typeof worlds>;
 	beforeAll(() => {
 		const clean = cleanRun(false, { hooks: false });
 		goldenEnd = clean.goldenEnd;
+		goldenDocMap = clean.golden.docMap;
 		world = worlds(clean.golden, false);
 	}, 340_000);
 	afterAll(() => world?.drop());
@@ -122,6 +124,10 @@ describe("new-repo.js --resume after a part-way stop", () => {
 	it("compares end states built on different dates as equal, and any other change to the doc map as a difference (#8293)", () => {
 		const s = world.at("push");
 		const docMap = path.join(s.clone, "docs/doc-map.md");
+		const readDateLine = (text: string) => /^v1\.0 · .+$/m.exec(text)?.[0];
+		expect(readDateLine(fs.readFileSync(docMap, "utf8"))).not.toBe(
+			readDateLine(goldenDocMap),
+		);
 		expect(readEndState(s).tree).toBe(goldenEnd.tree);
 		fs.appendFileSync(docMap, "\nOne more line.\n");
 		expect(readEndState(s).tree).not.toBe(goldenEnd.tree);
