@@ -142,8 +142,6 @@ function readDatabaseId(number, conclusion) {
  */
 
 /**
- * Fills container 1, then 2, 3… — each takes the closed children its room
- * holds, and a cap refusal rolls the rest into the next (#8327).
  * @param {{ctx: import("./lib/check").Ctx, map: number, kids: SubIssue[],
  *   closedDirect: SubIssue[], dryRun: boolean, failSay: FailSay}} a
  */
